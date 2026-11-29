@@ -36,14 +36,23 @@ export function getNavLinks(user: NavUser | null, c2c: Pick<C2CFlags, 'enabled'>
   return links;
 }
 
+export interface AccountLink {
+  href: string;
+  label: string;
+  /** Лічильник непрочитаного; 0 — не показується. */
+  badge?: number;
+}
+
 interface Props {
   links: NavLink[];
   loggedIn: boolean;
   onLogout: () => void;
+  /** Пункти, які на < sm прибрані з рядка шапки (сповіщення, повідомлення), 13.6. */
+  accountLinks?: AccountLink[];
 }
 
 /** Бургер-меню для екранів < md: кнопка + панель під шапкою (шапка має бути `relative`). */
-export default function MobileNav({ links, loggedIn, onLogout }: Props) {
+export default function MobileNav({ links, loggedIn, onLogout, accountLinks = [] }: Props) {
   const pathname = usePathname();
   const panelId = useId();
   // Відкрито «на цьому маршруті»: зміна pathname закриває меню без setState в ефекті.
@@ -88,13 +97,18 @@ export default function MobileNav({ links, loggedIn, onLogout }: Props) {
           ))}
           {loggedIn ? (
             <>
+              {accountLinks.map(l => (
+                <Link key={l.href} href={l.href} onClick={close} className={`${item} sm:hidden`}>
+                  {l.label}{l.badge ? ` (${l.badge > 9 ? '9+' : l.badge})` : ''}
+                </Link>
+              ))}
               <Link href="/me" onClick={close} className={item}>Кабінет</Link>
               <button type="button" onClick={() => { close(); onLogout(); }} className={`${item} text-left`}>Вийти</button>
             </>
           ) : (
             <>
-              <Link href="/login" onClick={close} className={item}>Увійти</Link>
-              <Link href="/register" onClick={close} className={item}>Реєстрація</Link>
+              <Link href="/login" onClick={close} className={`${item} sm:hidden`}>Увійти</Link>
+              <Link href="/register" onClick={close} className={`${item} sm:hidden`}>Реєстрація</Link>
             </>
           )}
         </nav>
