@@ -95,6 +95,15 @@ test('клік по hero-кнопці головної надсилає рівн
   expect((await reqPromise).postDataJSON()).toEqual({ key: 'home_cta_hero' });
 });
 
+test('клік по «Детальніше» в блоці кроків надсилає {key:home_cta_steps}', async ({ page }) => {
+  await page.goto('/');
+  const link = page.getByTestId('home-steps-link');
+  test.skip((await link.count()) === 0, 'немає опублікованих кроків «Як працює пригон»');
+  const reqPromise = page.waitForRequest((r) => isMetric(r) && r.postDataJSON()?.key === 'home_cta_steps');
+  await link.click();
+  expect((await reqPromise).postDataJSON()).toEqual({ key: 'home_cta_steps' });
+});
+
 test('клік не по посиланню в блоці головної метрику не надсилає', async ({ page }) => {
   await page.goto('/');
   const heading = page.getByRole('heading', { level: 2, name: 'Що входить у розрахунок' });

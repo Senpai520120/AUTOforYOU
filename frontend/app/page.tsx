@@ -187,7 +187,7 @@ export default async function Home() {
       {/* Як це працює */}
       <section aria-labelledby="how-heading">
         <h2 id="how-heading" className={H2}>
-          Як це працює
+          Пригон авто з аукціонів США: як це працює
         </h2>
         <ol className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {STEPS.map(s => (
@@ -210,6 +210,17 @@ export default async function Home() {
             </li>
           ))}
         </ol>
+        {stepsPublished && (
+          <MetricClickZone metric="home_cta_steps">
+            <Link
+              href="/how-it-works"
+              data-testid="home-steps-link"
+              className="mt-4 inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-4 hover:text-link/80"
+            >
+              Детальніше
+            </Link>
+          </MetricClickZone>
+        )}
       </section>
 
       {/* Окрема секція зі своїм заголовком, поза «Як це працює». null/порожній список — блоку немає */}
@@ -222,7 +233,7 @@ export default async function Home() {
         <Card>
           <CardContent className="md:px-8">
             <h2 id="cost-heading" className="mb-2 text-2xl font-bold tracking-tight text-card-foreground">
-              Що входить у розрахунок
+              Скільки коштує розмитнення авто з США: що входить у розрахунок
             </h2>
             <p className="mb-6 max-w-2xl text-sm text-muted-foreground">
               Калькулятор розкладає суму на статті — без прихованих рядків. Кожен розрахунок зберігає
