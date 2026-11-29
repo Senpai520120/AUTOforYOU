@@ -10,7 +10,7 @@ import { PRIMARY_CTA_LABEL } from '@/lib/labels';
 import { Bell, MessageSquare } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
 import { ICON_STROKE } from '@/lib/utils';
-import MobileNav, { getNavLinks } from '@/components/layout/MobileNav';
+import MobileNav, { getNavLinks, type AccountLink } from '@/components/layout/MobileNav';
 
 export default function Header({ hasLandings = false }: { hasLandings?: boolean }) {
   const { user, logout } = useAuth();
@@ -35,12 +35,17 @@ export default function Header({ hasLandings = false }: { hasLandings?: boolean 
   useVisibleInterval(loadCounts, 30000, !!user);
 
   const navLinks = getNavLinks(user, c2c, hasLandings);
+  // На < sm іконки лишаються лише в бургері: шапка в один рядок (13.6).
+  const accountLinks: AccountLink[] = [
+    { href: '/me/notifications', label: 'Сповіщення', badge: notifUnread },
+    ...(chatOpen ? [{ href: '/me/messages', label: 'Повідомлення', badge: msgUnread }] : []),
+  ];
   const handleLogout = () => { void logout(); };
 
   return (
     <header data-on-dark className="relative bg-header text-header-foreground shadow-md">
-      <div className="max-w-7xl mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <Link href="/" className="flex items-center gap-2 min-h-11 font-bold text-xl tracking-tight shrink-0">
+      <div className="max-w-7xl mx-auto px-4 py-2 flex items-center justify-between gap-x-2 sm:gap-x-3">
+        <Link href="/" className="flex items-center gap-2 min-h-11 font-bold text-lg sm:text-xl tracking-tight shrink-0">
           <span className="text-accent">AUTO</span>
           <span>forYOU</span>
         </Link>
@@ -51,7 +56,7 @@ export default function Header({ hasLandings = false }: { hasLandings?: boolean 
           ))}
         </nav>
 
-        <div className="flex items-center gap-3 text-sm min-w-0">
+        <div className="flex items-center gap-1 sm:gap-3 text-sm min-w-0">
           <Button
             asChild
             size="sm"
@@ -62,7 +67,7 @@ export default function Header({ hasLandings = false }: { hasLandings?: boolean 
           {user ? (
             <>
               {/* Notifications bell */}
-              <Link href="/me/notifications" className="relative inline-flex items-center justify-center min-w-11 min-h-11 hover:text-accent transition-colors" aria-label="Сповіщення">
+              <Link href="/me/notifications" className="relative hidden sm:inline-flex items-center justify-center min-w-11 min-h-11 hover:text-accent transition-colors" aria-label="Сповіщення">
                 <Bell className="size-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
                 {notifUnread > 0 && (
                   <span className="absolute -top-1 -right-1 bg-destructive text-destructive-foreground text-xs font-bold rounded-full min-w-4 min-h-4 px-0.5 flex items-center justify-center leading-none">
@@ -71,7 +76,7 @@ export default function Header({ hasLandings = false }: { hasLandings?: boolean 
                 )}
               </Link>
               {/* Chat icon */}
-              {chatOpen && <Link href="/me/messages" className="relative inline-flex items-center justify-center min-w-11 min-h-11 hover:text-accent transition-colors" aria-label="Повідомлення">
+              {chatOpen && <Link href="/me/messages" className="relative hidden sm:inline-flex items-center justify-center min-w-11 min-h-11 hover:text-accent transition-colors" aria-label="Повідомлення">
                 <MessageSquare className="size-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
                 {msgUnread > 0 && (
                   <span className="absolute -top-1 -right-1 bg-destructive text-destructive-foreground text-xs font-bold rounded-full min-w-4 min-h-4 px-0.5 flex items-center justify-center leading-none">
@@ -93,11 +98,11 @@ export default function Header({ hasLandings = false }: { hasLandings?: boolean 
             </>
           ) : (
             <>
-              <Link href="/login" className="inline-flex items-center min-h-11 px-1 hover:text-accent transition-colors">Увійти</Link>
-              <Link href="/register" className="inline-flex items-center min-h-11 px-1 hover:text-accent transition-colors">Реєстрація</Link>
+              <Link href="/login" className="hidden sm:inline-flex items-center min-h-11 px-1 hover:text-accent transition-colors">Увійти</Link>
+              <Link href="/register" className="hidden sm:inline-flex items-center min-h-11 px-1 hover:text-accent transition-colors">Реєстрація</Link>
             </>
           )}
-          <MobileNav links={navLinks} loggedIn={!!user} onLogout={handleLogout} />
+          <MobileNav links={navLinks} loggedIn={!!user} onLogout={handleLogout} accountLinks={accountLinks} />
         </div>
       </div>
     </header>

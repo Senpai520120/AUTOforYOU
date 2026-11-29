@@ -153,6 +153,21 @@ class MetricEventApiTests(APITestCase):
                 self.assertEqual(resp.status_code, 204)
             self.assertEqual(value(key), 1)
 
+    def test_home_keys_204_and_plus_one(self):
+        keys = ('home_visit', 'home_cta_hero', 'home_cta_directions', 'home_cta_models',
+                'home_cta_cost', 'home_cta_steps', 'telegram_click')
+        for key in keys:
+            with self.subTest(key=key), self.captureOnCommitCallbacks(execute=True):
+                resp = self.post({'key': key})
+                self.assertEqual(resp.status_code, 204)
+            self.assertEqual(value(key), 1)
+
+    def test_home_key_with_extra_field_400(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            resp = self.post({'key': 'home_visit', 'url': '/'})
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(DailyMetric.objects.count(), 0)
+
     def test_unknown_funnel_key_400(self):
         with self.captureOnCommitCallbacks(execute=True):
             resp = self.post({'key': 'lead_form_finish'})

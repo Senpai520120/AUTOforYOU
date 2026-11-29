@@ -84,6 +84,28 @@ test.describe('SEO: метадані сторінок', () => {
     expect(desc.length).toBeLessThanOrEqual(160);
   });
 
+  test('13.7: H2 головної з пошуковими запитами, у description немає «маркетплейс» @smoke', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 2, name: 'Пригон авто з аукціонів США' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Скільки коштує розмитнення авто з США' })).toBeVisible();
+    const desc = (await page.locator('meta[name="description"]').getAttribute('content')) ?? '';
+    expect(desc.toLowerCase()).not.toContain('маркетплейс');
+    // Новий текст без назв аукціонів — до рішення 11.1
+    expect((await page.locator('main h2').allTextContents()).join(' ')).not.toMatch(/Copart|IAAI/);
+  });
+
+  test('13.7: посилання «Детальніше» в блоці кроків є тільки при опублікованих ImportStep', async ({ page }) => {
+    await page.goto('/');
+    const hasSteps = (await page.getByRole('contentinfo').getByRole('link', { name: 'Як працює пригон' }).count()) > 0;
+    const link = page.getByRole('region', { name: 'Як це працює' }).getByRole('link', { name: 'Детальніше' });
+    if (hasSteps) {
+      await expect(link).toHaveAttribute('href', '/how-it-works');
+    } else {
+      await expect(page.getByRole('region', { name: 'Як це працює' }).getByRole('listitem')).toHaveCount(4);
+      await expect(link).toHaveCount(0);
+    }
+  });
+
   test('/ua: canonical без query; з page - індексується, з фільтром - noindex', async ({ page }) => {
     test.skip(!c2c, 'C2C вимкнено: /ua віддає «Скоро»');
     await page.goto('/ua?page=2');
@@ -162,6 +184,12 @@ test.describe('SEO: sitemap.xml', () => {
   test('/ua є точним елементом <loc> при увімкненому C2C', async ({ request }) => {
     test.skip(!c2c, 'C2C вимкнено: /ua у sitemap не включається');
     expect(sitemapPaths(await (await request.get('/sitemap.xml')).text())).toContain('/ua');
+  });
+
+  test('13.9: /sell у sitemap при включеному C2C, при вимкненому — немає', async ({ request }) => {
+    const paths = sitemapPaths(await (await request.get('/sitemap.xml')).text());
+    if (c2c) expect(paths).toContain('/sell');
+    else expect(paths).not.toContain('/sell');
   });
 
   test('усі активні місцеві оголошення (усі сторінки API) є в sitemap, pending - немає', async ({ request, api }) => {

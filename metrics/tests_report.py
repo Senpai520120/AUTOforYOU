@@ -148,8 +148,25 @@ class RenderReportTests(TestCase):
         self.assertIn('Помилки відправки заявки: 3', text)
         self.assertIn('старт форми → заявка: 25.0%', text)
 
+    def test_home_visits_clicks_and_conversion(self):
+        DailyMetric.objects.create(date=START, key=MetricKey.HOME_VISIT, value=200)
+        DailyMetric.objects.create(date=date(2026, 3, 1), key=MetricKey.HOME_VISIT, value=999)
+        DailyMetric.objects.create(date=START, key=MetricKey.HOME_CTA_HERO, value=30)
+        DailyMetric.objects.create(date=START, key=MetricKey.HOME_CTA_STEPS, value=4)
+        DailyMetric.objects.create(date=START, key=MetricKey.TELEGRAM_CLICK, value=9)
+        lead_at(INSIDE)
+        lead_at(INSIDE)
+        text = self.render()
+        self.assertIn('Візити головної: 200', text)
+        self.assertIn('головна: заявка / візит: 1.0%', text)
+        self.assertIn('hero: 30', text)
+        self.assertIn('кроки: 4', text)
+        self.assertIn('Telegram: 9', text)
+        self.assertIn('моделі: 0', text)
+
     def test_empty_period_has_no_division_error(self):
         text = self.render()
+        self.assertIn('головна: заявка / візит: —', text)
         self.assertIn('старт форми → заявка: —', text)
         self.assertIn('візит → заявка: —', text)
         self.assertIn('депозит → викуп: —', text)
