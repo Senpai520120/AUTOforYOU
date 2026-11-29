@@ -156,11 +156,12 @@ test.describe('Мобільний smoke @mobile', () => {
       await page.goto('/');
       const header = page.getByRole('banner');
       await expect(header.getByTestId('header-primary-cta')).toBeVisible();
-      // Один рядок: усі прямі діти контейнера лежать на одній висоті, а не переносяться вниз.
-      const tops = await header.locator(':scope > div > *').evaluateAll(
-        (els) => els.map((e) => Math.round(e.getBoundingClientRect().top)),
+      // Один рядок: вертикальні центри всіх прямих дітей збігаються (top різний, бо висота елементів різна;
+      // flex-wrap прибрано, тож перенос дав би центр на 40+ px нижче).
+      const centers = await header.locator(':scope > div > *').evaluateAll(
+        (els) => els.map((e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; }),
       );
-      expect(new Set(tops).size).toBe(1);
+      expect(Math.max(...centers) - Math.min(...centers)).toBeLessThanOrEqual(2);
       const h = (await header.boundingBox())!.height;
       expect(h).toBeLessThan(80);
       await noHorizontalScroll(page);

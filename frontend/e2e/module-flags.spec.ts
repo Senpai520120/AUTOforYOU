@@ -123,6 +123,6 @@ test.describe('Модули заморожены: вошедший пользо�
     await expect(page.getByRole('heading', { name: 'Пригон авто з США під ключ в Україну' })).toBeVisible();
     await expect(page.getByText('Контейнер відстежується в особистому кабінеті')).toHaveCount(data.shipments_enabled === true ? 1 : 0);
     // Крок «Розмитнення» лишається цілим і без цієї фрази.
-    await expect(page.getByRole('listitem').filter({ hasText: 'пенсійний збір' })).toHaveCount(1);
+    await expect(page.getByRole('listitem').filter({ hasText: 'Акциз, мито, ПДВ і пенсійний збір' })).toHaveCount(1);
   });
 });
