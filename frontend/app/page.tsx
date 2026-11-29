@@ -11,6 +11,8 @@ import { buildMetadata } from '@/lib/seo';
 import { serverGet } from '@/lib/server-api';
 import { getLandingList, POPULAR_LANDINGS_LIMIT } from '@/lib/landings';
 import PopularModels from '@/components/landing/PopularModels';
+import HomeVisitTracker from '@/components/home/HomeVisitTracker';
+import MetricClickZone from '@/components/home/MetricClickZone';
 import { Button } from '@/components/shadcn/button';
 import { Card, CardContent } from '@/components/shadcn/card';
 import { ICON_STROKE } from '@/lib/utils';
@@ -101,6 +103,7 @@ export default async function Home() {
   return (
     <div className="space-y-16">
       <JsonLd data={[organizationLd(settings), websiteLd()]} />
+      <HomeVisitTracker />
       {/* Hero */}
       <section data-on-dark className="relative overflow-hidden rounded-2xl bg-header px-6 py-14 text-center text-header-foreground md:py-20">
         <Ship
@@ -115,6 +118,7 @@ export default async function Home() {
           <p className="mx-auto mb-8 max-w-xl text-lg text-header-foreground/90">
             Copart · IAAI · доставка · розмитнення · калькулятор вартості
           </p>
+          <MetricClickZone metric="home_cta_hero">
           <div className="flex flex-wrap justify-center gap-4">
             <Button asChild size="lg" className="bg-accent px-8 focus-visible:ring-header-foreground text-lg font-bold text-accent-foreground hover:bg-accent/90">
               <Link href="/calculator">
@@ -123,6 +127,7 @@ export default async function Home() {
               </Link>
             </Button>
           </div>
+          </MetricClickZone>
           {isDemo === true && (
             <p className="mt-6 text-sm text-warning" data-testid="home-demo-note">
               ⚠ Тестові тарифи — всі розрахунки є демонстраційними
@@ -136,6 +141,7 @@ export default async function Home() {
         <h2 id="directions-heading" className={H2}>
           Два напрямки
         </h2>
+        <MetricClickZone metric="home_cta_directions">
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           <Link href="/calculator" className={CARD_LINK}>
             <Card className={CARD_HOVER}>
@@ -175,6 +181,7 @@ export default async function Home() {
             </Card>
           )}
         </div>
+        </MetricClickZone>
       </section>
 
       {/* Як це працює */}
@@ -203,7 +210,9 @@ export default async function Home() {
       </section>
 
       {/* Окрема секція зі своїм заголовком, поза «Як це працює». null/порожній список — блоку немає */}
-      <PopularModels models={landings} limit={POPULAR_LANDINGS_LIMIT} showAll />
+      <MetricClickZone metric="home_cta_models">
+        <PopularModels models={landings} limit={POPULAR_LANDINGS_LIMIT} showAll />
+      </MetricClickZone>
 
       {/* Що входить у розрахунок */}
       <section aria-labelledby="cost-heading">
@@ -225,9 +234,11 @@ export default async function Home() {
               ))}
             </ul>
             <div className="mt-8 flex flex-wrap items-center gap-4">
-              <Button asChild size="lg" className="font-semibold">
-                <Link href="/calculator">Відкрити калькулятор</Link>
-              </Button>
+              <MetricClickZone metric="home_cta_cost">
+                <Button asChild size="lg" className="font-semibold">
+                  <Link href="/calculator">Відкрити калькулятор</Link>
+                </Button>
+              </MetricClickZone>
               {usdRate && (
                 <p className="text-sm text-muted-foreground">
                   Курс НБУ на {usdRate.date}:{' '}
