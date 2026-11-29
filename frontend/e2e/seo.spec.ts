@@ -186,6 +186,12 @@ test.describe('SEO: sitemap.xml', () => {
     expect(sitemapPaths(await (await request.get('/sitemap.xml')).text())).toContain('/ua');
   });
 
+  test('13.9: /sell у sitemap при включеному C2C, при вимкненому — немає', async ({ request }) => {
+    const paths = sitemapPaths(await (await request.get('/sitemap.xml')).text());
+    if (c2c) expect(paths).toContain('/sell');
+    else expect(paths).not.toContain('/sell');
+  });
+
   test('усі активні місцеві оголошення (усі сторінки API) є в sitemap, pending - немає', async ({ request, api }) => {
     test.skip(!c2c, 'C2C вимкнено: оголошень у sitemap немає');
     const paths = sitemapPaths(await (await request.get('/sitemap.xml')).text());

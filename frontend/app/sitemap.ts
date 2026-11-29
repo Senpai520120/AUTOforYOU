@@ -48,6 +48,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticRoutes: MetadataRoute.Sitemap = [
     { url: absoluteUrl('/'), changeFrequency: 'daily', priority: 1 },
     ...(c2c ? [{ url: absoluteUrl('/ua'), changeFrequency: 'hourly' as const, priority: 0.9 }] : []),
+    ...(c2c ? [{ url: absoluteUrl('/sell'), changeFrequency: 'monthly' as const, priority: 0.5 }] : []),
     // Юридичні документи мають бути публічно доступними та індексованими
     { url: absoluteUrl('/terms'), changeFrequency: 'yearly', priority: 0.3 },
     { url: absoluteUrl('/rules'), changeFrequency: 'yearly', priority: 0.3 },
