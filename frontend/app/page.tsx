@@ -3,7 +3,6 @@ import Link from 'next/link';
 import { ArrowRight, Calculator, Check, ClipboardCheck, MapPin, Search, Ship, type LucideIcon } from 'lucide-react';
 import { CATALOG_LABEL } from '@/lib/labels';
 import { getC2CFlags } from '@/lib/c2c';
-import { getDemoStatus } from '@/lib/site-config';
 import { getSiteSettings } from '@/lib/site-settings';
 import { organizationLd, websiteLd } from '@/lib/jsonld';
 import JsonLd from '@/components/seo/JsonLd';
@@ -100,8 +99,8 @@ function IconTile({ icon: Icon }: { icon: LucideIcon }) {
 }
 
 export default async function Home() {
-  const [usdRate, c2c, isDemo, settings, landings, stepsPublished] = await Promise.all([
-    fetchUsdRate(), getC2CFlags(), getDemoStatus(), getSiteSettings(), getLandingList(), isHowItWorksPublished(),
+  const [usdRate, c2c, settings, landings, stepsPublished] = await Promise.all([
+    fetchUsdRate(), getC2CFlags(), getSiteSettings(), getLandingList(), isHowItWorksPublished(),
   ]);
   // Картка «Імпорт» (13.3): лендинги → «Як працює пригон» → якір до блоку кроків на цій же сторінці (без 404).
   const importHref = landings && landings.length > 0 ? '/prigon' : stepsPublished ? '/how-it-works' : '#how-heading';
@@ -134,11 +133,6 @@ export default async function Home() {
             </Button>
           </div>
           </MetricClickZone>
-          {isDemo === true && (
-            <p className="mt-6 text-sm text-warning" data-testid="home-demo-note">
-              ⚠ Тестові тарифи — всі розрахунки є демонстраційними
-            </p>
-          )}
         </div>
       </section>
 

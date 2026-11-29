@@ -71,12 +71,13 @@ test.describe('Гість: контакти та налаштування', () =
     await expect(page.getByTestId('refund-tariffs')).toHaveCount(0);
   });
 
-  test('успіх: позначка «Тестові тарифи» на головній і в підвалі збігається з is_demo з API', async ({ page, request }) => {
-    const rates = await (await request.get(`${API}/api/v1/pricing/rates/`)).json();
+  test('13.5: у hero і футері головної слів «Тестові» немає за жодного is_demo', async ({ page }) => {
     await page.goto('/');
-    const expected = rates.is_demo === true ? 1 : 0;
-    await expect(page.getByTestId('home-demo-note')).toHaveCount(expected);
-    await expect(page.getByTestId('footer-demo-note')).toHaveCount(expected);
+    await expect(page.getByRole('heading', { name: 'Пригон авто з США під ключ в Україну' })).toBeVisible();
+    await expect(page.getByTestId('home-demo-note')).toHaveCount(0);
+    await expect(page.getByTestId('footer-demo-note')).toHaveCount(0);
+    await expect(page.getByRole('contentinfo')).not.toContainText('Тестові');
+    await expect(page.locator('main')).not.toContainText('Тестові');
   });
 
   test('обхід: на головній немає цифр ставок і назв портів', async ({ page }) => {

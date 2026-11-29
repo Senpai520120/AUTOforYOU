@@ -55,6 +55,9 @@ test.describe('Сторінка моделі', () => {
     expect(digits(await page.getByTestId('landing-total-uah').textContent()))
       .toBe(Math.round(Number(api.calculation.total_uah)));
     await expect(page.getByTestId('landing-estimate')).toHaveText('Орієнтовний розрахунок');
+    // 13.5: демо-примітка — біля цифр, лише при is_demo, без слів «Тестові/тестових»
+    await expect(page.getByTestId('landing-demo')).toHaveCount(api.calculation.is_demo === true ? 1 : 0);
+    await expect(page.getByTestId('landing-calc')).not.toContainText(/тестов/i);
     const [y, m, d] = (api.calculation.rates_valid_from as string).split('-');
     await expect(page.getByTestId('landing-rates-date')).toContainText(`${d}.${m}.${y}`);
     await expect(page.getByTestId('landing-term')).toContainText('[E2E] 2-3 місяці');
