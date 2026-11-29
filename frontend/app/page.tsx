@@ -45,6 +45,9 @@ async function fetchUsdRate(): Promise<ExchangeRate | null> {
   return data?.exchange_rates?.find(r => r.from_currency === 'USD' && r.to_currency === 'UAH') ?? null;
 }
 
+/** Фраза про трекінг — лише при ввімкненому модулі shipments (13.4): інакше обіцянка хибна. */
+const TRACKING_PHRASE = 'Контейнер відстежується в особистому кабінеті.';
+
 const STEPS: { n: string; title: string; text: string; icon: LucideIcon }[] = [
   {
     n: '1',
@@ -67,7 +70,7 @@ const STEPS: { n: string; title: string; text: string; icon: LucideIcon }[] = [
   {
     n: '4',
     title: 'Розмитнення',
-    text: 'Акциз, мито, ПДВ і пенсійний збір. Контейнер відстежується в особистому кабінеті.',
+    text: 'Акциз, мито, ПДВ і пенсійний збір.',
     icon: ClipboardCheck,
   },
 ];
@@ -204,7 +207,10 @@ export default async function Home() {
                     <s.icon className="size-6 text-link" strokeWidth={ICON_STROKE} aria-hidden="true" />
                   </div>
                   <h3 className="font-semibold text-card-foreground">{s.title}</h3>
-                  <p className="text-sm text-muted-foreground">{s.text}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {s.text}
+                    {s.n === '4' && settings?.shipments_enabled === true ? ` ${TRACKING_PHRASE}` : ''}
+                  </p>
                 </CardContent>
               </Card>
             </li>
