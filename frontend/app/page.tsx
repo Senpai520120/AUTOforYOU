@@ -103,6 +103,7 @@ export default async function Home() {
     fetchUsdRate(), getC2CFlags(), getSiteSettings(), getLandingList(), isHowItWorksPublished(),
   ]);
   // Картка «Імпорт» (13.3): лендинги → «Як працює пригон» → якір до блоку кроків на цій же сторінці (без 404).
+  const botUsername = settings?.telegram_bot_username?.trim().replace(/^@/, '') ?? '';
   const importHref = landings && landings.length > 0 ? '/prigon' : stepsPublished ? '/how-it-works' : '#how-heading';
 
   return (
@@ -141,8 +142,8 @@ export default async function Home() {
         <h2 id="directions-heading" className={H2}>
           Два напрямки
         </h2>
-        <MetricClickZone metric="home_cta_directions">
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+          <MetricClickZone metric="home_cta_directions">
           <Link href={importHref} className={CARD_LINK}>
             <Card className={CARD_HOVER}>
               <CardContent className="space-y-3">
@@ -156,7 +157,9 @@ export default async function Home() {
               </CardContent>
             </Card>
           </Link>
+          </MetricClickZone>
           {c2c.enabled ? (
+            <MetricClickZone metric="home_cta_directions">
             <Link href="/ua" className={CARD_LINK}>
               <Card className={CARD_HOVER}>
                 <CardContent className="space-y-3">
@@ -171,17 +174,32 @@ export default async function Home() {
                 </CardContent>
               </Card>
             </Link>
-          ) : (
-            <Card data-testid="home-ua-soon" className="h-full">
-              <CardContent className="space-y-3">
-                <IconTile icon={MapPin} />
-                <h3 className="text-lg font-bold text-card-foreground">{CATALOG_LABEL} — незабаром</h3>
-                <p className="text-sm text-muted-foreground">Каталог авто від власників і дилерів готується до запуску.</p>
-              </CardContent>
-            </Card>
-          )}
+            </MetricClickZone>
+          ) : botUsername ? (
+            // 13.8: «незабаром» без наступного кроку — глухий кут; даємо підписку на запуск у боті.
+            <MetricClickZone metric="telegram_click">
+              <a
+                href={`https://t.me/${botUsername}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="home-ua-soon"
+                className={CARD_LINK}
+              >
+                <Card className={CARD_HOVER}>
+                  <CardContent className="space-y-3">
+                    <IconTile icon={MapPin} />
+                    <h3 className="text-lg font-bold text-card-foreground transition-colors group-hover:text-link">
+                      {CATALOG_LABEL} — незабаром
+                    </h3>
+                    <p className="text-sm text-muted-foreground">
+                      Повідомимо про запуск у Telegram.
+                    </p>
+                  </CardContent>
+                </Card>
+              </a>
+            </MetricClickZone>
+          ) : null}
         </div>
-        </MetricClickZone>
       </section>
 
       {/* Як це працює */}

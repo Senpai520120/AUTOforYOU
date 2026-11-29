@@ -12,7 +12,7 @@ import { test, expect, storageStatePath } from './fixtures';
 import { expectNoRequest } from './helpers/network';
 
 type Mode = 'off' | 'seeding' | 'full';
-type Flags = { c2c_enabled: boolean; c2c_public_posting_enabled: boolean; payments_enabled: boolean };
+type Flags = { c2c_enabled: boolean; c2c_public_posting_enabled: boolean; payments_enabled: boolean; telegram_bot_username?: string };
 
 const consentInit = () => window.localStorage.setItem('cookie_consent', 'necessary');
 const SOON = 'Каталог Україна — незабаром';
@@ -56,6 +56,13 @@ test.describe('site-settings: флаги C2C', () => {
   });
 });
 
+test('13.8: при включённом C2C карточка каталога на главной ведёт на /ua, «незабаром» нет', async ({ page }) => {
+  test.skip(mode === 'off', 'стек в режиме off: проверяется в блоке «Раздел выключен»');
+  await page.goto('/');
+  await expect(page.getByRole('region', { name: 'Два напрямки' }).getByRole('link', { name: /Каталог Україна/ })).toHaveAttribute('href', '/ua');
+  await expect(page.getByTestId('home-ua-soon')).toHaveCount(0);
+});
+
 test.describe('Раздел выключен (C2C off)', () => {
   test.beforeEach(() => {
     test.skip(mode !== 'off', `стек в режиме "${mode}", блок только для C2C_ENABLED=false`);
@@ -67,7 +74,32 @@ test.describe('Раздел выключен (C2C off)', () => {
     await expect(page.getByRole('link', { name: 'Порахувати вартість' })).toBeVisible();
     await expect(page.getByRole('banner').locator('a[href="/ua"]')).toHaveCount(0);
     await expect(page.locator('main a[href="/ua"]')).toHaveCount(0);
-    await expect(page.getByTestId('home-ua-soon')).toBeVisible();
+    // 13.8: карточка «незабаром» есть только с живой ссылкой на бота; без бота её нет
+    const bot = (flags.telegram_bot_username ?? '').trim().replace(/^@/, '');
+    if (bot) {
+      await expect(page.getByTestId('home-ua-soon')).toHaveAttribute('href', `https://t.me/${bot}`);
+    } else {
+      await expect(page.getByTestId('home-ua-soon')).toHaveCount(0);
+      await expect(page.getByText('Каталог Україна — незабаром')).toHaveCount(0);
+    }
+  });
+
+  test('13.8: клик по карточке бота шлёт telegram_click', async ({ page }) => {
+    test.skip(!(flags.telegram_bot_username ?? '').trim(), 'в site_settings нет telegram_bot_username');
+    await page.goto('/');
+    const card = page.getByTestId('home-ua-soon');
+    await expect(card).toBeVisible();
+    // уход на t.me блокируем: нужен только исходящий POST метрики
+    await page.route('https://t.me/**', (route) => route.abort());
+    const req = page.waitForRequest((r) => r.url().includes('/api/v1/metrics/event/') && r.method() === 'POST' && r.postDataJSON()?.key === 'telegram_click');
+    await card.click({ noWaitAfter: true });
+    expect((await req).postDataJSON()).toEqual({ key: 'telegram_click' });
+  });
+
+  test('13.8: нет некликабельной карточки «незабаром» ни в одном режиме', async ({ page }) => {
+    await page.goto('/');
+    const soon = page.getByText('Каталог Україна — незабаром');
+    if (await soon.count()) await expect(page.getByTestId('home-ua-soon')).toHaveJSProperty('tagName', 'A');
   });
 
   for (const path of ['/ua', '/local/1', '/local/new', '/local/1/edit', '/me/deals', '/me/local-listings', '/me/saved-searches', '/me/messages']) {
