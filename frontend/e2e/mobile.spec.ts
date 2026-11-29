@@ -159,7 +159,9 @@ test.describe('Мобільний smoke @mobile', () => {
       // Один рядок: вертикальні центри всіх прямих дітей збігаються (top різний, бо висота елементів різна;
       // flex-wrap прибрано, тож перенос дав би центр на 40+ px нижче).
       const centers = await header.locator(':scope > div > *').evaluateAll(
-        (els) => els.map((e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; }),
+        // Приховані на мобільному елементи (десктопна nav `hidden md:flex`) мають розмір 0 — їх не рахуємо.
+        (els) => els.map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0)
+          .map((r) => r.top + r.height / 2),
       );
       expect(Math.max(...centers) - Math.min(...centers)).toBeLessThanOrEqual(2);
       const h = (await header.boundingBox())!.height;
