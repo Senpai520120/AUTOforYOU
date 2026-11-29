@@ -10,6 +10,7 @@ import JsonLd from '@/components/seo/JsonLd';
 import { buildMetadata } from '@/lib/seo';
 import { serverGet } from '@/lib/server-api';
 import { getLandingList, POPULAR_LANDINGS_LIMIT } from '@/lib/landings';
+import { isHowItWorksPublished } from '@/lib/content';
 import PopularModels from '@/components/landing/PopularModels';
 import HomeVisitTracker from '@/components/home/HomeVisitTracker';
 import MetricClickZone from '@/components/home/MetricClickZone';
@@ -96,9 +97,11 @@ function IconTile({ icon: Icon }: { icon: LucideIcon }) {
 }
 
 export default async function Home() {
-  const [usdRate, c2c, isDemo, settings, landings] = await Promise.all([
-    fetchUsdRate(), getC2CFlags(), getDemoStatus(), getSiteSettings(), getLandingList(),
+  const [usdRate, c2c, isDemo, settings, landings, stepsPublished] = await Promise.all([
+    fetchUsdRate(), getC2CFlags(), getDemoStatus(), getSiteSettings(), getLandingList(), isHowItWorksPublished(),
   ]);
+  // Картка «Імпорт» (13.3): лендинги → «Як працює пригон» → якір до блоку кроків на цій же сторінці (без 404).
+  const importHref = landings && landings.length > 0 ? '/prigon' : stepsPublished ? '/how-it-works' : '#how-heading';
 
   return (
     <div className="space-y-16">
@@ -143,7 +146,7 @@ export default async function Home() {
         </h2>
         <MetricClickZone metric="home_cta_directions">
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-          <Link href="/calculator" className={CARD_LINK}>
+          <Link href={importHref} className={CARD_LINK}>
             <Card className={CARD_HOVER}>
               <CardContent className="space-y-3">
                 <IconTile icon={Ship} />
@@ -235,9 +238,9 @@ export default async function Home() {
             </ul>
             <div className="mt-8 flex flex-wrap items-center gap-4">
               <MetricClickZone metric="home_cta_cost">
-                <Button asChild size="lg" className="font-semibold">
-                  <Link href="/calculator">Відкрити калькулятор</Link>
-                </Button>
+                <Link href="/calculator" className="inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-4 hover:text-link/80">
+                  Відкрити калькулятор
+                </Link>
               </MetricClickZone>
               {usdRate && (
                 <p className="text-sm text-muted-foreground">
