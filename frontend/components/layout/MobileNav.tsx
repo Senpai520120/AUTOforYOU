@@ -29,7 +29,8 @@ export function getNavLinks(user: NavUser | null, c2c: Pick<C2CFlags, 'enabled'>
   if (c2c.enabled) links.push({ href: '/ua', label: CATALOG_LABEL, className: 'text-accent' });
   // /prigon — лише коли є опубліковані сторінки: без 404 і порожнього індексу.
   if (hasLandings) links.push({ href: '/prigon', label: LANDING_INDEX_LABEL });
-  links.push({ href: '/calculator', label: 'Калькулятор' });
+  // Калькулятор у десктопній nav не дублюємо: його веде лайм-кнопка «Порахувати» (13.2).
+  // У бургері він є окремим пунктом (див. MobileNav).
   // role приходить із сервера й клієнтом не змінюється; реальний доступ перевіряє API (403).
   if (user && (user.role === 'broker' || user.is_admin_role)) links.push({ href: '/broker/leads', label: 'Заявки' });
   return links;
@@ -81,6 +82,7 @@ export default function MobileNav({ links, loggedIn, onLogout }: Props) {
         className="md:hidden absolute left-0 right-0 top-full z-40 bg-header text-header-foreground border-t border-header-foreground/20 shadow-lg"
       >
         <nav aria-label="Мобільне меню" className="flex flex-col py-1">
+          <Link href="/calculator" onClick={close} className={item}>Калькулятор</Link>
           {links.map(l => (
             <Link key={l.href} href={l.href} onClick={close} className={`${item} ${l.className ?? ''}`}>{l.label}</Link>
           ))}

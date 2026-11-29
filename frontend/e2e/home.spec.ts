@@ -34,6 +34,17 @@ test.describe('Головна сторінка @smoke', () => {
     await expect(page).toHaveURL(/\/calculator$/);
   });
 
+  test('13.2: у шапці на 1280 px рівно одне видиме посилання на /calculator', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const links = page.getByRole('banner').locator('a[href="/calculator"]');
+    await expect(links.first()).toBeVisible();
+    // Лічильник, а не клас: прихований пункт бургера (md:hidden) у рахунок видимих не входить.
+    const visible = await links.evaluateAll(
+      (els) => els.filter((e) => (e as HTMLElement).getClientRects().length > 0).length,
+    );
+    expect(visible).toBe(1);
+  });
+
   test('блок «Два напрямки» розводить імпорт і локальний каталог', async ({ page }) => {
     const section = page.getByRole('region', { name: 'Два напрямки' });
     await expect(section).toBeVisible();
