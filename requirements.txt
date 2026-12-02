@@ -27,6 +27,6 @@ django-celery-beat==2.9.0
 aiogram==3.32.0
 # Промт 15: WSGI-сервер для Docker/production (runserver НЕ використовується у Docker)
 gunicorn==27.0.1
-sentry-sdk[django,celery]==2.75.0
+sentry-sdk[django,celery]==3.0.1
 # Тесты: manage.py test --parallel (задача 9.47): без tblib исключения из воркеров не передаются
 tblib==3.2.2
