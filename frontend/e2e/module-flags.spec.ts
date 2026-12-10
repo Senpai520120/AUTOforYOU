@@ -115,4 +115,14 @@ test.describe('Модули заморожены: вошедший пользо�
       lots_enabled: false, b2b_enabled: false, dealers_enabled: false, shipments_enabled: false,
     });
   });
+
+  test('13.4: фраза про відстеження контейнера на головній є лише при shipments_enabled', async ({ page, request }) => {
+    const data = await (await request.get('/api/v1/site-settings/')).json();
+    await page.addInitScript(consentInit);
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Пригон авто з США під ключ в Україну' })).toBeVisible();
+    await expect(page.getByText('Контейнер відстежується в особистому кабінеті')).toHaveCount(data.shipments_enabled === true ? 1 : 0);
+    // Крок «Розмитнення» лишається цілим і без цієї фрази.
+    await expect(page.getByRole('listitem').filter({ hasText: 'Акциз, мито, ПДВ і пенсійний збір' })).toHaveCount(1);
+  });
 });

@@ -3,14 +3,17 @@ import Link from 'next/link';
 import { ArrowRight, Calculator, Check, ClipboardCheck, MapPin, Search, Ship, type LucideIcon } from 'lucide-react';
 import { CATALOG_LABEL } from '@/lib/labels';
 import { getC2CFlags } from '@/lib/c2c';
-import { getDemoStatus } from '@/lib/site-config';
 import { getSiteSettings } from '@/lib/site-settings';
 import { organizationLd, websiteLd } from '@/lib/jsonld';
 import JsonLd from '@/components/seo/JsonLd';
 import { buildMetadata } from '@/lib/seo';
 import { serverGet } from '@/lib/server-api';
+import { flagsFromSettings, sectionsFor, visibleSections } from '@/lib/sections';
 import { getLandingList, POPULAR_LANDINGS_LIMIT } from '@/lib/landings';
+import { isHowItWorksPublished } from '@/lib/content';
 import PopularModels from '@/components/landing/PopularModels';
+import HomeVisitTracker from '@/components/home/HomeVisitTracker';
+import MetricClickZone from '@/components/home/MetricClickZone';
 import { Button } from '@/components/shadcn/button';
 import { Card, CardContent } from '@/components/shadcn/card';
 import { ICON_STROKE } from '@/lib/utils';
@@ -42,6 +45,9 @@ async function fetchUsdRate(): Promise<ExchangeRate | null> {
   return data?.exchange_rates?.find(r => r.from_currency === 'USD' && r.to_currency === 'UAH') ?? null;
 }
 
+/** Фраза про трекінг — лише при ввімкненому модулі shipments (13.4): інакше обіцянка хибна. */
+const TRACKING_PHRASE = 'Контейнер відстежується в особистому кабінеті.';
+
 const STEPS: { n: string; title: string; text: string; icon: LucideIcon }[] = [
   {
     n: '1',
@@ -64,7 +70,7 @@ const STEPS: { n: string; title: string; text: string; icon: LucideIcon }[] = [
   {
     n: '4',
     title: 'Розмитнення',
-    text: 'Акциз, мито, ПДВ і пенсійний збір. Контейнер відстежується в особистому кабінеті.',
+    text: 'Акциз, мито, ПДВ і пенсійний збір.',
     icon: ClipboardCheck,
   },
 ];
@@ -94,13 +100,26 @@ function IconTile({ icon: Icon }: { icon: LucideIcon }) {
 }
 
 export default async function Home() {
-  const [usdRate, c2c, isDemo, settings, landings] = await Promise.all([
-    fetchUsdRate(), getC2CFlags(), getDemoStatus(), getSiteSettings(), getLandingList(),
+  const [usdRate, c2c, settings, landings, stepsPublished] = await Promise.all([
+    fetchUsdRate(), getC2CFlags(), getSiteSettings(), getLandingList(), isHowItWorksPublished(),
   ]);
+  // Картка «Імпорт» (13.3): лендинги → «Як працює пригон» → якір до блоку кроків на цій же сторінці (без 404).
+  const botUsername = settings?.telegram_bot_username?.trim().replace(/^@/, '') ?? '';
+  // Видимість карток і посилань головної — lib/sections.ts (13.11).
+  const homeIds = new Set(sectionsFor(
+    visibleSections(
+      { ...flagsFromSettings(settings), c2cEnabled: c2c.enabled, c2cSocial: c2c.social },
+      null,
+      { landings: !!landings && landings.length > 0, howItWorks: stepsPublished, about: false },
+    ),
+    'home',
+  ).map(x => x.id));
+  const importHref = landings && landings.length > 0 ? '/prigon' : stepsPublished ? '/how-it-works' : '#how-heading';
 
   return (
     <div className="space-y-16">
       <JsonLd data={[organizationLd(settings), websiteLd()]} />
+      <HomeVisitTracker />
       {/* Hero */}
       <section data-on-dark className="relative overflow-hidden rounded-2xl bg-header px-6 py-14 text-center text-header-foreground md:py-20">
         <Ship
@@ -115,6 +134,7 @@ export default async function Home() {
           <p className="mx-auto mb-8 max-w-xl text-lg text-header-foreground/90">
             Copart · IAAI · доставка · розмитнення · калькулятор вартості
           </p>
+          <MetricClickZone metric="home_cta_hero">
           <div className="flex flex-wrap justify-center gap-4">
             <Button asChild size="lg" className="bg-accent px-8 focus-visible:ring-header-foreground text-lg font-bold text-accent-foreground hover:bg-accent/90">
               <Link href="/calculator">
@@ -123,11 +143,7 @@ export default async function Home() {
               </Link>
             </Button>
           </div>
-          {isDemo === true && (
-            <p className="mt-6 text-sm text-warning" data-testid="home-demo-note">
-              ⚠ Тестові тарифи — всі розрахунки є демонстраційними
-            </p>
-          )}
+          </MetricClickZone>
         </div>
       </section>
 
@@ -137,7 +153,8 @@ export default async function Home() {
           Два напрямки
         </h2>
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-          <Link href="/calculator" className={CARD_LINK}>
+          <MetricClickZone metric="home_cta_directions">
+          <Link href={importHref} className={CARD_LINK}>
             <Card className={CARD_HOVER}>
               <CardContent className="space-y-3">
                 <IconTile icon={Ship} />
@@ -150,7 +167,9 @@ export default async function Home() {
               </CardContent>
             </Card>
           </Link>
-          {c2c.enabled ? (
+          </MetricClickZone>
+          {homeIds.has('catalog') ? (
+            <MetricClickZone metric="home_cta_directions">
             <Link href="/ua" className={CARD_LINK}>
               <Card className={CARD_HOVER}>
                 <CardContent className="space-y-3">
@@ -165,22 +184,38 @@ export default async function Home() {
                 </CardContent>
               </Card>
             </Link>
-          ) : (
-            <Card data-testid="home-ua-soon" className="h-full">
-              <CardContent className="space-y-3">
-                <IconTile icon={MapPin} />
-                <h3 className="text-lg font-bold text-card-foreground">{CATALOG_LABEL} — незабаром</h3>
-                <p className="text-sm text-muted-foreground">Каталог авто від власників і дилерів готується до запуску.</p>
-              </CardContent>
-            </Card>
-          )}
+            </MetricClickZone>
+          ) : botUsername ? (
+            // 13.8: «незабаром» без наступного кроку — глухий кут; даємо підписку на запуск у боті.
+            <MetricClickZone metric="telegram_click">
+              <a
+                href={`https://t.me/${botUsername}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="home-ua-soon"
+                className={CARD_LINK}
+              >
+                <Card className={CARD_HOVER}>
+                  <CardContent className="space-y-3">
+                    <IconTile icon={MapPin} />
+                    <h3 className="text-lg font-bold text-card-foreground transition-colors group-hover:text-link">
+                      {CATALOG_LABEL} — незабаром
+                    </h3>
+                    <p className="text-sm text-muted-foreground">
+                      Повідомимо про запуск у Telegram.
+                    </p>
+                  </CardContent>
+                </Card>
+              </a>
+            </MetricClickZone>
+          ) : null}
         </div>
       </section>
 
       {/* Як це працює */}
       <section aria-labelledby="how-heading">
         <h2 id="how-heading" className={H2}>
-          Як це працює
+          Пригон авто з аукціонів США: як це працює
         </h2>
         <ol className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {STEPS.map(s => (
@@ -194,23 +229,39 @@ export default async function Home() {
                     <s.icon className="size-6 text-link" strokeWidth={ICON_STROKE} aria-hidden="true" />
                   </div>
                   <h3 className="font-semibold text-card-foreground">{s.title}</h3>
-                  <p className="text-sm text-muted-foreground">{s.text}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {s.text}
+                    {s.n === '4' && settings?.shipments_enabled === true ? ` ${TRACKING_PHRASE}` : ''}
+                  </p>
                 </CardContent>
               </Card>
             </li>
           ))}
         </ol>
+        {homeIds.has('how-it-works') && (
+          <MetricClickZone metric="home_cta_steps">
+            <Link
+              href="/how-it-works"
+              data-testid="home-steps-link"
+              className="mt-4 inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-4 hover:text-link/80"
+            >
+              Детальніше
+            </Link>
+          </MetricClickZone>
+        )}
       </section>
 
       {/* Окрема секція зі своїм заголовком, поза «Як це працює». null/порожній список — блоку немає */}
-      <PopularModels models={landings} limit={POPULAR_LANDINGS_LIMIT} showAll />
+      <MetricClickZone metric="home_cta_models">
+        <PopularModels models={landings} limit={POPULAR_LANDINGS_LIMIT} showAll />
+      </MetricClickZone>
 
       {/* Що входить у розрахунок */}
       <section aria-labelledby="cost-heading">
         <Card>
           <CardContent className="md:px-8">
             <h2 id="cost-heading" className="mb-2 text-2xl font-bold tracking-tight text-card-foreground">
-              Що входить у розрахунок
+              Скільки коштує розмитнення авто з США: що входить у розрахунок
             </h2>
             <p className="mb-6 max-w-2xl text-sm text-muted-foreground">
               Калькулятор розкладає суму на статті — без прихованих рядків. Кожен розрахунок зберігає
@@ -225,9 +276,11 @@ export default async function Home() {
               ))}
             </ul>
             <div className="mt-8 flex flex-wrap items-center gap-4">
-              <Button asChild size="lg" className="font-semibold">
-                <Link href="/calculator">Відкрити калькулятор</Link>
-              </Button>
+              <MetricClickZone metric="home_cta_cost">
+                <Link href="/calculator" className="inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-4 hover:text-link/80">
+                  Відкрити калькулятор
+                </Link>
+              </MetricClickZone>
               {usdRate && (
                 <p className="text-sm text-muted-foreground">
                   Курс НБУ на {usdRate.date}:{' '}

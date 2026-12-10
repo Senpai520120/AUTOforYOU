@@ -6,6 +6,64 @@
 
 ---
 
+## Задача 13.14: кабинет по флагам и ролям (2026-12-10) — код готов, e2e на стеке не гонялись, security-review ✓
+- `lib/sections.ts`: в `SectionFlags` добавлены `shipmentsEnabled`, `b2bEnabled`; в `SectionUser` — `is_verified_dealer`. Плитки кабинета: `/me/shipments` (shipments), `/b2b` (b2b И verified dealer; admin-роль без верификации плитку не видит), `/dealers/apply` (dealers И залогиненный не-verified), `/me/favorites` только при `lots || c2cSocial`. `flagsFrom(c2c, lots, dealers, shipments, b2b)`, `flagsFromSettings` читает новые поля.
+- Прокидка флагов: серверный `app/me/page.tsx` берёт `getSiteSettings()` (тот же кэш 60 с, что у layout; новых запросов из браузера нет) и передаёт пропс `modules` в клиентский `MeDashboard`. Файл `page.tsx` и `Footer.stories.tsx` (новые обязательные поля флагов) вне списка файлов задачи, правки минимальные.
+- Серверные права не менялись: `requireModule`, `users/permissions.py`, API. UI только прячет.
+- `EmptyState`: в кабинете пустых блоков нет (плитки статичны), новых секций не выдумывал.
+- `orphans.spec.ts`: `/me/shipments` убран из allowlist («allowlist не устарел» зелёный), 5 unit на плитки; 24/24. Мутации: снять роль у `/b2b` -> красный, снять `shipmentsEnabled` -> 2 красных, откат.
+- `roles.spec.ts`: 5 e2e (buyer/dealer; 404 на `/b2b` при выключенном модуле) + `test.fixme('13.14-B2B ...')` (позитив нужен стек с B2B_ENABLED=true).
+- Security-review: критичных/важных нет; мелочи исправлены: favorites по c2cSocial, roles.spec без if, прямые заходы /me/shipments и /dealers/apply → 404; расхождение: плитка /b2b скрыта от admin-роли без верификации, а страница/API admin пускают — вопрос владельцу.
+- e2e на стеке (2026-12-10, chromium, 14 спек: roles, cabinet, orphans, legal, trust, texts, home, register, trust-pages, landing, module-flags, mobile, mobile-action-bar, test-1): 142 passed, 1 failed -> исправлен тест: прямой заход `/me/shipments` даёт HTTP 200 со страницей 404 (стрим из `app/me/loading.tsx`, как в `module-flags.spec`), проверка по заголовку «Сторінку не знайдено»; повтор roles+cabinet+module-flags: 40 passed, 0 failed, 6 fixme.
+- Не проверено: плитки глазами; позитив `/b2b` для дилера (нужен стек с B2B_ENABLED=true); firefox/webkit.
+
+---
+
+## Задача 13.13: футер колонками (2026-12-10) ✓
+- `lib/sections.ts`: у пункта поля `footerColumn` (`buyers|sellers|dealers|company`) и `footerOrder`; `footerColumns(sections)` отдаёт непустые колонки; флаг `dealersEnabled` (`flagsFrom(..., dealers = false)`, `flagsFromSettings`). Новые пункты подвала: «Калькулятор» (всегда), «Каталог Україна» (c2c), `/sell` «Подати оголошення» (c2c, как в sitemap), `/dealers/apply` «Стати дилером» (`dealers_enabled`). Тексты подписей — `lib/labels.ts`.
+- `components/layout/FooterView.tsx` (презентационный, для Storybook) + `Footer.tsx` (данные). Колонки: Покупцям (Пригон, Калькулятор, Каталог, Як працює, FAQ) / Продавцям / Дилерам / Компанія (Про нас + реквизиты, строки только непустые; testid `footer-requisites` сохранён) / Telegram (бот, канал в `MetricClickZone telegram_click`). Юр. ссылки — нижней строкой; на < sm колонки в один столбец. testid: `footer-link-<id>` (старые `footer-link-prigon`/`-about` те же), `footer-col-<id>`, `footer-telegram-bot|channel`.
+- Решение: страница «Правила» отдельной нет; `/rules` («Правила розміщення») остался в юр. строке (e2e требует ровно одну ссылку). Telegram убран из строки реквизитов в колонку (legal.spec обновлён).
+- `orphans.spec.ts`: `/sell` и `/dealers/apply` убраны из allowlist («allowlist не устарел» зелёный), 5 unit на `footerColumns`; 19/19. Мутация: `dealersEnabled` -> `() => true` -> 4 красных, откат.
+- e2e на стеке (2026-12-10, `scripts/e2e-run.sh`, chromium): legal, trust, texts, home, register, trust-pages, landing, module-flags, orphans, cabinet, mobile, mobile-action-bar — 125 passed, 0 failed, 13 skipped (все `test.fixme` с ID, к 13.11/13.13 не относятся). Тест клика Telegram молча пропускался (в `e2e_seed` нет бота) — переделан: бот, иначе засеянный канал; без обоих — `fixme 13.13-TG`; повторный прогон trust+legal: 26 passed, тест telegram_click ok.
+- Не проверено: подвал глазами на десктопе и мобильном, a11y/контраст stories (только build-storybook); остальные браузеры (firefox/webkit) и `@mobile`-проекты не гонялись.
+
+---
+
+## Задача 13.11: единые «видимые разделы» и тест на сирот (2026-12-10) — код готов, e2e на стеке не гонялся
+- `frontend/lib/sections.ts`: чистая `visibleSections(flags, user, content)` + `sectionsFor(sections, place)`; модель: id, href, label, места (`header|mobile|footer|home|cabinet`), условия (`c2cEnabled`, `c2cSocial`, `lotsEnabled`, роль, лендинги / ImportStep+FaqItem / about_text). При `lots_enabled` появился «Лоти» -> `/listings` в шапке и бургере.
+- Подключено: `Header` (+ `MobileNav` получает те же ссылки; `getNavLinks` удалён), `Footer`, `app/page.tsx` (карточка каталога, «Детальніше»), `MeDashboard` (плитки). Тексты, порядок, классы, testid не менялись. `app/layout.tsx` (вне списка файлов задачи) передаёт в `Header` проп `lotsEnabled` из `getSiteSettings()`, иначе клиентской шапке негде взять флаг.
+- Не перенесено на модель (поведение не менять): hero и CTA «Порахувати»/«Калькулятор» (безусловные), юр. ссылки футера, колокольчики и счётчики шапки (`c2c.social`), `importHref` карточки «Імпорт» (логика с якорем), `PopularModels`.
+- `e2e/orphans.spec.ts` (14 unit-тестов без браузера: `--project=chromium --no-deps`): сироты по исходникам (`href`, `router.push`, `redirect`, `href` из sections.ts; ссылка из собственного файла страницы не считается) + allowlist с причинами + проверка, что allowlist не устарел; `visibleSections` по каждому флагу/роли/месту. Известные сироты в allowlist: `/sell` (13.12/13.13), `/dealers/apply` и `/me/shipments` (13.14), письма `/verify-email`, `/password-reset/confirm`.
+- Проверено: eslint 0 errors (34 warnings старые), `tsc --noEmit` чисто, `next build --webpack` ок (turbopack через junction на node_modules не работает), orphans.spec 14/14; мутации: ссылка `/about` убрана -> красный; условие `lots` инвертировано -> красный; оба откатаны.
+- e2e на стеке: `module-flags`, `home`, `cabinet` и др. — зелёные (прогон в разделе 13.13); `test-1.spec.ts` не гонялся. Не проверено: «Лоти» в шапке при `lots_enabled` в браузере не смотрели; `module-flags.spec.ts` не дополнен кейсом про «Лоти» (покрыто unit).
+
+---
+
+## Задачи 13.7–13.9 (2026-11-29) — код готов, e2e не запускались
+- 13.7: в блоке шагов «Детальніше» -> `/how-it-works` только при опубликованных `ImportStep` (метрика `home_cta_steps`); H2 «Пригон авто з аукціонів США: як це працює» и «Скільки коштує розмитнення авто з США: що входить у розрахунок» (без Copart/IAAI, решение 11.1); default description в `layout.tsx` без «маркетплейс».
+- 13.8: карточка каталога: C2C on -> `/ua`; off и есть `telegram_bot_username` -> ссылка на бота (`telegram_click`); бота нет -> карточки нет. Зоны метрик `home_cta_directions` теперь на отдельных карточках (без двойного счёта).
+- 13.9: `/sell` (выгоды, 3 шага, срок из `listing_moderation_hours`, CTA `/local/new` только при posting on, иначе бот или без блока); в sitemap при C2C. Вариант «через менеджера» — после 13.15.
+
+## Задачи 13.2–13.6 (2026-11-29) — код готов, e2e не запускались
+
+- 13.2: `Калькулятор` убран из `getNavLinks` (десктоп), в бургере — отдельный пункт; `home.spec.ts` (1 видимая ссылка на 1280 px), `test-1.spec.ts` обновлён.
+- 13.3: карточка «Імпорт» -> `/prigon` / `/how-it-works` / `#how-heading`; «Відкрити калькулятор» — текстовая ссылка (в `main` <= 2 ссылок).
+- 13.4: фраза про трекинг только при `settings.shipments_enabled`; тест в `module-flags.spec.ts`.
+- 13.5: «Тестові тарифи» убраны из hero и футера; на лендинге у цифр — `demo_banner.text` из админки (`getDemoNoteText`), запасная фраза «Розрахунок орієнтовний; точну суму підтвердить менеджер». Дефолт `DEFAULT_DEMO_BANNER_TEXT` в бэкенде не менялся.
+- 13.6: шапка без `flex-wrap`; «Увійти/Реєстрація» и иконки сповіщень/повідомлень на < sm — в бургере (с счётчиком); `@mobile` тесты 360/375.
+- Проверки: eslint 0 errors; tsc — только известный шум (TS2307, stories).
+
+---
+
+## Задача 13.1: Метрики «до» для главной (2026-11-29) — код готов
+
+- `metrics`: ключи `home_visit`, `home_cta_{hero,directions,models,cost,steps}`, `telegram_click` (миграция 0004), все в `PUBLIC_KEYS`. Недельный отчёт: «Візити головної», `головна: заявка / візит` (при 0 визитов «—»), блок «Кліки на головній».
+- Фронт: `HomeVisitTracker` (один POST на вкладку), `MetricClickZone` (обёртка `display: contents`, считает только клики по `<a>`) вокруг hero, направлений, моделей, блока стоимости и ссылок Telegram в `Footer`. `home_cta_steps` в whitelist есть, но в блоке «Як це працює» ссылок нет — не подключён.
+- Тесты: `manage.py test metrics` 82 OK; мутация (убран `HOME_VISIT` из `PUBLIC_KEYS`) -> 2 красных, откат. `metrics.spec.ts` расширен (не запускался).
+- **Окно «до»: дата начала фиксируется при выкатке на прод (прода пока нет) — вписать сюда: ____. Две недели без видимых правок главной.**
+
+---
+
 ## Передача 2026-11-22
 
 - PR #73 слит в `main`; PR #74 (редизайн) слит в `roadmap-2-16b`, но не в `main` — нужен PR `roadmap-2-16b` → `main` (сливает владелец).

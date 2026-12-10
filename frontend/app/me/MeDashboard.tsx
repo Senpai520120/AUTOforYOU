@@ -6,6 +6,7 @@ import { resendErrorText, resendVerificationEmail } from '@/lib/email-verify';
 import { formatDeletionDate } from '@/lib/deletion';
 import LoadingState from '@/components/ui/LoadingState';
 import { useC2C } from '@/components/c2c/C2CProvider';
+import { flagsFrom, sectionsFor, visibleSections } from '@/lib/sections';
 
 const ROLE_LABELS: Record<string, string> = {
   buyer: 'Покупець',
@@ -60,33 +61,26 @@ function DeletionBanner({ date }: { date: string }) {
   );
 }
 
-export default function MeDashboard() {
+/** Прапорці модулів із серверних налаштувань (app/me/page.tsx); закрито за замовчуванням. */
+export interface MeModules {
+  lots: boolean;
+  dealers: boolean;
+  shipments: boolean;
+  b2b: boolean;
+}
+const MODULES_CLOSED: MeModules = { lots: false, dealers: false, shipments: false, b2b: false };
+
+export default function MeDashboard({ modules = MODULES_CLOSED }: { modules?: MeModules }) {
   const { user, loading, logout } = useRequireAuth();
   const c2c = useC2C();
 
   if (loading || !user) return <LoadingState />;
 
-  // Плитки C2C (переписка, збережені пошуки, мої оголошення, угоди) — лише коли розділ і подача відкриті.
-  const C2C_ONLY = ['/me/messages', '/me/saved-searches', '/me/local-listings', '/me/deals'];
-  const allItems = [
-    { href: '/me/profile', icon: '👤', title: 'Профіль', desc: 'Ім\'я, прізвище, телефон' },
-    { href: '/me/notifications', icon: '🔔', title: 'Сповіщення', desc: 'Сповіщення про оголошення та повідомлення' },
-    { href: '/me/messages', icon: '💬', title: 'Повідомлення', desc: 'Переписка по оголошеннях' },
-    { href: '/me/favorites', icon: '♥', title: 'Обране', desc: 'Збережені оголошення' },
-    { href: '/me/saved-searches', icon: '🔍', title: 'Збережені пошуки', desc: 'Сповіщення про нові авто' },
-    { href: '/me/local-listings', icon: '📋', title: 'Мої оголошення', desc: 'Каталог Україна — мої авто' },
-    { href: '/me/deals', icon: '🤝', title: 'Угоди та відгуки', desc: 'Підтвердження продажу і відгуки' },
-    { href: '/me/leads', icon: '📨', title: 'Мої заявки', desc: 'Заявки брокеру та їх статус' },
-    { href: '/me/calculations', icon: '🧮', title: 'Мої розрахунки', desc: 'Історія калькуляцій' },
-    { href: '/me/trusted-shops', icon: '🔧', title: 'Мої партнери', desc: 'СТО, маляри, запчастини' },
-    { href: '/me/security', icon: '🔒', title: 'Безпека', desc: 'Зміна пароля, вихід на всіх пристроях' },
-    { href: '/me/telegram', icon: '✈️', title: 'Прив\'язати Telegram', desc: 'Отримуйте сповіщення у Telegram' },
-    { href: '/me/data', icon: '🗂️', title: 'Мої дані', desc: 'Завантажити копію даних, видалити акаунт' },
-  ];
-  const menuItems = allItems.filter(i => c2c.social || !C2C_ONLY.includes(i.href));
-  if (user.role === 'broker' || user.is_admin_role) {
-    menuItems.unshift({ href: '/broker/leads', icon: '📥', title: 'Заявки', desc: 'Заявки клієнтів і їх статуси' });
-  }
+  // Плитки кабінету — lib/sections.ts (13.11): прапорці C2C і роль в одному місці.
+  const menuItems = sectionsFor(
+    visibleSections(flagsFrom(c2c, modules.lots, modules.dealers, modules.shipments, modules.b2b), user, { landings: false, howItWorks: false, about: false }),
+    'cabinet',
+  ).map(i => ({ href: i.href, icon: i.icon ?? '', title: i.label, desc: i.desc ?? '' }));
 
   return (
     <div className="max-w-2xl mx-auto">

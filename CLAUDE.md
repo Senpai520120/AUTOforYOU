@@ -88,6 +88,7 @@ Python 3.12, Django 6.x, DRF, SimpleJWT, Pillow, PostgreSQL (sqlite3 в dev), CO
 - Агенты не используют `--no-verify`: упал хук — чинить причину.
 
 ## E2E (Playwright) — правила
+- Прогон — одной командой из корня (в т.ч. из git worktree): `bash scripts/e2e-run.sh [спеки и флаги Playwright]` (PowerShell: `scripts\e2e-run.ps1`). Скрипт сам останавливает dev-стек (проект `autoforyou`, без `-v`), поднимает e2e-стек, делает FLUSHALL и seed, берёт `.env.e2e`/`node_modules` из основной копии и всегда убирает за собой. Шаги ниже вручную не повторять.
 - Запускать только из `frontend/`.
 - Стек: `docker compose -p autoforyou-e2e --env-file .env.e2e -f docker-compose.yml -f docker-compose.e2e.yml up -d --build` (env из `.env.e2e`, боевой `.env` не подхватывается; шаблон `.env.e2e.example`), затем `docker compose -p autoforyou-e2e exec -T redis redis-cli FLUSHALL` (сброс троттлинга), затем `... exec -T backend python manage.py e2e_seed`. Сайт — `http://localhost` (nginx), не `:3000`. Dev-стек занимает те же порты 80 — перед прогоном его остановить.
 - Постоянное разрешение владельца (2026-10-13), спрашивать не нужно: для e2e — `docker compose down` dev-стека **без `-v`**, подъём e2e-стека, после прогона `bash scripts/e2e-cleanup.sh` (снимает e2e-стек с томами и чистит висячие/устаревшие образы — обязательно после каждого прогона, иначе диск заполняется) и `docker compose up -d` dev-стека обратно. Тома dev-стека (`-v`) не трогать никогда.

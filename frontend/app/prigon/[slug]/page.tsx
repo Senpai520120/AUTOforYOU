@@ -8,6 +8,7 @@ import LandingCalc from '@/components/landing/LandingCalc';
 import LandingMobileBar, { LANDING_FORM_ID } from '@/components/landing/LandingMobileBar';
 import LandingVisitTracker from '@/components/landing/LandingVisitTracker';
 import { isHowItWorksPublished } from '@/lib/content';
+import { getDemoNoteText } from '@/lib/site-config';
 import { calculatorHref, getLanding, getLandingList, similarLandings } from '@/lib/landings';
 import { CALC_COST_LABEL, HOME_LABEL, HOW_IT_WORKS_LABEL, LANDING_INDEX_LABEL } from '@/lib/labels';
 import { buildMetadata } from '@/lib/seo';
@@ -71,7 +72,7 @@ export default async function LandingPage({ params }: Params) {
     { name: label, path: `/prigon/${p.slug}` },
   ];
   // null (API недоступне) — просто без блоку.
-  const [landingList, howItWorksOn] = await Promise.all([getLandingList(), isHowItWorksPublished()]);
+  const [landingList, howItWorksOn, demoText] = await Promise.all([getLandingList(), isHowItWorksPublished(), getDemoNoteText()]);
   const faq = p.faq ?? [];
   const similar = similarLandings(landingList, p.slug, p.make);
   return (
@@ -85,7 +86,7 @@ export default async function LandingPage({ params }: Params) {
 
       <ModelFacts page={p} />
 
-      <LandingCalc calculation={p.calculation} termText={p.typical_term_text} includedText={p.included_text} />
+      <LandingCalc calculation={p.calculation} termText={p.typical_term_text} includedText={p.included_text} demoText={demoText} />
 
       {/* На мобільних є липка панель (LandingMobileBar), тут кнопка для десктопа. */}
       <LeadCta className="hidden md:inline-flex" />
