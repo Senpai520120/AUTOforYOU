@@ -141,3 +141,38 @@ test.describe('Приховування посилань на порожній �
     await expect(page.getByTestId('how-it-works-empty')).toBeVisible();
   });
 });
+
+test.describe('Підвал: Telegram (13.13)', () => {
+  async function settings(request: import('@playwright/test').APIRequestContext) {
+    return (await request.get(`${API}/api/v1/site-settings/`)).json();
+  }
+
+  test('успіх: клік по боту в підвалі шле telegram_click', async ({ page, request }) => {
+    const bot = ((await settings(request)).telegram_bot_username ?? '').trim();
+    test.skip(!bot, 'в site_settings нет telegram_bot_username');
+    await page.goto('/about');
+    const link = page.locator('footer').getByTestId('footer-telegram-bot');
+    await expect(link).toHaveAttribute('href', `https://t.me/${bot}`);
+    await page.route('https://t.me/**', (route) => route.abort());
+    const req = page.waitForRequest((r) => r.url().includes('/api/v1/metrics/event/') && r.method() === 'POST' && r.postDataJSON()?.key === 'telegram_click');
+    await link.click({ noWaitAfter: true });
+    expect((await req).postDataJSON()).toEqual({ key: 'telegram_click' });
+  });
+
+  test('обхід: клик по внутренней ссылке колонки telegram_click не шлёт', async ({ page }) => {
+    await page.goto('/terms');
+    let sent = false;
+    page.on('request', (r) => { if (r.url().includes('/api/v1/metrics/event/') && r.postDataJSON()?.key === 'telegram_click') sent = true; });
+    await page.locator('footer').getByTestId('footer-link-calculator').click();
+    await expect(page).toHaveURL(/\/calculator$/);
+    expect(sent).toBe(false);
+  });
+
+  test('колонка Telegram есть только если задан бот или канал', async ({ page, request }) => {
+    const d = await settings(request);
+    const expected = (d.telegram_bot_username ?? '').trim() || /^https:\/\/t\.me\//.test(d.telegram_channel_url ?? '');
+    await page.goto('/terms');
+    await expect(page.locator('footer').getByTestId('footer-col-telegram')).toHaveCount(expected ? 1 : 0);
+  });
+});
+
