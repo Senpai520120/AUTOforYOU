@@ -66,3 +66,10 @@ export function memberSinceLabel(value: string | null | undefined): string {
   return month ? `на сайті з ${month} ${m[1]}` : '';
 }
 export const ABOUT_LABEL = 'Про нас';
+
+/** Підвал по колонках (задача 13.13). */
+export const FOOTER_CALCULATOR_LABEL = 'Калькулятор';
+export const SELL_LINK_LABEL = 'Подати оголошення';
+export const DEALERS_APPLY_LABEL = 'Стати дилером';
+export const TELEGRAM_BOT_LABEL = 'Telegram-бот';
+export const TELEGRAM_CHANNEL_LABEL = 'Telegram-канал';

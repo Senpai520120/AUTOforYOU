@@ -9,6 +9,7 @@ import { test, expect } from './fixtures';
 import {
   flagsFrom,
   flagsFromSettings,
+  footerColumns,
   sectionsFor,
   visibleSections,
   type SectionContent,
@@ -27,8 +28,6 @@ const ALLOWLIST: Record<string, string> = {
   '/verify-email': 'открывается только по ссылке из письма подтверждения email',
   '/password-reset/confirm': 'открывается только по ссылке из письма сброса пароля',
   // Известные сироты, закрываются задачами этапа 13 (убрать запись вместе с появлением ссылки):
-  '/sell': 'страница есть в sitemap при C2C, ссылки из шапки/футера пока нет: 13.12 (шапка) / 13.13 (футер)',
-  '/dealers/apply': 'ссылку «Стати дилером» добавит 13.14 (кабинет по флагам и ролям); модуль закрыт requireModule(dealers)',
   '/me/shipments': 'плитку кабинета добавит 13.14; модуль закрыт requireModule(shipments)',
 };
 
@@ -132,7 +131,7 @@ test.describe('Страницы-сироты (13.11, без браузера)', 
 // ---------------------------------------------------------------------------
 // Unit: lib/sections.ts
 // ---------------------------------------------------------------------------
-const NONE_FLAGS: SectionFlags = { c2cEnabled: false, c2cSocial: false, lotsEnabled: false };
+const NONE_FLAGS: SectionFlags = { c2cEnabled: false, c2cSocial: false, lotsEnabled: false, dealersEnabled: false };
 const NONE_CONTENT: SectionContent = { landings: false, howItWorks: false, about: false };
 const PLACES: SectionPlace[] = ['header', 'mobile', 'footer', 'home', 'cabinet'];
 
@@ -142,9 +141,11 @@ const hrefs = (flags: SectionFlags, user: SectionUser | null, content: SectionCo
 
 test.describe('visibleSections (13.11, без браузера)', () => {
   test('всё выключено, аноним: только безусловные плитки кабинета', () => {
-    for (const place of ['header', 'mobile', 'footer', 'home'] as const) {
+    for (const place of ['header', 'mobile', 'home'] as const) {
       expect(hrefs(NONE_FLAGS, null, NONE_CONTENT, place), place).toEqual([]);
     }
+    // В подвале безусловный только «Калькулятор».
+    expect(hrefs(NONE_FLAGS, null, NONE_CONTENT, 'footer')).toEqual(['/calculator']);
     expect(hrefs(NONE_FLAGS, null, NONE_CONTENT, 'cabinet')).toEqual([
       '/me/profile', '/me/notifications', '/me/favorites', '/me/leads', '/me/calculations',
       '/me/trusted-shops', '/me/security', '/me/telegram', '/me/data',
@@ -161,10 +162,10 @@ test.describe('visibleSections (13.11, без браузера)', () => {
     expect(visibleSections(NONE_FLAGS, null, NONE_CONTENT).some(s => s.href === '/listings')).toBe(false);
   });
 
-  test('c2c_enabled: «Каталог Україна» (/ua) в шапке, мобильном меню и на главной', () => {
+  test('c2c_enabled: «Каталог Україна» (/ua) в шапке, мобильном меню, подвале и на главной', () => {
     for (const place of PLACES) {
       const has = hrefs({ ...NONE_FLAGS, c2cEnabled: true }, null, NONE_CONTENT, place).includes('/ua');
-      expect(has, `on ${place}`).toBe(place === 'header' || place === 'mobile' || place === 'home');
+      expect(has, `on ${place}`).toBe(place !== 'cabinet');
       expect(hrefs(NONE_FLAGS, null, NONE_CONTENT, place).includes('/ua'), `off ${place}`).toBe(false);
     }
   });
@@ -189,9 +190,9 @@ test.describe('visibleSections (13.11, без браузера)', () => {
 
   test('ImportStep/FaqItem: /how-it-works и FAQ в футере, «Детальніше» на главной — только при публикации', () => {
     const on = { ...NONE_CONTENT, howItWorks: true };
-    expect(hrefs(NONE_FLAGS, null, on, 'footer')).toEqual(['/how-it-works', '/how-it-works#faq-block-title']);
+    expect(hrefs(NONE_FLAGS, null, on, 'footer')).toEqual(['/how-it-works', '/calculator', '/how-it-works#faq-block-title']);
     expect(hrefs(NONE_FLAGS, null, on, 'home')).toEqual(['/how-it-works']);
-    expect(hrefs(NONE_FLAGS, null, NONE_CONTENT, 'footer')).toEqual([]);
+    expect(hrefs(NONE_FLAGS, null, NONE_CONTENT, 'footer').filter(h => h.startsWith('/how-it-works'))).toEqual([]);
     expect(hrefs(NONE_FLAGS, null, NONE_CONTENT, 'home')).toEqual([]);
   });
 
@@ -223,18 +224,64 @@ test.describe('visibleSections (13.11, без браузера)', () => {
 
   test('порядок в шапке: каталог, пригон, лоти, заявки', () => {
     expect(hrefs(
-      { c2cEnabled: true, c2cSocial: true, lotsEnabled: true }, { role: 'broker' },
+      { c2cEnabled: true, c2cSocial: true, lotsEnabled: true, dealersEnabled: true }, { role: 'broker' },
       { landings: true, howItWorks: true, about: true }, 'header',
     )).toEqual(['/ua', '/prigon', '/listings', '/broker/leads']);
   });
 
   test('flagsFrom / flagsFromSettings', () => {
-    expect(flagsFrom({ enabled: true, social: false }, true)).toEqual({ c2cEnabled: true, c2cSocial: false, lotsEnabled: true });
+    expect(flagsFrom({ enabled: true, social: false }, true)).toEqual({ c2cEnabled: true, c2cSocial: false, lotsEnabled: true, dealersEnabled: false });
+    expect(flagsFrom({ enabled: true, social: false }, true, true).dealersEnabled).toBe(true);
     expect(flagsFromSettings(null)).toEqual(NONE_FLAGS);
-    expect(flagsFromSettings({ c2c_enabled: true, c2c_public_posting_enabled: true, lots_enabled: true }))
-      .toEqual({ c2cEnabled: true, c2cSocial: true, lotsEnabled: true });
+    expect(flagsFromSettings({ c2c_enabled: true, c2c_public_posting_enabled: true, lots_enabled: true, dealers_enabled: true }))
+      .toEqual({ c2cEnabled: true, c2cSocial: true, lotsEnabled: true, dealersEnabled: true });
     // «засів»: каталог виден, social закрыт; подача без c2c_enabled social не открывает
     expect(flagsFromSettings({ c2c_enabled: true, c2c_public_posting_enabled: false }).c2cSocial).toBe(false);
     expect(flagsFromSettings({ c2c_enabled: false, c2c_public_posting_enabled: true }).c2cSocial).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Unit: колонки подвала (13.13)
+// ---------------------------------------------------------------------------
+const columnsOf = (flags: SectionFlags, content: SectionContent) =>
+  footerColumns(visibleSections(flags, null, content)).map(c => [c.id, c.links.map(l => l.href)] as const);
+
+test.describe('footerColumns (13.13, без браузера)', () => {
+  test('всё выключено: только «Покупцям → Калькулятор», пустые колонки не возвращаются', () => {
+    expect(columnsOf(NONE_FLAGS, NONE_CONTENT)).toEqual([['buyers', ['/calculator']]]);
+  });
+
+  test('всё включено: порядок колонок и ссылок', () => {
+    expect(columnsOf(
+      { c2cEnabled: true, c2cSocial: true, lotsEnabled: true, dealersEnabled: true },
+      { landings: true, howItWorks: true, about: true },
+    )).toEqual([
+      ['buyers', ['/prigon', '/calculator', '/ua', '/how-it-works', '/how-it-works#faq-block-title']],
+      ['sellers', ['/sell']],
+      ['dealers', ['/dealers/apply']],
+      ['company', ['/about']],
+    ]);
+  });
+
+  test('dealers_enabled: колонка «Дилерам» с /dealers/apply только при флаге', () => {
+    expect(columnsOf({ ...NONE_FLAGS, dealersEnabled: true }, NONE_CONTENT)).toContainEqual(['dealers', ['/dealers/apply']]);
+    expect(columnsOf(NONE_FLAGS, NONE_CONTENT).map(([id]) => id)).not.toContain('dealers');
+    for (const place of PLACES) {
+      if (place === 'footer') continue;
+      expect(hrefs({ ...NONE_FLAGS, dealersEnabled: true }, null, NONE_CONTENT, place), place).not.toContain('/dealers/apply');
+    }
+  });
+
+  test('c2c_enabled: «Продавцям» (/sell) и «Каталог» в «Покупцям» только при флаге', () => {
+    const on = columnsOf({ ...NONE_FLAGS, c2cEnabled: true }, NONE_CONTENT);
+    expect(on).toContainEqual(['sellers', ['/sell']]);
+    expect(on).toContainEqual(['buyers', ['/calculator', '/ua']]);
+    expect(columnsOf(NONE_FLAGS, NONE_CONTENT).map(([id]) => id)).not.toContain('sellers');
+  });
+
+  test('about_text: колонка «Компанія» со ссылкой только при заполненном тексте', () => {
+    expect(columnsOf(NONE_FLAGS, { ...NONE_CONTENT, about: true })).toContainEqual(['company', ['/about']]);
+    expect(columnsOf(NONE_FLAGS, NONE_CONTENT).map(([id]) => id)).not.toContain('company');
   });
 });

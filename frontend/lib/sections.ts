@@ -2,7 +2,7 @@
 // Чиста функція без серверних імпортів: працює і в серверних, і в клієнтських компонентах, і в unit-тестах.
 // Серверну заборону (requireModule, права API) вона НЕ замінює: це лише приховування пунктів у UI.
 import type { C2CFlags } from '@/lib/c2c-flags';
-import { ABOUT_LABEL, CATALOG_LABEL, FAQ_LABEL, HOW_IT_WORKS_LABEL, LANDING_INDEX_LABEL } from '@/lib/labels';
+import { ABOUT_LABEL, CATALOG_LABEL, DEALERS_APPLY_LABEL, FOOTER_CALCULATOR_LABEL, SELL_LINK_LABEL, FAQ_LABEL, HOW_IT_WORKS_LABEL, LANDING_INDEX_LABEL } from '@/lib/labels';
 
 export type SectionPlace = 'header' | 'mobile' | 'footer' | 'home' | 'cabinet';
 
@@ -14,6 +14,8 @@ export interface SectionFlags {
   c2cSocial: boolean;
   /** Каталог лотів (lots_enabled). */
   lotsEnabled: boolean;
+  /** Модуль дилерів (dealers_enabled): `/dealers/apply` закрито requireModule(dealers). */
+  dealersEnabled: boolean;
 }
 
 /** Опублікований контент: пункт без контенту не показується (без 404 і порожніх сторінок). */
@@ -31,6 +33,16 @@ export interface SectionUser {
   is_admin_role?: boolean;
 }
 
+/** Колонки підвалу (задача 13.13). Порядок колонок = порядок у FOOTER_COLUMNS. */
+export type FooterColumnId = 'buyers' | 'sellers' | 'dealers' | 'company';
+
+export const FOOTER_COLUMNS: { id: FooterColumnId; title: string }[] = [
+  { id: 'buyers', title: 'Покупцям' },
+  { id: 'sellers', title: 'Продавцям' },
+  { id: 'dealers', title: 'Дилерам' },
+  { id: 'company', title: 'Компанія' },
+];
+
 export interface Section {
   id: string;
   href: string;
@@ -41,6 +53,9 @@ export interface Section {
   /** Лише для плиток кабінету. */
   icon?: string;
   desc?: string;
+  /** Колонка підвалу (для пунктів із місцем `footer`) і порядок усередині неї. */
+  footerColumn?: FooterColumnId;
+  footerOrder?: number;
 }
 
 interface SectionDef extends Section {
@@ -52,11 +67,15 @@ const isBroker = (u: SectionUser | null) => !!u && (u.role === 'broker' || !!u.i
 
 /** Порядок у масиві = порядок у кожному місці показу. */
 const SECTIONS: SectionDef[] = [
-  { id: 'catalog', href: '/ua', label: CATALOG_LABEL, places: ['header', 'mobile', 'home'], className: 'text-accent', when: c => c.flags.c2cEnabled },
-  { id: 'how-it-works', href: '/how-it-works', label: HOW_IT_WORKS_LABEL, places: ['footer', 'home'], when: c => c.content.howItWorks },
-  { id: 'prigon', href: '/prigon', label: LANDING_INDEX_LABEL, places: ['header', 'mobile', 'footer'], when: c => c.content.landings },
-  { id: 'about', href: '/about', label: ABOUT_LABEL, places: ['footer'], when: c => c.content.about },
-  { id: 'faq', href: '/how-it-works#faq-block-title', label: FAQ_LABEL, places: ['footer'], when: c => c.content.howItWorks },
+  { id: 'catalog', href: '/ua', label: CATALOG_LABEL, places: ['header', 'mobile', 'footer', 'home'], className: 'text-accent', when: c => c.flags.c2cEnabled, footerColumn: 'buyers', footerOrder: 3 },
+  { id: 'how-it-works', href: '/how-it-works', label: HOW_IT_WORKS_LABEL, places: ['footer', 'home'], when: c => c.content.howItWorks, footerColumn: 'buyers', footerOrder: 4 },
+  { id: 'prigon', href: '/prigon', label: LANDING_INDEX_LABEL, places: ['header', 'mobile', 'footer'], when: c => c.content.landings, footerColumn: 'buyers', footerOrder: 1 },
+  { id: 'calculator', href: '/calculator', label: FOOTER_CALCULATOR_LABEL, places: ['footer'], footerColumn: 'buyers', footerOrder: 2 },
+  { id: 'about', href: '/about', label: ABOUT_LABEL, places: ['footer'], when: c => c.content.about, footerColumn: 'company', footerOrder: 1 },
+  { id: 'faq', href: '/how-it-works#faq-block-title', label: FAQ_LABEL, places: ['footer'], when: c => c.content.howItWorks, footerColumn: 'buyers', footerOrder: 5 },
+  // Сторінка /sell у sitemap лише при C2C: підвал веде на неї за тією ж умовою.
+  { id: 'sell', href: '/sell', label: SELL_LINK_LABEL, places: ['footer'], when: c => c.flags.c2cEnabled, footerColumn: 'sellers', footerOrder: 1 },
+  { id: 'dealers-apply', href: '/dealers/apply', label: DEALERS_APPLY_LABEL, places: ['footer'], when: c => c.flags.dealersEnabled, footerColumn: 'dealers', footerOrder: 1 },
   { id: 'lots', href: '/listings', label: 'Лоти', places: ['header', 'mobile'], when: c => c.flags.lotsEnabled },
   // role приходить із сервера й клієнтом не змінюється; реальний доступ перевіряє API (403).
   { id: 'broker-leads', href: '/broker/leads', label: 'Заявки', places: ['header', 'mobile'], when: c => isBroker(c.user) },
@@ -80,7 +99,7 @@ const SECTIONS: SectionDef[] = [
 export function visibleSections(flags: SectionFlags, user: SectionUser | null, content: SectionContent): Section[] {
   return SECTIONS
     .filter(s => !s.when || s.when({ flags, user, content }))
-    .map(s => ({ id: s.id, href: s.href, label: s.label, places: s.places, className: s.className, icon: s.icon, desc: s.desc }));
+    .map(s => ({ id: s.id, href: s.href, label: s.label, places: s.places, className: s.className, icon: s.icon, desc: s.desc, footerColumn: s.footerColumn, footerOrder: s.footerOrder }));
 }
 
 /** Пункти конкретного місця показу, у порядку масиву. */
@@ -88,19 +107,39 @@ export function sectionsFor(sections: Section[], place: SectionPlace): Section[]
   return sections.filter(s => s.places.includes(place));
 }
 
-/** Прапорці з C2CFlags (контекст/сервер) і lots_enabled. */
-export function flagsFrom(c2c: Pick<C2CFlags, 'enabled' | 'social'>, lotsEnabled: boolean): SectionFlags {
-  return { c2cEnabled: c2c.enabled, c2cSocial: c2c.social, lotsEnabled };
+export interface FooterColumn {
+  id: FooterColumnId;
+  title: string;
+  links: Section[];
+}
+
+/** Колонки підвалу з пунктів місця `footer`: порожня колонка не повертається. */
+export function footerColumns(sections: Section[]): FooterColumn[] {
+  const items = sectionsFor(sections, 'footer');
+  return FOOTER_COLUMNS
+    .map(col => ({
+      ...col,
+      links: items
+        .filter(s => s.footerColumn === col.id)
+        .sort((a, b) => (a.footerOrder ?? 0) - (b.footerOrder ?? 0)),
+    }))
+    .filter(col => col.links.length > 0);
+}
+
+/** Прапорці з C2CFlags (контекст/сервер), lots_enabled і dealers_enabled (шапка його не використовує). */
+export function flagsFrom(c2c: Pick<C2CFlags, 'enabled' | 'social'>, lotsEnabled: boolean, dealersEnabled = false): SectionFlags {
+  return { c2cEnabled: c2c.enabled, c2cSocial: c2c.social, lotsEnabled, dealersEnabled };
 }
 
 /** Прапорці зі «сирих» налаштувань сайту (серверні компоненти без C2CFlags). null = усе закрито. */
 export function flagsFromSettings(
-  s: { c2c_enabled?: boolean; c2c_public_posting_enabled?: boolean; lots_enabled?: boolean } | null,
+  s: { c2c_enabled?: boolean; c2c_public_posting_enabled?: boolean; lots_enabled?: boolean; dealers_enabled?: boolean } | null,
 ): SectionFlags {
   const c2cEnabled = s?.c2c_enabled === true;
   return {
     c2cEnabled,
     c2cSocial: c2cEnabled && s?.c2c_public_posting_enabled === true,
     lotsEnabled: s?.lots_enabled === true,
+    dealersEnabled: s?.dealers_enabled === true,
   };
 }
