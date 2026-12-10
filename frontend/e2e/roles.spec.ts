@@ -9,17 +9,14 @@ test.describe('Кабінет: плитки за флагами і ролями 
     test.use({ storageState: storageStatePath('dealer') });
     test.beforeEach(async ({ page }) => { await page.addInitScript(consentInit); });
 
-    test('плитка /b2b є лише при b2b_enabled; без флага плитки немає і прямий захід /b2b → 404', async ({ page, request }) => {
+    test('B2B вимкнено: плитки /b2b немає і прямий захід /b2b → 404', async ({ page, request }) => {
       const cfg = await (await request.get(`${API}/api/v1/site-settings/`)).json();
       await page.goto('/me');
       await expect(page.getByText('✓ Верифіковано')).toBeVisible();
-      if (cfg.b2b_enabled === true) {
-        await expect(page.locator('a[href="/b2b"]')).toHaveCount(1);
-      } else {
-        await expect(page.locator('a[href="/b2b"]')).toHaveCount(0);
-        const resp = await page.goto('/b2b');
-        expect(resp?.status()).toBe(404);
-      }
+      expect(cfg.b2b_enabled, 'e2e-стек тримає B2B вимкненим (.env.e2e)').toBe(false);
+      await expect(page.locator('a[href="/b2b"]')).toHaveCount(0);
+      const resp = await page.goto('/b2b');
+      expect(resp?.status()).toBe(404);
     });
 
     test.fixme('13.14-B2B → позитив (плитка /b2b видна верифікованому дилеру) потребує окремого стека з B2B_ENABLED=true; e2e-стек тримає B2B вимкненим', async ({ page }) => {
@@ -38,32 +35,35 @@ test.describe('Кабінет: плитки за флагами і ролями 
     test.use({ storageState: storageStatePath('buyer') });
     test.beforeEach(async ({ page }) => { await page.addInitScript(consentInit); });
 
-    test('немає плитки /b2b; прямий захід: 404 (модуль вимкнено) або «Доступ обмежено» (модуль увімкнено)', async ({ page, request }) => {
+    test('B2B вимкнено: немає плитки /b2b, прямий захід → 404', async ({ page, request }) => {
       const cfg = await (await request.get(`${API}/api/v1/site-settings/`)).json();
+      expect(cfg.b2b_enabled, 'e2e-стек тримає B2B вимкненим (.env.e2e)').toBe(false);
       await page.goto('/me');
       await expect(page.getByRole('link', { name: /Мої розрахунки/ })).toBeVisible();
       await expect(page.locator('a[href="/b2b"]')).toHaveCount(0);
       const resp = await page.goto('/b2b');
-      if (cfg.b2b_enabled === true) {
-        await expect(page.getByRole('heading', { name: 'Доступ обмежено' })).toBeVisible();
-      } else {
-        expect(resp?.status()).toBe(404);
-      }
+      expect(resp?.status()).toBe(404);
     });
 
-    test('плитка /me/shipments і /dealers/apply збігаються з прапорцями shipments_enabled / dealers_enabled', async ({ page, request }) => {
+    test('shipments і dealers вимкнено: плиток /me/shipments і /dealers/apply немає, прямі заходи → 404', async ({ page, request }) => {
+      const cfg = await (await request.get(`${API}/api/v1/site-settings/`)).json();
+      expect(cfg.shipments_enabled, 'e2e-стек тримає SHIPMENTS вимкненим (.env.e2e)').toBe(false);
+      expect(cfg.dealers_enabled, 'e2e-стек тримає DEALERS вимкненим (.env.e2e)').toBe(false);
+      await page.goto('/me');
+      await expect(page.getByRole('link', { name: /Мої розрахунки/ })).toBeVisible();
+      await expect(page.locator('a[href="/me/shipments"]')).toHaveCount(0);
+      await expect(page.locator('a[href="/dealers/apply"]')).toHaveCount(0);
+      const shipments = await page.goto('/me/shipments');
+      expect(shipments?.status()).toBe(404);
+      const apply = await page.goto('/dealers/apply');
+      expect(apply?.status()).toBe(404);
+    });
+
+    test('плитка /me/favorites є, лише якщо увімкнено лоти або повний C2C (c2c_enabled і c2c_public_posting_enabled)', async ({ page, request }) => {
       const cfg = await (await request.get(`${API}/api/v1/site-settings/`)).json();
       await page.goto('/me');
       await expect(page.getByRole('link', { name: /Мої розрахунки/ })).toBeVisible();
-      await expect(page.locator('a[href="/me/shipments"]')).toHaveCount(cfg.shipments_enabled === true ? 1 : 0);
-      await expect(page.locator('a[href="/dealers/apply"]')).toHaveCount(cfg.dealers_enabled === true ? 1 : 0);
-    });
-
-    test('плитка /me/favorites є, лише якщо увімкнено лоти або C2C', async ({ page, request }) => {
-      const cfg = await (await request.get(`${API}/api/v1/site-settings/`)).json();
-      await page.goto('/me');
-      await expect(page.getByRole('link', { name: /Мої розрахунки/ })).toBeVisible();
-      const expected = cfg.lots_enabled === true || cfg.c2c_enabled === true ? 1 : 0;
+      const expected = cfg.lots_enabled === true || (cfg.c2c_enabled === true && cfg.c2c_public_posting_enabled === true) ? 1 : 0;
       await expect(page.locator('a[href="/me/favorites"]')).toHaveCount(expected);
     });
   });

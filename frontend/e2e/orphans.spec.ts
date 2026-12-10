@@ -275,11 +275,11 @@ test.describe('плитки кабинета (13.14, без браузера)', 
     expect(cabinet({ dealersEnabled: true }, { role: 'dealer', is_verified_dealer: false })).toContain('/dealers/apply');
   });
 
-  test('/me/favorites: скрыта, когда выключены и лоты, и C2C; видна при любом из двух', () => {
+  test('/me/favorites: видна при лотах или полном C2C (c2cSocial); в режиме «засів» без лотов скрыта', () => {
     expect(cabinet({}, buyer)).not.toContain('/me/favorites');
     expect(cabinet({ lotsEnabled: true }, buyer)).toContain('/me/favorites');
-    expect(cabinet({ c2cEnabled: true }, buyer)).toContain('/me/favorites');
-    expect(cabinet({ lotsEnabled: true, c2cEnabled: true }, buyer)).toContain('/me/favorites');
+    expect(cabinet({ c2cEnabled: true }, buyer)).not.toContain('/me/favorites');
+    expect(cabinet({ c2cEnabled: true, c2cSocial: true }, buyer)).toContain('/me/favorites');
   });
 
   test('новые плитки только в кабинете, не в шапке/подвале/главной', () => {

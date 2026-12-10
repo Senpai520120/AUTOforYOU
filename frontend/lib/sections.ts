@@ -90,8 +90,8 @@ const SECTIONS: SectionDef[] = [
   { id: 'cabinet-profile', href: '/me/profile', label: 'Профіль', places: ['cabinet'], icon: '👤', desc: 'Ім\'я, прізвище, телефон' },
   { id: 'cabinet-notifications', href: '/me/notifications', label: 'Сповіщення', places: ['cabinet'], icon: '🔔', desc: 'Сповіщення про оголошення та повідомлення' },
   { id: 'cabinet-messages', href: '/me/messages', label: 'Повідомлення', places: ['cabinet'], icon: '💬', desc: 'Переписка по оголошеннях', when: c => c.flags.c2cSocial },
-  // Обране має сенс, лише коли є що зберігати: лоти або каталог C2C.
-  { id: 'cabinet-favorites', href: '/me/favorites', label: 'Обране', places: ['cabinet'], icon: '♥', desc: 'Збережені оголошення', when: c => c.flags.lotsEnabled || c.flags.c2cEnabled },
+  // Обране має сенс, лише коли є що зберігати: лоти або повний режим C2C (у «засіві» API відфільтровує C2C, список був би порожній).
+  { id: 'cabinet-favorites', href: '/me/favorites', label: 'Обране', places: ['cabinet'], icon: '♥', desc: 'Збережені оголошення', when: c => c.flags.lotsEnabled || c.flags.c2cSocial },
   { id: 'cabinet-saved-searches', href: '/me/saved-searches', label: 'Збережені пошуки', places: ['cabinet'], icon: '🔍', desc: 'Сповіщення про нові авто', when: c => c.flags.c2cSocial },
   { id: 'cabinet-local-listings', href: '/me/local-listings', label: 'Мої оголошення', places: ['cabinet'], icon: '📋', desc: 'Каталог Україна — мої авто', when: c => c.flags.c2cSocial },
   { id: 'cabinet-deals', href: '/me/deals', label: 'Угоди та відгуки', places: ['cabinet'], icon: '🤝', desc: 'Підтвердження продажу і відгуки', when: c => c.flags.c2cSocial },

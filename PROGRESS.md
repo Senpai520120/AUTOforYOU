@@ -6,14 +6,15 @@
 
 ---
 
-## Задача 13.14: кабинет по флагам и ролям (2026-12-10) — код готов, e2e на стеке не гонялись, security-review в процессе
-- `lib/sections.ts`: в `SectionFlags` добавлены `shipmentsEnabled`, `b2bEnabled`; в `SectionUser` — `is_verified_dealer`. Плитки кабинета: `/me/shipments` (shipments), `/b2b` (b2b И verified dealer; admin-роль без верификации плитку не видит), `/dealers/apply` (dealers И залогиненный не-verified), `/me/favorites` только при `lots || c2c`. `flagsFrom(c2c, lots, dealers, shipments, b2b)`, `flagsFromSettings` читает новые поля.
+## Задача 13.14: кабинет по флагам и ролям (2026-12-10) — код готов, e2e на стеке не гонялись, security-review ✓
+- `lib/sections.ts`: в `SectionFlags` добавлены `shipmentsEnabled`, `b2bEnabled`; в `SectionUser` — `is_verified_dealer`. Плитки кабинета: `/me/shipments` (shipments), `/b2b` (b2b И verified dealer; admin-роль без верификации плитку не видит), `/dealers/apply` (dealers И залогиненный не-verified), `/me/favorites` только при `lots || c2cSocial`. `flagsFrom(c2c, lots, dealers, shipments, b2b)`, `flagsFromSettings` читает новые поля.
 - Прокидка флагов: серверный `app/me/page.tsx` берёт `getSiteSettings()` (тот же кэш 60 с, что у layout; новых запросов из браузера нет) и передаёт пропс `modules` в клиентский `MeDashboard`. Файл `page.tsx` и `Footer.stories.tsx` (новые обязательные поля флагов) вне списка файлов задачи, правки минимальные.
 - Серверные права не менялись: `requireModule`, `users/permissions.py`, API. UI только прячет.
 - `EmptyState`: в кабинете пустых блоков нет (плитки статичны), новых секций не выдумывал.
 - `orphans.spec.ts`: `/me/shipments` убран из allowlist («allowlist не устарел» зелёный), 5 unit на плитки; 24/24. Мутации: снять роль у `/b2b` -> красный, снять `shipmentsEnabled` -> 2 красных, откат.
 - `roles.spec.ts`: 5 e2e (buyer/dealer; 404 на `/b2b` при выключенном модуле) + `test.fixme('13.14-B2B ...')` (позитив нужен стек с B2B_ENABLED=true).
-- Не проверено: e2e на стеке; плитки глазами; позитив `/b2b` для дилера; security-review.
+- Security-review: критичных/важных нет; мелочи исправлены: favorites по c2cSocial, roles.spec без if, прямые заходы /me/shipments и /dealers/apply → 404; расхождение: плитка /b2b скрыта от admin-роли без верификации, а страница/API admin пускают — вопрос владельцу.
+- Не проверено: e2e на стеке; плитки глазами; позитив `/b2b` для дилера.
 
 ---
 
