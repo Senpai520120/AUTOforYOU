@@ -11,6 +11,7 @@ import FlashMessage from '@/components/ui/FlashMessage';
 import { C2CProvider } from '@/components/c2c/C2CProvider';
 import { getC2CFlags } from '@/lib/c2c';
 import { hasLandings } from '@/lib/landings';
+import { getSiteSettings } from '@/lib/site-settings';
 import { SITE_URL } from '@/lib/config';
 
 // Manrope (OFL): змінний шрифт, кирилиця; next/font сам підбирає fallback з size-adjust (без CLS).
@@ -46,14 +47,14 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const [c2c, landings] = await Promise.all([getC2CFlags(), hasLandings()]);
+  const [c2c, landings, settings] = await Promise.all([getC2CFlags(), hasLandings(), getSiteSettings()]);
   return (
     <html lang="uk" className={`${manrope.variable} h-full`}>
       <body className="min-h-full flex flex-col bg-background text-foreground antialiased">
         <AuthProvider>
           <C2CProvider flags={c2c}>
           <AttributionCapture />
-          <Header hasLandings={landings} />
+          <Header hasLandings={landings} lotsEnabled={settings?.lots_enabled === true} />
           <main className="flex-1 max-w-7xl mx-auto w-full px-4 py-8">
             <FlashMessage />
             {children}

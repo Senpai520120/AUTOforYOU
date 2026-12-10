@@ -10,9 +10,10 @@ import { PRIMARY_CTA_LABEL } from '@/lib/labels';
 import { Bell, MessageSquare } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
 import { ICON_STROKE } from '@/lib/utils';
-import MobileNav, { getNavLinks, type AccountLink } from '@/components/layout/MobileNav';
+import { flagsFrom, sectionsFor, visibleSections } from '@/lib/sections';
+import MobileNav, { type AccountLink } from '@/components/layout/MobileNav';
 
-export default function Header({ hasLandings = false }: { hasLandings?: boolean }) {
+export default function Header({ hasLandings = false, lotsEnabled = false }: { hasLandings?: boolean; lotsEnabled?: boolean }) {
   const { user, logout } = useAuth();
   const c2c = useC2C();
   // Переписка закрита (C2C вимкнено або «засів») — іконки й опитування messages/unread-count немає.
@@ -34,7 +35,11 @@ export default function Header({ hasLandings = false }: { hasLandings?: boolean 
   // Опит кожні 30 с; на прихованій вкладці пауза, при поверненні — одразу.
   useVisibleInterval(loadCounts, 30000, !!user);
 
-  const navLinks = getNavLinks(user, c2c, hasLandings);
+  // Видимість пунктів — lib/sections.ts (13.11); для шапки контент «Як працює»/«Про нас» не потрібен.
+  const navLinks = sectionsFor(
+    visibleSections(flagsFrom(c2c, lotsEnabled), user, { landings: hasLandings, howItWorks: false, about: false }),
+    'header',
+  );
   // На < sm іконки лишаються лише в бургері: шапка в один рядок (13.6).
   const accountLinks: AccountLink[] = [
     { href: '/me/notifications', label: 'Сповіщення', badge: notifUnread },

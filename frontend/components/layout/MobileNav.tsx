@@ -5,35 +5,12 @@ import { useEffect, useId, useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
 import { ICON_STROKE } from '@/lib/utils';
-import type { C2CFlags } from '@/lib/c2c-flags';
-import { CATALOG_LABEL, LANDING_INDEX_LABEL } from '@/lib/labels';
 
 export interface NavLink {
   href: string;
   label: string;
   /** Додатковий клас (акцент для розділу каталогу). */
   className?: string;
-}
-
-interface NavUser {
-  role?: string;
-  is_admin_role?: boolean;
-}
-
-/**
- * Єдиний список посилань навігації: ним користуються і десктопна nav, і бургер-панель.
- * Умови (прапорець C2C, роль) — в одному місці.
- */
-export function getNavLinks(user: NavUser | null, c2c: Pick<C2CFlags, 'enabled'>, hasLandings = false): NavLink[] {
-  const links: NavLink[] = [];
-  if (c2c.enabled) links.push({ href: '/ua', label: CATALOG_LABEL, className: 'text-accent' });
-  // /prigon — лише коли є опубліковані сторінки: без 404 і порожнього індексу.
-  if (hasLandings) links.push({ href: '/prigon', label: LANDING_INDEX_LABEL });
-  // Калькулятор у десктопній nav не дублюємо: його веде лайм-кнопка «Порахувати» (13.2).
-  // У бургері він є окремим пунктом (див. MobileNav).
-  // role приходить із сервера й клієнтом не змінюється; реальний доступ перевіряє API (403).
-  if (user && (user.role === 'broker' || user.is_admin_role)) links.push({ href: '/broker/leads', label: 'Заявки' });
-  return links;
 }
 
 export interface AccountLink {

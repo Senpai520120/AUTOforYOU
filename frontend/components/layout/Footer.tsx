@@ -6,7 +6,10 @@ import { ownerTitle, partnerPhrase } from '@/lib/site-settings';
 import { getAbout } from '@/lib/about';
 import { isHowItWorksPublished } from '@/lib/content';
 import { hasLandings } from '@/lib/landings';
-import { ABOUT_LABEL, CATALOG_LABEL, FAQ_LABEL, HOW_IT_WORKS_LABEL, LANDING_INDEX_LABEL } from '@/lib/labels';
+import { CATALOG_LABEL } from '@/lib/labels';
+import { flagsFromSettings, sectionsFor, visibleSections } from '@/lib/sections';
+
+const FOOTER_TESTIDS: Record<string, string> = { prigon: 'footer-link-prigon', about: 'footer-link-about' };
 
 /** Серверний підвал: реквізити з налаштувань сайту; при недоступному API — без них. */
 export default async function Footer() {
@@ -14,6 +17,11 @@ export default async function Footer() {
     getSiteConfig(60), isHowItWorksPublished(), hasLandings(),
   ]);
   const hasAbout = !!s?.about_text?.trim();
+  // Видимість посилань — lib/sections.ts (13.11).
+  const infoLinks = sectionsFor(
+    visibleSections(flagsFromSettings(s), null, { landings, howItWorks: trustPages, about: hasAbout }),
+    'footer',
+  );
   const owner = ownerTitle(s);
   const tgUrl = s?.telegram_channel_url && /^https:\/\/t\.me\//.test(s.telegram_channel_url) ? s.telegram_channel_url : '';
   const botUrl = s?.telegram_bot_username ? `https://t.me/${s.telegram_bot_username}` : '';
@@ -54,12 +62,11 @@ export default async function Footer() {
             ))}
           </ul>
         )}
-        {(trustPages || landings || hasAbout) && (
+        {infoLinks.length > 0 && (
           <nav aria-label="Інформація про пригон" className="mt-4 flex justify-center items-center gap-x-5 text-xs text-footer-muted flex-wrap">
-            {trustPages && <Link href="/how-it-works" className="inline-flex items-center min-h-11 hover:text-footer-foreground transition-colors">{HOW_IT_WORKS_LABEL}</Link>}
-            {landings && <Link href="/prigon" className="inline-flex items-center min-h-11 hover:text-footer-foreground transition-colors" data-testid="footer-link-prigon">{LANDING_INDEX_LABEL}</Link>}
-            {hasAbout && <Link href="/about" className="inline-flex items-center min-h-11 hover:text-footer-foreground transition-colors" data-testid="footer-link-about">{ABOUT_LABEL}</Link>}
-            {trustPages && <Link href="/how-it-works#faq-block-title" className="inline-flex items-center min-h-11 hover:text-footer-foreground transition-colors">{FAQ_LABEL}</Link>}
+            {infoLinks.map(l => (
+              <Link key={l.id} href={l.href} className="inline-flex items-center min-h-11 hover:text-footer-foreground transition-colors" data-testid={FOOTER_TESTIDS[l.id]}>{l.label}</Link>
+            ))}
           </nav>
         )}
         <nav aria-label="Юридичні документи" className="mt-4 flex justify-center items-center gap-x-5 text-xs text-footer-muted flex-wrap">

@@ -8,6 +8,7 @@ import { organizationLd, websiteLd } from '@/lib/jsonld';
 import JsonLd from '@/components/seo/JsonLd';
 import { buildMetadata } from '@/lib/seo';
 import { serverGet } from '@/lib/server-api';
+import { flagsFromSettings, sectionsFor, visibleSections } from '@/lib/sections';
 import { getLandingList, POPULAR_LANDINGS_LIMIT } from '@/lib/landings';
 import { isHowItWorksPublished } from '@/lib/content';
 import PopularModels from '@/components/landing/PopularModels';
@@ -104,6 +105,15 @@ export default async function Home() {
   ]);
   // Картка «Імпорт» (13.3): лендинги → «Як працює пригон» → якір до блоку кроків на цій же сторінці (без 404).
   const botUsername = settings?.telegram_bot_username?.trim().replace(/^@/, '') ?? '';
+  // Видимість карток і посилань головної — lib/sections.ts (13.11).
+  const homeIds = new Set(sectionsFor(
+    visibleSections(
+      { ...flagsFromSettings(settings), c2cEnabled: c2c.enabled, c2cSocial: c2c.social },
+      null,
+      { landings: !!landings && landings.length > 0, howItWorks: stepsPublished, about: false },
+    ),
+    'home',
+  ).map(x => x.id));
   const importHref = landings && landings.length > 0 ? '/prigon' : stepsPublished ? '/how-it-works' : '#how-heading';
 
   return (
@@ -158,7 +168,7 @@ export default async function Home() {
             </Card>
           </Link>
           </MetricClickZone>
-          {c2c.enabled ? (
+          {homeIds.has('catalog') ? (
             <MetricClickZone metric="home_cta_directions">
             <Link href="/ua" className={CARD_LINK}>
               <Card className={CARD_HOVER}>
@@ -228,7 +238,7 @@ export default async function Home() {
             </li>
           ))}
         </ol>
-        {stepsPublished && (
+        {homeIds.has('how-it-works') && (
           <MetricClickZone metric="home_cta_steps">
             <Link
               href="/how-it-works"
