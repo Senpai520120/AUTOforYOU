@@ -244,7 +244,10 @@ test.describe('Полный режим (ВОЛНА-2: оба флага on)', ()
   test('в шапке есть «Каталог Україна», /ua показывает «Подати оголошення» @smoke', async ({ page }) => {
     await page.goto('/ua');
     await expect(page.getByRole('banner').getByRole('link', { name: 'Каталог Україна' })).toHaveAttribute('href', '/ua');
-    await expect(page.getByRole('link', { name: /Подати оголошення/ })).toBeVisible();
+    // В подвале (13.13) тоже есть «Подати оголошення» → /sell; здесь проверяем кнопку страницы /ua.
+    const submit = page.getByRole('main').getByRole('link', { name: /Подати оголошення/ });
+    await expect(submit).toBeVisible();
+    await expect(submit).toHaveAttribute('href', '/local/new');
   });
 
   test('sitemap содержит /ua', async ({ request }) => {

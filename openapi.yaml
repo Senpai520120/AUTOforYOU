@@ -3507,6 +3507,13 @@ components:
       - mobile_bar_click
       - lead_form_start
       - lead_submit_error
+      - home_visit
+      - home_cta_hero
+      - home_cta_directions
+      - home_cta_models
+      - home_cta_cost
+      - home_cta_steps
+      - telegram_click
       type: string
     LandingListResponse:
       type: object
