@@ -263,13 +263,16 @@ class CeleryAndLoggingIntegrationTests(MonitoringStateMixin, CleanCacheTestCase)
         init.assert_called_once_with('celery')
 
     def test_error_logs_are_events_warnings_breadcrumbs(self):
-        from sentry_sdk.integrations.logging import LoggingIntegration
-
-        with mock.patch('sentry_sdk.init') as init, mock.patch('sentry_sdk.set_tag'):
+        # Публичный контракт: ERROR -> событие, WARNING -> breadcrumb. Приватные
+        # _handler/_breadcrumb_handler в sentry-sdk 3 убраны, поэтому проверяем аргументы.
+        with (
+            mock.patch('sentry_sdk.init') as init,
+            mock.patch('sentry_sdk.set_tag'),
+            mock.patch('sentry_sdk.integrations.logging.LoggingIntegration') as logging_cls,
+        ):
             monitoring.init_monitoring('web', env={'SENTRY_DSN': DSN})
-        logging_int = next(i for i in init.call_args.kwargs['integrations'] if isinstance(i, LoggingIntegration))
-        self.assertEqual(logging_int._handler.level, logging.ERROR)
-        self.assertEqual(logging_int._breadcrumb_handler.level, logging.WARNING)
+        logging_cls.assert_called_once_with(level=logging.WARNING, event_level=logging.ERROR)
+        self.assertIn(logging_cls.return_value, init.call_args.kwargs['integrations'])
 
 
 @override_settings(DEBUG=False)
