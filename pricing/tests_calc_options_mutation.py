@@ -72,7 +72,8 @@ class DemoFlagsTests(SimpleTestCase):
 class RuleToDictTests(SimpleTestCase):
     def test_datetime_iso_and_missing_dates_none(self):
         rule = SimpleNamespace(pk=3, pension_bracket_base='a', pension_rate_base='b',
-                               customs_value_includes_eu_to_ua=False, age_coeff_min=1, age_coeff_max=15,
+                               customs_value_includes_eu_to_ua=False, customs_value_includes_auction_fees=False,
+                               age_coeff_min=1, age_coeff_max=15,
                                age_offset_years=0, confirmed_by_broker=True,
                                confirmed_at=datetime(2026, 5, 1, 10, 30, tzinfo=dt_timezone.utc), valid_from=None)
         data = rule_to_dict(rule)

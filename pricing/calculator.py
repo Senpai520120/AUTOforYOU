@@ -200,6 +200,7 @@ def calculate_landed_cost(inputs: LandedCostInputs, rates: RateSnapshot, pension
     Формула:
       1. Аукционный сбор = rates.auction_fee.total (buyer + gate + env + virtual_bid)
       2. Таможенная стоимость = auction_price + us_land + ocean_freight
+         (+ eu_to_ua и + auction_fee - по флагам правила CustomsCalcRule, 02-Q7 и 2.19)
       3. Акциз (EUR) = eur_per_100cc × (engine_cc / 100) × age_coeff
          Для EV/PHEV: фиксированный EUR × ёмкость батареи кВт·ч
       4. Пошлина (USD) = customs_value_usd × duty_rate
@@ -228,6 +229,8 @@ def calculate_landed_cost(inputs: LandedCostInputs, rates: RateSnapshot, pension
     customs_value_usd = price + _d(rates.us_land_cost_usd) + _d(rates.ocean_freight_usd)
     if rule.customs_value_includes_eu_to_ua:  # 02-Q7: по заключению брокера (CustomsCalcRule)
         customs_value_usd += _d(rates.eu_to_ua_cost_usd)
+    if rule.customs_value_includes_auction_fees:  # 2.19: по заключению брокера (CustomsCalcRule)
+        customs_value_usd += auction_fee_total
     customs_value_usd = customs_value_usd.quantize(TWO_PLACES, ROUND_HALF_UP)
 
     # 3. Акциз
@@ -426,6 +429,7 @@ class DefaultRule:
     pension_bracket_base: str = PENSION_BASE_AUCTION_PRICE
     pension_rate_base: str = PENSION_BASE_TOTAL
     customs_value_includes_eu_to_ua: bool = False
+    customs_value_includes_auction_fees: bool = False
     age_coeff_min: int = 1
     age_coeff_max: int = 15
     age_offset_years: int = 0
@@ -437,7 +441,8 @@ class DefaultRule:
 DEFAULT_RULE = DefaultRule()
 
 _RULE_FIELDS = ('pension_bracket_base', 'pension_rate_base', 'customs_value_includes_eu_to_ua',
-                'age_coeff_min', 'age_coeff_max', 'age_offset_years', 'confirmed_by_broker')
+                'customs_value_includes_auction_fees', 'age_coeff_min', 'age_coeff_max', 'age_offset_years',
+                'confirmed_by_broker')
 
 
 def _iso(value) -> str:

@@ -466,6 +466,11 @@ class CustomsCalcRule(DateRangeModel):
         'Митна вартість включає доставку ЄС → Україна', default=False,
         help_text='Вимкнено: митна вартість = аукціон + США + фрахт до порту ЄС.',
     )
+    customs_value_includes_auction_fees = models.BooleanField(
+        'Митна вартість включає збори аукціону', default=False,
+        help_text='Вимкнено: збори аукціону (buyer, gate, environmental тощо) не входять у митну вартість. '
+                  'Вмикати лише за висновком брокера (задача 2.19).',
+    )
     age_coeff_min = models.PositiveSmallIntegerField(
         'Віковий коефіцієнт: мінімум', default=1, help_text='Коефіцієнт не менше цього числа.')
     age_coeff_max = models.PositiveSmallIntegerField(

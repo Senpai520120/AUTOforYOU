@@ -415,8 +415,94 @@ class CustomsRuleTests(SeededCase):
     def test_default_rule_dataclass_matches_model_defaults(self):
         model_rule = CustomsCalcRule(valid_from=TODAY)
         for f in ('pension_bracket_base', 'pension_rate_base', 'customs_value_includes_eu_to_ua',
-                  'age_coeff_min', 'age_coeff_max', 'age_offset_years', 'confirmed_by_broker'):
+                  'customs_value_includes_auction_fees', 'age_coeff_min', 'age_coeff_max', 'age_offset_years', 'confirmed_by_broker'):
             self.assertEqual(getattr(model_rule, f), getattr(DefaultRule(), f), f)
+
+
+# ─── 2.19: правило розмитнення готово к обоим ответам брокера ────────────────
+
+# Эталонные лоты проверки владельца 2026-11-08 (Copart 63561446 и 67506716). Цена лота на акциз не влияет.
+REFERENCE_LOTS = (
+    ('GMC Acadia 2015', {'vehicle_year': 2015, 'engine_cc': 3564, 'auction_price_usd': '2400'}),
+    ('Ford Fusion 2013', {'vehicle_year': 2013, 'engine_cc': 2488, 'auction_price_usd': '7600'}),
+)
+
+
+class BrokerRuleReadinessTests(SeededCase):
+    """Возраст авто (offset 0/1) и сборы аукциона в таможенной стоимости - значения из CustomsCalcRule."""
+
+    def _set_rule(self, **fields):
+        CustomsCalcRule.objects.filter(pk=CustomsCalcRule.objects.get().pk).update(**fields)
+        from pricing.cache import invalidate
+        invalidate('rules')
+
+    def _calc_with_snapshot(self, lot):
+        resp = self.calc(**lot)
+        self.assertEqual(resp.status_code, 201)
+        body = resp.json()
+        snap = Calculation.objects.get(pk=body['calculation_id']).rates_snapshot
+        return body, snap
+
+    @cache_invalidation_immediate
+    def test_reference_lots_excise_follows_age_offset(self):
+        year = TODAY.year
+        for name, lot in REFERENCE_LOTS:
+            with self.subTest(name):
+                by_offset = {}
+                for offset in (0, 1):
+                    self._set_rule(age_offset_years=offset)
+                    body, snap = self._calc_with_snapshot(lot)
+                    expected_coeff = min(15, max(1, year - lot['vehicle_year'] - offset))
+                    self.assertEqual(D(snap['age_coefficient']), D(expected_coeff))
+                    self.assertEqual(snap['rule']['age_offset_years'], offset)
+                    rate = D(snap['excise_eur_per_100cc'])
+                    expected = (rate * D(lot['engine_cc']) / D(100) * expected_coeff).quantize(D('0.01'), ROUND_HALF_UP)
+                    self.assertEqual(D(body['breakdown']['excise_eur']), expected)
+                    self.assertIs(body['is_estimate'], True)
+                    self.assertIs(body['rules_confirmed'], False)
+                    by_offset[offset] = (D(body['breakdown']['excise_eur']), rate)
+                # один год зсуву = ставка × об'єм/100 (коэффициенты внутри диапазона 1..15)
+                rate = by_offset[0][1]
+                one_year = (rate * D(lot['engine_cc']) / D(100)).quantize(D('0.01'), ROUND_HALF_UP)
+                self.assertEqual(by_offset[0][0] - by_offset[1][0], one_year)
+
+    @cache_invalidation_immediate
+    def test_auction_fees_flag_off_keeps_customs_value(self):
+        body, snap = self._calc_with_snapshot({})
+        b = body['breakdown']
+        expected = D(snap['us_land_cost_usd']) + D(snap['ocean_freight_usd']) + D(PAYLOAD['auction_price_usd'])
+        self.assertEqual(D(b['customs_value_usd']), expected)
+        self.assertIs(snap['rule']['customs_value_includes_auction_fees'], False)
+
+    @cache_invalidation_immediate
+    def test_auction_fees_flag_on_adds_fees_to_customs_value(self):
+        base = self.calc().json()['breakdown']
+        self._set_rule(customs_value_includes_auction_fees=True)
+        body, snap = self._calc_with_snapshot({})
+        new = body['breakdown']
+        fees = D(new['auction_fee_usd'])
+        self.assertGreater(fees, D(0))
+        self.assertEqual(D(new['customs_value_usd']) - D(base['customs_value_usd']), fees)
+        self.assertEqual(D(new['duty_usd']), (D(new['customs_value_usd']) * D(snap['duty_rate'])).quantize(
+            D('0.01'), ROUND_HALF_UP))
+        self.assertGreater(D(new['vat_uah']), D(base['vat_uah']))
+        # логистика (total_usd без налогов) от флага не меняется: сборы в ней уже были
+        self.assertEqual(D(new['total_usd']) - D(new['duty_usd']), D(base['total_usd']) - D(base['duty_usd']))
+        self.assertIs(snap['rule']['customs_value_includes_auction_fees'], True)
+        self.assertIs(body['is_estimate'], True)
+
+    @cache_invalidation_immediate
+    def test_admin_saves_auction_fees_flag(self):
+        self.client.force_login(make_staff(superuser=True))
+        rule = CustomsCalcRule.objects.get()
+        resp = self.client.post(f'/admin/pricing/customscalcrule/{rule.pk}/change/', {
+            'valid_from': rule.valid_from.isoformat(), 'valid_to': '', 'pension_bracket_base': 'auction_price',
+            'pension_rate_base': 'total_before_pension', 'age_coeff_min': 1, 'age_coeff_max': 15,
+            'age_offset_years': 1, 'customs_value_includes_auction_fees': 'on', 'note': '2.19'})
+        self.assertEqual(resp.status_code, 302)
+        rule.refresh_from_db()
+        self.assertEqual((rule.customs_value_includes_auction_fees, rule.age_offset_years), (True, 1))
+        self.assertIs(rule.confirmed_by_broker, False)
 
 
 # ─── EV / PHEV ───────────────────────────────────────────────────────────────
