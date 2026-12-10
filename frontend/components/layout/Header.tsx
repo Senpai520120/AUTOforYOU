@@ -36,10 +36,9 @@ export default function Header({ hasLandings = false, lotsEnabled = false }: { h
   useVisibleInterval(loadCounts, 30000, !!user);
 
   // Видимість пунктів — lib/sections.ts (13.11); для шапки контент «Як працює»/«Про нас» не потрібен.
-  const navLinks = sectionsFor(
-    visibleSections(flagsFrom(c2c, lotsEnabled), user, { landings: hasLandings, howItWorks: false, about: false }),
-    'header',
-  );
+  const sections = visibleSections(flagsFrom(c2c, lotsEnabled), user, { landings: hasLandings, howItWorks: false, about: false });
+  const navLinks = sectionsFor(sections, 'header');
+  const mobileLinks = sectionsFor(sections, 'mobile');
   // На < sm іконки лишаються лише в бургері: шапка в один рядок (13.6).
   const accountLinks: AccountLink[] = [
     { href: '/me/notifications', label: 'Сповіщення', badge: notifUnread },
@@ -107,7 +106,7 @@ export default function Header({ hasLandings = false, lotsEnabled = false }: { h
               <Link href="/register" className="hidden sm:inline-flex items-center min-h-11 px-1 hover:text-accent transition-colors">Реєстрація</Link>
             </>
           )}
-          <MobileNav links={navLinks} loggedIn={!!user} onLogout={handleLogout} accountLinks={accountLinks} />
+          <MobileNav links={mobileLinks} loggedIn={!!user} onLogout={handleLogout} accountLinks={accountLinks} />
         </div>
       </div>
     </header>
