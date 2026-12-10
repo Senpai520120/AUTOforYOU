@@ -8,7 +8,6 @@ from unittest.mock import AsyncMock, patch
 
 from aiogram import Bot, Dispatcher
 from aiogram.methods import SendMessage
-from aiogram.types import Update
 from asgiref.sync import async_to_sync
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
@@ -19,6 +18,8 @@ from django.test import SimpleTestCase, TestCase, TransactionTestCase, override_
 from django.utils import timezone
 from rest_framework.test import APIClient
 from rest_framework.throttling import SimpleRateThrottle
+
+from core.test_runner import aiogram_update_cache_size, clear_aiogram_update_cache
 
 from .dispatcher import get_dispatcher
 from .management.commands.run_bot import Command as RunBotCommand
@@ -209,10 +210,10 @@ class TelegramUpdateTestCase(TestCase):
         cache.clear()
         # Cleanup идут в обратном порядке: проверка выполнится после cache_clear.
         self.addCleanup(self._assert_update_cache_empty)
-        self.addCleanup(Update.event_type.fget.cache_clear)
+        self.addCleanup(clear_aiogram_update_cache)
 
     def _assert_update_cache_empty(self):
-        self.assertEqual(Update.event_type.fget.cache_info().currsize, 0)
+        self.assertEqual(aiogram_update_cache_size(), 0)
 
 
 class BotRuntimeTestCase(TelegramUpdateTestCase):

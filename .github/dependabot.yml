@@ -19,6 +19,12 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
+    ignore:
+      # 2026-12-10: Python в образе = версии CI и .venv (3.12, ci-cd.yml). Скачок на 3.13+ (PR #106: 3.15)
+      # ломал сборку (путь site-packages) и расходился с CI. Патчи 3.12.x приходят как обычно;
+      # переход на новый Python — отдельной задачей вместе с CI.
+      - dependency-name: "python"
+        versions: [">=3.13"]
   - package-ecosystem: docker
     directory: "/docker/backup"
     schedule:
