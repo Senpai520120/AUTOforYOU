@@ -6,6 +6,16 @@
 
 ---
 
+## Задача 13.11: единые «видимые разделы» и тест на сирот (2026-12-10) — код готов, e2e на стеке не гонялся
+- `frontend/lib/sections.ts`: чистая `visibleSections(flags, user, content)` + `sectionsFor(sections, place)`; модель: id, href, label, места (`header|mobile|footer|home|cabinet`), условия (`c2cEnabled`, `c2cSocial`, `lotsEnabled`, роль, лендинги / ImportStep+FaqItem / about_text). При `lots_enabled` появился «Лоти» -> `/listings` в шапке и бургере.
+- Подключено: `Header` (+ `MobileNav` получает те же ссылки; `getNavLinks` удалён), `Footer`, `app/page.tsx` (карточка каталога, «Детальніше»), `MeDashboard` (плитки). Тексты, порядок, классы, testid не менялись. `app/layout.tsx` (вне списка файлов задачи) передаёт в `Header` проп `lotsEnabled` из `getSiteSettings()`, иначе клиентской шапке негде взять флаг.
+- Не перенесено на модель (поведение не менять): hero и CTA «Порахувати»/«Калькулятор» (безусловные), юр. ссылки футера, колокольчики и счётчики шапки (`c2c.social`), `importHref` карточки «Імпорт» (логика с якорем), `PopularModels`.
+- `e2e/orphans.spec.ts` (14 unit-тестов без браузера: `--project=chromium --no-deps`): сироты по исходникам (`href`, `router.push`, `redirect`, `href` из sections.ts; ссылка из собственного файла страницы не считается) + allowlist с причинами + проверка, что allowlist не устарел; `visibleSections` по каждому флагу/роли/месту. Известные сироты в allowlist: `/sell` (13.12/13.13), `/dealers/apply` и `/me/shipments` (13.14), письма `/verify-email`, `/password-reset/confirm`.
+- Проверено: eslint 0 errors (34 warnings старые), `tsc --noEmit` чисто, `next build --webpack` ок (turbopack через junction на node_modules не работает), orphans.spec 14/14; мутации: ссылка `/about` убрана -> красный; условие `lots` инвертировано -> красный; оба откатаны.
+- Не проверено: `module-flags.spec.ts`, `home.spec.ts`, `cabinet.spec.ts`, `test-1.spec.ts` на стеке (поведение менять не должно, но не гонялись); «Лоти» в шапке при `lots_enabled` в браузере не смотрели; `module-flags.spec.ts` не дополнен кейсом про «Лоти» (покрыто unit).
+
+---
+
 ## Задачи 13.7–13.9 (2026-11-29) — код готов, e2e не запускались
 - 13.7: в блоке шагов «Детальніше» -> `/how-it-works` только при опубликованных `ImportStep` (метрика `home_cta_steps`); H2 «Пригон авто з аукціонів США: як це працює» и «Скільки коштує розмитнення авто з США: що входить у розрахунок» (без Copart/IAAI, решение 11.1); default description в `layout.tsx` без «маркетплейс».
 - 13.8: карточка каталога: C2C on -> `/ua`; off и есть `telegram_bot_username` -> ссылка на бота (`telegram_click`); бота нет -> карточки нет. Зоны метрик `home_cta_directions` теперь на отдельных карточках (без двойного счёта).

@@ -390,7 +390,7 @@
 | ☑ 2026-11-29 | [13.8](docs/tasks/13.8-ua-catalog-card-dead-end.md) | **Тупик «Каталог Україна — незабаром»:** ссылка на `/ua`, бот или убрать карточку. | S | 13.1 |
 | ☑ 2026-11-29 | [13.9](docs/tasks/13.9-sell-page.md) | **Страница `/sell` «Продати авто»:** выгоды, шаги, срок модерации, CTA по `c2c_public_posting_enabled`. | S | — (заявка — 13.15) |
 | ☐ | [13.10](docs/tasks/13.10-contacts-page.md) | **Страница `/contacts`** из `site_settings`; пусто — 404. | S | реквизиты (владелец) |
-| ☐ | [13.11](docs/tasks/13.11-visible-sections-orphans.md) | **Единые «видимые разделы» (`lib/sections.ts`) + тест на страницы-сироты** (`orphans.spec.ts`). | M | 10.29 |
+| ☑ 2026-12-10 | [13.11](docs/tasks/13.11-visible-sections-orphans.md) | **Единые «видимые разделы» (`lib/sections.ts`) + тест на страницы-сироты** (`orphans.spec.ts`). Готово: unit-тесты без стека; e2e на стеке не гонялись. | M | 10.29 |
 | ☐ | [13.12](docs/tasks/13.12-header-by-intent.md) | **Шапка по намерениям + меню-аватар** (`DropdownMenu`, мобильный `Sheet`), `Header.stories.tsx`. | M | 13.2, 13.6, 13.11; решение «названия пунктов» |
 | ☐ | [13.13](docs/tasks/13.13-footer-columns.md) | **Футер колонками:** Покупцям / Продавцям / Дилерам / Компанія / Telegram; `Footer.stories.tsx`. | M | 13.1, 13.11 |
 | ☐ | [13.14](docs/tasks/13.14-cabinet-by-flags-roles.md) | **Кабинет по флагам и ролям** (плитки `/me/shipments`, `/b2b`, «Стати дилером», `EmptyState`). 🔒 | M | 13.11 |
