@@ -1,8 +1,8 @@
 /**
  * E2E: обробка фото оголошень (задача 8.4).
  * Стек e2e: C2C_ENABLED=true, подача відкрита, LOCAL_LISTING_MIN_PHOTOS=1 (за замовчуванням),
- * розміри — із налаштувань за замовчуванням. Дані — e2e_seed: active «[E2E] Skoda Fabia (active)» продавця seller з 1 фото
- * (окреме від спільної Octavia: з 4.3a зміна фото відправляє оголошення на ремодерацію).
+ * розміри — із налаштувань за замовчуванням. Дані — e2e_seed: active «[E2E] Skoda Fabia (pending)» продавця seller з 1 фото
+ * (pending, окреме від спільної Octavia: з 4.3a зміна фото відправляє active на ремодерацію).
  * Дія «Схвалити» в адмінці без фото перевіряється Django-тестом (local_listings/tests_photos.py).
  */
 import fs from 'fs';
@@ -21,7 +21,7 @@ async function seeded(api: (r: 'seller') => Promise<APIRequestContext>) {
   const seller = await api('seller');
   const body = await (await seller.get('/api/v1/local/my-listings/')).json();
   const items: { id: number; description: string }[] = Array.isArray(body) ? body : body.results;
-  const found = items.find((l) => l.description.startsWith('[E2E] Skoda Fabia (active)'));
+  const found = items.find((l) => l.description.startsWith('[E2E] Skoda Fabia (pending)'));
   if (!found) throw new Error('e2e_seed: немає оголошення Skoda Fabia для спек фото');
   return { seller, id: found.id };
 }

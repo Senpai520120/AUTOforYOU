@@ -33,7 +33,7 @@ test.describe('Фото оголошення: продавець', () => {
     expect(mine.status()).toBe(200);
     const results: Listing[] = (await mine.json()).results;
     // 4.3a: окреме оголошення для спек фото - зміна фото відправляє його на ремодерацію
-    const listing = results.find((l) => l.description.startsWith('[E2E] Skoda Fabia (active)'));
+    const listing = results.find((l) => l.description.startsWith('[E2E] Skoda Fabia (pending)'));
     expect(listing, 'e2e_seed: оголошення Skoda Fabia продавця').toBeTruthy();
     listingId = listing!.id;
     const detail = await seller.get(`/api/v1/local/listings/${listingId}/`);
