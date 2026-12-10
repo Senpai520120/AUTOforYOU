@@ -84,7 +84,10 @@ grep -q '^E2E_RELAX_THROTTLES=true' "$ROOT/.env.e2e.example" && ok "шаблон
 
 # 8. скрипт сохраняет код Playwright и всегда чистит: ключевые строки на месте
 grep -q 'trap restore EXIT' "$ROOT/scripts/e2e-run.sh" && ok "cleanup на EXIT" || bad "нет trap restore EXIT"
+# шукаємо буквальний текст скрипта: $ не розкривається навмисно
+# shellcheck disable=SC2016
 grep -qF '"${DEV[@]}" down || ' "$ROOT/scripts/e2e-run.sh" && ok "dev-стек останавливается" || bad "нет down dev-стека"
+# shellcheck disable=SC2016
 grep -qF 'DEV=(docker compose -p "$DEV_PROJECT"' "$ROOT/scripts/e2e-run.sh" && grep -q '^DEV_PROJECT=autoforyou$' "$ROOT/scripts/e2e-run.sh" \
     && ok "dev-стек адресуется явным проектом autoforyou" || bad "dev-стек без явного -p autoforyou"
 
