@@ -118,7 +118,8 @@ class PensionFundBracketAdmin(TariffAdmin):
 class CustomsCalcRuleAdmin(TariffAdmin):
     """Правило розмитнення (2.5, Q5): значення підтверджує митний брокер; поки не звірено - «орієнтовно»."""
     list_display = ('valid_from', 'valid_to', 'pension_bracket_base', 'pension_rate_base',
-                    'customs_value_includes_eu_to_ua', 'confirmed_by_broker', 'confirmed_at', 'is_verified')
+                    'customs_value_includes_eu_to_ua', 'customs_value_includes_auction_fees', 'confirmed_by_broker',
+                    'confirmed_at', 'is_verified')
     list_filter = ('confirmed_by_broker',)
 
     def get_readonly_fields(self, request, obj=None):
@@ -131,7 +132,7 @@ class CustomsCalcRuleAdmin(TariffAdmin):
     fieldsets = (
         ('Період дії', {'fields': ('valid_from', 'valid_to')}),
         ('Пенсійний збір', {'fields': ('pension_bracket_base', 'pension_rate_base')}),
-        ('Митна вартість', {'fields': ('customs_value_includes_eu_to_ua',)}),
+        ('Митна вартість', {'fields': ('customs_value_includes_eu_to_ua', 'customs_value_includes_auction_fees')}),
         ('Віковий коефіцієнт акцизу', {'fields': ('age_coeff_min', 'age_coeff_max', 'age_offset_years')}),
         ('Звірка з брокером', {'fields': ('confirmed_by_broker', 'confirmed_at', 'note', 'is_verified')}),
     )
