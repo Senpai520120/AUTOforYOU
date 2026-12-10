@@ -34,7 +34,7 @@ argument-hint: "[номер задачи, например 0.3 — необяз�
 
 ## 5. Работа
 
-- Поиск по коду — агент `code-scout`. Прогоны — агент `test-runner`.
+- Код по задаче — агент `implementer` (Sonnet), основная сессия проверяет результат. Поиск по коду — `code-scout`, прогоны — `test-runner` (Haiku). Другую модель — по ситуации (CLAUDE.md, «Агенты и модели»).
 - Во время работы — тесты только затронутого приложения: `scripts/test-backend.ps1 <app>`.
 - В конце через `test-runner`: полный `scripts/test-backend.ps1`; если менялся фронт —
   `npm run build` и `npx tsc --noEmit`; Playwright-спеки этой задачи (Docker Desktop должен быть запущен;
