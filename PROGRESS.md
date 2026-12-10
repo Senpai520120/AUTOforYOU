@@ -6,6 +6,17 @@
 
 ---
 
+## Задача 13.14: кабинет по флагам и ролям (2026-12-10) — код готов, e2e на стеке не гонялись, security-review в процессе
+- `lib/sections.ts`: в `SectionFlags` добавлены `shipmentsEnabled`, `b2bEnabled`; в `SectionUser` — `is_verified_dealer`. Плитки кабинета: `/me/shipments` (shipments), `/b2b` (b2b И verified dealer; admin-роль без верификации плитку не видит), `/dealers/apply` (dealers И залогиненный не-verified), `/me/favorites` только при `lots || c2c`. `flagsFrom(c2c, lots, dealers, shipments, b2b)`, `flagsFromSettings` читает новые поля.
+- Прокидка флагов: серверный `app/me/page.tsx` берёт `getSiteSettings()` (тот же кэш 60 с, что у layout; новых запросов из браузера нет) и передаёт пропс `modules` в клиентский `MeDashboard`. Файл `page.tsx` и `Footer.stories.tsx` (новые обязательные поля флагов) вне списка файлов задачи, правки минимальные.
+- Серверные права не менялись: `requireModule`, `users/permissions.py`, API. UI только прячет.
+- `EmptyState`: в кабинете пустых блоков нет (плитки статичны), новых секций не выдумывал.
+- `orphans.spec.ts`: `/me/shipments` убран из allowlist («allowlist не устарел» зелёный), 5 unit на плитки; 24/24. Мутации: снять роль у `/b2b` -> красный, снять `shipmentsEnabled` -> 2 красных, откат.
+- `roles.spec.ts`: 5 e2e (buyer/dealer; 404 на `/b2b` при выключенном модуле) + `test.fixme('13.14-B2B ...')` (позитив нужен стек с B2B_ENABLED=true).
+- Не проверено: e2e на стеке; плитки глазами; позитив `/b2b` для дилера; security-review.
+
+---
+
 ## Задача 13.13: футер колонками (2026-12-10) ✓
 - `lib/sections.ts`: у пункта поля `footerColumn` (`buyers|sellers|dealers|company`) и `footerOrder`; `footerColumns(sections)` отдаёт непустые колонки; флаг `dealersEnabled` (`flagsFrom(..., dealers = false)`, `flagsFromSettings`). Новые пункты подвала: «Калькулятор» (всегда), «Каталог Україна» (c2c), `/sell` «Подати оголошення» (c2c, как в sitemap), `/dealers/apply` «Стати дилером» (`dealers_enabled`). Тексты подписей — `lib/labels.ts`.
 - `components/layout/FooterView.tsx` (презентационный, для Storybook) + `Footer.tsx` (данные). Колонки: Покупцям (Пригон, Калькулятор, Каталог, Як працює, FAQ) / Продавцям / Дилерам / Компанія (Про нас + реквизиты, строки только непустые; testid `footer-requisites` сохранён) / Telegram (бот, канал в `MetricClickZone telegram_click`). Юр. ссылки — нижней строкой; на < sm колонки в один столбец. testid: `footer-link-<id>` (старые `footer-link-prigon`/`-about` те же), `footer-col-<id>`, `footer-telegram-bot|channel`.
