@@ -42,7 +42,11 @@ export default function LocalListingFilters() {
   const [city, setCity] = useState(sp.get('city') ?? '');
   const [mileageMax, setMileageMax] = useState(sp.get('mileage_max') ?? '');
   const [search, setSearch] = useState(sp.get('search') ?? '');
-  const [ordering, setOrdering] = useState(sp.get('ordering') ?? '-created_at');
+  const extraCount = [fuel, transmission, bodyType, city, mileageMax].filter(Boolean).length;
+  const moreId = `${baseId}-more`;
+  const [moreOpen, setMoreOpen] = useState(
+    ['fuel_type', 'transmission', 'body_type', 'city', 'mileage_max'].some((k) => sp.get(k)),
+  );
 
   const loadRegions = useCallback(() => {
     setRegionsError(null);
@@ -92,6 +96,7 @@ export default function LocalListingFilters() {
     if (city) p.set('city', city);
     if (mileageMax) p.set('mileage_max', mileageMax);
     if (search) p.set('search', search);
+    const ordering = sp.get('ordering');
     if (ordering) p.set('ordering', ordering);
     setOpen(false);
     router.push(`/ua?${p.toString()}`);
@@ -101,7 +106,7 @@ export default function LocalListingFilters() {
     setMake(''); setModel(''); setYearMin(''); setYearMax('');
     setPriceMin(''); setPriceMax(''); setFuel(''); setTransmission('');
     setBodyType(''); setRegion(''); setCity(''); setMileageMax('');
-    setSearch(''); setOrdering('-created_at');
+    setSearch('');
     setOpen(false);
     router.push('/ua');
   }
@@ -140,14 +145,10 @@ export default function LocalListingFilters() {
           <Input id={fid('f3')} placeholder="Camry" value={model} onChange={e => setModel(e.target.value)} />
         </div>
         <div>
-          <label htmlFor={fid('f4')} className={labelCls}>Тип палива</label>
-          <select id={fid('f4')} className={inputCls} value={fuel} onChange={e => setFuel(e.target.value)}>
-            <option value="">Всі</option>
-            <option value="petrol">Бензин</option>
-            <option value="diesel">Дизель</option>
-            <option value="electric">Електро</option>
-            <option value="hybrid">Гібрид</option>
-            <option value="gas">Газ</option>
+          <label htmlFor={fid('f11')} className={labelCls}>Область</label>
+          <select id={fid('f11')} className={inputCls} value={region} onChange={e => { setRegion(e.target.value); setCity(''); setCityOption(null); }}>
+            <option value="">Вся Україна</option>
+            {regions.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
           </select>
         </div>
         <div>
@@ -165,6 +166,31 @@ export default function LocalListingFilters() {
         <div>
           <label htmlFor={fid('f8')} className={labelCls}>Ціна до, $</label>
           <Input id={fid('f8')} type="number" placeholder="30000" value={priceMax} onChange={e => setPriceMax(e.target.value)} />
+        </div>
+      </div>
+      <div>
+        <button
+          type="button"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-md text-sm font-medium text-link hover:text-link/80"
+          aria-expanded={moreOpen}
+          aria-controls={moreId}
+          onClick={() => setMoreOpen((v) => !v)}
+        >
+          <span>Більше фільтрів{extraCount > 0 ? ` (${extraCount})` : ''}</span>
+          <ChevronDown className={`size-4 transition-transform ${moreOpen ? 'rotate-180' : ''}`} strokeWidth={ICON_STROKE} aria-hidden="true" />
+        </button>
+      </div>
+      <div id={moreId} className={`${moreOpen ? 'grid' : 'hidden'} grid-cols-2 md:grid-cols-4 gap-x-3 gap-y-4`}>
+        <div>
+          <label htmlFor={fid('f4')} className={labelCls}>Тип палива</label>
+          <select id={fid('f4')} className={inputCls} value={fuel} onChange={e => setFuel(e.target.value)}>
+            <option value="">Всі</option>
+            <option value="petrol">Бензин</option>
+            <option value="diesel">Дизель</option>
+            <option value="electric">Електро</option>
+            <option value="hybrid">Гібрид</option>
+            <option value="gas">Газ</option>
+          </select>
         </div>
         <div>
           <label htmlFor={fid('f9')} className={labelCls}>КПП</label>
@@ -190,13 +216,6 @@ export default function LocalListingFilters() {
           </select>
         </div>
         <div>
-          <label htmlFor={fid('f11')} className={labelCls}>Область</label>
-          <select id={fid('f11')} className={inputCls} value={region} onChange={e => { setRegion(e.target.value); setCity(''); setCityOption(null); }}>
-            <option value="">Вся Україна</option>
-            {regions.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
-          </select>
-        </div>
-        <div>
           <CityAutocomplete
             id={fid('f12')}
             label="Населений пункт"
@@ -217,15 +236,6 @@ export default function LocalListingFilters() {
         <div>
           <label htmlFor={fid('f13')} className={labelCls}>Пробіг до, км</label>
           <Input id={fid('f13')} type="number" placeholder="200000" value={mileageMax} onChange={e => setMileageMax(e.target.value)} />
-        </div>
-        <div>
-          <label htmlFor={fid('f14')} className={labelCls}>Сортування</label>
-          <select id={fid('f14')} className={inputCls} value={ordering} onChange={e => setOrdering(e.target.value)}>
-            <option value="-created_at">Новіші спочатку</option>
-            <option value="created_at">Старіші спочатку</option>
-            <option value="price">Ціна ↑</option>
-            <option value="-price">Ціна ↓</option>
-          </select>
         </div>
       </div>
       <div className="flex flex-wrap gap-3 border-t pt-4">
