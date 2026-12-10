@@ -61,7 +61,16 @@ function DeletionBanner({ date }: { date: string }) {
   );
 }
 
-export default function MeDashboard() {
+/** Прапорці модулів із серверних налаштувань (app/me/page.tsx); закрито за замовчуванням. */
+export interface MeModules {
+  lots: boolean;
+  dealers: boolean;
+  shipments: boolean;
+  b2b: boolean;
+}
+const MODULES_CLOSED: MeModules = { lots: false, dealers: false, shipments: false, b2b: false };
+
+export default function MeDashboard({ modules = MODULES_CLOSED }: { modules?: MeModules }) {
   const { user, loading, logout } = useRequireAuth();
   const c2c = useC2C();
 
@@ -69,7 +78,7 @@ export default function MeDashboard() {
 
   // Плитки кабінету — lib/sections.ts (13.11): прапорці C2C і роль в одному місці.
   const menuItems = sectionsFor(
-    visibleSections(flagsFrom(c2c, false), user, { landings: false, howItWorks: false, about: false }),
+    visibleSections(flagsFrom(c2c, modules.lots, modules.dealers, modules.shipments, modules.b2b), user, { landings: false, howItWorks: false, about: false }),
     'cabinet',
   ).map(i => ({ href: i.href, icon: i.icon ?? '', title: i.label, desc: i.desc ?? '' }));
 

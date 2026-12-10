@@ -4,8 +4,8 @@ import { footerColumns, visibleSections } from '@/lib/sections';
 
 // Footer — async серверний компонент (читає API), тому story на презентаційну частину FooterView.
 // Колонки будуються тією ж чистою функцією, що й у Footer.tsx.
-const ALL_FLAGS = { c2cEnabled: true, c2cSocial: true, lotsEnabled: false, dealersEnabled: true };
-const NO_FLAGS = { c2cEnabled: false, c2cSocial: false, lotsEnabled: false, dealersEnabled: false };
+const ALL_FLAGS = { c2cEnabled: true, c2cSocial: true, lotsEnabled: false, dealersEnabled: true, shipmentsEnabled: false, b2bEnabled: false };
+const NO_FLAGS = { c2cEnabled: false, c2cSocial: false, lotsEnabled: false, dealersEnabled: false, shipmentsEnabled: false, b2bEnabled: false };
 const filled = footerColumns(visibleSections(ALL_FLAGS, null, { landings: true, howItWorks: true, about: true }));
 const empty = footerColumns(visibleSections(NO_FLAGS, null, { landings: false, howItWorks: false, about: false }));
 const PARTNER = 'Послугу пригону надає партнер, а не AUTOforYOU.';
