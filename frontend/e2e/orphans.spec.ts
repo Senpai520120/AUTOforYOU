@@ -27,8 +27,6 @@ const ROOT = path.join(__dirname, '..');
 const ALLOWLIST: Record<string, string> = {
   '/verify-email': 'открывается только по ссылке из письма подтверждения email',
   '/password-reset/confirm': 'открывается только по ссылке из письма сброса пароля',
-  // Известные сироты, закрываются задачами этапа 13 (убрать запись вместе с появлением ссылки):
-  '/me/shipments': 'плитку кабинета добавит 13.14; модуль закрыт requireModule(shipments)',
 };
 
 // ---------------------------------------------------------------------------
@@ -131,7 +129,7 @@ test.describe('Страницы-сироты (13.11, без браузера)', 
 // ---------------------------------------------------------------------------
 // Unit: lib/sections.ts
 // ---------------------------------------------------------------------------
-const NONE_FLAGS: SectionFlags = { c2cEnabled: false, c2cSocial: false, lotsEnabled: false, dealersEnabled: false };
+const NONE_FLAGS: SectionFlags = { c2cEnabled: false, c2cSocial: false, lotsEnabled: false, dealersEnabled: false, shipmentsEnabled: false, b2bEnabled: false };
 const NONE_CONTENT: SectionContent = { landings: false, howItWorks: false, about: false };
 const PLACES: SectionPlace[] = ['header', 'mobile', 'footer', 'home', 'cabinet'];
 
@@ -147,7 +145,7 @@ test.describe('visibleSections (13.11, без браузера)', () => {
     // В подвале безусловный только «Калькулятор».
     expect(hrefs(NONE_FLAGS, null, NONE_CONTENT, 'footer')).toEqual(['/calculator']);
     expect(hrefs(NONE_FLAGS, null, NONE_CONTENT, 'cabinet')).toEqual([
-      '/me/profile', '/me/notifications', '/me/favorites', '/me/leads', '/me/calculations',
+      '/me/profile', '/me/notifications', '/me/leads', '/me/calculations',
       '/me/trusted-shops', '/me/security', '/me/telegram', '/me/data',
     ]);
   });
@@ -224,20 +222,73 @@ test.describe('visibleSections (13.11, без браузера)', () => {
 
   test('порядок в шапке: каталог, пригон, лоти, заявки', () => {
     expect(hrefs(
-      { c2cEnabled: true, c2cSocial: true, lotsEnabled: true, dealersEnabled: true }, { role: 'broker' },
+      { ...NONE_FLAGS, c2cEnabled: true, c2cSocial: true, lotsEnabled: true, dealersEnabled: true }, { role: 'broker' },
       { landings: true, howItWorks: true, about: true }, 'header',
     )).toEqual(['/ua', '/prigon', '/listings', '/broker/leads']);
   });
 
   test('flagsFrom / flagsFromSettings', () => {
-    expect(flagsFrom({ enabled: true, social: false }, true)).toEqual({ c2cEnabled: true, c2cSocial: false, lotsEnabled: true, dealersEnabled: false });
+    expect(flagsFrom({ enabled: true, social: false }, true)).toEqual({ ...NONE_FLAGS, c2cEnabled: true, lotsEnabled: true });
+    expect(flagsFrom({ enabled: false, social: false }, false, false, true, true)).toMatchObject({ shipmentsEnabled: true, b2bEnabled: true });
     expect(flagsFrom({ enabled: true, social: false }, true, true).dealersEnabled).toBe(true);
     expect(flagsFromSettings(null)).toEqual(NONE_FLAGS);
     expect(flagsFromSettings({ c2c_enabled: true, c2c_public_posting_enabled: true, lots_enabled: true, dealers_enabled: true }))
-      .toEqual({ c2cEnabled: true, c2cSocial: true, lotsEnabled: true, dealersEnabled: true });
+      .toEqual({ ...NONE_FLAGS, c2cEnabled: true, c2cSocial: true, lotsEnabled: true, dealersEnabled: true });
+    expect(flagsFromSettings({ shipments_enabled: true, b2b_enabled: true })).toEqual({ ...NONE_FLAGS, shipmentsEnabled: true, b2bEnabled: true });
     // «засів»: каталог виден, social закрыт; подача без c2c_enabled social не открывает
     expect(flagsFromSettings({ c2c_enabled: true, c2c_public_posting_enabled: false }).c2cSocial).toBe(false);
     expect(flagsFromSettings({ c2c_enabled: false, c2c_public_posting_enabled: true }).c2cSocial).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Unit: плитки кабинета по флагам и ролям (13.14)
+// ---------------------------------------------------------------------------
+const cabinet = (flags: Partial<SectionFlags>, user: SectionUser | null) =>
+  hrefs({ ...NONE_FLAGS, ...flags }, user, NONE_CONTENT, 'cabinet');
+
+test.describe('плитки кабинета (13.14, без браузера)', () => {
+  const buyer: SectionUser = { role: 'buyer', is_verified_dealer: false };
+  const dealer: SectionUser = { role: 'dealer', is_verified_dealer: true };
+
+  test('/b2b: только verified dealer И b2b_enabled', () => {
+    expect(cabinet({ b2bEnabled: true }, dealer)).toContain('/b2b');
+    expect(cabinet({ b2bEnabled: false }, dealer)).not.toContain('/b2b');
+    expect(cabinet({ b2bEnabled: true }, buyer)).not.toContain('/b2b');
+    // роль dealer без верификации (и admin-роль без верификации) плитку не получают
+    expect(cabinet({ b2bEnabled: true }, { role: 'dealer', is_verified_dealer: false })).not.toContain('/b2b');
+    expect(cabinet({ b2bEnabled: true }, { role: 'admin', is_admin_role: true })).not.toContain('/b2b');
+    expect(cabinet({ b2bEnabled: true }, null)).not.toContain('/b2b');
+  });
+
+  test('/me/shipments: только при shipments_enabled, для любой роли', () => {
+    expect(cabinet({ shipmentsEnabled: true }, buyer)).toContain('/me/shipments');
+    expect(cabinet({ shipmentsEnabled: true }, dealer)).toContain('/me/shipments');
+    expect(cabinet({ shipmentsEnabled: false }, buyer)).not.toContain('/me/shipments');
+    expect(cabinet({ shipmentsEnabled: false }, dealer)).not.toContain('/me/shipments');
+  });
+
+  test('/dealers/apply: dealers_enabled и пользователь не verified dealer', () => {
+    expect(cabinet({ dealersEnabled: true }, buyer)).toContain('/dealers/apply');
+    expect(cabinet({ dealersEnabled: true }, dealer)).not.toContain('/dealers/apply');
+    expect(cabinet({ dealersEnabled: false }, buyer)).not.toContain('/dealers/apply');
+    expect(cabinet({ dealersEnabled: true }, { role: 'dealer', is_verified_dealer: false })).toContain('/dealers/apply');
+  });
+
+  test('/me/favorites: скрыта, когда выключены и лоты, и C2C; видна при любом из двух', () => {
+    expect(cabinet({}, buyer)).not.toContain('/me/favorites');
+    expect(cabinet({ lotsEnabled: true }, buyer)).toContain('/me/favorites');
+    expect(cabinet({ c2cEnabled: true }, buyer)).toContain('/me/favorites');
+    expect(cabinet({ lotsEnabled: true, c2cEnabled: true }, buyer)).toContain('/me/favorites');
+  });
+
+  test('новые плитки только в кабинете, не в шапке/подвале/главной', () => {
+    const all = { ...NONE_FLAGS, shipmentsEnabled: true, b2bEnabled: true, dealersEnabled: true };
+    for (const place of ['header', 'mobile', 'home'] as const) {
+      const h = hrefs(all, dealer, NONE_CONTENT, place);
+      expect(h, place).not.toContain('/b2b');
+      expect(h, place).not.toContain('/me/shipments');
+    }
   });
 });
 
@@ -254,7 +305,7 @@ test.describe('footerColumns (13.13, без браузера)', () => {
 
   test('всё включено: порядок колонок и ссылок', () => {
     expect(columnsOf(
-      { c2cEnabled: true, c2cSocial: true, lotsEnabled: true, dealersEnabled: true },
+      { ...NONE_FLAGS, c2cEnabled: true, c2cSocial: true, lotsEnabled: true, dealersEnabled: true },
       { landings: true, howItWorks: true, about: true },
     )).toEqual([
       ['buyers', ['/prigon', '/calculator', '/ua', '/how-it-works', '/how-it-works#faq-block-title']],
