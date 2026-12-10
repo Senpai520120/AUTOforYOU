@@ -2,6 +2,7 @@
 import { useId } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { FIELD_CLASS } from './field-classes';
+import { cn } from '@/lib/utils';
 
 export default function LocalSortSelect() {
   const router = useRouter();
@@ -19,7 +20,7 @@ export default function LocalSortSelect() {
   return (
     <div className="flex items-center gap-2">
       <label htmlFor={id} className="text-sm font-medium text-foreground">Сортування</label>
-      <select id={id} className={`${FIELD_CLASS} w-auto`} value={value} onChange={(e) => onChange(e.target.value)}>
+      <select id={id} className={cn(FIELD_CLASS, 'w-auto')} value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="-created_at">Новіші спочатку</option>
         <option value="created_at">Старіші спочатку</option>
         <option value="price">Ціна ↑</option>
