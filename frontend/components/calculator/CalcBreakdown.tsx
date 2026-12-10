@@ -20,6 +20,14 @@ function PendingRow({ label }: { label: string }) {
   );
 }
 
+function GroupHead({ title }: { title: string }) {
+  return (
+    <tr>
+      <th scope="rowgroup" colSpan={3} className="pt-4 pb-1 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</th>
+    </tr>
+  );
+}
+
 function Row({ label, usd, uah }: { label: string; usd?: string; uah?: string }) {
   return (
     <tr className="border-b border-border">
@@ -53,6 +61,13 @@ export default function CalcBreakdown({ result, listingId, onNewCalculation }: P
           </Badge>
         )}
       </div>
+      <div className="rounded-lg bg-muted p-4 mb-4 flex flex-wrap items-baseline justify-between gap-2">
+        <span className="text-sm font-medium text-foreground">Разом «під ключ», орієнтовно</span>
+        <span className="text-right">
+          <span className="block text-2xl font-extrabold font-mono text-foreground">{formatUsd(b.total_usd_full ?? b.total_usd)}</span>
+          <span className="block text-sm font-mono text-muted-foreground">{formatUah(b.total_uah)}</span>
+        </span>
+      </div>
       <div className="overflow-x-auto" data-testid="calc-breakdown-scroll">
       <table className="w-full">
         <thead>
@@ -63,15 +78,25 @@ export default function CalcBreakdown({ result, listingId, onNewCalculation }: P
           </tr>
         </thead>
         <tbody>
+          <GroupHead title="Авто на аукціоні" />
           <Row label="Ціна аукціону" usd={b.auction_price_usd} />
           <Row label="Аукціонний збір" usd={b.auction_fee_usd} />
+        </tbody>
+        <tbody>
+          <GroupHead title="Доставка" />
           <Row label="Логістика США" usd={b.us_land_usd} />
           <Row label="Морський фрахт" usd={b.ocean_freight_usd} />
           <Row label="Доставка ЄС → UA" usd={b.eu_to_ua_usd} />
+        </tbody>
+        <tbody>
+          <GroupHead title="Розмитнення" />
           <Row label={`Акциз (${b.excise_eur} EUR)`} uah={b.excise_uah} />
           <Row label={`Мито ${percentFromDecimal(r?.duty_rate)}%`} usd={b.duty_usd} uah={b.duty_uah} />
           <Row label={`ПДВ ${percentFromDecimal(r?.vat_rate)}%`} uah={b.vat_uah} />
           <Row label={`Пенсійний збір ${percentFromDecimal(r?.pension_fund_rate)}%`} uah={b.pension_fund_uah} />
+        </tbody>
+        <tbody>
+          <GroupHead title="Після розмитнення" />
           {/* 2.7: після розмитнення; немає тарифу — «уточнюється менеджером», у підсумок не входить */}
           {b.ua_delivery_pending || b.ua_delivery_usd == null
             ? <PendingRow label="Доставка по Україні" />

@@ -101,6 +101,7 @@ test.describe('Фільтр каталогу (8.2) @mobile', () => {
     await page.addInitScript(consentInit);
     await page.goto('/ua');
     await openMobileFilters(page);
+    await page.getByRole('button', { name: /^Більше фільтрів/ }).click();
     const filters = page.getByRole('combobox', { name: 'Населений пункт', exact: true });
     await filters.fill('Вінниц');
     await page.getByRole('option', { name: /^Вінниця/ }).tap();

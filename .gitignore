@@ -59,6 +59,11 @@ dump.sql
 .claude/*
 !.claude/agents/
 !.claude/commands/
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/frontend-design/
+!.claude/skills/web-design-guidelines/
+!.claude/skills/THIRD_PARTY_SKILLS.md
 .claude/settings.local.json
 .claude/*.local.*
 
