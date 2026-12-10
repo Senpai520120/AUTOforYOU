@@ -147,12 +147,15 @@ test.describe('Підвал: Telegram (13.13)', () => {
     return (await request.get(`${API}/api/v1/site-settings/`)).json();
   }
 
-  test('успіх: клік по боту в підвалі шле telegram_click', async ({ page, request }) => {
-    const bot = ((await settings(request)).telegram_bot_username ?? '').trim();
-    test.skip(!bot, 'в site_settings нет telegram_bot_username');
+  test('успіх: клік по Telegram (бот, інакше канал) у підвалі шле telegram_click', async ({ page, request }) => {
+    const d = await settings(request);
+    const bot = (d.telegram_bot_username ?? '').trim();
+    const channel = /^https:\/\/t\.me\//.test(d.telegram_channel_url ?? '') ? d.telegram_channel_url : '';
+    // e2e_seed задає лише канал; бот перевіряється, коли його задано в site_settings.
+    test.fixme(!bot && !channel, '13.13-TG → e2e_seed: у site_settings немає ні бота, ні каналу');
     await page.goto('/about');
-    const link = page.locator('footer').getByTestId('footer-telegram-bot');
-    await expect(link).toHaveAttribute('href', `https://t.me/${bot}`);
+    const link = page.locator('footer').getByTestId(bot ? 'footer-telegram-bot' : 'footer-telegram-channel');
+    await expect(link).toHaveAttribute('href', bot ? `https://t.me/${bot}` : channel);
     await page.route('https://t.me/**', (route) => route.abort());
     const req = page.waitForRequest((r) => r.url().includes('/api/v1/metrics/event/') && r.method() === 'POST' && r.postDataJSON()?.key === 'telegram_click');
     await link.click({ noWaitAfter: true });

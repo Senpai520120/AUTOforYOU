@@ -6,12 +6,13 @@
 
 ---
 
-## Задача 13.13: футер колонками (2026-12-10) — код готов, e2e на стеке не гонялись
+## Задача 13.13: футер колонками (2026-12-10) ✓
 - `lib/sections.ts`: у пункта поля `footerColumn` (`buyers|sellers|dealers|company`) и `footerOrder`; `footerColumns(sections)` отдаёт непустые колонки; флаг `dealersEnabled` (`flagsFrom(..., dealers = false)`, `flagsFromSettings`). Новые пункты подвала: «Калькулятор» (всегда), «Каталог Україна» (c2c), `/sell` «Подати оголошення» (c2c, как в sitemap), `/dealers/apply` «Стати дилером» (`dealers_enabled`). Тексты подписей — `lib/labels.ts`.
 - `components/layout/FooterView.tsx` (презентационный, для Storybook) + `Footer.tsx` (данные). Колонки: Покупцям (Пригон, Калькулятор, Каталог, Як працює, FAQ) / Продавцям / Дилерам / Компанія (Про нас + реквизиты, строки только непустые; testid `footer-requisites` сохранён) / Telegram (бот, канал в `MetricClickZone telegram_click`). Юр. ссылки — нижней строкой; на < sm колонки в один столбец. testid: `footer-link-<id>` (старые `footer-link-prigon`/`-about` те же), `footer-col-<id>`, `footer-telegram-bot|channel`.
 - Решение: страница «Правила» отдельной нет; `/rules` («Правила розміщення») остался в юр. строке (e2e требует ровно одну ссылку). Telegram убран из строки реквизитов в колонку (legal.spec обновлён).
 - `orphans.spec.ts`: `/sell` и `/dealers/apply` убраны из allowlist («allowlist не устарел» зелёный), 5 unit на `footerColumns`; 19/19. Мутация: `dealersEnabled` -> `() => true` -> 4 красных, откат.
-- Не проверено: e2e `legal.spec.ts`/`trust.spec.ts` (только `--list`), подвал визуально и на мобильном, a11y/контраст stories (только build-storybook).
+- e2e на стеке (2026-12-10, `scripts/e2e-run.sh`, chromium): legal, trust, texts, home, register, trust-pages, landing, module-flags, orphans, cabinet, mobile, mobile-action-bar — 125 passed, 0 failed, 13 skipped (все `test.fixme` с ID, к 13.11/13.13 не относятся). Тест клика Telegram молча пропускался (в `e2e_seed` нет бота) — переделан: бот, иначе засеянный канал; без обоих — `fixme 13.13-TG`; повторный прогон trust+legal: 26 passed, тест telegram_click ok.
+- Не проверено: подвал глазами на десктопе и мобильном, a11y/контраст stories (только build-storybook); остальные браузеры (firefox/webkit) и `@mobile`-проекты не гонялись.
 
 ---
 
@@ -21,7 +22,7 @@
 - Не перенесено на модель (поведение не менять): hero и CTA «Порахувати»/«Калькулятор» (безусловные), юр. ссылки футера, колокольчики и счётчики шапки (`c2c.social`), `importHref` карточки «Імпорт» (логика с якорем), `PopularModels`.
 - `e2e/orphans.spec.ts` (14 unit-тестов без браузера: `--project=chromium --no-deps`): сироты по исходникам (`href`, `router.push`, `redirect`, `href` из sections.ts; ссылка из собственного файла страницы не считается) + allowlist с причинами + проверка, что allowlist не устарел; `visibleSections` по каждому флагу/роли/месту. Известные сироты в allowlist: `/sell` (13.12/13.13), `/dealers/apply` и `/me/shipments` (13.14), письма `/verify-email`, `/password-reset/confirm`.
 - Проверено: eslint 0 errors (34 warnings старые), `tsc --noEmit` чисто, `next build --webpack` ок (turbopack через junction на node_modules не работает), orphans.spec 14/14; мутации: ссылка `/about` убрана -> красный; условие `lots` инвертировано -> красный; оба откатаны.
-- Не проверено: `module-flags.spec.ts`, `home.spec.ts`, `cabinet.spec.ts`, `test-1.spec.ts` на стеке (поведение менять не должно, но не гонялись); «Лоти» в шапке при `lots_enabled` в браузере не смотрели; `module-flags.spec.ts` не дополнен кейсом про «Лоти» (покрыто unit).
+- e2e на стеке: `module-flags`, `home`, `cabinet` и др. — зелёные (прогон в разделе 13.13); `test-1.spec.ts` не гонялся. Не проверено: «Лоти» в шапке при `lots_enabled` в браузере не смотрели; `module-flags.spec.ts` не дополнен кейсом про «Лоти» (покрыто unit).
 
 ---
 
