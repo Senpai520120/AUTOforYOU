@@ -45,7 +45,7 @@ test.describe('Кабінет: плитки за флагами і ролями 
       expect(resp?.status()).toBe(404);
     });
 
-    test('shipments і dealers вимкнено: плиток /me/shipments і /dealers/apply немає, прямі заходи → 404', async ({ page, request }) => {
+    test('shipments і dealers вимкнено: плиток /me/shipments і /dealers/apply немає, прямі заходи — сторінка 404', async ({ page, request }) => {
       const cfg = await (await request.get(`${API}/api/v1/site-settings/`)).json();
       expect(cfg.shipments_enabled, 'e2e-стек тримає SHIPMENTS вимкненим (.env.e2e)').toBe(false);
       expect(cfg.dealers_enabled, 'e2e-стек тримає DEALERS вимкненим (.env.e2e)').toBe(false);
@@ -53,8 +53,9 @@ test.describe('Кабінет: плитки за флагами і ролями 
       await expect(page.getByRole('link', { name: /Мої розрахунки/ })).toBeVisible();
       await expect(page.locator('a[href="/me/shipments"]')).toHaveCount(0);
       await expect(page.locator('a[href="/dealers/apply"]')).toHaveCount(0);
-      const shipments = await page.goto('/me/shipments');
-      expect(shipments?.status()).toBe(404);
+      // /me/shipments: app/me/loading.tsx уже запустив стрим, тому HTTP 200, але сторінка 404 (як у module-flags.spec).
+      await page.goto('/me/shipments');
+      await expect(page.getByRole('heading', { name: 'Сторінку не знайдено' })).toBeVisible();
       const apply = await page.goto('/dealers/apply');
       expect(apply?.status()).toBe(404);
     });

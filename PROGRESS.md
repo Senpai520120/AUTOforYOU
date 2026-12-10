@@ -14,7 +14,8 @@
 - `orphans.spec.ts`: `/me/shipments` убран из allowlist («allowlist не устарел» зелёный), 5 unit на плитки; 24/24. Мутации: снять роль у `/b2b` -> красный, снять `shipmentsEnabled` -> 2 красных, откат.
 - `roles.spec.ts`: 5 e2e (buyer/dealer; 404 на `/b2b` при выключенном модуле) + `test.fixme('13.14-B2B ...')` (позитив нужен стек с B2B_ENABLED=true).
 - Security-review: критичных/важных нет; мелочи исправлены: favorites по c2cSocial, roles.spec без if, прямые заходы /me/shipments и /dealers/apply → 404; расхождение: плитка /b2b скрыта от admin-роли без верификации, а страница/API admin пускают — вопрос владельцу.
-- Не проверено: e2e на стеке; плитки глазами; позитив `/b2b` для дилера.
+- e2e на стеке (2026-12-10, chromium, 14 спек: roles, cabinet, orphans, legal, trust, texts, home, register, trust-pages, landing, module-flags, mobile, mobile-action-bar, test-1): 142 passed, 1 failed -> исправлен тест: прямой заход `/me/shipments` даёт HTTP 200 со страницей 404 (стрим из `app/me/loading.tsx`, как в `module-flags.spec`), проверка по заголовку «Сторінку не знайдено»; повтор roles+cabinet+module-flags: 40 passed, 0 failed, 6 fixme.
+- Не проверено: плитки глазами; позитив `/b2b` для дилера (нужен стек с B2B_ENABLED=true); firefox/webkit.
 
 ---
 
