@@ -1,10 +1,11 @@
 from django.contrib import admin, messages
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 
 from audit.models import AuditAction
 from audit.services import log_action
-from local_listings.models import LocalListing
+from local_listings.models import BlockedSource, LocalListing
+from local_listings.services import block_listing
 from users.admin import ask_reason
 from users.services import BLOCK_REASON_REQUIRED, block_user
 
@@ -19,29 +20,31 @@ def _close_report(report, actor, request, new_status, action):
     log_action(actor, action, report, request=request, before=before, after={'status': new_status})
 
 
-@admin.action(permissions=['change'], description='Сховати оголошення + закрити скаргу')
-def hide_listing(modeladmin, request, queryset):
-    """Сховати оголошення (скарга розглянута → listing hidden)."""
-    count = 0
+@admin.action(permissions=['change'], description='Заблокувати оголошення + закрити скаргу')
+def block_reported_listing(modeladmin, request, queryset):
+    """Блокування оголошення за скаргою через block_listing (blocked, власник не повертає; журнал LISTING_BLOCK)."""
+    count = skipped = 0
     for report in queryset.select_related('listing'):
         with transaction.atomic():
             listing = report.listing
-            if listing and listing.status == LocalListing.Status.ACTIVE:
-                listing.status = LocalListing.Status.HIDDEN
-                listing.save(update_fields=['status'])
-                log_action(
-                    request.user, AuditAction.LISTING_HIDE, listing, request=request,
-                    reason=f'Скарга report#{report.pk}: {report.get_reason_display()}',
-                    before={'status': LocalListing.Status.ACTIVE}, after={'status': LocalListing.Status.HIDDEN},
-                )
+            if listing and listing.status not in (LocalListing.Status.BLOCKED, LocalListing.Status.DELETED):
+                reason = f'Скарга report#{report.pk}: {report.get_reason_display()}'
+                try:
+                    block_listing(listing, request.user, reason, source=BlockedSource.REPORT, request=request)
+                except PermissionDenied as exc:
+                    modeladmin.message_user(request, f'Скарга #{report.pk}: {exc}', messages.ERROR)
+                    skipped += 1
+                    continue
             _close_report(report, request.user, request, Report.Status.REVIEWED, AuditAction.REPORT_REVIEW)
         count += 1
-    modeladmin.message_user(request, f'Оголошення сховано, скарги закриті: {count}.', messages.SUCCESS)
+    modeladmin.message_user(
+        request, f'Оголошення заблоковано, скарги закриті: {count}. Пропущено: {skipped}.', messages.SUCCESS,
+    )
 
 
 @admin.action(permissions=['change'], description='Заблокувати користувача + закрити скаргу (з причиною)')
 def ban_reported_user(modeladmin, request, queryset):
-    """Блокування через users.services.block_user (UserBlock, журнал, сесії, оголошення → hidden)."""
+    """Блокування через users.services.block_user (UserBlock, журнал, сесії, оголошення → blocked, джерело user_ban)."""
     reason, response = ask_reason(
         modeladmin, request, queryset, title='Блокування користувача за скаргою',
         prompt='Вкажіть причину блокування', required_error=BLOCK_REASON_REQUIRED,
@@ -84,7 +87,7 @@ class ReportAdmin(admin.ModelAdmin):
     raw_id_fields = ['reporter', 'listing', 'reported_user']
     readonly_fields = ['created_at']
     ordering = ['-created_at']
-    actions = [hide_listing, ban_reported_user, dismiss_report]
+    actions = [block_reported_listing, ban_reported_user, dismiss_report]
 
     fieldsets = (
         ('Скарга', {

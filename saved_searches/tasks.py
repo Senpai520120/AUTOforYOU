@@ -54,13 +54,16 @@ def _matching_listings(ss):
     Битий filters у старому записі - ValidationError (викликач пропускає запис).
     """
     from django.db.models.functions import Coalesce
+    from django.utils import timezone
 
     from local_listings.filters import apply_listing_filters, clean_filter_params
     from local_listings.models import LocalListing
 
     params = clean_filter_params(ss.filters or {})
     since = ss.last_notified_at or ss.created_at
-    qs = LocalListing.objects.filter(status=LocalListing.Status.ACTIVE).annotate(
+    qs = LocalListing.objects.filter(
+        status=LocalListing.Status.ACTIVE, expires_at__gt=timezone.now(),
+    ).annotate(
         published_at=Coalesce('moderated_at', 'created_at'),
     ).filter(published_at__gt=since)
     return apply_listing_filters(qs, params), params

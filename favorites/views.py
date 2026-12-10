@@ -1,4 +1,5 @@
 from django.db import IntegrityError
+from django.db.models import Q
 from django.http import Http404
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
@@ -37,6 +38,8 @@ class FavoriteListView(APIView):
             qs = qs.filter(imported_listing__isnull=True)
         if not c2c_public_posting_enabled():
             qs = qs.filter(local_listing__isnull=True)
+        # 05-S5/4.3a: чужие local-объявления видны в избранном только active и sold; остальное исчезает
+        qs = qs.filter(Q(local_listing__isnull=True) | Q(local_listing__status__in=('active', 'sold')))
         return Response(FavoriteSerializer(qs, many=True).data)
 
     def post(self, request):

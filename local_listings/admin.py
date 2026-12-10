@@ -11,132 +11,151 @@ from .models import (
     LocalListingImage,
     PromotionTariff,
     Region,
+    SoldWhereOption,
 )
 from .services import ListingNotReadyError, approve_listing, min_photos, reject_listing
 
 # ─── Тарифи просування ────────────────────────────────────────────────────────
 
+
 @admin.register(PromotionTariff)
 class PromotionTariffAdmin(admin.ModelAdmin):
-    list_display = ['code', 'name', 'type', 'price', 'currency', 'duration_days', 'active']
-    list_filter = ['type', 'active', 'currency']
-    list_editable = ['price', 'active']
-    search_fields = ['code', 'name']
-    ordering = ['type', 'price']
+    list_display = ["code", "name", "type", "price", "currency", "duration_days", "active"]
+    list_filter = ["type", "active", "currency"]
+    list_editable = ["price", "active"]
+    search_fields = ["code", "name"]
+    ordering = ["type", "price"]
+
+
+@admin.register(SoldWhereOption)
+class SoldWhereOptionAdmin(admin.ModelAdmin):
+    """Варіанти «Де продали?»: видалення використаного варіанта заборонене (PROTECT) - вимикайте is_active."""
+
+    list_display = ["title", "code", "sort_order", "is_active"]
+    list_editable = ["sort_order", "is_active"]
+    list_filter = ["is_active"]
+    search_fields = ["code", "title"]
+    ordering = ["sort_order", "pk"]
 
 
 # ─── Регіони / Міста ──────────────────────────────────────────────────────────
 
+
 @admin.register(Region)
 class RegionAdmin(admin.ModelAdmin):
-    list_display = ['name', 'slug', 'katottg', 'is_active']
-    list_filter = ['is_active']
-    prepopulated_fields = {'slug': ('name',)}
-    search_fields = ['name', 'katottg']
+    list_display = ["name", "slug", "katottg", "is_active"]
+    list_filter = ["is_active"]
+    prepopulated_fields = {"slug": ("name",)}
+    search_fields = ["name", "katottg"]
 
     def get_readonly_fields(self, request, obj=None):
         # 8.2: код КАТОТТГ после импорта меняет только import_katottg
-        return ['katottg'] if obj is not None and obj.katottg else []
+        return ["katottg"] if obj is not None and obj.katottg else []
 
 
 class CityInline(admin.TabularInline):
     model = City
     extra = 1
-    prepopulated_fields = {'slug': ('name',)}
+    prepopulated_fields = {"slug": ("name",)}
 
 
 @admin.register(City)
 class CityAdmin(admin.ModelAdmin):
-    list_display = ['name', 'district_name', 'region', 'category', 'is_major', 'is_active']
-    list_filter = ['region', 'is_major', 'is_active']
-    list_select_related = ['region']
+    list_display = ["name", "district_name", "region", "category", "is_major", "is_active"]
+    list_filter = ["region", "is_major", "is_active"]
+    list_select_related = ["region"]
     list_per_page = 100
-    prepopulated_fields = {'slug': ('name',)}
-    search_fields = ['name', 'search_name', 'katottg', 'region__name']
-    exclude = ['search_name']
+    prepopulated_fields = {"slug": ("name",)}
+    search_fields = ["name", "search_name", "katottg", "region__name"]
+    exclude = ["search_name"]
 
     def get_readonly_fields(self, request, obj=None):
-        return ['katottg'] if obj is not None and obj.katottg else []
+        return ["katottg"] if obj is not None and obj.katottg else []
 
 
 # ─── Дії модерації ────────────────────────────────────────────────────────────
 
+
 def _can_moderate(request):
-    return request.user.has_perm('local_listings.moderate_locallisting')
+    return request.user.has_perm("local_listings.moderate_locallisting")
 
 
 def approve_listings(modeladmin, request, queryset):
     """Масово одобрити вибрані оголошення (тільки pending)."""
     if not _can_moderate(request):
-        modeladmin.message_user(request, 'Немає права модерувати оголошення.', messages.ERROR)
+        modeladmin.message_user(request, "Немає права модерувати оголошення.", messages.ERROR)
         return
     count = 0
     for listing in queryset.filter(status=LocalListing.Status.PENDING):
         try:
             approve_listing(listing, request.user, request=request)
         except ListingNotReadyError as exc:  # 8.4: мало фото - статус не меняется
-            modeladmin.message_user(request, f'#{listing.pk}: {exc}', messages.ERROR)
+            modeladmin.message_user(request, f"#{listing.pk}: {exc}", messages.ERROR)
             continue
         count += 1
-    modeladmin.message_user(request, f'Опубліковано оголошень: {count}.', messages.SUCCESS)
+    modeladmin.message_user(request, f"Опубліковано оголошень: {count}.", messages.SUCCESS)
 
 
-approve_listings.short_description = 'Одобрити (→ active)'
+approve_listings.short_description = "Одобрити (→ active)"
 
 
 def reject_with_reason(modeladmin, request, queryset):
     """Відхилити вибрані оголошення з вказанням причини — проміжна форма."""
     if not _can_moderate(request):
-        modeladmin.message_user(request, 'Немає права модерувати оголошення.', messages.ERROR)
+        modeladmin.message_user(request, "Немає права модерувати оголошення.", messages.ERROR)
         return None
-    if 'confirm' in request.POST:
-        reason = request.POST.get('reason', '').strip() or 'Не відповідає правилам розміщення.'
+    if "confirm" in request.POST:
+        reason = request.POST.get("reason", "").strip() or "Не відповідає правилам розміщення."
         count = 0
         for listing in queryset.filter(status=LocalListing.Status.PENDING):
             reject_listing(listing, request.user, reason, request=request)
             count += 1
-        modeladmin.message_user(request, f'Відхилено оголошень: {count}.', messages.WARNING)
+        modeladmin.message_user(request, f"Відхилено оголошень: {count}.", messages.WARNING)
         return HttpResponseRedirect(request.get_full_path())
 
     return TemplateResponse(
         request,
-        'admin/local_listings/reject_reason.html',
+        "admin/local_listings/reject_reason.html",
         {
-            'queryset': queryset,
-            'action_checkbox_name': helpers.ACTION_CHECKBOX_NAME,
-            'title': 'Відхилити оголошення — вказати причину',
-            'opts': modeladmin.model._meta,
+            "queryset": queryset,
+            "action_checkbox_name": helpers.ACTION_CHECKBOX_NAME,
+            "title": "Відхилити оголошення — вказати причину",
+            "opts": modeladmin.model._meta,
         },
     )
 
 
-reject_with_reason.short_description = 'Відхилити (з причиною)'
+reject_with_reason.short_description = "Відхилити (з причиною)"
 
 
 # ─── Список оголошень (усі) ───────────────────────────────────────────────────
 
+
 class EnoughPhotosFilter(admin.SimpleListFilter):
     """8.4: «Достатньо фото» - число фото против LOCAL_LISTING_MIN_PHOTOS."""
-    title = 'Достатньо фото'
-    parameter_name = 'enough_photos'
+
+    title = "Достатньо фото"
+    parameter_name = "enough_photos"
 
     def lookups(self, request, model_admin):
-        return [('yes', 'Так'), ('no', 'Ні')]
+        return [("yes", "Так"), ("no", "Ні")]
 
     def queryset(self, request, queryset):
         from django.db.models import Count
-        if self.value() not in ('yes', 'no'):
+
+        if self.value() not in ("yes", "no"):
             return queryset
-        qs = queryset.annotate(_photos=Count('images', distinct=True))
+        qs = queryset.annotate(_photos=Count("images", distinct=True))
         need = min_photos()
-        return qs.filter(_photos__gte=need) if self.value() == 'yes' else qs.filter(_photos__lt=need)
+        return qs.filter(_photos__gte=need) if self.value() == "yes" else qs.filter(_photos__lt=need)
 
 
 class ListingPriceHistoryInline(admin.TabularInline):
     """8.6: история цены - только чтение."""
+
     model = ListingPriceHistory
     extra = 0
-    fields = ['price', 'currency', 'changed_at']
+    fields = ["price", "currency", "changed_at"]
     readonly_fields = fields
     can_delete = False
 
@@ -147,164 +166,327 @@ class ListingPriceHistoryInline(admin.TabularInline):
 class LocalListingImageInline(admin.TabularInline):
     model = LocalListingImage
     extra = 1
-    fields = ['preview', 'image', 'is_primary', 'created_at']
-    readonly_fields = ['preview', 'created_at']
+    fields = ["preview", "image", "is_primary", "created_at"]
+    readonly_fields = ["preview", "created_at"]
 
-    @admin.display(description='Мініатюра')
+    @admin.display(description="Мініатюра")
     def preview(self, obj):
         from django.utils.html import format_html
+
         f = obj.thumbnail or obj.image
-        return format_html('<img src="{}" style="max-height:60px">', f.url) if f else '—'
+        return format_html('<img src="{}" style="max-height:60px">', f.url) if f else "—"
 
 
 @admin.register(LocalListing)
 class LocalListingAdmin(admin.ModelAdmin):
     list_display = [
-        'short_title', 'owner', 'status', 'region', 'city',
-        'seller_type', 'agreed_to_rules', 'has_contact_in_text', 'moderated_by', 'created_at',
+        "short_title",
+        "owner",
+        "status",
+        "region",
+        "city",
+        "seller_type",
+        "agreed_to_rules",
+        "has_contact_in_text",
+        "moderated_by",
+        "created_at",
     ]
-    list_filter = ['status', EnoughPhotosFilter, 'fuel_type', 'body_type', 'transmission', 'seller_type', 'region',
-                   'has_contact_in_text']
-    search_fields = ['make', 'model', 'owner__email', 'contact_phone', 'source_channel']
-    readonly_fields = ['created_at', 'updated_at', 'moderated_at', 'agreed_to_rules_at', 'legal_confirmed', 'legal_confirmed_at',
-                       'expiry_warned', 'bumped_at', 'seller_type']  # 8.6: тип продавца определяет сервер
+    list_filter = [
+        "status",
+        EnoughPhotosFilter,
+        "fuel_type",
+        "body_type",
+        "transmission",
+        "seller_type",
+        "region",
+        "has_contact_in_text",
+    ]
+    search_fields = ["make", "model", "owner__email", "contact_phone", "source_channel"]
+    readonly_fields = [
+        "created_at",
+        "updated_at",
+        "moderated_at",
+        "agreed_to_rules_at",
+        "legal_confirmed",
+        "legal_confirmed_at",
+        "expiry_warned",
+        "expiry_final_warned",
+        "free_renewals_used",
+        "bumped_at",
+        "seller_type",
+        "blocked_reason",
+        "blocked_at",
+        "blocked_source",
+        "status_before_block",
+        "sold_at",
+        "sold_channel",
+        "sold_where",
+    ]  # 8.6: тип продавца определяет сервер
 
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
-        if not change or {'price', 'currency'} & set(form.changed_data):
+        if not change or {"price", "currency"} & set(form.changed_data):
             from .services import record_price_change
+
             record_price_change(obj)  # 8.6: история цены и при правке в админке
+        if not change and obj.status == LocalListing.Status.ACTIVE:
+            from audit.models import AuditAction
+            from audit.services import log_action
+
+            log_action(
+                request.user,
+                AuditAction.LISTING_APPROVE,
+                obj,
+                request=request,
+                reason="створено одразу активним в адмінці",
+                after={"status": obj.status},
+            )
+
     inlines = [LocalListingImageInline, ListingPriceHistoryInline]
-    raw_id_fields = ['owner', 'moderated_by']
+    raw_id_fields = ["owner", "moderated_by"]
     # 8.2: десятки тысяч пунктов - поиск вместо списка
-    autocomplete_fields = ['region', 'city']
+    autocomplete_fields = ["region", "city"]
     actions = [approve_listings, reject_with_reason]
 
     fieldsets = (
-        ('Оголошення', {
-            'fields': (
-                'owner', 'make', 'model', 'year', 'mileage_km', 'engine_cc',
-                'fuel_type', 'transmission', 'body_type', 'condition',
-                'price', 'currency', 'price_type',
-                'region', 'city', 'description', 'contact_phone', 'seller_type', 'source_channel',
-            ),
-        }),
-        ('Статус і модерація', {
-            'fields': (
-                'status', 'rejection_reason',
-                'moderated_by', 'moderated_at',
-            ),
-        }),
-        ('Антиспам', {
-            'fields': ('has_contact_in_text',),
-            'classes': ('collapse',),
-        }),
-        ('Згода з правилами', {
-            'fields': ('agreed_to_rules', 'agreed_to_rules_at', 'legal_confirmed', 'legal_confirmed_at'),
-            'classes': ('collapse',),
-        }),
-        ('Термін дії і просування', {
-            'fields': ('expires_at', 'expiry_warned', 'promoted_until', 'bumped_at'),
-            'classes': ('collapse',),
-        }),
-        ('Дати', {
-            'fields': ('created_at', 'updated_at'),
-            'classes': ('collapse',),
-        }),
+        (
+            "Оголошення",
+            {
+                "fields": (
+                    "owner",
+                    "make",
+                    "model",
+                    "year",
+                    "mileage_km",
+                    "engine_cc",
+                    "fuel_type",
+                    "transmission",
+                    "body_type",
+                    "condition",
+                    "price",
+                    "currency",
+                    "price_type",
+                    "region",
+                    "city",
+                    "description",
+                    "contact_phone",
+                    "seller_type",
+                    "source_channel",
+                ),
+            },
+        ),
+        (
+            "Статус і модерація",
+            {
+                "fields": (
+                    "status",
+                    "rejection_reason",
+                    "moderated_by",
+                    "moderated_at",
+                ),
+            },
+        ),
+        (
+            "Антиспам",
+            {
+                "fields": ("has_contact_in_text",),
+                "classes": ("collapse",),
+            },
+        ),
+        (
+            "Згода з правилами",
+            {
+                "fields": ("agreed_to_rules", "agreed_to_rules_at", "legal_confirmed", "legal_confirmed_at"),
+                "classes": ("collapse",),
+            },
+        ),
+        (
+            "Термін дії і просування",
+            {
+                "fields": (
+                    "expires_at",
+                    "expiry_warned",
+                    "expiry_final_warned",
+                    "free_renewals_used",
+                    "promoted_until",
+                    "bumped_at",
+                ),
+                "classes": ("collapse",),
+            },
+        ),
+        (
+            "Блокування і продаж",
+            {
+                "fields": (
+                    "blocked_reason",
+                    "blocked_at",
+                    "blocked_source",
+                    "status_before_block",
+                    "sold_at",
+                    "sold_channel",
+                    "sold_where",
+                ),
+                "classes": ("collapse",),
+            },
+        ),
+        (
+            "Дати",
+            {
+                "fields": ("created_at", "updated_at"),
+                "classes": ("collapse",),
+            },
+        ),
     )
 
     # Модератор (не superuser) змінює статус лише actions, а не формою: інакше через форму
     # можна переписати власника, статус, відмітки модерації, телефон і тип продавця.
     _MODERATOR_READONLY = [
-        'owner', 'status', 'moderated_by', 'moderated_at', 'promoted_until',
-        'expires_at', 'seller_type', 'contact_phone', 'source_channel',
+        "owner",
+        "status",
+        "moderated_by",
+        "moderated_at",
+        "promoted_until",
+        "expires_at",
+        "seller_type",
+        "contact_phone",
+        "source_channel",
     ]
 
-    ATTRIBUTION_FIELDS = ('utm', 'referrer', 'entry_page_url')
+    ATTRIBUTION_FIELDS = ("utm", "referrer", "entry_page_url")
 
     def _can_see_attribution(self, request):
         user = request.user
         # Только право: доступ можно отозвать и у admin-роли (группа «Адміністратори» получает его в миграции).
-        return bool(user.is_active and user.has_perm('users.view_attribution'))
+        return bool(user.is_active and user.has_perm("users.view_attribution"))
 
     def get_fieldsets(self, request, obj=None):
         fieldsets = super().get_fieldsets(request, obj)
         if obj is not None and self._can_see_attribution(request):
             # Источник визита на момент подачи (2.14): только admin, только чтение.
-            fieldsets = (*fieldsets, ('Джерело візиту', {'fields': self.ATTRIBUTION_FIELDS, 'classes': ('collapse',)}))
+            fieldsets = (*fieldsets, ("Джерело візиту", {"fields": self.ATTRIBUTION_FIELDS, "classes": ("collapse",)}))
         return fieldsets
 
     def get_readonly_fields(self, request, obj=None):
         fields = list(super().get_readonly_fields(request, obj))
+        if obj is not None and "status" not in fields:
+            fields.append("status")  # 05-Q14: статус змінюють лише дії модерації (сервіси), не форма
         if not request.user.is_superuser:
             fields += [f for f in self._MODERATOR_READONLY if f not in fields]
         if self._can_see_attribution(request):
             fields += [f for f in self.ATTRIBUTION_FIELDS if f not in fields]
         return fields
 
-    @admin.display(description='Оголошення')
+    # Ревью №3: blocked/deleted ставлять лише сервіси (причина, джерело, журнал), не форма створення
+    _CREATE_FORBIDDEN_STATUSES = (LocalListing.Status.BLOCKED, LocalListing.Status.DELETED)
+
+    def formfield_for_choice_field(self, db_field, request, **kwargs):
+        if db_field.name == "status":
+            kwargs["choices"] = [c for c in db_field.choices if c[0] not in self._CREATE_FORBIDDEN_STATUSES]
+        return super().formfield_for_choice_field(db_field, request, **kwargs)
+
+    @admin.display(description="Оголошення")
     def short_title(self, obj):
-        return f'{obj.make} {obj.model} {obj.year}'
+        return f"{obj.make} {obj.model} {obj.year}"
 
 
 # ─── Черга модерації (тільки pending) ────────────────────────────────────────
 
+
 class PendingLocalListingProxy(LocalListing):
     """Проксі-модель для окремої секції «На модерації» в Django Admin."""
+
     class Meta:
         proxy = True
-        verbose_name = 'Оголошення на модерації'
-        verbose_name_plural = 'Черга модерації'
+        verbose_name = "Оголошення на модерації"
+        verbose_name_plural = "Черга модерації"
 
 
 @admin.register(PendingLocalListingProxy)
 class ModerationQueueAdmin(admin.ModelAdmin):
-    list_display = ['short_title', 'owner_email', 'region', 'price', 'currency', 'has_contact_in_text', 'created_at']
-    list_filter = [EnoughPhotosFilter, 'region', 'fuel_type', 'has_contact_in_text']
-    search_fields = ['make', 'model', 'owner__email']
+    list_display = ["short_title", "owner_email", "region", "price", "currency", "has_contact_in_text", "created_at"]
+    list_filter = [EnoughPhotosFilter, "region", "fuel_type", "has_contact_in_text"]
+    search_fields = ["make", "model", "owner__email"]
     readonly_fields = [
-        'owner', 'make', 'model', 'year', 'mileage_km', 'engine_cc',
-        'fuel_type', 'transmission', 'body_type', 'condition',
-        'price', 'currency', 'price_type', 'region', 'city',
-        'description', 'contact_phone', 'seller_type',
-        'agreed_to_rules', 'agreed_to_rules_at',
-        'has_contact_in_text',
-        'created_at', 'updated_at',
+        "owner",
+        "make",
+        "model",
+        "year",
+        "mileage_km",
+        "engine_cc",
+        "fuel_type",
+        "transmission",
+        "body_type",
+        "condition",
+        "price",
+        "currency",
+        "price_type",
+        "region",
+        "city",
+        "description",
+        "contact_phone",
+        "seller_type",
+        "agreed_to_rules",
+        "agreed_to_rules_at",
+        "has_contact_in_text",
+        "created_at",
+        "updated_at",
     ]
     actions = [approve_listings, reject_with_reason]
     inlines = [LocalListingImageInline]
 
     fieldsets = (
-        ('Оголошення', {
-            'fields': (
-                'owner', 'make', 'model', 'year', 'mileage_km', 'engine_cc',
-                'fuel_type', 'transmission', 'body_type', 'condition',
-                'price', 'currency', 'price_type',
-                'region', 'city', 'description', 'contact_phone', 'seller_type',
-            ),
-        }),
-        ('Антиспам', {'fields': ('has_contact_in_text',)}),
-        ('Дата подачі', {'fields': ('created_at',)}),
+        (
+            "Оголошення",
+            {
+                "fields": (
+                    "owner",
+                    "make",
+                    "model",
+                    "year",
+                    "mileage_km",
+                    "engine_cc",
+                    "fuel_type",
+                    "transmission",
+                    "body_type",
+                    "condition",
+                    "price",
+                    "currency",
+                    "price_type",
+                    "region",
+                    "city",
+                    "description",
+                    "contact_phone",
+                    "seller_type",
+                ),
+            },
+        ),
+        ("Антиспам", {"fields": ("has_contact_in_text",)}),
+        ("Дата подачі", {"fields": ("created_at",)}),
     )
 
     def get_queryset(self, request):
-        return super().get_queryset(request).filter(
-            status=LocalListing.Status.PENDING
-        ).select_related('owner', 'region', 'city').order_by('created_at')
+        return (
+            super()
+            .get_queryset(request)
+            .filter(status=LocalListing.Status.PENDING)
+            .select_related("owner", "region", "city")
+            .order_by("created_at")
+        )
 
     def has_add_permission(self, request):
         return False
 
-    @admin.display(description='Оголошення')
+    @admin.display(description="Оголошення")
     def short_title(self, obj):
-        return f'{obj.make} {obj.model} {obj.year}'
+        return f"{obj.make} {obj.model} {obj.year}"
 
-    @admin.display(description='Власник')
+    @admin.display(description="Власник")
     def owner_email(self, obj):
         return obj.owner.email
 
 
 # ─── Перегляди телефонів (4.5a, 05-S6) ────────────────────────────────────────
+
 
 @admin.register(ContactView)
 class ContactViewAdmin(admin.ModelAdmin):
@@ -313,11 +495,12 @@ class ContactViewAdmin(admin.ModelAdmin):
     Номера, user-agent і IP тут немає; у гостя - тільки хеш IP. Фільтр за користувачем/оголошенням -
     з посилання сповіщення (?user__id__exact=…) або пошуком «=id».
     """
-    list_display = ['created_at', 'who', 'listing', 'views_per_day']
-    list_filter = [('created_at', admin.DateFieldListFilter), 'is_guest']
-    search_fields = ['=user__id', '=listing__id', 'ip_hash']
-    list_select_related = ['user', 'listing']
-    date_hierarchy = 'created_at'
+
+    list_display = ["created_at", "who", "listing", "views_per_day"]
+    list_filter = [("created_at", admin.DateFieldListFilter), "is_guest"]
+    search_fields = ["=user__id", "=listing__id", "ip_hash"]
+    list_select_related = ["user", "listing"]
+    date_hierarchy = "created_at"
     list_per_page = 100
 
     def get_queryset(self, request):
@@ -328,30 +511,41 @@ class ContactViewAdmin(admin.ModelAdmin):
 
         since = timezone.now() - timedelta(days=1)
         per_user = (
-            ContactView.objects.filter(user=OuterRef('user'), created_at__gte=since)
-            .order_by().values('user').annotate(n=Count('pk')).values('n')
+            ContactView.objects.filter(user=OuterRef("user"), created_at__gte=since)
+            .order_by()
+            .values("user")
+            .annotate(n=Count("pk"))
+            .values("n")
         )
         per_guest = (
-            ContactView.objects.filter(is_guest=True, ip_hash=OuterRef('ip_hash'), created_at__gte=since)
-            .order_by().values('ip_hash').annotate(n=Count('pk')).values('n')
+            ContactView.objects.filter(is_guest=True, ip_hash=OuterRef("ip_hash"), created_at__gte=since)
+            .order_by()
+            .values("ip_hash")
+            .annotate(n=Count("pk"))
+            .values("n")
         )
-        return super().get_queryset(request).annotate(
-            _per_user=Subquery(per_user[:1]), _per_guest=Subquery(per_guest[:1]),
+        return (
+            super()
+            .get_queryset(request)
+            .annotate(
+                _per_user=Subquery(per_user[:1]),
+                _per_guest=Subquery(per_guest[:1]),
+            )
         )
 
-    @admin.display(description='Хто')
+    @admin.display(description="Хто")
     def who(self, obj):
         if obj.is_guest:
-            return f'Гість (хеш {obj.ip_hash[:8]}…)'
-        return obj.user or '—'
+            return f"Гість (хеш {obj.ip_hash[:8]}…)"
+        return obj.user or "—"
 
-    @admin.display(description='Переглядів за добу')
+    @admin.display(description="Переглядів за добу")
     def views_per_day(self, obj):
         return (obj._per_guest if obj.is_guest else obj._per_user) or 0
 
     def _allowed(self, request):
         user = request.user
-        return user.is_active and (user.is_superuser or user.has_perm('local_listings.moderate_locallisting'))
+        return user.is_active and (user.is_superuser or user.has_perm("local_listings.moderate_locallisting"))
 
     def has_module_permission(self, request):
         return self._allowed(request)

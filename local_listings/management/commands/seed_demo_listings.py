@@ -145,7 +145,7 @@ class Command(BaseCommand):
             price=Decimal(price), currency=currency, price_type=L.PriceType.NEGOTIABLE,
             region=city.region, city=city, description=description, status=L.Status.ACTIVE,
             seller_type=L.SellerType.PRIVATE, contact_phone=seller.verified_phone or DEMO_PHONE,
-            moderated_at=now, agreed_to_rules=True, agreed_to_rules_at=now,
+            moderated_at=now, approved_at=now, agreed_to_rules=True, agreed_to_rules_at=now,
             legal_confirmed=True, legal_confirmed_at=now,
         )
         return listing, True
