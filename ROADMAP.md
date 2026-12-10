@@ -392,7 +392,7 @@
 | ☐ | [13.10](docs/tasks/13.10-contacts-page.md) | **Страница `/contacts`** из `site_settings`; пусто — 404. | S | реквизиты (владелец) |
 | ☑ 2026-12-10 | [13.11](docs/tasks/13.11-visible-sections-orphans.md) | **Единые «видимые разделы» (`lib/sections.ts`) + тест на страницы-сироты** (`orphans.spec.ts`). Готово: unit-тесты без стека; e2e на стеке не гонялись. | M | 10.29 |
 | ☐ | [13.12](docs/tasks/13.12-header-by-intent.md) | **Шапка по намерениям + меню-аватар** (`DropdownMenu`, мобильный `Sheet`), `Header.stories.tsx`. | M | 13.2, 13.6, 13.11; решение «названия пунктов» |
-| ☐ | [13.13](docs/tasks/13.13-footer-columns.md) | **Футер колонками:** Покупцям / Продавцям / Дилерам / Компанія / Telegram; `Footer.stories.tsx`. | M | 13.1, 13.11 |
+| ☑ 2026-12-10 | [13.13](docs/tasks/13.13-footer-columns.md) | **Футер колонками:** Покупцям / Продавцям / Дилерам / Компанія / Telegram; `Footer.stories.tsx`. Готово: unit без стека; e2e на стеке не гонялись; «Правила» = юр. ссылка нижней строки. | M | 13.1, 13.11 |
 | ☐ | [13.14](docs/tasks/13.14-cabinet-by-flags-roles.md) | **Кабинет по флагам и ролям** (плитки `/me/shipments`, `/b2b`, «Стати дилером», `EmptyState`). 🔒 | M | 13.11 |
 | ☐ | [13.15](docs/tasks/13.15-home-lead-form.md) | **Заявка менеджеру с главной:** `LeadSource.HOME`, `LeadForm source="home"`, липкая `MobileActionBar`; разрез в отчёте 9.50. 🔒 | M | 13.1, 10.12, 10.13 |
 | ☐ | [13.16](docs/tasks/13.16-home-hero-two-scenarios.md) | **Hero с двумя сценариями** (вкладки «Пригнати з США» / «Купити в Україні», мини-форма → калькулятор/`/ua`). | M | 13.3, 13.5; решения «вкладка», «фото» |

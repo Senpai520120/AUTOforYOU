@@ -6,6 +6,15 @@
 
 ---
 
+## Задача 13.13: футер колонками (2026-12-10) — код готов, e2e на стеке не гонялись
+- `lib/sections.ts`: у пункта поля `footerColumn` (`buyers|sellers|dealers|company`) и `footerOrder`; `footerColumns(sections)` отдаёт непустые колонки; флаг `dealersEnabled` (`flagsFrom(..., dealers = false)`, `flagsFromSettings`). Новые пункты подвала: «Калькулятор» (всегда), «Каталог Україна» (c2c), `/sell` «Подати оголошення» (c2c, как в sitemap), `/dealers/apply` «Стати дилером» (`dealers_enabled`). Тексты подписей — `lib/labels.ts`.
+- `components/layout/FooterView.tsx` (презентационный, для Storybook) + `Footer.tsx` (данные). Колонки: Покупцям (Пригон, Калькулятор, Каталог, Як працює, FAQ) / Продавцям / Дилерам / Компанія (Про нас + реквизиты, строки только непустые; testid `footer-requisites` сохранён) / Telegram (бот, канал в `MetricClickZone telegram_click`). Юр. ссылки — нижней строкой; на < sm колонки в один столбец. testid: `footer-link-<id>` (старые `footer-link-prigon`/`-about` те же), `footer-col-<id>`, `footer-telegram-bot|channel`.
+- Решение: страница «Правила» отдельной нет; `/rules` («Правила розміщення») остался в юр. строке (e2e требует ровно одну ссылку). Telegram убран из строки реквизитов в колонку (legal.spec обновлён).
+- `orphans.spec.ts`: `/sell` и `/dealers/apply` убраны из allowlist («allowlist не устарел» зелёный), 5 unit на `footerColumns`; 19/19. Мутация: `dealersEnabled` -> `() => true` -> 4 красных, откат.
+- Не проверено: e2e `legal.spec.ts`/`trust.spec.ts` (только `--list`), подвал визуально и на мобильном, a11y/контраст stories (только build-storybook).
+
+---
+
 ## Задача 13.11: единые «видимые разделы» и тест на сирот (2026-12-10) — код готов, e2e на стеке не гонялся
 - `frontend/lib/sections.ts`: чистая `visibleSections(flags, user, content)` + `sectionsFor(sections, place)`; модель: id, href, label, места (`header|mobile|footer|home|cabinet`), условия (`c2cEnabled`, `c2cSocial`, `lotsEnabled`, роль, лендинги / ImportStep+FaqItem / about_text). При `lots_enabled` появился «Лоти» -> `/listings` в шапке и бургере.
 - Подключено: `Header` (+ `MobileNav` получает те же ссылки; `getNavLinks` удалён), `Footer`, `app/page.tsx` (карточка каталога, «Детальніше»), `MeDashboard` (плитки). Тексты, порядок, классы, testid не менялись. `app/layout.tsx` (вне списка файлов задачи) передаёт в `Header` проп `lotsEnabled` из `getSiteSettings()`, иначе клиентской шапке негде взять флаг.
