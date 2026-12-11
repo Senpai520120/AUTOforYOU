@@ -59,6 +59,8 @@ dump.sql
 .claude/*
 !.claude/agents/
 !.claude/commands/
+!.claude/hooks/
+!.claude/settings.json
 !.claude/skills/
 .claude/skills/*
 !.claude/skills/frontend-design/
