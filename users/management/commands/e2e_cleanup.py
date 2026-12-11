@@ -22,11 +22,13 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         require_e2e_allowed()
+        from deals.models import Deal
         from landings.models import ModelLandingPage
         from listings.models import Listing
         from local_listings.models import LocalListing
         from messaging.models import Conversation
         from pricing.models import BrokerServiceFee, UaDeliveryRate
+        from reports.models import Report
         from shipments.models import Shipment
         from vehicles.models import Vehicle
 
@@ -37,12 +39,15 @@ class Command(BaseCommand):
             return list(model.objects.filter(cond).values_list('pk', flat=True).distinct())
 
         with transaction.atomic():
-            # Порядок: зависимые записи раньше владельцев. PROTECT есть только на
-            # region/city у LocalListing — справочники мы не удаляем.
+            # Порядок: зависимые записи раньше владельцев. PROTECT: region/city/sold_where у LocalListing
+            # (справочники не удаляем) и Report.listing / Deal.listing (4.3a) - жалобы и сделки раньше объявлений.
+            e2e_listing = Q(listing__owner_id__in=user_ids) | Q(listing__description__startswith=E2E_PREFIX)
             plan = (
                 (Conversation, Q(initiator_id__in=user_ids) | Q(participants__in=user_ids)),
                 (Listing, Q(seller_id__in=user_ids) | Q(vehicle__vin__startswith=E2E_VIN_PREFIX)),
                 (Shipment, Q(container_no__startswith=E2E_CONTAINER_PREFIX)),
+                (Report, e2e_listing),
+                (Deal, e2e_listing),
                 (LocalListing, Q(owner_id__in=user_ids) | Q(description__startswith=E2E_PREFIX)),
                 (Vehicle, Q(vin__startswith=E2E_VIN_PREFIX)),
                 (User, Q(pk__in=user_ids)),

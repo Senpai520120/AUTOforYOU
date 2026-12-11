@@ -118,6 +118,22 @@ class E2ESeedTests(CleanCacheTestCase):  # читает тарифы через 
         self.assertEqual(user.role, 'buyer')
         self.assertFalse(user.has_usable_password())
 
+    def test_cleanup_removes_reports_and_deals_on_e2e_listings(self):
+        """4.3a: Report.listing / Deal.listing - PROTECT, очистка удаляет их раньше объявлений."""
+        from deals.models import Deal
+        from reports.models import Report
+
+        _run('e2e_seed', ENV_OK)
+        listing = LocalListing.objects.get(description__startswith='[E2E] Skoda Octavia')
+        buyer = User.objects.get(email='buyer@e2e.test')
+        Report.objects.create(reporter=buyer, listing=listing, reason=Report.Reason.SPAM)
+        Deal.objects.create(listing=listing, seller=listing.owner, buyer=buyer)
+
+        _run('e2e_cleanup', ENV_OK)
+        self.assertEqual(
+            (LocalListing.objects.count(), Report.objects.count(), Deal.objects.count()), (0, 0, 0),
+        )
+
     def test_cleanup_removes_only_e2e(self):
         real = User.objects.create_user(email='real@example.com', password='p')
         region = Region.objects.create(name='R', slug='r')
