@@ -1,12 +1,12 @@
-"""PreToolUse-хук Claude Code для Edit/Write: запрещает правки, которые CLAUDE.md
-разрешает только с решения владельца.
+"""Claude Code PreToolUse hook for Edit/Write: blocks edits that CLAUDE.md
+allows only with the owner's decision.
 
-Блокирует (exit 2, причина уходит модели):
-- файлы окружения .env, .env.* (шаблоны *.example можно);
-- legacy-приложение cars/;
-- правку уже существующих миграций (новую миграцию создать можно).
+Blocks (exit 2, the reason is sent back to the model):
+- environment files .env, .env.* (*.example templates are allowed);
+- the legacy cars/ app;
+- edits to existing migrations (creating a new migration is allowed).
 
-Только стандартная библиотека: хук запускается любым python из PATH.
+Standard library only: the hook runs with any python on PATH.
 """
 
 import json
@@ -27,24 +27,24 @@ def reason_to_block(file_path: str, root: Path) -> str | None:
     try:
         rel = path.relative_to(root)
     except ValueError:
-        return None  # вне проекта — не наше дело
+        return None  # outside the project: not our concern
     parts = rel.parts
     name = path.name
 
     if (name == ".env" or name.startswith(".env.")) and not name.endswith(".example"):
-        return f"{rel.as_posix()}: файлы окружения с секретами не правим (шаблон — *.example)."
+        return f"{rel.as_posix()}: environment files with secrets must not be edited (use the *.example template)."
     if parts and parts[0] == "cars":
-        return "cars/ — legacy, правки только по решению владельца (CLAUDE.md)."
+        return "cars/ is legacy: edit only with the owner's decision (CLAUDE.md)."
     if "migrations" in parts[:-1] and name != "__init__.py" and path.exists():
         return (
-            f"{rel.as_posix()}: применённые миграции не редактируем. "
-            "Нужна новая миграция (makemigrations) или решение владельца."
+            f"{rel.as_posix()}: applied migrations must not be edited. "
+            "Create a new migration (makemigrations) or ask the owner."
         )
     return None
 
 
 def main() -> int:
-    # Windows: stdin/stderr по умолчанию в cp1251, Claude Code ждёт UTF-8.
+    # Windows: stdin/stderr default to cp1251, Claude Code expects UTF-8.
     sys.stdin.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
     try:
@@ -57,7 +57,7 @@ def main() -> int:
         return 0
     reason = reason_to_block(file_path, project_root())
     if reason:
-        print(f"Заблокировано хуком guard: {reason}", file=sys.stderr)
+        print(f"Blocked by guard hook: {reason}", file=sys.stderr)
         return 2
     return 0
 

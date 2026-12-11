@@ -1,9 +1,10 @@
-"""PostToolUse-хук Claude Code для Edit/Write: ruff check по изменённому .py.
+"""Claude Code PostToolUse hook for Edit/Write: ruff check on the edited .py file.
 
-Файл не меняет (как и pre-commit: «без --fix»). Если ruff нашёл ошибки —
-exit 2, вывод ruff уходит модели, и она чинит сразу, а не на коммите.
-ruff ищется в .venv проекта, затем в .venv основного checkout (для worktree),
-затем в PATH. Не нашёлся — хук молча пропускает.
+Never modifies the file (same as pre-commit: no --fix). If ruff finds errors,
+exits 2 and the ruff output goes back to the model, so it fixes them right away
+instead of at commit time. ruff is looked up in the project's .venv, then in the
+main checkout's .venv (for worktrees), then on PATH. If not found, the hook
+silently does nothing.
 """
 
 import json
@@ -41,7 +42,7 @@ def find_ruff(root: Path) -> str | None:
 
 
 def main() -> int:
-    # Windows: stdin/stderr по умолчанию в cp1251, Claude Code ждёт UTF-8.
+    # Windows: stdin/stderr default to cp1251, Claude Code expects UTF-8.
     sys.stdin.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
     try:
@@ -70,7 +71,7 @@ def main() -> int:
     )
     if result.returncode != 0:
         output = (result.stdout + result.stderr).strip()
-        print(f"ruff check нашёл ошибки, исправь их:\n{output}", file=sys.stderr)
+        print(f"ruff check found errors, fix them:\n{output}", file=sys.stderr)
         return 2
     return 0
 
