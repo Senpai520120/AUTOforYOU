@@ -1,6 +1,7 @@
 from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import permissions, status
 from rest_framework.response import Response
@@ -98,7 +99,7 @@ class SellerRatingView(APIView):
         # Рейтинг только у продавцов с публичными объявлениями: иначе 404,
         # чтобы нельзя было перебирать user_id (06-S12).
         if not LocalListing.objects.filter(
-            owner_id=user_id, status=LocalListing.Status.ACTIVE,
+            owner_id=user_id, status=LocalListing.Status.ACTIVE, expires_at__gt=timezone.now(),
         ).exists():
             raise Http404
         data = seller_rating(user_id)

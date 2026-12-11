@@ -59,7 +59,8 @@ def get_or_create_conversation(initiator, listing_type: str, listing_id: int, fi
 
     if listing_type == 'local':
         try:
-            listing = LocalListing.objects.get(pk=listing_id, status=LocalListing.Status.ACTIVE)
+            listing = LocalListing.objects.get(
+                pk=listing_id, status=LocalListing.Status.ACTIVE, expires_at__gt=timezone.now())
         except LocalListing.DoesNotExist:
             raise ValueError('Оголошення не знайдено або неактивне.')
         if listing.owner_id == initiator.pk:

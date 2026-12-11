@@ -66,7 +66,7 @@ class PromoteEffectTests(TestCase):
                  (LocalListing.Status.ACTIVE, LocalListing.Status.ACTIVE)]
         for before, after in cases:
             with self.subTest(before=before):
-                self._set(status=before)
+                self._set(status=before, approved_at=NOW)  # контент прошёл модерацию
                 _apply_local_listing_promote(self._pay(_tariff('renew')))
                 self.listing.refresh_from_db()
                 self.assertEqual(self.listing.status, after)

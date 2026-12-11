@@ -154,6 +154,10 @@ class Command(BaseCommand):
         spec = (
             (seller, 'Skoda', 'Octavia', LocalListing.Status.ACTIVE, FIXTURE_PHOTOS[0], dealer_type),
             (seller, 'Toyota', 'Camry', LocalListing.Status.PENDING, FIXTURE_PHOTOS[1], private),
+            # 4.3a: окреме оголошення для спек фото (uploads, photo-processing): зміна фото власником
+            # відправляє active на ремодерацію. Pending одразу - не потрапляє в публічний кеш Next
+            # (sitemap, сторінка), а спільна Skoda Octavia лишається active
+            (seller, 'Skoda', 'Fabia', LocalListing.Status.PENDING, FIXTURE_PHOTOS[1], private),
             # 8.6: активне оголошення верифікованого дилера — бейдж «Перевірений дилер» (e2e/c2c-seller-trust.spec.ts)
             (dealer, 'Ford', 'Focus', LocalListing.Status.ACTIVE, FIXTURE_PHOTOS[0], dealer_type),
         )

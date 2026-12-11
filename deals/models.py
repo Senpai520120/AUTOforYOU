@@ -11,7 +11,7 @@ class Deal(models.Model):
 
     listing = models.ForeignKey(
         'local_listings.LocalListing',
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name='deals',
         verbose_name='Оголошення',
     )

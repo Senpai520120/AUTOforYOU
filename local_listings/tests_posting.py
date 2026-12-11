@@ -148,6 +148,7 @@ class TestEveryWriteEndpointHasPostingPermission(TestCase):
 
     NOT_POSTING = {
         'local-listing-contact', 'local-listing-promote', 'local-my-listings', 'local-tariffs',
+        'local-listing-renew', 'local-sold-where-options',  # 4.3a: продление своего объявления; справочник
         'local-my-listing-detail', 'local-config',  # только чтение (4.2)
         'local-regions', 'local-cities', 'local-city-search', 'local-seller', 'local-vin-prefill',  # vin-prefill проверяет posting_allowed внутри get()
     }

@@ -6,6 +6,17 @@
 
 ---
 
+## Задача 4.3a: жизненный цикл объявления — бэкенд (2026-12-10)
+
+- Статусы `blocked` (модератор/жалоба/бан, причина, `status_before_block`, аудит `listing.block/unblock`, право проверяется в сервисе) и `deleted` (мягкое удаление; `Deal.listing`/`Report.listing` → `PROTECT`). Бан пользователя блокирует active/pending/hidden/expired с `source=user_ban`, разбан возвращает только их.
+- Срок — от одобрения (`approve_listing`), `LOCAL_LISTING_EXPIRY_DAYS` по умолчанию 60; pending без срока (data-миграция 0019). Бесплатное `POST /local/listings/<pk>/renew/` (expired или ≤ N дней до конца; `LISTING_FREE_RENEWALS`, 0 = без лимита); тариф RENEW выключен миграцией 0020.
+- Маркер `approved_at` (ставит одобрение и создание сразу active; сбрасывает любая ремодерация, в т.ч. фото у active/hidden/expired): без него «Показати знову» и продление ведут в `pending` (05-S4, B1, B2, B11, ревью безопасности п.1–2). Правки под `select_for_update`: блокировка во время PATCH → 403, изменившийся статус → 409.
+- «Продано»: `sold_at`, `sold_channel`, опрос `sold_where` (модель `SoldWhereOption`, 5 вариантов миграцией, `GET /local/sold-where-options/`), публичная страница без телефона, `noindex` через `LOCAL_LISTING_SOLD_NOINDEX_DAYS`; фото sold не меняются. Промо TOP/BUMP только для active (400 до создания платежа), эффект оплаты на не-active не применяется (WARNING).
+- Каталог, контакт, переписка, рейтинг продавца, сохранённые поиски — `active` и `expires_at > now`; избранное — только active/sold. Статус в админке только для чтения.
+- Напоминания: за `LOCAL_LISTING_EXPIRY_WARN_DAYS` дней и в день окончания (`LISTING_EXPIRY_REMIND_ON_DAY`), in-app + Telegram + email (временная обёртка `local_listings/notify.py`, заменит `send_user_email` из 4.9; тесты отписки — в 4.9), шаблоны `listing_expiring/expires_today/expired`.
+- Тесты: `local_listings/tests_lifecycle.py`, `tests_reminders.py` (+ authz-матрица); мутации по каждому правилу и замечанию ревью красные. Ревью безопасности №1: 1 критичное + 4 важных + 4 мелочи исправлены. Ревью №2: решение hidden→active и продление — по свежей строке под замком; скрытие по жалобе в админке → `block_listing(source=report)` (владелец не снимает); эффект оплаты перечитывает объявление `select_for_update`; аудит `listing.approve` при создании сразу active в админке. Ревью №3: сброс `approved_at` после фото — один атомарный UPDATE (гонка с «Показати знову»); в форме создания админки нет `blocked`/`deleted`.
+- Открыто: 4.3b (фронт, SSR с cookie, «Продано», кабинет, Playwright); `confirm_deal` (4.6) ставит `sold` без `sold_at`/`sold_channel=on_site` — согласовать в 4.6.
+
 ## Задача 2.19: правило розмитнення готово к ответу брокера (2026-12-10)
 - Новый флаг `CustomsCalcRule.customs_value_includes_auction_fees` (по умолчанию выкл. = прежние цифры): миграция `pricing/0014`, админка (поле и колонка), `DefaultRule`, `_RULE_FIELDS` → снимок `Calculation`; в `calculate_landed_cost` сборы аукциона добавляются в таможенную стоимость только при флаге (пошлина, ПДВ и база пенсионного «митна вартість» растут вместе с ней, логистика нет).
 - Тесты `pricing/tests_correctness.py::BrokerRuleReadinessTests` (4): эталонные лоты GMC 2015 / Ford 2013 при offset 0 и 1 — коэффициент и акциз из ставки в снимке, разница = один год × ставка × об'єм/100; флаг вкл/выкл; сохранение в админке без «Звірено». Мутации (убрать учёт сборов, убрать поле из снимка, убрать offset) — тесты красные.

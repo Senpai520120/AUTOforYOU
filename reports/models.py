@@ -25,7 +25,7 @@ class Report(models.Model):
     )
     listing = models.ForeignKey(
         'local_listings.LocalListing',
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         null=True, blank=True,
         related_name='reports',
         verbose_name='Оголошення',

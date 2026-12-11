@@ -1017,13 +1017,13 @@ class TestPromoteEndpoint(APITestCase):
         self.client = auth_client(self.owner)
         return self.client.post(self.url, {'tariff': tariff.code}, format='json')
 
-    def test_promote_top_and_bump_only_for_active_409(self):
+    def test_promote_top_and_bump_only_for_active_400(self):
         top = _make_tariff('t_top', 'top', '99.00', 7)
         bump = _make_tariff('t_bump', 'bump', '29.00', 0)
         for status_ in ('draft', 'pending', 'rejected', 'expired', 'sold', 'hidden'):
             for tariff in (top, bump):
                 with self.subTest(status=status_, tariff=tariff.type):
-                    self.assertEqual(self._promote_with_status(status_, tariff).status_code, 409)
+                    self.assertEqual(self._promote_with_status(status_, tariff).status_code, 400)
         self.assertFalse(Payment.objects.exists())
 
     def test_promote_top_active_201(self):
@@ -1035,8 +1035,8 @@ class TestPromoteEndpoint(APITestCase):
             with self.subTest(status=status_):
                 self.assertEqual(self._promote_with_status(status_, self.tariff).status_code, 201)
 
-    def test_promote_renew_sold_409(self):
-        self.assertEqual(self._promote_with_status('sold', self.tariff).status_code, 409)
+    def test_promote_renew_sold_400(self):
+        self.assertEqual(self._promote_with_status('sold', self.tariff).status_code, 400)
         self.assertFalse(Payment.objects.exists())
 
     def test_promote_missing_tariff_400(self):
@@ -1123,7 +1123,8 @@ class TestCallbackAppliesTariff(APITestCase):
     def test_renew_revives_expired_listing(self):
         self.listing.status = LocalListing.Status.EXPIRED
         self.listing.expires_at = timezone.now() - timedelta(days=1)
-        self.listing.save(update_fields=['status', 'expires_at'])
+        self.listing.approved_at = timezone.now()  # контент прошёл модерацию
+        self.listing.save(update_fields=['status', 'expires_at', 'approved_at'])
         tariff = _make_tariff('cb_renew2', 'renew', '49.00', 30)
         payment = self._create_payment(tariff)
         cb = self._make_callback(payment)
@@ -1143,13 +1144,13 @@ class TestCallbackAppliesTariff(APITestCase):
         self.listing.refresh_from_db()
         self.assertEqual(self.listing.status, LocalListing.Status.PENDING)
 
-    def test_renew_for_pending_listing_409(self):
+    def test_renew_for_pending_listing_400(self):
         self.listing.status = LocalListing.Status.PENDING
         self.listing.save(update_fields=['status'])
         tariff = _make_tariff('cb_renew4', 'renew', '49.00', 30)
         r = auth_client(self.owner).post(
             f'/api/v1/local/listings/{self.listing.pk}/promote/', {'tariff': tariff.code}, format='json')
-        self.assertEqual(r.status_code, 409)
+        self.assertEqual(r.status_code, 400)
 
     def test_duplicate_callback_idempotent(self):
         tariff = _make_tariff('cb_bump2', 'bump', '29.00', 0)
@@ -1535,7 +1536,7 @@ class TestModerationRaceWithBlock(APITestCase):
             approve_listing(stale, make_moderator())
             reject_listing(stale, make_moderator(), 'x')
         listing.refresh_from_db()
-        self.assertEqual(listing.status, LocalListing.Status.HIDDEN)
+        self.assertEqual(listing.status, LocalListing.Status.BLOCKED)
         notify.assert_not_called()
         self.assertFalse(AuditLog.objects.filter(
             action__in=[AuditAction.LISTING_APPROVE, AuditAction.LISTING_REJECT]).exists())

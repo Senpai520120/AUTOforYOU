@@ -6,7 +6,7 @@ from rest_framework.test import APIClient, APITestCase
 from rest_framework.throttling import SimpleRateThrottle
 
 from audit.models import AuditAction, AuditLog
-from local_listings.models import LocalListing
+from local_listings.models import BlockedSource, LocalListing
 from tests.base import CleanCacheTestCase
 from tests.factories import auth_client, make_local_listing, make_staff, make_user
 
@@ -132,17 +132,37 @@ class TestReportAdminActionsAudit(CleanCacheTestCase):
         self.client.force_login(user)
         return self.client.post(self.URL, {'action': action, '_selected_action': [self.report.pk], **extra})
 
-    def test_hide_listing_logs_listing_and_report(self):
-        resp = self._post(self.admin, 'hide_listing')
+    def test_block_listing_action_blocks_and_logs(self):
+        resp = self._post(self.admin, 'block_reported_listing')
         self.assertEqual(resp.status_code, 302)
         self.listing.refresh_from_db()
-        self.assertEqual(self.listing.status, LocalListing.Status.HIDDEN)
-        hide = AuditLog.objects.get(action=AuditAction.LISTING_HIDE)
-        self.assertEqual(hide.actor, self.admin)
-        self.assertEqual(hide.target_id, str(self.listing.pk))
-        self.assertIn(f'report#{self.report.pk}', hide.reason)
+        self.assertEqual(self.listing.status, LocalListing.Status.BLOCKED)
+        self.assertEqual(self.listing.blocked_source, BlockedSource.REPORT)
+        block = AuditLog.objects.get(action=AuditAction.LISTING_BLOCK)
+        self.assertEqual(block.actor, self.admin)
+        self.assertEqual(block.target_id, str(self.listing.pk))
+        self.assertIn(f'report#{self.report.pk}', block.reason)
         review = AuditLog.objects.get(action=AuditAction.REPORT_REVIEW)
         self.assertEqual(review.after, {'status': Report.Status.REVIEWED})
+
+    def test_block_listing_action_owner_cannot_reshow(self):
+        self._post(self.admin, 'block_reported_listing')
+        resp = auth_client(self.owner).patch(
+            f'/api/v1/local/listings/{self.listing.pk}/', {'status': 'active'}, format='json',
+        )
+        self.assertEqual(resp.status_code, 403)
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.status, LocalListing.Status.BLOCKED)
+
+    def test_block_listing_action_without_moderate_perm_keeps_status(self):
+        from django.contrib.auth.models import Permission
+        staff = make_staff()
+        staff.user_permissions.add(Permission.objects.get(codename='change_report'))
+        self._post(staff, 'block_reported_listing')
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.status, LocalListing.Status.ACTIVE)
+        self.report.refresh_from_db()
+        self.assertEqual(self.report.status, Report.Status.NEW)
 
     def test_dismiss_logs(self):
         self._post(self.admin, 'dismiss_report')
