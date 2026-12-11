@@ -1,6 +1,6 @@
 ---
 name: parity-auditor
-description: Сверка проекта с эталоном docs/MARKETPLACE_STANDARD.md по одному пакету разделов. Использовать в фазе E промта 01. Пишет отчёт в docs/audit/, код не меняет.
+description: Сверка проекта с эталоном docs/MARKETPLACE_STANDARD.md по одному пакету разделов. Первичная сверка закрыта (docs/audit/30–35); вызывать только по явной просьбе владельца. Пишет отчёт в docs/audit/, код не меняет.
 tools: Read, Grep, Glob, Write, Edit
 model: sonnet
 maxTurns: 60
