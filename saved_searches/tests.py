@@ -38,10 +38,10 @@ class SavedSearchFiltersValidationTests(TestCase):
             {'make': 'Toyota', 'year_min': '2020', 'price_max': '15000.50', 'fuel_type': 'petrol'},
         )
 
-    def test_unknown_key_400(self):
+    def test_unknown_key_dropped(self):
         r = self._post({'make': 'Toyota', 'is_admin': '1'})
-        self.assertEqual(r.status_code, 400)
-        self.assertIn('is_admin', str(r.data['filters']))
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(r.data['filters'], {'make': 'Toyota'})
 
     def test_non_numeric_year_400(self):
         r = self._post({'year_min': 'abc'})
@@ -76,7 +76,7 @@ class SavedSearchFiltersValidationTests(TestCase):
 
     def test_patch_validates_filters(self):
         ss = SavedSearch.objects.create(user=self.user, name='A', filters={})
-        r = self.client.patch(f'{URL}{ss.pk}/', {'filters': {'zzz': 1}}, format='json')
+        r = self.client.patch(f'{URL}{ss.pk}/', {'filters': {'year_min': 'zzz'}}, format='json')
         self.assertEqual(r.status_code, 400)
 
 
@@ -158,7 +158,7 @@ class SavedSearchDigestTests(TestCase):
         self.assertEqual(self._notifs().get(text='і ще 1 нових оголошень').link, '/local?make=Toyota')
 
     def test_invalid_stored_filters_skipped_with_warning_others_processed(self):
-        bad = self._search({'evil': 'x'})
+        bad = self._search({'year_min': 'abc'})
         other = make_user('ss_other@test.com')
         good = SavedSearch.objects.create(
             user=other, name='G', filters={'make': 'Toyota'}, notify=True, last_notified_at=self.t0)

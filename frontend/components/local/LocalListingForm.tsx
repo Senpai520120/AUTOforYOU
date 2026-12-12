@@ -14,7 +14,7 @@ import { getAttribution } from '@/lib/attribution';
 import ErrorState from '@/components/ui/ErrorState';
 import LoadingState from '@/components/ui/LoadingState';
 import PhotoUploadBlock from './PhotoUploadBlock';
-import { POSTING_AS_DEALER } from '@/lib/labels';
+import { BODY_LABELS, CONDITION_LABELS, FUEL_LABELS, POSTING_AS_DEALER, TRANSMISSION_LABELS, optionsOf } from '@/lib/labels';
 import { checkPhotos, minPhotosError, photoHint } from './photo-limits';
 import { useSiteConfig } from '@/lib/use-site-config';
 import { focusFirstInvalid } from '@/lib/form-errors';
@@ -449,42 +449,25 @@ export default function LocalListingForm({ initial, listingId }: Props) {
         <div>
           <label htmlFor={fid('fuel_type')} className={labelCls}>Тип палива *</label>
           <select id={fid('fuel_type')} className={inputCls} value={fuelType} onChange={e => setFuelType(e.target.value as typeof fuelType)} required>
-            <option value="petrol">Бензин</option>
-            <option value="diesel">Дизель</option>
-            <option value="electric">Електро</option>
-            <option value="hybrid">Гібрид</option>
-            <option value="gas">Газ</option>
+            {optionsOf(FUEL_LABELS).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </div>
         <div>
           <label htmlFor={fid('transmission')} className={labelCls}>КПП *</label>
           <select id={fid('transmission')} className={inputCls} value={transmission} onChange={e => setTransmission(e.target.value as typeof transmission)} required>
-            <option value="auto">Автомат</option>
-            <option value="manual">Механіка</option>
-            <option value="cvt">Варіатор</option>
-            <option value="robot">Робот</option>
+            {optionsOf(TRANSMISSION_LABELS).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </div>
         <div>
           <label htmlFor={fid('body_type')} className={labelCls}>Тип кузова *</label>
           <select id={fid('body_type')} className={inputCls} value={bodyType} onChange={e => setBodyType(e.target.value as typeof bodyType)} required>
-            <option value="sedan">Седан</option>
-            <option value="suv">Позашляховик</option>
-            <option value="hatchback">Хетчбек</option>
-            <option value="wagon">Універсал</option>
-            <option value="coupe">Купе</option>
-            <option value="minivan">Мінівен</option>
-            <option value="pickup">Пікап</option>
-            <option value="convertible">Кабріолет</option>
-            <option value="other">Інше</option>
+            {optionsOf(BODY_LABELS).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </div>
         <div>
           <label htmlFor={fid('condition')} className={labelCls}>Стан *</label>
           <select id={fid('condition')} className={inputCls} value={condition} onChange={e => setCondition(e.target.value as typeof condition)} required>
-            <option value="used">Вживаний</option>
-            <option value="new">Новий</option>
-            <option value="damaged">Пошкоджений</option>
+            {optionsOf(CONDITION_LABELS).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </div>
       </div>

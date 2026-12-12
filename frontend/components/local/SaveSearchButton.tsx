@@ -1,9 +1,11 @@
 'use client';
 import { useId, useState } from 'react';
+import { countActiveFilters } from '@/lib/local-filters';
+import { getErrorMessage } from '@/lib/errors';
 import Modal from '@/components/ui/Modal';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
-import { createSavedSearch } from '@/api/saved-searches';
+import { createSavedSearch, getSavedSearchConfig } from '@/api/saved-searches';
 import { CircleAlert, CircleCheck, Search } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
 import { Input } from '@/components/shadcn/input';
@@ -21,10 +23,11 @@ export default function SaveSearchButton() {
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState('');
+  // Mailing frequency comes from the backend (10-C6); until it arrives nothing is promised.
+  const [scheduleText, setScheduleText] = useState('');
 
-  const hasFilters = Array.from(searchParams.keys()).some(k => k !== 'page');
-
-  if (!hasFilters) return null;
+  // Only real filters count: `page`, `ordering` and a bare `price_currency` select nothing.
+  if (countActiveFilters((k) => searchParams.get(k)) === 0) return null;
 
   const handleOpen = () => {
     if (!user) { router.push('/login'); return; }
@@ -37,6 +40,9 @@ export default function SaveSearchButton() {
     setDone(false);
     setError('');
     setOpen(true);
+    getSavedSearchConfig()
+      .then(c => setScheduleText(c.schedule_text))
+      .catch(() => setScheduleText(''));
   };
 
   const handleSave = async () => {
@@ -45,14 +51,15 @@ export default function SaveSearchButton() {
     setError('');
     const filters: Record<string, string> = {};
     searchParams.forEach((value, key) => {
-      if (key !== 'page') filters[key] = value;
+      if (key !== 'page' && value !== '') filters[key] = value;
     });
     try {
       await createSavedSearch(name.trim(), filters, notify);
       setDone(true);
       setTimeout(() => setOpen(false), 1500);
-    } catch {
-      setError('Не вдалось зберегти. Спробуйте ще раз.');
+    } catch (e) {
+      // 400 carries the reason (filters error, per-user limit) — show it instead of a generic text.
+      setError(getErrorMessage(e));
     } finally {
       setSaving(false);
     }
@@ -98,7 +105,7 @@ export default function SaveSearchButton() {
                   />
                   <span className="text-sm text-foreground">Отримувати сповіщення про нові авто</span>
                 </label>
-                <p className="text-xs text-muted-foreground mt-1 ml-6">Раз на день, якщо з&apos;являться нові оголошення</p>
+                {scheduleText && <p className="text-xs text-muted-foreground mt-1 ml-6">{scheduleText}</p>}
                 <div className="flex gap-2 mt-4">
                   <Button type="button" variant="outline" onClick={() => setOpen(false)} className="flex-1">
                     Скасувати

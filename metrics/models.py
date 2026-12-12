@@ -13,6 +13,7 @@ class MetricKey(models.TextChoices):
     MOBILE_BAR_CLICK = 'mobile_bar_click', 'Клік по мобільній панелі'
     LEAD_FORM_START = 'lead_form_start', 'Початок заповнення форми заявки'
     LEAD_SUBMIT_ERROR = 'lead_submit_error', 'Помилка відправки заявки'
+    FAVORITE_ADDED = 'favorite_added', 'Додано в обране'
 
 
 class DailyMetric(models.Model):

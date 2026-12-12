@@ -171,11 +171,14 @@ test.describe('SEO: sitemap.xml', () => {
     // The rest is read right before and right after the sitemap: everything active at both moments
     // must be in the map, and nothing that was active at neither moment may appear.
     const lifecycle = await api('lifecycle');
-    const mutated = new Set(
-      ((await (await lifecycle.get('/api/v1/local/my-listings/')).json()).results as { id: number }[])
-        .map((l) => `/local/${l.id}`),
-    );
-    expect(mutated.size).toBeGreaterThan(0);
+    const lcIds = ((await (await lifecycle.get('/api/v1/local/my-listings/')).json()).results as { id: number }[])
+      .map((l) => l.id);
+    expect(lcIds.length).toBeGreaterThan(0);
+    // my-listings hides soft-deleted rows, so LcDelete vanishes from it once c2c-lifecycle deletes it,
+    // while the cached sitemap may still list it. e2e_seed creates the lifecycle listings in one loop,
+    // so their ids are contiguous: exclude the whole range.
+    const mutated = new Set<string>();
+    for (let id = Math.min(...lcIds); id <= Math.max(...lcIds); id++) mutated.add(`/local/${id}`);
     const ids = async () => new Set(
       (await allPages(request, '/api/v1/local/listings/')).map((l) => `/local/${l.id}`).filter((p) => !mutated.has(p)),
     );

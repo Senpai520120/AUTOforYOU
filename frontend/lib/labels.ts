@@ -66,3 +66,40 @@ export function memberSinceLabel(value: string | null | undefined): string {
   return month ? `на сайті з ${month} ${m[1]}` : '';
 }
 export const ABOUT_LABEL = 'Про нас';
+
+/**
+ * Vehicle dictionaries (task 4.4, 10-C5 / 09-Q16): the single source for the local catalog
+ * (card, filters, form, detail page) and the import catalog. Order = order in selects.
+ * Keys must match the backend choices (LocalListing.FuelType, Transmission, BodyType, Condition).
+ */
+export const FUEL_LABELS: Record<string, string> = {
+  petrol: 'Бензин', diesel: 'Дизель', electric: 'Електро', hybrid: 'Гібрид', gas: 'Газ',
+};
+export const TRANSMISSION_LABELS: Record<string, string> = {
+  auto: 'Автомат', manual: 'Механіка', cvt: 'Варіатор', robot: 'Робот',
+};
+export const BODY_LABELS: Record<string, string> = {
+  sedan: 'Седан', suv: 'Позашляховик', hatchback: 'Хетчбек', wagon: 'Універсал',
+  coupe: 'Купе', minivan: 'Мінівен', pickup: 'Пікап', convertible: 'Кабріолет', other: 'Інше',
+};
+export const CONDITION_LABELS: Record<string, string> = {
+  used: 'Вживаний', new: 'Новий', damaged: 'Пошкоджений',
+};
+/** Import catalog (`listings`): fuel types without `gas`, and lot statuses. */
+export const IMPORT_FUEL_LABELS: Record<string, string> = {
+  petrol: FUEL_LABELS.petrol, diesel: FUEL_LABELS.diesel,
+  electric: FUEL_LABELS.electric, hybrid: FUEL_LABELS.hybrid,
+};
+export const IMPORT_STATUS_LABELS: Record<string, string> = {
+  in_transit: 'В дорозі', in_stock: 'В наявності', sold: 'Продано',
+};
+
+/** Label lookup with a fallback to the raw value (unknown backend value must not render empty). */
+export function labelOf(dict: Record<string, string>, value: string): string {
+  return dict[value] ?? value;
+}
+
+/** Dictionary → `<option>` rows. */
+export function optionsOf(dict: Record<string, string>): { value: string; label: string }[] {
+  return Object.entries(dict).map(([value, label]) => ({ value, label }));
+}

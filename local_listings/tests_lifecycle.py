@@ -218,7 +218,10 @@ class SoftDeleteTests(APITestCase):
         self.assertEqual(APIClient().get(URL).json()["count"], 0)
         self.assertEqual(self.client.get("/api/v1/local/my-listings/").json()["count"], 0)
         self.assertEqual(self.client.get(f"/api/v1/local/my-listings/{listing.pk}/").status_code, 404)
-        self.assertEqual(auth_client(fan).get("/api/v1/favorites/").json(), [])
+        rows = auth_client(fan).get("/api/v1/favorites/").json()["results"]
+        # 4.4 (05-S7): the deleted listing stays in the favorites list only as an "unavailable" stub
+        self.assertEqual([(r["listing_id"], r["unavailable"]) for r in rows], [(listing.pk, True)])
+        self.assertNotIn("title", rows[0])
         self.assertEqual(self.client.post(f"{URL}{listing.pk}/renew/").status_code, 404)
 
     def test_staff_can_still_open_deleted(self):

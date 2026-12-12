@@ -65,6 +65,8 @@ class Listing(models.Model):
             models.Index(fields=['channel'], name='listing_channel_idx'),
             models.Index(fields=['channel', 'status'], name='listing_channel_status_idx'),
             models.Index(fields=['price'], name='listing_price_idx'),
+            # 04-Q7: default catalog query is `channel = retail ORDER BY created_at DESC`
+            models.Index(fields=['channel', '-created_at'], name='listing_channel_created_idx'),
         ]
         # Django проверяет choices только при full_clean(), а .save() и
         # .update() пишут что угодно. В БД уже лежал status='active', которого

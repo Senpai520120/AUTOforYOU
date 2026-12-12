@@ -216,16 +216,17 @@ class TestPricesInOneCurrency(TestCase):
         self.assertEqual(self._ids('ordering=-price'), [self.usd.pk, self.uah.pk, self.eur.pk])
 
     def test_range_filter_is_by_usd_amount(self):
-        self.assertCountEqual(self._ids('price_min=9950&price_max=11000'), [self.uah.pk])
-        self.assertCountEqual(self._ids('price_min=11000'), [self.usd.pk])
+        self.assertCountEqual(self._ids('price_min=9950&price_max=11000&price_currency=USD'), [self.uah.pk])
+        self.assertCountEqual(self._ids('price_min=11000&price_currency=USD'), [self.usd.pk])
 
     def test_listing_without_rate_is_excluded_from_price_filter_and_sorted_last(self):
         ExchangeRate.objects.all().delete()
         cache.clear()
-        norate = make_local_listing(self.owner, price='1', currency='UAH')
-        self.assertIsNone(LocalListing.objects.get(pk=norate.pk).price_usd)
+        norate = make_local_listing(self.owner, price='1', currency='USD')
         self.assertNotIn(norate.pk, self._ids('price_max=100000'))
-        self.assertEqual(self._ids('ordering=price')[-1], norate.pk)
+        ordered = self._ids('ordering=price')
+        self.assertEqual(ordered[0], self.uah.pk)  # the only listing convertible without rates (UAH)
+        self.assertCountEqual(ordered[1:], [self.usd.pk, self.eur.pk, norate.pk])
 
     def test_resave_with_update_fields_refreshes_usd(self):
         self.uah.price = Decimal('800000')

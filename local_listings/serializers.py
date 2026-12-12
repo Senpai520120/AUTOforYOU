@@ -574,3 +574,47 @@ class LocalListingUpdateSerializer(serializers.ModelSerializer):
         if listing.status == LocalListing.Status.PENDING and current_status != Status.PENDING:
             notify_pending(listing)  # 4.5b (05-Q9): ремодерация
         return listing
+
+
+# 4.4 (05-Q4): the single list of catalog query parameters. Used by the catalog filter backend and by
+# SavedSearchSerializer, so a saved search accepts exactly what the catalog accepts.
+CATALOG_ORDERINGS = ('-created_at', 'created_at', 'price', '-price')
+PRICE_CURRENCIES = ('UAH', 'USD', 'EUR')
+_PARAM_TEXT_MAX_LEN = 100
+
+
+class LocalListingQuerySerializer(serializers.Serializer):
+    """Validates catalog query parameters. Invalid value -> 400 {"field": [...]}; unknown keys are ignored.
+
+    Blank values ("?price_min=") count as "not set". Price bounds are expressed in `price_currency`
+    (UAH when omitted); conversion to UAH happens in `local_listings.filters`.
+    """
+    make = serializers.CharField(required=False, max_length=_PARAM_TEXT_MAX_LEN)
+    model = serializers.CharField(required=False, max_length=_PARAM_TEXT_MAX_LEN)
+    search = serializers.CharField(required=False, max_length=_PARAM_TEXT_MAX_LEN)
+    year_min = serializers.IntegerField(required=False, min_value=0, max_value=9999)
+    year_max = serializers.IntegerField(required=False, min_value=0, max_value=9999)
+    # max_digits=15 / 2 decimal places fits price column (12 digits) in any currency; also blocks 1e999 and NaN
+    price_min = serializers.DecimalField(required=False, max_digits=15, decimal_places=2, min_value=0)
+    price_max = serializers.DecimalField(required=False, max_digits=15, decimal_places=2, min_value=0)
+    price_currency = serializers.ChoiceField(required=False, choices=PRICE_CURRENCIES)
+    fuel_type = serializers.ChoiceField(required=False, choices=LocalListing.FuelType.choices)
+    transmission = serializers.ChoiceField(required=False, choices=LocalListing.Transmission.choices)
+    body_type = serializers.ChoiceField(required=False, choices=LocalListing.BodyType.choices)
+    region = serializers.IntegerField(required=False, min_value=1, max_value=2**31 - 1)
+    city = serializers.IntegerField(required=False, min_value=1, max_value=2**31 - 1)
+    mileage_max = serializers.IntegerField(required=False, min_value=0, max_value=10**7)
+    ordering = serializers.ChoiceField(required=False, choices=CATALOG_ORDERINGS)
+
+    def to_internal_value(self, data):
+        # Drop blank values before field validation so "?region=" is not an error.
+        if hasattr(data, 'keys'):
+            data = {k: data.get(k) for k in data.keys() if k in self.fields and data.get(k) not in (None, '')}
+        return super().to_internal_value(data)
+
+
+def validate_catalog_params(params) -> dict:
+    """Validated catalog parameters (ints, Decimals, strings); raises ValidationError {"field": [...]}."""
+    serializer = LocalListingQuerySerializer(data=params)
+    serializer.is_valid(raise_exception=True)
+    return dict(serializer.validated_data)

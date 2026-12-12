@@ -137,7 +137,7 @@ class TestRouteClassification(TestCase):
 
     def test_c2c_route_count_matches_the_task(self):
         # 13 local (4.2: my-listings/<pk>/, config/) + 6 deals + 4 messages + 2 saved-searches + 2 payments.
-        self.assertEqual(len(_c2c_paths()), 31)  # +local/cities/ (8.2), +local/sellers/<id>/ (8.6), +renew/ and sold-where-options/ (4.3a)
+        self.assertEqual(len(_c2c_paths()), 32)  # +local/cities/ (8.2), +local/sellers/<id>/ (8.6), +renew/ and sold-where-options/ (4.3a), +saved-searches/config/ (4.4)
 
 
 class TestClosedReasonUnit(SimpleTestCase):
@@ -228,7 +228,7 @@ class TestSectionOff(_ClientsMixin, TestCase):
 class TestSeedingMode(_ClientsMixin, TestCase):
     def test_closed_features_are_404_for_everyone(self):
         paths = _seeding_closed_paths()
-        self.assertEqual(len(paths), 13)  # 4 messages + 6 deals + 2 saved-searches + promote
+        self.assertEqual(len(paths), 14)  # 4 messages + 6 deals + 3 saved-searches (+config, 4.4) + promote
         for path in paths:
             for who in self.users:
                 client = self.client_for(who)
@@ -278,7 +278,7 @@ class TestSeedingMode(_ClientsMixin, TestCase):
         Favorite.objects.create(user=buyer, imported_listing=lot)
         resp = auth_client(buyer).get('/api/v1/favorites/')
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
-        self.assertEqual([f['listing_type'] for f in resp.json()], ['imported'])
+        self.assertEqual([f['listing_type'] for f in resp.json()['results']], ['imported'])
 
     def test_report_endpoint_is_not_closed_by_middleware(self):
         # 4.13 (B9): жалобы без объявления больше нет - валидация отвечает 400, а не флаг 404.

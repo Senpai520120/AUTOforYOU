@@ -68,6 +68,11 @@ export interface PaginatedResponse<T> {
   results: T[];
 }
 
+/** Local catalog page: adds the date of the exchange rate used by the price filter (4.4). */
+export interface LocalCatalogResponse<T> extends PaginatedResponse<T> {
+  price_currency_rates_date: string | null;
+}
+
 export interface CalcBreakdown {
   auction_price_usd: string;
   auction_fee_usd: string;
@@ -376,6 +381,7 @@ export interface LocalListingFilters {
   year_max?: string;
   price_min?: string;
   price_max?: string;
+  price_currency?: string;
   fuel_type?: string;
   transmission?: string;
   body_type?: string;
@@ -455,10 +461,12 @@ export interface AppNotification {
 
 // ─── Favorites ───────────────────────────────────────────────────────────────
 
-export interface FavoriteItem {
+/** Available favorite: shows the listing card data. */
+export interface FavoriteAvailable {
   id: number;
   listing_type: 'local' | 'imported';
   listing_id: number;
+  unavailable: false;
   title: string;
   url: string;
   price: string | null;
@@ -466,6 +474,18 @@ export interface FavoriteItem {
   image_url: string | null;
   created_at: string;
 }
+
+/** Listing is no longer public (4.4, 05-S7): no title/price/photo, only a stub text. */
+export interface FavoriteUnavailable {
+  id: number;
+  listing_type: 'local' | 'imported';
+  listing_id: number;
+  unavailable: true;
+  unavailable_text: string;
+  created_at: string;
+}
+
+export type FavoriteItem = FavoriteAvailable | FavoriteUnavailable;
 
 // ─── Saved searches ──────────────────────────────────────────────────────────
 
@@ -476,6 +496,12 @@ export interface SavedSearch {
   notify: boolean;
   last_notified_at: string | null;
   created_at: string;
+}
+
+/** GET /api/v1/saved-searches/config/ — frequency text and per-user limit come from the backend. */
+export interface SavedSearchConfig {
+  schedule_text: string;
+  max_per_user: number;
 }
 
 export interface VinPrefillResult {

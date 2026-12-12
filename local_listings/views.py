@@ -44,11 +44,12 @@ from metrics.services import record_metric
 from users.display import public_display_name
 from users.permissions import IsEmailVerified
 
-from .filters import LocalListingFilter
+from .filters import LocalListingFilter, price_rates_date
 from .models import City, LocalListing, LocalListingImage, PromotionTariff, Region, SoldWhereOption
 from .permissions import POSTING_CLOSED_DETAIL, CanPostLocalListing, PhoneVerifiedForPosting, posting_allowed
 from .phone import effective_contact_phone
 from .serializers import (
+    CATALOG_ORDERINGS,
     CitySearchSerializer,
     CitySerializer,
     LocalListingCreateSerializer,
@@ -152,17 +153,22 @@ class IsOwnerOrAdmin(permissions.BasePermission):
             OpenApiParameter('model', OpenApiTypes.STR),
             OpenApiParameter('year_min', OpenApiTypes.INT),
             OpenApiParameter('year_max', OpenApiTypes.INT),
-            OpenApiParameter('price_min', OpenApiTypes.NUMBER),
-            OpenApiParameter('price_max', OpenApiTypes.NUMBER),
-            OpenApiParameter('fuel_type', OpenApiTypes.STR),
-            OpenApiParameter('transmission', OpenApiTypes.STR),
-            OpenApiParameter('body_type', OpenApiTypes.STR),
+            OpenApiParameter('price_min', OpenApiTypes.NUMBER,
+                             description='Мінімальна ціна у валюті price_currency'),
+            OpenApiParameter('price_max', OpenApiTypes.NUMBER,
+                             description='Максимальна ціна у валюті price_currency'),
+            OpenApiParameter('price_currency', OpenApiTypes.STR, enum=['UAH', 'USD', 'EUR'],
+                             description='Валюта price_min/price_max (UAH за замовчуванням); '
+                                         'ціни порівнюються в гривні за останнім курсом'),
+            OpenApiParameter('fuel_type', OpenApiTypes.STR, enum=LocalListing.FuelType.values),
+            OpenApiParameter('transmission', OpenApiTypes.STR, enum=LocalListing.Transmission.values),
+            OpenApiParameter('body_type', OpenApiTypes.STR, enum=LocalListing.BodyType.values),
             OpenApiParameter('region', OpenApiTypes.INT),
             OpenApiParameter('city', OpenApiTypes.INT),
             OpenApiParameter('mileage_max', OpenApiTypes.INT),
             OpenApiParameter('search', OpenApiTypes.STR),
-            OpenApiParameter('ordering', OpenApiTypes.STR,
-                             description='-created_at | created_at | price | -price'),
+            OpenApiParameter('ordering', OpenApiTypes.STR, enum=list(CATALOG_ORDERINGS),
+                             description='-created_at (за замовчуванням) | created_at | price | -price'),
         ],
     ),
     post=extend_schema(
@@ -199,6 +205,13 @@ class LocalListingListCreateView(generics.ListCreateAPIView):
         return _base_queryset().filter(status=LocalListing.Status.ACTIVE).filter(
             Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now()),
         )
+
+    def get_paginated_response(self, data):
+        response = super().get_paginated_response(data)
+        # 4.4 (05-Q3): date of the exchange rate used for price filter/sorting, for "at NBU rate of <date>" in the UI
+        rates_date = price_rates_date()
+        response.data['price_currency_rates_date'] = rates_date.isoformat() if rates_date else None
+        return response
 
     def perform_create(self, serializer):
         serializer.save()

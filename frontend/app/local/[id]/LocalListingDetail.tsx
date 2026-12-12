@@ -12,7 +12,7 @@ import ReportButton from '@/components/reports/ReportButton';
 import ChannelBadge from '@/components/local/ChannelBadge';
 import GuestPhoneReveal from '@/components/local/GuestPhoneReveal';
 import MobileActionBar, { countBarClick, mobileBarButtonClass } from '@/components/ui/MobileActionBar';
-import { CATALOG_LABEL, MOBILE_BAR_LABELS, VERIFIED_DEALER_LABEL } from '@/lib/labels';
+import { BODY_LABELS, CATALOG_LABEL, CONDITION_LABELS, FUEL_LABELS, MOBILE_BAR_LABELS, TRANSMISSION_LABELS, VERIFIED_DEALER_LABEL } from '@/lib/labels';
 import SellerBlock from '@/components/trust/SellerBlock';
 import ScamWarningBanner from '@/components/trust/ScamWarningBanner';
 import { PHONE_BLOCK_ID, usePhoneReveal } from '@/lib/usePhoneReveal';
@@ -31,19 +31,6 @@ const WRITE_BLOCK_ID = 'write-seller-block';
 const PLACEHOLDER_SVG =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='800' height='600' viewBox='0 0 800 600'%3E%3Crect width='800' height='600' fill='%23e2e8f0'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' font-size='18' fill='%23475569'%3EФото відсутнє%3C/text%3E%3C/svg%3E";
 
-const FUEL_LABELS: Record<string, string> = {
-  petrol: 'Бензин', diesel: 'Дизель', electric: 'Електро', hybrid: 'Гібрид', gas: 'Газ',
-};
-const TRANSMISSION_LABELS: Record<string, string> = {
-  auto: 'Автомат', manual: 'Механіка', cvt: 'Варіатор', robot: 'Робот',
-};
-const BODY_LABELS: Record<string, string> = {
-  sedan: 'Седан', suv: 'Позашляховик', hatchback: 'Хетчбек', wagon: 'Універсал',
-  coupe: 'Купе', minivan: 'Мінівен', pickup: 'Пікап', convertible: 'Кабріолет', other: 'Інше',
-};
-const CONDITION_LABELS: Record<string, string> = {
-  new: 'Новий', used: 'Вживаний', damaged: 'Пошкоджений',
-};
 
 // 4.3 (10-Q8): status plate for the owner's own non-public listing; `sold` is public and shows the «Sold» page.
 const STATUS_NOTICE: Record<string, { title: string; text: string }> = {

@@ -285,7 +285,7 @@ class PromotionExpiryTests(APITestCase):
 
 
 class FavoritesVisibilityTests(APITestCase):
-    def test_foreign_non_public_listings_are_not_returned(self):
+    def test_foreign_non_public_listings_are_unavailable(self):
         fan = make_user()
         other = make_user()
         shown = {}
@@ -293,17 +293,22 @@ class FavoritesVisibilityTests(APITestCase):
             listing = approved(other, status=status)
             Favorite.objects.create(user=fan, local_listing=listing)
             shown[status] = listing.pk
-        ids = {row["listing_id"] for row in auth_client(fan).get("/api/v1/favorites/").json()}
-        self.assertEqual(ids, {shown[S.ACTIVE], shown[S.SOLD]})
+        rows = auth_client(fan).get("/api/v1/favorites/").json()["results"]
+        # 4.4: only active (and not expired) listings are shown with data; the rest are stubs without fields
+        self.assertEqual({r["listing_id"] for r in rows if not r["unavailable"]}, {shown[S.ACTIVE]})
+        self.assertEqual({r["listing_id"] for r in rows if r["unavailable"]}, set(shown.values()) - {shown[S.ACTIVE]})
+        for row in rows:
+            if row["unavailable"]:
+                self.assertFalse({"title", "price", "currency", "image_url", "url"} & set(row))
 
-    def test_own_hidden_listing_still_shown_but_not_deleted(self):
+    def test_own_hidden_and_deleted_listings_are_unavailable_stubs(self):
         owner = make_user()
         hidden = approved(owner, status=S.HIDDEN)
         deleted = approved(owner, status=S.DELETED)
         Favorite.objects.create(user=owner, local_listing=hidden)
         Favorite.objects.create(user=owner, local_listing=deleted)
-        ids = {row["listing_id"] for row in auth_client(owner).get("/api/v1/favorites/").json()}
-        self.assertEqual(ids, {hidden.pk})
+        rows = auth_client(owner).get("/api/v1/favorites/").json()["results"]
+        self.assertEqual({(r["listing_id"], r["unavailable"]) for r in rows}, {(hidden.pk, True), (deleted.pk, True)})
 
 
 class DealLockTests(TestCase):

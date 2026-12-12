@@ -43,7 +43,6 @@ test('/ua?price_min=abc не дає білого екрана', async ({ page })
   const resp = await page.goto('/ua?price_min=abc');
   expect(resp?.status()).toBe(200);
   await expect(page.locator('body')).not.toContainText('Application error');
-  await expect(page.getByTestId('ua-filter-error')).toContainText(
-    'Некоректне значення фільтра (ціна, рік або пробіг мають бути числом). Змініть фільтри та спробуйте ще раз.',
-  );
+  await expect(page.getByTestId('ua-filter-error')).toContainText('Некоректні параметри фільтра');
+  await expect(page.getByRole('link', { name: 'Скинути фільтри' })).toBeVisible();
 });

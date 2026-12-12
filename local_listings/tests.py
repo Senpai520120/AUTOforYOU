@@ -8,8 +8,10 @@ import httpx
 from django.conf import settings
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import DatabaseError
-from django.test import override_settings
+from django.core.management import call_command
+from django.db import DatabaseError, connection
+from django.test import TransactionTestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from PIL import Image as PILImage
 from rest_framework import status
@@ -17,10 +19,13 @@ from rest_framework.test import APIClient, APITestCase
 from rest_framework.throttling import SimpleRateThrottle
 
 from integrations.models import VinReport
+from listings.models import Listing
 from local_listings.models import PromotionTariff
 from local_listings.tasks import expire_listings, warn_expiring_listings
 from payments.models import Payment
 from pricing.models import ExchangeRate
+from shipments.models import Shipment
+from tests.base import CleanCacheTestCase
 from tests.factories import (
     TEST_PASSWORD,
     auth_client,
@@ -394,7 +399,7 @@ class TestLocalListingFilters(APITestCase):
 
     def test_filter_by_price_range(self):
         # 300000/500000/800000 UAH * 0.025 = 7500/12500/20000 USD
-        r = self.client.get('/api/v1/local/listings/?price_min=10000&price_max=15000')
+        r = self.client.get('/api/v1/local/listings/?price_min=10000&price_max=15000&price_currency=USD')
         ids = {item['id'] for item in r.data['results']}
         self.assertIn(self.l2.pk, ids)
         self.assertNotIn(self.l1.pk, ids)
@@ -1724,3 +1729,175 @@ class TestListingForm42Review(APITestCase):
         }, format='json')
         self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn('non_field_errors', resp.json())
+
+
+# ─── 4.4: catalog query validation, multi-currency price, indexes ─────────────
+
+CATALOG_URL = '/api/v1/local/listings/'
+
+
+class CatalogQueryValidationTests(APITestCase):
+    """05-Q4 / B6: invalid catalog parameters answer 400 with the field name, never 500 or silent ignore."""
+
+    def test_invalid_values_give_400_with_field_key(self):
+        cases = {
+            'price_min': 'abc', 'price_max': '--', 'year_min': 'xx', 'year_max': '2020.5', 'region': 'abc',
+            'city': 'abc', 'mileage_max': 'abc', 'ordering': 'hack', 'price_currency': 'GBP',
+            'fuel_type': 'plutonium', 'transmission': 'warp', 'body_type': 'tank', 'make': 'x' * 101,
+        }
+        for name, bad in cases.items():
+            with self.subTest(param=name, value=bad):
+                resp = APIClient().get(CATALOG_URL, {name: bad})
+                self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertEqual(list(resp.json()), [name])
+
+    def test_blank_and_unknown_params_are_ignored(self):
+        resp = APIClient().get(CATALOG_URL, {'price_min': '', 'region': '', 'ordering': '', 'utm_source': 'x'})
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+
+    def test_nul_character_is_rejected(self):
+        resp = APIClient().get(CATALOG_URL, {'make': 'To\x00yota'})
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_valid_choice_and_ordering_work(self):
+        for ordering in ('price', '-price', 'created_at', '-created_at'):
+            with self.subTest(ordering=ordering):
+                resp = APIClient().get(CATALOG_URL, {'ordering': ordering, 'fuel_type': 'petrol'})
+                self.assertEqual(resp.status_code, status.HTTP_200_OK)
+
+
+class CatalogMultiCurrencyTests(CleanCacheTestCase):
+    """05-Q3: prices of UAH/USD/EUR listings are compared in one currency by the latest exchange rates."""
+
+    @classmethod
+    def setUpTestData(cls):
+        today = timezone.localdate()
+        ExchangeRate.objects.create(from_currency='USD', to_currency='UAH', rate=Decimal('40'), date=today)
+        ExchangeRate.objects.create(from_currency='EUR', to_currency='UAH', rate=Decimal('44'), date=today)
+        owner = make_user()
+        # in UAH: 400 000 / 400 000 / 396 000
+        cls.uah = make_local_listing(owner, price='400000', currency='UAH')
+        cls.usd = make_local_listing(owner, price='10000', currency='USD')
+        cls.eur = make_local_listing(owner, price='9000', currency='EUR')
+
+    def _ids(self, **params):
+        resp = APIClient().get(CATALOG_URL, params)
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        return [row['id'] for row in resp.json()['results']]
+
+    def test_price_max_in_default_uah_uses_rates(self):
+        self.assertEqual(self._ids(price_max='398000'), [self.eur.pk])
+
+    def test_price_min_in_default_uah_uses_rates(self):
+        self.assertCountEqual(self._ids(price_min='399000'), [self.uah.pk, self.usd.pk])
+
+    def test_price_currency_usd_converts_bounds(self):
+        # 400 000 UAH = 10 000 USD, 9 000 EUR = 9 900 USD
+        self.assertCountEqual(self._ids(price_currency='USD', price_max='10000'), [self.uah.pk, self.usd.pk, self.eur.pk])
+        self.assertCountEqual(self._ids(price_currency='USD', price_max='9950'), [self.eur.pk])
+
+    def test_price_currency_eur_converts_bounds(self):
+        # 396 000 UAH = 9 000 EUR
+        self.assertEqual(self._ids(price_currency='EUR', price_max='9001'), [self.eur.pk])
+
+    def test_ordering_by_price_uses_uah_amount(self):
+        LocalListing.objects.filter(pk=self.usd.pk).update(price=Decimal('10100'))  # 404 000 UAH
+        self.assertEqual(self._ids(ordering='price'), [self.eur.pk, self.uah.pk, self.usd.pk])
+        self.assertEqual(self._ids(ordering='-price'), [self.usd.pk, self.uah.pk, self.eur.pk])
+
+    def test_currency_without_rate_is_excluded_from_filter_and_sorted_last_with_warning(self):
+        ExchangeRate.objects.filter(from_currency='EUR').delete()
+        cache.clear()
+        with self.assertLogs('local_listings.filters', level='WARNING') as logs:
+            ids = self._ids(price_max='1000000')
+        self.assertCountEqual(ids, [self.uah.pk, self.usd.pk])
+        self.assertIn('EUR', logs.output[0])
+        with self.assertLogs('local_listings.filters', level='WARNING'):
+            ordered = self._ids(ordering='price')
+        self.assertEqual(ordered[-1], self.eur.pk)
+
+    def test_filter_currency_without_rate_returns_nothing(self):
+        ExchangeRate.objects.filter(to_currency='UAH', from_currency='EUR').delete()
+        cache.clear()
+        with self.assertLogs('local_listings.filters', level='WARNING'):
+            self.assertEqual(self._ids(price_currency='EUR', price_max='1000000'), [])
+
+    def test_response_has_rates_date_the_oldest_used_rate(self):
+        ExchangeRate.objects.filter(from_currency='EUR').update(date=timezone.localdate() - timedelta(days=3))
+        cache.clear()
+        resp = APIClient().get(CATALOG_URL)
+        self.assertEqual(
+            resp.json()['price_currency_rates_date'], (timezone.localdate() - timedelta(days=3)).isoformat())
+
+    def test_rates_date_is_null_without_rates(self):
+        ExchangeRate.objects.all().delete()
+        cache.clear()
+        resp = APIClient().get(CATALOG_URL)
+        self.assertIsNone(resp.json()['price_currency_rates_date'])
+
+    def test_cross_rate_via_usd_is_used_without_direct_pair(self):
+        ExchangeRate.objects.filter(from_currency='EUR').delete()
+        ExchangeRate.objects.create(from_currency='EUR', to_currency='USD', rate=Decimal('1.1'), date=timezone.localdate())
+        cache.clear()
+        self.assertEqual(self._ids(price_max='398000'), [self.eur.pk])  # 9000 EUR * 1.1 * 40 = 396 000
+
+
+class CatalogVisibilityTests(APITestCase):
+    """G1.3 / 05-Q13: only active, not expired listings are in the catalog."""
+
+    def test_non_public_statuses_and_expired_are_excluded(self):
+        owner = make_user()
+        shown = make_local_listing(owner)
+        for st in (LocalListing.Status.BLOCKED, LocalListing.Status.DELETED, LocalListing.Status.HIDDEN,
+                   LocalListing.Status.PENDING, LocalListing.Status.EXPIRED, LocalListing.Status.SOLD):
+            make_local_listing(owner, status=st)
+        make_local_listing(owner, expires_at=timezone.now() - timedelta(hours=1))
+        ids = [row['id'] for row in APIClient().get(CATALOG_URL).json()['results']]
+        self.assertEqual(ids, [shown.pk])
+
+
+class CatalogIndexTests(TransactionTestCase):
+    """Н-14a / 04-Q7: indexes exist (checked by column set, not name), migrations are clean and reversible."""
+
+    @staticmethod
+    def _index_columns(model):
+        with connection.cursor() as cursor:
+            constraints = connection.introspection.get_constraints(cursor, model._meta.db_table)
+        return {tuple(info['columns']) for info in constraints.values() if info['index']}
+
+    def test_local_listing_indexes(self):
+        columns = self._index_columns(LocalListing)
+        self.assertIn(('status', 'created_at'), columns)
+        self.assertIn(('mileage_km',), columns)
+        self.assertIn(('city_id',), columns)  # FK index already covers city: no extra index is added
+
+    def test_imported_listing_and_shipment_indexes(self):
+        self.assertIn(('channel', 'created_at'), self._index_columns(Listing))
+        self.assertIn(('status',), self._index_columns(Shipment))
+
+    def test_models_and_migrations_are_in_sync(self):
+        call_command('makemigrations', check=True, dry_run=True, stdout=io.StringIO(), stderr=io.StringIO())
+
+    def test_migrate_back_and_forward_keeps_rows_and_catalog_result(self):
+        owner = make_user()
+        make_local_listing(owner, mileage_km=50000)
+        make_local_listing(owner, mileage_km=150000)
+        make_local_listing(owner, mileage_km=90000)
+        url = '/api/v1/local/listings/?mileage_max=100000&ordering=-created_at'
+
+        def snapshot():
+            with CaptureQueriesContext(connection) as queries:
+                ids = [row['id'] for row in APIClient().get(url).json()['results']]
+            return ids, len(queries)
+
+        before = snapshot()
+        self.assertEqual(len(before[0]), 2)
+        try:
+            call_command('migrate', 'local_listings', '0020', verbosity=0)
+            self.assertNotIn(('mileage_km',), self._index_columns(LocalListing))
+            self.assertEqual(LocalListing.objects.count(), 3)
+        finally:
+            call_command('migrate', verbosity=0)
+        self.assertIn(('mileage_km',), self._index_columns(LocalListing))
+        self.assertEqual(LocalListing.objects.count(), 3)
+        self.assertEqual(snapshot(), before)

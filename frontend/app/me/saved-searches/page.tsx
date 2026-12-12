@@ -10,6 +10,8 @@ import { getErrorMessage } from '@/lib/errors';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import type { SavedSearch } from '@/lib/types';
 
+const CURRENCY_SIGNS: Record<string, string> = { UAH: 'грн', USD: '$', EUR: '€' };
+
 function filtersLabel(filters: Record<string, string>) {
   const parts: string[] = [];
   if (filters.make) parts.push(filters.make);
@@ -18,7 +20,8 @@ function filtersLabel(filters: Record<string, string>) {
     parts.push(`${filters.year_min ?? ''}–${filters.year_max ?? ''} р.`);
   }
   if (filters.price_min || filters.price_max) {
-    parts.push(`${filters.price_min ?? ''}–${filters.price_max ?? ''} грн`);
+    // Bare price is in UAH (4.4); price_currency picks another one.
+    parts.push(`${filters.price_min ?? ''}–${filters.price_max ?? ''} ${CURRENCY_SIGNS[filters.price_currency] ?? 'грн'}`);
   }
   if (filters.fuel_type) parts.push(filters.fuel_type);
   return parts.join(', ') || 'Всі оголошення';
@@ -27,6 +30,9 @@ function filtersLabel(filters: Record<string, string>) {
 export default function SavedSearchesPage() {
   const { user, loading } = useRequireAuth();
   const [items, setItems] = useState<SavedSearch[]>([]);
+  const [page, setPage] = useState(1);
+  const [hasNext, setHasNext] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<unknown>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -35,8 +41,26 @@ export default function SavedSearchesPage() {
   const load = useCallback(() => {
     setBusy(true);
     setError(null);
-    getSavedSearches().then(setItems).catch(setError).finally(() => setBusy(false));
+    getSavedSearches()
+      .then(d => { setItems(d.results); setPage(1); setHasNext(Boolean(d.next)); })
+      .catch(setError)
+      .finally(() => setBusy(false));
   }, []);
+
+  const loadMore = async () => {
+    setActionError(null);
+    setLoadingMore(true);
+    try {
+      const d = await getSavedSearches(page + 1);
+      setItems(prev => [...prev, ...d.results.filter(n => !prev.some(p => p.id === n.id))]);
+      setPage(page + 1);
+      setHasNext(Boolean(d.next));
+    } catch (e) {
+      setActionError(getErrorMessage(e));
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   useEffect(() => {
     if (user) load();
@@ -83,7 +107,7 @@ export default function SavedSearchesPage() {
         <LoadingState />
       ) : error ? (
         <ErrorState error={error} onRetry={load} />
-      ) : items.length === 0 ? (
+      ) : items.length === 0 && !hasNext ? (
         <EmptyState icon="🔍" title="Немає збережених пошуків." action={{ label: 'Перейти до каталогу →', href: '/ua' }} />
       ) : (
         <ul className="space-y-3">
@@ -130,6 +154,17 @@ export default function SavedSearchesPage() {
             </li>
           ))}
         </ul>
+      )}
+      {!busy && !error && hasNext && (
+        <div className="mt-4 text-center">
+          <button
+            onClick={loadMore}
+            disabled={loadingMore}
+            className="min-h-11 px-6 rounded-md border border-border bg-card text-sm font-medium text-foreground hover:bg-secondary disabled:opacity-60"
+          >
+            {loadingMore ? 'Завантаження…' : 'Показати ще'}
+          </button>
+        </div>
       )}
       <ConfirmDialog
         open={toDelete !== null}

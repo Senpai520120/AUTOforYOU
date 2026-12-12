@@ -149,7 +149,7 @@ test.describe('Засев (C2C on, подача закрыта)', () => {
     test('нечисловая цена → понятная ошибка, а не падение', async ({ page }) => {
       const resp = await page.goto('/ua?price_min=abc');
       expect(resp?.status()).toBe(200);
-      await expect(page.getByTestId('ua-filter-error')).toContainText('Некоректне значення');
+      await expect(page.getByTestId('ua-filter-error')).toContainText('Некоректні параметри фільтра');
     });
   });
 

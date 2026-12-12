@@ -329,6 +329,9 @@ class LocalListing(models.Model):
             models.Index(fields=['price'], name='ll_price_idx'),
             models.Index(fields=['region'], name='ll_region_idx'),
             models.Index(fields=['fuel_type'], name='ll_fuel_idx'),
+            # 4.4 (Н-14a): default catalog (status = active ORDER BY created_at DESC) and the expiry cut-off
+            models.Index(fields=['status', '-created_at'], name='ll_status_created_idx'),
+            models.Index(fields=['mileage_km'], name='ll_mileage_idx'),
         ]
 
     def clean_fields(self, exclude=None):

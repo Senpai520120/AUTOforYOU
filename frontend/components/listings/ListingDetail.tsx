@@ -9,10 +9,8 @@ import WriteSellerButton from '@/components/messaging/WriteSellerButton';
 import HeartButton from '@/components/favorites/HeartButton';
 import LeadForm from '@/components/leads/LeadForm';
 import { useC2C } from '@/components/c2c/C2CProvider';
+import { IMPORT_FUEL_LABELS, IMPORT_STATUS_LABELS } from '@/lib/labels';
 
-const FUEL: Record<string, string> = {
-  petrol: 'Бензин', diesel: 'Дизель', electric: 'Електро', hybrid: 'Гібрид',
-};
 
 export default function ListingDetail({ listing }: { listing: Listing }) {
   const v = listing.vehicle_detail;
@@ -90,13 +88,13 @@ export default function ListingDetail({ listing }: { listing: Listing }) {
           <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
             {[
               ['VIN', v.vin],
-              ['Паливо', FUEL[v.fuel_type] ?? v.fuel_type],
+              ['Паливо', IMPORT_FUEL_LABELS[v.fuel_type] ?? v.fuel_type],
               ['Двигун', `${(v.engine_cc / 1000).toFixed(1)} л (${v.engine_cc} см³)`],
               ['Пробіг', `${v.mileage_km.toLocaleString('uk-UA')} км`],
               ['Аукціон', v.source_auction.toUpperCase()],
               ['Лот', v.lot_number || '—'],
               ['Пошкодження', v.damage_type || '—'],
-              ['Статус', listing.status === 'in_transit' ? 'В дорозі' : listing.status === 'in_stock' ? 'В наявності' : 'Продано'],
+              ['Статус', IMPORT_STATUS_LABELS[listing.status] ?? listing.status],
             ].map(([label, val]) => (
               <div key={label}>
                 <dt className="text-xs text-muted-foreground font-semibold uppercase tracking-wide">{label}</dt>

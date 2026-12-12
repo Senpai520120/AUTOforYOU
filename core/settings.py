@@ -661,6 +661,12 @@ RESILIENT_TASK_ACKS_LATE = os.environ.get('RESILIENT_TASK_ACKS_LATE', 'true').lo
 FAILED_TASK_RETENTION_DAYS = int(os.environ.get('FAILED_TASK_RETENTION_DAYS', '90'))
 # Сообщений в одной порции переписки (4.7, 06-Q6): последние N, раньше - по ?before=<id>.
 MESSAGES_PAGE_SIZE = max(1, int(os.environ.get('MESSAGES_PAGE_SIZE', '50') or 50))
+# Сохранённые поиски (4.4): объявлений в одном уведомлении (остальное - одним «і ще N»), поисков на пользователя,
+# максимальный размер JSON фильтров (байт), текст о частоте рассылки для UI (GET /saved-searches/config/).
+SAVED_SEARCH_MAX_ITEMS = max(1, int(os.environ.get('SAVED_SEARCH_MAX_ITEMS', '10') or 10))
+SAVED_SEARCH_MAX_PER_USER = max(1, int(os.environ.get('SAVED_SEARCH_MAX_PER_USER', '20') or 20))
+SAVED_SEARCH_MAX_FILTERS_BYTES = max(2, int(os.environ.get('SAVED_SEARCH_MAX_FILTERS_BYTES', '2000') or 2000))
+SAVED_SEARCH_SCHEDULE_TEXT = os.environ.get('SAVED_SEARCH_SCHEDULE_TEXT', 'Раз на день')
 # Срок хранения журнала аудита (1.13), дней. 0 = без ограничения (до решения юриста, Q3.6).
 AUDIT_LOG_RETENTION_DAYS = max(0, int(os.environ.get('AUDIT_LOG_RETENTION_DAYS', '0') or 0))
 # Строки аргументов длиннее (или с пробелами - тексты) пишутся только как <str:длина>.

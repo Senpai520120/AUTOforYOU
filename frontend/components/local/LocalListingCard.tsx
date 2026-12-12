@@ -6,18 +6,11 @@ import Image from 'next/image';
 import { isLocalMediaUrl } from '@/lib/media';
 import { LocalListing } from '@/lib/types';
 import ChannelBadge from '@/components/local/ChannelBadge';
-import { VERIFIED_DEALER_LABEL } from '@/lib/labels';
+import { FUEL_LABELS, TRANSMISSION_LABELS, VERIFIED_DEALER_LABEL } from '@/lib/labels';
 import { formatUsd } from '@/lib/format';
 import { Gauge, Fuel, Settings2, MapPin } from 'lucide-react';
 import { Card } from '@/components/shadcn/card';
 import { ICON_STROKE } from '@/lib/utils';
-
-const FUEL_LABELS: Record<string, string> = {
-  petrol: 'Бензин', diesel: 'Дизель', electric: 'Електро', hybrid: 'Гібрид', gas: 'Газ',
-};
-const TRANSMISSION_LABELS: Record<string, string> = {
-  auto: 'Автомат', manual: 'Механіка', cvt: 'Варіатор', robot: 'Робот',
-};
 
 const PLACEHOLDER_SVG =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='280' viewBox='0 0 400 280'%3E%3Crect width='400' height='280' fill='%23e2e8f0'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' font-size='14' fill='%23475569'%3EФото відсутнє%3C/text%3E%3C/svg%3E";

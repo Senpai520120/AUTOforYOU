@@ -20,6 +20,10 @@ export default function FavoritesPage() {
   const { user, loading } = useRequireAuth();
   const c2c = useC2C();
   const [items, setItems] = useState<FavoriteItem[]>([]);
+  // Pagination: «show more» appends the next page; `page` is the last loaded one.
+  const [page, setPage] = useState(1);
+  const [hasNext, setHasNext] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<unknown>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -27,8 +31,27 @@ export default function FavoritesPage() {
   const load = useCallback(() => {
     setBusy(true);
     setError(null);
-    getFavorites().then(setItems).catch(setError).finally(() => setBusy(false));
+    getFavorites()
+      .then(d => { setItems(d.results); setPage(1); setHasNext(Boolean(d.next)); })
+      .catch(setError)
+      .finally(() => setBusy(false));
   }, []);
+
+  const loadMore = async () => {
+    setActionError(null);
+    setLoadingMore(true);
+    try {
+      const d = await getFavorites(page + 1);
+      // Dedupe by id: removals shift the pages, so the next page can repeat a loaded row.
+      setItems(prev => [...prev, ...d.results.filter(n => !prev.some(p => p.id === n.id))]);
+      setPage(page + 1);
+      setHasNext(Boolean(d.next));
+    } catch (e) {
+      setActionError(getErrorMessage(e));
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   useEffect(() => {
     if (user) load();
@@ -61,7 +84,7 @@ export default function FavoritesPage() {
         <LoadingState />
       ) : error ? (
         <ErrorState error={error} onRetry={load} />
-      ) : items.length === 0 ? (
+      ) : items.length === 0 && !hasNext ? (
         <EmptyState
           icon="♡"
           title="Тут будуть збережені оголошення."
@@ -71,7 +94,17 @@ export default function FavoritesPage() {
         />
       ) : (
         <ul className="grid gap-4">
-          {items.map(item => (
+          {items.map(item => item.unavailable ? (
+            <li key={item.id} data-testid="favorite-unavailable" className="bg-muted/40 border border-dashed border-border rounded-xl px-4 py-3 flex items-center justify-between gap-4">
+              <span className="text-sm text-muted-foreground">{item.unavailable_text}</span>
+              <button
+                onClick={() => remove(item)}
+                className="text-xs text-muted-foreground hover:text-destructive transition-colors"
+              >
+                Прибрати
+              </button>
+            </li>
+          ) : (
             <li key={item.id} className="bg-card border border-border rounded-xl overflow-hidden flex gap-4 hover:shadow-md transition-shadow">
               <Link href={item.url} className="flex-shrink-0 relative w-32 h-24 bg-muted">
                 <Image
@@ -113,6 +146,17 @@ export default function FavoritesPage() {
             </li>
           ))}
         </ul>
+      )}
+      {!busy && !error && hasNext && (
+        <div className="mt-4 text-center">
+          <button
+            onClick={loadMore}
+            disabled={loadingMore}
+            className="min-h-11 px-6 rounded-md border border-border bg-card text-sm font-medium text-foreground hover:bg-secondary disabled:opacity-60"
+          >
+            {loadingMore ? 'Завантаження…' : 'Показати ще'}
+          </button>
+        </div>
       )}
     </div>
   );
