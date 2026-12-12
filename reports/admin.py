@@ -1,10 +1,11 @@
 from django.contrib import admin, messages
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 
 from audit.models import AuditAction
 from audit.services import log_action
-from local_listings.models import LocalListing
+from local_listings.models import BlockedSource, LocalListing
+from local_listings.services import block_listing
 from users.admin import ask_reason
 from users.services import BLOCK_REASON_REQUIRED, block_user
 
@@ -27,13 +28,15 @@ def hide_listing(modeladmin, request, queryset):
         with transaction.atomic():
             listing = report.listing
             if listing and listing.status == LocalListing.Status.ACTIVE:
-                listing.status = LocalListing.Status.HIDDEN
-                listing.save(update_fields=['status'])
-                log_action(
-                    request.user, AuditAction.LISTING_HIDE, listing, request=request,
-                    reason=f'Скарга report#{report.pk}: {report.get_reason_display()}',
-                    before={'status': LocalListing.Status.ACTIVE}, after={'status': LocalListing.Status.HIDDEN},
-                )
+                # 4.3a: блокировка (а не hidden владельца): владелец её не снимает; право проверяет сервис
+                try:
+                    block_listing(
+                        listing, request.user, f'Скарга report#{report.pk}: {report.get_reason_display()}',
+                        BlockedSource.REPORT, request=request,
+                    )
+                except PermissionDenied:
+                    modeladmin.message_user(request, 'Немає права блокувати оголошення.', messages.ERROR)
+                    continue
             _close_report(report, request.user, request, Report.Status.REVIEWED, AuditAction.REPORT_REVIEW)
         count += 1
     modeladmin.message_user(request, f'Оголошення сховано, скарги закриті: {count}.', messages.SUCCESS)

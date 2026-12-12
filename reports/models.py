@@ -25,7 +25,7 @@ class Report(models.Model):
     )
     listing = models.ForeignKey(
         'local_listings.LocalListing',
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,  # 4.3a (05-S5): жалобы - улики, не удаляются каскадом
         null=True, blank=True,
         related_name='reports',
         verbose_name='Оголошення',

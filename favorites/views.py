@@ -1,4 +1,5 @@
 from django.db import IntegrityError
+from django.db.models import Q
 from django.http import Http404
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
@@ -7,6 +8,7 @@ from rest_framework.views import APIView
 
 from core.c2c import c2c_public_posting_enabled
 from core.modules import module_enabled
+from local_listings.models import LocalListing
 
 from .models import Favorite
 from .serializers import FavoriteSerializer
@@ -37,6 +39,12 @@ class FavoriteListView(APIView):
             qs = qs.filter(imported_listing__isnull=True)
         if not c2c_public_posting_enabled():
             qs = qs.filter(local_listing__isnull=True)
+        # 4.3a (05-S5): мягко удалённое и заблокированное объявление из избранного исчезает (запись остаётся).
+        # чужое - только публичное (active, sold); своё - в любом статусе, кроме удалённого
+        public = [LocalListing.Status.ACTIVE, LocalListing.Status.SOLD]
+        qs = qs.exclude(local_listing__status=LocalListing.Status.DELETED).filter(
+            Q(local_listing__isnull=True) | Q(local_listing__status__in=public) | Q(local_listing__owner=request.user),
+        )
         return Response(FavoriteSerializer(qs, many=True).data)
 
     def post(self, request):

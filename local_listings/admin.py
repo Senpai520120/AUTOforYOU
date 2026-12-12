@@ -11,6 +11,7 @@ from .models import (
     LocalListingImage,
     PromotionTariff,
     Region,
+    SoldWhereOption,
 )
 from .services import ListingNotReadyError, approve_listing, min_photos, reject_listing
 
@@ -23,6 +24,14 @@ class PromotionTariffAdmin(admin.ModelAdmin):
     list_editable = ['price', 'active']
     search_fields = ['code', 'name']
     ordering = ['type', 'price']
+
+
+@admin.register(SoldWhereOption)
+class SoldWhereOptionAdmin(admin.ModelAdmin):
+    """Варіанти опитування «Де продали?»: додавати, перейменовувати, вимикати; використаний варіант не видаляється."""
+    list_display = ['title', 'code', 'sort_order', 'is_active']
+    list_editable = ['sort_order', 'is_active']
+    ordering = ['sort_order', 'pk']
 
 
 # ─── Регіони / Міста ──────────────────────────────────────────────────────────
@@ -167,7 +176,9 @@ class LocalListingAdmin(admin.ModelAdmin):
                    'has_contact_in_text']
     search_fields = ['make', 'model', 'owner__email', 'contact_phone', 'source_channel']
     readonly_fields = ['created_at', 'updated_at', 'moderated_at', 'agreed_to_rules_at', 'legal_confirmed', 'legal_confirmed_at',
-                       'expiry_warned', 'bumped_at', 'seller_type']  # 8.6: тип продавца определяет сервер
+                       'expiry_warned', 'expiry_final_warned', 'free_renewals_used', 'bumped_at',
+                       'seller_type',  # 8.6: тип продавца определяет сервер
+                       'blocked_reason', 'blocked_at', 'blocked_source', 'status_before_block', 'sold_at']
 
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
@@ -194,6 +205,15 @@ class LocalListingAdmin(admin.ModelAdmin):
                 'status', 'rejection_reason',
                 'moderated_by', 'moderated_at',
             ),
+            'description': 'Статус змінюється лише діями «Схвалити» / «Відхилити» (і блокуванням модератора).',
+        }),
+        ('Блокування', {
+            'fields': ('blocked_reason', 'blocked_at', 'blocked_source', 'status_before_block'),
+            'classes': ('collapse',),
+        }),
+        ('Продано', {
+            'fields': ('sold_at', 'sold_channel', 'sold_where'),
+            'classes': ('collapse',),
         }),
         ('Антиспам', {
             'fields': ('has_contact_in_text',),
@@ -204,7 +224,8 @@ class LocalListingAdmin(admin.ModelAdmin):
             'classes': ('collapse',),
         }),
         ('Термін дії і просування', {
-            'fields': ('expires_at', 'expiry_warned', 'promoted_until', 'bumped_at'),
+            'fields': ('expires_at', 'expiry_warned', 'expiry_final_warned', 'free_renewals_used',
+                       'promoted_until', 'bumped_at'),
             'classes': ('collapse',),
         }),
         ('Дати', {
@@ -236,6 +257,10 @@ class LocalListingAdmin(admin.ModelAdmin):
 
     def get_readonly_fields(self, request, obj=None):
         fields = list(super().get_readonly_fields(request, obj))
+        # 05-Q14: статус существующего объявления формой не меняется (иначе обход approve/reject и аудита);
+        # при создании (засев staff) выбор статуса остаётся.
+        if obj is not None and 'status' not in fields:
+            fields.append('status')
         if not request.user.is_superuser:
             fields += [f for f in self._MODERATOR_READONLY if f not in fields]
         if self._can_see_attribution(request):

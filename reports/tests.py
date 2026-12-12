@@ -136,8 +136,8 @@ class TestReportAdminActionsAudit(CleanCacheTestCase):
         resp = self._post(self.admin, 'hide_listing')
         self.assertEqual(resp.status_code, 302)
         self.listing.refresh_from_db()
-        self.assertEqual(self.listing.status, LocalListing.Status.HIDDEN)
-        hide = AuditLog.objects.get(action=AuditAction.LISTING_HIDE)
+        self.assertEqual(self.listing.status, LocalListing.Status.BLOCKED)  # 4.3a: блокировка по жалобе
+        hide = AuditLog.objects.get(action=AuditAction.LISTING_BLOCK)
         self.assertEqual(hide.actor, self.admin)
         self.assertEqual(hide.target_id, str(self.listing.pk))
         self.assertIn(f'report#{self.report.pk}', hide.reason)

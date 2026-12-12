@@ -121,12 +121,13 @@ BLOCK_REASON_REQUIRED = "Причину блокування вказати об
 UNBLOCK_REASON_REQUIRED = "Причину розблокування вказати обов'язково"
 
 
-def _hide_listings_of(user):
-    """Скрывает объявления заблокированного. Единая точка: в 4.3 вместо hidden - blocked."""
-    from local_listings.models import LocalListing
-    return LocalListing.objects.filter(
-        owner=user, status__in=[LocalListing.Status.ACTIVE, LocalListing.Status.PENDING],
-    ).update(status=LocalListing.Status.HIDDEN)
+def _hide_listings_of(user, actor, reason, request=None):
+    """Блокирует объявления заблокированного пользователя (4.3a, G1.3): blocked с источником user_ban.
+
+    Единая точка; права актёра уже проверены в block_user. Возвращает число заблокированных объявлений.
+    """
+    from local_listings.services import block_listings_of_user
+    return block_listings_of_user(user, actor, reason, request=request)
 
 
 def block_user(target, actor, reason, request=None):
@@ -161,7 +162,7 @@ def block_user(target, actor, reason, request=None):
         locked.is_active = False
         locked.save(update_fields=['is_banned', 'is_active'])
         revoke_all_sessions(locked)
-        hidden = _hide_listings_of(locked)
+        hidden = _hide_listings_of(locked, actor, reason, request=request)
         log_action(
             actor, AuditAction.USER_BLOCK, locked, reason=reason, request=request, before=before,
             after={'is_banned': True, 'is_active': False, 'hidden_listings': hidden, 'block_id': block.pk},
@@ -174,8 +175,8 @@ def block_user(target, actor, reason, request=None):
 def unblock_user(target, actor, reason, request=None):
     """Разблокировка (1.13): закрывает активный UserBlock, снимает флаги, пишет журнал.
 
-    Возвращает True, если пользователь был заблокирован. Объявления не возвращаются автоматически:
-    их возвращает модератор осознанно. is_active возвращается только заблокированным (is_banned).
+    Возвращает True, если пользователь был заблокирован. Объявления, заблокированные банированием
+    (source=user_ban), возвращаются со статусом до блокировки; остальные блокировки остаются. is_active возвращается только заблокированным (is_banned).
     """
     from django.core.exceptions import ValidationError
 
@@ -202,9 +203,13 @@ def unblock_user(target, actor, reason, request=None):
         # Обезличенный (1.8) аккаунт остаётся неактивным: разблокировка лишь закрывает блокировку.
         locked.is_active = locked.deleted_at is None
         locked.save(update_fields=['is_banned', 'is_active'])
+        # 4.3a: возвращаются только объявления, заблокированные самим баном; ручные блокировки модератора остаются.
+        from local_listings.services import unblock_listings_of_user
+        restored = unblock_listings_of_user(locked, actor, request=request)
         log_action(
             actor, AuditAction.USER_UNBLOCK, locked, reason=reason, request=request, before=before,
-            after={'is_banned': False, 'is_active': locked.is_active, 'block_id': getattr(block, 'pk', None)},
+            after={'is_banned': False, 'is_active': locked.is_active, 'block_id': getattr(block, 'pk', None),
+                   'restored_listings': restored},
         )
     target.is_banned, target.is_active = False, locked.is_active
     return True

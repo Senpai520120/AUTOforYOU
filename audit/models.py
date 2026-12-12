@@ -13,6 +13,8 @@ class AuditAction(models.TextChoices):
     LISTING_APPROVE = 'listing.approve', 'Оголошення схвалено'
     LISTING_REJECT = 'listing.reject', 'Оголошення відхилено'
     LISTING_HIDE = 'listing.hide', 'Оголошення сховано'
+    LISTING_BLOCK = 'listing.block', 'Оголошення заблоковано'
+    LISTING_UNBLOCK = 'listing.unblock', 'Оголошення розблоковано'
     REPORT_DISMISS = 'report.dismiss', 'Скаргу відхилено'
     REPORT_REVIEW = 'report.review', 'Скаргу розглянуто'
     USER_BLOCK = 'user.block', 'Користувача заблоковано'

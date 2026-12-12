@@ -5,14 +5,27 @@ from django.conf import settings
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
+from rest_framework.exceptions import PermissionDenied
 
 from users.display import public_display_name
 
-from .models import City, LocalListing, LocalListingImage, PromotionTariff, Region
+from .models import City, LocalListing, LocalListingImage, PromotionTariff, Region, SoldChannel, SoldWhereOption
 from .permissions import is_staff_or_admin
 from .phone import PHONE_NEEDED, can_publish, effective_contact_phone, verified_phone
-from .services import is_substantive_change, min_photos
+from .services import (
+    BLOCKED_BY_MODERATOR_TEXT,
+    EXPIRED_TEXT,
+    REMODERATED_STATUSES,
+    _normalized,
+    expiry_warn_days,
+    free_renewals_limit,
+    is_sold_noindex,
+    is_substantive_change,
+    min_photos,
+)
 
+# Fields that may accompany status=sold (survey + phone substitution done by validate()).
+SOLD_SIDE_FIELDS = frozenset({'status', 'sold_channel', 'sold_where', 'contact_phone'})
 PHONE_FORMAT_ERROR = 'Телефон у форматі +380XXXXXXXXX або 0XXXXXXXXX.'
 PHONE_RE = re.compile(r'^(\+380\d{9}|0\d{9})$')
 
@@ -45,6 +58,12 @@ def _avg_rating(obj):
     from deals.models import Review
     agg = Review.objects.filter(target=obj.owner).aggregate(avg=Avg('rating'))
     return round(agg['avg'], 1) if agg['avg'] else None
+
+
+class SoldWhereOptionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SoldWhereOption
+        fields = ['id', 'code', 'title']
 
 
 class PromotionTariffSerializer(serializers.ModelSerializer):
@@ -153,13 +172,20 @@ class LocalListingDetailSerializer(LocalListingListSerializer):
     seller_id = serializers.IntegerField(source='owner_id', read_only=True)
     seller_member_since = serializers.SerializerMethodField()
     seller_active_listings_count = serializers.SerializerMethodField()
+    # 4.3a (F6): страница «Продано» остаётся в индексе, noindex - через LOCAL_LISTING_SOLD_NOINDEX_DAYS после sold_at.
+    sold_noindex = serializers.SerializerMethodField()
 
     class Meta(LocalListingListSerializer.Meta):
         fields = LocalListingListSerializer.Meta.fields + [
             'contact_phone', 'rejection_reason',
             'seller_avg_rating', 'seller_deal_count', 'is_owner',
             'seller_id', 'seller_member_since', 'seller_active_listings_count',
+            'sold_at', 'sold_channel', 'sold_noindex', 'blocked_reason',
         ]
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_sold_noindex(self, obj):
+        return is_sold_noindex(obj)
 
     @extend_schema_field(serializers.CharField())
     def get_seller_member_since(self, obj):
@@ -198,14 +224,35 @@ class LocalListingDetailSerializer(LocalListingListSerializer):
         # has_perm - только если не владелец: права не должны давать лишних запросов в кабинете
         if not (is_owner or (is_auth and request.user.has_perm('local_listings.moderate_locallisting'))):
             data['rejection_reason'] = None
+            data['blocked_reason'] = None  # 4.3a: причину блокировки видит только владелец и модератор
 
         return data
 
 
 class LocalListingOwnerSerializer(LocalListingDetailSerializer):
     """Серіалізатор для кабінету власника — бачить всі статуси та причину відхилення."""
+    can_renew = serializers.SerializerMethodField()
+
     class Meta(LocalListingDetailSerializer.Meta):
-        fields = LocalListingDetailSerializer.Meta.fields + ['expiry_warned']
+        fields = LocalListingDetailSerializer.Meta.fields + [
+            'expiry_warned', 'free_renewals_used', 'blocked_at', 'sold_where', 'can_renew',
+        ]
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_can_renew(self, obj):
+        """Показывать ли кнопку «Продовжити»/«Відновити» (Q9): та же логика, что в renew_listing_free."""
+        from datetime import timedelta
+        if obj.status == LocalListing.Status.EXPIRED:
+            pass
+        elif obj.status in (LocalListing.Status.ACTIVE, LocalListing.Status.HIDDEN):
+            if 'warn_days' not in self.context:  # one settings read per request, not per listing
+                self.context['warn_days'] = expiry_warn_days()
+            if obj.expires_at is None or obj.expires_at - timezone.now() > timedelta(days=self.context['warn_days']):
+                return False
+        else:
+            return False
+        limit = free_renewals_limit()
+        return not (limit and obj.free_renewals_used >= limit)
 
     def to_representation(self, instance):
         # 10-Q1: владельцу (и модератору) - его телефон; публичный detail по-прежнему отдаёт null.
@@ -348,6 +395,11 @@ class LocalListingCreateSerializer(serializers.ModelSerializer):
 
 
 class LocalListingUpdateSerializer(serializers.ModelSerializer):
+    # 4.3a (G4.3): опрос «Де продали?» - только вместе с status=sold; принимаются лишь активные варианты.
+    sold_where = serializers.PrimaryKeyRelatedField(
+        queryset=SoldWhereOption.objects.filter(is_active=True), required=False, allow_null=True,
+    )
+
     class Meta:
         model = LocalListing
         fields = [
@@ -356,6 +408,7 @@ class LocalListingUpdateSerializer(serializers.ModelSerializer):
             'price', 'currency', 'price_type',
             'region', 'city',
             'description', 'status', 'contact_phone',
+            'sold_channel', 'sold_where',
         ]
 
     def validate_description(self, value):
@@ -375,6 +428,13 @@ class LocalListingUpdateSerializer(serializers.ModelSerializer):
         confirmed = verified_phone(owner)
         if confirmed:
             attrs['contact_phone'] = confirmed
+        self._check_transition(attrs)
+        if self.instance is not None and self.instance.status == LocalListing.Status.SOLD \
+                and not self._is_moderator() and is_substantive_change(self.instance, attrs):
+            raise serializers.ValidationError({'status': 'Продане оголошення не можна редагувати.'})
+        # G4.3: опрос и канал продажи принимаются только вместе с status=sold
+        if ('sold_where' in attrs or 'sold_channel' in attrs) and attrs.get('status') != LocalListing.Status.SOLD:
+            raise serializers.ValidationError({'sold_where': 'Опитування «Де продали?» доступне лише разом зі статусом sold.'})
         return attrs
 
     def validate_contact_phone(self, value):
@@ -391,34 +451,104 @@ class LocalListingUpdateSerializer(serializers.ModelSerializer):
         return value
 
     def validate_status(self, value):
-        # Власник може тільки знімати/продавати — не модерувати
-        allowed_owner = {LocalListing.Status.HIDDEN, LocalListing.Status.SOLD}
+        # Владелец ставит только hidden/sold и возвращает hidden -> active; модерацию и блокировку ему не отдаём.
+        instance = self.instance
+        if instance is not None and instance.status == LocalListing.Status.BLOCKED and not self._is_moderator():
+            raise PermissionDenied(BLOCKED_BY_MODERATOR_TEXT)
+        if value == LocalListing.Status.BLOCKED:
+            raise PermissionDenied('Статус «заблоковано» встановлює лише модератор.')
+        allowed_owner = {LocalListing.Status.HIDDEN, LocalListing.Status.SOLD, LocalListing.Status.ACTIVE}
         if value not in allowed_owner:
-            raise serializers.ValidationError('Можна встановити: hidden, sold.')
+            raise serializers.ValidationError('Можна встановити: hidden, sold, active.')
         return value
+
+    def _is_moderator(self) -> bool:
+        user = getattr(self.context.get('request'), 'user', None)
+        return bool(user and user.is_authenticated and user.has_perm('local_listings.moderate_locallisting'))
+
+    def _check_transition(self, attrs):
+        """Переходы статуса владельца (05-Q7, B11): hidden<->active, sold/hidden из допустимых, sold финален."""
+        target = attrs.get('status')
+        current = self.instance.status
+        if target is None or target == current:
+            return
+        Status = LocalListing.Status
+        if target == Status.HIDDEN:
+            if current not in (Status.ACTIVE, Status.PENDING, Status.REJECTED, Status.EXPIRED):
+                raise serializers.ValidationError({'status': 'Приховати можна лише оголошення, що ще не продане.'})
+        elif target == Status.SOLD:
+            # B11: pending/rejected не уходят в sold (иначе выпадают из очереди модерации)
+            if current not in (Status.ACTIVE, Status.HIDDEN, Status.EXPIRED):
+                raise serializers.ValidationError({'status': 'Позначити проданим можна лише опубліковане оголошення.'})
+            if current == Status.HIDDEN and self.instance.moderated_at is None:
+                # pending -> hidden -> sold иначе публикует неодобренный контент на странице «Продано»
+                raise serializers.ValidationError({'status': 'Оголошення не пройшло модерацію.'})
+            changed = [
+                f for f in attrs
+                if f not in SOLD_SIDE_FIELDS and _normalized(f, attrs[f]) != _normalized(f, getattr(self.instance, f))
+            ]
+            if changed and not self._is_moderator():
+                # «продано» - публичная страница; текст и цена не меняются вместе со статусом
+                raise serializers.ValidationError({'status': 'Позначте проданим без зміни інших полів.'})
+        elif target == Status.ACTIVE:
+            if current == Status.EXPIRED:
+                raise serializers.ValidationError({'status': EXPIRED_TEXT})
+            if current != Status.HIDDEN:
+                raise serializers.ValidationError({'status': 'Повернути в каталог можна лише приховане оголошення.'})
+            expires = self.instance.expires_at
+            if expires is not None and expires <= timezone.now():
+                raise serializers.ValidationError({'status': EXPIRED_TEXT})
 
     def update(self, instance, validated_data):
         from django.conf import settings as dj_settings
 
         from .antispam import contacts_error, detect_contacts
 
+        Status = LocalListing.Status
         current_status = instance.status
+        requested = validated_data.get('status')
         substantive_changed = is_substantive_change(instance, validated_data)
 
-        # Суттєва правка active/expired → ремодерація (expired: інакше правка + RENEW опублікує неперевірений контент)
-        if substantive_changed and current_status in (LocalListing.Status.ACTIVE, LocalListing.Status.EXPIRED):
-            validated_data['status'] = LocalListing.Status.PENDING
+        if current_status == Status.BLOCKED and not self._is_moderator():
+            # blocked правкой не снимается и не правится владельцем: иначе после разблокировки вернулся бы
+            # неодобренный контент (G1.3)
+            raise PermissionDenied(BLOCKED_BY_MODERATOR_TEXT)
+
+        if requested == Status.SOLD:
+            # sold финален для владельца; ремодерация не нужна. Канал по умолчанию - «поза сайтом» (через сделку его
+            # ставит сервис сделки), sold_at - момент отметки.
+            validated_data.setdefault('sold_channel', SoldChannel.OFF_SITE)
+            if instance.sold_at is None:
+                validated_data['sold_at'] = timezone.now()
+
+        # Суттєва правка active/expired/hidden -> ремодерація (B1: expired + правка + продовження иначе опубликует
+        # непроверенный контент; hidden -> active - тоже обход). moderated_at сбрасывается: контент не одобрен.
+        elif substantive_changed and current_status in REMODERATED_STATUSES:
+            validated_data['status'] = Status.PENDING
+            validated_data['moderated_at'] = None
             validated_data['rejection_reason'] = ''
 
-        # Будь-яка правка rejected → ремодерація (власник виправив)
-        elif current_status == LocalListing.Status.REJECTED:
+        # Будь-яка правка rejected -> ремодерація (власник виправив); «приховати» відхилене - лише приховати (B11)
+        elif current_status == Status.REJECTED and requested == Status.HIDDEN:
+            validated_data['moderated_at'] = None
+        elif current_status == Status.REJECTED:
             # 10.30: фото отклонённого могли удалить через N дней - без них на модерацию не отправляем
             need = min_photos()
             if need and instance.images.count() < need:
                 raise serializers.ValidationError({'images': [
                     f'Фото цього оголошення видалено. Завантажте фото заново: потрібно щонайменше {need}.'
                 ]})
-            validated_data['status'] = LocalListing.Status.PENDING
+            validated_data['status'] = Status.PENDING
+            validated_data['moderated_at'] = None
+            validated_data['rejection_reason'] = ''
+
+        # pending -> hidden: контент не одобрен, возврат в active пойдёт через модерацию (B11)
+        elif current_status == Status.PENDING and requested == Status.HIDDEN:
+            validated_data['moderated_at'] = None
+
+        # hidden -> active (05-Q7): только если одобрено и без правок после модерации, иначе pending
+        elif current_status == Status.HIDDEN and requested == Status.ACTIVE and instance.moderated_at is None:
+            validated_data['status'] = Status.PENDING
             validated_data['rejection_reason'] = ''
 
         # 10.23 (F4): на модерацию уходит только объявление владельца с подтверждённым телефоном

@@ -16,6 +16,8 @@ class Notification(models.Model):
         NEW_LEAD = 'new_lead', 'Нова заявка брокеру'
         LEAD_UNDELIVERED = 'lead_undelivered', 'Заявку не доставлено брокеру'
         CONTACT_ANOMALY = 'contact_anomaly', 'Масовий перегляд телефонів'
+        LISTING_EXPIRES_TODAY = 'listing_expires_today', 'Оголошення закінчується сьогодні'
+        LISTING_EXPIRED = 'listing_expired', 'Оголошення знято з каталогу'
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

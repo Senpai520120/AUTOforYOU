@@ -134,6 +134,34 @@ validate_telegram_channel = RegexValidator(
 )
 
 
+class BlockedSource(models.TextChoices):
+    """4.3a (G1.3): кто заблокировал объявление; от источника зависит, кто и когда может снять блокировку."""
+    MODERATOR = 'moderator', 'Модератор'
+    REPORT = 'report', 'Скарга'
+    USER_BAN = 'user_ban', 'Блокування користувача'
+
+
+class SoldChannel(models.TextChoices):
+    ON_SITE = 'on_site', 'На сайті'
+    OFF_SITE = 'off_site', 'Поза сайтом'
+
+
+class SoldWhereOption(models.Model):
+    """4.3a (G4.3): вариант опроса «Де продали?»; правится в админке, удаление использованного запрещено (PROTECT)."""
+    code = models.SlugField(max_length=50, unique=True, verbose_name='Код')
+    title = models.CharField(max_length=100, verbose_name='Підпис')
+    sort_order = models.PositiveSmallIntegerField(default=0, verbose_name='Порядок')
+    is_active = models.BooleanField(default=True, verbose_name='Активний')
+
+    class Meta:
+        verbose_name = 'Варіант опитування "Де продали?"'
+        verbose_name_plural = 'Варіанти опитування "Де продали?"'
+        ordering = ['sort_order', 'pk']
+
+    def __str__(self):
+        return self.title
+
+
 class LocalListing(models.Model):
     class FuelType(models.TextChoices):
         PETROL = 'petrol', 'Бензин'
@@ -181,6 +209,9 @@ class LocalListing(models.Model):
         EXPIRED = 'expired', 'Закінчилося'
         SOLD = 'sold', 'Продано'
         HIDDEN = 'hidden', 'Приховане'
+        # 4.3a: blocked - блокировка модератором/баном (снимает только модератор), deleted - мягкое удаление владельцем.
+        BLOCKED = 'blocked', 'Заблоковано'
+        DELETED = 'deleted', 'Видалено'
 
     class SellerType(models.TextChoices):
         PRIVATE = 'private', 'Приватна особа'
@@ -246,6 +277,23 @@ class LocalListing(models.Model):
     # ── Термін дії ──
     expires_at = models.DateTimeField(null=True, blank=True, db_index=True, verbose_name='Дійсне до')
     expiry_warned = models.BooleanField(default=False, verbose_name='Попередження надіслано')
+    # 4.3a (G2.4): отдельный флаг напоминания «сегодня заканчивается».
+    expiry_final_warned = models.BooleanField(default=False, verbose_name='Нагадування в день завершення надіслано')
+    # 4.3a (Q9): сколько раз владелец продлил бесплатно (статистика; лимит - LISTING_FREE_RENEWALS).
+    free_renewals_used = models.PositiveIntegerField(default=0, verbose_name='Безкоштовних продовжень')
+    # ── Блокування (4.3a, G1.3) ──
+    blocked_reason = models.CharField(max_length=500, blank=True, verbose_name='Причина блокування')
+    blocked_at = models.DateTimeField(null=True, blank=True, verbose_name='Заблоковано')
+    blocked_source = models.CharField(
+        max_length=20, choices=BlockedSource.choices, blank=True, verbose_name='Джерело блокування')
+    status_before_block = models.CharField(max_length=20, blank=True, verbose_name='Статус до блокування')
+    # ── Продано (4.3a, F6/G4.3) ──
+    sold_at = models.DateTimeField(null=True, blank=True, verbose_name='Продано')
+    sold_channel = models.CharField(max_length=20, choices=SoldChannel.choices, blank=True, verbose_name='Де продано')
+    sold_where = models.ForeignKey(
+        SoldWhereOption, on_delete=models.PROTECT, null=True, blank=True, related_name='listings',
+        verbose_name='Опитування "Де продали?"',
+    )
     # ── Платне просування ──
     promoted_until = models.DateTimeField(null=True, blank=True, db_index=True, verbose_name='ТОП до')
     bumped_at = models.DateTimeField(null=True, blank=True, verbose_name='Піднято')
@@ -289,8 +337,10 @@ class LocalListing(models.Model):
         super().clean_fields(exclude=exclude)
 
     def save(self, *args, **kwargs):
-        if not self.pk and self.expires_at is None:
-            days = getattr(settings, 'LOCAL_LISTING_EXPIRY_DAYS', 30)
+        # 4.3a (20-G2): срок идёт от одобрения (approve_listing); сразу ставится только объявлению, внесённому
+        # как active (staff/seed), - иначе оно не имело бы срока вовсе.
+        if not self.pk and self.expires_at is None and self.status == self.Status.ACTIVE:
+            days = getattr(settings, 'LOCAL_LISTING_EXPIRY_DAYS', 60)
             self.expires_at = timezone.now() + timedelta(days=days)
         update_fields = kwargs.get('update_fields')
         if update_fields is None or {'price', 'currency'} & set(update_fields):

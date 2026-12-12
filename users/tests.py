@@ -1610,7 +1610,7 @@ class TestUserBlock(CleanCacheTestCase):
         self.assertEqual(block.reason, 'Спам')
         self.assertEqual(block.blocked_by, self.admin)
         self.assertEqual(UserBlock.objects.get(user=self.victim, unblocked_at__isnull=True), block)
-        for listing, expected in ((active, 'hidden'), (pending, 'hidden'), (sold, 'sold')):
+        for listing, expected in ((active, 'blocked'), (pending, 'blocked'), (sold, 'sold')):
             listing.refresh_from_db()
             self.assertEqual(listing.status, expected)
         row = AuditLog.objects.get(action=AuditAction.USER_BLOCK)
@@ -1657,10 +1657,12 @@ class TestUserBlock(CleanCacheTestCase):
         with self.assertRaises(IntegrityError), transaction.atomic():
             UserBlock.objects.create(user=self.victim, reason='')
 
-    def test_unblock_closes_block_logs_and_keeps_listings_hidden(self):
+    def test_unblock_closes_block_logs_and_restores_ban_blocked_listings(self):
+        from django.utils import timezone as django_timezone
+
         from audit.models import AuditAction, AuditLog
         from users.services import unblock_user
-        listing = make_local_listing(self.victim, status=self.LL.Status.ACTIVE)
+        listing = make_local_listing(self.victim, status=self.LL.Status.ACTIVE, moderated_at=django_timezone.now())  # approved
         block = self._block()
         self.assertTrue(unblock_user(self.victim, self.admin, 'Помилка модератора'))
         block.refresh_from_db()
@@ -1671,7 +1673,7 @@ class TestUserBlock(CleanCacheTestCase):
         self.assertEqual(block.unblock_reason, 'Помилка модератора')
         self.assertFalse(self.victim.is_banned)
         self.assertTrue(self.victim.is_active)
-        self.assertEqual(listing.status, 'hidden')
+        self.assertEqual(listing.status, 'active')  # 4.3a: блокировка бана снимается вместе с баном
         self.assertEqual(AuditLog.objects.get(action=AuditAction.USER_UNBLOCK).reason, 'Помилка модератора')
         # история сохраняется, новая блокировка возможна
         self.assertIsNotNone(self._block('Знову'))

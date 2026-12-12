@@ -16,6 +16,7 @@ from django.db.models import (
 from django.db.models.functions import Coalesce
 from django.http import Http404
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import generics, permissions, serializers, status
@@ -44,7 +45,7 @@ from users.display import public_display_name
 from users.permissions import IsEmailVerified
 
 from .filters import LocalListingFilter
-from .models import City, LocalListing, LocalListingImage, PromotionTariff, Region
+from .models import City, LocalListing, LocalListingImage, PromotionTariff, Region, SoldWhereOption
 from .permissions import POSTING_CLOSED_DETAIL, CanPostLocalListing, PhoneVerifiedForPosting, posting_allowed
 from .phone import effective_contact_phone
 from .serializers import (
@@ -58,8 +59,17 @@ from .serializers import (
     LocalListingUpdateSerializer,
     PromotionTariffSerializer,
     RegionSerializer,
+    SoldWhereOptionSerializer,
 )
-from .services import min_photos, record_contact_view
+from .services import (
+    BLOCKED_BY_MODERATOR_TEXT,
+    ListingActionError,
+    min_photos,
+    record_contact_view,
+    renew_listing_free,
+    send_back_to_moderation,
+    soft_delete_listing,
+)
 from .throttles import (
     ContactDailyThrottle,
     GuestAnonThrottle,
@@ -115,9 +125,11 @@ def _seller_stats_annotations():
     }
 
 
-def _base_queryset():
+def _base_queryset(include_deleted=False):
+    """Базовая выборка; мягко удалённые (05-S5) исключены, кроме запроса модератора (include_deleted)."""
+    qs = LocalListing.objects if include_deleted else LocalListing.objects.exclude(status=LocalListing.Status.DELETED)
     return (
-        LocalListing.objects
+        qs
         .select_related('owner', 'region', 'city')
         .prefetch_related('images')
         .annotate(**_seller_stats_annotations())
@@ -183,7 +195,10 @@ class LocalListingListCreateView(generics.ListCreateAPIView):
         return LocalListingListSerializer
 
     def get_queryset(self):
-        return _base_queryset().filter(status=LocalListing.Status.ACTIVE)
+        # 05-Q13: срок мог выйти до ночного expire_listings; без срока (staff-вставка) остаётся в каталоге
+        return _base_queryset().filter(status=LocalListing.Status.ACTIVE).filter(
+            Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now()),
+        )
 
     def perform_create(self, serializer):
         serializer.save()
@@ -215,23 +230,32 @@ class LocalListingDetailView(generics.RetrieveUpdateDestroyAPIView):
         Власнику свої оголошення потрібні в будь-якому статусі — інакше він
         не зможе відредагувати те, що відхилила модерація.
         """
-        qs = _base_queryset()
         user = self.request.user
+        # sold публичен (страница «Продано», F6); blocked/deleted/pending и т.д. - только владельцу, а deleted - только staff
+        public = Q(status__in=[LocalListing.Status.ACTIVE, LocalListing.Status.SOLD])
         if not user.is_authenticated:
-            return qs.filter(status=LocalListing.Status.ACTIVE)
+            return _base_queryset().filter(public)
         if user.has_perm('local_listings.moderate_locallisting'):
-            return qs
-        return qs.filter(Q(status=LocalListing.Status.ACTIVE) | Q(owner=user))
+            return _base_queryset(include_deleted=True)
+        return _base_queryset().filter(public | Q(owner=user))
 
     def check_object_permissions(self, request, obj):
         super().check_object_permissions(request, obj)
         if request.method not in permissions.SAFE_METHODS:
-            if obj.owner != request.user and not request.user.has_perm('local_listings.moderate_locallisting'):
+            is_moderator = request.user.has_perm('local_listings.moderate_locallisting')
+            if obj.owner != request.user and not is_moderator:
                 self.permission_denied(
                     request,
                     message='Тільки власник може редагувати оголошення.',
                     code=403,
                 )
+            if obj.status == LocalListing.Status.BLOCKED and not is_moderator:
+                # G1.3: заблокированное модератором владелец не правит и не удаляет
+                self.permission_denied(request, message=BLOCKED_BY_MODERATOR_TEXT, code=403)
+
+    def perform_destroy(self, instance):
+        # 05-S5: DELETE - мягкое удаление; сделки, отзывы, жалобы, диалоги и платежи остаются
+        soft_delete_listing(instance)
 
 
 @extend_schema(
@@ -244,7 +268,7 @@ class MyListingsView(generics.ListAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        return _base_queryset().filter(owner=self.request.user).order_by('-created_at')
+        return _base_queryset().filter(owner=self.request.user).order_by('-created_at')  # deleted не показываются
 
 
 @extend_schema(
@@ -260,7 +284,7 @@ class MyListingDetailView(generics.RetrieveAPIView):
     def get_queryset(self):
         user = self.request.user
         if user.has_perm('local_listings.moderate_locallisting'):
-            return _base_queryset()
+            return _base_queryset(include_deleted=True)
         return _base_queryset().filter(owner=user)
 
 
@@ -405,9 +429,17 @@ class CityListView(generics.ListAPIView):
 # ─── Фото оголошень ───────────────────────────────────────────────────────────
 
 def _get_owned_listing(pk, user):
-    listing = get_object_or_404(LocalListing, pk=pk)
-    if listing.owner != user and not user.has_perm('local_listings.moderate_locallisting'):
+    is_moderator = user.has_perm('local_listings.moderate_locallisting')
+    queryset = LocalListing.objects.all() if is_moderator else LocalListing.objects.exclude(
+        status=LocalListing.Status.DELETED)
+    listing = get_object_or_404(queryset, pk=pk)
+    if listing.owner != user and not is_moderator:
         return None, Response({'detail': 'Тільки власник може керувати фото.'}, status=status.HTTP_403_FORBIDDEN)
+    if listing.status == LocalListing.Status.BLOCKED and not is_moderator:
+        return None, Response({'detail': BLOCKED_BY_MODERATOR_TEXT}, status=status.HTTP_403_FORBIDDEN)
+    if listing.status == LocalListing.Status.SOLD and not is_moderator:
+        # публичная страница «Продано»: фото не меняются (иначе подмена после одобрения)
+        return None, Response({'detail': 'Фото проданого оголошення не змінюються.'}, status=status.HTTP_400_BAD_REQUEST)
     return listing, None
 
 
@@ -476,6 +508,7 @@ class LocalListingImageUploadView(APIView):
                         f.storage.delete(f.name)
             raise
 
+        send_back_to_moderation(listing)  # 05-S9/B2: новые фото в опубликованном объявлении - на повторную модерацию
         return Response(
             LocalListingImageSerializer(created, many=True).data,
             status=status.HTTP_201_CREATED,
@@ -515,6 +548,7 @@ class LocalListingImageDetailView(APIView):
             if remaining:
                 remaining.is_primary = True
                 remaining.save(update_fields=['is_primary'])
+        send_back_to_moderation(listing)  # B2: удаление фото тоже меняет опубликованное
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     def patch(self, request, pk, img_id):
@@ -522,9 +556,11 @@ class LocalListingImageDetailView(APIView):
         listing, img, err = self._get(pk, img_id, request.user)
         if err:
             return err
-        LocalListingImage.objects.filter(listing=listing, is_primary=True).update(is_primary=False)
-        img.is_primary = True
-        img.save(update_fields=['is_primary'])
+        if not img.is_primary:  # смена главного фото = изменение витрины (B2)
+            LocalListingImage.objects.filter(listing=listing, is_primary=True).update(is_primary=False)
+            img.is_primary = True
+            img.save(update_fields=['is_primary'])
+            send_back_to_moderation(listing)
         return Response(LocalListingImageSerializer(img).data)
 
 
@@ -694,7 +730,7 @@ class PromotionTariffListView(generics.ListAPIView):
     tags=['local'],
     summary='Замовити просування оголошення (LiqPay SANDBOX)',
     description=(
-        'Тільки власник оголошення (чуже - 404). ТОП/підняття - лише для активних, продовження - для активних і завершених (409 інакше). Body: `{"tariff": "<code>"}`. '
+        'Тільки власник оголошення (чуже - 404). ТОП/підняття - лише для активних (400 інакше); платного продовження немає. Body: `{"tariff": "<code>"}`. '
         'Повертає LiqPay checkout_url і form_data. '
         'Оплата в ТЕСТОВОМУ режимі (LIQPAY_SANDBOX=true).'
     ),
@@ -713,15 +749,16 @@ class LocalListingPromoteView(APIView):
             return Response({'detail': "Поле tariff обов'язкове."}, status=status.HTTP_400_BAD_REQUEST)
 
         tariff = get_object_or_404(PromotionTariff, code=tariff_code, active=True)
-
-        # TOP/BUMP - только для опубликованного; RENEW - для активного и истёкшего.
-        allowed = {LocalListing.Status.ACTIVE}
         if tariff.type == PromotionTariff.TariffType.RENEW:
-            allowed.add(LocalListing.Status.EXPIRED)
-        if listing.status not in allowed:
+            raise Http404  # Q9: продление бесплатное; платного тарифа нет, даже если его включили в админке
+
+        # 05-Q5 / B10: TOP и BUMP - только для опубликованного; Payment не создаётся для pending/hidden/sold/... .
+        # Платного продления нет (Q9): тариф RENEW деактивирован миграцией, выше он даёт 404.
+        expired = listing.expires_at is not None and listing.expires_at <= timezone.now()
+        if listing.status != LocalListing.Status.ACTIVE or expired:
             return Response(
-                {'detail': 'Цей тариф не можна застосувати до оголошення в поточному статусі.'},
-                status=status.HTTP_409_CONFLICT,
+                {'detail': 'Просування доступне лише для активних оголошень'},
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
         order_id = f'promo-{listing.pk}-{tariff.code}-{uuid.uuid4().hex[:8]}'
@@ -765,3 +802,40 @@ class LocalListingPromoteView(APIView):
             },
             status=status.HTTP_201_CREATED,
         )
+
+
+# ─── Продление и опрос «Де продали?» (4.3a) ───────────────────────────────────
+
+@extend_schema(
+    tags=['local'],
+    summary='Безкоштовно продовжити оголошення',
+    description=(
+        'Тільки власник (чуже - 404). Дозволено для завершених (`expired`, «Відновити») та для активних/прихованих, '
+        'у яких до кінця строку не більше порога нагадування. Ліміт - `LISTING_FREE_RENEWALS` (0 = без ліміту): '
+        'вичерпано - 400. Заблоковане модератором - 403.'
+    ),
+    request=None,
+    responses=LocalListingOwnerSerializer,
+)
+class LocalListingRenewView(APIView):
+    permission_classes = [permissions.IsAuthenticated, CanPostLocalListing]
+
+    def post(self, request, pk):
+        # чужое, несуществующее и мягко удалённое неразличимы (404)
+        listing = get_object_or_404(_base_queryset(), pk=pk, owner=request.user)
+        try:
+            renew_listing_free(listing)
+        except ListingActionError as exc:
+            return Response({'detail': exc.detail}, status=exc.status_code)
+        listing = get_object_or_404(_base_queryset(), pk=pk)
+        return Response(LocalListingOwnerSerializer(listing, context={'request': request}).data)
+
+
+@extend_schema(tags=['local'], summary='Варіанти опитування «Де продали?»')
+class SoldWhereOptionListView(generics.ListAPIView):
+    serializer_class = SoldWhereOptionSerializer
+    permission_classes = [permissions.AllowAny]
+    pagination_class = None
+
+    def get_queryset(self):
+        return SoldWhereOption.objects.filter(is_active=True).order_by('sort_order', 'pk')

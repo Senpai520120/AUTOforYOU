@@ -57,18 +57,28 @@ def confirm_deal(deal: Deal, buyer) -> Deal:
     """Buyer confirms the deal. Sets listing → sold."""
     if deal.buyer_id != buyer.pk:
         raise ValueError('Тільки покупець може підтвердити угоду.')
-    if deal.status != Deal.Status.PROPOSED:
+    locked = Deal.objects.select_for_update().get(pk=deal.pk)  # status is checked on the locked row, not on a stale object
+    if locked.status != Deal.Status.PROPOSED:
         raise ValueError('Угода не в статусі «Запропоновано».')
+
+    # 4.3a: статус объявления проверяется под блокировкой до любых изменений; заблокированное, удалённое,
+    # неодобренное объявление подтверждением сделки не публикуется.
+    from local_listings.models import LocalListing, SoldChannel
+    from local_listings.services import mark_sold
+    Status = LocalListing.Status
+    listing = LocalListing.objects.select_for_update().get(pk=deal.listing_id)
+    sellable = listing.status in (Status.ACTIVE, Status.EXPIRED, Status.SOLD) or (
+        listing.status == Status.HIDDEN and listing.moderated_at is not None)
+    if not sellable:
+        raise ValueError('Оголошення недоступне для продажу.')
 
     deal.status = Deal.Status.CONFIRMED
     deal.confirmed_at = timezone.now()
     deal.save(update_fields=['status', 'confirmed_at'])
 
-    # Mark listing as sold
-    from local_listings.models import LocalListing
-    LocalListing.objects.filter(pk=deal.listing_id).update(
-        status=LocalListing.Status.SOLD
-    )
+    if listing.status != Status.SOLD:
+        mark_sold(listing, SoldChannel.ON_SITE)
+        listing.save(update_fields=['status', 'sold_at', 'sold_channel'])
 
     _notify(deal.seller_id, 'deal_confirmed', {'listing': _listing_label(deal.listing)})
     return deal
@@ -79,7 +89,8 @@ def cancel_deal(deal: Deal, user) -> Deal:
     """Seller or buyer cancels the deal."""
     if user.pk not in (deal.seller_id, deal.buyer_id):
         raise ValueError('Тільки учасник угоди може її скасувати.')
-    if deal.status == Deal.Status.CONFIRMED:
+    locked = Deal.objects.select_for_update().get(pk=deal.pk)
+    if locked.status == Deal.Status.CONFIRMED:
         raise ValueError('Підтверджену угоду не можна скасувати.')
 
     deal.status = Deal.Status.CANCELLED

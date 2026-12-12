@@ -1,3 +1,4 @@
+import logging
 from datetime import timedelta
 
 from celery import shared_task
@@ -6,56 +7,68 @@ from django.utils import timezone
 from core.c2c import c2c_enabled
 from core.tasks import ResilientTask
 
+logger = logging.getLogger(__name__)
+
 
 # Пакетная задача: глобальный лимит 120/180 с (CELERY_TASK_SOFT_TIME_LIMIT) мал для большого объёма, поэтому свой лимит.
 @shared_task(soft_time_limit=900, time_limit=960)
 def warn_expiring_listings():
-    """За 3 дні до expires_at — попередження власнику (один раз, idempotent)."""
+    """Напоминания о сроке (Q9, G2.4): за N дней и в день окончания, по одному разу (idempotent).
+
+    N и «напоминать в день окончания» - настройки сайта (админка), значения по умолчанию из .env. Каналы: in-app и
+    Telegram через ``notify`` (тексты - ``NotificationTemplate``). Email-канал подключится вместе с 4.9.
+    Флаг ставится после уведомления; сбой на одном объявлении логируется без ПДн и не останавливает остальных.
+    """
     if not c2c_enabled():  # 6.7: раздел выключен - ни БД, ни писем
         return {'skipped': 'c2c_disabled'}
-    from integrations.tasks import send_notification
-    from notifications.models import Notification
-    from notifications.services import create_notification
+    from notifications.services import notify
 
     from .models import LocalListing
+    from .services import expiry_warn_days, remind_on_expiry_day
 
-    threshold = timezone.now() + timedelta(days=3)
-    qs = LocalListing.objects.filter(
-        status=LocalListing.Status.ACTIVE,
-        expires_at__lte=threshold,
-        expires_at__gt=timezone.now(),
-        expiry_warned=False,
-    )
-    count = 0
-    for listing in qs:
-        days_left = max(0, (listing.expires_at - timezone.now()).days)
-        create_notification(
-            user_id=listing.owner_id,
-            ntype=Notification.Type.LISTING_EXPIRING,
-            title=f'Оголошення «{listing.make} {listing.model}» завершується через {days_left} дн.',
-            text='Продовжте оголошення, щоб воно залишалось у каталозі.',
-            link='/me/local-listings',
-        )
-        send_notification.delay(
-            listing.owner_id,
-            f'⏰ Ваше оголошення {listing.make} {listing.model} {listing.year} '
-            f'завершується через {days_left} дн. Продовжте в кабінеті.',
-        )
-        listing.expiry_warned = True
-        listing.save(update_fields=['expiry_warned'])
-        count += 1
-    return f'warned={count}'
+    now = timezone.now()
+    today_start = timezone.localtime(now).replace(hour=0, minute=0, second=0, microsecond=0)
+    today_end = today_start + timedelta(days=1)
+    active = LocalListing.objects.filter(status=LocalListing.Status.ACTIVE, expires_at__gt=now)
+    counts = {'final': 0, 'warned': 0, 'errors': 0}
+
+    def _send(listing, code, flags):
+        context = {
+            'listing': f'{listing.make} {listing.model} {listing.year}',
+            'days': max(0, (listing.expires_at - now).days),
+        }
+        try:
+            notify(listing.owner_id, code, context, '/me/local-listings')
+            for flag in flags:
+                setattr(listing, flag, True)
+            listing.save(update_fields=list(flags))
+            return True
+        except Exception:
+            logger.exception('listing expiry reminder failed: listing=%s code=%s', listing.pk, code)
+            counts['errors'] += 1
+            return False
+
+    if remind_on_expiry_day():
+        for listing in active.filter(expires_at__lt=today_end, expiry_final_warned=False):
+            # день окончания закрывает и обычное предупреждение: двух сообщений в один день не шлём
+            if _send(listing, 'listing_expires_today', ('expiry_final_warned', 'expiry_warned')):
+                counts['final'] += 1
+
+    warn_days = expiry_warn_days()
+    if warn_days > 0:
+        for listing in active.filter(expires_at__lte=now + timedelta(days=warn_days), expiry_warned=False):
+            if _send(listing, 'listing_expiring', ('expiry_warned',)):
+                counts['warned'] += 1
+    return f"final={counts['final']} warned={counts['warned']} errors={counts['errors']}"
 
 
 # Пакетная задача: глобальный лимит 120/180 с (CELERY_TASK_SOFT_TIME_LIMIT) мал для большого объёма, поэтому свой лимит.
 @shared_task(soft_time_limit=900, time_limit=960)
 def expire_listings():
-    """Переводить прострочені active-оголошення в expired (idempotent)."""
+    """Переводить прострочені active-оголошення в expired (idempotent). blocked, hidden, pending не трогает."""
     if not c2c_enabled():  # 6.7
         return {'skipped': 'c2c_disabled'}
-    from integrations.tasks import send_notification
-    from notifications.models import Notification
-    from notifications.services import create_notification
+    from notifications.services import notify
 
     from .models import LocalListing
 
@@ -76,18 +89,13 @@ def expire_listings():
         ).update(status=LocalListing.Status.EXPIRED)
         if updated != 1:
             continue
-        create_notification(
-            user_id=listing.owner_id,
-            ntype=Notification.Type.LISTING_EXPIRING,
-            title=f'Оголошення «{listing.make} {listing.model}» знято з каталогу',
-            text='Термін дії закінчився. Натисніть «Продовжити» для відновлення.',
-            link='/me/local-listings',
-        )
-        send_notification.delay(
-            listing.owner_id,
-            f'❌ Ваше оголошення {listing.make} {listing.model} {listing.year} '
-            f'знято з каталогу — термін закінчився. Продовжте в кабінеті.',
-        )
+        try:
+            notify(
+                listing.owner_id, 'listing_expired',
+                {'listing': f'{listing.make} {listing.model} {listing.year}', 'days': 0}, '/me/local-listings',
+            )
+        except Exception:
+            logger.exception('listing expired notification failed: listing=%s', listing.pk)
         count += 1
     return f'expired={count}'
 

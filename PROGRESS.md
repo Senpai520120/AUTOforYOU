@@ -6,6 +6,16 @@
 
 ---
 
+## Задача 4.3a: жизненный цикл объявлений, бэкенд (2026-12-12)
+
+- Статусы `blocked` (отдельно от `hidden`) и `deleted` (мягкое удаление), `Deal.listing`/`Report.listing` → `PROTECT`; срок идёт от одобрения (`approve_listing`), бесплатное продление `POST /local/listings/<pk>/renew/`, `GET /local/sold-where-options/`, опрос «Де продали?» (`SoldWhereOption`), `sold_at`/`sold_channel`/`sold_noindex` в detail, ремодерация active/expired/hidden и фото (B1, B2, B10, B11), `block_listing`/`unblock_listing` с аудитом и проверкой права в сервисе, бан пользователя → `blocked(user_ban)` с возвратом только своих, напоминания за N дней и в день окончания, RENEW деактивирован, статус в админке только для чтения.
+- Решения: пороги и noindex-срок — поля `SiteSettings` (пусто = значение из .env); срок по умолчанию 60 (решение владельца); `moderated_at` пуст ⇔ контент не одобрен (на этом держится `hidden → active`); owner не правит и не меняет фото у `blocked` (иначе после разблокировки вернулся бы неодобренный контент); каталог пропускает `expires_at IS NULL` (staff-вставка).
+- Не сделано (хвосты): email-канал напоминаний (`send_user_email` — 4.9, пока in-app + Telegram через шаблоны 4.7); `openapi.yaml` (нужен PostgreSQL); data-миграция «очистить `expires_at` у pending» намеренно пропущена (необратимо, функционально не нужна: срок перезаписывается при одобрении, pending в каталог не попадает); `sold_channel=on_site` в сервисе сделки — 4.6; кнопки блокировки в UI/жалобы — 4.5b; фронт и Playwright — 4.3b.
+- Ревью безопасности (2 раунда): 3 «критично» (sold + правка публиковала непроверенный текст, hidden→sold без модерации, `confirm_deal` продавал blocked/deleted) и 4 «важно» (скрытие по жалобе через `block_listing(source=report)`, data-миграция `0020_backfill_moderation_marks` — обнуление `moderated_at` у неодобренного и hidden→blocked для модераторских скрытий/бана, `_unblock` → ACTIVE только при `moderated_at`) исправлены; мелочи (промо истёкшего, избранное чужих скрытых, `select_for_update` сделки) тоже. Тесты `tests_lifecycle.py` + `tests_lifecycle_security.py`.
+- Проверки: backend 3662 — падают только 2 известных Windows-теста; полный e2e chromium 579 passed / 77 skipped. e2e `uploads.spec`/`photo-processing.spec` перенесены на pending-объявление Camry: правка фото active теперь отправляет на модерацию (B2) и ломала общий seed для `pii-leaks`.
+- Data-миграция 0020 меняет данные необратимо (reverse = noop) — разрешено оркестратором в автономном режиме: прод-данных нет, C2C-подача закрыта флагом. Владельцу: перед включением ВОЛНЫ-2 на сервере с данными сделать бэкап до `migrate`.
+- Хвосты → 4.3a-2/смежные: email-канал напоминаний (нет `send_user_email` из 4.9), `openapi.yaml` (нужен PostgreSQL), кнопки блокировки в админке и жалобы (4.5b), кэш `/local/[id]` revalidate 60 отдаёт снятое до минуты (10-Q18 → 4.3b).
+
 ## Задача 12.4: общий анонимный лимит SSR (2026-12-12)
 
 - Дефект подтверждён тестом: при `NUM_PROXIES=1` запросы SSR без XFF делят счётчик `anon` по `REMOTE_ADDR` контейнера фронта (429 на 61-м). Плюс найдено: DRF `UserRateThrottle` для анонима тоже ключует по IP (300/час) - исключение сделано в обоих default-классах.

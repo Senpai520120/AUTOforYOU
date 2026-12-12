@@ -137,7 +137,7 @@ class TestRouteClassification(TestCase):
 
     def test_c2c_route_count_matches_the_task(self):
         # 13 local (4.2: my-listings/<pk>/, config/) + 6 deals + 4 messages + 2 saved-searches + 2 payments.
-        self.assertEqual(len(_c2c_paths()), 29)  # +local/cities/ (8.2), +local/sellers/<id>/ (8.6)
+        self.assertEqual(len(_c2c_paths()), 31)  # +local/cities/ (8.2), +local/sellers/<id>/ (8.6), +renew/ and sold-where-options/ (4.3a)
 
 
 class TestClosedReasonUnit(SimpleTestCase):
@@ -373,7 +373,7 @@ class TestBackgroundTasks(TestCase):
     def test_warn_expiring_works_when_section_on(self):
         listing = make_local_listing(self.owner, expires_at=timezone.now() + timedelta(days=2))
         with override_settings(**SEEDING):
-            self.assertEqual(warn_expiring_listings(), 'warned=1')
+            self.assertEqual(warn_expiring_listings(), 'final=0 warned=1 errors=0')
         listing.refresh_from_db()
         self.assertTrue(listing.expiry_warned)
 

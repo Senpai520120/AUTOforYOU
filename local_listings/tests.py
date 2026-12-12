@@ -942,7 +942,7 @@ class TestPromoteEndpoint(APITestCase):
         region = _make_region('promo-обл')
         city = _make_city(region, 'promo-місто')
         self.listing = _make_listing(self.owner, region, city)
-        self.tariff = _make_tariff()
+        self.tariff = _make_tariff('promo_top', 'top', '99.00', 7)  # RENEW is not purchasable since 4.3a
         self.url = f'/api/v1/local/listings/{self.listing.pk}/promote/'
 
     def test_promote_creates_payment(self):
@@ -1017,26 +1017,24 @@ class TestPromoteEndpoint(APITestCase):
         self.client = auth_client(self.owner)
         return self.client.post(self.url, {'tariff': tariff.code}, format='json')
 
-    def test_promote_top_and_bump_only_for_active_409(self):
+    def test_promote_top_and_bump_only_for_active_400(self):
         top = _make_tariff('t_top', 'top', '99.00', 7)
         bump = _make_tariff('t_bump', 'bump', '29.00', 0)
         for status_ in ('draft', 'pending', 'rejected', 'expired', 'sold', 'hidden'):
             for tariff in (top, bump):
                 with self.subTest(status=status_, tariff=tariff.type):
-                    self.assertEqual(self._promote_with_status(status_, tariff).status_code, 409)
+                    self.assertEqual(self._promote_with_status(status_, tariff).status_code, 400)
         self.assertFalse(Payment.objects.exists())
 
     def test_promote_top_active_201(self):
         top = _make_tariff('t_top', 'top', '99.00', 7)
         self.assertEqual(self._promote_with_status('active', top).status_code, 201)
 
-    def test_promote_renew_active_and_expired_201(self):
-        for status_ in ('active', 'expired'):
+    def test_promote_renew_is_closed_for_every_status_404(self):
+        # 4.3a (Q9): платного продления нет, даже если тариф RENEW включён в админке
+        for status_ in ('active', 'expired', 'sold', 'pending'):
             with self.subTest(status=status_):
-                self.assertEqual(self._promote_with_status(status_, self.tariff).status_code, 201)
-
-    def test_promote_renew_sold_409(self):
-        self.assertEqual(self._promote_with_status('sold', self.tariff).status_code, 409)
+                self.assertEqual(self._promote_with_status(status_, _make_tariff()).status_code, 404)
         self.assertFalse(Payment.objects.exists())
 
     def test_promote_missing_tariff_400(self):
@@ -1123,7 +1121,8 @@ class TestCallbackAppliesTariff(APITestCase):
     def test_renew_revives_expired_listing(self):
         self.listing.status = LocalListing.Status.EXPIRED
         self.listing.expires_at = timezone.now() - timedelta(days=1)
-        self.listing.save(update_fields=['status', 'expires_at'])
+        self.listing.moderated_at = timezone.now() - timedelta(days=5)  # одобрено и не правилось (B1)
+        self.listing.save(update_fields=['status', 'expires_at', 'moderated_at'])
         tariff = _make_tariff('cb_renew2', 'renew', '49.00', 30)
         payment = self._create_payment(tariff)
         cb = self._make_callback(payment)
@@ -1143,13 +1142,13 @@ class TestCallbackAppliesTariff(APITestCase):
         self.listing.refresh_from_db()
         self.assertEqual(self.listing.status, LocalListing.Status.PENDING)
 
-    def test_renew_for_pending_listing_409(self):
+    def test_renew_for_pending_listing_404(self):
         self.listing.status = LocalListing.Status.PENDING
         self.listing.save(update_fields=['status'])
         tariff = _make_tariff('cb_renew4', 'renew', '49.00', 30)
         r = auth_client(self.owner).post(
             f'/api/v1/local/listings/{self.listing.pk}/promote/', {'tariff': tariff.code}, format='json')
-        self.assertEqual(r.status_code, 409)
+        self.assertEqual(r.status_code, 404)
 
     def test_duplicate_callback_idempotent(self):
         tariff = _make_tariff('cb_bump2', 'bump', '29.00', 0)
@@ -1426,7 +1425,7 @@ class TestCatalogQueryCount(APITestCase):
         # оцінка й лічильник угод, тобто найгірший випадок до правки.
         self.client = auth_client(self.owner)
 
-        with self.assertNumQueries(4):
+        with self.assertNumQueries(5):  # +1: SiteSettings (reminder threshold for can_renew), once per request
             resp = self.client.get('/api/v1/local/my-listings/')
             _ = resp.data
 
@@ -1535,7 +1534,7 @@ class TestModerationRaceWithBlock(APITestCase):
             approve_listing(stale, make_moderator())
             reject_listing(stale, make_moderator(), 'x')
         listing.refresh_from_db()
-        self.assertEqual(listing.status, LocalListing.Status.HIDDEN)
+        self.assertEqual(listing.status, LocalListing.Status.BLOCKED)
         notify.assert_not_called()
         self.assertFalse(AuditLog.objects.filter(
             action__in=[AuditAction.LISTING_APPROVE, AuditAction.LISTING_REJECT]).exists())

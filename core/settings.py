@@ -512,7 +512,15 @@ LOCAL_LISTING_MAX_ACTIVE = int(os.environ.get('LOCAL_LISTING_MAX_ACTIVE', '10'))
 LOCAL_LISTING_MAX_PHOTOS = int(os.environ.get('LOCAL_LISTING_MAX_PHOTOS', '15'))
 # Пусто — общий UPLOAD_IMAGE_MAX_SIZE_MB (задача 1.10).
 LOCAL_LISTING_PHOTO_MAX_SIZE_MB = int(os.environ.get('LOCAL_LISTING_PHOTO_MAX_SIZE_MB', '') or 0) or None
-LOCAL_LISTING_EXPIRY_DAYS = int(os.environ.get('LOCAL_LISTING_EXPIRY_DAYS', '30'))
+# 4.3a: срок жизни от одобрения модератором и срок бесплатного продления (одно значение, решение владельца: 60).
+LOCAL_LISTING_EXPIRY_DAYS = int(os.environ.get('LOCAL_LISTING_EXPIRY_DAYS', '60'))
+# Сколько раз можно продлить бесплатно (0 - без лимита).
+LISTING_FREE_RENEWALS = int(os.environ.get('LISTING_FREE_RENEWALS', '0'))
+# Значения по умолчанию для настроек сайта (админка «Налаштування сайту» их переопределяет):
+# за сколько дней до конца напоминать, напоминать ли в день окончания, через сколько дней после продажи noindex.
+LOCAL_LISTING_EXPIRY_WARN_DAYS = int(os.environ.get('LOCAL_LISTING_EXPIRY_WARN_DAYS', '3'))
+LISTING_EXPIRY_REMIND_ON_DAY = os.environ.get('LISTING_EXPIRY_REMIND_ON_DAY', 'true').strip().lower() in ('true', '1', 'yes')
+LOCAL_LISTING_SOLD_NOINDEX_DAYS = int(os.environ.get('LOCAL_LISTING_SOLD_NOINDEX_DAYS', '90'))
 # 8.5 (B5.1): длина описания; пост в канале (5.2) - до 4096 символов вместе с заголовком и ссылкой.
 LOCAL_LISTING_DESCRIPTION_MAX = int(os.environ.get('LOCAL_LISTING_DESCRIPTION_MAX', '3000'))  # ПРОВЕРИТЬ
 # 8.4: минимум фото для одобрения (0 - без минимума), максимальная сторона фото и миниатюры, px.
