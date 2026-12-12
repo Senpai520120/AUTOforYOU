@@ -14,6 +14,14 @@ updates:
     directory: "/frontend"
     schedule:
       interval: weekly
+    groups:
+      # Storybook packages peer-depend on the exact same major (PRs #114, #118 failed with ERESOLVE
+      # when bumped one by one), so they are updated together in one PR.
+      storybook:
+        patterns:
+          - "storybook"
+          - "@storybook/*"
+          - "eslint-plugin-storybook"
   # Dockerfile.backend, Dockerfile.frontend и образы в docker-compose*.yml (закреплены тегами).
   - package-ecosystem: docker
     directory: "/"
