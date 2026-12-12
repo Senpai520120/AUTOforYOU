@@ -18,6 +18,7 @@ import ScamWarningBanner from '@/components/trust/ScamWarningBanner';
 import { PHONE_BLOCK_ID, usePhoneReveal } from '@/lib/usePhoneReveal';
 import { useC2C } from '@/components/c2c/C2CProvider';
 import ListingCheckTips from '@/components/local/ListingCheckTips';
+import LocalListingCard from '@/components/local/LocalListingCard';
 import {
   CalendarDays, CarFront, ChevronRight, Cog, Fuel, Gauge, MapPin, Pencil, Phone, Settings2, ShieldCheck, Star,
 } from 'lucide-react';
@@ -44,7 +45,24 @@ const CONDITION_LABELS: Record<string, string> = {
   new: 'Новий', used: 'Вживаний', damaged: 'Пошкоджений',
 };
 
-export default function LocalListingDetail({ listing }: { listing: LocalListing }) {
+// 4.3 (10-Q8): status plate for the owner's own non-public listing; `sold` is public and shows the «Sold» page.
+const STATUS_NOTICE: Record<string, { title: string; text: string }> = {
+  pending: { title: 'На модерації', text: 'Воно з\'явиться в каталозі після перевірки модератором.' },
+  rejected: { title: 'Відхилено', text: 'Виправте його й надішліть знову.' },
+  hidden: { title: 'Приховано', text: 'Поверніть його в каталог у кабінеті («Показати знову»).' },
+  expired: { title: 'Термін дії закінчився', text: 'Продовжіть його безкоштовно в кабінеті.' },
+  blocked: { title: 'Заблоковано модератором', text: '' },
+};
+
+/** «Пригнати схоже зі США»: прості параметри авто в калькулятор (ті ж ключі, що читає app/calculator). */
+function similarCalcHref(l: LocalListing): string {
+  const p = new URLSearchParams({ year: String(l.year) });
+  if (l.engine_cc) p.set('engine_cc', String(l.engine_cc));
+  if (['petrol', 'diesel', 'electric', 'hybrid'].includes(l.fuel_type)) p.set('fuel_type', l.fuel_type);
+  return `/calculator?${p.toString()}`;
+}
+
+export default function LocalListingDetail({ listing, similar = [] }: { listing: LocalListing; similar?: LocalListing[] }) {
   const { user } = useAuth();
   // У «засіві» переписка, обране й скарги по C2C закриті (бекенд відповідає 404), кнопки ховаємо.
   const social = useC2C().social;
@@ -62,7 +80,7 @@ export default function LocalListingDetail({ listing }: { listing: LocalListing 
   const mainImg = failedSrcs.has(activeSrc) ? PLACEHOLDER_SVG : activeSrc;
   // SSR-HTML публичный и кэшируется (is_owner там всегда false), поэтому признак владельца
   // берём из авторизованного запроса на клиенте.
-  const [ownerFlag, setOwnerFlag] = useState(false);
+  const [ownerFlag, setOwnerFlag] = useState(Boolean(listing.is_owner));
   // 6.6: поки ознака власника не відома, панель не показуємо (власник не має витратити ліміт на свій номер).
   const [ownerResolved, setOwnerResolved] = useState(false);
   const isOwner = Boolean(user) && ownerFlag;
@@ -77,6 +95,9 @@ export default function LocalListingDetail({ listing }: { listing: LocalListing 
   }, [user, listing.id]);
 
   const price = Number(listing.price).toLocaleString('uk-UA');
+  const isActive = listing.status === 'active';
+  const isSold = listing.status === 'sold';
+  const notice = STATUS_NOTICE[listing.status];
 
   const specs = [
     { label: 'Рік', value: listing.year, Icon: CalendarDays },
@@ -97,7 +118,27 @@ export default function LocalListingDetail({ listing }: { listing: LocalListing 
         <span>{listing.make} {listing.model}</span>
       </div>
 
-      {social && (
+      {isSold && (
+        <div data-testid="sold-banner" role="status" className="mb-4 rounded-lg border border-link/40 bg-link/10 px-4 py-3 text-sm text-foreground">
+          <strong>Продано.</strong> Це оголошення вже неактуальне: контакти продавця приховано.
+        </div>
+      )}
+      {notice && (
+        <div data-testid="status-notice" role="status" className="mb-4 rounded-lg border border-warning bg-warning/15 px-4 py-3 text-sm text-foreground">
+          {listing.is_owner ? (
+            <>
+              <strong>{notice.title}.</strong> Оголошення бачите лише ви. {notice.text}
+              {listing.status === 'rejected' && listing.rejection_reason && <> Причина: {listing.rejection_reason}</>}
+              {listing.status === 'blocked' && listing.blocked_reason && <> Причина: {listing.blocked_reason}</>}
+            </>
+          ) : (
+            // Not the owner, yet the API returned it: a moderator preview.
+            <><strong>Перегляд модератора:</strong> статус «{notice.title}».</>
+          )}
+        </div>
+      )}
+
+      {social && (isActive || isSold) && (
         <div className="flex justify-end mb-2">
           <HeartButton listingType="local" listingId={listing.id} />
         </div>
@@ -199,7 +240,8 @@ export default function LocalListingDetail({ listing }: { listing: LocalListing 
               </div>
             )}
             <SellerBlock listing={listing} />
-            {!isOwner && <ScamWarningBanner className="mt-3" />}
+            {!isOwner && isActive && <ScamWarningBanner className="mt-3" />}
+            {isActive && (
             <div className="mt-3" id={PHONE_BLOCK_ID}>
               {phone ? (
                 <Button asChild size="lg" className="w-full bg-success text-success-foreground text-base font-semibold hover:bg-success/90">
@@ -223,15 +265,16 @@ export default function LocalListingDetail({ listing }: { listing: LocalListing 
               )}
               {phoneError && <p role="alert" className="mt-1 text-xs text-destructive">{phoneError}</p>}
             </div>
+            )}
           </Card>
 
-          {social && !isOwner && listing.status === 'active' && (
+          {social && !isOwner && isActive && (
             <div className="mt-3" id={WRITE_BLOCK_ID}>
               <WriteSellerButton listingType="local" listingId={listing.id} />
             </div>
           )}
 
-          {social && isOwner && (
+          {social && isOwner && ['active', 'pending', 'rejected', 'hidden'].includes(listing.status) && (
             <div className="mt-3 flex gap-2">
               <Button asChild variant="outline" className="flex-1 border-primary font-semibold text-primary hover:bg-primary/5 hover:text-primary">
                 <Link href={`/local/${listing.id}/edit`}>
@@ -242,7 +285,7 @@ export default function LocalListingDetail({ listing }: { listing: LocalListing 
             </div>
           )}
 
-          {social && !isOwner && (
+          {social && !isOwner && isActive && (
             <div className="mt-3 flex justify-end">
               <ReportButton listingId={listing.id} />
             </div>
@@ -259,7 +302,27 @@ export default function LocalListingDetail({ listing }: { listing: LocalListing 
         </div>
       )}
 
-      <ListingCheckTips />
+      {isActive && <ListingCheckTips />}
+
+      {isSold && (
+        <section className="mt-8" aria-labelledby="similar-heading">
+          <h2 id="similar-heading" className="mb-3 text-lg font-bold text-foreground">Схожі оголошення</h2>
+          {similar.length > 0 ? (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" data-testid="similar-listings">
+              {similar.map(l => <LocalListingCard key={l.id} listing={l} />)}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">Схожих оголошень поки немає.</p>
+          )}
+          <Link
+            href={similarCalcHref(listing)}
+            className="mt-4 inline-flex min-h-11 items-center text-link underline underline-offset-4 hover:text-link/80"
+            data-testid="sold-calc-link"
+          >
+            Пригнати схоже зі США
+          </Link>
+        </section>
+      )}
 
       {listing.status === 'active' && !isOwner && (!user || ownerResolved) && (
         <MobileActionBar

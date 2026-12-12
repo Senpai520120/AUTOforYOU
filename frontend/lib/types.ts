@@ -253,7 +253,7 @@ export type LocalFuelType = 'petrol' | 'diesel' | 'electric' | 'hybrid' | 'gas';
 export type LocalTransmission = 'auto' | 'manual' | 'cvt' | 'robot';
 export type LocalBodyType = 'sedan' | 'suv' | 'hatchback' | 'wagon' | 'coupe' | 'minivan' | 'pickup' | 'convertible' | 'other';
 export type LocalCondition = 'new' | 'used' | 'damaged';
-export type LocalStatus = 'draft' | 'active' | 'pending' | 'rejected' | 'expired' | 'sold' | 'hidden';
+export type LocalStatus = 'draft' | 'active' | 'pending' | 'rejected' | 'expired' | 'sold' | 'hidden' | 'blocked' | 'deleted';
 export type LocalCurrency = 'UAH' | 'USD' | 'EUR';
 export type LocalPriceType = 'fixed' | 'negotiable';
 export type LocalSellerType = 'private' | 'dealer';
@@ -311,6 +311,14 @@ export interface LocalListing {
   is_owner?: boolean;
   contact_phone: string | null;
   rejection_reason: string | null;
+  /** 4.3: причина блокування — лише власнику й модератору. */
+  blocked_reason?: string | null;
+  /** 4.3: дата продажу і ознака noindex для сторінки «Продано» (після LOCAL_LISTING_SOLD_NOINDEX_DAYS). */
+  sold_at?: string | null;
+  sold_channel?: '' | 'on_site' | 'off_site';
+  sold_noindex?: boolean;
+  /** 4.3: лише в кабінеті власника — чи показувати «Продовжити»/«Відновити». */
+  can_renew?: boolean;
   images: LocalListingImage[];
   /** 8.4: лише в кабінеті власника. */
   photos_count?: number;
@@ -330,6 +338,13 @@ export interface LocalListing {
   seller_active_listings_count?: number;
   created_at: string;
   updated_at: string;
+}
+
+/** 4.3: варіант опитування «Де продали?» (редагується в адмінці). */
+export interface SoldWhereOption {
+  id: number;
+  code: string;
+  title: string;
 }
 
 export interface PromotionTariff {

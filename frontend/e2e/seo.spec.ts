@@ -166,9 +166,27 @@ test.describe('SEO: sitemap.xml', () => {
 
   test('усі активні місцеві оголошення (усі сторінки API) є в sitemap, pending - немає', async ({ request, api }) => {
     test.skip(!c2c, 'C2C вимкнено: оголошень у sitemap немає');
+    // The sitemap caches the catalog for 600 s (app/sitemap.ts), and c2c-lifecycle.spec flips the
+    // statuses of the `lifecycle` user's listings on purpose, so those are left out of the comparison.
+    // The rest is read right before and right after the sitemap: everything active at both moments
+    // must be in the map, and nothing that was active at neither moment may appear.
+    const lifecycle = await api('lifecycle');
+    const mutated = new Set(
+      ((await (await lifecycle.get('/api/v1/local/my-listings/')).json()).results as { id: number }[])
+        .map((l) => `/local/${l.id}`),
+    );
+    expect(mutated.size).toBeGreaterThan(0);
+    const ids = async () => new Set(
+      (await allPages(request, '/api/v1/local/listings/')).map((l) => `/local/${l.id}`).filter((p) => !mutated.has(p)),
+    );
+    const before = await ids();
     const paths = sitemapPaths(await (await request.get('/sitemap.xml')).text());
-    const inMap = paths.filter((u) => /^\/local\/\d+$/.test(u)).sort();
-    expect(inMap).toEqual(localIds.map((id) => `/local/${id}`).sort());
+    const after = await ids();
+    const inMap = new Set(paths.filter((u) => /^\/local\/\d+$/.test(u) && !mutated.has(u)));
+    const stable = [...before].filter((p) => after.has(p));
+    expect(stable.length).toBeGreaterThan(0);
+    expect(stable.filter((p) => !inMap.has(p))).toEqual([]);
+    expect([...inMap].filter((p) => !before.has(p) && !after.has(p))).toEqual([]);
 
     const seller = await api('seller');
     const mine = await (await seller.get('/api/v1/local/my-listings/')).json();

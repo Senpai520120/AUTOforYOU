@@ -76,6 +76,7 @@ class Command(BaseCommand):
         with transaction.atomic():
             users = self._users(password)
             self._local_listings(users['seller'], users['dealer'])
+            self._lifecycle_listings(users['lifecycle'], users['buyer'])
             vehicles = self._listings(users['seller'])
             self._shipment(users['buyer'], vehicles['retail'])
             self._conversation(users['buyer'], users['seller'])
@@ -101,6 +102,8 @@ class Command(BaseCommand):
             'buyer': {'role': 'buyer', 'verified_phone': '+380670000002', 'phone_verified_at': timezone.now()},
             'seller': {'role': 'buyer', 'verified_phone': '+380670000001', 'phone_verified_at': timezone.now()},
             'dealer': {'role': 'dealer', 'is_verified_dealer': True},
+            # 4.3b: owner of the mutating lifecycle listings (e2e/c2c-lifecycle.spec.ts), keeps the seller's cabinet short
+            'lifecycle': {'role': 'buyer', 'verified_phone': '+380670000003', 'phone_verified_at': timezone.now()},
             'staff': {'role': 'buyer', 'is_staff': True},
             'broker': {'role': 'broker', 'is_staff': True},
             # самозваная роль admin без is_staff и без верификации: регресс 09-S2
@@ -203,6 +206,77 @@ class Command(BaseCommand):
                 img = LocalListingImage(listing=uah, is_primary=True)
                 img.image.save(f'e2e-{FIXTURE_PHOTOS[0]}', ContentFile(data), save=True)
         self._note('local_listings', created)
+
+    def _lifecycle_listings(self, seller, buyer):  # `seller` = the dedicated lifecycle user
+        """4.3b: own `[E2E] Lifecycle` listings, one per mutating scenario of e2e/c2c-lifecycle.spec.ts.
+
+        Each is consumed by exactly one test (hide, renew, sold, delete...), so the shared seed of other specs
+        is untouched. The e2e stack is rebuilt for each run (e2e-cleanup.sh), hence no reset logic.
+        """
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from deals.models import Deal
+        from local_listings.models import City, LocalListing, LocalListingImage, Region, SoldWhereOption
+
+        region = Region.objects.order_by('id').first()
+        city = City.objects.filter(region=region).order_by('id').first() if region else None
+        if not city:
+            raise CommandError('Нет регионов/городов: seed_regions не отработал.')
+        now = timezone.now()
+        Status = LocalListing.Status
+        spec = (
+            # model, status, extra fields
+            ('LcHide', Status.ACTIVE, {}),
+            ('LcHidden', Status.HIDDEN, {'expires_at': now + timedelta(days=30)}),
+            ('LcRenew', Status.EXPIRED, {'expires_at': now - timedelta(days=2)}),
+            ('LcSoldPoll', Status.ACTIVE, {}),
+            ('LcSoldSkip', Status.ACTIVE, {}),
+            ('LcSoldOpts', Status.ACTIVE, {}),
+            ('LcDelete', Status.ACTIVE, {}),
+            ('LcPending', Status.PENDING, {}),
+            ('LcBlocked', Status.BLOCKED, {
+                'blocked_reason': '[E2E] Підозра на шахрайство', 'blocked_at': now,
+                'status_before_block': 'active', 'blocked_source': 'moderator',
+                'expires_at': now - timedelta(days=1)}),
+            ('LcSoldFresh', Status.SOLD, {'sold_at': now - timedelta(days=1), 'sold_channel': 'off_site'}),
+            ('LcSoldOld', Status.SOLD, {'sold_at': now - timedelta(days=3650), 'sold_channel': 'off_site'}),
+            # Same make as LcSoldFresh: the «similar» block has something to show.
+            ('LcSimilar', Status.ACTIVE, {}),
+        )
+        made = {}
+        for model, status, extra in spec:
+            moderated = now if status in (Status.ACTIVE, Status.EXPIRED, Status.SOLD, Status.HIDDEN) else None
+            defaults = {
+                'seller_type': LocalListing.SellerType.PRIVATE, 'make': 'Lifecycle', 'model': model, 'year': 2019,
+                'mileage_km': 80000, 'engine_cc': 2000, 'fuel_type': 'petrol', 'transmission': 'auto',
+                'body_type': 'sedan', 'price': Decimal('8000'), 'currency': 'USD', 'region': region, 'city': city,
+                'status': status, 'agreed_to_rules': True, 'contact_phone': '+380671112299',
+                'moderated_at': moderated,
+                'expires_at': now + timedelta(days=30) if status == Status.ACTIVE else None,
+                **extra,
+            }
+            listing, created = LocalListing.objects.get_or_create(
+                owner=seller, description=f'{E2E_PREFIX} Lifecycle {model}', defaults=defaults)
+            if created:
+                data = self._photo_bytes(FIXTURE_PHOTOS[0])
+                if data:
+                    img = LocalListingImage(listing=listing, is_primary=True)
+                    img.image.save(f'e2e-lc-{model}.jpg', ContentFile(data), save=True)
+            made[model] = listing
+            self._note('local_listings', created)
+
+        # A deal on the listing that the test deletes: the deal must survive the soft delete (05-S5).
+        deal, created = Deal.objects.get_or_create(
+            listing=made['LcDelete'], buyer=buyer,
+            defaults={'seller': seller, 'status': Deal.Status.CONFIRMED, 'confirmed_at': now})
+        self._note('deals', created)
+
+        # Survey options: the migration seeds five active ones; a disabled one proves it is not offered.
+        _, created = SoldWhereOption.objects.get_or_create(
+            code='e2e_disabled', defaults={'title': '[E2E] Вимкнений варіант', 'sort_order': 9990, 'is_active': False})
+        self._note('sold_where_options', created)
 
     def _listings(self, seller):
         from listings.models import Listing
