@@ -8,6 +8,8 @@ import { isModuleEnabled, requireModule } from '@/lib/site-settings';
 import { listingSlug } from '@/lib/utils';
 import { INTERNAL_API_URL } from '@/lib/config.server';
 import { publicMedia } from '@/lib/server-api';
+import JsonLd from '@/components/seo/JsonLd';
+import { lotListingLd } from '@/lib/jsonld';
 
 const apiUrl = INTERNAL_API_URL;
 
@@ -66,5 +68,11 @@ export default async function ListingDetailPage({ params }: Props) {
   const canonical = listingSlug(listing);
   if (rawId !== canonical) permanentRedirect(`/listings/${canonical}`);
 
-  return <ListingDetail listing={listing} />;
+  const ld = lotListingLd(listing);
+  return (
+    <>
+      {ld && <JsonLd data={ld} />}
+      <ListingDetail listing={listing} />
+    </>
+  );
 }

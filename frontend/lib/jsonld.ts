@@ -1,11 +1,16 @@
 // Структуровані дані schema.org (задача 9.54): прив'язка чистого ядра (jsonld-core.ts) до налаштувань сайту.
-import type { SiteSettings } from '@/lib/types';
+import type { LandingDetail, Listing, LocalListing, SiteSettings } from '@/lib/types';
 import { SITE_NAME, SITE_URL } from '@/lib/site';
+import { listingSlug } from '@/lib/utils';
 import { ownerTitle, supportContact } from '@/lib/site-settings';
 import {
+  availabilityForLocal,
+  availabilityForLot,
   buildBreadcrumbLd,
+  buildCarLd,
   buildFaqLd,
   buildOrganizationLd,
+  buildVehicleOfferLd,
   buildWebsiteLd,
   type Crumb,
   type FaqEntry,
@@ -37,3 +42,56 @@ export const breadcrumbLd = (crumbs: Crumb[]): JsonLd => buildBreadcrumbLd(SITE_
 
 /** FAQPage для питань про модель; null — питань немає. */
 export const faqLd = (items: FaqEntry[]): JsonLd | null => buildFaqLd(items);
+
+/**
+ * Car + Offer for a private listing. null for any status except active/sold (no markup).
+ * No VIN (the public serializer has none) and no seller, phone, city or region.
+ */
+export function localListingLd(l: LocalListing): JsonLd | null {
+  return buildVehicleOfferLd({
+    url: `${SITE_URL}/local/${l.id}`,
+    make: l.make,
+    model: l.model,
+    year: l.year,
+    mileageKm: l.mileage_km,
+    engineCc: l.engine_cc,
+    fuelType: l.fuel_type,
+    images: l.images.map((i) => i.image),
+    price: l.price,
+    currency: l.currency,
+    availability: availabilityForLocal(l.status),
+  });
+}
+
+/**
+ * Car + Offer for a marketplace lot. The VIN is emitted only for retail lots: the API gives it
+ * to an anonymous visitor only there (vehicles/views.py). Lot number and photos are never emitted.
+ */
+export function lotListingLd(l: Listing): JsonLd | null {
+  const v = l.vehicle_detail;
+  return buildVehicleOfferLd({
+    url: `${SITE_URL}/listings/${listingSlug(l)}`,
+    make: v.make,
+    model: v.model,
+    year: v.year,
+    mileageKm: v.mileage_km,
+    engineCc: v.engine_cc,
+    fuelType: v.fuel_type,
+    vin: l.channel === 'retail' ? v.vin : null,
+    price: l.price,
+    currency: l.currency,
+    availability: availabilityForLot(l.status),
+  });
+}
+
+/** Car for a model landing: no Offer and no price (estimate on demo rates, see task 12.2). */
+export const landingCarLd = (p: LandingDetail): JsonLd =>
+  buildCarLd({
+    url: `${SITE_URL}/prigon/${p.slug}`,
+    make: p.make,
+    model: p.model,
+    year: p.year_from,
+    yearTo: p.year_to,
+    engineCc: p.engine_cc,
+    fuelType: p.fuel_type,
+  });

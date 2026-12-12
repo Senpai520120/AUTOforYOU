@@ -6,6 +6,8 @@ import { buildMetadata } from '@/lib/seo';
 import { isC2CEnabled } from '@/lib/c2c';
 import { INTERNAL_API_URL } from '@/lib/config.server';
 import { publicMedia } from '@/lib/server-api';
+import JsonLd from '@/components/seo/JsonLd';
+import { localListingLd } from '@/lib/jsonld';
 
 const API = INTERNAL_API_URL;
 
@@ -39,6 +41,13 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 export default async function LocalListingPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const listing = await getListing(id);
-  if (!listing) notFound();
-  return <LocalListingDetail listing={listing} />;
+  // Same gate as generateMetadata: only active/sold are public, and only with C2C enabled.
+  if (!listing || !['active', 'sold'].includes(listing.status) || !(await isC2CEnabled())) notFound();
+  const ld = localListingLd(listing);
+  return (
+    <>
+      {ld && <JsonLd data={ld} />}
+      <LocalListingDetail listing={listing} />
+    </>
+  );
 }

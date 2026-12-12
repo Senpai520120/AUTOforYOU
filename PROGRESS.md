@@ -6,6 +6,13 @@
 
 ---
 
+## Задача 12.1: JSON-LD `Car`/`Offer` (2026-12-12)
+
+- `frontend/lib/jsonld-core.ts`: `buildVehicleOfferLd`, `buildCarLd`, маппинг наличия (in_stock/active → InStock, sold → OutOfStock, in_transit → PreOrder), фильтр VIN (17 символов без I/O/Q); обёртки в `lib/jsonld.ts`; разметка на `/local/[id]`, `/listings/[id]`, `/prigon/[slug]`.
+- Решения (приняты в сессии, записаны в файле задачи): лендинг — `Car` без `Offer` и цены (цена расчёта → 12.2, демо-ставки до 2.19); VIN только у retail-лота и только валидный; ПДн продавца, город/регион, `lot_number`, фото лотов не выводятся; `/local/[id]` вне active/sold или при выключенном C2C — 404 (как `generateMetadata`).
+- Проверки: backend 3501 тест — падают только 2 известных Windows-теста `test_entrypoint_refuses_debug_*`; tsc и build чисты; `seo.spec` 65 passed / 7 skipped (тесты `/listings` пропущены: `LOTS_ENABLED=false` в ВОЛНЕ-1); мутации ядра ловятся. Ревью безопасности: критичных и важных нет.
+- Хвосты (мелочи ревью): e2e wholesale-404 брать лот через `dealer`, а не `seller`; в `e2e_seed` VIN retail-лота 16 символов — позитивная ветка VIN только в unit; sold → OutOfStock на странице не покрыт e2e. Для e2e установлен Chromium Playwright (не был установлен).
+
 ## Передача 2026-11-22
 
 - PR #73 слит в `main`; PR #74 (редизайн) слит в `roadmap-2-16b`, но не в `main` — нужен PR `roadmap-2-16b` → `main` (сливает владелец).

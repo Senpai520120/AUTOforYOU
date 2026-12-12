@@ -542,3 +542,172 @@ test.describe('SEO: /calculator - текст, canonical, noindex (9.54)', () => 
     await expect(page.getByTestId('how-link-prigon')).toHaveAttribute('href', '/prigon');
   });
 });
+
+// ─── JSON-LD Car + Offer (task 12.1) ─────────────────────────────────────────
+
+test.describe('JSON-LD Car/Offer: побудова без браузера (12.1)', () => {
+  const base = { url: 'https://example.test/x', make: 'Toyota', model: 'Camry', year: 2018, price: '9000.00', currency: 'USD' };
+  const VIN = '1HGCM82633A004352';
+
+  test('Offer: ціна рядком без float, валюта, availability для кожного статусу', async () => {
+    const { buildVehicleOfferLd, availabilityForLot, availabilityForLocal } = await import('../lib/jsonld-core');
+    const ld = buildVehicleOfferLd({ ...base, price: '12345.60', availability: 'InStock' })!;
+    expect(ld['@type']).toBe('Car');
+    expect(ld['@context']).toBe('https://schema.org');
+    expect(ld.offers).toEqual({
+      '@type': 'Offer', price: '12345.60', priceCurrency: 'USD',
+      availability: 'https://schema.org/InStock', url: 'https://example.test/x',
+    });
+    expect(availabilityForLot('in_stock')).toBe('InStock');
+    expect(availabilityForLot('in_transit')).toBe('PreOrder');
+    expect(availabilityForLot('sold')).toBe('OutOfStock');
+    expect(availabilityForLot('whatever')).toBeNull();
+    expect(availabilityForLocal('active')).toBe('InStock');
+    expect(availabilityForLocal('sold')).toBe('OutOfStock');
+    for (const s of ['draft', 'pending', 'rejected', 'expired', 'hidden']) expect(availabilityForLocal(s)).toBeNull();
+    const sold = buildVehicleOfferLd({ ...base, availability: availabilityForLocal('sold') })!;
+    expect((sold.offers as { availability: string }).availability).toBe('https://schema.org/OutOfStock');
+  });
+
+  test('без розмітки: невідомий статус, нечислова ціна, чужа валюта', async () => {
+    const { buildVehicleOfferLd } = await import('../lib/jsonld-core');
+    expect(buildVehicleOfferLd({ ...base, availability: null })).toBeNull();
+    expect(buildVehicleOfferLd({ ...base, price: '1e3', availability: 'InStock' })).toBeNull();
+    expect(buildVehicleOfferLd({ ...base, price: '', availability: 'InStock' })).toBeNull();
+    expect(buildVehicleOfferLd({ ...base, currency: 'XXX', availability: 'InStock' })).toBeNull();
+  });
+
+  test('пробіг KMT, об\'єм двигуна, порожні значення відсутні', async () => {
+    const { buildVehicleOfferLd } = await import('../lib/jsonld-core');
+    const ld = buildVehicleOfferLd({ ...base, availability: 'InStock', mileageKm: 120000, engineCc: 1600,
+      fuelType: ' ', images: ['', 'javascript:x', 'https://example.test/a.jpg'] })!;
+    expect(ld.mileageFromOdometer).toEqual({ '@type': 'QuantitativeValue', value: 120000, unitCode: 'KMT' });
+    expect(ld.vehicleModelDate).toBe('2018');
+    expect(ld.image).toEqual(['https://example.test/a.jpg']);
+    expect(ld).not.toHaveProperty('fuelType');
+    const bare = buildVehicleOfferLd({ ...base, year: null, availability: 'InStock' })!;
+    for (const k of ['mileageFromOdometer', 'vehicleEngine', 'image', 'vehicleModelDate', 'vehicleIdentificationNumber']) {
+      expect(bare).not.toHaveProperty(k);
+    }
+  });
+
+  test('VIN: лише валідні 17 символів (без I, O, Q), інакше ключа немає', async () => {
+    const { buildVehicleOfferLd } = await import('../lib/jsonld-core');
+    const make = (vin?: string | null) => buildVehicleOfferLd({ ...base, availability: 'InStock', vin })!;
+    expect(make(VIN)).toHaveProperty('vehicleIdentificationNumber', VIN);
+    for (const bad of ['E2ERETAIL0000001', '1HGCM82633A00435I', '1HGCM82633A0043520', '', null, undefined]) {
+      expect(make(bad as string | null | undefined)).not.toHaveProperty('vehicleIdentificationNumber');
+    }
+  });
+
+  test('лендинг: Car без Offer і без ціни; рік лише коли діапазон = один рік', async () => {
+    const { buildCarLd } = await import('../lib/jsonld-core');
+    const range = buildCarLd({ url: 'https://example.test/p', make: 'Tesla', model: 'Model 3', year: 2018, yearTo: 2022 });
+    expect(range['@type']).toBe('Car');
+    expect(range).not.toHaveProperty('offers');
+    expect(range).not.toHaveProperty('vehicleModelDate');
+    expect(JSON.stringify(range)).not.toMatch(/price|Offer/i);
+    expect(buildCarLd({ url: 'https://example.test/p', make: 'A', model: 'B', year: 2020, yearTo: 2020 }))
+      .toHaveProperty('vehicleModelDate', '2020');
+  });
+
+  test('опис із </script> екранується', async () => {
+    const { buildVehicleOfferLd, jsonLdString } = await import('../lib/jsonld-core');
+    const ld = buildVehicleOfferLd({ ...base, model: '</script><b>&', availability: 'InStock' })!;
+    const text = jsonLdString(ld);
+    for (const ch of ['<', '>', '&']) expect(text).not.toContain(ch);
+    expect(JSON.parse(text).model).toBe('</script><b>&');
+  });
+});
+
+test.describe('SEO: JSON-LD Car/Offer на сторінках (12.1)', () => {
+  test.use({ storageState: GUEST });
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(consentInit);
+  });
+  const cars = (b: Ld[]) => b.filter((x) => x['@type'] === 'Car');
+
+  test('/local/<id> активного: Car+Offer збігається з API, InStock, без VIN і ПДн', async ({ page, request }) => {
+    test.skip(!c2c || !localIds.length, 'C2C вимкнено або немає оголошень');
+    const id = localIds[0];
+    const api = await (await request.get(`/api/v1/local/listings/${id}/`)).json();
+    await page.goto(`/local/${id}`);
+    const blocks = await ldBlocks(page);
+    const [car] = cars(blocks);
+    expect(cars(blocks)).toHaveLength(1);
+    expect(noEmpty(car)).toBe(true);
+    const offer = car.offers as Record<string, unknown>;
+    expect(offer.price).toBe(api.price);
+    expect(offer.priceCurrency).toBe(api.currency);
+    expect(offer.availability).toBe('https://schema.org/InStock');
+    expect(car.vehicleModelDate).toBe(String(api.year));
+    expect((car.mileageFromOdometer as { value: number }).value).toBe(api.mileage_km);
+    expect(car).not.toHaveProperty('vehicleIdentificationNumber');
+    const text = JSON.stringify(blocks);
+    for (const secret of [api.owner_name, api.contact_phone, api.city_name, api.region_name, '+380671112233']) {
+      if (secret) expect(text).not.toContain(secret);
+    }
+    expect(text).not.toMatch(/seller|telephone|owner/i);
+  });
+
+  test('/local/<id>: pending і неіснуючий id - 404 без Car/Offer', async ({ page, api }) => {
+    test.skip(!c2c, 'C2C вимкнено');
+    const seller = await api('seller');
+    const body = await (await seller.get('/api/v1/local/my-listings/')).json();
+    const items: { id: number; make: string; model: string; status: string }[] = Array.isArray(body) ? body : body.results;
+    const pending = items.find((l) => l.status === 'pending');
+    expect(pending, 'e2e_seed: немає pending-оголошення').toBeTruthy();
+    for (const id of [pending!.id, 99999999]) {
+      const resp = await page.goto(`/local/${id}`);
+      expect(resp?.status()).toBe(404);
+      expect(cars(await ldBlocks(page))).toHaveLength(0);
+      expect(await page.locator('script[type="application/ld+json"]', { hasText: 'Offer' }).count()).toBe(0);
+    }
+  });
+
+  test('/listings/<slug> retail: Car+Offer, VIN лише валідний і збігається з API, lot_number немає', async ({ page, request }) => {
+    test.skip(!lots || !lotSlugs.length, 'модуль лотів вимкнено або немає лотів');
+    const { id, slug } = lotSlugs[0];
+    const api = await (await request.get(`/api/v1/listings/${id}/`)).json();
+    await page.goto(`/listings/${slug}`);
+    const blocks = await ldBlocks(page);
+    const [car] = cars(blocks);
+    expect(cars(blocks)).toHaveLength(1);
+    expect(noEmpty(car)).toBe(true);
+    const offer = car.offers as Record<string, unknown>;
+    expect(offer.price).toBe(api.price);
+    expect(offer.priceCurrency).toBe(api.currency);
+    expect(offer.availability).toBe(api.status === 'in_transit' ? 'https://schema.org/PreOrder' : 'https://schema.org/InStock');
+    const vin = api.vehicle_detail.vin as string;
+    if (/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) expect(car.vehicleIdentificationNumber).toBe(vin);
+    else expect(car).not.toHaveProperty('vehicleIdentificationNumber');
+    const text = JSON.stringify(blocks);
+    expect(text).not.toContain(api.vehicle_detail.lot_number);
+    expect(text).not.toMatch(/lot_number|seller/i);
+  });
+
+  test('/listings/<id> wholesale-лот у гостя - 404 без Car/Offer', async ({ page, api }) => {
+    test.skip(!lots, 'модуль лотів вимкнено');
+    const seller = await api('seller');
+    const res = await seller.get('/api/v1/listings/?channel=wholesale');
+    const body = await res.json();
+    const items: { id: number; channel?: string }[] = Array.isArray(body) ? body : body.results ?? [];
+    const wholesale = items.find((l) => l.channel === 'wholesale');
+    test.skip(!wholesale, 'у стеку немає wholesale-лота, видимого продавцю');
+    const resp = await page.goto(`/listings/${wholesale!.id}`);
+    expect(resp?.status()).toBe(404);
+    expect(cars(await ldBlocks(page))).toHaveLength(0);
+  });
+
+  test('/prigon/<slug>: Car без Offer і ціни, наявність не заявлено', async ({ page, request }) => {
+    const list = await (await request.get('/api/v1/landings/')).json();
+    const slug = (list.results ?? list)[0]?.slug as string | undefined;
+    test.skip(!slug, 'у стеку немає опублікованих сторінок моделей');
+    await page.goto(`/prigon/${slug}`);
+    const blocks = await ldBlocks(page);
+    expect(cars(blocks)).toHaveLength(1);
+    expect(noEmpty(cars(blocks)[0])).toBe(true);
+    const text = JSON.stringify(cars(blocks)[0]);
+    expect(text).not.toMatch(/Offer|price|availability|vehicleIdentificationNumber/);
+  });
+});

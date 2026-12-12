@@ -112,3 +112,121 @@ export function buildFaqLd(items: FaqEntry[]): JsonLd | null {
     })),
   };
 }
+
+// ─── Car / Offer (task 12.1) ─────────────────────────────────────────────────
+// Type choice: `Car` (a Vehicle subtype) because every listed item is a passenger car; the
+// `Offer` is nested under `offers`. Availability mapping (decided by owner, 2026-12):
+//   lot:   in_stock -> InStock, in_transit -> PreOrder, sold -> OutOfStock
+//   local: active -> InStock, sold -> OutOfStock; any other status -> no markup at all.
+// No personal data is accepted by these builders: there is simply no input field for seller,
+// phone, city, region or lot number.
+
+export type Availability = 'InStock' | 'OutOfStock' | 'PreOrder';
+
+const LOT_AVAILABILITY: Record<string, Availability> = {
+  in_stock: 'InStock',
+  in_transit: 'PreOrder',
+  sold: 'OutOfStock',
+};
+const LOCAL_AVAILABILITY: Record<string, Availability> = { active: 'InStock', sold: 'OutOfStock' };
+
+/** Availability for a marketplace lot; null for an unknown status (markup is not emitted). */
+export const availabilityForLot = (status: string): Availability | null => LOT_AVAILABILITY[status] ?? null;
+
+/** Availability for a private (local) listing; null for draft/pending/rejected/expired/hidden. */
+export const availabilityForLocal = (status: string): Availability | null => LOCAL_AVAILABILITY[status] ?? null;
+
+const VIN_RE = /^[A-HJ-NPR-Z0-9]{17}$/;
+const PRICE_RE = /^\d+(\.\d+)?$/;
+const CURRENCIES = ['USD', 'UAH', 'EUR'];
+
+export interface CarInput {
+  /** Absolute page URL. */
+  url: string;
+  make: string;
+  model: string;
+  /** Single model year. */
+  year?: number | null;
+  /** Odometer in kilometres (the API field is `mileage_km`; the unit is always KMT). */
+  mileageKm?: number | null;
+  engineCc?: number | null;
+  fuelType?: string | null;
+  /** Public image URLs only; non-http(s) values are dropped. */
+  images?: (string | null | undefined)[];
+  /**
+   * VIN. The caller decides whether it is public (retail lot, anonymous API response);
+   * the builder only drops values that are not a valid 17-character VIN.
+   */
+  vin?: string | null;
+}
+
+export interface VehicleOfferInput extends CarInput {
+  /** Decimal string from the API, passed through as is (no Number()/float arithmetic). */
+  price: string;
+  currency: string;
+  availability: Availability | null;
+}
+
+function carFields(i: CarInput): JsonLd {
+  const make = clean(i.make);
+  const model = clean(i.model);
+  const hasYear = typeof i.year === 'number' && Number.isInteger(i.year) && i.year > 0;
+  const hasMileage = typeof i.mileageKm === 'number' && Number.isFinite(i.mileageKm) && i.mileageKm >= 0;
+  const hasEngine = typeof i.engineCc === 'number' && Number.isFinite(i.engineCc) && i.engineCc > 0;
+  const fuel = clean(i.fuelType);
+  const vin = clean(i.vin).toUpperCase();
+  const images = (i.images ?? []).map(httpUrl).filter(Boolean);
+  return {
+    '@type': 'Car',
+    name: [make, model, hasYear ? String(i.year) : ''].filter(Boolean).join(' '),
+    url: i.url,
+    ...(make ? { brand: { '@type': 'Brand', name: make } } : {}),
+    ...(model ? { model } : {}),
+    ...(hasYear ? { vehicleModelDate: String(i.year) } : {}),
+    ...(hasMileage
+      ? { mileageFromOdometer: { '@type': 'QuantitativeValue', value: i.mileageKm, unitCode: 'KMT' } }
+      : {}),
+    ...(hasEngine
+      ? {
+          vehicleEngine: {
+            '@type': 'EngineSpecification',
+            engineDisplacement: { '@type': 'QuantitativeValue', value: i.engineCc, unitCode: 'CMQ' },
+          },
+        }
+      : {}),
+    ...(fuel ? { fuelType: fuel } : {}),
+    ...(images.length ? { image: images } : {}),
+    ...(VIN_RE.test(vin) ? { vehicleIdentificationNumber: vin } : {}),
+  };
+}
+
+/**
+ * Car with a nested Offer. Returns null (no markup) when availability is unknown, the price is
+ * not a plain Decimal string or the currency is not USD/UAH/EUR.
+ */
+export function buildVehicleOfferLd(i: VehicleOfferInput): JsonLd | null {
+  const price = clean(i.price);
+  const currency = clean(i.currency).toUpperCase();
+  if (!i.availability || !PRICE_RE.test(price) || !CURRENCIES.includes(currency)) return null;
+  return {
+    '@context': CONTEXT,
+    ...carFields(i),
+    offers: {
+      '@type': 'Offer',
+      price,
+      priceCurrency: currency,
+      availability: `https://schema.org/${i.availability}`,
+      url: i.url,
+    },
+  };
+}
+
+/**
+ * Car without Offer and without price: the model landing shows an estimate (demo rates until 2.19),
+ * not a vehicle for sale, so it must not be presented to agents as an offer (task 12.2 decides on price).
+ * Model year is emitted only when the range collapses to a single year.
+ */
+export function buildCarLd(i: CarInput & { yearTo?: number | null }): JsonLd {
+  const single = i.year != null && (i.yearTo == null || i.yearTo === i.year) ? i.year : null;
+  return { '@context': CONTEXT, ...carFields({ ...i, year: single }) };
+}
