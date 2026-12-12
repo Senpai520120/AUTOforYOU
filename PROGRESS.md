@@ -6,6 +6,16 @@
 
 ---
 
+## Задача 12.4: общий анонимный лимит SSR (2026-12-12)
+
+- Дефект подтверждён тестом: при `NUM_PROXIES=1` запросы SSR без XFF делят счётчик `anon` по `REMOTE_ADDR` контейнера фронта (429 на 61-м). Плюс найдено: DRF `UserRateThrottle` для анонима тоже ключует по IP (300/час) - исключение сделано в обоих default-классах.
+- `core/throttles.py`: `InternalSsrAnonRateThrottle`, `InternalSsrUserRateThrottle` (аноним с верным ключом не считается; залогиненный считается по user id), `hmac.compare_digest` по байтам, ключ < 32 символов исключения не даёт. `settings.INTERNAL_SSR_KEY` (в тестах обнулён), `launch_check`: пусто - предупреждение, < 32 - ошибка (значение в сообщения не попадает).
+- Frontend: `internalHeaders()` в `lib/config.server.ts` (server-only), добавлен ко всем fetch к `INTERNAL_API_URL`; заголовок уходит только если `INTERNAL_API_URL` задан. nginx: `proxy_set_header X-Internal-SSR-Key "";` в `proxy-common.conf`. Compose (frontend), шаблоны env, README, LAUNCH_CHECKLIST.
+- Тесты `core/tests_ssr_throttle.py` (30), мутации (compare, длина, user-ветка, nginx, классы в settings) красные. Backend core/pricing/users/content/landings 1199 OK; tsc и build чисты, ключа в `.next/static` нет.
+- Ревью безопасности: 2 «важно» исправлены — лимит страниц в nginx (`zone=pages`, `NGINX_PAGES_RATE`, дефолт 10r/s, burst 60, статика `/_next/static|image` и файлы по расширению не лимитируются; в e2e-стеке 1000r/s) и `LocalListingListCreateView` на `InternalSsr*`; мелочи: вырезание заголовка в `/healthz` (`server-redirect`) с тестом, WARNING в `launch_check` при внешнем `INTERNAL_API_URL`, `monitoring_views` определяет SSR по ключу. `tests_ssr_throttle` — 46 тестов.
+- Проверки: backend 3547 — падают только 2 известных Windows-теста `test_entrypoint_refuses_debug_*`; полный e2e chromium 579 passed / 77 skipped (nginx с новой зоной поднялся, SSR работает). Отдельного Playwright-теста на ключ нет (из браузера его не проверить — обход закрыт тестами Django и nginx-конфига).
+- Владельцу на проде: задать `INTERNAL_SSR_KEY` (≥32 символа, одинаковый у backend и frontend) — пункт в `LAUNCH_CHECKLIST`; при необходимости подстроить `NGINX_PAGES_RATE`. Локальный `.env.e2e` дополнен случайным тестовым ключом.
+
 ## Задача 12.1: JSON-LD `Car`/`Offer` (2026-12-12)
 
 - `frontend/lib/jsonld-core.ts`: `buildVehicleOfferLd`, `buildCarLd`, маппинг наличия (in_stock/active → InStock, sold → OutOfStock, in_transit → PreOrder), фильтр VIN (17 символов без I/O/Q); обёртки в `lib/jsonld.ts`; разметка на `/local/[id]`, `/listings/[id]`, `/prigon/[slug]`.

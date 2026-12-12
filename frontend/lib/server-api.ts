@@ -10,7 +10,7 @@
  * INTERNAL_API_URL задається в Docker (http://backend:8000).
  */
 import { cache } from 'react';
-import { INTERNAL_API_URL as apiUrl } from '@/lib/config.server';
+import { INTERNAL_API_URL as apiUrl, internalHeaders } from '@/lib/config.server';
 import { API_URL } from '@/lib/config';
 
 const INTERNAL_MEDIA = `${apiUrl}/media/`;
@@ -62,6 +62,7 @@ export const SERVER_FETCH_TIMEOUT_MS = 5000;
 const fetchJson = cache(async (path: string, revalidate: number): Promise<unknown> => {
   try {
     const res = await fetch(`${apiUrl}${path}`, {
+      headers: internalHeaders(),
       next: { revalidate },
       signal: AbortSignal.timeout(SERVER_FETCH_TIMEOUT_MS),
     });
@@ -100,7 +101,7 @@ export async function serverGetAuthed<T>(path: string): Promise<T | null> {
     // JWT — base64url і крапки; інше значення не підставляємо в заголовок.
     if (!access || !/^[\w.-]+$/.test(access)) return null;
     const res = await fetch(`${apiUrl}${path}`, {
-      headers: { Cookie: `${ACCESS_COOKIE}=${access}` },
+      headers: internalHeaders({ Cookie: `${ACCESS_COOKIE}=${access}` }),
       cache: 'no-store',
       signal: AbortSignal.timeout(SERVER_FETCH_TIMEOUT_MS),
     });

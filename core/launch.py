@@ -249,6 +249,34 @@ def check_phone_log_salt() -> list:
     return [Finding(OK, 'PHONE_LOG_IP_SALT: задано')]
 
 
+def check_internal_ssr_key() -> list:
+    """12.4: key of the Next.js server for the shared anonymous limit. Without it, all SSR traffic shares one counter.
+
+    Empty is a warning (public pages may return 429 under load), shorter than the minimum is an error (the exemption
+    is disabled and the value is weak). The value is never put into the message.
+    """
+    from core.throttles import MIN_INTERNAL_SSR_KEY_LENGTH
+    key = _value('INTERNAL_SSR_KEY', SETTINGS)
+    if settings.DEBUG:
+        return [Finding(INFO, 'INTERNAL_SSR_KEY: перевірка пропущена (DEBUG=true)')]
+    if not key:
+        return [Finding(WARNING, 'INTERNAL_SSR_KEY не задано: усі SSR-запити Next ділять один анонімний ліміт (429 '
+                                 'живим відвідувачам). Згенеруйте ключ, див. чек-лист')]
+    if len(key) < MIN_INTERNAL_SSR_KEY_LENGTH:
+        return [Finding(ERROR, f'INTERNAL_SSR_KEY коротший за {MIN_INTERNAL_SSR_KEY_LENGTH} символів: виключення з '
+                               'ліміту не діє. Згенеруйте довший ключ')]
+    findings = [Finding(OK, 'INTERNAL_SSR_KEY: задано')]
+    # The frontend sends the key only to INTERNAL_API_URL; a public address (https or a dotted host) would leak it.
+    internal_url = _value('INTERNAL_API_URL', ENV)
+    if internal_url:
+        parsed = urlparse(internal_url)
+        if parsed.scheme == 'https' or '.' in (parsed.hostname or ''):
+            findings.append(Finding(WARNING, 'INTERNAL_API_URL схожий на зовнішню адресу (https або хост із крапкою): '
+                                             'ключ SSR піде назовні. Має бути внутрішня адреса docker-мережі '
+                                             '(http://backend:8000)'))
+    return findings
+
+
 def check_integrations() -> list:
     """Статусы интеграций из реестра 3.1 (без БД и без сети)."""
     from integrations.registry import get_statuses
@@ -484,8 +512,8 @@ def run_checks(wave: int = 1, seed_threshold: int | None = None) -> list:
         raise ValueError('режим 2 - задача 7.7b')
     findings = []
     for check in (
-        check_required_vars, check_flags, check_captcha, check_phone_log_salt, check_integrations, check_carvertical_url,
-        check_site_settings, check_tariffs, check_roles, check_lead_notifications, check_photo_mode,
+        check_required_vars, check_flags, check_captcha, check_phone_log_salt, check_internal_ssr_key, check_integrations,
+        check_carvertical_url, check_site_settings, check_tariffs, check_roles, check_lead_notifications, check_photo_mode,
         check_backup_mark, check_metrics_and_tasks, check_landing_content,
     ):
         findings.extend(check())

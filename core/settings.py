@@ -267,6 +267,9 @@ _THROTTLE_USER = os.environ.get('THROTTLE_USER_RATE', '300/hour')
 _THROTTLE_EXPENSIVE = os.environ.get('THROTTLE_EXPENSIVE_RATE', '10/hour')
 
 # ─── Защита входа от перебора (задача 1.5) ───────────────────────────────────
+# 12.4: shared secret of the Next.js server (SSR) for the backend; >= 32 chars or the exemption is off.
+# Never log or expose it. Empty = no exemption.
+INTERNAL_SSR_KEY = os.environ.get('INTERNAL_SSR_KEY', '').strip()
 # Сколько прокси стоит перед Django: DRF берёт IP клиента из XFF с конца.
 # 0 — dev без прокси (REMOTE_ADDR); 1 — за nginx из docker-compose, в том числе с Cloudflare/LB:
 # real_ip в nginx уже подставил IP клиента, а XFF перезаписывается (не дописывается). 2 не ставить.
@@ -351,8 +354,9 @@ REST_FRAMEWORK = {
         'rest_framework.renderers.JSONRenderer',
     ),
     'DEFAULT_THROTTLE_CLASSES': [
-        'rest_framework.throttling.AnonRateThrottle',
-        'rest_framework.throttling.UserRateThrottle',
+        # 12.4: same classes as DRF's, but a request with the internal SSR key skips the shared per-IP counters.
+        'core.throttles.InternalSsrAnonRateThrottle',
+        'core.throttles.InternalSsrUserRateThrottle',
     ],
     'DEFAULT_THROTTLE_RATES': {
         'anon': _THROTTLE_ANON,
@@ -851,6 +855,7 @@ if _TESTING:
     C2C_ENABLED = True
     C2C_PUBLIC_POSTING_ENABLED = True
     PAYMENTS_ENABLED = True
+    INTERNAL_SSR_KEY = ''
     CARVERTICAL_PARTNER_URL = ''
     CELERY_HEARTBEAT_URL = ''
     FAILED_TASK_ALERT_CHAT_ID = ''

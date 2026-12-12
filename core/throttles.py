@@ -8,13 +8,15 @@
 Сбой: ``logger.warning`` без ПДн и алерт владельцу через ``core.tasks._send_failed_task_alert``. Дедуп алерта -
 файл-маркер во временной папке (не Redis, он лежит): не чаще раза в ``ALERT_INTERVAL`` секунд на контейнер.
 """
+import hmac
 import logging
 import tempfile
 import threading
 import time
 from pathlib import Path
 
-from rest_framework.throttling import ScopedRateThrottle
+from django.conf import settings
+from rest_framework.throttling import AnonRateThrottle, ScopedRateThrottle, UserRateThrottle
 
 logger = logging.getLogger(__name__)
 
@@ -72,3 +74,52 @@ class FailOpenScopedRateThrottle(ScopedRateThrottle):
             logger.warning('throttle %s: кеш недоступний (%s), запит пропущено', self.scope, type(exc).__name__)
             _alert_once()
             return True
+
+
+INTERNAL_SSR_HEADER = 'X-Internal-SSR-Key'
+INTERNAL_SSR_META = 'HTTP_X_INTERNAL_SSR_KEY'
+# Keys shorter than this never grant the exemption (a weak key is as good as none).
+MIN_INTERNAL_SSR_KEY_LENGTH = 32
+
+
+def is_internal_ssr_request(request) -> bool:
+    """True only if the request carries the configured internal SSR key (task 12.4).
+
+    The Next.js server reaches the backend directly (not via nginx), so every visitor looks like one client IP.
+    The key lets those server-side requests skip the default anonymous limit. nginx strips the header from
+    external requests (nginx/snippets/proxy-common.conf). The comparison is constant-time and done on bytes.
+    """
+    configured = str(getattr(settings, 'INTERNAL_SSR_KEY', '') or '')
+    if len(configured) < MIN_INTERNAL_SSR_KEY_LENGTH:
+        return False
+    provided = request.META.get(INTERNAL_SSR_META, '')
+    if not provided:
+        return False
+    return hmac.compare_digest(str(provided).encode('utf-8'), configured.encode('utf-8'))
+
+
+class InternalSsrAnonRateThrottle(AnonRateThrottle):
+    """Default ``anon`` throttle that trusts the internal SSR key; everything else is unchanged.
+
+    Only the default anonymous limit is skipped: ``UserRateThrottle`` and scoped throttles (login, calculator, ...)
+    are separate classes and still count requests that carry the key.
+    """
+
+    def allow_request(self, request, view):
+        if is_internal_ssr_request(request):
+            return True
+        return super().allow_request(request, view)
+
+
+class InternalSsrUserRateThrottle(UserRateThrottle):
+    """Default ``user`` throttle; DRF keys *anonymous* requests by IP here too, so SSR would hit this counter next.
+
+    The exemption applies to anonymous requests only: an authenticated user is still counted by user id, even
+    if the request carries the key.
+    """
+
+    def allow_request(self, request, view):
+        user = getattr(request, 'user', None)
+        if not (user and user.is_authenticated) and is_internal_ssr_request(request):
+            return True
+        return super().allow_request(request, view)

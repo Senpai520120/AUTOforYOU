@@ -53,6 +53,7 @@ services:
   nginx:
     environment:
       NGINX_AUTH_RATE: 6000r/m
+      NGINX_PAGES_RATE: 1000r/s
   # Перехват писем (задача 1.7): SMTP :1025 для backend и celery_worker, HTTP API :8025 для Playwright.
   # Письма сброса пароля уходят из Celery-воркера, поэтому SMTP-настройки нужны обоим сервисам.
   mailpit:

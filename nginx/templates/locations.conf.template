@@ -99,6 +99,9 @@ location /api/ {
 
 # ─── Next.js frontend (everything else) ──────────────────────────────────────
 location / {
+    # 12.4: общий лимит страниц (SSR не ограничен в backend). Burst выдерживает prefetch десятков ссылок.
+    limit_req zone=pages burst=60 nodelay;
+    limit_req_status 429;
     set $frontend_upstream http://frontend:3000;
     proxy_pass $frontend_upstream;
     proxy_http_version 1.1;

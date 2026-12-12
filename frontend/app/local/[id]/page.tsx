@@ -4,7 +4,7 @@ import LocalListingDetail from './LocalListingDetail';
 import { LocalListing } from '@/lib/types';
 import { buildMetadata } from '@/lib/seo';
 import { isC2CEnabled } from '@/lib/c2c';
-import { INTERNAL_API_URL } from '@/lib/config.server';
+import { INTERNAL_API_URL, internalHeaders } from '@/lib/config.server';
 import { publicMedia } from '@/lib/server-api';
 import JsonLd from '@/components/seo/JsonLd';
 import { localListingLd } from '@/lib/jsonld';
@@ -15,7 +15,7 @@ async function getListing(id: string): Promise<LocalListing | null> {
   // Не число — нічого не питаємо в API (як sellers/[id]).
   if (!/^\d{1,10}$/.test(id)) return null;
   try {
-    const res = await fetch(`${API}/api/v1/local/listings/${id}/`, { next: { revalidate: 60 } });
+    const res = await fetch(`${API}/api/v1/local/listings/${id}/`, { headers: internalHeaders(), next: { revalidate: 60 } });
     if (!res.ok) return null;
     return publicMedia(await res.json());
   } catch {

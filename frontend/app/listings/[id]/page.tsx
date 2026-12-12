@@ -6,7 +6,7 @@ import type { Listing } from '@/lib/types';
 import { buildMetadata } from '@/lib/seo';
 import { isModuleEnabled, requireModule } from '@/lib/site-settings';
 import { listingSlug } from '@/lib/utils';
-import { INTERNAL_API_URL } from '@/lib/config.server';
+import { INTERNAL_API_URL, internalHeaders } from '@/lib/config.server';
 import { publicMedia } from '@/lib/server-api';
 import JsonLd from '@/components/seo/JsonLd';
 import { lotListingLd } from '@/lib/jsonld';
@@ -17,6 +17,7 @@ const apiUrl = INTERNAL_API_URL;
 const getListing = cache(async (id: number): Promise<Listing | null> => {
   try {
     const res = await fetch(`${apiUrl}/api/v1/listings/${id}/`, {
+      headers: internalHeaders(),
       next: { revalidate: 300 },
     });
     if (res.status === 404) return null;

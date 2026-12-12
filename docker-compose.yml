@@ -227,6 +227,9 @@ services:
       NODE_ENV: production
       # Runtime env for Next.js SSR calls — uses Docker internal network
       INTERNAL_API_URL: http://backend:8000
+      # 12.4: ключ SSR-запитів до backend (анонімний ліміт). Backend читає те саме значення з env_file: .env.
+      # Порожній ключ - без виключення з ліміту (launch_check попереджає). Лише runtime, у збірку не потрапляє.
+      INTERNAL_SSR_KEY: ${INTERNAL_SSR_KEY:-}
       # Фото для OG-картинок: /media/ в проді віддає nginx (том media), не Django (задача 6.3b).
       INTERNAL_MEDIA_URL: ${INTERNAL_MEDIA_URL:-http://nginx}
       # Потолок heap Node под mem_limit (ПРОВЕРИТЬ замером).
@@ -344,6 +347,7 @@ services:
       CSP_IMG_SRC_EXTRA: ${CSP_IMG_SRC_EXTRA:-}
       NGINX_MAX_BODY_SIZE: ${NGINX_MAX_BODY_SIZE:-20M}
       NGINX_AUTH_RATE: ${NGINX_AUTH_RATE:-20r/m}
+      NGINX_PAGES_RATE: ${NGINX_PAGES_RATE:-10r/s}
       ADMIN_ALLOWED_IPS: ${ADMIN_ALLOWED_IPS:-}
       CLOUDFLARE_PROXY: ${CLOUDFLARE_PROXY:-false}
       TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-}
