@@ -253,7 +253,13 @@ def send_back_to_moderation(listing: LocalListing) -> bool:
     listing.moderated_at = None
     listing.rejection_reason = ''
     listing.save(update_fields=['status', 'moderated_at', 'rejection_reason', 'updated_at'])
+    notify_pending(listing)
     return True
+
+
+def notify_pending(listing: LocalListing) -> None:
+    from .moderation_notify import PENDING, notify_moderators
+    notify_moderators(PENDING, listing)
 
 
 def mark_sold(listing: LocalListing, channel: str = '', where: SoldWhereOption | None = None) -> LocalListing:
@@ -412,14 +418,14 @@ def _notify_owner(listing: LocalListing, *, approved: bool, reason: str = '') ->
         ntype = NotifModel.Type.LISTING_APPROVED if approved else NotifModel.Type.LISTING_REJECTED
         create_notification(user.pk, ntype, subject, body[:500], f'/local/{listing.pk}')
     except Exception:
-        pass
+        logger.exception('in-app owner notification failed: listing=%s', listing.pk)
 
     # Telegram-сповіщення (реального токена може не бути — send_notification no-op)
     try:
         from integrations.tasks import send_notification
         send_notification.delay(user.pk, tg_text)
     except Exception:
-        pass
+        logger.exception('telegram owner notification failed: listing=%s', listing.pk)
 
 
 def _listing_url(listing: LocalListing) -> str:

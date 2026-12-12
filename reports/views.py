@@ -4,6 +4,8 @@ from rest_framework.throttling import ScopedRateThrottle, UserRateThrottle
 
 from users.permissions import IsEmailVerified
 
+from local_listings.moderation_notify import REPORT, notify_moderators
+
 from .serializers import ReportCreateSerializer
 
 TOO_MANY_REPORTS = 'Забагато скарг, спробуйте пізніше.'
@@ -26,3 +28,7 @@ class ReportCreateView(generics.CreateAPIView):
                     exc.wait = None if wait is None else max(1, int(wait))
                     raise exc
                 raise Throttled(wait=wait)
+
+    def perform_create(self, serializer):
+        report = serializer.save()
+        notify_moderators(REPORT, report)  # 4.5b (05-Q9): queued on commit, failures are logged

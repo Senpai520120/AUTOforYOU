@@ -548,6 +548,8 @@ PHONE_LOG_IP_SALT = os.environ.get('PHONE_LOG_IP_SALT', '').strip()
 CONTACT_VIEW_ALERT_THRESHOLD = int(os.environ.get('CONTACT_VIEW_ALERT_THRESHOLD', '30'))
 # Сколько дней хранится журнал показов (очистка - local_listings.tasks.cleanup_contact_views).
 CONTACT_VIEW_RETENTION_DAYS = int(os.environ.get('CONTACT_VIEW_RETENTION_DAYS', '90'))
+# 4.5b: не чаще одной Telegram-сводки модераторам за N минут (0 - каждое событие отдельно).
+MODERATION_DIGEST_MINUTES = int(os.environ.get('MODERATION_DIGEST_MINUTES', '15'))
 
 # ─── Внешние API ──────────────────────────────────────────────────────────────
 # Opendatabot — реестры авто Украины. Без ключа → demo=True, не падает.

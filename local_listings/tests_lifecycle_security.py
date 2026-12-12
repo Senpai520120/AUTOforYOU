@@ -152,7 +152,7 @@ class ReportHideBlocksTests(TestCase):
         listing = approved(make_user())
         report = Report.objects.create(reporter=make_user(), listing=listing, reason="fraud")
         self.client.force_login(admin)
-        self.client.post("/admin/reports/report/", {"action": "hide_listing", "_selected_action": [report.pk]})
+        self.client.post("/admin/reports/report/", {"action": "hide_listing", "_selected_action": [report.pk], "apply": "1", "reason": "Шахрайство"})
         listing.refresh_from_db()
         self.assertEqual(listing.status, S.BLOCKED)
         self.assertEqual(listing.blocked_source, BlockedSource.REPORT)

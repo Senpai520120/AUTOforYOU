@@ -6,6 +6,13 @@
 
 ---
 
+## Задача 4.5b: жалобы и уведомления модерации (2026-12-12)
+
+- `local_listings/moderation_notify.py`: новое `pending` (создание, существенная правка, фото) и новая жалоба — in-app модераторам (`moderate_locallisting`, superuser), Telegram — одной сводкой за `MODERATION_DIGEST_MINUTES` (15, 0 = сразу); всё через `on_commit`, ошибки в лог. Скрытие по жалобе — форма причины, `block_listing(source=report)`, владельцу in-app/Telegram/email с причиной (одно уведомление на объявление при нескольких жалобах), автору жалобы — `report_reviewed` без деталей.
+- 05-Q15/C3: пустые `except` → `logger.exception`; 05-Q16: гонка двойной жалобы → 400; 05-Q18: `ban_reported_user` проверяет `moderate_locallisting`; у не-superuser форма жалобы в админке целиком readonly (статус — только actions). `PendingLocalListingProxy` перенесён в `models.py`; `reports/0003` (обратимая) даёт «Модератори»/«Адміністратори» view/change `Report`; `notifications/0010` — 4 типа.
+- Тесты: 22 новых (`reports/tests.py`, `local_listings/tests_moderation_notify.py`), мутации красные. Ревью безопасности: 1 «важно» (редактируемая форма жалобы) и мелочи исправлены.
+- Проверки: backend 3684 — только 2 известных Windows-теста; полный e2e chromium 594 passed / 77 skipped (миграции на PostgreSQL применились). Хвосты: шаблоны уведомлений 4.5b не засеяны в БД (работают запасные тексты `defaults.py`), 13-S11 и 05-Q20 отдельно не делались, `openapi.yaml` (нужен PostgreSQL, схема API не менялась).
+
 ## Задача 4.3b: жизненный цикл объявлений, фронт и Playwright (2026-12-12)
 
 - Кабинет `/me/local-listings`: «Приховати»/«Показати знову», бесплатное «Продовжити безкоштовно» (по `can_renew`, платная модалка убрана), «Продано поза сайтом» с опросом «Де продали?» (варианты из API, «Пропустити»), плашка `blocked` с причиной без действий, удаление с подтверждением.

@@ -18,6 +18,10 @@ class Notification(models.Model):
         CONTACT_ANOMALY = 'contact_anomaly', 'Масовий перегляд телефонів'
         LISTING_EXPIRES_TODAY = 'listing_expires_today', 'Оголошення закінчується сьогодні'
         LISTING_EXPIRED = 'listing_expired', 'Оголошення знято з каталогу'
+        MODERATION_PENDING = 'moderation_pending', 'Нове оголошення на модерації'
+        REPORT_NEW = 'report_new', 'Нова скарга'
+        LISTING_HIDDEN = 'listing_hidden', 'Оголошення приховано за скаргою'
+        REPORT_REVIEWED = 'report_reviewed', 'Скаргу розглянуто'
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

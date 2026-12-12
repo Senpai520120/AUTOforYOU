@@ -1,5 +1,6 @@
 from unittest import mock
 
+from django.conf import settings
 from django.core.cache import cache
 from django.test import override_settings
 from rest_framework.test import APIClient, APITestCase
@@ -133,7 +134,7 @@ class TestReportAdminActionsAudit(CleanCacheTestCase):
         return self.client.post(self.URL, {'action': action, '_selected_action': [self.report.pk], **extra})
 
     def test_hide_listing_logs_listing_and_report(self):
-        resp = self._post(self.admin, 'hide_listing')
+        resp = self._post(self.admin, 'hide_listing', apply='1', reason='Підозра на шахрайство')
         self.assertEqual(resp.status_code, 302)
         self.listing.refresh_from_db()
         self.assertEqual(self.listing.status, LocalListing.Status.BLOCKED)  # 4.3a: блокировка по жалобе
@@ -179,3 +180,164 @@ class TestReportAdminActionsAudit(CleanCacheTestCase):
         self.report.refresh_from_db()
         self.assertEqual(self.report.status, Report.Status.NEW)
         self.assertFalse(AuditLog.objects.exists())
+
+
+class TestReportNotifications(CleanCacheTestCase):
+    """4.5b (05-Q9): moderators, owner and reporter notifications; 05-Q16; 05-Q18."""
+    URL = '/admin/reports/report/'
+    SEND = 'integrations.tasks.send_notification.delay'
+
+    def setUp(self):
+        super().setUp()
+        from tests.factories import make_moderator
+        self.moderator = make_moderator('mod-rep@test.com')
+        self.plain_staff = make_staff('staff-rep@test.com')
+        self.owner = make_user('owner-notify@test.com')
+        self.reporter = make_user('reporter-notify@test.com')
+        self.listing = make_local_listing(self.owner, make='Audi', model='A4', year=2019)
+
+    def _types(self, user):
+        from notifications.models import Notification
+        return list(Notification.objects.filter(user=user).values_list('type', flat=True))
+
+    def _post_report(self):
+        with mock.patch(self.SEND), self.captureOnCommitCallbacks(execute=True):
+            return auth_client(self.reporter).post(
+                '/api/v1/reports/', {'listing': self.listing.pk, 'reason': 'fraud'}, format='json')
+
+    def test_new_report_notifies_moderator_only(self):
+        self.assertEqual(self._post_report().status_code, 201)
+        self.assertEqual(self._types(self.moderator), ['report_new'])
+        self.assertEqual(self._types(self.plain_staff), [])
+        self.assertEqual(self._types(self.owner), [])
+
+    def test_hide_with_reason_notifies_owner_and_reporter(self):
+        from django.core import mail
+        report = Report.objects.create(reporter=self.reporter, listing=self.listing, reason='fraud')
+        self.client.force_login(self.moderator)
+        with mock.patch(self.SEND) as send, self.captureOnCommitCallbacks(execute=True):
+            resp = self.client.post(self.URL, {
+                'action': 'hide_listing', '_selected_action': [report.pk], 'apply': '1', 'reason': 'Підозра на шахрайство',
+            })
+        self.assertEqual(resp.status_code, 302)
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.status, LocalListing.Status.BLOCKED)
+        self.assertIn('Підозра на шахрайство', self.listing.blocked_reason)
+        self.assertEqual(self._types(self.owner), ['listing_hidden'])
+        self.assertEqual(self._types(self.reporter), ['report_reviewed'])
+        self.assertTrue(any(call.args[0] == self.owner.pk for call in send.call_args_list))
+        letter = [m for m in mail.outbox if 'приховано за скаргою' in m.subject]
+        self.assertEqual(len(letter), 1)
+        self.assertIn('Підозра на шахрайство', letter[0].body)
+        self.assertEqual(letter[0].from_email, settings.DEFAULT_FROM_EMAIL)
+        self.assertEqual(letter[0].to, [self.owner.email])
+
+    def test_hide_without_reason_does_nothing(self):
+        report = Report.objects.create(reporter=self.reporter, listing=self.listing, reason='fraud')
+        self.client.force_login(self.moderator)
+        with mock.patch(self.SEND), self.captureOnCommitCallbacks(execute=True):
+            resp = self.client.post(self.URL, {
+                'action': 'hide_listing', '_selected_action': [report.pk], 'apply': '1', 'reason': '',
+            })
+        self.assertEqual(resp.status_code, 200)
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.status, LocalListing.Status.ACTIVE)
+        self.assertEqual(self._types(self.owner), [])
+
+    def test_dismiss_notifies_reporter_not_owner(self):
+        report = Report.objects.create(reporter=self.reporter, listing=self.listing, reason='spam')
+        self.client.force_login(self.moderator)
+        with mock.patch(self.SEND), self.captureOnCommitCallbacks(execute=True):
+            self.client.post(self.URL, {'action': 'dismiss_report', '_selected_action': [report.pk]})
+        self.assertEqual(self._types(self.reporter), ['report_reviewed'])
+        self.assertEqual(self._types(self.owner), [])
+
+    def test_plain_staff_cannot_hide(self):
+        report = Report.objects.create(reporter=self.reporter, listing=self.listing, reason='fraud')
+        self.client.force_login(self.plain_staff)
+        resp = self.client.post(self.URL, {
+            'action': 'hide_listing', '_selected_action': [report.pk], 'apply': '1', 'reason': 'x',
+        })
+        self.assertEqual(resp.status_code, 403)
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.status, LocalListing.Status.ACTIVE)
+
+    def test_ban_without_apply_shows_confirmation_and_does_not_ban(self):
+        report = Report.objects.create(reporter=self.reporter, listing=self.listing, reason='fraud')
+        self.client.force_login(make_staff(superuser=True))
+        resp = self.client.post(self.URL, {'action': 'ban_reported_user', '_selected_action': [report.pk]})
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'Блокування користувача за скаргою')
+        self.owner.refresh_from_db()
+        self.assertFalse(self.owner.is_banned)
+        self.assertEqual(self._types(self.reporter), [])
+
+    def test_ban_closing_report_notifies_reporter(self):
+        report = Report.objects.create(reporter=self.reporter, listing=self.listing, reason='fraud')
+        self.client.force_login(make_staff(superuser=True))
+        with mock.patch(self.SEND), self.captureOnCommitCallbacks(execute=True):
+            self.client.post(self.URL, {
+                'action': 'ban_reported_user', '_selected_action': [report.pk], 'apply': '1', 'reason': 'Шахрайство',
+            })
+        self.assertEqual(self._types(self.reporter), ['report_reviewed'])
+
+    def test_race_integrity_error_is_400_not_500(self):
+        # the validate() duplicate check is bypassed, so the unique constraint is what rejects the second report
+        from reports import serializers as report_serializers
+        Report.objects.create(reporter=self.reporter, listing=self.listing, reason='spam')
+        with mock.patch.object(report_serializers.Report.objects, 'filter') as flt:
+            flt.return_value.exists.return_value = False
+            flt.return_value.first.return_value = self.listing
+            resp = auth_client(self.reporter).post(
+                '/api/v1/reports/', {'listing': self.listing.pk, 'reason': 'spam'}, format='json')
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(Report.objects.count(), 1)
+
+    def test_report_creation_survives_telegram_failure(self):
+        with mock.patch(self.SEND, side_effect=RuntimeError('tg down')), \
+                self.assertLogs('local_listings.moderation_notify', level='ERROR'):
+            with self.captureOnCommitCallbacks(execute=True):
+                resp = auth_client(self.reporter).post(
+                    '/api/v1/reports/', {'listing': self.listing.pk, 'reason': 'fraud'}, format='json')
+        self.assertEqual(resp.status_code, 201)
+        self.assertEqual(self._types(self.moderator), ['report_new'])
+
+    def test_staff_without_moderate_perm_cannot_ban_via_report(self):
+        from django.contrib.auth.models import Permission
+        report = Report.objects.create(reporter=self.reporter, listing=self.listing, reason='fraud')
+        staff = make_staff('ban-staff@test.com')
+        staff.user_permissions.add(*Permission.objects.filter(codename__in=['view_report', 'change_report']))
+        staff = type(staff).objects.get(pk=staff.pk)
+        self.client.force_login(staff)
+        self.client.post(self.URL, {
+            'action': 'ban_reported_user', '_selected_action': [report.pk], 'apply': '1', 'reason': 'x',
+        })
+        self.owner.refresh_from_db()
+        self.assertFalse(self.owner.is_banned)
+        report.refresh_from_db()
+        self.assertEqual(report.status, Report.Status.NEW)
+        self.assertFalse(AuditLog.objects.filter(action=AuditAction.USER_BLOCK).exists())
+
+    def test_moderator_form_post_cannot_change_status_or_reporter(self):
+        report = Report.objects.create(reporter=self.reporter, listing=self.listing, reason='spam')
+        other = make_user('impostor@test.com')
+        self.client.force_login(self.moderator)
+        self.client.post(f'{self.URL}{report.pk}/change/', {
+            'reporter': other.pk, 'listing': self.listing.pk, 'reason': 'spam', 'comment': 'x',
+            'status': Report.Status.DISMISSED,
+        })
+        report.refresh_from_db()
+        self.assertEqual(report.status, Report.Status.NEW)
+        self.assertEqual(report.reporter, self.reporter)
+        self.assertEqual(report.comment, '')
+
+    def test_hide_two_reports_on_one_listing_notifies_owner_once(self):
+        first = Report.objects.create(reporter=self.reporter, listing=self.listing, reason='spam')
+        second = Report.objects.create(reporter=make_user('rep2@test.com'), listing=self.listing, reason='fraud')
+        self.client.force_login(self.moderator)
+        with mock.patch(self.SEND), self.captureOnCommitCallbacks(execute=True):
+            self.client.post(self.URL, {
+                'action': 'hide_listing', '_selected_action': [first.pk, second.pk], 'apply': '1', 'reason': 'Спам',
+            })
+        self.assertEqual(self._types(self.owner), ['listing_hidden'])
+        self.assertEqual(Report.objects.filter(status=Report.Status.REVIEWED).count(), 2)

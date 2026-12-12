@@ -22,6 +22,7 @@ from .services import (
     is_sold_noindex,
     is_substantive_change,
     min_photos,
+    notify_pending,
 )
 
 # Fields that may accompany status=sold (survey + phone substitution done by validate()).
@@ -391,6 +392,7 @@ class LocalListingCreateSerializer(serializers.ModelSerializer):
         from .services import record_price_change
         listing = super().create(validated_data)
         record_price_change(listing)  # 8.6: первая запись истории цены
+        notify_pending(listing)  # 4.5b (05-Q9)
         return listing
 
 
@@ -569,4 +571,6 @@ class LocalListingUpdateSerializer(serializers.ModelSerializer):
         listing = super().update(instance, validated_data)
         if 'price' in validated_data or 'currency' in validated_data:
             record_price_change(listing)  # 8.6: запись только при реальном изменении цены/валюты
+        if listing.status == LocalListing.Status.PENDING and current_status != Status.PENDING:
+            notify_pending(listing)  # 4.5b (05-Q9): ремодерация
         return listing

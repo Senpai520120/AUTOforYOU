@@ -9,6 +9,7 @@ from .models import (
     ListingPriceHistory,
     LocalListing,
     LocalListingImage,
+    PendingLocalListingProxy,
     PromotionTariff,
     Region,
     SoldWhereOption,
@@ -273,14 +274,6 @@ class LocalListingAdmin(admin.ModelAdmin):
 
 
 # ─── Черга модерації (тільки pending) ────────────────────────────────────────
-
-class PendingLocalListingProxy(LocalListing):
-    """Проксі-модель для окремої секції «На модерації» в Django Admin."""
-    class Meta:
-        proxy = True
-        verbose_name = 'Оголошення на модерації'
-        verbose_name_plural = 'Черга модерації'
-
 
 @admin.register(PendingLocalListingProxy)
 class ModerationQueueAdmin(admin.ModelAdmin):

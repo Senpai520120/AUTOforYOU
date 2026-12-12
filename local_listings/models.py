@@ -427,3 +427,11 @@ class LocalListingImage(models.Model):
 
     def __str__(self):
         return f'Фото #{self.pk} для {self.listing}'
+
+
+class PendingLocalListingProxy(LocalListing):
+    """Proxy for the «Черга модерації» admin section; it has its own content type and permissions (1.11, 4.5b)."""
+    class Meta:
+        proxy = True
+        verbose_name = 'Оголошення на модерації'
+        verbose_name_plural = 'Черга модерації'
