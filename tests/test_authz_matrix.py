@@ -20,7 +20,6 @@ import unittest
 import unittest.mock
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any
 
@@ -28,7 +27,6 @@ from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.urls import NoReverseMatch, URLPattern, URLResolver, get_resolver, path, reverse
-from django.utils import timezone
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.test import APIClient
@@ -93,7 +91,7 @@ PUBLIC = {
     'listing-list': 'каталог',
     'listing-detail': 'каталог',
     'local-tariffs': 'тарифы',
-    'local-sold-where-options': 'справочник вариантов опроса «Де продали?» (4.3a): только активные, без ПДн',
+    'local-sold-where-options': 'справочник вариантов опроса «Де продали?» (4.3a)',
     'local-vin-prefill': 'подсказка по VIN',
     'local-regions': 'справочник',
     'local-cities': 'справочник',
@@ -309,7 +307,22 @@ MATRIX: list[Case] = [
          note='чужой избранный лот: {deleted: false}, запись владельца цела'),
     Case('favorites-status', 'get', other=200,
          query=lambda c: f'?listing_type=local&listing_id={c.listing_fav}'),
+    # 4.4 (B3, B4, B15): hidden listings are not added (404, no row), garbage is 400, nothing changes
+    Case('favorites-list', 'post', variant='invisible', owner_code=404, other=404, state=st_favs,
+         payload=lambda c: {'listing_type': 'local', 'listing_id': c.listing_pending},
+         note='pending-объявление нельзя добавить в избранное даже владельцу: 404 и записи нет'),
+    Case('favorites-list', 'post', variant='garbage_id', owner_code=400, other=400, state=st_favs,
+         payload={'listing_type': 'local', 'listing_id': 'abc'}),
+    Case('favorites-list', 'post', variant='unknown_id', owner_code=404, other=404, state=st_favs,
+         payload={'listing_type': 'local', 'listing_id': 999999}),
+    Case('favorites-list', 'delete', variant='no_type', owner_code=400, other=400, state=st_favs,
+         payload=lambda c: {'listing_id': c.listing_fav}),
+    Case('favorites-status', 'get', variant='garbage', owner_code=400, other=400,
+         query='?listing_type=local&listing_id=abc'),
+    Case('saved-searches-list', 'post', variant='bad_filters', owner_code=400, other=400, state=st_searches,
+         payload={'name': 'Битий', 'filters': {'year_min': 'abc'}}),
     Case('saved-searches-list', 'get', other=200, ids=_ids('search')),
+    Case('saved-searches-config', 'get', other=200, note='общие тексты и лимит, личных данных нет'),
     Case('saved-searches-list', 'post', owner_code=201, other=201, state=st_searches,
          payload={'name': 'Новий', 'filters': {'make': 'Audi'}}),
     Case('saved-searches-detail', 'patch', kwargs=lambda c: {'pk': c.search}, state=st_searches,
@@ -358,9 +371,9 @@ MATRIX: list[Case] = [
     Case('local-listing-promote', 'post', kwargs=lambda c: {'pk': c.listing}, owner_code=400, other=404,
          state=st_payments, roles={'broker': 404, 'staff': 404, 'moderator': 404},
          note='пустой tariff: права пройдены (400), платёж не создаётся; 201 - local_listings.tests'),
-    Case('local-listing-renew', 'post', kwargs=lambda c: {'pk': c.listing_expired}, owner_code=200, other=404,
+    Case('local-listing-renew', 'post', kwargs=lambda c: {'pk': c.listing}, owner_code=400, other=404,
          state=st_listings, roles={'broker': 404, 'staff': 404, 'moderator': 404},
-         note='4.3a: бесплатное продление только владельцем; чужое неотличимо от несуществующего (404)'),
+         note='активное объявление далеко от конца срока: права пройдены (400), срок не меняется (4.3a)'),
     Case('local-my-listings', 'get', other=200, ids=_ids('listing', 'listing_pending')),
     Case('local-my-listing-detail', 'get', kwargs=lambda c: {'pk': c.listing_pending}, other=404,
          roles={'broker': 404, 'staff': 404, 'moderator': 200},
@@ -529,6 +542,7 @@ class AuthzMatrixTests(CleanCacheTestCase):
         }
         a, c_user = u['a'], u['c']
         # Владельцу поставлено удаление: чужой cancel-deletion не должен его сбросить (1.8).
+        from django.utils import timezone
         CustomUser.objects.filter(pk=a.pk).update(deletion_scheduled_at=timezone.now())
         ns = SimpleNamespace(u=u)
         ns.calc = Calculation.objects.create(
@@ -553,8 +567,6 @@ class AuthzMatrixTests(CleanCacheTestCase):
         listing = make_local_listing(a)
         ns.listing = listing.pk
         ns.listing_pending = make_local_listing(a, status=LocalListing.Status.PENDING).pk
-        ns.listing_expired = make_local_listing(
-            a, status=LocalListing.Status.EXPIRED, expires_at=timezone.now() - timedelta(days=1)).pk
         ns.listing_fav = make_local_listing(a).pk
         ns.listing_free = make_local_listing(a).pk
         listing_confirmed = make_local_listing(a)

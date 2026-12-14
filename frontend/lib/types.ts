@@ -68,6 +68,11 @@ export interface PaginatedResponse<T> {
   results: T[];
 }
 
+/** Local catalog page: adds the date of the exchange rate used by the price filter (4.4). */
+export interface LocalCatalogResponse<T> extends PaginatedResponse<T> {
+  price_currency_rates_date: string | null;
+}
+
 export interface CalcBreakdown {
   auction_price_usd: string;
   auction_fee_usd: string;
@@ -253,7 +258,7 @@ export type LocalFuelType = 'petrol' | 'diesel' | 'electric' | 'hybrid' | 'gas';
 export type LocalTransmission = 'auto' | 'manual' | 'cvt' | 'robot';
 export type LocalBodyType = 'sedan' | 'suv' | 'hatchback' | 'wagon' | 'coupe' | 'minivan' | 'pickup' | 'convertible' | 'other';
 export type LocalCondition = 'new' | 'used' | 'damaged';
-export type LocalStatus = 'draft' | 'active' | 'pending' | 'rejected' | 'expired' | 'sold' | 'hidden';
+export type LocalStatus = 'draft' | 'active' | 'pending' | 'rejected' | 'expired' | 'sold' | 'hidden' | 'blocked' | 'deleted';
 export type LocalCurrency = 'UAH' | 'USD' | 'EUR';
 export type LocalPriceType = 'fixed' | 'negotiable';
 export type LocalSellerType = 'private' | 'dealer';
@@ -311,6 +316,14 @@ export interface LocalListing {
   is_owner?: boolean;
   contact_phone: string | null;
   rejection_reason: string | null;
+  /** 4.3: причина блокування — лише власнику й модератору. */
+  blocked_reason?: string | null;
+  /** 4.3: дата продажу і ознака noindex для сторінки «Продано» (після LOCAL_LISTING_SOLD_NOINDEX_DAYS). */
+  sold_at?: string | null;
+  sold_channel?: '' | 'on_site' | 'off_site';
+  sold_noindex?: boolean;
+  /** 4.3: лише в кабінеті власника — чи показувати «Продовжити»/«Відновити». */
+  can_renew?: boolean;
   images: LocalListingImage[];
   /** 8.4: лише в кабінеті власника. */
   photos_count?: number;
@@ -330,6 +343,13 @@ export interface LocalListing {
   seller_active_listings_count?: number;
   created_at: string;
   updated_at: string;
+}
+
+/** 4.3: варіант опитування «Де продали?» (редагується в адмінці). */
+export interface SoldWhereOption {
+  id: number;
+  code: string;
+  title: string;
 }
 
 export interface PromotionTariff {
@@ -361,6 +381,7 @@ export interface LocalListingFilters {
   year_max?: string;
   price_min?: string;
   price_max?: string;
+  price_currency?: string;
   fuel_type?: string;
   transmission?: string;
   body_type?: string;
@@ -440,10 +461,12 @@ export interface AppNotification {
 
 // ─── Favorites ───────────────────────────────────────────────────────────────
 
-export interface FavoriteItem {
+/** Available favorite: shows the listing card data. */
+export interface FavoriteAvailable {
   id: number;
   listing_type: 'local' | 'imported';
   listing_id: number;
+  unavailable: false;
   title: string;
   url: string;
   price: string | null;
@@ -451,6 +474,18 @@ export interface FavoriteItem {
   image_url: string | null;
   created_at: string;
 }
+
+/** Listing is no longer public (4.4, 05-S7): no title/price/photo, only a stub text. */
+export interface FavoriteUnavailable {
+  id: number;
+  listing_type: 'local' | 'imported';
+  listing_id: number;
+  unavailable: true;
+  unavailable_text: string;
+  created_at: string;
+}
+
+export type FavoriteItem = FavoriteAvailable | FavoriteUnavailable;
 
 // ─── Saved searches ──────────────────────────────────────────────────────────
 
@@ -461,6 +496,12 @@ export interface SavedSearch {
   notify: boolean;
   last_notified_at: string | null;
   created_at: string;
+}
+
+/** GET /api/v1/saved-searches/config/ — frequency text and per-user limit come from the backend. */
+export interface SavedSearchConfig {
+  schedule_text: string;
+  max_per_user: number;
 }
 
 export interface VinPrefillResult {

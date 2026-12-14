@@ -39,15 +39,15 @@ class Command(BaseCommand):
             return list(model.objects.filter(cond).values_list('pk', flat=True).distinct())
 
         with transaction.atomic():
-            # Порядок: зависимые записи раньше владельцев. PROTECT: region/city/sold_where у LocalListing
-            # (справочники не удаляем) и Report.listing / Deal.listing (4.3a) - жалобы и сделки раньше объявлений.
-            e2e_listing = Q(listing__owner_id__in=user_ids) | Q(listing__description__startswith=E2E_PREFIX)
+            # Order: dependents before owners. Deal.listing and Report.listing are PROTECT (4.3a),
+            # so deals and reports of e2e listings go first; region/city (PROTECT) are kept.
+            e2e_local = Q(listing__owner_id__in=user_ids) | Q(listing__description__startswith=E2E_PREFIX)
             plan = (
+                (Deal, e2e_local | Q(buyer_id__in=user_ids) | Q(seller_id__in=user_ids)),
+                (Report, e2e_local),
                 (Conversation, Q(initiator_id__in=user_ids) | Q(participants__in=user_ids)),
                 (Listing, Q(seller_id__in=user_ids) | Q(vehicle__vin__startswith=E2E_VIN_PREFIX)),
                 (Shipment, Q(container_no__startswith=E2E_CONTAINER_PREFIX)),
-                (Report, e2e_listing),
-                (Deal, e2e_listing),
                 (LocalListing, Q(owner_id__in=user_ids) | Q(description__startswith=E2E_PREFIX)),
                 (Vehicle, Q(vin__startswith=E2E_VIN_PREFIX)),
                 (User, Q(pk__in=user_ids)),

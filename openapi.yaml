@@ -1104,7 +1104,8 @@ paths:
           description: No response body
     delete:
       operationId: v1_favorites_destroy
-      description: 'Remove from favorites. Body: {listing_type, listing_id}'
+      description: 'Remove from favorites. Query: ?listing_type=&listing_id= (a JSON
+        body is still accepted).'
       tags:
       - v1
       security:
@@ -1421,6 +1422,16 @@ paths:
         name: body_type
         schema:
           type: string
+          enum:
+          - convertible
+          - coupe
+          - hatchback
+          - minivan
+          - other
+          - pickup
+          - sedan
+          - suv
+          - wagon
       - in: query
         name: city
         schema:
@@ -1429,6 +1440,12 @@ paths:
         name: fuel_type
         schema:
           type: string
+          enum:
+          - diesel
+          - electric
+          - gas
+          - hybrid
+          - petrol
       - in: query
         name: make
         schema:
@@ -1445,7 +1462,12 @@ paths:
         name: ordering
         schema:
           type: string
-        description: -created_at | created_at | price | -price
+          enum:
+          - -created_at
+          - -price
+          - created_at
+          - price
+        description: -created_at (за замовчуванням) | created_at | price | -price
       - name: page
         required: false
         in: query
@@ -1453,13 +1475,25 @@ paths:
         schema:
           type: integer
       - in: query
+        name: price_currency
+        schema:
+          type: string
+          enum:
+          - EUR
+          - UAH
+          - USD
+        description: Валюта price_min/price_max (UAH за замовчуванням); ціни порівнюються
+          в гривні за останнім курсом
+      - in: query
         name: price_max
         schema:
           type: number
+        description: Максимальна ціна у валюті price_currency
       - in: query
         name: price_min
         schema:
           type: number
+        description: Мінімальна ціна у валюті price_currency
       - in: query
         name: region
         schema:
@@ -1472,6 +1506,11 @@ paths:
         name: transmission
         schema:
           type: string
+          enum:
+          - auto
+          - cvt
+          - manual
+          - robot
       - in: query
         name: year_max
         schema:
@@ -1732,9 +1771,8 @@ paths:
     post:
       operationId: v1_local_listings_promote_create
       description: 'Тільки власник оголошення (чуже - 404). ТОП/підняття - лише для
-        активних (400 інакше); тариф продовження вимкнено (404). Body: `{"tariff":
-        "<code>"}`. Повертає LiqPay checkout_url і form_data. Оплата в ТЕСТОВОМУ режимі
-        (LIQPAY_SANDBOX=true).'
+        активних (400 інакше); платного продовження немає. Body: `{"tariff": "<code>"}`.
+        Повертає LiqPay checkout_url і form_data. Оплата в ТЕСТОВОМУ режимі (LIQPAY_SANDBOX=true).'
       summary: Замовити просування оголошення (LiqPay SANDBOX)
       parameters:
       - in: path
@@ -1753,10 +1791,11 @@ paths:
   /api/v1/local/listings/{id}/renew/:
     post:
       operationId: v1_local_listings_renew_create
-      description: expired (архів) або active/hidden, у яких до кінця строку не більше
-        LOCAL_LISTING_EXPIRY_WARN_DAYS. Заблоковане модератором - 403, чуже - 404,
-        анонім - 401.
-      summary: Безкоштовно продовжити оголошення (власник)
+      description: 'Тільки власник (чуже - 404). Дозволено для завершених (`expired`,
+        «Відновити») та для активних/прихованих, у яких до кінця строку не більше
+        порога нагадування. Ліміт - `LISTING_FREE_RENEWALS` (0 = без ліміту): вичерпано
+        - 400. Заблоковане модератором - 403.'
+      summary: Безкоштовно продовжити оголошення
       parameters:
       - in: path
         name: id
@@ -1901,7 +1940,7 @@ paths:
   /api/v1/local/sold-where-options/:
     get:
       operationId: v1_local_sold_where_options_list
-      summary: Варіанти опитування «Де продали?» (активні)
+      summary: Варіанти опитування «Де продали?»
       tags:
       - local
       security:
@@ -2400,6 +2439,19 @@ paths:
       - cookieAuth: []
       responses:
         '204':
+          description: No response body
+  /api/v1/saved-searches/config/:
+    get:
+      operationId: v1_saved_searches_config_retrieve
+      description: 'GET /saved-searches/config/: texts and limits for the UI instead
+        of hard-coded copies (10-C6).'
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
           description: No response body
   /api/v1/shipments/:
     get:
@@ -4283,17 +4335,17 @@ components:
           nullable: true
           title: Продано
         sold_channel:
-          title: Де продано (канал)
+          title: Де продано
           oneOf:
           - $ref: '#/components/schemas/SoldChannelEnum'
           - $ref: '#/components/schemas/BlankEnum'
+        sold_noindex:
+          type: boolean
+          readOnly: true
         blocked_reason:
           type: string
           title: Причина блокування
           maxLength: 500
-        noindex:
-          type: boolean
-          readOnly: true
       required:
       - body_type
       - city
@@ -4306,7 +4358,6 @@ components:
       - make
       - mileage_km
       - model
-      - noindex
       - owner_name
       - price
       - price_usd
@@ -4319,6 +4370,7 @@ components:
       - seller_id
       - seller_member_since
       - seller_type
+      - sold_noindex
       - source_channel
       - transmission
       - updated_at
@@ -4684,17 +4736,17 @@ components:
           nullable: true
           title: Продано
         sold_channel:
-          title: Де продано (канал)
+          title: Де продано
           oneOf:
           - $ref: '#/components/schemas/SoldChannelEnum'
           - $ref: '#/components/schemas/BlankEnum'
+        sold_noindex:
+          type: boolean
+          readOnly: true
         blocked_reason:
           type: string
           title: Причина блокування
           maxLength: 500
-        noindex:
-          type: boolean
-          readOnly: true
         expiry_warned:
           type: boolean
           title: Попередження надіслано
@@ -4703,12 +4755,21 @@ components:
           maximum: 2147483647
           minimum: 0
           title: Безкоштовних продовжень
+        blocked_at:
+          type: string
+          format: date-time
+          nullable: true
+          title: Заблоковано
         sold_where:
           type: integer
           nullable: true
-          title: Де продали (опитування)
+          title: Опитування "Де продали?"
+        can_renew:
+          type: boolean
+          readOnly: true
       required:
       - body_type
+      - can_renew
       - city
       - city_name
       - created_at
@@ -4719,7 +4780,6 @@ components:
       - make
       - mileage_km
       - model
-      - noindex
       - owner_name
       - price
       - price_usd
@@ -4732,6 +4792,7 @@ components:
       - seller_id
       - seller_member_since
       - seller_type
+      - sold_noindex
       - source_channel
       - transmission
       - updated_at
@@ -4810,7 +4871,10 @@ components:
           title: Телефон
           maxLength: 20
         sold_channel:
-          $ref: '#/components/schemas/SoldChannelEnum'
+          title: Де продано
+          oneOf:
+          - $ref: '#/components/schemas/SoldChannelEnum'
+          - $ref: '#/components/schemas/BlankEnum'
         sold_where:
           type: integer
           nullable: true
@@ -4950,8 +5014,6 @@ components:
       - listing_approved
       - listing_rejected
       - listing_expiring
-      - listing_expires_today
-      - listing_expired
       - saved_search_match
       - deal_proposed
       - deal_confirmed
@@ -4960,6 +5022,12 @@ components:
       - new_lead
       - lead_undelivered
       - contact_anomaly
+      - listing_expires_today
+      - listing_expired
+      - moderation_pending
+      - report_new
+      - listing_hidden
+      - report_reviewed
       type: string
     PaginatedBrokerLeadListList:
       type: object
@@ -5333,7 +5401,10 @@ components:
           title: Телефон
           maxLength: 20
         sold_channel:
-          $ref: '#/components/schemas/SoldChannelEnum'
+          title: Де продано
+          oneOf:
+          - $ref: '#/components/schemas/SoldChannelEnum'
+          - $ref: '#/components/schemas/BlankEnum'
         sold_where:
           type: integer
           nullable: true

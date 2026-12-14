@@ -57,6 +57,9 @@ class Shipment(models.Model):
         verbose_name = 'Контейнер/Шипмент'
         verbose_name_plural = 'Контейнеры/Шипменты'
         ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['status'], name='shipment_status_idx'),
+        ]
 
     def __str__(self):
         return f'{self.container_no} [{self.get_status_display()}]'

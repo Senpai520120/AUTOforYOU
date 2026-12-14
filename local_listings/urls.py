@@ -31,11 +31,11 @@ urlpatterns = [
     path('my-listings/', MyListingsView.as_view(), name='local-my-listings'),
     path('my-listings/<int:pk>/', MyListingDetailView.as_view(), name='local-my-listing-detail'),
     path('config/', LocalConfigView.as_view(), name='local-config'),
+    path('sold-where-options/', SoldWhereOptionListView.as_view(), name='local-sold-where-options'),
     path('tariffs/', PromotionTariffListView.as_view(), name='local-tariffs'),
     path('vin-prefill/<str:vin>/', VinPrefillView.as_view(), name='local-vin-prefill'),
     path('regions/', RegionListView.as_view(), name='local-regions'),
     path('regions/<int:region_id>/cities/', CityListView.as_view(), name='local-cities'),
     path('cities/', CitySearchView.as_view(), name='local-city-search'),
-    path('sold-where-options/', SoldWhereOptionListView.as_view(), name='local-sold-where-options'),
     path('sellers/<int:pk>/', SellerPublicView.as_view(), name='local-seller'),
 ]

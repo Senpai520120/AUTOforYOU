@@ -33,6 +33,14 @@ class Favorite(models.Model):
                 fields=['user', 'imported_listing'],
                 name='uniq_fav_user_imported',
             ),
+            # 05-Q8: exactly one target; a row with none or both breaks serialization and uniqueness
+            models.CheckConstraint(
+                condition=(
+                    models.Q(local_listing__isnull=False, imported_listing__isnull=True)
+                    | models.Q(local_listing__isnull=True, imported_listing__isnull=False)
+                ),
+                name='fav_exactly_one_target',
+            ),
         ]
 
     def __str__(self):

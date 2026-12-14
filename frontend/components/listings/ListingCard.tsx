@@ -4,21 +4,17 @@ import { isLocalMediaUrl } from '@/lib/media';
 import { Listing } from '@/lib/types';
 import { listingSlug } from '@/lib/utils';
 import Badge from '@/components/ui/Badge';
+import { IMPORT_FUEL_LABELS, IMPORT_STATUS_LABELS } from '@/lib/labels';
 
-const STATUS_LABELS: Record<string, { label: string; variant: 'info' | 'success' | 'default' }> = {
-  in_transit: { label: 'В дорозі', variant: 'info' },
-  in_stock:   { label: 'В наявності', variant: 'success' },
-  sold:       { label: 'Продано', variant: 'default' },
+const STATUS_VARIANTS: Record<string, 'info' | 'success' | 'default'> = {
+  in_transit: 'info', in_stock: 'success', sold: 'default',
 };
 
-const FUEL_LABELS: Record<string, string> = {
-  petrol: 'Бензин', diesel: 'Дизель', electric: 'Електро', hybrid: 'Гібрид',
-};
 
 /** priority — перше зображення сторінки: вантажиться одразу, без lazy (LCP). */
 export default function ListingCard({ listing, priority = false }: { listing: Listing; priority?: boolean }) {
   const v = listing.vehicle_detail;
-  const st = STATUS_LABELS[listing.status] ?? { label: listing.status, variant: 'default' as const };
+  const st = { label: IMPORT_STATUS_LABELS[listing.status] ?? listing.status, variant: STATUS_VARIANTS[listing.status] ?? ('default' as const) };
   const primaryImg = v.images.find(i => i.is_primary) ?? v.images[0];
   // Prefer stored media file; fall back to external source_url from lot import
   const imgSrc = primaryImg?.image || primaryImg?.source_url || null;
@@ -60,7 +56,7 @@ export default function ListingCard({ listing, priority = false }: { listing: Li
             {v.year} {v.make} {v.model}
           </p>
           <p className="text-xs text-muted-foreground mt-0.5">
-            {FUEL_LABELS[v.fuel_type] ?? v.fuel_type} · {(v.engine_cc / 1000).toFixed(1)}L · {v.mileage_km.toLocaleString('uk-UA')} км
+            {IMPORT_FUEL_LABELS[v.fuel_type] ?? v.fuel_type} · {(v.engine_cc / 1000).toFixed(1)}L · {v.mileage_km.toLocaleString('uk-UA')} км
           </p>
           {v.damage_type && (
             <p className="text-xs text-foreground mt-1 truncate">Пошкодження: {v.damage_type}</p>

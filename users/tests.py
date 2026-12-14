@@ -1595,7 +1595,7 @@ class TestUserBlock(CleanCacheTestCase):
         from users.services import block_user
         return block_user(self.victim, self.admin, reason)
 
-    def test_block_sets_flags_revokes_blocks_listings_and_logs(self):
+    def test_block_sets_flags_revokes_hides_and_logs(self):
         from audit.models import AuditAction, AuditLog
         from users.models import UserBlock
         active = make_local_listing(self.victim, status=self.LL.Status.ACTIVE)
@@ -1658,9 +1658,11 @@ class TestUserBlock(CleanCacheTestCase):
             UserBlock.objects.create(user=self.victim, reason='')
 
     def test_unblock_closes_block_logs_and_restores_ban_blocked_listings(self):
+        from django.utils import timezone as django_timezone
+
         from audit.models import AuditAction, AuditLog
         from users.services import unblock_user
-        listing = make_local_listing(self.victim, status=self.LL.Status.ACTIVE)
+        listing = make_local_listing(self.victim, status=self.LL.Status.ACTIVE, moderated_at=django_timezone.now())  # approved
         block = self._block()
         self.assertTrue(unblock_user(self.victim, self.admin, 'Помилка модератора'))
         block.refresh_from_db()

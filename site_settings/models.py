@@ -122,6 +122,21 @@ class SiteSettings(models.Model):
                   'виконати; порожньо - строк не показується.',
     )
 
+    # 4.3a (Q9, F6): настройки жизненного цикла объявлений. Пусто - значение по умолчанию из .env
+    # (LOCAL_LISTING_EXPIRY_WARN_DAYS, LISTING_EXPIRY_REMIND_ON_DAY, LOCAL_LISTING_SOLD_NOINDEX_DAYS).
+    listing_expiry_warn_days = models.PositiveSmallIntegerField(
+        'За скільки днів нагадувати про кінець строку оголошення', null=True, blank=True,
+        help_text='Порожньо - значення з налаштувань сервера (за замовчуванням 3). 0 - не нагадувати заздалегідь.',
+    )
+    listing_expiry_remind_on_day = models.BooleanField(
+        'Нагадувати в день завершення строку', null=True, blank=True,
+        help_text='Порожньо - значення з налаштувань сервера (за замовчуванням так).',
+    )
+    listing_sold_noindex_days = models.PositiveSmallIntegerField(
+        'Через скільки днів після продажу сховати сторінку «Продано» від пошуковиків', null=True, blank=True,
+        help_text='Порожньо - значення з налаштувань сервера (за замовчуванням 90).',
+    )
+
     updated_at = models.DateTimeField('Оновлено', auto_now=True)
 
     class Meta:

@@ -121,36 +121,13 @@ BLOCK_REASON_REQUIRED = "Причину блокування вказати об
 UNBLOCK_REASON_REQUIRED = "Причину розблокування вказати обов'язково"
 
 
-def _block_listings_of(user, actor, reason, request=None):
-    """Блокирует объявления забаненного (4.3a, G1.3): source='user_ban', аудит каждого. Возвращает число.
+def _hide_listings_of(user, actor, reason, request=None):
+    """Блокирует объявления заблокированного пользователя (4.3a, G1.3): blocked с источником user_ban.
 
-    Право не проверяется: block_user сам запрещает действовать без прав (вызывается из админки/сервисов).
+    Единая точка; права актёра уже проверены в block_user. Возвращает число заблокированных объявлений.
     """
-    from local_listings.models import BlockedSource, LocalListing
-    from local_listings.services import _block
-
-    listings = list(LocalListing.objects.filter(
-        owner=user, status__in=[
-            LocalListing.Status.ACTIVE, LocalListing.Status.PENDING,
-            LocalListing.Status.HIDDEN, LocalListing.Status.EXPIRED,
-        ],
-    ))
-    for listing in listings:
-        _block(listing, actor, reason, BlockedSource.USER_BAN, request=request)
-    return len(listings)
-
-
-def _unblock_listings_of(user, actor, request=None):
-    """Возвращает только блокировки source='user_ban'; ручные и по жалобе остаются."""
-    from local_listings.models import BlockedSource, LocalListing
-    from local_listings.services import _unblock
-
-    listings = list(LocalListing.objects.filter(
-        owner=user, status=LocalListing.Status.BLOCKED, blocked_source=BlockedSource.USER_BAN,
-    ))
-    for listing in listings:
-        _unblock(listing, actor, request=request)
-    return len(listings)
+    from local_listings.services import block_listings_of_user
+    return block_listings_of_user(user, actor, reason, request=request)
 
 
 def block_user(target, actor, reason, request=None):
@@ -185,7 +162,7 @@ def block_user(target, actor, reason, request=None):
         locked.is_active = False
         locked.save(update_fields=['is_banned', 'is_active'])
         revoke_all_sessions(locked)
-        hidden = _block_listings_of(locked, actor, reason, request=request)
+        hidden = _hide_listings_of(locked, actor, reason, request=request)
         log_action(
             actor, AuditAction.USER_BLOCK, locked, reason=reason, request=request, before=before,
             after={'is_banned': True, 'is_active': False, 'hidden_listings': hidden, 'block_id': block.pk},
@@ -198,8 +175,8 @@ def block_user(target, actor, reason, request=None):
 def unblock_user(target, actor, reason, request=None):
     """Разблокировка (1.13): закрывает активный UserBlock, снимает флаги, пишет журнал.
 
-    Возвращает True, если пользователь был заблокирован. Объявления возвращаются только те, что заблокировал
-    сам бан (blocked_source='user_ban'); блокировки модератора и по жалобе остаются. is_active возвращается только заблокированным (is_banned).
+    Возвращает True, если пользователь был заблокирован. Объявления, заблокированные банированием
+    (source=user_ban), возвращаются со статусом до блокировки; остальные блокировки остаются. is_active возвращается только заблокированным (is_banned).
     """
     from django.core.exceptions import ValidationError
 
@@ -226,7 +203,9 @@ def unblock_user(target, actor, reason, request=None):
         # Обезличенный (1.8) аккаунт остаётся неактивным: разблокировка лишь закрывает блокировку.
         locked.is_active = locked.deleted_at is None
         locked.save(update_fields=['is_banned', 'is_active'])
-        restored = _unblock_listings_of(locked, actor, request=request)
+        # 4.3a: возвращаются только объявления, заблокированные самим баном; ручные блокировки модератора остаются.
+        from local_listings.services import unblock_listings_of_user
+        restored = unblock_listings_of_user(locked, actor, request=request)
         log_action(
             actor, AuditAction.USER_UNBLOCK, locked, reason=reason, request=request, before=before,
             after={'is_banned': False, 'is_active': locked.is_active, 'block_id': getattr(block, 'pk', None),

@@ -2,6 +2,7 @@ from rest_framework import generics, permissions
 from rest_framework.exceptions import Throttled
 from rest_framework.throttling import ScopedRateThrottle, UserRateThrottle
 
+from local_listings.moderation_notify import REPORT, notify_moderators
 from users.permissions import IsEmailVerified
 
 from .serializers import ReportCreateSerializer
@@ -26,3 +27,7 @@ class ReportCreateView(generics.CreateAPIView):
                     exc.wait = None if wait is None else max(1, int(wait))
                     raise exc
                 raise Throttled(wait=wait)
+
+    def perform_create(self, serializer):
+        report = serializer.save()
+        notify_moderators(REPORT, report)  # 4.5b (05-Q9): queued on commit, failures are logged

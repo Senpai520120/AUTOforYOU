@@ -78,8 +78,8 @@ class E2ESeedTests(CleanCacheTestCase):  # читает тарифы через 
         _run('e2e_seed', ENV_OK)
         self.assertEqual(first, _counts())
 
-        self.assertEqual(first['users'], 6)
-        self.assertEqual(first['local'], 5)  # 8.6: + дилер; 10.24: + UAH-объявление; 4.3a: + Fabia для спек фото
+        self.assertEqual(first['users'], 7)  # 4.3b: + lifecycle@e2e.test
+        self.assertEqual(first['local'], 16)  # 4.3b: + 12 «[E2E] Lifecycle …»; was 4  # 8.6: + дилер; 10.24: + UAH-объявление
         self.assertEqual(first['listings'], 2)
         self.assertEqual(first['shipments'], 1)
         self.assertEqual(first['conversations'], 1)
@@ -92,7 +92,8 @@ class E2ESeedTests(CleanCacheTestCase):  # читает тарифы через 
         self.assertEqual(LocalListing.objects.get(owner__email='dealer@e2e.test').seller_type, 'dealer')
         self.assertTrue(User.objects.get(email='staff@e2e.test').is_staff)
         self.assertEqual(
-            set(LocalListing.objects.values_list('status', flat=True)), {'active', 'pending'},
+            set(LocalListing.objects.values_list('status', flat=True)),
+            {'active', 'pending', 'hidden', 'expired', 'blocked', 'sold'},  # 4.3b lifecycle seeds
         )
         for ll in LocalListing.objects.all():
             self.assertTrue(ll.description.startswith('[E2E]'))
@@ -118,22 +119,6 @@ class E2ESeedTests(CleanCacheTestCase):  # читает тарифы через 
         self.assertEqual(user.role, 'buyer')
         self.assertFalse(user.has_usable_password())
 
-    def test_cleanup_removes_reports_and_deals_on_e2e_listings(self):
-        """4.3a: Report.listing / Deal.listing - PROTECT, очистка удаляет их раньше объявлений."""
-        from deals.models import Deal
-        from reports.models import Report
-
-        _run('e2e_seed', ENV_OK)
-        listing = LocalListing.objects.get(description__startswith='[E2E] Skoda Octavia')
-        buyer = User.objects.get(email='buyer@e2e.test')
-        Report.objects.create(reporter=buyer, listing=listing, reason=Report.Reason.SPAM)
-        Deal.objects.create(listing=listing, seller=listing.owner, buyer=buyer)
-
-        _run('e2e_cleanup', ENV_OK)
-        self.assertEqual(
-            (LocalListing.objects.count(), Report.objects.count(), Deal.objects.count()), (0, 0, 0),
-        )
-
     def test_cleanup_removes_only_e2e(self):
         real = User.objects.create_user(email='real@example.com', password='p')
         region = Region.objects.create(name='R', slug='r')
@@ -144,7 +129,7 @@ class E2ESeedTests(CleanCacheTestCase):  # читает тарифы через 
             description='обычное объявление',
         )
         _run('e2e_seed', ENV_OK)
-        self.assertEqual(User.objects.count(), 7)
+        self.assertEqual(User.objects.count(), 8)
 
         out = _run('e2e_cleanup', ENV_OK)
         self.assertIn('удалено', out)

@@ -6,6 +6,7 @@ import {
   LocalConfig,
   PromotionTariff,
   PromoteCheckout,
+  SoldWhereOption,
   PaginatedResponse,
   Region,
   City,
@@ -37,6 +38,25 @@ export const localApi = {
 
   remove: (id: number) =>
     apiDelete(`/api/v1/local/listings/${id}/`),
+
+  /** 4.3: безкоштовне продовження/відновлення; повертає оновлене оголошення власника. */
+  renew: (id: number) =>
+    apiPost<LocalListing>(`/api/v1/local/listings/${id}/renew/`, {}),
+
+  /** 4.3: «Приховати» / «Показати знову». */
+  setStatus: (id: number, status: 'hidden' | 'active') =>
+    apiPatch<LocalListing>(`/api/v1/local/listings/${id}/`, { status }),
+
+  /** 4.3: «Продано поза сайтом»; опитування (sold_where) необов'язкове. */
+  markSold: (id: number, soldWhere?: number | null) =>
+    apiPatch<LocalListing>(`/api/v1/local/listings/${id}/`, {
+      status: 'sold',
+      sold_channel: 'off_site',
+      ...(soldWhere ? { sold_where: soldWhere } : {}),
+    }),
+
+  soldWhereOptions: () =>
+    apiGet<SoldWhereOption[]>('/api/v1/local/sold-where-options/'),
 
   regions: () =>
     apiGet<Region[]>('/api/v1/local/regions/'),

@@ -70,7 +70,6 @@ jobs:
       # Предупреждение = падение. Осознанно заглушённые проверки - SILENCED_SYSTEM_CHECKS
       # в core/settings.py с объяснением. Redis здесь не нужен: проверка смотрит только
       # на тип кэша, без подключения. Ключи Turnstile - фиктивные, не тестовые Cloudflare.
-      # NUM_PROXIES=0: без SSR_INTERNAL_KEY за прокси ловился бы core.W001 (задача 12.4).
       - name: Django deploy check (prod-like settings)
         env:
           DEBUG: "false"

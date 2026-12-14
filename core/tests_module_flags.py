@@ -178,7 +178,7 @@ class TestFavoritesByFlag(TestCase):
         with override_settings(LOTS_ENABLED=False):
             resp = self.client.get(self.URL)
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
-        self.assertEqual([f['listing_type'] for f in resp.json()], ['local'])
+        self.assertEqual([f['listing_type'] for f in resp.json()['results']], ['local'])
 
 
 class TestTelegramSignalByFlag(TestCase):

@@ -3,6 +3,7 @@
 Без сессии и CSRF (ничего не меняет в БД), лимит client_errors на IP, тело до 4 КБ.
 Стек и данные пользователя не принимаются; текст проходит scrub, путь - без query.
 """
+from django.conf import settings
 from drf_spectacular.utils import extend_schema
 from rest_framework import permissions, serializers, status
 from rest_framework.parsers import JSONParser
@@ -12,6 +13,7 @@ from rest_framework.views import APIView
 
 from core.logging_filters import scrub
 from core.monitoring import capture_message
+from core.throttles import MIN_INTERNAL_SSR_KEY_LENGTH, is_internal_ssr_request
 
 MAX_BODY_BYTES = 4096
 
@@ -44,6 +46,17 @@ class _SizeLimitedJSONParser(JSONParser):
         return super().parse(io.BytesIO(data), media_type, parser_context)
 
 
+def _is_ssr_request(request) -> bool:
+    """True if a "frontend-ssr" report really comes from the Next server.
+
+    With INTERNAL_SSR_KEY configured the key decides; otherwise the old heuristic: the SSR client talks to the
+    backend directly, so the request has no X-Forwarded-For (nginx always adds it).
+    """
+    if len(getattr(settings, 'INTERNAL_SSR_KEY', '') or '') >= MIN_INTERNAL_SSR_KEY_LENGTH:
+        return is_internal_ssr_request(request)
+    return not request.META.get('HTTP_X_FORWARDED_FOR')
+
+
 @extend_schema(
     tags=['monitoring'],
     summary='Отчёт об ошибке фронтенда',
@@ -65,7 +78,7 @@ class ClientErrorView(APIView):
         # frontend-ssr шлёт только Next изнутри сети (backend:8000, без nginx и X-Forwarded-For).
         # Запрос через nginx (с XFF) выдать себя за SSR не может.
         component = data['component']
-        if component == 'frontend-ssr' and request.META.get('HTTP_X_FORWARDED_FOR'):
+        if component == 'frontend-ssr' and not _is_ssr_request(request):
             component = 'frontend'
         capture_message(
             f'Frontend error: {scrub(data["message"])}',

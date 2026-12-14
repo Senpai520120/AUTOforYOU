@@ -18,7 +18,7 @@ const EXIF_MARKER = Buffer.from('Exif\0\0', 'binary');
 const OVER_LIMIT_BYTES = 9 * 1024 * 1024;
 
 type Img = { id: number; image: string | null };
-type Listing = { id: number; description: string; images?: Img[] };
+type Listing = { id: number; make: string; model: string; status?: string; images?: Img[] };
 
 test.describe('Фото оголошення: продавець', () => {
   test.use({ storageState: storageStatePath('seller') });
@@ -32,9 +32,10 @@ test.describe('Фото оголошення: продавець', () => {
     const mine = await seller.get('/api/v1/local/my-listings/');
     expect(mine.status()).toBe(200);
     const results: Listing[] = (await mine.json()).results;
-    // 4.3a: окреме оголошення для спек фото - зміна фото відправляє його на ремодерацію
-    const listing = results.find((l) => l.description.startsWith('[E2E] Skoda Fabia (pending)'));
-    expect(listing, 'e2e_seed: оголошення Skoda Fabia продавця').toBeTruthy();
+    // 4.3a (B2): фото в active-оголошенні відправляє його на повторну модерацію, тому фото-тести працюють на
+    // pending-оголошенні Toyota Camry (його статус від фото не змінюється), а не на спільному active Skoda.
+    const listing = results.find((l) => l.make === 'Toyota' && l.model === 'Camry' && l.status === 'pending');
+    expect(listing, 'e2e_seed: pending-оголошення Toyota Camry продавця').toBeTruthy();
     listingId = listing!.id;
     const detail = await seller.get(`/api/v1/local/listings/${listingId}/`);
     expect(detail.status()).toBe(200);
@@ -42,7 +43,7 @@ test.describe('Фото оголошення: продавець', () => {
   });
 
   test.afterEach(async ({ api }) => {
-    // Прибираємо все, що додав тест: photo-processing бачить оголошення з одним фото з сиду.
+    // Прибираємо все, що додав тест: інші спеки бачать оголошення з одним фото з сиду.
     const seller = await api('seller');
     const detail = await seller.get(`/api/v1/local/listings/${listingId}/`);
     const images: Img[] = (await detail.json()).images;

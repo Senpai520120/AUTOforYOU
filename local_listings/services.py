@@ -7,21 +7,22 @@
   price_type, contact_phone, mileage_km, engine_cc,
   fuel_type, transmission, body_type, condition, region, city
 """
+import logging
 from datetime import timedelta
 from decimal import Decimal
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.http import Http404
 from django.utils import timezone
-from rest_framework.exceptions import APIException
 
 from audit.models import AuditAction
 from audit.services import log_action
 from integrations.email import send_email
 
-from .models import BlockedSource, LocalListing, SoldChannel, SoldWhereOption
+from .models import BlockedSource, LocalListing, SoldWhereOption
+
+logger = logging.getLogger(__name__)
 
 # Поля, редагування яких повертає active-оголошення на pending (ремодерація)
 # currency - тоже: 15000 UAH -> 15000 USD меняет цену в ~40 раз (ревью 4.2).
@@ -48,14 +49,6 @@ def is_substantive_change(instance: LocalListing, validated_data: dict) -> bool:
         _normalized(field, validated_data[field]) != _normalized(field, getattr(instance, field))
         for field in SUBSTANTIVE_FIELDS if field in validated_data
     )
-
-
-def expiry_days() -> int:
-    return int(getattr(settings, 'LOCAL_LISTING_EXPIRY_DAYS', 60))
-
-
-def expiry_warn_days() -> int:
-    return int(getattr(settings, 'LOCAL_LISTING_EXPIRY_WARN_DAYS', 3))
 
 
 def _lock_unchanged(listing: LocalListing):
@@ -99,14 +92,13 @@ def approve_listing(listing: LocalListing, admin_user, request=None) -> LocalLis
         listing.status = LocalListing.Status.ACTIVE
         listing.moderated_by = admin_user
         listing.moderated_at = now
-        listing.approved_at = now
         listing.rejection_reason = ''
-        # 20-G2: срок считается от одобрения, а не от подачи; напоминания начинаются заново
+        # 20-G2 / Q9: the term runs from approval, not from submission; both reminders start over.
         listing.expires_at = now + timedelta(days=expiry_days())
         listing.expiry_warned = False
         listing.expiry_final_warned = False
         listing.save(update_fields=[
-            'status', 'moderated_by', 'moderated_at', 'approved_at', 'rejection_reason',
+            'status', 'moderated_by', 'moderated_at', 'rejection_reason',
             'expires_at', 'expiry_warned', 'expiry_final_warned',
         ])
         log_action(
@@ -129,9 +121,8 @@ def reject_listing(listing: LocalListing, admin_user, reason: str = '', request=
         listing.status = LocalListing.Status.REJECTED
         listing.moderated_by = admin_user
         listing.moderated_at = timezone.now()
-        listing.approved_at = None
         listing.rejection_reason = reason or 'Не відповідає правилам розміщення.'
-        listing.save(update_fields=['status', 'moderated_by', 'moderated_at', 'approved_at', 'rejection_reason'])
+        listing.save(update_fields=['status', 'moderated_by', 'moderated_at', 'rejection_reason'])
         log_action(
             admin_user, AuditAction.LISTING_REJECT, listing, request=request, reason=listing.rejection_reason,
             before=before, after={'status': listing.status},
@@ -140,201 +131,261 @@ def reject_listing(listing: LocalListing, admin_user, reason: str = '', request=
     return listing
 
 
-# ─── Жизненный цикл (4.3a): продление, удаление, блокировка, «продано» ───────
+# ─── Настройки жизненного цикла (4.3a) ───────────────────────────────────────
 
-BLOCKED_BY_MODERATOR = 'Оголошення заблоковано модератором'
-RENEW_NOT_ALLOWED = 'Продовжити можна лише оголошення, що завершується або вже завершилося.'
-RENEWALS_EXHAUSTED = 'Безкоштовні продовження вичерпано'
-BLOCK_REASON_REQUIRED = "Причину блокування вказати обов'язково"
-NO_MODERATE_PERM = 'Немає права модерувати оголошення.'
+def expiry_days() -> int:
+    """Срок жизни от одобрения и срок одного продления, дней (LOCAL_LISTING_EXPIRY_DAYS)."""
+    return max(1, int(settings.LOCAL_LISTING_EXPIRY_DAYS))
 
 
-def _fresh_locked(listing: LocalListing) -> LocalListing:
-    return LocalListing.objects.select_for_update().get(pk=listing.pk)
+def free_renewals_limit() -> int:
+    """Сколько раз можно продлить бесплатно; 0 - без лимита (LISTING_FREE_RENEWALS)."""
+    return max(0, int(settings.LISTING_FREE_RENEWALS))
 
 
-class ListingChanged(APIException):
-    """409: объявление изменилось между проверкой запроса и записью (гонка)."""
-    status_code = 409
-    default_detail = 'Оголошення змінилося, оновіть сторінку'
-    default_code = 'listing_changed'
+def _site_value(field: str, default):
+    from site_settings.models import SiteSettings
+    value = getattr(SiteSettings.load(), field)
+    return default if value is None else value
 
 
-def lock_listing(listing: LocalListing) -> LocalListing:
-    """Строка под select_for_update (внутри transaction.atomic), статус перечитан.
-
-    blocked -> PermissionDenied, deleted/нет строки -> Http404, статус не тот, под которым запрос
-    проверялся (`listing.status`), -> ListingChanged (409). Гонка владельца с блокировкой модератором (ревью 4.3a).
-    """
-    fresh = LocalListing.objects.select_for_update().filter(pk=listing.pk).first()
-    if fresh is None or fresh.status == LocalListing.Status.DELETED:
-        raise Http404
-    if fresh.status == LocalListing.Status.BLOCKED:
-        raise PermissionDenied(BLOCKED_BY_MODERATOR)
-    if fresh.status != listing.status:
-        raise ListingChanged()
-    return fresh
+def expiry_warn_days() -> int:
+    """За сколько дней до конца напоминать и с какого момента разрешено ручное продление active (админка)."""
+    return max(0, int(_site_value('listing_expiry_warn_days', settings.LOCAL_LISTING_EXPIRY_WARN_DAYS)))
 
 
-def _copy_state(source: LocalListing, target: LocalListing, fields) -> None:
-    for name in fields:
-        setattr(target, name, getattr(source, name))
+def remind_on_expiry_day() -> bool:
+    return bool(_site_value('listing_expiry_remind_on_day', settings.LISTING_EXPIRY_REMIND_ON_DAY))
 
 
-def renew_listing_free(listing: LocalListing, user=None) -> LocalListing:
-    """Безкоштовне продовження (05-Q6/Q9). Власника перевіряє виклик (view).
+def sold_noindex_days() -> int:
+    """Через сколько дней после sold_at страница «Продано» получает noindex (F6)."""
+    return max(0, int(_site_value('listing_sold_noindex_days', settings.LOCAL_LISTING_SOLD_NOINDEX_DAYS)))
 
-    Дозволено: expired (архів = відновлення); active/hidden, у яких до кінця строку не більше
-    LOCAL_LISTING_EXPIRY_WARN_DAYS. blocked -> PermissionDenied. Ліміт - LISTING_FREE_RENEWALS (0 = без ліміту).
-    expired -> active; решта статусів зберігається (hidden лишається hidden, повернути - PATCH).
+
+def is_sold_noindex(listing: LocalListing, now=None) -> bool:
+    if listing.status != LocalListing.Status.SOLD or listing.sold_at is None:
+        return False
+    return listing.sold_at + timedelta(days=sold_noindex_days()) <= (now or timezone.now())
+
+
+# ─── Продление, удаление, возврат из hidden, ремодерация (4.3a) ───────────────
+
+class ListingActionError(Exception):
+    """Действие над объявлением недопустимо: ``detail`` - текст для пользователя, ``status_code`` - 400/403."""
+
+    def __init__(self, detail: str, status_code: int = 400):
+        super().__init__(detail)
+        self.detail = detail
+        self.status_code = status_code
+
+
+BLOCKED_BY_MODERATOR_TEXT = 'Оголошення заблоковано модератором'
+RENEWALS_EXHAUSTED_TEXT = 'Безкоштовні продовження вичерпано'
+RENEW_NOT_AVAILABLE_TEXT = 'Продовження поки недоступне: до кінця строку ще залишається багато часу.'
+RENEW_WRONG_STATUS_TEXT = 'Продовжити можна лише активне оголошення, що скоро закінчується, або завершене.'
+EXPIRED_TEXT = 'Термін дії закінчився, продовжте оголошення'
+
+# Правка этих статусов возвращает объявление на модерацию (B1): hidden тоже, иначе «hidden → active» обходит её.
+REMODERATED_STATUSES = (LocalListing.Status.ACTIVE, LocalListing.Status.EXPIRED, LocalListing.Status.HIDDEN)
+
+
+def _expires_soon(listing: LocalListing, now) -> bool:
+    return listing.expires_at is not None and listing.expires_at - now <= timedelta(days=expiry_warn_days())
+
+
+def renew_listing_free(listing: LocalListing) -> LocalListing:
+    """Бесплатное продление владельцем (Q9, 05-Q6).
+
+    Разрешено для expired (архив, «Відновити») и для active/hidden, у которых до конца срока не больше
+    ``expiry_warn_days``. blocked - 403, остальные статусы - 400. Лимит ``LISTING_FREE_RENEWALS`` (0 = без лимита).
+    expired -> active: к этому статусу объявление не доходит после существенной правки (она переводит в pending),
+    а pending/rejected продлевать нельзя вовсе, поэтому модерацию продление не обходит.
     """
     with transaction.atomic():
-        fresh = _fresh_locked(listing)
-        if fresh.status == LocalListing.Status.DELETED:
-            raise Http404
+        fresh = LocalListing.objects.select_for_update().get(pk=listing.pk)
         if fresh.status == LocalListing.Status.BLOCKED:
-            raise PermissionDenied(BLOCKED_BY_MODERATOR)
+            raise ListingActionError(BLOCKED_BY_MODERATOR_TEXT, 403)
         now = timezone.now()
-        status = fresh.status
-        Status = LocalListing.Status
-        if status == Status.EXPIRED:
-            allowed = True
-        elif status in (Status.ACTIVE, Status.HIDDEN):
-            allowed = fresh.expires_at is not None and fresh.expires_at - now <= timedelta(days=expiry_warn_days())
+        if fresh.status == LocalListing.Status.EXPIRED:
+            pass
+        elif fresh.status in (LocalListing.Status.ACTIVE, LocalListing.Status.HIDDEN):
+            if not _expires_soon(fresh, now):
+                raise ListingActionError(RENEW_NOT_AVAILABLE_TEXT)
         else:
-            allowed = False
-        if not allowed:
-            raise ValidationError(RENEW_NOT_ALLOWED)
-        limit = int(getattr(settings, 'LISTING_FREE_RENEWALS', 0) or 0)
-        if limit > 0 and fresh.free_renewals_used >= limit:
-            raise ValidationError(RENEWALS_EXHAUSTED)
+            raise ListingActionError(RENEW_WRONG_STATUS_TEXT)
+        limit = free_renewals_limit()
+        if limit and fresh.free_renewals_used >= limit:
+            raise ListingActionError(RENEWALS_EXHAUSTED_TEXT)
         fresh.expires_at = max(fresh.expires_at or now, now) + timedelta(days=expiry_days())
-        if status == Status.EXPIRED:
-            # без approved_at (контент менялся после модерации или старые данные) - в очередь, не в каталог
-            fresh.status = Status.ACTIVE if fresh.approved_at is not None else Status.PENDING
-        fresh.free_renewals_used += 1
         fresh.expiry_warned = False
         fresh.expiry_final_warned = False
-        fields = ['expires_at', 'status', 'free_renewals_used', 'expiry_warned', 'expiry_final_warned', 'updated_at']
-        fresh.save(update_fields=fields)
-    _copy_state(fresh, listing, fields)
+        fresh.free_renewals_used += 1
+        update = ['expires_at', 'expiry_warned', 'expiry_final_warned', 'free_renewals_used']
+        if fresh.status == LocalListing.Status.EXPIRED:
+            fresh.status = LocalListing.Status.ACTIVE
+            update.append('status')
+        fresh.save(update_fields=update)
+    listing.__dict__.update({f: getattr(fresh, f) for f in (*update, 'updated_at')})
     return listing
 
 
-def soft_delete_listing(listing: LocalListing, by=None, request=None) -> LocalListing:
-    """05-S5: м'яке видалення. Угоди, відгуки, скарги, діалоги й платежі лишаються.
+def soft_delete_listing(listing: LocalListing) -> LocalListing:
+    """Мягкое удаление владельцем (05-S5): сделки, отзывы, жалобы, диалоги и платежи остаются."""
+    with transaction.atomic():
+        fresh = LocalListing.objects.select_for_update().get(pk=listing.pk)
+        if fresh.status != LocalListing.Status.DELETED:
+            fresh.status = LocalListing.Status.DELETED
+            fresh.save(update_fields=['status'])
+    listing.status = fresh.status
+    return listing
 
-    Власник заблокованого - PermissionDenied (блокування не обходиться видаленням). Видалення не власником
-    (модератор/staff) пишеться в журнал аудиту.
+
+def send_back_to_moderation(listing: LocalListing) -> bool:
+    """Существенная правка контента не-финального объявления: статус pending, отметка модерации снимается.
+
+    ``moderated_at`` пуст ⇔ текущий контент не одобрен; от этого зависит возврат hidden -> active (05-Q7, B11).
+    Возвращает True, если статус изменён. Фото в rejected не трогаются: оно и так уйдёт на модерацию правкой.
     """
-    with transaction.atomic():
-        fresh = LocalListing.objects.select_for_update().filter(pk=listing.pk).first()
-        if fresh is None or fresh.status == LocalListing.Status.DELETED:
-            raise Http404
-        by_owner = by is None or by.pk == fresh.owner_id
-        if fresh.status == LocalListing.Status.BLOCKED and by_owner:
-            raise PermissionDenied(BLOCKED_BY_MODERATOR)
-        before = fresh.status
-        fresh.status = LocalListing.Status.DELETED
-        fresh.save(update_fields=['status', 'updated_at'])
-        if not by_owner:
-            log_action(
-                by, AuditAction.LISTING_DELETE, fresh, request=request,
-                before={'status': before}, after={'status': fresh.status},
-            )
-    _copy_state(fresh, listing, ['status', 'updated_at'])
+    if listing.status not in REMODERATED_STATUSES:
+        return False
+    listing.status = LocalListing.Status.PENDING
+    listing.moderated_at = None
+    listing.rejection_reason = ''
+    listing.save(update_fields=['status', 'moderated_at', 'rejection_reason', 'updated_at'])
+    notify_pending(listing)
+    return True
+
+
+def notify_pending(listing: LocalListing) -> None:
+    from .moderation_notify import PENDING, notify_moderators
+    notify_moderators(PENDING, listing)
+
+
+def mark_sold(listing: LocalListing, channel: str = '', where: SoldWhereOption | None = None) -> LocalListing:
+    """sold + sold_at (F6); канал и ответ опроса «Де продали?» (G4.3). Сохранение - на вызывающем."""
+    listing.status = LocalListing.Status.SOLD
+    if listing.sold_at is None:
+        listing.sold_at = timezone.now()
+    if channel:
+        listing.sold_channel = channel
+    if where is not None:
+        listing.sold_where = where
     return listing
 
 
-def mark_sold(listing: LocalListing, channel: str = SoldChannel.OFF_SITE, where: SoldWhereOption | None = None):
-    """G4.3: продано. `where` - необов'язкова відповідь опитування «Де продали?»."""
-    with transaction.atomic():
-        fresh = lock_listing(listing)
-        fresh.status = LocalListing.Status.SOLD
-        fresh.sold_at = timezone.now()
-        fresh.sold_channel = channel or SoldChannel.OFF_SITE
-        fresh.sold_where = where
-        fields = ['status', 'sold_at', 'sold_channel', 'sold_where', 'updated_at']
-        fresh.save(update_fields=fields)
-    _copy_state(fresh, listing, fields)
-    return listing
+# ─── Блокировка (G1.3) ───────────────────────────────────────────────────────
+
+BLOCKABLE_STATUSES = (
+    LocalListing.Status.ACTIVE, LocalListing.Status.PENDING, LocalListing.Status.HIDDEN, LocalListing.Status.EXPIRED,
+)
+MODERATE_PERM = 'local_listings.moderate_locallisting'
 
 
-def can_moderate(user) -> bool:
-    return bool(
-        user is not None and getattr(user, 'is_authenticated', False)
-        and (user.is_superuser or user.has_perm('local_listings.moderate_locallisting'))
-    )
+def _can_moderate(user) -> bool:
+    return bool(user is not None and user.is_active and (user.is_superuser or user.has_perm(MODERATE_PERM)))
 
 
-def _block(listing, by, reason, source, request=None):
-    """Блокування без перевірки права (шлях бану користувача: block_user перевіряє права сам)."""
+def block_listing(listing: LocalListing, by, reason: str, source: str, request=None) -> LocalListing:
+    """Заблокировать объявление (отдельно от hidden владельца), с записью в журнал аудита в той же транзакции.
+
+    Право проверяется здесь (``moderate_locallisting`` или superuser), чтобы админка, жалоба (4.5b) и
+    бан пользователя шли одним путём. Исключение - ``source='user_ban'``: его вызывает только
+    ``users.services.block_user``, где права актёра уже проверены. Причина обязательна (до 500 символов).
+    """
     from audit.models import AuditAction
     from audit.services import log_action
 
+    if source not in BlockedSource.values:
+        raise ValidationError('Невідоме джерело блокування.')
+    if source != BlockedSource.USER_BAN and not _can_moderate(by):
+        raise PermissionDenied('Немає права блокувати оголошення.')
     reason = (reason or '').strip()
     if not reason:
-        raise ValidationError(BLOCK_REASON_REQUIRED)
+        raise ValidationError('Причину блокування вказати обов\'язково.')
+    reason = reason[:500]
     with transaction.atomic():
-        fresh = _fresh_locked(listing)
-        if fresh.status in (LocalListing.Status.BLOCKED, LocalListing.Status.DELETED):
+        fresh = LocalListing.objects.select_for_update().get(pk=listing.pk)
+        if fresh.status == LocalListing.Status.BLOCKED:
             return listing
-        before = fresh.status
-        fresh.status_before_block = before
+        if fresh.status not in BLOCKABLE_STATUSES:
+            raise ValidationError('Оголошення в цьому статусі не можна заблокувати.')
+        before = {'status': fresh.status}
+        fresh.status_before_block = fresh.status
         fresh.status = LocalListing.Status.BLOCKED
-        fresh.blocked_reason = reason[:500]
+        fresh.blocked_reason = reason
         fresh.blocked_at = timezone.now()
         fresh.blocked_source = source
-        fields = ['status', 'status_before_block', 'blocked_reason', 'blocked_at', 'blocked_source', 'updated_at']
-        fresh.save(update_fields=fields)
+        fresh.save(update_fields=['status', 'status_before_block', 'blocked_reason', 'blocked_at', 'blocked_source'])
         log_action(
-            by, AuditAction.LISTING_BLOCK, fresh, reason=reason, request=request,
-            before={'status': before}, after={'status': fresh.status, 'source': source},
+            by, AuditAction.LISTING_BLOCK, fresh, request=request, reason=reason,
+            before=before, after={'status': fresh.status, 'source': source},
         )
-    _copy_state(fresh, listing, fields)
+    listing.__dict__.update({
+        f: getattr(fresh, f)
+        for f in ('status', 'status_before_block', 'blocked_reason', 'blocked_at', 'blocked_source', 'updated_at')
+    })
     return listing
 
 
-def block_listing(listing, by, reason, source=BlockedSource.MODERATOR, request=None):
-    """G1.3: заблокувати оголошення. Право moderate_locallisting (або superuser) перевіряється тут, не у view."""
-    if not can_moderate(by):
-        raise PermissionDenied(NO_MODERATE_PERM)
-    return _block(listing, by, reason, source, request=request)
-
-
-def _unblock(listing, by, request=None):
+def _unblock(listing: LocalListing, by, request=None) -> LocalListing:
     from audit.models import AuditAction
     from audit.services import log_action
 
     with transaction.atomic():
-        fresh = _fresh_locked(listing)
+        fresh = LocalListing.objects.select_for_update().get(pk=listing.pk)
         if fresh.status != LocalListing.Status.BLOCKED:
             return listing
-        Status = LocalListing.Status
-        restored = fresh.status_before_block or Status.HIDDEN
-        if restored == Status.ACTIVE and fresh.expires_at is not None and fresh.expires_at <= timezone.now():
-            restored = Status.EXPIRED
-        reason = fresh.blocked_reason
+        restored = fresh.status_before_block or LocalListing.Status.HIDDEN
+        if restored == LocalListing.Status.ACTIVE and fresh.moderated_at is None:
+            restored = LocalListing.Status.PENDING  # defense in depth: unapproved content never returns to the catalog
+        if restored == LocalListing.Status.ACTIVE and fresh.expires_at is not None and fresh.expires_at <= timezone.now():
+            restored = LocalListing.Status.EXPIRED  # срок вышел, пока было заблокировано: в архив, не в каталог
+        before = {'status': fresh.status, 'source': fresh.blocked_source}
         fresh.status = restored
         fresh.status_before_block = ''
         fresh.blocked_reason = ''
         fresh.blocked_at = None
         fresh.blocked_source = ''
-        fields = ['status', 'status_before_block', 'blocked_reason', 'blocked_at', 'blocked_source', 'updated_at']
-        fresh.save(update_fields=fields)
+        fresh.save(update_fields=['status', 'status_before_block', 'blocked_reason', 'blocked_at', 'blocked_source'])
         log_action(
-            by, AuditAction.LISTING_UNBLOCK, fresh, reason=reason, request=request,
-            before={'status': Status.BLOCKED}, after={'status': restored},
+            by, AuditAction.LISTING_UNBLOCK, fresh, request=request,
+            before=before, after={'status': fresh.status},
         )
-    _copy_state(fresh, listing, fields)
+    listing.__dict__.update({
+        f: getattr(fresh, f)
+        for f in ('status', 'status_before_block', 'blocked_reason', 'blocked_at', 'blocked_source', 'updated_at')
+    })
     return listing
 
 
-def unblock_listing(listing, by, request=None):
-    """G1.3: зняти блокування; статус повертається з status_before_block (протермінований active -> expired)."""
-    if not can_moderate(by):
-        raise PermissionDenied(NO_MODERATE_PERM)
+def unblock_listing(listing: LocalListing, by, request=None) -> LocalListing:
+    """Снять блокировку: только модератор/superuser (проверка в сервисе); статус возвращается из ``status_before_block``."""
+    if not _can_moderate(by):
+        raise PermissionDenied('Немає права розблоковувати оголошення.')
     return _unblock(listing, by, request=request)
+
+
+def block_listings_of_user(user, by, reason: str, request=None) -> int:
+    """Бан пользователя: его active и pending объявления -> blocked (source=user_ban). Возвращает число."""
+    count = 0
+    for listing in LocalListing.objects.filter(
+        owner=user, status__in=[LocalListing.Status.ACTIVE, LocalListing.Status.PENDING],
+    ):
+        block_listing(listing, by, reason, BlockedSource.USER_BAN, request=request)
+        count += 1
+    return count
+
+
+def unblock_listings_of_user(user, by, request=None) -> int:
+    """Разбан: возвращаются только блокировки ``user_ban`` (модераторские и по жалобе остаются)."""
+    count = 0
+    for listing in LocalListing.objects.filter(
+        owner=user, status=LocalListing.Status.BLOCKED, blocked_source=BlockedSource.USER_BAN,
+    ):
+        _unblock(listing, by, request=request)
+        count += 1
+    return count
 
 
 def _notify_owner(listing: LocalListing, *, approved: bool, reason: str = '') -> None:
@@ -367,14 +418,14 @@ def _notify_owner(listing: LocalListing, *, approved: bool, reason: str = '') ->
         ntype = NotifModel.Type.LISTING_APPROVED if approved else NotifModel.Type.LISTING_REJECTED
         create_notification(user.pk, ntype, subject, body[:500], f'/local/{listing.pk}')
     except Exception:
-        pass
+        logger.exception('in-app owner notification failed: listing=%s', listing.pk)
 
     # Telegram-сповіщення (реального токена може не бути — send_notification no-op)
     try:
         from integrations.tasks import send_notification
         send_notification.delay(user.pk, tg_text)
     except Exception:
-        pass
+        logger.exception('telegram owner notification failed: listing=%s', listing.pk)
 
 
 def _listing_url(listing: LocalListing) -> str:

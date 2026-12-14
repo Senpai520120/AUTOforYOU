@@ -7,9 +7,7 @@ class Notification(models.Model):
         NEW_MESSAGE = 'new_message', 'Нове повідомлення'
         LISTING_APPROVED = 'listing_approved', 'Оголошення опубліковано'
         LISTING_REJECTED = 'listing_rejected', 'Оголошення відхилено'
-        LISTING_EXPIRING = 'listing_expiring', 'Оголошення скоро закінчується'
-        LISTING_EXPIRES_TODAY = 'listing_expires_today', 'Оголошення закінчується сьогодні'
-        LISTING_EXPIRED = 'listing_expired', 'Оголошення знято з каталогу'
+        LISTING_EXPIRING = 'listing_expiring', 'Оголошення скоро закінчується'  # stub, C2C-промт 5
         SAVED_SEARCH_MATCH = 'saved_search_match', 'Нове авто за збереженим пошуком'
         DEAL_PROPOSED = 'deal_proposed', 'Пропозиція угоди'
         DEAL_CONFIRMED = 'deal_confirmed', 'Угода підтверджена'
@@ -18,6 +16,12 @@ class Notification(models.Model):
         NEW_LEAD = 'new_lead', 'Нова заявка брокеру'
         LEAD_UNDELIVERED = 'lead_undelivered', 'Заявку не доставлено брокеру'
         CONTACT_ANOMALY = 'contact_anomaly', 'Масовий перегляд телефонів'
+        LISTING_EXPIRES_TODAY = 'listing_expires_today', 'Оголошення закінчується сьогодні'
+        LISTING_EXPIRED = 'listing_expired', 'Оголошення знято з каталогу'
+        MODERATION_PENDING = 'moderation_pending', 'Нове оголошення на модерації'
+        REPORT_NEW = 'report_new', 'Нова скарга'
+        LISTING_HIDDEN = 'listing_hidden', 'Оголошення приховано за скаргою'
+        REPORT_REVIEWED = 'report_reviewed', 'Скаргу розглянуто'
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

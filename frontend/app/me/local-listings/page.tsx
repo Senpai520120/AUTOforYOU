@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import { localApi } from '@/api/local';
 import { dealsApi } from '@/api/deals';
-import { LocalListing } from '@/lib/types';
+import { LocalListing, SoldWhereOption } from '@/lib/types';
 import LoadingState from '@/components/ui/LoadingState';
 import ErrorState from '@/components/ui/ErrorState';
 import EmptyState from '@/components/ui/EmptyState';
@@ -16,6 +16,8 @@ import { useC2C } from '@/components/c2c/C2CProvider';
 
 interface Buyer { id: number; display_name: string; }
 interface SoldModalState { listing: LocalListing; buyers: Buyer[]; loading: boolean; }
+/** «Продано поза сайтом»: options === null — варіанти ще вантажаться; помилка завантаження не блокує продаж. */
+interface OffSiteState { listing: LocalListing; options: SoldWhereOption[] | null; busy: boolean; error: string; }
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   active:   { label: 'Активне',         cls: 'bg-success/10 text-success' },
@@ -24,6 +26,7 @@ const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   hidden:   { label: 'Приховане',       cls: 'bg-muted text-muted-foreground' },
   sold:     { label: 'Продано',         cls: 'bg-link/10 text-link' },
   expired:  { label: 'Закінчилося',     cls: 'bg-muted text-muted-foreground' },
+  blocked:  { label: 'Заблоковано',     cls: 'bg-destructive/10 text-destructive' },
   draft:    { label: 'Чернетка',        cls: 'bg-muted text-muted-foreground' },
 };
 
@@ -35,7 +38,7 @@ function daysUntil(dateStr: string | null): number | null {
 interface ModalState {
   listingId: number;
   listingTitle: string;
-  defaultType: 'renew' | 'bump' | 'top';
+  defaultType: 'bump' | 'top';
 }
 
 export default function MyLocalListingsPage() {
@@ -59,6 +62,8 @@ export default function MyLocalListingsPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<LocalListing | null>(null);
+  const [offSite, setOffSite] = useState<OffSiteState | null>(null);
+  const [busyId, setBusyId] = useState<number | null>(null);
 
   const load = useCallback(() => {
     setFetching(true);
@@ -116,7 +121,45 @@ export default function MyLocalListingsPage() {
     }
   }
 
-  function openPromote(l: LocalListing, type: 'renew' | 'bump' | 'top') {
+  // 4.3: приховати / показати знову / безкоштовне продовження; оголошення в списку замінюється відповіддю API.
+  async function runAction(l: LocalListing, action: () => Promise<LocalListing>, message: string) {
+    setBusyId(l.id);
+    setActionError(null);
+    setNotice(null);
+    try {
+      const updated = await action();
+      setListings(prev => prev.map(x => (x.id === l.id ? { ...x, ...updated } : x)));
+      setNotice(message);
+    } catch (e) {
+      setActionError(getErrorMessage(e));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  function openOffSite(l: LocalListing) {
+    setOffSite({ listing: l, options: null, busy: false, error: '' });
+    localApi.soldWhereOptions()
+      .then(options => setOffSite(prev => (prev && prev.listing.id === l.id ? { ...prev, options } : prev)))
+      // Опитування необов'язкове: без списку можна лише «Пропустити».
+      .catch(() => setOffSite(prev => (prev && prev.listing.id === l.id ? { ...prev, options: [] } : prev)));
+  }
+
+  async function submitOffSite(soldWhere: number | null) {
+    if (!offSite) return;
+    const target = offSite.listing;
+    setOffSite({ ...offSite, busy: true, error: '' });
+    try {
+      const updated = await localApi.markSold(target.id, soldWhere);
+      setListings(prev => prev.map(x => (x.id === target.id ? { ...x, ...updated } : x)));
+      setOffSite(null);
+      setNotice('Оголошення позначено як продане.');
+    } catch (e) {
+      setOffSite(prev => (prev ? { ...prev, busy: false, error: getErrorMessage(e) } : prev));
+    }
+  }
+
+  function openPromote(l: LocalListing, type: 'bump' | 'top') {
     setModal({ listingId: l.id, listingTitle: `${l.make} ${l.model} ${l.year}`, defaultType: type });
   }
 
@@ -162,6 +205,40 @@ export default function MyLocalListingsPage() {
               className="mt-4 w-full text-sm text-muted-foreground hover:text-foreground"
             >
               Закрити
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {/* 4.3 (G4.3): «Продано поза сайтом» + опитування «Де продали?» (варіанти з адмінки) */}
+      {offSite && (
+        <Modal title="Де продали?" onClose={() => setOffSite(null)}>
+          <div>
+            <p className="text-sm text-muted-foreground mb-4">
+              {offSite.listing.make} {offSite.listing.model} {offSite.listing.year}: допоможіть нам зрозуміти, де знайшовся покупець. Опитування необов&apos;язкове.
+            </p>
+            {offSite.error && <p role="alert" className="text-destructive text-sm mb-2">{offSite.error}</p>}
+            {offSite.options === null && <p className="text-muted-foreground text-sm py-3 text-center">Завантаження...</p>}
+            <div className="space-y-2">
+              {(offSite.options ?? []).map(o => (
+                <button
+                  key={o.id}
+                  type="button"
+                  disabled={offSite.busy}
+                  onClick={() => submitOffSite(o.id)}
+                  className="w-full border border-border hover:bg-link/10 rounded-lg px-4 py-2.5 text-sm text-left disabled:opacity-60"
+                >
+                  {o.title}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              disabled={offSite.busy}
+              onClick={() => submitOffSite(null)}
+              className="mt-4 w-full text-sm text-muted-foreground hover:text-foreground disabled:opacity-60"
+            >
+              Пропустити
             </button>
           </div>
         </Modal>
@@ -223,8 +300,16 @@ export default function MyLocalListingsPage() {
                         {daysLeft > 0 ? ` (${daysLeft} дн.)` : ' — закінчується сьогодні'}
                       </p>
                     )}
-                    {payments && l.status === 'expired' && (
-                      <p className="mt-1 text-xs text-destructive">Термін дії закінчився. Продовжте оголошення.</p>
+                    {l.status === 'expired' && (
+                      <p className="mt-1 text-xs text-destructive">Термін дії закінчився. Продовжте оголошення безкоштовно.</p>
+                    )}
+
+                    {/* 4.3 (G1.3): блокування модератором — причина, без «Показати знову» і «Продовжити» */}
+                    {l.status === 'blocked' && (
+                      <div data-testid="blocked-notice" className="mt-2 bg-destructive/10 border border-destructive/40 rounded-lg p-3 text-sm text-destructive">
+                        <strong>Заблоковано модератором.</strong>
+                        {l.blocked_reason ? <> Причина: {l.blocked_reason}</> : null}
+                      </div>
                     )}
 
                     {/* Причина відхилення */}
@@ -271,21 +356,23 @@ export default function MyLocalListingsPage() {
                     </Link>
                   ) : null}
 
-                  {/* Кнопки просування */}
-                  {payments && l.status === 'expired' && (
+                  {/* 4.3 (Q9): продовження безкоштовне, одним кліком; can_renew рахує бекенд */}
+                  {l.can_renew && (
                     <button
-                      onClick={() => openPromote(l, 'renew')}
-                      className="text-sm bg-success hover:bg-success text-success-foreground px-3 py-1.5 rounded-lg transition-colors"
+                      onClick={() => runAction(l, () => localApi.renew(l.id), 'Оголошення продовжено.')}
+                      disabled={busyId === l.id}
+                      className="text-sm bg-success hover:bg-success text-success-foreground px-3 py-1.5 rounded-lg transition-colors disabled:opacity-60"
                     >
-                      🔄 Продовжити
+                      🔄 Продовжити безкоштовно
                     </button>
                   )}
-                  {payments && l.status === 'active' && expiringSoon && (
+                  {l.status === 'hidden' && (
                     <button
-                      onClick={() => openPromote(l, 'renew')}
-                      className="text-sm border border-warning bg-warning/15 hover:bg-warning/15 text-foreground px-3 py-1.5 rounded-lg transition-colors"
+                      onClick={() => runAction(l, () => localApi.setStatus(l.id, 'active'), 'Оголошення знову в каталозі.')}
+                      disabled={busyId === l.id}
+                      className="text-sm border border-input hover:bg-muted text-foreground px-3 py-1.5 rounded-lg transition-colors disabled:opacity-60"
                     >
-                      🔄 Продовжити (скоро закінчиться)
+                      Показати знову
                     </button>
                   )}
                   {l.status === 'active' && (
@@ -295,6 +382,19 @@ export default function MyLocalListingsPage() {
                         className="text-sm bg-success hover:bg-success text-success-foreground px-3 py-1.5 rounded-lg transition-colors"
                       >
                         ✅ Позначити проданим
+                      </button>
+                      <button
+                        onClick={() => openOffSite(l)}
+                        className="text-sm border border-success hover:bg-success/10 text-foreground px-3 py-1.5 rounded-lg transition-colors"
+                      >
+                        Продано поза сайтом
+                      </button>
+                      <button
+                        onClick={() => runAction(l, () => localApi.setStatus(l.id, 'hidden'), 'Оголошення приховано з каталогу.')}
+                        disabled={busyId === l.id}
+                        className="text-sm border border-input hover:bg-muted text-foreground px-3 py-1.5 rounded-lg transition-colors disabled:opacity-60"
+                      >
+                        Приховати
                       </button>
                       {payments && (
 <button
@@ -315,7 +415,7 @@ export default function MyLocalListingsPage() {
                     </>
                   )}
 
-                  {(l.status !== 'sold' && l.status !== 'expired') && (
+                  {(l.status !== 'sold' && l.status !== 'expired' && l.status !== 'blocked' && l.status !== 'deleted') && (
                     <button
                       onClick={() => setToDelete(l)}
                       className="text-sm border border-destructive/40 hover:bg-destructive/10 text-destructive px-3 py-1.5 rounded-lg transition-colors"
@@ -332,7 +432,7 @@ export default function MyLocalListingsPage() {
       <ConfirmDialog
         open={toDelete !== null}
         title="Видалити оголошення?"
-        message={toDelete ? `${toDelete.make} ${toDelete.model} ${toDelete.year}` : undefined}
+        message={toDelete ? `${toDelete.make} ${toDelete.model} ${toDelete.year}. Оголошення буде видалено з сайту. Історія угод і відгуків збережеться.` : undefined}
         onConfirm={confirmDelete}
         onCancel={() => setToDelete(null)}
       />
