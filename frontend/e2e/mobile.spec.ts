@@ -213,7 +213,8 @@ test.describe('Мобільний кабінет buyer @mobile', () => {
   test('23-P43: /me/messages — список, тред на всю ширину, «← Діалоги» повертає до списку', async ({ page }) => {
     test.skip(!postingOpen(), 'Переписка відкрита лише в повному режимі C2C');
     await page.goto('/me/messages');
-    const conv = page.getByRole('button', { name: /Користувач/ });
+    // The seeded Skoda conversation: other specs (c2c-deals) add more threads for buyer.
+    const conv = page.getByRole('button', { name: /Користувач.*Skoda Octavia/ });
     await expect(conv).toBeVisible();
     await noHorizontalScroll(page);
 
