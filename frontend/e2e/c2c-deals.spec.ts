@@ -126,7 +126,7 @@ test.describe('Угоди: правила переходів (4.6)', () => {
     // The seller cancels while the buyer still has the stale page open.
     expect((await sellerApi.post(`/api/v1/deals/${deal.id}/cancel/`)).status()).toBe(200);
     await buyer.getByRole('button', { name: 'Підтвердити угоду' }).first().click();
-    await expect(buyer.getByRole('alert')).toContainText('Угода не в статусі «Запропоновано».');
+    await expect(buyer.locator('main').getByRole('alert')).toContainText('Угода не в статусі «Запропоновано».');
 
     // Repeated cancel of a cancelled deal: 400 with the server text.
     const again = await sellerApi.post(`/api/v1/deals/${deal.id}/cancel/`);
