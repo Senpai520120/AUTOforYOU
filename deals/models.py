@@ -3,6 +3,14 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 
+class CancelReason(models.TextChoices):
+    # Empty string means a participant cancelled the deal by hand; the rest are automatic or administrative.
+    SOLD_TO_OTHER = 'sold_to_other', 'Продано іншому покупцю'
+    SOLD_ELSEWHERE = 'sold_elsewhere', 'Продано поза сайтом'
+    BY_ADMIN = 'by_admin', 'Скасовано адміністратором'
+    DUPLICATE_FIX = 'duplicate_fix', 'Виправлення дубля підтвердженої угоди'
+
+
 class Deal(models.Model):
     class Status(models.TextChoices):
         PROPOSED = 'proposed', 'Запропоновано'
@@ -30,6 +38,9 @@ class Deal(models.Model):
     status = models.CharField(
         max_length=20, choices=Status.choices, default=Status.PROPOSED, verbose_name='Статус'
     )
+    cancel_reason = models.CharField(
+        max_length=20, choices=CancelReason.choices, blank=True, verbose_name='Причина скасування',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     confirmed_at = models.DateTimeField(null=True, blank=True, verbose_name='Підтверджено о')
 
@@ -38,9 +49,17 @@ class Deal(models.Model):
         verbose_name_plural = 'Угоди'
         ordering = ['-created_at']
         constraints = [
+            # One live (proposed or confirmed) deal per listing and buyer; a cancelled one may be re-proposed (06-Q4).
             models.UniqueConstraint(
                 fields=['listing', 'buyer'],
-                name='unique_deal_listing_buyer',
+                condition=~models.Q(status='cancelled'),
+                name='unique_active_deal_listing_buyer',
+            ),
+            # Safety net under the service-level lock: a listing is sold to one buyer only (06-Q2, F7).
+            models.UniqueConstraint(
+                fields=['listing'],
+                condition=models.Q(status='confirmed'),
+                name='unique_confirmed_deal_per_listing',
             ),
         ]
 

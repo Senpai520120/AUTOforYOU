@@ -43,7 +43,7 @@ test.describe('Власник бачить своє', () => {
 
   test('buyer: діалог із seller і розрахунки/угоди відкриваються', async ({ page }) => {
     await page.goto('/me/messages');
-    await page.getByRole('button', { name: /Користувач/ }).click();
+    await page.getByRole('button', { name: /Користувач/ }).filter({ hasText: 'Skoda Octavia' }).click();
     await expect(page.getByText('[E2E] Здравствуйте!').last()).toBeVisible();
     await page.goto('/me/deals');
     await expect(page.getByRole('heading', { name: 'Мої угоди' })).toBeVisible();

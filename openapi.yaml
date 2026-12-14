@@ -3532,6 +3532,7 @@ components:
         status:
           allOf:
           - $ref: '#/components/schemas/DealStatusEnum'
+          default: proposed
           title: Статус
         created_at:
           type: string
