@@ -2,9 +2,8 @@ from rest_framework import generics, permissions
 from rest_framework.exceptions import Throttled
 from rest_framework.throttling import ScopedRateThrottle, UserRateThrottle
 
-from users.permissions import IsEmailVerified
-
 from local_listings.moderation_notify import REPORT, notify_moderators
+from users.permissions import IsEmailVerified
 
 from .serializers import ReportCreateSerializer
 

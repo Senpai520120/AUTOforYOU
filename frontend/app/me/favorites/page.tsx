@@ -31,7 +31,7 @@ export default function FavoritesPage() {
   const load = useCallback(() => {
     setBusy(true);
     setError(null);
-    getFavorites()
+    void getFavorites()
       .then(d => { setItems(d.results); setPage(1); setHasNext(Boolean(d.next)); })
       .catch(setError)
       .finally(() => setBusy(false));

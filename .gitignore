@@ -59,6 +59,13 @@ dump.sql
 .claude/*
 !.claude/agents/
 !.claude/commands/
+!.claude/hooks/
+!.claude/settings.json
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/frontend-design/
+!.claude/skills/web-design-guidelines/
+!.claude/skills/THIRD_PARTY_SKILLS.md
 .claude/settings.local.json
 .claude/*.local.*
 
@@ -90,3 +97,6 @@ infra/terraform/.terraform/
 *.tfstate
 *.tfstate.*
 infra/terraform/terraform.tfvars
+.mutation/
+coverage.xml
+.scannerwork/

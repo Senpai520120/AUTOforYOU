@@ -72,7 +72,7 @@ export default function MessagesPage() {
   }, []);
 
   useEffect(() => {
-    if (user) loadConversations();
+    if (user) void loadConversations();
   }, [user, loadConversations]);
 
   const loadMoreConversations = async () => {
@@ -125,7 +125,7 @@ export default function MessagesPage() {
   useEffect(() => {
     const convId = searchParams.get('conv');
     if (convId && user) {
-      openConversation(Number(convId));
+      void openConversation(Number(convId));
     }
   }, [searchParams, user, openConversation]);
 
@@ -182,7 +182,7 @@ export default function MessagesPage() {
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); }
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void handleSend(); }
   };
 
   // На < md тред і список не стоять поруч: «назад» скидає активний діалог і ?conv=.

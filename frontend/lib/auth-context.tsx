@@ -68,7 +68,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     purgeLegacyTokens();
     // Без мітки сесії гість: profile дав би лише 401 (і запит під анонімний ліміт).
     const init = hasSessionHint() ? fetchProfile() : Promise.resolve();
-    init.finally(() => setLoading(false));
+    void init.finally(() => setLoading(false));
   }, [fetchProfile]);
 
   const router = useRouter();

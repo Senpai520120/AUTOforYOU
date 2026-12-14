@@ -2,13 +2,13 @@
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from aiogram.types import Update
 from asgiref.sync import async_to_sync
 from django.core.cache import cache
 from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient, APITestCase
 
+from core.test_runner import clear_aiogram_update_cache
 from tests.factories import auth_client, make_local_listing, make_moderator, make_region_city, make_staff, make_user
 from users.models import CustomUser
 
@@ -212,7 +212,7 @@ class TestUnlinkResetsPhone(APITestCase):
     def test_bot_unlink_resets_verification_and_hides_phone(self):
         from telegram_bot.handlers import cmd_unlink
 
-        self.addCleanup(Update.event_type.fget.cache_clear)
+        self.addCleanup(clear_aiogram_update_cache)
         message = SimpleNamespace(from_user=SimpleNamespace(id=TG), answer=AsyncMock())
         with patch('telegram_bot.handlers.aget_text', AsyncMock(return_value='ok')):
             async_to_sync(cmd_unlink)(message)

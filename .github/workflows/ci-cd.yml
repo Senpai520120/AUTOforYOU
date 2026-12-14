@@ -66,12 +66,34 @@ jobs:
           ruff check .
       - name: Django system check
         run: python manage.py check
+      # Прод-подобное окружение: DEBUG=false, TLS как на сервере (letsencrypt).
+      # Предупреждение = падение. Осознанно заглушённые проверки - SILENCED_SYSTEM_CHECKS
+      # в core/settings.py с объяснением. Redis здесь не нужен: проверка смотрит только
+      # на тип кэша, без подключения. Ключи Turnstile - фиктивные, не тестовые Cloudflare.
+      - name: Django deploy check (prod-like settings)
+        env:
+          DEBUG: "false"
+          SECRET_KEY: ci-deploy-check-key-long-enough-and-random-0f6c2b9e4d7a1835
+          ALLOWED_HOSTS: example.com,www.example.com
+          DOMAIN: example.com
+          SITE_URL: https://example.com
+          TLS_MODE: letsencrypt
+          NUM_PROXIES: "0"
+          REDIS_URL: redis://localhost:6379/0
+          TURNSTILE_SITE_KEY: ci-deploy-check-site-key
+          TURNSTILE_SECRET_KEY: ci-deploy-check-secret-key
+        run: python manage.py check --deploy --fail-level WARNING
       - name: Missing migrations check
         run: python manage.py makemigrations --check --dry-run
       - name: Run migrations
         run: python manage.py migrate --no-input
-      - name: Run tests
-        run: python manage.py test --verbosity=2
+      # Порог покрытия - fail_under в .coveragerc.
+      - name: Run tests with coverage
+        run: |
+          pip install coverage==7.16.0
+          coverage run manage.py test --verbosity=2
+      - name: Coverage threshold
+        run: coverage report
 
       # openapi.yaml отставал от кода: описывал 13 путей из 60 и версию 1.0.0
       # вместо 2.0.0. Проверка не даёт схеме разъехаться снова.
@@ -102,7 +124,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: npm
@@ -155,7 +177,7 @@ jobs:
           pip install pip-audit==2.10.1
           pip-audit -r requirements.txt
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
       - name: npm audit
@@ -359,7 +381,7 @@ jobs:
           docker rm -f afy-s3mock
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: npm
@@ -514,7 +536,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Node.js
         if: vars.SITE_URL != ''
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: npm

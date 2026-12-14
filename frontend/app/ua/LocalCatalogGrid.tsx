@@ -1,4 +1,6 @@
+import { Suspense } from 'react';
 import Link from 'next/link';
+import LocalSortSelect from '@/components/local/LocalSortSelect';
 import { CarFront, CircleAlert } from 'lucide-react';
 import { ICON_STROKE } from '@/lib/utils';
 import EmptyState from '@/components/ui/EmptyState';
@@ -69,7 +71,12 @@ export default function LocalCatalogGrid({
 
   return (
     <div>
-      <p className="text-sm text-muted-foreground mb-4">Знайдено: {listingsCount(data.count)}</p>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <p className="text-sm text-muted-foreground">Знайдено: {listingsCount(data.count)}</p>
+        <Suspense>
+          <LocalSortSelect />
+        </Suspense>
+      </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
         {data.results.map((l, i) => (
           <LocalListingCard key={l.id} listing={l} priority={i === 0} />

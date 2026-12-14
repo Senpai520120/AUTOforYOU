@@ -5,11 +5,10 @@ from django.db import transaction
 from audit.models import AuditAction
 from audit.services import log_action
 from local_listings.models import BlockedSource, LocalListing
+from local_listings.moderation_notify import notify_listing_hidden, notify_report_reviewed
 from local_listings.services import block_listing
 from users.admin import ask_reason
 from users.services import BLOCK_REASON_REQUIRED, block_user
-
-from local_listings.moderation_notify import notify_listing_hidden, notify_report_reviewed
 
 from .models import Report
 

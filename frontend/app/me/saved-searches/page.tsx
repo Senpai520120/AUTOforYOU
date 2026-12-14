@@ -41,7 +41,7 @@ export default function SavedSearchesPage() {
   const load = useCallback(() => {
     setBusy(true);
     setError(null);
-    getSavedSearches()
+    void getSavedSearches()
       .then(d => { setItems(d.results); setPage(1); setHasNext(Boolean(d.next)); })
       .catch(setError)
       .finally(() => setBusy(false));

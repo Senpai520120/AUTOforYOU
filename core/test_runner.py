@@ -102,6 +102,25 @@ class GuardedParallelTestSuite(ParallelTestSuite):
     process_setup = _guard_process_setup
 
 
+def _update_event_type_getter():
+    from aiogram.types import Update
+
+    return Update.event_type.fget
+
+
+def clear_aiogram_update_cache():
+    """Сбросить кэш Update.event_type (23-D4). В aiogram >= 3.34 кэша нет — no-op."""
+    clear = getattr(_update_event_type_getter(), 'cache_clear', None)
+    if clear is not None:
+        clear()
+
+
+def aiogram_update_cache_size():
+    """Размер кэша Update.event_type; 0, если версия aiogram его не кэширует."""
+    info = getattr(_update_event_type_getter(), 'cache_info', None)
+    return info().currsize if info is not None else 0
+
+
 class IsolatedDiscoverRunner(DiscoverRunner):
     parallel_test_suite = GuardedParallelTestSuite
 
@@ -114,9 +133,5 @@ class IsolatedDiscoverRunner(DiscoverRunner):
         # Ловушка aiogram (23-D4): кэш Update.event_type после прогона
         # приводит к segfault 139 в CI. Чистим для всех тестов.
         if 'aiogram.types' in sys.modules:
-            from aiogram.types import Update
-            try:
-                Update.event_type.fget.cache_clear()
-            except AttributeError:
-                pass
+            clear_aiogram_update_cache()
         super().teardown_test_environment(**kwargs)
