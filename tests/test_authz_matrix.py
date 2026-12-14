@@ -269,9 +269,9 @@ MATRIX: list[Case] = [
 
     # ---- сделки (23-D10, 13-S1) ------------------------------------------------------
     Case('deal-list-create', 'get', other=200, ids=_ids('deal_proposed', 'deal_confirmed')),
-    Case('deal-list-create', 'post', owner_code=201, other=400, state=st_deals,
+    Case('deal-list-create', 'post', owner_code=201, other=404, state=st_deals,
          payload=lambda c: {'listing_id': c.listing_deal, 'buyer_id': c.u['c'].pk},
-         note='ValueError сервиса («тільки власник»), данные не меняются'),
+         note='foreign listing is 404 like a missing one (no existence leak), data unchanged'),
     Case('deal-confirm', 'post', kwargs=lambda c: {'pk': c.deal_proposed}, owner='c', other=404,
          state=st_deals, roles={'a': 400}),
     Case('deal-cancel', 'post', kwargs=lambda c: {'pk': c.deal_proposed}, owner='c', other=404, state=st_deals),
