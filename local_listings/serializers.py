@@ -2,6 +2,7 @@ import datetime
 import re
 
 from django.conf import settings
+from django.db import transaction
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
@@ -568,7 +569,20 @@ class LocalListingUpdateSerializer(serializers.ModelSerializer):
                 validated_data['has_contact_in_text'] = False
 
         from .services import record_price_change
-        listing = super().update(instance, validated_data)
+        with transaction.atomic():
+            already_sold = current_status == Status.SOLD
+            if requested == Status.SOLD:
+                # Race with confirm_deal: decide on the locked row. A listing sold meanwhile keeps its channel/date.
+                if LocalListing.objects.select_for_update().get(pk=instance.pk).status == Status.SOLD:
+                    already_sold = True
+                    validated_data.pop('sold_channel', None)
+                    validated_data.pop('sold_at', None)
+            listing = super().update(instance, validated_data)
+            if requested == Status.SOLD and not already_sold:
+                # 4.6: sold without a deal (off-site) - open proposals are void, buyers are told.
+                from deals.models import CancelReason
+                from deals.services import cancel_open_deals
+                cancel_open_deals(listing, CancelReason.SOLD_ELSEWHERE)
         if 'price' in validated_data or 'currency' in validated_data:
             record_price_change(listing)  # 8.6: запись только при реальном изменении цены/валюты
         if listing.status == LocalListing.Status.PENDING and current_status != Status.PENDING:

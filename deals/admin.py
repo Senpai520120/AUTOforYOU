@@ -1,6 +1,7 @@
-from django.contrib import admin
+from django.contrib import admin, messages
 
 from .models import Deal, Review
+from .services import cancel_deal_by_admin
 
 
 class ReviewInline(admin.TabularInline):
@@ -15,9 +16,21 @@ class DealAdmin(admin.ModelAdmin):
     list_display = ['id', 'listing', 'seller', 'buyer', 'status', 'created_at', 'confirmed_at']
     list_filter = ['status']
     search_fields = ['seller__email', 'buyer__email', 'listing__make']
-    raw_id_fields = ['listing', 'seller', 'buyer']
-    readonly_fields = ['created_at', 'confirmed_at']
+    # Status changes only through the service (transitions, locks, notifications); deals are not created by hand.
+    readonly_fields = ['listing', 'seller', 'buyer', 'status', 'cancel_reason', 'created_at', 'confirmed_at']
     inlines = [ReviewInline]
+    actions = ['cancel_deals']
+
+    def has_add_permission(self, request):
+        return False
+
+    @admin.action(description='Скасувати угоду', permissions=['change'])
+    def cancel_deals(self, request, queryset):
+        cancelled = sum(1 for deal in queryset if cancel_deal_by_admin(deal))
+        skipped = queryset.count() - cancelled
+        self.message_user(request, f'Скасовано угод: {cancelled}.', messages.SUCCESS)
+        if skipped:
+            self.message_user(request, f'Пропущено (підтверджені або вже скасовані): {skipped}.', messages.WARNING)
 
 
 @admin.register(Review)

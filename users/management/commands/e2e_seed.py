@@ -244,6 +244,10 @@ class Command(BaseCommand):
             ('LcSoldOld', Status.SOLD, {'sold_at': now - timedelta(days=3650), 'sold_channel': 'off_site'}),
             # Same make as LcSoldFresh: the «similar» block has something to show.
             ('LcSimilar', Status.ACTIVE, {}),
+            # 4.6 (e2e/c2c-deals.spec.ts): one listing per mutating deal scenario, each with a buyer dialog
+            ('LcDealOk', Status.ACTIVE, {}),
+            ('LcDealCancel', Status.ACTIVE, {}),
+            ('LcDealRace', Status.ACTIVE, {}),
         )
         made = {}
         for model, status, extra in spec:
@@ -266,6 +270,12 @@ class Command(BaseCommand):
                     img.image.save(f'e2e-lc-{model}.jpg', ContentFile(data), save=True)
             made[model] = listing
             self._note('local_listings', created)
+
+        from messaging.models import Conversation
+        for model in ('LcDealOk', 'LcDealCancel', 'LcDealRace'):
+            conv, created = Conversation.objects.get_or_create(initiator=buyer, local_listing=made[model])
+            conv.participants.add(buyer, seller)
+            self._note('conversations', created)
 
         # A deal on the listing that the test deletes: the deal must survive the soft delete (05-S5).
         deal, created = Deal.objects.get_or_create(

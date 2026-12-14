@@ -1441,10 +1441,10 @@ class TestCatalogQueryCount(APITestCase):
         from deals.models import Deal
 
         listing = LocalListing.objects.filter(owner=self.owner).first()
-        # Різні покупці: у Deal унікальність по парі (listing, buyer).
+        # 4.6: one confirmed deal per listing, so each deal gets its own listing.
         for i in range(3):
             Deal.objects.create(
-                listing=listing,
+                listing=listing if i == 0 else make_local_listing(self.owner),
                 seller=self.owner,
                 buyer=make_user(f'qc_buyer{i}@test.com'),
                 status=Deal.Status.CONFIRMED,

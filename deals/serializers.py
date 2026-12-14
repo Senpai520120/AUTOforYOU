@@ -47,6 +47,7 @@ class DealSerializer(serializers.ModelSerializer):
 
 
 class ProposeDealSerializer(serializers.Serializer):
+    listing_id = serializers.IntegerField(min_value=1, max_value=2**31 - 1)
     buyer_id = serializers.IntegerField()
 
 
