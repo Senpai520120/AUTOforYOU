@@ -297,7 +297,7 @@ test.describe('Просування: справжній ланцюжок (e2e-к
     await expect(topBadge(page)).toHaveCount(0);
   });
 
-  test('callback success → «Оплату отримано», бейдж ТОП у кабінеті і в /ua', async ({ page, request }) => {
+  test('callback success → «Оплату отримано», бейдж ТОП у кабінеті, просування в публічному API', async ({ page, request }) => {
     const c = await payViaModal(page, tariff);
     expect(c.amount).toBe(tariff.price);
     const res = await request.post(pathOf(c.serverUrl), {
@@ -310,10 +310,12 @@ test.describe('Просування: справжній ланцюжок (e2e-к
     const card = page.locator('div.rounded-xl', { has: page.getByRole('link', { name: /Mazda CX-5/ }) });
     await expect(topBadge(page)).toBeVisible();
     const href = await card.getByRole('link', { name: /Mazda CX-5/ }).first().getAttribute('href');
-    await page.goto('/ua');
-    // Other specs on the shared stack may promote listings too, so "first in /ua" is not deterministic;
-    // the catalog card of this listing carries the TOP badge.
-    await expect(page.locator(`a[href="${href}"] span`).filter({ hasText: /^ТОП$/ }).first()).toBeVisible();
+    // The shared stack has many listings (other specs), so the /ua page position is not deterministic:
+    // the public API shows the listing promoted, which is what the catalog sorts TOP by.
+    const pub = await request.get(`/api/v1/local/listings/${href?.split('/').pop()}/`);
+    expect(pub.status()).toBe(200);
+    const promotedUntil = (await pub.json()).promoted_until as string | null;
+    expect(promotedUntil && new Date(promotedUntil).getTime()).toBeGreaterThan(Date.now());
   });
 
   test('callback із неправильним підписом → 400, платіж не змінюється', async ({ request }) => {
