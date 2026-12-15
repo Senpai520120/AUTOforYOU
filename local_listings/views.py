@@ -441,10 +441,13 @@ class CityListView(generics.ListAPIView):
 
 # ─── Фото оголошень ───────────────────────────────────────────────────────────
 
-def _get_owned_listing(pk, user):
+def _get_owned_listing(pk, user, *, lock=False):
+    """Listing the user may manage, or an error response. ``lock=True`` (inside a transaction) serializes photo writes."""
     is_moderator = user.has_perm('local_listings.moderate_locallisting')
     queryset = LocalListing.objects.all() if is_moderator else LocalListing.objects.exclude(
         status=LocalListing.Status.DELETED)
+    if lock:
+        queryset = queryset.select_for_update()
     listing = get_object_or_404(queryset, pk=pk)
     if listing.owner != user and not is_moderator:
         return None, Response({'detail': 'Тільки власник може керувати фото.'}, status=status.HTTP_403_FORBIDDEN)
@@ -462,6 +465,17 @@ def _get_owned_listing(pk, user):
     description='Завантажити одне або кілька фото. Перше фото стає головним, якщо головного ще немає.',
 )
 class LocalListingImageUploadView(APIView):
+    @staticmethod
+    def _limit_error(listing, adding):
+        max_photos = settings.LOCAL_LISTING_MAX_PHOTOS
+        current_count = listing.images.count()
+        if current_count + adding > max_photos:
+            return Response(
+                {'detail': f'Перевищено ліміт {max_photos} фото. Зараз: {current_count}.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return None
+
     permission_classes = [permissions.IsAuthenticated, CanPostLocalListing]
     parser_classes = [MultiPartParser, FormParser]
     # Каждый запрос декодирует и пересохраняет картинки (задача 1.10): отдельный лимит.
@@ -477,15 +491,12 @@ class LocalListingImageUploadView(APIView):
         if not files:
             return Response({'detail': 'Файли не передані (поле: images).'}, status=status.HTTP_400_BAD_REQUEST)
 
-        max_photos = getattr(settings, 'LOCAL_LISTING_MAX_PHOTOS', 15)
         max_bytes = max_bytes_from_setting('LOCAL_LISTING_PHOTO_MAX_SIZE_MB')
 
-        current_count = listing.images.count()
-        if current_count + len(files) > max_photos:
-            return Response(
-                {'detail': f'Перевищено ліміт {max_photos} фото. Зараз: {current_count}.'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        # Cheap refusal before decoding; the authoritative check is repeated below under the row lock.
+        err = self._limit_error(listing, len(files))
+        if err:
+            return err
 
         # Тип — по содержимому (content_type и расширение клиента игнорируются), EXIF снимается,
         # имя — uuid (задача 1.10). Сначала проверяются все файлы: всё или ничего.
@@ -502,10 +513,16 @@ class LocalListingImageUploadView(APIView):
         if errors:
             return Response({'detail': errors}, status=status.HTTP_400_BAD_REQUEST)
 
-        has_primary = listing.images.filter(is_primary=True).exists()
         created = []
         try:
             with transaction.atomic():
+                # 10.26: parallel uploads queue on the listing row, and everything checked before the slow image
+                # processing (owner, status, limit) is checked again on fresh data.
+                listing, err = _get_owned_listing(pk, request.user, lock=True)
+                err = err or self._limit_error(listing, len(files))
+                if err:
+                    return err
+                has_primary = listing.images.filter(is_primary=True).exists()
                 for i, (content, thumb) in enumerate(cleaned):
                     is_primary = not has_primary and i == 0
                     img = LocalListingImage(listing=listing, image=content, thumbnail=thumb, is_primary=is_primary)
@@ -513,6 +530,7 @@ class LocalListingImageUploadView(APIView):
                     img.save()
                     if is_primary:
                         has_primary = True
+                send_back_to_moderation(listing)  # 05-S9/B2: новые фото в опубликованном - на повторную модерацию
         except Exception:
             # Строки откатились — файлы, уже записанные в хранилище, не должны остаться сиротами.
             for img in created:
@@ -521,7 +539,6 @@ class LocalListingImageUploadView(APIView):
                         f.storage.delete(f.name)
             raise
 
-        send_back_to_moderation(listing)  # 05-S9/B2: новые фото в опубликованном объявлении - на повторную модерацию
         return Response(
             LocalListingImageSerializer(created, many=True).data,
             status=status.HTTP_201_CREATED,
@@ -536,12 +553,14 @@ class LocalListingImageDetailView(APIView):
     permission_classes = [permissions.IsAuthenticated, CanPostLocalListing]
 
     def _get(self, pk, img_id, user):
-        listing, err = _get_owned_listing(pk, user)
+        # Both writers run in a transaction: the minimum and the single primary photo hold under parallel requests.
+        listing, err = _get_owned_listing(pk, user, lock=True)
         if err:
             return None, None, err
         img = get_object_or_404(LocalListingImage, pk=img_id, listing=listing)
         return listing, img, None
 
+    @transaction.atomic
     def delete(self, request, pk, img_id):
         listing, img, err = self._get(pk, img_id, request.user)
         if err:
@@ -564,6 +583,7 @@ class LocalListingImageDetailView(APIView):
         send_back_to_moderation(listing)  # B2: удаление фото тоже меняет опубликованное
         return Response(status=status.HTTP_204_NO_CONTENT)
 
+    @transaction.atomic
     def patch(self, request, pk, img_id):
         """Призначити фото головним (is_primary=true). Знімає прапор з решти."""
         listing, img, err = self._get(pk, img_id, request.user)

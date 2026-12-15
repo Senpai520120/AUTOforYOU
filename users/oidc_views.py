@@ -1,7 +1,7 @@
 """Маршруты входа через Keycloak (SSO-1): start -> Keycloak -> callback, и logout.
 
-Это переходы браузера, а не fetch: ответы - 302, ошибки - 302 на /login?sso_error=<код>
-без подробностей (причина в лог). При OIDC_ENABLED=false все маршруты отдают 404.
+start и callback - переходы браузера, а не fetch: ответы - 302, ошибки - 302 на /login?sso_error=<код>
+без подробностей (причина в лог). logout - POST с CSRF, отвечает JSON с адресом выхода Keycloak. При OIDC_ENABLED=false все маршруты отдают 404.
 """
 import hmac
 import logging
@@ -14,14 +14,17 @@ from django.http import Http404, HttpResponseRedirect
 from django.middleware.csrf import rotate_token
 from django.utils.http import url_has_allowed_host_and_scheme
 from drf_spectacular.utils import extend_schema
-from rest_framework import permissions
+from rest_framework import permissions, serializers
 from rest_framework.exceptions import Throttled
+from rest_framework.parsers import JSONParser
+from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle, ScopedRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from . import oidc
+from .authentication import enforce_csrf
 from .cookies import clear_auth_cookies, set_auth_cookies, set_sso_hint_cookie
 from .jwt import VersionedRefreshToken
 
@@ -65,6 +68,10 @@ class _OidcView(APIView):
         if isinstance(exc, Throttled):
             return _refuse('throttled')
         return super().handle_exception(exc)
+
+
+class OidcLogoutSerializer(serializers.Serializer):
+    redirect_url = serializers.CharField()
 
 
 @extend_schema(tags=['auth'], summary='SSO: перейти на вход Keycloak', request=None, responses={302: None, 404: None})
@@ -134,9 +141,17 @@ class OidcCallbackView(_OidcView):
         return flow
 
 
-@extend_schema(tags=['auth'], summary='SSO: выйти и из Keycloak', request=None, responses={302: None, 404: None})
+@extend_schema(
+    tags=['auth'], summary='SSO: выйти и из Keycloak',
+    description='Отзывает refresh, удаляет cookie и отдаёт `redirect_url` - адрес выхода Keycloak. Нужен X-CSRFToken.',
+    request=None, responses={200: OidcLogoutSerializer, 403: None, 404: None},
+)
 class OidcLogoutView(_OidcView):
-    def get(self, request):
+    """POST with CSRF, called by fetch: a GET could be fired by any third-party link or image (10.26)."""
+    parser_classes = [JSONParser]
+
+    def post(self, request):
+        enforce_csrf(request)
         # Обычно refresh уже отозвал POST token/logout/; если тот не дошёл - отзываем здесь.
         raw = request.COOKIES.get(settings.AUTH_COOKIE_REFRESH_NAME)
         if raw:
@@ -144,4 +159,4 @@ class OidcLogoutView(_OidcView):
                 RefreshToken(raw).blacklist()
             except TokenError:
                 pass  # протух или уже в blacklist
-        return clear_auth_cookies(HttpResponseRedirect(oidc.keycloak_logout_url()))
+        return clear_auth_cookies(Response({'redirect_url': oidc.keycloak_logout_url()}))
