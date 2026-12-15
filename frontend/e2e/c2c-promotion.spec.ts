@@ -249,6 +249,8 @@ async function payViaModal(page: Page, tariff: Tariff): Promise<Checkout> {
   const checkoutReq = page.waitForRequest((r) => r.url().startsWith('https://www.liqpay.com/api/3/checkout'));
   await dialog.getByRole('button', { name: /Оплатити/ }).click();
   const url = new URL((await checkoutReq).url());
+  // Let the redirect to the LiqPay stub finish, otherwise a following page.goto is interrupted by it.
+  await page.waitForURL(/^https:\/\/www\.liqpay\.com\//);
   const d = JSON.parse(Buffer.from(url.searchParams.get('data') ?? '', 'base64').toString());
   return { orderId: d.order_id, amount: String(d.amount), currency: d.currency, serverUrl: d.server_url, resultUrl: d.result_url };
 }
