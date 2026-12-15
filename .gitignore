@@ -65,6 +65,9 @@ dump.sql
 .claude/skills/*
 !.claude/skills/frontend-design/
 !.claude/skills/web-design-guidelines/
+!.claude/skills/seo/
+!.claude/skills/core-web-vitals/
+!.claude/skills/performance/
 !.claude/skills/THIRD_PARTY_SKILLS.md
 .claude/settings.local.json
 .claude/*.local.*
