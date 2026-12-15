@@ -111,6 +111,9 @@ class PromotionTariff(models.Model):
     duration_days = models.PositiveIntegerField(default=30, verbose_name='Днів дії')
     description = models.TextField(blank=True, verbose_name='Опис')
     active = models.BooleanField(default=True, verbose_name='Активний')
+    is_confirmed = models.BooleanField(
+        default=False, verbose_name='Ціну підтверджено власником',
+        help_text='Без підтвердження бойова оплата (LIQPAY_SANDBOX=false) неможлива; ціна вважається демо.')
 
     class Meta:
         verbose_name = 'Тариф просування'

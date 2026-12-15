@@ -9,7 +9,7 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_exempt
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -19,7 +19,7 @@ from .liqpay_client import LiqPayNotConfigured, LiqPaySignatureError
 from .models import Payment
 from .providers import get_payment_provider, unavailable_response
 from .serializers import LiqPayCheckoutSerializer
-from .services import apply_payment_effect, build_liqpay_urls, legacy_price_for
+from .services import apply_payment_effect, build_liqpay_urls, legacy_price_for, revert_payment_effect
 
 logger = logging.getLogger(__name__)
 
@@ -187,17 +187,27 @@ class LiqPayCallbackView(APIView):
             # action остаётся типом исходной операции (pay), amount может отличаться от суммы заказа при частичном
             # возврате, сумма возврата - в refund_amount. Поэтому action/amount тут не сверяем и COMPLETED
             # в FAILED не переводим; сверяем только валюту и ведём журнал.
-            # TODO(4.1): откат эффекта оплаты (promoted_until/expires_at) при возврате - в задаче 4.1.
             if decoded.get('currency') != payment.currency:
                 logger.warning('LiqPay callback: возврат платежа %s - валюта не совпала, проигнорирован', payment.pk)
                 return Response({'ok': True, 'status': payment.status})
-            logger.error('LiqPay: возврат платежа %s: amount=%s refund_amount=%s (оплачено %s %s), эффект не откатан',
+            logger.error('LiqPay: возврат платежа %s: amount=%s refund_amount=%s (оплачено %s %s), эффект откатывается',
                            payment.pk, decoded.get('amount'), decoded.get('refund_amount'),
                            payment.amount, payment.currency)
+            raw = dict(decoded)
+            try:
+                refund = Decimal(str(decoded.get('refund_amount')))
+            except InvalidOperation:
+                refund = None
+            if refund is not None and refund < payment.amount:
+                # the effect is still reverted in full (spec), but the partial refund needs a human look
+                logger.warning('LiqPay callback: partial refund of payment %s (%s of %s), effect fully reverted',
+                               payment.pk, refund, payment.amount)
+                raw['afy_note'] = 'partial_refund'
             payment.liqpay_status = liqpay_status
-            payment.liqpay_raw = decoded
+            payment.liqpay_raw = raw
             payment.status = S.REVERSED
             payment.save(update_fields=['status', 'liqpay_status', 'liqpay_raw', 'updated_at'])
+            revert_payment_effect(payment)  # once (reverted_at), only if the effect was applied
             return Response({'ok': True, 'status': payment.status})
 
         if not _callback_matches(payment, decoded):
@@ -218,3 +228,51 @@ class LiqPayCallbackView(APIView):
 
         return Response({'ok': True, 'status': payment.status})
 
+
+
+@extend_schema(
+    tags=['payments'],
+    summary='Публічна конфігурація оплати',
+    description='Без секретів: `enabled` (PAYMENTS_ENABLED), `configured` (провайдер налаштовано), `sandbox` (LIQPAY_SANDBOX).',
+    responses={200: OpenApiResponse(description='{"enabled": bool, "configured": bool, "sandbox": bool}')},
+)
+class PaymentConfigView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request):
+        provider = get_payment_provider()
+        return Response({
+            'enabled': payments_enabled(),
+            'configured': provider.is_configured(),
+            'sandbox': provider.is_sandbox,
+        })
+
+
+@extend_schema(
+    tags=['payments'],
+    summary='Статус власного платежу',
+    description='Тільки автор платежу (чужий - 404, анонім - 401). При PAYMENTS_ENABLED=false - 404.',
+    responses={
+        200: OpenApiResponse(description='status, purpose, amount, currency, tariff, local_listing_id, applied'),
+        404: OpenApiResponse(description='Немає платежу, чужий платіж або платежі вимкнені'),
+    },
+)
+class PaymentStatusView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, order_id):
+        if not payments_enabled():
+            raise Http404
+        payment = Payment.objects.select_related('tariff').filter(order_id=order_id, user=request.user).first()
+        if payment is None:
+            raise Http404
+        return Response({
+            'status': payment.status,
+            'purpose': payment.purpose,
+            'amount': str(payment.amount),
+            'currency': payment.currency,
+            'tariff': payment.tariff.code if payment.tariff else None,
+            'local_listing_id': payment.local_listing_id,
+            'applied': payment.applied_at is not None,
+        })

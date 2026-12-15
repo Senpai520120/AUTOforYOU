@@ -69,9 +69,14 @@ class SoldWhereOptionSerializer(serializers.ModelSerializer):
 
 
 class PromotionTariffSerializer(serializers.ModelSerializer):
+    is_demo = serializers.SerializerMethodField()
+
     class Meta:
         model = PromotionTariff
-        fields = ['id', 'code', 'name', 'type', 'price', 'currency', 'duration_days', 'description']
+        fields = ['id', 'code', 'name', 'type', 'price', 'currency', 'duration_days', 'description', 'is_demo']
+
+    def get_is_demo(self, obj) -> bool:
+        return not obj.is_confirmed
 
 
 class RegionSerializer(serializers.ModelSerializer):

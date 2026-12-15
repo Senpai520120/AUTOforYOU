@@ -19,6 +19,7 @@ from django.test.utils import CaptureQueriesContext
 
 from core import launch
 from leads.models import LeadNotificationSettings
+from local_listings.models import PromotionTariff
 from metrics.models import DailyMetric
 from pricing.models import AuctionFeeTier, CustomsCalcRule, ExchangeRate, UaDeliveryRate
 from site_settings.models import SiteSettings
@@ -217,6 +218,7 @@ class FlagsTests(LaunchCheckTestCase):
                       pm.CustomsExciseRate, pm.PensionFundBracket, pm.UaDeliveryRate, pm.BrokerServiceFee):
             model.objects.update(is_verified=True)
         CustomsCalcRule.objects.update(confirmed_by_broker=True)
+        PromotionTariff.objects.update(is_confirmed=True)
         code, out = self.run_check(PAYMENTS_ENABLED=True, DEBUG=True)
         self.assertOk(code, out)
         self.assertIn('PAYMENTS_ENABLED=true (режим розробки)', out)
@@ -475,9 +477,28 @@ class TariffsTests(LaunchCheckTestCase):
                       pm.BrokerServiceFee):
             model.objects.update(is_verified=True)
         CustomsCalcRule.objects.update(confirmed_by_broker=True)
+        PromotionTariff.objects.update(is_confirmed=True)
         code, out = self.run_check(PAYMENTS_ENABLED=True, DEBUG=True)
         self.assertOk(code, out)
         self.assertIn('Усі активні тарифи підтверджені', out)
+        self.assertIn('Тарифи просування: ціни підтверджені', out)
+
+    def test_unconfirmed_promotion_tariff_is_warning_when_payments_off(self):
+        PromotionTariff.objects.filter(active=True).update(is_confirmed=False)
+        code, out = self.run_check()
+        self.assertOk(code, out)
+        self.assertIn('[УВАГА  ] Тарифи просування без', out)
+
+    def test_unconfirmed_promotion_tariff_is_error_when_payments_enabled(self):
+        from pricing import models as pm
+        for model in (pm.AuctionFeeTier, pm.AuctionFixedFee, pm.UsLandRoute, pm.OceanFreightRate,
+                      pm.EuToUaDeliveryRate, pm.CustomsExciseRate, pm.PensionFundBracket, pm.UaDeliveryRate,
+                      pm.BrokerServiceFee):
+            model.objects.update(is_verified=True)
+        CustomsCalcRule.objects.update(confirmed_by_broker=True)
+        PromotionTariff.objects.filter(active=True).update(is_confirmed=False)
+        code, out = self.run_check(PAYMENTS_ENABLED=True, DEBUG=True)
+        self.assertFails(code, out, '[ПОМИЛКА] Тарифи просування без')
 
 
 class RolesTests(LaunchCheckTestCase):

@@ -248,7 +248,7 @@ class MigrationBackfillTests(TestCase):
 class PromotionExpiryTests(APITestCase):
     def setUp(self):
         self.owner = make_user()
-        self.top = PromotionTariff.objects.create(code="top-x", name="TOP", type="top", price="10", duration_days=7)
+        self.top = PromotionTariff.objects.create(code="top-x", name="TOP", type="top", price="10", duration_days=7, is_confirmed=True)
 
     def test_promote_endpoint_refuses_expired_active_listing(self):
         listing = approved(self.owner, expires_at=timezone.now() - timedelta(hours=1))

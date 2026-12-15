@@ -42,7 +42,8 @@ class TestCreationClosedByFlag(APITestCase):
 
     def test_promote_404_and_no_payment(self):
         listing = make_local_listing(self.user)
-        PromotionTariff.objects.create(code='t-top', name='top', type='top', price=Decimal('10'), currency='UAH')
+        PromotionTariff.objects.create(code='t-top', name='top', type='top', price=Decimal('10'), currency='UAH',
+                                       is_confirmed=True)
         resp = self.client.post(f'/api/v1/local/listings/{listing.pk}/promote/', {'tariff': 't-top'}, format='json')
         self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND)
         self.assertFalse(Payment.objects.exists())
@@ -60,7 +61,8 @@ class TestCreationClosedByFlag(APITestCase):
     @override_settings(PAYMENTS_ENABLED=True)
     def test_flag_on_promote_creates_payment(self):
         listing = make_local_listing(self.user)
-        PromotionTariff.objects.create(code='t-top', name='top', type='top', price=Decimal('10'), currency='UAH')
+        PromotionTariff.objects.create(code='t-top', name='top', type='top', price=Decimal('10'), currency='UAH',
+                                       is_confirmed=True)
         resp = self.client.post(f'/api/v1/local/listings/{listing.pk}/promote/', {'tariff': 't-top'}, format='json')
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
         self.assertEqual(Payment.objects.count(), 1)

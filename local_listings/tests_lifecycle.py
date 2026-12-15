@@ -425,7 +425,7 @@ class PromoteStatusTests(APITestCase):
     def setUp(self):
         self.owner = make_user()
         self.client = auth_client(self.owner)
-        self.top = PromotionTariff.objects.create(code="t-top", name="TOP", type="top", price="10")
+        self.top = PromotionTariff.objects.create(code="t-top", name="TOP", type="top", price="10", is_confirmed=True)
 
     def promote(self, listing, code="t-top"):
         return self.client.post(f"{URL}{listing.pk}/promote/", {"tariff": code}, format="json")

@@ -347,8 +347,8 @@ def _active(qs, today):
 def check_tariffs() -> list:
     """Активные тарифы есть (ошибка, если нет); неподтверждённые - предупреждение, при PAYMENTS_ENABLED - ошибка.
 
-    `payments.services.unconfirmed_tariffs()` (задача 4.1) пока не существует: вместо неё используются
-    признаки подтверждения самих тарифов (`is_verified`, `CustomsCalcRule.confirmed_by_broker`).
+    Pricing tariffs use their own flags (`is_verified`, `CustomsCalcRule.confirmed_by_broker`);
+    promotion tariffs use `payments.services.unconfirmed_tariffs()` (task 4.1).
     """
     from pricing.models import (
         AuctionFeeTier,
@@ -398,6 +398,15 @@ def check_tariffs() -> list:
             level, 'Тарифи не підтверджені власником/брокером, розрахунок лишається орієнтовним: ' + '; '.join(unconfirmed)))
     else:
         findings.append(Finding(OK, 'Усі активні тарифи підтверджені'))
+    from payments.services import unconfirmed_tariffs
+
+    promo = unconfirmed_tariffs()
+    if promo:
+        level = ERROR if payments_enabled() else WARNING
+        findings.append(Finding(
+            level, 'Тарифи просування без «Підтвердити ціни» (адмінка «Тарифи просування»): ' + ', '.join(promo)))
+    else:
+        findings.append(Finding(OK, 'Тарифи просування: ціни підтверджені'))
     return findings
 
 

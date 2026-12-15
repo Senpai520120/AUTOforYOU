@@ -814,7 +814,7 @@ def _make_tariff(code='test_renew', ttype='renew', price='49.00', days=30):
     return PromotionTariff.objects.get_or_create(
         code=code,
         defaults=dict(name=code, type=ttype, price=price, currency='UAH',
-                      duration_days=days, active=True),
+                      duration_days=days, active=True, is_confirmed=True),
     )[0]
 
 

@@ -221,6 +221,8 @@ jobs:
           echo "E2E_SEED_ALLOWED=true" >> .env.e2e
           echo "E2E_PASSWORD=${E2E_PASS}" >> .env.e2e
           echo "E2E_PASSWORD=${E2E_PASS}" >> "$GITHUB_ENV"
+          # Тестовый ключ LiqPay из шаблона (только e2e, не секрет): Playwright подписывает им callback.
+          echo "E2E_LIQPAY_PRIVATE_KEY=$(grep '^LIQPAY_PRIVATE_KEY=' .env.e2e | tail -1 | cut -d= -f2-)" >> "$GITHUB_ENV"
           echo "==== .env.e2e (без значений) ===="
           cut -d= -f1 .env.e2e | grep -v '^#' | grep -v '^$' | sort -u
 
@@ -400,6 +402,7 @@ jobs:
         run: npx playwright test
         env:
           E2E_PASSWORD: ${{ env.E2E_PASSWORD }}
+          E2E_LIQPAY_PRIVATE_KEY: ${{ env.E2E_LIQPAY_PRIVATE_KEY }}
 
       - name: Resilience pages (7.1)
         run: |

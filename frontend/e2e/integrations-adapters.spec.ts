@@ -116,9 +116,8 @@ test.describe('Просування: оплата LiqPay (3.4b)', () => {
     );
     const pay = await openPromoteModal(page);
     await pay.click();
-    // getErrorMessage (6.2): текст сервера 5xx не показуємо, лише загальний.
-    await expect(page.getByText('Сервіс тимчасово недоступний')).toBeVisible();
-    await expect(page.getByText('Оплата тимчасово недоступна')).toHaveCount(0);
+    // 4.1: known promote 503 texts are shown in the modal; other 5xx texts stay generic (6.2).
+    await expect(page.getByRole('alert').filter({ hasText: 'Оплата тимчасово недоступна' })).toBeVisible();
     await expect(page).toHaveURL(/\/me\/local-listings/);
     expect(liqpayRequests).toEqual([]);
   });

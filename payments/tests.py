@@ -56,7 +56,8 @@ class PromoteCheckoutModeTests(APITestCase):
         owner = make_user()
         self.client = auth_client(owner)
         self.url = f'/api/v1/local/listings/{make_local_listing(owner).pk}/promote/'
-        PromotionTariff.objects.create(code='t-top', name='top', type='top', price=Decimal('10'), currency='UAH')
+        PromotionTariff.objects.create(code='t-top', name='top', type='top', price=Decimal('10'), currency='UAH',
+                                       is_confirmed=True)
 
     def _post(self):
         return self.client.post(self.url, {'tariff': 't-top'}, format='json')

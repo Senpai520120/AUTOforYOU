@@ -779,11 +779,20 @@ class LocalListingPromoteView(APIView):
 
         from payments.models import Payment
         from payments.providers import get_payment_provider, unavailable_response
-        from payments.services import build_liqpay_urls
+        from payments.services import (
+            PRICES_NOT_CONFIRMED_DETAIL,
+            PricesNotConfirmed,
+            build_liqpay_urls,
+            ensure_tariff_payable,
+        )
 
         provider = get_payment_provider()
         if not provider.is_configured():
             return unavailable_response()
+        try:
+            ensure_tariff_payable(tariff)  # N-20a: live payment only on owner-confirmed prices
+        except PricesNotConfirmed:
+            return Response({'detail': PRICES_NOT_CONFIRMED_DETAIL}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
 
         payment = Payment.objects.create(
             user=request.user,

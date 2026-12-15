@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import { localApi } from '@/api/local';
@@ -12,6 +12,7 @@ import { getErrorMessage } from '@/lib/errors';
 import Modal from '@/components/ui/Modal';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import PromoteModal from '@/components/local/PromoteModal';
+import PaymentStatusNotice from '@/components/local/PaymentStatusNotice';
 import { useC2C } from '@/components/c2c/C2CProvider';
 
 interface Buyer { id: number; display_name: string; }
@@ -54,6 +55,14 @@ export default function MyLocalListingsPage() {
     return () => { alive = false; };
   }, []);
   const [fetching, setFetching] = useState(true);
+  // ?payment=<order_id> після повернення з LiqPay; читається на клієнті (сторінка за авторизацією).
+  const [paymentOrder, setPaymentOrder] = useState<string | null>(null);
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('payment');
+    if (id) setPaymentOrder(id);
+  }, []);
+  // Reload the list once: the reload shows LoadingState, which remounts the notice and re-runs its check.
+  const paymentApplied = useRef(false);
   const [modal, setModal] = useState<ModalState | null>(null);
   const [soldModal, setSoldModal] = useState<SoldModalState | null>(null);
   const [proposingTo, setProposingTo] = useState<number | null>(null);
@@ -253,6 +262,13 @@ export default function MyLocalListingsPage() {
           + Нове оголошення
         </Link>
       </div>
+
+      {payments && paymentOrder && (
+        <PaymentStatusNotice
+          orderId={paymentOrder}
+          onApplied={() => { if (!paymentApplied.current) { paymentApplied.current = true; load(); } }}
+        />
+      )}
 
       {actionError && <p role="alert" className="mb-4 text-sm text-destructive bg-destructive/10 border border-destructive/40 rounded-lg px-3 py-2">{actionError}</p>}
       {notice && <p role="status" className="mb-4 text-sm text-success bg-success/10 border border-success/40 rounded-lg px-3 py-2">{notice}</p>}
