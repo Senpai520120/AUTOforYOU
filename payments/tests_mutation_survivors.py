@@ -24,7 +24,7 @@ NOW = datetime(2026, 6, 1, 12, 0, tzinfo=dt_timezone.utc)
 def _tariff(type_, days=10):
     tariff, _ = PromotionTariff.objects.update_or_create(
         code=f'mut-{type_}', defaults=dict(name=type_, type=type_, price=Decimal('50'), currency='UAH',
-                                           duration_days=days))
+                                           duration_days=days, is_confirmed=True))
     return tariff
 
 

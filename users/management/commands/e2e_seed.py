@@ -186,6 +186,25 @@ class Command(BaseCommand):
                     img.image.save(f'e2e-{photo}', ContentFile(data), save=True)
             self._note('local_listings', created)
 
+        # 4.1: own active listing for e2e/c2c-promotion.spec.ts, so a paid TOP does not reorder shared fixtures.
+        marker = f'{E2E_PREFIX} Mazda CX-5 promo (active)'
+        promo, created = LocalListing.objects.get_or_create(
+            owner=seller, description=marker,
+            defaults={
+                'seller_type': private, 'make': 'Mazda', 'model': 'CX-5', 'year': 2016,
+                'mileage_km': 140000, 'engine_cc': 2000, 'fuel_type': 'petrol', 'transmission': 'auto',
+                'body_type': 'suv', 'price': Decimal('11000'), 'currency': 'USD',
+                'region': region, 'city': city, 'status': LocalListing.Status.ACTIVE,
+                'agreed_to_rules': True, 'contact_phone': '+380671112233',
+            },
+        )
+        if created:
+            data = self._photo_bytes(FIXTURE_PHOTOS[1])
+            if data:
+                img = LocalListingImage(listing=promo, is_primary=True)
+                img.image.save(f'e2e-{FIXTURE_PHOTOS[1]}', ContentFile(data), save=True)
+        self._note('local_listings', created)
+
         # 10.24: активне оголошення в гривнях - картка показує «≈ $» (e2e/catalog-mobile.spec.ts).
         # price_usd (editable=False) ставимо явно: курсу в e2e-стеку может не быть.
         marker = f'{E2E_PREFIX} Renault Duster UAH (active)'

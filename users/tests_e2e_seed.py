@@ -79,7 +79,7 @@ class E2ESeedTests(CleanCacheTestCase):  # читает тарифы через 
         self.assertEqual(first, _counts())
 
         self.assertEqual(first['users'], 7)  # 4.3b: + lifecycle@e2e.test
-        self.assertEqual(first['local'], 19)  # 4.6: + 3 LcDeal*; 4.3b: + 12 «[E2E] Lifecycle …»; was 4  # 8.6: + дилер; 10.24: + UAH-объявление
+        self.assertEqual(first['local'], 20)  # 4.1: + Mazda promo; 4.6: + 3 LcDeal*; 4.3b: + 12 «[E2E] Lifecycle …»; was 4  # 8.6: + дилер; 10.24: + UAH-объявление
         self.assertEqual(first['listings'], 2)
         self.assertEqual(first['shipments'], 1)
         self.assertEqual(first['conversations'], 4)  # 4.6: + 3 dialogs buyer-lifecycle

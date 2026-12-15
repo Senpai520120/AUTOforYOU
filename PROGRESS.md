@@ -6,6 +6,15 @@
 
 ---
 
+## Задача 4.1: платежи LiqPay — остаток после 1.15/6.7 (2026-12-15)
+- Ядро (подпись, сумма с сервера, sandbox, `applied_at`, флаги) было сделано в 1.15/6.7 — проверено тестами, не переделывалось.
+- Backend: `Payment.reverted_at`/`effect_snapshot` (`payments/0006`), `revert_payment_effect` для TOP/RENEW/BUMP/legacy unlock (один раз, BUMP — только если `bumped_at` не перебит новой оплатой, частичный возврат — пометка `partial_refund`); `GET /payments/config/` и `/payments/<order_id>/` (только автор); `result_url` = `/me/local-listings?payment=<order_id>`.
+- «Ціни підтверджено»: `PromotionTariff.is_confirmed` (`local_listings/0022`), `ensure_tariff_payable` по фактическому режиму провайдера (503 «Ціни ще не підтверджено»), `is_demo` в `/local/tariffs/`, админка — подтверждение с аудитом, смена цены сбрасывает флаг, удаление запрещено, править может только superuser/admin; `launch_check` сообщает о неподтверждённых тарифах продвижения.
+- Данные: `local_listings/0023` — цены 25/79/199 только поверх старых сидовых; `renew_30`=0 не применён (CheckConstraint `price > 0`, RENEW неактивен) — вопрос владельцу.
+- Фискализация: `payments/fiscal.py`, `FISCAL_MODE=off`, вызов через `on_commit` после применения.
+- Фронт: `PromoteModal` (sandbox-баннер по конфигу, «Оплата тимчасово недоступна», «Ціна орієнтовна», пустые тарифы, известные тексты 503), плашка статуса платежа с опросом; e2e `c2c-promotion.spec.ts` с тестовыми e2e-ключами (LiqPay не вызывается) на отдельном объявлении `[E2E] Mazda CX-5 promo`.
+- Ревью безопасности: критичных нет, 2 «важно» (режим sandbox по провайдеру, блокировка строки объявления) и 6 желательных исправлены.
+
 ## Задача 4.6: сделки — гонки и правила переходов (2026-12-15)
 - `deals/services.py`: `ALLOWED_TRANSITIONS` (confirmed/cancelled финальные), блокировки `select_for_update` в порядке «объявление → сделка» в propose/confirm/cancel; propose только по `active` или скрытому одобренному; confirm — 400 «Оголошення вже продано» при `sold` или существующей confirmed; прочие `proposed` отменяются (`cancel_reason=sold_to_other`), «Продано поза сайтом» отменяет открытые сделки (`sold_elsewhere`), уведомления типом `deal_cancelled`.
 - Миграция `deals/0003`: поле `cancel_reason`, частичные `UniqueConstraint` (одна confirmed на объявление; listing+buyer среди неотменённых), data-шаг для дублей confirmed (`duplicate_fix`).

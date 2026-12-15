@@ -1,5 +1,7 @@
 from django.contrib import admin, messages
 from django.contrib.admin import helpers
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.http import HttpResponseRedirect
 from django.template.response import TemplateResponse
 
@@ -18,13 +20,78 @@ from .services import ListingNotReadyError, approve_listing, min_photos, reject_
 
 # ─── Тарифи просування ────────────────────────────────────────────────────────
 
+AUDITED_TARIFF_FIELDS = ('price', 'active', 'is_confirmed')
+
+
+def _tariff_snapshot(tariff) -> dict:
+    return {'code': tariff.code, 'price': str(tariff.price), 'active': tariff.active,
+            'is_confirmed': tariff.is_confirmed}
+
+
 @admin.register(PromotionTariff)
 class PromotionTariffAdmin(admin.ModelAdmin):
-    list_display = ['code', 'name', 'type', 'price', 'currency', 'duration_days', 'active']
-    list_filter = ['type', 'active', 'currency']
-    list_editable = ['price', 'active']
+    list_display = ['code', 'name', 'type', 'price', 'currency', 'duration_days', 'active', 'is_confirmed']
+    list_filter = ['type', 'active', 'currency', 'is_confirmed']
+    list_editable = ['price', 'active', 'is_confirmed']
     search_fields = ['code', 'name']
     ordering = ['type', 'price']
+    actions = ['confirm_prices']
+
+    # 4.1 (N-20a): tariffs are changed only by a superuser or the admin role; broker/moderator get 403.
+    @staticmethod
+    def _allowed(request) -> bool:
+        user = request.user
+        return bool(user.is_active and (user.is_superuser or getattr(user, 'is_admin_role', False)))
+
+    def has_module_permission(self, request):
+        return self._allowed(request)
+
+    def has_view_permission(self, request, obj=None):
+        return self._allowed(request)
+
+    def has_change_permission(self, request, obj=None):
+        return self._allowed(request)
+
+    def has_add_permission(self, request):
+        return self._allowed(request)
+
+    def has_delete_permission(self, request, obj=None):
+        return False  # payments reference tariffs; switch a tariff off with `active` instead
+
+    def save_model(self, request, obj, form, change):
+        from audit.models import AuditAction
+        from audit.services import log_action
+
+        before = None
+        if change and any(f in form.changed_data for f in AUDITED_TARIFF_FIELDS):
+            before = {f: (str(form.initial[f]) if f == 'price' else form.initial[f])
+                      for f in AUDITED_TARIFF_FIELDS if f in form.initial}
+            before['code'] = obj.code
+        if change and 'price' in form.changed_data and 'is_confirmed' not in form.changed_data:
+            obj.is_confirmed = False  # a new price is a demo price again until the owner confirms it
+        with transaction.atomic():
+            super().save_model(request, obj, form, change)
+            if before is not None:
+                log_action(request.user, AuditAction.SETTINGS_CHANGE, obj, reason='promotion tariff changed',
+                           before=before, after=_tariff_snapshot(obj), request=request)
+
+    @admin.action(description='Підтвердити ціни')
+    def confirm_prices(self, request, queryset):
+        from audit.models import AuditAction
+        from audit.services import log_action
+
+        if not self._allowed(request):
+            raise PermissionDenied
+        count = 0
+        with transaction.atomic():
+            for tariff in queryset.select_for_update().filter(is_confirmed=False):
+                before = _tariff_snapshot(tariff)
+                tariff.is_confirmed = True
+                tariff.save(update_fields=['is_confirmed'])
+                log_action(request.user, AuditAction.SETTINGS_CHANGE, tariff, reason='prices confirmed',
+                           before=before, after=_tariff_snapshot(tariff), request=request)
+                count += 1
+        self.message_user(request, f'Підтверджено цін: {count}.', messages.SUCCESS)
 
 
 @admin.register(SoldWhereOption)

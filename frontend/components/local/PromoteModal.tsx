@@ -1,7 +1,9 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { localApi } from '@/api/local';
-import { PromotionTariff } from '@/lib/types';
+import { getPaymentsConfig } from '@/api/payments';
+import { ApiError } from '@/api/client';
+import { PaymentsConfig, PromotionTariff } from '@/lib/types';
 import { getErrorMessage } from '@/lib/errors';
 import Modal from '@/components/ui/Modal';
 import ErrorState from '@/components/ui/ErrorState';
@@ -26,6 +28,18 @@ const TYPE_ICONS: Record<string, string> = {
   top: '⭐',
 };
 
+/** Known 503 texts of promote; any other 5xx text stays hidden (6.2), only the generic message is shown. */
+const PROMOTE_503_TEXTS = new Set(['Ціни ще не підтверджено', 'Оплата не налаштована', 'Оплата тимчасово недоступна']);
+
+function promoteErrorMessage(err: unknown): string {
+  if (err instanceof ApiError && err.status === 503) {
+    const detail = (err.data as { detail?: unknown } | null)?.detail;
+    if (typeof detail === 'string' && PROMOTE_503_TEXTS.has(detail)) return detail;
+    return 'Оплата тимчасово недоступна';
+  }
+  return getErrorMessage(err);
+}
+
 export default function PromoteModal({ listingId, listingTitle, defaultType, onClose }: Props) {
   const [tariffs, setTariffs] = useState<PromotionTariff[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
@@ -33,12 +47,18 @@ export default function PromoteModal({ listingId, listingTitle, defaultType, onC
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState('');
   const [loadError, setLoadError] = useState<unknown>(null);
+  // null - конфіг ще вантажиться; помилка/404 = платежі вимкнено.
+  const [config, setConfig] = useState<PaymentsConfig | null>(null);
 
   const loadTariffs = useCallback(() => {
     setLoading(true);
     setLoadError(null);
-    void localApi.tariffs()
-      .then(data => {
+    void Promise.all([
+      getPaymentsConfig().catch((): PaymentsConfig => ({ enabled: false, configured: false, sandbox: false })),
+      localApi.tariffs(),
+    ])
+      .then(([cfg, data]) => {
+        setConfig(cfg);
         setTariffs(data);
         const first = defaultType ? data.find(t => t.type === defaultType) : data[0];
         if (first) setSelected(first.code);
@@ -60,12 +80,13 @@ export default function PromoteModal({ listingId, listingTitle, defaultType, onC
       // Redirect to LiqPay hosted checkout page
       window.location.href = checkout.checkout_url;
     } catch (err: unknown) {
-      setError(getErrorMessage(err));
+      setError(promoteErrorMessage(err));
       setPaying(false);
     }
   }
 
   const selectedTariff = tariffs.find(t => t.code === selected);
+  const payable = config !== null && config.enabled && config.configured;
 
   return (
     <Modal title="Просування оголошення" onClose={onClose} showClose>
@@ -73,18 +94,26 @@ export default function PromoteModal({ listingId, listingTitle, defaultType, onC
         <div>
           <p className="text-sm text-muted-foreground mb-4 truncate">{listingTitle}</p>
 
-          {/* Sandbox notice */}
-          <div className="bg-warning/15 border border-warning rounded-lg px-3 py-2 text-xs text-foreground mb-4">
-            <strong>Тестовий режим (SANDBOX).</strong> Реальні гроші не списуються.
-            Повноцінну оплату перевіримо на живому сервері.
-          </div>
+          {/* Sandbox notice: лише коли сервер каже sandbox */}
+          {config?.sandbox && (
+            <div data-testid="sandbox-banner" className="bg-warning/15 border border-warning rounded-lg px-3 py-2 text-xs text-foreground mb-4">
+              <strong>Тестовий режим (SANDBOX).</strong> Реальні гроші не списуються.
+            </div>
+          )}
+          {config && !payable && (
+            <p role="status" data-testid="payments-unavailable" className="bg-muted border border-border rounded-lg px-3 py-2 text-sm text-foreground mb-4">
+              Оплата тимчасово недоступна
+            </p>
+          )}
 
           {loading ? (
             <LoadingState size="md" />
           ) : loadError ? (
             <div className="mb-4"><ErrorState error={loadError} onRetry={loadTariffs} /></div>
           ) : tariffs.length === 0 ? (
-            <p className="text-center text-sm text-muted-foreground py-6">Просування тимчасово недоступне</p>
+            <p data-testid="tariffs-empty" className="text-center text-sm text-muted-foreground py-6">
+              Тарифів просування поки немає. Спробуйте пізніше.
+            </p>
           ) : (
             <div className="space-y-2 mb-4">
               {tariffs.map(t => (
@@ -110,6 +139,9 @@ export default function PromoteModal({ listingId, listingTitle, defaultType, onC
                         {Number(t.price).toLocaleString('uk-UA')} {t.currency}
                       </span>
                     </div>
+                    {t.is_demo && (
+                      <p className="text-[11px] text-foreground mt-0.5">Ціна орієнтовна</p>
+                    )}
                     <p className="text-xs text-muted-foreground mt-0.5">{t.description}</p>
                     <span className="inline-block mt-1 text-[11px] bg-muted text-muted-foreground px-1.5 py-0.5 rounded">
                       {TYPE_LABELS[t.type]}
@@ -126,7 +158,7 @@ export default function PromoteModal({ listingId, listingTitle, defaultType, onC
           <div className="flex gap-2">
             <button
               onClick={handlePay}
-              disabled={!selected || paying}
+              disabled={!selected || paying || !payable}
               className="flex-1 bg-primary hover:bg-primary/90 disabled:opacity-50 text-primary-foreground font-semibold py-2.5 rounded-xl text-sm transition-colors"
             >
               {paying ? 'Перехід до оплати...' : `Оплатити${selectedTariff ? ` ${Number(selectedTariff.price).toLocaleString('uk-UA')} ${selectedTariff.currency}` : ''}`}

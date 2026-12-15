@@ -267,7 +267,7 @@ class TestLiqPayPaymentFlow(TestCase):
         self.listing = make_local_listing(self.owner)
         self.tariff, _ = PromotionTariff.objects.update_or_create(
             code='e2e-top', defaults=dict(name='e2e', type='top', price=Decimal('99.00'), currency='UAH',
-                                          duration_days=7))
+                                          duration_days=7, is_confirmed=True))
         self.owner_client = auth_client(self.owner)
         self.anon = APIClient()
 

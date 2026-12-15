@@ -486,6 +486,8 @@ LIQPAY_PRIVATE_KEY = os.environ.get('LIQPAY_PRIVATE_KEY', '')
 # 1.15 (F6): дефолт false. Статус callback «sandbox» засчитывается как оплата только при LIQPAY_SANDBOX=true,
 # поэтому забытая переменная на проде не открывает оплату тестовой картой. Для тестовых ключей задать true явно.
 LIQPAY_SANDBOX = os.environ.get('LIQPAY_SANDBOX', 'false').strip().lower() in ('true', '1', 'yes')
+# 4.1: fiscalization extension point (PRRO). Only 'off' exists today; see payments/fiscal.py.
+FISCAL_MODE = os.environ.get('FISCAL_MODE', 'off').strip().lower() or 'off'
 # 1.15 (F2): старый общий checkout (сумма и purpose от клиента) закрыт; включать только после серверных цен.
 PAYMENTS_LEGACY_CHECKOUT_ENABLED = os.environ.get(
     'PAYMENTS_LEGACY_CHECKOUT_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')

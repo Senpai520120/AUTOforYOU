@@ -361,6 +361,26 @@ export interface PromotionTariff {
   currency: string;
   duration_days: number;
   description: string;
+  /** 4.1: ціна ще не підтверджена власником (орієнтовна). */
+  is_demo?: boolean;
+}
+
+/** GET /api/v1/payments/config/ (без секретів). */
+export interface PaymentsConfig {
+  enabled: boolean;
+  configured: boolean;
+  sandbox: boolean;
+}
+
+/** GET /api/v1/payments/<order_id>/ (лише автор платежу). */
+export interface PaymentStatus {
+  status: string;
+  purpose: string;
+  amount: string;
+  currency: string;
+  tariff: string | null;
+  local_listing_id: number | null;
+  applied: boolean;
 }
 
 export interface PromoteCheckout {

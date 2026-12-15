@@ -20,6 +20,7 @@ import unittest
 import unittest.mock
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any
 
@@ -109,6 +110,7 @@ PUBLIC = {
     'metrics-event': 'дневной счётчик без ПДн: whitelist двух ключей, без сессии, лимит (8.7)',
     # не session/JWT, а подпись/секрет
     'liqpay-callback': 'подпись LiqPay (SHA1), csrf_exempt',
+    'payments-config': 'публичная конфигурация оплаты (4.1a): enabled/configured/sandbox, без секретов',
     'telegram-webhook': 'секрет X-Telegram-Bot-Api-Secret-Token (plain View)',
     # legacy 'calculator' и 'car-list' подключаются только при LEGACY_CARS_API_ENABLED (2.8, по умолчанию выключен)
 }
@@ -393,6 +395,9 @@ MATRIX: list[Case] = [
     Case('liqpay-checkout', 'post', owner_code=404, other=404, state=st_payments,
          payload=lambda c: {'order_id': 'authz-checkout-1', 'amount': '10.00', 'currency': 'USD'},
          note='старый checkout закрыт PAYMENTS_LEGACY_CHECKOUT_ENABLED=false (1.15, F2): всем 404, Payment не создаётся'),
+    Case('payments-status', 'get', kwargs=lambda c: {'order_id': c.payment_order}, owner_code=200, other=404,
+         forbid=lambda c: [c.payment_order], state=st_payments,
+         note='4.1a: статус платежа видит только автор (чужой 404); PAYMENTS_ENABLED=true в тестах'),
     Case('report-create', 'post', owner_code=400, other=201,
          payload=lambda c: {'listing': c.listing, 'reason': 'spam', 'comment': ''},
          note='4.13: жалоба только на ACTIVE-объявление; на своё - 400'),
@@ -559,6 +564,8 @@ class AuthzMatrixTests(CleanCacheTestCase):
             contact_phone='+380501110000')
         ns.notif = Notification.objects.create(
             user=a, type='new_message', title='Приватне сповіщення A').pk
+        ns.payment_order = Payment.objects.create(
+            user=a, order_id='authz-status-1', amount=Decimal('10.00'), currency='UAH').order_id
         ns.search = SavedSearch.objects.create(user=a, name='Пошук A', filters={'make': 'Honda'}).pk
 
         from tests.factories import make_region_city

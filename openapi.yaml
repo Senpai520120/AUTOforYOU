@@ -2227,6 +2227,42 @@ paths:
       responses:
         '200':
           description: No response body
+  /api/v1/payments/{order_id}/:
+    get:
+      operationId: v1_payments_retrieve
+      description: Тільки автор платежу (чужий - 404, анонім - 401). При PAYMENTS_ENABLED=false
+        - 404.
+      summary: Статус власного платежу
+      parameters:
+      - in: path
+        name: order_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - payments
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: status, purpose, amount, currency, tariff, local_listing_id,
+            applied
+        '404':
+          description: Немає платежу, чужий платіж або платежі вимкнені
+  /api/v1/payments/config/:
+    get:
+      operationId: v1_payments_config_retrieve
+      description: 'Без секретів: `enabled` (PAYMENTS_ENABLED), `configured` (провайдер
+        налаштовано), `sandbox` (LIQPAY_SANDBOX).'
+      summary: Публічна конфігурація оплати
+      tags:
+      - payments
+      security:
+      - {}
+      responses:
+        '200':
+          description: '{"enabled": bool, "configured": bool, "sandbox": bool}'
   /api/v1/payments/liqpay/callback/:
     post:
       operationId: v1_payments_liqpay_callback_create
@@ -5496,9 +5532,13 @@ components:
         description:
           type: string
           title: Опис
+        is_demo:
+          type: boolean
+          readOnly: true
       required:
       - code
       - id
+      - is_demo
       - name
       - price
       - type
