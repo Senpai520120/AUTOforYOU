@@ -297,7 +297,7 @@ test.describe('Просування: справжній ланцюжок (e2e-к
     await expect(topBadge(page)).toHaveCount(0);
   });
 
-  test('callback success → «Оплату отримано», бейдж ТОП у кабінеті, просування в публічному API', async ({ page, request }) => {
+  test('callback success → «Оплату отримано», бейдж ТОП у кабінеті, у каталозі перед звичайними', async ({ page, request }) => {
     const c = await payViaModal(page, tariff);
     expect(c.amount).toBe(tariff.price);
     const res = await request.post(pathOf(c.serverUrl), {
@@ -310,12 +310,18 @@ test.describe('Просування: справжній ланцюжок (e2e-к
     const card = page.locator('div.rounded-xl', { has: page.getByRole('link', { name: /Mazda CX-5/ }) });
     await expect(topBadge(page)).toBeVisible();
     const href = await card.getByRole('link', { name: /Mazda CX-5/ }).first().getAttribute('href');
-    // The shared stack has many listings (other specs), so the /ua page position is not deterministic:
-    // the public API shows the listing promoted, which is what the catalog sorts TOP by.
-    const pub = await request.get(`/api/v1/local/listings/${href?.split('/').pop()}/`);
-    expect(pub.status()).toBe(200);
-    const promotedUntil = (await pub.json()).promoted_until as string | null;
-    expect(promotedUntil && new Date(promotedUntil).getTime()).toBeGreaterThan(Date.now());
+    // /ua renders the catalog through the Next data cache (revalidate 60 s, lib/server-api.ts), so right after
+    // the callback the page may still show the old order. The catalog API itself is not cached: there the
+    // listing is on page 1 and only TOP listings precede it.
+    const id = Number(href?.split('/').pop());
+    const cat = await request.get('/api/v1/local/listings/');
+    expect(cat.status()).toBe(200);
+    const items = (await cat.json()).results as { id: number; promoted_until: string | null }[];
+    const pos = items.findIndex((it) => it.id === id);
+    expect(pos).toBeGreaterThanOrEqual(0);
+    const isTop = (it: { promoted_until: string | null }) =>
+      !!it.promoted_until && new Date(it.promoted_until).getTime() > Date.now();
+    expect(items.slice(0, pos + 1).every(isTop)).toBe(true);
   });
 
   test('callback із неправильним підписом → 400, платіж не змінюється', async ({ request }) => {
