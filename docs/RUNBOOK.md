@@ -71,7 +71,7 @@ df -h                                          # место на диске
 ## 8. Сторож сообщил, что не было бэкапа
 
 - **Проверка:** `docker compose logs --tail 100 backup`, `ls -l backups/.last_success`.
-- **Действие:** `./scripts/backup.sh --now`; проверка копии — `./scripts/backup-verify.sh`.
+- **Действие:** контейнер сам догоняет пропущенное окно после старта и повторяет сбой через 30 минут (`docker/backup/loop.sh`). Вручную: `./scripts/backup.sh --now`; проверка копии — `./scripts/backup-verify.sh`.
 
 ## Если вас нет
 

@@ -18,6 +18,13 @@ need_chars() { # имя значение regex
     printf '%s\n' "$2" | grep -Eq "$3" || fail "значение $1 содержит недопустимые символы или формат"
 }
 
+# The image's nginx.conf has its own http-level access_log (full client IP, query string, User-Agent). nginx adds
+# such directives up instead of replacing them, so it would log personal data next to our anonymized main_anon.
+MAIN_CONF="${NGINX_MAIN_CONF:-/etc/nginx/nginx.conf}"
+if [ -f "$MAIN_CONF" ] && grep -Eq '^[[:space:]]*access_log[[:space:]]' "$MAIN_CONF"; then
+    sed -i '/^[[:space:]]*access_log[[:space:]]/d' "$MAIN_CONF" || fail "не удалось убрать access_log из $MAIN_CONF"
+fi
+
 DOMAIN="${DOMAIN:-}"
 [ -n "$DOMAIN" ] || fail "DOMAIN не задан (.env)"
 need_chars DOMAIN "$DOMAIN" '^[A-Za-z0-9.-]+$'
