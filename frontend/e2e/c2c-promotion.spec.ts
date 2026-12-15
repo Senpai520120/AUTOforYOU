@@ -297,7 +297,7 @@ test.describe('Просування: справжній ланцюжок (e2e-к
     await expect(topBadge(page)).toHaveCount(0);
   });
 
-  test('callback success → «Оплату отримано», бейдж ТОП, оголошення першим у /ua', async ({ page, request }) => {
+  test('callback success → «Оплату отримано», бейдж ТОП у кабінеті і в /ua', async ({ page, request }) => {
     const c = await payViaModal(page, tariff);
     expect(c.amount).toBe(tariff.price);
     const res = await request.post(pathOf(c.serverUrl), {
@@ -311,7 +311,9 @@ test.describe('Просування: справжній ланцюжок (e2e-к
     await expect(topBadge(page)).toBeVisible();
     const href = await card.getByRole('link', { name: /Mazda CX-5/ }).first().getAttribute('href');
     await page.goto('/ua');
-    await expect(page.locator('a[href^="/local/"]:not([href="/local/new"])').first()).toHaveAttribute('href', href ?? '');
+    // Other specs on the shared stack may promote listings too, so "first in /ua" is not deterministic;
+    // the catalog card of this listing carries the TOP badge.
+    await expect(page.locator(`a[href="${href}"] span`).filter({ hasText: /^ТОП$/ }).first()).toBeVisible();
   });
 
   test('callback із неправильним підписом → 400, платіж не змінюється', async ({ request }) => {
