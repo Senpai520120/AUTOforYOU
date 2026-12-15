@@ -150,6 +150,9 @@ class OidcLogoutView(_OidcView):
     """POST with CSRF, called by fetch: a GET could be fired by any third-party link or image (10.26)."""
     parser_classes = [JSONParser]
 
+    def handle_exception(self, exc):
+        return APIView.handle_exception(self, exc)  # called by fetch: a plain 429, not a redirect to /login
+
     def post(self, request):
         enforce_csrf(request)
         # Обычно refresh уже отозвал POST token/logout/; если тот не дошёл - отзываем здесь.

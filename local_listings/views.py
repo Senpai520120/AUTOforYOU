@@ -232,6 +232,13 @@ class LocalListingDetailView(generics.RetrieveUpdateDestroyAPIView):
             return LocalListingUpdateSerializer
         return LocalListingDetailSerializer
 
+    @transaction.atomic
+    def patch(self, request, *args, **kwargs):
+        # 10.26: lock the row before it is read. The serializer saves the whole object, so a status set meanwhile
+        # (photo upload -> pending, moderator -> blocked) would otherwise be overwritten with the stale one.
+        list(LocalListing.objects.select_for_update().filter(pk=kwargs['pk']).values_list('pk'))
+        return super().patch(request, *args, **kwargs)
+
     def get_queryset(self):
         """
         Не-ACTIVE оголошення бачать тільки власник і staff.

@@ -78,6 +78,25 @@ class TestAntispam(Base):
             with self.subTest(text=text):
                 self.assertEqual(detect_contacts(text), [])
 
+    def test_detection_precision(self):  # 10.32: reviews are refused on a hit, so both directions matter
+        phones = [
+            '+380671234567', '380671234567', '0671234567', '067 123 45 67', '067.123.45.67', '(067) 123-45-67',
+            '067 12 34 567', '+38 (067) 123 45 67', '+48 600 123 456', '067\u200b1234567', 'тел.0671234567',
+        ]
+        for text in phones:
+            with self.subTest(text=text):
+                self.assertEqual(detect_contacts(text), ['phone'])
+        for text in ('пишіть @ivan_auto', 'Телеграм: ivan_auto', 'вайбер - https://example.test/x'):
+            with self.subTest(text=text):
+                self.assertIn('messenger', detect_contacts(text))
+        clean = [
+            'Звуковий сигнал працює', 'Сигнал не працював', 'відповідав у телеграм швидко', 'сигнал 2 рази',
+            '2.0 180000 км, 2015 рік, 8500 $', 'VIN WAUZZZ8K0BA000000', '10 000 000 грн', 'пробіг 0 км, 2024', '12.05.2025',
+        ]
+        for text in clean:
+            with self.subTest(text=text):
+                self.assertEqual(detect_contacts(text), [])
+
     @override_settings(ANTISPAM_MODE='hard')
     def test_hard_mode_email_is_400_with_type(self):
         resp = self.post(description='Пишіть на ivan@mail.ua')

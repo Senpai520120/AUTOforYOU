@@ -1,9 +1,10 @@
 """10.26: photo writes re-check the limit and the listing state under a row lock."""
 import threading
+import time
 from unittest import mock, skipUnless
 
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import connection, connections
+from django.db import connection, connections, transaction
 from django.test import TransactionTestCase, override_settings
 from rest_framework.test import APITestCase
 
@@ -101,3 +102,28 @@ class PhotoRaceTests(TransactionTestCase):
         codes = self._race(*[lambda url=url: auth_client(self.owner).delete(url) for url in client_urls])
         self.assertEqual(sorted(codes), [204, 400])
         self.assertEqual(self.listing.images.filter(is_primary=True).count(), 1)
+
+    def test_patch_does_not_overwrite_status_set_meanwhile(self):
+        """PATCH saves the whole object: without the lock it brings back the status it read before the change."""
+        S = LocalListing.Status
+        for meanwhile, code in ((S.BLOCKED, 403), (S.PENDING, 200)):
+            with self.subTest(meanwhile):
+                LocalListing.objects.filter(pk=self.listing.pk).update(status=S.ACTIVE)
+                result = []
+
+                def patch():
+                    try:
+                        result.append(auth_client(self.owner).patch(
+                            f'/api/v1/local/listings/{self.listing.pk}/', {'price': '7777.00'}, format='json').status_code)
+                    finally:
+                        connections.close_all()
+
+                thread = threading.Thread(target=patch)
+                with transaction.atomic():
+                    LocalListing.objects.filter(pk=self.listing.pk).update(status=meanwhile)
+                    thread.start()
+                    time.sleep(1)  # the request reaches the row lock and waits for this commit
+                thread.join()
+                self.assertEqual(result, [code])
+                self.listing.refresh_from_db()
+                self.assertEqual(self.listing.status, meanwhile)

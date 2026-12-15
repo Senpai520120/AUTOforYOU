@@ -133,20 +133,19 @@ async def _handle_link_token(message: Message, token_str: str) -> None:
         # Проверка и погашение токена атомарны: строка блокируется на время транзакции,
         # из двух параллельных апдейтов с одним токеном второй увидит used=True.
         with transaction.atomic():
-            try:
-                token_obj = (
-                    TelegramLinkToken.objects.select_for_update(of=('self',))
-                    .select_related('user').get(token_hash=TelegramLinkToken.hash_token(token_str))
-                )
-            except TelegramLinkToken.DoesNotExist:
+            token_hash = TelegramLinkToken.hash_token(token_str)
+            # Lock order is user -> token, the same as in account deletion and unlinking (no deadlock).
+            # A ban or a deletion request cannot slip in between this check and the save.
+            user = CustomUser.objects.select_for_update().filter(
+                pk__in=TelegramLinkToken.objects.filter(token_hash=token_hash).values('user_id'), **LINKABLE_ACCOUNT,
+            ).first()
+            token_obj = TelegramLinkToken.objects.select_for_update().filter(token_hash=token_hash).first()
+            if user is None or token_obj is None:
                 return 'invalid'
 
             if not token_obj.is_valid():
                 return 'expired'
 
-            user = token_obj.user
-            if not CustomUser.objects.filter(pk=user.pk, **LINKABLE_ACCOUNT).exists():
-                return 'invalid'
             if user.telegram_id == telegram_id:
                 return 'already'
             if CustomUser.objects.filter(telegram_id=telegram_id).exclude(pk=user.pk).exists():

@@ -386,10 +386,11 @@ class BotAccountLinkTest(BotRuntimeTestCase):
         self.assertIsNone(self.user.telegram_id)
 
     def test_banned_or_leaving_account_is_not_linked(self):  # 10.32
-        for change in ({'is_banned': True}, {'is_active': False}, {'deletion_scheduled_at': timezone.now()}):
+        for change in ({'is_banned': True}, {'is_active': False},
+                       {'deletion_scheduled_at': timezone.now()}, {'deleted_at': timezone.now()}):
             with self.subTest(change):
                 User.objects.filter(pk=self.user.pk).update(
-                    **{'is_banned': False, 'is_active': True, 'deletion_scheduled_at': None, **change})
+                    **{'is_banned': False, 'is_active': True, 'deletion_scheduled_at': None, 'deleted_at': None, **change})
                 token = self._token()
                 self.send(f'/start link_{token.raw_token}')
                 self.user.refresh_from_db()

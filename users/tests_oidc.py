@@ -13,7 +13,7 @@ from django.core.management.base import CommandError
 from django.db import IntegrityError, transaction
 from django.test import Client, override_settings
 from django.utils import timezone
-from rest_framework.throttling import SimpleRateThrottle
+from rest_framework.throttling import AnonRateThrottle, SimpleRateThrottle
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 
@@ -391,6 +391,12 @@ class LogoutAndConfigTests(OidcTestCase):
         client.get('/api/v1/auth/csrf/')
         token = {'X-CSRFToken': client.cookies['csrftoken'].value}
         self.assertEqual(client.post(LOGOUT, {}, content_type='application/json', headers=token).status_code, 200)
+
+    def test_throttled_logout_is_429_not_a_redirect(self):  # called by fetch, not by navigation
+        with mock.patch('users.oidc_views.OidcLogoutView.throttle_classes', [AnonRateThrottle]), \
+                mock.patch.dict(SimpleRateThrottle.THROTTLE_RATES, {'anon': '1/hour'}):
+            codes = [self.client.post(LOGOUT, {}, content_type='application/json').status_code for _ in range(2)]
+        self.assertEqual(codes, [200, 429])
 
     def test_password_logout_clears_sso_hint(self):
         response = self.client.post('/api/v1/auth/token/logout/', {}, content_type='application/json')
