@@ -259,7 +259,7 @@ class AnonymizeTests(AccountTestCase):
         SavedSearch.objects.create(user=self.user, name='Пошук', filters={})
         Favorite.objects.create(user=self.user, local_listing=make_local_listing(self.other))
         Notification.objects.create(user=self.user, type='new_message', title='Привіт')
-        TelegramLinkToken.objects.create(user=self.user, expires_at=timezone.now() + timedelta(hours=1))
+        TelegramLinkToken.issue(user=self.user, expires_at=timezone.now() + timedelta(hours=1))
         DealerApplication.objects.create(user=self.user, company_name='ТОВ', full_name='Марія Шевченко',
                                          contact_phone='+380671234567')
         self.calc = Calculation.objects.create(user=self.user, inputs_snapshot={}, rates_snapshot={},

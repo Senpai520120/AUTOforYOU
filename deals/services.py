@@ -2,6 +2,7 @@ from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from local_listings.antispam import contacts_error, detect_contacts
 from users.display import public_display_name
 
 from .models import CancelReason, Deal, Review
@@ -191,6 +192,10 @@ def create_review(deal: Deal, author, rating: int, text: str = '') -> Review:
         raise ValueError('Відгук можна залишити тільки після підтвердженої угоди.')
     if hasattr(deal, 'review'):
         raise ValueError('Відгук на цю угоду вже залишено.')
+    # The text is public and not moderated, so contacts are refused whatever ANTISPAM_MODE says (10.32).
+    contacts = detect_contacts(text)
+    if contacts:
+        raise ValueError(contacts_error(contacts))
 
     review = Review.objects.create(
         deal=deal,

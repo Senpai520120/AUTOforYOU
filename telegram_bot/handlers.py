@@ -1,5 +1,4 @@
 import logging
-import uuid
 
 from aiogram import F, Router
 from aiogram.filters import Command, CommandObject, CommandStart
@@ -128,12 +127,8 @@ async def _handle_link_token(message: Message, token_str: str) -> None:
         from django.db import IntegrityError, transaction
 
         from telegram_bot.models import TelegramLinkToken
+        from telegram_bot.phone_verify import LINKABLE_ACCOUNT
         from users.models import CustomUser
-
-        try:
-            token_uuid = uuid.UUID(token_str)
-        except ValueError:
-            return 'invalid'
 
         # Проверка и погашение токена атомарны: строка блокируется на время транзакции,
         # из двух параллельных апдейтов с одним токеном второй увидит used=True.
@@ -141,7 +136,7 @@ async def _handle_link_token(message: Message, token_str: str) -> None:
             try:
                 token_obj = (
                     TelegramLinkToken.objects.select_for_update(of=('self',))
-                    .select_related('user').get(token=token_uuid)
+                    .select_related('user').get(token_hash=TelegramLinkToken.hash_token(token_str))
                 )
             except TelegramLinkToken.DoesNotExist:
                 return 'invalid'
@@ -150,6 +145,8 @@ async def _handle_link_token(message: Message, token_str: str) -> None:
                 return 'expired'
 
             user = token_obj.user
+            if not CustomUser.objects.filter(pk=user.pk, **LINKABLE_ACCOUNT).exists():
+                return 'invalid'
             if user.telegram_id == telegram_id:
                 return 'already'
             if CustomUser.objects.filter(telegram_id=telegram_id).exclude(pk=user.pk).exists():

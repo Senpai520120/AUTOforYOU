@@ -14,6 +14,11 @@ from django.utils import timezone
 
 OK, NOT_OWN, NOT_LINKED, TAKEN, BAD_PHONE = 'ok', 'not_own', 'not_linked', 'taken', 'bad_phone'
 
+# 10.32: a banned account or one waiting for deletion neither links Telegram nor verifies a phone.
+LINKABLE_ACCOUNT = {
+    'is_active': True, 'is_banned': False, 'deleted_at__isnull': True, 'deletion_scheduled_at__isnull': True,
+}
+
 
 class NotConfigured(RuntimeError):
     pass
@@ -57,7 +62,7 @@ class TelegramContactVerifier(PhoneVerifier):
             return BAD_PHONE
         with transaction.atomic():
             user = CustomUser.objects.select_for_update().filter(
-                telegram_id=telegram_id, is_active=True, deleted_at__isnull=True,
+                telegram_id=telegram_id, **LINKABLE_ACCOUNT,
             ).first()
             if user is None:
                 return NOT_LINKED

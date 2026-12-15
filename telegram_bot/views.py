@@ -51,16 +51,16 @@ class TelegramLinkTokenView(APIView):
             })
         with transaction.atomic():
             TelegramLinkToken.revoke_unused(request.user)
-            token_obj = TelegramLinkToken.objects.create(
+            token_obj = TelegramLinkToken.issue(
                 user=request.user,
                 expires_at=timezone.now() + timedelta(minutes=LINK_TTL_MINUTES),
             )
         return Response({
             'configured': True,
             'bot_username': bot_username,
-            'token': str(token_obj.token),
+            'token': token_obj.raw_token,
             'expires_at': token_obj.expires_at.isoformat(),
-            'link': f'https://t.me/{bot_username}?start=link_{token_obj.token}',
+            'link': f'https://t.me/{bot_username}?start=link_{token_obj.raw_token}',
             'note': get_text('link_token_note', minutes=LINK_TTL_MINUTES),
         })
 
