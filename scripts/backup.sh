@@ -4,6 +4,7 @@
 # Код возврата 0 - дамп создан и прошёл pg_restore --list (и, если настроено, отправлен вне сервера).
 # Для нестандартного запуска compose (CI): COMPOSE_CMD="docker compose -p имя --env-file .env.e2e -f ...".
 set -euo pipefail
+export MSYS_NO_PATHCONV=1   # Git Bash on Windows must not rewrite paths inside the container
 
 usage() {
     echo "Использование: $0 --now" >&2
