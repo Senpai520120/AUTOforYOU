@@ -13,6 +13,7 @@ from django.test import override_settings
 from listings.models import Listing
 from local_listings.models import City, LocalListing, Region
 from messaging.models import Conversation
+from payments.models import Payment
 from shipments.models import Shipment
 from tests.base import CleanCacheTestCase
 
@@ -36,6 +37,7 @@ def _counts():
         'listings': Listing.objects.count(),
         'shipments': Shipment.objects.count(),
         'conversations': Conversation.objects.count(),
+        'payments': Payment.objects.count(),
     }
 
 
@@ -83,6 +85,13 @@ class E2ESeedTests(CleanCacheTestCase):  # читает тарифы через 
         self.assertEqual(first['listings'], 2)
         self.assertEqual(first['shipments'], 1)
         self.assertEqual(first['conversations'], 4)  # 4.6: + 3 dialogs buyer-lifecycle
+        # 4.9: history of the buyer has one row per status; the seller's row must stay foreign
+        self.assertEqual(first['payments'], 5)
+        buyer_rows = Payment.objects.filter(user__email='buyer@e2e.test')
+        self.assertEqual(
+            set(buyer_rows.values_list('status', flat=True)), {'completed', 'pending', 'failed', 'reversed'},
+        )
+        self.assertEqual(Payment.objects.get(order_id='E2E-PAY-FOREIGN').user.email, 'seller@e2e.test')
         for user in User.objects.all():
             self.assertTrue(user.email.endswith('@e2e.test'))
             self.assertTrue(user.check_password(ENV_OK['E2E_PASSWORD']))
@@ -139,6 +148,7 @@ class E2ESeedTests(CleanCacheTestCase):  # читает тарифы через 
         self.assertEqual(Listing.objects.count(), 0)
         self.assertEqual(Shipment.objects.count(), 0)
         self.assertEqual(Conversation.objects.count(), 0)
+        self.assertEqual(Payment.objects.count(), 0)
         from landings.models import ModelLandingPage
         self.assertEqual(ModelLandingPage.objects.count(), 0)
         # справочники остаются

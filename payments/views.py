@@ -9,6 +9,7 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_exempt
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -18,7 +19,7 @@ from core.c2c import payments_enabled
 from .liqpay_client import LiqPayNotConfigured, LiqPaySignatureError
 from .models import Payment
 from .providers import get_payment_provider, unavailable_response
-from .serializers import LiqPayCheckoutSerializer
+from .serializers import LiqPayCheckoutSerializer, PaymentHistorySerializer
 from .services import apply_payment_effect, build_liqpay_urls, legacy_price_for, revert_payment_effect
 
 logger = logging.getLogger(__name__)
@@ -276,3 +277,34 @@ class PaymentStatusView(APIView):
             'local_listing_id': payment.local_listing_id,
             'applied': payment.applied_at is not None,
         })
+
+
+@extend_schema(
+    tags=['payments'],
+    summary='Історія власних платежів',
+    description=(
+        'Тільки платежі автора, нові зверху, з пагінацією. У відповіді немає полів LiqPay, email і ключів. '
+        'Анонім - 401. При PAYMENTS_ENABLED=false - 404 (як і решта платіжних ендпоінтів).'
+    ),
+    responses={200: PaymentHistorySerializer(many=True), 404: OpenApiResponse(description='Платежі вимкнені')},
+)
+class PaymentHistoryView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        if not payments_enabled():
+            raise Http404
+        # only(): liqpay_raw and the other LiqPay columns are never loaded; select_related: no N+1 per row
+        queryset = (
+            Payment.objects.filter(user=request.user)
+            .select_related('tariff', 'local_listing')
+            .only(
+                'order_id', 'created_at', 'purpose', 'description', 'amount', 'currency', 'status', 'user_id',
+                'tariff__name', 'local_listing__make', 'local_listing__model', 'local_listing__year',
+                'local_listing__status',
+            )
+            .order_by('-created_at', '-pk')
+        )
+        paginator = PageNumberPagination()
+        page = paginator.paginate_queryset(queryset, request, view=self)
+        return paginator.get_paginated_response(PaymentHistorySerializer(page, many=True).data)

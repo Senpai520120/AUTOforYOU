@@ -20,6 +20,8 @@ _PATTERNS = [
     # голый JWT (eyJ...header.payload.signature)
     (re.compile(r'\beyJ[\w-]+\.[\w-]+\.[\w-]+'), MASK),
     (re.compile(r'(?i)\bbearer\s+[A-Za-z0-9._~+/=-]+'), f'Bearer {MASK}'),
+    # Одноразовая ссылка отписки (4.9): токен лежит в пути, а не в query
+    (re.compile(r'(?i)(/unsubscribe/)[^\s/?#"\'<>]+'), rf'\1{MASK}'),
     # name=value в query-строках и формах
     (re.compile(rf'(?i)\b(\w*{_SECRET_NAMES}\w*)=([^&\s"\']+)'), rf'\1={MASK}'),
     # name='value' / name="value" (аргументы в коде, контекст кадров в мониторинге 7.6)

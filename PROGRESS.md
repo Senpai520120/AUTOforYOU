@@ -6,6 +6,19 @@
 
 ---
 
+## Задача 4.9: отписка одной ссылкой и история платежей (2026-12-15 — 2026-12-18)
+- Письма: единственная точка отправки — `integrations/email.py::send_email`; добавлен необязательный `headers` сквозь очередь (`send_email_task(to, subject, body, headers=None)`, старые сообщения без него обрабатываются). Новый `notifications/email.py::send_user_email(user, kind, subject, text)`: отписываемый вид — пропуск при отписке, ссылка `/unsubscribe/<token>` в теле, `List-Unsubscribe` (ссылка на API, потому что POST RFC 8058 идёт на бэкенд) и `List-Unsubscribe-Post`; транзакционные виды — как есть. Реестр видов — `notifications/email_kinds.py`; токен — `notifications/tokens.py` (`signing`, соль `notifications.unsubscribe`, внутри только user_id и kind).
+- Эндпоинт `GET/POST /api/v1/notifications/unsubscribe/<token>/` (без сессии и CSRF, throttle `unsubscribe`, одинаковый 400); модель `EmailUnsubscribe` (`notifications/0011`); экспорт «Мої дані» и обезличивание учитывают её.
+- Токен в пути маскируется в `core/logging_filters.scrub` (логи, Outbox demo, FailedTask, мониторинг). nginx access-лог (путь с токеном) — вне задачи, см. вопросы владельцу.
+- Хвост 4.3a закрыт: `warn_expiring_listings` шлёт письмо через `send_user_email` (вид `listing_expiring`, текст из `render_template` + ссылка на `/me/local-listings`) после установки флага; сбой почты не влияет на флаг и in-app.
+- `GET /api/v1/payments/mine/` (`payments/0007` — индекс `user, -created_at`), 404 при `PAYMENTS_ENABLED=false`; фронт `/me/payments`, `/unsubscribe/<token>`, пункт меню «Платежі» по флагу.
+- Письма по `saved_search` не добавлялись (их нет): вид только заведён в реестре.
+- e2e: `frontend/e2e/unsubscribe-payments.spec.ts`, сид `E2E-PAY-*` в `e2e_seed`/`e2e_cleanup`. Спек не запускался (параллельный прогон другого стека); токен берётся через `docker exec ... manage.py shell`.
+- Не сделано: сами письма по сохранённым поискам; HTML-вариант письма (в пайплайне только текст); `ENUM_NAME_OVERRIDES` для нового `status` в openapi.
+- 2026-12-18, доводка: черновик автопилота-3 сверен с задачей, оставленного мутанта нет; ручная мутационная проверка 24 мутантов — все убиты (выживший `deleted_at` в `_can_receive` закрыт тестом). security-reviewer: критичных нет; «важно» исправлены — токен маскируется и в access-логе nginx (`map $uri $uri_log`), лимит `unsubscribe` действует только на недействительные ссылки (one-click POST почтовиков с одного IP не получает 429). Найдено e2e: `useParams` отдаёт сегмент закодированным (`:`→`%3A`), страница кодировала токен второй раз — исправлено `decodeURIComponent`.
+- Решения владельца (не делались): страница `/unsubscribe/<token>` по задаче сама шлёт POST — сканеры ссылок с JS (Safe Links) могут отписать без ведома; альтернатива — отписка по кнопке. Токен нельзя отозвать (бессрочный, без nonce) — записано в LAUNCH_CHECKLIST.
+- Факт 2 сессии при оценке 1: первая (автопилот-3) остановлена на мутационной проверке, доводка и e2e — вторая.
+
 ## Сверка всех разборов и штурмов с кодом, 2026-12-15 (только документы)
 
 - Отчёт: `docs/audit/42_REVIEW_STATUS_2026-12-15.md`. Проверено 430 пунктов: сделано 291, частично 16, закрыто флагом 17, висит 52, ждёт владельца 48, отклонено или устарело 6.

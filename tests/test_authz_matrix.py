@@ -110,6 +110,7 @@ PUBLIC = {
     'metrics-event': 'дневной счётчик без ПДн: whitelist двух ключей, без сессии, лимит (8.7)',
     # не session/JWT, а подпись/секрет
     'liqpay-callback': 'подпись LiqPay (SHA1), csrf_exempt',
+    'unsubscribe': 'отписка одной ссылкой (4.9): без сессии и CSRF, доступ по подписанному токену, одинаковый 400 на любой сбой, лимит unsubscribe; GET состояния не меняет',
     'payments-config': 'публичная конфигурация оплаты (4.1a): enabled/configured/sandbox, без секретов',
     'telegram-webhook': 'секрет X-Telegram-Bot-Api-Secret-Token (plain View)',
     # legacy 'calculator' и 'car-list' подключаются только при LEGACY_CARS_API_ENABLED (2.8, по умолчанию выключен)
@@ -398,6 +399,8 @@ MATRIX: list[Case] = [
     Case('payments-status', 'get', kwargs=lambda c: {'order_id': c.payment_order}, owner_code=200, other=404,
          forbid=lambda c: [c.payment_order], state=st_payments,
          note='4.1a: статус платежа видит только автор (чужой 404); PAYMENTS_ENABLED=true в тестах'),
+    Case('payments-mine', 'get', other=200, forbid=lambda c: [c.payment_order], state=st_payments,
+         note='4.9: список платежей только автора; чужой order_id в ответе постороннему отсутствует; PAYMENTS_ENABLED=true в тестах'),
     Case('report-create', 'post', owner_code=400, other=201,
          payload=lambda c: {'listing': c.listing, 'reason': 'spam', 'comment': ''},
          note='4.13: жалоба только на ACTIVE-объявление; на своё - 400'),

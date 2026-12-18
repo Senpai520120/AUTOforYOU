@@ -398,6 +398,8 @@ REST_FRAMEWORK = {
         'metrics_event': os.environ.get('THROTTLE_METRICS_EVENT_RATE', '60/min'),
         # Выдача ссылки привязки Telegram (5.4): каждый вызов пишет токен в БД.
         'telegram_link': os.environ.get('THROTTLE_TELEGRAM_LINK_RATE', '10/hour'),
+        # Отписка одной ссылкой (4.9): публичный эндпоинт без входа, на IP.
+        'unsubscribe': os.environ.get('THROTTLE_UNSUBSCRIBE_RATE', '30/hour'),
     },
     'NUM_PROXIES': NUM_PROXIES_COUNT,
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
@@ -840,6 +842,8 @@ except ValueError:
 
 # URL сайта — используется в Telegram-постах (ссылки на листинги)
 SITE_URL = os.environ.get('SITE_URL', '') or 'http://localhost'
+# 4.9: срок действия ссылки отписки в днях; 0 = бессрочно (ссылка из старого письма должна работать).
+UNSUBSCRIBE_TOKEN_MAX_AGE_DAYS = max(0, int(os.environ.get('UNSUBSCRIBE_TOKEN_MAX_AGE_DAYS', '0') or 0))
 
 # ─── Заголовки безопасности (только в продакшене) ─────────────────────────────
 # В dev (DEBUG=True) и в тест-раннере не включаем — тесты работают по HTTP.

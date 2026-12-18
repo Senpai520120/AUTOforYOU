@@ -1,5 +1,7 @@
 import { apiGet, apiPost } from '@/api/client';
-import type { AppNotification, PaginatedResponse } from '@/lib/types';
+import { ApiError } from '@/api/client';
+import { API_URL } from '@/lib/config';
+import type { AppNotification, PaginatedResponse, UnsubscribeState } from '@/lib/types';
 
 export function getNotifications(page = 1) {
   return apiGet<PaginatedResponse<AppNotification>>(`/api/v1/notifications/?page=${page}`);
@@ -15,4 +17,21 @@ export function markRead(id: number) {
 
 export function markAllRead() {
   return apiPost<{ marked: number }>('/api/v1/notifications/mark-read/', { all: true });
+}
+
+/**
+ * Відписка за підписаним посиланням з листа (4.9). Без сесії: cookie не шлемо, CSRF не потрібен,
+ * Referer не передається (токен у шляху). Будь-яка помилка - ApiError (400 «Недійсне посилання»).
+ */
+export async function unsubscribeByToken(token: string, action: 'unsubscribe' | 'resubscribe' = 'unsubscribe') {
+  const res = await fetch(`${API_URL}/api/v1/notifications/unsubscribe/${encodeURIComponent(token)}/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action }),
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, data);
+  return data as UnsubscribeState;
 }

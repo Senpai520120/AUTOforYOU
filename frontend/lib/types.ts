@@ -893,3 +893,26 @@ export interface LandingDetail {
   updated_at: string;
   calculation: LandingCalculation;
 }
+
+/** Рядок GET /api/v1/payments/mine/ (власні платежі; без полів LiqPay). */
+export interface PaymentHistoryItem {
+  order_id: string;
+  created_at: string;
+  purpose: string;
+  purpose_label: string;
+  description: string;
+  amount: string;
+  currency: string;
+  status: 'pending' | 'completed' | 'failed' | 'reversed';
+  status_label: string;
+  tariff: string | null;
+  local_listing_id: number | null;
+  local_listing_title: string | null;
+}
+
+/** Відповідь /api/v1/notifications/unsubscribe/<token>/ (без персональних даних). */
+export interface UnsubscribeState {
+  kind: string;
+  topic: string;
+  unsubscribed: boolean;
+}
