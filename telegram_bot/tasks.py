@@ -1,4 +1,4 @@
-"""Celery tasks of the Telegram channel (task 5.2). Decisions live in `telegram_bot/channel.py`."""
+"""Celery tasks of the Telegram channel (tasks 5.2, 5.2b). Decisions live in `telegram_bot/channel.py`."""
 import logging
 
 import httpx
@@ -12,12 +12,27 @@ logger = logging.getLogger(__name__)
 # Network failures: re-raised, `autoretry_for` repeats the task with backoff.
 _NETWORK_ERRORS = (OSError, ConnectionError, TelegramNetworkError, httpx.TransportError)
 
+# Same limits for publish, edit and delete: they share the bot's flood budget (07-C7, F11).
+_CHANNEL_TASK = dict(
+    bind=True,
+    autoretry_for=_NETWORK_ERRORS,
+    max_retries=settings.TELEGRAM_CHANNEL_MAX_RETRIES,
+    retry_backoff=True,
+    retry_backoff_max=600,
+    rate_limit=settings.TELEGRAM_CHANNEL_RATE_LIMIT,  # replaces time.sleep between posts
+)
+
 
 def _finish(post, status, reason='', **fields) -> dict:
-    post.status, post.reason = status, reason
-    for name, value in fields.items():
-        setattr(post, name, value)
-    post.save(update_fields=['status', 'reason', 'updated_at', *fields])
+    """Write the outcome only while the row is still claimed (`sending`): `request_delete` may have
+    cancelled it meanwhile (lot deleted, admin removed it) and that decision must not be overwritten (5.2b)."""
+    from telegram_bot.models import ChannelPost
+    from telegram_bot.models import ChannelPostStatus as S
+
+    claimed = ChannelPost.objects.filter(pk=post.pk, status=S.SENDING).update(
+        status=status, reason=reason, updated_at=timezone.now(), **fields)
+    if not claimed:
+        return {'status': 'noop', 'reason': 'cancelled'}
     return {'status': status, 'reason': reason}
 
 
@@ -39,15 +54,7 @@ def _send(provider, chat_id, text, buttons, photo):
     return provider.send_message(chat_id, text, buttons=buttons, parse_mode='HTML')
 
 
-@shared_task(
-    bind=True,
-    name='telegram_bot.tasks.publish_to_channel',
-    autoretry_for=_NETWORK_ERRORS,
-    max_retries=settings.TELEGRAM_CHANNEL_MAX_RETRIES,
-    retry_backoff=True,
-    retry_backoff_max=600,
-    rate_limit=settings.TELEGRAM_CHANNEL_RATE_LIMIT,  # replaces time.sleep between posts (07-C7, F11)
-)
+@shared_task(name='telegram_bot.tasks.publish_to_channel', **_CHANNEL_TASK)
 def publish_to_channel(self, post_id: int) -> dict:
     """Send a queued `ChannelPost`. Only `queued` rows are sent; the channel is re-checked at send time."""
     from integrations.base import MODE_DEMO, record_skip
@@ -98,5 +105,131 @@ def publish_to_channel(self, post_id: int) -> dict:
     if not result.ok:
         return _finish(post, S.FAILED, (result.reason or 'telegram_error')[:64])
     logger.info('publish_to_channel: post=%s object=%s sent', post.pk, listing.pk)
-    return _finish(post, S.POSTED, message_id=result.message_id, posted_at=timezone.now(),
-                   is_demo=provider.resolution().mode == MODE_DEMO)
+    outcome = _finish(post, S.POSTED, message_id=result.message_id, posted_at=timezone.now(),
+                      is_demo=provider.resolution().mode == MODE_DEMO)
+    if outcome['status'] == 'noop':  # cancelled while sending: the fresh message must not stay in the channel
+        try:
+            provider.delete_message(post.chat_id, result.message_id)
+        except Exception as exc:  # noqa: BLE001 - logged; the row already says why it was cancelled
+            logger.warning('publish_to_channel: post=%s cancelled, delete failed error=%s',
+                           post.pk, type(exc).__name__)
+    return outcome
+
+
+# --- Edit / delete a posted post (task 5.2b) -----------------------------------------------------------
+
+def _edit(provider, chat_id, message_id, text, buttons):
+    """Edit the post text; a photo post has no text, its caption is edited instead."""
+    from telegram_bot.provider import NO_TEXT
+
+    result = provider.edit_message_text(chat_id, message_id, text, buttons=buttons, parse_mode='HTML')
+    if not result.ok and result.reason == NO_TEXT:
+        result = provider.edit_message_caption(chat_id, message_id, text, buttons=buttons, parse_mode='HTML')
+    return result
+
+
+def _remove(provider, chat_id, message_id):
+    """deleteMessage. A post older than 48 hours cannot be deleted: its text is replaced, the button dropped."""
+    from telegram_bot import channel
+    from telegram_bot.provider import CANT_DELETE, SendResult
+
+    result = provider.delete_message(chat_id, message_id)
+    if result.ok or result.reason != CANT_DELETE:
+        return result
+    edited = _edit(provider, chat_id, message_id, channel.removed_text(), None)
+    return SendResult(ok=True, reason=CANT_DELETE) if edited.ok else edited
+
+
+def _mark_gone(post_id, message_id, reason) -> dict:
+    """The message is no longer in the channel. Only while the row still points to it:
+    a forced republish resets the row before the old message is deleted."""
+    from telegram_bot.models import ChannelPost
+    from telegram_bot.models import ChannelPostStatus as S
+
+    ChannelPost.objects.filter(pk=post_id, message_id=message_id).update(
+        status=S.DELETED, reason=reason[:64], updated_at=timezone.now())
+    return {'status': S.DELETED, 'reason': reason}
+
+
+def _note(post_id, message_id, reason) -> dict:
+    """The post stays as it is in the channel; the failure is shown in the admin."""
+    from telegram_bot.models import ChannelPost
+
+    ChannelPost.objects.filter(pk=post_id, message_id=message_id).update(
+        reason=reason[:64], updated_at=timezone.now())
+    logger.warning('channel post=%s change failed reason=%s', post_id, reason)
+    return {'status': 'failed', 'reason': reason}
+
+
+def _run_change(task, post_id, message_id, prefix, call):
+    """Run a provider call with the publish task's retry rules: RetryAfter -> real retry, network -> autoretry."""
+    exhausted = task.request.retries >= task.max_retries
+    try:
+        return call()
+    except TelegramRetryAfter as exc:
+        if exhausted:
+            return _note(post_id, message_id, f'{prefix}:retry_after_exhausted')
+        raise task.retry(countdown=exc.retry_after + 1, exc=exc) from None  # outside any broad except (07-Q7)
+    except _NETWORK_ERRORS as exc:
+        if exhausted:
+            _note(post_id, message_id, f'{prefix}:network:{type(exc).__name__}')
+        raise
+
+
+def _after_delete(post_id, message_id, reason, result) -> dict:
+    from telegram_bot.provider import CANT_DELETE, MESSAGE_NOT_FOUND
+
+    if isinstance(result, dict):  # _note from _run_change
+        return result
+    if result.ok:
+        return _mark_gone(post_id, message_id, f'{reason}:edited' if result.reason == CANT_DELETE else reason)
+    if result.reason == MESSAGE_NOT_FOUND:  # deleted in Telegram by hand: nothing to retry
+        return _mark_gone(post_id, message_id, MESSAGE_NOT_FOUND)
+    return _note(post_id, message_id, f'delete:{result.reason or "telegram_error"}')
+
+
+@shared_task(name='telegram_bot.tasks.delete_channel_post', **_CHANNEL_TASK)
+def delete_channel_post(self, post_id: int, chat_id: str, message_id: int, reason: str) -> dict:
+    """Delete a posted message. `chat_id`/`message_id` come from the caller: the object may be gone already."""
+    from telegram_bot.provider import get_telegram_provider
+
+    provider = get_telegram_provider()
+    result = _run_change(self, post_id, message_id, 'delete',
+                         lambda: _remove(provider, chat_id, message_id))
+    return _after_delete(post_id, message_id, reason, result)
+
+
+@shared_task(name='telegram_bot.tasks.update_channel_post', **_CHANNEL_TASK)
+def update_channel_post(self, post_id: int) -> dict:
+    """Re-render a posted post from the current object: price, «ПРОДАНО» mark, back on sale.
+
+    An object that no longer fits that chat (lot became wholesale, C2C ad not active) is deleted, never edited.
+    """
+    from telegram_bot import channel
+    from telegram_bot.models import ChannelPost
+    from telegram_bot.models import ChannelPostStatus as S
+    from telegram_bot.provider import MESSAGE_NOT_FOUND, get_telegram_provider
+
+    post = (ChannelPost.objects.select_related('listing__vehicle', 'local_listing__city')
+            .filter(pk=post_id, status=S.POSTED, message_id__isnull=False).first())
+    obj = post and (post.listing or post.local_listing)
+    if obj is None:  # not posted any more, or the object is deleted (its delete task handles the message)
+        return {'status': 'noop', 'reason': 'not_posted'}
+    provider = get_telegram_provider()
+    chat_id, message_id = post.chat_id, post.message_id
+    if channel.pick_channel(obj, for_edit=True)[0] != chat_id:  # sold wholesale lot: delete, not edit
+        result = _run_change(self, post_id, message_id, 'delete', lambda: _remove(provider, chat_id, message_id))
+        return _after_delete(post_id, message_id, channel.REASON_CHANNEL_CHANGED, result)
+
+    text, buttons = channel.post_text(obj)
+    result = _run_change(self, post_id, message_id, 'update',
+                         lambda: _edit(provider, chat_id, message_id, text, buttons))
+    if isinstance(result, dict):
+        return result
+    if result.ok:
+        ChannelPost.objects.filter(pk=post_id, message_id=message_id).update(reason='', updated_at=timezone.now())
+        logger.info('update_channel_post: post=%s updated', post_id)
+        return {'status': 'updated', 'reason': ''}
+    if result.reason == MESSAGE_NOT_FOUND:
+        return _mark_gone(post_id, message_id, MESSAGE_NOT_FOUND)
+    return _note(post_id, message_id, f'update:{result.reason or "telegram_error"}')

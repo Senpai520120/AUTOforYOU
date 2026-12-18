@@ -29,6 +29,12 @@ from integrations.base import (
 logger = logging.getLogger(__name__)
 
 NOT_CONFIGURED = 'not_configured'
+# Edit/delete outcomes (task 5.2b). Bot API answers 400 with a text, not a code: mapped in `_bad_request_reason`.
+MESSAGE_NOT_FOUND = 'message_not_found'      # deleted in Telegram by hand: nothing left to change
+CANT_DELETE = 'message_cant_be_deleted'      # older than 48 hours (deleteMessage limit)
+NO_TEXT = 'no_text_in_message'               # a photo post: edit the caption instead
+_NOT_MODIFIED = 'not_modified'               # same text again: counts as success
+_EXPECTED_REASONS = (MESSAGE_NOT_FOUND, CANT_DELETE, NO_TEXT)
 
 
 @dataclass
@@ -46,6 +52,21 @@ def _keyboard(buttons):
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=b['text'], url=b['url'])] for b in buttons
     ])
+
+
+def _bad_request_reason(exc) -> str:
+    """Stable reason of a TelegramBadRequest; unknown texts -> class name (the text itself is not stored)."""
+    text = str(getattr(exc, 'message', '') or '').lower()
+    if 'message is not modified' in text:
+        return _NOT_MODIFIED
+    # Only the message itself: «chat not found» is a configuration error, not a deleted post.
+    if 'message to edit not found' in text or 'message to delete not found' in text:
+        return MESSAGE_NOT_FOUND
+    if "message can't be deleted" in text:
+        return CANT_DELETE
+    if 'no text in the message' in text:
+        return NO_TEXT
+    return type(exc).__name__
 
 
 class TelegramProvider(BaseProvider):
@@ -71,6 +92,15 @@ class TelegramProvider(BaseProvider):
     def send_photo(self, chat_id, photo, caption='', buttons=None, parse_mode=None) -> SendResult:
         raise NotImplementedError
 
+    def edit_message_text(self, chat_id, message_id, text, buttons=None, parse_mode=None) -> SendResult:
+        raise NotImplementedError
+
+    def edit_message_caption(self, chat_id, message_id, caption, buttons=None, parse_mode=None) -> SendResult:
+        raise NotImplementedError
+
+    def delete_message(self, chat_id, message_id) -> SendResult:
+        raise NotImplementedError
+
     def bot(self):
         """Фабрика `aiogram.Bot` для webhook и команд. Закрывать `await bot.session.close()`."""
         raise NotImplementedError
@@ -90,11 +120,12 @@ class RealTelegramProvider(TelegramProvider):
         return Bot(token=self.token())
 
     # --- отправка ---------------------------------------------------------------
-    async def _send(self, method, **kwargs) -> int:
+    async def _send(self, method, **kwargs) -> int | None:
         bot = self.bot()
         try:
             msg = await getattr(bot, method)(**kwargs)
-            return msg.message_id
+            # send/edit return a Message, deleteMessage returns True: the edited post keeps its id.
+            return getattr(msg, 'message_id', kwargs.get('message_id'))
         finally:
             await bot.session.close()
 
@@ -103,6 +134,7 @@ class RealTelegramProvider(TelegramProvider):
         прочие ошибки API -> SendResult(ok=False, reason=<класс>). Токен и текст исключения наружу не идут."""
         from aiogram.exceptions import (
             TelegramAPIError,
+            TelegramBadRequest,
             TelegramNetworkError,
             TelegramRetryAfter,
             TelegramServerError,
@@ -115,6 +147,17 @@ class RealTelegramProvider(TelegramProvider):
         except (TelegramNetworkError, TelegramServerError) as exc:  # 5xx Telegram - тоже временный сбой
             record_error(self.key, ConnectionError(type(exc).__name__))
             raise ConnectionError(type(exc).__name__) from None
+        except TelegramBadRequest as exc:
+            reason = _bad_request_reason(exc)
+            if reason == _NOT_MODIFIED:
+                record_success(self.key)
+                return SendResult(ok=True, message_id=kwargs.get('message_id'))
+            if reason in _EXPECTED_REASONS:  # an outcome of the post, not a broken integration
+                logger.info('telegram.%s rejected reason=%s', method, reason)
+                return SendResult(ok=False, reason=reason)
+            record_error(self.key, RuntimeError(reason))
+            logger.warning('telegram.send_failed error=%s', reason)
+            return SendResult(ok=False, reason=reason)
         except TelegramAPIError as exc:
             record_error(self.key, RuntimeError(type(exc).__name__))
             logger.warning('telegram.send_failed error=%s', type(exc).__name__)
@@ -133,6 +176,24 @@ class RealTelegramProvider(TelegramProvider):
             return SendResult(ok=False, reason=NOT_CONFIGURED)
         return self._call('send_photo', chat_id=chat_id, photo=photo, caption=caption,
                           reply_markup=_keyboard(buttons), parse_mode=parse_mode)
+
+    # Edit/delete (5.2b). Without buttons the inline keyboard is removed from the post.
+    def edit_message_text(self, chat_id, message_id, text, buttons=None, parse_mode=None) -> SendResult:
+        if not chat_id or not message_id:
+            return SendResult(ok=False, reason=NOT_CONFIGURED)
+        return self._call('edit_message_text', chat_id=chat_id, message_id=message_id, text=text,
+                          reply_markup=_keyboard(buttons), parse_mode=parse_mode)
+
+    def edit_message_caption(self, chat_id, message_id, caption, buttons=None, parse_mode=None) -> SendResult:
+        if not chat_id or not message_id:
+            return SendResult(ok=False, reason=NOT_CONFIGURED)
+        return self._call('edit_message_caption', chat_id=chat_id, message_id=message_id, caption=caption,
+                          reply_markup=_keyboard(buttons), parse_mode=parse_mode)
+
+    def delete_message(self, chat_id, message_id) -> SendResult:
+        if not chat_id or not message_id:
+            return SendResult(ok=False, reason=NOT_CONFIGURED)
+        return self._call('delete_message', chat_id=chat_id, message_id=message_id)
 
     # --- проверка (кнопка «Перевірити бота») ------------------------------------
     def check(self) -> dict:
@@ -178,6 +239,22 @@ class DemoTelegramProvider(TelegramProvider):
             return SendResult(ok=False, reason=NOT_CONFIGURED)
         return self._record(chat_id, caption, photo=photo)
 
+    # Edit/delete (5.2b): recorded in the Outbox with the post id; the id stays the same.
+    def _record_change(self, chat_id, message_id, body) -> SendResult:
+        if not chat_id or not message_id:
+            return SendResult(ok=False, reason=NOT_CONFIGURED)
+        self._record(chat_id, body)
+        return SendResult(ok=True, message_id=message_id)
+
+    def edit_message_text(self, chat_id, message_id, text, buttons=None, parse_mode=None) -> SendResult:
+        return self._record_change(chat_id, message_id, f'[edit #{message_id}]\n{text}')
+
+    def edit_message_caption(self, chat_id, message_id, caption, buttons=None, parse_mode=None) -> SendResult:
+        return self._record_change(chat_id, message_id, f'[edit caption #{message_id}]\n{caption}')
+
+    def delete_message(self, chat_id, message_id) -> SendResult:
+        return self._record_change(chat_id, message_id, f'[delete #{message_id}]')
+
     def bot(self):
         raise RuntimeError('В демо-режиме aiogram.Bot не создаётся (TELEGRAM_MODE=demo)')
 
@@ -194,6 +271,15 @@ class DisabledTelegramProvider(TelegramProvider):
         return self._skip()
 
     def send_photo(self, chat_id, photo, caption='', buttons=None, parse_mode=None) -> SendResult:
+        return self._skip()
+
+    def edit_message_text(self, chat_id, message_id, text, buttons=None, parse_mode=None) -> SendResult:
+        return self._skip()
+
+    def edit_message_caption(self, chat_id, message_id, caption, buttons=None, parse_mode=None) -> SendResult:
+        return self._skip()
+
+    def delete_message(self, chat_id, message_id) -> SendResult:
         return self._skip()
 
     def bot(self):

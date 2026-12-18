@@ -1,7 +1,9 @@
 """Publishing to the Telegram channel (task 5.2): the only place that decides what goes where.
 
 Callers (admin actions, signals, `approve_listing` for C2C in 5.3) use `request_publish`; it records
-a `ChannelPost` and queues `tasks.publish_to_channel` after commit. Bot API calls go through `provider.py` (3.4).
+a `ChannelPost` and queues `tasks.publish_to_channel` after commit. A published post follows the object (5.2b):
+`on_object_changed` (sold -> «ПРОДАНО» or delete, price -> edit), `request_delete` (object deleted, admin),
+`request_publish(force=True)` (delete the old post, publish again). Bot API calls go through `provider.py` (3.4).
 One service for both kinds of objects: lots (`listings.Listing`) and C2C ads (`local_listings.LocalListing`).
 
 Safety rules (07-S1, 07-S2):
@@ -25,6 +27,7 @@ from telegram_bot.models import (
     ChannelPost,
     ChannelPostStatus,
     ChannelPublishingSettings,
+    OnSoldAction,
 )
 
 logger = logging.getLogger(__name__)
@@ -43,6 +46,8 @@ REASON_OBJECT_DELETED = 'object_deleted'
 REASON_C2C_DISABLED = 'c2c_disabled'
 REASON_NOT_ACTIVE = 'not_active'
 REASON_CONTACT_IN_TEXT = 'contact_in_text'
+REASON_REPUBLISH = 'republish'
+REASON_REMOVED_BY_ADMIN = 'removed_by_admin'
 
 # A queued/sending row older than this lost its task (broker restart, worker crash): it may be queued again.
 STALE_AFTER = timedelta(minutes=30)
@@ -81,11 +86,14 @@ def _setting(name: str) -> str:
     return str(getattr(settings, name, '') or '').strip()
 
 
-def pick_local_channel(listing) -> tuple[str, str]:
-    """C2C ad: only an active ad, to `TELEGRAM_LOCAL_CHANNEL_ID` or else the main channel."""
+def pick_local_channel(listing, for_edit: bool = False) -> tuple[str, str]:
+    """C2C ad: only an active ad, to `TELEGRAM_LOCAL_CHANNEL_ID` or else the main channel.
+
+    `for_edit`: a sold ad keeps its post (with the «ПРОДАНО» mark); every other rule still applies.
+    """
     from local_listings.antispam import detect_contacts
 
-    if listing.status != listing.Status.ACTIVE:
+    if listing.status != listing.Status.ACTIVE and not (for_edit and listing.status == listing.Status.SOLD):
         return '', REASON_NOT_ACTIVE
     # make/model are free text that goes into the post; antispam checks only the description.
     if listing.has_contact_in_text or detect_contacts(f'{listing.make} {listing.model}'):
@@ -94,13 +102,17 @@ def pick_local_channel(listing) -> tuple[str, str]:
     return (chat_id, '') if chat_id else ('', REASON_NO_CHANNEL)
 
 
-def pick_channel(listing) -> tuple[str, str]:
-    """(chat_id, '') or ('', reason). Wholesale and express buyout never reach the public channel."""
+def pick_channel(listing, for_edit: bool = False) -> tuple[str, str]:
+    """(chat_id, '') or ('', reason). Wholesale and express buyout never reach the public channel.
+
+    `for_edit` (5.2b): the chat a posted post may stay in. Sold is allowed (the post gets «ПРОДАНО»),
+    every other rule is the same as for publishing: a sold wholesale lot is deleted, never edited.
+    """
     from core.modules import module_enabled
 
     if _is_local(listing):
-        return pick_local_channel(listing)
-    if listing.status == listing.ListingStatus.SOLD:
+        return pick_local_channel(listing, for_edit)
+    if listing.status == listing.ListingStatus.SOLD and not for_edit:
         return '', REASON_SOLD
     if listing.is_wholesale and not listing.is_express_buyout:
         return '', REASON_WHOLESALE_NOT_PUBLISHED
@@ -141,9 +153,11 @@ def _publish_blocker(listing) -> str:
     return ''
 
 
-def request_publish(listing) -> ChannelPost | None:
+def request_publish(listing, force: bool = False) -> ChannelPost | None:
     """Queue a post of the lot or C2C ad. An active (queued/posted) post in the same chat is left as is.
 
+    `force=True` (admin «publish again», 5.2b): posted posts of the object are deleted from the channel
+    and the object is published anew; a queued/sending post is still not doubled.
     C2C with `C2C_ENABLED=false`: None, no `ChannelPost` row at all (6.7).
     """
     from core.c2c import c2c_enabled
@@ -158,8 +172,11 @@ def request_publish(listing) -> ChannelPost | None:
         return _record_skip(listing, reason)
 
     with transaction.atomic():
+        old = list(_posted(listing).select_for_update().values_list('pk', 'chat_id', 'message_id')) if force else []
+        _queue_deletes(old, REASON_REPUBLISH)  # runs after commit; the task checks the row still has that message
         post = ChannelPost.objects.select_for_update().filter(**_target(listing), chat_id=chat_id).first()
-        if post is not None and post.status in ACTIVE_POST_STATUSES and not _is_stale(post):
+        republish = force and post is not None and post.status == ChannelPostStatus.POSTED
+        if post is not None and post.status in ACTIVE_POST_STATUSES and not _is_stale(post) and not republish:
             return post  # duplicate guard (07-Q4)
         if post is None:
             try:
@@ -167,7 +184,7 @@ def request_publish(listing) -> ChannelPost | None:
                     post = ChannelPost.objects.create(**_target(listing), chat_id=chat_id)
             except IntegrityError:  # a parallel request created it first
                 return ChannelPost.objects.get(**_target(listing), chat_id=chat_id)
-        else:  # skipped/failed/deleted earlier, or a stale queued row: reuse it
+        else:  # skipped/failed/deleted earlier, a stale queued row, or a forced republish: reuse it
             post.status, post.reason, post.message_id, post.posted_at = (
                 ChannelPostStatus.QUEUED, '', None, None)
             post.save(update_fields=['status', 'reason', 'message_id', 'posted_at', 'updated_at'])
@@ -176,6 +193,85 @@ def request_publish(listing) -> ChannelPost | None:
     post_id = post.pk
     transaction.on_commit(lambda: publish_to_channel.delay(post_id))
     return post
+
+
+def _module_on(obj) -> bool:
+    from core.c2c import c2c_enabled
+    from core.modules import module_enabled
+
+    return c2c_enabled() if _is_local(obj) else module_enabled('lots')
+
+
+def _posted(obj):
+    """Posts of the object that are in a channel now (have a message to edit or delete)."""
+    return ChannelPost.objects.filter(**_target(obj), status=ChannelPostStatus.POSTED, message_id__isnull=False)
+
+
+def _queue_deletes(targets, reason: str) -> None:
+    if not targets:
+        return
+    from telegram_bot.tasks import delete_channel_post
+
+    transaction.on_commit(lambda: [delete_channel_post.delay(pk, chat_id, message_id, reason)
+                                   for pk, chat_id, message_id in targets])
+
+
+def request_update(obj) -> list[int]:
+    """Re-render the object's posted posts after commit (price changed, sold, back on sale). Returns post ids.
+
+    The admin publishing switch stops new posts only: a sold car must not stay «for sale» in the channel.
+    """
+    if not _module_on(obj):
+        return []
+    ids = list(_posted(obj).values_list('pk', flat=True))
+    if ids:
+        from telegram_bot.tasks import update_channel_post
+
+        transaction.on_commit(lambda: [update_channel_post.delay(pk) for pk in ids])
+    return ids
+
+
+def request_delete(obj, reason: str = REASON_OBJECT_DELETED) -> list[int]:
+    """Remove the object's posts from the channel after commit. Returns ids of posts queued for deletion.
+
+    `chat_id`/`message_id` are copied into the task arguments here: from `pre_delete` the object row is
+    gone by the time the task runs. A queued (not yet sent) publication is cancelled.
+    """
+    if not _module_on(obj):
+        return []
+    # `sending` too: `publish_to_channel` then deletes the message it has just sent (`_finish` finds no claim).
+    ChannelPost.objects.filter(**_target(obj), status__in=(ChannelPostStatus.QUEUED, ChannelPostStatus.SENDING)).update(
+        status=ChannelPostStatus.SKIPPED, reason=reason, updated_at=timezone.now())
+    targets = list(_posted(obj).values_list('pk', 'chat_id', 'message_id'))
+    _queue_deletes(targets, reason)
+    return [pk for pk, _, _ in targets]
+
+
+def is_sold(obj) -> bool:
+    return obj.status == (obj.Status.SOLD if _is_local(obj) else obj.ListingStatus.SOLD)
+
+
+def _same(old, new) -> bool:
+    from decimal import Decimal
+
+    if isinstance(old, Decimal):  # DB Decimal('10000.00') vs a just assigned 10000: same price
+        return old == Decimal(str(new))
+    return old == new
+
+
+def on_object_changed(obj, prev: dict) -> None:
+    """Sync posted posts after a save (5.2b). `prev`: tracked field values before the save (`signals._TRACKED`).
+
+    Became sold -> «ПРОДАНО» mark (`on_sold=mark`) or delete (`on_sold=delete`); any other tracked change
+    (price, currency, channel, status) -> re-rendered; the task deletes a post whose object no longer fits that chat.
+    """
+    changed = {name for name, old in prev.items() if not _same(old, getattr(obj, name))}
+    if not changed:
+        return
+    if 'status' in changed and is_sold(obj) and ChannelPublishingSettings.load().on_sold == OnSoldAction.DELETE:
+        request_delete(obj, REASON_SOLD)
+        return
+    request_update(obj)
 
 
 def autopost_local_listing(listing) -> ChannelPost | None:
@@ -206,6 +302,11 @@ def listing_post_content(listing):
     Photo: only an image uploaded to our storage (`VehicleImage.image`). Auction photos
     (`source_url`, Copart/IAAI) are never sent (Q8, PHOTO_MODE=off until 2.11 is unfrozen).
     """
+    text, buttons = _listing_card(listing)
+    return text, buttons, _uploaded_photo(listing.vehicle)
+
+
+def _listing_card(listing):
     from telegram_bot.formatting import listing_card_html
     from telegram_bot.texts import get_text
 
@@ -216,8 +317,7 @@ def listing_post_content(listing):
         (vehicle.make, vehicle.model, vehicle.year), listing.price, listing.currency,
         prefix=prefix, url=url,
     )
-    buttons = [{'text': get_text('btn_view_listing'), 'url': url}]
-    return text, buttons, _uploaded_photo(vehicle)
+    return text, [{'text': get_text('btn_view_listing'), 'url': url}]
 
 
 def local_listing_post_content(listing):
@@ -226,12 +326,7 @@ def local_listing_post_content(listing):
     Photo: the primary uploaded photo, already resized and stripped of EXIF on upload (1.10, 8.4);
     its thumbnail if only that exists. `source_url` is never sent (no outside URLs in the channel).
     """
-    from telegram_bot.formatting import local_listing_card_html
-    from telegram_bot.texts import get_text
-
-    url = f'{str(settings.SITE_URL).rstrip("/")}/local/{listing.pk}'
-    text = local_listing_card_html(listing, url=url)
-    buttons = [{'text': get_text('btn_view_listing'), 'url': url}]
+    text, buttons = _local_card(listing)
     images = [img for img in listing.images.all() if img.image or img.thumbnail]  # prefetched
     if not images:
         return text, buttons, None
@@ -239,8 +334,34 @@ def local_listing_post_content(listing):
     return text, buttons, _read_photo(img.image or img.thumbnail, img.pk)
 
 
+def _local_card(listing):
+    from telegram_bot.formatting import local_listing_card_html
+    from telegram_bot.texts import get_text
+
+    url = f'{str(settings.SITE_URL).rstrip("/")}/local/{listing.pk}'
+    text = local_listing_card_html(listing, url=url)
+    return text, [{'text': get_text('btn_view_listing'), 'url': url}]
+
+
 def post_content(obj):
     return local_listing_post_content(obj) if _is_local(obj) else listing_post_content(obj)
+
+
+def post_text(obj):
+    """(html_text, buttons) to edit a posted post: the same card, with the «ПРОДАНО» mark when sold (5.2b)."""
+    from telegram_bot.texts import get_text
+
+    text, buttons = _local_card(obj) if _is_local(obj) else _listing_card(obj)
+    if is_sold(obj):
+        text = get_text('channel_sold_prefix') + text
+    return text, buttons
+
+
+def removed_text() -> str:
+    """Text of a post Telegram refused to delete (older than 48 hours): no card, no button."""
+    from telegram_bot.texts import get_text
+
+    return get_text('channel_removed')
 
 
 def _uploaded_photo(vehicle):

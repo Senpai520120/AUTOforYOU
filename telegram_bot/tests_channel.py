@@ -38,9 +38,12 @@ def _png() -> bytes:
 class FakeProvider:
     """Records calls; `photo`/`message` - SendResult or exception to raise."""
 
-    def __init__(self, photo=None, message=None, mode='real'):
+    def __init__(self, photo=None, message=None, mode='real', edit=None, caption=None, delete=None):
         self.photo_result = photo or SendResult(ok=True, message_id=11)
         self.message_result = message or SendResult(ok=True, message_id=22)
+        self.edit_result = edit or SendResult(ok=True)  # 5.2b: edit/delete of a posted post
+        self.caption_result = caption or SendResult(ok=True)
+        self.delete_result = delete or SendResult(ok=True)
         self.calls = []
         self.mode = mode
 
@@ -56,6 +59,18 @@ class FakeProvider:
     def send_message(self, chat_id, text, buttons=None, parse_mode=None, demo_body=None):
         self.calls.append(('message', chat_id, text))
         return self._ret(self.message_result)
+
+    def edit_message_text(self, chat_id, message_id, text, buttons=None, parse_mode=None):
+        self.calls.append(('edit', chat_id, message_id, text, buttons))
+        return self._ret(self.edit_result)
+
+    def edit_message_caption(self, chat_id, message_id, caption, buttons=None, parse_mode=None):
+        self.calls.append(('caption', chat_id, message_id, caption, buttons))
+        return self._ret(self.caption_result)
+
+    def delete_message(self, chat_id, message_id):
+        self.calls.append(('delete', chat_id, message_id))
+        return self._ret(self.delete_result)
 
     def resolution(self):
         return SimpleNamespace(mode=self.mode)
@@ -196,6 +211,7 @@ class PublishTests(ChannelTestCase):
         self.assertEqual(provider.calls, [])
 
     def test_deleted_lot_while_queued_is_skipped(self):
+        # 5.2b: deleting the lot cancels the queued row at once; the task then has nothing to send.
         lot = self.lot()
         with mock.patch(TASK_DELAY), self.captureOnCommitCallbacks(execute=True):
             post = channel.request_publish(lot)
@@ -205,6 +221,20 @@ class PublishTests(ChannelTestCase):
         get.assert_not_called()
         post.refresh_from_db()
         self.assertEqual((post.status, post.reason, post.listing_id), (S.SKIPPED, 'object_deleted', None))
+        self.assertEqual(result, {'status': 'noop', 'reason': 'not_queued'})
+
+    def test_task_skips_queued_row_of_deleted_object(self):
+        # The task's own guard: a row left queued without the delete signal (lots module was off).
+        lot = self.lot()
+        with mock.patch(TASK_DELAY), self.captureOnCommitCallbacks(execute=True):
+            post = channel.request_publish(lot)
+        with override_settings(LOTS_ENABLED=False):
+            lot.delete()
+        with mock.patch(GET_PROVIDER, return_value=FakeProvider()) as get:
+            result = publish_to_channel(post.pk)
+        get.assert_not_called()
+        post.refresh_from_db()
+        self.assertEqual((post.status, post.reason), (S.SKIPPED, 'object_deleted'))
         self.assertEqual(result, {'status': 'skipped', 'reason': 'object_deleted'})
 
     def test_stale_queued_row_is_queued_again(self):
