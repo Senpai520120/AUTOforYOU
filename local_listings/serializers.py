@@ -281,6 +281,21 @@ def _listing_source(raw) -> dict:
 LEGAL_CONFIRM_REQUIRED = 'Підтвердіть, що авто не в розшуку, не в заставі, документи в наявності.'
 
 
+# Free-text fields shown in public cards and the Telegram channel post (5.3): checked by antispam.
+CONTACT_CHECKED_FIELDS = ('make', 'model', 'description')
+
+
+def _contacts_in_fields(values: dict) -> tuple[str, list]:
+    """(first field with a contact, detected types) or ('', [])."""
+    from .antispam import detect_contacts
+
+    for field in CONTACT_CHECKED_FIELDS:
+        detected = detect_contacts(values.get(field) or '')
+        if detected:
+            return field, detected
+    return '', []
+
+
 def _check_description_length(value):
     """8.5 (B5.1): длина описания не больше LOCAL_LISTING_DESCRIPTION_MAX (и при создании, и при правке)."""
     limit = int(settings.LOCAL_LISTING_DESCRIPTION_MAX)
@@ -368,7 +383,7 @@ class LocalListingCreateSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         from django.conf import settings as dj_settings
 
-        from .antispam import contacts_error, detect_contacts
+        from .antispam import contacts_error
 
         agreed = validated_data.pop('agreed_to_rules')
         validated_data.pop('legal_confirmed', None)
@@ -388,11 +403,10 @@ class LocalListingCreateSerializer(serializers.ModelSerializer):
             validated_data['agreed_to_rules_at'] = timezone.now()
 
         antispam_mode = getattr(dj_settings, 'ANTISPAM_MODE', 'soft')
-        description = validated_data.get('description', '')
-        detected = detect_contacts(description) if antispam_mode != 'off' else []
+        field, detected = _contacts_in_fields(validated_data) if antispam_mode != 'off' else ('', [])
         if detected:
             if antispam_mode == 'hard':
-                raise serializers.ValidationError({'description': contacts_error(detected)})
+                raise serializers.ValidationError({field: contacts_error(detected)})
             validated_data['has_contact_in_text'] = True
 
         from .services import record_price_change
@@ -510,7 +524,7 @@ class LocalListingUpdateSerializer(serializers.ModelSerializer):
     def update(self, instance, validated_data):
         from django.conf import settings as dj_settings
 
-        from .antispam import contacts_error, detect_contacts
+        from .antispam import contacts_error
 
         Status = LocalListing.Status
         current_status = instance.status
@@ -564,11 +578,13 @@ class LocalListingUpdateSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({'contact_phone': [PHONE_NEEDED]})
 
         antispam_mode = getattr(dj_settings, 'ANTISPAM_MODE', 'soft')
-        if antispam_mode != 'off' and 'description' in validated_data:
-            detected = detect_contacts(validated_data['description'])
+        if antispam_mode != 'off' and set(CONTACT_CHECKED_FIELDS) & set(validated_data):
+            # Untouched fields keep their saved value: the flag reflects the whole ad.
+            values = {f: validated_data.get(f, getattr(instance, f)) for f in CONTACT_CHECKED_FIELDS}
+            field, detected = _contacts_in_fields(values)
             if detected:
                 if antispam_mode == 'hard':
-                    raise serializers.ValidationError({'description': contacts_error(detected)})
+                    raise serializers.ValidationError({field: contacts_error(detected)})
                 validated_data['has_contact_in_text'] = True
             else:
                 validated_data['has_contact_in_text'] = False

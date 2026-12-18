@@ -114,6 +114,11 @@ REGISTRY: dict[str, TextDef] = {
         '🚗 <b>{title}</b>\n💵 {price} {currency}\n🔗 {url}',
         ('title', 'price', 'currency', 'url'),
     ),
+    'channel_local_listing': TextDef(
+        HTML, 'Пост оголошення по Україні (C2C) в каналі: без телефону та імені продавця',
+        '🚗 <b>{title}</b>, {year}\n🛣 {mileage} км\n💵 {price} {currency} ({price_type})\n📍 {city}\n🔗 {url}',
+        ('title', 'year', 'mileage', 'price', 'currency', 'price_type', 'city', 'url'),
+    ),
     'channel_express_prefix': TextDef(
         HTML, 'Плашка перед постом срочного выкупа', '⚡ <b>ТЕРМІНОВИЙ ВИКУП</b>\n'),
     'btn_view_listing': TextDef(PLAIN, 'Кнопка под постом в канале', 'Переглянути оголошення'),

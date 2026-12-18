@@ -106,6 +106,9 @@ def approve_listing(listing: LocalListing, admin_user, request=None) -> LocalLis
             before=before, after={'status': listing.status},
         )
     _notify_owner(listing, approved=True)
+    # 5.3: to the Telegram channel only if the admin enabled autopost; never raises.
+    from telegram_bot.channel import autopost_local_listing
+    autopost_local_listing(listing)
     return listing
 
 

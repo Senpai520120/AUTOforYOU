@@ -812,6 +812,7 @@ TELEGRAM_BOT_TOKEN = os.environ.get('TELEGRAM_BOT_TOKEN', '').strip()
 # (обнуление — в блоке изоляции тестов в конце файла)
 TELEGRAM_BOT_USERNAME = os.environ.get('TELEGRAM_BOT_USERNAME', '')
 TELEGRAM_CHANNEL_ID = os.environ.get('TELEGRAM_CHANNEL_ID', '')      # @channel или -100xxx
+TELEGRAM_LOCAL_CHANNEL_ID = os.environ.get('TELEGRAM_LOCAL_CHANNEL_ID', '')  # C2C ads (5.3); empty -> main channel
 TELEGRAM_B2B_CHANNEL_ID = os.environ.get('TELEGRAM_B2B_CHANNEL_ID', '')  # без него wholesale/срочный выкуп не публикуются
 # Task 5.2: Celery rate limit of channel posts (replaces time.sleep) and retries on network errors.
 TELEGRAM_CHANNEL_RATE_LIMIT = os.environ.get('TELEGRAM_CHANNEL_RATE_LIMIT', '').strip() or '20/m'
@@ -922,6 +923,7 @@ if _TESTING:
     PAYMENTS_LEGACY_CHECKOUT_ENABLED = False
     TELEGRAM_BOT_TOKEN = ''
     TELEGRAM_BOT_USERNAME = ''
+    TELEGRAM_LOCAL_CHANNEL_ID = ''  # tests choose channels with override_settings
     TELEGRAM_UPDATES_MODE = 'polling'
     TELEGRAM_UPDATE_DEDUP_TTL = 86400
     TELEGRAM_BROKER_CHAT_ID = ''

@@ -60,11 +60,11 @@ def publish_to_channel(self, post_id: int) -> dict:
     if not ChannelPost.objects.filter(pk=post_id, status=S.QUEUED).update(status=S.SENDING, updated_at=timezone.now()):
         return {'status': 'noop', 'reason': 'not_queued'}
     post = (ChannelPost.objects
-            .select_related('listing__vehicle')
-            .prefetch_related('listing__vehicle__images')
+            .select_related('listing__vehicle', 'local_listing__city')
+            .prefetch_related('listing__vehicle__images', 'local_listing__images')
             .get(pk=post_id))
-    listing = post.listing
-    if listing is None:  # deleted while queued; C2C posts (local_listing) are connected in 5.3
+    listing = post.listing or post.local_listing  # a lot (5.2) or a C2C ad (5.3)
+    if listing is None:  # deleted while queued
         return _finish(post, S.SKIPPED, channel.REASON_OBJECT_DELETED)
 
     blocker = channel._publish_blocker(listing)
@@ -74,11 +74,12 @@ def publish_to_channel(self, post_id: int) -> dict:
         return _finish(post, S.SKIPPED, blocker)
     chat_id, reason = channel.pick_channel(listing)
     if chat_id != post.chat_id:
-        # The lot changed after queueing (e.g. became wholesale): never send to the old chat.
+        # The object changed after queueing (lot became wholesale, C2C ad no longer active):
+        # never send to the old chat.
         return _finish(post, S.SKIPPED, reason or channel.REASON_CHANNEL_CHANGED)
 
     provider = get_telegram_provider()
-    text, buttons, photo = channel.listing_post_content(listing)
+    text, buttons, photo = channel.post_content(listing)
     exhausted = self.request.retries >= self.max_retries
     try:
         result = _send(provider, post.chat_id, text, buttons, photo)
@@ -96,6 +97,6 @@ def publish_to_channel(self, post_id: int) -> dict:
         raise
     if not result.ok:
         return _finish(post, S.FAILED, (result.reason or 'telegram_error')[:64])
-    logger.info('publish_to_channel: post=%s listing=%s sent', post.pk, listing.pk)
+    logger.info('publish_to_channel: post=%s object=%s sent', post.pk, listing.pk)
     return _finish(post, S.POSTED, message_id=result.message_id, posted_at=timezone.now(),
                    is_demo=provider.resolution().mode == MODE_DEMO)

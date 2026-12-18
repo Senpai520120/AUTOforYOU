@@ -6,6 +6,17 @@
 
 ---
 
+## Задача 5.3 (как 5.3a): публикация C2C-объявлений в Telegram-канал (2026-12-19)
+- Деление: в 5.2a нет `edit/delete` в адаптере (это 5.2b), поэтому снятие и правка поста C2C (sold/hidden/expired/blocked/ремодерация/удаление, повторная публикация после продления) вынесены в 5.3b (`docs/tasks/5.3b-c2c-channel-lifecycle.md`, зависит от 5.2b). До 5.3b автопост C2C в проде не включать (LAUNCH_CHECKLIST).
+- `telegram_bot/channel.py`: тот же `request_publish` для `Listing` и `LocalListing` (`_target` выбирает FK); для C2C первой строкой `c2c_enabled()` — при `false` `None`, строки `ChannelPost` нет, к Bot API не обращаемся; `pick_local_channel`: только `active`, канал `TELEGRAM_LOCAL_CHANNEL_ID` или `TELEGRAM_CHANNEL_ID`; `autopost_local_listing` (флаг в админке, не бросает исключений — одобрение не ломается).
+- `approve_listing` вызывает `autopost_local_listing` после записи и уведомления владельца; задача публикации ставится в `on_commit`, канал и статус перепроверяются при отправке (скрытое до отправки — `skipped not_active`).
+- Пост: шаблон `BotText` `channel_local_listing` (`telegram_bot/0008` — флаг `autopost_local_listings` + строка шаблона): марка, модель, год, пробег, цена (`Decimal`, без float), тип цены, город, ссылка `/local/<id>`. Без телефона, имени, email и описания. Фото: главное `image` (после 1.10/8.4 — без EXIF, ≤1920), иначе миниатюра; `source_url` не отправляется.
+- Админка `LocalListing`: колонка «Telegram» и действие «Опублікувати в Telegram-канал» по праву `telegram_bot.publish_channelpost` (модератору недоступно).
+- Тесты: `telegram_bot/tests_channel_local.py` (36). Ручная мутационная проверка: 23 мутанта, 22 убиты; выжил эквивалентный (убрать `prefetch` фото у одного объявления — тот же один запрос).
+- security-reviewer: критичных нет; «важно» исправлено — `make`/`model` свободный текст, антиспам проверяет только описание: объявление с контактом в марке/модели или с `has_contact_in_text` не публикуется (`skipped contact_in_text`). «Желательно» (тесты права группы «Адміністратори», лимита фото) — сделано.
+- Решение (владелец поручил решать самому, 2026-12-19): антиспам при подаче и правке проверяет `make`, `model` и `description` (`CONTACT_CHECKED_FIELDS` в `local_listings/serializers.py`); при правке флаг `has_contact_in_text` считается по всему объявлению, в режиме `hard` ошибка — на поле с контактом. Тесты `TestAntispamMakeModel`, 5 мутантов убиты.
+- `reports` (бан, скрытие по жалобе) не проверялись — это снятие поста, 5.3b.
+
 ## Задача 5.2 (как 5.2a): публикация лотов в Telegram-канал — только одобренное, без B2B-утечки, message_id (2026-12-18)
 - Деление по примечанию задачи: 5.2a — публикация; обновление/удаление постов (sold, цена, удаление лота, «Опублікувати повторно», «Видалити з каналу», `edit/delete` в адаптере) — новая 5.2b (`docs/tasks/5.2b-channel-post-lifecycle.md`). Обе нужны только при `LOTS_ENABLED=true`.
 - Модели (`telegram_bot/0006`): `ChannelPost` (FK `listing` и `local_listing` для 5.3, `SET_NULL`; `chat_id`, `message_id`, статус `queued/sending/posted/skipped/failed/deleted`, причина, `is_demo`; уникальность объект+канал в БД) и singleton `ChannelPublishingSettings` (`enabled`, `autopost_listings` выкл., `on_sold`). Проверка «ровно одна ссылка» ослаблена до «не обе»: после удаления объекта (`SET_NULL`) строка с `message_id` должна жить.
