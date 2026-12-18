@@ -1,110 +1,101 @@
+"""Celery tasks of the Telegram channel (task 5.2). Decisions live in `telegram_bot/channel.py`."""
 import logging
-import time
 
 import httpx
 from aiogram.exceptions import TelegramNetworkError, TelegramRetryAfter
 from celery import shared_task
+from django.conf import settings
+from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
-# Сетевые сбои: пробрасываем наружу, autoretry_for повторит задачу
+# Network failures: re-raised, `autoretry_for` repeats the task with backoff.
 _NETWORK_ERRORS = (OSError, ConnectionError, TelegramNetworkError, httpx.TransportError)
 
-# Пауза между постами в канал, чтобы уважать лимиты Bot API (~20 сообщений/мин)
-_CHANNEL_THROTTLE_SECONDS = 3
+
+def _finish(post, status, reason='', **fields) -> dict:
+    post.status, post.reason = status, reason
+    for name, value in fields.items():
+        setattr(post, name, value)
+    post.save(update_fields=['status', 'reason', 'updated_at', *fields])
+    return {'status': status, 'reason': reason}
+
+
+def _send(provider, chat_id, text, buttons, photo):
+    """send_photo with a fallback to text. Network errors and RetryAfter propagate (retry, not fallback)."""
+    if photo is not None:
+        try:
+            result = provider.send_photo(chat_id, photo, caption=text, buttons=buttons, parse_mode='HTML')
+        except (TelegramRetryAfter, *_NETWORK_ERRORS):
+            raise
+        except Exception as exc:  # noqa: BLE001 - a bad photo must not lose the post (07-Q10)
+            logger.warning('publish_to_channel: send_photo failed error=%s, falling back to text',
+                           type(exc).__name__)
+        else:
+            if result.ok:
+                return result
+            logger.warning('publish_to_channel: send_photo rejected reason=%s, falling back to text',
+                           result.reason)
+    return provider.send_message(chat_id, text, buttons=buttons, parse_mode='HTML')
 
 
 @shared_task(
     bind=True,
+    name='telegram_bot.tasks.publish_to_channel',
     autoretry_for=_NETWORK_ERRORS,
-    retry_kwargs={'max_retries': 5, 'countdown': _CHANNEL_THROTTLE_SECONDS},
-    name='telegram_bot.tasks.post_listing_to_channel',
+    max_retries=settings.TELEGRAM_CHANNEL_MAX_RETRIES,
+    retry_backoff=True,
+    retry_backoff_max=600,
+    rate_limit=settings.TELEGRAM_CHANNEL_RATE_LIMIT,  # replaces time.sleep between posts (07-C7, F11)
 )
-def post_listing_to_channel(self, listing_id: int) -> dict:
-    """
-    Постит листинг в Telegram-канал.
-    Retail → TELEGRAM_CHANNEL_ID.
-    is_express_buyout (wholesale) → TELEGRAM_B2B_CHANNEL_ID (или основной, если не задан).
-    Ретрай на TelegramRetryAfter/FloodWait; пауза между постами.
-    """
-    from django.conf import settings
-
-    from core.modules import module_enabled
-    if not module_enabled('lots'):
-        # Задача могла встать в очередь до выключения модуля.
-        return {'posted': False, 'reason': 'lots disabled'}
-
-    from integrations.base import record_skip
-    from telegram_bot.formatting import listing_card_html
+def publish_to_channel(self, post_id: int) -> dict:
+    """Send a queued `ChannelPost`. Only `queued` rows are sent; the channel is re-checked at send time."""
+    from integrations.base import MODE_DEMO, record_skip
+    from telegram_bot import channel
+    from telegram_bot.models import ChannelPost
+    from telegram_bot.models import ChannelPostStatus as S
     from telegram_bot.provider import get_telegram_provider
-    from telegram_bot.texts import get_text
+
+    # Claim the row: a duplicate run of the same task (double delay, manual rerun) finds it taken.
+    if not ChannelPost.objects.filter(pk=post_id, status=S.QUEUED).update(status=S.SENDING, updated_at=timezone.now()):
+        return {'status': 'noop', 'reason': 'not_queued'}
+    post = (ChannelPost.objects
+            .select_related('listing__vehicle')
+            .prefetch_related('listing__vehicle__images')
+            .get(pk=post_id))
+    listing = post.listing
+    if listing is None:  # deleted while queued; C2C posts (local_listing) are connected in 5.3
+        return _finish(post, S.SKIPPED, channel.REASON_OBJECT_DELETED)
+
+    blocker = channel._publish_blocker(listing)
+    if blocker:
+        if blocker == channel.REASON_NOT_CONFIGURED:
+            record_skip('telegram')
+        return _finish(post, S.SKIPPED, blocker)
+    chat_id, reason = channel.pick_channel(listing)
+    if chat_id != post.chat_id:
+        # The lot changed after queueing (e.g. became wholesale): never send to the old chat.
+        return _finish(post, S.SKIPPED, reason or channel.REASON_CHANNEL_CHANGED)
 
     provider = get_telegram_provider()
-    if not provider.is_configured():
-        record_skip('telegram')  # пропуск виден в статусе интеграций
-        logger.warning('post_listing_to_channel: Telegram не налаштовано, пропуск')
-        return {'posted': False, 'reason': 'not_configured'}
-
-    from listings.models import Listing
+    text, buttons, photo = channel.listing_post_content(listing)
+    exhausted = self.request.retries >= self.max_retries
     try:
-        listing = (
-            Listing.objects
-            .select_related('vehicle')
-            .prefetch_related('vehicle__images')
-            .get(pk=listing_id)
-        )
-    except Listing.DoesNotExist:
-        logger.error('post_listing_to_channel: листинг %s не найден', listing_id)
-        return {'posted': False, 'reason': 'listing not found'}
-
-    is_express = listing.is_express_buyout
-    channel_id = (
-        getattr(settings, 'TELEGRAM_B2B_CHANNEL_ID', '') or
-        getattr(settings, 'TELEGRAM_CHANNEL_ID', '')
-    ) if is_express else getattr(settings, 'TELEGRAM_CHANNEL_ID', '')
-
-    if not channel_id:
-        logger.warning('post_listing_to_channel: channel_id не задан, пропуск')
-        return {'posted': False, 'reason': 'no channel_id'}
-
-    v = listing.vehicle
-    site_url = getattr(settings, 'SITE_URL', 'https://autoforyou.ua')
-    prefix = get_text('channel_express_prefix') if is_express else ''
-    text = listing_card_html(
-        (v.make, v.model, v.year), listing.price, listing.currency,
-        prefix=prefix, url=f'{site_url}/listings/{listing_id}',
-    )
-    img = v.images.filter(is_primary=True).first() or v.images.first()
-    photo_url = (img.source_url or '') if img else ''
-
-    buttons = [{'text': get_text('btn_view_listing'), 'url': f'{site_url}/listings/{listing_id}'}]
-    try:
-        result = None
-        if photo_url:
-            try:
-                result = provider.send_photo(channel_id, photo_url, caption=text, buttons=buttons,
-                                             parse_mode='HTML')
-            except TelegramRetryAfter:
-                raise
-            except _NETWORK_ERRORS:
-                raise  # сеть: пусть сработает повтор, а не молчаливый fallback
-            except Exception:
-                result = None  # fallback to text
-            if result is not None and not result.ok:
-                result = None
-        if result is None:
-            result = provider.send_message(channel_id, text, buttons=buttons, parse_mode='HTML')
-        posted = result.ok
+        result = _send(provider, post.chat_id, text, buttons, photo)
     except TelegramRetryAfter as exc:
-        raise self.retry(countdown=exc.retry_after + 1) from exc
-    except _NETWORK_ERRORS:
+        if exhausted:
+            return _finish(post, S.FAILED, 'retry_after_exhausted')
+        _finish(post, S.QUEUED)  # released for the retry
+        # Outside any broad except: Retry must reach Celery (07-Q7, F11).
+        raise self.retry(countdown=exc.retry_after + 1, exc=exc) from None
+    except _NETWORK_ERRORS as exc:
+        if exhausted:
+            _finish(post, S.FAILED, f'network:{type(exc).__name__}'[:64])
+        else:
+            _finish(post, S.QUEUED)  # released for autoretry
         raise
-    except Exception as exc:
-        # Bad URL (localhost dev), invalid chat_id, network - log and skip, never crash listing creation.
-        logger.warning('post_listing_to_channel: skipped listing %s: %s', listing_id, type(exc).__name__)
-        return {'posted': False, 'reason': type(exc).__name__}
-    if not posted:
-        return {'posted': False, 'reason': 'telegram_error'}
-    time.sleep(_CHANNEL_THROTTLE_SECONDS)
-    logger.info('post_listing_to_channel: листинг %s опубликован в %s', listing_id, channel_id)
-    return {'posted': True, 'listing_id': listing_id}
+    if not result.ok:
+        return _finish(post, S.FAILED, (result.reason or 'telegram_error')[:64])
+    logger.info('publish_to_channel: post=%s listing=%s sent', post.pk, listing.pk)
+    return _finish(post, S.POSTED, message_id=result.message_id, posted_at=timezone.now(),
+                   is_demo=provider.resolution().mode == MODE_DEMO)

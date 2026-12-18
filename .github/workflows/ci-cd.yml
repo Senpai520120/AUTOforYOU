@@ -47,8 +47,8 @@ jobs:
       DATABASE_URL: postgres://autoforyou:autoforyou_ci@localhost:5432/autoforyou
       LIQPAY_PUBLIC_KEY: dummy
       LIQPAY_PRIVATE_KEY: dummy
-      # Пустой токен обязателен: post_save на Listing запускает
-      # post_listing_to_channel, а в тестах CELERY_TASK_ALWAYS_EAGER=True.
+      # Пустой токен обязателен: публикация в канал (publish_to_channel)
+      # в тестах выполняется синхронно (CELERY_TASK_ALWAYS_EAGER=True).
       # С реальным токеном тесты стучались бы в api.telegram.org.
       TELEGRAM_BOT_TOKEN: ""
     steps:

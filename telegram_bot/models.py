@@ -102,3 +102,109 @@ def _invalidate_bot_text(sender, instance, **kwargs):
     from telegram_bot.texts import invalidate
 
     invalidate(instance.key)
+
+
+# --- Channel publishing (task 5.2) --------------------------------------------
+# TextChoices live at module level: Meta cannot see classes nested in the model.
+
+class ChannelPostStatus(models.TextChoices):
+    QUEUED = 'queued', 'У черзі'
+    SENDING = 'sending', 'Відправляється'
+    POSTED = 'posted', 'Опубліковано'
+    SKIPPED = 'skipped', 'Пропущено'
+    FAILED = 'failed', 'Помилка'
+    DELETED = 'deleted', 'Видалено'
+
+
+ACTIVE_POST_STATUSES = (ChannelPostStatus.QUEUED, ChannelPostStatus.SENDING, ChannelPostStatus.POSTED)
+
+
+class OnSoldAction(models.TextChoices):
+    MARK = 'mark', 'Позначити «ПРОДАНО»'
+    DELETE = 'delete', 'Видалити пост'
+
+
+class ChannelPublishingSettings(models.Model):
+    """Singleton (pk=1): what goes to the Telegram channel. Edited in the admin, not in .env."""
+    enabled = models.BooleanField('Публікація в канал увімкнена', default=True)
+    autopost_listings = models.BooleanField(
+        'Автопост нових лотів', default=False,
+        help_text='Лот, створений імпортом, автоматично не публікується ніколи.',
+    )
+    on_sold = models.CharField(
+        'Що робити з постом при продажу', max_length=10,
+        choices=OnSoldAction.choices, default=OnSoldAction.MARK,
+    )
+    updated_at = models.DateTimeField('Змінено', auto_now=True)
+
+    class Meta:
+        verbose_name = 'Налаштування публікації в Telegram'
+        verbose_name_plural = 'Налаштування публікації в Telegram'
+
+    def __str__(self):
+        return 'Налаштування публікації в Telegram'
+
+    def save(self, *args, **kwargs):
+        self.pk = 1  # one row only
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def load(cls) -> 'ChannelPublishingSettings':
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+
+class ChannelPost(models.Model):
+    """One publication of an object in one Telegram chat: keeps `message_id` for edit/delete (07-Q4).
+
+    Shared by lots (`listing`, 5.2) and C2C ads (`local_listing`, 5.3). FKs are SET_NULL so the row
+    with `chat_id`/`message_id` outlives the object: hence the check is «not both», zero means deleted.
+    """
+    listing = models.ForeignKey(
+        'listings.Listing', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='channel_posts', verbose_name='Лот',
+    )
+    local_listing = models.ForeignKey(
+        'local_listings.LocalListing', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='channel_posts', verbose_name='Оголошення',
+    )
+    chat_id = models.CharField('Канал', max_length=64, blank=True)
+    message_id = models.BigIntegerField('ID повідомлення', null=True, blank=True)
+    status = models.CharField(
+        'Статус', max_length=10, choices=ChannelPostStatus.choices, default=ChannelPostStatus.QUEUED,
+    )
+    reason = models.CharField('Причина', max_length=64, blank=True)
+    is_demo = models.BooleanField('Демо (нічого не відправлено)', default=False)
+    created_at = models.DateTimeField('Створено', auto_now_add=True)
+    updated_at = models.DateTimeField('Змінено', auto_now=True)
+    posted_at = models.DateTimeField('Опубліковано', null=True, blank=True)
+
+    class Meta:
+        verbose_name = 'Пост у Telegram'
+        verbose_name_plural = 'Пости в Telegram'
+        ordering = ['-created_at']
+        # Publishing to the channel is a separate right, not «change listing» (07-S1): admins group only.
+        permissions = [('publish_channelpost', 'Може публікувати в Telegram-канал')]
+        constraints = [
+            models.CheckConstraint(
+                condition=~models.Q(listing__isnull=False, local_listing__isnull=False),
+                name='channelpost_single_target',
+            ),
+            models.UniqueConstraint(
+                fields=['listing', 'chat_id'], condition=models.Q(listing__isnull=False),
+                name='channelpost_unique_listing_chat',
+            ),
+            models.UniqueConstraint(
+                fields=['local_listing', 'chat_id'], condition=models.Q(local_listing__isnull=False),
+                name='channelpost_unique_local_listing_chat',
+            ),
+            models.CheckConstraint(
+                condition=models.Q(status__in=[c[0] for c in ChannelPostStatus.choices]),
+                name='channelpost_status_valid',
+            ),
+        ]
+
+    def __str__(self):
+        target = f'лот #{self.listing_id}' if self.listing_id else (
+            f'оголошення #{self.local_listing_id}' if self.local_listing_id else 'видалений об\'єкт')
+        return f'{target} → {self.chat_id or "—"} [{self.status}]'

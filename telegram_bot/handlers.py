@@ -102,7 +102,7 @@ async def cmd_latest(message: Message) -> None:
         await message.answer(await aget_text('latest_empty'), parse_mode='HTML')
         return
 
-    site_url = getattr(settings, 'SITE_URL', 'https://autoforyou.ua')
+    site_url = str(settings.SITE_URL).rstrip('/')
     button_text = await aget_text('btn_view')
     for item in items:
         kb = InlineKeyboardMarkup(inline_keyboard=[[

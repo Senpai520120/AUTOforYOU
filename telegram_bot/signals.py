@@ -1,21 +1,19 @@
-from django.db import transaction
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 
 
 @receiver(post_save, sender='listings.Listing')
-def on_listing_created(sender, instance, created: bool, **kwargs) -> None:
-    if not created:
+def on_listing_created(sender, instance, created: bool, raw: bool = False, **kwargs) -> None:
+    """Autopost a new lot only if the admin enabled it (5.2, 07-S1). Rules live in `channel.py`."""
+    if not created or raw:
         return
-    # Задача 2.8: при замороженном каталоге лотов ничего не публикуем. 5.2 при переписывании
-    # сигнала обязана сохранить эту проверку.
+    # Task 2.8: nothing is published while the lots catalog is frozen.
     from core.modules import module_enabled
     if not module_enabled('lots'):
         return
-    # Постим retail-листинги и все срочные выкупы (в т.ч. wholesale)
-    if instance.channel != 'retail' and not instance.is_express_buyout:
+    from telegram_bot.channel import autopost_suppressed, request_publish
+    from telegram_bot.models import ChannelPublishingSettings
+    if autopost_suppressed() or not ChannelPublishingSettings.load().autopost_listings:
         return
-    from telegram_bot.tasks import post_listing_to_channel
-    # После коммита: воркер не должен получить id строки, которой ещё нет (или уже откатили).
-    listing_id = instance.pk
-    transaction.on_commit(lambda: post_listing_to_channel.delay(listing_id))
+    # request_publish queues the task via transaction.on_commit (07-Q5).
+    request_publish(instance)
