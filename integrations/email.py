@@ -131,11 +131,12 @@ def _deliver_demo(to, subject, body) -> None:
     logger.info('Email (demo): «%s» записано в Outbox, адрес и тело в лог не выводятся', subject)
 
 
-def deliver_email(to, subject, body) -> str:
+def deliver_email(to, subject, body, headers=None) -> str:
     """Синхронная доставка по текущему режиму. Возвращает 'real', 'demo' или 'skipped'.
 
     Ошибки не глотаются: пишутся в IntegrationHealth (без адреса) и пробрасываются в обезличенном виде,
     чтобы Celery повторил задачу, а окончательная неудача попала в учёт упавших задач (8.9).
+    `headers` - необязательные заголовки письма (например `List-Unsubscribe`, 4.9); None для старых сообщений очереди.
     """
     res = EmailProvider().resolution()
     if not res.configured:
@@ -148,7 +149,9 @@ def deliver_email(to, subject, body) -> str:
         return 'demo'
     try:
         connection = get_connection(timeout=email_timeout())
-        EmailMessage(subject, body, settings.DEFAULT_FROM_EMAIL, [to], connection=connection).send()
+        EmailMessage(
+            subject, body, settings.DEFAULT_FROM_EMAIL, [to], connection=connection, headers=headers or None,
+        ).send()
     except ExternalNetworkBlocked:
         raise
     except Exception as exc:
@@ -162,13 +165,14 @@ def deliver_email(to, subject, body) -> str:
     return 'real'
 
 
-def send_email(to, subject, body, *, sync=False, raise_errors=False) -> dict:
+def send_email(to, subject, body, *, sync=False, raise_errors=False, headers=None) -> dict:
     """Ставит письмо в очередь. Никогда не бросает исключение: бизнес-операция не падает из-за почты.
 
     Ответ: {'configured', 'queued', 'mode', 'reason'|'error'}. `configured: False` - письмо не поставлено,
     вызывающий код может предложить резервный канал (2.12) или показать «не налаштовано».
     `sync=True` - доставить сразу (кнопка «Надіслати тестовий лист»), ошибка вернётся в `error`.
     `raise_errors=True` (вместе с sync) - для кода внутри воркера: ошибка пробрасывается, Celery повторит задачу.
+    `headers` - dict дополнительных заголовков письма; в очередь уходит только если задан (обратная совместимость).
     """
     res = EmailProvider().resolution()
     if not res.configured:
@@ -176,10 +180,13 @@ def send_email(to, subject, body, *, sync=False, raise_errors=False) -> dict:
     result = {'configured': True, 'queued': True, 'mode': res.mode}
     try:
         if sync:
-            deliver_email(to, subject, body)
+            deliver_email(to, subject, body, headers) if headers else deliver_email(to, subject, body)
         else:
             from .tasks import send_email_task
-            send_email_task.delay(to, subject, body)
+            if headers:
+                send_email_task.delay(to, subject, body, headers)
+            else:
+                send_email_task.delay(to, subject, body)
     except ExternalNetworkBlocked:
         raise
     except Exception as exc:

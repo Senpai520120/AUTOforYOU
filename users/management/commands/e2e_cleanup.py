@@ -11,6 +11,7 @@ from django.db.models import Q
 from users.management.commands.e2e_seed import (
     E2E_CONTAINER_PREFIX,
     E2E_DOMAIN,
+    E2E_PAYMENT_PREFIX,
     E2E_PREFIX,
     E2E_VIN_PREFIX,
     require_e2e_allowed,
@@ -27,6 +28,7 @@ class Command(BaseCommand):
         from listings.models import Listing
         from local_listings.models import LocalListing
         from messaging.models import Conversation
+        from payments.models import Payment
         from pricing.models import BrokerServiceFee, UaDeliveryRate
         from reports.models import Report
         from shipments.models import Shipment
@@ -43,6 +45,8 @@ class Command(BaseCommand):
             # so deals and reports of e2e listings go first; region/city (PROTECT) are kept.
             e2e_local = Q(listing__owner_id__in=user_ids) | Q(listing__description__startswith=E2E_PREFIX)
             plan = (
+                # Payment.user is SET_NULL: without this the rows would survive the users (4.9)
+                (Payment, Q(order_id__startswith=E2E_PAYMENT_PREFIX) | Q(user_id__in=user_ids)),
                 (Deal, e2e_local | Q(buyer_id__in=user_ids) | Q(seller_id__in=user_ids)),
                 (Report, e2e_local),
                 (Conversation, Q(initiator_id__in=user_ids) | Q(participants__in=user_ids)),

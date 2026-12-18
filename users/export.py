@@ -170,7 +170,7 @@ def _reports_filed(user):
 def build_user_export(user) -> dict:
     from favorites.models import Favorite
     from leads.models import Lead
-    from notifications.models import Notification
+    from notifications.models import EmailUnsubscribe, Notification
     from payments.models import Payment
     from pricing.models import Calculation
     from saved_searches.models import SavedSearch
@@ -221,6 +221,9 @@ def build_user_export(user) -> dict:
         'notifications': _rows(
             Notification.objects.filter(user=user).order_by('pk'),
             'type', 'title', 'text', 'link', 'is_read', 'created_at',
+        ),
+        'email_unsubscribes': _rows(
+            EmailUnsubscribe.objects.filter(user=user).order_by('pk'), 'kind', 'created_at',
         ),
         'conversations': _conversations(user),
         'deals': _deals(user),

@@ -3,6 +3,7 @@
 from datetime import timedelta
 from unittest import mock
 
+from django.core import mail
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError
 from django.db.models import ProtectedError
@@ -14,7 +15,7 @@ from audit.models import AuditAction, AuditLog
 from deals.models import Deal, Review
 from favorites.models import Favorite
 from messaging.models import Conversation
-from notifications.models import Notification
+from notifications.models import EmailUnsubscribe, Notification
 from reports.models import Report
 from tests.factories import auth_client, make_local_listing, make_moderator, make_staff, make_user
 from tests.test_uploads import admin_form_data, image_bytes, use_temp_media
@@ -852,6 +853,67 @@ class RemindersTests(TestCase):
             LocalListing.objects.filter(pk__in=[first.pk, second.pk]).values_list("expiry_warned", flat=True)
         )
         self.assertEqual(flags, [False, True])
+
+    def test_expiring_reminder_is_also_emailed_once_with_unsubscribe_link(self):
+        approved(self.owner, expires_at=timezone.now() + timedelta(days=2, hours=1))
+        with mock.patch("integrations.tasks.send_notification.delay"):
+            warn_expiring_listings()
+            warn_expiring_listings()
+        self.assertEqual(len(mail.outbox), 1)
+        message = mail.outbox[0]
+        self.assertEqual(message.to, [self.owner.email])
+        title = self.notifications("listing_expiring").get().title
+        self.assertEqual(message.subject, title)
+        self.assertIn("/me/local-listings", message.body)
+        self.assertIn("/unsubscribe/", message.body)
+        self.assertIn("List-Unsubscribe", message.extra_headers)
+
+    def test_day_of_expiry_reminder_is_emailed_with_its_own_template(self):
+        end_of_day = timezone.localtime(timezone.now()).replace(hour=23, minute=59, second=0, microsecond=0)
+        if end_of_day <= timezone.now() + timedelta(minutes=1):
+            self.skipTest("too close to midnight")
+        approved(self.owner, expires_at=end_of_day)
+        with mock.patch("integrations.tasks.send_notification.delay"):
+            warn_expiring_listings()
+        self.assertEqual(mail.outbox[0].subject, self.notifications("listing_expires_today").get().title)
+
+    def test_unsubscribed_owner_gets_in_app_but_no_email(self):
+        approved(self.owner, expires_at=timezone.now() + timedelta(days=2, hours=1))
+        EmailUnsubscribe.objects.create(user=self.owner, kind="listing_expiring")
+        with mock.patch("integrations.tasks.send_notification.delay"):
+            warn_expiring_listings()
+        self.assertEqual(self.notifications("listing_expiring").count(), 1)
+        self.assertEqual(mail.outbox, [])
+
+    def test_no_email_for_unverified_banned_or_deleting_owner(self):
+        soon = timezone.now() + timedelta(days=2, hours=1)
+        unverified = make_user(verified=False)
+        banned = make_user()
+        banned.is_banned = True
+        banned.save()
+        deleting = make_user()
+        deleting.deletion_scheduled_at = timezone.now()
+        deleting.save()
+        for owner in (unverified, banned, deleting):
+            approved(owner, expires_at=soon)
+        with mock.patch("integrations.tasks.send_notification.delay"):
+            warn_expiring_listings()
+        self.assertEqual(mail.outbox, [])
+
+    def test_email_failure_keeps_the_flag_and_does_not_repeat_in_app(self):
+        listing = approved(self.owner, expires_at=timezone.now() + timedelta(days=2, hours=1))
+        with (
+            mock.patch("integrations.tasks.send_notification.delay"),
+            mock.patch("notifications.email.send_email", side_effect=RuntimeError("smtp down")),
+            self.assertLogs("local_listings.tasks", level="ERROR") as logs,
+        ):
+            result = warn_expiring_listings()
+            warn_expiring_listings()
+        self.assertIn("warned=1", result)
+        self.assertNotIn(self.owner.email, "\n".join(logs.output))
+        listing.refresh_from_db()
+        self.assertTrue(listing.expiry_warned)
+        self.assertEqual(self.notifications("listing_expiring").count(), 1)
 
     def test_expire_task_notifies_with_free_restore_text(self):
         listing = approved(self.owner, expires_at=timezone.now() - timedelta(minutes=1))

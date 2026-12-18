@@ -66,7 +66,13 @@ map $remote_addr $remote_addr_anon {
     ~(?P<ip>[^:]+:[^:]+:[^:]+):     $ip::;
     default                          0.0.0.0;
 }
-log_format main_anon '$remote_addr_anon - [$time_local] "$request_method $uri $server_protocol" '
+# One-click unsubscribe link (task 4.9): the signed token sits in the path and never expires, so it is masked here
+# like in the Django logs (core/logging_filters.py). Covers /unsubscribe/<token> and /api/v1/.../unsubscribe/<token>/.
+map $uri $uri_log {
+    ~^(?<unsub_prefix>.*/unsubscribe/)[^/]+(?<unsub_tail>/?)$  $unsub_prefix***$unsub_tail;
+    default                                                    $uri;
+}
+log_format main_anon '$remote_addr_anon - [$time_local] "$request_method $uri_log $server_protocol" '
                      '$status $body_bytes_sent $request_time';
 access_log /var/log/nginx/access.log main_anon;
 

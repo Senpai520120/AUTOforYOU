@@ -84,6 +84,8 @@ class Payment(models.Model):
         verbose_name = 'Платіж'
         verbose_name_plural = 'Платежі'
         ordering = ['-created_at']
+        # "My payments" list (task 4.9): one user's rows, newest first.
+        indexes = [models.Index(fields=['user', '-created_at'], name='payment_user_created_idx')]
 
     def __str__(self):
         return f'Платіж #{self.order_id} — {self.amount} {self.currency} [{self.status}]'

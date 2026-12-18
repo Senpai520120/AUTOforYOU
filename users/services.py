@@ -305,7 +305,7 @@ def anonymize_user(user, *, due_before=None) -> bool:
     from integrations.models import OutboxMessage
     from leads.services import anonymize_user_leads
     from local_listings.models import LocalListing, LocalListingImage
-    from notifications.models import Notification
+    from notifications.models import EmailUnsubscribe, Notification
     from pricing.models import Calculation
     from saved_searches.models import SavedSearch
     from telegram_bot.models import TelegramLinkToken
@@ -330,6 +330,7 @@ def anonymize_user(user, *, due_before=None) -> bool:
         SavedSearch.objects.filter(user=locked).delete()
         Favorite.objects.filter(user=locked).delete()
         Notification.objects.filter(user=locked).delete()
+        EmailUnsubscribe.objects.filter(user=locked).delete()
         TelegramLinkToken.objects.filter(user=locked).delete()
         DealerApplication.objects.filter(user=locked).delete()
         # Демо-Outbox хранит адрес и тела писем (ссылки сброса): удаляем записи этого адреса.

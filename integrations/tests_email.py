@@ -117,6 +117,43 @@ class SendEmailTests(CleanCacheTestCase):
         row = OutboxMessage.objects.get()
         self.assertEqual((row.provider, row.recipient, row.subject), ('email', 'to@mail.test', 'Тема'))
 
+    def test_headers_reach_the_message_through_the_queue(self):
+        headers = {'List-Unsubscribe': '<https://site.test/u/>', 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'}
+        send_email('to@mail.test', 'Тема', 'Текст', headers=headers)
+        self.assertEqual(mail.outbox[0].extra_headers, headers)
+
+    def test_headers_are_queued_only_when_given(self):
+        with mock.patch.object(send_email_task, 'delay') as delay:
+            send_email('to@mail.test', 'Тема', 'Текст', headers={'X-Test': '1'})
+        delay.assert_called_once_with('to@mail.test', 'Тема', 'Текст', {'X-Test': '1'})
+
+    def test_old_queued_message_without_headers_is_still_delivered(self):
+        # a message queued before 4.9 carries three arguments only
+        send_email_task('to@mail.test', 'Тема', 'Текст')
+        self.assertEqual(mail.outbox[0].extra_headers, {})
+
+    @override_settings(EMAIL_MODE='demo')
+    def test_demo_outbox_masks_unsubscribe_token(self):
+        body = 'Відписатися: https://site.test/unsubscribe/SECRET-TOKEN:1abc:xyz\nAPI: /api/v1/notifications/unsubscribe/SECRET2/'
+        with mock.patch('sys.stdout'):
+            send_email('to@mail.test', 'Тема', body, headers={'List-Unsubscribe': '<https://site.test/x/SECRET-TOKEN>'})
+        stored = OutboxMessage.objects.get().body
+        self.assertIn('/unsubscribe/***', stored)
+        self.assertNotIn('SECRET', stored)
+
+    def test_failed_task_ledger_does_not_keep_headers_or_body(self):
+        from task_ledger.sanitize import safe_args
+
+        args = safe_args(('to@mail.test', 'Тема', 'link /unsubscribe/SECRET-TOKEN', {'List-Unsubscribe': '<x/SECRET>'}),
+                         ['to', 'subject', 'body', 'headers'])
+        self.assertNotIn('SECRET', str(args))
+        self.assertNotIn('to@mail.test', str(args))
+
+    def test_unsubscribe_token_is_scrubbed_from_log_text(self):
+        from core.logging_filters import scrub
+
+        self.assertNotIn('SECRET', scrub('GET /api/v1/notifications/unsubscribe/SECRET-TOKEN:1a:b/ 200'))
+
     def test_queue_failure_does_not_raise(self):
         with mock.patch.object(send_email_task, 'delay', side_effect=RuntimeError('broker down')):
             result = send_email('to@mail.test', 'Тема', 'Текст')

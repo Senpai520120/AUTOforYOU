@@ -59,3 +59,20 @@ class NotificationTemplate(models.Model):
 
     def __str__(self):
         return self.get_code_display()
+
+
+class EmailUnsubscribe(models.Model):
+    """A user's opt-out from one unsubscribable kind of email (task 4.9, see notifications/email_kinds.py)."""
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='email_unsubscribes',
+    )
+    kind = models.CharField(max_length=40)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['user', 'kind'], name='uniq_email_unsubscribe_user_kind'),
+        ]
+
+    def __str__(self):
+        return f'unsubscribe {self.kind} user={self.user_id}'

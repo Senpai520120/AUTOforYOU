@@ -8,7 +8,7 @@ import LoadingState from '@/components/ui/LoadingState';
 import { useC2C } from '@/components/c2c/C2CProvider';
 import {
   Bell, Calculator, ClipboardList, FolderOpen, Handshake, Heart, Inbox, Lock,
-  MessageSquare, Search, Send, User, Wrench, type LucideIcon,
+  MessageSquare, Receipt, Search, Send, User, Wrench, type LucideIcon,
 } from 'lucide-react';
 import { ICON_STROKE } from '@/lib/utils';
 
@@ -92,6 +92,7 @@ export default function MeDashboard() {
       items: [
         { href: '/me/local-listings', icon: ClipboardList, title: 'Мої оголошення', desc: 'Каталог Україна — мої авто' },
         { href: '/me/deals', icon: Handshake, title: 'Угоди та відгуки', desc: 'Підтвердження продажу і відгуки' },
+        { href: '/me/payments', icon: Receipt, title: 'Платежі', desc: 'Історія оплат послуг' },
         { href: '/me/trusted-shops', icon: Wrench, title: 'Мої партнери', desc: 'СТО, маляри, запчастини' },
       ],
     },
@@ -113,7 +114,13 @@ export default function MeDashboard() {
     });
   }
   const visibleSections = sections
-    .map(sec => ({ ...sec, items: sec.items.filter(i => c2c.social || !C2C_ONLY.includes(i.href)) }))
+    .map(sec => ({
+      ...sec,
+      items: sec.items
+        .filter(i => c2c.social || !C2C_ONLY.includes(i.href))
+        // Платежі показуємо лише при ввімкненій оплаті (PAYMENTS_ENABLED)
+        .filter(i => i.href !== '/me/payments' || c2c.paymentsEnabled),
+    }))
     .filter(sec => sec.items.length > 0);
 
   return (

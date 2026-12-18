@@ -16,12 +16,16 @@ def warn_expiring_listings():
     """Напоминания о сроке (Q9, G2.4): за N дней и в день окончания, по одному разу (idempotent).
 
     N и «напоминать в день окончания» - настройки сайта (админка), значения по умолчанию из .env. Каналы: in-app и
-    Telegram через ``notify`` (тексты - ``NotificationTemplate``). Email-канал подключится вместе с 4.9.
-    Флаг ставится после уведомления; сбой на одном объявлении логируется без ПДн и не останавливает остальных.
+    Telegram через ``notify`` (тексты - ``NotificationTemplate``), плюс письмо через ``send_user_email`` (4.9, вид
+    ``listing_expiring``, подчиняется отписке). Флаг ставится после in-app/Telegram и до письма: сбой почты не
+    вызывает повторных уведомлений. Сбой на одном объявлении логируется без ПДн и не останавливает остальных.
     """
     if not c2c_enabled():  # 6.7: раздел выключен - ни БД, ни писем
         return {'skipped': 'c2c_disabled'}
-    from notifications.services import notify
+    from django.conf import settings
+
+    from notifications.email import send_user_email
+    from notifications.services import notify, render_template
 
     from .models import LocalListing
     from .services import expiry_warn_days, remind_on_expiry_day
@@ -29,7 +33,9 @@ def warn_expiring_listings():
     now = timezone.now()
     today_start = timezone.localtime(now).replace(hour=0, minute=0, second=0, microsecond=0)
     today_end = today_start + timedelta(days=1)
-    active = LocalListing.objects.filter(status=LocalListing.Status.ACTIVE, expires_at__gt=now)
+    active = LocalListing.objects.filter(
+        status=LocalListing.Status.ACTIVE, expires_at__gt=now,
+    ).select_related('owner')
     counts = {'final': 0, 'warned': 0, 'errors': 0}
 
     def _send(listing, code, flags):
@@ -42,11 +48,18 @@ def warn_expiring_listings():
             for flag in flags:
                 setattr(listing, flag, True)
             listing.save(update_fields=list(flags))
-            return True
         except Exception:
             logger.exception('listing expiry reminder failed: listing=%s code=%s', listing.pk, code)
             counts['errors'] += 1
             return False
+        # Email goes last and on its own: a mail failure must not undo the flag or resend the in-app message.
+        try:
+            title, text = render_template(code, context)
+            link = f"{(settings.SITE_URL or '').rstrip('/')}/me/local-listings"
+            send_user_email(listing.owner, 'listing_expiring', title, f'{text}\n\n{link}')
+        except Exception:
+            logger.exception('listing expiry email failed: listing=%s code=%s', listing.pk, code)
+        return True
 
     if remind_on_expiry_day():
         for listing in active.filter(expires_at__lt=today_end, expiry_final_warned=False):

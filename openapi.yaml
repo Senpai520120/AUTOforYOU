@@ -2235,6 +2235,62 @@ paths:
       responses:
         '200':
           description: No response body
+  /api/v1/notifications/unsubscribe/{token}/:
+    get:
+      operationId: v1_notifications_unsubscribe_retrieve
+      summary: Опис посилання відписки (стан не змінює)
+      parameters:
+      - in: path
+        name: token
+        schema:
+          type: string
+        required: true
+      tags:
+      - notifications
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnsubscribeState'
+          description: ''
+        '400':
+          description: Недійсне посилання
+    post:
+      operationId: v1_notifications_unsubscribe_create
+      summary: Відписатися від виду листів (або повернути підписку)
+      parameters:
+      - in: path
+        name: token
+        schema:
+          type: string
+        required: true
+      tags:
+      - notifications
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnsubscribeActionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/UnsubscribeActionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UnsubscribeActionRequest'
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnsubscribeState'
+          description: ''
+        '400':
+          description: Недійсне посилання
   /api/v1/payments/{order_id}/:
     get:
       operationId: v1_payments_retrieve
@@ -2314,6 +2370,29 @@ paths:
           description: Checkout закрыт флагом, листинг не найден или чужой
         '503':
           description: Оплата не налаштована или выключена (LIQPAY_MODE)
+  /api/v1/payments/mine/:
+    get:
+      operationId: v1_payments_mine_list
+      description: Тільки платежі автора, нові зверху, з пагінацією. У відповіді немає
+        полів LiqPay, email і ключів. Анонім - 401. При PAYMENTS_ENABLED=false - 404
+        (як і решта платіжних ендпоінтів).
+      summary: Історія власних платежів
+      tags:
+      - payments
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PaymentHistory'
+          description: ''
+        '404':
+          description: Платежі вимкнені
   /api/v1/pricing/calculate/:
     post:
       operationId: v1_pricing_calculate_create
@@ -5502,6 +5581,81 @@ components:
             maxLength: 20
           - type: string
             maxLength: 0
+    PaymentHistory:
+      type: object
+      description: 'Own payment history row (task 4.9): an explicit whitelist, no
+        LiqPay fields, no email, no keys.'
+      properties:
+        order_id:
+          type: string
+          readOnly: true
+          title: Номер замовлення
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        purpose:
+          allOf:
+          - $ref: '#/components/schemas/PurposeEnum'
+          readOnly: true
+          title: Призначення платежу
+        purpose_label:
+          type: string
+          readOnly: true
+        description:
+          type: string
+          readOnly: true
+          title: Опис
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          readOnly: true
+          title: Сума
+        currency:
+          type: string
+          readOnly: true
+          title: Валюта
+        status:
+          allOf:
+          - $ref: '#/components/schemas/PaymentHistoryStatusEnum'
+          readOnly: true
+          title: Статус
+        status_label:
+          type: string
+          readOnly: true
+        tariff:
+          type: string
+          nullable: true
+          readOnly: true
+        local_listing_id:
+          type: integer
+          nullable: true
+          readOnly: true
+        local_listing_title:
+          type: string
+          nullable: true
+          readOnly: true
+      required:
+      - amount
+      - created_at
+      - currency
+      - description
+      - local_listing_id
+      - local_listing_title
+      - order_id
+      - purpose
+      - purpose_label
+      - status
+      - status_label
+      - tariff
+    PaymentHistoryStatusEnum:
+      enum:
+      - pending
+      - completed
+      - failed
+      - reversed
+      type: string
     PaymentTypeEnum:
       enum:
       - secured
@@ -5562,6 +5716,13 @@ components:
       - renew
       - bump
       - top
+      type: string
+    PurposeEnum:
+      enum:
+      - listing_vip
+      - listing_unlock
+      - local_listing_promote
+      - other
       type: string
     QualificationEnum:
       enum:
@@ -6134,6 +6295,25 @@ components:
       - parts
       - other
       type: string
+    UnsubscribeActionRequest:
+      type: object
+      properties:
+        action:
+          type: string
+          minLength: 1
+    UnsubscribeState:
+      type: object
+      properties:
+        kind:
+          type: string
+        topic:
+          type: string
+        unsubscribed:
+          type: boolean
+      required:
+      - kind
+      - topic
+      - unsubscribed
     UserProfile:
       type: object
       properties:

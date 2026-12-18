@@ -22,6 +22,7 @@ SSO_E2E_EMAIL = 'ad_alice@corp.example.test'
 E2E_PREFIX = '[E2E]'
 E2E_VIN_PREFIX = 'E2E'
 E2E_CONTAINER_PREFIX = 'E2E-'
+E2E_PAYMENT_PREFIX = 'E2E-PAY-'  # order_id of seeded payments (4.9, e2e/unsubscribe-payments.spec.ts)
 
 E2E_SITE_SETTINGS = {
     'owner_legal_form': 'fop',
@@ -80,6 +81,7 @@ class Command(BaseCommand):
             vehicles = self._listings(users['seller'])
             self._shipment(users['buyer'], vehicles['retail'])
             self._conversation(users['buyer'], users['seller'])
+            self._payments(users['buyer'], users['seller'])
             self._site_settings()
             self._leads(users['buyer'])
             self._ua_delivery_and_broker()
@@ -306,6 +308,34 @@ class Command(BaseCommand):
         _, created = SoldWhereOption.objects.get_or_create(
             code='e2e_disabled', defaults={'title': '[E2E] Вимкнений варіант', 'sort_order': 9990, 'is_active': False})
         self._note('sold_where_options', created)
+
+    def _payments(self, buyer, seller):
+        """4.9: payment history for e2e/unsubscribe-payments.spec.ts: one row per status for the buyer, one foreign row.
+
+        Rows are plain data (no LiqPay call). The buyer's rows point at the seller's seeded promo listing.
+        """
+        from local_listings.models import LocalListing
+        from payments.models import Payment
+
+        promo = LocalListing.objects.filter(owner=seller, description=f'{E2E_PREFIX} Mazda CX-5 promo (active)').first()
+        Status = Payment.Status
+        spec = (
+            (buyer, 'OK', Status.COMPLETED, '79.00', promo),
+            (buyer, 'PENDING', Status.PENDING, '49.00', promo),
+            (buyer, 'FAILED', Status.FAILED, '29.00', None),
+            (buyer, 'REVERSED', Status.REVERSED, '99.00', promo),
+            (seller, 'FOREIGN', Status.COMPLETED, '55.00', promo),  # must never appear in the buyer's history
+        )
+        for owner, code, status, amount, listing in spec:
+            _, created = Payment.objects.get_or_create(
+                order_id=f'{E2E_PAYMENT_PREFIX}{code}',
+                defaults={
+                    'user': owner, 'local_listing': listing, 'amount': Decimal(amount), 'currency': 'UAH',
+                    'description': f'{E2E_PREFIX} Просування', 'purpose': Payment.Purpose.LOCAL_LISTING_PROMOTE,
+                    'status': status,
+                },
+            )
+            self._note('payments', created)
 
     def _listings(self, seller):
         from listings.models import Listing
