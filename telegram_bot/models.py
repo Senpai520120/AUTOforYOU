@@ -1,4 +1,5 @@
-import uuid
+import hashlib
+import secrets
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -9,7 +10,10 @@ from django.utils import timezone
 
 
 class TelegramLinkToken(models.Model):
-    token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    """One-time account linking token. Only its SHA-256 is stored; the raw value exists in the deep-link (10.32)."""
+    # Unused since 10.32, always NULL in new rows. Dropping the column is a separate migration (owner decision).
+    token = models.UUIDField(null=True, unique=True, editable=False)
+    token_hash = models.CharField(max_length=64, null=True, unique=True, editable=False)
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -27,6 +31,19 @@ class TelegramLinkToken(models.Model):
 
     def __str__(self):
         return f'{self.user.email} — {"использован" if self.used else "активен"}'
+
+    @staticmethod
+    def hash_token(raw: str) -> str:
+        # Plain SHA-256 is enough: the token is 256 random bits, there is nothing to brute-force.
+        return hashlib.sha256(raw.encode()).hexdigest()
+
+    @classmethod
+    def issue(cls, user, expires_at, **extra) -> 'TelegramLinkToken':
+        """Create a token. The raw value is only on the returned object, as ``raw_token``."""
+        raw = secrets.token_urlsafe(32)  # 43 chars; a Telegram start payload holds 64 of [A-Za-z0-9_-]
+        obj = cls.objects.create(user=user, expires_at=expires_at, token_hash=cls.hash_token(raw), **extra)
+        obj.raw_token = raw
+        return obj
 
     def is_valid(self) -> bool:
         return not self.used and self.expires_at > timezone.now()

@@ -273,15 +273,23 @@ paths:
         '404':
           description: No response body
   /api/v1/auth/oidc/logout/:
-    get:
-      operationId: v1_auth_oidc_logout_retrieve
+    post:
+      operationId: v1_auth_oidc_logout_create
+      description: Отзывает refresh, удаляет cookie и отдаёт `redirect_url` - адрес
+        выхода Keycloak. Нужен X-CSRFToken.
       summary: 'SSO: выйти и из Keycloak'
       tags:
       - auth
       security:
       - {}
       responses:
-        '302':
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OidcLogout'
+          description: ''
+        '403':
           description: No response body
         '404':
           description: No response body
@@ -5066,6 +5074,13 @@ components:
       - listing_hidden
       - report_reviewed
       type: string
+    OidcLogout:
+      type: object
+      properties:
+        redirect_url:
+          type: string
+      required:
+      - redirect_url
     PaginatedBrokerLeadListList:
       type: object
       required:

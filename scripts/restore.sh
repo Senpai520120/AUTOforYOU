@@ -6,6 +6,7 @@
 # Для проверки бэкапа БЕЗ риска для рабочей базы используйте ./scripts/backup-verify.sh.
 # Нестандартный запуск compose (CI): COMPOSE_CMD="docker compose -p имя --env-file .env.e2e -f ...".
 set -euo pipefail
+export MSYS_NO_PATHCONV=1   # Git Bash on Windows must not rewrite paths inside the container
 
 usage() {
     echo "Использование: $0 <файл.dump|файл.dump.gpg> [--media <архив.tar.gz>] [--yes]" >&2

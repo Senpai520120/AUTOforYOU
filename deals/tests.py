@@ -162,6 +162,16 @@ class CreateReviewServiceTest(TestCase):
         with self.assertRaises(ValueError):
             create_review(deal2, buyer2, 3)
 
+    def test_contacts_in_text_are_refused_at_creation(self):  # 10.32
+        client = auth_client(self.buyer)
+        for mode in ('soft', 'off'):  # the text is public and not moderated, so the mode does not matter
+            with self.subTest(mode), self.settings(ANTISPAM_MODE=mode):
+                response = client.post(
+                    f'/api/v1/deals/{self.deal.pk}/review/', {'rating': 5, 'text': 'Дзвоніть 067 123 45 67'}, format='json')
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json()['detail'], 'Текст містить контактні дані (телефон). Видаліть їх.')
+        self.assertFalse(Review.objects.filter(deal=self.deal).exists())
+
     def test_cannot_review_twice(self):
         create_review(self.deal, self.buyer, 5)
         # Reload deal with review prefetched

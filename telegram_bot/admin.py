@@ -7,16 +7,12 @@ from .texts import REGISTRY
 
 @admin.register(TelegramLinkToken)
 class TelegramLinkTokenAdmin(admin.ModelAdmin):
-    """Только просмотр: токен — одноразовый секрет привязки, показываем первые 8 символов."""
-    list_display = ['user', 'token_masked', 'expires_at', 'used', 'created_at']
+    """Только просмотр: токен - одноразовый секрет привязки, в базе только его хэш, в админке не показывается."""
+    list_display = ['user', 'expires_at', 'used', 'created_at']
     list_filter = ['used']
-    fields = ['user', 'token_masked', 'expires_at', 'used', 'created_at']
+    fields = ['user', 'expires_at', 'used', 'created_at']
     readonly_fields = fields
     search_fields = ['user__email']
-
-    @admin.display(description='Токен')
-    def token_masked(self, obj):
-        return f'{str(obj.token)[:8]}…'
 
     def has_add_permission(self, request):
         return False

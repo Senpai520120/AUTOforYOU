@@ -7,6 +7,7 @@
 # Проверки: pg_restore, manage.py migrate --check, счётчики ключевых таблиц. При успехе пишет BACKUP_DIR/.last_verify.
 # Выполнять раз в месяц, результат записывать в журнал. Нестандартный compose (CI): COMPOSE_CMD="...".
 set -euo pipefail
+export MSYS_NO_PATHCONV=1   # Git Bash on Windows must not rewrite paths inside the container
 
 usage() {
     echo "Использование: $0 [--file <файл.dump> | --from-remote]" >&2

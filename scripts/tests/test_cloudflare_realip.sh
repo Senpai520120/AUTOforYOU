@@ -136,6 +136,20 @@ else
     bad "nginx не стартовал с чужим TRUSTED_PROXY_IPS: $(docker logs afy-cf-nginx 2>&1 | tail -5)"
 fi
 
+echo "# 8. Access log: no query string and no full client IP (phone numbers are searched with ?search=)"
+if start_stack "" "TRUSTED_PROXY_IPS=10.0.0.0/8"; then
+    ask "/api/v1/broker/leads/?search=380671234567" > /dev/null
+    sleep 1
+    log=$(docker logs afy-cf-nginx 2>&1 | grep "/api/v1/broker/leads/" || true)
+    contains "the request is logged" "$log" '"GET /api/v1/broker/leads/ HTTP/1.1" 200'
+    check_lines=$(grep -c . <<< "$log" || true)
+    if [ "$check_lines" = 1 ]; then ok "exactly one log line per request"; else bad "log lines per request: $check_lines"; fi
+    lacks "no query string" "$log" "380671234567"
+    lacks "no full client IP" "$log" "$CLIENT_IP"
+else
+    bad "nginx did not start: $(docker logs afy-cf-nginx 2>&1 | tail -5)"
+fi
+
 if [ "$fails" -gt 0 ]; then
     echo "Провалено проверок: $fails"
     exit 1

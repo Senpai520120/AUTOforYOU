@@ -86,6 +86,17 @@ class TestContactVerifier(TestCase):
         CustomUser.objects.filter(pk=self.user.pk).update(deleted_at=timezone.now())  # is_active остаётся True
         self.assertEqual(self.confirm(), NOT_LINKED)
 
+    def test_banned_user_not_verified(self):  # 10.32
+        CustomUser.objects.filter(pk=self.user.pk).update(is_banned=True)
+        self.assertEqual(self.confirm(), NOT_LINKED)
+
+    def test_user_waiting_for_deletion_not_verified(self):  # 10.32
+        from django.utils import timezone
+        CustomUser.objects.filter(pk=self.user.pk).update(deletion_scheduled_at=timezone.now())
+        self.assertEqual(self.confirm(), NOT_LINKED)
+        self.user.refresh_from_db()
+        self.assertIsNone(self.user.verified_phone)
+
     def test_unique_race_returns_taken(self):
         from unittest.mock import patch
 
@@ -123,9 +134,9 @@ class TestContactHandler(TestCase):
         from .handlers import _handle_link_token
         from .models import TelegramLinkToken
         user = make_user()
-        token = TelegramLinkToken.objects.create(user=user, expires_at=timezone.now() + timedelta(minutes=5))
+        token = TelegramLinkToken.issue(user=user, expires_at=timezone.now() + timedelta(minutes=5))
         message = SimpleNamespace(from_user=SimpleNamespace(id=TG), answer=AsyncMock())
-        async_to_sync(_handle_link_token)(message, str(token.token))
+        async_to_sync(_handle_link_token)(message, str(token.raw_token))
         self.assertEqual(message.answer.await_count, 2)
         markup = message.answer.call_args.kwargs['reply_markup']
         self.assertTrue(markup.keyboard[0][0].request_contact)

@@ -2,6 +2,8 @@
 # Здоров, если последний успешный бэкап (метка .last_success) не старше 26 часов.
 # Метки ещё нет (первый запуск) - отсчёт от старта контейнера (/tmp/backup_started), тоже 26 часов.
 set -eu
+# No schedule (e2e stack) - nothing to watch.
+[ "${BACKUP_TIME:-}" = off ] && exit 0
 dir="${BACKUP_DIR_IN_CONTAINER:-/backups}"
 max_min=1560
 if [ -f "$dir/.last_success" ]; then
