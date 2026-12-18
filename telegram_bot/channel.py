@@ -1,12 +1,15 @@
 """Publishing to the Telegram channel (task 5.2): the only place that decides what goes where.
 
-Callers (admin actions, signals, 5.3 for C2C) use `request_publish`; it records a `ChannelPost`
-and queues `tasks.publish_to_channel` after commit. Bot API calls go through `provider.py` (3.4).
+Callers (admin actions, signals, `approve_listing` for C2C in 5.3) use `request_publish`; it records
+a `ChannelPost` and queues `tasks.publish_to_channel` after commit. Bot API calls go through `provider.py` (3.4).
+One service for both kinds of objects: lots (`listings.Listing`) and C2C ads (`local_listings.LocalListing`).
 
 Safety rules (07-S1, 07-S2):
 - nothing is published by itself: autopost is an admin flag, off by default, and never for imports;
 - wholesale / express buyout go only to `TELEGRAM_B2B_CHANNEL_ID`; without it they are skipped,
-  never sent to the public channel.
+  never sent to the public channel;
+- a C2C post carries only public data (no phone, name, email or description: 05-Q11) and only
+  while the ad is `active`; with `C2C_ENABLED=false` nothing is recorded or sent (6.7).
 """
 import contextlib
 import contextvars
@@ -37,6 +40,9 @@ REASON_WHOLESALE_NOT_PUBLISHED = 'wholesale_not_published'
 REASON_SOLD = 'sold'
 REASON_CHANNEL_CHANGED = 'channel_changed'
 REASON_OBJECT_DELETED = 'object_deleted'
+REASON_C2C_DISABLED = 'c2c_disabled'
+REASON_NOT_ACTIVE = 'not_active'
+REASON_CONTACT_IN_TEXT = 'contact_in_text'
 
 # A queued/sending row older than this lost its task (broker restart, worker crash): it may be queued again.
 STALE_AFTER = timedelta(minutes=30)
@@ -60,10 +66,40 @@ def autopost_suppressed() -> bool:
     return _autopost_suppressed.get()
 
 
+def _is_local(obj) -> bool:
+    from local_listings.models import LocalListing
+
+    return isinstance(obj, LocalListing)
+
+
+def _target(obj) -> dict:
+    """ChannelPost lookup for the object: one of the two FKs."""
+    return {'local_listing': obj} if _is_local(obj) else {'listing': obj}
+
+
+def _setting(name: str) -> str:
+    return str(getattr(settings, name, '') or '').strip()
+
+
+def pick_local_channel(listing) -> tuple[str, str]:
+    """C2C ad: only an active ad, to `TELEGRAM_LOCAL_CHANNEL_ID` or else the main channel."""
+    from local_listings.antispam import detect_contacts
+
+    if listing.status != listing.Status.ACTIVE:
+        return '', REASON_NOT_ACTIVE
+    # make/model are free text that goes into the post; antispam checks only the description.
+    if listing.has_contact_in_text or detect_contacts(f'{listing.make} {listing.model}'):
+        return '', REASON_CONTACT_IN_TEXT
+    chat_id = _setting('TELEGRAM_LOCAL_CHANNEL_ID') or _setting('TELEGRAM_CHANNEL_ID')
+    return (chat_id, '') if chat_id else ('', REASON_NO_CHANNEL)
+
+
 def pick_channel(listing) -> tuple[str, str]:
     """(chat_id, '') or ('', reason). Wholesale and express buyout never reach the public channel."""
     from core.modules import module_enabled
 
+    if _is_local(listing):
+        return pick_local_channel(listing)
     if listing.status == listing.ListingStatus.SOLD:
         return '', REASON_SOLD
     if listing.is_wholesale and not listing.is_express_buyout:
@@ -80,19 +116,23 @@ def pick_channel(listing) -> tuple[str, str]:
 def _record_skip(listing, reason: str) -> ChannelPost:
     # chat_id='' row: one per object, keeps the latest reason the object was not published.
     post, _ = ChannelPost.objects.update_or_create(
-        listing=listing, chat_id='',
+        **_target(listing), chat_id='',
         defaults={'status': ChannelPostStatus.SKIPPED, 'reason': reason},
     )
-    logger.info('channel.publish skipped listing=%s reason=%s', listing.pk, reason)
+    logger.info('channel.publish skipped %s=%s reason=%s', next(iter(_target(listing))), listing.pk, reason)
     return post
 
 
 def _publish_blocker(listing) -> str:
     """Reason the listing cannot be published right now, or ''."""
+    from core.c2c import c2c_enabled
     from core.modules import module_enabled
     from telegram_bot.provider import telegram_configured
 
-    if not module_enabled('lots'):
+    if _is_local(listing):
+        if not c2c_enabled():
+            return REASON_C2C_DISABLED
+    elif not module_enabled('lots'):
         return REASON_LOTS_DISABLED
     if not ChannelPublishingSettings.load().enabled:
         return REASON_PUBLISHING_DISABLED
@@ -101,8 +141,15 @@ def _publish_blocker(listing) -> str:
     return ''
 
 
-def request_publish(listing) -> ChannelPost:
-    """Queue a post of the lot. An active (queued/posted) post in the same chat is left as is."""
+def request_publish(listing) -> ChannelPost | None:
+    """Queue a post of the lot or C2C ad. An active (queued/posted) post in the same chat is left as is.
+
+    C2C with `C2C_ENABLED=false`: None, no `ChannelPost` row at all (6.7).
+    """
+    from core.c2c import c2c_enabled
+
+    if _is_local(listing) and not c2c_enabled():
+        return None
     reason = _publish_blocker(listing)
     chat_id = ''
     if not reason:
@@ -111,15 +158,15 @@ def request_publish(listing) -> ChannelPost:
         return _record_skip(listing, reason)
 
     with transaction.atomic():
-        post = ChannelPost.objects.select_for_update().filter(listing=listing, chat_id=chat_id).first()
+        post = ChannelPost.objects.select_for_update().filter(**_target(listing), chat_id=chat_id).first()
         if post is not None and post.status in ACTIVE_POST_STATUSES and not _is_stale(post):
             return post  # duplicate guard (07-Q4)
         if post is None:
             try:
                 with transaction.atomic():
-                    post = ChannelPost.objects.create(listing=listing, chat_id=chat_id)
+                    post = ChannelPost.objects.create(**_target(listing), chat_id=chat_id)
             except IntegrityError:  # a parallel request created it first
-                return ChannelPost.objects.get(listing=listing, chat_id=chat_id)
+                return ChannelPost.objects.get(**_target(listing), chat_id=chat_id)
         else:  # skipped/failed/deleted earlier, or a stale queued row: reuse it
             post.status, post.reason, post.message_id, post.posted_at = (
                 ChannelPostStatus.QUEUED, '', None, None)
@@ -129,6 +176,24 @@ def request_publish(listing) -> ChannelPost:
     post_id = post.pk
     transaction.on_commit(lambda: publish_to_channel.delay(post_id))
     return post
+
+
+def autopost_local_listing(listing) -> ChannelPost | None:
+    """Called after a moderator approved a C2C ad (5.3). Posts only if the admin enabled autopost.
+
+    Never raises: a channel problem must not undo or break the approval (it is already committed).
+    """
+    from core.c2c import c2c_enabled
+
+    if not c2c_enabled():
+        return None
+    try:
+        if not ChannelPublishingSettings.load().autopost_local_listings:
+            return None
+        return request_publish(listing)
+    except Exception:  # noqa: BLE001 - logged with traceback; the ad stays approved
+        logger.exception('channel.autopost failed local_listing=%s', listing.pk)
+        return None
 
 
 def _is_stale(post) -> bool:
@@ -155,20 +220,47 @@ def listing_post_content(listing):
     return text, buttons, _uploaded_photo(vehicle)
 
 
+def local_listing_post_content(listing):
+    """(html_text, buttons, photo_or_None) of a C2C ad: public fields only (`formatting.local_listing_card_html`).
+
+    Photo: the primary uploaded photo, already resized and stripped of EXIF on upload (1.10, 8.4);
+    its thumbnail if only that exists. `source_url` is never sent (no outside URLs in the channel).
+    """
+    from telegram_bot.formatting import local_listing_card_html
+    from telegram_bot.texts import get_text
+
+    url = f'{str(settings.SITE_URL).rstrip("/")}/local/{listing.pk}'
+    text = local_listing_card_html(listing, url=url)
+    buttons = [{'text': get_text('btn_view_listing'), 'url': url}]
+    images = [img for img in listing.images.all() if img.image or img.thumbnail]  # prefetched
+    if not images:
+        return text, buttons, None
+    img = next((i for i in images if i.is_primary), images[0])
+    return text, buttons, _read_photo(img.image or img.thumbnail, img.pk)
+
+
+def post_content(obj):
+    return local_listing_post_content(obj) if _is_local(obj) else listing_post_content(obj)
+
+
 def _uploaded_photo(vehicle):
     images = [img for img in vehicle.images.all() if img.image]  # prefetched: no N+1 (07-Q8)
     if not images:
         return None
     img = next((i for i in images if i.is_primary), images[0])
+    return _read_photo(img.image, img.pk)
+
+
+def _read_photo(field, image_pk):
     try:
-        if img.image.size > MAX_PHOTO_BYTES:
-            logger.warning('channel.photo too large image=%s', img.pk)
+        if field.size > MAX_PHOTO_BYTES:
+            logger.warning('channel.photo too large image=%s', image_pk)
             return None
-        with img.image.open('rb') as fh:
+        with field.open('rb') as fh:
             data = fh.read()
     except OSError as exc:
-        logger.warning('channel.photo unreadable image=%s error=%s', img.pk, type(exc).__name__)
+        logger.warning('channel.photo unreadable image=%s error=%s', image_pk, type(exc).__name__)
         return None
     from aiogram.types import BufferedInputFile
 
-    return BufferedInputFile(data, filename=img.image.name.rsplit('/', 1)[-1] or 'photo.jpg')
+    return BufferedInputFile(data, filename=field.name.rsplit('/', 1)[-1] or 'photo.jpg')

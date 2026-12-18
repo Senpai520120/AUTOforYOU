@@ -131,6 +131,10 @@ class ChannelPublishingSettings(models.Model):
         'Автопост нових лотів', default=False,
         help_text='Лот, створений імпортом, автоматично не публікується ніколи.',
     )
+    autopost_local_listings = models.BooleanField(
+        'Автопост оголошень по Україні після схвалення', default=False,
+        help_text='Схвалене модератором оголошення публікується в канал без телефону та імені продавця.',
+    )
     on_sold = models.CharField(
         'Що робити з постом при продажу', max_length=10,
         choices=OnSoldAction.choices, default=OnSoldAction.MARK,

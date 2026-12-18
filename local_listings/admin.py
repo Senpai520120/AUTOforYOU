@@ -238,7 +238,7 @@ class LocalListingImageInline(admin.TabularInline):
 class LocalListingAdmin(admin.ModelAdmin):
     list_display = [
         'short_title', 'owner', 'status', 'region', 'city',
-        'seller_type', 'agreed_to_rules', 'has_contact_in_text', 'moderated_by', 'created_at',
+        'seller_type', 'agreed_to_rules', 'has_contact_in_text', 'moderated_by', 'telegram_status', 'created_at',
     ]
     list_filter = ['status', EnoughPhotosFilter, 'fuel_type', 'body_type', 'transmission', 'seller_type', 'region',
                    'has_contact_in_text']
@@ -257,7 +257,40 @@ class LocalListingAdmin(admin.ModelAdmin):
     raw_id_fields = ['owner', 'moderated_by']
     # 8.2: десятки тысяч пунктов - поиск вместо списка
     autocomplete_fields = ['region', 'city']
-    actions = [approve_listings, reject_with_reason]
+    actions = [approve_listings, reject_with_reason, 'publish_to_telegram']
+
+    def get_queryset(self, request):
+        from django.db.models import OuterRef, Subquery
+
+        from telegram_bot.models import ChannelPost
+
+        latest = ChannelPost.objects.filter(local_listing=OuterRef('pk')).order_by('-updated_at', '-pk')
+        return super().get_queryset(request).annotate(_tg_status=Subquery(latest.values('status')[:1]))
+
+    @admin.display(description='Telegram')
+    def telegram_status(self, obj):
+        return getattr(obj, '_tg_status', None) or '—'
+
+    def has_publish_permission(self, request):
+        # A separate right (admins group), not «change listing»: moderators cannot post (5.2, 07-S1).
+        return request.user.has_perm('telegram_bot.publish_channelpost')
+
+    @admin.action(description='Опублікувати в Telegram-канал', permissions=['publish'])
+    def publish_to_telegram(self, request, queryset):
+        """5.3: only active ads are posted (others are recorded as skipped `not_active`)."""
+        from collections import Counter
+
+        from telegram_bot.channel import request_publish
+
+        results = Counter()
+        for listing in queryset:
+            post = request_publish(listing)
+            if post is None:
+                results['c2c_disabled'] += 1
+                continue
+            results[f'{post.status}' + (f' ({post.reason})' if post.reason else '')] += 1
+        summary = ', '.join(f'{k}: {v}' for k, v in sorted(results.items()))
+        self.message_user(request, f'Публікація в Telegram: {summary}', messages.INFO)
 
     fieldsets = (
         ('Оголошення', {

@@ -70,7 +70,7 @@ class BotTextAdmin(admin.ModelAdmin):
 @admin.register(ChannelPublishingSettings)
 class ChannelPublishingSettingsAdmin(admin.ModelAdmin):
     """Singleton: one row, cannot be added twice or deleted (5.2)."""
-    fields = ['enabled', 'autopost_listings', 'on_sold', 'updated_at']
+    fields = ['enabled', 'autopost_listings', 'autopost_local_listings', 'on_sold', 'updated_at']
     readonly_fields = ['updated_at']
 
     def has_add_permission(self, request):
