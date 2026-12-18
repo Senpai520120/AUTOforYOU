@@ -560,149 +560,6 @@ class SendNotificationTaskTest(TestCase):
         self.assertTrue(result['sent'])
 
 
-# ─── post_listing_to_channel task ────────────────────────────────────────────
-
-class PostListingToChannelTaskTest(TestCase):
-    def setUp(self):
-        self.user = User.objects.create_user(email='seller@test.com', password='pass')
-
-    def test_no_token_skips(self):
-        from telegram_bot.tasks import post_listing_to_channel
-        with self.settings(TELEGRAM_BOT_TOKEN=''):
-            result = post_listing_to_channel(1)
-        self.assertFalse(result['posted'])
-        self.assertEqual(result['reason'], 'not_configured')
-
-    def test_listing_not_found(self):
-        from telegram_bot.tasks import post_listing_to_channel
-        with self.settings(TELEGRAM_BOT_TOKEN='fake', TELEGRAM_CHANNEL_ID='@ch'):
-            result = post_listing_to_channel(999999)
-        self.assertFalse(result['posted'])
-        self.assertEqual(result['reason'], 'listing not found')
-
-    def test_no_channel_id_skips(self):
-        from listings.models import Listing
-        from telegram_bot.tasks import post_listing_to_channel
-        from vehicles.models import Vehicle
-
-        v = Vehicle.objects.create(
-            vin='1HGBH41JXMN109186', make='Toyota', model='Camry', year=2020,
-            engine_cc=2000, fuel_type='petrol', mileage_km=10000,
-        )
-        listing = Listing.objects.create(
-            vehicle=v, seller=self.user, price='15000.00', channel='retail',
-        )
-        with self.settings(TELEGRAM_BOT_TOKEN='fake', TELEGRAM_CHANNEL_ID='', TELEGRAM_B2B_CHANNEL_ID=''):
-            result = post_listing_to_channel(listing.pk)
-        self.assertFalse(result['posted'])
-        self.assertEqual(result['reason'], 'no channel_id')
-
-
-class PostListingToChannelNetworkErrorTest(TestCase):
-    """Сетевые сбои не глотаются: задача уходит в retry; прочие ошибки - прежний ответ без падения."""
-
-    def setUp(self):
-        from listings.models import Listing
-        from vehicles.models import Vehicle
-        user = User.objects.create_user(email='net@test.com', password='pass')
-        v = Vehicle.objects.create(
-            vin='1HGBH41JXMN109187', make='Toyota', model='Camry', year=2020,
-            engine_cc=2000, fuel_type='petrol', mileage_km=10000,
-        )
-        self.listing = Listing.objects.create(vehicle=v, seller=user, price='15000.00', channel='retail')
-
-    def _apply(self, exc):
-        from telegram_bot.tasks import post_listing_to_channel
-        provider = SimpleNamespace(is_configured=lambda: True, send_photo=AsyncMock())
-        provider.send_message = lambda *a, **k: (_ for _ in ()).throw(exc)
-        with self.settings(TELEGRAM_BOT_TOKEN='fake', TELEGRAM_CHANNEL_ID='@ch'), \
-                patch('telegram_bot.provider.get_telegram_provider', return_value=provider):
-            return post_listing_to_channel.apply(args=(self.listing.pk,), throw=False)
-
-    def test_os_error_is_retried(self):
-        from celery.exceptions import Retry
-
-        from telegram_bot.tasks import post_listing_to_channel
-        with patch.object(post_listing_to_channel, 'retry', side_effect=Retry('again')) as retry:
-            result = self._apply(ConnectionError('boom'))
-        retry.assert_called_once()
-        self.assertEqual(result.state, 'RETRY')
-
-    def test_other_error_keeps_old_behaviour(self):
-        from telegram_bot.tasks import post_listing_to_channel
-        with patch.object(post_listing_to_channel, 'retry') as retry:
-            result = self._apply(ValueError('bad chat'))
-        retry.assert_not_called()
-        self.assertEqual(result.state, 'SUCCESS')
-        self.assertEqual(result.result, {'posted': False, 'reason': 'ValueError'})
-
-
-# ─── Autopost signal ─────────────────────────────────────────────────────────
-
-class ListingAutopostSignalTest(TestCase):
-    def setUp(self):
-        self.user = User.objects.create_user(email='signal@test.com', password='pass')
-
-    def _make_vehicle(self):
-        from vehicles.models import Vehicle
-        return Vehicle.objects.create(
-            vin='JT2BF22K1W0066065', make='Honda', model='Civic', year=2019,
-            engine_cc=1500, fuel_type='petrol', mileage_km=30000,
-        )
-
-    def test_new_retail_listing_schedules_task(self):
-        from listings.models import Listing
-        v = self._make_vehicle()
-        with patch('telegram_bot.tasks.post_listing_to_channel.delay') as mock_delay:
-            with self.captureOnCommitCallbacks(execute=True):
-                Listing.objects.create(
-                    vehicle=v, seller=self.user, price='12000.00', channel='retail',
-                )
-            mock_delay.assert_called_once()
-
-    def test_new_express_buyout_wholesale_schedules_task(self):
-        from listings.models import Listing
-        v = self._make_vehicle()
-        with patch('telegram_bot.tasks.post_listing_to_channel.delay') as mock_delay:
-            with self.captureOnCommitCallbacks(execute=True):
-                Listing.objects.create(
-                    vehicle=v, seller=self.user, price='8000.00',
-                    channel='wholesale', is_express_buyout=True,
-                )
-            mock_delay.assert_called_once()
-
-    def test_task_is_scheduled_only_after_commit(self):
-        from listings.models import Listing
-        v = self._make_vehicle()
-        with patch('telegram_bot.tasks.post_listing_to_channel.delay') as mock_delay:
-            with self.captureOnCommitCallbacks(execute=False) as callbacks:
-                listing = Listing.objects.create(vehicle=v, seller=self.user, price='12000.00', channel='retail')
-            mock_delay.assert_not_called()
-            self.assertEqual(len(callbacks), 1)
-            callbacks[0]()
-            mock_delay.assert_called_once_with(listing.pk)
-
-    def test_regular_wholesale_does_not_schedule_task(self):
-        from listings.models import Listing
-        v = self._make_vehicle()
-        with patch('telegram_bot.tasks.post_listing_to_channel.delay') as mock_delay:
-            Listing.objects.create(
-                vehicle=v, seller=self.user, price='8000.00', channel='wholesale',
-            )
-            mock_delay.assert_not_called()
-
-    def test_listing_update_does_not_schedule_task(self):
-        from listings.models import Listing
-        v = self._make_vehicle()
-        listing = Listing.objects.create(
-            vehicle=v, seller=self.user, price='12000.00', channel='retail',
-        )
-        with patch('telegram_bot.tasks.post_listing_to_channel.delay') as mock_delay:
-            listing.price = '13000.00'
-            listing.save()
-            mock_delay.assert_not_called()
-
-
 # ─── Webhook: секрет обязателен ───────────────────────────────────────────────
 
 class TelegramWebhookSecretTest(TelegramUpdateTestCase):
@@ -743,7 +600,7 @@ class TelegramTokenDisabledInTestsTest(SimpleTestCase):
     """
     Страховка от возврата к старому поведению.
 
-    post_save на listings.Listing запускает post_listing_to_channel, а в тестах
+    Публикация лота в канал (publish_to_channel), а в тестах
     CELERY_TASK_ALWAYS_EAGER=True — задача выполняется синхронно. С реальным
     токеном это были настоящие аутентифицированные запросы в api.telegram.org:
     прогон listings занимал 22.5 с вместо 4.5 с.
@@ -757,21 +614,6 @@ class TelegramTokenDisabledInTestsTest(SimpleTestCase):
         )
 
 
-class PostListingToChannelLotsDisabledTest(TestCase):
-    def test_queued_task_does_not_publish_when_lots_disabled(self):
-        from listings.models import Listing
-        from telegram_bot.tasks import post_listing_to_channel
-        from tests.factories import make_listing, make_user, make_vehicle
-        with patch('telegram_bot.tasks.post_listing_to_channel.delay'):
-            listing = make_listing(make_vehicle(), make_user())
-        with self.settings(LOTS_ENABLED=False, TELEGRAM_BOT_TOKEN='fake', TELEGRAM_CHANNEL_ID='@ch'), \
-                patch('aiogram.Bot.__call__') as bot_call:
-            result = post_listing_to_channel(listing.pk)
-        self.assertEqual(result, {'posted': False, 'reason': 'lots disabled'})
-        bot_call.assert_not_called()
-        self.assertTrue(Listing.objects.filter(pk=listing.pk).exists())
-
-
 # ─── 5.1: экранирование, привязка, webhook, режимы ───────────────────────────
 
 class BotEscapingTest(BotRuntimeTestCase):
@@ -779,33 +621,12 @@ class BotEscapingTest(BotRuntimeTestCase):
 
     def test_latest_escapes_make_and_does_not_fail(self):
         from tests.factories import make_listing, make_user, make_vehicle
-        with patch('telegram_bot.tasks.post_listing_to_channel.delay'):
+        with patch('telegram_bot.tasks.publish_to_channel.delay'):
             make_listing(make_vehicle(make='<b>X & Y', model='"M"'), make_user())
         self.assertEqual(self.send('/latest').status_code, 200)
         [msg] = self.messages()
         self.assertIn('&lt;b&gt;X &amp; Y &quot;M&quot;', msg.text)
         self.assertNotIn('<b>X', msg.text)
-
-    def test_channel_post_escapes_text(self):
-        from telegram_bot.provider import SendResult
-        from telegram_bot.tasks import post_listing_to_channel
-        from tests.factories import make_listing, make_user, make_vehicle
-        with patch('telegram_bot.tasks.post_listing_to_channel.delay'):
-            listing = make_listing(make_vehicle(make='<i>X & Y'), make_user())
-        calls = []
-        provider = SimpleNamespace(
-            is_configured=lambda: True,
-            send_message=lambda chat_id, text, **kw: calls.append(text) or SendResult(ok=True),
-            send_photo=lambda *a, **kw: SendResult(ok=False),
-        )
-        with self.settings(TELEGRAM_CHANNEL_ID='@ch'), \
-                patch('telegram_bot.provider.get_telegram_provider', return_value=provider), \
-                patch('telegram_bot.tasks.time.sleep'):
-            result = post_listing_to_channel(listing.pk)
-        self.assertTrue(result['posted'])
-        [text] = calls
-        self.assertIn('&lt;i&gt;X &amp; Y', text)
-        self.assertNotIn('<i>', text)
 
 
 class BotLinkConflictTest(BotRuntimeTestCase):
@@ -1146,7 +967,7 @@ class BotTextRuntimeTest(BotRuntimeTestCase):
     def test_latest_uses_edited_card_template_and_escapes_values(self):
         from tests.factories import make_listing, make_user, make_vehicle
         self._set('latest_item', '<i>{title}</i> / {price}')
-        with patch('telegram_bot.tasks.post_listing_to_channel.delay'):
+        with patch('telegram_bot.tasks.publish_to_channel.delay'):
             make_listing(make_vehicle(make='<b>X'), make_user())
         self.send('/latest')
         [text] = self.replies()
@@ -1155,7 +976,7 @@ class BotTextRuntimeTest(BotRuntimeTestCase):
     def test_latest_button_text_from_bottext(self):
         from tests.factories import make_listing, make_user, make_vehicle
         self._set('btn_view', 'Дивитись')
-        with patch('telegram_bot.tasks.post_listing_to_channel.delay'):
+        with patch('telegram_bot.tasks.publish_to_channel.delay'):
             make_listing(make_vehicle(), make_user())
         self.send('/latest')
         [msg] = self.messages()
@@ -1559,8 +1380,8 @@ class SendNotificationRetryTest(TestCase):
 
 class ChannelTextsFromBotTextTest(TestCase):
     def test_express_prefix_button_and_card_from_bottext(self):
+        from telegram_bot.channel import request_publish
         from telegram_bot.provider import SendResult
-        from telegram_bot.tasks import post_listing_to_channel
         from tests.factories import make_listing, make_user, make_vehicle
 
         from .models import BotText
@@ -1568,18 +1389,17 @@ class ChannelTextsFromBotTextTest(TestCase):
         BotText.objects.filter(key='btn_view_listing').update(text='Відкрити')
         BotText.objects.filter(key='channel_listing').update(text='{title} за {price} {currency} {url}')
         cache.clear()
-        with patch('telegram_bot.tasks.post_listing_to_channel.delay'):
-            listing = make_listing(make_vehicle(make='A&B'), make_user(), is_express_buyout=True)
+        listing = make_listing(make_vehicle(make='A&B'), make_user(), is_express_buyout=True)
         calls = []
         provider = SimpleNamespace(
-            is_configured=lambda: True,
-            send_message=lambda chat_id, text, **kw: calls.append((text, kw)) or SendResult(ok=True),
+            send_message=lambda chat_id, text, **kw: calls.append((text, kw)) or SendResult(ok=True, message_id=1),
             send_photo=lambda *a, **kw: SendResult(ok=False),
+            resolution=lambda: SimpleNamespace(mode='real'),
         )
-        with self.settings(TELEGRAM_CHANNEL_ID='@ch'), \
+        with self.settings(TELEGRAM_MODE='demo', TELEGRAM_B2B_CHANNEL_ID='@b2b'), \
                 patch('telegram_bot.provider.get_telegram_provider', return_value=provider), \
-                patch('telegram_bot.tasks.time.sleep'):
-            post_listing_to_channel(listing.pk)
+                self.captureOnCommitCallbacks(execute=True):
+            request_publish(listing)
         [(text, kw)] = calls
         self.assertTrue(text.startswith('<b>СРОЧНО</b>\nA&amp;B '), text)
         self.assertEqual(kw['buttons'][0]['text'], 'Відкрити')

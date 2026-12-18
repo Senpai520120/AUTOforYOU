@@ -805,14 +805,17 @@ CELERY_BEAT_SCHEDULE = {
 TELEGRAM_BOT_TOKEN = os.environ.get('TELEGRAM_BOT_TOKEN', '').strip()
 
 # В тестах токен всегда пустой.
-# post_save на listings.Listing запускает post_listing_to_channel, а в тестах
+# Публикация лота в канал (telegram_bot.tasks.publish_to_channel), а в тестах
 # CELERY_TASK_ALWAYS_EAGER=True — задача выполняется синхронно и с реальным
 # токеном уходит в api.telegram.org. Прогон listings занимал 22.5 с вместо
 # 4.5 с, и это были настоящие аутентифицированные запросы боевым ботом.
 # (обнуление — в блоке изоляции тестов в конце файла)
 TELEGRAM_BOT_USERNAME = os.environ.get('TELEGRAM_BOT_USERNAME', '')
 TELEGRAM_CHANNEL_ID = os.environ.get('TELEGRAM_CHANNEL_ID', '')      # @channel или -100xxx
-TELEGRAM_B2B_CHANNEL_ID = os.environ.get('TELEGRAM_B2B_CHANNEL_ID', '')  # опц. B2B-канал
+TELEGRAM_B2B_CHANNEL_ID = os.environ.get('TELEGRAM_B2B_CHANNEL_ID', '')  # без него wholesale/срочный выкуп не публикуются
+# Task 5.2: Celery rate limit of channel posts (replaces time.sleep) and retries on network errors.
+TELEGRAM_CHANNEL_RATE_LIMIT = os.environ.get('TELEGRAM_CHANNEL_RATE_LIMIT', '').strip() or '20/m'
+TELEGRAM_CHANNEL_MAX_RETRIES = _positive_int_env('TELEGRAM_CHANNEL_MAX_RETRIES', 5)
 TELEGRAM_WEBHOOK_SECRET = os.environ.get('TELEGRAM_WEBHOOK_SECRET', '').strip()   # для прод. webhook; strip: view и setWebhook видят одно значение
 # Как бот получает апдейты (5.1): polling (по умолчанию) или webhook (нужен HTTPS, задача 7.1).
 # Не путать с TELEGRAM_MODE=real|demo (адаптер отправки, 3.4).

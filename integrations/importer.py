@@ -10,6 +10,7 @@
 from decimal import Decimal
 
 from listings.models import Listing
+from telegram_bot.channel import suppress_autopost
 from vehicles.models import Vehicle, VehicleImage
 
 
@@ -59,16 +60,18 @@ def import_lot(lot_data: dict, seller) -> tuple:
 
     final_bid = lot_data.get('final_bid') or Decimal('0')
 
-    listing, created = Listing.objects.get_or_create(
-        vehicle=vehicle,
-        status=Listing.ListingStatus.IN_TRANSIT,
-        defaults={
-            'seller': seller,
-            'price': final_bid,
-            'currency': Listing.Currency.USD,
-            'channel': Listing.Channel.RETAIL,
-        },
-    )
+    # Imported lots are never autoposted to the Telegram channel (task 5.2, 07-Q14).
+    with suppress_autopost():
+        listing, created = Listing.objects.get_or_create(
+            vehicle=vehicle,
+            status=Listing.ListingStatus.IN_TRANSIT,
+            defaults={
+                'seller': seller,
+                'price': final_bid,
+                'currency': Listing.Currency.USD,
+                'channel': Listing.Channel.RETAIL,
+            },
+        )
 
     if not created and final_bid:
         listing.price = final_bid
