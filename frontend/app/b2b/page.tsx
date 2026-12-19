@@ -7,6 +7,7 @@ import ListingCard from '@/components/listings/ListingCard';
 import Spinner from '@/components/ui/Spinner';
 import ErrorState from '@/components/ui/ErrorState';
 import Link from 'next/link';
+import { Lock, Zap } from 'lucide-react';
 
 export default function B2BPage() {
   const { user, loading } = useRequireAuth();
@@ -37,12 +38,12 @@ export default function B2BPage() {
   if (!canAccess) {
     return (
       <div className="max-w-xl mx-auto text-center py-24">
-        <div className="text-5xl mb-4">🔒</div>
-        <h1 className="text-2xl font-bold text-foreground mb-3">Доступ обмежено</h1>
+        <Lock className="mx-auto mb-4 size-10 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
+        <h1 className="text-2xl font-medium text-foreground mb-3">Доступ обмежено</h1>
         <p className="text-muted-foreground mb-2">B2B-дошка доступна лише для верифікованих перекупників.</p>
         <p className="text-muted-foreground text-sm mb-6">Доступ відкривається менеджером.</p>
         <div className="flex flex-col sm:flex-row gap-3 justify-center">
-          <Link href="/me" className="bg-primary text-primary-foreground px-6 py-2.5 rounded-xl font-semibold hover:bg-primary/90 transition-colors">
+          <Link href="/me" className="bg-primary text-primary-foreground px-6 py-2.5 rounded-xl font-medium hover:bg-primary/90 transition-colors">
             До кабінету
           </Link>
         </div>
@@ -53,7 +54,7 @@ export default function B2BPage() {
   if (error) {
     return (
       <div className="max-w-5xl mx-auto">
-        <h1 className="text-2xl font-bold text-foreground mb-6">B2B-дошка</h1>
+        <h1 className="text-2xl font-medium text-foreground mb-6">B2B-дошка</h1>
         <ErrorState error={error} onRetry={load} />
       </div>
     );
@@ -66,7 +67,7 @@ export default function B2BPage() {
   return (
     <div className="max-w-5xl mx-auto">
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-foreground">B2B-дошка</h1>
+        <h1 className="text-2xl font-medium text-foreground">B2B-дошка</h1>
         <p className="text-muted-foreground text-sm mt-1">Оптові лоти — лише для верифікованих перекупників</p>
       </div>
 
@@ -79,9 +80,9 @@ export default function B2BPage() {
           {express.length > 0 && (
             <section className="mb-8">
               <div className="flex items-center gap-2 mb-4">
-                <span className="text-lg">⚡</span>
-                <h2 className="text-lg font-bold text-foreground">Терміновий викуп</h2>
-                <span className="bg-warning/15 text-foreground text-xs px-2 py-0.5 rounded font-semibold">{express.length} лот{express.length > 1 ? 'и' : ''}</span>
+                <Zap className="size-[18px] text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
+                <h2 className="text-lg font-medium text-foreground">Терміновий викуп</h2>
+                <span className="bg-warning/15 text-foreground text-xs px-2 py-0.5 rounded font-medium">{express.length} лот{express.length > 1 ? 'и' : ''}</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {express.map(l => <ListingCard key={l.id} listing={l} />)}
@@ -91,7 +92,7 @@ export default function B2BPage() {
 
           {regular.length > 0 && (
             <section>
-              <h2 className="text-lg font-semibold text-foreground mb-4">Всі оптові лоти</h2>
+              <h2 className="text-lg font-medium text-foreground mb-4">Всі оптові лоти</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {regular.map(l => <ListingCard key={l.id} listing={l} />)}
               </div>

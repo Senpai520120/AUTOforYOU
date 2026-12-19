@@ -18,11 +18,11 @@ const STATUS_STEPS = [
 const STATUS_LABELS: Record<string, string> = {
   at_us_warehouse: 'Склад США',
   loading: 'Завантаження',
-  in_ocean: 'В морі 🌊',
+  in_ocean: 'В морі',
   at_eu_port: 'Порт ЄС',
   on_truck_to_ua: 'Автовоз → UA',
   cleared: 'Розмитнено',
-  delivered: 'Доставлено ✅',
+  delivered: 'Доставлено',
 };
 
 export default function MyShipmentsPage() {
@@ -49,7 +49,7 @@ export default function MyShipmentsPage() {
     <div className="max-w-3xl mx-auto">
       <div className="flex items-center gap-3 mb-6">
         <Link href="/me" className="text-link hover:underline text-sm">← Кабінет</Link>
-        <h1 className="text-xl font-bold text-foreground">Мої контейнери</h1>
+        <h1 className="text-xl font-medium text-foreground">Мої контейнери</h1>
       </div>
 
       {error ? (
@@ -69,7 +69,7 @@ export default function MyShipmentsPage() {
               <div key={s.id} className="bg-card border border-border rounded-xl p-5">
                 <div className="flex justify-between items-start mb-3">
                   <div>
-                    <p className="font-bold text-foreground text-lg">{s.container_no}</p>
+                    <p className="font-medium text-foreground text-lg">{s.container_no}</p>
                     {s.vessel && <p className="text-sm text-muted-foreground">{s.vessel}</p>}
                   </div>
                   <div className="text-right">

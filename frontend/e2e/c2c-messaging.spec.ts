@@ -87,7 +87,7 @@ test.describe('Сповіщення (4.7)', () => {
     }));
     await page.goto('/me/notifications');
     await expect(page.getByRole('button', { name: 'Спробувати ще раз' })).toBeVisible();
-    await expect(page.getByText('Немає сповіщень.')).toHaveCount(0);
+    await expect(page.getByText('Немає сповіщень')).toHaveCount(0);
   });
 
   test('успіх: після нового повідомлення є непрочитане, «Позначити всі прочитаними» прибирає його', async ({ page, browser }) => {

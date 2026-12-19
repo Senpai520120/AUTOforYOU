@@ -8,6 +8,7 @@ import { getErrorMessage } from '@/lib/errors';
 import Modal from '@/components/ui/Modal';
 import ErrorState from '@/components/ui/ErrorState';
 import LoadingState from '@/components/ui/LoadingState';
+import { ArrowUp, RefreshCw, Star, type LucideIcon } from 'lucide-react';
 
 interface Props {
   listingId: number;
@@ -22,10 +23,10 @@ const TYPE_LABELS: Record<string, string> = {
   top: 'ТОП',
 };
 
-const TYPE_ICONS: Record<string, string> = {
-  renew: '🔄',
-  bump: '⬆️',
-  top: '⭐',
+const TYPE_ICONS: Record<string, LucideIcon> = {
+  renew: RefreshCw,
+  bump: ArrowUp,
+  top: Star,
 };
 
 /** Known 503 texts of promote; any other 5xx text stays hidden (6.2), only the generic message is shown. */
@@ -133,9 +134,9 @@ export default function PromoteModal({ listingId, listingTitle, defaultType, onC
                   />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <span aria-hidden="true">{TYPE_ICONS[t.type]}</span>
+                      {(() => { const Icon = TYPE_ICONS[t.type]; return Icon ? <Icon className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" /> : null; })()}
                       <span className="font-medium text-foreground text-sm">{t.name}</span>
-                      <span className="ml-auto text-sm font-bold text-link whitespace-nowrap">
+                      <span className="ml-auto text-sm font-medium text-link whitespace-nowrap">
                         {Number(t.price).toLocaleString('uk-UA')} {t.currency}
                       </span>
                     </div>
@@ -159,7 +160,7 @@ export default function PromoteModal({ listingId, listingTitle, defaultType, onC
             <button
               onClick={handlePay}
               disabled={!selected || paying || !payable}
-              className="flex-1 bg-primary hover:bg-primary/90 disabled:opacity-50 text-primary-foreground font-semibold py-2.5 rounded-xl text-sm transition-colors"
+              className="flex-1 bg-primary hover:bg-primary/90 disabled:opacity-50 text-primary-foreground font-medium py-2.5 rounded-xl text-sm transition-colors"
             >
               {paying ? 'Перехід до оплати...' : `Оплатити${selectedTariff ? ` ${Number(selectedTariff.price).toLocaleString('uk-UA')} ${selectedTariff.currency}` : ''}`}
             </button>

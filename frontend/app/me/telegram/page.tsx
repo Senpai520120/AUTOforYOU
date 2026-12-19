@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ApiError, apiFetch } from '@/api/client';
 import LoadingState from '@/components/ui/LoadingState';
+import { CircleCheck, Link2 } from 'lucide-react';
 
 interface LinkTokenResponse {
   configured: boolean;
@@ -85,7 +86,7 @@ export default function TelegramPage() {
       </button>
 
       <div className="bg-card border border-border rounded-2xl p-6">
-        <h1 className="text-xl font-bold text-foreground mb-1">Telegram</h1>
+        <h1 className="text-xl font-medium text-foreground mb-1">Telegram</h1>
         <p className="text-sm text-muted-foreground mb-6">Отримуйте сповіщення про нові повідомлення, оголошення та угоди прямо в Telegram.</p>
 
         {/* 4.10: статус телефону — підтверджується контактом у боті після прив'язки */}
@@ -105,9 +106,9 @@ export default function TelegramPage() {
         {isLinked ? (
           <div className="space-y-4">
             <div className="flex items-center gap-3 bg-success/10 border border-success/40 rounded-xl px-4 py-3">
-              <span className="text-2xl">✅</span>
+              <CircleCheck className="size-[18px] shrink-0 text-success" strokeWidth={1.5} aria-hidden="true" />
               <div>
-                <p className="font-semibold text-success">Telegram прив'язано</p>
+                <p className="font-medium text-success">Telegram прив'язано</p>
                 <p className="text-xs text-success">ID: {user.telegram_id}</p>
               </div>
             </div>
@@ -122,7 +123,7 @@ export default function TelegramPage() {
         ) : (
           <div className="space-y-4">
             <div className="flex items-center gap-3 bg-muted border border-border rounded-xl px-4 py-3">
-              <span className="text-2xl">🔗</span>
+              <Link2 className="size-[18px] shrink-0 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
               <p className="text-sm text-muted-foreground">Telegram ще не прив'язаний до вашого акаунту.</p>
             </div>
 
@@ -139,7 +140,7 @@ export default function TelegramPage() {
                   href={link}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="block w-full text-center bg-primary hover:bg-primary text-primary-foreground font-semibold py-3 rounded-xl transition-colors"
+                  className="block w-full text-center bg-primary hover:bg-primary text-primary-foreground font-medium py-3 rounded-xl transition-colors"
                 >
                   Відкрити @{botUsername} у Telegram →
                 </a>
@@ -155,7 +156,7 @@ export default function TelegramPage() {
               <button
                 onClick={handleGenerateLink}
                 disabled={generating}
-                className="w-full bg-primary hover:bg-primary text-primary-foreground font-semibold py-3 rounded-xl transition-colors disabled:opacity-50"
+                className="w-full bg-primary hover:bg-primary text-primary-foreground font-medium py-3 rounded-xl transition-colors disabled:opacity-50"
               >
                 {generating ? 'Генеруємо посилання…' : 'Прив\'язати Telegram'}
               </button>

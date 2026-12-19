@@ -42,9 +42,9 @@ function promoCard(page: Page) {
   return page.locator('div.rounded-xl', { has: page.getByRole('link', { name: /Mazda CX-5/ }) });
 }
 
-/** The TOP badge (a span; the «⭐ ТОП» action button has the same text). */
+/** The TOP badge (a span; the «ТОП» action button has the same text). */
 function topBadge(page: Page) {
-  return promoCard(page).locator('span').filter({ hasText: /^⭐ ТОП$/ });
+  return promoCard(page).locator('span').filter({ hasText: /^ТОП$/ });
 }
 
 async function openTopModal(page: Page) {

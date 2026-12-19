@@ -10,6 +10,7 @@ import EmailNotVerified from '@/components/ui/EmailNotVerified';
 import { apiErrorText, useAuthConfig, useCaptchaState } from '@/lib/captcha';
 import { AGE_18_LABEL, AGE_18_REQUIRED } from '@/lib/labels';
 import { isEmailNotVerified } from '@/lib/email-verify';
+import { CircleCheck } from 'lucide-react';
 
 export default function DealerApplyPage() {
   const { loading } = useRequireAuth();
@@ -35,12 +36,12 @@ export default function DealerApplyPage() {
   if (success) {
     return (
       <div className="max-w-md mx-auto text-center py-24">
-        <div className="text-5xl mb-4">✅</div>
-        <h1 className="text-2xl font-bold text-foreground mb-3">Заявку подано!</h1>
+        <CircleCheck className="mx-auto mb-4 size-10 text-success" strokeWidth={1.5} aria-hidden="true" />
+        <h1 className="text-2xl font-medium text-foreground mb-3">Заявку подано!</h1>
         <p className="text-muted-foreground mb-6">Менеджер розгляне її та повідомить вас на email.</p>
         <button
           onClick={() => router.push('/me')}
-          className="bg-primary text-primary-foreground px-6 py-2.5 rounded-xl font-semibold hover:bg-primary/90 transition-colors"
+          className="bg-primary text-primary-foreground px-6 py-2.5 rounded-xl font-medium hover:bg-primary/90 transition-colors"
         >
           До кабінету
         </button>
@@ -83,7 +84,7 @@ export default function DealerApplyPage() {
 
   return (
     <div className="max-w-lg mx-auto py-12">
-      <h1 className="text-2xl font-bold text-foreground mb-2">Заявка на B2B-доступ</h1>
+      <h1 className="text-2xl font-medium text-foreground mb-2">Заявка на B2B-доступ</h1>
       <p className="text-muted-foreground mb-8 text-sm">
         Заповніть форму — менеджер розгляне вашу заявку та надасть доступ до оптового каталогу.
       </p>
@@ -181,7 +182,7 @@ export default function DealerApplyPage() {
         <button
           type="submit"
           disabled={submitting || !captcha.ready}
-          className="w-full bg-accent hover:bg-accent/90 disabled:opacity-60 text-accent-foreground font-semibold py-2.5 rounded-xl transition-colors"
+          className="w-full bg-accent hover:bg-accent/90 disabled:opacity-60 text-accent-foreground font-medium py-2.5 rounded-xl transition-colors"
         >
           {submitting ? 'Відправляємо...' : 'Подати заявку'}
         </button>

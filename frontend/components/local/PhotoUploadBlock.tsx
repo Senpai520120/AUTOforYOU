@@ -6,6 +6,7 @@ import { localApi } from '@/api/local';
 import { LocalConfig, LocalListingImage } from '@/lib/types';
 import { ApiError, firstDataMessage } from '@/lib/errors';
 import { checkPhotos, minPhotosError, photoHint } from './photo-limits';
+import { Camera } from 'lucide-react';
 
 interface Props {
   listingId: number;
@@ -109,7 +110,7 @@ export default function PhotoUploadBlock({ listingId, config, initial = [], onCh
           onClick={() => inputRef.current?.click()}
           className="w-full border-2 border-dashed border-border rounded-xl h-32 flex flex-col items-center justify-center gap-2 text-muted-foreground cursor-pointer hover:border-link/50 hover:text-link transition-colors"
         >
-          <span className="text-3xl" aria-hidden="true">📷</span>
+          <Camera className="size-6" strokeWidth={1.5} aria-hidden="true" />
           <span className="text-sm">Клацніть, щоб додати фото ({photoHint(config, 0).split(' · ').slice(1).join(', ')})</span>
         </button>
       ) : (
@@ -125,7 +126,7 @@ export default function PhotoUploadBlock({ listingId, config, initial = [], onCh
                 unoptimized={isLocalMediaUrl(imgSrc(img))}
               />
               {img.is_primary && (
-                <span className="absolute top-1 left-1 bg-primary text-primary-foreground text-[10px] font-bold px-1.5 py-0.5 rounded">
+                <span className="absolute top-1 left-1 bg-primary text-primary-foreground text-[10px] font-medium px-1.5 py-0.5 rounded">
                   Головне
                 </span>
               )}
@@ -135,7 +136,7 @@ export default function PhotoUploadBlock({ listingId, config, initial = [], onCh
                     type="button"
                     title="Зробити головним"
                     onClick={() => handleSetPrimary(img.id)}
-                    className="bg-card/90 hover:bg-card text-link text-xs font-semibold px-2 py-1 min-h-8 min-w-8 rounded"
+                    className="bg-card/90 hover:bg-card text-link text-xs font-medium px-2 py-1 min-h-8 min-w-8 rounded"
                   >
                     Гол.
                   </button>
@@ -144,7 +145,7 @@ export default function PhotoUploadBlock({ listingId, config, initial = [], onCh
                   type="button"
                   title="Видалити"
                   onClick={() => handleDelete(img.id)}
-                  className="bg-card/90 hover:bg-card text-destructive text-xs font-semibold px-2 py-1 min-h-8 min-w-8 rounded"
+                  className="bg-card/90 hover:bg-card text-destructive text-xs font-medium px-2 py-1 min-h-8 min-w-8 rounded"
                 >
                   ✕
                 </button>
