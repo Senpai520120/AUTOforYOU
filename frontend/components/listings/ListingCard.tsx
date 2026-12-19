@@ -21,8 +21,8 @@ export default function ListingCard({ listing, priority = false }: { listing: Li
   const altText = `${v.year} ${v.make} ${v.model}`;
 
   return (
-    <Link href={`/listings/${listingSlug(listing)}`} className="block group focus:outline-none focus:ring-2 focus:ring-ring rounded-xl">
-      <article className="bg-card rounded-xl border border-border overflow-hidden hover:border-link/50 transition-colors">
+    <Link href={`/listings/${listingSlug(listing)}`} className="block group rounded-xl">
+      <article className="bg-card rounded-xl border border-border overflow-hidden transition-colors group-hover:border-foreground/40">
         {/* Photo */}
         <div className="relative h-48 bg-muted">
           {imgSrc ? (

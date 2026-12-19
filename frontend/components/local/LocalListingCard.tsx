@@ -36,8 +36,9 @@ export default function LocalListingCard({ listing, priority = false }: { listin
 
   return (
     <article className="h-full">
-      <Card className={`group h-full gap-0 overflow-hidden py-0 shadow-none transition-colors hover:border-foreground/40 ${isTop ? 'border-foreground/40' : ''}`}>
-        <Link href={`/local/${listing.id}`} className="relative block aspect-[4/3] bg-muted">
+      {/* One link per card: the title stretches over the whole card (after:inset-0), the channel badge sits above it. */}
+      <Card className={`group relative h-full gap-0 overflow-hidden py-0 shadow-none transition-colors hover:border-foreground/40 has-[a[data-card-link]:focus-visible]:outline-2 has-[a[data-card-link]:focus-visible]:outline-offset-2 has-[a[data-card-link]:focus-visible]:outline-ring ${isTop ? 'border-foreground/40' : ''}`}>
+        <div className="relative block aspect-[4/3] bg-muted">
           <Image
             src={imgSrc}
             alt={`${listing.make} ${listing.model} ${listing.year}`}
@@ -53,7 +54,7 @@ export default function LocalListingCard({ listing, priority = false }: { listin
               ТОП
             </span>
           )}
-        </Link>
+        </div>
         <div className="flex flex-1 flex-col p-4 pt-3">
           {(listing.source_channel || listing.seller_type === 'dealer') && (
             <div className="mb-2 flex flex-wrap items-center gap-1.5">
@@ -65,8 +66,9 @@ export default function LocalListingCard({ listing, priority = false }: { listin
               )}
             </div>
           )}
-          <Link href={`/local/${listing.id}`} className="hover:text-link">
-            <h2 className="text-base font-medium leading-snug text-foreground">
+          <Link href={`/local/${listing.id}`} data-card-link
+            className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none">
+            <h2 className="text-base font-medium leading-snug text-foreground transition-colors group-hover:text-link">
               {listing.make} {listing.model} {listing.year}
             </h2>
           </Link>
