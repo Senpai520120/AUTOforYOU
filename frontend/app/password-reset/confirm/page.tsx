@@ -46,7 +46,7 @@ function ConfirmForm() {
   return (
     <div className="max-w-md mx-auto mt-10">
       <div className="bg-card border border-border rounded-2xl p-8 shadow-sm">
-        <h1 className="text-2xl font-bold text-foreground mb-6">Новий пароль</h1>
+        <h1 className="text-2xl font-medium text-foreground mb-6">Новий пароль</h1>
         {!uid || !token ? (
           <div role="alert">
             <p className="text-foreground text-sm mb-4">Посилання недійсне або термін його дії минув.</p>
@@ -60,13 +60,13 @@ function ConfirmForm() {
         ) : (
           <form onSubmit={submit} className="space-y-4">
             <div>
-              <label htmlFor="new-password" className="block text-sm font-semibold text-foreground mb-1">Новий пароль</label>
+              <label htmlFor="new-password" className="block text-sm font-medium text-foreground mb-1">Новий пароль</label>
               <input id="new-password" type="password" required autoComplete="new-password"
                 className="w-full border border-input rounded-lg px-3 py-2"
                 value={password} onChange={(e) => setPassword(e.target.value)} />
             </div>
             <div>
-              <label htmlFor="new-password2" className="block text-sm font-semibold text-foreground mb-1">Повторіть пароль</label>
+              <label htmlFor="new-password2" className="block text-sm font-medium text-foreground mb-1">Повторіть пароль</label>
               <input id="new-password2" type="password" required autoComplete="new-password"
                 className="w-full border border-input rounded-lg px-3 py-2"
                 value={password2} onChange={(e) => setPassword2(e.target.value)} />
@@ -78,7 +78,7 @@ function ConfirmForm() {
               </div>
             )}
             <button type="submit" disabled={loading}
-              className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-bold py-2.5 rounded-xl disabled:opacity-60 transition-colors">
+              className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-medium py-2.5 rounded-xl disabled:opacity-60 transition-colors">
               {loading ? 'Зберігаємо...' : 'Змінити пароль'}
             </button>
           </form>

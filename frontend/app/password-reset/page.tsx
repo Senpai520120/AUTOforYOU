@@ -32,7 +32,7 @@ export default function PasswordResetRequestPage() {
   return (
     <div className="max-w-md mx-auto mt-10">
       <div className="bg-card border border-border rounded-2xl p-8 shadow-sm">
-        <h1 className="text-2xl font-bold text-foreground mb-2">Скидання пароля</h1>
+        <h1 className="text-2xl font-medium text-foreground mb-2">Скидання пароля</h1>
         {sent ? (
           <div role="status" data-testid="reset-sent">
             <p className="text-foreground text-sm mb-4">{sent}</p>
@@ -46,7 +46,7 @@ export default function PasswordResetRequestPage() {
             </p>
             <form onSubmit={submit} className="space-y-4">
               <div>
-                <label htmlFor="reset-email" className="block text-sm font-semibold text-foreground mb-1">Email</label>
+                <label htmlFor="reset-email" className="block text-sm font-medium text-foreground mb-1">Email</label>
                 <input id="reset-email" type="email" autoComplete="email" inputMode="email" required className="w-full border border-input rounded-lg px-3 py-2 text-base"
                   value={email} onChange={(e) => setEmail(e.target.value)} />
               </div>
@@ -55,7 +55,7 @@ export default function PasswordResetRequestPage() {
               {configError && <p className="text-destructive text-sm">Не вдалося завантажити форму. Оновіть сторінку.</p>}
               {error && <p role="alert" data-testid="form-error" className="text-destructive text-sm">{error}</p>}
               <button type="submit" disabled={loading || !captcha.ready}
-                className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-bold py-2.5 rounded-xl disabled:opacity-60 transition-colors">
+                className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-medium py-2.5 rounded-xl disabled:opacity-60 transition-colors">
                 {loading ? 'Надсилаємо...' : 'Надіслати посилання'}
               </button>
             </form>

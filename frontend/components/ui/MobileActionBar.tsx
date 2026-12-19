@@ -25,7 +25,7 @@ const BAR_HEIGHT = '4.25rem';
 const TEXT_INPUT = 'input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=hidden]), textarea, select, [contenteditable="true"]';
 
 export const mobileBarButtonClass =
-  'flex w-full min-h-11 items-center justify-center rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-ring';
+  'flex w-full min-h-11 items-center justify-center rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-ring';
 
 function useTyping(): boolean {
   const [typing, setTyping] = useState(false);

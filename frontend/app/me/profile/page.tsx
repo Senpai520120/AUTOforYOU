@@ -67,29 +67,29 @@ function ProfileForm({ user, onSaved }: { user: User; onSaved: () => Promise<voi
   return (
     <div className="max-w-2xl mx-auto">
       <Link href="/me" className="text-sm text-link hover:underline">← До кабінету</Link>
-      <h1 className="text-2xl font-bold text-foreground mt-2 mb-6">Профіль</h1>
+      <h1 className="text-2xl font-medium text-foreground mt-2 mb-6">Профіль</h1>
 
       <section className="bg-card border border-border rounded-2xl p-6">
         <p className="text-sm text-muted-foreground mb-4">
-          Email: <span className="font-semibold text-foreground">{user.email}</span> (змінити email не можна)
+          Email: <span className="font-medium text-foreground">{user.email}</span> (змінити email не можна)
         </p>
         <form onSubmit={submit} noValidate className="space-y-4">
           <div>
-            <label htmlFor="first-name" className="block text-sm font-semibold text-foreground mb-1">Ім&apos;я</label>
+            <label htmlFor="first-name" className="block text-sm font-medium text-foreground mb-1">Ім&apos;я</label>
             <input id="first-name" maxLength={150} autoComplete="given-name" className={input}
               aria-invalid={!!errors.first_name} aria-describedby={errors.first_name ? 'first_name-error' : undefined}
               value={firstName} onChange={(e) => setFirstName(e.target.value)} />
             {fieldError('first_name')}
           </div>
           <div>
-            <label htmlFor="last-name" className="block text-sm font-semibold text-foreground mb-1">Прізвище</label>
+            <label htmlFor="last-name" className="block text-sm font-medium text-foreground mb-1">Прізвище</label>
             <input id="last-name" maxLength={150} autoComplete="family-name" className={input}
               aria-invalid={!!errors.last_name} aria-describedby={errors.last_name ? 'last_name-error' : undefined}
               value={lastName} onChange={(e) => setLastName(e.target.value)} />
             {fieldError('last_name')}
           </div>
           <div>
-            <label htmlFor="phone" className="block text-sm font-semibold text-foreground mb-1">Телефон</label>
+            <label htmlFor="phone" className="block text-sm font-medium text-foreground mb-1">Телефон</label>
             <input id="phone" type="tel" inputMode="tel" placeholder="+380XXXXXXXXX" maxLength={13}
               autoComplete="tel" className={input}
               aria-invalid={!!errors.phone} aria-describedby={errors.phone ? 'phone-error' : undefined}
@@ -99,7 +99,7 @@ function ProfileForm({ user, onSaved }: { user: User; onSaved: () => Promise<voi
           {error && <p role="alert" data-testid="form-error" className="text-destructive text-sm">{error}</p>}
           {saved && <p role="status" className="text-success text-sm">Зміни збережено</p>}
           <button type="submit" disabled={saving}
-            className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold px-5 py-2.5 rounded-xl disabled:opacity-60 transition-colors">
+            className="bg-primary hover:bg-primary/90 text-primary-foreground font-medium px-5 py-2.5 rounded-xl disabled:opacity-60 transition-colors">
             {saving ? 'Зберігаємо...' : 'Зберегти'}
           </button>
         </form>

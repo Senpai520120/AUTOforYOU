@@ -46,7 +46,7 @@ function VerifyEmail() {
         {state === 'loading' && <p className="text-muted-foreground">Підтверджуємо email…</p>}
         {state === 'ok' && (
           <>
-            <h1 className="text-2xl font-bold text-foreground mb-3">Email підтверджено</h1>
+            <h1 className="text-2xl font-medium text-foreground mb-3">Email підтверджено</h1>
             <p className="text-muted-foreground text-sm mb-4">Дякуємо! Тепер вам доступні всі функції сайту.</p>
             <Link href={user ? '/me' : '/login'} className="text-link hover:underline">
               {user ? 'До кабінету' : 'Увійти'}
@@ -55,7 +55,7 @@ function VerifyEmail() {
         )}
         {state === 'error' && (
           <>
-            <h1 className="text-2xl font-bold text-foreground mb-3">Не вдалося підтвердити email</h1>
+            <h1 className="text-2xl font-medium text-foreground mb-3">Не вдалося підтвердити email</h1>
             <p className="text-muted-foreground text-sm mb-4">
               Посилання недійсне, прострочене або вже використане. Увійдіть і надішліть лист ще раз
               у кабінеті.

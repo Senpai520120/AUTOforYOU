@@ -73,7 +73,7 @@
 }
 
 @theme inline {
-  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -109,13 +109,28 @@
   --color-footer-muted: var(--footer-muted);
 }
 
+/* Motion tokens (docs/design/UNSLOP_REDESIGN.md): one easing curve for the whole site, 120-500 ms. */
+@theme {
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --default-transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  --default-transition-duration: 160ms;
+}
+
 @layer base {
   * { box-sizing: border-box; border-color: var(--border); }
+
+  /* Two weights only (400/500): hierarchy comes from size, not from bold. */
+  b, strong, th { font-weight: 500; }
+
+  h1, h2, h3 { text-wrap: balance; }
+  p, li { text-wrap: pretty; }
 
   body {
     background: var(--background);
     color: var(--foreground);
     font-family: var(--font-sans);
+    overflow-wrap: break-word;
   }
 
   /* Видимий фокус клавіатури (WCAG 2.4.7, задача 10.28): контрастна обводка через --ring. */

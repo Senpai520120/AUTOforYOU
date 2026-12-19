@@ -14,7 +14,7 @@ export default function Badge({ children, variant = 'default' }: {
   variant?: Variant;
 }) {
   return (
-    <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-semibold ${styles[variant]}`}>
+    <span className={`inline-block px-2 py-0.5 rounded-sm text-xs font-medium ${styles[variant]}`}>
       {children}
     </span>
   );

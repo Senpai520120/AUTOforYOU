@@ -14,7 +14,7 @@ export default function EmptyState({ title, hint, icon, action }: Props) {
   return (
     <div className="rounded-xl border border-dashed border-input bg-card p-10 text-center text-muted-foreground">
       {icon && <div className="mb-3 flex justify-center text-4xl" aria-hidden="true">{icon}</div>}
-      <p className="text-base font-semibold text-foreground">{title}</p>
+      <p className="text-base font-medium text-foreground">{title}</p>
       {hint && <p className="mt-1 text-sm">{hint}</p>}
       {action?.href && <Link href={action.href} className={cls}>{action.label}</Link>}
       {action && !action.href && <button type="button" onClick={action.onClick} className={cls}>{action.label}</button>}

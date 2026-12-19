@@ -26,10 +26,10 @@ export default function EmailNotVerified({ className = '' }: { className?: strin
       <div>
       <p>Підтвердіть email, щоб виконати цю дію. Ми надіслали лист із посиланням на вашу пошту.</p>
       {state === 'sent' ? (
-        <p className="mt-1 font-semibold">Лист надіслано. Перевірте пошту.</p>
+        <p className="mt-1 font-medium">Лист надіслано. Перевірте пошту.</p>
       ) : (
         <button type="button" onClick={resend} disabled={state === 'sending'}
-          className="mt-1 inline-flex min-h-11 items-center underline font-semibold disabled:opacity-60">
+          className="mt-1 inline-flex min-h-11 items-center underline font-medium disabled:opacity-60">
           Надіслати лист ще раз
         </button>
       )}

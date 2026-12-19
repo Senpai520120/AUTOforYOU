@@ -7,7 +7,7 @@ export default function ModelFaq({ items }: { items: FaqEntry[] }) {
   if (!items.length) return null;
   return (
     <section aria-labelledby="model-faq-title" data-testid="model-faq">
-      <h2 id="model-faq-title" className="mb-3 text-lg font-semibold text-foreground">Поширені запитання</h2>
+      <h2 id="model-faq-title" className="mb-3 text-lg font-medium text-foreground">Поширені запитання</h2>
       <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
         {items.map((it, i) => (
           <details key={i} className="group px-4 py-3" data-testid="model-faq-item">

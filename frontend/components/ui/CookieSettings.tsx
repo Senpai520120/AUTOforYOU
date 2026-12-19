@@ -38,7 +38,7 @@ export default function CookieSettings() {
           Лише необхідні
         </Button>
         <Button type="button" onClick={() => setConsent('all')} disabled={consent === 'all'}
-          className="bg-accent font-semibold text-accent-foreground hover:bg-accent/90">
+          className="bg-accent font-medium text-accent-foreground hover:bg-accent/90">
           Прийняти всі
         </Button>
         <Button type="button" variant="link" onClick={clearConsent} disabled={consent === null}

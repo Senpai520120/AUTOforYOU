@@ -78,10 +78,10 @@ export default function ListingDetail({ listing }: { listing: Listing }) {
         {/* Info */}
         <div>
           <div className="flex items-start gap-3 flex-wrap">
-            <h1 className="text-2xl font-extrabold text-foreground">{v.year} {v.make} {v.model}</h1>
+            <h1 className="text-2xl font-medium text-foreground">{v.year} {v.make} {v.model}</h1>
             {listing.is_express_active && <Badge variant="danger">Терміновий викуп</Badge>}
           </div>
-          <p className="text-3xl font-extrabold text-foreground mt-2">
+          <p className="text-3xl font-medium text-foreground mt-2">
             {Number(listing.price).toLocaleString('uk-UA')} {listing.currency}
           </p>
 
@@ -97,7 +97,7 @@ export default function ListingDetail({ listing }: { listing: Listing }) {
               ['Статус', IMPORT_STATUS_LABELS[listing.status] ?? listing.status],
             ].map(([label, val]) => (
               <div key={label}>
-                <dt className="text-xs text-muted-foreground font-semibold uppercase tracking-wide">{label}</dt>
+                <dt className="text-xs text-muted-foreground font-medium uppercase">{label}</dt>
                 <dd className="mt-0.5 text-foreground">{val}</dd>
               </div>
             ))}
@@ -105,7 +105,7 @@ export default function ListingDetail({ listing }: { listing: Listing }) {
 
           {listing.repair_description && (
             <div className="mt-5 bg-muted border border-border rounded-lg p-4">
-              <p className="text-xs font-semibold text-muted-foreground uppercase mb-1">Опис ремонту</p>
+              <p className="text-xs font-medium text-muted-foreground uppercase mb-1">Опис ремонту</p>
               <p className="text-sm text-foreground whitespace-pre-wrap">{listing.repair_description}</p>
             </div>
           )}
@@ -113,12 +113,12 @@ export default function ListingDetail({ listing }: { listing: Listing }) {
           <div className="mt-6 flex flex-col gap-3">
             <Link
               href={calculatorHref(listing.id, v)}
-              className="bg-primary hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-ring text-primary-foreground font-semibold px-6 py-2.5 rounded-lg transition-colors text-sm text-center"
+              className="bg-primary hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-ring text-primary-foreground font-medium px-6 py-2.5 rounded-lg transition-colors text-sm text-center"
             >
               Порахувати вартість
             </Link>
             <button type="button" onClick={() => setLeadOpen(true)} aria-expanded={leadOpen}
-              className="border border-link text-link hover:bg-link/10 focus:outline-none focus:ring-2 focus:ring-ring font-semibold px-6 py-2.5 rounded-lg transition-colors text-sm">
+              className="border border-link text-link hover:bg-link/10 focus:outline-none focus:ring-2 focus:ring-ring font-medium px-6 py-2.5 rounded-lg transition-colors text-sm">
               Залишити заявку
             </button>
             {leadOpen && (

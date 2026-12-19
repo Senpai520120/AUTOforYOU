@@ -80,7 +80,7 @@ export default async function UaCatalogPage({
     <div>
       <div className="flex flex-wrap items-center justify-between gap-2 mb-6">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">{CATALOG_LABEL}</h1>
+          <h1 className="text-2xl font-medium text-foreground">{CATALOG_LABEL}</h1>
           <p className="text-sm text-muted-foreground mt-1">Місцеві оголошення від власників</p>
         </div>
         <div className="flex items-center gap-2">
@@ -90,7 +90,7 @@ export default async function UaCatalogPage({
               <Suspense>
                 <SaveSearchButton />
               </Suspense>
-              <Button asChild className="bg-accent font-semibold text-accent-foreground hover:bg-accent/90">
+              <Button asChild className="bg-accent font-medium text-accent-foreground hover:bg-accent/90">
                 <Link href="/local/new">
                   <Plus strokeWidth={ICON_STROKE} aria-hidden="true" />
                   Подати оголошення

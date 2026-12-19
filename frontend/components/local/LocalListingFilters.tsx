@@ -150,7 +150,7 @@ export default function LocalListingFilters({ ratesDate = null }: { ratesDate?: 
     <Card className="gap-0 p-4">
       <button
         type="button"
-        className="md:hidden w-full min-h-11 flex items-center justify-between gap-2 rounded-md text-sm font-semibold text-foreground"
+        className="md:hidden w-full min-h-11 flex items-center justify-between gap-2 rounded-md text-sm font-medium text-foreground"
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((v) => !v)}
@@ -269,7 +269,7 @@ export default function LocalListingFilters({ ratesDate = null }: { ratesDate?: 
         </div>
       </div>
       <div className="flex flex-wrap gap-3 border-t pt-4">
-        <Button type="button" onClick={apply} className="px-6 font-semibold">
+        <Button type="button" onClick={apply} className="px-6 font-medium">
           Застосувати
         </Button>
         <Button type="button" variant="outline" onClick={reset}>

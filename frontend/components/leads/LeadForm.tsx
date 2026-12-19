@@ -281,11 +281,11 @@ export default function LeadForm({
   return (
     <form ref={formRef} onSubmit={submit} onInput={trackStart} noValidate data-testid="lead-form"
       className="rounded-xl border bg-card p-5 text-card-foreground shadow-sm space-y-5 sm:p-6">
-      <h3 className="text-xl font-bold tracking-tight text-foreground">Залишити заявку брокеру</h3>
+      <h3 className="text-xl font-medium text-foreground">Залишити заявку брокеру</h3>
       <p className="text-sm text-muted-foreground">Достатньо імені, телефону та згод: решту можна додати пізніше.</p>
       {vehicleLabel && landingSlug && (
         <p data-testid="lead-vehicle" className="text-sm text-foreground">
-          Авто: <span className="font-semibold">{vehicleLabel}</span>
+          Авто: <span className="font-medium">{vehicleLabel}</span>
         </p>
       )}
 
@@ -410,7 +410,7 @@ export default function LeadForm({
         {(consentText === '' || serverDown) && (
           <div role="alert" data-testid="lead-unavailable"
             className="mt-2 rounded-lg border border-warning bg-warning/15 p-3 text-sm text-foreground">
-            <p className="flex items-center gap-2 font-semibold">
+            <p className="flex items-center gap-2 font-medium">
               <TriangleAlert className="size-4 shrink-0" strokeWidth={ICON_STROKE} aria-hidden="true" />
               Заявки онлайн тимчасово недоступні
             </p>
@@ -439,13 +439,13 @@ export default function LeadForm({
 
       {siteSettings?.partner_name?.trim() && (
         <div data-testid="lead-partner-info" className="rounded-lg border bg-muted p-3 text-sm text-foreground">
-          <p>Заявку обробляє партнер: <span className="font-semibold">{siteSettings.partner_name.trim()}</span></p>
+          <p>Заявку обробляє партнер: <span className="font-medium">{siteSettings.partner_name.trim()}</span></p>
           <ContactList settings={siteSettings} title="Контакти:" />
         </div>
       )}
 
       <Button type="submit" size="lg" disabled={!canSubmit} aria-describedby={blockedReason ? 'lead-submit-hint' : undefined}
-        className="w-full text-base font-bold">
+        className="w-full text-base font-medium">
         <Send strokeWidth={ICON_STROKE} aria-hidden="true" />
         {submitting ? 'Надсилаю…' : 'Надіслати'}
       </Button>

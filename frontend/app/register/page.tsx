@@ -86,7 +86,7 @@ function RegisterForm() {
     return (
       <div className="max-w-md mx-auto mt-10">
         <div className="bg-card border border-border rounded-2xl p-8 shadow-sm text-center">
-          <h1 className="text-2xl font-bold text-foreground mb-3">Перевірте пошту</h1>
+          <h1 className="text-2xl font-medium text-foreground mb-3">Перевірте пошту</h1>
           {emailSent ? (
             <p className="text-muted-foreground text-sm" data-testid="register-email-sent">
               Якщо адреса <strong>{registeredEmail}</strong> доступна, ми надіслали на неї лист із
@@ -109,7 +109,7 @@ function RegisterForm() {
   return (
     <div className="max-w-md mx-auto mt-10">
       <div className="bg-card border border-border rounded-2xl p-8 shadow-sm">
-        <h1 className="text-2xl font-bold text-foreground mb-6">Реєстрація</h1>
+        <h1 className="text-2xl font-medium text-foreground mb-6">Реєстрація</h1>
         {isListingSubmitNext(next) && <ListingSubmitNotice />}
         <form ref={formRef} onSubmit={submit} className="space-y-4">
           {[
@@ -123,7 +123,7 @@ function RegisterForm() {
             const err = fieldErrors[f.key];
             return (
               <div key={f.key}>
-                <label htmlFor={id} className="block text-sm font-semibold text-foreground mb-1">{f.label}</label>
+                <label htmlFor={id} className="block text-sm font-medium text-foreground mb-1">{f.label}</label>
                 <input id={id} type={f.type} autoComplete={f.autoComplete} inputMode={f.inputMode}
                   className="w-full border border-input rounded-lg px-3 py-2 text-base focus:outline-none focus:ring-2 focus:ring-ring aria-[invalid=true]:border-destructive"
                   placeholder={'placeholder' in f ? f.placeholder : undefined}
@@ -174,7 +174,7 @@ function RegisterForm() {
 
           {error && <p role="alert" className="text-destructive text-sm">{error}</p>}
           <button type="submit" disabled={loading || !captcha.ready}
-            className="w-full bg-accent hover:bg-accent/90 text-accent-foreground font-bold py-2.5 rounded-xl disabled:opacity-60 transition-colors focus:outline-none focus:ring-2 focus:ring-ring">
+            className="w-full bg-accent hover:bg-accent/90 text-accent-foreground font-medium py-2.5 rounded-xl disabled:opacity-60 transition-colors focus:outline-none focus:ring-2 focus:ring-ring">
             {loading ? 'Реєстрація...' : 'Зареєструватися'}
           </button>
         </form>

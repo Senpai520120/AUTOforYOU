@@ -45,14 +45,14 @@ function DealCard({ deal, role, review, submitting, onConfirm, onCancel, onRatin
     <div className="border border-border rounded-xl p-4 space-y-3">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <Link href={`/local/${deal.listing.id}`} className="font-semibold text-link hover:underline">
+          <Link href={`/local/${deal.listing.id}`} className="font-medium text-link hover:underline">
             {deal.listing.make} {deal.listing.model} {deal.listing.year}
           </Link>
           <p className="text-xs text-muted-foreground mt-0.5">
             {isBuyer ? `Продавець: ${deal.seller.display_name}` : `Покупець: ${deal.buyer.display_name}`}
           </p>
         </div>
-        <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${badge.cls}`}>
+        <span className={`text-xs px-2 py-0.5 rounded-sm font-medium ${badge.cls}`}>
           {badge.label}
         </span>
       </div>
@@ -61,13 +61,13 @@ function DealCard({ deal, role, review, submitting, onConfirm, onCancel, onRatin
         <div className="flex gap-2">
           <button
             onClick={() => onConfirm(deal.id)}
-            className="flex-1 bg-success hover:bg-success text-success-foreground text-sm font-semibold py-2 rounded-lg transition-colors"
+            className="flex-1 bg-success hover:bg-success text-success-foreground text-sm font-medium py-2 rounded-lg transition-colors"
           >
             Підтвердити угоду
           </button>
           <button
             onClick={() => onCancel(deal.id)}
-            className="flex-1 border border-input text-muted-foreground hover:bg-muted text-sm font-semibold py-2 rounded-lg transition-colors"
+            className="flex-1 border border-input text-muted-foreground hover:bg-muted text-sm font-medium py-2 rounded-lg transition-colors"
           >
             Відхилити
           </button>
@@ -110,7 +110,7 @@ function DealCard({ deal, role, review, submitting, onConfirm, onCancel, onRatin
           <button
             onClick={() => onSubmitReview(deal.id)}
             disabled={!review?.rating || submitting}
-            className="w-full bg-primary hover:bg-primary disabled:opacity-50 text-primary-foreground text-sm font-semibold py-2 rounded-lg"
+            className="w-full bg-primary hover:bg-primary disabled:opacity-50 text-primary-foreground text-sm font-medium py-2 rounded-lg"
           >
             {submitting ? 'Надсилаємо...' : 'Надіслати відгук'}
           </button>
@@ -204,7 +204,7 @@ export default function MyDealsPage() {
 
   return (
     <div className="max-w-2xl mx-auto">
-      <h1 className="text-2xl font-bold text-foreground mb-6">Мої угоди</h1>
+      <h1 className="text-2xl font-medium text-foreground mb-6">Мої угоди</h1>
 
       {error && (
         <div role="alert" className="mb-4 bg-destructive/10 border border-destructive/40 text-destructive rounded-lg px-4 py-2 text-sm">{error}</div>
@@ -218,7 +218,7 @@ export default function MyDealsPage() {
 
       {asBuyer.length > 0 && (
         <section className="mb-8">
-          <h2 className="text-lg font-semibold text-foreground mb-3">Я — покупець</h2>
+          <h2 className="text-lg font-medium text-foreground mb-3">Я — покупець</h2>
           <div className="space-y-3">
             {asBuyer.map(d => <DealCard
               key={d.id} deal={d} role="buyer"
@@ -236,7 +236,7 @@ export default function MyDealsPage() {
 
       {asSeller.length > 0 && (
         <section>
-          <h2 className="text-lg font-semibold text-foreground mb-3">Я — продавець</h2>
+          <h2 className="text-lg font-medium text-foreground mb-3">Я — продавець</h2>
           <div className="space-y-3">
             {asSeller.map(d => <DealCard
               key={d.id} deal={d} role="seller"

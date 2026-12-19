@@ -28,7 +28,7 @@ export default function GuestPhoneReveal({ listingId, open, onOpen, onPhone }: {
 }) {
   if (!open) {
     return (
-      <Button type="button" size="lg" onClick={onOpen} className="w-full font-semibold">
+      <Button type="button" size="lg" onClick={onOpen} className="w-full font-medium">
         <Phone strokeWidth={ICON_STROKE} aria-hidden="true" />
         Показати телефон
       </Button>
@@ -77,7 +77,7 @@ function GuestCaptchaForm({ listingId, onPhone }: { listingId: number; onPhone: 
       )}
       <Captcha config={config?.captcha ?? null} onToken={captcha.setToken}
         resetKey={captcha.resetKey} onHoneypot={captcha.setWebsite} />
-      <Button type="button" size="lg" onClick={submit} disabled={!captcha.ready || loading} className="w-full font-semibold">
+      <Button type="button" size="lg" onClick={submit} disabled={!captcha.ready || loading} className="w-full font-medium">
         {loading ? 'Завантаження...' : 'Показати номер'}
       </Button>
       {(error || configError) && (

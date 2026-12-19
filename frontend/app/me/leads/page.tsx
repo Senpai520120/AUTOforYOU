@@ -33,7 +33,7 @@ export default function MyLeadsPage() {
     <div className="max-w-3xl mx-auto">
       <div className="flex items-center gap-3 mb-6">
         <Link href="/me" className="text-link hover:underline text-sm">← Кабінет</Link>
-        <h1 className="text-xl font-bold text-foreground">Мої заявки</h1>
+        <h1 className="text-xl font-medium text-foreground">Мої заявки</h1>
       </div>
 
       {failed ? (
@@ -43,7 +43,7 @@ export default function MyLeadsPage() {
       ) : !data || data.results.length === 0 ? (
         <div className="text-center py-16">
           <p className="text-muted-foreground text-lg mb-4">Заявок ще немає</p>
-          <Link href="/calculator" className="bg-primary text-primary-foreground px-6 py-2 rounded-xl font-semibold hover:bg-primary/90">
+          <Link href="/calculator" className="bg-primary text-primary-foreground px-6 py-2 rounded-xl font-medium hover:bg-primary/90">
             Порахувати вартість
           </Link>
         </div>
@@ -53,16 +53,16 @@ export default function MyLeadsPage() {
             <li key={lead.id} data-testid="lead-item" className="bg-card border border-border rounded-xl p-5">
               <div className="flex justify-between items-start gap-3">
                 <div>
-                  <p className="font-mono font-bold text-foreground">{lead.public_id}</p>
+                  <p className="font-mono font-medium text-foreground">{lead.public_id}</p>
                   <p className="text-xs text-muted-foreground">{new Date(lead.created_at).toLocaleString('uk-UA')}</p>
                   {lead.vehicle_label && <p className="text-sm text-foreground mt-1">{lead.vehicle_label}</p>}
                 </div>
-                <span className="text-xs bg-link/10 text-link px-2 py-1 rounded font-semibold">
+                <span className="text-xs bg-link/10 text-link px-2 py-1 rounded font-medium">
                   {leadStatusLabel(lead.status, lead.status_display)}
                 </span>
               </div>
               {(lead.total_usd || lead.total_uah) && (
-                <p className="font-bold text-foreground mt-2">
+                <p className="font-medium text-foreground mt-2">
                   {lead.total_usd ? formatUsd(lead.total_usd) : ''}
                   {lead.total_usd && lead.total_uah ? ' / ' : ''}
                   {lead.total_uah ? formatUah(lead.total_uah) : ''}

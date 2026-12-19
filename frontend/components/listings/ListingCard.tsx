@@ -22,7 +22,7 @@ export default function ListingCard({ listing, priority = false }: { listing: Li
 
   return (
     <Link href={`/listings/${listingSlug(listing)}`} className="block group focus:outline-none focus:ring-2 focus:ring-ring rounded-xl">
-      <article className="bg-card rounded-xl border border-border overflow-hidden hover:shadow-md hover:border-link/50 transition-all">
+      <article className="bg-card rounded-xl border border-border overflow-hidden hover:border-link/50 transition-colors">
         {/* Photo */}
         <div className="relative h-48 bg-muted">
           {imgSrc ? (
@@ -52,7 +52,7 @@ export default function ListingCard({ listing, priority = false }: { listing: Li
 
         {/* Info */}
         <div className="p-4">
-          <p className="font-bold text-foreground text-lg group-hover:text-link transition-colors truncate">
+          <p className="font-medium text-foreground text-lg group-hover:text-link transition-colors truncate">
             {v.year} {v.make} {v.model}
           </p>
           <p className="text-xs text-muted-foreground mt-0.5">
@@ -62,10 +62,10 @@ export default function ListingCard({ listing, priority = false }: { listing: Li
             <p className="text-xs text-foreground mt-1 truncate">Пошкодження: {v.damage_type}</p>
           )}
           <div className="mt-3 flex items-baseline gap-1">
-            <span className="text-2xl font-extrabold text-foreground">
+            <span className="text-2xl font-medium text-foreground">
               {Number(listing.price).toLocaleString('uk-UA')}
             </span>
-            <span className="text-sm font-semibold text-link">{listing.currency}</span>
+            <span className="text-sm font-medium text-link">{listing.currency}</span>
           </div>
         </div>
       </article>

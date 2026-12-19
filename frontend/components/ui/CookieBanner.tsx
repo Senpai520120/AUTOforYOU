@@ -118,7 +118,7 @@ export default function CookieBanner() {
           <Button
             type="button"
             onClick={() => choose('all')}
-            className="bg-accent font-semibold text-accent-foreground hover:bg-accent/90 focus-visible:ring-header-foreground"
+            className="bg-accent font-medium text-accent-foreground hover:bg-accent/90 focus-visible:ring-header-foreground"
           >
             Прийняти всі
           </Button>

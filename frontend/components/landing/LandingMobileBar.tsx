@@ -16,7 +16,7 @@ export default function LandingMobileBar() {
   return (
     <div data-testid="landing-mobile-bar"
       className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-card border-t border-border px-4 py-3 shadow-lg">
-      <Button type="button" onClick={open} size="lg" className="w-full font-bold">
+      <Button type="button" onClick={open} size="lg" className="w-full font-medium">
         Залишити заявку
       </Button>
     </div>

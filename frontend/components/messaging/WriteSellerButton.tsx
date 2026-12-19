@@ -64,7 +64,7 @@ export default function WriteSellerButton({ listingType, listingId, label }: Pro
   return (
     <>
       <Button type="button" variant="outline" onClick={handleOpen}
-        className="w-full border-primary font-semibold text-primary hover:bg-primary/5 hover:text-primary">
+        className="w-full border-primary font-medium text-primary hover:bg-primary/5 hover:text-primary">
         <MessageCircle strokeWidth={ICON_STROKE} aria-hidden="true" />
         {btnLabel}
       </Button>
@@ -93,7 +93,7 @@ export default function WriteSellerButton({ listingType, listingId, label }: Pro
               <Button type="button" variant="outline" onClick={closeModal} className="flex-1">
                 Скасувати
               </Button>
-              <Button type="button" onClick={handleSend} disabled={!text.trim() || loading} className="flex-1 font-semibold">
+              <Button type="button" onClick={handleSend} disabled={!text.trim() || loading} className="flex-1 font-medium">
                 {loading ? 'Надсилаю…' : 'Надіслати'}
               </Button>
             </div>

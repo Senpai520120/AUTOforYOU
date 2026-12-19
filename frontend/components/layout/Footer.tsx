@@ -30,7 +30,7 @@ export default async function Footer() {
       <div className="max-w-7xl mx-auto px-4 text-center text-sm">
         {/* Футер показується і на /ua — сторінці локальних оголошень, тому опис
             покриває обидва напрямки, а не тільки імпорт. */}
-        <p className="font-semibold text-footer-foreground mb-1">AUTOforYOU</p>
+        <p className="font-medium text-footer-foreground mb-1">AUTOforYOU</p>
         <p>Авто з аукціонів США під ключ{s?.c2c_enabled === true ? ` · ${CATALOG_LABEL}` : ''}</p>
         {requisites.length > 0 && (
           <ul className="mt-2 flex flex-wrap justify-center items-center text-xs text-footer-muted" data-testid="footer-requisites">

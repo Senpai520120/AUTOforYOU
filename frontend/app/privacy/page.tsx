@@ -13,7 +13,7 @@ export const metadata: Metadata = buildMetadata({
   path: '/privacy',
 });
 
-const H2 = 'text-xl font-semibold text-foreground mb-2';
+const H2 = 'text-xl font-medium text-foreground mb-2';
 const UL = 'list-disc list-inside space-y-1 ml-4';
 
 export default async function PrivacyPage() {

@@ -87,7 +87,7 @@ export default function Modal({
       >
         {showClose ? (
           <div className="flex items-start justify-between gap-3 mb-3">
-            <h2 id={titleId} className="text-lg font-bold text-foreground">{title}</h2>
+            <h2 id={titleId} className="text-lg font-medium text-foreground">{title}</h2>
             <button
               type="button"
               onClick={onClose}
@@ -98,7 +98,7 @@ export default function Modal({
             </button>
           </div>
         ) : (
-          <h2 id={titleId} className="text-lg font-bold text-foreground mb-3">{title}</h2>
+          <h2 id={titleId} className="text-lg font-medium text-foreground mb-3">{title}</h2>
         )}
         {children}
       </div>

@@ -58,7 +58,7 @@ export default async function LandingPage({ params }: Params) {
   if (result.status === 'error') {
     return (
       <div className="max-w-3xl mx-auto px-4 py-10" data-testid="landing-error">
-        <h1 className="text-2xl font-bold text-foreground mb-6">{LANDING_INDEX_LABEL}</h1>
+        <h1 className="text-2xl font-medium text-foreground mb-6">{LANDING_INDEX_LABEL}</h1>
         <ErrorState error={null} />
       </div>
     );
@@ -79,7 +79,7 @@ export default async function LandingPage({ params }: Params) {
       <JsonLd data={[breadcrumbLd(crumbs), faqLd(faq), landingCarLd(p)].filter((d) => d !== null)} />
       <Breadcrumbs crumbs={crumbs} />
       <header>
-        <h1 className="text-balance text-2xl md:text-4xl font-extrabold tracking-tight text-foreground" data-testid="landing-h1">{p.h1}</h1>
+        <h1 className="text-balance text-2xl md:text-4xl font-medium text-foreground" data-testid="landing-h1">{p.h1}</h1>
         {p.intro && <p className="mt-3 text-lg text-muted-foreground whitespace-pre-line">{p.intro}</p>}
       </header>
 

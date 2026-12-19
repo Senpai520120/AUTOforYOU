@@ -111,7 +111,7 @@ function focusFirstInvalid(errors: Record<string, string>) {
 
 // Нативний <select>: e2e та мобільні браузери працюють з ним краще, ніж з Radix-списком; вигляд — як у shadcn Input.
 const selectCls = 'min-h-11 w-full rounded-md border border-input bg-card px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive';
-const labelCls = 'mb-1.5 text-sm font-semibold text-foreground';
+const labelCls = 'mb-1.5 text-sm font-medium text-foreground';
 const hintCls = 'text-xs text-muted-foreground mt-1.5';
 
 function FieldError({ name, errors }: { name: string; errors: Record<string, string> }) {
@@ -262,7 +262,7 @@ function CalculatorForm({ data }: { data: CalcRatesResponse }) {
           </div>
         </details>
 
-        <Button type="submit" size="lg" disabled={loading} className="w-full text-base font-bold">
+        <Button type="submit" size="lg" disabled={loading} className="w-full text-base font-medium">
           {loading ? 'Розраховую...' : 'Розрахувати'}
         </Button>
 
@@ -341,7 +341,7 @@ export default function CalculatorPage() {
   useEffect(() => { trackCalculatorVisitOnce(); }, []);
   return (
     <div className="max-w-3xl mx-auto">
-      <h1 className="text-balance text-2xl md:text-3xl font-extrabold tracking-tight text-foreground mb-2">Калькулятор вартості «під ключ»</h1>
+      <h1 className="text-balance text-2xl md:text-3xl font-medium text-foreground mb-2">Калькулятор вартості «під ключ»</h1>
       <Suspense fallback={<FormSkeleton />}>
         <CalculatorLoader />
       </Suspense>

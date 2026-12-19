@@ -74,7 +74,7 @@ export default function MyPaymentsPage() {
 
   return (
     <div className="max-w-3xl mx-auto">
-      <h1 className="text-xl font-bold text-foreground mb-4">Платежі</h1>
+      <h1 className="text-xl font-medium text-foreground mb-4">Платежі</h1>
       {fetching && !data && !loadError && <LoadingState />}
       {loadError != null && <ErrorState error={loadError} onRetry={retry} />}
       {!loadError && enabled === false && (
@@ -112,7 +112,7 @@ export default function MyPaymentsPage() {
                     </td>
                     <td data-label="Сума" className={`${CELL} whitespace-nowrap`}>{formatAmount(p.amount, p.currency)}</td>
                     <td data-label="Статус" className={CELL}>
-                      <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${STATUS_CLASS[p.status] ?? ''}`}>
+                      <span className={`text-xs px-2 py-0.5 rounded-sm font-medium ${STATUS_CLASS[p.status] ?? ''}`}>
                         {p.status_label}
                       </span>
                     </td>

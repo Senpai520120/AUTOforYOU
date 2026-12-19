@@ -71,10 +71,10 @@ export default function TrustedShopsPage() {
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-3">
           <Link href="/me" className="text-link hover:underline text-sm">← Кабінет</Link>
-          <h1 className="text-xl font-bold text-foreground">Мої партнери</h1>
+          <h1 className="text-xl font-medium text-foreground">Мої партнери</h1>
         </div>
         <button onClick={() => setShowForm(v => !v)}
-          className="bg-primary text-primary-foreground px-4 py-2 rounded-lg text-sm font-semibold hover:bg-primary/90">
+          className="bg-primary text-primary-foreground px-4 py-2 rounded-lg text-sm font-medium hover:bg-primary/90">
           + Додати
         </button>
       </div>
@@ -83,7 +83,7 @@ export default function TrustedShopsPage() {
 
       {showForm && (
         <form onSubmit={create} className="bg-card border border-link/40 rounded-xl p-5 mb-5 space-y-3">
-          <h2 className="font-semibold text-foreground">Новий партнер</h2>
+          <h2 className="font-medium text-foreground">Новий партнер</h2>
           <input required aria-label="Назва" placeholder="Назва" className="w-full border border-input rounded px-3 py-2 text-sm"
             value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
           <div className="grid grid-cols-2 gap-3">
@@ -100,7 +100,7 @@ export default function TrustedShopsPage() {
             value={form.contacts} onChange={e => setForm(f => ({ ...f, contacts: e.target.value }))} />
           <textarea aria-label="Нотатки" placeholder="Нотатки" className="w-full border border-input rounded px-3 py-2 text-sm"
             value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} />
-          <button type="submit" disabled={saving} className="disabled:opacity-50 bg-accent hover:bg-accent/90 text-accent-foreground font-bold px-6 py-2 rounded-lg text-sm">
+          <button type="submit" disabled={saving} className="disabled:opacity-50 bg-accent hover:bg-accent/90 text-accent-foreground font-medium px-6 py-2 rounded-lg text-sm">
             Зберегти
           </button>
         </form>
@@ -115,7 +115,7 @@ export default function TrustedShopsPage() {
           {shops.map(s => (
             <div key={s.id} className="bg-card border border-border rounded-xl p-4 flex justify-between items-start">
               <div>
-                <p className="font-semibold text-foreground">{s.name}</p>
+                <p className="font-medium text-foreground">{s.name}</p>
                 <p className="text-xs text-muted-foreground">{TYPE_LABELS[s.type]} · {'★'.repeat(s.rating)}</p>
                 {s.contacts && <p className="text-sm text-muted-foreground mt-1">{s.contacts}</p>}
                 {s.notes && <p className="text-xs text-muted-foreground mt-0.5">{s.notes}</p>}

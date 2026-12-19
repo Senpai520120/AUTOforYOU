@@ -21,7 +21,7 @@ export default async function CookiesPage() {
   return (
     <LegalPage title="Політика щодо файлів cookie та сховища браузера" settings={s}>
         <section>
-          <h2 className="text-xl font-semibold text-foreground mb-2">1. Що ми використовуємо</h2>
+          <h2 className="text-xl font-medium text-foreground mb-2">1. Що ми використовуємо</h2>
           <p>
             Для входу в акаунт сайт використовує <strong>файли cookie</strong> з позначкою 
             <strong>HttpOnly</strong>: їх читає лише наш сервер, скрипти на сторінці доступу до них
@@ -32,9 +32,9 @@ export default async function CookiesPage() {
         </section>
 
         <section>
-          <h2 className="text-xl font-semibold text-foreground mb-2">2. Дані у сховищі браузера</h2>
+          <h2 className="text-xl font-medium text-foreground mb-2">2. Дані у сховищі браузера</h2>
 
-          <h3 className="font-semibold text-foreground mt-4 mb-1">
+          <h3 className="font-medium text-foreground mt-4 mb-1">
             Необхідні для роботи сайту (згода не потрібна)
           </h3>
           <div className="overflow-x-auto">
@@ -86,7 +86,7 @@ export default async function CookiesPage() {
             видаляються під час виходу з акаунта, а сесія скасовується на сервері.
           </p>
 
-          <h3 className="font-semibold text-foreground mt-6 mb-1">
+          <h3 className="font-medium text-foreground mt-6 mb-1">
             Cookie адміністративної панелі
           </h3>
           <div className="overflow-x-auto">
@@ -112,7 +112,7 @@ export default async function CookiesPage() {
             <span className="font-mono">/admin</span> і не стосується звичайних користувачів сайту.
           </p>
 
-          <h3 className="font-semibold text-foreground mt-6 mb-1">
+          <h3 className="font-medium text-foreground mt-6 mb-1">
             Аналітичні та рекламні (потребують згоди)
           </h3>
           {ga4 ? (
@@ -161,7 +161,7 @@ export default async function CookiesPage() {
         </section>
 
         <section>
-          <h2 className="text-xl font-semibold text-foreground mb-2">3. Сторонні сервіси</h2>
+          <h2 className="text-xl font-medium text-foreground mb-2">3. Сторонні сервіси</h2>
           <p>Сайт звертається до зовнішніх сервісів лише в таких випадках:</p>
           <ul className="list-disc list-inside space-y-1 ml-4">
             <li>
@@ -180,7 +180,7 @@ export default async function CookiesPage() {
         </section>
 
         <section>
-          <h2 className="text-xl font-semibold text-foreground mb-2">4. Ваш вибір</h2>
+          <h2 className="text-xl font-medium text-foreground mb-2">4. Ваш вибір</h2>
           <p className="mb-4">
             Ви можете змінити або відкликати згоду будь-коли. Вимкнення необхідних даних
             неможливе — без них не працює вхід в акаунт.
@@ -192,7 +192,7 @@ export default async function CookiesPage() {
         </section>
 
         <section>
-          <h2 className="text-xl font-semibold text-foreground mb-2">5. Зміни</h2>
+          <h2 className="text-xl font-medium text-foreground mb-2">5. Зміни</h2>
           <p>
             Ця Політика може оновлюватися. Актуальна версія завжди доступна на цій сторінці.
             Дивіться також{' '}

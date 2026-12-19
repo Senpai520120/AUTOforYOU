@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Manrope } from 'next/font/google';
+import { IBM_Plex_Sans } from 'next/font/google';
 import './globals.css';
 import { AuthProvider } from '@/lib/auth-context';
 import Header from '@/components/layout/Header';
@@ -13,11 +13,12 @@ import { getC2CFlags } from '@/lib/c2c';
 import { hasLandings } from '@/lib/landings';
 import { SITE_URL } from '@/lib/config';
 
-// Manrope (OFL): змінний шрифт, кирилиця; next/font сам підбирає fallback з size-adjust (без CLS).
-const manrope = Manrope({
-  subsets: ['latin', 'cyrillic'],
+// IBM Plex Sans (OFL): variable font with full Cyrillic (incl. Ukrainian ґ є і ї) and tabular figures.
+// next/font picks a size-adjusted fallback, so swapping does not shift layout.
+const plexSans = IBM_Plex_Sans({
+  subsets: ['latin', 'cyrillic', 'cyrillic-ext'],
   display: 'swap',
-  variable: '--font-manrope',
+  variable: '--font-plex-sans',
 });
 
 // Шапка/меню залежать від прапорців C2C (задача 6.7): рендер на кожен запит,
@@ -48,7 +49,7 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const [c2c, landings] = await Promise.all([getC2CFlags(), hasLandings()]);
   return (
-    <html lang="uk" className={`${manrope.variable} h-full`}>
+    <html lang="uk" className={`${plexSans.variable} h-full`}>
       <body className="min-h-full flex flex-col bg-background text-foreground antialiased">
         <AuthProvider>
           <C2CProvider flags={c2c}>

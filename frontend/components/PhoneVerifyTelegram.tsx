@@ -50,24 +50,24 @@ export default function PhoneVerifyTelegram({ onCheck }: { onCheck: () => Promis
 
   return (
     <section aria-labelledby="phone-verify-title" className="max-w-xl rounded-xl border border-warning bg-warning/15 p-5 space-y-3">
-      <h2 id="phone-verify-title" className="text-lg font-semibold text-foreground">Підтвердіть телефон</h2>
+      <h2 id="phone-verify-title" className="text-lg font-medium text-foreground">Підтвердіть телефон</h2>
       <p className="text-sm text-foreground">
         Подавати оголошення можуть лише користувачі з підтвердженим телефоном — це захищає покупців від шахраїв.
         Відкрийте нашого бота в Telegram і натисніть «Поділитися контактом».
       </p>
       {!link ? (
         <button type="button" onClick={getLink} disabled={busy}
-          className="rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-60">
+          className="rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-60">
           Підтвердити через Telegram
         </button>
       ) : (
         <div className="flex flex-wrap gap-2">
           <a href={link} target="_blank" rel="noopener noreferrer"
-            className="rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90">
+            className="rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90">
             Відкрити бота в Telegram
           </a>
           <button type="button" onClick={check} disabled={busy}
-            className="rounded-lg border border-input bg-card px-4 py-2.5 text-sm font-semibold text-foreground hover:bg-muted disabled:opacity-60">
+            className="rounded-lg border border-input bg-card px-4 py-2.5 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-60">
             Я поділився контактом — перевірити
           </button>
         </div>
