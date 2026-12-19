@@ -1,6 +1,8 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, {
+  createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore,
+} from 'react';
 import { User } from './types';
 import { useRouter } from 'next/navigation';
 import { ApiError, AUTH_EXPIRED_EVENT, AUTH_REFRESHED_EVENT, apiGet, apiPost } from '@/api/client';
@@ -30,7 +32,7 @@ interface AuthCtx {
   loading: boolean;
 }
 
-const AuthContext = createContext<AuthCtx | null>(null);
+const AuthContext = createContext<AuthActions | null>(null);
 
 const PROFILE_PATH = '/api/v1/auth/profile/';
 
@@ -51,9 +53,51 @@ function purgeLegacyTokens() {
  * Сесія — httpOnly-cookie (задача 1.4): стан входу дізнаємось лише з відповіді
  * GET /auth/profile/. 200 → user, 401 (після спроби refresh у api/client) → гість.
  */
+interface AuthState {
+  user: User | null;
+  loading: boolean;
+}
+
+/** What the server renders and what hydration starts from: nobody known yet. */
+const SERVER_STATE: AuthState = { user: null, loading: true };
+const getServerState = () => SERVER_STATE;
+
+/**
+ * Sign-in state lives in a small store, not in the context value.
+ *
+ * Why: React streams a large Suspense boundary (the /register form, a route with loading.tsx) after
+ * the shell and reveals it a little later. If a context ABOVE such a boundary changes before the
+ * boundary hydrates, React drops the server HTML and renders the boundary on the client; the queued
+ * server copy is then revealed too, and the page holds the content twice (one copy hidden).
+ * The auth check finishes right after mount, so a changing context value hit exactly that window.
+ * With a store the context value never changes: only mounted subscribers re-render, and a boundary
+ * that is still dehydrated hydrates normally from SERVER_STATE.
+ */
+function createAuthStore() {
+  let state = SERVER_STATE;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => state,
+    set(patch: Partial<AuthState>) {
+      state = { ...state, ...patch };
+      listeners.forEach((l) => l());
+    },
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+  };
+}
+type AuthStore = ReturnType<typeof createAuthStore>;
+
+interface AuthActions extends Omit<AuthCtx, 'user' | 'loading'> {
+  store: AuthStore;
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [store] = useState(createAuthStore);
+  const setUser = useCallback((user: User | null) => store.set({ user }), [store]);
+  const setLoading = useCallback((loading: boolean) => store.set({ loading }), [store]);
 
   const fetchProfile = useCallback(async () => {
     try {
@@ -62,14 +106,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (err instanceof ApiError && err.status === 401) setUser(null);
       // Бекенд недоступний — стан не чіпаємо, щоб не «виходити» через збій мережі.
     }
-  }, []);
+  }, [setUser]);
 
   useEffect(() => {
     purgeLegacyTokens();
     // Без мітки сесії гість: profile дав би лише 401 (і запит під анонімний ліміт).
     const init = hasSessionHint() ? fetchProfile() : Promise.resolve();
     void init.finally(() => setLoading(false));
-  }, [fetchProfile]);
+  }, [fetchProfile, setLoading]);
 
   const router = useRouter();
   useEffect(() => {
@@ -83,7 +127,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired);
       window.removeEventListener(AUTH_REFRESHED_EVENT, onRefreshed);
     };
-  }, [router]);
+  }, [router, setUser]);
 
   const login = useCallback(async (email: string, password: string, captcha?: LoginCaptcha) => {
     try {
@@ -147,17 +191,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await apiPost('/api/v1/auth/token/logout-all/'); // помилка йде до викликача: cookie лишилися
     setUser(null);
     window.location.assign('/login');
-  }, []);
+  }, [setUser]);
 
-  return (
-    <AuthContext.Provider value={{ user, login, logout, logoutAll, refreshUser: fetchProfile, loading }}>
-      {children}
-    </AuthContext.Provider>
+  // Stable for the provider's lifetime: changing it would reach dehydrated boundaries (see createAuthStore).
+  const actions = useMemo<AuthActions>(
+    () => ({ store, login, logout, logoutAll, refreshUser: fetchProfile }),
+    [store, login, logout, logoutAll, fetchProfile],
   );
+
+  return <AuthContext.Provider value={actions}>{children}</AuthContext.Provider>;
 }
 
-export function useAuth() {
+export function useAuth(): AuthCtx {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error('useAuth must be inside AuthProvider');
-  return ctx;
+  const state = useSyncExternalStore(ctx.store.subscribe, ctx.store.get, getServerState);
+  return useMemo(() => {
+    const { login, logout, logoutAll, refreshUser } = ctx;
+    return { login, logout, logoutAll, refreshUser, ...state };
+  }, [ctx, state]);
 }
