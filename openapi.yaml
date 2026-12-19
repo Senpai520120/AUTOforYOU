@@ -2733,6 +2733,41 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedVehicleList'
           description: ''
+  /api/v1/vehicles/recalls/:
+    get:
+      operationId: v1_vehicles_recalls_retrieve
+      description: |-
+        Кампанії відкликання NHTSA за маркою, моделлю та роком (без VIN і без персональних даних).
+
+        Відповідь стосується моделі, а не конкретного авто. Якщо NHTSA недоступний або режим `NHTSA_RECALLS_MODE=off` - `200` з порожнім списком (блок на сайті ховається). Успішна відповідь кешується на добу.
+      summary: Відкликання моделі у США (NHTSA)
+      parameters:
+      - in: query
+        name: make
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: model
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: year
+        schema:
+          type: integer
+        required: true
+      tags:
+      - vehicles
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          description: '`count` і `results`: campaign, component, summary, report_date, url'
+        '400':
+          description: Не вказано або некоректно вказано make/model/year
   /api/v1/vehicles/{id}/:
     get:
       operationId: v1_vehicles_retrieve

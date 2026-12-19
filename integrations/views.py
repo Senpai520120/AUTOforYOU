@@ -23,7 +23,7 @@ from .providers import (
     get_vin_provider,
 )
 from .serializers import LotImportRequestSerializer
-from .services import decode_vin
+from .services import decode_vin, get_recalls
 from .validators import VIN_ERROR_MESSAGE, is_valid_vin, normalize_vin
 
 logger = logging.getLogger(__name__)
@@ -125,6 +125,47 @@ class VinDecodeView(APIView):
     def get(self, request, vin: str):
         payload, http_status = decode_vin(normalize_vin(vin))
         return Response(payload, status=http_status)
+
+
+RECALLS_MAKE_MODEL_MAX = 64
+RECALLS_YEAR_MIN, RECALLS_YEAR_MAX = 1950, 2100
+
+
+@extend_schema(
+    tags=['vehicles'],
+    summary='Відкликання моделі у США (NHTSA)',
+    description=(
+        'Кампанії відкликання NHTSA за маркою, моделлю та роком (без VIN і без персональних даних).\n\n'
+        'Відповідь стосується моделі, а не конкретного авто. Якщо NHTSA недоступний або режим '
+        '`NHTSA_RECALLS_MODE=off` - `200` з порожнім списком (блок на сайті ховається). '
+        'Успішна відповідь кешується на добу.'
+    ),
+    parameters=[
+        OpenApiParameter('make', OpenApiTypes.STR, location=OpenApiParameter.QUERY, required=True),
+        OpenApiParameter('model', OpenApiTypes.STR, location=OpenApiParameter.QUERY, required=True),
+        OpenApiParameter('year', OpenApiTypes.INT, location=OpenApiParameter.QUERY, required=True),
+    ],
+    responses={
+        200: OpenApiResponse(description='`count` і `results`: campaign, component, summary, report_date, url'),
+        400: OpenApiResponse(description='Не вказано або некоректно вказано make/model/year'),
+    },
+)
+class RecallsView(APIView):
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'expensive'
+
+    def get(self, request):
+        make = ' '.join(request.query_params.get('make', '').split())
+        model = ' '.join(request.query_params.get('model', '').split())
+        try:
+            year = int(request.query_params.get('year', ''))
+        except ValueError:
+            year = 0
+        if (not make or not model or len(make) > RECALLS_MAKE_MODEL_MAX or len(model) > RECALLS_MAKE_MODEL_MAX
+                or not RECALLS_YEAR_MIN <= year <= RECALLS_YEAR_MAX):
+            return Response({'error': 'invalid_params'}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(get_recalls(make, model, year))
 
 
 @extend_schema(

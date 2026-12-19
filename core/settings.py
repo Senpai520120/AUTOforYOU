@@ -574,6 +574,7 @@ CLOUDFLARE_ANALYTICS_TOKEN = os.environ.get('CLOUDFLARE_ANALYTICS_TOKEN', '').st
 # иначе off («не налаштовано»). Недопустимое значение -> ошибка manage.py check (integrations.E001).
 NBU_MODE = os.environ.get('NBU_MODE', '').strip().lower() or 'auto'
 VIN_DECODE_MODE = os.environ.get('VIN_DECODE_MODE', '').strip().lower() or 'auto'
+NHTSA_RECALLS_MODE = os.environ.get('NHTSA_RECALLS_MODE', '').strip().lower() or 'auto'
 # VIN-отчёт и Opendatabot заморожены (3.2a): по умолчанию off.
 VIN_REPORT_MODE = os.environ.get('VIN_REPORT_MODE', '').strip().lower() or 'off'
 OPENDATABOT_MODE = os.environ.get('OPENDATABOT_MODE', '').strip().lower() or 'off'
@@ -907,7 +908,7 @@ if _TESTING:
     APIFY_TOKEN = ''
     CARVERTICAL_API_KEY = ''
     NBU_MODE = VIN_DECODE_MODE = VIN_REPORT_MODE = OPENDATABOT_MODE = 'auto'
-    LOTS_MODE = LIQPAY_MODE = TELEGRAM_MODE = 'auto'
+    LOTS_MODE = LIQPAY_MODE = TELEGRAM_MODE = NHTSA_RECALLS_MODE = 'auto'
     # Почта в тестах: locmem-бекенд + явный real (auto при не-SMTP бекенде = «не налаштовано»).
     EMAIL_MODE = 'real'
     DEFAULT_FROM_EMAIL = 'noreply@afy-mail.test'
