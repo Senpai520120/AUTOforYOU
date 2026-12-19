@@ -36,7 +36,11 @@ test.describe('Шапка сайту', () => {
     // 2.8: каталог лотів заморожено (LOTS_ENABLED=false), посилання в шапці немає.
     await expect(nav.getByRole('link', { name: 'Пригін/аукціон' })).toHaveCount(0);
     await expect(nav.getByRole('link', { name: 'Каталог Україна' })).toHaveAttribute('href', '/ua');
-    await expect(nav.getByRole('link', { name: 'Калькулятор' })).toHaveAttribute('href', '/calculator');
+    // One calculator action per view: on the home page it is the hero button, the header has none.
+    await expect(nav.locator('a[href="/calculator"]')).toHaveCount(0);
+    await page.goto('/ua');
+    await expect(nav.locator('a[href="/calculator"]')).toHaveCount(1);
+    await expect(nav.getByRole('link', { name: 'Порахувати' })).toHaveAttribute('href', '/calculator');
   });
 
   test('гостю показані вхід і реєстрація', async ({ page }) => {

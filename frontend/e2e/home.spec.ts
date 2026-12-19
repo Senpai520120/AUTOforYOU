@@ -24,6 +24,10 @@ test.describe('Головна сторінка @smoke', () => {
 
   test('10.18: головна кнопка шапки — «Порахувати» → /calculator, «Реєстрація» — звичайне посилання', async ({ page }) => {
     const header = page.getByRole('banner');
+    // One calculator action per view: on the home page it is the hero button only.
+    await expect(header.getByTestId('header-primary-cta')).toHaveCount(0);
+    await expect(page.getByRole('main').locator('a[href="/calculator"]')).toHaveCount(1);
+    await page.goto('/login');
     const cta = header.getByTestId('header-primary-cta');
     await expect(cta).toHaveText('Порахувати');
     await expect(cta).toHaveAttribute('href', '/calculator');

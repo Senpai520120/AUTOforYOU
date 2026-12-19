@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Calculator, ClipboardList, MapPin, Ship, type LucideIcon } from 'lucide-react';
+import { ClipboardList, MapPin, Ship, type LucideIcon } from 'lucide-react';
 import { ICON_STROKE } from '@/lib/utils';
 import type { NavLink } from '@/components/layout/MobileNav';
 
@@ -9,7 +9,6 @@ import type { NavLink } from '@/components/layout/MobileNav';
 const ICONS: Record<string, LucideIcon> = {
   '/ua': MapPin,
   '/prigon': Ship,
-  '/calculator': Calculator,
   '/broker/leads': ClipboardList,
 };
 

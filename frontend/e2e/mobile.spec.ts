@@ -105,18 +105,20 @@ test.describe('Мобільний smoke @mobile', () => {
     await expect(page).toHaveURL(/\/login/);
   });
 
-  test('08-Q4: бургер → «Калькулятор» веде на сторінку, меню закривається', async ({ page }) => {
+  test('08-Q4: бургер → «Каталог Україна» веде на сторінку, меню закривається', async ({ page }) => {
+    test.skip(!flags.c2c_enabled, 'C2C вимкнено: пункту каталогу немає');
     await page.goto('/');
     const menu = await openMenu(page);
-    await menu.getByRole('link', { name: 'Калькулятор' }).click();
-    await expect(page).toHaveURL(/\/calculator$/);
+    await menu.getByRole('link', { name: 'Каталог Україна' }).click();
+    await expect(page).toHaveURL(/\/ua$/);
     await expect(page.getByRole('button', { name: 'Меню' })).toHaveAttribute('aria-expanded', 'false');
   });
 
   test('08-Q4: пункт «Каталог Україна» у бургері залежить від прапорця C2C', async ({ page }) => {
     await page.goto('/');
     const menu = await openMenu(page);
-    await expect(menu.getByRole('link', { name: 'Калькулятор' })).toBeVisible();
+    // The calculator is the header's primary button, not a duplicate menu item.
+    await expect(menu.getByRole('link', { name: 'Калькулятор' })).toHaveCount(0);
     await expect(menu.getByRole('link', { name: 'Каталог Україна' })).toHaveCount(flags.c2c_enabled ? 1 : 0);
     await expect(menu.getByRole('link', { name: 'Увійти' })).toBeVisible();
     await expect(menu.getByRole('link', { name: 'Реєстрація' })).toBeVisible();
@@ -140,7 +142,7 @@ test.describe('Мобільний smoke @mobile', () => {
   });
 
   test('10.18: головна кнопка шапки «Порахувати» поміщається на 375px і веде на /calculator', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/login'); // on the home page the hero carries this action instead
     const cta = page.getByTestId('header-primary-cta');
     await expect(cta).toBeVisible();
     const box = await cta.boundingBox();

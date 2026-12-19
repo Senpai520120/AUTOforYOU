@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { useCallback, useEffect, useState } from 'react';
 import { getUnreadCount as getMsgUnread } from '@/api/messages';
@@ -7,7 +8,7 @@ import { getUnreadCount as getNotifUnread } from '@/api/notifications';
 import { useVisibleInterval } from '@/lib/useVisibleInterval';
 import { useC2C } from '@/components/c2c/C2CProvider';
 import { PRIMARY_CTA_LABEL } from '@/lib/labels';
-import { Bell, MessageSquare } from 'lucide-react';
+import { Bell, CircleUser, MessageSquare } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
 import { ICON_STROKE } from '@/lib/utils';
 import MobileNav, { getNavLinks } from '@/components/layout/MobileNav';
@@ -16,6 +17,9 @@ import IconNav from '@/components/layout/IconNav';
 export default function Header({ hasLandings = false }: { hasLandings?: boolean }) {
   const { user, logout } = useAuth();
   const c2c = useC2C();
+  // One calculator action per view: the home hero has its own, and /calculator is the action itself.
+  const pathname = usePathname();
+  const showPrimaryCta = pathname !== '/' && pathname !== '/calculator';
   // Переписка закрита (C2C вимкнено або «засів») — іконки й опитування messages/unread-count немає.
   const chatOpen = c2c.social;
   const [msgUnread, setMsgUnread] = useState(0);
@@ -49,13 +53,13 @@ export default function Header({ hasLandings = false }: { hasLandings?: boolean 
         <IconNav links={navLinks} />
 
         <div className="flex items-center gap-3 text-sm min-w-0">
-          <Button
+          {showPrimaryCta && <Button
             asChild
             size="sm"
             className="min-h-11 bg-accent text-accent-foreground hover:bg-accent/90 focus-visible:ring-header-foreground text-xs font-medium shrink-0"
           >
             <Link href="/calculator" data-testid="header-primary-cta">{PRIMARY_CTA_LABEL}</Link>
-          </Button>
+          </Button>}
           {user ? (
             <>
               {/* Notifications bell */}
@@ -76,8 +80,10 @@ export default function Header({ hasLandings = false }: { hasLandings?: boolean 
                   </span>
                 )}
               </Link>}
-              <Link href="/me" className="hover:text-accent transition-colors hidden sm:inline-flex items-center min-h-11 truncate min-w-0 max-w-[16rem]">
-                {user.email.split('@')[0]}
+              {/* Named by where it leads, with the account as a hint: a bare login looked like plain text. */}
+              <Link href="/me" title={user.email} className="hover:text-accent transition-colors hidden sm:inline-flex items-center gap-1.5 min-h-11 min-w-0">
+                <CircleUser className="size-5 shrink-0" strokeWidth={ICON_STROKE} aria-hidden="true" />
+                Кабінет
               </Link>
               <Button
                 variant="ghost"

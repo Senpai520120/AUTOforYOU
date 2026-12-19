@@ -17,7 +17,7 @@ test.describe('Навігація в шапці', () => {
   });
 
   test('підпис виїжджає з кружка при наведенні миші', async ({ page }) => {
-    const link = page.getByRole('navigation', { name: 'Розділи сайту' }).getByRole('link', { name: 'Калькулятор' });
+    const link = page.getByRole('navigation', { name: 'Розділи сайту' }).getByRole('link', { name: 'Каталог Україна' });
     // The label is the accessible name even while it is collapsed.
     await expect(link).toBeVisible();
     await expect.poll(() => labelWidth(link)).toBeLessThan(2);
@@ -42,8 +42,8 @@ test.describe('Навігація в шапці', () => {
   });
 
   test('поточний розділ показує підпис без наведення', async ({ page }) => {
-    await page.goto('/calculator');
-    const link = page.getByRole('navigation', { name: 'Розділи сайту' }).getByRole('link', { name: 'Калькулятор' });
+    await page.goto('/ua');
+    const link = page.getByRole('navigation', { name: 'Розділи сайту' }).getByRole('link', { name: 'Каталог Україна' });
     await expect(link).toHaveAttribute('aria-current', 'page');
     await expect.poll(() => labelWidth(link)).toBeGreaterThan(40);
   });

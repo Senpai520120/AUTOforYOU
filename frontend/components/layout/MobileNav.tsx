@@ -29,7 +29,7 @@ export function getNavLinks(user: NavUser | null, c2c: Pick<C2CFlags, 'enabled'>
   if (c2c.enabled) links.push({ href: '/ua', label: CATALOG_LABEL, className: 'text-accent' });
   // /prigon — лише коли є опубліковані сторінки: без 404 і порожнього індексу.
   if (hasLandings) links.push({ href: '/prigon', label: LANDING_INDEX_LABEL });
-  links.push({ href: '/calculator', label: 'Калькулятор' });
+  // The calculator is the header's primary button (PRIMARY_CTA_LABEL), not a second link to the same page.
   // role приходить із сервера й клієнтом не змінюється; реальний доступ перевіряє API (403).
   if (user && (user.role === 'broker' || user.is_admin_role)) links.push({ href: '/broker/leads', label: 'Заявки' });
   return links;
