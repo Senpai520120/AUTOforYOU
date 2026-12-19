@@ -123,6 +123,10 @@
   /* Two weights only (400/500): hierarchy comes from size, not from bold. */
   b, strong, th { font-weight: 500; }
 
+  /* Tailwind v4 resets buttons to the default arrow; a hand says "this does something". */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) { cursor: pointer; }
+
   h1, h2, h3 { text-wrap: balance; }
   p, li { text-wrap: pretty; }
 

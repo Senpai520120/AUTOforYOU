@@ -90,7 +90,8 @@ export default async function UaCatalogPage({
               <Suspense>
                 <SaveSearchButton />
               </Suspense>
-              <Button asChild className="bg-accent font-medium text-accent-foreground hover:bg-accent/90">
+              {/* Secondary on a buyer's page: the lime fill stays for the header's one primary action. */}
+              <Button asChild variant="outline" className="font-medium">
                 <Link href="/local/new">
                   <Plus strokeWidth={ICON_STROKE} aria-hidden="true" />
                   Подати оголошення
