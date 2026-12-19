@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { BadgeCheck, Check, Handshake, MapPin, PenLine, Ship, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Check, Handshake, MapPin, PenLine, Ship, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { CATALOG_LABEL } from '@/lib/labels';
 import { getC2CFlags } from '@/lib/c2c';
 import { getDemoStatus } from '@/lib/site-config';
@@ -67,13 +67,15 @@ const HERO_ESTIMATES = 4;
 
 const H2 = 'mb-6 text-2xl font-medium text-foreground';
 const DIRECTION_LINK =
-  'group flex h-full flex-col gap-2 rounded-xl border border-border bg-card p-6 transition-colors hover:border-foreground/40';
+  'group flex h-full flex-col gap-2 rounded-xl border border-border bg-card p-6 transition-colors hover:border-foreground/40 hover:bg-muted/40';
 
 function DirectionTitle({ icon: Icon, children, hover = true }: { icon: LucideIcon; children: React.ReactNode; hover?: boolean }) {
   return (
     <h3 className={`flex items-center gap-2 text-lg font-medium text-card-foreground ${hover ? 'transition-colors group-hover:text-link' : ''}`}>
       <Icon className="size-[18px] shrink-0 text-muted-foreground" strokeWidth={ICON_STROKE} aria-hidden="true" />
       {children}
+      {/* The whole card is a link: an always-visible arrow says so without hovering (touch screens). */}
+      {hover && <ArrowRight className="ml-auto size-[18px] shrink-0 text-muted-foreground transition-colors group-hover:text-link" strokeWidth={ICON_STROKE} aria-hidden="true" />}
     </h3>
   );
 }
@@ -116,10 +118,9 @@ export default async function Home() {
   const estimates = (landings ?? []).slice(0, HERO_ESTIMATES);
   // The calculator already has the hero button and the header button: the import card leads to the models or the process instead.
   const importHref = landings?.length ? '/prigon' : '/how-it-works';
-  const dealersOpen = settings?.dealers_enabled === true;
-  const b2bOpen = settings?.b2b_enabled === true;
+  // Dealer applications are a frozen module (2.8, core/tests_module_flags.py): partners get the contact only.
   const partnerEmail = supportContact(settings);
-  const showPartners = dealersOpen || !!partnerEmail;
+  const showPartners = !!partnerEmail;
   const directions = 2 + (c2c.enabled && c2c.postingEnabled ? 1 : 0);
 
   return (
@@ -134,15 +135,11 @@ export default async function Home() {
           <p className="mt-6 max-w-[36rem] text-lg text-muted-foreground">
             Повна вартість авто з аукціонів Copart та IAAI ще до ставки: викуп, доставка морем і розмитнення в одному розрахунку.
           </p>
-          <div className="mt-8 flex flex-wrap gap-3">
+          {/* One action in the hero; the catalog is in the header and in «Два напрямки» right below. */}
+          <div className="mt-8">
             <Button asChild size="lg" className="bg-accent px-6 text-base text-accent-foreground hover:bg-accent/85">
               <Link href="/calculator">Порахувати вартість</Link>
             </Button>
-            {c2c.enabled && (
-              <Button asChild size="lg" variant="outline" className="px-6 text-base">
-                <Link href="/ua">{CATALOG_LABEL}</Link>
-              </Button>
-            )}
           </div>
           <div className="mt-6 space-y-2 text-sm text-muted-foreground">
             {usdRate && (
@@ -230,27 +227,18 @@ export default async function Home() {
         </ul>
       </section>
 
-      {/* Для партнерів: only modules that are actually open, plus the public support contact. */}
+      {/* Для партнерів: one contact card (the dealer module is frozen). */}
       {showPartners && (
         <section aria-labelledby="partners-heading" data-testid="home-partners">
           <h2 id="partners-heading" className={H2}>
             Для партнерів
           </h2>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {dealersOpen && (
-              <Link href="/dealers/apply" className={DIRECTION_LINK}>
-                <DirectionTitle icon={BadgeCheck}>Дилерам і перекупникам</DirectionTitle>
-                <p className="text-sm text-muted-foreground">
-                  Заявка на статус перевіреного дилера: позначка в оголошеннях і публікація від імені компанії
-                  {b2bOpen ? ', доступ до B2B-дошки лотів' : ''}.
-                </p>
-              </Link>
-            )}
+          <div className="max-w-xl">
             {partnerEmail && (
               <a href={`mailto:${partnerEmail}`} className={DIRECTION_LINK}>
                 <DirectionTitle icon={Handshake}>Співпраця</DirectionTitle>
                 <p className="text-sm text-muted-foreground">
-                  Брокерам, перевізникам і автосервісам: напишіть на <span className="text-foreground">{partnerEmail}</span>.
+                  Дилерам, брокерам, перевізникам і автосервісам: напишіть на <span className="text-foreground">{partnerEmail}</span>.
                 </p>
               </a>
             )}
