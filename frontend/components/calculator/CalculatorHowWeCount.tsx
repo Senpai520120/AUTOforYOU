@@ -21,7 +21,7 @@ export default function CalculatorHowWeCount() {
   }, []);
   return (
     <section className="mt-10" data-testid="calculator-how-we-count" aria-labelledby="how-we-count-title">
-      <h2 id="how-we-count-title" className="text-xl font-bold tracking-tight text-foreground mb-3">Як рахуємо</h2>
+      <h2 id="how-we-count-title" className="text-xl font-medium text-foreground mb-3">Як рахуємо</h2>
       <p className="text-sm text-muted-foreground">
         Вартість «під ключ» складається з ціни на аукціоні, аукціонного збору, доставки по США та морського
         фрахту, а також митних платежів в Україні: акцизу, мита, ПДВ і пенсійного збору. Ставки беруться з

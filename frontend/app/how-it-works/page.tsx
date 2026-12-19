@@ -4,6 +4,7 @@ import EmptyState from '@/components/ui/EmptyState';
 import ErrorState from '@/components/ui/ErrorState';
 import PopularModels from '@/components/landing/PopularModels';
 import FaqBlock from '@/components/content/FaqBlock';
+import RouteSteps from '@/components/content/RouteSteps';
 import { getHowItWorks } from '@/lib/content';
 import { getLandingList } from '@/lib/landings';
 import { getSiteConfig } from '@/lib/site-config';
@@ -40,7 +41,7 @@ export default async function HowItWorksPage() {
       {data?.published && (
         <JsonLd data={breadcrumbLd([{ name: HOME_LABEL, path: '/' }, { name: HOW_IT_WORKS_LABEL, path: '/how-it-works' }])} />
       )}
-      <h1 className="text-2xl font-bold text-foreground mb-6">{HOW_IT_WORKS_LABEL}</h1>
+      <h1 className="mb-8 text-3xl font-medium text-foreground md:text-4xl">{HOW_IT_WORKS_LABEL}</h1>
 
       {data === null && <ErrorState error={null} />}
 
@@ -52,33 +53,25 @@ export default async function HowItWorksPage() {
 
       {data?.published && (
         <>
-          <ol className="space-y-4" data-testid="import-steps">
-            {data.steps.map((step, i) => (
-              <li key={i} data-testid="import-step" className="bg-card border border-border rounded-xl p-5">
-                <h2 className="font-semibold text-foreground">
-                  <span className="text-link mr-2">{i + 1}.</span>
-                  {step.title}
-                </h2>
-                {step.duration && <p className="text-xs font-semibold text-muted-foreground mt-1">{step.duration}</p>}
-                {step.description && (
-                  <p className="text-sm text-muted-foreground mt-2 whitespace-pre-line">{step.description}</p>
-                )}
-              </li>
-            ))}
-          </ol>
+          <RouteSteps
+            titleAs="h2"
+            listTestId="import-steps"
+            itemTestId="import-step"
+            steps={data.steps.map(step => ({ title: step.title, meta: step.duration, text: step.description }))}
+          />
 
           <FaqBlock items={data.faq} testId="faq-block" />
 
           <PopularModels models={models} />
 
-          <div className="mt-10 bg-link/10 border border-link/30 rounded-xl p-5 text-center">
+          <div className="mt-12 flex flex-col gap-3 border-t border-border pt-8 sm:flex-row sm:items-center sm:gap-6">
             <Link
               href="/calculator"
-              className="inline-block bg-primary hover:bg-primary/90 text-primary-foreground font-bold px-6 py-3 rounded-xl transition-colors"
+              className="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-6 font-medium text-primary-foreground transition-colors hover:bg-primary/90"
             >
               {CALC_COST_LABEL}
             </Link>
-            <p className="text-sm text-muted-foreground mt-3">
+            <p className="text-sm text-muted-foreground">
               Заявку на підбір авто можна залишити одразу після розрахунку.
             </p>
           </div>

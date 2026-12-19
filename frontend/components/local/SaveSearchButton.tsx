@@ -78,7 +78,7 @@ export default function SaveSearchButton() {
             {done ? (
               <div className="text-center py-4">
                 <CircleCheck className="mx-auto mb-2 size-10 text-success" strokeWidth={ICON_STROKE} aria-hidden="true" />
-                <p className="font-semibold text-foreground">Пошук збережено!</p>
+                <p className="font-medium text-foreground">Пошук збережено!</p>
                 <p className="text-xs text-muted-foreground mt-1">Перегляньте у «Збережені пошуки»</p>
               </div>
             ) : (
@@ -110,7 +110,7 @@ export default function SaveSearchButton() {
                   <Button type="button" variant="outline" onClick={() => setOpen(false)} className="flex-1">
                     Скасувати
                   </Button>
-                  <Button type="button" onClick={handleSave} disabled={!name.trim() || saving} className="flex-1 font-semibold">
+                  <Button type="button" onClick={handleSave} disabled={!name.trim() || saving} className="flex-1 font-medium">
                     {saving ? 'Збереження…' : 'Зберегти'}
                   </Button>
                 </div>

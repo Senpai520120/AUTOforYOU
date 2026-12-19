@@ -55,7 +55,7 @@ function ContactLinks({ lead }: { lead: BrokerLeadDetail }) {
   return (
     <div className="space-y-1 text-sm">
       <p>
-        Телефон: <a href={`tel:${lead.phone}`} className="text-link hover:underline font-semibold">{lead.phone}</a>
+        Телефон: <a href={`tel:${lead.phone}`} className="text-link hover:underline font-medium">{lead.phone}</a>
       </p>
       {lead.email && <p>Email: <span className="break-all">{lead.email}</span></p>}
       <p>Спосіб звʼязку: <strong>{lead.contact_method_display || '—'}</strong></p>
@@ -85,7 +85,7 @@ function FirstResponse({ lead }: { lead: BrokerLeadDetail }) {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="bg-card border border-border rounded-xl p-5">
-      <h2 className="font-bold text-foreground mb-3">{title}</h2>
+      <h2 className="font-medium text-foreground mb-3">{title}</h2>
       {children}
     </section>
   );
@@ -106,7 +106,7 @@ function Snapshot({ lead }: { lead: BrokerLeadDetail }) {
         </dl>
       )}
       {snap.total_usd && (
-        <p className="mt-2 font-bold">Разом: {formatUsd(snap.total_usd_full ?? snap.total_usd)}
+        <p className="mt-2 font-medium">Разом: {formatUsd(snap.total_usd_full ?? snap.total_usd)}
           {snap.total_uah ? ` (≈ ${formatUah(snap.total_uah)})` : ''}
           {snap.is_estimate ? ' — орієнтовно' : ''}</p>
       )}
@@ -170,18 +170,18 @@ export default function BrokerLeadCard({ id }: { id: number }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <Link href="/broker/leads" className="text-link hover:underline text-sm">← Заявки</Link>
-        <h1 className="text-xl font-bold text-foreground font-mono">{lead.public_id}</h1>
+        <h1 className="text-xl font-medium text-foreground font-mono">{lead.public_id}</h1>
         <LeadStatusBadge status={lead.status} label={lead.status_display} />
         {lead.duplicate_of && (
           <span data-testid="lead-duplicate-badge"
-            className="rounded bg-warning/15 px-2 py-0.5 text-xs font-semibold text-foreground">
+            className="rounded bg-warning/15 px-2 py-0.5 text-xs font-medium text-foreground">
             Повтор заявки {lead.duplicate_of}
           </span>
         )}
       </div>
 
       <Section title="Клієнт">
-        <p className="font-semibold text-foreground mb-2 break-words">{lead.name}</p>
+        <p className="font-medium text-foreground mb-2 break-words">{lead.name}</p>
         <ContactLinks lead={lead} />
         {lead.comment && <p className="mt-3 text-sm text-foreground whitespace-pre-wrap break-words">Коментар: {lead.comment}</p>}
         <dl className="mt-3 text-sm text-muted-foreground space-y-1">
@@ -193,7 +193,7 @@ export default function BrokerLeadCard({ id }: { id: number }) {
       </Section>
 
       <Section title="Авто та розрахунок">
-        {lead.car && <p className="text-sm font-semibold mb-2 break-words">{lead.car}</p>}
+        {lead.car && <p className="text-sm font-medium mb-2 break-words">{lead.car}</p>}
         {lead.listing && <p className="text-sm mb-2"><Link href={lead.listing.url} className="text-link hover:underline">Відкрити лот #{lead.listing.id}</Link></p>}
         <Snapshot lead={lead} />
       </Section>
@@ -218,7 +218,7 @@ export default function BrokerLeadCard({ id }: { id: number }) {
         {actionError && <p role="alert" className="mb-3 text-destructive bg-destructive/10 border border-destructive/40 rounded-lg p-3 text-sm">{actionError}</p>}
         {canTake && (
           <button type="button" disabled={busy} onClick={() => act(() => brokerLeadsApi.take(lead.id))}
-            className="mb-3 bg-primary hover:bg-primary/90 disabled:opacity-60 text-primary-foreground px-4 py-2 rounded-lg font-semibold">
+            className="mb-3 bg-primary hover:bg-primary/90 disabled:opacity-60 text-primary-foreground px-4 py-2 rounded-lg font-medium">
             Взяти в роботу
           </button>
         )}
@@ -232,7 +232,7 @@ export default function BrokerLeadCard({ id }: { id: number }) {
             <div className="flex flex-wrap gap-2">
               {transitions.map((s: LeadStatus) => (
                 <button key={s} type="button" disabled={busy} onClick={() => act(() => brokerLeadsApi.setStatus(lead.id, s, note), true)}
-                  className="border border-link text-link hover:bg-link/10 disabled:opacity-60 px-3 py-1.5 rounded-lg text-sm font-semibold">
+                  className="border border-link text-link hover:bg-link/10 disabled:opacity-60 px-3 py-1.5 rounded-lg text-sm font-medium">
                   {leadStatusLabel(s)}
                 </button>
               ))}
@@ -254,7 +254,7 @@ export default function BrokerLeadCard({ id }: { id: number }) {
       <Section title="Кваліфікація">
         <p className="mb-3">
           <span data-testid="lead-qualification"
-            className={`inline-block text-xs px-2 py-1 rounded font-semibold ${QUALIFICATION_COLORS[lead.qualification] ?? QUALIFICATION_COLORS.unrated}`}>
+            className={`inline-block text-xs px-2 py-1 rounded font-medium ${QUALIFICATION_COLORS[lead.qualification] ?? QUALIFICATION_COLORS.unrated}`}>
             {lead.qualification_display}
           </span>
         </p>

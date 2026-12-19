@@ -11,13 +11,14 @@ import EmptyState from '@/components/ui/EmptyState';
 import { getErrorMessage } from '@/lib/errors';
 import { timeAgo } from '@/lib/format';
 import type { AppNotification } from '@/lib/types';
+import { Bell, CircleCheck, CircleX, Clock, MessageSquare, type LucideIcon } from 'lucide-react';
 
-const TYPE_ICON: Record<string, string> = {
-  new_message: '💬',
-  listing_approved: '✅',
-  listing_rejected: '❌',
-  listing_expiring: '⏰',
-  saved_search_match: '🔔',
+const TYPE_ICON: Record<string, LucideIcon> = {
+  new_message: MessageSquare,
+  listing_approved: CircleCheck,
+  listing_rejected: CircleX,
+  listing_expiring: Clock,
+  saved_search_match: Bell,
 };
 
 export default function NotificationsPage() {
@@ -97,7 +98,7 @@ export default function NotificationsPage() {
         <span>Сповіщення</span>
       </div>
       <div className="flex items-center justify-between mb-4">
-        <h1 className="text-xl font-bold text-foreground">Сповіщення</h1>
+        <h1 className="text-xl font-medium text-foreground">Сповіщення</h1>
         {unread > 0 && (
           <button
             onClick={handleMarkAll}
@@ -115,7 +116,7 @@ export default function NotificationsPage() {
       ) : error ? (
         <ErrorState error={error} onRetry={load} />
       ) : items.length === 0 ? (
-        <EmptyState icon="🔔" title="Немає сповіщень." />
+        <EmptyState icon={<Bell className="size-6" strokeWidth={1.5} />} title="Немає сповіщень" />
       ) : (
         <ul className="space-y-2">
           {items.map(item => (
@@ -129,10 +130,10 @@ export default function NotificationsPage() {
                 }`}
               >
                 <div className="flex items-start gap-3">
-                  <span className="text-xl flex-shrink-0">{TYPE_ICON[item.type] ?? '🔔'}</span>
+                  {(() => { const Icon = TYPE_ICON[item.type] ?? Bell; return <Icon className="mt-0.5 size-[18px] shrink-0 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />; })()}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="font-semibold text-sm truncate">{item.title}</span>
+                      <span className="font-medium text-sm truncate">{item.title}</span>
                       {!item.is_read && (
                         <span className="w-2 h-2 rounded-full bg-primary flex-shrink-0" />
                       )}

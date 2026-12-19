@@ -18,7 +18,7 @@ export default function Breadcrumbs({ crumbs }: { crumbs: Crumb[] }) {
             <li key={c.path} className="flex items-center gap-2" data-testid="breadcrumb">
               {i > 0 && <span aria-hidden="true" className="text-muted-foreground">›</span>}
               {last ? (
-                <span aria-current="page" className="font-semibold text-foreground">{c.name}</span>
+                <span aria-current="page" className="font-medium text-foreground">{c.name}</span>
               ) : (
                 <Link href={c.path} className="text-link underline underline-offset-2 hover:text-link/80">
                   {c.name}

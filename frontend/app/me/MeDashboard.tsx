@@ -39,13 +39,13 @@ function VerifyEmailBanner() {
   return (
     <div role="status" data-testid="verify-email-banner"
       className="mb-6 bg-warning/15 border border-warning rounded-2xl p-4 text-sm text-foreground">
-      <p className="font-semibold">Підтвердіть email</p>
+      <p className="font-medium">Підтвердіть email</p>
       <p className="mt-1">Без підтвердження не можна додавати оголошення, писати повідомлення та подавати заявку дилера.</p>
       {state === 'sent' ? (
-        <p className="mt-2 font-semibold">Лист надіслано. Перевірте пошту.</p>
+        <p className="mt-2 font-medium">Лист надіслано. Перевірте пошту.</p>
       ) : (
         <button type="button" onClick={resend} disabled={state === 'sending'}
-          className="mt-2 bg-accent hover:bg-accent/90 disabled:opacity-60 text-accent-foreground font-semibold px-4 py-1.5 rounded-lg">
+          className="mt-2 bg-accent hover:bg-accent/90 disabled:opacity-60 text-accent-foreground font-medium px-4 py-1.5 rounded-lg">
           Надіслати ще раз
         </button>
       )}
@@ -58,10 +58,10 @@ function DeletionBanner({ date }: { date: string }) {
   return (
     <div role="status" data-testid="deletion-banner"
       className="mb-6 bg-destructive/10 border border-destructive/40 rounded-2xl p-4 text-sm text-destructive">
-      <p className="font-semibold">Акаунт буде видалено {formatDeletionDate(date)}</p>
+      <p className="font-medium">Акаунт буде видалено {formatDeletionDate(date)}</p>
       <p className="mt-1">До цієї дати видалення можна скасувати.</p>
       <Link href="/me/data"
-        className="inline-block mt-2 bg-destructive hover:bg-destructive/90 text-destructive-foreground font-semibold px-4 py-1.5 rounded-lg">
+        className="inline-block mt-2 bg-destructive hover:bg-destructive/90 text-destructive-foreground font-medium px-4 py-1.5 rounded-lg">
         Скасувати видалення
       </Link>
     </div>
@@ -129,18 +129,18 @@ export default function MeDashboard() {
       {!user.is_email_verified && <VerifyEmailBanner />}
       <div className="bg-card border border-border rounded-2xl p-6 mb-6">
         <div className="flex items-center gap-4">
-          <div className="w-14 h-14 bg-link/10 rounded-full flex items-center justify-center text-2xl font-bold text-link">
+          <div className="w-14 h-14 bg-link/10 rounded-full flex items-center justify-center text-2xl font-medium text-link">
             {user.email[0].toUpperCase()}
           </div>
           <div>
-            <h1 className="font-bold text-foreground text-lg">{user.first_name || user.email}</h1>
+            <h1 className="font-medium text-foreground text-lg">{user.first_name || user.email}</h1>
             <p className="text-muted-foreground text-sm">{user.email}</p>
             <div className="flex gap-2 mt-1">
-              <span className="text-xs bg-link/10 text-link px-2 py-0.5 rounded font-semibold">
+              <span className="text-xs bg-link/10 text-link px-2 py-0.5 rounded font-medium">
                 {ROLE_LABELS[user.role] ?? 'Покупець'}
               </span>
               {user.is_verified_dealer && (
-                <span className="text-xs bg-success/10 text-success px-2 py-0.5 rounded font-semibold">✓ Верифіковано</span>
+                <span className="text-xs bg-success/10 text-success px-2 py-0.5 rounded font-medium">✓ Верифіковано</span>
               )}
             </div>
           </div>
@@ -150,16 +150,16 @@ export default function MeDashboard() {
       <div className="space-y-6">
         {visibleSections.map(sec => (
           <section key={sec.title}>
-            <h2 className="text-sm font-semibold text-muted-foreground mb-2">{sec.title}</h2>
+            <h2 className="text-sm font-medium text-muted-foreground mb-2">{sec.title}</h2>
             <div className="grid gap-3 sm:grid-cols-2">
               {sec.items.map(item => {
                 const Icon = item.icon;
                 return (
                   <Link key={item.href} href={item.href}
-                    className="bg-card border border-border rounded-xl p-4 flex items-center gap-3 hover:shadow-md hover:border-link/40 transition-all group">
+                    className="bg-card border border-border rounded-xl p-4 flex items-center gap-3 hover:border-link/40 transition-colors group">
                     <Icon className="size-5 shrink-0 text-link" strokeWidth={ICON_STROKE} aria-hidden="true" />
                     <div className="min-w-0">
-                      <p className="font-semibold text-foreground group-hover:text-link transition-colors">{item.title}</p>
+                      <p className="font-medium text-foreground group-hover:text-link transition-colors">{item.title}</p>
                       <p className="text-sm text-muted-foreground">{item.desc}</p>
                     </div>
                   </Link>

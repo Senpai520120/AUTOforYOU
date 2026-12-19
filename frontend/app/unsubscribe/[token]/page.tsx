@@ -61,7 +61,7 @@ export default function UnsubscribePage() {
         {phase === 'loading' && <LoadingState />}
         {phase === 'invalid' && (
           <>
-            <h1 className="text-2xl font-bold text-foreground mb-3">Посилання недійсне або застаріле</h1>
+            <h1 className="text-2xl font-medium text-foreground mb-3">Посилання недійсне або застаріле</h1>
             <p className="text-muted-foreground text-sm mb-4">
               Підписку не змінено. Керувати сповіщеннями можна в кабінеті.
             </p>
@@ -70,7 +70,7 @@ export default function UnsubscribePage() {
         )}
         {phase === 'done' && state && (
           <>
-            <h1 className="text-2xl font-bold text-foreground mb-3">
+            <h1 className="text-2xl font-medium text-foreground mb-3">
               {state.unsubscribed
                 ? `Ви відписалися від листів про ${state.topic}`
                 : `Підписку на листи про ${state.topic} повернено`}

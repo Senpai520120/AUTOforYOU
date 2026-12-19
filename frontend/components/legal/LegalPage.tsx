@@ -45,11 +45,11 @@ export default function LegalPage({ title, settings, showOwner = true, children 
           Шаблон — потребує перевірки юристом перед публікацією
         </p>
       )}
-      <h1 className="text-3xl font-bold text-foreground mb-8">{title}</h1>
+      <h1 className="text-3xl font-medium text-foreground mb-8">{title}</h1>
 
       {showOwner && (
         <div className="mb-8 rounded-lg border border-border bg-muted px-4 py-3 text-sm text-foreground">
-          <p className="font-semibold text-foreground mb-1">Власник персональних даних</p>
+          <p className="font-medium text-foreground mb-1">Власник персональних даних</p>
           <OwnerDetails settings={settings} />
         </div>
       )}

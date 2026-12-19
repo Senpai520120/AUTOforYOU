@@ -201,7 +201,7 @@ export default function MessagesPage() {
         <span>/</span>
         <span>Повідомлення</span>
       </div>
-      <h1 className="text-xl font-bold text-foreground mb-4">Повідомлення</h1>
+      <h1 className="text-xl font-medium text-foreground mb-4">Повідомлення</h1>
 
       {notVerified && <EmailNotVerified className="mb-3" />}
       {error && (
@@ -214,7 +214,7 @@ export default function MessagesPage() {
       <div className="flex border border-border rounded-2xl overflow-hidden bg-card" style={{ minHeight: 480 }}>
         {/* Conversation list */}
         <aside className={`${activeId ? 'hidden md:flex' : 'flex'} w-full md:w-72 border-r border-border flex-col flex-shrink-0`}>
-          <div className="px-4 py-3 border-b border-border text-sm font-semibold text-foreground">
+          <div className="px-4 py-3 border-b border-border text-sm font-medium text-foreground">
             Діалоги
           </div>
           {loadingConvs ? (
@@ -238,7 +238,7 @@ export default function MessagesPage() {
                         {conv.other_participant?.display_name || 'Менеджер'}
                       </span>
                       {conv.unread_count > 0 && (
-                        <span className="bg-primary text-primary-foreground text-xs font-bold rounded-full px-1.5 py-0.5 min-w-[20px] text-center">
+                        <span className="bg-primary text-primary-foreground text-xs font-medium rounded-full px-1.5 py-0.5 min-w-[20px] text-center">
                           {conv.unread_count}
                         </span>
                       )}
@@ -290,7 +290,7 @@ export default function MessagesPage() {
                   ← Діалоги
                 </button>
                 <div className="min-w-0">
-                  <div className="font-semibold text-foreground text-sm">{active.subject_title}</div>
+                  <div className="font-medium text-foreground text-sm">{active.subject_title}</div>
                   <Link href={active.subject_url} className="text-xs text-link hover:underline">
                     Переглянути оголошення →
                   </Link>
@@ -324,7 +324,7 @@ export default function MessagesPage() {
                       <div key={msg.id} className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}>
                         <div className={`max-w-[85%] sm:max-w-[70%] rounded-2xl px-4 py-2 text-sm ${isMine ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground'}`}>
                           {!isMine && (
-                            <div className="text-xs font-semibold mb-1 text-muted-foreground">{msg.sender_name}</div>
+                            <div className="text-xs font-medium mb-1 text-muted-foreground">{msg.sender_name}</div>
                           )}
                           <p className="whitespace-pre-wrap break-words">{msg.text}</p>
                           <div className={`text-xs mt-1 ${isMine ? 'text-primary-foreground/70' : 'text-muted-foreground'} text-right`}>
@@ -359,7 +359,7 @@ export default function MessagesPage() {
                 <button
                   onClick={handleSend}
                   disabled={!text.trim() || sending}
-                  className="bg-primary hover:bg-primary disabled:opacity-40 text-primary-foreground font-semibold px-4 py-2 rounded-xl text-sm transition-colors"
+                  className="bg-primary hover:bg-primary disabled:opacity-40 text-primary-foreground font-medium px-4 py-2 rounded-xl text-sm transition-colors"
                 >
                   {sending ? '…' : 'Надіслати'}
                 </button>

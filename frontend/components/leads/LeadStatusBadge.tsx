@@ -15,7 +15,7 @@ const COLORS: Record<LeadStatus, string> = {
 
 export default function LeadStatusBadge({ status, label }: { status: LeadStatus; label?: string }) {
   return (
-    <span data-testid="lead-status" className={`inline-block text-xs px-2 py-1 rounded font-semibold ${COLORS[status] ?? 'bg-muted text-foreground'}`}>
+    <span data-testid="lead-status" className={`inline-block text-xs px-2 py-1 rounded font-medium ${COLORS[status] ?? 'bg-muted text-foreground'}`}>
       {leadStatusLabel(status, label)}
     </span>
   );

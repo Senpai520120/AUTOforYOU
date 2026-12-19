@@ -64,17 +64,17 @@ function LoginForm() {
   return (
     <div className="max-w-md mx-auto mt-10">
       <div className="bg-card border border-border rounded-2xl p-8 shadow-sm">
-        <h1 className="text-2xl font-bold text-foreground mb-6">Вхід</h1>
+        <h1 className="text-2xl font-medium text-foreground mb-6">Вхід</h1>
         {isListingSubmitNext(next) && <ListingSubmitNotice />}
         {ssoError && <p role="alert" className="mb-4 text-destructive text-sm">{ssoError}</p>}
         <form onSubmit={submit} className="space-y-4">
           <div>
-            <label htmlFor={emailId} className="block text-sm font-semibold text-foreground mb-1">Email</label>
+            <label htmlFor={emailId} className="block text-sm font-medium text-foreground mb-1">Email</label>
             <input id={emailId} type="email" autoComplete="email" inputMode="email" required className="w-full border border-input rounded-lg px-3 py-2 text-base"
               value={email} onChange={e => setEmail(e.target.value)} />
           </div>
           <div>
-            <label htmlFor={passwordId} className="block text-sm font-semibold text-foreground mb-1">Пароль</label>
+            <label htmlFor={passwordId} className="block text-sm font-medium text-foreground mb-1">Пароль</label>
             <input id={passwordId} type="password" autoComplete="current-password" required className="w-full border border-input rounded-lg px-3 py-2 text-base"
               value={password} onChange={e => setPassword(e.target.value)} />
           </div>
@@ -84,14 +84,14 @@ function LoginForm() {
           )}
           {error && <p role="alert" className="text-destructive text-sm">{error}</p>}
           <button type="submit" disabled={loading || (showCaptcha && !captcha.ready)}
-            className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-bold py-2.5 rounded-xl disabled:opacity-60 transition-colors">
+            className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-medium py-2.5 rounded-xl disabled:opacity-60 transition-colors">
             {loading ? 'Вхід...' : 'Увійти'}
           </button>
         </form>
         {config?.oidc_enabled && config.oidc_start_url && (
           // Звичайне посилання, не fetch: далі редіректи на Keycloak і назад (задача SSO-1).
           <a href={`${config.oidc_start_url}?${new URLSearchParams({ next })}`}
-            className="mt-3 block w-full text-center border border-input hover:border-ring text-foreground font-semibold py-2.5 rounded-xl transition-colors">
+            className="mt-3 block w-full text-center border border-input hover:border-ring text-foreground font-medium py-2.5 rounded-xl transition-colors">
             Увійти через SSO
           </a>
         )}

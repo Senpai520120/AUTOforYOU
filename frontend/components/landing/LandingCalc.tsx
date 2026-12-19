@@ -23,8 +23,8 @@ function Row({ label, usdValue, uahValue }: { label: string; usdValue?: string; 
   return (
     <tr className="border-b border-border last:border-0">
       <td className="py-2.5 pr-3 text-card-foreground text-sm">{label}</td>
-      <td className="py-2.5 text-right font-mono text-sm">{usdValue ? usd(usdValue) : '—'}</td>
-      <td className="py-2.5 text-right font-mono text-sm text-muted-foreground">{uahValue ? uah(uahValue) : '—'}</td>
+      <td className="py-2.5 pl-3 text-right text-sm tabular-nums whitespace-nowrap">{usdValue ? usd(usdValue) : '—'}</td>
+      <td className="py-2.5 pl-3 text-right text-sm tabular-nums whitespace-nowrap text-muted-foreground">{uahValue ? uah(uahValue) : '—'}</td>
     </tr>
   );
 }
@@ -53,18 +53,18 @@ export default function LandingCalc({ calculation: c, termText, includedText }: 
       <Card>
       <CardContent>
       <div className="flex flex-wrap items-center gap-2 mb-3">
-        <h2 id="landing-calc-title" className="font-bold text-xl text-card-foreground">Вартість «під ключ»</h2>
+        <h2 id="landing-calc-title" className="font-medium text-xl text-card-foreground">Вартість «під ключ»</h2>
         {c.is_estimate && (
           <Badge variant="outline" data-testid="landing-estimate"
-            className="border-warning bg-warning/15 text-foreground font-semibold">
+            className="border-warning bg-warning/15 text-foreground font-medium">
             <Info strokeWidth={ICON_STROKE} aria-hidden="true" />
             Орієнтовний розрахунок
           </Badge>
         )}
       </div>
       <div className="rounded-lg bg-primary/5 border border-primary/20 p-4">
-        <p className="text-4xl font-extrabold text-primary font-mono" data-testid="landing-total-usd">{usd(c.total_usd_full ?? c.total_usd)}</p>
-        <p className="text-base text-muted-foreground font-mono mt-1" data-testid="landing-total-uah">{uah(c.total_uah)}</p>
+        <p className="text-4xl font-medium tabular-nums text-foreground" data-testid="landing-total-usd">{usd(c.total_usd_full ?? c.total_usd)}</p>
+        <p className="mt-1 text-base tabular-nums text-muted-foreground" data-testid="landing-total-uah">{uah(c.total_uah)}</p>
       </div>
 
       {c.is_demo && (
@@ -77,7 +77,7 @@ export default function LandingCalc({ calculation: c, termText, includedText }: 
       <div className="overflow-x-auto mt-4">
         <table className="w-full" data-testid="landing-breakdown">
           <thead>
-            <tr className="text-xs text-muted-foreground uppercase tracking-wide">
+            <tr className="text-xs text-muted-foreground">
               <th className="text-left pb-2">Стаття</th>
               <th className="text-right pb-2">USD</th>
               <th className="text-right pb-2">UAH</th>
@@ -115,13 +115,13 @@ export default function LandingCalc({ calculation: c, termText, includedText }: 
       {termText && (
         <p className="mt-4 flex items-start gap-2 text-sm text-card-foreground" data-testid="landing-term">
           <Clock className="size-4 mt-0.5 shrink-0 text-link" strokeWidth={ICON_STROKE} aria-hidden="true" />
-          <span><span className="font-semibold">Орієнтовний термін: </span>{termText}</span>
+          <span><span className="font-medium">Орієнтовний термін: </span>{termText}</span>
         </p>
       )}
 
       {includedText && (
         <div className="mt-4" data-testid="landing-included">
-          <h3 className="font-semibold text-card-foreground text-sm">Що входить у ціну</h3>
+          <h3 className="font-medium text-card-foreground text-sm">Що входить у ціну</h3>
           <p className="text-sm text-muted-foreground mt-1 whitespace-pre-line">{includedText}</p>
         </div>
       )}

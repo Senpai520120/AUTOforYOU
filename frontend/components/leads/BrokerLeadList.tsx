@@ -69,9 +69,9 @@ export default function BrokerLeadList() {
     <div>
       <div className="flex flex-wrap items-center gap-3 mb-4">
         <Link href="/me" className="text-link hover:underline text-sm">← Кабінет</Link>
-        <h1 className="text-xl font-bold text-foreground">Заявки</h1>
+        <h1 className="text-xl font-medium text-foreground">Заявки</h1>
         {data && (
-          <span data-testid="new-count" className="text-xs bg-warning/15 text-foreground px-2 py-1 rounded font-semibold">
+          <span data-testid="new-count" className="text-xs bg-warning/15 text-foreground px-2 py-1 rounded font-medium">
             Нових: {data.new_count}
           </span>
         )}
@@ -79,12 +79,12 @@ export default function BrokerLeadList() {
 
       <div className="flex flex-wrap gap-2 mb-4 min-w-0" role="group" aria-label="Фільтр за статусом">
         <button type="button" onClick={() => setParams({ status: '' })} aria-pressed={!status}
-          className={`px-3 py-1 rounded-full text-sm border ${!status ? 'bg-primary text-primary-foreground border-primary' : 'bg-card text-foreground border-input'}`}>
+          className={`px-3 py-1 rounded-md text-sm border ${!status ? 'bg-primary text-primary-foreground border-primary' : 'bg-card text-foreground border-input'}`}>
           Усі
         </button>
         {STATUSES.map((s) => (
           <button key={s} type="button" onClick={() => setParams({ status: s })} aria-pressed={status === s}
-            className={`px-3 py-1 rounded-full text-sm border ${status === s ? 'bg-primary text-primary-foreground border-primary' : 'bg-card text-foreground border-input'}`}>
+            className={`px-3 py-1 rounded-md text-sm border ${status === s ? 'bg-primary text-primary-foreground border-primary' : 'bg-card text-foreground border-input'}`}>
             {LEAD_STATUS_LABELS[s]}
           </button>
         ))}
@@ -106,11 +106,11 @@ export default function BrokerLeadList() {
           <input type="checkbox" checked={mine} onChange={(e) => setParams({ assigned_to: e.target.checked ? 'me' : '' })} />
           Мої заявки
         </label>
-        <button type="submit" className="bg-primary hover:bg-primary/90 text-primary-foreground px-4 py-1.5 rounded-lg text-sm font-semibold">
+        <button type="submit" className="bg-primary hover:bg-primary/90 text-primary-foreground px-4 py-1.5 rounded-lg text-sm font-medium">
           Знайти
         </button>
         <a href={brokerLeadsApi.exportUrl(status)}
-          className="border border-link text-link hover:bg-link/10 px-4 py-1.5 rounded-lg text-sm font-semibold">
+          className="border border-link text-link hover:bg-link/10 px-4 py-1.5 rounded-lg text-sm font-medium">
           Завантажити CSV
         </a>
       </form>
@@ -131,11 +131,11 @@ export default function BrokerLeadList() {
                 className="block min-w-0 break-words bg-card border border-border rounded-xl p-4 hover:border-link/50 hover:shadow-sm">
                 <div className="flex flex-wrap justify-between items-start gap-2">
                   <div className="min-w-0">
-                    <p className="font-mono font-bold text-foreground">
+                    <p className="font-mono font-medium text-foreground">
                       {lead.public_id}
                       {lead.duplicate_of && (
                         <span data-testid="lead-duplicate-badge"
-                          className="ml-2 align-middle rounded bg-warning/15 px-1.5 py-0.5 font-sans text-xs font-semibold text-foreground">
+                          className="ml-2 align-middle rounded bg-warning/15 px-1.5 py-0.5 font-sans text-xs font-medium text-foreground">
                           Повтор {lead.duplicate_of}
                         </span>
                       )}
@@ -144,7 +144,7 @@ export default function BrokerLeadList() {
                   </div>
                   <LeadStatusBadge status={lead.status} label={lead.status_display} />
                 </div>
-                <p className="mt-2 font-semibold text-foreground break-words">{lead.name}</p>
+                <p className="mt-2 font-medium text-foreground break-words">{lead.name}</p>
                 <p className="text-sm text-foreground break-all">{lead.phone}</p>
                 {lead.car && <p className="text-sm text-muted-foreground break-words">{lead.car}</p>}
                 <dl className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-xs text-muted-foreground">

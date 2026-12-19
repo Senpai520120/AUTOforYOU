@@ -90,7 +90,7 @@ export default function FallbackContact({ settings, onRetry, retrying = false }:
         <p data-testid="fallback-no-contact" className="text-sm text-foreground">{NO_CONTACT_TEXT}</p>
       )}
       {onRetry && (
-        <Button type="button" variant="outline" onClick={onRetry} disabled={retrying} aria-busy={retrying} className="mt-3 font-semibold">
+        <Button type="button" variant="outline" onClick={onRetry} disabled={retrying} aria-busy={retrying} className="mt-3 font-medium">
           {retrying ? 'Завантажую…' : 'Спробувати ще раз'}
         </Button>
       )}

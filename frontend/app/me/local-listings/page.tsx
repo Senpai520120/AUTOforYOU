@@ -14,6 +14,7 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import PromoteModal from '@/components/local/PromoteModal';
 import PaymentStatusNotice from '@/components/local/PaymentStatusNotice';
 import { useC2C } from '@/components/c2c/C2CProvider';
+import { ClipboardList, TriangleAlert } from 'lucide-react';
 
 interface Buyer { id: number; display_name: string; }
 interface SoldModalState { listing: LocalListing; buyers: Buyer[]; loading: boolean; }
@@ -254,10 +255,10 @@ export default function MyLocalListingsPage() {
       )}
 
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-foreground">Мої оголошення</h1>
+        <h1 className="text-2xl font-medium text-foreground">Мої оголошення</h1>
         <Link
           href="/local/new"
-          className="bg-accent hover:bg-accent/90 text-accent-foreground font-semibold px-4 py-2 rounded-lg text-sm"
+          className="bg-accent hover:bg-accent/90 text-accent-foreground font-medium px-4 py-2 rounded-lg text-sm"
         >
           + Нове оголошення
         </Link>
@@ -276,7 +277,7 @@ export default function MyLocalListingsPage() {
       {loadError ? (
         <ErrorState error={loadError} onRetry={load} />
       ) : listings.length === 0 ? (
-        <EmptyState icon="📋" title="Оголошень ще немає" hint="Подайте перше оголошення — це безкоштовно." action={{ label: 'Подати перше оголошення', href: '/local/new' }} />
+        <EmptyState icon={<ClipboardList className="size-6" strokeWidth={1.5} />} title="Оголошень ще немає" hint="Подайте перше оголошення — це безкоштовно." action={{ label: 'Подати перше оголошення', href: '/local/new' }} />
       ) : (
         <div className="space-y-4">
           {listings.map(l => {
@@ -290,28 +291,28 @@ export default function MyLocalListingsPage() {
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <Link href={`/local/${l.id}`} className="font-semibold text-foreground hover:text-link">
+                      <Link href={`/local/${l.id}`} className="font-medium text-foreground hover:text-link">
                         {l.make} {l.model} {l.year}
                       </Link>
-                      <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${badge.cls}`}>
+                      <span className={`text-xs px-2 py-0.5 rounded-sm font-medium ${badge.cls}`}>
                         {badge.label}
                       </span>
                       {isTop && (
-                        <span className="text-xs px-2 py-0.5 rounded-full font-bold bg-warning/15 text-foreground">
-                          ⭐ ТОП
+                        <span className="text-xs px-2 py-0.5 rounded-sm font-medium bg-warning/15 text-foreground">
+                          ТОП
                         </span>
                       )}
                     </div>
                     <p className="text-sm text-muted-foreground mt-1">
                       {Number(l.price).toLocaleString('uk-UA')} {l.currency}
                       {' · '}{l.city_name}, {l.region_name}
-                      {' · '}{l.mileage_km.toLocaleString()} км
+                      {' · '}{l.mileage_km.toLocaleString('uk-UA')} км
                     </p>
 
                     {/* Термін дії */}
                     {l.expires_at && l.status === 'active' && daysLeft !== null && (
-                      <p className={`mt-1 text-xs ${expiringSoon ? 'text-foreground font-medium' : 'text-muted-foreground'}`}>
-                        {expiringSoon ? '⚠️ ' : ''}
+                      <p className={`mt-1 flex items-center gap-1 text-xs ${expiringSoon ? 'text-foreground font-medium' : 'text-muted-foreground'}`}>
+                        {expiringSoon && <TriangleAlert className="size-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />}
                         Дійсне до {new Date(l.expires_at).toLocaleDateString('uk-UA')}
                         {daysLeft > 0 ? ` (${daysLeft} дн.)` : ' — закінчується сьогодні'}
                       </p>
@@ -379,7 +380,7 @@ export default function MyLocalListingsPage() {
                       disabled={busyId === l.id}
                       className="text-sm bg-success hover:bg-success text-success-foreground px-3 py-1.5 rounded-lg transition-colors disabled:opacity-60"
                     >
-                      🔄 Продовжити безкоштовно
+                      Продовжити безкоштовно
                     </button>
                   )}
                   {l.status === 'hidden' && (
@@ -397,7 +398,7 @@ export default function MyLocalListingsPage() {
                         onClick={() => openSoldModal(l)}
                         className="text-sm bg-success hover:bg-success text-success-foreground px-3 py-1.5 rounded-lg transition-colors"
                       >
-                        ✅ Позначити проданим
+                        Позначити проданим
                       </button>
                       <button
                         onClick={() => openOffSite(l)}
@@ -425,7 +426,7 @@ export default function MyLocalListingsPage() {
                         onClick={() => openPromote(l, 'top')}
                         className="text-sm border border-warning hover:bg-warning/15 text-foreground px-3 py-1.5 rounded-lg transition-colors"
                       >
-                        ⭐ ТОП
+                        ТОП
                       </button>
                       )}
                     </>

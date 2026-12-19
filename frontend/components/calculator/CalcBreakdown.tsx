@@ -15,7 +15,7 @@ function PendingRow({ label }: { label: string }) {
   return (
     <tr className="border-b border-border">
       <td className="py-2.5 pr-3 text-card-foreground text-sm">{label}</td>
-      <td colSpan={2} className="py-2.5 text-right text-sm text-muted-foreground italic">{PENDING}</td>
+      <td colSpan={2} className="py-2.5 text-right text-sm text-muted-foreground">{PENDING}</td>
     </tr>
   );
 }
@@ -23,7 +23,7 @@ function PendingRow({ label }: { label: string }) {
 function GroupHead({ title }: { title: string }) {
   return (
     <tr>
-      <th scope="rowgroup" colSpan={3} className="pt-4 pb-1 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</th>
+      <th scope="rowgroup" colSpan={3} className="pt-5 pb-1 text-left text-sm font-medium text-foreground">{title}</th>
     </tr>
   );
 }
@@ -32,8 +32,8 @@ function Row({ label, usd, uah }: { label: string; usd?: string; uah?: string })
   return (
     <tr className="border-b border-border">
       <td className="py-2.5 pr-3 text-card-foreground text-sm">{label}</td>
-      <td className="py-2.5 text-right font-mono text-sm">{usd ? formatUsd(usd) : '—'}</td>
-      <td className="py-2.5 text-right font-mono text-sm text-muted-foreground">{uah ? formatUah(uah) : '—'}</td>
+      <td className="py-2.5 pl-3 text-right text-sm tabular-nums whitespace-nowrap">{usd ? formatUsd(usd) : '—'}</td>
+      <td className="py-2.5 pl-3 text-right text-sm tabular-nums whitespace-nowrap text-muted-foreground">{uah ? formatUah(uah) : '—'}</td>
     </tr>
   );
 }
@@ -53,28 +53,28 @@ export default function CalcBreakdown({ result, listingId, onNewCalculation }: P
     <div className="bg-card text-card-foreground border border-border rounded-xl shadow-sm p-6 md:p-8 mt-6" data-testid="calc-result">
       <DemoBanner show={result.is_demo} title={result.demo_banner.title} text={result.demo_banner.text} />
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <h3 className="font-bold text-xl text-card-foreground">Деталізація вартості «під ключ»</h3>
+        <h3 className="font-medium text-xl text-card-foreground">Деталізація вартості «під ключ»</h3>
         {result.is_estimate && (
-          <Badge variant="outline" data-testid="calc-estimate-badge" className="border-warning bg-warning/15 text-foreground font-semibold">
+          <Badge variant="outline" data-testid="calc-estimate-badge" className="border-warning bg-warning/15 text-foreground font-medium">
             <Info strokeWidth={ICON_STROKE} aria-hidden="true" />
             Орієнтовно
           </Badge>
         )}
       </div>
-      <div className="rounded-lg bg-muted p-4 mb-4 flex flex-wrap items-baseline justify-between gap-2">
+      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2 rounded-lg bg-muted p-4">
         <span className="text-sm font-medium text-foreground">Разом «під ключ», орієнтовно</span>
         <span className="text-right">
-          <span className="block text-2xl font-extrabold font-mono text-foreground">{formatUsd(b.total_usd_full ?? b.total_usd)}</span>
-          <span className="block text-sm font-mono text-muted-foreground">{formatUah(b.total_uah)}</span>
+          <span className="block text-3xl font-medium tabular-nums text-foreground">{formatUsd(b.total_usd_full ?? b.total_usd)}</span>
+          <span className="block text-sm tabular-nums text-muted-foreground">{formatUah(b.total_uah)}</span>
         </span>
       </div>
       <div className="overflow-x-auto" data-testid="calc-breakdown-scroll">
       <table className="w-full">
         <thead>
-          <tr className="text-xs text-muted-foreground uppercase tracking-wide">
-            <th className="text-left pb-2">Стаття</th>
-            <th className="text-right pb-2">USD</th>
-            <th className="text-right pb-2">UAH</th>
+          <tr className="text-xs text-muted-foreground">
+            <th className="pb-2 text-left font-normal">Стаття</th>
+            <th className="pb-2 text-right font-normal">USD</th>
+            <th className="pb-2 text-right font-normal">UAH</th>
           </tr>
         </thead>
         <tbody>
@@ -107,21 +107,32 @@ export default function CalcBreakdown({ result, listingId, onNewCalculation }: P
         </tbody>
         <tfoot>
           <tr className="border-t-2 border-primary">
-            <td className="pt-4 font-bold text-primary text-lg">
-              РАЗОМ
+            <td className="pt-4 text-lg font-medium text-foreground">
+              Разом
               <span className="block text-xs font-normal text-muted-foreground">
                 (з митом, акцизом, ПДВ і пенсійним збором), орієнтовно
               </span>
             </td>
-            <td className="pt-4 text-right font-extrabold text-primary text-2xl font-mono" data-testid="calc-total-usd">
+            <td className="pt-4 pl-3 text-right text-2xl font-medium tabular-nums whitespace-nowrap text-foreground" data-testid="calc-total-usd">
               {formatUsd(b.total_usd_full ?? b.total_usd)}
             </td>
-            <td className="pt-4 text-right font-bold text-muted-foreground text-base font-mono">
+            <td className="pt-4 pl-3 text-right text-base tabular-nums whitespace-nowrap text-muted-foreground">
               {formatUah(b.total_uah)}
             </td>
           </tr>
         </tfoot>
       </table>
+      </div>
+      {/* Mobile: the total stays pinned to the bottom of the screen while the breakdown is read. */}
+      <div
+        className="sticky bottom-0 z-10 -mx-6 mt-4 flex items-baseline justify-between gap-3 border-t border-border bg-card px-6 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:hidden"
+        data-testid="calc-sticky-total"
+      >
+        <span className="text-sm text-muted-foreground">Разом, орієнтовно</span>
+        <span className="text-right">
+          <span className="block text-xl font-medium tabular-nums text-foreground">{formatUsd(b.total_usd_full ?? b.total_usd)}</span>
+          <span className="block text-xs tabular-nums text-muted-foreground">{formatUah(b.total_uah)}</span>
+        </span>
       </div>
       <LeadCta className="mt-4 w-full sm:w-auto" />
       <p className="text-xs text-foreground mt-4 bg-warning/15 border border-warning rounded-md p-2">

@@ -23,7 +23,7 @@ export default function ScamWarningBanner({ className = '' }: { className?: stri
       <TriangleAlert className="mt-0.5 size-4 shrink-0" strokeWidth={ICON_STROKE} aria-hidden="true" />
       <div>
         <p>{text}</p>
-        <Link href="/rules" className="mt-1 inline-block font-semibold text-foreground underline hover:no-underline">
+        <Link href="/rules" className="mt-1 inline-block font-medium text-foreground underline hover:no-underline">
           {SAFE_DEAL_RULES_LABEL}
         </Link>
       </div>

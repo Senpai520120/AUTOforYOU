@@ -50,7 +50,7 @@ function similarCalcHref(l: LocalListing): string {
 }
 
 export default function LocalListingDetail({ listing, similar = [] }: { listing: LocalListing; similar?: LocalListing[] }) {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   // У «засіві» переписка, обране й скарги по C2C закриті (бекенд відповідає 404), кнопки ховаємо.
   const social = useC2C().social;
   const [activeImg, setActiveImg] = useState(0);
@@ -88,7 +88,7 @@ export default function LocalListingDetail({ listing, similar = [] }: { listing:
 
   const specs = [
     { label: 'Рік', value: listing.year, Icon: CalendarDays },
-    { label: 'Пробіг', value: `${listing.mileage_km.toLocaleString()} км`, Icon: Gauge },
+    { label: 'Пробіг', value: `${listing.mileage_km.toLocaleString('uk-UA')} км`, Icon: Gauge },
     { label: 'Паливо', value: FUEL_LABELS[listing.fuel_type] ?? listing.fuel_type, Icon: Fuel },
     { label: 'КПП', value: TRANSMISSION_LABELS[listing.transmission] ?? listing.transmission, Icon: Settings2 },
     { label: 'Кузов', value: BODY_LABELS[listing.body_type] ?? listing.body_type, Icon: CarFront },
@@ -98,7 +98,7 @@ export default function LocalListingDetail({ listing, similar = [] }: { listing:
 
 
   return (
-    <div className="max-w-5xl mx-auto">
+    <div className="max-w-6xl mx-auto">
       <div className="mb-4 flex items-center gap-1 text-sm text-muted-foreground">
         <Link href="/ua" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-link hover:underline">{CATALOG_LABEL}</Link>
         <ChevronRight className="size-4" strokeWidth={ICON_STROKE} aria-hidden="true" />
@@ -131,23 +131,23 @@ export default function LocalListingDetail({ listing, similar = [] }: { listing:
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        {/* Gallery */}
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-10">
+        {/* Gallery: the one rich moment of the page, everything around it stays neutral. */}
         <div>
-          <div className="relative aspect-[4/3] overflow-hidden rounded-xl border bg-muted">
+          <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-muted">
             <Image
               src={mainImg}
               alt={`${listing.make} ${listing.model} ${listing.year}`}
               fill
               className="object-cover"
-              sizes="(max-width: 1024px) 100vw, 50vw"
+              sizes="(max-width: 1024px) 100vw, 60vw"
               priority
               unoptimized={isLocalMediaUrl(mainImg)}
               onError={() => markFailed(activeSrc)}
             />
           </div>
           {images.length > 1 && (
-            <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
+            <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
               {images.map((img, i) => {
                 const thumbSrc = img.image || img.source_url || PLACEHOLDER_SVG;
                 return (
@@ -155,14 +155,14 @@ export default function LocalListingDetail({ listing, similar = [] }: { listing:
                   key={img.id || i}
                   onClick={() => setActiveImg(i)}
                   aria-current={i === activeImg ? 'true' : undefined}
-                  className={`relative size-16 flex-shrink-0 overflow-hidden rounded-md border-2 transition-colors ${i === activeImg ? 'border-primary' : 'border-transparent hover:border-input'}`}
+                  className={`relative aspect-[4/3] w-20 flex-shrink-0 overflow-hidden rounded-md border-2 transition-[border-color,opacity] ${i === activeImg ? 'border-foreground' : 'border-transparent opacity-80 hover:opacity-100'}`}
                 >
                   <Image
                     src={failedSrcs.has(thumbSrc) ? PLACEHOLDER_SVG : thumbSrc}
                     alt={`Фото ${i + 1} з ${images.length} — ${listing.make} ${listing.model} ${listing.year}`}
                     fill
                     className="object-cover"
-                    sizes="64px"
+                    sizes="80px"
                     unoptimized={isLocalMediaUrl(thumbSrc)}
                     onError={() => markFailed(thumbSrc)}
                   />
@@ -175,7 +175,7 @@ export default function LocalListingDetail({ listing, similar = [] }: { listing:
 
         {/* Info panel */}
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground md:text-3xl">
+          <h1 className="text-2xl font-medium text-foreground md:text-3xl">
             {listing.make} {listing.model} {listing.year}
           </h1>
           <p className="mt-2 inline-flex items-center gap-1 text-sm text-muted-foreground">
@@ -184,7 +184,7 @@ export default function LocalListingDetail({ listing, similar = [] }: { listing:
           </p>
 
           <div className="mt-4 flex items-baseline gap-2">
-            <span className="text-4xl font-extrabold tracking-tight text-foreground">
+            <span className="text-4xl font-medium tabular-nums text-foreground">
               {price} {listing.currency}
             </span>
             {listing.price_type === 'negotiable' && (
@@ -192,7 +192,7 @@ export default function LocalListingDetail({ listing, similar = [] }: { listing:
             )}
           </div>
 
-          <Card className="mt-6 gap-0 p-4">
+          <Card className="mt-6 gap-0 p-4 shadow-none">
             <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
               {specs.map(s => (
                 <div key={s.label} className="flex items-center justify-between gap-3 border-b border-border pb-2 sm:flex-col sm:items-start sm:justify-start sm:gap-0.5">
@@ -200,20 +200,20 @@ export default function LocalListingDetail({ listing, similar = [] }: { listing:
                     <s.Icon className="size-4 shrink-0" strokeWidth={ICON_STROKE} aria-hidden="true" />
                     {s.label}
                   </dt>
-                  <dd className="font-semibold text-foreground">{s.value}</dd>
+                  <dd className="font-medium tabular-nums text-foreground">{s.value}</dd>
                 </div>
               ))}
             </dl>
           </Card>
 
-          <Card className="mt-4 gap-0 border-primary/30 bg-primary/5 p-4">
+          <Card className="mt-4 gap-0 p-4 shadow-none">
             <div className="text-sm text-muted-foreground flex flex-wrap items-center gap-1.5">
               <span>Продавець: <strong className="text-foreground">{listing.owner_name}</strong></span>
               {listing.seller_type === 'dealer' && (
-                <span data-testid="verified-dealer" className="rounded-full bg-link/10 px-2 py-0.5 text-xs font-semibold text-link">✓ {VERIFIED_DEALER_LABEL}</span>
+                <span data-testid="verified-dealer" className="rounded-sm bg-link/10 px-1.5 py-0.5 text-xs font-medium text-link">✓ {VERIFIED_DEALER_LABEL}</span>
               )}
               {listing.seller_has_badge && (
-                <span className="rounded-full bg-success px-2 py-0.5 text-xs font-semibold text-success-foreground">
+                <span className="rounded-sm bg-success px-1.5 py-0.5 text-xs font-medium text-success-foreground">
                   ✓ Перевірений продавець
                 </span>
               )}
@@ -231,7 +231,7 @@ export default function LocalListingDetail({ listing, similar = [] }: { listing:
             {isActive && (
             <div className="mt-3" id={PHONE_BLOCK_ID}>
               {phone ? (
-                <Button asChild size="lg" className="w-full bg-success text-success-foreground text-base font-semibold hover:bg-success/90">
+                <Button asChild size="lg" className="w-full bg-success text-success-foreground text-base font-medium hover:bg-success/90">
                   <a href={`tel:${phone}`}>
                     <Phone strokeWidth={ICON_STROKE} aria-hidden="true" />
                     {phone}
@@ -245,7 +245,7 @@ export default function LocalListingDetail({ listing, similar = [] }: { listing:
                   onPhone={phoneReveal.onGuestPhone}
                 />
               ) : (
-                <Button type="button" size="lg" onClick={phoneReveal.reveal} disabled={phoneLoading} className="w-full font-semibold">
+                <Button type="button" size="lg" onClick={phoneReveal.reveal} disabled={phoneLoading} className="w-full font-medium">
                   <Phone strokeWidth={ICON_STROKE} aria-hidden="true" />
                   {phoneLoading ? 'Завантаження...' : 'Показати телефон'}
                 </Button>
@@ -263,7 +263,7 @@ export default function LocalListingDetail({ listing, similar = [] }: { listing:
 
           {social && isOwner && ['active', 'pending', 'rejected', 'hidden'].includes(listing.status) && (
             <div className="mt-3 flex gap-2">
-              <Button asChild variant="outline" className="flex-1 border-primary font-semibold text-primary hover:bg-primary/5 hover:text-primary">
+              <Button asChild variant="outline" className="flex-1 border-primary font-medium text-primary hover:bg-primary/5 hover:text-primary">
                 <Link href={`/local/${listing.id}/edit`}>
                   <Pencil strokeWidth={ICON_STROKE} aria-hidden="true" />
                   Редагувати
@@ -282,7 +282,7 @@ export default function LocalListingDetail({ listing, similar = [] }: { listing:
 
       {listing.description && (
         <div className="mt-8">
-          <h2 className="mb-3 text-lg font-bold text-foreground">Опис</h2>
+          <h2 className="mb-3 text-lg font-medium text-foreground">Опис</h2>
           <Card className="gap-0 p-4 text-sm text-foreground whitespace-pre-line">
             {listing.description}
           </Card>
@@ -293,7 +293,7 @@ export default function LocalListingDetail({ listing, similar = [] }: { listing:
 
       {isSold && (
         <section className="mt-8" aria-labelledby="similar-heading">
-          <h2 id="similar-heading" className="mb-3 text-lg font-bold text-foreground">Схожі оголошення</h2>
+          <h2 id="similar-heading" className="mb-3 text-lg font-medium text-foreground">Схожі оголошення</h2>
           {similar.length > 0 ? (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" data-testid="similar-listings">
               {similar.map(l => <LocalListingCard key={l.id} listing={l} />)}
@@ -311,7 +311,8 @@ export default function LocalListingDetail({ listing, similar = [] }: { listing:
         </section>
       )}
 
-      {listing.status === 'active' && !isOwner && (!user || ownerResolved) && (
+      {/* Not before auth is known: an early tap would be handled as a guest and lost on re-render. */}
+      {listing.status === 'active' && !isOwner && !authLoading && (!user || ownerResolved) && (
         <MobileActionBar
           actions={[
             {

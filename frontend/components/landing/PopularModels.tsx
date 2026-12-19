@@ -22,12 +22,12 @@ export default function PopularModels({ models, limit, showAll = false, title = 
   const titleId = `${testId}-title`;
   return (
     <section className="mt-10" data-testid={testId} aria-labelledby={titleId}>
-      <h2 id={titleId} className="mb-4 text-xl font-bold tracking-tight text-foreground">{title}</h2>
+      <h2 id={titleId} className="mb-4 text-xl font-medium text-foreground">{title}</h2>
       <ul className="flex flex-wrap gap-2">
         {shown.map(m => (
           <li key={m.slug}>
             <Link href={`/prigon/${m.slug}`} data-testid="popular-model"
-              className="inline-flex min-h-10 items-center rounded-full border border-border bg-card px-4 text-sm font-medium text-link shadow-xs transition-colors hover:border-primary hover:bg-primary/5">
+              className="inline-flex min-h-10 items-center rounded-md border border-border bg-card px-3 text-sm text-foreground transition-colors hover:border-foreground/40">
               {m.make} {m.model}
             </Link>
           </li>

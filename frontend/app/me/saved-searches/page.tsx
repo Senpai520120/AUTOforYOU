@@ -9,6 +9,7 @@ import EmptyState from '@/components/ui/EmptyState';
 import { getErrorMessage } from '@/lib/errors';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import type { SavedSearch } from '@/lib/types';
+import { Search } from 'lucide-react';
 
 const CURRENCY_SIGNS: Record<string, string> = { UAH: 'грн', USD: '$', EUR: '€' };
 
@@ -99,7 +100,7 @@ export default function SavedSearchesPage() {
         <span>/</span>
         <span>Збережені пошуки</span>
       </div>
-      <h1 className="text-xl font-bold text-foreground mb-4">Збережені пошуки</h1>
+      <h1 className="text-xl font-medium text-foreground mb-4">Збережені пошуки</h1>
 
       {actionError && <p role="alert" className="mb-4 text-sm text-destructive bg-destructive/10 border border-destructive/40 rounded-lg px-3 py-2">{actionError}</p>}
 
@@ -108,14 +109,14 @@ export default function SavedSearchesPage() {
       ) : error ? (
         <ErrorState error={error} onRetry={load} />
       ) : items.length === 0 && !hasNext ? (
-        <EmptyState icon="🔍" title="Немає збережених пошуків." action={{ label: 'Перейти до каталогу →', href: '/ua' }} />
+        <EmptyState icon={<Search className="size-6" strokeWidth={1.5} />} title="Немає збережених пошуків" action={{ label: 'Перейти до каталогу', href: '/ua' }} />
       ) : (
         <ul className="space-y-3">
           {items.map(item => (
             <li key={item.id} className="bg-card border border-border rounded-xl p-4">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex-1 min-w-0">
-                  <div className="font-semibold text-foreground text-sm">{item.name}</div>
+                  <div className="font-medium text-foreground text-sm">{item.name}</div>
                   <div className="text-xs text-muted-foreground mt-0.5 truncate">{filtersLabel(item.filters)}</div>
                   {item.last_notified_at && (
                     <div className="text-xs text-muted-foreground mt-0.5">
@@ -133,7 +134,7 @@ export default function SavedSearchesPage() {
                         : 'border-border text-muted-foreground hover:border-input'
                     }`}
                   >
-                    {item.notify ? '🔔 Сповіщення увімк.' : '🔕 Сповіщення вимк.'}
+                    {item.notify ? 'Сповіщення увімк.' : 'Сповіщення вимк.'}
                   </button>
                   <button
                     onClick={() => setToDelete(item)}

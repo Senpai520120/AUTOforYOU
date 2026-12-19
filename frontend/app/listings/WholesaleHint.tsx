@@ -22,7 +22,7 @@ export default function WholesaleHint() {
   return (
     <div className="mb-6 bg-link/10 border border-link/30 rounded-lg px-4 py-3 text-sm text-foreground">
       Ви верифікований дилер. Оптові лоти — на{' '}
-      <Link href="/b2b" className="font-semibold underline hover:text-link">
+      <Link href="/b2b" className="font-medium underline hover:text-link">
         B2B-дошці
       </Link>
       .

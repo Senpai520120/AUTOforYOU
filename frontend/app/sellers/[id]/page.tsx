@@ -86,9 +86,9 @@ export default async function SellerPage({ params, searchParams }: { params: Par
     <div className="max-w-6xl mx-auto px-4 py-8">
       <section data-testid="seller-profile" className="bg-card border border-border rounded-xl p-5">
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-xl font-bold text-foreground">{s.display_name}</h1>
+          <h1 className="text-xl font-medium text-foreground">{s.display_name}</h1>
           {s.is_verified_dealer && (
-            <span data-testid="verified-dealer" className="text-xs bg-link/10 text-link px-1.5 py-0.5 rounded font-semibold">
+            <span data-testid="verified-dealer" className="text-xs bg-link/10 text-link px-1.5 py-0.5 rounded font-medium">
               ✓ {VERIFIED_DEALER_LABEL}
             </span>
           )}
@@ -106,7 +106,7 @@ export default async function SellerPage({ params, searchParams }: { params: Par
       </section>
 
       <section className="mt-8">
-        <h2 className="font-semibold text-foreground mb-3">Оголошення продавця</h2>
+        <h2 className="font-medium text-foreground mb-3">Оголошення продавця</h2>
         {results.length === 0 ? (
           <EmptyState title="Активних оголошень зараз немає" />
         ) : (
@@ -125,7 +125,7 @@ export default async function SellerPage({ params, searchParams }: { params: Par
 
       {s.reviews.length > 0 && (
         <section className="mt-8">
-          <h2 className="font-semibold text-foreground mb-3">Відгуки</h2>
+          <h2 className="font-medium text-foreground mb-3">Відгуки</h2>
           <ul className="space-y-3">
             {s.reviews.map((r, i) => (
               <li key={i} className="bg-card border border-border rounded-xl p-4 text-sm">

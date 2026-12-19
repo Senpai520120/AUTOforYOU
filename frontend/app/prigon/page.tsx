@@ -32,7 +32,7 @@ export default async function LandingIndexPage() {
     <div className="max-w-3xl mx-auto px-4 py-10">
       <JsonLd data={breadcrumbLd(crumbs)} />
       <Breadcrumbs crumbs={crumbs} />
-      <h1 className="text-2xl font-bold text-foreground mt-4 mb-6">{LANDING_INDEX_LABEL}</h1>
+      <h1 className="text-2xl font-medium text-foreground mt-4 mb-6">{LANDING_INDEX_LABEL}</h1>
 
       {list === null && <ErrorState error={null} />}
       {list !== null && list.length === 0 && (
@@ -44,7 +44,7 @@ export default async function LandingIndexPage() {
             <li key={l.slug}>
               <Link href={`/prigon/${l.slug}`} data-testid="landing-index-item"
                 className="block bg-card border border-border rounded-xl p-4 shadow-xs transition hover:border-primary hover:shadow-md">
-                <span className="font-semibold text-foreground">{l.make} {l.model}</span>
+                <span className="font-medium text-foreground">{l.make} {l.model}</span>
               </Link>
             </li>
           ))}

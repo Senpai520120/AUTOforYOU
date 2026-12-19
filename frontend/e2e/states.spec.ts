@@ -48,7 +48,7 @@ test.describe('Помилка завантаження ≠ порожній ст
     { path: '/me/calculations', api: '**/api/v1/auth/me/calculations/**', empty: 'Розрахунків поки немає', c2c: false },
     { path: '/me/deals', api: '**/api/v1/deals/**', empty: 'Угод поки немає.', c2c: true },
     { path: '/me/local-listings', api: '**/api/v1/local/my-listings/**', empty: 'Оголошень ще немає', c2c: true },
-    { path: '/me/saved-searches', api: '**/api/v1/saved-searches/**', empty: 'Немає збережених пошуків.', c2c: true },
+    { path: '/me/saved-searches', api: '**/api/v1/saved-searches/**', empty: 'Немає збережених пошуків', c2c: true },
     { path: '/me/messages', api: '**/api/v1/messages/conversations/**', empty: 'Немає діалогів.', c2c: true },
   ];
 
@@ -84,7 +84,7 @@ test.describe('Порожні стани (23-P46)', () => {
     { path: '/me/favorites', api: '**/api/v1/favorites/', body: { count: 0, next: null, previous: null, results: [] }, text: 'Тут будуть збережені оголошення.', c2c: false },
     { path: '/me/messages', api: '**/api/v1/messages/conversations/?page=*', body: { count: 0, next: null, previous: null, results: [] }, text: 'Немає діалогів.', c2c: true },
     { path: '/me/local-listings', api: '**/api/v1/local/my-listings/', body: { count: 0, results: [] }, text: 'Оголошень ще немає', c2c: true },
-    { path: '/me/saved-searches', api: '**/api/v1/saved-searches/', body: { count: 0, next: null, previous: null, results: [] }, text: 'Немає збережених пошуків.', c2c: true },
+    { path: '/me/saved-searches', api: '**/api/v1/saved-searches/', body: { count: 0, next: null, previous: null, results: [] }, text: 'Немає збережених пошуків', c2c: true },
   ];
 
   for (const e of EMPTY) {

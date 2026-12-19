@@ -14,7 +14,7 @@ export default function DemoBanner({ show, title, text }: { show: boolean; title
     >
       <TriangleAlert className="size-6 shrink-0 text-foreground" strokeWidth={ICON_STROKE} aria-hidden="true" />
       <div className="text-sm text-foreground">
-        <p className="font-bold">{title}</p>
+        <p className="font-medium">{title}</p>
         <p className="text-muted-foreground mt-0.5">{text}</p>
       </div>
     </div>

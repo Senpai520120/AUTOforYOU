@@ -25,7 +25,7 @@ export default function ConfirmDialog({
         <Button autoFocus type="button" variant="outline" onClick={onCancel}>
           {cancelLabel}
         </Button>
-        <Button type="button" variant="destructive" disabled={busy} onClick={onConfirm} className="font-semibold">
+        <Button type="button" variant="destructive" disabled={busy} onClick={onConfirm} className="font-medium">
           {confirmLabel}
         </Button>
       </div>

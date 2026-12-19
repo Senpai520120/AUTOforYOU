@@ -70,23 +70,23 @@ export default function MyDataPage() {
   return (
     <div className="max-w-2xl mx-auto">
       <Link href="/me" className="text-sm text-link hover:underline">← До кабінету</Link>
-      <h1 className="text-2xl font-bold text-foreground mt-2 mb-6">Мої дані</h1>
+      <h1 className="text-2xl font-medium text-foreground mt-2 mb-6">Мої дані</h1>
 
       <section className="bg-card border border-border rounded-2xl p-6 mb-6">
-        <h2 className="text-lg font-semibold text-foreground mb-2">Копія моїх даних</h2>
+        <h2 className="text-lg font-medium text-foreground mb-2">Копія моїх даних</h2>
         <p className="text-sm text-muted-foreground mb-4">
           Файл JSON з профілем, оголошеннями, заявками, розрахунками, перепискою, угодами, платежами
           та журналом ваших згод. Інших користувачів у файлі видно лише за відображуваним ім&apos;ям.
         </p>
         {exportError && <p role="alert" className="text-destructive text-sm mb-2">{exportError}</p>}
         <button type="button" onClick={download} disabled={exporting}
-          className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold px-5 py-2.5 rounded-xl disabled:opacity-60 transition-colors">
+          className="bg-primary hover:bg-primary/90 text-primary-foreground font-medium px-5 py-2.5 rounded-xl disabled:opacity-60 transition-colors">
           {exporting ? 'Готуємо файл...' : 'Завантажити мої дані'}
         </button>
       </section>
 
       <section className="bg-card border border-destructive/40 rounded-2xl p-6">
-        <h2 className="text-lg font-semibold text-foreground mb-2">Видалити акаунт</h2>
+        <h2 className="text-lg font-medium text-foreground mb-2">Видалити акаунт</h2>
         {scheduled ? (
           <div data-testid="deletion-scheduled">
             <p className="text-sm text-foreground mb-4">
@@ -95,7 +95,7 @@ export default function MyDataPage() {
             </p>
             {cancelError && <p role="alert" className="text-destructive text-sm mb-2">{cancelError}</p>}
             <button type="button" onClick={cancel}
-              className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold px-5 py-2.5 rounded-xl transition-colors">
+              className="bg-primary hover:bg-primary/90 text-primary-foreground font-medium px-5 py-2.5 rounded-xl transition-colors">
               Скасувати видалення
             </button>
           </div>
@@ -107,7 +107,7 @@ export default function MyDataPage() {
               стираються, угоди й платежі зберігаються у знеособленому вигляді.
             </p>
             <div>
-              <label htmlFor="delete-password" className="block text-sm font-semibold text-foreground mb-1">Пароль</label>
+              <label htmlFor="delete-password" className="block text-sm font-medium text-foreground mb-1">Пароль</label>
               <input id="delete-password" type="password" autoComplete="current-password"
                 className="w-full border border-input rounded-lg px-3 py-2"
                 value={password} onChange={(e) => setPassword(e.target.value)} />
@@ -118,7 +118,7 @@ export default function MyDataPage() {
             </label>
             {deleteError && <p role="alert" data-testid="delete-error" className="text-destructive text-sm">{deleteError}</p>}
             <button type="submit" disabled={!password || !confirmed || deleting}
-              className="bg-destructive hover:bg-destructive/90 text-destructive-foreground font-bold px-5 py-2.5 rounded-xl disabled:opacity-50 transition-colors">
+              className="bg-destructive hover:bg-destructive/90 text-destructive-foreground font-medium px-5 py-2.5 rounded-xl disabled:opacity-50 transition-colors">
               {deleting ? 'Видаляємо...' : 'Видалити акаунт'}
             </button>
           </form>

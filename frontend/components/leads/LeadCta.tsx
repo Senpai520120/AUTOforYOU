@@ -15,7 +15,7 @@ export function scrollToLeadForm(): void {
 export default function LeadCta({ className = '' }: { className?: string }) {
   return (
     <Button type="button" size="lg" data-testid="lead-cta" onClick={scrollToLeadForm}
-      className={`font-bold ${className}`}>
+      className={`font-medium ${className}`}>
       Залишити заявку
     </Button>
   );

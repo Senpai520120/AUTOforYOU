@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowRight, Calculator, Check, ClipboardCheck, MapPin, Search, Ship, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Check, Handshake, MapPin, PenLine, Ship, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { CATALOG_LABEL } from '@/lib/labels';
 import { getC2CFlags } from '@/lib/c2c';
 import { getDemoStatus } from '@/lib/site-config';
-import { getSiteSettings } from '@/lib/site-settings';
+import { getSiteSettings, supportContact } from '@/lib/site-settings';
 import { organizationLd, websiteLd } from '@/lib/jsonld';
 import JsonLd from '@/components/seo/JsonLd';
 import { buildMetadata } from '@/lib/seo';
@@ -12,8 +12,10 @@ import { serverGet } from '@/lib/server-api';
 import { getLandingList, POPULAR_LANDINGS_LIMIT } from '@/lib/landings';
 import PopularModels from '@/components/landing/PopularModels';
 import { Button } from '@/components/shadcn/button';
-import { Card, CardContent } from '@/components/shadcn/card';
 import { ICON_STROKE } from '@/lib/utils';
+import { formatUah, formatUsd } from '@/lib/format';
+import RouteSteps from '@/components/content/RouteSteps';
+import type { LandingListItem } from '@/lib/types';
 
 /**
  * Рендер на кожен запит, а не на етапі збірки.
@@ -42,31 +44,11 @@ async function fetchUsdRate(): Promise<ExchangeRate | null> {
   return data?.exchange_rates?.find(r => r.from_currency === 'USD' && r.to_currency === 'UAH') ?? null;
 }
 
-const STEPS: { n: string; title: string; text: string; icon: LucideIcon }[] = [
-  {
-    n: '1',
-    title: 'Обираєте лот',
-    text: 'Знаходите авто на Copart або IAAI. Перевіряєте VIN і стан.',
-    icon: Search,
-  },
-  {
-    n: '2',
-    title: 'Рахуєте вартість',
-    text: 'Калькулятор показує повну суму «під ключ»: аукціонний збір, логістика, розмитнення.',
-    icon: Calculator,
-  },
-  {
-    n: '3',
-    title: 'Викуп і доставка',
-    text: 'Авто їде на склад у США, далі морем до порту ЄС і автовозом в Україну.',
-    icon: Ship,
-  },
-  {
-    n: '4',
-    title: 'Розмитнення',
-    text: 'Акциз, мито, ПДВ і пенсійний збір. Контейнер відстежується в особистому кабінеті.',
-    icon: ClipboardCheck,
-  },
+const STEPS = [
+  { title: 'Обираєте лот', text: 'Знаходите авто на Copart або IAAI. Перевіряєте VIN і стан.' },
+  { title: 'Рахуєте вартість', text: 'Калькулятор показує повну суму «під ключ»: аукціонний збір, логістика, розмитнення.' },
+  { title: 'Викуп і доставка', text: 'Авто їде на склад у США, далі морем до порту ЄС і автовозом в Україну.' },
+  { title: 'Розмитнення', text: 'Акциз, мито, ПДВ і пенсійний збір. Контейнер відстежується в особистому кабінеті.' },
 ];
 
 const COST_ITEMS = [
@@ -80,16 +62,52 @@ const COST_ITEMS = [
   'Пенсійний збір',
 ];
 
-const H2 = 'text-2xl font-bold tracking-tight text-foreground mb-6';
-const CARD_LINK = 'group block rounded-xl transition-transform motion-safe:hover:-translate-y-0.5';
-const CARD_HOVER = 'h-full transition-shadow group-hover:border-primary group-hover:shadow-md';
+/** How many model estimates the hero shows: enough to compare, short enough to scan. */
+const HERO_ESTIMATES = 4;
 
-/** Іконка в плитці: декоративна, назву несе заголовок поруч. */
-function IconTile({ icon: Icon }: { icon: LucideIcon }) {
+const H2 = 'mb-6 text-2xl font-medium text-foreground';
+const DIRECTION_LINK =
+  'group flex h-full flex-col gap-2 rounded-xl border border-border bg-card p-6 transition-colors hover:border-foreground/40 hover:bg-muted/40';
+
+function DirectionTitle({ icon: Icon, children, hover = true }: { icon: LucideIcon; children: React.ReactNode; hover?: boolean }) {
   return (
-    <span className="inline-flex size-12 items-center justify-center rounded-lg bg-link/10 text-link" aria-hidden="true">
-      <Icon className="size-6" strokeWidth={ICON_STROKE} />
-    </span>
+    <h3 className={`flex items-center gap-2 text-lg font-medium text-card-foreground ${hover ? 'transition-colors group-hover:text-link' : ''}`}>
+      <Icon className="size-[18px] shrink-0 text-muted-foreground" strokeWidth={ICON_STROKE} aria-hidden="true" />
+      {children}
+      {/* The whole card is a link: an always-visible arrow says so without hovering (touch screens). */}
+      {hover && <ArrowRight className="ml-auto size-[18px] shrink-0 text-muted-foreground transition-colors group-hover:text-link" strokeWidth={ICON_STROKE} aria-hidden="true" />}
+    </h3>
+  );
+}
+
+/**
+ * The hero "moment": real totals from published model pages (each one is a stored calculator run),
+ * set like an estimate sheet. Amounts come as Decimal strings and are only formatted, never re-computed.
+ */
+function HeroEstimates({ models }: { models: LandingListItem[] }) {
+  return (
+    <div className="rounded-xl border border-border bg-card shadow-xs" data-testid="hero-estimates">
+      <div className="border-b border-border px-5 py-4">
+        <p className="font-medium text-card-foreground">Орієнтовно під ключ</p>
+        <p className="mt-1 text-sm text-muted-foreground">Розрахунки калькулятора для сторінок моделей</p>
+      </div>
+      <ul className="divide-y divide-border">
+        {models.map(m => (
+          <li key={m.slug}>
+            <Link
+              href={`/prigon/${m.slug}`}
+              className="flex min-h-14 items-center justify-between gap-4 px-5 py-3 transition-colors hover:bg-muted"
+            >
+              <span className="text-card-foreground">{m.make} {m.model}</span>
+              <span className="text-right">
+                <span className="block text-lg font-medium tabular-nums text-card-foreground">{formatUsd(m.total_usd, 0)}</span>
+                <span className="block text-sm tabular-nums text-muted-foreground">{formatUah(m.total_uah, 0)}</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -97,38 +115,47 @@ export default async function Home() {
   const [usdRate, c2c, isDemo, settings, landings] = await Promise.all([
     fetchUsdRate(), getC2CFlags(), getDemoStatus(), getSiteSettings(), getLandingList(),
   ]);
+  const estimates = (landings ?? []).slice(0, HERO_ESTIMATES);
+  // The calculator already has the hero button and the header button: the import card leads to the models or the process instead.
+  const importHref = landings?.length ? '/prigon' : '/how-it-works';
+  // Dealer applications are a frozen module (2.8, core/tests_module_flags.py): partners get the contact only.
+  const partnerEmail = supportContact(settings);
+  const showPartners = !!partnerEmail;
+  const directions = 2 + (c2c.enabled && c2c.postingEnabled ? 1 : 0);
 
   return (
-    <div className="space-y-16">
+    <div className="space-y-20">
       <JsonLd data={[organizationLd(settings), websiteLd()]} />
-      {/* Hero */}
-      <section data-on-dark className="relative overflow-hidden rounded-2xl bg-header px-6 py-14 text-center text-header-foreground md:py-20">
-        <Ship
-          className="pointer-events-none absolute -right-10 -bottom-10 size-64 text-header-foreground/10"
-          strokeWidth={1}
-          aria-hidden="true"
-        />
-        <div className="relative">
-          <h1 className="mx-auto mb-4 max-w-3xl text-balance text-3xl font-extrabold tracking-tight md:text-5xl">
+      {/* Hero: split, text left, the estimate sheet right (single column when there is nothing real to show). */}
+      <section className={`grid items-center gap-10 pt-4 md:pt-10 ${estimates.length ? 'lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-16' : ''}`}>
+        <div>
+          <h1 className="max-w-[16ch] text-4xl font-medium leading-[1.05] tracking-[-0.02em] text-foreground md:text-6xl md:tracking-[-0.03em]">
             Пригон авто з США під ключ в Україну
           </h1>
-          <p className="mx-auto mb-8 max-w-xl text-lg text-header-foreground/90">
-            Copart · IAAI · доставка · розмитнення · калькулятор вартості
+          <p className="mt-6 max-w-[36rem] text-lg text-muted-foreground">
+            Повна вартість авто з аукціонів Copart та IAAI ще до ставки: викуп, доставка морем і розмитнення в одному розрахунку.
           </p>
-          <div className="flex flex-wrap justify-center gap-4">
-            <Button asChild size="lg" className="bg-accent px-8 focus-visible:ring-header-foreground text-lg font-bold text-accent-foreground hover:bg-accent/90">
-              <Link href="/calculator">
-                Порахувати вартість
-                <ArrowRight className="size-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
-              </Link>
+          {/* One action in the hero; the catalog is in the header and in «Два напрямки» right below. */}
+          <div className="mt-8">
+            <Button asChild size="lg" className="bg-accent px-6 text-base text-accent-foreground hover:bg-accent/85">
+              <Link href="/calculator">Порахувати вартість</Link>
             </Button>
           </div>
-          {isDemo === true && (
-            <p className="mt-6 text-sm text-warning" data-testid="home-demo-note">
-              ⚠ Тестові тарифи — всі розрахунки є демонстраційними
-            </p>
-          )}
+          <div className="mt-6 space-y-2 text-sm text-muted-foreground">
+            {usdRate && (
+              <p>
+                Курс НБУ на {usdRate.date}: <span className="tabular-nums text-foreground">{usdRate.rate} грн/$</span>
+              </p>
+            )}
+            {isDemo === true && (
+              <p className="flex items-center gap-2 text-foreground" data-testid="home-demo-note">
+                <TriangleAlert className="size-4 shrink-0 text-warning" strokeWidth={ICON_STROKE} aria-hidden="true" />
+                Тестові тарифи — всі розрахунки є демонстраційними
+              </p>
+            )}
+          </div>
         </div>
+        {estimates.length > 0 && <HeroEstimates models={estimates} />}
       </section>
 
       {/* Два напрямки — прибирає плутанину між імпортом і локальним каталогом */}
@@ -136,108 +163,88 @@ export default async function Home() {
         <h2 id="directions-heading" className={H2}>
           Два напрямки
         </h2>
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-          <Link href="/calculator" className={CARD_LINK}>
-            <Card className={CARD_HOVER}>
-              <CardContent className="space-y-3">
-                <IconTile icon={Ship} />
-                <h3 className="text-lg font-bold text-card-foreground transition-colors group-hover:text-link">
-                  Імпорт з аукціонів США
-                </h3>
-                <p className="text-sm text-muted-foreground">
-                  Авто з Copart та IAAI: розрахунок «під ключ», викуп, доставка й розмитнення.
-                </p>
-              </CardContent>
-            </Card>
+        <div className={`grid grid-cols-1 gap-4 ${directions === 3 ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}>
+          <Link href={importHref} className={DIRECTION_LINK}>
+            <DirectionTitle icon={Ship}>Імпорт з аукціонів США</DirectionTitle>
+            <p className="text-sm text-muted-foreground">
+              Авто з Copart та IAAI: розрахунок «під ключ», викуп, доставка й розмитнення.
+            </p>
           </Link>
           {c2c.enabled ? (
-            <Link href="/ua" className={CARD_LINK}>
-              <Card className={CARD_HOVER}>
-                <CardContent className="space-y-3">
-                  <IconTile icon={MapPin} />
-                  <h3 className="text-lg font-bold text-card-foreground transition-colors group-hover:text-link">
-                    {CATALOG_LABEL}
-                  </h3>
-                  <p className="text-sm text-muted-foreground">
-                    Оголошення від власників і дилерів по всій Україні.
-                    {c2c.postingEnabled ? ' Подати своє — безкоштовно.' : ''}
-                  </p>
-                </CardContent>
-              </Card>
+            <Link href="/ua" className={DIRECTION_LINK}>
+              <DirectionTitle icon={MapPin}>{CATALOG_LABEL}</DirectionTitle>
+              <p className="text-sm text-muted-foreground">
+                Оголошення від власників і дилерів по всій Україні.
+                {c2c.postingEnabled ? ' Подати своє — безкоштовно.' : ''}
+              </p>
             </Link>
           ) : (
-            <Card data-testid="home-ua-soon" className="h-full">
-              <CardContent className="space-y-3">
-                <IconTile icon={MapPin} />
-                <h3 className="text-lg font-bold text-card-foreground">{CATALOG_LABEL} — незабаром</h3>
-                <p className="text-sm text-muted-foreground">Каталог авто від власників і дилерів готується до запуску.</p>
-              </CardContent>
-            </Card>
+            <div data-testid="home-ua-soon" className="flex h-full flex-col gap-2 rounded-xl border border-dashed border-border p-6">
+              <DirectionTitle icon={MapPin} hover={false}>{CATALOG_LABEL} — незабаром</DirectionTitle>
+              <p className="text-sm text-muted-foreground">Каталог авто від власників і дилерів готується до запуску.</p>
+            </div>
+          )}
+          {c2c.enabled && c2c.postingEnabled && (
+            <Link href="/local/new" className={DIRECTION_LINK}>
+              <DirectionTitle icon={PenLine}>Продати авто</DirectionTitle>
+              <p className="text-sm text-muted-foreground">
+                Оголошення в каталозі України: фото, ціна, місто. Публікація після модерації.
+              </p>
+            </Link>
           )}
         </div>
       </section>
 
-      {/* Як це працює */}
+      {/* Як це працює: маршрутна лінія (signature) */}
       <section aria-labelledby="how-heading">
         <h2 id="how-heading" className={H2}>
           Як це працює
         </h2>
-        <ol className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {STEPS.map(s => (
-            <li key={s.n}>
-              <Card className="h-full">
-                <CardContent className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="inline-flex size-9 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">
-                      {s.n}
-                    </span>
-                    <s.icon className="size-6 text-link" strokeWidth={ICON_STROKE} aria-hidden="true" />
-                  </div>
-                  <h3 className="font-semibold text-card-foreground">{s.title}</h3>
-                  <p className="text-sm text-muted-foreground">{s.text}</p>
-                </CardContent>
-              </Card>
-            </li>
-          ))}
-        </ol>
+        <RouteSteps steps={STEPS} layout="responsive" />
       </section>
 
       {/* Окрема секція зі своїм заголовком, поза «Як це працює». null/порожній список — блоку немає */}
       <PopularModels models={landings} limit={POPULAR_LANDINGS_LIMIT} showAll />
 
       {/* Що входить у розрахунок */}
-      <section aria-labelledby="cost-heading">
-        <Card>
-          <CardContent className="md:px-8">
-            <h2 id="cost-heading" className="mb-2 text-2xl font-bold tracking-tight text-card-foreground">
-              Що входить у розрахунок
-            </h2>
-            <p className="mb-6 max-w-2xl text-sm text-muted-foreground">
-              Калькулятор розкладає суму на статті — без прихованих рядків. Кожен розрахунок зберігає
-              знімок застосованих ставок і курсу, тож до нього можна повернутися пізніше.
-            </p>
-            <ul className="grid grid-cols-1 gap-x-8 gap-y-3 md:grid-cols-2">
-              {COST_ITEMS.map(item => (
-                <li key={item} className="flex items-start gap-3 text-sm text-card-foreground">
-                  <Check className="mt-0.5 size-5 shrink-0 text-success" strokeWidth={ICON_STROKE} aria-hidden="true" />
-                  <span>{item}</span>
-                </li>
-              ))}
-            </ul>
-            <div className="mt-8 flex flex-wrap items-center gap-4">
-              <Button asChild size="lg" className="font-semibold">
-                <Link href="/calculator">Відкрити калькулятор</Link>
-              </Button>
-              {usdRate && (
-                <p className="text-sm text-muted-foreground">
-                  Курс НБУ на {usdRate.date}:{' '}
-                  <strong className="font-mono text-foreground">{usdRate.rate} грн/$</strong>
-                </p>
-              )}
-            </div>
-          </CardContent>
-        </Card>
+      <section aria-labelledby="cost-heading" className="grid gap-8 border-t border-border pt-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
+        <div>
+          <h2 id="cost-heading" className="mb-3 text-2xl font-medium text-foreground">
+            Що входить у розрахунок
+          </h2>
+          <p className="max-w-prose text-sm text-muted-foreground">
+            Калькулятор розкладає суму на статті — без прихованих рядків. Кожен розрахунок зберігає
+            знімок застосованих ставок і курсу, тож до нього можна повернутися пізніше.
+          </p>
+        </div>
+        <ul className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
+          {COST_ITEMS.map(item => (
+            <li key={item} className="flex items-start gap-3 border-b border-border py-3 text-sm text-foreground">
+              <Check className="mt-0.5 size-4 shrink-0 text-link" strokeWidth={ICON_STROKE} aria-hidden="true" />
+              <span>{item}</span>
+            </li>
+          ))}
+        </ul>
       </section>
+
+      {/* Для партнерів: one contact card (the dealer module is frozen). */}
+      {showPartners && (
+        <section aria-labelledby="partners-heading" data-testid="home-partners">
+          <h2 id="partners-heading" className={H2}>
+            Для партнерів
+          </h2>
+          <div className="max-w-xl">
+            {partnerEmail && (
+              <a href={`mailto:${partnerEmail}`} className={DIRECTION_LINK}>
+                <DirectionTitle icon={Handshake}>Співпраця</DirectionTitle>
+                <p className="text-sm text-muted-foreground">
+                  Дилерам, брокерам, перевізникам і автосервісам: напишіть на <span className="text-foreground">{partnerEmail}</span>.
+                </p>
+              </a>
+            )}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

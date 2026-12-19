@@ -35,7 +35,7 @@ export function ExclusionsList({ items }: { items?: string[] }) {
   if (!items || items.length === 0) return null;
   return (
     <div className="mt-4" data-testid="calc-exclusions">
-      <h3 className="font-semibold text-foreground text-sm">Що не входить у розрахунок</h3>
+      <h3 className="font-medium text-foreground text-sm">Що не входить у розрахунок</h3>
       <ul className="list-disc pl-5 mt-1 text-sm text-muted-foreground">
         {items.map((item) => <li key={item}>{item}</li>)}
       </ul>

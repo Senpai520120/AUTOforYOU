@@ -31,7 +31,7 @@ export default function MyCalculationsPage() {
     <div className="max-w-3xl mx-auto">
       <div className="flex items-center gap-3 mb-6">
         <Link href="/me" className="text-link hover:underline text-sm">← Кабінет</Link>
-        <h1 className="text-xl font-bold text-foreground">Мої розрахунки</h1>
+        <h1 className="text-xl font-medium text-foreground">Мої розрахунки</h1>
       </div>
 
       {error ? (
@@ -45,11 +45,11 @@ export default function MyCalculationsPage() {
               <div className="flex justify-between items-start">
                 <div>
                   <p className="text-xs text-muted-foreground">{new Date(c.created_at).toLocaleString('uk-UA')}</p>
-                  <p className="font-bold text-foreground text-xl mt-1">
+                  <p className="font-medium text-foreground text-xl mt-1">
                     {formatUsd(c.breakdown?.total_usd_full ?? c.total_usd)} / {formatUah(c.total_uah)}
                   </p>
                 </div>
-                <span className="text-xs bg-warning/15 text-foreground px-2 py-1 rounded font-semibold">⚠ Орієнтовно</span>
+                <span className="text-xs bg-warning/15 text-foreground px-2 py-1 rounded font-medium">Орієнтовно</span>
               </div>
               <div className="mt-3 grid grid-cols-3 gap-2 text-xs text-muted-foreground">
                 <span>Аукціон: {formatUsd(c.breakdown.auction_price_usd)}</span>

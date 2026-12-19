@@ -2,6 +2,7 @@ import Link from 'next/link';
 import ListingCard from '@/components/listings/ListingCard';
 import type { Listing, PaginatedResponse } from '@/lib/types';
 import { pageHref, type SearchParams } from '@/lib/server-api';
+import { Car } from 'lucide-react';
 
 /**
  * Серверний компонент. Раніше вантажив дані в useEffect, через що робот
@@ -30,7 +31,7 @@ export default function ListingsGrid({
   if (data.results.length === 0) {
     return (
       <div className="text-center py-20">
-        <p className="text-5xl mb-4" aria-hidden="true">🚗</p>
+        <Car className="mx-auto mb-4 size-10 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
         <p className="text-muted-foreground text-lg">Оголошень не знайдено</p>
         <p className="text-muted-foreground text-sm mt-1">Спробуйте змінити фільтри</p>
       </div>

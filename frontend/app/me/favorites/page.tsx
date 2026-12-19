@@ -76,7 +76,7 @@ export default function FavoritesPage() {
         <span>/</span>
         <span>Обране</span>
       </div>
-      <h1 className="text-xl font-bold text-foreground mb-4">Обране</h1>
+      <h1 className="text-xl font-medium text-foreground mb-4">Обране</h1>
 
       {actionError && <p role="alert" className="mb-4 text-sm text-destructive bg-destructive/10 border border-destructive/40 rounded-lg px-3 py-2">{actionError}</p>}
 
@@ -119,7 +119,7 @@ export default function FavoritesPage() {
               </Link>
               <div className="flex-1 py-3 pr-4 flex flex-col justify-between">
                 <div>
-                  <Link href={item.url} className="font-semibold text-foreground hover:text-link transition-colors text-sm">
+                  <Link href={item.url} className="font-medium text-foreground hover:text-link transition-colors text-sm">
                     {item.title}
                   </Link>
                   {item.price && (

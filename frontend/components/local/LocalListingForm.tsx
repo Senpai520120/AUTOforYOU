@@ -19,6 +19,7 @@ import { checkPhotos, minPhotosError, photoHint } from './photo-limits';
 import { useSiteConfig } from '@/lib/use-site-config';
 import { focusFirstInvalid } from '@/lib/form-errors';
 import Link from 'next/link';
+import { Clock } from 'lucide-react';
 
 export const SUBMIT_LABEL = 'Надіслати на модерацію';
 
@@ -144,12 +145,12 @@ function CreateModePhotoPicker({ config, onChange }: { config: LocalConfig; onCh
             <div key={i} className="relative group aspect-square rounded-lg overflow-hidden border border-border bg-muted">
               <FileThumb file={f} alt={`Фото ${i + 1} з ${files.length}`} />
               {i === 0 && (
-                <span className="absolute top-1 left-1 bg-primary text-primary-foreground text-[10px] font-bold px-1.5 py-0.5 rounded">Головне</span>
+                <span className="absolute top-1 left-1 bg-primary text-primary-foreground text-[10px] font-medium px-1.5 py-0.5 rounded">Головне</span>
               )}
               <button
                 type="button"
                 onClick={() => remove(i)}
-                className="absolute top-1 right-1 bg-card/90 hover:bg-card text-destructive text-xs font-bold w-8 h-8 rounded-full flex items-center justify-center opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-opacity"
+                className="absolute top-1 right-1 bg-card/90 hover:bg-card text-destructive text-xs font-medium w-8 h-8 rounded-full flex items-center justify-center opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-opacity"
                 aria-label="Видалити фото"
               >
                 ✕
@@ -346,8 +347,8 @@ export default function LocalListingForm({ initial, listingId }: Props) {
   if (submitted) {
     return (
       <div className="bg-link/10 border border-link/30 rounded-2xl p-8 text-center max-w-md mx-auto">
-        <p className="text-4xl mb-4">🕐</p>
-        <h2 className="text-xl font-bold text-foreground mb-2">Оголошення надіслано на модерацію</h2>
+        <Clock className="mx-auto mb-4 size-8 text-link" strokeWidth={1.5} aria-hidden="true" />
+        <h2 className="text-xl font-medium text-foreground mb-2">Оголошення надіслано на модерацію</h2>
         <p className="text-sm text-link mb-4">
           Ми перевіримо оголошення і опублікуємо його незабаром. Ви отримаєте сповіщення.
         </p>
@@ -356,7 +357,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
           <div role="alert" className="bg-warning/15 border border-warning text-foreground rounded-lg p-3 text-sm mb-4 text-left">
             <p>{photoError}</p>
             {createdListingId && (
-              <a href={`/local/${createdListingId}/edit`} className="underline font-semibold">Додати фото</a>
+              <a href={`/local/${createdListingId}/edit`} className="underline font-medium">Додати фото</a>
             )}
           </div>
         )}
@@ -403,7 +404,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
               type="button"
               onClick={handleVinPrefill}
               disabled={vinLoading}
-              className="bg-accent hover:bg-accent/90 disabled:opacity-60 text-accent-foreground font-semibold px-4 py-2 rounded-lg text-sm transition-colors"
+              className="bg-accent hover:bg-accent/90 disabled:opacity-60 text-accent-foreground font-medium px-4 py-2 rounded-lg text-sm transition-colors"
             >
               {vinLoading ? 'Завантаження...' : 'Заповнити за VIN'}
             </button>
@@ -547,7 +548,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
         {/* 8.5: ліміт довжини з /local/config/ (description_max), лічильник «N / max» */}
         {descriptionMax > 0 && (
           <p id={fid('desc-count')} data-testid="description-counter"
-            className={`text-xs mt-1 text-right ${descriptionTooLong ? 'text-destructive font-semibold' : 'text-muted-foreground'}`}>
+            className={`text-xs mt-1 text-right ${descriptionTooLong ? 'text-destructive font-medium' : 'text-muted-foreground'}`}>
             {description.length} / {descriptionMax}
           </p>
         )}
@@ -640,7 +641,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
         <button
           type="submit"
           disabled={submitting || descriptionTooLong || (!isEdit && !(agreedToRules && legalConfirmed))}
-          className="bg-primary hover:bg-primary/90 disabled:opacity-60 text-primary-foreground font-semibold px-8 py-3 rounded-lg transition-colors"
+          className="bg-primary hover:bg-primary/90 disabled:opacity-60 text-primary-foreground font-medium px-8 py-3 rounded-lg transition-colors"
         >
           {submitting ? 'Збереження...' : isEdit ? 'Зберегти зміни' : SUBMIT_LABEL}
         </button>
