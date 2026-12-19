@@ -11,6 +11,7 @@ import { Bell, MessageSquare } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
 import { ICON_STROKE } from '@/lib/utils';
 import MobileNav, { getNavLinks } from '@/components/layout/MobileNav';
+import IconNav from '@/components/layout/IconNav';
 
 export default function Header({ hasLandings = false }: { hasLandings?: boolean }) {
   const { user, logout } = useAuth();
@@ -38,18 +39,14 @@ export default function Header({ hasLandings = false }: { hasLandings?: boolean 
   const handleLogout = () => { void logout(); };
 
   return (
-    <header data-on-dark className="relative bg-header text-header-foreground shadow-md">
+    <header data-on-dark className="relative bg-header text-header-foreground">
       <div className="max-w-7xl mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <Link href="/" className="flex items-center gap-2 min-h-11 font-medium text-xl shrink-0">
           <span className="text-accent">AUTO</span>
           <span>forYOU</span>
         </Link>
 
-        <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
-          {navLinks.map(l => (
-            <Link key={l.href} href={l.href} className={`inline-flex items-center min-h-11 hover:text-accent transition-colors ${l.className ?? ''}`}>{l.label}</Link>
-          ))}
-        </nav>
+        <IconNav links={navLinks} />
 
         <div className="flex items-center gap-3 text-sm min-w-0">
           <Button
