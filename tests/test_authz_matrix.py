@@ -20,6 +20,7 @@ import unittest
 import unittest.mock
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any
 
@@ -91,6 +92,7 @@ PUBLIC = {
     'listing-list': 'каталог',
     'listing-detail': 'каталог',
     'local-tariffs': 'тарифы',
+    'local-sold-where-options': 'справочник вариантов опроса «Де продали?» (4.3a)',
     'local-vin-prefill': 'подсказка по VIN',
     'local-regions': 'справочник',
     'local-cities': 'справочник',
@@ -108,6 +110,8 @@ PUBLIC = {
     'metrics-event': 'дневной счётчик без ПДн: whitelist двух ключей, без сессии, лимит (8.7)',
     # не session/JWT, а подпись/секрет
     'liqpay-callback': 'подпись LiqPay (SHA1), csrf_exempt',
+    'unsubscribe': 'отписка одной ссылкой (4.9): без сессии и CSRF, доступ по подписанному токену, одинаковый 400 на любой сбой, лимит unsubscribe; GET состояния не меняет',
+    'payments-config': 'публичная конфигурация оплаты (4.1a): enabled/configured/sandbox, без секретов',
     'telegram-webhook': 'секрет X-Telegram-Bot-Api-Secret-Token (plain View)',
     # legacy 'calculator' и 'car-list' подключаются только при LEGACY_CARS_API_ENABLED (2.8, по умолчанию выключен)
 }
@@ -268,9 +272,9 @@ MATRIX: list[Case] = [
 
     # ---- сделки (23-D10, 13-S1) ------------------------------------------------------
     Case('deal-list-create', 'get', other=200, ids=_ids('deal_proposed', 'deal_confirmed')),
-    Case('deal-list-create', 'post', owner_code=201, other=400, state=st_deals,
+    Case('deal-list-create', 'post', owner_code=201, other=404, state=st_deals,
          payload=lambda c: {'listing_id': c.listing_deal, 'buyer_id': c.u['c'].pk},
-         note='ValueError сервиса («тільки власник»), данные не меняются'),
+         note='foreign listing is 404 like a missing one (no existence leak), data unchanged'),
     Case('deal-confirm', 'post', kwargs=lambda c: {'pk': c.deal_proposed}, owner='c', other=404,
          state=st_deals, roles={'a': 400}),
     Case('deal-cancel', 'post', kwargs=lambda c: {'pk': c.deal_proposed}, owner='c', other=404, state=st_deals),
@@ -306,7 +310,22 @@ MATRIX: list[Case] = [
          note='чужой избранный лот: {deleted: false}, запись владельца цела'),
     Case('favorites-status', 'get', other=200,
          query=lambda c: f'?listing_type=local&listing_id={c.listing_fav}'),
+    # 4.4 (B3, B4, B15): hidden listings are not added (404, no row), garbage is 400, nothing changes
+    Case('favorites-list', 'post', variant='invisible', owner_code=404, other=404, state=st_favs,
+         payload=lambda c: {'listing_type': 'local', 'listing_id': c.listing_pending},
+         note='pending-объявление нельзя добавить в избранное даже владельцу: 404 и записи нет'),
+    Case('favorites-list', 'post', variant='garbage_id', owner_code=400, other=400, state=st_favs,
+         payload={'listing_type': 'local', 'listing_id': 'abc'}),
+    Case('favorites-list', 'post', variant='unknown_id', owner_code=404, other=404, state=st_favs,
+         payload={'listing_type': 'local', 'listing_id': 999999}),
+    Case('favorites-list', 'delete', variant='no_type', owner_code=400, other=400, state=st_favs,
+         payload=lambda c: {'listing_id': c.listing_fav}),
+    Case('favorites-status', 'get', variant='garbage', owner_code=400, other=400,
+         query='?listing_type=local&listing_id=abc'),
+    Case('saved-searches-list', 'post', variant='bad_filters', owner_code=400, other=400, state=st_searches,
+         payload={'name': 'Битий', 'filters': {'year_min': 'abc'}}),
     Case('saved-searches-list', 'get', other=200, ids=_ids('search')),
+    Case('saved-searches-config', 'get', other=200, note='общие тексты и лимит, личных данных нет'),
     Case('saved-searches-list', 'post', owner_code=201, other=201, state=st_searches,
          payload={'name': 'Новий', 'filters': {'make': 'Audi'}}),
     Case('saved-searches-detail', 'patch', kwargs=lambda c: {'pk': c.search}, state=st_searches,
@@ -355,6 +374,9 @@ MATRIX: list[Case] = [
     Case('local-listing-promote', 'post', kwargs=lambda c: {'pk': c.listing}, owner_code=400, other=404,
          state=st_payments, roles={'broker': 404, 'staff': 404, 'moderator': 404},
          note='пустой tariff: права пройдены (400), платёж не создаётся; 201 - local_listings.tests'),
+    Case('local-listing-renew', 'post', kwargs=lambda c: {'pk': c.listing}, owner_code=400, other=404,
+         state=st_listings, roles={'broker': 404, 'staff': 404, 'moderator': 404},
+         note='активное объявление далеко от конца срока: права пройдены (400), срок не меняется (4.3a)'),
     Case('local-my-listings', 'get', other=200, ids=_ids('listing', 'listing_pending')),
     Case('local-my-listing-detail', 'get', kwargs=lambda c: {'pk': c.listing_pending}, other=404,
          roles={'broker': 404, 'staff': 404, 'moderator': 200},
@@ -374,6 +396,11 @@ MATRIX: list[Case] = [
     Case('liqpay-checkout', 'post', owner_code=404, other=404, state=st_payments,
          payload=lambda c: {'order_id': 'authz-checkout-1', 'amount': '10.00', 'currency': 'USD'},
          note='старый checkout закрыт PAYMENTS_LEGACY_CHECKOUT_ENABLED=false (1.15, F2): всем 404, Payment не создаётся'),
+    Case('payments-status', 'get', kwargs=lambda c: {'order_id': c.payment_order}, owner_code=200, other=404,
+         forbid=lambda c: [c.payment_order], state=st_payments,
+         note='4.1a: статус платежа видит только автор (чужой 404); PAYMENTS_ENABLED=true в тестах'),
+    Case('payments-mine', 'get', other=200, forbid=lambda c: [c.payment_order], state=st_payments,
+         note='4.9: список платежей только автора; чужой order_id в ответе постороннему отсутствует; PAYMENTS_ENABLED=true в тестах'),
     Case('report-create', 'post', owner_code=400, other=201,
          payload=lambda c: {'listing': c.listing, 'reason': 'spam', 'comment': ''},
          note='4.13: жалоба только на ACTIVE-объявление; на своё - 400'),
@@ -540,6 +567,8 @@ class AuthzMatrixTests(CleanCacheTestCase):
             contact_phone='+380501110000')
         ns.notif = Notification.objects.create(
             user=a, type='new_message', title='Приватне сповіщення A').pk
+        ns.payment_order = Payment.objects.create(
+            user=a, order_id='authz-status-1', amount=Decimal('10.00'), currency='UAH').order_id
         ns.search = SavedSearch.objects.create(user=a, name='Пошук A', filters={'make': 'Honda'}).pk
 
         from tests.factories import make_region_city

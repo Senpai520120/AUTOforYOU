@@ -20,6 +20,8 @@ export interface SectionFlags {
   shipmentsEnabled: boolean;
   /** B2B-дошка (b2b_enabled): `/b2b` закрито requireModule(b2b). */
   b2bEnabled: boolean;
+  /** Оплата послуг (payments_enabled): плитка «Платежі» в кабінеті (4.9). */
+  paymentsEnabled?: boolean;
 }
 
 /** Опублікований контент: пункт без контенту не показується (без 404 і порожніх сторінок). */
@@ -101,6 +103,7 @@ const SECTIONS: SectionDef[] = [
   // Лише верифікований дилер І b2b_enabled; сервер (requireModule + API) вирішує доступ незалежно від UI.
   { id: 'cabinet-b2b', href: '/b2b', label: 'B2B-дошка', places: ['cabinet'], icon: '📦', desc: 'Оптові лоти для верифікованих перекупників', when: c => c.flags.b2bEnabled && isVerifiedDealer(c.user) },
   { id: 'cabinet-dealers-apply', href: '/dealers/apply', label: DEALERS_APPLY_LABEL, places: ['cabinet'], icon: '🏷️', desc: 'Подати заявку на статус верифікованого дилера', when: c => c.flags.dealersEnabled && !!c.user && !isVerifiedDealer(c.user) },
+  { id: 'cabinet-payments', href: '/me/payments', label: 'Платежі', places: ['cabinet'], icon: '🧾', desc: 'Історія оплат послуг', when: c => c.flags.paymentsEnabled === true },
   { id: 'cabinet-trusted-shops', href: '/me/trusted-shops', label: 'Мої партнери', places: ['cabinet'], icon: '🔧', desc: 'СТО, маляри, запчастини' },
   { id: 'cabinet-security', href: '/me/security', label: 'Безпека', places: ['cabinet'], icon: '🔒', desc: 'Зміна пароля, вихід на всіх пристроях' },
   { id: 'cabinet-telegram', href: '/me/telegram', label: 'Прив\'язати Telegram', places: ['cabinet'], icon: '✈️', desc: 'Отримуйте сповіщення у Telegram' },
@@ -140,18 +143,21 @@ export function footerColumns(sections: Section[]): FooterColumn[] {
 
 /** Прапорці з C2CFlags (контекст/сервер), lots_enabled і dealers_enabled (шапка його не використовує). */
 export function flagsFrom(
-  c2c: Pick<C2CFlags, 'enabled' | 'social'>,
+  c2c: Pick<C2CFlags, 'enabled' | 'social'> & Partial<Pick<C2CFlags, 'paymentsEnabled'>>,
   lotsEnabled: boolean,
   dealersEnabled = false,
   shipmentsEnabled = false,
   b2bEnabled = false,
 ): SectionFlags {
-  return { c2cEnabled: c2c.enabled, c2cSocial: c2c.social, lotsEnabled, dealersEnabled, shipmentsEnabled, b2bEnabled };
+  return {
+    c2cEnabled: c2c.enabled, c2cSocial: c2c.social, lotsEnabled, dealersEnabled, shipmentsEnabled, b2bEnabled,
+    paymentsEnabled: c2c.paymentsEnabled === true,
+  };
 }
 
 /** Прапорці зі «сирих» налаштувань сайту (серверні компоненти без C2CFlags). null = усе закрито. */
 export function flagsFromSettings(
-  s: { c2c_enabled?: boolean; c2c_public_posting_enabled?: boolean; lots_enabled?: boolean; dealers_enabled?: boolean; shipments_enabled?: boolean; b2b_enabled?: boolean } | null,
+  s: { c2c_enabled?: boolean; c2c_public_posting_enabled?: boolean; lots_enabled?: boolean; dealers_enabled?: boolean; shipments_enabled?: boolean; b2b_enabled?: boolean; payments_enabled?: boolean } | null,
 ): SectionFlags {
   const c2cEnabled = s?.c2c_enabled === true;
   return {
@@ -161,5 +167,6 @@ export function flagsFromSettings(
     dealersEnabled: s?.dealers_enabled === true,
     shipmentsEnabled: s?.shipments_enabled === true,
     b2bEnabled: s?.b2b_enabled === true,
+    paymentsEnabled: s?.payments_enabled === true,
   };
 }

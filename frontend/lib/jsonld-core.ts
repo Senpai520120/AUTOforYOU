@@ -113,117 +113,120 @@ export function buildFaqLd(items: FaqEntry[]): JsonLd | null {
   };
 }
 
-// ─── Car + Offer (задача 12.1) ───────────────────────────────────────────────
-
-const FUEL_TYPES: Record<string, string> = {
-  petrol: 'Gasoline', diesel: 'Diesel', electric: 'Electric', hybrid: 'Hybrid', gas: 'LPG',
-};
-const TRANSMISSIONS: Record<string, string> = {
-  auto: 'Automatic', manual: 'Manual', cvt: 'CVT', robot: 'Automated manual',
-};
-const CONDITIONS: Record<string, string> = {
-  new: 'NewCondition', used: 'UsedCondition', damaged: 'DamagedCondition',
-};
-const CURRENCIES = ['UAH', 'USD', 'EUR'];
-/** Лише 17 символів без I, O, Q; часткові й маскований VIN (1HGCM82633A****) не проходять. */
-const VIN_RE = /^[A-HJ-NPR-Z0-9]{17}$/i;
+// ─── Car / Offer (task 12.1) ─────────────────────────────────────────────────
+// Type choice: `Car` (a Vehicle subtype) because every listed item is a passenger car; the
+// `Offer` is nested under `offers`. Availability mapping (decided by owner, 2026-12):
+//   lot:   in_stock -> InStock, in_transit -> PreOrder, sold -> OutOfStock
+//   local: active -> InStock, sold -> OutOfStock; any other status -> no markup at all.
+// No personal data is accepted by these builders: there is simply no input field for seller,
+// phone, city, region or lot number.
 
 export type Availability = 'InStock' | 'OutOfStock' | 'PreOrder';
-const schemaUrl = (name: string) => `https://schema.org/${name}`;
 
-/** Місцеве оголошення: active → в наявності, sold → продано; решта (hidden, pending…) — null, розмітки немає. */
-export function localAvailability(status: string | null | undefined): Availability | null {
-  if (status === 'active') return 'InStock';
-  if (status === 'sold') return 'OutOfStock';
-  return null;
-}
+const LOT_AVAILABILITY: Record<string, Availability> = {
+  in_stock: 'InStock',
+  in_transit: 'PreOrder',
+  sold: 'OutOfStock',
+};
+const LOCAL_AVAILABILITY: Record<string, Availability> = { active: 'InStock', sold: 'OutOfStock' };
 
-/** Лот: in_stock → в наявності, in_transit → під замовлення, sold → продано; невідомий — null. */
-export function lotAvailability(status: string | null | undefined): Availability | null {
-  if (status === 'in_stock') return 'InStock';
-  if (status === 'in_transit') return 'PreOrder';
-  if (status === 'sold') return 'OutOfStock';
-  return null;
-}
+/** Availability for a marketplace lot; null for an unknown status (markup is not emitted). */
+export const availabilityForLot = (status: string): Availability | null => LOT_AVAILABILITY[status] ?? null;
 
-/**
- * Вхід для Car + Offer. Полів продавця (ім'я, телефон, місто, регіон, id, опис) тут немає свідомо:
- * персональні дані не можуть потрапити в розмітку по побудові.
- */
-export interface VehicleOfferInput {
+/** Availability for a private (local) listing; null for draft/pending/rejected/expired/hidden. */
+export const availabilityForLocal = (status: string): Availability | null => LOCAL_AVAILABILITY[status] ?? null;
+
+const VIN_RE = /^[A-HJ-NPR-Z0-9]{17}$/;
+const PRICE_RE = /^\d+(\.\d+)?$/;
+const CURRENCIES = ['USD', 'UAH', 'EUR'];
+
+export interface CarInput {
+  /** Absolute page URL. */
+  url: string;
   make: string;
   model: string;
+  /** Single model year. */
   year?: number | null;
+  /** Odometer in kilometres (the API field is `mileage_km`; the unit is always KMT). */
   mileageKm?: number | null;
-  /** Ключ API (petrol, diesel…); невідомий — поле опускається. */
+  engineCc?: number | null;
   fuelType?: string | null;
-  transmission?: string | null;
-  condition?: string | null;
-  /** Лише публічний повний VIN (лоти). Для місцевих оголошень і лендингів не передається. */
-  vin?: string | null;
-  /** Абсолютна адреса сторінки. */
-  url: string;
-  /** Рядок Decimal з API ("12500.00") або число. */
-  price: string | number;
-  currency: string;
+  /** Public image URLs only; non-http(s) values are dropped. */
+  images?: (string | null | undefined)[];
   /**
-   * undefined — поле availability не виводиться (лендинг: оцінка послуги, а не залишок).
-   * null — статус не публічний: розмітка не будується взагалі.
+   * VIN. The caller decides whether it is public (retail lot, anonymous API response);
+   * the builder only drops values that are not a valid 17-character VIN.
    */
-  availability?: Availability | null;
+  vin?: string | null;
+}
+
+export interface VehicleOfferInput extends CarInput {
+  /** Decimal string from the API, passed through as is (no Number()/float arithmetic). */
+  price: string;
+  currency: string;
+  availability: Availability | null;
+}
+
+function carFields(i: CarInput): JsonLd {
+  const make = clean(i.make);
+  const model = clean(i.model);
+  const hasYear = typeof i.year === 'number' && Number.isInteger(i.year) && i.year > 0;
+  const hasMileage = typeof i.mileageKm === 'number' && Number.isFinite(i.mileageKm) && i.mileageKm >= 0;
+  const hasEngine = typeof i.engineCc === 'number' && Number.isFinite(i.engineCc) && i.engineCc > 0;
+  const fuel = clean(i.fuelType);
+  const vin = clean(i.vin).toUpperCase();
+  const images = (i.images ?? []).map(httpUrl).filter(Boolean);
+  return {
+    '@type': 'Car',
+    name: [make, model, hasYear ? String(i.year) : ''].filter(Boolean).join(' '),
+    url: i.url,
+    ...(make ? { brand: { '@type': 'Brand', name: make } } : {}),
+    ...(model ? { model } : {}),
+    ...(hasYear ? { vehicleModelDate: String(i.year) } : {}),
+    ...(hasMileage
+      ? { mileageFromOdometer: { '@type': 'QuantitativeValue', value: i.mileageKm, unitCode: 'KMT' } }
+      : {}),
+    ...(hasEngine
+      ? {
+          vehicleEngine: {
+            '@type': 'EngineSpecification',
+            engineDisplacement: { '@type': 'QuantitativeValue', value: i.engineCc, unitCode: 'CMQ' },
+          },
+        }
+      : {}),
+    ...(fuel ? { fuelType: fuel } : {}),
+    ...(images.length ? { image: images } : {}),
+    ...(VIN_RE.test(vin) ? { vehicleIdentificationNumber: vin } : {}),
+  };
 }
 
 /**
- * Ціна рядком без округлення через float: лише "123" або "123.45", більше нуля.
- * Запис з API береться як є ("12500.00" лишається "12500.00"). Інше (NaN, 0, мінус, "1e5") — null.
+ * Car with a nested Offer. Returns null (no markup) when availability is unknown, the price is
+ * not a plain Decimal string or the currency is not USD/UAH/EUR.
  */
-export function normalizePrice(v: string | number | null | undefined): string | null {
-  if (typeof v === 'number') {
-    if (!Number.isFinite(v)) return null;
-    v = String(v);
-  }
-  const s = clean(v);
-  if (!/^\d+(\.\d+)?$/.test(s) || !/[1-9]/.test(s)) return null;
-  return s;
-}
-
-/** Car з вкладеним Offer; null — немає обов'язкових даних (марка/модель, ціна, валюта) або статус не публічний. */
-export function buildVehicleOfferLd(input: VehicleOfferInput): JsonLd | null {
-  const make = clean(input.make);
-  const model = clean(input.model);
-  const price = normalizePrice(input.price);
-  const currency = clean(input.currency).toUpperCase();
-  const url = httpUrl(input.url);
-  if (!make || !model || !price || !CURRENCIES.includes(currency) || !url) return null;
-  if (input.availability === null) return null;
-
-  const year = Number.isInteger(input.year) && (input.year as number) > 0 ? (input.year as number) : null;
-  const mileage = typeof input.mileageKm === 'number' && Number.isFinite(input.mileageKm) && input.mileageKm >= 0
-    ? input.mileageKm : null;
-  const fuel = FUEL_TYPES[clean(input.fuelType)];
-  const gearbox = TRANSMISSIONS[clean(input.transmission)];
-  const condition = CONDITIONS[clean(input.condition)];
-  const vin = clean(input.vin);
-
+export function buildVehicleOfferLd(i: VehicleOfferInput): JsonLd | null {
+  const price = clean(i.price);
+  const currency = clean(i.currency).toUpperCase();
+  if (!i.availability || !PRICE_RE.test(price) || !CURRENCIES.includes(currency)) return null;
   return {
     '@context': CONTEXT,
-    '@type': 'Car',
-    name: [make, model, year].filter((p) => p !== null).join(' '),
-    brand: { '@type': 'Brand', name: make },
-    model,
-    ...(year ? { vehicleModelDate: String(year) } : {}),
-    ...(mileage !== null ? { mileageFromOdometer: { '@type': 'QuantitativeValue', value: mileage, unitCode: 'KMT' } } : {}),
-    ...(fuel ? { fuelType: fuel } : {}),
-    ...(gearbox ? { vehicleTransmission: gearbox } : {}),
-    ...(VIN_RE.test(vin) ? { vehicleIdentificationNumber: vin } : {}),
-    ...(condition ? { itemCondition: schemaUrl(condition) } : {}),
-    url,
+    ...carFields(i),
     offers: {
       '@type': 'Offer',
       price,
       priceCurrency: currency,
-      ...(input.availability ? { availability: schemaUrl(input.availability) } : {}),
-      url,
+      availability: `https://schema.org/${i.availability}`,
+      url: i.url,
     },
   };
+}
+
+/**
+ * Car without Offer and without price: the model landing shows an estimate (demo rates until 2.19),
+ * not a vehicle for sale, so it must not be presented to agents as an offer (task 12.2 decides on price).
+ * Model year is emitted only when the range collapses to a single year.
+ */
+export function buildCarLd(i: CarInput & { yearTo?: number | null }): JsonLd {
+  const single = i.year != null && (i.yearTo == null || i.yearTo === i.year) ? i.year : null;
+  return { '@context': CONTEXT, ...carFields({ ...i, year: single }) };
 }

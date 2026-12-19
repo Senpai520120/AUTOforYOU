@@ -1,14 +1,14 @@
+import { Suspense } from 'react';
 import Link from 'next/link';
+import LocalSortSelect from '@/components/local/LocalSortSelect';
 import { CarFront, CircleAlert } from 'lucide-react';
 import { ICON_STROKE } from '@/lib/utils';
 import EmptyState from '@/components/ui/EmptyState';
 import { countActiveFilters } from '@/lib/local-filters';
 import LocalListingCard from '@/components/local/LocalListingCard';
-import type { LocalListing, PaginatedResponse } from '@/lib/types';
+import type { LocalCatalogResponse, LocalListing } from '@/lib/types';
 import { listingsCount } from '@/lib/plural';
 import { pageHref, pageWindow, type SearchParams } from '@/lib/server-api';
-
-const PAGE_SIZE = 20;
 
 /**
  * Серверний компонент. Раніше це був клієнтський грід, який вантажив дані
@@ -27,7 +27,7 @@ export default function LocalCatalogGrid({
   postingEnabled?: boolean;
   /** Нормалізований номер сторінки (page.tsx). */
   page?: number;
-  data: PaginatedResponse<LocalListing> | null;
+  data: LocalCatalogResponse<LocalListing> | null;
   params: SearchParams;
 }) {
   if (data === null) {
@@ -64,12 +64,19 @@ export default function LocalCatalogGrid({
     );
   }
 
-  const totalPages = Math.ceil(data.count / PAGE_SIZE);
+  // Page size is not a constant (10-C4): a page that has a `next` is full, so its length is the page size;
+  // without `next` this is the last page.
   const currentPage = page;
+  const totalPages = data.next ? Math.ceil(data.count / data.results.length) : currentPage;
 
   return (
     <div>
-      <p className="text-sm text-muted-foreground mb-4">Знайдено: {listingsCount(data.count)}</p>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <p className="text-sm text-muted-foreground">Знайдено: {listingsCount(data.count)}</p>
+        <Suspense>
+          <LocalSortSelect />
+        </Suspense>
+      </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
         {data.results.map((l, i) => (
           <LocalListingCard key={l.id} listing={l} priority={i === 0} />

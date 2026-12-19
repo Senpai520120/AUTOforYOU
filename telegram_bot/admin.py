@@ -1,22 +1,18 @@
 from django import forms
 from django.contrib import admin
 
-from .models import BotText, TelegramLinkToken
+from .models import BotText, ChannelPost, ChannelPublishingSettings, TelegramLinkToken
 from .texts import REGISTRY
 
 
 @admin.register(TelegramLinkToken)
 class TelegramLinkTokenAdmin(admin.ModelAdmin):
-    """Только просмотр: токен — одноразовый секрет привязки, показываем первые 8 символов."""
-    list_display = ['user', 'token_masked', 'expires_at', 'used', 'created_at']
+    """Только просмотр: токен - одноразовый секрет привязки, в базе только его хэш, в админке не показывается."""
+    list_display = ['user', 'expires_at', 'used', 'created_at']
     list_filter = ['used']
-    fields = ['user', 'token_masked', 'expires_at', 'used', 'created_at']
+    fields = ['user', 'expires_at', 'used', 'created_at']
     readonly_fields = fields
     search_fields = ['user__email']
-
-    @admin.display(description='Токен')
-    def token_masked(self, obj):
-        return f'{str(obj.token)[:8]}…'
 
     def has_add_permission(self, request):
         return False
@@ -69,3 +65,39 @@ class BotTextAdmin(admin.ModelAdmin):
     @admin.display(description='Текст')
     def short_text(self, obj):
         return obj.text[:80]
+
+
+@admin.register(ChannelPublishingSettings)
+class ChannelPublishingSettingsAdmin(admin.ModelAdmin):
+    """Singleton: one row, cannot be added twice or deleted (5.2)."""
+    fields = ['enabled', 'autopost_listings', 'autopost_local_listings', 'on_sold', 'updated_at']
+    readonly_fields = ['updated_at']
+
+    def has_add_permission(self, request):
+        return super().has_add_permission(request) and not ChannelPublishingSettings.objects.exists()
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(ChannelPost)
+class ChannelPostAdmin(admin.ModelAdmin):
+    """Read-only log of channel posts: posts are created by publishing actions, not by hand."""
+    list_display = ['id', 'listing', 'local_listing', 'chat_id', 'status', 'reason', 'message_id',
+                    'is_demo', 'posted_at', 'updated_at']
+    list_filter = ['status', 'is_demo']
+    search_fields = ['chat_id', 'reason']
+    list_select_related = ['listing__vehicle', 'local_listing']
+    raw_id_fields = ['listing', 'local_listing']
+
+    def get_readonly_fields(self, request, obj=None):
+        return [f.name for f in self.model._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

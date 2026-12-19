@@ -4,12 +4,12 @@ import type { Metadata } from 'next';
 import ListingDetail from '@/components/listings/ListingDetail';
 import type { Listing } from '@/lib/types';
 import { buildMetadata } from '@/lib/seo';
-import { listingLd } from '@/lib/jsonld';
-import JsonLd from '@/components/seo/JsonLd';
 import { isModuleEnabled, requireModule } from '@/lib/site-settings';
 import { listingSlug } from '@/lib/utils';
-import { INTERNAL_API_URL } from '@/lib/config.server';
-import { publicMedia, ssrKeyHeaders } from '@/lib/server-api';
+import { INTERNAL_API_URL, internalHeaders } from '@/lib/config.server';
+import { publicMedia } from '@/lib/server-api';
+import JsonLd from '@/components/seo/JsonLd';
+import { lotListingLd } from '@/lib/jsonld';
 
 const apiUrl = INTERNAL_API_URL;
 
@@ -17,7 +17,7 @@ const apiUrl = INTERNAL_API_URL;
 const getListing = cache(async (id: number): Promise<Listing | null> => {
   try {
     const res = await fetch(`${apiUrl}/api/v1/listings/${id}/`, {
-      headers: ssrKeyHeaders(),
+      headers: internalHeaders(),
       next: { revalidate: 300 },
     });
     if (res.status === 404) return null;
@@ -69,7 +69,7 @@ export default async function ListingDetailPage({ params }: Props) {
   const canonical = listingSlug(listing);
   if (rawId !== canonical) permanentRedirect(`/listings/${canonical}`);
 
-  const ld = listingLd(listing);
+  const ld = lotListingLd(listing);
   return (
     <>
       {ld && <JsonLd data={ld} />}

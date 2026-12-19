@@ -96,8 +96,6 @@ MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'core.middleware.NulByteQueryMiddleware',
-    # 12.4: до любого кода, читающего REMOTE_ADDR (троттлинг, аудит, блокировка входа).
-    'core.ssr.SsrTrustMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'core.middleware.ModuleFlagMiddleware',
@@ -269,12 +267,13 @@ _THROTTLE_USER = os.environ.get('THROTTLE_USER_RATE', '300/hour')
 _THROTTLE_EXPENSIVE = os.environ.get('THROTTLE_EXPENSIVE_RATE', '10/hour')
 
 # ─── Защита входа от перебора (задача 1.5) ───────────────────────────────────
+# 12.4: shared secret of the Next.js server (SSR) for the backend; >= 32 chars or the exemption is off.
+# Never log or expose it. Empty = no exemption.
+INTERNAL_SSR_KEY = os.environ.get('INTERNAL_SSR_KEY', '').strip()
 # Сколько прокси стоит перед Django: DRF берёт IP клиента из XFF с конца.
 # 0 — dev без прокси (REMOTE_ADDR); 1 — за nginx из docker-compose, в том числе с Cloudflare/LB:
 # real_ip в nginx уже подставил IP клиента, а XFF перезаписывается (не дописывается). 2 не ставить.
 NUM_PROXIES_COUNT = int(os.environ.get('NUM_PROXIES', '0'))
-# 12.4: общий секрет SSR Next <-> backend (>= 32 символов; пусто или короче = функция выключена).
-SSR_INTERNAL_KEY = os.environ.get('SSR_INTERNAL_KEY', '').strip()
 LOGIN_MAX_FAILURES = int(os.environ.get('LOGIN_MAX_FAILURES', '5'))
 LOGIN_FAILURE_WINDOW_MINUTES = int(os.environ.get('LOGIN_FAILURE_WINDOW_MINUTES', '15'))
 LOGIN_LOCKOUT_MINUTES = int(os.environ.get('LOGIN_LOCKOUT_MINUTES', '15'))
@@ -355,16 +354,13 @@ REST_FRAMEWORK = {
         'rest_framework.renderers.JSONRenderer',
     ),
     'DEFAULT_THROTTLE_CLASSES': [
-        'core.ssr.SsrAwareAnonThrottle',
-        'rest_framework.throttling.UserRateThrottle',
+        # 12.4: same classes as DRF's, but a request with the internal SSR key skips the shared per-IP counters.
+        'core.throttles.InternalSsrAnonRateThrottle',
+        'core.throttles.InternalSsrUserRateThrottle',
     ],
     'DEFAULT_THROTTLE_RATES': {
         'anon': _THROTTLE_ANON,
         'user': _THROTTLE_USER,
-        # 12.4: доверенный SSR Next, бакет по IP посетителя. ПРОВЕРИТЬ с владельцем.
-        'ssr': os.environ.get('THROTTLE_SSR_RATE', '600/hour'),
-        # 12.4: доверенный SSR без IP посетителя (кэшируемые запросы), общий бакет по IP фронта. ПРОВЕРИТЬ с владельцем.
-        'ssr_shared': os.environ.get('THROTTLE_SSR_SHARED_RATE', '6000/hour'),
         'expensive': _THROTTLE_EXPENSIVE,
         'messages': os.environ.get('THROTTLE_MESSAGES_RATE', '30/hour'),
         # Ответы в существующем диалоге (4.7, 06-S6): отдельный лимит от старта диалогов.
@@ -402,6 +398,8 @@ REST_FRAMEWORK = {
         'metrics_event': os.environ.get('THROTTLE_METRICS_EVENT_RATE', '60/min'),
         # Выдача ссылки привязки Telegram (5.4): каждый вызов пишет токен в БД.
         'telegram_link': os.environ.get('THROTTLE_TELEGRAM_LINK_RATE', '10/hour'),
+        # Отписка одной ссылкой (4.9): публичный эндпоинт без входа, на IP.
+        'unsubscribe': os.environ.get('THROTTLE_UNSUBSCRIBE_RATE', '30/hour'),
     },
     'NUM_PROXIES': NUM_PROXIES_COUNT,
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
@@ -490,6 +488,8 @@ LIQPAY_PRIVATE_KEY = os.environ.get('LIQPAY_PRIVATE_KEY', '')
 # 1.15 (F6): дефолт false. Статус callback «sandbox» засчитывается как оплата только при LIQPAY_SANDBOX=true,
 # поэтому забытая переменная на проде не открывает оплату тестовой картой. Для тестовых ключей задать true явно.
 LIQPAY_SANDBOX = os.environ.get('LIQPAY_SANDBOX', 'false').strip().lower() in ('true', '1', 'yes')
+# 4.1: fiscalization extension point (PRRO). Only 'off' exists today; see payments/fiscal.py.
+FISCAL_MODE = os.environ.get('FISCAL_MODE', 'off').strip().lower() or 'off'
 # 1.15 (F2): старый общий checkout (сумма и purpose от клиента) закрыт; включать только после серверных цен.
 PAYMENTS_LEGACY_CHECKOUT_ENABLED = os.environ.get(
     'PAYMENTS_LEGACY_CHECKOUT_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
@@ -516,7 +516,15 @@ LOCAL_LISTING_MAX_ACTIVE = int(os.environ.get('LOCAL_LISTING_MAX_ACTIVE', '10'))
 LOCAL_LISTING_MAX_PHOTOS = int(os.environ.get('LOCAL_LISTING_MAX_PHOTOS', '15'))
 # Пусто — общий UPLOAD_IMAGE_MAX_SIZE_MB (задача 1.10).
 LOCAL_LISTING_PHOTO_MAX_SIZE_MB = int(os.environ.get('LOCAL_LISTING_PHOTO_MAX_SIZE_MB', '') or 0) or None
-LOCAL_LISTING_EXPIRY_DAYS = int(os.environ.get('LOCAL_LISTING_EXPIRY_DAYS', '30'))
+# 4.3a: срок жизни от одобрения модератором и срок бесплатного продления (одно значение, решение владельца: 60).
+LOCAL_LISTING_EXPIRY_DAYS = int(os.environ.get('LOCAL_LISTING_EXPIRY_DAYS', '60'))
+# Сколько раз можно продлить бесплатно (0 - без лимита).
+LISTING_FREE_RENEWALS = int(os.environ.get('LISTING_FREE_RENEWALS', '0'))
+# Значения по умолчанию для настроек сайта (админка «Налаштування сайту» их переопределяет):
+# за сколько дней до конца напоминать, напоминать ли в день окончания, через сколько дней после продажи noindex.
+LOCAL_LISTING_EXPIRY_WARN_DAYS = int(os.environ.get('LOCAL_LISTING_EXPIRY_WARN_DAYS', '3'))
+LISTING_EXPIRY_REMIND_ON_DAY = os.environ.get('LISTING_EXPIRY_REMIND_ON_DAY', 'true').strip().lower() in ('true', '1', 'yes')
+LOCAL_LISTING_SOLD_NOINDEX_DAYS = int(os.environ.get('LOCAL_LISTING_SOLD_NOINDEX_DAYS', '90'))
 # 8.5 (B5.1): длина описания; пост в канале (5.2) - до 4096 символов вместе с заголовком и ссылкой.
 LOCAL_LISTING_DESCRIPTION_MAX = int(os.environ.get('LOCAL_LISTING_DESCRIPTION_MAX', '3000'))  # ПРОВЕРИТЬ
 # 8.4: минимум фото для одобрения (0 - без минимума), максимальная сторона фото и миниатюры, px.
@@ -544,6 +552,8 @@ PHONE_LOG_IP_SALT = os.environ.get('PHONE_LOG_IP_SALT', '').strip()
 CONTACT_VIEW_ALERT_THRESHOLD = int(os.environ.get('CONTACT_VIEW_ALERT_THRESHOLD', '30'))
 # Сколько дней хранится журнал показов (очистка - local_listings.tasks.cleanup_contact_views).
 CONTACT_VIEW_RETENTION_DAYS = int(os.environ.get('CONTACT_VIEW_RETENTION_DAYS', '90'))
+# 4.5b: не чаще одной Telegram-сводки модераторам за N минут (0 - каждое событие отдельно).
+MODERATION_DIGEST_MINUTES = int(os.environ.get('MODERATION_DIGEST_MINUTES', '15'))
 
 # ─── Внешние API ──────────────────────────────────────────────────────────────
 # Opendatabot — реестры авто Украины. Без ключа → demo=True, не падает.
@@ -655,6 +665,12 @@ RESILIENT_TASK_ACKS_LATE = os.environ.get('RESILIENT_TASK_ACKS_LATE', 'true').lo
 FAILED_TASK_RETENTION_DAYS = int(os.environ.get('FAILED_TASK_RETENTION_DAYS', '90'))
 # Сообщений в одной порции переписки (4.7, 06-Q6): последние N, раньше - по ?before=<id>.
 MESSAGES_PAGE_SIZE = max(1, int(os.environ.get('MESSAGES_PAGE_SIZE', '50') or 50))
+# Сохранённые поиски (4.4): объявлений в одном уведомлении (остальное - одним «і ще N»), поисков на пользователя,
+# максимальный размер JSON фильтров (байт), текст о частоте рассылки для UI (GET /saved-searches/config/).
+SAVED_SEARCH_MAX_ITEMS = max(1, int(os.environ.get('SAVED_SEARCH_MAX_ITEMS', '10') or 10))
+SAVED_SEARCH_MAX_PER_USER = max(1, int(os.environ.get('SAVED_SEARCH_MAX_PER_USER', '20') or 20))
+SAVED_SEARCH_MAX_FILTERS_BYTES = max(2, int(os.environ.get('SAVED_SEARCH_MAX_FILTERS_BYTES', '2000') or 2000))
+SAVED_SEARCH_SCHEDULE_TEXT = os.environ.get('SAVED_SEARCH_SCHEDULE_TEXT', 'Раз на день')
 # Срок хранения журнала аудита (1.13), дней. 0 = без ограничения (до решения юриста, Q3.6).
 AUDIT_LOG_RETENTION_DAYS = max(0, int(os.environ.get('AUDIT_LOG_RETENTION_DAYS', '0') or 0))
 # Строки аргументов длиннее (или с пробелами - тексты) пишутся только как <str:длина>.
@@ -789,14 +805,18 @@ CELERY_BEAT_SCHEDULE = {
 TELEGRAM_BOT_TOKEN = os.environ.get('TELEGRAM_BOT_TOKEN', '').strip()
 
 # В тестах токен всегда пустой.
-# post_save на listings.Listing запускает post_listing_to_channel, а в тестах
+# Публикация лота в канал (telegram_bot.tasks.publish_to_channel), а в тестах
 # CELERY_TASK_ALWAYS_EAGER=True — задача выполняется синхронно и с реальным
 # токеном уходит в api.telegram.org. Прогон listings занимал 22.5 с вместо
 # 4.5 с, и это были настоящие аутентифицированные запросы боевым ботом.
 # (обнуление — в блоке изоляции тестов в конце файла)
 TELEGRAM_BOT_USERNAME = os.environ.get('TELEGRAM_BOT_USERNAME', '')
 TELEGRAM_CHANNEL_ID = os.environ.get('TELEGRAM_CHANNEL_ID', '')      # @channel или -100xxx
-TELEGRAM_B2B_CHANNEL_ID = os.environ.get('TELEGRAM_B2B_CHANNEL_ID', '')  # опц. B2B-канал
+TELEGRAM_LOCAL_CHANNEL_ID = os.environ.get('TELEGRAM_LOCAL_CHANNEL_ID', '')  # C2C ads (5.3); empty -> main channel
+TELEGRAM_B2B_CHANNEL_ID = os.environ.get('TELEGRAM_B2B_CHANNEL_ID', '')  # без него wholesale/срочный выкуп не публикуются
+# Task 5.2: Celery rate limit of channel posts (replaces time.sleep) and retries on network errors.
+TELEGRAM_CHANNEL_RATE_LIMIT = os.environ.get('TELEGRAM_CHANNEL_RATE_LIMIT', '').strip() or '20/m'
+TELEGRAM_CHANNEL_MAX_RETRIES = _positive_int_env('TELEGRAM_CHANNEL_MAX_RETRIES', 5)
 TELEGRAM_WEBHOOK_SECRET = os.environ.get('TELEGRAM_WEBHOOK_SECRET', '').strip()   # для прод. webhook; strip: view и setWebhook видят одно значение
 # Как бот получает апдейты (5.1): polling (по умолчанию) или webhook (нужен HTTPS, задача 7.1).
 # Не путать с TELEGRAM_MODE=real|demo (адаптер отправки, 3.4).
@@ -826,6 +846,8 @@ except ValueError:
 
 # URL сайта — используется в Telegram-постах (ссылки на листинги)
 SITE_URL = os.environ.get('SITE_URL', '') or 'http://localhost'
+# 4.9: срок действия ссылки отписки в днях; 0 = бессрочно (ссылка из старого письма должна работать).
+UNSUBSCRIBE_TOKEN_MAX_AGE_DAYS = max(0, int(os.environ.get('UNSUBSCRIBE_TOKEN_MAX_AGE_DAYS', '0') or 0))
 
 # ─── Заголовки безопасности (только в продакшене) ─────────────────────────────
 # В dev (DEBUG=True) и в тест-раннере не включаем — тесты работают по HTTP.
@@ -873,7 +895,7 @@ if _TESTING:
     C2C_ENABLED = True
     C2C_PUBLIC_POSTING_ENABLED = True
     PAYMENTS_ENABLED = True
-    SSR_INTERNAL_KEY = ''
+    INTERNAL_SSR_KEY = ''
     CARVERTICAL_PARTNER_URL = ''
     CELERY_HEARTBEAT_URL = ''
     FAILED_TASK_ALERT_CHAT_ID = ''
@@ -901,6 +923,7 @@ if _TESTING:
     PAYMENTS_LEGACY_CHECKOUT_ENABLED = False
     TELEGRAM_BOT_TOKEN = ''
     TELEGRAM_BOT_USERNAME = ''
+    TELEGRAM_LOCAL_CHANNEL_ID = ''  # tests choose channels with override_settings
     TELEGRAM_UPDATES_MODE = 'polling'
     TELEGRAM_UPDATE_DEDUP_TTL = 86400
     TELEGRAM_BROKER_CHAT_ID = ''

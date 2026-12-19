@@ -2,6 +2,7 @@ import logging
 
 from celery import shared_task
 from celery.exceptions import SoftTimeLimitExceeded
+from django.conf import settings
 
 from core.c2c import c2c_public_posting_enabled
 from core.tasks import ResilientTask
@@ -43,27 +44,32 @@ def check_saved_searches():
     return {'processed': processed}
 
 
-# Скільки оголошень показуємо окремими сповіщеннями за один запуск; решта - одним «і ще N» з посиланням на каталог.
-MAX_LISTINGS_PER_RUN = 10
-
-
 def _matching_listings(ss):
     """Нові активні оголошення за збереженим пошуком, з датою публікації (модерації).
 
     Дата публікації - moderated_at (коли схвалено), для оголошень без неї (автопублікація, старі) - created_at.
     Битий filters у старому записі - ValidationError (викликач пропускає запис).
     """
+    from django.db.models import Q
     from django.db.models.functions import Coalesce
+    from django.utils import timezone
 
-    from local_listings.filters import apply_listing_filters, clean_filter_params
+    from local_listings.filters import apply_local_listing_filters
     from local_listings.models import LocalListing
+    from saved_searches.serializers import normalize_saved_filters
 
-    params = clean_filter_params(ss.filters or {})
+    # Stored filters may predate validation: normalize them with the same rules as on save
+    # (unknown keys dropped, invalid value -> ValidationError, the caller skips this search).
+    params = normalize_saved_filters(ss.filters or {})
     since = ss.last_notified_at or ss.created_at
-    qs = LocalListing.objects.filter(status=LocalListing.Status.ACTIVE).annotate(
+    # Only active listings (blocked/deleted/hidden/expired never match) published after the cursor.
+    # Same visibility as the catalog: the expiry date may pass before the nightly expire_listings run.
+    qs = LocalListing.objects.filter(status=LocalListing.Status.ACTIVE).filter(
+        Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now()),
+    ).annotate(
         published_at=Coalesce('moderated_at', 'created_at'),
     ).filter(published_at__gt=since)
-    return apply_listing_filters(qs, params), params
+    return apply_local_listing_filters(qs, params), params
 
 
 def _process_search(ss_id, now) -> bool:
@@ -71,7 +77,7 @@ def _process_search(ss_id, now) -> bool:
 
     При повторе задачи (acks_late) после успешного коммита last_notified_at уже сдвинут - дублей нет;
     после отката - не создано ни уведомлений, ни сдвига, повтор безопасен.
-    Без потерь: окремо сповіщаємо перші MAX_LISTINGS_PER_RUN (за зростанням дати публікації), решту - одним
+    Без потерь: окремо сповіщаємо перші SAVED_SEARCH_MAX_ITEMS (за зростанням дати публікації), решту - одним
     сповіщенням «і ще N» з посиланням на каталог; курсор = дата публікації найновішого врахованого оголошення.
     """
     from urllib.parse import urlencode
@@ -102,7 +108,7 @@ def _process_search(ss_id, now) -> bool:
         # Фиксируем верхнюю границу: объявления, опубликованные во время обработки, уйдут в следующий запуск.
         qs = qs.filter(published_at__lte=latest).order_by('published_at', 'pk')
         total = qs.count()
-        listings = list(qs[:MAX_LISTINGS_PER_RUN])
+        listings = list(qs[:settings.SAVED_SEARCH_MAX_ITEMS])
 
         for listing in listings:
             title = f'Нове авто за пошуком «{ss.name}»'

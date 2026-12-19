@@ -24,14 +24,17 @@ EMAIL_MAX_RETRIES = settings.EMAIL_MAX_RETRIES
     max_retries=EMAIL_MAX_RETRIES,
     name='integrations.tasks.send_email_task',
 )
-def send_email_task(to, subject, body):
+def send_email_task(to, subject, body, headers=None):
     """Асинхронная отправка письма через адаптер почты (Н-28).
 
     Сбой SMTP повторяется базой ResilientTask; окончательная неудача попадает в FailedTask (8.9).
-    Аргументы (адрес, текст) в учёте упавших задач сводятся к длине строки.
+    Аргументы (адрес, текст, заголовки со ссылкой отписки) в учёте упавших задач сводятся к длине/размеру.
+    `headers` необязателен: сообщения, поставленные в очередь до 4.9, приходят без него.
     """
     from integrations.email import deliver_email
 
+    if headers:
+        return deliver_email(to, subject, body, headers)
     return deliver_email(to, subject, body)
 
 

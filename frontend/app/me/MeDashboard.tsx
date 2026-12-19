@@ -7,6 +7,29 @@ import { formatDeletionDate } from '@/lib/deletion';
 import LoadingState from '@/components/ui/LoadingState';
 import { useC2C } from '@/components/c2c/C2CProvider';
 import { flagsFrom, sectionsFor, visibleSections } from '@/lib/sections';
+import {
+  Bell, Briefcase, Calculator, ClipboardList, FolderOpen, Handshake, Heart, Inbox, Lock,
+  MessageSquare, Package, Receipt, Search, Send, Ship, User, Wrench, type LucideIcon,
+} from 'lucide-react';
+import { ICON_STROKE } from '@/lib/utils';
+
+type MenuItem = { href: string; icon: LucideIcon; title: string; desc: string };
+type Section = { title: string; items: MenuItem[] };
+
+// Groups and icons of the cabinet tiles; which tiles are visible is decided by lib/sections.ts (13.11, 13.14).
+const GROUPS: { title: string; hrefs: string[] }[] = [
+  { title: 'Робота', hrefs: ['/broker/leads'] },
+  { title: 'Купівля', hrefs: ['/me/favorites', '/me/saved-searches', '/me/calculations', '/me/leads', '/me/messages', '/me/shipments'] },
+  { title: 'Продаж', hrefs: ['/me/local-listings', '/me/deals', '/me/payments', '/me/trusted-shops', '/b2b', '/dealers/apply'] },
+  { title: 'Акаунт', hrefs: ['/me/profile', '/me/notifications', '/me/telegram', '/me/security', '/me/data'] },
+];
+const ICONS: Record<string, LucideIcon> = {
+  '/broker/leads': Inbox, '/me/favorites': Heart, '/me/saved-searches': Search, '/me/calculations': Calculator,
+  '/me/leads': Inbox, '/me/messages': MessageSquare, '/me/shipments': Ship, '/me/local-listings': ClipboardList,
+  '/me/deals': Handshake, '/me/payments': Receipt, '/me/trusted-shops': Wrench, '/b2b': Package,
+  '/dealers/apply': Briefcase, '/me/profile': User, '/me/notifications': Bell, '/me/telegram': Send,
+  '/me/security': Lock, '/me/data': FolderOpen,
+};
 
 const ROLE_LABELS: Record<string, string> = {
   buyer: 'Покупець',
@@ -76,14 +99,21 @@ export default function MeDashboard({ modules = MODULES_CLOSED }: { modules?: Me
 
   if (loading || !user) return <LoadingState />;
 
-  // Плитки кабінету — lib/sections.ts (13.11): прапорці C2C і роль в одному місці.
-  const menuItems = sectionsFor(
+  // Плитки кабінету — lib/sections.ts (13.11): прапорці C2C, модулів, оплати і роль в одному місці.
+  const visible = sectionsFor(
     visibleSections(flagsFrom(c2c, modules.lots, modules.dealers, modules.shipments, modules.b2b), user, { landings: false, howItWorks: false, about: false }),
     'cabinet',
-  ).map(i => ({ href: i.href, icon: i.icon ?? '', title: i.label, desc: i.desc ?? '' }));
+  );
+  const toItem = (i: (typeof visible)[number]): MenuItem => ({ href: i.href, icon: ICONS[i.href] ?? FolderOpen, title: i.label, desc: i.desc ?? '' });
+  const grouped = new Set(GROUPS.flatMap(g => g.hrefs));
+  const ungrouped = visible.filter(i => !grouped.has(i.href)).map(toItem);
+  const sections: Section[] = GROUPS
+    .map(g => ({ title: g.title, items: visible.filter(i => g.hrefs.includes(i.href)).map(toItem) }))
+    .map(sec => (sec.title === 'Акаунт' ? { ...sec, items: [...ungrouped, ...sec.items] } : sec))
+    .filter(sec => sec.items.length > 0);
 
   return (
-    <div className="max-w-2xl mx-auto">
+    <div className="max-w-3xl mx-auto">
       {user.deletion_scheduled_for && <DeletionBanner date={user.deletion_scheduled_for} />}
       {!user.is_email_verified && <VerifyEmailBanner />}
       <div className="bg-card border border-border rounded-2xl p-6 mb-6">
@@ -106,17 +136,26 @@ export default function MeDashboard({ modules = MODULES_CLOSED }: { modules?: Me
         </div>
       </div>
 
-      <div className="grid gap-4">
-        {menuItems.map(item => (
-          <Link key={item.href} href={item.href}
-            className="bg-card border border-border rounded-xl p-5 flex items-center gap-4 hover:shadow-md hover:border-link/40 transition-all group">
-            <span className="text-3xl" aria-hidden="true">{item.icon}</span>
-            <div>
-              <p className="font-semibold text-foreground group-hover:text-link transition-colors">{item.title}</p>
-              <p className="text-sm text-muted-foreground">{item.desc}</p>
+      <div className="space-y-6">
+        {sections.map(sec => (
+          <section key={sec.title}>
+            <h2 className="text-sm font-semibold text-muted-foreground mb-2">{sec.title}</h2>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {sec.items.map(item => {
+                const Icon = item.icon;
+                return (
+                  <Link key={item.href} href={item.href}
+                    className="bg-card border border-border rounded-xl p-4 flex items-center gap-3 hover:shadow-md hover:border-link/40 transition-all group">
+                    <Icon className="size-5 shrink-0 text-link" strokeWidth={ICON_STROKE} aria-hidden="true" />
+                    <div className="min-w-0">
+                      <p className="font-semibold text-foreground group-hover:text-link transition-colors">{item.title}</p>
+                      <p className="text-sm text-muted-foreground">{item.desc}</p>
+                    </div>
+                  </Link>
+                );
+              })}
             </div>
-            <span className="ml-auto text-muted-foreground group-hover:text-link">→</span>
-          </Link>
+          </section>
         ))}
       </div>
 

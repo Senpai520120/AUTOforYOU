@@ -47,8 +47,8 @@ jobs:
       DATABASE_URL: postgres://autoforyou:autoforyou_ci@localhost:5432/autoforyou
       LIQPAY_PUBLIC_KEY: dummy
       LIQPAY_PRIVATE_KEY: dummy
-      # Пустой токен обязателен: post_save на Listing запускает
-      # post_listing_to_channel, а в тестах CELERY_TASK_ALWAYS_EAGER=True.
+      # Пустой токен обязателен: публикация в канал (publish_to_channel)
+      # в тестах выполняется синхронно (CELERY_TASK_ALWAYS_EAGER=True).
       # С реальным токеном тесты стучались бы в api.telegram.org.
       TELEGRAM_BOT_TOKEN: ""
     steps:
@@ -70,7 +70,6 @@ jobs:
       # Предупреждение = падение. Осознанно заглушённые проверки - SILENCED_SYSTEM_CHECKS
       # в core/settings.py с объяснением. Redis здесь не нужен: проверка смотрит только
       # на тип кэша, без подключения. Ключи Turnstile - фиктивные, не тестовые Cloudflare.
-      # NUM_PROXIES=0: без SSR_INTERNAL_KEY за прокси ловился бы core.W001 (задача 12.4).
       - name: Django deploy check (prod-like settings)
         env:
           DEBUG: "false"
@@ -125,7 +124,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: npm
@@ -178,7 +177,7 @@ jobs:
           pip install pip-audit==2.10.1
           pip-audit -r requirements.txt
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
       - name: npm audit
@@ -222,6 +221,8 @@ jobs:
           echo "E2E_SEED_ALLOWED=true" >> .env.e2e
           echo "E2E_PASSWORD=${E2E_PASS}" >> .env.e2e
           echo "E2E_PASSWORD=${E2E_PASS}" >> "$GITHUB_ENV"
+          # Тестовый ключ LiqPay из шаблона (только e2e, не секрет): Playwright подписывает им callback.
+          echo "E2E_LIQPAY_PRIVATE_KEY=$(grep '^LIQPAY_PRIVATE_KEY=' .env.e2e | tail -1 | cut -d= -f2-)" >> "$GITHUB_ENV"
           echo "==== .env.e2e (без значений) ===="
           cut -d= -f1 .env.e2e | grep -v '^#' | grep -v '^$' | sort -u
 
@@ -382,7 +383,7 @@ jobs:
           docker rm -f afy-s3mock
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: npm
@@ -401,6 +402,7 @@ jobs:
         run: npx playwright test
         env:
           E2E_PASSWORD: ${{ env.E2E_PASSWORD }}
+          E2E_LIQPAY_PRIVATE_KEY: ${{ env.E2E_LIQPAY_PRIVATE_KEY }}
 
       - name: Resilience pages (7.1)
         run: |
@@ -537,7 +539,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Node.js
         if: vars.SITE_URL != ''
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: npm

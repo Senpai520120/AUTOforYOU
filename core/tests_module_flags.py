@@ -178,21 +178,27 @@ class TestFavoritesByFlag(TestCase):
         with override_settings(LOTS_ENABLED=False):
             resp = self.client.get(self.URL)
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
-        self.assertEqual([f['listing_type'] for f in resp.json()], ['local'])
+        self.assertEqual([f['listing_type'] for f in resp.json()['results']], ['local'])
 
 
 class TestTelegramSignalByFlag(TestCase):
-    TASK = 'telegram_bot.tasks.post_listing_to_channel.delay'
+    TASK = 'telegram_bot.tasks.publish_to_channel.delay'
+
+    def setUp(self):
+        from telegram_bot.models import ChannelPublishingSettings
+        ChannelPublishingSettings.objects.update_or_create(pk=1, defaults={'autopost_listings': True})
 
     def test_listing_not_queued_when_lots_disabled(self):
-        with override_settings(LOTS_ENABLED=False), mock.patch(self.TASK) as delay:
+        with override_settings(LOTS_ENABLED=False), mock.patch(self.TASK) as delay, \
+                self.captureOnCommitCallbacks(execute=True):
             make_listing(make_vehicle(), make_user())
         delay.assert_not_called()
 
+    @override_settings(TELEGRAM_MODE='demo', TELEGRAM_CHANNEL_ID='@ch')
     def test_listing_queued_when_lots_enabled(self):
         with mock.patch(self.TASK) as delay, self.captureOnCommitCallbacks(execute=True):
             listing = make_listing(make_vehicle(), make_user())
-        delay.assert_called_once_with(listing.pk)
+        delay.assert_called_once_with(listing.channel_posts.get().pk)
 
 
 class TestImportCommandsByFlag(TestCase):

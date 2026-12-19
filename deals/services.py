@@ -1,10 +1,11 @@
 from django.conf import settings
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from local_listings.antispam import contacts_error, detect_contacts
 from users.display import public_display_name
 
-from .models import Deal, Review
+from .models import CancelReason, Deal, Review
 
 
 def _listing_label(listing) -> str:
@@ -17,19 +18,73 @@ def _notify(user_id: int, ntype: str, context: dict):
     notify(user_id, ntype, context, '/me/deals')
 
 
+# The single place that defines deal status transitions (06-Q12, F13): confirmed and cancelled are final.
+ALLOWED_TRANSITIONS = {
+    Deal.Status.PROPOSED: {Deal.Status.CONFIRMED, Deal.Status.CANCELLED},
+    Deal.Status.CONFIRMED: set(),
+    Deal.Status.CANCELLED: set(),
+}
+
+_NOT_PROPOSED_TEXT = 'Угода не в статусі «Запропоновано».'
+_ALREADY_SOLD_TEXT = 'Оголошення вже продано'
+_CANCEL_NOTE = {
+    CancelReason.SOLD_TO_OTHER: 'Продавець уклав угоду з іншим покупцем',
+    CancelReason.SOLD_ELSEWHERE: 'Оголошення продано поза сайтом',
+}
+
+
+def _lock_listing(listing_id: int):
+    """Lock the listing row. Lock order everywhere in this module: listing first, then deals."""
+    from local_listings.models import LocalListing
+    return LocalListing.objects.select_for_update().get(pk=listing_id)
+
+
+def _can_transition(deal: Deal, target: str) -> bool:
+    return target in ALLOWED_TRANSITIONS.get(deal.status, set())
+
+
+def cancel_open_deals(listing, reason: str, exclude_deal_id: int | None = None) -> int:
+    """Cancel every still-proposed deal of the listing (it was sold to someone else or off-site) and notify buyers.
+
+    The caller is expected to hold the listing lock when it matters (confirm_deal does). Returns the count.
+    """
+    note = _CANCEL_NOTE[reason]
+    with transaction.atomic():
+        open_deals = Deal.objects.select_for_update().filter(listing=listing, status=Deal.Status.PROPOSED)
+        if exclude_deal_id is not None:
+            open_deals = open_deals.exclude(pk=exclude_deal_id)
+        count = 0
+        for other in open_deals:
+            other.status = Deal.Status.CANCELLED
+            other.cancel_reason = reason
+            other.save(update_fields=['status', 'cancel_reason'])
+            _notify(other.buyer_id, 'deal_cancelled', {'listing': f'{_listing_label(listing)} ({note})'})
+            count += 1
+    return count
+
+
 @transaction.atomic
 def propose_deal(listing, seller, buyer_id: int) -> Deal:
     """
     Seller proposes a deal. Buyer must have a conversation about this listing.
+    The listing must be active, or hidden by its owner after moderation.
     Returns the created Deal.
     Raises ValueError on validation errors.
     """
+    from local_listings.models import LocalListing
     from messaging.models import Conversation
 
     if listing.owner_id != seller.pk:
         raise ValueError('Тільки власник оголошення може запропонувати угоду.')
     if listing.owner_id == buyer_id:
         raise ValueError('Продавець і покупець не можуть бути однією особою.')
+
+    listing = _lock_listing(listing.pk)  # status is checked on the locked row (sold between request and write)
+    Status = LocalListing.Status
+    proposable = listing.status == Status.ACTIVE or (
+        listing.status == Status.HIDDEN and listing.moderated_at is not None)
+    if not proposable:
+        raise ValueError('Угоду можна запропонувати лише за активним або прихованим оголошенням')
 
     # Buyer must have written about this listing
     buyer_talked = Conversation.objects.filter(
@@ -39,14 +94,19 @@ def propose_deal(listing, seller, buyer_id: int) -> Deal:
     if not buyer_talked:
         raise ValueError('Покупець не писав по цьому оголошенню.')
 
-    if Deal.objects.filter(listing=listing, buyer_id=buyer_id).exists():
+    # A cancelled deal does not block a new proposal to the same buyer (06-Q4).
+    if Deal.objects.filter(listing=listing, buyer_id=buyer_id).exclude(status=Deal.Status.CANCELLED).exists():
         raise ValueError('Угода з цим покупцем вже існує для цього оголошення.')
 
-    deal = Deal.objects.create(
-        listing=listing,
-        seller=seller,
-        buyer_id=buyer_id,
-    )
+    try:
+        with transaction.atomic():
+            deal = Deal.objects.create(
+                listing=listing,
+                seller=seller,
+                buyer_id=buyer_id,
+            )
+    except IntegrityError:
+        raise ValueError('Угода з цим покупцем вже існує для цього оголошення.') from None
 
     _notify(buyer_id, 'deal_proposed', {'sender': public_display_name(seller), 'listing': _listing_label(listing)})
     return deal
@@ -54,40 +114,73 @@ def propose_deal(listing, seller, buyer_id: int) -> Deal:
 
 @transaction.atomic
 def confirm_deal(deal: Deal, buyer) -> Deal:
-    """Buyer confirms the deal. Sets listing → sold."""
+    """Buyer confirms the deal. Sets listing -> sold and cancels the listing's other proposed deals."""
+    from local_listings.models import LocalListing, SoldChannel
+    from local_listings.services import mark_sold
+
     if deal.buyer_id != buyer.pk:
         raise ValueError('Тільки покупець може підтвердити угоду.')
-    if deal.status != Deal.Status.PROPOSED:
-        raise ValueError('Угода не в статусі «Запропоновано».')
+    # Lock order: listing, then deal. Statuses are checked on the locked rows, not on stale objects.
+    listing = _lock_listing(deal.listing_id)
+    locked = Deal.objects.select_for_update().get(pk=deal.pk)
+    if not _can_transition(locked, Deal.Status.CONFIRMED):
+        raise ValueError(_NOT_PROPOSED_TEXT)
 
-    deal.status = Deal.Status.CONFIRMED
-    deal.confirmed_at = timezone.now()
-    deal.save(update_fields=['status', 'confirmed_at'])
+    Status = LocalListing.Status
+    if listing.status == Status.SOLD or Deal.objects.filter(
+            listing=listing, status=Deal.Status.CONFIRMED).exists():
+        raise ValueError(_ALREADY_SOLD_TEXT)
+    # 4.3a: blocked, deleted, unapproved listings are not published by a confirmation.
+    sellable = listing.status in (Status.ACTIVE, Status.EXPIRED) or (
+        listing.status == Status.HIDDEN and listing.moderated_at is not None)
+    if not sellable:
+        raise ValueError('Оголошення недоступне для продажу.')
 
-    # Mark listing as sold
-    from local_listings.models import LocalListing
-    LocalListing.objects.filter(pk=deal.listing_id).update(
-        status=LocalListing.Status.SOLD
-    )
+    locked.status = Deal.Status.CONFIRMED
+    locked.confirmed_at = timezone.now()
+    locked.save(update_fields=['status', 'confirmed_at'])
 
-    _notify(deal.seller_id, 'deal_confirmed', {'listing': _listing_label(deal.listing)})
-    return deal
+    mark_sold(listing, SoldChannel.ON_SITE)
+    listing.save(update_fields=['status', 'sold_at', 'sold_channel'])
+    cancel_open_deals(listing, CancelReason.SOLD_TO_OTHER, exclude_deal_id=locked.pk)
+
+    _notify(locked.seller_id, 'deal_confirmed', {'listing': _listing_label(listing)})
+    return locked
 
 
 @transaction.atomic
 def cancel_deal(deal: Deal, user) -> Deal:
-    """Seller or buyer cancels the deal."""
+    """Seller or buyer cancels a proposed deal."""
     if user.pk not in (deal.seller_id, deal.buyer_id):
         raise ValueError('Тільки учасник угоди може її скасувати.')
-    if deal.status == Deal.Status.CONFIRMED:
+    listing = _lock_listing(deal.listing_id)  # same order as confirm_deal: no cancel/confirm deadlock
+    locked = Deal.objects.select_for_update().get(pk=deal.pk)
+    if locked.status == Deal.Status.CONFIRMED:
         raise ValueError('Підтверджену угоду не можна скасувати.')
+    if not _can_transition(locked, Deal.Status.CANCELLED):
+        raise ValueError('Угоду вже скасовано.')
 
-    deal.status = Deal.Status.CANCELLED
-    deal.save(update_fields=['status'])
+    locked.status = Deal.Status.CANCELLED
+    locked.save(update_fields=['status'])
 
-    other_id = deal.seller_id if user.pk == deal.buyer_id else deal.buyer_id
-    _notify(other_id, 'deal_cancelled', {'listing': _listing_label(deal.listing)})
-    return deal
+    other_id = locked.seller_id if user.pk == locked.buyer_id else locked.buyer_id
+    _notify(other_id, 'deal_cancelled', {'listing': _listing_label(listing)})
+    return locked
+
+
+@transaction.atomic
+def cancel_deal_by_admin(deal: Deal) -> bool:
+    """Admin action: cancel a proposed deal and tell both sides. Returns False when the deal is final (skipped)."""
+    listing = _lock_listing(deal.listing_id)
+    locked = Deal.objects.select_for_update().get(pk=deal.pk)
+    if not _can_transition(locked, Deal.Status.CANCELLED):
+        return False
+    locked.status = Deal.Status.CANCELLED
+    locked.cancel_reason = CancelReason.BY_ADMIN
+    locked.save(update_fields=['status', 'cancel_reason'])
+    for user_id in (locked.seller_id, locked.buyer_id):
+        _notify(user_id, 'deal_cancelled', {'listing': _listing_label(listing)})
+    return True
 
 
 @transaction.atomic
@@ -99,6 +192,10 @@ def create_review(deal: Deal, author, rating: int, text: str = '') -> Review:
         raise ValueError('Відгук можна залишити тільки після підтвердженої угоди.')
     if hasattr(deal, 'review'):
         raise ValueError('Відгук на цю угоду вже залишено.')
+    # The text is public and not moderated, so contacts are refused whatever ANTISPAM_MODE says (10.32).
+    contacts = detect_contacts(text)
+    if contacts:
+        raise ValueError(contacts_error(contacts))
 
     review = Review.objects.create(
         deal=deal,

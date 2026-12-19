@@ -37,7 +37,7 @@ test.describe('Кабінет buyer', () => {
 
   test('/me/messages: діалог із seller відкривається і показує повідомлення', async ({ page }) => {
     await page.goto('/me/messages');
-    const conv = page.getByRole('button', { name: /Користувач/ });
+    const conv = page.getByRole('button', { name: /Користувач/ }).filter({ hasText: 'Skoda Octavia' });
     await expect(conv).toBeVisible();
     await conv.click();
 

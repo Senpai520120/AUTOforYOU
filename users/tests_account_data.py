@@ -24,7 +24,7 @@ from leads.services import create_lead
 from local_listings.models import LocalListing, LocalListingImage
 from messaging.models import Message
 from messaging.services import get_or_create_conversation, send_message_to_conversation
-from notifications.models import Notification
+from notifications.models import EmailUnsubscribe, Notification
 from payments.models import Payment
 from pricing.models import Calculation
 from reports.models import Report
@@ -259,7 +259,8 @@ class AnonymizeTests(AccountTestCase):
         SavedSearch.objects.create(user=self.user, name='Пошук', filters={})
         Favorite.objects.create(user=self.user, local_listing=make_local_listing(self.other))
         Notification.objects.create(user=self.user, type='new_message', title='Привіт')
-        TelegramLinkToken.objects.create(user=self.user, expires_at=timezone.now() + timedelta(hours=1))
+        EmailUnsubscribe.objects.create(user=self.user, kind='listing_expiring')
+        TelegramLinkToken.issue(user=self.user, expires_at=timezone.now() + timedelta(hours=1))
         DealerApplication.objects.create(user=self.user, company_name='ТОВ', full_name='Марія Шевченко',
                                          contact_phone='+380671234567')
         self.calc = Calculation.objects.create(user=self.user, inputs_snapshot={}, rates_snapshot={},
@@ -354,7 +355,7 @@ class AnonymizeTests(AccountTestCase):
         self._schedule(days_ago=4)
         self._run_task()
         for model, field in ((TrustedShop, 'owner'), (SavedSearch, 'user'), (Favorite, 'user'),
-                             (Notification, 'user'), (TelegramLinkToken, 'user'), (DealerApplication, 'user')):
+                             (Notification, 'user'), (EmailUnsubscribe, 'user'), (TelegramLinkToken, 'user'), (DealerApplication, 'user')):
             self.assertFalse(model.objects.filter(**{field: self.user}).exists(), model.__name__)
         self.calc.refresh_from_db()
         self.assertIsNone(self.calc.user)
@@ -455,7 +456,7 @@ class DataExportTests(AccountTestCase):
     SECTIONS = {
         'profile', 'consents', 'trusted_shops', 'dealer_applications', 'calculations', 'watched_shipments',
         'leads', 'local_listings', 'imported_listings', 'favorites', 'saved_searches', 'notifications',
-        'conversations', 'deals', 'reviews_written', 'reviews_received', 'reports_filed', 'payments',
+        'email_unsubscribes', 'conversations', 'deals', 'reviews_written', 'reviews_received', 'reports_filed', 'payments',
     }
 
     def setUp(self):
@@ -473,6 +474,8 @@ class DataExportTests(AccountTestCase):
         TrustedShop.objects.create(owner=self.a, name='СТО Аліни')
         TrustedShop.objects.create(owner=self.b, name='СТО Богдана')
         Notification.objects.create(user=self.b, type='new_message', title='Сповіщення Богдана')
+        EmailUnsubscribe.objects.create(user=self.a, kind='listing_expiring')
+        EmailUnsubscribe.objects.create(user=self.b, kind='saved_search')
         listing = make_local_listing(self.a, contact_phone='+380501110000')
         conv, _, _ = get_or_create_conversation(self.b, 'local', listing.pk, 'Повідомлення від Богдана')
         send_message_to_conversation(self.a, conv, 'Відповідь Аліни')
@@ -526,6 +529,10 @@ class DataExportTests(AccountTestCase):
         for marker in ('bob@test.com', '+380502220000', '0502220000', 'Богдан-заявка', 'СТО Богдана',
                        'Сповіщення Богдана', 'Скарга на Аліну', 'Лис'):
             self.assertNotIn(marker, body)
+
+    def test_contains_only_own_email_unsubscribes(self):
+        _, data = self._export()
+        self.assertEqual([row['kind'] for row in data['email_unsubscribes']], ['listing_expiring'])
 
     def test_payment_without_raw_provider_response(self):
         resp, data = self._export()

@@ -1,211 +1,350 @@
-"""12.4: SSR Next не должен делить один anon-лимит между всеми посетителями."""
+"""Task 12.4: shared anonymous limit for server-side rendering (internal SSR key).
+
+Next.js reaches the backend directly, so with NUM_PROXIES=1 every visitor shares the container's REMOTE_ADDR and
+one ``anon`` counter. A request carrying ``X-Internal-SSR-Key`` skips only that default limit.
+"""
+
+import re
+from pathlib import Path
 from unittest import mock
 
-from django.test import override_settings
+from django.conf import settings
+from django.core.cache import cache
+from django.test import SimpleTestCase, override_settings
+from django.urls import reverse
+from rest_framework.settings import api_settings
 from rest_framework.test import APIClient
-from rest_framework.throttling import SimpleRateThrottle
 
+from core import launch
+from core.throttles import InternalSsrAnonRateThrottle, InternalSsrUserRateThrottle
 from tests.base import CleanCacheTestCase
+from tests.factories import make_user
 
-URL = '/api/v1/local/regions/'  # публичный GET с дефолтными троттлами (DEFAULT_THROTTLE_CLASSES)
-FRONT_IP = '172.18.0.5'  # IP контейнера фронта: REMOTE_ADDR у всех SSR-запросов
-NGINX_IP = '172.18.0.2'  # IP контейнера nginx: REMOTE_ADDR у запросов браузеров
-LIMIT = 3
+ROOT = Path(settings.BASE_DIR)
+KEY = "test-only-ssr-key-0123456789-abcdefghijklmnop"  # 46 chars, not a real secret
+FRONT_ADDR = "172.18.0.5"  # the frontend container as seen by the backend
+ANON_LIMIT = 60
+USER_LIMIT = 300  # DRF UserRateThrottle also keys anonymous requests by IP
+PROXY_COMMON = ROOT / "nginx" / "snippets" / "proxy-common.conf"
+LOCATIONS = ROOT / "nginx" / "templates" / "locations.conf.template"
+DEFAULT_CONF = ROOT / "nginx" / "templates" / "default.conf.template"
+REDIRECT_CONF = ROOT / "nginx" / "templates" / "server-redirect.conf.template"
+ENTRYPOINT = ROOT / "nginx" / "docker-entrypoint.d" / "15-afy-nginx-setup.sh"
 
 
-def _rest(**extra):
-    from django.conf import settings
-    return {**settings.REST_FRAMEWORK, 'NUM_PROXIES': 1, **extra}
+def _one_proxy_settings():
+    return {**settings.REST_FRAMEWORK, "NUM_PROXIES": 1}
 
 
-class SsrSharedBucketProofTests(CleanCacheTestCase):
-    """Шаг 1 (доказательство проблемы). После исправления остаётся регрессией для НЕДОВЕРЕННОГО пути:
-    запрос без ключа и без XFF (как «голый» SSR) по-прежнему делит бакет `anon` по REMOTE_ADDR."""
+class SsrThrottleBase(CleanCacheTestCase):
+    """NUM_PROXIES=1 like the docker stack; requests have no X-Forwarded-For (SSR bypasses nginx)."""
 
     def setUp(self):
         super().setUp()
-        patcher = mock.patch.dict(SimpleRateThrottle.THROTTLE_RATES, {'anon': f'{LIMIT}/hour'})
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        override = override_settings(REST_FRAMEWORK=_rest())
+        override = override_settings(REST_FRAMEWORK=_one_proxy_settings(), INTERNAL_SSR_KEY=KEY)
         override.enable()
+        api_settings.reload()
+        self.addCleanup(api_settings.reload)
         self.addCleanup(override.disable)
+        self.url = reverse("pricing-rates")  # public view on the default throttles
 
-    def test_untrusted_no_xff_visitors_share_one_bucket(self):
-        # Разные «посетители» неразличимы: один REMOTE_ADDR, XFF нет -> общий счётчик.
-        for _ in range(LIMIT):
-            self.assertEqual(APIClient().get(URL, REMOTE_ADDR=FRONT_IP).status_code, 200)
-        self.assertEqual(APIClient().get(URL, REMOTE_ADDR=FRONT_IP).status_code, 429)
+    def _get(self, key=None, client=None):
+        client = client or APIClient()
+        extra = {"REMOTE_ADDR": FRONT_ADDR}
+        if key is not None:
+            extra["HTTP_X_INTERNAL_SSR_KEY"] = key
+        return client.get(self.url, **extra)
 
-    def test_via_nginx_each_visitor_has_own_bucket(self):
-        for n in range(LIMIT + 2):
-            resp = APIClient().get(URL, REMOTE_ADDR=NGINX_IP, HTTP_X_FORWARDED_FOR=f'203.0.113.{n + 1}')
-            self.assertEqual(resp.status_code, 200)
-
-
-KEY = 'k' * 8 + 'ssr-internal-test-key-0123456789abcdef'  # 46 символов, >= 32
+    def _burn_anon_limit(self, key=None):
+        for i in range(ANON_LIMIT):
+            self.assertEqual(self._get(key).status_code, 200, f"request {i + 1}")
 
 
-def _get(*, key=None, client_ip=None, xff=None, remote=FRONT_IP, url=URL):
-    extra = {'REMOTE_ADDR': remote}
-    if key is not None:
-        extra['HTTP_X_SSR_KEY'] = key
-    if client_ip is not None:
-        extra['HTTP_X_SSR_CLIENT_IP'] = client_ip
-    if xff is not None:
-        extra['HTTP_X_FORWARDED_FOR'] = xff
-    return APIClient().get(url, **extra)
+class SharedCounterTests(SsrThrottleBase):
+    def test_visitors_without_key_share_one_counter(self):
+        # Documents the original defect: "different visitors" behind one container address hit 429 at the 61st.
+        self._burn_anon_limit()
+        self.assertEqual(self._get().status_code, 429)
+
+    def test_valid_key_is_not_limited(self):
+        for i in range(USER_LIMIT + 20):  # past the anonymous AND the per-IP "user" budget
+            self.assertEqual(self._get(KEY).status_code, 200, f"request {i + 1}")
+
+    def test_valid_key_does_not_consume_the_counter(self):
+        for _ in range(ANON_LIMIT + 5):
+            self._get(KEY)
+        self._burn_anon_limit()  # the keyless budget is still whole
+        self.assertEqual(self._get().status_code, 429)
+
+    def test_default_class_is_the_internal_ssr_throttle(self):
+        classes = [c.__module__ + "." + c.__name__ for c in api_settings.DEFAULT_THROTTLE_CLASSES]
+        self.assertEqual(
+            classes,
+            [
+                f"{InternalSsrAnonRateThrottle.__module__}.InternalSsrAnonRateThrottle",
+                f"{InternalSsrUserRateThrottle.__module__}.InternalSsrUserRateThrottle",
+            ],
+        )
 
 
-class SsrTrustTests(CleanCacheTestCase):
-    """Доверенный SSR: ключ + нет XFF. IP посетителя из X-SSR-Client-IP, лимит scope `ssr`."""
+class BypassTests(SsrThrottleBase):
+    def _assert_limited(self, key):
+        self._burn_anon_limit(key)
+        self.assertEqual(self._get(key).status_code, 429)
 
+    def test_wrong_key_is_limited(self):
+        self._assert_limited("x" * len(KEY))
+
+    def test_key_of_other_length_is_limited(self):
+        self._assert_limited(KEY[:-1])
+        cache.clear()
+        self._assert_limited(KEY + "x")
+
+    def test_empty_header_is_limited(self):
+        self._assert_limited("")
+
+    def test_case_changed_key_is_limited(self):
+        self._assert_limited(KEY.upper())
+
+    def test_non_ascii_key_is_limited_without_error(self):
+        self._assert_limited("ключ-" * 10)
+
+    def test_empty_configured_key_with_empty_header_is_limited(self):
+        with override_settings(INTERNAL_SSR_KEY=""):
+            self._assert_limited("")
+
+    def test_short_configured_key_is_not_trusted(self):
+        short = "a" * 31
+        with override_settings(INTERNAL_SSR_KEY=short):
+            self._assert_limited(short)
+
+    def test_missing_setting_is_not_trusted(self):
+        with override_settings():
+            del settings.INTERNAL_SSR_KEY
+            self._assert_limited(KEY)
+
+    def test_minimum_length_key_is_trusted(self):
+        edge = "b" * 32
+        with override_settings(INTERNAL_SSR_KEY=edge):
+            for _ in range(ANON_LIMIT + 5):
+                self.assertEqual(self._get(edge).status_code, 200)
+
+    def test_authenticated_user_with_key_is_still_counted_by_user_throttle(self):
+        user = make_user()
+        client = APIClient()
+        client.force_authenticate(user)
+        rates = {**settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"], "user": "3/hour"}
+        with mock.patch.object(InternalSsrUserRateThrottle, "THROTTLE_RATES", rates):
+            codes = [self._get(KEY, client).status_code for _ in range(4)]
+        self.assertEqual(codes, [200, 200, 200, 429])
+
+    def test_calculator_scope_still_limited_with_valid_key(self):
+        url = reverse("pricing-calculate")
+        limit = int(settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]["calculator"].split("/")[0])
+        client = APIClient()
+        for i in range(limit):
+            resp = client.post(url, {}, format="json", REMOTE_ADDR=FRONT_ADDR, HTTP_X_INTERNAL_SSR_KEY=KEY)
+            self.assertNotEqual(resp.status_code, 429, f"request {i + 1}")
+        resp = client.post(url, {}, format="json", REMOTE_ADDR=FRONT_ADDR, HTTP_X_INTERNAL_SSR_KEY=KEY)
+        self.assertEqual(resp.status_code, 429)
+
+    def test_register_scope_still_limited_with_valid_key(self):
+        url = reverse("auth-register")
+        limit = int(settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]["register"].split("/")[0])
+        client = APIClient()
+        body = {}
+        for i in range(limit):
+            resp = client.post(url, body, format="json", REMOTE_ADDR=FRONT_ADDR, HTTP_X_INTERNAL_SSR_KEY=KEY)
+            self.assertNotEqual(resp.status_code, 429, f"request {i + 1}")
+        resp = client.post(url, body, format="json", REMOTE_ADDR=FRONT_ADDR, HTTP_X_INTERNAL_SSR_KEY=KEY)
+        self.assertEqual(resp.status_code, 429)
+
+
+class KeyConfigCheckTests(SimpleTestCase):
+    def _findings(self, key, debug=False):
+        with override_settings(DEBUG=debug, INTERNAL_SSR_KEY=key):
+            return launch.check_internal_ssr_key()
+
+    def test_empty_key_in_production_is_a_warning(self):
+        findings = self._findings("")
+        self.assertEqual([f.level for f in findings], [launch.WARNING])
+
+    def test_short_key_in_production_is_an_error(self):
+        findings = self._findings("s3cret-short-value")
+        self.assertEqual([f.level for f in findings], [launch.ERROR])
+
+    def test_31_chars_is_an_error_and_32_is_clean(self):
+        self.assertEqual([f.level for f in self._findings("a" * 31)], [launch.ERROR])
+        self.assertEqual([f.level for f in self._findings("a" * 32)], [launch.OK])
+
+    def test_messages_never_contain_the_key(self):
+        for key in ("s3cret-short-value", KEY, ""):
+            for finding in self._findings(key):
+                self.assertNotIn(key or "\0", finding.text)
+
+    def test_debug_mode_does_not_fail_the_check(self):
+        self.assertEqual([f.level for f in self._findings("", debug=True)], [launch.INFO])
+
+    def test_tests_settings_have_no_key(self):
+        self.assertEqual(settings.INTERNAL_SSR_KEY, "")
+
+
+class KeyCheckIsWiredTests(CleanCacheTestCase):
+    def test_check_is_part_of_run_checks(self):
+        with override_settings(DEBUG=False, INTERNAL_SSR_KEY=""):
+            texts = [f.text for f in launch.run_checks()]
+        self.assertTrue(any("INTERNAL_SSR_KEY" in t for t in texts))
+
+
+class NginxAndTemplatesTests(SimpleTestCase):
+    HEADER_LINE = 'proxy_set_header X-Internal-SSR-Key "";'
+
+    def test_proxy_common_strips_the_header(self):
+        self.assertIn(self.HEADER_LINE, PROXY_COMMON.read_text(encoding="utf-8"))
+
+    def test_every_backend_proxy_location_includes_proxy_common(self):
+        text = LOCATIONS.read_text(encoding="utf-8")
+        blocks = re.findall(r"^location [^{]+\{(.*?)^\}", text, flags=re.S | re.M)
+        proxied = [b for b in blocks if "proxy_pass" in b]
+        self.assertGreaterEqual(len(proxied), 5)  # healthz, auth, admin, api, frontend
+        for block in proxied:
+            self.assertIn("include /nginx-src/snippets/proxy-common.conf;", block)
+
+    def test_env_templates_have_the_variable(self):
+        for name in (".env.example", ".env.docker.example", ".env.e2e.example"):
+            with self.subTest(name=name):
+                self.assertRegex((ROOT / name).read_text(encoding="utf-8"), r"(?m)^#? ?INTERNAL_SSR_KEY=")
+
+    def test_e2e_template_has_a_long_test_key(self):
+        match = re.search(r"(?m)^INTERNAL_SSR_KEY=(\S+)", (ROOT / ".env.e2e.example").read_text(encoding="utf-8"))
+        self.assertIsNotNone(match)
+        self.assertGreaterEqual(len(match.group(1)), 32)
+
+    def test_prod_templates_leave_the_key_empty(self):
+        for name in (".env.example", ".env.docker.example"):
+            with self.subTest(name=name):
+                match = re.search(r"(?m)^#? ?INTERNAL_SSR_KEY=(\S*)", (ROOT / name).read_text(encoding="utf-8"))
+                self.assertEqual(match.group(1), "")
+
+    def test_key_is_never_public_in_frontend(self):
+        for path in (ROOT / "frontend").rglob("*"):
+            if path.suffix not in {".ts", ".tsx", ".js", ".mjs", ".example"} or set(path.parts) & {
+                "node_modules",
+                ".next",
+            }:
+                continue
+            if path.is_file():
+                self.assertNotIn(
+                    "NEXT_PUBLIC_INTERNAL_SSR_KEY", path.read_text(encoding="utf-8", errors="ignore"), path
+                )
+
+    def test_frontend_key_helper_is_server_only(self):
+        source = (ROOT / "frontend" / "lib" / "config.server.ts").read_text(encoding="utf-8")
+        self.assertIn("import 'server-only'", source)
+        self.assertIn("INTERNAL_SSR_KEY", source)
+
+
+class RedirectServerStripsHeaderTests(SimpleTestCase):
+    def test_redirect_server_healthz_strips_the_header(self):
+        text = REDIRECT_CONF.read_text(encoding="utf-8")
+        block = re.search(r"location = /healthz \{(.*?)\n    \}", text, flags=re.S).group(1)
+        self.assertIn("proxy_pass", block)
+        self.assertIn(NginxAndTemplatesTests.HEADER_LINE, block)
+
+
+class PagesRateLimitTests(SimpleTestCase):
+    """nginx limits pages per IP because SSR requests are not limited by the backend (12.4)."""
+
+    def test_zone_declared_with_env_rate(self):
+        text = DEFAULT_CONF.read_text(encoding="utf-8")
+        self.assertRegex(text, r"limit_req_zone \$pages_key zone=pages:\w+ rate=\$\{NGINX_PAGES_RATE\};")
+
+    def test_static_assets_have_empty_key_and_pages_are_keyed_by_ip(self):
+        text = DEFAULT_CONF.read_text(encoding="utf-8")
+        block = re.search(r"map \$uri \$pages_key \{(.*?)\n\}", text, flags=re.S).group(1)
+        self.assertRegex(block, r"~\^/_next/\(static\|image\)/\s+\"\";")
+        self.assertRegex(block, r"default\s+\$binary_remote_addr;")
+        pattern = re.search(r"~\*(\S+)\s+\"\";", block).group(1)
+        self.assertTrue(re.search(pattern, "/logo.svg", flags=re.I))
+        self.assertFalse(re.search(pattern, "/ua/", flags=re.I))
+
+    def test_frontend_location_uses_the_zone_with_burst_and_429(self):
+        text = LOCATIONS.read_text(encoding="utf-8")
+        block = re.search(r"^location / \{(.*?)^\}", text, flags=re.S | re.M).group(1)
+        self.assertRegex(block, r"limit_req zone=pages burst=\d{2,} nodelay;")
+        self.assertIn("limit_req_status 429;", block)
+
+    def test_rate_is_validated_and_rendered_by_the_entrypoint(self):
+        text = ENTRYPOINT.read_text(encoding="utf-8")
+        self.assertIn("need_chars NGINX_PAGES_RATE", text)
+        self.assertIn("${NGINX_PAGES_RATE}", text.split("VARS=", 1)[1])
+
+    def test_rate_is_passed_to_nginx_in_compose(self):
+        self.assertIn("NGINX_PAGES_RATE:", (ROOT / "docker-compose.yml").read_text(encoding="utf-8"))
+        self.assertIn("NGINX_PAGES_RATE:", (ROOT / "docker-compose.e2e.yml").read_text(encoding="utf-8"))
+
+
+class LocalListingsListSsrTests(SsrThrottleBase):
     def setUp(self):
         super().setUp()
-        # anon намеренно строже ssr: по успешным запросам видно, какой scope применён.
-        patcher = mock.patch.dict(SimpleRateThrottle.THROTTLE_RATES, {'anon': '1/hour', 'ssr': f'{LIMIT}/hour', 'ssr_shared': f'{LIMIT + 2}/hour'})
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        for ctx in (override_settings(REST_FRAMEWORK=_rest()), override_settings(SSR_INTERNAL_KEY=KEY)):
-            ctx.enable()
-            self.addCleanup(ctx.disable)
+        self.url = reverse("local-listing-list")
 
-    def test_trusted_visitors_have_own_buckets(self):
-        for n in range(LIMIT + 2):
-            self.assertEqual(_get(key=KEY, client_ip=f'198.51.100.{n + 1}').status_code, 200)
+    def test_list_with_key_is_not_limited(self):
+        for i in range(ANON_LIMIT + 10):
+            self.assertEqual(self._get(KEY).status_code, 200, f"request {i + 1}")
 
-    def test_trusted_visitor_hits_own_limit_only(self):
-        for _ in range(LIMIT):
-            self.assertEqual(_get(key=KEY, client_ip='198.51.100.1').status_code, 200)
-        self.assertEqual(_get(key=KEY, client_ip='198.51.100.1').status_code, 429)
-        self.assertEqual(_get(key=KEY, client_ip='198.51.100.2').status_code, 200)
+    def test_list_without_key_is_limited(self):
+        self._burn_anon_limit()
+        self.assertEqual(self._get().status_code, 429)
 
-    def test_forged_with_xff_is_untrusted_and_counted_as_anon_by_xff(self):
-        # Верный ключ, но запрос прошёл через nginx (есть XFF): клиентский IP не применяется, лимит anon (1/hour).
-        self.assertEqual(_get(key=KEY, client_ip='198.51.100.1', xff='203.0.113.1').status_code, 200)
-        # другой X-SSR-Client-IP не даёт новый бакет: счёт идёт по XFF
-        self.assertEqual(_get(key=KEY, client_ip='198.51.100.2', xff='203.0.113.1').status_code, 429)
-        # другой XFF - другой посетитель
-        self.assertEqual(_get(key=KEY, client_ip='198.51.100.2', xff='203.0.113.2').status_code, 200)
+    def test_create_keeps_its_own_throttles(self):
+        from local_listings.throttles import ListingCreateDailyThrottle, ListingCreateThrottle
+        from local_listings.views import LocalListingListCreateView
 
-    def test_c2c_catalog_with_explicit_throttle_classes_counts_in_ssr_scope(self):
-        # LocalListingListCreateView задаёт throttle_classes явно (не из DEFAULT): тоже должен учитывать scope `ssr`.
-        catalog = '/api/v1/local/listings/'
-        for n in range(LIMIT + 1):  # anon = 1/hour: 200 у всех посетителей значит, что считался scope ssr
-            self.assertEqual(_get(key=KEY, client_ip=f'198.51.100.{n + 1}', url=catalog).status_code, 200)
-        for _ in range(LIMIT - 1):
-            self.assertEqual(_get(key=KEY, client_ip='198.51.100.1', url=catalog).status_code, 200)
-        self.assertEqual(_get(key=KEY, client_ip='198.51.100.1', url=catalog).status_code, 429)
-
-    def test_trusted_without_client_ip_uses_shared_scope(self):
-        # Кэшируемые запросы Next несут только ключ: общий бакет ssr_shared (LIMIT+2), не anon (1) и не ssr (LIMIT).
-        for _ in range(LIMIT + 2):
-            self.assertEqual(_get(key=KEY).status_code, 200)
-        self.assertEqual(_get(key=KEY).status_code, 429)
-        # посетители с IP не затронуты общим бакетом
-        self.assertEqual(_get(key=KEY, client_ip='198.51.100.1').status_code, 200)
-
-    def test_invalid_client_ip_falls_to_shared_scope(self):
-        for _ in range(LIMIT + 2):
-            self.assertEqual(_get(key=KEY, client_ip='not-an-ip').status_code, 200)
-        self.assertEqual(_get(key=KEY, client_ip='not-an-ip').status_code, 429)
-
-    def test_ipv6_visitors_in_same_64_share_bucket(self):
-        for n in range(LIMIT):
-            self.assertEqual(_get(key=KEY, client_ip=f'2001:db8:1:2::{n + 1}').status_code, 200)
-        self.assertEqual(_get(key=KEY, client_ip='2001:db8:1:2:ffff::9').status_code, 429)
-        self.assertEqual(_get(key=KEY, client_ip='2001:db8:1:3::1').status_code, 200)
-
-    def test_normalize_visitor_ip(self):
-        from core.ssr import normalize_visitor_ip
-
-        self.assertEqual(normalize_visitor_ip('::ffff:203.0.113.7'), '203.0.113.7')
-        self.assertEqual(normalize_visitor_ip('203.0.113.7'), '203.0.113.7')
-        self.assertEqual(normalize_visitor_ip('2001:db8:1:2:aaaa:bbbb:cccc:dddd'), '2001:db8:1:2::')
-        for bad in ('fe80::1%eth0', '2001:db8::1%1', 'x', ''):
-            with self.assertRaises(ValueError, msg=bad):
-                normalize_visitor_ip(bad)
-
-    def _assert_untrusted(self, key):
-        """Недоверенный: X-SSR-Client-IP игнорируется, все делят бакет anon (1/hour) по REMOTE_ADDR."""
-        self.assertEqual(_get(key=key, client_ip='198.51.100.1').status_code, 200)
-        self.assertEqual(_get(key=key, client_ip='198.51.100.2').status_code, 429)
-
-    def test_wrong_key_is_untrusted(self):
-        self._assert_untrusted('x' * 46)
-
-    def test_missing_key_is_untrusted(self):
-        self._assert_untrusted(None)
-
-    def test_empty_setting_disables_feature(self):
-        with override_settings(SSR_INTERNAL_KEY=''):
-            self._assert_untrusted('')
-
-    def test_short_key_disables_feature(self):
-        short = 'a' * 31
-        with override_settings(SSR_INTERNAL_KEY=short):
-            self._assert_untrusted(short)
-
-    def test_invalid_client_ip_keeps_remote_addr(self):
-        from django.test import RequestFactory
-
-        from core.ssr import SsrTrustMiddleware
-
-        seen = {}
-
-        def view(request):
-            seen['addr'], seen['trusted'] = request.META['REMOTE_ADDR'], request.ssr_trusted
-            return None
-
-        for bad in ('not-an-ip', '', '1.2.3', '203.0.113.1, 10.0.0.1'):
-            request = RequestFactory().get('/', REMOTE_ADDR=FRONT_IP, HTTP_X_SSR_KEY=KEY, HTTP_X_SSR_CLIENT_IP=bad)
-            SsrTrustMiddleware(view)(request)
-            self.assertEqual((seen['addr'], seen['trusted']), (FRONT_IP, True), bad)
-
-    def test_valid_client_ip_replaces_remote_addr(self):
-        from django.test import RequestFactory
-
-        from core.ssr import SsrTrustMiddleware
-
-        request = RequestFactory().get('/', REMOTE_ADDR=FRONT_IP, HTTP_X_SSR_KEY=KEY, HTTP_X_SSR_CLIENT_IP='2001:db8::1')
-        SsrTrustMiddleware(lambda r: None)(request)
-        self.assertEqual(request.META['REMOTE_ADDR'], '2001:db8::')  # IPv6 -> сеть /64
-        self.assertTrue(request.ssr_visitor_ip)
-
-    def test_ssr_headers_do_not_affect_untrusted_remote_addr(self):
-        from django.test import RequestFactory
-
-        from core.ssr import SsrTrustMiddleware
-
-        request = RequestFactory().get('/', REMOTE_ADDR=NGINX_IP, HTTP_X_SSR_CLIENT_IP='198.51.100.1')
-        SsrTrustMiddleware(lambda r: None)(request)
-        self.assertEqual((request.META['REMOTE_ADDR'], request.ssr_trusted), (NGINX_IP, False))
+        classes = LocalListingListCreateView.throttle_classes
+        self.assertIn(ListingCreateThrottle, classes)
+        self.assertIn(ListingCreateDailyThrottle, classes)
+        self.assertIn(InternalSsrAnonRateThrottle, classes)
 
 
-class SsrKeyCheckTests(CleanCacheTestCase):
-    """5: за прокси без валидного ключа - предупреждение core.W001."""
+class InternalApiUrlCheckTests(SimpleTestCase):
+    def _levels(self, url):
+        with override_settings(DEBUG=False, INTERNAL_SSR_KEY=KEY), mock.patch.dict("os.environ", {"INTERNAL_API_URL": url}):
+            findings = launch.check_internal_ssr_key()
+        for f in findings:
+            self.assertNotIn(KEY, f.text)
+            self.assertNotIn(url, f.text) if url else None
+        return [f.level for f in findings]
 
-    def _ids(self, **conf):
-        from core.ssr import check_ssr_key
+    def test_internal_docker_address_is_clean(self):
+        self.assertEqual(self._levels("http://backend:8000"), [launch.OK])
 
-        with override_settings(IS_TESTING=False, **conf):
-            return [w.id for w in check_ssr_key(None)]
+    def test_https_address_warns(self):
+        self.assertEqual(self._levels("https://api.example.test"), [launch.OK, launch.WARNING])
 
-    def test_warns_behind_proxy_without_key(self):
-        self.assertEqual(self._ids(NUM_PROXIES_COUNT=1, SSR_INTERNAL_KEY=''), ['core.W001'])
-        self.assertEqual(self._ids(NUM_PROXIES_COUNT=1, SSR_INTERNAL_KEY='a' * 31), ['core.W001'])
+    def test_dotted_host_warns(self):
+        self.assertEqual(self._levels("http://10.0.0.5:8000"), [launch.OK, launch.WARNING])
 
-    def test_silent_with_valid_key_without_proxies_or_in_tests(self):
-        self.assertEqual(self._ids(NUM_PROXIES_COUNT=1, SSR_INTERNAL_KEY=KEY), [])
-        self.assertEqual(self._ids(NUM_PROXIES_COUNT=0, SSR_INTERNAL_KEY=''), [])
-        from core.ssr import check_ssr_key
+    def test_unset_url_does_not_warn(self):
+        self.assertEqual(self._levels(""), [launch.OK])
 
-        with override_settings(IS_TESTING=True, NUM_PROXIES_COUNT=1, SSR_INTERNAL_KEY=''):
-            self.assertEqual(check_ssr_key(None), [])
 
-    def test_check_is_registered(self):
-        from django.core.checks import registry
+class ClientErrorsSsrDetectionTests(SimpleTestCase):
+    URL = "/api/v1/monitoring/client-errors/"
 
-        from core.ssr import check_ssr_key
+    def _component(self, settings_key, **headers):
+        client = APIClient()
+        body = {"message": "boom", "component": "frontend-ssr", "path": "/x"}
+        with override_settings(INTERNAL_SSR_KEY=settings_key), mock.patch("core.monitoring_views.capture_message") as cap:
+            client.post(self.URL, body, format="json", **headers)
+        return cap.call_args.kwargs["extra"]["component"]
 
-        self.assertIn(check_ssr_key, registry.registry.registered_checks)
+    def test_with_key_configured_the_key_decides(self):
+        self.assertEqual(self._component(KEY, HTTP_X_INTERNAL_SSR_KEY=KEY), "frontend-ssr")
+
+    def test_with_key_configured_no_key_means_not_ssr_even_without_xff(self):
+        self.assertEqual(self._component(KEY), "frontend")
+
+    def test_without_configured_key_the_xff_heuristic_remains(self):
+        self.assertEqual(self._component(""), "frontend-ssr")
+        self.assertEqual(self._component("", HTTP_X_FORWARDED_FOR="203.0.113.7"), "frontend")

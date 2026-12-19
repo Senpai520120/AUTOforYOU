@@ -10,8 +10,9 @@ import LocalCatalogGrid from './LocalCatalogGrid';
 import SaveSearchButton from '@/components/local/SaveSearchButton';
 import { getC2CFlags } from '@/lib/c2c';
 import { buildMetadata, hasFilters } from '@/lib/seo';
-import { fetchPaginated, type SearchParams } from '@/lib/server-api';
-import type { LocalListing, PaginatedResponse } from '@/lib/types';
+import { INTERNAL_API_URL, internalHeaders } from '@/lib/config.server';
+import { buildQuery, fetchPaginated, SERVER_FETCH_TIMEOUT_MS, type SearchParams } from '@/lib/server-api';
+import type { LocalCatalogResponse, LocalListing } from '@/lib/types';
 
 // Каталог залежить від query-параметрів фільтрів, тому рендериться на кожен
 // запит. Дані самі кешуються на рівні fetch.
@@ -40,12 +41,29 @@ export async function generateMetadata({
  * local_listings/filters.py — інакше параметр мовчки не спрацює.
  */
 const LOCAL_FILTERS = [
-  'make', 'model', 'year_min', 'year_max', 'price_min', 'price_max',
+  'make', 'model', 'year_min', 'year_max', 'price_min', 'price_max', 'price_currency',
   'fuel_type', 'transmission', 'body_type', 'region', 'city',
   'mileage_max', 'search', 'ordering', 'page',
 ] as const;
 
-const NUMERIC_FILTERS = ['year_min', 'year_max', 'price_min', 'price_max', 'mileage_max'] as const;
+const CATALOG_PATH = '/api/v1/local/listings/';
+
+/**
+ * The cached list fetch collapses every failure into null. When it fails, ask the API once more (page 1,
+ * no cache) to tell «invalid filter params» (400) from «API is down»: they need different messages.
+ */
+async function isFilterRejected(params: SearchParams): Promise<boolean> {
+  try {
+    const res = await fetch(`${INTERNAL_API_URL}${CATALOG_PATH}${buildQuery({ ...params, page: undefined }, LOCAL_FILTERS)}`, {
+      headers: internalHeaders(),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(SERVER_FETCH_TIMEOUT_MS),
+    });
+    return res.status === 400;
+  } catch {
+    return false;
+  }
+}
 
 export default async function UaCatalogPage({
   searchParams,
@@ -54,15 +72,9 @@ export default async function UaCatalogPage({
 }) {
   const params = await searchParams;
   const flags = await getC2CFlags();
-  // Нечислові значення бекенд відхиляє (400): показуємо підказку замість «не вдалося завантажити».
-  const badFilters = NUMERIC_FILTERS.filter((k) => {
-    const raw = params[k];
-    const v = Array.isArray(raw) ? raw[0] : raw;
-    return v !== undefined && v !== '' && !/^\d+(\.\d+)?$/.test(v);
-  });
-  const { data, page } = badFilters.length > 0
-    ? { data: null, page: 1 }
-    : await fetchPaginated<PaginatedResponse<LocalListing>>('/api/v1/local/listings/', params, LOCAL_FILTERS);
+  const { data, page } = await fetchPaginated<LocalCatalogResponse<LocalListing>>(CATALOG_PATH, params, LOCAL_FILTERS);
+  // Бекенд відхиляє некоректні параметри (400): показуємо підказку й «Скинути фільтри» замість «не вдалося завантажити».
+  const filterRejected = data === null && await isFilterRejected(params);
 
   return (
     <div>
@@ -90,14 +102,19 @@ export default async function UaCatalogPage({
       </div>
 
       <Suspense>
-        <LocalListingFilters />
+        <LocalListingFilters ratesDate={data?.price_currency_rates_date ?? null} />
       </Suspense>
 
       <div className="mt-6">
-        {badFilters.length > 0 ? (
-          <div role="alert" className="flex items-center justify-center gap-2 py-12 text-center text-destructive" data-testid="ua-filter-error">
-            <CircleAlert className="size-5 shrink-0" strokeWidth={ICON_STROKE} aria-hidden="true" />
-            Некоректне значення фільтра (ціна, рік або пробіг мають бути числом). Змініть фільтри та спробуйте ще раз.
+        {filterRejected ? (
+          <div role="alert" className="flex flex-col items-center justify-center gap-3 py-12 text-center" data-testid="ua-filter-error">
+            <p className="flex items-center gap-2 text-destructive">
+              <CircleAlert className="size-5 shrink-0" strokeWidth={ICON_STROKE} aria-hidden="true" />
+              Некоректні параметри фільтра
+            </p>
+            <Button asChild variant="outline">
+              <Link href="/ua">Скинути фільтри</Link>
+            </Button>
           </div>
         ) : (
           <LocalCatalogGrid data={data} params={params} page={page} postingEnabled={flags.postingEnabled} />

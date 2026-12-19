@@ -1,5 +1,4 @@
 import logging
-import uuid
 
 from aiogram import F, Router
 from aiogram.filters import Command, CommandObject, CommandStart
@@ -103,7 +102,7 @@ async def cmd_latest(message: Message) -> None:
         await message.answer(await aget_text('latest_empty'), parse_mode='HTML')
         return
 
-    site_url = getattr(settings, 'SITE_URL', 'https://autoforyou.ua')
+    site_url = str(settings.SITE_URL).rstrip('/')
     button_text = await aget_text('btn_view')
     for item in items:
         kb = InlineKeyboardMarkup(inline_keyboard=[[
@@ -128,28 +127,25 @@ async def _handle_link_token(message: Message, token_str: str) -> None:
         from django.db import IntegrityError, transaction
 
         from telegram_bot.models import TelegramLinkToken
+        from telegram_bot.phone_verify import LINKABLE_ACCOUNT
         from users.models import CustomUser
-
-        try:
-            token_uuid = uuid.UUID(token_str)
-        except ValueError:
-            return 'invalid'
 
         # Проверка и погашение токена атомарны: строка блокируется на время транзакции,
         # из двух параллельных апдейтов с одним токеном второй увидит used=True.
         with transaction.atomic():
-            try:
-                token_obj = (
-                    TelegramLinkToken.objects.select_for_update(of=('self',))
-                    .select_related('user').get(token=token_uuid)
-                )
-            except TelegramLinkToken.DoesNotExist:
+            token_hash = TelegramLinkToken.hash_token(token_str)
+            # Lock order is user -> token, the same as in account deletion and unlinking (no deadlock).
+            # A ban or a deletion request cannot slip in between this check and the save.
+            user = CustomUser.objects.select_for_update().filter(
+                pk__in=TelegramLinkToken.objects.filter(token_hash=token_hash).values('user_id'), **LINKABLE_ACCOUNT,
+            ).first()
+            token_obj = TelegramLinkToken.objects.select_for_update().filter(token_hash=token_hash).first()
+            if user is None or token_obj is None:
                 return 'invalid'
 
             if not token_obj.is_valid():
                 return 'expired'
 
-            user = token_obj.user
             if user.telegram_id == telegram_id:
                 return 'already'
             if CustomUser.objects.filter(telegram_id=telegram_id).exclude(pk=user.pk).exists():

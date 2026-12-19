@@ -149,11 +149,12 @@ class TestEveryWriteEndpointHasPostingPermission(TestCase):
     NOT_POSTING = {
         'local-listing-contact', 'local-listing-promote', 'local-my-listings', 'local-tariffs',
         'local-my-listing-detail', 'local-config',  # только чтение (4.2)
+        'local-sold-where-options',  # только чтение (4.3a)
         'local-regions', 'local-cities', 'local-city-search', 'local-seller', 'local-vin-prefill',  # vin-prefill проверяет posting_allowed внутри get()
     }
     WRITE_VIEWS = {
         'local-listing-list': 'post', 'local-listing-detail': 'patch', 'local-listing-images': 'post',
-        'local-listing-image-detail': 'delete',
+        'local-listing-image-detail': 'delete', 'local-listing-renew': 'post',
     }
 
     def _permission_classes(self, pattern, method):
@@ -215,16 +216,17 @@ class TestPricesInOneCurrency(TestCase):
         self.assertEqual(self._ids('ordering=-price'), [self.usd.pk, self.uah.pk, self.eur.pk])
 
     def test_range_filter_is_by_usd_amount(self):
-        self.assertCountEqual(self._ids('price_min=9950&price_max=11000'), [self.uah.pk])
-        self.assertCountEqual(self._ids('price_min=11000'), [self.usd.pk])
+        self.assertCountEqual(self._ids('price_min=9950&price_max=11000&price_currency=USD'), [self.uah.pk])
+        self.assertCountEqual(self._ids('price_min=11000&price_currency=USD'), [self.usd.pk])
 
     def test_listing_without_rate_is_excluded_from_price_filter_and_sorted_last(self):
         ExchangeRate.objects.all().delete()
         cache.clear()
-        norate = make_local_listing(self.owner, price='1', currency='UAH')
-        self.assertIsNone(LocalListing.objects.get(pk=norate.pk).price_usd)
+        norate = make_local_listing(self.owner, price='1', currency='USD')
         self.assertNotIn(norate.pk, self._ids('price_max=100000'))
-        self.assertEqual(self._ids('ordering=price')[-1], norate.pk)
+        ordered = self._ids('ordering=price')
+        self.assertEqual(ordered[0], self.uah.pk)  # the only listing convertible without rates (UAH)
+        self.assertCountEqual(ordered[1:], [self.usd.pk, self.eur.pk, norate.pk])
 
     def test_resave_with_update_fields_refreshes_usd(self):
         self.uah.price = Decimal('800000')

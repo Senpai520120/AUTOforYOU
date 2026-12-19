@@ -1,6 +1,7 @@
 'use client';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useId } from 'react';
+import { IMPORT_FUEL_LABELS, IMPORT_STATUS_LABELS, optionsOf } from '@/lib/labels';
 
 export default function ListingFilters() {
   const router = useRouter();
@@ -25,9 +26,7 @@ export default function ListingFilters() {
           onChange={e => update('status', e.target.value)}
         >
           <option value="">Все</option>
-          <option value="in_transit">В пути</option>
-          <option value="in_stock">В наличии</option>
-          <option value="sold">Продан</option>
+          {optionsOf(IMPORT_STATUS_LABELS).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
       </div>
       <div>
@@ -38,10 +37,7 @@ export default function ListingFilters() {
           onChange={e => update('fuel_type', e.target.value)}
         >
           <option value="">Все</option>
-          <option value="petrol">Бензин</option>
-          <option value="diesel">Дизель</option>
-          <option value="electric">Електро</option>
-          <option value="hybrid">Гибрид</option>
+          {optionsOf(IMPORT_FUEL_LABELS).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
       </div>
       <div>

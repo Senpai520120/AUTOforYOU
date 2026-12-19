@@ -13,6 +13,7 @@ from django.test import override_settings
 from listings.models import Listing
 from local_listings.models import City, LocalListing, Region
 from messaging.models import Conversation
+from payments.models import Payment
 from shipments.models import Shipment
 from tests.base import CleanCacheTestCase
 
@@ -36,6 +37,7 @@ def _counts():
         'listings': Listing.objects.count(),
         'shipments': Shipment.objects.count(),
         'conversations': Conversation.objects.count(),
+        'payments': Payment.objects.count(),
     }
 
 
@@ -78,11 +80,18 @@ class E2ESeedTests(CleanCacheTestCase):  # читает тарифы через 
         _run('e2e_seed', ENV_OK)
         self.assertEqual(first, _counts())
 
-        self.assertEqual(first['users'], 6)
-        self.assertEqual(first['local'], 4)  # 8.6: + дилер; 10.24: + UAH-объявление
+        self.assertEqual(first['users'], 7)  # 4.3b: + lifecycle@e2e.test
+        self.assertEqual(first['local'], 20)  # 4.1: + Mazda promo; 4.6: + 3 LcDeal*; 4.3b: + 12 «[E2E] Lifecycle …»; was 4  # 8.6: + дилер; 10.24: + UAH-объявление
         self.assertEqual(first['listings'], 2)
         self.assertEqual(first['shipments'], 1)
-        self.assertEqual(first['conversations'], 1)
+        self.assertEqual(first['conversations'], 4)  # 4.6: + 3 dialogs buyer-lifecycle
+        # 4.9: history of the buyer has one row per status; the seller's row must stay foreign
+        self.assertEqual(first['payments'], 5)
+        buyer_rows = Payment.objects.filter(user__email='buyer@e2e.test')
+        self.assertEqual(
+            set(buyer_rows.values_list('status', flat=True)), {'completed', 'pending', 'failed', 'reversed'},
+        )
+        self.assertEqual(Payment.objects.get(order_id='E2E-PAY-FOREIGN').user.email, 'seller@e2e.test')
         for user in User.objects.all():
             self.assertTrue(user.email.endswith('@e2e.test'))
             self.assertTrue(user.check_password(ENV_OK['E2E_PASSWORD']))
@@ -92,7 +101,8 @@ class E2ESeedTests(CleanCacheTestCase):  # читает тарифы через 
         self.assertEqual(LocalListing.objects.get(owner__email='dealer@e2e.test').seller_type, 'dealer')
         self.assertTrue(User.objects.get(email='staff@e2e.test').is_staff)
         self.assertEqual(
-            set(LocalListing.objects.values_list('status', flat=True)), {'active', 'pending'},
+            set(LocalListing.objects.values_list('status', flat=True)),
+            {'active', 'pending', 'hidden', 'expired', 'blocked', 'sold'},  # 4.3b lifecycle seeds
         )
         for ll in LocalListing.objects.all():
             self.assertTrue(ll.description.startswith('[E2E]'))
@@ -128,7 +138,7 @@ class E2ESeedTests(CleanCacheTestCase):  # читает тарифы через 
             description='обычное объявление',
         )
         _run('e2e_seed', ENV_OK)
-        self.assertEqual(User.objects.count(), 7)
+        self.assertEqual(User.objects.count(), 8)
 
         out = _run('e2e_cleanup', ENV_OK)
         self.assertIn('удалено', out)
@@ -138,6 +148,7 @@ class E2ESeedTests(CleanCacheTestCase):  # читает тарифы через 
         self.assertEqual(Listing.objects.count(), 0)
         self.assertEqual(Shipment.objects.count(), 0)
         self.assertEqual(Conversation.objects.count(), 0)
+        self.assertEqual(Payment.objects.count(), 0)
         from landings.models import ModelLandingPage
         self.assertEqual(ModelLandingPage.objects.count(), 0)
         # справочники остаются

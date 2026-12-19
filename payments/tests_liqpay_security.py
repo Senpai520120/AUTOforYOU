@@ -48,7 +48,8 @@ def signed(payment, status_='success', key=PRIV, **override):
 
 def make_tariff(code='sec-top', type_='top', price='99.00', days=7):
     tariff, _ = PromotionTariff.objects.update_or_create(
-        code=code, defaults=dict(name=code, type=type_, price=Decimal(price), currency='UAH', duration_days=days))
+        code=code, defaults=dict(name=code, type=type_, price=Decimal(price), currency='UAH', duration_days=days,
+                                 is_confirmed=True))
     return tariff
 
 
@@ -291,12 +292,13 @@ class F3TransitionTests(_Base):
         self.assertIs(apply_payment_effect(self.payment), False)
         self.assertIsNone(self.promoted_until())
 
-    def test_reversed_after_completed_changes_status_only(self):
+    def test_reversed_after_completed_rolls_back_the_effect(self):
         self.post(signed(self.payment))
         first = self.promoted_until()
         self.post(signed(self.payment, 'reversed'))
         self.assertEqual(self.reload().status, Payment.Status.REVERSED)
-        self.assertEqual(self.promoted_until(), first)
+        self.assertIsNotNone(self.reload().reverted_at)
+        self.assertLess(self.promoted_until(), first - timedelta(days=self.tariff.duration_days) + timedelta(minutes=1))
 
     def test_partial_reversed_with_other_action_and_amount_not_failed(self):
         self.post(signed(self.payment))
@@ -442,7 +444,7 @@ class F5UrlTests(TestCase):
     def test_build_urls_from_site_url(self):
         urls = build_liqpay_urls('o-1')
         self.assertEqual(urls['server_url'], 'https://site.example.test/api/v1/payments/liqpay/callback/')
-        self.assertEqual(urls['result_url'], 'https://site.example.test/me')
+        self.assertEqual(urls['result_url'], 'https://site.example.test/me/local-listings?payment=o-1')
 
     @override_settings(SITE_URL='https://other.example.test/')
     def test_trailing_slash_stripped(self):
@@ -460,7 +462,8 @@ class F5UrlTests(TestCase):
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
         params = json.loads(base64.b64decode(resp.json()['form_data']['data']))
         self.assertEqual(params['server_url'], 'https://site.example.test/api/v1/payments/liqpay/callback/')
-        self.assertEqual(params['result_url'], 'https://site.example.test/me')
+        order_id = resp.json()['order_id']
+        self.assertEqual(params['result_url'], f'https://site.example.test/me/local-listings?payment={order_id}')
 
 
 # ─── F6 ──────────────────────────────────────────────────────────────────────
@@ -557,6 +560,12 @@ class ResponseAndSignatureTests(_Base):
 class AppliedAtMigrationTests(TransactionTestCase):
     """0005: платёж, бывший completed, получает applied_at = updated_at; остальные не затронуты."""
 
+    def tearDown(self):
+        # the tests roll the schema back to 0004/0005: return to the latest state for the following tests
+        executor = MigrationExecutor(connection)
+        executor.migrate(executor.loader.graph.leaf_nodes())
+        super().tearDown()
+
     def test_backfill_sets_applied_at_for_completed_only(self):
         executor = MigrationExecutor(connection)
         executor.migrate([('payments', '0004_payment_applied_at')])
@@ -568,10 +577,11 @@ class AppliedAtMigrationTests(TransactionTestCase):
 
         executor = MigrationExecutor(connection)
         executor.migrate([('payments', '0005_backfill_applied_at')])
-        done.refresh_from_db()
-        wait.refresh_from_db()
-        self.assertEqual(Payment.objects.get(pk=done.pk).applied_at, stamp)
-        self.assertIsNone(Payment.objects.get(pk=wait.pk).applied_at)
+        # the model of the current code has columns that do not exist at 0005: read through the 0005 state
+        NewPayment = executor.loader.project_state([('payments', '0005_backfill_applied_at')]).apps.get_model(
+            'payments', 'Payment')
+        self.assertEqual(NewPayment.objects.get(pk=done.pk).applied_at, stamp)
+        self.assertIsNone(NewPayment.objects.get(pk=wait.pk).applied_at)
 
     @override_settings(**KEYS)
     def test_repeated_success_after_backfill_applies_nothing(self):

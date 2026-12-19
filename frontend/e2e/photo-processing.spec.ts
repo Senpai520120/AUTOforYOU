@@ -1,7 +1,7 @@
 /**
  * E2E: обробка фото оголошень (задача 8.4).
  * Стек e2e: C2C_ENABLED=true, подача відкрита, LOCAL_LISTING_MIN_PHOTOS=1 (за замовчуванням),
- * розміри — із налаштувань за замовчуванням. Дані — e2e_seed: active «[E2E] Skoda Octavia (active)» продавця seller з 1 фото.
+ * розміри — із налаштувань за замовчуванням. Дані — e2e_seed: pending «[E2E] Toyota Camry (pending)» продавця seller з 1 фото (active не чіпаємо: фото в active → pending).
  * Дія «Схвалити» в адмінці без фото перевіряється Django-тестом (local_listings/tests_photos.py).
  */
 import fs from 'fs';
@@ -20,8 +20,8 @@ async function seeded(api: (r: 'seller') => Promise<APIRequestContext>) {
   const seller = await api('seller');
   const body = await (await seller.get('/api/v1/local/my-listings/')).json();
   const items: { id: number; description: string }[] = Array.isArray(body) ? body : body.results;
-  const found = items.find((l) => l.description.startsWith('[E2E] Skoda Octavia (active)'));
-  if (!found) throw new Error('e2e_seed: немає active-оголошення');
+  const found = items.find((l) => l.description.startsWith('[E2E] Toyota Camry (pending)'));
+  if (!found) throw new Error('e2e_seed: немає pending-оголошення'); // 4.3a (B2): фото active-оголошення йдуть на модерацію
   return { seller, id: found.id };
 }
 

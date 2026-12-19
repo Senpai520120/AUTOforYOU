@@ -20,6 +20,7 @@ class MetricKey(models.TextChoices):
     HOME_CTA_COST = 'home_cta_cost', 'Головна: клік у блоці вартості'
     HOME_CTA_STEPS = 'home_cta_steps', 'Головна: клік у блоці кроків'
     TELEGRAM_CLICK = 'telegram_click', 'Клік на Telegram (бот/канал)'
+    FAVORITE_ADDED = 'favorite_added', 'Додано в обране'
 
 
 class DailyMetric(models.Model):

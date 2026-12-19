@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.db import IntegrityError, transaction
 from django.http import Http404
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound
@@ -9,6 +10,7 @@ from local_listings.models import LocalListing
 from .models import Report
 
 LISTING_NOT_FOUND = 'Оголошення не знайдено.'
+DUPLICATE_REPORT_TEXT = 'Ви вже подали скаргу на це оголошення.'
 
 
 class ReportCreateSerializer(serializers.ModelSerializer):
@@ -47,12 +49,17 @@ class ReportCreateSerializer(serializers.ModelSerializer):
         if listing.owner_id == reporter.pk:
             raise serializers.ValidationError('Не можна поскаржитися на власне оголошення.')
         if Report.objects.filter(reporter=reporter, listing=listing, status=Report.Status.NEW).exists():
-            raise serializers.ValidationError('Ви вже подали скаргу на це оголошення.')
+            raise serializers.ValidationError(DUPLICATE_REPORT_TEXT)
         return attrs
 
     def create(self, validated_data):
         validated_data['reporter'] = self.context['request'].user
-        return super().create(validated_data)
+        try:
+            with transaction.atomic():
+                return super().create(validated_data)
+        except IntegrityError:
+            # 05-Q16: two parallel requests passed validate(); the unique constraint decides, answer 400 not 500
+            raise serializers.ValidationError(DUPLICATE_REPORT_TEXT)
 
     def to_representation(self, instance):
         return {
@@ -60,8 +67,3 @@ class ReportCreateSerializer(serializers.ModelSerializer):
             'reason': instance.reason, 'comment': instance.comment,
         }
 
-
-class ReportSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Report
-        fields = ['id', 'listing', 'reported_user', 'reason', 'comment', 'status', 'created_at']

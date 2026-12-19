@@ -170,48 +170,53 @@ class SendNotificationAdapterTests(CleanCacheTestCase):
 
 
 class AutopostAdapterTests(CleanCacheTestCase):
+    """Channel posts go through the TelegramProvider adapter (3.4); publishing rules - telegram_bot/tests_channel.py."""
+
     def setUp(self):
         super().setUp()
         from tests.factories import make_listing, make_vehicle
-        with mock.patch('telegram_bot.tasks.post_listing_to_channel.delay'):
-            self.listing = make_listing(make_vehicle(), make_user())
+        self.listing = make_listing(make_vehicle(), make_user())
+
+    def _publish(self):
+        from telegram_bot.channel import request_publish
+        with self.captureOnCommitCallbacks(execute=True):
+            post = request_publish(self.listing)
+        post.refresh_from_db()
+        return post
 
     @override_settings(TELEGRAM_MODE='demo', TELEGRAM_CHANNEL_ID='@ch', **NO_TOKEN)
     def test_demo_autopost_goes_to_outbox(self):
-        from telegram_bot.tasks import post_listing_to_channel
-        with mock.patch('telegram_bot.tasks.time.sleep'), mock.patch('aiogram.Bot') as bot_cls:
-            result = post_listing_to_channel(self.listing.pk)
+        with mock.patch('aiogram.Bot') as bot_cls:
+            post = self._publish()
         bot_cls.assert_not_called()
-        self.assertEqual(result, {'posted': True, 'listing_id': self.listing.pk})
+        self.assertEqual((post.status, post.is_demo), ('posted', True))
         row = OutboxMessage.objects.get()
         self.assertEqual((row.provider, row.recipient), ('telegram', '@ch'))
 
     @override_settings(TELEGRAM_MODE='auto', TELEGRAM_CHANNEL_ID='@ch', **NO_TOKEN)
     def test_not_configured_counts_skip(self):
-        from telegram_bot.tasks import post_listing_to_channel
-        result = post_listing_to_channel(self.listing.pk)
-        self.assertEqual(result, {'posted': False, 'reason': 'not_configured'})
+        from telegram_bot.models import ChannelPost
+        from telegram_bot.tasks import publish_to_channel
+        post = ChannelPost.objects.create(listing=self.listing, chat_id='@ch')  # queued before the token was removed
+        self.assertEqual(publish_to_channel(post.pk), {'status': 'skipped', 'reason': 'not_configured'})
         self.assertEqual(IntegrationHealth.objects.get(provider_key='telegram').skipped_count, 1)
 
     @override_settings(TELEGRAM_MODE='auto', TELEGRAM_BOT_TOKEN=TOKEN, TELEGRAM_CHANNEL_ID='@ch')
     def test_real_autopost_uses_bot_send_message(self):
-        from telegram_bot.tasks import post_listing_to_channel
-        with mock.patch('telegram_bot.tasks.time.sleep'), \
-                mock.patch('aiogram.Bot.send_message', new_callable=mock.AsyncMock,
-                           return_value=SimpleNamespace(message_id=3)) as send:
-            result = post_listing_to_channel(self.listing.pk)
+        with mock.patch('aiogram.Bot.send_message', new_callable=mock.AsyncMock,
+                        return_value=SimpleNamespace(message_id=3)) as send:
+            post = self._publish()
         send.assert_awaited_once()
         self.assertEqual(send.await_args.kwargs['chat_id'], '@ch')
         self.assertEqual(send.await_args.kwargs['parse_mode'], 'HTML')
-        self.assertEqual(result['posted'], True)
+        self.assertEqual((post.status, post.message_id, post.is_demo), ('posted', 3, False))
 
     @override_settings(TELEGRAM_MODE='auto', TELEGRAM_BOT_TOKEN=TOKEN, TELEGRAM_CHANNEL_ID='@ch')
     def test_api_error_does_not_crash(self):
-        from telegram_bot.tasks import post_listing_to_channel
         exc = TelegramBadRequest(method=mock.Mock(), message='chat not found')
         with mock.patch('aiogram.Bot.send_message', new_callable=mock.AsyncMock, side_effect=exc):
-            result = post_listing_to_channel(self.listing.pk)
-        self.assertEqual(result, {'posted': False, 'reason': 'telegram_error'})
+            post = self._publish()
+        self.assertEqual((post.status, post.reason), ('failed', 'TelegramBadRequest'))
 
 
 class WebhookNeedsRealBotTests(CleanCacheTestCase):

@@ -114,9 +114,19 @@ REGISTRY: dict[str, TextDef] = {
         '🚗 <b>{title}</b>\n💵 {price} {currency}\n🔗 {url}',
         ('title', 'price', 'currency', 'url'),
     ),
+    'channel_local_listing': TextDef(
+        HTML, 'Пост оголошення по Україні (C2C) в каналі: без телефону та імені продавця',
+        '🚗 <b>{title}</b>, {year}\n🛣 {mileage} км\n💵 {price} {currency} ({price_type})\n📍 {city}\n🔗 {url}',
+        ('title', 'year', 'mileage', 'price', 'currency', 'price_type', 'city', 'url'),
+    ),
     'channel_express_prefix': TextDef(
         HTML, 'Плашка перед постом срочного выкупа', '⚡ <b>ТЕРМІНОВИЙ ВИКУП</b>\n'),
     'btn_view_listing': TextDef(PLAIN, 'Кнопка под постом в канале', 'Переглянути оголошення'),
+    'channel_sold_prefix': TextDef(
+        HTML, 'Плашка над постом проданного лота или оголошення (5.2b)', '❌ <b>ПРОДАНО</b>\n'),
+    'channel_removed': TextDef(
+        HTML, 'Текст поста, который Telegram не дал удалить (старше 48 часов): карточки и кнопки нет',
+        '❌ <b>Оголошення знято з публікації</b>'),
     'link_token_note': TextDef(
         PLAIN, 'Пояснение к ссылке привязки (ответ API, показывается на сайте)',
         'Перейдіть за посиланням у Telegram для прив\'язки акаунту. Діє {minutes} хвилин.',

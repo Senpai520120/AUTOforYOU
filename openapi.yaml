@@ -273,15 +273,23 @@ paths:
         '404':
           description: No response body
   /api/v1/auth/oidc/logout/:
-    get:
-      operationId: v1_auth_oidc_logout_retrieve
+    post:
+      operationId: v1_auth_oidc_logout_create
+      description: Отзывает refresh, удаляет cookie и отдаёт `redirect_url` - адрес
+        выхода Keycloak. Нужен X-CSRFToken.
       summary: 'SSO: выйти и из Keycloak'
       tags:
       - auth
       security:
       - {}
       responses:
-        '302':
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OidcLogout'
+          description: ''
+        '403':
           description: No response body
         '404':
           description: No response body
@@ -1104,7 +1112,8 @@ paths:
           description: No response body
     delete:
       operationId: v1_favorites_destroy
-      description: 'Remove from favorites. Body: {listing_type, listing_id}'
+      description: 'Remove from favorites. Query: ?listing_type=&listing_id= (a JSON
+        body is still accepted).'
       tags:
       - v1
       security:
@@ -1421,6 +1430,16 @@ paths:
         name: body_type
         schema:
           type: string
+          enum:
+          - convertible
+          - coupe
+          - hatchback
+          - minivan
+          - other
+          - pickup
+          - sedan
+          - suv
+          - wagon
       - in: query
         name: city
         schema:
@@ -1429,6 +1448,12 @@ paths:
         name: fuel_type
         schema:
           type: string
+          enum:
+          - diesel
+          - electric
+          - gas
+          - hybrid
+          - petrol
       - in: query
         name: make
         schema:
@@ -1445,7 +1470,12 @@ paths:
         name: ordering
         schema:
           type: string
-        description: -created_at | created_at | price | -price
+          enum:
+          - -created_at
+          - -price
+          - created_at
+          - price
+        description: -created_at (за замовчуванням) | created_at | price | -price
       - name: page
         required: false
         in: query
@@ -1453,13 +1483,25 @@ paths:
         schema:
           type: integer
       - in: query
+        name: price_currency
+        schema:
+          type: string
+          enum:
+          - EUR
+          - UAH
+          - USD
+        description: Валюта price_min/price_max (UAH за замовчуванням); ціни порівнюються
+          в гривні за останнім курсом
+      - in: query
         name: price_max
         schema:
           type: number
+        description: Максимальна ціна у валюті price_currency
       - in: query
         name: price_min
         schema:
           type: number
+        description: Мінімальна ціна у валюті price_currency
       - in: query
         name: region
         schema:
@@ -1472,6 +1514,11 @@ paths:
         name: transmission
         schema:
           type: string
+          enum:
+          - auto
+          - cvt
+          - manual
+          - robot
       - in: query
         name: year_max
         schema:
@@ -1732,9 +1779,8 @@ paths:
     post:
       operationId: v1_local_listings_promote_create
       description: 'Тільки власник оголошення (чуже - 404). ТОП/підняття - лише для
-        активних, продовження - для активних і завершених (409 інакше). Body: `{"tariff":
-        "<code>"}`. Повертає LiqPay checkout_url і form_data. Оплата в ТЕСТОВОМУ режимі
-        (LIQPAY_SANDBOX=true).'
+        активних (400 інакше); платного продовження немає. Body: `{"tariff": "<code>"}`.
+        Повертає LiqPay checkout_url і form_data. Оплата в ТЕСТОВОМУ режимі (LIQPAY_SANDBOX=true).'
       summary: Замовити просування оголошення (LiqPay SANDBOX)
       parameters:
       - in: path
@@ -1750,6 +1796,32 @@ paths:
       responses:
         '200':
           description: No response body
+  /api/v1/local/listings/{id}/renew/:
+    post:
+      operationId: v1_local_listings_renew_create
+      description: 'Тільки власник (чуже - 404). Дозволено для завершених (`expired`,
+        «Відновити») та для активних/прихованих, у яких до кінця строку не більше
+        порога нагадування. Ліміт - `LISTING_FREE_RENEWALS` (0 = без ліміту): вичерпано
+        - 400. Заблоковане модератором - 403.'
+      summary: Безкоштовно продовжити оголошення
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - local
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocalListingOwner'
+          description: ''
   /api/v1/local/my-listings/:
     get:
       operationId: v1_local_my_listings_list
@@ -1873,6 +1945,25 @@ paths:
       responses:
         '200':
           description: No response body
+  /api/v1/local/sold-where-options/:
+    get:
+      operationId: v1_local_sold_where_options_list
+      summary: Варіанти опитування «Де продали?»
+      tags:
+      - local
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SoldWhereOption'
+          description: ''
   /api/v1/local/tariffs/:
     get:
       operationId: v1_local_tariffs_list
@@ -2144,6 +2235,98 @@ paths:
       responses:
         '200':
           description: No response body
+  /api/v1/notifications/unsubscribe/{token}/:
+    get:
+      operationId: v1_notifications_unsubscribe_retrieve
+      summary: Опис посилання відписки (стан не змінює)
+      parameters:
+      - in: path
+        name: token
+        schema:
+          type: string
+        required: true
+      tags:
+      - notifications
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnsubscribeState'
+          description: ''
+        '400':
+          description: Недійсне посилання
+    post:
+      operationId: v1_notifications_unsubscribe_create
+      summary: Відписатися від виду листів (або повернути підписку)
+      parameters:
+      - in: path
+        name: token
+        schema:
+          type: string
+        required: true
+      tags:
+      - notifications
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnsubscribeActionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/UnsubscribeActionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UnsubscribeActionRequest'
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnsubscribeState'
+          description: ''
+        '400':
+          description: Недійсне посилання
+  /api/v1/payments/{order_id}/:
+    get:
+      operationId: v1_payments_retrieve
+      description: Тільки автор платежу (чужий - 404, анонім - 401). При PAYMENTS_ENABLED=false
+        - 404.
+      summary: Статус власного платежу
+      parameters:
+      - in: path
+        name: order_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - payments
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: status, purpose, amount, currency, tariff, local_listing_id,
+            applied
+        '404':
+          description: Немає платежу, чужий платіж або платежі вимкнені
+  /api/v1/payments/config/:
+    get:
+      operationId: v1_payments_config_retrieve
+      description: 'Без секретів: `enabled` (PAYMENTS_ENABLED), `configured` (провайдер
+        налаштовано), `sandbox` (LIQPAY_SANDBOX).'
+      summary: Публічна конфігурація оплати
+      tags:
+      - payments
+      security:
+      - {}
+      responses:
+        '200':
+          description: '{"enabled": bool, "configured": bool, "sandbox": bool}'
   /api/v1/payments/liqpay/callback/:
     post:
       operationId: v1_payments_liqpay_callback_create
@@ -2187,6 +2370,29 @@ paths:
           description: Checkout закрыт флагом, листинг не найден или чужой
         '503':
           description: Оплата не налаштована или выключена (LIQPAY_MODE)
+  /api/v1/payments/mine/:
+    get:
+      operationId: v1_payments_mine_list
+      description: Тільки платежі автора, нові зверху, з пагінацією. У відповіді немає
+        полів LiqPay, email і ключів. Анонім - 401. При PAYMENTS_ENABLED=false - 404
+        (як і решта платіжних ендпоінтів).
+      summary: Історія власних платежів
+      tags:
+      - payments
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PaymentHistory'
+          description: ''
+        '404':
+          description: Платежі вимкнені
   /api/v1/pricing/calculate/:
     post:
       operationId: v1_pricing_calculate_create
@@ -2356,6 +2562,19 @@ paths:
       - cookieAuth: []
       responses:
         '204':
+          description: No response body
+  /api/v1/saved-searches/config/:
+    get:
+      operationId: v1_saved_searches_config_retrieve
+      description: 'GET /saved-searches/config/: texts and limits for the UI instead
+        of hard-coded copies (10-C6).'
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
           description: No response body
   /api/v1/shipments/:
     get:
@@ -3436,6 +3655,7 @@ components:
         status:
           allOf:
           - $ref: '#/components/schemas/DealStatusEnum'
+          default: proposed
           title: Статус
         created_at:
           type: string
@@ -3946,7 +4166,7 @@ components:
           title: Опис
         status:
           allOf:
-          - $ref: '#/components/schemas/Status7fcEnum'
+          - $ref: '#/components/schemas/Status51dEnum'
           readOnly: true
           title: Статус
         seller_type:
@@ -4167,7 +4387,7 @@ components:
           title: Опис
         status:
           allOf:
-          - $ref: '#/components/schemas/Status7fcEnum'
+          - $ref: '#/components/schemas/Status51dEnum'
           title: Статус
         seller_type:
           allOf:
@@ -4240,6 +4460,23 @@ components:
         seller_active_listings_count:
           type: integer
           readOnly: true
+        sold_at:
+          type: string
+          format: date-time
+          nullable: true
+          title: Продано
+        sold_channel:
+          title: Де продано
+          oneOf:
+          - $ref: '#/components/schemas/SoldChannelEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        sold_noindex:
+          type: boolean
+          readOnly: true
+        blocked_reason:
+          type: string
+          title: Причина блокування
+          maxLength: 500
       required:
       - body_type
       - city
@@ -4264,6 +4501,7 @@ components:
       - seller_id
       - seller_member_since
       - seller_type
+      - sold_noindex
       - source_channel
       - transmission
       - updated_at
@@ -4397,7 +4635,7 @@ components:
           title: Опис
         status:
           allOf:
-          - $ref: '#/components/schemas/Status7fcEnum'
+          - $ref: '#/components/schemas/Status51dEnum'
           title: Статус
         seller_type:
           allOf:
@@ -4550,7 +4788,7 @@ components:
           title: Опис
         status:
           allOf:
-          - $ref: '#/components/schemas/Status7fcEnum'
+          - $ref: '#/components/schemas/Status51dEnum'
           title: Статус
         seller_type:
           allOf:
@@ -4623,11 +4861,46 @@ components:
         seller_active_listings_count:
           type: integer
           readOnly: true
+        sold_at:
+          type: string
+          format: date-time
+          nullable: true
+          title: Продано
+        sold_channel:
+          title: Де продано
+          oneOf:
+          - $ref: '#/components/schemas/SoldChannelEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        sold_noindex:
+          type: boolean
+          readOnly: true
+        blocked_reason:
+          type: string
+          title: Причина блокування
+          maxLength: 500
         expiry_warned:
           type: boolean
           title: Попередження надіслано
+        free_renewals_used:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          title: Безкоштовних продовжень
+        blocked_at:
+          type: string
+          format: date-time
+          nullable: true
+          title: Заблоковано
+        sold_where:
+          type: integer
+          nullable: true
+          title: Опитування "Де продали?"
+        can_renew:
+          type: boolean
+          readOnly: true
       required:
       - body_type
+      - can_renew
       - city
       - city_name
       - created_at
@@ -4650,6 +4923,7 @@ components:
       - seller_id
       - seller_member_since
       - seller_type
+      - sold_noindex
       - source_channel
       - transmission
       - updated_at
@@ -4721,12 +4995,20 @@ components:
           title: Опис
         status:
           allOf:
-          - $ref: '#/components/schemas/Status7fcEnum'
+          - $ref: '#/components/schemas/Status51dEnum'
           title: Статус
         contact_phone:
           type: string
           title: Телефон
           maxLength: 20
+        sold_channel:
+          title: Де продано
+          oneOf:
+          - $ref: '#/components/schemas/SoldChannelEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        sold_where:
+          type: integer
+          nullable: true
       required:
       - body_type
       - city
@@ -4871,7 +5153,20 @@ components:
       - new_lead
       - lead_undelivered
       - contact_anomaly
+      - listing_expires_today
+      - listing_expired
+      - moderation_pending
+      - report_new
+      - listing_hidden
+      - report_reviewed
       type: string
+    OidcLogout:
+      type: object
+      properties:
+        redirect_url:
+          type: string
+      required:
+      - redirect_url
     PaginatedBrokerLeadListList:
       type: object
       required:
@@ -5237,12 +5532,20 @@ components:
           title: Опис
         status:
           allOf:
-          - $ref: '#/components/schemas/Status7fcEnum'
+          - $ref: '#/components/schemas/Status51dEnum'
           title: Статус
         contact_phone:
           type: string
           title: Телефон
           maxLength: 20
+        sold_channel:
+          title: Де продано
+          oneOf:
+          - $ref: '#/components/schemas/SoldChannelEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        sold_where:
+          type: integer
+          nullable: true
     PatchedTrustedShopRequest:
       type: object
       properties:
@@ -5285,6 +5588,81 @@ components:
             maxLength: 20
           - type: string
             maxLength: 0
+    PaymentHistory:
+      type: object
+      description: 'Own payment history row (task 4.9): an explicit whitelist, no
+        LiqPay fields, no email, no keys.'
+      properties:
+        order_id:
+          type: string
+          readOnly: true
+          title: Номер замовлення
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        purpose:
+          allOf:
+          - $ref: '#/components/schemas/PurposeEnum'
+          readOnly: true
+          title: Призначення платежу
+        purpose_label:
+          type: string
+          readOnly: true
+        description:
+          type: string
+          readOnly: true
+          title: Опис
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          readOnly: true
+          title: Сума
+        currency:
+          type: string
+          readOnly: true
+          title: Валюта
+        status:
+          allOf:
+          - $ref: '#/components/schemas/PaymentHistoryStatusEnum'
+          readOnly: true
+          title: Статус
+        status_label:
+          type: string
+          readOnly: true
+        tariff:
+          type: string
+          nullable: true
+          readOnly: true
+        local_listing_id:
+          type: integer
+          nullable: true
+          readOnly: true
+        local_listing_title:
+          type: string
+          nullable: true
+          readOnly: true
+      required:
+      - amount
+      - created_at
+      - currency
+      - description
+      - local_listing_id
+      - local_listing_title
+      - order_id
+      - purpose
+      - purpose_label
+      - status
+      - status_label
+      - tariff
+    PaymentHistoryStatusEnum:
+      enum:
+      - pending
+      - completed
+      - failed
+      - reversed
+      type: string
     PaymentTypeEnum:
       enum:
       - secured
@@ -5330,9 +5708,13 @@ components:
         description:
           type: string
           title: Опис
+        is_demo:
+          type: boolean
+          readOnly: true
       required:
       - code
       - id
+      - is_demo
       - name
       - price
       - type
@@ -5341,6 +5723,13 @@ components:
       - renew
       - bump
       - top
+      type: string
+    PurposeEnum:
+      enum:
+      - listing_vip
+      - listing_unlock
+      - local_listing_promote
+      - other
       type: string
     QualificationEnum:
       enum:
@@ -5683,6 +6072,30 @@ components:
       - id
       - status_display
       - vehicle_count
+    SoldChannelEnum:
+      enum:
+      - on_site
+      - off_site
+      type: string
+    SoldWhereOption:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        code:
+          type: string
+          title: Код
+          maxLength: 50
+          pattern: ^[-a-zA-Z0-9_]+$
+        title:
+          type: string
+          title: Підпис
+          maxLength: 100
+      required:
+      - code
+      - id
+      - title
     SourceAuctionEnum:
       enum:
       - copart
@@ -5700,7 +6113,7 @@ components:
       - in_stock
       - sold
       type: string
-    Status7fcEnum:
+    Status51dEnum:
       enum:
       - draft
       - active
@@ -5709,6 +6122,8 @@ components:
       - expired
       - sold
       - hidden
+      - blocked
+      - deleted
       type: string
     StatusC94Enum:
       enum:
@@ -5887,6 +6302,25 @@ components:
       - parts
       - other
       type: string
+    UnsubscribeActionRequest:
+      type: object
+      properties:
+        action:
+          type: string
+          minLength: 1
+    UnsubscribeState:
+      type: object
+      properties:
+        kind:
+          type: string
+        topic:
+          type: string
+        unsubscribed:
+          type: boolean
+      required:
+      - kind
+      - topic
+      - unsubscribed
     UserProfile:
       type: object
       properties:

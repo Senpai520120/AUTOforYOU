@@ -11,6 +11,7 @@ from django.db.models import Q
 from users.management.commands.e2e_seed import (
     E2E_CONTAINER_PREFIX,
     E2E_DOMAIN,
+    E2E_PAYMENT_PREFIX,
     E2E_PREFIX,
     E2E_VIN_PREFIX,
     require_e2e_allowed,
@@ -22,11 +23,14 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         require_e2e_allowed()
+        from deals.models import Deal
         from landings.models import ModelLandingPage
         from listings.models import Listing
         from local_listings.models import LocalListing
         from messaging.models import Conversation
+        from payments.models import Payment
         from pricing.models import BrokerServiceFee, UaDeliveryRate
+        from reports.models import Report
         from shipments.models import Shipment
         from vehicles.models import Vehicle
 
@@ -37,9 +41,14 @@ class Command(BaseCommand):
             return list(model.objects.filter(cond).values_list('pk', flat=True).distinct())
 
         with transaction.atomic():
-            # Порядок: зависимые записи раньше владельцев. PROTECT есть только на
-            # region/city у LocalListing — справочники мы не удаляем.
+            # Order: dependents before owners. Deal.listing and Report.listing are PROTECT (4.3a),
+            # so deals and reports of e2e listings go first; region/city (PROTECT) are kept.
+            e2e_local = Q(listing__owner_id__in=user_ids) | Q(listing__description__startswith=E2E_PREFIX)
             plan = (
+                # Payment.user is SET_NULL: without this the rows would survive the users (4.9)
+                (Payment, Q(order_id__startswith=E2E_PAYMENT_PREFIX) | Q(user_id__in=user_ids)),
+                (Deal, e2e_local | Q(buyer_id__in=user_ids) | Q(seller_id__in=user_ids)),
+                (Report, e2e_local),
                 (Conversation, Q(initiator_id__in=user_ids) | Q(participants__in=user_ids)),
                 (Listing, Q(seller_id__in=user_ids) | Q(vehicle__vin__startswith=E2E_VIN_PREFIX)),
                 (Shipment, Q(container_no__startswith=E2E_CONTAINER_PREFIX)),

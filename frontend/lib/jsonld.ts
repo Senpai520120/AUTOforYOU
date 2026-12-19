@@ -4,13 +4,14 @@ import { SITE_NAME, SITE_URL } from '@/lib/site';
 import { listingSlug } from '@/lib/utils';
 import { ownerTitle, supportContact } from '@/lib/site-settings';
 import {
+  availabilityForLocal,
+  availabilityForLot,
   buildBreadcrumbLd,
+  buildCarLd,
   buildFaqLd,
   buildOrganizationLd,
   buildVehicleOfferLd,
   buildWebsiteLd,
-  localAvailability,
-  lotAvailability,
   type Crumb,
   type FaqEntry,
   type JsonLd,
@@ -43,36 +44,54 @@ export const breadcrumbLd = (crumbs: Crumb[]): JsonLd => buildBreadcrumbLd(SITE_
 export const faqLd = (items: FaqEntry[]): JsonLd | null => buildFaqLd(items);
 
 /**
- * Car + Offer для місцевого оголошення (12.1). Передаються лише технічні поля: ім'я, телефон, місто,
- * регіон, seller_* й опис продавця не читаються. Статус без availability (hidden, pending…) — null.
+ * Car + Offer for a private listing. null for any status except active/sold (no markup).
+ * No VIN (the public serializer has none) and no seller, phone, city or region.
  */
 export function localListingLd(l: LocalListing): JsonLd | null {
   return buildVehicleOfferLd({
-    make: l.make, model: l.model, year: l.year, mileageKm: l.mileage_km,
-    fuelType: l.fuel_type, transmission: l.transmission, condition: l.condition,
-    price: l.price, currency: l.currency,
     url: `${SITE_URL}/local/${l.id}`,
-    availability: localAvailability(l.status),
+    make: l.make,
+    model: l.model,
+    year: l.year,
+    mileageKm: l.mileage_km,
+    engineCc: l.engine_cc,
+    fuelType: l.fuel_type,
+    images: l.images.map((i) => i.image),
+    price: l.price,
+    currency: l.currency,
+    availability: availabilityForLocal(l.status),
   });
 }
 
-/** Car + Offer для лота: VIN публічний (показується гостю на сторінці), тому йде в розмітку. */
-export function listingLd(l: Listing): JsonLd | null {
+/**
+ * Car + Offer for a marketplace lot. The VIN is emitted only for retail lots: the API gives it
+ * to an anonymous visitor only there (vehicles/views.py). Lot number and photos are never emitted.
+ */
+export function lotListingLd(l: Listing): JsonLd | null {
   const v = l.vehicle_detail;
   return buildVehicleOfferLd({
-    make: v.make, model: v.model, year: v.year, mileageKm: v.mileage_km,
-    fuelType: v.fuel_type, vin: v.vin,
-    price: l.price, currency: l.currency,
     url: `${SITE_URL}/listings/${listingSlug(l)}`,
-    availability: lotAvailability(l.status),
+    make: v.make,
+    model: v.model,
+    year: v.year,
+    mileageKm: v.mileage_km,
+    engineCc: v.engine_cc,
+    fuelType: v.fuel_type,
+    vin: l.channel === 'retail' ? v.vin : null,
+    price: l.price,
+    currency: l.currency,
+    availability: availabilityForLot(l.status),
   });
 }
 
-/** Car + Offer для лендингу: ціна — оцінка розрахунку в USD; без VIN, пробігу, року й availability. */
-export function landingLd(p: LandingDetail): JsonLd | null {
-  return buildVehicleOfferLd({
-    make: p.make, model: p.model, fuelType: p.fuel_type,
-    price: p.calculation.total_usd_full ?? p.calculation.total_usd, currency: 'USD',
+/** Car for a model landing: no Offer and no price (estimate on demo rates, see task 12.2). */
+export const landingCarLd = (p: LandingDetail): JsonLd =>
+  buildCarLd({
     url: `${SITE_URL}/prigon/${p.slug}`,
+    make: p.make,
+    model: p.model,
+    year: p.year_from,
+    yearTo: p.year_to,
+    engineCc: p.engine_cc,
+    fuelType: p.fuel_type,
   });
-}

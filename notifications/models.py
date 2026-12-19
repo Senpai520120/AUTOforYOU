@@ -16,6 +16,12 @@ class Notification(models.Model):
         NEW_LEAD = 'new_lead', 'Нова заявка брокеру'
         LEAD_UNDELIVERED = 'lead_undelivered', 'Заявку не доставлено брокеру'
         CONTACT_ANOMALY = 'contact_anomaly', 'Масовий перегляд телефонів'
+        LISTING_EXPIRES_TODAY = 'listing_expires_today', 'Оголошення закінчується сьогодні'
+        LISTING_EXPIRED = 'listing_expired', 'Оголошення знято з каталогу'
+        MODERATION_PENDING = 'moderation_pending', 'Нове оголошення на модерації'
+        REPORT_NEW = 'report_new', 'Нова скарга'
+        LISTING_HIDDEN = 'listing_hidden', 'Оголошення приховано за скаргою'
+        REPORT_REVIEWED = 'report_reviewed', 'Скаргу розглянуто'
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -53,3 +59,20 @@ class NotificationTemplate(models.Model):
 
     def __str__(self):
         return self.get_code_display()
+
+
+class EmailUnsubscribe(models.Model):
+    """A user's opt-out from one unsubscribable kind of email (task 4.9, see notifications/email_kinds.py)."""
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='email_unsubscribes',
+    )
+    kind = models.CharField(max_length=40)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['user', 'kind'], name='uniq_email_unsubscribe_user_kind'),
+        ]
+
+    def __str__(self):
+        return f'unsubscribe {self.kind} user={self.user_id}'

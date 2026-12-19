@@ -68,7 +68,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     purgeLegacyTokens();
     // Без мітки сесії гість: profile дав би лише 401 (і запит під анонімний ліміт).
     const init = hasSessionHint() ? fetchProfile() : Promise.resolve();
-    init.finally(() => setLoading(false));
+    void init.finally(() => setLoading(false));
   }, [fetchProfile]);
 
   const router = useRouter();
@@ -132,7 +132,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Повне перезавантаження на головну: з пам'яті вкладки зникають особисті дані,
     // а захищена сторінка не встигає перекинути на /login?next=… (08-S2).
     // Вхід через SSO: ще й завершити сесію Keycloak (він поверне на головну).
-    window.location.assign(viaSso ? '/api/v1/auth/oidc/logout/' : '/');
+    let target = '/';
+    if (viaSso) {
+      try {
+        target = (await apiPost<{ redirect_url: string }>('/api/v1/auth/oidc/logout/')).redirect_url;
+      } catch {
+        window.alert('Ви вийшли з сайту, але сесію SSO не завершено. Закрийте браузер на спільному комп’ютері.');
+      }
+    }
+    window.location.assign(target);
   }, []);
 
   const logoutAll = useCallback(async () => {

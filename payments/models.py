@@ -67,6 +67,16 @@ class Payment(models.Model):
         verbose_name='Ефект застосовано',
         help_text='Коли після оплати застосовано ефект (тариф, розблокування). Порожньо = ще не застосовано; ефект один раз.',
     )
+    reverted_at = models.DateTimeField(
+        null=True, blank=True, editable=False,
+        verbose_name='Ефект скасовано',
+        help_text='Коли після повернення платежу (reversed) відкочено ефект. Відкіт виконується один раз.',
+    )
+    effect_snapshot = models.JSONField(
+        null=True, blank=True, editable=False,
+        verbose_name='Знімок до застосування ефекту',
+        help_text='Значення полів оголошення до застосування ефекту; потрібні для відкоту при поверненні.',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -74,19 +84,13 @@ class Payment(models.Model):
         verbose_name = 'Платіж'
         verbose_name_plural = 'Платежі'
         ordering = ['-created_at']
+        # "My payments" list (task 4.9): one user's rows, newest first.
+        indexes = [models.Index(fields=['user', '-created_at'], name='payment_user_created_idx')]
 
     def __str__(self):
         return f'Платіж #{self.order_id} — {self.amount} {self.currency} [{self.status}]'
 
     def unlock_listing(self):
-        """Перевести лістинг в наявність після оплати. Тільки власнику-платнику і лише з `in_transit` (F2)."""
-        listing = self.listing
-        if not listing or self.status != self.Status.COMPLETED:
-            return False
-        if self.user_id is None or listing.seller_id != self.user_id:
-            return False
-        if listing.status != 'in_transit':
-            return False
-        listing.status = 'in_stock'
-        listing.save(update_fields=['status'])
-        return True
+        """Thin wrapper kept for imports; the logic lives in payments.services (06-Q14)."""
+        from .services import unlock_listing_for_payment
+        return unlock_listing_for_payment(self)

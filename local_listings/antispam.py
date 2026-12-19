@@ -1,11 +1,13 @@
 """Anti-spam detection for listings and messages.
 
 What counts as a contact:
-- phone: Ukrainian phone formats (+380XXXXXXXXX, 0XX XXX XX XX, (0XX)XXX-XX-XX)
+- phone: Ukrainian numbers with any grouping (+380XXXXXXXXX, 380XXXXXXXXX, 0XX XXX XX XX, (0XX) XXX-XX-XX,
+  0XX.XXX.XX.XX) and international ones starting with +
   NOT triggered by: year (4 digits), mileage (<=7 digits without phone pattern),
   price (standalone numbers), engine cc (3-4 digits).
 - url: http://, https://, www., or domain.tld patterns (com/ua/net/org/io)
-- messenger: telegram/viber/whatsapp/signal keyword (whole word) followed by @username or link
+- messenger: telegram/viber/whatsapp/signal keyword (whole word) followed by @username, a latin
+  nickname, a number or a link; a separate @username. "Сигнал працює" is not a contact (10.32)
 - email: name@domain.tld (8.5; before 8.5 it was caught only by chance via the url rule)
 
 Mode is controlled by settings.ANTISPAM_MODE (default='soft'):
@@ -16,13 +18,14 @@ Mode is controlled by settings.ANTISPAM_MODE (default='soft'):
 
 import re
 
+# Invisible characters people insert into a number to get past the filter.
+_INVISIBLE_RE = re.compile('[\u00ad\u200b-\u200f\u2060\ufeff]')
+
+_SEP = r'[\s.\-()]{0,3}'  # separators allowed between two digits
 _PHONE_RE = re.compile(
-    r'(?:'
-    r'\+\s?3\s?8\s?0?\s?\(?\s?\d{2}\s?\)?\s?[\d\s\-]{7,}'   # +380...
+    rf'(?<!\d)(?<!\d[.,])(?:3{_SEP}8{_SEP})?0{_SEP}[3-9](?:{_SEP}\d){{8}}(?!\d)'  # [38]0XXXXXXXXX, any grouping
     r'|'
-    r'(?<!\d)0\d{2}[\s\-\(]?\d{3}[\s\-]?\d{2}[\s\-]?\d{2}(?!\d)'  # 0XXXXXXXXX Ukrainian
-    r')',
-    re.IGNORECASE,
+    rf'\+{_SEP}\d(?:{_SEP}\d){{8,13}}(?!\d)',  # +380..., +48...
 )
 
 _URL_RE = re.compile(
@@ -35,9 +38,10 @@ _URL_RE = re.compile(
 # 8.5 (05-Q20): ключевое слово - целым словом: «tg» внутри слова и «ватсапп»/«телеграмний» не срабатывают.
 _MESSENGER_RE = re.compile(
     r'(?<!\w)(?:telegram|телеграм|tg|viber|вайбер|whatsapp|ватсап|signal|сигнал|вацап)(?!\w)'
-    r'[\s:@\-]+\S+',
+    r'[\s:\-]+(?:@|https?:|[a-z][a-z0-9_]{3,}|\+?\d{6,})',
     re.IGNORECASE,
 )
+_NICK_RE = re.compile(r'(?<![\w.])@[a-z][a-z0-9_]{4,}', re.IGNORECASE)
 
 _EMAIL_RE = re.compile(r'[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+', re.IGNORECASE)
 
@@ -56,6 +60,7 @@ def detect_contacts(text: str) -> list:
     """Return list of detected contact type strings. Empty = clean."""
     if not text:
         return []
+    text = _INVISIBLE_RE.sub('', text)
     found = []
     if _PHONE_RE.search(text):
         found.append('phone')
@@ -64,6 +69,6 @@ def detect_contacts(text: str) -> list:
     # email не считается ещё и ссылкой (домен адреса похож на url)
     if _URL_RE.search(_EMAIL_RE.sub(' ', text)):
         found.append('url')
-    if _MESSENGER_RE.search(text) or _TME_RE.search(text):
+    if _MESSENGER_RE.search(text) or _NICK_RE.search(text) or _TME_RE.search(text):
         found.append('messenger')
     return found

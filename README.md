@@ -132,6 +132,8 @@ scripts\e2e-run.ps1 e2e/lead.spec.ts --project=chromium     # PowerShell (пот
 
 Ліміти DRF у e2e-стеку послаблює один прапорець `E2E_RELAX_THROTTLES=true` у `.env.e2e.example` (діє лише разом з `E2E_SEED_ALLOWED=true`; не послаблює блокування входу `LOGIN_*` і ліміт `client_errors`). На сервері його не вмикати: `launch_check` повідомить про помилку.
 
+Ключ SSR-запитів (задача 12.4): сервер Next ходить у backend напряму, тому без ключа всі відвідувачі ділять один анонімний ліміт. Згенеруйте `INTERNAL_SSR_KEY` (мін. 32 символи): `python -c "import secrets;print(secrets.token_urlsafe(48))"` і внесіть у `.env` (на проді обов'язково, див. `docs/LAUNCH_CHECKLIST.md`). У e2e-стеку ключ тестовий у `.env.e2e.example`.
+
 ### E2E-стек (окремий compose-проект)
 
 Боєвий `.env` не використовується: беремо `.env.docker.example` + `E2E_SEED_ALLOWED=true`, `SECURE_SSL_REDIRECT=false` (у стека немає TLS, інакше API редіректить на https), `E2E_PASSWORD=<випадковий>` (лише для тестового стека).

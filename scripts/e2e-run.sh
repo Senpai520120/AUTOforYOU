@@ -148,6 +148,10 @@ main() {
     # Как читает Compose: без \r (CRLF) и без обрамляющих кавычек.
     E2E_PASSWORD=$(grep -E '^E2E_PASSWORD=' "$ENV_FILE" | tail -1 | cut -d= -f2- | tr -d '\r' | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\\(.*\\)'\$/\\1/")
     export E2E_PASSWORD
+    # Тестовые ключи LiqPay (только e2e): Playwright подписывает ими callback. Не печатаются.
+    E2E_LIQPAY_PRIVATE_KEY=$(grep -E '^LIQPAY_PRIVATE_KEY=' "$ENV_FILE" | tail -1 | cut -d= -f2- | tr -d '\r' | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\\(.*\\)'\$/\\1/")
+    E2E_LIQPAY_PUBLIC_KEY=$(grep -E '^LIQPAY_PUBLIC_KEY=' "$ENV_FILE" | tail -1 | cut -d= -f2- | tr -d '\r' | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\\(.*\\)'\$/\\1/")
+    export E2E_LIQPAY_PRIVATE_KEY E2E_LIQPAY_PUBLIC_KEY
     log "Playwright: npx playwright test $*"
     (cd frontend && npx playwright test "$@")
 }

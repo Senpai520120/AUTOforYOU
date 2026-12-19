@@ -1,26 +1,30 @@
 """Сервисы платежей (задача 1.15): URL для LiqPay только из SITE_URL и однократное применение эффекта оплаты."""
 import logging
 from datetime import timedelta
+from urllib.parse import urlencode
 
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
+from .fiscal import get_fiscal_provider
 from .models import Payment
+from .providers import get_payment_provider
 
 logger = logging.getLogger(__name__)
 
 CALLBACK_PATH = '/api/v1/payments/liqpay/callback/'
-RESULT_PATH = '/me'
+RESULT_PATH = '/me/local-listings'
 
 
 def build_liqpay_urls(order_id: str) -> dict:
     """`server_url` и `result_url` для checkout. Только из settings.SITE_URL, значения клиента не принимаются (F5).
 
-    `order_id` пока не входит в URL (страницы статуса оплаты нет, она в 4.1); параметр оставлен для неё.
+    `result_url` leads to the cabinet with `?payment=<order_id>`, where the payment status notice is shown (4.1).
     """
     base = str(getattr(settings, 'SITE_URL', '') or '').rstrip('/')
-    return {'server_url': f'{base}{CALLBACK_PATH}', 'result_url': f'{base}{RESULT_PATH}'}
+    query = urlencode({'payment': order_id})
+    return {'server_url': f'{base}{CALLBACK_PATH}', 'result_url': f'{base}{RESULT_PATH}?{query}'}
 
 
 def legacy_price_for(purpose: str):
@@ -30,6 +34,53 @@ def legacy_price_for(purpose: str):
     Ціна, коли з'явиться, береться з БД (тарифи в адмінці), а не з константи.
     """
     return None
+
+
+class PricesNotConfirmed(Exception):
+    """Live payment (LIQPAY_SANDBOX=false) for a tariff whose price the owner has not confirmed (N-20a)."""
+
+
+PRICES_NOT_CONFIRMED_DETAIL = 'Ціни ще не підтверджено'
+
+
+def ensure_tariff_payable(tariff) -> None:
+    """Raise PricesNotConfirmed when a live payment is attempted on a demo price. Sandbox accepts any tariff."""
+    # The real provider mode decides, not the bare LIQPAY_SANDBOX flag (LIQPAY_MODE=real overrides it).
+    if tariff is None or get_payment_provider().is_sandbox:
+        return
+    if not tariff.is_confirmed:
+        raise PricesNotConfirmed(tariff.code)
+
+
+def unconfirmed_tariffs() -> list[str]:
+    """Codes of active tariffs whose price is not confirmed by the owner. Read-only (for launch_check)."""
+    from local_listings.models import PromotionTariff
+
+    return list(PromotionTariff.objects.filter(active=True, is_confirmed=False)
+                .order_by('code').values_list('code', flat=True))
+
+
+def unlock_listing_for_payment(payment) -> bool:
+    """Move the Listing to in_stock after payment. Owner-payer only and only from `in_transit` (F2).
+
+    The previous status is stored in `payment.effect_snapshot` (the caller persists it).
+    """
+    if not payment.listing_id or payment.status != Payment.Status.COMPLETED:
+        return False
+    from listings.models import Listing
+
+    # lock order: Payment (held by the caller), then the Listing
+    listing = Listing.objects.select_for_update(of=('self',)).get(pk=payment.listing_id)
+    if payment.user_id is None or listing.seller_id != payment.user_id:
+        return False
+    if listing.status != 'in_transit':
+        return False
+    snapshot = dict(payment.effect_snapshot or {})
+    snapshot['listing_status'] = listing.status
+    payment.effect_snapshot = snapshot
+    listing.status = 'in_stock'
+    listing.save(update_fields=['status'])
+    return True
 
 
 def _promote_targets_present(payment) -> bool:
@@ -52,27 +103,53 @@ def _apply_local_listing_promote(payment):
 
     from local_listings.models import LocalListing, PromotionTariff
 
-    listing = payment.local_listing
+    # lock order: Payment (held by the caller), then LocalListing (same as revert_payment_effect)
+    listing = LocalListing.objects.select_for_update(of=('self',)).get(pk=payment.local_listing_id)
     tariff = payment.tariff
     now = timezone.now()
 
-    if tariff.type == PromotionTariff.TariffType.RENEW:
+    # 05-Q5 / B1: статус проверяется на момент применения. Объявление могли скрыть, продать, заблокировать или удалить
+    # после оплаты: эффект не применяется, платёж остаётся COMPLETED без applied_at для ручного разбора.
+    renew = tariff.type == PromotionTariff.TariffType.RENEW
+    applicable = (
+        {LocalListing.Status.ACTIVE, LocalListing.Status.EXPIRED} if renew
+        else {LocalListing.Status.ACTIVE}
+    )
+    if not renew and listing.expires_at is not None and listing.expires_at <= now:
+        applicable = set()  # истёкшее не продвигается, даже пока cron не перевёл его в expired
+    if listing.status not in applicable:
+        logger.warning('Payment %s (%s): тариф %s не применён, объявление %s в статусе %s, нужна ручная обработка',
+                       payment.pk, payment.order_id, tariff.code, listing.pk, listing.status)
+        return False
+
+    snapshot = dict(payment.effect_snapshot or {})
+    if renew:
+        snapshot['expires_at'] = listing.expires_at.isoformat() if listing.expires_at else None
         base = max(listing.expires_at or now, now)
         listing.expires_at = base + timedelta(days=tariff.duration_days)
         listing.expiry_warned = False
-        if listing.status == LocalListing.Status.EXPIRED:
+        listing.expiry_final_warned = False
+        update = ['expires_at', 'expiry_warned', 'expiry_final_warned']
+        # B1: expired -> active только для одобренного и не правившегося после модерации (правка даёт pending
+        # и moderated_at=None); остальным продлевается лишь срок
+        if listing.status == LocalListing.Status.EXPIRED and listing.moderated_at is not None:
             listing.status = LocalListing.Status.ACTIVE
-        listing.save(update_fields=['expires_at', 'expiry_warned', 'status'])
+            update.append('status')
+        listing.save(update_fields=update)
 
     elif tariff.type == PromotionTariff.TariffType.BUMP:
+        snapshot['bumped_at'] = listing.bumped_at.isoformat() if listing.bumped_at else None
         listing.bumped_at = now
         listing.save(update_fields=['bumped_at'])
+        snapshot['bumped_at_applied'] = now.isoformat()
 
     elif tariff.type == PromotionTariff.TariffType.TOP:
+        snapshot['promoted_until'] = listing.promoted_until.isoformat() if listing.promoted_until else None
         base = max(listing.promoted_until or now, now)
         listing.promoted_until = base + timedelta(days=tariff.duration_days)
         listing.save(update_fields=['promoted_until'])
 
+    payment.effect_snapshot = snapshot
     logger.info('Tariff %s applied to listing %s', tariff.code, listing.pk)
     return True
 
@@ -93,10 +170,93 @@ def apply_payment_effect(payment) -> bool:
     # Проверка ДО unlock_listing: при False ничего не изменено.
     if not _promote_targets_present(locked):
         return False  # applied_at не ставим: платёж виден в админке как COMPLETED без applied_at
+    if locked.purpose == Payment.Purpose.LOCAL_LISTING_PROMOTE:
+        try:
+            ensure_tariff_payable(locked.tariff)
+        except PricesNotConfirmed:
+            # The flag was cleared between checkout and callback: keep COMPLETED, no effect, note for manual review.
+            logger.warning('Payment %s: tariff price not confirmed, effect not applied, manual review needed',
+                           locked.pk)
+            raw = dict(locked.liqpay_raw) if isinstance(locked.liqpay_raw, dict) else {}
+            raw['afy_note'] = 'prices_not_confirmed'
+            locked.liqpay_raw = raw
+            locked.save(update_fields=['liqpay_raw', 'updated_at'])
+            payment.liqpay_raw = raw
+            return False
     locked.unlock_listing()
     if not _apply_local_listing_promote(locked):
         return False  # applied_at не ставим: платёж виден в админке как COMPLETED без applied_at
     locked.applied_at = timezone.now()
-    locked.save(update_fields=['applied_at', 'updated_at'])
+    locked.save(update_fields=['applied_at', 'effect_snapshot', 'updated_at'])
     payment.applied_at = locked.applied_at
+    payment.effect_snapshot = locked.effect_snapshot
+    _notify_fiscal(locked)
+    return True
+
+
+def _notify_fiscal(payment) -> None:
+    """Fiscalization hook, called once after the effect is applied. A provider failure must not undo the effect."""
+    def _call():
+        try:
+            get_fiscal_provider().on_payment_applied(payment)
+        except Exception:
+            logger.exception('Fiscalization provider failed for payment %s', payment.pk)
+
+    transaction.on_commit(_call)
+
+
+def _parse_dt(value):
+    from django.utils.dateparse import parse_datetime
+    return parse_datetime(value) if value else None
+
+
+@transaction.atomic
+def revert_payment_effect(payment) -> bool:
+    """Roll back the effect of a refunded (reversed) payment, once (`reverted_at`), only if it was applied.
+
+    TOP: promoted_until -= duration_days (not earlier than now); RENEW: expires_at -= duration_days, an active
+    listing in the past becomes expired; BUMP: bumped_at restored from the snapshot; legacy unlock: the Listing
+    status restored from the snapshot (only if it is still in_stock).
+    """
+    locked = Payment.objects.select_for_update(of=('self',)).select_related(
+        'listing', 'local_listing', 'tariff').get(pk=payment.pk)
+    if locked.applied_at is None or locked.reverted_at is not None:
+        return False
+    snapshot = locked.effect_snapshot or {}
+    now = timezone.now()
+
+    if locked.listing_id and snapshot.get('listing_status'):
+        from listings.models import Listing
+
+        listing = Listing.objects.select_for_update(of=('self',)).get(pk=locked.listing_id)
+        if listing.status == 'in_stock':
+            listing.status = snapshot['listing_status']
+            listing.save(update_fields=['status'])
+
+    if locked.purpose == Payment.Purpose.LOCAL_LISTING_PROMOTE and locked.local_listing and locked.tariff:
+        from local_listings.models import LocalListing, PromotionTariff
+
+        local = LocalListing.objects.select_for_update(of=('self',)).get(pk=locked.local_listing_id)
+        tariff = locked.tariff
+        delta = timedelta(days=tariff.duration_days)
+        if tariff.type == PromotionTariff.TariffType.TOP and local.promoted_until is not None:
+            local.promoted_until = max(local.promoted_until - delta, now)
+            local.save(update_fields=['promoted_until'])
+        elif tariff.type == PromotionTariff.TariffType.RENEW and local.expires_at is not None:
+            local.expires_at = local.expires_at - delta
+            update = ['expires_at']
+            if local.expires_at <= now and local.status == LocalListing.Status.ACTIVE:
+                local.status = LocalListing.Status.EXPIRED
+                update.append('status')
+            local.save(update_fields=update)
+        elif tariff.type == PromotionTariff.TariffType.BUMP and 'bumped_at' in snapshot:
+            # restore only if nobody has bumped the listing again since this payment
+            if local.bumped_at == _parse_dt(snapshot.get('bumped_at_applied')):
+                local.bumped_at = _parse_dt(snapshot['bumped_at'])
+                local.save(update_fields=['bumped_at'])
+
+    locked.reverted_at = now
+    locked.save(update_fields=['reverted_at', 'updated_at'])
+    payment.reverted_at = now
+    logger.info('Payment %s effect reverted', locked.pk)
     return True

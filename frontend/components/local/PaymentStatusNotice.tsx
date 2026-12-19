@@ -1,0 +1,73 @@
+'use client';
+import { useEffect, useState } from 'react';
+import { getPayment } from '@/api/payments';
+
+const POLL_ATTEMPTS = 4;
+const POLL_INTERVAL_MS = 3000;
+
+type View = 'checking' | 'pending' | 'success' | 'failed' | 'unknown';
+
+const TEXT: Record<View, string> = {
+  checking: 'Перевіряємо статус оплати...',
+  pending: 'Очікуємо підтвердження від LiqPay',
+  success: 'Оплату отримано, просування застосовано',
+  failed: 'Оплата не пройшла',
+  unknown: 'Не вдалося перевірити статус оплати',
+};
+
+const CLS: Record<View, string> = {
+  checking: 'bg-muted text-foreground border-border',
+  pending: 'bg-warning/15 text-foreground border-warning',
+  success: 'bg-success/10 text-success border-success/40',
+  failed: 'bg-destructive/10 text-destructive border-destructive/40',
+  unknown: 'bg-muted text-foreground border-border',
+};
+
+/** Плашка статусу платежу після повернення з LiqPay (?payment=<order_id>); pending опитується кілька разів. */
+export default function PaymentStatusNotice({ orderId, onApplied }: { orderId: string; onApplied?: () => void }) {
+  const [view, setView] = useState<View>('checking');
+
+  useEffect(() => {
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    async function check(attempt: number) {
+      try {
+        const p = await getPayment(orderId);
+        if (!alive) return;
+        if (p.status === 'completed' && p.applied) {
+          setView('success');
+          onApplied?.();
+          return;
+        }
+        if (p.status === 'pending' || p.status === 'completed') {
+          setView('pending');
+          if (attempt < POLL_ATTEMPTS) timer = setTimeout(() => void check(attempt + 1), POLL_INTERVAL_MS);
+          return;
+        }
+        setView('failed');
+      } catch {
+        if (alive) setView('unknown');
+      }
+    }
+
+    void check(0);
+    return () => {
+      alive = false;
+      if (timer) clearTimeout(timer);
+    };
+    // onApplied навмисно поза залежностями: перезапуск опитування від нової ідентичності колбека не потрібен.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orderId]);
+
+  return (
+    <p
+      role="status"
+      aria-live="polite"
+      data-testid="payment-status"
+      className={`mb-4 text-sm border rounded-lg px-3 py-2 ${CLS[view]}`}
+    >
+      {TEXT[view]}
+    </p>
+  );
+}

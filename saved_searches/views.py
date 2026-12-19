@@ -1,5 +1,7 @@
+from django.conf import settings
 from django.shortcuts import get_object_or_404
 from rest_framework import status
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -12,14 +14,27 @@ class SavedSearchListView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        qs = SavedSearch.objects.filter(user=request.user)
-        return Response(SavedSearchSerializer(qs, many=True).data)
+        # 05-Q21: paginated list (DRF default pagination: count / next / previous / results)
+        paginator = PageNumberPagination()
+        page = paginator.paginate_queryset(SavedSearch.objects.filter(user=request.user), request, view=self)
+        return paginator.get_paginated_response(SavedSearchSerializer(page, many=True).data)
 
     def post(self, request):
-        sr = SavedSearchSerializer(data=request.data)
+        sr = SavedSearchSerializer(data=request.data, context={'request': request})
         sr.is_valid(raise_exception=True)
         obj = sr.save(user=request.user)
         return Response(SavedSearchSerializer(obj).data, status=status.HTTP_201_CREATED)
+
+
+class SavedSearchConfigView(APIView):
+    """GET /saved-searches/config/: texts and limits for the UI instead of hard-coded copies (10-C6)."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response({
+            'schedule_text': settings.SAVED_SEARCH_SCHEDULE_TEXT,
+            'max_per_user': settings.SAVED_SEARCH_MAX_PER_USER,
+        })
 
 
 class SavedSearchDetailView(APIView):
@@ -32,7 +47,7 @@ class SavedSearchDetailView(APIView):
 
     def patch(self, request, pk):
         obj = get_object_or_404(SavedSearch, pk=pk, user=request.user)
-        sr = SavedSearchSerializer(obj, data=request.data, partial=True)
+        sr = SavedSearchSerializer(obj, data=request.data, partial=True, context={'request': request})
         sr.is_valid(raise_exception=True)
         sr.save()
         return Response(SavedSearchSerializer(obj).data)

@@ -137,7 +137,7 @@ class TestRouteClassification(TestCase):
 
     def test_c2c_route_count_matches_the_task(self):
         # 13 local (4.2: my-listings/<pk>/, config/) + 6 deals + 4 messages + 2 saved-searches + 2 payments.
-        self.assertEqual(len(_c2c_paths()), 29)  # +local/cities/ (8.2), +local/sellers/<id>/ (8.6)
+        self.assertEqual(len(_c2c_paths()), 35)  # +payments/config/ and payments/<order_id>/ (4.1a), +payments/mine/ (4.9), +local/cities/ (8.2), +local/sellers/<id>/ (8.6), +renew/ and sold-where-options/ (4.3a), +saved-searches/config/ (4.4)
 
 
 class TestClosedReasonUnit(SimpleTestCase):
@@ -228,7 +228,7 @@ class TestSectionOff(_ClientsMixin, TestCase):
 class TestSeedingMode(_ClientsMixin, TestCase):
     def test_closed_features_are_404_for_everyone(self):
         paths = _seeding_closed_paths()
-        self.assertEqual(len(paths), 13)  # 4 messages + 6 deals + 2 saved-searches + promote
+        self.assertEqual(len(paths), 14)  # 4 messages + 6 deals + 3 saved-searches (+config, 4.4) + promote
         for path in paths:
             for who in self.users:
                 client = self.client_for(who)
@@ -278,7 +278,7 @@ class TestSeedingMode(_ClientsMixin, TestCase):
         Favorite.objects.create(user=buyer, imported_listing=lot)
         resp = auth_client(buyer).get('/api/v1/favorites/')
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
-        self.assertEqual([f['listing_type'] for f in resp.json()], ['imported'])
+        self.assertEqual([f['listing_type'] for f in resp.json()['results']], ['imported'])
 
     def test_report_endpoint_is_not_closed_by_middleware(self):
         # 4.13 (B9): жалобы без объявления больше нет - валидация отвечает 400, а не флаг 404.
@@ -373,7 +373,7 @@ class TestBackgroundTasks(TestCase):
     def test_warn_expiring_works_when_section_on(self):
         listing = make_local_listing(self.owner, expires_at=timezone.now() + timedelta(days=2))
         with override_settings(**SEEDING):
-            self.assertEqual(warn_expiring_listings(), 'warned=1')
+            self.assertEqual(warn_expiring_listings(), 'final=0 warned=1 errors=0')
         listing.refresh_from_db()
         self.assertTrue(listing.expiry_warned)
 
@@ -401,6 +401,10 @@ class TestBackgroundTasks(TestCase):
         self.assertEqual(Notification.objects.count(), 1)
 
     def test_lot_channel_post_not_affected_by_c2c_flag(self):
-        with override_settings(**OFF), mock.patch('telegram_bot.tasks.post_listing_to_channel.delay') as delay,                 self.captureOnCommitCallbacks(execute=True):
+        from telegram_bot.models import ChannelPublishingSettings
+        ChannelPublishingSettings.objects.update_or_create(pk=1, defaults={'autopost_listings': True})
+        with override_settings(**OFF, TELEGRAM_MODE='demo', TELEGRAM_CHANNEL_ID='@ch'), \
+                mock.patch('telegram_bot.tasks.publish_to_channel.delay') as delay, \
+                self.captureOnCommitCallbacks(execute=True):
             listing = make_listing(make_vehicle(), make_user())
-        delay.assert_called_once_with(listing.pk)
+        delay.assert_called_once_with(listing.channel_posts.get().pk)

@@ -1,8 +1,14 @@
-from django.test import TestCase
+import threading
+from unittest import skipUnless
+
+from django.db import IntegrityError, connection, connections, transaction
+from django.test import Client, TestCase, TransactionTestCase
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from local_listings.models import LocalListing
 from messaging.models import Conversation
+from notifications.models import Notification
 from tests.factories import (
     auth_client,
     make_admin_role,
@@ -13,8 +19,9 @@ from tests.factories import (
     make_user,
 )
 
-from .models import Deal, Review
+from .models import CancelReason, Deal, Review
 from .services import (
+    ALLOWED_TRANSITIONS,
     cancel_deal,
     confirm_deal,
     create_review,
@@ -154,6 +161,16 @@ class CreateReviewServiceTest(TestCase):
         # deal2 is still PROPOSED
         with self.assertRaises(ValueError):
             create_review(deal2, buyer2, 3)
+
+    def test_contacts_in_text_are_refused_at_creation(self):  # 10.32
+        client = auth_client(self.buyer)
+        for mode in ('soft', 'off'):  # the text is public and not moderated, so the mode does not matter
+            with self.subTest(mode), self.settings(ANTISPAM_MODE=mode):
+                response = client.post(
+                    f'/api/v1/deals/{self.deal.pk}/review/', {'rating': 5, 'text': 'Дзвоніть 067 123 45 67'}, format='json')
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json()['detail'], 'Текст містить контактні дані (телефон). Видаліть їх.')
+        self.assertFalse(Review.objects.filter(deal=self.deal).exists())
 
     def test_cannot_review_twice(self):
         create_review(self.deal, self.buyer, 5)
@@ -449,3 +466,353 @@ class SellerRatingAccessTest(TestCase):
 
     def test_unknown_user_404(self):
         self.assertEqual(APIClient().get('/api/v1/deals/seller-rating/999999/').status_code, 404)
+
+
+S = LocalListing.Status
+
+
+class _RulesBase(TestCase):
+    def setUp(self):
+        self.seller = make_user()
+        self.buyer_a = make_user()
+        self.buyer_b = make_user()
+        self.listing = make_local_listing(self.seller)
+        _make_conversation(self.listing, self.buyer_a)
+        _make_conversation(self.listing, self.buyer_b)
+
+    def notes(self, user, ntype='deal_cancelled'):
+        return Notification.objects.filter(user=user, type=ntype)
+
+
+class ConfirmRulesTest(_RulesBase):
+    """06-Q2 / F7: one confirmed deal per listing, the other proposals are cancelled."""
+
+    def test_confirm_cancels_other_proposals_and_notifies(self):
+        deal_a = propose_deal(self.listing, self.seller, self.buyer_a.pk)
+        deal_b = propose_deal(self.listing, self.seller, self.buyer_b.pk)
+        confirm_deal(deal_a, self.buyer_a)
+        deal_a.refresh_from_db()
+        deal_b.refresh_from_db()
+        self.listing.refresh_from_db()
+        self.assertEqual(deal_a.status, Deal.Status.CONFIRMED)
+        self.assertEqual(self.listing.status, S.SOLD)
+        self.assertEqual(deal_b.status, Deal.Status.CANCELLED)
+        self.assertEqual(deal_b.cancel_reason, CancelReason.SOLD_TO_OTHER)
+        note = self.notes(self.buyer_b).get()
+        self.assertIn('Продавець уклав угоду з іншим покупцем', note.text)
+        self.assertFalse(self.notes(self.buyer_a).exists())
+
+    def test_second_buyer_cannot_confirm_after_first(self):
+        deal_a = propose_deal(self.listing, self.seller, self.buyer_a.pk)
+        deal_b = propose_deal(self.listing, self.seller, self.buyer_b.pk)
+        confirm_deal(deal_a, self.buyer_a)
+        with self.assertRaisesMessage(ValueError, 'Угода не в статусі'):
+            confirm_deal(deal_b, self.buyer_b)
+        self.assertEqual(Deal.objects.filter(listing=self.listing, status=Deal.Status.CONFIRMED).count(), 1)
+
+    def test_second_confirm_via_api_400_with_detail(self):
+        deal_a = propose_deal(self.listing, self.seller, self.buyer_a.pk)
+        deal_b = propose_deal(self.listing, self.seller, self.buyer_b.pk)
+        self.assertEqual(auth_client(self.buyer_a).post(f'/api/v1/deals/{deal_a.pk}/confirm/').status_code, 200)
+        resp = auth_client(self.buyer_b).post(f'/api/v1/deals/{deal_b.pk}/confirm/')
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(Review.objects.count(), 0)
+
+    def test_confirm_on_sold_listing_400_already_sold(self):
+        deal = propose_deal(self.listing, self.seller, self.buyer_a.pk)
+        LocalListing.objects.filter(pk=self.listing.pk).update(status=S.SOLD)
+        with self.assertRaisesMessage(ValueError, 'Оголошення вже продано'):
+            confirm_deal(deal, self.buyer_a)
+        deal.refresh_from_db()
+        self.assertEqual(deal.status, Deal.Status.PROPOSED)
+
+    def test_confirm_when_other_confirmed_exists_400_already_sold(self):
+        deal = propose_deal(self.listing, self.seller, self.buyer_a.pk)
+        # A stray confirmed deal on a still-active listing (old data): the service refuses a second one.
+        Deal.objects.filter(pk=deal.pk).update(status=Deal.Status.PROPOSED)
+        Deal.objects.bulk_create([Deal(listing=self.listing, seller=self.seller, buyer=self.buyer_b,
+                                       status=Deal.Status.CONFIRMED)])
+        with self.assertRaisesMessage(ValueError, 'Оголошення вже продано'):
+            confirm_deal(deal, self.buyer_a)
+
+    def test_confirm_blocked_between_propose_and_confirm_400(self):
+        deal = propose_deal(self.listing, self.seller, self.buyer_a.pk)
+        LocalListing.objects.filter(pk=self.listing.pk).update(status=S.BLOCKED)
+        with self.assertRaisesMessage(ValueError, 'Оголошення недоступне для продажу.'):
+            confirm_deal(deal, self.buyer_a)
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.status, S.BLOCKED)
+
+    def test_confirm_expired_and_moderated_hidden_allowed(self):
+        for status in (S.EXPIRED, S.HIDDEN):
+            with self.subTest(status=status):
+                listing = make_local_listing(self.seller, status=status, moderated_at=timezone.now())
+                deal = Deal.objects.create(listing=listing, seller=self.seller, buyer=self.buyer_a)
+                confirm_deal(deal, self.buyer_a)
+                listing.refresh_from_db()
+                self.assertEqual(listing.status, S.SOLD)
+
+
+class ConstraintsTest(_RulesBase):
+    def test_second_confirmed_deal_for_listing_integrity_error(self):
+        Deal.objects.create(listing=self.listing, seller=self.seller, buyer=self.buyer_a,
+                            status=Deal.Status.CONFIRMED)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Deal.objects.create(listing=self.listing, seller=self.seller, buyer=self.buyer_b,
+                                status=Deal.Status.CONFIRMED)
+
+    def test_duplicate_live_deal_same_buyer_integrity_error(self):
+        Deal.objects.create(listing=self.listing, seller=self.seller, buyer=self.buyer_a)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Deal.objects.create(listing=self.listing, seller=self.seller, buyer=self.buyer_a)
+
+    def test_cancelled_deal_does_not_block_same_buyer_row(self):
+        Deal.objects.create(listing=self.listing, seller=self.seller, buyer=self.buyer_a,
+                            status=Deal.Status.CANCELLED)
+        Deal.objects.create(listing=self.listing, seller=self.seller, buyer=self.buyer_a)
+        self.assertEqual(Deal.objects.filter(buyer=self.buyer_a).count(), 2)
+
+
+class ProposeRulesTest(_RulesBase):
+    """06-Q3 / 06-Q4 / 06-Q8."""
+
+    def test_propose_forbidden_statuses_400(self):
+        for status in (S.SOLD, S.PENDING, S.EXPIRED, S.REJECTED, S.DELETED, S.BLOCKED, S.DRAFT):
+            with self.subTest(status=status):
+                listing = make_local_listing(self.seller, status=status)
+                _make_conversation(listing, self.buyer_a)
+                resp = auth_client(self.seller).post(
+                    '/api/v1/deals/', {'listing_id': listing.pk, 'buyer_id': self.buyer_a.pk})
+                self.assertEqual(resp.status_code, 400)
+                self.assertEqual(resp.data['detail'],
+                                 'Угоду можна запропонувати лише за активним або прихованим оголошенням')
+        self.assertFalse(Deal.objects.exists())
+
+    def test_propose_hidden_moderated_201(self):
+        listing = make_local_listing(self.seller, status=S.HIDDEN, moderated_at=timezone.now())
+        _make_conversation(listing, self.buyer_a)
+        resp = auth_client(self.seller).post('/api/v1/deals/', {'listing_id': listing.pk, 'buyer_id': self.buyer_a.pk})
+        self.assertEqual(resp.status_code, 201)
+
+    def test_propose_hidden_never_moderated_400(self):
+        listing = make_local_listing(self.seller, status=S.HIDDEN)
+        _make_conversation(listing, self.buyer_a)
+        with self.assertRaisesMessage(ValueError, 'лише за активним або прихованим'):
+            propose_deal(listing, self.seller, self.buyer_a.pk)
+
+    def test_propose_cancel_propose_again_201(self):
+        client = auth_client(self.seller)
+        body = {'listing_id': self.listing.pk, 'buyer_id': self.buyer_a.pk}
+        first = client.post('/api/v1/deals/', body)
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(client.post(f'/api/v1/deals/{first.data["id"]}/cancel/').status_code, 200)
+        self.assertEqual(client.post('/api/v1/deals/', body).status_code, 201)
+
+    def test_propose_while_proposed_exists_400(self):
+        client = auth_client(self.seller)
+        body = {'listing_id': self.listing.pk, 'buyer_id': self.buyer_a.pk}
+        self.assertEqual(client.post('/api/v1/deals/', body).status_code, 201)
+        self.assertEqual(client.post('/api/v1/deals/', body).status_code, 400)
+
+    def test_listing_id_garbage_400(self):
+        resp = auth_client(self.seller).post('/api/v1/deals/', {'listing_id': 'abc', 'buyer_id': self.buyer_a.pk})
+        self.assertEqual(resp.status_code, 400)
+
+    def test_listing_id_missing_400(self):
+        resp = auth_client(self.seller).post('/api/v1/deals/', {'buyer_id': self.buyer_a.pk})
+        self.assertEqual(resp.status_code, 400)
+
+    def test_foreign_listing_id_404_and_no_deal(self):
+        foreign = make_local_listing(make_user())
+        _make_conversation(foreign, self.buyer_a)
+        resp = auth_client(self.seller).post('/api/v1/deals/', {'listing_id': foreign.pk, 'buyer_id': self.buyer_a.pk})
+        self.assertEqual(resp.status_code, 404)
+        self.assertFalse(Deal.objects.exists())
+
+    def test_listing_id_nonexistent_404(self):
+        resp = auth_client(self.seller).post('/api/v1/deals/', {'listing_id': 999999, 'buyer_id': self.buyer_a.pk})
+        self.assertEqual(resp.status_code, 404)
+
+
+class CancelRulesTest(_RulesBase):
+    """06-Q12: transitions are checked in one place."""
+
+    def test_transitions_table_final_states(self):
+        self.assertEqual(ALLOWED_TRANSITIONS[Deal.Status.CONFIRMED], set())
+        self.assertEqual(ALLOWED_TRANSITIONS[Deal.Status.CANCELLED], set())
+
+    def test_cancel_cancelled_400_no_second_notification(self):
+        deal = propose_deal(self.listing, self.seller, self.buyer_a.pk)
+        client = auth_client(self.buyer_a)
+        self.assertEqual(client.post(f'/api/v1/deals/{deal.pk}/cancel/').status_code, 200)
+        self.assertEqual(self.notes(self.seller).count(), 1)
+        resp = client.post(f'/api/v1/deals/{deal.pk}/cancel/')
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(self.notes(self.seller).count(), 1)
+
+    def test_cancel_confirmed_400(self):
+        deal = propose_deal(self.listing, self.seller, self.buyer_a.pk)
+        confirm_deal(deal, self.buyer_a)
+        resp = auth_client(self.seller).post(f'/api/v1/deals/{deal.pk}/cancel/')
+        self.assertEqual(resp.status_code, 400)
+        deal.refresh_from_db()
+        self.assertEqual(deal.status, Deal.Status.CONFIRMED)
+
+    def test_manual_cancel_has_empty_reason(self):
+        deal = propose_deal(self.listing, self.seller, self.buyer_a.pk)
+        cancel_deal(deal, self.buyer_a)
+        deal.refresh_from_db()
+        self.assertEqual(deal.cancel_reason, '')
+
+
+class SoldElsewhereTest(_RulesBase):
+    """4.3 cabinet: «sold off-site» voids open proposals."""
+
+    def test_off_site_sold_cancels_open_deals_and_notifies(self):
+        deal_a = propose_deal(self.listing, self.seller, self.buyer_a.pk)
+        deal_b = propose_deal(self.listing, self.seller, self.buyer_b.pk)
+        cancel_deal(deal_b, self.buyer_b)
+        resp = auth_client(self.seller).patch(
+            f'/api/v1/local/listings/{self.listing.pk}/', {'status': 'sold', 'sold_channel': 'off_site'}, format='json')
+        self.assertEqual(resp.status_code, 200)
+        deal_a.refresh_from_db()
+        deal_b.refresh_from_db()
+        self.assertEqual(deal_a.status, Deal.Status.CANCELLED)
+        self.assertEqual(deal_a.cancel_reason, CancelReason.SOLD_ELSEWHERE)
+        self.assertEqual(deal_b.cancel_reason, '')  # already cancelled by hand: untouched
+        self.assertEqual(self.notes(self.buyer_a).count(), 1)
+        self.assertEqual(self.notes(self.buyer_b).count(), 0)
+
+    def test_patch_sold_on_already_sold_keeps_on_site_channel(self):
+        deal = propose_deal(self.listing, self.seller, self.buyer_a.pk)
+        confirm_deal(deal, self.buyer_a)
+        self.listing.refresh_from_db()
+        sold_at = self.listing.sold_at
+        resp = auth_client(self.seller).patch(
+            f'/api/v1/local/listings/{self.listing.pk}/', {'status': 'sold', 'sold_channel': 'off_site'}, format='json')
+        self.assertEqual(resp.status_code, 200)
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.sold_channel, 'on_site')
+        self.assertEqual(self.listing.sold_at, sold_at)
+
+    def test_other_status_change_keeps_open_deals(self):
+        deal = propose_deal(self.listing, self.seller, self.buyer_a.pk)
+        resp = auth_client(self.seller).patch(
+            f'/api/v1/local/listings/{self.listing.pk}/', {'status': 'hidden'}, format='json')
+        self.assertEqual(resp.status_code, 200)
+        deal.refresh_from_db()
+        self.assertEqual(deal.status, Deal.Status.PROPOSED)
+
+
+class AnonymizedUserTest(_RulesBase):
+    def test_confirm_works_when_seller_is_deactivated(self):
+        deal = propose_deal(self.listing, self.seller, self.buyer_a.pk)
+        type(self.seller).objects.filter(pk=self.seller.pk).update(is_active=False)
+        confirm_deal(deal, self.buyer_a)
+        deal.refresh_from_db()
+        self.assertEqual(deal.status, Deal.Status.CONFIRMED)
+        self.assertFalse(self.notes(self.seller, 'deal_confirmed').exists())
+
+
+class DealAdminTest(_RulesBase):
+    def setUp(self):
+        super().setUp()
+        self.admin = make_staff(superuser=True)
+        self.client = Client()
+        self.client.force_login(self.admin)
+
+    def test_change_form_cannot_change_status(self):
+        deal = propose_deal(self.listing, self.seller, self.buyer_a.pk)
+        url = f'/admin/deals/deal/{deal.pk}/change/'
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.client.post(url, {'status': 'confirmed', 'listing': self.listing.pk, 'seller': self.seller.pk,
+                               'buyer': self.buyer_a.pk, 'review-TOTAL_FORMS': 0, 'review-INITIAL_FORMS': 0})
+        deal.refresh_from_db()
+        self.assertEqual(deal.status, Deal.Status.PROPOSED)
+
+    def _run_action(self, deals):
+        return self.client.post('/admin/deals/deal/', {
+            'action': 'cancel_deals', '_selected_action': [d.pk for d in deals]}, follow=True)
+
+    def test_action_needs_change_permission(self):
+        from django.contrib.auth.models import Permission
+        viewer = make_staff()
+        viewer.user_permissions.add(Permission.objects.get(codename='view_deal'))
+        client = Client()
+        client.force_login(viewer)
+        deal = propose_deal(self.listing, self.seller, self.buyer_a.pk)
+        client.post('/admin/deals/deal/', {'action': 'cancel_deals', '_selected_action': [deal.pk]}, follow=True)
+        deal.refresh_from_db()
+        self.assertEqual(deal.status, Deal.Status.PROPOSED)
+
+    def test_action_cancels_proposed_and_skips_confirmed(self):
+        proposed = propose_deal(self.listing, self.seller, self.buyer_a.pk)
+        listing2 = make_local_listing(self.seller)
+        _make_conversation(listing2, self.buyer_b)
+        confirmed = confirm_deal(propose_deal(listing2, self.seller, self.buyer_b.pk), self.buyer_b)
+        self.assertEqual(self._run_action([proposed, confirmed]).status_code, 200)
+        proposed.refresh_from_db()
+        confirmed.refresh_from_db()
+        self.assertEqual(proposed.status, Deal.Status.CANCELLED)
+        self.assertEqual(proposed.cancel_reason, CancelReason.BY_ADMIN)
+        self.assertEqual(confirmed.status, Deal.Status.CONFIRMED)
+        self.assertEqual(self.notes(self.seller).count(), 1)
+        self.assertEqual(self.notes(self.buyer_a).count(), 1)
+
+
+@skipUnless(connection.vendor == 'postgresql', 'row locks are only real on PostgreSQL')
+class DealRaceTest(TransactionTestCase):
+    """06-Q2 / F13: concurrent confirm/confirm and confirm/cancel never leave an inconsistent state."""
+
+    def setUp(self):
+        self.seller = make_user()
+        self.buyer_a = make_user()
+        self.buyer_b = make_user()
+        self.listing = make_local_listing(self.seller)
+        _make_conversation(self.listing, self.buyer_a)
+        _make_conversation(self.listing, self.buyer_b)
+        self.deal_a = propose_deal(self.listing, self.seller, self.buyer_a.pk)
+        self.deal_b = propose_deal(self.listing, self.seller, self.buyer_b.pk)
+
+    def _race(self, *jobs):
+        barrier = threading.Barrier(len(jobs))
+        results = [None] * len(jobs)
+
+        def run(i, job):
+            try:
+                barrier.wait()
+                results[i] = job()
+            except ValueError as exc:
+                results[i] = exc
+            finally:
+                connections.close_all()
+
+        threads = [threading.Thread(target=run, args=(i, j)) for i, j in enumerate(jobs)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        return results
+
+    def test_two_confirms_exactly_one_wins(self):
+        results = self._race(
+            lambda: confirm_deal(self.deal_a, self.buyer_a),
+            lambda: confirm_deal(self.deal_b, self.buyer_b),
+        )
+        self.assertEqual(sum(isinstance(r, ValueError) for r in results), 1)
+        self.assertEqual(Deal.objects.filter(listing=self.listing, status=Deal.Status.CONFIRMED).count(), 1)
+        self.assertEqual(Deal.objects.filter(listing=self.listing, status=Deal.Status.CANCELLED).count(), 1)
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.status, S.SOLD)
+
+    def test_confirm_and_cancel_same_deal_is_consistent(self):
+        results = self._race(
+            lambda: confirm_deal(self.deal_a, self.buyer_a),
+            lambda: cancel_deal(self.deal_a, self.seller),
+        )
+        self.assertNotIn(None, results)  # a thread that died unexpectedly leaves None
+        self.assertEqual(sum(isinstance(r, ValueError) for r in results), 1)
+        self.deal_a.refresh_from_db()
+        self.listing.refresh_from_db()
+        self.assertIn((self.deal_a.status, self.listing.status == S.SOLD),
+                      {(Deal.Status.CONFIRMED, True), (Deal.Status.CANCELLED, False)})

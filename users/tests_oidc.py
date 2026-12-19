@@ -11,9 +11,9 @@ from django.core import signing
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import IntegrityError, transaction
-from django.test import override_settings
+from django.test import Client, override_settings
 from django.utils import timezone
-from rest_framework.throttling import SimpleRateThrottle
+from rest_framework.throttling import AnonRateThrottle, SimpleRateThrottle
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 
@@ -355,9 +355,9 @@ class CallbackForgeryTests(OidcTestCase):
 
 class LogoutAndConfigTests(OidcTestCase):
     def test_logout_clears_cookies_and_goes_to_keycloak_logout(self):
-        response = self.client.get(LOGOUT)
-        self.assertEqual(response.status_code, 302)
-        url = urlsplit(response['Location'])
+        response = self.client.post(LOGOUT, {}, content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        url = urlsplit(response.json()['redirect_url'])
         self.assertEqual(f'{url.scheme}://{url.netloc}{url.path}',
                          'http://kc-browser.test/realms/myapp/protocol/openid-connect/logout')
         query = parse_qs(url.query)
@@ -369,9 +369,34 @@ class LogoutAndConfigTests(OidcTestCase):
     def test_logout_blacklists_refresh_if_password_logout_failed(self):
         refresh = RefreshToken.for_user(make_user(ALICE))
         self.client.cookies[settings.AUTH_COOKIE_REFRESH_NAME] = str(refresh)
-        self.client.get(LOGOUT)
+        self.client.post(LOGOUT, {}, content_type='application/json')
         with self.assertRaises(TokenError):
             RefreshToken(str(refresh)).check_blacklist()
+
+    def _assert_session_kept(self, response, code, refresh):
+        self.assertEqual(response.status_code, code)
+        self.assertNotIn(settings.AUTH_COOKIE_REFRESH_NAME, response.cookies)
+        RefreshToken(str(refresh)).check_blacklist()  # raises TokenError if revoked
+
+    def test_logout_by_link_does_nothing(self):  # 10.26
+        refresh = RefreshToken.for_user(make_user(ALICE))
+        self.client.cookies[settings.AUTH_COOKIE_REFRESH_NAME] = str(refresh)
+        self._assert_session_kept(self.client.get(LOGOUT), 405, refresh)
+
+    def test_logout_needs_csrf(self):  # 10.26
+        refresh = RefreshToken.for_user(make_user(ALICE))
+        client = Client(enforce_csrf_checks=True)
+        client.cookies[settings.AUTH_COOKIE_REFRESH_NAME] = str(refresh)
+        self._assert_session_kept(client.post(LOGOUT, {}, content_type='application/json'), 403, refresh)
+        client.get('/api/v1/auth/csrf/')
+        token = {'X-CSRFToken': client.cookies['csrftoken'].value}
+        self.assertEqual(client.post(LOGOUT, {}, content_type='application/json', headers=token).status_code, 200)
+
+    def test_throttled_logout_is_429_not_a_redirect(self):  # called by fetch, not by navigation
+        with mock.patch('users.oidc_views.OidcLogoutView.throttle_classes', [AnonRateThrottle]), \
+                mock.patch.dict(SimpleRateThrottle.THROTTLE_RATES, {'anon': '1/hour'}):
+            codes = [self.client.post(LOGOUT, {}, content_type='application/json').status_code for _ in range(2)]
+        self.assertEqual(codes, [200, 429])
 
     def test_password_logout_clears_sso_hint(self):
         response = self.client.post('/api/v1/auth/token/logout/', {}, content_type='application/json')
@@ -390,6 +415,7 @@ class DisabledTests(CleanCacheTestCase):
         for path in (START, CALLBACK, LOGOUT):
             with self.subTest(path):
                 self.assertEqual(self.client.get(path).status_code, 404)
+        self.assertEqual(self.client.post(LOGOUT, {}, content_type='application/json').status_code, 404)
 
     def test_config_says_disabled(self):
         body = self.client.get(CONFIG).json()

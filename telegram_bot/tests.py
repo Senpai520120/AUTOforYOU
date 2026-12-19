@@ -1,3 +1,4 @@
+import hashlib
 import json
 import uuid
 from datetime import timedelta
@@ -8,7 +9,6 @@ from unittest.mock import AsyncMock, patch
 
 from aiogram import Bot, Dispatcher
 from aiogram.methods import SendMessage
-from aiogram.types import Update
 from asgiref.sync import async_to_sync
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
@@ -19,6 +19,8 @@ from django.test import SimpleTestCase, TestCase, TransactionTestCase, override_
 from django.utils import timezone
 from rest_framework.test import APIClient
 from rest_framework.throttling import SimpleRateThrottle
+
+from core.test_runner import aiogram_update_cache_size, clear_aiogram_update_cache
 
 from .dispatcher import get_dispatcher
 from .management.commands.run_bot import Command as RunBotCommand
@@ -37,7 +39,7 @@ class TelegramLinkTokenModelTest(TestCase):
     def _make(self, **kw):
         defaults = {'user': self.user, 'expires_at': timezone.now() + timedelta(minutes=30)}
         defaults.update(kw)
-        return TelegramLinkToken.objects.create(**defaults)
+        return TelegramLinkToken.issue(**defaults)
 
     def test_valid_token(self):
         self.assertTrue(self._make().is_valid())
@@ -80,7 +82,13 @@ class TelegramLinkApiTest(TestCase):
             r = self.client.post(LINK_URL)
         self.assertEqual(r.status_code, 200)
         token = TelegramLinkToken.objects.get(user=self.user)
-        self.assertEqual(r.data['link'], f'https://t.me/{BOT_NAME}?start=link_{token.token}')
+        raw = r.data['token']
+        self.assertEqual(r.data['link'], f'https://t.me/{BOT_NAME}?start=link_{raw}')
+        # 10.32: the database alone is not enough to link someone else's account
+        self.assertEqual(token.token_hash, hashlib.sha256(raw.encode()).hexdigest())
+        self.assertNotIn(raw, [str(v) for v in TelegramLinkToken.objects.filter(pk=token.pk).values_list()[0]])
+        # Telegram accepts a start payload of at most 64 characters [A-Za-z0-9_-]
+        self.assertRegex(f'link_{raw}', r'^[A-Za-z0-9_-]{1,64}$')
         self.assertEqual(r.data['bot_username'], BOT_NAME)
         self.assertTrue(r.data['configured'])
         self.assertEqual(r.data['expires_at'], token.expires_at.isoformat())
@@ -112,8 +120,8 @@ class TelegramLinkApiTest(TestCase):
     def test_new_token_revokes_previous_unused_only_for_this_user(self):
         other = User.objects.create_user(email='other-link@test.com', password='pass')
         exp = timezone.now() + timedelta(minutes=10)
-        old = TelegramLinkToken.objects.create(user=self.user, expires_at=exp)
-        foreign = TelegramLinkToken.objects.create(user=other, expires_at=exp)
+        old = TelegramLinkToken.issue(user=self.user, expires_at=exp)
+        foreign = TelegramLinkToken.issue(user=other, expires_at=exp)
         self.client.force_authenticate(self.user)
         with self._configured():
             r = self.client.post(LINK_URL)
@@ -121,7 +129,7 @@ class TelegramLinkApiTest(TestCase):
         foreign.refresh_from_db()
         self.assertTrue(old.used)
         self.assertFalse(foreign.used)
-        self.assertFalse(TelegramLinkToken.objects.get(token=r.data['token']).used)
+        self.assertFalse(TelegramLinkToken.objects.get(token_hash=TelegramLinkToken.hash_token(r.data['token'])).used)
 
     def test_throttle_429(self):
         self.client.force_authenticate(self.user)
@@ -160,7 +168,7 @@ class TelegramUnlinkApiTest(TestCase):
 
     def test_unlink_revokes_unused_tokens(self):
         user = User.objects.create_user(email='tok@test.com', password='pass', telegram_id=777003)
-        token = TelegramLinkToken.objects.create(user=user, expires_at=timezone.now() + timedelta(minutes=10))
+        token = TelegramLinkToken.issue(user=user, expires_at=timezone.now() + timedelta(minutes=10))
         client = APIClient()
         client.force_authenticate(user)
         self.assertEqual(client.delete(self.URL).status_code, 200)
@@ -209,10 +217,10 @@ class TelegramUpdateTestCase(TestCase):
         cache.clear()
         # Cleanup идут в обратном порядке: проверка выполнится после cache_clear.
         self.addCleanup(self._assert_update_cache_empty)
-        self.addCleanup(Update.event_type.fget.cache_clear)
+        self.addCleanup(clear_aiogram_update_cache)
 
     def _assert_update_cache_empty(self):
-        self.assertEqual(Update.event_type.fget.cache_info().currsize, 0)
+        self.assertEqual(aiogram_update_cache_size(), 0)
 
 
 class BotRuntimeTestCase(TelegramUpdateTestCase):
@@ -357,11 +365,11 @@ class BotAccountLinkTest(BotRuntimeTestCase):
     def _token(self, **kw):
         defaults = {'user': self.user, 'expires_at': timezone.now() + timedelta(minutes=10)}
         defaults.update(kw)
-        return TelegramLinkToken.objects.create(**defaults)
+        return TelegramLinkToken.issue(**defaults)
 
     def test_valid_token_links_account(self):
         token = self._token()
-        self.send(f'/start link_{token.token}')
+        self.send(f'/start link_{token.raw_token}')
 
         self.user.refresh_from_db()
         token.refresh_from_db()
@@ -371,6 +379,25 @@ class BotAccountLinkTest(BotRuntimeTestCase):
         self.assertIn('успішно', reply)
         self.assertIn('Поділитися контактом', ask)
 
+    def test_hash_from_database_does_not_link(self):  # 10.32
+        token = self._token()
+        self.send(f'/start link_{token.token_hash}')
+        self.user.refresh_from_db()
+        self.assertIsNone(self.user.telegram_id)
+
+    def test_banned_or_leaving_account_is_not_linked(self):  # 10.32
+        for change in ({'is_banned': True}, {'is_active': False},
+                       {'deletion_scheduled_at': timezone.now()}, {'deleted_at': timezone.now()}):
+            with self.subTest(change):
+                User.objects.filter(pk=self.user.pk).update(
+                    **{'is_banned': False, 'is_active': True, 'deletion_scheduled_at': None, 'deleted_at': None, **change})
+                token = self._token()
+                self.send(f'/start link_{token.raw_token}')
+                self.user.refresh_from_db()
+                token.refresh_from_db()
+                self.assertIsNone(self.user.telegram_id)
+                self.assertFalse(token.used)
+
     def test_relink_to_other_telegram_resets_phone_and_hides_listing_phone(self):
         # 10.23: подтверждение телефона относилось к чату A; после перепривязки на B оно недействительно
         from local_listings.models import LocalListing
@@ -379,7 +406,7 @@ class BotAccountLinkTest(BotRuntimeTestCase):
             telegram_id=TG_USER_ID + 500, verified_phone='+380671234567', phone_verified_at=timezone.now())
         listing = make_local_listing(self.user, contact_phone='+380671234567')
         token = self._token()
-        self.send(f'/start link_{token.token}')
+        self.send(f'/start link_{token.raw_token}')
 
         self.user.refresh_from_db()
         self.assertEqual(self.user.telegram_id, TG_USER_ID)
@@ -396,14 +423,14 @@ class BotAccountLinkTest(BotRuntimeTestCase):
         # первая привязка (telegram_id был пуст): ничего не сбрасываем
         User.objects.filter(pk=self.user.pk).update(verified_phone='+380671234567', phone_verified_at=timezone.now())
         token = self._token()
-        self.send(f'/start link_{token.token}')
+        self.send(f'/start link_{token.raw_token}')
         self.user.refresh_from_db()
         self.assertEqual(self.user.verified_phone, '+380671234567')
 
     def test_token_cannot_be_reused(self):
         token = self._token()
-        self.send(f'/start link_{token.token}', update_id=1)
-        self.send(f'/start link_{token.token}', update_id=2, from_id=TG_USER_ID + 1)
+        self.send(f'/start link_{token.raw_token}', update_id=1)
+        self.send(f'/start link_{token.raw_token}', update_id=2, from_id=TG_USER_ID + 1)
 
         self.user.refresh_from_db()
         self.assertEqual(self.user.telegram_id, TG_USER_ID)
@@ -411,7 +438,7 @@ class BotAccountLinkTest(BotRuntimeTestCase):
 
     def test_expired_token_does_not_link(self):
         token = self._token(expires_at=timezone.now() - timedelta(minutes=1))
-        self.send(f'/start link_{token.token}')
+        self.send(f'/start link_{token.raw_token}')
 
         self.user.refresh_from_db()
         self.assertIsNone(self.user.telegram_id)
@@ -419,7 +446,7 @@ class BotAccountLinkTest(BotRuntimeTestCase):
 
     def test_used_token_does_not_link(self):
         token = self._token(used=True)
-        self.send(f'/start link_{token.token}')
+        self.send(f'/start link_{token.raw_token}')
 
         self.user.refresh_from_db()
         self.assertIsNone(self.user.telegram_id)
@@ -533,149 +560,6 @@ class SendNotificationTaskTest(TestCase):
         self.assertTrue(result['sent'])
 
 
-# ─── post_listing_to_channel task ────────────────────────────────────────────
-
-class PostListingToChannelTaskTest(TestCase):
-    def setUp(self):
-        self.user = User.objects.create_user(email='seller@test.com', password='pass')
-
-    def test_no_token_skips(self):
-        from telegram_bot.tasks import post_listing_to_channel
-        with self.settings(TELEGRAM_BOT_TOKEN=''):
-            result = post_listing_to_channel(1)
-        self.assertFalse(result['posted'])
-        self.assertEqual(result['reason'], 'not_configured')
-
-    def test_listing_not_found(self):
-        from telegram_bot.tasks import post_listing_to_channel
-        with self.settings(TELEGRAM_BOT_TOKEN='fake', TELEGRAM_CHANNEL_ID='@ch'):
-            result = post_listing_to_channel(999999)
-        self.assertFalse(result['posted'])
-        self.assertEqual(result['reason'], 'listing not found')
-
-    def test_no_channel_id_skips(self):
-        from listings.models import Listing
-        from telegram_bot.tasks import post_listing_to_channel
-        from vehicles.models import Vehicle
-
-        v = Vehicle.objects.create(
-            vin='1HGBH41JXMN109186', make='Toyota', model='Camry', year=2020,
-            engine_cc=2000, fuel_type='petrol', mileage_km=10000,
-        )
-        listing = Listing.objects.create(
-            vehicle=v, seller=self.user, price='15000.00', channel='retail',
-        )
-        with self.settings(TELEGRAM_BOT_TOKEN='fake', TELEGRAM_CHANNEL_ID='', TELEGRAM_B2B_CHANNEL_ID=''):
-            result = post_listing_to_channel(listing.pk)
-        self.assertFalse(result['posted'])
-        self.assertEqual(result['reason'], 'no channel_id')
-
-
-class PostListingToChannelNetworkErrorTest(TestCase):
-    """Сетевые сбои не глотаются: задача уходит в retry; прочие ошибки - прежний ответ без падения."""
-
-    def setUp(self):
-        from listings.models import Listing
-        from vehicles.models import Vehicle
-        user = User.objects.create_user(email='net@test.com', password='pass')
-        v = Vehicle.objects.create(
-            vin='1HGBH41JXMN109187', make='Toyota', model='Camry', year=2020,
-            engine_cc=2000, fuel_type='petrol', mileage_km=10000,
-        )
-        self.listing = Listing.objects.create(vehicle=v, seller=user, price='15000.00', channel='retail')
-
-    def _apply(self, exc):
-        from telegram_bot.tasks import post_listing_to_channel
-        provider = SimpleNamespace(is_configured=lambda: True, send_photo=AsyncMock())
-        provider.send_message = lambda *a, **k: (_ for _ in ()).throw(exc)
-        with self.settings(TELEGRAM_BOT_TOKEN='fake', TELEGRAM_CHANNEL_ID='@ch'), \
-                patch('telegram_bot.provider.get_telegram_provider', return_value=provider):
-            return post_listing_to_channel.apply(args=(self.listing.pk,), throw=False)
-
-    def test_os_error_is_retried(self):
-        from celery.exceptions import Retry
-
-        from telegram_bot.tasks import post_listing_to_channel
-        with patch.object(post_listing_to_channel, 'retry', side_effect=Retry('again')) as retry:
-            result = self._apply(ConnectionError('boom'))
-        retry.assert_called_once()
-        self.assertEqual(result.state, 'RETRY')
-
-    def test_other_error_keeps_old_behaviour(self):
-        from telegram_bot.tasks import post_listing_to_channel
-        with patch.object(post_listing_to_channel, 'retry') as retry:
-            result = self._apply(ValueError('bad chat'))
-        retry.assert_not_called()
-        self.assertEqual(result.state, 'SUCCESS')
-        self.assertEqual(result.result, {'posted': False, 'reason': 'ValueError'})
-
-
-# ─── Autopost signal ─────────────────────────────────────────────────────────
-
-class ListingAutopostSignalTest(TestCase):
-    def setUp(self):
-        self.user = User.objects.create_user(email='signal@test.com', password='pass')
-
-    def _make_vehicle(self):
-        from vehicles.models import Vehicle
-        return Vehicle.objects.create(
-            vin='JT2BF22K1W0066065', make='Honda', model='Civic', year=2019,
-            engine_cc=1500, fuel_type='petrol', mileage_km=30000,
-        )
-
-    def test_new_retail_listing_schedules_task(self):
-        from listings.models import Listing
-        v = self._make_vehicle()
-        with patch('telegram_bot.tasks.post_listing_to_channel.delay') as mock_delay:
-            with self.captureOnCommitCallbacks(execute=True):
-                Listing.objects.create(
-                    vehicle=v, seller=self.user, price='12000.00', channel='retail',
-                )
-            mock_delay.assert_called_once()
-
-    def test_new_express_buyout_wholesale_schedules_task(self):
-        from listings.models import Listing
-        v = self._make_vehicle()
-        with patch('telegram_bot.tasks.post_listing_to_channel.delay') as mock_delay:
-            with self.captureOnCommitCallbacks(execute=True):
-                Listing.objects.create(
-                    vehicle=v, seller=self.user, price='8000.00',
-                    channel='wholesale', is_express_buyout=True,
-                )
-            mock_delay.assert_called_once()
-
-    def test_task_is_scheduled_only_after_commit(self):
-        from listings.models import Listing
-        v = self._make_vehicle()
-        with patch('telegram_bot.tasks.post_listing_to_channel.delay') as mock_delay:
-            with self.captureOnCommitCallbacks(execute=False) as callbacks:
-                listing = Listing.objects.create(vehicle=v, seller=self.user, price='12000.00', channel='retail')
-            mock_delay.assert_not_called()
-            self.assertEqual(len(callbacks), 1)
-            callbacks[0]()
-            mock_delay.assert_called_once_with(listing.pk)
-
-    def test_regular_wholesale_does_not_schedule_task(self):
-        from listings.models import Listing
-        v = self._make_vehicle()
-        with patch('telegram_bot.tasks.post_listing_to_channel.delay') as mock_delay:
-            Listing.objects.create(
-                vehicle=v, seller=self.user, price='8000.00', channel='wholesale',
-            )
-            mock_delay.assert_not_called()
-
-    def test_listing_update_does_not_schedule_task(self):
-        from listings.models import Listing
-        v = self._make_vehicle()
-        listing = Listing.objects.create(
-            vehicle=v, seller=self.user, price='12000.00', channel='retail',
-        )
-        with patch('telegram_bot.tasks.post_listing_to_channel.delay') as mock_delay:
-            listing.price = '13000.00'
-            listing.save()
-            mock_delay.assert_not_called()
-
-
 # ─── Webhook: секрет обязателен ───────────────────────────────────────────────
 
 class TelegramWebhookSecretTest(TelegramUpdateTestCase):
@@ -716,7 +600,7 @@ class TelegramTokenDisabledInTestsTest(SimpleTestCase):
     """
     Страховка от возврата к старому поведению.
 
-    post_save на listings.Listing запускает post_listing_to_channel, а в тестах
+    Публикация лота в канал (publish_to_channel), а в тестах
     CELERY_TASK_ALWAYS_EAGER=True — задача выполняется синхронно. С реальным
     токеном это были настоящие аутентифицированные запросы в api.telegram.org:
     прогон listings занимал 22.5 с вместо 4.5 с.
@@ -730,21 +614,6 @@ class TelegramTokenDisabledInTestsTest(SimpleTestCase):
         )
 
 
-class PostListingToChannelLotsDisabledTest(TestCase):
-    def test_queued_task_does_not_publish_when_lots_disabled(self):
-        from listings.models import Listing
-        from telegram_bot.tasks import post_listing_to_channel
-        from tests.factories import make_listing, make_user, make_vehicle
-        with patch('telegram_bot.tasks.post_listing_to_channel.delay'):
-            listing = make_listing(make_vehicle(), make_user())
-        with self.settings(LOTS_ENABLED=False, TELEGRAM_BOT_TOKEN='fake', TELEGRAM_CHANNEL_ID='@ch'), \
-                patch('aiogram.Bot.__call__') as bot_call:
-            result = post_listing_to_channel(listing.pk)
-        self.assertEqual(result, {'posted': False, 'reason': 'lots disabled'})
-        bot_call.assert_not_called()
-        self.assertTrue(Listing.objects.filter(pk=listing.pk).exists())
-
-
 # ─── 5.1: экранирование, привязка, webhook, режимы ───────────────────────────
 
 class BotEscapingTest(BotRuntimeTestCase):
@@ -752,33 +621,12 @@ class BotEscapingTest(BotRuntimeTestCase):
 
     def test_latest_escapes_make_and_does_not_fail(self):
         from tests.factories import make_listing, make_user, make_vehicle
-        with patch('telegram_bot.tasks.post_listing_to_channel.delay'):
+        with patch('telegram_bot.tasks.publish_to_channel.delay'):
             make_listing(make_vehicle(make='<b>X & Y', model='"M"'), make_user())
         self.assertEqual(self.send('/latest').status_code, 200)
         [msg] = self.messages()
         self.assertIn('&lt;b&gt;X &amp; Y &quot;M&quot;', msg.text)
         self.assertNotIn('<b>X', msg.text)
-
-    def test_channel_post_escapes_text(self):
-        from telegram_bot.provider import SendResult
-        from telegram_bot.tasks import post_listing_to_channel
-        from tests.factories import make_listing, make_user, make_vehicle
-        with patch('telegram_bot.tasks.post_listing_to_channel.delay'):
-            listing = make_listing(make_vehicle(make='<i>X & Y'), make_user())
-        calls = []
-        provider = SimpleNamespace(
-            is_configured=lambda: True,
-            send_message=lambda chat_id, text, **kw: calls.append(text) or SendResult(ok=True),
-            send_photo=lambda *a, **kw: SendResult(ok=False),
-        )
-        with self.settings(TELEGRAM_CHANNEL_ID='@ch'), \
-                patch('telegram_bot.provider.get_telegram_provider', return_value=provider), \
-                patch('telegram_bot.tasks.time.sleep'):
-            result = post_listing_to_channel(listing.pk)
-        self.assertTrue(result['posted'])
-        [text] = calls
-        self.assertIn('&lt;i&gt;X &amp; Y', text)
-        self.assertNotIn('<i>', text)
 
 
 class BotLinkConflictTest(BotRuntimeTestCase):
@@ -792,13 +640,13 @@ class BotLinkConflictTest(BotRuntimeTestCase):
     def _token(self, **kw):
         defaults = {'user': self.user, 'expires_at': timezone.now() + timedelta(minutes=10)}
         defaults.update(kw)
-        return TelegramLinkToken.objects.create(**defaults)
+        return TelegramLinkToken.issue(**defaults)
 
     def test_telegram_taken_by_other_account(self):
         from tests.factories import make_user
         other = make_user(telegram_id=TG_USER_ID)
         token = self._token()
-        self.assertEqual(self.send(f'/start link_{token.token}').status_code, 200)
+        self.assertEqual(self.send(f'/start link_{token.raw_token}').status_code, 200)
 
         self.user.refresh_from_db()
         other.refresh_from_db()
@@ -819,7 +667,7 @@ class BotLinkConflictTest(BotRuntimeTestCase):
         def failing_save(obj, *a, **kw):
             raise IntegrityError('dup')
         with patch.object(CustomUser, 'save', failing_save):
-            self.assertEqual(self.send(f'/start link_{token.token}').status_code, 200)
+            self.assertEqual(self.send(f'/start link_{token.raw_token}').status_code, 200)
         token.refresh_from_db()
         self.assertFalse(token.used)
         self.assertIn('іншого акаунту', self.replies()[0])
@@ -828,14 +676,14 @@ class BotLinkConflictTest(BotRuntimeTestCase):
         self.user.telegram_id = TG_USER_ID
         self.user.save(update_fields=['telegram_id'])
         token = self._token()
-        self.assertEqual(self.send(f'/start link_{token.token}').status_code, 200)
+        self.assertEqual(self.send(f'/start link_{token.raw_token}').status_code, 200)
         reply, _ask = self.replies()  # 4.10: + просьба поделиться контактом
         self.assertIn('уже прив\'язано до вашого акаунту', reply)
 
     def test_second_update_with_same_token_gets_expired(self):
         token = self._token()
-        self.send(f'/start link_{token.token}', update_id=1)
-        self.send(f'/start link_{token.token}', update_id=2, from_id=TG_USER_ID + 1)
+        self.send(f'/start link_{token.raw_token}', update_id=1)
+        self.send(f'/start link_{token.raw_token}', update_id=2, from_id=TG_USER_ID + 1)
         self.assertIn('успішно', self.replies()[0])
         self.assertIn('застаріло', self.replies()[2])  # [1] - просьба поделиться контактом (4.10)
 
@@ -847,7 +695,7 @@ class BotLinkConflictTest(BotRuntimeTestCase):
             TelegramLinkToken.objects.filter(pk=obj.pk).update(used=True)
             return True
         with patch.object(TelegramLinkToken, 'is_valid', valid_but_redeemed_meanwhile):
-            self.send(f'/start link_{token.token}')
+            self.send(f'/start link_{token.raw_token}')
         self.user.refresh_from_db()
         self.assertIsNone(self.user.telegram_id)
         self.assertIn('застаріло', self.replies()[0])
@@ -866,7 +714,7 @@ class BotLinkRaceTest(TransactionTestCase):
         from tests.factories import make_user
 
         user = make_user()
-        token = TelegramLinkToken.objects.create(user=user, expires_at=timezone.now() + timedelta(minutes=10))
+        token = TelegramLinkToken.issue(user=user, expires_at=timezone.now() + timedelta(minutes=10))
         barrier = threading.Barrier(2)
         replies, errors = [], []
 
@@ -874,7 +722,7 @@ class BotLinkRaceTest(TransactionTestCase):
             try:
                 message = SimpleNamespace(from_user=SimpleNamespace(id=tg_id), answer=AsyncMock())
                 barrier.wait(timeout=10)
-                async_to_sync(_handle_link_token)(message, str(token.token))
+                async_to_sync(_handle_link_token)(message, str(token.raw_token))
                 replies.append(message.answer.await_args_list[0].args[0])  # [1] - просьба о контакте (4.10)
             except Exception as exc:  # noqa: BLE001
                 errors.append(exc)
@@ -1119,7 +967,7 @@ class BotTextRuntimeTest(BotRuntimeTestCase):
     def test_latest_uses_edited_card_template_and_escapes_values(self):
         from tests.factories import make_listing, make_user, make_vehicle
         self._set('latest_item', '<i>{title}</i> / {price}')
-        with patch('telegram_bot.tasks.post_listing_to_channel.delay'):
+        with patch('telegram_bot.tasks.publish_to_channel.delay'):
             make_listing(make_vehicle(make='<b>X'), make_user())
         self.send('/latest')
         [text] = self.replies()
@@ -1128,7 +976,7 @@ class BotTextRuntimeTest(BotRuntimeTestCase):
     def test_latest_button_text_from_bottext(self):
         from tests.factories import make_listing, make_user, make_vehicle
         self._set('btn_view', 'Дивитись')
-        with patch('telegram_bot.tasks.post_listing_to_channel.delay'):
+        with patch('telegram_bot.tasks.publish_to_channel.delay'):
             make_listing(make_vehicle(), make_user())
         self.send('/latest')
         [msg] = self.messages()
@@ -1196,19 +1044,21 @@ class TelegramLinkTokenAdminTest(TestCase):
         from tests.factories import make_user
         self.admin = make_user(is_staff=True, is_superuser=True)
         self.client.force_login(self.admin)
-        self.token = TelegramLinkToken.objects.create(
+        self.token = TelegramLinkToken.issue(
             user=self.admin, expires_at=timezone.now() + timedelta(minutes=10))
 
-    def test_changelist_masks_token(self):
+    def test_changelist_shows_neither_token_nor_hash(self):
         from django.urls import reverse
         r = self.client.get(reverse('admin:telegram_bot_telegramlinktoken_changelist'))
-        self.assertContains(r, str(self.token.token)[:8] + '…')
-        self.assertNotContains(r, str(self.token.token))
+        self.assertContains(r, self.admin.email)
+        self.assertNotContains(r, self.token.raw_token)
+        self.assertNotContains(r, self.token.token_hash)
 
-    def test_change_form_is_readonly_and_masked(self):
+    def test_change_form_is_readonly_and_hides_token(self):
         from django.urls import reverse
         r = self.client.get(reverse('admin:telegram_bot_telegramlinktoken_change', args=[self.token.pk]))
-        self.assertNotContains(r, str(self.token.token))
+        self.assertNotContains(r, self.token.raw_token)
+        self.assertNotContains(r, self.token.token_hash)
         for field in ('used', 'expires_at_0', 'user', 'token'):
             self.assertNotContains(r, f'name="{field}"')
 
@@ -1225,7 +1075,7 @@ class BotUnlinkCommandTest(BotRuntimeTestCase):
 
         from .texts import REGISTRY
         user = make_user(telegram_id=TG_USER_ID)
-        token = TelegramLinkToken.objects.create(user=user, expires_at=timezone.now() + timedelta(minutes=10))
+        token = TelegramLinkToken.issue(user=user, expires_at=timezone.now() + timedelta(minutes=10))
         self.send('/unlink')
         user.refresh_from_db()
         token.refresh_from_db()
@@ -1362,7 +1212,7 @@ class SendNotificationBlockedTest(TestCase):
     def setUp(self):
         from tests.factories import make_user
         self.user = make_user(telegram_id=424242)
-        self.token = TelegramLinkToken.objects.create(
+        self.token = TelegramLinkToken.issue(
             user=self.user, expires_at=timezone.now() + timedelta(minutes=10))
 
     def _send(self, exc):
@@ -1530,8 +1380,8 @@ class SendNotificationRetryTest(TestCase):
 
 class ChannelTextsFromBotTextTest(TestCase):
     def test_express_prefix_button_and_card_from_bottext(self):
+        from telegram_bot.channel import request_publish
         from telegram_bot.provider import SendResult
-        from telegram_bot.tasks import post_listing_to_channel
         from tests.factories import make_listing, make_user, make_vehicle
 
         from .models import BotText
@@ -1539,18 +1389,17 @@ class ChannelTextsFromBotTextTest(TestCase):
         BotText.objects.filter(key='btn_view_listing').update(text='Відкрити')
         BotText.objects.filter(key='channel_listing').update(text='{title} за {price} {currency} {url}')
         cache.clear()
-        with patch('telegram_bot.tasks.post_listing_to_channel.delay'):
-            listing = make_listing(make_vehicle(make='A&B'), make_user(), is_express_buyout=True)
+        listing = make_listing(make_vehicle(make='A&B'), make_user(), is_express_buyout=True)
         calls = []
         provider = SimpleNamespace(
-            is_configured=lambda: True,
-            send_message=lambda chat_id, text, **kw: calls.append((text, kw)) or SendResult(ok=True),
+            send_message=lambda chat_id, text, **kw: calls.append((text, kw)) or SendResult(ok=True, message_id=1),
             send_photo=lambda *a, **kw: SendResult(ok=False),
+            resolution=lambda: SimpleNamespace(mode='real'),
         )
-        with self.settings(TELEGRAM_CHANNEL_ID='@ch'), \
+        with self.settings(TELEGRAM_MODE='demo', TELEGRAM_B2B_CHANNEL_ID='@b2b'), \
                 patch('telegram_bot.provider.get_telegram_provider', return_value=provider), \
-                patch('telegram_bot.tasks.time.sleep'):
-            post_listing_to_channel(listing.pk)
+                self.captureOnCommitCallbacks(execute=True):
+            request_publish(listing)
         [(text, kw)] = calls
         self.assertTrue(text.startswith('<b>СРОЧНО</b>\nA&amp;B '), text)
         self.assertEqual(kw['buttons'][0]['text'], 'Відкрити')
@@ -1612,7 +1461,7 @@ class UnlinkRaceAndUsernameTest(TestCase):
 
         from .models import unlink_telegram
         user = make_user(telegram_id=2002)
-        token = TelegramLinkToken.objects.create(user=user, expires_at=timezone.now() + timedelta(minutes=10))
+        token = TelegramLinkToken.issue(user=user, expires_at=timezone.now() + timedelta(minutes=10))
         self.assertFalse(unlink_telegram(user.pk, only_telegram_id=1001))  # старый id, привязка уже новая
         user.refresh_from_db()
         token.refresh_from_db()

@@ -1,5 +1,7 @@
 from django.contrib import admin, messages
 from django.contrib.admin import helpers
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.http import HttpResponseRedirect
 from django.template.response import TemplateResponse
 
@@ -9,20 +11,95 @@ from .models import (
     ListingPriceHistory,
     LocalListing,
     LocalListingImage,
+    PendingLocalListingProxy,
     PromotionTariff,
     Region,
+    SoldWhereOption,
 )
 from .services import ListingNotReadyError, approve_listing, min_photos, reject_listing
 
 # ─── Тарифи просування ────────────────────────────────────────────────────────
 
+AUDITED_TARIFF_FIELDS = ('price', 'active', 'is_confirmed')
+
+
+def _tariff_snapshot(tariff) -> dict:
+    return {'code': tariff.code, 'price': str(tariff.price), 'active': tariff.active,
+            'is_confirmed': tariff.is_confirmed}
+
+
 @admin.register(PromotionTariff)
 class PromotionTariffAdmin(admin.ModelAdmin):
-    list_display = ['code', 'name', 'type', 'price', 'currency', 'duration_days', 'active']
-    list_filter = ['type', 'active', 'currency']
-    list_editable = ['price', 'active']
+    list_display = ['code', 'name', 'type', 'price', 'currency', 'duration_days', 'active', 'is_confirmed']
+    list_filter = ['type', 'active', 'currency', 'is_confirmed']
+    list_editable = ['price', 'active', 'is_confirmed']
     search_fields = ['code', 'name']
     ordering = ['type', 'price']
+    actions = ['confirm_prices']
+
+    # 4.1 (N-20a): tariffs are changed only by a superuser or the admin role; broker/moderator get 403.
+    @staticmethod
+    def _allowed(request) -> bool:
+        user = request.user
+        return bool(user.is_active and (user.is_superuser or getattr(user, 'is_admin_role', False)))
+
+    def has_module_permission(self, request):
+        return self._allowed(request)
+
+    def has_view_permission(self, request, obj=None):
+        return self._allowed(request)
+
+    def has_change_permission(self, request, obj=None):
+        return self._allowed(request)
+
+    def has_add_permission(self, request):
+        return self._allowed(request)
+
+    def has_delete_permission(self, request, obj=None):
+        return False  # payments reference tariffs; switch a tariff off with `active` instead
+
+    def save_model(self, request, obj, form, change):
+        from audit.models import AuditAction
+        from audit.services import log_action
+
+        before = None
+        if change and any(f in form.changed_data for f in AUDITED_TARIFF_FIELDS):
+            before = {f: (str(form.initial[f]) if f == 'price' else form.initial[f])
+                      for f in AUDITED_TARIFF_FIELDS if f in form.initial}
+            before['code'] = obj.code
+        if change and 'price' in form.changed_data and 'is_confirmed' not in form.changed_data:
+            obj.is_confirmed = False  # a new price is a demo price again until the owner confirms it
+        with transaction.atomic():
+            super().save_model(request, obj, form, change)
+            if before is not None:
+                log_action(request.user, AuditAction.SETTINGS_CHANGE, obj, reason='promotion tariff changed',
+                           before=before, after=_tariff_snapshot(obj), request=request)
+
+    @admin.action(description='Підтвердити ціни')
+    def confirm_prices(self, request, queryset):
+        from audit.models import AuditAction
+        from audit.services import log_action
+
+        if not self._allowed(request):
+            raise PermissionDenied
+        count = 0
+        with transaction.atomic():
+            for tariff in queryset.select_for_update().filter(is_confirmed=False):
+                before = _tariff_snapshot(tariff)
+                tariff.is_confirmed = True
+                tariff.save(update_fields=['is_confirmed'])
+                log_action(request.user, AuditAction.SETTINGS_CHANGE, tariff, reason='prices confirmed',
+                           before=before, after=_tariff_snapshot(tariff), request=request)
+                count += 1
+        self.message_user(request, f'Підтверджено цін: {count}.', messages.SUCCESS)
+
+
+@admin.register(SoldWhereOption)
+class SoldWhereOptionAdmin(admin.ModelAdmin):
+    """Варіанти опитування «Де продали?»: додавати, перейменовувати, вимикати; використаний варіант не видаляється."""
+    list_display = ['title', 'code', 'sort_order', 'is_active']
+    list_editable = ['sort_order', 'is_active']
+    ordering = ['sort_order', 'pk']
 
 
 # ─── Регіони / Міста ──────────────────────────────────────────────────────────
@@ -161,13 +238,15 @@ class LocalListingImageInline(admin.TabularInline):
 class LocalListingAdmin(admin.ModelAdmin):
     list_display = [
         'short_title', 'owner', 'status', 'region', 'city',
-        'seller_type', 'agreed_to_rules', 'has_contact_in_text', 'moderated_by', 'created_at',
+        'seller_type', 'agreed_to_rules', 'has_contact_in_text', 'moderated_by', 'telegram_status', 'created_at',
     ]
     list_filter = ['status', EnoughPhotosFilter, 'fuel_type', 'body_type', 'transmission', 'seller_type', 'region',
                    'has_contact_in_text']
     search_fields = ['make', 'model', 'owner__email', 'contact_phone', 'source_channel']
     readonly_fields = ['created_at', 'updated_at', 'moderated_at', 'agreed_to_rules_at', 'legal_confirmed', 'legal_confirmed_at',
-                       'expiry_warned', 'bumped_at', 'seller_type']  # 8.6: тип продавца определяет сервер
+                       'expiry_warned', 'expiry_final_warned', 'free_renewals_used', 'bumped_at',
+                       'seller_type',  # 8.6: тип продавца определяет сервер
+                       'blocked_reason', 'blocked_at', 'blocked_source', 'status_before_block', 'sold_at']
 
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
@@ -178,7 +257,40 @@ class LocalListingAdmin(admin.ModelAdmin):
     raw_id_fields = ['owner', 'moderated_by']
     # 8.2: десятки тысяч пунктов - поиск вместо списка
     autocomplete_fields = ['region', 'city']
-    actions = [approve_listings, reject_with_reason]
+    actions = [approve_listings, reject_with_reason, 'publish_to_telegram']
+
+    def get_queryset(self, request):
+        from django.db.models import OuterRef, Subquery
+
+        from telegram_bot.models import ChannelPost
+
+        latest = ChannelPost.objects.filter(local_listing=OuterRef('pk')).order_by('-updated_at', '-pk')
+        return super().get_queryset(request).annotate(_tg_status=Subquery(latest.values('status')[:1]))
+
+    @admin.display(description='Telegram')
+    def telegram_status(self, obj):
+        return getattr(obj, '_tg_status', None) or '—'
+
+    def has_publish_permission(self, request):
+        # A separate right (admins group), not «change listing»: moderators cannot post (5.2, 07-S1).
+        return request.user.has_perm('telegram_bot.publish_channelpost')
+
+    @admin.action(description='Опублікувати в Telegram-канал', permissions=['publish'])
+    def publish_to_telegram(self, request, queryset):
+        """5.3: only active ads are posted (others are recorded as skipped `not_active`)."""
+        from collections import Counter
+
+        from telegram_bot.channel import request_publish
+
+        results = Counter()
+        for listing in queryset:
+            post = request_publish(listing)
+            if post is None:
+                results['c2c_disabled'] += 1
+                continue
+            results[f'{post.status}' + (f' ({post.reason})' if post.reason else '')] += 1
+        summary = ', '.join(f'{k}: {v}' for k, v in sorted(results.items()))
+        self.message_user(request, f'Публікація в Telegram: {summary}', messages.INFO)
 
     fieldsets = (
         ('Оголошення', {
@@ -194,6 +306,15 @@ class LocalListingAdmin(admin.ModelAdmin):
                 'status', 'rejection_reason',
                 'moderated_by', 'moderated_at',
             ),
+            'description': 'Статус змінюється лише діями «Схвалити» / «Відхилити» (і блокуванням модератора).',
+        }),
+        ('Блокування', {
+            'fields': ('blocked_reason', 'blocked_at', 'blocked_source', 'status_before_block'),
+            'classes': ('collapse',),
+        }),
+        ('Продано', {
+            'fields': ('sold_at', 'sold_channel', 'sold_where'),
+            'classes': ('collapse',),
         }),
         ('Антиспам', {
             'fields': ('has_contact_in_text',),
@@ -204,7 +325,8 @@ class LocalListingAdmin(admin.ModelAdmin):
             'classes': ('collapse',),
         }),
         ('Термін дії і просування', {
-            'fields': ('expires_at', 'expiry_warned', 'promoted_until', 'bumped_at'),
+            'fields': ('expires_at', 'expiry_warned', 'expiry_final_warned', 'free_renewals_used',
+                       'promoted_until', 'bumped_at'),
             'classes': ('collapse',),
         }),
         ('Дати', {
@@ -236,6 +358,10 @@ class LocalListingAdmin(admin.ModelAdmin):
 
     def get_readonly_fields(self, request, obj=None):
         fields = list(super().get_readonly_fields(request, obj))
+        # 05-Q14: статус существующего объявления формой не меняется (иначе обход approve/reject и аудита);
+        # при создании (засев staff) выбор статуса остаётся.
+        if obj is not None and 'status' not in fields:
+            fields.append('status')
         if not request.user.is_superuser:
             fields += [f for f in self._MODERATOR_READONLY if f not in fields]
         if self._can_see_attribution(request):
@@ -248,14 +374,6 @@ class LocalListingAdmin(admin.ModelAdmin):
 
 
 # ─── Черга модерації (тільки pending) ────────────────────────────────────────
-
-class PendingLocalListingProxy(LocalListing):
-    """Проксі-модель для окремої секції «На модерації» в Django Admin."""
-    class Meta:
-        proxy = True
-        verbose_name = 'Оголошення на модерації'
-        verbose_name_plural = 'Черга модерації'
-
 
 @admin.register(PendingLocalListingProxy)
 class ModerationQueueAdmin(admin.ModelAdmin):

@@ -72,7 +72,7 @@ export default function MessagesPage() {
   }, []);
 
   useEffect(() => {
-    if (user) loadConversations();
+    if (user) void loadConversations();
   }, [user, loadConversations]);
 
   const loadMoreConversations = async () => {
@@ -125,7 +125,7 @@ export default function MessagesPage() {
   useEffect(() => {
     const convId = searchParams.get('conv');
     if (convId && user) {
-      openConversation(Number(convId));
+      void openConversation(Number(convId));
     }
   }, [searchParams, user, openConversation]);
 

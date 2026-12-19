@@ -8,7 +8,17 @@ from rest_framework.test import APIClient
 from local_listings.models import City, LocalListing, Region
 from messaging.models import Conversation, Message
 from messaging.services import get_or_create_conversation, unread_count_for_user
-from tests.factories import make_dealer, make_listing, make_local_listing, make_user, make_vehicle
+from tests.factories import (
+    make_admin_role,
+    make_broker,
+    make_dealer,
+    make_listing,
+    make_local_listing,
+    make_moderator,
+    make_staff,
+    make_user,
+    make_vehicle,
+)
 
 
 class SetupMixin(TestCase):
@@ -450,7 +460,6 @@ class TestClosedAndReadMarks47(SetupMixin):
         self.assertIn('Діалог закрито', r.data['detail'])
 
     def test_broker_opening_import_dialog_does_not_mark_read(self):
-        from tests.factories import make_broker
         vehicle = make_vehicle()
         lot = make_listing(vehicle, make_dealer())
         broker1 = make_broker()
@@ -469,7 +478,6 @@ class TestReviewFixes47(SetupMixin):
     """Ревью 4.7: входящие для брокеров (E3), закрытые диалоги (E5), notify удалённому."""
 
     def _import_dialog(self):
-        from tests.factories import make_broker
         lot = make_listing(make_vehicle(), make_dealer())
         self.broker1, self.broker2 = make_broker(), make_broker()
         conv = Conversation.objects.create(initiator=self.buyer, imported_listing=lot)
@@ -488,7 +496,6 @@ class TestReviewFixes47(SetupMixin):
 
     def test_broker_unread_ignores_colleague_messages(self):
         conv, _ = self._import_dialog()
-        from tests.factories import make_broker
         broker3 = make_broker()
         self.auth(broker3)
         item = next(c for c in self.client.get('/api/v1/messages/conversations/').data['results'] if c['id'] == conv.pk)
@@ -533,3 +540,61 @@ class TestReviewFixes47(SetupMixin):
         self.assertEqual(self.client.get(f'/api/v1/messages/conversations/{conv.pk}/?before=²').status_code, 400)
         self.assertEqual(
             self.client.get(f'/api/v1/messages/conversations/{conv.pk}/?before={"9" * 30}').status_code, 400)
+
+
+class TestImportDialogAccess(SetupMixin):
+    """E12: an import dialog is open to its buyer, brokers and admins; to anyone else it does not exist."""
+
+    def setUp(self):
+        super().setUp()
+        self.lot_owner = make_dealer()
+        lot = make_listing(make_vehicle(), self.lot_owner)
+        self.participant_broker = make_broker()
+        self.conv = Conversation.objects.create(initiator=self.buyer, imported_listing=lot)
+        self.conv.participants.set([self.buyer, self.participant_broker])
+        self.message = Message.objects.create(conversation=self.conv, sender=self.buyer, text='Таємне питання')
+        self.url = f'/api/v1/messages/conversations/{self.conv.pk}/'
+        self.list_url = '/api/v1/messages/conversations/'
+
+    def _listed(self):
+        return [row['id'] for row in self.client.get(self.list_url).json()['results']]
+
+    def test_anonymous_gets_401(self):
+        for method in ('get', 'post'):
+            with self.subTest(method):
+                self.assertEqual(getattr(self.client, method)(self.url, {'text': 'x'}).status_code, 401)
+        self.assertEqual(self.client.get(self.list_url).status_code, 401)
+
+    def test_outsiders_get_404_and_change_nothing(self):
+        outsiders = {
+            'buyer': make_user(), 'lot owner': self.lot_owner, 'dealer': make_dealer(),
+            'moderator': make_moderator(), 'staff without role': make_staff(),
+        }
+        for name, user in outsiders.items():
+            with self.subTest(name):
+                self.auth(user)
+                self.assertEqual(self.client.get(self.url).status_code, 404)
+                self.assertEqual(self.client.post(self.url, {'text': 'Я тут'}, format='json').status_code, 404)
+                self.assertEqual(self._listed(), [])
+                self.assertEqual(unread_count_for_user(user), 0)
+        self.assertEqual(self.conv.messages.count(), 1)
+        self.message.refresh_from_db()
+        self.assertIsNone(self.message.read_at)
+
+    def test_buyer_brokers_and_admin_read_and_reply(self):
+        insiders = {
+            'buyer': self.buyer, 'participant broker': self.participant_broker, 'other broker': make_broker(),
+            'admin': make_admin_role(),
+        }
+        for name, user in insiders.items():
+            with self.subTest(name):
+                self.auth(user)
+                self.assertEqual(self._listed(), [self.conv.pk])
+                self.assertContains(self.client.get(self.url), 'Таємне питання')
+                self.assertEqual(self.client.post(self.url, {'text': 'Відповідь'}, format='json').status_code, 201)
+
+    def test_broker_role_gives_no_access_to_private_seller_dialog(self):
+        private, _, _ = get_or_create_conversation(self.buyer, 'local', self.listing.pk, 'Привіт!')
+        self.auth(self.participant_broker)
+        self.assertEqual(self.client.get(f'/api/v1/messages/conversations/{private.pk}/').status_code, 404)
+        self.assertEqual(self._listed(), [self.conv.pk])

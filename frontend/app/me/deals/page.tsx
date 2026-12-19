@@ -162,6 +162,7 @@ export default function MyDealsPage() {
       refresh();
     } catch (e) {
       setError(getErrorMessage(e));
+      refresh(); // the deal may have been cancelled or sold meanwhile: show the actual state
     }
   };
 
@@ -172,6 +173,7 @@ export default function MyDealsPage() {
       refresh();
     } catch (e) {
       setError(getErrorMessage(e));
+      refresh();
     }
   };
 

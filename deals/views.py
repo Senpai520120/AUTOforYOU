@@ -39,8 +39,7 @@ class DealListCreateView(APIView):
     def post(self, request):
         sr = ProposeDealSerializer(data=request.data)
         sr.is_valid(raise_exception=True)
-        listing_id = request.data.get('listing_id')
-        listing = get_object_or_404(LocalListing, pk=listing_id)
+        listing = get_object_or_404(LocalListing, pk=sr.validated_data['listing_id'], owner=request.user)  # foreign = nonexistent: 404
         try:
             deal = propose_deal(listing, request.user, sr.validated_data['buyer_id'])
         except ValueError as e:

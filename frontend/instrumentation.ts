@@ -4,7 +4,7 @@
  */
 import type { Instrumentation } from 'next';
 import { buildReport } from './lib/reportError';
-import { INTERNAL_API_URL } from './lib/config.server';
+import { INTERNAL_API_URL, internalHeaders } from './lib/config.server';
 
 export const onRequestError: Instrumentation.onRequestError = async (err, request) => {
   const api = INTERNAL_API_URL;
@@ -13,7 +13,7 @@ export const onRequestError: Instrumentation.onRequestError = async (err, reques
     await fetch(`${api}/api/v1/monitoring/client-errors/`, {
       method: 'POST',
       body: JSON.stringify(buildReport(error, request.path, 'frontend-ssr')),
-      headers: { 'Content-Type': 'application/json' },
+      headers: internalHeaders({ 'Content-Type': 'application/json' }),
       signal: AbortSignal.timeout(3000),
     });
   } catch {

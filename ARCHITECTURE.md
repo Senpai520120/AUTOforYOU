@@ -391,9 +391,12 @@ region, city, mileage_max, search (make/model/description), ordering (-created_a
 - **Уведомления** (`integrations.tasks.send_notification`): отправляет привязанному пользователю
   через `Bot.send_message`; не привязан / нет токена → no-op.
   Триггеры: смена статуса Shipment, одобрение/отклонение заявки дилера.
-- **Автопостинг** (`telegram_bot.tasks.post_listing_to_channel`): новый retail-листинг → пост в
-  `TELEGRAM_CHANNEL_ID`; `is_express_buyout` → `TELEGRAM_B2B_CHANNEL_ID` (или основной).
-  Throttling обязателен: пауза 3 с между постами, ретрай на `TelegramRetryAfter`.
+- **Публикация в канал** (задача 5.2, `telegram_bot/channel.py` + `tasks.publish_to_channel`): только
+  по действию в админке (право `telegram_bot.publish_channelpost`) или автопостом по флагу
+  `ChannelPublishingSettings.autopost_listings` (по умолчанию выключен, импорт не публикуется).
+  Retail → `TELEGRAM_CHANNEL_ID`; wholesale со срочным выкупом и срочный выкуп → **только**
+  `TELEGRAM_B2B_CHANNEL_ID` (пусто — пропуск, в публичный канал никогда). Каждая публикация — `ChannelPost`
+  с `message_id`; ограничение скорости — Celery `rate_limit` (`TELEGRAM_CHANNEL_RATE_LIMIT`, на воркер).
 - **Webhook**: `POST /api/v1/telegram/webhook/` проверяет `X-Telegram-Bot-Api-Secret-Token`.
 - **Docker-compose**: отдельный контейнер `bot:` (промт 15, docker-compose).
 - **Env**: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_CHANNEL_ID`,
