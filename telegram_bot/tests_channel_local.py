@@ -1,4 +1,5 @@
-"""Task 5.3: C2C ads (LocalListing) in the Telegram channel: approval autopost, public data only, channels."""
+"""Tasks 5.3/5.3b: C2C ads (LocalListing) in the Telegram channel: approval autopost, public data only,
+channels, the post following the ad status (sold, hidden, expired, blocked, deleted, back to active)."""
 
 from unittest import mock
 
@@ -134,15 +135,16 @@ class ApprovalAutopostTests(LocalChannelTestCase):
         ad.refresh_from_db()
         self.assertEqual(ad.status, Status.ACTIVE)
 
-    def test_second_approval_does_not_duplicate(self):
+    def test_reapproval_replaces_post_without_duplicate(self):
         self.autopost()
         ad = self.ad()
         provider = self.approve(ad)
-        ad.status = Status.PENDING  # remoderation; the post lifecycle (removal) is 5.3b
-        ad.save(update_fields=["status"])
+        with mock.patch(GET_PROVIDER, return_value=provider), self.captureOnCommitCallbacks(execute=True):
+            ad.status = Status.PENDING  # remoderation removes the post (5.3b)
+            ad.save(update_fields=["status"])
         self.approve(ad, provider)
         self.assertEqual(ChannelPost.objects.filter(local_listing=ad).count(), 1)
-        self.assertEqual(len(provider.calls), 1)
+        self.assertEqual([c[0] for c in provider.calls], ["message", "delete", "message"])
 
 
 class C2CFlagTests(LocalChannelTestCase):
@@ -230,9 +232,14 @@ class ChannelChoiceTests(LocalChannelTestCase):
         ad = self.ad(status=Status.ACTIVE)
         with mock.patch(TASK_DELAY), self.captureOnCommitCallbacks(execute=True):
             post = channel.request_publish(ad)
-        ad.delete()
-        result = publish_to_channel.apply(args=[post.pk]).get()
-        self.assertEqual(result, {"status": S.SKIPPED, "reason": channel.REASON_OBJECT_DELETED})
+        ad.delete()  # 5.3b: pre_delete cancels the queued post
+        provider = FakeProvider()
+        with mock.patch(GET_PROVIDER, return_value=provider):
+            result = publish_to_channel.apply(args=[post.pk]).get()
+        self.assertEqual(result["status"], "noop")
+        self.assertEqual(provider.calls, [])
+        post.refresh_from_db()
+        self.assertEqual((post.status, post.reason), (S.SKIPPED, channel.REASON_OBJECT_DELETED))
 
     def test_contact_in_make_or_model_is_never_published(self):
         for kw in ({'model': 'Octavia 067 123 45 67'}, {'make': 'Skoda @seller_nick'},
@@ -400,3 +407,295 @@ class AdminActionTests(LocalChannelTestCase):
         with mock.patch.object(channel, 'MAX_PHOTO_BYTES', 1):
             _, provider = self.publish(ad)
         self.assertEqual([c[0] for c in provider.calls], ['message'])
+
+
+class LocalLifecycleTestCase(LocalChannelTestCase):
+    """5.3b: a posted C2C ad follows its status (sold, hidden, expired, blocked, ...)."""
+
+    def posted(self, **kw):
+        ad = self.ad(status=Status.ACTIVE, **kw)
+        post, _ = self.publish(ad)
+        self.assertEqual((post.status, post.chat_id, post.message_id), (S.POSTED, PUBLIC, 22))
+        return ad, post
+
+    def run_tasks(self, action, provider=None):
+        """Run `action()` and the tasks it queues after commit, with a fake provider."""
+        provider = provider or FakeProvider()
+        with mock.patch(GET_PROVIDER, return_value=provider), self.captureOnCommitCallbacks(execute=True):
+            action()
+        return provider
+
+    def save_status(self, ad, status):
+        return lambda: (setattr(ad, "status", status), ad.save())
+
+    def assert_deleted(self, post, provider, reason):
+        self.assertEqual(provider.calls, [("delete", PUBLIC, 22)])
+        post.refresh_from_db()
+        self.assertEqual((post.status, post.reason), (S.DELETED, reason))
+
+
+class LocalSoldTests(LocalLifecycleTestCase):
+    def test_sold_marks_post(self):
+        from local_listings.services import mark_sold
+
+        ad, post = self.posted()
+        provider = self.run_tasks(lambda: mark_sold(ad).save())
+        self.assertEqual(len(provider.calls), 1)
+        kind, chat_id, message_id, text, buttons = provider.calls[0]
+        self.assertEqual((kind, chat_id, message_id), ("edit", PUBLIC, 22))
+        self.assertTrue(text.startswith("❌ <b>ПРОДАНО</b>"))
+        self.assertNotIn(PHONE, text)
+        self.assertNotIn("Тарас", text)
+        self.assertEqual(buttons[0]["url"].rsplit("/", 1)[-1], str(ad.pk))
+        post.refresh_from_db()
+        self.assertEqual((post.status, post.message_id), (S.POSTED, 22))
+
+    def test_sold_with_on_sold_delete_deletes_post(self):
+        ChannelPublishingSettings.objects.update_or_create(pk=1, defaults={"on_sold": "delete"})
+        ad, post = self.posted()
+        provider = self.run_tasks(self.save_status(ad, Status.SOLD))
+        self.assert_deleted(post, provider, channel.REASON_SOLD)
+
+    def test_price_change_edits_post(self):
+        from decimal import Decimal
+
+        ad, post = self.posted(price=Decimal("10000"))
+        old_text = channel.post_text(ad)[0]
+        ad.price = Decimal("9500")
+        provider = self.run_tasks(lambda: ad.save(update_fields=["price"]))
+        self.assertEqual([c[:3] for c in provider.calls], [("edit", PUBLIC, 22)])
+        self.assertEqual(provider.calls[0][3], channel.post_text(ad)[0])
+        self.assertNotEqual(provider.calls[0][3], old_text)
+
+    def test_antispam_flag_on_active_ad_deletes_post(self):
+        ad, post = self.posted()
+        ad.has_contact_in_text = True
+        provider = self.run_tasks(lambda: ad.save(update_fields=["has_contact_in_text"]))
+        self.assert_deleted(post, provider, channel.REASON_CHANNEL_CHANGED)
+
+    def test_channel_failure_does_not_break_block(self):
+        from local_listings.models import BlockedSource
+        from local_listings.services import block_listing
+
+        ad, post = self.posted()
+        with (
+            mock.patch("telegram_bot.channel.request_delete", side_effect=RuntimeError("boom")),
+            self.assertLogs("telegram_bot.channel", "ERROR"),
+        ):
+            block_listing(ad, make_staff(superuser=True), "Шахрайство", BlockedSource.REPORT)
+        ad.refresh_from_db()
+        self.assertEqual(ad.status, Status.BLOCKED)
+
+    def test_broker_failure_does_not_stop_other_commit_callbacks(self):
+        from local_listings.services import soft_delete_listing
+
+        ad, _ = self.posted()
+        after = mock.Mock()
+        with (
+            mock.patch("telegram_bot.tasks.delete_channel_post.delay", side_effect=OSError("broker down")),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            soft_delete_listing(ad)
+            from django.db import transaction
+            transaction.on_commit(after)
+        after.assert_called_once()
+
+    def test_unrelated_save_touches_nothing(self):
+        ad, post = self.posted()
+        ad.expiry_warned = True
+        provider = self.run_tasks(lambda: ad.save(update_fields=["expiry_warned"]))
+        self.assertEqual(provider.calls, [])
+
+
+class LocalRemovalTests(LocalLifecycleTestCase):
+    def test_moving_out_of_active_deletes_post(self):
+        from local_listings import services
+        from local_listings.models import BlockedSource
+
+        staff = make_staff(superuser=True)
+        moves = {
+            Status.HIDDEN: lambda ad: self.save_status(ad, Status.HIDDEN)(),
+            Status.REJECTED: lambda ad: services.reject_listing(ad, self.moderator, reason="Фото не того авто"),
+            Status.PENDING: lambda ad: services.send_back_to_moderation(ad),
+            Status.BLOCKED: lambda ad: services.block_listing(ad, staff, "Шахрайство", BlockedSource.REPORT),
+            Status.DELETED: lambda ad: services.soft_delete_listing(ad),
+        }
+        for status, move in moves.items():
+            with self.subTest(status=status):
+                ad, post = self.posted()
+                provider = self.run_tasks(lambda: move(ad))
+                ad.refresh_from_db()
+                self.assertEqual(ad.status, status)
+                self.assert_deleted(post, provider, f"status:{status}")
+
+    def test_expiry_task_deletes_post(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from local_listings.tasks import expire_listings
+
+        ad, post = self.posted()
+        LocalListing.objects.filter(pk=ad.pk).update(expires_at=timezone.now() - timedelta(minutes=1))
+        provider = self.run_tasks(expire_listings)
+        ad.refresh_from_db()
+        self.assertEqual(ad.status, Status.EXPIRED)
+        self.assert_deleted(post, provider, f"status:{Status.EXPIRED}")
+
+    def test_user_ban_deletes_posts(self):
+        from users.services import block_user
+
+        ad, post = self.posted()
+        provider = self.run_tasks(lambda: block_user(self.owner, make_staff(superuser=True), "Спам"))
+        ad.refresh_from_db()
+        self.assertEqual(ad.status, Status.BLOCKED)
+        self.assert_deleted(post, provider, f"status:{Status.BLOCKED}")
+
+    def test_account_deletion_request_deletes_posts(self):
+        from users.services import schedule_account_deletion
+
+        ad, post = self.posted()
+        provider = self.run_tasks(lambda: schedule_account_deletion(self.owner))
+        ad.refresh_from_db()
+        self.assertEqual(ad.status, Status.HIDDEN)
+        self.assert_deleted(post, provider, f"status:{Status.HIDDEN}")
+
+    def test_anonymization_deletes_sold_post(self):
+        from local_listings.services import mark_sold
+        from users.services import anonymize_user
+
+        ad, post = self.posted()
+        self.run_tasks(lambda: mark_sold(ad).save())  # sold ad keeps its post with the mark
+        provider = self.run_tasks(lambda: anonymize_user(self.owner))
+        ad.refresh_from_db()
+        self.assertEqual(ad.status, Status.HIDDEN)
+        self.assert_deleted(post, provider, f"status:{Status.HIDDEN}")
+
+    def test_row_deletion_deletes_post(self):
+        ad, post = self.posted()
+        provider = self.run_tasks(ad.delete)
+        self.assert_deleted(post, provider, channel.REASON_OBJECT_DELETED)
+
+    def test_c2c_disabled_calls_no_bot_api(self):
+        from local_listings.services import mark_sold
+
+        for move in ("hide", "sold", "delete"):
+            with self.subTest(move=move):
+                ad, post = self.posted()
+                actions = {"hide": self.save_status(ad, Status.HIDDEN), "sold": lambda: mark_sold(ad).save(),
+                           "delete": ad.delete}
+                with override_settings(C2C_ENABLED=False):
+                    provider = self.run_tasks(actions[move])
+                self.assertEqual(provider.calls, [])
+                post.refresh_from_db()
+                self.assertEqual((post.status, post.message_id), (S.POSTED, 22))
+
+
+class LocalReturnTests(LocalLifecycleTestCase):
+    def assert_reposted(self, ad, provider):
+        self.assertEqual([c[0] for c in provider.calls], ["message"])
+        post = ChannelPost.objects.get(local_listing=ad)  # one row: unique (ad, chat)
+        self.assertEqual((post.status, post.chat_id, post.message_id), (S.POSTED, PUBLIC, 22))
+
+    def removed(self, status):
+        self.autopost()
+        ad, _ = self.posted()
+        self.run_tasks(self.save_status(ad, status))
+        self.assertEqual(ChannelPost.objects.get(local_listing=ad).status, S.DELETED)
+        return ad
+
+    def test_free_renewal_of_expired_ad_posts_again(self):
+        from local_listings.services import renew_listing_free
+
+        ad = self.removed(Status.EXPIRED)
+        provider = self.run_tasks(lambda: renew_listing_free(ad))
+        self.assert_reposted(ad, provider)
+
+    def test_owner_unhides_ad_posts_again(self):
+        ad = self.removed(Status.HIDDEN)
+        provider = self.run_tasks(self.save_status(ad, Status.ACTIVE))
+        self.assert_reposted(ad, provider)
+
+    def test_moderator_unblock_posts_again(self):
+        from django.utils import timezone
+
+        from local_listings.models import BlockedSource
+        from local_listings.services import block_listing, unblock_listing
+
+        self.autopost()
+        ad, _ = self.posted(moderated_at=timezone.now())  # approved content may return to the catalog
+        staff = make_staff(superuser=True)
+        self.run_tasks(lambda: block_listing(ad, staff, "Перевірка", BlockedSource.MODERATOR))
+        provider = self.run_tasks(lambda: unblock_listing(ad, staff))
+        ad.refresh_from_db()
+        self.assertEqual(ad.status, Status.ACTIVE)
+        self.assert_reposted(ad, provider)
+
+    def test_return_without_autopost_posts_nothing(self):
+        ad = self.removed(Status.HIDDEN)
+        self.autopost(False)
+        provider = self.run_tasks(self.save_status(ad, Status.ACTIVE))
+        self.assertEqual(provider.calls, [])
+
+    def test_return_of_banned_owner_posts_nothing(self):
+        ad = self.removed(Status.HIDDEN)
+        self.owner.is_banned = True
+        self.owner.save(update_fields=["is_banned"])
+        provider = self.run_tasks(self.save_status(ad, Status.ACTIVE))
+        self.assertEqual(provider.calls, [])
+
+    def test_same_status_from_bulk_path_touches_nothing(self):
+        self.autopost()
+        ad, post = self.posted()
+        provider = self.run_tasks(lambda: channel.on_local_listings_bulk_status([ad], Status.ACTIVE))
+        self.assertEqual(provider.calls, [])
+        post.refresh_from_db()
+        self.assertEqual((post.status, post.message_id), (S.POSTED, 22))
+
+    def test_return_before_delete_task_ran_replaces_post(self):
+        self.autopost()
+        ad, post = self.posted()
+        provider = FakeProvider()
+        with mock.patch(GET_PROVIDER, return_value=provider), self.captureOnCommitCallbacks(execute=True):
+            ad.status = Status.HIDDEN
+            ad.save()
+            ad.status = Status.ACTIVE
+            ad.save()
+        # Both the hide and the forced republish delete the old message (a repeat gets MESSAGE_NOT_FOUND).
+        self.assertEqual({c for c in provider.calls if c[0] == "delete"}, {("delete", PUBLIC, 22)})
+        self.assertEqual([c[0] for c in provider.calls if c[0] != "delete"], ["message"])
+        post.refresh_from_db()
+        self.assertEqual((post.status, post.message_id), (S.POSTED, 22))
+
+
+class LocalAdminLifecycleTests(LocalLifecycleTestCase):
+    URL = "/admin/local_listings/locallisting/"
+
+    def act(self, user, action, ad):
+        self.client.force_login(user)
+        return self.run_tasks(lambda: self.client.post(self.URL, {"action": action, "_selected_action": [ad.pk]}))
+
+    def test_admin_removes_post(self):
+        ad, post = self.posted()
+        provider = self.act(make_staff(superuser=True), "remove_from_telegram", ad)
+        self.assert_deleted(post, provider, channel.REASON_REMOVED_BY_ADMIN)
+
+    def test_admin_republishes_post(self):
+        ad, post = self.posted()
+        provider = self.act(make_staff(superuser=True), "republish_to_telegram", ad)
+        self.assertEqual(sorted(c[0] for c in provider.calls), ["delete", "message"])
+        post.refresh_from_db()
+        self.assertEqual((post.status, post.message_id), (S.POSTED, 22))
+        self.assertEqual(ChannelPost.objects.filter(local_listing=ad).count(), 1)
+
+    def test_moderator_has_no_channel_actions(self):
+        ad, post = self.posted()
+        for action in ("remove_from_telegram", "republish_to_telegram"):
+            with self.subTest(action=action):
+                provider = self.act(self.moderator, action, ad)
+                self.assertEqual(provider.calls, [])
+        page = self.client.get(self.URL)
+        self.assertNotContains(page, "remove_from_telegram")
+        self.assertNotContains(page, "republish_to_telegram")
+        post.refresh_from_db()
+        self.assertEqual(post.status, S.POSTED)

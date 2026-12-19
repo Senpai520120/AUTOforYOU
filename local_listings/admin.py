@@ -257,7 +257,8 @@ class LocalListingAdmin(admin.ModelAdmin):
     raw_id_fields = ['owner', 'moderated_by']
     # 8.2: десятки тысяч пунктов - поиск вместо списка
     autocomplete_fields = ['region', 'city']
-    actions = [approve_listings, reject_with_reason, 'publish_to_telegram']
+    actions = [approve_listings, reject_with_reason, 'publish_to_telegram', 'republish_to_telegram',
+               'remove_from_telegram']
 
     def get_queryset(self, request):
         from django.db.models import OuterRef, Subquery
@@ -278,13 +279,28 @@ class LocalListingAdmin(admin.ModelAdmin):
     @admin.action(description='Опублікувати в Telegram-канал', permissions=['publish'])
     def publish_to_telegram(self, request, queryset):
         """5.3: only active ads are posted (others are recorded as skipped `not_active`)."""
+        self._publish(request, queryset, force=False)
+
+    @admin.action(description='Опублікувати в Telegram повторно', permissions=['publish'])
+    def republish_to_telegram(self, request, queryset):
+        """5.3b: the old post is deleted from the channel and the ad is published anew (active ads only)."""
+        self._publish(request, queryset, force=True)
+
+    @admin.action(description='Видалити з Telegram-каналу', permissions=['publish'])
+    def remove_from_telegram(self, request, queryset):
+        from telegram_bot.channel import REASON_REMOVED_BY_ADMIN, request_delete
+
+        count = sum(len(request_delete(listing, REASON_REMOVED_BY_ADMIN)) for listing in queryset)
+        self.message_user(request, f'Видалення з Telegram: постів у черзі {count}', messages.INFO)
+
+    def _publish(self, request, queryset, force):
         from collections import Counter
 
         from telegram_bot.channel import request_publish
 
         results = Counter()
         for listing in queryset:
-            post = request_publish(listing)
+            post = request_publish(listing, force=force)
             if post is None:
                 results['c2c_disabled'] += 1
                 continue
