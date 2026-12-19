@@ -36,7 +36,7 @@ export default function LocalListingCard({ listing, priority = false }: { listin
 
   return (
     <article className="h-full">
-      <Card className={`group h-full gap-0 overflow-hidden py-0 transition-shadow hover:shadow-md ${isTop ? 'border-accent ring-1 ring-accent' : ''}`}>
+      <Card className={`group h-full gap-0 overflow-hidden py-0 shadow-none transition-colors hover:border-foreground/40 ${isTop ? 'border-foreground/40' : ''}`}>
         <Link href={`/local/${listing.id}`} className="relative block aspect-[4/3] bg-muted">
           <Image
             src={imgSrc}
@@ -49,34 +49,34 @@ export default function LocalListingCard({ listing, priority = false }: { listin
             onError={() => setFailedSrc(original)}
           />
           {isTop && (
-            <span className="absolute top-2 left-2 rounded-full bg-accent px-2.5 py-0.5 text-xs font-bold text-accent-foreground shadow">
+            <span className="absolute top-2 left-2 rounded-sm bg-accent px-2 py-0.5 text-xs font-medium text-accent-foreground">
               ТОП
             </span>
           )}
         </Link>
-        <div className="flex flex-1 flex-col p-4">
+        <div className="flex flex-1 flex-col p-4 pt-3">
           {(listing.source_channel || listing.seller_type === 'dealer') && (
             <div className="mb-2 flex flex-wrap items-center gap-1.5">
               <ChannelBadge channel={listing.source_channel} />
               {listing.seller_type === 'dealer' && (
-                <span data-testid="verified-dealer" className="inline-block rounded-full bg-link/10 px-2 py-0.5 text-xs font-semibold text-link">
+                <span data-testid="verified-dealer" className="inline-block rounded-sm bg-link/10 px-1.5 py-0.5 text-xs font-medium text-link">
                   ✓ {VERIFIED_DEALER_LABEL}
                 </span>
               )}
             </div>
           )}
           <Link href={`/local/${listing.id}`} className="hover:text-link">
-            <h2 className="text-base font-semibold leading-snug text-foreground">
+            <h2 className="text-base font-medium leading-snug text-foreground">
               {listing.make} {listing.model} {listing.year}
             </h2>
           </Link>
           <div className="mt-2 flex items-baseline gap-x-2 flex-wrap">
-            <span className="text-xl font-bold text-foreground">
+            <span className="text-2xl font-medium tabular-nums text-foreground">
               {price} {listing.currency}
             </span>
             {/* 10.24: орієнтир у $ за курсом на момент збереження; для USD не дублюємо. */}
             {listing.currency !== 'USD' && listing.price_usd && (
-              <span data-testid="price-usd" className="text-xs font-normal text-muted-foreground">
+              <span data-testid="price-usd" className="text-sm tabular-nums text-muted-foreground">
                 ≈ {formatUsd(listing.price_usd, 0)}
               </span>
             )}
@@ -84,7 +84,7 @@ export default function LocalListingCard({ listing, priority = false }: { listin
               <span className="text-xs font-normal text-muted-foreground">торг</span>
             )}
           </div>
-          <ul className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm tabular-nums text-muted-foreground">
             {meta.map(({ key, Icon, text }) => (
               <li key={key} className="inline-flex items-center gap-1">
                 <Icon className="size-4 shrink-0" strokeWidth={ICON_STROKE} aria-hidden="true" />

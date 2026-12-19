@@ -38,10 +38,10 @@ test.describe('Головна сторінка @smoke', () => {
     const section = page.getByRole('region', { name: 'Два напрямки' });
     await expect(section).toBeVisible();
 
-    // Каталог лотів заморожено (2.8): картка імпорту веде в калькулятор.
+    // Calculator CTAs live in the hero and the header; the import card leads to the models (or the process page).
     await expect(section.getByRole('link', { name: /Імпорт з аукціонів США/ })).toHaveAttribute(
       'href',
-      '/calculator',
+      /^\/(prigon|how-it-works)$/,
     );
     await expect(section.getByRole('link', { name: /Каталог Україна/ })).toHaveAttribute('href', '/ua');
   });
@@ -56,7 +56,7 @@ test.describe('Головна сторінка @smoke', () => {
     await expect(steps.nth(3)).toContainText('Розмитнення');
   });
 
-  test('блок вартості перелічує статті і веде в калькулятор', async ({ page }) => {
+  test('блок вартості перелічує статті без зайвої кнопки калькулятора', async ({ page }) => {
     const section = page.getByRole('region', { name: 'Що входить у розрахунок' });
     await expect(section).toBeVisible();
 
@@ -66,8 +66,9 @@ test.describe('Головна сторінка @smoke', () => {
     await expect(section).not.toContainText('20%');
     await expect(section).toContainText('Пенсійний збір');
 
-    await section.getByRole('link', { name: 'Відкрити калькулятор' }).click();
-    await expect(page).toHaveURL(/\/calculator$/);
+    // One primary action per screen: the calculator button is in the hero, not repeated here.
+    await expect(section.getByRole('link')).toHaveCount(0);
+    await expect(page.getByRole('main').getByRole('link', { name: 'Порахувати вартість' })).toHaveCount(1);
   });
 
   test('футер описує обидва напрямки, а не тільки США', async ({ page }) => {
