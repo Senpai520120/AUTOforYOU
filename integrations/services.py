@@ -2,10 +2,16 @@
 import logging
 
 import httpx
+from django.core.cache import cache
 
 from .base import MODE_DEMO, MODE_OFF
 from .models import VinReport
-from .providers import PROVIDER_ERROR_CODE, PROVIDER_ERROR_MESSAGE, NHTSAVinDecodeProvider
+from .providers import (
+    PROVIDER_ERROR_CODE,
+    PROVIDER_ERROR_MESSAGE,
+    NHTSARecallsProvider,
+    NHTSAVinDecodeProvider,
+)
 from .validators import VIN_ERROR_MESSAGE, is_valid_vin
 
 logger = logging.getLogger(__name__)
@@ -59,3 +65,43 @@ def decode_vin(vin: str) -> tuple[dict, int]:
             vin=vin, provider=NHTSA_CACHE_PROVIDER, defaults={'report_data': payload, 'demo': False},
         )
     return {**payload, 'cached': False}, HTTP_OK
+
+
+RECALLS_CACHE_TTL = 24 * 60 * 60  # recalls change rarely: one NHTSA call per model/year per day
+RECALLS_EMPTY = {'count': 0, 'results': []}
+
+
+def _recalls_cache_key(make: str, model: str, year: int) -> str:
+    import hashlib
+
+    raw = '|'.join((make.casefold(), model.casefold(), str(year)))
+    return 'nhtsa_recalls:' + hashlib.sha1(raw.encode('utf-8')).hexdigest()
+
+
+def get_recalls(make: str, model: str, year: int) -> dict:
+    """NHTSA recalls for make/model/year: `{'count', 'results'}`. Never raises on provider failure.
+
+    - mode off -> empty, no network; mode demo -> empty, no network, nothing cached;
+    - success is cached for 24h (key is normalized: case and extra spaces do not matter);
+    - network/HTTP/shape failure -> empty and NOT cached (next view retries).
+    """
+    make, model = ' '.join(make.split()), ' '.join(model.split())
+    provider = NHTSARecallsProvider()
+    mode = provider.resolution().mode
+    if mode == MODE_OFF:
+        return dict(RECALLS_EMPTY)
+    if mode == MODE_DEMO:
+        return provider.demo_data()
+
+    key = _recalls_cache_key(make, model, year)
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
+    try:
+        data = provider.call(provider.fetch, make, model, year)
+    except (httpx.HTTPError, ValueError):
+        return dict(RECALLS_EMPTY)
+    if data.get('error'):
+        return dict(RECALLS_EMPTY)
+    cache.set(key, data, RECALLS_CACHE_TTL)
+    return data

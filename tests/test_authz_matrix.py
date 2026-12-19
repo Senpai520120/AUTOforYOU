@@ -87,6 +87,7 @@ PUBLIC = {
     'vehicle-list': 'каталог',
     'vehicle-detail': 'каталог',
     'vin-decode': 'публичная расшифровка VIN',
+    'vehicle-recalls': 'публичные отзывные кампании NHTSA по марке/модели/году, без ПДн (9.61)',
     'pricing-calculate': 'калькулятор',
     'pricing-rates': 'ставки: ждёт задачу 2.6 - по Q8 суммы должны видеть только staff/broker (см. PricingRatesAwaiting26)',
     'listing-list': 'каталог',

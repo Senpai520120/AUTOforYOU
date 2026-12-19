@@ -139,6 +139,11 @@ def _frozen_status(key, title) -> ProviderStatus:
     )
 
 
+def _nhtsa_recalls():
+    return settings_status('nhtsa_recalls', 'Відкликання NHTSA', needs_credentials=False,
+                           checklist_anchor='2.5')
+
+
 def _vin_report():
     if not module_enabled('vin_reports'):
         return _frozen_status('vin_report', 'VIN-звіт (carVertical)')
@@ -216,6 +221,7 @@ def _cloudflare_analytics():
 def register_builtin_providers():
     register_provider('nbu', 'Курс НБУ', _nbu, (), '2.5')
     register_provider('vin_decode', 'VIN-декодер (NHTSA)', _vin_decode, (), '2.5')
+    register_provider('nhtsa_recalls', 'Відкликання NHTSA', _nhtsa_recalls, (), '2.5')
     register_provider('vin_report', 'VIN-звіт (carVertical)', _vin_report, ('CARVERTICAL_API_KEY',), '2.5')
     register_provider('opendatabot', 'Opendatabot (реєстри)', _opendatabot, ('OPENDATABOT_API_KEY',), '2.5')
     register_provider('lots', 'Джерело лотів (Apify / ручне введення)', _lots, ('APIFY_TOKEN',), '2.5')

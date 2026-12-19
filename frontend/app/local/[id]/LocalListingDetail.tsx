@@ -18,6 +18,7 @@ import ScamWarningBanner from '@/components/trust/ScamWarningBanner';
 import { PHONE_BLOCK_ID, usePhoneReveal } from '@/lib/usePhoneReveal';
 import { useC2C } from '@/components/c2c/C2CProvider';
 import ListingCheckTips from '@/components/local/ListingCheckTips';
+import RecallsBlock from '@/components/listings/RecallsBlock';
 import LocalListingCard from '@/components/local/LocalListingCard';
 import {
   CalendarDays, CarFront, ChevronRight, Cog, Fuel, Gauge, MapPin, Pencil, Phone, Settings2, ShieldCheck, Star,
@@ -290,6 +291,8 @@ export default function LocalListingDetail({ listing, similar = [] }: { listing:
       )}
 
       {isActive && <ListingCheckTips />}
+
+      {isActive && <RecallsBlock make={listing.make} model={listing.model} year={listing.year} />}
 
       {isSold && (
         <section className="mt-8" aria-labelledby="similar-heading">

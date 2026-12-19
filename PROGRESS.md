@@ -209,6 +209,15 @@
 - Нижняя панель карточки: «Подзвонити» у гостя ставит фокус на блок капчи. `/sellers/[id]` проверена: ПДн нет, 404 API; добавлена в axe (`a11y.spec.ts`).
 - Схема API: `site-settings` + `listing_moderation_hours` (`openapi.yaml` не регенерирован, нужен PostgreSQL). Playwright не запускался.
 
+## Задача 9.61 — отзывные кампании NHTSA на карточке авто (2026-12-19) ✓
+
+- Провайдер `NHTSARecallsProvider` (`integrations/providers.py`), режим `NHTSA_RECALLS_MODE` (auto/real/demo/off; demo пустой, фейковых кампаний нет), запрос через `httpx` `params=` (кодирование марки/модели), номер кампании в ссылке `nhtsa.gov/recalls?nhtsaId=` экранируется.
+- `integrations/services.get_recalls`: кэш 24 ч по (марка, модель, год) без регистра и лишних пробелов; сбой не кэшируется; не бросает исключений.
+- `GET /api/v1/vehicles/recalls/` (AllowAny, throttle `expensive`): нет/неверные параметры - 400, сбой NHTSA - 200 `{count: 0, results: []}`.
+- Фронт: `frontend/components/listings/RecallsBlock.tsx` (клиентский запрос, при пустом/ошибке блока нет) на `ListingDetail` и `LocalListingDetail` (только активные).
+- Тесты: `integrations/tests_recalls.py` (18), мутации (кэш, режим off, экранирование ссылки, формат даты) краснеют. `openapi.yaml` дополнен вручную (без PostgreSQL).
+- Не сделано: краш-тесты SafetyRatings (отдельная задача), Playwright-спека.
+
 ## Задача 10.24 — каталог /ua на мобильном (2026-11-20) ✓
 
 - `LocalListingFilters`: до 768 px свёрнут за кнопкой «Фільтри (N)» (`aria-expanded`), счётчик — `countActiveFilters` (`lib/local-filters.ts`, без `page`/`ordering`). Карточка: «≈ $N» по `price_usd` (`formatUsd`, не для USD). Пустой результат — `EmptyState` + «Скинути фільтри» (только при фильтрах) + «Порахувати пригон з США».
