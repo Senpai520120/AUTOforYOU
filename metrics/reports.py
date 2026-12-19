@@ -25,6 +25,14 @@ TOP_SOURCES = 5
 SOURCE_MAX_LEN = 40
 LONG_DIGITS_RE = re.compile(r'\d{7,}')
 HIDDEN_SOURCE = '(приховано)'
+HOME_CLICK_KEYS = (
+    (MetricKey.HOME_CTA_HERO, 'hero'),
+    (MetricKey.HOME_CTA_DIRECTIONS, 'напрямки'),
+    (MetricKey.HOME_CTA_MODELS, 'моделі'),
+    (MetricKey.HOME_CTA_COST, 'вартість'),
+    (MetricKey.HOME_CTA_STEPS, 'кроки'),
+    (MetricKey.TELEGRAM_CLICK, 'Telegram'),
+)
 EMAIL_SUBJECT = 'AUTOforYOU: воронка за період'
 
 
@@ -78,6 +86,8 @@ def collect_funnel(start: date, end: date) -> dict:
         'start': start,
         'end': end,
         'landing_visits': _metric_total(MetricKey.LANDING_VISIT, start, end),
+        'home_visits': _metric_total(MetricKey.HOME_VISIT, start, end),
+        'home_clicks': [(label, _metric_total(key, start, end)) for key, label in HOME_CLICK_KEYS],
         'calculator_visits': _metric_total(MetricKey.CALCULATOR_VISIT, start, end),
         'calculations': _metric_total(MetricKey.CALCULATION, start, end),
         'form_starts': _metric_total(MetricKey.LEAD_FORM_START, start, end),
@@ -121,6 +131,7 @@ def render_report(data: dict) -> str:
         f"Воронка AUTOforYOU, {data['start']:%d.%m.%Y} – {data['end']:%d.%m.%Y}",
         '',
         f"Візити лендингів: {data['landing_visits']}",
+        f"Візити головної: {data['home_visits']}",
         f"Візити калькулятора: {data['calculator_visits']}",
         f"Розрахунки: {data['calculations']}",
         f"Початок заповнення форми: {data['form_starts']}",
@@ -133,12 +144,16 @@ def render_report(data: dict) -> str:
         '',
         'Конверсії:',
         f"візит → заявка: {_percent(data['leads'], visits)}",
+        f"головна: заявка / візит: {_percent(data['leads'], data['home_visits'])}",
         f"старт форми → заявка: {_percent(data['leads'], data['form_starts'])}",
         f"розрахунок → заявка: {_percent(data['leads'], data['calculations'])}",
         f"заявка → гаряча: {_percent(data['hot'], data['leads'])}",
         f"гаряча → депозит: {_percent(data['deposits'], data['hot'])}",
         f"депозит → викуп: {_percent(data['bought'], data['deposits'])}",
         f"не додзвонились: {_percent(data['no_answer'], data['leads'])}",
+        '',
+        'Кліки на головній:',
+        *[f'{label}: {count}' for label, count in data['home_clicks']],
         '',
         f"Медіана першої відповіді: {_duration(data['median_response_seconds'])}",
         f"Недоставлені заявки: {data['undelivered']}",

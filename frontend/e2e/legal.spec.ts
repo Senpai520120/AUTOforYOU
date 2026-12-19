@@ -49,10 +49,8 @@ test.describe('Юридичні сторінки з реквізитами', () 
     await expect(requisites).toContainText('1234567890');
     await expect(requisites).toContainText('support@e2e.test');
     await expect(requisites).toContainText('+380500000000');
-    await expect(requisites.getByRole('link', { name: 'Telegram' })).toHaveAttribute(
-      'href',
-      'https://t.me/e2e_channel',
-    );
+    // 13.13: Telegram вынесен из реквизитов в отдельную колонку.
+    await expect(footer.getByTestId('footer-telegram-channel')).toHaveAttribute('href', 'https://t.me/e2e_channel');
     for (const href of ['/terms', '/rules', '/refund', '/privacy', '/cookies']) {
       await expect(footer.locator(`a[href="${href}"]`)).toHaveCount(1);
     }
@@ -64,4 +62,46 @@ test.describe('Юридичні сторінки з реквізитами', () 
   // (серверний fetch Next не перехоплюється page.route; адмін-API для налаштувань немає).
   // Порожній стан покриває Django-тест site_settings/tests.py і ручна перевірка.
   test.fixme('порожні налаштування: «Реквізити власника ще не заповнені адміністратором» і плашка «Шаблон» → 1.12 (потрібен e2e-перемикач налаштувань)', async () => {});
+});
+
+test.describe('Підвал колонками (13.13)', () => {
+  test('колонки: «Покупцям» з калькулятором, Telegram і реквізити в колонках, без порожніх рядків', async ({ page }) => {
+    await page.goto('/terms');
+    const footer = page.locator('footer');
+    await expect(footer.getByTestId('footer-col-buyers').getByRole('link', { name: 'Калькулятор', exact: true })).toHaveAttribute('href', '/calculator');
+    await expect(footer.getByTestId('footer-col-company').getByTestId('footer-requisites')).toBeVisible();
+    await expect(footer.getByTestId('footer-col-telegram')).toBeVisible();
+    // Нет пустых пунктов: каждая колонка с заголовком и каждая строка реквизитов с текстом.
+    for (const li of await footer.getByTestId('footer-requisites').getByRole('listitem').all()) {
+      expect((await li.innerText()).trim()).not.toBe('');
+    }
+    await expect(footer.locator('section:not(:has(a, li))')).toHaveCount(0);
+    // Юридические ссылки — нижней строкой, вне колонок.
+    await expect(footer.getByRole('navigation', { name: 'Юридичні документи' }).locator('a[href="/privacy"]')).toHaveCount(1);
+    await expect(footer.getByTestId('footer-columns').locator('a[href="/privacy"]')).toHaveCount(0);
+  });
+
+  test('«Дилерам» только при dealers_enabled (/dealers/apply)', async ({ page, request }) => {
+    const data = await (await request.get('/api/v1/site-settings/')).json();
+    await page.goto('/terms');
+    const footer = page.locator('footer');
+    const on = data.dealers_enabled === true;
+    await expect(footer.getByTestId('footer-col-dealers')).toHaveCount(on ? 1 : 0);
+    await expect(footer.locator('a[href="/dealers/apply"]')).toHaveCount(on ? 1 : 0);
+    if (!on) await expect(footer.getByRole('heading', { name: 'Дилерам' })).toHaveCount(0);
+  });
+
+  test.describe('мобильный @mobile', () => {
+    test.use({ viewport: { width: 375, height: 800 } });
+
+    test('на 375 px колонки в столбик: один левый край, без горизонтального скролла', async ({ page }) => {
+      await page.goto('/terms');
+      const cols = page.locator('footer').getByTestId('footer-columns').locator('> section');
+      expect(await cols.count()).toBeGreaterThan(1);
+      const boxes = await cols.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y }; }));
+      for (const b of boxes) expect(b.x).toBe(boxes[0].x);
+      for (let i = 1; i < boxes.length; i++) expect(boxes[i].y).toBeGreaterThan(boxes[i - 1].y);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    });
+  });
 });

@@ -36,7 +36,8 @@ test.describe('Шапка сайту', () => {
     // 2.8: каталог лотів заморожено (LOTS_ENABLED=false), посилання в шапці немає.
     await expect(nav.getByRole('link', { name: 'Пригін/аукціон' })).toHaveCount(0);
     await expect(nav.getByRole('link', { name: 'Каталог Україна' })).toHaveAttribute('href', '/ua');
-    await expect(nav.getByRole('link', { name: 'Калькулятор' })).toHaveAttribute('href', '/calculator');
+    // 13.2: у шапці одна точка входу в калькулятор — лайм-кнопка «Порахувати».
+    await expect(nav.getByRole('link', { name: 'Порахувати' })).toHaveAttribute('href', '/calculator');
   });
 
   test('гостю показані вхід і реєстрація', async ({ page }) => {

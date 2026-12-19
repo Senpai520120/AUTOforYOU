@@ -7,7 +7,10 @@
 #   3. поднимает e2e-стек (`up -d --build`) и ждёт, пока сервисы станут healthy;
 #   4. сбрасывает Redis (FLUSHALL) и засевает данные (`manage.py e2e_seed`);
 #   5. запускает Playwright из frontend/ с вашими аргументами; E2E_PASSWORD берётся из .env.e2e и не печатается;
-#   6. ВСЕГДА, даже после падения: `scripts/e2e-cleanup.sh` и `docker compose up -d --scale bot=0` (dev-стек обратно).
+#   6. ВСЕГДА, даже после падения: `scripts/e2e-cleanup.sh` и `docker compose up -d --scale bot=0` (dev-стек обратно),
+#      при успехе удаляет frontend/playwright-report.
+# Из git worktree: dev-стек адресуется как проект autoforyou основной копии (её .env и тома), .env.e2e и
+# frontend/node_modules временно берутся оттуда же и убираются после прогона (E2E_DEV_DIR - другая папка dev-стека).
 # Код возврата = код Playwright (2 - не хватает ключей в .env.e2e, 1 - стек не поднялся).
 #
 # Примеры:
@@ -19,8 +22,61 @@
 ENV_FILE=.env.e2e
 EXAMPLE_FILE=.env.e2e.example
 STACK=(docker compose -p autoforyou-e2e --env-file .env.e2e -f docker-compose.yml -f docker-compose.e2e.yml)
+# Dev-стек всегда адресуется явно: из git worktree имя проекта по умолчанию = имя папки worktree,
+# и `down`/`up` попали бы в чужой (пустой) проект с новыми томами вместо настоящего autoforyou.
+DEV_PROJECT=autoforyou
+COPIED_ENV=0
+LINKED_NM=0
 
 log() { echo "[e2e-run] $*"; }
+
+# Корень основной копии репозитория (первая строка `git worktree list`): там .env dev-стека, .env.e2e и
+# frontend/node_modules. E2E_DEV_DIR переопределяет. Вне git - текущая папка.
+dev_dir() {
+    if [ -n "${E2E_DEV_DIR:-}" ]; then echo "$E2E_DEV_DIR"; return; fi
+    local d
+    d=$(git worktree list --porcelain 2> /dev/null | sed -n '1s/^worktree //p')
+    echo "${d:-$PWD}"
+}
+
+# same_dir <a> <b>: 0, если это одна и та же папка (пути из git и из bash пишутся по-разному).
+same_dir() { [ "$(cd "$1" 2> /dev/null && pwd -P)" = "$(cd "$2" 2> /dev/null && pwd -P)" ]; }
+
+# Windows (Git Bash): junction через cmd, без перевода аргументов MSYS (иначе /J станет путём).
+link_dir() {
+    if command -v cygpath > /dev/null 2>&1; then
+        MSYS2_ARG_CONV_EXCL='*' cmd /c mklink /J "$(cygpath -w "$1")" "$(cygpath -w "$2")" > /dev/null
+    else
+        ln -s "$2" "$1"
+    fi
+}
+# Удаляет только саму ссылку, не содержимое цели (rm -rf по junction в Git Bash стёр бы node_modules основной копии).
+unlink_dir() {
+    if command -v cygpath > /dev/null 2>&1; then
+        MSYS2_ARG_CONV_EXCL='*' cmd /c rmdir "$(cygpath -w "$1")"
+    else
+        rm "$1"
+    fi
+}
+
+# Запуск из git worktree: временно берём .env.e2e и frontend/node_modules из основной копии.
+borrow_from_dev() {
+    same_dir "$DEV_DIR" . && return 0
+    if [ ! -f "$ENV_FILE" ] && [ -f "$DEV_DIR/$ENV_FILE" ]; then
+        cp "$DEV_DIR/$ENV_FILE" "$ENV_FILE" && COPIED_ENV=1 && log "Взял $ENV_FILE из основной копии (удалю после прогона)"
+    fi
+    if [ ! -e frontend/node_modules ] && [ -d "$DEV_DIR/frontend/node_modules" ]; then
+        link_dir frontend/node_modules "$DEV_DIR/frontend/node_modules" && LINKED_NM=1 \
+            && log "Связал frontend/node_modules с основной копией (ссылку удалю после прогона)"
+    fi
+    return 0
+}
+
+return_borrowed() {
+    if [ "$LINKED_NM" = 1 ]; then unlink_dir frontend/node_modules || log "Не удалось удалить ссылку frontend/node_modules"; fi
+    if [ "$COPIED_ENV" = 1 ]; then rm -f "$ENV_FILE"; fi
+    return 0
+}
 
 # Имена ключей KEY=... (без комментариев и пустых строк), по одному в строке, без значений.
 env_keys() { sed -n 's/^[[:space:]]*\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' "$1" | sort -u; }
@@ -63,17 +119,24 @@ restore() {
     local rc=$?
     log "Очистка e2e-стека и возврат dev-стека (без -v)"
     bash scripts/e2e-cleanup.sh || log "e2e-cleanup.sh завершился с ошибкой (код $?)"
-    docker compose up -d --scale bot=0 || log "Не удалось поднять dev-стек: docker compose up -d --scale bot=0"
+    "${DEV[@]}" up -d --scale bot=0 || log "Не удалось поднять dev-стек: docker compose -p $DEV_PROJECT up -d --scale bot=0"
+    # Отчёт нужен только для разбора падения.
+    if [ "$rc" -eq 0 ]; then rm -rf frontend/playwright-report; fi
+    return_borrowed
     exit "$rc"
 }
 
 main() {
     cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
+    DEV_DIR=$(dev_dir)
+    DEV=(docker compose -p "$DEV_PROJECT" --project-directory "$DEV_DIR" -f "$DEV_DIR/docker-compose.yml")
+    borrow_from_dev
+    trap return_borrowed EXIT
     check_env_keys "$ENV_FILE" "$EXAMPLE_FILE" || exit $?
     trap restore EXIT
 
-    log "Останавливаю dev-стек (docker compose down, без -v)"
-    docker compose down || { log "Не удалось остановить dev-стек"; exit 1; }
+    log "Останавливаю dev-стек (docker compose -p $DEV_PROJECT down, без -v)"
+    "${DEV[@]}" down || { log "Не удалось остановить dev-стек"; exit 1; }
     log "Поднимаю e2e-стек"
     "${STACK[@]}" up -d --build || { log "Не удалось поднять e2e-стек"; exit 1; }
     wait_healthy || exit 1

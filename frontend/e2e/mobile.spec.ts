@@ -150,6 +150,31 @@ test.describe('Мобільний smoke @mobile', () => {
     await expect(page).toHaveURL(/\/calculator$/);
   });
 
+  for (const width of [360, 375]) {
+    test(`13.6: шапка на ${width} px в один рядок, без горизонтального скролу, вхід — з бургера`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 812 });
+      await page.goto('/');
+      const header = page.getByRole('banner');
+      await expect(header.getByTestId('header-primary-cta')).toBeVisible();
+      // Один рядок: вертикальні центри всіх прямих дітей збігаються (top різний, бо висота елементів різна;
+      // flex-wrap прибрано, тож перенос дав би центр на 40+ px нижче).
+      const centers = await header.locator(':scope > div > *').evaluateAll(
+        // Приховані на мобільному елементи (десктопна nav `hidden md:flex`) мають розмір 0 — їх не рахуємо.
+        (els) => els.map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0)
+          .map((r) => r.top + r.height / 2),
+      );
+      expect(Math.max(...centers) - Math.min(...centers)).toBeLessThanOrEqual(2);
+      const h = (await header.boundingBox())!.height;
+      expect(h).toBeLessThan(80);
+      await noHorizontalScroll(page);
+      // У рядку шапки вхід/реєстрації немає, у бургері — є.
+      await expect(header.locator(':scope > div > div').getByRole('link', { name: 'Увійти' })).toHaveCount(0);
+      const menu = await openMenu(page);
+      await menu.getByRole('link', { name: 'Увійти' }).click();
+      await expect(page).toHaveURL(/\/login/);
+    });
+  }
+
   test('08-Q4: Esc закриває меню, повторне натискання теж', async ({ page }) => {
     await page.goto('/');
     await openMenu(page);
@@ -208,6 +233,15 @@ test.describe('Мобільний кабінет buyer @mobile', () => {
     await expect(menu.getByRole('link', { name: 'Кабінет' })).toBeVisible();
     await expect(menu.getByRole('button', { name: 'Вийти' })).toBeVisible();
     await noHorizontalScroll(page);
+  });
+
+  test('13.6: після входу бургер не показує «Увійти» і «Реєстрація»', async ({ page }) => {
+    await page.goto('/me');
+    await expect(page.getByText('buyer@e2e.test').first()).toBeVisible();
+    const menu = await openMenu(page);
+    await expect(menu.getByRole('link', { name: 'Увійти' })).toHaveCount(0);
+    await expect(menu.getByRole('link', { name: 'Реєстрація' })).toHaveCount(0);
+    await expect(menu.getByRole('link', { name: /^Сповіщення/ })).toBeVisible();
   });
 
   test('23-P43: /me/messages — список, тред на всю ширину, «← Діалоги» повертає до списку', async ({ page }) => {

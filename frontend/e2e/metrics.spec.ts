@@ -70,3 +70,51 @@ test('ручний POST з чужим ключем відхилено 400', asyn
   const ok = await request.post(url, { data: { key: 'mobile_bar_click' } });
   expect(ok.status()).toBe(204);
 });
+
+test('відкриття головної надсилає один POST {key:home_visit}, повторний рендер без навігації — не надсилає', async ({ page }) => {
+  const reqPromise = page.waitForRequest(isMetric);
+  await page.goto('/');
+  const req = await reqPromise;
+  expect(req.postDataJSON()).toEqual({ key: 'home_visit' });
+  const headers = await req.allHeaders();
+  expect(headers['cookie']).toBeUndefined();
+  expect(headers['authorization']).toBeUndefined();
+
+  // перезавантаження в тій самій вкладці (sessionStorage лишається) не дає другого візиту
+  await expectNoRequest(page, isMetric, async () => {
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  });
+});
+
+test('клік по hero-кнопці головної надсилає рівно один POST {key:home_cta_hero}', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  const reqPromise = page.waitForRequest((r) => isMetric(r) && r.postDataJSON()?.key === 'home_cta_hero');
+  await page.getByRole('link', { name: 'Порахувати вартість' }).click();
+  expect((await reqPromise).postDataJSON()).toEqual({ key: 'home_cta_hero' });
+});
+
+test('клік по «Детальніше» в блоці кроків надсилає {key:home_cta_steps}', async ({ page }) => {
+  await page.goto('/');
+  const link = page.getByTestId('home-steps-link');
+  test.skip((await link.count()) === 0, 'немає опублікованих кроків «Як працює пригон»');
+  const reqPromise = page.waitForRequest((r) => isMetric(r) && r.postDataJSON()?.key === 'home_cta_steps');
+  await link.click();
+  expect((await reqPromise).postDataJSON()).toEqual({ key: 'home_cta_steps' });
+});
+
+test('клік не по посиланню в блоці головної метрику не надсилає', async ({ page }) => {
+  await page.goto('/');
+  const heading = page.getByRole('heading', { level: 2, name: 'Що входить у розрахунок' });
+  await expect(heading).toBeVisible();
+  await expectNoRequest(page, (r) => isMetric(r) && r.postDataJSON()?.key === 'home_cta_cost', async () => {
+    await heading.click();
+  });
+});
+
+test('ключ клієнта, якого немає в whitelist (home_cta_unknown), відхилено 400', async ({ page, request }) => {
+  await page.goto('/');
+  const r = await request.post('/api/v1/metrics/event/', { data: { key: 'home_cta_unknown' } });
+  expect(r.status()).toBe(400);
+});

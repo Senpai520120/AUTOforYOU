@@ -30,3 +30,9 @@ export async function getDemoStatus(revalidate = 60): Promise<boolean | null> {
   const data = await serverGet<{ is_demo?: boolean }>('/api/v1/pricing/rates/', revalidate);
   return data ? data.is_demo === true : null;
 }
+
+/** Текст демо-примітки з адмінки («Налаштування калькулятора»); null — API недоступне або не демо. */
+export async function getDemoNoteText(revalidate = 60): Promise<string | null> {
+  const data = await serverGet<{ is_demo?: boolean; demo_banner?: { text?: string } }>('/api/v1/pricing/rates/', revalidate);
+  return data?.is_demo === true ? data.demo_banner?.text?.trim() || null : null;
+}

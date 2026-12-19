@@ -7,6 +7,8 @@ import { Card, CardContent } from '@/components/shadcn/card';
 import { Clock, Info, TriangleAlert } from 'lucide-react';
 import { ICON_STROKE } from '@/lib/utils';
 
+// Запасна фраза, якщо тексту демо-примітки з адмінки (site_settings) немає.
+const DEMO_FALLBACK = 'Розрахунок орієнтовний; точну суму підтвердить менеджер';
 const PENDING = 'уточнюється менеджером';
 
 // Лендінг показує цілі суми (як і раніше), формат — спільний з калькулятором (lib/format.ts).
@@ -42,10 +44,12 @@ interface Props {
   calculation: LandingCalculation;
   termText: string;
   includedText: string;
+  /** Текст демо-примітки з адмінки (demo_banner). */
+  demoText?: string | null;
 }
 
 /** Лише відображення: усі суми та ставки прийшли з API, фронт нічого не рахує. */
-export default function LandingCalc({ calculation: c, termText, includedText }: Props) {
+export default function LandingCalc({ calculation: c, termText, includedText, demoText }: Props) {
   const b = c.breakdown;
   const r = c.applied_rates;
   return (
@@ -70,7 +74,7 @@ export default function LandingCalc({ calculation: c, termText, includedText }: 
       {c.is_demo && (
         <p data-testid="landing-demo" className="mt-3 flex items-start gap-2 text-sm text-foreground bg-warning/15 border border-warning rounded-md p-2">
           <TriangleAlert className="size-4 mt-0.5 shrink-0" strokeWidth={ICON_STROKE} aria-hidden="true" />
-          Розрахунок виконано на тестових тарифах: цифри не остаточні.
+          {demoText || DEMO_FALLBACK}
         </p>
       )}
 

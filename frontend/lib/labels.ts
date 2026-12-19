@@ -67,6 +67,13 @@ export function memberSinceLabel(value: string | null | undefined): string {
 }
 export const ABOUT_LABEL = 'Про нас';
 
+/** Підвал по колонках (задача 13.13). */
+export const FOOTER_CALCULATOR_LABEL = 'Калькулятор';
+export const SELL_LINK_LABEL = 'Подати оголошення';
+export const DEALERS_APPLY_LABEL = 'Стати дилером';
+export const TELEGRAM_BOT_LABEL = 'Telegram-бот';
+export const TELEGRAM_CHANNEL_LABEL = 'Telegram-канал';
+
 /**
  * Vehicle dictionaries (task 4.4, 10-C5 / 09-Q16): the single source for the local catalog
  * (card, filters, form, detail page) and the import catalog. Order = order in selects.

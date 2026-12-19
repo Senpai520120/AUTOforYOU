@@ -6,14 +6,30 @@ import { resendErrorText, resendVerificationEmail } from '@/lib/email-verify';
 import { formatDeletionDate } from '@/lib/deletion';
 import LoadingState from '@/components/ui/LoadingState';
 import { useC2C } from '@/components/c2c/C2CProvider';
+import { flagsFrom, sectionsFor, visibleSections } from '@/lib/sections';
 import {
-  Bell, Calculator, ClipboardList, FolderOpen, Handshake, Heart, Inbox, Lock,
-  MessageSquare, Receipt, Search, Send, User, Wrench, type LucideIcon,
+  Bell, Briefcase, Calculator, ClipboardList, FolderOpen, Handshake, Heart, Inbox, Lock,
+  MessageSquare, Package, Receipt, Search, Send, Ship, User, Wrench, type LucideIcon,
 } from 'lucide-react';
 import { ICON_STROKE } from '@/lib/utils';
 
 type MenuItem = { href: string; icon: LucideIcon; title: string; desc: string };
 type Section = { title: string; items: MenuItem[] };
+
+// Groups and icons of the cabinet tiles; which tiles are visible is decided by lib/sections.ts (13.11, 13.14).
+const GROUPS: { title: string; hrefs: string[] }[] = [
+  { title: 'Робота', hrefs: ['/broker/leads'] },
+  { title: 'Купівля', hrefs: ['/me/favorites', '/me/saved-searches', '/me/calculations', '/me/leads', '/me/messages', '/me/shipments'] },
+  { title: 'Продаж', hrefs: ['/me/local-listings', '/me/deals', '/me/payments', '/me/trusted-shops', '/b2b', '/dealers/apply'] },
+  { title: 'Акаунт', hrefs: ['/me/profile', '/me/notifications', '/me/telegram', '/me/security', '/me/data'] },
+];
+const ICONS: Record<string, LucideIcon> = {
+  '/broker/leads': Inbox, '/me/favorites': Heart, '/me/saved-searches': Search, '/me/calculations': Calculator,
+  '/me/leads': Inbox, '/me/messages': MessageSquare, '/me/shipments': Ship, '/me/local-listings': ClipboardList,
+  '/me/deals': Handshake, '/me/payments': Receipt, '/me/trusted-shops': Wrench, '/b2b': Package,
+  '/dealers/apply': Briefcase, '/me/profile': User, '/me/notifications': Bell, '/me/telegram': Send,
+  '/me/security': Lock, '/me/data': FolderOpen,
+};
 
 const ROLE_LABELS: Record<string, string> = {
   buyer: 'Покупець',
@@ -68,59 +84,32 @@ function DeletionBanner({ date }: { date: string }) {
   );
 }
 
-export default function MeDashboard() {
+/** Прапорці модулів із серверних налаштувань (app/me/page.tsx); закрито за замовчуванням. */
+export interface MeModules {
+  lots: boolean;
+  dealers: boolean;
+  shipments: boolean;
+  b2b: boolean;
+}
+const MODULES_CLOSED: MeModules = { lots: false, dealers: false, shipments: false, b2b: false };
+
+export default function MeDashboard({ modules = MODULES_CLOSED }: { modules?: MeModules }) {
   const { user, loading, logout } = useRequireAuth();
   const c2c = useC2C();
 
   if (loading || !user) return <LoadingState />;
 
-  // Плитки C2C (переписка, збережені пошуки, мої оголошення, угоди) — лише коли розділ і подача відкриті.
-  const C2C_ONLY = ['/me/messages', '/me/saved-searches', '/me/local-listings', '/me/deals'];
-  const sections: Section[] = [
-    {
-      title: 'Купівля',
-      items: [
-        { href: '/me/favorites', icon: Heart, title: 'Обране', desc: 'Збережені оголошення' },
-        { href: '/me/saved-searches', icon: Search, title: 'Збережені пошуки', desc: 'Сповіщення про нові авто' },
-        { href: '/me/calculations', icon: Calculator, title: 'Мої розрахунки', desc: 'Історія калькуляцій' },
-        { href: '/me/leads', icon: Inbox, title: 'Мої заявки', desc: 'Заявки брокеру та їх статус' },
-        { href: '/me/messages', icon: MessageSquare, title: 'Повідомлення', desc: 'Переписка по оголошеннях' },
-      ],
-    },
-    {
-      title: 'Продаж',
-      items: [
-        { href: '/me/local-listings', icon: ClipboardList, title: 'Мої оголошення', desc: 'Каталог Україна — мої авто' },
-        { href: '/me/deals', icon: Handshake, title: 'Угоди та відгуки', desc: 'Підтвердження продажу і відгуки' },
-        { href: '/me/payments', icon: Receipt, title: 'Платежі', desc: 'Історія оплат послуг' },
-        { href: '/me/trusted-shops', icon: Wrench, title: 'Мої партнери', desc: 'СТО, маляри, запчастини' },
-      ],
-    },
-    {
-      title: 'Акаунт',
-      items: [
-        { href: '/me/profile', icon: User, title: 'Профіль', desc: 'Ім\'я, прізвище, телефон' },
-        { href: '/me/notifications', icon: Bell, title: 'Сповіщення', desc: 'Сповіщення про оголошення та повідомлення' },
-        { href: '/me/telegram', icon: Send, title: 'Прив\'язати Telegram', desc: 'Отримуйте сповіщення у Telegram' },
-        { href: '/me/security', icon: Lock, title: 'Безпека', desc: 'Зміна пароля, вихід на всіх пристроях' },
-        { href: '/me/data', icon: FolderOpen, title: 'Мої дані', desc: 'Завантажити копію даних, видалити акаунт' },
-      ],
-    },
-  ];
-  if (user.role === 'broker' || user.is_admin_role) {
-    sections.unshift({
-      title: 'Робота',
-      items: [{ href: '/broker/leads', icon: Inbox, title: 'Заявки', desc: 'Заявки клієнтів і їх статуси' }],
-    });
-  }
-  const visibleSections = sections
-    .map(sec => ({
-      ...sec,
-      items: sec.items
-        .filter(i => c2c.social || !C2C_ONLY.includes(i.href))
-        // Платежі показуємо лише при ввімкненій оплаті (PAYMENTS_ENABLED)
-        .filter(i => i.href !== '/me/payments' || c2c.paymentsEnabled),
-    }))
+  // Плитки кабінету — lib/sections.ts (13.11): прапорці C2C, модулів, оплати і роль в одному місці.
+  const visible = sectionsFor(
+    visibleSections(flagsFrom(c2c, modules.lots, modules.dealers, modules.shipments, modules.b2b), user, { landings: false, howItWorks: false, about: false }),
+    'cabinet',
+  );
+  const toItem = (i: (typeof visible)[number]): MenuItem => ({ href: i.href, icon: ICONS[i.href] ?? FolderOpen, title: i.label, desc: i.desc ?? '' });
+  const grouped = new Set(GROUPS.flatMap(g => g.hrefs));
+  const ungrouped = visible.filter(i => !grouped.has(i.href)).map(toItem);
+  const sections: Section[] = GROUPS
+    .map(g => ({ title: g.title, items: visible.filter(i => g.hrefs.includes(i.href)).map(toItem) }))
+    .map(sec => (sec.title === 'Акаунт' ? { ...sec, items: [...ungrouped, ...sec.items] } : sec))
     .filter(sec => sec.items.length > 0);
 
   return (
@@ -148,7 +137,7 @@ export default function MeDashboard() {
       </div>
 
       <div className="space-y-6">
-        {visibleSections.map(sec => (
+        {sections.map(sec => (
           <section key={sec.title}>
             <h2 className="text-sm font-semibold text-muted-foreground mb-2">{sec.title}</h2>
             <div className="grid gap-3 sm:grid-cols-2">

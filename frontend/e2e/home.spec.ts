@@ -34,16 +34,35 @@ test.describe('Головна сторінка @smoke', () => {
     await expect(page).toHaveURL(/\/calculator$/);
   });
 
+  test('13.2: у шапці на 1280 px рівно одне видиме посилання на /calculator', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const links = page.getByRole('banner').locator('a[href="/calculator"]');
+    await expect(links.first()).toBeVisible();
+    // Лічильник, а не клас: прихований пункт бургера (md:hidden) у рахунок видимих не входить.
+    const visible = await links.evaluateAll(
+      (els) => els.filter((e) => (e as HTMLElement).getClientRects().length > 0).length,
+    );
+    expect(visible).toBe(1);
+  });
+
   test('блок «Два напрямки» розводить імпорт і локальний каталог', async ({ page }) => {
     const section = page.getByRole('region', { name: 'Два напрямки' });
     await expect(section).toBeVisible();
 
-    // Каталог лотів заморожено (2.8): картка імпорту веде в калькулятор.
-    await expect(section.getByRole('link', { name: /Імпорт з аукціонів США/ })).toHaveAttribute(
-      'href',
-      '/calculator',
-    );
+    // 13.3: картка імпорту веде на /prigon (є лендинги) → /how-it-works (є кроки) → якір на цій сторінці.
+    // Ту саму ознаку дає підвал: його пункти показуються за тими самими даними.
+    const hasPrigon = (await page.getByTestId('footer-link-prigon').count()) > 0;
+    const hasSteps = (await page.getByRole('contentinfo').getByRole('link', { name: 'Як працює пригон' }).count()) > 0;
+    const expected = hasPrigon ? '/prigon' : hasSteps ? '/how-it-works' : '#how-heading';
+    await expect(section.getByRole('link', { name: /Імпорт з аукціонів США/ })).toHaveAttribute('href', expected);
+    if (expected === '#how-heading') await expect(page.locator('#how-heading')).toHaveCount(1);
     await expect(section.getByRole('link', { name: /Каталог Україна/ })).toHaveAttribute('href', '/ua');
+  });
+
+  test('13.3: у main не більше двох посилань на /calculator', async ({ page }) => {
+    await expect(page.getByRole('main').getByRole('link', { name: 'Порахувати вартість' })).toBeVisible();
+    const count = await page.getByRole('main').locator('a[href="/calculator"]').count();
+    expect(count).toBeLessThanOrEqual(2);
   });
 
   test('«Як це працює» містить чотири етапи по порядку', async ({ page }) => {

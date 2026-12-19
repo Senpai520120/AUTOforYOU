@@ -125,3 +125,46 @@ test.describe('/sellers/[id]: без ПДн', () => {
     }
   });
 });
+
+test.describe('13.9: страница /sell', () => {
+  test.use({ storageState: GUEST });
+  test.beforeEach(async ({ page }) => { await page.addInitScript(consentInit); });
+
+  // Серверный рендер: режим стека читаем из API, а не подменяем через page.route.
+  async function settings(request: import('@playwright/test').APIRequestContext) {
+    const res = await request.get('/api/v1/site-settings/');
+    expect(res.status()).toBe(200);
+    return res.json() as Promise<{
+      c2c_enabled: boolean; c2c_public_posting_enabled: boolean;
+      listing_moderation_hours: number | null; telegram_bot_username: string;
+    }>;
+  }
+
+  test('при включённой подаче есть ссылка на /local/new, срок модерации из настроек', async ({ page, request }) => {
+    const s = await settings(request);
+    test.skip(!(s.c2c_enabled && s.c2c_public_posting_enabled), 'стек не в режиме полной подачи');
+    const resp = await page.goto('/sell');
+    expect(resp?.status()).toBe(200);
+    await expect(page.getByRole('heading', { level: 1, name: 'Продати авто' })).toBeVisible();
+    await expect(page.getByTestId('sell-cta').getByRole('link', { name: 'Подати оголошення' })).toHaveAttribute('href', '/local/new');
+    if (s.listing_moderation_hours) {
+      await expect(page.getByTestId('sell-moderation-term')).toHaveText(`Орієнтовний строк модерації — до ${s.listing_moderation_hours} год.`);
+    } else {
+      await expect(page.getByTestId('sell-moderation-term')).toHaveCount(0);
+    }
+  });
+
+  test('при закрытой подаче ссылки на /local/new нет, есть бот или блока нет', async ({ page, request }) => {
+    const s = await settings(request);
+    test.skip(s.c2c_enabled && s.c2c_public_posting_enabled, 'подача открыта');
+    await page.goto('/sell');
+    await expect(page.getByRole('heading', { level: 1, name: 'Продати авто' })).toBeVisible();
+    await expect(page.getByRole('main').locator('a[href="/local/new"]')).toHaveCount(0);
+    const bot = s.telegram_bot_username.trim().replace(/^@/, '');
+    if (bot) {
+      await expect(page.getByTestId('sell-cta').getByRole('link', { name: 'Написати в Telegram' })).toHaveAttribute('href', `https://t.me/${bot}`);
+    } else {
+      await expect(page.getByTestId('sell-cta')).toHaveCount(0);
+    }
+  });
+});
