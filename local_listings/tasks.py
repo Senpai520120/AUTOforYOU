@@ -94,7 +94,7 @@ def expire_listings():
     for listing in qs:
         # Условный UPDATE вместо save(): если владелец продлил объявление между выборкой и записью,
         # expires_at уже в будущем, строка не совпадёт и статус не затрётся (гонка с продлением).
-        # post_save-ресиверов на LocalListing нет (только post_delete у изображений) - ничего не теряем.
+        # update() не шлёт сигналы: пост в канале снимается явно ниже (5.3b).
         updated = LocalListing.objects.filter(
             pk=listing.pk,
             status=LocalListing.Status.ACTIVE,
@@ -102,6 +102,11 @@ def expire_listings():
         ).update(status=LocalListing.Status.EXPIRED)
         if updated != 1:
             continue
+        try:  # 5.3b: update() sends no signals; the channel post of an expired ad is removed
+            from telegram_bot.channel import on_local_listing_status_change
+            on_local_listing_status_change(listing, LocalListing.Status.ACTIVE, LocalListing.Status.EXPIRED)
+        except Exception:
+            logger.exception('listing expired channel removal failed: listing=%s', listing.pk)
         try:
             notify(
                 listing.owner_id, 'listing_expired',

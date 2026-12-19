@@ -191,7 +191,7 @@ def request_publish(listing, force: bool = False) -> ChannelPost | None:
 
     from telegram_bot.tasks import publish_to_channel
     post_id = post.pk
-    transaction.on_commit(lambda: publish_to_channel.delay(post_id))
+    transaction.on_commit(lambda: publish_to_channel.delay(post_id), robust=True)  # broker down: logged, other callbacks run
     return post
 
 
@@ -213,7 +213,7 @@ def _queue_deletes(targets, reason: str) -> None:
     from telegram_bot.tasks import delete_channel_post
 
     transaction.on_commit(lambda: [delete_channel_post.delay(pk, chat_id, message_id, reason)
-                                   for pk, chat_id, message_id in targets])
+                                   for pk, chat_id, message_id in targets], robust=True)
 
 
 def request_update(obj) -> list[int]:
@@ -227,7 +227,7 @@ def request_update(obj) -> list[int]:
     if ids:
         from telegram_bot.tasks import update_channel_post
 
-        transaction.on_commit(lambda: [update_channel_post.delay(pk) for pk in ids])
+        transaction.on_commit(lambda: [update_channel_post.delay(pk) for pk in ids], robust=True)
     return ids
 
 
@@ -274,10 +274,11 @@ def on_object_changed(obj, prev: dict) -> None:
     request_update(obj)
 
 
-def autopost_local_listing(listing) -> ChannelPost | None:
-    """Called after a moderator approved a C2C ad (5.3). Posts only if the admin enabled autopost.
+def autopost_local_listing(listing, force: bool = False) -> ChannelPost | None:
+    """A C2C ad became active (5.3, 5.3b). Posts only if the admin enabled autopost.
 
-    Never raises: a channel problem must not undo or break the approval (it is already committed).
+    Never raises: a channel problem must not undo or break the approval or the save that triggered it.
+    `force`: a post left from an earlier active period (its delete task not run yet) is replaced, not kept.
     """
     from core.c2c import c2c_enabled
 
@@ -286,10 +287,65 @@ def autopost_local_listing(listing) -> ChannelPost | None:
     try:
         if not ChannelPublishingSettings.load().autopost_local_listings:
             return None
-        return request_publish(listing)
+        return request_publish(listing, force=force)
     except Exception:  # noqa: BLE001 - logged with traceback; the ad stays approved
         logger.exception('channel.autopost failed local_listing=%s', listing.pk)
         return None
+
+
+def on_local_listing_status_change(listing, old: str, new: str) -> None:
+    """The one handler of a C2C ad status move (5.3b): called from `signals` (post_save) and by bulk updates.
+
+    sold -> «ПРОДАНО» mark or delete (`on_sold`); back to active (re-approval, renewal, unhide, unblock)
+    -> a new post if autopost is on; any other move (hidden, expired, rejected, pending, blocked, deleted)
+    -> the post is deleted. Bot API calls are queued with `transaction.on_commit` by the request_* functions,
+    so a rolled back save sends nothing.
+    """
+    from core.c2c import c2c_enabled
+
+    if not c2c_enabled():  # 6.7: no rows, no Bot API calls
+        return
+    if old == new:
+        return
+    try:  # a channel problem never breaks the save, ban, expiry or account deletion that moved the status
+        with transaction.atomic():  # savepoint: a DB error here does not poison the caller's transaction
+            _sync_local_status(listing, new)
+    except Exception:  # noqa: BLE001 - logged with traceback
+        logger.exception('channel.sync failed local_listing=%s %s->%s', listing.pk, old, new)
+
+
+def _sync_local_status(listing, new: str) -> None:
+    status = listing.Status
+    if new == status.SOLD:
+        if ChannelPublishingSettings.load().on_sold == OnSoldAction.DELETE:
+            request_delete(listing, REASON_SOLD)
+        else:
+            request_update(listing)
+    elif new == status.ACTIVE:
+        if not listing.owner.is_banned:  # defense in depth: a ban blocks the ads, nothing to post
+            autopost_local_listing(listing, force=True)
+    else:
+        request_delete(listing, f'status:{new}')
+
+
+def on_local_listing_changed(listing, prev: dict) -> None:
+    """post_save of a C2C ad: `prev` - tracked values before the save. A status move goes to the handler above;
+    any other tracked change (price, make/model, antispam flag) re-renders the post or deletes it if it no longer fits."""
+    if prev['status'] != listing.status:
+        on_local_listing_status_change(listing, prev['status'], listing.status)
+    elif any(not _same(old, getattr(listing, name)) for name, old in prev.items()):
+        try:  # the update task deletes a post that no longer fits (contact flag, make/model with a contact)
+            with transaction.atomic():
+                request_update(listing)
+        except Exception:  # noqa: BLE001
+            logger.exception('channel.update failed local_listing=%s', listing.pk)
+
+
+def on_local_listings_bulk_status(listings, new: str) -> None:
+    """`QuerySet.update()` sends no signals: bulk status changes call this with the ads as they were
+    before the update (account deletion hides them, the expiry task)."""
+    for listing in listings:
+        on_local_listing_status_change(listing, listing.status, new)
 
 
 def _is_stale(post) -> bool:
