@@ -31,7 +31,7 @@ export default function LocalListingCard({ listing, priority = false }: { listin
   const meta = [
     { key: 'fuel', Icon: Fuel, text: FUEL_LABELS[listing.fuel_type] ?? listing.fuel_type },
     { key: 'tr', Icon: Settings2, text: TRANSMISSION_LABELS[listing.transmission] ?? listing.transmission },
-    { key: 'km', Icon: Gauge, text: `${listing.mileage_km.toLocaleString()} км` },
+    { key: 'km', Icon: Gauge, text: `${listing.mileage_km.toLocaleString('uk-UA')} км` },
   ];
 
   return (

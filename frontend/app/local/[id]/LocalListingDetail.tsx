@@ -50,7 +50,7 @@ function similarCalcHref(l: LocalListing): string {
 }
 
 export default function LocalListingDetail({ listing, similar = [] }: { listing: LocalListing; similar?: LocalListing[] }) {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   // У «засіві» переписка, обране й скарги по C2C закриті (бекенд відповідає 404), кнопки ховаємо.
   const social = useC2C().social;
   const [activeImg, setActiveImg] = useState(0);
@@ -88,7 +88,7 @@ export default function LocalListingDetail({ listing, similar = [] }: { listing:
 
   const specs = [
     { label: 'Рік', value: listing.year, Icon: CalendarDays },
-    { label: 'Пробіг', value: `${listing.mileage_km.toLocaleString()} км`, Icon: Gauge },
+    { label: 'Пробіг', value: `${listing.mileage_km.toLocaleString('uk-UA')} км`, Icon: Gauge },
     { label: 'Паливо', value: FUEL_LABELS[listing.fuel_type] ?? listing.fuel_type, Icon: Fuel },
     { label: 'КПП', value: TRANSMISSION_LABELS[listing.transmission] ?? listing.transmission, Icon: Settings2 },
     { label: 'Кузов', value: BODY_LABELS[listing.body_type] ?? listing.body_type, Icon: CarFront },
@@ -311,7 +311,8 @@ export default function LocalListingDetail({ listing, similar = [] }: { listing:
         </section>
       )}
 
-      {listing.status === 'active' && !isOwner && (!user || ownerResolved) && (
+      {/* Not before auth is known: an early tap would be handled as a guest and lost on re-render. */}
+      {listing.status === 'active' && !isOwner && !authLoading && (!user || ownerResolved) && (
         <MobileActionBar
           actions={[
             {

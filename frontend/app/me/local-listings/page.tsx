@@ -306,7 +306,7 @@ export default function MyLocalListingsPage() {
                     <p className="text-sm text-muted-foreground mt-1">
                       {Number(l.price).toLocaleString('uk-UA')} {l.currency}
                       {' · '}{l.city_name}, {l.region_name}
-                      {' · '}{l.mileage_km.toLocaleString()} км
+                      {' · '}{l.mileage_km.toLocaleString('uk-UA')} км
                     </p>
 
                     {/* Термін дії */}
