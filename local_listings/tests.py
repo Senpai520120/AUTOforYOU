@@ -774,6 +774,19 @@ class TestForeignListingImageViaOwnListing(APITestCase):
         self.victim_img.refresh_from_db()
         self.assertFalse(self.victim_img.is_primary)
 
+    def test_foreign_ad_answers_like_a_missing_one(self):
+        # 10.31: a 403 here told a stranger that a hidden or pending ad with this number exists
+        LocalListing.objects.filter(pk=self.victim_listing.pk).update(status=LocalListing.Status.PENDING)
+        for listing_id in (self.victim_listing.pk, 999999):
+            images = f'/api/v1/local/listings/{listing_id}/images/'
+            for method, url in (('post', images), ('patch', f'{images}{self.victim_img.pk}/'),
+                                ('delete', f'{images}{self.victim_img.pk}/')):
+                with self.subTest(method=method, listing=listing_id):
+                    response = getattr(self.client, method)(url)
+                    self.assertEqual(response.status_code, 404)
+                    self.assertEqual(response.json(), {'detail': 'No LocalListing matches the given query.'})
+        self.assertTrue(LocalListingImage.objects.filter(pk=self.victim_img.pk).exists())
+
     def test_anonymous_401(self):
         anon = APIClient()
         self.assertEqual(anon.delete(self.url).status_code, 401)

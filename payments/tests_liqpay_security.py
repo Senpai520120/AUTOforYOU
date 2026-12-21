@@ -235,6 +235,55 @@ class F2PromotePriceTests(TestCase):
 
 
 @override_settings(**KEYS)
+class RepeatedPromoteTests(TestCase):
+    """10.31: a repeated click continues the unpaid order, anything different starts a new one."""
+
+    def setUp(self):
+        self.owner = make_user()
+        self.listing = make_local_listing(self.owner)
+        self.tariff = make_tariff()
+        self.first = self._promote()
+
+    def _promote(self, listing=None, tariff=None, user=None):
+        resp = auth_client(user or self.owner).post(
+            f'/api/v1/local/listings/{(listing or self.listing).pk}/promote/',
+            {'tariff': (tariff or self.tariff).code}, format='json')
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        return resp.data
+
+    def test_second_click_continues_the_same_order(self):
+        second = self._promote()
+        self.assertEqual((second['payment_id'], second['order_id']), (self.first['payment_id'], self.first['order_id']))
+        self.assertEqual(second['form_data'], self.first['form_data'])
+        self.assertEqual(Payment.objects.count(), 1)
+
+    def test_other_ad_or_tariff_is_a_new_order(self):
+        for kwargs in ({'listing': make_local_listing(self.owner)}, {'tariff': make_tariff('sec-bump', 'bump')}):
+            with self.subTest(changed=list(kwargs)):
+                self.assertNotEqual(self._promote(**kwargs)['order_id'], self.first['order_id'])
+
+    def test_new_price_is_a_new_order(self):
+        make_tariff(price='120.00')
+        second = self._promote()
+        self.assertEqual(second['amount'], '120.00')
+        self.assertNotEqual(second['order_id'], self.first['order_id'])
+
+    def test_finished_or_old_order_is_not_continued(self):
+        changes = [{'status': s} for s in Payment.Status.values if s != Payment.Status.PENDING]
+        changes.append({'status': Payment.Status.PENDING, 'created_at': timezone.now() - timedelta(minutes=61)})
+        for change in changes:
+            with self.subTest(**change):
+                Payment.objects.update(**change)
+                before = set(Payment.objects.values_list('pk', flat=True))
+                self.assertNotIn(self._promote()['payment_id'], before)
+
+    def test_new_owner_gets_an_own_order(self):
+        buyer = make_user()
+        type(self.listing).objects.filter(pk=self.listing.pk).update(owner=buyer)
+        self.assertNotEqual(self._promote(user=buyer)['order_id'], self.first['order_id'])
+
+
+@override_settings(**KEYS)
 class CallbackNotThrottledTests(_Base):
     def test_callbacks_over_anon_limit_not_429(self):
         from rest_framework.throttling import AnonRateThrottle

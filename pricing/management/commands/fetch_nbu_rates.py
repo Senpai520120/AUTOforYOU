@@ -11,6 +11,7 @@ Management-команда: обновляет ExchangeRate из API НБУ (бе
 from datetime import date
 
 from django.core.management.base import BaseCommand, CommandError
+from django.utils import timezone
 
 from pricing.nbu import refresh_rates
 from pricing.tasks import NBU_RETRYABLE
@@ -34,7 +35,7 @@ class Command(BaseCommand):
             except (ValueError, IndexError):
                 raise CommandError(f'Неверный формат даты: {raw_date!r}. Ожидается YYYYMMDD.')
         else:
-            rate_date = date.today()
+            rate_date = timezone.localdate()
 
         try:
             updated = refresh_rates(rate_date)

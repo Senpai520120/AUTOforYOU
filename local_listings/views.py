@@ -1,5 +1,3 @@
-import uuid
-
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction
@@ -455,9 +453,9 @@ def _get_owned_listing(pk, user, *, lock=False):
         status=LocalListing.Status.DELETED)
     if lock:
         queryset = queryset.select_for_update()
+    if not is_moderator:
+        queryset = queryset.filter(owner=user)  # someone else's ad looks like a missing one: 404, not 403
     listing = get_object_or_404(queryset, pk=pk)
-    if listing.owner != user and not is_moderator:
-        return None, Response({'detail': 'Тільки власник може керувати фото.'}, status=status.HTTP_403_FORBIDDEN)
     if listing.status == LocalListing.Status.BLOCKED and not is_moderator:
         return None, Response({'detail': BLOCKED_BY_MODERATOR_TEXT}, status=status.HTTP_403_FORBIDDEN)
     if listing.status == LocalListing.Status.SOLD and not is_moderator:
@@ -801,52 +799,29 @@ class LocalListingPromoteView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        order_id = f'promo-{listing.pk}-{tariff.code}-{uuid.uuid4().hex[:8]}'
-        description = f'{tariff.name}: {listing.make} {listing.model} {listing.year}'
-
-        from payments.models import Payment
         from payments.providers import get_payment_provider, unavailable_response
         from payments.services import (
             PRICES_NOT_CONFIRMED_DETAIL,
             PricesNotConfirmed,
-            build_liqpay_urls,
             ensure_tariff_payable,
+            start_promotion_checkout,
         )
 
-        provider = get_payment_provider()
-        if not provider.is_configured():
+        if not get_payment_provider().is_configured():
             return unavailable_response()
         try:
             ensure_tariff_payable(tariff)  # N-20a: live payment only on owner-confirmed prices
         except PricesNotConfirmed:
             return Response({'detail': PRICES_NOT_CONFIRMED_DETAIL}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
 
-        payment = Payment.objects.create(
-            user=request.user,
-            local_listing=listing,
-            tariff=tariff,
-            order_id=order_id,
-            amount=tariff.price,
-            currency=tariff.currency,
-            description=description,
-            purpose=Payment.Purpose.LOCAL_LISTING_PROMOTE,
-        )
-
-        checkout = provider.create_checkout(
-            order_id=order_id,
-            amount=str(tariff.price),
-            currency=tariff.currency,
-            description=description,
-            **build_liqpay_urls(order_id),  # F5: server_url/result_url только из SITE_URL
-        )
-
+        payment, checkout = start_promotion_checkout(request.user, listing, tariff)
         return Response(
             {
                 'payment_id': payment.pk,
-                'order_id': order_id,
+                'order_id': payment.order_id,
                 'tariff': tariff_code,
-                'amount': str(tariff.price),
-                'currency': tariff.currency,
+                'amount': str(payment.amount),
+                'currency': payment.currency,
                 **checkout,
             },
             status=status.HTTP_201_CREATED,

@@ -181,6 +181,13 @@ class StorageSettingsTests(SimpleTestCase):
         self.assertEqual(cfg['AWS_S3_ADDRESSING_STYLE'], 'virtual')
         self.assertEqual(cfg['MEDIA_URL'], 'https://media.s3.eu-central-1.amazonaws.com/')
 
+    def test_bad_aws_region_stops_the_start(self):
+        for region in ('auto', 'EU-Central-1', 'eu central 1', 'eu-central-1a', 'https://s3.eu-central-1.amazonaws.com'):
+            with self.subTest(region=region), self.assertRaisesMessage(ValueError, 'is not an AWS region'):
+                build_storage_settings({**self.S3, 'S3_REGION': region}, '/app')
+        cfg = build_storage_settings({**self.S3, 'S3_REGION': ' us-gov-west-1 '}, '/app')
+        self.assertEqual(cfg['AWS_S3_REGION_NAME'], 'us-gov-west-1')
+
     def test_aws_regional_endpoint_follows_region(self):
         cfg = build_storage_settings({**self.S3, 'S3_REGION': 'us-west-2'}, '/app')
         self.assertEqual(cfg['AWS_S3_ENDPOINT_URL'], 'https://s3.us-west-2.amazonaws.com')

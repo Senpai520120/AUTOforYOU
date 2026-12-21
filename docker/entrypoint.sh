@@ -42,7 +42,8 @@ run_seed seed_rates
 run_seed seed_auction_fees
 
 echo "[entrypoint] Collecting static files..."
-python manage.py collectstatic --noinput --clear
+# No --clear: it empties the volume nginx is serving from, and every asset is a 404 until the copy ends.
+python manage.py collectstatic --noinput
 
 # Воркеры: 2 рассчитано на сервер 4 ГБ; больше - только после замера `docker stats` (задача 7.3).
 # --max-requests(+jitter) перезапускает воркеры и ограничивает утечки памяти; --worker-tmp-dir /dev/shm

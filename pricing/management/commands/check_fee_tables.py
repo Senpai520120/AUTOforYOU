@@ -7,6 +7,7 @@ source_url), обновить CSV, прогнать эту команду, пр�
 from datetime import date
 
 from django.core.management.base import BaseCommand, CommandError
+from django.utils import timezone
 
 from pricing import fee_tables
 from pricing.calculator import FEES_STALE_DAYS
@@ -19,7 +20,7 @@ class Command(BaseCommand):
         parser.add_argument('--date', help='Дата, на которую сверять (по умолчанию сегодня), YYYY-MM-DD')
 
     def handle(self, *args, **options):
-        on_date = date.fromisoformat(options['date']) if options['date'] else date.today()
+        on_date = date.fromisoformat(options['date']) if options['date'] else timezone.localdate()
         tier_rows = fee_tables.load_tier_rows()
         fixed_rows = fee_tables.load_fixed_rows()
         found = fee_tables.compare_with_db(on_date, tier_rows, fixed_rows)
