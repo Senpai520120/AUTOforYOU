@@ -8,6 +8,7 @@ from landings.services import get_published_page
 from listings.models import Listing
 from listings.permissions import can_view_wholesale
 from pricing.models import Calculation
+from pricing.services import may_use_calculation
 
 from .models import ContactMethod, Lead, LeadSource, LeadStatus, LeadStatusChange, NeededWhen, PartnerStatus
 from .services import allowed_transitions, lead_total_usd_full
@@ -32,6 +33,7 @@ class LeadCreateSerializer(serializers.Serializer):
     source = serializers.ChoiceField(choices=LeadSource.choices, required=False)
     landing_slug = serializers.CharField(max_length=100, required=False, allow_blank=True)
     calculation_id = serializers.IntegerField(required=False, allow_null=True)
+    calculation_token = serializers.CharField(max_length=100, required=False, allow_blank=True, write_only=True)
     listing_id = serializers.IntegerField(required=False, allow_null=True)
     budget_usd = serializers.DecimalField(
         max_digits=10, decimal_places=2, min_value=0, required=False, allow_null=True,
@@ -83,15 +85,14 @@ class LeadCreateSerializer(serializers.Serializer):
 
     def validate(self, attrs):
         user = getattr(self.context.get('request'), 'user', None)
-        authenticated = bool(user and user.is_authenticated)
 
         calculation = listing = None
         calc_id = attrs.get('calculation_id')
         listing_id = attrs.get('listing_id')
         if calc_id is not None:
             calculation = Calculation.objects.filter(pk=calc_id).first()
-            if calculation is None or (
-                    calculation.user_id is not None and (not authenticated or calculation.user_id != user.pk)):
+            if calculation is None or not may_use_calculation(
+                    calculation, user, attrs.get('calculation_token', '')):
                 raise serializers.ValidationError({'calculation_id': _INVALID_CALCULATION})
         if listing_id is not None:
             listing = Listing.objects.select_related('vehicle').filter(pk=listing_id).first()

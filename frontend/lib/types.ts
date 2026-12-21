@@ -105,6 +105,8 @@ export interface CalcBreakdown {
 
 export interface CalcResult {
   calculation_id: number;
+  /** Підтверджує, що розрахунок отримав саме цей відвідувач; повертається разом із заявкою. */
+  calculation_token: string;
   is_estimate: boolean;
   // Q5: правило розмитнення звірено з брокером; поки false — «Орієнтовний розрахунок».
   rules_confirmed: boolean;
@@ -691,6 +693,7 @@ export interface LeadCreate {
   source: LeadSource;
   landing_slug?: string;
   calculation_id?: number | null;
+  calculation_token?: string;
   listing_id?: number | null;
   budget_usd?: string | null;
   needed_when?: LeadNeededWhen | '';

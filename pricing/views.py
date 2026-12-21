@@ -1,5 +1,4 @@
 import logging
-from decimal import Decimal
 
 from django.conf import settings
 from django.db import transaction
@@ -16,22 +15,13 @@ from core.throttles import FailOpenScopedRateThrottle
 
 from . import cache as pricing_cache
 from .calculator import (
-    LandedCostInputs,
     MissingRate,
     applied_rates,
-    broker_services_for,
     build_form_options,
-    build_rate_snapshot_from_db,
-    calc_auction_fees,
-    calculate_landed_cost,
     catalog_is_demo,
     exchange_rate_info,
-    fees_freshness,
     public_extra_options,
-    rate_snapshot_to_dict,
     select_rates,
-    selection_is_demo,
-    ua_delivery_cost,
 )
 from .hooks import on_calculation_saved
 from .models import (
@@ -48,6 +38,7 @@ from .models import (
     UsLandRoute,
 )
 from .serializers import CalculateInputSerializer
+from .services import calculation_token, run_calculation
 
 logger = logging.getLogger(__name__)
 
@@ -164,67 +155,20 @@ class CalculateView(APIView):
         if selected.missing:
             return _missing_response(request, selected.missing)
 
-        fee_breakdown = calc_auction_fees(bid=data['auction_price_usd'], tier=selected.tier,
-                                          fixed_fees=selected.fixed_fees)
-        rates = build_rate_snapshot_from_db(
-            auction_fee_breakdown=fee_breakdown,
-            us_land_route=selected.us_land,
-            ocean_freight=selected.ocean,
-            eu_to_ua=selected.eu_to_ua,
-            usd_to_uah_rate=selected.usd_to_uah,
-            usd_to_eur_rate=selected.usd_to_eur,
-            excise_rate=selected.excise,
-            vehicle_year=data['vehicle_year'],
-            calculation_year=calc_date.year,
-            rates_date=calc_date.isoformat(),
-            rule=selected.rule,
-            on_date=calc_date,
-            meta={
-                'auction_fee_tier_id': selected.tier.pk,
-                'fixed_fee_ids': [f.pk for f in selected.fixed_fees],
-                'us_land_route_id': selected.us_land.pk,
-                'ocean_freight_id': selected.ocean.pk,
-                'eu_to_ua_id': selected.eu_to_ua.pk,
-                'usd_to_uah_rate_id': selected.usd_to_uah.pk,
-                'usd_to_eur_rate_id': selected.usd_to_eur.pk,
-                'excise_rate_id': selected.excise.pk,
-                'customs_calc_rule_id': selected.rule.pk,
-                'ua_delivery_rate_id': selected.ua_delivery.pk if selected.ua_delivery else None,
-                'broker_service_fee_ids': [f.pk for f in selected.broker_fees],
-            },
-        )
-        rates.ua_delivery_cost_usd = ua_delivery_cost(selected.ua_delivery)
-        rates.broker_services = broker_services_for(selected.broker_fees, data['auction_price_usd'])
-        inputs = LandedCostInputs(
-            auction_price_usd=data['auction_price_usd'],
-            engine_cc=data['engine_cc'],
-            fuel_type=data['fuel_type'],
-            vehicle_year=data['vehicle_year'],
-            calculation_year=calc_date.year,
-            battery_capacity_kwh=data.get('battery_capacity_kwh') or Decimal('0'),
-        )
         try:
-            result = calculate_landed_cost(inputs, rates, selected.pension_brackets, selected.rule)
+            result = run_calculation(selected, params, calc_date)
         except MissingRate as exc:
             return _missing_response(request, [*map(str, exc.args)] or ['MissingRate'])
-
-        breakdown = result.to_dict()
-        rates_dict = rate_snapshot_to_dict(rates)
-        updated_on = selected.rates_updated_on
-        rates_dict['rates_updated_on'] = updated_on.isoformat() if updated_on else None
-        freshness = fees_freshness(selected.fees_checked_on, calc_date)
-        rates_dict.update(freshness)
-        is_demo = selection_is_demo(selected)
-        rates_dict['is_demo'] = is_demo
+        breakdown = result.breakdown.to_dict()
         texts = pricing_cache.get_calculator_settings()
 
         calc = Calculation.objects.create(
             user=request.user if request.user.is_authenticated else None,
             inputs_snapshot=_inputs_snapshot(data),
-            rates_snapshot=rates_dict,
+            rates_snapshot=result.rates_snapshot,
             breakdown=breakdown,
-            total_usd=result.total_usd,
-            total_uah=result.total_uah,
+            total_usd=result.breakdown.total_usd,
+            total_uah=result.breakdown.total_uah,
             is_estimate=True,
         )
         # Счётчик расчётов (шаг 13): только после фиксации транзакции и только на 201.
@@ -233,21 +177,22 @@ class CalculateView(APIView):
         return Response(
             {
                 'calculation_id': calc.pk,
+                'calculation_token': calculation_token(calc),  # a guest sends it back with the lead
                 'is_estimate': True,
                 # 2.6: демо - есть непроверенная применённая ставка или курс из сида; баннер только по нему.
-                'is_demo': is_demo,
+                'is_demo': result.is_demo,
                 # Q5: пока брокер не подтвердил правило - интерфейс показывает «орієнтовний розрахунок».
                 'rules_confirmed': bool(selected.rule.confirmed_by_broker),
                 'rates_validity_date': calc_date.isoformat(),
-                'rates_updated_on': updated_on.isoformat() if updated_on else None,
+                'rates_updated_on': result.rates_updated_on,
                 # 9.51: «ставки аукціону станом на <дата>»; fees_stale - сверка старше 90 дней
-                **freshness,
+                **result.freshness,
                 'exclusions': texts.exclusions,
                 'exchange_rate_date': selected.usd_to_uah.date.isoformat(),
                 **exchange_rate_info(
                     selected.usd_to_uah, selected.usd_to_eur, calc_date, settings.EXCHANGE_RATE_MAX_AGE_DAYS,
                 ),
-                'applied_rates': applied_rates(rates, data['fuel_type']),
+                'applied_rates': applied_rates(result.rates, data['fuel_type']),
                 'warning': texts.result_warning,
                 'estimate_note': texts.estimate_note,
                 'demo_banner': {'title': texts.demo_banner_title, 'text': texts.demo_banner_text},

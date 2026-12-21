@@ -1,6 +1,6 @@
 """Расчёт «під ключ» для SEO-страницы модели (задача 2.16).
 
-Формул здесь нет: подбор ставок - pricing.calculator.select_rates, расчёт - calculate_landed_cost.
+Формул здесь нет: подбор ставок - pricing.calculator.select_rates, расчёт - pricing.services.run_calculation.
 Модуль ничего не пишет в БД (ни Calculation, ни страницу).
 """
 import uuid
@@ -12,26 +12,12 @@ from django.core.cache import cache
 from django.utils import timezone
 
 from pricing import cache as pricing_cache
-from pricing.calculator import (
-    EV_FUEL_TYPES,
-    LandedCostInputs,
-    MissingRate,
-    applied_rates,
-    broker_services_for,
-    build_rate_snapshot_from_db,
-    calc_auction_fees,
-    calculate_landed_cost,
-    exchange_rate_info,
-    fees_freshness,
-    rate_snapshot_to_dict,
-    select_rates,
-    selection_is_demo,
-)
+from pricing.calculator import EV_FUEL_TYPES, MissingRate, applied_rates, exchange_rate_info, select_rates
+from pricing.services import run_calculation
 from pricing.views import FORM_DEFAULTS
 
 from .models import THIN_TEXT_ERROR, LandingSettings, ModelLandingPage
 
-ZERO = Decimal('0')
 CACHE_TTL = 600  # 10 минут; правка тарифов или страницы сбрасывает кэш сразу (версия + updated_at в ключе)
 CALC_SCHEMA = 'v2'  # 10.1: версия формы расчёта в кэше; менять при добавлении полей
 VERSION_KEY = 'landings:version'  # тот же ключ, что KEYS['landings_version'] в pricing.cache
@@ -116,62 +102,32 @@ def build_landing_calculation(page: ModelLandingPage, *, now=None) -> dict | Non
     if selected.missing:
         return None
 
-    fees = calc_auction_fees(bid=inputs['auction_price_usd'], tier=selected.tier, fixed_fees=selected.fixed_fees)
-    rates = build_rate_snapshot_from_db(
-        auction_fee_breakdown=fees, us_land_route=selected.us_land, ocean_freight=selected.ocean,
-        eu_to_ua=selected.eu_to_ua, usd_to_uah_rate=selected.usd_to_uah, usd_to_eur_rate=selected.usd_to_eur,
-        excise_rate=selected.excise, vehicle_year=inputs['vehicle_year'], calculation_year=calc_date.year,
-        rates_date=calc_date.isoformat(), rule=selected.rule, on_date=calc_date,
-        meta={
-            'auction_fee_tier_id': selected.tier.pk,
-            'fixed_fee_ids': [f.pk for f in selected.fixed_fees],
-            'us_land_route_id': selected.us_land.pk,
-            'ocean_freight_id': selected.ocean.pk,
-            'eu_to_ua_id': selected.eu_to_ua.pk,
-            'usd_to_uah_rate_id': selected.usd_to_uah.pk,
-            'usd_to_eur_rate_id': selected.usd_to_eur.pk,
-            'excise_rate_id': selected.excise.pk,
-            'customs_calc_rule_id': selected.rule.pk,
-            'broker_service_fee_ids': [f.pk for f in selected.broker_fees],
-        },
-    )
     # Город доставки по Украине на странице не выбран: ua_delivery остаётся «уточнюється менеджером».
-    rates.broker_services = broker_services_for(selected.broker_fees, inputs['auction_price_usd'])
-    landed = LandedCostInputs(
-        auction_price_usd=inputs['auction_price_usd'], engine_cc=inputs['engine_cc'],
-        fuel_type=inputs['fuel_type'], vehicle_year=inputs['vehicle_year'], calculation_year=calc_date.year,
-        battery_capacity_kwh=inputs['battery_capacity_kwh'] or ZERO,
-    )
     try:
-        result = calculate_landed_cost(landed, rates, selected.pension_brackets, selected.rule)
+        result = run_calculation(selected, inputs, calc_date)
     except MissingRate:
         return None
 
-    updated_on = selected.rates_updated_on
-    rates_dict = rate_snapshot_to_dict(rates)
-    rates_dict['rates_updated_on'] = updated_on.isoformat() if updated_on else None
-    freshness = fees_freshness(selected.fees_checked_on, calc_date)
-    rates_dict.update(freshness)
     return {
         'is_estimate': True,
-        'is_demo': selection_is_demo(selected),
+        'is_demo': result.is_demo,
         'rules_confirmed': bool(selected.rule.confirmed_by_broker),
-        'rates_valid_from': updated_on.isoformat() if updated_on else None,
+        'rates_valid_from': result.rates_updated_on,
         'rates_date': calc_date.isoformat(),
-        **freshness,
+        **result.freshness,
         'exclusions': pricing_cache.get_calculator_settings().exclusions,
         'currency': 'USD',
         'local_currency': 'UAH',
-        'usd_to_uah': str(rates.usd_to_uah),
+        'usd_to_uah': str(result.rates.usd_to_uah),
         'exchange_rate_date': selected.usd_to_uah.date.isoformat(),
         **exchange_rate_info(selected.usd_to_uah, selected.usd_to_eur, calc_date, settings.EXCHANGE_RATE_MAX_AGE_DAYS),
-        'total_usd': str(result.total_usd),
-        'total_usd_full': str(result.total_usd_full),
-        'total_uah': str(result.total_uah),
-        'breakdown': result.to_dict(),
-        'applied_rates': applied_rates(rates, inputs['fuel_type']),
+        'total_usd': str(result.breakdown.total_usd),
+        'total_usd_full': str(result.breakdown.total_usd_full),
+        'total_uah': str(result.breakdown.total_uah),
+        'breakdown': result.breakdown.to_dict(),
+        'applied_rates': applied_rates(result.rates, inputs['fuel_type']),
         'inputs': _inputs_snapshot(page, inputs, calc_date),
-        'rates_snapshot': rates_dict,
+        'rates_snapshot': result.rates_snapshot,
     }
 
 

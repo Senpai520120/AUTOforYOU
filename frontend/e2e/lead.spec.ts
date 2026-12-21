@@ -50,6 +50,7 @@ test.describe('Гість', () => {
     expect(resp.status()).toBe(201);
     expect(body).toMatchObject({ source: 'calculator', contact_method: 'telegram', contact_handle: '@e2e_guest' });
     expect(body.calculation_id).toBeGreaterThan(0);
+    expect(body.calculation_token).toMatch(/^[\w-]{20,}$/);
     await expect(page.getByTestId('lead-success')).toContainText(/Заявку №AFY-\d{4}-\d+ отримано/);
     await expect(page.getByTestId('lead-form')).toHaveCount(0);
     // Новий розрахунок прибирає результат.

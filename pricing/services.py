@@ -1,0 +1,113 @@
+"""The one «landed cost» pipeline over the selected tariffs: used by the calculator API and by the landing pages.
+
+Formulas live in `pricing.calculator` (pure). Here: snapshot -> calculation -> frozen JSON snapshot of the applied
+rates. Nothing is written to the database.
+"""
+from dataclasses import dataclass, replace
+from datetime import date
+from decimal import Decimal
+
+from django.core.signing import Signer
+from django.utils.crypto import constant_time_compare
+
+from .calculator import (
+    LandedCostBreakdown,
+    LandedCostInputs,
+    RateSnapshot,
+    SelectedRates,
+    broker_services_for,
+    build_rate_snapshot_from_db,
+    calc_auction_fees,
+    calculate_landed_cost,
+    fees_freshness,
+    rate_snapshot_to_dict,
+    selection_is_demo,
+    ua_delivery_cost,
+)
+
+
+@dataclass(frozen=True)
+class CalculationResult:
+    breakdown: LandedCostBreakdown
+    rates: RateSnapshot  # with the pension rate that was actually applied
+    rates_snapshot: dict  # JSON for `Calculation` and for the lead snapshot
+    freshness: dict
+    is_demo: bool
+    rates_updated_on: str | None
+
+
+def run_calculation(selected: SelectedRates, params: dict, calc_date: date) -> CalculationResult:
+    """`selected` must be complete (`not selected.missing`). Raises `MissingRate` if no pension bracket fits."""
+    price = params['auction_price_usd']
+    rates = build_rate_snapshot_from_db(
+        auction_fee_breakdown=calc_auction_fees(bid=price, tier=selected.tier, fixed_fees=selected.fixed_fees),
+        us_land_route=selected.us_land,
+        ocean_freight=selected.ocean,
+        eu_to_ua=selected.eu_to_ua,
+        usd_to_uah_rate=selected.usd_to_uah,
+        usd_to_eur_rate=selected.usd_to_eur,
+        excise_rate=selected.excise,
+        vehicle_year=params['vehicle_year'],
+        calculation_year=calc_date.year,
+        rates_date=calc_date.isoformat(),
+        rule=selected.rule,
+        on_date=calc_date,
+        meta=_applied_ids(selected),
+    )
+    rates.ua_delivery_cost_usd = ua_delivery_cost(selected.ua_delivery)
+    rates.broker_services = broker_services_for(selected.broker_fees, price)
+    inputs = LandedCostInputs(
+        auction_price_usd=price,
+        engine_cc=params['engine_cc'],
+        fuel_type=params['fuel_type'],
+        vehicle_year=params['vehicle_year'],
+        calculation_year=calc_date.year,
+        battery_capacity_kwh=params.get('battery_capacity_kwh') or Decimal('0'),
+    )
+    breakdown = calculate_landed_cost(inputs, rates, selected.pension_brackets, selected.rule)
+    if breakdown.pension_bracket_id is not None:
+        rates = replace(rates, pension_fund_rate=breakdown.pension_fund_rate,
+                        meta={**rates.meta, 'pension_bracket_id': breakdown.pension_bracket_id})
+
+    updated_on = selected.rates_updated_on.isoformat() if selected.rates_updated_on else None
+    freshness = fees_freshness(selected.fees_checked_on, calc_date)
+    is_demo = selection_is_demo(selected)
+    return CalculationResult(
+        breakdown=breakdown,
+        rates=rates,
+        rates_snapshot={**rate_snapshot_to_dict(rates), 'rates_updated_on': updated_on, **freshness, 'is_demo': is_demo},
+        freshness=freshness,
+        is_demo=is_demo,
+        rates_updated_on=updated_on,
+    )
+
+
+_calculation_signer = Signer(salt='pricing.calculation')
+
+
+def calculation_token(calculation) -> str:
+    """Proof that the client itself received this calculation. Ids are sequential and anyone can guess them."""
+    return _calculation_signer.signature(calculation.pk)
+
+
+def may_use_calculation(calculation, user, token: str) -> bool:
+    """A user's calculation is only for that user, a guest's one is for whoever has its token."""
+    if calculation.user_id is not None:
+        return bool(user and user.is_authenticated and calculation.user_id == user.pk)
+    return constant_time_compare(calculation_token(calculation), token)
+
+
+def _applied_ids(selected: SelectedRates) -> dict:
+    return {
+        'auction_fee_tier_id': selected.tier.pk,
+        'fixed_fee_ids': [f.pk for f in selected.fixed_fees],
+        'us_land_route_id': selected.us_land.pk,
+        'ocean_freight_id': selected.ocean.pk,
+        'eu_to_ua_id': selected.eu_to_ua.pk,
+        'usd_to_uah_rate_id': selected.usd_to_uah.pk,
+        'usd_to_eur_rate_id': selected.usd_to_eur.pk,
+        'excise_rate_id': selected.excise.pk,
+        'customs_calc_rule_id': selected.rule.pk,
+        'ua_delivery_rate_id': selected.ua_delivery.pk if selected.ua_delivery else None,
+        'broker_service_fee_ids': [f.pk for f in selected.broker_fees],
+    }
