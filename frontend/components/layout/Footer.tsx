@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import MetricClickZone from '@/components/home/MetricClickZone';
 import CookieSettingsLink from '@/components/ui/CookieSettingsLink';
 import { getSiteConfig, getDemoStatus } from '@/lib/site-config';
 import { ownerTitle, partnerPhrase } from '@/lib/site-settings';
@@ -38,6 +39,7 @@ export default async function Footer() {
               <li key={r.key} className="inline-flex items-center">
                 {i > 0 && <span aria-hidden="true" className="mx-2">·</span>}
                 {r.href ? (
+                  <MetricClickZone metric="telegram_click">
                   <a
                     href={r.href}
                     target="_blank"
@@ -46,6 +48,7 @@ export default async function Footer() {
                   >
                     {r.text}
                   </a>
+                  </MetricClickZone>
                 ) : r.text}
               </li>
             ))}

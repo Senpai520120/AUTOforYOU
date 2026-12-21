@@ -6,7 +6,8 @@ import { API_URL } from '@/lib/config';
 const ENDPOINT = '/api/v1/metrics/event/';
 
 export type ClientMetricKey =
-  | 'calculator_visit' | 'landing_visit' | 'mobile_bar_click' | 'lead_form_start' | 'lead_submit_error';
+  | 'calculator_visit' | 'landing_visit' | 'mobile_bar_click' | 'lead_form_start' | 'lead_submit_error'
+  | 'home_visit' | 'home_cta_hero' | 'home_cta_directions' | 'home_cta_models' | 'telegram_click';
 
 export function sendMetric(key: ClientMetricKey): void {
   if (typeof window === 'undefined') return;
@@ -42,4 +43,8 @@ export function trackCalculatorVisitOnce(): void {
 
 export function trackLandingVisitOnce(): void {
   trackVisitOnce('landing_visit');
+}
+
+export function trackHomeVisitOnce(): void {
+  trackVisitOnce('home_visit');
 }
