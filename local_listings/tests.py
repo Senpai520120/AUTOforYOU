@@ -551,10 +551,10 @@ class TestListingImageUpload(APITestCase):
         self.assertEqual(r.status_code, 201)
         self.assertEqual(len(r.data), 3)
 
-    def test_non_owner_gets_403(self):
+    def test_non_owner_gets_404(self):
         self._auth(self.other)
         r = self.client.post(self.url, {'images': _make_image_file()}, format='multipart')
-        self.assertEqual(r.status_code, 403)
+        self.assertEqual(r.status_code, 404)
 
     def test_unauthenticated_gets_401(self):
         r = self.client.post(self.url, {'images': _make_image_file()}, format='multipart')
@@ -744,10 +744,10 @@ class TestListingImageDelete(APITestCase):
         self.img2.refresh_from_db()
         self.assertTrue(self.img2.is_primary)
 
-    def test_non_owner_delete_gets_403(self):
+    def test_non_owner_delete_gets_404(self):
         self.client = auth_client(self.other)
         r = self.client.delete(self._url(self.img1.pk))
-        self.assertEqual(r.status_code, 403)
+        self.assertEqual(r.status_code, 404)
 
 
 class TestForeignListingImageViaOwnListing(APITestCase):
@@ -814,11 +814,11 @@ class TestListingImageSetPrimary(APITestCase):
         self.assertFalse(self.img1.is_primary)
         self.assertTrue(self.img2.is_primary)
 
-    def test_non_owner_set_primary_gets_403(self):
+    def test_non_owner_set_primary_gets_404(self):
         other = make_user('prim_other@img.com')
         self.client = auth_client(other)
         r = self.client.patch(self._url(self.img2.pk))
-        self.assertEqual(r.status_code, 403)
+        self.assertEqual(r.status_code, 404)
 
 
 # ─── Тести: термін дії та Celery-задачі ──────────────────────────────────────
