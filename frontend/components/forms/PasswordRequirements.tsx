@@ -1,0 +1,31 @@
+import { Check, Circle } from 'lucide-react';
+import { PASSWORD_MIN_LENGTH } from '@/lib/field-validity';
+
+/**
+ * Password rules visible before typing and ticked off while typing (10.36 item 17).
+ * Rules mirror the backend validators; the server stays the source of truth.
+ */
+export function passwordRules(password: string, password2: string) {
+  return [
+    { id: 'length', label: `Щонайменше ${PASSWORD_MIN_LENGTH} символів`, ok: password.length >= PASSWORD_MIN_LENGTH },
+    { id: 'not-numeric', label: 'Не лише цифри', ok: password.length > 0 && !/^\d+$/.test(password) },
+    { id: 'match', label: 'Паролі збігаються', ok: password.length > 0 && password === password2 },
+  ];
+}
+
+export function PasswordRequirements({ id, password, password2 }: { id: string; password: string; password2: string }) {
+  return (
+    <ul id={id} className="space-y-1 text-sm" data-testid="password-rules" aria-label="Вимоги до пароля">
+      {passwordRules(password, password2).map((r) => (
+        <li key={r.id} data-rule={r.id} data-ok={r.ok}
+          className={r.ok ? 'flex items-center gap-2 text-foreground' : 'flex items-center gap-2 text-muted-foreground'}>
+          {r.ok
+            ? <Check className="size-4 text-success" aria-hidden />
+            : <Circle className="size-4" aria-hidden />}
+          <span>{r.label}</span>
+          <span className="sr-only">{r.ok ? '— виконано' : '— ще ні'}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}

@@ -4,6 +4,9 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { ApiError, apiPost } from '@/api/client';
 import { apiErrorText } from '@/lib/captcha';
+import { Button } from '@/components/shadcn/button';
+import { PasswordRequirements } from '@/components/forms/PasswordRequirements';
+import { PASSWORD_MIN_LENGTH, useFieldValidation } from '@/lib/field-validity';
 
 export default function PasswordResetConfirmPage() {
   // useSearchParams без Suspense ламає пререндер сторінки під час build.
@@ -26,6 +29,7 @@ function ConfirmForm() {
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
   const [loading, setLoading] = useState(false);
+  const v = useFieldValidation();
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -61,9 +65,16 @@ function ConfirmForm() {
           <form onSubmit={submit} className="space-y-4">
             <div>
               <label htmlFor="new-password" className="block text-sm font-medium text-foreground mb-1">Новий пароль</label>
-              <input id="new-password" type="password" required autoComplete="new-password"
-                className="w-full border border-input rounded-lg px-3 py-2"
-                value={password} onChange={(e) => setPassword(e.target.value)} />
+              <input id="new-password" name="password" type="password" required autoComplete="new-password"
+                minLength={PASSWORD_MIN_LENGTH} aria-describedby="new-password-rules"
+                aria-invalid={v.errors.password ? true : undefined}
+                className="w-full border border-input rounded-lg px-3 py-2 aria-[invalid=true]:border-destructive"
+                value={password} onBlur={v.onBlur}
+                onChange={(e) => { setPassword(e.target.value); v.recheck(e.currentTarget); }} />
+              {v.errors.password && <p data-testid="password-error" className="mt-1 text-sm text-destructive">{v.errors.password}</p>}
+              <div className="mt-2">
+                <PasswordRequirements id="new-password-rules" password={password} password2={password2} />
+              </div>
             </div>
             <div>
               <label htmlFor="new-password2" className="block text-sm font-medium text-foreground mb-1">Повторіть пароль</label>
@@ -77,10 +88,9 @@ function ConfirmForm() {
                 <Link href="/password-reset" className="text-link hover:underline">Запросити нове посилання</Link>
               </div>
             )}
-            <button type="submit" disabled={loading}
-              className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-medium py-2.5 rounded-xl disabled:opacity-60 transition-colors">
+            <Button type="submit" disabled={loading} className="w-full rounded-xl">
               {loading ? 'Зберігаємо...' : 'Змінити пароль'}
-            </button>
+            </Button>
           </form>
         )}
       </div>

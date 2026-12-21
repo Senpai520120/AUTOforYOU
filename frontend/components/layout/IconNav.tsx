@@ -18,7 +18,7 @@ const ICONS: Record<string, LucideIcon> = {
  *
  * The label is real text inside the link, so it is the accessible name even while collapsed.
  * Reveal is CSS only: a grid column animates 0fr -> 1fr, the label never leaves the DOM.
- * The current section keeps its label open; on touch screens (no hover) all labels stay open;
+ * The current section keeps its label open and gets a filled glyph circle (10.36 item 2: active = filled); on touch screens (no hover) all labels stay open;
  * with reduced motion the label appears without the slide.
  */
 export default function IconNav({ links }: { links: NavLink[] }) {
@@ -36,7 +36,7 @@ export default function IconNav({ links }: { links: NavLink[] }) {
             data-testid="icon-nav-link"
             className="group inline-flex min-h-11 items-center rounded-full border border-header-foreground/20 p-[3px] transition-colors duration-200 hover:border-header-foreground/50 hover:bg-header-foreground/10 focus-visible:border-header-foreground/50 aria-[current=page]:border-header-foreground/50"
           >
-            <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full">
+            <span data-testid="icon-nav-glyph" className="inline-flex size-9 shrink-0 items-center justify-center rounded-full transition-colors group-aria-[current=page]:bg-header-foreground group-aria-[current=page]:text-header">
               <Icon className="size-[18px]" strokeWidth={ICON_STROKE} aria-hidden="true" />
             </span>
             <span

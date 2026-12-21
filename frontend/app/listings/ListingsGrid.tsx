@@ -34,6 +34,9 @@ export default function ListingsGrid({
         <Car className="mx-auto mb-4 size-10 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
         <p className="text-muted-foreground text-lg">Оголошень не знайдено</p>
         <p className="text-muted-foreground text-sm mt-1">Спробуйте змінити фільтри</p>
+        <Link href="/listings" className="mt-4 inline-flex min-h-11 items-center font-medium text-link underline underline-offset-4 hover:text-link/80">
+          Скинути фільтри
+        </Link>
       </div>
     );
   }

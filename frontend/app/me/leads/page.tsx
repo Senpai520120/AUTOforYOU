@@ -8,6 +8,7 @@ import { formatUah, formatUsd } from '@/lib/format';
 import type { Lead, PaginatedResponse } from '@/lib/types';
 import { useSiteConfig } from '@/lib/use-site-config';
 import Spinner from '@/components/ui/Spinner';
+import EmptyState from '@/components/ui/EmptyState';
 
 export default function MyLeadsPage() {
   const { user, loading } = useRequireAuth();
@@ -41,12 +42,9 @@ export default function MyLeadsPage() {
           Не вдалося завантажити заявки. Спробуйте оновити сторінку.
         </p>
       ) : !data || data.results.length === 0 ? (
-        <div className="text-center py-16">
-          <p className="text-muted-foreground text-lg mb-4">Заявок ще немає</p>
-          <Link href="/calculator" className="bg-primary text-primary-foreground px-6 py-2 rounded-xl font-medium hover:bg-primary/90">
-            Порахувати вартість
-          </Link>
-        </div>
+        <EmptyState title="Заявок ще немає"
+          hint="Заявка з'являється після розрахунку: порахуйте авто й натисніть «Залишити заявку»."
+          action={{ label: 'Порахувати вартість', href: '/calculator' }} />
       ) : (
         <ul className="space-y-4">
           {data.results.map((lead) => (

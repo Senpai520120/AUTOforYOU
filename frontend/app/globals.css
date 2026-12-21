@@ -171,3 +171,16 @@
     outline-offset: 2px;
   }
 }
+
+/* 10.36 item 11: shared photo morph card -> listing; no motion when the user asked for less. */
+::view-transition-group(.listing-photo) {
+  animation-duration: 250ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

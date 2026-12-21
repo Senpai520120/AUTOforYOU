@@ -108,7 +108,7 @@ export default async function SellerPage({ params, searchParams }: { params: Par
       <section className="mt-8">
         <h2 className="font-medium text-foreground mb-3">Оголошення продавця</h2>
         {results.length === 0 ? (
-          <EmptyState title="Активних оголошень зараз немає" />
+          <EmptyState title="Активних оголошень зараз немає" action={{ label: 'Відкрити каталог', href: '/ua' }} />
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {results.map((l) => <LocalListingCard key={l.id} listing={l} />)}

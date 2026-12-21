@@ -11,6 +11,9 @@ import { AGE_18_LABEL, AGE_18_REQUIRED } from '@/lib/labels';
 import { useAuthConfig, useCaptchaState } from '@/lib/captcha';
 import { getAttribution } from '@/lib/attribution';
 import { focusFirstInvalid, splitFieldErrors } from '@/lib/form-errors';
+import { PASSWORD_MIN_LENGTH, useFieldValidation } from '@/lib/field-validity';
+import { Button } from '@/components/shadcn/button';
+import { PasswordRequirements } from '@/components/forms/PasswordRequirements';
 
 const FIELD_KEYS = ['first_name', 'email', 'phone', 'password', 'password2'] as const;
 
@@ -45,7 +48,22 @@ function RegisterForm() {
     if (focusTick) focusFirstInvalid(formRef.current);
   }, [focusTick]);
 
-  const set = (k: string, v: string) => setForm(f => ({ ...f, [k]: v }));
+  const v = useFieldValidation();
+  const set = (k: string, val: string) => setForm(f => ({ ...f, [k]: val }));
+
+  // Typing in a field clears its server error; native rules are rechecked on the spot (10.36 item 1).
+  const onFieldChange = (el: HTMLInputElement) => {
+    set(el.name, el.value);
+    const pw2 = formRef.current?.elements.namedItem('password2') as HTMLInputElement | null;
+    if (pw2) {
+      const pw = el.name === 'password' ? el.value : form.password;
+      const repeat = el.name === 'password2' ? el.value : form.password2;
+      pw2.setCustomValidity(repeat && repeat !== pw ? 'Паролі не збігаються' : '');
+      v.recheck(pw2);
+    }
+    if (fieldErrors[el.name]) setFieldErrors(fe => ({ ...fe, [el.name]: '' }));
+    v.recheck(el);
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -120,17 +138,28 @@ function RegisterForm() {
             { label: 'Підтвердити пароль', key: 'password2', type: 'password', autoComplete: 'new-password' },
           ].map(f => {
             const id = `${idPrefix}-${f.key}`;
-            const err = fieldErrors[f.key];
+            const err = fieldErrors[f.key] || v.errors[f.key];
+            const describedBy = [err ? `${id}-err` : '', f.key === 'password' ? `${idPrefix}-pw-rules` : ''].filter(Boolean).join(' ') || undefined;
             return (
               <div key={f.key}>
                 <label htmlFor={id} className="block text-sm font-medium text-foreground mb-1">{f.label}</label>
-                <input id={id} type={f.type} autoComplete={f.autoComplete} inputMode={f.inputMode}
+                <input id={id} name={f.key} type={f.type} autoComplete={f.autoComplete} inputMode={f.inputMode}
                   className="w-full border border-input rounded-lg px-3 py-2 text-base focus:outline-none focus:ring-2 focus:ring-ring aria-[invalid=true]:border-destructive"
                   placeholder={'placeholder' in f ? f.placeholder : undefined}
-                  value={form[f.key as keyof typeof form]} onChange={e => set(f.key, e.target.value)}
-                  aria-invalid={err ? true : undefined} aria-describedby={err ? `${id}-err` : undefined}
+                  value={form[f.key as keyof typeof form]} onChange={e => onFieldChange(e.currentTarget)} onBlur={v.onBlur}
+                  minLength={f.key === 'password' ? PASSWORD_MIN_LENGTH : undefined}
+                  aria-invalid={err ? true : undefined} aria-describedby={describedBy}
                   required={f.key !== 'first_name' && f.key !== 'phone'} />
-                {err && <p id={`${id}-err`} className="mt-1 text-sm text-destructive">{err}</p>}
+                {/* The last field sits right above the checkboxes: reserve its error line so a blur error
+                    does not push the checkbox away from the pointer mid-click. */}
+                {f.key === 'password2'
+                  ? <p id={`${id}-err`} data-testid={err ? `${f.key}-error` : undefined} className="mt-1 min-h-5 text-sm text-destructive">{err}</p>
+                  : err && <p id={`${id}-err`} data-testid={`${f.key}-error`} className="mt-1 text-sm text-destructive">{err}</p>}
+                {f.key === 'password' && (
+                  <div className="mt-2">
+                    <PasswordRequirements id={`${idPrefix}-pw-rules`} password={form.password} password2={form.password2} />
+                  </div>
+                )}
               </div>
             );
           })}
@@ -173,10 +202,10 @@ function RegisterForm() {
             resetKey={captcha.resetKey} onHoneypot={captcha.setWebsite} />
 
           {error && <p role="alert" className="text-destructive text-sm">{error}</p>}
-          <button type="submit" disabled={loading || !captcha.ready}
-            className="w-full bg-accent hover:bg-accent/90 text-accent-foreground font-medium py-2.5 rounded-xl disabled:opacity-60 transition-colors focus:outline-none focus:ring-2 focus:ring-ring">
+          <Button type="submit" disabled={loading || !captcha.ready}
+            className="w-full rounded-xl bg-accent text-accent-foreground hover:bg-accent/90">
             {loading ? 'Реєстрація...' : 'Зареєструватися'}
-          </button>
+          </Button>
         </form>
         <p className="mt-4 text-sm text-center text-muted-foreground">
           Вже є акаунт? <Link href={loginHref} className="text-link underline">Увійти</Link>
