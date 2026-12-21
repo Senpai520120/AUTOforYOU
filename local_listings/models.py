@@ -2,6 +2,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator, RegexValidator
 from django.db import models
 from django.utils import timezone
@@ -125,6 +126,16 @@ class PromotionTariff(models.Model):
 
     def __str__(self):
         return f'{self.name} ({self.price} {self.currency})'
+
+    def clean(self):
+        # Plain messages, not a dict by field: the admin list form has no duration_days and would crash on it.
+        errors = []
+        if self.type == self.TariffType.TOP and not self.duration_days:
+            errors.append('Для ТОП потрібен хоча б один день: інакше оплата нічого не дасть.')
+        if self.type == self.TariffType.RENEW and self.active:
+            errors.append('Продовження безкоштовне: платний тариф увімкнути не можна.')
+        if errors:
+            raise ValidationError(errors)
 
 
 # ─── Оголошення ───────────────────────────────────────────────────────────────

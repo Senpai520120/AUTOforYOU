@@ -679,6 +679,8 @@ AUDIT_LOG_RETENTION_DAYS = max(0, int(os.environ.get('AUDIT_LOG_RETENTION_DAYS',
 # Строки аргументов длиннее (или с пробелами - тексты) пишутся только как <str:длина>.
 FAILED_TASK_ARG_MAX_LEN = int(os.environ.get('FAILED_TASK_ARG_MAX_LEN', '64'))
 CELERY_TIMEZONE = 'Europe/Kyiv'
+# Nobody reads task results: do not store them in Redis. Failures are kept by task_ledger.
+CELERY_TASK_IGNORE_RESULT = True
 CELERY_BEAT_SCHEDULER = 'django_celery_beat.schedulers:DatabaseScheduler'
 
 # Расписание фоновых задач

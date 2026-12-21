@@ -12,11 +12,13 @@
   URL идут на глобальный хост и бакет вне us-east-1 отвечает 400 (region is wrong).
 """
 import os
+import re
 from collections.abc import Mapping
 
 LOCAL_MEDIA = 'django.core.files.storage.FileSystemStorage'
 LOCAL_STATIC = 'django.contrib.staticfiles.storage.StaticFilesStorage'
 S3_MEDIA = 'storages.backends.s3boto3.S3Boto3Storage'
+AWS_REGION_RE = re.compile(r'[a-z]{2}(-[a-z]+)+-\d')  # eu-central-1, us-gov-west-1
 
 
 def build_storage_settings(env: Mapping, base_dir) -> dict:
@@ -40,8 +42,11 @@ def build_storage_settings(env: Mapping, base_dir) -> dict:
         result['MEDIA_URL'] = '/media/'
         return result
 
-    region = env.get('S3_REGION', '') or 'eu-central-1'
+    region = env.get('S3_REGION', '').strip() or 'eu-central-1'
     endpoint = env.get('S3_ENDPOINT_URL', '')
+    if not endpoint and not AWS_REGION_RE.fullmatch(region):
+        # The region becomes a part of the AWS host name: `auto` (fine for R2) would break every upload silently.
+        raise ValueError(f'S3_REGION={region!r} is not an AWS region. For R2/MinIO also set S3_ENDPOINT_URL.')
     custom_domain = (env.get('S3_CUSTOM_DOMAIN', '') or env.get('AWS_S3_CUSTOM_DOMAIN', '')).strip().strip('/')
     result.update({
         'AWS_ACCESS_KEY_ID': key,

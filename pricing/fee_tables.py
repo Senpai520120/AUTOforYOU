@@ -13,6 +13,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from django.db import transaction
+from django.utils import timezone
 
 from .models import AuctionFeeTier, AuctionFixedFee
 
@@ -97,7 +98,7 @@ def _compare(model, model_name, rows, key_fields, value_fields, group_fields, on
 
 def compare_with_db(on_date: date | None = None, tier_rows=None, fixed_rows=None) -> list[Discrepancy]:
     """Только чтение: действующие на дату записи БД против CSV. Пусто - всё совпало."""
-    on_date = on_date or date.today()
+    on_date = on_date or timezone.localdate()
     tier_rows = load_tier_rows() if tier_rows is None else tier_rows
     fixed_rows = load_fixed_rows() if fixed_rows is None else fixed_rows
     return [

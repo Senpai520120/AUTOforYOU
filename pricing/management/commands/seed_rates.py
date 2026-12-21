@@ -18,6 +18,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.core.management.base import BaseCommand
+from django.utils import timezone
 
 from pricing import cache as pricing_cache
 from pricing.models import (
@@ -90,7 +91,7 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         force = options['force']
         self.created = {}
-        today = date.today()
+        today = timezone.localdate()
 
         # --- Аукционные сборы ---
         # Используй отдельную команду: python manage.py seed_auction_fees

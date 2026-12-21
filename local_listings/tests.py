@@ -551,10 +551,10 @@ class TestListingImageUpload(APITestCase):
         self.assertEqual(r.status_code, 201)
         self.assertEqual(len(r.data), 3)
 
-    def test_non_owner_gets_403(self):
+    def test_non_owner_gets_404(self):
         self._auth(self.other)
         r = self.client.post(self.url, {'images': _make_image_file()}, format='multipart')
-        self.assertEqual(r.status_code, 403)
+        self.assertEqual(r.status_code, 404)
 
     def test_unauthenticated_gets_401(self):
         r = self.client.post(self.url, {'images': _make_image_file()}, format='multipart')
@@ -744,10 +744,10 @@ class TestListingImageDelete(APITestCase):
         self.img2.refresh_from_db()
         self.assertTrue(self.img2.is_primary)
 
-    def test_non_owner_delete_gets_403(self):
+    def test_non_owner_delete_gets_404(self):
         self.client = auth_client(self.other)
         r = self.client.delete(self._url(self.img1.pk))
-        self.assertEqual(r.status_code, 403)
+        self.assertEqual(r.status_code, 404)
 
 
 class TestForeignListingImageViaOwnListing(APITestCase):
@@ -773,6 +773,19 @@ class TestForeignListingImageViaOwnListing(APITestCase):
         self.assertEqual(self.client.patch(self.url).status_code, 404)
         self.victim_img.refresh_from_db()
         self.assertFalse(self.victim_img.is_primary)
+
+    def test_foreign_ad_answers_like_a_missing_one(self):
+        # 10.31: a 403 here told a stranger that a hidden or pending ad with this number exists
+        LocalListing.objects.filter(pk=self.victim_listing.pk).update(status=LocalListing.Status.PENDING)
+        for listing_id in (self.victim_listing.pk, 999999):
+            images = f'/api/v1/local/listings/{listing_id}/images/'
+            for method, url in (('post', images), ('patch', f'{images}{self.victim_img.pk}/'),
+                                ('delete', f'{images}{self.victim_img.pk}/')):
+                with self.subTest(method=method, listing=listing_id):
+                    response = getattr(self.client, method)(url)
+                    self.assertEqual(response.status_code, 404)
+                    self.assertEqual(response.json(), {'detail': 'No LocalListing matches the given query.'})
+        self.assertTrue(LocalListingImage.objects.filter(pk=self.victim_img.pk).exists())
 
     def test_anonymous_401(self):
         anon = APIClient()
@@ -801,11 +814,11 @@ class TestListingImageSetPrimary(APITestCase):
         self.assertFalse(self.img1.is_primary)
         self.assertTrue(self.img2.is_primary)
 
-    def test_non_owner_set_primary_gets_403(self):
+    def test_non_owner_set_primary_gets_404(self):
         other = make_user('prim_other@img.com')
         self.client = auth_client(other)
         r = self.client.patch(self._url(self.img2.pk))
-        self.assertEqual(r.status_code, 403)
+        self.assertEqual(r.status_code, 404)
 
 
 # ─── Тести: термін дії та Celery-задачі ──────────────────────────────────────

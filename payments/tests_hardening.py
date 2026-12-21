@@ -416,6 +416,20 @@ class TariffAdminTests(CleanCacheTestCase):
         self.assertEqual(entry.before['price'], '10.00')
         self.assertEqual(entry.after['price'], '12.00')
 
+    def test_list_refuses_to_enable_paid_renewal_or_empty_top(self):
+        client = self._login(make_staff(superuser=True))
+        PromotionTariff.objects.exclude(pk=self.tariff.pk).delete()
+        for fields, message in (({'type': 'renew', 'active': False}, 'Продовження безкоштовне'),
+                                ({'type': 'top', 'active': False, 'duration_days': 0}, 'хоча б один день')):
+            with self.subTest(**fields):
+                PromotionTariff.objects.filter(pk=self.tariff.pk).update(**fields)
+                resp = client.post(self.URL, {
+                    'form-TOTAL_FORMS': '1', 'form-INITIAL_FORMS': '1', 'form-0-id': self.tariff.pk,
+                    'form-0-price': '10.00', 'form-0-active': 'on', '_save': 'Save'})
+                self.assertContains(resp, message)
+                self.tariff.refresh_from_db()
+                self.assertFalse(self.tariff.active)
+
     def test_broker_and_moderator_403_on_change_form(self):
         for user in (make_broker(), make_moderator()):
             resp = self._login(user).get(f'{self.URL}{self.tariff.pk}/change/')

@@ -1,5 +1,6 @@
 """Сервисы платежей (задача 1.15): URL для LiqPay только из SITE_URL и однократное применение эффекта оплаты."""
 import logging
+import uuid
 from datetime import timedelta
 from urllib.parse import urlencode
 
@@ -50,6 +51,45 @@ def ensure_tariff_payable(tariff) -> None:
         return
     if not tariff.is_confirmed:
         raise PricesNotConfirmed(tariff.code)
+
+
+class PromotionNotAvailable(Exception):
+    """The ad stopped being active between the check in the view and the lock (sold, hidden or blocked)."""
+
+
+# A repeated click within this time continues the same order, so LiqPay itself refuses to charge it twice.
+PENDING_CHECKOUT_REUSE = timedelta(hours=1)
+
+
+def start_promotion_checkout(user, listing, tariff) -> tuple[Payment, dict]:
+    """Return the payment for promoting an ad and the LiqPay form. The caller has checked the rights and the tariff.
+
+    A recent unpaid order for the same ad, tariff and price is continued instead of creating a second one. The ad row
+    is locked, so that two parallel clicks do not create two orders. Raises PromotionNotAvailable.
+    """
+    from local_listings.models import LocalListing
+
+    with transaction.atomic():
+        locked = LocalListing.objects.select_for_update(of=('self',)).get(pk=listing.pk)
+        if locked.status != LocalListing.Status.ACTIVE:
+            raise PromotionNotAvailable
+        order = dict(
+            user=user, local_listing=listing, tariff=tariff, amount=tariff.price, currency=tariff.currency,
+            purpose=Payment.Purpose.LOCAL_LISTING_PROMOTE, status=Payment.Status.PENDING,
+        )
+        payment = Payment.objects.filter(
+            **order, created_at__gt=timezone.now() - PENDING_CHECKOUT_REUSE).order_by('-created_at').first()
+        if payment is None:
+            payment = Payment.objects.create(
+                **order,
+                order_id=f'promo-{listing.pk}-{tariff.code}-{uuid.uuid4().hex[:8]}',
+                description=f'{tariff.name}: {listing.make} {listing.model} {listing.year}',
+            )
+    checkout = get_payment_provider().create_checkout(
+        order_id=payment.order_id, amount=str(payment.amount), currency=payment.currency,
+        description=payment.description, **build_liqpay_urls(payment.order_id),  # F5: URLs only from SITE_URL
+    )
+    return payment, checkout
 
 
 def unconfirmed_tariffs() -> list[str]:

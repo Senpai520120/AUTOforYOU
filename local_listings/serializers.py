@@ -1,4 +1,3 @@
-import datetime
 import re
 
 from django.conf import settings
@@ -375,7 +374,7 @@ class LocalListingCreateSerializer(serializers.ModelSerializer):
 
 
     def validate_year(self, value):
-        current_year = datetime.date.today().year
+        current_year = timezone.localdate().year
         if value < 1900 or value > current_year + 1:
             raise serializers.ValidationError(f'Рік має бути між 1900 та {current_year + 1}.')
         return value
