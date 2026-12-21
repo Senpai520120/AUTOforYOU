@@ -6,6 +6,8 @@ import { useAuthConfig, useCaptchaState } from '@/lib/captcha';
 import { safeNext } from '@/lib/safe-next';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
+import { Button } from '@/components/shadcn/button';
+import { useFieldValidation } from '@/lib/field-validity';
 import ListingSubmitNotice, { isListingSubmitNext } from '@/components/ui/ListingSubmitNotice';
 
 export default function LoginPage() {
@@ -40,6 +42,7 @@ function LoginForm() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const fv = useFieldValidation();
   const { config } = useAuthConfig();
   const captcha = useCaptchaState();
   // Капча: одразу при CAPTCHA_ON_LOGIN, інакше після відповіді сервера captcha_required.
@@ -70,8 +73,11 @@ function LoginForm() {
         <form onSubmit={submit} className="space-y-4">
           <div>
             <label htmlFor={emailId} className="block text-sm font-medium text-foreground mb-1">Email</label>
-            <input id={emailId} type="email" autoComplete="email" inputMode="email" required className="w-full border border-input rounded-lg px-3 py-2 text-base"
-              value={email} onChange={e => setEmail(e.target.value)} />
+            <input id={emailId} name="email" type="email" autoComplete="email" inputMode="email" required
+              className="w-full border border-input rounded-lg px-3 py-2 text-base aria-[invalid=true]:border-destructive"
+              aria-invalid={fv.errors.email ? true : undefined} aria-describedby={fv.errors.email ? `${emailId}-err` : undefined}
+              value={email} onBlur={fv.onBlur} onChange={e => { setEmail(e.target.value); fv.recheck(e.currentTarget); }} />
+            {fv.errors.email && <p id={`${emailId}-err`} data-testid="email-error" className="mt-1 text-sm text-destructive">{fv.errors.email}</p>}
           </div>
           <div>
             <label htmlFor={passwordId} className="block text-sm font-medium text-foreground mb-1">Пароль</label>
@@ -83,10 +89,9 @@ function LoginForm() {
               resetKey={captcha.resetKey} onHoneypot={captcha.setWebsite} />
           )}
           {error && <p role="alert" className="text-destructive text-sm">{error}</p>}
-          <button type="submit" disabled={loading || (showCaptcha && !captcha.ready)}
-            className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-medium py-2.5 rounded-xl disabled:opacity-60 transition-colors">
+          <Button type="submit" disabled={loading || (showCaptcha && !captcha.ready)} className="w-full rounded-xl">
             {loading ? 'Вхід...' : 'Увійти'}
-          </button>
+          </Button>
         </form>
         {config?.oidc_enabled && config.oidc_start_url && (
           // Звичайне посилання, не fetch: далі редіректи на Keycloak і назад (задача SSO-1).
