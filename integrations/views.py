@@ -153,7 +153,7 @@ RECALLS_YEAR_MIN, RECALLS_YEAR_MAX = 1950, 2100
 class RecallsView(APIView):
     permission_classes = [permissions.AllowAny]
     throttle_classes = [ScopedRateThrottle]
-    throttle_scope = 'expensive'
+    throttle_scope = 'recalls'
 
     def get(self, request):
         make = ' '.join(request.query_params.get('make', '').split())

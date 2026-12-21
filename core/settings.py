@@ -362,6 +362,8 @@ REST_FRAMEWORK = {
         'anon': _THROTTLE_ANON,
         'user': _THROTTLE_USER,
         'expensive': _THROTTLE_EXPENSIVE,
+        # 9.61: NHTSA recalls load on every listing page (answers are cached for a day), so not in `expensive`.
+        'recalls': os.environ.get('THROTTLE_RECALLS_RATE', '120/hour'),
         'messages': os.environ.get('THROTTLE_MESSAGES_RATE', '30/hour'),
         # Ответы в существующем диалоге (4.7, 06-S6): отдельный лимит от старта диалогов.
         'messages_reply': os.environ.get('THROTTLE_MESSAGES_REPLY_RATE', '120/hour'),

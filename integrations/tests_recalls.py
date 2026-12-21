@@ -2,14 +2,16 @@
 from unittest.mock import MagicMock, patch
 
 import httpx
+from django.conf import settings
 from django.core.cache import cache
 from django.test import override_settings
 from rest_framework.test import APITestCase
+from rest_framework.throttling import SimpleRateThrottle
 
 from integrations.models import IntegrationHealth
 from integrations.providers import RECALL_SUMMARY_MAX
 from integrations.services import get_recalls
-from tests.factories import nhtsa_recalls_response
+from tests.factories import nhtsa_recalls_response, nhtsa_response
 
 URL = '/api/v1/vehicles/recalls/'
 QUERY = {'make': 'Ford', 'model': 'Fusion', 'year': '2013'}
@@ -142,6 +144,18 @@ class RecallsTests(APITestCase):
         with patch('httpx.get', return_value=nhtsa_recalls_response()):
             resp = self.client.get(URL, QUERY)
         self.assertEqual(resp.status_code, 200)
+
+    def test_own_throttle_scope_does_not_spend_the_vin_quota(self):
+        # The block loads on every listing page: with the shared `expensive` scope, viewing ads would block VIN decoding.
+        rates = {**settings.REST_FRAMEWORK['DEFAULT_THROTTLE_RATES'], 'expensive': '1/hour', 'recalls': '2/hour'}
+        with patch.object(SimpleRateThrottle, 'THROTTLE_RATES', rates), \
+                patch('httpx.get', return_value=nhtsa_recalls_response()):
+            recalls = [self.client.get(URL, QUERY).status_code for _ in range(3)]
+        with patch.object(SimpleRateThrottle, 'THROTTLE_RATES', rates), \
+                patch('httpx.get', return_value=nhtsa_response()):
+            vin = self.client.get('/api/v1/vehicles/1HGCM82633A004352/decode/').status_code
+        self.assertEqual(recalls, [200, 200, 429])
+        self.assertEqual(vin, 200)
 
     def test_invalid_params_are_400_without_network(self):
         bad = [
