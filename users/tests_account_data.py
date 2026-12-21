@@ -256,11 +256,11 @@ KEPT_ON_DELETION = {
     'listings.Listing.seller': 'import catalogue lot, business data',
     'local_listings.ContactView.user': 'no contacts inside, cleanup_contact_views removes it by age',
     'local_listings.LocalListing.moderated_by': _STAFF_LOG,
-    'local_listings.LocalListing.owner': 'archived without phone, text and photos',
+    'local_listings.LocalListing.owner': 'archived without phone, text and photos; moderation reasons stay',
     'messaging.Conversation.initiator': _OTHER_SIDE,
     'messaging.Conversation.participants': _OTHER_SIDE,
     'messaging.Message.sender': _OTHER_SIDE,
-    'payments.Payment.user': 'accounting',
+    'payments.Payment.user': 'accounting; the raw LiqPay answer stays as proof of payment (1.8)',
     'reports.Report.reported_user': 'moderation history',
     'reports.Report.reporter': 'moderation history',
     'token_blacklist.OutstandingToken.user': 'revoked sessions, flushexpiredtokens removes them',
@@ -431,15 +431,17 @@ class AnonymizeTests(AccountTestCase):
 
         old_email = entry(self.user, 'older-address@test.com')
         related = entry(self.other, f'{self.user} -> sub', f'[{{"added": {{"object": "{self.user.email}"}}}}]')
-        foreign = entry(self.other, self.other.email, '[{"changed": {"fields": ["Телефон"]}}]')
+        similar = [f'ivan.{self.user.email}', f'x{self.user.email}', f'{self.user.email}.ua', f'a+{self.user.email}']
+        foreign = [entry(self.other, text, f'[{{"added": {{"object": "{text}"}}}}]') for text in similar]
         anonymize_user(self.user)
         placeholder = f'customuser#{self.user.pk}'
         self.assertEqual(LogEntry.objects.get(pk=old_email.pk).object_repr, placeholder)
         related.refresh_from_db()
-        self.assertEqual((related.object_repr, related.change_message), (placeholder, ''))
-        foreign.refresh_from_db()
-        self.assertEqual((foreign.object_repr, foreign.change_message),
-                         (self.other.email, '[{"changed": {"fields": ["Телефон"]}}]'))
+        self.assertEqual((related.object_repr, related.change_message),
+                         (f'{placeholder} -> sub', f'[{{"added": {{"object": "{placeholder}"}}}}]'))
+        for row, text in zip(foreign, similar, strict=True):
+            row.refresh_from_db()
+            self.assertEqual((row.object_repr, row.change_message), (text, f'[{{"added": {{"object": "{text}"}}}}]'))
 
     def test_consent_records_kept_and_unlinked(self):
         total = ConsentRecord.objects.count()

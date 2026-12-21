@@ -8,6 +8,7 @@
   # позже заменить на Telegram-уведомление (промт 11)
 """
 import logging
+import re
 import uuid
 from datetime import timedelta
 
@@ -296,10 +297,16 @@ def _forget_email_in_admin_history(user, email):
     from django.contrib.admin.models import LogEntry
     from django.contrib.contenttypes.models import ContentType
 
-    about_account = models.Q(content_type=ContentType.objects.get_for_model(user), object_id=str(user.pk))
-    LogEntry.objects.filter(about_account | models.Q(object_repr__icontains=email)).update(
-        object_repr=f'customuser#{user.pk}')
-    LogEntry.objects.filter(change_message__icontains=email).update(change_message='')
+    placeholder = f'customuser#{user.pk}'
+    LogEntry.objects.filter(
+        content_type=ContentType.objects.get_for_model(user), object_id=str(user.pk)).update(object_repr=placeholder)
+    # The whole address only: deleting n@example.com must not touch the history of ivan@example.com.
+    address = re.compile(rf"(?<![\w.!#$%&'*+/=?^`{{|}}~-]){re.escape(email)}(?![\w-]|\.\w)", re.IGNORECASE)
+    mentions = models.Q(object_repr__icontains=email) | models.Q(change_message__icontains=email)
+    for entry in LogEntry.objects.filter(mentions):
+        entry.object_repr = address.sub(placeholder, entry.object_repr)
+        entry.change_message = address.sub(placeholder, entry.change_message)
+        entry.save(update_fields=['object_repr', 'change_message'])
 
 
 def anonymize_user(user, *, due_before=None) -> bool:
