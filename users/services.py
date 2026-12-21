@@ -8,6 +8,7 @@
   # позже заменить на Telegram-уведомление (промт 11)
 """
 import logging
+import re
 import uuid
 from datetime import timedelta
 
@@ -294,6 +295,24 @@ def _delete_files(names):
             logger.warning('anonymize: файл фото не удалён: %s', type(exc).__name__)
 
 
+def _forget_email_in_admin_history(user, email):
+    """Django's admin log keeps `str(object)`: for the account and its related rows that is the email."""
+    from django.contrib.admin.models import LogEntry
+    from django.contrib.contenttypes.models import ContentType
+
+    placeholder = f'customuser#{user.pk}'
+    LogEntry.objects.filter(
+        content_type=ContentType.objects.get_for_model(user), object_id=str(user.pk)).update(object_repr=placeholder)
+    # The whole address only: deleting n@example.com must not touch the history of ivan@example.com.
+    address = re.compile(rf"(?<![\w.!#$%&'*+/=?^`{{|}}~-]){re.escape(email)}(?![\w-]|\.\w)", re.IGNORECASE)
+    mentions = models.Q(object_repr__icontains=email) | models.Q(change_message__icontains=email)
+    for entry in LogEntry.objects.filter(mentions):
+        # The column holds 200 characters, and the placeholder can be longer than a short address.
+        entry.object_repr = address.sub(placeholder, entry.object_repr)[:200]
+        entry.change_message = address.sub(placeholder, entry.change_message)
+        entry.save(update_fields=['object_repr', 'change_message'])
+
+
 def anonymize_user(user, *, due_before=None) -> bool:
     """Обезличивание аккаунта: один сервис для Celery-задачи и админки (06-S11).
 
@@ -314,7 +333,7 @@ def anonymize_user(user, *, due_before=None) -> bool:
     from telegram_bot.models import TelegramLinkToken
 
     from .emails import send_account_deleted_email
-    from .models import ConsentRecord, TrustedShop
+    from .models import ConsentRecord, OidcIdentity, TrustedShop
 
     with transaction.atomic():
         locked = CustomUser.objects.select_for_update().get(pk=user.pk)
@@ -336,6 +355,8 @@ def anonymize_user(user, *, due_before=None) -> bool:
         EmailUnsubscribe.objects.filter(user=locked).delete()
         TelegramLinkToken.objects.filter(user=locked).delete()
         DealerApplication.objects.filter(user=locked).delete()
+        OidcIdentity.objects.filter(user=locked).delete()  # the Keycloak id leads back to the person
+        _forget_email_in_admin_history(locked, email)
         # Демо-Outbox хранит адрес и тела писем (ссылки сброса): удаляем записи этого адреса.
         OutboxMessage.objects.filter(recipient__iexact=email).delete()
 
