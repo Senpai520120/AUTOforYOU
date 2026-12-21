@@ -6,6 +6,16 @@
 
 ---
 
+## План `docs/audit/2026-12-brainstorm-plan.md`: F1–F3, F5 (часть), B1–B5 (2026-12-21)
+- **F1 + B1 + F3** (PR #158): ссылки `/local` → `/ua`; тест `city-search` больше не зависит от скорости.
+- **F2** (PR #159): `usePaginatedList` и «Показати ще» в моих объявлениях, избранном и поисках.
+- **B2** (PR #160): `pricing/services.py: run_calculation` — одна цепочка для калькулятора и лендингов, `calculate_landed_cost` чистая.
+- **B3** (PR #161): выжившие мутанты callback 28,2 % → 7,1 %, сделки 16,0 % → 1,7 %; мутанты в `@extend_schema` пропускаются (`scripts/mutation_skip_schema.py`).
+- **B4** (PR #162): тест требует решения по каждой связи с пользователем; при удалении аккаунта стираются `OidcIdentity` и email в истории админки.
+- **B5 = 10.31** (PR #163, #164): повторный клик продолжает тот же заказ LiqPay (1 час); фото чужого объявления — 404; чужой гостевой расчёт не прикрепить без `calculation_token`; `PromotionTariff.clean`, `S3_REGION`, `collectstatic` без `--clear`, `CELERY_TASK_IGNORE_RESULT`, даты по Киеву. Даты курсов: `exchange_rate_info` уже предупреждает по более старой из двух, отдельная правка не нужна.
+- **F5** (PR #165): ответ на cookie-баннер — в фикстуре `context`. Осталось: `RegisterPage`, `LoginPage`, `CalculatorPage`, компонент шапки, общие форматы и таймауты.
+- security-reviewer: «важно» исправлено — чистка истории админки задевала похожие чужие адреса.
+
 ## Задача 5.3b: пост C2C следит за объявлением — продажа, снятие, ремодерация, повторная публикация (2026-12-19)
 - `telegram_bot/channel.py`: одна функция перехода `on_local_listing_status_change(listing, old, new)`, первая строка — `c2c_enabled()` (6.7). Продажа → «ПРОДАНО» или удаление по `on_sold`; уход из `active` в `hidden`/`expired`/`rejected`/`pending`/`blocked`/`deleted` → удаление поста (`reason=status:<новый>`); возврат в `active` (повторное одобрение, продление, показ владельцем, разблокировка) → новый пост при `autopost_local_listings` (`force=True`: недоудалённый старый пост заменяется, строка `ChannelPost` одна). Правка цены опубликованного → правка поста. Все обращения к Bot API — через `on_commit` (функции 5.2b).
 - `telegram_bot/signals.py`: `pre_save`/`post_save`/`pre_delete` для `LocalListing` (`status`, `price`, `currency`; сохранение с `update_fields` без них — без запроса). Вызов автопоста из `approve_listing` убран: одобрение идёт через тот же сигнал.
