@@ -46,3 +46,43 @@ test.describe('10.36 forms', () => {
     await expect(rules.locator('[data-ok="true"]')).toHaveCount(3);
   });
 });
+
+test.describe('10.36 navigation', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
+  });
+
+  test('active section has a filled glyph, the others are outlined', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/ua');
+    const nav = page.getByRole('navigation', { name: 'Розділи сайту' });
+    const bg = (name: string) => nav.getByRole('link', { name }).getByTestId('icon-nav-glyph')
+      .evaluate(el => getComputedStyle(el).backgroundColor);
+    await expect(nav.getByRole('link', { name: 'Каталог Україна' })).toHaveAttribute('aria-current', 'page');
+    // Filled = opaque background; outlined = transparent.
+    await expect.poll(() => bg('Каталог Україна')).not.toBe('rgba(0, 0, 0, 0)');
+    const others = nav.getByRole('link').filter({ hasNot: page.locator('[aria-current]') });
+    const n = await others.count();
+    for (let i = 0; i < n; i++) {
+      expect(await others.nth(i).getByTestId('icon-nav-glyph')
+        .evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+    }
+  });
+
+  test('@mobile menu is one column with captioned groups', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/');
+    const burger = page.getByRole('button', { name: 'Меню' });
+    await expect(async () => {
+      if ((await burger.getAttribute('aria-expanded')) !== 'true') await burger.click();
+      await expect(burger).toHaveAttribute('aria-expanded', 'true', { timeout: 500 });
+    }).toPass();
+    const menu = page.getByRole('navigation', { name: 'Мобільне меню' });
+    await expect(menu.getByRole('group', { name: 'Кабінет' })).toBeVisible();
+    await expect(menu.getByRole('group', { name: 'Інформація' })).toBeVisible();
+    // One column: every link starts at the same x and none carries an icon.
+    const xs = await menu.getByRole('link').evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().left)));
+    expect(new Set(xs).size).toBe(1);
+    await expect(menu.locator('a svg')).toHaveCount(0);
+  });
+});
