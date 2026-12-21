@@ -7,6 +7,9 @@ from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 
+from django.core.signing import Signer
+from django.utils.crypto import constant_time_compare
+
 from .calculator import (
     LandedCostBreakdown,
     LandedCostInputs,
@@ -77,6 +80,21 @@ def run_calculation(selected: SelectedRates, params: dict, calc_date: date) -> C
         is_demo=is_demo,
         rates_updated_on=updated_on,
     )
+
+
+_calculation_signer = Signer(salt='pricing.calculation')
+
+
+def calculation_token(calculation) -> str:
+    """Proof that the client itself received this calculation. Ids are sequential and anyone can guess them."""
+    return _calculation_signer.signature(calculation.pk)
+
+
+def may_use_calculation(calculation, user, token: str) -> bool:
+    """A user's calculation is only for that user, a guest's one is for whoever has its token."""
+    if calculation.user_id is not None:
+        return bool(user and user.is_authenticated and calculation.user_id == user.pk)
+    return constant_time_compare(calculation_token(calculation), token)
 
 
 def _applied_ids(selected: SelectedRates) -> dict:

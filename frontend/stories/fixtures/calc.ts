@@ -3,6 +3,7 @@ import type { CalcResult } from '@/lib/types';
 /** Фейковий результат калькулятора (числа вигадані, не тарифи). */
 export const fakeCalcResult: CalcResult = {
   calculation_id: 1,
+  calculation_token: 'story-token',
   is_estimate: true,
   rules_confirmed: true,
   rates_validity_date: '2026-01-01',

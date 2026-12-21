@@ -1,6 +1,7 @@
 from decimal import Decimal
 from unittest import mock
 
+from django.core.management import call_command
 from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -9,6 +10,7 @@ from rest_framework.throttling import ScopedRateThrottle, SimpleRateThrottle
 from leads import services
 from leads.models import Lead, LeadCounter, LeadStatusChange
 from pricing.models import Calculation
+from pricing.services import calculation_token
 from site_settings.models import SiteSettings
 from tests.base import CleanCacheTestCase
 from tests.factories import TEST_PASSWORD, auth_client, make_dealer, make_listing, make_user, make_vehicle
@@ -38,6 +40,9 @@ def body(**kw):
     d = {'name': 'Іван Петренко', 'phone': '0671234567', 'contact_method': 'telegram',
          'consent': True, 'partner_consent': True}
     d.update(kw)
+    calc = Calculation.objects.filter(pk=d.get('calculation_id')).first()
+    if calc is not None:
+        d.setdefault('calculation_token', calculation_token(calc))
     return d
 
 
@@ -88,6 +93,29 @@ class LeadCreateApiTests(LeadApiBase):
         resp = self.post(auth_client(user), calculation_id=make_calc(user).pk)
         self.assertEqual(resp.status_code, 201)
         self.assertEqual(Lead.objects.get().user, user)
+
+    def test_guest_calculation_needs_the_token_given_with_it(self):
+        # 10.31: ids are sequential, so without the token anyone could attach a stranger's calculation
+        calc, other = make_calc(), make_calc()
+        for token in ('', 'x', calculation_token(other)):
+            for client in (self.client, auth_client(make_user())):
+                with self.subTest(token=token):
+                    resp = self.post(client, calculation_id=calc.pk, calculation_token=token)
+                    self.assertEqual(resp.status_code, 400)
+                    self.assertEqual(set(resp.json()), {'calculation_id'})
+        self.assertEqual(Lead.objects.count(), 0)
+        user = make_user()  # calculated as a guest, then signed in
+        self.assertEqual(self.post(auth_client(user), calculation_id=calc.pk).status_code, 201)
+
+    def test_token_from_the_calculator_is_accepted(self):
+        call_command('seed_rates', verbosity=0)
+        call_command('seed_auction_fees', '--clear', verbosity=0)
+        calc = self.client.post('/api/v1/pricing/calculate/', {
+            'auction_price_usd': '10000.00', 'engine_cc': 2500, 'fuel_type': 'petrol', 'vehicle_year': 2019,
+            'auction': 'copart', 'member_type': 'broker', 'payment_type': 'secured', 'title_type': 'salvage',
+            'auction_location': 'general', 'us_port': 'houston', 'eu_port': 'klaipeda'}, format='json').json()
+        payload = {k: calc[k] for k in ('calculation_id', 'calculation_token')}
+        self.assertEqual(self.client.post(URL, {**body(), **payload}, format='json').status_code, 201)
 
     def test_foreign_calculation_is_400_on_field(self):
         calc = make_calc(make_user())

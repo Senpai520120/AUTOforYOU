@@ -3808,6 +3808,10 @@ components:
         calculation_id:
           type: integer
           nullable: true
+        calculation_token:
+          type: string
+          writeOnly: true
+          maxLength: 100
         listing_id:
           type: integer
           nullable: true

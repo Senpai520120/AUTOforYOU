@@ -13,7 +13,7 @@ import { leadsApi } from '@/api/leads';
 import { useAuth } from '@/lib/auth-context';
 import { getAttribution } from '@/lib/attribution';
 import { isCaptchaFailed, useAuthConfig, useCaptchaState } from '@/lib/captcha';
-import type { LeadContactMethod, LeadCreate, LeadNeededWhen, LeadSource, SiteSettings } from '@/lib/types';
+import type { CalcResult, LeadContactMethod, LeadCreate, LeadNeededWhen, LeadSource, SiteSettings } from '@/lib/types';
 import Captcha from '@/components/ui/Captcha';
 import FallbackContact, { ContactList } from '@/components/ui/FallbackContact';
 import LeadSuccess from './LeadSuccess';
@@ -27,7 +27,7 @@ import { ICON_STROKE } from '@/lib/utils';
 
 interface Props {
   source: LeadSource;
-  calculationId?: number;
+  calculation?: Pick<CalcResult, 'calculation_id' | 'calculation_token'>;
   listingId?: number;
   landingSlug?: string;
   vehicleLabel?: string;
@@ -96,7 +96,7 @@ function parseFieldErrors(data: unknown): { fields: Errors; general: string[] } 
 }
 
 export default function LeadForm({
-  source, calculationId, listingId, landingSlug, vehicleLabel, defaultBudgetUsd, onNew, newLabel,
+  source, calculation, listingId, landingSlug, vehicleLabel, defaultBudgetUsd, onNew, newLabel,
 }: Props) {
   const { user } = useAuth();
   const { config } = useAuthConfig();
@@ -233,7 +233,9 @@ export default function LeadForm({
       ...(budget.trim() ? { budget_usd: budget.trim() } : {}),
       ...(needed ? { needed_when: needed } : {}),
       ...(city.trim() ? { city: city.trim() } : {}),
-      ...(calculationId != null ? { calculation_id: calculationId } : {}),
+      ...(calculation
+        ? { calculation_id: calculation.calculation_id, calculation_token: calculation.calculation_token }
+        : {}),
       ...(listingId != null ? { listing_id: listingId } : {}),
       ...(landingSlug ? { landing_slug: landingSlug } : {}),
       ...(vehicleLabel ? { vehicle_label: vehicleLabel } : {}),
