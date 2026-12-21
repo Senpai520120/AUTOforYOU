@@ -1,7 +1,7 @@
 /**
  * E2E: task 10.36, batch 2.
  */
-import { test, expect } from './fixtures';
+import { test, expect, storageStatePath } from './fixtures';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -23,4 +23,20 @@ test('item 22: login has no card frame and keeps legal links in place', async ({
   const legal = page.getByTestId('login-legal');
   await expect(legal.getByRole('link', { name: 'Умови використання' })).toHaveAttribute('href', '/terms');
   await expect(legal.getByRole('link', { name: 'Політика конфіденційності' })).toHaveAttribute('href', '/privacy');
+});
+
+test.describe('item 18: delete confirmation names the action', () => {
+  test.use({ storageState: storageStatePath('buyer') });
+
+  test('saved search dialog says what is deleted and what stops', async ({ page }) => {
+    const search = { id: 9101, name: '[E2E] Audi до 20k', filters: { make: 'Audi' }, notify: true, last_notified_at: null, created_at: new Date().toISOString() };
+    await page.route('**/api/v1/saved-searches/', route => route.fulfill({ json: { count: 1, next: null, previous: null, results: [search] } }));
+    await page.goto('/me/saved-searches');
+    test.skip(await page.getByText('[E2E] Audi до 20k').count() === 0, 'saved searches are off (C2C flags)');
+    await page.getByRole('button', { name: 'Видалити' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('«[E2E] Audi до 20k»');
+    await expect(dialog).toContainText('більше не надходитимуть');
+    await expect(dialog.getByRole('button', { name: 'Видалити пошук', exact: true })).toBeVisible();
+  });
 });

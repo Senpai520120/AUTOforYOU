@@ -450,6 +450,7 @@ export default function MyLocalListingsPage() {
         open={toDelete !== null}
         title="Видалити оголошення?"
         message={toDelete ? `${toDelete.make} ${toDelete.model} ${toDelete.year}. Оголошення буде видалено з сайту. Історія угод і відгуків збережеться.` : undefined}
+        confirmLabel="Видалити оголошення"
         onConfirm={confirmDelete}
         onCancel={() => setToDelete(null)}
       />
