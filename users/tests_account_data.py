@@ -5,7 +5,9 @@ import tempfile
 from datetime import timedelta
 from unittest import mock
 
+from django.contrib.admin.models import CHANGE, LogEntry
 from django.contrib.auth import get_user_model
+from django.contrib.contenttypes.models import ContentType
 from django.core import mail
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
@@ -38,7 +40,7 @@ from tests.test_uploads import image_bytes
 
 from .display import DELETED_NAME, public_display_name
 from .jwt import VersionedRefreshToken
-from .models import ConsentRecord, DealerApplication, TrustedShop
+from .models import ConsentRecord, DealerApplication, OidcIdentity, TrustedShop
 from .services import anonymize_user, schedule_account_deletion
 from .tasks import anonymize_due_accounts
 
@@ -229,6 +231,46 @@ class AccountDeletionRequestTests(AccountTestCase):
 
 # ─── Обезличивание (задача anonymize_due_accounts) ────────────────────────────
 
+# Links to the user that `anonymize_user` removes or unlinks.
+CLEARED_ON_DELETION = {
+    'favorites.Favorite.user', 'leads.Lead.user', 'notifications.EmailUnsubscribe.user',
+    'notifications.Notification.user', 'pricing.Calculation.user', 'saved_searches.SavedSearch.user',
+    'shipments.Shipment.watchers', 'telegram_bot.TelegramLinkToken.user', 'users.ConsentRecord.user',
+    'users.DealerApplication.user', 'users.OidcIdentity.user', 'users.TrustedShop.owner',
+}
+# Links that stay on purpose, with the reason. The account row they lead to holds no personal data any more.
+_OTHER_SIDE = 'the other side keeps its history and sees DELETED_NAME'
+_STAFF_LOG = 'who in the staff did it: accountability, no contacts inside'
+KEPT_ON_DELETION = {
+    'admin.LogEntry.user': _STAFF_LOG,
+    'audit.AuditLog.actor': _STAFF_LOG,
+    'cars.Car.owner': 'legacy app, not used by the site',
+    'deals.Deal.buyer': _OTHER_SIDE,
+    'deals.Deal.seller': _OTHER_SIDE,
+    'deals.Review.author': _OTHER_SIDE,
+    'deals.Review.target': _OTHER_SIDE,
+    'leads.Lead.assigned_to': _STAFF_LOG,
+    'leads.LeadExportLog.user': _STAFF_LOG,
+    'leads.LeadPartnerStatusChange.changed_by': _STAFF_LOG,
+    'leads.LeadStatusChange.changed_by': _STAFF_LOG,
+    'listings.Listing.seller': 'import catalogue lot, business data',
+    'local_listings.ContactView.user': 'no contacts inside, cleanup_contact_views removes it by age',
+    'local_listings.LocalListing.moderated_by': _STAFF_LOG,
+    'local_listings.LocalListing.owner': 'archived without phone, text and photos; moderation reasons stay',
+    'messaging.Conversation.initiator': _OTHER_SIDE,
+    'messaging.Conversation.participants': _OTHER_SIDE,
+    'messaging.Message.sender': _OTHER_SIDE,
+    'payments.Payment.user': 'accounting; the raw LiqPay answer stays as proof of payment (1.8)',
+    'reports.Report.reported_user': 'moderation history',
+    'reports.Report.reporter': 'moderation history',
+    'token_blacklist.OutstandingToken.user': 'revoked sessions, flushexpiredtokens removes them',
+    'users.DealerApplication.reviewed_by': _STAFF_LOG,
+    'users.UserBlock.blocked_by': _STAFF_LOG,
+    'users.UserBlock.unblocked_by': _STAFF_LOG,
+    'users.UserBlock.user': 'the ban and its reason outlive the account (1.13)',
+}
+
+
 @override_settings(SITE_URL='https://site.test', CAPTCHA_PROVIDER='off')
 class AnonymizeTests(AccountTestCase):
     def setUp(self):
@@ -268,6 +310,7 @@ class AnonymizeTests(AccountTestCase):
         self.shipment = Shipment.objects.create(container_no='MSCU1112223')
         self.shipment.watchers.add(self.user)
         ConsentRecord.objects.create(user=self.user, document='terms', method='register')
+        OidcIdentity.objects.create(user=self.user, sub='keycloak-sub-1')
         self.lead = create_lead(user=self.user, data={
             'name': 'Марія', 'phone': '0671234567', 'email': 'gone@test.com', 'contact_method': 'telegram',
             'contact_handle': '@maria', 'comment': 'Мій номер 0671234567', 'source': 'landing',
@@ -360,6 +403,54 @@ class AnonymizeTests(AccountTestCase):
         self.calc.refresh_from_db()
         self.assertIsNone(self.calc.user)
         self.assertFalse(self.shipment.watchers.filter(pk=self.user.pk).exists())
+
+    def test_every_relation_to_the_user_is_cleared_or_kept_on_purpose(self):
+        """A new model with a link to the user fails here until its author decides what account deletion does to it."""
+        relations = {
+            f'{rel.related_model._meta.label}.{rel.field.name}': rel
+            for rel in User._meta.get_fields(include_hidden=True)
+            if rel.auto_created and not rel.concrete and not rel.related_model._meta.auto_created
+        }
+        self.assertEqual(set(relations), CLEARED_ON_DELETION | KEPT_ON_DELETION.keys())
+
+        def rows(name):
+            return relations[name].related_model._base_manager.filter(**{relations[name].field.name: self.user})
+
+        for name in CLEARED_ON_DELETION:
+            self.assertTrue(rows(name).exists(), f'setUp creates no {name}: the check below would prove nothing')
+        self.assertIs(anonymize_user(self.user), True)
+        for name in CLEARED_ON_DELETION:
+            with self.subTest(name):
+                self.assertFalse(rows(name).exists())
+
+    def test_admin_history_forgets_the_email(self):
+        def entry(user, text, message=''):
+            return LogEntry.objects.create(
+                user=make_staff(), content_type=ContentType.objects.get_for_model(User), object_id=str(user.pk),
+                object_repr=text, action_flag=CHANGE, change_message=message)
+
+        old_email = entry(self.user, 'older-address@test.com')
+        related = entry(self.other, f'{self.user} -> sub', f'[{{"added": {{"object": "{self.user.email}"}}}}]')
+        similar = [f'ivan.{self.user.email}', f'x{self.user.email}', f'{self.user.email}.ua', f'a+{self.user.email}']
+        foreign = [entry(self.other, text, f'[{{"added": {{"object": "{text}"}}}}]') for text in similar]
+        anonymize_user(self.user)
+        placeholder = f'customuser#{self.user.pk}'
+        self.assertEqual(LogEntry.objects.get(pk=old_email.pk).object_repr, placeholder)
+        related.refresh_from_db()
+        self.assertEqual((related.object_repr, related.change_message),
+                         (f'{placeholder} -> sub', f'[{{"added": {{"object": "{placeholder}"}}}}]'))
+        for row, text in zip(foreign, similar, strict=True):
+            row.refresh_from_db()
+            self.assertEqual((row.object_repr, row.change_message), (text, f'[{{"added": {{"object": "{text}"}}}}]'))
+
+    def test_admin_history_text_still_fits_after_a_short_email(self):
+        # SQLite ignores max_length; PostgreSQL would refuse the row and roll back the whole deletion.
+        tiny = make_user('a@b.ua')
+        row = LogEntry.objects.create(user=make_staff(), object_repr=f'a@b.ua {"x" * 193}', action_flag=CHANGE)
+        anonymize_user(tiny)
+        row.refresh_from_db()
+        self.assertTrue(row.object_repr.startswith(f'customuser#{tiny.pk} x'))
+        self.assertEqual(len(row.object_repr), 200)
 
     def test_consent_records_kept_and_unlinked(self):
         total = ConsentRecord.objects.count()
