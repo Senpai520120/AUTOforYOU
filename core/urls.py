@@ -6,7 +6,7 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, Spec
 from rest_framework.permissions import AllowAny
 
 from core.health import healthz
-from integrations.views import LotImportView, RegistryReportView, VinDecodeView, VinReportView
+from integrations.views import LotImportView, RecallsView, RegistryReportView, VinDecodeView, VinReportView
 from listings.urls import b2b_urlpatterns
 from users.urls import dealer_urlpatterns
 
@@ -17,6 +17,7 @@ urlpatterns = [
     path('api/v1/auth/', include('users.urls')),
     path('api/v1/vehicles/', include('vehicles.urls')),
     path('api/v1/vehicles/<str:vin>/report/', VinReportView.as_view(), name='vin-report'),
+    path('api/v1/vehicles/recalls/', RecallsView.as_view(), name='vehicle-recalls'),
     path('api/v1/vehicles/<str:vin>/decode/', VinDecodeView.as_view(), name='vin-decode'),
     path('api/v1/vehicles/<str:vin>/registry/', RegistryReportView.as_view(), name='vin-registry'),
     path('api/v1/lots/import/', LotImportView.as_view(), name='lot-import'),

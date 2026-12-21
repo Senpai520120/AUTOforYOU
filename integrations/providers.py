@@ -10,7 +10,7 @@ AuctionLotProvider — импорт лотов: ManualLotProvider (всегда)
 """
 import logging
 from abc import ABC, abstractmethod
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from urllib.parse import quote
 
@@ -145,6 +145,67 @@ class NHTSAVinDecodeProvider(BaseProvider):
             data['error_code'] = r.get('ErrorCode')
             data['error_text'] = r.get('AdditionalErrorText') or r.get('ErrorText') or None
         return data
+
+
+# ─── NHTSA recalls (free, no key, 9.61) ──────────────────────────────────────
+
+_NHTSA_RECALLS_URL = 'https://api.nhtsa.gov/recalls/recallsByVehicle'
+NHTSA_RECALLS_PAGE = 'https://www.nhtsa.gov/recalls'
+RECALLS_MAX_ITEMS = 50
+RECALL_SUMMARY_MAX = 300
+
+
+def _recall_date(raw) -> str | None:
+    """NHTSA dates come as dd/mm/yyyy; return ISO yyyy-mm-dd or None."""
+    try:
+        return datetime.strptime(str(raw).strip(), '%d/%m/%Y').date().isoformat()
+    except ValueError:
+        return None
+
+
+def _short(text, limit: int) -> str:
+    text = ' '.join(str(text or '').split())
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + '\u2026'
+
+
+class NHTSARecallsProvider(BaseProvider):
+    """Recall campaigns by make/model/year (`NHTSA_RECALLS_MODE`). The answer is about the model, not a VIN."""
+    key = 'nhtsa_recalls'
+    title = 'Відкликання NHTSA'
+    needs_credentials = False
+    checklist_anchor = '2.5'
+
+    def demo_data(self) -> dict:
+        # Demo never invents campaigns: the block is shown to real visitors.
+        return {'count': 0, 'results': []}
+
+    def fetch(self, make: str, model: str, year: int) -> dict:
+        """Calls NHTSA; network and HTTP failures propagate to the caller (`services.get_recalls`)."""
+        import httpx
+
+        resp = httpx.get(
+            _NHTSA_RECALLS_URL,
+            params={'make': make, 'model': model, 'modelYear': year},
+            timeout=http_timeout(),
+        )
+        resp.raise_for_status()
+        body = resp.json()
+        rows = body.get('results') if isinstance(body, dict) else None
+        if not isinstance(rows, list):
+            raise ValueError('Unexpected NHTSA recalls response shape')
+        results = []
+        for row in rows:
+            if not isinstance(row, dict) or not row.get('NHTSACampaignNumber'):
+                continue
+            campaign = str(row['NHTSACampaignNumber']).strip()
+            results.append({
+                'campaign': campaign,
+                'component': _short(row.get('Component'), 120),
+                'summary': _short(row.get('Summary'), RECALL_SUMMARY_MAX),
+                'report_date': _recall_date(row.get('ReportReceivedDate')),
+                'url': f'{NHTSA_RECALLS_PAGE}?nhtsaId={quote(campaign, safe="")}',
+            })
+        return {'count': len(results), 'results': results[:RECALLS_MAX_ITEMS]}
 
 
 # ─── История торгов (BidFax) ─────────────────────────────────────────────────

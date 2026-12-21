@@ -138,3 +138,19 @@ def nhtsa_response(**fields):
     resp.json.return_value = {'Results': [row]}
     resp.raise_for_status = MagicMock()
     return resp
+
+
+def nhtsa_recalls_response(rows=None):
+    """Mock of NHTSA `recallsByVehicle` for `patch('httpx.get')`. Default: one campaign."""
+    from unittest.mock import MagicMock
+
+    if rows is None:
+        rows = [{
+            'NHTSACampaignNumber': '13V123000', 'Component': 'FUEL SYSTEM, GASOLINE',
+            'Summary': 'Fuel  pump may fail.', 'ReportReceivedDate': '04/09/2013',
+            'Manufacturer': 'Ford Motor Company', 'Remedy': 'Dealers will replace the pump.',
+        }]
+    resp = MagicMock()
+    resp.json.return_value = {'Count': len(rows), 'Message': 'Results returned successfully', 'results': rows}
+    resp.raise_for_status = MagicMock()
+    return resp
