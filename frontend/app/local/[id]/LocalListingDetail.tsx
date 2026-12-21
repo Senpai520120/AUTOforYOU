@@ -57,7 +57,7 @@ export default function LocalListingDetail({ listing, similar = [] }: { listing:
   const social = useC2C().social;
   const [activeImg, setActiveImg] = useState(0);
   // 4.5a/6.6: один стан показу телефону для блоку на сторінці і нижньої панелі.
-  const phoneReveal = usePhoneReveal(listing.id, !user);
+  const phoneReveal = usePhoneReveal(listing.id, !user, authLoading);
   const { phone, loading: phoneLoading, error: phoneError } = phoneReveal;
 
   const images = listing.images.length > 0 ? listing.images : [{ id: 0, image: null, source_url: '', is_primary: true }];
@@ -246,7 +246,7 @@ export default function LocalListingDetail({ listing, similar = [] }: { listing:
                 <GuestPhoneReveal
                   listingId={listing.id}
                   open={phoneReveal.guestOpen}
-                  onOpen={() => phoneReveal.setGuestOpen(true)}
+                  onOpen={() => void phoneReveal.reveal()}
                   onPhone={phoneReveal.onGuestPhone}
                 />
               ) : (
