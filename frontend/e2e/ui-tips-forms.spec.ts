@@ -13,7 +13,11 @@ test.describe('10.36 forms', () => {
     const email = page.getByLabel('Email');
     const error = page.getByTestId('email-error');
 
-    await email.pressSequentially('user.example.com');
+    // Hydration may reset the controlled input: retry until the value sticks.
+    await expect(async () => {
+      await email.fill('user.example.com');
+      await expect(email).toHaveValue('user.example.com', { timeout: 500 });
+    }).toPass();
     // While typing: field is invalid natively, but no message yet.
     expect(await email.evaluate((el: HTMLInputElement) => el.validity.typeMismatch)).toBe(true);
     await expect(error).toHaveCount(0);
@@ -63,7 +67,7 @@ test.describe('10.36 navigation', () => {
     await expect(nav.getByRole('link', { name: 'Каталог Україна' })).toHaveAttribute('aria-current', 'page');
     // Filled = opaque background; outlined = transparent.
     await expect.poll(() => bg('Каталог Україна')).not.toBe('rgba(0, 0, 0, 0)');
-    const others = nav.getByRole('link').filter({ hasNot: page.locator('[aria-current]') });
+    const others = nav.locator('a:not([aria-current])');
     const n = await others.count();
     for (let i = 0; i < n; i++) {
       expect(await others.nth(i).getByTestId('icon-nav-glyph')
