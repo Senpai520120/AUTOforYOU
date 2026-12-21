@@ -130,7 +130,8 @@ export default function TrustedShopsPage() {
       <ConfirmDialog
         open={toDelete !== null}
         title="Видалити партнера?"
-        message={toDelete ? toDelete.name : undefined}
+        message={toDelete ? `«${toDelete.name}» зникне з вашого списку довірених партнерів.` : undefined}
+        confirmLabel="Видалити партнера"
         onConfirm={confirmRemove}
         onCancel={() => setToDelete(null)}
       />
