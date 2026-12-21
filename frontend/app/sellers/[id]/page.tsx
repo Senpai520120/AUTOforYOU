@@ -10,6 +10,7 @@ import { isC2CEnabled } from '@/lib/c2c';
 import { buildMetadata } from '@/lib/seo';
 import { SELLER_NOT_FOUND, VERIFIED_DEALER_LABEL, memberSinceLabel } from '@/lib/labels';
 import type { SellerProfile } from '@/lib/types';
+import { formatDate } from '@/lib/format';
 
 // Дані продавця змінюються з кожним оголошенням; під час збірки бекенд недоступний.
 export const dynamic = 'force-dynamic';
@@ -132,7 +133,7 @@ export default async function SellerPage({ params, searchParams }: { params: Par
                 <div className="flex items-center gap-2">
                   <Stars value={r.rating} />
                   <span className="text-foreground font-medium">{r.author_name}</span>
-                  <span className="text-muted-foreground text-xs">{new Date(r.created_at).toLocaleDateString('uk-UA')}</span>
+                  <span className="text-muted-foreground text-xs">{formatDate(r.created_at)}</span>
                 </div>
                 {r.text && <p className="mt-1 text-foreground whitespace-pre-line">{r.text}</p>}
               </li>

@@ -27,6 +27,7 @@ import {
 import { Button } from '@/components/shadcn/button';
 import { Card } from '@/components/shadcn/card';
 import { ICON_STROKE } from '@/lib/utils';
+import { formatNumber } from '@/lib/format';
 
 const WRITE_BLOCK_ID = 'write-seller-block';
 
@@ -83,14 +84,14 @@ export default function LocalListingDetail({ listing, similar = [] }: { listing:
     return () => { cancelled = true; };
   }, [user, listing.id]);
 
-  const price = Number(listing.price).toLocaleString('uk-UA');
+  const price = formatNumber(listing.price);
   const isActive = listing.status === 'active';
   const isSold = listing.status === 'sold';
   const notice = STATUS_NOTICE[listing.status];
 
   const specs = [
     { label: 'Рік', value: listing.year, Icon: CalendarDays },
-    { label: 'Пробіг', value: `${listing.mileage_km.toLocaleString('uk-UA')} км`, Icon: Gauge },
+    { label: 'Пробіг', value: `${formatNumber(listing.mileage_km)} км`, Icon: Gauge },
     { label: 'Паливо', value: FUEL_LABELS[listing.fuel_type] ?? listing.fuel_type, Icon: Fuel },
     { label: 'КПП', value: TRANSMISSION_LABELS[listing.transmission] ?? listing.transmission, Icon: Settings2 },
     { label: 'Кузов', value: BODY_LABELS[listing.body_type] ?? listing.body_type, Icon: CarFront },

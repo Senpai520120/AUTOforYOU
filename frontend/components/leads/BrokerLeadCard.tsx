@@ -4,13 +4,12 @@ import Link from 'next/link';
 import { ApiError } from '@/api/client';
 import { brokerLeadsApi } from '@/api/leads';
 import { leadStatusLabel } from '@/lib/labels';
-import { formatUah, formatUsd } from '@/lib/format';
+import { formatDateTime, formatUah, formatUsd } from '@/lib/format';
 import type { BrokerLeadDetail, LeadPartnerStatus, LeadQuestionKey, LeadStatus } from '@/lib/types';
 import Spinner from '@/components/ui/Spinner';
 import AccessDenied from './AccessDenied';
 import LeadStatusBadge from './LeadStatusBadge';
 
-const fmt = (iso: string) => new Date(iso).toLocaleString('uk-UA');
 const TG_HANDLE = /^@?[A-Za-z0-9_]{3,32}$/;
 
 const PARTNER_STATUSES: { value: LeadPartnerStatus; label: string }[] = [
@@ -77,7 +76,7 @@ function ContactLinks({ lead }: { lead: BrokerLeadDetail }) {
 
 function FirstResponse({ lead }: { lead: BrokerLeadDetail }) {
   if (lead.first_response_at) {
-    return <>{fmt(lead.first_response_at)} (через {interval(lead.created_at, lead.first_response_at)})</>;
+    return <>{formatDateTime(lead.first_response_at)} (через {interval(lead.created_at, lead.first_response_at)})</>;
   }
   return <>{lead.status === 'spam' ? 'не враховується' : 'ще немає'}</>;
 }
@@ -97,7 +96,7 @@ function Snapshot({ lead }: { lead: BrokerLeadDetail }) {
   if (!snap.total_usd && breakdown.length === 0) return <p className="text-sm text-muted-foreground">Розрахунку немає</p>;
   return (
     <div className="text-sm">
-      {snap.created_at && <p className="text-muted-foreground mb-2">Курси на {fmt(snap.created_at)}</p>}
+      {snap.created_at && <p className="text-muted-foreground mb-2">Курси на {formatDateTime(snap.created_at)}</p>}
       {breakdown.length > 0 && (
         <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
           {breakdown.map(([k, v]) => (
@@ -274,7 +273,7 @@ export default function BrokerLeadCard({ id }: { id: number }) {
           ))}
         </div>
         {lead.attribution_until && (
-          <p className="mt-3 text-xs text-muted-foreground">Атрибуція партнера діє до {fmt(lead.attribution_until)}</p>
+          <p className="mt-3 text-xs text-muted-foreground">Атрибуція партнера діє до {formatDateTime(lead.attribution_until)}</p>
         )}
       </Section>
 
@@ -285,7 +284,7 @@ export default function BrokerLeadCard({ id }: { id: number }) {
               <p className="text-foreground">
                 {h.from_status_display ? `${h.from_status_display} → ` : ''}<strong>{h.to_status_display}</strong>
               </p>
-              <p className="text-xs text-muted-foreground">{fmt(h.created_at)} · {h.changed_by ? h.changed_by.name : 'клієнт / система'}</p>
+              <p className="text-xs text-muted-foreground">{formatDateTime(h.created_at)} · {h.changed_by ? h.changed_by.name : 'клієнт / система'}</p>
               {h.note && <p className="text-foreground break-words">{h.note}</p>}
             </li>
           ))}

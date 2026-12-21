@@ -7,7 +7,7 @@ import LoadingState from '@/components/ui/LoadingState';
 import ErrorState from '@/components/ui/ErrorState';
 import EmptyState from '@/components/ui/EmptyState';
 import Link from 'next/link';
-import { formatUah, formatUsd } from '@/lib/format';
+import { formatDateTime, formatUah, formatUsd } from '@/lib/format';
 
 export default function MyCalculationsPage() {
   const { user, loading } = useRequireAuth();
@@ -44,7 +44,7 @@ export default function MyCalculationsPage() {
             <div key={c.id} className="bg-card border border-border rounded-xl p-5">
               <div className="flex justify-between items-start">
                 <div>
-                  <p className="text-xs text-muted-foreground">{new Date(c.created_at).toLocaleString('uk-UA')}</p>
+                  <p className="text-xs text-muted-foreground">{formatDateTime(c.created_at)}</p>
                   <p className="font-medium text-foreground text-xl mt-1">
                     {formatUsd(c.breakdown?.total_usd_full ?? c.total_usd)} / {formatUah(c.total_uah)}
                   </p>

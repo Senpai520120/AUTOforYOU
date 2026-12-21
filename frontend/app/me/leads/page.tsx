@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import { leadsApi } from '@/api/leads';
 import { leadStatusLabel } from '@/lib/labels';
-import { formatUah, formatUsd } from '@/lib/format';
+import { formatDateTime, formatUah, formatUsd } from '@/lib/format';
 import type { Lead, PaginatedResponse } from '@/lib/types';
 import { useSiteConfig } from '@/lib/use-site-config';
 import Spinner from '@/components/ui/Spinner';
@@ -52,7 +52,7 @@ export default function MyLeadsPage() {
               <div className="flex justify-between items-start gap-3">
                 <div>
                   <p className="font-mono font-medium text-foreground">{lead.public_id}</p>
-                  <p className="text-xs text-muted-foreground">{new Date(lead.created_at).toLocaleString('uk-UA')}</p>
+                  <p className="text-xs text-muted-foreground">{formatDateTime(lead.created_at)}</p>
                   {lead.vehicle_label && <p className="text-sm text-foreground mt-1">{lead.vehicle_label}</p>}
                 </div>
                 <span className="text-xs bg-link/10 text-link px-2 py-1 rounded font-medium">

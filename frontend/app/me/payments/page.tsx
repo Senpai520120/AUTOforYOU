@@ -5,7 +5,7 @@ import { useRequireAuth } from '@/lib/use-require-auth';
 import { ApiError } from '@/api/client';
 import { getMyPayments, getPaymentsConfig } from '@/api/payments';
 import type { PaginatedResponse, PaymentHistoryItem } from '@/lib/types';
-import { formatNumber, formatUah, formatUsd } from '@/lib/format';
+import { formatDateLong, formatNumber, formatUah, formatUsd } from '@/lib/format';
 import LoadingState from '@/components/ui/LoadingState';
 import ErrorState from '@/components/ui/ErrorState';
 import EmptyState from '@/components/ui/EmptyState';
@@ -24,7 +24,7 @@ function formatAmount(amount: string, currency: string): string {
 }
 
 function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('uk-UA', { day: 'numeric', month: 'long', year: 'numeric' });
+  return formatDateLong(iso);
 }
 
 // Один <table> без дубля розмітки: на вузькому екрані рядки стають картками, підписи - з data-label.

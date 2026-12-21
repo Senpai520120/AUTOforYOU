@@ -8,7 +8,7 @@ import { isLocalMediaUrl } from '@/lib/media';
 import { LocalListing } from '@/lib/types';
 import ChannelBadge from '@/components/local/ChannelBadge';
 import { FUEL_LABELS, TRANSMISSION_LABELS, VERIFIED_DEALER_LABEL } from '@/lib/labels';
-import { formatUsd } from '@/lib/format';
+import { formatNumber, formatUsd } from '@/lib/format';
 import { Gauge, Fuel, Settings2, MapPin } from 'lucide-react';
 import { Card } from '@/components/shadcn/card';
 import { ICON_STROKE } from '@/lib/utils';
@@ -26,13 +26,13 @@ export default function LocalListingCard({ listing, priority = false }: { listin
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const imgSrc = failedSrc === original ? PLACEHOLDER_SVG : original;
 
-  const price = Number(listing.price).toLocaleString('uk-UA');
+  const price = formatNumber(listing.price);
   const isTop = listing.promoted_until && new Date(listing.promoted_until) > new Date();
 
   const meta = [
     { key: 'fuel', Icon: Fuel, text: FUEL_LABELS[listing.fuel_type] ?? listing.fuel_type },
     { key: 'tr', Icon: Settings2, text: TRANSMISSION_LABELS[listing.transmission] ?? listing.transmission },
-    { key: 'km', Icon: Gauge, text: `${listing.mileage_km.toLocaleString('uk-UA')} км` },
+    { key: 'km', Icon: Gauge, text: `${formatNumber(listing.mileage_km)} км` },
   ];
 
   return (
