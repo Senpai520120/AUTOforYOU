@@ -1,6 +1,6 @@
 'use client';
 import { CATALOG_LABEL } from '@/lib/labels';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -10,7 +10,9 @@ import type { FavoriteItem } from '@/lib/types';
 import LoadingState from '@/components/ui/LoadingState';
 import ErrorState from '@/components/ui/ErrorState';
 import EmptyState from '@/components/ui/EmptyState';
+import LoadMore from '@/components/ui/LoadMore';
 import { getErrorMessage } from '@/lib/errors';
+import { usePaginatedList } from '@/lib/usePaginatedList';
 import { useC2C } from '@/components/c2c/C2CProvider';
 
 const PLACEHOLDER =
@@ -19,39 +21,9 @@ const PLACEHOLDER =
 export default function FavoritesPage() {
   const { user, loading } = useRequireAuth();
   const c2c = useC2C();
-  const [items, setItems] = useState<FavoriteItem[]>([]);
-  // Pagination: «show more» appends the next page; `page` is the last loaded one.
-  const [page, setPage] = useState(1);
-  const [hasNext, setHasNext] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [busy, setBusy] = useState(true);
-  const [error, setError] = useState<unknown>(null);
+  const list = usePaginatedList<FavoriteItem>(getFavorites);
+  const { items, setItems, hasNext, busy, error, load } = list;
   const [actionError, setActionError] = useState<string | null>(null);
-
-  const load = useCallback(() => {
-    setBusy(true);
-    setError(null);
-    void getFavorites()
-      .then(d => { setItems(d.results); setPage(1); setHasNext(Boolean(d.next)); })
-      .catch(setError)
-      .finally(() => setBusy(false));
-  }, []);
-
-  const loadMore = async () => {
-    setActionError(null);
-    setLoadingMore(true);
-    try {
-      const d = await getFavorites(page + 1);
-      // Dedupe by id: removals shift the pages, so the next page can repeat a loaded row.
-      setItems(prev => [...prev, ...d.results.filter(n => !prev.some(p => p.id === n.id))]);
-      setPage(page + 1);
-      setHasNext(Boolean(d.next));
-    } catch (e) {
-      setActionError(getErrorMessage(e));
-    } finally {
-      setLoadingMore(false);
-    }
-  };
 
   useEffect(() => {
     if (user) load();
@@ -147,17 +119,7 @@ export default function FavoritesPage() {
           ))}
         </ul>
       )}
-      {!busy && !error && hasNext && (
-        <div className="mt-4 text-center">
-          <button
-            onClick={loadMore}
-            disabled={loadingMore}
-            className="min-h-11 px-6 rounded-md border border-border bg-card text-sm font-medium text-foreground hover:bg-secondary disabled:opacity-60"
-          >
-            {loadingMore ? 'Завантаження…' : 'Показати ще'}
-          </button>
-        </div>
-      )}
+      {!busy && !error && <LoadMore list={list} />}
     </div>
   );
 }
