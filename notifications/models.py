@@ -38,7 +38,10 @@ class Notification(models.Model):
     class Meta:
         ordering = ['-created_at']
         # Счётчик непрочитанных и список без полного скана (4.7, 06-Q13).
-        indexes = [models.Index(fields=['user', 'is_read'], name='notif_user_is_read_idx')]
+        indexes = [
+            models.Index(fields=['user', 'is_read'], name='notif_user_is_read_idx'),
+            models.Index(fields=['user', '-created_at'], name='notif_user_created_idx'),
+        ]
 
     def __str__(self):
         return f'[{self.type}] {self.title} → {self.user_id}'

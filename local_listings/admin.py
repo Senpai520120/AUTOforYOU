@@ -243,6 +243,8 @@ class LocalListingAdmin(admin.ModelAdmin):
     list_filter = ['status', EnoughPhotosFilter, 'fuel_type', 'body_type', 'transmission', 'seller_type', 'region',
                    'has_contact_in_text']
     search_fields = ['make', 'model', 'owner__email', 'contact_phone', 'source_channel']
+    list_select_related = ['owner', 'region', 'city', 'moderated_by']
+    show_full_result_count = False  # skip the extra COUNT(*) over the whole table on the changelist
     readonly_fields = ['created_at', 'updated_at', 'moderated_at', 'agreed_to_rules_at', 'legal_confirmed', 'legal_confirmed_at',
                        'expiry_warned', 'expiry_final_warned', 'free_renewals_used', 'bumped_at',
                        'seller_type',  # 8.6: тип продавца определяет сервер

@@ -48,6 +48,7 @@ class Deal(models.Model):
         verbose_name = 'Угода'
         verbose_name_plural = 'Угоди'
         ordering = ['-created_at']
+        indexes = [models.Index(fields=['seller', 'status'], name='deal_seller_status_idx')]
         constraints = [
             # One live (proposed or confirmed) deal per listing and buyer; a cancelled one may be re-proposed (06-Q4).
             models.UniqueConstraint(

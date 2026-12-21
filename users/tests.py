@@ -63,6 +63,8 @@ class TestUserModel(APITestCase):
     def test_str_is_email(self):
         self.assertEqual(str(make_user('s@test.com')), 's@test.com')
 
+    # The test settings use MD5 for speed; the production hasher is checked here.
+    @override_settings(PASSWORD_HASHERS=['django.contrib.auth.hashers.PBKDF2PasswordHasher'])
     def test_password_is_stored_hashed(self):
         # Бриф §3, пункт 7: стандартное хеширование Django, пароль в БД не лежит открытым текстом.
         user = make_user('hash@test.com')

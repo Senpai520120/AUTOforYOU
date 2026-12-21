@@ -885,6 +885,8 @@ if not DEBUG and not _TESTING and not os.environ.get('CSRF_TRUSTED_ORIGINS', '')
 TEST_RUNNER = 'core.test_runner.IsolatedDiscoverRunner'
 
 if _TESTING:
+    # Fast hasher: PBKDF2 makes every test user creation slow; hashing tests use override_settings.
+    PASSWORD_HASHERS = ['django.contrib.auth.hashers.MD5PasswordHasher']
     # Модули включены, отдельные тесты выключают их через override_settings (задача 2.8).
     LOTS_ENABLED = True
     B2B_ENABLED = True
