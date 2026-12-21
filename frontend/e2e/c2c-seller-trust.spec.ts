@@ -7,8 +7,6 @@
 import type { APIRequestContext } from '@playwright/test';
 import { test, expect, storageStatePath } from './fixtures';
 
-const consentInit = () => window.localStorage.setItem('cookie_consent', 'necessary');
-
 type Item = { id: number; make: string; model: string; status: string };
 
 async function activeListing(ctx: APIRequestContext, make: string, model: string): Promise<number> {
@@ -21,7 +19,6 @@ async function activeListing(ctx: APIRequestContext, make: string, model: string
 
 test.describe('Довіра до продавця (8.6)', () => {
   test.use({ storageState: storageStatePath('buyer') });
-  test.beforeEach(async ({ page }) => { await page.addInitScript(consentInit); });
 
   test('успіх: банер, «на сайті з …» і перехід на сторінку продавця з його оголошеннями', async ({ page, api }) => {
     const id = await activeListing(await api('seller'), 'Skoda', 'Octavia');
@@ -109,7 +106,6 @@ test.describe('Довіра до продавця (8.6)', () => {
 
 test.describe('Тип продавця визначає сервер (8.6)', () => {
   test.use({ storageState: storageStatePath('seller') });
-  test.beforeEach(async ({ page }) => { await page.addInitScript(consentInit); });
 
   test('обхід: звичайний продавець шле seller_type=dealer — оголошення private; у формі вибору типу немає', async ({ page, api }) => {
     const seller = await api('seller');

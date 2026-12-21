@@ -18,7 +18,6 @@ test.describe.serial('Моніторинг помилок фронтенду', (
   });
 
   test('успіх: звіт зі сторінки сайту (той самий origin, без cookie) → 204', async ({ page }) => {
-    await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
     await page.goto('/');
     const status = await page.evaluate(async (url) => {
       const resp = await fetch(url, {

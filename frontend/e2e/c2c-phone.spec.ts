@@ -10,7 +10,6 @@ import { test, expect, storageStatePath } from './fixtures';
 import { expectNoRequest } from './helpers/network';
 
 const GUEST = { cookies: [], origins: [] };
-const consentInit = () => window.localStorage.setItem('cookie_consent', 'necessary');
 
 /**
  * Саме оголошення з e2e_seed (маркер в описі): інші спеки повного прогону створюють свої «Skoda Octavia»,
@@ -39,7 +38,6 @@ async function openGuestCaptcha(page: Page, id: number) {
 
 test.describe('Телефон: вхід (4.5a)', () => {
   test.use({ storageState: storageStatePath('buyer') });
-  test.beforeEach(async ({ page }) => { await page.addInitScript(consentInit); });
 
   test('успіх: покупець натискає «Показати телефон» — номер видно, посилання tel:', async ({ page, api }) => {
     const { id, phone: PHONE } = await seededListing(api);
@@ -51,7 +49,6 @@ test.describe('Телефон: вхід (4.5a)', () => {
 
 test.describe('Телефон: гість після капчі (4.5a, F3.2)', () => {
   test.use({ storageState: GUEST });
-  test.beforeEach(async ({ page }) => { await page.addInitScript(consentInit); });
 
   test('успіх: гість проходить перевірку і бачить номер без входу', async ({ page, api }) => {
     const { id, phone: PHONE } = await seededListing(api);

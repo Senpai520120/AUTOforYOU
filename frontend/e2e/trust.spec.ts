@@ -15,10 +15,6 @@ const LEADS_URL = (r: Request) => r.url().endsWith('/api/v1/leads/') && r.method
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
-});
-
 type Patch = Record<string, unknown>;
 
 async function patchSettings(page: Page, patch: Patch) {

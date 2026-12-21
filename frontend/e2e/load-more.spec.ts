@@ -5,7 +5,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect, storageStatePath } from './fixtures';
 
-const consentInit = () => window.localStorage.setItem('cookie_consent', 'necessary');
 const PAGE_SIZE = 20; // REST_FRAMEWORK.PAGE_SIZE
 const TOTAL = PAGE_SIZE + 1;
 
@@ -40,7 +39,6 @@ test.describe('«Мої оголошення»: понад одну сторін
   test.beforeEach(async ({ page, request }) => {
     const flags = await (await request.get('/api/v1/site-settings/')).json();
     test.skip(!flags.c2c_enabled, 'C2C вимкнено на цьому стеку');
-    await page.addInitScript(consentInit);
     await mockMyListings(page);
     await page.goto('/me/local-listings');
     await expect(row(page, 1)).toBeVisible();

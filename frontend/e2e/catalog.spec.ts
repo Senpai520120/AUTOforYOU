@@ -5,7 +5,7 @@
  *   docker compose up -d          (з кореня репозиторію)
  *   cd frontend && npx playwright test
  */
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 import { fillCalcForm } from './helpers/calc-form';
 
 // Текст заголовка демо-банера. Навмисно не збігається з текстом у футері
@@ -31,14 +31,6 @@ test.describe('Каталог імпорту з США @smoke', () => {
 });
 
 test.describe('Калькулятор вартості', () => {
-  test.beforeEach(async ({ page }) => {
-    // Знімаємо банер згоди: він fixed bottom з z-50 і може перекривати кнопку
-    // відправки. Вибір робиться до завантаження сторінки, банер не з'явиться.
-    await page.addInitScript(() => {
-      window.localStorage.setItem('cookie_consent', 'necessary');
-    });
-  });
-
   // Банер — за is_demo з API (2.6): на сид-тарифах (неперевірених) він видно.
   test('форма містить підписані поля і демо-банер', async ({ page }) => {
     await page.goto('/calculator');

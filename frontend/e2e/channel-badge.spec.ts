@@ -22,9 +22,8 @@ test.beforeAll(async ({ playwright, baseURL }) => {
 });
 
 test.describe('Бейдж «від @канал»', () => {
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async () => {
     test.skip(!c2c || !listingId, 'розділ оголошень вимкнено або немає seed-оголошення з каналом');
-    await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
   });
 
   test('каталог: у картки є бейдж-посилання на t.me з rel nofollow noopener', async ({ page }) => {

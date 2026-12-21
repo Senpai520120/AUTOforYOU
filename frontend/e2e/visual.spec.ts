@@ -29,9 +29,6 @@ test.describe('11.15-VIS візуальні знімки', () => {
 
   for (const p of PAGES) {
     test.fixme(`11.15-VIS → снять базовые снимки в CI (Linux) командой --update-snapshots: ${p.name}`, async ({ page }) => {
-      await page.addInitScript(() => {
-        window.localStorage.setItem('cookie_consent', 'necessary');
-      });
       await page.goto(p.path);
       await page.waitForLoadState('networkidle');
       // Динамічні блоки: картки оголошень, дати/курси (елементи з data-dynamic), cookie-банер.

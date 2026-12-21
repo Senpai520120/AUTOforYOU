@@ -18,10 +18,6 @@ test.describe('Вхід через SSO @sso', () => {
   test.skip(process.env.E2E_SSO !== '1', 'E2E_SSO не задано: потрібні Keycloak і docker-compose.sso.yml');
   test.use({ storageState: GUEST });
 
-  test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
-  });
-
   test('/login → «Увійти через SSO» → Keycloak (ad_alice) → вхід у свій акаунт', async ({ page }) => {
     await page.goto('/login?next=%2Fme');
     await page.getByRole('link', { name: 'Увійти через SSO' }).click();

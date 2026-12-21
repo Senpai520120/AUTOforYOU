@@ -6,13 +6,10 @@
  */
 import { test, expect, storageStatePath } from './fixtures';
 
-const consentInit = () => window.localStorage.setItem('cookie_consent', 'necessary');
-
 type Item = { id: number; make: string; model: string; status?: string };
 
 test.describe('Скарги (4.13)', () => {
   test.use({ storageState: storageStatePath('buyer') });
-  test.beforeEach(async ({ page }) => { await page.addInitScript(consentInit); });
 
   async function sellerListings(api: (r: 'seller') => Promise<import('@playwright/test').APIRequestContext>) {
     const seller = await api('seller');

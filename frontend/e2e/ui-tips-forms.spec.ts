@@ -54,9 +54,6 @@ test.describe('10.36 forms', () => {
 });
 
 test.describe('10.36 navigation', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
-  });
 
   test('active section has a filled glyph, the others are outlined', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -97,7 +94,6 @@ test.describe('10.36 empty states', () => {
   test('a new user sees a next step on empty leads and notifications', async ({ page, request, uniqueEmail }) => {
     const password = process.env.E2E_PASSWORD;
     if (!password) throw new Error('E2E_PASSWORD не задано.');
-    await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
     await registerViaApi(request, uniqueEmail, password);
     await page.goto('/login');
     await page.locator('input[type="email"]').fill(uniqueEmail);
@@ -117,7 +113,6 @@ test.describe('10.36 empty states', () => {
 
 test.describe('10.36 term hints', () => {
   test('customs terms explain themselves in place, without navigation', async ({ page }) => {
-    await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
     await page.goto('/calculator');
     await fillCalcForm(page);
     await page.getByRole('button', { name: 'Розрахувати' }).click();
@@ -138,7 +133,6 @@ test.describe('10.36 card to listing transition', () => {
   test('opening a listing from the catalog runs a view transition with the shared photo', async ({ page, browserName }) => {
     test.skip(browserName !== 'chromium', 'View Transition types need Chromium 125+');
     await page.addInitScript(() => {
-      window.localStorage.setItem('cookie_consent', 'necessary');
       const w = window as unknown as { __vtNames: string[] };
       w.__vtNames = [];
       const orig = document.startViewTransition?.bind(document);

@@ -7,10 +7,7 @@
  */
 import { test, expect, storageStatePath } from './fixtures';
 
-const consentInit = () => window.localStorage.setItem('cookie_consent', 'necessary');
-
 test.describe('Підтвердження телефону (4.10)', () => {
-  test.beforeEach(async ({ page }) => { await page.addInitScript(consentInit); });
 
   test.describe('без підтвердження', () => {
     test.use({ storageState: storageStatePath('dealer') });

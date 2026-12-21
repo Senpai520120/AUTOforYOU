@@ -3,13 +3,10 @@
  *
  * Блок «Свіжі авто» прибрано разом із заморозкою каталогу лотів (задача 2.8).
  */
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 test.describe('Головна сторінка @smoke', () => {
   test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => {
-      window.localStorage.setItem('cookie_consent', 'necessary');
-    });
     await page.goto('/');
   });
 

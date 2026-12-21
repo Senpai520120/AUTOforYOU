@@ -8,10 +8,9 @@
  * покрито: схвалення є лише в адмінці Django (ролі moderator в e2e-сідері немає).
  */
 import type { APIRequestContext, Page } from '@playwright/test';
-import { test, expect, storageStatePath } from './fixtures';
+import { test, expect, storageStatePath, answerCookieBanner } from './fixtures';
 import { expectNoRequest } from './helpers/network';
 
-const consentInit = () => window.localStorage.setItem('cookie_consent', 'necessary');
 const GUEST = { cookies: [], origins: [] };
 const isContactRequest = (r: { url(): string }) => /\/contact\//.test(r.url());
 
@@ -43,10 +42,9 @@ const card = (page: Page, model: string) =>
 test.describe('Життєвий цикл оголошення (4.3b)', () => {
   test.use({ storageState: storageStatePath('lifecycle') });
 
-  test.beforeEach(async ({ page, request }) => {
+  test.beforeEach(async ({ request }) => {
     const flags = await (await request.get('/api/v1/site-settings/')).json();
     test.skip(!flags.c2c_enabled, 'C2C вимкнено на цьому стеку');
-    await page.addInitScript(consentInit);
   });
 
   test('успіх: «Приховати» знімає з каталогу, «Показати знову» повертає', async ({ page, request, api }) => {
@@ -184,7 +182,7 @@ test.describe('Життєвий цикл оголошення (4.3b)', () => {
 
     const buyerCtx = await browser.newContext({ storageState: storageStatePath('buyer') });
     const buyerPage = await buyerCtx.newPage();
-    await buyerPage.addInitScript(consentInit);
+    await answerCookieBanner(buyerPage);
     await buyerPage.goto('/me/deals');
     await expect(buyerPage.getByText(/Lifecycle LcDelete/).first()).toBeVisible();
     await buyerCtx.close();
@@ -212,10 +210,9 @@ test.describe('Життєвий цикл оголошення (4.3b)', () => {
 });
 
 test.describe('Чуже pending-оголошення і сторінка «Продано» (4.3b)', () => {
-  test.beforeEach(async ({ page, request }) => {
+  test.beforeEach(async ({ request }) => {
     const flags = await (await request.get('/api/v1/site-settings/')).json();
     test.skip(!flags.c2c_enabled, 'C2C вимкнено на цьому стеку');
-    await page.addInitScript(consentInit);
   });
 
   test.describe('покупець', () => {

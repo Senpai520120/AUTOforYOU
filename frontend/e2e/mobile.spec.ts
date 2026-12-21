@@ -55,10 +55,6 @@ const postingOpen = () => flags.c2c_enabled && flags.c2c_public_posting_enabled;
 test.describe('Мобільний smoke @mobile', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
-  });
-
   for (const [path, heading] of [
     ['/', 'Пригон авто з США під ключ в Україну'],
     ['/ua', 'Каталог Україна'],
@@ -198,7 +194,6 @@ test.describe('Мобільний кабінет buyer @mobile', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
   test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
     await page.setViewportSize(VIEWPORT);
   });
 

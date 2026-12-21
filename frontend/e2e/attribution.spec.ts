@@ -41,10 +41,6 @@ async function myExport(page: Page, email: string, password: string) {
   return (await resp.json()) as { profile: { first_touch_utm: Record<string, string> } };
 }
 
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
-});
-
 test('успіх: UTM з калькулятора доходить до реєстрації, лежить у sessionStorage, не в cookie', async ({
   page, uniqueEmail,
 }) => {

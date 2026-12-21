@@ -11,7 +11,6 @@ import { test, expect, storageStatePath } from './fixtures';
 import { expectNoRequest } from './helpers/network';
 import { fillContactPhone } from './helpers/listing-form';
 
-const consentInit = () => window.localStorage.setItem('cookie_consent', 'necessary');
 const LARGE = path.join(__dirname, 'fixtures', 'large-dimensions.jpg');
 
 type Img = { id: number; image: string | null; thumbnail: string | null };
@@ -27,7 +26,6 @@ async function seeded(api: (r: 'seller') => Promise<APIRequestContext>) {
 
 test.describe('Фото: ресайз і мініатюри (8.4)', () => {
   test.use({ storageState: storageStatePath('seller') });
-  test.beforeEach(async ({ page }) => { await page.addInitScript(consentInit); });
 
   test('успіх: великий JPEG зменшено, мініатюра менша за оригінал', async ({ page, api }) => {
     const { seller, id } = await seeded(api);

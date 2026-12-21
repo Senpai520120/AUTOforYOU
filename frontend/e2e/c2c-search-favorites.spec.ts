@@ -8,7 +8,6 @@ import type { APIRequestContext, Page, Route } from '@playwright/test';
 import { test, expect, storageStatePath } from './fixtures';
 import { expectNoRequest } from './helpers/network';
 
-const consentInit = () => window.localStorage.setItem('cookie_consent', 'necessary');
 const GUEST = { cookies: [], origins: [] };
 const json = (route: Route, body: unknown, status = 200) =>
   route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
@@ -44,7 +43,6 @@ async function clearE2ESavedSearches(api: APIRequestContext) {
 const catalogCard = (page: Page, make: string) => page.getByRole('article').filter({ hasText: make });
 
 test.describe('Фільтри каталогу /ua (P33)', () => {
-  test.beforeEach(async ({ page }) => { await page.addInitScript(consentInit); });
 
   test('успіх: марка й ціна → URL → перезавантаження відновлює поля і видачу', async ({ page }) => {
     await page.goto('/ua');
@@ -106,8 +104,7 @@ test.describe('Фільтри каталогу /ua (P33)', () => {
 test.describe('Обране (P34)', () => {
   test.describe('покупець', () => {
     test.use({ storageState: storageStatePath('buyer') });
-    test.beforeEach(async ({ page, api }) => {
-      await page.addInitScript(consentInit);
+    test.beforeEach(async ({ api }) => {
       await clearFavorites(await api('buyer'));
     });
 
@@ -186,7 +183,6 @@ test.describe('Обране (P34)', () => {
 
   test.describe('гість', () => {
     test.use({ storageState: GUEST });
-    test.beforeEach(async ({ page }) => { await page.addInitScript(consentInit); });
 
     test('обхід: гість натискає «сердце» → /login, запиту на додавання немає', async ({ page, api }) => {
       const id = await sellerListingId(await api('seller'), 'Skoda', 'Octavia');
@@ -206,8 +202,7 @@ test.describe('Обране (P34)', () => {
 test.describe('Збережені пошуки (P35)', () => {
   test.describe('покупець', () => {
     test.use({ storageState: storageStatePath('buyer') });
-    test.beforeEach(async ({ page, api }) => {
-      await page.addInitScript(consentInit);
+    test.beforeEach(async ({ api }) => {
       await clearE2ESavedSearches(await api('buyer'));
     });
 
@@ -255,7 +250,6 @@ test.describe('Збережені пошуки (P35)', () => {
 
   test.describe('гість', () => {
     test.use({ storageState: GUEST });
-    test.beforeEach(async ({ page }) => { await page.addInitScript(consentInit); });
 
     test('обхід: гість натискає «Зберегти пошук» → /login, запиту на збереження немає', async ({ page }) => {
       await page.goto('/ua?make=Renault');

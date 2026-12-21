@@ -6,12 +6,9 @@
  * інакше тест був би зеленим і тоді, коли форма зламалася зовсім і не
  * відправляється взагалі.
  */
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect } from './fixtures';
+import type { Page } from '@playwright/test';
 import { expectNoRequest } from './helpers/network';
-
-const CONSENT = () => {
-  window.localStorage.setItem('cookie_consent', 'necessary');
-};
 
 /** Унікальний email — реєстрація пише в БД, повтори між прогонами не потрібні. */
 const uniqueEmail = () => `e2e-neg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@e2e.test`;
@@ -29,7 +26,6 @@ const serverErrorText = (data: Record<string, string[] | string>, field: string)
 
 test.describe('Реєстрація — негативні сценарії', () => {
   test.beforeEach(async ({ page }) => {
-    await page.addInitScript(CONSENT);
     await page.goto('/register');
   });
 
@@ -109,7 +105,6 @@ test.describe('Реєстрація — негативні сценарії', ()
 
 test.describe('Калькулятор — негативні сценарії', () => {
   test.beforeEach(async ({ page }) => {
-    await page.addInitScript(CONSENT);
     await page.goto('/calculator');
   });
 

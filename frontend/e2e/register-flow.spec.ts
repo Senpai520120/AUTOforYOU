@@ -14,9 +14,6 @@ function e2ePassword(): string {
 }
 
 test.describe('Реєстрація до кінця (23-P6)', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
-  });
 
   test('реєстрація → «Перевірте пошту» → вхід → /me з цим email', async ({ page, uniqueEmail }) => {
     const password = e2ePassword();

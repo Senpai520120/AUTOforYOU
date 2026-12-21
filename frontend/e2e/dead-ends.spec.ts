@@ -15,10 +15,6 @@ const NO_CONTACTS = {
 };
 const isSettings = (r: Request) => r.url().endsWith('/api/v1/site-settings/');
 
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
-});
-
 async function patchSettings(page: Page, patch: Record<string, unknown>) {
   await page.route(SETTINGS, async (r) => {
     const real = await (await r.fetch()).json();

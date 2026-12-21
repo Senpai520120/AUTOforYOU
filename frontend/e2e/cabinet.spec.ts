@@ -3,13 +3,8 @@
  */
 import { test, expect, storageStatePath } from './fixtures';
 
-const consentInit = () => window.localStorage.setItem('cookie_consent', 'necessary');
-
 test.describe('Кабінет seller', () => {
   test.use({ storageState: storageStatePath('seller') });
-  test.beforeEach(async ({ page }) => {
-    await page.addInitScript(consentInit);
-  });
 
   test('/me/local-listings: активне і pending-оголошення [E2E]', async ({ page }) => {
     await page.goto('/me/local-listings');
@@ -31,9 +26,6 @@ test.describe('Кабінет seller', () => {
 
 test.describe('Кабінет buyer', () => {
   test.use({ storageState: storageStatePath('buyer') });
-  test.beforeEach(async ({ page }) => {
-    await page.addInitScript(consentInit);
-  });
 
   test('/me/messages: діалог із seller відкривається і показує повідомлення', async ({ page }) => {
     await page.goto('/me/messages');

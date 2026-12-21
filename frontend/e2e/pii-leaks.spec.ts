@@ -4,18 +4,13 @@
  * email продавця не потрапляють у SSR-HTML, модалку «продано» і /me/deals.
  */
 import type { APIRequestContext } from '@playwright/test';
-import { test, expect, storageStatePath } from './fixtures';
+import { test, expect, storageStatePath, answerCookieBanner } from './fixtures';
 import { SELLER_VERIFIED_PHONE } from './helpers/listing-form';
 
-const consentInit = () => window.localStorage.setItem('cookie_consent', 'necessary');
 const SELLER_EMAIL = 'seller@e2e.test';
 const BUYER_EMAIL = 'buyer@e2e.test';
 // 10.23: телефон оголошення = підтверджений номер власника (seller з e2e_seed)
 const PHONE = SELLER_VERIFIED_PHONE;
-
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(consentInit);
-});
 
 async function activeListingId(api: APIRequestContext) {
   const resp = await api.get('/api/v1/local/my-listings/');
@@ -38,7 +33,7 @@ test.describe('Власник і покупець C2C-оголошення', () 
     // Власник (без імені й прізвища): кнопка керування приходить через is_owner.
     const ownerCtx = await browser.newContext({ storageState: storageStatePath('seller') });
     const ownerPage = await ownerCtx.newPage();
-    await ownerPage.addInitScript(consentInit);
+    await answerCookieBanner(ownerPage);
     await ownerPage.goto(`/local/${id}`);
     await expect(ownerPage.getByRole('link', { name: 'Редагувати' })).toBeVisible();
     await ownerCtx.close();
@@ -46,7 +41,7 @@ test.describe('Власник і покупець C2C-оголошення', () 
     // Покупець: керування немає, телефон з'являється за кнопкою.
     const buyerCtx = await browser.newContext({ storageState: storageStatePath('buyer') });
     const buyerPage = await buyerCtx.newPage();
-    await buyerPage.addInitScript(consentInit);
+    await answerCookieBanner(buyerPage);
     await buyerPage.goto(`/local/${id}`);
     await expect(buyerPage.getByRole('link', { name: 'Редагувати' })).toHaveCount(0);
     await buyerPage.getByRole('button', { name: 'Показати телефон' }).click();
@@ -68,7 +63,7 @@ test.describe('Власник і покупець C2C-оголошення', () 
 
     const sellerCtx = await browser.newContext({ storageState: storageStatePath('seller') });
     const sellerPage = await sellerCtx.newPage();
-    await sellerPage.addInitScript(consentInit);
+    await answerCookieBanner(sellerPage);
     await sellerPage.goto('/me/local-listings');
     const row = sellerPage.locator('div.rounded-xl', { has: sellerPage.locator(`a[href="/local/${id}"]`) }).last();
     await row.getByRole('button', { name: /Позначити проданим/ }).click();
@@ -82,7 +77,7 @@ test.describe('Власник і покупець C2C-оголошення', () 
     await sellerApi.post('/api/v1/deals/', { data: { listing_id: id, buyer_id: await buyerId(api) } });
     const buyerCtx = await browser.newContext({ storageState: storageStatePath('buyer') });
     const buyerPage = await buyerCtx.newPage();
-    await buyerPage.addInitScript(consentInit);
+    await answerCookieBanner(buyerPage);
     await buyerPage.goto('/me/deals');
     const dealCard = buyerPage.locator('div.rounded-xl', { has: buyerPage.locator(`a[href="/local/${id}"]`) }).last();
     await expect(dealCard.getByText('Продавець: Користувач')).toBeVisible();

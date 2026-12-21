@@ -4,8 +4,6 @@
  */
 import { test, expect, storageStatePath } from './fixtures';
 
-const consentInit = () => window.localStorage.setItem('cookie_consent', 'necessary');
-
 const ME_PATHS = [
   '/me',
   '/me/messages',
@@ -24,9 +22,6 @@ const ME_PATHS = [
 
 test.describe('Гість на сторінках /me/*', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
-  test.beforeEach(async ({ page }) => {
-    await page.addInitScript(consentInit);
-  });
   for (const path of ME_PATHS) {
     test(`${path} → /login`, async ({ page }) => {
       await page.goto(path);
@@ -37,9 +32,6 @@ test.describe('Гість на сторінках /me/*', () => {
 
 test.describe('Власник бачить своє', () => {
   test.use({ storageState: storageStatePath('buyer') });
-  test.beforeEach(async ({ page }) => {
-    await page.addInitScript(consentInit);
-  });
 
   test('buyer: діалог із seller і розрахунки/угоди відкриваються', async ({ page }) => {
     await page.goto('/me/messages');
@@ -60,7 +52,6 @@ test.describe('Сторонній не бачить і не змінює чуж�
 
     const ctx = await browser.newContext({ storageState: storageStatePath('dealer') });
     const page = await ctx.newPage();
-    await page.addInitScript(consentInit);
     await page.goto(`/me/messages?conv=${convId}`);
     await expect(page.getByText('Немає доступу до цієї розмови')).toBeVisible();  // 4.7
     await expect(page.getByText('[E2E] Здравствуйте!')).toHaveCount(0);

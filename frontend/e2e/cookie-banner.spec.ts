@@ -3,7 +3,7 @@
  */
 import { test, expect } from './fixtures';
 
-test.use({ storageState: { cookies: [], origins: [] } });
+test.use({ cookieBanner: true, storageState: { cookies: [], origins: [] } });
 
 const BANNER = 'Налаштування файлів cookie';
 

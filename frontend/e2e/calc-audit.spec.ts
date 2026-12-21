@@ -16,10 +16,6 @@ const payload = (calculation_date: string) => ({
   auction_price_usd: '5000', engine_cc: 2000, fuel_type: 'petrol', vehicle_year: 2018, calculation_date,
 });
 
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
-});
-
 test('розрахунок на сьогоднішню дату проходить', async ({ request }) => {
   const res = await request.post(CALC, { data: payload(isoDate(0)) });
   expect(res.status()).toBe(201);
