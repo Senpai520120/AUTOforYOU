@@ -142,7 +142,7 @@ class SavedSearchDigestTests(TestCase):
         # 10 отдельных + одно «і ще 3»
         self.assertEqual(self._notifs().count(), 11)
         more = self._notifs().get(text='і ще 3 нових оголошень')
-        self.assertEqual(more.link, '/local')
+        self.assertEqual(more.link, '/ua')
         ss.refresh_from_db()
         self.assertEqual(ss.last_notified_at, base + datetime.timedelta(minutes=12))
         # Повторный запуск ничего не добавляет
@@ -155,7 +155,7 @@ class SavedSearchDigestTests(TestCase):
         for i in range(11):
             self._listing(base + datetime.timedelta(minutes=i))
         check_saved_searches()
-        self.assertEqual(self._notifs().get(text='і ще 1 нових оголошень').link, '/local?make=Toyota')
+        self.assertEqual(self._notifs().get(text='і ще 1 нових оголошень').link, '/ua?make=Toyota')
 
     def test_invalid_stored_filters_skipped_with_warning_others_processed(self):
         bad = self._search({'year_min': 'abc'})

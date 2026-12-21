@@ -118,7 +118,7 @@ def _process_search(ss_id, now) -> bool:
 
         rest = total - len(listings)
         if rest > 0:
-            link = '/local' + (f'?{urlencode(params)}' if params else '')
+            link = '/ua' + (f'?{urlencode(params)}' if params else '')
             create_notification(
                 ss.user_id, NotifModel.Type.SAVED_SEARCH_MATCH,
                 f'Нові авто за пошуком «{ss.name}»', f'і ще {rest} нових оголошень', link,
