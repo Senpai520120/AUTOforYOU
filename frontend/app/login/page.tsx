@@ -44,6 +44,7 @@ function LoginForm() {
   const [loading, setLoading] = useState(false);
   const fv = useFieldValidation();
   const { config } = useAuthConfig();
+  const ssoOn = Boolean(config?.oidc_enabled && config.oidc_start_url);
   const captcha = useCaptchaState();
   // Капча: одразу при CAPTCHA_ON_LOGIN, інакше після відповіді сервера captcha_required.
   const [captchaRequired, setCaptchaRequired] = useState(false);
@@ -65,11 +66,23 @@ function LoginForm() {
   };
 
   return (
-    <div className="max-w-md mx-auto mt-10">
-      <div className="bg-card border border-border rounded-2xl p-8 shadow-sm">
+    // 10.36 item 22: no card frame, no welcome text; SSO is the main way when it is on.
+    <div className="max-w-sm mx-auto mt-6 sm:mt-10" data-testid="login-screen">
+      <div>
         <h1 className="text-2xl font-medium text-foreground mb-6">Вхід</h1>
         {isListingSubmitNext(next) && <ListingSubmitNotice />}
         {ssoError && <p role="alert" className="mb-4 text-destructive text-sm">{ssoError}</p>}
+        {ssoOn && (
+          <>
+            {/* Plain link, not fetch: redirects to Keycloak and back (task SSO-1). */}
+            <a href={`${config!.oidc_start_url}?${new URLSearchParams({ next })}`}
+              data-testid="login-sso"
+              className="flex min-h-11 w-full items-center justify-center rounded-xl bg-primary font-medium text-primary-foreground transition-colors hover:bg-primary/90 motion-safe:active:scale-[0.98]">
+              Увійти через SSO
+            </a>
+            <p className="my-4 flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">або email і пароль</p>
+          </>
+        )}
         <form onSubmit={submit} className="space-y-4">
           <div>
             <label htmlFor={emailId} className="block text-sm font-medium text-foreground mb-1">Email</label>
@@ -89,22 +102,20 @@ function LoginForm() {
               resetKey={captcha.resetKey} onHoneypot={captcha.setWebsite} />
           )}
           {error && <p role="alert" className="text-destructive text-sm">{error}</p>}
-          <Button type="submit" disabled={loading || (showCaptcha && !captcha.ready)} className="w-full rounded-xl">
+          <Button type="submit" variant={ssoOn ? 'outline' : 'default'} disabled={loading || (showCaptcha && !captcha.ready)} className="w-full rounded-xl">
             {loading ? 'Вхід...' : 'Увійти'}
           </Button>
         </form>
-        {config?.oidc_enabled && config.oidc_start_url && (
-          // Звичайне посилання, не fetch: далі редіректи на Keycloak і назад (задача SSO-1).
-          <a href={`${config.oidc_start_url}?${new URLSearchParams({ next })}`}
-            className="mt-3 block w-full text-center border border-input hover:border-ring text-foreground font-medium py-2.5 rounded-xl transition-colors">
-            Увійти через SSO
-          </a>
-        )}
         <p className="mt-4 text-sm text-center text-muted-foreground">
           <Link href="/password-reset" className="text-link hover:underline">Забули пароль?</Link>
         </p>
         <p className="mt-2 text-sm text-center text-muted-foreground">
           Немає акаунту? <Link href={next === '/me' ? '/register' : `/register?${new URLSearchParams({ next })}`} className="text-link underline">Реєстрація</Link>
+        </p>
+        <p className="mt-6 text-xs text-center text-muted-foreground" data-testid="login-legal">
+          <Link href="/terms" className="hover:underline">Умови використання</Link>
+          {' · '}
+          <Link href="/privacy" className="hover:underline">Політика конфіденційності</Link>
         </p>
       </div>
     </div>
