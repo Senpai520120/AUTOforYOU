@@ -20,14 +20,16 @@ export async function fillContactPhone(page: Page, phone: string) {
   if (await field.isEditable()) await field.fill(phone);
 }
 
-/** 10.24: на вузькому екрані фільтри каталогу згорнуті за кнопкою «Фільтри (N)»; на десктопі кнопка прихована. */
+/**
+ * 10.24: on a narrow screen the catalog filters are collapsed behind the «Фільтри (N)» button. Mobile viewports only.
+ * The filters are streamed (Suspense), so wait for the button: `isVisible()` does not wait and used to skip this step.
+ */
 export async function openMobileFilters(page: Page) {
   const toggle = page.getByRole('button', { name: /^Фільтри/ });
-  if (await toggle.isVisible() && (await toggle.getAttribute('aria-expanded')) === 'false') {
-    // Клік до гідратації React губиться — повторюємо, поки панель не розкриється.
-    await expect(async () => {
-      if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
-      await expect(toggle).toHaveAttribute('aria-expanded', 'true', { timeout: 1000 });
-    }).toPass();
-  }
+  await expect(toggle).toBeVisible();
+  // A click before React hydration is lost, so repeat until the panel opens.
+  await expect(async () => {
+    if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true', { timeout: 1000 });
+  }).toPass();
 }
