@@ -7,7 +7,7 @@ import { test, expect, storageStatePath } from './fixtures';
 test.use({ storageState: storageStatePath('buyer'), timezoneId: 'America/New_York' });
 
 test('розрахунок о 01:30 за Києвом має київську дату і час у браузері з Нью-Йорка', async ({ page }) => {
-  await page.route(/\/api\/v1\/pricing\/calculations\//, (route) => route.fulfill({ json: {
+  await page.route(/\/api\/v1\/auth\/me\/calculations\//, (route) => route.fulfill({ json: {
     count: 1, next: null, previous: null,
     results: [{
       id: 1, created_at: '2026-12-20T23:30:00Z', total_usd: '10000.00', total_uah: '415000.00',
