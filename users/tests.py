@@ -7,7 +7,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission
 from django.core import mail
 from django.core.cache import cache
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -63,6 +63,8 @@ class TestUserModel(APITestCase):
     def test_str_is_email(self):
         self.assertEqual(str(make_user('s@test.com')), 's@test.com')
 
+    # The test settings use MD5 for speed; the production hasher is checked here.
+    @override_settings(PASSWORD_HASHERS=['django.contrib.auth.hashers.PBKDF2PasswordHasher'])
     def test_password_is_stored_hashed(self):
         # Бриф §3, пункт 7: стандартное хеширование Django, пароль в БД не лежит открытым текстом.
         user = make_user('hash@test.com')
@@ -1856,3 +1858,18 @@ class TestBanActionsNeedChangePermission(CleanCacheTestCase):
         self.assertNotContains(resp, 'ban_users')
         victim.refresh_from_db()
         self.assertFalse(victim.is_banned)
+
+
+class ProductionPasswordHasherTests(SimpleTestCase):
+    """The fast MD5 hasher must stay inside the `if _TESTING:` block of core/settings.py."""
+
+    def test_non_test_run_uses_default_pbkdf2_hasher(self):
+        import os
+        import subprocess
+        import sys
+        env = {**os.environ, 'DATABASE_URL': '', 'REDIS_URL': '', 'DEBUG': 'True',
+               'ALLOWED_HOSTS': 'localhost', 'DJANGO_SETTINGS_MODULE': 'core.settings'}
+        # `python -c` has no `test` in argv[1], so settings load as in production.
+        code = 'from django.conf import settings; print(settings.PASSWORD_HASHERS[0])'
+        out = subprocess.run([sys.executable, '-c', code], env=env, capture_output=True, text=True, check=True)
+        self.assertEqual(out.stdout.strip(), 'django.contrib.auth.hashers.PBKDF2PasswordHasher')

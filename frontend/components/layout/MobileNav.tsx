@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Menu, X } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
 import { ICON_STROKE } from '@/lib/utils';
@@ -49,10 +49,11 @@ export default function MobileNav({ links, loggedIn, onLogout }: Props) {
   const [openPath, setOpenPath] = useState<string | null>(null);
   const open = openPath === pathname;
   const close = () => setOpenPath(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpenPath(null); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpenPath(null); triggerRef.current?.focus(); } };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [open]);
@@ -63,6 +64,7 @@ export default function MobileNav({ links, loggedIn, onLogout }: Props) {
   return (
     <>
       <Button
+        ref={triggerRef}
         type="button"
         variant="ghost"
         size="icon"
