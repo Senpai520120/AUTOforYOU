@@ -18,7 +18,7 @@ from django.utils import timezone
 from integrations.email import send_email
 
 from .consents import record_consents
-from .models import ConsentDocument, ConsentMethod, DealerApplication
+from .models import ConsentDocument, ConsentMethod, CustomUser, DealerApplication
 
 
 class DuplicatePendingError(Exception):
@@ -65,7 +65,7 @@ def approve_application(application, admin_user):
 
     user = application.user
     user.is_verified_dealer = True
-    user.role = 'dealer'
+    user.role = CustomUser.Role.DEALER
     user.save(update_fields=['is_verified_dealer', 'role'])
 
     _notify(user, approved=True)
@@ -314,7 +314,7 @@ def anonymize_user(user, *, due_before=None) -> bool:
     from telegram_bot.models import TelegramLinkToken
 
     from .emails import send_account_deleted_email
-    from .models import ConsentRecord, CustomUser, TrustedShop
+    from .models import ConsentRecord, TrustedShop
 
     with transaction.atomic():
         locked = CustomUser.objects.select_for_update().get(pk=user.pk)
@@ -393,9 +393,9 @@ def anonymize_user(user, *, due_before=None) -> bool:
 # ─── Назначение ролей (только админка) ───────────────────────────────────────
 
 ROLE_GROUPS = {
-    'broker': 'Брокери',
-    'moderator': 'Модератори',
-    'admin': 'Адміністратори',
+    CustomUser.Role.BROKER: 'Брокери',
+    CustomUser.Role.MODERATOR: 'Модератори',
+    CustomUser.Role.ADMIN: 'Адміністратори',
 }
 
 
@@ -448,11 +448,11 @@ def revoke_role(user, role, actor=None, request=None) -> bool:
     group = Group.objects.filter(name=ROLE_GROUPS[role]).first()
     if group:
         user.groups.remove(group)
-    user.role = 'dealer' if user.is_verified_dealer else 'buyer'
+    user.role = CustomUser.Role.DEALER if user.is_verified_dealer else CustomUser.Role.BUYER
     if not user.is_superuser:
         user.is_staff = False
     user.save(update_fields=['role', 'is_staff'])
-    if role == 'broker':
+    if role == CustomUser.Role.BROKER:
         _release_import_conversations(user)
     _audit(actor, user, 'revoke', role, request)
     return True

@@ -36,7 +36,8 @@ def _django_start(**env):
         'SITE_URL': 'https://example.com',
     })
     base.update(env)
-    code = 'import django; django.setup(); from django.conf import settings; print("KEY=" + settings.SECRET_KEY)'
+    code = 'import django; django.setup(); from django.conf import settings; print("KEY=" + settings.SECRET_KEY); ' \
+        'print("ANTISPAM=" + settings.ANTISPAM_MODE)'
     return subprocess.run([sys.executable, '-c', code], cwd=ROOT, env=base, capture_output=True, text=True, timeout=120)
 
 
@@ -56,6 +57,11 @@ class DjangoStartupTests(SimpleTestCase):
     def test_long_real_key_in_prod_starts(self):
         r = _django_start(ALLOWED_HOSTS='example.com', SECRET_KEY=LONG_KEY)
         self.assertEqual(r.returncode, 0, r.stderr[-500:])
+
+    def test_antispam_mode_ignores_case_and_spaces(self):
+        # The launch check normalises the value, so an unnormalised "HARD" would pass it and work as "soft".
+        r = _django_start(ALLOWED_HOSTS='example.com', SECRET_KEY=LONG_KEY, ANTISPAM_MODE=' HARD ')
+        self.assertIn('ANTISPAM=hard', r.stdout.splitlines())
 
     def test_prod_without_allowed_hosts_fails(self):
         r = _django_start(SECRET_KEY=LONG_KEY)
