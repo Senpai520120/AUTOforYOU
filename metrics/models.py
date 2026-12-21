@@ -13,6 +13,11 @@ class MetricKey(models.TextChoices):
     MOBILE_BAR_CLICK = 'mobile_bar_click', 'Клік по мобільній панелі'
     LEAD_FORM_START = 'lead_form_start', 'Початок заповнення форми заявки'
     LEAD_SUBMIT_ERROR = 'lead_submit_error', 'Помилка відправки заявки'
+    HOME_VISIT = 'home_visit', 'Візит головної'
+    HOME_CTA_HERO = 'home_cta_hero', 'Головна: клік hero'
+    HOME_CTA_DIRECTIONS = 'home_cta_directions', 'Головна: клік по напрямках'
+    HOME_CTA_MODELS = 'home_cta_models', 'Головна: клік по моделях'
+    TELEGRAM_CLICK = 'telegram_click', 'Клік на Telegram (бот/канал)'
     FAVORITE_ADDED = 'favorite_added', 'Додано в обране'
 
 

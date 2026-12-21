@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
+import MetricClickZone from '@/components/home/MetricClickZone';
+import type { ClientMetricKey } from '@/lib/metrics';
 import type { LandingListItem } from '@/lib/types';
 import { ICON_STROKE } from '@/lib/utils';
 
@@ -13,16 +15,17 @@ interface Props {
   title?: string;
   /** data-testid секції; від нього ж id заголовка (на сторінці може бути лише один блок з таким testId). */
   testId?: string;
+  /** Counter for clicks on the links of this block (home page, 13.1). */
+  metric?: ClientMetricKey;
 }
 
 /** «Популярні моделі»: спільний блок головної та /how-it-works. Порожній список або null — нічого не рендеримо. */
-export default function PopularModels({ models, limit, showAll = false, title = 'Популярні моделі', testId = 'popular-models' }: Props) {
+export default function PopularModels({ models, limit, showAll = false, title = 'Популярні моделі', testId = 'popular-models', metric }: Props) {
   if (!models || models.length === 0) return null;
   const shown = limit ? models.slice(0, limit) : models;
   const titleId = `${testId}-title`;
-  return (
-    <section className="mt-10" data-testid={testId} aria-labelledby={titleId}>
-      <h2 id={titleId} className="mb-4 text-xl font-medium text-foreground">{title}</h2>
+  const links = (
+    <>
       <ul className="flex flex-wrap gap-2">
         {shown.map(m => (
           <li key={m.slug}>
@@ -42,6 +45,12 @@ export default function PopularModels({ models, limit, showAll = false, title = 
           </Link>
         </p>
       )}
+    </>
+  );
+  return (
+    <section className="mt-10" data-testid={testId} aria-labelledby={titleId}>
+      <h2 id={titleId} className="mb-4 text-xl font-medium text-foreground">{title}</h2>
+      {metric ? <MetricClickZone metric={metric}>{links}</MetricClickZone> : links}
     </section>
   );
 }

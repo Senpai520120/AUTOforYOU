@@ -10,7 +10,10 @@ import JsonLd from '@/components/seo/JsonLd';
 import { buildMetadata } from '@/lib/seo';
 import { serverGet } from '@/lib/server-api';
 import { getLandingList, POPULAR_LANDINGS_LIMIT } from '@/lib/landings';
+import { isHowItWorksPublished } from '@/lib/content';
 import PopularModels from '@/components/landing/PopularModels';
+import HomeVisitTracker from '@/components/home/HomeVisitTracker';
+import MetricClickZone from '@/components/home/MetricClickZone';
 import { Button } from '@/components/shadcn/button';
 import { ICON_STROKE } from '@/lib/utils';
 import { formatUah, formatUsd } from '@/lib/format';
@@ -44,11 +47,14 @@ async function fetchUsdRate(): Promise<ExchangeRate | null> {
   return data?.exchange_rates?.find(r => r.from_currency === 'USD' && r.to_currency === 'UAH') ?? null;
 }
 
+/** Shown only while the shipments module is on (13.4): otherwise the promise is false. */
+const TRACKING_PHRASE = 'Контейнер відстежується в особистому кабінеті.';
+
 const STEPS = [
   { title: 'Обираєте лот', text: 'Знаходите авто на Copart або IAAI. Перевіряєте VIN і стан.' },
   { title: 'Рахуєте вартість', text: 'Калькулятор показує повну суму «під ключ»: аукціонний збір, логістика, розмитнення.' },
   { title: 'Викуп і доставка', text: 'Авто їде на склад у США, далі морем до порту ЄС і автовозом в Україну.' },
-  { title: 'Розмитнення', text: 'Акциз, мито, ПДВ і пенсійний збір. Контейнер відстежується в особистому кабінеті.' },
+  { title: 'Розмитнення', text: 'Акциз, мито, ПДВ і пенсійний збір.' },
 ];
 
 const COST_ITEMS = [
@@ -87,6 +93,7 @@ function DirectionTitle({ icon: Icon, children, hover = true }: { icon: LucideIc
 function HeroEstimates({ models }: { models: LandingListItem[] }) {
   return (
     <div className="rounded-xl border border-border bg-card shadow-xs" data-testid="hero-estimates">
+      <MetricClickZone metric="home_cta_models">
       <div className="border-b border-border px-5 py-4">
         <p className="font-medium text-card-foreground">Орієнтовно під ключ</p>
         <p className="mt-1 text-sm text-muted-foreground">Розрахунки калькулятора для сторінок моделей</p>
@@ -107,17 +114,22 @@ function HeroEstimates({ models }: { models: LandingListItem[] }) {
           </li>
         ))}
       </ul>
+      </MetricClickZone>
     </div>
   );
 }
 
 export default async function Home() {
-  const [usdRate, c2c, isDemo, settings, landings] = await Promise.all([
-    fetchUsdRate(), getC2CFlags(), getDemoStatus(), getSiteSettings(), getLandingList(),
+  const [usdRate, c2c, isDemo, settings, landings, stepsPublished] = await Promise.all([
+    fetchUsdRate(), getC2CFlags(), getDemoStatus(), getSiteSettings(), getLandingList(), isHowItWorksPublished(),
   ]);
   const estimates = (landings ?? []).slice(0, HERO_ESTIMATES);
   // The calculator already has the hero button and the header button: the import card leads to the models or the process instead.
-  const importHref = landings?.length ? '/prigon' : '/how-it-works';
+  // /how-it-works answers 404 until its steps are published (13.3): fall back to the steps block on this page.
+  const importHref = landings?.length ? '/prigon' : stepsPublished ? '/how-it-works' : '#how-heading';
+  const steps = settings?.shipments_enabled === true
+    ? STEPS.map((s, i) => (i === STEPS.length - 1 ? { ...s, text: `${s.text} ${TRACKING_PHRASE}` } : s))
+    : STEPS;
   // Dealer applications are a frozen module (2.8, core/tests_module_flags.py): partners get the contact only.
   const partnerEmail = supportContact(settings);
   const showPartners = !!partnerEmail;
@@ -126,6 +138,7 @@ export default async function Home() {
   return (
     <div className="space-y-20">
       <JsonLd data={[organizationLd(settings), websiteLd()]} />
+      <HomeVisitTracker />
       {/* Hero: split, text left, the estimate sheet right (single column when there is nothing real to show). */}
       <section className={`grid items-center gap-10 pt-4 md:pt-10 ${estimates.length ? 'lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-16' : ''}`}>
         <div>
@@ -137,9 +150,11 @@ export default async function Home() {
           </p>
           {/* One action in the hero; the catalog is in the header and in «Два напрямки» right below. */}
           <div className="mt-8">
+            <MetricClickZone metric="home_cta_hero">
             <Button asChild size="lg" className="bg-accent px-6 text-base text-accent-foreground hover:bg-accent/85">
               <Link href="/calculator">Порахувати вартість</Link>
             </Button>
+            </MetricClickZone>
           </div>
           <div className="mt-6 space-y-2 text-sm text-muted-foreground">
             {usdRate && (
@@ -164,6 +179,7 @@ export default async function Home() {
           Два напрямки
         </h2>
         <div className={`grid grid-cols-1 gap-4 ${directions === 3 ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}>
+          <MetricClickZone metric="home_cta_directions">
           <Link href={importHref} className={DIRECTION_LINK}>
             <DirectionTitle icon={Ship}>Імпорт з аукціонів США</DirectionTitle>
             <p className="text-sm text-muted-foreground">
@@ -192,6 +208,7 @@ export default async function Home() {
               </p>
             </Link>
           )}
+          </MetricClickZone>
         </div>
       </section>
 
@@ -200,11 +217,11 @@ export default async function Home() {
         <h2 id="how-heading" className={H2}>
           Як це працює
         </h2>
-        <RouteSteps steps={STEPS} layout="responsive" />
+        <RouteSteps steps={steps} layout="responsive" />
       </section>
 
       {/* Окрема секція зі своїм заголовком, поза «Як це працює». null/порожній список — блоку немає */}
-      <PopularModels models={landings} limit={POPULAR_LANDINGS_LIMIT} showAll />
+      <PopularModels models={landings} limit={POPULAR_LANDINGS_LIMIT} showAll metric="home_cta_models" />
 
       {/* Що входить у розрахунок */}
       <section aria-labelledby="cost-heading" className="grid gap-8 border-t border-border pt-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">

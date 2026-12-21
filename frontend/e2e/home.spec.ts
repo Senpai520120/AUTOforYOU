@@ -22,6 +22,18 @@ test.describe('Головна сторінка @smoke', () => {
     await expect(page).toHaveURL(/\/calculator$/);
   });
 
+  test('13.4: відстеження контейнера обіцяємо лише при ввімкненому модулі доставки', async ({ page, request }) => {
+    const { shipments_enabled: on } = await (await request.get('/api/v1/site-settings/')).json();
+    await expect(page.getByText('Акциз, мито, ПДВ і пенсійний збір.')).toBeVisible();
+    await expect(page.getByText('Контейнер відстежується в особистому кабінеті.')).toHaveCount(on ? 1 : 0);
+  });
+
+  test('13.3: картка «Імпорт» веде на сторінку, що відкривається', async ({ page, request }) => {
+    const href = await page.getByRole('link', { name: /^Імпорт з аукціонів США/ }).getAttribute('href');
+    expect(['/prigon', '/how-it-works', '#how-heading']).toContain(href);
+    expect((await request.get(`/${href}`.replace('//', '/'))).status()).toBe(200);
+  });
+
   test('10.18: головна кнопка шапки — «Порахувати» → /calculator, «Реєстрація» — звичайне посилання', async ({ page }) => {
     const header = page.getByRole('banner');
     // One calculator action per view: on the home page it is the hero button only.
