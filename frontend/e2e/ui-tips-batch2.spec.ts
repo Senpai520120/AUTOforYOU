@@ -32,7 +32,8 @@ test.describe('item 18: delete confirmation names the action', () => {
     const search = { id: 9101, name: '[E2E] Audi до 20k', filters: { make: 'Audi' }, notify: true, last_notified_at: null, created_at: new Date().toISOString() };
     await page.route('**/api/v1/saved-searches/', route => route.fulfill({ json: { count: 1, next: null, previous: null, results: [search] } }));
     await page.goto('/me/saved-searches');
-    test.skip(await page.getByText('[E2E] Audi до 20k').count() === 0, 'saved searches are off (C2C flags)');
+    const loaded = await page.getByText('[E2E] Audi до 20k').waitFor({ timeout: 10_000 }).then(() => true, () => false);
+    test.skip(!loaded, 'saved searches are off (C2C flags)');
     await page.getByRole('button', { name: 'Видалити' }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toContainText('«[E2E] Audi до 20k»');
