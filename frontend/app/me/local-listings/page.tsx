@@ -17,6 +17,7 @@ import PromoteModal from '@/components/local/PromoteModal';
 import PaymentStatusNotice from '@/components/local/PaymentStatusNotice';
 import { useC2C } from '@/components/c2c/C2CProvider';
 import { ClipboardList, TriangleAlert } from 'lucide-react';
+import { formatDate, formatNumber } from '@/lib/format';
 
 interface Buyer { id: number; display_name: string; }
 interface SoldModalState { listing: LocalListing; buyers: Buyer[]; loading: boolean; }
@@ -295,16 +296,16 @@ export default function MyLocalListingsPage() {
                       )}
                     </div>
                     <p className="text-sm text-muted-foreground mt-1">
-                      {Number(l.price).toLocaleString('uk-UA')} {l.currency}
+                      {formatNumber(l.price)} {l.currency}
                       {' · '}{l.city_name}, {l.region_name}
-                      {' · '}{l.mileage_km.toLocaleString('uk-UA')} км
+                      {' · '}{formatNumber(l.mileage_km)} км
                     </p>
 
                     {/* Термін дії */}
                     {l.expires_at && l.status === 'active' && daysLeft !== null && (
                       <p className={`mt-1 flex items-center gap-1 text-xs ${expiringSoon ? 'text-foreground font-medium' : 'text-muted-foreground'}`}>
                         {expiringSoon && <TriangleAlert className="size-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />}
-                        Дійсне до {new Date(l.expires_at).toLocaleDateString('uk-UA')}
+                        Дійсне до {formatDate(l.expires_at)}
                         {daysLeft > 0 ? ` (${daysLeft} дн.)` : ' — закінчується сьогодні'}
                       </p>
                     )}
@@ -342,7 +343,7 @@ export default function MyLocalListingsPage() {
                   </div>
 
                   <span className="text-xs text-muted-foreground whitespace-nowrap">
-                    {new Date(l.created_at).toLocaleDateString('uk-UA')}
+                    {formatDate(l.created_at)}
                   </span>
                 </div>
 

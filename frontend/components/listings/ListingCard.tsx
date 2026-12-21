@@ -5,6 +5,7 @@ import { Listing } from '@/lib/types';
 import { listingSlug } from '@/lib/utils';
 import Badge from '@/components/ui/Badge';
 import { IMPORT_FUEL_LABELS, IMPORT_STATUS_LABELS } from '@/lib/labels';
+import { formatNumber } from '@/lib/format';
 
 const STATUS_VARIANTS: Record<string, 'info' | 'success' | 'default'> = {
   in_transit: 'info', in_stock: 'success', sold: 'default',
@@ -56,14 +57,14 @@ export default function ListingCard({ listing, priority = false }: { listing: Li
             {v.year} {v.make} {v.model}
           </p>
           <p className="text-xs text-muted-foreground mt-0.5">
-            {IMPORT_FUEL_LABELS[v.fuel_type] ?? v.fuel_type} · {(v.engine_cc / 1000).toFixed(1)}L · {v.mileage_km.toLocaleString('uk-UA')} км
+            {IMPORT_FUEL_LABELS[v.fuel_type] ?? v.fuel_type} · {(v.engine_cc / 1000).toFixed(1)}L · {formatNumber(v.mileage_km)} км
           </p>
           {v.damage_type && (
             <p className="text-xs text-foreground mt-1 truncate">Пошкодження: {v.damage_type}</p>
           )}
           <div className="mt-3 flex items-baseline gap-1">
             <span className="text-2xl font-medium text-foreground">
-              {Number(listing.price).toLocaleString('uk-UA')}
+              {formatNumber(listing.price)}
             </span>
             <span className="text-sm font-medium text-link">{listing.currency}</span>
           </div>

@@ -12,6 +12,7 @@ import { usePaginatedList } from '@/lib/usePaginatedList';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import type { SavedSearch } from '@/lib/types';
 import { Search } from 'lucide-react';
+import { formatDate } from '@/lib/format';
 
 const CURRENCY_SIGNS: Record<string, string> = { UAH: 'грн', USD: '$', EUR: '€' };
 
@@ -94,7 +95,7 @@ export default function SavedSearchesPage() {
                   <div className="text-xs text-muted-foreground mt-0.5 truncate">{filtersLabel(item.filters)}</div>
                   {item.last_notified_at && (
                     <div className="text-xs text-muted-foreground mt-0.5">
-                      Останнє сповіщення: {new Date(item.last_notified_at).toLocaleDateString('uk-UA')}
+                      Останнє сповіщення: {formatDate(item.last_notified_at)}
                     </div>
                   )}
                 </div>

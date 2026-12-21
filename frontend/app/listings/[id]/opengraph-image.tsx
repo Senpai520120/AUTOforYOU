@@ -1,6 +1,7 @@
 import { brandCard, ITEM_CACHE, fetchPublicJson, itemCard, notFoundResponse, OG_CONTENT_TYPE, OG_SIZE } from '@/lib/og-card';
 import { isModuleEnabled } from '@/lib/site-settings';
 import type { Listing } from '@/lib/types';
+import { formatNumber } from '@/lib/format';
 
 export const alt = 'Авто з США - AUTOforYOU';
 export const size = OG_SIZE;
@@ -26,7 +27,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
     const v = l.vehicle_detail;
     return await itemCard({
       title: `${v.make} ${v.model} ${v.year}`,
-      price: `${Number(l.price).toLocaleString('uk-UA')} ${l.currency}`,
+      price: `${formatNumber(l.price)} ${l.currency}`,
       label: 'Авто з США під ключ',
     });
   } catch {
