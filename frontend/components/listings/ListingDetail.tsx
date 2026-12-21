@@ -11,6 +11,7 @@ import LeadForm from '@/components/leads/LeadForm';
 import RecallsBlock from '@/components/listings/RecallsBlock';
 import { useC2C } from '@/components/c2c/C2CProvider';
 import { IMPORT_FUEL_LABELS, IMPORT_STATUS_LABELS } from '@/lib/labels';
+import { formatNumber } from '@/lib/format';
 
 
 export default function ListingDetail({ listing }: { listing: Listing }) {
@@ -83,7 +84,7 @@ export default function ListingDetail({ listing }: { listing: Listing }) {
             {listing.is_express_active && <Badge variant="danger">Терміновий викуп</Badge>}
           </div>
           <p className="text-3xl font-medium text-foreground mt-2">
-            {Number(listing.price).toLocaleString('uk-UA')} {listing.currency}
+            {formatNumber(listing.price)} {listing.currency}
           </p>
 
           <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
@@ -91,7 +92,7 @@ export default function ListingDetail({ listing }: { listing: Listing }) {
               ['VIN', v.vin],
               ['Паливо', IMPORT_FUEL_LABELS[v.fuel_type] ?? v.fuel_type],
               ['Двигун', `${(v.engine_cc / 1000).toFixed(1)} л (${v.engine_cc} см³)`],
-              ['Пробіг', `${v.mileage_km.toLocaleString('uk-UA')} км`],
+              ['Пробіг', `${formatNumber(v.mileage_km)} км`],
               ['Аукціон', v.source_auction.toUpperCase()],
               ['Лот', v.lot_number || '—'],
               ['Пошкодження', v.damage_type || '—'],

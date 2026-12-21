@@ -1,4 +1,5 @@
 'use client';
+import { isPlainEnter } from '@/lib/keyboard';
 /**
  * Автодоповнення населеного пункту (задача 8.2, A3.2): combobox + listbox за ARIA.
  *
@@ -114,7 +115,7 @@ export default function CityAutocomplete({
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       if (options.length) setHighlightedIndex((i) => (i <= 0 ? options.length - 1 : i - 1));
-    } else if (e.key === 'Enter') {
+    } else if (isPlainEnter(e)) {
       if (isOpen && highlightedIndex >= 0 && highlightedIndex < options.length) {
         e.preventDefault(); // не відправляти форму
         selectOption(options[highlightedIndex]);

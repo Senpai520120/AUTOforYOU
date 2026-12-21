@@ -9,6 +9,7 @@ import JsonLd from '@/components/seo/JsonLd';
 import { localListingLd } from '@/lib/jsonld';
 import { cache } from 'react';
 import type { PaginatedResponse } from '@/lib/types';
+import { formatNumber } from '@/lib/format';
 
 // 4.3 (10-Q8): the page is personal for the owner (own pending/hidden/blocked listing), so it is rendered per request.
 export const dynamic = 'force-dynamic';
@@ -42,7 +43,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   if (!listing) return { title: 'Оголошення не знайдено' };
   // Owner preview of a non-public listing: never indexed.
   if (!PUBLIC_STATUSES.includes(listing.status)) return { title: 'Моє оголошення', robots: { index: false, follow: false } };
-  const price = Number(listing.price).toLocaleString('uk-UA');
+  const price = formatNumber(listing.price);
   return buildMetadata({
     title: `${listing.make} ${listing.model} ${listing.year} — ${price} ${listing.currency}`,
     description: listing.description || `${listing.make} ${listing.model} ${listing.year}, ${listing.mileage_km} км · ${listing.city_name}`,

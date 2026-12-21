@@ -14,6 +14,7 @@ import LoadMore from '@/components/ui/LoadMore';
 import { getErrorMessage } from '@/lib/errors';
 import { usePaginatedList } from '@/lib/usePaginatedList';
 import { useC2C } from '@/components/c2c/C2CProvider';
+import { formatNumber } from '@/lib/format';
 
 const PLACEHOLDER =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='150' viewBox='0 0 200 150'%3E%3Crect width='200' height='150' fill='%23e2e8f0'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' font-size='12' fill='%2394a3b8'%3EФото відсутнє%3C/text%3E%3C/svg%3E";
@@ -96,7 +97,7 @@ export default function FavoritesPage() {
                   </Link>
                   {item.price && (
                     <div className="text-sm text-muted-foreground mt-0.5">
-                      {Number(item.price).toLocaleString('uk-UA')} {item.currency}
+                      {formatNumber(item.price)} {item.currency}
                     </div>
                   )}
                 </div>

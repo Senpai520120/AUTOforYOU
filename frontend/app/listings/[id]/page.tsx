@@ -10,6 +10,7 @@ import { INTERNAL_API_URL, internalHeaders } from '@/lib/config.server';
 import { publicMedia } from '@/lib/server-api';
 import JsonLd from '@/components/seo/JsonLd';
 import { lotListingLd } from '@/lib/jsonld';
+import { formatNumber } from '@/lib/format';
 
 const apiUrl = INTERNAL_API_URL;
 
@@ -42,7 +43,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!listing) return { title: 'Оголошення не знайдено' };
 
   const v = listing.vehicle_detail;
-  const title = `${v.year} ${v.make} ${v.model} — ${Number(listing.price).toLocaleString('uk-UA')} ${listing.currency}`;
+  const title = `${v.year} ${v.make} ${v.model} — ${formatNumber(listing.price)} ${listing.currency}`;
   const description = `${v.make} ${v.model} ${v.year}, ${(v.engine_cc / 1000).toFixed(1)}л, ${v.fuel_type === 'petrol' ? 'бензин' : v.fuel_type === 'diesel' ? 'дизель' : v.fuel_type}. Купити авто з США: аукціон ${v.source_auction.toUpperCase()}, доставка під ключ в Україну.`;
 
   // Єдиний канонічний URL — slug-формат (11-Q2). og:image дає opengraph-image.tsx (генерована картка

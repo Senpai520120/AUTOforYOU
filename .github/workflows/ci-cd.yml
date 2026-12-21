@@ -214,6 +214,8 @@ jobs:
           # Стек поднимается с DEBUG=false — как в проде. TLS здесь нет: TLS_MODE=off
           # (nginx только :80, Django без SSL-редиректа и HSTS; задача 7.1).
           echo "TLS_MODE=off" >> .env.e2e
+          # No TLS until the last stage, and port 443 is sometimes taken on the runner: let Docker pick a free one.
+          echo "NGINX_HTTPS_PORT=0" >> .env.e2e
           # Только для тестового стека: разрешение e2e_seed и случайный пароль
           # тестовых пользователей (маскируем в логах).
           E2E_PASS="e2e_$(head -c 18 /dev/urandom | base64 | tr -d '[:space:]/+=')"
@@ -461,7 +463,9 @@ jobs:
           # AUTH_COOKIE_SECURE=false (стенд без TLS) несовместим с TLS_MODE != off: backend не стартует.
           # NEXT_PUBLIC_* вшиваються при збірці: для https-стенду фронт перезбираємо з https-адресами,
           # інакше браузер іде на http://localhost (mixed content + CSP connect-src 'self').
-          sed -i '/^TLS_MODE=/d;/^AUTH_COOKIE_SECURE=/d;/^NEXT_PUBLIC_API_URL=/d;/^NEXT_PUBLIC_SITE_URL=/d' .env.e2e
+          # This stand needs the real port 443. If it is taken, the log shows by whom.
+          sudo ss -ltnp 'sport = :443' || true
+          sed -i '/^NGINX_HTTPS_PORT=/d;/^TLS_MODE=/d;/^AUTH_COOKIE_SECURE=/d;/^NEXT_PUBLIC_API_URL=/d;/^NEXT_PUBLIC_SITE_URL=/d' .env.e2e
           { echo "TLS_MODE=selfsigned"; echo "AUTH_COOKIE_SECURE=true";
             echo "NEXT_PUBLIC_API_URL=https://localhost"; echo "NEXT_PUBLIC_SITE_URL=https://localhost"; } >> .env.e2e
           $DC up -d --build --force-recreate nginx backend frontend

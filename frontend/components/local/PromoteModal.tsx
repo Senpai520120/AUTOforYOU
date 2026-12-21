@@ -9,6 +9,7 @@ import Modal from '@/components/ui/Modal';
 import ErrorState from '@/components/ui/ErrorState';
 import LoadingState from '@/components/ui/LoadingState';
 import { ArrowUp, RefreshCw, Star, type LucideIcon } from 'lucide-react';
+import { formatNumber } from '@/lib/format';
 
 interface Props {
   listingId: number;
@@ -137,7 +138,7 @@ export default function PromoteModal({ listingId, listingTitle, defaultType, onC
                       {(() => { const Icon = TYPE_ICONS[t.type]; return Icon ? <Icon className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" /> : null; })()}
                       <span className="font-medium text-foreground text-sm">{t.name}</span>
                       <span className="ml-auto text-sm font-medium text-link whitespace-nowrap">
-                        {Number(t.price).toLocaleString('uk-UA')} {t.currency}
+                        {formatNumber(t.price)} {t.currency}
                       </span>
                     </div>
                     {t.is_demo && (
@@ -162,7 +163,7 @@ export default function PromoteModal({ listingId, listingTitle, defaultType, onC
               disabled={!selected || paying || !payable}
               className="flex-1 bg-primary hover:bg-primary/90 disabled:opacity-50 text-primary-foreground font-medium py-2.5 rounded-xl text-sm transition-colors"
             >
-              {paying ? 'Перехід до оплати...' : `Оплатити${selectedTariff ? ` ${Number(selectedTariff.price).toLocaleString('uk-UA')} ${selectedTariff.currency}` : ''}`}
+              {paying ? 'Перехід до оплати...' : `Оплатити${selectedTariff ? ` ${formatNumber(selectedTariff.price)} ${selectedTariff.currency}` : ''}`}
             </button>
             <button
               onClick={onClose}

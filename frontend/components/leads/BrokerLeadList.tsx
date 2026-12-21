@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ApiError } from '@/api/client';
 import { brokerLeadsApi } from '@/api/leads';
 import { LEAD_STATUS_LABELS } from '@/lib/labels';
-import { formatUsd } from '@/lib/format';
+import { formatDateTime, formatUsd } from '@/lib/format';
 import type { BrokerLeadList as BrokerLeadListData, LeadStatus } from '@/lib/types';
 import Spinner from '@/components/ui/Spinner';
 import AccessDenied from './AccessDenied';
@@ -13,7 +13,6 @@ import LeadStatusBadge from './LeadStatusBadge';
 
 const STATUSES = Object.keys(LEAD_STATUS_LABELS) as LeadStatus[];
 const PAGE_SIZE = 20;
-const fmt = (iso: string) => new Date(iso).toLocaleString('uk-UA');
 
 export default function BrokerLeadList() {
   const router = useRouter();
@@ -140,7 +139,7 @@ export default function BrokerLeadList() {
                         </span>
                       )}
                     </p>
-                    <p className="text-xs text-muted-foreground">{fmt(lead.created_at)}</p>
+                    <p className="text-xs text-muted-foreground">{formatDateTime(lead.created_at)}</p>
                   </div>
                   <LeadStatusBadge status={lead.status} label={lead.status_display} />
                 </div>
@@ -149,7 +148,7 @@ export default function BrokerLeadList() {
                 {lead.car && <p className="text-sm text-muted-foreground break-words">{lead.car}</p>}
                 <dl className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-xs text-muted-foreground">
                   <div><dt className="inline text-muted-foreground">Джерело: </dt><dd data-testid="lead-utm-source" className="inline break-all">{lead.utm_source || 'пряме'}</dd></div>
-                  <div><dt className="inline text-muted-foreground">Перша реакція: </dt><dd className="inline">{lead.first_response_at ? fmt(lead.first_response_at) : 'ще немає'}</dd></div>
+                  <div><dt className="inline text-muted-foreground">Перша реакція: </dt><dd className="inline">{lead.first_response_at ? formatDateTime(lead.first_response_at) : 'ще немає'}</dd></div>
                   <div><dt className="inline text-muted-foreground">Відповідальний: </dt><dd className="inline break-all">{lead.assigned_to ? lead.assigned_to.name : '—'}</dd></div>
                   {(lead.total_usd_full ?? lead.total_usd) && <div><dt className="inline text-muted-foreground">Сума: </dt><dd className="inline break-all">{formatUsd((lead.total_usd_full ?? lead.total_usd) as string)} <span className="text-muted-foreground">з розмитненням, орієнтовно</span></dd></div>}
                 </dl>

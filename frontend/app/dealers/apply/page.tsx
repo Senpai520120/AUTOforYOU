@@ -91,9 +91,11 @@ export default function DealerApplyPage() {
 
       <form onSubmit={handleSubmit} className="space-y-5 bg-card rounded-2xl shadow-sm border border-border p-6">
         <div>
-          <label className="block text-sm font-medium text-foreground mb-1">Назва компанії *</label>
+          <label htmlFor="company_name" className="block text-sm font-medium text-foreground mb-1">Назва компанії *</label>
           <input
+            id="company_name"
             required
+            autoComplete="organization"
             value={form.company_name}
             onChange={e => setForm(f => ({ ...f, company_name: e.target.value }))}
             placeholder="ТОВ Авто Трейд"
@@ -102,9 +104,11 @@ export default function DealerApplyPage() {
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-foreground mb-1">ПІБ *</label>
+          <label htmlFor="full_name" className="block text-sm font-medium text-foreground mb-1">ПІБ *</label>
           <input
+            id="full_name"
             required
+            autoComplete="name"
             value={form.full_name}
             onChange={e => setForm(f => ({ ...f, full_name: e.target.value }))}
             placeholder="Іван Петрович Іванов"
@@ -113,10 +117,13 @@ export default function DealerApplyPage() {
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-foreground mb-1">Контактний телефон *</label>
+          <label htmlFor="contact_phone" className="block text-sm font-medium text-foreground mb-1">Контактний телефон *</label>
           <input
+            id="contact_phone"
             required
             type="tel"
+            inputMode="tel"
+            autoComplete="tel"
             value={form.contact_phone}
             onChange={e => setForm(f => ({ ...f, contact_phone: e.target.value }))}
             placeholder="+380991234567"
@@ -125,10 +132,11 @@ export default function DealerApplyPage() {
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-foreground mb-1">
+          <label htmlFor="documents" className="block text-sm font-medium text-foreground mb-1">
             Посилання на документи <span className="text-muted-foreground font-normal">(необов&#39;язково)</span>
           </label>
           <input
+            id="documents"
             type="url"
             value={form.documents}
             onChange={e => setForm(f => ({ ...f, documents: e.target.value }))}

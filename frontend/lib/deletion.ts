@@ -1,6 +1,7 @@
+import { formatDate } from '@/lib/format';
 /** Дата остаточного видалення акаунта для банера (1.8). */
 export function formatDeletionDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  return formatDate(iso);
 }
 
 export const FLASH_KEY = 'flash_message';
