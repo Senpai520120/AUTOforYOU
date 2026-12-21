@@ -151,7 +151,8 @@ export default function MessagesPage() {
 
   // scroll to bottom when messages change
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    bottomRef.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' });
   }, [active?.messages.length]);
 
   const handleSend = async () => {
@@ -306,7 +307,7 @@ export default function MessagesPage() {
               </div>
 
               {/* Messages */}
-              <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3">
+              <div role="log" aria-live="polite" aria-relevant="additions" className="flex-1 overflow-y-auto px-5 py-4 space-y-3">
                 {active.has_earlier && (
                   <div className="text-center">
                     <button type="button" onClick={loadEarlier} disabled={loadingEarlier}

@@ -17,8 +17,8 @@ from tests.factories import auth_client, make_listing, make_local_listing, make_
 
 ALL_OFF = dict(LOTS_ENABLED=False, B2B_ENABLED=False, DEALERS_ENABLED=False, SHIPMENTS_ENABLED=False)
 
-# Маршруты /api/v1/vehicles/<vin>/..., не принадлежащие модулю лотов: NHTSA-декодер и отчёты по VIN.
-VIN_ROUTE_MARKERS = ('/decode/', '/report/', '/registry/')
+# Маршруты /api/v1/vehicles/<vin>/..., не принадлежащие модулю лотов: NHTSA-декодер, отчёты по VIN и отзывные кампании (9.61).
+VIN_ROUTE_MARKERS = ('/decode/', '/report/', '/registry/', '/recalls/')
 
 CONVERTER_SAMPLES = {'int': '1', 'str': 'X', 'slug': 'x', 'uuid': '00000000-0000-0000-0000-000000000001'}
 

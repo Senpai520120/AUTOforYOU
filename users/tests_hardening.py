@@ -113,6 +113,8 @@ class SessionRevokeOutsideApiTests(CleanCacheTestCase):
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         self.assertEqual(User.objects.get(pk=self.victim.pk).session_version, 1)
 
+    # PBKDF2 first (upgrade target), legacy SHA1 second; the test settings default to a fast MD5 hasher.
+    @override_settings(PASSWORD_HASHERS=['django.contrib.auth.hashers.PBKDF2PasswordHasher', 'django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher'])
     def test_hash_upgrade_on_login_does_not_revoke_sessions(self):
         # пароль не менялся, пересчитывается только хэш (устаревший алгоритм) - чужие сессии живут
         with override_settings(PASSWORD_HASHERS=['django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher']):
@@ -502,6 +504,8 @@ class UnusablePasswordAndAsyncCheckTests(CleanCacheTestCase):
         anonymize_user(user)
         self.assertEqual(User.objects.get(pk=user.pk).session_version, 1)
 
+    # PBKDF2 first (upgrade target), legacy SHA1 second; the test settings default to a fast MD5 hasher.
+    @override_settings(PASSWORD_HASHERS=['django.contrib.auth.hashers.PBKDF2PasswordHasher', 'django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher'])
     def test_acheck_password_hash_upgrade_does_not_revoke_sessions(self):
         from asgiref.sync import async_to_sync
         with override_settings(PASSWORD_HASHERS=['django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher']):

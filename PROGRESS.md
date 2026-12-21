@@ -6,6 +6,16 @@
 
 ---
 
+## Задача 5.3b: пост C2C следит за объявлением — продажа, снятие, ремодерация, повторная публикация (2026-12-19)
+- `telegram_bot/channel.py`: одна функция перехода `on_local_listing_status_change(listing, old, new)`, первая строка — `c2c_enabled()` (6.7). Продажа → «ПРОДАНО» или удаление по `on_sold`; уход из `active` в `hidden`/`expired`/`rejected`/`pending`/`blocked`/`deleted` → удаление поста (`reason=status:<новый>`); возврат в `active` (повторное одобрение, продление, показ владельцем, разблокировка) → новый пост при `autopost_local_listings` (`force=True`: недоудалённый старый пост заменяется, строка `ChannelPost` одна). Правка цены опубликованного → правка поста. Все обращения к Bot API — через `on_commit` (функции 5.2b).
+- `telegram_bot/signals.py`: `pre_save`/`post_save`/`pre_delete` для `LocalListing` (`status`, `price`, `currency`; сохранение с `update_fields` без них — без запроса). Вызов автопоста из `approve_listing` убран: одобрение идёт через тот же сигнал.
+- Массовые `update()` без сигналов вызывают обработчик явно: задача истечения (`local_listings/tasks.py`), запрос удаления аккаунта и обезличивание (`users/services.py`, проданное объявление теряет пост). Бан пользователя и блокировка по жалобе идут через `block_listing` → `save()` → сигнал.
+- Админка `LocalListing`: «Опублікувати в Telegram повторно», «Видалити з Telegram-каналу» (право `publish_channelpost`). `LAUNCH_CHECKLIST`: запрет «до 5.3b не включать» снят.
+- Решение (сам): обработчик зовётся из `post_save` синхронно, а не целиком через `on_commit` — строки `ChannelPost` меняются в той же транзакции (откат сохранения откатывает и их), задачи в Telegram ставятся только после коммита. Файлы вне раздела задачи (`local_listings/tasks.py`, `local_listings/services.py`, `users/services.py`) тронуты по брифу оркестратора — только вызовы канала.
+- Тесты: `telegram_bot/tests_channel_local.py` (+24, 60 всего: каждый переход, `on_sold`, продление/разблокировка/показ → новый пост, `C2C_ENABLED=false` → нет вызовов, удаление строки, админ-действия и право).
+- security-reviewer: критичных нет; «важно» исправлено — (1) `on_commit(..., robust=True)` в `channel.py`: недоступный брокер не обрывает остальные колбэки (удаление фото и письмо при обезличивании, бан); (2) обработчик перехода в `try` + savepoint: сбой канала не ломает бан, блокировку, удаление. Замечание (5) исправлено: `make`/`model`/`has_contact_in_text` отслеживаются, флаг антиспама снимает пост. Не сделано, в PR как follow-up: (3) пост «ПРОДАНО» забаненного продавца остаётся (бан не трогает sold), (4) ручная публикация не проверяет `owner.is_banned` в `pick_local_channel`.
+- Ручная мутационная проверка: 17 мутантов (вкл. 3 на правки ревью): 11 убиты сразу, выживший `old == new` убит добавленным тестом; выжили эквивалентные: `c2c_enabled()` первой строкой обработчика (третья линия защиты: `pre_save` и `request_*` проверяют то же) и пропуск `pre_save` при `update_fields` без отслеживаемых полей (экономит запрос, результат тот же).
+
 ## Задача 5.2b: пост в канале следит за лотом — «ПРОДАНО», цена, удаление, повторная публикация (2026-12-19)
 - `telegram_bot/provider.py`: `edit_message_text`, `edit_message_caption`, `delete_message` у Real/Demo/Disabled. Ответы Bot API 400 сводятся к стабильным кодам (`message_not_found`, `message_cant_be_deleted`, `no_text_in_message`; «not modified» = успех); ожидаемые исходы не считаются ошибкой интеграции, текст ошибки и токен не сохраняются. Demo пишет правку/удаление в Outbox.
 - `telegram_bot/channel.py` (общее для лотов и C2C, 5.3b только подключает сигналы `LocalListing`): `request_update`, `request_delete` (копирует `chat_id`/`message_id` в аргументы задачи, отменяет `queued`/`sending`), `on_object_changed`, `request_publish(force=True)` (старые посты удаляются, объект публикуется заново), `pick_channel(for_edit=True)` (проданное остаётся с пометкой, остальные правила те же), `post_text` с ключом `BotText` `channel_sold_prefix`.
@@ -208,6 +218,15 @@
 - Форма: кнопка «Надіслати на модерацію», срок из `SiteSettings.listing_moderation_hours` (миграция 0006, AddField; пусто — срока нет), подсказка телефона про подтверждённый Telegram и `/unlink`, фокус на первую ошибку.
 - Нижняя панель карточки: «Подзвонити» у гостя ставит фокус на блок капчи. `/sellers/[id]` проверена: ПДн нет, 404 API; добавлена в axe (`a11y.spec.ts`).
 - Схема API: `site-settings` + `listing_moderation_hours` (`openapi.yaml` не регенерирован, нужен PostgreSQL). Playwright не запускался.
+
+## Задача 9.61 — отзывные кампании NHTSA на карточке авто (2026-12-19) ✓
+
+- Провайдер `NHTSARecallsProvider` (`integrations/providers.py`), режим `NHTSA_RECALLS_MODE` (auto/real/demo/off; demo пустой, фейковых кампаний нет), запрос через `httpx` `params=` (кодирование марки/модели), номер кампании в ссылке `nhtsa.gov/recalls?nhtsaId=` экранируется.
+- `integrations/services.get_recalls`: кэш 24 ч по (марка, модель, год) без регистра и лишних пробелов; сбой не кэшируется; не бросает исключений.
+- `GET /api/v1/vehicles/recalls/` (AllowAny, throttle `expensive`): нет/неверные параметры - 400, сбой NHTSA - 200 `{count: 0, results: []}`.
+- Фронт: `frontend/components/listings/RecallsBlock.tsx` (клиентский запрос, при пустом/ошибке блока нет) на `ListingDetail` и `LocalListingDetail` (только активные).
+- Тесты: `integrations/tests_recalls.py` (18), мутации (кэш, режим off, экранирование ссылки, формат даты) краснеют. `openapi.yaml` дополнен вручную (без PostgreSQL).
+- Не сделано: краш-тесты SafetyRatings (отдельная задача), Playwright-спека.
 
 ## Задача 10.24 — каталог /ua на мобильном (2026-11-20) ✓
 

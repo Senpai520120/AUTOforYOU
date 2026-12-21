@@ -8,6 +8,7 @@ import Badge from '@/components/ui/Badge';
 import WriteSellerButton from '@/components/messaging/WriteSellerButton';
 import HeartButton from '@/components/favorites/HeartButton';
 import LeadForm from '@/components/leads/LeadForm';
+import RecallsBlock from '@/components/listings/RecallsBlock';
 import { useC2C } from '@/components/c2c/C2CProvider';
 import { IMPORT_FUEL_LABELS, IMPORT_STATUS_LABELS } from '@/lib/labels';
 
@@ -132,6 +133,8 @@ export default function ListingDetail({ listing }: { listing: Listing }) {
           </div>
         </div>
       </div>
+
+      <RecallsBlock make={v.make} model={v.model} year={v.year} />
     </div>
   );
 }

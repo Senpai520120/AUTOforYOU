@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import { localApi } from '@/api/local';
@@ -11,6 +11,8 @@ import EmptyState from '@/components/ui/EmptyState';
 import { getErrorMessage } from '@/lib/errors';
 import Modal from '@/components/ui/Modal';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import LoadMore from '@/components/ui/LoadMore';
+import { usePaginatedList } from '@/lib/usePaginatedList';
 import PromoteModal from '@/components/local/PromoteModal';
 import PaymentStatusNotice from '@/components/local/PaymentStatusNotice';
 import { useC2C } from '@/components/c2c/C2CProvider';
@@ -47,7 +49,8 @@ export default function MyLocalListingsPage() {
   const { user, loading } = useRequireAuth();
   // Платні послуги (просування) — лише при PAYMENTS_ENABLED; інакше кнопок немає.
   const payments = useC2C().paymentsEnabled;
-  const [listings, setListings] = useState<LocalListing[]>([]);
+  const list = usePaginatedList<LocalListing>(localApi.myListings);
+  const { items: listings, setItems: setListings, busy: fetching, error: loadError, load } = list;
   // 8.4: мінімум фото з /local/config/ — для плашки «додайте фото»; помилка конфігу плашку просто ховає.
   const [minPhotos, setMinPhotos] = useState(0);
   useEffect(() => {
@@ -55,7 +58,6 @@ export default function MyLocalListingsPage() {
     localApi.config().then((c) => { if (alive) setMinPhotos(c.min_photos ?? 0); }).catch(() => undefined);
     return () => { alive = false; };
   }, []);
-  const [fetching, setFetching] = useState(true);
   // ?payment=<order_id> після повернення з LiqPay; читається на клієнті (сторінка за авторизацією).
   const [paymentOrder, setPaymentOrder] = useState<string | null>(null);
   useEffect(() => {
@@ -68,22 +70,11 @@ export default function MyLocalListingsPage() {
   const [soldModal, setSoldModal] = useState<SoldModalState | null>(null);
   const [proposingTo, setProposingTo] = useState<number | null>(null);
   const [soldError, setSoldError] = useState('');
-  const [loadError, setLoadError] = useState<unknown>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<LocalListing | null>(null);
   const [offSite, setOffSite] = useState<OffSiteState | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
-
-  const load = useCallback(() => {
-    setFetching(true);
-    setLoadError(null);
-    void localApi
-      .myListings()
-      .then(data => setListings(data.results))
-      .catch(setLoadError)
-      .finally(() => setFetching(false));
-  }, []);
 
   useEffect(() => {
     if (user) load();
@@ -276,7 +267,7 @@ export default function MyLocalListingsPage() {
 
       {loadError ? (
         <ErrorState error={loadError} onRetry={load} />
-      ) : listings.length === 0 ? (
+      ) : listings.length === 0 && !list.hasNext ? (
         <EmptyState icon={<ClipboardList className="size-6" strokeWidth={1.5} />} title="Оголошень ще немає" hint="Подайте перше оголошення — це безкоштовно." action={{ label: 'Подати перше оголошення', href: '/local/new' }} />
       ) : (
         <div className="space-y-4">
@@ -446,6 +437,7 @@ export default function MyLocalListingsPage() {
           })}
         </div>
       )}
+      {!loadError && <LoadMore list={list} />}
       <ConfirmDialog
         open={toDelete !== null}
         title="Видалити оголошення?"

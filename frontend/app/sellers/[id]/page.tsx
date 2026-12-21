@@ -42,7 +42,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   const data = (await isC2CEnabled()) ? await loadSeller(id, 1) : { kind: 'not-found' as const };
   const title = data.kind === 'ok' ? `Продавець ${data.seller.display_name}` : SELLER_NOT_FOUND;
   // У canonical — лише id з відповіді сервера, не сирий сегмент URL.
-  const path = data.kind === 'ok' ? `/sellers/${data.seller.id}` : '/local';
+  const path = data.kind === 'ok' ? `/sellers/${data.seller.id}` : '/ua';
   return buildMetadata({ title, description: `${title}: оголошення та відгуки на AUTOforYOU`, path, noindex: true });
 }
 
@@ -65,7 +65,7 @@ export default async function SellerPage({ params, searchParams }: { params: Par
   if (data.kind === 'not-found') {
     return (
       <div className="max-w-3xl mx-auto px-4 py-10">
-        <EmptyState title={SELLER_NOT_FOUND} hint="Можливо, акаунт видалено або в продавця немає активних оголошень." action={{ label: 'До оголошень', href: '/local' }} />
+        <EmptyState title={SELLER_NOT_FOUND} hint="Можливо, акаунт видалено або в продавця немає активних оголошень." action={{ label: 'До оголошень', href: '/ua' }} />
       </div>
     );
   }

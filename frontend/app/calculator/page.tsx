@@ -1,6 +1,6 @@
 'use client';
 import { trackEvent } from '@/lib/analytics';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { pricingApi, CalcInputs } from '@/api/pricing';
 import { CalcOption, CalcRatesResponse, CalcResult } from '@/lib/types';
@@ -142,6 +142,16 @@ function CalculatorForm({ data }: { data: CalcRatesResponse }) {
   const [form, setForm] = useState<CalcForm>(() => initialForm(data, params));
   const [result, setResult] = useState<CalcResult | null>(null);
   const [loading, setLoading] = useState(false);
+  const resultRef = useRef<HTMLDivElement>(null);
+  // Move focus to the result so keyboard and screen-reader users land on it.
+  useEffect(() => {
+    if (!result) return;
+    const el = resultRef.current;
+    if (!el) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.focus({ preventScroll: true });
+    el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+  }, [result]);
   const [error, setError] = useState<CalcErrorView | null>(null);
   const [clientErrors, setClientErrors] = useState<Record<string, string>>({});
   const showContact = !!error?.showContact;
@@ -201,7 +211,7 @@ function CalculatorForm({ data }: { data: CalcRatesResponse }) {
   return (
     <>
       <DemoBanner show={data.is_demo} title={data.demo_banner.title} text={data.demo_banner.text} />
-      <form onSubmit={calculate} noValidate className="bg-card text-card-foreground border border-border rounded-xl shadow-sm p-6 md:p-8 mt-6 space-y-6">
+      <form onSubmit={calculate} noValidate aria-busy={loading} className="bg-card text-card-foreground border border-border rounded-xl shadow-sm p-6 md:p-8 mt-6 space-y-6">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <Label htmlFor="auction_price_usd" className={labelCls}>Ціна аукціону ($)</Label>
@@ -279,8 +289,10 @@ function CalculatorForm({ data }: { data: CalcRatesResponse }) {
 
       {loading && <div className="flex justify-center mt-8"><Spinner size="lg" /></div>}
       {result && (
-        <CalcBreakdown result={result} listingId={listingId}
-          onNewCalculation={() => { setResult(null); window.scrollTo({ top: 0 }); }} />
+        <div ref={resultRef} tabIndex={-1} className="focus:outline-none">
+          <CalcBreakdown result={result} listingId={listingId}
+            onNewCalculation={() => { setResult(null); window.scrollTo({ top: 0 }); }} />
+        </div>
       )}
     </>
   );

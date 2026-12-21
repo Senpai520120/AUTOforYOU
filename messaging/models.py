@@ -70,6 +70,7 @@ class Message(models.Model):
 
     class Meta:
         ordering = ['created_at']
+        indexes = [models.Index(fields=['conversation', '-created_at'], name='msg_conv_created_idx')]
 
     def __str__(self):
         return f'Message #{self.pk} by {self.sender_id} in conv #{self.conversation_id}'
