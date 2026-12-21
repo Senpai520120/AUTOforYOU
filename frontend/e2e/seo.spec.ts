@@ -7,7 +7,6 @@ import type { APIRequestContext } from '@playwright/test';
 import { test, expect } from './fixtures';
 
 const GUEST = { cookies: [], origins: [] };
-const consentInit = () => window.localStorage.setItem('cookie_consent', 'necessary');
 const LEGAL = ['/privacy', '/terms', '/rules', '/refund', '/cookies'] as const;
 
 type Item = { id: number; status?: string; vehicle_detail?: { make: string; model: string; year: number } };
@@ -56,9 +55,6 @@ test.beforeAll(async ({ playwright, baseURL }) => {
 
 test.describe('SEO: метадані сторінок', () => {
   test.use({ storageState: GUEST });
-  test.beforeEach(async ({ page }) => {
-    await page.addInitScript(consentInit);
-  });
 
   for (const path of ['/', ...LEGAL]) {
     test(`${path}: title з AUTOforYOU рівно один раз, description, canonical, lang=uk @smoke`, async ({ page }) => {
@@ -117,9 +113,6 @@ test.describe('SEO: метадані сторінок', () => {
 
 test.describe('SEO: noindex на закритих і приватних сторінках', () => {
   test.use({ storageState: GUEST });
-  test.beforeEach(async ({ page }) => {
-    await page.addInitScript(consentInit);
-  });
 
   // /me і /local/new гостя редіректить proxy.ts на /login (теж noindex) - перевіряємо кінцеву сторінку.
   // /b2b і /dealers/apply на ВОЛНІ-1 - 404, а Next додає noindex і до 404.
@@ -251,9 +244,6 @@ test.describe('SEO: канонічна адреса лота (308)', () => {
 // ---------------------------------------------------------------------------------------------
 test.describe('OG: теги і картинки превью', () => {
   test.use({ storageState: GUEST });
-  test.beforeEach(async ({ page }) => {
-    await page.addInitScript(consentInit);
-  });
 
   type Pg = import('@playwright/test').Page;
   const meta = (page: Pg, sel: string) => page.locator(`meta[${sel}]`).first().getAttribute('content');
@@ -406,9 +396,6 @@ const crumbs = (b: Ld) => (b.itemListElement as { position: number; name: string
 
 test.describe('SEO: JSON-LD (9.54)', () => {
   test.use({ storageState: GUEST });
-  test.beforeEach(async ({ page }) => {
-    await page.addInitScript(consentInit);
-  });
 
   test('головна: Organization і WebSite, контакти збігаються з налаштуваннями сайту, порожніх значень немає', async ({ page, request }) => {
     const s = await (await request.get('/api/v1/site-settings/')).json();
@@ -528,9 +515,6 @@ test.describe('JSON-LD: побудова розмітки без браузер�
 
 test.describe('SEO: /calculator - текст, canonical, noindex (9.54)', () => {
   test.use({ storageState: GUEST });
-  test.beforeEach(async ({ page }) => {
-    await page.addInitScript(consentInit);
-  });
 
   test('H1, блок «Як рахуємо» без цифр, посилання на /prigon і /how-it-works', async ({ page }) => {
     await page.goto('/calculator');
@@ -643,9 +627,6 @@ test.describe('JSON-LD Car/Offer: побудова без браузера (12.1
 
 test.describe('SEO: JSON-LD Car/Offer на сторінках (12.1)', () => {
   test.use({ storageState: GUEST });
-  test.beforeEach(async ({ page }) => {
-    await page.addInitScript(consentInit);
-  });
   const cars = (b: Ld[]) => b.filter((x) => x['@type'] === 'Car');
 
   test('/local/<id> активного: Car+Offer збігається з API, InStock, без VIN і ПДн', async ({ page, request }) => {

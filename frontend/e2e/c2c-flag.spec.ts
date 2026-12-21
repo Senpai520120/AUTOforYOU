@@ -14,7 +14,6 @@ import { expectNoRequest } from './helpers/network';
 type Mode = 'off' | 'seeding' | 'full';
 type Flags = { c2c_enabled: boolean; c2c_public_posting_enabled: boolean; payments_enabled: boolean };
 
-const consentInit = () => window.localStorage.setItem('cookie_consent', 'necessary');
 const SOON = 'Каталог Україна — незабаром';
 const POSTING_SOON = 'Подача оголошень скоро відкриється';
 const GUEST = { cookies: [], origins: [] };
@@ -36,10 +35,6 @@ test.beforeAll(async ({ playwright, baseURL }) => {
     listingId = body.results?.[0]?.id ?? null;
   }
   await ctx.dispose();
-});
-
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(consentInit);
 });
 
 test.describe('site-settings: флаги C2C', () => {

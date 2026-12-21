@@ -18,7 +18,6 @@ test.beforeAll(async ({ playwright, baseURL }) => {
 test.describe('Каталог /ua: UX фільтрів і сортування', () => {
   test.beforeEach(async ({ page }) => {
     test.skip(!flags.c2c_enabled, 'C2C вимкнено (E2E_C2C=off)');
-    await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
     await page.setViewportSize({ width: 1280, height: 900 });
   });
 

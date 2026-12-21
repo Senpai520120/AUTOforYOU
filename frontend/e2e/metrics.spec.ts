@@ -12,10 +12,6 @@ test.use({ storageState: { cookies: [], origins: [] } });
 const isMetric = (r: { url(): string; method(): string }) =>
   r.url().includes('/api/v1/metrics/event/') && r.method() === 'POST';
 
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
-});
-
 test('відкриття /calculator надсилає один POST {key:calculator_visit} без cookie, перезавантаження — не надсилає', async ({ page }) => {
   const reqPromise = page.waitForRequest(isMetric);
   await page.goto('/calculator');

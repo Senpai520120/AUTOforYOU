@@ -4,16 +4,11 @@
  */
 import fs from 'fs';
 import type { Page } from '@playwright/test';
-import { test, expect, storageStatePath } from './fixtures';
+import { test, expect, storageStatePath, answerCookieBanner } from './fixtures';
 import { fillCalcForm } from './helpers/calc-form';
 
-const consentInit = () => window.localStorage.setItem('cookie_consent', 'necessary');
 const PHONE_DIGITS = '671234567';
 const NAME = '[E2E] Журнал';
-
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(consentInit);
-});
 
 async function startForm(page: Page) {
   await page.goto('/calculator');
@@ -40,7 +35,7 @@ test.describe('Гість і брокер', () => {
 
     const ctx = await browser.newContext({ storageState: storageStatePath('broker') });
     const broker = await ctx.newPage();
-    await broker.addInitScript(consentInit);
+    await answerCookieBanner(broker);
     await broker.goto('/broker/leads');
     await broker.getByLabel('Ім’я або телефон').fill(NAME);
     await broker.getByRole('button', { name: 'Знайти' }).click();

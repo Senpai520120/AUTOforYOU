@@ -27,10 +27,6 @@ async function uiLogin(page: Page, email: string, password: string) {
   await expect(page).toHaveURL(/\/me$/);
 }
 
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
-});
-
 test.describe('Профіль /me/profile', () => {
   test('успіх: ім’я, прізвище й телефон зберігаються після перезавантаження', async ({ page, request, uniqueEmail }) => {
     const password = e2ePassword();

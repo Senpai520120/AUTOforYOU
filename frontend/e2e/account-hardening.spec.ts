@@ -8,7 +8,7 @@
  */
 import { execFileSync } from 'child_process';
 import type { Browser, Page } from '@playwright/test';
-import { test, expect } from './fixtures';
+import { test, expect, answerCookieBanner } from './fixtures';
 import { registerViaApi } from './helpers/captcha';
 
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -35,7 +35,7 @@ async function uiLogin(page: Page, email: string, password: string) {
 
 async function newContextPage(browser: Browser) {
   const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
-  await context.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
+  await answerCookieBanner(context);
   return { context, page: await context.newPage() };
 }
 
@@ -62,10 +62,6 @@ function adminChangesPassword(email: string, password: string) {
   ]);
   return true;
 }
-
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
-});
 
 test.describe('Регістр email (1.17, D2)', () => {
   test('реєстрація, вхід з тим самим email в іншому регістрі — успіх', async ({ page, uniqueEmail }) => {

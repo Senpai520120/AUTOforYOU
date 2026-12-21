@@ -9,11 +9,6 @@ test.describe.configure({ mode: 'serial' });
 
 const CLIENT_LEAD = '[E2E] Клієнт брокера';
 const XSS_LEAD = '[E2E] Гість XSS';
-const consentInit = () => window.localStorage.setItem('cookie_consent', 'necessary');
-
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(consentInit);
-});
 
 const row = (page: Page, name: string) => page.getByTestId('broker-lead-item').filter({ hasText: name });
 

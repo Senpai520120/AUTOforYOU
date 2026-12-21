@@ -11,7 +11,6 @@ const labelWidth = (link: Locator) =>
 
 test.describe('Навігація в шапці', () => {
   test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/');
   });

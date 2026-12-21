@@ -9,7 +9,8 @@
  * Скелетон позначений класом animate-pulse — його наявність без JS і означала б
  * повернення до клієнтського завантаження.
  */
-import { test, expect, type Route } from '@playwright/test';
+import { test, expect } from './fixtures';
+import type { Route } from '@playwright/test';
 
 test.describe('Серверний рендер каталогів @smoke', () => {
   test.use({ javaScriptEnabled: false });

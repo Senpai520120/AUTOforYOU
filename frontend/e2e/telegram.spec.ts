@@ -9,10 +9,6 @@ import { test, expect, storageStatePath } from './fixtures';
 
 const LINK_TOKEN_URL = '**/api/v1/telegram/link-token/';
 
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
-});
-
 test.describe('Гість', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 

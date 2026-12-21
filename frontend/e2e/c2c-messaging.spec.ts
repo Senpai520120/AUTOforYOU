@@ -4,9 +4,7 @@
  * active «[E2E] Skoda Octavia» у seller, діалог buyer↔seller; dealer — сторонній.
  */
 import type { APIRequestContext } from '@playwright/test';
-import { test, expect, storageStatePath } from './fixtures';
-
-const consentInit = () => window.localStorage.setItem('cookie_consent', 'necessary');
+import { test, expect, storageStatePath, answerCookieBanner } from './fixtures';
 
 async function sellerActiveListingId(request: APIRequestContext): Promise<number> {
   const body = await (await request.get('/api/v1/local/my-listings/')).json();
@@ -17,14 +15,13 @@ async function sellerActiveListingId(request: APIRequestContext): Promise<number
 }
 
 test.describe('Переписка (4.7)', () => {
-  test.beforeEach(async ({ page }) => { await page.addInitScript(consentInit); });
 
   test('успіх: покупець пише продавцю, продавець відповідає, покупець бачить відповідь', async ({ browser }) => {
     const sellerCtx = await browser.newContext({ storageState: storageStatePath('seller') });
     const listingId = await sellerActiveListingId(sellerCtx.request);
     const buyerCtx = await browser.newContext({ storageState: storageStatePath('buyer') });
-    await buyerCtx.addInitScript(consentInit);
-    await sellerCtx.addInitScript(consentInit);
+    await answerCookieBanner(buyerCtx);
+    await answerCookieBanner(sellerCtx);
     const buyer = await buyerCtx.newPage();
     const stamp = Date.now() % 100000;
 
@@ -50,7 +47,7 @@ test.describe('Переписка (4.7)', () => {
 
   test('обхід: на своєму оголошенні у продавця немає «Написати продавцю»', async ({ browser }) => {
     const sellerCtx = await browser.newContext({ storageState: storageStatePath('seller') });
-    await sellerCtx.addInitScript(consentInit);
+    await answerCookieBanner(sellerCtx);
     const listingId = await sellerActiveListingId(sellerCtx.request);
     const page = await sellerCtx.newPage();
     await page.goto(`/local/${listingId}`);
@@ -66,7 +63,7 @@ test.describe('Переписка (4.7)', () => {
     await buyerCtx.close();
 
     const dealerCtx = await browser.newContext({ storageState: storageStatePath('dealer') });
-    await dealerCtx.addInitScript(consentInit);
+    await answerCookieBanner(dealerCtx);
     const page = await dealerCtx.newPage();
     await page.goto(`/me/messages?conv=${conv.id}`);
     await expect(page.getByText('Немає доступу до цієї розмови')).toBeVisible();
@@ -79,7 +76,6 @@ test.describe('Переписка (4.7)', () => {
 
 test.describe('Сповіщення (4.7)', () => {
   test.use({ storageState: storageStatePath('seller') });
-  test.beforeEach(async ({ page }) => { await page.addInitScript(consentInit); });
 
   test('обхід: /notifications/ → 500: видима помилка і «Спробувати ще раз», а не порожній список', async ({ page }) => {
     await page.route('**/api/v1/notifications/?page=*', route => route.fulfill({
@@ -93,7 +89,7 @@ test.describe('Сповіщення (4.7)', () => {
   test('успіх: після нового повідомлення є непрочитане, «Позначити всі прочитаними» прибирає його', async ({ page, browser }) => {
     const listingId = await sellerActiveListingId(page.request);
     const buyerCtx = await browser.newContext({ storageState: storageStatePath('buyer') });
-    await buyerCtx.addInitScript(consentInit);
+    await answerCookieBanner(buyerCtx);
     const buyer = await buyerCtx.newPage();
     await buyer.goto(`/local/${listingId}`);
     await buyer.getByRole('button', { name: 'Написати продавцю' }).click();

@@ -15,10 +15,6 @@ const SLUG = 'e2e-toyota-camry';
 const URL = `/prigon/${SLUG}`;
 const LEADS_URL = (r: Request) => r.url().endsWith('/api/v1/leads/') && r.method() === 'POST';
 
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
-});
-
 test.use({ storageState: { cookies: [], origins: [] } });
 
 async function openLanding(page: Page) {

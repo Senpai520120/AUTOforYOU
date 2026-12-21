@@ -5,11 +5,6 @@ import { test, expect } from './fixtures';
 import { expectNoRequest } from './helpers/network';
 
 test.describe("Реєстрація — згода з умовами", () => {
-  test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => {
-      window.localStorage.setItem('cookie_consent', 'necessary');
-    });
-  });
 
   test('форма містить поля і чекбокс згоди', async ({ page }) => {
     await page.goto('/register');
@@ -94,9 +89,6 @@ test.describe("Реєстрація — згода з умовами", () => {
 });
 
 test.describe('Реєстрація: помилки сервера біля полів (10.28)', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
-  });
 
   test('email зайнятий (400 по полю) → текст біля email, aria-invalid, фокус на полі', async ({ page, uniqueEmail }) => {
     const message = 'Користувач з таким email вже існує.';

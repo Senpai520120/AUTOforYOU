@@ -9,7 +9,6 @@ import { test, expect, storageStatePath } from './fixtures';
 import { expectNoRequest } from './helpers/network';
 import { fillContactPhone, openMobileFilters } from './helpers/listing-form';
 
-const consentInit = () => window.localStorage.setItem('cookie_consent', 'necessary');
 const isSearch = (r: Request) => r.url().includes('/api/v1/local/cities/?');
 
 async function cityBox(page: Page) {
@@ -20,7 +19,6 @@ async function cityBox(page: Page) {
 
 test.describe('Пошук населеного пункту (8.2)', () => {
   test.use({ storageState: storageStatePath('seller') });
-  test.beforeEach(async ({ page }) => { await page.addInitScript(consentInit); });
 
   test('успіх: клавіші ↓ + Enter обирають пункт, область підставляється, оголошення створюється', async ({ page }) => {
     await page.goto('/local/new');
@@ -98,7 +96,6 @@ test.describe('Фільтр каталогу (8.2) @mobile', () => {
     // Емуляція WebKit (iPhone 13) на Windows: tap по пункту то таймаутить, то не доходить до вибору (3 спроби
     // виправлення в 8.2: pointerdown, click, pointerup). У mobile-chrome проходить. Потрібна перевірка на реальному iPhone.
     test.fixme(testInfo.project.name === 'mobile-safari', '8.2-safari-tap → перевірити CityAutocomplete на реальному iOS');
-    await page.addInitScript(consentInit);
     await page.goto('/ua');
     await openMobileFilters(page);
     await page.getByRole('button', { name: /^Більше фільтрів/ }).click();
