@@ -51,11 +51,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="uk" className={`${plexSans.variable} h-full`}>
       <body className="min-h-full flex flex-col bg-background text-foreground antialiased">
+        <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-link focus:shadow-lg focus:ring-2 focus:ring-ring">Перейти до змісту</a>
         <AuthProvider>
           <C2CProvider flags={c2c}>
           <AttributionCapture />
           <Header hasLandings={landings} />
-          <main className="flex-1 max-w-7xl mx-auto w-full px-4 py-8">
+          <main id="main" tabIndex={-1} className="flex-1 focus:outline-none max-w-7xl mx-auto w-full px-4 py-8">
             <FlashMessage />
             {children}
           </main>

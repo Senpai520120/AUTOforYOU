@@ -130,11 +130,12 @@ export default function PhotoUploadBlock({ listingId, config, initial = [], onCh
                   Головне
                 </span>
               )}
-              <div className="absolute inset-0 bg-black/40 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+              <div className="absolute inset-0 bg-black/40 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity flex items-center justify-center gap-2">
                 {!img.is_primary && (
                   <button
                     type="button"
                     title="Зробити головним"
+                    aria-label={`Зробити головним фото ${idx + 1}`}
                     onClick={() => handleSetPrimary(img.id)}
                     className="bg-card/90 hover:bg-card text-link text-xs font-medium px-2 py-1 min-h-8 min-w-8 rounded"
                   >
@@ -144,6 +145,7 @@ export default function PhotoUploadBlock({ listingId, config, initial = [], onCh
                 <button
                   type="button"
                   title="Видалити"
+                  aria-label={`Видалити фото ${idx + 1}`}
                   onClick={() => handleDelete(img.id)}
                   className="bg-card/90 hover:bg-card text-destructive text-xs font-medium px-2 py-1 min-h-8 min-w-8 rounded"
                 >
