@@ -6,9 +6,7 @@
  * Стек e2e збирається наново на кожен прогін (scripts/e2e-cleanup.sh).
  */
 import type { APIRequestContext, Page } from '@playwright/test';
-import { test, expect, storageStatePath } from './fixtures';
-
-const consentInit = () => window.localStorage.setItem('cookie_consent', 'necessary');
+import { test, expect, storageStatePath, answerCookieBanner } from './fixtures';
 
 type Item = { id: number; model: string };
 type DealRow = { id: number; status: string; listing: { id: number; model: string }; seller: { id: number } };
@@ -41,17 +39,16 @@ async function proposeViaUi(page: Page, model: string) {
 }
 
 test.describe('Угоди: правила переходів (4.6)', () => {
-  test.beforeEach(async ({ page, request }) => {
+  test.beforeEach(async ({ request }) => {
     const flags = await (await request.get('/api/v1/site-settings/')).json();
     test.skip(!flags.c2c_enabled, 'C2C вимкнено на цьому стеку');
-    await page.addInitScript(consentInit);
   });
 
   test('успіх: пропозиція -> підтвердження -> «Продано» -> відгук 5★ оновлює рейтинг', async ({ browser, api }) => {
     const sellerCtx = await browser.newContext({ storageState: storageStatePath('lifecycle') });
     const buyerCtx = await browser.newContext({ storageState: storageStatePath('buyer') });
-    await sellerCtx.addInitScript(consentInit);
-    await buyerCtx.addInitScript(consentInit);
+    await answerCookieBanner(sellerCtx);
+    await answerCookieBanner(buyerCtx);
     const seller = await sellerCtx.newPage();
     const buyer = await buyerCtx.newPage();
 
@@ -79,8 +76,8 @@ test.describe('Угоди: правила переходів (4.6)', () => {
   test('обхід: відмова покупця -> «Скасовано» в обох, повторне пропонування проходить, сторонній не підтвердить', async ({ browser, api }) => {
     const sellerCtx = await browser.newContext({ storageState: storageStatePath('lifecycle') });
     const buyerCtx = await browser.newContext({ storageState: storageStatePath('buyer') });
-    await sellerCtx.addInitScript(consentInit);
-    await buyerCtx.addInitScript(consentInit);
+    await answerCookieBanner(sellerCtx);
+    await answerCookieBanner(buyerCtx);
     const seller = await sellerCtx.newPage();
     const buyer = await buyerCtx.newPage();
 
@@ -118,7 +115,7 @@ test.describe('Угоди: правила переходів (4.6)', () => {
     const deal = await created.json();
 
     const buyerCtx = await browser.newContext({ storageState: storageStatePath('buyer') });
-    await buyerCtx.addInitScript(consentInit);
+    await answerCookieBanner(buyerCtx);
     const buyer = await buyerCtx.newPage();
     await buyer.goto('/me/deals');
     await expect(buyer.getByRole('button', { name: 'Підтвердити угоду' }).first()).toBeVisible();

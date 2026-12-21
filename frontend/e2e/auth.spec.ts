@@ -16,11 +16,6 @@ function e2ePassword(): string {
 test.describe('Вхід (23-P1)', () => {
   test.use({ storageState: GUEST });
 
-  test.beforeEach(async ({ page }) => {
-    // Банер згоди — fixed bottom, може перекривати елементи; тут він не предмет перевірки.
-    await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
-  });
-
   test('вірний пароль → /me, у шапці «Вийти» і email', async ({ page }) => {
     await page.goto('/login');
     await page.locator('input[type="email"]').fill('seller@e2e.test');
@@ -59,7 +54,6 @@ test.describe('Вихід (23-P3)', () => {
   test.use({ storageState: GUEST });
 
   test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
     const login = await page.request.post('/api/v1/auth/token/', {
       data: { email: 'seller@e2e.test', password: e2ePassword() },
     });

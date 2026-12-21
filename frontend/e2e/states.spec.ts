@@ -18,7 +18,6 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   await ctx.dispose();
 });
 
-const consentInit = () => window.localStorage.setItem('cookie_consent', 'necessary');
 const GUEST = { cookies: [], origins: [] };
 const json = (route: Route, body: unknown, status = 200) =>
   route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
@@ -27,10 +26,6 @@ const fail500 = (route: Route) => json(route, { detail: 'Traceback: secret serve
 const UNAVAILABLE = 'Сервіс тимчасово недоступний';
 const OFFLINE = "Немає з'єднання з сервером";
 const RETRY = 'Спробувати ще раз';
-
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(consentInit);
-});
 
 test.describe('23-P45: оформлена 404', () => {
   test('неіснуюча сторінка → 404 з посиланням на головну', async ({ page }) => {

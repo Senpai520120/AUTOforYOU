@@ -14,10 +14,6 @@ const BUTTON_URLS = [
 ];
 const NOT_CONFIGURED = 'Відправка листів тимчасово не налаштована, зверніться до підтримки';
 
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
-});
-
 test.describe('Адмінка: кнопки перевірки НБУ і пошти (3.4a)', () => {
   // Потрібен суперкористувач адмінки з правом integrations.view_integrationhealth, а e2e_seed його не створює
   // (staff@e2e.test — лише is_staff без прав). Знімати fixme після додавання такого користувача в e2e_seed.

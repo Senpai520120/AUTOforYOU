@@ -16,7 +16,6 @@ import type { Page, Route } from '@playwright/test';
 import { test, expect, storageStatePath } from './fixtures';
 import { expectNoRequest } from './helpers/network';
 
-const consentInit = () => window.localStorage.setItem('cookie_consent', 'necessary');
 const PAID_UI_SKIP = 'Платні послуги вимкнені на цьому стеку (PAYMENTS_ENABLED=false)';
 
 type Cfg = { enabled: boolean; configured: boolean; sandbox: boolean };
@@ -69,10 +68,6 @@ test.beforeAll(async ({ playwright, baseURL }) => {
     tariffs = await res.json();
   }
   await ctx.dispose();
-});
-
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(consentInit);
 });
 
 test.describe('Просування: платежі вимкнені', () => {

@@ -5,7 +5,7 @@
  * У стеку немає ключів Turnstile, тож діє honeypot (форм-токен з /auth/config/).
  */
 import type { APIRequestContext, Browser, Page, Route } from '@playwright/test';
-import { test, expect } from './fixtures';
+import { test, expect, answerCookieBanner } from './fixtures';
 import { expectNoRequest } from './helpers/network';
 import { captchaToken, registerViaApi } from './helpers/captcha';
 
@@ -51,7 +51,7 @@ async function uiLogin(page: Page, email: string, password: string) {
 
 async function newContextPage(browser: Browser) {
   const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
-  await context.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
+  await answerCookieBanner(context);
   return { context, page: await context.newPage() };
 }
 
@@ -60,10 +60,6 @@ async function fillNewPassword(page: Page, password: string) {
   await page.getByLabel('Повторіть пароль').fill(password);
   await page.getByRole('button', { name: 'Змінити пароль' }).click();
 }
-
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
-});
 
 test.describe('Скидання пароля (23-P10)', () => {
   test('успіх: «Забули пароль?» → email → лист → посилання → новий пароль → вхід', async ({

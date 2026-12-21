@@ -1,10 +1,19 @@
-import { test as base, request as pwRequest, type APIRequestContext } from '@playwright/test';
+import { test as base, request as pwRequest, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test';
 import fs from 'fs';
 import path from 'path';
 
 export type Role = 'buyer' | 'seller' | 'dealer' | 'staff' | 'broker' | 'fakeadmin' | 'lifecycle';
 
 export const storageStatePath = (role: Role) => path.join(__dirname, '.auth', `${role}.json`);
+
+/** The visitor has already answered the cookie banner, so it does not cover the page. For contexts and pages opened by hand. */
+export const answerCookieBanner = (target: BrowserContext | Page) =>
+  target.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
+
+type Options = {
+  /** The banner is answered in every test. `test.use({ cookieBanner: true })` shows it again. */
+  cookieBanner: boolean;
+};
 
 type Fixtures = {
   /** API-контекст з токеном ролі (Bearer — без cookie, тож CSRF не потрібен). */
@@ -17,7 +26,12 @@ type Fixtures = {
 
 type StoredCookie = { name: string; value: string };
 
-export const test = base.extend<Fixtures>({
+export const test = base.extend<Options & Fixtures>({
+  cookieBanner: [false, { option: true }],
+  context: async ({ context, cookieBanner }, use) => {
+    if (!cookieBanner) await answerCookieBanner(context);
+    await use(context);
+  },
   api: async ({ baseURL }, use) => {
     const contexts: APIRequestContext[] = [];
     await use(async (role) => {

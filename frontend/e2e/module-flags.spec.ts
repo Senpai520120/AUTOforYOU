@@ -4,14 +4,8 @@
  */
 import { test, expect, storageStatePath } from './fixtures';
 
-const consentInit = () => window.localStorage.setItem('cookie_consent', 'necessary');
-
 test.describe('Модули заморожены: интерфейс @smoke', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
-
-  test.beforeEach(async ({ page }) => {
-    await page.addInitScript(consentInit);
-  });
 
   test('главная ведет в калькулятор; в шапке нет каталога лотов, B2B и дилеров', async ({ page }) => {
     await page.goto('/');
@@ -47,7 +41,6 @@ test.describe('Модули заморожены: обход по прямой �
 
   for (const path of ['/listings', '/listings/1', '/b2b', '/dealers/apply']) {
     test(`${path} → 404`, async ({ page }) => {
-      await page.addInitScript(consentInit);
       const resp = await page.goto(path);
       expect(resp?.status()).toBe(404);
       await expect(page.getByRole('heading', { name: 'Сторінку не знайдено' })).toBeVisible();
@@ -61,7 +54,6 @@ test.describe('Модули заморожены: обход по прямой �
   test('/me/shipments → сторінка 404 з noindex', async ({ browser }) => {
     const ctx = await browser.newContext({ storageState: storageStatePath('buyer') });
     const page = await ctx.newPage();
-    await page.addInitScript(consentInit);
     await page.goto('/me/shipments');
     await expect(page.getByRole('heading', { name: 'Сторінку не знайдено' })).toBeVisible();
     await expect(page.locator('meta[name="robots"][content*="noindex"]').first()).toBeAttached();
@@ -102,7 +94,6 @@ test.describe('Модули заморожены: вошедший пользо�
   test('/me без плитки контейнеров', async ({ browser, asRole }) => {
     const ctx = await browser.newContext({ storageState: asRole('buyer') });
     const page = await ctx.newPage();
-    await page.addInitScript(consentInit);
     await page.goto('/me');
     await expect(page.getByRole('link', { name: /Мої розрахунки/ })).toBeVisible();
     await expect(page.locator('a[href="/me/shipments"]')).toHaveCount(0);

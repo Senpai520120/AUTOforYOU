@@ -12,7 +12,7 @@ import { test, expect } from './fixtures';
 import { expectNoRequest } from './helpers/network';
 import { fillCalcForm } from './helpers/calc-form';
 
-test.use({ storageState: { cookies: [], origins: [] }, bypassCSP: true });
+test.use({ cookieBanner: true, storageState: { cookies: [], origins: [] }, bypassCSP: true });
 
 const GA_ID = 'G-TEST000000';
 const CF_TOKEN = 'CFTEST0000000000';

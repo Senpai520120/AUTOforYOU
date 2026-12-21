@@ -7,12 +7,10 @@ import { test, expect, storageStatePath } from './fixtures';
 import { SEED_LISTING_PHONE, SELLER_VERIFIED_PHONE } from './helpers/listing-form';
 
 const GUEST = { cookies: [], origins: [] };
-const consentInit = () => window.localStorage.setItem('cookie_consent', 'necessary');
 const NOTICE = 'Щоб подати оголошення, увійдіть або зареєструйтесь. Реєстрація безкоштовна.';
 
 test.describe('Пояснення на вході при next=/local/new', () => {
   test.use({ storageState: GUEST });
-  test.beforeEach(async ({ page }) => { await page.addInitScript(consentInit); });
 
   for (const path of ['/login', '/register']) {
     test(`${path}?next=/local/new: пояснення видно, форма на місці`, async ({ page }) => {
@@ -43,7 +41,6 @@ test.describe('Пояснення на вході при next=/local/new', () =>
 const TERM = 'Орієнтовний строк модерації — до 24 год.';
 
 async function openForm(page: Page) {
-  await page.addInitScript(consentInit);
   await page.goto('/local/new');
   await expect(page.getByLabel('Марка')).toBeVisible();
 }
@@ -87,7 +84,6 @@ test.describe('Нижня панель картки: капча гостя @mobi
   test.use({ storageState: GUEST });
 
   test('«Подзвонити» при непройденій капчі: прокрутка і фокус на блок перевірки @mobile', async ({ page, api }) => {
-    await page.addInitScript(consentInit);
     const seller = await api('seller');
     const body = await (await seller.get('/api/v1/local/my-listings/')).json();
     const items: { id: number; description: string }[] = Array.isArray(body) ? body : body.results;

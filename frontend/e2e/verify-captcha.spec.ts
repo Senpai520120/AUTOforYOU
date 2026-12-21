@@ -63,9 +63,6 @@ async function fillRegisterForm(page: Page, email: string) {
 }
 
 test.describe('Підтвердження email (23-P12)', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
-  });
 
   test.fixme('P12-1 успіх: реєстрація → лист із Mailpit → посилання → «Email підтверджено» → без банера → оголошення створюється → в e2e-стеку немає Mailpit (EMAIL_BACKEND=console), потрібне додати mail-catcher у docker-compose.e2e.yml', async () => {});
 
@@ -121,9 +118,6 @@ test.describe('Підтвердження email (23-P12)', () => {
 });
 
 test.describe('Капча: обхід і сервер (23-P12)', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
-  });
 
   test('без чекбокса 18+ сервер відхиляє реєстрацію (400, confirmed_age_18), відповідь показана на API', async ({
     request,
@@ -188,7 +182,6 @@ test.describe('Капча: скидання віджета і блокуванн
   test.use({ bypassCSP: true });
 
   test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
     await mockTurnstileConfig(page);
   });
 

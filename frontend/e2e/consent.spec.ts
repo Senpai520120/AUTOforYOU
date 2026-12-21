@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 
-test.use({ storageState: { cookies: [], origins: [] } });
+test.use({ cookieBanner: true, storageState: { cookies: [], origins: [] } });
 
 const BANNER = 'Налаштування файлів cookie';
 const SETTINGS_URL = '**/api/v1/site-settings/';

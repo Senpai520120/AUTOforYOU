@@ -22,7 +22,6 @@ async function submitAndGetBody(page: Page) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
   await page.goto('/calculator');
 });
 

@@ -11,7 +11,6 @@ import { execFileSync } from 'child_process';
 import { test, expect, storageStatePath } from './fixtures';
 import { registerViaApi } from './helpers/captcha';
 
-const consentInit = () => window.localStorage.setItem('cookie_consent', 'necessary');
 type Kind = 'listing_expiring' | 'saved_search';
 
 function backendContainer(): string {
@@ -58,10 +57,6 @@ function unsubscribeCounts(container: string, email: string): string {
     + "for k in ('listing_expiring', 'saved_search')))",
   );
 }
-
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(consentInit);
-});
 
 test.describe('Відписка одним посиланням', () => {
   test.use({ storageState: { cookies: [], origins: [] } });

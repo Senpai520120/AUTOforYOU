@@ -11,7 +11,6 @@ import path from 'path';
 import { test, expect, storageStatePath } from './fixtures';
 import { expectNoRequest } from './helpers/network';
 
-const consentInit = () => window.localStorage.setItem('cookie_consent', 'necessary');
 const GPS_PHOTO = path.join(__dirname, 'fixtures', 'car-gps.jpg');
 const EXIF_MARKER = Buffer.from('Exif\0\0', 'binary');
 // Ліміт за замовчуванням — 8 МБ (UPLOAD_IMAGE_MAX_SIZE_MB; .env.e2e його не змінює).
@@ -26,8 +25,7 @@ test.describe('Фото оголошення: продавець', () => {
   let listingId: number;
   let initialIds: number[];
 
-  test.beforeEach(async ({ page, api }) => {
-    await page.addInitScript(consentInit);
+  test.beforeEach(async ({ api }) => {
     const seller = await api('seller');
     const mine = await seller.get('/api/v1/local/my-listings/');
     expect(mine.status()).toBe(200);

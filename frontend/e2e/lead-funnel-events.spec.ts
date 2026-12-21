@@ -7,13 +7,8 @@ import { test, expect } from './fixtures';
 import { expectNoRequest } from './helpers/network';
 import { fillCalcForm } from './helpers/calc-form';
 
-const consentInit = () => window.localStorage.setItem('cookie_consent', 'necessary');
 const isMetric = (key: string) => (r: Request) =>
   r.url().endsWith('/api/v1/metrics/event/') && r.method() === 'POST' && r.postData() === JSON.stringify({ key });
-
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(consentInit);
-});
 
 async function openForm(page: Page) {
   await page.goto('/calculator');

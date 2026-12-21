@@ -5,15 +5,10 @@
  */
 import { test, expect } from './fixtures';
 
-const consentInit = () => window.localStorage.setItem('cookie_consent', 'necessary');
 const SETTINGS = '**/api/v1/site-settings/';
 
 test.describe('Калькулятор: партнерське посилання carVertical @smoke', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
-
-  test.beforeEach(async ({ page }) => {
-    await page.addInitScript(consentInit);
-  });
 
   test('є посилання з rel=sponsored і позначкою, коли URL заданий', async ({ page }) => {
     await page.route(SETTINGS, async (route) => {

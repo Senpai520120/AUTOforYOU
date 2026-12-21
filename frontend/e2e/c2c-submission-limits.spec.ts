@@ -9,8 +9,6 @@ import type { Page } from '@playwright/test';
 import { test, expect, storageStatePath } from './fixtures';
 import { fillContactPhone } from './helpers/listing-form';
 
-const consentInit = () => window.localStorage.setItem('cookie_consent', 'necessary');
-
 async function fillForm(page: Page, description = '[E2E] Ліміти подачі') {
   await page.getByLabel('Марка').fill('Skoda');
   await page.getByLabel('Модель').fill('[E2E] Ліміти');
@@ -26,7 +24,6 @@ async function fillForm(page: Page, description = '[E2E] Ліміти подач
 
 test.describe('Подача: ліміти і підтвердження (8.5)', () => {
   test.use({ storageState: storageStatePath('seller') });
-  test.beforeEach(async ({ page }) => { await page.addInitScript(consentInit); });
 
   test('успіх: обидві відмітки — оголошення надіслано на модерацію', async ({ page }) => {
     await page.goto('/local/new');
@@ -86,7 +83,6 @@ test.describe('Подача: ліміти і підтвердження (8.5)', 
 });
 
 test('правила містять пункти про розшук і заставу', async ({ page }) => {
-  await page.addInitScript(consentInit);
   await page.goto('/rules');
   await expect(page.getByText('Оголошення про автомобіль, що перебуває в розшуку.')).toBeVisible();
   await expect(page.getByText(/у заставі або під арештом/)).toBeVisible();

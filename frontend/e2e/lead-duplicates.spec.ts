@@ -8,11 +8,6 @@ import { expectNoRequest } from './helpers/network';
 import { fillCalcForm } from './helpers/calc-form';
 
 const LEADS_URL = (r: Request) => r.url().endsWith('/api/v1/leads/') && r.method() === 'POST';
-const consentInit = () => window.localStorage.setItem('cookie_consent', 'necessary');
-
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(consentInit);
-});
 
 async function calculate(page: Page) {
   await page.goto('/calculator');

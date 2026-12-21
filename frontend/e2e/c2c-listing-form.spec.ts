@@ -9,7 +9,6 @@ import { test, expect, storageStatePath } from './fixtures';
 import { fillContactPhone, SELLER_VERIFIED_PHONE } from './helpers/listing-form';
 
 const FIXTURES = path.join(__dirname, 'fixtures');
-const consentInit = () => window.localStorage.setItem('cookie_consent', 'necessary');
 
 type OwnListing = { id: number; status: string; description: string; contact_phone: string | null };
 
@@ -42,7 +41,6 @@ async function fillRequired(page: Page, make: string) {
 
 test.describe('Форма оголошення (4.2): продавець', () => {
   test.use({ storageState: storageStatePath('seller') });
-  test.beforeEach(async ({ page }) => { await page.addInitScript(consentInit); });
 
   test('успіх: подача з 2 фото → «надіслано на модерацію», у кабінеті «На модерації»', async ({ page }) => {
     const make = `[E2E] Form${Date.now() % 100000}`;
@@ -87,7 +85,7 @@ test.describe('Форма оголошення (4.2): продавець', () =>
     await expect(page.getByTestId('phone-hint')).toContainText('/unlink');
   });
 
-  test('обхід: PATCH з чужим номером ігнорується — у відповіді і для покупця підтверджений номер, статус «active»', async ({ page, api, browser }) => {
+  test('обхід: PATCH з чужим номером ігнорується — у відповіді і для покупця підтверджений номер, статус «active»', async ({ api, browser }) => {
     const seller = await api('seller');
     const listing = await sellerActiveListing(seller);
     const patched = await seller.patch(`/api/v1/local/listings/${listing.id}/`, { data: { contact_phone: '+380671234567' } });
@@ -110,7 +108,6 @@ test.describe('Форма оголошення (4.2): продавець', () =>
 
 test.describe('Форма оголошення (4.2): сторонній', () => {
   test.use({ storageState: storageStatePath('buyer') });
-  test.beforeEach(async ({ page }) => { await page.addInitScript(consentInit); });
 
   test('обхід: покупець на /edit чужого оголошення бачить «не власник», полів немає', async ({ page, browser }) => {
     const seller = await browser.newContext({ storageState: storageStatePath('seller') });

@@ -36,10 +36,6 @@ async function calculate(page: Page) {
   return resp;
 }
 
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
-});
-
 test.describe('Калькулятор: дата ставок і «що не входить» (9.51)', () => {
   test('перелік «що не входить» приходить з API й показаний під результатом', async ({ page }) => {
     await page.goto('/calculator');

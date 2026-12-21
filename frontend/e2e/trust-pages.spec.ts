@@ -12,10 +12,6 @@ import { test, expect } from './fixtures';
 const API = process.env.E2E_API_URL ?? 'http://localhost';
 const FAQ_URL = '**/api/v1/content/faq/**';
 
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
-});
-
 test.use({ storageState: { cookies: [], origins: [] } });
 
 async function isPublished(request: import('@playwright/test').APIRequestContext): Promise<boolean> {

@@ -8,7 +8,6 @@ import type { APIRequestContext, Page } from '@playwright/test';
 import { test, expect, storageStatePath } from './fixtures';
 
 const GUEST = { cookies: [], origins: [] };
-const consentInit = () => window.localStorage.setItem('cookie_consent', 'necessary');
 
 /**
  * Саме оголошення з e2e_seed (маркер в описі): інші спеки повного прогону створюють свої «Skoda Octavia»,
@@ -31,7 +30,6 @@ test.describe('Мобільна панель: гість @mobile', () => {
   test.use({ storageState: GUEST });
 
   test('«Подзвонити» відкриває ту саму капчу, після перевірки кнопка стає tel: @mobile', async ({ page, api }) => {
-    await page.addInitScript(consentInit);
     const { id, phone: PHONE } = await seededListing(api);
     await page.goto(`/local/${id}`);
     await expect(bar(page)).toBeVisible();
@@ -45,7 +43,6 @@ test.describe('Мобільна панель: гість @mobile', () => {
   });
 
   test('ліміт 429: номер не показано, текст ліміту, кнопка панелі лишається кнопкою @mobile', async ({ page, api }) => {
-    await page.addInitScript(consentInit);
     const { id, phone: PHONE } = await seededListing(api);
     await page.route(`**/api/v1/local/listings/${id}/contact/`, (route) => route.request().method() === 'POST'
       ? route.fulfill({
@@ -63,33 +60,36 @@ test.describe('Мобільна панель: гість @mobile', () => {
     await expect(bar(page).getByRole('link', { name: 'Подзвонити' })).toHaveCount(0);
   });
 
-  test('банер cookie: панель над ним і клікабельна, після вибору опускається донизу @mobile', async ({ page, api }) => {
-    const { id } = await seededListing(api);
-    await page.goto(`/local/${id}`);
-    const banner = page.getByRole('dialog', { name: 'Налаштування файлів cookie' });
-    await expect(banner).toBeVisible();
-    await expect(bar(page)).toBeVisible();
-    const barBox = (await bar(page).boundingBox())!;
-    const bannerBox = (await banner.boundingBox())!;
-    expect(barBox.y + barBox.height).toBeLessThanOrEqual(bannerBox.y + 1);
-    // кнопка панелі не перекрита: елемент у її центрі — всередині панелі
-    const call = bar(page).getByRole('button', { name: /Подзвонити/ });
-    const c = (await call.boundingBox())!;
-    const hit = await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('[data-testid="mobile-action-bar"]'),
-      [c.x + c.width / 2, c.y + c.height / 2]);
-    expect(hit).toBe(true);
+  test.describe('з банером cookie', () => {
+    test.use({ cookieBanner: true });
 
-    await banner.getByRole('button', { name: 'Лише необхідні' }).click();
-    await expect(banner).toBeHidden();
-    const viewport = page.viewportSize()!;
-    await expect.poll(async () => {
-      const b = (await bar(page).boundingBox())!;
-      return Math.round(viewport.height - (b.y + b.height));
-    }).toBeLessThanOrEqual(1);
+    test('банер cookie: панель над ним і клікабельна, після вибору опускається донизу @mobile', async ({ page, api }) => {
+      const { id } = await seededListing(api);
+      await page.goto(`/local/${id}`);
+      const banner = page.getByRole('dialog', { name: 'Налаштування файлів cookie' });
+      await expect(banner).toBeVisible();
+      await expect(bar(page)).toBeVisible();
+      const barBox = (await bar(page).boundingBox())!;
+      const bannerBox = (await banner.boundingBox())!;
+      expect(barBox.y + barBox.height).toBeLessThanOrEqual(bannerBox.y + 1);
+      // кнопка панелі не перекрита: елемент у її центрі — всередині панелі
+      const call = bar(page).getByRole('button', { name: /Подзвонити/ });
+      const c = (await call.boundingBox())!;
+      const hit = await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('[data-testid="mobile-action-bar"]'),
+        [c.x + c.width / 2, c.y + c.height / 2]);
+      expect(hit).toBe(true);
+
+      await banner.getByRole('button', { name: 'Лише необхідні' }).click();
+      await expect(banner).toBeHidden();
+      const viewport = page.viewportSize()!;
+      await expect.poll(async () => {
+        const b = (await bar(page).boundingBox())!;
+        return Math.round(viewport.height - (b.y + b.height));
+      }).toBeLessThanOrEqual(1);
+    });
   });
 
   test('без горизонтального скролу і кнопки не нижчі за 44 px @mobile', async ({ page, api }) => {
-    await page.addInitScript(consentInit);
     const { id } = await seededListing(api);
     await page.goto(`/local/${id}`);
     await expect(bar(page)).toBeVisible();
@@ -103,7 +103,6 @@ test.describe('Мобільна панель: гість @mobile', () => {
 
 test.describe('Мобільна панель: покупець @mobile', () => {
   test.use({ storageState: storageStatePath('buyer') });
-  test.beforeEach(async ({ page }) => { await page.addInitScript(consentInit); });
 
   test('«Подзвонити» — номер одразу; лічильник 500 не заважає @mobile', async ({ page, api }) => {
     const bodies: unknown[] = [];
@@ -145,7 +144,6 @@ test.describe('Мобільна панель: власник @mobile', () => {
   test.use({ storageState: storageStatePath('seller') });
 
   test('на своєму оголошенні панелі немає @mobile', async ({ page, api }) => {
-    await page.addInitScript(consentInit);
     const { id } = await seededListing(api);
     await page.goto(`/local/${id}`);
     await expect(page.getByRole('link', { name: 'Редагувати' })).toBeVisible();
@@ -157,7 +155,6 @@ test.describe('Мобільна панель: десктоп', () => {
   test.use({ storageState: GUEST });
 
   test('на десктопі панель не показується', async ({ page, api }) => {
-    await page.addInitScript(consentInit);
     const { id } = await seededListing(api);
     await page.goto(`/local/${id}`);
     await expect(page.getByRole('button', { name: 'Показати телефон' })).toBeVisible();

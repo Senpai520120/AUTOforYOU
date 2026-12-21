@@ -34,10 +34,6 @@ async function failLogins(request: APIRequestContext, email: string, n: number) 
 test.describe('Блокування входу (23-P9)', () => {
   test.use({ storageState: GUEST });
 
-  test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
-  });
-
   test('після блокування вірний пароль відхиляється з «Забагато спроб», потім вхід відновлюється', async ({
     page,
     request,

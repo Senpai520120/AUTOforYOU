@@ -10,7 +10,6 @@
  */
 import { test, expect } from './fixtures';
 
-const consentInit = () => window.localStorage.setItem('cookie_consent', 'necessary');
 const SOON = 'Каталог Україна — незабаром';
 const BACKEND_STOPPED = process.env.E2E_BACKEND_STOPPED === '1';
 
@@ -18,10 +17,6 @@ test.use({ storageState: { cookies: [], origins: [] } });
 
 test.describe('Smoke: публичные страницы @smoke', () => {
   test.skip(BACKEND_STOPPED, 'backend остановлен намеренно: работает только @backend-down');
-
-  test.beforeEach(async ({ page }) => {
-    await page.addInitScript(consentInit);
-  });
 
   for (const path of ['/', '/calculator', '/how-it-works', '/privacy', '/terms']) {
     test(`${path} → 200 @smoke`, async ({ page }) => {
@@ -45,7 +40,6 @@ test.describe('Smoke: замороженные модули дают 404 @smoke'
 
   for (const path of ['/listings', '/b2b']) {
     test(`${path} → 404 @smoke`, async ({ page }) => {
-      await page.addInitScript(consentInit);
       const resp = await page.goto(path, { waitUntil: 'domcontentloaded' });
       expect(resp?.status()).toBe(404);
     });
@@ -66,7 +60,6 @@ test.describe('Smoke: раздел «Оголошення по Україні» 
     expect(typeof c2cEnabled).toBe('boolean');
 
     const catalog = await request.get('/api/v1/local/listings/');
-    await page.addInitScript(consentInit);
     const resp = await page.goto('/ua', { waitUntil: 'domcontentloaded' });
     if (c2cEnabled) {
       expect(catalog.status()).toBe(200);
@@ -84,10 +77,6 @@ test.describe('Smoke: раздел «Оголошення по Україні» 
 // Сырой 502/503 страницы nginx в обоих случаях быть не должно.
 test.describe('Smoke: backend остановлен @backend-down', () => {
   test.skip(!BACKEND_STOPPED, 'нужен E2E_BACKEND_STOPPED=1 (в CI после `docker compose stop backend`)');
-
-  test.beforeEach(async ({ page }) => {
-    await page.addInitScript(consentInit);
-  });
 
   test('главная: оформленная страница, не сырая ошибка nginx @backend-down', async ({ page }) => {
     const resp = await page.goto('/', { waitUntil: 'domcontentloaded' });

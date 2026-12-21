@@ -26,10 +26,6 @@ const money = (text: string) => {
   return m ? Number(`${m[1].replace(/[.,]/g, '')}.${m[2]}`) : Number(t.replace(/[.,]/g, ''));
 };
 
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
-});
-
 test('місто обрано — доставка й послуги брокера з сумами, дати курсу й тарифів, підсумок їх включає', async ({ page }) => {
   await page.goto('/calculator');
   const totalOf = async () => money(await page.getByRole('row').filter({ hasText: 'РАЗОМ' }).getByRole('cell').nth(1).innerText());

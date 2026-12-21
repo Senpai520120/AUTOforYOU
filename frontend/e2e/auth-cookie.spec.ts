@@ -31,10 +31,6 @@ const logoutButton = (page: Page) => page.getByRole('banner').getByRole('button'
 
 test.use({ storageState: GUEST });
 
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
-});
-
 test.describe('23-P8: вхід через форму', () => {
   test('сесія тільки в httpOnly-cookie, SSR працює після входу', async ({ page }) => {
     await page.goto('/login');

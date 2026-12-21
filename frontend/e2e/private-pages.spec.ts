@@ -14,14 +14,8 @@ const PRIVATE_PATHS = [
   '/local/new',
 ];
 
-const consentInit = () => window.localStorage.setItem('cookie_consent', 'necessary');
-
 test.describe('Гість на закритих сторінках', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
-
-  test.beforeEach(async ({ page }) => {
-    await page.addInitScript(consentInit);
-  });
 
   for (const path of PRIVATE_PATHS) {
     test(`${path} → /login`, async ({ page }) => {
@@ -60,10 +54,6 @@ test.describe('Гість на закритих сторінках', () => {
 
 test.describe('buyer на закритих сторінках', () => {
   test.use({ storageState: storageStatePath('buyer') });
-
-  test.beforeEach(async ({ page }) => {
-    await page.addInitScript(consentInit);
-  });
 
   for (const path of PRIVATE_PATHS) {
     test(`${path} відкривається без редіректу`, async ({ page }) => {

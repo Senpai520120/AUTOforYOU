@@ -5,10 +5,6 @@ import { test, expect, storageStatePath } from './fixtures';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
-});
-
 test('item 22: login has no card frame and keeps legal links in place', async ({ page }) => {
   await page.goto('/login');
   const screen = page.getByTestId('login-screen');

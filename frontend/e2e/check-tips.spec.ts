@@ -24,10 +24,6 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   await ctx.dispose();
 });
 
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
-});
-
 test.describe('C2C выключен: нет ссылок на закрытое', () => {
   test.beforeEach(() => test.skip(c2cOn, 'стек с C2C_ENABLED=true'));
   test.use({ storageState: GUEST });

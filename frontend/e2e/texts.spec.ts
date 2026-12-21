@@ -11,10 +11,6 @@ import { test, expect, storageStatePath } from './fixtures';
 const API = process.env.E2E_API_URL ?? 'http://localhost';
 const RU = /[ыэъё]/;
 
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
-});
-
 test.describe('Гість: контакти та налаштування', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
