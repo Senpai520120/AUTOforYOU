@@ -1,12 +1,14 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import Link from 'next/link';
 import { getSavedSearches, deleteSavedSearch, patchSavedSearch } from '@/api/saved-searches';
 import LoadingState from '@/components/ui/LoadingState';
 import ErrorState from '@/components/ui/ErrorState';
 import EmptyState from '@/components/ui/EmptyState';
+import LoadMore from '@/components/ui/LoadMore';
 import { getErrorMessage } from '@/lib/errors';
+import { usePaginatedList } from '@/lib/usePaginatedList';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import type { SavedSearch } from '@/lib/types';
 import { Search } from 'lucide-react';
@@ -30,38 +32,10 @@ function filtersLabel(filters: Record<string, string>) {
 
 export default function SavedSearchesPage() {
   const { user, loading } = useRequireAuth();
-  const [items, setItems] = useState<SavedSearch[]>([]);
-  const [page, setPage] = useState(1);
-  const [hasNext, setHasNext] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [busy, setBusy] = useState(true);
-  const [error, setError] = useState<unknown>(null);
+  const list = usePaginatedList<SavedSearch>(getSavedSearches);
+  const { items, setItems, hasNext, busy, error, load } = list;
   const [actionError, setActionError] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<SavedSearch | null>(null);
-
-  const load = useCallback(() => {
-    setBusy(true);
-    setError(null);
-    void getSavedSearches()
-      .then(d => { setItems(d.results); setPage(1); setHasNext(Boolean(d.next)); })
-      .catch(setError)
-      .finally(() => setBusy(false));
-  }, []);
-
-  const loadMore = async () => {
-    setActionError(null);
-    setLoadingMore(true);
-    try {
-      const d = await getSavedSearches(page + 1);
-      setItems(prev => [...prev, ...d.results.filter(n => !prev.some(p => p.id === n.id))]);
-      setPage(page + 1);
-      setHasNext(Boolean(d.next));
-    } catch (e) {
-      setActionError(getErrorMessage(e));
-    } finally {
-      setLoadingMore(false);
-    }
-  };
 
   useEffect(() => {
     if (user) load();
@@ -156,17 +130,7 @@ export default function SavedSearchesPage() {
           ))}
         </ul>
       )}
-      {!busy && !error && hasNext && (
-        <div className="mt-4 text-center">
-          <button
-            onClick={loadMore}
-            disabled={loadingMore}
-            className="min-h-11 px-6 rounded-md border border-border bg-card text-sm font-medium text-foreground hover:bg-secondary disabled:opacity-60"
-          >
-            {loadingMore ? 'Завантаження…' : 'Показати ще'}
-          </button>
-        </div>
-      )}
+      {!busy && !error && <LoadMore list={list} />}
       <ConfirmDialog
         open={toDelete !== null}
         title="Видалити збережений пошук?"

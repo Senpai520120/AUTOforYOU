@@ -239,9 +239,12 @@ def deletion_due_at(user, grace_days=None):
 
 def _hide_active_listings(user):
     from local_listings.models import LocalListing
-    return LocalListing.objects.filter(
+    from telegram_bot.channel import on_local_listings_bulk_status
+    qs = LocalListing.objects.filter(
         owner=user, status__in=[LocalListing.Status.ACTIVE, LocalListing.Status.PENDING],
-    ).update(status=LocalListing.Status.HIDDEN)
+    )
+    on_local_listings_bulk_status(list(qs.only('pk', 'status', 'owner')), LocalListing.Status.HIDDEN)  # 5.3b
+    return qs.update(status=LocalListing.Status.HIDDEN)
 
 
 def schedule_account_deletion(user):
@@ -341,6 +344,9 @@ def anonymize_user(user, *, due_before=None) -> bool:
         images = LocalListingImage.objects.filter(listing__owner=locked)
         files = [img.image.name for img in images if img.image]
         images.delete()
+        from telegram_bot.channel import on_local_listings_bulk_status
+        on_local_listings_bulk_status(  # 5.3b: a sold ad keeps its post until here; update() sends no signals
+            list(LocalListing.objects.filter(owner=locked).only('pk', 'status', 'owner')), LocalListing.Status.HIDDEN)
         LocalListing.objects.filter(owner=locked).update(
             status=LocalListing.Status.HIDDEN, contact_phone='', description='', has_contact_in_text=False,
             referrer='', entry_page_url='',  # источник визита (2.14): UTM без ПДн остаётся

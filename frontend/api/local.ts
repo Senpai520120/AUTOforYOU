@@ -82,8 +82,8 @@ export const localApi = {
   config: () =>
     apiGet<LocalConfig>('/api/v1/local/config/'),
 
-  myListings: () =>
-    apiGet<PaginatedResponse<LocalListing>>('/api/v1/local/my-listings/'),
+  myListings: (page = 1) =>
+    apiGet<PaginatedResponse<LocalListing>>(`/api/v1/local/my-listings/${page > 1 ? `?page=${page}` : ''}`),
 
   uploadImages: (listingId: number, files: File[]) => {
     const fd = new FormData();

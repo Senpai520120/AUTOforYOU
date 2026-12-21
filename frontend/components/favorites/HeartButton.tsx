@@ -66,7 +66,8 @@ export default function HeartButton({ listingType, listingId, size = 'md' }: Pro
       onClick={toggle}
       aria-label={isFav ? 'Прибрати з обраного' : 'Додати в обране'}
       disabled={loading}
-      className={`flex items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-ring ${
+      aria-pressed={isFav}
+      className={`relative flex items-center justify-center rounded-full after:absolute after:left-1/2 after:top-1/2 after:size-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] transition-colors focus-visible:ring-2 focus-visible:ring-ring ${
         size === 'sm' ? 'p-1' : 'p-2'
       } ${isFav ? 'text-destructive' : 'text-muted-foreground hover:text-destructive'}`}
     >

@@ -40,6 +40,39 @@ def on_listing_deleted(sender, instance, **kwargs) -> None:
     request_delete(instance)
 
 
+# 5.3b: C2C ads. Status moves and price edits follow the post; rules live in `channel.on_local_listing_*`.
+_LOCAL_TRACKED = ('status', 'price', 'currency', 'make', 'model', 'has_contact_in_text')  # post text + antispam
+
+
+@receiver(pre_save, sender='local_listings.LocalListing')
+def remember_local_listing_state(sender, instance, raw: bool = False, update_fields=None, **kwargs) -> None:
+    if raw or instance._state.adding:
+        return
+    if update_fields is not None and not set(update_fields) & set(_LOCAL_TRACKED):
+        return  # counters, reminders: nothing the post shows
+    from core.c2c import c2c_enabled
+    if not c2c_enabled():
+        return
+    instance._channel_prev = sender.objects.filter(pk=instance.pk).values(*_LOCAL_TRACKED).first()
+
+
+@receiver(post_save, sender='local_listings.LocalListing')
+def on_local_listing_saved(sender, instance, created: bool, raw: bool = False, **kwargs) -> None:
+    """A new ad is never posted (only approval publishes); a status move or price edit follows the post."""
+    prev = instance.__dict__.pop('_channel_prev', None)
+    if created or raw or prev is None:
+        return
+    from telegram_bot.channel import on_local_listing_changed
+    on_local_listing_changed(instance, prev)
+
+
+@receiver(pre_delete, sender='local_listings.LocalListing')
+def on_local_listing_deleted(sender, instance, **kwargs) -> None:
+    """A deleted ad leaves no post behind: ids are copied before the row is gone (C2C check inside)."""
+    from telegram_bot.channel import request_delete
+    request_delete(instance)
+
+
 @receiver(post_save, sender='listings.Listing')
 def on_listing_created(sender, instance, created: bool, raw: bool = False, **kwargs) -> None:
     """Autopost a new lot only if the admin enabled it (5.2, 07-S1). Rules live in `channel.py`."""

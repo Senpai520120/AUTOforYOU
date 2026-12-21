@@ -114,9 +114,10 @@ class TestLocalListingCreate(APITestCase):
         self.client.credentials()
         r = self.client.get('/api/v1/local/listings/')
         self.assertEqual(r.status_code, 200)
-        results = r.data.get('results', [])
-        self.assertTrue(results)
-        self.assertNotIn('contact_phone', results[0])
+        results = r.data['results']
+        self.assertEqual(len(results), 1)
+        for item in results:
+            self.assertNotIn('contact_phone', item)
 
 
 # ─── Тест: модерація (approve / reject) ───────────────────────────────────────
