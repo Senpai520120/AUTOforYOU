@@ -38,7 +38,7 @@ from .models import (
     UsLandRoute,
 )
 from .serializers import CalculateInputSerializer
-from .services import run_calculation
+from .services import calculation_token, run_calculation
 
 logger = logging.getLogger(__name__)
 
@@ -177,6 +177,7 @@ class CalculateView(APIView):
         return Response(
             {
                 'calculation_id': calc.pk,
+                'calculation_token': calculation_token(calc),  # a guest sends it back with the lead
                 'is_estimate': True,
                 # 2.6: демо - есть непроверенная применённая ставка или курс из сида; баннер только по нему.
                 'is_demo': result.is_demo,

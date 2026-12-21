@@ -30,6 +30,7 @@ from pricing.calculator import (
     select_rates,
 )
 from pricing.models import Calculation, ExchangeRate, OceanFreightRate
+from pricing.services import calculation_token
 from pricing.tests_helpers import cache_invalidation_immediate
 from pricing.views import FORM_DEFAULTS
 from site_settings.models import SiteSettings
@@ -734,6 +735,6 @@ class LeadWithLandingSlugTests(SeededCase):
     def test_slug_with_calculation_id_is_400(self):
         calc = Calculation.objects.create(inputs_snapshot={}, rates_snapshot={}, breakdown={},
                                           total_usd=Decimal('1'), total_uah=Decimal('1'))
-        resp = self.post(calculation_id=calc.pk)
+        resp = self.post(calculation_id=calc.pk, calculation_token=calculation_token(calc))
         self.assertEqual(resp.status_code, 400)
         self.assertIn('landing_slug', resp.json())
