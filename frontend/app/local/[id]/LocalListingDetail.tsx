@@ -2,7 +2,8 @@
 import Image from 'next/image';
 import { isLocalMediaUrl } from '@/lib/media';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, ViewTransition } from 'react';
+import { listingPhotoTransition } from '@/lib/view-transitions';
 import { LocalListing } from '@/lib/types';
 import { useAuth } from '@/lib/auth-context';
 import { localApi } from '@/api/local';
@@ -134,6 +135,8 @@ export default function LocalListingDetail({ listing, similar = [] }: { listing:
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-10">
         {/* Gallery: the one rich moment of the page, everything around it stays neutral. */}
         <div>
+          {/* Same name as the catalog card photo: the photo morphs on card -> listing navigation (10.36 item 11). */}
+          <ViewTransition name={listingPhotoTransition(listing.id)} share="listing-photo" default="none">
           <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-muted">
             <Image
               src={mainImg}
@@ -146,6 +149,7 @@ export default function LocalListingDetail({ listing, similar = [] }: { listing:
               onError={() => markFailed(activeSrc)}
             />
           </div>
+          </ViewTransition>
           {images.length > 1 && (
             <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
               {images.map((img, i) => {

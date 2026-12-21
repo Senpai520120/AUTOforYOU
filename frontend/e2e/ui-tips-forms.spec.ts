@@ -129,3 +129,32 @@ test.describe('10.36 term hints', () => {
     for (const t of ['duty', 'vat', 'pension']) await expect(page.getByTestId(`term-${t}`)).toHaveCount(1);
   });
 });
+
+test.describe('10.36 card to listing transition', () => {
+  test('opening a listing from the catalog runs a view transition with the shared photo', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'View Transition types need Chromium 125+');
+    await page.addInitScript(() => {
+      window.localStorage.setItem('cookie_consent', 'necessary');
+      const w = window as unknown as { __vtNames: string[] };
+      w.__vtNames = [];
+      const orig = document.startViewTransition?.bind(document);
+      if (!orig) return;
+      // Record which shared names are on the page when the old snapshot is taken.
+      document.startViewTransition = ((arg: unknown) => {
+        document.querySelectorAll<HTMLElement>('*').forEach(el => {
+          const n = getComputedStyle(el).viewTransitionName;
+          if (n && n !== 'none') w.__vtNames.push(n);
+        });
+        return orig(arg as never);
+      }) as typeof document.startViewTransition;
+    });
+    await page.goto('/ua');
+    const link = page.locator('a[data-card-link]').first();
+    const href = await link.getAttribute('href');
+    const id = href!.split('/').pop();
+    await link.click();
+    await expect(page).toHaveURL(new RegExp(`/local/${id}$`));
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __vtNames: string[] }).__vtNames))
+      .toContain(`listing-photo-${id}`);
+  });
+});

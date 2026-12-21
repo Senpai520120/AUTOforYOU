@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, ViewTransition } from 'react';
+import { listingPhotoTransition } from '@/lib/view-transitions';
 import Link from 'next/link';
 import Image from 'next/image';
 import { isLocalMediaUrl } from '@/lib/media';
@@ -38,6 +39,7 @@ export default function LocalListingCard({ listing, priority = false }: { listin
     <article className="h-full">
       {/* One link per card: the title stretches over the whole card (after:inset-0), the channel badge sits above it. */}
       <Card className={`group relative h-full gap-0 overflow-hidden py-0 shadow-none transition-colors hover:border-foreground/40 has-[a[data-card-link]:focus-visible]:outline-2 has-[a[data-card-link]:focus-visible]:outline-offset-2 has-[a[data-card-link]:focus-visible]:outline-ring ${isTop ? 'border-foreground/40' : ''}`}>
+        <ViewTransition name={listingPhotoTransition(listing.id)} share="listing-photo" default="none">
         <div className="relative block aspect-[4/3] bg-muted">
           <Image
             src={imgSrc}
@@ -55,6 +57,7 @@ export default function LocalListingCard({ listing, priority = false }: { listin
             </span>
           )}
         </div>
+        </ViewTransition>
         <div className="flex flex-1 flex-col p-4 pt-3">
           {(listing.source_channel || listing.seller_type === 'dealer') && (
             <div className="mb-2 flex flex-wrap items-center gap-1.5">
