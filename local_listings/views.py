@@ -754,6 +754,8 @@ class SellerPublicView(APIView):
 
 # ─── Тарифи просування ────────────────────────────────────────────────────────
 
+PROMOTE_ONLY_ACTIVE = {'detail': 'Просування доступне лише для активних оголошень'}
+
 @extend_schema(tags=['local'], summary='Тарифи просування оголошень')
 class PromotionTariffListView(generics.ListAPIView):
     serializer_class = PromotionTariffSerializer
@@ -794,15 +796,13 @@ class LocalListingPromoteView(APIView):
         # Платного продления нет (Q9): тариф RENEW деактивирован миграцией, выше он даёт 404.
         expired = listing.expires_at is not None and listing.expires_at <= timezone.now()
         if listing.status != LocalListing.Status.ACTIVE or expired:
-            return Response(
-                {'detail': 'Просування доступне лише для активних оголошень'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            return Response(PROMOTE_ONLY_ACTIVE, status=status.HTTP_400_BAD_REQUEST)
 
         from payments.providers import get_payment_provider, unavailable_response
         from payments.services import (
             PRICES_NOT_CONFIRMED_DETAIL,
             PricesNotConfirmed,
+            PromotionNotAvailable,
             ensure_tariff_payable,
             start_promotion_checkout,
         )
@@ -814,7 +814,10 @@ class LocalListingPromoteView(APIView):
         except PricesNotConfirmed:
             return Response({'detail': PRICES_NOT_CONFIRMED_DETAIL}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
 
-        payment, checkout = start_promotion_checkout(request.user, listing, tariff)
+        try:
+            payment, checkout = start_promotion_checkout(request.user, listing, tariff)
+        except PromotionNotAvailable:
+            return Response(PROMOTE_ONLY_ACTIVE, status=status.HTTP_400_BAD_REQUEST)
         return Response(
             {
                 'payment_id': payment.pk,

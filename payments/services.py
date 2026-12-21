@@ -53,6 +53,10 @@ def ensure_tariff_payable(tariff) -> None:
         raise PricesNotConfirmed(tariff.code)
 
 
+class PromotionNotAvailable(Exception):
+    """The ad stopped being active between the check in the view and the lock (sold, hidden or blocked)."""
+
+
 # A repeated click within this time continues the same order, so LiqPay itself refuses to charge it twice.
 PENDING_CHECKOUT_REUSE = timedelta(hours=1)
 
@@ -61,12 +65,14 @@ def start_promotion_checkout(user, listing, tariff) -> tuple[Payment, dict]:
     """Return the payment for promoting an ad and the LiqPay form. The caller has checked the rights and the tariff.
 
     A recent unpaid order for the same ad, tariff and price is continued instead of creating a second one. The ad row
-    is locked, so that two parallel clicks do not create two orders.
+    is locked, so that two parallel clicks do not create two orders. Raises PromotionNotAvailable.
     """
     from local_listings.models import LocalListing
 
     with transaction.atomic():
-        LocalListing.objects.select_for_update(of=('self',)).get(pk=listing.pk)
+        locked = LocalListing.objects.select_for_update(of=('self',)).get(pk=listing.pk)
+        if locked.status != LocalListing.Status.ACTIVE:
+            raise PromotionNotAvailable
         order = dict(
             user=user, local_listing=listing, tariff=tariff, amount=tariff.price, currency=tariff.currency,
             purpose=Payment.Purpose.LOCAL_LISTING_PROMOTE, status=Payment.Status.PENDING,

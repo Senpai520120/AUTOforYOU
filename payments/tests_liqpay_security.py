@@ -277,6 +277,19 @@ class RepeatedPromoteTests(TestCase):
                 before = set(Payment.objects.values_list('pk', flat=True))
                 self.assertNotIn(self._promote()['payment_id'], before)
 
+    def test_ad_blocked_after_the_first_check_gets_no_order(self):
+        model = type(self.listing)
+
+        def block(_tariff):  # runs between the check in the view and the lock in the service
+            model.objects.filter(pk=self.listing.pk).update(status=model.Status.BLOCKED)
+
+        Payment.objects.all().delete()
+        with mock.patch('payments.services.ensure_tariff_payable', side_effect=block):
+            resp = auth_client(self.owner).post(
+                f'/api/v1/local/listings/{self.listing.pk}/promote/', {'tariff': self.tariff.code}, format='json')
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(Payment.objects.exists())
+
     def test_new_owner_gets_an_own_order(self):
         buyer = make_user()
         type(self.listing).objects.filter(pk=self.listing.pk).update(owner=buyer)
