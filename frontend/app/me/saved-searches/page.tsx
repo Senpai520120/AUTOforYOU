@@ -170,7 +170,8 @@ export default function SavedSearchesPage() {
       <ConfirmDialog
         open={toDelete !== null}
         title="Видалити збережений пошук?"
-        message={toDelete?.name}
+        message={toDelete ? `«${toDelete.name}». Сповіщення про нові авто за цим пошуком більше не надходитимуть.` : undefined}
+        confirmLabel="Видалити пошук"
         onConfirm={confirmRemove}
         onCancel={() => setToDelete(null)}
       />
