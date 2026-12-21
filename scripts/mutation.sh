@@ -82,6 +82,7 @@ fi
 cosmic-ray init "$run_cfg" "$db" --force
 cr-filter-operators "$db" "$run_cfg"
 cr-filter-pragma "$db"
+python scripts/mutation_skip_schema.py "$db"
 cosmic-ray baseline "$base_cfg"
 cosmic-ray exec "$run_cfg" "$db"
 

@@ -6,14 +6,24 @@
 """
 from unittest.mock import patch
 
+from django.db import IntegrityError
 from django.test import TestCase, override_settings
+from django.utils import timezone
 
 from local_listings.models import LocalListing
 from messaging.models import Conversation
 from tests.factories import make_local_listing, make_user
 
-from .models import Deal, Review
-from .services import cancel_deal, confirm_deal, create_review, propose_deal, seller_rating
+from .models import CancelReason, Deal, Review
+from .services import (
+    cancel_deal,
+    cancel_deal_by_admin,
+    cancel_open_deals,
+    confirm_deal,
+    create_review,
+    propose_deal,
+    seller_rating,
+)
 
 
 class _DealBase(TestCase):
@@ -146,3 +156,67 @@ class SellerRatingTests(_DealBase):
             from django.conf import settings
             del settings.SELLER_BADGE_THRESHOLD
             self.assertEqual(seller_rating(self.seller.pk)['badge_threshold'], 3)
+
+
+class ListingStatusRulesTests(_DealBase):
+    Status = LocalListing.Status
+
+    def _set(self, status, moderated=True):
+        LocalListing.objects.filter(pk=self.listing.pk).update(
+            status=status, moderated_at=timezone.now() if moderated else None)
+        self.listing.refresh_from_db()
+
+    def test_deal_only_for_an_available_listing(self):
+        refused = [(s, True) for s in self.Status.values if s not in ('active', 'hidden', 'expired')]
+        for status, moderated in [*refused, (self.Status.HIDDEN, False)]:
+            with self.subTest(status=status, moderated=moderated):
+                self._set(status, moderated)
+                with self.assertRaisesMessage(ValueError, 'лише за активним або прихованим'):
+                    propose_deal(self.listing, self.seller, self.buyer.pk)
+                deal = self._deal()
+                message = 'вже продано' if status == self.Status.SOLD else 'недоступне для продажу'
+                with self.assertRaisesMessage(ValueError, message):
+                    confirm_deal(deal, self.buyer)
+                deal.delete()
+
+    def test_hidden_after_moderation_can_be_sold(self):
+        self._set(self.Status.HIDDEN)
+        confirm_deal(propose_deal(self.listing, self.seller, self.buyer.pk), self.buyer)
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.status, self.Status.SOLD)
+
+
+class CancelRulesTests(_DealBase):
+    def test_open_deals_cancelled_except_the_given_one(self):
+        kept = self._deal()
+        others = [Deal.objects.create(listing=self.listing, seller=self.seller, buyer=make_user()) for _ in range(2)]
+        self.assertEqual(cancel_open_deals(self.listing, CancelReason.SOLD_TO_OTHER, exclude_deal_id=kept.pk), 2)
+        self.assertEqual(set(Deal.objects.filter(status=Deal.Status.CANCELLED)), set(others))
+        self.assertEqual(cancel_open_deals(self.listing, CancelReason.SOLD_ELSEWHERE), 1)
+        self.assertEqual(cancel_open_deals(self.listing, CancelReason.SOLD_ELSEWHERE), 0)
+
+    def test_final_deal_says_why_it_cannot_be_cancelled(self):
+        for status, message in ((Deal.Status.CONFIRMED, 'Підтверджену угоду'), (Deal.Status.CANCELLED, 'вже скасовано')):
+            with self.subTest(status=status):
+                deal = self._deal(status)
+                with self.assertRaisesMessage(ValueError, message):
+                    cancel_deal(deal, self.buyer)
+                deal.delete()
+
+    def test_admin_cancel_reports_the_result(self):
+        deal = self._deal()
+        self.assertIs(cancel_deal_by_admin(deal), True)
+        self.assertIs(cancel_deal_by_admin(deal), False)
+
+    @patch('deals.services._notify', side_effect=RuntimeError('notify'))
+    def test_admin_cancel_rolls_back(self, _notify):
+        deal = self._deal()
+        with self.assertRaisesMessage(RuntimeError, 'notify'):
+            cancel_deal_by_admin(deal)
+        deal.refresh_from_db()
+        self.assertEqual(deal.status, Deal.Status.PROPOSED)
+
+    def test_parallel_proposal_is_a_clear_refusal(self):
+        with patch.object(Deal.objects, 'create', side_effect=IntegrityError), \
+                self.assertRaisesMessage(ValueError, 'вже існує'):
+            propose_deal(self.listing, self.seller, self.buyer.pk)
