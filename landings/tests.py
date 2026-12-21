@@ -70,6 +70,18 @@ class SeededCase(CleanCacheTestCase):
 
 
 class CalculationServiceTests(SeededCase):
+    def test_page_and_calculator_api_give_the_same_calculation(self):
+        landing = make_page()
+        landing.refresh_from_db()  # prices as the database returns them: 5000.00
+        page = build_landing_calculation(landing)
+        body = {k: str(v) for k, v in PAGE_FIELDS.items() if k not in ('make', 'model', 'year_from', 'year_to', 'calc_year')}
+        response = APIClient().post('/api/v1/pricing/calculate/', {**body, 'vehicle_year': PAGE_FIELDS['calc_year']})
+        self.assertEqual(response.status_code, 201)
+        saved = Calculation.objects.get(pk=response.data['calculation_id'])
+        self.assertEqual(page['breakdown'], saved.breakdown)
+        self.assertEqual(page['rates_snapshot'], saved.rates_snapshot)
+        self.assertIsNotNone(saved.rates_snapshot['meta']['pension_bracket_id'])
+
     def test_matches_direct_calculator_call(self):
         page = make_page()
         calc = build_landing_calculation(page)
