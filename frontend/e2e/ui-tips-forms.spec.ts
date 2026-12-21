@@ -2,6 +2,7 @@
  * E2E: task 10.36 items 1, 17 — field errors after blur, cleared on the fix; password rules visible up front.
  */
 import { test, expect } from './fixtures';
+import { registerViaApi } from './helpers/captcha';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -84,5 +85,27 @@ test.describe('10.36 navigation', () => {
     const xs = await menu.getByRole('link').evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().left)));
     expect(new Set(xs).size).toBe(1);
     await expect(menu.locator('a svg')).toHaveCount(0);
+  });
+});
+
+test.describe('10.36 empty states', () => {
+  test('a new user sees a next step on empty leads and notifications', async ({ page, request, uniqueEmail }) => {
+    const password = process.env.E2E_PASSWORD;
+    if (!password) throw new Error('E2E_PASSWORD не задано.');
+    await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
+    await registerViaApi(request, uniqueEmail, password);
+    await page.goto('/login');
+    await page.locator('input[type="email"]').fill(uniqueEmail);
+    await page.locator('input[type="password"]').fill(password);
+    await page.getByRole('button', { name: 'Увійти' }).click();
+    await expect(page).toHaveURL(/\/me$/);
+
+    await page.goto('/me/leads');
+    await expect(page.getByText('Заявок ще немає')).toBeVisible();
+    await expect(page.getByRole('main').getByRole('link', { name: 'Порахувати вартість' })).toHaveAttribute('href', '/calculator');
+
+    await page.goto('/me/notifications');
+    await expect(page.getByText('Немає сповіщень')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Зберегти пошук у каталозі' })).toHaveAttribute('href', '/ua');
   });
 });

@@ -116,7 +116,7 @@ export default function NotificationsPage() {
       ) : error ? (
         <ErrorState error={error} onRetry={load} />
       ) : items.length === 0 ? (
-        <EmptyState icon={<Bell className="size-6" strokeWidth={1.5} />} title="Немає сповіщень" />
+        <EmptyState icon={<Bell className="size-6" strokeWidth={1.5} />} title="Немає сповіщень" hint="Сюди прийдуть відповіді продавців і нові авто за збереженими пошуками." action={{ label: 'Зберегти пошук у каталозі', href: '/ua' }} />
       ) : (
         <ul className="space-y-2">
           {items.map(item => (
