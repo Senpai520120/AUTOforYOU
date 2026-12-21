@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# pre-push: быстрые проверки CI (lint, check, migrations, LF, tsc). Тесты и сборка - нет (долго).
+# pre-push: быстрые проверки CI (lint, check, migrations, LF, tsc, стражи фронта). Полные тесты и сборка - нет (долго).
 # Python-шаги - если в пушимых коммитах есть *.py/requirements*, frontend-шаги - если есть frontend/.
 set -uo pipefail
 ROOT=$(git rev-parse --show-toplevel)
@@ -49,6 +49,14 @@ step "LF в *.sh" scripts/check-infra.sh lf
 if [ "$want_fe" = 1 ]; then
     step "eslint" bash -c 'cd frontend && npm run lint'
     step "tsc" bash -c 'cd frontend && npx tsc --noEmit'
+    # Fast frontend guards that CI runs in other jobs (no browser, no stack, < 1 min); without them a
+    # frontend-only change goes red in CI: links to frozen modules, orphan pages / sections (13.11).
+    [ -n "$PY" ] && step "frozen-module links (core.tests_module_flags)" \
+        env "${DJ_ENV[@]}" "$PY" manage.py test core.tests_module_flags.TestFrontendHasNoFrozenLinks --verbosity 0
+    if [ -f frontend/e2e/orphans.spec.ts ]; then
+        step "orphans.spec (no browser)" bash -c \
+            'cd frontend && npx playwright test e2e/orphans.spec.ts --project=chromium --no-deps --reporter=line'
+    fi
 else
     echo "[pre-push] frontend: изменений нет, пропуск"
 fi

@@ -38,7 +38,7 @@ repos:
         files: '^frontend/.*\.(ts|tsx)$'
         exclude: '^frontend/(node_modules|\.next)/'
       - id: pre-push-checks
-        name: pre-push (ruff, check, migrations, LF, eslint, tsc)
+        name: pre-push (ruff, check, migrations, LF, eslint, tsc, frontend guards)
         entry: scripts/hooks/pre-push.sh
         language: system
         stages: [pre-push]
