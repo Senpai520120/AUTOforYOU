@@ -1,4 +1,5 @@
 'use client';
+import { isPlainEnter } from '@/lib/keyboard';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useId } from 'react';
 import { IMPORT_FUEL_LABELS, IMPORT_STATUS_LABELS, optionsOf } from '@/lib/labels';
@@ -58,7 +59,7 @@ export default function ListingFilters() {
           placeholder="марка, модель, VIN"
           defaultValue={params.get('search') ?? ''}
           onBlur={e => update('search', e.target.value)}
-          onKeyDown={e => { if (e.key === 'Enter') update('search', (e.target as HTMLInputElement).value); }}
+          onKeyDown={e => { if (isPlainEnter(e)) update('search', (e.target as HTMLInputElement).value); }}
         />
       </div>
     </div>

@@ -1,4 +1,5 @@
 'use client';
+import { isPlainEnter } from '@/lib/keyboard';
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -183,7 +184,7 @@ export default function MessagesPage() {
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void handleSend(); }
+    if (isPlainEnter(e) && !e.shiftKey) { e.preventDefault(); void handleSend(); }
   };
 
   // На < md тред і список не стоять поруч: «назад» скидає активний діалог і ?conv=.
