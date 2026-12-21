@@ -505,7 +505,7 @@ ANON_CALCULATION_TTL_DAYS = int(os.environ.get('ANON_CALCULATION_TTL_DAYS', '30'
 # 'soft' = flag listings for review, warn in message response (default)
 # 'hard' = block listing creation, refuse to send message
 # 'off'  = detection disabled
-ANTISPAM_MODE = os.environ.get('ANTISPAM_MODE', 'soft')
+ANTISPAM_MODE = os.environ.get('ANTISPAM_MODE', 'soft').strip().lower()
 
 # ─── Рейтинги продавця ────────────────────────────────────────────────────────
 # Кількість підтверджених угод для отримання бейджа «Перевірений продавець»

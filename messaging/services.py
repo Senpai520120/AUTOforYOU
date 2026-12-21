@@ -182,14 +182,10 @@ def unread_count_for_user(user) -> int:
 
 def _add_message(sender, conversation: Conversation, text: str):
     """Returns (message, detected_contacts_list)."""
-    from django.conf import settings as dj_settings
+    from local_listings.antispam import check_contacts, contacts_blocked
 
-    from local_listings.antispam import detect_contacts
-
-    antispam_mode = getattr(dj_settings, 'ANTISPAM_MODE', 'soft')
-    detected = detect_contacts(text) if antispam_mode != 'off' else []
-
-    if detected and antispam_mode == 'hard':
+    detected = check_contacts(text)
+    if detected and contacts_blocked():
         raise ContactsInTextError()
 
     msg = Message.objects.create(conversation=conversation, sender=sender, text=text)

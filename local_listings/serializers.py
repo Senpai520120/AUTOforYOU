@@ -286,10 +286,10 @@ CONTACT_CHECKED_FIELDS = ('make', 'model', 'description')
 
 def _contacts_in_fields(values: dict) -> tuple[str, list]:
     """(first field with a contact, detected types) or ('', [])."""
-    from .antispam import detect_contacts
+    from .antispam import check_contacts
 
     for field in CONTACT_CHECKED_FIELDS:
-        detected = detect_contacts(values.get(field) or '')
+        detected = check_contacts(values.get(field) or '')
         if detected:
             return field, detected
     return '', []
@@ -380,9 +380,7 @@ class LocalListingCreateSerializer(serializers.ModelSerializer):
         return value
 
     def create(self, validated_data):
-        from django.conf import settings as dj_settings
-
-        from .antispam import contacts_error
+        from .antispam import contacts_blocked, contacts_error
 
         agreed = validated_data.pop('agreed_to_rules')
         validated_data.pop('legal_confirmed', None)
@@ -401,10 +399,9 @@ class LocalListingCreateSerializer(serializers.ModelSerializer):
             validated_data['agreed_to_rules'] = True
             validated_data['agreed_to_rules_at'] = timezone.now()
 
-        antispam_mode = getattr(dj_settings, 'ANTISPAM_MODE', 'soft')
-        field, detected = _contacts_in_fields(validated_data) if antispam_mode != 'off' else ('', [])
+        field, detected = _contacts_in_fields(validated_data)
         if detected:
-            if antispam_mode == 'hard':
+            if contacts_blocked():
                 raise serializers.ValidationError({field: contacts_error(detected)})
             validated_data['has_contact_in_text'] = True
 
@@ -521,9 +518,7 @@ class LocalListingUpdateSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({'status': EXPIRED_TEXT})
 
     def update(self, instance, validated_data):
-        from django.conf import settings as dj_settings
-
-        from .antispam import contacts_error
+        from .antispam import contacts_blocked, contacts_error
 
         Status = LocalListing.Status
         current_status = instance.status
@@ -576,13 +571,12 @@ class LocalListingUpdateSerializer(serializers.ModelSerializer):
         if validated_data.get('status') == LocalListing.Status.PENDING and not can_publish(instance.owner):
             raise serializers.ValidationError({'contact_phone': [PHONE_NEEDED]})
 
-        antispam_mode = getattr(dj_settings, 'ANTISPAM_MODE', 'soft')
-        if antispam_mode != 'off' and set(CONTACT_CHECKED_FIELDS) & set(validated_data):
+        if settings.ANTISPAM_MODE != 'off' and set(CONTACT_CHECKED_FIELDS) & set(validated_data):
             # Untouched fields keep their saved value: the flag reflects the whole ad.
             values = {f: validated_data.get(f, getattr(instance, f)) for f in CONTACT_CHECKED_FIELDS}
             field, detected = _contacts_in_fields(values)
             if detected:
-                if antispam_mode == 'hard':
+                if contacts_blocked():
                     raise serializers.ValidationError({field: contacts_error(detected)})
                 validated_data['has_contact_in_text'] = True
             else:

@@ -10,13 +10,15 @@ What counts as a contact:
   nickname, a number or a link; a separate @username. "Сигнал працює" is not a contact (10.32)
 - email: name@domain.tld (8.5; before 8.5 it was caught only by chance via the url rule)
 
-Mode is controlled by settings.ANTISPAM_MODE (default='soft'):
+Mode is controlled by settings.ANTISPAM_MODE, read only by check_contacts() and contacts_blocked():
   'soft' -- flag listing, warn in message response (never hard block)
   'hard' -- raise ValidationError for listings, block message send
   'off'  -- detection disabled
 """
 
 import re
+
+from django.conf import settings
 
 # Invisible characters people insert into a number to get past the filter.
 _INVISIBLE_RE = re.compile('[\u00ad\u200b-\u200f\u2060\ufeff]')
@@ -53,6 +55,7 @@ def contacts_error(found: list) -> str:
     kinds = ', '.join(CONTACT_LABELS.get(k, k) for k in found)
     return f'Текст містить контактні дані ({kinds}). Видаліть їх.'
 
+
 _TME_RE = re.compile(r't\.me/\S+', re.IGNORECASE)
 
 
@@ -72,3 +75,13 @@ def detect_contacts(text: str) -> list:
     if _MESSENGER_RE.search(text) or _NICK_RE.search(text) or _TME_RE.search(text):
         found.append('messenger')
     return found
+
+
+def contacts_blocked() -> bool:
+    """True when a text with contacts must be refused, not just flagged."""
+    return settings.ANTISPAM_MODE == 'hard'
+
+
+def check_contacts(text: str) -> list:
+    """detect_contacts() that respects the mode: always empty when detection is off."""
+    return [] if settings.ANTISPAM_MODE == 'off' else detect_contacts(text)
