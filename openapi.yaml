@@ -2877,7 +2877,8 @@ paths:
       - {}
       responses:
         '200':
-          description: '`count` і `results`: campaign, component, summary, report_date, url'
+          description: '`count` і `results`: campaign, component, summary, report_date,
+            url'
         '400':
           description: Не вказано або некоректно вказано make/model/year
 components:
