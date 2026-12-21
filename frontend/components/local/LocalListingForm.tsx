@@ -563,6 +563,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
         <input id={fid('contact_phone')}
           className={inputCls}
           type="tel"
+          autoComplete="tel"
           value={phoneLocked ? (authUser?.verified_phone ?? '') : contactPhone}
           onChange={e => setContactPhone(e.target.value)}
           readOnly={phoneLocked}
