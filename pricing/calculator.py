@@ -127,6 +127,9 @@ class LandedCostInputs:
 
 # ─── Детализация расчёта ──────────────────────────────────────────────────────
 
+RATE_FIELDS = ('pension_fund_rate', 'pension_bracket_id')
+
+
 @dataclass
 class LandedCostBreakdown:
     # Статьи расходов в USD
@@ -164,6 +167,10 @@ class LandedCostBreakdown:
     auction_fee_title_handling_usd: Decimal = ZERO
     # 10.1: полная сумма в USD (с акцизом, ПДВ и пенсионным сбором) = total_uah / usd_to_uah, курс из снимка
     total_usd_full: Decimal = ZERO
+    # The pension rate applied and its bracket (None: the rate came from the snapshot). They belong to the rates
+    # snapshot, so `to_dict` leaves them out.
+    pension_fund_rate: Decimal = ZERO
+    pension_bracket_id: int | None = None
 
     def to_dict(self) -> dict:
         def conv(v):
@@ -174,7 +181,7 @@ class LandedCostBreakdown:
             if isinstance(v, dict):
                 return {k: conv(x) for k, x in v.items()}
             return v
-        return {k: conv(v) for k, v in asdict(self).items()}
+        return {k: conv(v) for k, v in asdict(self).items() if k not in RATE_FIELDS}
 
 
 # ─── Возрастной коэффициент ───────────────────────────────────────────────────
@@ -274,14 +281,12 @@ def calculate_landed_cost(inputs: LandedCostInputs, rates: RateSnapshot, pension
             TWO_PLACES, ROUND_HALF_UP),
         PENSION_BASE_TOTAL: pre_pension_uah,
     }
-    pension_rate = _d(rates.pension_fund_rate)
+    pension_rate, pension_bracket_id = _d(rates.pension_fund_rate), None
     if pension_brackets is not None:
         bracket = pick_pension_bracket(pension_brackets, bases[rule.pension_bracket_base], rates.rates_on_date)
         if bracket is None:
             raise MissingRate('PensionFundBracket')
-        pension_rate = _d(bracket.rate)
-        rates.pension_fund_rate = pension_rate
-        rates.meta = {**rates.meta, 'pension_bracket_id': bracket.pk}
+        pension_rate, pension_bracket_id = _d(bracket.rate), bracket.pk
     pension_fund_uah = (bases[rule.pension_rate_base] * pension_rate).quantize(TWO_PLACES, ROUND_HALF_UP)
 
     # 8. Итого UAH
@@ -319,6 +324,8 @@ def calculate_landed_cost(inputs: LandedCostInputs, rates: RateSnapshot, pension
         broker_services=broker_services,
         broker_services_total_usd=broker_total,
         broker_services_pending=not broker_services,
+        pension_fund_rate=pension_rate,
+        pension_bracket_id=pension_bracket_id,
     )
 
 

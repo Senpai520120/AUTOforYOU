@@ -4,6 +4,7 @@
 на верхней границе), выбор по равенству строк (порт, валюта), база пенсионного сбора.
 Чистые функции калькулятора, без БД.
 """
+from copy import deepcopy
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal as D
@@ -77,9 +78,11 @@ class PensionBracketTests(SimpleTestCase):
         inputs = LandedCostInputs(auction_price_usd=D('10000.00'), engine_cc=2000, fuel_type='petrol',
                                   vehicle_year=2018, calculation_year=2026)
         rates = _make_rates()
-        calculate_landed_cost(inputs, rates, pension_brackets=list(self._brackets()))
-        self.assertEqual(rates.meta['pension_bracket_id'], 1)
-        self.assertEqual(rates.pension_fund_rate, D('0.03'))
+        before = deepcopy(rates)
+        result = calculate_landed_cost(inputs, rates, pension_brackets=list(self._brackets()))
+        self.assertEqual(result.pension_bracket_id, 1)
+        self.assertEqual(result.pension_fund_rate, D('0.03'))
+        self.assertEqual(rates, before)  # the calculator is pure: the input snapshot stays as it was
 
     def test_pension_on_auction_price_base(self):
         rule = replace(DEFAULT_RULE, pension_rate_base=PENSION_BASE_AUCTION_PRICE)
