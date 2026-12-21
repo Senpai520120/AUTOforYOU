@@ -3,6 +3,7 @@
  */
 import { test, expect } from './fixtures';
 import { registerViaApi } from './helpers/captcha';
+import { fillCalcForm } from './helpers/calc-form';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -107,5 +108,24 @@ test.describe('10.36 empty states', () => {
     await page.goto('/me/notifications');
     await expect(page.getByText('Немає сповіщень')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Зберегти пошук у каталозі' })).toHaveAttribute('href', '/ua');
+  });
+});
+
+test.describe('10.36 term hints', () => {
+  test('customs terms explain themselves in place, without navigation', async ({ page }) => {
+    await page.addInitScript(() => window.localStorage.setItem('cookie_consent', 'necessary'));
+    await page.goto('/calculator');
+    await fillCalcForm(page);
+    await page.getByRole('button', { name: 'Розрахувати' }).click();
+    await expect(page.getByTestId('calc-total-usd')).toBeVisible();
+
+    const excise = page.getByTestId('term-excise');
+    const text = excise.getByText(/^Акциз — податок/);
+    await expect(text).toBeHidden();
+    const url = page.url();
+    await excise.getByRole('button').or(excise.locator('summary')).first().click();
+    await expect(text).toBeVisible();
+    expect(page.url()).toBe(url);
+    for (const t of ['duty', 'vat', 'pension']) await expect(page.getByTestId(`term-${t}`)).toHaveCount(1);
   });
 });

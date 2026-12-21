@@ -1,4 +1,5 @@
 import { CalcResult } from '@/lib/types';
+import TermHint, { type TermKey } from '@/components/ui/TermHint';
 import DemoBanner from '@/components/ui/DemoBanner';
 import LeadForm from '@/components/leads/LeadForm';
 import LeadCta from '@/components/leads/LeadCta';
@@ -28,10 +29,10 @@ function GroupHead({ title }: { title: string }) {
   );
 }
 
-function Row({ label, usd, uah }: { label: string; usd?: string; uah?: string }) {
+function Row({ label, usd, uah, term }: { label: string; usd?: string; uah?: string; term?: TermKey }) {
   return (
     <tr className="border-b border-border">
-      <td className="py-2.5 pr-3 text-card-foreground text-sm">{label}</td>
+      <td className="py-2.5 pr-3 text-card-foreground text-sm">{label}{term && <TermHint term={term} label={label} />}</td>
       <td className="py-2.5 pl-3 text-right text-sm tabular-nums whitespace-nowrap">{usd ? formatUsd(usd) : '—'}</td>
       <td className="py-2.5 pl-3 text-right text-sm tabular-nums whitespace-nowrap text-muted-foreground">{uah ? formatUah(uah) : '—'}</td>
     </tr>
@@ -90,10 +91,10 @@ export default function CalcBreakdown({ result, listingId, onNewCalculation }: P
         </tbody>
         <tbody>
           <GroupHead title="Розмитнення" />
-          <Row label={`Акциз (${b.excise_eur} EUR)`} uah={b.excise_uah} />
-          <Row label={`Мито ${percentFromDecimal(r?.duty_rate)}%`} usd={b.duty_usd} uah={b.duty_uah} />
-          <Row label={`ПДВ ${percentFromDecimal(r?.vat_rate)}%`} uah={b.vat_uah} />
-          <Row label={`Пенсійний збір ${percentFromDecimal(r?.pension_fund_rate)}%`} uah={b.pension_fund_uah} />
+          <Row label={`Акциз (${b.excise_eur} EUR)`} uah={b.excise_uah} term="excise" />
+          <Row label={`Мито ${percentFromDecimal(r?.duty_rate)}%`} usd={b.duty_usd} uah={b.duty_uah} term="duty" />
+          <Row label={`ПДВ ${percentFromDecimal(r?.vat_rate)}%`} uah={b.vat_uah} term="vat" />
+          <Row label={`Пенсійний збір ${percentFromDecimal(r?.pension_fund_rate)}%`} uah={b.pension_fund_uah} term="pension" />
         </tbody>
         <tbody>
           <GroupHead title="Після розмитнення" />
