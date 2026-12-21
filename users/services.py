@@ -304,7 +304,8 @@ def _forget_email_in_admin_history(user, email):
     address = re.compile(rf"(?<![\w.!#$%&'*+/=?^`{{|}}~-]){re.escape(email)}(?![\w-]|\.\w)", re.IGNORECASE)
     mentions = models.Q(object_repr__icontains=email) | models.Q(change_message__icontains=email)
     for entry in LogEntry.objects.filter(mentions):
-        entry.object_repr = address.sub(placeholder, entry.object_repr)
+        # The column holds 200 characters, and the placeholder can be longer than a short address.
+        entry.object_repr = address.sub(placeholder, entry.object_repr)[:200]
         entry.change_message = address.sub(placeholder, entry.change_message)
         entry.save(update_fields=['object_repr', 'change_message'])
 

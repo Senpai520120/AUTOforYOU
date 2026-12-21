@@ -443,6 +443,15 @@ class AnonymizeTests(AccountTestCase):
             row.refresh_from_db()
             self.assertEqual((row.object_repr, row.change_message), (text, f'[{{"added": {{"object": "{text}"}}}}]'))
 
+    def test_admin_history_text_still_fits_after_a_short_email(self):
+        # SQLite ignores max_length; PostgreSQL would refuse the row and roll back the whole deletion.
+        tiny = make_user('a@b.ua')
+        row = LogEntry.objects.create(user=make_staff(), object_repr=f'a@b.ua {"x" * 193}', action_flag=CHANGE)
+        anonymize_user(tiny)
+        row.refresh_from_db()
+        self.assertTrue(row.object_repr.startswith(f'customuser#{tiny.pk} x'))
+        self.assertEqual(len(row.object_repr), 200)
+
     def test_consent_records_kept_and_unlinked(self):
         total = ConsentRecord.objects.count()
         self._schedule(days_ago=4)
