@@ -150,7 +150,11 @@ function RegisterForm() {
                   minLength={f.key === 'password' ? PASSWORD_MIN_LENGTH : undefined}
                   aria-invalid={err ? true : undefined} aria-describedby={describedBy}
                   required={f.key !== 'first_name' && f.key !== 'phone'} />
-                {err && <p id={`${id}-err`} data-testid={`${f.key}-error`} className="mt-1 text-sm text-destructive">{err}</p>}
+                {/* The last field sits right above the checkboxes: reserve its error line so a blur error
+                    does not push the checkbox away from the pointer mid-click. */}
+                {f.key === 'password2'
+                  ? <p id={`${id}-err`} data-testid={err ? `${f.key}-error` : undefined} className="mt-1 min-h-5 text-sm text-destructive">{err}</p>
+                  : err && <p id={`${id}-err`} data-testid={`${f.key}-error`} className="mt-1 text-sm text-destructive">{err}</p>}
                 {f.key === 'password' && (
                   <div className="mt-2">
                     <PasswordRequirements id={`${idPrefix}-pw-rules`} password={form.password} password2={form.password2} />
