@@ -67,12 +67,13 @@ test.describe('Гість: контакти та налаштування', () =
     await expect(page.getByTestId('refund-tariffs')).toHaveCount(0);
   });
 
-  test('успіх: позначка «Тестові тарифи» на головній і в підвалі збігається з is_demo з API', async ({ page, request }) => {
+  test('13.5: примітка про неперевірені тарифи — біля сум, а не в тексті hero чи підвалі', async ({ page, request }) => {
     const rates = await (await request.get(`${API}/api/v1/pricing/rates/`)).json();
+    expect(rates.is_demo).toBe(true); // e2e_seed leaves the tariffs unverified
     await page.goto('/');
-    const expected = rates.is_demo === true ? 1 : 0;
-    await expect(page.getByTestId('home-demo-note')).toHaveCount(expected);
-    await expect(page.getByTestId('footer-demo-note')).toHaveCount(expected);
+    await expect(page.getByTestId('hero-estimates').getByTestId('home-demo-note')).toHaveText(rates.demo_banner.text);
+    await expect(page.getByTestId('home-demo-note')).toHaveCount(1);
+    await expect(page.locator('body')).not.toContainText('Тестові тарифи');
   });
 
   test('обхід: на головній немає цифр ставок і назв портів', async ({ page }) => {
