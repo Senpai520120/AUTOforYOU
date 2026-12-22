@@ -91,8 +91,9 @@ export const localApi = {
     return apiUpload<LocalListingImage[]>(`/api/v1/local/listings/${listingId}/images/`, fd);
   },
 
-  deleteImage: (listingId: number, imgId: number) =>
-    apiDelete(`/api/v1/local/listings/${listingId}/images/${imgId}/`),
+  /** keepalive: the request outlives the page (deletion confirmed by leaving it). */
+  deleteImage: (listingId: number, imgId: number, keepalive = false) =>
+    apiFetch<void>(`/api/v1/local/listings/${listingId}/images/${imgId}/`, { method: 'DELETE', keepalive }),
 
   setPrimaryImage: (listingId: number, imgId: number) =>
     apiFetch<LocalListingImage>(`/api/v1/local/listings/${listingId}/images/${imgId}/`, { method: 'PATCH' }),
