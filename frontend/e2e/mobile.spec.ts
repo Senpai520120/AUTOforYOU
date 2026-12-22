@@ -50,6 +50,13 @@ async function noHorizontalScroll(page: Page) {
   expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
 }
 
+/** One 44 px row plus the vertical padding: a wrapped row adds at least 44 px more. */
+async function expectOneRowHeader(page: Page) {
+  await expect(page.getByTestId('header-primary-cta')).toBeVisible();
+  expect((await page.getByTestId('header-row').boundingBox())!.height).toBeLessThan(80);
+  await noHorizontalScroll(page);
+}
+
 const postingOpen = () => flags.c2c_enabled && flags.c2c_public_posting_enabled;
 
 test.describe('Мобільний smoke @mobile', () => {
@@ -148,6 +155,19 @@ test.describe('Мобільний smoke @mobile', () => {
     await expect(page).toHaveURL(/\/calculator$/);
   });
 
+  for (const width of [360, 375]) {
+    test(`13.6: шапка гостя на ${width} px в один рядок, вхід — з бургера`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 812 });
+      await page.goto('/ua'); // the home page has no header button, so the row is shorter there
+      await expectOneRowHeader(page);
+      const row = page.getByRole('banner').getByTestId('header-row');
+      await expect(row.getByRole('link', { name: 'Увійти' })).toBeHidden();
+      const menu = await openMenu(page);
+      await menu.getByRole('link', { name: 'Увійти' }).click();
+      await expect(page).toHaveURL(/\/login$/);
+    });
+  }
+
   test('08-Q4: Esc закриває меню, повторне натискання теж', async ({ page }) => {
     await page.goto('/');
     await openMenu(page);
@@ -205,6 +225,18 @@ test.describe('Мобільний кабінет buyer @mobile', () => {
     await expect(menu.getByRole('link', { name: 'Кабінет' })).toBeVisible();
     await expect(menu.getByRole('button', { name: 'Вийти' })).toBeVisible();
     await noHorizontalScroll(page);
+  });
+
+  test('13.6: шапка покупця на 360 px в один рядок, непрочитані видно з бургера', async ({ page }) => {
+    await page.route('**/api/v1/notifications/unread-count/', r => r.fulfill({ json: { unread_count: 3 } }));
+    await page.setViewportSize({ width: 360, height: 812 });
+    await page.goto('/ua');
+    await expect(page.getByTestId('menu-unread-dot')).toBeVisible();
+    await expectOneRowHeader(page);
+    const menu = await openMenu(page);
+    await expect(menu.getByRole('link', { name: 'Увійти' })).toHaveCount(0);
+    await menu.getByRole('link', { name: /^Сповіщення\s*3$/ }).click();
+    await expect(page).toHaveURL(/\/me\/notifications$/);
   });
 
   test('23-P43: /me/messages — список, тред на всю ширину, «← Діалоги» повертає до списку', async ({ page }) => {

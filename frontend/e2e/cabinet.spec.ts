@@ -38,6 +38,23 @@ test.describe('Кабінет buyer', () => {
     await expect(page.getByText('[E2E] Здравствуйте!').last()).toBeVisible();
   });
 
+  test('13.14: вимкнені модулі — без плиток', async ({ page, request }) => {
+    const s = await (await request.get('/api/v1/site-settings/')).json();
+    await page.goto('/me');
+    const main = page.getByRole('main');
+    await expect(main.getByRole('link', { name: /^Мої розрахунки/ })).toBeVisible();
+    for (const [path, on] of [['/me/shipments', s.shipments_enabled], ['/dealers/apply', s.dealers_enabled], ['/b2b', false]] as const) {
+      await expect(main.locator(`a[href="${path}"]`), path).toHaveCount(on ? 1 : 0);
+    }
+  });
+
+  test('13.14: пряма адреса вимкненого B2B — 404', async ({ page, request }) => {
+    const s = await (await request.get('/api/v1/site-settings/')).json();
+    test.skip(s.b2b_enabled, 'B2B увімкнено: сторінка відкривається');
+    await page.goto('/b2b');
+    await expect(page.getByRole('heading', { name: 'Сторінку не знайдено' })).toBeVisible();
+  });
+
   test.fixme('2.8 → модуль заморожено до 2.9/2.10/2.11/3.3: /me/shipments: контейнер [E2E]', async ({ page }) => {
     await page.goto('/me/shipments');
     await expect(page.getByRole('heading', { name: 'Мої контейнери' })).toBeVisible();

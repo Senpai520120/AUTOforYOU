@@ -15,7 +15,7 @@ import ErrorState from '@/components/ui/ErrorState';
 import LoadingState from '@/components/ui/LoadingState';
 import PhotoUploadBlock, { type PhotoUploadHandle } from './PhotoUploadBlock';
 import UndoDelete from './UndoDelete';
-import { BODY_LABELS, CONDITION_LABELS, FUEL_LABELS, POSTING_AS_DEALER, TRANSMISSION_LABELS, optionsOf } from '@/lib/labels';
+import { BODY_LABELS, CONDITION_LABELS, FUEL_LABELS, POSTING_AS_DEALER, TRANSMISSION_LABELS, moderationTermText, optionsOf } from '@/lib/labels';
 import { checkPhotos, minPhotosError, photoHint } from './photo-limits';
 import { useSiteConfig } from '@/lib/use-site-config';
 import { focusFirstInvalid } from '@/lib/form-errors';
@@ -23,11 +23,6 @@ import Link from 'next/link';
 import { Clock } from 'lucide-react';
 
 export const SUBMIT_LABEL = 'Надіслати на модерацію';
-
-/** Строк модерації з налаштувань сайту (годин); порожньо — рядок не показується, чисел у коді немає. */
-export function moderationTermText(hours: number | null | undefined): string {
-  return hours && hours > 0 ? `Орієнтовний строк модерації — до ${hours} год.` : '';
-}
 
 /** Поля з місцем для помилки у формі; решта ключів відповіді — у загальному блоці з назвою поля. */
 const FIELD_LABELS: Record<string, string> = {

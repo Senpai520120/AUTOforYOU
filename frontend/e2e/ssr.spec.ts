@@ -40,8 +40,8 @@ test.describe('Серверний рендер каталогів @smoke', () =>
     await page.goto('/');
 
     await expect(page.getByRole('heading', { name: 'Пригон авто з США під ключ в Україну' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Як це працює' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Що входить у розрахунок' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Пригон авто з аукціонів США: як це працює' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Скільки коштує пригон і розмитнення авто з США' })).toBeVisible();
   });
 
   test('sitemap містить каталог України', async ({ request }) => {

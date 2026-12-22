@@ -6,6 +6,7 @@
  */
 import { useEffect, useState } from 'react';
 import { fetchSiteSettings } from '@/lib/site-settings-client';
+import { telegramBotUrl, telegramChannelUrl } from '@/lib/telegram-links';
 import { Button } from '@/components/shadcn/button';
 import type { SiteSettings } from '@/lib/types';
 
@@ -23,14 +24,10 @@ export function contactLinks(s: SiteSettings | null | undefined): ContactLink[] 
   if (manager) out.push({ key: 'manager', label: manager });
   const email = s.support_email?.trim();
   if (email) out.push({ key: 'email', label: email, href: `mailto:${email}` });
-  const bot = s.telegram_bot_username?.trim().replace(/^@/, '');
-  if (bot && /^[A-Za-z0-9_]+$/.test(bot)) {
-    out.push({ key: 'bot', label: `Telegram: @${bot}`, href: `https://t.me/${bot}` });
-  }
-  const channel = s.telegram_channel_url?.trim();
-  if (channel && /^https:\/\/t\.me\//.test(channel)) {
-    out.push({ key: 'channel', label: 'Telegram-канал', href: channel });
-  }
+  const bot = telegramBotUrl(s);
+  if (bot) out.push({ key: 'bot', label: `Telegram: @${bot.slice(bot.lastIndexOf('/') + 1)}`, href: bot });
+  const channel = telegramChannelUrl(s);
+  if (channel) out.push({ key: 'channel', label: 'Telegram-канал', href: channel });
   return out;
 }
 

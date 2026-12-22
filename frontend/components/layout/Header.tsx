@@ -11,10 +11,12 @@ import { PRIMARY_CTA_LABEL } from '@/lib/labels';
 import { Bell, CircleUser, MessageSquare } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
 import { ICON_STROKE } from '@/lib/utils';
-import MobileNav, { getNavLinks } from '@/components/layout/MobileNav';
+import MobileNav, { type AccountLink } from '@/components/layout/MobileNav';
+import { INFO_LINKS, NAV_LINKS } from '@/components/layout/nav-links';
+import { visibleLinks, type SiteSections } from '@/lib/sections';
 import IconNav from '@/components/layout/IconNav';
 
-export default function Header({ hasLandings = false }: { hasLandings?: boolean }) {
+export default function Header({ sections }: { sections: SiteSections }) {
   const { user, logout } = useAuth();
   const c2c = useC2C();
   // One calculator action per view: the home hero has its own, and /calculator is the action itself.
@@ -39,12 +41,18 @@ export default function Header({ hasLandings = false }: { hasLandings?: boolean 
   // Опит кожні 30 с; на прихованій вкладці пауза, при поверненні — одразу.
   useVisibleInterval(loadCounts, 30000, !!user);
 
-  const navLinks = getNavLinks(user, c2c, hasLandings);
+  const context = { ...sections, user };
+  const navLinks = visibleLinks(NAV_LINKS, context);
+  // Below sm the icons do not fit next to the logo and the primary button: the burger carries them (13.6).
+  const accountLinks: AccountLink[] = [
+    { href: '/me/notifications', label: 'Сповіщення', unread: notifUnread },
+    ...(chatOpen ? [{ href: '/me/messages', label: 'Повідомлення', unread: msgUnread }] : []),
+  ];
   const handleLogout = () => { void logout(); };
 
   return (
     <header data-on-dark className="relative bg-header text-header-foreground">
-      <div className="max-w-7xl mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+      <div data-testid="header-row" className="max-w-7xl mx-auto px-4 py-2 flex items-center justify-between gap-x-3">
         <Link href="/" className="flex items-center gap-2 min-h-11 font-medium text-xl shrink-0">
           <span className="text-accent">AUTO</span>
           <span>forYOU</span>
@@ -63,7 +71,7 @@ export default function Header({ hasLandings = false }: { hasLandings?: boolean 
           {user ? (
             <>
               {/* Notifications bell */}
-              <Link href="/me/notifications" className="relative inline-flex items-center justify-center min-w-11 min-h-11 hover:text-accent transition-colors" aria-label="Сповіщення">
+              <Link href="/me/notifications" className="relative hidden sm:inline-flex items-center justify-center min-w-11 min-h-11 hover:text-accent transition-colors" aria-label="Сповіщення">
                 <Bell className="size-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
                 {notifUnread > 0 && (
                   <span className="absolute -top-1 -right-1 bg-destructive text-destructive-foreground text-xs font-medium rounded-full min-w-4 min-h-4 px-0.5 flex items-center justify-center leading-none">
@@ -72,7 +80,7 @@ export default function Header({ hasLandings = false }: { hasLandings?: boolean 
                 )}
               </Link>
               {/* Chat icon */}
-              {chatOpen && <Link href="/me/messages" className="relative inline-flex items-center justify-center min-w-11 min-h-11 hover:text-accent transition-colors" aria-label="Повідомлення">
+              {chatOpen && <Link href="/me/messages" className="relative hidden sm:inline-flex items-center justify-center min-w-11 min-h-11 hover:text-accent transition-colors" aria-label="Повідомлення">
                 <MessageSquare className="size-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
                 {msgUnread > 0 && (
                   <span className="absolute -top-1 -right-1 bg-destructive text-destructive-foreground text-xs font-medium rounded-full min-w-4 min-h-4 px-0.5 flex items-center justify-center leading-none">
@@ -96,11 +104,11 @@ export default function Header({ hasLandings = false }: { hasLandings?: boolean 
             </>
           ) : (
             <>
-              <Link href="/login" className="inline-flex items-center min-h-11 px-1 hover:text-accent transition-colors">Увійти</Link>
-              <Link href="/register" className="inline-flex items-center min-h-11 px-1 hover:text-accent transition-colors">Реєстрація</Link>
+              <Link href="/login" className="hidden sm:inline-flex items-center min-h-11 px-1 hover:text-accent transition-colors">Увійти</Link>
+              <Link href="/register" className="hidden sm:inline-flex items-center min-h-11 px-1 hover:text-accent transition-colors">Реєстрація</Link>
             </>
           )}
-          <MobileNav links={navLinks} loggedIn={!!user} onLogout={handleLogout} />
+          <MobileNav links={navLinks} infoLinks={visibleLinks(INFO_LINKS, context)} loggedIn={!!user} accountLinks={accountLinks} onLogout={handleLogout} />
         </div>
       </div>
     </header>

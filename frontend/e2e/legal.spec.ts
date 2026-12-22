@@ -49,7 +49,7 @@ test.describe('Юридичні сторінки з реквізитами', () 
     await expect(requisites).toContainText('1234567890');
     await expect(requisites).toContainText('support@e2e.test');
     await expect(requisites).toContainText('+380500000000');
-    await expect(requisites.getByRole('link', { name: 'Telegram' })).toHaveAttribute(
+    await expect(footer.getByTestId('footer-telegram-channel')).toHaveAttribute(
       'href',
       'https://t.me/e2e_channel',
     );
