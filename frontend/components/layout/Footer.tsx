@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import MetricClickZone from '@/components/home/MetricClickZone';
 import CookieSettingsLink from '@/components/ui/CookieSettingsLink';
-import { getSiteConfig, getDemoStatus } from '@/lib/site-config';
+import { getSiteConfig } from '@/lib/site-config';
 import { ownerTitle, partnerPhrase } from '@/lib/site-settings';
 import { getAbout } from '@/lib/about';
 import { isHowItWorksPublished } from '@/lib/content';
@@ -10,8 +10,8 @@ import { ABOUT_LABEL, CATALOG_LABEL, FAQ_LABEL, HOW_IT_WORKS_LABEL, LANDING_INDE
 
 /** Серверний підвал: реквізити з налаштувань сайту; при недоступному API — без них. */
 export default async function Footer() {
-  const [s, isDemo, trustPages, landings] = await Promise.all([
-    getSiteConfig(60), getDemoStatus(), isHowItWorksPublished(), hasLandings(),
+  const [s, trustPages, landings] = await Promise.all([
+    getSiteConfig(60), isHowItWorksPublished(), hasLandings(),
   ]);
   const hasAbout = !!s?.about_text?.trim();
   const owner = ownerTitle(s);
@@ -73,11 +73,6 @@ export default async function Footer() {
         <p className="mt-3 text-xs text-footer-muted">
           {partnerPhrase(s?.partner_name)}
         </p>
-        {isDemo === true && (
-          <p className="mt-1 text-xs text-footer-muted" data-testid="footer-demo-note">
-            Тестові тарифи — всі розрахунки є демонстраційними
-          </p>
-        )}
       </div>
     </footer>
   );
