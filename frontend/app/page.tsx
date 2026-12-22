@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { ArrowRight, Check, Handshake, MapPin, PenLine, Ship, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { CATALOG_LABEL } from '@/lib/labels';
 import { getC2CFlags } from '@/lib/c2c';
-import { getDemoStatus } from '@/lib/site-config';
+import { getDemoNote } from '@/lib/site-config';
 import { getSiteSettings, supportContact } from '@/lib/site-settings';
 import { telegramBotUrl, telegramChannelUrl } from '@/lib/telegram-links';
 import { organizationLd, websiteLd } from '@/lib/jsonld';
@@ -91,7 +91,7 @@ function DirectionTitle({ icon: Icon, children }: { icon: LucideIcon; children: 
  * The hero "moment": real totals from published model pages (each one is a stored calculator run),
  * set like an estimate sheet. Amounts come as Decimal strings and are only formatted, never re-computed.
  */
-function HeroEstimates({ models }: { models: LandingListItem[] }) {
+function HeroEstimates({ models, demoNote }: { models: LandingListItem[]; demoNote: string | null }) {
   return (
     <div className="rounded-xl border border-border bg-card shadow-xs" data-testid="hero-estimates">
       <MetricClickZone metric="home_cta_models">
@@ -116,13 +116,19 @@ function HeroEstimates({ models }: { models: LandingListItem[] }) {
         ))}
       </ul>
       </MetricClickZone>
+      {demoNote && (
+        <p className="flex items-start gap-2 border-t border-border px-5 py-3 text-sm text-foreground" data-testid="home-demo-note">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" strokeWidth={ICON_STROKE} aria-hidden="true" />
+          {demoNote}
+        </p>
+      )}
     </div>
   );
 }
 
 export default async function Home() {
-  const [usdRate, c2c, isDemo, settings, landings, stepsPublished] = await Promise.all([
-    fetchUsdRate(), getC2CFlags(), getDemoStatus(), getSiteSettings(), getLandingList(), isHowItWorksPublished(),
+  const [usdRate, c2c, demoNote, settings, landings, stepsPublished] = await Promise.all([
+    fetchUsdRate(), getC2CFlags(), getDemoNote(), getSiteSettings(), getLandingList(), isHowItWorksPublished(),
   ]);
   const estimates = (landings ?? []).slice(0, HERO_ESTIMATES);
   // The calculator already has the hero button and the header button: the import card leads to the models or the process instead.
@@ -165,15 +171,9 @@ export default async function Home() {
                 Курс НБУ на {usdRate.date}: <span className="tabular-nums text-foreground">{usdRate.rate} грн/$</span>
               </p>
             )}
-            {isDemo === true && (
-              <p className="flex items-center gap-2 text-foreground" data-testid="home-demo-note">
-                <TriangleAlert className="size-4 shrink-0 text-warning" strokeWidth={ICON_STROKE} aria-hidden="true" />
-                Тестові тарифи — всі розрахунки є демонстраційними
-              </p>
-            )}
           </div>
         </div>
-        {estimates.length > 0 && <HeroEstimates models={estimates} />}
+        {estimates.length > 0 && <HeroEstimates models={estimates} demoNote={demoNote} />}
       </section>
 
       {/* Два напрямки — прибирає плутанину між імпортом і локальним каталогом */}
