@@ -175,7 +175,9 @@ jobs:
       - name: pip-audit
         run: |
           pip install pip-audit==2.10.1
-          pip-audit -r requirements.txt
+          # CVE-2026-137940 (Pillow ImageMath): исправления ещё нет, ImageMath в проекте не используется.
+          # Убрать --ignore-vuln, когда выйдет Pillow новее 13.0.0 с исправлением.
+          pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -463,10 +465,11 @@ jobs:
           # AUTH_COOKIE_SECURE=false (стенд без TLS) несовместим с TLS_MODE != off: backend не стартует.
           # NEXT_PUBLIC_* вшиваються при збірці: для https-стенду фронт перезбираємо з https-адресами,
           # інакше браузер іде на http://localhost (mixed content + CSP connect-src 'self').
-          # This stand needs the real port 443. If it is taken, the log shows by whom.
+          # This stand needs the real port 443. The runner's outbound-proxy sometimes holds 127.0.0.2:443,
+          # so bind to 127.0.0.1 only: 0.0.0.0:443 would conflict with it. If it is still taken, the log shows by whom.
           sudo ss -ltnp 'sport = :443' || true
           sed -i '/^NGINX_HTTPS_PORT=/d;/^TLS_MODE=/d;/^AUTH_COOKIE_SECURE=/d;/^NEXT_PUBLIC_API_URL=/d;/^NEXT_PUBLIC_SITE_URL=/d' .env.e2e
-          { echo "TLS_MODE=selfsigned"; echo "AUTH_COOKIE_SECURE=true";
+          { echo "NGINX_HTTPS_PORT=127.0.0.1:443"; echo "TLS_MODE=selfsigned"; echo "AUTH_COOKIE_SECURE=true";
             echo "NEXT_PUBLIC_API_URL=https://localhost"; echo "NEXT_PUBLIC_SITE_URL=https://localhost"; } >> .env.e2e
           $DC up -d --build --force-recreate nginx backend frontend
           for i in $(seq 1 40); do
