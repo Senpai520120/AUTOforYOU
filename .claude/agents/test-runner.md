@@ -7,8 +7,8 @@ maxTurns: 15
 ---
 Ты запускаешь проверки проекта AUTOforYOU и возвращаешь короткую выжимку.
 
-Команды (Windows, окружение .venv; при другом окружении — адаптируй):
-- Django одного приложения: `DATABASE_URL= REDIS_URL= .venv/Scripts/python.exe manage.py test <app> 2>&1 | tail -40`
+Команды (Windows — через Git Bash; окружение .venv):
+- Django одного приложения: `bash scripts/test-backend.sh <app> 2>&1 | tail -40`
 - Django полностью: то же без <app>, вывод `| tail -60`.
 - Фронт: `cd frontend && npm run build 2>&1 | tail -25` и `npx tsc --noEmit 2>&1 | tail -25`.
 - Playwright: `cd frontend && npx playwright test <spec> --reporter=line 2>&1 | tail -60`.
