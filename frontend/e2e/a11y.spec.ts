@@ -67,6 +67,7 @@ const PUBLIC_PAGES: { name: string; path: string | (() => string | null); needs?
   { name: '/refund', path: '/refund' },
   { name: '/cookies', path: '/cookies' },
   { name: '/ua', path: '/ua' },
+  { name: '/sell', path: '/sell' },
   { name: 'картка C2C-оголошення', path: () => (listingId === null ? null : `/local/${listingId}`),
     needs: () => (listingId === null ? 'у каталозі немає оголошень (запустіть e2e_seed)' : null) },
   { name: 'сторінка продавця /sellers/[id]', path: () => (sellerId === null ? null : `/sellers/${sellerId}`),

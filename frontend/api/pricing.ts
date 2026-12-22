@@ -19,8 +19,11 @@ export interface CalcInputs {
   battery_capacity_kwh?: string;
 }
 
+/** Form options; the calculator layout preloads the same address. */
+export const CALC_OPTIONS_PATH = '/api/v1/pricing/rates/';
+
 export const pricingApi = {
-  options: () => apiGet<CalcRatesResponse>('/api/v1/pricing/rates/'),
+  options: () => apiGet<CalcRatesResponse>(CALC_OPTIONS_PATH),
 
   calculate: (inputs: CalcInputs) =>
     apiPost<CalcResult>('/api/v1/pricing/calculate/', inputs),

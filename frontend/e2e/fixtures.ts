@@ -1,6 +1,9 @@
 import { test as base, request as pwRequest, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test';
 import fs from 'fs';
 import path from 'path';
+import { CalculatorPage } from './pages/CalculatorPage';
+import { Header } from './pages/Header';
+import { LoginPage } from './pages/LoginPage';
 
 export type Role = 'buyer' | 'seller' | 'dealer' | 'staff' | 'broker' | 'fakeadmin' | 'lifecycle';
 
@@ -16,6 +19,10 @@ type Options = {
 };
 
 type Fixtures = {
+  /** Page objects of the test's own page. For a page opened by hand: `new LoginPage(page)`. */
+  loginPage: LoginPage;
+  calculatorPage: CalculatorPage;
+  header: Header;
   /** API-контекст з токеном ролі (Bearer — без cookie, тож CSRF не потрібен). */
   api: (role: Role) => Promise<APIRequestContext>;
   /** Унікальний email на тестовому домені. */
@@ -32,6 +39,9 @@ export const test = base.extend<Options & Fixtures>({
     if (!cookieBanner) await answerCookieBanner(context);
     await use(context);
   },
+  loginPage: async ({ page }, use) => { await use(new LoginPage(page)); },
+  calculatorPage: async ({ page }, use) => { await use(new CalculatorPage(page)); },
+  header: async ({ page }, use) => { await use(new Header(page)); },
   api: async ({ baseURL }, use) => {
     const contexts: APIRequestContext[] = [];
     await use(async (role) => {

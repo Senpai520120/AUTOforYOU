@@ -1,5 +1,5 @@
 'use client';
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import Image from 'next/image';
 import { isLocalMediaUrl } from '@/lib/media';
 import { localApi } from '@/api/local';
@@ -7,24 +7,82 @@ import { LocalConfig, LocalListingImage } from '@/lib/types';
 import { ApiError, firstDataMessage } from '@/lib/errors';
 import { checkPhotos, minPhotosError, photoHint } from './photo-limits';
 import { Camera } from 'lucide-react';
+import UndoDelete from './UndoDelete';
 
 interface Props {
   listingId: number;
   config: LocalConfig;
   initial?: LocalListingImage[];
-  onChange?: (imgs: LocalListingImage[]) => void;
+  ref?: Ref<PhotoUploadHandle>;
 }
 
-export default function PhotoUploadBlock({ listingId, config, initial = [], onChange }: Props) {
+export interface PhotoUploadHandle {
+  /** Sends the deletion that still waits for «Повернути»; false if the server refused it. */
+  flush: () => Promise<boolean>;
+}
+
+interface PendingDelete { img: LocalListingImage; index: number }
+
+const UNDO_MS = 10_000;
+
+export default function PhotoUploadBlock({ listingId, config, initial = [], ref }: Props) {
   const [images, setImages] = useState<LocalListingImage[]>(initial);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
-  function update(next: LocalListingImage[]) {
-    setImages(next);
-    onChange?.(next);
-  }
+  // The request waits for UNDO_MS: a deleted file cannot be restored on the server.
+  const [pending, setPending] = useState<PendingDelete | null>(null);
+  const pendingRef = useRef<PendingDelete | null>(null);
+  const inFlight = useRef<Promise<boolean>>(Promise.resolve(true));
+
+  const flush = useCallback((keepalive = false): Promise<boolean> => {
+    const item = pendingRef.current;
+    if (!item) return inFlight.current;
+    pendingRef.current = null;
+    setPending(null);
+    const request = localApi.deleteImage(listingId, item.img.id, keepalive).then(
+      () => {
+        // The server makes the oldest remaining photo the main one.
+        if (item.img.is_primary) {
+          setImages(cur => {
+            const next = Math.min(...cur.map(i => i.id));
+            return cur.map(i => ({ ...i, is_primary: i.id === next }));
+          });
+        }
+        return true;
+      },
+      (err: unknown) => {
+        setImages(cur => cur.toSpliced(item.index, 0, item.img));
+        const fromServer = err instanceof ApiError && err.status < 500 ? firstDataMessage(err.data) : null;
+        setError(fromServer ?? 'Не вдалося видалити фото.');
+        return false;
+      },
+    );
+    const all = Promise.all([inFlight.current, request]).then(r => r.every(Boolean));
+    inFlight.current = all;
+    // A refusal is reported once: the next save must not be blocked by it.
+    void all.then(() => { if (inFlight.current === all) inFlight.current = Promise.resolve(true); });
+    return all;
+  }, [listingId]);
+
+  useImperativeHandle(ref, () => ({ flush: () => flush() }), [flush]);
+
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setTimeout(() => void flush(), UNDO_MS);
+    return () => clearTimeout(timer);
+  }, [pending, flush]);
+
+  // Leaving the page confirms the deletion.
+  useEffect(() => {
+    const onHide = () => void flush(true);
+    window.addEventListener('pagehide', onHide);
+    return () => {
+      window.removeEventListener('pagehide', onHide);
+      void flush(true);
+    };
+  }, [flush]);
 
   async function handleFiles(e: React.ChangeEvent<HTMLInputElement>) {
     const { accepted, error: checkError } = checkPhotos(Array.from(e.target.files ?? []), config, images.length);
@@ -35,8 +93,9 @@ export default function PhotoUploadBlock({ listingId, config, initial = [], onCh
     }
     setUploading(true);
     try {
+      await flush(); // the server still counts the photo that waits for deletion
       const created = await localApi.uploadImages(listingId, accepted);
-      update([...images, ...created]);
+      setImages(cur => [...cur, ...created]);
     } catch (err: unknown) {
       const fromServer = err instanceof ApiError && err.status < 500 ? firstDataMessage(err.data) : null;
       setError(fromServer ?? 'Помилка завантаження.');
@@ -46,19 +105,31 @@ export default function PhotoUploadBlock({ listingId, config, initial = [], onCh
     }
   }
 
-  async function handleDelete(imgId: number) {
-    try {
-      await localApi.deleteImage(listingId, imgId);
-      update(images.filter(i => i.id !== imgId));
-    } catch {
-      setError('Не вдалося видалити фото.');
+  function handleDelete(img: LocalListingImage) {
+    setError('');
+    if (config.min_photos && images.length - 1 < config.min_photos) {
+      setError(`Не можна видалити: потрібно щонайменше ${config.min_photos} фото. Спершу додайте інше.`);
+      return;
     }
+    void flush(); // only the latest deletion can be undone
+    const item = { img, index: images.findIndex(i => i.id === img.id) };
+    pendingRef.current = item;
+    setPending(item);
+    setImages(cur => cur.filter(i => i.id !== img.id));
+  }
+
+  function handleUndo() {
+    const item = pendingRef.current;
+    if (!item) return;
+    pendingRef.current = null;
+    setPending(null);
+    setImages(cur => cur.toSpliced(item.index, 0, item.img));
   }
 
   async function handleSetPrimary(imgId: number) {
     try {
       await localApi.setPrimaryImage(listingId, imgId);
-      update(images.map(i => ({ ...i, is_primary: i.id === imgId })));
+      setImages(cur => cur.map(i => ({ ...i, is_primary: i.id === imgId })));
     } catch {
       setError('Не вдалося призначити головне фото.');
     }
@@ -104,6 +175,8 @@ export default function PhotoUploadBlock({ listingId, config, initial = [], onCh
         </p>
       )}
 
+      <UndoDelete itemKey={pending?.img.id ?? null} onUndo={handleUndo} />
+
       {images.length === 0 ? (
         <button
           type="button"
@@ -146,7 +219,7 @@ export default function PhotoUploadBlock({ listingId, config, initial = [], onCh
                   type="button"
                   title="Видалити"
                   aria-label={`Видалити фото ${idx + 1}`}
-                  onClick={() => handleDelete(img.id)}
+                  onClick={() => handleDelete(img)}
                   className="bg-card/90 hover:bg-card text-destructive text-xs font-medium px-2 py-1 min-h-8 min-w-8 rounded"
                 >
                   ✕

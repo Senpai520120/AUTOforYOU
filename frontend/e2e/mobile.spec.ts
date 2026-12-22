@@ -4,7 +4,6 @@
  */
 import type { Page } from '@playwright/test';
 import { test, expect, storageStatePath } from './fixtures';
-import { fillCalcForm } from './helpers/calc-form';
 
 type Flags = { c2c_enabled: boolean; c2c_public_posting_enabled: boolean };
 let flags: Flags;
@@ -18,29 +17,6 @@ test.beforeAll(async ({ playwright, baseURL }) => {
 });
 
 const VIEWPORT = { width: 375, height: 812 };
-
-// WebKit: layout динамічний (6.7), гідратація може скинути вже введене значення —
-// повторюємо, доки обидва поля не тримають значення.
-async function fillLogin(page: Page, emailValue: string, passwordValue: string) {
-  const email = page.locator('input[type="email"]');
-  const pass = page.locator('input[type="password"]');
-  await expect(async () => {
-    await email.fill(emailValue);
-    await pass.fill(passwordValue);
-    await expect(email).toHaveValue(emailValue, { timeout: 500 });
-    await expect(pass).toHaveValue(passwordValue, { timeout: 500 });
-  }).toPass();
-}
-
-// Гідратація може з'їсти перший клік — повторюємо, доки меню не відкрилось.
-async function openMenu(page: Page) {
-  const burger = page.getByRole('button', { name: 'Меню' });
-  await expect(async () => {
-    if ((await burger.getAttribute('aria-expanded')) !== 'true') await burger.click();
-    await expect(burger).toHaveAttribute('aria-expanded', 'true', { timeout: 500 });
-  }).toPass();
-  return page.getByRole('navigation', { name: 'Мобільне меню' });
-}
 
 async function noHorizontalScroll(page: Page) {
   const { scrollWidth, clientWidth } = await page.evaluate(() => ({
@@ -74,52 +50,47 @@ test.describe('Мобільний smoke @mobile', () => {
     });
   }
 
-  test('розрахунок у калькуляторі проходить', async ({ page }) => {
-    await page.goto('/calculator');
-    await page.getByLabel('Ціна аукціону ($)', { exact: true }).fill('5000');
-    await page.getByLabel("Об'єм двигуна (см³)", { exact: true }).fill('2000');
-    await page.getByLabel('Рік випуску', { exact: true }).fill('2018');
-    await fillCalcForm(page);
-    await page.getByRole('button', { name: 'Розрахувати' }).click();
+  test('розрахунок у калькуляторі проходить', async ({ page, calculatorPage }) => {
+    await calculatorPage.goto();
+    await calculatorPage.price.fill('5000');
+    await calculatorPage.engineCc.fill('2000');
+    await calculatorPage.year.fill('2018');
+    await calculatorPage.submit();
 
     await expect(page.getByRole('heading', { name: 'Деталізація вартості «під ключ»' })).toBeVisible();
-    const total = page.getByRole('row').filter({ hasText: 'РАЗОМ' });
+    const total = calculatorPage.row('РАЗОМ');
     await expect(total).toBeVisible();
     await expect(total).not.toContainText('—');
   });
 
-  test('вхід на мобільному → /me', async ({ page }) => {
-    const password = process.env.E2E_PASSWORD;
-    if (!password) throw new Error('E2E_PASSWORD не задано.');
-    await page.goto('/login');
-    await fillLogin(page, 'buyer@e2e.test', password);
-    await page.getByRole('button', { name: 'Увійти' }).click();
+  test('вхід на мобільному → /me', async ({ page, loginPage }) => {
+    await loginPage.goto();
+    await loginPage.login('buyer@e2e.test');
 
     await expect(page).toHaveURL(/\/me$/);
     await expect(page.getByText('buyer@e2e.test').first()).toBeVisible();
   });
 
-  test('невірний пароль на мобільному → повідомлення, лишаємось на /login', async ({ page }) => {
-    await page.goto('/login');
-    await fillLogin(page, 'buyer@e2e.test', 'definitely-wrong-password');
-    await page.getByRole('button', { name: 'Увійти' }).click();
+  test('невірний пароль на мобільному → повідомлення, лишаємось на /login', async ({ page, loginPage }) => {
+    await loginPage.goto();
+    await loginPage.login('buyer@e2e.test', 'definitely-wrong-password');
 
-    await expect(page.getByText('Невірний email або пароль')).toBeVisible();
+    await expect(loginPage.wrongCredentials).toBeVisible();
     await expect(page).toHaveURL(/\/login/);
   });
 
-  test('08-Q4: бургер → «Каталог Україна» веде на сторінку, меню закривається', async ({ page }) => {
+  test('08-Q4: бургер → «Каталог Україна» веде на сторінку, меню закривається', async ({ page, header }) => {
     test.skip(!flags.c2c_enabled, 'C2C вимкнено: пункту каталогу немає');
     await page.goto('/');
-    const menu = await openMenu(page);
+    const menu = await header.openMenu();
     await menu.getByRole('link', { name: 'Каталог Україна' }).click();
     await expect(page).toHaveURL(/\/ua$/);
-    await expect(page.getByRole('button', { name: 'Меню' })).toHaveAttribute('aria-expanded', 'false');
+    await expect(header.burger).toHaveAttribute('aria-expanded', 'false');
   });
 
-  test('08-Q4: пункт «Каталог Україна» у бургері залежить від прапорця C2C', async ({ page }) => {
+  test('08-Q4: пункт «Каталог Україна» у бургері залежить від прапорця C2C', async ({ page, header }) => {
     await page.goto('/');
-    const menu = await openMenu(page);
+    const menu = await header.openMenu();
     // The calculator is the header's primary button, not a duplicate menu item.
     await expect(menu.getByRole('link', { name: 'Калькулятор' })).toHaveCount(0);
     await expect(menu.getByRole('link', { name: 'Каталог Україна' })).toHaveCount(flags.c2c_enabled ? 1 : 0);
@@ -127,13 +98,13 @@ test.describe('Мобільний smoke @mobile', () => {
     await expect(menu.getByRole('link', { name: 'Реєстрація' })).toBeVisible();
   });
 
-  test('10.18: бургер і пункти меню не менші за 44×44 px', async ({ page }) => {
+  test('10.18: бургер і пункти меню не менші за 44×44 px', async ({ page, header }) => {
     await page.goto('/');
-    const burger = page.getByRole('button', { name: 'Меню' });
+    const burger = header.burger;
     const bb = await burger.boundingBox();
     expect(bb!.width).toBeGreaterThanOrEqual(44);
     expect(bb!.height).toBeGreaterThanOrEqual(44);
-    const menu = await openMenu(page);
+    const menu = await header.openMenu();
     const items = menu.getByRole('link');
     const n = await items.count();
     expect(n).toBeGreaterThan(0);
@@ -156,25 +127,25 @@ test.describe('Мобільний smoke @mobile', () => {
   });
 
   for (const width of [360, 375]) {
-    test(`13.6: шапка гостя на ${width} px в один рядок, вхід — з бургера`, async ({ page }) => {
+    test(`13.6: шапка гостя на ${width} px в один рядок, вхід — з бургера`, async ({ page, header }) => {
       await page.setViewportSize({ width, height: 812 });
       await page.goto('/ua'); // the home page has no header button, so the row is shorter there
       await expectOneRowHeader(page);
       const row = page.getByRole('banner').getByTestId('header-row');
       await expect(row.getByRole('link', { name: 'Увійти' })).toBeHidden();
-      const menu = await openMenu(page);
+      const menu = await header.openMenu();
       await menu.getByRole('link', { name: 'Увійти' }).click();
       await expect(page).toHaveURL(/\/login$/);
     });
   }
 
-  test('08-Q4: Esc закриває меню, повторне натискання теж', async ({ page }) => {
+  test('08-Q4: Esc закриває меню, повторне натискання теж', async ({ page, header }) => {
     await page.goto('/');
-    await openMenu(page);
-    const burger = page.getByRole('button', { name: 'Меню' });
+    await header.openMenu();
+    const burger = header.burger;
     await page.keyboard.press('Escape');
     await expect(burger).toHaveAttribute('aria-expanded', 'false');
-    await openMenu(page);
+    await header.openMenu();
     await burger.click();
     await expect(burger).toHaveAttribute('aria-expanded', 'false');
   });
@@ -196,15 +167,14 @@ test.describe('Мобільний smoke @mobile', () => {
     await noHorizontalScroll(page);
   });
 
-  test('23-P44: калькулятор на 375 px — розрахунок, розбивка у власному контейнері', async ({ page }) => {
+  test('23-P44: калькулятор на 375 px — розрахунок, розбивка у власному контейнері', async ({ page, calculatorPage }) => {
     await page.setViewportSize(VIEWPORT);
-    await page.goto('/calculator');
-    await page.getByLabel('Ціна аукціону ($)', { exact: true }).fill('5000');
-    await page.getByLabel("Об'єм двигуна (см³)", { exact: true }).fill('2000');
-    await page.getByLabel('Рік випуску', { exact: true }).fill('2018');
-    await fillCalcForm(page);
-    await page.getByRole('button', { name: 'Розрахувати' }).click();
-    await expect(page.getByRole('row').filter({ hasText: 'РАЗОМ' })).toBeVisible();
+    await calculatorPage.goto();
+    await calculatorPage.price.fill('5000');
+    await calculatorPage.engineCc.fill('2000');
+    await calculatorPage.year.fill('2018');
+    await calculatorPage.submit();
+    await expect(calculatorPage.row('РАЗОМ')).toBeVisible();
     await expect(page.getByTestId('calc-breakdown-scroll')).toBeVisible();
     await noHorizontalScroll(page);
   });
@@ -217,23 +187,23 @@ test.describe('Мобільний кабінет buyer @mobile', () => {
     await page.setViewportSize(VIEWPORT);
   });
 
-  test('23-P43: у меню є «Кабінет» і «Вийти», без горизонтального скролу', async ({ page }) => {
+  test('23-P43: у меню є «Кабінет» і «Вийти», без горизонтального скролу', async ({ page, header }) => {
     await page.goto('/me');
     await expect(page.getByText('buyer@e2e.test').first()).toBeVisible();
     await noHorizontalScroll(page);
-    const menu = await openMenu(page);
+    const menu = await header.openMenu();
     await expect(menu.getByRole('link', { name: 'Кабінет' })).toBeVisible();
     await expect(menu.getByRole('button', { name: 'Вийти' })).toBeVisible();
     await noHorizontalScroll(page);
   });
 
-  test('13.6: шапка покупця на 360 px в один рядок, непрочитані видно з бургера', async ({ page }) => {
+  test('13.6: шапка покупця на 360 px в один рядок, непрочитані видно з бургера', async ({ page, header }) => {
     await page.route('**/api/v1/notifications/unread-count/', r => r.fulfill({ json: { unread_count: 3 } }));
     await page.setViewportSize({ width: 360, height: 812 });
     await page.goto('/ua');
     await expect(page.getByTestId('menu-unread-dot')).toBeVisible();
     await expectOneRowHeader(page);
-    const menu = await openMenu(page);
+    const menu = await header.openMenu();
     await expect(menu.getByRole('link', { name: 'Увійти' })).toHaveCount(0);
     await menu.getByRole('link', { name: /^Сповіщення\s*3$/ }).click();
     await expect(page).toHaveURL(/\/me\/notifications$/);

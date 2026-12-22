@@ -173,12 +173,16 @@ def is_sold_noindex(listing: LocalListing, now=None) -> bool:
 # ─── Продление, удаление, возврат из hidden, ремодерация (4.3a) ───────────────
 
 class ListingActionError(Exception):
-    """Действие над объявлением недопустимо: ``detail`` - текст для пользователя, ``status_code`` - 400/403."""
+    """Действие над объявлением недопустимо: ``detail`` - текст для пользователя, ``status_code`` - 400/403.
 
-    def __init__(self, detail: str, status_code: int = 400):
+    ``field`` - the request field the text belongs to (used by the edit serializer).
+    """
+
+    def __init__(self, detail: str, status_code: int = 400, field: str = 'status'):
         super().__init__(detail)
         self.detail = detail
         self.status_code = status_code
+        self.field = field
 
 
 BLOCKED_BY_MODERATOR_TEXT = 'Оголошення заблоковано модератором'

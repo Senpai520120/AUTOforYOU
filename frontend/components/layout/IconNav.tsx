@@ -1,14 +1,15 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ClipboardList, MapPin, Ship, type LucideIcon } from 'lucide-react';
+import { ClipboardList, Gavel, MapPin, Ship, type LucideIcon } from 'lucide-react';
 import { ICON_STROKE } from '@/lib/utils';
-import type { NavLink } from '@/components/layout/MobileNav';
+import type { NavLink } from '@/components/layout/nav-links';
 
 /** Icon per section; an unknown link falls back to a map pin so no circle renders empty. */
 const ICONS: Record<string, LucideIcon> = {
   '/ua': MapPin,
   '/prigon': Ship,
+  '/listings': Gavel,
   '/broker/leads': ClipboardList,
 };
 

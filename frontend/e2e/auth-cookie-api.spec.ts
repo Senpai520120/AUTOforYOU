@@ -3,14 +3,9 @@
  * Бекенд через request API; браузерні сценарії фронту — auth-cookie.spec.ts (задача 1.4).
  */
 import { test, expect } from './fixtures';
+import { e2ePassword } from './helpers/password';
 
 const GUEST = { cookies: [], origins: [] };
-
-function e2ePassword(): string {
-  const password = process.env.E2E_PASSWORD;
-  if (!password) throw new Error('E2E_PASSWORD не задано.');
-  return password;
-}
 
 test.describe('Cookie-аутентифікація API', () => {
   test.use({ storageState: GUEST });

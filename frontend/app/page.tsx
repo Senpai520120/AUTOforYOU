@@ -5,12 +5,14 @@ import { CATALOG_LABEL } from '@/lib/labels';
 import { getC2CFlags } from '@/lib/c2c';
 import { getDemoNote } from '@/lib/site-config';
 import { getSiteSettings, supportContact } from '@/lib/site-settings';
+import { telegramBotUrl, telegramChannelUrl } from '@/lib/telegram-links';
 import { organizationLd, websiteLd } from '@/lib/jsonld';
 import JsonLd from '@/components/seo/JsonLd';
 import { buildMetadata } from '@/lib/seo';
 import { serverGet } from '@/lib/server-api';
 import { getLandingList, POPULAR_LANDINGS_LIMIT } from '@/lib/landings';
-import { isHowItWorksPublished } from '@/lib/content';
+import { getSiteSections } from '@/lib/sections.server';
+import { isSectionVisible } from '@/lib/sections';
 import PopularModels from '@/components/landing/PopularModels';
 import HomeVisitTracker from '@/components/home/HomeVisitTracker';
 import MetricClickZone from '@/components/home/MetricClickZone';
@@ -75,13 +77,13 @@ const H2 = 'mb-6 text-2xl font-medium text-foreground';
 const DIRECTION_LINK =
   'group flex h-full flex-col gap-2 rounded-xl border border-border bg-card p-6 transition-colors hover:border-foreground/40 hover:bg-muted/40';
 
-function DirectionTitle({ icon: Icon, children, hover = true }: { icon: LucideIcon; children: React.ReactNode; hover?: boolean }) {
+function DirectionTitle({ icon: Icon, children }: { icon: LucideIcon; children: React.ReactNode }) {
   return (
-    <h3 className={`flex items-center gap-2 text-lg font-medium text-card-foreground ${hover ? 'transition-colors group-hover:text-link' : ''}`}>
+    <h3 className="flex items-center gap-2 text-lg font-medium text-card-foreground transition-colors group-hover:text-link">
       <Icon className="size-[18px] shrink-0 text-muted-foreground" strokeWidth={ICON_STROKE} aria-hidden="true" />
       {children}
       {/* The whole card is a link: an always-visible arrow says so without hovering (touch screens). */}
-      {hover && <ArrowRight className="ml-auto size-[18px] shrink-0 text-muted-foreground transition-colors group-hover:text-link" strokeWidth={ICON_STROKE} aria-hidden="true" />}
+      <ArrowRight className="ml-auto size-[18px] shrink-0 text-muted-foreground transition-colors group-hover:text-link" strokeWidth={ICON_STROKE} aria-hidden="true" />
     </h3>
   );
 }
@@ -126,20 +128,22 @@ function HeroEstimates({ models, demoNote }: { models: LandingListItem[]; demoNo
 }
 
 export default async function Home() {
-  const [usdRate, c2c, demoNote, settings, landings, stepsPublished] = await Promise.all([
-    fetchUsdRate(), getC2CFlags(), getDemoNote(), getSiteSettings(), getLandingList(), isHowItWorksPublished(),
+  const [usdRate, c2c, demoNote, settings, landings, sections] = await Promise.all([
+    fetchUsdRate(), getC2CFlags(), getDemoNote(), getSiteSettings(), getLandingList(), getSiteSections(),
   ]);
   const estimates = (landings ?? []).slice(0, HERO_ESTIMATES);
   // The calculator already has the hero button and the header button: the import card leads to the models or the process instead.
   // /how-it-works answers 404 until its steps are published (13.3): fall back to the steps block on this page.
-  const importHref = landings?.length ? '/prigon' : stepsPublished ? '/how-it-works' : '#how-heading';
+  const importHref = ['/prigon', '/how-it-works'].find(href => isSectionVisible(href, sections)) ?? '#how-heading';
   const steps = settings?.shipments_enabled === true
     ? STEPS.map((s, i) => (i === STEPS.length - 1 ? { ...s, text: `${s.text} ${TRACKING_PHRASE}` } : s))
     : STEPS;
   // Dealer applications are a frozen module (2.8, core/tests_module_flags.py): partners get the contact only.
   const partnerEmail = supportContact(settings);
   const showPartners = !!partnerEmail;
-  const directions = 2 + (c2c.enabled && c2c.postingEnabled ? 1 : 0);
+  // Catalog off: the card leads to our Telegram; without one there is no next step, so no card (13.8).
+  const newsUrl = telegramChannelUrl(settings) || telegramBotUrl(settings);
+  const directions = 1 + (c2c.enabled || newsUrl ? 1 : 0) + (c2c.enabled && c2c.postingEnabled ? 1 : 0);
 
   return (
     <div className="space-y-20">
@@ -176,9 +180,9 @@ export default async function Home() {
       {/* Два напрямки — прибирає плутанину між імпортом і локальним каталогом */}
       <section aria-labelledby="directions-heading">
         <h2 id="directions-heading" className={H2}>
-          Два напрямки
+          {directions > 1 ? 'Два напрямки' : 'З чого почати'}
         </h2>
-        <div className={`grid grid-cols-1 gap-4 ${directions === 3 ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}>
+        <div className={`grid grid-cols-1 gap-4 ${directions === 3 ? 'md:grid-cols-3' : directions === 2 ? 'md:grid-cols-2' : ''}`}>
           <MetricClickZone metric="home_cta_directions">
           <Link href={importHref} className={DIRECTION_LINK}>
             <DirectionTitle icon={Ship}>Імпорт з аукціонів США</DirectionTitle>
@@ -194,14 +198,9 @@ export default async function Home() {
                 {c2c.postingEnabled ? ' Подати своє — безкоштовно.' : ''}
               </p>
             </Link>
-          ) : (
-            <div data-testid="home-ua-soon" className="flex h-full flex-col gap-2 rounded-xl border border-dashed border-border p-6">
-              <DirectionTitle icon={MapPin} hover={false}>{CATALOG_LABEL} — незабаром</DirectionTitle>
-              <p className="text-sm text-muted-foreground">Каталог авто від власників і дилерів готується до запуску.</p>
-            </div>
-          )}
+          ) : null}
           {c2c.enabled && c2c.postingEnabled && (
-            <Link href="/local/new" className={DIRECTION_LINK}>
+            <Link href="/sell" className={DIRECTION_LINK}>
               <DirectionTitle icon={PenLine}>Продати авто</DirectionTitle>
               <p className="text-sm text-muted-foreground">
                 Оголошення в каталозі України: фото, ціна, місто. Публікація після модерації.
@@ -209,15 +208,31 @@ export default async function Home() {
             </Link>
           )}
           </MetricClickZone>
+          {!c2c.enabled && newsUrl && (
+            <MetricClickZone metric="telegram_click">
+              <a href={newsUrl} target="_blank" rel="noopener noreferrer" data-testid="home-ua-soon" className={DIRECTION_LINK}>
+                <DirectionTitle icon={MapPin}>{CATALOG_LABEL} — незабаром</DirectionTitle>
+                <p className="text-sm text-muted-foreground">
+                  Каталог авто від власників і дилерів готується до запуску. Новини — у нашому Telegram.
+                </p>
+              </a>
+            </MetricClickZone>
+          )}
         </div>
       </section>
 
       {/* Як це працює: маршрутна лінія (signature) */}
       <section aria-labelledby="how-heading">
         <h2 id="how-heading" className={H2}>
-          Як це працює
+          Пригон авто з аукціонів США: як це працює
         </h2>
         <RouteSteps steps={steps} layout="responsive" />
+        {/* The page answers 404 until its steps are published. */}
+        {isSectionVisible('/how-it-works', sections) && (
+          <Link href="/how-it-works" data-testid="home-steps-link" className="mt-4 inline-flex min-h-11 items-center text-link underline underline-offset-4 hover:text-link/80">
+            Детальніше про кожен крок
+          </Link>
+        )}
       </section>
 
       {/* Окрема секція зі своїм заголовком, поза «Як це працює». null/порожній список — блоку немає */}
@@ -227,7 +242,7 @@ export default async function Home() {
       <section aria-labelledby="cost-heading" className="grid gap-8 border-t border-border pt-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
         <div>
           <h2 id="cost-heading" className="mb-3 text-2xl font-medium text-foreground">
-            Що входить у розрахунок
+            Скільки коштує пригон і розмитнення авто з США
           </h2>
           <p className="max-w-prose text-sm text-muted-foreground">
             Калькулятор розкладає суму на статті — без прихованих рядків. Кожен розрахунок зберігає

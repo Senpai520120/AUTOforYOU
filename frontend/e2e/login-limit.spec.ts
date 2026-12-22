@@ -6,15 +6,10 @@
 import type { APIRequestContext } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { captchaToken, captchaTokens, registerViaApi } from './helpers/captcha';
+import { e2ePassword } from './helpers/password';
 
 const GUEST = { cookies: [], origins: [] };
 const MAX_FAILURES = 5;
-
-function e2ePassword(): string {
-  const password = process.env.E2E_PASSWORD;
-  if (!password) throw new Error('E2E_PASSWORD не задано.');
-  return password;
-}
 
 async function register(request: APIRequestContext, email: string) {
   await registerViaApi(request, email, e2ePassword());
@@ -34,11 +29,7 @@ async function failLogins(request: APIRequestContext, email: string, n: number) 
 test.describe('Блокування входу (23-P9)', () => {
   test.use({ storageState: GUEST });
 
-  test('після блокування вірний пароль відхиляється з «Забагато спроб», потім вхід відновлюється', async ({
-    page,
-    request,
-    uniqueEmail,
-  }) => {
+  test('після блокування вірний пароль відхиляється з «Забагато спроб», потім вхід відновлюється', async ({ page, request, uniqueEmail, loginPage }) => {
     test.setTimeout(150_000);
     await register(request, uniqueEmail);
     await failLogins(request, uniqueEmail, MAX_FAILURES);
@@ -50,19 +41,13 @@ test.describe('Блокування входу (23-P9)', () => {
     });
     expect(lockResp.status()).toBe(429);
 
-    await page.goto('/login');
-    await page.locator('input[type="email"]').fill(uniqueEmail);
-    await page.locator('input[type="password"]').fill(e2ePassword());
-    const tokenResponse = page.waitForResponse(
-      (r) => r.url().includes('/auth/token/') && r.request().method() === 'POST',
-    );
-    await page.getByRole('button', { name: 'Увійти' }).click();
-    const resp = await tokenResponse;
+    await loginPage.goto();
+    const resp = await loginPage.login(uniqueEmail);
     expect(resp.status()).toBe(429);
     expect(Number(resp.headers()['retry-after'])).toBeGreaterThan(0);
 
     await expect(page.getByText(/Забагато спроб/)).toBeVisible();
-    await expect(page.getByText('Невірний email або пароль')).toBeHidden();
+    await expect(loginPage.wrongCredentials).toBeHidden();
     await expect(page).toHaveURL(/\/login/);
 
     // Блокування тимчасове (LOGIN_LOCKOUT_MINUTES=1): запити під час блокування не продовжують її.
@@ -79,32 +64,19 @@ test.describe('Блокування входу (23-P9)', () => {
       .toBe(200);
   });
 
-  test('N невірних паролів у формі → «Забагато спроб», а не «Невірний email або пароль»', async ({
-    page,
-    uniqueEmail,
-  }) => {
+  test('N невірних паролів у формі → «Забагато спроб», а не «Невірний email або пароль»', async ({ page, uniqueEmail, loginPage }) => {
     // Неіснуючий email поводиться так само, як існуючий (немає перебору адрес).
-    await page.goto('/login');
+    await loginPage.goto();
     for (let i = 0; i < MAX_FAILURES; i++) {
-      await page.locator('input[type="email"]').fill(uniqueEmail);
-      await page.locator('input[type="password"]').fill(`wrong-${i}`);
       // Відповідь чекаємо явно: текст помилки попередньої спроби ще на екрані, і без цього
       // наступна спроба стартувала б, поки летить попередня (після 3-ї кнопка ще й чекає капчу).
-      const attempt = page.waitForResponse(
-        (r) => r.url().includes('/auth/token/') && r.request().method() === 'POST',
-      );
-      await page.getByRole('button', { name: 'Увійти' }).click();
-      expect((await attempt).status()).toBe(401);
-      await expect(page.getByText('Невірний email або пароль')).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Увійти' })).toBeVisible();
+      const attempt = await loginPage.login(uniqueEmail, `wrong-${i}`);
+      expect(attempt.status()).toBe(401);
+      await expect(loginPage.wrongCredentials).toBeVisible();
+      await expect(loginPage.submitButton).toBeVisible();
     }
-    await page.locator('input[type="password"]').fill('wrong-last');
-    const tokenResponse = page.waitForResponse(
-      (r) => r.url().includes('/auth/token/') && r.request().method() === 'POST',
-    );
-    await page.getByRole('button', { name: 'Увійти' }).click();
     // Саме блокування Django (retry_after в JSON), а не 429 від nginx limit_req.
-    const resp = await tokenResponse;
+    const resp = await loginPage.login(uniqueEmail, 'wrong-last');
     expect(resp.status()).toBe(429);
     expect((await resp.json()).retry_after).toBeGreaterThan(0);
     await expect(page.getByText(/Забагато спроб/)).toBeVisible();

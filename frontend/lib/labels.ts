@@ -67,6 +67,14 @@ export function memberSinceLabel(value: string | null | undefined): string {
 }
 export const ABOUT_LABEL = 'Про нас';
 
+export const SELL_LABEL = 'Продати авто';
+export const DEALER_APPLY_LABEL = 'Стати дилером';
+
+/** Moderation term from the site settings; empty when the admin has not set it. */
+export function moderationTermText(hours: number | null | undefined): string {
+  return hours && hours > 0 ? `Орієнтовний строк модерації — до ${hours} год.` : '';
+}
+
 /**
  * Vehicle dictionaries (task 4.4, 10-C5 / 09-Q16): the single source for the local catalog
  * (card, filters, form, detail page) and the import catalog. Order = order in selects.

@@ -5,14 +5,10 @@
  */
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { e2ePassword } from './helpers/password';
+import { LoginPage } from './pages/LoginPage';
 
 test.use({ storageState: { cookies: [], origins: [] } });
-
-function e2ePassword(): string {
-  const password = process.env.E2E_PASSWORD;
-  if (!password) throw new Error('E2E_PASSWORD не задано.');
-  return password;
-}
 
 async function fillRegister(page: Page, email: string, password: string) {
   await page.locator('input[type="email"]').fill(email);
@@ -31,19 +27,16 @@ async function submitRegister(page: Page) {
 }
 
 async function myExport(page: Page, email: string, password: string) {
-  await page.goto('/login');
-  await page.locator('input[type="email"]').fill(email);
-  await page.locator('input[type="password"]').fill(password);
-  await page.getByRole('button', { name: 'Увійти' }).click();
+  const loginPage = new LoginPage(page);
+  await loginPage.goto();
+  await loginPage.login(email, password);
   await expect(page).toHaveURL(/\/me$/);
   const resp = await page.request.get('/api/v1/auth/me/export/');
   expect(resp.status()).toBe(200);
   return (await resp.json()) as { profile: { first_touch_utm: Record<string, string> } };
 }
 
-test('успіх: UTM з калькулятора доходить до реєстрації, лежить у sessionStorage, не в cookie', async ({
-  page, uniqueEmail,
-}) => {
+test('успіх: UTM з калькулятора доходить до реєстрації, лежить у sessionStorage, не в cookie', async ({ page, uniqueEmail }) => {
   const password = e2ePassword();
   await page.goto('/calculator?utm_source=tiktok&utm_campaign=test');
   // UTM пишеться після гідратації: чекаємо, а не читаємо одразу після goto.
@@ -58,9 +51,7 @@ test('успіх: UTM з калькулятора доходить до реєс
   expect(data.profile.first_touch_utm.source).toBe('tiktok');
 });
 
-test('обхід: сміття і довгий рядок у sessionStorage — реєстрація проходить, джерело порожнє', async ({
-  page, uniqueEmail,
-}) => {
+test('обхід: сміття і довгий рядок у sessionStorage — реєстрація проходить, джерело порожнє', async ({ page, uniqueEmail }) => {
   const password = e2ePassword();
   await page.goto('/register');
   await page.evaluate(() => window.sessionStorage.setItem('afy:attribution', JSON.stringify({

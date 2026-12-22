@@ -5,15 +5,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Menu, X } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
 import { ICON_STROKE } from '@/lib/utils';
-import type { C2CFlags } from '@/lib/c2c-flags';
-import { CATALOG_LABEL, LANDING_INDEX_LABEL } from '@/lib/labels';
-
-export interface NavLink {
-  href: string;
-  label: string;
-  /** Додатковий клас (акцент для розділу каталогу). */
-  className?: string;
-}
+import type { NavLink } from '@/components/layout/nav-links';
 
 /** Account pages whose header icons are hidden on narrow screens. */
 export interface AccountLink {
@@ -22,35 +14,16 @@ export interface AccountLink {
   unread: number;
 }
 
-interface NavUser {
-  role?: string;
-  is_admin_role?: boolean;
-}
-
-/**
- * Єдиний список посилань навігації: ним користуються і десктопна nav, і бургер-панель.
- * Умови (прапорець C2C, роль) — в одному місці.
- */
-export function getNavLinks(user: NavUser | null, c2c: Pick<C2CFlags, 'enabled'>, hasLandings = false): NavLink[] {
-  const links: NavLink[] = [];
-  if (c2c.enabled) links.push({ href: '/ua', label: CATALOG_LABEL, className: 'text-accent' });
-  // /prigon — лише коли є опубліковані сторінки: без 404 і порожнього індексу.
-  if (hasLandings) links.push({ href: '/prigon', label: LANDING_INDEX_LABEL });
-  // The calculator is the header's primary button (PRIMARY_CTA_LABEL), not a second link to the same page.
-  // role приходить із сервера й клієнтом не змінюється; реальний доступ перевіряє API (403).
-  if (user && (user.role === 'broker' || user.is_admin_role)) links.push({ href: '/broker/leads', label: 'Заявки' });
-  return links;
-}
-
 interface Props {
   links: NavLink[];
+  infoLinks: NavLink[];
   loggedIn: boolean;
   accountLinks: AccountLink[];
   onLogout: () => void;
 }
 
 /** Бургер-меню для екранів < md: кнопка + панель під шапкою (шапка має бути `relative`). */
-export default function MobileNav({ links, loggedIn, accountLinks, onLogout }: Props) {
+export default function MobileNav({ links, infoLinks, loggedIn, accountLinks, onLogout }: Props) {
   const pathname = usePathname();
   const panelId = useId();
   // Відкрито «на цьому маршруті»: зміна pathname закриває меню без setState в ефекті.
@@ -124,10 +97,13 @@ export default function MobileNav({ links, loggedIn, accountLinks, onLogout }: P
               </>
             )}
           </MenuGroup>
-          <MenuGroup title="Інформація">
-            <Link href="/how-it-works" onClick={close} aria-current={isCurrent('/how-it-works') ? 'page' : undefined} className={item}>Як працює пригон</Link>
-            <Link href="/about" onClick={close} aria-current={isCurrent('/about') ? 'page' : undefined} className={item}>Про нас</Link>
-          </MenuGroup>
+          {infoLinks.length > 0 && (
+            <MenuGroup title="Інформація">
+              {infoLinks.map(l => (
+                <Link key={l.href} href={l.href} onClick={close} aria-current={isCurrent(l.href) ? 'page' : undefined} className={item}>{l.label}</Link>
+              ))}
+            </MenuGroup>
+          )}
         </nav>
       </div>
     </>

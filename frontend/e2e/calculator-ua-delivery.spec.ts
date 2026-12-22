@@ -2,21 +2,9 @@
  * E2E: доставка по Україні та послуги брокера в розрахунку (задача 2.7, 09-Q5).
  * Дані — демо-рядки e2e_seed: «[E2E] Київ» $300, «[E2E] Ужгород» (ціна за запитом), «[E2E] Послуги брокера» $500.
  */
-import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { fillCalcForm } from './helpers/calc-form';
 
 test.use({ storageState: { cookies: [], origins: [] } });
-
-const isCalc = (r: { url(): string; method(): string }) =>
-  r.url().includes('/api/v1/pricing/calculate/') && r.method() === 'POST';
-
-async function calculate(page: Page) {
-  const resp = page.waitForResponse((r) => isCalc(r.request()));
-  await fillCalcForm(page);
-  await page.getByRole('button', { name: 'Розрахувати' }).click();
-  return resp;
-}
 
 // 10.1: «РАЗОМ» тепер з копійками, роздільник залежить від локалі (крапка чи кома) — розбираємо обидва.
 // 10.17: формат uk-UA — тисячі розділені U+00A0 (або U+202F), десяткова кома; усе, крім цифр і .,, знімається нижче.
@@ -26,21 +14,21 @@ const money = (text: string) => {
   return m ? Number(`${m[1].replace(/[.,]/g, '')}.${m[2]}`) : Number(t.replace(/[.,]/g, ''));
 };
 
-test('місто обрано — доставка й послуги брокера з сумами, дати курсу й тарифів, підсумок їх включає', async ({ page }) => {
-  await page.goto('/calculator');
-  const totalOf = async () => money(await page.getByRole('row').filter({ hasText: 'РАЗОМ' }).getByRole('cell').nth(1).innerText());
+test('місто обрано — доставка й послуги брокера з сумами, дати курсу й тарифів, підсумок їх включає', async ({ page, calculatorPage }) => {
+  await calculatorPage.goto();
+  const totalOf = async () => money(await calculatorPage.row('РАЗОМ').getByRole('cell').nth(1).innerText());
 
-  const first = (await (await calculate(page)).json()).breakdown;
+  const first = (await (await calculatorPage.calculate()).json()).breakdown;
   const withoutCity = await totalOf();
 
   await page.getByLabel('Доставка по Україні (місто)').selectOption({ label: '[E2E] Київ' });
-  const resp = await calculate(page);
+  const resp = await calculatorPage.calculate();
   expect(resp.status()).toBe(201);
-  const delivery = page.getByRole('row').filter({ hasText: 'Доставка по Україні' });
+  const delivery = calculatorPage.row('Доставка по Україні');
   await expect(delivery).toContainText('$300');
-  await expect(page.getByRole('row').filter({ hasText: '[E2E] Послуги брокера' })).toContainText('$500');
-  await expect(page.getByTestId('calc-estimate-note')).toContainText('Курс НБУ на');
-  await expect(page.getByTestId('calc-estimate-note')).toContainText('Тарифи на');
+  await expect(calculatorPage.row('[E2E] Послуги брокера')).toContainText('$500');
+  await expect(calculatorPage.estimateNote).toContainText('Курс НБУ на');
+  await expect(calculatorPage.estimateNote).toContainText('Тарифи на');
   // доставка по Україні (300) йде після розмитнення — подорожчання на неї рівно в USD, без податків
   const b = (await resp.json()).breakdown;
   expect(Number(b.total_usd_full) - Number(first.total_usd_full)).toBeCloseTo(Number(b.ua_delivery_usd), 2);
@@ -50,19 +38,19 @@ test('місто обрано — доставка й послуги броке�
   expect(await totalOf()).toBeCloseTo(Number(b.total_usd_full), 2);
 });
 
-test('без міста — «уточнюється менеджером», сторінка не падає', async ({ page }) => {
-  await page.goto('/calculator');
-  const resp = await calculate(page);
+test('без міста — «уточнюється менеджером», сторінка не падає', async ({ calculatorPage }) => {
+  await calculatorPage.goto();
+  const resp = await calculatorPage.calculate();
   const body = await resp.json();
   expect(body.breakdown.ua_delivery_pending).toBe(true);
-  await expect(page.getByRole('row').filter({ hasText: 'Доставка по Україні' })).toContainText('уточнюється менеджером');
+  await expect(calculatorPage.row('Доставка по Україні')).toContainText('уточнюється менеджером');
 });
 
-test('місто «ціна за запитом» — у підсумок не входить', async ({ page }) => {
-  await page.goto('/calculator');
+test('місто «ціна за запитом» — у підсумок не входить', async ({ page, calculatorPage }) => {
+  await calculatorPage.goto();
   await page.getByLabel('Доставка по Україні (місто)').selectOption({ label: '[E2E] Ужгород (ціна за запитом)' });
-  await calculate(page);
-  await expect(page.getByRole('row').filter({ hasText: 'Доставка по Україні' })).toContainText('уточнюється менеджером');
+  await calculatorPage.calculate();
+  await expect(calculatorPage.row('Доставка по Україні')).toContainText('уточнюється менеджером');
 });
 
 test('гостю в /rates/ немає сум доставки та послуг (Q11)', async ({ page }) => {
@@ -73,12 +61,11 @@ test('гостю в /rates/ немає сум доставки та послуг
   expect(raw).not.toContain('amount_usd');
 });
 
-test('підмінений id (400) — повідомлення під полем, без сирого JSON', async ({ page }) => {
+test('підмінений id (400) — повідомлення під полем, без сирого JSON', async ({ page, calculatorPage }) => {
   await page.route('**/api/v1/pricing/calculate/', (r) =>
     r.fulfill({ status: 400, json: { ua_delivery_rate: ['Доставка до цього міста зараз недоступна. Оберіть інше.'] } }));
-  await page.goto('/calculator');
-  await fillCalcForm(page);
-  await page.getByRole('button', { name: 'Розрахувати' }).click();
-  await expect(page.getByTestId('error-ua_delivery_rate')).toHaveText('Доставка до цього міста зараз недоступна. Оберіть інше.');
-  await expect(page.getByTestId('calc-error')).not.toContainText('{');
+  await calculatorPage.goto();
+  await calculatorPage.submit();
+  await expect(calculatorPage.fieldError('ua_delivery_rate')).toHaveText('Доставка до цього міста зараз недоступна. Оберіть інше.');
+  await expect(calculatorPage.error).not.toContainText('{');
 });

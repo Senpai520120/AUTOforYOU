@@ -4,14 +4,9 @@
  * /login?registered=1 — екран «Перевірте пошту».
  */
 import { test, expect } from './fixtures';
+import { e2ePassword } from './helpers/password';
 
 test.use({ storageState: { cookies: [], origins: [] } });
-
-function e2ePassword(): string {
-  const password = process.env.E2E_PASSWORD;
-  if (!password) throw new Error('E2E_PASSWORD не задано.');
-  return password;
-}
 
 test.describe('Реєстрація до кінця (23-P6)', () => {
 

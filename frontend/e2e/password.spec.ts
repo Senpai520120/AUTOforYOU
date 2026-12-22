@@ -8,18 +8,13 @@ import type { APIRequestContext, Browser, Page, Route } from '@playwright/test';
 import { test, expect, answerCookieBanner } from './fixtures';
 import { expectNoRequest } from './helpers/network';
 import { captchaToken, registerViaApi } from './helpers/captcha';
+import { e2ePassword } from './helpers/password';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://localhost:8025';
 const NEW_PASSWORD = 'Nova-Parol-8472!';
 const THIRD_PASSWORD = 'Tretij-Parol-5193!';
-
-function e2ePassword(): string {
-  const password = process.env.E2E_PASSWORD;
-  if (!password) throw new Error('E2E_PASSWORD не задано.');
-  return password;
-}
 
 async function mailCount(request: APIRequestContext, to: string): Promise<number> {
   const resp = await request.get(`${MAILPIT}/api/v1/search`, { params: { query: `to:"${to}" subject:"скидання пароля"` } });
@@ -62,9 +57,7 @@ async function fillNewPassword(page: Page, password: string) {
 }
 
 test.describe('Скидання пароля (23-P10)', () => {
-  test('успіх: «Забули пароль?» → email → лист → посилання → новий пароль → вхід', async ({
-    page, request, uniqueEmail,
-  }) => {
+  test('успіх: «Забули пароль?» → email → лист → посилання → новий пароль → вхід', async ({ page, request, uniqueEmail }) => {
     test.setTimeout(120_000);
     const password = e2ePassword();
     await registerViaApi(request, uniqueEmail, password);
@@ -102,9 +95,7 @@ test.describe('Скидання пароля (23-P10)', () => {
     expect(await mailCount(request, uniqueEmail)).toBe(0);
   });
 
-  test('помилка/обхід: повторне відкриття того ж посилання і зіпсований токен — зрозумілий текст, пароль не змінюється', async ({
-    page, request, uniqueEmail,
-  }) => {
+  test('помилка/обхід: повторне відкриття того ж посилання і зіпсований токен — зрозумілий текст, пароль не змінюється', async ({ page, request, uniqueEmail }) => {
     test.setTimeout(120_000);
     const password = e2ePassword();
     await registerViaApi(request, uniqueEmail, password);
@@ -210,9 +201,7 @@ test.describe('Скидання пароля (23-P10)', () => {
 });
 
 test.describe('Зміна пароля і сесії (23-P11)', () => {
-  test('успіх: зміна в /me/security, інший пристрій виходить, вхід з новим паролем', async ({
-    page, browser, request, uniqueEmail,
-  }) => {
+  test('успіх: зміна в /me/security, інший пристрій виходить, вхід з новим паролем', async ({ page, browser, request, uniqueEmail }) => {
     test.setTimeout(120_000);
     const password = e2ePassword();
     await registerViaApi(request, uniqueEmail, password);
@@ -252,9 +241,7 @@ test.describe('Зміна пароля і сесії (23-P11)', () => {
     await expect(page).toHaveURL(/\/me$/);
   });
 
-  test('помилка: неправильний поточний пароль — текст помилки, пароль не змінюється', async ({
-    page, request, uniqueEmail,
-  }) => {
+  test('помилка: неправильний поточний пароль — текст помилки, пароль не змінюється', async ({ page, request, uniqueEmail }) => {
     test.setTimeout(90_000);
     const password = e2ePassword();
     await registerViaApi(request, uniqueEmail, password);
@@ -273,9 +260,7 @@ test.describe('Зміна пароля і сесії (23-P11)', () => {
     await expect(page).toHaveURL(/\/me$/);
   });
 
-  test('«Вийти на всіх пристроях»: поточний і інший пристрій на /login', async ({
-    page, browser, request, uniqueEmail,
-  }) => {
+  test('«Вийти на всіх пристроях»: поточний і інший пристрій на /login', async ({ page, browser, request, uniqueEmail }) => {
     test.setTimeout(120_000);
     const password = e2ePassword();
     await registerViaApi(request, uniqueEmail, password);
