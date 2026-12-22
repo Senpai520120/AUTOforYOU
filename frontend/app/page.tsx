@@ -11,7 +11,8 @@ import JsonLd from '@/components/seo/JsonLd';
 import { buildMetadata } from '@/lib/seo';
 import { serverGet } from '@/lib/server-api';
 import { getLandingList, POPULAR_LANDINGS_LIMIT } from '@/lib/landings';
-import { isHowItWorksPublished } from '@/lib/content';
+import { getSiteSections } from '@/lib/sections.server';
+import { isSectionVisible } from '@/lib/sections';
 import PopularModels from '@/components/landing/PopularModels';
 import HomeVisitTracker from '@/components/home/HomeVisitTracker';
 import MetricClickZone from '@/components/home/MetricClickZone';
@@ -127,13 +128,13 @@ function HeroEstimates({ models, demoNote }: { models: LandingListItem[]; demoNo
 }
 
 export default async function Home() {
-  const [usdRate, c2c, demoNote, settings, landings, stepsPublished] = await Promise.all([
-    fetchUsdRate(), getC2CFlags(), getDemoNote(), getSiteSettings(), getLandingList(), isHowItWorksPublished(),
+  const [usdRate, c2c, demoNote, settings, landings, sections] = await Promise.all([
+    fetchUsdRate(), getC2CFlags(), getDemoNote(), getSiteSettings(), getLandingList(), getSiteSections(),
   ]);
   const estimates = (landings ?? []).slice(0, HERO_ESTIMATES);
   // The calculator already has the hero button and the header button: the import card leads to the models or the process instead.
   // /how-it-works answers 404 until its steps are published (13.3): fall back to the steps block on this page.
-  const importHref = landings?.length ? '/prigon' : stepsPublished ? '/how-it-works' : '#how-heading';
+  const importHref = ['/prigon', '/how-it-works'].find(href => isSectionVisible(href, sections)) ?? '#how-heading';
   const steps = settings?.shipments_enabled === true
     ? STEPS.map((s, i) => (i === STEPS.length - 1 ? { ...s, text: `${s.text} ${TRACKING_PHRASE}` } : s))
     : STEPS;
@@ -227,7 +228,7 @@ export default async function Home() {
         </h2>
         <RouteSteps steps={steps} layout="responsive" />
         {/* The page answers 404 until its steps are published. */}
-        {stepsPublished && (
+        {isSectionVisible('/how-it-works', sections) && (
           <Link href="/how-it-works" data-testid="home-steps-link" className="mt-4 inline-flex min-h-11 items-center text-link underline underline-offset-4 hover:text-link/80">
             Детальніше про кожен крок
           </Link>

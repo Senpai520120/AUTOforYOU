@@ -10,7 +10,7 @@ import AttributionCapture from '@/components/layout/AttributionCapture';
 import FlashMessage from '@/components/ui/FlashMessage';
 import { C2CProvider } from '@/components/c2c/C2CProvider';
 import { getC2CFlags } from '@/lib/c2c';
-import { hasLandings } from '@/lib/landings';
+import { getSiteSections } from '@/lib/sections.server';
 import { SITE_URL } from '@/lib/config';
 
 // IBM Plex Sans (OFL): variable font with full Cyrillic (incl. Ukrainian ґ є і ї) and tabular figures.
@@ -47,7 +47,7 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const [c2c, landings] = await Promise.all([getC2CFlags(), hasLandings()]);
+  const [c2c, sections] = await Promise.all([getC2CFlags(), getSiteSections()]);
   return (
     <html lang="uk" className={`${plexSans.variable} h-full`}>
       <body className="min-h-full flex flex-col bg-background text-foreground antialiased">
@@ -55,7 +55,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <AuthProvider>
           <C2CProvider flags={c2c}>
           <AttributionCapture />
-          <Header hasLandings={landings} />
+          <Header sections={sections} />
           <main id="main" tabIndex={-1} className="flex-1 focus:outline-none max-w-7xl mx-auto w-full px-4 py-8">
             <FlashMessage />
             {children}

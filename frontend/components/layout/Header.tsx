@@ -11,10 +11,12 @@ import { PRIMARY_CTA_LABEL } from '@/lib/labels';
 import { Bell, CircleUser, MessageSquare } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
 import { ICON_STROKE } from '@/lib/utils';
-import MobileNav, { getNavLinks, type AccountLink } from '@/components/layout/MobileNav';
+import MobileNav, { type AccountLink } from '@/components/layout/MobileNav';
+import { INFO_LINKS, NAV_LINKS } from '@/components/layout/nav-links';
+import { visibleLinks, type SiteSections } from '@/lib/sections';
 import IconNav from '@/components/layout/IconNav';
 
-export default function Header({ hasLandings = false }: { hasLandings?: boolean }) {
+export default function Header({ sections }: { sections: SiteSections }) {
   const { user, logout } = useAuth();
   const c2c = useC2C();
   // One calculator action per view: the home hero has its own, and /calculator is the action itself.
@@ -39,7 +41,8 @@ export default function Header({ hasLandings = false }: { hasLandings?: boolean 
   // Опит кожні 30 с; на прихованій вкладці пауза, при поверненні — одразу.
   useVisibleInterval(loadCounts, 30000, !!user);
 
-  const navLinks = getNavLinks(user, c2c, hasLandings);
+  const context = { ...sections, user };
+  const navLinks = visibleLinks(NAV_LINKS, context);
   // Below sm the icons do not fit next to the logo and the primary button: the burger carries them (13.6).
   const accountLinks: AccountLink[] = [
     { href: '/me/notifications', label: 'Сповіщення', unread: notifUnread },
@@ -105,7 +108,7 @@ export default function Header({ hasLandings = false }: { hasLandings?: boolean 
               <Link href="/register" className="hidden sm:inline-flex items-center min-h-11 px-1 hover:text-accent transition-colors">Реєстрація</Link>
             </>
           )}
-          <MobileNav links={navLinks} loggedIn={!!user} accountLinks={accountLinks} onLogout={handleLogout} />
+          <MobileNav links={navLinks} infoLinks={visibleLinks(INFO_LINKS, context)} loggedIn={!!user} accountLinks={accountLinks} onLogout={handleLogout} />
         </div>
       </div>
     </header>

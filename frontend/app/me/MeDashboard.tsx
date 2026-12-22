@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { resendErrorText, resendVerificationEmail } from '@/lib/email-verify';
 import { formatDeletionDate } from '@/lib/deletion';
 import LoadingState from '@/components/ui/LoadingState';
-import { useC2C } from '@/components/c2c/C2CProvider';
+import { visibleLinks, type SiteSections } from '@/lib/sections';
 import {
   Bell, Calculator, ClipboardList, FolderOpen, Handshake, Heart, Inbox, Lock,
   MessageSquare, Receipt, Search, Send, User, Wrench, type LucideIcon,
@@ -68,15 +68,16 @@ function DeletionBanner({ date }: { date: string }) {
   );
 }
 
-export default function MeDashboard() {
+export default function MeDashboard({ sections }: { sections: SiteSections }) {
   const { user, loading, logout } = useRequireAuth();
-  const c2c = useC2C();
 
   if (loading || !user) return <LoadingState />;
 
-  // Плитки C2C (переписка, збережені пошуки, мої оголошення, угоди) — лише коли розділ і подача відкриті.
-  const C2C_ONLY = ['/me/messages', '/me/saved-searches', '/me/local-listings', '/me/deals'];
-  const sections: Section[] = [
+  const groups: Section[] = [
+    {
+      title: 'Робота',
+      items: [{ href: '/broker/leads', icon: Inbox, title: 'Заявки', desc: 'Заявки клієнтів і їх статуси' }],
+    },
     {
       title: 'Купівля',
       items: [
@@ -107,21 +108,9 @@ export default function MeDashboard() {
       ],
     },
   ];
-  if (user.role === 'broker' || user.is_admin_role) {
-    sections.unshift({
-      title: 'Робота',
-      items: [{ href: '/broker/leads', icon: Inbox, title: 'Заявки', desc: 'Заявки клієнтів і їх статуси' }],
-    });
-  }
-  const visibleSections = sections
-    .map(sec => ({
-      ...sec,
-      items: sec.items
-        .filter(i => c2c.social || !C2C_ONLY.includes(i.href))
-        // Платежі показуємо лише при ввімкненій оплаті (PAYMENTS_ENABLED)
-        .filter(i => i.href !== '/me/payments' || c2c.paymentsEnabled),
-    }))
-    .filter(sec => sec.items.length > 0);
+  const visibleGroups = groups
+    .map(g => ({ ...g, items: visibleLinks(g.items, { ...sections, user }) }))
+    .filter(g => g.items.length > 0);
 
   return (
     <div className="max-w-3xl mx-auto">
@@ -148,7 +137,7 @@ export default function MeDashboard() {
       </div>
 
       <div className="space-y-6">
-        {visibleSections.map(sec => (
+        {visibleGroups.map(sec => (
           <section key={sec.title}>
             <h2 className="text-sm font-medium text-muted-foreground mb-2">{sec.title}</h2>
             <div className="grid gap-3 sm:grid-cols-2">

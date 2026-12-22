@@ -4,17 +4,21 @@ import CookieSettingsLink from '@/components/ui/CookieSettingsLink';
 import { getSiteConfig } from '@/lib/site-config';
 import { ownerTitle, partnerPhrase } from '@/lib/site-settings';
 import { telegramBotUrl, telegramChannelUrl } from '@/lib/telegram-links';
-import { getAbout } from '@/lib/about';
-import { isHowItWorksPublished } from '@/lib/content';
-import { hasLandings } from '@/lib/landings';
+import { getSiteSections } from '@/lib/sections.server';
+import { visibleLinks } from '@/lib/sections';
 import { ABOUT_LABEL, CATALOG_LABEL, FAQ_LABEL, HOW_IT_WORKS_LABEL, LANDING_INDEX_LABEL } from '@/lib/labels';
+
+const INFO_LINKS = [
+  { href: '/how-it-works', label: HOW_IT_WORKS_LABEL },
+  { href: '/prigon', label: LANDING_INDEX_LABEL, testId: 'footer-link-prigon' },
+  { href: '/about', label: ABOUT_LABEL, testId: 'footer-link-about' },
+  { href: '/how-it-works#faq-block-title', label: FAQ_LABEL },
+];
 
 /** Серверний підвал: реквізити з налаштувань сайту; при недоступному API — без них. */
 export default async function Footer() {
-  const [s, trustPages, landings] = await Promise.all([
-    getSiteConfig(60), isHowItWorksPublished(), hasLandings(),
-  ]);
-  const hasAbout = !!s?.about_text?.trim();
+  const [s, sections] = await Promise.all([getSiteConfig(60), getSiteSections()]);
+  const infoLinks = visibleLinks(INFO_LINKS, sections);
   const owner = ownerTitle(s);
   const tgUrl = telegramChannelUrl(s);
   const botUrl = telegramBotUrl(s);
@@ -33,7 +37,7 @@ export default async function Footer() {
         {/* Футер показується і на /ua — сторінці локальних оголошень, тому опис
             покриває обидва напрямки, а не тільки імпорт. */}
         <p className="font-medium text-footer-foreground mb-1">AUTOforYOU</p>
-        <p>Авто з аукціонів США під ключ{s?.c2c_enabled === true ? ` · ${CATALOG_LABEL}` : ''}</p>
+        <p>Авто з аукціонів США під ключ{sections.flags.c2c ? ` · ${CATALOG_LABEL}` : ''}</p>
         {requisites.length > 0 && (
           <ul className="mt-2 flex flex-wrap justify-center items-center text-xs text-footer-muted" data-testid="footer-requisites">
             {requisites.map((r, i) => (
@@ -55,12 +59,11 @@ export default async function Footer() {
             ))}
           </ul>
         )}
-        {(trustPages || landings || hasAbout) && (
+        {infoLinks.length > 0 && (
           <nav aria-label="Інформація про пригон" className="mt-4 flex justify-center items-center gap-x-5 text-xs text-footer-muted flex-wrap">
-            {trustPages && <Link href="/how-it-works" className="inline-flex items-center min-h-11 hover:text-footer-foreground transition-colors">{HOW_IT_WORKS_LABEL}</Link>}
-            {landings && <Link href="/prigon" className="inline-flex items-center min-h-11 hover:text-footer-foreground transition-colors" data-testid="footer-link-prigon">{LANDING_INDEX_LABEL}</Link>}
-            {hasAbout && <Link href="/about" className="inline-flex items-center min-h-11 hover:text-footer-foreground transition-colors" data-testid="footer-link-about">{ABOUT_LABEL}</Link>}
-            {trustPages && <Link href="/how-it-works#faq-block-title" className="inline-flex items-center min-h-11 hover:text-footer-foreground transition-colors">{FAQ_LABEL}</Link>}
+            {infoLinks.map(l => (
+              <Link key={l.href} href={l.href} data-testid={l.testId} className="inline-flex items-center min-h-11 hover:text-footer-foreground transition-colors">{l.label}</Link>
+            ))}
           </nav>
         )}
         <nav aria-label="Юридичні документи" className="mt-4 flex justify-center items-center gap-x-5 text-xs text-footer-muted flex-wrap">
