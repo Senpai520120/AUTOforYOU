@@ -215,9 +215,15 @@ export default async function Home() {
       {/* Як це працює: маршрутна лінія (signature) */}
       <section aria-labelledby="how-heading">
         <h2 id="how-heading" className={H2}>
-          Як це працює
+          Пригон авто з аукціонів США: як це працює
         </h2>
         <RouteSteps steps={steps} layout="responsive" />
+        {/* The page answers 404 until its steps are published. */}
+        {stepsPublished && (
+          <Link href="/how-it-works" data-testid="home-steps-link" className="mt-4 inline-flex min-h-11 items-center text-link underline underline-offset-4 hover:text-link/80">
+            Детальніше про кожен крок
+          </Link>
+        )}
       </section>
 
       {/* Окрема секція зі своїм заголовком, поза «Як це працює». null/порожній список — блоку немає */}
@@ -227,7 +233,7 @@ export default async function Home() {
       <section aria-labelledby="cost-heading" className="grid gap-8 border-t border-border pt-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
         <div>
           <h2 id="cost-heading" className="mb-3 text-2xl font-medium text-foreground">
-            Що входить у розрахунок
+            Скільки коштує пригон і розмитнення авто з США
           </h2>
           <p className="max-w-prose text-sm text-muted-foreground">
             Калькулятор розкладає суму на статті — без прихованих рядків. Кожен розрахунок зберігає

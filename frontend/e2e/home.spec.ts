@@ -60,7 +60,7 @@ test.describe('Головна сторінка @smoke', () => {
   });
 
   test('«Як це працює» містить чотири етапи по порядку', async ({ page }) => {
-    const steps = page.getByRole('region', { name: 'Як це працює' }).getByRole('listitem');
+    const steps = page.getByRole('region', { name: 'Пригон авто з аукціонів США: як це працює' }).getByRole('listitem');
     await expect(steps).toHaveCount(4);
 
     await expect(steps.nth(0)).toContainText('Обираєте лот');
@@ -69,8 +69,23 @@ test.describe('Головна сторінка @smoke', () => {
     await expect(steps.nth(3)).toContainText('Розмитнення');
   });
 
+  test('13.7: з кроків є посилання на сторінку процесу', async ({ page }) => {
+    // e2e_seed publishes the steps, so the page exists.
+    await page.getByTestId('home-steps-link').click();
+    await expect(page).toHaveURL(/\/how-it-works$/);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  });
+
+  test('13.7: опис за замовчуванням називає послугу, а не маркетплейс', async ({ page }) => {
+    // Pages without their own description (here the 404 page) take it from the root layout.
+    await page.goto('/no-such-page');
+    const description = page.locator('meta[name="description"]');
+    await expect(description).toHaveAttribute('content', /пригон авто/i);
+    await expect(description).not.toHaveAttribute('content', /маркетплейс/i);
+  });
+
   test('блок вартості перелічує статті без зайвої кнопки калькулятора', async ({ page }) => {
-    const section = page.getByRole('region', { name: 'Що входить у розрахунок' });
+    const section = page.getByRole('region', { name: 'Скільки коштує пригон і розмитнення авто з США' });
     await expect(section).toBeVisible();
 
     // Ключові статті названі без цифр ставок і портів (6.4, 08-C3): цифри — тільки в калькуляторі.

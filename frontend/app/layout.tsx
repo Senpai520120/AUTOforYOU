@@ -31,7 +31,7 @@ export const metadata: Metadata = {
     default: 'AUTOforYOU — авто з США під ключ',
     template: '%s | AUTOforYOU',
   },
-  description: 'Маркетплейс автомобілів з аукціонів США (Copart/IAAI). Доставка, розмитнення, калькулятор вартості під ключ в Україну.',
+  description: 'Пригон авто з аукціонів США в Україну під ключ: доставка, розмитнення і калькулятор повної вартості.',
   openGraph: {
     siteName: 'AUTOforYOU',
     type: 'website',
