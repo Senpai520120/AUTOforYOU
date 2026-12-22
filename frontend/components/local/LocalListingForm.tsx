@@ -13,7 +13,8 @@ import { ApiError, getErrorMessage } from '@/lib/errors';
 import { getAttribution } from '@/lib/attribution';
 import ErrorState from '@/components/ui/ErrorState';
 import LoadingState from '@/components/ui/LoadingState';
-import PhotoUploadBlock from './PhotoUploadBlock';
+import PhotoUploadBlock, { type PhotoUploadHandle } from './PhotoUploadBlock';
+import UndoDelete from './UndoDelete';
 import { BODY_LABELS, CONDITION_LABELS, FUEL_LABELS, POSTING_AS_DEALER, TRANSMISSION_LABELS, optionsOf } from '@/lib/labels';
 import { checkPhotos, minPhotosError, photoHint } from './photo-limits';
 import { useSiteConfig } from '@/lib/use-site-config';
@@ -106,22 +107,32 @@ function FileThumb({ file, alt }: { file: File; alt: string }) {
 
 function CreateModePhotoPicker({ config, onChange }: { config: LocalConfig; onChange: (files: File[]) => void }) {
   const [files, setFiles] = useState<File[]>([]);
+  const [removed, setRemoved] = useState<{ file: File; index: number; key: number } | null>(null);
   const [error, setError] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
     const { accepted, error: checkError } = checkPhotos(Array.from(e.target.files ?? []), config, files.length);
     setError(checkError);
-    const next = [...files, ...accepted];
-    setFiles(next);
-    onChange(next);
+    apply([...files, ...accepted]);
+    setRemoved(null); // the freed place may be taken, so the undo could exceed the limit
     e.target.value = '';
   }
 
-  function remove(idx: number) {
-    const next = files.filter((_, i) => i !== idx);
+  function apply(next: File[]) {
     setFiles(next);
     onChange(next);
+  }
+
+  function remove(index: number) {
+    setRemoved(prev => ({ file: files[index], index, key: (prev?.key ?? 0) + 1 }));
+    apply(files.filter((_, i) => i !== index));
+  }
+
+  function undo() {
+    if (!removed) return;
+    apply(files.toSpliced(removed.index, 0, removed.file));
+    setRemoved(null);
   }
 
   return (
@@ -139,6 +150,7 @@ function CreateModePhotoPicker({ config, onChange }: { config: LocalConfig; onCh
         <input ref={inputRef} type="file" accept={config.allowed_types.join(',')} multiple className="hidden" onChange={handleChange} />
       </div>
       {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+      <UndoDelete itemKey={removed?.key ?? null} onUndo={undo} />
       {files.length > 0 && (
         <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
           {files.map((f, i) => (
@@ -223,6 +235,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
   const siteConfig = useSiteConfig();
   const moderationTerm = moderationTermText(siteConfig?.listing_moderation_hours);
   const formRef = useRef<HTMLFormElement>(null);
+  const photosRef = useRef<PhotoUploadHandle>(null);
   const [focusTick, setFocusTick] = useState(0);
   // Після відповіді сервера з помилками фокус іде на перше помилкове поле (як у LeadForm, 10.12).
   useEffect(() => {
@@ -295,6 +308,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
     if (!authUser?.phone_verified) payload.contact_phone = contactPhone;
     try {
       if (isEdit) {
+        if (photosRef.current && !(await photosRef.current.flush())) return; // the reason is shown at the photos
         // 10-Q3: лише змінені поля — незмінене не відправляє оголошення на повторну модерацію.
         const changed = diffPayload(payload, initial ?? {});
         if (Object.keys(changed).length) await localApi.update(listingId, changed);
@@ -339,6 +353,14 @@ export default function LocalListingForm({ initial, listingId }: Props) {
       setSubmitting(false);
     }
   }
+
+  // Чому кнопка неактивна (видимий текст, пов'язаний через aria-describedby, як у LeadForm).
+  const blockedReason = submitting ? ''
+    : descriptionTooLong ? `Щоб надіслати, скоротіть опис до ${descriptionMax} символів.`
+    : isEdit || (agreedToRules && legalConfirmed) ? ''
+    : !agreedToRules && !legalConfirmed ? 'Щоб надіслати, поставте обидві позначки вище.'
+    : !agreedToRules ? 'Щоб надіслати, погодьтеся з правилами розміщення.'
+    : 'Щоб надіслати, підтвердьте, що авто не в розшуку і не в заставі.';
 
   const inputCls = 'w-full border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring';
   const labelCls = 'block text-sm font-medium text-foreground mb-1';
@@ -524,6 +546,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
         <span className={labelCls}>Фото</span>
         {isEdit && createdListingId ? (
           <PhotoUploadBlock
+            ref={photosRef}
             listingId={createdListingId}
             config={config}
             initial={(initial as LocalListing | undefined)?.images ?? []}
@@ -641,7 +664,8 @@ export default function LocalListingForm({ initial, listingId }: Props) {
       <div className="flex gap-3 pt-2">
         <button
           type="submit"
-          disabled={submitting || descriptionTooLong || (!isEdit && !(agreedToRules && legalConfirmed))}
+          disabled={submitting || !!blockedReason}
+          aria-describedby={blockedReason ? fid('submit-hint') : undefined}
           className="bg-primary hover:bg-primary/90 disabled:opacity-60 text-primary-foreground font-medium px-8 py-3 rounded-lg transition-colors"
         >
           {submitting ? 'Збереження...' : isEdit ? 'Зберегти зміни' : SUBMIT_LABEL}
@@ -654,6 +678,9 @@ export default function LocalListingForm({ initial, listingId }: Props) {
           Скасувати
         </button>
       </div>
+      {blockedReason && (
+        <p id={fid('submit-hint')} data-testid="submit-hint" className="text-sm text-muted-foreground -mt-2">{blockedReason}</p>
+      )}
     </form>
   );
 }
