@@ -8,15 +8,10 @@ import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { expectNoRequest } from './helpers/network';
 import { fillCalcForm } from './helpers/calc-form';
+import { e2ePassword } from './helpers/password';
 
 const GUEST = { cookies: [], origins: [] };
 const REFRESH_PATH = '/api/v1/auth/token/refresh/';
-
-function e2ePassword(): string {
-  const password = process.env.E2E_PASSWORD;
-  if (!password) throw new Error('E2E_PASSWORD не задано.');
-  return password;
-}
 
 async function apiLogin(page: Page, email = 'seller@e2e.test') {
   const resp = await page.request.post('/api/v1/auth/token/', { data: { email, password: e2ePassword() } });
@@ -27,18 +22,14 @@ async function cookie(page: Page, name: string) {
   return (await page.context().cookies()).find((c) => c.name === name);
 }
 
-const logoutButton = (page: Page) => page.getByRole('banner').getByRole('button', { name: 'Вийти' });
-
 test.use({ storageState: GUEST });
 
 test.describe('23-P8: вхід через форму', () => {
-  test('сесія тільки в httpOnly-cookie, SSR працює після входу', async ({ page }) => {
-    await page.goto('/login');
-    await page.locator('input[type="email"]').fill('seller@e2e.test');
-    await page.locator('input[type="password"]').fill(e2ePassword());
-    await page.getByRole('button', { name: 'Увійти' }).click();
+  test('сесія тільки в httpOnly-cookie, SSR працює після входу', async ({ page, loginPage, header }) => {
+    await loginPage.goto();
+    await loginPage.login('seller@e2e.test');
     await expect(page).toHaveURL(/\/me$/);
-    await expect(logoutButton(page)).toBeVisible();
+    await expect(header.logoutButton).toBeVisible();
 
     const keys = await page.evaluate(() => Object.keys(localStorage));
     expect(keys).not.toContain('access');
@@ -55,7 +46,7 @@ test.describe('23-P8: вхід через форму', () => {
     // Публічна SSR-сторінка після входу рендериться як і раніше.
     const calculator = await page.goto('/calculator');
     expect(calculator?.status()).toBe(200);
-    await expect(logoutButton(page)).toBeVisible();
+    await expect(header.logoutButton).toBeVisible();
   });
 
   test('обхід: SSR одного користувача не дістається гостю (немає кешу)', async ({ page, playwright, baseURL }) => {
@@ -89,13 +80,13 @@ test.describe('23-P8: вхід через форму', () => {
     expect(await page.evaluate(() => localStorage.getItem('access'))).toBeNull();
   });
 
-  test('гість без мітки сесії не шле profile і refresh', async ({ page }) => {
+  test('гість без мітки сесії не шле profile і refresh', async ({ page, header }) => {
     await expectNoRequest(
       page,
       (r) => /\/auth\/(profile|token\/refresh)\//.test(r.url()),
       async () => {
         await page.goto('/calculator');
-        await expect(page.getByRole('banner').getByRole('link', { name: 'Увійти' })).toBeVisible();
+        await expect(header.loginLink).toBeVisible();
       },
     );
   });
@@ -111,18 +102,18 @@ test.describe('23-P8: вхід через форму', () => {
 });
 
 test.describe('23-P3: вихід відкликає refresh', () => {
-  test('після «Вийти» /me → /login?next=%2Fme, старий refresh → 401', async ({ page, playwright, baseURL }) => {
+  test('після «Вийти» /me → /login?next=%2Fme, старий refresh → 401', async ({ page, playwright, baseURL, header }) => {
     await apiLogin(page);
     await page.goto('/me');
-    await expect(logoutButton(page)).toBeVisible();
+    await expect(header.logoutButton).toBeVisible();
     const oldRefresh = await cookie(page, 'refresh');
     expect(oldRefresh).toBeTruthy();
 
     const logout = page.waitForResponse((r) => r.url().includes('/auth/token/logout/'));
-    await logoutButton(page).click();
+    await header.logoutButton.click();
     expect((await logout).status()).toBe(200);
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByRole('banner').getByRole('link', { name: 'Увійти' })).toBeVisible();
+    await expect(header.loginLink).toBeVisible();
     expect(await cookie(page, 'access')).toBeUndefined();
     expect(await cookie(page, 'refresh')).toBeUndefined();
 
@@ -143,28 +134,28 @@ test.describe('23-P3: вихід відкликає refresh', () => {
 });
 
 test.describe('08-S2: невдалий вихід не вдає вихід', () => {
-  test('обхід: мережа впала на logout → повідомлення, сесія не «зникла» лише на клієнті', async ({ page }) => {
+  test('обхід: мережа впала на logout → повідомлення, сесія не «зникла» лише на клієнті', async ({ page, header }) => {
     await apiLogin(page);
     await page.goto('/me');
-    await expect(logoutButton(page)).toBeVisible();
+    await expect(header.logoutButton).toBeVisible();
     await page.route('**/api/v1/auth/token/logout/', (route) => route.abort());
 
     // alert() блокує сторінку до закриття діалогу: приймаємо його в самому обробнику події
     // (а не після await у тесті), щоб не залежати від гонки між click() і accept() у повільному CI.
     const messages: string[] = [];
     page.on('dialog', (d) => { messages.push(d.message()); void d.accept().catch(() => {}); });
-    await logoutButton(page).click({ noWaitAfter: true });
+    await header.logoutButton.click({ noWaitAfter: true });
     await expect.poll(() => messages.length, { timeout: 15_000 }).toBeGreaterThan(0);
     expect(messages[0]).toContain('Не вдалося вийти');
 
     await expect(page).toHaveURL(/\/me$/);
-    await expect(logoutButton(page)).toBeVisible();
+    await expect(header.logoutButton).toBeVisible();
     expect(await cookie(page, 'refresh')).toBeTruthy();
   });
 });
 
 test.describe('23-P4: протухлий access і паралельні запити', () => {
-  test('кілька 401 одночасно → рівно один refresh, користувач лишається в сесії', async ({ page }) => {
+  test('кілька 401 одночасно → рівно один refresh, користувач лишається в сесії', async ({ page, header }) => {
     const counters = (status: number) => Promise.all(
       ['/messages/unread-count/', '/notifications/unread-count/'].map((path) =>
         page.waitForResponse((r) => r.url().includes(path) && r.status() === status)),
@@ -174,7 +165,7 @@ test.describe('23-P4: протухлий access і паралельні запи
     // Перше завантаження лічильників (200) — дочекатися, щоб не сплутати з повтором після refresh.
     const initial = counters(200);
     await page.goto('/me');
-    await expect(logoutButton(page)).toBeVisible();
+    await expect(header.logoutButton).toBeVisible();
     await initial;
 
     // Браузер видаляє cookie access після Max-Age — сервер бачить те саме, що через 15 хвилин.
@@ -193,15 +184,15 @@ test.describe('23-P4: протухлий access і паралельні запи
 
     expect(refreshes).toHaveLength(1);
     expect(await cookie(page, 'access')).toBeTruthy();
-    await expect(logoutButton(page)).toBeVisible();
+    await expect(header.logoutButton).toBeVisible();
     await expect(page).toHaveURL(/\/me$/);
   });
 
-  test('обхід: refresh теж зник → зрозумілий перехід на /login', async ({ page }) => {
+  test('обхід: refresh теж зник → зрозумілий перехід на /login', async ({ page, header }) => {
     await page.clock.install();
     await apiLogin(page);
     await page.goto('/me');
-    await expect(logoutButton(page)).toBeVisible();
+    await expect(header.logoutButton).toBeVisible();
 
     await page.context().clearCookies({ name: 'access' });
     await page.context().clearCookies({ name: 'refresh' });
@@ -229,13 +220,11 @@ test.describe('09-Q7 / 08-Q2: протухла cookie не заважає гос
 });
 
 test.describe('08-S7: повернення за ?next=', () => {
-  test('гість на /me/favorites → вхід → назад на /me/favorites', async ({ page }) => {
+  test('гість на /me/favorites → вхід → назад на /me/favorites', async ({ page, loginPage }) => {
     await page.goto('/me/favorites');
     await expect(page).toHaveURL(/\/login\?next=%2Fme%2Ffavorites$/);
-    await page.waitForLoadState('networkidle');
-    await page.locator('input[type="email"]').fill('buyer@e2e.test');
-    await page.locator('input[type="password"]').fill(e2ePassword());
-    await page.getByRole('button', { name: 'Увійти' }).click();
+    await page.waitForLoadState('networkidle'); // форма має гідратуватися до кліку
+    await loginPage.login('buyer@e2e.test');
     await expect(page).toHaveURL(/\/me\/favorites$/);
   });
 
@@ -249,12 +238,10 @@ test.describe('08-S7: повернення за ?next=', () => {
   ]) {
     // Назва без керуючих символів (таб, перенос) — інакше її не знайти через --grep.
     const label = JSON.stringify(evil);
-    test(`обхід: next=${label} ігнорується`, async ({ page, baseURL }) => {
+    test(`обхід: next=${label} ігнорується`, async ({ page, baseURL, loginPage }) => {
       await page.goto(`/login?next=${encodeURIComponent(evil)}`);
       await page.waitForLoadState('networkidle'); // форма має гідратуватися до кліку
-      await page.locator('input[type="email"]').fill('buyer@e2e.test');
-      await page.locator('input[type="password"]').fill(e2ePassword());
-      await page.getByRole('button', { name: 'Увійти' }).click();
+      await loginPage.login('buyer@e2e.test');
       await expect(page).toHaveURL(/\/me$/);
       expect(new URL(page.url()).origin).toBe(new URL(baseURL!).origin);
     });

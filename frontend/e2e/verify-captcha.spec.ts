@@ -10,14 +10,9 @@ import type { Page, Route } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { expectNoRequest } from './helpers/network';
 import { registerViaApi, captchaToken } from './helpers/captcha';
+import { e2ePassword } from './helpers/password';
 
 test.use({ storageState: { cookies: [], origins: [] } });
-
-function e2ePassword(): string {
-  const password = process.env.E2E_PASSWORD;
-  if (!password) throw new Error('E2E_PASSWORD не задано.');
-  return password;
-}
 
 const isRegisterPost = (r: { url(): string; method(): string }) =>
   r.url().includes('/auth/register/') && r.method() === 'POST';
@@ -68,11 +63,7 @@ test.describe('Підтвердження email (23-P12)', () => {
 
   test.fixme('P12-2 повторний перехід за тим самим посиланням показує помилку → потрібен Mailpit в e2e-стеку (див. P12-1)', async () => {});
 
-  test('P12-3 неверифікований: банер у /me, 403 на заявці дилера з «Надіслати лист ще раз», лист надсилається повторно', async ({
-    page,
-    request,
-    uniqueEmail,
-  }) => {
+  test('P12-3 неверифікований: банер у /me, 403 на заявці дилера з «Надіслати лист ще раз», лист надсилається повторно', async ({ page, request, uniqueEmail }) => {
     test.setTimeout(90_000);
     const password = e2ePassword();
     await registerViaApi(request, uniqueEmail, password);
@@ -119,10 +110,7 @@ test.describe('Підтвердження email (23-P12)', () => {
 
 test.describe('Капча: обхід і сервер (23-P12)', () => {
 
-  test('без чекбокса 18+ сервер відхиляє реєстрацію (400, confirmed_age_18), відповідь показана на API', async ({
-    request,
-    uniqueEmail,
-  }) => {
+  test('без чекбокса 18+ сервер відхиляє реєстрацію (400, confirmed_age_18), відповідь показана на API', async ({ request, uniqueEmail }) => {
     const password = e2ePassword();
     const resp = await request.post('/api/v1/auth/register/', {
       data: {
@@ -200,10 +188,7 @@ test.describe('Капча: скидання віджета і блокуванн
     });
   });
 
-  test('після кожної відповіді сервера (і помилки) віджет скидається, друга відправка з новим токеном', async ({
-    page,
-    uniqueEmail,
-  }) => {
+  test('після кожної відповіді сервера (і помилки) віджет скидається, друга відправка з новим токеном', async ({ page, uniqueEmail }) => {
     await page.route('**/challenges.cloudflare.com/**', (route) =>
       route.fulfill({ contentType: 'application/javascript', body: FAKE_TURNSTILE }));
     const sentTokens: string[] = [];

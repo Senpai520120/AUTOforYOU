@@ -4,6 +4,7 @@
  */
 import { test, expect, storageStatePath } from './fixtures';
 import { fillCalcForm } from './helpers/calc-form';
+import { e2ePassword } from './helpers/password';
 
 const STATUS_URL = '/admin/integrations/status/';
 const BUTTON_URLS = [
@@ -143,8 +144,7 @@ test.describe('Реєстрація: пошта не налаштована (3.4
   test.use({ storageState: { cookies: [], origins: [] } });
 
   async function fillAndSubmit(page: import('@playwright/test').Page, emailSent: boolean) {
-    const password = process.env.E2E_PASSWORD;
-    if (!password) throw new Error('E2E_PASSWORD не задано.');
+    const password = e2ePassword();
     await page.route('**/api/v1/auth/register/', (route) =>
       route.fulfill({
         status: 201,

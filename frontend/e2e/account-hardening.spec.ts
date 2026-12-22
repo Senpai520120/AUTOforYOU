@@ -10,16 +10,12 @@ import { execFileSync } from 'child_process';
 import type { Browser, Page } from '@playwright/test';
 import { test, expect, answerCookieBanner } from './fixtures';
 import { registerViaApi } from './helpers/captcha';
+import { e2ePassword } from './helpers/password';
+import { LoginPage } from './pages/LoginPage';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
 const ADMIN_SET_PASSWORD = 'Admin-Zmina-6154!';
-
-function e2ePassword(): string {
-  const password = process.env.E2E_PASSWORD;
-  if (!password) throw new Error('E2E_PASSWORD не задано.');
-  return password;
-}
 
 function mixedCase(email: string): string {
   const [local, domain] = email.split('@');
@@ -27,10 +23,9 @@ function mixedCase(email: string): string {
 }
 
 async function uiLogin(page: Page, email: string, password: string) {
-  await page.goto('/login');
-  await page.locator('input[type="email"]').fill(email);
-  await page.locator('input[type="password"]').fill(password);
-  await page.getByRole('button', { name: 'Увійти' }).click();
+  const loginPage = new LoginPage(page);
+  await loginPage.goto();
+  await loginPage.login(email, password);
 }
 
 async function newContextPage(browser: Browser) {
@@ -80,9 +75,7 @@ test.describe('Регістр email (1.17, D2)', () => {
     await expect(page.getByText(uniqueEmail).first()).toBeVisible();
   });
 
-  test('повторна реєстрація в іншому регістрі — нейтральний екран, не «акаунт створено»', async ({
-    page, request, uniqueEmail,
-  }) => {
+  test('повторна реєстрація в іншому регістрі — нейтральний екран, не «акаунт створено»', async ({ page, request, uniqueEmail }) => {
     const password = e2ePassword();
     await registerViaApi(request, uniqueEmail, password);
 

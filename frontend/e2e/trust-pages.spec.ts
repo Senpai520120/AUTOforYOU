@@ -8,6 +8,7 @@
  * через page.route.
  */
 import { test, expect } from './fixtures';
+import { ONE_LOOK, PAGE_CACHE } from './helpers/timeouts';
 
 const API = process.env.E2E_API_URL ?? 'http://localhost';
 const FAQ_URL = '**/api/v1/content/faq/**';
@@ -26,8 +27,8 @@ test.describe('Сторінка «Як працює пригон»', () => {
     // Сторінка й підвал кешуються на 60 с: якщо їх відкрили до e2e_seed, перезавантажуємо, поки не оновиться.
     await expect(async () => {
       await page.goto('/how-it-works');
-      await expect(page.getByTestId('import-step').first()).toBeVisible({ timeout: 2000 });
-    }).toPass({ timeout: 90_000, intervals: [5_000] });
+      await expect(page.getByTestId('import-step').first()).toBeVisible(ONE_LOOK);
+    }).toPass(PAGE_CACHE);
 
     const steps = page.getByTestId('import-step');
     await expect(steps).toHaveCount(3);
@@ -44,8 +45,8 @@ test.describe('Сторінка «Як працює пригон»', () => {
 
     await expect(async () => {
       await page.goto('/how-it-works');
-      await expect(page.locator('footer').getByRole('link', { name: 'Як працює пригон' })).toBeVisible({ timeout: 2000 });
-    }).toPass({ timeout: 90_000, intervals: [5_000] });
+      await expect(page.locator('footer').getByRole('link', { name: 'Як працює пригон' })).toBeVisible(ONE_LOOK);
+    }).toPass(PAGE_CACHE);
     await page.locator('footer').getByRole('link', { name: 'Як працює пригон' }).click();
     await expect(page).toHaveURL(/\/how-it-works$/);
   });

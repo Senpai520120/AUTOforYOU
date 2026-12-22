@@ -9,6 +9,7 @@
 import type { Page, Request } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { fillCalcForm } from './helpers/calc-form';
+import { ONE_LOOK, PAGE_CACHE } from './helpers/timeouts';
 
 const API = process.env.E2E_API_URL ?? 'http://localhost';
 const LEADS_URL = (r: Request) => r.url().endsWith('/api/v1/leads/') && r.method() === 'POST';
@@ -100,8 +101,8 @@ test.describe('Про нас', () => {
     // Сторінка й підвал кешуються на 60 с: якщо їх відкрили до сиду, перезавантажуємо.
     await expect(async () => {
       await page.goto('/about');
-      await expect(page.getByTestId('about-text')).toContainText('[E2E]', { timeout: 2000 });
-    }).toPass({ timeout: 90_000, intervals: [5_000] });
+      await expect(page.getByTestId('about-text')).toContainText('[E2E]', ONE_LOOK);
+    }).toPass(PAGE_CACHE);
     await expect(page.locator('footer').getByRole('link', { name: 'Про нас' })).toBeVisible();
   });
 

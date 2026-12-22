@@ -4,6 +4,7 @@
 import { test, expect } from './fixtures';
 import { registerViaApi } from './helpers/captcha';
 import { fillCalcForm } from './helpers/calc-form';
+import { e2ePassword } from './helpers/password';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -91,14 +92,11 @@ test.describe('10.36 navigation', () => {
 });
 
 test.describe('10.36 empty states', () => {
-  test('a new user sees a next step on empty leads and notifications', async ({ page, request, uniqueEmail }) => {
-    const password = process.env.E2E_PASSWORD;
-    if (!password) throw new Error('E2E_PASSWORD не задано.');
+  test('a new user sees a next step on empty leads and notifications', async ({ page, request, uniqueEmail, loginPage }) => {
+    const password = e2ePassword();
     await registerViaApi(request, uniqueEmail, password);
-    await page.goto('/login');
-    await page.locator('input[type="email"]').fill(uniqueEmail);
-    await page.locator('input[type="password"]').fill(password);
-    await page.getByRole('button', { name: 'Увійти' }).click();
+    await loginPage.goto();
+    await loginPage.login(uniqueEmail, password);
     await expect(page).toHaveURL(/\/me$/);
 
     await page.goto('/me/leads');

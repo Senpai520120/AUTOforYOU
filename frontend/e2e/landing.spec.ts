@@ -9,6 +9,7 @@
 import type { Page, Request } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { expectNoRequest } from './helpers/network';
+import { ONE_LOOK, PAGE_CACHE } from './helpers/timeouts';
 
 const API = process.env.E2E_API_URL ?? 'http://localhost';
 const SLUG = 'e2e-toyota-camry';
@@ -20,8 +21,8 @@ test.use({ storageState: { cookies: [], origins: [] } });
 async function openLanding(page: Page) {
   await expect(async () => {
     await page.goto(URL);
-    await expect(page.getByTestId('landing-total-usd')).toBeVisible({ timeout: 2000 });
-  }).toPass({ timeout: 90_000, intervals: [5_000] });
+    await expect(page.getByTestId('landing-total-usd')).toBeVisible(ONE_LOOK);
+  }).toPass(PAGE_CACHE);
 }
 
 const digits = (s: string | null) => Number((s ?? '').replace(/\D/g, ''));
@@ -140,8 +141,8 @@ test.describe('Сторінка моделі', () => {
     test.setTimeout(150_000);
     await expect(async () => {
       await page.goto('/prigon');
-      await expect(page.getByTestId('landing-index-item').first()).toBeVisible({ timeout: 2000 });
-    }).toPass({ timeout: 90_000, intervals: [5_000] });
+      await expect(page.getByTestId('landing-index-item').first()).toBeVisible(ONE_LOOK);
+    }).toPass(PAGE_CACHE);
     await expect(page.getByTestId('landing-index')).toContainText('[E2E] Toyota Camry');
     await expect(page.getByTestId('landing-index')).not.toContainText('Чернетка');
   });
@@ -150,8 +151,8 @@ test.describe('Сторінка моделі', () => {
     test.setTimeout(150_000);
     await expect(async () => {
       await page.goto('/how-it-works');
-      await expect(page.getByTestId('popular-model').first()).toBeVisible({ timeout: 2000 });
-    }).toPass({ timeout: 90_000, intervals: [5_000] });
+      await expect(page.getByTestId('popular-model').first()).toBeVisible(ONE_LOOK);
+    }).toPass(PAGE_CACHE);
     await page.getByTestId('popular-models').getByRole('link', { name: '[E2E] Toyota Camry' }).click();
     await expect(page).toHaveURL(new RegExp(`/prigon/${SLUG}$`));
   });
@@ -176,8 +177,8 @@ test.describe('Сторінка моделі', () => {
     test.setTimeout(150_000);
     await expect(async () => {
       await page.goto('/calculator');
-      await expect(page.getByRole('banner').getByRole('link', { name: 'Пригон авто з США' })).toBeVisible({ timeout: 2000 });
-    }).toPass({ timeout: 90_000, intervals: [5_000] });
+      await expect(page.getByRole('banner').getByRole('link', { name: 'Пригон авто з США' })).toBeVisible(ONE_LOOK);
+    }).toPass(PAGE_CACHE);
     await page.getByRole('banner').getByRole('link', { name: 'Пригон авто з США' }).click();
     await expect(page).toHaveURL(/\/prigon$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Пригон авто з США' })).toBeVisible();
@@ -187,8 +188,8 @@ test.describe('Сторінка моделі', () => {
     test.setTimeout(150_000);
     await expect(async () => {
       await page.goto('/calculator');
-      await expect(page.getByTestId('footer-link-prigon')).toBeVisible({ timeout: 2000 });
-    }).toPass({ timeout: 90_000, intervals: [5_000] });
+      await expect(page.getByTestId('footer-link-prigon')).toBeVisible(ONE_LOOK);
+    }).toPass(PAGE_CACHE);
     await page.getByTestId('footer-link-prigon').click();
     await expect(page).toHaveURL(/\/prigon$/);
   });
@@ -197,8 +198,8 @@ test.describe('Сторінка моделі', () => {
     test.setTimeout(150_000);
     await expect(async () => {
       await page.goto('/');
-      await expect(page.getByTestId('popular-models')).toBeVisible({ timeout: 2000 });
-    }).toPass({ timeout: 90_000, intervals: [5_000] });
+      await expect(page.getByTestId('popular-models')).toBeVisible(ONE_LOOK);
+    }).toPass(PAGE_CACHE);
     const block = page.getByTestId('popular-models');
     await expect(block).not.toContainText('Чернетка');
     await expect(block.getByTestId('popular-model').first()).toBeVisible();
@@ -234,8 +235,8 @@ test.describe('Сторінка моделі', () => {
     // e2e_seed публікує два [E2E]-лендинги однієї марки: Toyota Camry (поточний) і Honda Accord.
     await expect(async () => {
       await page.goto(URL);
-      await expect(page.getByTestId('similar-models')).toBeVisible({ timeout: 2000 });
-    }).toPass({ timeout: 90_000, intervals: [5_000] });
+      await expect(page.getByTestId('similar-models')).toBeVisible(ONE_LOOK);
+    }).toPass(PAGE_CACHE);
     const block = page.getByTestId('similar-models');
     await expect(block.getByRole('link', { name: '[E2E] Honda Accord' })).toHaveAttribute('href', '/prigon/e2e-honda-accord');
     await expect(block).not.toContainText('Toyota Camry');
@@ -269,8 +270,8 @@ test.describe('Сторінка моделі', () => {
     test.setTimeout(150_000);
     await expect(async () => {
       await page.goto('/prigon/e2e-honda-accord');
-      await expect(page.getByTestId('landing-h1')).toBeVisible({ timeout: 2000 });
-    }).toPass({ timeout: 90_000, intervals: [5_000] });
+      await expect(page.getByTestId('landing-h1')).toBeVisible(ONE_LOOK);
+    }).toPass(PAGE_CACHE);
     await expect(page.getByTestId('model-faq')).toHaveCount(0);
     await expect(page.getByText('Поширені запитання')).toHaveCount(0);
     await expect(page.getByTestId('model-facts')).not.toContainText('Покоління');
@@ -300,8 +301,8 @@ test.describe('Сторінка моделі на мобільному @mobile',
     await expect(async () => {
       await page.goto('/calculator');
       await page.getByRole('button', { name: 'Меню' }).click();
-      await expect(page.getByRole('navigation', { name: 'Мобільне меню' }).getByRole('link', { name: 'Пригон авто з США' })).toBeVisible({ timeout: 2000 });
-    }).toPass({ timeout: 90_000, intervals: [5_000] });
+      await expect(page.getByRole('navigation', { name: 'Мобільне меню' }).getByRole('link', { name: 'Пригон авто з США' })).toBeVisible(ONE_LOOK);
+    }).toPass(PAGE_CACHE);
     await page.getByRole('navigation', { name: 'Мобільне меню' }).getByRole('link', { name: 'Пригон авто з США' }).click();
     await expect(page).toHaveURL(/\/prigon$/);
   });

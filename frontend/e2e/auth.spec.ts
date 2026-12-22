@@ -4,44 +4,31 @@
  */
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { e2ePassword } from './helpers/password';
 
 const GUEST = { cookies: [], origins: [] };
-
-function e2ePassword(): string {
-  const password = process.env.E2E_PASSWORD;
-  if (!password) throw new Error('E2E_PASSWORD не задано.');
-  return password;
-}
 
 test.describe('Вхід (23-P1)', () => {
   test.use({ storageState: GUEST });
 
-  test('вірний пароль → /me, у шапці «Вийти» і email', async ({ page }) => {
-    await page.goto('/login');
-    await page.locator('input[type="email"]').fill('seller@e2e.test');
-    await page.locator('input[type="password"]').fill(e2ePassword());
-    await page.getByRole('button', { name: 'Увійти' }).click();
+  test('вірний пароль → /me, у шапці «Вийти» і email', async ({ page, loginPage, header }) => {
+    await loginPage.goto();
+    await loginPage.login('seller@e2e.test');
 
     await expect(page).toHaveURL(/\/me$/);
-    await expect(page.getByRole('banner').getByRole('button', { name: 'Вийти' })).toBeVisible();
+    await expect(header.logoutButton).toBeVisible();
     await expect(page.getByText('seller@e2e.test').first()).toBeVisible();
     // Сесія — тільки httpOnly-cookie (задача 1.4).
     expect(await page.evaluate(() => localStorage.getItem('access'))).toBeNull();
     expect(await cookieNames(page)).toContain('access');
   });
 
-  test('невірний пароль → повідомлення, лишаємось на /login, токена немає', async ({ page }) => {
-    await page.goto('/login');
-    await page.locator('input[type="email"]').fill('seller@e2e.test');
-    await page.locator('input[type="password"]').fill(`${e2ePassword()}-wrong`);
+  test('невірний пароль → повідомлення, лишаємось на /login, токена немає', async ({ page, loginPage }) => {
+    await loginPage.goto();
+    const response = await loginPage.login('seller@e2e.test', `${e2ePassword()}-wrong`);
+    expect(response.status()).toBe(401);
 
-    const tokenResponse = page.waitForResponse(
-      (r) => r.url().includes('/auth/token/') && r.request().method() === 'POST',
-    );
-    await page.getByRole('button', { name: 'Увійти' }).click();
-    expect((await tokenResponse).status()).toBe(401);
-
-    await expect(page.getByText('Невірний email або пароль')).toBeVisible();
+    await expect(loginPage.wrongCredentials).toBeVisible();
     await expect(page).toHaveURL(/\/login/);
     expect(await cookieNames(page)).not.toContain('access');
     expect(await cookieNames(page)).not.toContain('refresh');
@@ -60,12 +47,12 @@ test.describe('Вихід (23-P3)', () => {
     expect(login.status()).toBe(200);
   });
 
-  test('після «Вийти» /me веде на /login, cookie сесії видалено', async ({ page }) => {
+  test('після «Вийти» /me веде на /login, cookie сесії видалено', async ({ page, header }) => {
     await page.goto('/me');
     await expect(page.getByText('seller@e2e.test').first()).toBeVisible();
 
-    await page.getByRole('banner').getByRole('button', { name: 'Вийти' }).click();
-    await expect(page.getByRole('banner').getByRole('link', { name: 'Увійти' })).toBeVisible();
+    await header.logoutButton.click();
+    await expect(header.loginLink).toBeVisible();
 
     expect(await cookieNames(page)).not.toContain('access');
     expect(await cookieNames(page)).not.toContain('refresh');

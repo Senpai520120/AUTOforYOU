@@ -10,6 +10,7 @@
 import { execFileSync } from 'child_process';
 import { test, expect, storageStatePath } from './fixtures';
 import { registerViaApi } from './helpers/captcha';
+import { e2ePassword } from './helpers/password';
 
 type Kind = 'listing_expiring' | 'saved_search';
 
@@ -66,8 +67,7 @@ test.describe('Відписка одним посиланням', () => {
       test.setTimeout(120_000);
       const container = backendContainer();
       test.skip(!container, 'Немає docker/контейнера backend e2e-стека');
-      const password = process.env.E2E_PASSWORD;
-      if (!password) throw new Error('E2E_PASSWORD не задано.');
+      const password = e2ePassword();
       await registerViaApi(request, uniqueEmail, password);
       const link = tokens(container, uniqueEmail);
 

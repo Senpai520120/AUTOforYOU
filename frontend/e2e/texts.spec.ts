@@ -7,6 +7,7 @@
  * test.fixme з посиланням на задачу. Клієнтські запити (/me/telegram) емулюються через page.route.
  */
 import { test, expect, storageStatePath } from './fixtures';
+import { ONE_LOOK, PAGE_CACHE } from './helpers/timeouts';
 
 const API = process.env.E2E_API_URL ?? 'http://localhost';
 const RU = /[ыэъё]/;
@@ -21,8 +22,8 @@ test.describe('Гість: контакти та налаштування', () =
     const requisites = page.getByTestId('footer-requisites');
     await expect(async () => {
       await page.goto('/');
-      await expect(requisites).toContainText('+380500000000', { timeout: 2000 });
-    }).toPass({ timeout: 90_000, intervals: [5_000] });
+      await expect(requisites).toContainText('+380500000000', ONE_LOOK);
+    }).toPass(PAGE_CACHE);
     await expect(requisites).toContainText('support@e2e.test');
     await expect(requisites).toContainText('вул. Тестова, 1');
   });

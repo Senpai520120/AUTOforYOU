@@ -10,20 +10,15 @@ import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { expectNoRequest } from './helpers/network';
 import { registerViaApi } from './helpers/captcha';
+import { e2ePassword } from './helpers/password';
+import { LoginPage } from './pages/LoginPage';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
-function e2ePassword(): string {
-  const password = process.env.E2E_PASSWORD;
-  if (!password) throw new Error('E2E_PASSWORD не задано.');
-  return password;
-}
-
 async function uiLogin(page: Page, email: string, password: string) {
-  await page.goto('/login');
-  await page.locator('input[type="email"]').fill(email);
-  await page.locator('input[type="password"]').fill(password);
-  await page.getByRole('button', { name: 'Увійти' }).click();
+  const loginPage = new LoginPage(page);
+  await loginPage.goto();
+  await loginPage.login(email, password);
   await expect(page).toHaveURL(/\/me$/);
 }
 
@@ -82,9 +77,7 @@ test.describe('Мої дані /me/data', () => {
     expect(data.consents.length).toBeGreaterThan(0);
   });
 
-  test('успіх: видалення з паролем → вихід, банер при повторному вході, скасування працює', async ({
-    page, request, uniqueEmail,
-  }) => {
+  test('успіх: видалення з паролем → вихід, банер при повторному вході, скасування працює', async ({ page, request, uniqueEmail }) => {
     test.setTimeout(90_000);
     const password = e2ePassword();
     await registerViaApi(request, uniqueEmail, password);
@@ -114,9 +107,7 @@ test.describe('Мої дані /me/data', () => {
     await expect(page.getByTestId('deletion-banner')).toHaveCount(0);
   });
 
-  test('обхід: без пароля й підтвердження кнопка неактивна; невірний пароль — текст помилки, акаунт живий', async ({
-    page, request, uniqueEmail,
-  }) => {
+  test('обхід: без пароля й підтвердження кнопка неактивна; невірний пароль — текст помилки, акаунт живий', async ({ page, request, uniqueEmail }) => {
     const password = e2ePassword();
     await registerViaApi(request, uniqueEmail, password);
     await uiLogin(page, uniqueEmail, password);

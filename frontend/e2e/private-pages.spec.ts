@@ -25,22 +25,18 @@ test.describe('Гість на закритих сторінках', () => {
     });
   }
 
-  test('08-S7: після входу повертає на сторінку з ?next=', async ({ page }) => {
+  test('08-S7: після входу повертає на сторінку з ?next=', async ({ page, loginPage }) => {
     await page.goto('/me/favorites');
     await expect(page).toHaveURL(/\/login\?next=%2Fme%2Ffavorites/);
     await page.waitForLoadState('networkidle'); // форма має гідратуватися до кліку
-    await page.locator('input[type="email"]').fill('buyer@e2e.test');
-    await page.locator('input[type="password"]').fill(process.env.E2E_PASSWORD ?? '');
-    await page.getByRole('button', { name: 'Увійти' }).click();
+    await loginPage.login('buyer@e2e.test');
     await expect(page).toHaveURL(/\/me\/favorites$/);
   });
 
-  test('10-S7: зовнішній next ігнорується', async ({ page, baseURL }) => {
+  test('10-S7: зовнішній next ігнорується', async ({ page, baseURL, loginPage }) => {
     await page.goto('/login?next=https://evil.example/');
     await page.waitForLoadState('networkidle');
-    await page.locator('input[type="email"]').fill('buyer@e2e.test');
-    await page.locator('input[type="password"]').fill(process.env.E2E_PASSWORD ?? '');
-    await page.getByRole('button', { name: 'Увійти' }).click();
+    await loginPage.login('buyer@e2e.test');
     await expect(page).toHaveURL(/\/me$/);
     expect(new URL(page.url()).origin).toBe(new URL(baseURL!).origin);
   });
@@ -56,11 +52,11 @@ test.describe('buyer на закритих сторінках', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
   for (const path of PRIVATE_PATHS) {
-    test(`${path} відкривається без редіректу`, async ({ page }) => {
+    test(`${path} відкривається без редіректу`, async ({ page, header }) => {
       await page.goto(path);
       // Редірект на /login відбувається в useEffect після завантаження профілю, тож спершу
       // дочікуємось авторизованого стану шапки, інакше перевірка URL хибно-зелена.
-      await expect(page.getByRole('banner').getByRole('button', { name: 'Вийти' })).toBeVisible();
+      await expect(header.logoutButton).toBeVisible();
       await expect(page).toHaveURL(new RegExp(`${path}$`));
     });
   }
