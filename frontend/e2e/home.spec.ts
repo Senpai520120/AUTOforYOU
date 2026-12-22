@@ -99,6 +99,22 @@ test.describe('Головна сторінка @smoke', () => {
     await expect(page.getByRole('main').getByRole('link', { name: 'Порахувати вартість' })).toHaveCount(1);
   });
 
+  test('13.13: колонки футера — лише з посиланнями; клік по Telegram рахується', async ({ page, request }) => {
+    const s = await (await request.get('/api/v1/site-settings/')).json();
+    const footer = page.getByRole('contentinfo');
+    const buyers = footer.getByRole('navigation', { name: 'Покупцям' });
+    await expect(buyers.getByRole('link', { name: 'Калькулятор вартості' })).toHaveAttribute('href', '/calculator');
+    await expect(footer.getByRole('navigation', { name: 'Продавцям' }).getByRole('link')).toHaveAttribute('href', '/sell');
+    await expect(footer.getByRole('navigation', { name: 'Дилерам' })).toHaveCount(s.dealers_enabled ? 1 : 0);
+    for (const column of await footer.getByTestId('footer-column').all()) {
+      expect(await column.getByRole('link').count()).toBeGreaterThan(0);
+    }
+    await page.context().route('https://t.me/**', r => r.abort());
+    const metric = page.waitForRequest(r => r.url().includes('/metrics/') && (r.postData() ?? '').includes('telegram_click'));
+    await footer.getByTestId('footer-telegram-channel').click();
+    await metric;
+  });
+
   test('футер описує обидва напрямки, а не тільки США', async ({ page }) => {
     const footer = page.getByRole('contentinfo');
     await expect(footer).toContainText('Каталог Україна');

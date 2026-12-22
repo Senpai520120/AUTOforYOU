@@ -16,7 +16,6 @@ const NO_LINK_ON_PURPOSE: Record<string, string> = {
   '/password-reset/confirm': 'opened from the password reset email',
   '/unsubscribe/[token]': 'opened from any notification email',
   '/me/shipments': 'module is off; the cabinet tile is 13.14',
-  '/dealers/apply': 'module is off; the links are 13.13 and 13.14',
 };
 
 function sources(dir: string): string[] {
@@ -89,6 +88,14 @@ test.describe('13.11: умови показу розділів', () => {
     expect(isSectionVisible('/listings', withFlags({ lots_enabled: true }))).toBe(true);
     const content = { ...closed, content: { landings: true, howItWorks: false, about: true } };
     expect(shown(['/prigon', '/how-it-works', '/how-it-works#faq-block-title', '/about'], content)).toEqual(['/prigon', '/about']);
+  });
+
+  test('«Стати дилером» — за прапорцем і не для перевіреного дилера', () => {
+    const on = withFlags({ dealers_enabled: true });
+    expect(isSectionVisible('/dealers/apply', closed)).toBe(false);
+    expect(isSectionVisible('/dealers/apply', on)).toBe(true);
+    expect(isSectionVisible('/dealers/apply', { ...on, user: { role: 'dealer', is_verified_dealer: false } })).toBe(true);
+    expect(isSectionVisible('/dealers/apply', { ...on, user: { role: 'dealer', is_verified_dealer: true } })).toBe(false);
   });
 
   test('заявки бачать лише брокер і адмін', () => {

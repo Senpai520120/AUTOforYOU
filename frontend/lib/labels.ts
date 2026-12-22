@@ -68,6 +68,7 @@ export function memberSinceLabel(value: string | null | undefined): string {
 export const ABOUT_LABEL = 'Про нас';
 
 export const SELL_LABEL = 'Продати авто';
+export const DEALER_APPLY_LABEL = 'Стати дилером';
 
 /** Moderation term from the site settings; empty when the admin has not set it. */
 export function moderationTermText(hours: number | null | undefined): string {

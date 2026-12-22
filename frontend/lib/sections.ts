@@ -42,6 +42,8 @@ const RULES: Record<string, (c: SectionContext) => boolean> = {
   '/prigon': c => c.content.landings,
   '/how-it-works': c => c.content.howItWorks,
   '/about': c => c.content.about,
+  // A verified dealer has nothing to apply for.
+  '/dealers/apply': c => c.flags.dealers && c.user?.is_verified_dealer !== true,
   '/broker/leads': c => c.user?.role === 'broker' || c.user?.is_admin_role === true,
   '/me/messages': c => c.flags.social,
   '/me/saved-searches': c => c.flags.social,
