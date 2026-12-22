@@ -5,6 +5,7 @@ import { CATALOG_LABEL } from '@/lib/labels';
 import { getC2CFlags } from '@/lib/c2c';
 import { getDemoStatus } from '@/lib/site-config';
 import { getSiteSettings, supportContact } from '@/lib/site-settings';
+import { telegramBotUrl, telegramChannelUrl } from '@/lib/telegram-links';
 import { organizationLd, websiteLd } from '@/lib/jsonld';
 import JsonLd from '@/components/seo/JsonLd';
 import { buildMetadata } from '@/lib/seo';
@@ -75,13 +76,13 @@ const H2 = 'mb-6 text-2xl font-medium text-foreground';
 const DIRECTION_LINK =
   'group flex h-full flex-col gap-2 rounded-xl border border-border bg-card p-6 transition-colors hover:border-foreground/40 hover:bg-muted/40';
 
-function DirectionTitle({ icon: Icon, children, hover = true }: { icon: LucideIcon; children: React.ReactNode; hover?: boolean }) {
+function DirectionTitle({ icon: Icon, children }: { icon: LucideIcon; children: React.ReactNode }) {
   return (
-    <h3 className={`flex items-center gap-2 text-lg font-medium text-card-foreground ${hover ? 'transition-colors group-hover:text-link' : ''}`}>
+    <h3 className="flex items-center gap-2 text-lg font-medium text-card-foreground transition-colors group-hover:text-link">
       <Icon className="size-[18px] shrink-0 text-muted-foreground" strokeWidth={ICON_STROKE} aria-hidden="true" />
       {children}
       {/* The whole card is a link: an always-visible arrow says so without hovering (touch screens). */}
-      {hover && <ArrowRight className="ml-auto size-[18px] shrink-0 text-muted-foreground transition-colors group-hover:text-link" strokeWidth={ICON_STROKE} aria-hidden="true" />}
+      <ArrowRight className="ml-auto size-[18px] shrink-0 text-muted-foreground transition-colors group-hover:text-link" strokeWidth={ICON_STROKE} aria-hidden="true" />
     </h3>
   );
 }
@@ -133,7 +134,9 @@ export default async function Home() {
   // Dealer applications are a frozen module (2.8, core/tests_module_flags.py): partners get the contact only.
   const partnerEmail = supportContact(settings);
   const showPartners = !!partnerEmail;
-  const directions = 2 + (c2c.enabled && c2c.postingEnabled ? 1 : 0);
+  // Catalog off: the card leads to our Telegram; without one there is no next step, so no card (13.8).
+  const newsUrl = telegramChannelUrl(settings) || telegramBotUrl(settings);
+  const directions = 1 + (c2c.enabled || newsUrl ? 1 : 0) + (c2c.enabled && c2c.postingEnabled ? 1 : 0);
 
   return (
     <div className="space-y-20">
@@ -176,9 +179,9 @@ export default async function Home() {
       {/* Два напрямки — прибирає плутанину між імпортом і локальним каталогом */}
       <section aria-labelledby="directions-heading">
         <h2 id="directions-heading" className={H2}>
-          Два напрямки
+          {directions > 1 ? 'Два напрямки' : 'З чого почати'}
         </h2>
-        <div className={`grid grid-cols-1 gap-4 ${directions === 3 ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}>
+        <div className={`grid grid-cols-1 gap-4 ${directions === 3 ? 'md:grid-cols-3' : directions === 2 ? 'md:grid-cols-2' : ''}`}>
           <MetricClickZone metric="home_cta_directions">
           <Link href={importHref} className={DIRECTION_LINK}>
             <DirectionTitle icon={Ship}>Імпорт з аукціонів США</DirectionTitle>
@@ -194,12 +197,7 @@ export default async function Home() {
                 {c2c.postingEnabled ? ' Подати своє — безкоштовно.' : ''}
               </p>
             </Link>
-          ) : (
-            <div data-testid="home-ua-soon" className="flex h-full flex-col gap-2 rounded-xl border border-dashed border-border p-6">
-              <DirectionTitle icon={MapPin} hover={false}>{CATALOG_LABEL} — незабаром</DirectionTitle>
-              <p className="text-sm text-muted-foreground">Каталог авто від власників і дилерів готується до запуску.</p>
-            </div>
-          )}
+          ) : null}
           {c2c.enabled && c2c.postingEnabled && (
             <Link href="/local/new" className={DIRECTION_LINK}>
               <DirectionTitle icon={PenLine}>Продати авто</DirectionTitle>
@@ -209,6 +207,16 @@ export default async function Home() {
             </Link>
           )}
           </MetricClickZone>
+          {!c2c.enabled && newsUrl && (
+            <MetricClickZone metric="telegram_click">
+              <a href={newsUrl} target="_blank" rel="noopener noreferrer" data-testid="home-ua-soon" className={DIRECTION_LINK}>
+                <DirectionTitle icon={MapPin}>{CATALOG_LABEL} — незабаром</DirectionTitle>
+                <p className="text-sm text-muted-foreground">
+                  Каталог авто від власників і дилерів готується до запуску. Новини — у нашому Telegram.
+                </p>
+              </a>
+            </MetricClickZone>
+          )}
         </div>
       </section>
 

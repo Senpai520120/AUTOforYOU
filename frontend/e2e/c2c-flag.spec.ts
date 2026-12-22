@@ -62,7 +62,24 @@ test.describe('Раздел выключен (C2C off)', () => {
     await expect(page.getByRole('link', { name: 'Порахувати вартість' })).toBeVisible();
     await expect(page.getByRole('banner').locator('a[href="/ua"]')).toHaveCount(0);
     await expect(page.locator('main a[href="/ua"]')).toHaveCount(0);
-    await expect(page.getByTestId('home-ua-soon')).toBeVisible();
+  });
+
+  test('13.8: картка «незабаром» веде в Telegram; без Telegram картки немає', async ({ page }) => {
+    const s = await (await page.request.get('/api/v1/site-settings/')).json();
+    const href = s.telegram_channel_url || (s.telegram_bot_username && `https://t.me/${s.telegram_bot_username}`);
+    await page.goto('/');
+    await expect(page.getByRole('link', { name: /^Імпорт з аукціонів США/ })).toBeVisible();
+    const card = page.getByTestId('home-ua-soon');
+    if (!href) {
+      await expect(card).toHaveCount(0);
+      await expect(page.getByText('незабаром')).toHaveCount(0);
+      return;
+    }
+    await expect(card).toHaveAttribute('href', href);
+    await page.context().route('https://t.me/**', r => r.abort());
+    const metric = page.waitForRequest(r => r.url().includes('/metrics/') && (r.postData() ?? '').includes('telegram_click'));
+    await card.click();
+    await metric;
   });
 
   for (const path of ['/ua', '/local/1', '/local/new', '/local/1/edit', '/me/deals', '/me/local-listings', '/me/saved-searches', '/me/messages']) {

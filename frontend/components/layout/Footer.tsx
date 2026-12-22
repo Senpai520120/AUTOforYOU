@@ -3,6 +3,7 @@ import MetricClickZone from '@/components/home/MetricClickZone';
 import CookieSettingsLink from '@/components/ui/CookieSettingsLink';
 import { getSiteConfig, getDemoStatus } from '@/lib/site-config';
 import { ownerTitle, partnerPhrase } from '@/lib/site-settings';
+import { telegramBotUrl, telegramChannelUrl } from '@/lib/telegram-links';
 import { getAbout } from '@/lib/about';
 import { isHowItWorksPublished } from '@/lib/content';
 import { hasLandings } from '@/lib/landings';
@@ -15,8 +16,8 @@ export default async function Footer() {
   ]);
   const hasAbout = !!s?.about_text?.trim();
   const owner = ownerTitle(s);
-  const tgUrl = s?.telegram_channel_url && /^https:\/\/t\.me\//.test(s.telegram_channel_url) ? s.telegram_channel_url : '';
-  const botUrl = s?.telegram_bot_username ? `https://t.me/${s.telegram_bot_username}` : '';
+  const tgUrl = telegramChannelUrl(s);
+  const botUrl = telegramBotUrl(s);
   const contacts = [s?.support_email, s?.phone, s?.owner_address].filter(Boolean) as string[];
   // Роздільники ставляться лише між наявними пунктами: прихований пункт не лишає «·» навислим.
   const requisites: { key: string; text: string; href?: string }[] = [
