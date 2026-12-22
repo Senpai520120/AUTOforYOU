@@ -175,7 +175,9 @@ jobs:
       - name: pip-audit
         run: |
           pip install pip-audit==2.10.1
-          pip-audit -r requirements.txt
+          # GHSA-rr9w-vmjp-9cg9: Pillow <= 13.0.0, no fixed version yet (2026-12-22). Only ImageMath is affected,
+          # and the code does not use it. Owner approved. Remove once Pillow ships a fix.
+          pip-audit -r requirements.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
