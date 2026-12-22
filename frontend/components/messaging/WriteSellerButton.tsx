@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useAuth } from '@/lib/auth-context';
+import { useSignedInAction } from '@/lib/use-signed-in-action';
 import { startConversation } from '@/api/messages';
 import Modal from '@/components/ui/Modal';
 import EmailNotVerified from '@/components/ui/EmailNotVerified';
@@ -20,7 +20,7 @@ interface Props {
 }
 
 export default function WriteSellerButton({ listingType, listingId, label }: Props) {
-  const { user } = useAuth();
+  const signedIn = useSignedInAction();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
@@ -30,10 +30,7 @@ export default function WriteSellerButton({ listingType, listingId, label }: Pro
 
   const btnLabel = label ?? (listingType === 'imported' ? 'Написати менеджеру' : 'Написати продавцю');
 
-  const handleOpen = () => {
-    if (!user) { router.push('/login'); return; }
-    setOpen(true);
-  };
+  const handleOpen = () => signedIn(() => setOpen(true));
 
   const closeModal = () => { setOpen(false); setError(''); setText(''); };
 

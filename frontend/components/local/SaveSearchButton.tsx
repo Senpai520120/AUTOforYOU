@@ -3,8 +3,8 @@ import { useId, useState } from 'react';
 import { countActiveFilters } from '@/lib/local-filters';
 import { getErrorMessage } from '@/lib/errors';
 import Modal from '@/components/ui/Modal';
-import { useSearchParams, useRouter } from 'next/navigation';
-import { useAuth } from '@/lib/auth-context';
+import { useSearchParams } from 'next/navigation';
+import { useSignedInAction } from '@/lib/use-signed-in-action';
 import { createSavedSearch, getSavedSearchConfig } from '@/api/saved-searches';
 import { CircleAlert, CircleCheck, Search } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
@@ -13,8 +13,7 @@ import { Label } from '@/components/shadcn/label';
 import { ICON_STROKE } from '@/lib/utils';
 
 export default function SaveSearchButton() {
-  const { user } = useAuth();
-  const router = useRouter();
+  const signedIn = useSignedInAction();
   const nameId = useId();
   const searchParams = useSearchParams();
   const [open, setOpen] = useState(false);
@@ -29,8 +28,7 @@ export default function SaveSearchButton() {
   // Only real filters count: `page`, `ordering` and a bare `price_currency` select nothing.
   if (countActiveFilters((k) => searchParams.get(k)) === 0) return null;
 
-  const handleOpen = () => {
-    if (!user) { router.push('/login'); return; }
+  const openForm = () => {
     // Auto-suggest name from active filters
     const make = searchParams.get('make') ?? '';
     const model = searchParams.get('model') ?? '';
@@ -67,7 +65,7 @@ export default function SaveSearchButton() {
 
   return (
     <>
-      <Button type="button" variant="outline" onClick={handleOpen} className="border-primary text-primary hover:bg-primary/5 hover:text-primary">
+      <Button type="button" variant="outline" onClick={() => signedIn(openForm)} className="border-primary text-primary hover:bg-primary/5 hover:text-primary">
         <Search strokeWidth={ICON_STROKE} aria-hidden="true" />
         Зберегти пошук
       </Button>

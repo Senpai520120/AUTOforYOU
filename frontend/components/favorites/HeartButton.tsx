@@ -1,7 +1,7 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '@/lib/auth-context';
-import { useRouter } from 'next/navigation';
+import { useSignedInAction } from '@/lib/use-signed-in-action';
 import { getErrorMessage } from '@/lib/errors';
 import { getFavoriteStatus, addFavorite, removeFavorite } from '@/api/favorites';
 import { Heart } from 'lucide-react';
@@ -15,7 +15,8 @@ interface Props {
 
 export default function HeartButton({ listingType, listingId, size = 'md' }: Props) {
   const { user } = useAuth();
-  const router = useRouter();
+  const signedIn = useSignedInAction();
+  const touchedKey = useRef(''); // the heart was clicked: a late status answer must not overwrite the result
   // Статус привʼязаний до (тип, id): при зміні оголошення або виході з акаунта
   // старе значення не показується (isFav = false), без setState в ефекті.
   const key = `${listingType}:${listingId}`;
@@ -29,18 +30,16 @@ export default function HeartButton({ listingType, listingId, size = 'md' }: Pro
     if (!user) return;
     let cancelled = false;
     getFavoriteStatus(listingType, listingId)
-      .then(d => { if (!cancelled) setFav({ key, value: d.is_favorite }); })
+      .then(d => { if (!cancelled && touchedKey.current !== key) setFav({ key, value: d.is_favorite }); })
       .catch(() => {
         // Початковий статус не критичний: сердечко лишається незаповненим, дія покаже помилку.
       });
     return () => { cancelled = true; };
   }, [user, listingType, listingId, key]);
 
-  const toggle = async (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (!user) { router.push('/login'); return; }
+  const toggle = async () => {
     if (loading) return;
+    touchedKey.current = key;
     setLoading(true);
     setError(null);
     try {
@@ -63,7 +62,11 @@ export default function HeartButton({ listingType, listingId, size = 'md' }: Pro
   return (
     <span className="relative inline-flex">
     <button
-      onClick={toggle}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        signedIn(toggle);
+      }}
       aria-label={isFav ? 'Прибрати з обраного' : 'Додати в обране'}
       disabled={loading}
       aria-pressed={isFav}
