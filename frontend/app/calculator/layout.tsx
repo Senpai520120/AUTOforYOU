@@ -1,4 +1,7 @@
 import type { Metadata } from 'next';
+import { preload } from 'react-dom';
+import { CALC_OPTIONS_PATH } from '@/api/pricing';
+import { API_URL } from '@/lib/config';
 import { buildMetadata } from '@/lib/seo';
 import { breadcrumbLd } from '@/lib/jsonld';
 import { CALCULATOR_LABEL, HOME_LABEL } from '@/lib/labels';
@@ -14,6 +17,9 @@ export const metadata: Metadata = buildMetadata({
 });
 
 export default function CalculatorLayout({ children }: { children: React.ReactNode }) {
+  // The form is built in the browser from these options: load them together with the HTML, not after hydration (F7).
+  // The browser reuses the response only if the credentials mode is the same as in api/client.
+  preload(`${API_URL}${CALC_OPTIONS_PATH}`, { as: 'fetch', crossOrigin: 'use-credentials' });
   return (
     <>
       <JsonLd data={breadcrumbLd([{ name: HOME_LABEL, path: '/' }, { name: CALCULATOR_LABEL, path: '/calculator' }])} />

@@ -67,6 +67,23 @@ test.describe('Калькулятор: дата ставок і «що не вх
 });
 
 test.describe('Калькулятор: довідники з API', () => {
+  test('F7: довідники вантажаться разом з HTML, до JS, і лише один раз', async ({ page, calculatorPage }) => {
+    let calls = 0;
+    page.on('request', (r) => { if (isRates(new URL(r.url()))) calls += 1; });
+    let releaseJs = () => {};
+    const jsHeld = new Promise<void>((resolve) => { releaseJs = resolve; });
+    await page.route('**/_next/static/**/*.js*', async (route) => { await jsHeld; await route.continue(); });
+
+    const options = page.waitForResponse((r) => isRates(new URL(r.url())));
+    await page.goto('/calculator', { waitUntil: 'commit' });
+    expect((await options).status()).toBe(200);
+    await expect(calculatorPage.submitButton).toHaveCount(0); // no JS yet, so no form
+
+    releaseJs();
+    await expect(calculatorPage.submitButton).toBeVisible();
+    expect(calls).toBe(1);
+  });
+
   test('сид-тарифи неперевірені — банер на формі й у результаті', async ({ page, calculatorPage }) => {
     await calculatorPage.goto();
     await expect(page.getByText(DEMO_TITLE)).toHaveCount(1);
