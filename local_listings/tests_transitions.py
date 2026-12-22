@@ -149,6 +149,12 @@ class ParallelStatusChangeTests(APITestCase):
             (self.listing.status, self.listing.sold_channel, self.listing.sold_at), (S.SOLD, SoldChannel.ON_SITE, sold_at),
         )
 
+    def test_withdrawn_approval_is_not_published(self):
+        LocalListing.objects.filter(pk=self.listing.pk).update(status=S.HIDDEN)
+        with self.assertRaisesMessage(ListingActionError, transitions.STATUS_CHANGED_TEXT):
+            self.save_after({"status": S.ACTIVE}, moderated_at=None)
+        self.assertEqual(self.listing.status, S.HIDDEN)
+
     def test_edit_keeps_a_parallel_renewal(self):
         expires_at = timezone.now() + timedelta(days=90)
         self.save_after({"mileage_km": 1}, expires_at=expires_at)

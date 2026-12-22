@@ -127,19 +127,21 @@ def save_owner_edit(listing: LocalListing, data: dict, save) -> LocalListing:
     """Saves the resolved edit with ``save(listing, data)`` and does what the status change requires.
 
     ``save`` writes the whole row, so the ad is read again under a lock: a parallel block, approval, renewal or deal
-    must not be overwritten by the values this request has read before.
+    must not be overwritten by the values this request has read before. The edit view already locks the row before
+    reading it (10.26); this is the second line of defence, for callers that do not.
     """
     from deals.models import CancelReason
     from deals.services import cancel_open_deals
 
-    before, to_sold = listing.status, data.get('status') == Status.SOLD
+    before, approved_at = listing.status, listing.moderated_at
+    to_sold = data.get('status') == Status.SOLD
     with transaction.atomic():
         listing.refresh_from_db(from_queryset=LocalListing.objects.select_for_update())
         already_sold = listing.status == Status.SOLD
         if to_sold and already_sold:
             # Race with confirm_deal: the ad sold meanwhile keeps its channel and date.
             data = {k: v for k, v in data.items() if k not in ('sold_channel', 'sold_at')}
-        elif listing.status != before:
+        elif (listing.status, listing.moderated_at) != (before, approved_at):
             raise ListingActionError(STATUS_CHANGED_TEXT)
         listing = save(listing, data)
         if to_sold and not already_sold:
