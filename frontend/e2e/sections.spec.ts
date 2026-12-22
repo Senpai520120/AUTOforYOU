@@ -15,7 +15,6 @@ const NO_LINK_ON_PURPOSE: Record<string, string> = {
   '/verify-email': 'opened from the confirmation email',
   '/password-reset/confirm': 'opened from the password reset email',
   '/unsubscribe/[token]': 'opened from any notification email',
-  '/me/shipments': 'module is off; the cabinet tile is 13.14',
 };
 
 function sources(dir: string): string[] {
@@ -96,6 +95,26 @@ test.describe('13.11: умови показу розділів', () => {
     expect(isSectionVisible('/dealers/apply', on)).toBe(true);
     expect(isSectionVisible('/dealers/apply', { ...on, user: { role: 'dealer', is_verified_dealer: false } })).toBe(true);
     expect(isSectionVisible('/dealers/apply', { ...on, user: { role: 'dealer', is_verified_dealer: true } })).toBe(false);
+  });
+
+  test('13.14: оптові лоти — за прапорцем, лише перевіреному дилеру й адміну', () => {
+    const on = withFlags({ b2b_enabled: true });
+    const seenBy = (c: SectionContext, user: SectionContext['user']) => isSectionVisible('/b2b', { ...c, user });
+    const dealer = { role: 'dealer', is_verified_dealer: true } as const;
+    expect(seenBy(on, dealer)).toBe(true);
+    expect(seenBy(on, { role: 'admin', is_admin_role: true })).toBe(true);
+    expect(seenBy(on, { role: 'dealer', is_verified_dealer: false })).toBe(false);
+    expect(seenBy(on, { role: 'buyer' })).toBe(false);
+    expect(seenBy(on, null)).toBe(false);
+    expect(seenBy(closed, dealer)).toBe(false);
+  });
+
+  test('13.14: контейнери — за прапорцем; обране — коли є що зберігати', () => {
+    expect(isSectionVisible('/me/shipments', closed)).toBe(false);
+    expect(isSectionVisible('/me/shipments', withFlags({ shipments_enabled: true }))).toBe(true);
+    expect(isSectionVisible('/me/favorites', withFlags({ c2c_enabled: true }))).toBe(false);
+    expect(isSectionVisible('/me/favorites', withFlags({ c2c_enabled: true, c2c_public_posting_enabled: true }))).toBe(true);
+    expect(isSectionVisible('/me/favorites', withFlags({ lots_enabled: true }))).toBe(true);
   });
 
   test('заявки бачать лише брокер і адмін', () => {

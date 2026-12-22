@@ -8,7 +8,7 @@ import type { SiteSettings, User } from '@/lib/types';
 export interface SectionFlags {
   /** Local catalog is visible. */
   c2c: boolean;
-  /** Full C2C mode: chat, deals, saved searches, own listings. The API answers 404 to them otherwise. */
+  /** Full C2C mode. Otherwise the API closes chat, deals and saved searches; own listings are only hidden. */
   social: boolean;
   payments: boolean;
   lots: boolean;
@@ -45,6 +45,11 @@ const RULES: Record<string, (c: SectionContext) => boolean> = {
   // A verified dealer has nothing to apply for.
   '/dealers/apply': c => c.flags.dealers && c.user?.is_verified_dealer !== true,
   '/broker/leads': c => c.user?.role === 'broker' || c.user?.is_admin_role === true,
+  // Same audience as the page and IsVerifiedDealerOrAdmin on the API.
+  '/b2b': c => c.flags.b2b && (c.user?.is_verified_dealer === true || c.user?.is_admin_role === true),
+  '/me/shipments': c => c.flags.shipments,
+  // In the seeding mode the API leaves local listings out of favourites, so without lots the list stays empty.
+  '/me/favorites': c => c.flags.lots || c.flags.social,
   '/me/messages': c => c.flags.social,
   '/me/saved-searches': c => c.flags.social,
   '/me/local-listings': c => c.flags.social,

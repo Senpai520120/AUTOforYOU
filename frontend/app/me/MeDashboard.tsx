@@ -7,10 +7,11 @@ import { formatDeletionDate } from '@/lib/deletion';
 import LoadingState from '@/components/ui/LoadingState';
 import { visibleLinks, type SiteSections } from '@/lib/sections';
 import {
-  Bell, Calculator, ClipboardList, FolderOpen, Handshake, Heart, Inbox, Lock,
-  MessageSquare, Receipt, Search, Send, User, Wrench, type LucideIcon,
+  BadgeCheck, Bell, Calculator, ClipboardList, FolderOpen, Handshake, Heart, Inbox, Lock,
+  MessageSquare, Package, Receipt, Search, Send, Ship, User, Wrench, type LucideIcon,
 } from 'lucide-react';
 import { ICON_STROKE } from '@/lib/utils';
+import { DEALER_APPLY_LABEL } from '@/lib/labels';
 
 type MenuItem = { href: string; icon: LucideIcon; title: string; desc: string };
 type Section = { title: string; items: MenuItem[] };
@@ -85,6 +86,8 @@ export default function MeDashboard({ sections }: { sections: SiteSections }) {
         { href: '/me/saved-searches', icon: Search, title: 'Збережені пошуки', desc: 'Сповіщення про нові авто' },
         { href: '/me/calculations', icon: Calculator, title: 'Мої розрахунки', desc: 'Історія калькуляцій' },
         { href: '/me/leads', icon: Inbox, title: 'Мої заявки', desc: 'Заявки брокеру та їх статус' },
+        { href: '/me/shipments', icon: Ship, title: 'Мої контейнери', desc: 'Де зараз ваше авто' },
+        { href: '/b2b', icon: Package, title: 'Оптові лоти', desc: 'Для перевірених дилерів' },
         { href: '/me/messages', icon: MessageSquare, title: 'Повідомлення', desc: 'Переписка по оголошеннях' },
       ],
     },
@@ -100,6 +103,7 @@ export default function MeDashboard({ sections }: { sections: SiteSections }) {
     {
       title: 'Акаунт',
       items: [
+        { href: '/dealers/apply', icon: BadgeCheck, title: DEALER_APPLY_LABEL, desc: 'Заявка на статус перевіреного дилера' },
         { href: '/me/profile', icon: User, title: 'Профіль', desc: 'Ім\'я, прізвище, телефон' },
         { href: '/me/notifications', icon: Bell, title: 'Сповіщення', desc: 'Сповіщення про оголошення та повідомлення' },
         { href: '/me/telegram', icon: Send, title: 'Прив\'язати Telegram', desc: 'Отримуйте сповіщення у Telegram' },
