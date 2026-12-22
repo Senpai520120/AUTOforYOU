@@ -3,7 +3,7 @@
 from datetime import timedelta
 from unittest import mock
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
@@ -82,6 +82,30 @@ class OwnerTransitionTableTests(TestCase):
         self.assertEqual(self.refusal(listing, data), "Продане оголошення не можна редагувати.")
         self.assertIsNone(self.refusal(listing, data, by_moderator=True))
 
+    def test_unapproved_hidden_ad_cannot_be_sold(self):
+        listing = listing_in(self.owner, S.HIDDEN, moderated_at=None)
+        self.assertEqual(self.refusal(listing, {"status": S.SOLD}), "Оголошення не пройшло модерацію.")
+
+
+class ResolveOwnerEditTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = make_user()
+
+    def test_hiding_an_unapproved_ad_drops_the_approval_mark(self):
+        for status in (S.PENDING, S.REJECTED):
+            with self.subTest(status=status):
+                data = transitions.resolve_owner_edit(
+                    listing_in(self.owner, status), {"status": S.HIDDEN}, by_moderator=False,
+                )
+                self.assertEqual(data, {"status": S.HIDDEN, "moderated_at": None})
+
+    @override_settings(LOCAL_LISTING_MIN_PHOTOS=1)
+    def test_rejected_ad_without_photos_is_refused_under_images(self):
+        with self.assertRaises(ListingActionError) as ctx:
+            transitions.resolve_owner_edit(listing_in(self.owner, S.REJECTED), {"mileage_km": 1}, by_moderator=False)
+        self.assertEqual((ctx.exception.field, ctx.exception.status_code), ("images", 400))
+
 
 class ParallelStatusChangeTests(APITestCase):
     """The ad changes in the database after the request has read it and before it saves the edit."""
@@ -118,7 +142,9 @@ class ParallelStatusChangeTests(APITestCase):
 
     def test_ad_sold_through_a_deal_meanwhile_keeps_its_channel_and_date(self):
         sold_at = timezone.now() - timedelta(minutes=1)
-        self.save_after({"status": S.SOLD}, status=S.SOLD, sold_channel=SoldChannel.ON_SITE, sold_at=sold_at)
+        with mock.patch("deals.services.cancel_open_deals") as cancel:
+            self.save_after({"status": S.SOLD}, status=S.SOLD, sold_channel=SoldChannel.ON_SITE, sold_at=sold_at)
+        cancel.assert_not_called()
         self.assertEqual(
             (self.listing.status, self.listing.sold_channel, self.listing.sold_at), (S.SOLD, SoldChannel.ON_SITE, sold_at),
         )
