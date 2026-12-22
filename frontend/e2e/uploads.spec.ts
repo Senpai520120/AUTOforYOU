@@ -8,6 +8,7 @@
  */
 import fs from 'fs';
 import path from 'path';
+import type { APIRequestContext, Page } from '@playwright/test';
 import { test, expect, storageStatePath } from './fixtures';
 import { expectNoRequest } from './helpers/network';
 
@@ -83,6 +84,78 @@ test.describe('Фото оголошення: продавець', () => {
     expect(file.headers()['x-content-type-options']).toBe('nosniff');
     expect(file.headers()['content-type']).toBe('image/jpeg');
     expect((await file.body()).includes(EXIF_MARKER)).toBe(false);
+  });
+
+  test.describe('F4: видалення фото можна скасувати', () => {
+    const isDelete = (r: { url(): string; method(): string }) => r.method() === 'DELETE' && r.url().includes('/images/');
+    const undo = (page: Page) => page.getByRole('button', { name: 'Повернути' });
+    const ids = async (api: (r: 'seller') => Promise<APIRequestContext>) => {
+      const res = await (await api('seller')).get(`/api/v1/local/listings/${listingId}/`);
+      return ((await res.json()).images as Img[]).map((i) => i.id);
+    };
+
+    /** Opens the edit page with one more photo than the seed has and deletes that photo. */
+    async function openAndDelete(page: Page, api: (r: 'seller') => Promise<APIRequestContext>) {
+      const res = await (await api('seller')).post(`/api/v1/local/listings/${listingId}/images/`, {
+        multipart: { images: { name: 'a.jpg', mimeType: 'image/jpeg', buffer: fs.readFileSync(GPS_PHOTO) } },
+      });
+      expect(res.status()).toBe(201);
+      const total = initialIds.length + 1;
+      await page.goto(`/local/${listingId}/edit`);
+      await expect(page.getByText(counter(total))).toBeVisible();
+      await page.getByRole('button', { name: `Видалити фото ${total}` }).click();
+      await expect(page.getByText(counter(total - 1))).toBeVisible();
+      await expect(undo(page)).toBeFocused();
+      return total;
+    }
+
+    test('«Повернути» — фото на місці, запиту на видалення немає', async ({ page, api }) => {
+      await page.clock.install();
+      let deleted = 0;
+      page.on('request', (r) => { if (isDelete(r)) deleted++; });
+      const total = await openAndDelete(page, api);
+      await undo(page).click();
+      await expect(page.getByText(counter(total))).toBeVisible();
+      await expect(undo(page)).toBeHidden();
+      await page.clock.runFor(30_000);
+      expect(deleted).toBe(0);
+      expect(await ids(api)).toHaveLength(total);
+    });
+
+    test('без «Повернути» фото видаляється за 10 секунд', async ({ page, api }) => {
+      await page.clock.install();
+      const total = await openAndDelete(page, api);
+      const sent = page.waitForResponse((r) => isDelete(r.request()));
+      await page.clock.runFor(11_000);
+      expect((await sent).status()).toBe(204);
+      await expect(undo(page)).toBeHidden();
+      expect(await ids(api)).toHaveLength(total - 1);
+    });
+
+    test('закрита сторінка підтверджує видалення', async ({ page, api }) => {
+      const total = await openAndDelete(page, api);
+      await page.goto('/about');
+      await expect.poll(async () => (await ids(api)).length).toBe(total - 1);
+    });
+
+    test('відмова сервера: фото повертається з причиною', async ({ page, api }) => {
+      await page.clock.install();
+      await page.route('**/images/*/', (route) => (isDelete(route.request())
+        ? route.fulfill({ status: 400, json: { detail: 'Не можна видалити: причина.' } }) : route.continue()));
+      const total = await openAndDelete(page, api);
+      await page.clock.runFor(11_000);
+      await expect(page.getByText('Не можна видалити: причина.')).toBeVisible();
+      await expect(page.getByText(counter(total))).toBeVisible();
+    });
+
+    test('останнє фото не видаляється: причина одразу, без запиту', async ({ page }) => {
+      expect(initialIds, 'сид: одне фото').toHaveLength(1);
+      await page.goto(`/local/${listingId}/edit`);
+      await page.getByRole('button', { name: 'Видалити фото 1' }).click();
+      await expect(page.getByText('Не можна видалити: потрібно щонайменше 1 фото.')).toBeVisible();
+      await expect(page.getByText(counter(1))).toBeVisible();
+      await expect(undo(page)).toBeHidden();
+    });
   });
 
   test('HTML під виглядом .jpg і файл понад ліміт — помилка, фото не додається', async ({ page }) => {
