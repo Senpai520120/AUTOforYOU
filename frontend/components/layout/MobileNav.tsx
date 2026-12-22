@@ -15,6 +15,13 @@ export interface NavLink {
   className?: string;
 }
 
+/** Account pages whose header icons are hidden on narrow screens. */
+export interface AccountLink {
+  href: string;
+  label: string;
+  unread: number;
+}
+
 interface NavUser {
   role?: string;
   is_admin_role?: boolean;
@@ -38,17 +45,19 @@ export function getNavLinks(user: NavUser | null, c2c: Pick<C2CFlags, 'enabled'>
 interface Props {
   links: NavLink[];
   loggedIn: boolean;
+  accountLinks: AccountLink[];
   onLogout: () => void;
 }
 
 /** Бургер-меню для екранів < md: кнопка + панель під шапкою (шапка має бути `relative`). */
-export default function MobileNav({ links, loggedIn, onLogout }: Props) {
+export default function MobileNav({ links, loggedIn, accountLinks, onLogout }: Props) {
   const pathname = usePathname();
   const panelId = useId();
   // Відкрито «на цьому маршруті»: зміна pathname закриває меню без setState в ефекті.
   const [openPath, setOpenPath] = useState<string | null>(null);
   const open = openPath === pathname;
   const close = () => setOpenPath(null);
+  const hasUnread = loggedIn && accountLinks.some(l => l.unread > 0);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -68,15 +77,16 @@ export default function MobileNav({ links, loggedIn, onLogout }: Props) {
         type="button"
         variant="ghost"
         size="icon"
-        aria-label="Меню"
+        aria-label={hasUnread ? 'Меню, є непрочитані' : 'Меню'}
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpenPath(open ? null : pathname)}
-        className="md:hidden shrink-0 text-header-foreground hover:bg-header-foreground/10 hover:text-header-foreground focus-visible:ring-header-foreground"
+        className="relative md:hidden shrink-0 text-header-foreground hover:bg-header-foreground/10 hover:text-header-foreground focus-visible:ring-header-foreground"
       >
         {open
           ? <X className="size-6" strokeWidth={ICON_STROKE} aria-hidden="true" />
           : <Menu className="size-6" strokeWidth={ICON_STROKE} aria-hidden="true" />}
+        {hasUnread && <span data-testid="menu-unread-dot" aria-hidden="true" className="absolute right-1.5 top-1.5 size-2.5 rounded-full bg-destructive sm:hidden" />}
       </Button>
       <div
         id={panelId}
@@ -97,6 +107,14 @@ export default function MobileNav({ links, loggedIn, onLogout }: Props) {
             {loggedIn ? (
               <>
                 <Link href="/me" onClick={close} aria-current={isCurrent('/me') ? 'page' : undefined} className={item}>Кабінет</Link>
+                {accountLinks.map(l => (
+                  <Link key={l.href} href={l.href} onClick={close} aria-current={isCurrent(l.href) ? 'page' : undefined} className={`${item} justify-between sm:hidden`}>
+                    {l.label}
+                    {l.unread > 0 && (
+                      <span className="rounded-full bg-destructive px-2 text-xs text-destructive-foreground">{l.unread > 9 ? '9+' : l.unread}</span>
+                    )}
+                  </Link>
+                ))}
                 <button type="button" onClick={() => { close(); onLogout(); }} className={`${item} text-left`}>Вийти</button>
               </>
             ) : (
