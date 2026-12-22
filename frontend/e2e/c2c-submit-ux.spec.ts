@@ -40,6 +40,15 @@ test.describe('Пояснення на вході при next=/local/new', () =>
 
 const TERM = 'Орієнтовний строк модерації — до 24 год.';
 
+test('13.9: з головної на /sell, строк модерації з налаштувань, кнопка веде на форму', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('main').getByRole('link', { name: /^Продати авто/ }).click();
+  await expect(page).toHaveURL(/\/sell$/);
+  await expect(page.getByTestId('sell-steps')).toContainText(TERM);
+  await expect(page.getByTestId('sell-cta')).toHaveAttribute('href', '/local/new');
+  expect(await (await page.request.get('/sitemap.xml')).text()).toContain('/sell<');
+});
+
 async function openForm(page: Page) {
   await page.goto('/local/new');
   await expect(page.getByLabel('Марка')).toBeVisible();

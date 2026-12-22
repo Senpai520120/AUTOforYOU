@@ -91,6 +91,14 @@ test.describe('Раздел выключен (C2C off)', () => {
     });
   }
 
+  test('13.9: /sell не веде на закриту форму', async ({ page }) => {
+    await page.goto('/sell');
+    await expect(page.getByText('Подача оголошень скоро відкриється')).toBeVisible();
+    await expect(page.locator('main a[href="/local/new"]')).toHaveCount(0);
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, follow');
+    expect(await (await page.request.get('/sitemap.xml')).text()).not.toContain('/sell<');
+  });
+
   test('sitemap без /ua и /local/, robots закрывает /ua', async ({ request }) => {
     const sitemap = await (await request.get('/sitemap.xml')).text();
     expect(sitemap).not.toContain('/ua');

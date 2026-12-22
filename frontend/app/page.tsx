@@ -199,7 +199,7 @@ export default async function Home() {
             </Link>
           ) : null}
           {c2c.enabled && c2c.postingEnabled && (
-            <Link href="/local/new" className={DIRECTION_LINK}>
+            <Link href="/sell" className={DIRECTION_LINK}>
               <DirectionTitle icon={PenLine}>Продати авто</DirectionTitle>
               <p className="text-sm text-muted-foreground">
                 Оголошення в каталозі України: фото, ціна, місто. Публікація після модерації.
