@@ -218,6 +218,7 @@
 - [ ] `DEMO_SEED_ALLOWED` — **на проде не задавать** (или `false`): разрешает `seed_demo_listings` (10 тестовых объявлений `[DEMO]`). *Проверка:* команда на проде падает с `CommandError`; если демо уже попали на сайт — `python manage.py seed_demo_listings --photos-dir /tmp --clear` (только с флагом на время запуска).
 - [ ] `E2E_SEED_ALLOWED` — **на проде не задавать** (или `false`) (задача 0.4). *Проверка:* `docker compose exec backend python manage.py e2e_seed` на проде падает с `CommandError`. `E2E_PASSWORD` на проде не нужен.
 - [ ] `E2E_RELAX_THROTTLES` — **на проде не задавать** (или `false`) (задача 9.58): один флаг ослабляет лимиты DRF только для e2e-стека (работает лишь при `E2E_SEED_ALLOWED=true`). `launch_check` сообщает об ошибке, если он включён. *Проверка:* `grep E2E_RELAX_THROTTLES .env` на сервере ничего не показывает или показывает `false`; `python manage.py launch_check` без этой ошибки.
+- [ ] `E2E_DEV_DIR` — **на проде не задавать**: только для локального `scripts/e2e-run.sh` из git worktree (папка основного checkout с dev-стеком). *Проверка:* `grep E2E_DEV_DIR .env` на сервере ничего не показывает.
 
 ### 2.2. База данных, кэш, очереди
 
