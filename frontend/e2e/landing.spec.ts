@@ -51,6 +51,10 @@ test.describe('Сторінка моделі', () => {
     expect(digits(await page.getByTestId('landing-total-uah').textContent()))
       .toBe(Math.round(Number(api.calculation.total_uah)));
     await expect(page.getByTestId('landing-estimate')).toHaveText('Орієнтовний розрахунок');
+    // 13.5: the note next to the totals is the admin text.
+    const rates = await (await request.get('/api/v1/pricing/rates/')).json();
+    expect(api.calculation.is_demo).toBe(true);
+    await expect(page.getByTestId('landing-demo')).toHaveText(rates.demo_banner.text);
     const [y, m, d] = (api.calculation.rates_valid_from as string).split('-');
     await expect(page.getByTestId('landing-rates-date')).toContainText(`${d}.${m}.${y}`);
     await expect(page.getByTestId('landing-term')).toContainText('[E2E] 2-3 місяці');
