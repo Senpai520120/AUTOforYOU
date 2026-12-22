@@ -6,6 +6,7 @@ import { Badge } from '@/components/shadcn/badge';
 import { Card, CardContent } from '@/components/shadcn/card';
 import { Clock, Info, TriangleAlert } from 'lucide-react';
 import { ICON_STROKE } from '@/lib/utils';
+import { DEMO_NOTE_FALLBACK } from '@/lib/site-config';
 
 const PENDING = 'уточнюється менеджером';
 
@@ -42,10 +43,12 @@ interface Props {
   calculation: LandingCalculation;
   termText: string;
   includedText: string;
+  /** Admin text for unverified tariffs; the calculation itself says whether it applies (is_demo). */
+  demoNote: string | null;
 }
 
 /** Лише відображення: усі суми та ставки прийшли з API, фронт нічого не рахує. */
-export default function LandingCalc({ calculation: c, termText, includedText }: Props) {
+export default function LandingCalc({ calculation: c, termText, includedText, demoNote }: Props) {
   const b = c.breakdown;
   const r = c.applied_rates;
   return (
@@ -70,7 +73,7 @@ export default function LandingCalc({ calculation: c, termText, includedText }: 
       {c.is_demo && (
         <p data-testid="landing-demo" className="mt-3 flex items-start gap-2 text-sm text-foreground bg-warning/15 border border-warning rounded-md p-2">
           <TriangleAlert className="size-4 mt-0.5 shrink-0" strokeWidth={ICON_STROKE} aria-hidden="true" />
-          Розрахунок виконано на тестових тарифах: цифри не остаточні.
+          {demoNote ?? DEMO_NOTE_FALLBACK}
         </p>
       )}
 
