@@ -35,6 +35,83 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/auth/email-change/cancel/:
+    post:
+      operationId: v1_auth_email_change_cancel_create
+      description: 'A link from a letter. POST only: mail scanners open links with
+        GET.'
+      summary: Cancel the email change from the old address
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailChangeTokenRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+        '400':
+          description: No response body
+        '429':
+          description: No response body
+  /api/v1/auth/email-change/confirm/:
+    post:
+      operationId: v1_auth_email_change_confirm_create
+      description: 'A link from a letter. POST only: mail scanners open links with
+        GET.'
+      summary: Confirm the new email
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailChangeTokenRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+        '400':
+          description: No response body
+        '429':
+          description: No response body
+        '503':
+          description: No response body
+  /api/v1/auth/email-change/undo/:
+    post:
+      operationId: v1_auth_email_change_undo_create
+      description: 'A link from a letter. POST only: mail scanners open links with
+        GET.'
+      summary: Undo the email change from the previous address
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailChangeTokenRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+        '400':
+          description: No response body
+        '429':
+          description: No response body
   /api/v1/auth/me/calculations/:
     get:
       operationId: v1_auth_me_calculations_list
@@ -58,6 +135,58 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedCalculationList'
           description: ''
+  /api/v1/auth/me/email/:
+    get:
+      operationId: v1_auth_me_email_retrieve
+      summary: Pending email change
+      tags:
+      - auth
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+        '401':
+          description: No response body
+    post:
+      operationId: v1_auth_me_email_create
+      summary: Request an email change (double confirmation)
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailChangeRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+        '400':
+          description: No response body
+        '401':
+          description: No response body
+        '429':
+          description: No response body
+        '503':
+          description: No response body
+    delete:
+      operationId: v1_auth_me_email_destroy
+      summary: Drop my pending email change
+      tags:
+      - auth
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+        '401':
+          description: No response body
   /api/v1/auth/me/export/:
     get:
       operationId: v1_auth_me_export_retrieve
@@ -79,6 +208,60 @@ paths:
         '401':
           description: No response body
         '429':
+          description: No response body
+  /api/v1/auth/me/sessions/:
+    get:
+      operationId: v1_auth_me_sessions_retrieve
+      summary: My signed-in devices
+      tags:
+      - auth
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+        '401':
+          description: No response body
+  /api/v1/auth/me/sessions/{id}/:
+    delete:
+      operationId: v1_auth_me_sessions_destroy
+      summary: End one of my sessions
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - auth
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+        '401':
+          description: No response body
+        '404':
+          description: No response body
+  /api/v1/auth/me/sessions/end-others/:
+    post:
+      operationId: v1_auth_me_sessions_end_others_create
+      description: Needs the refresh token of this session too (cookie, or `refresh`
+        in the body).
+      summary: End all my other sessions
+      tags:
+      - auth
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+        '401':
+          description: No response body
+        '403':
           description: No response body
   /api/v1/auth/me/shipments/:
     get:
@@ -649,12 +832,6 @@ paths:
         description: A page number within the paginated result set.
         schema:
           type: integer
-      - name: search
-        required: false
-        in: query
-        description: A search term.
-        schema:
-          type: string
       tags:
       - b2b
       security:
@@ -916,6 +1093,35 @@ paths:
           description: Не broker и не admin
         '429':
           description: Лимит выгрузок
+  /api/v1/content/articles/{slug}/:
+    get:
+      operationId: v1_content_articles_retrieve
+      description: GET /api/v1/content/articles/<slug>/ - published explainer page,
+        otherwise 404.
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/v1/content/cases/:
+    get:
+      operationId: v1_content_cases_retrieve
+      description: GET /api/v1/content/cases/ - published «plan versus fact» cases.
+      tags:
+      - v1
+      security:
+      - {}
+      responses:
+        '200':
+          description: No response body
   /api/v1/content/faq/:
     get:
       operationId: v1_content_faq_retrieve
@@ -932,6 +1138,17 @@ paths:
       operationId: v1_content_how_it_works_retrieve
       description: GET /api/v1/content/how-it-works/ - активні етапи й FAQ; published=false,
         якщо етапів немає.
+      tags:
+      - v1
+      security:
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/v1/content/prices/:
+    get:
+      operationId: v1_content_prices_retrieve
+      description: GET /api/v1/content/prices/ - active rows of the open price list.
       tags:
       - v1
       security:
@@ -1134,12 +1351,47 @@ paths:
       responses:
         '200':
           description: No response body
+  /api/v1/feedback/:
+    post:
+      operationId: v1_feedback_create
+      description: 'Гість або вошедший. Порядок: throttle, honeypot (заповнений: тихий
+        204 без запису), капча (400 captcha_failed), поля. Відповідь без даних; прочитати
+        звернення через API не можна.'
+      summary: Форма зворотного зв'язку
+      tags:
+      - feedback
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContactMessageCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ContactMessageCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ContactMessageCreateRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '204':
+          description: No response body
+        '400':
+          description: Ошибка полей или captcha_failed
+        '429':
+          description: Лимит обращений
+        '503':
+          description: Кэш недоступен, капчу не проверить
   /api/v1/landings/:
     get:
       operationId: landings_list
       description: 'Только страницы, у которых расчёт получается при активных ставках.
-        Поля: slug, make, model, total_usd, total_uah, updated_at. Ничего не пишет
-        в БД.'
+        Поля: slug, make, model, total_usd, total_uah, is_estimate, is_demo, rates_valid_from,
+        is_home_example, updated_at; `intro` - вступный текст хаба из админки. Ничего
+        не пишет в БД.'
       summary: Опубликованные страницы моделей
       tags:
       - landings
@@ -1174,6 +1426,42 @@ paths:
           description: No response body
         '404':
           description: Нет страницы или расчёта
+  /api/v1/landings/selections/:
+    get:
+      operationId: landings_selections_list
+      description: Только опубликованные подборки, где сейчас достаточно моделей с
+        расчётом.
+      summary: Подборки моделей (бюджет, электро)
+      tags:
+      - landings
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LandingSelectionListResponse'
+          description: ''
+  /api/v1/landings/selections/{slug}/:
+    get:
+      operationId: landings_selections_detail
+      summary: Подборка с моделями
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - landings
+      security:
+      - {}
+      responses:
+        '200':
+          description: No response body
+        '404':
+          description: Нет подборки или мало моделей
   /api/v1/leads/:
     post:
       operationId: v1_leads_create
@@ -1230,6 +1518,25 @@ paths:
           description: Лимит заявок
         '503':
           description: Партнер не налаштований
+  /api/v1/leads/email-options/:
+    get:
+      operationId: v1_leads_email_options_retrieve
+      description: 'email_available: пошта налаштована. marketing_consent_text порожній:
+        прапорця розсилки немає.'
+      summary: 'Що показувати у формах: лист і згода на розсилку'
+      tags:
+      - leads
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmailOptions'
+          description: ''
   /api/v1/leads/mine/:
     get:
       operationId: v1_leads_mine_list
@@ -1253,6 +1560,42 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedLeadMineList'
           description: ''
+  /api/v1/leads/send-calculation/:
+    post:
+      operationId: v1_leads_send_calculation_create
+      description: Гість або вошедший. Шаблон листа фіксований, від клієнта лише адреса.
+        Розрахунок гостя потребує calculation_token, чужий розрахунок - 404. Капча
+        та ліміти за IP і за адресою.
+      summary: Надіслати собі розрахунок
+      tags:
+      - leads
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendCalculationRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SendCalculationRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SendCalculationRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '204':
+          description: No response body
+        '400':
+          description: Ошибка полей или captcha_failed
+        '404':
+          description: Розрахунок не знайдено
+        '429':
+          description: Лимит писем
+        '503':
+          description: Пошта не налаштована
   /api/v1/listings/:
     get:
       operationId: v1_listings_list
@@ -1270,15 +1613,35 @@ paths:
           type: string
         description: USD | UAH | EUR
       - in: query
+        name: damage
+        schema:
+          type: string
+        description: Повреждение (часть текста)
+      - in: query
         name: fuel_type
         schema:
           type: string
         description: petrol | diesel | electric | hybrid
       - in: query
+        name: make
+        schema:
+          type: string
+        description: Марка (без учёта регистра)
+      - in: query
         name: max_price
         schema:
           type: number
         description: Максимальная цена
+      - in: query
+        name: min_price
+        schema:
+          type: number
+        description: Минимальная цена
+      - in: query
+        name: model
+        schema:
+          type: string
+        description: Модель (часть названия)
       - name: ordering
         required: false
         in: query
@@ -1297,10 +1660,25 @@ paths:
           type: string
         description: Поиск по марке, модели, VIN
       - in: query
+        name: source_auction
+        schema:
+          type: string
+        description: copart | iaai | other
+      - in: query
         name: status
         schema:
           type: string
         description: in_transit | in_stock | sold
+      - in: query
+        name: year_max
+        schema:
+          type: integer
+        description: Год выпуска до
+      - in: query
+        name: year_min
+        schema:
+          type: integer
+        description: Год выпуска от
       tags:
       - listings
       security:
@@ -1427,6 +1805,13 @@ paths:
       summary: Каталог Україна — список активних оголошень
       parameters:
       - in: query
+        name: accident
+        schema:
+          type: string
+          enum:
+          - 'false'
+          - 'true'
+      - in: query
         name: body_type
         schema:
           type: string
@@ -1445,6 +1830,48 @@ paths:
         schema:
           type: integer
       - in: query
+        name: color
+        schema:
+          type: string
+          enum:
+          - beige
+          - black
+          - blue
+          - brown
+          - gray
+          - green
+          - orange
+          - other
+          - red
+          - silver
+          - white
+          - yellow
+      - in: query
+        name: customs_cleared
+        schema:
+          type: string
+          enum:
+          - 'false'
+          - 'true'
+      - in: query
+        name: drive_type
+        schema:
+          type: string
+          enum:
+          - awd
+          - front
+          - rear
+      - in: query
+        name: engine_cc_max
+        schema:
+          type: integer
+        description: Об'єм двигуна до, куб.см
+      - in: query
+        name: engine_cc_min
+        schema:
+          type: integer
+        description: Об'єм двигуна від, куб.см
+      - in: query
         name: fuel_type
         schema:
           type: string
@@ -1455,9 +1882,27 @@ paths:
           - hybrid
           - petrol
       - in: query
+        name: ids
+        schema:
+          type: string
+        description: 'Лише ці оголошення: номери через кому, враховуються перші 12'
+      - in: query
+        name: imported_from_usa
+        schema:
+          type: string
+          enum:
+          - 'false'
+          - 'true'
+      - in: query
         name: make
         schema:
           type: string
+        description: Марка текстом або синонімом (старі посилання)
+      - in: query
+        name: make_id
+        schema:
+          type: string
+        description: 'Марки з довідника (/local/makes/): номер або кілька через кому'
       - in: query
         name: mileage_max
         schema:
@@ -1467,15 +1912,25 @@ paths:
         schema:
           type: string
       - in: query
+        name: model_id
+        schema:
+          type: integer
+        description: Модель з довідника
+      - in: query
         name: ordering
         schema:
           type: string
           enum:
           - -created_at
+          - -mileage_km
           - -price
+          - -year
           - created_at
+          - mileage_km
           - price
+          - year
         description: -created_at (за замовчуванням) | created_at | price | -price
+          | year | -year | mileage_km | -mileage_km
       - name: page
         required: false
         in: query
@@ -1511,6 +1966,13 @@ paths:
         schema:
           type: string
       - in: query
+        name: seller_type
+        schema:
+          type: string
+          enum:
+          - dealer
+          - private
+      - in: query
         name: transmission
         schema:
           type: string
@@ -1519,6 +1981,12 @@ paths:
           - cvt
           - manual
           - robot
+      - in: query
+        name: with_photos
+        schema:
+          type: string
+          enum:
+          - 'true'
       - in: query
         name: year_max
         schema:
@@ -1775,6 +2243,97 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/local/listings/{id}/images/{img_id}/rotate/:
+    post:
+      operationId: v1_local_listings_images_rotate_create
+      summary: Повернути фото на 90° за годинниковою стрілкою
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: img_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - local
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocalListingImage'
+          description: ''
+  /api/v1/local/listings/{id}/images/order/:
+    put:
+      operationId: v1_local_listings_images_order_update
+      description: Повний список id фото оголошення у новому порядку. Перше фото стає
+        головним.
+      summary: Змінити порядок фото оголошення
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - local
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PhotoOrderRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PhotoOrderRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PhotoOrderRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LocalListingImage'
+          description: ''
+  /api/v1/local/listings/{id}/import-estimate/:
+    get:
+      operationId: v1_local_listings_import_estimate_retrieve
+      description: 'Лише для активного оголошення. Ціна аналога - з адмінки; немає
+        її або ставок - `estimate: null` і `reason` (no_analog, insufficient_data,
+        no_rates). Завжди `is_estimate: true`.'
+      summary: Орієнтовна вартість пригону схожого авто
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - local
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/_ImportEstimate'
+          description: ''
   /api/v1/local/listings/{id}/promote/:
     post:
       operationId: v1_local_listings_promote_create
@@ -1802,7 +2361,9 @@ paths:
       description: 'Тільки власник (чуже - 404). Дозволено для завершених (`expired`,
         «Відновити») та для активних/прихованих, у яких до кінця строку не більше
         порога нагадування. Ліміт - `LISTING_FREE_RENEWALS` (0 = без ліміту): вичерпано
-        - 400. Заблоковане модератором - 403.'
+        - 400. Заблоковане модератором - 403. Завершене знову займає місце в ліміті
+        активних (немає місця - 400), а якщо його VIN уже є в іншому активному оголошенні,
+        повертається на модерацію (`pending`).'
       summary: Безкоштовно продовжити оголошення
       parameters:
       - in: path
@@ -1822,11 +2383,79 @@ paths:
               schema:
                 $ref: '#/components/schemas/LocalListingOwner'
           description: ''
+  /api/v1/local/listings/{id}/view/:
+    post:
+      operationId: v1_local_listings_view_create
+      description: 'Завжди 204: чи зараховано перегляд, не повідомляється.'
+      summary: Зарахувати перегляд оголошення
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - local
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '204':
+          description: No response body
+  /api/v1/local/makes/:
+    get:
+      operationId: v1_local_makes_list
+      description: 'Public catalogue lists: no personal data, cacheable for a short
+        time.'
+      summary: Марки з довідника
+      tags:
+      - local
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/VehicleMake'
+          description: ''
+  /api/v1/local/makes/{make_id}/models/:
+    get:
+      operationId: v1_local_makes_models_list
+      description: 'Public catalogue lists: no personal data, cacheable for a short
+        time.'
+      summary: Моделі марки
+      parameters:
+      - in: path
+        name: make_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - local
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/VehicleModel'
+          description: ''
   /api/v1/local/my-listings/:
     get:
       operationId: v1_local_my_listings_list
       description: Повертає всі оголошення поточного авторизованого користувача, включаючи
-        pending та rejected.
+        pending та rejected. Видалені показуються лише в розділі archive.
       summary: Мої оголошення (усі статуси)
       parameters:
       - name: page
@@ -1835,6 +2464,15 @@ paths:
         description: A page number within the paginated result set.
         schema:
           type: integer
+      - in: query
+        name: section
+        schema:
+          type: string
+          enum:
+          - archive
+          - current
+        description: current - без проданих і завершених; archive - продані, завершені
+          та видалені
       tags:
       - local
       security:
@@ -1987,7 +2625,7 @@ paths:
     get:
       operationId: v1_local_vin_prefill_retrieve
       description: Безкоштовно, без ключа. Повертає make/model/year/engine_cc/fuel_type
-        з кешу або NHTSA.
+        з кешу або NHTSA; make_id/model_id - якщо марку й модель знайдено в довіднику.
       summary: VIN-автозаповнення (NHTSA vPIC)
       parameters:
       - in: path
@@ -2007,17 +2645,14 @@ paths:
   /api/v1/lots/import/:
     post:
       operationId: v1_lots_import_create
-      description:
-      - |-
+      description: |-
         Тільки для адміністраторів.
 
-        **source=manual** (за замовчуванням): приймає `lot_data` dict з полями лоту — рабочий MVP без зовнішніх залежностей.
+        **source=manual** (за замовчуванням): `lot_data` з полями лоту. Помилки повертаються по полях у `field_errors`.
 
-        **source=apify**: `lot_url` — URL лоту на Copart/IAAI; потребує `APIFY_TOKEN`; без токену повертає `demo=true`.
+        **source=apify**: імпорт за посиланням не налаштовано (503), джерело аукціонів не обрано.
 
-        Повторний імпорт того ж VIN оновлює Vehicle, не плодить дублів.
-
-        ⚠ Автоматичний імпорт за розкладом — Celery (промт 10).
+        Повторний імпорт того ж VIN не створює друге оголошення. Фото аукціонів не зберігаються.
       summary: Імпорт лоту аукціону
       tags:
       - lots
@@ -2037,13 +2672,15 @@ paths:
       - cookieAuth: []
       responses:
         '201':
-          description: Лот створено (новий Vehicle+Listing)
+          description: Лот створено
         '200':
-          description: Лот оновлено (Vehicle з таким VIN вже існував)
+          description: Оголошення з таким VIN вже існувало
         '400':
-          description: Помилка валідації або провайдера
+          description: Помилка валідації
         '403':
           description: Тільки адміністратори
+        '503':
+          description: Джерело не налаштоване або вимкнене
   /api/v1/messages/conversations/:
     get:
       operationId: v1_messages_conversations_list
@@ -2104,6 +2741,47 @@ paths:
       - cookieAuth: []
       responses:
         '200':
+          description: No response body
+  /api/v1/messages/conversations/{id}/block/:
+    post:
+      operationId: v1_messages_conversations_block_create
+      description: '9.14: block (POST) or unblock (DELETE) the other participant of
+        one''s own dialog.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BlockState'
+          description: ''
+    delete:
+      operationId: v1_messages_conversations_block_destroy
+      description: '9.14: block (POST) or unblock (DELETE) the other participant of
+        one''s own dialog.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
           description: No response body
   /api/v1/messages/start/:
     post:
@@ -2394,6 +3072,213 @@ paths:
         '404':
           description: Платежі вимкнені
   /api/v1/pricing/calculate/:
+    get:
+      operationId: v1_pricing_calculate_retrieve
+      description: 'Та же расчётная цепочка и тот же лимит `calculator`, что у POST;
+        параметры - в строке запроса. Ничего не сохраняет, `calculation_id` нет. Ответ
+        `is_estimate: true`, `X-Robots-Tag: noindex`.'
+      summary: Расчёт по ссылке (без сохранения)
+      parameters:
+      - in: query
+        name: auction
+        schema:
+          enum:
+          - copart
+          - iaai
+          type: string
+          default: copart
+          minLength: 1
+      - in: query
+        name: auction_location
+        schema:
+          type: string
+          minLength: 1
+          default: general
+          maxLength: 100
+      - in: query
+        name: auction_price_usd
+        schema:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+        required: true
+      - in: query
+        name: battery_capacity_kwh
+        schema:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,1})?$
+          nullable: true
+      - in: query
+        name: calculation_date
+        schema:
+          type: string
+          format: date
+          nullable: true
+      - in: query
+        name: engine_cc
+        schema:
+          type: integer
+          maximum: 10000
+          minimum: 0
+          nullable: true
+      - in: query
+        name: eu_port
+        schema:
+          type: string
+          minLength: 1
+          default: klaipeda
+          maxLength: 20
+      - in: query
+        name: fuel_type
+        schema:
+          enum:
+          - petrol
+          - diesel
+          - electric
+          - hybrid
+          - phev
+          type: string
+          minLength: 1
+        required: true
+      - in: query
+        name: member_type
+        schema:
+          enum:
+          - public
+          - licensed
+          - broker
+          type: string
+          minLength: 1
+      - in: query
+        name: payment_type
+        schema:
+          enum:
+          - secured
+          - unsecured
+          type: string
+          minLength: 1
+      - in: query
+        name: repair_max_usd
+        schema:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,6}(?:\.\d{0,2})?$
+          nullable: true
+      - in: query
+        name: repair_min_usd
+        schema:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,6}(?:\.\d{0,2})?$
+          nullable: true
+      - in: query
+        name: repair_rate
+        schema:
+          type: integer
+          minimum: 1
+          nullable: true
+      - in: query
+        name: title_type
+        schema:
+          enum:
+          - clean
+          - salvage
+          - any
+          type: string
+          minLength: 1
+      - in: query
+        name: ua_delivery_rate
+        schema:
+          type: integer
+          minimum: 1
+          nullable: true
+      - in: query
+        name: us_port
+        schema:
+          type: string
+          minLength: 1
+          default: houston
+          maxLength: 50
+      - in: query
+        name: us_state
+        schema:
+          enum:
+          - AL
+          - AK
+          - AZ
+          - AR
+          - CA
+          - CO
+          - CT
+          - DE
+          - DC
+          - FL
+          - GA
+          - HI
+          - ID
+          - IL
+          - IN
+          - IA
+          - KS
+          - KY
+          - LA
+          - ME
+          - MD
+          - MA
+          - MI
+          - MN
+          - MS
+          - MO
+          - MT
+          - NE
+          - NV
+          - NH
+          - NJ
+          - NM
+          - NY
+          - NC
+          - ND
+          - OH
+          - OK
+          - OR
+          - PA
+          - RI
+          - SC
+          - SD
+          - TN
+          - TX
+          - UT
+          - VT
+          - VA
+          - WA
+          - WV
+          - WI
+          - WY
+          type: string
+          minLength: 1
+      - in: query
+        name: vehicle_year
+        schema:
+          type: integer
+          maximum: 2100
+          minimum: 1900
+        required: true
+      tags:
+      - pricing
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          description: Расчёт выполнен, ничего не сохранено
+        '400':
+          description: Ошибка валидации входных данных
+        '422':
+          description: Нет активных тарифов
+        '429':
+          description: Превышен лимит расчётов (scope `calculator`)
     post:
       operationId: v1_pricing_calculate_create
       description: |-
@@ -2459,6 +3344,89 @@ paths:
           description: Превышен лимит расчётов (scope `calculator`)
         '500':
           description: '`{"error": "internal_error"}` без деталей'
+  /api/v1/pricing/calculations/{id}/share/:
+    post:
+      operationId: v1_pricing_calculations_share_create
+      description: Власник розрахунку або гість з `calculation_token`. Повторний виклик
+        повертає той самий токен. `expires_on` - дата, з якої посилання гостя не відкривається;
+        null для розрахунку користувача.
+      summary: Створити посилання на розрахунок
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - pricing
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShareAccessRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ShareAccessRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ShareAccessRequest'
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalculationShareResponse'
+          description: ''
+        '401':
+          description: 'Без сесії: чужий, відсутній або прострочений розрахунок'
+        '404':
+          description: 'З сесією: чужий, відсутній або прострочений розрахунок'
+    delete:
+      operationId: v1_pricing_calculations_share_destroy
+      summary: Відкликати посилання на розрахунок
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - pricing
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '204':
+          description: Посилання більше не працює
+        '401':
+          description: 'Без сесії: чужий або відсутній розрахунок'
+        '404':
+          description: 'З сесією: чужий або відсутній розрахунок'
+  /api/v1/pricing/price-table/:
+    get:
+      operationId: v1_pricing_price_table_retrieve
+      description: 'Цифры считает калькулятор по действующим ставкам; цена на аукционе
+        и оси - из настроек калькулятора. `table: null`, пока цена не задана или нет
+        ставок.'
+      summary: Таблица «двигатель × год» для /calculator
+      tags:
+      - pricing
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PriceTableResponse'
+          description: ''
   /api/v1/pricing/rates/:
     get:
       operationId: v1_pricing_rates_retrieve
@@ -2480,6 +3448,37 @@ paths:
                 $ref: '#/components/schemas/ActiveRatesResponse'
           description: Ключи сетки (auction_fee_tiers и др.) - только для staff и
             broker.
+  /api/v1/pricing/shared/:
+    post:
+      operationId: v1_pricing_shared_create
+      description: Публічний. Показує лише зафіксований знімок, нічого не перераховує.
+        Токен передається в тілі, щоб не потрапляти в адреси й логи. Власний ліміт
+        (scope `shared_calculation`).
+      summary: Розрахунок за посиланням (збережений знімок)
+      tags:
+      - pricing
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SharedLookupRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SharedLookupRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SharedLookupRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          description: 'Знімок розрахунку: дати, ставки у відсотках, авто, деталізація'
+        '404':
+          description: Посилання відкликане чи прострочене, розрахунок видалений або
+            токен невірний
+        '429':
+          description: Перевищено ліміт переглядів
   /api/v1/reports/:
     post:
       operationId: v1_reports_create
@@ -2575,6 +3574,581 @@ paths:
       - cookieAuth: []
       responses:
         '200':
+          description: No response body
+  /api/v1/services/categories/:
+    get:
+      operationId: v1_services_categories_list
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Category'
+          description: ''
+  /api/v1/services/cities/:
+    get:
+      operationId: v1_services_cities_list
+      description: 'Cities that have published masters, with their specialities: filters
+        and sitemap.'
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/_City'
+          description: ''
+  /api/v1/services/me/profile/:
+    get:
+      operationId: v1_services_me_profile_retrieve
+      description: GET the own profile (404 until the first save), PATCH saves a draft
+        step.
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyProfile'
+          description: ''
+    patch:
+      operationId: v1_services_me_profile_partial_update
+      description: GET the own profile (404 until the first save), PATCH saves a draft
+        step.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedMyProfileRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedMyProfileRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedMyProfileRequest'
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyProfile'
+          description: ''
+  /api/v1/services/me/profile/photos/:
+    post:
+      operationId: v1_services_me_profile_photos_create
+      tags:
+      - v1
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                image:
+                  type: string
+                  format: binary
+                caption:
+                  type: string
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Photo'
+          description: ''
+  /api/v1/services/me/profile/photos/{id}/:
+    patch:
+      operationId: v1_services_me_profile_photos_partial_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedPhotoRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedPhotoRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedPhotoRequest'
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Photo'
+          description: ''
+    delete:
+      operationId: v1_services_me_profile_photos_destroy
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/services/me/profile/submit/:
+    post:
+      operationId: v1_services_me_profile_submit_create
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyProfile'
+          description: ''
+  /api/v1/services/pros/:
+    get:
+      operationId: v1_services_pros_list
+      parameters:
+      - in: query
+        name: category
+        schema:
+          type: string
+      - in: query
+        name: city
+        schema:
+          type: string
+      - in: query
+        name: max_price
+        schema:
+          type: string
+      - in: query
+        name: min_rating
+        schema:
+          type: string
+      - in: query
+        name: on_site
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - in: query
+        name: region
+        schema:
+          type: string
+      - in: query
+        name: sort
+        schema:
+          type: string
+      - in: query
+        name: verified
+        schema:
+          type: string
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedPublicProList'
+          description: ''
+  /api/v1/services/pros/{id}/:
+    get:
+      operationId: v1_services_pros_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicProDetail'
+          description: ''
+  /api/v1/services/pros/{id}/contact/:
+    get:
+      operationId: v1_services_pros_contact_retrieve
+      description: 'The master''s phone: signed-in users only, limited and logged
+        like sellers'' phones.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/_Contact'
+          description: ''
+  /api/v1/services/pros/{id}/reviews/:
+    get:
+      operationId: v1_services_pros_reviews_list
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedReviewList'
+          description: ''
+  /api/v1/services/regions/:
+    get:
+      operationId: v1_services_regions_list
+      summary: Список областей України
+      tags:
+      - local
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Region'
+          description: ''
+  /api/v1/services/regions/{region_id}/cities/:
+    get:
+      operationId: v1_services_regions_cities_list
+      description: Без q - только крупные города области (быстрый список); с q - поиск
+        по области (8.2).
+      summary: Міста за областю
+      parameters:
+      - in: query
+        name: q
+        schema:
+          type: string
+      - in: path
+        name: region_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - local
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/City'
+          description: ''
+  /api/v1/services/requests/:
+    get:
+      operationId: v1_services_requests_list
+      description: The caller's own requests to masters.
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedClientRequestList'
+          description: ''
+    post:
+      operationId: v1_services_requests_create
+      description: The caller's own requests to masters.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RequestCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RequestCreateRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestCreate'
+          description: ''
+  /api/v1/services/requests/{id}/cancel/:
+    post:
+      operationId: v1_services_requests_cancel_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientRequest'
+          description: ''
+  /api/v1/services/requests/{id}/review/:
+    post:
+      operationId: v1_services_requests_review_create
+      description: A review needs a finished request of the caller, one per request.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReviewRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReviewRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+          description: ''
+  /api/v1/services/requests/{id}/status/:
+    post:
+      operationId: v1_services_requests_status_create
+      description: 'Accept, decline or finish: the master of the request only.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MasterStatusRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MasterStatusRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MasterStatusRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IncomingRequest'
+          description: ''
+  /api/v1/services/requests/incoming/:
+    get:
+      operationId: v1_services_requests_incoming_list
+      description: Requests addressed to the caller's profile.
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedIncomingRequestList'
+          description: ''
+  /api/v1/services/reviews/{id}/reply/:
+    post:
+      operationId: v1_services_reviews_reply_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewReplyRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReviewReplyRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReviewReplyRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+          description: ''
+  /api/v1/services/reviews/{id}/report/:
+    post:
+      operationId: v1_services_reviews_report_create
+      description: Complaint about a published review; moderators handle it in the
+        common report queue.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewReportRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReviewReportRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReviewReportRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
           description: No response body
   /api/v1/shipments/:
     get:
@@ -2891,6 +4465,13 @@ components:
           format: date-time
       required:
       - deletion_scheduled_for
+    AccountTypesEnum:
+      enum:
+      - private
+      - master
+      - dealer
+      - importer
+      type: string
     ActiveRatesResponse:
       type: object
       properties:
@@ -2928,6 +4509,17 @@ components:
           items: {}
           description: 'Гостям: id, title (без сумм и процентов); staff/broker - с
             fee_mode, amount_usd, percent'
+        repair_cost_ranges:
+          type: array
+          items: {}
+          description: 'Гостям: id, damage_type (без сум); staff/broker - з min_usd,
+            max_usd'
+        usd_uah:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          description: 'USD/UAH rate for everyone: value, date; null when there is
+            no rate'
         options:
           type: object
           additionalProperties: {}
@@ -2949,8 +4541,10 @@ components:
       - ocean_freight
       - options
       - pension_brackets
+      - repair_cost_ranges
       - ua_delivery_rates
       - us_land_routes
+      - usd_uah
     ArrivalPortEuEnum:
       enum:
       - klaipeda
@@ -2961,9 +4555,25 @@ components:
       - copart
       - iaai
       type: string
+    AvailabilityEnum:
+      enum:
+      - active
+      - removed
+      - sold
+      type: string
     BlankEnum:
       enum:
       - ''
+    BlockState:
+      type: object
+      properties:
+        can_block:
+          type: boolean
+        blocked_by_me:
+          type: boolean
+      required:
+      - blocked_by_me
+      - can_block
     BodyTypeEnum:
       enum:
       - sedan
@@ -3415,6 +5025,8 @@ components:
           minLength: 1
           default: general
           maxLength: 100
+        us_state:
+          $ref: '#/components/schemas/UsStateEnum'
         us_port:
           type: string
           minLength: 1
@@ -3428,6 +5040,20 @@ components:
         ua_delivery_rate:
           type: integer
           minimum: 1
+          nullable: true
+        repair_rate:
+          type: integer
+          minimum: 1
+          nullable: true
+        repair_min_usd:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,6}(?:\.\d{0,2})?$
+          nullable: true
+        repair_max_usd:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,6}(?:\.\d{0,2})?$
           nullable: true
         calculation_date:
           type: string
@@ -3451,9 +5077,6 @@ components:
         inputs_snapshot:
           readOnly: true
           title: Снимок входных данных
-        rates_snapshot:
-          readOnly: true
-          title: Снимок применённых ставок
         breakdown:
           readOnly: true
           title: Детализация расчёта
@@ -3477,16 +5100,59 @@ components:
           type: string
           format: date-time
           readOnly: true
+        share_token:
+          type: string
+          readOnly: true
+          nullable: true
       required:
       - breakdown
       - created_at
       - id
       - inputs_snapshot
       - is_estimate
-      - rates_snapshot
+      - share_token
       - total_uah
       - total_usd
       - user
+    CalculationShareResponse:
+      type: object
+      properties:
+        share_token:
+          type: string
+        expires_on:
+          type: string
+          format: date
+          nullable: true
+      required:
+      - expires_on
+      - share_token
+    Category:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          title: Назва
+          maxLength: 100
+        slug:
+          type: string
+          maxLength: 100
+          pattern: ^[-a-zA-Z0-9_]+$
+        icon:
+          type: string
+          title: Іконка
+          description: Імʼя іконки lucide, напр. paintbrush.
+          maxLength: 40
+        pros_count:
+          type: integer
+          readOnly: true
+      required:
+      - id
+      - name
+      - pros_count
+      - slug
     ChannelEnum:
       enum:
       - retail
@@ -3574,6 +5240,83 @@ components:
           default: frontend
       required:
       - message
+    ClientRequest:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        category_name:
+          type: string
+          readOnly: true
+        car_make:
+          type: string
+          title: Марка
+          maxLength: 50
+        car_model:
+          type: string
+          title: Модель
+          maxLength: 50
+        car_year:
+          type: integer
+          maximum: 2100
+          minimum: 1900
+          nullable: true
+          title: Рік
+        description:
+          type: string
+          title: Опис
+          maxLength: 2000
+        desired_date:
+          type: string
+          format: date
+          nullable: true
+          title: Бажана дата
+        status:
+          allOf:
+          - $ref: '#/components/schemas/StatusE09Enum'
+          title: Статус
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        review:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          readOnly: true
+        master:
+          type: integer
+          readOnly: true
+        master_name:
+          type: string
+          readOnly: true
+        master_is_public:
+          type: boolean
+          readOnly: true
+      required:
+      - category_name
+      - created_at
+      - id
+      - master
+      - master_is_public
+      - master_name
+      - review
+    ColorEnum:
+      enum:
+      - black
+      - white
+      - gray
+      - silver
+      - blue
+      - red
+      - green
+      - brown
+      - beige
+      - yellow
+      - orange
+      - other
+      type: string
     ComponentEnum:
       enum:
       - frontend
@@ -3585,6 +5328,29 @@ components:
       - used
       - damaged
       type: string
+    ContactMessageCreateRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 100
+        reply_to:
+          type: string
+          minLength: 1
+          maxLength: 254
+        topic:
+          $ref: '#/components/schemas/TopicEnum'
+        text:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        consent:
+          type: boolean
+      required:
+      - consent
+      - reply_to
+      - text
+      - topic
     ContactMethodEnum:
       enum:
       - phone
@@ -3623,7 +5389,12 @@ components:
         last_message_at:
           type: string
           format: date-time
+        block:
+          allOf:
+          - $ref: '#/components/schemas/BlockState'
+          readOnly: true
       required:
+      - block
       - created_at
       - has_earlier
       - id
@@ -3662,6 +5433,12 @@ components:
       - subject_title
       - subject_url
       - unread_count
+    Currency3a1Enum:
+      enum:
+      - UAH
+      - USD
+      - EUR
+      type: string
     CustomsExciseFuelTypeEnum:
       enum:
       - petrol
@@ -3748,6 +5525,47 @@ components:
       required:
       - display_name
       - id
+    DriveTypeEnum:
+      enum:
+      - front
+      - rear
+      - awd
+      type: string
+    EmailChangeRequest:
+      type: object
+      properties:
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+          maxLength: 128
+        new_email:
+          type: string
+          format: email
+          minLength: 1
+          maxLength: 254
+      required:
+      - new_email
+      - password
+    EmailChangeTokenRequest:
+      type: object
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 128
+      required:
+      - token
+    EmailOptions:
+      type: object
+      properties:
+        email_available:
+          type: boolean
+        marketing_consent_text:
+          type: string
+      required:
+      - email_available
+      - marketing_consent_text
     FuelType94dEnum:
       enum:
       - petrol
@@ -3756,6 +5574,70 @@ components:
       - hybrid
       - gas
       type: string
+    ImportRegionsEnum:
+      enum:
+      - usa
+      - europe
+      - asia
+      type: string
+    IncomingRequest:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        category_name:
+          type: string
+          readOnly: true
+        car_make:
+          type: string
+          title: Марка
+          maxLength: 50
+        car_model:
+          type: string
+          title: Модель
+          maxLength: 50
+        car_year:
+          type: integer
+          maximum: 2100
+          minimum: 1900
+          nullable: true
+          title: Рік
+        description:
+          type: string
+          title: Опис
+          maxLength: 2000
+        desired_date:
+          type: string
+          format: date
+          nullable: true
+          title: Бажана дата
+        status:
+          allOf:
+          - $ref: '#/components/schemas/StatusE09Enum'
+          title: Статус
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        review:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          readOnly: true
+        client_name:
+          type: string
+          readOnly: true
+        contact_phone:
+          type: string
+          readOnly: true
+      required:
+      - category_name
+      - client_name
+      - contact_phone
+      - created_at
+      - id
+      - review
     KeyEnum:
       enum:
       - calculator_visit
@@ -3768,8 +5650,26 @@ components:
       - home_cta_directions
       - home_cta_models
       - telegram_click
+      - viber_click
+      type: string
+    KindEnum:
+      enum:
+      - private
+      - fop
+      - sto
       type: string
     LandingListResponse:
+      type: object
+      properties:
+        intro:
+          type: string
+        results:
+          type: array
+          items: {}
+      required:
+      - intro
+      - results
+    LandingSelectionListResponse:
       type: object
       properties:
         results:
@@ -3820,6 +5720,9 @@ components:
         listing_id:
           type: integer
           nullable: true
+        local_listing_id:
+          type: integer
+          nullable: true
         budget_usd:
           type: string
           format: decimal
@@ -3847,6 +5750,9 @@ components:
           type: boolean
         partner_consent:
           type: boolean
+        marketing_consent:
+          type: boolean
+          default: false
         website:
           type: string
           writeOnly: true
@@ -3942,6 +5848,9 @@ components:
       - calculator
       - listing
       - landing
+      - local_listing
+      - home
+      - telegram
       type: string
     LeadStatusEnum:
       enum:
@@ -3968,10 +5877,6 @@ components:
           allOf:
           - $ref: '#/components/schemas/Vehicle'
           readOnly: true
-        seller:
-          type: integer
-          readOnly: true
-          title: Продавец
         price:
           type: string
           format: decimal
@@ -4007,6 +5912,29 @@ components:
         is_express_active:
           type: boolean
           readOnly: true
+        availability:
+          allOf:
+          - $ref: '#/components/schemas/AvailabilityEnum'
+          readOnly: true
+          title: Актуальність
+        is_demo:
+          type: boolean
+          readOnly: true
+          title: Демо-лот
+        source_title:
+          type: string
+          readOnly: true
+          default: ''
+        source_disclaimer:
+          type: string
+          readOnly: true
+          default: ''
+        last_seen_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: Перевірено у джерелі
         created_at:
           type: string
           format: date-time
@@ -4016,11 +5944,15 @@ components:
           format: date-time
           readOnly: true
       required:
+      - availability
       - created_at
       - id
+      - is_demo
       - is_express_active
+      - last_seen_at
       - price
-      - seller
+      - source_disclaimer
+      - source_title
       - updated_at
       - vehicle
       - vehicle_detail
@@ -4112,6 +6044,26 @@ components:
       - UAH
       - EUR
       type: string
+    ListingPriceHistory:
+      type: object
+      properties:
+        price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          title: Ціна
+        currency:
+          type: string
+          title: Валюта
+          maxLength: 3
+        changed_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - changed_at
+      - currency
+      - price
     LocalConfig:
       type: object
       properties:
@@ -4128,12 +6080,18 @@ components:
           type: integer
         posting_open:
           type: boolean
+        mileage_max:
+          type: integer
+        sale_notice:
+          type: string
       required:
       - allowed_types
       - max_active_listings
       - max_photos
+      - mileage_max
       - photo_max_size_mb
       - posting_open
+      - sale_notice
     LocalListingCreate:
       type: object
       properties:
@@ -4142,12 +6100,16 @@ components:
           readOnly: true
         make:
           type: string
+          readOnly: true
           title: Марка
-          maxLength: 100
         model:
           type: string
+          readOnly: true
           title: Модель
-          maxLength: 100
+        make_id:
+          type: integer
+        model_id:
+          type: integer
         year:
           type: integer
           maximum: 32767
@@ -4180,6 +6142,28 @@ components:
           allOf:
           - $ref: '#/components/schemas/ConditionEnum'
           title: Стан
+        drive_type:
+          allOf:
+          - $ref: '#/components/schemas/DriveTypeEnum'
+          title: Привід
+        color:
+          allOf:
+          - $ref: '#/components/schemas/ColorEnum'
+          title: Колір
+        customs_cleared:
+          type: boolean
+          title: Розмитнений
+        accident:
+          type: boolean
+          title: Після ДТП
+        imported_from_usa:
+          type: boolean
+          title: Пригнано зі США (зі слів продавця)
+        vin:
+          type: string
+        auction_history_url:
+          type: string
+          maxLength: 500
         price:
           type: string
           format: decimal
@@ -4230,15 +6214,21 @@ components:
           format: date-time
           readOnly: true
       required:
+      - accident
       - body_type
       - city
+      - color
       - created_at
+      - customs_cleared
+      - drive_type
       - fuel_type
       - id
       - images
       - make
+      - make_id
       - mileage_km
       - model
+      - model_id
       - price
       - region
       - seller_type
@@ -4249,16 +6239,10 @@ components:
     LocalListingCreateRequest:
       type: object
       properties:
-        make:
-          type: string
-          minLength: 1
-          title: Марка
-          maxLength: 100
-        model:
-          type: string
-          minLength: 1
-          title: Модель
-          maxLength: 100
+        make_id:
+          type: integer
+        model_id:
+          type: integer
         year:
           type: integer
           maximum: 32767
@@ -4291,6 +6275,28 @@ components:
           allOf:
           - $ref: '#/components/schemas/ConditionEnum'
           title: Стан
+        drive_type:
+          allOf:
+          - $ref: '#/components/schemas/DriveTypeEnum'
+          title: Привід
+        color:
+          allOf:
+          - $ref: '#/components/schemas/ColorEnum'
+          title: Колір
+        customs_cleared:
+          type: boolean
+          title: Розмитнений
+        accident:
+          type: boolean
+          title: Після ДТП
+        imported_from_usa:
+          type: boolean
+          title: Пригнано зі США (зі слів продавця)
+        vin:
+          type: string
+        auction_history_url:
+          type: string
+          maxLength: 500
         price:
           type: string
           format: decimal
@@ -4328,13 +6334,17 @@ components:
           writeOnly: true
           nullable: true
       required:
+      - accident
       - agreed_to_rules
       - body_type
       - city
+      - color
+      - customs_cleared
+      - drive_type
       - fuel_type
-      - make
+      - make_id
       - mileage_km
-      - model
+      - model_id
       - price
       - region
       - transmission
@@ -4356,6 +6366,14 @@ components:
           type: string
           title: Модель
           maxLength: 100
+        make_id:
+          type: integer
+          readOnly: true
+          nullable: true
+        model_id:
+          type: integer
+          readOnly: true
+          nullable: true
         year:
           type: integer
           maximum: 32767
@@ -4388,6 +6406,33 @@ components:
           allOf:
           - $ref: '#/components/schemas/ConditionEnum'
           title: Стан
+        drive_type:
+          title: Привід
+          oneOf:
+          - $ref: '#/components/schemas/DriveTypeEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        color:
+          title: Колір
+          oneOf:
+          - $ref: '#/components/schemas/ColorEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        customs_cleared:
+          type: boolean
+          nullable: true
+          title: Розмитнений
+        accident:
+          type: boolean
+          nullable: true
+          title: Після ДТП
+        imported_from_usa:
+          type: boolean
+          title: Пригнано зі США (зі слів продавця)
+        vin:
+          type: string
+          readOnly: true
+        auction_history_url:
+          type: string
+          readOnly: true
         price:
           type: string
           format: decimal
@@ -4408,6 +6453,9 @@ components:
           allOf:
           - $ref: '#/components/schemas/PriceTypeEnum'
           title: Тип ціни
+        price_reduced:
+          type: boolean
+          readOnly: true
         region:
           type: integer
           title: Область
@@ -4462,6 +6510,10 @@ components:
           type: string
           format: date-time
           readOnly: true
+        published_at:
+          type: string
+          format: date-time
+          readOnly: true
         seller_has_badge:
           type: boolean
           readOnly: true
@@ -4478,6 +6530,11 @@ components:
         rejection_reason:
           type: string
           title: Причина відхилення
+        price_history:
+          type: array
+          items:
+            $ref: '#/components/schemas/ListingPriceHistory'
+          readOnly: true
         seller_avg_rating:
           type: number
           format: double
@@ -4516,6 +6573,7 @@ components:
           title: Причина блокування
           maxLength: 500
       required:
+      - auction_history_url
       - body_type
       - city
       - city_name
@@ -4525,11 +6583,16 @@ components:
       - images
       - is_owner
       - make
+      - make_id
       - mileage_km
       - model
+      - model_id
       - owner_name
       - price
+      - price_history
+      - price_reduced
       - price_usd
+      - published_at
       - region
       - region_name
       - seller_active_listings_count
@@ -4543,6 +6606,7 @@ components:
       - source_channel
       - transmission
       - updated_at
+      - vin
       - year
     LocalListingImage:
       type: object
@@ -4604,6 +6668,14 @@ components:
           type: string
           title: Модель
           maxLength: 100
+        make_id:
+          type: integer
+          readOnly: true
+          nullable: true
+        model_id:
+          type: integer
+          readOnly: true
+          nullable: true
         year:
           type: integer
           maximum: 32767
@@ -4636,6 +6708,33 @@ components:
           allOf:
           - $ref: '#/components/schemas/ConditionEnum'
           title: Стан
+        drive_type:
+          title: Привід
+          oneOf:
+          - $ref: '#/components/schemas/DriveTypeEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        color:
+          title: Колір
+          oneOf:
+          - $ref: '#/components/schemas/ColorEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        customs_cleared:
+          type: boolean
+          nullable: true
+          title: Розмитнений
+        accident:
+          type: boolean
+          nullable: true
+          title: Після ДТП
+        imported_from_usa:
+          type: boolean
+          title: Пригнано зі США (зі слів продавця)
+        vin:
+          type: string
+          readOnly: true
+        auction_history_url:
+          type: string
+          readOnly: true
         price:
           type: string
           format: decimal
@@ -4656,6 +6755,9 @@ components:
           allOf:
           - $ref: '#/components/schemas/PriceTypeEnum'
           title: Тип ціни
+        price_reduced:
+          type: boolean
+          readOnly: true
         region:
           type: integer
           title: Область
@@ -4710,6 +6812,10 @@ components:
           type: string
           format: date-time
           readOnly: true
+        published_at:
+          type: string
+          format: date-time
+          readOnly: true
         seller_has_badge:
           type: boolean
           readOnly: true
@@ -4720,6 +6826,7 @@ components:
           description: Без @ і посилань. Лише для оголошень, внесених вручну за письмовою
             згодою каналу; це ім'я каналу, а не особистий акаунт людини.
       required:
+      - auction_history_url
       - body_type
       - city
       - city_name
@@ -4728,11 +6835,15 @@ components:
       - id
       - images
       - make
+      - make_id
       - mileage_km
       - model
+      - model_id
       - owner_name
       - price
+      - price_reduced
       - price_usd
+      - published_at
       - region
       - region_name
       - seller_has_badge
@@ -4740,6 +6851,7 @@ components:
       - source_channel
       - transmission
       - updated_at
+      - vin
       - year
     LocalListingOwner:
       type: object
@@ -4757,6 +6869,14 @@ components:
           type: string
           title: Модель
           maxLength: 100
+        make_id:
+          type: integer
+          readOnly: true
+          nullable: true
+        model_id:
+          type: integer
+          readOnly: true
+          nullable: true
         year:
           type: integer
           maximum: 32767
@@ -4789,6 +6909,33 @@ components:
           allOf:
           - $ref: '#/components/schemas/ConditionEnum'
           title: Стан
+        drive_type:
+          title: Привід
+          oneOf:
+          - $ref: '#/components/schemas/DriveTypeEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        color:
+          title: Колір
+          oneOf:
+          - $ref: '#/components/schemas/ColorEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        customs_cleared:
+          type: boolean
+          nullable: true
+          title: Розмитнений
+        accident:
+          type: boolean
+          nullable: true
+          title: Після ДТП
+        imported_from_usa:
+          type: boolean
+          title: Пригнано зі США (зі слів продавця)
+        vin:
+          type: string
+          readOnly: true
+        auction_history_url:
+          type: string
+          readOnly: true
         price:
           type: string
           format: decimal
@@ -4809,6 +6956,9 @@ components:
           allOf:
           - $ref: '#/components/schemas/PriceTypeEnum'
           title: Тип ціни
+        price_reduced:
+          type: boolean
+          readOnly: true
         region:
           type: integer
           title: Область
@@ -4860,6 +7010,10 @@ components:
           format: date-time
           readOnly: true
         updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        published_at:
           type: string
           format: date-time
           readOnly: true
@@ -4879,6 +7033,11 @@ components:
         rejection_reason:
           type: string
           title: Причина відхилення
+        price_history:
+          type: array
+          items:
+            $ref: '#/components/schemas/ListingPriceHistory'
+          readOnly: true
         seller_avg_rating:
           type: number
           format: double
@@ -4937,6 +7096,7 @@ components:
           type: boolean
           readOnly: true
       required:
+      - auction_history_url
       - body_type
       - can_renew
       - city
@@ -4947,11 +7107,16 @@ components:
       - images
       - is_owner
       - make
+      - make_id
       - mileage_km
       - model
+      - model_id
       - owner_name
       - price
+      - price_history
+      - price_reduced
       - price_usd
+      - published_at
       - region
       - region_name
       - seller_active_listings_count
@@ -4965,18 +7130,23 @@ components:
       - source_channel
       - transmission
       - updated_at
+      - vin
       - year
     LocalListingUpdate:
       type: object
       properties:
         make:
           type: string
+          readOnly: true
           title: Марка
-          maxLength: 100
         model:
           type: string
+          readOnly: true
           title: Модель
-          maxLength: 100
+        make_id:
+          type: integer
+        model_id:
+          type: integer
         year:
           type: integer
           maximum: 32767
@@ -5009,6 +7179,28 @@ components:
           allOf:
           - $ref: '#/components/schemas/ConditionEnum'
           title: Стан
+        drive_type:
+          allOf:
+          - $ref: '#/components/schemas/DriveTypeEnum'
+          title: Привід
+        color:
+          allOf:
+          - $ref: '#/components/schemas/ColorEnum'
+          title: Колір
+        customs_cleared:
+          type: boolean
+          title: Розмитнений
+        accident:
+          type: boolean
+          title: Після ДТП
+        imported_from_usa:
+          type: boolean
+          title: Пригнано зі США (зі слів продавця)
+        vin:
+          type: string
+        auction_history_url:
+          type: string
+          maxLength: 500
         price:
           type: string
           format: decimal
@@ -5064,7 +7256,7 @@ components:
         Тело POST /api/v1/lots/import/.
 
         source='manual' (default) → lot_data обязателен.
-        source='apify'            → lot_url обязателен.
+        source='apify'            → импорт по ссылке: сейчас не настроен (источник аукционов не выбран, 11.1).
       properties:
         source:
           allOf:
@@ -5078,7 +7270,7 @@ components:
           type: string
           format: uri
           minLength: 1
-          description: URL лота на Copart/IAAI для Apify-импорта
+          description: URL лота (импорт по ссылке не настроен)
     MarkReadRequest:
       type: object
       properties:
@@ -5095,6 +7287,19 @@ components:
           type: integer
       required:
       - marked
+    MasterStatusRequest:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/MasterStatusStatusEnum'
+      required:
+      - status
+    MasterStatusStatusEnum:
+      enum:
+      - accepted
+      - declined
+      - done
+      type: string
     MemberTypeEnum:
       enum:
       - public
@@ -5122,12 +7327,18 @@ components:
           type: string
           format: date-time
           nullable: true
+        warnings:
+          type: array
+          items:
+            $ref: '#/components/schemas/WarningsEnum'
+          readOnly: true
       required:
       - created_at
       - id
       - sender
       - sender_name
       - text
+      - warnings
     MetricEventRequest:
       type: object
       description: 'Whitelist: только клиентские ключи, лишние поля отклоняются.'
@@ -5136,6 +7347,109 @@ components:
           $ref: '#/components/schemas/KeyEnum'
       required:
       - key
+    MyProfile:
+      type: object
+      description: The master's own profile. Status, rating and the verified mark
+        are read only.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        display_name:
+          type: string
+          title: Імʼя або назва
+          maxLength: 100
+        kind:
+          title: Тип
+          oneOf:
+          - $ref: '#/components/schemas/KindEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        phone:
+          type: string
+          title: Телефон
+          maxLength: 16
+        phone_locked:
+          type: boolean
+          readOnly: true
+        region:
+          type: integer
+          readOnly: true
+        city:
+          type: integer
+          nullable: true
+        city_name:
+          type: string
+          readOnly: true
+          default: ''
+        address:
+          type: string
+          title: Адреса
+          maxLength: 200
+        description:
+          type: string
+          title: Про себе
+          maxLength: 3000
+        schedule:
+          type: string
+          title: Графік
+          maxLength: 200
+        works_on_site:
+          type: boolean
+          title: Виїжджає до клієнта
+        photos:
+          type: array
+          items:
+            $ref: '#/components/schemas/Photo'
+          readOnly: true
+        missing:
+          type: array
+          items:
+            type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/MyProfileStatusEnum'
+          readOnly: true
+          title: Статус
+        moderation_comment:
+          type: string
+          readOnly: true
+          title: Причина відмови
+        is_verified:
+          type: boolean
+          readOnly: true
+          title: Перевірений
+        rating_avg:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,1}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+          title: Рейтинг
+        rating_count:
+          type: integer
+          readOnly: true
+          title: Відгуків
+      required:
+      - city_name
+      - id
+      - is_verified
+      - missing
+      - moderation_comment
+      - phone_locked
+      - photos
+      - rating_avg
+      - rating_count
+      - region
+      - status
+    MyProfileStatusEnum:
+      enum:
+      - draft
+      - moderation
+      - published
+      - rejected
+      - blocked
+      type: string
     NeededWhenEnum:
       enum:
       - asap
@@ -5197,7 +7511,72 @@ components:
       - report_new
       - listing_hidden
       - report_reviewed
+      - autohide_deferred
+      - service_request_new
+      - service_request_status
+      - service_review_ask
+      - service_review_new
+      - service_profile_status
+      - service_moderation
       type: string
+    Offer:
+      type: object
+      properties:
+        category:
+          type: integer
+          title: Спеціальність
+        category_name:
+          type: string
+          readOnly: true
+        category_slug:
+          type: string
+          readOnly: true
+        price_from:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          nullable: true
+          title: Ціна від
+        currency:
+          allOf:
+          - $ref: '#/components/schemas/Currency3a1Enum'
+          title: Валюта
+      required:
+      - category
+      - category_name
+      - category_slug
+    OfferInput:
+      type: object
+      properties:
+        category:
+          type: integer
+        price_from:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          nullable: true
+        currency:
+          allOf:
+          - $ref: '#/components/schemas/Currency3a1Enum'
+          default: UAH
+      required:
+      - category
+    OfferInputRequest:
+      type: object
+      properties:
+        category:
+          type: integer
+        price_from:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          nullable: true
+        currency:
+          allOf:
+          - $ref: '#/components/schemas/Currency3a1Enum'
+          default: UAH
+      required:
+      - category
     OidcLogout:
       type: object
       properties:
@@ -5251,6 +7630,52 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Calculation'
+    PaginatedClientRequestList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClientRequest'
+    PaginatedIncomingRequestList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/IncomingRequest'
     PaginatedLeadMineList:
       type: object
       required:
@@ -5343,6 +7768,52 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/LocalListingOwner'
+    PaginatedPublicProList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicPro'
+    PaginatedReviewList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Review'
     PaginatedShipmentListList:
       type: object
       required:
@@ -5504,16 +7975,10 @@ components:
     PatchedLocalListingUpdateRequest:
       type: object
       properties:
-        make:
-          type: string
-          minLength: 1
-          title: Марка
-          maxLength: 100
-        model:
-          type: string
-          minLength: 1
-          title: Модель
-          maxLength: 100
+        make_id:
+          type: integer
+        model_id:
+          type: integer
         year:
           type: integer
           maximum: 32767
@@ -5546,6 +8011,28 @@ components:
           allOf:
           - $ref: '#/components/schemas/ConditionEnum'
           title: Стан
+        drive_type:
+          allOf:
+          - $ref: '#/components/schemas/DriveTypeEnum'
+          title: Привід
+        color:
+          allOf:
+          - $ref: '#/components/schemas/ColorEnum'
+          title: Колір
+        customs_cleared:
+          type: boolean
+          title: Розмитнений
+        accident:
+          type: boolean
+          title: Після ДТП
+        imported_from_usa:
+          type: boolean
+          title: Пригнано зі США (зі слів продавця)
+        vin:
+          type: string
+        auction_history_url:
+          type: string
+          maxLength: 500
         price:
           type: string
           format: decimal
@@ -5584,6 +8071,54 @@ components:
         sold_where:
           type: integer
           nullable: true
+    PatchedMyProfileRequest:
+      type: object
+      description: The master's own profile. Status, rating and the verified mark
+        are read only.
+      properties:
+        display_name:
+          type: string
+          title: Імʼя або назва
+          maxLength: 100
+        kind:
+          title: Тип
+          oneOf:
+          - $ref: '#/components/schemas/KindEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        phone:
+          type: string
+          title: Телефон
+          maxLength: 16
+        city:
+          type: integer
+          nullable: true
+        address:
+          type: string
+          title: Адреса
+          maxLength: 200
+        description:
+          type: string
+          title: Про себе
+          maxLength: 3000
+        schedule:
+          type: string
+          title: Графік
+          maxLength: 200
+        works_on_site:
+          type: boolean
+          title: Виїжджає до клієнта
+        services:
+          type: array
+          items:
+            $ref: '#/components/schemas/OfferInputRequest'
+          writeOnly: true
+    PatchedPhotoRequest:
+      type: object
+      properties:
+        caption:
+          type: string
+          title: Опис роботи
+          maxLength: 300
     PatchedTrustedShopRequest:
       type: object
       properties:
@@ -5626,6 +8161,16 @@ components:
             maxLength: 20
           - type: string
             maxLength: 0
+        account_types:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccountTypesEnum'
+          maxItems: 4
+        import_regions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportRegionsEnum'
+          maxItems: 3
     PaymentHistory:
       type: object
       description: 'Own payment history row (task 4.9): an explicit whitelist, no
@@ -5706,6 +8251,57 @@ components:
       - secured
       - unsecured
       type: string
+    Photo:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        image:
+          type: string
+          format: uri
+          nullable: true
+          readOnly: true
+          title: Фото
+        thumbnail:
+          type: string
+          format: uri
+          nullable: true
+          readOnly: true
+          title: Мініатюра
+        caption:
+          type: string
+          title: Опис роботи
+          maxLength: 300
+      required:
+      - id
+      - image
+      - thumbnail
+    PhotoOrderRequest:
+      type: object
+      properties:
+        ids:
+          type: array
+          items:
+            type: integer
+      required:
+      - ids
+    PhotoRequest:
+      type: object
+      properties:
+        caption:
+          type: string
+          title: Опис роботи
+          maxLength: 300
+    PriceTableResponse:
+      type: object
+      properties:
+        table:
+          type: object
+          additionalProperties: {}
+          nullable: true
+      required:
+      - table
     PriceTypeEnum:
       enum:
       - fixed
@@ -5762,6 +8358,151 @@ components:
       - bump
       - top
       type: string
+    PublicPro:
+      type: object
+      description: Catalogue card. The phone is deliberately absent from every public
+        serializer.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        display_name:
+          type: string
+          title: Імʼя або назва
+          maxLength: 100
+        kind:
+          title: Тип
+          oneOf:
+          - $ref: '#/components/schemas/KindEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        city:
+          type: integer
+          nullable: true
+          title: Місто
+        city_name:
+          type: string
+          readOnly: true
+          default: ''
+        region_name:
+          type: string
+          readOnly: true
+          default: ''
+        works_on_site:
+          type: boolean
+          title: Виїжджає до клієнта
+        services:
+          type: array
+          items:
+            $ref: '#/components/schemas/Offer'
+          readOnly: true
+        is_verified:
+          type: boolean
+          title: Перевірений
+        rating_avg:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,1}(?:\.\d{0,2})?$
+          nullable: true
+          title: Рейтинг
+        rating_count:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          title: Відгуків
+        cover:
+          type: string
+          nullable: true
+          readOnly: true
+      required:
+      - city_name
+      - cover
+      - id
+      - region_name
+      - services
+    PublicProDetail:
+      type: object
+      description: Catalogue card. The phone is deliberately absent from every public
+        serializer.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        display_name:
+          type: string
+          title: Імʼя або назва
+          maxLength: 100
+        kind:
+          title: Тип
+          oneOf:
+          - $ref: '#/components/schemas/KindEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        city:
+          type: integer
+          nullable: true
+          title: Місто
+        city_name:
+          type: string
+          readOnly: true
+          default: ''
+        region_name:
+          type: string
+          readOnly: true
+          default: ''
+        works_on_site:
+          type: boolean
+          title: Виїжджає до клієнта
+        services:
+          type: array
+          items:
+            $ref: '#/components/schemas/Offer'
+          readOnly: true
+        is_verified:
+          type: boolean
+          title: Перевірений
+        rating_avg:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,1}(?:\.\d{0,2})?$
+          nullable: true
+          title: Рейтинг
+        rating_count:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          title: Відгуків
+        cover:
+          type: string
+          nullable: true
+          readOnly: true
+        description:
+          type: string
+          title: Про себе
+          maxLength: 3000
+        address:
+          type: string
+          title: Адреса
+          maxLength: 200
+        schedule:
+          type: string
+          title: Графік
+          maxLength: 200
+        photos:
+          type: array
+          items:
+            $ref: '#/components/schemas/Photo'
+          readOnly: true
+        verified_at:
+          type: string
+          format: date-time
+          nullable: true
+          title: Перевірено
+      required:
+      - city_name
+      - cover
+      - id
+      - photos
+      - region_name
+      - services
     PurposeEnum:
       enum:
       - listing_vip
@@ -5890,6 +8631,18 @@ components:
         attribution:
           writeOnly: true
           nullable: true
+        account_types:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccountTypesEnum'
+          writeOnly: true
+          maxItems: 4
+        import_regions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportRegionsEnum'
+          writeOnly: true
+          maxItems: 3
       required:
       - agreed_to_terms
       - confirmed_age_18
@@ -5950,6 +8703,96 @@ components:
       required:
       - listing
       - reason
+    RequestCreate:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        master:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          format: int64
+        category:
+          type: integer
+        car_make:
+          type: string
+          title: Марка
+          maxLength: 50
+        car_model:
+          type: string
+          title: Модель
+          maxLength: 50
+        car_year:
+          type: integer
+          maximum: 2100
+          minimum: 1900
+          nullable: true
+          title: Рік
+        description:
+          type: string
+          maxLength: 2000
+        desired_date:
+          type: string
+          format: date
+          nullable: true
+          title: Бажана дата
+        contact_phone:
+          type: string
+          maxLength: 32
+      required:
+      - category
+      - contact_phone
+      - description
+      - id
+      - master
+    RequestCreateRequest:
+      type: object
+      properties:
+        master:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          format: int64
+        category:
+          type: integer
+        car_make:
+          type: string
+          title: Марка
+          maxLength: 50
+        car_model:
+          type: string
+          title: Модель
+          maxLength: 50
+        car_year:
+          type: integer
+          maximum: 2100
+          minimum: 1900
+          nullable: true
+          title: Рік
+        description:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        desired_date:
+          type: string
+          format: date
+          nullable: true
+          title: Бажана дата
+        contact_phone:
+          type: string
+          minLength: 1
+          maxLength: 32
+        agreed_to_share:
+          type: boolean
+          writeOnly: true
+      required:
+      - agreed_to_share
+      - category
+      - contact_phone
+      - description
+      - master
     Review:
       type: object
       properties:
@@ -5976,6 +8819,52 @@ components:
       - created_at
       - id
       - rating
+    ReviewReplyRequest:
+      type: object
+      properties:
+        reply:
+          type: string
+          minLength: 1
+          maxLength: 1000
+      required:
+      - reply
+    ReviewReportRequest:
+      type: object
+      properties:
+        reason:
+          $ref: '#/components/schemas/ReasonEnum'
+        comment:
+          type: string
+          default: ''
+          maxLength: 1000
+      required:
+      - reason
+    ReviewRequest:
+      type: object
+      properties:
+        quality:
+          type: integer
+          maximum: 5
+          minimum: 1
+          title: Якість
+        politeness:
+          type: integer
+          maximum: 5
+          minimum: 1
+          title: Ввічливість
+        punctuality:
+          type: integer
+          maximum: 5
+          minimum: 1
+          title: Пунктуальність
+        text:
+          type: string
+          title: Текст
+          maxLength: 2000
+      required:
+      - politeness
+      - punctuality
+      - quality
     RoleEnum:
       enum:
       - buyer
@@ -5989,6 +8878,46 @@ components:
       - private
       - dealer
       type: string
+    SendCalculationRequest:
+      type: object
+      description: Only the address comes from the visitor; everything in the letter
+        is taken from the saved calculation.
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+          maxLength: 254
+        calculation_id:
+          type: integer
+        calculation_token:
+          type: string
+          maxLength: 100
+        website:
+          type: string
+          writeOnly: true
+        captcha_token:
+          type: string
+          writeOnly: true
+      required:
+      - calculation_id
+      - email
+    ShareAccessRequest:
+      type: object
+      properties:
+        calculation_token:
+          type: string
+          default: ''
+          maxLength: 100
+    SharedLookupRequest:
+      type: object
+      properties:
+        share_token:
+          type: string
+          minLength: 1
+          maxLength: 43
+      required:
+      - share_token
     Shipment:
       type: object
       properties:
@@ -6184,6 +9113,14 @@ components:
           maxLength: 500
       required:
       - status
+    StatusE09Enum:
+      enum:
+      - new
+      - accepted
+      - done
+      - declined
+      - cancelled
+      type: string
     TitleTypeEnum:
       enum:
       - clean
@@ -6233,6 +9170,14 @@ components:
           minLength: 1
       required:
       - refresh
+    TopicEnum:
+      enum:
+      - import
+      - listing
+      - site
+      - personal_data
+      - other
+      type: string
     TrackingEvent:
       type: object
       properties:
@@ -6359,6 +9304,60 @@ components:
       - kind
       - topic
       - unsubscribed
+    UsStateEnum:
+      enum:
+      - AL
+      - AK
+      - AZ
+      - AR
+      - CA
+      - CO
+      - CT
+      - DE
+      - DC
+      - FL
+      - GA
+      - HI
+      - ID
+      - IL
+      - IN
+      - IA
+      - KS
+      - KY
+      - LA
+      - ME
+      - MD
+      - MA
+      - MI
+      - MN
+      - MS
+      - MO
+      - MT
+      - NE
+      - NV
+      - NH
+      - NJ
+      - NM
+      - NY
+      - NC
+      - ND
+      - OH
+      - OK
+      - OR
+      - PA
+      - RI
+      - SC
+      - SD
+      - TN
+      - TX
+      - UT
+      - VT
+      - VA
+      - WA
+      - WV
+      - WI
+      - WY
+      type: string
     UserProfile:
       type: object
       properties:
@@ -6426,6 +9425,16 @@ components:
           readOnly: true
           nullable: true
           title: Підтверджений телефон
+        account_types:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccountTypesEnum'
+          maxItems: 4
+        import_regions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportRegionsEnum'
+          maxItems: 3
       required:
       - created_at
       - deletion_scheduled_for
@@ -6458,6 +9467,16 @@ components:
             maxLength: 20
           - type: string
             maxLength: 0
+        account_types:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccountTypesEnum'
+          maxItems: 4
+        import_regions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportRegionsEnum'
+          maxItems: 3
     Vehicle:
       type: object
       properties:
@@ -6550,6 +9569,85 @@ components:
           title: Главное фото
       required:
       - id
+    VehicleMake:
+      type: object
+      description: Catalogue item with its other spellings, so the form can find «VW»
+        without a server round trip.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          title: Назва
+          maxLength: 100
+        aliases:
+          type: array
+          items:
+            type: string
+          readOnly: true
+      required:
+      - aliases
+      - id
+      - name
+    VehicleModel:
+      type: object
+      description: Catalogue item with its other spellings, so the form can find «VW»
+        without a server round trip.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          title: Назва
+          maxLength: 100
+        aliases:
+          type: array
+          items:
+            type: string
+          readOnly: true
+      required:
+      - aliases
+      - id
+      - name
+    WarningsEnum:
+      enum:
+      - prepayment
+      - card_request
+      - card
+      - messenger
+      - link
+      type: string
+    _City:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        region:
+          type: integer
+        region_name:
+          type: string
+        categories:
+          type: array
+          items:
+            type: string
+      required:
+      - categories
+      - id
+      - name
+      - region
+      - region_name
+    _Contact:
+      type: object
+      properties:
+        phone:
+          type: string
+          nullable: true
+      required:
+      - phone
     _ContactPhone:
       type: object
       properties:
@@ -6565,6 +9663,19 @@ components:
           type: string
         website:
           type: string
+    _ImportEstimate:
+      type: object
+      properties:
+        estimate:
+          type: object
+          additionalProperties: {}
+          nullable: true
+        reason:
+          type: string
+          nullable: true
+      required:
+      - estimate
+      - reason
   securitySchemes:
     cookieAuth:
       type: apiKey

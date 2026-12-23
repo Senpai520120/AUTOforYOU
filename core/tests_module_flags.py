@@ -15,7 +15,8 @@ from core.middleware import frozen_module_for
 from core.modules import MODULE_FLAGS, module_enabled
 from tests.factories import auth_client, make_listing, make_local_listing, make_staff, make_user, make_vehicle
 
-ALL_OFF = dict(LOTS_ENABLED=False, B2B_ENABLED=False, DEALERS_ENABLED=False, SHIPMENTS_ENABLED=False)
+ALL_OFF = dict(LOTS_ENABLED=False, B2B_ENABLED=False, DEALERS_ENABLED=False, SHIPMENTS_ENABLED=False,
+               SERVICES_ENABLED=False)
 
 # Маршруты /api/v1/vehicles/<vin>/..., не принадлежащие модулю лотов: NHTSA-декодер, отчёты по VIN и отзывные кампании (9.61).
 VIN_ROUTE_MARKERS = ('/decode/', '/report/', '/registry/', '/recalls/')
@@ -43,6 +44,12 @@ EXPECTED_FROZEN_PATHS = {
     '/api/v1/dealers/apply/', '/api/v1/dealers/application/',
     '/api/v1/shipments/', '/api/v1/shipments/1/', '/api/v1/shipments/1/events/1/photo/',
     '/api/v1/auth/me/shipments/',
+    *(f'/api/v1/services/{p}' for p in (
+        'categories/', 'cities/', 'regions/', 'regions/1/cities/', 'pros/', 'pros/1/', 'pros/1/contact/',
+        'me/profile/', 'me/profile/submit/', 'me/profile/photos/', 'me/profile/photos/1/',
+        'requests/', 'requests/incoming/', 'requests/1/status/', 'requests/1/cancel/',
+        'pros/1/reviews/', 'requests/1/review/', 'reviews/1/reply/', 'reviews/1/report/',
+    )),
 }
 
 

@@ -13,9 +13,10 @@ from rest_framework.views import APIView
 
 from users.permissions import IsEmailVerified
 
-from .exceptions import ContactsInTextError, ConversationClosed, RecipientDeleted
+from .exceptions import ContactsInTextError, MessagingBlocked, RecipientDeleted
 from .models import Conversation, Message
 from .serializers import (
+    BlockStateSerializer,
     ConversationDetailSerializer,
     ConversationListSerializer,
     MessageSerializer,
@@ -28,6 +29,7 @@ from .services import (
     incoming_q,
     mark_as_read,
     send_message_to_conversation,
+    set_blocked,
     unread_count_for_user,
 )
 from .services import handles_imports as _handles_imports
@@ -50,6 +52,16 @@ def _access_q(user):
     return access
 
 
+def _own_conversation(pk, user):
+    # Own dialogs only: a foreign id is indistinguishable from a missing one (404).
+    return get_object_or_404(
+        Conversation.objects.filter(pk__in=Conversation.objects.filter(_access_q(user)).values('pk'))
+        .select_related('local_listing', 'imported_listing__vehicle')
+        .prefetch_related('participants'),
+        pk=pk,
+    )
+
+
 class StartConversationView(APIView):
     permission_classes = [IsAuthenticated, IsEmailVerified]
     throttle_classes = [ScopedRateThrottle]
@@ -67,6 +79,8 @@ class StartConversationView(APIView):
             )
         except ContactsInTextError as e:
             return _contacts_error(e)
+        except MessagingBlocked as e:
+            return Response({'detail': str(e)}, status=status.HTTP_403_FORBIDDEN)
         except ListingUnavailable as e:
             return Response({'detail': str(e)}, status=status.HTTP_404_NOT_FOUND)
         except ValueError as e:
@@ -132,21 +146,12 @@ class ConversationDetailView(APIView):
             throttles.append(ScopedRateThrottle())
         return throttles
 
-    def _get(self, pk, user):
-        # Выборка только своих диалогов: чужой id неотличим от несуществующего (404)
-        return get_object_or_404(
-            Conversation.objects.filter(pk__in=Conversation.objects.filter(_access_q(user)).values('pk'))
-            .select_related('local_listing', 'imported_listing__vehicle')
-            .prefetch_related('participants'),
-            pk=pk,
-        )
-
     @extend_schema(
         parameters=[OpenApiParameter('before', OpenApiTypes.INT, description='id сообщения: порция более ранних')],
         responses=ConversationDetailSerializer,
     )
     def get(self, request, pk):
-        conv = self._get(pk, request.user)
+        conv = _own_conversation(pk, request.user)
         before = request.query_params.get('before')
         if before is not None and not (before.isascii() and before.isdigit() and len(before) <= 18):
             return Response({'before': ['Очікується число.']}, status=status.HTTP_400_BAD_REQUEST)
@@ -165,7 +170,7 @@ class ConversationDetailView(APIView):
         return Response(data)
 
     def post(self, request, pk):
-        conv = self._get(pk, request.user)
+        conv = _own_conversation(pk, request.user)
         sr = SendMessageSerializer(data=request.data)
         sr.is_valid(raise_exception=True)
         try:
@@ -178,8 +183,6 @@ class ConversationDetailView(APIView):
             return _contacts_error(e)
         except RecipientDeleted as e:
             return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
-        except ConversationClosed as e:
-            return Response({'detail': str(e)}, status=status.HTTP_403_FORBIDDEN)
         except PermissionError as e:
             return Response({'detail': str(e)}, status=status.HTTP_403_FORBIDDEN)
 
@@ -187,6 +190,28 @@ class ConversationDetailView(APIView):
         if detected:
             resp['warning'] = CONTACTS_WARNING
         return Response(resp, status=status.HTTP_201_CREATED)
+
+
+class ConversationBlockView(APIView):
+    """9.14: block (POST) or unblock (DELETE) the other participant of one's own dialog."""
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'blocks'
+
+    @extend_schema(request=None, responses=BlockStateSerializer)
+    def post(self, request, pk):
+        return self._set(request, pk, True)
+
+    @extend_schema(responses=BlockStateSerializer)
+    def delete(self, request, pk):
+        return self._set(request, pk, False)
+
+    def _set(self, request, pk, blocked):
+        try:
+            set_blocked(request.user, _own_conversation(pk, request.user), blocked)
+        except ValueError as e:
+            return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({'can_block': True, 'blocked_by_me': blocked})
 
 
 class UnreadCountView(APIView):

@@ -2,7 +2,9 @@ from functools import lru_cache
 
 from aiogram import Dispatcher
 
+from telegram_bot.ad_handlers import router as ads_router
 from telegram_bot.handlers import router
+from telegram_bot.prigon import router as prigon_router
 
 
 @lru_cache(maxsize=1)
@@ -16,5 +18,7 @@ def get_dispatcher() -> Dispatcher:
     падал с RuntimeError 'Router is already attached' и отдавал 500.
     """
     dp = Dispatcher()
+    dp.include_router(prigon_router)  # first: while a request is open it takes the text and the contact
     dp.include_router(router)
+    dp.include_router(ads_router)  # last: it reads free text while a form is open
     return dp

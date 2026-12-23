@@ -5,6 +5,7 @@ from unittest import mock
 
 from django.contrib.admin.sites import site as admin_site
 from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import make_password
 from django.contrib.auth.tokens import default_token_generator
 from django.core import mail
 from django.test import RequestFactory, override_settings
@@ -22,6 +23,8 @@ from tests.factories import TEST_PASSWORD, make_staff, make_user
 
 from .admin import CustomUserAdmin
 from .jwt import VersionedRefreshToken
+from .serializers import PasswordChangeSerializer, PasswordResetConfirmSerializer
+from .services import revoke_all_sessions
 from .tasks import flush_expired_tokens
 
 User = get_user_model()
@@ -596,3 +599,53 @@ class TestReportBanAndAdminForm(PasswordTestCase):
     def test_is_banned_is_readonly_in_admin_form(self):
         model_admin = CustomUserAdmin(User, admin_site)
         self.assertIn('is_banned', model_admin.readonly_fields)
+
+
+class TestPasswordSetAfterUndo(PasswordTestCase):
+    """A request validated before an undo or a revoke must not set a password after it."""
+
+    def setUp(self):
+        super().setUp()
+        self.user = make_user('owner@test.com')
+
+    def post_with_change_in_between(self, serializer_class, change, client, url, data):
+        validate = serializer_class.validate
+
+        def validate_then_change(serializer, attrs):
+            attrs = validate(serializer, attrs)
+            change()
+            return attrs
+
+        with mock.patch.object(serializer_class, 'validate', validate_then_change):
+            response = client.post(url, data, format='json')
+        self.assertIs(User.objects.get(pk=self.user.pk).check_password(NEW_PASSWORD), False)
+        return response
+
+    def change_password_in_between(self, change):
+        return self.post_with_change_in_between(
+            PasswordChangeSerializer, change, _bearer(_session(self.user)[1]), CHANGE_URL,
+            {'old_password': TEST_PASSWORD, 'new_password': NEW_PASSWORD, 'new_password2': NEW_PASSWORD})
+
+    def test_reset_link_is_refused(self):
+        def undo():
+            user = User.objects.get(pk=self.user.pk)
+            user.set_unusable_password()
+            user.save()
+
+        uid, token = _uid_token(self.user)
+        response = self.post_with_change_in_between(
+            PasswordResetConfirmSerializer, undo, self.client, CONFIRM_URL,
+            {'uid': uid, 'token': token, 'new_password': NEW_PASSWORD, 'new_password2': NEW_PASSWORD})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data['detail'], [PasswordResetConfirmSerializer.INVALID_LINK])
+
+    def test_old_password_that_stopped_working_is_refused(self):
+        response = self.change_password_in_between(
+            lambda: User.objects.filter(pk=self.user.pk).update(password=make_password(None)))
+        self.assertEqual(response.status_code, 400)
+        self.assertNotIn('access', response.cookies)
+
+    def test_a_revoked_session_is_refused_even_with_the_same_password(self):
+        response = self.change_password_in_between(lambda: revoke_all_sessions(User.objects.get(pk=self.user.pk)))
+        self.assertEqual(response.status_code, 401)
+        self.assertNotIn('access', response.cookies)

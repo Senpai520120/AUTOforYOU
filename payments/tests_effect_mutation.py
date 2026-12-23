@@ -72,15 +72,13 @@ class ApplyEligibilityTests(_EffectBase):
 
     @override_settings(**KEYS)
     def test_unconfirmed_price_blocks_only_promotion_and_keeps_the_callback(self):
-        promote = self._payment(liqpay_raw={'status': 'success'})
-        promote.tariff.is_confirmed = False
-        promote.tariff.save(update_fields=['is_confirmed'])
+        promote = self._payment(liqpay_raw={'status': 'success'}, tariff_confirmed=False)
         self.assertIs(apply_payment_effect(promote), False)
         self.assertEqual(Payment.objects.get(pk=promote.pk).liqpay_raw,
                          {'status': 'success', 'afy_note': 'prices_not_confirmed'})
         for purpose in (Purpose.LISTING_UNLOCK, Purpose.OTHER):
             with self.subTest(purpose=purpose):
-                other = self._payment(purpose=purpose, tariff=promote.tariff)
+                other = self._payment(purpose=purpose, tariff=promote.tariff, tariff_confirmed=False)
                 self.assertIs(apply_payment_effect(other), True)
 
 

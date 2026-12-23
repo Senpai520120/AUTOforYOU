@@ -12,6 +12,8 @@ MODULE_FLAGS = {
     'dealers': 'DEALERS_ENABLED',
     'shipments': 'SHIPMENTS_ENABLED',
     'vin_reports': 'VIN_REPORTS_ENABLED',  # 3.2a: carVertical-отчёт и реестры Opendatabot
+    'buy_vs_import': 'BUY_VS_IMPORT_ENABLED',  # 4.12: import estimate on a private ad
+    'services': 'SERVICES_ENABLED',  # 9.63: directory of masters
 }
 
 

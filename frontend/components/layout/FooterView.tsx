@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import MetricClickZone from '@/components/home/MetricClickZone';
+import ViberLink from '@/components/home/ViberLink';
 import CookieSettingsLink from '@/components/ui/CookieSettingsLink';
 
 export interface FooterLink {
@@ -17,6 +18,7 @@ interface Props {
   tagline: string;
   columns: FooterColumn[];
   telegram: FooterLink[];
+  viberUrl?: string;
   requisites: string[];
   partnerText: string;
 }
@@ -33,7 +35,7 @@ const LINK = 'inline-flex items-center min-h-11 hover:text-footer-foreground tra
 const TITLE = 'mb-1 font-medium text-footer-foreground';
 
 /** Footer markup without data fetching, so that Storybook can show it filled and empty. */
-export default function FooterView({ tagline, columns, telegram, requisites, partnerText }: Props) {
+export default function FooterView({ tagline, columns, telegram, viberUrl, requisites, partnerText }: Props) {
   return (
     <footer data-on-dark className="mt-auto bg-footer py-10 text-sm text-footer-muted">
       <div className="mx-auto max-w-7xl px-4">
@@ -65,6 +67,12 @@ export default function FooterView({ tagline, columns, telegram, requisites, par
                     ))}
                   </ul>
                 </MetricClickZone>
+              </nav>
+            )}
+            {viberUrl && (
+              <nav aria-label="Viber" data-testid="footer-column">
+                <p className={TITLE}>Viber</p>
+                <ViberLink url={viberUrl} className={LINK}>Написати</ViberLink>
               </nav>
             )}
           </div>

@@ -2,7 +2,9 @@
 
 Callers (admin actions, signals, `approve_listing` for C2C in 5.3) use `request_publish`; it records
 a `ChannelPost` and queues `tasks.publish_to_channel` after commit. A published post follows the object (5.2b):
-`on_object_changed` (sold -> «ПРОДАНО» or delete, price -> edit), `request_delete` (object deleted, admin),
+`sync_lot_post` / `on_object_changed` (sold -> «ПРОДАНО» or delete, gone at the source or hidden -> delete,
+price -> edit; lots changed with `QuerySet.update()` are synced by `ListingQuerySet`, 11.9),
+`request_delete` (object deleted, admin),
 `request_publish(force=True)` (delete the old post, publish again). Bot API calls go through `provider.py` (3.4).
 One service for both kinds of objects: lots (`listings.Listing`) and C2C ads (`local_listings.LocalListing`).
 
@@ -48,6 +50,14 @@ REASON_NOT_ACTIVE = 'not_active'
 REASON_CONTACT_IN_TEXT = 'contact_in_text'
 REASON_REPUBLISH = 'republish'
 REASON_REMOVED_BY_ADMIN = 'removed_by_admin'
+REASON_SOURCE_REMOVED = 'source_removed'
+REASON_DEMO = 'demo'
+
+# Lot fields a posted message depends on: a change of any of them syncs the post.
+LOT_POST_FIELDS = (
+    'status', 'price', 'currency', 'channel', 'is_express_buyout',  # channel: wholesale/B2B rules
+    'availability', 'is_hidden', 'is_demo',
+)
 
 # A queued/sending row older than this lost its task (broker restart, worker crash): it may be queued again.
 STALE_AFTER = timedelta(minutes=30)
@@ -102,6 +112,15 @@ def pick_local_channel(listing, for_edit: bool = False) -> tuple[str, str]:
     return (chat_id, '') if chat_id else ('', REASON_NO_CHANNEL)
 
 
+def _withdrawal_reason(lot) -> str:
+    """Why the lot is no offer any more and its post has to go, or ''. A sold lot is not withdrawn."""
+    if lot.is_hidden:
+        return REASON_REMOVED_BY_ADMIN
+    if lot.is_demo:
+        return REASON_DEMO
+    return REASON_SOURCE_REMOVED if lot.availability == lot.Availability.REMOVED else ''
+
+
 def pick_channel(listing, for_edit: bool = False) -> tuple[str, str]:
     """(chat_id, '') or ('', reason). Wholesale and express buyout never reach the public channel.
 
@@ -112,7 +131,9 @@ def pick_channel(listing, for_edit: bool = False) -> tuple[str, str]:
 
     if _is_local(listing):
         return pick_local_channel(listing, for_edit)
-    if listing.status == listing.ListingStatus.SOLD and not for_edit:
+    if reason := _withdrawal_reason(listing):
+        return '', reason
+    if is_sold(listing) and not for_edit:
         return '', REASON_SOLD
     if listing.is_wholesale and not listing.is_express_buyout:
         return '', REASON_WHOLESALE_NOT_PUBLISHED
@@ -236,8 +257,10 @@ def request_delete(obj, reason: str = REASON_OBJECT_DELETED) -> list[int]:
 
     `chat_id`/`message_id` are copied into the task arguments here: from `pre_delete` the object row is
     gone by the time the task runs. A queued (not yet sent) publication is cancelled.
+
+    A takedown works with the lots section switched off too; C2C off stays silent (6.7).
     """
-    if not _module_on(obj):
+    if _is_local(obj) and not _module_on(obj):
         return []
     # `sending` too: `publish_to_channel` then deletes the message it has just sent (`_finish` finds no claim).
     ChannelPost.objects.filter(**_target(obj), status__in=(ChannelPostStatus.QUEUED, ChannelPostStatus.SENDING)).update(
@@ -248,7 +271,10 @@ def request_delete(obj, reason: str = REASON_OBJECT_DELETED) -> list[int]:
 
 
 def is_sold(obj) -> bool:
-    return obj.status == (obj.Status.SOLD if _is_local(obj) else obj.ListingStatus.SOLD)
+    """Sold by us, or (a lot) sold according to its source."""
+    if _is_local(obj):
+        return obj.status == obj.Status.SOLD
+    return obj.status == obj.ListingStatus.SOLD or obj.availability == obj.Availability.SOLD
 
 
 def _same(old, new) -> bool:
@@ -259,19 +285,25 @@ def _same(old, new) -> bool:
     return old == new
 
 
-def on_object_changed(obj, prev: dict) -> None:
-    """Sync posted posts after a save (5.2b). `prev`: tracked field values before the save (`signals._TRACKED`).
+def lots_with_posts(lots) -> list[int]:
+    """Ids of the lots in the queryset that have a post in a channel or on its way there."""
+    return list(set(lots.filter(channel_posts__status__in=ACTIVE_POST_STATUSES).values_list('pk', flat=True)))
 
-    Became sold -> «ПРОДАНО» mark (`on_sold=mark`) or delete (`on_sold=delete`); any other tracked change
-    (price, currency, channel, status) -> re-rendered; the task deletes a post whose object no longer fits that chat.
-    """
-    changed = {name for name, old in prev.items() if not _same(old, getattr(obj, name))}
-    if not changed:
-        return
-    if 'status' in changed and is_sold(obj) and ChannelPublishingSettings.load().on_sold == OnSoldAction.DELETE:
-        request_delete(obj, REASON_SOLD)
-        return
-    request_update(obj)
+
+def sync_lot_post(lot) -> None:
+    """Make the lot's posts match the lot: delete them, mark them «ПРОДАНО» or re-render them (5.2b, 11.9)."""
+    if reason := _withdrawal_reason(lot):
+        request_delete(lot, reason)
+    elif is_sold(lot) and ChannelPublishingSettings.load().on_sold == OnSoldAction.DELETE:
+        request_delete(lot, REASON_SOLD)
+    else:
+        request_update(lot)
+
+
+def on_object_changed(obj, prev: dict) -> None:
+    """Sync posted posts after a save (5.2b). `prev`: values of `LOT_POST_FIELDS` before the save."""
+    if any(not _same(old, getattr(obj, name)) for name, old in prev.items()):
+        sync_lot_post(obj)
 
 
 def autopost_local_listing(listing, force: bool = False) -> ChannelPost | None:
@@ -373,6 +405,8 @@ def _listing_card(listing):
         (vehicle.make, vehicle.model, vehicle.year), listing.price, listing.currency,
         prefix=prefix, url=url,
     )
+    if listing.lot_source:
+        text += '\n' + get_text('channel_lot_source', source=listing.lot_source.title)
     return text, [{'text': get_text('btn_view_listing'), 'url': url}]
 
 
@@ -421,7 +455,8 @@ def removed_text() -> str:
 
 
 def _uploaded_photo(vehicle):
-    images = [img for img in vehicle.images.all() if img.image]  # prefetched: no N+1 (07-Q8)
+    # Photos of a lot source stay on the site: a sent message could not follow a withdrawn permission.
+    images = [img for img in vehicle.images.all() if img.image and not img.lot_source_id]  # prefetched (07-Q8)
     if not images:
         return None
     img = next((i for i in images if i.is_primary), images[0])

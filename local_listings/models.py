@@ -3,11 +3,14 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator, RegexValidator
+from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
 from django.utils import timezone
 
 from core.uploads import SanitizedImageField, UuidUploadTo
+
+from .photo_hash import photo_hash
+from .validators import validate_auction_url, validate_vin
 
 
 def price_to_usd(price, currency, rates=None, on_date=None):
@@ -95,6 +98,18 @@ class City(models.Model):
 
 # ─── Тарифи просування ────────────────────────────────────────────────────────
 
+class TariffPeriodClash(ValidationError):
+    """Another admin saved an overlapping period after this one was validated."""
+
+
+class PromotionTariffQuerySet(models.QuerySet):
+    def on_sale(self, day=None):
+        """Tariffs that can be bought on `day` (today by default): the only place that picks a price by date."""
+        day = day or timezone.localdate()
+        return self.filter(active=True, valid_from__lte=day).filter(
+            models.Q(valid_to__isnull=True) | models.Q(valid_to__gte=day))
+
+
 class PromotionTariff(models.Model):
     class TariffType(models.TextChoices):
         RENEW = 'renew', 'Продовження'
@@ -115,6 +130,12 @@ class PromotionTariff(models.Model):
     is_confirmed = models.BooleanField(
         default=False, verbose_name='Ціну підтверджено власником',
         help_text='Без підтвердження бойова оплата (LIQPAY_SANDBOX=false) неможлива; ціна вважається демо.')
+    valid_from = models.DateField(default=timezone.localdate, verbose_name='Діє з')
+    valid_to = models.DateField(
+        null=True, blank=True, verbose_name='Діє по',
+        help_text='Включно. Порожньо - без кінцевої дати. Після цієї дати тариф купити не можна.')
+
+    objects = PromotionTariffQuerySet.as_manager()
 
     class Meta:
         verbose_name = 'Тариф просування'
@@ -122,6 +143,9 @@ class PromotionTariff(models.Model):
         ordering = ['type', 'price']
         constraints = [
             models.CheckConstraint(condition=models.Q(price__gt=0), name='promotiontariff_price_gt_0'),
+            models.CheckConstraint(
+                condition=models.Q(valid_to__isnull=True) | models.Q(valid_to__gte=models.F('valid_from')),
+                name='promotiontariff_valid_range'),
         ]
 
     def __str__(self):
@@ -134,8 +158,43 @@ class PromotionTariff(models.Model):
             errors.append('Для ТОП потрібен хоча б один день: інакше оплата нічого не дасть.')
         if self.type == self.TariffType.RENEW and self.active:
             errors.append('Продовження безкоштовне: платний тариф увімкнути не можна.')
+        if self.valid_from and self.valid_to and self.valid_to < self.valid_from:
+            errors.append('Дата «по» не може бути раніше дати «з».')
+        elif clash := self._period_clash():
+            errors.append(clash)
         if errors:
             raise ValidationError(errors)
+
+    def overlapping(self):
+        """Other active tariffs of the same service whose periods overlap the period of this one."""
+        if not self.active or self.valid_from is None:
+            return PromotionTariff.objects.none()
+        same = PromotionTariff.objects.filter(active=True, type=self.type).exclude(pk=self.pk)
+        if self.type == self.TariffType.TOP:  # TOP for 7 and for 30 days are different services
+            same = same.filter(duration_days=self.duration_days)
+        same = same.filter(models.Q(valid_to__isnull=True) | models.Q(valid_to__gte=self.valid_from))
+        if self.valid_to is not None:
+            same = same.filter(valid_from__lte=self.valid_to)
+        return same
+
+    def _period_clash(self) -> str:
+        """Message about the first overlapping tariff, or ''."""
+        other = self.overlapping().order_by('valid_from').first()
+        if other is None:
+            return ''
+        until = f' по {other.valid_to:%d.%m.%Y}' if other.valid_to else ''
+        return (f'Період перетинається з тарифом «{other.code}» (з {other.valid_from:%d.%m.%Y}{until}). '
+                'Закрийте його датою «по» або вимкніть.')
+
+    def lock_and_check_period(self) -> None:
+        """Repeat the overlap check under a row lock, inside the saving transaction.
+
+        `clean()` alone lets two admins who save at the same moment both pass. All rows are locked because a new
+        period has no row of its own to lock; the second transaction waits and then sees what the first one saved.
+        """
+        list(PromotionTariff.objects.select_for_update().order_by('pk').values_list('pk', flat=True))
+        if clash := self._period_clash():
+            raise TariffPeriodClash(clash)
 
 
 # ─── Оголошення ───────────────────────────────────────────────────────────────
@@ -174,6 +233,26 @@ class SoldWhereOption(models.Model):
 
     def __str__(self):
         return self.title
+
+
+VIN_NEEDED = 'Для позначки «Пригнано зі США» вкажіть VIN'
+
+
+class AuctionHost(models.Model):
+    """4.11: domains accepted in the auction history link. Empty table - any public https site."""
+    domain = models.CharField(max_length=253, unique=True, verbose_name='Домен', help_text='Напр. example.com')
+
+    class Meta:
+        verbose_name = 'Дозволений сайт аукціону'
+        verbose_name_plural = 'Дозволені сайти аукціонів'
+        ordering = ['domain']
+
+    def save(self, *args, **kwargs):
+        self.domain = self.domain.strip().lower().rstrip('.')
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.domain
 
 
 class LocalListing(models.Model):
@@ -215,6 +294,25 @@ class LocalListing(models.Model):
         FIXED = 'fixed', 'Фіксована'
         NEGOTIABLE = 'negotiable', 'Торг'
 
+    class DriveType(models.TextChoices):
+        FRONT = 'front', 'Передній'
+        REAR = 'rear', 'Задній'
+        AWD = 'awd', 'Повний'
+
+    class Color(models.TextChoices):
+        BLACK = 'black', 'Чорний'
+        WHITE = 'white', 'Білий'
+        GRAY = 'gray', 'Сірий'
+        SILVER = 'silver', 'Сріблястий'
+        BLUE = 'blue', 'Синій'
+        RED = 'red', 'Червоний'
+        GREEN = 'green', 'Зелений'
+        BROWN = 'brown', 'Коричневий'
+        BEIGE = 'beige', 'Бежевий'
+        YELLOW = 'yellow', 'Жовтий'
+        ORANGE = 'orange', 'Помаранчевий'
+        OTHER = 'other', 'Інший'
+
     class Status(models.TextChoices):
         DRAFT = 'draft', 'Чернетка'
         ACTIVE = 'active', 'Активне'
@@ -239,6 +337,15 @@ class LocalListing(models.Model):
     )
     make = models.CharField(max_length=100, verbose_name='Марка')
     model = models.CharField(max_length=100, verbose_name='Модель')
+    # 8.1: catalogue record; make/model above stay as its display copy. Empty only for unrecognised old listings.
+    make_ref = models.ForeignKey(
+        'vehicles.VehicleMake', on_delete=models.PROTECT, null=True, blank=True, related_name='local_listings',
+        verbose_name='Марка (довідник)',
+    )
+    model_ref = models.ForeignKey(
+        'vehicles.VehicleModel', on_delete=models.PROTECT, null=True, blank=True, related_name='local_listings',
+        verbose_name='Модель (довідник)',
+    )
     year = models.PositiveSmallIntegerField(verbose_name='Рік')
     mileage_km = models.PositiveIntegerField(verbose_name='Пробіг, км')
     engine_cc = models.PositiveIntegerField(null=True, blank=True, verbose_name="Об'єм двигуна, куб.см")
@@ -247,6 +354,17 @@ class LocalListing(models.Model):
     body_type = models.CharField(max_length=20, choices=BodyType.choices, verbose_name='Тип кузова')
     condition = models.CharField(
         max_length=20, choices=Condition.choices, default=Condition.USED, verbose_name='Стан'
+    )
+    # 8.3: required in the submission form; empty / null only in listings created before it.
+    drive_type = models.CharField(max_length=10, choices=DriveType.choices, blank=True, verbose_name='Привід')
+    color = models.CharField(max_length=10, choices=Color.choices, blank=True, verbose_name='Колір')
+    customs_cleared = models.BooleanField(null=True, blank=True, verbose_name='Розмитнений')
+    accident = models.BooleanField(null=True, blank=True, verbose_name='Після ДТП')
+    # 4.11: «brought from the USA» is the seller's own statement, not verified; it needs a VIN.
+    imported_from_usa = models.BooleanField(default=False, verbose_name='Пригнано зі США (зі слів продавця)')
+    vin = models.CharField(max_length=17, blank=True, db_index=True, validators=[validate_vin], verbose_name='VIN')
+    auction_history_url = models.URLField(
+        max_length=500, blank=True, validators=[validate_auction_url], verbose_name='Історія торгів на аукціоні',
     )
     price = models.DecimalField(max_digits=12, decimal_places=2, verbose_name='Ціна')
     currency = models.CharField(
@@ -282,6 +400,15 @@ class LocalListing(models.Model):
         verbose_name='Перевірив',
     )
     moderated_at = models.DateTimeField(null=True, blank=True, verbose_name='Дата модерації')
+    # 9.4: when the ad entered the moderation queue the last time; created_at is older for an edited ad.
+    pending_since = models.DateTimeField(null=True, blank=True, editable=False, verbose_name='У черзі з')
+    # 9.4: the last price a moderator accepted; small owner changes are measured from it, so they cannot add up.
+    approved_price = models.DecimalField(
+        max_digits=12, decimal_places=2, null=True, blank=True, editable=False, verbose_name='Перевірена ціна')
+    approved_currency = models.CharField(max_length=3, blank=True, editable=False, verbose_name='Валюта перевіреної ціни')
+    # 9.4: many complaints arrived, but the ad was not hidden (paid for, or too few of them count): a person decides.
+    autohide_deferred_at = models.DateTimeField(
+        null=True, blank=True, editable=False, verbose_name='Поріг скарг досягнуто без приховування')
     # ── Згода з правилами розміщення ──
     agreed_to_rules = models.BooleanField(default=False, verbose_name='Погодився з правилами')
     # 8.5 (N6.1): продавец подтвердил «авто не в розыске, не в залоге, документы есть» - время для спора.
@@ -346,12 +473,41 @@ class LocalListing(models.Model):
             # 4.4 (Н-14a): default catalog (status = active ORDER BY created_at DESC) and the expiry cut-off
             models.Index(fields=['status', '-created_at'], name='ll_status_created_idx'),
             models.Index(fields=['mileage_km'], name='ll_mileage_idx'),
+            models.Index(fields=['make_ref', 'model_ref'], name='ll_make_model_ref_idx'),
+            # 8.3: mileage sorting and the «customs cleared» filter of the public catalog
+            models.Index(fields=['status', 'mileage_km'], name='ll_status_mileage_idx'),
+            models.Index(fields=['status', 'customs_cleared'], name='ll_status_customs_idx'),
+            models.Index(fields=['status', 'imported_from_usa'], name='ll_status_usa_idx'),
         ]
+
+    @classmethod
+    def from_db(cls, *args, **kwargs):
+        instance = super().from_db(*args, **kwargs)
+        instance._loaded_status = instance.__dict__.get('status')
+        return instance
+
+    def _enters_queue(self) -> bool:
+        return self.status == self.Status.PENDING and getattr(self, '_loaded_status', None) != self.Status.PENDING
 
     def clean_fields(self, exclude=None):
         # Админ вводит «@name»: нормализуем до проверки формата.
         self.source_channel = (self.source_channel or '').strip().removeprefix('@')
+        self._copy_catalog_names()
+        self.vin = (self.vin or '').strip().upper()
         super().clean_fields(exclude=exclude)
+
+    def clean(self):
+        super().clean()
+        if self.imported_from_usa and not self.vin:
+            raise ValidationError({'vin': VIN_NEEDED})
+        if self.model_ref_id and self.model_ref.make_id != self.make_ref_id:
+            raise ValidationError({'model_ref': 'Модель не належить обраній марці.'})
+
+    def _copy_catalog_names(self):
+        if self.make_ref_id:
+            self.make = self.make_ref.name
+        if self.model_ref_id:
+            self.model = self.model_ref.name
 
     def save(self, *args, **kwargs):
         # 4.3a (20-G2): срок идёт от одобрения (approve_listing); сразу ставится только объявлению, внесённому
@@ -360,24 +516,37 @@ class LocalListing(models.Model):
             days = getattr(settings, 'LOCAL_LISTING_EXPIRY_DAYS', 60)
             self.expires_at = timezone.now() + timedelta(days=days)
         update_fields = kwargs.get('update_fields')
+        if update_fields is None or {'make_ref', 'model_ref'} & set(update_fields):
+            self._copy_catalog_names()
+            if update_fields is not None:
+                update_fields = kwargs['update_fields'] = [*update_fields, 'make', 'model']
         if update_fields is None or {'price', 'currency'} & set(update_fields):
             self.price_usd = price_to_usd(self.price, self.currency)
             if update_fields is not None:
-                kwargs['update_fields'] = [*update_fields, 'price_usd']
+                update_fields = kwargs['update_fields'] = [*update_fields, 'price_usd']
+        if (update_fields is None or 'status' in update_fields) and self._enters_queue():
+            self.pending_since = timezone.now()
+            if update_fields is not None:
+                kwargs['update_fields'] = [*update_fields, 'pending_since']
         super().save(*args, **kwargs)
+        self._loaded_status = self.status
 
     def __str__(self):
         return f'{self.make} {self.model} {self.year} — {self.price} {self.currency} [{self.status}]'
 
 
 class ListingPriceHistory(models.Model):
-    """8.6 (D5.1): история цены с первого дня (потом не восстановить). Только запись; витрина - 9.7."""
+    """8.6 (D5.1): история цены с первого дня (потом не восстановить). Только запись; витрина - 9.7.
+
+    Every price the owner types is kept; only rows with `published_at` were ever shown to visitors.
+    """
     listing = models.ForeignKey(
         LocalListing, on_delete=models.CASCADE, related_name='price_history', verbose_name='Оголошення',
     )
     price = models.DecimalField(max_digits=12, decimal_places=2, verbose_name='Ціна')
     currency = models.CharField(max_length=3, verbose_name='Валюта')
     changed_at = models.DateTimeField(default=timezone.now, verbose_name='Коли')
+    published_at = models.DateTimeField(null=True, blank=True, verbose_name='Опубліковано')
 
     class Meta:
         verbose_name = 'Ціна (історія)'
@@ -386,6 +555,26 @@ class ListingPriceHistory(models.Model):
 
     def __str__(self):
         return f'#{self.listing_id}: {self.price} {self.currency}'
+
+
+class ListingDailyStat(models.Model):
+    """8.8: events of a listing per day. No personal data; collected from the start, reports come later."""
+    listing = models.ForeignKey(
+        LocalListing, on_delete=models.CASCADE, related_name='daily_stats', verbose_name='Оголошення')
+    date = models.DateField(db_index=True, verbose_name='Дата')
+    views = models.PositiveIntegerField(default=0, verbose_name='Перегляди')
+    phone_reveals = models.PositiveIntegerField(default=0, verbose_name='Покази телефону')
+    favorites_added = models.PositiveIntegerField(default=0, verbose_name='Додано в обране')
+    dialogs = models.PositiveIntegerField(default=0, verbose_name='Нові діалоги')
+
+    class Meta:
+        verbose_name = 'Статистика оголошення за день'
+        verbose_name_plural = 'Статистика оголошень по днях'
+        ordering = ['-date', '-pk']
+        constraints = [models.UniqueConstraint(fields=['listing', 'date'], name='listingdailystat_uniq')]
+
+    def __str__(self):
+        return f'#{self.listing_id} {self.date}'
 
 
 class ContactView(models.Model):
@@ -434,16 +623,32 @@ class LocalListingImage(models.Model):
         null=True, blank=True, verbose_name='Мініатюра',
     )
     source_url = models.CharField(max_length=500, blank=True, verbose_name='URL фото')
+    # 9.3: see photo_hash.py; empty for photos uploaded before it (regenerate_listing_photos --hashes).
+    image_hash = models.CharField(max_length=16, blank=True, db_index=True, editable=False, verbose_name='Хеш фото')
     is_primary = models.BooleanField(default=False, verbose_name='Головне фото')
+    # The seller's order; the main photo is shown first whatever its number.
+    position = models.PositiveSmallIntegerField(default=0, editable=False, verbose_name='Порядок')
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         verbose_name = 'Фото оголошення'
         verbose_name_plural = 'Фото оголошень'
-        ordering = ['-is_primary', 'created_at']
+        ordering = ['-is_primary', 'position', 'created_at', 'pk']
 
     def __str__(self):
         return f'Фото #{self.pk} для {self.listing}'
+
+    def save(self, *args, **kwargs):
+        # A new file only: it is still in memory, so nothing is read back from the storage.
+        if not self.image or not self.image._committed:
+            self.image_hash = photo_hash(self.image.file) if self.image else ''
+            if kwargs.get('update_fields') is not None and 'image' in kwargs['update_fields']:
+                kwargs['update_fields'] = [*kwargs['update_fields'], 'image_hash']
+        if self._state.adding and not self.position:  # a new photo goes to the end
+            last = LocalListingImage.objects.filter(listing_id=self.listing_id).aggregate(
+                last=models.Max('position'))['last']
+            self.position = 0 if last is None else last + 1
+        super().save(*args, **kwargs)
 
 
 class PendingLocalListingProxy(LocalListing):
@@ -452,3 +657,100 @@ class PendingLocalListingProxy(LocalListing):
         proxy = True
         verbose_name = 'Оголошення на модерації'
         verbose_name_plural = 'Черга модерації'
+
+
+class RejectionTemplate(models.Model):
+    """9.4: a ready rejection reason. The moderator gets a copy of the text, the ad never refers to the template."""
+    title = models.CharField('Назва', max_length=100, help_text='Бачить лише модератор у списку вибору.')
+    text = models.TextField('Текст причини', max_length=500, help_text='Отримує власник оголошення.')
+    is_active = models.BooleanField('Активний', default=True)
+    sort_order = models.PositiveSmallIntegerField('Порядок', default=0)
+
+    class Meta:
+        verbose_name = 'Шаблон причини відхилення'
+        verbose_name_plural = 'Шаблони причин відхилення'
+        ordering = ['sort_order', 'pk']
+
+    def __str__(self):
+        return self.title
+
+
+class ModerationHintSettings(models.Model):
+    """9.3: thresholds of the hints shown to a moderator (one row, pk=1). Empty or 0 switches a check off.
+
+    The hints only advise: nothing is rejected or hidden because of them.
+    """
+    stop_words = models.TextField(
+        'Стоп-слова', blank=True,
+        help_text='Кожне слово або фраза з нового рядка; шукаються в марці, моделі та описі. '
+                  'Зірочка в кінці - будь-яке закінчення (передоплат*). Порожньо - перевірку вимкнено.',
+    )
+    check_vin_duplicates = models.BooleanField('Той самий VIN в іншому активному оголошенні', default=True)
+    check_photo_duplicates = models.BooleanField('Те саме фото в оголошенні іншого користувача', default=True)
+    price_below_percent = models.PositiveSmallIntegerField(
+        'Ціна нижча за ринок на, %', default=0, validators=[MaxValueValidator(99)],
+        help_text='Порівнюється з медіаною цін активних схожих оголошень інших продавців '
+                  '(марка, модель, стан, рік). 0 - перевірку вимкнено.',
+    )
+    price_min_sample = models.PositiveSmallIntegerField(
+        'Мінімум схожих оголошень для порівняння ціни', default=0, help_text='0 - перевірку ціни вимкнено.',
+    )
+    price_year_range = models.PositiveSmallIntegerField(
+        'Схожий рік випуску: ± років', default=0, help_text='0 - лише той самий рік.',
+    )
+    new_account_days = models.PositiveSmallIntegerField(
+        'Новий акаунт: молодший за, днів', default=0, help_text='0 - перевірку вимкнено.',
+    )
+
+    class Meta:
+        verbose_name = 'Підказки модератору'
+        verbose_name_plural = 'Підказки модератору'
+
+    def __str__(self):
+        return 'Підказки модератору'
+
+    def save(self, *args, **kwargs):
+        self.pk = 1
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def load(cls):
+        return cls.objects.get_or_create(pk=1)[0]
+
+
+def validate_autohide_threshold(value):
+    if value == 1:
+        raise ValidationError('Одна скарга не може ховати оголошення: вкажіть 0 (вимкнено) або від 2.')
+
+
+class ModerationThresholds(models.Model):
+    """9.4: when the site acts on its own (one row, pk=1). The defaults keep every such action off."""
+    autohide_reports = models.PositiveSmallIntegerField(
+        'Приховати після скарг від, осіб', default=0, validators=[validate_autohide_threshold],
+        help_text='Оголошення повертається на модерацію, коли поскаржилося стільки різних користувачів. '
+                  '0 - вимкнено, інакше не менше 2.',
+    )
+    autohide_account_days = models.PositiveSmallIntegerField(
+        'Враховувати скарги акаунтів, старших за, днів', default=7,
+        help_text='Лише акаунти з підтвердженими email і телефоном. Захист від скарг зі щойно створених акаунтів.',
+    )
+    price_free_change_percent = models.PositiveSmallIntegerField(
+        'Зміна ціни без модерації, до %', default=0, validators=[MaxValueValidator(99)],
+        help_text='Відхилення від останньої перевіреної ціни в опублікованому оголошенні. '
+                  'Зміна валюти завжди йде на модерацію. 0 - будь-яка зміна ціни йде на модерацію.',
+    )
+
+    class Meta:
+        verbose_name = 'Пороги модерації'
+        verbose_name_plural = 'Пороги модерації'
+
+    def __str__(self):
+        return 'Пороги модерації'
+
+    def save(self, *args, **kwargs):
+        self.pk = 1
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def load(cls):
+        return cls.objects.get_or_create(pk=1)[0]

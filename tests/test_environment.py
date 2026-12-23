@@ -13,7 +13,7 @@ class TestTestEnvironmentIsolation(SimpleTestCase):
     def test_provider_keys_empty_under_runner(self):
         """23-D1: ключи внешних провайдеров обнулены независимо от .env."""
         for name in (
-            'OPENDATABOT_API_KEY', 'APIFY_TOKEN', 'LIQPAY_PUBLIC_KEY',
+            'OPENDATABOT_API_KEY', 'LIQPAY_PUBLIC_KEY',
             'LIQPAY_PRIVATE_KEY', 'EMAIL_HOST_USER', 'EMAIL_HOST_PASSWORD',
             'TELEGRAM_BOT_TOKEN', 'TURNSTILE_SITE_KEY', 'TURNSTILE_SECRET_KEY',
         ):

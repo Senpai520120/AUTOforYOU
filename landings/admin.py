@@ -3,8 +3,14 @@ from django.utils.html import format_html
 
 from content.admin import AdminOnlyMixin
 
-from .models import LandingFaqItem, LandingSettings, ModelLandingPage
-from .services import build_landing_calculation, publication_warning, unique_text_length
+from .models import LandingFaqItem, LandingSelection, LandingSettings, ModelLandingPage
+from .services import (
+    build_landing_calculation,
+    publication_warning,
+    published_with_calculation,
+    selection_models,
+    unique_text_length,
+)
 
 
 class LandingFaqItemInline(admin.TabularInline):
@@ -15,7 +21,7 @@ class LandingFaqItemInline(admin.TabularInline):
 
 @admin.register(ModelLandingPage)
 class ModelLandingPageAdmin(AdminOnlyMixin, admin.ModelAdmin):
-    list_display = ('title_display', 'slug', 'is_published', 'calculation_total', 'sort_order')
+    list_display = ('title_display', 'slug', 'is_published', 'is_home_example', 'calculation_total', 'sort_order')
     list_editable = ('sort_order',)
     list_filter = ('is_published',)
     search_fields = ('slug', 'make', 'model')
@@ -23,7 +29,8 @@ class ModelLandingPageAdmin(AdminOnlyMixin, admin.ModelAdmin):
     actions = ['publish_selected']
     inlines = [LandingFaqItemInline]
     fieldsets = (
-        (None, {'fields': ('slug', 'make', 'model', 'year_from', 'year_to', 'generation', 'is_published', 'sort_order')}),
+        (None, {'fields': ('slug', 'make', 'model', 'year_from', 'year_to', 'generation', 'is_published', 'is_home_example',
+                           'sort_order')}),
         ('Вхідні дані розрахунку', {'fields': (
             'calc_year', 'auction_price_usd', 'fuel_type', 'engine_cc', 'battery_capacity_kwh', 'auction',
             'auction_location', 'us_port', 'eu_port', 'calculation_preview')}),
@@ -94,3 +101,14 @@ class LandingSettingsAdmin(AdminOnlyMixin, admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(LandingSelection)
+class LandingSelectionAdmin(AdminOnlyMixin, admin.ModelAdmin):
+    list_display = ('title', 'kind', 'max_total_usd', 'models_now', 'is_published', 'sort_order')
+    list_editable = ('sort_order',)
+    fields = ('kind', 'slug', 'title', 'intro', 'max_total_usd', 'is_published', 'sort_order')
+
+    @admin.display(description='Моделей зараз')
+    def models_now(self, obj):
+        return len(selection_models(obj, published_with_calculation()))

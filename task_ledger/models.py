@@ -15,11 +15,13 @@ class FailedTask(models.Model):
     args = models.JSONField('Аргументи (безпечно)', default=list, blank=True)
     kwargs = models.JSONField('Іменовані аргументи (безпечно)', default=dict, blank=True)
     queue = models.CharField('Черга', max_length=100, blank=True)
+    retried_at = models.DateTimeField('Повторено', null=True, blank=True)
 
     class Meta:
         verbose_name = 'Невдале завдання'
         verbose_name_plural = 'Невдалі завдання'
         ordering = ['-failed_at', '-id']
+        permissions = [('retry_failedtask', 'Може повторювати невдалі завдання')]
         indexes = [models.Index(fields=['task_name', 'failed_at'], name='failedtask_name_time_idx')]
 
     def __str__(self):

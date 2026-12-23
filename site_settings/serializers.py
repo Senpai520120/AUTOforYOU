@@ -62,6 +62,8 @@ class PublicSiteSettingsSerializer(serializers.ModelSerializer):
     dealers_enabled = serializers.SerializerMethodField()
     shipments_enabled = serializers.SerializerMethodField()
     vin_reports_enabled = serializers.SerializerMethodField()
+    services_enabled = serializers.SerializerMethodField()
+    buy_vs_import_enabled = serializers.SerializerMethodField()
     # Задача 6.7: флаги раздела C2C и платежей (из окружения через core.c2c, не из модели).
     c2c_enabled = serializers.SerializerMethodField()
     c2c_public_posting_enabled = serializers.SerializerMethodField()
@@ -120,6 +122,12 @@ class PublicSiteSettingsSerializer(serializers.ModelSerializer):
     def get_vin_reports_enabled(self, obj) -> bool:
         return module_enabled('vin_reports')
 
+    def get_services_enabled(self, obj) -> bool:
+        return module_enabled('services')
+
+    def get_buy_vs_import_enabled(self, obj) -> bool:
+        return module_enabled('buy_vs_import')
+
     def get_carvertical_partner_url(self, obj) -> str:
         return carvertical_partner_url()
 
@@ -132,16 +140,17 @@ class PublicSiteSettingsSerializer(serializers.ModelSerializer):
         model = SiteSettings
         fields = [
             'owner_legal_form', 'owner_legal_name', 'owner_code', 'owner_address',
-            'support_email', 'privacy_email', 'phone', 'manager_contact', 'telegram_channel_url',
-            'partner_name', 'partner_legal_name',
+            'support_email', 'privacy_email', 'phone', 'manager_contact', 'telegram_channel_url', 'viber_url',
+            'partner_name', 'partner_legal_name', 'partner_service_note',
             'data_retention_years', 'log_retention_days', 'account_deletion_grace_days',
             'legal_docs_approved', 'legal_docs_updated_at',
             'legal_docs_version', 'legal_docs_reconsent_required',
             'owner_configured', 'partner_consent_text',
             'lots_enabled', 'b2b_enabled', 'dealers_enabled', 'shipments_enabled', 'vin_reports_enabled',
+            'services_enabled', 'buy_vs_import_enabled',
             'c2c_enabled', 'c2c_public_posting_enabled', 'payments_enabled',
-            'carvertical_partner_url', 'analytics', 'prepayment_warning_text',
+            'carvertical_partner_url', 'analytics', 'prepayment_warning_text', 'phone_safety_note',
             'about_text', 'lead_response_hours', 'lead_next_steps', 'listing_check_tips',
-            'listing_moderation_hours', *PUBLIC_CONFIG_FIELDS,
+            'listing_moderation_hours', 'home_listings_min', *PUBLIC_CONFIG_FIELDS,
         ]
         read_only_fields = [f for f in fields if f != 'partner_consent_text' and not f.endswith('_enabled')]

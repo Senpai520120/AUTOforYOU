@@ -5,8 +5,12 @@ import { ApiError } from '@/api/client';
 import { meApi } from '@/api/me';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import type { User } from '@/lib/types';
+import {
+  AccountTypeFields, AccountTypeNextSteps, accountProfileErrors, accountProfilePayload, DEFAULT_ACCOUNT_PROFILE,
+} from '@/components/forms/AccountTypeFields';
 
-type FieldErrors = Partial<Record<'first_name' | 'last_name' | 'phone', string>>;
+const FIELD_KEYS = ['first_name', 'last_name', 'phone', 'account_types', 'import_regions'] as const;
+type FieldErrors = Partial<Record<(typeof FIELD_KEYS)[number], string>>;
 
 const PHONE_RE = /^\+380\d{9}$/;
 
@@ -15,7 +19,7 @@ function fieldErrors(err: unknown): FieldErrors | null {
   const data = err.data as Record<string, unknown> | null;
   if (!data || typeof data !== 'object') return null;
   const out: FieldErrors = {};
-  for (const key of ['first_name', 'last_name', 'phone'] as const) {
+  for (const key of FIELD_KEYS) {
     const value = data[key];
     if (Array.isArray(value) && value.length) out[key] = String(value[0]);
   }
@@ -32,6 +36,10 @@ function ProfileForm({ user, onSaved }: { user: User; onSaved: () => Promise<voi
   const [firstName, setFirstName] = useState(user.first_name);
   const [lastName, setLastName] = useState(user.last_name);
   const [phone, setPhone] = useState(user.phone);
+  const [account, setAccount] = useState({
+    account_types: user.account_types ?? DEFAULT_ACCOUNT_PROFILE.account_types,
+    import_regions: user.import_regions ?? DEFAULT_ACCOUNT_PROFILE.import_regions,
+  });
   const [errors, setErrors] = useState<FieldErrors>({});
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
@@ -45,9 +53,16 @@ function ProfileForm({ user, onSaved }: { user: User; onSaved: () => Promise<voi
       setErrors({ phone: 'Телефон у форматі +380XXXXXXXXX.' });
       return;
     }
+    const accountErrors = accountProfileErrors(account);
+    if (Object.keys(accountErrors).length) {
+      setErrors(accountErrors);
+      return;
+    }
     setSaving(true);
     try {
-      await meApi.profile.update({ first_name: firstName.trim(), last_name: lastName.trim(), phone: value });
+      await meApi.profile.update({
+        first_name: firstName.trim(), last_name: lastName.trim(), phone: value, ...accountProfilePayload(account),
+      });
       setSaved(true);
       await onSaved();
     } catch (err) {
@@ -96,6 +111,8 @@ function ProfileForm({ user, onSaved }: { user: User; onSaved: () => Promise<voi
               value={phone} onChange={(e) => setPhone(e.target.value)} />
             {fieldError('phone')}
           </div>
+          <AccountTypeFields value={account} errors={errors}
+            onChange={(next) => { setAccount(next); setSaved(false); }} />
           {error && <p role="alert" data-testid="form-error" className="text-destructive text-sm">{error}</p>}
           {saved && <p role="status" className="text-success text-sm">Зміни збережено</p>}
           <button type="submit" disabled={saving}
@@ -103,6 +120,7 @@ function ProfileForm({ user, onSaved }: { user: User; onSaved: () => Promise<voi
             {saving ? 'Зберігаємо...' : 'Зберегти'}
           </button>
         </form>
+        <AccountTypeNextSteps types={user.account_types ?? []} isVerifiedDealer={user.is_verified_dealer} />
       </section>
     </div>
   );

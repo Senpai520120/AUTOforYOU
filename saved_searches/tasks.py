@@ -6,6 +6,7 @@ from django.conf import settings
 
 from core.c2c import c2c_public_posting_enabled
 from core.tasks import ResilientTask
+from integrations.tasks import RETRY_AFTER_MAX_COUNTDOWN, TELEGRAM_RETRY_BACKOFF, TELEGRAM_RETRY_BACKOFF_MAX
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +30,8 @@ def check_saved_searches():
     now = timezone.now()
     processed = 0
 
-    for ss_id in list(SavedSearch.objects.filter(notify=True).values_list('pk', flat=True)):
+    ads = SavedSearch.objects.filter(notify=True, kind=SavedSearch.Kind.LOCAL)
+    for ss_id in list(ads.values_list('pk', flat=True)):
         # Сбой одного поиска (в т.ч. битые filters) не обрывает остальные; его транзакция откатана.
         try:
             if _process_search(ss_id, now):
@@ -44,10 +46,56 @@ def check_saved_searches():
     return {'processed': processed}
 
 
+@shared_task(name='saved_searches.tasks.match_lot_alerts', base=ResilientTask, soft_time_limit=540, time_limit=600)
+def match_lot_alerts():
+    """Every LOT_ALERTS_INTERVAL_MINUTES: report new lots to the subscribers (11.10)."""
+    from .lot_alerts import match_new_lots
+
+    return match_new_lots()
+
+
+@shared_task(
+    name='saved_searches.tasks.send_lot_alert',
+    base=ResilientTask,
+    bind=True,
+    retry_backoff=TELEGRAM_RETRY_BACKOFF,
+    retry_backoff_max=TELEGRAM_RETRY_BACKOFF_MAX,
+    rate_limit=settings.LOT_ALERTS_RATE_LIMIT,
+)
+def send_lot_alert(self, batch: str):
+    from .lot_alerts import send_batch
+
+    try:
+        send_batch(batch)
+    except ConnectionError as exc:
+        retry_after = getattr(exc, 'retry_after', None)
+        if retry_after is None:
+            raise  # a network error: ResilientTask retries it with the backoff
+        raise self.retry(exc=exc, countdown=min(int(retry_after) + 1, RETRY_AFTER_MAX_COUNTDOWN))
+
+
+@shared_task(name='saved_searches.tasks.purge_old_lot_alerts', soft_time_limit=900, time_limit=960)
+def purge_old_lot_alerts():
+    """Deletes the journal of reported lots older than LOT_ALERT_RETENTION_DAYS; 0 keeps it all."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from .models import LotAlert
+
+    days = settings.LOT_ALERT_RETENTION_DAYS
+    if not days:
+        return 0
+    deleted, _ = LotAlert.objects.filter(created_at__lt=timezone.now() - timedelta(days=days)).delete()
+    logger.info('Lot alerts purged: %s', deleted)
+    return deleted
+
+
 def _matching_listings(ss):
     """Нові активні оголошення за збереженим пошуком, з датою публікації (модерації).
 
-    Дата публікації - moderated_at (коли схвалено), для оголошень без неї (автопублікація, старі) - created_at.
+    Дата публікації - moderated_at, без нього created_at. Повторне схвалення її оновлює, тому вже надіслані цьому
+    пошуку оголошення (``sent_listings``) виключаються.
     Битий filters у старому записі - ValidationError (викликач пропускає запис).
     """
     from django.db.models import Q
@@ -68,7 +116,7 @@ def _matching_listings(ss):
         Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now()),
     ).annotate(
         published_at=Coalesce('moderated_at', 'created_at'),
-    ).filter(published_at__gt=since)
+    ).filter(published_at__gt=since).exclude(pk__in=ss.sent_listings.values('pk'))
     return apply_local_listing_filters(qs, params), params
 
 
@@ -93,7 +141,8 @@ def _process_search(ss_id, now) -> bool:
 
     with transaction.atomic():
         # Блокировка строки: параллельный запуск ждёт и увидит уже сдвинутый last_notified_at.
-        ss = SavedSearch.objects.select_for_update().filter(pk=ss_id, notify=True).first()
+        ss = SavedSearch.objects.select_for_update().filter(
+            pk=ss_id, notify=True, kind=SavedSearch.Kind.LOCAL).first()
         if ss is None:
             return False
         try:
@@ -107,7 +156,8 @@ def _process_search(ss_id, now) -> bool:
             return False
         # Фиксируем верхнюю границу: объявления, опубликованные во время обработки, уйдут в следующий запуск.
         qs = qs.filter(published_at__lte=latest).order_by('published_at', 'pk')
-        total = qs.count()
+        ids = list(qs.values_list('pk', flat=True))
+        total = len(ids)
         listings = list(qs[:settings.SAVED_SEARCH_MAX_ITEMS])
 
         for listing in listings:
@@ -126,6 +176,7 @@ def _process_search(ss_id, now) -> bool:
 
         ss.last_notified_at = latest
         ss.save(update_fields=['last_notified_at'])
+        ss.sent_listings.add(*ids)  # the ones counted in «і ще N» too
 
         # Внешняя отправка (Telegram) - только после коммита, чтобы откат не оставил «призрачное» сообщение.
         summary = f'🔔 За пошуком «{ss.name}» знайдено {total} нових авто!'

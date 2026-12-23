@@ -13,6 +13,8 @@ class MessageInline(admin.TabularInline):
 @admin.register(Conversation)
 class ConversationAdmin(admin.ModelAdmin):
     list_display = ['id', 'initiator', 'local_listing', 'imported_listing', 'last_message_at']
+    # Explicit: the default select_related() skips nullable foreign keys.
+    list_select_related = ['initiator', 'local_listing', 'imported_listing__vehicle']
     list_filter = ['last_message_at']
     search_fields = ['initiator__email']
     readonly_fields = ['created_at', 'last_message_at']
@@ -23,6 +25,7 @@ class ConversationAdmin(admin.ModelAdmin):
 @admin.register(Message)
 class MessageAdmin(admin.ModelAdmin):
     list_display = ['id', 'conversation', 'sender', '_preview', 'created_at', 'read_at']
+    list_select_related = ['sender', 'conversation__local_listing', 'conversation__imported_listing__vehicle']
     list_filter = ['created_at', 'read_at']
     search_fields = ['sender__email', 'text']
     readonly_fields = ['created_at']

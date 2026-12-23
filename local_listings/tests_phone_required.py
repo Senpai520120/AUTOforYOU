@@ -3,7 +3,7 @@ from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient, APITestCase
 
-from tests.factories import auth_client, make_region_city, make_staff, make_user
+from tests.factories import REQUIRED_SPECS, auth_client, catalog_ids, make_region_city, make_staff, make_user
 
 from .models import LocalListing
 
@@ -17,7 +17,7 @@ class TestPhoneRequiredForPosting(APITestCase):
 
     def payload(self):
         return {
-            'make': 'Skoda', 'model': 'Fabia', 'year': 2015, 'mileage_km': 100000, 'price': '5000',
+            **REQUIRED_SPECS, **catalog_ids('Skoda', 'Fabia'), 'year': 2015, 'mileage_km': 100000, 'price': '5000',
             'currency': 'USD', 'fuel_type': 'petrol', 'transmission': 'manual', 'body_type': 'hatchback',
             'condition': 'used', 'region': self.region.pk, 'city': self.city.pk, 'description': 'Тест',
             'contact_phone': '+380501234567', 'agreed_to_rules': True, 'legal_confirmed': True,

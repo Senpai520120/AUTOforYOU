@@ -4,11 +4,13 @@ import logging
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import make_password
+from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ObjectDoesNotExist
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import IntegrityError, transaction
 from django.http import HttpResponse
 from django.middleware.csrf import rotate_token
+from django.shortcuts import get_object_or_404
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.decorators import method_decorator
@@ -32,17 +34,34 @@ from integrations.captcha import captcha_public_config, require_captcha
 from integrations.email import EMAIL_UNAVAILABLE_DETAIL, EmailProvider, email_configured
 
 from . import lockout
-from .authentication import enforce_csrf
+from .authentication import enforce_csrf, lock_authenticated_user
 from .cookies import clear_auth_cookies, set_auth_cookies
+from .email_change import (
+    NoticeNotQueued,
+    cancel_email_change,
+    confirm_email_change,
+    expires_at,
+    pending_change,
+    request_email_change,
+    reserved_for_undo,
+    undo_email_change,
+)
 from .emails import send_already_registered_email, send_verification_email
 from .export import build_user_export
-from .jwt import TokenObtainPairSerializer, TokenRefreshSerializer, VersionedRefreshToken
-from .models import CustomUser, DealerApplication, TrustedShop
+from .jwt import (
+    TokenObtainPairSerializer,
+    TokenRefreshSerializer,
+    VersionedRefreshToken,
+    issue_refresh,
+)
+from .models import CustomUser, DealerApplication, EmailChangeRequest, TrustedShop, UserSession
 from .permissions import IsEmailVerified
 from .serializers import (
     AccountDeleteSerializer,
     DealerApplicationCreateSerializer,
     DealerApplicationSerializer,
+    EmailChangeSerializer,
+    EmailChangeTokenSerializer,
     PasswordChangeSerializer,
     PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
@@ -58,8 +77,9 @@ from .services import (
     revoke_all_sessions,
     schedule_account_deletion,
 )
+from .sessions import SESSION_ID_CLAIM, active_sessions, end_session_of
 from .tasks import send_password_reset_email_task
-from .throttles import consume_email_slot
+from .throttles import EmailLinkThrottle, consume_email_slot
 from .tokens import email_verification_token
 
 logger = logging.getLogger(__name__)
@@ -208,6 +228,7 @@ class LogoutView(APIView):
         if request.user.is_authenticated and str(token.get('user_id')) != str(request.user.pk):
             response = Response({'detail': 'Невірний токен сесії.'}, status=status.HTTP_400_BAD_REQUEST)
             return clear_auth_cookies(response)
+        end_session_of(token)
         try:
             token.blacklist()
         except TokenError:
@@ -247,7 +268,9 @@ class RegisterView(generics.CreateAPIView):
         # 01-S11: на занятый email отвечаем так же, как на новый; владельцу уходит отдельное письмо.
         # Хеш пароля считаем и для занятого email: ответ не выдаёт существование аккаунта по времени.
         existing = CustomUser.objects.filter(email__iexact=data['email']).first()
-        if existing is None:
+        # An address its previous owner can still take back is answered like a taken one, with no letter.
+        reserved = existing is None and reserved_for_undo(data['email'])
+        if existing is None and not reserved:
             try:
                 with transaction.atomic():
                     user = serializer.save()
@@ -255,9 +278,10 @@ class RegisterView(generics.CreateAPIView):
                 existing = CustomUser.objects.filter(email__iexact=data['email']).first()
             else:
                 send_verification_email(user)
-        if existing is not None:
+        if existing is not None or reserved:
             make_password(data['password'])
-            if consume_email_slot(data['email'], 'exists'):  # D4: лимит писем на адрес, ответ тот же
+            # D4: лимит писем на адрес, ответ тот же
+            if existing is not None and consume_email_slot(data['email'], 'exists'):
                 send_already_registered_email(existing)
         body = {key: data.get(key, '') for key in ('email', 'first_name', 'last_name', 'phone')}
         # A8: «почта не настроена» - свойство сервера, одинаковое для нового и занятого email (аккаунт не раскрывается).
@@ -379,8 +403,11 @@ class PasswordResetConfirmView(APIView):
     def post(self, request):
         serializer = PasswordResetConfirmSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user = serializer.validated_data['user']
         with transaction.atomic():
+            # Checked again under the lock: an undo of an email change may have run since the validation.
+            user = get_user_model().objects.select_for_update().get(pk=serializer.validated_data['user'].pk)
+            if not default_token_generator.check_token(user, serializer.validated_data['token']):
+                raise ValidationError({'detail': [serializer.INVALID_LINK]})
             user.set_password(serializer.validated_data['new_password'])
             user.save(update_fields=['password'])  # отзыв сессий - в CustomUser.save (D1, ровно один сдвиг)
         lockout.reset(user.email)  # владелец подтвердил почту: блокировка входа снимается
@@ -402,13 +429,138 @@ class PasswordChangeView(APIView):
     def post(self, request):
         serializer = PasswordChangeSerializer(data=request.data, context={'request': request})
         serializer.is_valid(raise_exception=True)
-        user = request.user
         with transaction.atomic():
+            user = lock_authenticated_user(request.user)
+            if not user.check_password(serializer.validated_data['old_password']):
+                raise ValidationError({'old_password': [serializer.WRONG_OLD_PASSWORD]})
             user.set_password(serializer.validated_data['new_password'])
             user.save(update_fields=['password'])  # отзыв сессий - в CustomUser.save (D1, ровно один сдвиг)
-        refresh = VersionedRefreshToken.for_user(user)
+        refresh = issue_refresh(user, request)
         response = Response(_token_body({'access': str(refresh.access_token), 'refresh': str(refresh)}))
         return set_auth_cookies(response, refresh.access_token, refresh)
+
+
+EMAIL_CHANGE_REQUESTED_DETAIL = (
+    'Ми надіслали лист на нову адресу. Email зміниться лише після підтвердження за посиланням із нього. '
+    'Якщо листа немає за кілька хвилин, перевірте «Спам» і правильність адреси. '
+    'Можливо, ця адреса вже використовується: тоді вкажіть іншу.'
+)
+NO_PASSWORD_DETAIL = 'Спочатку задайте пароль: «Забули пароль?» на сторінці входу.'
+EMAIL_CHANGE_INVALID_LINK = 'Посилання недійсне або термін його дії минув.'
+
+
+class EmailChangeView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+    parser_classes = [JSONParser]
+
+    def get_throttles(self):
+        # Guessing the password with a stolen session: same limit as a password change.
+        if self.request.method == 'POST':
+            self.throttle_scope = 'password_reset'
+            return [ScopedRateThrottle()]
+        return super().get_throttles()
+
+    @extend_schema(tags=['auth'], summary='Pending email change', responses={200: None, 401: None})
+    def get(self, request):
+        change = pending_change(request.user)
+        return Response({
+            'pending': None if change is None else
+            {'new_email': change.new_email, 'expires_at': expires_at(change).isoformat()},
+            'has_password': request.user.has_usable_password(),
+        })
+
+    @extend_schema(
+        tags=['auth'], summary='Request an email change (double confirmation)', request=EmailChangeSerializer,
+        responses={200: None, 400: None, 401: None, 429: None, 503: None},
+    )
+    def post(self, request):
+        if not request.user.has_usable_password():
+            return Response({'detail': NO_PASSWORD_DETAIL}, status=status.HTTP_400_BAD_REQUEST)
+        serializer = EmailChangeSerializer(data=request.data, context={'request': request})
+        serializer.is_valid(raise_exception=True)
+        if not (email_configured() and (settings.SITE_URL or '').strip()):
+            return Response(
+                {'detail': EMAIL_UNAVAILABLE_DETAIL, 'configured': False},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        new_email = serializer.validated_data['new_email']
+        # Letters per address are limited; over the limit the answer is the same and nothing changes.
+        password = serializer.validated_data['password']
+        if consume_email_slot(new_email, 'change') and not request_email_change(request.user, new_email, password):
+            return Response({'detail': EMAIL_UNAVAILABLE_DETAIL}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        return Response({'detail': EMAIL_CHANGE_REQUESTED_DETAIL})
+
+    @extend_schema(tags=['auth'], summary='Drop my pending email change', responses={204: None, 401: None})
+    def delete(self, request):
+        EmailChangeRequest.objects.filter(user=request.user).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class _EmailChangeLinkView(APIView):
+    """A link from a letter. POST only: mail scanners open links with GET."""
+    permission_classes = [permissions.AllowAny]
+    parser_classes = [JSONParser]
+    throttle_classes = [EmailLinkThrottle]
+
+    def _token(self, request):
+        serializer = EmailChangeTokenSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return serializer.validated_data['token']
+
+    def _invalid(self):
+        return Response({'detail': EMAIL_CHANGE_INVALID_LINK}, status=status.HTTP_400_BAD_REQUEST)
+
+
+@extend_schema(
+    tags=['auth'], summary='Confirm the new email', request=EmailChangeTokenSerializer,
+    responses={200: None, 400: None, 429: None, 503: None},
+)
+class EmailChangeConfirmView(_EmailChangeLinkView):
+    def post(self, request):
+        try:
+            user = confirm_email_change(self._token(request), request=request)
+        except NoticeNotQueued:
+            return Response({'detail': EMAIL_UNAVAILABLE_DETAIL}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        if user is None:
+            return self._invalid()
+        # All sessions have just ended. The one that opened the link gets a new one, if it is this user's,
+        # unless this was a return to a previous address: then everyone starts from a new password.
+        own_device = request.user.is_authenticated and request.user.pk == user.pk
+        password_reset_required = not user.has_usable_password()
+        signed_in = own_device and not password_reset_required
+        response = Response({'ok': True, 'signed_in': signed_in, 'password_reset_required': password_reset_required})
+        if signed_in:
+            refresh = issue_refresh(user, request)
+            set_auth_cookies(response, refresh.access_token, refresh)
+        elif own_device:
+            clear_auth_cookies(response)
+        return response
+
+
+@extend_schema(
+    tags=['auth'], summary='Cancel the email change from the old address', request=EmailChangeTokenSerializer,
+    responses={200: None, 400: None, 429: None},
+)
+class EmailChangeCancelView(_EmailChangeLinkView):
+    def post(self, request):
+        if not cancel_email_change(self._token(request)):
+            return self._invalid()
+        return Response({'ok': True})
+
+
+@extend_schema(
+    tags=['auth'], summary='Undo the email change from the previous address', request=EmailChangeTokenSerializer,
+    responses={200: None, 400: None, 429: None},
+)
+class EmailChangeUndoView(_EmailChangeLinkView):
+    def post(self, request):
+        user = undo_email_change(self._token(request), request=request)
+        if user is None:
+            return self._invalid()
+        lockout.reset(user.email)  # the owner of the address: failed attempts must not keep them out
+        response = Response({'ok': True})
+        signed_in = request.user.is_authenticated and request.user.pk == user.pk
+        return clear_auth_cookies(response) if signed_in else response
 
 
 @extend_schema(
@@ -426,6 +578,77 @@ class LogoutAllView(APIView):
         return clear_auth_cookies(Response({'ok': True}))
 
 
+def _current_sid(request):
+    return request.auth.get(SESSION_ID_CLAIM) if request.auth is not None else None
+
+
+@extend_schema(tags=['auth'], summary='My signed-in devices', responses={200: None, 401: None})
+class SessionListView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        current = _current_sid(request)
+        return Response([
+            {
+                'id': session.pk, 'device': session.device, 'last_seen_at': session.last_seen_at,
+                'current': session.sid == current,
+            }
+            for session in active_sessions(request.user)
+        ])
+
+
+@extend_schema(tags=['auth'], summary='End one of my sessions', responses={204: None, 401: None, 404: None})
+class SessionDetailView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def delete(self, request, pk):
+        session = get_object_or_404(UserSession, pk=pk, user=request.user)
+        current = session.sid == _current_sid(request)
+        session.delete()
+        response = Response(status=status.HTTP_204_NO_CONTENT)
+        return clear_auth_cookies(response) if current else response
+
+
+def _holds_refresh_of_this_session(request):
+    """True if the request also carries the refresh token of the session its access token belongs to.
+
+    A new refresh is issued in exchange, so an access token alone (minutes to live) must not be enough.
+    """
+    sid = _current_sid(request)
+    raw = _refresh_from_request(request)
+    if sid is None or not raw:
+        return False
+    try:
+        token = VersionedRefreshToken(raw)
+    except TokenError:
+        return False
+    return str(token.get('user_id')) == str(request.user.pk) and token.get(SESSION_ID_CLAIM) == sid
+
+
+SESSION_NOT_PROVEN_DETAIL = 'Не вдалося підтвердити сесію. Увійдіть знову.'
+
+
+@extend_schema(
+    tags=['auth'], summary='End all my other sessions',
+    description='Needs the refresh token of this session too (cookie, or `refresh` in the body).',
+    request=None, responses={200: None, 401: None, 403: None},
+)
+class EndOtherSessionsView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+    parser_classes = [JSONParser]
+
+    def post(self, request):
+        if not _holds_refresh_of_this_session(request):
+            return Response({'detail': SESSION_NOT_PROVEN_DETAIL}, status=status.HTTP_403_FORBIDDEN)
+        # Everything is revoked, tokens issued before sessions were tracked too; this device gets new ones.
+        with transaction.atomic():
+            lock_authenticated_user(request.user)
+            revoke_all_sessions(request.user)
+        refresh = issue_refresh(request.user, request)
+        response = Response(_token_body({'access': str(refresh.access_token), 'refresh': str(refresh)}))
+        return set_auth_cookies(response, refresh.access_token, refresh)
+
+
 @extend_schema(
     tags=['auth'],
     summary='Публичная конфигурация входа и регистрации',
@@ -435,6 +658,8 @@ class LogoutAllView(APIView):
 class AuthConfigView(APIView):
     permission_classes = [permissions.AllowAny]
     authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'auth_config'
 
     def get(self, request):
         response = Response({
@@ -484,7 +709,9 @@ class ProfileView(generics.RetrieveUpdateDestroyAPIView):
         serializer = AccountDeleteSerializer(data=request.data, context={'request': request})
         serializer.is_valid(raise_exception=True)
         try:
-            due = schedule_account_deletion(request.user)
+            with transaction.atomic():
+                lock_authenticated_user(request.user)
+                due = schedule_account_deletion(request.user)
         except AccountDeletionError as exc:
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         response = Response({'deletion_scheduled_for': due.isoformat()}, status=status.HTTP_202_ACCEPTED)

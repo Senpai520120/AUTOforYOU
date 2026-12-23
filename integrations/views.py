@@ -11,14 +11,15 @@ from rest_framework.views import APIView
 from core.modules import module_enabled
 from users.permissions import IsAdminRole
 
+from .base import MODE_OFF, record_success, resolve_mode
 from .importer import import_lot
 from .models import RegistryReport, VinReport
 from .providers import (
+    LOT_URL_IMPORT_UNAVAILABLE,
     REGISTRY_ERROR_MESSAGE,
     ManualLotProvider,
     UnconfiguredVinProvider,
     get_auction_history_provider,
-    get_lot_provider,
     get_opendatabot_provider,
     get_vin_provider,
 )
@@ -252,46 +253,48 @@ class RegistryReportView(VinReportsFlagMixin, APIView):
     summary='Імпорт лоту аукціону',
     description=(
         'Тільки для адміністраторів.\n\n'
-        '**source=manual** (за замовчуванням): приймає `lot_data` dict з полями лоту — '
-        'рабочий MVP без зовнішніх залежностей.\n\n'
-        '**source=apify**: `lot_url` — URL лоту на Copart/IAAI; '
-        'потребує `APIFY_TOKEN`; без токену повертає `demo=true`.\n\n'
-        'Повторний імпорт того ж VIN оновлює Vehicle, не плодить дублів.\n\n'
-        '⚠ Автоматичний імпорт за розкладом — Celery (промт 10).',
+        '**source=manual** (за замовчуванням): `lot_data` з полями лоту. '
+        'Помилки повертаються по полях у `field_errors`.\n\n'
+        '**source=apify**: імпорт за посиланням не налаштовано (503), джерело аукціонів не обрано.\n\n'
+        'Повторний імпорт того ж VIN не створює друге оголошення. Фото аукціонів не зберігаються.'
     ),
     request=LotImportRequestSerializer,
     responses={
-        201: OpenApiResponse(description='Лот створено (новий Vehicle+Listing)'),
-        200: OpenApiResponse(description='Лот оновлено (Vehicle з таким VIN вже існував)'),
-        400: OpenApiResponse(description='Помилка валідації або провайдера'),
+        201: OpenApiResponse(description='Лот створено'),
+        200: OpenApiResponse(description='Оголошення з таким VIN вже існувало'),
+        400: OpenApiResponse(description='Помилка валідації'),
         403: OpenApiResponse(description='Тільки адміністратори'),
+        503: OpenApiResponse(description='Джерело не налаштоване або вимкнене'),
     },
 )
 class LotImportView(APIView):
     permission_classes = [IsAdminRole]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'lot_import'
 
     def post(self, request):
         ser = LotImportRequestSerializer(data=request.data)
         if not ser.is_valid():
             return Response(ser.errors, status=status.HTTP_400_BAD_REQUEST)
 
-        source = ser.validated_data['source']
+        if resolve_mode('lots', False, needs_credentials=False).mode == MODE_OFF:
+            return _lots_unavailable('Імпорт лотів вимкнено (LOTS_MODE).')
+        if ser.validated_data['source'] != 'manual':
+            return _lots_unavailable(LOT_URL_IMPORT_UNAVAILABLE)
 
-        if source == 'manual':
-            provider = ManualLotProvider()
-            lot_data = provider.fetch_lot(ser.validated_data['lot_data'])
-        else:
-            provider = get_lot_provider()
-            lot_data = provider.fetch_lot(ser.validated_data['lot_url'])
-
+        lot_data = ManualLotProvider().fetch_lot(ser.validated_data['lot_data'])
         if lot_data.get('error'):
-            return Response({'error': lot_data['error']}, status=status.HTTP_400_BAD_REQUEST)
+            return Response(
+                {'error': lot_data['error'], 'field_errors': lot_data['field_errors']},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         try:
             vehicle, listing, created = import_lot(lot_data, seller=request.user)
         except ValueError as exc:
             logger.warning('Імпорт лоту відхилено: %s', type(exc).__name__)
             return Response({'error': 'Не вдалося імпортувати лот. Перевірте дані.'}, status=status.HTTP_400_BAD_REQUEST)
+        record_success('lots')
 
         return Response(
             {
@@ -300,7 +303,11 @@ class LotImportView(APIView):
                 'listing_id': listing.id,
                 'listing_status': listing.status,
                 'created': created,
-                'demo': lot_data.get('demo', False),
+                'photos_ignored': len(lot_data['photos']),
             },
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
+
+
+def _lots_unavailable(message):
+    return Response({'configured': False, 'error': message}, status=status.HTTP_503_SERVICE_UNAVAILABLE)

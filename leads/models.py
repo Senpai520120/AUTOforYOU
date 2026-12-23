@@ -1,4 +1,5 @@
 import string
+from decimal import Decimal
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -37,6 +38,25 @@ class LeadSource(models.TextChoices):
     CALCULATOR = 'calculator', 'Калькулятор'
     LISTING = 'listing', 'Лот'
     LANDING = 'landing', 'Лендінг'
+    # 4.12: «import a similar one» on a private ad; `listing` is only for lots.
+    LOCAL_LISTING = 'local_listing', 'Оголошення по Україні'
+    # 13.15: the short form on the home page, no calculation behind it.
+    HOME = 'home', 'Головна'
+    # 9.42: `/prigon` in the bot; the public API refuses it.
+    TELEGRAM = 'telegram', 'Telegram-бот'
+
+
+class DealCurrency(models.TextChoices):
+    USD = 'USD', 'USD'
+    EUR = 'EUR', 'EUR'
+    UAH = 'UAH', 'UAH'
+
+
+class ClientAnswer(models.TextChoices):
+    """What the client says about the outcome (10.11): a check independent of the partner's status."""
+    BOUGHT = 'bought', 'Купив авто через партнера'
+    IN_PROGRESS = 'in_progress', 'Ще в процесі'
+    NOT_BOUGHT = 'not_bought', 'Не купив'
 
 
 class ContactMethod(models.TextChoices):
@@ -223,6 +243,10 @@ class Lead(models.Model):
         'listings.Listing', null=True, blank=True, on_delete=models.SET_NULL,
         related_name='leads', verbose_name='Лот',
     )
+    local_listing = models.ForeignKey(
+        'local_listings.LocalListing', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='import_leads', verbose_name='Оголошення по Україні',
+    )
     calculation_snapshot = models.JSONField('Знімок розрахунку', default=dict, blank=True)
     total_usd = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     total_uah = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
@@ -234,6 +258,8 @@ class Lead(models.Model):
         related_name='assigned_leads', verbose_name='Відповідальний',
     )
     first_response_at = models.DateTimeField('Перша відповідь', null=True, blank=True)
+    client_answer = models.CharField('Відповідь клієнта', max_length=16, choices=ClientAnswer.choices, blank=True)
+    client_answered_at = models.DateTimeField('Клієнт відповів', null=True, blank=True)
 
     qualification = models.CharField(
         'Кваліфікація', max_length=8, choices=Qualification.choices, default=Qualification.UNRATED)
@@ -251,6 +277,7 @@ class Lead(models.Model):
     partner_name = models.CharField('Партнер (знімок)', max_length=255)
     partner_consent_at = models.DateTimeField('Згода на передачу партнеру')
     partner_consent_text = models.CharField('Текст згоди партнеру', max_length=500)
+    marketing_unsubscribed_at = models.DateTimeField('Відписався від розсилки', null=True, blank=True, editable=False)
 
     telegram_status = models.CharField(
         'Telegram брокеру', max_length=32, choices=NotifyStatus.choices, default=NotifyStatus.PENDING)
@@ -396,3 +423,36 @@ class LeadExportLog(models.Model):
 
     def delete(self, *args, **kwargs):
         raise ValidationError('Записи журналу не видаляються.')
+
+
+class LeadCommission(models.Model):
+    """Commission accounting for one deal (10.11). Amounts are entered by hand: no rate lives in the code."""
+    lead = models.OneToOneField(
+        Lead, on_delete=models.PROTECT, related_name='commission', verbose_name='Заявка')
+    deal_date = models.DateField('Дата угоди')
+    deal_amount = models.DecimalField(
+        'Сума угоди', max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))])
+    deal_currency = models.CharField('Валюта угоди', max_length=3, choices=DealCurrency.choices)
+    commission_due = models.DecimalField(
+        'Комісія до сплати', max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal('0'))])
+    commission_paid = models.DecimalField(
+        'Комісія сплачена', max_digits=12, decimal_places=2, default=Decimal('0'),
+        validators=[MinValueValidator(Decimal('0'))])
+    commission_currency = models.CharField('Валюта комісії', max_length=3, choices=DealCurrency.choices)
+    paid_date = models.DateField('Дата оплати', null=True, blank=True)
+    document_url = models.URLField('Посилання на документ', max_length=500, blank=True)
+    updated_at = models.DateTimeField('Оновлено', auto_now=True)
+
+    class Meta:
+        verbose_name = 'Комісія за угодою'
+        verbose_name_plural = 'Облік комісії'
+        ordering = ['-deal_date', '-pk']
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(deal_amount__gt=0, commission_due__gte=0, commission_paid__gte=0),
+                name='commission_amounts_valid',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.lead.public_id}: {self.commission_due} {self.commission_currency}'

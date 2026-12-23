@@ -40,28 +40,33 @@ from favorites.models import Favorite
 from leads.models import Lead
 from leads.services import create_lead
 from local_listings.models import LocalListing, LocalListingImage
-from messaging.models import Conversation, Message
+from messaging.models import ContactBlock, Conversation, Message
 from messaging.services import get_or_create_conversation
+from metrics.views import IsInternalSsr
 from notifications.models import Notification
 from payments.models import Payment
 from pricing.models import Calculation
 from saved_searches.models import SavedSearch
+from services.models import ProPhoto, ProProfile, ProReview, ServiceCategory, ServiceRequest
 from shipments.models import Shipment
 from site_settings.models import SiteSettings
 from tests.base import CleanCacheTestCase
 from tests.factories import (
+    REQUIRED_SPECS,
     TEST_PASSWORD,
     auth_client,
+    catalog_ids,
     make_admin_role,
     make_broker,
     make_dealer,
     make_local_listing,
     make_moderator,
+    make_pro,
     make_staff,
     make_user,
 )
 from tests.test_uploads import image_bytes
-from users.models import CustomUser, DealerApplication, TrustedShop
+from users.models import CustomUser, DealerApplication, EmailChangeRequest, TrustedShop, UserSession
 
 API = 'api/v1/'
 
@@ -73,6 +78,9 @@ PUBLIC = {
     'auth-register': 'регистрация',
     'auth-verify-email': 'ссылка из письма, токен в теле',
     'auth-config': 'публичная конфигурация без секретов',
+    'auth-email-change-confirm': 'ссылка из письма на новый адрес, одноразовый токен в теле (9.15)',
+    'auth-email-change-cancel': 'ссылка из письма на старый адрес, одноразовый токен в теле (9.15)',
+    'auth-email-change-undo': 'ссылка из письма на прежний адрес после смены, одноразовый токен в теле (9.15)',
     'auth-csrf': 'выдача CSRF-cookie',
     'token-obtain': 'вход',
     'token-refresh': 'refresh из cookie/тела (CSRF для cookie)',
@@ -96,17 +104,40 @@ PUBLIC = {
     'local-sold-where-options': 'справочник вариантов опроса «Де продали?» (4.3a)',
     'local-vin-prefill': 'подсказка по VIN',
     'local-regions': 'справочник',
+    'local-makes': 'catalogue of makes (8.1), no personal data',
+    'local-models': 'catalogue of models (8.1), no personal data',
+    'local-listing-import-estimate': 'import estimate of an active ad (4.12), no seller data',
+    'local-listing-view': 'anonymous view counter (8.8), always 204, no personal data',
     'local-cities': 'справочник',
+    'instagram-photo': 'photo of a published ad for Meta (5.6): signed short-lived token, 404 otherwise (instagram/tests.py)',
     'local-seller': 'публичная страница продавца (8.6): имя через public_display_name, без email/телефона; 404 для удалённых',
     'local-city-search': 'справочник: поиск населённого пункта (8.2), лимит city_search',
     'local-config': 'лимиты формы объявления из настроек (4.2), без ПДн',
     'seller-rating': 'публичный рейтинг, 404 без активных объявлений (06-S12)',
     'site-settings': 'публичные настройки сайта',
     'content-how-it-works': 'публичные тексты «Як працює пригон» (2.13): только активные записи, без служебных полей',
+    'content-prices': 'public price list (13.28): active rows only, no PII',
+    'content-cases': 'public plan-versus-fact cases (13.23): consented and active only, no PII or consent fields',
     'content-faq': 'публичный FAQ (2.13): только активные записи, без служебных полей',
     'landing-list': 'публичный список страниц моделей (2.16): slug, марка, модель, итог; без ПДн и записи в БД',
     'landing-detail': 'публичная страница модели с расчётом (2.16): только опубликованные, 404 иначе, без записи в БД',
+    'landing-selection-list': 'public selections of model pages (13.24): published only, no PII, no DB writes',
+    'landing-selection-detail': 'public selection with model totals (13.24): 404 unless published and full enough',
+    'content-article': 'публичная пояснительная страница (13.21): только опубликованная, 404 иначе, без служебных полей',
+    'pricing-shared-calculation': 'saved snapshot by a random 43-character token, allowlisted fields, own throttle (9.24)',
+    'pricing-price-table': 'публичная таблица «двигатель × год» (12.2): расчётные суммы без записи в БД и ПДн',
+    # directory of masters (9.63)
+    'service-categories': 'reference list with counters of published masters',
+    'service-catalog-cities': 'cities that have published masters',
+    'service-regions': 'reference list',
+    'service-region-cities': 'reference list',
+    'service-pros': 'catalogue: published masters only, no phone',
+    'service-pro': 'published master, no phone; 404 otherwise',
+    'service-pro-reviews': 'published reviews, the author through public_display_name',
     'lead-create': 'заявка от гостя: капча, honeypot, лимит (2.1a)',
+    'message-create': 'звернення з форми на /contacts: капча, honeypot, лимит (9.37)',
+    'email-options': 'что показывать в формах: настроена ли почта и текст согласия на рассылку из админки; без ПДн (10.14)',
+    'send-calculation': 'письмо с расчётом по фиксированному шаблону: капча, лимиты на IP и адрес, чужой расчёт 404 (10.14)',
     'monitoring-client-errors': 'отчёт об ошибке фронтенда: без сессии, только запись в мониторинг, лимит на IP (7.6)',
     'metrics-event': 'дневной счётчик без ПДн: whitelist двух ключей, без сессии, лимит (8.7)',
     # не session/JWT, а подпись/секрет
@@ -116,6 +147,8 @@ PUBLIC = {
     'telegram-webhook': 'секрет X-Telegram-Bot-Api-Secret-Token (plain View)',
     # legacy 'calculator' и 'car-list' подключаются только при LEGACY_CARS_API_ENABLED (2.8, по умолчанию выключен)
 }
+# Called by our own Next.js server with X-Internal-SSR-Key, never by a user (12.6, metrics/tests_agent_traffic.py).
+INTERNAL = {'metrics-agent'}
 # Публичные методы у смешанных view (остальные методы обязаны быть в матрице).
 PUBLIC_METHODS = {
     'local-listing-list': {'get'},
@@ -162,6 +195,11 @@ def st_user(c):
         'deletion_scheduled_at', 'deleted_at', 'email'))
 
 
+def st_account(c):
+    return [_vals(UserSession.objects.filter(user=c.u['a']), 'sid'),
+            _vals(EmailChangeRequest.objects.filter(user=c.u['a']), 'new_email')]
+
+
 def st_shops(c):
     return _vals(TrustedShop.objects.filter(owner=c.u['a']), 'name', 'type', 'contacts', 'rating', 'notes')
 
@@ -186,8 +224,16 @@ def st_notifs(c):
     return _vals(Notification.objects.filter(user=c.u['a']), 'is_read')
 
 
+def st_calc_link(c):
+    return _vals(Calculation.objects.filter(pk=c.calc), 'share_token')
+
+
 def st_favs(c):
     return _vals(Favorite.objects.filter(user=c.u['a']))
+
+
+def st_blocks(c):
+    return _vals(ContactBlock.objects.all(), 'blocker_id', 'blocked_id')
 
 
 def st_searches(c):
@@ -199,7 +245,7 @@ def st_listings(c):
 
 
 def st_images(c):
-    return _vals(LocalListingImage.objects.filter(listing__owner=c.u['a']), 'listing_id', 'is_primary')
+    return _vals(LocalListingImage.objects.filter(listing__owner=c.u['a']), 'listing_id', 'is_primary', 'position', 'image')
 
 
 def st_leads(c):
@@ -208,6 +254,20 @@ def st_leads(c):
 
 def st_payments(c):
     return _vals(Payment.objects.filter(user=c.u['a']), 'status', 'amount')
+
+
+def st_pro(c):
+    return (
+        _vals(ProProfile.objects.filter(user=c.u['a']), 'status', 'display_name', 'phone', 'content_revision'),
+        _vals(ProPhoto.objects.filter(profile__user=c.u['a']), 'caption'),
+    )
+
+
+def st_service_requests(c):
+    return (
+        _vals(ServiceRequest.objects.filter(pk__in=c.service_requests), 'status'),
+        _vals(ProReview.objects.all(), 'text', 'reply'),
+    )
 
 
 def _lead_ids(c):
@@ -219,7 +279,7 @@ def _ids(*attrs):
 
 
 LISTING_PAYLOAD = lambda c: {  # noqa: E731
-    'make': 'Toyota', 'model': 'Camry', 'year': 2020, 'mileage_km': 50000, 'engine_cc': 2500,
+    **REQUIRED_SPECS, **catalog_ids('Toyota', 'Camry'), 'year': 2020, 'mileage_km': 50000, 'engine_cc': 2500,
     'fuel_type': 'petrol', 'transmission': 'auto', 'body_type': 'sedan', 'condition': 'used',
     'price': '500000', 'currency': 'UAH', 'price_type': 'fixed', 'region': c.region,
     'city': c.city, 'description': 'Тест', 'contact_phone': '+380501234567', 'agreed_to_rules': True, 'legal_confirmed': True,
@@ -254,6 +314,16 @@ MATRIX: list[Case] = [
     Case('swagger-ui', 'get', owner='admin', other=403, roles={'staff': 403, 'admin': 200}),
     Case('redoc', 'get', owner='admin', other=403, roles={'staff': 403, 'admin': 200}),
 
+    # ---- смена email и список входов (9.15): чужая заявка и чужая сессия не видны и не меняются
+    Case('me-email', 'get', other=200, forbid=lambda c: ['next.a@test.com']),
+    Case('me-email', 'post', owner_code=400, other=400, state=st_account,
+         payload={'password': 'wrong', 'new_email': 'taken.over@test.com'}, note='без пароля смены нет'),
+    Case('me-email', 'delete', owner_code=204, other=204, state=st_account, note='отмена - только своей заявки'),
+    Case('me-sessions', 'get', other=200, ids=_ids('session')),
+    Case('me-sessions-end-others', 'post', owner_code=403, other=403, state=st_account,
+         note='одного access мало: нужен refresh той же сессии'),
+    Case('me-session-detail', 'delete', kwargs=lambda c: {'pk': c.session}, owner_code=204, state=st_account),
+
     # ---- личный кабинет (23-D6...D9) -------------------------------------------------
     Case('me-calculations', 'get', other=200, ids=_ids('calc')),
     Case('me-shipments', 'get', other=200, ids=_ids('shipment')),
@@ -265,6 +335,10 @@ MATRIX: list[Case] = [
     Case('me-trusted-shop-detail', 'put', kwargs=lambda c: {'pk': c.shop}, state=st_shops,
          payload={'name': 'Чужое', 'type': 'service', 'rating': 1}),
     Case('me-trusted-shop-detail', 'delete', kwargs=lambda c: {'pk': c.shop}, owner_code=204, state=st_shops),
+    Case('pricing-calculation-share', 'post', kwargs=lambda c: {'pk': c.calc}, state=st_calc_link,
+         roles={'moderator': 404, 'broker': 404, 'admin': 404}),
+    Case('pricing-calculation-share', 'delete', kwargs=lambda c: {'pk': c.calc}, owner_code=204, state=st_calc_link,
+         roles={'moderator': 404, 'broker': 404, 'admin': 404}),
     Case('dealer-apply', 'post', owner='e', owner_code=201, other=201, state=st_apps,
          roles={'unverified': 403},
          payload={'company_name': 'ТОВ Тест', 'full_name': 'Іван Петренко', 'contact_phone': '+380501112233',
@@ -297,6 +371,10 @@ MATRIX: list[Case] = [
          roles={'broker': 404, 'moderator': 404, 'staff': 404, 'admin': 404, 'unverified': 403},
          payload={'text': 'Відповідь'}),
     Case('msg-unread-count', 'get', other=200),
+    Case('msg-block', 'post', kwargs=lambda c: {'pk': c.conv}, other=404, state=st_blocks,
+         roles={'broker': 404, 'moderator': 404, 'staff': 404, 'admin': 404}),
+    Case('msg-block', 'delete', kwargs=lambda c: {'pk': c.conv}, other=404, state=st_blocks,
+         roles={'broker': 404, 'moderator': 404, 'staff': 404, 'admin': 404}),
 
     # ---- уведомления, избранное, сохранённые поиски (23-D12, D13) --------------------
     Case('notifications-list', 'get', other=200, ids=_ids('notif')),
@@ -372,6 +450,11 @@ MATRIX: list[Case] = [
          state=st_images, roles={'broker': 404, 'staff': 404}),
     Case('local-listing-image-detail', 'delete', kwargs=lambda c: {'pk': c.listing, 'img_id': c.img2},
          owner_code=204, other=404, state=st_images, roles={'broker': 404, 'staff': 404}),
+    Case('local-listing-image-order', 'put', kwargs=lambda c: {'pk': c.listing}, other=404, state=st_images,
+         payload=lambda c: {'ids': [c.img2, c.img1]}, roles={'broker': 404, 'staff': 404}),
+    Case('local-listing-image-rotate', 'post', kwargs=lambda c: {'pk': c.listing, 'img_id': c.img2},
+         owner_code=400, other=404, state=st_images, roles={'broker': 404, 'staff': 404},
+         note='no file behind the row: rights passed (400); 200 - local_listings.tests_photo_order'),
     Case('local-listing-promote', 'post', kwargs=lambda c: {'pk': c.listing}, owner_code=400, other=404,
          state=st_payments, roles={'broker': 404, 'staff': 404, 'moderator': 404},
          note='пустой tariff: права пройдены (400), платёж не создаётся; 201 - local_listings.tests'),
@@ -412,6 +495,38 @@ MATRIX: list[Case] = [
          roles={'broker': 403, 'moderator': 403, 'staff': 403, 'admin': 200}),
 
     # ---- заявки брокеру (2.1a, 2.4) --------------------------------------------------
+    # ---- directory of masters (9.63); `a` is both a master and a client of the master `c`
+    Case('service-pro-contact', 'get', kwargs=lambda c: {'pk': c.pro_public}, other=200,
+         note='any signed-in user, limited and logged'),
+    Case('service-my-profile', 'get', other=404),
+    Case('service-my-profile', 'patch', other=200, state=st_pro, payload={'description': 'Новий опис'},
+         note='a stranger creates his own draft'),
+    Case('service-my-profile-submit', 'post', owner_code=400, other=404, state=st_pro, roles={'unverified': 403},
+         note='400: already published'),
+    Case('service-my-photos', 'post', owner_code=400, other=404, state=st_pro, payload={}, fmt='multipart',
+         note='400: no file'),
+    Case('service-my-photo', 'patch', kwargs=lambda c: {'pk': c.pro_photo}, state=st_pro, payload={'caption': 'Нове'}),
+    Case('service-my-photo', 'delete', kwargs=lambda c: {'pk': c.pro_photo}, owner_code=204, state=st_pro),
+    Case('service-requests', 'get', other=200, ids=_ids('service_out', 'service_done')),
+    Case('service-requests', 'post', owner_code=400, other=400, state=st_service_requests, payload={},
+         roles={'unverified': 403}),
+    Case('service-requests-incoming', 'get', other=200, ids=_ids('service_in')),
+    Case('service-request-status', 'post', kwargs=lambda c: {'pk': c.service_in}, state=st_service_requests,
+         payload={'status': 'accepted'}),
+    Case('service-request-status', 'post', kwargs=lambda c: {'pk': c.service_out}, owner_code=403,
+         state=st_service_requests, payload={'status': 'accepted'}, variant='client',
+         note='the client cannot accept his own request'),
+    Case('service-request-cancel', 'post', kwargs=lambda c: {'pk': c.service_out}, state=st_service_requests),
+    Case('service-request-cancel', 'post', kwargs=lambda c: {'pk': c.service_in}, owner_code=403,
+         state=st_service_requests, variant='master'),
+    Case('service-request-review', 'post', kwargs=lambda c: {'pk': c.service_done}, owner_code=201,
+         state=st_service_requests, payload={'quality': 5, 'politeness': 5, 'punctuality': 5}),
+    Case('service-review-reply', 'post', kwargs=lambda c: {'pk': c.review_about_a}, state=st_service_requests,
+         payload={'reply': 'Дякую'}),
+    Case('service-review-report', 'post', kwargs=lambda c: {'pk': c.review_by_a}, owner_code=400, other=201,
+         state=st_service_requests, payload={'reason': 'spam'}, roles={'unverified': 403},
+         note='400: own review'),
+
     Case('lead-mine', 'get', other=200, ids=_lead_ids, note='только свои заявки; в ответе нет чужих id'),
     Case('lead-list', 'get', owner='broker', other=403, roles=BROKER_ROLES),
     Case('lead-export', 'get', owner='broker', other=403, roles=BROKER_ROLES, csrf=False),
@@ -474,6 +589,10 @@ def authz_gaps(patterns, matrix=None):
             continue
         cls = _view_class(callback)
         seen.add(name)
+        if name in INTERNAL:
+            if set(_effective_permissions(callback)) != {IsInternalSsr}:
+                problems.append(f'{name}: internal endpoint without the IsInternalSsr permission')
+            continue
         if name in PUBLIC:
             if cls is not None and issubclass(cls, APIView):
                 perms = _effective_permissions(callback)
@@ -556,12 +675,15 @@ class AuthzMatrixTests(CleanCacheTestCase):
         ns = SimpleNamespace(u=u)
         ns.calc = Calculation.objects.create(
             user=a, inputs_snapshot={'make': 'Toyota'}, rates_snapshot={'usd_uah': '41.5'},
-            breakdown={'customs': '1000'}, total_usd='9000.50', total_uah='373520.75').pk
+            breakdown={'customs': '1000'}, total_usd='9000.50', total_uah='373520.75', share_token='authz-share-token').pk
         shipment = Shipment.objects.create(container_no='MSCU7654321', vessel='Ever Given')
         shipment.watchers.add(a)
         photo = SimpleUploadedFile('port.jpg', image_bytes(), content_type='image/jpeg')
         ns.event = shipment.advance_status(Shipment.Status.LOADING, photo=photo).pk
         ns.shipment = shipment.pk
+        ns.session = UserSession.objects.create(user=a, sid='authz-session-a', device='Chrome, Windows').pk
+        EmailChangeRequest.objects.create(
+            user=a, new_email='next.a@test.com', confirm_hash='authz-c', cancel_hash='authz-x', binding='authz')
         ns.shop = TrustedShop.objects.create(owner=a, name='СТО Секрет', contacts='тел. 050').pk
         DealerApplication.objects.create(
             user=a, company_name='Секретна Компанія', full_name='Власник А',
@@ -583,7 +705,7 @@ class AuthzMatrixTests(CleanCacheTestCase):
         listing_confirmed = make_local_listing(a)
         listing_deal = make_local_listing(a)
         ns.listing_deal = listing_deal.pk
-        LocalListingImage.objects.create(listing=listing, image='a1.jpg', is_primary=True)
+        ns.img1 = LocalListingImage.objects.create(listing=listing, image='a1.jpg', is_primary=True).pk
         ns.img2 = LocalListingImage.objects.create(listing=listing, image='a2.jpg').pk
         ns.fav = Favorite.objects.create(user=a, local_listing_id=ns.listing_fav).pk
 
@@ -596,6 +718,25 @@ class AuthzMatrixTests(CleanCacheTestCase):
         ns.deal_confirmed = deal2.pk
         ns.lead = create_lead(user=a, data={
             'name': 'Іван', 'phone': '0671234567', 'contact_method': 'telegram', 'source': 'landing'}).pk
+
+        master_a, master_c = make_pro(a), make_pro(c_user)
+        ns.pro_public = master_c.pk
+        ns.pro_photo = ProPhoto.objects.create(
+            profile=master_a, image='services/a.jpg', thumbnail='services/a-t.jpg', caption='Було').pk
+
+        def service_request(author, master, status='new'):
+            return ServiceRequest.objects.create(
+                author=author, master=master, category=ServiceCategory.objects.get(slug='avtoelektryk'),
+                contact_phone='+380671112233', consent_at=timezone.now(), status=status)
+
+        def review(row):
+            return ProReview.objects.create(request=row, quality=5, politeness=5, punctuality=5, text='Добре').pk
+
+        ns.service_in, ns.service_out = service_request(c_user, master_a).pk, service_request(a, master_c).pk
+        ns.service_done = service_request(a, master_c, 'done').pk
+        ns.service_requests = [ns.service_in, ns.service_out, ns.service_done]
+        ns.review_about_a = review(service_request(c_user, master_a, 'done'))
+        ns.review_by_a = review(service_request(a, master_c, 'done'))
         cls.ctx = ns
 
     # ---- вспомогательное ---------------------------------------------------------
@@ -851,7 +992,9 @@ class ErrorTextsNotLeakedTests(CleanCacheTestCase):
         from unittest import mock
 
         admin = make_admin_role()
-        body = {'source': 'manual', 'lot_data': {'vin': 'A' * 17}}
+        body = {'source': 'manual', 'lot_data': {
+            'vin': 'A' * 17, 'make': 'Test', 'model': 'Test', 'year': 2020, 'fuel_type': 'electric',
+            'mileage_km': 1, 'price': '1'}}
         with mock.patch('integrations.views.import_lot', side_effect=ValueError(self.SECRET)):
             resp = auth_client(admin).post('/api/v1/lots/import/', body, format='json')
         self.assertEqual(resp.status_code, 400, resp.content)

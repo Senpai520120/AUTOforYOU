@@ -3,9 +3,13 @@
 Простые функции без сторонних зависимостей. Новые локальные `_make_user` /
 `_auth_client` в тестах не заводить — использовать этот модуль.
 """
+import io
 import itertools
+import random
 
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from PIL import Image
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
@@ -87,6 +91,16 @@ def make_region_city():
     return region, city
 
 
+def make_photo(seed=1, side=64, quality=90, name='photo.jpg'):
+    """A patterned JPEG upload: the same seed is the same picture at any size or quality."""
+    rnd = random.Random(seed)
+    cells = bytes(rnd.randrange(256) for _ in range(9 * 8))
+    img = Image.frombytes('L', (9, 8), cells).resize((side, side), Image.Resampling.BICUBIC).convert('RGB')
+    buf = io.BytesIO()
+    img.save(buf, format='JPEG', quality=quality)
+    return SimpleUploadedFile(name, buf.getvalue(), content_type='image/jpeg')
+
+
 def make_local_listing(owner, status=LocalListing.Status.ACTIVE, region=None, city=None, **kw):
     if region is None or city is None:
         region, city = make_region_city()
@@ -154,3 +168,35 @@ def nhtsa_recalls_response(rows=None):
     resp.json.return_value = {'Count': len(rows), 'Message': 'Results returned successfully', 'results': rows}
     resp.raise_for_status = MagicMock()
     return resp
+
+
+def make_pro(user=None, *, status='published', category='avtoelektryk', price_from='500', **kw):
+    """Master profile with one service (categories come from the services data migration)."""
+    from services.models import ProProfile, ProService, ServiceCategory
+
+    region, city = make_region_city()
+    defaults = dict(display_name='Іван Майстер', kind='private', phone='+380501234567', region=region, city=city)
+    defaults.update(kw)
+    profile = ProProfile.objects.create(user=user or make_user(), status=status, **defaults)
+    ProService.objects.create(
+        profile=profile, category=ServiceCategory.objects.get(slug=category), price_from=price_from)
+    return profile
+
+
+# 8.3: fields a listing POST cannot go without.
+REQUIRED_SPECS = {'drive_type': 'front', 'color': 'black', 'customs_cleared': True, 'accident': False}
+
+
+def make_catalog(make='Toyota', model='Camry'):
+    """Catalogue records (8.1), created once per name. Returns (VehicleMake, VehicleModel)."""
+    from vehicles.catalog import get_or_create_make, get_or_create_model
+    from vehicles.models import VehicleMake, VehicleModel
+
+    make_ref = get_or_create_make(make, VehicleMake)
+    return make_ref, get_or_create_model(make_ref, model, VehicleModel)
+
+
+def catalog_ids(make='Toyota', model='Camry'):
+    """`make_id` / `model_id` for a listing POST or PATCH."""
+    make_ref, model_ref = make_catalog(make, model)
+    return {'make_id': make_ref.pk, 'model_id': model_ref.pk}

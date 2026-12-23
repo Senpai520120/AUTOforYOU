@@ -43,6 +43,13 @@ class Payment(models.Model):
         related_name='payments',
         verbose_name='Тариф',
     )
+    # Terms bought together with the price: the tariff can be edited between checkout and callback.
+    # An empty value (older payments) follows the live tariff.
+    tariff_type = models.CharField(max_length=20, blank=True, editable=False, verbose_name='Тип тарифу при замовленні')
+    tariff_duration_days = models.PositiveIntegerField(
+        null=True, blank=True, editable=False, verbose_name='Днів дії при замовленні')
+    tariff_confirmed = models.BooleanField(
+        null=True, blank=True, editable=False, verbose_name='Ціну підтверджено при замовленні')
     order_id = models.CharField(max_length=100, unique=True, verbose_name='Номер замовлення')
     amount = models.DecimalField(max_digits=12, decimal_places=2, verbose_name='Сума')
     currency = models.CharField(max_length=3, default='USD', verbose_name='Валюта')
@@ -84,11 +91,17 @@ class Payment(models.Model):
         verbose_name = 'Платіж'
         verbose_name_plural = 'Платежі'
         ordering = ['-created_at']
+        permissions = [('export_payment', 'Може вивантажувати платежі в CSV')]
         # "My payments" list (task 4.9): one user's rows, newest first.
         indexes = [models.Index(fields=['user', '-created_at'], name='payment_user_created_idx')]
 
     def __str__(self):
         return f'Платіж #{self.order_id} — {self.amount} {self.currency} [{self.status}]'
+
+    def bought_terms(self) -> tuple[str, int]:
+        """(tariff type, days) of a promotion order. Needs `tariff`."""
+        days = self.tariff_duration_days
+        return self.tariff_type or self.tariff.type, self.tariff.duration_days if days is None else days
 
     def unlock_listing(self):
         """Thin wrapper kept for imports; the logic lives in payments.services (06-Q14)."""

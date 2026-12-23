@@ -1,5 +1,5 @@
 import { apiGet, apiPost, apiFetch } from '@/api/client';
-import type { PaginatedResponse, SavedSearch, SavedSearchConfig } from '@/lib/types';
+import type { PaginatedResponse, SavedSearch, SavedSearchConfig, SavedSearchKind } from '@/lib/types';
 
 export function getSavedSearches(page = 1) {
   return apiGet<PaginatedResponse<SavedSearch>>(`/api/v1/saved-searches/${page > 1 ? `?page=${page}` : ''}`);
@@ -9,8 +9,10 @@ export function getSavedSearchConfig() {
   return apiGet<SavedSearchConfig>('/api/v1/saved-searches/config/');
 }
 
-export function createSavedSearch(name: string, filters: Record<string, string>, notify = true) {
-  return apiPost<SavedSearch>('/api/v1/saved-searches/', { name, filters, notify });
+export function createSavedSearch(
+  name: string, filters: Record<string, string>, notify = true, kind: SavedSearchKind = 'local',
+) {
+  return apiPost<SavedSearch>('/api/v1/saved-searches/', { name, kind, filters, notify });
 }
 
 export function deleteSavedSearch(id: number) {

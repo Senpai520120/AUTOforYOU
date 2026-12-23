@@ -8,6 +8,7 @@
 Изменил ставку в админке → следующий расчёт сразу использует новую.
 """
 import logging
+import uuid
 
 from django.conf import settings
 from django.core.cache import cache
@@ -43,8 +44,12 @@ KEYS = {
     'settings': 'pricing:calculator_settings',
     'ua_delivery': 'pricing:ua_delivery_rates',
     'broker_fees': 'pricing:broker_service_fees',
+    'us_states': 'pricing:us_state_regions',
+    'repair': 'pricing:repair_cost_ranges',
     # Версия кэша расчётов страниц моделей (landings): любая правка тарифов сбрасывает её вместе с тарифами.
     'landings_version': 'landings:version',
+    # The same for the import estimates of private ads (listing_estimate).
+    'estimate_version': 'pricing:listing_estimate_version',
 }
 
 
@@ -120,6 +125,16 @@ def get_broker_service_fees():
     return _load(KEYS['broker_fees'], lambda: list(BrokerServiceFee.objects.all()))
 
 
+def get_us_state_regions():
+    from .models import UsStateRegion
+    return _load(KEYS['us_states'], lambda: list(UsStateRegion.objects.all()))
+
+
+def get_repair_cost_ranges():
+    from .models import RepairCostRange
+    return _load(KEYS['repair'], lambda: list(RepairCostRange.objects.all()))
+
+
 def get_calculator_settings():
     """Тексты калькулятора (2.6); запись pk=1 создаёт data-миграция, load() - страховка."""
     from .models import CalculatorSettings
@@ -135,7 +150,14 @@ def get_catalog():
         exchange_rates=get_exchange_rates(), excise_rates=get_customs_excise(),
         pension_brackets=get_pension_brackets(), customs_rules=get_customs_rules(),
         ua_delivery_rates=get_ua_delivery_rates(), broker_service_fees=get_broker_service_fees(),
+        us_state_regions=get_us_state_regions(),
+        repair_cost_ranges=get_repair_cost_ranges(),
     )
+
+
+def estimate_version() -> str:
+    """Part of the keys of cached import estimates; any change of a tariff replaces it."""
+    return _load(KEYS['estimate_version'], lambda: uuid.uuid4().hex)
 
 
 def _delete_on_commit(keys: list, label: str) -> None:
@@ -160,7 +182,7 @@ def invalidate(key_name: str):
     было замаскировано `|| true` — то есть при недоступном Redis сиды тихо
     не применялись, и никто об этом не узнавал.
     """
-    _delete_on_commit([KEYS[key_name], KEYS['landings_version']], key_name)
+    _delete_on_commit([KEYS[key_name], KEYS['landings_version'], KEYS['estimate_version']], key_name)
 
 
 def invalidate_all():

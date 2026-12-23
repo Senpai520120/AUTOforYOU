@@ -12,6 +12,15 @@ def _listing_label(listing) -> str:
     return f'{listing.make} {listing.model} {listing.year}'
 
 
+def _ensure_not_blocked(actor_id: int, other_id: int):
+    """A block stops new offers only: deals already made go on and their events are always delivered."""
+    from messaging.services import block_refusal, lock_contact
+    lock_contact(other_id)  # held until the deal row is written; the listing is locked before it
+    refusal = block_refusal(actor_id, other_id)
+    if refusal:
+        raise ValueError(refusal)
+
+
 def _notify(user_id: int, ntype: str, context: dict):
     # Тексты - в NotificationTemplate (4.7, 06-C5); Telegram после коммита, ошибки в лог (06-Q5, 06-Q7).
     from notifications.services import notify
@@ -93,6 +102,7 @@ def propose_deal(listing, seller, buyer_id: int) -> Deal:
     ).exists()
     if not buyer_talked:
         raise ValueError('Покупець не писав по цьому оголошенню.')
+    _ensure_not_blocked(seller.pk, buyer_id)
 
     # A cancelled deal does not block a new proposal to the same buyer (06-Q4).
     if Deal.objects.filter(listing=listing, buyer_id=buyer_id).exclude(status=Deal.Status.CANCELLED).exists():

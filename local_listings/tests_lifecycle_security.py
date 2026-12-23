@@ -14,7 +14,7 @@ from deals.services import confirm_deal
 from favorites.models import Favorite
 from payments.models import Payment
 from payments.services import apply_payment_effect
-from tests.factories import auth_client, make_local_listing, make_moderator, make_staff, make_user
+from tests.factories import auth_client, catalog_ids, make_local_listing, make_moderator, make_staff, make_user
 from tests.test_uploads import image_bytes, use_temp_media
 
 from .models import BlockedSource, LocalListing, LocalListingImage, PromotionTariff
@@ -46,7 +46,7 @@ class SoldBypassTests(APITestCase):
         self.assertEqual((listing.status, listing.description), (S.ACTIVE, "approved text"))
 
     def test_sold_together_with_price_or_make_is_rejected(self):
-        for data in ({"price": "1"}, {"make": "Fake"}, {"year": 2001}, {"currency": "USD"}):
+        for data in ({"price": "1"}, catalog_ids("Fake", "One"), {"year": 2001}, {"currency": "USD"}):
             with self.subTest(data=data):
                 listing = approved(self.owner)
                 self.assertEqual(self.patch(listing, {"status": "sold", **data}).status_code, 400)

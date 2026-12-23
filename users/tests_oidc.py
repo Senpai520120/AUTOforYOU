@@ -22,7 +22,7 @@ from tests.factories import make_admin_role, make_moderator, make_staff, make_us
 
 from . import oidc
 from .jwt import SESSION_CLAIM
-from .models import CustomUser, OidcIdentity
+from .models import CustomUser, OidcIdentity, UserSession
 from .oidc_views import FLOW_COOKIE, FLOW_COOKIE_SALT, safe_next
 
 START = '/api/v1/auth/oidc/start/'
@@ -142,6 +142,12 @@ class CallbackSuccessTests(OidcTestCase):
         self.assertEqual(refresh['user_id'], str(user.pk))
         user.refresh_from_db()
         self.assertIsNotNone(user.last_login)
+
+    def test_tokens_carry_a_recorded_session(self):
+        user = make_user(ALICE)
+        response = self.sign_in()
+        refresh = RefreshToken(response.cookies[settings.AUTH_COOKIE_REFRESH_NAME].value)
+        self.assertTrue(UserSession.objects.filter(user=user, sid=refresh['sid']).exists())
 
     def test_token_request_carries_pkce_verifier_and_secret(self):
         make_user(ALICE)
@@ -267,6 +273,20 @@ class CallbackRefusalTests(OidcTestCase):
         make_user(ALICE)
         with mock.patch.object(OidcIdentity.objects, 'create', side_effect=IntegrityError):
             self.assertRefused(self.sign_in(), 'not_allowed')
+
+    def test_account_given_back_during_sign_in_is_not_linked(self):
+        # 9.15: the give-back removes foreign links, so a sign-in it overtook must not add one afterwards.
+        for change in ({'email': 'owner@example.com'}, {'session_version': 7}):
+            with self.subTest(change=change):
+                user = make_user(ALICE)
+
+                def give_back(found, change=change):
+                    CustomUser.objects.filter(pk=found.pk).update(**change)
+
+                with mock.patch('users.oidc._ensure_can_sign_in', side_effect=give_back):
+                    self.assertRefused(self.sign_in(), 'not_allowed')
+                self.assertFalse(OidcIdentity.objects.filter(user=user).exists())
+                user.delete()
 
     def test_keycloak_error_is_refused_without_token_request(self):
         make_user(ALICE)

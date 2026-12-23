@@ -51,7 +51,7 @@ test.describe('Фільтри каталогу /ua (P33)', () => {
     await page.getByLabel('Ціна до', { exact: true }).fill('500000');
     await page.getByRole('button', { name: 'Застосувати' }).click();
 
-    await expect(page).toHaveURL(/make=Renault/);
+    await expect(page).toHaveURL(/[?&](make=Renault|make_id=\d+)(&|$)/);
     await expect(page).toHaveURL(/price_min=300000/);
     await expect(page).toHaveURL(/price_max=500000/);
     await expect(catalogCard(page, 'Renault').first()).toBeVisible();
@@ -68,16 +68,18 @@ test.describe('Фільтри каталогу /ua (P33)', () => {
     await page.goto('/ua');
     await page.getByLabel('Марка', { exact: true }).fill('Renault');
     await page.getByRole('button', { name: 'Застосувати' }).click();
-    await expect(page).toHaveURL(/make=Renault/);
+    // make_id when the make list has loaded by then, make otherwise.
+    await expect(page).toHaveURL(/[?&](make=Renault|make_id=\d+)(&|$)/);
+    const first = page.url();
     await expect(catalogCard(page, 'Renault').first()).toBeVisible();
 
     await page.getByLabel('Марка', { exact: true }).fill('Skoda');
     await page.getByRole('button', { name: 'Застосувати' }).click();
-    await expect(page).toHaveURL(/make=Skoda/);
+    await expect(page).not.toHaveURL(first);
     await expect(catalogCard(page, 'Skoda').first()).toBeVisible();
 
     await page.goBack();
-    await expect(page).toHaveURL(/make=Renault/);
+    await expect(page).toHaveURL(first);
     await expect(page.getByLabel('Марка', { exact: true })).toHaveValue('Renault');
     await expect(catalogCard(page, 'Renault').first()).toBeVisible();
     await expect(catalogCard(page, 'Skoda')).toHaveCount(0);

@@ -15,6 +15,7 @@ FROZEN_ROUTES = (
     (re.compile(r'^/api/v1/vehicles/(\d+/)?$'), 'lots'),
     (re.compile(r'^/api/v1/b2b/'), 'b2b'),
     (re.compile(r'^/api/v1/dealers/'), 'dealers'),
+    (re.compile(r'^/api/v1/services/'), 'services'),
     (re.compile(r'^/api/v1/shipments/'), 'shipments'),
     (re.compile(r'^/api/v1/auth/me/shipments/'), 'shipments'),
 )
@@ -66,14 +67,12 @@ C2C_PREFIXES = (
     '/api/v1/local/',
     '/api/v1/deals/',
     '/api/v1/messages/',
-    '/api/v1/saved-searches/',
     '/api/v1/payments/',
 )
 # Дополнительно закрыто в режиме «засев» (C2C включён, подача для всех закрыта): их фичи чинятся на ВОЛНЕ-2.
 C2C_SEEDING_CLOSED_PREFIXES = (
     '/api/v1/messages/',
     '/api/v1/deals/',
-    '/api/v1/saved-searches/',
 )
 C2C_SEEDING_CLOSED_PATTERNS = (
     re.compile(r'^/api/v1/local/listings/[^/]+/promote/?$'),
@@ -87,6 +86,7 @@ C2C_OPEN_PATHS = (
 MIXED_API_PREFIXES = (
     '/api/v1/favorites/',
     '/api/v1/reports/',
+    '/api/v1/saved-searches/',
 )
 
 _MULTI_SLASH = re.compile(r'/{2,}')
@@ -129,10 +129,11 @@ class C2CFlagMiddleware:
     | /api/v1/local/* (каталог, карточка, ...)  | C2C off                            | -                                 | в засеве открыто |
     | /api/v1/local/listings/<id>/promote/      | C2C off и засев                    | PAYMENTS_ENABLED (404)            | -                |
     | /api/v1/local/* write (подача, фото, VIN) | C2C off                            | CanPostLocalListing (403, засев)  | -                |
-    | /api/v1/messages/*, deals/*, saved-searches/* | C2C off и засев                | -                                 | -                |
+    | /api/v1/messages/*, deals/*               | C2C off и засев                    | -                                 | -                |
     | /api/v1/payments/liqpay/checkout/         | C2C off                            | PAYMENTS_ENABLED (404)            | -                |
     | /api/v1/payments/liqpay/callback/         | никогда (C2C_OPEN_PATHS, Q17)      | подпись, 503 без ключа/режим off  | всегда открыт    |
     | /api/v1/favorites/* (listing_type=local)  | -                                  | favorites.views: 404 C2C off/засев | лоты работают    |
+    | /api/v1/saved-searches/* (kind=local)     | -                                  | saved_searches.kinds: 404         | kind=lot (LOTS)  |
     | /api/v1/reports/ (жалоба на C2C)          | -                                  | reports.serializers: 404          | лоты работают    |
     | Celery: check_saved_searches, warn_expiring_listings, expire_listings | -      | ранний возврат                    | -                |
     | pricing, listings, shipments, users, leads, site-settings, admin/       | -    | -                                 | да               |

@@ -1,3 +1,6 @@
+export type AccountType = 'private' | 'master' | 'dealer' | 'importer';
+export type ImportRegion = 'usa' | 'europe' | 'asia';
+
 export interface User {
   id: number;
   email: string;
@@ -8,6 +11,9 @@ export interface User {
   // і admin призначає лише адмін. Права перевіряються по is_admin_role і is_verified_dealer (is_staff — лише доступ в адмінку).
   role: 'buyer' | 'dealer' | 'broker' | 'moderator' | 'admin';
   is_verified_dealer: boolean;
+  /** Ким себе називає сам користувач; приватні дані профілю, прав не дають. */
+  account_types?: AccountType[];
+  import_regions?: ImportRegion[];
   is_email_verified: boolean;
   is_staff: boolean;
   is_admin_role: boolean;
@@ -47,7 +53,6 @@ export interface Listing {
   id: number;
   vehicle: number;
   vehicle_detail: Vehicle;
-  seller: number;
   price: string;
   currency: 'USD' | 'UAH' | 'EUR';
   channel: 'retail' | 'wholesale';
@@ -57,6 +62,12 @@ export interface Listing {
   is_express_buyout: boolean;
   express_buyout_until: string | null;
   is_express_active: boolean;
+  /** 11.3: what the source says about the lot; only `active` is listed in the catalogue. */
+  availability: 'active' | 'removed' | 'sold';
+  is_demo: boolean;
+  source_title: string;
+  source_disclaimer: string;
+  last_seen_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -101,6 +112,17 @@ export interface CalcBreakdown {
   broker_services: { title: string; amount_usd: string }[];
   broker_services_total_usd: string;
   broker_services_pending: boolean;
+  // 9.60: informational range outside every total; calculations saved earlier have no field
+  repair?: RepairRange | null;
+}
+
+export interface RepairRange {
+  source: 'admin' | 'user';
+  /** Empty for the visitor's own figures. */
+  damage_type: string;
+  min_usd: string;
+  max_usd: string;
+  currency: 'USD';
 }
 
 export interface CalcResult {
@@ -123,14 +145,43 @@ export interface CalcResult {
   estimate_note: string;
   demo_banner: DemoBannerTexts;
   // Ставки рядком Decimal ("0.1000"), для підписів «Мито 10%».
-  applied_rates: {
-    duty_rate: string;
-    vat_rate: string;
-    pension_fund_rate: string;
+  applied_rates: AppliedRates & {
     excise_eur_per_100cc?: string;
     ev_excise_eur_per_kwh?: string;
   };
   breakdown: CalcBreakdown;
+}
+
+export interface AppliedRates {
+  duty_rate: string;
+  vat_rate: string;
+  pension_fund_rate: string;
+}
+
+/** The part of a breakdown a shared link shows. */
+export type SharedBreakdown = Omit<CalcBreakdown,
+  'auction_fee_title_handling_usd' | 'customs_value_usd' | 'vat_base_uah' | 'is_estimate' | 'broker_services_total_usd'>;
+
+// POST /api/v1/pricing/shared/: the frozen snapshot, nothing is recalculated.
+export interface SharedCalculation {
+  created_at: string;
+  is_estimate: boolean;
+  is_demo: boolean;
+  rates_date: string | null;
+  rates_updated_on: string | null;
+  exchange_rate_date: string | null;
+  applied_rates: AppliedRates;
+  vehicle: {
+    vehicle_year: number;
+    fuel_type: string;
+    engine_cc: number;
+    battery_capacity_kwh: string | null;
+    auction: string;
+  };
+  breakdown: SharedBreakdown;
+  warning: string;
+  estimate_note: string;
+  demo_banner: DemoBannerTexts;
 }
 
 export interface DemoBannerTexts {
@@ -147,6 +198,8 @@ export interface CalcOption {
 export interface CalcOptions {
   auctions: CalcOption[];
   auction_locations: (CalcOption & { us_ports: string[] })[];
+  /** Present once the owner mapped states to regions; `region: null` - no tariff for the state. */
+  us_states?: (CalcOption & { region: string | null })[];
   us_ports: (CalcOption & { eu_ports: string[] })[];
   eu_ports: CalcOption[];
   fuel_types: (CalcOption & { requires_battery: boolean })[];
@@ -169,6 +222,8 @@ export interface CalcRatesResponse {
   options: CalcOptions;
   ua_delivery_rates: UaDeliveryOption[];
   broker_service_fees: { id: number; title: string }[];
+  // 9.60: damage types that have a repair range; empty - only the visitor's own estimate is offered
+  repair_cost_ranges?: { id: number; damage_type: string }[];
   is_demo: boolean;
   demo_banner: DemoBannerTexts;
 }
@@ -204,6 +259,8 @@ export interface Calculation {
   total_uah: string;
   is_estimate: boolean;
   created_at: string;
+  /** Set while the calculation is shared by link. */
+  share_token: string | null;
 }
 
 export interface TrustedShop {
@@ -281,6 +338,10 @@ export interface LocalConfig {
   allowed_types: string[];
   max_active_listings: number;
   posting_open: boolean;
+  /** 8.3: largest accepted mileage, km. */
+  mileage_max?: number;
+  /** 10.35: the lawyer's text about the tax on a sale; '' — nothing to show. */
+  sale_notice?: string;
   /** 8.5: максимальна довжина опису. */
   description_max?: number;
   /** 8.4: мінімум фото для схвалення (0 — без мінімуму). */
@@ -290,10 +351,20 @@ export interface LocalConfig {
   city_search_limit?: number;
 }
 
+/** 8.1: make or model of the catalogue; `aliases` are stored lower-case without spaces. */
+export interface CatalogItem {
+  id: number;
+  name: string;
+  aliases: string[];
+}
+
 export interface LocalListing {
   id: number;
   make: string;
   model: string;
+  /** null — an old listing whose text is not in the catalogue. */
+  make_id?: number | null;
+  model_id?: number | null;
   year: number;
   mileage_km: number;
   engine_cc: number | null;
@@ -301,11 +372,26 @@ export interface LocalListing {
   transmission: LocalTransmission;
   body_type: LocalBodyType;
   condition: LocalCondition;
+  /** 8.3: '' / null — not stated (listings created before these fields). */
+  drive_type?: string;
+  color?: string;
+  customs_cleared?: boolean | null;
+  accident?: boolean | null;
+  /** 4.11: the VIN is masked for everyone but the owner and moderators unless the site shows it in full. */
+  imported_from_usa?: boolean;
+  vin?: string;
+  auction_history_url?: string;
+  /** 8.3: day of approval, else of creation. */
+  published_at?: string;
   price: string;
   currency: LocalCurrency;
   /** 10.24: сума в USD за курсом на момент збереження; null — курсу не було. */
   price_usd?: string | null;
   price_type: LocalPriceType;
+  /** 9.7: a recent cut below every earlier price of the ad. */
+  price_reduced?: boolean;
+  /** 9.7: ad page only, newest first. */
+  price_history?: { price: string; currency: LocalCurrency; changed_at: string }[];
   region: number;
   region_name: string;
   city: number;
@@ -397,6 +483,9 @@ export interface PromoteCheckout {
 }
 
 export interface LocalListingFilters {
+  /** One id or several separated by commas (9.8). */
+  make_id?: string;
+  model_id?: string;
   make?: string;
   model?: string;
   year_min?: string;
@@ -410,6 +499,15 @@ export interface LocalListingFilters {
   region?: string;
   city?: string;
   mileage_max?: string;
+  drive_type?: string;
+  color?: string;
+  customs_cleared?: string;
+  accident?: string;
+  imported_from_usa?: string;
+  engine_cc_min?: string;
+  engine_cc_max?: string;
+  with_photos?: string;
+  seller_type?: string;
   search?: string;
   ordering?: string;
   page?: number;
@@ -429,7 +527,11 @@ export interface ChatMessage {
   text: string;
   created_at: string;
   read_at: string | null;
+  /** 9.6: signs of fraud in another person's message; the text stays as sent. */
+  warnings?: MessageWarningKind[];
 }
+
+export type MessageWarningKind = 'prepayment' | 'card_request' | 'card' | 'messenger' | 'link';
 
 export interface ConversationSummary {
   id: number;
@@ -441,12 +543,19 @@ export interface ConversationSummary {
   unread_count: number;
 }
 
+export interface ConversationBlockState {
+  can_block: boolean;
+  blocked_by_me: boolean;
+}
+
 export interface ConversationDetail {
   id: number;
   subject_title: string;
   subject_url: string;
   participants: MessageParticipant[];
   messages: ChatMessage[];
+  /** 9.14: the reader's own block only; the other side's block is not disclosed. */
+  block: ConversationBlockState;
   /** Є раніші повідомлення: підвантажити через ?before=<id першого> (4.7). */
   has_earlier: boolean;
   created_at: string;
@@ -469,7 +578,13 @@ export type NotificationType =
   | 'deal_proposed'
   | 'deal_confirmed'
   | 'deal_cancelled'
-  | 'review_received';
+  | 'review_received'
+  | 'service_request_new'
+  | 'service_request_status'
+  | 'service_review_ask'
+  | 'service_review_new'
+  | 'service_profile_status'
+  | 'service_moderation';
 
 export interface AppNotification {
   id: number;
@@ -489,12 +604,16 @@ export interface FavoriteAvailable {
   listing_type: 'local' | 'imported';
   listing_id: number;
   unavailable: false;
+  /** 11.8: an imported lot its source no longer offers keeps the card with a mark. */
+  availability: 'active' | 'removed' | 'sold';
   title: string;
   url: string;
   price: string | null;
   currency: string | null;
   image_url: string | null;
   created_at: string;
+  /** 9.14: cheaper than the public price it had when added; private ads only. */
+  price_drop: { old_price: string; new_price: string; difference: string; currency: string } | null;
 }
 
 /** Listing is no longer public (4.4, 05-S7): no title/price/photo, only a stub text. */
@@ -511,8 +630,12 @@ export type FavoriteItem = FavoriteAvailable | FavoriteUnavailable;
 
 // ─── Saved searches ──────────────────────────────────────────────────────────
 
+/** `local`: private ads (/ua); `lot`: import lots (/listings), 11.10. */
+export type SavedSearchKind = 'local' | 'lot';
+
 export interface SavedSearch {
   id: number;
+  kind: SavedSearchKind;
   name: string;
   filters: Record<string, string>;
   notify: boolean;
@@ -523,12 +646,16 @@ export interface SavedSearch {
 /** GET /api/v1/saved-searches/config/ — frequency text and per-user limit come from the backend. */
 export interface SavedSearchConfig {
   schedule_text: string;
+  /** How often lots are matched and the daily message limit (11.10). */
+  lot_schedule_text: string;
   max_per_user: number;
 }
 
 export interface VinPrefillResult {
   make: string | null;
   model: string | null;
+  make_id: number | null;
+  model_id: number | null;
   year: number | null;
   engine_cc: number | null;
   fuel_type: string | null;
@@ -609,8 +736,12 @@ export interface SiteSettings {
   phone: string;
   manager_contact: string;
   telegram_channel_url: string;
+  /** 13.22: absent while the admin field is empty. */
+  viber_url?: string;
   partner_name: string;
   partner_legal_name: string;
+  /** 13.27: lawyer's wording next to the home form; empty = hidden. */
+  partner_service_note: string;
   /** Довіра (задача 10.8): порожньо = не показувати. */
   about_text: string;
   lead_response_hours: number | null;
@@ -618,6 +749,8 @@ export interface SiteSettings {
   /** Поради «Як перевірити авто» (задача 10.29): по одній у рядку; порожньо = блок прихований. */
   listing_check_tips: string;
   listing_moderation_hours: number | null;
+  /** 13.18: threshold of the home page feed; null = no feed. */
+  home_listings_min: number | null;
   /** Готовий текст згоди партнеру (єдине джерело — бекенд; порожній, якщо партнера немає). */
   partner_consent_text: string;
   data_retention_years: number | null;
@@ -634,6 +767,8 @@ export interface SiteSettings {
   dealers_enabled: boolean;
   shipments_enabled: boolean;
   vin_reports_enabled: boolean;
+  services_enabled: boolean;
+  buy_vs_import_enabled: boolean;
   /** Розділ «Оголошення по Україні» і платежі (задача 6.7): джерело правди — .env бекенда. */
   c2c_enabled: boolean;
   /** false = «засів»: оголошення вносить staff, підача/переписка/угоди закриті. */
@@ -652,6 +787,8 @@ export interface SiteSettings {
   telegram_bot_username: string;
   /** 8.6: текст банера «не вносьте передоплату»; порожній рядок — банер приховано. */
   prepayment_warning_text?: string;
+  /** 9.6: advice under a revealed phone; empty = not shown. */
+  phone_safety_note?: string;
 }
 
 /** 8.6: публічна сторінка продавця (GET /api/v1/local/sellers/<id>/). */
@@ -675,11 +812,32 @@ export interface SellerProfile {
   listings: { count: number; next: string | null; previous: string | null; results: LocalListing[] };
 }
 
+/** Import estimate of a car similar to a private ad (4.12). No analog price or rates: estimate is null. */
+export interface ImportEstimate {
+  is_estimate: true;
+  is_demo: boolean;
+  rules_confirmed: boolean;
+  /** Absent together while the server cache is down: the figure is shown, but a lead cannot refer to it. */
+  calculation_id?: number;
+  calculation_token?: string;
+  total_usd_full: string;
+  total_uah: string;
+  rates_date: string;
+  rates_updated_on: string | null;
+  exchange_rate_warning: string | null;
+  /** null: the car of the ad is not customs cleared, so the totals are not comparable. */
+  difference_usd: string | null;
+}
+export interface ImportEstimateResponse {
+  estimate: ImportEstimate | null;
+  reason: string | null;
+}
+
 // Заявки брокеру (задача 2.3)
 export type LeadStatus =
   | 'new' | 'in_progress' | 'contract' | 'car_bought' | 'in_transit'
   | 'customs' | 'delivered' | 'rejected' | 'spam';
-export type LeadSource = 'calculator' | 'listing' | 'landing';
+export type LeadSource = 'calculator' | 'listing' | 'landing' | 'home' | 'local_listing';
 export type LeadContactMethod = 'phone' | 'telegram' | 'viber';
 export type LeadNeededWhen = 'asap' | 'month' | 'three_months' | 'later';
 
@@ -695,6 +853,7 @@ export interface LeadCreate {
   calculation_id?: number | null;
   calculation_token?: string;
   listing_id?: number | null;
+  local_listing_id?: number;
   budget_usd?: string | null;
   needed_when?: LeadNeededWhen | '';
   city?: string;
@@ -705,9 +864,17 @@ export interface LeadCreate {
   page_url?: string;
   consent: boolean;
   partner_consent: boolean;
+  // Окрема згода на розсилку (10.14); надсилається лише коли є її текст.
+  marketing_consent?: boolean;
   // Антиспам (задача 1.6): токен капчі і приховане поле honeypot.
   captcha_token?: string;
   website?: string;
+}
+
+/** Що показувати у формах (10.14): чи працює пошта і текст згоди на розсилку (порожній: прапорця немає). */
+export interface LeadEmailOptions {
+  email_available: boolean;
+  marketing_consent_text: string;
 }
 
 export interface LeadCreated {
@@ -797,7 +964,7 @@ export interface BrokerLeadDetail extends BrokerLeadRow {
     is_estimate?: boolean;
     inputs_snapshot?: Record<string, unknown>;
     rates_snapshot?: Record<string, unknown>;
-    breakdown?: Record<string, unknown>;
+    breakdown?: Record<string, unknown> & { repair?: RepairRange | null };
     total_usd?: string;
     total_usd_full?: string | null;
     total_uah?: string;
@@ -836,6 +1003,52 @@ export interface HowItWorksData {
   faq: FaqEntry[];
 }
 
+export interface ServicePriceRow {
+  service: string;
+  price: string;
+  currency: 'USD' | 'UAH' | 'EUR';
+  payment_stage: string;
+  refund_condition: string;
+}
+
+export interface ImportCaseRow {
+  title: string;
+  comment: string;
+  planned_usd: string;
+  actual_usd: string;
+  difference_usd: string;
+}
+
+export interface LandingSelectionItem {
+  slug: string;
+  kind: 'budget' | 'electric';
+  title: string;
+  updated_at: string;
+}
+
+export interface LandingSelectionDetail extends LandingSelectionItem {
+  intro: string;
+  max_total_usd: string | null;
+  results: LandingListItem[];
+}
+
+export interface ArticleData {
+  title: string;
+  body: string;
+  updated_at: string;
+}
+
+/** Totals «engine x model year», computed by the API. */
+export interface PriceTableData {
+  is_estimate: boolean;
+  is_demo: boolean;
+  rates_date: string;
+  rates_valid_from: string | null;
+  auction_price_usd: string;
+  years: number[];
+  rows: { engine_cc: number; totals_usd: (string | null)[] }[];
+}
+
 // Сторінки моделей «Пригон з США» (задача 2.16). Суми — рядки Decimal, фронт нічого не рахує.
 export interface LandingListItem {
   slug: string;
@@ -844,6 +1057,11 @@ export interface LandingListItem {
   total_usd: string;
   total_usd_full?: string;
   total_uah: string;
+  is_estimate: boolean;
+  is_demo: boolean;
+  rates_valid_from: string | null;
+  /** At most one page: the home page shows its calculation as the example. */
+  is_home_example: boolean;
   updated_at: string;
 }
 
@@ -895,6 +1113,7 @@ export interface LandingDetail {
   meta_description: string;
   updated_at: string;
   calculation: LandingCalculation;
+  price_table?: PriceTableData;
 }
 
 /** Рядок GET /api/v1/payments/mine/ (власні платежі; без полів LiqPay). */
@@ -918,4 +1137,17 @@ export interface UnsubscribeState {
   kind: string;
   topic: string;
   unsubscribed: boolean;
+}
+
+export type ContactMessageTopic = 'import' | 'listing' | 'site' | 'personal_data' | 'other';
+
+export interface ContactMessageCreate {
+  name?: string;
+  /** Email або телефон +380…; номер без коду сервер нормалізує сам. */
+  reply_to: string;
+  topic: ContactMessageTopic;
+  text: string;
+  consent: boolean;
+  captcha_token?: string;
+  website?: string;
 }

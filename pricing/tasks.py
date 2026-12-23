@@ -39,18 +39,33 @@ def purge_anonymous_calculations():
     Счётчик расчётов (pricing.hooks, 8.7) пишется при создании и от таблицы Calculation не зависит:
     очистка его не читает и не уменьшает.
     """
-    from datetime import timedelta
-
     from django.conf import settings
-    from django.utils import timezone
 
     from pricing.models import Calculation
 
-    cutoff = timezone.now() - timedelta(days=settings.ANON_CALCULATION_TTL_DAYS)
-    deleted, _ = (
-        Calculation.objects.filter(user__isnull=True, created_at__lt=cutoff)
-        .filter(leads__isnull=True, listings__isnull=True)
-        .delete()
-    )
-    logger.info('Anonymous calculations purged: %s', deleted)
+    return _purge(Calculation.objects.filter(user__isnull=True), settings.ANON_CALCULATION_TTL_DAYS, 'Anonymous')
+
+
+@shared_task(name='pricing.tasks.purge_user_calculations', soft_time_limit=900, time_limit=960)
+def purge_user_calculations():
+    """Deletes users' calculations older than USER_CALCULATION_RETENTION_DAYS (10.27); 0 keeps them all."""
+    from django.conf import settings
+
+    from pricing.models import Calculation
+
+    days = settings.USER_CALCULATION_RETENTION_DAYS
+    if not days:
+        return 0
+    return _purge(Calculation.objects.filter(user__isnull=False), days, 'User')
+
+
+def _purge(calculations, days: int, owner: str) -> int:
+    """A calculation a request or a listing points at is evidence of the price shown, so it stays."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    cutoff = timezone.now() - timedelta(days=days)
+    deleted, _ = calculations.filter(created_at__lt=cutoff, leads__isnull=True, listings__isnull=True).delete()
+    logger.info('%s calculations purged: %s', owner, deleted)
     return deleted

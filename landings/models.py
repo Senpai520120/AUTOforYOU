@@ -25,6 +25,15 @@ class LandingFuel(models.TextChoices):
 EV_FUELS = (LandingFuel.ELECTRIC, LandingFuel.PHEV)
 
 
+class SelectionKind(models.TextChoices):
+    BUDGET = 'budget', 'За бюджетом'
+    ELECTRIC = 'electric', 'Електромобілі'
+
+
+TOO_FEW_MODELS_ERROR = ('Замало моделей для сторінки: {count} із {minimum}. Опублікуйте більше сторінок моделей '
+                        'з розрахунком.')
+
+
 class ModelLandingPage(models.Model):
     """SEO-сторінка «Пригон [модель] з США». Вхідні дані розрахунку та тексти веде власник в адмінці."""
 
@@ -72,6 +81,9 @@ class ModelLandingPage(models.Model):
     meta_description = models.CharField('Meta description', max_length=300, blank=True)
 
     is_published = models.BooleanField('Опубліковано', default=False)
+    is_home_example = models.BooleanField(
+        'Приклад на головній', default=False,
+        help_text='Лише одна сторінка: її розрахунок головна показує як приклад.')
     sort_order = models.PositiveIntegerField('Порядок', default=0, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -80,6 +92,10 @@ class ModelLandingPage(models.Model):
         ordering = ['sort_order', 'make', 'model', 'id']
         verbose_name = 'Сторінка моделі'
         verbose_name_plural = 'Сторінки моделей'
+        constraints = [models.UniqueConstraint(
+            fields=['is_home_example'], condition=models.Q(is_home_example=True),
+            name='landing_single_home_example',
+            violation_error_message='Приклад на головній уже вибрано: спершу зніміть позначку з іншої сторінки.')]
 
     TEXT_FIELDS = ('h1', 'intro', 'description', 'included_text', 'typical_term_text',
                    'meta_title', 'meta_description')
@@ -134,12 +150,23 @@ class LandingSettings(models.Model):
         help_text='Сума символів «Вступ» + «Опис» + «Що входить у ціну». Перевіряється лише при публікації; '
                   'уже опубліковані сторінки не знімаються.')
 
+    hub_intro = models.TextField(
+        'Вступний текст на /prigon', blank=True, help_text='Порожньо - не показується.')
+    min_selection_models = models.PositiveSmallIntegerField(
+        'Мінімум моделей на сторінці підбірки', default=3, validators=[MinValueValidator(2)],
+        help_text='Підбірка з меншою кількістю моделей не показується на сайті й не потрапляє в sitemap.')
+
     class Meta:
         verbose_name = 'Налаштування сторінок моделей'
         verbose_name_plural = 'Налаштування сторінок моделей'
 
     def __str__(self):
         return 'Налаштування сторінок моделей'
+
+    def clean(self):
+        super().clean()
+        if has_draft_marker(self.hub_intro):
+            raise ValidationError({'hub_intro': DRAFT_MARKER_ERROR})
 
     def save(self, *args, **kwargs):
         self.pk = 1
@@ -166,3 +193,46 @@ class LandingFaqItem(_PublishableText):
 
     def __str__(self):
         return self.question
+
+
+class LandingSelection(models.Model):
+    """Budget or electric page built from published model pages; the owner sets the step and writes the text."""
+
+    kind = models.CharField('Тип', max_length=10, choices=SelectionKind.choices)
+    slug = models.CharField('Slug', max_length=100, unique=True, validators=[SLUG_VALIDATOR],
+                            help_text='Латиницею, адреса: /prigon/selection/<slug>.')
+    title = models.CharField('Заголовок', max_length=200)
+    intro = models.TextField('Вступ')
+    max_total_usd = models.DecimalField(
+        'Бюджет «під ключ» до, $', max_digits=12, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(1)], help_text='Лише для типу «За бюджетом».')
+    is_published = models.BooleanField('Опубліковано', default=False)
+    sort_order = models.PositiveIntegerField('Порядок', default=0, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['sort_order', 'max_total_usd', 'id']
+        verbose_name = 'Підбірка моделей'
+        verbose_name_plural = 'Підбірки моделей'
+
+    def __str__(self):
+        return self.title
+
+    def has_draft_marker(self) -> bool:
+        return has_draft_marker(self.title, self.intro)
+
+    def clean(self):
+        super().clean()
+        is_budget = self.kind == SelectionKind.BUDGET
+        if is_budget and self.max_total_usd is None:
+            raise ValidationError({'max_total_usd': 'Вкажіть бюджет.'})
+        if not is_budget and self.max_total_usd is not None:
+            raise ValidationError({'max_total_usd': 'Бюджет заповнюється лише для типу «За бюджетом».'})
+        if not self.is_published:
+            return
+        if self.has_draft_marker():
+            raise ValidationError({'is_published': DRAFT_MARKER_ERROR})
+        from .services import too_few_models_error
+        error = too_few_models_error(self)
+        if error:
+            raise ValidationError({'is_published': error})

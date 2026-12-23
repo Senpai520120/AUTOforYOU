@@ -25,7 +25,10 @@ def visible_vehicles(user):
     channels = [Listing.Channel.RETAIL]
     if module_enabled('b2b') and can_view_wholesale(user):
         channels.append(Listing.Channel.WHOLESALE)
-    listed = Listing.objects.filter(vehicle=OuterRef('pk'), channel__in=channels)
+    listed = Listing.objects.filter(
+        vehicle=OuterRef('pk'), channel__in=channels, availability=Listing.Availability.ACTIVE,
+        is_hidden=False,
+    )
     return qs.filter(Exists(listed))
 
 

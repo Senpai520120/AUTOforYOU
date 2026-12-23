@@ -38,6 +38,10 @@ if [ -n "${KATOTTG_FILE:-}" ]; then
 else
     echo "[entrypoint] KATOTTG_FILE не задан - импорт населённых пунктов пропущен (работает список seed_regions)"
 fi
+# 8.1: make/model catalogue - only from the owner's file, adds missing records.
+if [ -n "${VEHICLE_CATALOG_FILE:-}" ]; then
+    run_seed import_vehicle_catalog
+fi
 run_seed seed_rates
 run_seed seed_auction_fees
 

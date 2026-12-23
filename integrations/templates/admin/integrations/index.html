@@ -1,5 +1,8 @@
 {% extends "admin/index.html" %}
 {% block content %}
+{% if lot_import_link %}
+<p><a href="{% url 'admin:integrations_import_lot' %}">Імпорт лоту</a></p>
+{% endif %}
 {% if integrations_status_link %}
 <p id="integrations-status-link">
   <a href="{% url 'admin:integrations_status' %}">Статус інтеграцій</a>

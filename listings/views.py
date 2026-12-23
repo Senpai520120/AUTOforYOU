@@ -5,32 +5,25 @@ from rest_framework import filters, generics, permissions
 from core.modules import module_enabled
 from users.permissions import IsBrokerOrAdmin
 
+from .filters import apply_listing_filters
 from .models import Listing
 from .permissions import IsVerifiedDealerOrAdmin, can_view_wholesale
 from .serializers import ListingCreateSerializer, ListingFilterSerializer, ListingSerializer
 
 
 def _base_queryset():
-    return Listing.objects.select_related('vehicle', 'seller').prefetch_related('vehicle__images')
+    return (
+        Listing.objects.filter(is_hidden=False)
+        .select_related('vehicle', 'seller', 'lot_source')
+        .prefetch_related('vehicle__images')
+    )
 
 
 def _apply_filters(qs, params):
     """Фильтры каталога проверяет DRF-сериализатор: неверное значение - 400 с ошибкой поля, а не 500."""
     filters_ser = ListingFilterSerializer(data=params)
     filters_ser.is_valid(raise_exception=True)
-    data = filters_ser.validated_data
-
-    if data.get('status'):
-        qs = qs.filter(status=data['status'])
-    if data.get('channel'):
-        qs = qs.filter(channel=data['channel'])
-    if data.get('fuel_type'):
-        qs = qs.filter(vehicle__fuel_type=data['fuel_type'])
-    if data.get('currency'):
-        qs = qs.filter(currency=data['currency'])
-    if data.get('max_price') is not None:
-        qs = qs.filter(price__lte=data['max_price'])
-    return qs
+    return apply_listing_filters(qs, filters_ser.validated_data)
 
 
 def _can_see_wholesale(user):
@@ -49,6 +42,13 @@ def _can_see_wholesale(user):
             OpenApiParameter('fuel_type', OpenApiTypes.STR, description='petrol | diesel | electric | hybrid'),
             OpenApiParameter('currency', OpenApiTypes.STR, description='USD | UAH | EUR'),
             OpenApiParameter('max_price', OpenApiTypes.NUMBER, description='Максимальная цена'),
+            OpenApiParameter('min_price', OpenApiTypes.NUMBER, description='Минимальная цена'),
+            OpenApiParameter('make', OpenApiTypes.STR, description='Марка (без учёта регистра)'),
+            OpenApiParameter('model', OpenApiTypes.STR, description='Модель (часть названия)'),
+            OpenApiParameter('year_min', OpenApiTypes.INT, description='Год выпуска от'),
+            OpenApiParameter('year_max', OpenApiTypes.INT, description='Год выпуска до'),
+            OpenApiParameter('source_auction', OpenApiTypes.STR, description='copart | iaai | other'),
+            OpenApiParameter('damage', OpenApiTypes.STR, description='Повреждение (часть текста)'),
             OpenApiParameter('search', OpenApiTypes.STR, description='Поиск по марке, модели, VIN'),
         ],
     ),
@@ -56,14 +56,16 @@ def _can_see_wholesale(user):
 class ListingListView(generics.ListAPIView):
     permission_classes = [permissions.AllowAny]
     serializer_class = ListingSerializer
-    filter_backends = [filters.SearchFilter, filters.OrderingFilter]
-    search_fields = ['vehicle__make', 'vehicle__model', 'vehicle__vin']
+    filter_backends = [filters.OrderingFilter]
     ordering_fields = ['price', 'created_at']
     ordering = ['-created_at']
 
     def get_queryset(self):
         user = self.request.user
-        qs = _base_queryset() if _can_see_wholesale(user) else _base_queryset().filter(channel=Listing.Channel.RETAIL)
+        # Removed and sold lots leave the catalogue; their pages stay reachable by direct link (11.3).
+        qs = _base_queryset().filter(availability=Listing.Availability.ACTIVE)
+        if not _can_see_wholesale(user):
+            qs = qs.filter(channel=Listing.Channel.RETAIL)
         return _apply_filters(qs, self.request.query_params)
 
 
@@ -102,11 +104,10 @@ class ListingCreateView(generics.CreateAPIView):
 class B2BBoardView(generics.ListAPIView):
     serializer_class = ListingSerializer
     permission_classes = [IsVerifiedDealerOrAdmin]
-    filter_backends = [filters.SearchFilter, filters.OrderingFilter]
-    search_fields = ['vehicle__make', 'vehicle__model', 'vehicle__vin']
+    filter_backends = [filters.OrderingFilter]
     ordering_fields = ['price', 'created_at', 'is_express_buyout']
     ordering = ['-is_express_buyout', '-created_at']
 
     def get_queryset(self):
-        qs = _base_queryset().filter(channel=Listing.Channel.WHOLESALE)
+        qs = _base_queryset().filter(channel=Listing.Channel.WHOLESALE, availability=Listing.Availability.ACTIVE)
         return _apply_filters(qs, self.request.query_params)

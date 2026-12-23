@@ -19,13 +19,13 @@ class SiteSettingsAdmin(admin.ModelAdmin):
         (
             "Контакти",
             {
-                "fields": ("support_email", "privacy_email", "phone", "manager_contact", "telegram_channel_url"),
+                "fields": ("support_email", "privacy_email", "phone", "manager_contact", "telegram_channel_url", "viber_url"),
             },
         ),
         (
             "Партнер",
             {
-                "fields": ("partner_name", "partner_legal_name"),
+                "fields": ("partner_name", "partner_legal_name", "partner_service_note"),
                 "description": "Заповнити після підписання договору з партнером.",
             },
         ),
@@ -33,10 +33,14 @@ class SiteSettingsAdmin(admin.ModelAdmin):
             "Довіра",
             {
                 "fields": (
+                    "home_listings_min",
                     "about_text",
                     "lead_response_hours",
                     "lead_next_steps",
                     "listing_check_tips",
+                    "suspicious_phrases",
+                    "card_request_phrases",
+                    "phone_safety_note",
                     "listing_moderation_hours",
                     "listing_expiry_warn_days",
                     "listing_expiry_remind_on_day",

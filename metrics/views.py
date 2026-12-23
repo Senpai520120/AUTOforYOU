@@ -4,7 +4,9 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-from .serializers import MetricEventSerializer
+from core.throttles import is_internal_ssr_request
+
+from .serializers import AgentVisitSerializer, MetricEventSerializer
 from .services import record_metric
 
 
@@ -23,6 +25,25 @@ class MetricEventView(APIView):
 
     def post(self, request):
         serializer = MetricEventSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        record_metric(serializer.validated_data['key'])
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class IsInternalSsr(permissions.BasePermission):
+    def has_permission(self, request, view):
+        return is_internal_ssr_request(request)
+
+
+@extend_schema(exclude=True)
+class AgentVisitView(APIView):
+    """Agent traffic counter (12.6), called by the Next.js proxy with the internal key; nginx strips that header."""
+    permission_classes = [IsInternalSsr]
+    authentication_classes = []
+    throttle_classes = []  # every call comes from one container address and carries the key
+
+    def post(self, request):
+        serializer = AgentVisitSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         record_metric(serializer.validated_data['key'])
         return Response(status=status.HTTP_204_NO_CONTENT)

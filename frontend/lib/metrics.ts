@@ -7,7 +7,7 @@ const ENDPOINT = '/api/v1/metrics/event/';
 
 export type ClientMetricKey =
   | 'calculator_visit' | 'landing_visit' | 'mobile_bar_click' | 'lead_form_start' | 'lead_submit_error'
-  | 'home_visit' | 'home_cta_hero' | 'home_cta_directions' | 'home_cta_models' | 'telegram_click';
+  | 'home_visit' | 'home_cta_hero' | 'home_cta_directions' | 'home_cta_models' | 'telegram_click' | 'viber_click';
 
 export function sendMetric(key: ClientMetricKey): void {
   if (typeof window === 'undefined') return;

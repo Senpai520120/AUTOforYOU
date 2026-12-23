@@ -21,6 +21,7 @@ from tests.factories import TEST_PASSWORD, make_user
 
 from .jwt import VersionedRefreshToken
 from .models import DealerApplication
+from .serializers import UserProfileSerializer
 from .services import DuplicatePendingError, apply_for_dealer
 
 User = get_user_model()
@@ -304,7 +305,8 @@ class AdminPrivilegeFieldsTests(CleanCacheTestCase):
 
     def _post(self, **extra):
         data = {'email': 'target@test.com', 'first_name': 'Ivan', 'last_name': '', 'phone': '',
-                'is_active': 'on', 'is_email_verified': 'on', 'last_login_0': '', 'last_login_1': '', **extra}
+                'is_active': 'on', 'is_email_verified': 'on', 'last_login_0': '', 'last_login_1': '',
+                'seen_state': f'{self.target.session_version}:{self.target.email}', **extra}
         return self.client.post(self.url, data)
 
     def test_privilege_fields_readonly_for_staff_editable_for_superuser(self):
@@ -528,3 +530,14 @@ class SeparateCountersTests(CleanCacheTestCase):
         resp = APIClient(REMOTE_ADDR='10.0.5.9').post(RESET_URL, {'email': 'john.doe@test.com'}, format='json')
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         self.assertEqual(len(mail.outbox), 1)
+
+
+class ProfileSavesOnlySentFieldsTests(CleanCacheTestCase):
+    def test_patch_does_not_bring_back_an_email_or_session_version_changed_meanwhile(self):
+        stale = make_user('before@test.com')
+        User.objects.filter(pk=stale.pk).update(email='after@test.com', session_version=3)
+        serializer = UserProfileSerializer(stale, data={'first_name': 'Нове'}, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        row = User.objects.values_list('first_name', 'email', 'session_version').get(pk=stale.pk)
+        self.assertEqual(row, ('Нове', 'after@test.com', 3))

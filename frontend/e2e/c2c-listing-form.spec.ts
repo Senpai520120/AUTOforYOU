@@ -6,7 +6,7 @@
 import path from 'path';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { test, expect, storageStatePath } from './fixtures';
-import { fillContactPhone, SELLER_VERIFIED_PHONE } from './helpers/listing-form';
+import { fillContactPhone, SELLER_VERIFIED_PHONE, fillSpecs } from './helpers/listing-form';
 
 const FIXTURES = path.join(__dirname, 'fixtures');
 
@@ -22,11 +22,12 @@ async function sellerActiveListing(request: APIRequestContext): Promise<OwnListi
   return found;
 }
 
-async function fillRequired(page: Page, make: string) {
-  await page.getByLabel('Марка').fill(make);
-  await page.getByLabel('Модель').fill('Model E2E');
+async function fillRequired(page: Page) {
+  await page.getByLabel('Марка').fill('Skoda');
+  await page.getByLabel('Модель').fill('Fabia');
   await page.getByLabel('Рік').fill('2019');
   await page.getByLabel('Пробіг, км').fill('90000');
+  await fillSpecs(page);
   await page.getByLabel('Ціна').fill('12000');
   // 8.2: населений пункт — пошуком, область підставляється сама
   await page.getByRole('combobox', { name: 'Населений пункт *' }).fill('Вінниц');
@@ -43,9 +44,8 @@ test.describe('Форма оголошення (4.2): продавець', () =>
   test.use({ storageState: storageStatePath('seller') });
 
   test('успіх: подача з 2 фото → «надіслано на модерацію», у кабінеті «На модерації»', async ({ page }) => {
-    const make = `[E2E] Form${Date.now() % 100000}`;
     await page.goto('/local/new');
-    await fillRequired(page, make);
+    await fillRequired(page);
     await page.locator('input[type=file]').setInputFiles([
       path.join(FIXTURES, 'car-1.jpg'), path.join(FIXTURES, 'car-2.jpg'),
     ]);
@@ -53,7 +53,7 @@ test.describe('Форма оголошення (4.2): продавець', () =>
     await page.getByRole('button', { name: 'Надіслати на модерацію' }).click();
     await expect(page.getByRole('heading', { name: 'Оголошення надіслано на модерацію' })).toBeVisible();
     await page.goto('/me/local-listings');
-    await expect(page.getByText(make).first()).toBeVisible();
+    await expect(page.getByText('Skoda Fabia 2019').first()).toBeVisible();
     await expect(page.getByText('На модерації').first()).toBeVisible();
   });
 

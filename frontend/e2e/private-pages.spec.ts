@@ -56,7 +56,7 @@ test.describe('buyer на закритих сторінках', () => {
       await page.goto(path);
       // Редірект на /login відбувається в useEffect після завантаження профілю, тож спершу
       // дочікуємось авторизованого стану шапки, інакше перевірка URL хибно-зелена.
-      await expect(header.logoutButton).toBeVisible();
+      await expect(header.accountButton).toBeVisible();
       await expect(page).toHaveURL(new RegExp(`${path}$`));
     });
   }

@@ -1,5 +1,5 @@
 'use client';
-import { CATALOG_LABEL } from '@/lib/labels';
+import { AVAILABILITY_LABELS, CATALOG_LABEL } from '@/lib/labels';
 import { useEffect, useState } from 'react';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import Link from 'next/link';
@@ -86,7 +86,7 @@ export default function FavoritesPage() {
                   fill
                   className="object-cover"
                   sizes="128px"
-                  unoptimized={isLocalMediaUrl(item.image_url)}
+                  unoptimized={item.listing_type === 'imported' || isLocalMediaUrl(item.image_url)}
                   onError={(e) => { (e.currentTarget as HTMLImageElement).src = PLACEHOLDER; }}
                 />
               </Link>
@@ -95,10 +95,22 @@ export default function FavoritesPage() {
                   <Link href={item.url} className="font-medium text-foreground hover:text-link transition-colors text-sm">
                     {item.title}
                   </Link>
+                  {item.availability !== 'active' && (
+                    <p className="mt-0.5 text-sm font-medium text-destructive">{AVAILABILITY_LABELS[item.availability]}</p>
+                  )}
                   {item.price && (
                     <div className="text-sm text-muted-foreground mt-0.5">
                       {formatNumber(item.price)} {item.currency}
                     </div>
+                  )}
+                  {item.price_drop && (
+                    <p className="mt-0.5 text-sm font-medium text-success">
+                      Ціна знизилась на {formatNumber(item.price_drop.difference)} {item.price_drop.currency}:{' '}
+                      <span className="font-normal text-muted-foreground">
+                        було <s>{formatNumber(item.price_drop.old_price)}</s>, стало {formatNumber(item.price_drop.new_price)}{' '}
+                        {item.price_drop.currency}
+                      </span>
+                    </p>
                   )}
                 </div>
                 <div className="flex items-center gap-3 mt-2">

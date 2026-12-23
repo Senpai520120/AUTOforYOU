@@ -11,16 +11,37 @@
 # «env file … .env.e2e not found»; запасного .env нет.
 #
 # Если ошибка: cp .env.e2e.example .env.e2e
+# The e2e stack never talks to the real Telegram, whatever the local .env.e2e says: the specs publish
+# "[E2E]" ads, and with a real token and channel the subscribers would get them.
+x-telegram-off: &telegram-off
+  TELEGRAM_BOT_TOKEN: ""
+  TELEGRAM_BOT_USERNAME: ""
+  TELEGRAM_CHANNEL_ID: ""
+  TELEGRAM_LOCAL_CHANNEL_ID: ""
+  TELEGRAM_B2B_CHANNEL_ID: ""
+  TELEGRAM_BROKER_CHAT_ID: ""
+  TELEGRAM_WEBHOOK_SECRET: ""
+
 services:
   backend:
     env_file: !override
       - path: .env.e2e
         required: true
     environment:
+      <<: *telegram-off
       EMAIL_BACKEND: django.core.mail.backends.smtp.EmailBackend
       EMAIL_HOST: mailpit
       EMAIL_PORT: "1025"
       EMAIL_USE_TLS: "false"
+      # The masters directory is off by default; its specs need it whatever the local .env.e2e says.
+      SERVICES_ENABLED: "true"
+      BUY_VS_IMPORT_ENABLED: "true"
+      # Many specs file ads as the same seller: a full run goes over the default of 10. Django tests check the limit.
+      LOCAL_LISTING_MAX_ACTIVE: "100"
+    # Room for e2e_seed, one more process next to the workers: it was killed (code 137) when they took 630 of 640 MB.
+    # Since aiogram is loaded lazily they take about 250 MB.
+    mem_limit: 1g
+    memswap_limit: 1g
     depends_on:
       mailpit:
         condition: service_started
@@ -28,11 +49,14 @@ services:
     env_file: !override
       - path: .env.e2e
         required: true
+    environment:
+      <<: *telegram-off
   celery_worker:
     env_file: !override
       - path: .env.e2e
         required: true
     environment:
+      <<: *telegram-off
       EMAIL_BACKEND: django.core.mail.backends.smtp.EmailBackend
       EMAIL_HOST: mailpit
       EMAIL_PORT: "1025"
@@ -44,6 +68,8 @@ services:
     env_file: !override
       - path: .env.e2e
         required: true
+    environment:
+      <<: *telegram-off
   # Порт БД наружу e2e не нужен; без этого стек конфликтует с dev-стеком на 5433.
   db:
     ports: !reset []

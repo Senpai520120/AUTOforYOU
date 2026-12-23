@@ -3,6 +3,7 @@ from django.utils import timezone
 
 from . import cache as pricing_cache
 from .models import (
+    AnalogPriceEstimate,
     AuctionFeeTier,
     AuctionFixedFee,
     BrokerServiceFee,
@@ -15,12 +16,15 @@ from .models import (
     OceanFreightRate,
     PensionFundBracket,
     RateSource,
+    RepairCostRange,
     UaDeliveryRate,
     UsLandRoute,
+    UsStateRegion,
 )
 
 TARIFF_MODELS = (AuctionFeeTier, AuctionFixedFee, UsLandRoute, OceanFreightRate, EuToUaDeliveryRate,
-                 CustomsExciseRate, PensionFundBracket, CustomsCalcRule, UaDeliveryRate, BrokerServiceFee)
+                 CustomsExciseRate, PensionFundBracket, CustomsCalcRule, UaDeliveryRate, BrokerServiceFee,
+                 RepairCostRange)
 
 
 def unverified_active_count(today=None) -> int:
@@ -74,6 +78,12 @@ class AuctionFixedFeeAdmin(TariffAdmin):
 @admin.register(UsLandRoute)
 class UsLandRouteAdmin(TariffAdmin):
     list_display = ('auction_location', 'auction_location_uk', 'us_port', 'us_port_uk', 'cost_usd', 'valid_from', 'valid_to', 'is_verified')
+
+
+@admin.register(UsStateRegion)
+class UsStateRegionAdmin(admin.ModelAdmin):
+    list_display = ('state', 'region', 'is_active')
+    list_editable = ('region', 'is_active')
 
 
 @admin.register(OceanFreightRate)
@@ -138,6 +148,13 @@ class CustomsCalcRuleAdmin(TariffAdmin):
     )
 
 
+@admin.register(AnalogPriceEstimate)
+class AnalogPriceEstimateAdmin(TariffAdmin):
+    list_display = ('make', 'model', 'year_from', 'year_to', 'price_usd', 'source_note', 'valid_from', 'valid_to',
+                    'is_verified')
+    search_fields = ('make', 'model')
+
+
 @admin.register(Calculation)
 class CalculationAdmin(admin.ModelAdmin):
     """Снимок расчёта - только просмотр (02-S4): суммы, входы и ставки не редактируются."""
@@ -191,6 +208,14 @@ class BrokerServiceFeeAdmin(TariffAdmin):
                     'is_verified')
     list_filter = (ActiveNowFilter, 'fee_mode')
     ordering = ('sort_order', 'title')
+
+
+@admin.register(RepairCostRange)
+class RepairCostRangeAdmin(TariffAdmin):
+    """Repair by damage type (9.60): empty - the calculator offers only the visitor's own estimate."""
+    list_display = ('damage_type', 'min_usd', 'max_usd', 'sort_order', 'valid_from', 'valid_to', 'is_verified')
+    list_filter = (ActiveNowFilter,)
+    ordering = ('sort_order', 'damage_type')
 
 
 @admin.register(CalculatorSettings)

@@ -1,0 +1,325 @@
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+from rest_framework import serializers
+
+from leads.validators import normalize_ua_phone
+from local_listings.antispam import check_contacts, contacts_error
+from local_listings.models import City
+from local_listings.phone import phone_exempt
+from messaging.services import block_refusal, lock_contact
+from reports.models import Report
+from users.display import public_display_name
+
+from . import workflow
+from .models import (
+    OPEN_REQUEST_STATUSES,
+    PriceCurrency,
+    ProPhoto,
+    ProProfile,
+    ProReview,
+    ProService,
+    ProStatus,
+    RequestStatus,
+    ServiceCategory,
+    ServiceRequest,
+)
+
+DUPLICATE_REQUEST_TEXT = 'У вас уже є відкрита заявка цьому майстру за цією спеціальністю.'
+
+
+def reject_contacts(value: str) -> str:
+    """Public texts must not carry a phone or a link: the phone is shown only through the reveal endpoint."""
+    found = check_contacts(value)
+    if found:
+        raise serializers.ValidationError(contacts_error(found))
+    return value
+
+
+class CategorySerializer(serializers.ModelSerializer):
+    pros_count = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = ServiceCategory
+        fields = ['id', 'name', 'slug', 'icon', 'pros_count']
+
+
+class OfferSerializer(serializers.ModelSerializer):
+    category_name = serializers.CharField(source='category.name', read_only=True)
+    category_slug = serializers.CharField(source='category.slug', read_only=True)
+
+    class Meta:
+        model = ProService
+        fields = ['category', 'category_name', 'category_slug', 'price_from', 'currency']
+
+
+class PhotoSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ProPhoto
+        fields = ['id', 'image', 'thumbnail', 'caption']
+        read_only_fields = ['image', 'thumbnail']
+
+    def validate_caption(self, value):
+        return reject_contacts(value)
+
+
+class PublicProSerializer(serializers.ModelSerializer):
+    """Catalogue card. The phone is deliberately absent from every public serializer."""
+    city_name = serializers.CharField(source='city.name', read_only=True, default='')
+    region_name = serializers.CharField(source='region.name', read_only=True, default='')
+    services = OfferSerializer(many=True, read_only=True)
+    cover = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ProProfile
+        fields = [
+            'id', 'display_name', 'kind', 'city', 'city_name', 'region_name', 'works_on_site', 'services',
+            'is_verified', 'rating_avg', 'rating_count', 'cover',
+        ]
+
+    def get_cover(self, obj) -> str | None:
+        photo = next(iter(obj.photos.all()), None)
+        if photo is None:
+            return None
+        url = photo.thumbnail.url
+        request = self.context.get('request')
+        return request.build_absolute_uri(url) if request else url
+
+
+class PublicProDetailSerializer(PublicProSerializer):
+    photos = PhotoSerializer(many=True, read_only=True)
+
+    class Meta(PublicProSerializer.Meta):
+        fields = [*PublicProSerializer.Meta.fields, 'description', 'address', 'schedule', 'photos', 'verified_at']
+
+
+class OfferInputSerializer(serializers.Serializer):
+    category = serializers.PrimaryKeyRelatedField(queryset=ServiceCategory.objects.filter(is_active=True))
+    price_from = serializers.DecimalField(
+        max_digits=10, decimal_places=2, min_value=0, required=False, allow_null=True,
+    )
+    currency = serializers.ChoiceField(choices=PriceCurrency.choices, default=PriceCurrency.UAH)
+
+
+class MyProfileSerializer(serializers.ModelSerializer):
+    """The master's own profile. Status, rating and the verified mark are read only."""
+    services = OfferInputSerializer(many=True, required=False, write_only=True)
+    photos = PhotoSerializer(many=True, read_only=True)
+    missing = serializers.SerializerMethodField()
+    region = serializers.PrimaryKeyRelatedField(read_only=True)
+    city = serializers.PrimaryKeyRelatedField(
+        queryset=City.objects.filter(is_active=True), required=False, allow_null=True,
+    )
+    city_name = serializers.CharField(source='city.name', read_only=True, default='')
+    # True: the number comes from the Telegram confirmation and cannot be typed in the form.
+    phone_locked = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ProProfile
+        fields = [
+            'id', 'display_name', 'kind', 'phone', 'phone_locked', 'region', 'city', 'city_name', 'address', 'description',
+            'schedule', 'works_on_site', 'services', 'photos', 'missing', 'status', 'moderation_comment',
+            'is_verified', 'rating_avg', 'rating_count',
+        ]
+        read_only_fields = ['status', 'moderation_comment', 'is_verified', 'rating_avg', 'rating_count']
+
+    def get_phone_locked(self, obj) -> bool:
+        return not phone_exempt(obj.user)
+
+    def get_missing(self, obj) -> list[str]:
+        return workflow.missing_fields(obj)
+
+    def validate_phone(self, value):
+        return normalize_ua_phone(value) if value else ''
+
+    def validate_display_name(self, value):
+        return reject_contacts(value)
+
+    def validate_description(self, value):
+        return reject_contacts(value)
+
+    def validate_address(self, value):
+        return reject_contacts(value)
+
+    def validate_schedule(self, value):
+        return reject_contacts(value)
+
+    def validate_services(self, value):
+        categories = [offer['category'].pk for offer in value]
+        if len(categories) != len(set(categories)):
+            raise serializers.ValidationError('Кожна спеціальність вказується один раз.')
+        return value
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        offers = instance.services.select_related('category') if instance.pk else []
+        data['services'] = OfferSerializer(offers, many=True).data
+        data['phone'] = workflow.contact_phone(instance)
+        return data
+
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        offers = validated_data.pop('services', None)
+        if not phone_exempt(instance.user):
+            validated_data.pop('phone', None)
+        if 'city' in validated_data:
+            city = validated_data['city']
+            validated_data['region'] = city.region if city else None
+        changed = {name for name, value in validated_data.items() if getattr(instance, name) != value}
+        instance = super().update(instance, validated_data)
+        if workflow.sync_phone(instance):
+            changed.add('phone')
+        if offers is not None:
+            instance.services.all().delete()
+            ProService.objects.bulk_create(ProService(profile=instance, **offer) for offer in offers)
+            changed.add('services')
+        workflow.after_owner_edit(instance, changed)
+        return instance
+
+
+class RequestCreateSerializer(serializers.ModelSerializer):
+    master = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
+    category = serializers.PrimaryKeyRelatedField(queryset=ServiceCategory.objects.filter(is_active=True))
+    contact_phone = serializers.CharField(max_length=32)
+    agreed_to_share = serializers.BooleanField(write_only=True)
+    description = serializers.CharField(max_length=2000)
+
+    class Meta:
+        model = ServiceRequest
+        fields = [
+            'id', 'master', 'category', 'car_make', 'car_model', 'car_year', 'description', 'desired_date',
+            'contact_phone', 'agreed_to_share',
+        ]
+
+    def validate_master(self, value):
+        profile = workflow.public_profile_or_none(value)
+        if profile is None:
+            raise serializers.ValidationError('Майстра не знайдено.')
+        if profile.user_id == self.context['request'].user.pk:
+            raise serializers.ValidationError('Не можна залишити заявку самому собі.')
+        return profile
+
+    def validate_contact_phone(self, value):
+        return normalize_ua_phone(value)
+
+    def validate_agreed_to_share(self, value):
+        if not value:
+            raise serializers.ValidationError('Потрібна згода на передачу телефону майстру.')
+        return value
+
+    def validate_desired_date(self, value):
+        if value and value < timezone.localdate():
+            raise serializers.ValidationError('Дата вже минула.')
+        return value
+
+    def validate(self, attrs):
+        master, category = attrs['master'], attrs['category']
+        if not master.services.filter(category=category).exists():
+            raise serializers.ValidationError({'category': 'Майстер не надає цю послугу.'})
+        if ServiceRequest.objects.filter(
+            author=self.context['request'].user, master=master, category=category,
+            status__in=OPEN_REQUEST_STATUSES,
+        ).exists():
+            raise serializers.ValidationError(DUPLICATE_REQUEST_TEXT)
+        return attrs
+
+    def create(self, validated_data):
+        validated_data.pop('agreed_to_share')
+        author_id, master_user_id = self.context['request'].user.pk, validated_data['master'].user_id
+        try:
+            with transaction.atomic():
+                # 9.14: a request is a new offer of contact, so a personal block stops it too.
+                lock_contact(master_user_id)
+                refusal = block_refusal(author_id, master_user_id)
+                if refusal:
+                    raise serializers.ValidationError({'non_field_errors': [refusal]})
+                return ServiceRequest.objects.create(
+                    author=self.context['request'].user, consent_at=timezone.now(), **validated_data,
+                )
+        except IntegrityError:
+            # Two parallel submits passed validate(); the unique constraint decides.
+            raise serializers.ValidationError(DUPLICATE_REQUEST_TEXT)
+
+    def to_representation(self, instance):
+        return {'id': instance.pk, 'status': instance.status}
+
+
+class ReviewSerializer(serializers.ModelSerializer):
+    author_name = serializers.SerializerMethodField()
+    category_name = serializers.CharField(source='request.category.name', read_only=True)
+    score = serializers.DecimalField(max_digits=3, decimal_places=2, read_only=True)
+
+    class Meta:
+        model = ProReview
+        fields = [
+            'id', 'author_name', 'category_name', 'quality', 'politeness', 'punctuality', 'score', 'text',
+            'reply', 'created_at',
+        ]
+        read_only_fields = ['reply', 'created_at']
+
+    def get_author_name(self, obj) -> str:
+        return public_display_name(obj.request.author)
+
+    def validate_text(self, value):
+        return reject_contacts(value)
+
+
+class ReviewReplySerializer(serializers.Serializer):
+    reply = serializers.CharField(max_length=1000)
+
+    def validate_reply(self, value):
+        return reject_contacts(value)
+
+
+class ReviewReportSerializer(serializers.Serializer):
+    reason = serializers.ChoiceField(choices=Report.Reason.choices)
+    comment = serializers.CharField(required=False, allow_blank=True, default='', max_length=1000)
+
+
+class _RequestSerializer(serializers.ModelSerializer):
+    category_name = serializers.CharField(source='category.name', read_only=True)
+    review = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ServiceRequest
+        fields = [
+            'id', 'category_name', 'car_make', 'car_model', 'car_year', 'description', 'desired_date',
+            'status', 'created_at', 'review',
+        ]
+
+    def get_review(self, obj) -> dict | None:
+        review = getattr(obj, 'review', None)
+        return ReviewSerializer(review).data if review else None
+
+
+class ClientRequestSerializer(_RequestSerializer):
+    master = serializers.IntegerField(source='master_id', read_only=True)
+    master_name = serializers.CharField(source='master.display_name', read_only=True)
+    master_is_public = serializers.SerializerMethodField()
+
+    class Meta(_RequestSerializer.Meta):
+        fields = [*_RequestSerializer.Meta.fields, 'master', 'master_name', 'master_is_public']
+
+    def get_master_is_public(self, obj) -> bool:
+        return obj.master.status == ProStatus.PUBLISHED
+
+
+class IncomingRequestSerializer(_RequestSerializer):
+    client_name = serializers.SerializerMethodField()
+    contact_phone = serializers.SerializerMethodField()
+
+    class Meta(_RequestSerializer.Meta):
+        fields = [*_RequestSerializer.Meta.fields, 'client_name', 'contact_phone']
+
+    def get_client_name(self, obj) -> str:
+        return public_display_name(obj.author)
+
+    def get_contact_phone(self, obj) -> str:
+        closed = obj.status in (RequestStatus.DECLINED, RequestStatus.CANCELLED)
+        # A blocked master (fraud, for one) no longer gets clients' phones, whatever the request status.
+        return '' if closed or obj.master.status == ProStatus.BLOCKED else obj.contact_phone
+
+
+class MasterStatusSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(
+        choices=[RequestStatus.ACCEPTED, RequestStatus.DECLINED, RequestStatus.DONE],
+    )

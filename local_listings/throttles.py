@@ -14,6 +14,7 @@ import hashlib
 import hmac
 
 from django.conf import settings
+from rest_framework.exceptions import Throttled
 from rest_framework.throttling import AnonRateThrottle, SimpleRateThrottle, UserRateThrottle
 
 DAILY_LIMIT_MESSAGE = 'Ліміт переглядів телефонів на сьогодні вичерпано'
@@ -25,6 +26,23 @@ def ip_hash(ip: str) -> str:
     if not salt or not ip:
         return ''
     return hmac.new(salt.encode(), ip.encode(), hashlib.sha256).hexdigest()
+
+
+def throttled_error(throttle) -> Throttled:
+    """429 с текстом лимита без английского «Expected available in…»; Retry-After остаётся."""
+    message = getattr(throttle, 'message', None)
+    if message is None:
+        return Throttled(wait=throttle.wait())
+    exc = Throttled(detail=message)
+    wait = throttle.wait()
+    exc.wait = None if wait is None else max(1, int(wait))
+    return exc
+
+
+def enforce_throttles(throttles, request, view=None) -> None:
+    for throttle in throttles:
+        if not throttle.allow_request(request, view):
+            raise throttled_error(throttle)
 
 
 class _ListingCreateThrottle(UserRateThrottle):
@@ -44,6 +62,17 @@ class ListingCreateThrottle(_ListingCreateThrottle):
 
 class ListingCreateDailyThrottle(_ListingCreateThrottle):
     scope = 'listing_create_daily'
+
+
+class PhotoUploadThrottle(UserRateThrottle):
+    """The ``uploads`` limit of the site for photos sent through the bot: same counter, one per user."""
+    scope = 'uploads'
+    message = 'Забагато завантажень фото. Спробуйте пізніше'
+
+
+class OwnerChangeThrottle(UserRateThrottle):
+    """The general per-user limit of the API for changes made without an HTTP request."""
+    message = 'Забагато змін. Спробуйте пізніше'
 
 
 class ContactDailyThrottle(UserRateThrottle):

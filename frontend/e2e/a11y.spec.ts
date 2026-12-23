@@ -314,3 +314,17 @@ test.describe('/me/deals: фокус у полі відгуку', () => {
     await expect(area).toHaveValue('двадцять символів ok');
   });
 });
+
+test.describe('13.12: мобільне меню @mobile', () => {
+  test.use({ storageState: GUEST });
+
+  test('axe без порушень, фокус у меню, Esc повертає його на бургер', async ({ page, header }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/');
+    await header.openMenu();
+    await expect(page.getByRole('dialog').locator(':focus')).toHaveCount(1);
+    expect(await serious(page)).toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(header.burger).toBeFocused();
+  });
+});

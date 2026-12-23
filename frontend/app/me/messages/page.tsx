@@ -4,13 +4,16 @@ import { useEffect, useState, useRef, useCallback } from 'react';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { getConversations, getConversation, sendMessage } from '@/api/messages';
+import { getConversations, getConversation, sendMessage, setConversationBlock } from '@/api/messages';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import { Button } from '@/components/shadcn/button';
 import LoadingState from '@/components/ui/LoadingState';
 import ErrorState from '@/components/ui/ErrorState';
 import EmptyState from '@/components/ui/EmptyState';
 import { ApiError, getErrorMessage } from '@/lib/errors';
 import EmailNotVerified from '@/components/ui/EmailNotVerified';
 import ScamWarningBanner from '@/components/trust/ScamWarningBanner';
+import MessageWarnings from '@/components/messaging/MessageWarnings';
 import { isEmailNotVerified } from '@/lib/email-verify';
 import { useVisibleInterval } from '@/lib/useVisibleInterval';
 import { timeAgo } from '@/lib/format';
@@ -55,6 +58,15 @@ export default function MessagesPage() {
   const [notVerified, setNotVerified] = useState(false);
   const [convError, setConvError] = useState<unknown>(null);
   const [threadError, setThreadError] = useState<unknown>(null);
+  const [confirmBlock, setConfirmBlock] = useState(false);
+  const [blockBusy, setBlockBusy] = useState(false);
+  // Changes with every opened or closed dialogue: a late answer must not replace the one on the screen.
+  const threadVersion = useRef(0);
+  // A poll answer requested before the block changed still carries the old state.
+  const blockVersion = useRef(0);
+  // Block and unblock replace each other: focus moves to the button that took the pressed one's place.
+  const focusBlockButton = useRef(false);
+  const blockButtonRef = useRef<HTMLButtonElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const loadConversations = useCallback(async () => {
@@ -92,10 +104,11 @@ export default function MessagesPage() {
 
   const loadEarlier = async () => {
     if (!active || !active.messages.length) return;
+    const id = active.id;
     setLoadingEarlier(true);
     try {
-      const data = await getConversation(active.id, active.messages[0].id);
-      setActive(prev => prev ? { ...prev, messages: [...data.messages, ...prev.messages], has_earlier: data.has_earlier } : prev);
+      const data = await getConversation(id, active.messages[0].id);
+      setActive(prev => prev && prev.id === id ? { ...prev, messages: [...data.messages, ...prev.messages], has_earlier: data.has_earlier } : prev);
     } catch (e) {
       setError(getErrorMessage(e));
     } finally {
@@ -104,21 +117,24 @@ export default function MessagesPage() {
   };
 
   const openConversation = useCallback(async (id: number) => {
+    const version = ++threadVersion.current;
     setActiveId(id);
+    setConfirmBlock(false);
     setLoadingThread(true);
     setActive(null);
     setThreadError(null);
     try {
       const data = await getConversation(id);
+      if (version !== threadVersion.current) return;
       setActive(data);
       // mark as read locally
       setConversations(prev =>
         prev.map(c => (c.id === id ? { ...c, unread_count: 0 } : c))
       );
     } catch (e) {
-      setThreadError(e);
+      if (version === threadVersion.current) setThreadError(e);
     } finally {
-      setLoadingThread(false);
+      if (version === threadVersion.current) setLoadingThread(false);
     }
   }, []);
 
@@ -133,7 +149,10 @@ export default function MessagesPage() {
   // poll active thread every 15s (пауза на прихованій вкладці, негайний запит при поверненні)
   const pollThread = useCallback(() => {
     if (!activeId) return;
+    const thread = threadVersion.current;
+    const version = blockVersion.current;
     getConversation(activeId).then(data => {
+      if (thread !== threadVersion.current || version !== blockVersion.current) return;
       setActive(prev => (prev && prev.id === data.id
         ? { ...data, messages: mergeLatest(prev.messages, data.messages), has_earlier: prev.has_earlier }
         : data));
@@ -164,7 +183,7 @@ export default function MessagesPage() {
     try {
       const msg = await sendMessage(activeId, text.trim());
       setText('');
-      setActive(prev => prev ? { ...prev, messages: [...prev.messages, msg] } : prev);
+      setActive(prev => prev && prev.id === activeId ? { ...prev, messages: [...prev.messages, msg] } : prev);
       setConversations(prev =>
         prev.map(c =>
           c.id === activeId ? { ...c, last_message_text: msg.text.slice(0, 100), last_message_at: msg.created_at } : c
@@ -183,18 +202,48 @@ export default function MessagesPage() {
     }
   };
 
+  const changeBlock = async (blocked: boolean) => {
+    if (!active) return;
+    const id = active.id;
+    const thread = threadVersion.current;
+    setBlockBusy(true);
+    setError('');
+    try {
+      const block = await setConversationBlock(id, blocked);
+      blockVersion.current += 1;
+      focusBlockButton.current = thread === threadVersion.current;
+      setActive(prev => (prev && prev.id === id ? { ...prev, block } : prev));
+    } catch (e) {
+      setError(getErrorMessage(e));
+    } finally {
+      setBlockBusy(false);
+      setConfirmBlock(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!focusBlockButton.current) return;
+    focusBlockButton.current = false;
+    blockButtonRef.current?.focus();
+  }, [active?.block.blocked_by_me]);
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (isPlainEnter(e) && !e.shiftKey) { e.preventDefault(); void handleSend(); }
   };
 
   // На < md тред і список не стоять поруч: «назад» скидає активний діалог і ?conv=.
   const backToList = () => {
+    threadVersion.current += 1;
+    setLoadingThread(false);
     setActiveId(null);
     setActive(null);
+    setConfirmBlock(false);
     router.push('/me/messages');
   };
 
   if (loading || !user) return <LoadingState />;
+
+  const otherName = active?.participants.find(p => p.id !== user.id)?.display_name ?? 'Співрозмовник';
 
   return (
     <div className="max-w-5xl mx-auto">
@@ -297,9 +346,19 @@ export default function MessagesPage() {
                     Переглянути оголошення →
                   </Link>
                 </div>
+                {active.block.can_block && !active.block.blocked_by_me && (
+                  <button
+                    ref={blockButtonRef}
+                    type="button"
+                    onClick={() => setConfirmBlock(true)}
+                    className="ml-auto shrink-0 min-h-8 text-xs text-muted-foreground hover:text-destructive transition-colors"
+                  >
+                    Заблокувати
+                  </button>
+                )}
                 <button
                   onClick={() => openConversation(activeId)}
-                  className="ml-auto text-xs text-muted-foreground hover:text-foreground transition-colors"
+                  className={`${active.block.can_block && !active.block.blocked_by_me ? '' : 'ml-auto '}text-xs text-muted-foreground hover:text-foreground transition-colors`}
                   title="Оновити"
                   aria-label="Оновити діалог"
                 >
@@ -329,6 +388,7 @@ export default function MessagesPage() {
                             <div className="text-xs font-medium mb-1 text-muted-foreground">{msg.sender_name}</div>
                           )}
                           <p className="whitespace-pre-wrap break-words">{msg.text}</p>
+                          <MessageWarnings kinds={msg.warnings ?? []} />
                           <div className={`text-xs mt-1 ${isMine ? 'text-primary-foreground/70' : 'text-muted-foreground'} text-right`}>
                             {timeAgo(msg.created_at)}
                             {isMine && msg.read_at && <span className="ml-1">✓</span>}
@@ -345,27 +405,51 @@ export default function MessagesPage() {
               {active.subject_url?.startsWith('/local/') && <ScamWarningBanner className="mx-5 mt-3" />}
 
               {/* Input */}
-              <div className="px-5 py-3 border-t border-border flex gap-2 items-end">
-                <div className="flex-1">
-                  <textarea
-                    value={text}
-                    onChange={e => setText(e.target.value)}
-                    onKeyDown={handleKeyDown}
-                    aria-label="Повідомлення" placeholder="Написати повідомлення… (Enter — надіслати)"
-                    aria-invalid={!!fieldError}
-                    rows={2}
-                    className="w-full border border-border rounded-xl px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-ring"
-                  />
-                  {fieldError && <p role="alert" className="text-xs text-destructive mt-1">{fieldError}</p>}
+              {active.block.blocked_by_me ? (
+                <div className="px-5 py-3 border-t border-border flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm text-muted-foreground">Ви заблокували цього користувача.</p>
+                  <Button
+                    ref={blockButtonRef}
+                    type="button"
+                    variant="outline"
+                    disabled={blockBusy}
+                    onClick={() => changeBlock(false)}
+                  >
+                    Розблокувати
+                  </Button>
                 </div>
-                <button
-                  onClick={handleSend}
-                  disabled={!text.trim() || sending}
-                  className="bg-primary hover:bg-primary disabled:opacity-40 text-primary-foreground font-medium px-4 py-2 rounded-xl text-sm transition-colors"
-                >
-                  {sending ? '…' : 'Надіслати'}
-                </button>
-              </div>
+              ) : (
+                <div className="px-5 py-3 border-t border-border flex gap-2 items-end">
+                  <div className="flex-1">
+                    <textarea
+                      value={text}
+                      onChange={e => setText(e.target.value)}
+                      onKeyDown={handleKeyDown}
+                      aria-label="Повідомлення" placeholder="Написати повідомлення… (Enter — надіслати)"
+                      aria-invalid={!!fieldError}
+                      rows={2}
+                      className="w-full border border-border rounded-xl px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-ring"
+                    />
+                    {fieldError && <p role="alert" className="text-xs text-destructive mt-1">{fieldError}</p>}
+                  </div>
+                  <button
+                    onClick={handleSend}
+                    disabled={!text.trim() || sending}
+                    className="bg-primary hover:bg-primary disabled:opacity-40 text-primary-foreground font-medium px-4 py-2 rounded-xl text-sm transition-colors"
+                  >
+                    {sending ? '…' : 'Надіслати'}
+                  </button>
+                </div>
+              )}
+              <ConfirmDialog
+                open={confirmBlock}
+                title="Заблокувати користувача?"
+                message={`${otherName} не зможе писати вам і пропонувати нові угоди. Уже запропоновані угоди та листування збережуться, розблокувати можна будь-коли.`}
+                confirmLabel="Заблокувати"
+                busy={blockBusy}
+                onConfirm={() => changeBlock(true)}
+                onCancel={() => setConfirmBlock(false)}
+              />
             </>
           ) : null}
         </div>

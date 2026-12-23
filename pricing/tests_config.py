@@ -7,7 +7,7 @@ from unittest.mock import patch
 from django.contrib.admin.sites import AdminSite
 from django.contrib.messages.storage.fallback import FallbackStorage
 from django.core.management import call_command
-from django.test import RequestFactory
+from django.test import RequestFactory, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 from rest_framework.throttling import ScopedRateThrottle
@@ -26,10 +26,11 @@ from pricing.models import (
     ExchangeRate,
     OceanFreightRate,
     PensionFundBracket,
+    RepairCostRange,
     UaDeliveryRate,
     UsLandRoute,
 )
-from pricing.tasks import purge_anonymous_calculations
+from pricing.tasks import purge_anonymous_calculations, purge_user_calculations
 from pricing.tests_helpers import cache_invalidation_immediate
 from pricing.views import CalculateView
 from tests.base import CleanCacheTestCase
@@ -43,7 +44,8 @@ PAYLOAD = {
     'vehicle_year': 2018, 'auction_location': 'general', 'us_port': 'houston', 'eu_port': 'klaipeda',
 }
 TARIFFS = (AuctionFeeTier, AuctionFixedFee, UsLandRoute, OceanFreightRate, EuToUaDeliveryRate,
-           CustomsExciseRate, PensionFundBracket, CustomsCalcRule, UaDeliveryRate, BrokerServiceFee)
+           CustomsExciseRate, PensionFundBracket, CustomsCalcRule, UaDeliveryRate, BrokerServiceFee,
+           RepairCostRange)
 GRID_KEYS = ('auction_fee_tiers', 'auction_fixed_fees', 'us_land_routes', 'ocean_freight', 'eu_to_ua',
              'exchange_rates', 'excise_rates', 'pension_brackets')
 
@@ -86,10 +88,26 @@ class RatesAccessTests(SeededCase):
         resp = client_for().get(RATES_URL)
         self.assertEqual(resp.status_code, 200)
         body = resp.json()
-        self.assertEqual(set(body), {'options', 'is_demo', 'demo_banner', 'ua_delivery_rates', 'broker_service_fees'})
+        self.assertEqual(set(body), {'options', 'is_demo', 'demo_banner', 'ua_delivery_rates', 'broker_service_fees',
+                                     'repair_cost_ranges', 'usd_uah'})
         raw = json.dumps(body)
         for word in ('cost_usd', 'fee_flat', 'fee_percent', '"rate"', 'amount', 'duty_rate'):
             self.assertNotIn(word, raw)
+
+    def test_guest_gets_the_latest_usd_uah_rate_without_future_ones(self):
+        ExchangeRate.objects.all().delete()
+        for days, rate in ((-2, '41.10'), (-1, '41.25'), (1, '99')):
+            ExchangeRate.objects.create(from_currency='USD', to_currency='UAH', rate=D(rate),
+                                        date=TODAY + timedelta(days=days), source='nbu')
+        ExchangeRate.objects.create(from_currency='USD', to_currency='EUR', rate=D('0.9'), date=TODAY)
+        pricing_cache.invalidate_all()
+        self.assertEqual(client_for().get(RATES_URL).json()['usd_uah'],
+                         {'value': '41.250000', 'date': (TODAY - timedelta(days=1)).isoformat()})
+
+    def test_guest_gets_null_without_a_rate(self):
+        ExchangeRate.objects.all().delete()
+        pricing_cache.invalidate_all()
+        self.assertIsNone(client_for().get(RATES_URL).json()['usd_uah'])
 
     def test_buyer_gets_same_as_anonymous(self):
         resp = client_for(make_user()).get(RATES_URL)
@@ -279,6 +297,22 @@ class PurgeTests(SeededCase):
         make_listing(make_vehicle(), make_user(), calculation=calc)
         purge_anonymous_calculations()
         self.assertTrue(Calculation.objects.filter(pk=calc.pk).exists())
+
+    def test_user_calculations_kept_without_a_retention_period(self):
+        calc = self.make_calc(4000, user=make_user())
+        purge_user_calculations()
+        self.assertTrue(Calculation.objects.filter(pk=calc.pk).exists())
+
+    @override_settings(USER_CALCULATION_RETENTION_DAYS=30)
+    def test_user_retention_deletes_only_old_unlinked_user_calculations(self):
+        from tests.factories import make_lead
+        user = make_user()
+        old, fresh, linked = (self.make_calc(days, user=user) for days in (40, 5, 40))
+        anonymous = self.make_calc(40)
+        make_lead(calculation=linked)
+        purge_user_calculations()
+        self.assertEqual(set(Calculation.objects.values_list('pk', flat=True)), {fresh.pk, linked.pk, anonymous.pk})
+        self.assertFalse(Calculation.objects.filter(pk=old.pk).exists())
 
     def test_purge_does_not_call_hook(self):
         self.make_calc(40)

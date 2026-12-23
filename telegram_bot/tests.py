@@ -505,6 +505,7 @@ class RunBotCommandTest(TestCase):
         run.assert_not_called()
         self.assertIn('TELEGRAM_BOT_TOKEN не задан', err.getvalue())
 
+    @override_settings(C2C_ENABLED=False)
     def test_polling_uses_shared_dispatcher(self):
         with self.settings(TELEGRAM_BOT_TOKEN=BOT_TOKEN), patch.object(Bot, 'delete_webhook') as delete_webhook, \
                 patch.object(Bot, 'set_my_commands') as set_my_commands, \
@@ -516,7 +517,7 @@ class RunBotCommandTest(TestCase):
         self.assertIs(start_polling.await_args.args[0], get_dispatcher())
         set_my_commands.assert_awaited_once()
         self.assertEqual([c.command for c in set_my_commands.await_args.args[0]],
-                         ['start', 'help', 'latest', 'unlink'])
+                         ['start', 'help', 'prigon', 'latest', 'unlink'])
 
 
 # ─── send_notification task ───────────────────────────────────────────────────
@@ -948,6 +949,7 @@ class BotTextRuntimeTest(BotRuntimeTestCase):
         self.send('/start', update_id=2)
         self.assertEqual(self.replies()[-1], 'Новий <b>привіт</b>')
 
+    @override_settings(C2C_ENABLED=False)  # /help without the partner ads part
     def test_missing_key_falls_back_to_default_with_warning(self):
         from .models import BotText
         from .texts import REGISTRY
@@ -1110,13 +1112,22 @@ class BotUnlinkCommandTest(BotRuntimeTestCase):
 
 
 class SetBotCommandsTest(TestCase):
-    def test_command_sets_four_commands(self):
-        with self.settings(TELEGRAM_BOT_TOKEN=BOT_TOKEN), patch.object(Bot, 'set_my_commands') as setter:
+    def test_command_sets_the_base_commands(self):
+        with self.settings(TELEGRAM_BOT_TOKEN=BOT_TOKEN, C2C_ENABLED=False), patch.object(Bot, 'set_my_commands') as setter:
             call_command('set_bot_commands', stdout=StringIO())
         [commands] = setter.await_args.args
         self.assertEqual([(c.command, c.description) for c in commands],
-                         [('start', 'Привітання'), ('help', 'Список команд'),
+                         [('start', 'Привітання'), ('help', 'Список команд'), ('prigon', 'Заявка на пригін авто'),
                           ('latest', 'Останні оголошення'), ('unlink', "Відв'язати акаунт")])
+
+    def test_partner_ads_commands_need_open_posting(self):
+        from .bot_commands import install_bot_commands
+        for is_open in (True, False):
+            with self.subTest(is_open), self.settings(C2C_PUBLIC_POSTING_ENABLED=is_open), \
+                    patch.object(Bot, 'set_my_commands') as setter:
+                async_to_sync(install_bot_commands)(Bot(token=BOT_TOKEN))
+            names = [c.command for c in setter.await_args.args[0]]
+            self.assertEqual(names[5:], ['sell', 'myads'] if is_open else [])
 
     def test_descriptions_come_from_bottext(self):
         from .bot_commands import install_bot_commands

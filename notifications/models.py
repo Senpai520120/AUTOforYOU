@@ -22,6 +22,13 @@ class Notification(models.Model):
         REPORT_NEW = 'report_new', 'Нова скарга'
         LISTING_HIDDEN = 'listing_hidden', 'Оголошення приховано за скаргою'
         REPORT_REVIEWED = 'report_reviewed', 'Скаргу розглянуто'
+        AUTOHIDE_DEFERRED = 'autohide_deferred', 'Багато скарг без приховування'
+        SERVICE_REQUEST_NEW = 'service_request_new', 'Нова заявка майстру'
+        SERVICE_REQUEST_STATUS = 'service_request_status', 'Статус заявки майстру'
+        SERVICE_REVIEW_ASK = 'service_review_ask', 'Прохання залишити відгук'
+        SERVICE_REVIEW_NEW = 'service_review_new', 'Новий відгук про майстра'
+        SERVICE_PROFILE_STATUS = 'service_profile_status', 'Рішення щодо профілю майстра'
+        SERVICE_MODERATION = 'service_moderation', 'Майстри: потрібна перевірка'
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -79,3 +86,28 @@ class EmailUnsubscribe(models.Model):
 
     def __str__(self):
         return f'unsubscribe {self.kind} user={self.user_id}'
+
+
+class MarketingSettings(models.Model):
+    """Singleton (pk=1) for the separate mailing consent (10.14). No text = no checkbox and no consent records."""
+    consent_text = models.CharField(
+        'Текст згоди на розсилку', max_length=500, blank=True,
+        help_text='Окремий прапорець у формі заявки (не відмічений). Порожньо: прапорця немає, згода не '
+                  'записується, клієнт отримує лише службові листи. Текст затверджує юрист; після зміни '
+                  'тексту оновіть версію документів у «Налаштуваннях сайту».')
+
+    class Meta:
+        verbose_name = 'Згода на розсилку'
+        verbose_name_plural = 'Згода на розсилку'
+
+    def __str__(self):
+        return 'Згода на розсилку'
+
+    def save(self, *args, **kwargs):
+        self.pk = 1
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def current_text(cls) -> str:
+        row = cls.objects.filter(pk=1).first()
+        return row.consent_text.strip() if row else ''

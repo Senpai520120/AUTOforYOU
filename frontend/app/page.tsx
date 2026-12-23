@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowRight, Check, Handshake, MapPin, PenLine, Ship, TriangleAlert, type LucideIcon } from 'lucide-react';
-import { CATALOG_LABEL } from '@/lib/labels';
+import { CATALOG_LABEL, HERO_LABELS } from '@/lib/labels';
 import { getC2CFlags } from '@/lib/c2c';
 import { getDemoNote } from '@/lib/site-config';
 import { getSiteSettings, supportContact } from '@/lib/site-settings';
@@ -10,17 +10,28 @@ import { organizationLd, websiteLd } from '@/lib/jsonld';
 import JsonLd from '@/components/seo/JsonLd';
 import { buildMetadata } from '@/lib/seo';
 import { serverGet } from '@/lib/server-api';
-import { getLandingList, POPULAR_LANDINGS_LIMIT } from '@/lib/landings';
+import { costLineCount, getHomeExample, getLandingList, POPULAR_LANDINGS_LIMIT } from '@/lib/landings';
 import { getSiteSections } from '@/lib/sections.server';
 import { isSectionVisible } from '@/lib/sections';
 import PopularModels from '@/components/landing/PopularModels';
+import LeadForm from '@/components/leads/LeadForm';
+import LeadTerms from '@/components/home/LeadTerms';
+import FaqBlock from '@/components/content/FaqBlock';
+import { getCases, getHowItWorks } from '@/lib/content';
+import CasesTeaser from '@/components/home/CasesTeaser';
+import HomeHero from '@/components/home/HomeHero';
+import NumbersStrip from '@/components/home/NumbersStrip';
+import CalcExample from '@/components/home/CalcExample';
+import FreshListings from '@/components/home/FreshListings';
+import { getHomeListings } from '@/lib/home-listings';
 import HomeVisitTracker from '@/components/home/HomeVisitTracker';
 import MetricClickZone from '@/components/home/MetricClickZone';
-import { Button } from '@/components/shadcn/button';
+import TelegramBlock from '@/components/home/TelegramBlock';
+import CabinetTeaser from '@/components/home/CabinetTeaser';
 import { ICON_STROKE } from '@/lib/utils';
-import { formatUah, formatUsd } from '@/lib/format';
+import { formatDate, formatNumber, formatUah, formatUsd } from '@/lib/format';
 import RouteSteps from '@/components/content/RouteSteps';
-import type { LandingListItem } from '@/lib/types';
+import type { CalcOption, LandingListItem } from '@/lib/types';
 
 /**
  * Рендер на кожен запит, а не на етапі збірки.
@@ -41,13 +52,7 @@ export const metadata: Metadata = buildMetadata({
   ownImage: true,
 });
 
-type ExchangeRate = { from_currency: string; to_currency: string; rate: number; date: string };
-
-/** Актуальний курс НБУ через спільний serverGet (кеш 1 год). null — блок покаже формулу без цифри. */
-async function fetchUsdRate(): Promise<ExchangeRate | null> {
-  const data = await serverGet<{ exchange_rates?: ExchangeRate[] }>('/api/v1/pricing/rates/', 3600);
-  return data?.exchange_rates?.find(r => r.from_currency === 'USD' && r.to_currency === 'UAH') ?? null;
-}
+type HomeRates = { usd_uah?: { value: string; date: string } | null; options?: { fuel_types?: CalcOption[] } };
 
 /** Shown only while the shipments module is on (13.4): otherwise the promise is false. */
 const TRACKING_PHRASE = 'Контейнер відстежується в особистому кабінеті.';
@@ -72,6 +77,8 @@ const COST_ITEMS = [
 
 /** How many model estimates the hero shows: enough to compare, short enough to scan. */
 const HERO_ESTIMATES = 4;
+/** The rest of the questions live on the process page. */
+const HOME_FAQ_LIMIT = 5;
 
 const H2 = 'mb-6 text-2xl font-medium text-foreground';
 const DIRECTION_LINK =
@@ -128,10 +135,19 @@ function HeroEstimates({ models, demoNote }: { models: LandingListItem[]; demoNo
 }
 
 export default async function Home() {
-  const [usdRate, c2c, demoNote, settings, landings, sections] = await Promise.all([
-    fetchUsdRate(), getC2CFlags(), getDemoNote(), getSiteSettings(), getLandingList(), getSiteSections(),
+  const [rates, c2c, demoNote, settings, landings, sections, howItWorks, cases] = await Promise.all([
+    serverGet<HomeRates>('/api/v1/pricing/rates/', 3600), getC2CFlags(), getDemoNote(), getSiteSettings(), getLandingList(), getSiteSections(), getHowItWorks(), getCases(),
   ]);
+  const usdRate = rates?.usd_uah;
   const estimates = (landings ?? []).slice(0, HERO_ESTIMATES);
+  const [example, listings] = await Promise.all([
+    getHomeExample(landings), c2c.enabled ? getHomeListings() : null,
+  ]);
+  const numbers = [
+    usdRate && { label: `Курс НБУ на ${formatDate(usdRate.date)}`, value: `${formatNumber(usdRate.value, 4)} грн/$` },
+    listings?.exact && listings.count > 0 && { label: 'Оголошень у каталозі', value: String(listings.count) },
+    example && { label: 'Статей у розрахунку', value: String(costLineCount(example.calculation.breakdown)) },
+  ].filter(n => !!n);
   // The calculator already has the hero button and the header button: the import card leads to the models or the process instead.
   // /how-it-works answers 404 until its steps are published (13.3): fall back to the steps block on this page.
   const importHref = ['/prigon', '/how-it-works'].find(href => isSectionVisible(href, sections)) ?? '#how-heading';
@@ -151,31 +167,15 @@ export default async function Home() {
       <HomeVisitTracker />
       {/* Hero: split, text left, the estimate sheet right (single column when there is nothing real to show). */}
       <section className={`grid items-center gap-10 pt-4 md:pt-10 ${estimates.length ? 'lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-16' : ''}`}>
-        <div>
-          <h1 className="max-w-[16ch] text-4xl font-medium leading-[1.05] tracking-[-0.02em] text-foreground md:text-6xl md:tracking-[-0.03em]">
-            Пригон авто з США під ключ в Україну
-          </h1>
-          <p className="mt-6 max-w-[36rem] text-lg text-muted-foreground">
-            Повна вартість авто з аукціонів Copart та IAAI ще до ставки: викуп, доставка морем і розмитнення в одному розрахунку.
-          </p>
-          {/* One action in the hero; the catalog is in the header and in «Два напрямки» right below. */}
-          <div className="mt-8">
-            <MetricClickZone metric="home_cta_hero">
-            <Button asChild size="lg" className="bg-accent px-6 text-base text-accent-foreground hover:bg-accent/85">
-              <Link href="/calculator">Порахувати вартість</Link>
-            </Button>
-            </MetricClickZone>
-          </div>
-          <div className="mt-6 space-y-2 text-sm text-muted-foreground">
-            {usdRate && (
-              <p>
-                Курс НБУ на {usdRate.date}: <span className="tabular-nums text-foreground">{usdRate.rate} грн/$</span>
-              </p>
-            )}
-          </div>
-        </div>
+        <HomeHero c2c={c2c.enabled} fuelTypes={rates?.options?.fuel_types ?? []}>
+          <a href="#home-lead" className="mt-4 inline-flex min-h-11 items-center text-link underline underline-offset-4 hover:text-link/80">
+            {HERO_LABELS.manager}
+          </a>
+        </HomeHero>
         {estimates.length > 0 && <HeroEstimates models={estimates} demoNote={demoNote} />}
       </section>
+
+      <NumbersStrip numbers={numbers} />
 
       {/* Два напрямки — прибирає плутанину між імпортом і локальним каталогом */}
       <section aria-labelledby="directions-heading">
@@ -258,6 +258,25 @@ export default async function Home() {
           ))}
         </ul>
       </section>
+
+      <CasesTeaser cases={cases} />
+
+      <section id="home-lead" aria-labelledby="home-lead-heading" data-testid="home-lead" className="scroll-mt-4">
+        <h2 id="home-lead-heading" className={H2}>{HERO_LABELS.manager}</h2>
+        <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+          <LeadForm source="home" />
+          <LeadTerms settings={settings} />
+        </div>
+      </section>
+
+      <FreshListings listings={listings} minCount={settings?.home_listings_min} />
+
+      {example && <CalcExample page={example} demoNote={demoNote} />}
+
+      <TelegramBlock settings={settings} />
+      <CabinetTeaser />
+
+      <FaqBlock items={howItWorks?.faq.slice(0, HOME_FAQ_LIMIT) ?? []} testId="home-faq" />
 
       {/* Для партнерів: one contact card (the dealer module is frozen). */}
       {showPartners && (

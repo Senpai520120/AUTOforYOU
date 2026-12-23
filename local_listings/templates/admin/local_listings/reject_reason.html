@@ -17,15 +17,24 @@
   {% for obj in queryset %}
     <input type="hidden" name="{{ action_checkbox_name }}" value="{{ obj.pk }}" />
   {% endfor %}
-  <input type="hidden" name="confirm" value="yes" />
+
+  {% if templates %}
+  <p>
+    <label for="template"><strong>Шаблон:</strong></label><br>
+    <select id="template" name="template">
+      {% for template in templates %}<option value="{{ template.pk }}">{{ template.title }}</option>{% endfor %}
+    </select>
+    <input type="submit" name="insert_template" value="Вставити текст" />
+  </p>
+  {% endif %}
 
   <p>
     <label for="reason"><strong>Причина відхилення:</strong></label><br>
     <textarea id="reason" name="reason" rows="4" cols="60"
-      placeholder="Вкажіть причину (буде надіслана власнику)"></textarea>
+      placeholder="Вкажіть причину (буде надіслана власнику)">{{ reason }}</textarea>
   </p>
 
-  <input type="submit" value="Відхилити" class="button" />
+  <button type="submit" name="confirm" value="yes" class="button">Відхилити</button>
   &nbsp;
   <a href="../">Скасувати</a>
 </form>

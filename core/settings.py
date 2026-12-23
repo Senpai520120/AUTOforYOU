@@ -1,6 +1,6 @@
 import os
 import sys
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
 import dj_database_url
@@ -72,14 +72,17 @@ INSTALLED_APPS = [
     'payments',
     'cars',
     'telegram_bot',
+    'instagram',
     'messaging',
     'notifications',
     'favorites',
     'saved_searches',
     'reports',
+    'services',
     'deals',
     'site_settings',
     'leads',
+    'feedback',
     'task_ledger',
     'metrics',
     'content',
@@ -160,12 +163,18 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 # Не задан REDIS_URL → LocMemCache (dev, в памяти процесса, без Redis).
 # Задан REDIS_URL → django-redis (prod / staging).
 _REDIS_URL = os.environ.get('REDIS_URL', '')
+# Without timeouts a hung Redis would hang every cache call, /healthz included.
+REDIS_CACHE_OPTIONS = {
+    'CLIENT_CLASS': 'django_redis.client.DefaultClient',
+    'SOCKET_CONNECT_TIMEOUT': 5,
+    'SOCKET_TIMEOUT': 5,
+}
 CACHES = {
     'default': (
         {
             'BACKEND': 'django_redis.cache.RedisCache',
             'LOCATION': _REDIS_URL,
-            'OPTIONS': {'CLIENT_CLASS': 'django_redis.client.DefaultClient'},
+            'OPTIONS': REDIS_CACHE_OPTIONS,
             'KEY_PREFIX': 'aut',
         }
         if _REDIS_URL else
@@ -284,6 +293,10 @@ LOTS_ENABLED = os.environ.get('LOTS_ENABLED', 'false').strip().lower() in ('true
 B2B_ENABLED = os.environ.get('B2B_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
 DEALERS_ENABLED = os.environ.get('DEALERS_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
 SHIPMENTS_ENABLED = os.environ.get('SHIPMENTS_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
+# 9.63: directory of masters. Enable once there are checked masters to show.
+SERVICES_ENABLED = os.environ.get('SERVICES_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
+# 4.12: block «buy ready or import a similar one» on a private ad. Enable once the analog prices are filled in.
+BUY_VS_IMPORT_ENABLED = os.environ.get('BUY_VS_IMPORT_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
 # Задача 3.2a: платные VIN-отчёты и реестры (carVertical, Opendatabot) заморожены; NHTSA-декодер флагом не закрыт.
 VIN_REPORTS_ENABLED = os.environ.get('VIN_REPORTS_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
 # Q7: legacy cars (/api/calculate/, /api/list/). Код cars/ не меняется, выключается подключение маршрутов.
@@ -303,6 +316,13 @@ _TRUE = ('true', '1', 'yes')
 EMAIL_VERIFY_TTL_HOURS = int(os.environ.get('EMAIL_VERIFY_TTL_HOURS', '48'))
 # Срок ссылки сброса пароля (секунды); его читает django default_token_generator (задача 1.7).
 PASSWORD_RESET_TIMEOUT = int(os.environ.get('PASSWORD_RESET_TIMEOUT', '3600'))
+# 9.15: how long the links of an email change work (minutes).
+EMAIL_CHANGE_TTL_MINUTES = int(os.environ.get('EMAIL_CHANGE_TTL_MINUTES', '60'))
+# 9.15: how long the previous address can undo a confirmed change and stays reserved (days).
+EMAIL_CHANGE_UNDO_DAYS = int(os.environ.get('EMAIL_CHANGE_UNDO_DAYS', '7'))
+# 9.15: from this day (UTC) a JWT without a session id is refused: it is in no list and cannot be ended
+# one by one. Set it to the release date of 9.15 plus JWT_REFRESH_DAYS.
+SID_REQUIRED_FROM = date.fromisoformat(os.environ.get('SID_REQUIRED_FROM') or '2027-01-15')
 # false - ограничения до подтверждения email выключены (IsEmailVerified пропускает всех).
 EMAIL_VERIFICATION_REQUIRED = os.environ.get('EMAIL_VERIFICATION_REQUIRED', 'true').lower() in _TRUE
 # turnstile | honeypot | off. off допустим только при DEBUG=True и в тестах (system check).
@@ -364,10 +384,15 @@ REST_FRAMEWORK = {
         'expensive': _THROTTLE_EXPENSIVE,
         # 9.61: NHTSA recalls load on every listing page (answers are cached for a day), so not in `expensive`.
         'recalls': os.environ.get('THROTTLE_RECALLS_RATE', '120/hour'),
+        'lot_import': os.environ.get('THROTTLE_LOT_IMPORT_RATE', '60/hour'),
         'messages': os.environ.get('THROTTLE_MESSAGES_RATE', '30/hour'),
         # Ответы в существующем диалоге (4.7, 06-S6): отдельный лимит от старта диалогов.
         'messages_reply': os.environ.get('THROTTLE_MESSAGES_REPLY_RATE', '120/hour'),
+        # 9.14: blocking and unblocking in a dialog, apart from the message limits.
+        'blocks': os.environ.get('THROTTLE_BLOCKS_RATE', '30/hour'),
         'contact': os.environ.get('THROTTLE_CONTACT_RATE', '20/hour'),
+        # 9.63: requests to masters per account (with the captcha, like leads).
+        'service_request': os.environ.get('THROTTLE_SERVICE_REQUEST_RATE', '5/hour'),
         # 4.5a (05-S6): суточный лимит показов телефона на аккаунт вдобавок к почасовому.
         'contact_daily': os.environ.get('THROTTLE_CONTACT_DAILY_RATE', '60/day'),
         # 4.5a (F3.2, Н-33): показов телефона гостю в сутки; ключ - HMAC IP (local_listings/throttles.py).
@@ -379,15 +404,22 @@ REST_FRAMEWORK = {
         'listing_create_daily': os.environ.get('THROTTLE_LISTING_CREATE_DAILY_RATE', '20/day'),
         # 8.2: поиск населённых пунктов (автодополнение, гость и вошедший; на IP/пользователя).
         'city_search': os.environ.get('THROTTLE_CITY_SEARCH_RATE', '120/min'),
+        'listing_view': os.environ.get('THROTTLE_LISTING_VIEW_RATE', '60/min'),
         # Загрузка фото (задача 1.10): каждый запрос — декодирование и пересохранение картинок.
         'uploads': os.environ.get('THROTTLE_UPLOADS_RATE', '30/hour'),
         'login': os.environ.get('THROTTLE_LOGIN_RATE', '10/min'),
         'lead': os.environ.get('THROTTLE_LEAD_RATE', '5/hour'),
+        # 9.37: messages from the contact form, on IP (account when signed in).
+        'feedback': os.environ.get('THROTTLE_FEEDBACK_RATE', '5/hour'),
+        # 10.14: «надіслати собі розрахунок», on IP; a recipient also has THROTTLE_PASSWORD_RESET_EMAIL_RATE.
+        'calculation_email': os.environ.get('THROTTLE_CALCULATION_EMAIL_RATE', '5/hour'),
         'lead_export': os.environ.get('THROTTLE_LEAD_EXPORT_RATE', '10/hour'),
         'register': os.environ.get('THROTTLE_REGISTER_RATE', '5/hour'),
         'refresh': os.environ.get('THROTTLE_REFRESH_RATE', '30/min'),
         'verify_resend': os.environ.get('THROTTLE_VERIFY_RESEND_RATE', '3/hour'),
         'password_reset': os.environ.get('THROTTLE_PASSWORD_RESET_RATE', '5/hour'),
+        # 9.15: links from the letters of an email change (confirm, cancel, undo), on IP even when signed in.
+        'email_link': os.environ.get('THROTTLE_EMAIL_LINK_RATE', '30/hour'),
         # D4 (1.17): писем сброса/«вже є акаунт» на один адрес (ключ - HMAC адреса, users/throttles.py).
         'password_reset_email': os.environ.get('THROTTLE_PASSWORD_RESET_EMAIL_RATE', '3/hour'),
         # Выгрузка «Мої дані» (1.8): тяжёлый запрос по всем таблицам пользователя.
@@ -396,12 +428,20 @@ REST_FRAMEWORK = {
         'client_errors': os.environ.get('THROTTLE_CLIENT_ERRORS_RATE', '20/hour'),
         # Калькулятор (2.6, 02-S2): каждый расчёт пишет Calculation.
         'calculator': os.environ.get('THROTTLE_CALCULATOR_RATE', '30/hour'),
+        # 9.24: viewing a shared calculation, on IP; its own counter, so it does not eat the `anon` one.
+        'shared_calculation': os.environ.get('THROTTLE_SHARED_CALCULATION_RATE', '60/min'),
+        # 4.12: import estimate on a private ad; a cache miss writes a Calculation.
+        'import_estimate': os.environ.get('THROTTLE_IMPORT_ESTIMATE_RATE', '30/hour'),
         # Клиентские счётчики (8.7): публичный эндпоинт без ПДн, на IP.
+        # Form config with a one-time token: every page with a form asks for it, so not in `anon` (13.15).
+        'auth_config': os.environ.get('THROTTLE_AUTH_CONFIG_RATE', '60/min'),
         'metrics_event': os.environ.get('THROTTLE_METRICS_EVENT_RATE', '60/min'),
         # Выдача ссылки привязки Telegram (5.4): каждый вызов пишет токен в БД.
         'telegram_link': os.environ.get('THROTTLE_TELEGRAM_LINK_RATE', '10/hour'),
         # Отписка одной ссылкой (4.9): публичный эндпоинт без входа, на IP.
         'unsubscribe': os.environ.get('THROTTLE_UNSUBSCRIBE_RATE', '30/hour'),
+        # 5.6: Meta downloads the ad photo by a signed link, on IP.
+        'instagram_photo': os.environ.get('THROTTLE_INSTAGRAM_PHOTO_RATE', '120/hour'),
     },
     'NUM_PROXIES': NUM_PROXIES_COUNT,
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
@@ -527,7 +567,22 @@ LISTING_FREE_RENEWALS = int(os.environ.get('LISTING_FREE_RENEWALS', '0'))
 LOCAL_LISTING_EXPIRY_WARN_DAYS = int(os.environ.get('LOCAL_LISTING_EXPIRY_WARN_DAYS', '3'))
 LISTING_EXPIRY_REMIND_ON_DAY = os.environ.get('LISTING_EXPIRY_REMIND_ON_DAY', 'true').strip().lower() in ('true', '1', 'yes')
 LOCAL_LISTING_SOLD_NOINDEX_DAYS = int(os.environ.get('LOCAL_LISTING_SOLD_NOINDEX_DAYS', '90'))
+# 9.7: how long after a price cut an ad keeps the "price reduced" badge; 0 turns the badge off.
+LOCAL_LISTING_PRICE_DROP_DAYS = int(os.environ.get('LOCAL_LISTING_PRICE_DROP_DAYS', '14'))
+# Smallest cut, in percent of the lowest earlier public price, that earns the badge; 0 - any cut.
+LOCAL_LISTING_PRICE_DROP_MIN_PERCENT = int(os.environ.get('LOCAL_LISTING_PRICE_DROP_MIN_PERCENT', '3'))
+# How many of the latest public prices the ad page gets.
+LOCAL_LISTING_PRICE_HISTORY_ROWS = int(os.environ.get('LOCAL_LISTING_PRICE_HISTORY_ROWS', '10'))
 # 8.5 (B5.1): длина описания; пост в канале (5.2) - до 4096 символов вместе с заголовком и ссылкой.
+# 8.8: listing views from these user agents (lower-case substrings) are not counted.
+LISTING_VIEW_BOT_UA_PATTERNS = ('bot', 'crawler', 'spider', 'headless', 'preview', 'curl', 'python-requests')
+# 10.35: notice about the tax on a sale (the 183 days rule) in the listing form. The wording is the lawyer's;
+# nothing is shown while it is empty.
+LOCAL_LISTING_SALE_NOTICE = os.environ.get('LOCAL_LISTING_SALE_NOTICE', '').strip()
+# 4.11: show the whole VIN publicly. Off - only the last 6 characters (against cloned listings).
+LISTING_SHOW_VIN = os.environ.get('LISTING_SHOW_VIN', 'false').strip().lower() == 'true'
+# 8.3: a sanity bound for the mileage in a listing, km.
+LOCAL_LISTING_MILEAGE_MAX = int(os.environ.get('LOCAL_LISTING_MILEAGE_MAX', '2000000'))  # ПРОВЕРИТЬ
 LOCAL_LISTING_DESCRIPTION_MAX = int(os.environ.get('LOCAL_LISTING_DESCRIPTION_MAX', '3000'))  # ПРОВЕРИТЬ
 # 8.4: минимум фото для одобрения (0 - без минимума), максимальная сторона фото и миниатюры, px.
 # 10.30: через сколько дней удалять фото у отклонённых (rejected) и проданных (sold) объявлений
@@ -540,6 +595,10 @@ LOCAL_LISTING_THUMB_MAX_SIDE = int(os.environ.get('LOCAL_LISTING_THUMB_MAX_SIDE'
 KATOTTG_FILE = os.environ.get('KATOTTG_FILE', '').strip()
 CITY_SEARCH_MIN_CHARS = int(os.environ.get('CITY_SEARCH_MIN_CHARS', '2'))
 CITY_SEARCH_LIMIT = int(os.environ.get('CITY_SEARCH_LIMIT', '20'))
+
+# 8.1: make/model catalogue. The file is the owner's data (none is shipped); empty - nothing is imported.
+VEHICLE_CATALOG_FILE = os.environ.get('VEHICLE_CATALOG_FILE', '')
+LOCAL_MAKES_CACHE_SECONDS = int(os.environ.get('LOCAL_MAKES_CACHE_SECONDS', '300'))
 # 4.10: подача объявления только с телефоном, подтверждённым через Telegram (staff не блокируется).
 PHONE_VERIFICATION_REQUIRED = os.environ.get('PHONE_VERIFICATION_REQUIRED', 'true').strip().lower() in ('true', '1', 'yes')
 # 4.10: SMS-подтверждение телефона - этап «Рост»; пока любой вызов SmsVerifier -> NotConfigured.
@@ -562,7 +621,8 @@ MODERATION_DIGEST_MINUTES = int(os.environ.get('MODERATION_DIGEST_MINUTES', '15'
 OPENDATABOT_API_KEY = os.environ.get('OPENDATABOT_API_KEY', '')
 
 # Apify — скрейпер лотов аукционов. Без токена → demo=True, не падает.
-APIFY_TOKEN = os.environ.get('APIFY_TOKEN', '')
+# Seller of lots imported by CLI or a lot source without its own seller (3.3).
+LOTS_IMPORT_SELLER_EMAIL = os.environ.get('LOTS_IMPORT_SELLER_EMAIL', '').strip()
 CARVERTICAL_API_KEY = os.environ.get('CARVERTICAL_API_KEY', '')
 # Партнёрская ссылка carVertical (выдаёт программа партнёров). Пусто - ссылка на сайте не показывается.
 CARVERTICAL_PARTNER_URL = os.environ.get('CARVERTICAL_PARTNER_URL', '').strip()
@@ -674,8 +734,18 @@ SAVED_SEARCH_MAX_ITEMS = max(1, int(os.environ.get('SAVED_SEARCH_MAX_ITEMS', '10
 SAVED_SEARCH_MAX_PER_USER = max(1, int(os.environ.get('SAVED_SEARCH_MAX_PER_USER', '20') or 20))
 SAVED_SEARCH_MAX_FILTERS_BYTES = max(2, int(os.environ.get('SAVED_SEARCH_MAX_FILTERS_BYTES', '2000') or 2000))
 SAVED_SEARCH_SCHEDULE_TEXT = os.environ.get('SAVED_SEARCH_SCHEDULE_TEXT', 'Раз на день')
+# Subscriptions for import lots (11.10): how often new lots are matched, alert messages per user per 24 hours.
+LOT_ALERTS_INTERVAL_MINUTES = _positive_int_env('LOT_ALERTS_INTERVAL_MINUTES', 10)
+LOT_ALERTS_MAX_PER_DAY = _positive_int_env('LOT_ALERTS_MAX_PER_DAY', 3)
+# Telegram messages with lot alerts per worker (Celery rate_limit format).
+LOT_ALERTS_RATE_LIMIT = os.environ.get('LOT_ALERTS_RATE_LIMIT', '').strip() or '20/s'
 # Срок хранения журнала аудита (1.13), дней. 0 = без ограничения (до решения юриста, Q3.6).
 AUDIT_LOG_RETENTION_DAYS = max(0, int(os.environ.get('AUDIT_LOG_RETENTION_DAYS', '0') or 0))
+# Retention of users' data (10.27), days. 0 = keep forever until the owner sets the period.
+NOTIFICATION_RETENTION_DAYS = max(0, int(os.environ.get('NOTIFICATION_RETENTION_DAYS', '0') or 0))
+USER_CALCULATION_RETENTION_DAYS = max(0, int(os.environ.get('USER_CALCULATION_RETENTION_DAYS', '0') or 0))
+LOT_ALERT_RETENTION_DAYS = max(0, int(os.environ.get('LOT_ALERT_RETENTION_DAYS', '0') or 0))
+FEEDBACK_RETENTION_DAYS = max(0, int(os.environ.get('FEEDBACK_RETENTION_DAYS', '0') or 0))
 # Строки аргументов длиннее (или с пробелами - тексты) пишутся только как <str:длина>.
 FAILED_TASK_ARG_MAX_LEN = int(os.environ.get('FAILED_TASK_ARG_MAX_LEN', '64'))
 CELERY_TIMEZONE = 'Europe/Kyiv'
@@ -696,17 +766,33 @@ FAILED_TASK_ALERT_THRESHOLD = _positive_int_env('FAILED_TASK_ALERT_THRESHOLD', 5
 FAILED_TASK_ALERT_COOLDOWN_MINUTES = _positive_int_env('FAILED_TASK_ALERT_COOLDOWN_MINUTES', 360)
 FAILED_TASK_ALERT_CHAT_ID = os.environ.get('FAILED_TASK_ALERT_CHAT_ID', '').strip()
 FAILED_TASK_ALERT_EMAIL = os.environ.get('FAILED_TASK_ALERT_EMAIL', '').strip()
+# Contact form (9.37): at most one «new message» notification per this many minutes, to the same channels.
+FEEDBACK_ALERT_INTERVAL_MINUTES = _positive_int_env('FEEDBACK_ALERT_INTERVAL_MINUTES', 10)
 
 # Алерт о заполнении диска (10.20): путь, порог в процентах, пауза. Каналы - те же FAILED_TASK_ALERT_*.
 DISK_ALERT_PATH = os.environ.get('DISK_ALERT_PATH', '/').strip() or '/'
 DISK_ALERT_THRESHOLD_PERCENT = _positive_int_env('DISK_ALERT_THRESHOLD_PERCENT', 85)
 DISK_ALERT_COOLDOWN_MINUTES = _positive_int_env('DISK_ALERT_COOLDOWN_MINUTES', 360)
 
+# Internal watchdog (9.34): backup age, Celery queue length, beat stamp read by /healthz. Channels: FAILED_TASK_ALERT_*.
+BACKUP_STATUS_FILE = os.environ.get('BACKUP_STATUS_FILE', '').strip() or '/backup_status/last_success'
+WATCHDOG_BACKUP_MAX_AGE_HOURS = _positive_int_env('WATCHDOG_BACKUP_MAX_AGE_HOURS', 26)
+WATCHDOG_QUEUE_MAX_LENGTH = _positive_int_env('WATCHDOG_QUEUE_MAX_LENGTH', 100)
+WATCHDOG_BEAT_MAX_AGE_MINUTES = _positive_int_env('WATCHDOG_BEAT_MAX_AGE_MINUTES', 15)
+WATCHDOG_MAX_DELAY_SECONDS = _positive_int_env('WATCHDOG_MAX_DELAY_SECONDS', 300)
+WATCHDOG_REMIND_HOURS = _positive_int_env('WATCHDOG_REMIND_HOURS', 24)
+
 # Лимиты времени Celery-задач, секунды: зависшая задача не держит воркер (soft - исключение внутри задачи, hard - убийство).
 CELERY_TASK_SOFT_TIME_LIMIT = _positive_int_env('CELERY_TASK_SOFT_TIME_LIMIT', 120)
 CELERY_TASK_TIME_LIMIT = _positive_int_env('CELERY_TASK_TIME_LIMIT', 180)
 
 CELERY_BEAT_SCHEDULE = {
+    # Instagram autoposting (5.6): the source of truth, `QuerySet.update()` sends no signals. Idle while off.
+    'instagram-reconcile': {
+        'task': 'instagram.tasks.reconcile',
+        'schedule': _crontab(minute='*/10'),
+        'options': {'expire_seconds': 540},
+    },
     # Сигнал «Celery жив» сторожу; expire_seconds (не expires: DatabaseScheduler его отбрасывает): при мёртвом worker пинги не копятся и не дают ложный зелёный (9.55)
     'celery-heartbeat': {
         'task': 'core.tasks.send_celery_heartbeat',
@@ -725,6 +811,11 @@ CELERY_BEAT_SCHEDULE = {
         'schedule': _crontab(minute='*/30'),
         'options': {'expire_seconds': 1500},
     },
+    # Internal watchdog (9.34). No expiry: a run that waited for hours must still report that delay.
+    'watchdog': {
+        'task': 'core.tasks.run_watchdog',
+        'schedule': _crontab(minute='*/10'),
+    },
     # Отчёт о воронке владельцу: понедельник 09:00 по Киеву (9.50). expires: после простоя не шлём устаревший
     'weekly-funnel-report': {
         'task': 'metrics.tasks.send_weekly_funnel_report',
@@ -736,10 +827,30 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'pricing.tasks.purge_anonymous_calculations',
         'schedule': _crontab(hour=3, minute=45),
     },
+    # Users' calculations and notifications older than the retention period (10.27); 0 days deletes nothing
+    'purge-user-calculations-daily': {
+        'task': 'pricing.tasks.purge_user_calculations',
+        'schedule': _crontab(hour=3, minute=55),
+    },
+    'purge-notifications-daily': {
+        'task': 'notifications.tasks.purge_old_notifications',
+        'schedule': _crontab(hour=4, minute=0),
+    },
     # Курс НБУ: каждый день в 09:00 по Киеву
     'fetch-nbu-rates-daily': {
         'task': 'pricing.tasks.fetch_nbu_rates_task',
         'schedule': _crontab(hour=9, minute=0),
+    },
+    # price_usd of UAH/EUR ads at the current rate, after the NBU fetch (10.27)
+    'recount-listing-price-usd-daily': {
+        'task': 'local_listings.tasks.recount_price_usd',
+        'schedule': _crontab(hour=9, minute=30),
+    },
+    # Ads left to a moderator despite the complaint threshold: hidden once the paid protection ends (9.4)
+    'hide-unprotected-reported-listings': {
+        'task': 'reports.tasks.hide_unprotected_listings',
+        'schedule': _crontab(minute='*/15'),
+        'options': {'expire_seconds': 840},
     },
     # Saved searches: щодня о 10:00 — перевірка нових оголошень і надсилання алертів
     'check-saved-searches-daily': {
@@ -755,6 +866,11 @@ CELERY_BEAT_SCHEDULE = {
     'cleanup-contact-views-daily': {
         'task': 'local_listings.tasks.cleanup_contact_views',
         'schedule': _crontab(hour=4, minute=30),
+        'options': {'expire_seconds': 86400},
+    },
+    'cleanup-pro-contact-views-daily': {
+        'task': 'services.tasks.cleanup_pro_contact_views',
+        'schedule': _crontab(hour=4, minute=35),
         'options': {'expire_seconds': 86400},
     },
     'expire-listings-daily': {
@@ -785,6 +901,42 @@ CELERY_BEAT_SCHEDULE = {
     'purge-audit-log-daily': {
         'task': 'audit.tasks.purge_audit_log',
         'schedule': _crontab(hour=4, minute=20),
+    },
+    # Lot sources (11.4): does nothing while LOTS_ENABLED=false, LOTS_MODE=off or no source is switched on.
+    'collect-lots-daily': {
+        'task': 'integrations.tasks.schedule_lot_sync',
+        'schedule': _crontab(hour=6, minute=0),
+        'args': ('collect',),
+        'options': {'expire_seconds': 3600},
+    },
+    # Actuality of stored lots (11.7): a source that answers nothing never marks them as gone.
+    'check-lots-daily': {
+        'task': 'integrations.tasks.schedule_lot_sync',
+        'schedule': _crontab(hour=6, minute=30),
+        'args': ('check',),
+        'options': {'expire_seconds': 3600},
+    },
+    # Deletes lot alert rows older than LOT_ALERT_RETENTION_DAYS; does nothing at 0.
+    'purge-lot-alerts-daily': {
+        'task': 'saved_searches.tasks.purge_old_lot_alerts',
+        'schedule': _crontab(hour=4, minute=25),
+    },
+    # Deletes contact form messages older than FEEDBACK_RETENTION_DAYS (9.37); does nothing at 0.
+    'purge-feedback-daily': {
+        'task': 'feedback.tasks.purge_old_messages',
+        'schedule': _crontab(hour=4, minute=30),
+    },
+    # Contact form messages that the rate limit or a failed delivery left unannounced (9.37).
+    'announce-feedback': {
+        'task': 'feedback.tasks.announce_waiting',
+        'schedule': _crontab(minute='*'),
+        'options': {'expire_seconds': 55},
+    },
+    # Subscriptions for import lots (11.10): does nothing while LOTS_ENABLED=false.
+    'match-lot-alerts': {
+        'task': 'saved_searches.tasks.match_lot_alerts',
+        'schedule': float(LOT_ALERTS_INTERVAL_MINUTES * 60),
+        'options': {'expire_seconds': LOT_ALERTS_INTERVAL_MINUTES * 60},
     },
     # Досыл журнала заявок в группу с партнёром (2.15), порог возраста - в админке
     'resend-lead-journal': {
@@ -839,6 +991,8 @@ FUNNEL_REPORT_CHAT_ID = os.environ.get('FUNNEL_REPORT_CHAT_ID', '').strip()
 FUNNEL_REPORT_EMAIL = os.environ.get('FUNNEL_REPORT_EMAIL', '').strip()
 LEAD_NOTIFY_RETRY_MINUTES = _positive_int_env('LEAD_NOTIFY_RETRY_MINUTES', 10)
 LEAD_NOTIFY_MAX_ATTEMPTS = _positive_int_env('LEAD_NOTIFY_MAX_ATTEMPTS', 5)
+# 9.42: requests one Telegram id may create a day with `/prigon`.
+LEAD_TELEGRAM_DAILY_LIMIT = _positive_int_env('LEAD_TELEGRAM_DAILY_LIMIT', 3)
 # Заявки без ответа брокера (10.6): пороги в часах и пауза между одинаковыми алертами (каналы FAILED_TASK_ALERT_*).
 LEAD_UNANSWERED_WARN_HOURS = _positive_int_env('LEAD_UNANSWERED_WARN_HOURS', 2)
 LEAD_UNANSWERED_CRITICAL_HOURS = _positive_int_env('LEAD_UNANSWERED_CRITICAL_HOURS', 24)
@@ -848,6 +1002,19 @@ try:
     LEAD_DUPLICATE_WINDOW_MINUTES = max(0, int(os.environ.get('LEAD_DUPLICATE_WINDOW_MINUTES', '') or 60))
 except ValueError:
     LEAD_DUPLICATE_WINDOW_MINUTES = 60
+
+# ─── Instagram autoposting of private ads (task 5.6) ───────────────────────────
+# auto: real only with both keys, otherwise off. Publishing also needs the admin switch and `consent_from`.
+INSTAGRAM_MODE = os.environ.get('INSTAGRAM_MODE', '').strip().lower() or 'auto'
+# Long-lived Facebook User token (about 60 days, replaced by hand). Sent only in the Authorization header.
+INSTAGRAM_ACCESS_TOKEN = os.environ.get('INSTAGRAM_ACCESS_TOKEN', '').strip()
+IG_USER_ID = os.environ.get('IG_USER_ID', '').strip()
+INSTAGRAM_API_VERSION = os.environ.get('INSTAGRAM_API_VERSION', '').strip() or 'v27.0'
+# Meta documents both 100 and 50 posts per 24 hours; stay well below.
+INSTAGRAM_DAILY_LIMIT = _positive_int_env('INSTAGRAM_DAILY_LIMIT', 20)
+INSTAGRAM_REPOST_COOLDOWN_HOURS = _positive_int_env('INSTAGRAM_REPOST_COOLDOWN_HOURS', 24)
+# Lifetime of the signed photo link, seconds.
+INSTAGRAM_PHOTO_URL_TTL = _positive_int_env('INSTAGRAM_PHOTO_URL_TTL', 3600)
 
 # URL сайта — используется в Telegram-постах (ссылки на листинги)
 SITE_URL = os.environ.get('SITE_URL', '') or 'http://localhost'
@@ -898,6 +1065,10 @@ if _TESTING:
     DEALERS_ENABLED = True
     SHIPMENTS_ENABLED = True
     VIN_REPORTS_ENABLED = True
+    SERVICES_ENABLED = True
+    BUY_VS_IMPORT_ENABLED = True
+    # Test helpers build tokens without a session id; the refusal has its own tests with override_settings.
+    SID_REQUIRED_FROM = date.max
     # 6.7: старые тесты C2C и платежей идут при полностью открытых флагах, закрытые режимы - override_settings.
     C2C_ENABLED = True
     C2C_PUBLIC_POSTING_ENABLED = True
@@ -911,7 +1082,7 @@ if _TESTING:
     CLOUDFLARE_ANALYTICS_TOKEN = ''
     LEGACY_CARS_API_ENABLED = False
     OPENDATABOT_API_KEY = ''
-    APIFY_TOKEN = ''
+    LOTS_IMPORT_SELLER_EMAIL = ''
     CARVERTICAL_API_KEY = ''
     NBU_MODE = VIN_DECODE_MODE = VIN_REPORT_MODE = OPENDATABOT_MODE = 'auto'
     LOTS_MODE = LIQPAY_MODE = TELEGRAM_MODE = NHTSA_RECALLS_MODE = 'auto'
@@ -928,6 +1099,13 @@ if _TESTING:
     LIQPAY_PRIVATE_KEY = ''
     LIQPAY_SANDBOX = False  # 1.15: тесты не зависят от .env; sandbox-сценарии - override_settings
     PAYMENTS_LEGACY_CHECKOUT_ENABLED = False
+    INSTAGRAM_MODE = 'auto'  # no keys below: off
+    INSTAGRAM_ACCESS_TOKEN = ''
+    IG_USER_ID = ''
+    INSTAGRAM_API_VERSION = 'v27.0'
+    INSTAGRAM_DAILY_LIMIT = 20
+    INSTAGRAM_REPOST_COOLDOWN_HOURS = 24
+    INSTAGRAM_PHOTO_URL_TTL = 3600
     TELEGRAM_BOT_TOKEN = ''
     TELEGRAM_BOT_USERNAME = ''
     TELEGRAM_LOCAL_CHANNEL_ID = ''  # tests choose channels with override_settings
@@ -940,6 +1118,7 @@ if _TESTING:
     FUNNEL_REPORT_EMAIL = ''
     LEAD_NOTIFY_RETRY_MINUTES = 10
     LEAD_NOTIFY_MAX_ATTEMPTS = 5
+    LEAD_TELEGRAM_DAILY_LIMIT = 3
     LOT_PHOTO_ALLOWED_HOSTS = []
     PRIVATE_MEDIA_USE_X_ACCEL = False
     TURNSTILE_SITE_KEY = ''

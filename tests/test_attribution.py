@@ -11,7 +11,9 @@ from core.attribution import clean_attribution
 from local_listings.models import LocalListing
 from tests.base import CleanCacheTestCase
 from tests.factories import (
+    REQUIRED_SPECS,
     auth_client,
+    catalog_ids,
     make_admin_role,
     make_broker,
     make_local_listing,
@@ -124,7 +126,7 @@ class ListingSourceTests(CleanCacheTestCase):
         self.owner = make_user('seller@test.com')
         region, city = make_region_city()
         self.payload = {
-            'make': 'Toyota', 'model': 'Camry', 'year': 2020, 'mileage_km': 50000, 'engine_cc': 2500,
+            **REQUIRED_SPECS, **catalog_ids('Toyota', 'Camry'), 'year': 2020, 'mileage_km': 50000, 'engine_cc': 2500,
             'fuel_type': 'petrol', 'transmission': 'auto', 'body_type': 'sedan', 'condition': 'used',
             'price': '500000', 'currency': 'UAH', 'price_type': 'fixed', 'region': region.pk, 'city': city.pk,
             'description': 'Тест', 'contact_phone': '+380501234567', 'agreed_to_rules': True, 'legal_confirmed': True,

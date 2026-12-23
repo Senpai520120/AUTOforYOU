@@ -291,7 +291,7 @@ class TariffConfirmationTests(CleanCacheTestCase):
         super().setUp()
         self.owner = make_user()
         self.listing = make_local_listing(self.owner)
-        self.tariff = make_tariff('cf-top', 'top', '10.00', 7)
+        self.tariff = make_tariff('cf-top', 'top', '10.00', 5)  # not 7: the seeded top_7 owns that service
         PromotionTariff.objects.filter(pk=self.tariff.pk).update(is_confirmed=False)
         self.tariff.refresh_from_db()
 
@@ -328,11 +328,12 @@ class TariffConfirmationTests(CleanCacheTestCase):
         self.tariff.is_confirmed = True
         ensure_tariff_payable(self.tariff)
 
-    def test_flag_removed_after_checkout_effect_not_applied_and_not_reapplied(self):
-        PromotionTariff.objects.filter(pk=self.tariff.pk).update(is_confirmed=True)
-        self.assertEqual(self.promote().status_code, status.HTTP_201_CREATED)
+    def test_order_made_unconfirmed_effect_not_applied_and_not_reapplied(self):
+        with override_settings(LIQPAY_SANDBOX=True, LIQPAY_PUBLIC_KEY='sandbox_test-only-public-key'):
+            self.assertEqual(self.promote().status_code, status.HTTP_201_CREATED)
         payment = Payment.objects.get()
-        PromotionTariff.objects.filter(pk=self.tariff.pk).update(is_confirmed=False)
+        # confirmed only after the order was made: the order stays as it was bought
+        PromotionTariff.objects.filter(pk=self.tariff.pk).update(is_confirmed=True)
         anon = APIClient()
         with self.assertLogs('payments.services', level='WARNING') as logs:
             anon.post(CALLBACK, signed(payment), format='json')
@@ -373,7 +374,7 @@ class TariffAdminTests(CleanCacheTestCase):
 
     def setUp(self):
         super().setUp()
-        self.tariff = make_tariff('ad-top', 'top', '10.00', 7)
+        self.tariff = make_tariff('ad-top', 'top', '10.00', 5)  # not 7: the seeded top_7 owns that service
         PromotionTariff.objects.filter(pk=self.tariff.pk).update(is_confirmed=False)
 
     def _login(self, user):
@@ -457,6 +458,34 @@ class TariffAdminTests(CleanCacheTestCase):
         self.assertEqual(self.tariff.price, Decimal('15.00'))
         self.assertFalse(self.tariff.is_confirmed)
         self.assertTrue(AuditLog.objects.filter(action=AuditAction.SETTINGS_CHANGE).exists())
+
+    def test_every_change_of_the_terms_resets_confirmation_and_is_audited(self):
+        client = self._login(make_staff(superuser=True))
+        PromotionTariff.objects.exclude(pk=self.tariff.pk).delete()
+        original = {'code': 'ad-top', 'name': 'ad-top', 'type': 'top', 'price': '10.00', 'currency': 'UAH',
+                    'duration_days': '5', 'active': 'on', 'is_confirmed': 'on', 'valid_from': '2020-01-01'}
+        PromotionTariff.objects.filter(pk=self.tariff.pk).update(valid_from='2020-01-01')
+        for field, value in (('price', '11.00'), ('currency', 'USD'), ('type', 'bump'), ('duration_days', '6')):
+            with self.subTest(field=field):
+                PromotionTariff.objects.filter(pk=self.tariff.pk).update(
+                    type='top', price=Decimal('10.00'), currency='UAH', duration_days=5, is_confirmed=True)
+                logged = AuditLog.objects.count()
+                resp = client.post(f'{self.URL}{self.tariff.pk}/change/', {**original, field: value})
+                self.assertEqual(resp.status_code, status.HTTP_302_FOUND)
+                self.tariff.refresh_from_db()
+                self.assertFalse(self.tariff.is_confirmed)
+                self.assertEqual(AuditLog.objects.count(), logged + 1)
+                entry = AuditLog.objects.latest('pk')
+                self.assertEqual((str(entry.before[field]), str(entry.after[field])), (original[field], value))
+
+    def test_saving_without_a_change_of_the_terms_keeps_confirmation(self):
+        PromotionTariff.objects.filter(pk=self.tariff.pk).update(is_confirmed=True, valid_from='2020-01-01')
+        resp = self._login(make_staff(superuser=True)).post(f'{self.URL}{self.tariff.pk}/change/', {
+            'code': 'ad-top', 'name': 'renamed', 'type': 'top', 'price': '10.00', 'currency': 'UAH',
+            'duration_days': '5', 'active': 'on', 'is_confirmed': 'on', 'valid_from': '2020-01-01'})
+        self.assertEqual(resp.status_code, status.HTTP_302_FOUND)
+        self.tariff.refresh_from_db()
+        self.assertEqual((self.tariff.name, self.tariff.is_confirmed), ('renamed', True))
 
     def test_delete_is_forbidden_even_for_superuser(self):
         admin = self._login(make_staff(superuser=True))

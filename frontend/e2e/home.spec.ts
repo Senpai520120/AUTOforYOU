@@ -3,7 +3,7 @@
  *
  * Блок «Свіжі авто» прибрано разом із заморозкою каталогу лотів (задача 2.8).
  */
-import { test, expect } from './fixtures';
+import { test, expect, storageStatePath } from './fixtures';
 
 test.describe('Головна сторінка @smoke', () => {
   test.beforeEach(async ({ page }) => {
@@ -13,10 +13,39 @@ test.describe('Головна сторінка @smoke', () => {
   test('hero веде в калькулятор', async ({ page }) => {
     await expect(page.getByRole('heading', { name: 'Пригон авто з США під ключ в Україну' })).toBeVisible();
 
-    const calc = page.getByRole('link', { name: 'Порахувати вартість' });
-    await expect(calc).toBeVisible();
-    await calc.click();
-    await expect(page).toHaveURL(/\/calculator$/);
+    const form = page.getByTestId('hero-import-form');
+    const price = form.getByLabel('Ціна лоту, $');
+    await price.fill('8500');
+    await form.getByLabel('Об’єм, см³').fill('2000');
+    await form.getByRole('button', { name: 'Порахувати вартість' }).click();
+    await expect(page).toHaveURL(/\/calculator\?auction_price_usd=8500/);
+    await expect(page.locator('#auction_price_usd')).toHaveValue('8500');
+    await expect(page.locator('#engine_cc')).toHaveValue('2000');
+  });
+
+  test('13.16: порожня чи нечислова ціна не відправляє форму', async ({ page }) => {
+    const price = page.getByTestId('hero-import-form').getByLabel('Ціна лоту, $');
+    const submit = page.getByRole('button', { name: 'Порахувати вартість' });
+    await submit.click();
+    expect(await price.evaluate((el: HTMLInputElement) => el.validity.valueMissing)).toBe(true);
+    await price.pressSequentially('abc');
+    await submit.click();
+    expect(await price.evaluate((el: HTMLInputElement) => el.validity.valid)).toBe(false);
+    await expect(page).toHaveURL(/\/$/);
+  });
+
+  test('13.16: вкладка «Купити в Україні» є лише з каталогом і веде на /ua', async ({ page, request }) => {
+    const { c2c_enabled } = await (await request.get('/api/v1/site-settings/')).json();
+    const tab = page.getByRole('tab', { name: 'Купити в Україні' });
+    await expect(tab).toHaveCount(c2c_enabled ? 1 : 0);
+    if (!c2c_enabled) return;
+    await expect(async () => {
+      await tab.click();
+      await expect(tab).toHaveAttribute('aria-selected', 'true', { timeout: 500 });
+    }).toPass();
+    await page.getByLabel('Марка').fill('Skoda');
+    await page.getByRole('button', { name: 'Знайти авто' }).click();
+    await expect(page).toHaveURL(/\/ua\?make=Skoda/);
   });
 
   test('13.4: відстеження контейнера обіцяємо лише при ввімкненому модулі доставки', async ({ page, request }) => {
@@ -31,20 +60,22 @@ test.describe('Головна сторінка @smoke', () => {
     expect((await request.get(`/${href}`.replace('//', '/'))).status()).toBe(200);
   });
 
-  test('10.18: головна кнопка шапки — «Порахувати» → /calculator, «Реєстрація» — звичайне посилання', async ({ page }) => {
-    const header = page.getByRole('banner');
-    // One calculator action per view: on the home page it is the hero button only.
-    await expect(header.getByTestId('header-primary-cta')).toHaveCount(0);
-    await expect(page.getByRole('main').locator('a[href="/calculator"]')).toHaveCount(1);
+  test('13.12: у шапці одне посилання на калькулятор, «Реєстрація» — звичайне посилання', async ({ page }) => {
     await page.goto('/login');
-    const cta = header.getByTestId('header-primary-cta');
-    await expect(cta).toHaveText('Порахувати');
-    await expect(cta).toHaveAttribute('href', '/calculator');
+    const header = page.getByRole('banner');
+    await expect(header.locator('a[href="/calculator"]:visible')).toHaveText('Калькулятор');
     const register = header.getByRole('link', { name: 'Реєстрація' });
     await expect(register).toHaveAttribute('href', '/register');
     await expect(register).not.toHaveClass(/bg-accent/);
-    await cta.click();
-    await expect(page).toHaveURL(/\/calculator$/);
+  });
+
+  test('13.12: аноним без меню акаунта; пункти шапки відповідають прапорцям', async ({ page, request, header }) => {
+    const s = await (await request.get('/api/v1/site-settings/')).json();
+    const nav = page.getByRole('navigation', { name: 'Розділи сайту' });
+    await expect(header.accountButton).toHaveCount(0);
+    await expect(page.getByTestId('header-sell')).toHaveCount(s.c2c_enabled && s.c2c_public_posting_enabled ? 1 : 0);
+    await expect(nav.getByRole('link', { name: 'Авто в Україні' })).toHaveCount(s.c2c_enabled ? 1 : 0);
+    await expect(nav.getByRole('link', { name: 'Заявки' })).toHaveCount(0);
   });
 
   test('блок «Два напрямки» розводить імпорт і локальний каталог', async ({ page }) => {
@@ -96,7 +127,7 @@ test.describe('Головна сторінка @smoke', () => {
 
     // One primary action per screen: the calculator button is in the hero, not repeated here.
     await expect(section.getByRole('link')).toHaveCount(0);
-    await expect(page.getByRole('main').getByRole('link', { name: 'Порахувати вартість' })).toHaveCount(1);
+    await expect(page.getByRole('main').getByRole('button', { name: 'Порахувати вартість' })).toHaveCount(1);
   });
 
   test('13.13: колонки футера — лише з посиланнями; клік по Telegram рахується', async ({ page, request }) => {
@@ -121,5 +152,71 @@ test.describe('Головна сторінка @smoke', () => {
     // Раніше тут стояло «маркетплейс авто з США» — і на сторінці локальних
     // оголошень це виглядало як чужий футер.
     await expect(footer).not.toContainText('маркетплейс авто з США');
+  });
+});
+
+test.describe('13.19: тизер кабінету, гість', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test('гостю — реєстрація, без запиту чужих розрахунків', async ({ page }) => {
+    const calls: string[] = [];
+    page.on('request', r => { if (r.url().includes('/me/calculations/')) calls.push(r.url()); });
+    await page.goto('/');
+    const teaser = page.getByTestId('home-cabinet-teaser');
+    await expect(teaser.getByRole('heading', { name: 'Збережемо розрахунок і статус заявки' })).toBeVisible();
+    await expect(teaser.getByRole('link')).toHaveAttribute('href', '/register');
+    expect(calls).toEqual([]);
+  });
+});
+
+test.describe('13.19: тизер кабінету, покупець', () => {
+  test.use({ storageState: storageStatePath('buyer') });
+
+  test('вошедшому — «Продовжити» і посилання на його розрахунки', async ({ page }) => {
+    await page.goto('/');
+    const teaser = page.getByTestId('home-cabinet-teaser');
+    await expect(teaser.getByRole('heading', { name: 'Продовжити' })).toBeVisible();
+    await expect(teaser.getByRole('link', { name: 'Мої розрахунки' })).toHaveAttribute('href', '/me/calculations');
+  });
+});
+
+test.describe('13.22: Viber', () => {
+  test('посилання є лише при заповненому полі; клік шле viber_click', async ({ page, request }) => {
+    const s = await (await request.get('/api/v1/site-settings/')).json();
+    await page.goto('/');
+    const link = page.getByRole('contentinfo').getByTestId('viber-link');
+    await expect(link).toHaveCount(s.viber_url ? 1 : 0);
+    if (!s.viber_url) return;
+    await expect(link).toHaveAttribute('href', s.viber_url);
+    const metric = page.waitForRequest(r => r.url().includes('/metrics/') && (r.postData() ?? '').includes('viber_click'));
+    await link.click();
+    await metric;
+  });
+});
+
+test.describe('13.17: цифри та приклад розрахунку', () => {
+  test('приклад є лише з опублікованою моделлю, суми ті самі, що на її сторінці', async ({ page, request }) => {
+    const { results } = await (await request.get('/api/v1/landings/')).json();
+    await page.goto('/');
+    const example = page.getByTestId('home-calc-example');
+    await expect(example).toHaveCount(results.length ? 1 : 0);
+    await expect(page.getByTestId('home-numbers')).toContainText('Курс НБУ');
+    if (!results.length) return;
+    const total = await example.getByTestId('landing-total-usd').innerText();
+    const item = results.find((l: { is_home_example?: boolean }) => l.is_home_example) ?? results[0];
+    await page.goto(`/prigon/${item.slug}`);
+    await expect(page.getByTestId('landing-total-usd')).toHaveText(total);
+  });
+});
+
+test.describe('13.27: FAQ та умови біля форми', () => {
+  test('блоки є лише з даними з адмінки', async ({ page, request }) => {
+    const s = await (await request.get('/api/v1/site-settings/')).json();
+    const { faq } = await (await request.get('/api/v1/content/how-it-works/')).json();
+    await page.goto('/');
+    await expect(page.getByTestId('home-faq')).toHaveCount(faq.length ? 1 : 0);
+    const terms = page.getByTestId('home-lead-terms');
+    const filled = !!(s.lead_response_hours || s.lead_next_steps?.trim() || s.partner_service_note?.trim());
+    await expect(terms).toHaveCount(filled ? 1 : 0);
   });
 });

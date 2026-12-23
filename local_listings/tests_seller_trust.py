@@ -6,7 +6,16 @@ from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient, APITestCase
 
 from deals.models import Deal, Review
-from tests.factories import auth_client, make_dealer, make_local_listing, make_region_city, make_user
+from tests.base import CleanCacheTestCase
+from tests.factories import (
+    REQUIRED_SPECS,
+    auth_client,
+    catalog_ids,
+    make_dealer,
+    make_local_listing,
+    make_region_city,
+    make_user,
+)
 
 from .models import ListingPriceHistory, LocalListing
 
@@ -15,7 +24,7 @@ URL = '/api/v1/local/listings/'
 
 def payload(region, city, **kw):
     data = {
-        'make': 'Skoda', 'model': 'Fabia', 'year': 2015, 'mileage_km': 100000, 'price': '5000',
+        **REQUIRED_SPECS, **catalog_ids('Skoda', 'Fabia'), 'year': 2015, 'mileage_km': 100000, 'price': '5000',
         'currency': 'USD', 'fuel_type': 'petrol', 'transmission': 'manual', 'body_type': 'hatchback',
         'condition': 'used', 'region': region.pk, 'city': city.pk, 'description': 'Тест',
         'contact_phone': '+380501234567', 'agreed_to_rules': True, 'legal_confirmed': True,
@@ -138,8 +147,9 @@ class TestSellerBlockAndPage(APITestCase):
         self.assertEqual(len(big), len(small))
 
 
-class TestPriceHistory(APITestCase):
+class TestPriceHistory(CleanCacheTestCase, APITestCase):
     def setUp(self):
+        super().setUp()
         self.region, self.city = make_region_city()
         self.user = make_user()
         self.client = auth_client(self.user)
@@ -156,12 +166,6 @@ class TestPriceHistory(APITestCase):
         self.client.patch(url, {'mileage_km': 1}, format='json')
         rows = list(ListingPriceHistory.objects.filter(listing=listing).order_by('pk').values_list('price', 'currency'))
         self.assertEqual(rows, [(Decimal('5000.00'), 'USD'), (Decimal('4500.00'), 'USD'), (Decimal('4500.00'), 'EUR')])
-
-    def test_not_in_public_api(self):
-        self.client.post(URL, payload(self.region, self.city), format='json')
-        listing = LocalListing.objects.get()
-        data = APIClient().get(f'{URL}{listing.pk}/').json()
-        self.assertNotIn('price_history', data)
 
 
 class TestPrepaymentBanner(APITestCase):

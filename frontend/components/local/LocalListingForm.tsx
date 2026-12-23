@@ -1,6 +1,6 @@
 'use client';
 import { trackEvent } from '@/lib/analytics';
-import { useCallback, useId, useRef, useEffect, useState } from 'react';
+import { useCallback, useId, useRef, useEffect, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { localApi } from '@/api/local';
 import EmailNotVerified from '@/components/ui/EmailNotVerified';
@@ -9,14 +9,18 @@ import { useAuth } from '@/lib/auth-context';
 import PhoneVerifyTelegram from '@/components/PhoneVerifyTelegram';
 import { CityOption, LocalConfig, LocalListing } from '@/lib/types';
 import CityAutocomplete from './CityAutocomplete';
+import MakeModelSelect, { useMakes, type MakeModel } from './MakeModelSelect';
 import { ApiError, getErrorMessage } from '@/lib/errors';
 import { getAttribution } from '@/lib/attribution';
+import { hasAnalyticsConsent, openConsentSettings, subscribeConsent } from '@/lib/consent';
+import { clearListingDraft, saveListingDraft } from '@/lib/listing-draft';
 import ErrorState from '@/components/ui/ErrorState';
 import LoadingState from '@/components/ui/LoadingState';
 import PhotoUploadBlock, { type PhotoUploadHandle } from './PhotoUploadBlock';
 import UndoDelete from './UndoDelete';
-import { BODY_LABELS, CONDITION_LABELS, FUEL_LABELS, POSTING_AS_DEALER, TRANSMISSION_LABELS, moderationTermText, optionsOf } from '@/lib/labels';
+import { BODY_LABELS, COLOR_LABELS, CONDITION_LABELS, DRIVE_LABELS, FUEL_LABELS, POSTING_AS_DEALER, TRANSMISSION_LABELS, moderationTermText, optionsOf } from '@/lib/labels';
 import { checkPhotos, minPhotosError, photoHint } from './photo-limits';
+import { supportContact } from '@/lib/support-contact';
 import { useSiteConfig } from '@/lib/use-site-config';
 import { focusFirstInvalid } from '@/lib/form-errors';
 import Link from 'next/link';
@@ -26,7 +30,9 @@ export const SUBMIT_LABEL = 'Надіслати на модерацію';
 
 /** Поля з місцем для помилки у формі; решта ключів відповіді — у загальному блоці з назвою поля. */
 const FIELD_LABELS: Record<string, string> = {
-  make: 'Марка', model: 'Модель', year: 'Рік', mileage_km: 'Пробіг', engine_cc: "Об'єм двигуна",
+  make: 'Марка', model: 'Модель', make_id: 'Марка', model_id: 'Модель', year: 'Рік', mileage_km: 'Пробіг', engine_cc: "Об'єм двигуна",
+  imported_from_usa: 'Пригнано зі США', vin: 'VIN', auction_history_url: 'Історія торгів',
+  drive_type: 'Привід', color: 'Колір', customs_cleared: 'Розмитнений', accident: 'Після ДТП',
   fuel_type: 'Тип палива', transmission: 'КПП', body_type: 'Тип кузова', condition: 'Стан',
   price: 'Ціна', currency: 'Валюта', price_type: 'Тип ціни', region: 'Область', city: 'Місто',
   description: 'Опис', contact_phone: 'Телефон', agreed_to_rules: 'Правила',
@@ -34,8 +40,9 @@ const FIELD_LABELS: Record<string, string> = {
   images: 'Фото',
 };
 const INLINE_FIELDS = new Set([
-  'make', 'model', 'year', 'mileage_km', 'engine_cc', 'price', 'region', 'city',
+  'make_id', 'model_id', 'year', 'mileage_km', 'engine_cc', 'price', 'region', 'city',
   'description', 'contact_phone', 'agreed_to_rules', 'legal_confirmed',
+  'drive_type', 'color', 'customs_cleared', 'accident', 'vin', 'auction_history_url',
 ]);
 
 function joinMessages(v: unknown): string {
@@ -170,6 +177,9 @@ function CreateModePhotoPicker({ config, onChange }: { config: LocalConfig; onCh
   );
 }
 
+// Mirrors REMODERATED_STATUSES of the backend: an edit of such an ad sends it to moderation again.
+const REMODERATED_STATUSES = ['active', 'expired', 'hidden'];
+
 interface Props {
   initial?: Partial<LocalListing>;
   listingId?: number;
@@ -185,8 +195,11 @@ export default function LocalListingForm({ initial, listingId }: Props) {
   const [regionsError, setRegionsError] = useState<unknown>(null);
   const [config, setConfig] = useState<LocalConfig | null>(null);
 
-  const [make, setMake] = useState(initial?.make ?? '');
-  const [model, setModel] = useState(initial?.model ?? '');
+  const [car, setCar] = useState<MakeModel>({
+    make: initial?.make ?? '', makeId: String(initial?.make_id ?? ''),
+    model: initial?.model ?? '', modelId: String(initial?.model_id ?? ''),
+  });
+  const { makes, error: makesError, retry: retryMakes } = useMakes();
   const [year, setYear] = useState(String(initial?.year ?? ''));
   const [mileageKm, setMileageKm] = useState(String(initial?.mileage_km ?? ''));
   const [engineCc, setEngineCc] = useState(String(initial?.engine_cc ?? ''));
@@ -194,6 +207,11 @@ export default function LocalListingForm({ initial, listingId }: Props) {
   const [transmission, setTransmission] = useState(initial?.transmission ?? 'auto');
   const [bodyType, setBodyType] = useState(initial?.body_type ?? 'sedan');
   const [condition, setCondition] = useState(initial?.condition ?? 'used');
+  // 8.3: no default - the seller answers explicitly; an old listing may be saved without an answer.
+  const [driveType, setDriveType] = useState(initial?.drive_type ?? '');
+  const [color, setColor] = useState(initial?.color ?? '');
+  const [customsCleared, setCustomsCleared] = useState(String(initial?.customs_cleared ?? ''));
+  const [accident, setAccident] = useState(String(initial?.accident ?? ''));
   const [price, setPrice] = useState(String(initial?.price ?? ''));
   const [currency, setCurrency] = useState(initial?.currency ?? 'UAH');
   const [priceType, setPriceType] = useState(initial?.price_type ?? 'fixed');
@@ -216,7 +234,10 @@ export default function LocalListingForm({ initial, listingId }: Props) {
   const [legalConfirmed, setLegalConfirmed] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
-  const [vin, setVin] = useState('');
+  // 4.11: one VIN for the autofill above and for the field of the listing
+  const [vin, setVin] = useState(initial?.vin ?? '');
+  const [fromUsa, setFromUsa] = useState(initial?.imported_from_usa ?? false);
+  const [auctionUrl, setAuctionUrl] = useState(initial?.auction_history_url ?? '');
   const [vinLoading, setVinLoading] = useState(false);
   const [vinError, setVinError] = useState('');
 
@@ -229,6 +250,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const siteConfig = useSiteConfig();
   const moderationTerm = moderationTermText(siteConfig?.listing_moderation_hours);
+  const supportEmail = supportContact(siteConfig ?? null);
   const formRef = useRef<HTMLFormElement>(null);
   const photosRef = useRef<PhotoUploadHandle>(null);
   const [focusTick, setFocusTick] = useState(0);
@@ -242,6 +264,26 @@ export default function LocalListingForm({ initial, listingId }: Props) {
   const [createdListingId, setCreatedListingId] = useState<number | null>(listingId ?? null);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [photoError, setPhotoError] = useState('');
+
+  // 9.12: the unfinished new ad is kept in this browser. No photos, phone or confirmations: they are given again.
+  const draftUserId = !isEdit && createdListingId === null ? authUser?.id : undefined;
+  const mayKeepDraft = useSyncExternalStore(subscribeConsent, hasAnalyticsConsent, () => false);
+  const numberOrNone = (value: string) => (value ? Number(value) : undefined);
+  const answerOrNone = (value: string) => (value ? value === 'true' : undefined);
+  const draft = JSON.stringify({
+    make: car.make, make_id: numberOrNone(car.makeId), model: car.model, model_id: numberOrNone(car.modelId),
+    year: numberOrNone(year), mileage_km: numberOrNone(mileageKm), engine_cc: numberOrNone(engineCc),
+    fuel_type: fuelType, transmission, body_type: bodyType, condition,
+    drive_type: driveType, color,
+    customs_cleared: answerOrNone(customsCleared), accident: answerOrNone(accident),
+    price, currency, price_type: priceType,
+    region: numberOrNone(region), city: numberOrNone(city),
+    city_name: cityOption?.name, region_name: cityOption?.region_name,
+    description, vin, imported_from_usa: fromUsa, auction_history_url: auctionUrl,
+  });
+  useEffect(() => {
+    if (draftUserId) saveListingDraft(draftUserId, JSON.parse(draft));
+  }, [draftUserId, draft, mayKeepDraft]);
 
   const loadRegions = useCallback(() => {
     setRegionsError(null);
@@ -263,8 +305,11 @@ export default function LocalListingForm({ initial, listingId }: Props) {
     try {
       const data = await localApi.vinPrefill(vin);
       if (data.error) { setVinError(`Помилка VIN: ${data.error}`); return; }
-      if (data.make) setMake(data.make);
-      if (data.model) setModel(data.model);
+      // 8.1: only catalogue values are filled in; anything else the seller picks from the list
+      if (data.make_id) {
+        setCar({ make: '', makeId: String(data.make_id), model: '', modelId: String(data.model_id ?? '') });
+      }
+      if (!data.model_id) setVinError('Не вдалося визначити марку чи модель за VIN. Оберіть їх зі списку.');
       if (data.year) setYear(String(data.year));
       if (data.engine_cc) setEngineCc(String(data.engine_cc));
       if (data.fuel_type) setFuelType(data.fuel_type as typeof fuelType);
@@ -282,6 +327,13 @@ export default function LocalListingForm({ initial, listingId }: Props) {
       setFocusTick(t => t + 1);
       return;
     }
+    // 8.1: make and model only from the catalogue; an untouched old listing keeps its text.
+    const unchanged = isEdit && car.make === initial?.make && car.model === initial?.model;
+    if (!unchanged && (!car.makeId || !car.modelId)) {
+      setErrors(!car.makeId ? { make_id: 'Оберіть марку зі списку' } : { model_id: 'Оберіть модель зі списку' });
+      setFocusTick(t => t + 1);
+      return;
+    }
     // 8.4: нове оголошення без мінімуму фото не відправляється (на модерації його не схвалять).
     const photosMissing = !isEdit && config ? minPhotosError(config, pendingFiles.length) : null;
     if (photosMissing) {
@@ -292,12 +344,18 @@ export default function LocalListingForm({ initial, listingId }: Props) {
     setErrors({});
     setNotVerified(false);
     const payload: Record<string, unknown> = {
-      make, model, year: Number(year), mileage_km: Number(mileageKm),
+      ...(car.makeId && car.modelId ? { make_id: Number(car.makeId), model_id: Number(car.modelId) } : {}),
+      year: Number(year), mileage_km: Number(mileageKm),
       engine_cc: engineCc ? Number(engineCc) : null,
       fuel_type: fuelType, transmission, body_type: bodyType, condition,
       price, currency, price_type: priceType,
       region: Number(region), city: Number(city),
       description,
+      imported_from_usa: fromUsa, vin, auction_history_url: auctionUrl,
+      ...(driveType ? { drive_type: driveType } : {}),
+      ...(color ? { color } : {}),
+      ...(customsCleared ? { customs_cleared: customsCleared === 'true' } : {}),
+      ...(accident ? { accident: accident === 'true' } : {}),
     };
     // 10.23: телефон підставляє сервер (підтверджений номер) — поле лише для читання, у запит не йде
     if (!authUser?.phone_verified) payload.contact_phone = contactPhone;
@@ -317,6 +375,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
           ...(Object.keys(attribution).length ? { attribution } : {}),
         });
         setCreatedListingId(created.id);
+        if (authUser) clearListingDraft(authUser.id);
         trackEvent('listing_submit', { source: 'listing' });
         if (pendingFiles.length > 0) {
           try {
@@ -387,7 +446,8 @@ export default function LocalListingForm({ initial, listingId }: Props) {
 
   // Без списку областей форма не відправиться: показуємо помилку з повтором, а не порожній select.
   if (regionsError) return <ErrorState error={regionsError} onRetry={loadRegions} />;
-  if (!regionsLoaded || !config) return <LoadingState />;
+  if (makesError) return <ErrorState error={makesError} onRetry={retryMakes} />;
+  if (!regionsLoaded || !config || !makes) return <LoadingState />;
   // 4.10: нове оголошення — лише з підтвердженим телефоном (staff/адмін не блокуються, як і на сервері).
   if (!isEdit && (needPhone || (authUser && !authUser.phone_verified && !authUser.is_staff && !authUser.is_admin_role))) {
     return <PhoneVerifyTelegram onCheck={async () => { await refreshUser(); setNeedPhone(false); }} />;
@@ -397,6 +457,20 @@ export default function LocalListingForm({ initial, listingId }: Props) {
       <div role="status" className="bg-muted border border-border rounded-2xl p-8 text-center">
         <p className="text-foreground">
           Подача оголошень поки доступна лише за запрошенням. Напишіть нам — ми додамо ваше оголошення.
+        </p>
+      </div>
+    );
+  }
+
+  if (!isEdit && makes.length === 0) {
+    return (
+      <div role="status" data-testid="catalog-empty" className="bg-muted border border-border rounded-2xl p-8 text-center">
+        <p className="text-foreground">
+          Подати оголошення зараз не можна: довідник марок і моделей ще не заповнений. Напишіть нам
+          {supportEmail && (
+            <> на <a href={`mailto:${supportEmail}`} className="text-link underline">{supportEmail}</a></>
+          )}
+          {' '}— ми додамо вашу марку.
         </p>
       </div>
     );
@@ -430,6 +504,20 @@ export default function LocalListingForm({ initial, listingId }: Props) {
         </div>
       )}
 
+      {config.sale_notice && (
+        <p data-testid="sale-notice" className="rounded-lg border border-warning bg-warning/15 px-4 py-3 text-sm text-foreground whitespace-pre-line">
+          {config.sale_notice}
+        </p>
+      )}
+
+      {!isEdit && !mayKeepDraft && (
+        <p data-testid="draft-consent-note" className="text-sm text-muted-foreground">
+          Чернетка не зберігається: якщо закрити сторінку, заповнене зникне. Щоб зберігати її в цьому браузері,
+          оберіть «Прийняти всі» в{' '}
+          <button type="button" onClick={openConsentSettings} className="text-link underline">налаштуваннях cookie</button>.
+        </p>
+      )}
+
       {notVerified && <EmailNotVerified />}
 
       {errors._general && (
@@ -439,16 +527,14 @@ export default function LocalListingForm({ initial, listingId }: Props) {
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div>
-          <label htmlFor={fid('make')} className={labelCls}>Марка *</label>
-          <input id={fid('make')} aria-invalid={!!errors.make} aria-describedby={errors.make ? fid('err-make') : undefined} className={inputCls} value={make} onChange={e => setMake(e.target.value)} required placeholder="Toyota" />
-          {errors.make && <p id={fid('err-make')} role="alert" className={errCls}>{errors.make}</p>}
-        </div>
-        <div>
-          <label htmlFor={fid('model')} className={labelCls}>Модель *</label>
-          <input id={fid('model')} aria-invalid={!!errors.model} aria-describedby={errors.model ? fid('err-model') : undefined} className={inputCls} value={model} onChange={e => setModel(e.target.value)} required placeholder="Camry" />
-          {errors.model && <p id={fid('err-model')} role="alert" className={errCls}>{errors.model}</p>}
-        </div>
+        <MakeModelSelect
+          value={car}
+          onChange={setCar}
+          makes={makes}
+          required
+          labelClassName={labelCls}
+          errors={{ make: errors.make_id, model: errors.model_id }}
+        />
         <div>
           <label htmlFor={fid('year')} className={labelCls}>Рік *</label>
           <input id={fid('year')} aria-invalid={!!errors.year} aria-describedby={errors.year ? fid('err-year') : undefined} className={inputCls} type="number" value={year} onChange={e => setYear(e.target.value)} required placeholder="2020" min={1900} max={new Date().getFullYear() + 1} />
@@ -456,7 +542,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
         </div>
         <div>
           <label htmlFor={fid('mileage_km')} className={labelCls}>Пробіг, км *</label>
-          <input id={fid('mileage_km')} aria-invalid={!!errors.mileage_km} aria-describedby={errors.mileage_km ? fid('err-mileage_km') : undefined} className={inputCls} type="number" value={mileageKm} onChange={e => setMileageKm(e.target.value)} required placeholder="50000" min={0} />
+          <input id={fid('mileage_km')} aria-invalid={!!errors.mileage_km} aria-describedby={errors.mileage_km ? fid('err-mileage_km') : undefined} className={inputCls} type="number" value={mileageKm} onChange={e => setMileageKm(e.target.value)} required placeholder="50000" min={0} max={config.mileage_max} />
           {errors.mileage_km && <p id={fid('err-mileage_km')} role="alert" className={errCls}>{errors.mileage_km}</p>}
         </div>
         <div>
@@ -488,7 +574,64 @@ export default function LocalListingForm({ initial, listingId }: Props) {
             {optionsOf(CONDITION_LABELS).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </div>
+        {([
+          ['drive_type', 'Привід', driveType, setDriveType, DRIVE_LABELS],
+          ['color', 'Колір', color, setColor, COLOR_LABELS],
+        ] as const).map(([name, label, value, set, dict]) => (
+          <div key={name}>
+            <label htmlFor={fid(name)} className={labelCls}>{label}{isEdit ? '' : ' *'}</label>
+            <select id={fid(name)} className={inputCls} value={value} onChange={e => set(e.target.value)} required={!isEdit}
+              aria-invalid={!!errors[name]} aria-describedby={errors[name] ? fid(`err-${name}`) : undefined}>
+              <option value="">Оберіть зі списку</option>
+              {optionsOf(dict).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+            {errors[name] && <p id={fid(`err-${name}`)} role="alert" className={errCls}>{errors[name]}</p>}
+          </div>
+        ))}
+        {([
+          ['customs_cleared', 'Розмитнений', customsCleared, setCustomsCleared],
+          ['accident', 'Після ДТП', accident, setAccident],
+        ] as const).map(([name, label, value, set]) => (
+          <fieldset key={name}>
+            <legend className={labelCls}>{label}{isEdit ? '' : ' *'}</legend>
+            <div className="flex gap-4">
+              {[['true', 'Так'], ['false', 'Ні']].map(([option, text]) => (
+                <label key={option} className="flex min-h-11 items-center gap-2 text-sm cursor-pointer">
+                  <input type="radio" name={fid(name)} value={option} checked={value === option}
+                    onChange={() => set(option)} required={!isEdit} /> {text}
+                </label>
+              ))}
+            </div>
+            {errors[name] && <p role="alert" className={errCls}>{errors[name]}</p>}
+          </fieldset>
+        ))}
       </div>
+
+      <fieldset className="space-y-3">
+        <legend className={labelCls}>Авто зі США</legend>
+        <label className="flex min-h-11 items-center gap-3 text-sm cursor-pointer">
+          <input type="checkbox" className="h-4 w-4 rounded border-input" checked={fromUsa}
+            onChange={e => setFromUsa(e.target.checked)} />
+          Пригнано зі США
+        </label>
+        <div>
+          <label htmlFor={fid('vin')} className={labelCls}>VIN-код авто{fromUsa ? ' *' : ''}</label>
+          <input id={fid('vin')} className={inputCls + ' font-mono uppercase'} value={vin} maxLength={17} required={fromUsa}
+            onChange={e => setVin(e.target.value.toUpperCase())}
+            aria-invalid={!!errors.vin} aria-describedby={errors.vin ? fid('err-vin') : undefined} />
+          {errors.vin && <p id={fid('err-vin')} role="alert" className={errCls}>{errors.vin}</p>}
+        </div>
+        <div>
+          <label htmlFor={fid('auction_history_url')} className={labelCls}>Посилання на історію торгів</label>
+          <input id={fid('auction_history_url')} className={inputCls} type="url" inputMode="url" placeholder="https://"
+            value={auctionUrl} maxLength={500} onChange={e => setAuctionUrl(e.target.value)}
+            aria-invalid={!!errors.auction_history_url}
+            aria-describedby={errors.auction_history_url ? fid('err-auction_history_url') : undefined} />
+          {errors.auction_history_url && (
+            <p id={fid('err-auction_history_url')} role="alert" className={errCls}>{errors.auction_history_url}</p>
+          )}
+        </div>
+      </fieldset>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="sm:col-span-2">
@@ -545,6 +688,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
             listingId={createdListingId}
             config={config}
             initial={(initial as LocalListing | undefined)?.images ?? []}
+            remoderates={REMODERATED_STATUSES.includes(initial?.status ?? '')}
           />
         ) : (
           <CreateModePhotoPicker config={config} onChange={setPendingFiles} />

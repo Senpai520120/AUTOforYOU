@@ -26,17 +26,19 @@ export interface AuthConfig {
 }
 
 /** config === null — ще вантажиться; error — конфіг не отримано. */
-export function useAuthConfig(): { config: AuthConfig | null; error: boolean } {
+export function useAuthConfig(): { config: AuthConfig | null; error: boolean; retry: () => void } {
   const [config, setConfig] = useState<AuthConfig | null>(null);
   const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let alive = true;
     apiGet<AuthConfig>('/api/v1/auth/config/')
       .then((c) => { if (alive) setConfig(c); })
       .catch(() => { if (alive) setError(true); });
     return () => { alive = false; };
-  }, []);
-  return { config, error };
+  }, [attempt]);
+  const retry = useCallback(() => { setError(false); setAttempt((n) => n + 1); }, []);
+  return { config, error, retry };
 }
 
 /**

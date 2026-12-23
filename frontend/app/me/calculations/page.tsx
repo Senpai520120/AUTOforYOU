@@ -7,6 +7,8 @@ import LoadingState from '@/components/ui/LoadingState';
 import ErrorState from '@/components/ui/ErrorState';
 import EmptyState from '@/components/ui/EmptyState';
 import Link from 'next/link';
+import ShareLink from '@/components/calculator/ShareLink';
+import RepairEstimate from '@/components/calculator/RepairEstimate';
 import { formatDateTime, formatUah, formatUsd } from '@/lib/format';
 
 export default function MyCalculationsPage() {
@@ -55,6 +57,10 @@ export default function MyCalculationsPage() {
                 <span>Аукціон: {formatUsd(c.breakdown.auction_price_usd)}</span>
                 <span>Фрахт: {formatUsd(c.breakdown.ocean_freight_usd)}</span>
                 <span>Мито+ПДВ: {formatUah(c.breakdown.customs_total_uah)}</span>
+              </div>
+              <RepairEstimate repair={c.breakdown.repair} />
+              <div className="mt-3">
+                <ShareLink calculationId={c.id} initialShareToken={c.share_token} />
               </div>
             </div>
           ))}

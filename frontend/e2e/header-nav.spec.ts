@@ -1,49 +1,50 @@
 /**
- * E2E: desktop header navigation of round icon buttons. The section name slides out of the circle
- * on hover and on keyboard focus; the current section keeps it open (docs/design/UNSLOP_REDESIGN.md).
+ * E2E: header navigation (13.12). Every section has a visible text label, and the row neither wraps
+ * nor overflows at common desktop widths, signed in or out.
  */
-import { test, expect } from './fixtures';
-import type { Locator } from '@playwright/test';
+import { test, expect, storageStatePath } from './fixtures';
+import type { Page } from '@playwright/test';
 
-/** Rendered width of the label column: ~0 while collapsed, the text width when open. */
-const labelWidth = (link: Locator) =>
-  link.getByTestId('icon-nav-label').evaluate(el => el.getBoundingClientRect().width);
+async function expectLabelledOneRow(page: Page) {
+  const nav = page.getByRole('navigation', { name: 'Розділи сайту' });
+  await expect(nav.getByRole('link', { name: 'Авто під пригон' })).toBeVisible();
+  for (const link of await nav.getByRole('link').all()) {
+    if (!(await link.isVisible())) continue;
+    expect((await link.innerText()).trim()).not.toBe('');
+    // One line of text: a wrapped label would make the link taller.
+    expect((await link.boundingBox())!.height).toBeLessThan(50);
+  }
+  const row = page.getByRole('banner').getByTestId('header-row');
+  expect((await row.boundingBox())!.height).toBeLessThan(80);
+  expect(await row.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+}
 
-test.describe('Навігація в шапці', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto('/');
+const VISITORS = [
+  { who: 'гість', storageState: { cookies: [] as [], origins: [] as [] } },
+  { who: 'покупець', storageState: storageStatePath('buyer') },
+];
+
+for (const { who, storageState } of VISITORS) {
+  test.describe(`Навігація в шапці: ${who}`, () => {
+    test.use({ storageState });
+
+    for (const width of [1024, 1280, 1440]) {
+      test(`${width} px: підписи видно, один рядок без переповнення`, async ({ page, header }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await page.goto('/ua'); // carries the header button too: the widest row
+        if (who === 'покупець') await expect(header.accountButton).toBeVisible();
+        else await expect(header.root.getByRole('link', { name: 'Реєстрація' })).toBeVisible();
+        await expectLabelledOneRow(page);
+        // What does not fit at 1024 px moves into «Ще» with its text.
+        const nav = page.getByRole('navigation', { name: 'Розділи сайту' });
+        await expect(nav.getByRole('link', { name: 'Калькулятор' })).toBeVisible({ visible: width >= 1280 });
+        await expect(async () => {
+          await nav.getByRole('button', { name: 'Ще' }).click();
+          await expect(page.getByRole('menu')).toBeVisible({ timeout: 500 });
+        }).toPass();
+        await expect(page.getByRole('menuitem', { name: 'Калькулятор' })).toBeVisible({ visible: width < 1280 });
+      });
+    }
   });
-
-  test('підпис виїжджає з кружка при наведенні миші', async ({ page }) => {
-    const link = page.getByRole('navigation', { name: 'Розділи сайту' }).getByRole('link', { name: 'Каталог Україна' });
-    // The label is the accessible name even while it is collapsed.
-    await expect(link).toBeVisible();
-    await expect.poll(() => labelWidth(link)).toBeLessThan(2);
-
-    await link.hover();
-    await expect.poll(() => labelWidth(link)).toBeGreaterThan(40);
-
-    await page.mouse.move(0, 400);
-    await expect.poll(() => labelWidth(link)).toBeLessThan(2);
-  });
-
-  test('підпис виїжджає при фокусі з клавіатури', async ({ page }) => {
-    const nav = page.getByRole('navigation', { name: 'Розділи сайту' });
-    const first = nav.getByRole('link').first();
-    await expect.poll(() => labelWidth(first)).toBeLessThan(2);
-
-    // Logo first, then Tab: the first section link gets keyboard focus (:focus-visible).
-    await page.getByRole('banner').getByRole('link').first().focus();
-    await page.keyboard.press('Tab');
-    await expect(first).toBeFocused();
-    await expect.poll(() => labelWidth(first)).toBeGreaterThan(40);
-  });
-
-  test('поточний розділ показує підпис без наведення', async ({ page }) => {
-    await page.goto('/ua');
-    const link = page.getByRole('navigation', { name: 'Розділи сайту' }).getByRole('link', { name: 'Каталог Україна' });
-    await expect(link).toHaveAttribute('aria-current', 'page');
-    await expect.poll(() => labelWidth(link)).toBeGreaterThan(40);
-  });
-});
+}

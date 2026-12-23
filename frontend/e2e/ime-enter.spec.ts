@@ -19,6 +19,7 @@ async function openChat(page: Page) {
       : {
         id: 1, subject_title: 'Skoda', subject_url: '/ua', participants: [], messages: [], has_earlier: false,
         created_at: '2026-01-01T00:00:00Z', last_message_at: '2026-01-01T00:00:00Z',
+        block: { can_block: false, blocked_by_me: false },
       },
   }));
   await page.goto('/me/messages?conv=1');

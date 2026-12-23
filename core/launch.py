@@ -15,6 +15,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from django.conf import settings
+from django.http.request import validate_host
 from django.utils import timezone
 
 from core.c2c import c2c_enabled, c2c_public_posting_enabled, payments_enabled
@@ -151,6 +152,24 @@ def check_required_vars() -> list:
                 findings.append(Finding(ERROR, f'{name}: заглушка або слабке значення - {hint} ({group})'))
             else:
                 findings.append(Finding(ERROR, f'{name}: не задано - {hint} ({group})'))
+    return findings
+
+
+def check_ssr_access() -> list:
+    """Next renders pages by calling Django at http://backend:8000 (INTERNAL_API_URL, docker-compose.yml).
+
+    Such a call has Host `backend` and no X-Forwarded-Proto: it gets 400 without the host in ALLOWED_HOSTS
+    and 301 to https://backend:8000 with a redirect in Django. Either way pages are rendered without data.
+    """
+    findings = []
+    if not settings.DEBUG and not validate_host('backend', settings.ALLOWED_HOSTS):
+        findings.append(Finding(ERROR, 'ALLOWED_HOSTS: немає backend - серверний рендер Next отримає 400, '
+                                       'сторінки будуть без даних; додайте backend до списку'))
+    # With TLS_MODE set Django redirects only when SECURE_SSL_REDIRECT is given explicitly.
+    mode = os.environ.get('TLS_MODE', '').strip().lower()
+    if mode and settings.SECURE_SSL_REDIRECT:
+        findings.append(Finding(ERROR, f'SECURE_SSL_REDIRECT=true при TLS_MODE={mode}: серверний рендер Next '
+                                       'отримає 301 на https://backend:8000; приберіть SECURE_SSL_REDIRECT з .env'))
     return findings
 
 
@@ -327,6 +346,11 @@ def check_site_settings() -> list:
         findings.append(Finding(ERROR, 'назва партнера не заповнена: чекбокс згоди на передачу контактів неактивний, замість форми заявки відвідувач бачить запасний контакт'))
     else:
         findings.append(Finding(OK, 'Назва партнера задана'))
+    if obj.deletion_outruns_email_undo:
+        findings.append(Finding(ERROR, f'Налаштування сайту: період скасування видалення акаунта '
+                                       f'({obj.account_deletion_grace_days} дн.) коротший за EMAIL_CHANGE_UNDO_DAYS '
+                                       f'({settings.EMAIL_CHANGE_UNDO_DAYS} дн.): акаунт можуть стерти раніше, ніж '
+                                       'попередня адреса його поверне. Збільште період в адмінці'))
     if not (obj.legal_docs_version or '').strip():
         findings.append(Finding(ERROR, 'версія юридичних документів не задана (Налаштування сайту -> Версія документів)'))
     else:
@@ -398,7 +422,7 @@ def check_tariffs() -> list:
             level, 'Тарифи не підтверджені власником/брокером, розрахунок лишається орієнтовним: ' + '; '.join(unconfirmed)))
     else:
         findings.append(Finding(OK, 'Усі активні тарифи підтверджені'))
-    from payments.services import unconfirmed_tariffs
+    from payments.services import overlapping_tariffs, unconfirmed_tariffs
 
     promo = unconfirmed_tariffs()
     if promo:
@@ -407,6 +431,10 @@ def check_tariffs() -> list:
             level, 'Тарифи просування без «Підтвердити ціни» (адмінка «Тарифи просування»): ' + ', '.join(promo)))
     else:
         findings.append(Finding(OK, 'Тарифи просування: ціни підтверджені'))
+    if overlapping := overlapping_tariffs():
+        level = ERROR if payments_enabled() else WARNING
+        findings.append(Finding(level, 'Тарифи просування з перетином періодів (покупець бачить дві ціни однієї '
+                                       'послуги; закрийте один датою «по» або вимкніть): ' + '; '.join(overlapping)))
     return findings
 
 
@@ -521,7 +549,7 @@ def run_checks(wave: int = 1, seed_threshold: int | None = None) -> list:
         raise ValueError('режим 2 - задача 7.7b')
     findings = []
     for check in (
-        check_required_vars, check_flags, check_captcha, check_phone_log_salt, check_internal_ssr_key, check_integrations,
+        check_required_vars, check_ssr_access, check_flags, check_captcha, check_phone_log_salt, check_internal_ssr_key, check_integrations,
         check_carvertical_url, check_site_settings, check_tariffs, check_roles, check_lead_notifications, check_photo_mode,
         check_backup_mark, check_metrics_and_tasks, check_landing_content,
     ):

@@ -2,6 +2,7 @@
 import json
 import shutil
 import tempfile
+import uuid
 from datetime import timedelta
 from unittest import mock
 
@@ -21,26 +22,35 @@ from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken
 from deals.models import Deal, Review
 from deals.services import confirm_deal, propose_deal
 from favorites.models import Favorite
+from feedback.models import ContactMessage
 from leads.models import Lead
 from leads.services import create_lead
 from local_listings.models import LocalListing, LocalListingImage
-from messaging.models import Message
+from messaging.models import ContactBlock, Message
 from messaging.services import get_or_create_conversation, send_message_to_conversation
 from notifications.models import EmailUnsubscribe, Notification
 from payments.models import Payment
 from pricing.models import Calculation
 from reports.models import Report
-from saved_searches.models import SavedSearch
+from saved_searches.models import LotAlert, SavedSearch
 from shipments.models import Shipment
 from site_settings.models import SiteSettings
 from telegram_bot.models import TelegramLinkToken
 from tests.base import CleanCacheTestCase
-from tests.factories import TEST_PASSWORD, make_local_listing, make_staff, make_user
+from tests.factories import TEST_PASSWORD, make_listing, make_local_listing, make_staff, make_user, make_vehicle
 from tests.test_uploads import image_bytes
 
 from .display import DELETED_NAME, public_display_name
 from .jwt import VersionedRefreshToken
-from .models import ConsentRecord, DealerApplication, OidcIdentity, TrustedShop
+from .models import (
+    ConsentRecord,
+    DealerApplication,
+    EmailChangeRequest,
+    EmailChangeUndo,
+    OidcIdentity,
+    TrustedShop,
+    UserSession,
+)
 from .services import anonymize_user, schedule_account_deletion
 from .tasks import anonymize_due_accounts
 
@@ -233,10 +243,12 @@ class AccountDeletionRequestTests(AccountTestCase):
 
 # Links to the user that `anonymize_user` removes or unlinks.
 CLEARED_ON_DELETION = {
-    'favorites.Favorite.user', 'leads.Lead.user', 'notifications.EmailUnsubscribe.user',
+    'favorites.Favorite.user', 'feedback.ContactMessage.user', 'leads.Lead.user', 'notifications.EmailUnsubscribe.user',
     'notifications.Notification.user', 'pricing.Calculation.user', 'saved_searches.SavedSearch.user',
+    'saved_searches.LotAlert.user', 'messaging.ContactBlock.blocker', 'messaging.ContactBlock.blocked',
     'shipments.Shipment.watchers', 'telegram_bot.TelegramLinkToken.user', 'users.ConsentRecord.user',
     'users.DealerApplication.user', 'users.OidcIdentity.user', 'users.TrustedShop.owner',
+    'users.EmailChangeRequest.user', 'users.EmailChangeUndo.user', 'users.UserSession.user',
 }
 # Links that stay on purpose, with the reason. The account row they lead to holds no personal data any more.
 _OTHER_SIDE = 'the other side keeps its history and sees DELETED_NAME'
@@ -249,12 +261,14 @@ KEPT_ON_DELETION = {
     'deals.Deal.seller': _OTHER_SIDE,
     'deals.Review.author': _OTHER_SIDE,
     'deals.Review.target': _OTHER_SIDE,
+    'integrations.LotSource.seller': 'source setting; a disabled account publishes nothing (integrations/lot_collect.py)',
     'leads.Lead.assigned_to': _STAFF_LOG,
     'leads.LeadExportLog.user': _STAFF_LOG,
     'leads.LeadPartnerStatusChange.changed_by': _STAFF_LOG,
     'leads.LeadStatusChange.changed_by': _STAFF_LOG,
     'listings.Listing.seller': 'import catalogue lot, business data',
     'local_listings.ContactView.user': 'no contacts inside, cleanup_contact_views removes it by age',
+    'services.ProContactView.user': 'no contacts inside, cleanup_pro_contact_views removes it by age',
     'local_listings.LocalListing.moderated_by': _STAFF_LOG,
     'local_listings.LocalListing.owner': 'archived without phone, text and photos; moderation reasons stay',
     'messaging.Conversation.initiator': _OTHER_SIDE,
@@ -263,6 +277,9 @@ KEPT_ON_DELETION = {
     'payments.Payment.user': 'accounting; the raw LiqPay answer stays as proof of payment (1.8)',
     'reports.Report.reported_user': 'moderation history',
     'reports.Report.reporter': 'moderation history',
+    'services.ProProfile.user': 'scrubbed by anonymize_services_data; requests of clients point to it',
+    'services.ProProfile.verified_by': _STAFF_LOG,
+    'services.ServiceRequest.author': _OTHER_SIDE,
     'token_blacklist.OutstandingToken.user': 'revoked sessions, flushexpiredtokens removes them',
     'users.DealerApplication.reviewed_by': _STAFF_LOG,
     'users.UserBlock.blocked_by': _STAFF_LOG,
@@ -299,7 +316,11 @@ class AnonymizeTests(AccountTestCase):
 
         TrustedShop.objects.create(owner=self.user, name='СТО')
         SavedSearch.objects.create(user=self.user, name='Пошук', filters={})
+        LotAlert.objects.create(
+            user=self.user, listing=make_listing(make_vehicle(), self.other), batch=uuid.uuid4())
         Favorite.objects.create(user=self.user, local_listing=make_local_listing(self.other))
+        ContactBlock.objects.create(blocker=self.user, blocked=self.other)
+        ContactBlock.objects.create(blocker=self.other, blocked=self.user)
         Notification.objects.create(user=self.user, type='new_message', title='Привіт')
         EmailUnsubscribe.objects.create(user=self.user, kind='listing_expiring')
         TelegramLinkToken.issue(user=self.user, expires_at=timezone.now() + timedelta(hours=1))
@@ -311,6 +332,12 @@ class AnonymizeTests(AccountTestCase):
         self.shipment.watchers.add(self.user)
         ConsentRecord.objects.create(user=self.user, document='terms', method='register')
         OidcIdentity.objects.create(user=self.user, sub='keycloak-sub-1')
+        ContactMessage.objects.create(
+            user=self.user, reply_to='gone@test.com', topic='other', text='Моє звернення', consent_at=timezone.now())
+        EmailChangeRequest.objects.create(
+            user=self.user, new_email='next@test.com', confirm_hash='c', cancel_hash='d', binding='b')
+        UserSession.objects.create(user=self.user, sid='s1', device='Chrome, Windows')
+        EmailChangeUndo.objects.create(user=self.user, old_email='previous@test.com', token_hash='u1')
         self.lead = create_lead(user=self.user, data={
             'name': 'Марія', 'phone': '0671234567', 'email': 'gone@test.com', 'contact_method': 'telegram',
             'contact_handle': '@maria', 'comment': 'Мій номер 0671234567', 'source': 'landing',
@@ -546,8 +573,9 @@ class AnonymizeTests(AccountTestCase):
 class DataExportTests(AccountTestCase):
     SECTIONS = {
         'profile', 'consents', 'trusted_shops', 'dealer_applications', 'calculations', 'watched_shipments',
-        'leads', 'local_listings', 'imported_listings', 'favorites', 'saved_searches', 'notifications',
+        'leads', 'local_listings', 'imported_listings', 'favorites', 'saved_searches', 'lot_alerts', 'notifications',
         'email_unsubscribes', 'conversations', 'deals', 'reviews_written', 'reviews_received', 'reports_filed', 'payments',
+        'contact_messages',
     }
 
     def setUp(self):

@@ -194,6 +194,12 @@ fi
 if [ "$failed" -eq 0 ]; then
     date '+%Y-%m-%d %H:%M:%S' > "$work/.last_success"
     mv "$work/.last_success" "$BACKUP_DIR/.last_success"
+    # Copy for the watchdog (9.34): celery_worker reads this volume, never the dumps themselves.
+    status_dir="${BACKUP_STATUS_DIR:-/backup_status}"
+    if [ -d "$status_dir" ]; then
+        { cp -p "$BACKUP_DIR/.last_success" "$status_dir/last_success" && chmod 644 "$status_dir/last_success"; } \
+            || err "метка для сторожа не записана в $status_dir"
+    fi
     log "готово"
     # Сигнал сервису-сторожу (9.55): нет пинга в срок - приходит оповещение. Сбой пинга бэкап не портит.
     if [ -n "${BACKUP_HEARTBEAT_URL:-}" ]; then

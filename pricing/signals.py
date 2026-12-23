@@ -13,8 +13,10 @@ from .models import (
     ExchangeRate,
     OceanFreightRate,
     PensionFundBracket,
+    RepairCostRange,
     UaDeliveryRate,
     UsLandRoute,
+    UsStateRegion,
 )
 
 
@@ -76,3 +78,13 @@ def _inv_ua_delivery(sender, **kwargs):
 @receiver([post_save, post_delete], sender=BrokerServiceFee)
 def _inv_broker_fees(sender, **kwargs):
     invalidate('broker_fees')
+
+
+@receiver([post_save, post_delete], sender=UsStateRegion)
+def _inv_us_states(sender, **kwargs):
+    invalidate('us_states')
+
+
+@receiver([post_save, post_delete], sender=RepairCostRange)
+def _inv_repair(sender, **kwargs):
+    invalidate('repair')

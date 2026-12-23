@@ -1,0 +1,16 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<p>Лоти, на які є посилання (обране, листування, заявки, платежі), не видаляються, а приховуються з сайту.
+Фото та вміст файлу видаляються, джерело вимикається. Дію не можна скасувати.</p>
+<ul>
+  {% for source in sources %}<li>{{ source }}: лотів {{ source.lots }}</li>{% endfor %}
+</ul>
+<form method="post">
+  {% csrf_token %}
+  {% for source in sources %}<input type="hidden" name="{{ action_checkbox_name }}" value="{{ source.pk }}">{% endfor %}
+  <input type="hidden" name="action" value="delete_all_lots">
+  <input type="hidden" name="confirm" value="yes">
+  <div class="submit-row"><input type="submit" value="Так, видалити"></div>
+</form>
+{% endblock %}

@@ -4,15 +4,18 @@ Formulas live in `pricing.calculator` (pure). Here: snapshot -> calculation -> f
 rates. Nothing is written to the database.
 """
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
+from django.conf import settings
 from django.core.signing import Signer
 from django.utils.crypto import constant_time_compare
 
 from .calculator import (
     LandedCostBreakdown,
     LandedCostInputs,
+    MissingRate,
+    RateCatalog,
     RateSnapshot,
     SelectedRates,
     broker_services_for,
@@ -21,6 +24,8 @@ from .calculator import (
     calculate_landed_cost,
     fees_freshness,
     rate_snapshot_to_dict,
+    repair_estimate,
+    select_rates,
     selection_is_demo,
     ua_delivery_cost,
 )
@@ -56,6 +61,7 @@ def run_calculation(selected: SelectedRates, params: dict, calc_date: date) -> C
     )
     rates.ua_delivery_cost_usd = ua_delivery_cost(selected.ua_delivery)
     rates.broker_services = broker_services_for(selected.broker_fees, price)
+    rates.repair = repair_estimate(selected.repair, params.get('repair_min_usd'), params.get('repair_max_usd'))
     inputs = LandedCostInputs(
         auction_price_usd=price,
         engine_cc=params['engine_cc'],
@@ -82,6 +88,46 @@ def run_calculation(selected: SelectedRates, params: dict, calc_date: date) -> C
     )
 
 
+def build_price_table(catalog: RateCatalog, inputs: dict, engines: list[int], years: list[int],
+                      calc_date: date) -> dict | None:
+    """Totals «engine x model year» for the given inputs, each cell through the same pipeline as a calculation.
+
+    A cell without rates is None; a table without a single figure is None.
+    """
+    rows, rates_dates, is_demo = [], set(), False
+    for engine_cc in engines:
+        totals = []
+        for year in years:
+            result = _calculate_or_none(catalog, {**inputs, 'engine_cc': engine_cc, 'vehicle_year': year}, calc_date)
+            totals.append(str(result.breakdown.total_usd_full) if result else None)
+            if result:
+                is_demo = is_demo or result.is_demo
+                rates_dates.add(result.rates_updated_on)
+        rows.append({'engine_cc': engine_cc, 'totals_usd': totals})
+    if not rates_dates:
+        return None
+    return {
+        'is_estimate': True,
+        'is_demo': is_demo,
+        'currency': 'USD',
+        'rates_date': calc_date.isoformat(),
+        'rates_valid_from': max(filter(None, rates_dates), default=None),
+        'auction_price_usd': str(inputs['auction_price_usd']),
+        'years': years,
+        'rows': rows,
+    }
+
+
+def _calculate_or_none(catalog: RateCatalog, params: dict, calc_date: date) -> CalculationResult | None:
+    selected = select_rates(catalog, params, calc_date)
+    if selected.missing:
+        return None
+    try:
+        return run_calculation(selected, params, calc_date)
+    except MissingRate:
+        return None
+
+
 _calculation_signer = Signer(salt='pricing.calculation')
 
 
@@ -97,6 +143,16 @@ def may_use_calculation(calculation, user, token: str) -> bool:
     return constant_time_compare(calculation_token(calculation), token)
 
 
+def guest_link_expires_at(calculation) -> datetime | None:
+    """A link to a guest's calculation lives as long as the calculation itself would (None for a user's one).
+
+    Purge alone is not enough: it keeps a calculation that a lead refers to.
+    """
+    if calculation.user_id is not None:
+        return None
+    return calculation.created_at + timedelta(days=settings.ANON_CALCULATION_TTL_DAYS)
+
+
 def _applied_ids(selected: SelectedRates) -> dict:
     return {
         'auction_fee_tier_id': selected.tier.pk,
@@ -110,4 +166,5 @@ def _applied_ids(selected: SelectedRates) -> dict:
         'customs_calc_rule_id': selected.rule.pk,
         'ua_delivery_rate_id': selected.ua_delivery.pk if selected.ua_delivery else None,
         'broker_service_fee_ids': [f.pk for f in selected.broker_fees],
+        'repair_cost_range_id': selected.repair.pk if selected.repair else None,
     }

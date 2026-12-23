@@ -32,6 +32,9 @@ class Conversation(models.Model):
         settings.AUTH_USER_MODEL,
         related_name='conversations',
     )
+    # Between two private people (a private ad), not with the company about an imported lot. Stored because a
+    # deleted ad or lot leaves both links empty. False also covers older dialogs where it can no longer be told.
+    is_private = models.BooleanField(default=False, editable=False)
     last_message_at = models.DateTimeField(default=timezone.now, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -47,6 +50,11 @@ class Conversation(models.Model):
                 name='unique_initiator_imported_listing',
             ),
         ]
+
+    def save(self, *args, **kwargs):
+        if self._state.adding and self.local_listing_id:
+            self.is_private = True
+        super().save(*args, **kwargs)
 
     def __str__(self):
         subject = self.local_listing or self.imported_listing
@@ -74,3 +82,24 @@ class Message(models.Model):
 
     def __str__(self):
         return f'Message #{self.pk} by {self.sender_id} in conv #{self.conversation_id}'
+
+
+class ContactBlock(models.Model):
+    """9.14: `blocker` takes no messages or new offers from `blocked`. One row per pair and direction.
+
+    A personal choice, unlike users.UserBlock, which is a ban by an admin.
+    """
+    blocker = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='contact_blocks_made')
+    blocked = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='contact_blocks_received')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['blocker', 'blocked'], name='contactblock_uniq'),
+            models.CheckConstraint(condition=~models.Q(blocker=models.F('blocked')), name='contactblock_not_self'),
+        ]
+
+    def __str__(self):
+        return f'{self.blocker_id} blocked {self.blocked_id}'

@@ -79,6 +79,10 @@ export default function TrustedShopsPage() {
         </button>
       </div>
 
+      <p className="mb-4 text-sm text-muted-foreground">
+        Ваш особистий список СТО, малярів і магазинів запчастин, щоб контакти були під рукою. Його бачите лише ви.
+      </p>
+
       {actionError && <p role="alert" className="mb-4 text-sm text-destructive bg-destructive/10 border border-destructive/40 rounded-lg px-3 py-2">{actionError}</p>}
 
       {showForm && (

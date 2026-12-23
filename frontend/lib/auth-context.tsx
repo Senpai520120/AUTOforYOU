@@ -7,6 +7,8 @@ import { User } from './types';
 import { useRouter } from 'next/navigation';
 import { ApiError, AUTH_EXPIRED_EVENT, AUTH_REFRESHED_EVENT, apiGet, apiPost } from '@/api/client';
 import { hasSessionHint, hasSsoHint } from './session-hint';
+import { clearListingDrafts } from './consent';
+import { purgeOldListingDrafts } from './listing-draft';
 
 /** Помилка входу; captchaRequired — сервер вимагає капчу (після N невдач або CAPTCHA_ON_LOGIN). */
 export class LoginError extends Error {
@@ -101,7 +103,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const fetchProfile = useCallback(async () => {
     try {
-      setUser(await apiGet<User>(PROFILE_PATH));
+      const user = await apiGet<User>(PROFILE_PATH);
+      // Another account may have left a draft here, e.g. its session expired without a logout.
+      clearListingDrafts(user.id);
+      setUser(user);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) setUser(null);
       // Бекенд недоступний — стан не чіпаємо, щоб не «виходити» через збій мережі.
@@ -110,6 +115,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     purgeLegacyTokens();
+    purgeOldListingDrafts();
     // Без мітки сесії гість: profile дав би лише 401 (і запит під анонімний ліміт).
     const init = hasSessionHint() ? fetchProfile() : Promise.resolve();
     void init.finally(() => setLoading(false));
@@ -173,6 +179,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
     }
+    clearListingDrafts();
     // Повне перезавантаження на головну: з пам'яті вкладки зникають особисті дані,
     // а захищена сторінка не встигає перекинути на /login?next=… (08-S2).
     // Вхід через SSO: ще й завершити сесію Keycloak (він поверне на головну).
@@ -189,6 +196,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logoutAll = useCallback(async () => {
     await apiPost('/api/v1/auth/token/logout-all/'); // помилка йде до викликача: cookie лишилися
+    clearListingDrafts();
     setUser(null);
     window.location.assign('/login');
   }, [setUser]);

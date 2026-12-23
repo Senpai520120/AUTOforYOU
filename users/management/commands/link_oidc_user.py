@@ -34,6 +34,7 @@ class Command(BaseCommand):
             raise CommandError(f'Несколько пользователей с email {email} (разный регистр): свяжите вручную') from None
 
         with transaction.atomic():
+            get_user_model().objects.select_for_update().get(pk=user.pk)  # first, as everywhere else
             conflicts = list(
                 OidcIdentity.objects.select_for_update().select_related('user').filter(Q(user=user) | Q(sub=sub))
             )

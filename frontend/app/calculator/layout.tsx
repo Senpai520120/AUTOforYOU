@@ -6,6 +6,11 @@ import { buildMetadata } from '@/lib/seo';
 import { breadcrumbLd } from '@/lib/jsonld';
 import { CALCULATOR_LABEL, HOME_LABEL } from '@/lib/labels';
 import JsonLd from '@/components/seo/JsonLd';
+import { Suspense } from 'react';
+import CalculatorPriceTable from '@/components/calculator/CalculatorPriceTable';
+
+// The price table is API data: without this Next would prerender the page without it at build time.
+export const dynamic = 'force-dynamic';
 
 // демо-тарифи — не індексувати до реальних ставок (noindex лишається, OG-теги потрібні для превью ссилки)
 export const metadata: Metadata = buildMetadata({
@@ -24,6 +29,7 @@ export default function CalculatorLayout({ children }: { children: React.ReactNo
     <>
       <JsonLd data={breadcrumbLd([{ name: HOME_LABEL, path: '/' }, { name: CALCULATOR_LABEL, path: '/calculator' }])} />
       {children}
+      <Suspense fallback={null}><CalculatorPriceTable /></Suspense>
     </>
   );
 }

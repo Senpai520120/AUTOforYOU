@@ -16,6 +16,7 @@ Python 3.12, Django 6.x, DRF, SimpleJWT, Pillow, PostgreSQL (sqlite3 в dev), CO
 | `integrations` | Внешние API (реестры, уведомления), троттлинг      |
 | `payments`   | Платежи (LiqPay)                                     |
 | `telegram_bot` | Telegram-бот и каналы                              |
+| `instagram` | Автопостинг объявлений частников в Instagram (5.6), по умолчанию выключен |
 | `messaging`  | Диалоги покупатель–продавец                          |
 | `notifications` | Уведомления пользователю                          |
 | `favorites`  | Избранное                                            |
@@ -29,6 +30,7 @@ Python 3.12, Django 6.x, DRF, SimpleJWT, Pillow, PostgreSQL (sqlite3 в dev), CO
 | `metrics` | Щоденні лічильники без ПДн (`DailyMetric`, `record_metric`) |
 | `audit` | Журнал аудита |
 | `leads` | Заявки на пригон (`public_id`, статусы, антиспам, атрибуция) |
+| `services` | Каталог мастеров (`ProProfile`, модерация, раскрытие телефона), флаг `SERVICES_ENABLED` |
 
 `core` — проект (настройки, celery); в `INSTALLED_APPS` только ради management-команд (`monitoring_test`), моделей нет. Базовый класс сетевых задач с повторами — `core.tasks.ResilientTask` (`base=ResilientTask`).
 
@@ -122,6 +124,12 @@ Python 3.12, Django 6.x, DRF, SimpleJWT, Pillow, PostgreSQL (sqlite3 в dev), CO
 - Негативные проверки — через отсутствие сетевого запроса (`helpers/network.ts`) и `validity.*`, а не мгновенное «элемента нет». Ошибки сверять по тексту, не по CSS-классу.
 - `fill()` на `input[type=number]` с нечисловым значением кидает исключение — печатать с клавиатуры.
 - Мобильные тесты — `@mobile`, кросс-браузерные — `@smoke`. Незаработавшее — `test.fixme('<ID> → <задача>')`, не молча зелёный тест.
+- Для новых и изменяемых тестов (старые специально не переписывать):
+  - Локатор — как видит человек: `getByRole` с именем, `getByLabel`, `getByText`; не подходит — `getByTestId`; CSS — в последнюю очередь.
+  - `.first()`/`.last()`/`.nth()` не ставить, чтобы убрать «найдено несколько элементов»: уточнить локатор (`exact: true`, поиск внутри блока).
+  - Проверка ждёт сама: `await expect(locator).toHaveText(…)`, а не `expect(await locator.innerText())`; нет готовой — `expect.poll`.
+  - Повторяющиеся локаторы и шаги — в `e2e/pages` (страница, шапка) или `e2e/helpers` (действия, данные).
+  - Числу со смыслом — имя: общие таймауты в `helpers/timeouts.ts`, остальные — константа с причиной рядом с тестом.
 - `frontend/e2e/test-1.spec.ts` не переименовывать (решение владельца).
 
 ## Известные ловушки
@@ -164,6 +172,10 @@ Python 3.12, Django 6.x, DRF, SimpleJWT, Pillow, PostgreSQL (sqlite3 в dev), CO
 - Объём проверок — таблица «Проверка после кода»; полный прогон — через test-runner.
 - Не перечитывай файлы, уже прочитанные в сессии. Читай фрагменты, а не файлы целиком.
 - Не делай работу за агента заново в основной сессии.
+## Интерфейс
+- Перед новым экраном посмотри, как ту же задачу решили 2–3 успешных сайта. Бери приём, а не внешний вид, тексты или картинки; решает удобство пользователя.
+- У разделов меню всегда видимый текст. Только значком можно показывать избранное, сообщения, профиль и поиск.
+
 ## Инструменты агента
 - **Context7** (MCP, `.mcp.json`): для кода с внешними библиотеками (Django, DRF, React, Celery и т.д.; для Next.js — `frontend/AGENTS.md`, а Context7 — если нет `node_modules`) сначала подтягивай актуальную документацию через context7, с учётом версии из `requirements.txt` / `frontend/package.json`.
 - **Modern Web Guidance** (скилл `.claude/skills/modern-web-guidance`): обязателен для задач по HTML/CSS/клиентскому JS во `frontend/`. Если навыка нет (облачная сессия) — сообщи об этом и опирайся на `docs/design/DESIGN_SYSTEM.md`. Не применять к backend (Django, SQL, Docker, CI).

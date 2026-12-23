@@ -25,6 +25,10 @@ export default function LocalSortSelect() {
         <option value="created_at">Старіші спочатку</option>
         <option value="price">Ціна ↑</option>
         <option value="-price">Ціна ↓</option>
+        <option value="-year">Рік: новіші</option>
+        <option value="year">Рік: старіші</option>
+        <option value="mileage_km">Пробіг: менший</option>
+        <option value="-mileage_km">Пробіг: більший</option>
       </select>
     </div>
   );

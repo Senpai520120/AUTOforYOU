@@ -9,7 +9,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, transaction
 from django.test import override_settings
 
-from integrations.models import OutboxMessage
+from integrations.models import LotSource, OutboxMessage
 from telegram_bot import channel
 from telegram_bot.models import ChannelPost, ChannelPublishingSettings
 from telegram_bot.models import ChannelPostStatus as S
@@ -224,11 +224,11 @@ class PublishTests(ChannelTestCase):
         self.assertEqual(result, {'status': 'noop', 'reason': 'not_queued'})
 
     def test_task_skips_queued_row_of_deleted_object(self):
-        # The task's own guard: a row left queued without the delete signal (lots module was off).
+        # The task's own guard: a row left queued although the object is gone (cancelling it failed).
         lot = self.lot()
         with mock.patch(TASK_DELAY), self.captureOnCommitCallbacks(execute=True):
             post = channel.request_publish(lot)
-        with override_settings(LOTS_ENABLED=False):
+        with mock.patch.object(channel, 'request_delete'):
             lot.delete()
         with mock.patch(GET_PROVIDER, return_value=FakeProvider()) as get:
             result = publish_to_channel(post.pk)
@@ -327,6 +327,13 @@ class PhotoTests(ChannelTestCase):
         post, provider = self.publish(self._lot_with_images(uploaded=False))
         self.assertEqual([c[0] for c in provider.calls], ['message'])
         self.assertEqual(post.status, S.POSTED)
+
+    def test_photo_of_a_lot_source_is_never_sent(self):
+        lot = self._lot_with_images()
+        source = LotSource.objects.create(code='demo-src', title='Demo', adapter='csv')
+        lot.vehicle.images.update(lot_source=source)
+        _, provider = self.publish(lot)
+        self.assertEqual([c[0] for c in provider.calls], ['message'])
 
     def test_uploaded_photo_is_sent_as_file(self):
         lot = self._lot_with_images()

@@ -1,0 +1,115 @@
+"""Admin changelists must not run extra queries per row (01-Q5)."""
+from datetime import date
+
+from django.db import connection
+from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
+from django.utils import timezone
+
+from deals.models import Deal
+from favorites.models import Favorite
+from leads.models import Lead, LeadCommission, LeadExportLog
+from messaging.models import Conversation, Message
+from payments.models import Payment
+from reports.models import Report
+from services.models import ProReview, ServiceRequest
+from tests.factories import make_lead, make_listing, make_local_listing, make_pro, make_staff, make_user, make_vehicle
+
+
+def _lead(**kw):
+    return make_lead(public_id=f'AFY-Q-{Lead.objects.count()}', **kw)
+
+
+def _import_listing():
+    return make_listing(make_vehicle(), make_user())
+
+
+class AdminChangelistQueryTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = make_staff(superuser=True)
+
+    def setUp(self):
+        self.client.force_login(self.admin)
+
+    def _queries(self, url):
+        with CaptureQueriesContext(connection) as ctx:
+            response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        return len(ctx)
+
+    def assertConstantQueries(self, model, make_row):
+        url = reverse(f'admin:{model._meta.app_label}_{model._meta.model_name}_changelist')
+        make_row()
+        self._queries(url)  # warm up per-process caches
+        one = self._queries(url)
+        for _ in range(4):
+            make_row()
+        self.assertEqual(model.objects.count(), 5)
+        self.assertEqual(self._queries(url), one)
+
+    def _conversation(self, local):
+        listing = {'local_listing': make_local_listing(make_user())} if local else {
+            'imported_listing': _import_listing()}
+        return Conversation.objects.create(initiator=make_user(), **listing)
+
+    def _alternating_conversation(self):
+        return self._conversation(local=Conversation.objects.count() % 2 == 1)
+
+    def test_conversations(self):
+        self.assertConstantQueries(Conversation, self._alternating_conversation)
+
+    def test_messages(self):
+        def row():
+            conversation = self._alternating_conversation()
+            Message.objects.create(conversation=conversation, sender=conversation.initiator, text='Hi')
+
+        self.assertConstantQueries(Message, row)
+
+    def test_deals(self):
+        self.assertConstantQueries(Deal, lambda: Deal.objects.create(
+            listing=make_local_listing(make_user()), seller=make_user(), buyer=make_user()))
+
+    def test_reports(self):
+        def row():
+            author = make_user()
+            master = make_pro()
+            request = ServiceRequest.objects.create(
+                author=author, master=master, category=master.services.get().category, consent_at=timezone.now())
+            review = ProReview.objects.create(request=request, quality=5, politeness=5, punctuality=5)
+            Report.objects.create(reporter=make_user(), listing=make_local_listing(make_user()),
+                                  reported_user=make_user(), pro_review=review, reason='fraud')
+
+        self.assertConstantQueries(Report, row)
+
+    def test_favorites(self):
+        def row():
+            if Favorite.objects.count() % 2:
+                Favorite.objects.create(user=make_user(), local_listing=make_local_listing(make_user()))
+            else:
+                Favorite.objects.create(user=make_user(), imported_listing=_import_listing())
+
+        self.assertConstantQueries(Favorite, row)
+
+    def test_payments(self):
+        self.assertConstantQueries(Payment, lambda: Payment.objects.create(
+            user=make_user(), amount='100.00', purpose='promotion', order_id=f'q-{Payment.objects.count()}'))
+
+    def test_lead_export_log(self):
+        self.assertConstantQueries(LeadExportLog, lambda: LeadExportLog.objects.create(
+            user=make_user(), channel='admin', row_count=1))
+
+    def test_lead_commissions(self):
+        self.assertConstantQueries(LeadCommission, lambda: LeadCommission.objects.create(
+            lead=_lead(), deal_date=date(2026, 1, 10), deal_amount='1000', commission_due='100'))
+
+    def test_leads(self):
+        first = _lead()
+        url = reverse('admin:leads_lead_changelist')
+        self._queries(url)
+        one = self._queries(url)
+        for _ in range(4):
+            _lead(duplicate_of=first, user=make_user(), assigned_to=make_user())
+        self.assertEqual(Lead.objects.count(), 5)
+        self.assertEqual(self._queries(url), one)

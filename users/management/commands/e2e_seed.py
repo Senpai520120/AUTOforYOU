@@ -16,6 +16,8 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
+from users.services import assign_role
+
 E2E_DOMAIN = '@e2e.test'
 # SSO-1: учётка ad_alice из Active Directory стека Users & Roles (не @e2e.test - см. _sso_user).
 SSO_E2E_EMAIL = 'ad_alice@corp.example.test'
@@ -78,6 +80,7 @@ class Command(BaseCommand):
             users = self._users(password)
             self._local_listings(users['seller'], users['dealer'])
             self._lifecycle_listings(users['lifecycle'], users['buyer'])
+            self._vehicle_catalog()
             vehicles = self._listings(users['seller'])
             self._shipment(users['buyer'], vehicles['retail'])
             self._conversation(users['buyer'], users['seller'])
@@ -85,8 +88,14 @@ class Command(BaseCommand):
             self._site_settings()
             self._leads(users['buyer'])
             self._ua_delivery_and_broker()
+            self._repair_ranges()
             self._content()
+            self._us_states()
             self._landings()
+            self._article()
+            self._services(users['seller'])
+            self._prices()
+            self._cases()
             self._sso_user()
 
         self.stdout.write('E2E seed: сводка (создано / уже было)')
@@ -108,6 +117,8 @@ class Command(BaseCommand):
             'lifecycle': {'role': 'buyer', 'verified_phone': '+380670000003', 'phone_verified_at': timezone.now()},
             'staff': {'role': 'buyer', 'is_staff': True},
             'broker': {'role': 'broker', 'is_staff': True},
+            # 4.8: approves ads in the admin (e2e/helpers/moderation.ts)
+            'moderator': {},
             # самозваная роль admin без is_staff и без верификации: регресс 09-S2
             'fakeadmin': {'role': 'admin'},
         }
@@ -122,6 +133,7 @@ class Command(BaseCommand):
                 user.save()
             self._note('users', created)
             result[name] = user
+        assign_role(result['moderator'], User.Role.MODERATOR)  # the group is what gives the right to moderate
         return result
 
     def _sso_user(self):
@@ -175,6 +187,8 @@ class Command(BaseCommand):
                     'body_type': 'sedan', 'price': Decimal('9000'), 'currency': 'USD',
                     'region': region, 'city': city, 'status': status,
                     'agreed_to_rules': True,
+                    # 8.3: e2e/c2c-listing-fields.spec.ts
+                    'drive_type': 'front', 'color': 'black', 'customs_cleared': True, 'accident': False,
                     # 4.5a: номер для e2e/c2c-phone.spec.ts (показ вошедшему и гостю после капчи)
                     'contact_phone': '+380671112233',
                     # 9.57: бейдж «від @канал» на карточке (e2e/channel-badge.spec.ts)
@@ -227,6 +241,21 @@ class Command(BaseCommand):
                 img = LocalListingImage(listing=uah, is_primary=True)
                 img.image.save(f'e2e-{FIXTURE_PHOTOS[0]}', ContentFile(data), save=True)
         self._note('local_listings', created)
+
+    def _vehicle_catalog(self):
+        """8.1: catalogue for the listing form and its filters, built from the seeded listings."""
+        from local_listings.models import LocalListing
+        from vehicles.catalog import adopt_listing_texts, get_or_create_make, get_or_create_model
+        from vehicles.models import VehicleMake, VehicleMakeAlias, VehicleModel
+
+        adopt_listing_texts(LocalListing.objects.filter(owner__email__endswith=E2E_DOMAIN), VehicleMake, VehicleModel)
+        for make_name, model_names in (('Skoda', ('Octavia', 'Fabia')), ('Volkswagen', ('Golf',)),
+                                       ('Renault', ('Duster',))):
+            make = get_or_create_make(make_name, VehicleMake)
+            for model_name in model_names:
+                get_or_create_model(make, model_name, VehicleModel)
+        VehicleMakeAlias.objects.get_or_create(
+            alias='vw', defaults={'make': get_or_create_make('Volkswagen', VehicleMake)})
 
     def _lifecycle_listings(self, seller, buyer):  # `seller` = the dedicated lifecycle user
         """4.3b: own `[E2E] Lifecycle` listings, one per mutating scenario of e2e/c2c-lifecycle.spec.ts.
@@ -291,6 +320,11 @@ class Command(BaseCommand):
                     img.image.save(f'e2e-lc-{model}.jpg', ContentFile(data), save=True)
             made[model] = listing
             self._note('local_listings', created)
+
+        # 9.10: two photos, so that the gallery of e2e/listing-page-extras.spec.ts has something to page through.
+        data = self._photo_bytes(FIXTURE_PHOTOS[1])
+        if data and made['LcSimilar'].images.count() < 2:
+            LocalListingImage(listing=made['LcSimilar']).image.save('e2e-lc-second.jpg', ContentFile(data), save=True)
 
         from messaging.models import Conversation
         for model in ('LcDealOk', 'LcDealCancel', 'LcDealRace'):
@@ -443,6 +477,34 @@ class Command(BaseCommand):
             title='[E2E] Послуги брокера', valid_from=start, defaults={'amount_usd': Decimal('500')})
         self._note('broker_service_fee', created)
 
+    def _repair_ranges(self):
+        """A demo damage type for calculator-repair.spec.ts (9.60): not a real estimate."""
+        from datetime import date
+        from decimal import Decimal
+
+        from pricing.models import RepairCostRange
+
+        _, created = RepairCostRange.objects.get_or_create(
+            damage_type='[E2E] Передня частина', valid_from=date(2000, 1, 1),
+            defaults={'min_usd': Decimal('1200'), 'max_usd': Decimal('2500')})
+        self._note('repair_cost_range', created)
+
+    def _us_states(self):
+        """Two test regions and their states for calculator-us-states.spec.ts (2.20): not real tariffs."""
+        from datetime import date
+        from decimal import Decimal
+
+        from pricing.models import UsLandRoute, UsStateRegion
+
+        for region, label, state, cost in (('e2e-east', '[E2E] Схід', 'NJ', '400'),
+                                           ('e2e-midwest', '[E2E] Середній Захід', 'MN', '900')):
+            _, created = UsLandRoute.objects.get_or_create(
+                auction_location=region, us_port='houston', valid_from=date(2000, 1, 1),
+                defaults={'cost_usd': Decimal(cost), 'auction_location_uk': label})
+            self._note('us_land_route', created)
+            _, created = UsStateRegion.objects.get_or_create(state=state, defaults={'region': region})
+            self._note('us_state_region', created)
+
     def _content(self):
         """Активные записи для trust-pages.spec.ts (2.13); чернетки из миграции остаются неактивными."""
         from content.models import FaqItem, ImportStep
@@ -459,6 +521,37 @@ class Command(BaseCommand):
                           'show_on_calculator': on_calc})
             self._note('faq_item', created)
 
+    def _article(self):
+        """Published /customs page for seo.spec.ts (13.21)."""
+        from content.models import Article, ArticleSlug
+
+        _, created = Article.objects.get_or_create(slug=ArticleSlug.CUSTOMS, defaults={
+            'title': f'{E2E_PREFIX} З чого складається сума', 'body': f'{E2E_PREFIX} Пояснення.', 'is_published': True})
+        self._note('article', created)
+
+    def _prices(self):
+        """Price list row for prelaunch-pages.spec.ts (13.28)."""
+        from decimal import Decimal
+
+        from content.models import ServicePrice
+
+        _, created = ServicePrice.objects.get_or_create(service=f'{E2E_PREFIX} Послуга', defaults={
+            'price': Decimal('100'), 'currency': 'USD', 'payment_stage': f'{E2E_PREFIX} Етап оплати',
+            'refund_condition': f'{E2E_PREFIX} Умова повернення', 'is_active': True})
+        self._note('service_price', created)
+
+    def _cases(self):
+        """«Plan versus fact» case for prelaunch-pages.spec.ts (13.23)."""
+        from decimal import Decimal
+
+        from content.models import ImportCase
+
+        _, created = ImportCase.objects.get_or_create(title=f'{E2E_PREFIX} Авто кейсу', defaults={
+            'comment': f'{E2E_PREFIX} Пояснення різниці', 'planned_usd': Decimal('10000'),
+            'actual_usd': Decimal('10300'), 'consent_date': timezone.localdate(),
+            'consent_reference': f'{E2E_PREFIX} документ', 'is_active': True})
+        self._note('import_case', created)
+
     def _landings(self):
         """Страницы моделей для landing.spec.ts (2.16): опубликованная с расчётом и черновик без цены.
 
@@ -468,9 +561,15 @@ class Command(BaseCommand):
 
         from django.core.cache import cache
 
-        from landings.models import LandingFaqItem, ModelLandingPage
+        from landings.models import (
+            LandingFaqItem,
+            LandingSelection,
+            LandingSettings,
+            ModelLandingPage,
+        )
         from landings.services import can_publish
         from pricing import cache as pricing_cache
+        from pricing.models import AnalogPriceEstimate, CalculatorSettings
 
         # Сигналы тарифов сбрасывают кэш только on_commit, а мы внутри transaction.atomic: каталог, закэшированный
         # раньше (до доставки по Украине и сборов брокера), был бы устаревшим и расчёт не получился бы.
@@ -515,6 +614,41 @@ class Command(BaseCommand):
         draft, created = ModelLandingPage.objects.get_or_create(
             slug='e2e-draft', defaults={'make': E2E_PREFIX, 'model': 'Чернетка', 'sort_order': 9991})
         self._note('landing_page', created)
+        LandingSettings.objects.update_or_create(pk=1, defaults={
+            'hub_intro': f'{E2E_PREFIX} Вступ хабу пригону.', 'min_selection_models': 2})
+        # 13.24: the budget page has both published models; the electric one has none and stays hidden.
+        for slug, kind, limit in (('e2e-budget', 'budget', Decimal('1000000')), ('e2e-electric', 'electric', None)):
+            _, selection_created = LandingSelection.objects.get_or_create(slug=slug, defaults={
+                'kind': kind, 'title': f'{E2E_PREFIX} Підбірка {kind}', 'intro': f'{E2E_PREFIX} Вступ підбірки.',
+                'max_total_usd': limit, 'is_published': True})
+            self._note('landing_selection', selection_created)
+        # The «engine x year» table of /calculator (12.2) is hidden without an example price.
+        calculator = CalculatorSettings.load()
+        calculator.table_auction_price_usd = Decimal('5000')
+        calculator.save()
+        # 4.12: the seeded Skoda Octavia has an analog price, the Ford Focus has none.
+        AnalogPriceEstimate.objects.get_or_create(make='Skoda', model='Octavia', defaults={
+            'year_from': 2016, 'year_to': 2020, 'price_usd': Decimal('4000'),
+            'source_note': f'{E2E_PREFIX} test price', 'valid_from': timezone.localdate()})
+        cache.delete_many(list(pricing_cache.KEYS.values()))
+
+    def _services(self, master):
+        """A checked master for e2e/services.spec.ts (9.63)."""
+        from local_listings.models import City, Region
+        from services.models import ProProfile, ProService, ProStatus, ServiceCategory
+
+        # The city of the seeded ads, so that their pages link to this master (MastersLinks).
+        city = City.objects.filter(region=Region.objects.order_by('id').first()).order_by('id').first()
+        profile, created = ProProfile.objects.get_or_create(user=master, defaults={
+            'display_name': f'{E2E_PREFIX} Майстер', 'kind': 'private', 'phone': master.verified_phone,
+            'city': city, 'region': city.region, 'status': ProStatus.PUBLISHED,
+            'is_verified': True, 'verified_at': timezone.now(),
+        })
+        ProService.objects.get_or_create(
+            profile=profile, category=ServiceCategory.objects.get(slug='avtoelektryk'),
+            defaults={'price_from': 500},
+        )
+        self._note('pro_profiles', created)
 
     def _site_settings(self):
         """Реквизиты и документы для legal.spec.ts (синглтон pk=1)."""

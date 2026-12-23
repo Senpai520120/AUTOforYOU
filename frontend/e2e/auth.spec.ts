@@ -16,7 +16,7 @@ test.describe('Вхід (23-P1)', () => {
     await loginPage.login('seller@e2e.test');
 
     await expect(page).toHaveURL(/\/me$/);
-    await expect(header.logoutButton).toBeVisible();
+    await expect(header.accountButton).toBeVisible();
     await expect(page.getByText('seller@e2e.test').first()).toBeVisible();
     // Сесія — тільки httpOnly-cookie (задача 1.4).
     expect(await page.evaluate(() => localStorage.getItem('access'))).toBeNull();
@@ -51,7 +51,7 @@ test.describe('Вихід (23-P3)', () => {
     await page.goto('/me');
     await expect(page.getByText('seller@e2e.test').first()).toBeVisible();
 
-    await header.logoutButton.click();
+    await header.logout();
     await expect(header.loginLink).toBeVisible();
 
     expect(await cookieNames(page)).not.toContain('access');

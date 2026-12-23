@@ -10,6 +10,17 @@ export const SELLER_VERIFIED_PHONE = '+380670000001';
 /** contact_phone сид-оголошень (e2e_seed, `_local_listings`). */
 export const SEED_LISTING_PHONE = '+380671112233';
 
+/** 8.3: the fields a listing POST cannot go without. */
+export const LISTING_SPECS = { drive_type: 'front', color: 'black', customs_cleared: true, accident: false };
+
+/** 8.3: the same four answers in the form. */
+export async function fillSpecs(page: Page) {
+  await page.getByLabel('Привід *').selectOption('front');
+  await page.getByLabel('Колір *').selectOption('black');
+  await page.getByRole('group', { name: 'Розмитнений *' }).getByLabel('Так').check();
+  await page.getByRole('group', { name: 'Після ДТП *' }).getByLabel('Ні').check();
+}
+
 /**
  * 10.23: у користувача з підтвердженим телефоном поле «Контактний телефон» лише для читання
  * (номер підставляє сервер) — заповнюємо тільки якщо воно редаговане.

@@ -45,7 +45,7 @@ export default function LocalCatalogGrid({
       <div data-testid="ua-empty">
         <EmptyState
           icon={<CarFront className="size-10" strokeWidth={ICON_STROKE} aria-hidden="true" />}
-          title="Оголошень не знайдено"
+          title={filtered ? 'За вашими фільтрами нічого не знайдено' : 'Оголошень не знайдено'}
           hint={filtered ? 'Спробуйте змінити фільтри або скинути їх.' : 'Поки що тут порожньо.'}
           action={filtered ? { label: 'Скинути фільтри', href: '/ua' } : undefined}
         />

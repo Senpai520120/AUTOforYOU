@@ -13,10 +13,11 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from core.throttles import FailOpenScopedRateThrottle
+from leads import client_mail
 
 from .email_kinds import KINDS
 from .models import EmailUnsubscribe
-from .tokens import parse_token
+from .tokens import parse_lead_token, parse_token
 
 INVALID_LINK = {'detail': 'Недійсне посилання для відписки'}
 
@@ -31,21 +32,36 @@ def _invalid():
     return Response(INVALID_LINK, status=status.HTTP_400_BAD_REQUEST)
 
 
+class _UserKind:
+    """Opt-out of one email kind of a registered user."""
+
+    def __init__(self, user_id, kind):
+        self.user_id, self.kind, self.topic = user_id, kind, KINDS[kind].topic
+
+    def is_unsubscribed(self):
+        return EmailUnsubscribe.objects.filter(user_id=self.user_id, kind=self.kind).exists()
+
+    def set_unsubscribed(self, value):
+        if value:
+            EmailUnsubscribe.objects.get_or_create(user_id=self.user_id, kind=self.kind)
+        else:
+            EmailUnsubscribe.objects.filter(user_id=self.user_id, kind=self.kind).delete()
+
+
 def _resolve(token):
-    """(user_id, kind) for a valid token of an existing active user, else None (same answer for every failure)."""
+    """Subscription for a valid token of an existing user or request, else None (same answer for every failure)."""
     parsed = parse_token(token)
     if parsed is None:
-        return None
+        lead_id = parse_lead_token(token)
+        return None if lead_id is None else client_mail.mailing_subscription(lead_id)
     user_id, kind = parsed
     if not get_user_model().objects.filter(pk=user_id, is_active=True, deleted_at__isnull=True).exists():
         return None
-    return user_id, kind
+    return _UserKind(user_id, kind)
 
 
-def _state(user_id, kind, unsubscribed=None):
-    if unsubscribed is None:
-        unsubscribed = EmailUnsubscribe.objects.filter(user_id=user_id, kind=kind).exists()
-    return {'kind': kind, 'topic': KINDS[kind].topic, 'unsubscribed': unsubscribed}
+def _state(subscription, unsubscribed):
+    return {'kind': subscription.kind, 'topic': subscription.topic, 'unsubscribed': unsubscribed}
 
 
 @extend_schema(tags=['notifications'])
@@ -68,10 +84,10 @@ class UnsubscribeView(APIView):
         responses={200: ResultSerializer, 400: OpenApiResponse(description='Недійсне посилання')},
     )
     def get(self, request, token):
-        resolved = self._resolved
-        if resolved is None:
+        subscription = self._resolved
+        if subscription is None:
             return _invalid()
-        return Response(_state(*resolved))
+        return Response(_state(subscription, subscription.is_unsubscribed()))
 
     @extend_schema(
         summary='Відписатися від виду листів (або повернути підписку)',
@@ -79,14 +95,11 @@ class UnsubscribeView(APIView):
         responses={200: ResultSerializer, 400: OpenApiResponse(description='Недійсне посилання')},
     )
     def post(self, request, token):
-        resolved = self._resolved
-        if resolved is None:
+        subscription = self._resolved
+        if subscription is None:
             return _invalid()
-        user_id, kind = resolved
         action = request.data.get('action') if hasattr(request.data, 'get') else None
-        if action == 'resubscribe':
-            EmailUnsubscribe.objects.filter(user_id=user_id, kind=kind).delete()
-            return Response(_state(user_id, kind, unsubscribed=False))
         # Form body "List-Unsubscribe=One-Click" (RFC 8058) and an empty POST both mean "unsubscribe".
-        EmailUnsubscribe.objects.get_or_create(user_id=user_id, kind=kind)
-        return Response(_state(user_id, kind, unsubscribed=True))
+        unsubscribed = action != 'resubscribe'
+        subscription.set_unsubscribed(unsubscribed)
+        return Response(_state(subscription, unsubscribed))

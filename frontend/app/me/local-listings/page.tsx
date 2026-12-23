@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import { localApi } from '@/api/local';
@@ -18,6 +18,9 @@ import PaymentStatusNotice from '@/components/local/PaymentStatusNotice';
 import { useC2C } from '@/components/c2c/C2CProvider';
 import { ClipboardList, TriangleAlert } from 'lucide-react';
 import { formatDate, formatNumber } from '@/lib/format';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/shadcn/tabs';
+
+type Section = 'current' | 'archive';
 
 interface Buyer { id: number; display_name: string; }
 interface SoldModalState { listing: LocalListing; buyers: Buyer[]; loading: boolean; }
@@ -33,7 +36,14 @@ const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   expired:  { label: 'Закінчилося',     cls: 'bg-muted text-muted-foreground' },
   blocked:  { label: 'Заблоковано',     cls: 'bg-destructive/10 text-destructive' },
   draft:    { label: 'Чернетка',        cls: 'bg-muted text-muted-foreground' },
+  deleted:  { label: 'Видалено',        cls: 'bg-muted text-muted-foreground' },
 };
+
+/** A renewed ad may go to moderation instead of the catalog: its VIN is on another active ad by now. */
+const renewedNotice = (l: LocalListing) =>
+  l.status === 'pending'
+    ? 'Оголошення передано на модерацію: авто з таким VIN уже є в каталозі.'
+    : 'Оголошення продовжено.';
 
 function daysUntil(dateStr: string | null): number | null {
   if (!dateStr) return null;
@@ -50,7 +60,11 @@ export default function MyLocalListingsPage() {
   const { user, loading } = useRequireAuth();
   // Платні послуги (просування) — лише при PAYMENTS_ENABLED; інакше кнопок немає.
   const payments = useC2C().paymentsEnabled;
-  const list = usePaginatedList<LocalListing>(localApi.myListings);
+  // 9.12: two lists, so a late answer of one section never lands in the other.
+  const [section, setSection] = useState<Section>('current');
+  const current = usePaginatedList<LocalListing>(localApi.myListings);
+  const archive = usePaginatedList<LocalListing>(localApi.myArchivedListings);
+  const list = section === 'archive' ? archive : current;
   const { items: listings, setItems: setListings, busy: fetching, error: loadError, load } = list;
   // 8.4: мінімум фото з /local/config/ — для плашки «додайте фото»; помилка конфігу плашку просто ховає.
   const [minPhotos, setMinPhotos] = useState(0);
@@ -65,8 +79,6 @@ export default function MyLocalListingsPage() {
     const id = new URLSearchParams(window.location.search).get('payment');
     if (id) setPaymentOrder(id);
   }, []);
-  // Reload the list once: the reload shows LoadingState, which remounts the notice and re-runs its check.
-  const paymentApplied = useRef(false);
   const [modal, setModal] = useState<ModalState | null>(null);
   const [soldModal, setSoldModal] = useState<SoldModalState | null>(null);
   const [proposingTo, setProposingTo] = useState<number | null>(null);
@@ -124,14 +136,14 @@ export default function MyLocalListingsPage() {
   }
 
   // 4.3: приховати / показати знову / безкоштовне продовження; оголошення в списку замінюється відповіддю API.
-  async function runAction(l: LocalListing, action: () => Promise<LocalListing>, message: string) {
+  async function runAction(l: LocalListing, action: () => Promise<LocalListing>, message: string | ((updated: LocalListing) => string)) {
     setBusyId(l.id);
     setActionError(null);
     setNotice(null);
     try {
       const updated = await action();
       setListings(prev => prev.map(x => (x.id === l.id ? { ...x, ...updated } : x)));
-      setNotice(message);
+      setNotice(typeof message === 'string' ? message : message(updated));
     } catch (e) {
       setActionError(getErrorMessage(e));
     } finally {
@@ -161,11 +173,17 @@ export default function MyLocalListingsPage() {
     }
   }
 
+  function openSection(next: Section) {
+    setActionError(null);
+    setNotice(null);
+    setSection(next);
+  }
+
   function openPromote(l: LocalListing, type: 'bump' | 'top') {
     setModal({ listingId: l.id, listingTitle: `${l.make} ${l.model} ${l.year}`, defaultType: type });
   }
 
-  if (loading || !user || fetching) return <LoadingState />;
+  if (loading || !user) return <LoadingState />;
 
   return (
     <div className="max-w-3xl mx-auto">
@@ -259,186 +277,205 @@ export default function MyLocalListingsPage() {
       {payments && paymentOrder && (
         <PaymentStatusNotice
           orderId={paymentOrder}
-          onApplied={() => { if (!paymentApplied.current) { paymentApplied.current = true; load(); } }}
+          onApplied={current.load}
         />
       )}
 
       {actionError && <p role="alert" className="mb-4 text-sm text-destructive bg-destructive/10 border border-destructive/40 rounded-lg px-3 py-2">{actionError}</p>}
       {notice && <p role="status" className="mb-4 text-sm text-success bg-success/10 border border-success/40 rounded-lg px-3 py-2">{notice}</p>}
 
-      {loadError ? (
-        <ErrorState error={loadError} onRetry={load} />
-      ) : listings.length === 0 && !list.hasNext ? (
-        <EmptyState icon={<ClipboardList className="size-6" strokeWidth={1.5} />} title="Оголошень ще немає" hint="Подайте перше оголошення — це безкоштовно." action={{ label: 'Подати перше оголошення', href: '/local/new' }} />
-      ) : (
-        <div className="space-y-4">
-          {listings.map(l => {
-            const badge = STATUS_BADGE[l.status] ?? { label: l.status, cls: 'bg-muted text-muted-foreground' };
-            const daysLeft = daysUntil(l.expires_at);
-            const expiringSoon = l.status === 'active' && daysLeft !== null && daysLeft <= 3 && daysLeft >= 0;
-            const isTop = l.promoted_until && new Date(l.promoted_until) > new Date();
+      <Tabs value={section} onValueChange={(value) => openSection(value as Section)}>
+        <TabsList aria-label="Розділи моїх оголошень">
+          <TabsTrigger value="current" className="px-4">Поточні</TabsTrigger>
+          <TabsTrigger value="archive" className="px-4">Архів</TabsTrigger>
+        </TabsList>
+        <TabsContent value={section} className="pt-2">
+        {fetching ? (
+          <LoadingState />
+        ) : loadError ? (
+          <ErrorState error={loadError} onRetry={load} />
+        ) : listings.length === 0 && !list.hasNext ? (
+          section === 'archive' ? (
+            <EmptyState icon={<ClipboardList className="size-6" strokeWidth={1.5} />} title="Архів порожній" hint="Тут будуть продані, завершені та видалені оголошення." />
+          ) : (
+            <EmptyState icon={<ClipboardList className="size-6" strokeWidth={1.5} />} title="Оголошень ще немає" hint="Подання безкоштовне. Продані та завершені оголошення — у вкладці «Архів»." action={{ label: 'Подати перше оголошення', href: '/local/new' }} />
+          )
+        ) : (
+          <div className="space-y-4">
+            {listings.map(l => {
+              const badge = STATUS_BADGE[l.status] ?? { label: l.status, cls: 'bg-muted text-muted-foreground' };
+              const daysLeft = daysUntil(l.expires_at);
+              const expiringSoon = l.status === 'active' && daysLeft !== null && daysLeft <= 3 && daysLeft >= 0;
+              const isTop = l.promoted_until && new Date(l.promoted_until) > new Date();
 
-            return (
-              <div key={l.id} className={`bg-card border rounded-xl p-4 ${expiringSoon ? 'border-warning' : 'border-border'}`}>
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <Link href={`/local/${l.id}`} className="font-medium text-foreground hover:text-link">
-                        {l.make} {l.model} {l.year}
-                      </Link>
-                      <span className={`text-xs px-2 py-0.5 rounded-sm font-medium ${badge.cls}`}>
-                        {badge.label}
-                      </span>
-                      {isTop && (
-                        <span className="text-xs px-2 py-0.5 rounded-sm font-medium bg-warning/15 text-foreground">
-                          ТОП
+              return (
+                <div key={l.id} className={`bg-card border rounded-xl p-4 ${expiringSoon ? 'border-warning' : 'border-border'}`}>
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {/* A removed ad has no page any more */}
+                        {l.status === 'deleted' ? (
+                          <span className="font-medium text-foreground">{l.make} {l.model} {l.year}</span>
+                        ) : (
+                          <Link href={`/local/${l.id}`} className="font-medium text-foreground hover:text-link">
+                            {l.make} {l.model} {l.year}
+                          </Link>
+                        )}
+                        <span className={`text-xs px-2 py-0.5 rounded-sm font-medium ${badge.cls}`}>
+                          {badge.label}
                         </span>
+                        {isTop && (
+                          <span className="text-xs px-2 py-0.5 rounded-sm font-medium bg-warning/15 text-foreground">
+                            ТОП
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-sm text-muted-foreground mt-1">
+                        {formatNumber(l.price)} {l.currency}
+                        {' · '}{l.city_name}, {l.region_name}
+                        {' · '}{formatNumber(l.mileage_km)} км
+                      </p>
+
+                      {/* Термін дії */}
+                      {l.expires_at && l.status === 'active' && daysLeft !== null && (
+                        <p className={`mt-1 flex items-center gap-1 text-xs ${expiringSoon ? 'text-foreground font-medium' : 'text-muted-foreground'}`}>
+                          {expiringSoon && <TriangleAlert className="size-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />}
+                          Дійсне до {formatDate(l.expires_at)}
+                          {daysLeft > 0 ? ` (${daysLeft} дн.)` : ' — закінчується сьогодні'}
+                        </p>
+                      )}
+                      {l.status === 'expired' && (
+                        <p className="mt-1 text-xs text-destructive">Термін дії закінчився. Продовжте оголошення безкоштовно.</p>
+                      )}
+
+                      {/* 4.3 (G1.3): блокування модератором — причина, без «Показати знову» і «Продовжити» */}
+                      {l.status === 'blocked' && (
+                        <div data-testid="blocked-notice" className="mt-2 bg-destructive/10 border border-destructive/40 rounded-lg p-3 text-sm text-destructive">
+                          <strong>Заблоковано модератором.</strong>
+                          {l.blocked_reason ? <> Причина: {l.blocked_reason}</> : null}
+                        </div>
+                      )}
+
+                      {/* Причина відхилення */}
+                      {l.status === 'rejected' && l.rejection_reason && (
+                        <div className="mt-2 bg-destructive/10 border border-destructive/40 rounded-lg p-3 text-sm text-destructive">
+                          <strong>Причина відхилення:</strong> {l.rejection_reason}
+                        </div>
+                      )}
+
+                      {l.status === 'pending' && (
+                        <p className="mt-2 text-xs text-foreground bg-warning/15 rounded px-2 py-1 inline-block">
+                          Очікує перевірки модератором
+                        </p>
+                      )}
+                      {minPhotos > 0 && (l.status === 'pending' || l.status === 'draft')
+                        && (l.photos_count ?? l.images.length) < minPhotos && (
+                        <p role="status" className="mt-2 text-xs text-foreground bg-warning/15 border border-warning rounded px-2 py-1">
+                          Додайте щонайменше {minPhotos} фото, щоб оголошення пройшло модерацію.{' '}
+                          <Link href={`/local/${l.id}/edit`} className="underline">Додати фото</Link>
+                        </p>
                       )}
                     </div>
-                    <p className="text-sm text-muted-foreground mt-1">
-                      {formatNumber(l.price)} {l.currency}
-                      {' · '}{l.city_name}, {l.region_name}
-                      {' · '}{formatNumber(l.mileage_km)} км
-                    </p>
 
-                    {/* Термін дії */}
-                    {l.expires_at && l.status === 'active' && daysLeft !== null && (
-                      <p className={`mt-1 flex items-center gap-1 text-xs ${expiringSoon ? 'text-foreground font-medium' : 'text-muted-foreground'}`}>
-                        {expiringSoon && <TriangleAlert className="size-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />}
-                        Дійсне до {formatDate(l.expires_at)}
-                        {daysLeft > 0 ? ` (${daysLeft} дн.)` : ' — закінчується сьогодні'}
-                      </p>
-                    )}
-                    {l.status === 'expired' && (
-                      <p className="mt-1 text-xs text-destructive">Термін дії закінчився. Продовжте оголошення безкоштовно.</p>
-                    )}
-
-                    {/* 4.3 (G1.3): блокування модератором — причина, без «Показати знову» і «Продовжити» */}
-                    {l.status === 'blocked' && (
-                      <div data-testid="blocked-notice" className="mt-2 bg-destructive/10 border border-destructive/40 rounded-lg p-3 text-sm text-destructive">
-                        <strong>Заблоковано модератором.</strong>
-                        {l.blocked_reason ? <> Причина: {l.blocked_reason}</> : null}
-                      </div>
-                    )}
-
-                    {/* Причина відхилення */}
-                    {l.status === 'rejected' && l.rejection_reason && (
-                      <div className="mt-2 bg-destructive/10 border border-destructive/40 rounded-lg p-3 text-sm text-destructive">
-                        <strong>Причина відхилення:</strong> {l.rejection_reason}
-                      </div>
-                    )}
-
-                    {l.status === 'pending' && (
-                      <p className="mt-2 text-xs text-foreground bg-warning/15 rounded px-2 py-1 inline-block">
-                        Очікує перевірки модератором
-                      </p>
-                    )}
-                    {minPhotos > 0 && (l.status === 'pending' || l.status === 'draft')
-                      && (l.photos_count ?? l.images.length) < minPhotos && (
-                      <p role="status" className="mt-2 text-xs text-foreground bg-warning/15 border border-warning rounded px-2 py-1">
-                        Додайте щонайменше {minPhotos} фото, щоб оголошення пройшло модерацію.{' '}
-                        <Link href={`/local/${l.id}/edit`} className="underline">Додати фото</Link>
-                      </p>
-                    )}
+                    <span className="text-xs text-muted-foreground whitespace-nowrap">
+                      {formatDate(l.created_at)}
+                    </span>
                   </div>
 
-                  <span className="text-xs text-muted-foreground whitespace-nowrap">
-                    {formatDate(l.created_at)}
-                  </span>
-                </div>
-
-                {/* Actions */}
-                <div className="mt-3 flex gap-2 flex-wrap">
-                  {l.status === 'rejected' ? (
-                    <Link
-                      href={`/local/${l.id}/edit`}
-                      className="text-sm bg-primary hover:bg-primary text-primary-foreground px-3 py-1.5 rounded-lg transition-colors"
-                    >
-                      Редагувати і надіслати знову
-                    </Link>
-                  ) : (l.status === 'active' || l.status === 'pending' || l.status === 'hidden') ? (
-                    <Link
-                      href={`/local/${l.id}/edit`}
-                      className="text-sm border border-input hover:bg-muted text-foreground px-3 py-1.5 rounded-lg transition-colors"
-                    >
-                      Редагувати
-                    </Link>
-                  ) : null}
-
-                  {/* 4.3 (Q9): продовження безкоштовне, одним кліком; can_renew рахує бекенд */}
-                  {l.can_renew && (
-                    <button
-                      onClick={() => runAction(l, () => localApi.renew(l.id), 'Оголошення продовжено.')}
-                      disabled={busyId === l.id}
-                      className="text-sm bg-success hover:bg-success text-success-foreground px-3 py-1.5 rounded-lg transition-colors disabled:opacity-60"
-                    >
-                      Продовжити безкоштовно
-                    </button>
-                  )}
-                  {l.status === 'hidden' && (
-                    <button
-                      onClick={() => runAction(l, () => localApi.setStatus(l.id, 'active'), 'Оголошення знову в каталозі.')}
-                      disabled={busyId === l.id}
-                      className="text-sm border border-input hover:bg-muted text-foreground px-3 py-1.5 rounded-lg transition-colors disabled:opacity-60"
-                    >
-                      Показати знову
-                    </button>
-                  )}
-                  {l.status === 'active' && (
-                    <>
-                      <button
-                        onClick={() => openSoldModal(l)}
-                        className="text-sm bg-success hover:bg-success text-success-foreground px-3 py-1.5 rounded-lg transition-colors"
+                  {/* Actions */}
+                  <div className="mt-3 flex gap-2 flex-wrap">
+                    {l.status === 'rejected' ? (
+                      <Link
+                        href={`/local/${l.id}/edit`}
+                        className="text-sm bg-primary hover:bg-primary text-primary-foreground px-3 py-1.5 rounded-lg transition-colors"
                       >
-                        Позначити проданим
-                      </button>
-                      <button
-                        onClick={() => openOffSite(l)}
-                        className="text-sm border border-success hover:bg-success/10 text-foreground px-3 py-1.5 rounded-lg transition-colors"
+                        Редагувати і надіслати знову
+                      </Link>
+                    ) : (l.status === 'active' || l.status === 'pending' || l.status === 'hidden') ? (
+                      <Link
+                        href={`/local/${l.id}/edit`}
+                        className="text-sm border border-input hover:bg-muted text-foreground px-3 py-1.5 rounded-lg transition-colors"
                       >
-                        Продано поза сайтом
-                      </button>
+                        Редагувати
+                      </Link>
+                    ) : null}
+
+                    {/* 4.3 (Q9): продовження безкоштовне, одним кліком; can_renew рахує бекенд */}
+                    {l.can_renew && (
                       <button
-                        onClick={() => runAction(l, () => localApi.setStatus(l.id, 'hidden'), 'Оголошення приховано з каталогу.')}
+                        onClick={() => runAction(l, () => localApi.renew(l.id), renewedNotice)}
+                        disabled={busyId === l.id}
+                        className="text-sm bg-success hover:bg-success text-success-foreground px-3 py-1.5 rounded-lg transition-colors disabled:opacity-60"
+                      >
+                        Продовжити безкоштовно
+                      </button>
+                    )}
+                    {l.status === 'hidden' && (
+                      <button
+                        onClick={() => runAction(l, () => localApi.setStatus(l.id, 'active'), 'Оголошення знову в каталозі.')}
                         disabled={busyId === l.id}
                         className="text-sm border border-input hover:bg-muted text-foreground px-3 py-1.5 rounded-lg transition-colors disabled:opacity-60"
                       >
-                        Приховати
+                        Показати знову
                       </button>
-                      {payments && (
-<button
-                        onClick={() => openPromote(l, 'bump')}
-                        className="text-sm border border-link/40 hover:bg-link/10 text-link px-3 py-1.5 rounded-lg transition-colors"
-                      >
-                        ⬆️ Підняти
-                      </button>
-                      )}
-                      {payments && (
-<button
-                        onClick={() => openPromote(l, 'top')}
-                        className="text-sm border border-warning hover:bg-warning/15 text-foreground px-3 py-1.5 rounded-lg transition-colors"
-                      >
-                        ТОП
-                      </button>
-                      )}
-                    </>
-                  )}
+                    )}
+                    {l.status === 'active' && (
+                      <>
+                        <button
+                          onClick={() => openSoldModal(l)}
+                          className="text-sm bg-success hover:bg-success text-success-foreground px-3 py-1.5 rounded-lg transition-colors"
+                        >
+                          Позначити проданим
+                        </button>
+                        <button
+                          onClick={() => openOffSite(l)}
+                          className="text-sm border border-success hover:bg-success/10 text-foreground px-3 py-1.5 rounded-lg transition-colors"
+                        >
+                          Продано поза сайтом
+                        </button>
+                        <button
+                          onClick={() => runAction(l, () => localApi.setStatus(l.id, 'hidden'), 'Оголошення приховано з каталогу.')}
+                          disabled={busyId === l.id}
+                          className="text-sm border border-input hover:bg-muted text-foreground px-3 py-1.5 rounded-lg transition-colors disabled:opacity-60"
+                        >
+                          Приховати
+                        </button>
+                        {payments && (
+  <button
+                          onClick={() => openPromote(l, 'bump')}
+                          className="text-sm border border-link/40 hover:bg-link/10 text-link px-3 py-1.5 rounded-lg transition-colors"
+                        >
+                          ⬆️ Підняти
+                        </button>
+                        )}
+                        {payments && (
+  <button
+                          onClick={() => openPromote(l, 'top')}
+                          className="text-sm border border-warning hover:bg-warning/15 text-foreground px-3 py-1.5 rounded-lg transition-colors"
+                        >
+                          ТОП
+                        </button>
+                        )}
+                      </>
+                    )}
 
-                  {(l.status !== 'sold' && l.status !== 'expired' && l.status !== 'blocked' && l.status !== 'deleted') && (
-                    <button
-                      onClick={() => setToDelete(l)}
-                      className="text-sm border border-destructive/40 hover:bg-destructive/10 text-destructive px-3 py-1.5 rounded-lg transition-colors"
-                    >
-                      Видалити
-                    </button>
-                  )}
+                    {(l.status !== 'sold' && l.status !== 'expired' && l.status !== 'blocked' && l.status !== 'deleted') && (
+                      <button
+                        onClick={() => setToDelete(l)}
+                        className="text-sm border border-destructive/40 hover:bg-destructive/10 text-destructive px-3 py-1.5 rounded-lg transition-colors"
+                      >
+                        Видалити
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-      {!loadError && <LoadMore list={list} />}
+              );
+            })}
+          </div>
+        )}
+        {!fetching && !loadError && <LoadMore list={list} />}
+        </TabsContent>
+      </Tabs>
       <ConfirmDialog
         open={toDelete !== null}
         title="Видалити оголошення?"

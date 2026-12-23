@@ -378,9 +378,13 @@ class BeatScheduleTests(SimpleTestCase):
         tasks = {entry['task'] for entry in settings.CELERY_BEAT_SCHEDULE.values()}
         self.assertIn('users.tasks.flush_expired_tokens', tasks)
         from users.tasks import flush_expired_tokens
-        with mock.patch('users.tasks.call_command') as cmd:
+        with mock.patch('users.tasks.call_command') as cmd, \
+                mock.patch('users.email_change.purge_expired') as purge_changes, \
+                mock.patch('users.sessions.purge_expired') as purge_sessions:
             flush_expired_tokens()
         cmd.assert_any_call('flushexpiredtokens')
+        purge_changes.assert_called_once_with()
+        purge_sessions.assert_called_once_with()
 
 
 class DeployCheckTests(SimpleTestCase):

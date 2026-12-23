@@ -1,4 +1,5 @@
 from django.db import IntegrityError
+from django.db.models import Prefetch
 from django.http import Http404
 from rest_framework import status
 from rest_framework.pagination import PageNumberPagination
@@ -10,6 +11,8 @@ from core.c2c import c2c_public_posting_enabled
 from core.modules import module_enabled
 from listings.models import Listing
 from local_listings.models import LocalListing
+from local_listings.services import public_prices
+from local_listings.stats import is_countable_favorite, record_listing_event
 from metrics.models import MetricKey
 from metrics.services import record_metric
 
@@ -60,6 +63,7 @@ class FavoriteListView(APIView):
         ).prefetch_related(
             'local_listing__images',
             'imported_listing__vehicle__images',
+            Prefetch('local_listing__price_history', queryset=public_prices(), to_attr='public_prices'),
         )
         if not module_enabled('lots'):
             qs = qs.filter(imported_listing__isnull=True)
@@ -87,6 +91,8 @@ class FavoriteListView(APIView):
             created = False
         if created:
             record_metric(MetricKey.FAVORITE_ADDED)
+            if listing_type == 'local' and is_countable_favorite(request.user, target):
+                record_listing_event(listing_id, 'favorite_added')
 
         return Response(
             FavoriteSerializer(fav, context={'request': request}).data,

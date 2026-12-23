@@ -4,7 +4,7 @@ import { isLocalMediaUrl } from '@/lib/media';
 import { Listing } from '@/lib/types';
 import { listingSlug } from '@/lib/utils';
 import Badge from '@/components/ui/Badge';
-import { IMPORT_FUEL_LABELS, IMPORT_STATUS_LABELS } from '@/lib/labels';
+import { DEMO_LOT_LABEL, IMPORT_FUEL_LABELS, IMPORT_STATUS_LABELS } from '@/lib/labels';
 import { formatNumber } from '@/lib/format';
 
 const STATUS_VARIANTS: Record<string, 'info' | 'success' | 'default'> = {
@@ -34,7 +34,7 @@ export default function ListingCard({ listing, priority = false }: { listing: Li
               {...(priority ? { loading: 'eager', fetchPriority: 'high' } as const : {})}
               className="object-cover"
               sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
-              unoptimized={isLocalMediaUrl(imgSrc)}
+              unoptimized={!primaryImg?.image || isLocalMediaUrl(imgSrc)}
             />
           ) : (
             <div className="flex items-center justify-center h-full text-muted-foreground" aria-label="Фото відсутнє">
@@ -45,6 +45,7 @@ export default function ListingCard({ listing, priority = false }: { listing: Li
           )}
           <div className="absolute top-2 left-2 flex gap-1">
             <Badge variant={st.variant}>{st.label}</Badge>
+            {listing.is_demo && <Badge variant="danger">{DEMO_LOT_LABEL}</Badge>}
             {listing.is_express_active && (
               <Badge variant="danger">Терміновий викуп</Badge>
             )}
@@ -62,12 +63,19 @@ export default function ListingCard({ listing, priority = false }: { listing: Li
           {v.damage_type && (
             <p className="text-xs text-foreground mt-1 truncate">Пошкодження: {v.damage_type}</p>
           )}
-          <div className="mt-3 flex items-baseline gap-1">
-            <span className="text-2xl font-medium text-foreground">
-              {formatNumber(listing.price)}
-            </span>
-            <span className="text-sm font-medium text-link">{listing.currency}</span>
-          </div>
+          {listing.is_demo ? (
+            <p className="mt-3 text-sm font-medium text-muted-foreground">Не пропозиція продажу</p>
+          ) : (
+            <div className="mt-3 flex items-baseline gap-1">
+              <span className="text-2xl font-medium text-foreground">
+                {formatNumber(listing.price)}
+              </span>
+              <span className="text-sm font-medium text-link">{listing.currency}</span>
+            </div>
+          )}
+          {listing.source_disclaimer && (
+            <p className="mt-2 text-xs text-muted-foreground line-clamp-2">{listing.source_disclaimer}</p>
+          )}
         </div>
       </article>
     </Link>

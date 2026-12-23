@@ -13,7 +13,15 @@ from metrics.models import MetricKey
 from metrics.services import record_metric
 
 from .consents import record_consents
-from .models import ConsentDocument, ConsentMethod, CustomUser, DealerApplication, TrustedShop
+from .models import (
+    AccountType,
+    ConsentDocument,
+    ConsentMethod,
+    CustomUser,
+    DealerApplication,
+    ImportRegion,
+    TrustedShop,
+)
 
 UA_PHONE_VALIDATOR = RegexValidator(r'^\+380\d{9}$', 'Телефон у форматі +380XXXXXXXXX.')
 
@@ -31,6 +39,31 @@ def _first_touch(raw) -> dict:
     }
 
 
+def _choice_list(choices, **kwargs):
+    return serializers.ListField(
+        child=serializers.ChoiceField(choices=choices), required=False, max_length=len(choices), **kwargs,
+    )
+
+
+def _clean_account_profile(attrs, user=None):
+    """Normalises account_types / import_regions; `user` supplies the half missing from a partial update."""
+    if 'account_types' not in attrs and 'import_regions' not in attrs:
+        return
+    current = user or CustomUser()
+    types = attrs.get('account_types', current.account_types)
+    importer = AccountType.IMPORTER in types
+    # Dropping the importer type drops its regions; regions sent explicitly without it are an error.
+    regions = attrs.get('import_regions', current.import_regions if importer else [])
+    if not types:
+        raise serializers.ValidationError({'account_types': ['Оберіть хоча б один тип.']})
+    if importer and not regions:
+        raise serializers.ValidationError({'import_regions': ['Оберіть хоча б один регіон.']})
+    if regions and not importer:
+        raise serializers.ValidationError({'import_regions': ['Регіони вказує лише той, хто пригоняє авто.']})
+    attrs['account_types'] = [value for value in AccountType.values if value in types]
+    attrs['import_regions'] = [value for value in ImportRegion.values if value in regions]
+
+
 class RegisterSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True)
     password2 = serializers.CharField(write_only=True, label='Підтвердження пароля')
@@ -39,6 +72,8 @@ class RegisterSerializer(serializers.ModelSerializer):
     confirmed_age_18 = serializers.BooleanField(write_only=True)
     # Источник визита из sessionStorage (2.14): любой JSON; мусор тихо отбрасывается в create.
     attribution = serializers.JSONField(write_only=True, required=False, allow_null=True)
+    account_types = _choice_list(AccountType.choices, write_only=True)
+    import_regions = _choice_list(ImportRegion.choices, write_only=True)
     # A8: только в ответе 201; false - почта не настроена (одинаково для нового и занятого email).
     email_sent = serializers.BooleanField(read_only=True)
     # Роль при регистрации не принимается: поле role в запросе молча игнорируется
@@ -49,7 +84,7 @@ class RegisterSerializer(serializers.ModelSerializer):
         model = CustomUser
         fields = (
             'email', 'password', 'password2', 'first_name', 'last_name', 'phone', 'agreed_to_terms',
-            'confirmed_age_18', 'attribution', 'email_sent',
+            'confirmed_age_18', 'attribution', 'email_sent', 'account_types', 'import_regions',
         )
         # Уникальность email проверяет RegisterView (01-S11: дубль не раскрываем).
         # Пустой телефон разрешён (валидатор на пустой строке не запускается), D7.
@@ -78,6 +113,7 @@ class RegisterSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {'confirmed_age_18': 'Підтвердіть, що вам виповнилося 18 років.'}
             )
+        _clean_account_profile(attrs)
         return attrs
 
     def create(self, validated_data):
@@ -100,6 +136,8 @@ class UserProfileSerializer(serializers.ModelSerializer):
     deletion_scheduled_for = serializers.SerializerMethodField()
     # 4.10: признак для шага «Підтвердіть телефон» (сам номер - только владельцу, в своём профиле).
     phone_verified = serializers.SerializerMethodField()
+    account_types = _choice_list(AccountType.choices)
+    import_regions = _choice_list(ImportRegion.choices)
 
     class Meta:
         model = CustomUser
@@ -107,6 +145,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
             'id', 'email', 'first_name', 'last_name', 'phone', 'role',
             'is_verified_dealer', 'is_staff', 'is_admin_role', 'is_email_verified',
             'created_at', 'telegram_id', 'deletion_scheduled_for', 'phone_verified', 'verified_phone',
+            'account_types', 'import_regions',
         )
         # Пустой телефон разрешён (DRF не запускает валидаторы на пустой строке), 01-S17.
         extra_kwargs = {'phone': {'validators': [UA_PHONE_VALIDATOR]}}
@@ -122,6 +161,17 @@ class UserProfileSerializer(serializers.ModelSerializer):
             'id', 'email', 'role', 'is_verified_dealer', 'is_staff',
             'is_admin_role', 'is_email_verified', 'created_at', 'telegram_id', 'verified_phone',
         )
+
+    def validate(self, attrs):
+        _clean_account_profile(attrs, self.instance)
+        return attrs
+
+    def update(self, instance, validated_data):
+        # Only the sent fields: a full save would bring back an email or session_version changed meanwhile.
+        for name, value in validated_data.items():
+            setattr(instance, name, value)
+        instance.save(update_fields=list(validated_data))
+        return instance
 
     def get_phone_verified(self, obj) -> bool:
         return obj.phone_verified_at is not None
@@ -226,6 +276,8 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
 
 
 class PasswordChangeSerializer(serializers.Serializer):
+    WRONG_OLD_PASSWORD = 'Поточний пароль невірний.'
+
     old_password = serializers.CharField(write_only=True, max_length=128)
     new_password = serializers.CharField(write_only=True, max_length=128)
     new_password2 = serializers.CharField(write_only=True, max_length=128)
@@ -233,7 +285,7 @@ class PasswordChangeSerializer(serializers.Serializer):
     def validate(self, attrs):
         user = self.context['request'].user
         if not user.check_password(attrs['old_password']):
-            raise serializers.ValidationError({'old_password': 'Поточний пароль невірний.'})
+            raise serializers.ValidationError({'old_password': self.WRONG_OLD_PASSWORD})
         if attrs['new_password'] != attrs['new_password2']:
             raise serializers.ValidationError({'new_password2': 'Паролі не збігаються.'})
         if attrs['new_password'] == attrs['old_password']:
@@ -243,3 +295,25 @@ class PasswordChangeSerializer(serializers.Serializer):
         except DjangoValidationError as exc:
             raise serializers.ValidationError({'new_password': list(exc.messages)}) from exc
         return attrs
+
+
+class EmailChangeSerializer(serializers.Serializer):
+    password = serializers.CharField(write_only=True, max_length=128, trim_whitespace=False)
+    new_email = serializers.EmailField(max_length=254)
+
+    WRONG_PASSWORD = 'Невірний пароль.'
+
+    def validate_password(self, value):
+        if not self.context['request'].user.check_password(value):
+            raise serializers.ValidationError(self.WRONG_PASSWORD)
+        return value
+
+    def validate_new_email(self, value):
+        value = value.strip().lower()
+        if value == self.context['request'].user.email.lower():
+            raise serializers.ValidationError('Це ваша поточна адреса.')
+        return value
+
+
+class EmailChangeTokenSerializer(serializers.Serializer):
+    token = serializers.CharField(max_length=128)

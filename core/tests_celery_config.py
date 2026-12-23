@@ -11,7 +11,8 @@ class BeatScheduleExpiryTests(TestCase):
 
     def test_expiring_entries_use_expire_seconds(self):
         expected = {'celery-heartbeat': 240, 'failed-task-alert': 540, 'disk-usage-alert': 1500,
-                    'weekly-funnel-report': 86400, 'cleanup-contact-views-daily': 86400}
+                    'weekly-funnel-report': 86400, 'cleanup-contact-views-daily': 86400,
+                    'hide-unprotected-reported-listings': 840}
         for name, seconds in expected.items():
             self.assertEqual(settings.CELERY_BEAT_SCHEDULE[name]['options'], {'expire_seconds': seconds}, name)
 

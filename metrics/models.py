@@ -19,6 +19,9 @@ class MetricKey(models.TextChoices):
     HOME_CTA_MODELS = 'home_cta_models', 'Головна: клік по моделях'
     TELEGRAM_CLICK = 'telegram_click', 'Клік на Telegram (бот/канал)'
     FAVORITE_ADDED = 'favorite_added', 'Додано в обране'
+    VIBER_CLICK = 'viber_click', 'Клік на Viber'
+    AI_BOT_VISIT = 'ai_bot_visit', 'Візит ШІ-бота'
+    AI_REFERRAL = 'ai_referral', 'Перехід з ChatGPT/Perplexity'
 
 
 class DailyMetric(models.Model):

@@ -1,16 +1,20 @@
 from django.contrib import admin, messages
 from django.db.models import OuterRef, Subquery
 
+from .lifecycle import mark_active, mark_unavailable
 from .models import Listing
 
 
 @admin.register(Listing)
 class ListingAdmin(admin.ModelAdmin):
-    list_display = ('vehicle', 'seller', 'price', 'currency', 'channel', 'status', 'telegram_status', 'created_at')
-    actions = ('publish_to_telegram', 'republish_to_telegram', 'remove_from_telegram')
-    list_filter = ('status', 'channel', 'currency')
+    list_display = ('vehicle', 'seller', 'price', 'currency', 'channel', 'status', 'availability', 'telegram_status', 'created_at')
+    actions = (
+        'publish_to_telegram', 'republish_to_telegram', 'remove_from_telegram', 'mark_not_actual', 'mark_actual_again', 'hide_lots', 'show_lots',
+    )
+    list_filter = ('status', 'availability', 'channel', 'currency', 'lot_source', 'is_demo', 'is_hidden')
     search_fields = ('vehicle__vin', 'vehicle__make', 'vehicle__model', 'seller__email')
     raw_id_fields = ('vehicle', 'seller', 'calculation')
+    readonly_fields = ('availability', 'unavailable_since', 'last_seen_at', 'lot_source', 'external_id', 'is_demo', 'is_hidden')
     date_hierarchy = 'created_at'
 
     def get_queryset(self, request):
@@ -22,6 +26,26 @@ class ListingAdmin(admin.ModelAdmin):
     def has_publish_permission(self, request):
         # A separate right (admins group), not «change listing»: brokers/moderators cannot post (07-S1).
         return request.user.has_perm('telegram_bot.publish_channelpost')
+
+    @admin.action(description='Позначити «вже не актуально»', permissions=['change'])
+    def mark_not_actual(self, request, queryset):
+        count = sum(mark_unavailable(pk, Listing.Availability.REMOVED) for pk in queryset.values_list('pk', flat=True))
+        self.message_user(request, f'Знято з каталогу: {count}', messages.INFO)
+
+    @admin.action(description='Повернути в каталог (лише зняті)', permissions=['change'])
+    def mark_actual_again(self, request, queryset):
+        count = sum(mark_active(pk) for pk in queryset.values_list('pk', flat=True))
+        self.message_user(request, f'Повернуто в каталог: {count}', messages.INFO)
+
+    @admin.action(description='Приховати лот (прибрати з сайту і каналу)', permissions=['change'])
+    def hide_lots(self, request, queryset):
+        count = queryset.update(is_hidden=True)  # their channel posts are removed by the queryset (11.9)
+        self.message_user(request, f'Приховано: {count}', messages.INFO)
+
+    @admin.action(description='Показати прихований лот', permissions=['change'])
+    def show_lots(self, request, queryset):
+        count = queryset.update(is_hidden=False)
+        self.message_user(request, f'Знову на сайті: {count}', messages.INFO)
 
     @admin.display(description='Telegram')
     def telegram_status(self, obj):
@@ -50,8 +74,11 @@ class ListingAdmin(admin.ModelAdmin):
         from telegram_bot.channel import request_publish
 
         results = Counter()
-        for listing in queryset.select_related('vehicle'):
+        # A demo or unavailable lot is not an offer and never goes to the channel (11.3).
+        offers = queryset.filter(is_demo=False, is_hidden=False, availability=Listing.Availability.ACTIVE)
+        results['пропущено (демо або неактуальне)'] = queryset.count() - offers.count()
+        for listing in offers.select_related('vehicle'):
             post = request_publish(listing, force=force)
             results[f'{post.status}' + (f' ({post.reason})' if post.reason else '')] += 1
-        summary = ', '.join(f'{k}: {v}' for k, v in sorted(results.items()))
+        summary = ', '.join(f'{k}: {v}' for k, v in sorted(results.items()) if v)
         self.message_user(request, f'Публікація в Telegram: {summary}', messages.INFO)

@@ -1,5 +1,7 @@
 import { apiFetch, apiGet, apiPost, apiPatch, apiDelete, apiUpload } from './client';
 import {
+  ImportEstimateResponse,
+  CatalogItem,
   LocalListing,
   LocalListingFilters,
   LocalListingImage,
@@ -23,12 +25,24 @@ function buildQuery(filters: LocalListingFilters): string {
   return s ? `?${s}` : '';
 }
 
+const mySection = (section: 'current' | 'archive', page: number) =>
+  apiGet<PaginatedResponse<LocalListing>>(
+    `/api/v1/local/my-listings/?section=${section}${page > 1 ? `&page=${page}` : ''}`,
+  );
+
 export const localApi = {
   list: (filters: LocalListingFilters = {}) =>
     apiGet<PaginatedResponse<LocalListing>>(`/api/v1/local/listings/${buildQuery(filters)}`),
 
+  /** 9.10: those of the given ads that are still public, in catalog order. */
+  byIds: (ids: number[]) =>
+    apiGet<PaginatedResponse<LocalListing>>(`/api/v1/local/listings/?ids=${ids.join(',')}`),
+
   detail: (id: number) =>
     apiGet<LocalListing>(`/api/v1/local/listings/${id}/`),
+
+  registerView: (id: number) =>
+    apiPost<void>(`/api/v1/local/listings/${id}/view/`, {}),
 
   create: (data: Record<string, unknown>) =>
     apiPost<LocalListing>('/api/v1/local/listings/', data),
@@ -58,6 +72,12 @@ export const localApi = {
   soldWhereOptions: () =>
     apiGet<SoldWhereOption[]>('/api/v1/local/sold-where-options/'),
 
+  makes: () =>
+    apiGet<CatalogItem[]>('/api/v1/local/makes/'),
+
+  models: (makeId: number) =>
+    apiGet<CatalogItem[]>(`/api/v1/local/makes/${makeId}/models/`),
+
   regions: () =>
     apiGet<Region[]>('/api/v1/local/regions/'),
 
@@ -82,8 +102,11 @@ export const localApi = {
   config: () =>
     apiGet<LocalConfig>('/api/v1/local/config/'),
 
-  myListings: (page = 1) =>
-    apiGet<PaginatedResponse<LocalListing>>(`/api/v1/local/my-listings/${page > 1 ? `?page=${page}` : ''}`),
+  /** 9.12: the cabinet list without the archive; the server filters both. */
+  myListings: (page = 1) => mySection('current', page),
+
+  /** Sold, expired and removed by the owner. */
+  myArchivedListings: (page = 1) => mySection('archive', page),
 
   uploadImages: (listingId: number, files: File[]) => {
     const fd = new FormData();
@@ -98,11 +121,24 @@ export const localApi = {
   setPrimaryImage: (listingId: number, imgId: number) =>
     apiFetch<LocalListingImage>(`/api/v1/local/listings/${listingId}/images/${imgId}/`, { method: 'PATCH' }),
 
+  /** ids: every photo of the ad in the new order; the first one becomes the main photo. */
+  reorderImages: (listingId: number, ids: number[]) =>
+    apiFetch<LocalListingImage[]>(`/api/v1/local/listings/${listingId}/images/order/`, {
+      method: 'PUT', body: JSON.stringify({ ids }),
+    }),
+
+  /** Turns the photo 90° clockwise; the server answers with new file URLs. */
+  rotateImage: (listingId: number, imgId: number) =>
+    apiFetch<LocalListingImage>(`/api/v1/local/listings/${listingId}/images/${imgId}/rotate/`, { method: 'POST' }),
+
   tariffs: () =>
     apiGet<PromotionTariff[]>('/api/v1/local/tariffs/'),
 
   promote: (listingId: number, tariffCode: string) =>
     apiPost<PromoteCheckout>(`/api/v1/local/listings/${listingId}/promote/`, { tariff: tariffCode }),
+
+  importEstimate: (listingId: number) =>
+    apiGet<ImportEstimateResponse>(`/api/v1/local/listings/${listingId}/import-estimate/`),
 
   getContact: (listingId: number) =>
     apiGet<{ contact_phone: string | null }>(`/api/v1/local/listings/${listingId}/contact/`),

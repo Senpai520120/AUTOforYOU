@@ -190,6 +190,13 @@ def find_user(claims):
         raise OidcError('not_allowed', f'user {user.pk}: linked to another sub')
     try:
         with transaction.atomic():
+            # The account may have been given back to its owner (9.15) since it was read: the address in the
+            # claims is then somebody else's, and a link made now would outlive the clean-up.
+            unchanged = get_user_model().objects.select_for_update().filter(
+                pk=user.pk, email__iexact=email, session_version=user.session_version,
+            )
+            if not unchanged:
+                raise OidcError('not_allowed', f'user {user.pk}: changed during sign-in')
             OidcIdentity.objects.create(user=user, sub=sub)
     except IntegrityError:
         # Два первых входа одновременно: связь уже создал другой запрос. Не угадываем, чья она.

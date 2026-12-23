@@ -14,6 +14,7 @@ from django.utils import timezone
 from landings.services import lead_calculation_snapshot
 from metrics import services as metrics_services
 from metrics.models import MetricKey
+from notifications.models import MarketingSettings
 from site_settings.models import SiteSettings
 from users.consents import record_consents
 from users.models import ConsentDocument, ConsentMethod
@@ -65,6 +66,10 @@ class PartnerNotConfigured(Exception):
     """SiteSettings.partner_name пуст: заявки не принимаются (API отвечает 503)."""
 
 
+class PartnerChanged(Exception):
+    """The partner is no longer the one the caller showed for consent."""
+
+
 class KeyConflict(Exception):
     """Ключ идемпотентности уже занят заявкой с другим телефоном (API отвечает 409, без данных чужой заявки)."""
 
@@ -79,6 +84,12 @@ def notify_journal(lead_id: int) -> None:
     """Журнал в группу с партнёром (2.15): отдельная отправка, не влияет на уведомление брокеру."""
     from .tasks import send_journal_task
     send_journal_task.delay(lead_id)
+
+
+def confirm_to_client(lead_id: int) -> None:
+    """Letter with the request code to the client's own address (10.14)."""
+    from .client_mail import send_lead_confirmation
+    send_lead_confirmation(lead_id)
 
 
 def record_metric(event: str) -> None:
@@ -96,6 +107,7 @@ def _after_commit(lead_id: int, is_duplicate: bool = False) -> None:
     hooks = [(notify_new_lead, (lead_id,)), (notify_journal, (lead_id,))]
     if not is_duplicate:
         hooks.append((record_metric, ('lead_created',)))
+        hooks.append((confirm_to_client, (lead_id,)))
     for hook, args in hooks:
         try:
             hook(*args)
@@ -167,7 +179,8 @@ def find_phone_duplicate(phone: str, now=None) -> Lead | None:
     return first.duplicate_of or first
 
 
-def create_lead(*, user, data: dict, calculation=None, listing=None, landing=None, idempotency_key=None) -> Lead:
+def create_lead(*, user, data: dict, calculation=None, listing=None, landing=None, local_listing=None,
+                idempotency_key=None, consent_method=ConsentMethod.LEAD_FORM, expected_partner=None) -> Lead:
     """Создаёт заявку. data уже провалидирован сериализатором; телефон и атрибуция
     нормализуются повторно (идемпотентно). Бросает PartnerNotConfigured при пустом partner_name.
     idempotency_key (UUID) сохраняется; тот же телефон в окне даёт заявку-повтор (duplicate_of).
@@ -178,6 +191,8 @@ def create_lead(*, user, data: dict, calculation=None, listing=None, landing=Non
     partner_name = SiteSettings.load().partner_name.strip()
     if not partner_name:
         raise PartnerNotConfigured()
+    if expected_partner is not None and expected_partner != partner_name:
+        raise PartnerChanged()
 
     fields = {k: data[k] for k in _DATA_FIELDS if data.get(k) not in (None, '')}
     fields.update(clean_attribution(data))
@@ -196,6 +211,10 @@ def create_lead(*, user, data: dict, calculation=None, listing=None, landing=Non
         # С лотом подпись формирует сервер: клиентскому значению не доверяем.
         vehicle = listing.vehicle
         fields['vehicle_label'] = f'{vehicle.make} {vehicle.model}'.strip()[:150]
+
+    if local_listing is not None:
+        source = LeadSource.LOCAL_LISTING
+        fields['vehicle_label'] = f'{local_listing.make} {local_listing.model} {local_listing.year}'[:150]
 
     snapshot = build_calculation_snapshot(calculation)
     total_usd = calculation.total_usd if calculation else None
@@ -228,6 +247,7 @@ def create_lead(*, user, data: dict, calculation=None, listing=None, landing=Non
             source=source,
             calculation=calculation,
             listing=listing,
+            local_listing=local_listing,
             calculation_snapshot=snapshot,
             total_usd=total_usd,
             total_uah=total_uah,
@@ -240,10 +260,18 @@ def create_lead(*, user, data: dict, calculation=None, listing=None, landing=Non
         )
         LeadStatusChange.objects.create(lead=lead, from_status='', to_status=LeadStatus.NEW, changed_by=user)
         # Журнал згод (1.14): ті ж документи, що знімок на Lead; контакти не копіюються.
-        record_consents(
-            user, [ConsentDocument.LEAD_PROCESSING, ConsentDocument.PARTNER_TRANSFER],
-            ConsentMethod.LEAD_FORM, lead=lead, partner_name=partner_name,
-        )
+        documents = [ConsentDocument.LEAD_PROCESSING, ConsentDocument.PARTNER_TRANSFER]
+        # The mailing consent is separate and only counts with an address to mail to and a published text (10.14).
+        # A repeat gets no letter, so its address would get no unsubscribe link. An address that has opted out stays
+        # out: anybody can send a request with it, only the link in a letter takes the opt-out back.
+        opted_out = lead.email and Lead.objects.filter(
+            email__iexact=lead.email, marketing_unsubscribed_at__isnull=False).exists()
+        if opted_out:
+            lead.marketing_unsubscribed_at = now
+            lead.save(update_fields=['marketing_unsubscribed_at'])
+        elif data.get('marketing_consent') and lead.email and original is None and MarketingSettings.current_text():
+            documents.append(ConsentDocument.MARKETING)
+        record_consents(user, documents, consent_method, lead=lead, partner_name=partner_name)
         lead_id = lead.pk
         is_duplicate = original is not None
         transaction.on_commit(lambda: _after_commit(lead_id, is_duplicate))
@@ -400,6 +428,9 @@ def _journal_car(lead: Lead) -> str:
     if lead.listing_id:
         vehicle = lead.listing.vehicle
         return _journal_safe(f'{vehicle.make} {vehicle.model}')
+    if lead.local_listing_id:
+        ad = lead.local_listing
+        return _journal_safe(f'{ad.make} {ad.model} {ad.year}')
     inputs = (lead.calculation_snapshot or {}).get('inputs_snapshot') or {}
     parts = [str(inputs.get(k)) for k in ('make', 'model', 'year') if inputs.get(k)]
     return _journal_safe(' '.join(parts))

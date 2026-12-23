@@ -29,8 +29,9 @@ class Command(BaseCommand):
         from local_listings.models import LocalListing
         from messaging.models import Conversation
         from payments.models import Payment
-        from pricing.models import BrokerServiceFee, UaDeliveryRate
+        from pricing.models import BrokerServiceFee, RepairCostRange, UaDeliveryRate, UsLandRoute, UsStateRegion
         from reports.models import Report
+        from services.models import ServiceRequest
         from shipments.models import Shipment
         from vehicles.models import Vehicle
 
@@ -54,10 +55,17 @@ class Command(BaseCommand):
                 (Shipment, Q(container_no__startswith=E2E_CONTAINER_PREFIX)),
                 (LocalListing, Q(owner_id__in=user_ids) | Q(description__startswith=E2E_PREFIX)),
                 (Vehicle, Q(vin__startswith=E2E_VIN_PREFIX)),
+                # Reports on master reviews are PROTECT too, and both ends of a request (9.63).
+                (Report, Q(pro_review__request__author_id__in=user_ids)
+                 | Q(pro_review__request__master__user_id__in=user_ids)),
+                (ServiceRequest, Q(author_id__in=user_ids) | Q(master__user_id__in=user_ids)),
                 (User, Q(pk__in=user_ids)),
                 # Демо-тарифы калькулятора из e2e_seed (2.7): иначе держат демо-баннер на стенде
                 (UaDeliveryRate, Q(destination__startswith=E2E_PREFIX)),
                 (BrokerServiceFee, Q(title__startswith=E2E_PREFIX)),
+                (RepairCostRange, Q(damage_type__startswith=E2E_PREFIX)),
+                (UsStateRegion, Q(region__startswith='e2e-')),
+                (UsLandRoute, Q(auction_location__startswith='e2e-')),
                 (ModelLandingPage, Q(make__startswith=E2E_PREFIX)),
             )
             counts = {}

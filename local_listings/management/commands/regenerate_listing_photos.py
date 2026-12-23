@@ -1,11 +1,12 @@
 """Миниатюры (и по желанию уменьшенные оригиналы) для уже загруженных фото объявлений (задача 8.4).
 
-    python manage.py regenerate_listing_photos [--dry-run] [--batch N] [--resize-originals]
+    python manage.py regenerate_listing_photos [--dry-run] [--batch N] [--resize-originals] [--hashes]
 
 - без флагов: миниатюра создаётся только там, где её нет (повторный запуск ничего не делает);
 - ``--resize-originals``: оригинал больше LOCAL_LISTING_PHOTO_MAX_SIDE пересохраняется уменьшенным,
   старый файл удаляется только после успешной записи нового;
-- битый файл попадает в отчёт и не удаляется; ``--dry-run`` - только подсчёт.
+- ``--hashes`` (9.3): посчитать хеш фото, загруженным до появления подсказок модератору;
+- битые файлы попадают в отчёт и не удаляется; ``--dry-run`` - только подсчёт.
 """
 import io
 
@@ -15,6 +16,7 @@ from PIL import Image
 
 from core.uploads import ImageUploadError, make_thumbnail, sanitize_image
 from local_listings.models import LocalListingImage
+from local_listings.photo_hash import photo_hash
 
 
 class Command(BaseCommand):
@@ -24,12 +26,15 @@ class Command(BaseCommand):
         parser.add_argument('--dry-run', action='store_true')
         parser.add_argument('--batch', type=int, default=200)
         parser.add_argument('--resize-originals', action='store_true')
+        parser.add_argument('--hashes', action='store_true')
 
     def handle(self, *args, **opts):
         thumb_side = int(settings.LOCAL_LISTING_THUMB_MAX_SIDE)
         max_side = int(settings.LOCAL_LISTING_PHOTO_MAX_SIDE)
         qs = LocalListingImage.objects.exclude(image='').exclude(image=None).order_by('pk')
-        if not opts['resize_originals']:
+        if opts['hashes']:
+            qs = qs.filter(image_hash='')
+        elif not opts['resize_originals']:
             qs = qs.filter(thumbnail__in=['', None])
         stats = {'thumbs': 0, 'resized': 0, 'skipped': 0}
         broken = []
@@ -41,6 +46,9 @@ class Command(BaseCommand):
                         self._resize_original(img, data, max_side)
                         data = self._read(img.image)
                     stats['resized'] += 1
+                if opts['hashes'] and not opts['dry_run']:
+                    img.image_hash = photo_hash(io.BytesIO(data))
+                    img.save(update_fields=['image_hash'])
                 if not img.thumbnail:
                     if not opts['dry_run']:
                         img.thumbnail.save('thumb', make_thumbnail(io.BytesIO(data), max_side=thumb_side), save=False)

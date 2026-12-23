@@ -159,8 +159,9 @@ def _opendatabot():
 
 
 def _lots():
-    return settings_status('lots', 'Джерело лотів (Apify / ручне введення)', credentials=('APIFY_TOKEN',),
-                           checklist_anchor='2.5')
+    return settings_status('lots', 'Джерело лотів (ручне введення / демо / CSV)', needs_credentials=False,
+                           checklist_anchor='2.5',
+                           notes=['Імпорт за посиланням з аукціонів не налаштований: джерело не обрано'])
 
 
 def _liqpay():
@@ -183,6 +184,12 @@ def _telegram():
     from telegram_bot.provider import TelegramProvider
 
     return TelegramProvider().status()
+
+
+def _instagram():
+    from instagram.provider import InstagramProvider
+
+    return InstagramProvider().status()
 
 
 def _analytics_status(key, title, value, var, note_on) -> ProviderStatus:
@@ -224,10 +231,11 @@ def register_builtin_providers():
     register_provider('nhtsa_recalls', 'Відкликання NHTSA', _nhtsa_recalls, (), '2.5')
     register_provider('vin_report', 'VIN-звіт (carVertical)', _vin_report, ('CARVERTICAL_API_KEY',), '2.5')
     register_provider('opendatabot', 'Opendatabot (реєстри)', _opendatabot, ('OPENDATABOT_API_KEY',), '2.5')
-    register_provider('lots', 'Джерело лотів (Apify / ручне введення)', _lots, ('APIFY_TOKEN',), '2.5')
+    register_provider('lots', 'Джерело лотів (ручне введення / демо / CSV)', _lots, (), '2.5')
     register_provider('liqpay', 'LiqPay (платежі)', _liqpay, ('LIQPAY_PUBLIC_KEY', 'LIQPAY_PRIVATE_KEY'), '2.6')
     register_provider('email', 'Пошта (SMTP)', _email, ('EMAIL_BACKEND', 'EMAIL_HOST', 'DEFAULT_FROM_EMAIL'), '2.4')
     register_provider('telegram', 'Telegram', _telegram, ('TELEGRAM_BOT_TOKEN',), '2.7')
+    register_provider('instagram', 'Instagram', _instagram, ('INSTAGRAM_ACCESS_TOKEN', 'IG_USER_ID'), '2.7a')
     register_provider('ga4', 'Google Analytics 4', _ga4, ('GA4_MEASUREMENT_ID',), '3.5')
     register_provider('cloudflare_analytics', 'Cloudflare Web Analytics', _cloudflare_analytics,
                       ('CLOUDFLARE_ANALYTICS_TOKEN',), '3.5')

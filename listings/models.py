@@ -26,10 +26,34 @@ class ListingStatus(models.TextChoices):
     SOLD = 'sold', 'Продан'
 
 
+class ListingAvailability(models.TextChoices):
+    """What the source says about a lot (11.3); `status` is about our own sale."""
+
+    ACTIVE = 'active', 'Актуальне'
+    REMOVED = 'removed', 'Вже не актуально'
+    SOLD = 'sold', 'Авто продано'
+
+
+class ListingQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        """update() sends no signals, so the channel posts of the changed lots are synced here (11.9)."""
+        from telegram_bot.channel import LOT_POST_FIELDS, lots_with_posts, sync_lot_post
+
+        if not set(kwargs).intersection(LOT_POST_FIELDS):
+            return super().update(**kwargs)
+        ids = lots_with_posts(self)  # before the update: the filter may not match afterwards
+        count = super().update(**kwargs)
+        if count:
+            for lot in self.model.objects.filter(pk__in=ids):
+                sync_lot_post(lot)
+        return count
+
+
 class Listing(models.Model):
     Currency = ListingCurrency
     Channel = ListingChannel
     ListingStatus = ListingStatus
+    Availability = ListingAvailability
 
     vehicle = models.ForeignKey(Vehicle, on_delete=models.CASCADE, related_name='listings', verbose_name='Автомобиль')
     seller = models.ForeignKey(
@@ -53,8 +77,27 @@ class Listing(models.Model):
     # B2B поля
     is_express_buyout = models.BooleanField(default=False, verbose_name='Срочный выкуп')
     express_buyout_until = models.DateTimeField(null=True, blank=True, verbose_name='Срочный выкуп до')
+    # Lifecycle of an imported lot (11.3). Empty source fields: the listing was entered by hand.
+    availability = models.CharField(
+        max_length=10, choices=Availability.choices, default=Availability.ACTIVE, verbose_name='Актуальність',
+    )
+    lot_source = models.ForeignKey(
+        'integrations.LotSource', on_delete=models.PROTECT, null=True, blank=True, related_name='listings',
+        verbose_name='Джерело лота',
+    )
+    external_id = models.CharField(max_length=64, blank=True, verbose_name='Id у джерелі')
+    source_url = models.URLField(max_length=500, blank=True, verbose_name='Посилання у джерелі')
+    last_seen_at = models.DateTimeField(null=True, blank=True, verbose_name='Перевірено у джерелі')
+    unavailable_since = models.DateTimeField(null=True, blank=True, verbose_name='Неактуальне з')
+    is_demo = models.BooleanField(default=False, verbose_name='Демо-лот')
+    # The source that collected the lot also created its vehicle, so a takedown may remove it.
+    owns_vehicle = models.BooleanField(default=False, editable=False)
+    # Takedown: unlike an unavailable lot, a hidden one has no public page at all.
+    is_hidden = models.BooleanField(default=False, verbose_name='Прихований')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    objects = ListingQuerySet.as_manager()
 
     class Meta:
         verbose_name = 'Объявление'
@@ -62,6 +105,7 @@ class Listing(models.Model):
         ordering = ['-created_at']
         indexes = [
             models.Index(fields=['status'], name='listing_status_idx'),
+            models.Index(fields=['availability'], name='listing_availability_idx'),
             models.Index(fields=['channel'], name='listing_channel_idx'),
             models.Index(fields=['channel', 'status'], name='listing_channel_status_idx'),
             models.Index(fields=['price'], name='listing_price_idx'),
@@ -84,6 +128,14 @@ class Listing(models.Model):
             models.CheckConstraint(
                 condition=models.Q(currency__in=[c[0] for c in ListingCurrency.choices]),
                 name='listing_currency_valid',
+            ),
+            models.CheckConstraint(
+                condition=models.Q(availability__in=[c[0] for c in ListingAvailability.choices]),
+                name='listing_availability_valid',
+            ),
+            models.UniqueConstraint(
+                fields=['lot_source', 'external_id'], condition=~models.Q(external_id=''),
+                name='uniq_listing_source_external_id',
             ),
         ]
 

@@ -41,7 +41,7 @@ class StateChangedWhileProcessingTests(APITestCase):
             change()
             return sanitize_image(*args, **kwargs)
 
-        with mock.patch('local_listings.views.sanitize_image', side_effect=slow):
+        with mock.patch('local_listings.submission.sanitize_image', side_effect=slow):
             return upload(self.owner, self.listing)
 
     @override_settings(LOCAL_LISTING_MAX_PHOTOS=1)

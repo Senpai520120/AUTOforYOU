@@ -2,7 +2,7 @@
 import Image from 'next/image';
 import { isLocalMediaUrl } from '@/lib/media';
 import Link from 'next/link';
-import { useEffect, useState, ViewTransition } from 'react';
+import { useEffect, useRef, useState, ViewTransition } from 'react';
 import { listingPhotoTransition } from '@/lib/view-transitions';
 import { LocalListing } from '@/lib/types';
 import { useAuth } from '@/lib/auth-context';
@@ -11,23 +11,32 @@ import WriteSellerButton from '@/components/messaging/WriteSellerButton';
 import HeartButton from '@/components/favorites/HeartButton';
 import ReportButton from '@/components/reports/ReportButton';
 import ChannelBadge from '@/components/local/ChannelBadge';
+import UsaBadge from '@/components/UsaBadge';
+import PriceDropBadge from '@/components/local/PriceDropBadge';
+import PriceHistory from '@/components/local/PriceHistory';
+import ViewTracker from '@/components/local/ViewTracker';
 import GuestPhoneReveal from '@/components/local/GuestPhoneReveal';
 import MobileActionBar, { countBarClick, mobileBarButtonClass } from '@/components/ui/MobileActionBar';
-import { BODY_LABELS, CATALOG_LABEL, CONDITION_LABELS, FUEL_LABELS, MOBILE_BAR_LABELS, TRANSMISSION_LABELS, VERIFIED_DEALER_LABEL } from '@/lib/labels';
+import { accidentLabel, BODY_LABELS, CATALOG_LABEL, COLOR_LABELS, CONDITION_LABELS, customsLabel, DRIVE_LABELS, FUEL_LABELS, MOBILE_BAR_LABELS, TRANSMISSION_LABELS, VERIFIED_DEALER_LABEL } from '@/lib/labels';
 import SellerBlock from '@/components/trust/SellerBlock';
 import ScamWarningBanner from '@/components/trust/ScamWarningBanner';
+import PhoneSafetyNote from '@/components/trust/PhoneSafetyNote';
 import { PHONE_BLOCK_ID, usePhoneReveal } from '@/lib/usePhoneReveal';
 import { useC2C } from '@/components/c2c/C2CProvider';
 import ListingCheckTips from '@/components/local/ListingCheckTips';
+import BuyVsImportBlock from '@/components/BuyVsImportBlock';
 import RecallsBlock from '@/components/listings/RecallsBlock';
-import LocalListingCard from '@/components/local/LocalListingCard';
+import SimilarListings from '@/components/local/SimilarListings';
+import ShareListing from '@/components/local/ShareListing';
+import PhotoViewer from '@/components/local/PhotoViewer';
+import RecentlyViewed from '@/components/local/RecentlyViewed';
 import {
-  CalendarDays, CarFront, ChevronRight, Cog, Fuel, Gauge, MapPin, Pencil, Phone, Settings2, ShieldCheck, Star,
+  CalendarDays, CarFront, ChevronRight, CircleAlert, Cog, FileCheck, Fuel, Palette, Gauge, MapPin, Maximize2, Pencil, Phone, Settings2, ShieldCheck, Star,
 } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
 import { Card } from '@/components/shadcn/card';
 import { ICON_STROKE } from '@/lib/utils';
-import { formatNumber } from '@/lib/format';
+import { formatDate, formatNumber } from '@/lib/format';
 
 const WRITE_BLOCK_ID = 'write-seller-block';
 
@@ -52,7 +61,9 @@ function similarCalcHref(l: LocalListing): string {
   return `/calculator?${p.toString()}`;
 }
 
-export default function LocalListingDetail({ listing, similar = [] }: { listing: LocalListing; similar?: LocalListing[] }) {
+export default function LocalListingDetail({ listing, similar = [], showImport = false }: {
+  listing: LocalListing; similar?: LocalListing[]; showImport?: boolean;
+}) {
   const { user, loading: authLoading } = useAuth();
   // У «засіві» переписка, обране й скарги по C2C закриті (бекенд відповідає 404), кнопки ховаємо.
   const social = useC2C().social;
@@ -68,6 +79,15 @@ export default function LocalListingDetail({ listing, similar = [] }: { listing:
   const markFailed = (src: string) =>
     setFailedSrcs((prev) => (prev.has(src) ? prev : new Set(prev).add(src)));
   const mainImg = failedSrcs.has(activeSrc) ? PLACEHOLDER_SVG : activeSrc;
+  const [viewerOpen, setViewerOpen] = useState(false);
+  const viewerOpener = useRef<HTMLButtonElement>(null);
+  const viewerPhotos = images.map((img, i) => {
+    const src = img.image || img.source_url || PLACEHOLDER_SVG;
+    return {
+      src: failedSrcs.has(src) ? PLACEHOLDER_SVG : src,
+      alt: `Фото ${i + 1} з ${images.length} — ${listing.make} ${listing.model} ${listing.year}`,
+    };
+  });
   // SSR-HTML публичный и кэшируется (is_owner там всегда false), поэтому признак владельца
   // берём из авторизованного запроса на клиенте.
   const [ownerFlag, setOwnerFlag] = useState(Boolean(listing.is_owner));
@@ -97,11 +117,20 @@ export default function LocalListingDetail({ listing, similar = [] }: { listing:
     { label: 'Кузов', value: BODY_LABELS[listing.body_type] ?? listing.body_type, Icon: CarFront },
     { label: 'Стан', value: CONDITION_LABELS[listing.condition] ?? listing.condition, Icon: ShieldCheck },
     listing.engine_cc ? { label: "Об'єм двигуна", value: `${(listing.engine_cc / 1000).toFixed(1)} л (${listing.engine_cc} куб.см)`, Icon: Cog } : null,
+    listing.drive_type ? { label: 'Привід', value: DRIVE_LABELS[listing.drive_type] ?? listing.drive_type, Icon: Cog } : null,
+    listing.color ? { label: 'Колір', value: COLOR_LABELS[listing.color] ?? listing.color, Icon: Palette } : null,
+    listing.customs_cleared != null ? { label: 'Розмитнення', value: customsLabel(listing.customs_cleared), Icon: FileCheck } : null,
+    listing.accident != null ? { label: 'ДТП', value: accidentLabel(listing.accident), Icon: CircleAlert } : null,
   ].filter(Boolean) as { label: string; value: string | number; Icon: typeof Gauge }[];
+  // the server accepts https only; checked again so that no other scheme can reach the href
+  const auctionUrl = listing.auction_history_url?.startsWith('https://') ? listing.auction_history_url : '';
+  const published = listing.published_at ? formatDate(listing.published_at) : '';
+  const updated = listing.updated_at ? formatDate(listing.updated_at) : '';
 
 
   return (
     <div className="max-w-6xl mx-auto">
+      {isActive && <ViewTracker listingId={listing.id} />}
       <div className="mb-4 flex items-center gap-1 text-sm text-muted-foreground">
         <Link href="/ua" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-link hover:underline">{CATALOG_LABEL}</Link>
         <ChevronRight className="size-4" strokeWidth={ICON_STROKE} aria-hidden="true" />
@@ -150,8 +179,34 @@ export default function LocalListingDetail({ listing, similar = [] }: { listing:
               unoptimized={isLocalMediaUrl(mainImg)}
               onError={() => markFailed(activeSrc)}
             />
+            {listing.images.length > 0 && (
+              <button
+                ref={viewerOpener}
+                type="button"
+                onClick={() => setViewerOpen(true)}
+                aria-label="Відкрити фото на весь екран"
+                className="absolute inset-0 flex cursor-zoom-in items-end justify-end rounded-xl p-2 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-ring"
+              >
+                <span className="inline-flex size-11 items-center justify-center rounded-full bg-black/60 text-white">
+                  <Maximize2 className="size-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
+                </span>
+              </button>
+            )}
           </div>
           </ViewTransition>
+          {viewerOpen && (
+            <PhotoViewer
+              photos={viewerPhotos}
+              index={activeImg}
+              onIndexChange={setActiveImg}
+              onError={(i) => markFailed(images[i].image || images[i].source_url)}
+              onClose={() => {
+                setViewerOpen(false);
+                // Safari does not focus a clicked button, so the browser alone would not return the focus to it.
+                viewerOpener.current?.focus();
+              }}
+            />
+          )}
           {images.length > 1 && (
             <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
               {images.map((img, i) => {
@@ -188,6 +243,11 @@ export default function LocalListingDetail({ listing, similar = [] }: { listing:
             <MapPin className="size-4 shrink-0" strokeWidth={ICON_STROKE} aria-hidden="true" />
             {listing.city_name}, {listing.region_name}
           </p>
+          {published && (
+            <p className="mt-1 text-sm text-muted-foreground" data-testid="listing-dates">
+              Опубліковано {published}{updated && updated !== published ? ` · Оновлено ${updated}` : ''}
+            </p>
+          )}
 
           <div className="mt-4 flex items-baseline gap-2">
             <span className="text-4xl font-medium tabular-nums text-foreground">
@@ -196,7 +256,22 @@ export default function LocalListingDetail({ listing, similar = [] }: { listing:
             {listing.price_type === 'negotiable' && (
               <span className="text-muted-foreground text-sm">— торг</span>
             )}
+            {listing.price_reduced && <PriceDropBadge />}
           </div>
+          {isActive && <PriceHistory rows={listing.price_history ?? []} />}
+
+          {listing.imported_from_usa && <div className="mt-4"><UsaBadge /></div>}
+          {(listing.vin || auctionUrl) && (
+            <div className="mt-2 text-sm text-muted-foreground">
+              {listing.vin && <p>VIN: <span className="font-mono text-foreground">{listing.vin}</span></p>}
+              {auctionUrl && (
+                <a href={auctionUrl} target="_blank" rel="nofollow noopener noreferrer"
+                  className="inline-flex min-h-11 items-center text-link underline underline-offset-4 hover:text-link/80">
+                  Історія торгів на аукціоні
+                </a>
+              )}
+            </div>
+          )}
 
           <Card className="mt-6 gap-0 p-4 shadow-none">
             <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
@@ -256,6 +331,7 @@ export default function LocalListingDetail({ listing, similar = [] }: { listing:
                   {phoneLoading ? 'Завантаження...' : 'Показати телефон'}
                 </Button>
               )}
+              {phone && !isOwner && <PhoneSafetyNote />}
               {phoneError && <p role="alert" className="mt-1 text-xs text-destructive">{phoneError}</p>}
             </div>
             )}
@@ -278,6 +354,11 @@ export default function LocalListingDetail({ listing, similar = [] }: { listing:
             </div>
           )}
 
+          {(isActive || isSold) && (
+            <ShareListing listingId={listing.id}
+              title={`${listing.make} ${listing.model} ${listing.year}, ${price} ${listing.currency}`} />
+          )}
+
           {social && !isOwner && isActive && (
             <div className="mt-3 flex justify-end">
               <ReportButton listingId={listing.id} />
@@ -295,20 +376,15 @@ export default function LocalListingDetail({ listing, similar = [] }: { listing:
         </div>
       )}
 
+      {/* Not before the owner is known: every request counts against the limit of the address. */}
+      {showImport && isActive && !isOwner && !authLoading && (!user || ownerResolved) && <BuyVsImportBlock listing={listing} />}
+
       {isActive && <ListingCheckTips />}
 
       {isActive && <RecallsBlock make={listing.make} model={listing.model} year={listing.year} />}
 
       {isSold && (
-        <section className="mt-8" aria-labelledby="similar-heading">
-          <h2 id="similar-heading" className="mb-3 text-lg font-medium text-foreground">Схожі оголошення</h2>
-          {similar.length > 0 ? (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" data-testid="similar-listings">
-              {similar.map(l => <LocalListingCard key={l.id} listing={l} />)}
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">Схожих оголошень поки немає.</p>
-          )}
+        <SimilarListings listings={similar}>
           <Link
             href={similarCalcHref(listing)}
             className="mt-4 inline-flex min-h-11 items-center text-link underline underline-offset-4 hover:text-link/80"
@@ -316,8 +392,10 @@ export default function LocalListingDetail({ listing, similar = [] }: { listing:
           >
             Пригнати схоже зі США
           </Link>
-        </section>
+        </SimilarListings>
       )}
+      {isActive && similar.length > 0 && <SimilarListings listings={similar} />}
+      <RecentlyViewed key={listing.id} current={listing} skip={similar.map(l => l.id)} />
 
       {/* Not before auth is known: an early tap would be handled as a guest and lost on re-render. */}
       {listing.status === 'active' && !isOwner && !authLoading && (!user || ownerResolved) && (

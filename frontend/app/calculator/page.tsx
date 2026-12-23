@@ -21,12 +21,19 @@ import { ICON_STROKE } from '@/lib/utils';
 import FallbackContact, { useFallbackSettings } from '@/components/ui/FallbackContact';
 
 // Числові поля в стані форми — рядки: порожнє поле лишається порожнім (не 0), спрацьовує required.
-type CalcForm = Omit<CalcInputs, 'engine_cc' | 'vehicle_year' | 'battery_capacity_kwh' | 'ua_delivery_rate'> & {
+type CalcForm = Omit<CalcInputs, 'engine_cc' | 'vehicle_year' | 'battery_capacity_kwh' | 'ua_delivery_rate' | 'us_state'
+  | 'repair_rate' | 'repair_min_usd' | 'repair_max_usd'> & {
   engine_cc: string;
   vehicle_year: string;
   battery_capacity_kwh: string;
   ua_delivery_rate: string;  // '' — не обрано
+  us_state: string;  // '' — the region is chosen by hand
+  repair_choice: string;  // '' — без ремонту, OWN_REPAIR — власна оцінка, інакше id типу пошкодження
+  repair_min_usd: string;
+  repair_max_usd: string;
 };
+
+const OWN_REPAIR = 'own';
 
 // Списків значень тут немає (09-C1): усі select'и будуються з GET /api/v1/pricing/rates/.
 function pick(options: CalcOption[], wanted: string | null | undefined): string {
@@ -44,31 +51,47 @@ function priceFromQuery(raw: string | null): string | null {
   return n > 0 && n <= 1_000_000 ? String(n) : null;
 }
 
+/** Which repair option a link asks for. */
+function repairChoiceFromQuery(data: CalcRatesResponse, params: URLSearchParams): string {
+  if (params.get('repair_min_usd') || params.get('repair_max_usd')) return OWN_REPAIR;
+  const wanted = params.get('repair_rate');
+  return data.repair_cost_ranges?.some(r => String(r.id) === wanted) ? wanted! : '';
+}
+
 function initialForm(data: CalcRatesResponse, params: URLSearchParams): CalcForm {
   const o = data.options;
   const usPort = pick(o.us_ports, params.get('us_port'));
   const euChoices = o.eu_ports.filter(p => o.us_ports.find(u => u.value === usPort)?.eu_ports.includes(p.value));
+  const usState = params.get('us_state') ?? '';
   return {
     auction_price_usd: priceFromQuery(params.get('auction_price_usd')) ?? '',
     engine_cc: params.get('engine_cc') ?? '',
     fuel_type: pick(o.fuel_types, params.get('fuel_type')),
-    vehicle_year: params.get('year') ?? '',
-    battery_capacity_kwh: '',
+    vehicle_year: params.get('vehicle_year') ?? params.get('year') ?? '',
+    battery_capacity_kwh: params.get('battery_capacity_kwh') ?? '',
     auction: pick(o.auctions, params.get('auction')),
-    auction_location: pick(o.auction_locations.filter(l => l.us_ports.includes(usPort)), null),
+    auction_location: pick(o.auction_locations.filter(l => l.us_ports.includes(usPort)), params.get('auction_location')),
     us_port: usPort,
-    eu_port: pick(euChoices, null),
-    member_type: o.defaults.member_type ?? pick(o.member_types, null),
-    payment_type: o.defaults.payment_type ?? pick(o.payment_types, null),
-    title_type: o.defaults.title_type ?? pick(o.title_types, null),
-    ua_delivery_rate: '',
+    eu_port: pick(euChoices, params.get('eu_port')),
+    member_type: pick(o.member_types, params.get('member_type') ?? o.defaults.member_type),
+    payment_type: pick(o.payment_types, params.get('payment_type') ?? o.defaults.payment_type),
+    title_type: pick(o.title_types, params.get('title_type') ?? o.defaults.title_type),
+    ua_delivery_rate: params.get('ua_delivery_rate') ?? '',
+    us_state: o.us_states?.some(s => s.value === usState) ? usState : '',
+    repair_choice: repairChoiceFromQuery(data, params),
+    repair_min_usd: params.get('repair_min_usd') ?? '',
+    repair_max_usd: params.get('repair_max_usd') ?? '',
   };
 }
 
 function toInputs(form: CalcForm, requiresBattery: boolean): CalcInputs {
-  const { battery_capacity_kwh, engine_cc, vehicle_year, ua_delivery_rate, ...rest } = form;
+  const { battery_capacity_kwh, engine_cc, vehicle_year, ua_delivery_rate, us_state,
+    repair_choice, repair_min_usd, repair_max_usd, ...rest } = form;
   return {
     ...rest,
+    ...(repair_choice === OWN_REPAIR ? { repair_min_usd, repair_max_usd } : {}),
+    ...(repair_choice && repair_choice !== OWN_REPAIR ? { repair_rate: Number(repair_choice) } : {}),
+    ...(us_state ? { us_state } : {}),
     ...(ua_delivery_rate ? { ua_delivery_rate: Number(ua_delivery_rate) } : {}),
     engine_cc: engine_cc === '' ? 0 : Number(engine_cc),  // порожній об'єм допустимий лише для електро/PHEV
     vehicle_year: Number(vehicle_year),
@@ -76,7 +99,7 @@ function toInputs(form: CalcForm, requiresBattery: boolean): CalcInputs {
   };
 }
 
-const FIELD_ORDER = ['auction_price_usd', 'engine_cc', 'battery_capacity_kwh', 'vehicle_year'];
+const FIELD_ORDER = ['auction_price_usd', 'engine_cc', 'battery_capacity_kwh', 'vehicle_year', 'repair_min_usd', 'repair_max_usd'];
 
 /** Клієнтська перевірка обов'язкових полів: ті самі межі й тексти, що на сервері (CalculateInputSerializer). */
 function validateForm(form: CalcForm, requiresBattery: boolean): Record<string, string> {
@@ -101,6 +124,14 @@ function validateForm(form: CalcForm, requiresBattery: boolean): Record<string, 
   const year = form.vehicle_year.trim();
   if (year === '') errors.vehicle_year = 'Вкажіть рік випуску.';
   else if (!(Number(year) >= 1990 && Number(year) <= 2030)) errors.vehicle_year = 'Рік випуску має бути від 1990 до 2030.';
+
+  if (form.repair_choice === OWN_REPAIR) {
+    const low = form.repair_min_usd.trim();
+    const high = form.repair_max_usd.trim();
+    if (low === '' || !(Number(low) >= 0)) errors.repair_min_usd = 'Вкажіть суму ремонту «від» ($).';
+    if (high === '' || !(Number(high) >= 0)) errors.repair_max_usd = 'Вкажіть суму ремонту «до» ($).';
+    else if (Number(high) < Number(low)) errors.repair_max_usd = 'Сума «до» не може бути меншою за суму «від».';
+  }
   return errors;
 }
 
@@ -169,7 +200,11 @@ function CalculatorForm({ data }: { data: CalcRatesResponse }) {
   };
   const requiresBattery = !!o.fuel_types.find(f => f.value === form.fuel_type)?.requires_battery;
   const reachableEu = o.us_ports.find(p => p.value === form.us_port)?.eu_ports ?? [];
-  const reachableUs = o.auction_locations.find(l => l.value === form.auction_location)?.us_ports ?? [];
+  const state = o.us_states?.find(s => s.value === form.us_state);
+  const region = o.auction_locations.find(l => l.value === (state ? state.region : form.auction_location));
+  const noStateTariff = !!state && !state.region;
+  const reachableUs = region?.us_ports ?? [];
+  const stateOptions: CalcOption[] = [{ value: '', label: 'Не знаю штат — оберу локацію' }, ...(o.us_states ?? [])];
   const fieldErrors = Object.keys(clientErrors).length ? clientErrors : (error?.fieldErrors ?? {});
 
   // Місто доступне, якщо ставка з будь-якого порту ЄС або саме з обраного.
@@ -180,15 +215,43 @@ function CalculatorForm({ data }: { data: CalcRatesResponse }) {
   ];
   const cityValue = cities.some(c => String(c.id) === form.ua_delivery_rate) ? form.ua_delivery_rate : '';
 
-  const changeUsPort = (value: string) => setForm(f => {
+  const repairRanges = data.repair_cost_ranges ?? [];
+  const repairOptions: CalcOption[] = [
+    { value: '', label: 'Не враховувати' },
+    ...repairRanges.map(r => ({ value: String(r.id), label: r.damage_type })),
+    { value: OWN_REPAIR, label: 'Власна оцінка' },
+  ];
+
+  const withUsPort = (f: CalcForm, value: string): CalcForm => {
     const eu = o.us_ports.find(p => p.value === value)?.eu_ports ?? [];
     return { ...f, us_port: value, eu_port: eu.includes(f.eu_port) ? f.eu_port : (eu[0] ?? '') };
-  });
+  };
+  const changeUsPort = (value: string) => setForm(f => withUsPort(f, value));
+
+  // The state picks the region; a port without a route from it is swapped for one that has it.
+  const changeState = (value: string) => {
+    set('us_state', value);
+    const next = o.us_states?.find(s => s.value === value)?.region;
+    const ports = o.auction_locations.find(l => l.value === next)?.us_ports;
+    if (next && ports) {
+      setForm(f => withUsPort({ ...f, auction_location: next }, ports.includes(f.us_port) ? f.us_port : ports[0]));
+    }
+  };
+
+  // A shared link (10.14) shows the result at once, once.
+  const formRef = useRef<HTMLFormElement>(null);
+  const autoShown = useRef(false);
+  useEffect(() => {
+    if (autoShown.current || params.get('show') !== '1') return;
+    autoShown.current = true;
+    formRef.current?.requestSubmit();
+  }, [params]);
 
   const calculate = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setResult(null);
+    if (noStateTariff) return;  // the message under the state select explains why
     const problems = validateForm(form, requiresBattery);
     setClientErrors(problems);
     if (Object.keys(problems).length) {
@@ -197,7 +260,8 @@ function CalculatorForm({ data }: { data: CalcRatesResponse }) {
     }
     setLoading(true);
     try {
-      setResult(await pricingApi.calculate(toInputs({ ...form, ua_delivery_rate: cityValue }, requiresBattery)));
+      const inputs = toInputs({ ...form, ua_delivery_rate: cityValue }, requiresBattery);
+      setResult(await pricingApi.calculate(inputs));
       trackEvent('calculator_calculate', { source: 'calculator' });
     } catch (err: unknown) {
       const view = describeCalcError(err);
@@ -211,7 +275,7 @@ function CalculatorForm({ data }: { data: CalcRatesResponse }) {
   return (
     <>
       <DemoBanner show={data.is_demo} title={data.demo_banner.title} text={data.demo_banner.text} />
-      <form onSubmit={calculate} noValidate aria-busy={loading} className="bg-card text-card-foreground border border-border rounded-xl shadow-sm p-6 md:p-8 mt-6 space-y-6">
+      <form ref={formRef} onSubmit={calculate} noValidate aria-busy={loading} className="bg-card text-card-foreground border border-border rounded-xl shadow-sm p-6 md:p-8 mt-6 space-y-6">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <Label htmlFor="auction_price_usd" className={labelCls}>Ціна аукціону ($)</Label>
@@ -249,14 +313,49 @@ function CalculatorForm({ data }: { data: CalcRatesResponse }) {
           </div>
           <Select id="auction" label="Аукціон" value={form.auction} options={o.auctions}
             onChange={v => set('auction', v)} errors={fieldErrors} />
-          <Select id="auction_location" label="Локація аукціону" value={form.auction_location} options={o.auction_locations}
-            onChange={v => set('auction_location', v)} errors={fieldErrors} />
+          {o.us_states && (
+            <div>
+              <Select id="us_state" label="Штат майданчика" value={form.us_state} options={stateOptions}
+                onChange={changeState} errors={fieldErrors} />
+              {noStateTariff && (
+                <p role="alert" className="mt-1.5 text-xs font-medium text-destructive" data-testid="us-state-no-tariff">
+                  Для цього штату ще немає тарифу доставки по США — вартість підрахує менеджер.
+                </p>
+              )}
+              {region && state && (
+                <p className={hintCls} data-testid="us-state-region">
+                  Регіон: {region.label}. Тариф доставки є до портів:{' '}
+                  {o.us_ports.filter(p => region.us_ports.includes(p.value)).map(p => p.label).join(', ')}.
+                </p>
+              )}
+            </div>
+          )}
+          {!state && (
+            <Select id="auction_location" label="Локація аукціону" value={form.auction_location} options={o.auction_locations}
+              onChange={v => set('auction_location', v)} errors={fieldErrors} />
+          )}
           <Select id="us_port" label="Порт США" value={form.us_port} options={o.us_ports} onChange={changeUsPort}
             errors={fieldErrors} disabledValues={o.us_ports.map(p => p.value).filter(p => !reachableUs.includes(p))} />
           <Select id="eu_port" label="Порт ЄС" value={form.eu_port} options={o.eu_ports} onChange={v => set('eu_port', v)}
             errors={fieldErrors} disabledValues={o.eu_ports.map(p => p.value).filter(p => !reachableEu.includes(p))} />
           <Select id="ua_delivery_rate" label="Доставка по Україні (місто)" value={cityValue} options={cityOptions}
             onChange={v => set('ua_delivery_rate', v)} errors={fieldErrors} />
+          <div>
+            <Select id="repair_choice" label={repairRanges.length ? 'Ремонт: тип пошкодження' : 'Ремонт'}
+              value={form.repair_choice} options={repairOptions}
+              onChange={v => set('repair_choice', v)} errors={{ repair_choice: fieldErrors.repair_rate }} />
+            <p className={hintCls}>Показуємо окремо, у суму «під ключ» не входить.</p>
+          </div>
+          {form.repair_choice === OWN_REPAIR && ([['repair_min_usd', 'Ремонт від ($)'], ['repair_max_usd', 'Ремонт до ($)']] as const)
+            .map(([id, label]) => (
+              <div key={id}>
+                <Label htmlFor={id} className={labelCls}>{label}</Label>
+                <Input id={id} name={id} type="number" required min={0} step="0.01" aria-invalid={!!fieldErrors[id]}
+                  aria-describedby={fieldErrors[id] ? `err-${id}` : undefined}
+                  value={form[id]} onChange={e => set(id, e.target.value)} />
+                <FieldError name={id} errors={fieldErrors} />
+              </div>
+            ))}
         </div>
 
         {/* 09-C5: параметри тарифу аукціону — видно, з якими значеннями рахується збір */}

@@ -1,4 +1,81 @@
+from django.conf import settings
 from django.db import models
+
+
+class LotAdapterKind(models.TextChoices):
+    DEMO = 'demo', 'Демо (вигадані лоти)'
+    CSV = 'csv', 'CSV-файл'
+
+
+class LotSource(models.Model):
+    """A place lots come from (11.2). Nothing is collected until the owner switches a source on."""
+
+    code = models.SlugField(max_length=30, unique=True, verbose_name='Код')
+    title = models.CharField(max_length=100, verbose_name='Назва')
+    adapter = models.CharField(max_length=10, choices=LotAdapterKind.choices, verbose_name='Тип джерела')
+    enabled = models.BooleanField(default=False, verbose_name='Увімкнено')
+    daily_limit = models.PositiveSmallIntegerField(default=5, verbose_name='Нових лотів на добу')
+    seller = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='lot_sources',
+        verbose_name='Продавець лотів', help_text='Порожньо - LOTS_IMPORT_SELLER_EMAIL.',
+    )
+    csv_data = models.TextField(blank=True, verbose_name='Вміст CSV')
+    csv_uploaded_at = models.DateTimeField(null=True, blank=True, verbose_name='Файл завантажено')
+    column_mapping = models.JSONField(
+        default=dict, blank=True, verbose_name='Відповідність колонок CSV',
+        help_text='{"поле": "назва колонки"}. Порожньо - колонки названі як поля.',
+    )
+    last_report = models.TextField(blank=True, verbose_name='Відхилені рядки файлу')
+    licence_note = models.TextField(
+        blank=True, verbose_name='Ліцензія / підстава', help_text='Лише для адміністраторів.',
+    )
+    disclaimer = models.TextField(
+        blank=True, verbose_name='Застереження на сайті', help_text='Показується біля лотів цього джерела, якщо заповнено.',
+    )
+    photos_allowed = models.BooleanField(
+        default=False, verbose_name='Фото дозволені',
+        help_text='Вмикати лише за наявності прав. Без позначки посилання на фото не зберігаються і не показуються.',
+    )
+
+    notify_favorites = models.BooleanField(
+        default=False, verbose_name='Сповіщати тих, хто додав в обране',
+        help_text='Сповіщення на сайті, коли лот знято або продано.',
+    )
+
+    class Meta:
+        verbose_name = 'Джерело лотів'
+        verbose_name_plural = 'Джерела лотів'
+        ordering = ['code']
+
+    def __str__(self):
+        return self.title
+
+
+class LotSyncKind(models.TextChoices):
+    COLLECT = 'collect', 'Збір нових'
+    CHECK = 'check', 'Перевірка актуальності'
+
+
+class LotSyncRun(models.Model):
+    """Journal of one run of one source (11.4)."""
+
+    source = models.ForeignKey(LotSource, on_delete=models.CASCADE, related_name='runs', verbose_name='Джерело')
+    kind = models.CharField(max_length=10, choices=LotSyncKind.choices, verbose_name='Операція')
+    started_at = models.DateTimeField(auto_now_add=True, verbose_name='Коли')
+    found = models.PositiveIntegerField(default=0, verbose_name='Переглянуто')
+    created = models.PositiveIntegerField(default=0, verbose_name='Створено')
+    removed = models.PositiveIntegerField(default=0, verbose_name='Знято')
+    sold = models.PositiveIntegerField(default=0, verbose_name='Продано')
+    errors = models.PositiveIntegerField(default=0, verbose_name='Помилок')
+    message = models.TextField(blank=True, verbose_name='Подробиці')
+
+    class Meta:
+        verbose_name = 'Запуск джерела лотів'
+        verbose_name_plural = 'Запуски джерел лотів'
+        ordering = ['-started_at', '-pk']
+
+    def __str__(self):
+        return f'{self.source_id} {self.kind} {self.started_at:%Y-%m-%d %H:%M}'
 
 
 class RegistryReport(models.Model):

@@ -61,7 +61,8 @@ test('бензин: поля батареї немає, розрахунок я�
 
 for (const field of ["Об'єм двигуна (см³)", 'Рік випуску']) {
   test(`помилка: порожнє поле «${field}» не відправляється як 0`, async ({ page, calculatorPage }) => {
-    const input = page.getByLabel(field);
+    // The section with the price table has «Рік випуску» in its name too.
+    const input = page.getByLabel(field).and(page.locator('input'));
     await input.fill('');
     await expectNoRequest(page, isCalc, () => calculatorPage.submitButton.click());
     expect(await input.evaluate((el) => (el as HTMLInputElement).validity.valueMissing)).toBe(true);

@@ -110,13 +110,14 @@ def _target_mode(img, fmt):
     return 'RGB'
 
 
-def sanitize_image(file, *, max_bytes=None, subdir='', enforce_size=True, max_side=None):
+def sanitize_image(file, *, max_bytes=None, subdir='', enforce_size=True, max_side=None, quarter_turn=False):
     """Проверить и пересохранить картинку. Возвращает ContentFile с безопасным именем.
 
     max_bytes=None — общий лимит UPLOAD_IMAGE_MAX_SIZE_MB; enforce_size=False — без лимита
     байт (только для уже лежащих файлов в sanitize_existing_images). Лимит пикселей действует всегда.
     max_side (8.4) — уменьшить до этой максимальной стороны после exif_transpose, без увеличения
     маленьких и с сохранением пропорций; None — без ресайза (трекинг, лоты, админка).
+    quarter_turn turns the picture 90 degrees clockwise (after exif_transpose).
     """
     if enforce_size and max_bytes is None:
         max_bytes = default_max_bytes()
@@ -151,6 +152,8 @@ def sanitize_image(file, *, max_bytes=None, subdir='', enforce_size=True, max_si
         try:
             img.load()  # обрезанный файл падает здесь, verify() его не ловит
             img = ImageOps.exif_transpose(img)
+            if quarter_turn:
+                img = img.transpose(Image.Transpose.ROTATE_270)  # Pillow counts counter-clockwise
             mode = _target_mode(img, fmt)
             if img.mode != mode:
                 img = img.convert(mode)

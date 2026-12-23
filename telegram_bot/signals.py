@@ -1,10 +1,6 @@
 from django.db.models.signals import post_save, pre_delete, pre_save
 from django.dispatch import receiver
 
-# Fields whose change re-renders a posted lot (5.2b). `QuerySet.update()` sends no signals: change lots
-# one by one (admin form, `save()`) when the channel must follow.
-_TRACKED = ('status', 'price', 'currency', 'channel', 'is_express_buyout')  # channel: wholesale/B2B rules
-
 
 @receiver(pre_save, sender='listings.Listing')
 def remember_listing_state(sender, instance, raw: bool = False, **kwargs) -> None:
@@ -14,7 +10,8 @@ def remember_listing_state(sender, instance, raw: bool = False, **kwargs) -> Non
     from core.modules import module_enabled
     if not module_enabled('lots'):
         return
-    instance._channel_prev = sender.objects.filter(pk=instance.pk).values(*_TRACKED).first()
+    from telegram_bot.channel import LOT_POST_FIELDS
+    instance._channel_prev = sender.objects.filter(pk=instance.pk).values(*LOT_POST_FIELDS).first()
 
 
 @receiver(post_save, sender='listings.Listing')
@@ -32,10 +29,8 @@ def on_listing_changed(sender, instance, created: bool, raw: bool = False, **kwa
 
 @receiver(pre_delete, sender='listings.Listing')
 def on_listing_deleted(sender, instance, **kwargs) -> None:
-    """A deleted lot leaves no post behind (07-Q4): ids are copied before the row is gone."""
-    from core.modules import module_enabled
-    if not module_enabled('lots'):
-        return
+    """A deleted lot leaves no post behind (07-Q4), even with the lots section off: ids are copied
+    before the row is gone."""
     from telegram_bot.channel import request_delete
     request_delete(instance)
 

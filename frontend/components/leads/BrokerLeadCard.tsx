@@ -7,6 +7,7 @@ import { leadStatusLabel } from '@/lib/labels';
 import { formatDateTime, formatUah, formatUsd } from '@/lib/format';
 import type { BrokerLeadDetail, LeadPartnerStatus, LeadQuestionKey, LeadStatus } from '@/lib/types';
 import Spinner from '@/components/ui/Spinner';
+import RepairEstimate from '@/components/calculator/RepairEstimate';
 import AccessDenied from './AccessDenied';
 import LeadStatusBadge from './LeadStatusBadge';
 
@@ -92,7 +93,8 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function Snapshot({ lead }: { lead: BrokerLeadDetail }) {
   const snap = lead.calculation_snapshot ?? {};
-  const breakdown = Object.entries(snap.breakdown ?? {});
+  const { repair, ...sums } = snap.breakdown ?? {};
+  const breakdown = Object.entries(sums);
   if (!snap.total_usd && breakdown.length === 0) return <p className="text-sm text-muted-foreground">Розрахунку немає</p>;
   return (
     <div className="text-sm">
@@ -109,6 +111,7 @@ function Snapshot({ lead }: { lead: BrokerLeadDetail }) {
           {snap.total_uah ? ` (≈ ${formatUah(snap.total_uah)})` : ''}
           {snap.is_estimate ? ' — орієнтовно' : ''}</p>
       )}
+      <RepairEstimate repair={repair} ownLabel="Оцінка клієнта" />
     </div>
   );
 }

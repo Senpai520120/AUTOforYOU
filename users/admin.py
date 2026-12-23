@@ -2,11 +2,14 @@ from django import forms
 from django.contrib import admin, messages
 from django.contrib.admin import helpers
 from django.contrib.auth.admin import UserAdmin
+from django.contrib.auth.forms import UserChangeForm
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.template.response import TemplateResponse
 from django.utils import timezone
 from django.utils.html import format_html, format_html_join
 
+from .email_change import drop_email_changes
 from .models import ConsentRecord, CustomUser, DealerApplication, TrustedShop, UserBlock
 from .services import (
     BLOCK_REASON_REQUIRED,
@@ -21,6 +24,40 @@ from .services import (
     revoke_role,
     unblock_user,
 )
+
+SUPPORT_EMAIL_CHANGE_NOTE = (
+    'Email чужого акаунту змінено: пароль більше не діє, усі пристрої виведено, Telegram і вхід через SSO '
+    'відв\'язано, підтвердження телефону скинуто, заплановане видалення скасовано. Повідомте користувачу, '
+    'що новий пароль треба задати через «Забули пароль?».'
+)
+
+
+ACCOUNT_CHANGED = 'Акаунт змінився, поки сторінка була відкрита. Оновіть сторінку і внесіть зміни ще раз.'
+
+
+class AccountChangeForm(UserChangeForm):
+    """Refuses a page opened before the account changed hands.
+
+    The form posts every field back, so an old page would return the address of a thief to an account that
+    its owner has got back meanwhile (9.15).
+    """
+    seen_state = forms.CharField(widget=forms.HiddenInput, required=False)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['seen_state'].initial = self._state_of(self.instance)
+
+    @staticmethod
+    def _state_of(user):
+        return f'{user.session_version}:{user.email}'
+
+    def clean(self):
+        cleaned = super().clean()
+        # The admin saves inside a transaction, so the row stays locked until the changes are written.
+        stored = CustomUser.objects.select_for_update().get(pk=self.instance.pk)
+        if cleaned.get('seen_state') != self._state_of(stored):
+            raise ValidationError(ACCOUNT_CHANGED)
+        return cleaned
 
 
 class ReasonForm(forms.Form):
@@ -109,6 +146,7 @@ class DeletedFilter(admin.SimpleListFilter):
 @admin.register(CustomUser)
 class CustomUserAdmin(UserAdmin):
     model = CustomUser
+    form = AccountChangeForm
     list_display = ('email', 'role', 'is_verified_dealer', 'is_banned', 'is_email_verified', 'is_staff', 'created_at')
     list_filter = ('role', 'is_verified_dealer', 'is_banned', 'is_email_verified', 'is_staff', DeletedFilter)
     search_fields = ('email', 'phone')
@@ -120,7 +158,7 @@ class CustomUserAdmin(UserAdmin):
     # role и is_verified_dealer меняются только actions/сервисом, не формой.
     # is_banned - только через actions/block_user (UserBlock, журнал, отзыв сессий, скрытие объявлений).
     readonly_fields = ('role', 'is_verified_dealer', 'is_banned', 'block_history', 'deletion_scheduled_at', 'deleted_at',
-                       'verified_phone', 'phone_verified_at')
+                       'verified_phone', 'phone_verified_at', 'account_types', 'import_regions')
 
     PRIVILEGE_FIELDS = ('is_superuser', 'is_staff', 'groups', 'user_permissions')
     ATTRIBUTION_FIELDS = ('first_touch_utm', 'first_touch_referrer', 'first_touch_entry_url')
@@ -132,6 +170,8 @@ class CustomUserAdmin(UserAdmin):
 
     def get_fieldsets(self, request, obj=None):
         fieldsets = super().get_fieldsets(request, obj)
+        if obj is not None and self.has_change_permission(request, obj):
+            fieldsets = (*fieldsets, (None, {'fields': ('seen_state',)}))
         if obj is not None and self._can_see_attribution(request):
             # Источник визита (2.14): только чтение и только admin; модератор и брокер его не видят.
             fieldsets = (*fieldsets, ('Джерело візиту', {'fields': self.ATTRIBUTION_FIELDS, 'classes': ('collapse',)}))
@@ -193,10 +233,16 @@ class CustomUserAdmin(UserAdmin):
         self.message_user(request, f'Анонімізовано: {done}. Пропущено (суперкористувачі): {skipped}.', messages.WARNING)
 
     def save_model(self, request, obj, form, change):
-        super().save_model(request, obj, form, change)
-        # Отключение аккаунта вручную (is_active) тоже обрывает все сессии (01-S12).
-        if change and 'is_active' in form.changed_data and not obj.is_active:
-            revoke_all_sessions(obj)
+        with transaction.atomic():
+            super().save_model(request, obj, form, change)
+            if change and 'email' in form.changed_data:
+                by_owner = obj.pk == request.user.pk
+                drop_email_changes(obj, by_owner=by_owner)
+                if not by_owner:
+                    self.message_user(request, SUPPORT_EMAIL_CHANGE_NOTE, messages.WARNING)
+            # Отключение аккаунта вручную (is_active) тоже обрывает все сессии (01-S12).
+            elif change and 'is_active' in form.changed_data and not obj.is_active:
+                revoke_all_sessions(obj)
 
     def _role_action(self, request, queryset, func, role, text, level):
         # Роли назначает только superuser: view-only staff с чужим правом actions не получает.
@@ -214,7 +260,8 @@ class CustomUserAdmin(UserAdmin):
 
     fieldsets = (
         (None, {'fields': ('email', 'password')}),
-        ('Личные данные', {'fields': ('first_name', 'last_name', 'phone', 'verified_phone', 'phone_verified_at')}),
+        ('Личные данные', {'fields': ('first_name', 'last_name', 'phone', 'verified_phone', 'phone_verified_at',
+                                    'account_types', 'import_regions')}),
         ('Роль и статус', {'fields': ('role', 'is_verified_dealer', 'is_banned', 'block_history', 'is_email_verified')}),
         ('Права', {'fields': ('is_active', 'is_staff', 'is_superuser', 'groups', 'user_permissions')}),
         ('Даты', {'fields': ('last_login', 'deletion_scheduled_at', 'deleted_at')}),

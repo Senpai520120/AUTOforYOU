@@ -70,6 +70,7 @@ test.describe('Життєвий цикл оголошення (4.3b)', () => {
 
   test('успіх: «Продовжити безкоштовно» для закінченого оголошення без платіжних запитів', async ({ page }) => {
     await page.goto('/me/local-listings');
+    await page.getByRole('tab', { name: 'Архів' }).click();
     const row = card(page, 'LcRenew');
     await expect(row.getByText('Закінчилося', { exact: true })).toBeVisible();
     await expectNoRequest(

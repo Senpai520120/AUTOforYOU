@@ -8,14 +8,21 @@ Parameters (validated by `LocalListingQuerySerializer`) and what covers them in 
 | Parameter / sorting          | Column                  | Index                                              |
 |------------------------------|-------------------------|----------------------------------------------------|
 | (base) status + expiry       | status, expires_at      | ll_status_created_idx (status, -created_at); expires_at db_index |
-| make                         | make (icontains)        | none usable: LIKE '%x%' (needs reference data 8.1 / FTS 9.11) |
-| model, search                | model, description      | none (icontains)                                   |
+| make_id (list), model_id     | make_ref, model_ref     | ll_make_model_ref_idx                              |
+| make, model (old links)      | catalogue, else text    | ll_make_model_ref_idx; text fallback not indexed   |
+| search                       | make, model, description| none (icontains)                                   |
 | year_min / year_max          | year                    | ll_year_idx                                        |
 | fuel_type                    | fuel_type               | ll_fuel_idx                                        |
 | transmission, body_type      | transmission, body_type | none (low cardinality)                             |
 | region                       | region_id               | ll_region_idx (+ automatic FK index)               |
 | city                         | city_id                 | automatic FK index                                 |
-| mileage_max                  | mileage_km              | ll_mileage_idx                                     |
+| mileage_max, mileage sorting | mileage_km              | ll_mileage_idx, ll_status_mileage_idx              |
+| customs_cleared              | customs_cleared         | ll_status_customs_idx                              |
+| drive_type, color, accident  | same names              | none (low cardinality)                             |
+| imported_from_usa            | imported_from_usa       | ll_status_usa_idx                                  |
+| engine_cc_min / engine_cc_max| engine_cc               | none; ads without a volume drop out                |
+| with_photos                  | images (EXISTS)         | automatic FK index                                 |
+| seller_type                  | seller_type, owner      | none; same rule as the public «dealer» badge       |
 | price_min / price_max        | price_uah (annotation)  | NOT index-covered: computed per row from price/currency |
 | ordering created_at          | created_at              | ll_status_created_idx                              |
 | ordering price / -price      | price_uah (annotation)  | NOT index-covered; fix (stored column) is task 9.11 |
@@ -25,18 +32,25 @@ Money is Decimal only. Rates come from `pricing.cache.get_exchange_rates()` (lat
 """
 
 import logging
+import re
 from decimal import Decimal
 
-from django.db.models import Case, DecimalField, F, IntegerField, Q, Value, When
+from django.db.models import Case, DecimalField, Exists, F, IntegerField, OuterRef, Q, Value, When
 from django.utils import timezone
+from rest_framework.exceptions import ValidationError
 from rest_framework.filters import BaseFilterBackend
 
+from vehicles.catalog import resolve_make, resolve_model
+
+from .models import LocalListing, LocalListingImage
 from .serializers import validate_catalog_params
 
 logger = logging.getLogger(__name__)
 
 _UAH = "UAH"
 _PRICE_OUTPUT = DecimalField(max_digits=28, decimal_places=6)
+# 9.10: as many ads as the browser remembers («recently viewed»)
+MAX_IDS = 12
 
 
 def _pair_rate(rates, from_cur, to_cur, on_date):
@@ -100,6 +114,46 @@ def annotate_price_uah(queryset, rates=None):
     return queryset.annotate(price_uah=expression)
 
 
+def _filter_make_model(queryset, p):
+    """By id; a text value goes through the catalogue first («vw» finds Volkswagen), else substring search."""
+    make_ids = p.get("make_id", [])
+    if make_ids:
+        queryset = queryset.filter(make_ref_id__in=make_ids)
+    if "model_id" in p:
+        queryset = queryset.filter(model_ref_id=p["model_id"])
+    make_ref = make_ids[0] if len(make_ids) == 1 else None
+    if p.get("make"):
+        found = resolve_make(p["make"])
+        if found:
+            make_ref = found
+            # listings without a catalogue link are still found by their text
+            queryset = queryset.filter(Q(make_ref=found) | Q(make_ref__isnull=True, make__icontains=found.name))
+        else:
+            queryset = queryset.filter(make__icontains=p["make"])
+    if p.get("model"):
+        found = resolve_model(make_ref, p["model"])
+        if found:
+            queryset = queryset.filter(Q(model_ref=found) | Q(model_ref__isnull=True, model__icontains=found.name))
+        else:
+            queryset = queryset.filter(model__icontains=p["model"])
+    return queryset
+
+
+def _filter_photos_and_seller(queryset, p):
+    if p.get("with_photos"):
+        # EXISTS, not a join: several photos must not repeat the ad
+        shown = LocalListingImage.objects.filter(listing=OuterRef("pk")).exclude(
+            Q(image__isnull=True) | Q(image=""), source_url="",
+        )
+        queryset = queryset.filter(Exists(shown))
+    if p.get("seller_type"):
+        # as in `public_seller_type`: a dealer who lost the verification is shown, and found, as a private seller
+        dealer = Q(seller_type=LocalListing.SellerType.DEALER, owner__is_verified_dealer=True)
+        is_dealer = p["seller_type"] == LocalListing.SellerType.DEALER
+        queryset = queryset.filter(dealer if is_dealer else ~dealer)
+    return queryset
+
+
 def apply_local_listing_filters(queryset, params):
     """Filter a LocalListing queryset by catalog parameters (dict, QueryDict or a saved search's filters).
 
@@ -108,17 +162,23 @@ def apply_local_listing_filters(queryset, params):
     """
     p = validate_catalog_params(params)
 
-    if p.get("make"):
-        queryset = queryset.filter(make__icontains=p["make"])
-    if p.get("model"):
-        queryset = queryset.filter(model__icontains=p["model"])
+    queryset = _filter_make_model(queryset, p)
+    queryset = _filter_photos_and_seller(queryset, p)
+    if "engine_cc_min" in p:
+        queryset = queryset.filter(engine_cc__gte=p["engine_cc_min"])
+    if "engine_cc_max" in p:
+        queryset = queryset.filter(engine_cc__lte=p["engine_cc_max"])
     if "year_min" in p:
         queryset = queryset.filter(year__gte=p["year_min"])
     if "year_max" in p:
         queryset = queryset.filter(year__lte=p["year_max"])
-    for name in ("fuel_type", "transmission", "body_type"):
+    for name in ("fuel_type", "transmission", "body_type", "drive_type", "color"):
         if p.get(name):
             queryset = queryset.filter(**{name: p[name]})
+    for name in ("customs_cleared", "accident", "imported_from_usa"):
+        if p.get(name):
+            # «not stated» (NULL) matches neither answer
+            queryset = queryset.filter(**{name: p[name] == "true"})
     if "region" in p:
         queryset = queryset.filter(region_id=p["region"])
     if "city" in p:
@@ -152,12 +212,28 @@ def apply_local_listing_filters(queryset, params):
     return queryset
 
 
+def parse_ids(value):
+    """«3,1,2» -> the first MAX_IDS ids. A blank value means no ads, never all of them."""
+    if not value:
+        return []
+    ids = []
+    for part in value.split(",")[:MAX_IDS]:
+        # [0-9] and a length limit: int() fails on «²» and on a huge number
+        if not re.fullmatch(r"[0-9]{1,10}", part) or not 0 < int(part) < 2**31:
+            raise ValidationError({"ids": ["Очікуються номери оголошень через кому."]})
+        ids.append(int(part))
+    return ids
+
+
 class LocalListingFilter(BaseFilterBackend):
     """Catalog filters (hand-written, django-filter is not needed): validation + filtering + fixed ordering."""
 
     def filter_queryset(self, request, queryset, view):
         params = validate_catalog_params(request.query_params)
         queryset = apply_local_listing_filters(queryset, params)
+        # here and not in the shared parameters: a saved search must not be able to hold ids
+        if "ids" in request.query_params:
+            queryset = queryset.filter(pk__in=parse_ids(request.query_params["ids"]))
 
         # Annotate is_top: 1 if promoted_until is in the future, else 0
         now = timezone.now()
@@ -177,4 +253,5 @@ class LocalListingFilter(BaseFilterBackend):
             base_order = F("price_uah").desc(nulls_last=True)
         else:
             base_order = ordering
-        return queryset.order_by("-_is_top", F("bumped_at").desc(nulls_last=True), base_order)
+        # The id makes the order total: equal years or prices must not repeat or vanish between pages.
+        return queryset.order_by("-_is_top", F("bumped_at").desc(nulls_last=True), base_order, "-pk")

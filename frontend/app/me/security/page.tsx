@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { ApiError, apiPost } from '@/api/client';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import { apiErrorText } from '@/lib/captcha';
+import { EmailChangeSection } from './EmailChangeSection';
+import { SessionsSection } from './SessionsSection';
 
 export default function SecurityPage() {
   const { user, loading, logoutAll } = useRequireAuth();
@@ -13,7 +15,6 @@ export default function SecurityPage() {
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [allError, setAllError] = useState('');
 
   if (loading || !user) return null;
 
@@ -34,20 +35,13 @@ export default function SecurityPage() {
     }
   };
 
-  const exitAll = async () => {
-    setAllError('');
-    try {
-      await logoutAll();
-    } catch {
-      setAllError('Не вдалося вийти на всіх пристроях. Спробуйте ще раз.');
-    }
-  };
-
   const input = 'w-full border border-input rounded-lg px-3 py-2';
   return (
     <div className="max-w-2xl mx-auto">
       <Link href="/me" className="text-sm text-link hover:underline">← До кабінету</Link>
       <h1 className="text-2xl font-medium text-foreground mt-2 mb-6">Безпека</h1>
+
+      <EmailChangeSection email={user.email} />
 
       <section className="bg-card border border-border rounded-2xl p-6 mb-6">
         <h2 className="text-lg font-medium text-foreground mb-4">Зміна пароля</h2>
@@ -78,15 +72,7 @@ export default function SecurityPage() {
         </form>
       </section>
 
-      <section className="bg-card border border-border rounded-2xl p-6">
-        <h2 className="text-lg font-medium text-foreground mb-2">Сесії</h2>
-        <p className="text-sm text-muted-foreground mb-4">Завершить усі сесії, зокрема на цьому пристрої. Знадобиться увійти знову.</p>
-        {allError && <p role="alert" className="text-destructive text-sm mb-2">{allError}</p>}
-        <button type="button" onClick={exitAll}
-          className="border border-input hover:border-destructive/40 hover:text-destructive text-foreground px-5 py-2 rounded-xl text-sm transition-colors">
-          Вийти на всіх пристроях
-        </button>
-      </section>
+      <SessionsSection onLogoutAll={logoutAll} />
     </div>
   );
 }

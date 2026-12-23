@@ -19,7 +19,14 @@ from django.utils import timezone
 from integrations.email import send_email
 
 from .consents import record_consents
-from .models import ConsentDocument, ConsentMethod, CustomUser, DealerApplication
+from .models import (
+    ConsentDocument,
+    ConsentMethod,
+    CustomUser,
+    DealerApplication,
+    UserSession,
+    default_account_types,
+)
 
 
 class DuplicatePendingError(Exception):
@@ -115,6 +122,7 @@ def revoke_all_sessions(user):
         locked.save(update_fields=['session_version'])
         for outstanding in OutstandingToken.objects.filter(user=locked):
             BlacklistedToken.objects.get_or_create(token=outstanding)
+        UserSession.objects.filter(user=locked).delete()
         user.session_version = locked.session_version
 
 
@@ -295,7 +303,7 @@ def _delete_files(names):
             logger.warning('anonymize: файл фото не удалён: %s', type(exc).__name__)
 
 
-def _forget_email_in_admin_history(user, email):
+def forget_email_in_admin_history(user, email):
     """Django's admin log keeps `str(object)`: for the account and its related rows that is the email."""
     from django.contrib.admin.models import LogEntry
     from django.contrib.contenttypes.models import ContentType
@@ -324,16 +332,21 @@ def anonymize_user(user, *, due_before=None) -> bool:
     Возвращает False, если аккаунт уже обезличен или удаление отменено.
     """
     from favorites.models import Favorite
+    from feedback.models import ContactMessage
     from integrations.models import OutboxMessage
     from leads.services import anonymize_user_leads
     from local_listings.models import LocalListing, LocalListingImage
+    from messaging.models import ContactBlock
     from notifications.models import EmailUnsubscribe, Notification
     from pricing.models import Calculation
-    from saved_searches.models import SavedSearch
+    from saved_searches.models import LotAlert, SavedSearch
+    from services.account import anonymize_services_data
+    from telegram_bot.ad_dialog import forget_dialog
     from telegram_bot.models import TelegramLinkToken
+    from telegram_bot.prigon_state import drop_request
 
     from .emails import send_account_deleted_email
-    from .models import ConsentRecord, OidcIdentity, TrustedShop
+    from .models import ConsentRecord, EmailChangeRequest, EmailChangeUndo, OidcIdentity, TrustedShop
 
     with transaction.atomic():
         locked = CustomUser.objects.select_for_update().get(pk=user.pk)
@@ -348,17 +361,26 @@ def anonymize_user(user, *, due_before=None) -> bool:
         email = locked.email
 
         anonymize_user_leads(locked)
+        anonymize_services_data(locked)
+        ContactMessage.objects.filter(user=locked).delete()  # nobody else needs them, the text is personal
         TrustedShop.objects.filter(owner=locked).delete()
         SavedSearch.objects.filter(user=locked).delete()
+        LotAlert.objects.filter(user=locked).delete()  # kept by a deleted search, so removed by user
         Favorite.objects.filter(user=locked).delete()
+        ContactBlock.objects.filter(models.Q(blocker=locked) | models.Q(blocked=locked)).delete()
         Notification.objects.filter(user=locked).delete()
         EmailUnsubscribe.objects.filter(user=locked).delete()
         TelegramLinkToken.objects.filter(user=locked).delete()
         DealerApplication.objects.filter(user=locked).delete()
         OidcIdentity.objects.filter(user=locked).delete()  # the Keycloak id leads back to the person
-        _forget_email_in_admin_history(locked, email)
+        forget_email_in_admin_history(locked, email)
+        EmailChangeRequest.objects.filter(user=locked).delete()
         # Демо-Outbox хранит адрес и тела писем (ссылки сброса): удаляем записи этого адреса.
-        OutboxMessage.objects.filter(recipient__iexact=email).delete()
+        # Previous addresses too (9.15): they are still reserved for this account, so the letters are its own.
+        undos = EmailChangeUndo.objects.filter(user=locked)
+        for address in (email, *undos.values_list('old_email', flat=True)):
+            OutboxMessage.objects.filter(recipient__iexact=address).delete()
+        undos.delete()
 
         # Объявления - в архив (hidden до задачи 4.3, она переведёт их в deleted по owner.deleted_at).
         # Фото удаляются целиком: на них бывают номера и дом.
@@ -373,7 +395,9 @@ def anonymize_user(user, *, due_before=None) -> bool:
             referrer='', entry_page_url='',  # источник визита (2.14): UTM без ПДн остаётся
         )
 
-        Calculation.objects.filter(user=locked).update(user=None)
+        # A shared link could no longer be revoked by anyone, so it stops with the account and cannot be made again.
+        # Lock order «user, then calculation», the same as in pricing.views._locked_calculation.
+        Calculation.objects.filter(user=locked).update(user=None, share_token=None, is_shareable=False)
         locked.watched_shipments.clear()
         # Журнал согласий неизменяем для ConsentRecord.objects; запись остаётся доказательством.
         models.QuerySet(model=ConsentRecord).filter(user=locked).update(user=None)
@@ -385,10 +409,14 @@ def anonymize_user(user, *, due_before=None) -> bool:
         # обезличивание (unique email).
         locked.email = f'deleted-{uuid.uuid4().hex}@deleted.invalid'
         locked.first_name = locked.last_name = locked.phone = ''
+        locked.account_types = default_account_types()
+        locked.import_regions = []
         locked.verified_phone = None  # 4.10: номер освобождается, подтверждение снимается
         locked.phone_verified_at = None
         if locked.telegram_id:
             OutboxMessage.objects.filter(provider='telegram', recipient=str(locked.telegram_id)).delete()
+            transaction.on_commit(lambda telegram_id=locked.telegram_id: forget_dialog(telegram_id))
+            transaction.on_commit(lambda telegram_id=locked.telegram_id: drop_request(telegram_id))
         locked.telegram_id = None
         locked.first_touch_utm = {}
         locked.first_touch_referrer = locked.first_touch_entry_url = ''

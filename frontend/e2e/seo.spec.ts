@@ -605,6 +605,13 @@ test.describe('JSON-LD Car/Offer: побудова без браузера (12.1
     }
   });
 
+  test('лендинг: Offer з орієнтовною ціною лише коли її передано, без availability', async () => {
+    const { buildCarLd } = await import('../lib/jsonld-core');
+    const car = buildCarLd({ url: 'https://example.test/p', make: 'A', model: 'B', estimateUsd: '12345.00' });
+    expect(car.offers).toMatchObject({ '@type': 'Offer', price: '12345.00', priceCurrency: 'USD' });
+    expect(car.offers).not.toHaveProperty('availability');
+  });
+
   test('лендинг: Car без Offer і без ціни; рік лише коли діапазон = один рік', async () => {
     const { buildCarLd } = await import('../lib/jsonld-core');
     const range = buildCarLd({ url: 'https://example.test/p', make: 'Tesla', model: 'Model 3', year: 2018, yearTo: 2022 });
@@ -711,5 +718,152 @@ test.describe('SEO: JSON-LD Car/Offer на сторінках (12.1)', () => {
     expect(noEmpty(cars(blocks)[0])).toBe(true);
     const text = JSON.stringify(cars(blocks)[0]);
     expect(text).not.toMatch(/Offer|price|availability|vehicleIdentificationNumber/);
+  });
+});
+
+test.describe('SEO: /customs (13.21)', () => {
+  test('опублікована сторінка: без noindex, посилання на калькулятор, є в sitemap', async ({ page, request }) => {
+    test.setTimeout(90_000);
+    await expect(async () => {
+      expect((await page.goto('/customs'))?.status()).toBe(200);
+      expect(sitemapPaths(await (await request.get('/sitemap.xml')).text())).toContain('/customs');
+    }).toPass({ timeout: 70_000, intervals: [5_000] });
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('[E2E] З чого складається сума');
+    expect(await page.locator('meta[name="robots"]').getAttribute('content')).not.toContain('noindex');
+    await expect(page.getByTestId('customs-link-calculator')).toHaveAttribute('href', '/calculator');
+  });
+
+  test('API віддає лише відомі опубліковані сторінки', async ({ request }) => {
+    expect((await request.get('/api/v1/content/articles/no-such/')).status()).toBe(404);
+  });
+});
+
+test.describe('Калькулятор за посиланням (12.2)', () => {
+  const query = 'auction_price_usd=5000&fuel_type=petrol&engine_cc=2000&vehicle_year=2019';
+
+  test('GET віддає орієнтовний розрахунок без збереження й noindex', async ({ request }) => {
+    const res = await request.get(`/api/v1/pricing/calculate/?${query}`);
+    expect(res.status()).toBe(200);
+    expect(res.headers()['x-robots-tag']).toContain('noindex');
+    const body = await res.json();
+    expect(body.is_estimate).toBe(true);
+    expect(body).not.toHaveProperty('calculation_id');
+    expect((await (await request.get('/robots.txt')).text())).toContain('Allow: /api/v1/pricing/calculate/');
+  });
+
+  test('таблиця «двигун × рік» є в HTML /calculator і сторінки моделі', async ({ request }) => {
+    test.setTimeout(150_000);
+    await expect(async () => {
+      for (const path of ['/calculator', '/prigon/e2e-toyota-camry']) {
+        expect(await (await request.get(path)).text(), path).toContain('data-testid="price-table"');
+      }
+    }).toPass({ timeout: 120_000, intervals: [5_000] });
+  });
+});
+
+test.describe('robots: політика для ІІ-ботів (12.3), без браузера', () => {
+  const common = { allow: ['/'], disallow: ['/me/'] };
+
+  test('без налаштувань - лише правило *', async () => {
+    const { buildRobotsRules } = await import('../lib/robots-rules');
+    for (const value of [undefined, '', 'yes']) {
+      expect(buildRobotsRules(common, { search: value, training: value })).toEqual([{ userAgent: '*', ...common }]);
+    }
+  });
+
+  test('allow повторює закриті розділи, disallow закриває все; категорії незалежні', async () => {
+    const { buildRobotsRules, SEARCH_AGENTS, TRAINING_AGENTS } = await import('../lib/robots-rules');
+    const rules = buildRobotsRules(common, { search: 'allow', training: 'disallow' });
+    expect(rules.slice(1)).toEqual([
+      { userAgent: SEARCH_AGENTS, ...common },
+      { userAgent: TRAINING_AGENTS, disallow: '/' },
+    ]);
+  });
+});
+
+test.describe('SEO: /llms.txt (12.5)', () => {
+  test('опубліковані моделі й калькулятор є; чернетки, схеми API й ПДн немає', async ({ request }) => {
+    test.setTimeout(90_000);
+    await expect(async () => {
+      const res = await request.get('/llms.txt');
+      expect(res.status()).toBe(200);
+      expect(res.headers()['content-type']).toContain('text/plain');
+      expect(await res.text()).toContain('/prigon/e2e-toyota-camry');
+    }).toPass({ timeout: 70_000, intervals: [5_000] });
+    const text = await (await request.get('/llms.txt')).text();
+    expect(text).toContain('/calculator');
+    expect(text).toContain('/api/v1/pricing/calculate/?');
+    expect(text).not.toContain('e2e-draft');
+    expect(text).not.toContain('/api/schema/');
+    expect(text).not.toContain('@e2e.test');
+  });
+
+  test('без браузера: схема API лише коли публічна; порожні розділи не виводяться', async () => {
+    const { buildLlmsTxt } = await import('../lib/llms');
+    const base = {
+      siteUrl: 'https://example.test/', apiUrl: 'https://example.test', landings: [], howItWorks: false,
+      faq: [], customsTitle: null, apiDocsPublic: false,
+    };
+    const closed = buildLlmsTxt(base);
+    expect(closed).not.toContain('/api/schema/');
+    expect(closed).not.toMatch(/## (Пригон|Як це працює|Часті)/);
+    expect(closed).toContain('(https://example.test/calculator)');
+    expect(buildLlmsTxt({ ...base, apiDocsPublic: true })).toContain('https://example.test/api/schema/');
+  });
+});
+
+test.describe('метрики агентного трафіку (12.6), без браузера', () => {
+  test('ШІ-боти за User-Agent, переходи за Referer чи utm_source, решта не рахується', async () => {
+    const { agentSegment } = await import('../lib/agent-traffic');
+    const browser = 'Mozilla/5.0 (Windows NT 10.0) Chrome/130';
+    expect(agentSegment('Mozilla/5.0 (compatible; GPTBot/1.2)', '', '')).toBe('ai_bot_visit');
+    expect(agentSegment('PerplexityBot/1.0', 'https://chatgpt.com/', '')).toBe('ai_bot_visit');
+    expect(agentSegment(browser, 'https://chatgpt.com/', '')).toBe('ai_referral');
+    expect(agentSegment(browser, 'https://www.perplexity.ai/search', '')).toBe('ai_referral');
+    expect(agentSegment(browser, '', 'chatgpt.com')).toBe('ai_referral');
+    expect(agentSegment(browser, 'https://notchatgpt.com/?q=chatgpt.com', 'google')).toBeNull();
+    expect(agentSegment(browser, 'not a url', '')).toBeNull();
+    expect(agentSegment(browser, 'https://chatgpt.com.evil.test/', 'chatgpt.com.evil.test')).toBeNull();
+  });
+
+  test('кожен агент із політики robots.txt рахується як ШІ-бот', async () => {
+    const { agentSegment } = await import('../lib/agent-traffic');
+    const { SEARCH_AGENTS, TRAINING_AGENTS } = await import('../lib/robots-rules');
+    for (const name of [...SEARCH_AGENTS, ...TRAINING_AGENTS]) {
+      expect(agentSegment(`Mozilla/5.0 (compatible; ${name}/1.0)`, '', '')).toBe('ai_bot_visit');
+    }
+  });
+
+  test('рахується лише запит HTML-сторінки', async () => {
+    const { isPageView } = await import('../lib/agent-traffic');
+    expect(isPageView('GET', '/calculator', null)).toBe(true);
+    expect(isPageView('GET', '/calculator', 'document')).toBe(true);
+    expect(isPageView('GET', '/calculator', 'empty')).toBe(false);
+    expect(isPageView('HEAD', '/calculator', null)).toBe(false);
+    expect(isPageView('GET', '/calculator/opengraph-image', null)).toBe(false);
+  });
+
+  test('збій лічильника не кидає виняток і логується один раз', async () => {
+    const { sendAgentVisit } = await import('../lib/agent-counter');
+    const { fetch: realFetch } = globalThis;
+    const { warn: realWarn } = console;
+    const logged: string[] = [];
+    let status = 403;
+    globalThis.fetch = async () => new Response(null, { status });
+    console.warn = (message: string) => { logged.push(message); };
+    try {
+      const send = () => sendAgentVisit('http://backend.test', 'key', 'ai_referral');
+      await send();
+      await send();
+      expect(logged).toEqual(['agent traffic counter failed: HTTP 403']);
+      status = 204;
+      await send();
+      globalThis.fetch = async () => { throw new TypeError('network'); };
+      await send();
+      expect(logged).toHaveLength(2);
+    } finally {
+      globalThis.fetch = realFetch;
+      console.warn = realWarn;
+    }
   });
 });

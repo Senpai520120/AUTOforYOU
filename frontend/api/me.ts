@@ -1,7 +1,7 @@
 import { apiFetch, apiGet, apiPost, apiPatch, apiDelete } from './client';
 import { TrustedShop, Shipment, PaginatedResponse, User } from '@/lib/types';
 
-export type ProfileUpdate = Pick<User, 'first_name' | 'last_name' | 'phone'>;
+export type ProfileUpdate = Pick<User, 'first_name' | 'last_name' | 'phone' | 'account_types' | 'import_regions'>;
 
 export const meApi = {
   trustedShops: {

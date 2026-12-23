@@ -8,6 +8,7 @@
   у базового класса — Bearer).
 """
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from drf_spectacular.extensions import OpenApiAuthenticationExtension
 from rest_framework import exceptions
 from rest_framework.authentication import CSRFCheck
@@ -15,6 +16,7 @@ from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework_simplejwt.exceptions import AuthenticationFailed, InvalidToken
 
 from .jwt import token_session_version
+from .sessions import is_ended
 
 
 def enforce_csrf(request):
@@ -51,7 +53,7 @@ class CookieJWTAuthentication(JWTAuthentication):
             raise AuthenticationFailed('Користувача заблоковано.', code='user_inactive')
         # Отзыв всех сессий (1.7): версия в токене должна совпасть с текущей версией пользователя.
         # Токен без claim `sv` (выдан до деплоя 1.7) считается версией 0.
-        if token_session_version(validated_token) != user.session_version:
+        if token_session_version(validated_token) != user.session_version or is_ended(validated_token, user):
             raise AuthenticationFailed('Сесію завершено. Увійдіть знову.', code='token_revoked')
         return user
 
@@ -78,3 +80,15 @@ class CookieJWTAuthenticationScheme(OpenApiAuthenticationExtension):
                 ),
             },
         ]
+
+
+def lock_authenticated_user(user):
+    """The row of `request.user`, locked, or 401 if the sessions were ended after authentication.
+
+    For writes that would outlive the account being given back to its owner. Call it inside a
+    transaction, before locking anything else.
+    """
+    locked = get_user_model().objects.select_for_update().get(pk=user.pk)
+    if locked.session_version != user.session_version:
+        raise exceptions.AuthenticationFailed('Сесію вже завершено.')
+    return locked

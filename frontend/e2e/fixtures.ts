@@ -39,6 +39,11 @@ export const test = base.extend<Options & Fixtures>({
     if (!cookieBanner) await answerCookieBanner(context);
     await use(context);
   },
+  // A route handler still in flight when a test ends fails the NEXT test ("route.fetch: Test ended").
+  page: async ({ page }, use) => {
+    await use(page);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  },
   loginPage: async ({ page }, use) => { await use(new LoginPage(page)); },
   calculatorPage: async ({ page }, use) => { await use(new CalculatorPage(page)); },
   header: async ({ page }, use) => { await use(new Header(page)); },

@@ -18,6 +18,8 @@ import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import SimilarModels from '@/components/landing/SimilarModels';
 import ModelFacts from '@/components/landing/ModelFacts';
 import ModelFaq from '@/components/landing/ModelFaq';
+import { budgetFrom } from '@/lib/format';
+import PriceTable from '@/components/calculator/PriceTable';
 
 // Дані з API: без force-dynamic Next пререндерить сторінку під час build, коли backend недоступний.
 // Кеш запиту — LANDING_REVALIDATE_SECONDS (lib/landings.ts).
@@ -44,11 +46,6 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     description: p.meta_description || p.intro || `Орієнтовна вартість пригону ${p.make} ${p.model} з США під ключ.`,
     path,
   });
-}
-
-function budgetFrom(total: string): string | undefined {
-  const n = Math.round(Number(total));
-  return Number.isFinite(n) && n > 0 ? String(n) : undefined;
 }
 
 export default async function LandingPage({ params }: Params) {
@@ -87,6 +84,8 @@ export default async function LandingPage({ params }: Params) {
       <ModelFacts page={p} />
 
       <LandingCalc calculation={p.calculation} termText={p.typical_term_text} includedText={p.included_text} demoNote={demoNote} />
+
+      {p.price_table && <PriceTable table={p.price_table} demoNote={demoNote} />}
 
       {/* На мобільних є липка панель (LandingMobileBar), тут кнопка для десктопа. */}
       <LeadCta className="hidden md:inline-flex" />

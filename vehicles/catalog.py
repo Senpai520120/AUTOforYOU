@@ -1,0 +1,126 @@
+"""Make/model catalogue (8.1): one place that turns free text into a catalogue record.
+
+The data helpers take the model classes as arguments, so the data migration can pass historical models.
+No network and no built-in list of makes: the owner loads the data (see import_vehicle_catalog).
+"""
+from django.db import transaction
+from django.db.models import Q
+from django.utils.text import slugify
+
+
+def normalize_key(text) -> str:
+    """Comparison form: no case, no whitespace."""
+    return ''.join(str(text or '').split()).casefold()
+
+
+def clean_name(text) -> str:
+    return ' '.join(str(text or '').split())
+
+
+def unique_slug(queryset, name) -> str:
+    base = slugify(name, allow_unicode=True)[:90] or 'x'
+    slug, n = base, 2
+    while queryset.filter(slug=slug).exists():
+        slug, n = f'{base}-{n}', n + 1
+    return slug
+
+
+def _find(queryset, key):
+    """Active record whose own name or alias equals the key."""
+    if not key:
+        return None
+    return queryset.filter(Q(search_key=key) | Q(aliases__alias=key), is_active=True).order_by('pk').first()
+
+
+def resolve_make(text):
+    from .models import VehicleMake
+
+    return _find(VehicleMake.objects.all(), normalize_key(text))
+
+
+def resolve_model(make, text):
+    """`make` is a VehicleMake or its id; a model of another make is not found."""
+    from .models import VehicleModel
+
+    if make is None:
+        return None
+    make_id = getattr(make, 'pk', make)
+    return _find(VehicleModel.objects.filter(make_id=make_id), normalize_key(text))
+
+
+def canonical_make_name(text):
+    """Catalogue spelling of a make («vw» -> «Volkswagen»); unknown text is returned unchanged (lot import)."""
+    make = resolve_make(text)
+    return make.name if make else text
+
+
+def get_or_create_make(name, make_model):
+    key = normalize_key(name)
+    found = _find(make_model.objects.all(), key) or make_model.objects.filter(search_key=key).first()
+    if found:
+        return found
+    name = clean_name(name)[:100]
+    return make_model.objects.create(name=name, search_key=key[:100], slug=unique_slug(make_model.objects.all(), name))
+
+
+def get_or_create_model(make, name, model_model):
+    key = normalize_key(name)
+    siblings = model_model.objects.filter(make_id=make.pk)
+    found = _find(siblings, key) or siblings.filter(search_key=key).first()
+    if found:
+        return found
+    name = clean_name(name)[:100]
+    return model_model.objects.create(make=make, name=name, search_key=key[:100], slug=unique_slug(siblings, name))
+
+
+def adopt_listing_texts(listings, make_model, model_model) -> int:
+    """Creates catalogue records from the text of unlinked listings and links them (data migration, seeds).
+
+    Spellings differing only in case or spaces collapse into one record; aliases are never guessed.
+    The listing text is left as is.
+    """
+    linked, cache = 0, {}
+    rows = listings.filter(make_ref__isnull=True).order_by('pk').values_list('pk', 'make', 'model')
+    for pk, make_text, model_text in list(rows):
+        if not normalize_key(make_text):
+            continue
+        key = (normalize_key(make_text), normalize_key(model_text))
+        if key not in cache:
+            make = get_or_create_make(make_text, make_model)
+            model = get_or_create_model(make, model_text, model_model) if key[1] else None
+            cache[key] = (make, model)
+        make, model = cache[key]
+        listings.filter(pk=pk).update(make_ref=make, model_ref=model)
+        linked += 1
+    return linked
+
+
+@transaction.atomic
+def merge_makes(target, sources) -> None:
+    """Moves listings, models and aliases of `sources` into `target`; the sources stay, deactivated."""
+    from local_listings.models import LocalListing
+
+    from .models import VehicleMakeAlias, VehicleModel, VehicleModelAlias
+
+    for source in sources:
+        if source.pk == target.pk:
+            continue
+        for model in VehicleModel.objects.filter(make=source):
+            twin = VehicleModel.objects.filter(make=target, search_key=model.search_key).first()
+            if twin is None:
+                model.make = target
+                model.slug = unique_slug(VehicleModel.objects.filter(make=target), model.name)
+                model.save(update_fields=['make', 'slug'])
+                continue
+            LocalListing.objects.filter(model_ref=model).update(model_ref=twin, model=twin.name)
+            for alias in model.aliases.all():
+                VehicleModelAlias.objects.get_or_create(model=twin, alias=alias.alias)
+            model.aliases.all().delete()
+            model.is_active = False
+            model.save(update_fields=['is_active'])
+        LocalListing.objects.filter(make_ref=source).update(make_ref=target, make=target.name)
+        VehicleMakeAlias.objects.filter(make=source).update(make=target)
+        # Saved searches and old links keep the old spelling: it must lead to the target.
+        VehicleMakeAlias.objects.get_or_create(alias=source.search_key, defaults={'make': target})
+        source.is_active = False
+        source.save(update_fields=['is_active'])

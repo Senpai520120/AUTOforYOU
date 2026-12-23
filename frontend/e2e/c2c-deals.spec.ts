@@ -59,6 +59,7 @@ test.describe('Угоди: правила переходів (4.6)', () => {
     await expect(buyer.getByText('Підтверджено', { exact: true }).first()).toBeVisible();
 
     await seller.goto('/me/local-listings');
+    await seller.getByRole('tab', { name: 'Архів' }).click();
     await expect(card(seller, 'LcDealOk').getByText('Продано', { exact: true })).toBeVisible();
 
     await buyer.getByRole('radio', { name: '5 з 5' }).first().click();

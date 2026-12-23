@@ -122,6 +122,9 @@ check_shell_tests() {
             run_quiet "scripts/tests/$t.sh" || bad=1
         fi
     done
+    # Отдельно и всегда на хосте: нужен openssl (в ubuntu:24.04 его нет, в Git Bash есть), права файлов не важны.
+    echo "-- test_check_tls"
+    run_quiet scripts/tests/test_check_tls.sh || bad=1
     return "$bad"
 }
 

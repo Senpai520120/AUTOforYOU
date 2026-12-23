@@ -12,10 +12,11 @@ from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 from rest_framework import status
 from rest_framework.test import APIClient
+from rest_framework.throttling import SimpleRateThrottle
 
 from local_listings.models import LocalListing
 from tests.base import CleanCacheTestCase
-from tests.factories import auth_client, make_local_listing, make_region_city, make_user
+from tests.factories import REQUIRED_SPECS, auth_client, catalog_ids, make_local_listing, make_region_city, make_user
 
 from .emails import build_verification_url, send_verification_email
 from .tokens import email_verification_token
@@ -202,7 +203,7 @@ class TestUnverifiedRestricted(CleanCacheTestCase):
 
     def _listing_payload(self):
         return {
-            'make': 'Toyota', 'model': 'Camry', 'year': 2020, 'mileage_km': 50000, 'engine_cc': 2500,
+            **REQUIRED_SPECS, **catalog_ids(), 'year': 2020, 'mileage_km': 50000, 'engine_cc': 2500,
             'fuel_type': 'petrol', 'transmission': 'auto', 'body_type': 'sedan', 'condition': 'used',
             'price': '500000', 'currency': 'UAH', 'price_type': 'fixed',
             'region': self.region.pk, 'city': self.city.pk, 'description': 'Тест',
@@ -327,6 +328,12 @@ class TestAuthConfig(CleanCacheTestCase):
         captcha = APIClient().get(CONFIG_URL).json()['captcha']
         self.assertEqual(captcha['provider'], 'honeypot')
         self.assertTrue(captcha['form_token'])
+
+    def test_config_does_not_spend_the_shared_anonymous_limit(self):
+        # Visitors behind one IP must not lock each other out of the lead form (13.15).
+        with mock.patch.dict(SimpleRateThrottle.THROTTLE_RATES, {'anon': '1/hour', 'auth_config': '2/min'}):
+            codes = [APIClient().get(CONFIG_URL).status_code for _ in range(3)]
+        self.assertEqual(codes, [200, 200, 429])
 
     @override_settings(EMAIL_VERIFICATION_REQUIRED=False)
     def test_config_reflects_verification_flag(self):

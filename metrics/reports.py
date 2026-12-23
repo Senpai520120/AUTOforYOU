@@ -14,7 +14,15 @@ from django.db.models import Sum
 from django.utils import timezone
 
 from leads.funnel import source_counts
-from leads.models import Lead, LeadPartnerStatusChange, LeadStatus, NotifyStatus, PartnerStatus, Qualification
+from leads.models import (
+    Lead,
+    LeadPartnerStatusChange,
+    LeadSource,
+    LeadStatus,
+    NotifyStatus,
+    PartnerStatus,
+    Qualification,
+)
 from task_ledger.models import FailedTask
 
 from .models import DailyMetric, MetricKey
@@ -30,6 +38,7 @@ HOME_CLICK_KEYS = (
     (MetricKey.HOME_CTA_DIRECTIONS, 'напрямки'),
     (MetricKey.HOME_CTA_MODELS, 'моделі'),
     (MetricKey.TELEGRAM_CLICK, 'Telegram'),
+    (MetricKey.VIBER_CLICK, 'Viber'),
 )
 EMAIL_SUBJECT = 'AUTOforYOU: воронка за період'
 
@@ -87,10 +96,13 @@ def collect_funnel(start: date, end: date) -> dict:
         'home_visits': _metric_total(MetricKey.HOME_VISIT, start, end),
         'home_clicks': [(label, _metric_total(key, start, end)) for key, label in HOME_CLICK_KEYS],
         'calculator_visits': _metric_total(MetricKey.CALCULATOR_VISIT, start, end),
+        'ai_bot_visits': _metric_total(MetricKey.AI_BOT_VISIT, start, end),
+        'ai_referrals': _metric_total(MetricKey.AI_REFERRAL, start, end),
         'calculations': _metric_total(MetricKey.CALCULATION, start, end),
         'form_starts': _metric_total(MetricKey.LEAD_FORM_START, start, end),
         'submit_errors': _metric_total(MetricKey.LEAD_SUBMIT_ERROR, start, end),
         'leads': leads.count(),
+        'home_leads': leads.filter(source=LeadSource.HOME).count(),
         'hot': leads.filter(qualification=Qualification.HOT).count(),
         'no_answer': status_leads(PartnerStatus.NO_ANSWER),
         'deposits': status_leads(PartnerStatus.DEPOSIT),
@@ -131,10 +143,12 @@ def render_report(data: dict) -> str:
         f"Візити лендингів: {data['landing_visits']}",
         f"Візити головної: {data['home_visits']}",
         f"Візити калькулятора: {data['calculator_visits']}",
+        f"Сторінки для ШІ-ботів: {data['ai_bot_visits']}; переходи з ChatGPT/Perplexity: {data['ai_referrals']}",
         f"Розрахунки: {data['calculations']}",
         f"Початок заповнення форми: {data['form_starts']}",
         f"Помилки відправки заявки: {data['submit_errors']}",
         f"Заявки: {data['leads']}",
+        f"Заявки з форми на головній: {data['home_leads']}",
         f"Гарячі заявки: {data['hot']}",
         f"Депозити: {data['deposits']}",
         f"Викупи: {data['bought']}",

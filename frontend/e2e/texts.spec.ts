@@ -79,7 +79,14 @@ test.describe('Гість: контакти та налаштування', () =
 
   test('обхід: на головній немає цифр ставок і назв портів', async ({ page }) => {
     await page.goto('/');
-    const text = await page.locator('main').innerText();
+    // The example is a stored calculation: its rates come from the API, not from the texts of the page (13.17).
+    // Read from a copy: a block removed from the live page comes back when React hydrates it.
+    const text = await page.locator('main').evaluate((main) => {
+      const copy = main.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll('[data-testid="home-calc-example"], script').forEach((el) => el.remove());
+      return copy.textContent ?? '';
+    });
+    expect(text).toContain('Пенсійний збір');
     for (const bad of ['50–150', 'Мито 10%', 'ПДВ 20%', 'Клайпед', 'Гданськ', 'buyer fee', 'virtual bid']) {
       expect(text).not.toContain(bad);
     }

@@ -41,9 +41,10 @@ export async function generateMetadata({
  * local_listings/filters.py — інакше параметр мовчки не спрацює.
  */
 const LOCAL_FILTERS = [
-  'make', 'model', 'year_min', 'year_max', 'price_min', 'price_max', 'price_currency',
+  'make_id', 'model_id', 'make', 'model', 'year_min', 'year_max', 'price_min', 'price_max', 'price_currency',
   'fuel_type', 'transmission', 'body_type', 'region', 'city',
-  'mileage_max', 'search', 'ordering', 'page',
+  'mileage_max', 'drive_type', 'color', 'customs_cleared', 'accident', 'imported_from_usa', 'search', 'ordering', 'page',
+  'engine_cc_min', 'engine_cc_max', 'with_photos', 'seller_type',
 ] as const;
 
 const CATALOG_PATH = '/api/v1/local/listings/';

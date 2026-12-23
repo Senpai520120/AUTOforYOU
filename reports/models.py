@@ -37,6 +37,13 @@ class Report(models.Model):
         related_name='reports_received',
         verbose_name='Скаржимося на користувача',
     )
+    pro_review = models.ForeignKey(
+        'services.ProReview',
+        on_delete=models.PROTECT,  # evidence, like reports on listings
+        null=True, blank=True,
+        related_name='reports',
+        verbose_name='Відгук про майстра',
+    )
     reason = models.CharField(max_length=20, choices=Reason.choices, verbose_name='Причина')
     comment = models.TextField(blank=True, verbose_name='Коментар')
     status = models.CharField(
@@ -59,15 +66,26 @@ class Report(models.Model):
                 condition=Q(reported_user__isnull=False, status='new'),
                 name='unique_active_report_user',
             ),
+            UniqueConstraint(
+                fields=['reporter', 'pro_review'],
+                condition=Q(pro_review__isnull=False, status='new'),
+                name='unique_active_report_pro_review',
+            ),
         ]
 
     def __str__(self):
-        target = f'оголошення #{self.listing_id}' if self.listing_id else f'користувач {self.reported_user_id}'
+        if self.listing_id:
+            target = f'оголошення #{self.listing_id}'
+        elif self.pro_review_id:
+            target = f'відгук про майстра #{self.pro_review_id}'
+        else:
+            target = f'користувач {self.reported_user_id}'
         return f'Скарга від {self.reporter.email} на {target} [{self.status}]'
 
     def clean(self):
         from django.core.exceptions import ValidationError
-        if not self.listing_id and not self.reported_user_id:
-            raise ValidationError('Вкажіть оголошення або користувача.')
-        if self.listing_id and self.reported_user_id:
-            raise ValidationError('Вкажіть тільки одне: або оголошення, або користувача.')
+        targets = [t for t in (self.listing_id, self.reported_user_id, self.pro_review_id) if t]
+        if not targets:
+            raise ValidationError('Вкажіть оголошення, користувача або відгук.')
+        if len(targets) > 1:
+            raise ValidationError('Вкажіть тільки одну ціль скарги.')

@@ -2,8 +2,10 @@ import logging
 
 from celery import shared_task
 from django.conf import settings
+from django.core.cache import cache
 
 from core.tasks import ResilientTask
+from core.throttles import cache_errors
 from integrations.base import RETRYABLE_EXCEPTIONS
 
 logger = logging.getLogger(__name__)
@@ -15,6 +17,7 @@ logger = logging.getLogger(__name__)
 EMAIL_RETRY_BACKOFF = settings.EMAIL_RETRY_BACKOFF
 EMAIL_RETRY_BACKOFF_MAX = settings.EMAIL_RETRY_BACKOFF_MAX
 EMAIL_MAX_RETRIES = settings.EMAIL_MAX_RETRIES
+EMAIL_SENT_MARK_SECONDS = 24 * 3600
 
 
 @shared_task(
@@ -23,8 +26,9 @@ EMAIL_MAX_RETRIES = settings.EMAIL_MAX_RETRIES
     retry_backoff_max=EMAIL_RETRY_BACKOFF_MAX,
     max_retries=EMAIL_MAX_RETRIES,
     name='integrations.tasks.send_email_task',
+    bind=True,
 )
-def send_email_task(to, subject, body, headers=None):
+def send_email_task(self, to, subject, body, headers=None):
     """Асинхронная отправка письма через адаптер почты (Н-28).
 
     Сбой SMTP повторяется базой ResilientTask; окончательная неудача попадает в FailedTask (8.9).
@@ -33,12 +37,49 @@ def send_email_task(to, subject, body, headers=None):
     """
     from integrations.email import deliver_email
 
-    if headers:
-        return deliver_email(to, subject, body, headers)
-    return deliver_email(to, subject, body)
+    # A redelivered message (acks_late: the worker died after sending) keeps its id: do not send it twice.
+    sent_key = f'email:sent:{self.request.id}' if self.request.id else None
+    # The mark only saves from a double: a broken cache must neither lose a letter nor fail a sent one.
+    try:
+        if sent_key and cache.get(sent_key):
+            return 'skipped'
+    except cache_errors():
+        logger.warning('email.sent_mark_unavailable')
+    mode = deliver_email(to, subject, body, headers) if headers else deliver_email(to, subject, body)
+    try:
+        if sent_key:
+            cache.set(sent_key, True, EMAIL_SENT_MARK_SECONDS)
+    except cache_errors():
+        logger.warning('email.sent_mark_unavailable')
+    return mode
 
 
-# ─── Импорт лотов аукционов (Apify) ──────────────────────────────────────────
+# ─── Источники лотов (11.4) ──────────────────────────────────────────────────
+
+
+@shared_task(ignore_result=True, name='integrations.tasks.schedule_lot_sync')
+def schedule_lot_sync(kind):
+    """Beat entry: one task per switched-on source, so a failing source does not stop the others."""
+    from integrations.lot_collect import lots_collection_on
+    from integrations.models import LotSource
+
+    if not lots_collection_on():
+        return
+    for source_id in LotSource.objects.filter(enabled=True).values_list('pk', flat=True):
+        try:
+            sync_lot_source.delay(source_id, kind)
+        except Exception:  # eager mode runs the task here; its failure is already logged and recorded
+            logger.exception('schedule_lot_sync: source pk=%s failed', source_id)
+
+
+@shared_task(base=ResilientTask, ignore_result=True, name='integrations.tasks.sync_lot_source')
+def sync_lot_source(source_id, kind):
+    from integrations.lot_collect import sync_source
+
+    sync_source(source_id, kind)
+
+
+# ─── Импорт одного лота ──────────────────────────────────────────────────────
 
 
 @shared_task(
@@ -145,10 +186,11 @@ def send_notification(self, user_id: int, text: str, buttons=None):
         # Вне блока except: у нового исключения нет __context__ с исходным TelegramRetryAfter.
         record_error('telegram', RuntimeError('TelegramRetryAfter'))
         logger.warning('send_notification: user pk=%s flood control, повтор через %ss', user_id, retry_after)
+        flood = ConnectionError('TelegramRetryAfter')
+        flood.retry_after = retry_after  # a direct caller (lot alerts) has to wait this long too
         if self.request.retries >= self.max_retries:
-            raise ConnectionError('TelegramRetryAfter') from None
-        raise self.retry(exc=ConnectionError('TelegramRetryAfter'),
-                         countdown=min(int(retry_after) + 1, RETRY_AFTER_MAX_COUNTDOWN))
+            raise flood from None
+        raise self.retry(exc=flood, countdown=min(int(retry_after) + 1, RETRY_AFTER_MAX_COUNTDOWN))
     logger.info('send_notification: user pk=%s → sent=%s', user_id, result.ok)
     if not result.ok:
         if result.reason == 'TelegramForbiddenError':

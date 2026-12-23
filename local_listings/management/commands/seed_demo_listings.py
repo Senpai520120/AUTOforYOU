@@ -3,9 +3,10 @@
 Работает только при DEMO_SEED_ALLOWED=true (на проде не задавать). Фото берутся из --photos-dir
 (файлы `<slug>-1.jpg`, `<slug>-2.jpg`; в репозитории их нет: лицензии CC BY-SA). Необязательный
 CREDITS.txt (колонки через TAB: файл, лицензия, ссылка) даёт ссылку-атрибуцию в описание.
-Идемпотентна: ключ - (демо-продавец, марка, модель, год). `--clear` удаляет только объявления `[DEMO]`.
+Идемпотентна: ключ - (демо-продавец, марка, модель, год); повторный запуск продлевает просроченные. `--clear` удаляет только объявления `[DEMO]`.
 """
 import os
+from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -19,6 +20,9 @@ from django.utils.crypto import get_random_string
 
 from core.uploads import ImageUploadError, make_thumbnail, max_bytes_from_setting, sanitize_image
 from local_listings.models import City, LocalListing, LocalListingImage
+from local_listings.services import expiry_days
+from vehicles.catalog import adopt_listing_texts
+from vehicles.models import VehicleMake, VehicleModel
 
 DEMO_PREFIX = '[DEMO]'
 DEMO_EMAIL = 'demo-seller@demo.test'
@@ -47,6 +51,27 @@ DEMO_CARS = [
      L.BodyType.SEDAN, '29900', 'USD', 'Електро.'),
     ('bmw-f30', 'BMW', '320d (F30)', 2016, 156000, 2000, L.FuelType.DIESEL, L.Transmission.AUTO,
      L.BodyType.SEDAN, '16800', 'USD', ''),
+    # The same models in other years: photos are shared by slug, so no extra files are needed.
+    ('toyota-camry-xv70', 'Toyota', 'Camry', 2021, 41000, 2500, L.FuelType.HYBRID, L.Transmission.CVT,
+     L.BodyType.SEDAN, '27800', 'USD', 'Гібрид.'),
+    ('volkswagen-golf-vii', 'Volkswagen', 'Golf', 2014, 167000, 1600, L.FuelType.DIESEL, L.Transmission.MANUAL,
+     L.BodyType.HATCHBACK, '9700', 'EUR', ''),
+    ('skoda-octavia-iii', 'Skoda', 'Octavia', 2015, 189000, 2000, L.FuelType.DIESEL, L.Transmission.ROBOT,
+     L.BodyType.HATCHBACK, '490000', 'UAH', ''),
+    ('ford-focus-iii', 'Ford', 'Focus', 2013, 158000, 2000, L.FuelType.PETROL, L.Transmission.ROBOT,
+     L.BodyType.HATCHBACK, '7600', 'USD', ''),
+    ('hyundai-tucson-tl', 'Hyundai', 'Tucson', 2016, 124000, 1700, L.FuelType.DIESEL, L.Transmission.MANUAL,
+     L.BodyType.SUV, '690000', 'UAH', ''),
+    ('kia-sportage-ql', 'Kia', 'Sportage', 2017, 118000, 2000, L.FuelType.PETROL, L.Transmission.AUTO,
+     L.BodyType.SUV, '17300', 'USD', ''),
+    ('renault-megane-iv', 'Renault', 'Megane', 2016, 149000, 1500, L.FuelType.DIESEL, L.Transmission.ROBOT,
+     L.BodyType.HATCHBACK, '9200', 'EUR', ''),
+    ('nissan-leaf-ze1', 'Nissan', 'Leaf', 2018, 73000, None, L.FuelType.ELECTRIC, L.Transmission.AUTO,
+     L.BodyType.HATCHBACK, '560000', 'UAH', 'Електро, батарея 40 кВт·год.'),
+    ('tesla-model-3', 'Tesla', 'Model 3', 2019, 82000, None, L.FuelType.ELECTRIC, L.Transmission.AUTO,
+     L.BodyType.SEDAN, '22400', 'USD', 'Електро.'),
+    ('bmw-f30', 'BMW', '320d (F30)', 2013, 212000, 2000, L.FuelType.DIESEL, L.Transmission.MANUAL,
+     L.BodyType.SEDAN, '12900', 'USD', ''),
 ]
 
 
@@ -72,7 +97,7 @@ def _read_credits(photos_dir: Path) -> dict:
 
 
 class Command(BaseCommand):
-    help = 'Создаёт 10 демо-объявлений [DEMO] с фото (только DEMO_SEED_ALLOWED=true).'
+    help = 'Создаёт 20 демо-объявлений [DEMO] с фото (только DEMO_SEED_ALLOWED=true).'
 
     def add_arguments(self, parser):
         parser.add_argument('--photos-dir', required=True, help='Папка с фото <slug>-1.jpg, <slug>-2.jpg')
@@ -111,6 +136,7 @@ class Command(BaseCommand):
                 existed += not is_new
                 if not listing.images.exists():
                     photos += self._photos(listing, photos_dir, spec[0])
+            adopt_listing_texts(seller.local_listings.all(), VehicleMake, VehicleModel)  # 8.1
         self.stdout.write(f'создано: {created}, было: {existed}, фото: {photos}')
 
     def _seller(self):
@@ -127,6 +153,7 @@ class Command(BaseCommand):
         slug, make, model, year, mileage, cc, fuel, gearbox, body, price, currency, note = spec
         existing = LocalListing.objects.filter(owner=seller, make=make, model=model, year=year).first()
         if existing is not None:
+            self._revive(existing)
             return existing, False
         links = [
             f'{credits[name][1]} ({credits[name][0]})'
@@ -149,6 +176,15 @@ class Command(BaseCommand):
             legal_confirmed=True, legal_confirmed_at=now,
         )
         return listing, True
+
+    def _revive(self, listing):
+        """Expired demo ads disappear from the catalogue, so a repeated run brings them back."""
+        if listing.status != L.Status.EXPIRED:
+            return
+        listing.status = L.Status.ACTIVE
+        listing.expires_at = timezone.now() + timedelta(days=expiry_days())
+        listing.expiry_warned = listing.expiry_final_warned = False
+        listing.save(update_fields=['status', 'expires_at', 'expiry_warned', 'expiry_final_warned'])
 
     def _photos(self, listing, photos_dir, slug) -> int:
         max_bytes = max_bytes_from_setting('LOCAL_LISTING_PHOTO_MAX_SIZE_MB')

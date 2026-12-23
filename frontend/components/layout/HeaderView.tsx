@@ -1,0 +1,108 @@
+'use client';
+import Link from 'next/link';
+import { CircleUser, Heart, MessageSquare, type LucideIcon } from 'lucide-react';
+import { Button } from '@/components/shadcn/button';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+} from '@/components/shadcn/dropdown-menu';
+import DesktopNav from '@/components/layout/DesktopNav';
+import MobileNav from '@/components/layout/MobileNav';
+import { accountLinks, mainLinks, moreLinks } from '@/components/layout/nav-links';
+import { ACCOUNT_MENU_LABELS, SELL_LABEL } from '@/lib/labels';
+import { isSectionVisible, type SiteSections } from '@/lib/sections';
+import type { User } from '@/lib/types';
+import { ICON_STROKE } from '@/lib/utils';
+
+export interface HeaderViewProps {
+  sections: SiteSections;
+  user: User | null;
+  unreadMessages: number;
+  unreadNotifications: number;
+  onLogout: () => void;
+}
+
+const UnreadBadge = ({ count, className = '' }: { count: number; className?: string }) => (
+  <span className={`rounded-full bg-destructive px-1.5 text-xs font-medium text-destructive-foreground ${className}`}>{count > 9 ? '9+' : count}</span>
+);
+
+/** An icon-only shortcut; its name is read by screen readers. */
+function IconLink({ href, label, icon: Icon, unread = 0 }: { href: string; label: string; icon: LucideIcon; unread?: number }) {
+  return (
+    <Link href={href} aria-label={label} title={label}
+      className="relative hidden lg:inline-flex items-center justify-center min-w-11 min-h-11 hover:text-accent transition-colors">
+      <Icon className="size-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
+      {unread > 0 && <UnreadBadge count={unread} className="absolute -top-1 -right-1" />}
+    </Link>
+  );
+}
+
+/** Header markup without data fetching, so that Storybook can show every state. */
+export default function HeaderView({ sections, user, unreadMessages, unreadNotifications, onLogout }: HeaderViewProps) {
+  const context = { ...sections, user };
+  const navLinks = mainLinks(context);
+  const more = moreLinks(context);
+  const sell = isSectionVisible('/local/new', context);
+  const unreadBy: Record<string, number> = { '/me/notifications': unreadNotifications, '/me/messages': unreadMessages };
+  const account = user ? accountLinks(context).map(l => ({ ...l, unread: unreadBy[l.href] ?? 0 })) : [];
+  const unreadTotal = account.reduce((sum, l) => sum + l.unread, 0);
+
+  return (
+    <header data-on-dark className="relative bg-header text-header-foreground">
+      <div data-testid="header-row" className="max-w-7xl mx-auto px-4 py-2 flex items-center justify-between gap-x-3">
+        <Link href="/" className="flex items-center gap-2 min-h-11 font-medium text-xl shrink-0">
+          <span className="text-accent">AUTO</span>
+          <span>forYOU</span>
+        </Link>
+
+        <DesktopNav links={navLinks} more={more} />
+
+        <div className="flex items-center gap-2 text-sm min-w-0">
+          {sell && (
+            <Button asChild variant="outline" size="sm"
+              className="hidden sm:inline-flex min-h-11 border-header-foreground/40 bg-transparent text-header-foreground hover:bg-header-foreground/10 hover:text-header-foreground focus-visible:ring-header-foreground shrink-0">
+              <Link href="/local/new" data-testid="header-sell">{SELL_LABEL}</Link>
+            </Button>
+          )}
+          {user ? (
+            <>
+              {isSectionVisible('/me/favorites', context) && <IconLink href="/me/favorites" label={ACCOUNT_MENU_LABELS.favorites} icon={Heart} />}
+              {isSectionVisible('/me/messages', context) && (
+                <IconLink href="/me/messages" label={ACCOUNT_MENU_LABELS.messages} icon={MessageSquare} unread={unreadMessages} />
+              )}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={ACCOUNT_MENU_LABELS.trigger}
+                    title={ACCOUNT_MENU_LABELS.trigger}
+                    className="relative hidden lg:inline-flex min-h-11 min-w-11 text-header-foreground hover:bg-header-foreground/10 hover:text-header-foreground focus-visible:ring-header-foreground"
+                  >
+                    <CircleUser className="size-6" strokeWidth={ICON_STROKE} aria-hidden="true" />
+                    {unreadTotal > 0 && <UnreadBadge count={unreadTotal} className="absolute -top-1 -right-1" />}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuLabel className="max-w-64 truncate">{user.email}</DropdownMenuLabel>
+                  {account.map(l => (
+                    <DropdownMenuItem key={l.href} asChild className="justify-between gap-3">
+                      <Link href={l.href}>{l.label}{l.unread > 0 && <UnreadBadge count={l.unread} />}</Link>
+                    </DropdownMenuItem>
+                  ))}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={onLogout}>{ACCOUNT_MENU_LABELS.logout}</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </>
+          ) : (
+            <>
+              <Link href="/login" className="hidden sm:inline-flex items-center min-h-11 px-1 hover:text-accent transition-colors">Увійти</Link>
+              <Link href="/register" className="hidden sm:inline-flex items-center min-h-11 px-1 hover:text-accent transition-colors">Реєстрація</Link>
+            </>
+          )}
+          <MobileNav links={navLinks} infoLinks={more} sell={sell} loggedIn={!!user} accountLinks={account} onLogout={onLogout} />
+        </div>
+      </div>
+    </header>
+  );
+}

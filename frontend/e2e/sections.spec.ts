@@ -14,7 +14,11 @@ const ROOT = path.join(__dirname, '..');
 const NO_LINK_ON_PURPOSE: Record<string, string> = {
   '/verify-email': 'opened from the confirmation email',
   '/password-reset/confirm': 'opened from the password reset email',
+  '/email-change/confirm': 'opened from the letter to the new address',
+  '/email-change/cancel': 'opened from the letter to the old address',
+  '/email-change/undo': 'opened from the letter to the previous address after the change',
   '/unsubscribe/[token]': 'opened from any notification email',
+  '/shared-calculation': 'opened from a calculation link its owner has sent',
 };
 
 function sources(dir: string): string[] {
@@ -58,7 +62,7 @@ test.describe('13.11: сторінки без вхідних посилань', 
 
 const closed: SectionContext = {
   flags: sectionFlags(null),
-  content: { landings: false, howItWorks: false, about: false },
+  content: { landings: false, howItWorks: false, about: false, customs: false, prices: false, cases: false },
   user: null,
 };
 const withFlags = (s: Parameters<typeof sectionFlags>[0]): SectionContext => ({ ...closed, flags: sectionFlags(s) });
@@ -66,7 +70,7 @@ const shown = (paths: string[], c: SectionContext) => paths.filter(p => isSectio
 
 test.describe('13.11: умови показу розділів', () => {
   test('API недоступне: закрито все, що має умову; сторінка без умови видна', () => {
-    expect(shown(['/ua', '/sell', '/listings', '/prigon', '/how-it-works', '/about', '/broker/leads', '/me/messages', '/me/payments'], closed)).toEqual([]);
+    expect(shown(['/ua', '/sell', '/listings', '/prigon', '/how-it-works', '/about', '/customs', '/prices', '/cases', '/broker/leads', '/me/messages', '/me/payments'], closed)).toEqual([]);
     expect(isSectionVisible('/me/profile', closed)).toBe(true);
   });
 
@@ -85,8 +89,8 @@ test.describe('13.11: умови показу розділів', () => {
 
   test('лоти — за прапорцем, контентні сторінки — після публікації', () => {
     expect(isSectionVisible('/listings', withFlags({ lots_enabled: true }))).toBe(true);
-    const content = { ...closed, content: { landings: true, howItWorks: false, about: true } };
-    expect(shown(['/prigon', '/how-it-works', '/how-it-works#faq-block-title', '/about'], content)).toEqual(['/prigon', '/about']);
+    const content = { ...closed, content: { landings: true, howItWorks: false, about: true, customs: true, prices: false, cases: false } };
+    expect(shown(['/prigon', '/how-it-works', '/how-it-works#faq-block-title', '/about', '/customs'], content)).toEqual(['/prigon', '/about', '/customs']);
   });
 
   test('«Стати дилером» — за прапорцем і не для перевіреного дилера', () => {

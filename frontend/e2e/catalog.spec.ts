@@ -86,3 +86,20 @@ test.describe('Обробка помилок', () => {
     await expect(page.getByRole('heading', { name: 'Сторінку не знайдено' })).toBeVisible();
   });
 });
+
+test.describe('13.18: свіжі оголошення на головній', () => {
+  test('лише з C2C і від порогу; картки ведуть на оголошення, без [DEMO]', async ({ page, request }) => {
+    const s = await (await request.get('/api/v1/site-settings/')).json();
+    const list = s.c2c_enabled ? await (await request.get('/api/v1/local/listings/')).json() : { count: 0 };
+    const shown = !!s.home_listings_min && list.count >= s.home_listings_min;
+    await page.goto('/');
+    const feed = page.getByTestId('home-fresh-listings');
+    await expect(feed).toHaveCount(shown ? 1 : 0);
+    if (!shown) return;
+    await expect(feed).not.toContainText('[DEMO]');
+    for (const link of await feed.locator('a[data-card-link]').all()) {
+      await expect(link).toHaveAttribute('href', /^\/local\/\d+$/);
+    }
+    expect(await feed.innerHTML()).not.toContain('tel:');
+  });
+});

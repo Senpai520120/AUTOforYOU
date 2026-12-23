@@ -9,7 +9,7 @@ test.describe('Модули заморожены: интерфейс @smoke', ()
 
   test('главная ведет в калькулятор; в шапке нет каталога лотов, B2B и дилеров', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByRole('link', { name: 'Порахувати вартість' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Порахувати вартість' })).toBeVisible();
 
     const nav = page.getByRole('banner');
     for (const href of ['/listings', '/b2b', '/dealers/apply']) {

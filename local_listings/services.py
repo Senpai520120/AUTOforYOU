@@ -2,11 +2,16 @@
 Сервісний шар для модерації місцевих оголошень.
 
 Суттєві поля (редагування → ремодерація):
-  make, model, year, price, currency, description
+  make_ref, model_ref (марка і модель з довідника), year, price, currency, description, customs_cleared, accident,
+  imported_from_usa, vin, auction_history_url
 Несуттєві (правка без ремодерації):
   price_type, contact_phone, mileage_km, engine_cc,
   fuel_type, transmission, body_type, condition, region, city
+
+9.4: a small change of the price of a published ad may skip moderation, see needs_remoderation().
 """
+import hashlib
+import json
 import logging
 from datetime import timedelta
 from decimal import Decimal
@@ -20,13 +25,18 @@ from audit.models import AuditAction
 from audit.services import log_action
 from integrations.email import send_email
 
-from .models import BlockedSource, LocalListing, SoldWhereOption
+from .models import BlockedSource, ListingPriceHistory, LocalListing, ModerationThresholds, SoldWhereOption
+from .permissions import is_staff_or_admin
+from .stats import record_listing_event
 
 logger = logging.getLogger(__name__)
 
 # Поля, редагування яких повертає active-оголошення на pending (ремодерація)
 # currency - тоже: 15000 UAH -> 15000 USD меняет цену в ~40 раз (ревью 4.2).
-SUBSTANTIVE_FIELDS = frozenset({'make', 'model', 'year', 'price', 'currency', 'description'})
+SUBSTANTIVE_FIELDS = frozenset({'make_ref', 'model_ref', 'year', 'price', 'currency', 'description',
+                                'customs_cleared', 'accident',
+                                # 4.11: a link or VIN swapped after approval must be looked at again
+                                'imported_from_usa', 'vin', 'auction_history_url'})
 
 
 def _normalized(field, value):
@@ -45,15 +55,62 @@ def is_substantive_change(instance: LocalListing, validated_data: dict) -> bool:
     Сравниваются значения, а не наличие ключей: форма может прислать поле с тем же значением
     (цена `15000` и `15000.00`, текст с пробелами по краям).
     """
-    return any(
-        _normalized(field, validated_data[field]) != _normalized(field, getattr(instance, field))
-        for field in SUBSTANTIVE_FIELDS if field in validated_data
-    )
+    return bool(_substantive_changes(instance, validated_data))
+
+
+def _substantive_changes(instance: LocalListing, validated_data: dict) -> set[str]:
+    return {
+        field for field in SUBSTANTIVE_FIELDS
+        if field in validated_data
+        and _normalized(field, validated_data[field]) != _normalized(field, getattr(instance, field))
+    }
+
+
+def needs_remoderation(listing: LocalListing, data: dict) -> bool:
+    """Whether the owner's edit has to be looked at again: any substantive change but a small one of the price."""
+    changed = _substantive_changes(listing, data)
+    if changed != {'price'}:
+        return bool(changed)
+    percent = free_price_change_percent(listing)
+    if not percent or data.get('status', listing.status) != listing.status:
+        return True
+    return abs(_normalized('price', data['price']) - listing.approved_price) * 100 > listing.approved_price * percent
+
+
+def free_price_change_percent(listing: LocalListing) -> int:
+    """How far the price of this ad may move from the approved one without a moderator; 0 - not at all.
+
+    Only a published ad has this freedom: a price of any other one would become public later without a check.
+    """
+    published = listing.status == LocalListing.Status.ACTIVE and listing.moderated_at is not None
+    if not published or listing.approved_price is None or listing.approved_currency != listing.currency:
+        return 0
+    return ModerationThresholds.load().price_free_change_percent
+
+
+# Everything of an ad a moderator looks at; the photos are added by listing_version().
+MODERATED_FIELDS = (
+    'owner_id', 'make', 'model', 'year', 'mileage_km', 'engine_cc', 'fuel_type', 'transmission', 'body_type',
+    'condition', 'drive_type', 'color', 'customs_cleared', 'accident', 'imported_from_usa', 'vin',
+    'auction_history_url', 'price', 'currency', 'price_type', 'region_id', 'city_id', 'description', 'contact_phone',
+    'seller_type',
+)
+
+
+def listing_version(listing: LocalListing) -> str:
+    """A fingerprint of what the moderator sees: it differs after any change of the content or the photos.
+
+    Computed instead of stored: a timestamp or a counter would have to be moved by every writer, and photo
+    changes of a pending ad do not touch the ad row at all. ``listing`` must be as loaded from the database.
+    """
+    photos = sorted((img.pk, img.image.name, img.position, img.is_primary) for img in listing.images.all())
+    content = [getattr(listing, field) for field in MODERATED_FIELDS]
+    return hashlib.sha256(json.dumps([content, photos], default=str).encode()).hexdigest()[:16]
 
 
 def _lock_unchanged(listing: LocalListing):
     """Строка под блокировкой; None, если статус изменился с момента выборки (гонка с block_user, ревью 1.13)."""
-    fresh = LocalListing.objects.select_for_update().select_related('owner').get(pk=listing.pk)
+    fresh = LocalListing.objects.select_for_update(of=('self',)).select_related('owner').get(pk=listing.pk)
     return None if fresh.status != listing.status else fresh
 
 
@@ -70,37 +127,70 @@ def not_enough_photos_text(n: int) -> str:
     return f'Недостатньо фото: потрібно щонайменше {n}.'
 
 
+VIN_TAKEN = 'Оголошення з таким VIN уже існує'
+CHANGED_SINCE_SEEN = (
+    'Оголошення змінилося після того, як ви його переглянули. '
+    'Відкрийте картку, перевірте зміни і схваліть ще раз.'
+)
+
+
+NOT_SEEN = (
+    'Ви не переглядали ці оголошення. Відкрийте список або картки, перевірте їх і схваліть ще раз.'
+)
+
+
+class ListingChangedError(ListingNotReadyError):
+    """The content or the photos differ from the version the moderator has seen."""
+
+
+def vin_is_taken(vin: str, exclude_pk=None) -> bool:
+    """4.11: one active listing per VIN (duplicates and someone else's car)."""
+    return LocalListing.objects.filter(vin=vin, status=LocalListing.Status.ACTIVE).exclude(pk=exclude_pk).exists()
+
+
 def check_ready_for_approval(listing: LocalListing) -> None:
     need = min_photos()
     if need and listing.images.count() < need:
         raise ListingNotReadyError(not_enough_photos_text(need))
+    if listing.vin and vin_is_taken(listing.vin, listing.pk):
+        raise ListingNotReadyError(VIN_TAKEN)
 
 
-def approve_listing(listing: LocalListing, admin_user, request=None) -> LocalListing:
+def approve_listing(listing: LocalListing, admin_user, request=None, seen_versions=()) -> LocalListing:
     """Перевести оголошення в active + зафіксувати модератора + журнал аудиту + повідомити власника.
 
     Ничего не делает, если статус изменился параллельно или владелец заблокирован.
     8.4: фото меньше LOCAL_LISTING_MIN_PHOTOS - ListingNotReadyError, статус не меняется.
+    ``seen_versions``: listing_version() of the pages the moderator has seen; any other than the current one -
+    ListingChangedError.
     """
+    from reports.services import close_listing_reports
+
     check_ready_for_approval(listing)
     with transaction.atomic():
         fresh = _lock_unchanged(listing)
         if fresh is None or fresh.owner.is_banned:
             return listing
+        # Under the row lock: owner edits and photo writes wait for it, so nothing changes after the comparison.
+        if seen_versions and set(seen_versions) != {listing_version(fresh)}:
+            raise ListingChangedError(CHANGED_SINCE_SEEN)
         before = {'status': fresh.status}
         now = timezone.now()
         listing.status = LocalListing.Status.ACTIVE
         listing.moderated_by = admin_user
         listing.moderated_at = now
         listing.rejection_reason = ''
+        listing.approved_price, listing.approved_currency = fresh.price, fresh.currency
         # 20-G2 / Q9: the term runs from approval, not from submission; both reminders start over.
         listing.expires_at = now + timedelta(days=expiry_days())
         listing.expiry_warned = False
         listing.expiry_final_warned = False
         listing.save(update_fields=[
             'status', 'moderated_by', 'moderated_at', 'rejection_reason',
-            'expires_at', 'expiry_warned', 'expiry_final_warned',
+            'expires_at', 'expiry_warned', 'expiry_final_warned', 'approved_price', 'approved_currency',
         ])
+        publish_price(fresh, now)  # 9.7: from this moment visitors see the price
+        close_listing_reports(listing, admin_user, request)
         log_action(
             admin_user, AuditAction.LISTING_APPROVE, listing, request=request,
             before=before, after={'status': listing.status},
@@ -115,6 +205,8 @@ def reject_listing(listing: LocalListing, admin_user, reason: str = '', request=
 
     Ничего не делает, если статус изменился параллельно.
     """
+    from reports.services import close_listing_reports
+
     with transaction.atomic():
         if _lock_unchanged(listing) is None:
             return listing
@@ -128,6 +220,7 @@ def reject_listing(listing: LocalListing, admin_user, reason: str = '', request=
             admin_user, AuditAction.LISTING_REJECT, listing, request=request, reason=listing.rejection_reason,
             before=before, after={'status': listing.status},
         )
+        close_listing_reports(listing, admin_user, request)
     _notify_owner(listing, approved=False, reason=listing.rejection_reason)
     return listing
 
@@ -164,10 +257,11 @@ def sold_noindex_days() -> int:
     return max(0, int(_site_value('listing_sold_noindex_days', settings.LOCAL_LISTING_SOLD_NOINDEX_DAYS)))
 
 
-def is_sold_noindex(listing: LocalListing, now=None) -> bool:
+def is_sold_noindex(listing: LocalListing, now=None, days: int | None = None) -> bool:
     if listing.status != LocalListing.Status.SOLD or listing.sold_at is None:
         return False
-    return listing.sold_at + timedelta(days=sold_noindex_days()) <= (now or timezone.now())
+    days = sold_noindex_days() if days is None else days
+    return listing.sold_at + timedelta(days=days) <= (now or timezone.now())
 
 
 # ─── Продление, удаление, возврат из hidden, ремодерация (4.3a) ───────────────
@@ -195,6 +289,23 @@ EXPIRED_TEXT = 'Термін дії закінчився, продовжте о�
 REMODERATED_STATUSES = (LocalListing.Status.ACTIVE, LocalListing.Status.EXPIRED, LocalListing.Status.HIDDEN)
 
 
+def active_limit_error(owner) -> str:
+    """Why the owner may not have one more active or pending ad ('' - they may). 0 = no limit.
+
+    Staff are exempt (the owner's decision: they enter the first ads); a broker is a market participant and is not.
+    """
+    max_active = int(settings.LOCAL_LISTING_MAX_ACTIVE or 0)
+    if max_active <= 0 or (is_staff_or_admin(owner) and not owner.is_broker):
+        return ''
+    taken = LocalListing.objects.filter(
+        owner=owner, status__in=[LocalListing.Status.ACTIVE, LocalListing.Status.PENDING],
+    ).count()
+    if taken < max_active:
+        return ''
+    return (f'Досягнуто ліміт активних оголошень ({max_active}). '
+            f'Закрийте або видаліть існуючі перед подачею нового.')
+
+
 def _expires_soon(listing: LocalListing, now) -> bool:
     return listing.expires_at is not None and listing.expires_at - now <= timedelta(days=expiry_warn_days())
 
@@ -206,14 +317,19 @@ def renew_listing_free(listing: LocalListing) -> LocalListing:
     ``expiry_warn_days``. blocked - 403, остальные статусы - 400. Лимит ``LISTING_FREE_RENEWALS`` (0 = без лимита).
     expired -> active: к этому статусу объявление не доходит после существенной правки (она переводит в pending),
     а pending/rejected продлевать нельзя вовсе, поэтому модерацию продление не обходит.
+    An expired ad takes a place in the limit of active ads again. If its VIN is on another active ad by now, it goes
+    to pending: the moderator decides which one is public (4.11, the same as for hidden -> active).
     """
     with transaction.atomic():
         fresh = LocalListing.objects.select_for_update().get(pk=listing.pk)
         if fresh.status == LocalListing.Status.BLOCKED:
             raise ListingActionError(BLOCKED_BY_MODERATOR_TEXT, 403)
         now = timezone.now()
-        if fresh.status == LocalListing.Status.EXPIRED:
-            pass
+        was_expired = fresh.status == LocalListing.Status.EXPIRED
+        if was_expired:
+            limit_error = active_limit_error(fresh.owner)
+            if limit_error:
+                raise ListingActionError(limit_error)
         elif fresh.status in (LocalListing.Status.ACTIVE, LocalListing.Status.HIDDEN):
             if not _expires_soon(fresh, now):
                 raise ListingActionError(RENEW_NOT_AVAILABLE_TEXT)
@@ -227,10 +343,13 @@ def renew_listing_free(listing: LocalListing) -> LocalListing:
         fresh.expiry_final_warned = False
         fresh.free_renewals_used += 1
         update = ['expires_at', 'expiry_warned', 'expiry_final_warned', 'free_renewals_used']
-        if fresh.status == LocalListing.Status.EXPIRED:
-            fresh.status = LocalListing.Status.ACTIVE
+        if was_expired:
+            taken = fresh.vin and vin_is_taken(fresh.vin, fresh.pk)
+            fresh.status = LocalListing.Status.PENDING if taken else LocalListing.Status.ACTIVE
             update.append('status')
         fresh.save(update_fields=update)
+        if fresh.status == LocalListing.Status.PENDING:
+            notify_pending(fresh)
     listing.__dict__.update({f: getattr(fresh, f) for f in (*update, 'updated_at')})
     return listing
 
@@ -297,9 +416,13 @@ def block_listing(listing: LocalListing, by, reason: str, source: str, request=N
     Право проверяется здесь (``moderate_locallisting`` или superuser), чтобы админка, жалоба (4.5b) и
     бан пользователя шли одним путём. Исключение - ``source='user_ban'``: его вызывает только
     ``users.services.block_user``, где права актёра уже проверены. Причина обязательна (до 500 символов).
+
+    A block by a moderator or a complaint is a decision about the ad and closes its open complaints; a ban of
+    the owner is not. On an ad blocked by a ban such a decision takes the block over, so an unban keeps it.
     """
     from audit.models import AuditAction
     from audit.services import log_action
+    from reports.services import close_listing_reports
 
     if source not in BlockedSource.values:
         raise ValidationError('Невідоме джерело блокування.')
@@ -311,21 +434,29 @@ def block_listing(listing: LocalListing, by, reason: str, source: str, request=N
     reason = reason[:500]
     with transaction.atomic():
         fresh = LocalListing.objects.select_for_update().get(pk=listing.pk)
-        if fresh.status == LocalListing.Status.BLOCKED:
-            return listing
-        if fresh.status not in BLOCKABLE_STATUSES:
-            raise ValidationError('Оголошення в цьому статусі не можна заблокувати.')
+        decision = source != BlockedSource.USER_BAN
         before = {'status': fresh.status}
-        fresh.status_before_block = fresh.status
-        fresh.status = LocalListing.Status.BLOCKED
-        fresh.blocked_reason = reason
-        fresh.blocked_at = timezone.now()
-        fresh.blocked_source = source
-        fresh.save(update_fields=['status', 'status_before_block', 'blocked_reason', 'blocked_at', 'blocked_source'])
-        log_action(
-            by, AuditAction.LISTING_BLOCK, fresh, request=request, reason=reason,
-            before=before, after={'status': fresh.status, 'source': source},
-        )
+        if fresh.status == LocalListing.Status.BLOCKED:
+            changes = decision and fresh.blocked_source == BlockedSource.USER_BAN
+            before['source'] = fresh.blocked_source
+        elif fresh.status in BLOCKABLE_STATUSES:
+            changes = True
+            fresh.status_before_block = fresh.status
+            fresh.status = LocalListing.Status.BLOCKED
+        else:
+            raise ValidationError('Оголошення в цьому статусі не можна заблокувати.')
+        if changes:
+            fresh.blocked_reason = reason
+            fresh.blocked_at = timezone.now()
+            fresh.blocked_source = source
+            fresh.save(update_fields=[
+                'status', 'status_before_block', 'blocked_reason', 'blocked_at', 'blocked_source'])
+            log_action(
+                by, AuditAction.LISTING_BLOCK, fresh, request=request, reason=reason,
+                before=before, after={'status': fresh.status, 'source': source},
+            )
+        if decision:
+            close_listing_reports(listing, by, request)
     listing.__dict__.update({
         f: getattr(fresh, f)
         for f in ('status', 'status_before_block', 'blocked_reason', 'blocked_at', 'blocked_source', 'updated_at')
@@ -366,9 +497,16 @@ def _unblock(listing: LocalListing, by, request=None) -> LocalListing:
 
 def unblock_listing(listing: LocalListing, by, request=None) -> LocalListing:
     """Снять блокировку: только модератор/superuser (проверка в сервисе); статус возвращается из ``status_before_block``."""
+    from reports.services import close_listing_reports
+
     if not _can_moderate(by):
         raise PermissionDenied('Немає права розблоковувати оголошення.')
-    return _unblock(listing, by, request=request)
+    was_blocked = listing.status == LocalListing.Status.BLOCKED
+    with transaction.atomic():
+        _unblock(listing, by, request=request)
+        if was_blocked:
+            close_listing_reports(listing, by, request)  # after the ad row is locked, as everywhere
+    return listing
 
 
 def block_listings_of_user(user, by, reason: str, request=None) -> int:
@@ -481,9 +619,11 @@ def record_contact_view(listing: LocalListing, *, user=None, ip_hash: str = '') 
         if ContactView.objects.filter(user=user, listing=listing, created_at__gte=now - timedelta(hours=1)).exists():
             return
         ContactView.objects.create(user=user, listing=listing, created_at=now)
+        record_listing_event(listing.pk, 'phone_reveal')
         scope = {'user': user}
     else:
         ContactView.objects.create(is_guest=True, ip_hash=ip_hash, listing=listing, created_at=now)
+        record_listing_event(listing.pk, 'phone_reveal')
         scope = {'ip_hash': ip_hash, 'is_guest': True}
 
     threshold = settings.CONTACT_VIEW_ALERT_THRESHOLD
@@ -492,10 +632,10 @@ def record_contact_view(listing: LocalListing, *, user=None, ip_hash: str = '') 
         .values('listing_id').distinct().count()
     )
     if threshold > 0 and distinct >= threshold:
-        _alert_anomaly(user=user, ip_hash=ip_hash, count=distinct)
+        alert_contact_anomaly(user=user, ip_hash=ip_hash, count=distinct)
 
 
-def _alert_anomaly(*, user, ip_hash: str, count: int) -> None:
+def alert_contact_anomaly(*, user, ip_hash: str, count: int, link: str = '') -> None:
     """Одно in-app уведомление модераторам в сутки на пользователя/хэш (cache.add - атомарная отметка)."""
     from django.core.cache import cache
 
@@ -504,7 +644,7 @@ def _alert_anomaly(*, user, ip_hash: str, count: int) -> None:
     if user is not None:
         mark = f'contact_anomaly:user:{user.pk}'
         who = f'Користувач #{user.pk} ({_mask_email(user.email)})'
-        link = f'/admin/local_listings/contactview/?user__id__exact={user.pk}'
+        link = link or f'/admin/local_listings/contactview/?user__id__exact={user.pk}'
     else:
         mark = f'contact_anomaly:ip:{ip_hash}'
         who = f'Гість (хеш {ip_hash[:8]}…)'
@@ -518,15 +658,63 @@ def _alert_anomaly(*, user, ip_hash: str, count: int) -> None:
 # ─── История цены (8.6, D5.1) ────────────────────────────────────────────────
 
 def record_price_change(listing: LocalListing) -> bool:
-    """Записать цену, если она отличается от последней записи (сравнение Decimal и валюты). True - записано."""
-    from .models import ListingPriceHistory
+    """Записать цену, если она отличается от последней записи (сравнение Decimal и валюты). True - записано.
 
+    On an active ad (a moderator's edit in the admin) the price is visible at once, so it is published here.
+    """
     last = ListingPriceHistory.objects.filter(listing=listing).order_by('-changed_at', '-pk').first()
     price = Decimal(str(listing.price))
-    if last is not None and last.price == price and last.currency == listing.currency:
+    changed = last is None or (last.price, last.currency) != (price, listing.currency)
+    if changed:
+        ListingPriceHistory.objects.create(listing=listing, price=price, currency=listing.currency)
+    if listing.status == LocalListing.Status.ACTIVE:
+        publish_price(listing)
+    return changed
+
+
+def public_prices():
+    """9.7: price rows visitors have seen, newest first."""
+    return ListingPriceHistory.objects.filter(published_at__isnull=False).order_by('-published_at', '-pk')
+
+
+def public_price_rows(listing: LocalListing) -> list:
+    """public_prices() of one ad; querysets of the views prefetch them into `public_prices`."""
+    rows = getattr(listing, 'public_prices', None)
+    return list(public_prices().filter(listing=listing)) if rows is None else rows
+
+
+def publish_price(listing: LocalListing, at=None) -> None:
+    """Mark the current price of the ad as public. The same price as the last public one changes nothing."""
+    price, at = Decimal(str(listing.price)), at or timezone.now()
+    last = public_prices().filter(listing=listing).first()
+    if last is not None and (last.price, last.currency) == (price, listing.currency):
+        return
+    row = ListingPriceHistory.objects.filter(listing=listing).order_by('-changed_at', '-pk').first()
+    if row is None or row.published_at or (row.price, row.currency) != (price, listing.currency):
+        row = ListingPriceHistory(listing=listing, price=price, currency=listing.currency)
+    row.published_at = at
+    row.save()
+
+
+def is_price_reduced(listing: LocalListing, history: list, now=None) -> bool:
+    """9.7: may the ad be shown as "price reduced"; `history` is public_price_rows() of the ad.
+
+    Only a recent cut below every price the ad has been published with counts, so raising a price and taking it back
+    is not a discount. LOCAL_LISTING_PRICE_DROP_MIN_PERCENT is measured from the lowest of those prices.
+    Prices in different currencies are not compared: the exchange rate is not the seller's cut.
+    """
+    days = int(settings.LOCAL_LISTING_PRICE_DROP_DAYS)
+    if listing.status != LocalListing.Status.ACTIVE or len(history) < 2:
         return False
-    ListingPriceHistory.objects.create(listing=listing, price=price, currency=listing.currency)
-    return True
+    last, earlier = history[0], history[1:]
+    if (last.price, last.currency) != (listing.price, listing.currency):
+        return False  # the price was written around record_price_change: the history cannot vouch for it
+    if (now or timezone.now()) - last.published_at > timedelta(days=days):
+        return False
+    if any(row.currency != last.currency or row.price <= last.price for row in earlier):
+        return False
+    lowest = min(row.price for row in earlier)
+    return (lowest - last.price) * 100 >= lowest * int(settings.LOCAL_LISTING_PRICE_DROP_MIN_PERCENT)
 
 
 # 10.30: фото закрытых объявлений. Ссылка на /media/local_listings/... работает по UUID без авторизации,

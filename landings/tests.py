@@ -11,13 +11,13 @@ from django.contrib.auth.models import Group, Permission
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.management import CommandError, call_command
-from django.db import connection
+from django.db import IntegrityError, connection, transaction
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
 from rest_framework.throttling import SimpleRateThrottle
 
-from landings.models import LandingFaqItem, LandingSettings, ModelLandingPage
+from landings.models import LandingFaqItem, LandingSelection, LandingSettings, ModelLandingPage
 from landings.services import build_landing_calculation, bump_cache_version, can_publish, thin_published_pages
 from leads.models import Lead
 from pricing import cache as pricing_cache
@@ -396,8 +396,43 @@ class LandingApiTests(SeededCase):
         make_page(slug='hidden')
         results = self.client.get(LIST_URL).json()['results']
         self.assertEqual(len(results), 1)
-        self.assertEqual(set(results[0]), {'slug', 'make', 'model', 'total_usd', 'total_usd_full', 'total_uah', 'updated_at'})
+        self.assertEqual(set(results[0]), {
+            'slug', 'make', 'model', 'total_usd', 'total_usd_full', 'total_uah', 'updated_at',
+            'is_estimate', 'is_demo', 'rates_valid_from', 'is_home_example'})
         self.assertEqual(results[0]['slug'], page.slug)
+
+    def test_list_price_and_rates_date_come_from_the_calculation(self):
+        page = make_page(is_published=True)
+        calc = build_landing_calculation(page)
+        item = self.client.get(LIST_URL).json()['results'][0]
+        self.assertEqual(
+            (item['total_usd_full'], item['rates_valid_from'], item['is_estimate'], item['is_demo']),
+            (calc['total_usd_full'], calc['rates_valid_from'], True, calc['is_demo']))
+
+    def test_list_marks_the_home_example(self):
+        make_page(slug='plain', is_published=True)
+        make_page(slug='example', is_published=True, is_home_example=True)
+        marks = {i['slug']: i['is_home_example'] for i in self.client.get(LIST_URL).json()['results']}
+        self.assertEqual(marks, {'plain': False, 'example': True})
+
+    def test_hub_intro_from_settings(self):
+        self.assertEqual(self.client.get(LIST_URL).json()['intro'], '')
+        LandingSettings.objects.create(pk=1, hub_intro='Вступ хаба')
+        self.assertEqual(self.client.get(LIST_URL).json()['intro'], 'Вступ хаба')
+
+    def test_hub_intro_draft_is_hidden_and_rejected_by_clean(self):
+        obj = LandingSettings.objects.create(pk=1, hub_intro='[ПЕРЕВІРИТИ: вступ]')
+        self.assertEqual(self.client.get(LIST_URL).json()['intro'], '')
+        with self.assertRaisesMessage(ValidationError, 'hub_intro'):
+            obj.full_clean()
+
+    def test_only_one_home_example(self):
+        make_page(slug='first', is_home_example=True)
+        second = ModelLandingPage(**PAGE_FIELDS, slug='second', is_home_example=True)
+        with self.assertRaisesMessage(ValidationError, 'Приклад на головній уже вибрано'):
+            second.full_clean()
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            second.save()
 
     def test_get_writes_nothing(self):
         page = make_page(is_published=True)
@@ -738,3 +773,73 @@ class LeadWithLandingSlugTests(SeededCase):
         resp = self.post(calculation_id=calc.pk, calculation_token=calculation_token(calc))
         self.assertEqual(resp.status_code, 400)
         self.assertIn('landing_slug', resp.json())
+
+
+SELECTIONS = '/api/v1/landings/selections/'
+
+
+class SelectionTests(SeededCase):
+    def setUp(self):
+        super().setUp()
+        LandingSettings.objects.update_or_create(pk=1, defaults={'min_selection_models': 2})
+        self.cheap = make_page('cheap', is_published=True, auction_price_usd=Decimal('3000'))
+        self.dear = make_page('dear', is_published=True, auction_price_usd=Decimal('30000'))
+        self.mid = make_page('mid', is_published=True, auction_price_usd=Decimal('8000'))
+        make_page('draft', auction_price_usd=Decimal('1000'))
+        self.mid_total = Decimal(build_landing_calculation(self.mid)['total_usd_full'])
+
+    def make(self, **kw):
+        return LandingSelection.objects.create(**{
+            'kind': 'budget', 'slug': 'budget', 'title': 'До бюджету', 'intro': 'Вступ',
+            'max_total_usd': self.mid_total, 'is_published': True, **kw})
+
+    def detail(self, slug='budget'):
+        return APIClient().get(f'{SELECTIONS}{slug}/')
+
+    def test_budget_keeps_models_within_the_step_cheapest_first(self):
+        self.make()
+        r = self.detail()
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual([m['slug'] for m in r.json()['results']], ['cheap', 'mid'])
+        self.assertEqual([s['slug'] for s in APIClient().get(SELECTIONS).json()['results']], ['budget'])
+
+    def test_too_few_models_is_404_and_not_listed(self):
+        self.make(max_total_usd=self.mid_total - 1)
+        self.assertEqual(self.detail().status_code, 404)
+        self.assertEqual(APIClient().get(SELECTIONS).json()['results'], [])
+
+    def test_unpublished_and_draft_marker_are_hidden(self):
+        self.make(is_published=False)
+        self.make(slug='marked', intro='перевірити')
+        self.assertEqual(self.detail().status_code, 404)
+        self.assertEqual(self.detail('marked').status_code, 404)
+
+    def test_electric_takes_only_electric_models(self):
+        self.make(kind='electric', slug='electric', max_total_usd=None)
+        self.assertEqual(self.detail('electric').status_code, 404)
+        for slug in ('ev-one', 'ev-two'):
+            make_page(slug, is_published=True, fuel_type='electric', engine_cc=None,
+                      battery_capacity_kwh=Decimal('60'))
+        r = self.detail('electric')
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual({m['slug'] for m in r.json()['results']}, {'ev-one', 'ev-two'})
+
+    def test_publication_is_refused_with_too_few_models(self):
+        selection = LandingSelection(kind='budget', slug='s', title='T', intro='I', max_total_usd=Decimal('1'),
+                                     is_published=True)
+        with self.assertRaisesMessage(ValidationError, '0 із 2'):
+            selection.full_clean()
+        selection.max_total_usd = self.mid_total
+        selection.full_clean()
+
+    def test_budget_amount_belongs_to_the_budget_kind_only(self):
+        for kind, amount, message in (('budget', None, 'Вкажіть бюджет'), ('electric', Decimal('5'), 'лише для типу')):
+            with self.subTest(kind=kind):
+                with self.assertRaisesMessage(ValidationError, message):
+                    LandingSelection(kind=kind, slug='s', title='T', intro='I', max_total_usd=amount).full_clean()
+
+    def test_admin_list_shows_the_count(self):
+        self.make()
+        self.client.force_login(make_admin_role())
+        r = self.client.get('/admin/landings/landingselection/')
+        self.assertContains(r, '<td class="field-models_now">2</td>', html=True)

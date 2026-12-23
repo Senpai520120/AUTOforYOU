@@ -11,12 +11,22 @@ from django.conf import settings
 from django.core.cache import cache
 from django.utils import timezone
 
+from content.models import has_draft_marker
 from pricing import cache as pricing_cache
 from pricing.calculator import EV_FUEL_TYPES, MissingRate, applied_rates, exchange_rate_info, select_rates
-from pricing.services import run_calculation
+from pricing.models import parse_table_axis
+from pricing.services import build_price_table, run_calculation
 from pricing.views import FORM_DEFAULTS
 
-from .models import THIN_TEXT_ERROR, LandingSettings, ModelLandingPage
+from .models import (
+    THIN_TEXT_ERROR,
+    TOO_FEW_MODELS_ERROR,
+    LandingFuel,
+    LandingSelection,
+    LandingSettings,
+    ModelLandingPage,
+    SelectionKind,
+)
 
 CACHE_TTL = 600  # 10 минут; правка тарифов или страницы сбрасывает кэш сразу (версия + updated_at в ключе)
 CALC_SCHEMA = 'v2'  # 10.1: версия формы расчёта в кэше; менять при добавлении полей
@@ -56,6 +66,38 @@ def cached_calculation(page: ModelLandingPage) -> dict | None:
     except Exception:
         pass
     return calc
+
+
+def cached_price_table(page: ModelLandingPage) -> dict | None:
+    """Table «engine x year» for the page's inputs; None for electric cars or without any figure."""
+    today = timezone.localdate()
+    key = f'landings:table:{_cache_version()}:{page.pk}:{page.updated_at.timestamp()}:{today}'
+    try:
+        hit = cache.get(key)
+    except Exception:
+        hit = None
+    if hit is not None:
+        return hit['table']
+    table = _build_price_table(page, today)
+    try:
+        cache.set(key, {'table': table}, CACHE_TTL)
+    except Exception:
+        pass
+    return table
+
+
+def _build_price_table(page: ModelLandingPage, today: date) -> dict | None:
+    inputs = _inputs(page)
+    if inputs is None or page.fuel_type in EV_FUEL_TYPES:
+        return None
+    texts = pricing_cache.get_calculator_settings()
+    years = [today.year - age for age in parse_table_axis(texts.table_vehicle_ages)]
+    # Only years the model was actually produced in.
+    years = [y for y in years if (page.year_from or y) <= y <= (page.year_to or y)]
+    if not years:
+        return None
+    return build_price_table(
+        pricing_cache.get_catalog(), inputs, parse_table_axis(texts.table_engine_volumes), years, today)
 
 
 def _inputs(page: ModelLandingPage) -> dict | None:
@@ -164,6 +206,12 @@ def get_published_page(slug: str) -> tuple[ModelLandingPage, dict] | None:
     return (page, calc) if calc is not None else None
 
 
+def hub_intro() -> str:
+    """Intro text of the /prigon hub; empty while unset or still a draft. Reads only, unlike get_solo()."""
+    text = LandingSettings.objects.filter(pk=1).values_list('hub_intro', flat=True).first() or ''
+    return '' if has_draft_marker(text) else text
+
+
 def published_with_calculation() -> list[tuple[ModelLandingPage, dict]]:
     result = []
     for page in published_pages():
@@ -173,6 +221,41 @@ def published_with_calculation() -> list[tuple[ModelLandingPage, dict]]:
         if calc is not None:
             result.append((page, calc))
     return result
+
+
+def total_full_usd(calc: dict) -> Decimal:
+    return Decimal(calc.get('total_usd_full') or calc['total_usd'])
+
+
+def selection_models(selection: LandingSelection, published: list) -> list[tuple[ModelLandingPage, dict]]:
+    """Pairs of published_with_calculation() that belong to the selection, cheapest first for a budget."""
+    if selection.kind == SelectionKind.ELECTRIC:
+        return [(page, calc) for page, calc in published if page.fuel_type == LandingFuel.ELECTRIC]
+    if selection.max_total_usd is None:
+        return []
+    matching = [(page, calc) for page, calc in published if total_full_usd(calc) <= selection.max_total_usd]
+    return sorted(matching, key=lambda pair: total_full_usd(pair[1]))
+
+
+def _min_selection_models() -> int:
+    # Reads only, unlike get_solo(): public requests must not write.
+    value = LandingSettings.objects.filter(pk=1).values_list('min_selection_models', flat=True).first()
+    return value or LandingSettings._meta.get_field('min_selection_models').default
+
+
+def too_few_models_error(selection: LandingSelection) -> str | None:
+    count, minimum = len(selection_models(selection, published_with_calculation())), _min_selection_models()
+    return TOO_FEW_MODELS_ERROR.format(count=count, minimum=minimum) if count < minimum else None
+
+
+def available_selections() -> list[tuple[LandingSelection, list]]:
+    """Selections the site may show: published, without a draft marker and with enough models right now."""
+    selections = [s for s in LandingSelection.objects.filter(is_published=True) if not s.has_draft_marker()]
+    if not selections:
+        return []
+    published, minimum = published_with_calculation(), _min_selection_models()
+    result = [(s, selection_models(s, published)) for s in selections]
+    return [(s, models) for s, models in result if len(models) >= minimum]
 
 
 def lead_calculation_snapshot(page: ModelLandingPage, calc: dict) -> dict:

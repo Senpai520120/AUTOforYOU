@@ -11,9 +11,9 @@
  *   e2e-ключем (E2E_LIQPAY_PRIVATE_KEY з .env.e2e; це тестове значення, LiqPay не викликається) → плашка, ТОП, /ua.
  * Усі UI-сценарії працюють на оголошенні продавця «Mazda CX-5» (e2e_seed) і пропускаються, якщо платежі вимкнені.
  */
-import { createHash } from 'node:crypto';
 import type { Page, Route } from '@playwright/test';
 import { test, expect, storageStatePath } from './fixtures';
+import { LIQPAY_PRIVATE_KEY, pathOf, payInDialog, signedCallback } from './helpers/liqpay';
 import { expectNoRequest } from './helpers/network';
 
 const PAID_UI_SKIP = 'Платні послуги вимкнені на цьому стеку (PAYMENTS_ENABLED=false)';
@@ -222,35 +222,8 @@ test.describe('Просування: справжній бекенд', () => {
   });
 });
 
-const PRIVATE_KEY = process.env.E2E_LIQPAY_PRIVATE_KEY ?? '';
-const PUBLIC_KEY = process.env.E2E_LIQPAY_PUBLIC_KEY ?? 'e2e_sandbox_public_not_a_secret';
-
-/** Підпис LiqPay: base64(sha1(private + data + private)); data = base64(JSON). */
-function signedCallback(fields: Record<string, unknown>) {
-  const data = Buffer.from(JSON.stringify({ version: 3, public_key: PUBLIC_KEY, action: 'pay', payment_id: 424242, ...fields })).toString('base64');
-  const signature = createHash('sha1').update(PRIVATE_KEY + data + PRIVATE_KEY).digest('base64');
-  return { data, signature };
-}
-
-type Checkout = { orderId: string; amount: string; currency: string; serverUrl: string; resultUrl: string };
-
-/** Справжній promote через модалку; liqpay.com перехоплено, дані checkout розбираються з URL. */
-async function payViaModal(page: Page, tariff: Tariff): Promise<Checkout> {
-  await page.route('https://www.liqpay.com/**', (route) =>
-    route.fulfill({ contentType: 'text/html', body: '<html><body>LiqPay stub</body></html>' }),
-  );
-  const dialog = await openTopModal(page);
-  await dialog.getByLabel(new RegExp(tariff.name)).check();
-  const checkoutReq = page.waitForRequest((r) => r.url().startsWith('https://www.liqpay.com/api/3/checkout'));
-  await dialog.getByRole('button', { name: /Оплатити/ }).click();
-  const url = new URL((await checkoutReq).url());
-  // Let the redirect to the LiqPay stub finish, otherwise a following page.goto is interrupted by it.
-  await page.waitForURL(/^https:\/\/www\.liqpay\.com\//);
-  const d = JSON.parse(Buffer.from(url.searchParams.get('data') ?? '', 'base64').toString());
-  return { orderId: d.order_id, amount: String(d.amount), currency: d.currency, serverUrl: d.server_url, resultUrl: d.result_url };
-}
-
-const pathOf = (u: string) => { const x = new URL(u); return x.pathname + x.search; };
+/** Справжній promote через модалку. */
+const payViaModal = async (page: Page, tariff: Tariff) => payInDialog(page, await openTopModal(page), tariff.name);
 
 test.describe('Просування: справжній ланцюжок (e2e-ключі)', () => {
   test.use({ storageState: storageStatePath('seller') });
@@ -261,7 +234,7 @@ test.describe('Просування: справжній ланцюжок (e2e-к
 
   test.beforeEach(async ({ request }) => {
     test.skip(!paymentsOn, PAID_UI_SKIP);
-    test.skip(!PRIVATE_KEY, 'E2E_LIQPAY_PRIVATE_KEY не задано (e2e-ключ береться з .env.e2e)');
+    test.skip(!LIQPAY_PRIVATE_KEY, 'E2E_LIQPAY_PRIVATE_KEY не задано (e2e-ключ береться з .env.e2e)');
     const cfgRes = await request.get('/api/v1/payments/config/');
     const cfg: Cfg = cfgRes.ok() ? await cfgRes.json() : { enabled: false, configured: false, sandbox: false };
     test.skip(!cfg.configured || !cfg.sandbox, 'LiqPay у sandbox не налаштований на цьому стеку');
