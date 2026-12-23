@@ -750,6 +750,44 @@ class LandingContentTests(LaunchCheckTestCase):
         self.assertNotIn('Тонкий контент', out)
 
 
+class SiteContentTests(LaunchCheckTestCase):
+    def setUp(self):
+        super().setUp()
+        from content.models import FaqItem, ImportStep
+        ImportStep.objects.all().delete()
+        FaqItem.objects.all().delete()
+        self.step = ImportStep.objects.create(title='Крок', is_active=True)
+        self.faq = FaqItem.objects.create(question='Питання?', answer='Відповідь', is_active=True)
+        self.about('Ми допомагаємо пригнати авто.')
+
+    @staticmethod
+    def about(text):
+        SiteSettings.objects.filter(pk=1).update(about_text=text)
+
+    def test_filled_content_is_ok(self):
+        _code, out = self.run_check()
+        self.assertIn('Контент: етапи пригону, FAQ і «Про нас» заповнені', out)
+        self.assertNotIn('Контент: немає', out)
+
+    def test_inactive_records_are_warnings(self):
+        type(self.step).objects.update(is_active=False)
+        type(self.faq).objects.update(is_active=False)
+        code, out = self.run_check()
+        self.assertOk(code, out)
+        self.assertIn('немає жодного активного запису - етапи', out)
+        self.assertIn('немає жодного активного запису - питання', out)
+
+    def test_empty_and_placeholder_about_are_warnings(self):
+        for text, expected in (('  ', 'порожній'), ('Демо-текст', 'демонстраційний'),
+                               ('[ПЕРЕВІРИТИ З БРОКЕРОМ]', 'демонстраційний')):
+            with self.subTest(text=text):
+                self.about(text)
+                code, out = self.run_check()
+                self.assertOk(code, out)
+                self.assertIn(expected, out)
+                self.assertNotIn('«Про нас» заповнені', out)
+
+
 class BackupRecipientCheckTests(LaunchCheckTestCase):
     """10.19: запасной chat_id заявок - предупреждение, не ошибка."""
 

@@ -543,6 +543,23 @@ def check_landing_content() -> list:
     return [Finding(OK, 'Усі опубліковані сторінки моделей мають достатньо унікального тексту')]
 
 
+def check_site_content() -> list:
+    """Pages a visitor would find empty or with a placeholder text (9.76)."""
+    from content.models import FaqItem, ImportStep, has_draft_marker
+    from site_settings.models import SiteSettings
+
+    findings = []
+    for model, page in ((ImportStep, 'етапи «Як працює пригон»'), (FaqItem, 'питання та відповіді (FAQ)')):
+        if not model.objects.filter(is_active=True).exists():
+            findings.append(Finding(WARNING, f'Контент: немає жодного активного запису - {page}'))
+    about = SiteSettings.objects.filter(pk=1).values_list('about_text', flat=True).first() or ''
+    if not about.strip():
+        findings.append(Finding(WARNING, 'Контент: текст «Про нас» порожній, сторінки немає'))
+    elif has_draft_marker(about) or 'демо' in about.lower():
+        findings.append(Finding(WARNING, 'Контент: текст «Про нас» схожий на демонстраційний, замініть його справжнім'))
+    return findings or [Finding(OK, 'Контент: етапи пригону, FAQ і «Про нас» заповнені')]
+
+
 def run_checks(wave: int = 1, seed_threshold: int | None = None) -> list:
     """Все проверки режима ВОЛНЫ-1. Только чтение."""
     if wave != 1:
@@ -552,6 +569,7 @@ def run_checks(wave: int = 1, seed_threshold: int | None = None) -> list:
         check_required_vars, check_ssr_access, check_flags, check_captcha, check_phone_log_salt, check_internal_ssr_key, check_integrations,
         check_carvertical_url, check_site_settings, check_tariffs, check_roles, check_lead_notifications, check_photo_mode,
         check_backup_mark, check_metrics_and_tasks, check_landing_content,
+        check_site_content,
     ):
         findings.extend(check())
     findings.extend(check_seeding(seed_threshold))

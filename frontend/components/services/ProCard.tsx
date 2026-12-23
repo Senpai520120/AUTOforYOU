@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Wrench } from 'lucide-react';
 import { priceFromLabel, type ProCardData } from '@/lib/services';
 import { ICON_STROKE } from '@/lib/utils';
+import JobsDone from './JobsDone';
 import SavesCount from './SavesCount';
 import VerifiedMark from './VerifiedMark';
 
@@ -46,6 +47,7 @@ export default function ProCard({ pro, actions }: { pro: ProCardData; actions?: 
               <span className="font-medium text-foreground">★ {pro.rating_avg} ({pro.rating_count})</span>
             )}
             <SavesCount proId={pro.id} initial={pro.saves_count} />
+            <JobsDone pro={pro} />
           </p>
         </div>
       </div>

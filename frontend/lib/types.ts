@@ -624,7 +624,14 @@ export type NotificationType =
   | 'service_review_ask'
   | 'service_review_new'
   | 'service_profile_status'
-  | 'service_moderation';
+  | 'service_moderation'
+  | 'open_request_new'
+  | 'open_request_offer'
+  | 'open_request_closing'
+  | 'open_request_no_offers'
+  | 'open_request_chosen'
+  | 'open_request_hidden'
+  | 'open_request_ended';
 
 export interface AppNotification {
   id: number;
@@ -813,6 +820,7 @@ export interface SiteSettings {
   shipments_enabled: boolean;
   vin_reports_enabled: boolean;
   services_enabled: boolean;
+  service_feed_enabled: boolean;
   buy_vs_import_enabled: boolean;
   /** Розділ «Оголошення по Україні» і платежі (задача 6.7): джерело правди — .env бекенда. */
   c2c_enabled: boolean;

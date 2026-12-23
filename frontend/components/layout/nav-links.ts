@@ -43,7 +43,10 @@ export function accountLinks(context: SectionContext, accountTypes: AccountType[
   const L = ACCOUNT_MENU_LABELS;
   return visibleLinks([
     { href: '/me', label: L.dashboard },
-    ...(accountTypes.includes('master') ? [{ href: '/me/master-requests', label: L.masterRequests }] : []),
+    ...(accountTypes.includes('master') ? [
+      { href: '/me/master-requests', label: L.masterRequests },
+      { href: '/me/master-requests/feed', label: L.requestFeed },
+    ] : []),
     { href: '/me/leads', label: L.leads },
     { href: '/me/calculations', label: L.calculations },
     { href: '/me/favorites', label: L.favorites },

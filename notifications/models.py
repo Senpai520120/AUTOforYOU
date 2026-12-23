@@ -31,6 +31,13 @@ class Notification(models.Model):
         SERVICE_REVIEW_NEW = 'service_review_new', 'Новий відгук про майстра'
         SERVICE_PROFILE_STATUS = 'service_profile_status', 'Рішення щодо профілю майстра'
         SERVICE_MODERATION = 'service_moderation', 'Майстри: потрібна перевірка'
+        OPEN_REQUEST_NEW = 'open_request_new', 'Нова заявка в стрічці'
+        OPEN_REQUEST_OFFER = 'open_request_offer', 'Відгук на вашу заявку'
+        OPEN_REQUEST_CLOSING = 'open_request_closing', 'Заявка скоро закриється'
+        OPEN_REQUEST_NO_OFFERS = 'open_request_no_offers', 'На заявку ніхто не відгукнувся'
+        OPEN_REQUEST_CHOSEN = 'open_request_chosen', 'Клієнт обрав вас'
+        OPEN_REQUEST_ENDED = 'open_request_ended', 'Заявку в стрічці закрито'
+        OPEN_REQUEST_HIDDEN = 'open_request_hidden', 'Заявку приховано модератором'
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

@@ -33,6 +33,9 @@ class AuditAction(models.TextChoices):
     INSTAGRAM_PUBLISH = 'instagram.publish', 'Instagram: запит на публікацію'
     INSTAGRAM_REMOVE = 'instagram.remove', 'Instagram: запит на видалення'
     INSTAGRAM_RESOLVE = 'instagram.resolve', 'Instagram: пост перевірено вручну'
+    OPEN_REQUEST_HIDE = 'open_request.hide', 'Заявку в стрічці приховано'
+    OPEN_REQUEST_UNHIDE = 'open_request.unhide', 'Заявку повернуто в стрічку'
+    JOB_CONFIRMATION_VOID = 'service_request.void_confirmation', 'Підтвердження виконаної роботи скасовано'
 
 
 class ImmutableAuditLog(Exception):

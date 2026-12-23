@@ -3,7 +3,7 @@ import { trackEvent } from '@/lib/analytics';
 import { Suspense, useEffect, useId, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { safeNext } from '@/lib/safe-next';
-import ListingSubmitNotice, { isListingSubmitNext } from '@/components/ui/ListingSubmitNotice';
+import LoginReasonNotice from '@/components/ui/LoginReasonNotice';
 import Link from 'next/link';
 import { apiFetch } from '@/api/client';
 import Captcha from '@/components/ui/Captcha';
@@ -139,7 +139,7 @@ function RegisterForm() {
     <div className="max-w-md mx-auto mt-10">
       <div className="bg-card border border-border rounded-2xl p-8 shadow-sm">
         <h1 className="text-2xl font-medium text-foreground mb-6">Реєстрація</h1>
-        {isListingSubmitNext(next) && <ListingSubmitNotice />}
+        <LoginReasonNotice next={next} />
         <form ref={formRef} onSubmit={submit} className="space-y-4">
           <AccountTypeFields value={account} errors={fieldErrors}
             onChange={next => { setAccount(next); setFieldErrors(fe => ({ ...fe, account_types: '', import_regions: '' })); }} />

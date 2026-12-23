@@ -43,6 +43,43 @@ class RequestStatus(models.TextChoices):
 OPEN_REQUEST_STATUSES = (RequestStatus.NEW, RequestStatus.ACCEPTED)
 
 
+class ClientOutcome(models.TextChoices):
+    """The client's word on how a request ended; empty until the client says it."""
+    COMPLETED = 'completed', 'Роботу виконано'
+    NO_AGREEMENT = 'no_agreement', 'Не домовились'
+    NOT_DONE = 'not_done', 'Роботу не виконано'
+
+
+class VisitType(models.TextChoices):
+    TO_CLIENT = 'to_client', 'Майстер приїде до мене'
+    TO_MASTER = 'to_master', 'Приїду сам'
+    ANY = 'any', 'Будь-який варіант'
+
+
+class FeedStatus(models.TextChoices):
+    """State of a request published to all masters."""
+    OPEN = 'open', 'Відкрита'
+    CHOSEN = 'chosen', 'Майстра обрано'
+    CLOSED = 'closed', 'Закрита клієнтом'
+    EXPIRED = 'expired', 'Строк минув'
+
+
+class OfferStatus(models.TextChoices):
+    ACTIVE = 'active', 'Чекає на рішення'
+    CHOSEN = 'chosen', 'Обрано'
+    NOT_CHOSEN = 'not_chosen', 'Не обрано'
+    WITHDRAWN = 'withdrawn', 'Відкликано'
+
+
+class OfferPriceType(models.TextChoices):
+    FROM = 'from', 'Від'
+    EXACT = 'exact', 'Точна ціна'
+
+
+LIFETIME_DAYS = (1, 2, 3)
+MAX_ACTIVE_OFFERS = 5
+
+
 class ServiceCategory(models.Model):
     name = models.CharField('Назва', max_length=100, unique=True)
     slug = models.SlugField(max_length=100, unique=True)
@@ -115,6 +152,11 @@ class ProProfile(models.Model):
     # Denormalised from published reviews (workflow.recalculate_rating).
     rating_avg = models.DecimalField('Рейтинг', max_digits=3, decimal_places=2, null=True, blank=True)
     rating_count = models.PositiveIntegerField('Відгуків', default=0)
+
+    # Denormalised from jobs confirmed by clients (workflow.recalculate_jobs_done).
+    jobs_done_count = models.PositiveIntegerField('Виконано робіт', default=0, db_default=0)
+    last_job_done_at = models.DateTimeField('Остання виконана робота', null=True, blank=True)
+    notify_open_requests = models.BooleanField('Сповіщати про нові заявки в стрічці', default=True, db_default=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -227,6 +269,18 @@ class ServiceRequest(models.Model):
     contact_phone = models.CharField('Телефон клієнта', max_length=16, blank=True)
     consent_at = models.DateTimeField('Згода на передачу телефону майстру')
     status = models.CharField('Статус', max_length=10, choices=RequestStatus.choices, default=RequestStatus.NEW)
+    client_outcome = models.CharField(
+        'Підсумок за словами клієнта', max_length=12, choices=ClientOutcome.choices, blank=True,
+        default='', db_default='',
+    )
+    client_outcome_at = models.DateTimeField('Підсумок вказано', null=True, blank=True)
+    # Decided at confirmation and kept: the public counter must not change when the client later leaves.
+    job_counted = models.BooleanField('Зараховано в лічильник', default=False, db_default=False, editable=False)
+    job_voided_at = models.DateTimeField('Підтвердження скасовано', null=True, blank=True, editable=False)
+    # HMAC of the client's verified phone, only while it can stop a second count (workflow.JOB_COUNT_PERIOD).
+    client_phone_hmac = models.CharField(max_length=64, blank=True, default='', db_default='', editable=False)
+    # Made by a choice in the feed, so its copied text follows the retention of the feed.
+    from_feed = models.BooleanField('Зі стрічки', default=False, db_default=False, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -274,3 +328,99 @@ class ProReview(models.Model):
     def score(self) -> Decimal:
         total = self.quality + self.politeness + self.punctuality
         return (Decimal(total) / 3).quantize(Decimal('0.01'))
+
+
+class OpenRequest(models.Model):
+    """A request published to all masters of a speciality. It never holds the client's phone."""
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='open_requests', verbose_name='Клієнт',
+    )
+    category = models.ForeignKey(
+        ServiceCategory, on_delete=models.PROTECT, related_name='+', verbose_name='Спеціальність',
+    )
+    city = models.ForeignKey('local_listings.City', on_delete=models.PROTECT, related_name='+', verbose_name='Місто')
+    car_make = models.CharField('Марка', max_length=50, blank=True)
+    car_model = models.CharField('Модель', max_length=50, blank=True)
+    car_year = models.PositiveSmallIntegerField(
+        'Рік', null=True, blank=True, validators=[MinValueValidator(1900), MaxValueValidator(2100)],
+    )
+    description = models.TextField('Опис', max_length=2000, blank=True)
+    visit = models.CharField('Як зустрітися', max_length=10, choices=VisitType.choices, default=VisitType.ANY)
+    budget_uah = models.DecimalField(
+        'Орієнтовний бюджет, грн', max_digits=10, decimal_places=2, null=True, blank=True,
+    )
+    lifetime_days = models.PositiveSmallIntegerField('Строк, днів', default=LIFETIME_DAYS[-1])
+    status = models.CharField('Статус', max_length=8, choices=FeedStatus.choices, default=FeedStatus.OPEN)
+    expires_at = models.DateTimeField('Діє до')
+    extended_at = models.DateTimeField('Продовжено', null=True, blank=True)
+    closed_at = models.DateTimeField('Закрито', null=True, blank=True)
+    # The request that the client's choice turned into.
+    service_request = models.ForeignKey(
+        ServiceRequest, null=True, blank=True, on_delete=models.SET_NULL, related_name='open_requests',
+        verbose_name='Заявка майстру',
+    )
+    hidden_at = models.DateTimeField('Приховано', null=True, blank=True)
+    hidden_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+',
+        verbose_name='Хто приховав',
+    )
+    hidden_reason = models.CharField('Причина приховування', max_length=500, blank=True)
+    # One-time marks of the background tasks: each notice is sent at most once.
+    masters_notified_at = models.DateTimeField(null=True, blank=True, editable=False)
+    warned_at = models.DateTimeField(null=True, blank=True, editable=False)
+    no_offers_notified_at = models.DateTimeField(null=True, blank=True, editable=False)
+    text_erased_at = models.DateTimeField(null=True, blank=True, editable=False)
+    created_at = models.DateTimeField('Створено', auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Заявка в стрічці'
+        verbose_name_plural = 'Заявки в стрічці'
+        ordering = ['-created_at', '-pk']
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(lifetime_days__gte=LIFETIME_DAYS[0], lifetime_days__lte=LIFETIME_DAYS[-1]),
+                name='open_request_lifetime_1_3',
+            ),
+            models.CheckConstraint(
+                condition=Q(budget_uah__isnull=True) | Q(budget_uah__gt=0), name='open_request_budget_positive',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['status', 'city', 'category', '-created_at'], name='openreq_feed_idx'),
+            models.Index(fields=['status', 'expires_at'], name='openreq_expiry_idx'),
+            models.Index(fields=['author', 'status'], name='openreq_author_idx'),
+        ]
+
+    def __str__(self):
+        return f'Заявка в стрічці #{self.pk}'
+
+
+class RequestOffer(models.Model):
+    """A master's answer to an open request. Only the client of the request and the master see the price."""
+    request = models.ForeignKey(OpenRequest, on_delete=models.CASCADE, related_name='offers', verbose_name='Заявка')
+    master = models.ForeignKey(ProProfile, on_delete=models.CASCADE, related_name='offers_made', verbose_name='Майстер')
+    price_uah = models.DecimalField('Ціна, грн', max_digits=10, decimal_places=2)
+    price_type = models.CharField('Тип ціни', max_length=5, choices=OfferPriceType.choices)
+    text = models.TextField('Коментар', max_length=1000, blank=True)
+    status = models.CharField('Статус', max_length=10, choices=OfferStatus.choices, default=OfferStatus.ACTIVE)
+    created_at = models.DateTimeField('Створено', auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Відгук на заявку'
+        verbose_name_plural = 'Відгуки на заявки'
+        ordering = ['created_at', 'pk']
+        constraints = [
+            # A withdrawn offer frees the place: the master may answer again.
+            models.UniqueConstraint(
+                fields=['request', 'master'], condition=~Q(status='withdrawn'), name='uniq_live_offer_per_master',
+            ),
+            models.UniqueConstraint(
+                fields=['request'], condition=Q(status='chosen'), name='uniq_chosen_offer',
+            ),
+            models.CheckConstraint(condition=Q(price_uah__gt=0), name='offer_price_positive'),
+        ]
+        indexes = [models.Index(fields=['request', 'status'], name='offer_request_status_idx')]
+
+    def __str__(self):
+        return f'Відгук на заявку #{self.pk}'

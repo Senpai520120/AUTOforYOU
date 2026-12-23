@@ -1,0 +1,93 @@
+/**
+ * Feed of requests to all masters (task 9.70). The e2e stack runs with SERVICE_FEED_ENABLED=true; the master is
+ * the seeded "[E2E] Майстер" (seller@e2e.test), the client is buyer@e2e.test.
+ */
+import { test, expect, storageStatePath } from './fixtures';
+
+const MASTER = '[E2E] Майстер';
+const CATEGORY = 'avtoelektryk';
+const CLIENT_PHONE = '+380671112233';
+
+test.beforeEach(async ({ request }) => {
+  const config = await (await request.get('/api/v1/site-settings/')).json();
+  test.skip(!config.service_feed_enabled, 'SERVICE_FEED_ENABLED is off');
+});
+
+test('клієнт публікує заявку, майстер називає ціну, клієнт обирає і підтверджує виконання', async ({ browser }) => {
+  const description = `[E2E] Гасне панель ${Date.now()}`;
+  const client = await browser.newContext({ storageState: storageStatePath('buyer') });
+  const master = await browser.newContext({ storageState: storageStatePath('seller') });
+  const page = await client.newPage();
+  // The seeded master's city: the feed shows the city of the profile by default.
+  const cities = await (await page.request.get('/api/v1/services/cities/')).json() as
+    { id: number; name: string; region: number; categories: string[] }[];
+  const city = cities.find(c => c.categories.includes(CATEGORY))!;
+
+  await page.goto('/services');
+  await page.getByRole('link', { name: 'Опублікувати заявку для всіх майстрів' }).click();
+  const form = page.getByTestId('open-request-form');
+  await form.getByLabel('Послуга').selectOption({ label: 'Автоелектрик' });
+  await form.getByLabel('Область').selectOption(String(city.region));
+  await form.getByLabel('Пошук населеного пункту').fill(city.name);
+  await form.getByRole('combobox', { name: 'Місто', exact: true }).selectOption(String(city.id));
+  await form.getByLabel('Що потрібно зробити').fill(description);
+  await form.getByRole('button', { name: 'Опублікувати заявку' }).click();
+  const mine = page.getByTestId('open-request').filter({ hasText: description });
+  await expect(mine).toContainText('Відгуків: 0 з 5');
+
+  const desk = await master.newPage();
+  await desk.goto('/me/master-requests/feed');
+  const item = desk.getByTestId('feed-item').filter({ hasText: description });
+  await expect(item).not.toContainText(CLIENT_PHONE);
+  await item.getByRole('button', { name: 'Відгукнутися' }).click();
+  await item.getByLabel('Ваша ціна, грн').fill('900');
+  await item.getByLabel('Коментар клієнту').fill('Подивлюсь сьогодні');
+  await item.getByRole('button', { name: 'Надіслати відгук' }).click();
+  await expect(item.getByTestId('my-offer')).toContainText('Чекає на рішення');
+
+  await page.reload();
+  const offer = mine.getByTestId('offer').filter({ hasText: MASTER });
+  await expect(offer).toContainText('від 900 грн');
+  await offer.getByRole('button', { name: 'Обрати майстра' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Ваш телефон').fill(CLIENT_PHONE);
+  await dialog.getByRole('checkbox').check();
+  await dialog.getByRole('button', { name: 'Підтвердити вибір' }).click();
+  await expect(mine).toContainText('Майстра обрано');
+
+  await desk.goto('/me/master-requests');
+  const incoming = desk.getByTestId('service-request').filter({ hasText: description });
+  await expect(incoming).toContainText(CLIENT_PHONE);
+  await incoming.getByRole('button', { name: 'Виконано' }).click();
+  await expect(incoming.getByTestId('request-status')).toHaveText('Виконана');
+
+  await page.reload();
+  const direct = page.getByTestId('service-request').filter({ hasText: description });
+  await direct.getByRole('button', { name: 'Роботу виконано' }).click();
+  await expect(direct.getByTestId('request-outcome')).toContainText('Роботу виконано');
+
+  await page.goto(`/services/${CATEGORY}`);
+  await expect(page.getByTestId('pro-card').filter({ hasText: MASTER }).getByTestId('jobs-done'))
+    .toContainText('Виконано робіт:');
+
+  await client.close();
+  await master.close();
+});
+
+test.describe('гість', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test('сторінка заявки веде на вхід', async ({ page }) => {
+    await page.goto('/services/request');
+    await expect(page).toHaveURL(/\/login/);
+    await expect(page.getByTestId('service-request-notice')).toContainText('опублікувати заявку для майстрів');
+  });
+
+  test('порожній результат пропонує опублікувати заявку', async ({ page }) => {
+    // No seeded master takes jobs for one hryvnia.
+    await page.goto(`/services/${CATEGORY}?max_price=1`);
+    await expect(page.getByText('Майстрів за цими умовами поки немає')).toBeVisible();
+    await page.getByRole('link', { name: 'Опублікувати заявку', exact: true }).click();
+    await expect(page).toHaveURL(/\/login/);
+  });
+});

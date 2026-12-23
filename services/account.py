@@ -1,14 +1,19 @@
 """What account export and account anonymisation do with the data of this app."""
 from django.db import transaction
 from django.db.models import Q
+from django.utils import timezone
 
 from users.display import DELETED_NAME, public_display_name
 
 from .models import (
     OPEN_REQUEST_STATUSES,
+    FeedStatus,
+    OfferStatus,
+    OpenRequest,
     ProProfile,
     ProReview,
     ProStatus,
+    RequestOffer,
     RequestStatus,
     SavedMaster,
     ServiceRequest,
@@ -17,7 +22,13 @@ from .models import (
 _REVIEW_FIELDS = ('quality', 'politeness', 'punctuality', 'text', 'reply', 'created_at')
 _REQUEST_FIELDS = (
     'category__name', 'car_make', 'car_model', 'car_year', 'description', 'desired_date', 'status', 'created_at',
+    'client_outcome',
 )
+_OPEN_REQUEST_FIELDS = (
+    'category__name', 'city__name', 'car_make', 'car_model', 'car_year', 'description', 'visit', 'budget_uah',
+    'status', 'created_at', 'expires_at',
+)
+_OFFER_FIELDS = ('request__category__name', 'price_uah', 'price_type', 'text', 'status', 'created_at')
 
 
 def export_services_data(user) -> dict:
@@ -29,6 +40,10 @@ def export_services_data(user) -> dict:
             ServiceRequest.objects.filter(author=user).order_by('pk')
             .values('master__display_name', 'contact_phone', 'consent_at', *_REQUEST_FIELDS)),
         'service_requests_received': [],
+        'open_requests': list(
+            OpenRequest.objects.filter(author=user).order_by('pk').values(*_OPEN_REQUEST_FIELDS)),
+        'open_request_offers': list(
+            RequestOffer.objects.filter(master__user=user).order_by('pk').values(*_OFFER_FIELDS)),
         'service_reviews_written': list(
             ProReview.objects.filter(request__author=user).order_by('pk').values(*_REVIEW_FIELDS)),
         'service_reviews_received': list(
@@ -43,6 +58,8 @@ def export_services_data(user) -> dict:
         'works_on_site': profile.works_on_site, 'status': profile.status,
         'moderation_comment': profile.moderation_comment, 'is_verified': profile.is_verified,
         'created_at': profile.created_at,
+        'jobs_done_count': profile.jobs_done_count,
+        'notify_open_requests': profile.notify_open_requests,
         'services': list(profile.services.values('category__name', 'price_from', 'currency')),
         'photos': [{'url': p.image.url, 'caption': p.caption} for p in profile.photos.all()],
     }
@@ -73,6 +90,7 @@ def _value(obj, path):
 def anonymize_services_data(user):
     """Rows the other side relies on stay, without the personal data of the leaving account."""
     SavedMaster.objects.filter(user=user).delete()
+    _anonymize_feed(user)
     profile = ProProfile.objects.filter(user=user).first()
     involved = Q(author=user) | Q(master__user=user)
     ServiceRequest.objects.filter(involved, status__in=OPEN_REQUEST_STATUSES).update(status=RequestStatus.CANCELLED)
@@ -88,5 +106,21 @@ def anonymize_services_data(user):
     ProProfile.objects.filter(pk=profile.pk).update(
         display_name=DELETED_NAME, phone='', address='', description='', schedule='', moderation_comment='',
         status=ProStatus.DRAFT, is_verified=False, verified_at=None, verified_by=None,
+        jobs_done_count=0, last_job_done_at=None,
     )
     transaction.on_commit(lambda: [file.delete(save=False) for file in files])
+
+
+def _anonymize_feed(user):
+    """Open requests close, offers of both sides leave the game, free texts are erased."""
+    now = timezone.now()
+    own = OpenRequest.objects.filter(author=user)
+    received = RequestOffer.objects.filter(request__in=own)
+    received.filter(status=OfferStatus.ACTIVE).update(status=OfferStatus.NOT_CHOSEN)
+    # A master's answer may repeat what the client wrote.
+    received.update(text='')
+    own.filter(status=FeedStatus.OPEN).update(status=FeedStatus.CLOSED, closed_at=now)
+    own.update(description='', car_make='', car_model='', car_year=None, text_erased_at=now)
+    made = RequestOffer.objects.filter(master__user=user)
+    made.filter(status=OfferStatus.ACTIVE).update(status=OfferStatus.WITHDRAWN)
+    made.update(text='')

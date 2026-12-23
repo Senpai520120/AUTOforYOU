@@ -278,6 +278,8 @@ KEPT_ON_DELETION = {
     'leads.LeadStatusChange.changed_by': _STAFF_LOG,
     'listings.Listing.seller': 'import catalogue lot, business data',
     'local_listings.ContactView.user': 'no contacts inside, cleanup_contact_views removes it by age',
+    'services.OpenRequest.author': _OTHER_SIDE,
+    'services.OpenRequest.hidden_by': _STAFF_LOG,
     'services.ProContactView.user': 'no contacts inside, cleanup_pro_contact_views removes it by age',
     'local_listings.LocalListing.moderated_by': _STAFF_LOG,
     'local_listings.LocalListing.owner': 'archived without phone, text and photos; moderation reasons stay',

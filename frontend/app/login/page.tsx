@@ -8,7 +8,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Button } from '@/components/shadcn/button';
 import { useFieldValidation } from '@/lib/field-validity';
-import ListingSubmitNotice, { isListingSubmitNext } from '@/components/ui/ListingSubmitNotice';
+import LoginReasonNotice from '@/components/ui/LoginReasonNotice';
 
 export default function LoginPage() {
   // useSearchParams без Suspense ламає пререндер сторінки під час build.
@@ -70,7 +70,7 @@ function LoginForm() {
     <div className="max-w-sm mx-auto mt-6 sm:mt-10" data-testid="login-screen">
       <div>
         <h1 className="text-2xl font-medium text-foreground mb-6">Вхід</h1>
-        {isListingSubmitNext(next) && <ListingSubmitNotice />}
+        <LoginReasonNotice next={next} />
         {ssoError && <p role="alert" className="mb-4 text-destructive text-sm">{ssoError}</p>}
         {ssoOn && (
           <>

@@ -16,6 +16,7 @@ from messaging.models import Conversation
 from payments.models import Payment
 from shipments.models import Shipment
 from tests.base import CleanCacheTestCase
+from tests.factories import make_open_request
 
 User = get_user_model()
 
@@ -142,6 +143,14 @@ class E2ESeedTests(CleanCacheTestCase):  # читает тарифы через 
             reporter=conversation.initiator, reported_user=seller, conversation=conversation, reason='spam')
         _run('e2e_cleanup', ENV_OK)
         self.assertEqual((Report.objects.count(), Conversation.objects.count()), (0, 0))
+
+    def test_cleanup_removes_requests_of_the_feed(self):
+        from services.models import OpenRequest
+
+        _run('e2e_seed', ENV_OK)
+        make_open_request(User.objects.get(email='buyer@e2e.test'))
+        _run('e2e_cleanup', ENV_OK)
+        self.assertEqual(OpenRequest.objects.count(), 0)
 
     def test_cleanup_removes_only_e2e(self):
         real = User.objects.create_user(email='real@example.com', password='p')

@@ -48,9 +48,11 @@ from payments.models import Payment
 from pricing.models import Calculation
 from saved_searches.models import SavedSearch
 from services.models import (
+    OpenRequest,
     ProPhoto,
     ProProfile,
     ProReview,
+    RequestOffer,
     SavedMaster,
     ServiceCategory,
     ServiceRequest,
@@ -68,6 +70,8 @@ from tests.factories import (
     make_dealer,
     make_local_listing,
     make_moderator,
+    make_offer,
+    make_open_request,
     make_pro,
     make_staff,
     make_user,
@@ -274,6 +278,15 @@ def st_service_requests(c):
     return (
         _vals(ServiceRequest.objects.filter(pk__in=c.service_requests), 'status'),
         _vals(ProReview.objects.all(), 'text', 'reply'),
+    )
+
+
+def st_feed(c):
+    return (
+        _vals(OpenRequest.objects.filter(pk__in=c.open_requests), 'status', 'expires_at'),
+        _vals(RequestOffer.objects.filter(request__in=c.open_requests), 'status', 'price_uah'),
+        _vals(ServiceRequest.objects.filter(pk__in=c.service_requests), 'client_outcome'),
+        _vals(ProProfile.objects.all(), 'notify_open_requests'),
     )
 
 
@@ -552,6 +565,33 @@ MATRIX: list[Case] = [
     Case('service-review-report', 'post', kwargs=lambda c: {'pk': c.review_by_a}, owner_code=400, other=201,
          state=st_service_requests, payload={'reason': 'spam'}, roles={'unverified': 403},
          note='400: own review'),
+    # ---- feed of requests (9.70); `a` has a request with an offer of `c` and offers a price to `c` as a master
+    Case('service-request-outcome', 'post', kwargs=lambda c: {'pk': c.service_done}, state=st_feed,
+         payload={'outcome': 'completed'}),
+    Case('service-request-outcome', 'post', kwargs=lambda c: {'pk': c.service_in}, owner_code=404, state=st_feed,
+         payload={'outcome': 'completed'}, variant='master', note='only the client confirms the job'),
+    Case('service-open-requests', 'get', other=200, ids=_ids('open_out')),
+    Case('service-open-requests', 'post', owner_code=400, other=400, state=st_feed, payload={},
+         roles={'unverified': 403}),
+    Case('service-open-request', 'get', kwargs=lambda c: {'pk': c.open_out}),
+    Case('service-open-request-extend', 'post', kwargs=lambda c: {'pk': c.open_out}, state=st_feed,
+         payload={'days': 1}, roles={'unverified': 403}),
+    Case('service-open-request-close', 'post', kwargs=lambda c: {'pk': c.open_out}, state=st_feed),
+    Case('service-open-request-offers', 'get', kwargs=lambda c: {'pk': c.open_out}),
+    Case('service-open-request-offers', 'get', kwargs=lambda c: {'pk': c.open_in}, owner_code=404, variant='master',
+         note='a master never sees the offers of the others'),
+    Case('service-offer-choose', 'post', kwargs=lambda c: {'pk': c.open_out, 'offer_pk': c.offer_in}, state=st_feed,
+         payload={'contact_phone': '+380671112233', 'agreed_to_share': True}, roles={'unverified': 403}),
+    Case('service-feed', 'get', owner='c', ids=_ids('open_free'),
+         note='404: not a published master; the profile of `a` is hidden, his deletion is scheduled'),
+    Case('service-feed-settings', 'get', owner='c'),
+    Case('service-feed-settings', 'patch', owner='c', state=st_feed, payload={'notify_open_requests': False}),
+    Case('service-offer-create', 'post', kwargs=lambda c: {'pk': c.open_free}, owner='c', owner_code=201, state=st_feed,
+         payload={'price_uah': '900', 'price_type': 'from', 'text': 'Зможу завтра'}, roles={'unverified': 403}),
+    Case('service-my-offers', 'get', other=200, ids=_ids('offer_out')),
+    Case('service-offer-withdraw', 'post', kwargs=lambda c: {'pk': c.offer_out}, state=st_feed),
+    Case('service-offer-withdraw', 'post', kwargs=lambda c: {'pk': c.offer_in}, owner_code=404, state=st_feed,
+         variant='client'),
 
     Case('lead-mine', 'get', other=200, ids=_lead_ids, note='только свои заявки; в ответе нет чужих id'),
     Case('lead-list', 'get', owner='broker', other=403, roles=BROKER_ROLES),
@@ -768,6 +808,10 @@ class AuthzMatrixTests(CleanCacheTestCase):
         ns.service_requests = [ns.service_in, ns.service_out, ns.service_done]
         ns.review_about_a = review(service_request(c_user, master_a, 'done'))
         ns.review_by_a = review(service_request(a, master_c, 'done'))
+        open_out, open_in, open_free = (make_open_request(who) for who in (a, c_user, u['e']))
+        ns.open_out, ns.open_in, ns.open_free = open_out.pk, open_in.pk, open_free.pk
+        ns.open_requests = [ns.open_out, ns.open_in, ns.open_free]
+        ns.offer_in, ns.offer_out = make_offer(open_out, master_c).pk, make_offer(open_in, master_a).pk
         cls.ctx = ns
 
     # ---- вспомогательное ---------------------------------------------------------

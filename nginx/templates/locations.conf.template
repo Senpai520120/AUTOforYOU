@@ -8,6 +8,15 @@ location = /50x.html {
     include /etc/nginx/generated/security-headers.conf;
 }
 
+# Page limit of location / (9.75): a page in Ukrainian instead of the bare nginx one.
+location = /429.html {
+    internal;
+    alias /nginx-src/error-pages/429.html;
+    add_header Cache-Control "no-store" always;
+    add_header Retry-After "60" always;
+    include /etc/nginx/generated/security-headers.conf;
+}
+
 # ─── Именованные location'ы с JSON для /api/ ─────────────────────────────────
 location @json_413 {
     default_type application/json;
@@ -110,6 +119,7 @@ location / {
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection $connection_upgrade;
     proxy_cache_bypass $http_upgrade;
+    error_page 429 /429.html;
     error_page 502 503 504 =503 /50x.html;
     include /etc/nginx/generated/security-headers.conf;
 }

@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { localApi } from '@/api/local';
 import LeadForm from '@/components/leads/LeadForm';
 import { Button } from '@/components/shadcn/button';
@@ -57,7 +58,12 @@ export default function BuyVsImportBlock({ listing }: { listing: LocalListing })
               </dd>
             ) : (
               <dd className="mt-1 text-sm text-foreground">
-                {data ? 'Вартість порахує менеджер за вашою заявкою.' : 'Рахуємо…'}
+                {data ? (
+                  <>
+                    Вартість порахує менеджер за вашою заявкою, або{' '}
+                    <Link href="/calculator" className="text-link underline">порахуйте самі в калькуляторі</Link>.
+                  </>
+                ) : 'Рахуємо…'}
               </dd>
             )}
           </div>

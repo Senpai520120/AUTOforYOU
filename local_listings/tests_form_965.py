@@ -208,7 +208,11 @@ class TestOriginMigration(TransactionTestCase):
         leaves = MigrationExecutor(connection).loader.graph.leaf_nodes()
         self.addCleanup(lambda: MigrationExecutor(connection).migrate(leaves))
         loader = MigrationExecutor(connection).loader
-        other_apps = [node for node in leaves if node[0] != self.BEFORE[0]]
+        # An app whose migrations need the newer listing would drag its columns into the previous release.
+        other_apps = [
+            node for node in leaves
+            if node[0] != self.BEFORE[0] and self.AFTER not in loader.graph.forwards_plan(node)
+        ]
         self.previous_release = loader.project_state([*other_apps, self.BEFORE]).apps.get_model(
             "local_listings", "LocalListing"
         )

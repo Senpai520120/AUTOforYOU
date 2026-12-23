@@ -1,15 +1,17 @@
 """State changes of master profiles and service requests. Views and admin actions only call these."""
+from datetime import timedelta
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Count, F, Sum
+from django.db.models import Count, F, Max, Q, Sum
 from django.utils import timezone
+from django.utils.crypto import salted_hmac
 
 from local_listings.phone import phone_exempt, verified_phone
 
 from . import notify
-from .models import ProProfile, ProReview, ProStatus, RequestStatus, ServiceRequest
+from .models import ClientOutcome, ProProfile, ProReview, ProStatus, RequestStatus, ServiceRequest
 
 # Changing any of these on a published profile sends it back to the moderator.
 MODERATED_FIELDS = ('display_name', 'kind', 'phone', 'city', 'address', 'description', 'schedule')
@@ -27,6 +29,10 @@ CLIENT_TRANSITIONS = {
     (RequestStatus.NEW, RequestStatus.CANCELLED),
     (RequestStatus.ACCEPTED, RequestStatus.CANCELLED),
 }
+
+
+# A client adds to the public counter of a master at most once per this period.
+JOB_COUNT_PERIOD = timedelta(days=30)
 
 
 class TransitionError(ValidationError):
@@ -160,6 +166,86 @@ def change_request_status(request_id, new_status, transitions) -> ServiceRequest
     service_request.status = new_status
     service_request.save(update_fields=['status', 'updated_at'])
     return service_request
+
+
+@transaction.atomic
+def set_client_outcome(request_id, outcome) -> ServiceRequest:
+    """The client's final word; the caller has already checked that the request is theirs.
+
+    «Виконано» confirms a job the master has marked as done. The other two also end a job still in progress.
+    """
+    service_request = ServiceRequest.objects.select_for_update(of=('self',)).select_related(
+        'author', 'master', 'category').get(pk=request_id)
+    if service_request.client_outcome:
+        raise TransitionError('Ви вже повідомили, чим закінчилася робота.')
+    allowed = [RequestStatus.DONE]
+    if outcome != ClientOutcome.COMPLETED:
+        allowed.append(RequestStatus.ACCEPTED)
+    if service_request.status not in allowed:
+        raise TransitionError('Зараз це неможливо: дочекайтеся, поки майстер прийме чи завершить заявку.')
+    if service_request.status == RequestStatus.ACCEPTED:
+        service_request.status = RequestStatus.CANCELLED
+    service_request.client_outcome = outcome
+    service_request.client_outcome_at = timezone.now()
+    service_request.save(update_fields=['status', 'client_outcome', 'client_outcome_at', 'updated_at'])
+    if outcome == ClientOutcome.COMPLETED:
+        _count_job(service_request)
+    return service_request
+
+
+def _count_job(service_request):
+    """Whether a confirmed job adds to the public counter.
+
+    The client needs a verified phone that is not the master's own, and neither the account nor the phone may
+    have added to this master within JOB_COUNT_PERIOD (a cancelled confirmation still occupies that place).
+    """
+    # Two confirmations for one master queue here, so both cannot find the place free.
+    profile = ProProfile.objects.select_for_update(of=('self',)).select_related('user').get(
+        pk=service_request.master_id)
+    phone = verified_phone(service_request.author)
+    if not phone or phone in (profile.phone, verified_phone(profile.user)):
+        return
+    mark = salted_hmac('services.client_phone', phone, algorithm='sha256').hexdigest()
+    if ServiceRequest.objects.filter(
+        Q(author_id=service_request.author_id) | Q(client_phone_hmac=mark),
+        Q(job_counted=True) | Q(job_voided_at__isnull=False),
+        master_id=profile.pk, client_outcome_at__gt=service_request.client_outcome_at - JOB_COUNT_PERIOD,
+    ).exists():
+        return
+    service_request.job_counted = True
+    service_request.client_phone_hmac = mark
+    service_request.save(update_fields=['job_counted', 'client_phone_hmac'])
+    recalculate_jobs_done(profile.pk)
+
+
+@transaction.atomic
+def void_confirmation(request_id) -> ServiceRequest:
+    """A moderator takes a false confirmation out of the public counter."""
+    service_request = ServiceRequest.objects.select_for_update().get(pk=request_id)
+    if not service_request.job_counted:
+        raise TransitionError('Ця заявка не зарахована в лічильник.')
+    service_request.job_counted = False
+    service_request.job_voided_at = timezone.now()
+    service_request.save(update_fields=['job_counted', 'job_voided_at', 'updated_at'])
+    recalculate_jobs_done(service_request.master_id)
+    return service_request
+
+
+def erase_phone_marks():
+    """A phone HMAC older than the counting period can no longer stop anything."""
+    ServiceRequest.objects.filter(
+        client_outcome_at__lte=timezone.now() - JOB_COUNT_PERIOD,
+    ).exclude(client_phone_hmac='').update(client_phone_hmac='')
+
+
+def recalculate_jobs_done(profile_id):
+    """Public counter and the date of the last counted job."""
+    with transaction.atomic():
+        ProProfile.objects.select_for_update().filter(pk=profile_id).first()
+        totals = ServiceRequest.objects.filter(master_id=profile_id, job_counted=True).aggregate(
+            count=Count('pk'), last=Max('client_outcome_at'))
+        ProProfile.objects.filter(pk=profile_id).update(
+            jobs_done_count=totals['count'], last_job_done_at=totals['last'])
 
 
 def recalculate_rating(profile_id):

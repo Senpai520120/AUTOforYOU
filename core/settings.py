@@ -295,6 +295,8 @@ DEALERS_ENABLED = os.environ.get('DEALERS_ENABLED', 'false').strip().lower() in 
 SHIPMENTS_ENABLED = os.environ.get('SHIPMENTS_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
 # 9.63: directory of masters. Enable once there are checked masters to show.
 SERVICES_ENABLED = os.environ.get('SERVICES_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
+# 9.70: feed of clients' requests to masters; works only together with SERVICES_ENABLED.
+SERVICE_FEED_ENABLED = os.environ.get('SERVICE_FEED_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
 # 4.12: block «buy ready or import a similar one» on a private ad. Enable once the analog prices are filled in.
 BUY_VS_IMPORT_ENABLED = os.environ.get('BUY_VS_IMPORT_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
 # Задача 3.2a: платные VIN-отчёты и реестры (carVertical, Opendatabot) заморожены; NHTSA-декодер флагом не закрыт.
@@ -396,6 +398,8 @@ REST_FRAMEWORK = {
         'contact': os.environ.get('THROTTLE_CONTACT_RATE', '20/hour'),
         # 9.63: requests to masters per account (with the captcha, like leads).
         'service_request': os.environ.get('THROTTLE_SERVICE_REQUEST_RATE', '5/hour'),
+        # 9.70: answers of a master to requests of the feed, per account.
+        'service_offer': os.environ.get('THROTTLE_SERVICE_OFFER_RATE', '30/hour'),
         # 4.5a (05-S6): суточный лимит показов телефона на аккаунт вдобавок к почасовому.
         'contact_daily': os.environ.get('THROTTLE_CONTACT_DAILY_RATE', '60/day'),
         # 4.5a (F3.2, Н-33): показов телефона гостю в сутки; ключ - HMAC IP (local_listings/throttles.py).
@@ -633,6 +637,13 @@ PHONE_LOG_IP_SALT = os.environ.get('PHONE_LOG_IP_SALT', '').strip()
 CONTACT_VIEW_ALERT_THRESHOLD = int(os.environ.get('CONTACT_VIEW_ALERT_THRESHOLD', '30'))
 # Сколько дней хранится журнал показов (очистка - local_listings.tasks.cleanup_contact_views).
 CONTACT_VIEW_RETENTION_DAYS = int(os.environ.get('CONTACT_VIEW_RETENTION_DAYS', '90'))
+# 9.70: feed of requests. The client is warned this many hours before a request closes; the text of a closed
+# request is erased after the retention period; a master gets at most this many "new request" notices a day.
+SERVICE_FEED_WARN_HOURS = int(os.environ.get('SERVICE_FEED_WARN_HOURS', '6'))
+SERVICE_FEED_RETENTION_DAYS = int(os.environ.get('SERVICE_FEED_RETENTION_DAYS', '90'))
+SERVICE_FEED_MASTER_DAILY_NOTICES = int(os.environ.get('SERVICE_FEED_MASTER_DAILY_NOTICES', '5'))
+# Published requests per account a day, closed ones included; 0 switches the limit off.
+SERVICE_FEED_REQUESTS_PER_DAY = max(0, int(os.environ.get('SERVICE_FEED_REQUESTS_PER_DAY', '5')))
 # 4.5b: не чаще одной Telegram-сводки модераторам за N минут (0 - каждое событие отдельно).
 MODERATION_DIGEST_MINUTES = int(os.environ.get('MODERATION_DIGEST_MINUTES', '15'))
 
@@ -893,6 +904,11 @@ CELERY_BEAT_SCHEDULE = {
         'schedule': _crontab(hour=4, minute=35),
         'options': {'expire_seconds': 86400},
     },
+    'maintain-open-requests': {
+        'task': 'services.tasks.maintain_open_requests',
+        'schedule': _crontab(minute='*/15'),
+        'options': {'expire_seconds': 840},
+    },
     'expire-listings-daily': {
         'task': 'local_listings.tasks.expire_listings',
         'schedule': _crontab(hour=9, minute=20),
@@ -1086,6 +1102,7 @@ if _TESTING:
     SHIPMENTS_ENABLED = True
     VIN_REPORTS_ENABLED = True
     SERVICES_ENABLED = True
+    SERVICE_FEED_ENABLED = True
     NEW_ACCOUNT_DAYS, NEW_ACCOUNT_DIALOGS_PER_DAY = 7, 15
     NEW_ACCOUNT_SAME_TEXT_RECIPIENTS, NEW_ACCOUNT_ADS_PER_DAY = 10, 3
     BUY_VS_IMPORT_ENABLED = True

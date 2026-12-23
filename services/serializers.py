@@ -1,10 +1,12 @@
+import datetime
+
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from leads.validators import normalize_ua_phone
-from local_listings.antispam import check_contacts, contacts_error
+from local_listings.antispam import contacts_error, detect_contacts
 from local_listings.models import City
 from local_listings.phone import phone_exempt
 from messaging.services import block_refusal, lock_contact
@@ -14,6 +16,7 @@ from users.display import public_display_name
 from . import workflow
 from .models import (
     OPEN_REQUEST_STATUSES,
+    ClientOutcome,
     PriceCurrency,
     ProPhoto,
     ProProfile,
@@ -29,8 +32,11 @@ DUPLICATE_REQUEST_TEXT = 'У вас уже є відкрита заявка ць
 
 
 def reject_contacts(value: str) -> str:
-    """Public texts must not carry a phone or a link: the phone is shown only through the reveal endpoint."""
-    found = check_contacts(value)
+    """Public texts must not carry a phone or a link: the phone is shown only through the reveal endpoint.
+
+    Whatever ANTISPAM_MODE says: nothing here is checked by a moderator before others read it.
+    """
+    found = detect_contacts(value)
     if found:
         raise serializers.ValidationError(contacts_error(found))
     return value
@@ -70,13 +76,19 @@ class PublicProSerializer(serializers.ModelSerializer):
     services = OfferSerializer(many=True, read_only=True)
     cover = serializers.SerializerMethodField()
     saves_count = serializers.IntegerField(read_only=True)
+    # A day, not a moment: the exact time of a client's confirmation is nobody else's business.
+    last_job_done_on = serializers.SerializerMethodField()
 
     class Meta:
         model = ProProfile
         fields = [
             'id', 'display_name', 'kind', 'city', 'city_name', 'region_name', 'works_on_site', 'services',
-            'is_verified', 'rating_avg', 'rating_count', 'saves_count', 'cover',
+            'is_verified', 'rating_avg', 'rating_count', 'saves_count', 'cover', 'jobs_done_count',
+            'last_job_done_on',
         ]
+
+    def get_last_job_done_on(self, obj) -> datetime.date | None:
+        return timezone.localdate(obj.last_job_done_at) if obj.last_job_done_at else None
 
     def get_cover(self, obj) -> str | None:
         photo = next(iter(obj.photos.all()), None)
@@ -306,8 +318,9 @@ class _RequestSerializer(serializers.ModelSerializer):
         model = ServiceRequest
         fields = [
             'id', 'category_name', 'car_make', 'car_model', 'car_year', 'description', 'desired_date',
-            'status', 'created_at', 'review',
+            'status', 'created_at', 'review', 'client_outcome',
         ]
+        read_only_fields = ['client_outcome']
 
     def get_review(self, obj) -> dict | None:
         review = getattr(obj, 'review', None)
@@ -340,6 +353,10 @@ class IncomingRequestSerializer(_RequestSerializer):
         closed = obj.status in (RequestStatus.DECLINED, RequestStatus.CANCELLED)
         # A blocked master (fraud, for one) no longer gets clients' phones, whatever the request status.
         return '' if closed or obj.master.status == ProStatus.BLOCKED else obj.contact_phone
+
+
+class ClientOutcomeSerializer(serializers.Serializer):
+    outcome = serializers.ChoiceField(choices=ClientOutcome.choices)
 
 
 class MasterStatusSerializer(serializers.Serializer):

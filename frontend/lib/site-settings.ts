@@ -17,7 +17,7 @@ export async function getSiteSettings(revalidate?: number): Promise<SiteSettings
   return serverGet<SiteSettings>('/api/v1/site-settings/', SETTINGS_REVALIDATE);
 }
 
-export type ModuleName = 'lots' | 'b2b' | 'dealers' | 'shipments' | 'services' | 'buy_vs_import';
+export type ModuleName = 'lots' | 'b2b' | 'dealers' | 'shipments' | 'services' | 'service_feed' | 'buy_vs_import';
 
 /**
  * Чи увімкнено замороженій модуль. Недоступність налаштувань = «вимкнено»:

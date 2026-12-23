@@ -8,7 +8,7 @@ import LoadingState from '@/components/ui/LoadingState';
 import { visibleLinks, type SiteSections } from '@/lib/sections';
 import {
   BadgeCheck, Bell, Bookmark, Calculator, ClipboardList, FolderOpen, Handshake, Heart, History, Inbox, Lock,
-  MessageSquare, Package, Receipt, Search, Send, Ship, User, Wrench, Hammer, ListChecks, type LucideIcon,
+  MessageSquare, Package, Receipt, Search, Send, Ship, User, Wrench, Hammer, ListChecks, Megaphone, type LucideIcon,
 } from 'lucide-react';
 import { ICON_STROKE } from '@/lib/utils';
 import {
@@ -142,6 +142,7 @@ export default function MeDashboard({ sections }: { sections: SiteSections }) {
       title: 'Мої послуги',
       items: [
         { href: '/me/master-requests', icon: Inbox, title: ACCOUNT_MENU_LABELS.masterRequests, desc: 'Прийняти, відхилити, закрити', forTypes: ['master'] },
+        { href: '/me/master-requests/feed', icon: Megaphone, title: ACCOUNT_MENU_LABELS.requestFeed, desc: 'Заявки клієнтів у вашому місті', forTypes: ['master'] },
         { href: '/me/master', icon: Hammer, title: 'Профіль майстра', desc: 'Ваші послуги, ціни та роботи в каталозі', forTypes: ['master'] },
       ],
     },
