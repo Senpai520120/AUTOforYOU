@@ -2,6 +2,8 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
+from core.uploads import SanitizedImageField, UuidUploadTo, private_media_storage
+
 
 class Conversation(models.Model):
     """
@@ -72,7 +74,7 @@ class Message(models.Model):
         on_delete=models.CASCADE,
         related_name='sent_messages',
     )
-    text = models.TextField()
+    text = models.TextField(blank=True)  # empty only for a message of photos
     read_at = models.DateTimeField(null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -82,6 +84,24 @@ class Message(models.Model):
 
     def __str__(self):
         return f'Message #{self.pk} by {self.sender_id} in conv #{self.conversation_id}'
+
+
+class MessageImage(models.Model):
+    """9.14: a photo of a message. Private: only MessagePhotoView hands it out."""
+
+    message = models.ForeignKey(Message, on_delete=models.CASCADE, related_name='images')
+    image = SanitizedImageField(
+        upload_to=UuidUploadTo('message_photos'), storage=private_media_storage,
+        max_size_setting='LOCAL_LISTING_PHOTO_MAX_SIZE_MB')
+    thumbnail = SanitizedImageField(
+        upload_to=UuidUploadTo('message_photos/thumbs'), storage=private_media_storage,
+        max_size_setting='LOCAL_LISTING_PHOTO_MAX_SIZE_MB')
+
+    class Meta:
+        ordering = ['pk']
+
+    def __str__(self):
+        return f'Photo #{self.pk} of message #{self.message_id}'
 
 
 class ContactBlock(models.Model):

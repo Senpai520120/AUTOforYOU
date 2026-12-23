@@ -23,6 +23,8 @@ class Notification(models.Model):
         LISTING_HIDDEN = 'listing_hidden', 'Оголошення приховано за скаргою'
         REPORT_REVIEWED = 'report_reviewed', 'Скаргу розглянуто'
         AUTOHIDE_DEFERRED = 'autohide_deferred', 'Багато скарг без приховування'
+        USER_REPORT_NEW = 'user_report_new', 'Нова скарга на користувача'
+        ACCOUNT_WARNING = 'account_warning', 'Попередження від модератора'
         SERVICE_REQUEST_NEW = 'service_request_new', 'Нова заявка майстру'
         SERVICE_REQUEST_STATUS = 'service_request_status', 'Статус заявки майстру'
         SERVICE_REVIEW_ASK = 'service_review_ask', 'Прохання залишити відгук'

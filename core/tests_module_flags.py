@@ -46,6 +46,7 @@ EXPECTED_FROZEN_PATHS = {
     '/api/v1/auth/me/shipments/',
     *(f'/api/v1/services/{p}' for p in (
         'categories/', 'cities/', 'regions/', 'regions/1/cities/', 'pros/', 'pros/1/', 'pros/1/contact/',
+        'pros/1/save/', 'saved/', 'saved/status/', 'saved/1/',
         'me/profile/', 'me/profile/submit/', 'me/profile/photos/', 'me/profile/photos/1/',
         'requests/', 'requests/incoming/', 'requests/1/status/', 'requests/1/cancel/',
         'pros/1/reviews/', 'requests/1/review/', 'reviews/1/reply/', 'reviews/1/report/',

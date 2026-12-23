@@ -1,5 +1,6 @@
 from django.db import IntegrityError, transaction
 from django.utils import timezone
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from leads.validators import normalize_ua_phone
@@ -68,12 +69,13 @@ class PublicProSerializer(serializers.ModelSerializer):
     region_name = serializers.CharField(source='region.name', read_only=True, default='')
     services = OfferSerializer(many=True, read_only=True)
     cover = serializers.SerializerMethodField()
+    saves_count = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = ProProfile
         fields = [
             'id', 'display_name', 'kind', 'city', 'city_name', 'region_name', 'works_on_site', 'services',
-            'is_verified', 'rating_avg', 'rating_count', 'cover',
+            'is_verified', 'rating_avg', 'rating_count', 'saves_count', 'cover',
         ]
 
     def get_cover(self, obj) -> str | None:
@@ -90,6 +92,27 @@ class PublicProDetailSerializer(PublicProSerializer):
 
     class Meta(PublicProSerializer.Meta):
         fields = [*PublicProSerializer.Meta.fields, 'description', 'address', 'schedule', 'photos', 'verified_at']
+
+
+class SavedMasterSerializer(serializers.Serializer):
+    """A row of «Мої майстри». An unavailable master carries nothing but the id of the record."""
+    id = serializers.IntegerField()
+    master = serializers.SerializerMethodField()
+
+    @extend_schema_field(PublicProSerializer(allow_null=True))
+    def get_master(self, obj):
+        profile = self.context['public_profiles'].get(obj.profile_id)
+        return PublicProSerializer(profile, context=self.context).data if profile else None
+
+
+class SaveStateSerializer(serializers.Serializer):
+    saved = serializers.BooleanField()
+    saves_count = serializers.IntegerField()
+
+
+class SaveStatusSerializer(SaveStateSerializer):
+    id = serializers.IntegerField()
+    own = serializers.BooleanField()
 
 
 class OfferInputSerializer(serializers.Serializer):

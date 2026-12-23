@@ -110,7 +110,8 @@ def _target_mode(img, fmt):
     return 'RGB'
 
 
-def sanitize_image(file, *, max_bytes=None, subdir='', enforce_size=True, max_side=None, quarter_turn=False):
+def sanitize_image(file, *, max_bytes=None, subdir='', enforce_size=True, max_side=None, quarter_turn=False,
+                   as_jpeg=False):
     """Проверить и пересохранить картинку. Возвращает ContentFile с безопасным именем.
 
     max_bytes=None — общий лимит UPLOAD_IMAGE_MAX_SIZE_MB; enforce_size=False — без лимита
@@ -118,6 +119,7 @@ def sanitize_image(file, *, max_bytes=None, subdir='', enforce_size=True, max_si
     max_side (8.4) — уменьшить до этой максимальной стороны после exif_transpose, без увеличения
     маленьких и с сохранением пропорций; None — без ресайза (трекинг, лоты, админка).
     quarter_turn turns the picture 90 degrees clockwise (after exif_transpose).
+    as_jpeg stores any format as JPEG, transparent parts on white: a small PNG can grow many times when re-encoded.
     """
     if enforce_size and max_bytes is None:
         max_bytes = default_max_bytes()
@@ -164,6 +166,8 @@ def sanitize_image(file, *, max_bytes=None, subdir='', enforce_size=True, max_si
             clean.info = {}
             if max_side:
                 _shrink(clean, max_side)
+            if as_jpeg and fmt != 'JPEG':
+                clean, fmt = _on_white(clean), 'JPEG'
         except (Image.DecompressionBombError, Image.DecompressionBombWarning):
             raise ImageUploadError(_too_many_pixels(max_pixels)) from None
         except (OSError, SyntaxError, ValueError, TypeError, EOFError):
@@ -176,6 +180,13 @@ def _shrink(img, max_side):
     """На месте: максимальная сторона не больше max_side, без увеличения (Image.thumbnail)."""
     if max(img.size) > int(max_side):
         img.thumbnail((int(max_side), int(max_side)), Image.Resampling.LANCZOS)
+
+
+def _on_white(img):
+    rgba = img.convert('RGBA')
+    flat = Image.new('RGB', rgba.size, 'white')
+    flat.paste(rgba, mask=rgba.getchannel('A'))
+    return flat
 
 
 def _to_content(img, fmt, subdir=''):

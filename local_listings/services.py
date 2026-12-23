@@ -3,10 +3,10 @@
 
 Суттєві поля (редагування → ремодерація):
   make_ref, model_ref (марка і модель з довідника), year, price, currency, description, customs_cleared, accident,
-  imported_from_usa, vin, auction_history_url
+  import_origin, vin, auction_history_url, plate_number, was_taxi, owners_count, exchange_note
 Несуттєві (правка без ремодерації):
-  price_type, contact_phone, mileage_km, engine_cc,
-  fuel_type, transmission, body_type, condition, region, city
+  price_type, contact_phone, mileage_km, engine_cc, engine_power_hp, exchange, show_vin, show_plate,
+  fuel_type, transmission, body_type, doors, condition, region, city
 
 9.4: a small change of the price of a published ad may skip moderation, see needs_remoderation().
 """
@@ -18,7 +18,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import transaction
+from django.db import connection, transaction
 from django.utils import timezone
 
 from audit.models import AuditAction
@@ -36,7 +36,8 @@ logger = logging.getLogger(__name__)
 SUBSTANTIVE_FIELDS = frozenset({'make_ref', 'model_ref', 'year', 'price', 'currency', 'description',
                                 'customs_cleared', 'accident',
                                 # 4.11: a link or VIN swapped after approval must be looked at again
-                                'imported_from_usa', 'vin', 'auction_history_url'})
+                                'import_origin', 'vin', 'auction_history_url',
+                                'plate_number', 'was_taxi', 'owners_count', 'exchange_note'})
 
 
 def _normalized(field, value):
@@ -62,6 +63,8 @@ def _substantive_changes(instance: LocalListing, validated_data: dict) -> set[st
     return {
         field for field in SUBSTANTIVE_FIELDS
         if field in validated_data
+        # withdrawing the exchange wish puts nothing new in front of visitors
+        and not (field == 'exchange_note' and not validated_data[field])
         and _normalized(field, validated_data[field]) != _normalized(field, getattr(instance, field))
     }
 
@@ -91,9 +94,10 @@ def free_price_change_percent(listing: LocalListing) -> int:
 # Everything of an ad a moderator looks at; the photos are added by listing_version().
 MODERATED_FIELDS = (
     'owner_id', 'make', 'model', 'year', 'mileage_km', 'engine_cc', 'fuel_type', 'transmission', 'body_type',
-    'condition', 'drive_type', 'color', 'customs_cleared', 'accident', 'imported_from_usa', 'vin',
+    'doors', 'condition', 'drive_type', 'color', 'customs_cleared', 'accident', 'import_origin', 'vin',
     'auction_history_url', 'price', 'currency', 'price_type', 'region_id', 'city_id', 'description', 'contact_phone',
-    'seller_type',
+    'seller_type', 'plate_number', 'show_vin', 'show_plate', 'engine_power_hp', 'was_taxi', 'owners_count',
+    'exchange', 'exchange_note',
 )
 
 
@@ -127,7 +131,12 @@ def not_enough_photos_text(n: int) -> str:
     return f'Недостатньо фото: потрібно щонайменше {n}.'
 
 
-VIN_TAKEN = 'Оголошення з таким VIN уже існує'
+VIN_TAKEN = 'Оголошення з таким VIN уже активне'
+# Only ever about the seller's own ad: nothing is told about ads of other people.
+VIN_OWN_DUPLICATE = (
+    'У вас уже є оголошення з цим VIN (активне або на модерації): №{}. Відредагуйте його або спочатку зніміть.'
+)
+_VIN_LOCK_SPACE = 9101  # the first key of the advisory lock: keeps VIN locks apart from any other ones
 CHANGED_SINCE_SEEN = (
     'Оголошення змінилося після того, як ви його переглянули. '
     'Відкрийте картку, перевірте зміни і схваліть ще раз.'
@@ -143,17 +152,51 @@ class ListingChangedError(ListingNotReadyError):
     """The content or the photos differ from the version the moderator has seen."""
 
 
-def vin_is_taken(vin: str, exclude_pk=None) -> bool:
-    """4.11: one active listing per VIN (duplicates and someone else's car)."""
-    return LocalListing.objects.filter(vin=vin, status=LocalListing.Status.ACTIVE).exclude(pk=exclude_pk).exists()
+def active_ad_with_vin(vin: str, exclude_pk=None) -> int | None:
+    """4.11: one active listing per VIN (duplicates and someone else's car). The id of the one that has it."""
+    active = LocalListing.objects.filter(vin=vin, status=LocalListing.Status.ACTIVE).exclude(pk=exclude_pk)
+    return active.values_list('pk', flat=True).first()
+
+
+def _check_vin_not_active(listing: LocalListing) -> None:
+    """The refusal a moderator gets names the other ad, so that one of the two can be taken down."""
+    other = active_ad_with_vin(listing.vin, listing.pk) if listing.vin else None
+    if other:
+        raise ListingNotReadyError(f'{VIN_TAKEN}: №{other}. Щоб опублікувати це, спочатку зніміть те.')
+
+
+def lock_vin(vin: str) -> None:
+    """Makes everybody who takes this VIN wait for the end of the transaction (PostgreSQL).
+
+    A lock and not a unique constraint: the data may already hold duplicates that a moderator has to sort out.
+    SQLite writes one transaction at a time anyway.
+    """
+    if vin and connection.vendor == 'postgresql':
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT pg_advisory_xact_lock(%s, hashtext(%s))', [_VIN_LOCK_SPACE, vin])
+
+
+def claim_own_vin(owner, vin: str, exclude_pk=None) -> None:
+    """Refuses a second ad of the same seller for one VIN. Call inside the saving transaction.
+
+    A VIN another seller has is accepted without a word: an answer would confirm a guess of the hidden number, and
+    whoever published a stranger's VIN first would lock the real owner out. The moderator gets a hint and decides.
+    """
+    if not vin:
+        return
+    lock_vin(vin)
+    holders = (LocalListing.Status.ACTIVE, LocalListing.Status.PENDING)
+    own = (LocalListing.objects.filter(owner=owner, vin=vin, status__in=holders)
+           .exclude(pk=exclude_pk).values_list('pk', flat=True).first())
+    if own:
+        raise ListingActionError(VIN_OWN_DUPLICATE.format(own), field='vin')
 
 
 def check_ready_for_approval(listing: LocalListing) -> None:
     need = min_photos()
     if need and listing.images.count() < need:
         raise ListingNotReadyError(not_enough_photos_text(need))
-    if listing.vin and vin_is_taken(listing.vin, listing.pk):
-        raise ListingNotReadyError(VIN_TAKEN)
+    _check_vin_not_active(listing)
 
 
 def approve_listing(listing: LocalListing, admin_user, request=None, seen_versions=()) -> LocalListing:
@@ -174,6 +217,9 @@ def approve_listing(listing: LocalListing, admin_user, request=None, seen_versio
         # Under the row lock: owner edits and photo writes wait for it, so nothing changes after the comparison.
         if seen_versions and set(seen_versions) != {listing_version(fresh)}:
             raise ListingChangedError(CHANGED_SINCE_SEEN)
+        # Again under the VIN lock: two moderators may approve two ads of one car at the same moment.
+        lock_vin(fresh.vin)
+        _check_vin_not_active(fresh)
         before = {'status': fresh.status}
         now = timezone.now()
         listing.status = LocalListing.Status.ACTIVE
@@ -344,7 +390,8 @@ def renew_listing_free(listing: LocalListing) -> LocalListing:
         fresh.free_renewals_used += 1
         update = ['expires_at', 'expiry_warned', 'expiry_final_warned', 'free_renewals_used']
         if was_expired:
-            taken = fresh.vin and vin_is_taken(fresh.vin, fresh.pk)
+            lock_vin(fresh.vin)
+            taken = fresh.vin and active_ad_with_vin(fresh.vin, fresh.pk)
             fresh.status = LocalListing.Status.PENDING if taken else LocalListing.Status.ACTIVE
             update.append('status')
         fresh.save(update_fields=update)
@@ -477,6 +524,10 @@ def _unblock(listing: LocalListing, by, request=None) -> LocalListing:
             restored = LocalListing.Status.PENDING  # defense in depth: unapproved content never returns to the catalog
         if restored == LocalListing.Status.ACTIVE and fresh.expires_at is not None and fresh.expires_at <= timezone.now():
             restored = LocalListing.Status.EXPIRED  # срок вышел, пока было заблокировано: в архив, не в каталог
+        if restored == LocalListing.Status.ACTIVE and fresh.vin:
+            lock_vin(fresh.vin)
+            if active_ad_with_vin(fresh.vin, fresh.pk):
+                restored = LocalListing.Status.PENDING  # another ad of this car was published meanwhile
         before = {'status': fresh.status, 'source': fresh.blocked_source}
         fresh.status = restored
         fresh.status_before_block = ''
@@ -523,9 +574,10 @@ def block_listings_of_user(user, by, reason: str, request=None) -> int:
 def unblock_listings_of_user(user, by, request=None) -> int:
     """Разбан: возвращаются только блокировки ``user_ban`` (модераторские и по жалобе остаются)."""
     count = 0
+    # by VIN: each ad takes its VIN lock until the unban commits, and one order for everybody avoids a deadlock
     for listing in LocalListing.objects.filter(
         owner=user, status=LocalListing.Status.BLOCKED, blocked_source=BlockedSource.USER_BAN,
-    ):
+    ).order_by('vin', 'pk'):
         _unblock(listing, by, request=request)
         count += 1
     return count

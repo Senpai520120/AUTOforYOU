@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import { leadsApi } from '@/api/leads';
-import { leadStatusLabel } from '@/lib/labels';
+import { ACCOUNT_MENU_LABELS, leadStatusLabel } from '@/lib/labels';
 import { formatDateTime, formatUah, formatUsd } from '@/lib/format';
 import type { Lead, PaginatedResponse } from '@/lib/types';
 import { useSiteConfig } from '@/lib/use-site-config';
@@ -34,7 +34,7 @@ export default function MyLeadsPage() {
     <div className="max-w-3xl mx-auto">
       <div className="flex items-center gap-3 mb-6">
         <Link href="/me" className="text-link hover:underline text-sm">← Кабінет</Link>
-        <h1 className="text-xl font-medium text-foreground">Мої заявки</h1>
+        <h1 className="text-xl font-medium text-foreground">{ACCOUNT_MENU_LABELS.leads}</h1>
       </div>
 
       {failed ? (

@@ -5,7 +5,7 @@ import { useRequireAuth } from '@/lib/use-require-auth';
 import { ApiError } from '@/api/client';
 import { getMyPayments, getPaymentsConfig } from '@/api/payments';
 import type { PaginatedResponse, PaymentHistoryItem } from '@/lib/types';
-import { formatDateLong, formatNumber, formatUah, formatUsd } from '@/lib/format';
+import { formatDateLong, formatMoney } from '@/lib/format';
 import LoadingState from '@/components/ui/LoadingState';
 import ErrorState from '@/components/ui/ErrorState';
 import EmptyState from '@/components/ui/EmptyState';
@@ -16,12 +16,6 @@ const STATUS_CLASS: Record<PaymentHistoryItem['status'], string> = {
   failed: 'bg-destructive/10 text-destructive',
   reversed: 'bg-muted text-muted-foreground',
 };
-
-function formatAmount(amount: string, currency: string): string {
-  if (currency === 'UAH') return formatUah(amount);
-  if (currency === 'USD') return formatUsd(amount);
-  return `${formatNumber(amount)} ${currency}`;
-}
 
 function formatDate(iso: string): string {
   return formatDateLong(iso);
@@ -110,11 +104,17 @@ export default function MyPaymentsPage() {
                         </Link>
                       ) : '—'}
                     </td>
-                    <td data-label="Сума" className={`${CELL} whitespace-nowrap`}>{formatAmount(p.amount, p.currency)}</td>
+                    <td data-label="Сума" className={`${CELL} whitespace-nowrap`}>{formatMoney(p.amount, p.currency)}</td>
                     <td data-label="Статус" className={CELL}>
                       <span className={`text-xs px-2 py-0.5 rounded-sm font-medium ${STATUS_CLASS[p.status] ?? ''}`}>
                         {p.status_label}
                       </span>
+                      {p.status === 'completed' && (
+                        <Link href={`/me/payments/${encodeURIComponent(p.order_id)}`}
+                          className="mt-1 block text-xs text-link hover:underline">
+                          Підтвердження<span className="sr-only"> платежу {p.order_id}</span>
+                        </Link>
+                      )}
                     </td>
                   </tr>
                 ))}

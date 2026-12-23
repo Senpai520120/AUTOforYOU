@@ -58,7 +58,7 @@ def _stop_word_hints(listings, config):
     words = [line.strip() for line in config.stop_words.splitlines() if line.strip().rstrip('*')]
     patterns = [(word, _stop_word_pattern(word)) for word in words]
     for listing in listings:
-        text = f'{listing.make} {listing.model}\n{listing.description}'
+        text = f'{listing.make} {listing.model}\n{listing.description}\n{listing.exchange_note}'
         found = [word.rstrip('*') for word, pattern in patterns if pattern.search(text)]
         if found:
             yield listing.pk, f'Стоп-слова в тексті: {", ".join(found)}'
@@ -73,6 +73,7 @@ def _vin_hints(listings, config):
     labels = {
         LocalListing.Status.ACTIVE: 'Той самий VIN в активному оголошенні',
         LocalListing.Status.PENDING: 'Той самий VIN в оголошенні на модерації',
+        LocalListing.Status.BLOCKED: 'Той самий VIN у заблокованому оголошенні',
     }
     for pk, vin, status in LocalListing.objects.filter(
         vin__in=vins, status__in=labels,

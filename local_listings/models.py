@@ -10,7 +10,8 @@ from django.utils import timezone
 from core.uploads import SanitizedImageField, UuidUploadTo
 
 from .photo_hash import photo_hash
-from .validators import validate_auction_url, validate_vin
+from .search import build_search_key
+from .validators import normalize_plate, validate_auction_url, validate_plate, validate_vin
 
 
 def price_to_usd(price, currency, rates=None, on_date=None):
@@ -238,6 +239,16 @@ class SoldWhereOption(models.Model):
 VIN_NEEDED = 'Для позначки «Пригнано зі США» вкажіть VIN'
 
 
+class ImportOrigin(models.TextChoices):
+    """Where the car was brought from; blank - not stated."""
+    USA = 'usa', 'США'
+    EUROPE = 'europe', 'Європа'
+    KOREA = 'korea', 'Корея'
+
+
+DOOR_COUNTS = (2, 3, 4, 5)
+
+
 class AuctionHost(models.Model):
     """4.11: domains accepted in the auction history link. Empty table - any public https site."""
     domain = models.CharField(max_length=253, unique=True, verbose_name='Домен', help_text='Напр. example.com')
@@ -337,6 +348,9 @@ class LocalListing(models.Model):
     )
     make = models.CharField(max_length=100, verbose_name='Марка')
     model = models.CharField(max_length=100, verbose_name='Модель')
+    # 9.11: make, model and city as spelling keys for the text search (search.py); filled by save().
+    # db_default: the previous release still inserts rows while a deploy migrates the database
+    search_key = models.TextField(blank=True, editable=False, default='', db_default='')
     # 8.1: catalogue record; make/model above stay as its display copy. Empty only for unrecognised old listings.
     make_ref = models.ForeignKey(
         'vehicles.VehicleMake', on_delete=models.PROTECT, null=True, blank=True, related_name='local_listings',
@@ -355,17 +369,41 @@ class LocalListing(models.Model):
     condition = models.CharField(
         max_length=20, choices=Condition.choices, default=Condition.USED, verbose_name='Стан'
     )
+    doors = models.PositiveSmallIntegerField(
+        null=True, blank=True, choices=[(count, str(count)) for count in DOOR_COUNTS], verbose_name='Кількість дверей',
+    )
     # 8.3: required in the submission form; empty / null only in listings created before it.
     drive_type = models.CharField(max_length=10, choices=DriveType.choices, blank=True, verbose_name='Привід')
     color = models.CharField(max_length=10, choices=Color.choices, blank=True, verbose_name='Колір')
     customs_cleared = models.BooleanField(null=True, blank=True, verbose_name='Розмитнений')
     accident = models.BooleanField(null=True, blank=True, verbose_name='Після ДТП')
-    # 4.11: «brought from the USA» is the seller's own statement, not verified; it needs a VIN.
-    imported_from_usa = models.BooleanField(default=False, verbose_name='Пригнано зі США (зі слів продавця)')
+    # 4.11 / 9.65: the seller's own statement, not verified; only the USA needs a VIN.
+    import_origin = models.CharField(
+        max_length=10, choices=ImportOrigin.choices, blank=True, default='', db_default='',
+        verbose_name='Звідки пригнано (зі слів продавця)',
+    )
+    # Replaced by import_origin. Kept for one release as its mirror, for the previous release running during
+    # a deploy; then drop it together with from_db()/save() syncing (re-run the 0043 backfill first).
+    imported_from_usa = models.BooleanField(default=False, db_default=False, editable=False)
     vin = models.CharField(max_length=17, blank=True, db_index=True, validators=[validate_vin], verbose_name='VIN')
     auction_history_url = models.URLField(
         max_length=500, blank=True, validators=[validate_auction_url], verbose_name='Історія торгів на аукціоні',
     )
+    # 9.1: all optional. VIN and plate leave the server only when the seller asked to show them.
+    show_vin = models.BooleanField(default=False, db_default=False, verbose_name='Показувати VIN на сайті')
+    plate_number = models.CharField(max_length=10, blank=True, default='', db_default='', validators=[validate_plate], verbose_name='Держномер')
+    show_plate = models.BooleanField(default=False, db_default=False, verbose_name='Показувати держномер на сайті')
+    engine_power_hp = models.PositiveSmallIntegerField(
+        null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(2000)],
+        verbose_name='Потужність, к.с.',
+    )
+    was_taxi = models.BooleanField(null=True, blank=True, verbose_name='Був у таксі')
+    owners_count = models.PositiveSmallIntegerField(
+        null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(99)],
+        verbose_name='Кількість власників',
+    )
+    exchange = models.BooleanField(null=True, blank=True, verbose_name='Можливий обмін')
+    exchange_note = models.CharField(max_length=200, blank=True, default='', db_default='', verbose_name='Побажання щодо обміну')
     price = models.DecimalField(max_digits=12, decimal_places=2, verbose_name='Ціна')
     currency = models.CharField(
         max_length=3, choices=Currency.choices, default=Currency.UAH, verbose_name='Валюта'
@@ -478,13 +516,24 @@ class LocalListing(models.Model):
             models.Index(fields=['status', 'mileage_km'], name='ll_status_mileage_idx'),
             models.Index(fields=['status', 'customs_cleared'], name='ll_status_customs_idx'),
             models.Index(fields=['status', 'imported_from_usa'], name='ll_status_usa_idx'),
+            models.Index(fields=['status', 'import_origin'], name='ll_status_origin_idx'),
         ]
 
     @classmethod
     def from_db(cls, *args, **kwargs):
         instance = super().from_db(*args, **kwargs)
         instance._loaded_status = instance.__dict__.get('status')
+        instance._loaded_vin = instance.__dict__.get('vin')
+        instance._read_previous_release_origin()
         return instance
+
+    def _read_previous_release_origin(self):
+        """The two columns differ only after a write of the previous release, which knows the old one alone."""
+        loaded = self.__dict__
+        if 'import_origin' not in loaded or 'imported_from_usa' not in loaded:
+            return
+        if self.imported_from_usa != (self.import_origin == ImportOrigin.USA):
+            self.import_origin = ImportOrigin.USA if self.imported_from_usa else ''
 
     def _enters_queue(self) -> bool:
         return self.status == self.Status.PENDING and getattr(self, '_loaded_status', None) != self.Status.PENDING
@@ -494,14 +543,30 @@ class LocalListing(models.Model):
         self.source_channel = (self.source_channel or '').strip().removeprefix('@')
         self._copy_catalog_names()
         self.vin = (self.vin or '').strip().upper()
+        self.plate_number = normalize_plate(self.plate_number)
         super().clean_fields(exclude=exclude)
 
     def clean(self):
         super().clean()
-        if self.imported_from_usa and not self.vin:
+        if self.import_origin == ImportOrigin.USA and not self.vin:
             raise ValidationError({'vin': VIN_NEEDED})
+        self._check_vin_free()
         if self.model_ref_id and self.model_ref.make_id != self.make_ref_id:
             raise ValidationError({'model_ref': 'Модель не належить обраній марці.'})
+
+    def _check_vin_free(self):
+        """The admin forms: one active ad per VIN. An ad that already had both is left editable."""
+        from .services import VIN_TAKEN, active_ad_with_vin, lock_vin
+
+        if self.status != self.Status.ACTIVE or not self.vin:
+            return
+        changed = self.vin != getattr(self, '_loaded_vin', None) or self.status != getattr(self, '_loaded_status', None)
+        if not changed:
+            return
+        lock_vin(self.vin)  # the admin view saves in one transaction: held until the ad is written
+        other = active_ad_with_vin(self.vin, self.pk)
+        if other:
+            raise ValidationError({'vin': f'{VIN_TAKEN}: №{other}.'})
 
     def _copy_catalog_names(self):
         if self.make_ref_id:
@@ -524,6 +589,14 @@ class LocalListing(models.Model):
             self.price_usd = price_to_usd(self.price, self.currency)
             if update_fields is not None:
                 update_fields = kwargs['update_fields'] = [*update_fields, 'price_usd']
+        if update_fields is None or {'make', 'model', 'city'} & set(update_fields):
+            self.search_key = build_search_key(self.make, self.model, self.city.name if self.city_id else '')
+            if update_fields is not None:
+                update_fields = kwargs['update_fields'] = [*update_fields, 'search_key']
+        if update_fields is None or 'import_origin' in update_fields:
+            self.imported_from_usa = self.import_origin == ImportOrigin.USA
+            if update_fields is not None:
+                update_fields = kwargs['update_fields'] = [*update_fields, 'imported_from_usa']
         if (update_fields is None or 'status' in update_fields) and self._enters_queue():
             self.pending_since = timezone.now()
             if update_fields is not None:

@@ -1,4 +1,4 @@
-import { apiFetch, apiGet, apiPost } from '@/api/client';
+import { apiFetch, apiGet, apiPost, apiUpload } from '@/api/client';
 import type {
   PaginatedResponse,
   ConversationSummary,
@@ -19,8 +19,14 @@ export function getConversation(id: number, before?: number) {
   return apiGet<ConversationDetail>(`/api/v1/messages/conversations/${id}/${q}`);
 }
 
-export function sendMessage(conversationId: number, text: string) {
-  return apiPost<ChatMessage>(`/api/v1/messages/conversations/${conversationId}/`, { text });
+/** Text alone goes as JSON; with photos (9.14) the text may be empty. */
+export function sendMessage(conversationId: number, text: string, photos: File[] = []) {
+  const path = `/api/v1/messages/conversations/${conversationId}/`;
+  if (!photos.length) return apiPost<ChatMessage>(path, { text });
+  const form = new FormData();
+  form.append('text', text);
+  photos.forEach(photo => form.append('images', photo));
+  return apiUpload<ChatMessage>(path, form);
 }
 
 export function setConversationBlock(conversationId: number, blocked: boolean) {

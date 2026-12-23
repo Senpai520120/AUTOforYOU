@@ -1,5 +1,8 @@
 {% extends "admin/index.html" %}
 {% block content %}
+{% if dashboard_link %}
+<p><a href="{% url 'owner_dashboard' %}">Дашборд власника</a></p>
+{% endif %}
 {% if lot_import_link %}
 <p><a href="{% url 'admin:integrations_import_lot' %}">Імпорт лоту</a></p>
 {% endif %}

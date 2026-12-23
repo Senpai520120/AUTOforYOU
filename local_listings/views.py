@@ -42,7 +42,16 @@ from vehicles.catalog import resolve_make, resolve_model
 from vehicles.models import VehicleMake, VehicleModel
 
 from .filters import LocalListingFilter, price_rates_date
-from .models import City, LocalListing, LocalListingImage, PromotionTariff, Region, SoldWhereOption
+from .models import (
+    DOOR_COUNTS,
+    City,
+    ImportOrigin,
+    LocalListing,
+    LocalListingImage,
+    PromotionTariff,
+    Region,
+    SoldWhereOption,
+)
 from .permissions import POSTING_CLOSED_DETAIL, CanPostLocalListing, posting_allowed
 from .phone import effective_contact_phone
 from .places import search_cities
@@ -192,7 +201,14 @@ class IsOwnerOrAdmin(permissions.BasePermission):
             OpenApiParameter('color', OpenApiTypes.STR, enum=LocalListing.Color.values),
             OpenApiParameter('customs_cleared', OpenApiTypes.STR, enum=['true', 'false']),
             OpenApiParameter('accident', OpenApiTypes.STR, enum=['true', 'false']),
-            OpenApiParameter('imported_from_usa', OpenApiTypes.STR, enum=['true', 'false']),
+            OpenApiParameter('doors', OpenApiTypes.INT, enum=DOOR_COUNTS),
+            OpenApiParameter('import_origin', OpenApiTypes.STR, enum=ImportOrigin.values),
+            OpenApiParameter('imported_from_usa', OpenApiTypes.STR, enum=['true', 'false'],
+                             description='Старий параметр: те саме, що import_origin=usa'),
+            OpenApiParameter('was_taxi', OpenApiTypes.STR, enum=['true', 'false']),
+            OpenApiParameter('exchange', OpenApiTypes.STR, enum=['true', 'false']),
+            OpenApiParameter('engine_power_min', OpenApiTypes.INT, description='Потужність від, к.с.'),
+            OpenApiParameter('engine_power_max', OpenApiTypes.INT, description='Потужність до, к.с.'),
             OpenApiParameter('search', OpenApiTypes.STR),
             OpenApiParameter('ids', OpenApiTypes.STR,
                              description='Лише ці оголошення: номери через кому, враховуються перші 12'),
@@ -243,6 +259,8 @@ class LocalListingListCreateView(generics.ListCreateAPIView):
         # 4.4 (05-Q3): date of the exchange rate used for price filter/sorting, for "at NBU rate of <date>" in the UI
         rates_date = price_rates_date()
         response.data['price_currency_rates_date'] = rates_date.isoformat() if rates_date else None
+        # 9.11: nothing matched the text query exactly, these are look-alikes
+        response.data['search_similar'] = getattr(self.request, 'search_similar', False)
         return response
 
     def perform_create(self, serializer):
@@ -310,15 +328,28 @@ class LocalListingDetailView(generics.RetrieveUpdateDestroyAPIView):
 # 9.12: statuses shown in the cabinet under «Архів»; the rest is the current list.
 ARCHIVE_STATUSES = (LocalListing.Status.SOLD, LocalListing.Status.EXPIRED, LocalListing.Status.DELETED)
 
+# 9.14: tabs of «Мої оголошення». «current» is everything outside the archive; a blocked ad sits with the rejected
+# ones, since both wait for the owner to deal with a moderator's decision.
+MY_SECTIONS = {
+    'current': tuple(s for s in LocalListing.Status if s not in ARCHIVE_STATUSES),
+    'active': (LocalListing.Status.ACTIVE,),
+    'pending': (LocalListing.Status.PENDING,),
+    'rejected': (LocalListing.Status.REJECTED, LocalListing.Status.BLOCKED),
+    'draft': (LocalListing.Status.DRAFT,),
+    'hidden': (LocalListing.Status.HIDDEN,),
+    'archive': ARCHIVE_STATUSES,
+}
+
 
 @extend_schema(
     tags=['local'],
     summary='Мої оголошення (усі статуси)',
     description='Повертає всі оголошення поточного авторизованого користувача, включаючи pending та rejected. '
                 'Видалені показуються лише в розділі archive.',
-    parameters=[OpenApiParameter('section', OpenApiTypes.STR, enum=['current', 'archive'],
-                                 description='current - без проданих і завершених; archive - продані, '
-                                             'завершені та видалені')],
+    parameters=[OpenApiParameter('section', OpenApiTypes.STR, enum=list(MY_SECTIONS),
+                                 description='Вкладка кабінету. current - без проданих і завершених; rejected - '
+                                             'відхилені та заблоковані; archive - продані, завершені та видалені. '
+                                             'Відповідь містить counts - кількість оголошень по вкладках')],
 )
 class MyListingsView(generics.ListAPIView):
     serializer_class = LocalListingOwnerSerializer
@@ -326,15 +357,20 @@ class MyListingsView(generics.ListAPIView):
 
     def get_queryset(self):
         section = self.request.query_params.get('section')
-        if section not in (None, 'current', 'archive'):
-            raise serializers.ValidationError({'section': 'Можливі значення: current, archive.'})
+        if section is not None and section not in MY_SECTIONS:
+            raise serializers.ValidationError({'section': f'Можливі значення: {", ".join(MY_SECTIONS)}.'})
         # deleted не показываются нигде, кроме архива владельца
         queryset = _base_queryset(include_deleted=section == 'archive').filter(owner=self.request.user)
-        if section == 'archive':
-            queryset = queryset.filter(status__in=ARCHIVE_STATUSES)
-        elif section == 'current':
-            queryset = queryset.exclude(status__in=ARCHIVE_STATUSES)
+        if section:
+            queryset = queryset.filter(status__in=MY_SECTIONS[section])
         return queryset.order_by('-created_at', '-pk')
+
+    def list(self, request, *args, **kwargs):
+        response = super().list(request, *args, **kwargs)
+        # Counted over all own ads, whatever tab is asked for.
+        response.data['counts'] = LocalListing.objects.filter(owner=request.user).aggregate(
+            **{name: Count('pk', filter=Q(status__in=statuses)) for name, statuses in MY_SECTIONS.items()})
+        return response
 
 
 @extend_schema(

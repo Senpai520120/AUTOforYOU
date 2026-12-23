@@ -14,12 +14,14 @@ from .services import (
     REMODERATED_STATUSES,
     ListingActionError,
     _normalized,
+    active_ad_with_vin,
+    claim_own_vin,
     is_substantive_change,
+    lock_vin,
     min_photos,
     needs_remoderation,
     notify_pending,
     record_price_change,
-    vin_is_taken,
 )
 
 Status = LocalListing.Status
@@ -117,7 +119,7 @@ def resolve_owner_edit(listing: LocalListing, data: dict, *, by_moderator: bool)
             )
         data.update(status=Status.PENDING, moderated_at=None, rejection_reason='')
     elif current == Status.HIDDEN and requested == Status.ACTIVE and (
-        listing.moderated_at is None or (listing.vin and vin_is_taken(listing.vin, listing.pk))
+        listing.moderated_at is None or (listing.vin and active_ad_with_vin(listing.vin, listing.pk))
     ):
         # 4.11: with two listings of one VIN the moderator decides which one is public.
         data.update(status=Status.PENDING, rejection_reason='')
@@ -126,6 +128,25 @@ def resolve_owner_edit(listing: LocalListing, data: dict, *, by_moderator: bool)
     if data.get('status') == Status.PENDING and not can_publish(listing.owner):
         raise ListingActionError(PHONE_NEEDED, field='contact_phone')
     return data
+
+
+def _take_vin(listing: LocalListing, data: dict) -> None:
+    """The VIN rules at the moment an edit changes the VIN or brings the ad into the queue or the catalog.
+
+    Nothing is checked otherwise, so an old duplicate stays editable. A VIN active at another seller is left to the
+    moderator (4.11): only the seller's own second ad is refused here.
+    """
+    holding = (Status.PENDING, Status.ACTIVE)
+    vin = data.get('vin', listing.vin)
+    status = data.get('status', listing.status)
+    changed = vin != listing.vin
+    if changed or (status in holding and listing.status not in holding):
+        claim_own_vin(listing.owner, vin, listing.pk)
+    if status == Status.ACTIVE and (changed or listing.status != Status.ACTIVE):
+        lock_vin(vin)
+        # published by somebody else between the choice of the status and this lock
+        if vin and active_ad_with_vin(vin, listing.pk):
+            raise ListingActionError(STATUS_CHANGED_TEXT)
 
 
 def save_owner_edit(listing: LocalListing, data: dict, save) -> LocalListing:
@@ -148,6 +169,7 @@ def save_owner_edit(listing: LocalListing, data: dict, save) -> LocalListing:
             data = {k: v for k, v in data.items() if k not in ('sold_channel', 'sold_at')}
         elif (listing.status, listing.moderated_at) != (before, approved_at):
             raise ListingActionError(STATUS_CHANGED_TEXT)
+        _take_vin(listing, data)
         listing = save(listing, data)
         if to_sold and not already_sold:
             cancel_open_deals(listing, CancelReason.SOLD_ELSEWHERE)  # 4.6: open proposals are void, buyers are told

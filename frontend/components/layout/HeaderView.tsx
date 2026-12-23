@@ -43,7 +43,7 @@ export default function HeaderView({ sections, user, unreadMessages, unreadNotif
   const more = moreLinks(context);
   const sell = isSectionVisible('/local/new', context);
   const unreadBy: Record<string, number> = { '/me/notifications': unreadNotifications, '/me/messages': unreadMessages };
-  const account = user ? accountLinks(context).map(l => ({ ...l, unread: unreadBy[l.href] ?? 0 })) : [];
+  const account = user ? accountLinks(context, user.account_types).map(l => ({ ...l, unread: unreadBy[l.href] ?? 0 })) : [];
   const unreadTotal = account.reduce((sum, l) => sum + l.unread, 0);
 
   return (

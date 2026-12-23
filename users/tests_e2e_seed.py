@@ -131,6 +131,18 @@ class E2ESeedTests(CleanCacheTestCase):  # читает тарифы через 
         self.assertEqual(user.role, 'buyer')
         self.assertFalse(user.has_usable_password())
 
+    def test_cleanup_removes_complaints_about_e2e_dialogs(self):
+        from messaging.models import Conversation
+        from reports.models import Report
+
+        _run('e2e_seed', ENV_OK)
+        conversation = Conversation.objects.filter(initiator__email='buyer@e2e.test').first()
+        seller = User.objects.get(email='seller@e2e.test')
+        Report.objects.create(
+            reporter=conversation.initiator, reported_user=seller, conversation=conversation, reason='spam')
+        _run('e2e_cleanup', ENV_OK)
+        self.assertEqual((Report.objects.count(), Conversation.objects.count()), (0, 0))
+
     def test_cleanup_removes_only_e2e(self):
         real = User.objects.create_user(email='real@example.com', password='p')
         region = Region.objects.create(name='R', slug='r')

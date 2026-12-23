@@ -2,7 +2,7 @@
 import { isPlainEnter } from '@/lib/keyboard';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useId } from 'react';
-import { IMPORT_FUEL_LABELS, IMPORT_STATUS_LABELS, optionsOf } from '@/lib/labels';
+import { IMPORT_FUEL_LABELS, IMPORT_STATUS_LABELS, LOT_FILTER_LABELS, optionsOf } from '@/lib/labels';
 
 export default function ListingFilters() {
   const router = useRouter();
@@ -20,43 +20,43 @@ export default function ListingFilters() {
   return (
     <div className="bg-card border border-border rounded-xl p-4 flex flex-wrap gap-3 items-end">
       <div>
-        <label htmlFor={fid('f1')} className="block text-xs font-medium text-muted-foreground mb-1">Статус</label>
+        <label htmlFor={fid('f1')} className="block text-xs font-medium text-muted-foreground mb-1">{LOT_FILTER_LABELS.status}</label>
         <select id={fid('f1')}
           className="border border-input rounded px-2 py-1.5 text-sm"
           value={params.get('status') ?? ''}
           onChange={e => update('status', e.target.value)}
         >
-          <option value="">Все</option>
+          <option value="">{LOT_FILTER_LABELS.all}</option>
           {optionsOf(IMPORT_STATUS_LABELS).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
       </div>
       <div>
-        <label htmlFor={fid('f2')} className="block text-xs font-medium text-muted-foreground mb-1">Топливо</label>
+        <label htmlFor={fid('f2')} className="block text-xs font-medium text-muted-foreground mb-1">{LOT_FILTER_LABELS.fuel}</label>
         <select id={fid('f2')}
           className="border border-input rounded px-2 py-1.5 text-sm"
           value={params.get('fuel_type') ?? ''}
           onChange={e => update('fuel_type', e.target.value)}
         >
-          <option value="">Все</option>
+          <option value="">{LOT_FILTER_LABELS.all}</option>
           {optionsOf(IMPORT_FUEL_LABELS).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
       </div>
       <div>
-        <label htmlFor={fid('f3')} className="block text-xs font-medium text-muted-foreground mb-1">Макс. цена ($)</label>
+        <label htmlFor={fid('f3')} className="block text-xs font-medium text-muted-foreground mb-1">{LOT_FILTER_LABELS.maxPrice}</label>
         <input id={fid('f3')}
           type="number"
           className="border border-input rounded px-2 py-1.5 text-sm w-28"
-          placeholder="без лимита"
+          placeholder={LOT_FILTER_LABELS.noLimit}
           defaultValue={params.get('max_price') ?? ''}
           onBlur={e => update('max_price', e.target.value)}
         />
       </div>
       <div>
-        <label htmlFor={fid('f4')} className="block text-xs font-medium text-muted-foreground mb-1">Поиск</label>
+        <label htmlFor={fid('f4')} className="block text-xs font-medium text-muted-foreground mb-1">{LOT_FILTER_LABELS.search}</label>
         <input id={fid('f4')}
           type="text"
           className="border border-input rounded px-2 py-1.5 text-sm w-44"
-          placeholder="марка, модель, VIN"
+          placeholder={LOT_FILTER_LABELS.searchHint}
           defaultValue={params.get('search') ?? ''}
           onBlur={e => update('search', e.target.value)}
           onKeyDown={e => { if (isPlainEnter(e)) update('search', (e.target as HTMLInputElement).value); }}

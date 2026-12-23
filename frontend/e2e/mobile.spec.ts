@@ -205,7 +205,7 @@ test.describe('Мобільний кабінет buyer @mobile', () => {
     await expect(page).toHaveURL(/\/me\/notifications$/);
   });
 
-  test('23-P43: /me/messages — список, тред на всю ширину, «← Діалоги» повертає до списку', async ({ page }) => {
+  test('23-P43: /me/messages — список, тред на всю ширину, «← Назад» повертає до списку', async ({ page }) => {
     test.skip(!postingOpen(), 'Переписка відкрита лише в повному режимі C2C');
     await page.goto('/me/messages');
     // The seeded Skoda conversation: other specs (c2c-deals) add more threads for buyer.
@@ -218,7 +218,7 @@ test.describe('Мобільний кабінет buyer @mobile', () => {
     await expect(conv).toBeHidden();
     await noHorizontalScroll(page);
 
-    await page.getByRole('button', { name: '← Діалоги' }).click();
+    await page.getByRole('button', { name: '← Назад' }).click();
     await expect(conv).toBeVisible();
     await expect(page.getByRole('link', { name: 'Переглянути оголошення →' })).toBeHidden();
   });

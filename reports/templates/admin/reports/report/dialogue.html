@@ -1,0 +1,32 @@
+{% extends "admin/base_site.html" %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">Початок</a>
+  &rsaquo; <a href="{% url 'admin:reports_report_changelist' %}">{{ opts.verbose_name_plural }}</a>
+  &rsaquo; {{ title }}
+</div>
+{% endblock %}
+
+{% block content %}
+<p>Причина: {{ report.get_reason_display }}. {{ report.comment|linebreaksbr }}</p>
+<p>Показано повідомлення, надіслані до моменту, коли діалог додано до скарги. Пізніші не видно.</p>
+<p>Видно лише цей діалог, поки скарга відкрита. Кожне відкриття записується в журнал аудиту.</p>
+{% for row in rows %}
+  <div class="module aligned">
+    <p><strong>{{ row.author }}</strong> · {{ row.message.created_at|date:"d.m.Y H:i" }}</p>
+    {% if row.message.text %}<p>{{ row.message.text|linebreaksbr }}</p>{% endif %}
+    {% for uri in row.photos %}
+      {% if uri %}<img src="{{ uri }}" alt="Фото з повідомлення" style="max-width: 320px">{% else %}<p><em>Фото недоступне</em></p>{% endif %}
+    {% endfor %}
+  </div>
+{% empty %}
+  <p>Повідомлень немає.</p>
+{% endfor %}
+{% if page.has_other_pages %}
+<p>
+  {% if page.has_next %}<a href="?p={{ page.next_page_number }}">Раніші повідомлення</a>{% endif %}
+  {% if page.has_previous %}<a href="?p={{ page.previous_page_number }}">Новіші повідомлення</a>{% endif %}
+</p>
+{% endif %}
+{% endblock %}

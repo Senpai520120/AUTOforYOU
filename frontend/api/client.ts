@@ -137,8 +137,8 @@ export function apiPatch<T>(path: string, body: unknown) {
   return apiFetch<T>(path, { method: 'PATCH', body: JSON.stringify(body) });
 }
 
-export function apiDelete(path: string) {
-  return apiFetch<void>(path, { method: 'DELETE' });
+export function apiDelete<T = void>(path: string) {
+  return apiFetch<T>(path, { method: 'DELETE' });
 }
 
 export function apiUpload<T>(path: string, formData: FormData): Promise<T> {

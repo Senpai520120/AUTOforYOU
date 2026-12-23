@@ -10,10 +10,13 @@ import { Button } from '@/components/shadcn/button';
 import LoadingState from '@/components/ui/LoadingState';
 import ErrorState from '@/components/ui/ErrorState';
 import EmptyState from '@/components/ui/EmptyState';
-import { ApiError, getErrorMessage } from '@/lib/errors';
+import { ApiError, getErrorMessage, tooManyMessagesText } from '@/lib/errors';
 import EmailNotVerified from '@/components/ui/EmailNotVerified';
 import ScamWarningBanner from '@/components/trust/ScamWarningBanner';
+import MessagePhotos from '@/components/messaging/MessagePhotos';
 import MessageWarnings from '@/components/messaging/MessageWarnings';
+import PhotoAttach from '@/components/messaging/PhotoAttach';
+import ReportButton from '@/components/reports/ReportButton';
 import { isEmailNotVerified } from '@/lib/email-verify';
 import { useVisibleInterval } from '@/lib/useVisibleInterval';
 import { timeAgo } from '@/lib/format';
@@ -22,13 +25,19 @@ import type { ConversationSummary, ConversationDetail, ChatMessage } from '@/lib
 /** 4.7: зрозумілий текст помилки відправки; 400 з полем text — під полем вводу. */
 function sendErrorText(err: unknown): { field?: string; general?: string } {
   if (err instanceof ApiError) {
-    if (err.status === 429) return { general: 'Забагато повідомлень, зачекайте' };
-    const data = err.data as { text?: string[]; detail?: string } | null;
-    if (err.status === 400 && data?.text?.length) return { field: data.text.join(' ') };
+    if (err.status === 429) return { general: tooManyMessagesText(err.data) };
+    // nginx refuses the whole request before the API sees it.
+    if (err.status === 413) return { field: 'Фото разом завеликі: надішліть менше за один раз.' };
+    const data = err.data as { text?: string[]; images?: string[]; detail?: string } | null;
+    const fields = [...(data?.text ?? []), ...(data?.images ?? [])];
+    if (err.status === 400 && fields.length) return { field: fields.join(' ') };
     if (err.status < 500 && typeof data?.detail === 'string') return { general: data.detail };
   }
   return { general: getErrorMessage(err) };
 }
+
+/** The line of a dialog in the list; the server says the same for a message of photos only. */
+const preview = (message: ChatMessage) => message.text.slice(0, 100) || 'Фото';
 
 /** Опитування дає останню порцію: раніше підвантажені повідомлення зберігаємо. */
 function mergeLatest(prev: ChatMessage[], latest: ChatMessage[]): ChatMessage[] {
@@ -49,8 +58,10 @@ export default function MessagesPage() {
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const [fieldError, setFieldError] = useState('');
   const [active, setActive] = useState<ConversationDetail | null>(null);
-  const [activeId, setActiveId] = useState<number | null>(null);
+  // The open dialogue lives in the URL, so «Back» closes it.
+  const activeId = Number(searchParams.get('conv')) || null;
   const [text, setText] = useState('');
+  const [photos, setPhotos] = useState<File[]>([]);
   const [sending, setSending] = useState(false);
   const [loadingConvs, setLoadingConvs] = useState(true);
   const [loadingThread, setLoadingThread] = useState(false);
@@ -62,6 +73,7 @@ export default function MessagesPage() {
   const [blockBusy, setBlockBusy] = useState(false);
   // Changes with every opened or closed dialogue: a late answer must not replace the one on the screen.
   const threadVersion = useRef(0);
+  const activeIdRef = useRef<number | null>(null);
   // A poll answer requested before the block changed still carries the old state.
   const blockVersion = useRef(0);
   // Block and unblock replace each other: focus moves to the button that took the pressed one's place.
@@ -118,7 +130,12 @@ export default function MessagesPage() {
 
   const openConversation = useCallback(async (id: number) => {
     const version = ++threadVersion.current;
-    setActiveId(id);
+    // «Оновити» keeps what waits to be sent; another dialog must not get it.
+    if (id !== activeIdRef.current) {
+      setText('');
+      setPhotos([]);
+    }
+    activeIdRef.current = id;
     setConfirmBlock(false);
     setLoadingThread(true);
     setActive(null);
@@ -138,13 +155,9 @@ export default function MessagesPage() {
     }
   }, []);
 
-  // open conv from URL param ?conv=<id>
   useEffect(() => {
-    const convId = searchParams.get('conv');
-    if (convId && user) {
-      void openConversation(Number(convId));
-    }
-  }, [searchParams, user, openConversation]);
+    if (activeId && user) void openConversation(activeId);
+  }, [activeId, user, openConversation]);
 
   // poll active thread every 15s (пауза на прихованій вкладці, негайний запит при поверненні)
   const pollThread = useCallback(() => {
@@ -159,7 +172,7 @@ export default function MessagesPage() {
       setConversations(prev =>
         prev.map(c =>
           c.id === activeId
-            ? { ...c, unread_count: 0, last_message_at: data.last_message_at, last_message_text: data.messages.at(-1)?.text.slice(0, 100) ?? c.last_message_text }
+            ? { ...c, unread_count: 0, last_message_at: data.last_message_at, last_message_text: data.messages.length ? preview(data.messages[data.messages.length - 1]) : c.last_message_text }
             : c
         )
       );
@@ -176,17 +189,18 @@ export default function MessagesPage() {
   }, [active?.messages.length]);
 
   const handleSend = async () => {
-    if (!text.trim() || !activeId || sending) return;
+    if ((!text.trim() && !photos.length) || !activeId || sending) return;
     setSending(true);
     setNotVerified(false);
     setFieldError('');
     try {
-      const msg = await sendMessage(activeId, text.trim());
+      const msg = await sendMessage(activeId, text.trim(), photos);
       setText('');
+      setPhotos([]);
       setActive(prev => prev && prev.id === activeId ? { ...prev, messages: [...prev.messages, msg] } : prev);
       setConversations(prev =>
         prev.map(c =>
-          c.id === activeId ? { ...c, last_message_text: msg.text.slice(0, 100), last_message_at: msg.created_at } : c
+          c.id === activeId ? { ...c, last_message_text: preview(msg), last_message_at: msg.created_at } : c
         )
       );
     } catch (err) {
@@ -231,14 +245,20 @@ export default function MessagesPage() {
     if (isPlainEnter(e) && !e.shiftKey) { e.preventDefault(); void handleSend(); }
   };
 
-  // На < md тред і список не стоять поруч: «назад» скидає активний діалог і ?conv=.
+  // Native history calls keep useSearchParams in step without a server round trip. A dialogue opened from
+  // the list is one new entry (marked, so «Назад» can return through it); switching dialogues replaces it.
+  const selectConversation = (id: number) => {
+    const url = `/me/messages?conv=${id}`;
+    if (id === activeId) void openConversation(id);
+    else if (activeId) window.history.replaceState({ listBehind: window.history.state?.listBehind }, '', url);
+    else window.history.pushState({ listBehind: true }, '', url);
+  };
+
+  // Below md the thread and the list are not side by side.
   const backToList = () => {
-    threadVersion.current += 1;
-    setLoadingThread(false);
-    setActiveId(null);
-    setActive(null);
-    setConfirmBlock(false);
-    router.push('/me/messages');
+    if (window.history.state?.listBehind) router.back();
+    // Came straight to the dialogue (from an ad or a notification): the list takes its place.
+    else window.history.replaceState(null, '', '/me/messages');
   };
 
   if (loading || !user) return <LoadingState />;
@@ -281,7 +301,7 @@ export default function MessagesPage() {
               {conversations.map(conv => (
                 <li key={conv.id}>
                   <button
-                    onClick={() => openConversation(conv.id)}
+                    onClick={() => selectConversation(conv.id)}
                     className={`w-full text-left px-4 py-3 hover:bg-link/10 transition-colors ${activeId === conv.id ? 'bg-link/10 border-l-2 border-primary' : ''}`}
                   >
                     <div className="flex items-center justify-between gap-1">
@@ -322,7 +342,7 @@ export default function MessagesPage() {
             <LoadingState size="md" />
           ) : threadError ? (
             <div className="p-4">
-              <button type="button" onClick={backToList} className="md:hidden mb-3 text-sm text-link hover:underline">← Діалоги</button>
+              <button type="button" onClick={backToList} className="md:hidden mb-3 min-h-11 text-sm text-link hover:underline">← Назад</button>
               {threadError instanceof ApiError && (threadError.status === 404 || threadError.status === 403) ? (
                 <EmptyState title="Немає доступу до цієї розмови" hint="Розмову не знайдено або ви не її учасник." />
               ) : (
@@ -332,33 +352,35 @@ export default function MessagesPage() {
           ) : active ? (
             <>
               {/* Thread header */}
-              <div className="px-3 sm:px-5 py-3 border-b border-border flex items-center gap-3">
+              <div className="px-3 sm:px-5 py-3 border-b border-border flex flex-wrap items-center gap-x-3 gap-y-1">
                 <button
                   type="button"
                   onClick={backToList}
-                  className="md:hidden shrink-0 text-sm text-link hover:underline min-h-8"
+                  className="md:hidden shrink-0 text-sm text-link hover:underline min-h-11"
                 >
-                  ← Діалоги
+                  ← Назад
                 </button>
-                <div className="min-w-0">
-                  <div className="font-medium text-foreground text-sm">{active.subject_title}</div>
-                  <Link href={active.subject_url} className="text-xs text-link hover:underline">
-                    Переглянути оголошення →
-                  </Link>
-                </div>
+                <Link href={active.subject_url} className="group min-w-0">
+                  <span className="block font-medium text-foreground text-sm group-hover:text-link">{active.subject_title}</span>
+                  <span className="block text-xs text-link group-hover:underline">Переглянути оголошення →</span>
+                </Link>
+                {/* Only a dialogue between private people has someone to complain about, as with blocking. */}
+                {active.block.can_block && (
+                  <ReportButton key={active.id} conversationId={active.id} className="ml-auto shrink-0" />
+                )}
                 {active.block.can_block && !active.block.blocked_by_me && (
                   <button
                     ref={blockButtonRef}
                     type="button"
                     onClick={() => setConfirmBlock(true)}
-                    className="ml-auto shrink-0 min-h-8 text-xs text-muted-foreground hover:text-destructive transition-colors"
+                    className="shrink-0 min-h-8 text-xs text-muted-foreground hover:text-destructive transition-colors"
                   >
                     Заблокувати
                   </button>
                 )}
                 <button
                   onClick={() => openConversation(activeId)}
-                  className={`${active.block.can_block && !active.block.blocked_by_me ? '' : 'ml-auto '}text-xs text-muted-foreground hover:text-foreground transition-colors`}
+                  className={`${active.block.can_block ? '' : 'ml-auto '}text-xs text-muted-foreground hover:text-foreground transition-colors`}
                   title="Оновити"
                   aria-label="Оновити діалог"
                 >
@@ -387,7 +409,10 @@ export default function MessagesPage() {
                           {!isMine && (
                             <div className="text-xs font-medium mb-1 text-muted-foreground">{msg.sender_name}</div>
                           )}
-                          <p className="whitespace-pre-wrap break-words">{msg.text}</p>
+                          <MessagePhotos photos={msg.images} author={isMine ? 'вас' : msg.sender_name} />
+                          {msg.text && <p className="whitespace-pre-wrap break-words">{msg.text}</p>}
+                          {/* The sender deleted their account: the photos went with it. */}
+                          {!msg.text && !msg.images.length && <p className="italic">Фото видалено</p>}
                           <MessageWarnings kinds={msg.warnings ?? []} />
                           <div className={`text-xs mt-1 ${isMine ? 'text-primary-foreground/70' : 'text-muted-foreground'} text-right`}>
                             {timeAgo(msg.created_at)}
@@ -420,7 +445,14 @@ export default function MessagesPage() {
                 </div>
               ) : (
                 <div className="px-5 py-3 border-t border-border flex gap-2 items-end">
-                  <div className="flex-1">
+                  <div className="flex-1 min-w-0">
+                    <PhotoAttach
+                      key={activeId}
+                      photos={photos}
+                      limits={active.photo_limits}
+                      disabled={sending}
+                      onChange={next => { setPhotos(next); setFieldError(''); }}
+                    />
                     <textarea
                       value={text}
                       onChange={e => setText(e.target.value)}
@@ -434,7 +466,7 @@ export default function MessagesPage() {
                   </div>
                   <button
                     onClick={handleSend}
-                    disabled={!text.trim() || sending}
+                    disabled={(!text.trim() && !photos.length) || sending}
                     className="bg-primary hover:bg-primary disabled:opacity-40 text-primary-foreground font-medium px-4 py-2 rounded-xl text-sm transition-colors"
                   >
                     {sending ? '…' : 'Надіслати'}
@@ -442,7 +474,7 @@ export default function MessagesPage() {
                 </div>
               )}
               <ConfirmDialog
-                open={confirmBlock}
+                open={confirmBlock && activeId === active.id}
                 title="Заблокувати користувача?"
                 message={`${otherName} не зможе писати вам і пропонувати нові угоди. Уже запропоновані угоди та листування збережуться, розблокувати можна будь-коли.`}
                 confirmLabel="Заблокувати"

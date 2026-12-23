@@ -64,3 +64,13 @@ class PaymentHistorySerializer(serializers.ModelSerializer):
     def get_local_listing_title(self, obj) -> str | None:
         listing = self._listing(obj)
         return f'{listing.make} {listing.model} {listing.year}' if listing else None
+
+
+class PaymentReceiptSerializer(PaymentHistorySerializer):
+    """9.14: confirmation of one completed payment. Not a fiscal receipt; no data beyond the history row."""
+
+    paid_at = serializers.DateTimeField(source='applied_at', read_only=True, allow_null=True)
+
+    class Meta(PaymentHistorySerializer.Meta):
+        fields = (*PaymentHistorySerializer.Meta.fields, 'paid_at')
+        read_only_fields = fields

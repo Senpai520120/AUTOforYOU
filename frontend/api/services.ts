@@ -3,7 +3,7 @@ import type { PaginatedResponse } from '@/lib/types';
 import type {
   ClientServiceRequest, IncomingServiceRequest, MyProfile, MyProfilePatch, NewReview, NewServiceRequest, ProPhoto,
   ProReview,
-  ServiceCategory, ServiceRequestStatus,
+  SavedMaster, SaveState, SaveStatus, ServiceCategory, ServiceRequestStatus,
 } from '@/lib/services';
 
 const BASE = '/api/v1/services';
@@ -15,6 +15,12 @@ export const servicesApi = {
     apiGet<{ id: number; name: string; district_name: string }[]>(
       `${BASE}/regions/${region}/cities/${q ? `?q=${encodeURIComponent(q)}` : ''}`),
   phone: (pro: number) => apiGet<{ phone: string | null }>(`${BASE}/pros/${pro}/contact/`),
+
+  save: (pro: number) => apiPost<SaveState>(`${BASE}/pros/${pro}/save/`),
+  unsave: (pro: number) => apiDelete<SaveState>(`${BASE}/pros/${pro}/save/`),
+  saveStatus: (ids: string) => apiGet<SaveStatus[]>(`${BASE}/saved/status/?ids=${ids}`),
+  saved: (page = 1) => apiGet<PaginatedResponse<SavedMaster>>(`${BASE}/saved/?page=${page}`),
+  removeSaved: (id: number) => apiDelete(`${BASE}/saved/${id}/`),
 
   myProfile: () => apiGet<MyProfile>(`${BASE}/me/profile/`),
   saveProfile: (data: MyProfilePatch) => apiPatch<MyProfile>(`${BASE}/me/profile/`, data),

@@ -10,6 +10,7 @@ from audit.services import log_action
 from local_listings.models import LocalListing, ModerationThresholds
 from local_listings.moderation_notify import (
     DEFERRED,
+    notify_account_warning,
     notify_listing_hidden,
     notify_moderators,
     notify_report_reviewed,
@@ -17,7 +18,7 @@ from local_listings.moderation_notify import (
 from local_listings.services import send_back_to_moderation
 from payments.models import Payment
 
-from .models import Report
+from .models import Report, against_q
 
 # An account whose complaints were rejected this many times is not trusted to hide anything.
 MAX_DISMISSED_REPORTS = 3
@@ -32,14 +33,54 @@ _PAYMENT_HELD_STATUSES = ('processing', 'wait_accept')
 AUTOHIDE_REASON = 'Надійшли скарги користувачів. Оголошення тимчасово знято з каталогу до перевірки модератором.'
 
 
-def close_report(report: Report, actor, new_status: str, request=None) -> None:
-    """Status of the complaint, the audit row and the notice to its author; call inside a transaction."""
-    before = {'status': report.status}
-    report.status = new_status
-    report.save(update_fields=['status'])
-    action = AuditAction.REPORT_DISMISS if new_status == Report.Status.DISMISSED else AuditAction.REPORT_REVIEW
-    log_action(actor, action, report, request=request, before=before, after={'status': new_status})
-    notify_report_reviewed(report)  # 4.5b: the author learns the outcome, no details about the other side
+def close_report(report: Report, actor, new_status: str, request=None, decision: str = '') -> bool:
+    """Status of the complaint, the audit row and the notice to its author.
+
+    Only an open complaint is decided: False, and nothing happens, when it has been answered meanwhile.
+    """
+    with transaction.atomic():
+        if not Report.objects.select_for_update().filter(pk=report.pk, status=Report.Status.NEW).values_list('pk'):
+            return False
+        before = {'status': Report.Status.NEW}
+        after = {'status': new_status}
+        report.status = new_status
+        if decision:
+            report.decision = after['decision'] = decision
+        report.save(update_fields=['status', 'decision'])
+        action = AuditAction.REPORT_DISMISS if new_status == Report.Status.DISMISSED else AuditAction.REPORT_REVIEW
+        log_action(actor, action, report, request=request, before=before, after=after)
+        notify_report_reviewed(report)  # 4.5b: the author learns the outcome, no details about the other side
+    return True
+
+
+def _decidable_by(reports, actor):
+    """Open complaints that a decision of `actor` may answer: none against them, and not their own.
+
+    What is left stays open for another moderator. A superuser may answer their own complaint.
+    """
+    reports = reports.exclude(against_q(actor))
+    if not actor.is_superuser:
+        reports = reports.exclude(reporter=actor)
+    return reports.select_for_update(of=('self',))
+
+
+def close_user_reports(target, actor, decision: str, request=None) -> int:
+    """9.26: one decision about a person answers every open complaint about them. Returns how many."""
+    with transaction.atomic():
+        reports = list(_decidable_by(Report.objects.filter(reported_user=target, status=Report.Status.NEW), actor))
+        for report in reports:
+            close_report(report, actor, Report.Status.REVIEWED, request=request, decision=decision)
+    return len(reports)
+
+
+def warn_user(target, actor, reason: str, request=None) -> int:
+    """9.26: a warning to the reported person. Returns the complaints it closed; 0 means nothing was done."""
+    with transaction.atomic():
+        closed = close_user_reports(target, actor, Report.Decision.WARNING, request=request)
+        if closed:
+            log_action(actor, AuditAction.USER_WARN, target, reason=reason, request=request)
+            notify_account_warning(target, reason)
+    return closed
 
 
 def close_listing_reports(listing: LocalListing, actor, request=None) -> None:
@@ -49,7 +90,7 @@ def close_listing_reports(listing: LocalListing, actor, request=None) -> None:
     (reviewed): only the explicit "dismiss complaints" action counts against the authors.
     """
     with transaction.atomic():
-        for report in Report.objects.select_for_update().filter(listing=listing, status=Report.Status.NEW):
+        for report in _decidable_by(Report.objects.filter(listing=listing, status=Report.Status.NEW), actor):
             close_report(report, actor, Report.Status.REVIEWED, request=request)
         _mark_deferred(listing, None)
 

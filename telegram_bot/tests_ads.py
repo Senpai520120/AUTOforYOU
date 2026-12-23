@@ -11,10 +11,11 @@ from django.core.cache import cache
 from django.test import override_settings
 from django.utils import timezone
 from PIL import Image
+from rest_framework import serializers
 from rest_framework.throttling import SimpleRateThrottle
 
 from local_listings.models import ListingPriceHistory, LocalListing, SoldWhereOption
-from telegram_bot import ad_dialog, ad_editor, ad_tasks
+from telegram_bot import ad_dialog, ad_editor, ad_form, ad_tasks
 from telegram_bot.ad_dialog import claim_key, locked_state
 from telegram_bot.ad_tasks import submit_ad
 from telegram_bot.models import unlink_telegram
@@ -98,7 +99,7 @@ class AdsCase(BotRuntimeTestCase):
     ANSWERS = (
         '2015', '100 000', 'ad:set:fuel_type:petrol', 'ad:skip:engine_cc:', 'ad:set:transmission:manual',
         'ad:set:body_type:hatchback', 'ad:set:drive_type:front', 'ad:set:color:black', 'ad:set:condition:used',
-        'ad:set:customs_cleared:true', 'ad:set:accident:false', 'ad:set:imported_from_usa:false', 'ad:skip:vin:',
+        'ad:set:customs_cleared:true', 'ad:set:accident:false', 'ad:skip:import_origin:', 'ad:skip:vin:',
         '12 500,50', 'ad:set:currency:USD', 'ad:set:price_type:fixed',
     )
 
@@ -175,8 +176,8 @@ class CreateAdTest(AdsCase):
 
     def test_usa_car_needs_a_vin(self):
         self.fill()
-        self.press('ad:change:imported_from_usa:')
-        self.press('ad:set:imported_from_usa:true')
+        self.press('ad:change:import_origin:')
+        self.press('ad:set:import_origin:usa')
         self.assertNotIn('ad:skip:vin:', self.buttons())
         self.press('ad:skip:vin:')
         self.assertEqual(self.state()['draft']['field'], 'vin')
@@ -185,7 +186,7 @@ class CreateAdTest(AdsCase):
         self.press('ad:skip:auction_history_url:')
         self.send_ad()
         ad = LocalListing.objects.get()
-        self.assertEqual((ad.imported_from_usa, ad.vin), (True, '1HGCM82633A004352'))
+        self.assertEqual((ad.import_origin, ad.vin), ('usa', '1HGCM82633A004352'))
 
     def test_new_make_asks_for_the_model_again(self):
         other, _ = make_catalog('BMW', 'X5')
@@ -651,3 +652,42 @@ class StateTest(AdsCase):
         with mock.patch.object(submit_ad, 'delay'), mock.patch.object(ad_editor, 'SENDING_SECONDS', -1):
             self.press('ad:send::')
         self.assertIn('Перевірте оголошення', self.press('ad:resume::'))
+
+
+class AdFormVolumeAndOriginTest(AdsCase):
+    """9.65: the volume is asked in litres, the origin is one choice, the doors are not asked."""
+
+    def test_litres_are_typed_and_shown_cc_is_stored(self):
+        step = ad_form.STEP_BY_FIELD['engine_cc']
+        for typed, cc in (('1,6', 1600), ('1598', 1598)):
+            with self.subTest(typed=typed):
+                self.assertEqual(ad_form.read_answer(step, typed), cc)
+        self.assertEqual(ad_form.shown(step, {'engine_cc': 1598}), '1,6 л')
+        with self.assertRaisesMessage(serializers.ValidationError, 'від 0,5 до 10'):
+            ad_form.read_answer(step, '0,1')
+
+    def test_the_volume_question_names_litres(self):
+        self.say('/sell')
+        self.say('Skoda')
+        self.press(f'ad:set:model_id:{self.model.pk}')
+        for answer in ('2015', '100 000'):
+            self.say(answer)
+        self.press('ad:set:fuel_type:petrol')
+        self.assertIn('Об’єм двигуна, л', self.text())
+        self.say('1,6')
+        self.assertEqual(self.state()['draft']['data']['engine_cc'], 1600)
+
+    def test_korea_asks_for_the_lot_and_leaves_the_vin_optional(self):
+        self.fill()
+        self.press('ad:change:import_origin:')
+        self.press('ad:set:import_origin:korea')
+        self.assertEqual(self.state()['draft']['field'], 'auction_history_url')
+        self.press('ad:skip:auction_history_url:')
+        self.send_ad()
+        ad = LocalListing.objects.get()
+        self.assertEqual((ad.import_origin, ad.vin, ad.doors), ('korea', '', None))
+
+    def test_a_draft_begun_before_keeps_the_usa_mark(self):
+        self.assertIs(ad_form.payload({'imported_from_usa': True})['imported_from_usa'], True)
+        self.assertNotIn('imported_from_usa', ad_form.payload({'imported_from_usa': True, 'import_origin': 'korea'}))
+        self.assertNotIn('doors', [step.field for step in ad_form.STEPS])

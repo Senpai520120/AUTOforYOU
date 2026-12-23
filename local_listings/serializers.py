@@ -3,6 +3,8 @@ from contextlib import contextmanager
 from urllib.parse import unquote
 
 from django.conf import settings
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
@@ -12,8 +14,10 @@ from users.display import public_display_name
 from vehicles.models import VehicleMake, VehicleModel
 
 from .models import (
+    DOOR_COUNTS,
     VIN_NEEDED,
     City,
+    ImportOrigin,
     ListingPriceHistory,
     LocalListing,
     LocalListingImage,
@@ -25,6 +29,7 @@ from .phone import PHONE_NEEDED, can_publish, effective_contact_phone, verified_
 from .services import (
     ListingActionError,
     active_limit_error,
+    claim_own_vin,
     expiry_warn_days,
     free_renewals_limit,
     is_price_reduced,
@@ -34,7 +39,13 @@ from .services import (
     sold_noindex_days,
 )
 from .transitions import check_owner_edit, check_requested_status, resolve_owner_edit, save_owner_edit
-from .validators import validate_auction_url, validate_vin
+from .validators import (
+    normalize_plate,
+    validate_auction_url,
+    validate_engine_cc,
+    validate_plate,
+    validate_vin,
+)
 
 PHONE_FORMAT_ERROR = 'Телефон у форматі +380XXXXXXXXX або 0XXXXXXXXX.'
 PHONE_RE = re.compile(r'^(\+380\d{9}|0\d{9})$')
@@ -189,6 +200,7 @@ class LocalListingListSerializer(serializers.ModelSerializer):
     model_id = serializers.IntegerField(source='model_ref_id', read_only=True, allow_null=True)
     published_at = serializers.SerializerMethodField()
     vin = serializers.SerializerMethodField()
+    plate_number = serializers.SerializerMethodField()
     auction_history_url = serializers.SerializerMethodField()
     price_reduced = serializers.SerializerMethodField()
 
@@ -196,9 +208,10 @@ class LocalListingListSerializer(serializers.ModelSerializer):
         model = LocalListing
         fields = [
             'id', 'make', 'model', 'make_id', 'model_id', 'year', 'mileage_km', 'engine_cc',
-            'fuel_type', 'transmission', 'body_type', 'condition',
+            'fuel_type', 'transmission', 'body_type', 'doors', 'condition',
             'drive_type', 'color', 'customs_cleared', 'accident',
-            'imported_from_usa', 'vin', 'auction_history_url',
+            'import_origin', 'imported_from_usa', 'vin', 'plate_number', 'auction_history_url',
+            'engine_power_hp', 'was_taxi', 'owners_count', 'exchange', 'exchange_note',
             'price', 'currency', 'price_usd', 'price_type', 'price_reduced',
             'region', 'region_name', 'city', 'city_name',
             'description', 'status', 'seller_type',
@@ -216,13 +229,18 @@ class LocalListingListSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.CharField())
     def get_vin(self, obj):
-        return mask_vin(obj.vin)
+        return mask_vin(obj.vin) if obj.show_vin else ''
+
+    @extend_schema_field(serializers.CharField())
+    def get_plate_number(self, obj):
+        return obj.plate_number if obj.show_plate else ''
 
     @extend_schema_field(serializers.CharField())
     def get_auction_history_url(self, obj):
         # Such links often contain the VIN: the full number must not stand next to the masked one.
         url = obj.auction_history_url
-        hidden = obj.vin and not settings.LISTING_SHOW_VIN and obj.vin.lower() in unquote(url).lower()
+        open_in_full = obj.show_vin and settings.LISTING_SHOW_VIN
+        hidden = obj.vin and not open_in_full and obj.vin.lower() in re.sub(r'[\W_]', '', unquote(url).lower())
         return '' if hidden else url
 
     @extend_schema_field(serializers.DateTimeField())
@@ -315,8 +333,7 @@ class LocalListingDetailSerializer(LocalListingListSerializer):
 
         is_moderator = is_auth and not is_owner and request.user.has_perm('local_listings.moderate_locallisting')
         if is_owner or is_moderator:
-            data['vin'] = instance.vin
-            data['auction_history_url'] = instance.auction_history_url
+            data.update(_private_values(instance))
 
         # Phone is always None in detail — use /contact/ endpoint instead
         data['contact_phone'] = None
@@ -359,11 +376,16 @@ class LocalListingOwnerSerializer(LocalListingDetailSerializer):
         # 10-Q1: владельцу (и модератору) - его телефон; публичный detail по-прежнему отдаёт null.
         data = super().to_representation(instance)
         # The owner serializer only serves the owner and moderators.
-        data['vin'] = instance.vin
-        data['auction_history_url'] = instance.auction_history_url
+        data.update(_private_values(instance))
         data['contact_phone'] = effective_contact_phone(instance) or None  # 10.23
         data['photos_count'] = len(data.get('images') or [])  # 8.4: для плашки «додайте фото»
         return data
+
+
+def _private_values(listing) -> dict:
+    """What only the owner and moderators get, whatever the «show on the site» marks say."""
+    return {name: getattr(listing, name) for name in (
+        'vin', 'plate_number', 'auction_history_url', 'show_vin', 'show_plate')}
 
 
 def _listing_source(raw) -> dict:
@@ -379,7 +401,7 @@ LEGAL_CONFIRM_REQUIRED = 'Підтвердіть, що авто не в розш
 
 
 # Free-text fields shown in public cards and the Telegram channel post (5.3): checked by antispam.
-CONTACT_CHECKED_FIELDS = ('make', 'model', 'description', 'auction_history_url')
+CONTACT_CHECKED_FIELDS = ('make', 'model', 'description', 'exchange_note', 'auction_history_url')
 
 
 def _contacts_in_fields(values: dict) -> tuple[str, list]:
@@ -409,18 +431,55 @@ def _vin_field():
     return serializers.CharField(required=False, allow_blank=True, validators=[validate_vin])
 
 
+def _plate_field():
+    # longer than the column: spaces and hyphens are dropped before it is stored
+    return serializers.CharField(required=False, allow_blank=True, max_length=20, validators=[validate_plate])
+
+
+def _drop_note_without_exchange(attrs, instance=None):
+    """A wish about an exchange the seller does not offer must not stay on the page."""
+    offered = attrs.get('exchange', getattr(instance, 'exchange', None))
+    if not offered and ('exchange' in attrs or 'exchange_note' in attrs):
+        attrs['exchange_note'] = ''
+
+
 def _auction_url_field():
     return serializers.CharField(required=False, allow_blank=True, max_length=500, validators=[validate_auction_url])
 
 
-def _check_usa(attrs, instance=None):
-    """4.11: the badge needs a VIN.
+def _legacy_usa_field():
+    """The tick of the previous release: still accepted from its pages, see _read_legacy_usa()."""
+    return serializers.BooleanField(required=False)
 
-    A VIN that another active listing has is not refused here: the answer would let anybody guess the full number
-    behind the mask, and a fraud who published first would lock the real owner out. The moderator decides.
+
+def _read_legacy_usa(attrs, instance=None):
+    ticked = attrs.pop('imported_from_usa', None)
+    if ticked is None or 'import_origin' in attrs:
+        return
+    if ticked:
+        attrs['import_origin'] = ImportOrigin.USA
+    elif getattr(instance, 'import_origin', '') == ImportOrigin.USA:
+        attrs['import_origin'] = ''
+
+
+def _check_engine_volume(value, instance=None):
+    """A volume saved before the limits existed does not block the edit of the other fields."""
+    if value != getattr(instance, 'engine_cc', None):
+        try:
+            validate_engine_cc(value)
+        except DjangoValidationError as err:  # the bot calls validate_engine_cc() outside of DRF
+            raise serializers.ValidationError(err.messages) from None
+    return value
+
+
+def _check_usa(attrs, instance=None):
+    """4.11: the badge of a car from the USA needs a VIN.
+
+    Ads of other sellers are not looked at: a different answer for a used VIN would let anybody guess the full number
+    behind the mask. Only the seller's own second ad is refused, when it is saved (claim_own_vin).
     """
     vin = attrs.get('vin', getattr(instance, 'vin', ''))
-    if attrs.get('imported_from_usa', getattr(instance, 'imported_from_usa', False)) and not vin:
+    if attrs.get('import_origin', getattr(instance, 'import_origin', '')) == ImportOrigin.USA and not vin:
         raise serializers.ValidationError({'vin': VIN_NEEDED})
 
 
@@ -457,15 +516,18 @@ class LocalListingCreateSerializer(serializers.ModelSerializer):
     make_id = _catalog_field('make_ref', VehicleMake.objects, MAKE_NEEDED)
     model_id = _catalog_field('model_ref', VehicleModel.objects, MODEL_NEEDED)
     vin = _vin_field()
+    plate_number = _plate_field()
     auction_history_url = _auction_url_field()
+    imported_from_usa = _legacy_usa_field()
 
     class Meta:
         model = LocalListing
         fields = [
             'id', 'make', 'model', 'make_id', 'model_id', 'year', 'mileage_km', 'engine_cc',
-            'fuel_type', 'transmission', 'body_type', 'condition',
+            'fuel_type', 'transmission', 'body_type', 'doors', 'condition',
             'drive_type', 'color', 'customs_cleared', 'accident',
-            'imported_from_usa', 'vin', 'auction_history_url',
+            'import_origin', 'imported_from_usa', 'vin', 'auction_history_url', 'plate_number', 'show_vin', 'show_plate',
+            'engine_power_hp', 'was_taxi', 'owners_count', 'exchange', 'exchange_note',
             'price', 'currency', 'price_type',
             'region', 'city',
             'description', 'status', 'seller_type', 'contact_phone',
@@ -481,6 +543,12 @@ class LocalListingCreateSerializer(serializers.ModelSerializer):
     def validate_vin(self, value):
         return value.upper()
 
+    def validate_plate_number(self, value):
+        return normalize_plate(value)
+
+    def validate_engine_cc(self, value):
+        return _check_engine_volume(value, self.instance)
+
     def validate_description(self, value):
         return _check_description_length(value)
 
@@ -495,7 +563,9 @@ class LocalListingCreateSerializer(serializers.ModelSerializer):
         if not attrs.get('legal_confirmed'):
             raise serializers.ValidationError({'legal_confirmed': [LEGAL_CONFIRM_REQUIRED]})
         _check_model_of_make(attrs['make_ref'], attrs['model_ref'])
+        _read_legacy_usa(attrs)
         _check_usa(attrs)
+        _drop_note_without_exchange(attrs)
         city = attrs.get('city')
         if city is not None and not city.is_active:
             raise serializers.ValidationError({'city': CITY_INACTIVE})
@@ -551,7 +621,9 @@ class LocalListingCreateSerializer(serializers.ModelSerializer):
             validated_data['has_contact_in_text'] = True
 
         from .services import record_price_change
-        listing = super().create(validated_data)
+        with _api_errors(), transaction.atomic():
+            claim_own_vin(owner, validated_data.get('vin', ''))  # the lock is held until the ad is saved
+            listing = super().create(validated_data)
         record_price_change(listing)  # 8.6: первая запись истории цены
         notify_pending(listing)  # 4.5b (05-Q9)
         return listing
@@ -576,15 +648,18 @@ class LocalListingUpdateSerializer(serializers.ModelSerializer):
     make_id = _catalog_field('make_ref', VehicleMake.objects, MAKE_NEEDED, required=False)
     model_id = _catalog_field('model_ref', VehicleModel.objects, MODEL_NEEDED, required=False)
     vin = _vin_field()
+    plate_number = _plate_field()
     auction_history_url = _auction_url_field()
+    imported_from_usa = _legacy_usa_field()
 
     class Meta:
         model = LocalListing
         fields = [
             'make', 'model', 'make_id', 'model_id', 'year', 'mileage_km', 'engine_cc',
-            'fuel_type', 'transmission', 'body_type', 'condition',
+            'fuel_type', 'transmission', 'body_type', 'doors', 'condition',
             'drive_type', 'color', 'customs_cleared', 'accident',
-            'imported_from_usa', 'vin', 'auction_history_url',
+            'import_origin', 'imported_from_usa', 'vin', 'auction_history_url', 'plate_number', 'show_vin', 'show_plate',
+            'engine_power_hp', 'was_taxi', 'owners_count', 'exchange', 'exchange_note',
             'price', 'currency', 'price_type',
             'region', 'city',
             'description', 'status', 'contact_phone',
@@ -600,11 +675,19 @@ class LocalListingUpdateSerializer(serializers.ModelSerializer):
     def validate_vin(self, value):
         return value.upper()
 
+    def validate_plate_number(self, value):
+        return normalize_plate(value)
+
+    def validate_engine_cc(self, value):
+        return _check_engine_volume(value, self.instance)
+
     def validate_description(self, value):
         return _check_description_length(value)
 
     def validate(self, attrs):
+        _read_legacy_usa(attrs, self.instance)
         _check_usa(attrs, self.instance)
+        _drop_note_without_exchange(attrs, self.instance)
         if 'make_ref' in attrs or 'model_ref' in attrs:
             make = attrs.get('make_ref', self.instance.make_ref)
             model = attrs.get('model_ref', self.instance.model_ref)
@@ -726,6 +809,7 @@ class LocalListingQuerySerializer(serializers.Serializer):
     fuel_type = serializers.ChoiceField(required=False, choices=LocalListing.FuelType.choices)
     transmission = serializers.ChoiceField(required=False, choices=LocalListing.Transmission.choices)
     body_type = serializers.ChoiceField(required=False, choices=LocalListing.BodyType.choices)
+    doors = serializers.ChoiceField(required=False, choices=DOOR_COUNTS)
     region = serializers.IntegerField(required=False, min_value=1, max_value=2**31 - 1)
     city = serializers.IntegerField(required=False, min_value=1, max_value=2**31 - 1)
     mileage_max = serializers.IntegerField(required=False, min_value=0, max_value=10**7)
@@ -733,7 +817,13 @@ class LocalListingQuerySerializer(serializers.Serializer):
     color = serializers.ChoiceField(required=False, choices=LocalListing.Color.choices)
     customs_cleared = serializers.ChoiceField(required=False, choices=('true', 'false'))
     accident = serializers.ChoiceField(required=False, choices=('true', 'false'))
+    import_origin = serializers.ChoiceField(required=False, choices=ImportOrigin.choices)
+    # saved searches and links made before 9.65
     imported_from_usa = serializers.ChoiceField(required=False, choices=('true', 'false'))
+    was_taxi = serializers.ChoiceField(required=False, choices=('true', 'false'))
+    exchange = serializers.ChoiceField(required=False, choices=('true', 'false'))
+    engine_power_min = serializers.IntegerField(required=False, min_value=0, max_value=10**4)
+    engine_power_max = serializers.IntegerField(required=False, min_value=0, max_value=10**4)
     engine_cc_min = serializers.IntegerField(required=False, min_value=0, max_value=10**5)
     engine_cc_max = serializers.IntegerField(required=False, min_value=0, max_value=10**5)
     with_photos = serializers.ChoiceField(required=False, choices=('true',))

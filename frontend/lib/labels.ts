@@ -68,6 +68,18 @@ export function memberSinceLabel(value: string | null | undefined): string {
   const month = MONTHS_GENITIVE[Number(m[2]) - 1];
   return month ? `на сайті з ${month} ${m[1]}` : '';
 }
+/** 9.65: where a private ad's car was brought from and how many doors it has. */
+export type ImportOrigin = 'usa' | 'europe' | 'korea';
+export const IMPORT_ORIGIN_LABELS: Record<ImportOrigin, string> = { usa: 'США', europe: 'Європа', korea: 'Корея' };
+export const IMPORT_ORIGIN_FROM: Record<ImportOrigin, string> = { usa: 'Зі США', europe: 'З Європи', korea: 'З Кореї' };
+export const IMPORT_ORIGIN_BADGES: Record<ImportOrigin, string> = {
+  usa: 'Пригнано зі США · VIN вказано · зі слів продавця',
+  europe: 'Пригнано з Європи · зі слів продавця',
+  korea: 'Пригнано з Кореї · зі слів продавця',
+};
+export const DOORS_LABEL = 'Кількість дверей';
+export const DOOR_COUNTS = [2, 3, 4, 5];
+
 export const ABOUT_LABEL = 'Про нас';
 export const CONTACTS_LABEL = 'Контакти';
 
@@ -115,7 +127,8 @@ export const NAV_MENU_LABELS = {
 export const ACCOUNT_MENU_LABELS = {
   trigger: 'Кабінет',
   dashboard: 'Кабінет',
-  leads: 'Мої заявки',
+  leads: 'Мої заявки на пригон',
+  masterRequests: 'Заявки від клієнтів',
   calculations: 'Мої розрахунки',
   favorites: 'Обране',
   listings: 'Мої оголошення',
@@ -127,6 +140,14 @@ export const ACCOUNT_MENU_LABELS = {
   logout: 'Вийти',
 } as const;
 export const DEALER_APPLY_LABEL = 'Стати дилером';
+export const TRUSTED_SHOPS_LABEL = 'Мої контакти СТО';
+
+/** The cabinet line «Ви вказали: …»; a private person gets no line. */
+export const DECLARED_TYPE_LABELS = {
+  master: 'майстер',
+  dealer: 'продаю авто як бізнес',
+  importer: 'приганяю авто з-за кордону',
+} as const;
 
 /** Moderation term from the site settings; empty when the admin has not set it. */
 export function moderationTermText(hours: number | null | undefined): string {
@@ -161,6 +182,10 @@ export const COLOR_LABELS: Record<string, string> = {
 /** Seller's answers (8.3); nothing is shown while the answer is unknown. */
 export const customsLabel = (v: boolean | null | undefined) => (v == null ? '' : v ? 'Розмитнене' : 'Не розмитнене');
 export const accidentLabel = (v: boolean | null | undefined) => (v == null ? '' : v ? 'Після ДТП' : 'Без ДТП');
+export const taxiLabel = (v: boolean | null | undefined) => (v == null ? '' : v ? 'Був у таксі' : 'Не був у таксі');
+export const exchangeLabel = (v: boolean | null | undefined) => (v == null ? '' : v ? 'Можливий' : 'Без обміну');
+const KW_PER_HP = 0.7355;
+export const powerLabel = (hp: number) => `${hp} к.с. (${Math.round(hp * KW_PER_HP)} кВт)`;
 
 /** Import catalog (`listings`): fuel types without `gas`, and lot statuses. */
 export const IMPORT_FUEL_LABELS: Record<string, string> = {
@@ -170,6 +195,11 @@ export const IMPORT_FUEL_LABELS: Record<string, string> = {
 export const IMPORT_STATUS_LABELS: Record<string, string> = {
   in_transit: 'В дорозі', in_stock: 'В наявності', sold: 'Продано',
 };
+
+export const LOT_FILTER_LABELS = {
+  status: 'Статус', fuel: 'Паливо', maxPrice: 'Макс. ціна ($)', noLimit: 'без обмеження',
+  search: 'Пошук', searchHint: 'марка, модель, VIN', all: 'Всі',
+} as const;
 
 /** 11.3 / 11.8: a lot its source no longer offers. */
 export const AVAILABILITY_LABELS = { removed: 'Вже не актуально', sold: 'Авто продано' } as const;

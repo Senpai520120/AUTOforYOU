@@ -9,6 +9,7 @@ import EmptyState from '@/components/ui/EmptyState';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { getErrorMessage } from '@/lib/errors';
 import Link from 'next/link';
+import { TRUSTED_SHOPS_LABEL } from '@/lib/labels';
 
 const TYPE_LABELS: Record<string, string> = { service: 'СТО', painter: 'Маляр', parts: 'Запчастини', other: 'Інше' };
 
@@ -71,7 +72,7 @@ export default function TrustedShopsPage() {
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-3">
           <Link href="/me" className="text-link hover:underline text-sm">← Кабінет</Link>
-          <h1 className="text-xl font-medium text-foreground">Мої партнери</h1>
+          <h1 className="text-xl font-medium text-foreground">{TRUSTED_SHOPS_LABEL}</h1>
         </div>
         <button onClick={() => setShowForm(v => !v)}
           className="bg-primary text-primary-foreground px-4 py-2 rounded-lg text-sm font-medium hover:bg-primary/90">

@@ -429,7 +429,7 @@ test.describe('Покупець', () => {
     await expect(page.getByRole('link', { name: 'Порахувати вартість' })).toBeVisible();
   });
 
-  test('меню кабінету має «Мої заявки»', async ({ page }) => {
+  test('меню кабінету має «Мої заявки на пригон»', async ({ page }) => {
     await page.goto('/me');
     await page.getByRole('main').locator('a[href="/me/leads"]').click();
     await expect(page).toHaveURL(/\/me\/leads/);

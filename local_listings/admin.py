@@ -444,9 +444,9 @@ class LocalListingAdmin(SeenVersionMixin, admin.ModelAdmin):
         'short_title', 'owner', 'status', 'region', 'city',
         'seller_type', 'agreed_to_rules', 'has_contact_in_text', 'moderated_by', 'telegram_status', 'created_at',
     ]
-    list_filter = ['status', EnoughPhotosFilter, 'imported_from_usa', 'customs_cleared', 'accident', 'drive_type', 'color', 'fuel_type', 'body_type', 'transmission', 'seller_type', 'region',
+    list_filter = ['status', EnoughPhotosFilter, 'import_origin', 'customs_cleared', 'accident', 'drive_type', 'color', 'fuel_type', 'body_type', 'doors', 'transmission', 'seller_type', 'region',
                    'has_contact_in_text']
-    search_fields = ['make', 'model', 'vin', 'owner__email', 'contact_phone', 'source_channel']
+    search_fields = ['make', 'model', 'vin', 'plate_number', 'owner__email', 'contact_phone', 'source_channel']
     list_select_related = ['owner', 'region', 'city', 'moderated_by']
     show_full_result_count = False  # skip the extra COUNT(*) over the whole table on the changelist
     readonly_fields = ['created_at', 'updated_at', 'moderated_at', 'agreed_to_rules_at', 'legal_confirmed', 'legal_confirmed_at',
@@ -520,9 +520,10 @@ class LocalListingAdmin(SeenVersionMixin, admin.ModelAdmin):
         ('Оголошення', {
             'fields': (
                 'owner', 'make_ref', 'model_ref', 'make', 'model', 'year', 'mileage_km', 'engine_cc',
-                'fuel_type', 'transmission', 'body_type', 'condition',
+                'fuel_type', 'transmission', 'body_type', 'doors', 'condition',
                 'drive_type', 'color', 'customs_cleared', 'accident',
-                'imported_from_usa', 'vin', 'auction_history_url',
+                'import_origin', 'vin', 'show_vin', 'plate_number', 'show_plate', 'auction_history_url',
+                'engine_power_hp', 'was_taxi', 'owners_count', 'exchange', 'exchange_note',
                 'price', 'currency', 'price_type',
                 'region', 'city', 'description', 'contact_phone', 'seller_type', 'source_channel',
             ),
@@ -612,7 +613,7 @@ _WAITING_SINCE = Coalesce('pending_since', 'created_at')
 _ACCOUNT_AGE_DAYS = (7, 30)
 
 
-def _waiting_text(since) -> str:
+def waiting_text(since) -> str:
     hours = int((timezone.now() - since).total_seconds() // 3600)
     if hours < 1:
         return 'менше години'
@@ -661,10 +662,11 @@ class ModerationQueueAdmin(SeenVersionMixin, admin.ModelAdmin):
     search_fields = ['make', 'model', 'owner__email']
     readonly_fields = [
         'owner', 'make', 'model', 'year', 'mileage_km', 'engine_cc',
-        'fuel_type', 'transmission', 'body_type', 'condition',
+        'fuel_type', 'transmission', 'body_type', 'doors', 'condition',
         'price', 'currency', 'price_type', 'region', 'city',
         'description', 'contact_phone', 'seller_type',
-        'drive_type', 'color', 'customs_cleared', 'accident', 'imported_from_usa', 'vin', 'auction_history_url',
+        'drive_type', 'color', 'customs_cleared', 'accident', 'import_origin', 'vin', 'show_vin', 'plate_number',
+        'show_plate', 'auction_history_url', 'engine_power_hp', 'was_taxi', 'owners_count', 'exchange', 'exchange_note',
         'agreed_to_rules', 'agreed_to_rules_at',
         'has_contact_in_text',
         'created_at', 'updated_at',
@@ -676,9 +678,10 @@ class ModerationQueueAdmin(SeenVersionMixin, admin.ModelAdmin):
         ('Оголошення', {
             'fields': (
                 'owner', 'make', 'model', 'year', 'mileage_km', 'engine_cc',
-                'fuel_type', 'transmission', 'body_type', 'condition',
+                'fuel_type', 'transmission', 'body_type', 'doors', 'condition',
                 'drive_type', 'color', 'customs_cleared', 'accident',
-                'imported_from_usa', 'vin', 'auction_history_url',
+                'import_origin', 'vin', 'show_vin', 'plate_number', 'show_plate', 'auction_history_url',
+                'engine_power_hp', 'was_taxi', 'owners_count', 'exchange', 'exchange_note',
                 'price', 'currency', 'price_type',
                 'region', 'city', 'description', 'contact_phone', 'seller_type',
             ),
@@ -703,12 +706,12 @@ class ModerationQueueAdmin(SeenVersionMixin, admin.ModelAdmin):
         queue = self.get_queryset(request).aggregate(total=Count('pk'), oldest=Min(_WAITING_SINCE))
         summary = f'Чекають на перевірку: {queue["total"]}.'
         if queue['oldest']:
-            summary += f' Найдовше чекає: {_waiting_text(queue["oldest"])}.'
+            summary += f' Найдовше чекає: {waiting_text(queue["oldest"])}.'
         return super().changelist_view(request, {**(extra_context or {}), 'queue_summary': summary})
 
     @admin.display(description='Чекає', ordering=_WAITING_SINCE)
     def waiting(self, obj):
-        return _waiting_text(obj.pending_since or obj.created_at)
+        return waiting_text(obj.pending_since or obj.created_at)
 
     @admin.display(description='ТОП оплачено', boolean=True, ordering='promoted_until')
     def paid_top(self, obj):

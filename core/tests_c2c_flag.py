@@ -136,8 +136,8 @@ class TestRouteClassification(TestCase):
             self.assertTrue(any(pattern.match(p) for p in paths))
 
     def test_c2c_route_count_matches_the_task(self):
-        # 13 local (4.2: my-listings/<pk>/, config/) + 6 deals + 4 messages + 2 payments; saved-searches is mixed (11.10).
-        self.assertEqual(len(_c2c_paths()), 39)  # +messages/conversations/<id>/block/ (9.14), +payments/config/ and payments/<order_id>/ (4.1a), +payments/mine/ (4.9), +local/cities/ (8.2), +local/sellers/<id>/ (8.6), +renew/ and sold-where-options/ (4.3a), +local/makes/ and models/ (8.1), +view/ (8.8), +import-estimate/ (4.12), +images/order/ and images/<id>/rotate/ (9.2)
+        # 13 local (4.2: my-listings/<pk>/, config/) + 6 deals + 6 messages + 3 payments; saved-searches is mixed (11.10).
+        self.assertEqual(len(_c2c_paths()), 41)  # +payments/<order_id>/receipt/, +messages/photos/<id>/, +messages/conversations/<id>/block/ (9.14), +payments/config/ and payments/<order_id>/ (4.1a), +payments/mine/ (4.9), +local/cities/ (8.2), +local/sellers/<id>/ (8.6), +renew/ and sold-where-options/ (4.3a), +local/makes/ and models/ (8.1), +view/ (8.8), +import-estimate/ (4.12), +images/order/ and images/<id>/rotate/ (9.2)
 
 
 class TestClosedReasonUnit(SimpleTestCase):
@@ -228,7 +228,7 @@ class TestSectionOff(_ClientsMixin, TestCase):
 class TestSeedingMode(_ClientsMixin, TestCase):
     def test_closed_features_are_404_for_everyone(self):
         paths = _seeding_closed_paths()
-        self.assertEqual(len(paths), 12)  # 5 messages + 6 deals + promote
+        self.assertEqual(len(paths), 13)  # 6 messages + 6 deals + promote
         for path in paths:
             for who in self.users:
                 client = self.client_for(who)

@@ -7,11 +7,13 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
-from local_listings.models import City
+from local_listings.models import City, ImportOrigin
 from local_listings.places import normalize_place_name, search_cities
 from local_listings.serializers import LocalListingCreateSerializer
+from local_listings.validators import engine_volume_to_cc, format_litres
 from telegram_bot.formatting import format_price
 from telegram_bot.texts import get_text
 from vehicles.catalog import normalize_key, resolve_make, resolve_model
@@ -43,8 +45,12 @@ def _always(data) -> bool:
     return True
 
 
-def _from_usa(data) -> bool:
-    return bool(data.get('imported_from_usa'))
+def _imported(data) -> bool:
+    return bool(data.get('import_origin'))
+
+
+def _vin_optional(data) -> bool:
+    return data.get('import_origin') != ImportOrigin.USA  # the USA badge needs a VIN (4.11)
 
 
 def _catalog(queryset, exact, text) -> Found:
@@ -82,7 +88,7 @@ STEPS = (
     Step('year', 'ad_ask_number'),
     Step('mileage_km', 'ad_ask_number'),
     Step('fuel_type', 'ad_ask_choice'),
-    Step('engine_cc', 'ad_ask_number', optional=_always),
+    Step('engine_cc', 'ad_ask_engine', label="Об'єм двигуна, л", optional=_always),
     Step('transmission', 'ad_ask_choice'),
     Step('body_type', 'ad_ask_choice'),
     Step('drive_type', 'ad_ask_choice'),
@@ -90,9 +96,9 @@ STEPS = (
     Step('condition', 'ad_ask_choice'),
     Step('customs_cleared', 'ad_ask_choice'),
     Step('accident', 'ad_ask_choice'),
-    Step('imported_from_usa', 'ad_ask_choice'),
-    Step('vin', 'ad_ask_vin', optional=lambda data: not _from_usa(data)),  # the badge needs a VIN (4.11)
-    Step('auction_history_url', 'ad_ask_auction', optional=_always, asked=_from_usa),
+    Step('import_origin', 'ad_ask_choice', label='Звідки пригнано', optional=_always),
+    Step('vin', 'ad_ask_vin', optional=_vin_optional),
+    Step('auction_history_url', 'ad_ask_auction', optional=_always, asked=_imported),
     Step('price', 'ad_ask_price'),
     Step('currency', 'ad_ask_choice'),
     Step('price_type', 'ad_ask_choice'),
@@ -140,11 +146,20 @@ def clean_number(raw: str) -> str:
     return re.sub(r'\s', '', raw).replace(',', '.')
 
 
+def _typed_volume(raw: str) -> int:
+    try:
+        return engine_volume_to_cc(raw)
+    except DjangoValidationError as err:
+        raise serializers.ValidationError(err.messages) from None
+
+
 def read_answer(step: Step, raw):
     """The answer as the site form would send it, or the ``ValidationError`` of the site."""
     serializer = LocalListingCreateSerializer()
     field = serializer.fields[step.field]
-    if isinstance(raw, str) and isinstance(field, serializers.IntegerField | serializers.DecimalField):
+    if step.field == 'engine_cc':
+        raw = _typed_volume(raw)
+    elif isinstance(raw, str) and isinstance(field, serializers.IntegerField | serializers.DecimalField):
         raw = clean_number(raw)
     value = field.run_validation(raw)
     check = getattr(serializer, f'validate_{step.field}', None)
@@ -188,6 +203,8 @@ def shown(step: Step, data: dict, photos=()) -> str:
         return city.label if city else '—'
     if step.field == 'price':
         return format_price(value)
+    if step.field == 'engine_cc':
+        return f'{format_litres(value)} л'
     if isinstance(value, bool):
         return get_text('btn_yes' if value else 'btn_no')
     return dict(options(step, data)).get(value, str(value))
@@ -197,5 +214,7 @@ def payload(data: dict) -> dict:
     """Body of the site's «create» request."""
     body = {step.field: data.get(step.field) for step in asked_steps(data) if step.field != PHOTOS}
     body = {name: value for name, value in body.items() if value is not None}
+    if 'import_origin' not in data and data.get('imported_from_usa'):  # a draft begun before 9.65
+        body['imported_from_usa'] = True
     body['region'] = City.objects.filter(pk=data.get('city')).values_list('region_id', flat=True).first()
     return body

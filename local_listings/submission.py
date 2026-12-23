@@ -14,6 +14,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from core.uploads import ImageUploadError, make_thumbnail, max_bytes_from_setting, sanitize_image
 from metrics.models import MetricKey
 from metrics.services import record_metric
+from users.new_account import check_new_ad
 from users.permissions import IsEmailVerified
 
 from .models import LocalListing, LocalListingImage
@@ -72,7 +73,7 @@ def check_photo_limit(current: int, adding: int) -> None:
         raise ValidationError({'detail': f'Перевищено ліміт {limit} фото. Зараз: {current}.'})
 
 
-def prepare_photo(file, *, quarter_turn=False) -> tuple:
+def prepare_photo(file, *, quarter_turn=False, as_jpeg=False) -> tuple:
     """(cleaned image, thumbnail) or ``ImageUploadError``.
 
     Тип — по содержимому (content_type и расширение клиента игнорируются), EXIF снимается,
@@ -80,7 +81,7 @@ def prepare_photo(file, *, quarter_turn=False) -> tuple:
     """
     content = sanitize_image(file, max_bytes=max_bytes_from_setting('LOCAL_LISTING_PHOTO_MAX_SIZE_MB'),
                              max_side=int(settings.LOCAL_LISTING_PHOTO_MAX_SIDE),
-                             quarter_turn=quarter_turn)
+                             quarter_turn=quarter_turn, as_jpeg=as_jpeg)
     return content, make_thumbnail(content, max_side=int(settings.LOCAL_LISTING_THUMB_MAX_SIDE))
 
 
@@ -101,12 +102,12 @@ def add_photos(pk, user, prepared) -> list[LocalListingImage]:
                 img.save()
             send_back_to_moderation(listing)  # 05-S9/B2: новые фото в опубликованном - на повторную модерацию
     except Exception:
-        _delete_written_files(created)
+        delete_written_files(created)
         raise
     return created
 
 
-def _delete_written_files(images) -> None:
+def delete_written_files(images) -> None:
     # Строки откатились — файлы, уже записанные в хранилище, не должны остаться сиротами.
     for img in images:
         for f in (img.image, img.thumbnail):
@@ -150,7 +151,7 @@ def rotate_photo(pk, user, img_id) -> LocalListingImage:
             img.save(update_fields=['image', 'thumbnail'])
             send_back_to_moderation(listing)
     except Exception:
-        _delete_written_files(written)
+        delete_written_files(written)
         raise
     return img
 
@@ -167,7 +168,9 @@ def _turned_files(img) -> tuple:
 
 
 def save_submission(serializer) -> LocalListing:
-    listing = serializer.save()
+    with transaction.atomic():
+        check_new_ad(serializer.context['request'].user)
+        listing = serializer.save()
     record_metric(MetricKey.LISTING_SUBMITTED)
     return listing
 
@@ -185,6 +188,7 @@ def check_can_submit(user) -> None:
     request = OwnerRequest(user)
     _check_permissions(request, SUBMIT_PERMISSIONS)
     LocalListingCreateSerializer(context={'request': request}).check_active_limit()
+    check_new_ad(user)
 
 
 def check_photo_rate(user) -> None:

@@ -336,7 +336,7 @@ def anonymize_user(user, *, due_before=None) -> bool:
     from integrations.models import OutboxMessage
     from leads.services import anonymize_user_leads
     from local_listings.models import LocalListing, LocalListingImage
-    from messaging.models import ContactBlock
+    from messaging.models import ContactBlock, MessageImage
     from notifications.models import EmailUnsubscribe, Notification
     from pricing.models import Calculation
     from saved_searches.models import LotAlert, SavedSearch
@@ -368,6 +368,8 @@ def anonymize_user(user, *, due_before=None) -> bool:
         LotAlert.objects.filter(user=locked).delete()  # kept by a deleted search, so removed by user
         Favorite.objects.filter(user=locked).delete()
         ContactBlock.objects.filter(models.Q(blocker=locked) | models.Q(blocked=locked)).delete()
+        # 9.14: own photos go like the ad photos below (plates, home, papers); the files follow by signal.
+        MessageImage.objects.filter(message__sender=locked).delete()
         Notification.objects.filter(user=locked).delete()
         EmailUnsubscribe.objects.filter(user=locked).delete()
         TelegramLinkToken.objects.filter(user=locked).delete()
@@ -392,6 +394,10 @@ def anonymize_user(user, *, due_before=None) -> bool:
             list(LocalListing.objects.filter(owner=locked).only('pk', 'status', 'owner')), LocalListing.Status.HIDDEN)
         LocalListing.objects.filter(owner=locked).update(
             status=LocalListing.Status.HIDDEN, contact_phone='', description='', has_contact_in_text=False,
+            # VIN and plate lead to the person; the auction link and the exchange wish may repeat them
+            vin='', show_vin=False, plate_number='', show_plate=False,
+            import_origin='', imported_from_usa=False,
+            auction_history_url='', exchange_note='',
             referrer='', entry_page_url='',  # источник визита (2.14): UTM без ПДн остаётся
         )
 

@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from django.apps import apps
 from django.db import IntegrityError, transaction
+from django.test import override_settings
 from rest_framework.throttling import ScopedRateThrottle
 
 from deals.models import Deal, Review
@@ -289,6 +290,7 @@ class ReadMarkTests(BlockTestCase):
         self.assertIsNotNone(self.as_seller.get(_url(self.conv)).data['messages'][1]['read_at'])
 
 
+@override_settings(NEW_ACCOUNT_DAYS=0)  # 9.26: a new sender locks own row too (users/tests_new_account.py)
 class BlockLockTests(BlockTestCase):
     """What gets locked. That the lock really serialises is tested on PostgreSQL in tests_blocking_races."""
 

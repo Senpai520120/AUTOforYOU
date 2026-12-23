@@ -4,7 +4,15 @@ from django.db.models import Q
 
 from users.display import DELETED_NAME, public_display_name
 
-from .models import OPEN_REQUEST_STATUSES, ProProfile, ProReview, ProStatus, RequestStatus, ServiceRequest
+from .models import (
+    OPEN_REQUEST_STATUSES,
+    ProProfile,
+    ProReview,
+    ProStatus,
+    RequestStatus,
+    SavedMaster,
+    ServiceRequest,
+)
 
 _REVIEW_FIELDS = ('quality', 'politeness', 'punctuality', 'text', 'reply', 'created_at')
 _REQUEST_FIELDS = (
@@ -16,6 +24,7 @@ def export_services_data(user) -> dict:
     profile = ProProfile.objects.filter(user=user).select_related('city').first()
     data = {
         'pro_profile': None,
+        'saved_masters': _saved_masters(user),
         'service_requests': list(
             ServiceRequest.objects.filter(author=user).order_by('pk')
             .values('master__display_name', 'contact_phone', 'consent_at', *_REQUEST_FIELDS)),
@@ -44,6 +53,17 @@ def export_services_data(user) -> dict:
     return data
 
 
+def _saved_masters(user):
+    """An unavailable master is not named here either, as in «Мої майстри»."""
+    rows = SavedMaster.objects.filter(user=user).order_by('pk')
+    names = dict(
+        ProProfile.objects.public().filter(pk__in=rows.values('profile_id')).values_list('pk', 'display_name'))
+    return [
+        {'master': names.get(row.profile_id, 'Майстер більше недоступний'), 'created_at': row.created_at}
+        for row in rows
+    ]
+
+
 def _value(obj, path):
     for name in path.split('__'):
         obj = getattr(obj, name)
@@ -52,6 +72,7 @@ def _value(obj, path):
 
 def anonymize_services_data(user):
     """Rows the other side relies on stay, without the personal data of the leaving account."""
+    SavedMaster.objects.filter(user=user).delete()
     profile = ProProfile.objects.filter(user=user).first()
     involved = Q(author=user) | Q(master__user=user)
     ServiceRequest.objects.filter(involved, status__in=OPEN_REQUEST_STATUSES).update(status=RequestStatus.CANCELLED)

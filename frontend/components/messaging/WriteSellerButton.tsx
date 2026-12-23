@@ -7,7 +7,7 @@ import Modal from '@/components/ui/Modal';
 import EmailNotVerified from '@/components/ui/EmailNotVerified';
 import ScamWarningBanner from '@/components/trust/ScamWarningBanner';
 import { isEmailNotVerified } from '@/lib/email-verify';
-import { ApiError, getErrorMessage } from '@/lib/errors';
+import { ApiError, getErrorMessage, tooManyMessagesText } from '@/lib/errors';
 import { CircleAlert, MessageCircle } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
 import { Textarea } from '@/components/shadcn/textarea';
@@ -50,7 +50,7 @@ export default function WriteSellerButton({ listingType, listingId, label }: Pro
       }
       // 4.7: антиспам (400 {text}), ліміт 429, причина сервера; введений текст не губиться.
       const data = e instanceof ApiError ? (e.data as { text?: string[]; detail?: string } | null) : null;
-      if (e instanceof ApiError && e.status === 429) setError('Забагато повідомлень, зачекайте');
+      if (e instanceof ApiError && e.status === 429) setError(tooManyMessagesText(e.data));
       else if (data?.text?.length) setError(data.text.join(' '));
       else if (e instanceof ApiError && e.status < 500 && typeof data?.detail === 'string') setError(data.detail);
       else setError(getErrorMessage(e));

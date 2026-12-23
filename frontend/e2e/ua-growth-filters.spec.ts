@@ -19,16 +19,16 @@ test.describe('Фільтри каталогу (9.8)', () => {
     await expect(page.getByLabel('Модель', { exact: true })).toBeDisabled();
     await make.fill('Skoda');
     await page.getByRole('button', { name: /^Більше фільтрів/ }).click();
-    await page.getByLabel('Двигун від, см³').fill('1200');
-    await page.getByLabel('Двигун до, см³').fill('3000');
+    await page.getByLabel('Двигун від, л').fill('1,2');
+    await page.getByLabel('Двигун до, л').fill('3,0');
     await page.getByLabel('Продавець').selectOption({ label: 'Приватна особа' });
     await page.getByLabel('Фото', { exact: true }).selectOption({ label: 'Лише з фото' });
     await page.getByRole('button', { name: 'Застосувати' }).click();
 
     await expect(page).toHaveURL((url) =>
       url.searchParams.get('make_id') === `${toyota},${skoda}`
-      && url.searchParams.get('engine_cc_min') === '1200'
-      && url.searchParams.get('engine_cc_max') === '3000'
+      && url.searchParams.get('engine_cc_min') === '1150'
+      && url.searchParams.get('engine_cc_max') === '3049'
       && url.searchParams.get('seller_type') === 'private'
       && url.searchParams.get('with_photos') === 'true'
       && !url.searchParams.has('model_id'));
@@ -36,7 +36,7 @@ test.describe('Фільтри каталогу (9.8)', () => {
     await page.reload();
     const picked = page.getByRole('list', { name: 'Обрані марки' });
     await expect(picked.getByRole('button')).toHaveText(['Toyota', 'Skoda']);
-    await expect(page.getByLabel('Двигун від, см³')).toHaveValue('1200');
+    await expect(page.getByLabel('Двигун від, л')).toHaveValue('1,2');
     await expect(page.getByLabel('Фото', { exact: true })).toHaveValue('true');
 
     await picked.getByRole('button', { name: 'Прибрати марку Toyota' }).click();

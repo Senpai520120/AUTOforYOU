@@ -1,8 +1,9 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useRequireAuth } from '@/lib/use-require-auth';
-import { localApi } from '@/api/local';
+import { localApi, MY_LISTING_SECTIONS, type MyListingSection, type MyListingsPage } from '@/api/local';
 import { dealsApi } from '@/api/deals';
 import { LocalListing, SoldWhereOption } from '@/lib/types';
 import LoadingState from '@/components/ui/LoadingState';
@@ -20,7 +21,52 @@ import { ClipboardList, TriangleAlert } from 'lucide-react';
 import { formatDate, formatNumber } from '@/lib/format';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/shadcn/tabs';
 
-type Section = 'current' | 'archive';
+/** 9.14: the label of a tab and what an empty one tells to do next. */
+const SECTIONS: Record<MyListingSection, {
+  label: string; emptyTitle: string; emptyHint: string; emptyAction?: { label: string; href: string };
+}> = {
+  current: {
+    label: 'Поточні',
+    emptyTitle: 'Оголошень ще немає',
+    emptyHint: 'Подання безкоштовне. Продані та завершені оголошення — у вкладці «Архів».',
+    emptyAction: { label: 'Подати перше оголошення', href: '/local/new' },
+  },
+  active: {
+    label: 'Активні',
+    emptyTitle: 'Активних оголошень немає',
+    emptyHint: 'Подайте нове оголошення або поверніть приховане в каталог.',
+    emptyAction: { label: 'Подати оголошення', href: '/local/new' },
+  },
+  pending: {
+    label: 'На модерації',
+    emptyTitle: 'Нічого не чекає на перевірку',
+    emptyHint: 'Тут з’являються нові та змінені оголошення, поки їх перевіряє модератор.',
+  },
+  rejected: {
+    label: 'Відхилені',
+    emptyTitle: 'Відхилених немає',
+    emptyHint: 'Якщо модератор відхилить або заблокує оголошення, причина буде тут.',
+  },
+  draft: {
+    label: 'Чернетки',
+    emptyTitle: 'Чернеток немає',
+    emptyHint: 'Незавершене оголошення з’явиться тут.',
+    emptyAction: { label: 'Подати оголошення', href: '/local/new' },
+  },
+  hidden: {
+    label: 'Приховані',
+    emptyTitle: 'Прихованих немає',
+    emptyHint: 'Приховане оголошення не видно в каталозі, його можна будь-коли показати знову.',
+  },
+  archive: {
+    label: 'Архів',
+    emptyTitle: 'Архів порожній',
+    emptyHint: 'Тут будуть продані, завершені та видалені оголошення.',
+  },
+};
+
+const isSection = (value: string | null): value is MyListingSection =>
+  (MY_LISTING_SECTIONS as readonly string[]).includes(value ?? '');
 
 interface Buyer { id: number; display_name: string; }
 interface SoldModalState { listing: LocalListing; buyers: Buyer[]; loading: boolean; }
@@ -60,11 +106,17 @@ export default function MyLocalListingsPage() {
   const { user, loading } = useRequireAuth();
   // Платні послуги (просування) — лише при PAYMENTS_ENABLED; інакше кнопок немає.
   const payments = useC2C().paymentsEnabled;
-  // 9.12: two lists, so a late answer of one section never lands in the other.
-  const [section, setSection] = useState<Section>('current');
-  const current = usePaginatedList<LocalListing>(localApi.myListings);
-  const archive = usePaginatedList<LocalListing>(localApi.myArchivedListings);
-  const list = section === 'archive' ? archive : current;
+  // 9.14: the tab lives in the URL (?tab=), so a reload, a link and «back» keep it.
+  const router = useRouter();
+  const tab = useSearchParams().get('tab');
+  const section: MyListingSection = isSection(tab) ? tab : 'current';
+  const [counts, setCounts] = useState<MyListingsPage['counts']>();
+  const fetchPage = useCallback(async (page: number) => {
+    const data = await localApi.myListings(section, page);
+    setCounts(data.counts);
+    return data;
+  }, [section]);
+  const list = usePaginatedList<LocalListing>(fetchPage);
   const { items: listings, setItems: setListings, busy: fetching, error: loadError, load } = list;
   // 8.4: мінімум фото з /local/config/ — для плашки «додайте фото»; помилка конфігу плашку просто ховає.
   const [minPhotos, setMinPhotos] = useState(0);
@@ -101,11 +153,17 @@ export default function MyLocalListingsPage() {
     try {
       await localApi.remove(target.id);
       setListings(prev => prev.filter(l => l.id !== target.id));
+      refreshCounts();
     } catch (e) {
       setActionError(getErrorMessage(e));
     } finally {
       setToDelete(null);
     }
+  }
+
+  // The counters follow an action without reloading the rows the seller is looking at.
+  function refreshCounts() {
+    localApi.myListings(section).then(data => setCounts(data.counts)).catch(() => undefined);
   }
 
   async function openSoldModal(l: LocalListing) {
@@ -143,6 +201,7 @@ export default function MyLocalListingsPage() {
     try {
       const updated = await action();
       setListings(prev => prev.map(x => (x.id === l.id ? { ...x, ...updated } : x)));
+      refreshCounts();
       setNotice(typeof message === 'string' ? message : message(updated));
     } catch (e) {
       setActionError(getErrorMessage(e));
@@ -167,16 +226,17 @@ export default function MyLocalListingsPage() {
       const updated = await localApi.markSold(target.id, soldWhere);
       setListings(prev => prev.map(x => (x.id === target.id ? { ...x, ...updated } : x)));
       setOffSite(null);
+      refreshCounts();
       setNotice('Оголошення позначено як продане.');
     } catch (e) {
       setOffSite(prev => (prev ? { ...prev, busy: false, error: getErrorMessage(e) } : prev));
     }
   }
 
-  function openSection(next: Section) {
+  function openSection(next: MyListingSection) {
     setActionError(null);
     setNotice(null);
-    setSection(next);
+    router.push(next === 'current' ? '/me/local-listings' : `/me/local-listings?tab=${next}`, { scroll: false });
   }
 
   function openPromote(l: LocalListing, type: 'bump' | 'top') {
@@ -277,17 +337,26 @@ export default function MyLocalListingsPage() {
       {payments && paymentOrder && (
         <PaymentStatusNotice
           orderId={paymentOrder}
-          onApplied={current.load}
+          onApplied={load}
         />
       )}
 
       {actionError && <p role="alert" className="mb-4 text-sm text-destructive bg-destructive/10 border border-destructive/40 rounded-lg px-3 py-2">{actionError}</p>}
       {notice && <p role="status" className="mb-4 text-sm text-success bg-success/10 border border-success/40 rounded-lg px-3 py-2">{notice}</p>}
 
-      <Tabs value={section} onValueChange={(value) => openSection(value as Section)}>
-        <TabsList aria-label="Розділи моїх оголошень">
-          <TabsTrigger value="current" className="px-4">Поточні</TabsTrigger>
-          <TabsTrigger value="archive" className="px-4">Архів</TabsTrigger>
+      <Tabs value={section} onValueChange={(value) => openSection(value as MyListingSection)}>
+        <TabsList aria-label="Розділи моїх оголошень" className="h-auto flex-wrap justify-start">
+          {MY_LISTING_SECTIONS.map(name => (
+            <TabsTrigger
+              key={name}
+              value={name}
+              aria-label={counts && `${SECTIONS[name].label}: ${counts[name]}`}
+              className="h-9 flex-none px-3"
+            >
+              {SECTIONS[name].label}
+              {counts && <span className="text-xs text-muted-foreground">{counts[name]}</span>}
+            </TabsTrigger>
+          ))}
         </TabsList>
         <TabsContent value={section} className="pt-2">
         {fetching ? (
@@ -295,11 +364,12 @@ export default function MyLocalListingsPage() {
         ) : loadError ? (
           <ErrorState error={loadError} onRetry={load} />
         ) : listings.length === 0 && !list.hasNext ? (
-          section === 'archive' ? (
-            <EmptyState icon={<ClipboardList className="size-6" strokeWidth={1.5} />} title="Архів порожній" hint="Тут будуть продані, завершені та видалені оголошення." />
-          ) : (
-            <EmptyState icon={<ClipboardList className="size-6" strokeWidth={1.5} />} title="Оголошень ще немає" hint="Подання безкоштовне. Продані та завершені оголошення — у вкладці «Архів»." action={{ label: 'Подати перше оголошення', href: '/local/new' }} />
-          )
+          <EmptyState
+            icon={<ClipboardList className="size-6" strokeWidth={1.5} />}
+            title={SECTIONS[section].emptyTitle}
+            hint={SECTIONS[section].emptyHint}
+            action={SECTIONS[section].emptyAction}
+          />
         ) : (
           <div className="space-y-4">
             {listings.map(l => {

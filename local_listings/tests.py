@@ -1458,7 +1458,7 @@ class TestCatalogQueryCount(APITestCase):
         # оцінка й лічильник угод, тобто найгірший випадок до правки.
         self.client = auth_client(self.owner)
 
-        with self.assertNumQueries(6):  # +1: SiteSettings (reminder threshold for can_renew), once per request
+        with self.assertNumQueries(7):  # +1: SiteSettings (reminder threshold for can_renew), +1: tab counters (9.14)
             resp = self.client.get('/api/v1/local/my-listings/')
             _ = resp.data
 

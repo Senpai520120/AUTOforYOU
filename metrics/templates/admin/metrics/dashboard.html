@@ -1,0 +1,98 @@
+{% extends "admin/base_site.html" %}
+
+{% block extrastyle %}
+{{ block.super }}
+<style>
+  .dashboard table { margin-bottom: 20px; }
+  .dashboard td.number, .dashboard th.number { text-align: right; }
+  .dashboard .charts { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+  .dashboard figure { margin: 0; }
+  .dashboard svg { display: block; width: 100%; height: 80px; color: var(--link-fg); border-bottom: 1px solid var(--hairline-color); }
+  .dashboard .scroll { overflow-x: auto; }
+</style>
+{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Головна</a> &rsaquo; {{ title }}</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main" class="dashboard">
+  <h2>Потребує дії зараз</h2>
+  <table>
+    <thead><tr><th scope="col">Що чекає</th><th scope="col" class="number">Кількість</th><th scope="col">Найдовше чекає</th></tr></thead>
+    <tbody>
+    {% for item in items %}
+      <tr>
+        <th scope="row">{{ item.label }}</th>
+        <td class="number">{% if item.url %}<a href="{{ item.url }}">{{ item.count }}</a>{% else %}{{ item.count }}{% endif %}</td>
+        <td>{{ item.waiting|default:"—" }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  <h2>За період</h2>
+  <p>
+    {% for period in periods %}
+      {% if period == days_selected %}<strong aria-current="page">{{ period }} днів</strong>{% else %}<a href="?days={{ period }}">{{ period }} днів</a>{% endif %}
+    {% endfor %}
+  </p>
+  <p>{{ data.start|date:"d.m.Y" }} – {{ data.end|date:"d.m.Y" }} (повні дні за Києвом) проти {{ data.previous_start|date:"d.m.Y" }} – {{ data.previous_end|date:"d.m.Y" }}. Сьогоднішній день показано окремо.</p>
+  <table>
+    <thead><tr><th scope="col">Показник</th><th scope="col" class="number">За період</th><th scope="col" class="number">Попередній</th><th scope="col" class="number">Зміна</th><th scope="col" class="number">Сьогодні</th></tr></thead>
+    <tbody>
+    {% for row in charts %}
+      <tr>
+        <th scope="row">{{ row.label }}</th>
+        <td class="number">{{ row.current }}</td>
+        <td class="number">{{ row.previous }}</td>
+        <td class="number">{% if row.delta > 0 %}+{% endif %}{{ row.delta }}{% if row.delta_percent is not None %} ({% if row.delta_percent > 0 %}+{% endif %}{{ row.delta_percent }}%){% endif %}</td>
+        <td class="number">{{ row.today }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if not data.money %}<p>Успішних оплат за ці періоди не було.</p>{% endif %}
+
+  <h2>Воронка: розрахунок → заявка → угода</h2>
+  <table>
+    <thead><tr><th scope="col">Крок</th><th scope="col" class="number">Кількість</th><th scope="col" class="number">Від попереднього кроку</th></tr></thead>
+    <tbody>
+    {% for step in data.funnel %}
+      <tr><th scope="row">{{ step.label }}</th><td class="number">{{ step.value }}</td><td class="number">{{ step.conversion }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p>Заявки, створені за період, і їхній шлях до сьогодні. Розрахунки не пов'язані з відвідувачами, тому перша конверсія орієнтовна.</p>
+
+  <h2>По днях</h2>
+  <div class="charts">
+  {% for row in charts %}
+    <figure>
+      <figcaption>{{ row.label }}: {{ row.current }}, максимум за день {{ row.peak }}</figcaption>
+      <svg viewBox="0 0 {{ row.width|stringformat:'d' }} 100" preserveAspectRatio="none" role="img" aria-label="{{ row.label }}: {{ row.current }} за {{ days_selected }} днів">
+        {% for bar in row.bars %}<rect x="{{ bar.x|stringformat:'d' }}" y="{{ bar.y|stringformat:'d' }}" width="8" height="{{ bar.height|stringformat:'d' }}" fill="currentColor"><title>{{ bar.day|date:"d.m" }}: {{ bar.value }}</title></rect>{% endfor %}
+      </svg>
+    </figure>
+  {% endfor %}
+  </div>
+
+  <details>
+    <summary>Таблиця по днях</summary>
+    <div class="scroll">
+      <table>
+        <caption>Значення графіків по днях</caption>
+        <thead><tr><th scope="col">День</th>{% for row in charts %}<th scope="col" class="number">{{ row.label }}</th>{% endfor %}</tr></thead>
+        <tbody>
+        {% for day, values in table %}
+          <tr><th scope="row">{{ day|date:"d.m.Y" }}</th>{% for value in values %}<td class="number">{{ value }}</td>{% endfor %}</tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+
+  <p>Лічильники розрахунків, реєстрацій, поданих оголошень і показів телефону ведуться з дня їх увімкнення: раніші дні показані як нуль. Оплати рахуються за днем замовлення, повернені не входять.</p>
+</div>
+{% endblock %}

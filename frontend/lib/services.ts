@@ -49,6 +49,8 @@ export interface ProCardData {
   is_verified: boolean;
   rating_avg: string | null;
   rating_count: number;
+  /** Live accounts that keep this master in «Мої майстри». */
+  saves_count: number;
   cover: string | null;
 }
 
@@ -57,6 +59,22 @@ export interface ProDetail extends ProCardData {
   address: string;
   schedule: string;
   photos: ProPhoto[];
+}
+
+export interface SaveState {
+  saved: boolean;
+  saves_count: number;
+}
+
+export interface SaveStatus extends SaveState {
+  id: number;
+  own: boolean;
+}
+
+/** A row of «Мої майстри»; `master` is null when he is no longer public. */
+export interface SavedMaster {
+  id: number;
+  master: ProCardData | null;
 }
 
 export type ProfileField = 'services' | 'city' | 'kind' | 'display_name' | 'phone';

@@ -38,7 +38,7 @@ export default function BuyVsImportBlock({ listing }: { listing: LocalListing })
   return (
     <section className="mt-8" aria-labelledby="buy-vs-import-title" aria-busy={data === null} data-testid="buy-vs-import">
       <h2 id="buy-vs-import-title" className="mb-3 text-lg font-medium text-foreground">
-        {listing.imported_from_usa ? 'Пригнати такий же' : 'Купити готове чи пригнати схоже'}
+        {listing.import_origin === 'usa' ? 'Пригнати такий же' : 'Купити готове чи пригнати схоже'}
       </h2>
       <Card className="gap-0 p-4 shadow-none">
         <dl className="grid gap-4 sm:grid-cols-2">

@@ -40,14 +40,21 @@ from favorites.models import Favorite
 from leads.models import Lead
 from leads.services import create_lead
 from local_listings.models import LocalListing, LocalListingImage
-from messaging.models import ContactBlock, Conversation, Message
+from messaging.models import ContactBlock, Conversation, Message, MessageImage
 from messaging.services import get_or_create_conversation
 from metrics.views import IsInternalSsr
 from notifications.models import Notification
 from payments.models import Payment
 from pricing.models import Calculation
 from saved_searches.models import SavedSearch
-from services.models import ProPhoto, ProProfile, ProReview, ServiceCategory, ServiceRequest
+from services.models import (
+    ProPhoto,
+    ProProfile,
+    ProReview,
+    SavedMaster,
+    ServiceCategory,
+    ServiceRequest,
+)
 from shipments.models import Shipment
 from site_settings.models import SiteSettings
 from tests.base import CleanCacheTestCase
@@ -270,6 +277,10 @@ def st_service_requests(c):
     )
 
 
+def st_saved_masters(c):
+    return _vals(SavedMaster.objects.filter(user=c.u['a']), 'profile_id')
+
+
 def _lead_ids(c):
     return {c.lead}
 
@@ -371,6 +382,9 @@ MATRIX: list[Case] = [
          roles={'broker': 404, 'moderator': 404, 'staff': 404, 'admin': 404, 'unverified': 403},
          payload={'text': 'Відповідь'}),
     Case('msg-unread-count', 'get', other=200),
+    Case('msg-photo', 'get', kwargs=lambda c: {'pk': c.message_photo}, other=404,
+         roles={'broker': 404, 'moderator': 404, 'staff': 404, 'admin': 404},
+         note='9.14: файл чужого діалогу невідрізнимий від неіснуючого; приватне сховище'),
     Case('msg-block', 'post', kwargs=lambda c: {'pk': c.conv}, other=404, state=st_blocks,
          roles={'broker': 404, 'moderator': 404, 'staff': 404, 'admin': 404}),
     Case('msg-block', 'delete', kwargs=lambda c: {'pk': c.conv}, other=404, state=st_blocks,
@@ -483,6 +497,9 @@ MATRIX: list[Case] = [
     Case('payments-status', 'get', kwargs=lambda c: {'order_id': c.payment_order}, owner_code=200, other=404,
          forbid=lambda c: [c.payment_order], state=st_payments,
          note='4.1a: статус платежа видит только автор (чужой 404); PAYMENTS_ENABLED=true в тестах'),
+    Case('payments-receipt', 'get', kwargs=lambda c: {'order_id': c.payment_order}, owner_code=404, other=404,
+         forbid=lambda c: [c.payment_order], state=st_payments,
+         note='9.14: незавершений платіж - 404 і автору; 200 та чужий 404 - payments.tests_receipt'),
     Case('payments-mine', 'get', other=200, forbid=lambda c: [c.payment_order], state=st_payments,
          note='4.9: список платежей только автора; чужой order_id в ответе постороннему отсутствует; PAYMENTS_ENABLED=true в тестах'),
     Case('report-create', 'post', owner_code=400, other=201,
@@ -491,6 +508,9 @@ MATRIX: list[Case] = [
     Case('report-create', 'post', owner_code=404, other=404, variant='pending',
          payload=lambda c: {'listing': c.listing_pending, 'reason': 'spam', 'comment': ''},
          note='4.13 (B9): скрытое объявление неотличимо от несуществующего'),
+    Case('report-user-create', 'post', owner_code=201, other=404, roles={'unverified': 403},
+         payload=lambda c: {'conversation': c.conv, 'reason': 'spam'},
+         note='9.26: жалоба из диалога только его участником; чужой диалог неотличим от несуществующего'),
     Case('b2b-board', 'get', owner='dealer', other=403,
          roles={'broker': 403, 'moderator': 403, 'staff': 403, 'admin': 200}),
 
@@ -498,6 +518,12 @@ MATRIX: list[Case] = [
     # ---- directory of masters (9.63); `a` is both a master and a client of the master `c`
     Case('service-pro-contact', 'get', kwargs=lambda c: {'pk': c.pro_public}, other=200,
          note='any signed-in user, limited and logged'),
+    Case('service-pro-save', 'post', kwargs=lambda c: {'pk': c.pro_public}, other=201, state=st_saved_masters),
+    Case('service-pro-save', 'delete', kwargs=lambda c: {'pk': c.pro_public}, other=200, state=st_saved_masters),
+    Case('service-saved', 'get', other=200, ids=_ids('saved_master')),
+    Case('service-saved-item', 'delete', kwargs=lambda c: {'pk': c.saved_master}, owner_code=204,
+         state=st_saved_masters),
+    Case('service-saved-status', 'get', query=lambda c: f'?ids={c.pro_public}', other=200),
     Case('service-my-profile', 'get', other=404),
     Case('service-my-profile', 'patch', other=200, state=st_pro, payload={'description': 'Новий опис'},
          note='a stranger creates his own draft'),
@@ -712,6 +738,10 @@ class AuthzMatrixTests(CleanCacheTestCase):
         for lst in (listing, listing_confirmed, listing_deal):
             get_or_create_conversation(c_user, 'local', lst.pk, 'Секретне повідомлення A-C')
         ns.conv = Conversation.objects.get(local_listing=listing).pk
+        ns.message_photo = MessageImage.objects.create(
+            message=Message.objects.get(conversation_id=ns.conv),
+            image=SimpleUploadedFile('m.jpg', image_bytes(), content_type='image/jpeg'),
+            thumbnail=SimpleUploadedFile('t.jpg', image_bytes(), content_type='image/jpeg')).pk
         ns.deal_proposed = propose_deal(listing, a, c_user.pk).pk
         deal2 = propose_deal(listing_confirmed, a, c_user.pk)
         confirm_deal(deal2, c_user)
@@ -721,6 +751,7 @@ class AuthzMatrixTests(CleanCacheTestCase):
 
         master_a, master_c = make_pro(a), make_pro(c_user)
         ns.pro_public = master_c.pk
+        ns.saved_master = SavedMaster.objects.create(user=a, profile=master_c).pk
         ns.pro_photo = ProPhoto.objects.create(
             profile=master_a, image='services/a.jpg', thumbnail='services/a-t.jpg', caption='Було').pk
 

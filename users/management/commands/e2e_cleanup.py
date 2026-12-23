@@ -49,7 +49,9 @@ class Command(BaseCommand):
                 # Payment.user is SET_NULL: without this the rows would survive the users (4.9)
                 (Payment, Q(order_id__startswith=E2E_PAYMENT_PREFIX) | Q(user_id__in=user_ids)),
                 (Deal, e2e_local | Q(buyer_id__in=user_ids) | Q(seller_id__in=user_ids)),
-                (Report, e2e_local),
+                # Report.conversation is RESTRICT (9.26): complaints about a dialog go before the dialog.
+                (Report, e2e_local | Q(reporter_id__in=user_ids) | Q(reported_user_id__in=user_ids)
+                 | Q(conversation__initiator_id__in=user_ids) | Q(conversation__participants__in=user_ids)),
                 (Conversation, Q(initiator_id__in=user_ids) | Q(participants__in=user_ids)),
                 (Listing, Q(seller_id__in=user_ids) | Q(vehicle__vin__startswith=E2E_VIN_PREFIX)),
                 (Shipment, Q(container_no__startswith=E2E_CONTAINER_PREFIX)),

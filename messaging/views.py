@@ -1,20 +1,25 @@
 from django.conf import settings
 from django.db.models import Count, IntegerField, OuterRef, Q, Subquery
 from django.db.models.functions import Coalesce
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
+from rest_framework.authentication import SessionAuthentication
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from core.uploads import ImageUploadError, private_file_response
+from local_listings.submission import prepare_photo
+from users.authentication import CookieJWTAuthentication
 from users.permissions import IsEmailVerified
 
 from .exceptions import ContactsInTextError, MessagingBlocked, RecipientDeleted
-from .models import Conversation, Message
+from .models import Conversation, Message, MessageImage
 from .serializers import (
     BlockStateSerializer,
     ConversationDetailSerializer,
@@ -25,6 +30,7 @@ from .serializers import (
 )
 from .services import (
     ListingUnavailable,
+    ensure_can_send,
     get_or_create_conversation,
     incoming_q,
     mark_as_read,
@@ -33,6 +39,7 @@ from .services import (
     unread_count_for_user,
 )
 from .services import handles_imports as _handles_imports
+from .throttles import MessagePhotoDailyThrottle, MessagePhotoUploadThrottle, MessagePhotoViewThrottle
 
 CONTACTS_WARNING = (
     'Повідомлення містить контактні дані. '
@@ -143,7 +150,7 @@ class ConversationDetailView(APIView):
         # 06-S6: ответы в диалоге - свой лимит messages_reply поверх общих anon/user.
         throttles = super().get_throttles()
         if self.request.method == 'POST':
-            throttles.append(ScopedRateThrottle())
+            throttles += [ScopedRateThrottle(), MessagePhotoUploadThrottle(), MessagePhotoDailyThrottle()]
         return throttles
 
     @extend_schema(
@@ -156,7 +163,7 @@ class ConversationDetailView(APIView):
         if before is not None and not (before.isascii() and before.isdigit() and len(before) <= 18):
             return Response({'before': ['Очікується число.']}, status=status.HTTP_400_BAD_REQUEST)
         size = int(settings.MESSAGES_PAGE_SIZE)
-        msgs = conv.messages.select_related('sender')
+        msgs = conv.messages.select_related('sender').prefetch_related('images')
         if before is not None:
             msgs = msgs.filter(pk__lt=int(before))
         chunk = list(msgs.order_by('-pk')[:size + 1])
@@ -174,11 +181,18 @@ class ConversationDetailView(APIView):
         sr = SendMessageSerializer(data=request.data)
         sr.is_valid(raise_exception=True)
         try:
+            # Slow image processing before the transaction of the service takes its locks.
+            if sr.validated_data['images']:
+                ensure_can_send(request.user, conv, sr.validated_data['text'])
+            photos = [prepare_photo(file, as_jpeg=True) for file in sr.validated_data['images']]
             msg, detected = send_message_to_conversation(
                 sender=request.user,
                 conversation=conv,
                 text=sr.validated_data['text'],
+                photos=photos,
             )
+        except ImageUploadError as e:
+            return Response({'images': [str(e)]}, status=status.HTTP_400_BAD_REQUEST)
         except ContactsInTextError as e:
             return _contacts_error(e)
         except RecipientDeleted as e:
@@ -190,6 +204,32 @@ class ConversationDetailView(APIView):
         if detected:
             resp['warning'] = CONTACTS_WARNING
         return Response(resp, status=status.HTTP_201_CREATED)
+
+
+@extend_schema(
+    parameters=[OpenApiParameter('thumb', OpenApiTypes.BOOL, description='1 - мініатюра')],
+    responses={(200, 'image/*'): OpenApiTypes.BINARY},
+    auth=[{'jwtAuth': []}, {'cookieAuth': []}],
+)
+class MessagePhotoView(APIView):
+    """9.14: the file of a message photo, for those who can read the dialog. Anyone else gets 404."""
+
+    permission_classes = [IsAuthenticated]
+    # JWT first, so a guest gets 401; the Django session is for the thumbnails in the admin.
+    authentication_classes = [CookieJWTAuthentication, SessionAuthentication]
+    throttle_classes = [MessagePhotoViewThrottle]
+
+    def get(self, request, pk):
+        user = request.user
+        images = MessageImage.objects.all()
+        if not (user.is_staff and user.has_perm('messaging.view_message')):
+            images = images.filter(
+                message__conversation__in=Conversation.objects.filter(_access_q(user)).values('pk'))
+        image = get_object_or_404(images, pk=pk)
+        file = image.thumbnail if request.query_params.get('thumb') == '1' else image.image
+        if not file:
+            raise Http404
+        return private_file_response(file)
 
 
 class ConversationBlockView(APIView):

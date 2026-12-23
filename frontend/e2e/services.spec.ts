@@ -2,7 +2,7 @@
  * Directory of masters (task 9.63). The e2e stack runs with SERVICES_ENABLED=true; e2e_seed creates the checked
  * master "[E2E] Майстер" (user seller@e2e.test).
  */
-import { test, expect, storageStatePath } from './fixtures';
+import { test, expect, answerCookieBanner, storageStatePath } from './fixtures';
 import { expectNoRequest } from './helpers/network';
 
 const MASTER = '[E2E] Майстер';
@@ -67,6 +67,55 @@ test.describe('Майстри: заявка', () => {
 
     await client.close();
     await master.close();
+  });
+});
+
+test.describe('Майстри: збережені', () => {
+  const category = '/services/avtoelektryk';
+
+  test('гість натискає «Зберегти», входить і повертається на ту саму сторінку', async ({ browser }) => {
+    const guest = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+    await answerCookieBanner(guest);
+    const page = await guest.newPage();
+    await page.goto(`${category}?sort=new`);
+    const card = page.getByRole('article').filter({ hasText: MASTER });
+    await expectNoRequest(page, r => r.url().includes('/save/'), async () => {
+      await card.getByRole('button', { name: 'Зберегти' }).click();
+      await expect(page).toHaveURL(`/login?next=${encodeURIComponent(`${category}?sort=new`)}`);
+    });
+    await guest.close();
+  });
+
+  test('клієнт зберігає майстра з клавіатури, бачить його в кабінеті та прибирає', async ({ browser }) => {
+    const client = await browser.newContext({ storageState: storageStatePath('buyer') });
+    await answerCookieBanner(client);
+    const page = await client.newPage();
+    await page.setViewportSize({ width: 375, height: 800 });
+    const state = page.waitForResponse(r => r.url().includes('/services/saved/status/'));
+    await page.goto(category);
+    const card = page.getByRole('article').filter({ hasText: MASTER });
+    // A previous run may have left the master saved: the button is pressed only when the state has arrived.
+    const button = card.getByRole('button', { name: /^(Зберегти|Збережено)$/ });
+    await state;
+    if (await button.getAttribute('aria-pressed') === 'true') await button.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'false');
+
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await expect(button).toHaveText('Збережено');
+    await expect(card).toContainText(/Зберегли: \d+/);
+
+    await card.getByRole('link', { name: MASTER }).click();
+    await expect(page.getByRole('button', { name: 'Збережено' })).toHaveAttribute('aria-pressed', 'true');
+
+    await page.goto('/me/masters');
+    const row = page.getByRole('article').filter({ hasText: MASTER });
+    await expect(row.getByRole('button', { name: 'Показати телефон' })).toBeVisible();
+    await expect(row.getByRole('link', { name: 'Залишити заявку' })).toBeVisible();
+    await row.getByRole('button', { name: 'Прибрати' }).click();
+    await expect(row).toHaveCount(0);
+    await client.close();
   });
 });
 

@@ -3,7 +3,8 @@ from decimal import Decimal
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
-from django.db.models import Q
+from django.db.models import Count, OuterRef, Q, Subquery
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from core.uploads import SanitizedImageField, UuidUploadTo
@@ -58,13 +59,22 @@ class ServiceCategory(models.Model):
         return self.name
 
 
+# An account that may be seen and counted: not blocked, not deleted, not waiting for deletion.
+_LIVE_ACCOUNT = Q(user__is_active=True, user__deleted_at__isnull=True, user__deletion_scheduled_at__isnull=True)
+
+
 class ProProfileQuerySet(models.QuerySet):
     def public(self):
         """Published profiles of live accounts: the only ones anybody but the owner and staff may see."""
-        return self.filter(
-            status=ProStatus.PUBLISHED, user__is_active=True, user__deleted_at__isnull=True,
-            user__deletion_scheduled_at__isnull=True,
+        return self.filter(_LIVE_ACCOUNT, status=ProStatus.PUBLISHED)
+
+    def with_saves_count(self):
+        """`saves_count`: live accounts that saved the master. A subquery, so that other joins do not multiply it."""
+        saves = (
+            SavedMaster.objects.filter(_LIVE_ACCOUNT, profile=OuterRef('pk'))
+            .order_by().values('profile').annotate(total=Count('pk')).values('total')
         )
+        return self.annotate(saves_count=Coalesce(Subquery(saves), 0))
 
 
 class ProProfile(models.Model):
@@ -120,6 +130,24 @@ class ProProfile(models.Model):
 
     def __str__(self):
         return self.display_name or f'Профіль #{self.pk}'
+
+
+class SavedMaster(models.Model):
+    """A master the user keeps in «Мої майстри». Others see only how many users did it."""
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='saved_masters', verbose_name='Користувач',
+    )
+    profile = models.ForeignKey(ProProfile, on_delete=models.CASCADE, related_name='saves', verbose_name='Майстер')
+    created_at = models.DateTimeField('Збережено', auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Збережений майстер'
+        verbose_name_plural = 'Збережені майстри'
+        ordering = ['-created_at', '-pk']
+        constraints = [models.UniqueConstraint(fields=['user', 'profile'], name='uniq_saved_master')]
+
+    def __str__(self):
+        return f'#{self.user_id} → майстер #{self.profile_id}'
 
 
 class ProService(models.Model):

@@ -5,6 +5,7 @@ from decimal import Decimal, InvalidOperation
 from django.conf import settings
 from django.db import transaction
 from django.http import Http404
+from django.shortcuts import get_object_or_404
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_exempt
 from drf_spectacular.utils import OpenApiResponse, extend_schema
@@ -19,7 +20,7 @@ from core.c2c import payments_enabled
 from .liqpay_client import LiqPayNotConfigured, LiqPaySignatureError
 from .models import Payment
 from .providers import get_payment_provider, unavailable_response
-from .serializers import LiqPayCheckoutSerializer, PaymentHistorySerializer
+from .serializers import LiqPayCheckoutSerializer, PaymentHistorySerializer, PaymentReceiptSerializer
 from .services import apply_payment_effect, build_liqpay_urls, legacy_price_for, revert_payment_effect
 
 logger = logging.getLogger(__name__)
@@ -279,6 +280,19 @@ class PaymentStatusView(APIView):
         })
 
 
+def _own_history(user):
+    # only(): liqpay_raw and the other LiqPay columns are never loaded; select_related: no N+1 per row
+    return (
+        Payment.objects.filter(user=user)
+        .select_related('tariff', 'local_listing')
+        .only(
+            'order_id', 'created_at', 'applied_at', 'purpose', 'description', 'amount', 'currency', 'status',
+            'user_id', 'tariff__name', 'local_listing__make', 'local_listing__model', 'local_listing__year',
+            'local_listing__status',
+        )
+    )
+
+
 @extend_schema(
     tags=['payments'],
     summary='Історія власних платежів',
@@ -294,17 +308,20 @@ class PaymentHistoryView(APIView):
     def get(self, request):
         if not payments_enabled():
             raise Http404
-        # only(): liqpay_raw and the other LiqPay columns are never loaded; select_related: no N+1 per row
-        queryset = (
-            Payment.objects.filter(user=request.user)
-            .select_related('tariff', 'local_listing')
-            .only(
-                'order_id', 'created_at', 'purpose', 'description', 'amount', 'currency', 'status', 'user_id',
-                'tariff__name', 'local_listing__make', 'local_listing__model', 'local_listing__year',
-                'local_listing__status',
-            )
-            .order_by('-created_at', '-pk')
-        )
+        queryset = _own_history(request.user).order_by('-created_at', '-pk')
         paginator = PageNumberPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
         return paginator.get_paginated_response(PaymentHistorySerializer(page, many=True).data)
+
+
+class PaymentReceiptView(APIView):
+    """9.14: confirmation of one's own completed payment; anything else is 404."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(responses=PaymentReceiptSerializer)
+    def get(self, request, order_id):
+        if not payments_enabled():
+            raise Http404
+        payment = get_object_or_404(_own_history(request.user), order_id=order_id, status=Payment.Status.COMPLETED)
+        return Response(PaymentReceiptSerializer(payment).data)

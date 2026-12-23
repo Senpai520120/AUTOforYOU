@@ -14,7 +14,8 @@ import type { CatalogItem, SavedSearch } from '@/lib/types';
 import { useMakes } from '@/components/local/MakeModelSelect';
 import { Search } from 'lucide-react';
 import { formatDate } from '@/lib/format';
-import { IMPORT_FUEL_LABELS } from '@/lib/labels';
+import { volumeOfCc } from '@/lib/engine-volume';
+import { IMPORT_ORIGIN_FROM, type ImportOrigin, IMPORT_FUEL_LABELS, taxiLabel } from '@/lib/labels';
 import { useSiteConfig } from '@/lib/use-site-config';
 
 const KINDS = {
@@ -48,8 +49,16 @@ function filtersLabel({ kind, filters }: SavedSearch, makes: CatalogItem[]) {
   }
   if (filters.fuel_type) parts.push(kind === 'lot' ? IMPORT_FUEL_LABELS[filters.fuel_type] : filters.fuel_type);
   if (filters.engine_cc_min || filters.engine_cc_max) {
-    parts.push(`${filters.engine_cc_min ?? ''}–${filters.engine_cc_max ?? ''} см³`);
+    parts.push(`${volumeOfCc(filters.engine_cc_min).text}–${volumeOfCc(filters.engine_cc_max).text} л`);
   }
+  const origin = filters.import_origin || (filters.imported_from_usa === 'true' ? 'usa' : '');
+  if (origin) parts.push(IMPORT_ORIGIN_FROM[origin as ImportOrigin].replace(/^З/, 'пригнано з'));
+  if (filters.doors) parts.push(`дверей: ${filters.doors}`);
+  if (filters.engine_power_min || filters.engine_power_max) {
+    parts.push(`${filters.engine_power_min ?? ''}–${filters.engine_power_max ?? ''} к.с.`);
+  }
+  if (filters.was_taxi) parts.push(taxiLabel(filters.was_taxi === 'true').toLowerCase());
+  if (filters.exchange) parts.push(filters.exchange === 'true' ? 'з обміном' : 'без обміну');
   if (filters.seller_type) parts.push(SELLER_LABELS[filters.seller_type]);
   if (filters.with_photos) parts.push('з фото');
   if (filters.source_auction) parts.push(filters.source_auction.toUpperCase());

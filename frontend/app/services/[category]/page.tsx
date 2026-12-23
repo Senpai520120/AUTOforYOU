@@ -4,6 +4,8 @@ import { notFound } from 'next/navigation';
 import { FIELD_CLASS, FIELD_LABEL_CLASS } from '@/components/local/field-classes';
 import JsonLd from '@/components/seo/JsonLd';
 import ProCard from '@/components/services/ProCard';
+import SaveMasterButton from '@/components/services/SaveMasterButton';
+import SavedMastersProvider from '@/components/services/SavedMastersProvider';
 import { Button } from '@/components/shadcn/button';
 import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import EmptyState from '@/components/ui/EmptyState';
@@ -101,9 +103,13 @@ export default async function ServiceCategoryPage({ params, searchParams }: Prop
       {data === null ? <ErrorState error={null} /> : data.results.length === 0 ? (
         <EmptyState title="Майстрів за цими умовами поки немає" action={{ label: 'Усі послуги', href: '/services' }} />
       ) : (
-        <ul className="space-y-3">
-          {data.results.map(pro => <li key={pro.id}><ProCard pro={pro} /></li>)}
-        </ul>
+        <SavedMastersProvider ids={data.results.map(pro => pro.id)}>
+          <ul className="space-y-3">
+            {data.results.map(pro => (
+              <li key={pro.id}><ProCard pro={pro} actions={<SaveMasterButton proId={pro.id} />} /></li>
+            ))}
+          </ul>
+        </SavedMastersProvider>
       )}
       {data && (data.previous || data.next) && (
         <nav aria-label="Сторінки" className="mt-6 flex justify-between text-sm">
