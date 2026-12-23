@@ -13,7 +13,8 @@ import { Input } from '@/components/shadcn/input';
 import { Card } from '@/components/shadcn/card';
 import { ICON_STROKE } from '@/lib/utils';
 import { FIELD_CLASS, FIELD_LABEL_CLASS } from './field-classes';
-import { BODY_LABELS, COLOR_LABELS, DRIVE_LABELS, FUEL_LABELS, TRANSMISSION_LABELS, optionsOf } from '@/lib/labels';
+import { volumeBound, volumeOfCc } from '@/lib/engine-volume';
+import { DOOR_COUNTS, DOORS_LABEL, IMPORT_ORIGIN_FROM, BODY_LABELS, COLOR_LABELS, DRIVE_LABELS, FUEL_LABELS, TRANSMISSION_LABELS, optionsOf } from '@/lib/labels';
 
 const CURRENCIES = ['UAH', 'USD', 'EUR'] as const;
 
@@ -26,13 +27,19 @@ const SELECT_FILTERS = [
   { key: 'color', label: 'Колір', options: optionsOf(COLOR_LABELS) },
   { key: 'customs_cleared', label: 'Розмитнення', options: [{ value: 'true', label: 'Розмитнені' }, { value: 'false', label: 'Не розмитнені' }] },
   { key: 'accident', label: 'ДТП', options: [{ value: 'false', label: 'Без ДТП' }, { value: 'true', label: 'Після ДТП' }] },
-  { key: 'imported_from_usa', label: 'Пригнано зі США', options: [{ value: 'true', label: 'Лише такі' }] },
+  { key: 'import_origin', label: 'Звідки пригнано', options: optionsOf(IMPORT_ORIGIN_FROM) },
+  { key: 'doors', label: DOORS_LABEL, options: DOOR_COUNTS.map((n) => ({ value: String(n), label: String(n) })) },
+  { key: 'was_taxi', label: 'Таксі', options: [{ value: 'false', label: 'Не був у таксі' }] },
+  { key: 'exchange', label: 'Обмін', options: [{ value: 'true', label: 'Можливий обмін' }] },
   { key: 'seller_type', label: 'Продавець', options: [{ value: 'private', label: 'Приватна особа' }, { value: 'dealer', label: 'Перевірений дилер' }] },
   { key: 'with_photos', label: 'Фото', options: [{ value: 'true', label: 'Лише з фото' }] },
 ] as const;
 
 function selectsFromUrl(sp: { get: (key: string) => string | null }): Record<string, string> {
-  return Object.fromEntries(SELECT_FILTERS.map(({ key }) => [key, sp.get(key) ?? '']));
+  const selects = Object.fromEntries(SELECT_FILTERS.map(({ key }) => [key, sp.get(key) ?? '']));
+  // links and saved searches made before 9.65
+  if (!selects.import_origin && sp.get('imported_from_usa') === 'true') selects.import_origin = 'usa';
+  return selects;
 }
 
 /** ISO date (2026-12-12) → 12.12.2026 without a Date object, so the time zone cannot shift the day. */
@@ -90,14 +97,16 @@ export default function LocalListingFilters({ ratesDate = null }: { ratesDate?: 
   const [city, setCity] = useState(sp.get('city') ?? '');
   const [mileageMax, setMileageMax] = useState(sp.get('mileage_max') ?? '');
   const [search, setSearch] = useState(sp.get('search') ?? '');
-  const [engineMin, setEngineMin] = useState(sp.get('engine_cc_min') ?? '');
-  const [engineMax, setEngineMax] = useState(sp.get('engine_cc_max') ?? '');
+  const [engineMin, setEngineMin] = useState(() => volumeOfCc(sp.get('engine_cc_min')));
+  const [engineMax, setEngineMax] = useState(() => volumeOfCc(sp.get('engine_cc_max')));
+  const [powerMin, setPowerMin] = useState(sp.get('engine_power_min') ?? '');
+  const [powerMax, setPowerMax] = useState(sp.get('engine_power_max') ?? '');
   const [priceCurrency, setPriceCurrency] = useState(sp.get('price_currency') ?? 'UAH');
   const [selects, setSelects] = useState(() => selectsFromUrl(sp));
-  const extraCount = [fuel, transmission, bodyType, city, mileageMax, engineMin, engineMax, ...Object.values(selects)].filter(Boolean).length;
+  const extraCount = [fuel, transmission, bodyType, city, mileageMax, engineMin.text, engineMax.text, powerMin, powerMax, ...Object.values(selects)].filter(Boolean).length;
   const moreId = `${baseId}-more`;
   const [moreOpen, setMoreOpen] = useState(
-    ['fuel_type', 'transmission', 'body_type', 'city', 'mileage_max', 'engine_cc_min', 'engine_cc_max', ...SELECT_FILTERS.map((s) => s.key)]
+    ['fuel_type', 'transmission', 'body_type', 'city', 'mileage_max', 'engine_cc_min', 'engine_cc_max', 'engine_power_min', 'engine_power_max', 'imported_from_usa', ...SELECT_FILTERS.map((s) => s.key)]
       .some((k) => sp.get(k)),
   );
 
@@ -109,7 +118,8 @@ export default function LocalListingFilters({ ratesDate = null }: { ratesDate?: 
     setSyncedKey(spKey);
     setCar(makeModelFromUrl(sp));
     setPickedMakes(pickedMakesFromUrl(sp));
-    setEngineMin(sp.get('engine_cc_min') ?? ''); setEngineMax(sp.get('engine_cc_max') ?? '');
+    setEngineMin(volumeOfCc(sp.get('engine_cc_min'))); setEngineMax(volumeOfCc(sp.get('engine_cc_max')));
+    setPowerMin(sp.get('engine_power_min') ?? ''); setPowerMax(sp.get('engine_power_max') ?? '');
     setYearMin(sp.get('year_min') ?? ''); setYearMax(sp.get('year_max') ?? '');
     setPriceMin(sp.get('price_min') ?? ''); setPriceMax(sp.get('price_max') ?? '');
     setPriceCurrency(sp.get('price_currency') ?? 'UAH');
@@ -178,8 +188,12 @@ export default function LocalListingFilters({ ratesDate = null }: { ratesDate?: 
     if (region) p.set('region', region);
     if (city) p.set('city', city);
     if (mileageMax) p.set('mileage_max', mileageMax);
-    if (engineMin) p.set('engine_cc_min', engineMin);
-    if (engineMax) p.set('engine_cc_max', engineMax);
+    // what is not a number goes as typed: the catalog then says that the filter is wrong
+    for (const [key, { text, cc }] of [['engine_cc_min', engineMin], ['engine_cc_max', engineMax]] as const) {
+      if (text.trim()) p.set(key, Number.isNaN(cc) ? text : String(cc));
+    }
+    if (powerMin) p.set('engine_power_min', powerMin);
+    if (powerMax) p.set('engine_power_max', powerMax);
     if (search) p.set('search', search);
     for (const [key, value] of Object.entries(selects)) if (value) p.set(key, value);
     // Sorting lives next to the results (LocalSortSelect); keep the current one.
@@ -194,7 +208,7 @@ export default function LocalListingFilters({ ratesDate = null }: { ratesDate?: 
     setPriceMin(''); setPriceMax(''); setPriceCurrency('UAH'); setFuel(''); setTransmission('');
     setBodyType(''); setRegion(''); setCity(''); setMileageMax('');
     setSearch('');
-    setPickedMakes([]); setEngineMin(''); setEngineMax('');
+    setPickedMakes([]); setEngineMin(volumeOfCc(null)); setEngineMax(volumeOfCc(null)); setPowerMin(''); setPowerMax('');
     setSelects(selectsFromUrl(new URLSearchParams()));
     setOpen(false);
     router.push('/ua');
@@ -362,12 +376,20 @@ export default function LocalListingFilters({ ratesDate = null }: { ratesDate?: 
           <Input id={fid('f13')} type="number" placeholder="200000" value={mileageMax} onChange={e => setMileageMax(e.target.value)} />
         </div>
         <div>
-          <label htmlFor={fid('engine-min')} className={labelCls}>Двигун від, см³</label>
-          <Input id={fid('engine-min')} type="number" min={0} placeholder="1600" value={engineMin} onChange={e => setEngineMin(e.target.value)} />
+          <label htmlFor={fid('engine-min')} className={labelCls}>Двигун від, л</label>
+          <Input id={fid('engine-min')} inputMode="decimal" placeholder="1,6" value={engineMin.text} onChange={e => setEngineMin(volumeBound(e.target.value, 'min'))} />
         </div>
         <div>
-          <label htmlFor={fid('engine-max')} className={labelCls}>Двигун до, см³</label>
-          <Input id={fid('engine-max')} type="number" min={0} placeholder="3000" value={engineMax} onChange={e => setEngineMax(e.target.value)} />
+          <label htmlFor={fid('engine-max')} className={labelCls}>Двигун до, л</label>
+          <Input id={fid('engine-max')} inputMode="decimal" placeholder="3,0" value={engineMax.text} onChange={e => setEngineMax(volumeBound(e.target.value, 'max'))} />
+        </div>
+        <div>
+          <label htmlFor={fid('power-min')} className={labelCls}>Потужність від, к.с.</label>
+          <Input id={fid('power-min')} type="number" min={0} placeholder="100" value={powerMin} onChange={e => setPowerMin(e.target.value)} />
+        </div>
+        <div>
+          <label htmlFor={fid('power-max')} className={labelCls}>Потужність до, к.с.</label>
+          <Input id={fid('power-max')} type="number" min={0} placeholder="200" value={powerMax} onChange={e => setPowerMax(e.target.value)} />
         </div>
         {SELECT_FILTERS.map(({ key, label, options }) => (
           <div key={key}>

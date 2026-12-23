@@ -1,13 +1,16 @@
+from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.urls import reverse
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from core.uploads import allowed_formats, max_bytes_from_setting
 from site_settings.models import SiteSettings
 from users.display import public_display_name
 
 from .models import ContactBlock, Conversation, Message
 from .safety import WARNING_KINDS, message_warnings, parse_phrases
-from .services import hidden_reads_since, private_counterpart_id
+from .services import PHOTO_PREVIEW, hidden_reads_since, private_counterpart_id
 
 User = get_user_model()
 
@@ -24,13 +27,26 @@ class ParticipantSerializer(serializers.ModelSerializer):
         return public_display_name(obj)
 
 
+class MessagePhotoSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    url = serializers.CharField()
+    thumbnail_url = serializers.CharField()
+
+
+class PhotoLimitsSerializer(serializers.Serializer):
+    max_count = serializers.IntegerField()
+    max_size_mb = serializers.FloatField()
+    allowed_types = serializers.ListField(child=serializers.CharField())
+
+
 class MessageSerializer(serializers.ModelSerializer):
+    images = serializers.SerializerMethodField()
     sender_name = serializers.SerializerMethodField()
     warnings = serializers.SerializerMethodField()
 
     class Meta:
         model = Message
-        fields = ['id', 'sender', 'sender_name', 'text', 'created_at', 'read_at', 'warnings']
+        fields = ['id', 'sender', 'sender_name', 'text', 'images', 'created_at', 'read_at', 'warnings']
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
@@ -40,6 +56,11 @@ class MessageSerializer(serializers.ModelSerializer):
                 and instance.read_at >= since:
             data['read_at'] = None
         return data
+
+    @extend_schema_field(MessagePhotoSerializer(many=True))
+    def get_images(self, obj):
+        urls = ((image.pk, reverse('msg-photo', args=[image.pk])) for image in obj.images.all())
+        return [{'id': pk, 'url': url, 'thumbnail_url': f'{url}?thumb=1'} for pk, url in urls]
 
     def get_sender_name(self, obj):
         return public_display_name(obj.sender)
@@ -103,7 +124,9 @@ class ConversationListSerializer(ConversationSubjectMixin, serializers.ModelSeri
     @extend_schema_field(serializers.CharField())
     def get_last_message_text(self, obj):
         text = getattr(obj, 'last_text', None)
-        return (text or '')[:100]
+        if text is None:  # no messages yet
+            return ''
+        return text[:100] or PHOTO_PREVIEW
 
     @extend_schema_field(serializers.IntegerField())
     def get_unread_count(self, obj):
@@ -122,13 +145,23 @@ class ConversationDetailSerializer(ConversationSubjectMixin, serializers.ModelSe
     messages = serializers.SerializerMethodField()
     has_earlier = serializers.SerializerMethodField()
     block = serializers.SerializerMethodField()
+    photo_limits = serializers.SerializerMethodField()
 
     class Meta:
         model = Conversation
         fields = [
             'id', 'subject_title', 'subject_url', 'participants', 'messages', 'has_earlier',
-            'created_at', 'last_message_at', 'block',
+            'created_at', 'last_message_at', 'block', 'photo_limits',
         ]
+
+    @extend_schema_field(PhotoLimitsSerializer)
+    def get_photo_limits(self, obj):
+        return {
+            'max_count': settings.MESSAGE_MAX_PHOTOS,
+            'max_size_mb': round(max_bytes_from_setting('LOCAL_LISTING_PHOTO_MAX_SIZE_MB') / (1024 * 1024), 2),
+            'max_total_mb': settings.MESSAGE_PHOTOS_MAX_TOTAL_MB,
+            'allowed_types': [f'image/{fmt.lower()}' for fmt in allowed_formats()],
+        }
 
     @extend_schema_field(BlockStateSerializer)
     def get_block(self, obj):
@@ -167,4 +200,20 @@ class StartConversationSerializer(serializers.Serializer):
 
 
 class SendMessageSerializer(serializers.Serializer):
-    text = serializers.CharField(min_length=1, max_length=2000, trim_whitespace=True)
+    """JSON with a text, or multipart with photos and an optional text."""
+
+    text = serializers.CharField(required=False, allow_blank=True, default='', max_length=2000, trim_whitespace=True)
+    images = serializers.ListField(child=serializers.FileField(), required=False, default=list)
+
+    def validate_images(self, images):
+        if len(images) > settings.MESSAGE_MAX_PHOTOS:
+            raise serializers.ValidationError(f'Не більше {settings.MESSAGE_MAX_PHOTOS} фото в одному повідомленні.')
+        if sum(image.size for image in images) > settings.MESSAGE_PHOTOS_MAX_TOTAL_MB * 1024 * 1024:
+            raise serializers.ValidationError(
+                f'Фото разом завеликі: максимум {settings.MESSAGE_PHOTOS_MAX_TOTAL_MB} МБ в одному повідомленні.')
+        return images
+
+    def validate(self, data):
+        if not data['text'] and not data['images']:
+            raise serializers.ValidationError({'text': ['Напишіть повідомлення або додайте фото.']})
+        return data

@@ -57,20 +57,20 @@ class TestSubmission(APITestCase):
 
     def test_vin_is_normalised_and_the_badge_accepted(self):
         with patch('socket.socket.connect') as connect, patch('httpx.get') as get:
-            resp = self.post(imported_from_usa=True, vin=f' {VIN.lower()} ', auction_history_url=LINK)
+            resp = self.post(import_origin='usa', vin=f' {VIN.lower()} ', auction_history_url=LINK)
             self.assertEqual(resp.status_code, 201, resp.content)
             self.client.get(f'{URL}{resp.json()["id"]}/')
         connect.assert_not_called()
         get.assert_not_called()
         listing = LocalListing.objects.get()
-        self.assertEqual((listing.vin, listing.imported_from_usa, listing.auction_history_url), (VIN, True, LINK))
+        self.assertEqual((listing.vin, listing.import_origin, listing.auction_history_url), (VIN, 'usa', LINK))
 
     def test_badge_needs_a_vin_and_without_the_tick_there_is_none(self):
-        resp = self.post(imported_from_usa=True)
+        resp = self.post(import_origin='usa')
         self.assertEqual(resp.status_code, 400)
         self.assertEqual(resp.json()['vin'], ['Для позначки «Пригнано зі США» вкажіть VIN'])
         self.assertEqual(self.post().status_code, 201)
-        self.assertFalse(LocalListing.objects.get().imported_from_usa)
+        self.assertEqual(LocalListing.objects.get().import_origin, '')
 
     def test_bad_vin(self):
         for vin in (VIN[:-1], VIN + '1', 'I' + VIN[1:], VIN[:8] + ' ' + VIN[9:]):
@@ -83,9 +83,27 @@ class TestSubmission(APITestCase):
         make_local_listing(make_user(), vin=VIN)
         taken, free = self.post(vin=VIN), self.post(vin='1HGCM82633A004353')
         self.assertEqual((taken.status_code, free.status_code), (201, 201))
+        self.assertEqual(self.without(taken.json(), 'id', 'vin', 'created_at', 'updated_at'),
+                         self.without(free.json(), 'id', 'vin', 'created_at', 'updated_at'))
         self.assertEqual(LocalListing.objects.get(pk=taken.json()['id']).status, LocalListing.Status.PENDING)
+
+    def test_patch_never_tells_a_used_vin_from_a_free_one(self):
+        statuses = (LocalListing.Status.ACTIVE, LocalListing.Status.PENDING, LocalListing.Status.BLOCKED)
         listing = make_local_listing(self.user, status=LocalListing.Status.PENDING)
-        self.assertEqual(self.client.patch(f'{URL}{listing.pk}/', {'vin': VIN}, format='json').status_code, 200)
+        answers = []
+        for number in range(20):
+            vin = f'1HGCM82633A0100{number:02d}'
+            if number % 2:
+                make_local_listing(make_user(), vin=vin, status=statuses[number // 2 % 3])
+            cache.clear()
+            resp = self.client.patch(f'{URL}{listing.pk}/', {'vin': vin}, format='json')
+            answers.append((resp.status_code, self.without(resp.json(), 'vin')))
+        self.assertEqual(answers[0][0], 200)
+        self.assertEqual(answers, [answers[0]] * 20)
+
+    @staticmethod
+    def without(data, *keys):
+        return {key: value for key, value in data.items() if key not in keys}
 
     def test_hidden_listing_with_a_taken_vin_returns_through_the_moderator(self):
         hidden = make_local_listing(self.user, status=LocalListing.Status.HIDDEN, vin=VIN, moderated_at=timezone.now())
@@ -118,7 +136,7 @@ class TestSubmission(APITestCase):
         self.assertEqual(self.post(auction_history_url=LINK).status_code, 201)
 
     def test_clearing_the_vin_of_a_badged_listing_is_refused_new_link_goes_to_moderation(self):
-        listing = make_local_listing(self.user, vin=VIN, imported_from_usa=True)
+        listing = make_local_listing(self.user, vin=VIN, import_origin='usa')
         url = f'{URL}{listing.pk}/'
         self.assertEqual(self.client.patch(url, {'vin': ''}, format='json').status_code, 400)
         self.assertEqual(self.client.patch(url, {'auction_history_url': LINK}, format='json').status_code, 200)
@@ -133,7 +151,7 @@ class TestSubmission(APITestCase):
 
 class TestPublicOutput(APITestCase):
     def setUp(self):
-        self.listing = make_local_listing(make_user(), vin=VIN, imported_from_usa=True)
+        self.listing = make_local_listing(make_user(), vin=VIN, import_origin='usa', show_vin=True)
         make_local_listing(make_user())
         self.url = f'{URL}{self.listing.pk}/'
 

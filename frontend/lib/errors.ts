@@ -40,3 +40,9 @@ export function getErrorMessage(err: unknown): string {
   if (status >= 500) return 'Сервіс тимчасово недоступний';
   return firstDataMessage(err.data) ?? 'Не вдалося виконати запит';
 }
+
+/** A 429 of the messenger: the limit of a new account says when to write again, any other one is generic. */
+export function tooManyMessagesText(data: unknown): string {
+  const limit = data as { code?: string; detail?: string } | null;
+  return limit?.code === 'new_account_limit' && limit.detail ? limit.detail : 'Забагато повідомлень, зачекайте';
+}

@@ -1,11 +1,12 @@
-"""A deleted photo row leaves no downloaded file behind in /media/."""
+"""A deleted photo row leaves no downloaded file behind in /media/; a new make gets its Cyrillic spellings."""
 import logging
 
 from django.db import transaction
-from django.db.models.signals import post_delete
+from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 
-from .models import VehicleImage
+from .catalog import add_standard_aliases
+from .models import VehicleImage, VehicleMake, VehicleMakeAlias
 
 logger = logging.getLogger(__name__)
 
@@ -24,3 +25,10 @@ def delete_photo_file(sender, instance, **kwargs) -> None:
     if instance.image:
         storage, name = instance.image.storage, instance.image.name
         transaction.on_commit(lambda: _delete_file(storage, name))
+
+
+@receiver(post_save, sender=VehicleMake)
+def add_make_spellings(sender, instance, created, raw, **kwargs) -> None:
+    # only on creation, so a spelling the admin removed does not come back
+    if created and not raw:
+        add_standard_aliases(instance, VehicleMake, VehicleMakeAlias)

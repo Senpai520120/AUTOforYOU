@@ -3,6 +3,16 @@ from django.db import models
 from django.db.models import Q, UniqueConstraint
 
 
+def against_q(user) -> Q:
+    """Complaints in which `user` is the one complained about: themselves, their ad or their review."""
+    return Q(reported_user=user) | Q(listing__owner=user) | Q(pro_review__request__author=user)
+
+
+def involving_q(user) -> Q:
+    """Complaints `user` has a side in, so they may neither see nor be told of them as a moderator."""
+    return against_q(user) | Q(reporter=user)
+
+
 class Report(models.Model):
     class Reason(models.TextChoices):
         SPAM = 'spam', 'Спам або реклама'
@@ -10,12 +20,18 @@ class Report(models.Model):
         INAPPROPRIATE = 'inappropriate', 'Неприпустимий контент'
         FRAUD = 'fraud', 'Шахрайство'
         DUPLICATE = 'duplicate', 'Дублікат оголошення'
+        INSULT = 'insult', 'Образи'
         OTHER = 'other', 'Інше'
 
     class Status(models.TextChoices):
         NEW = 'new', 'Нова'
         REVIEWED = 'reviewed', 'Розглянута'
         DISMISSED = 'dismissed', 'Відхилена'
+
+    class Decision(models.TextChoices):
+        REJECTED = 'rejected', 'Скаргу відхилено'
+        WARNING = 'warning', 'Попередження'
+        BLOCKED = 'blocked', 'Акаунт заблоковано'
 
     reporter = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -44,10 +60,24 @@ class Report(models.Model):
         related_name='reports',
         verbose_name='Відгук про майстра',
     )
+    # 9.26: the dialog a complaint about a person was made from. A moderator reads it only through the complaint.
+    conversation = models.ForeignKey(
+        'messaging.Conversation',
+        on_delete=models.RESTRICT,  # evidence too
+        null=True, blank=True,
+        related_name='reports',
+        verbose_name='Діалог',
+    )
+    # The dialog as it was when it was attached: what was written later is not evidence a moderator may read.
+    dialogue_last_message_id = models.PositiveBigIntegerField(null=True, blank=True, editable=False)
     reason = models.CharField(max_length=20, choices=Reason.choices, verbose_name='Причина')
     comment = models.TextField(blank=True, verbose_name='Коментар')
     status = models.CharField(
         max_length=20, choices=Status.choices, default=Status.NEW, verbose_name='Статус'
+    )
+    decision = models.CharField(
+        max_length=20, choices=Decision.choices, blank=True, default='', db_default='',
+        verbose_name='Рішення модератора'
     )
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -81,6 +111,15 @@ class Report(models.Model):
         else:
             target = f'користувач {self.reported_user_id}'
         return f'Скарга від {self.reporter.email} на {target} [{self.status}]'
+
+    def party_ids(self) -> set[int]:
+        """Accounts with a side in the complaint."""
+        ids = {self.reporter_id, self.reported_user_id}
+        if self.listing_id:
+            ids.add(self.listing.owner_id)
+        if self.pro_review_id:
+            ids.add(self.pro_review.request.author_id)
+        return ids - {None}
 
     def clean(self):
         from django.core.exceptions import ValidationError

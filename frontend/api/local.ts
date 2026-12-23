@@ -25,10 +25,10 @@ function buildQuery(filters: LocalListingFilters): string {
   return s ? `?${s}` : '';
 }
 
-const mySection = (section: 'current' | 'archive', page: number) =>
-  apiGet<PaginatedResponse<LocalListing>>(
-    `/api/v1/local/my-listings/?section=${section}${page > 1 ? `&page=${page}` : ''}`,
-  );
+/** 9.14: tabs of «Мої оголошення»; the server filters and counts. */
+export const MY_LISTING_SECTIONS = ['current', 'active', 'pending', 'rejected', 'draft', 'hidden', 'archive'] as const;
+export type MyListingSection = (typeof MY_LISTING_SECTIONS)[number];
+export type MyListingsPage = PaginatedResponse<LocalListing> & { counts?: Record<MyListingSection, number> };
 
 export const localApi = {
   list: (filters: LocalListingFilters = {}) =>
@@ -103,10 +103,10 @@ export const localApi = {
     apiGet<LocalConfig>('/api/v1/local/config/'),
 
   /** 9.12: the cabinet list without the archive; the server filters both. */
-  myListings: (page = 1) => mySection('current', page),
-
-  /** Sold, expired and removed by the owner. */
-  myArchivedListings: (page = 1) => mySection('archive', page),
+  myListings: (section: MyListingSection, page = 1) =>
+    apiGet<MyListingsPage>(
+      `/api/v1/local/my-listings/?section=${section}${page > 1 ? `&page=${page}` : ''}`,
+    ),
 
   uploadImages: (listingId: number, files: File[]) => {
     const fd = new FormData();

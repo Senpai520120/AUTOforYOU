@@ -33,11 +33,20 @@ from payments.models import Payment
 from pricing.models import Calculation
 from reports.models import Report
 from saved_searches.models import LotAlert, SavedSearch
+from services.models import SavedMaster
 from shipments.models import Shipment
 from site_settings.models import SiteSettings
 from telegram_bot.models import TelegramLinkToken
 from tests.base import CleanCacheTestCase
-from tests.factories import TEST_PASSWORD, make_listing, make_local_listing, make_staff, make_user, make_vehicle
+from tests.factories import (
+    TEST_PASSWORD,
+    make_listing,
+    make_local_listing,
+    make_pro,
+    make_staff,
+    make_user,
+    make_vehicle,
+)
 from tests.test_uploads import image_bytes
 
 from .display import DELETED_NAME, public_display_name
@@ -249,6 +258,7 @@ CLEARED_ON_DELETION = {
     'shipments.Shipment.watchers', 'telegram_bot.TelegramLinkToken.user', 'users.ConsentRecord.user',
     'users.DealerApplication.user', 'users.OidcIdentity.user', 'users.TrustedShop.owner',
     'users.EmailChangeRequest.user', 'users.EmailChangeUndo.user', 'users.UserSession.user',
+    'services.SavedMaster.user',
 }
 # Links that stay on purpose, with the reason. The account row they lead to holds no personal data any more.
 _OTHER_SIDE = 'the other side keeps its history and sees DELETED_NAME'
@@ -319,6 +329,7 @@ class AnonymizeTests(AccountTestCase):
         LotAlert.objects.create(
             user=self.user, listing=make_listing(make_vehicle(), self.other), batch=uuid.uuid4())
         Favorite.objects.create(user=self.user, local_listing=make_local_listing(self.other))
+        SavedMaster.objects.create(user=self.user, profile=make_pro(self.other))
         ContactBlock.objects.create(blocker=self.user, blocked=self.other)
         ContactBlock.objects.create(blocker=self.other, blocked=self.user)
         Notification.objects.create(user=self.user, type='new_message', title='Привіт')

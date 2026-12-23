@@ -8,8 +8,10 @@ import { useAuth } from '@/lib/auth-context';
  *
  * Until the profile has loaded we do not know who clicked, so the click waits for it. Without this a signed-in
  * user who clicks early is taken for a guest and sent to the login page.
+ *
+ * `returnHere`: the guest comes back to the current page, query included, after signing in.
  */
-export function useSignedInAction() {
+export function useSignedInAction({ returnHere = false } = {}) {
   const { user, loading } = useAuth();
   const router = useRouter();
   const waiting = useRef<(() => void) | null>(null);
@@ -17,8 +19,11 @@ export function useSignedInAction() {
   const run = useCallback((action: () => void) => {
     if (loading) waiting.current = action;
     else if (user) action();
-    else router.push('/login');
-  }, [user, loading, router]);
+    else if (returnHere) {
+      const here = `${window.location.pathname}${window.location.search}`;
+      router.push(`/login?next=${encodeURIComponent(here)}`);
+    } else router.push('/login');
+  }, [user, loading, router, returnHere]);
 
   useEffect(() => {
     if (loading || !waiting.current) return;

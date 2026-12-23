@@ -1,7 +1,11 @@
 /**
  * E2E: сторінки кабінету на даних e2e_seed (23-P5).
  */
+import type { APIRequestContext, Page } from '@playwright/test';
 import { test, expect, storageStatePath } from './fixtures';
+import { cabinetGroupOrder, type CabinetGroupId } from '../lib/cabinet';
+import { sectionFlags } from '../lib/sections';
+import type { User } from '../lib/types';
 
 test.describe('Кабінет seller', () => {
   test.use({ storageState: storageStatePath('seller') });
@@ -88,4 +92,112 @@ test.describe('Кабінет buyer', () => {
     await expect(page.getByRole('alert')).toBeVisible();
     await expect(page.getByText('Тут будуть збережені оголошення.')).toHaveCount(0);
   });
+});
+
+/** The same signed-in buyer, seen with other declared types: only the profile answer is changed. */
+async function withProfile(page: Page, patch: Partial<User>) {
+  await page.route('**/api/v1/auth/profile/', async (route) => {
+    const response = await route.fetch();
+    if (!response.ok()) return route.fulfill({ response });
+    await route.fulfill({ response, json: { ...(await response.json()), ...patch } });
+  });
+}
+
+const stackFlags = async (request: APIRequestContext) =>
+  sectionFlags(await (await request.get('/api/v1/site-settings/')).json());
+
+const GROUP_TITLES: Record<Exclude<CabinetGroupId, 'work'>, string> = {
+  import: 'Пригон з США', ua: 'Авто в Україні', services: 'Мої послуги', repair: 'Ремонт і сервіс', account: 'Акаунт',
+};
+
+/** Titles of the open groups, top to bottom; a group whose modules are off on this stack is absent. */
+async function expectedGroups(request: APIRequestContext, ids: (keyof typeof GROUP_TITLES)[]) {
+  const flags = await stackFlags(request);
+  const shown = { import: true, ua: flags.social || flags.lots, services: flags.services, repair: true, account: true };
+  return ids.filter(id => shown[id]).map(id => GROUP_TITLES[id]);
+}
+
+test.describe('9.67: порядок груп за типом акаунта', () => {
+  test('чиста функція: «Робота» перша, обрані типи далі, «Акаунт» останній', () => {
+    const base = ['work', 'import', 'ua', 'services', 'repair', 'account'];
+    expect(cabinetGroupOrder([])).toEqual(base);
+    expect(cabinetGroupOrder(['private'])).toEqual(base);
+    expect(cabinetGroupOrder(['master'])).toEqual(['work', 'services', 'import', 'ua', 'repair', 'account']);
+    expect(cabinetGroupOrder(['dealer'])).toEqual(['work', 'ua', 'import', 'services', 'repair', 'account']);
+    expect(cabinetGroupOrder(['importer'])).toEqual(base);
+    expect(cabinetGroupOrder(['importer', 'dealer', 'master'])).toEqual(['work', 'services', 'ua', 'import', 'repair', 'account']);
+  });
+});
+
+test.describe('9.67: кабінет за типом акаунта', () => {
+  test.use({ storageState: storageStatePath('buyer') });
+  const groupTitles = (page: Page) => page.getByRole('main').getByRole('heading', { level: 2 });
+
+  test('звичайна людина: без «Покупець» і без рядка про тип, порядок за замовчуванням', async ({ page, request }) => {
+    await withProfile(page, { account_types: ['private'] });
+    await page.goto('/me');
+    await expect(groupTitles(page)).toHaveText(await expectedGroups(request, ['import', 'ua', 'repair', 'account']));
+    await expect(page.getByText('Покупець', { exact: true })).toHaveCount(0);
+    await expect(page.getByText(/Ви вказали/)).toHaveCount(0);
+  });
+
+  test('звичайна людина: «Мої послуги» в «Інші розділи», відкривається з клавіатури', async ({ page, request }) => {
+    test.skip(!(await stackFlags(request)).services, 'Модуль майстрів вимкнений');
+    await withProfile(page, { account_types: ['private'] });
+    await page.goto('/me');
+    const profile = page.getByRole('main').getByRole('link', { name: /^Профіль майстра/ });
+    await expect(page.getByText('Інші розділи')).toBeVisible();
+    await expect(profile).toBeHidden();
+    await page.getByText('Інші розділи').press('Enter');
+    await expect(profile).toBeVisible();
+  });
+
+  test('майстер: «Мої послуги» першою, рядок «Ви вказали» без позначки перевірки', async ({ page, request }) => {
+    await withProfile(page, { account_types: ['master'] });
+    await page.goto('/me');
+    await expect(groupTitles(page)).toHaveText(await expectedGroups(request, ['services', 'import', 'ua', 'repair', 'account']));
+    await expect(page.getByText('Ви вказали: майстер · Змінити')).toBeVisible();
+    await expect(page.getByRole('main').getByRole('link', { name: 'Змінити' })).toHaveAttribute('href', '/me/profile');
+    await expect(page.getByText(/✓/)).toHaveCount(0);
+    // Selling is not this person's business, so it is folded, not removed.
+    if ((await stackFlags(request)).social) {
+      const listings = page.getByRole('main').getByRole('link', { name: /^Мої оголошення/ });
+      await expect(listings).toBeHidden();
+      await expect(page.getByRole('main').getByRole('link', { name: /^Повідомлення/ })).toBeVisible();
+      await page.getByText('Інші розділи').click();
+      await expect(listings).toBeVisible();
+    }
+  });
+
+  test('кілька типів: послуги, продаж, пригон', async ({ page, request }) => {
+    await withProfile(page, { account_types: ['importer', 'master', 'dealer'] });
+    await page.goto('/me');
+    await expect(groupTitles(page)).toHaveText(await expectedGroups(request, ['services', 'ua', 'import', 'repair', 'account']));
+    await expect(page.getByText('Ви вказали: приганяю авто з-за кордону, майстер, продаю авто як бізнес')).toBeVisible();
+  });
+
+  test('дилер: рядок про закриту подачу лише поки вона закрита, галочка лише після перевірки', async ({ page, request }) => {
+    const { social } = await stackFlags(request);
+    await withProfile(page, { account_types: ['dealer'], is_verified_dealer: false });
+    await page.goto('/me');
+    await expect(groupTitles(page)).toHaveText(await expectedGroups(request, ['ua', 'import', 'repair', 'account']));
+    await expect(page.getByRole('main').getByRole('link', { name: 'Напишіть нам' })).toHaveCount(social ? 0 : 1);
+    await expect(page.getByText('✓ Перевірений дилер')).toHaveCount(0);
+
+    await page.unroute('**/api/v1/auth/profile/');
+    await withProfile(page, { account_types: ['dealer'], is_verified_dealer: true });
+    await page.reload();
+    await expect(page.getByText('✓ Перевірений дилер')).toBeVisible();
+  });
+
+  for (const [type, items] of [['master', 1], ['private', 0]] as const) {
+    test(`меню шапки: «Заявки від клієнтів» для типу ${type}`, async ({ page, request, header }) => {
+      test.skip(!(await stackFlags(request)).services, 'Модуль майстрів вимкнений');
+      await withProfile(page, { account_types: [type] });
+      await page.goto('/me');
+      const menu = await header.openAccountMenu();
+      await expect(menu.getByRole('menuitem', { name: 'Кабінет' })).toBeVisible();
+      await expect(menu.getByRole('menuitem', { name: 'Заявки від клієнтів' })).toHaveCount(items);
+    });
+  }
 });

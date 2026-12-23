@@ -3,6 +3,10 @@
 The data helpers take the model classes as arguments, so the data migration can pass historical models.
 No network and no built-in list of makes: the owner loads the data (see import_vehicle_catalog).
 """
+import json
+from functools import cache
+from pathlib import Path
+
 from django.db import transaction
 from django.db.models import Q
 from django.utils.text import slugify
@@ -73,6 +77,21 @@ def get_or_create_model(make, name, model_model):
     return model_model.objects.create(make=make, name=name, search_key=key[:100], slug=unique_slug(siblings, name))
 
 
+@cache
+def _standard_aliases() -> dict:
+    """{key of a make name: its usual Ukrainian and Russian spellings} from make_aliases.json."""
+    rows = json.loads(Path(__file__).with_name('make_aliases.json').read_text(encoding='utf-8'))
+    return {normalize_key(name): row['aliases'] for row in rows for name in row['makes']}
+
+
+def add_standard_aliases(make, make_model, alias_model) -> None:
+    """Adds the missing spellings of one make; a spelling that already leads somewhere is left as is."""
+    for alias in map(normalize_key, _standard_aliases().get(make.search_key, ())):
+        if make_model.objects.filter(search_key=alias).exists():
+            continue
+        alias_model.objects.get_or_create(alias=alias, defaults={'make_id': make.pk})
+
+
 def adopt_listing_texts(listings, make_model, model_model) -> int:
     """Creates catalogue records from the text of unlinked listings and links them (data migration, seeds).
 
@@ -99,6 +118,7 @@ def adopt_listing_texts(listings, make_model, model_model) -> int:
 def merge_makes(target, sources) -> None:
     """Moves listings, models and aliases of `sources` into `target`; the sources stay, deactivated."""
     from local_listings.models import LocalListing
+    from local_listings.search import refresh_search_keys
 
     from .models import VehicleMakeAlias, VehicleModel, VehicleModelAlias
 
@@ -124,3 +144,4 @@ def merge_makes(target, sources) -> None:
         VehicleMakeAlias.objects.get_or_create(alias=source.search_key, defaults={'make': target})
         source.is_active = False
         source.save(update_fields=['is_active'])
+    refresh_search_keys(LocalListing.objects.filter(make_ref=target))

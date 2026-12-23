@@ -367,6 +367,7 @@ def _index(request, extra_context=None):
     if request.user.has_perm(STATUS_PERM):
         extra['integrations_status_link'] = True
         extra['integrations_attention'] = registry.attention_needed()
+    extra['dashboard_link'] = request.user.is_admin_role
     extra['lot_import_link'] = module_enabled('lots') and request.user.is_admin_role
     return _original_index(request, extra)
 

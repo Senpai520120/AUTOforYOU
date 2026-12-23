@@ -1,19 +1,58 @@
+import base64
+import logging
+from functools import wraps
+
+from django.conf import settings
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, IntegerField, OuterRef, Q, Subquery
+from django.shortcuts import get_object_or_404
+from django.template.response import TemplateResponse
+from django.urls import path, reverse
+from django.utils.html import format_html
 
+from audit.models import AuditAction
+from audit.services import log_action
 from local_listings.models import BlockedSource, LocalListing
 from local_listings.moderation_notify import notify_listing_hidden
 from local_listings.services import BLOCKABLE_STATUSES, block_listing
 from users.admin import ask_reason
 from users.services import BLOCK_REASON_REQUIRED, block_user
 
-from .models import Report
-from .services import close_listing_reports, close_report
+from .models import Report, against_q, involving_q
+from .services import close_listing_reports, close_report, close_user_reports, warn_user
+
+logger = logging.getLogger(__name__)
+
+# How many messages of a reported dialog one page shows; each opened page is written to the audit log.
+DIALOGUE_PAGE_SIZE = 30
+
+
+def can_read_reported_dialogue(user) -> bool:
+    """Moderators (the group's permissions), not every staff account."""
+    return user.has_perm('local_listings.moderate_locallisting') and user.has_perm('reports.view_report')
+
+
+def not_about_oneself(action):
+    """Nobody decides a complaint against themselves, a superuser included."""
+    @wraps(action)
+    def guarded(modeladmin, request, queryset):
+        allowed = queryset.exclude(against_q(request.user))
+        refused = queryset.count() - allowed.count()
+        if refused:
+            modeladmin.message_user(
+                request, f'Скарги на вас самих вирішує інший модератор: {refused}.', messages.ERROR)
+            if not allowed.exists():
+                return None
+        return action(modeladmin, request, allowed)
+
+    return guarded
 
 
 @admin.action(permissions=['change'], description='Сховати оголошення + закрити скаргу')
+@not_about_oneself
 def hide_listing(modeladmin, request, queryset):
     """Блокування оголошення за скаргою (з причиною, 4.5b): владелец получает причину, автор жалобы - итог."""
     reason, response = ask_reason(
@@ -65,6 +104,7 @@ def hide_listing(modeladmin, request, queryset):
 
 
 @admin.action(permissions=['change'], description='Заблокувати користувача + закрити скаргу (з причиною)')
+@not_about_oneself
 def ban_reported_user(modeladmin, request, queryset):
     """Блокування через users.services.block_user (UserBlock, журнал, сесії, оголошення → hidden)."""
     if not request.user.has_perm('local_listings.moderate_locallisting'):
@@ -88,14 +128,50 @@ def ban_reported_user(modeladmin, request, queryset):
             except ValidationError:
                 skipped += 1  # співробітника або себе не блокуємо; скарга лишається відкритою
                 continue
-            close_report(report, request.user, Report.Status.REVIEWED, request=request)
+            close_user_reports(target, request.user, Report.Decision.BLOCKED, request=request)
+            # A complaint about the ad: a no-op when blocking the ads has answered it already.
+            close_report(
+                report, request.user, Report.Status.REVIEWED, request=request, decision=Report.Decision.BLOCKED)
         count += 1
     modeladmin.message_user(
         request, f'Заблоковано користувачів, скарги закриті: {count}. Пропущено: {skipped}.', messages.WARNING,
     )
 
 
+@admin.action(permissions=['change'], description='Попередити користувача + закрити всі скарги на нього (з причиною)')
+@not_about_oneself
+def warn_reported_user(modeladmin, request, queryset):
+    if not request.user.has_perm('local_listings.moderate_locallisting'):
+        modeladmin.message_user(request, 'Немає права попереджати користувачів.', messages.ERROR)
+        return None
+    reason, response = ask_reason(
+        modeladmin, request, queryset, title='Попередження користувача за скаргою',
+        prompt='За що попередження? Текст побачить користувач, тож не називайте, хто скаржився',
+        required_error='Вкажіть причину попередження.',
+    )
+    if response is not None:
+        return response
+    targets = {
+        report.reported_user
+        for report in queryset.filter(reported_user__isnull=False, status=Report.Status.NEW)
+        .select_related('reported_user')
+    }
+    warned = closed = 0
+    for target in targets:
+        if target.is_staff or target.is_superuser:
+            continue
+        count = warn_user(target, request.user, reason, request=request)
+        warned += bool(count)
+        closed += count
+    modeladmin.message_user(
+        request, f'Попереджено користувачів: {warned}, закрито скарг: {closed}. '
+        'Скарги на оголошення та на співробітників не змінюються.',
+        messages.SUCCESS if warned else messages.WARNING,
+    )
+
+
 @admin.action(permissions=['change'], description='Приховати відгук про майстра + закрити скаргу')
+@not_about_oneself
 def hide_pro_review(modeladmin, request, queryset):
     if not request.user.has_perm('services.moderate_proprofile'):
         modeladmin.message_user(request, 'Немає права приховувати відгуки.', messages.ERROR)
@@ -103,22 +179,37 @@ def hide_pro_review(modeladmin, request, queryset):
     count = 0
     for report in queryset.filter(pro_review__isnull=False).select_related('pro_review__request'):
         with transaction.atomic():
+            if not close_report(report, request.user, Report.Status.REVIEWED, request=request):
+                continue
             review = report.pro_review
             review.is_published = False
             review.save(update_fields=['is_published'])  # the signal recalculates the rating
-            close_report(report, request.user, Report.Status.REVIEWED, request=request)
         count += 1
     modeladmin.message_user(request, f'Відгуки приховано, скарги закриті: {count}.', messages.SUCCESS)
 
 
 @admin.action(permissions=['change'], description='Відхилити скарги')
+@not_about_oneself
 def dismiss_report(modeladmin, request, queryset):
     count = 0
-    for report in queryset.exclude(status=Report.Status.DISMISSED):
-        with transaction.atomic():
-            close_report(report, request.user, Report.Status.DISMISSED, request=request)
-        count += 1
+    for report in queryset:
+        count += close_report(
+            report, request.user, Report.Status.DISMISSED, request=request, decision=Report.Decision.REJECTED)
     modeladmin.message_user(request, f'Скарги відхилено: {count}.', messages.INFO)
+
+
+def _data_uri(file) -> str | None:
+    """None when the file cannot be read: one lost photo must not hide the rest of the dialog."""
+    try:
+        with file.open('rb') as stored:
+            return f'data:image/jpeg;base64,{base64.b64encode(stored.read()).decode()}'
+    except Exception:  # every storage has its own errors
+        logger.warning('message photo of a reported dialog is unreadable: %s', file.name, exc_info=True)
+        return None
+
+
+def _is_against(report, user) -> bool:
+    return report is not None and Report.objects.filter(against_q(user), pk=report.pk).exists()
 
 
 class AwaitingDecisionFilter(admin.SimpleListFilter):
@@ -139,18 +230,21 @@ class AwaitingDecisionFilter(admin.SimpleListFilter):
 
 @admin.register(Report)
 class ReportAdmin(admin.ModelAdmin):
-    list_display = ['id', 'reporter', 'listing', 'reported_user', 'pro_review', 'reason', 'status', 'autohide_state',
-                    'created_at']
+    list_display = ['id', 'reporter', 'listing', 'reported_user', 'pro_review', 'reason', 'status', 'decision',
+                    'autohide_state', 'user_attention', 'dialogue_link', 'created_at']
     list_filter = [AwaitingDecisionFilter, 'status', 'reason']
     search_fields = ['reporter__email', 'listing__make', 'reported_user__email']
-    raw_id_fields = ['reporter', 'listing', 'reported_user', 'pro_review']
+    raw_id_fields = ['reporter', 'listing', 'reported_user', 'pro_review', 'conversation']
     readonly_fields = ['created_at']
     ordering = ['-created_at']
-    actions = [hide_listing, ban_reported_user, hide_pro_review, dismiss_report]
+    actions = [hide_listing, warn_reported_user, ban_reported_user, hide_pro_review, dismiss_report]
 
     fieldsets = (
         ('Скарга', {
-            'fields': ('reporter', 'listing', 'reported_user', 'pro_review', 'reason', 'comment', 'status'),
+            'fields': (
+                'reporter', 'listing', 'reported_user', 'pro_review', 'conversation', 'reason', 'comment', 'status',
+                'decision',
+            ),
         }),
         ('Дата', {'fields': ('created_at',), 'classes': ('collapse',)}),
     )
@@ -165,7 +259,74 @@ class ReportAdmin(admin.ModelAdmin):
         # Only actions change status (audit + notifications); non-superusers cannot edit the form at all.
         if request.user.is_superuser:
             return self.readonly_fields
-        return ['reporter', 'listing', 'reported_user', 'pro_review', 'reason', 'comment', 'status', 'created_at']
+        return [
+            'reporter', 'listing', 'reported_user', 'pro_review', 'conversation', 'reason', 'comment', 'status',
+            'decision', 'created_at',
+        ]
 
     def get_queryset(self, request):
-        return super().get_queryset(request).select_related('reporter', 'listing', 'reported_user', 'pro_review')
+        people = (
+            Report.objects.filter(reported_user=OuterRef('reported_user'), status=Report.Status.NEW)
+            .order_by().values('reported_user').annotate(n=Count('reporter', distinct=True)).values('n')
+        )
+        reports = (
+            super().get_queryset(request).select_related('reporter', 'listing', 'reported_user', 'pro_review')
+            .annotate(open_complainants=Subquery(people, output_field=IntegerField()))
+        )
+        # A moderator with a side in a complaint does not see it anywhere: list, form, actions and dialog.
+        return reports if request.user.is_superuser else reports.exclude(involving_q(request.user))
+
+    def has_change_permission(self, request, obj=None):
+        return not _is_against(obj, request.user) and super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return not _is_against(obj, request.user) and super().has_delete_permission(request, obj)
+
+    @admin.display(description='Увага')
+    def user_attention(self, obj):
+        """A mark only: many complaints may come from competitors, so a person decides."""
+        people = obj.open_complainants or 0
+        if obj.status != Report.Status.NEW or people < settings.USER_REPORT_ATTENTION_THRESHOLD:
+            return '—'
+        return f'Скаржаться різні люди: {people}'
+
+    @admin.display(description='Листування')
+    def dialogue_link(self, obj):
+        if obj.conversation_id is None or obj.status != Report.Status.NEW:
+            return '—'
+        return format_html('<a href="{}">Переглянути</a>', reverse('admin:reports_report_dialogue', args=[obj.pk]))
+
+    def get_urls(self):
+        own = [path('<int:pk>/dialogue/', self.admin_site.admin_view(self.dialogue_view), name='reports_report_dialogue')]
+        return own + super().get_urls()
+
+    def dialogue_view(self, request, pk):
+        """9.26: the only way a moderator reads private messages: one dialog, while its complaint is open."""
+        if not can_read_reported_dialogue(request.user):
+            raise PermissionDenied
+        report = get_object_or_404(
+            self.get_queryset(request), pk=pk, status=Report.Status.NEW, conversation__isnull=False)
+        messages_qs = (
+            report.conversation.messages.filter(pk__lte=report.dialogue_last_message_id or 0)
+            .prefetch_related('images').order_by('-pk')
+        )
+        page = Paginator(messages_qs, DIALOGUE_PAGE_SIZE).get_page(request.GET.get('p'))
+        rows = [
+            {
+                'message': message,
+                'author': 'Скаржник' if message.sender_id == report.reporter_id
+                else 'Той, на кого скарга' if message.sender_id == report.reported_user_id else 'Інший учасник',
+                # Inline, so no other address serves these files and every view of them is in the log.
+                'photos': [_data_uri(image.thumbnail) for image in message.images.all()],
+            }
+            for message in reversed(page.object_list)
+        ]
+        log_action(
+            request.user, AuditAction.REPORT_DIALOGUE_VIEW, report, request=request,
+            after={'conversation': report.conversation_id, 'page': page.number},
+        )
+        return TemplateResponse(request, 'admin/reports/report/dialogue.html', {
+            **self.admin_site.each_context(request),
+            'title': f'Листування за скаргою #{report.pk}',
+            'opts': self.model._meta, 'report': report, 'rows': rows, 'page': page,
+        })

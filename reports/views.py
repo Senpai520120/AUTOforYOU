@@ -2,10 +2,10 @@ from rest_framework import generics, permissions
 from rest_framework.exceptions import Throttled
 from rest_framework.throttling import ScopedRateThrottle, UserRateThrottle
 
-from local_listings.moderation_notify import REPORT, notify_moderators
+from local_listings.moderation_notify import REPORT, USER_REPORT, notify_moderators
 from users.permissions import IsEmailVerified
 
-from .serializers import ReportCreateSerializer
+from .serializers import ReportCreateSerializer, UserReportCreateSerializer
 from .services import autohide_reported_listing
 
 TOO_MANY_REPORTS = 'Забагато скарг, спробуйте пізніше.'
@@ -33,3 +33,12 @@ class ReportCreateView(generics.CreateAPIView):
         report = serializer.save()
         notify_moderators(REPORT, report)  # 4.5b (05-Q9): queued on commit, failures are logged
         autohide_reported_listing(report.listing_id)
+
+
+class UserReportCreateView(ReportCreateView):
+    """9.26: complaint about a person; its own limit ``user_reports``. Nothing happens to the account by itself."""
+    serializer_class = UserReportCreateSerializer
+    throttle_scope = 'user_reports'
+
+    def perform_create(self, serializer):
+        notify_moderators(USER_REPORT, serializer.save())

@@ -69,6 +69,7 @@ const RULES: Record<string, (c: SectionContext) => boolean> = {
   '/me/master': c => c.flags.services,
   '/me/master-requests': c => c.flags.services,
   '/me/service-requests': c => c.flags.services,
+  '/me/masters': c => c.flags.services,
 };
 
 /** Paths without a rule are always shown. The hash is ignored: `/how-it-works#faq` follows its page. */

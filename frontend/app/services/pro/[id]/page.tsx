@@ -5,6 +5,9 @@ import JsonLd from '@/components/seo/JsonLd';
 import MasterPhone from '@/components/services/MasterPhone';
 import RequestForm from '@/components/services/RequestForm';
 import ReviewList from '@/components/services/ReviewList';
+import SaveMasterButton from '@/components/services/SaveMasterButton';
+import SavedMastersProvider from '@/components/services/SavedMastersProvider';
+import SavesCount from '@/components/services/SavesCount';
 import VerifiedMark from '@/components/services/VerifiedMark';
 import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import { breadcrumbLd, proLd } from '@/lib/jsonld';
@@ -57,9 +60,15 @@ export default async function ProPage({ params }: Props) {
           {pro.is_verified && <VerifiedMark />}
         </div>
         <p className="text-sm text-muted-foreground">{facts.join(' · ')}</p>
-        {pro.rating_count > 0 && (
-          <p className="text-sm font-medium text-foreground">★ {pro.rating_avg} · відгуків: {pro.rating_count}</p>
-        )}
+        <SavedMastersProvider ids={[pro.id]}>
+          <p className="flex flex-wrap gap-x-3 text-sm empty:hidden">
+            {pro.rating_count > 0 && (
+              <span className="font-medium text-foreground">★ {pro.rating_avg} · відгуків: {pro.rating_count}</span>
+            )}
+            <SavesCount proId={pro.id} initial={pro.saves_count} />
+          </p>
+          <div className="mt-2 empty:hidden"><SaveMasterButton proId={pro.id} /></div>
+        </SavedMastersProvider>
         {pro.address && <p className="mt-1 text-sm text-foreground">{pro.address}</p>}
         {pro.schedule && <p className="text-sm text-muted-foreground">{pro.schedule}</p>}
         <div className="mt-3"><MasterPhone proId={pro.id} /></div>

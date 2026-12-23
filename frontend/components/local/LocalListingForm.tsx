@@ -18,7 +18,9 @@ import ErrorState from '@/components/ui/ErrorState';
 import LoadingState from '@/components/ui/LoadingState';
 import PhotoUploadBlock, { type PhotoUploadHandle } from './PhotoUploadBlock';
 import UndoDelete from './UndoDelete';
-import { BODY_LABELS, COLOR_LABELS, CONDITION_LABELS, DRIVE_LABELS, FUEL_LABELS, POSTING_AS_DEALER, TRANSMISSION_LABELS, moderationTermText, optionsOf } from '@/lib/labels';
+import { BODY_LABELS, COLOR_LABELS, CONDITION_LABELS, DOOR_COUNTS, DOORS_LABEL, DRIVE_LABELS, FUEL_LABELS, IMPORT_ORIGIN_LABELS, POSTING_AS_DEALER, TRANSMISSION_LABELS, moderationTermText, optionsOf, powerLabel, type ImportOrigin } from '@/lib/labels';
+import { ENGINE_VOLUME_ERROR, isEngineVolume, volumeOfCc, volumeOfText } from '@/lib/engine-volume';
+import { FIELD_CLASS } from './field-classes';
 import { checkPhotos, minPhotosError, photoHint } from './photo-limits';
 import { supportContact } from '@/lib/support-contact';
 import { useSiteConfig } from '@/lib/use-site-config';
@@ -31,7 +33,9 @@ export const SUBMIT_LABEL = 'Надіслати на модерацію';
 /** Поля з місцем для помилки у формі; решта ключів відповіді — у загальному блоці з назвою поля. */
 const FIELD_LABELS: Record<string, string> = {
   make: 'Марка', model: 'Модель', make_id: 'Марка', model_id: 'Модель', year: 'Рік', mileage_km: 'Пробіг', engine_cc: "Об'єм двигуна",
-  imported_from_usa: 'Пригнано зі США', vin: 'VIN', auction_history_url: 'Історія торгів',
+  import_origin: 'Звідки пригнано', vin: 'VIN', auction_history_url: 'Лот аукціону', doors: DOORS_LABEL,
+  plate_number: 'Держномер', engine_power_hp: 'Потужність', was_taxi: 'Таксі', owners_count: 'Кількість власників',
+  exchange: 'Обмін', exchange_note: 'Побажання щодо обміну',
   drive_type: 'Привід', color: 'Колір', customs_cleared: 'Розмитнений', accident: 'Після ДТП',
   fuel_type: 'Тип палива', transmission: 'КПП', body_type: 'Тип кузова', condition: 'Стан',
   price: 'Ціна', currency: 'Валюта', price_type: 'Тип ціни', region: 'Область', city: 'Місто',
@@ -43,6 +47,7 @@ const INLINE_FIELDS = new Set([
   'make_id', 'model_id', 'year', 'mileage_km', 'engine_cc', 'price', 'region', 'city',
   'description', 'contact_phone', 'agreed_to_rules', 'legal_confirmed',
   'drive_type', 'color', 'customs_cleared', 'accident', 'vin', 'auction_history_url',
+  'plate_number', 'engine_power_hp', 'owners_count', 'exchange_note',
 ]);
 
 function joinMessages(v: unknown): string {
@@ -202,10 +207,11 @@ export default function LocalListingForm({ initial, listingId }: Props) {
   const { makes, error: makesError, retry: retryMakes } = useMakes();
   const [year, setYear] = useState(String(initial?.year ?? ''));
   const [mileageKm, setMileageKm] = useState(String(initial?.mileage_km ?? ''));
-  const [engineCc, setEngineCc] = useState(String(initial?.engine_cc ?? ''));
+  const [engine, setEngine] = useState(() => volumeOfCc(initial?.engine_cc));
   const [fuelType, setFuelType] = useState(initial?.fuel_type ?? 'petrol');
   const [transmission, setTransmission] = useState(initial?.transmission ?? 'auto');
   const [bodyType, setBodyType] = useState(initial?.body_type ?? 'sedan');
+  const [doors, setDoors] = useState(String(initial?.doors ?? ''));
   const [condition, setCondition] = useState(initial?.condition ?? 'used');
   // 8.3: no default - the seller answers explicitly; an old listing may be saved without an answer.
   const [driveType, setDriveType] = useState(initial?.drive_type ?? '');
@@ -236,8 +242,19 @@ export default function LocalListingForm({ initial, listingId }: Props) {
 
   // 4.11: one VIN for the autofill above and for the field of the listing
   const [vin, setVin] = useState(initial?.vin ?? '');
-  const [fromUsa, setFromUsa] = useState(initial?.imported_from_usa ?? false);
+  const [origin, setOrigin] = useState<ImportOrigin | ''>(initial?.import_origin ?? (initial?.imported_from_usa ? 'usa' : ''));
   const [auctionUrl, setAuctionUrl] = useState(initial?.auction_history_url ?? '');
+  // The link is about a car bought abroad; an older ad with a link and no origin keeps showing it.
+  const showAuction = !!origin || (!!initial?.auction_history_url && !initial.import_origin);
+  // 9.1: all optional; VIN and plate stay hidden unless the seller ticks them
+  const [showVin, setShowVin] = useState(initial?.show_vin ?? false);
+  const [plate, setPlate] = useState(initial?.plate_number ?? '');
+  const [showPlate, setShowPlate] = useState(initial?.show_plate ?? false);
+  const [powerHp, setPowerHp] = useState(String(initial?.engine_power_hp ?? ''));
+  const [owners, setOwners] = useState(String(initial?.owners_count ?? ''));
+  const [wasTaxi, setWasTaxi] = useState(String(initial?.was_taxi ?? ''));
+  const [exchange, setExchange] = useState(String(initial?.exchange ?? ''));
+  const [exchangeNote, setExchangeNote] = useState(initial?.exchange_note ?? '');
   const [vinLoading, setVinLoading] = useState(false);
   const [vinError, setVinError] = useState('');
 
@@ -272,14 +289,17 @@ export default function LocalListingForm({ initial, listingId }: Props) {
   const answerOrNone = (value: string) => (value ? value === 'true' : undefined);
   const draft = JSON.stringify({
     make: car.make, make_id: numberOrNone(car.makeId), model: car.model, model_id: numberOrNone(car.modelId),
-    year: numberOrNone(year), mileage_km: numberOrNone(mileageKm), engine_cc: numberOrNone(engineCc),
-    fuel_type: fuelType, transmission, body_type: bodyType, condition,
+    year: numberOrNone(year), mileage_km: numberOrNone(mileageKm), engine_cc: engine.cc ?? undefined,
+    fuel_type: fuelType, transmission, body_type: bodyType, doors: numberOrNone(doors), condition,
     drive_type: driveType, color,
     customs_cleared: answerOrNone(customsCleared), accident: answerOrNone(accident),
     price, currency, price_type: priceType,
     region: numberOrNone(region), city: numberOrNone(city),
     city_name: cityOption?.name, region_name: cityOption?.region_name,
-    description, vin, imported_from_usa: fromUsa, auction_history_url: auctionUrl,
+    description, vin, import_origin: origin, auction_history_url: auctionUrl,
+    show_vin: showVin, plate_number: plate, show_plate: showPlate,
+    engine_power_hp: numberOrNone(powerHp), owners_count: numberOrNone(owners),
+    was_taxi: answerOrNone(wasTaxi), exchange: answerOrNone(exchange), exchange_note: exchangeNote,
   });
   useEffect(() => {
     if (draftUserId) saveListingDraft(draftUserId, JSON.parse(draft));
@@ -311,7 +331,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
       }
       if (!data.model_id) setVinError('Не вдалося визначити марку чи модель за VIN. Оберіть їх зі списку.');
       if (data.year) setYear(String(data.year));
-      if (data.engine_cc) setEngineCc(String(data.engine_cc));
+      if (data.engine_cc) setEngine(volumeOfCc(data.engine_cc));
       if (data.fuel_type) setFuelType(data.fuel_type as typeof fuelType);
     } catch {
       setVinError('Не вдалося отримати дані VIN. Спробуйте ще.');
@@ -334,6 +354,12 @@ export default function LocalListingForm({ initial, listingId }: Props) {
       setFocusTick(t => t + 1);
       return;
     }
+    // a volume saved before the limits existed does not block the edit of the other fields
+    if (engine.cc !== null && !(isEdit && engine.cc === initial?.engine_cc) && !isEngineVolume(engine.cc)) {
+      setErrors({ engine_cc: ENGINE_VOLUME_ERROR });
+      setFocusTick(t => t + 1);
+      return;
+    }
     // 8.4: нове оголошення без мінімуму фото не відправляється (на модерації його не схвалять).
     const photosMissing = !isEdit && config ? minPhotosError(config, pendingFiles.length) : null;
     if (photosMissing) {
@@ -346,12 +372,19 @@ export default function LocalListingForm({ initial, listingId }: Props) {
     const payload: Record<string, unknown> = {
       ...(car.makeId && car.modelId ? { make_id: Number(car.makeId), model_id: Number(car.modelId) } : {}),
       year: Number(year), mileage_km: Number(mileageKm),
-      engine_cc: engineCc ? Number(engineCc) : null,
+      engine_cc: engine.cc,
       fuel_type: fuelType, transmission, body_type: bodyType, condition,
+      doors: doors ? Number(doors) : null,
       price, currency, price_type: priceType,
       region: Number(region), city: Number(city),
       description,
-      imported_from_usa: fromUsa, vin, auction_history_url: auctionUrl,
+      import_origin: origin, vin, auction_history_url: showAuction ? auctionUrl : '',
+      show_vin: showVin, plate_number: plate, show_plate: showPlate,
+      engine_power_hp: powerHp ? Number(powerHp) : null,
+      owners_count: owners ? Number(owners) : null,
+      was_taxi: answerOrNone(wasTaxi) ?? null,
+      exchange: answerOrNone(exchange) ?? null,
+      exchange_note: exchange === 'true' ? exchangeNote : '',
       ...(driveType ? { drive_type: driveType } : {}),
       ...(color ? { color } : {}),
       ...(customsCleared ? { customs_cleared: customsCleared === 'true' } : {}),
@@ -408,6 +441,9 @@ export default function LocalListingForm({ initial, listingId }: Props) {
     }
   }
 
+  // 9.1: the server names only the seller's own ad with the same VIN
+  const ownDuplicateId = /№(\d+)/.exec(errors.vin ?? '')?.[1];
+
   // Чому кнопка неактивна (видимий текст, пов'язаний через aria-describedby, як у LeadForm).
   const blockedReason = submitting ? ''
     : descriptionTooLong ? `Щоб надіслати, скоротіть опис до ${descriptionMax} символів.`
@@ -416,7 +452,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
     : !agreedToRules ? 'Щоб надіслати, погодьтеся з правилами розміщення.'
     : 'Щоб надіслати, підтвердьте, що авто не в розшуку і не в заставі.';
 
-  const inputCls = 'w-full border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring';
+  const inputCls = 'w-full bg-card border border-input rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring';
   const labelCls = 'block text-sm font-medium text-foreground mb-1';
   const errCls = 'text-xs text-destructive mt-1';
 
@@ -482,11 +518,12 @@ export default function LocalListingForm({ initial, listingId }: Props) {
       {!isEdit && (
         <div className="bg-warning/15 border border-warning rounded-xl p-4">
           <p className="text-sm font-medium text-foreground mb-2">Автозаповнення за VIN (безкоштовно)</p>
-          <div className="flex gap-2">
+          <label htmlFor={fid('vin-prefill')} className={labelCls}>VIN-код для автозаповнення</label>
+          <div className="flex flex-col gap-2 sm:flex-row">
             <input
-              className={inputCls + ' flex-1 font-mono uppercase'}
-              aria-label="VIN"
-              placeholder="Введіть 17-значний VIN"
+              id={fid('vin-prefill')}
+              className={FIELD_CLASS + ' font-mono uppercase sm:flex-1'}
+              placeholder="17 символів із техпаспорта"
               value={vin}
               onChange={e => setVin(e.target.value.toUpperCase())}
               maxLength={17}
@@ -495,7 +532,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
               type="button"
               onClick={handleVinPrefill}
               disabled={vinLoading}
-              className="bg-accent hover:bg-accent/90 disabled:opacity-60 text-accent-foreground font-medium px-4 py-2 rounded-lg text-sm transition-colors"
+              className="min-h-11 bg-accent hover:bg-accent/90 disabled:opacity-60 text-accent-foreground font-medium px-4 py-2 rounded-lg text-sm transition-colors"
             >
               {vinLoading ? 'Завантаження...' : 'Заповнити за VIN'}
             </button>
@@ -546,10 +583,42 @@ export default function LocalListingForm({ initial, listingId }: Props) {
           {errors.mileage_km && <p id={fid('err-mileage_km')} role="alert" className={errCls}>{errors.mileage_km}</p>}
         </div>
         <div>
-          <label htmlFor={fid('engine_cc')} className={labelCls}>Об&apos;єм двигуна, куб.см</label>
-          <input id={fid('engine_cc')} aria-invalid={!!errors.engine_cc} aria-describedby={errors.engine_cc ? fid('err-engine_cc') : undefined} className={inputCls} type="number" value={engineCc} onChange={e => setEngineCc(e.target.value)} placeholder="2000" min={0} />
+          <label htmlFor={fid('engine_cc')} className={labelCls}>Об&apos;єм двигуна, л</label>
+          <input id={fid('engine_cc')} aria-invalid={!!errors.engine_cc} aria-describedby={[errors.engine_cc ? fid('err-engine_cc') : '', fid('engine-hint')].filter(Boolean).join(' ')} className={inputCls} type="text" inputMode="decimal" value={engine.text} onChange={e => setEngine(volumeOfText(e.target.value))} placeholder="1,6" />
+          <p id={fid('engine-hint')} className="text-xs text-muted-foreground mt-1">Наприклад, 1,6</p>
           {errors.engine_cc && <p id={fid('err-engine_cc')} role="alert" className={errCls}>{errors.engine_cc}</p>}
         </div>
+        <div>
+          <label htmlFor={fid('engine_power_hp')} className={labelCls}>Потужність, к.с.</label>
+          <input id={fid('engine_power_hp')} aria-invalid={!!errors.engine_power_hp} aria-describedby={[errors.engine_power_hp ? fid('err-engine_power_hp') : '', Number(powerHp) > 0 ? fid('power-kw') : ''].filter(Boolean).join(' ') || undefined} className={inputCls} type="number" value={powerHp} onChange={e => setPowerHp(e.target.value)} placeholder="150" min={1} max={2000} />
+          {Number(powerHp) > 0 && <p id={fid('power-kw')} className="text-xs text-muted-foreground mt-1">{powerLabel(Number(powerHp))}</p>}
+          {errors.engine_power_hp && <p id={fid('err-engine_power_hp')} role="alert" className={errCls}>{errors.engine_power_hp}</p>}
+        </div>
+        <div>
+          <label htmlFor={fid('owners_count')} className={labelCls}>Кількість власників</label>
+          <input id={fid('owners_count')} aria-invalid={!!errors.owners_count} aria-describedby={errors.owners_count ? fid('err-owners_count') : undefined} className={inputCls} type="number" value={owners} onChange={e => setOwners(e.target.value)} placeholder="1" min={1} max={99} />
+          {errors.owners_count && <p id={fid('err-owners_count')} role="alert" className={errCls}>{errors.owners_count}</p>}
+        </div>
+        {([
+          ['was_taxi', 'Був у таксі', wasTaxi, setWasTaxi],
+          ['exchange', 'Можливий обмін', exchange, setExchange],
+        ] as const).map(([name, label, value, set]) => (
+          <div key={name}>
+            <label htmlFor={fid(name)} className={labelCls}>{label}</label>
+            <select id={fid(name)} className={inputCls} value={value} onChange={e => set(e.target.value)}>
+              <option value="">Не вказано</option>
+              <option value="true">Так</option>
+              <option value="false">Ні</option>
+            </select>
+          </div>
+        ))}
+        {exchange === 'true' && (
+          <div className="sm:col-span-2">
+            <label htmlFor={fid('exchange_note')} className={labelCls}>На що хочете обміняти (коротко)</label>
+            <input id={fid('exchange_note')} aria-invalid={!!errors.exchange_note} aria-describedby={errors.exchange_note ? fid('err-exchange_note') : undefined} className={inputCls} value={exchangeNote} onChange={e => setExchangeNote(e.target.value)} maxLength={200} placeholder="Наприклад, на кросовер з доплатою" />
+            {errors.exchange_note && <p id={fid('err-exchange_note')} role="alert" className={errCls}>{errors.exchange_note}</p>}
+          </div>
+        )}
         <div>
           <label htmlFor={fid('fuel_type')} className={labelCls}>Тип палива *</label>
           <select id={fid('fuel_type')} className={inputCls} value={fuelType} onChange={e => setFuelType(e.target.value as typeof fuelType)} required>
@@ -566,6 +635,13 @@ export default function LocalListingForm({ initial, listingId }: Props) {
           <label htmlFor={fid('body_type')} className={labelCls}>Тип кузова *</label>
           <select id={fid('body_type')} className={inputCls} value={bodyType} onChange={e => setBodyType(e.target.value as typeof bodyType)} required>
             {optionsOf(BODY_LABELS).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </div>
+        <div>
+          <label htmlFor={fid('doors')} className={labelCls}>{DOORS_LABEL}</label>
+          <select id={fid('doors')} className={inputCls} value={doors} onChange={e => setDoors(e.target.value)}>
+            <option value="">Не вказано</option>
+            {DOOR_COUNTS.map(n => <option key={n} value={n}>{n}</option>)}
           </select>
         </div>
         <div>
@@ -608,29 +684,72 @@ export default function LocalListingForm({ initial, listingId }: Props) {
       </div>
 
       <fieldset className="space-y-3">
-        <legend className={labelCls}>Авто зі США</legend>
-        <label className="flex min-h-11 items-center gap-3 text-sm cursor-pointer">
-          <input type="checkbox" className="h-4 w-4 rounded border-input" checked={fromUsa}
-            onChange={e => setFromUsa(e.target.checked)} />
-          Пригнано зі США
-        </label>
+        <legend className={labelCls}>VIN, держномер і пригін</legend>
         <div>
-          <label htmlFor={fid('vin')} className={labelCls}>VIN-код авто{fromUsa ? ' *' : ''}</label>
-          <input id={fid('vin')} className={inputCls + ' font-mono uppercase'} value={vin} maxLength={17} required={fromUsa}
+          <label htmlFor={fid('import_origin')} className={labelCls}>Звідки пригнано авто</label>
+          <select id={fid('import_origin')} className={inputCls} value={origin} onChange={e => setOrigin(e.target.value as ImportOrigin | '')}>
+            <option value="">Не вказано</option>
+            {optionsOf(IMPORT_ORIGIN_LABELS).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </div>
+        <div>
+          <label htmlFor={fid('vin')} className={labelCls}>VIN-код авто{origin === 'usa' ? ' *' : ''}</label>
+          <input id={fid('vin')} className={inputCls + ' font-mono uppercase'} value={vin} maxLength={17} required={origin === 'usa'}
             onChange={e => setVin(e.target.value.toUpperCase())}
-            aria-invalid={!!errors.vin} aria-describedby={errors.vin ? fid('err-vin') : undefined} />
+            aria-invalid={!!errors.vin} aria-describedby={[errors.vin ? fid('err-vin') : '', origin && origin !== 'usa' ? fid('vin-hint') : ''].filter(Boolean).join(' ') || undefined} />
+          {origin && origin !== 'usa' && (
+            <p id={fid('vin-hint')} className="text-xs text-muted-foreground mt-1">
+              Радимо вказати VIN: покупець зможе сам перевірити історію авто.
+            </p>
+          )}
           {errors.vin && <p id={fid('err-vin')} role="alert" className={errCls}>{errors.vin}</p>}
+          {ownDuplicateId && (
+            <Link href={`/local/${ownDuplicateId}`} target="_blank" className="inline-flex min-h-11 items-center text-sm text-link underline">
+              Відкрити моє оголошення №{ownDuplicateId}
+            </Link>
+          )}
+          <label className="flex min-h-11 items-center gap-3 text-sm cursor-pointer">
+            <input type="checkbox" className="h-4 w-4 rounded border-input" checked={showVin}
+              onChange={e => setShowVin(e.target.checked)} />
+            Показувати VIN на сайті
+          </label>
         </div>
         <div>
-          <label htmlFor={fid('auction_history_url')} className={labelCls}>Посилання на історію торгів</label>
-          <input id={fid('auction_history_url')} className={inputCls} type="url" inputMode="url" placeholder="https://"
-            value={auctionUrl} maxLength={500} onChange={e => setAuctionUrl(e.target.value)}
-            aria-invalid={!!errors.auction_history_url}
-            aria-describedby={errors.auction_history_url ? fid('err-auction_history_url') : undefined} />
-          {errors.auction_history_url && (
-            <p id={fid('err-auction_history_url')} role="alert" className={errCls}>{errors.auction_history_url}</p>
-          )}
+          <label htmlFor={fid('plate_number')} className={labelCls}>Держномер</label>
+          <input id={fid('plate_number')} className={inputCls + ' font-mono uppercase'} value={plate} maxLength={20}
+            placeholder="AA1234BB" onChange={e => setPlate(e.target.value.toUpperCase())}
+            aria-invalid={!!errors.plate_number} aria-describedby={errors.plate_number ? fid('err-plate_number') : undefined} />
+          {errors.plate_number && <p id={fid('err-plate_number')} role="alert" className={errCls}>{errors.plate_number}</p>}
+          <label className="flex min-h-11 items-center gap-3 text-sm cursor-pointer">
+            <input type="checkbox" className="h-4 w-4 rounded border-input" checked={showPlate}
+              onChange={e => setShowPlate(e.target.checked)} />
+            Показувати держномер на сайті
+          </label>
+          <p className="text-xs text-muted-foreground">
+            Без позначки номер і VIN бачите лише ви та модератори сайту.
+          </p>
         </div>
+        {showAuction ? (
+          <div>
+            <label htmlFor={fid('auction_history_url')} className={labelCls}>Посилання на лот аукціону (необов&apos;язково)</label>
+            <input id={fid('auction_history_url')} className={inputCls} type="url" inputMode="url" placeholder="https://"
+              value={auctionUrl} maxLength={500} onChange={e => setAuctionUrl(e.target.value)}
+              aria-invalid={!!errors.auction_history_url}
+              aria-describedby={[errors.auction_history_url ? fid('err-auction_history_url') : '', fid('auction-hint')].filter(Boolean).join(' ')} />
+            <p id={fid('auction-hint')} className="text-xs text-muted-foreground mt-1">
+              Якщо авто куплене на аукціоні (Copart, IAAI), покупець побачить фото до ремонту й пошкодження та більше
+              довірятиме оголошенню. Сторінка лота може показувати повний VIN. Якщо VIN є в самій адресі, а на сайті
+              його приховано, посилання бачите лише ви та модератори.
+            </p>
+            {errors.auction_history_url && (
+              <p id={fid('err-auction_history_url')} role="alert" className={errCls}>{errors.auction_history_url}</p>
+            )}
+          </div>
+        ) : auctionUrl && (
+          <p role="status" className="text-xs text-muted-foreground">
+            Посилання на лот аукціону не буде збережено: не вказано, звідки пригнано авто.
+          </p>
+        )}
       </fieldset>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

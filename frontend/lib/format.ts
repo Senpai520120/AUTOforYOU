@@ -41,6 +41,13 @@ export function formatUah(value: number | string, fraction = 2): string {
   return `${formatNumber(value, fraction)} грн`;
 }
 
+/** A payment sum with its currency. */
+export function formatMoney(amount: string, currency: string): string {
+  if (currency === 'UAH') return formatUah(amount);
+  if (currency === 'USD') return formatUsd(amount);
+  return `${formatNumber(amount)} ${currency}`;
+}
+
 const dateFormat = new Intl.DateTimeFormat('uk-UA', {
   day: '2-digit', month: '2-digit', year: 'numeric', timeZone: TIME_ZONE,
 });

@@ -117,7 +117,8 @@ test.describe('Клієнт (buyer)', () => {
 
   test('меню без «Заявки клієнтів» і «Оптова дошка»; /broker/leads -> «Доступ обмежено», API 403', async ({ page, api, header }) => {
     await page.goto('/me');
-    await expect(page.getByText('Покупець', { exact: true })).toBeVisible();
+    await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.getByText('Покупець', { exact: true })).toHaveCount(0);
     const menu = await header.openAccountMenu();
     await expect(menu.getByRole('menuitem', { name: 'Кабінет' })).toBeVisible();
     await expect(menu.getByRole('menuitem', { name: 'Заявки клієнтів' })).toHaveCount(0);

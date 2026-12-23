@@ -8,11 +8,14 @@ export default function LocalSortSelect() {
   const router = useRouter();
   const sp = useSearchParams();
   const id = useId();
-  const value = sp.get('ordering') ?? '-created_at';
+  // With a text query and no chosen ordering the server sorts by relevance: show that, not «newest».
+  const searching = Boolean(sp.get('search'));
+  const value = sp.get('ordering') ?? (searching ? '' : '-created_at');
 
   function onChange(next: string) {
     const p = new URLSearchParams(sp.toString());
-    p.set('ordering', next);
+    if (next) p.set('ordering', next);
+    else p.delete('ordering');
     p.delete('page');
     router.push(`/ua?${p.toString()}`);
   }
@@ -21,6 +24,7 @@ export default function LocalSortSelect() {
     <div className="flex items-center gap-2">
       <label htmlFor={id} className="text-sm font-medium text-foreground">Сортування</label>
       <select id={id} className={cn(FIELD_CLASS, 'w-auto')} value={value} onChange={(e) => onChange(e.target.value)}>
+        {searching && <option value="">За відповідністю</option>}
         <option value="-created_at">Новіші спочатку</option>
         <option value="created_at">Старіші спочатку</option>
         <option value="price">Ціна ↑</option>

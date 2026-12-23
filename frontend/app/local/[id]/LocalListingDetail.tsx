@@ -11,13 +11,14 @@ import WriteSellerButton from '@/components/messaging/WriteSellerButton';
 import HeartButton from '@/components/favorites/HeartButton';
 import ReportButton from '@/components/reports/ReportButton';
 import ChannelBadge from '@/components/local/ChannelBadge';
-import UsaBadge from '@/components/UsaBadge';
+import ImportOriginBadge from '@/components/ImportOriginBadge';
+import { formatLitres } from '@/lib/engine-volume';
 import PriceDropBadge from '@/components/local/PriceDropBadge';
 import PriceHistory from '@/components/local/PriceHistory';
 import ViewTracker from '@/components/local/ViewTracker';
 import GuestPhoneReveal from '@/components/local/GuestPhoneReveal';
 import MobileActionBar, { countBarClick, mobileBarButtonClass } from '@/components/ui/MobileActionBar';
-import { accidentLabel, BODY_LABELS, CATALOG_LABEL, COLOR_LABELS, CONDITION_LABELS, customsLabel, DRIVE_LABELS, FUEL_LABELS, MOBILE_BAR_LABELS, TRANSMISSION_LABELS, VERIFIED_DEALER_LABEL } from '@/lib/labels';
+import { DOORS_LABEL, accidentLabel, BODY_LABELS, CATALOG_LABEL, COLOR_LABELS, CONDITION_LABELS, customsLabel, DRIVE_LABELS, exchangeLabel, FUEL_LABELS, MOBILE_BAR_LABELS, powerLabel, taxiLabel, TRANSMISSION_LABELS, VERIFIED_DEALER_LABEL } from '@/lib/labels';
 import SellerBlock from '@/components/trust/SellerBlock';
 import ScamWarningBanner from '@/components/trust/ScamWarningBanner';
 import PhoneSafetyNote from '@/components/trust/PhoneSafetyNote';
@@ -116,11 +117,16 @@ export default function LocalListingDetail({ listing, similar = [], showImport =
     { label: 'КПП', value: TRANSMISSION_LABELS[listing.transmission] ?? listing.transmission, Icon: Settings2 },
     { label: 'Кузов', value: BODY_LABELS[listing.body_type] ?? listing.body_type, Icon: CarFront },
     { label: 'Стан', value: CONDITION_LABELS[listing.condition] ?? listing.condition, Icon: ShieldCheck },
-    listing.engine_cc ? { label: "Об'єм двигуна", value: `${(listing.engine_cc / 1000).toFixed(1)} л (${listing.engine_cc} куб.см)`, Icon: Cog } : null,
+    listing.engine_cc ? { label: "Об'єм двигуна", value: `${formatLitres(listing.engine_cc)} л`, Icon: Cog } : null,
+    listing.doors ? { label: DOORS_LABEL, value: listing.doors, Icon: CarFront } : null,
     listing.drive_type ? { label: 'Привід', value: DRIVE_LABELS[listing.drive_type] ?? listing.drive_type, Icon: Cog } : null,
     listing.color ? { label: 'Колір', value: COLOR_LABELS[listing.color] ?? listing.color, Icon: Palette } : null,
     listing.customs_cleared != null ? { label: 'Розмитнення', value: customsLabel(listing.customs_cleared), Icon: FileCheck } : null,
     listing.accident != null ? { label: 'ДТП', value: accidentLabel(listing.accident), Icon: CircleAlert } : null,
+    listing.engine_power_hp ? { label: 'Потужність', value: powerLabel(listing.engine_power_hp), Icon: Gauge } : null,
+    listing.owners_count ? { label: 'Власників', value: listing.owners_count, Icon: CarFront } : null,
+    listing.was_taxi != null ? { label: 'Таксі', value: taxiLabel(listing.was_taxi), Icon: CircleAlert } : null,
+    listing.exchange != null ? { label: 'Обмін', value: exchangeLabel(listing.exchange), Icon: Settings2 } : null,
   ].filter(Boolean) as { label: string; value: string | number; Icon: typeof Gauge }[];
   // the server accepts https only; checked again so that no other scheme can reach the href
   const auctionUrl = listing.auction_history_url?.startsWith('https://') ? listing.auction_history_url : '';
@@ -260,10 +266,24 @@ export default function LocalListingDetail({ listing, similar = [], showImport =
           </div>
           {isActive && <PriceHistory rows={listing.price_history ?? []} />}
 
-          {listing.imported_from_usa && <div className="mt-4"><UsaBadge /></div>}
-          {(listing.vin || auctionUrl) && (
+          {listing.import_origin && <div className="mt-4"><ImportOriginBadge origin={listing.import_origin} /></div>}
+          {listing.exchange && listing.exchange_note && (
+            <p className="mt-2 text-sm text-foreground break-words">Обмін: {listing.exchange_note}</p>
+          )}
+          {(listing.vin || listing.plate_number || auctionUrl) && (
             <div className="mt-2 text-sm text-muted-foreground">
-              {listing.vin && <p>VIN: <span className="font-mono text-foreground">{listing.vin}</span></p>}
+              {listing.vin && (
+                <p>
+                  VIN: <span className="font-mono text-foreground">{listing.vin}</span>
+                  {listing.is_owner && !listing.show_vin && ' (покупці не бачать)'}
+                </p>
+              )}
+              {listing.plate_number && (
+                <p>
+                  Держномер: <span className="font-mono text-foreground">{listing.plate_number}</span>
+                  {listing.is_owner && !listing.show_plate && ' (покупці не бачать)'}
+                </p>
+              )}
               {auctionUrl && (
                 <a href={auctionUrl} target="_blank" rel="nofollow noopener noreferrer"
                   className="inline-flex min-h-11 items-center text-link underline underline-offset-4 hover:text-link/80">

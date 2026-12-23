@@ -1,6 +1,6 @@
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Q
+from django.db.models import Count, Exists, OuterRef, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -27,6 +27,7 @@ from .models import (
     ProReview,
     ProStatus,
     RequestStatus,
+    SavedMaster,
     ServiceCategory,
     ServiceRequest,
 )
@@ -43,9 +44,22 @@ from .serializers import (
     ReviewReplySerializer,
     ReviewReportSerializer,
     ReviewSerializer,
+    SavedMasterSerializer,
+    SaveStateSerializer,
+    SaveStatusSerializer,
 )
 
 _CARD_RELATED = ('services__category', 'photos')
+# One page of the catalogue is far below this; the limit only keeps the query bounded.
+_STATUS_IDS_LIMIT = 100
+
+
+def _public_cards():
+    """Published masters with everything a catalogue card shows."""
+    return (
+        ProProfile.objects.public().with_saves_count()
+        .select_related('city', 'region').prefetch_related(*_CARD_RELATED)
+    )
 
 
 def _raise_validation(error):
@@ -115,8 +129,7 @@ class ProListView(generics.ListAPIView):
     serializer_class = PublicProSerializer
 
     def get_queryset(self):
-        queryset = ProProfile.objects.public().select_related('city', 'region').prefetch_related(*_CARD_RELATED)
-        return filter_pros(queryset, self.request.query_params)
+        return filter_pros(_public_cards(), self.request.query_params)
 
 
 class ProDetailView(generics.RetrieveAPIView):
@@ -124,7 +137,7 @@ class ProDetailView(generics.RetrieveAPIView):
     serializer_class = PublicProDetailSerializer
 
     def get_queryset(self):
-        return ProProfile.objects.public().select_related('city', 'region').prefetch_related(*_CARD_RELATED)
+        return _public_cards()
 
 
 class _ContactSerializer(serializers.Serializer):
@@ -142,6 +155,74 @@ class ProContactView(APIView):
         profile = get_object_or_404(ProProfile.objects.public().select_related('user'), pk=pk)
         record_contact_view(profile, request.user)
         return Response({'phone': workflow.contact_phone(profile) or None})
+
+
+def _save_state(profile_id, saved):
+    public = ProProfile.objects.public().with_saves_count().filter(pk=profile_id).first()
+    return {'saved': saved, 'saves_count': public.saves_count if public else 0}
+
+
+class ProSaveView(APIView):
+    """Keep a master in «Мої майстри» or drop him; both may be repeated."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(request=None, responses={200: SaveStateSerializer, 201: SaveStateSerializer})
+    def post(self, request, pk):
+        profile = get_object_or_404(ProProfile.objects.public(), pk=pk)
+        if profile.user_id == request.user.pk:
+            raise serializers.ValidationError({'detail': 'Не можна зберегти власний профіль.'})
+        # get_or_create + the unique constraint: two simultaneous requests leave one row.
+        _, created = SavedMaster.objects.get_or_create(user=request.user, profile=profile)
+        return Response(_save_state(pk, True), status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+
+    @extend_schema(responses=SaveStateSerializer)
+    def delete(self, request, pk):
+        SavedMaster.objects.filter(user=request.user, profile_id=pk).delete()
+        return Response(_save_state(pk, False))
+
+
+class SavedMasterListView(generics.ListAPIView):
+    permission_classes = [permissions.IsAuthenticated]
+    serializer_class = SavedMasterSerializer
+
+    def get_queryset(self):
+        return SavedMaster.objects.filter(user=self.request.user)
+
+    def list(self, request, *args, **kwargs):
+        page = self.paginate_queryset(self.get_queryset())
+        # One query for the whole page; masters who are no longer public are simply absent from it.
+        public = _public_cards().in_bulk([row.profile_id for row in page])
+        context = {**self.get_serializer_context(), 'public_profiles': public}
+        return self.get_paginated_response(SavedMasterSerializer(page, many=True, context=context).data)
+
+
+class SavedMasterDetailView(APIView):
+    """Removal by the id of the record: an unavailable master has no other id in the list."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(responses={204: None})
+    def delete(self, request, pk):
+        get_object_or_404(SavedMaster, pk=pk, user=request.user).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class SaveStatusView(APIView):
+    """The caller's own state of the masters on a page: public answers are cached and carry none of it."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(parameters=[OpenApiParameter('ids', str)], responses=SaveStatusSerializer(many=True))
+    def get(self, request):
+        ids = [
+            int(value) for value in request.query_params.get('ids', '').split(',')[:_STATUS_IDS_LIMIT]
+            if value.isascii() and value.isdigit() and len(value) < 19
+        ]
+        profiles = ProProfile.objects.public().with_saves_count().filter(pk__in=ids).annotate(
+            saved=Exists(SavedMaster.objects.filter(user=request.user, profile=OuterRef('pk'))),
+        )
+        return Response([
+            {'id': p.pk, 'saved': p.saved, 'own': p.user_id == request.user.pk, 'saves_count': p.saves_count}
+            for p in profiles
+        ])
 
 
 class MyProfileView(APIView):
@@ -407,8 +488,9 @@ class ReviewReportView(APIView):
             raise duplicate
         try:
             with transaction.atomic():
-                Report.objects.create(reporter=request.user, pro_review=review, **serializer.validated_data)
+                report = Report.objects.create(
+                    reporter=request.user, pro_review=review, **serializer.validated_data)
         except IntegrityError:
             raise duplicate
-        notify.review_reported()
+        notify.review_reported(report)
         return Response(status=status.HTTP_201_CREATED)

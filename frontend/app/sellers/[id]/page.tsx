@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import LocalListingCard from '@/components/local/LocalListingCard';
 import EmptyState from '@/components/ui/EmptyState';
+import ReportButton from '@/components/reports/ReportButton';
 import { sellerPath } from '@/api/sellers';
 import { INTERNAL_API_URL, internalHeaders } from '@/lib/config.server';
 import { publicMedia } from '@/lib/server-api';
@@ -93,6 +94,7 @@ export default async function SellerPage({ params, searchParams }: { params: Par
               ✓ {VERIFIED_DEALER_LABEL}
             </span>
           )}
+          <ReportButton sellerId={s.id} className="ml-auto" />
         </div>
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
           {since && <span>{since}</span>}

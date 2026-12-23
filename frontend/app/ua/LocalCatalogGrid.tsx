@@ -71,6 +71,11 @@ export default function LocalCatalogGrid({
 
   return (
     <div>
+      {data.search_similar && params.search && (
+        <p role="status" className="mb-3 text-sm text-foreground">
+          Точних збігів немає. Показуємо схожі результати для «{params.search}».
+        </p>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <p className="text-sm text-muted-foreground">Знайдено: {listingsCount(data.count)}</p>
         <Suspense>

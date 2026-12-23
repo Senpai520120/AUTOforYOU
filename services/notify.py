@@ -50,8 +50,8 @@ def _moderator_ids():
     ).values_list('pk', flat=True).distinct()
 
 
-def _to_moderators(subject: str, link: str):
-    for user_id in _moderator_ids():
+def _to_moderators(subject: str, link: str, excluded=()):
+    for user_id in _moderator_ids().exclude(pk__in=excluded):
         notify(user_id, 'service_moderation', {'service': subject}, link, telegram=False)
 
 
@@ -59,5 +59,6 @@ def profile_submitted():
     _to_moderators('Профіль майстра чекає перевірки.', ADMIN_PROFILES_LINK)
 
 
-def review_reported():
-    _to_moderators('Скарга на відгук про майстра.', ADMIN_REPORTS_LINK)
+def review_reported(report):
+    # 9.26: whoever has a side in the complaint is not told of it.
+    _to_moderators('Скарга на відгук про майстра.', ADMIN_REPORTS_LINK, excluded=report.party_ids())

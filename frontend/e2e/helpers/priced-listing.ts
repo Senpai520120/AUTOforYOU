@@ -12,6 +12,14 @@ export async function reprice(seller: APIRequestContext, id: number, price: stri
   expect((await seller.patch(`/api/v1/local/listings/${id}/`, { data: { price } })).status()).toBe(200);
 }
 
+/** A moderator cannot approve an ad without a photo. */
+export async function addPhoto(seller: APIRequestContext, id: number) {
+  const photo = await seller.post(`/api/v1/local/listings/${id}/images/`, {
+    multipart: { images: { name: 'car.jpg', mimeType: 'image/jpeg', buffer: fs.readFileSync(PHOTO) } },
+  });
+  expect(photo.status()).toBe(201);
+}
+
 /** A USD ad created through the API with one photo, approved after each price: only approved prices are public. */
 export async function publishedWithPrices(
   browser: Browser, seller: APIRequestContext, prices: string[], note = 'price history',
@@ -27,10 +35,7 @@ export async function publishedWithPrices(
   });
   expect(created.status()).toBe(201);
   const { id } = await created.json();
-  const photo = await seller.post(`/api/v1/local/listings/${id}/images/`, {
-    multipart: { images: { name: 'car.jpg', mimeType: 'image/jpeg', buffer: fs.readFileSync(PHOTO) } },
-  });
-  expect(photo.status()).toBe(201);
+  await addPhoto(seller, id);
   await approveInAdmin(browser, id);
   for (const price of prices.slice(1)) {
     await reprice(seller, id, price);

@@ -10,7 +10,8 @@ Parameters (validated by `LocalListingQuerySerializer`) and what covers them in 
 | (base) status + expiry       | status, expires_at      | ll_status_created_idx (status, -created_at); expires_at db_index |
 | make_id (list), model_id     | make_ref, model_ref     | ll_make_model_ref_idx                              |
 | make, model (old links)      | catalogue, else text    | ll_make_model_ref_idx; text fallback not indexed   |
-| search                       | make, model, description| none (icontains)                                   |
+| search (search.py)           | search_key, description,| PostgreSQL: ll_search_key_trgm, ll_description_fts;|
+|                              | aliases, choice fields  | SQLite: none (icontains)                           |
 | year_min / year_max          | year                    | ll_year_idx                                        |
 | fuel_type                    | fuel_type               | ll_fuel_idx                                        |
 | transmission, body_type      | transmission, body_type | none (low cardinality)                             |
@@ -19,14 +20,20 @@ Parameters (validated by `LocalListingQuerySerializer`) and what covers them in 
 | mileage_max, mileage sorting | mileage_km              | ll_mileage_idx, ll_status_mileage_idx              |
 | customs_cleared              | customs_cleared         | ll_status_customs_idx                              |
 | drive_type, color, accident  | same names              | none (low cardinality)                             |
-| imported_from_usa            | imported_from_usa       | ll_status_usa_idx                                  |
+| import_origin                | import_origin           | ll_status_origin_idx                               |
+| imported_from_usa (old links)| import_origin = usa     | ll_status_origin_idx                               |
+| doors                        | doors                   | none; ads without the answer drop out              |
 | engine_cc_min / engine_cc_max| engine_cc               | none; ads without a volume drop out                |
+| engine_power_min / _max      | engine_power_hp         | none; ads without the power drop out               |
+| was_taxi, exchange           | same names              | none (low cardinality)                             |
 | with_photos                  | images (EXISTS)         | automatic FK index                                 |
 | seller_type                  | seller_type, owner      | none; same rule as the public «dealer» badge       |
 | price_min / price_max        | price_uah (annotation)  | NOT index-covered: computed per row from price/currency |
 | ordering created_at          | created_at              | ll_status_created_idx                              |
 | ordering price / -price      | price_uah (annotation)  | NOT index-covered; fix (stored column) is task 9.11 |
 | TOP / bump (fixed priority)  | promoted_until, bumped_at | promoted_until db_index; bumped_at none          |
+
+A text query without a chosen ordering sorts by relevance, between TOP and bump.
 
 Money is Decimal only. Rates come from `pricing.cache.get_exchange_rates()` (latest not later than today).
 """
@@ -42,7 +49,8 @@ from rest_framework.filters import BaseFilterBackend
 
 from vehicles.catalog import resolve_make, resolve_model
 
-from .models import LocalListing, LocalListingImage
+from .models import ImportOrigin, LocalListing, LocalListingImage
+from .search import apply_search
 from .serializers import validate_catalog_params
 
 logger = logging.getLogger(__name__)
@@ -154,11 +162,12 @@ def _filter_photos_and_seller(queryset, p):
     return queryset
 
 
-def apply_local_listing_filters(queryset, params):
+def apply_local_listing_filters(queryset, params, *, similar=False):
     """Filter a LocalListing queryset by catalog parameters (dict, QueryDict or a saved search's filters).
 
     Raises rest_framework ValidationError for an invalid value ({"field": [...]}). Ordering is not applied here
     (the saved-search task orders by publication date); when ordering is a price one, `price_uah` is annotated.
+    `similar` lets the text query match typos (the catalog only, never notifications).
     """
     p = validate_catalog_params(params)
 
@@ -168,14 +177,21 @@ def apply_local_listing_filters(queryset, params):
         queryset = queryset.filter(engine_cc__gte=p["engine_cc_min"])
     if "engine_cc_max" in p:
         queryset = queryset.filter(engine_cc__lte=p["engine_cc_max"])
+    if "engine_power_min" in p:
+        queryset = queryset.filter(engine_power_hp__gte=p["engine_power_min"])
+    if "engine_power_max" in p:
+        queryset = queryset.filter(engine_power_hp__lte=p["engine_power_max"])
     if "year_min" in p:
         queryset = queryset.filter(year__gte=p["year_min"])
     if "year_max" in p:
         queryset = queryset.filter(year__lte=p["year_max"])
-    for name in ("fuel_type", "transmission", "body_type", "drive_type", "color"):
+    if p.get("imported_from_usa"):
+        from_usa = Q(import_origin=ImportOrigin.USA)
+        queryset = queryset.filter(from_usa if p["imported_from_usa"] == "true" else ~from_usa)
+    for name in ("fuel_type", "transmission", "body_type", "doors", "drive_type", "color", "import_origin"):
         if p.get(name):
             queryset = queryset.filter(**{name: p[name]})
-    for name in ("customs_cleared", "accident", "imported_from_usa"):
+    for name in ("customs_cleared", "accident", "was_taxi", "exchange"):
         if p.get(name):
             # «not stated» (NULL) matches neither answer
             queryset = queryset.filter(**{name: p[name] == "true"})
@@ -186,9 +202,7 @@ def apply_local_listing_filters(queryset, params):
     if "mileage_max" in p:
         queryset = queryset.filter(mileage_km__lte=p["mileage_max"])
     if p.get("search"):
-        queryset = queryset.filter(
-            Q(make__icontains=p["search"]) | Q(model__icontains=p["search"]) | Q(description__icontains=p["search"])
-        )
+        queryset = apply_search(queryset, p["search"], similar=similar)
 
     has_price_bound = "price_min" in p or "price_max" in p
     if has_price_bound or p.get("ordering") in ("price", "-price"):
@@ -230,10 +244,17 @@ class LocalListingFilter(BaseFilterBackend):
 
     def filter_queryset(self, request, queryset, view):
         params = validate_catalog_params(request.query_params)
-        queryset = apply_local_listing_filters(queryset, params)
         # here and not in the shared parameters: a saved search must not be able to hold ids
         if "ids" in request.query_params:
             queryset = queryset.filter(pk__in=parse_ids(request.query_params["ids"]))
+        found = apply_local_listing_filters(queryset, params)
+        # typos are tried only when nothing matches exactly, so exact ads are never mixed with look-alikes
+        if "search" in params and not found.exists():
+            similar = apply_local_listing_filters(queryset, params, similar=True)
+            if similar.exists():
+                found = similar
+                request.search_similar = True
+        queryset = found
 
         # Annotate is_top: 1 if promoted_until is in the future, else 0
         now = timezone.now()
@@ -245,7 +266,10 @@ class LocalListingFilter(BaseFilterBackend):
             )
         )
 
-        # Priority: TOP -> recently bumped -> user-requested ordering
+        # Priority: TOP -> relevance of a text query without a chosen ordering -> recently bumped -> ordering
+        relevance = []
+        if "ordering" not in params and "search_rank" in queryset.query.annotations:
+            relevance = ["-search_rank"]
         ordering = params.get("ordering", "-created_at")
         if ordering == "price":
             base_order = F("price_uah").asc(nulls_last=True)  # no rate for the currency -> last
@@ -254,4 +278,4 @@ class LocalListingFilter(BaseFilterBackend):
         else:
             base_order = ordering
         # The id makes the order total: equal years or prices must not repeat or vanish between pages.
-        return queryset.order_by("-_is_top", F("bumped_at").desc(nulls_last=True), base_order, "-pk")
+        return queryset.order_by("-_is_top", *relevance, F("bumped_at").desc(nulls_last=True), base_order, "-pk")

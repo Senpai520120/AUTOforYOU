@@ -12,13 +12,14 @@ import { Textarea } from '@/components/shadcn/textarea';
 import { ICON_STROKE } from '@/lib/utils';
 import { FIELD_CLASS } from '@/components/local/field-classes';
 
-interface Props {
-  listingId?: number;
-  reportedUserId?: number;
-  className?: string;
-}
+/** What the complaint is about: an ad, or a person (their seller page or a dialogue with them). */
+type Target = { listingId: number } | { sellerId: number } | { conversationId: number };
 
-const REASONS: { value: ReportReason; label: string }[] = [
+type Props = Target & { className?: string };
+
+type Reason = { value: ReportReason; label: string };
+
+const LISTING_REASONS: Reason[] = [
   { value: 'spam', label: 'Спам або реклама' },
   { value: 'wrong_info', label: 'Недостовірна інформація' },
   { value: 'inappropriate', label: 'Неприпустимий контент' },
@@ -27,30 +28,43 @@ const REASONS: { value: ReportReason; label: string }[] = [
   { value: 'other', label: 'Інше' },
 ];
 
-export default function ReportButton({ listingId, reportedUserId, className = '' }: Props) {
+const USER_REASONS: Reason[] = [
+  { value: 'fraud', label: 'Шахрайство' },
+  { value: 'spam', label: 'Спам або реклама' },
+  { value: 'insult', label: 'Образи' },
+  { value: 'other', label: 'Інше' },
+];
+
+export default function ReportButton(props: Props) {
+  const { className = '' } = props;
+  const aboutUser = !('listingId' in props);
+  const reasons = aboutUser ? USER_REASONS : LISTING_REASONS;
+  const title = aboutUser ? 'Поскаржитися на користувача' : 'Поскаржитися';
   const { user } = useAuth();
   const reasonId = useId();
   const commentId = useId();
   const [open, setOpen] = useState(false);
-  const [reason, setReason] = useState<ReportReason>('spam');
+  const [reason, setReason] = useState<ReportReason>(reasons[0].value);
   const [comment, setComment] = useState('');
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState('');
 
-  if (!user) return null;
+  // Nobody complains about themselves (the own seller page).
+  if (!user || ('sellerId' in props && props.sellerId === user.id)) return null;
+  // «Інше» about a person says nothing without the explanation; the server requires it too.
+  const commentRequired = aboutUser && reason === 'other';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError('');
     try {
-      await reportsApi.create({
-        ...(listingId ? { listing: listingId } : {}),
-        ...(reportedUserId ? { reported_user: reportedUserId } : {}),
-        reason,
-        comment,
-      });
+      if ('listingId' in props) await reportsApi.create({ listing: props.listingId, reason, comment });
+      else {
+        const target = 'sellerId' in props ? { user: props.sellerId } : { conversation: props.conversationId };
+        await reportsApi.createAboutUser({ ...target, reason, comment });
+      }
       setDone(true);
     } catch (err: unknown) {
       // 10-Q6: причина відмови сервера з err.data (detail, non_field_errors, перше поле).
@@ -70,7 +84,7 @@ export default function ReportButton({ listingId, reportedUserId, className = ''
       </Button>
 
       {open && (
-        <Modal title="Поскаржитися" onClose={() => setOpen(false)}>
+        <Modal title={title} onClose={() => setOpen(false)}>
           <div>
 
             {done ? (
@@ -91,18 +105,19 @@ export default function ReportButton({ listingId, reportedUserId, className = ''
                     onChange={e => setReason(e.target.value as ReportReason)}
                     className={FIELD_CLASS}
                   >
-                    {REASONS.map(r => (
+                    {reasons.map(r => (
                       <option key={r.value} value={r.value}>{r.label}</option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <Label htmlFor={commentId} className="mb-1.5">Коментар (необов'язково)</Label>
+                  <Label htmlFor={commentId} className="mb-1.5">{commentRequired ? 'Що сталося?' : "Коментар (необов'язково)"}</Label>
                   <Textarea
                     id={commentId}
                     value={comment}
                     onChange={e => setComment(e.target.value)}
                     rows={3}
+                    required={commentRequired}
                     className="resize-none"
                     placeholder="Опишіть проблему..."
                   />

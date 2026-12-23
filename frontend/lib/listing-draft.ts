@@ -13,7 +13,8 @@ const DRAFT_DAYS = 7;
 /** Typed or answered by the seller; the other fields have a preselected value and say nothing alone. */
 const TYPED_FIELDS = [
   'make', 'model', 'year', 'mileage_km', 'engine_cc', 'price', 'city', 'description', 'vin',
-  'auction_history_url', 'drive_type', 'color', 'customs_cleared', 'accident',
+  'auction_history_url', 'import_origin', 'doors', 'drive_type', 'color', 'customs_cleared', 'accident',
+  'plate_number', 'engine_power_hp', 'owners_count', 'was_taxi', 'exchange', 'exchange_note',
 ] as const;
 
 export interface ListingDraft {

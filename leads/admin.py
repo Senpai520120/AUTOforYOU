@@ -1,12 +1,18 @@
+from datetime import timedelta
+
 from django import forms
+from django.conf import settings
 from django.contrib import admin, messages
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 from django.template.response import TemplateResponse
 from django.urls import path
+from django.utils import timezone
 from django.utils.html import format_html
 from rest_framework.throttling import ScopedRateThrottle
+
+from metrics.reports import unanswered_lead_queryset
 
 from . import commission, exports, funnel
 from .models import (
@@ -58,6 +64,24 @@ class DuplicateFilter(admin.SimpleListFilter):
         if self.value() == 'no':
             return queryset.filter(duplicate_of__isnull=True)
         return queryset
+
+
+class UnansweredFilter(admin.SimpleListFilter):
+    title = 'Без відповіді'
+    parameter_name = 'unanswered'
+
+    def lookups(self, request, model_admin):
+        return [('all', 'Усі без відповіді'),
+                ('overdue', f'Понад {settings.LEAD_UNANSWERED_WARN_HOURS} год')]
+
+    def queryset(self, request, queryset):
+        if self.value() not in dict(self.lookup_choices):
+            return queryset
+        waiting = unanswered_lead_queryset()
+        if self.value() == 'overdue':
+            border = timezone.now() - timedelta(hours=int(settings.LEAD_UNANSWERED_WARN_HOURS))
+            waiting = waiting.filter(created_at__lte=border)
+        return queryset.filter(pk__in=waiting.values('pk'))
 
 
 class LeadStatusChangeInline(admin.TabularInline):
@@ -125,7 +149,7 @@ class LeadAdmin(admin.ModelAdmin):
     list_display = ('public_id', 'created_at', 'name', 'phone', 'contact_method', 'source_display',
                     'status', 'is_duplicate', 'partner_status', 'qualification', 'total_uah', 'telegram_status', 'email_status', 'telegram_sent_at')
     list_filter = ('status', 'partner_status', 'qualification', 'source', 'telegram_status', 'email_status',
-                   DuplicateFilter, UtmSourceFilter)
+                   DuplicateFilter, UnansweredFilter, UtmSourceFilter)
     actions = ['resend_to_broker', 'export_csv']
     search_fields = ('public_id', 'name', 'phone')
     date_hierarchy = 'created_at'

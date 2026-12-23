@@ -184,3 +184,14 @@
     animation: none !important;
   }
 }
+
+/* 9.14: a page with a print area prints only that area, without the header, footer and buttons around it. */
+@media print {
+  body:has([data-print-area]) *:not(:has([data-print-area]), [data-print-area], [data-print-area] *) {
+    display: none !important;
+  }
+  /* Backgrounds are not printed, so the light text of a dark theme would vanish. */
+  [data-print-area] * {
+    color: black !important;
+  }
+}

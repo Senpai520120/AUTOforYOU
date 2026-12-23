@@ -12,15 +12,18 @@ from django.db import IntegrityError, transaction
 from django.db.models import F, Q
 from django.utils import timezone
 
+from local_listings.submission import delete_written_files
 from users.display import public_display_name
+from users.new_account import check_new_dialog, check_same_text, is_restricted, lock_users
 
 from .exceptions import ContactsInTextError, ConversationClosed, MessagingBlocked, RecipientDeleted
-from .models import ContactBlock, Conversation, Message
+from .models import ContactBlock, Conversation, Message, MessageImage
 
 logger = logging.getLogger(__name__)
 
 CONVERSATION_CLOSED = 'Діалог закрито: оголошення продане або зняте.'
 RECIPIENT_DELETED = 'Користувач видалений'
+PHOTO_PREVIEW = 'Фото'  # shown instead of the text of a message that has only photos
 # Shown to the blocked side: it does not say who blocked whom, though it is specific to blocking.
 BLOCKED = 'Зв’язатися з цим користувачем неможливо.'
 BLOCKED_BY_YOU = 'Ви заблокували цього користувача. Розблокуйте, щоб продовжити.'
@@ -61,8 +64,12 @@ def block_refusal(actor_id: int, other_id: int) -> str | None:
     return BLOCKED if blockers else None
 
 
-def _ensure_not_blocked(sender_id: int, recipient_id: int) -> None:
-    lock_contact(recipient_id)
+def _ensure_not_blocked(sender, recipient_id: int) -> None:
+    sender_id = sender.pk
+    if is_restricted(sender):
+        lock_users(sender_id, recipient_id)  # 9.26: the daily limits are counted under the sender's own lock too
+    else:
+        lock_contact(recipient_id)
     refusal = block_refusal(sender_id, recipient_id)
     if refusal:
         raise MessagingBlocked(refusal)
@@ -133,7 +140,9 @@ def get_or_create_conversation(initiator, listing_type: str, listing_id: int, fi
             raise ValueError('Оголошення не знайдено або неактивне.')
         if listing.owner_id == initiator.pk:
             raise ValueError('Не можна писати самому собі.')
-        _ensure_not_blocked(initiator.pk, listing.owner_id)
+        _ensure_not_blocked(initiator, listing.owner_id)
+        if not Conversation.objects.filter(initiator=initiator, local_listing=listing).exists():
+            check_new_dialog(initiator)
 
         conv, created = _get_or_create(initiator, local_listing=listing)
         if not created:
@@ -199,13 +208,8 @@ def incoming_q(user, prefix=''):
     )
 
 
-@transaction.atomic
-def send_message_to_conversation(sender, conversation: Conversation, text: str):
-    """Returns (message, detected_contacts_list).
-
-    Raises PermissionError (не участник), ConversationClosed (объявление продано/снято, E5),
-    RecipientDeleted (собеседник удалил аккаунт, Q3), ContactsInTextError (антиспам hard).
-    """
+def _counterpart_if_open(sender, conversation: Conversation) -> int | None:
+    """Refuses a closed or foreign dialog; returns the private person whose block must be checked, if any."""
     from local_listings.models import LocalListing
 
     is_participant = conversation.participants.filter(pk=sender.pk).exists()
@@ -225,10 +229,29 @@ def send_message_to_conversation(sender, conversation: Conversation, text: str):
     others = conversation.participants.exclude(pk=sender.pk)
     if conversation.local_listing_id and others.exists() and not others.filter(deleted_at__isnull=True).exists():
         raise RecipientDeleted(RECIPIENT_DELETED)
-    other_id = private_counterpart_id(sender, conversation)
+    return private_counterpart_id(sender, conversation)
+
+
+def ensure_can_send(sender, conversation: Conversation, text: str) -> None:
+    """The refusals of `send_message_to_conversation` without its locks: asked before slow photo processing."""
+    other_id = _counterpart_if_open(sender, conversation)
+    refusal = block_refusal(sender.pk, other_id) if other_id is not None else ''
+    if refusal:
+        raise MessagingBlocked(refusal)
+    _refuse_contacts(text)
+
+
+@transaction.atomic
+def send_message_to_conversation(sender, conversation: Conversation, text: str, photos=()):
+    """Returns (message, detected_contacts_list). `photos` are pairs made by local_listings.submission.prepare_photo.
+
+    Raises PermissionError (не участник), ConversationClosed (объявление продано/снято, E5),
+    RecipientDeleted (собеседник удалил аккаунт, Q3), ContactsInTextError (антиспам hard).
+    """
+    other_id = _counterpart_if_open(sender, conversation)
     if other_id is not None:
-        _ensure_not_blocked(sender.pk, other_id)
-    return _add_message(sender, conversation, text)
+        _ensure_not_blocked(sender, other_id)
+    return _add_message(sender, conversation, text, photos)
 
 
 def mark_as_read(user, conversation: Conversation) -> int:
@@ -255,17 +278,32 @@ def unread_count_for_user(user) -> int:
     return qs.distinct().count()
 
 
-def _add_message(sender, conversation: Conversation, text: str):
-    """Returns (message, detected_contacts_list)."""
+def _refuse_contacts(text: str) -> list:
+    """Contacts found in the text; in the strict mode they stop the message."""
     from local_listings.antispam import check_contacts, contacts_blocked
 
     detected = check_contacts(text)
     if detected and contacts_blocked():
         raise ContactsInTextError()
+    return detected
+
+
+def _add_message(sender, conversation: Conversation, text: str, photos=()):
+    """Returns (message, detected_contacts_list)."""
+    detected = _refuse_contacts(text)
+    check_same_text(sender, conversation, text)
 
     msg = Message.objects.create(conversation=conversation, sender=sender, text=text)
-    Conversation.objects.filter(pk=conversation.pk).update(last_message_at=msg.created_at)
-    _notify_recipients(sender, conversation, msg)
+    images = []
+    try:
+        for content, thumbnail in photos:
+            images.append(MessageImage(message=msg, image=content, thumbnail=thumbnail))
+            images[-1].save()
+        Conversation.objects.filter(pk=conversation.pk).update(last_message_at=msg.created_at)
+        _notify_recipients(sender, conversation, msg)
+    except Exception:
+        delete_written_files(images)  # the rows roll back, the files would stay
+        raise
     return msg, detected
 
 
@@ -281,7 +319,7 @@ def _notify_recipients(sender, conversation: Conversation, message: Message) -> 
     else:
         listing_label = 'оголошення'
     link = f'/me/messages?conv={conversation.pk}'
-    context = {'sender': public_display_name(sender), 'listing': listing_label, 'preview': message.text[:80]}
+    context = {'sender': public_display_name(sender), 'listing': listing_label, 'preview': message.text[:80] or PHOTO_PREVIEW}
 
     recipient_ids = set(conversation.participants.exclude(pk=sender.pk).values_list('pk', flat=True))
     # Для імпортних — додатково брокери й адміни, які не є учасниками

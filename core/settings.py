@@ -388,6 +388,9 @@ REST_FRAMEWORK = {
         'messages': os.environ.get('THROTTLE_MESSAGES_RATE', '30/hour'),
         # Ответы в существующем диалоге (4.7, 06-S6): отдельный лимит от старта диалогов.
         'messages_reply': os.environ.get('THROTTLE_MESSAGES_REPLY_RATE', '120/hour'),
+        'message_photos': os.environ.get('THROTTLE_MESSAGE_PHOTOS_RATE', '30/hour'),
+        'message_photos_day': os.environ.get('THROTTLE_MESSAGE_PHOTOS_DAY_RATE', '60/day'),
+        'message_photo_views': os.environ.get('THROTTLE_MESSAGE_PHOTO_VIEWS_RATE', '1200/hour'),
         # 9.14: blocking and unblocking in a dialog, apart from the message limits.
         'blocks': os.environ.get('THROTTLE_BLOCKS_RATE', '30/hour'),
         'contact': os.environ.get('THROTTLE_CONTACT_RATE', '20/hour'),
@@ -399,6 +402,8 @@ REST_FRAMEWORK = {
         'contact_guest': os.environ.get('THROTTLE_CONTACT_GUEST_DAILY_RATE', '10/day'),
         # 4.13 (B8): жалоб на аккаунт в час - не дать засорить очередь модерации.
         'reports': os.environ.get('THROTTLE_REPORTS_RATE', '10/hour'),
+        # 9.26: complaints about a person, apart from complaints about ads.
+        'user_reports': os.environ.get('THROTTLE_USER_REPORTS_RATE', '5/hour'),
         # 8.5 (B7.2): подача новых объявлений на аккаунт (staff не ограничен). ПРОВЕРИТЬ значения с владельцем.
         'listing_create': os.environ.get('THROTTLE_LISTING_CREATE_RATE', '5/hour'),
         'listing_create_daily': os.environ.get('THROTTLE_LISTING_CREATE_DAILY_RATE', '20/day'),
@@ -590,6 +595,10 @@ LOCAL_LISTING_PHOTO_PURGE_DAYS = int(os.environ.get('LOCAL_LISTING_PHOTO_PURGE_D
 LOCAL_LISTING_MIN_PHOTOS = int(os.environ.get('LOCAL_LISTING_MIN_PHOTOS', '1'))
 LOCAL_LISTING_PHOTO_MAX_SIDE = int(os.environ.get('LOCAL_LISTING_PHOTO_MAX_SIDE', '1920'))
 LOCAL_LISTING_THUMB_MAX_SIDE = int(os.environ.get('LOCAL_LISTING_THUMB_MAX_SIDE', '480'))
+# 9.14: photos of one chat message; size, formats and sides are those of the ad photos.
+MESSAGE_MAX_PHOTOS = int(os.environ.get('MESSAGE_MAX_PHOTOS', '5'))
+# All photos of one message together; keep it below NGINX_MAX_BODY_SIZE (20 MB), or nginx answers 413 itself.
+MESSAGE_PHOTOS_MAX_TOTAL_MB = int(os.environ.get('MESSAGE_PHOTOS_MAX_TOTAL_MB', '18'))
 # Населённые пункты (8.2): путь к CSV реестра КАТОТТГ (пусто - импорт на старте пропускается),
 # минимум символов и максимум подсказок поиска (фронт берёт их из /local/config/).
 KATOTTG_FILE = os.environ.get('KATOTTG_FILE', '').strip()
@@ -605,6 +614,17 @@ PHONE_VERIFICATION_REQUIRED = os.environ.get('PHONE_VERIFICATION_REQUIRED', 'tru
 SMS_VERIFY_ENABLED = os.environ.get('SMS_VERIFY_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
 # Длина комментария к жалобе (4.13, B8).
 REPORT_COMMENT_MAX_LENGTH = int(os.environ.get('REPORT_COMMENT_MAX_LENGTH', '1000'))
+# 9.26: from this many different people the moderator sees a mark next to the complaint; nothing happens by itself.
+USER_REPORT_ATTENTION_THRESHOLD = max(2, int(os.environ.get('USER_REPORT_ATTENTION_THRESHOLD', '3') or 3))
+
+# 9.26: stricter limits for a new account (users/new_account.py), per rolling 24 hours. 0 switches a limit off,
+# NEW_ACCOUNT_DAYS=0 switches all of them off. An approved ad or a confirmed deal lifts them earlier.
+NEW_ACCOUNT_DAYS = max(0, int(os.environ.get('NEW_ACCOUNT_DAYS', '7') or 7))
+NEW_ACCOUNT_DIALOGS_PER_DAY = max(0, int(os.environ.get('NEW_ACCOUNT_DIALOGS_PER_DAY', '15') or 15))
+NEW_ACCOUNT_SAME_TEXT_RECIPIENTS = max(0, int(os.environ.get('NEW_ACCOUNT_SAME_TEXT_RECIPIENTS', '10') or 10))
+NEW_ACCOUNT_ADS_PER_DAY = max(0, int(os.environ.get('NEW_ACCOUNT_ADS_PER_DAY', '3') or 3))
+if E2E_RELAX_THROTTLES:  # 9.26: the whole Playwright run writes and posts from a few accounts made minutes ago
+    NEW_ACCOUNT_DAYS = 0
 
 # Журнал показов телефона (4.5a, 05-S6, Н-33). IP гостя хранится только как HMAC с этой солью;
 # пустая соль - гостю 503 без номера, launch_check ругается. Не SECRET_KEY: его ротация не должна ломать журнал.
@@ -1066,6 +1086,8 @@ if _TESTING:
     SHIPMENTS_ENABLED = True
     VIN_REPORTS_ENABLED = True
     SERVICES_ENABLED = True
+    NEW_ACCOUNT_DAYS, NEW_ACCOUNT_DIALOGS_PER_DAY = 7, 15
+    NEW_ACCOUNT_SAME_TEXT_RECIPIENTS, NEW_ACCOUNT_ADS_PER_DAY = 10, 3
     BUY_VS_IMPORT_ENABLED = True
     # Test helpers build tokens without a session id; the refusal has its own tests with override_settings.
     SID_REQUIRED_FROM = date.max

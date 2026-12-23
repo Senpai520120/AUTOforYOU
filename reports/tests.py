@@ -286,7 +286,8 @@ class TestReportNotifications(CleanCacheTestCase):
         from reports import serializers as report_serializers
         Report.objects.create(reporter=self.reporter, listing=self.listing, reason='spam')
         with mock.patch.object(report_serializers.Report.objects, 'filter') as flt:
-            flt.return_value.exists.return_value = False
+            # validate() sees no duplicate; after the IntegrityError the open complaint is found
+            flt.return_value.exists.side_effect = [False, True]
             flt.return_value.first.return_value = self.listing
             resp = auth_client(self.reporter).post(
                 '/api/v1/reports/', {'listing': self.listing.pk, 'reason': 'spam'}, format='json')

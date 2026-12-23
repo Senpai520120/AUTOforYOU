@@ -1,6 +1,7 @@
 """Make/model catalogue (8.1): resolving, listing API, filters, data commands, admin merge. No network."""
 import json
 import tempfile
+from importlib import import_module
 from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
@@ -40,6 +41,48 @@ def vw(model='Golf'):
 
 def linked(owner, make, model, **kw):
     return make_local_listing(owner, make_ref=make, model_ref=model, **kw)
+
+
+class TestStandardSpellings(CleanCacheTestCase):
+    SPELLINGS = {
+        'Renault': ('рено',), 'Peugeot': ('Пежо',), 'Hyundai': ('хендай', 'хюндай'), 'Volkswagen': ('фольксваген',),
+        'Chevrolet': ('шевроле',), 'Citroën': ('сітроен',), 'Porsche': ('порше',), 'Jaguar': ('ягуар',),
+        'Lexus': ('лексус',), 'Mercedes-Benz': ('мерседес', 'Мерседес-Бенц'), 'BMW': ('бмв',), 'Audi': ('ауді', 'ауди'),
+        'Suzuki': ('сузукі',), 'Daewoo': ('деу',), 'Skoda': ('шкода',),
+    }
+
+    def test_a_new_make_is_found_by_its_cyrillic_spellings(self):
+        makes = {name: make_catalog(name, 'X')[0] for name in self.SPELLINGS}
+        for name, spellings in self.SPELLINGS.items():
+            for spelling in spellings:
+                with self.subTest(spelling=spelling):
+                    self.assertEqual(resolve_make(spelling), makes[name])
+
+    def test_migration_adds_them_to_existing_makes_and_keeps_admin_choices(self):
+        renault = make_catalog('Renault', 'Duster')[0]
+        other = make_catalog('Dacia', 'Logan')[0]
+        VehicleMakeAlias.objects.all().delete()
+        VehicleMakeAlias.objects.create(make=other, alias='рено')
+        add_aliases = import_module('vehicles.migrations.0007_standard_make_aliases').add_aliases
+
+        add_aliases(apps, None)
+        add_aliases(apps, None)
+
+        self.assertEqual(resolve_make('рено'), other)
+        self.assertEqual(list(renault.aliases.values_list('alias', flat=True)), [])
+        self.assertEqual(sorted(other.aliases.values_list('alias', flat=True)), sorted(['дачия', 'дачіа', 'дачія', 'рено']))
+
+    def test_saving_a_make_again_does_not_bring_a_removed_spelling_back(self):
+        make = make_catalog('Renault', 'Duster')[0]
+        make.aliases.all().delete()
+        make.save()
+        self.assertIsNone(resolve_make('рено'))
+
+    def test_a_make_named_with_the_spelling_keeps_it(self):
+        cyrillic = make_catalog('Пежо', '308')[0]
+        peugeot = make_catalog('Peugeot', '308')[0]
+        self.assertEqual(resolve_make('пежо'), cyrillic)
+        self.assertNotIn('пежо', peugeot.aliases.values_list('alias', flat=True))
 
 
 class TestResolve(CleanCacheTestCase):
@@ -164,7 +207,7 @@ class TestCatalogEndpoints(APITestCase):
         VehicleModel.objects.create(make=make, name='Old', is_active=False)
         resp = self.client.get('/api/v1/local/makes/')
         self.assertEqual(resp.status_code, 200)
-        self.assertEqual(resp.json(), [{'id': make.pk, 'name': 'Volkswagen', 'aliases': ['vw', 'фольксваген']}])
+        self.assertEqual(resp.json(), [{'id': make.pk, 'name': 'Volkswagen', 'aliases': ['фольксваген', 'фольцваген', 'вольксваген', 'vw']}])
         self.assertIn('max-age=77', resp['Cache-Control'])
         models = self.client.get(f'/api/v1/local/makes/{make.pk}/models/')
         self.assertEqual(models.json(), [{'id': golf.pk, 'name': 'Golf', 'aliases': []}])

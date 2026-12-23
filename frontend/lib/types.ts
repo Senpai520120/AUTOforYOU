@@ -1,3 +1,4 @@
+import type { ImportOrigin } from './labels';
 export type AccountType = 'private' | 'master' | 'dealer' | 'importer';
 export type ImportRegion = 'usa' | 'europe' | 'asia';
 
@@ -82,6 +83,8 @@ export interface PaginatedResponse<T> {
 /** Local catalog page: adds the date of the exchange rate used by the price filter (4.4). */
 export interface LocalCatalogResponse<T> extends PaginatedResponse<T> {
   price_currency_rates_date: string | null;
+  /** Nothing matched the text query exactly: the results only look alike. */
+  search_similar?: boolean;
 }
 
 export interface CalcBreakdown {
@@ -378,9 +381,22 @@ export interface LocalListing {
   customs_cleared?: boolean | null;
   accident?: boolean | null;
   /** 4.11: the VIN is masked for everyone but the owner and moderators unless the site shows it in full. */
+  import_origin?: ImportOrigin | '';
+  doors?: number | null;
+  /** Only in drafts saved in the browser before 9.65. */
   imported_from_usa?: boolean;
   vin?: string;
   auction_history_url?: string;
+  /** 9.1: VIN and plate come empty to everyone else unless the seller asked to show them; the show_* marks reach only
+   * the owner and moderators. */
+  show_vin?: boolean;
+  plate_number?: string;
+  show_plate?: boolean;
+  engine_power_hp?: number | null;
+  was_taxi?: boolean | null;
+  owners_count?: number | null;
+  exchange?: boolean | null;
+  exchange_note?: string;
   /** 8.3: day of approval, else of creation. */
   published_at?: string;
   price: string;
@@ -503,7 +519,14 @@ export interface LocalListingFilters {
   color?: string;
   customs_cleared?: string;
   accident?: string;
+  import_origin?: string;
+  /** Saved searches and links made before 9.65. */
   imported_from_usa?: string;
+  doors?: string;
+  was_taxi?: string;
+  exchange?: string;
+  engine_power_min?: string;
+  engine_power_max?: string;
   engine_cc_min?: string;
   engine_cc_max?: string;
   with_photos?: string;
@@ -520,11 +543,27 @@ export interface MessageParticipant {
   display_name: string;
 }
 
+/** 9.14: a private photo of a message; the URLs are paths of the API and need the session. */
+export interface ChatPhoto {
+  id: number;
+  url: string;
+  thumbnail_url: string;
+}
+
+export interface PhotoLimits {
+  max_count: number;
+  max_size_mb: number;
+  max_total_mb: number;
+  allowed_types: string[];
+}
+
 export interface ChatMessage {
   id: number;
   sender: number;
   sender_name: string;
+  /** Empty for a message of photos only. */
   text: string;
+  images: ChatPhoto[];
   created_at: string;
   read_at: string | null;
   /** 9.6: signs of fraud in another person's message; the text stays as sent. */
@@ -556,6 +595,7 @@ export interface ConversationDetail {
   messages: ChatMessage[];
   /** 9.14: the reader's own block only; the other side's block is not disclosed. */
   block: ConversationBlockState;
+  photo_limits: PhotoLimits;
   /** Є раніші повідомлення: підвантажити через ?before=<id першого> (4.7). */
   has_earlier: boolean;
   created_at: string;
@@ -666,14 +706,19 @@ export interface VinPrefillResult {
 
 // ─── Reports ─────────────────────────────────────────────────────────────────
 
-export type ReportReason = 'spam' | 'wrong_info' | 'inappropriate' | 'fraud' | 'duplicate' | 'other';
+export type ReportReason = 'spam' | 'wrong_info' | 'inappropriate' | 'fraud' | 'duplicate' | 'insult' | 'other';
 
 export interface ReportPayload {
-  listing?: number;
-  reported_user?: number;
+  listing: number;
   reason: ReportReason;
   comment?: string;
 }
+
+/** A complaint about a person: from their seller page (`user`) or from a dialogue with them (`conversation`). */
+export type UserReportPayload = ({ user: number } | { conversation: number }) & {
+  reason: ReportReason;
+  comment?: string;
+};
 
 // ─── Deals & Reviews ─────────────────────────────────────────────────────────
 
@@ -1132,6 +1177,11 @@ export interface PaymentHistoryItem {
   tariff: string | null;
   local_listing_id: number | null;
   local_listing_title: string | null;
+}
+
+/** 9.14: confirmation of one completed payment; not a fiscal receipt. */
+export interface PaymentReceipt extends PaymentHistoryItem {
+  paid_at: string | null;
 }
 
 /** Відповідь /api/v1/notifications/unsubscribe/<token>/ (без персональних даних). */

@@ -5,6 +5,7 @@ from django.core.management.base import BaseCommand
 from django.db.models import Q
 
 from local_listings.models import LocalListing
+from local_listings.search import refresh_search_keys
 from vehicles.catalog import normalize_key, resolve_make, resolve_model
 
 
@@ -15,7 +16,7 @@ class Command(BaseCommand):
         parser.add_argument('--dry-run', action='store_true', help='Лише звіт, без змін')
 
     def handle(self, *args, **options):
-        linked, unknown = 0, Counter()
+        linked, unknown, updated = 0, Counter(), []
         pending = LocalListing.objects.filter(Q(make_ref__isnull=True) | Q(model_ref__isnull=True)).order_by('pk')
         for pk, make_text, model_text, make_id in list(pending.values_list('pk', 'make', 'model', 'make_ref_id')):
             make = resolve_make(make_text)
@@ -31,6 +32,8 @@ class Command(BaseCommand):
                 linked += 1
                 if not options['dry_run']:
                     LocalListing.objects.filter(pk=pk).update(**values)
+                    updated.append(pk)
+        refresh_search_keys(LocalListing.objects.filter(pk__in=updated))
         note = ' (dry-run, нічого не записано)' if options['dry_run'] else ''
         self.stdout.write(f'Зв\'язано оголошень: {linked}{note}')
         for (make_text, model_text), count in sorted(unknown.items()):

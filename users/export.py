@@ -62,10 +62,14 @@ def _local_listings(user):
         result.append({
             'id': ll.pk, 'make': ll.make, 'model': ll.model, 'year': ll.year,
             'mileage_km': ll.mileage_km, 'engine_cc': ll.engine_cc, 'fuel_type': ll.fuel_type,
-            'transmission': ll.transmission, 'body_type': ll.body_type, 'condition': ll.condition,
+            'transmission': ll.transmission, 'body_type': ll.body_type, 'doors': ll.doors, 'condition': ll.condition,
             'price': ll.price, 'currency': ll.currency, 'price_type': ll.price_type,
             'region': ll.region.name, 'city': ll.city.name, 'description': ll.description,
             'status': ll.status, 'seller_type': ll.seller_type, 'contact_phone': ll.contact_phone,
+            'vin': ll.vin, 'show_vin': ll.show_vin, 'plate_number': ll.plate_number, 'show_plate': ll.show_plate,
+            'import_origin': ll.import_origin, 'auction_history_url': ll.auction_history_url,
+            'engine_power_hp': ll.engine_power_hp, 'was_taxi': ll.was_taxi, 'owners_count': ll.owners_count,
+            'exchange': ll.exchange, 'exchange_note': ll.exchange_note,
             'rejection_reason': ll.rejection_reason, 'agreed_to_rules_at': ll.agreed_to_rules_at,
             'expires_at': ll.expires_at, 'promoted_until': ll.promoted_until,
             'created_at': ll.created_at, 'updated_at': ll.updated_at,
@@ -88,13 +92,15 @@ def _imported_listings(user):
 
 
 def _conversations(user):
+    from django.urls import reverse
+
     from messaging.models import Conversation
     from messaging.services import hidden_reads_since
 
     qs = (
         Conversation.objects.filter(participants=user)
         .select_related('local_listing', 'imported_listing__vehicle')
-        .prefetch_related('participants', 'messages__sender')
+        .prefetch_related('participants', 'messages__sender', 'messages__images')
         .order_by('pk')
     )
     result = []
@@ -114,6 +120,8 @@ def _conversations(user):
                 {
                     'from': 'я' if m.sender_id == user.pk else public_display_name(m.sender),
                     'text': m.text, 'created_at': m.created_at,
+                    # private files: the link works for the signed-in participant
+                    'photos': [reverse('msg-photo', args=[image.pk]) for image in m.images.all()],
                     # as in the dialog itself: no read marks from someone who has blocked the user since
                     'read_at': None if hidden_since and m.sender_id == user.pk and m.read_at
                     and m.read_at >= hidden_since else m.read_at,
@@ -175,6 +183,7 @@ def _reports_filed(user):
     return [
         {
             'id': r.pk, 'listing_id': r.listing_id, 'pro_review_id': r.pro_review_id,
+            'conversation_id': r.conversation_id,
             'about_user': public_display_name(r.reported_user) if r.reported_user_id else '',
             'reason': r.reason, 'comment': r.comment, 'status': r.status, 'created_at': r.created_at,
         }

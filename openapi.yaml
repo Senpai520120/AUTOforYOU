@@ -1854,6 +1854,15 @@ paths:
           - 'false'
           - 'true'
       - in: query
+        name: doors
+        schema:
+          type: integer
+          enum:
+          - 2
+          - 3
+          - 4
+          - 5
+      - in: query
         name: drive_type
         schema:
           type: string
@@ -1872,6 +1881,23 @@ paths:
           type: integer
         description: Об'єм двигуна від, куб.см
       - in: query
+        name: engine_power_max
+        schema:
+          type: integer
+        description: Потужність до, к.с.
+      - in: query
+        name: engine_power_min
+        schema:
+          type: integer
+        description: Потужність від, к.с.
+      - in: query
+        name: exchange
+        schema:
+          type: string
+          enum:
+          - 'false'
+          - 'true'
+      - in: query
         name: fuel_type
         schema:
           type: string
@@ -1887,12 +1913,21 @@ paths:
           type: string
         description: 'Лише ці оголошення: номери через кому, враховуються перші 12'
       - in: query
+        name: import_origin
+        schema:
+          type: string
+          enum:
+          - europe
+          - korea
+          - usa
+      - in: query
         name: imported_from_usa
         schema:
           type: string
           enum:
           - 'false'
           - 'true'
+        description: 'Старий параметр: те саме, що import_origin=usa'
       - in: query
         name: make
         schema:
@@ -1981,6 +2016,13 @@ paths:
           - cvt
           - manual
           - robot
+      - in: query
+        name: was_taxi
+        schema:
+          type: string
+          enum:
+          - 'false'
+          - 'true'
       - in: query
         name: with_photos
         schema:
@@ -2469,10 +2511,16 @@ paths:
         schema:
           type: string
           enum:
+          - active
           - archive
           - current
-        description: current - без проданих і завершених; archive - продані, завершені
-          та видалені
+          - draft
+          - hidden
+          - pending
+          - rejected
+        description: Вкладка кабінету. current - без проданих і завершених; rejected
+          - відхилені та заблоковані; archive - продані, завершені та видалені. Відповідь
+          містить counts - кількість оголошень по вкладках
       tags:
       - local
       security:
@@ -2783,6 +2831,35 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/messages/photos/{id}/:
+    get:
+      operationId: v1_messages_photos_retrieve
+      description: '9.14: the file of a message photo, for those who can read the
+        dialog. Anyone else gets 404.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      - in: query
+        name: thumb
+        schema:
+          type: boolean
+        description: 1 - мініатюра
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+          description: ''
   /api/v1/messages/start/:
     post:
       operationId: v1_messages_start_create
@@ -2992,6 +3069,29 @@ paths:
             applied
         '404':
           description: Немає платежу, чужий платіж або платежі вимкнені
+  /api/v1/payments/{order_id}/receipt/:
+    get:
+      operationId: v1_payments_receipt_retrieve
+      description: '9.14: confirmation of one''s own completed payment; anything else
+        is 404.'
+      parameters:
+      - in: path
+        name: order_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentReceipt'
+          description: ''
   /api/v1/payments/config/:
     get:
       operationId: v1_payments_config_retrieve
@@ -3508,6 +3608,35 @@ paths:
               schema:
                 $ref: '#/components/schemas/ReportCreate'
           description: ''
+  /api/v1/reports/users/:
+    post:
+      operationId: v1_reports_users_create
+      description: '9.26: complaint about a person; its own limit ``user_reports``.
+        Nothing happens to the account by itself.'
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserReportCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/UserReportCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UserReportCreateRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserReportCreate'
+          description: ''
   /api/v1/saved-searches/:
     get:
       operationId: v1_saved_searches_retrieve
@@ -3874,6 +4003,51 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedReviewList'
           description: ''
+  /api/v1/services/pros/{id}/save/:
+    post:
+      operationId: v1_services_pros_save_create
+      description: Keep a master in «Мої майстри» or drop him; both may be repeated.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaveState'
+          description: ''
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaveState'
+          description: ''
+    delete:
+      operationId: v1_services_pros_save_destroy
+      description: Keep a master in «Мої майстри» or drop him; both may be repeated.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/services/regions/:
     get:
       operationId: v1_services_regions_list
@@ -4150,6 +4324,71 @@ paths:
       responses:
         '201':
           description: No response body
+  /api/v1/services/saved/:
+    get:
+      operationId: v1_services_saved_list
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedSavedMasterList'
+          description: ''
+  /api/v1/services/saved/{id}/:
+    delete:
+      operationId: v1_services_saved_destroy
+      description: 'Removal by the id of the record: an unavailable master has no
+        other id in the list.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/services/saved/status/:
+    get:
+      operationId: v1_services_saved_status_list
+      description: 'The caller''s own state of the masters on a page: public answers
+        are cached and carry none of it.'
+      parameters:
+      - in: query
+        name: ids
+        schema:
+          type: string
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SaveStatus'
+          description: ''
   /api/v1/shipments/:
     get:
       operationId: v1_shipments_list
@@ -5393,6 +5632,10 @@ components:
           allOf:
           - $ref: '#/components/schemas/BlockState'
           readOnly: true
+        photo_limits:
+          allOf:
+          - $ref: '#/components/schemas/PhotoLimits'
+          readOnly: true
       required:
       - block
       - created_at
@@ -5400,6 +5643,7 @@ components:
       - id
       - messages
       - participants
+      - photo_limits
       - subject_title
       - subject_url
     ConversationList:
@@ -5525,6 +5769,13 @@ components:
       required:
       - display_name
       - id
+    DoorsEnum:
+      enum:
+      - 2
+      - 3
+      - 4
+      - 5
+      type: integer
     DriveTypeEnum:
       enum:
       - front
@@ -5573,6 +5824,12 @@ components:
       - electric
       - hybrid
       - gas
+      type: string
+    ImportOriginEnum:
+      enum:
+      - usa
+      - europe
+      - korea
       type: string
     ImportRegionsEnum:
       enum:
@@ -6143,6 +6400,14 @@ components:
           allOf:
           - $ref: '#/components/schemas/BodyTypeEnum'
           title: Тип кузова
+        doors:
+          nullable: true
+          title: Кількість дверей
+          minimum: 0
+          maximum: 32767
+          oneOf:
+          - $ref: '#/components/schemas/DoorsEnum'
+          - $ref: '#/components/schemas/NullEnum'
         condition:
           allOf:
           - $ref: '#/components/schemas/ConditionEnum'
@@ -6161,14 +6426,51 @@ components:
         accident:
           type: boolean
           title: Після ДТП
+        import_origin:
+          title: Звідки пригнано (зі слів продавця)
+          oneOf:
+          - $ref: '#/components/schemas/ImportOriginEnum'
+          - $ref: '#/components/schemas/BlankEnum'
         imported_from_usa:
           type: boolean
-          title: Пригнано зі США (зі слів продавця)
         vin:
           type: string
         auction_history_url:
           type: string
           maxLength: 500
+        plate_number:
+          type: string
+          maxLength: 20
+        show_vin:
+          type: boolean
+          title: Показувати VIN на сайті
+        show_plate:
+          type: boolean
+          title: Показувати держномер на сайті
+        engine_power_hp:
+          type: integer
+          maximum: 2000
+          minimum: 1
+          nullable: true
+          title: Потужність, к.с.
+        was_taxi:
+          type: boolean
+          nullable: true
+          title: Був у таксі
+        owners_count:
+          type: integer
+          maximum: 99
+          minimum: 1
+          nullable: true
+          title: Кількість власників
+        exchange:
+          type: boolean
+          nullable: true
+          title: Можливий обмін
+        exchange_note:
+          type: string
+          title: Побажання щодо обміну
+          maxLength: 200
         price:
           type: string
           format: decimal
@@ -6276,6 +6578,14 @@ components:
           allOf:
           - $ref: '#/components/schemas/BodyTypeEnum'
           title: Тип кузова
+        doors:
+          nullable: true
+          title: Кількість дверей
+          minimum: 0
+          maximum: 32767
+          oneOf:
+          - $ref: '#/components/schemas/DoorsEnum'
+          - $ref: '#/components/schemas/NullEnum'
         condition:
           allOf:
           - $ref: '#/components/schemas/ConditionEnum'
@@ -6294,14 +6604,51 @@ components:
         accident:
           type: boolean
           title: Після ДТП
+        import_origin:
+          title: Звідки пригнано (зі слів продавця)
+          oneOf:
+          - $ref: '#/components/schemas/ImportOriginEnum'
+          - $ref: '#/components/schemas/BlankEnum'
         imported_from_usa:
           type: boolean
-          title: Пригнано зі США (зі слів продавця)
         vin:
           type: string
         auction_history_url:
           type: string
           maxLength: 500
+        plate_number:
+          type: string
+          maxLength: 20
+        show_vin:
+          type: boolean
+          title: Показувати VIN на сайті
+        show_plate:
+          type: boolean
+          title: Показувати держномер на сайті
+        engine_power_hp:
+          type: integer
+          maximum: 2000
+          minimum: 1
+          nullable: true
+          title: Потужність, к.с.
+        was_taxi:
+          type: boolean
+          nullable: true
+          title: Був у таксі
+        owners_count:
+          type: integer
+          maximum: 99
+          minimum: 1
+          nullable: true
+          title: Кількість власників
+        exchange:
+          type: boolean
+          nullable: true
+          title: Можливий обмін
+        exchange_note:
+          type: string
+          title: Побажання щодо обміну
+          maxLength: 200
         price:
           type: string
           format: decimal
@@ -6407,6 +6754,14 @@ components:
           allOf:
           - $ref: '#/components/schemas/BodyTypeEnum'
           title: Тип кузова
+        doors:
+          nullable: true
+          title: Кількість дверей
+          minimum: 0
+          maximum: 32767
+          oneOf:
+          - $ref: '#/components/schemas/DoorsEnum'
+          - $ref: '#/components/schemas/NullEnum'
         condition:
           allOf:
           - $ref: '#/components/schemas/ConditionEnum'
@@ -6429,15 +6784,47 @@ components:
           type: boolean
           nullable: true
           title: Після ДТП
+        import_origin:
+          title: Звідки пригнано (зі слів продавця)
+          oneOf:
+          - $ref: '#/components/schemas/ImportOriginEnum'
+          - $ref: '#/components/schemas/BlankEnum'
         imported_from_usa:
           type: boolean
-          title: Пригнано зі США (зі слів продавця)
+          readOnly: true
         vin:
+          type: string
+          readOnly: true
+        plate_number:
           type: string
           readOnly: true
         auction_history_url:
           type: string
           readOnly: true
+        engine_power_hp:
+          type: integer
+          maximum: 2000
+          minimum: 1
+          nullable: true
+          title: Потужність, к.с.
+        was_taxi:
+          type: boolean
+          nullable: true
+          title: Був у таксі
+        owners_count:
+          type: integer
+          maximum: 99
+          minimum: 1
+          nullable: true
+          title: Кількість власників
+        exchange:
+          type: boolean
+          nullable: true
+          title: Можливий обмін
+        exchange_note:
+          type: string
+          title: Побажання щодо обміну
+          maxLength: 200
         price:
           type: string
           format: decimal
@@ -6586,6 +6973,7 @@ components:
       - fuel_type
       - id
       - images
+      - imported_from_usa
       - is_owner
       - make
       - make_id
@@ -6593,6 +6981,7 @@ components:
       - model
       - model_id
       - owner_name
+      - plate_number
       - price
       - price_history
       - price_reduced
@@ -6709,6 +7098,14 @@ components:
           allOf:
           - $ref: '#/components/schemas/BodyTypeEnum'
           title: Тип кузова
+        doors:
+          nullable: true
+          title: Кількість дверей
+          minimum: 0
+          maximum: 32767
+          oneOf:
+          - $ref: '#/components/schemas/DoorsEnum'
+          - $ref: '#/components/schemas/NullEnum'
         condition:
           allOf:
           - $ref: '#/components/schemas/ConditionEnum'
@@ -6731,15 +7128,47 @@ components:
           type: boolean
           nullable: true
           title: Після ДТП
+        import_origin:
+          title: Звідки пригнано (зі слів продавця)
+          oneOf:
+          - $ref: '#/components/schemas/ImportOriginEnum'
+          - $ref: '#/components/schemas/BlankEnum'
         imported_from_usa:
           type: boolean
-          title: Пригнано зі США (зі слів продавця)
+          readOnly: true
         vin:
+          type: string
+          readOnly: true
+        plate_number:
           type: string
           readOnly: true
         auction_history_url:
           type: string
           readOnly: true
+        engine_power_hp:
+          type: integer
+          maximum: 2000
+          minimum: 1
+          nullable: true
+          title: Потужність, к.с.
+        was_taxi:
+          type: boolean
+          nullable: true
+          title: Був у таксі
+        owners_count:
+          type: integer
+          maximum: 99
+          minimum: 1
+          nullable: true
+          title: Кількість власників
+        exchange:
+          type: boolean
+          nullable: true
+          title: Можливий обмін
+        exchange_note:
+          type: string
+          title: Побажання щодо обміну
+          maxLength: 200
         price:
           type: string
           format: decimal
@@ -6839,12 +7268,14 @@ components:
       - fuel_type
       - id
       - images
+      - imported_from_usa
       - make
       - make_id
       - mileage_km
       - model
       - model_id
       - owner_name
+      - plate_number
       - price
       - price_reduced
       - price_usd
@@ -6910,6 +7341,14 @@ components:
           allOf:
           - $ref: '#/components/schemas/BodyTypeEnum'
           title: Тип кузова
+        doors:
+          nullable: true
+          title: Кількість дверей
+          minimum: 0
+          maximum: 32767
+          oneOf:
+          - $ref: '#/components/schemas/DoorsEnum'
+          - $ref: '#/components/schemas/NullEnum'
         condition:
           allOf:
           - $ref: '#/components/schemas/ConditionEnum'
@@ -6932,15 +7371,47 @@ components:
           type: boolean
           nullable: true
           title: Після ДТП
+        import_origin:
+          title: Звідки пригнано (зі слів продавця)
+          oneOf:
+          - $ref: '#/components/schemas/ImportOriginEnum'
+          - $ref: '#/components/schemas/BlankEnum'
         imported_from_usa:
           type: boolean
-          title: Пригнано зі США (зі слів продавця)
+          readOnly: true
         vin:
+          type: string
+          readOnly: true
+        plate_number:
           type: string
           readOnly: true
         auction_history_url:
           type: string
           readOnly: true
+        engine_power_hp:
+          type: integer
+          maximum: 2000
+          minimum: 1
+          nullable: true
+          title: Потужність, к.с.
+        was_taxi:
+          type: boolean
+          nullable: true
+          title: Був у таксі
+        owners_count:
+          type: integer
+          maximum: 99
+          minimum: 1
+          nullable: true
+          title: Кількість власників
+        exchange:
+          type: boolean
+          nullable: true
+          title: Можливий обмін
+        exchange_note:
+          type: string
+          title: Побажання щодо обміну
+          maxLength: 200
         price:
           type: string
           format: decimal
@@ -7110,6 +7581,7 @@ components:
       - fuel_type
       - id
       - images
+      - imported_from_usa
       - is_owner
       - make
       - make_id
@@ -7117,6 +7589,7 @@ components:
       - model
       - model_id
       - owner_name
+      - plate_number
       - price
       - price_history
       - price_reduced
@@ -7180,6 +7653,14 @@ components:
           allOf:
           - $ref: '#/components/schemas/BodyTypeEnum'
           title: Тип кузова
+        doors:
+          nullable: true
+          title: Кількість дверей
+          minimum: 0
+          maximum: 32767
+          oneOf:
+          - $ref: '#/components/schemas/DoorsEnum'
+          - $ref: '#/components/schemas/NullEnum'
         condition:
           allOf:
           - $ref: '#/components/schemas/ConditionEnum'
@@ -7198,14 +7679,51 @@ components:
         accident:
           type: boolean
           title: Після ДТП
+        import_origin:
+          title: Звідки пригнано (зі слів продавця)
+          oneOf:
+          - $ref: '#/components/schemas/ImportOriginEnum'
+          - $ref: '#/components/schemas/BlankEnum'
         imported_from_usa:
           type: boolean
-          title: Пригнано зі США (зі слів продавця)
         vin:
           type: string
         auction_history_url:
           type: string
           maxLength: 500
+        plate_number:
+          type: string
+          maxLength: 20
+        show_vin:
+          type: boolean
+          title: Показувати VIN на сайті
+        show_plate:
+          type: boolean
+          title: Показувати держномер на сайті
+        engine_power_hp:
+          type: integer
+          maximum: 2000
+          minimum: 1
+          nullable: true
+          title: Потужність, к.с.
+        was_taxi:
+          type: boolean
+          nullable: true
+          title: Був у таксі
+        owners_count:
+          type: integer
+          maximum: 99
+          minimum: 1
+          nullable: true
+          title: Кількість власників
+        exchange:
+          type: boolean
+          nullable: true
+          title: Можливий обмін
+        exchange_note:
+          type: string
+          title: Побажання щодо обміну
+          maxLength: 200
         price:
           type: string
           format: decimal
@@ -7324,6 +7842,11 @@ components:
           readOnly: true
         text:
           type: string
+        images:
+          type: array
+          items:
+            $ref: '#/components/schemas/MessagePhoto'
+          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -7340,10 +7863,23 @@ components:
       required:
       - created_at
       - id
+      - images
       - sender
       - sender_name
-      - text
       - warnings
+    MessagePhoto:
+      type: object
+      properties:
+        id:
+          type: integer
+        url:
+          type: string
+        thumbnail_url:
+          type: string
+      required:
+      - id
+      - thumbnail_url
+      - url
     MetricEventRequest:
       type: object
       description: 'Whitelist: только клиентские ключи, лишние поля отклоняются.'
@@ -7517,6 +8053,8 @@ components:
       - listing_hidden
       - report_reviewed
       - autohide_deferred
+      - user_report_new
+      - account_warning
       - service_request_new
       - service_request_status
       - service_review_ask
@@ -7524,6 +8062,9 @@ components:
       - service_profile_status
       - service_moderation
       type: string
+    NullEnum:
+      enum:
+      - null
     Offer:
       type: object
       properties:
@@ -7819,6 +8360,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Review'
+    PaginatedSavedMasterList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/SavedMaster'
     PaginatedShipmentListList:
       type: object
       required:
@@ -8012,6 +8576,14 @@ components:
           allOf:
           - $ref: '#/components/schemas/BodyTypeEnum'
           title: Тип кузова
+        doors:
+          nullable: true
+          title: Кількість дверей
+          minimum: 0
+          maximum: 32767
+          oneOf:
+          - $ref: '#/components/schemas/DoorsEnum'
+          - $ref: '#/components/schemas/NullEnum'
         condition:
           allOf:
           - $ref: '#/components/schemas/ConditionEnum'
@@ -8030,14 +8602,51 @@ components:
         accident:
           type: boolean
           title: Після ДТП
+        import_origin:
+          title: Звідки пригнано (зі слів продавця)
+          oneOf:
+          - $ref: '#/components/schemas/ImportOriginEnum'
+          - $ref: '#/components/schemas/BlankEnum'
         imported_from_usa:
           type: boolean
-          title: Пригнано зі США (зі слів продавця)
         vin:
           type: string
         auction_history_url:
           type: string
           maxLength: 500
+        plate_number:
+          type: string
+          maxLength: 20
+        show_vin:
+          type: boolean
+          title: Показувати VIN на сайті
+        show_plate:
+          type: boolean
+          title: Показувати держномер на сайті
+        engine_power_hp:
+          type: integer
+          maximum: 2000
+          minimum: 1
+          nullable: true
+          title: Потужність, к.с.
+        was_taxi:
+          type: boolean
+          nullable: true
+          title: Був у таксі
+        owners_count:
+          type: integer
+          maximum: 99
+          minimum: 1
+          nullable: true
+          title: Кількість власників
+        exchange:
+          type: boolean
+          nullable: true
+          title: Можливий обмін
+        exchange_note:
+          type: string
+          title: Побажання щодо обміну
+          maxLength: 200
         price:
           type: string
           format: decimal
@@ -8213,7 +8822,7 @@ components:
           title: Валюта
         status:
           allOf:
-          - $ref: '#/components/schemas/PaymentHistoryStatusEnum'
+          - $ref: '#/components/schemas/Status650Enum'
           readOnly: true
           title: Статус
         status_label:
@@ -8244,13 +8853,80 @@ components:
       - status
       - status_label
       - tariff
-    PaymentHistoryStatusEnum:
-      enum:
-      - pending
-      - completed
-      - failed
-      - reversed
-      type: string
+    PaymentReceipt:
+      type: object
+      description: '9.14: confirmation of one completed payment. Not a fiscal receipt;
+        no data beyond the history row.'
+      properties:
+        order_id:
+          type: string
+          readOnly: true
+          title: Номер замовлення
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        purpose:
+          allOf:
+          - $ref: '#/components/schemas/PurposeEnum'
+          readOnly: true
+          title: Призначення платежу
+        purpose_label:
+          type: string
+          readOnly: true
+        description:
+          type: string
+          readOnly: true
+          title: Опис
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          readOnly: true
+          title: Сума
+        currency:
+          type: string
+          readOnly: true
+          title: Валюта
+        status:
+          allOf:
+          - $ref: '#/components/schemas/Status650Enum'
+          readOnly: true
+          title: Статус
+        status_label:
+          type: string
+          readOnly: true
+        tariff:
+          type: string
+          nullable: true
+          readOnly: true
+        local_listing_id:
+          type: integer
+          nullable: true
+          readOnly: true
+        local_listing_title:
+          type: string
+          nullable: true
+          readOnly: true
+        paid_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - amount
+      - created_at
+      - currency
+      - description
+      - local_listing_id
+      - local_listing_title
+      - order_id
+      - paid_at
+      - purpose
+      - purpose_label
+      - status
+      - status_label
+      - tariff
     PaymentTypeEnum:
       enum:
       - secured
@@ -8282,6 +8958,22 @@ components:
       - id
       - image
       - thumbnail
+    PhotoLimits:
+      type: object
+      properties:
+        max_count:
+          type: integer
+        max_size_mb:
+          type: number
+          format: double
+        allowed_types:
+          type: array
+          items:
+            type: string
+      required:
+      - allowed_types
+      - max_count
+      - max_size_mb
     PhotoOrderRequest:
       type: object
       properties:
@@ -8414,6 +9106,9 @@ components:
           maximum: 2147483647
           minimum: 0
           title: Відгуків
+        saves_count:
+          type: integer
+          readOnly: true
         cover:
           type: string
           nullable: true
@@ -8423,6 +9118,7 @@ components:
       - cover
       - id
       - region_name
+      - saves_count
       - services
     PublicProDetail:
       type: object
@@ -8475,6 +9171,9 @@ components:
           maximum: 2147483647
           minimum: 0
           title: Відгуків
+        saves_count:
+          type: integer
+          readOnly: true
         cover:
           type: string
           nullable: true
@@ -8507,6 +9206,7 @@ components:
       - id
       - photos
       - region_name
+      - saves_count
       - services
     PurposeEnum:
       enum:
@@ -8538,13 +9238,14 @@ components:
         q_ready_deposit:
           type: boolean
           nullable: true
-    ReasonEnum:
+    Reason138Enum:
       enum:
       - spam
       - wrong_info
       - inappropriate
       - fraud
       - duplicate
+      - insult
       - other
       type: string
     Region:
@@ -8674,7 +9375,7 @@ components:
           format: int64
         reason:
           allOf:
-          - $ref: '#/components/schemas/ReasonEnum'
+          - $ref: '#/components/schemas/Reason138Enum'
           title: Причина
         comment:
           type: string
@@ -8700,7 +9401,7 @@ components:
           format: int64
         reason:
           allOf:
-          - $ref: '#/components/schemas/ReasonEnum'
+          - $ref: '#/components/schemas/Reason138Enum'
           title: Причина
         comment:
           type: string
@@ -8837,7 +9538,7 @@ components:
       type: object
       properties:
         reason:
-          $ref: '#/components/schemas/ReasonEnum'
+          $ref: '#/components/schemas/Reason138Enum'
         comment:
           type: string
           default: ''
@@ -8878,6 +9579,47 @@ components:
       - moderator
       - admin
       type: string
+    SaveState:
+      type: object
+      properties:
+        saved:
+          type: boolean
+        saves_count:
+          type: integer
+      required:
+      - saved
+      - saves_count
+    SaveStatus:
+      type: object
+      properties:
+        saved:
+          type: boolean
+        saves_count:
+          type: integer
+        id:
+          type: integer
+        own:
+          type: boolean
+      required:
+      - id
+      - own
+      - saved
+      - saves_count
+    SavedMaster:
+      type: object
+      description: A row of «Мої майстри». An unavailable master carries nothing but
+        the id of the record.
+      properties:
+        id:
+          type: integer
+        master:
+          allOf:
+          - $ref: '#/components/schemas/PublicPro'
+          nullable: true
+          readOnly: true
+      required:
+      - id
+      - master
     SellerTypeEnum:
       enum:
       - private
@@ -9096,6 +9838,13 @@ components:
       - hidden
       - blocked
       - deleted
+      type: string
+    Status650Enum:
+      enum:
+      - pending
+      - completed
+      - failed
+      - reversed
       type: string
     StatusC94Enum:
       enum:
@@ -9482,6 +10231,63 @@ components:
           items:
             $ref: '#/components/schemas/ImportRegionsEnum'
           maxItems: 3
+    UserReportCreate:
+      type: object
+      description: |-
+        9.26: complaint about a person, from a dialog (``conversation``) or from the seller's page (``user``).
+
+        The reported account is never taken from the client for a dialog: it is the other private person of it.
+        Anything the reporter may not see answers 404, so ids cannot be probed.
+      properties:
+        user:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          format: int64
+        conversation:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          format: int64
+        reason:
+          $ref: '#/components/schemas/UserReportCreateReasonEnum'
+        comment:
+          type: string
+          default: ''
+      required:
+      - reason
+    UserReportCreateReasonEnum:
+      enum:
+      - fraud
+      - spam
+      - insult
+      - other
+      type: string
+    UserReportCreateRequest:
+      type: object
+      description: |-
+        9.26: complaint about a person, from a dialog (``conversation``) or from the seller's page (``user``).
+
+        The reported account is never taken from the client for a dialog: it is the other private person of it.
+        Anything the reporter may not see answers 404, so ids cannot be probed.
+      properties:
+        user:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          format: int64
+        conversation:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          format: int64
+        reason:
+          $ref: '#/components/schemas/UserReportCreateReasonEnum'
+        comment:
+          type: string
+          default: ''
+      required:
+      - reason
     Vehicle:
       type: object
       properties:

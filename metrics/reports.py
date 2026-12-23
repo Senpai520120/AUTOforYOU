@@ -54,6 +54,11 @@ def _metric_total(key: str, start: date, end: date) -> int:
     return rows.aggregate(total=Sum('value'))['total'] or 0
 
 
+def unanswered_lead_queryset():
+    """Заявки, на которые брокер не ответил. Повторы (10.13) не считаются: отвечают на первую."""
+    return Lead.objects.filter(first_response_at__isnull=True, status=LeadStatus.NEW, duplicate_of__isnull=True)
+
+
 def unanswered_leads(now=None):
     """Заявки без ответа брокера: first_response_at пусто, статус «нова» (10.6). Одно определение для алерта и отчёта.
 
@@ -61,8 +66,7 @@ def unanswered_leads(now=None):
     LEAD_UNANSWERED_CRITICAL_HOURS. Вторые входят в первые.
     """
     now = now or timezone.now()
-    # Повторы заявки (10.13) не считаются: брокер отвечает на первую.
-    base = Lead.objects.filter(first_response_at__isnull=True, status=LeadStatus.NEW, duplicate_of__isnull=True)
+    base = unanswered_lead_queryset()
     warn_at = now - timedelta(hours=int(settings.LEAD_UNANSWERED_WARN_HOURS))
     critical_at = now - timedelta(hours=int(settings.LEAD_UNANSWERED_CRITICAL_HOURS))
     warn_ids = list(base.filter(created_at__lte=warn_at).order_by('pk').values_list('pk', flat=True))

@@ -1,5 +1,6 @@
 import { ABOUT_LABEL, ACCOUNT_MENU_LABELS, CASES_LABEL, CONTACTS_LABEL, CUSTOMS_LABEL, NAV_MENU_LABELS, PRICES_LABEL } from '@/lib/labels';
 import { isSectionVisible, visibleLinks, type SectionContext } from '@/lib/sections';
+import type { AccountType } from '@/lib/types';
 
 export interface NavLink {
   href: string;
@@ -38,10 +39,11 @@ export function moreLinks(context: SectionContext): NavLink[] {
 }
 
 /** Items of the signed-in user's menu, the same on desktop and mobile; "log out" follows them. */
-export function accountLinks(context: SectionContext): NavLink[] {
+export function accountLinks(context: SectionContext, accountTypes: AccountType[] = []): NavLink[] {
   const L = ACCOUNT_MENU_LABELS;
   return visibleLinks([
     { href: '/me', label: L.dashboard },
+    ...(accountTypes.includes('master') ? [{ href: '/me/master-requests', label: L.masterRequests }] : []),
     { href: '/me/leads', label: L.leads },
     { href: '/me/calculations', label: L.calculations },
     { href: '/me/favorites', label: L.favorites },

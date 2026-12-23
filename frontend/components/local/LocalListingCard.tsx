@@ -7,7 +7,8 @@ import Image from 'next/image';
 import { isLocalMediaUrl } from '@/lib/media';
 import { LocalListing } from '@/lib/types';
 import ChannelBadge from '@/components/local/ChannelBadge';
-import UsaBadge from '@/components/UsaBadge';
+import ImportOriginBadge from '@/components/ImportOriginBadge';
+import { formatLitres } from '@/lib/engine-volume';
 import PriceDropBadge from '@/components/local/PriceDropBadge';
 import { accidentLabel, customsLabel, FUEL_LABELS, TRANSMISSION_LABELS, VERIFIED_DEALER_LABEL } from '@/lib/labels';
 import { daysAgo, formatNumber, formatUsd } from '@/lib/format';
@@ -99,13 +100,13 @@ export default function LocalListingCard({ listing, priority = false }: { listin
             {meta.map(({ key, Icon, text }) => (
               <li key={key} className="inline-flex items-center gap-1">
                 <Icon className="size-4 shrink-0" strokeWidth={ICON_STROKE} aria-hidden="true" />
-                {key === 'fuel' && listing.engine_cc ? `${text}, ${(listing.engine_cc / 1000).toFixed(1)} л` : text}
+                {key === 'fuel' && listing.engine_cc ? `${text}, ${formatLitres(listing.engine_cc)} л` : text}
               </li>
             ))}
           </ul>
-          {(badges.length > 0 || listing.imported_from_usa) && (
+          {(badges.length > 0 || listing.import_origin) && (
             <div className="mt-2 flex flex-wrap gap-1.5">
-              {listing.imported_from_usa && <UsaBadge />}
+              {listing.import_origin && <ImportOriginBadge origin={listing.import_origin} />}
               {badges.map((text) => (
                 <span key={text} className="rounded-sm border border-border px-1.5 py-0.5 text-xs text-foreground">{text}</span>
               ))}

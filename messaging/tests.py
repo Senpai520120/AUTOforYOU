@@ -378,6 +378,7 @@ class TestNotifyOnCommit47(SetupMixin):
         self.assertFalse(Notification.objects.filter(user=self.seller).exists())
 
 
+@override_settings(NEW_ACCOUNT_DAYS=0)  # 9.26: twenty dialogs of one buyer is above a new account's limit
 class TestConversationListQueries47(SetupMixin):
 
     def _make(self, n):
