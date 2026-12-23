@@ -28,7 +28,6 @@ async function noHorizontalScroll(page: Page) {
 
 /** One 44 px row plus the vertical padding: a wrapped row adds at least 44 px more. */
 async function expectOneRowHeader(page: Page) {
-  await expect(page.getByTestId('header-primary-cta')).toBeVisible();
   expect((await page.getByTestId('header-row').boundingBox())!.height).toBeLessThan(80);
   await noHorizontalScroll(page);
 }
@@ -79,21 +78,21 @@ test.describe('Мобільний smoke @mobile', () => {
     await expect(page).toHaveURL(/\/login/);
   });
 
-  test('08-Q4: бургер → «Каталог Україна» веде на сторінку, меню закривається', async ({ page, header }) => {
+  test('08-Q4: бургер → «Авто в Україні» веде на сторінку, меню закривається', async ({ page, header }) => {
     test.skip(!flags.c2c_enabled, 'C2C вимкнено: пункту каталогу немає');
     await page.goto('/');
     const menu = await header.openMenu();
-    await menu.getByRole('link', { name: 'Каталог Україна' }).click();
+    await menu.getByRole('link', { name: 'Авто в Україні' }).click();
     await expect(page).toHaveURL(/\/ua$/);
     await expect(header.burger).toHaveAttribute('aria-expanded', 'false');
   });
 
-  test('08-Q4: пункт «Каталог Україна» у бургері залежить від прапорця C2C', async ({ page, header }) => {
+  test('08-Q4: пункт «Авто в Україні» у бургері залежить від прапорця C2C', async ({ page, header }) => {
     await page.goto('/');
     const menu = await header.openMenu();
-    // The calculator is the header's primary button, not a duplicate menu item.
-    await expect(menu.getByRole('link', { name: 'Калькулятор' })).toHaveCount(0);
-    await expect(menu.getByRole('link', { name: 'Каталог Україна' })).toHaveCount(flags.c2c_enabled ? 1 : 0);
+    // One calculator entry, no duplicate.
+    await expect(menu.getByRole('link', { name: 'Калькулятор' })).toHaveCount(1);
+    await expect(menu.getByRole('link', { name: 'Авто в Україні' })).toHaveCount(flags.c2c_enabled ? 1 : 0);
     await expect(menu.getByRole('link', { name: 'Увійти' })).toBeVisible();
     await expect(menu.getByRole('link', { name: 'Реєстрація' })).toBeVisible();
   });
@@ -115,14 +114,10 @@ test.describe('Мобільний smoke @mobile', () => {
     }
   });
 
-  test('10.18: головна кнопка шапки «Порахувати» поміщається на 375px і веде на /calculator', async ({ page }) => {
-    await page.goto('/login'); // on the home page the hero carries this action instead
-    const cta = page.getByTestId('header-primary-cta');
-    await expect(cta).toBeVisible();
-    const box = await cta.boundingBox();
-    expect(box!.height).toBeGreaterThanOrEqual(44);
-    await noHorizontalScroll(page);
-    await cta.click();
+  test('13.12: калькулятор — у бургері на 375 px', async ({ page, header }) => {
+    await page.goto('/login');
+    const menu = await header.openMenu();
+    await menu.getByRole('link', { name: 'Калькулятор' }).click();
     await expect(page).toHaveURL(/\/calculator$/);
   });
 
@@ -139,14 +134,15 @@ test.describe('Мобільний smoke @mobile', () => {
     });
   }
 
-  test('08-Q4: Esc закриває меню, повторне натискання теж', async ({ page, header }) => {
+  test('08-Q4: Esc закриває меню, кнопка «Закрити» теж', async ({ page, header }) => {
     await page.goto('/');
     await header.openMenu();
     const burger = header.burger;
     await page.keyboard.press('Escape');
     await expect(burger).toHaveAttribute('aria-expanded', 'false');
-    await header.openMenu();
-    await burger.click();
+    const menu = await header.openMenu();
+    await page.getByRole('dialog').getByRole('button', { name: 'Закрити' }).click();
+    await expect(menu).toBeHidden();
     await expect(burger).toHaveAttribute('aria-expanded', 'false');
   });
 

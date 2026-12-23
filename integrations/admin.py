@@ -1,15 +1,28 @@
 import logging
 
+from django import forms
 from django.contrib import admin, messages
+from django.contrib.admin import helpers
 from django.core.exceptions import PermissionDenied
+from django.db.models import Count
+from django.http import Http404
 from django.shortcuts import redirect
 from django.template.response import TemplateResponse
-from django.urls import path
+from django.urls import path, reverse
+from django.utils import timezone
+from django.utils.html import format_html
 from django.views.decorators.http import require_POST
 
+from core.modules import module_enabled
+from vehicles.models import Vehicle
+
 from . import registry
-from .base import MODE_DEMO, MODE_OFF, mask_secrets
-from .models import IntegrationHealth, OutboxMessage, RegistryReport, VinReport
+from .base import MODE_DEMO, MODE_OFF, mask_secrets, record_success, resolve_mode
+from .importer import import_lot
+from .lot_cleanup import delete_source_lots, delete_source_photos
+from .lot_sources import CSV_FIELDS, CsvLotAdapter, SourceUnavailable
+from .models import IntegrationHealth, LotSource, LotSyncRun, OutboxMessage, RegistryReport, VinReport
+from .providers import LOT_URL_IMPORT_UNAVAILABLE, ManualLotProvider
 
 logger = logging.getLogger(__name__)
 
@@ -177,12 +190,165 @@ def check_bot_view(request):
     return redirect('admin:integrations_status')
 
 
+# ─── Джерела лотів (11.2) ────────────────────────────────────────────────────
+
+CSV_MAX_BYTES = 1024 * 1024
+REPORT_MAX_ROWS = 50
+
+
+class LotSourceForm(forms.ModelForm):
+    csv_file = forms.FileField(required=False, label='Завантажити CSV', help_text='.csv, UTF-8, до 1 МБ. Замінює вміст.')
+
+    class Meta:
+        model = LotSource
+        exclude = ('csv_data', 'csv_uploaded_at', 'last_report')
+
+    def clean_column_mapping(self):
+        mapping = self.cleaned_data['column_mapping'] or {}
+        if not isinstance(mapping, dict) or not all(isinstance(v, str) and v.strip() for v in mapping.values()):
+            raise forms.ValidationError('Очікується обʼєкт {"поле": "назва колонки"}.')
+        unknown = sorted(set(mapping) - set(CSV_FIELDS))
+        if unknown:
+            raise forms.ValidationError(f'Невідомі поля: {", ".join(unknown)}. Дозволені: {", ".join(CSV_FIELDS)}.')
+        return mapping
+
+    def clean(self):
+        cleaned = super().clean()
+        upload = cleaned.get('csv_file')
+        if upload and 'column_mapping' in cleaned:
+            self._load_csv(upload, cleaned['column_mapping'])
+        return cleaned
+
+    def _load_csv(self, upload, mapping):
+        """Accept the file only when it can be read; bad rows are reported, not fatal."""
+        if not upload.name.lower().endswith('.csv'):
+            return self.add_error('csv_file', 'Потрібен файл .csv.')
+        if upload.size > CSV_MAX_BYTES:
+            return self.add_error('csv_file', 'Файл більший за 1 МБ.')
+        try:
+            text = upload.read().decode('utf-8-sig')
+        except UnicodeDecodeError:
+            return self.add_error('csv_file', 'Файл не в кодуванні UTF-8.')
+        if '\0' in text:
+            return self.add_error('csv_file', 'Це не текстовий CSV-файл.')
+        adapter = CsvLotAdapter(LotSource(csv_data=text, column_mapping=mapping))
+        try:
+            adapter.inventory()
+        except SourceUnavailable as exc:
+            return self.add_error('csv_file', str(exc))
+        self.instance.csv_data = text
+        self.instance.csv_uploaded_at = timezone.now()
+        self.instance.last_report = '\n'.join(adapter.rejected[:REPORT_MAX_ROWS])
+        self.rejected_count = len(adapter.rejected)
+
+
+@admin.register(LotSource)
+class LotSourceAdmin(admin.ModelAdmin):
+    form = LotSourceForm
+    list_display = ('title', 'code', 'adapter', 'enabled', 'photos_allowed', 'daily_limit')
+    list_filter = ('enabled', 'adapter')
+    raw_id_fields = ('seller',)
+    readonly_fields = ('csv_uploaded_at', 'last_report')
+    actions = ('delete_all_lots',)
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        # Only when the permission is withdrawn, not on every save of a source without photos.
+        if change and 'photos_allowed' in form.changed_data and not obj.photos_allowed:
+            delete_source_photos(obj)
+        rejected = getattr(form, 'rejected_count', 0)
+        if rejected:
+            messages.warning(request, f'Файл прийнято, відхилених рядків: {rejected} (див. «Відхилені рядки файлу»).')
+
+    def has_delete_lots_permission(self, request):
+        return request.user.has_perm('listings.delete_listing')
+
+    @admin.action(description='Видалити всі лоти джерела', permissions=['delete_lots'])
+    def delete_all_lots(self, request, queryset):
+        if request.POST.get('confirm') != 'yes':
+            context = {
+                **self.admin_site.each_context(request),
+                'title': 'Видалити всі лоти джерела?',
+                'sources': queryset.annotate(lots=Count('listings')),
+                'action_checkbox_name': helpers.ACTION_CHECKBOX_NAME,
+            }
+            return TemplateResponse(request, 'admin/integrations/delete_source_lots.html', context)
+        for source in queryset:
+            deleted, kept = delete_source_lots(source)
+            self.message_user(
+                request, f'{source}: видалено лотів {deleted}, приховано (є посилання на них) {kept}. Джерело вимкнено.',
+                messages.INFO,
+            )
+
+
+@admin.register(LotSyncRun)
+class LotSyncRunAdmin(admin.ModelAdmin):
+    list_display = ('started_at', 'source', 'kind', 'found', 'created', 'removed', 'sold', 'errors')
+    list_filter = ('kind', 'source')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+
+# ─── Імпорт лоту (3.3) ───────────────────────────────────────────────────────
+
+
+class LotImportForm(forms.Form):
+    """Raw text only: LotDataSerializer validates, the same way as the API and CLI."""
+
+    vin = forms.CharField(label='VIN', required=False)
+    make = forms.CharField(label='Марка', required=False)
+    model = forms.CharField(label='Модель', required=False)
+    year = forms.CharField(label='Рік', required=False)
+    fuel_type = forms.ChoiceField(label='Паливо', choices=Vehicle.FuelType.choices, required=False)
+    engine_cc = forms.CharField(label='Обʼєм двигуна, см³', required=False)
+    mileage_km = forms.CharField(label='Пробіг, км', required=False)
+    auction = forms.ChoiceField(label='Аукціон', choices=Vehicle.SourceAuction.choices, required=False,
+                                initial=Vehicle.SourceAuction.OTHER)
+    lot_number = forms.CharField(label='Номер лота', required=False)
+    damage_type = forms.CharField(label='Пошкодження', required=False)
+    price = forms.CharField(label='Ціна, USD', required=False)
+    lot_url = forms.CharField(label='За посиланням', required=False, disabled=True,
+                              help_text=f'Не налаштовано. {LOT_URL_IMPORT_UNAVAILABLE}')
+
+
+def lot_import_view(request):
+    """/admin/integrations/import-lot/: manual lot entry, admin role only, hidden with the lots module."""
+    if not module_enabled('lots'):
+        raise Http404
+    if not request.user.is_admin_role:
+        raise PermissionDenied
+    form = LotImportForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        if resolve_mode('lots', False, needs_credentials=False).mode == MODE_OFF:
+            messages.error(request, 'Імпорт лотів вимкнено (LOTS_MODE).')
+        else:
+            data = {name: value for name, value in form.cleaned_data.items() if value}
+            lot_data = ManualLotProvider().fetch_lot(data)
+            if lot_data.get('error'):
+                for field, text in lot_data['field_errors'].items():
+                    form.add_error(field if field in form.fields else None, text)
+            else:
+                _, listing, created = import_lot(lot_data, seller=request.user)
+                record_success('lots')
+                url = reverse('admin:listings_listing_change', args=[listing.pk])
+                text = 'Лот створено' if created else 'Лот вже існував, оновлено'
+                messages.success(request, format_html('{}: <a href="{}">оголошення №{}</a>.', text, url, listing.pk))
+                return redirect('admin:integrations_import_lot')
+    context = {**admin.site.each_context(request), 'title': 'Імпорт лоту', 'form': form}
+    return TemplateResponse(request, 'admin/integrations/import_lot.html', context)
+
+
 _original_get_urls = admin.site.get_urls
 _original_index = admin.site.index
 
 
 def _get_urls():
     custom = [
+        path('integrations/import-lot/', admin.site.admin_view(lot_import_view), name='integrations_import_lot'),
         path('integrations/status/', admin.site.admin_view(status_view), name='integrations_status'),
         path('integrations/status/refresh-nbu/', admin.site.admin_view(refresh_nbu_view),
              name='integrations_refresh_nbu'),
@@ -201,6 +367,7 @@ def _index(request, extra_context=None):
     if request.user.has_perm(STATUS_PERM):
         extra['integrations_status_link'] = True
         extra['integrations_attention'] = registry.attention_needed()
+    extra['lot_import_link'] = module_enabled('lots') and request.user.is_admin_role
     return _original_index(request, extra)
 
 

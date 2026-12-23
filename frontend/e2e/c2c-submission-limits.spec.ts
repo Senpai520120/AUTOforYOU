@@ -7,13 +7,15 @@
 import path from 'path';
 import type { Page } from '@playwright/test';
 import { test, expect, storageStatePath } from './fixtures';
-import { fillContactPhone } from './helpers/listing-form';
+import { fillContactPhone, LISTING_SPECS, fillSpecs } from './helpers/listing-form';
+import { catalogIds } from './helpers/catalog';
 
 async function fillForm(page: Page, description = '[E2E] Ліміти подачі') {
   await page.getByLabel('Марка').fill('Skoda');
-  await page.getByLabel('Модель').fill('[E2E] Ліміти');
+  await page.getByLabel('Модель').fill('Fabia');
   await page.getByLabel('Рік').fill('2016');
   await page.getByLabel('Пробіг, км').fill('140000');
+  await fillSpecs(page);
   await page.getByLabel('Ціна').fill('7500');
   await page.getByRole('combobox', { name: 'Населений пункт *' }).fill('Вінниц');
   await page.getByRole('option', { name: /^Вінниця/ }).click();
@@ -67,7 +69,7 @@ test.describe('Подача: ліміти і підтвердження (8.5)', 
     const cities = await (await seller.get('/api/v1/local/cities/?q=вінниц')).json();
     const resp = await seller.post('/api/v1/local/listings/', {
       data: {
-        make: 'Skoda', model: '[E2E] Без відмітки', year: 2015, mileage_km: 1, price: '1000', currency: 'USD',
+        ...LISTING_SPECS, ...(await catalogIds(seller, 'Skoda', 'Fabia')), year: 2015, mileage_km: 1, price: '1000', currency: 'USD',
         fuel_type: 'petrol', transmission: 'manual', body_type: 'sedan', condition: 'used',
         region: cities[0].region, city: cities[0].id, description: '[E2E]', contact_phone: '+380501112293',
         agreed_to_rules: true,

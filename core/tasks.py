@@ -10,6 +10,7 @@ import logging
 import re
 import shutil
 from datetime import timedelta
+from functools import partial
 
 import httpx
 from celery import Task, shared_task
@@ -17,6 +18,8 @@ from django.conf import settings
 from django.core.cache import cache
 from django.db.models import Count
 from django.utils import timezone
+
+from core import watchdog
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +55,7 @@ def send_celery_heartbeat():
     Нет пинга - сторож сам шлёт оповещение. Повторов нет: следующий пинг придёт по расписанию.
     Адрес содержит секрет, поэтому в лог идёт только тип ошибки.
     """
+    watchdog.mark_beat_seen()
     url = settings.CELERY_HEARTBEAT_URL
     if not url:
         return
@@ -78,10 +82,14 @@ def _build_failed_task_alert(total: int, window_minutes: int, per_task) -> str:
 
 FAILED_TASK_ALERT_SUBJECT = 'AUTOforYOU: ростуть невдалі завдання'
 DISK_ALERT_SUBJECT = 'AUTOforYOU: закінчується місце на диску'
+WATCHDOG_ALERT_SUBJECT = 'AUTOforYOU: сторож виявив проблему'
 
 
-def _send_failed_task_alert(text: str, subject: str = FAILED_TASK_ALERT_SUBJECT) -> bool:
-    """Шлёт во все настроенные каналы. True - дошло хотя бы в один. Сбой канала не роняет задачу."""
+def _send_failed_task_alert(text: str, subject: str = FAILED_TASK_ALERT_SUBJECT, *, sync: bool = False) -> bool:
+    """Шлёт во все настроенные каналы. True - дошло хотя бы в один. Сбой канала не роняет задачу.
+
+    sync=True: the email is delivered now, not queued (an alert about the queue must not wait in it).
+    """
     delivered = False
     chat_id = settings.FAILED_TASK_ALERT_CHAT_ID
     if chat_id:
@@ -94,7 +102,7 @@ def _send_failed_task_alert(text: str, subject: str = FAILED_TASK_ALERT_SUBJECT)
     if email:
         try:
             from integrations.email import send_email
-            result = send_email(email, subject, text)
+            result = send_email(email, subject, text, sync=sync)
             delivered |= bool(result.get('queued'))
         except Exception as exc:
             logger.warning('failed_task_alert: email не поставлено (%s)', type(exc).__name__)
@@ -176,3 +184,46 @@ def alert_disk_usage():
             cache.delete(cache_key)
         except Exception:
             logger.warning('disk_alert: кэш недоступен')
+
+
+def _report_watchdog(name: str, problem: watchdog.Problem | None) -> None:
+    """One alert per problem, repeated every WATCHDOG_REMIND_HOURS while it lasts; recovery resets it."""
+    if problem is watchdog.HOLD:
+        return
+    if problem is None:
+        try:
+            cache.delete_many([f'core:watchdog:{name}:{code}' for code in watchdog.PROBLEM_CODES])
+        except Exception:
+            logger.warning('watchdog: кэш недоступен')
+        return
+    logger.warning('watchdog: %s - %s', name, problem.code)
+    if not (settings.FAILED_TASK_ALERT_CHAT_ID or settings.FAILED_TASK_ALERT_EMAIL):
+        logger.warning('watchdog: канал алерта не настроен')
+        return
+    key = f'core:watchdog:{name}:{problem.code}'
+    try:
+        if not cache.add(key, 1, timeout=settings.WATCHDOG_REMIND_HOURS * 3600):
+            return
+    except Exception:  # Redis is down: a repeated alert is better than silence
+        logger.warning('watchdog: кэш недоступен, дедупликации нет')
+    text = f'⚠ AUTOforYOU: {problem.text}\nЩо робити: docs/RUNBOOK.md, розділ «Внутрішній сторож».'
+    if not _send_failed_task_alert(text, WATCHDOG_ALERT_SUBJECT, sync=True):
+        try:
+            cache.delete(key)  # not delivered anywhere: the next run tries again
+        except Exception:
+            logger.warning('watchdog: кэш недоступен')
+
+
+@shared_task(bind=True, ignore_result=True)
+def run_watchdog(self):
+    """Runs every watchdog check (9.34); a crashed check is reported and does not stop the others."""
+    checks = dict(watchdog.CHECKS)
+    enqueued_at = self.request.get('enqueued_at')  # stamped on publish, see core.celery
+    if enqueued_at is not None:
+        checks['delay'] = partial(watchdog.check_delay, enqueued_at)
+    for name, check in checks.items():
+        try:
+            problem = check()
+        except Exception as exc:
+            problem = watchdog.Problem('check_failed', f'перевірка «{name}» не виконалась ({type(exc).__name__}).')
+        _report_watchdog(name, problem)

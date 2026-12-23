@@ -1,9 +1,10 @@
-import { apiGet, apiPost } from '@/api/client';
+import { apiFetch, apiGet, apiPost } from '@/api/client';
 import type {
   PaginatedResponse,
   ConversationSummary,
   ConversationDetail,
   ChatMessage,
+  ConversationBlockState,
   StartConversationResult,
 } from '@/lib/types';
 
@@ -20,6 +21,12 @@ export function getConversation(id: number, before?: number) {
 
 export function sendMessage(conversationId: number, text: string) {
   return apiPost<ChatMessage>(`/api/v1/messages/conversations/${conversationId}/`, { text });
+}
+
+export function setConversationBlock(conversationId: number, blocked: boolean) {
+  return apiFetch<ConversationBlockState>(`/api/v1/messages/conversations/${conversationId}/block/`, {
+    method: blocked ? 'POST' : 'DELETE',
+  });
 }
 
 export function startConversation(

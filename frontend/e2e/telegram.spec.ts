@@ -67,3 +67,19 @@ test.describe('Покупець без прив\'язки', () => {
 
 // Привязанный пользователь: фикстуры 0.4 не содержат Telegram-привязанного покупателя.
 test.fixme('P41-linked: статус і «Відв\'язати Telegram» у прив\'язаного → 0.4 (фікстура з telegram_id)', async () => {});
+
+test.describe('13.19: Telegram-блок на головній', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test('є лише з іменем бота; клік шле telegram_click', async ({ page, request }) => {
+    const s = await (await request.get('/api/v1/site-settings/')).json();
+    await page.goto('/');
+    const block = page.getByTestId('home-telegram');
+    await expect(block).toHaveCount(s.telegram_bot_username ? 1 : 0);
+    if (!s.telegram_bot_username) return;
+    await page.context().route('https://t.me/**', r => r.abort());
+    const metric = page.waitForRequest(r => r.url().includes('/metrics/') && (r.postData() ?? '').includes('telegram_click'));
+    await block.getByRole('link', { name: 'Відкрити бота' }).click();
+    await metric;
+  });
+});

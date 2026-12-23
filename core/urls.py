@@ -31,7 +31,9 @@ urlpatterns = [
     path('api/v1/favorites/', include('favorites.urls')),
     path('api/v1/saved-searches/', include('saved_searches.urls')),
     path('api/v1/reports/', include('reports.urls')),
+    path('api/v1/services/', include('services.urls')),
     path('api/v1/leads/', include('leads.urls')),
+    path('api/v1/feedback/', include('feedback.urls')),
     path('api/v1/broker/', include('leads.broker_urls')),
     path('api/v1/deals/', include('deals.urls')),
     path('api/v1/site-settings/', include('site_settings.urls')),
@@ -40,6 +42,7 @@ urlpatterns = [
     path('api/v1/monitoring/', include('core.monitoring_urls')),
     path('api/v1/metrics/', include('metrics.urls')),
     path('api/v1/telegram/', include('telegram_bot.urls')),
+    path('api/v1/instagram/', include('instagram.urls')),
     path('api/v1/b2b/', include((b2b_urlpatterns, 'b2b'))),
     path('api/v1/dealers/', include((dealer_urlpatterns, 'dealers'))),
     # OpenAPI / Swagger

@@ -6,6 +6,8 @@
  * dealer — без підтвердженого телефону (не staff, тож крок показується), seller — з підтвердженим (e2e_seed).
  */
 import { test, expect, storageStatePath } from './fixtures';
+import { catalogIds } from './helpers/catalog';
+import { LISTING_SPECS } from './helpers/listing-form';
 
 test.describe('Підтвердження телефону (4.10)', () => {
 
@@ -52,7 +54,7 @@ test.describe('Підтвердження телефону (4.10)', () => {
       const cities = await (await dealer.get('/api/v1/local/cities/?q=вінниц')).json();
       const resp = await dealer.post('/api/v1/local/listings/', {
         data: {
-          make: 'Skoda', model: '[E2E] Без телефону', year: 2015, mileage_km: 1, price: '1000', currency: 'USD',
+          ...LISTING_SPECS, ...(await catalogIds(dealer, 'Skoda', 'Fabia')), year: 2015, mileage_km: 1, price: '1000', currency: 'USD',
           fuel_type: 'petrol', transmission: 'manual', body_type: 'sedan', condition: 'used',
           region: cities[0].region, city: cities[0].id, description: '[E2E]', contact_phone: '+380501112295',
           agreed_to_rules: true, legal_confirmed: true,

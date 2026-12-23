@@ -120,6 +120,17 @@ else
     echo "skip - права 600/700 (файловая система не поддерживает chmod; проверяется в CI и в контейнере)"
 fi
 [ -f "$TMP/backups/.last_success" ] && ok "метка .last_success записана" || bad "нет .last_success"
+mkdir "$TMP/status"
+run_backup env BACKUP_STATUS_DIR="$TMP/status"
+[ -f "$TMP/status/last_success" ] && ok "метка для сторожа скопирована" || bad "нет метки для сторожа"
+# cp refuses to write into the status volume: the backup itself stays successful and says why.
+printf '#!/bin/sh\ncase "$*" in *status-broken*) exit 1 ;; esac\nexec "%s" "$@"\n' "$(command -v cp)" > "$TMP/bin/cp"
+chmod +x "$TMP/bin/cp"
+mkdir "$TMP/status-broken"
+run_backup env BACKUP_STATUS_DIR="$TMP/status-broken"
+check "сбой записи метки для сторожа не портит бэкап" 0 "$RC"
+grep -q "метка для сторожа не записана" "$TMP/out.log" && ok "сбой записи метки виден в логе" || bad "сбой записи метки не записан в лог"
+rm -f "$TMP/bin/cp"
 ls "$TMP"/backups/autoforyou-media_*.tar.gz > /dev/null 2>&1 && ok "архив медиа создан (S3 не задан)" || bad "нет архива медиа"
 
 # 2c. S3_BUCKET_NAME задан -> медиа не архивируются, в логе причина.

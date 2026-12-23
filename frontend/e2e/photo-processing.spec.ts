@@ -9,7 +9,8 @@ import path from 'path';
 import type { APIRequestContext } from '@playwright/test';
 import { test, expect, storageStatePath } from './fixtures';
 import { expectNoRequest } from './helpers/network';
-import { fillContactPhone } from './helpers/listing-form';
+import { fillContactPhone, LISTING_SPECS, fillSpecs } from './helpers/listing-form';
+import { catalogIds } from './helpers/catalog';
 
 const LARGE = path.join(__dirname, 'fixtures', 'large-dimensions.jpg');
 
@@ -67,9 +68,10 @@ test.describe('Фото: ресайз і мініатюри (8.4)', () => {
   test('обхід: нове оголошення без фото — «Додайте щонайменше 1 фото», запит створення не йде', async ({ page }) => {
     await page.goto('/local/new');
     await page.getByLabel('Марка').fill('Skoda');
-    await page.getByLabel('Модель').fill('[E2E] Без фото');
+    await page.getByLabel('Модель').fill('Fabia');
     await page.getByLabel('Рік').fill('2016');
     await page.getByLabel('Пробіг, км').fill('150000');
+    await fillSpecs(page);
     await page.getByLabel('Ціна').fill('7000');
     await page.getByRole('combobox', { name: 'Населений пункт *' }).fill('Вінниц');
     await page.getByRole('option', { name: /^Вінниця/ }).click();
@@ -90,7 +92,7 @@ test.describe('Фото: ресайз і мініатюри (8.4)', () => {
     const cities = await (await seller.get('/api/v1/local/cities/?q=вінниц')).json();
     const created = await seller.post('/api/v1/local/listings/', {
       data: {
-        make: 'Skoda', model: '[E2E] Плашка', year: 2014, mileage_km: 1, price: '1000', currency: 'USD',
+        ...LISTING_SPECS, ...(await catalogIds(seller, 'Skoda', 'Fabia')), year: 2014, mileage_km: 1, price: '1000', currency: 'USD',
         fuel_type: 'petrol', transmission: 'manual', body_type: 'sedan', condition: 'used',
         region: cities[0].region, city: cities[0].id, description: '[E2E] плашка', contact_phone: '+380501112296',
         agreed_to_rules: true, legal_confirmed: true,
@@ -99,7 +101,7 @@ test.describe('Фото: ресайз і мініатюри (8.4)', () => {
     expect(created.status()).toBe(201);
     const listingId = (await created.json()).id;
     await page.goto('/me/local-listings');
-    const card = page.locator('li, article, div').filter({ hasText: '[E2E] Плашка' }).filter({
+    const card = page.locator('li, article, div').filter({ hasText: 'Skoda Fabia 2014' }).filter({
       has: page.getByRole('status').filter({ hasText: 'Додайте щонайменше 1 фото' }),
     }).last();
     await expect(card).toBeVisible();

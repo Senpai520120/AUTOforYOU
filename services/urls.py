@@ -1,0 +1,28 @@
+from django.urls import path
+
+from local_listings.views import CityListView, RegionListView
+
+from . import views
+
+urlpatterns = [
+    path('categories/', views.CategoryListView.as_view(), name='service-categories'),
+    path('cities/', views.CatalogCityListView.as_view(), name='service-catalog-cities'),
+    # The same reference lists as local listings, under a prefix that the C2C flag does not close.
+    path('regions/', RegionListView.as_view(), name='service-regions'),
+    path('regions/<int:region_id>/cities/', CityListView.as_view(), name='service-region-cities'),
+    path('pros/', views.ProListView.as_view(), name='service-pros'),
+    path('pros/<int:pk>/', views.ProDetailView.as_view(), name='service-pro'),
+    path('pros/<int:pk>/contact/', views.ProContactView.as_view(), name='service-pro-contact'),
+    path('pros/<int:pk>/reviews/', views.ProReviewListView.as_view(), name='service-pro-reviews'),
+    path('me/profile/', views.MyProfileView.as_view(), name='service-my-profile'),
+    path('me/profile/submit/', views.MyProfileSubmitView.as_view(), name='service-my-profile-submit'),
+    path('me/profile/photos/', views.MyPhotoListView.as_view(), name='service-my-photos'),
+    path('me/profile/photos/<int:pk>/', views.MyPhotoDetailView.as_view(), name='service-my-photo'),
+    path('requests/', views.RequestListCreateView.as_view(), name='service-requests'),
+    path('requests/incoming/', views.IncomingRequestListView.as_view(), name='service-requests-incoming'),
+    path('requests/<int:pk>/status/', views.RequestStatusView.as_view(), name='service-request-status'),
+    path('requests/<int:pk>/cancel/', views.RequestCancelView.as_view(), name='service-request-cancel'),
+    path('requests/<int:pk>/review/', views.RequestReviewView.as_view(), name='service-request-review'),
+    path('reviews/<int:pk>/reply/', views.ReviewReplyView.as_view(), name='service-review-reply'),
+    path('reviews/<int:pk>/report/', views.ReviewReportView.as_view(), name='service-review-report'),
+]

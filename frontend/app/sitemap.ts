@@ -3,10 +3,11 @@ import type { Listing, LocalListing, PaginatedResponse } from '@/lib/types';
 import { serverGet } from '@/lib/server-api';
 import { isC2CEnabled } from '@/lib/c2c';
 import { isModuleEnabled } from '@/lib/site-settings';
-import { isHowItWorksPublished } from '@/lib/content';
-import { getLandingList } from '@/lib/landings';
+import { getArticle, getCases, getPrices, isHowItWorksPublished } from '@/lib/content';
+import { getLandingList, getSelections } from '@/lib/landings';
 import { getAbout } from '@/lib/about';
 import { absoluteUrl } from '@/lib/site';
+import type { CatalogCity } from '@/lib/services';
 import { listingSlug } from '@/lib/utils';
 
 // Залежить від прапорців з API: без цього збірка запекла б значення на момент build.
@@ -40,9 +41,19 @@ async function fetchAll<T>(path: string, limit: number): Promise<T[]> {
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const limit = maxUrls();
-  const [c2c, lotsOn, howItWorksOn, landings, about] = await Promise.all([
-    isC2CEnabled(), isModuleEnabled('lots'), isHowItWorksPublished(600), getLandingList(600), getAbout(600),
+  const [c2c, lotsOn, servicesOn, howItWorksOn, landings, about, customs, prices, cases, selections] = await Promise.all([
+    isC2CEnabled(), isModuleEnabled('lots'), isModuleEnabled('services'), isHowItWorksPublished(600),
+    getLandingList(600), getAbout(600), getArticle('customs', 600),
+    getPrices(600), getCases(600), getSelections(600),
   ]);
+
+  // Category and category+city pages, only those that have masters.
+  const serviceCities = servicesOn ? await serverGet<CatalogCity[]>('/api/v1/services/cities/', 600) : null;
+  const servicePaths = new Set((serviceCities ?? []).flatMap(city => city.categories.flatMap(
+    slug => [`/services/${slug}`, `/services/${slug}?city=${city.id}`])));
+  const serviceRoutes: MetadataRoute.Sitemap = (servicesOn ? ['/services', ...servicePaths] : []).map(path => ({
+    url: absoluteUrl(path), changeFrequency: 'weekly' as const, priority: 0.6,
+  }));
 
   // Статичні сторінки. /calculator навмисно немає: він noindex (11-Q5).
   const staticRoutes: MetadataRoute.Sitemap = [
@@ -57,9 +68,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: absoluteUrl('/cookies'), changeFrequency: 'yearly', priority: 0.3 },
     ...(howItWorksOn ? [{ url: absoluteUrl('/how-it-works'), changeFrequency: 'monthly' as const, priority: 0.6 }] : []),
     ...(about ? [{ url: absoluteUrl('/about'), changeFrequency: 'monthly' as const, priority: 0.5 }] : []),
+    { url: absoluteUrl('/contacts'), changeFrequency: 'monthly', priority: 0.5 },
+    ...(customs ? [{ url: absoluteUrl('/customs'), lastModified: new Date(customs.updated_at), changeFrequency: 'monthly' as const, priority: 0.6 }] : []),
+    ...(prices.length ? [{ url: absoluteUrl('/prices'), changeFrequency: 'monthly' as const, priority: 0.5 }] : []),
+    ...(cases.length ? [{ url: absoluteUrl('/cases'), changeFrequency: 'monthly' as const, priority: 0.5 }] : []),
     // Сторінки моделей (2.16): лише опубліковані з розрахунком; збій API = порожній список, sitemap не падає.
     ...(landings && landings.length ? [{ url: absoluteUrl('/prigon'), changeFrequency: 'weekly' as const, priority: 0.6 }] : []),
     ...(lotsOn ? [{ url: absoluteUrl('/listings'), changeFrequency: 'daily' as const, priority: 0.9 }] : []),
+    ...serviceRoutes,
   ];
 
   let room = Math.max(0, limit - staticRoutes.length);
@@ -71,7 +87,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       fetchAll<Listing>('/api/v1/listings/?status=in_stock', room),
       fetchAll<Listing>('/api/v1/listings/?status=in_transit', room),
     ]);
-    lotRoutes = [...inStock, ...inTransit].slice(0, room).map(l => ({
+    lotRoutes = [...inStock, ...inTransit].filter(l => !l.is_demo).slice(0, room).map(l => ({
       url: absoluteUrl(`/listings/${listingSlug(l)}`),
       lastModified: new Date(l.updated_at),
       changeFrequency: 'daily' as const,
@@ -99,5 +115,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.7,
   }));
 
-  return [...staticRoutes, ...landingRoutes, ...lotRoutes, ...localRoutes];
+  const selectionRoutes: MetadataRoute.Sitemap = selections.map(s => ({
+    url: absoluteUrl(`/prigon/selection/${s.slug}`),
+    lastModified: new Date(s.updated_at),
+    changeFrequency: 'weekly' as const,
+    priority: 0.6,
+  }));
+
+  return [...staticRoutes, ...serviceRoutes, ...selectionRoutes, ...landingRoutes, ...lotRoutes, ...localRoutes];
 }

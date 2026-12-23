@@ -1,5 +1,6 @@
 import re
 from contextlib import contextmanager
+from urllib.parse import unquote
 
 from django.conf import settings
 from django.utils import timezone
@@ -8,18 +9,32 @@ from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
 
 from users.display import public_display_name
+from vehicles.models import VehicleMake, VehicleModel
 
-from .models import City, LocalListing, LocalListingImage, PromotionTariff, Region, SoldWhereOption
-from .permissions import is_staff_or_admin
+from .models import (
+    VIN_NEEDED,
+    City,
+    ListingPriceHistory,
+    LocalListing,
+    LocalListingImage,
+    PromotionTariff,
+    Region,
+    SoldWhereOption,
+)
 from .phone import PHONE_NEEDED, can_publish, effective_contact_phone, verified_phone
 from .services import (
     ListingActionError,
+    active_limit_error,
     expiry_warn_days,
     free_renewals_limit,
+    is_price_reduced,
     is_sold_noindex,
     notify_pending,
+    public_price_rows,
+    sold_noindex_days,
 )
 from .transitions import check_owner_edit, check_requested_status, resolve_owner_edit, save_owner_edit
+from .validators import validate_auction_url, validate_vin
 
 PHONE_FORMAT_ERROR = 'Телефон у форматі +380XXXXXXXXX або 0XXXXXXXXX.'
 PHONE_RE = re.compile(r'^(\+380\d{9}|0\d{9})$')
@@ -72,6 +87,20 @@ class PromotionTariffSerializer(serializers.ModelSerializer):
         return not obj.is_confirmed
 
 
+class VehicleMakeSerializer(serializers.ModelSerializer):
+    """Catalogue item with its other spellings, so the form can find «VW» without a server round trip."""
+    aliases = serializers.StringRelatedField(many=True, read_only=True)
+
+    class Meta:
+        model = VehicleMake
+        fields = ['id', 'name', 'aliases']
+
+
+class VehicleModelSerializer(VehicleMakeSerializer):
+    class Meta(VehicleMakeSerializer.Meta):
+        model = VehicleModel
+
+
 class RegionSerializer(serializers.ModelSerializer):
     class Meta:
         model = Region
@@ -97,6 +126,22 @@ class CitySearchSerializer(serializers.ModelSerializer):
 
 
 CITY_INACTIVE = 'Населений пункт недоступний для вибору.'
+MAKE_NEEDED = 'Оберіть марку зі списку'
+MODEL_NEEDED = 'Оберіть модель зі списку'
+MODEL_OF_OTHER_MAKE = 'Модель не належить обраній марці'
+
+
+def _catalog_field(source, queryset, message, **kwargs):
+    """`make_id` / `model_id`: id of an active catalogue record, one message for every way to get it wrong."""
+    return serializers.PrimaryKeyRelatedField(
+        source=source, queryset=queryset.filter(is_active=True),
+        error_messages=dict.fromkeys(('required', 'null', 'does_not_exist', 'incorrect_type'), message), **kwargs,
+    )
+
+
+def _check_model_of_make(make, model):
+    if make and model and model.make_id != make.pk:
+        raise serializers.ValidationError({'model_id': MODEL_OF_OTHER_MAKE})
 
 
 class LocalListingImageSerializer(serializers.ModelSerializer):
@@ -104,6 +149,18 @@ class LocalListingImageSerializer(serializers.ModelSerializer):
     class Meta:
         model = LocalListingImage
         fields = ['id', 'image', 'thumbnail', 'source_url', 'is_primary']
+
+
+class PhotoOrderSerializer(serializers.Serializer):
+    ids = serializers.ListField(child=serializers.IntegerField(), allow_empty=False)
+
+
+class ListingPriceHistorySerializer(serializers.ModelSerializer):
+    changed_at = serializers.DateTimeField(source='published_at', read_only=True)  # when visitors first saw it
+
+    class Meta:
+        model = ListingPriceHistory
+        fields = ['price', 'currency', 'changed_at']
 
 
 def public_seller_type(listing) -> str:
@@ -128,22 +185,49 @@ class LocalListingListSerializer(serializers.ModelSerializer):
     seller_has_badge = serializers.SerializerMethodField()
     # 8.6 (D1.1): «дилер» - только пока владелец верифицирован (отзыв роли сразу убирает метку везде).
     seller_type = serializers.SerializerMethodField()
+    make_id = serializers.IntegerField(source='make_ref_id', read_only=True, allow_null=True)
+    model_id = serializers.IntegerField(source='model_ref_id', read_only=True, allow_null=True)
+    published_at = serializers.SerializerMethodField()
+    vin = serializers.SerializerMethodField()
+    auction_history_url = serializers.SerializerMethodField()
+    price_reduced = serializers.SerializerMethodField()
 
     class Meta:
         model = LocalListing
         fields = [
-            'id', 'make', 'model', 'year', 'mileage_km', 'engine_cc',
+            'id', 'make', 'model', 'make_id', 'model_id', 'year', 'mileage_km', 'engine_cc',
             'fuel_type', 'transmission', 'body_type', 'condition',
-            'price', 'currency', 'price_usd', 'price_type',
+            'drive_type', 'color', 'customs_cleared', 'accident',
+            'imported_from_usa', 'vin', 'auction_history_url',
+            'price', 'currency', 'price_usd', 'price_type', 'price_reduced',
             'region', 'region_name', 'city', 'city_name',
             'description', 'status', 'seller_type',
             'owner_name', 'images',
             'expires_at', 'promoted_until', 'bumped_at',
-            'created_at', 'updated_at',
+            'created_at', 'updated_at', 'published_at',
             'seller_has_badge', 'source_channel',
         ]
         read_only_fields = ['source_channel', 'price_usd']  # 9.57: ставит только staff в админке
         # contact_phone intentionally excluded from public list
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_price_reduced(self, obj):
+        return is_price_reduced(obj, public_price_rows(obj))
+
+    @extend_schema_field(serializers.CharField())
+    def get_vin(self, obj):
+        return mask_vin(obj.vin)
+
+    @extend_schema_field(serializers.CharField())
+    def get_auction_history_url(self, obj):
+        # Such links often contain the VIN: the full number must not stand next to the masked one.
+        url = obj.auction_history_url
+        hidden = obj.vin and not settings.LISTING_SHOW_VIN and obj.vin.lower() in unquote(url).lower()
+        return '' if hidden else url
+
+    @extend_schema_field(serializers.DateTimeField())
+    def get_published_at(self, obj):
+        return serializers.DateTimeField().to_representation(obj.moderated_at or obj.created_at)
 
     @extend_schema_field(serializers.CharField())
     def get_owner_name(self, obj):
@@ -174,18 +258,30 @@ class LocalListingDetailSerializer(LocalListingListSerializer):
     seller_active_listings_count = serializers.SerializerMethodField()
     # 4.3a (F6): страница «Продано» остаётся в индексе, noindex - через LOCAL_LISTING_SOLD_NOINDEX_DAYS после sold_at.
     sold_noindex = serializers.SerializerMethodField()
+    price_history = serializers.SerializerMethodField()  # 9.7: newest first
 
     class Meta(LocalListingListSerializer.Meta):
         fields = LocalListingListSerializer.Meta.fields + [
-            'contact_phone', 'rejection_reason',
+            'contact_phone', 'rejection_reason', 'price_history',
             'seller_avg_rating', 'seller_deal_count', 'is_owner',
             'seller_id', 'seller_member_since', 'seller_active_listings_count',
             'sold_at', 'sold_channel', 'sold_noindex', 'blocked_reason',
         ]
 
+    @extend_schema_field(ListingPriceHistorySerializer(many=True))
+    def get_price_history(self, obj):
+        if obj.status != LocalListing.Status.ACTIVE:
+            return []
+        rows = public_price_rows(obj)[:max(0, settings.LOCAL_LISTING_PRICE_HISTORY_ROWS)]
+        return ListingPriceHistorySerializer(rows, many=True).data
+
     @extend_schema_field(serializers.BooleanField())
     def get_sold_noindex(self, obj):
-        return is_sold_noindex(obj)
+        if obj.status != LocalListing.Status.SOLD:
+            return False
+        if 'noindex_days' not in self.context:  # one settings read per request, not per listing
+            self.context['noindex_days'] = sold_noindex_days()
+        return is_sold_noindex(obj, days=self.context['noindex_days'])
 
     @extend_schema_field(serializers.CharField())
     def get_seller_member_since(self, obj):
@@ -217,12 +313,17 @@ class LocalListingDetailSerializer(LocalListingListSerializer):
         is_auth = request and request.user and request.user.is_authenticated
         is_owner = is_auth and request.user == instance.owner
 
+        is_moderator = is_auth and not is_owner and request.user.has_perm('local_listings.moderate_locallisting')
+        if is_owner or is_moderator:
+            data['vin'] = instance.vin
+            data['auction_history_url'] = instance.auction_history_url
+
         # Phone is always None in detail — use /contact/ endpoint instead
         data['contact_phone'] = None
 
         # Причину відхилення бачить тільки власник або адмін
         # has_perm - только если не владелец: права не должны давать лишних запросов в кабинете
-        if not (is_owner or (is_auth and request.user.has_perm('local_listings.moderate_locallisting'))):
+        if not (is_owner or is_moderator):
             data['rejection_reason'] = None
             data['blocked_reason'] = None  # 4.3a: причину блокировки видит только владелец и модератор
 
@@ -257,6 +358,9 @@ class LocalListingOwnerSerializer(LocalListingDetailSerializer):
     def to_representation(self, instance):
         # 10-Q1: владельцу (и модератору) - его телефон; публичный detail по-прежнему отдаёт null.
         data = super().to_representation(instance)
+        # The owner serializer only serves the owner and moderators.
+        data['vin'] = instance.vin
+        data['auction_history_url'] = instance.auction_history_url
         data['contact_phone'] = effective_contact_phone(instance) or None  # 10.23
         data['photos_count'] = len(data.get('images') or [])  # 8.4: для плашки «додайте фото»
         return data
@@ -275,7 +379,7 @@ LEGAL_CONFIRM_REQUIRED = 'Підтвердіть, що авто не в розш
 
 
 # Free-text fields shown in public cards and the Telegram channel post (5.3): checked by antispam.
-CONTACT_CHECKED_FIELDS = ('make', 'model', 'description')
+CONTACT_CHECKED_FIELDS = ('make', 'model', 'description', 'auction_history_url')
 
 
 def _contacts_in_fields(values: dict) -> tuple[str, list]:
@@ -284,9 +388,54 @@ def _contacts_in_fields(values: dict) -> tuple[str, list]:
 
     for field in CONTACT_CHECKED_FIELDS:
         detected = check_contacts(values.get(field) or '')
+        if field == 'auction_history_url':
+            # it is a link by design, and lot numbers look like phones
+            detected = [kind for kind in detected if kind in ('email', 'messenger')]
         if detected:
             return field, detected
     return '', []
+
+
+# 8.3: mandatory when a listing is submitted; old listings are edited without them.
+LAUNCH_FIELDS_REQUIRED = {
+    'drive_type': {'required': True, 'allow_blank': False},
+    'color': {'required': True, 'allow_blank': False},
+    'customs_cleared': {'required': True, 'allow_null': False},
+    'accident': {'required': True, 'allow_null': False},
+}
+
+
+def _vin_field():
+    return serializers.CharField(required=False, allow_blank=True, validators=[validate_vin])
+
+
+def _auction_url_field():
+    return serializers.CharField(required=False, allow_blank=True, max_length=500, validators=[validate_auction_url])
+
+
+def _check_usa(attrs, instance=None):
+    """4.11: the badge needs a VIN.
+
+    A VIN that another active listing has is not refused here: the answer would let anybody guess the full number
+    behind the mask, and a fraud who published first would lock the real owner out. The moderator decides.
+    """
+    vin = attrs.get('vin', getattr(instance, 'vin', ''))
+    if attrs.get('imported_from_usa', getattr(instance, 'imported_from_usa', False)) and not vin:
+        raise serializers.ValidationError({'vin': VIN_NEEDED})
+
+
+def mask_vin(vin: str) -> str:
+    """Public form of a VIN: the last 6 characters, unless the owner of the site opened it in full."""
+    if not vin or settings.LISTING_SHOW_VIN:
+        return vin
+    return '*' * (len(vin) - 6) + vin[-6:]
+
+
+def _check_mileage(value):
+    limit = int(settings.LOCAL_LISTING_MILEAGE_MAX)
+    if value > limit:
+        raise serializers.ValidationError(f'Пробіг не може перевищувати {limit} км.')
+    return value
 
 
 def _check_description_length(value):
@@ -304,19 +453,33 @@ class LocalListingCreateSerializer(serializers.ModelSerializer):
     legal_confirmed = serializers.BooleanField(write_only=True, required=False, default=False)
     # Источник визита на момент подачи (2.14): только запись, мусор тихо отбрасывается.
     attribution = serializers.JSONField(write_only=True, required=False, allow_null=True)
+    # 8.1: make and model come from the catalogue; their text is filled by the model.
+    make_id = _catalog_field('make_ref', VehicleMake.objects, MAKE_NEEDED)
+    model_id = _catalog_field('model_ref', VehicleModel.objects, MODEL_NEEDED)
+    vin = _vin_field()
+    auction_history_url = _auction_url_field()
 
     class Meta:
         model = LocalListing
         fields = [
-            'id', 'make', 'model', 'year', 'mileage_km', 'engine_cc',
+            'id', 'make', 'model', 'make_id', 'model_id', 'year', 'mileage_km', 'engine_cc',
             'fuel_type', 'transmission', 'body_type', 'condition',
+            'drive_type', 'color', 'customs_cleared', 'accident',
+            'imported_from_usa', 'vin', 'auction_history_url',
             'price', 'currency', 'price_type',
             'region', 'city',
             'description', 'status', 'seller_type', 'contact_phone',
             'images', 'created_at', 'updated_at',
             'agreed_to_rules', 'legal_confirmed', 'attribution',
         ]
-        read_only_fields = ['id', 'status', 'created_at', 'updated_at', 'images', 'seller_type']
+        read_only_fields = ['id', 'make', 'model', 'status', 'created_at', 'updated_at', 'images', 'seller_type']
+        extra_kwargs = LAUNCH_FIELDS_REQUIRED
+
+    def validate_mileage_km(self, value):
+        return _check_mileage(value)
+
+    def validate_vin(self, value):
+        return value.upper()
 
     def validate_description(self, value):
         return _check_description_length(value)
@@ -331,13 +494,15 @@ class LocalListingCreateSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         if not attrs.get('legal_confirmed'):
             raise serializers.ValidationError({'legal_confirmed': [LEGAL_CONFIRM_REQUIRED]})
+        _check_model_of_make(attrs['make_ref'], attrs['model_ref'])
+        _check_usa(attrs)
         city = attrs.get('city')
         if city is not None and not city.is_active:
             raise serializers.ValidationError({'city': CITY_INACTIVE})
         region = attrs.get('region')
         if city and region and city.region_id != region.id:
             raise serializers.ValidationError({'city': 'Місто не належить до вказаної області.'})
-        self._check_active_limit()
+        self.check_active_limit()
         # 10.23 (F1): телефон объявления - подтверждённый номер владельца, присланный клиентом игнорируется
         owner = self.context['request'].user
         confirmed = verified_phone(owner)
@@ -347,25 +512,11 @@ class LocalListingCreateSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({'contact_phone': [PHONE_NEEDED]})
         return attrs
 
-    def _check_active_limit(self):
-        """Лимит active + pending (10-Q4: в validate, ответ - non_field_errors). 0 = без лимита.
-
-        На staff не распространяется: в «засеве» объявления вносит staff (решение владельца после промта 02).
-        Брокер - участник рынка, хоть и is_staff: лимит для него действует (ревью 4.2).
-        """
-        max_active = int(getattr(settings, 'LOCAL_LISTING_MAX_ACTIVE', 10) or 0)
-        owner = self.context['request'].user
-        if max_active <= 0 or (is_staff_or_admin(owner) and not owner.is_broker):
-            return
-        active_count = LocalListing.objects.filter(
-            owner=owner, status__in=[LocalListing.Status.ACTIVE, LocalListing.Status.PENDING],
-        ).count()
-        if active_count >= max_active:
-            raise serializers.ValidationError(
-                f'Досягнуто ліміт активних оголошень ({max_active}). '
-                f'Закрийте або видаліть існуючі перед подачею нового.'
-            )
-
+    def check_active_limit(self):
+        """Called from validate(), so the answer is in non_field_errors (10-Q4)."""
+        error = active_limit_error(self.context['request'].user)
+        if error:
+            raise serializers.ValidationError(error)
 
     def validate_year(self, value):
         current_year = timezone.localdate().year
@@ -422,22 +573,46 @@ class LocalListingUpdateSerializer(serializers.ModelSerializer):
     sold_where = serializers.PrimaryKeyRelatedField(
         queryset=SoldWhereOption.objects.filter(is_active=True), required=False, allow_null=True,
     )
+    make_id = _catalog_field('make_ref', VehicleMake.objects, MAKE_NEEDED, required=False)
+    model_id = _catalog_field('model_ref', VehicleModel.objects, MODEL_NEEDED, required=False)
+    vin = _vin_field()
+    auction_history_url = _auction_url_field()
 
     class Meta:
         model = LocalListing
         fields = [
-            'make', 'model', 'year', 'mileage_km', 'engine_cc',
+            'make', 'model', 'make_id', 'model_id', 'year', 'mileage_km', 'engine_cc',
             'fuel_type', 'transmission', 'body_type', 'condition',
+            'drive_type', 'color', 'customs_cleared', 'accident',
+            'imported_from_usa', 'vin', 'auction_history_url',
             'price', 'currency', 'price_type',
             'region', 'city',
             'description', 'status', 'contact_phone',
             'sold_channel', 'sold_where',
         ]
+        read_only_fields = ['make', 'model']
+        # an answer once given cannot be taken back
+        extra_kwargs = {name: {**kw, 'required': False} for name, kw in LAUNCH_FIELDS_REQUIRED.items()}
+
+    def validate_mileage_km(self, value):
+        return _check_mileage(value)
+
+    def validate_vin(self, value):
+        return value.upper()
 
     def validate_description(self, value):
         return _check_description_length(value)
 
     def validate(self, attrs):
+        _check_usa(attrs, self.instance)
+        if 'make_ref' in attrs or 'model_ref' in attrs:
+            make = attrs.get('make_ref', self.instance.make_ref)
+            model = attrs.get('model_ref', self.instance.model_ref)
+            if make is None:
+                raise serializers.ValidationError({'make_id': MAKE_NEEDED})
+            if model is None:
+                raise serializers.ValidationError({'model_id': MODEL_NEEDED})
+            _check_model_of_make(make, model)
         city = attrs.get('city', getattr(self.instance, 'city', None))
         # 8.2: новый выбор - только активный пункт; старое объявление с отключённым пунктом правится как раньше.
         if 'city' in attrs and attrs['city'] is not None and not attrs['city'].is_active \
@@ -508,9 +683,27 @@ class LocalListingUpdateSerializer(serializers.ModelSerializer):
 
 # 4.4 (05-Q4): the single list of catalog query parameters. Used by the catalog filter backend and by
 # SavedSearchSerializer, so a saved search accepts exactly what the catalog accepts.
-CATALOG_ORDERINGS = ('-created_at', 'created_at', 'price', '-price')
+CATALOG_ORDERINGS = ('-created_at', 'created_at', 'price', '-price', 'year', '-year', 'mileage_km', '-mileage_km')
 PRICE_CURRENCIES = ('UAH', 'USD', 'EUR')
 _PARAM_TEXT_MAX_LEN = 100
+
+
+# Several makes at once (9.8): enough for a buyer comparing brands, small enough to keep the query cheap.
+MAX_MAKE_IDS = 10
+
+
+class _IdListField(serializers.Field):
+    """«3» or «3,5» -> [3, 5] without repeats, so links with a single id keep working."""
+
+    default_error_messages = {'too_many': 'Можна обрати не більше {limit} марок.'}
+
+    def to_internal_value(self, data):
+        # a list is the already validated value: the catalog filter passes it through this serializer twice
+        parts = data if isinstance(data, list) else str(data).split(',')
+        if len(parts) > MAX_MAKE_IDS:
+            self.fail('too_many', limit=MAX_MAKE_IDS)
+        item = serializers.IntegerField(min_value=1, max_value=2**31 - 1)
+        return list(dict.fromkeys(item.run_validation(part) for part in parts))
 
 
 class LocalListingQuerySerializer(serializers.Serializer):
@@ -521,6 +714,8 @@ class LocalListingQuerySerializer(serializers.Serializer):
     """
     make = serializers.CharField(required=False, max_length=_PARAM_TEXT_MAX_LEN)
     model = serializers.CharField(required=False, max_length=_PARAM_TEXT_MAX_LEN)
+    make_id = _IdListField(required=False)
+    model_id = serializers.IntegerField(required=False, min_value=1, max_value=2**31 - 1)
     search = serializers.CharField(required=False, max_length=_PARAM_TEXT_MAX_LEN)
     year_min = serializers.IntegerField(required=False, min_value=0, max_value=9999)
     year_max = serializers.IntegerField(required=False, min_value=0, max_value=9999)
@@ -534,12 +729,27 @@ class LocalListingQuerySerializer(serializers.Serializer):
     region = serializers.IntegerField(required=False, min_value=1, max_value=2**31 - 1)
     city = serializers.IntegerField(required=False, min_value=1, max_value=2**31 - 1)
     mileage_max = serializers.IntegerField(required=False, min_value=0, max_value=10**7)
+    drive_type = serializers.ChoiceField(required=False, choices=LocalListing.DriveType.choices)
+    color = serializers.ChoiceField(required=False, choices=LocalListing.Color.choices)
+    customs_cleared = serializers.ChoiceField(required=False, choices=('true', 'false'))
+    accident = serializers.ChoiceField(required=False, choices=('true', 'false'))
+    imported_from_usa = serializers.ChoiceField(required=False, choices=('true', 'false'))
+    engine_cc_min = serializers.IntegerField(required=False, min_value=0, max_value=10**5)
+    engine_cc_max = serializers.IntegerField(required=False, min_value=0, max_value=10**5)
+    with_photos = serializers.ChoiceField(required=False, choices=('true',))
+    seller_type = serializers.ChoiceField(required=False, choices=LocalListing.SellerType.choices)
     ordering = serializers.ChoiceField(required=False, choices=CATALOG_ORDERINGS)
 
     def to_internal_value(self, data):
         # Drop blank values before field validation so "?region=" is not an error.
         if hasattr(data, 'keys'):
+            # `make_id` may be repeated in a query string; blank repeats are dropped like blank values
+            repeated = data.getlist('make_id') if hasattr(data, 'getlist') else []
             data = {k: data.get(k) for k in data.keys() if k in self.fields and data.get(k) not in (None, '')}
+            if len(repeated) > 1:
+                data['make_id'] = ','.join(filter(None, repeated))
+                if not data['make_id']:
+                    del data['make_id']
         return super().to_internal_value(data)
 
 

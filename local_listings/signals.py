@@ -23,7 +23,11 @@ def _delete_files(names_and_storages):
 
 @receiver(post_delete, sender=LocalListingImage)
 def delete_photo_files(sender, instance, **kwargs):
-    files = [(f.storage, f.name) for f in (instance.image, instance.thumbnail) if f and f.name]
+    delete_files_after_commit(instance.image, instance.thumbnail)
+
+
+def delete_files_after_commit(*fieldfiles) -> None:
+    # после коммита: при откате транзакции запись вернётся - файлы должны остаться
+    files = [(f.storage, f.name) for f in fieldfiles if f and f.name]  # names now: the fields may be reassigned
     if files:
-        # после коммита: при откате транзакции запись вернётся - файлы должны остаться
         transaction.on_commit(lambda: _delete_files(files))

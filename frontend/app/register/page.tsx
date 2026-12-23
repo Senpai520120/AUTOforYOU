@@ -14,8 +14,11 @@ import { focusFirstInvalid, splitFieldErrors } from '@/lib/form-errors';
 import { PASSWORD_MIN_LENGTH, useFieldValidation } from '@/lib/field-validity';
 import { Button } from '@/components/shadcn/button';
 import { PasswordRequirements } from '@/components/forms/PasswordRequirements';
+import {
+  AccountTypeFields, AccountTypeNextSteps, accountProfileErrors, accountProfilePayload, DEFAULT_ACCOUNT_PROFILE,
+} from '@/components/forms/AccountTypeFields';
 
-const FIELD_KEYS = ['first_name', 'email', 'phone', 'password', 'password2'] as const;
+const FIELD_KEYS = ['first_name', 'email', 'phone', 'password', 'password2', 'account_types', 'import_regions'] as const;
 
 export default function RegisterPage() {
   // useSearchParams без Suspense ламає пререндер сторінки під час build.
@@ -35,6 +38,7 @@ function RegisterForm() {
   const [registeredEmail, setRegisteredEmail] = useState<string | null>(null);
   const [emailSent, setEmailSent] = useState(true);
   const [isAdult, setIsAdult] = useState(false);
+  const [account, setAccount] = useState(DEFAULT_ACCOUNT_PROFILE);
   const [form, setForm] = useState({ email: '', password: '', password2: '', first_name: '', phone: '' });
   const [agreedToTerms, setAgreedToTerms] = useState(false);
   const [error, setError] = useState('');
@@ -75,6 +79,11 @@ function RegisterForm() {
       setError(AGE_18_REQUIRED);
       return;
     }
+    const accountErrors = accountProfileErrors(account);
+    if (Object.keys(accountErrors).length) {
+      setError(''); setFieldErrors(accountErrors); setFocusTick(t => t + 1);
+      return;
+    }
     setLoading(true); setError(''); setFieldErrors({});
     try {
       // Джерело візиту (2.14) — лише з sessionStorage; порожнє не надсилається.
@@ -82,7 +91,7 @@ function RegisterForm() {
       const resp = await apiFetch<{ email_sent?: boolean }>('/api/v1/auth/register/', {
         method: 'POST',
         body: JSON.stringify({
-          ...form, agreed_to_terms: true, confirmed_age_18: true, ...captcha.payload(),
+          ...form, ...accountProfilePayload(account), agreed_to_terms: true, confirmed_age_18: true, ...captcha.payload(),
           ...(Object.keys(attribution).length ? { attribution } : {}),
         }),
       });
@@ -116,6 +125,8 @@ function RegisterForm() {
               підтвердженням не надіслано.
             </p>
           )}
+          <AccountTypeNextSteps types={account.account_types}
+            hrefFor={path => `/login?${new URLSearchParams({ next: path })}`} />
           <p className="mt-4 text-sm text-muted-foreground">
             <Link href={loginHref} className="text-link hover:underline">Перейти до входу</Link>
           </p>
@@ -130,6 +141,8 @@ function RegisterForm() {
         <h1 className="text-2xl font-medium text-foreground mb-6">Реєстрація</h1>
         {isListingSubmitNext(next) && <ListingSubmitNotice />}
         <form ref={formRef} onSubmit={submit} className="space-y-4">
+          <AccountTypeFields value={account} errors={fieldErrors}
+            onChange={next => { setAccount(next); setFieldErrors(fe => ({ ...fe, account_types: '', import_regions: '' })); }} />
           {[
             { label: "Ім'я", key: 'first_name', type: 'text', autoComplete: 'given-name' },
             { label: 'Email', key: 'email', type: 'email', autoComplete: 'email', inputMode: 'email' as const },

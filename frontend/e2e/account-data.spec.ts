@@ -27,7 +27,7 @@ test.describe('Профіль /me/profile', () => {
     const password = e2ePassword();
     await registerViaApi(request, uniqueEmail, password);
     await uiLogin(page, uniqueEmail, password);
-    await page.getByRole('link', { name: /Профіль/ }).click();
+    await page.getByRole('main').locator('a[href="/me/profile"]').click();
     await expect(page).toHaveURL(/\/me\/profile$/);
 
     await page.getByLabel('Ім\'я').fill('Олена');

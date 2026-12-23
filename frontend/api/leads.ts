@@ -1,7 +1,7 @@
 import { apiGet, apiPost } from './client';
 import type {
-  BrokerLeadDetail, BrokerLeadList, Lead, LeadCreate, LeadCreated, LeadPartnerStatus, LeadQuestionKey, LeadStatus,
-  PaginatedResponse,
+  BrokerLeadDetail, BrokerLeadList, Lead, LeadCreate, LeadCreated, LeadEmailOptions, LeadPartnerStatus,
+  LeadQuestionKey, LeadStatus, PaginatedResponse,
 } from '@/lib/types';
 import { API_URL } from '@/lib/config';
 
@@ -9,6 +9,10 @@ export const leadsApi = {
   /** idempotencyKey: UUID однієї відправки форми; повтор з тим самим ключем не створює другу заявку (10.13). */
   create: (payload: LeadCreate, idempotencyKey?: string) =>
     apiPost<LeadCreated>('/api/v1/leads/', payload, idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined),
+  emailOptions: () => apiGet<LeadEmailOptions>('/api/v1/leads/email-options/'),
+  sendCalculation: (payload: {
+    email: string; calculation_id: number; calculation_token?: string; captcha_token?: string; website?: string;
+  }) => apiPost<void>('/api/v1/leads/send-calculation/', payload),
   mine: () => apiGet<PaginatedResponse<Lead>>('/api/v1/leads/mine/'),
 };
 

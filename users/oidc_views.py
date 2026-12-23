@@ -26,7 +26,8 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from . import oidc
 from .authentication import enforce_csrf
 from .cookies import clear_auth_cookies, set_auth_cookies, set_sso_hint_cookie
-from .jwt import VersionedRefreshToken
+from .jwt import issue_refresh
+from .sessions import end_session_of
 
 logger = logging.getLogger(__name__)
 
@@ -112,7 +113,7 @@ class OidcCallbackView(_OidcView):
             logger.warning('SSO sign-in refused: %s', exc.reason)
             return _refuse(exc.code)
         oidc.mark_signed_in(user, claims)
-        refresh = VersionedRefreshToken.for_user(user)
+        refresh = issue_refresh(user, request)
         rotate_token(request)  # новый csrftoken на новую сессию, как при входе паролем
         response = HttpResponseRedirect(flow['next'])
         response.delete_cookie(FLOW_COOKIE, path=FLOW_COOKIE_PATH, samesite='Lax')
@@ -159,7 +160,9 @@ class OidcLogoutView(_OidcView):
         raw = request.COOKIES.get(settings.AUTH_COOKIE_REFRESH_NAME)
         if raw:
             try:
-                RefreshToken(raw).blacklist()
+                token = RefreshToken(raw)
+                end_session_of(token)
+                token.blacklist()
             except TokenError:
                 pass  # протух или уже в blacklist
         return clear_auth_cookies(Response({'redirect_url': oidc.keycloak_logout_url()}))

@@ -4,22 +4,59 @@ import { useCallback, useEffect, useId, useState } from 'react';
 import { localApi } from '@/api/local';
 import { CityOption, LocalConfig, Region } from '@/lib/types';
 import CityAutocomplete from './CityAutocomplete';
+import MakeModelSelect, { useMakes, type MakeModel } from './MakeModelSelect';
 import ErrorState from '@/components/ui/ErrorState';
 import { countActiveFilters } from '@/lib/local-filters';
-import { ChevronDown, SlidersHorizontal } from 'lucide-react';
+import { ChevronDown, Plus, SlidersHorizontal, X } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
 import { Input } from '@/components/shadcn/input';
 import { Card } from '@/components/shadcn/card';
 import { ICON_STROKE } from '@/lib/utils';
 import { FIELD_CLASS, FIELD_LABEL_CLASS } from './field-classes';
-import { BODY_LABELS, FUEL_LABELS, TRANSMISSION_LABELS, optionsOf } from '@/lib/labels';
+import { BODY_LABELS, COLOR_LABELS, DRIVE_LABELS, FUEL_LABELS, TRANSMISSION_LABELS, optionsOf } from '@/lib/labels';
 
 const CURRENCIES = ['UAH', 'USD', 'EUR'] as const;
+
+/** The backend refuses a longer `make_id` list (MAX_MAKE_IDS). */
+const MAX_MAKES = 10;
+
+/** 8.3: the selects of «more filters» that go to the URL as they are. */
+const SELECT_FILTERS = [
+  { key: 'drive_type', label: 'Привід', options: optionsOf(DRIVE_LABELS) },
+  { key: 'color', label: 'Колір', options: optionsOf(COLOR_LABELS) },
+  { key: 'customs_cleared', label: 'Розмитнення', options: [{ value: 'true', label: 'Розмитнені' }, { value: 'false', label: 'Не розмитнені' }] },
+  { key: 'accident', label: 'ДТП', options: [{ value: 'false', label: 'Без ДТП' }, { value: 'true', label: 'Після ДТП' }] },
+  { key: 'imported_from_usa', label: 'Пригнано зі США', options: [{ value: 'true', label: 'Лише такі' }] },
+  { key: 'seller_type', label: 'Продавець', options: [{ value: 'private', label: 'Приватна особа' }, { value: 'dealer', label: 'Перевірений дилер' }] },
+  { key: 'with_photos', label: 'Фото', options: [{ value: 'true', label: 'Лише з фото' }] },
+] as const;
+
+function selectsFromUrl(sp: { get: (key: string) => string | null }): Record<string, string> {
+  return Object.fromEntries(SELECT_FILTERS.map(({ key }) => [key, sp.get(key) ?? '']));
+}
 
 /** ISO date (2026-12-12) → 12.12.2026 without a Date object, so the time zone cannot shift the day. */
 function formatIsoDate(iso: string): string {
   const [y, m, d] = iso.split('-');
   return y && m && d ? `${d}.${m}.${y}` : iso;
+}
+
+function makeIdsFromUrl(sp: { get: (key: string) => string | null }): string[] {
+  return (sp.get('make_id') ?? '').split(',').filter(Boolean);
+}
+
+/** A single make fills the field; several are shown as picked makes above an empty field. */
+function makeModelFromUrl(sp: { get: (key: string) => string | null }): MakeModel {
+  const ids = makeIdsFromUrl(sp);
+  return {
+    make: sp.get('make') ?? '', makeId: ids.length === 1 ? ids[0] : '',
+    model: sp.get('model') ?? '', modelId: sp.get('model_id') ?? '',
+  };
+}
+
+function pickedMakesFromUrl(sp: { get: (key: string) => string | null }): string[] {
+  const ids = makeIdsFromUrl(sp);
+  return ids.length > 1 ? ids : [];
 }
 
 /** `ratesDate` — date of the NBU rate the backend used for the price filter (ISO) or null. */
@@ -39,8 +76,9 @@ export default function LocalListingFilters({ ratesDate = null }: { ratesDate?: 
   // 8.2: місто — пошуком у межах області; у URL лишається id.
   const [cityOption, setCityOption] = useState<CityOption | null>(null);
 
-  const [make, setMake] = useState(sp.get('make') ?? '');
-  const [model, setModel] = useState(sp.get('model') ?? '');
+  const [car, setCar] = useState(() => makeModelFromUrl(sp));
+  const { makes } = useMakes();
+  const [pickedMakes, setPickedMakes] = useState(() => pickedMakesFromUrl(sp));
   const [yearMin, setYearMin] = useState(sp.get('year_min') ?? '');
   const [yearMax, setYearMax] = useState(sp.get('year_max') ?? '');
   const [priceMin, setPriceMin] = useState(sp.get('price_min') ?? '');
@@ -52,11 +90,15 @@ export default function LocalListingFilters({ ratesDate = null }: { ratesDate?: 
   const [city, setCity] = useState(sp.get('city') ?? '');
   const [mileageMax, setMileageMax] = useState(sp.get('mileage_max') ?? '');
   const [search, setSearch] = useState(sp.get('search') ?? '');
+  const [engineMin, setEngineMin] = useState(sp.get('engine_cc_min') ?? '');
+  const [engineMax, setEngineMax] = useState(sp.get('engine_cc_max') ?? '');
   const [priceCurrency, setPriceCurrency] = useState(sp.get('price_currency') ?? 'UAH');
-  const extraCount = [fuel, transmission, bodyType, city, mileageMax].filter(Boolean).length;
+  const [selects, setSelects] = useState(() => selectsFromUrl(sp));
+  const extraCount = [fuel, transmission, bodyType, city, mileageMax, engineMin, engineMax, ...Object.values(selects)].filter(Boolean).length;
   const moreId = `${baseId}-more`;
   const [moreOpen, setMoreOpen] = useState(
-    ['fuel_type', 'transmission', 'body_type', 'city', 'mileage_max'].some((k) => sp.get(k)),
+    ['fuel_type', 'transmission', 'body_type', 'city', 'mileage_max', 'engine_cc_min', 'engine_cc_max', ...SELECT_FILTERS.map((s) => s.key)]
+      .some((k) => sp.get(k)),
   );
 
   // 10-Q13: the form follows the URL on back/forward. State is adjusted during render (not in an effect)
@@ -65,7 +107,9 @@ export default function LocalListingFilters({ ratesDate = null }: { ratesDate?: 
   const [syncedKey, setSyncedKey] = useState(spKey);
   if (syncedKey !== spKey) {
     setSyncedKey(spKey);
-    setMake(sp.get('make') ?? ''); setModel(sp.get('model') ?? '');
+    setCar(makeModelFromUrl(sp));
+    setPickedMakes(pickedMakesFromUrl(sp));
+    setEngineMin(sp.get('engine_cc_min') ?? ''); setEngineMax(sp.get('engine_cc_max') ?? '');
     setYearMin(sp.get('year_min') ?? ''); setYearMax(sp.get('year_max') ?? '');
     setPriceMin(sp.get('price_min') ?? ''); setPriceMax(sp.get('price_max') ?? '');
     setPriceCurrency(sp.get('price_currency') ?? 'UAH');
@@ -73,6 +117,7 @@ export default function LocalListingFilters({ ratesDate = null }: { ratesDate?: 
     setBodyType(sp.get('body_type') ?? ''); setRegion(sp.get('region') ?? '');
     setCity(sp.get('city') ?? ''); setMileageMax(sp.get('mileage_max') ?? '');
     setSearch(sp.get('search') ?? '');
+    setSelects(selectsFromUrl(sp));
     // A city from the URL is resolved by the effect below; no city in the URL clears the picked option.
     if (!sp.get('city')) setCityOption(null);
   }
@@ -112,8 +157,15 @@ export default function LocalListingFilters({ ratesDate = null }: { ratesDate?: 
 
   function apply() {
     const p = new URLSearchParams();
-    if (make) p.set('make', make);
-    if (model) p.set('model', model);
+    // a recognised value goes as an id, anything else as text (substring search on the server)
+    const makeIds = [...new Set([...pickedMakes, car.makeId].filter(Boolean))];
+    if (makeIds.length > 0) p.set('make_id', makeIds.join(','));
+    else if (car.make) p.set('make', car.make);
+    // a model belongs to one make, so it is not sent along with several
+    if (pickedMakes.length === 0) {
+      if (car.modelId) p.set('model_id', car.modelId);
+      else if (car.model) p.set('model', car.model);
+    }
     if (yearMin) p.set('year_min', yearMin);
     if (yearMax) p.set('year_max', yearMax);
     if (priceMin) p.set('price_min', priceMin);
@@ -126,7 +178,10 @@ export default function LocalListingFilters({ ratesDate = null }: { ratesDate?: 
     if (region) p.set('region', region);
     if (city) p.set('city', city);
     if (mileageMax) p.set('mileage_max', mileageMax);
+    if (engineMin) p.set('engine_cc_min', engineMin);
+    if (engineMax) p.set('engine_cc_max', engineMax);
     if (search) p.set('search', search);
+    for (const [key, value] of Object.entries(selects)) if (value) p.set(key, value);
     // Sorting lives next to the results (LocalSortSelect); keep the current one.
     const ordering = sp.get('ordering');
     if (ordering) p.set('ordering', ordering);
@@ -135,13 +190,34 @@ export default function LocalListingFilters({ ratesDate = null }: { ratesDate?: 
   }
 
   function reset() {
-    setMake(''); setModel(''); setYearMin(''); setYearMax('');
+    setCar({ make: '', makeId: '', model: '', modelId: '' }); setYearMin(''); setYearMax('');
     setPriceMin(''); setPriceMax(''); setPriceCurrency('UAH'); setFuel(''); setTransmission('');
     setBodyType(''); setRegion(''); setCity(''); setMileageMax('');
     setSearch('');
+    setPickedMakes([]); setEngineMin(''); setEngineMax('');
+    setSelects(selectsFromUrl(new URLSearchParams()));
     setOpen(false);
     router.push('/ua');
   }
+
+  function addMake() {
+    setPickedMakes([...new Set([...pickedMakes, car.makeId])]);
+    setCar({ make: '', makeId: '', model: '', modelId: '' });
+  }
+
+  /** A single make left goes back into the field, so its models can be chosen again. */
+  function removeMake(id: string) {
+    const rest = pickedMakes.filter((m) => m !== id);
+    if (rest.length === 1 && !car.make) {
+      setCar({ make: '', makeId: rest[0], model: '', modelId: '' });
+      setPickedMakes([]);
+    } else {
+      setPickedMakes(rest);
+    }
+  }
+
+  const makeName = (id: string) => makes?.find((m) => String(m.id) === id)?.name ?? `Марка №${id}`;
+  const canAddMake = car.makeId !== '' && pickedMakes.length < MAX_MAKES - 1;
 
   const inputCls = FIELD_CLASS;
   const labelCls = FIELD_LABEL_CLASS;
@@ -168,14 +244,7 @@ export default function LocalListingFilters({ ratesDate = null }: { ratesDate?: 
           <label htmlFor={fid('f1')} className={labelCls}>Пошук</label>
           <Input id={fid('f1')} placeholder="Марка, модель..." value={search} onChange={e => setSearch(e.target.value)} />
         </div>
-        <div>
-          <label htmlFor={fid('f2')} className={labelCls}>Марка</label>
-          <Input id={fid('f2')} placeholder="Toyota" value={make} onChange={e => setMake(e.target.value)} />
-        </div>
-        <div>
-          <label htmlFor={fid('f3')} className={labelCls}>Модель</label>
-          <Input id={fid('f3')} placeholder="Camry" value={model} onChange={e => setModel(e.target.value)} />
-        </div>
+        <MakeModelSelect value={car} onChange={setCar} makes={makes} labelClassName={labelCls} modelDisabled={pickedMakes.length > 0} />
         <div>
           <label htmlFor={fid('f11')} className={labelCls}>Область</label>
           <select id={fid('f11')} className={inputCls} value={region} onChange={e => { setRegion(e.target.value); setCity(''); setCityOption(null); }}>
@@ -211,6 +280,31 @@ export default function LocalListingFilters({ ratesDate = null }: { ratesDate?: 
           )}
         </div>
       </div>
+      {(canAddMake || pickedMakes.length > 0) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {pickedMakes.length > 0 && (
+            <ul aria-label="Обрані марки" className="flex flex-wrap gap-2">
+              {pickedMakes.map((id) => (
+                <li key={id}>
+                  <Button type="button" variant="outline" aria-label={`Прибрати марку ${makeName(id)}`} onClick={() => removeMake(id)}>
+                    {makeName(id)}
+                    <X strokeWidth={ICON_STROKE} aria-hidden="true" />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {canAddMake && (
+            <Button type="button" variant="ghost" className="text-link" onClick={addMake}>
+              <Plus strokeWidth={ICON_STROKE} aria-hidden="true" />
+              Ще одна марка
+            </Button>
+          )}
+          {pickedMakes.length > 0 && car.make && !car.makeId && (
+            <p className="w-full text-xs text-muted-foreground">Марку, якої немає у списку, не буде враховано.</p>
+          )}
+        </div>
+      )}
       <div>
         <button
           type="button"
@@ -267,14 +361,33 @@ export default function LocalListingFilters({ ratesDate = null }: { ratesDate?: 
           <label htmlFor={fid('f13')} className={labelCls}>Пробіг до, км</label>
           <Input id={fid('f13')} type="number" placeholder="200000" value={mileageMax} onChange={e => setMileageMax(e.target.value)} />
         </div>
+        <div>
+          <label htmlFor={fid('engine-min')} className={labelCls}>Двигун від, см³</label>
+          <Input id={fid('engine-min')} type="number" min={0} placeholder="1600" value={engineMin} onChange={e => setEngineMin(e.target.value)} />
+        </div>
+        <div>
+          <label htmlFor={fid('engine-max')} className={labelCls}>Двигун до, см³</label>
+          <Input id={fid('engine-max')} type="number" min={0} placeholder="3000" value={engineMax} onChange={e => setEngineMax(e.target.value)} />
+        </div>
+        {SELECT_FILTERS.map(({ key, label, options }) => (
+          <div key={key}>
+            <label htmlFor={fid(key)} className={labelCls}>{label}</label>
+            <select id={fid(key)} className={inputCls} value={selects[key]} onChange={e => setSelects({ ...selects, [key]: e.target.value })}>
+              <option value="">Всі</option>
+              {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </div>
+        ))}
       </div>
       <div className="flex flex-wrap gap-3 border-t pt-4">
         <Button type="button" onClick={apply} className="px-6 font-medium">
           Застосувати
         </Button>
-        <Button type="button" variant="outline" onClick={reset}>
-          Скинути
-        </Button>
+        {activeCount > 0 && (
+          <Button type="button" variant="outline" onClick={reset}>
+            Скинути фільтри
+          </Button>
+        )}
       </div>
       </div>
     </Card>

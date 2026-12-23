@@ -10,6 +10,8 @@ from django.core import signing
 from .email_kinds import is_unsubscribable
 
 SALT = 'notifications.unsubscribe'
+# Mailing consent of a request sender (10.14): may be a guest, so the token names the request, not a user.
+LEAD_SALT = 'notifications.unsubscribe.lead'
 
 
 def make_token(user_id: int, kind: str) -> str:
@@ -35,3 +37,16 @@ def parse_token(token: str):
     if not is_unsubscribable(kind):
         return None
     return user_id, kind
+
+
+def make_lead_token(lead_id: int) -> str:
+    return signing.dumps({'l': int(lead_id)}, salt=LEAD_SALT, compress=True)
+
+
+def parse_lead_token(token: str) -> int | None:
+    try:
+        data = signing.loads(token, salt=LEAD_SALT, max_age=_max_age())
+    except Exception:  # same failures as in parse_token
+        return None
+    lead_id = data.get('l') if isinstance(data, dict) else None
+    return lead_id if isinstance(lead_id, int) and not isinstance(lead_id, bool) else None

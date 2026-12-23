@@ -4,6 +4,9 @@ import './globals.css';
 import { AuthProvider } from '@/lib/auth-context';
 import Header from '@/components/layout/Header';
 import Footer from '@/components/layout/Footer';
+import LeadActionBar from '@/components/leads/LeadActionBar';
+import { getSiteSettings } from '@/lib/site-settings';
+import { telegramBotUrl, telegramChannelUrl } from '@/lib/telegram-links';
 import CookieBanner from '@/components/ui/CookieBanner';
 import AnalyticsLoader from '@/components/analytics/AnalyticsLoader';
 import AttributionCapture from '@/components/layout/AttributionCapture';
@@ -47,7 +50,7 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const [c2c, sections] = await Promise.all([getC2CFlags(), getSiteSections()]);
+  const [c2c, sections, settings] = await Promise.all([getC2CFlags(), getSiteSections(), getSiteSettings()]);
   return (
     <html lang="uk" className={`${plexSans.variable} h-full`}>
       <body className="min-h-full flex flex-col bg-background text-foreground antialiased">
@@ -61,6 +64,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             {children}
           </main>
           <Footer />
+          <LeadActionBar telegramUrl={telegramBotUrl(settings) || telegramChannelUrl(settings)} />
           <CookieBanner />
           <AnalyticsLoader />
           </C2CProvider>

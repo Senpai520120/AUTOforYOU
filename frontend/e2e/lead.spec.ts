@@ -196,6 +196,19 @@ test.describe('Гість', () => {
     await expect(page.getByText('Не вдалося надіслати заявку')).toBeVisible();
   });
 
+  test('конфіг капчі не завантажився: пояснення і повтор, а не вічне очікування', async ({ page }) => {
+    let fail = true;
+    await page.route('**/api/v1/auth/config/', (r) => (fail ? r.fulfill({ status: 429, json: { detail: 'throttled' } }) : r.fallback()));
+    await calculate(page);
+    await expect(page.getByTestId('lead-unavailable')).toBeVisible();
+    await expect(submitBtn(page)).toBeDisabled();
+    fail = false;
+    await page.getByTestId('lead-unavailable').getByRole('button').click();
+    await expect(page.getByTestId('lead-unavailable')).toBeHidden();
+    await fillLead(page, { name: '[E2E] Config retry', phone: '0671234567' });
+    await expect(submitBtn(page)).toBeEnabled();
+  });
+
   test('Q2: Turnstile увімкнено, віджет не завантажився -> кнопка неактивна', async ({ page }) => {
     await page.route('**/api/v1/auth/config/', async (r) => {
       const real = await (await r.fetch()).json();
@@ -412,7 +425,7 @@ test.describe('Покупець', () => {
 
   test('меню кабінету має «Мої заявки»', async ({ page }) => {
     await page.goto('/me');
-    await page.getByRole('link', { name: /Мої заявки/ }).click();
+    await page.getByRole('main').locator('a[href="/me/leads"]').click();
     await expect(page).toHaveURL(/\/me\/leads/);
   });
 });
@@ -445,5 +458,50 @@ test.describe('Форма заявки на мобільному @mobile', () =>
     await expect(form.getByLabel('Телефон')).toHaveAttribute('autocomplete', 'tel');
     await expect(form.getByLabel('Телефон')).toHaveAttribute('inputmode', 'tel');
     await expect(form.getByLabel("Ім'я")).toHaveAttribute('autocomplete', 'name');
+  });
+});
+
+test.describe('13.15: заявка з головної', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test('успіх: якір з hero веде до форми, заявка source=home без розрахунку', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('link', { name: 'Підібрати авто з менеджером' }).click();
+    await expect(page).toHaveURL(/#home-lead$/);
+    const form = page.getByTestId('home-lead').getByTestId('lead-form');
+    await form.getByLabel("Ім'я *").fill('[E2E] Заявка з головної');
+    await form.getByLabel('Телефон *').fill('0671234599');
+    await form.getByLabel(/Погоджуюсь на обробку/).check();
+    await form.getByRole('checkbox').nth(1).check();
+    const created = page.waitForResponse(r => r.url().includes('/api/v1/leads/') && r.request().method() === 'POST');
+    await form.getByRole('button', { name: 'Надіслати' }).click();
+    const response = await created;
+    expect(response.request().postDataJSON()).toMatchObject({ source: 'home' });
+    expect(response.request().postDataJSON()).not.toHaveProperty('calculation_id');
+    expect(response.status()).toBe(201);
+    await expect(page.getByTestId('lead-success')).toBeVisible();
+  });
+
+  test('обхід: порожній телефон не шле запит', async ({ page }) => {
+    await page.goto('/');
+    const form = page.getByTestId('home-lead').getByTestId('lead-form');
+    await form.getByLabel("Ім'я *").fill('[E2E] Без телефону');
+    await form.getByLabel(/Погоджуюсь на обробку/).check();
+    await form.getByRole('checkbox').nth(1).check();
+    await expectNoRequest(page, r => r.url().includes('/api/v1/leads/') && r.method() === 'POST', async () => {
+      await form.getByRole('button', { name: 'Надіслати' }).click();
+      await expect(form.getByText('Вкажіть телефон.')).toBeVisible();
+    });
+  });
+
+  test('@mobile панель «Залишити заявку» є на головній і калькуляторі', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    for (const path of ['/', '/calculator']) {
+      await page.goto(path);
+      const bar = page.getByTestId('mobile-action-bar');
+      await expect(bar.getByRole('link', { name: 'Залишити заявку' })).toHaveAttribute('href', '/#home-lead');
+    }
+    await page.goto('/ua');
+    await expect(page.getByTestId('mobile-action-bar')).toHaveCount(0);
   });
 });

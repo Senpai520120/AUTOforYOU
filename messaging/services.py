@@ -14,13 +14,17 @@ from django.utils import timezone
 
 from users.display import public_display_name
 
-from .exceptions import ContactsInTextError, ConversationClosed, RecipientDeleted
-from .models import Conversation, Message
+from .exceptions import ContactsInTextError, ConversationClosed, MessagingBlocked, RecipientDeleted
+from .models import ContactBlock, Conversation, Message
 
 logger = logging.getLogger(__name__)
 
 CONVERSATION_CLOSED = 'Діалог закрито: оголошення продане або зняте.'
 RECIPIENT_DELETED = 'Користувач видалений'
+# Shown to the blocked side: it does not say who blocked whom, though it is specific to blocking.
+BLOCKED = 'Зв’язатися з цим користувачем неможливо.'
+BLOCKED_BY_YOU = 'Ви заблокували цього користувача. Розблокуйте, щоб продовжити.'
+CANNOT_BLOCK = 'У цьому діалозі блокування недоступне.'
 
 User = get_user_model()
 
@@ -35,6 +39,70 @@ def handles_imports(user) -> bool:
         getattr(user, 'is_authenticated', False)
         and (user.is_broker or user.is_admin_role)
     )
+
+
+def lock_contact(user_id: int) -> None:
+    """The row a block and a new message or offer queue on: the account of whoever may be blocking.
+
+    Held until the transaction ends. NO KEY, so inserts that only reference the user do not wait for it.
+    """
+    list(User.objects.select_for_update(no_key=True).filter(pk=user_id).values_list('pk'))
+
+
+def block_refusal(actor_id: int, other_id: int) -> str | None:
+    """Why `actor` may not contact `other`; None when neither has blocked the other."""
+    blockers = set(
+        ContactBlock.objects.filter(
+            Q(blocker_id=actor_id, blocked_id=other_id) | Q(blocker_id=other_id, blocked_id=actor_id),
+        ).values_list('blocker_id', flat=True)
+    )
+    if actor_id in blockers:
+        return BLOCKED_BY_YOU
+    return BLOCKED if blockers else None
+
+
+def _ensure_not_blocked(sender_id: int, recipient_id: int) -> None:
+    lock_contact(recipient_id)
+    refusal = block_refusal(sender_id, recipient_id)
+    if refusal:
+        raise MessagingBlocked(refusal)
+
+
+def private_counterpart_id(user, conversation: Conversation) -> int | None:
+    """The other private person of the dialog: whom `user` can block here and whose block stops `user`.
+
+    None in the company's channel about imported lots.
+    """
+    if not conversation.is_private:
+        return None
+    if user.pk != conversation.initiator_id:
+        return conversation.initiator_id
+    return next((p.pk for p in conversation.participants.all() if p.pk != user.pk), None)
+
+
+def hidden_reads_since(user, conversation: Conversation):
+    """Since when `user` is not told that their messages were read: the moment the other side blocked them."""
+    other_id = private_counterpart_id(user, conversation)
+    if other_id is None:
+        return None
+    return (
+        ContactBlock.objects.filter(blocker_id=other_id, blocked_id=user.pk)
+        .values_list('created_at', flat=True).first()
+    )
+
+
+@transaction.atomic
+def set_blocked(user, conversation: Conversation, blocked: bool) -> None:
+    """Block or unblock the other participant. Repeating either changes nothing."""
+    other_id = private_counterpart_id(user, conversation)
+    if other_id is None:
+        raise ValueError(CANNOT_BLOCK)
+    if blocked:
+        lock_contact(user.pk)
+        # The unique constraint makes a concurrent double click end with one row.
+        ContactBlock.objects.get_or_create(blocker_id=user.pk, blocked_id=other_id)
+    else:
+        ContactBlock.objects.filter(blocker_id=user.pk, blocked_id=other_id).delete()
 
 
 def _first_admin():
@@ -56,6 +124,7 @@ def get_or_create_conversation(initiator, listing_type: str, listing_id: int, fi
     """
     from listings.models import Listing
     from local_listings.models import LocalListing
+    from local_listings.stats import record_listing_event
 
     if listing_type == 'local':
         try:
@@ -64,12 +133,14 @@ def get_or_create_conversation(initiator, listing_type: str, listing_id: int, fi
             raise ValueError('Оголошення не знайдено або неактивне.')
         if listing.owner_id == initiator.pk:
             raise ValueError('Не можна писати самому собі.')
+        _ensure_not_blocked(initiator.pk, listing.owner_id)
 
         conv, created = _get_or_create(initiator, local_listing=listing)
         if not created:
             msg, _ = _add_message(initiator, conv, first_text)
             return conv, False, msg
         conv.participants.set([initiator.pk, listing.owner_id])
+        record_listing_event(listing.pk, 'dialog_started')
 
     elif listing_type == 'imported':
         from core.modules import module_enabled
@@ -78,7 +149,7 @@ def get_or_create_conversation(initiator, listing_type: str, listing_id: int, fi
         if not module_enabled('lots'):
             raise ListingUnavailable('Оголошення не знайдено.')
         try:
-            listing = Listing.objects.get(pk=listing_id)
+            listing = Listing.objects.get(pk=listing_id, is_hidden=False)
         except Listing.DoesNotExist:
             raise ListingUnavailable('Оголошення не знайдено.')
         if listing.channel == Listing.Channel.WHOLESALE and not (
@@ -128,6 +199,7 @@ def incoming_q(user, prefix=''):
     )
 
 
+@transaction.atomic
 def send_message_to_conversation(sender, conversation: Conversation, text: str):
     """Returns (message, detected_contacts_list).
 
@@ -153,6 +225,9 @@ def send_message_to_conversation(sender, conversation: Conversation, text: str):
     others = conversation.participants.exclude(pk=sender.pk)
     if conversation.local_listing_id and others.exists() and not others.filter(deleted_at__isnull=True).exists():
         raise RecipientDeleted(RECIPIENT_DELETED)
+    other_id = private_counterpart_id(sender, conversation)
+    if other_id is not None:
+        _ensure_not_blocked(sender.pk, other_id)
     return _add_message(sender, conversation, text)
 
 

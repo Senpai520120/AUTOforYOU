@@ -7,7 +7,8 @@ import path from 'path';
 import type { Page, Request } from '@playwright/test';
 import { test, expect, storageStatePath } from './fixtures';
 import { expectNoRequest } from './helpers/network';
-import { fillContactPhone, openMobileFilters } from './helpers/listing-form';
+import { fillContactPhone, openMobileFilters, LISTING_SPECS, fillSpecs } from './helpers/listing-form';
+import { catalogIds } from './helpers/catalog';
 
 const isSearch = (r: Request) => r.url().includes('/api/v1/local/cities/?');
 
@@ -23,9 +24,10 @@ test.describe('Пошук населеного пункту (8.2)', () => {
   test('успіх: клавіші ↓ + Enter обирають пункт, область підставляється, оголошення створюється', async ({ page }) => {
     await page.goto('/local/new');
     await page.getByLabel('Марка').fill('Skoda');
-    await page.getByLabel('Модель').fill('[E2E] Місто');
+    await page.getByLabel('Модель').fill('Fabia');
     await page.getByLabel('Рік').fill('2017');
     await page.getByLabel('Пробіг, км').fill('120000');
+    await fillSpecs(page);
     await page.getByLabel('Ціна').fill('8000');
     const box = await cityBox(page);
     await box.fill('Жмерин');
@@ -79,7 +81,7 @@ test.describe('Пошук населеного пункту (8.2)', () => {
     const citiesB = await (await seller.get(`/api/v1/local/regions/${b.id}/cities/`)).json();
     const resp = await seller.post('/api/v1/local/listings/', {
       data: {
-        make: 'Skoda', model: 'X', year: 2015, mileage_km: 1, price: '1', currency: 'USD', fuel_type: 'petrol',
+        ...LISTING_SPECS, ...(await catalogIds(seller, 'Skoda', 'Fabia')), year: 2015, mileage_km: 1, price: '1', currency: 'USD', fuel_type: 'petrol',
         transmission: 'manual', body_type: 'sedan', condition: 'used', region: a.id, city: citiesB[0].id,
         description: '[E2E] чуже місто', contact_phone: '+380501112298', agreed_to_rules: true, legal_confirmed: true,
       },

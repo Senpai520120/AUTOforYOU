@@ -14,6 +14,10 @@ logger = logging.getLogger(__name__)
 @shared_task(soft_time_limit=900, time_limit=960)
 def flush_expired_tokens():
     """Чистит просроченные JWT в blacklist и сессии Django (01-Q1). Раз в сутки."""
+    from . import email_change, sessions
+
+    email_change.purge_expired()
+    sessions.purge_expired()
     call_command('flushexpiredtokens')
     call_command('clearsessions')
 

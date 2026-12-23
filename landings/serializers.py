@@ -3,6 +3,7 @@ from rest_framework import serializers
 from content.models import has_draft_marker
 
 from .models import ModelLandingPage
+from .services import cached_price_table
 
 DEFAULT_H1 = 'Пригон {title} з США — ціна під ключ'
 
@@ -18,13 +19,15 @@ def landing_h1(page: ModelLandingPage) -> str:
 
 
 class LandingListSerializer(serializers.Serializer):
-    """Элемент списка: slug, марка, модель, итог, updated_at. calc - готовый расчёт страницы."""
+    """Элемент списка: slug, марка, модель, итог, дата ставок, updated_at. calc - готовый расчёт страницы."""
 
     def to_representation(self, pair):
         page, calc = pair
         return {
             'slug': page.slug, 'make': page.make, 'model': page.model,
             'total_usd': calc['total_usd'], 'total_usd_full': calc.get('total_usd_full') or calc['total_usd'], 'total_uah': calc['total_uah'],
+            'is_estimate': True, 'is_demo': calc['is_demo'], 'rates_valid_from': calc['rates_valid_from'],
+            'is_home_example': page.is_home_example,
             'updated_at': page.updated_at,
         }
 
@@ -50,8 +53,34 @@ class LandingDetailSerializer(serializers.Serializer):
             data['battery_capacity_kwh'] = str(page.battery_capacity_kwh)
         if page.generation:
             data['generation'] = page.generation
+        table = cached_price_table(page)
+        if table:
+            data['price_table'] = table
         faq = [{'question': i.question, 'answer': i.answer} for i in page.faq_items.filter(is_active=True)
                if not has_draft_marker(i.question, i.answer)]
         if faq:
             data['faq'] = faq
         return data
+
+
+class SelectionListSerializer(serializers.Serializer):
+    """Takes a (selection, models) pair; updated_at is the latest of the page and its models (for the sitemap)."""
+
+    def to_representation(self, pair):
+        selection, models = pair
+        updated = max([selection.updated_at, *(page.updated_at for page, _ in models)])
+        return {
+            'slug': selection.slug, 'kind': selection.kind, 'title': selection.title,
+            'updated_at': serializers.DateTimeField().to_representation(updated),
+        }
+
+
+class SelectionDetailSerializer(SelectionListSerializer):
+    def to_representation(self, pair):
+        selection, models = pair
+        return {
+            **super().to_representation(pair),
+            'intro': selection.intro,
+            'max_total_usd': None if selection.max_total_usd is None else str(selection.max_total_usd),
+            'results': LandingListSerializer(models, many=True).data,
+        }

@@ -1,16 +1,11 @@
 'use client';
+import ViberLink from '@/components/home/ViberLink';
 import { ContactList } from '@/components/ui/FallbackContact';
 import type { SiteSettings } from '@/lib/types';
 import { CircleCheck } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
+import { parseNextSteps } from '@/lib/lead-next-steps';
 import { ICON_STROKE } from '@/lib/utils';
-
-const MAX_STEPS = 6;
-
-/** Кроки «що далі»: по рядку, порожні відкидаються, максимум 6. */
-export function parseNextSteps(raw: string | undefined | null): string[] {
-  return (raw ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, MAX_STEPS);
-}
 
 interface Props {
   settings?: SiteSettings | null;
@@ -45,7 +40,11 @@ export default function LeadSuccess({ publicId, onNew, newLabel = 'Новий р
       <p className="text-foreground text-sm mb-5">
         Назвіть менеджеру код <span className="font-mono font-medium">{publicId}</span>.
       </p>
-      <div className="mb-4 text-left max-w-md mx-auto"><ContactList settings={settings} /></div>
+      <div className="mb-4 text-left max-w-md mx-auto"><ContactList settings={settings} />
+        <ViberLink url={settings?.viber_url} className="inline-flex min-h-11 items-center text-sm text-link underline underline-offset-4">
+          Написати у Viber
+        </ViberLink>
+      </div>
       {onNew && (
         <Button type="button" size="lg" onClick={onNew} className="px-6 font-medium">
           {newLabel}

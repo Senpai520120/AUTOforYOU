@@ -162,6 +162,12 @@ class RenderReportTests(TestCase):
         self.assertIn('Telegram: 9', text)
         self.assertIn('моделі: 0', text)
 
+    def test_home_form_leads_are_counted_apart(self):
+        lead_at(INSIDE)
+        home = lead_at(INSIDE)
+        Lead.objects.filter(pk=home.pk).update(source='home')
+        self.assertIn('Заявки з форми на головній: 1', self.render())
+
     def test_empty_period_has_no_division_error(self):
         text = self.render()
         self.assertIn('головна: заявка / візит: —', text)

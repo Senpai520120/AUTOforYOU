@@ -23,6 +23,10 @@ export interface StoredConsent {
 const STORAGE_KEY = 'cookie_consent';
 const CHANGE_EVENT = 'consent:change';
 const OPEN_EVENT = 'consent:open';
+/** Optional data kept only with «Прийняти всі» (lib/recently-viewed.ts). No imports here: consent.spec runs this file alone. */
+export const RECENTLY_VIEWED_KEY = 'recently_viewed_listings';
+/** Unfinished ad form (lib/listing-draft.ts): one key per account, kept only with «Прийняти всі». */
+export const LISTING_DRAFT_PREFIX = 'listing_draft:';
 
 // Поточна версія документів: її реєструє банер після отримання публічних налаштувань.
 // Так setConsent(level) без другого аргументу (CookieSettings) теж пише версію.
@@ -57,6 +61,26 @@ function safeWrite(value: string | null): void {
     }
   } catch {
     return;
+  }
+}
+
+export function clearRecentlyViewed(): void {
+  try {
+    window.localStorage.removeItem(RECENTLY_VIEWED_KEY);
+  } catch {
+    // storage is blocked: nothing could have been kept
+  }
+}
+
+/** Erases the drafts of all accounts, or of all but `keepUserId`: another person may use this browser. */
+export function clearListingDrafts(keepUserId?: number): void {
+  try {
+    const keep = `${LISTING_DRAFT_PREFIX}${keepUserId}`;
+    Object.keys(window.localStorage)
+      .filter((key) => key.startsWith(LISTING_DRAFT_PREFIX) && key !== keep)
+      .forEach((key) => window.localStorage.removeItem(key));
+  } catch {
+    // storage is blocked: nothing could have been kept
   }
 }
 
@@ -101,6 +125,10 @@ export function setConsent(level: ConsentLevel, version: string | null = current
   if (typeof window === 'undefined') return;
   const value: StoredConsent = { level, version, ts: new Date().toISOString() };
   safeWrite(JSON.stringify(value));
+  if (level !== 'all') {
+    clearRecentlyViewed();
+    clearListingDrafts();
+  }
   window.dispatchEvent(new Event(CHANGE_EVENT));
 }
 
@@ -132,6 +160,8 @@ export function subscribeConsentOpen(onOpen: () => void): () => void {
 export function clearConsent(): void {
   if (typeof window === 'undefined') return;
   safeWrite(null);
+  clearRecentlyViewed();
+  clearListingDrafts();
   window.dispatchEvent(new Event(CHANGE_EVENT));
 }
 

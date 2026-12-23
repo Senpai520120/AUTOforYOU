@@ -5,6 +5,7 @@ import { ApiError } from '@/api/client';
 import { meApi } from '@/api/me';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import { formatDeletionDate, setFlash } from '@/lib/deletion';
+import { clearListingDrafts } from '@/lib/consent';
 
 export default function MyDataPage() {
   const { user, loading, refreshUser } = useRequireAuth();
@@ -37,6 +38,7 @@ export default function MyDataPage() {
     setDeleting(true); setDeleteError('');
     try {
       const { deletion_scheduled_for } = await meApi.deleteAccount(password);
+      clearListingDrafts();
       setFlash(
         `Видалення акаунта заплановано на ${formatDeletionDate(deletion_scheduled_for)}. `
         + 'До цієї дати можна увійти й скасувати видалення.',

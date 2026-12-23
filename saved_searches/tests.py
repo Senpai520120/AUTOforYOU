@@ -8,11 +8,12 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from local_listings.models import LocalListing
+from local_listings.services import approve_listing, record_price_change, send_back_to_moderation
 from notifications.models import Notification
 from saved_searches import tasks
 from saved_searches.models import SavedSearch
 from saved_searches.tasks import check_saved_searches
-from tests.factories import make_local_listing, make_user
+from tests.factories import make_local_listing, make_moderator, make_user
 
 URL = '/api/v1/saved-searches/'
 NUL = chr(0)
@@ -124,6 +125,68 @@ class SavedSearchDigestTests(TestCase):
         LocalListing.objects.filter(pk=listing.pk).update(moderated_at=self.t0 - datetime.timedelta(hours=1))
         check_saved_searches()
         self.assertEqual(self._notifs().count(), 0)
+
+    def test_reapproval_does_not_announce_the_ad_as_new(self):
+        """Complaints or an edit return a published ad to the queue; its approval is not a new car."""
+        self._search()
+        listing = make_local_listing(self.seller, status=LocalListing.Status.PENDING)
+        moderator = make_moderator()
+        with self.settings(LOCAL_LISTING_MIN_PHOTOS=0):
+            approve_listing(listing, moderator)
+            check_saved_searches()
+            self.assertEqual(self._notifs().count(), 1)
+            listing = LocalListing.objects.get(pk=listing.pk)
+            send_back_to_moderation(listing)
+            listing.price = 450000
+            listing.save()
+            record_price_change(listing)
+            approve_listing(listing, moderator)
+        check_saved_searches()
+        self.assertEqual(self._notifs().count(), 1)
+
+    def _approve_again(self, listing, moderator, **changes):
+        listing = LocalListing.objects.get(pk=listing.pk)
+        send_back_to_moderation(listing)
+        for field, value in changes.items():
+            setattr(listing, field, value)
+        listing.save()
+        approve_listing(listing, moderator)
+
+    def test_ad_hidden_before_the_run_is_sent_after_it_is_approved_again(self):
+        self._search()
+        moderator = make_moderator()
+        with self.settings(LOCAL_LISTING_MIN_PHOTOS=0):
+            listing = make_local_listing(self.seller, status=LocalListing.Status.PENDING)
+            approve_listing(listing, moderator)
+            send_back_to_moderation(LocalListing.objects.get(pk=listing.pk))
+            self._listing(timezone.now())  # moves the cursor past the first approval
+            check_saved_searches()
+            self.assertEqual(self._notifs().count(), 1)
+            self._approve_again(listing, moderator)
+        check_saved_searches()
+        self.assertEqual(self._notifs().filter(link=f'/local/{listing.pk}').count(), 1)
+
+    def test_ad_whose_make_changed_later_is_sent(self):
+        self._search({'make': 'Toyota'})
+        moderator = make_moderator()
+        with self.settings(LOCAL_LISTING_MIN_PHOTOS=0):
+            listing = make_local_listing(self.seller, status=LocalListing.Status.PENDING, make='Honda')
+            approve_listing(listing, moderator)
+            self._listing(timezone.now(), make='Toyota')
+            check_saved_searches()
+            self._approve_again(listing, moderator, make_ref=None, model_ref=None, make='Toyota')
+        check_saved_searches()
+        self.assertEqual(self._notifs().filter(link=f'/local/{listing.pk}').count(), 1)
+
+    def test_ads_counted_in_the_rest_are_not_sent_again(self):
+        self._search()
+        base = timezone.now() - datetime.timedelta(hours=20)
+        listings = [self._listing(base + datetime.timedelta(minutes=i)) for i in range(11)]
+        check_saved_searches()
+        with self.settings(LOCAL_LISTING_MIN_PHOTOS=0):
+            self._approve_again(listings[-1], make_moderator())
+        check_saved_searches()
+        self.assertEqual(self._notifs().count(), 11)
 
     def test_cursor_is_latest_published_date(self):
         ss = self._search()

@@ -1,5 +1,5 @@
 import { serverGet } from '@/lib/server-api';
-import type { FaqEntry, HowItWorksData } from '@/lib/types';
+import type { ArticleData, FaqEntry, HowItWorksData, ImportCaseRow, ServicePriceRow } from '@/lib/types';
 
 /** «Як працює пригон» + FAQ (задача 2.13). null — API недоступне. */
 export async function getHowItWorks(revalidate = 60): Promise<HowItWorksData | null> {
@@ -15,4 +15,19 @@ export async function getCalculatorFaq(revalidate = 60): Promise<FaqEntry[] | nu
 /** Чи опубліковано сторінку; збій API = «ні» (посилання в підвалі й sitemap не з'являються). */
 export async function isHowItWorksPublished(revalidate = 60): Promise<boolean> {
   return (await getHowItWorks(revalidate))?.published === true;
+}
+
+/** Explainer page of the admin. null: not published or the API is down. */
+export async function getArticle(slug: 'customs', revalidate = 60): Promise<ArticleData | null> {
+  return serverGet<ArticleData>(`/api/v1/content/articles/${slug}/`, revalidate);
+}
+
+/** Rows of the open price list; empty when nothing is published or the API is down. */
+export async function getPrices(revalidate = 60): Promise<ServicePriceRow[]> {
+  return (await serverGet<{ results: ServicePriceRow[] }>('/api/v1/content/prices/', revalidate))?.results ?? [];
+}
+
+/** Published «plan versus fact» cases; empty when there are none or the API is down. */
+export async function getCases(revalidate = 60): Promise<ImportCaseRow[]> {
+  return (await serverGet<{ results: ImportCaseRow[] }>('/api/v1/content/cases/', revalidate))?.results ?? [];
 }

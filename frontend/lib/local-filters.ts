@@ -1,8 +1,9 @@
 /** Параметри фільтра каталогу /ua, що рахуються у лічильнику (без `page` і `ordering` — це не відбір). */
 export const COUNTED_FILTER_KEYS = [
-  'make', 'model', 'year_min', 'year_max', 'price_min', 'price_max',
+  'make_id', 'model_id', 'make', 'model', 'year_min', 'year_max', 'price_min', 'price_max',
   'fuel_type', 'transmission', 'body_type', 'region', 'city',
-  'mileage_max', 'search',
+  'mileage_max', 'drive_type', 'color', 'customs_cleared', 'accident', 'imported_from_usa', 'search',
+  'engine_cc_min', 'engine_cc_max', 'with_photos', 'seller_type',
 ] as const;
 
 /** Кількість непорожніх параметрів фільтра. `get` — `sp.get` або читання з searchParams сторінки. */

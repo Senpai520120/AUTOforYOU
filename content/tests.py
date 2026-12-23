@@ -1,17 +1,35 @@
+from datetime import timedelta
+from decimal import Decimal
+
 from django.contrib.auth.models import Permission
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from tests.base import CleanCacheTestCase
 from tests.factories import make_admin_role, make_moderator, make_staff, make_user
 
-from .models import DRAFT_MARKER_ERROR, FaqItem, ImportStep
+from .models import (
+    CONSENT_REQUIRED_ERROR,
+    DRAFT_MARKER_ERROR,
+    RATE_MARKER_ERROR,
+    Article,
+    ArticleSlug,
+    FaqItem,
+    ImportCase,
+    ImportStep,
+    ServicePrice,
+)
 
 HOW = '/api/v1/content/how-it-works/'
 FAQ = '/api/v1/content/faq/'
+CUSTOMS = '/api/v1/content/articles/customs/'
+PRICES = '/api/v1/content/prices/'
+CASES = '/api/v1/content/cases/'
 
 
 class DraftMigrationTests(TestCase):
@@ -21,6 +39,15 @@ class DraftMigrationTests(TestCase):
         self.assertFalse(ImportStep.objects.filter(is_active=True).exists())
         self.assertFalse(FaqItem.objects.filter(is_active=True).exists())
         self.assertTrue(ImportStep.objects.filter(duration__contains='[ПЕРЕВІРИТИ').exists())
+
+
+class SaleRuleDraftTests(TestCase):
+    def test_183_days_slot_cannot_be_published_as_is(self):
+        item = FaqItem.objects.get(answer__contains='183')
+        self.assertFalse(item.is_active)
+        item.is_active = True
+        with self.assertRaisesMessage(ValidationError, DRAFT_MARKER_ERROR):
+            item.full_clean()
 
 
 class HowItWorksApiTests(CleanCacheTestCase):
@@ -168,3 +195,154 @@ class AdminTests(CleanCacheTestCase):
         self.assertEqual(r.status_code, 200)
         item.refresh_from_db()
         self.assertFalse(item.is_active)
+
+
+class ArticleApiTests(CleanCacheTestCase):
+    def make(self, **kw):
+        return Article.objects.create(**{'slug': ArticleSlug.CUSTOMS, 'title': 'Заголовок', 'body': 'Текст', **kw})
+
+    def test_published_article_without_service_fields(self):
+        self.make(is_published=True)
+        r = APIClient().get(CUSTOMS)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(set(r.json()), {'title', 'body', 'updated_at'})
+
+    def test_unpublished_is_404(self):
+        self.make()
+        self.assertEqual(APIClient().get(CUSTOMS).status_code, 404)
+
+    def test_unknown_slug_is_404(self):
+        self.assertEqual(APIClient().get('/api/v1/content/articles/nope/').status_code, 404)
+
+    def test_draft_marker_published_by_bypass_is_404(self):
+        self.make(is_published=True, body='[ПЕРЕВІРИТИ З БРОКЕРОМ]')
+        self.assertEqual(APIClient().get(CUSTOMS).status_code, 404)
+
+    def test_saving_drops_the_cached_answer(self):
+        article = self.make()
+        self.assertEqual(APIClient().get(CUSTOMS).status_code, 404)
+        article.is_published = True
+        article.save()
+        self.assertEqual(APIClient().get(CUSTOMS).status_code, 200)
+
+    def test_publication_rejects_rate_figures(self):
+        for body in ('Мито 10%', 'Акциз €50', 'Збір $100'):
+            with self.subTest(body=body):
+                with self.assertRaisesMessage(ValidationError, RATE_MARKER_ERROR):
+                    Article(slug=ArticleSlug.CUSTOMS, title='T', body=body, is_published=True).full_clean()
+
+    def test_publication_rejects_draft_marker(self):
+        with self.assertRaisesMessage(ValidationError, DRAFT_MARKER_ERROR):
+            Article(slug=ArticleSlug.CUSTOMS, title='T', body='перевірити', is_published=True).full_clean()
+
+    def test_draft_may_hold_anything(self):
+        Article(slug=ArticleSlug.CUSTOMS, title='T', body='10% [ПЕРЕВІРИТИ]').full_clean()
+
+    def test_admin_is_closed_for_moderator(self):
+        client = self.client
+        client.force_login(make_moderator())
+        self.assertEqual(client.get('/admin/content/article/').status_code, 403)
+
+
+class PriceListApiTests(CleanCacheTestCase):
+    def make(self, **kw):
+        return ServicePrice.objects.create(**{
+            'service': 'Підбір', 'price': Decimal('150.50'), 'currency': 'USD', 'payment_stage': 'До торгів',
+            'is_active': True, **kw})
+
+    def rows(self):
+        r = APIClient().get(PRICES)
+        self.assertEqual(r.status_code, 200)
+        return r.json()['results']
+
+    def test_empty_without_rows(self):
+        self.assertEqual(self.rows(), [])
+
+    def test_only_active_rows_without_draft_marker_in_admin_order(self):
+        self.make(service='Друга', order=2)
+        self.make(service='Перша', order=1, refund_condition='Повертаємо')
+        self.make(service='Вимкнена', is_active=False)
+        self.make(service='Чернетка', refund_condition='перевірити')
+        self.assertEqual(self.rows(), [
+            {'service': 'Перша', 'price': '150.50', 'currency': 'USD', 'payment_stage': 'До торгів',
+             'refund_condition': 'Повертаємо'},
+            {'service': 'Друга', 'price': '150.50', 'currency': 'USD', 'payment_stage': 'До торгів',
+             'refund_condition': ''},
+        ])
+
+    def test_saving_drops_the_cached_answer(self):
+        self.assertEqual(self.rows(), [])
+        self.make()
+        self.assertEqual(len(self.rows()), 1)
+
+    def test_negative_price_is_rejected(self):
+        with self.assertRaisesMessage(ValidationError, 'price'):
+            ServicePrice(service='S', price=Decimal('-1'), currency='USD', payment_stage='P').full_clean()
+
+    def test_admin_is_closed_for_moderator(self):
+        self.client.force_login(make_moderator())
+        self.assertEqual(self.client.get('/admin/content/serviceprice/').status_code, 403)
+
+
+def case_fields(**kw):
+    return {'title': 'Toyota Camry 2019', 'planned_usd': Decimal('10000'), 'actual_usd': Decimal('10350.50'),
+            'consent_date': timezone.localdate(), 'consent_reference': 'Договір 1', 'is_active': True, **kw}
+
+
+class ImportCaseTests(CleanCacheTestCase):
+    def rows(self):
+        r = APIClient().get(CASES)
+        self.assertEqual(r.status_code, 200)
+        return r.json()['results']
+
+    def test_published_case_has_computed_difference_and_no_consent_fields(self):
+        ImportCase.objects.create(**case_fields(comment='Дорожчий фрахт'))
+        self.assertEqual(self.rows(), [{
+            'title': 'Toyota Camry 2019', 'comment': 'Дорожчий фрахт', 'planned_usd': '10000.00',
+            'actual_usd': '10350.50', 'difference_usd': '350.50'}])
+
+    def test_cheaper_than_planned_is_negative(self):
+        self.assertEqual(ImportCase(**case_fields(actual_usd=Decimal('9900'))).difference_usd, Decimal('-100'))
+
+    def test_hidden_when_inactive_or_bypassed_with_personal_data(self):
+        ImportCase.objects.create(**case_fields(is_active=False))
+        ImportCase.objects.create(**case_fields(comment='тел. 067 123 45 67'))
+        self.assertEqual(self.rows(), [])
+
+    def test_publication_requires_both_consent_fields(self):
+        for missing in ({'consent_date': None}, {'consent_reference': ''}):
+            with self.subTest(missing=missing):
+                with self.assertRaisesMessage(ValidationError, CONSENT_REQUIRED_ERROR):
+                    ImportCase(**case_fields(**missing)).full_clean()
+                with transaction.atomic(), self.assertRaises(IntegrityError):
+                    ImportCase.objects.create(**case_fields(**missing))
+
+    def test_draft_needs_no_consent(self):
+        ImportCase(**case_fields(is_active=False, consent_date=None, consent_reference='')).full_clean()
+
+    def test_future_consent_date_is_rejected(self):
+        with self.assertRaisesMessage(ValidationError, 'в майбутньому'):
+            ImportCase(**case_fields(consent_date=timezone.localdate() + timedelta(days=1))).full_clean()
+
+    def test_personal_data_is_rejected_even_in_a_draft(self):
+        samples = ('1HGCM82633A004352', 'AA1234BB', 'АА 1234 ВВ', 'kа5678ie', '+38 (067) 123-45-67', '0671234567',
+                   '+48 600 100 200', 'ivan@example.com', '@ivan_petrenko', 't.me/ivan')
+        for sample in samples:
+            for field in ('title', 'comment'):
+                with self.subTest(sample=sample, field=field):
+                    with self.assertRaisesMessage(ValidationError, 'персональні дані'):
+                        ImportCase(**case_fields(is_active=False, **{field: f'Авто {sample}'})).full_clean()
+
+    def test_ordinary_text_with_figures_is_accepted(self):
+        for text in ('Пробіг на 1500 км більший', 'Camry 2019-2020, 2500 см3', 'Фрахт 1 000 000 000',
+                     'Різниця 350 $ через курс 41.5', 'Обсяг 10 000 - 12 000'):
+            with self.subTest(text=text):
+                ImportCase(**case_fields(comment=text)).full_clean()
+
+    def test_admin_is_closed_for_moderator(self):
+        self.client.force_login(make_moderator())
+        self.assertEqual(self.client.get('/admin/content/importcase/').status_code, 403)
+
+    def test_admin_add_form_warns_about_personal_data(self):
+        self.client.force_login(make_admin_role())
+        self.assertContains(self.client.get('/admin/content/importcase/add/'), 'Не вказуйте')

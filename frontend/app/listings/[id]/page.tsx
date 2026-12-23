@@ -9,6 +9,7 @@ import { listingSlug } from '@/lib/utils';
 import { INTERNAL_API_URL, internalHeaders } from '@/lib/config.server';
 import { publicMedia } from '@/lib/server-api';
 import JsonLd from '@/components/seo/JsonLd';
+import MastersLinks from '@/components/services/MastersLinks';
 import { lotListingLd } from '@/lib/jsonld';
 import { formatNumber } from '@/lib/format';
 
@@ -53,6 +54,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description,
     path: `/listings/${listingSlug(listing)}`,
     ownImage: true,
+    noindex: listing.is_demo || listing.availability !== 'active',
   });
 }
 
@@ -75,6 +77,7 @@ export default async function ListingDetailPage({ params }: Props) {
     <>
       {ld && <JsonLd data={ld} />}
       <ListingDetail listing={listing} />
+      <MastersLinks />
     </>
   );
 }

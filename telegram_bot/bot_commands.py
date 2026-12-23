@@ -1,17 +1,21 @@
 """Меню команд бота (`set_my_commands`, задача 5.4). Описания - из `BotText` (ключи `cmd_*`)."""
 import logging
 
+from core.c2c import c2c_public_posting_enabled
 from telegram_bot.texts import aget_text
 
 logger = logging.getLogger(__name__)
 
 # Порядок = порядок в меню Telegram. Ключ описания - `cmd_<команда>`.
-BOT_COMMANDS = ('start', 'help', 'latest', 'unlink')
+BOT_COMMANDS = ('start', 'help', 'prigon', 'latest', 'unlink')
+# Partner ads: shown only while anyone may post, the bot answers them to staff in the seeding mode as well.
+AD_COMMANDS = ('sell', 'myads')
 
 
 async def install_bot_commands(bot) -> None:
     """Ставит меню команд. Исключение пробрасывается: вызывающий решает, критично ли это."""
     from aiogram.types import BotCommand
 
-    commands = [BotCommand(command=name, description=await aget_text(f'cmd_{name}')) for name in BOT_COMMANDS]
+    names = BOT_COMMANDS + (AD_COMMANDS if c2c_public_posting_enabled() else ())
+    commands = [BotCommand(command=name, description=await aget_text(f'cmd_{name}')) for name in names]
     await bot.set_my_commands(commands)

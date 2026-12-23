@@ -235,21 +235,26 @@ class RepublishTests(LifecycleTestCase):
 
 
 class FrozenLotsTests(LifecycleTestCase):
-    def test_lots_disabled_signals_queue_nothing(self):
+    def test_lots_disabled_nothing_is_edited(self):
         lot, post = self.posted()
         with (
             override_settings(LOTS_ENABLED=False),
             mock.patch(UPDATE_DELAY) as update,
-            mock.patch(DELETE_DELAY) as delete,
             self.captureOnCommitCallbacks(execute=True),
         ):
             lot.status = "sold"
             lot.save()
-            lot.delete()
         update.assert_not_called()
-        delete.assert_not_called()
         post.refresh_from_db()
         self.assertEqual(post.status, S.POSTED)
+
+    def test_lots_disabled_takedown_still_removes_the_post(self):
+        lot, post = self.posted()
+        with override_settings(LOTS_ENABLED=False):
+            provider = self.run_tasks(lot.delete)
+        self.assertEqual(provider.calls, [("delete", PUBLIC, 22)])
+        post.refresh_from_db()
+        self.assertEqual(post.status, S.DELETED)
 
 
 class ChangeRetryTests(LifecycleTestCase):

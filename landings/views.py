@@ -5,8 +5,18 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .serializers import LandingDetailSerializer, LandingListSerializer
-from .services import get_published_page, published_with_calculation
+from .serializers import (
+    LandingDetailSerializer,
+    LandingListSerializer,
+    SelectionDetailSerializer,
+    SelectionListSerializer,
+)
+from .services import (
+    available_selections,
+    get_published_page,
+    hub_intro,
+    published_with_calculation,
+)
 
 
 class _PublicView(APIView):
@@ -21,12 +31,15 @@ class _PublicView(APIView):
 @extend_schema(
     tags=['landings'], operation_id='landings_list', summary='Опубликованные страницы моделей',
     description='Только страницы, у которых расчёт получается при активных ставках. Поля: slug, make, model, '
-                'total_usd, total_uah, updated_at. Ничего не пишет в БД.',
-    responses={200: inline_serializer('LandingListResponse', {'results': serializers.ListField()})},
+                'total_usd, total_uah, is_estimate, is_demo, rates_valid_from, is_home_example, updated_at; '
+                '`intro` - вступный текст хаба из админки. Ничего не пишет в БД.',
+    responses={200: inline_serializer('LandingListResponse', {
+        'intro': serializers.CharField(), 'results': serializers.ListField()})},
 )
 class LandingListView(_PublicView):
     def get(self, request):
-        return Response({'results': LandingListSerializer(published_with_calculation(), many=True).data})
+        return Response({'intro': hub_intro(),
+                         'results': LandingListSerializer(published_with_calculation(), many=True).data})
 
 
 @extend_schema(
@@ -41,3 +54,25 @@ class LandingDetailView(_PublicView):
         if pair is None:
             raise NotFound()
         return Response(LandingDetailSerializer(pair).data)
+
+
+@extend_schema(
+    tags=['landings'], operation_id='landings_selections_list', summary='Подборки моделей (бюджет, электро)',
+    description='Только опубликованные подборки, где сейчас достаточно моделей с расчётом.',
+    responses={200: inline_serializer('LandingSelectionListResponse', {'results': serializers.ListField()})},
+)
+class SelectionListView(_PublicView):
+    def get(self, request):
+        return Response({'results': SelectionListSerializer(available_selections(), many=True).data})
+
+
+@extend_schema(
+    tags=['landings'], operation_id='landings_selections_detail', summary='Подборка с моделями',
+    responses={200: SelectionDetailSerializer, 404: OpenApiResponse(description='Нет подборки или мало моделей')},
+)
+class SelectionDetailView(_PublicView):
+    def get(self, request, slug):
+        pair = next((p for p in available_selections() if p[0].slug == slug), None)
+        if pair is None:
+            raise NotFound()
+        return Response(SelectionDetailSerializer(pair).data)

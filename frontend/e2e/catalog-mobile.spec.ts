@@ -32,7 +32,7 @@ test.describe('Каталог /ua на мобільному @mobile', () => {
     await page.getByLabel('Марка', { exact: true }).fill('Renault');
     await page.getByRole('button', { name: 'Застосувати' }).click();
 
-    await expect(page).toHaveURL(/make=Renault/);
+    await expect(page).toHaveURL(/[?&](make=Renault|make_id=\d+)(&|$)/);
     await expect(page.getByRole('button', { name: 'Фільтри (1)' })).toHaveAttribute('aria-expanded', 'false');
   });
 
@@ -46,7 +46,7 @@ test.describe('Каталог /ua на мобільному @mobile', () => {
 
   test('порожній результат: кнопка скидання і посилання на калькулятор', async ({ page }) => {
     await page.goto('/ua?make=ZzNoSuchMake');
-    await expect(page.getByText('Оголошень не знайдено')).toBeVisible();
+    await expect(page.getByText('За вашими фільтрами нічого не знайдено')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Порахувати пригон з США' })).toHaveAttribute('href', '/calculator');
     await page.getByRole('link', { name: 'Скинути фільтри' }).click();
     await expect(page).toHaveURL(/\/ua$/);

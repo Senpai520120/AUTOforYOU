@@ -16,8 +16,10 @@ from .services import (
     _normalized,
     is_substantive_change,
     min_photos,
+    needs_remoderation,
     notify_pending,
     record_price_change,
+    vin_is_taken,
 )
 
 Status = LocalListing.Status
@@ -101,7 +103,7 @@ def resolve_owner_edit(listing: LocalListing, data: dict, *, by_moderator: bool)
         data.setdefault('sold_channel', SoldChannel.OFF_SITE)
         if listing.sold_at is None:
             data['sold_at'] = timezone.now()
-    elif is_substantive_change(listing, data) and current in REMODERATED_STATUSES:
+    elif current in REMODERATED_STATUSES and needs_remoderation(listing, data):
         # Expired and hidden too (B1): edit + renewal or edit + hidden -> active would skip moderation.
         data.update(status=Status.PENDING, moderated_at=None, rejection_reason='')
     elif current in (Status.REJECTED, Status.PENDING) and requested == Status.HIDDEN:
@@ -114,7 +116,10 @@ def resolve_owner_edit(listing: LocalListing, data: dict, *, by_moderator: bool)
                 f'Фото цього оголошення видалено. Завантажте фото заново: потрібно щонайменше {need}.', field='images',
             )
         data.update(status=Status.PENDING, moderated_at=None, rejection_reason='')
-    elif current == Status.HIDDEN and requested == Status.ACTIVE and listing.moderated_at is None:
+    elif current == Status.HIDDEN and requested == Status.ACTIVE and (
+        listing.moderated_at is None or (listing.vin and vin_is_taken(listing.vin, listing.pk))
+    ):
+        # 4.11: with two listings of one VIN the moderator decides which one is public.
         data.update(status=Status.PENDING, rejection_reason='')
 
     # 10.23 (F4): only an owner with a confirmed phone sends an ad to moderation.

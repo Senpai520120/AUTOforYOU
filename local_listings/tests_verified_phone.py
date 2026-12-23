@@ -9,7 +9,16 @@ from django.utils import timezone
 from rest_framework.test import APIClient, APITestCase
 
 from core.test_runner import clear_aiogram_update_cache
-from tests.factories import auth_client, make_local_listing, make_moderator, make_region_city, make_staff, make_user
+from tests.factories import (
+    REQUIRED_SPECS,
+    auth_client,
+    catalog_ids,
+    make_local_listing,
+    make_moderator,
+    make_region_city,
+    make_staff,
+    make_user,
+)
 from users.models import CustomUser
 
 from .models import ContactView, LocalListing
@@ -33,7 +42,7 @@ class TestVerifiedPhoneOnListing(APITestCase):
 
     def payload(self, **extra):
         data = {
-            'make': 'Skoda', 'model': 'Fabia', 'year': 2015, 'mileage_km': 100000, 'price': '5000',
+            **REQUIRED_SPECS, **catalog_ids('Skoda', 'Fabia'), 'year': 2015, 'mileage_km': 100000, 'price': '5000',
             'currency': 'USD', 'fuel_type': 'petrol', 'transmission': 'manual', 'body_type': 'hatchback',
             'condition': 'used', 'region': self.region.pk, 'city': self.city.pk, 'description': 'Тест',
             'agreed_to_rules': True, 'legal_confirmed': True,

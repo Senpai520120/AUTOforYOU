@@ -1,80 +1,88 @@
 """
-Сервис импорта аукционного лота в доменные модели.
+Сервис импорта лота в доменные модели.
 
-Принимает нормализованный dict от AuctionLotProvider и создаёт/обновляет:
-  Vehicle (upsert по VIN) → VehicleImage (source_url MVP) → Listing (in_transit, retail).
-
-Идемпотентен: повторный вызов с тем же VIN обновляет Vehicle, не плодит дублей.
-Скачивание фото в S3 — промт 7.
+Принимает проверенный dict (providers.normalize_lot) и создаёт/обновляет Vehicle (по VIN) и Listing.
+Повторный импорт того же VIN не плодит дублей ни при каком статусе объявления.
+Ссылки на фото сохраняются только для источника с разрешёнными фото (LotSource.photos_allowed).
 """
-from decimal import Decimal
+from django.db import transaction
 
+from listings.lifecycle import mark_active
 from listings.models import Listing
 from telegram_bot.channel import suppress_autopost
+from vehicles.catalog import canonical_make_name
 from vehicles.models import Vehicle, VehicleImage
 
+# A sold listing keeps the price it was sold at.
+_REPRICEABLE = (Listing.ListingStatus.IN_TRANSIT, Listing.ListingStatus.IN_STOCK)
 
-def import_lot(lot_data: dict, seller) -> tuple:
+
+@transaction.atomic
+def import_lot(lot_data: dict, seller, photo_source=None, new_vehicle: bool = False) -> tuple:
     """
-    Args:
-        lot_data: нормализованный dict от AuctionLotProvider (см. providers._normalize_lot).
-        seller: пользователь, к которому будет привязан Listing.
+    photo_source: a LotSource allowed to show photos; without it no photo link is stored.
+    new_vehicle: never touch an existing vehicle; IntegrityError if the VIN is taken.
 
     Returns:
         (vehicle, listing, listing_created: bool)
 
     Raises:
-        ValueError: если lot_data содержит поле 'error'.
+        ValueError: если lot_data содержит поле 'error' или в нём нет цены.
     """
     if lot_data.get('error'):
         raise ValueError(lot_data['error'])
+    price = lot_data.get('price') or lot_data.get('final_bid')
+    if not price:
+        raise ValueError('Не вказано ціну')
 
-    vin = (lot_data.get('vin') or '').strip().upper()
-    if not vin:
-        raise ValueError('VIN обязателен для импорта лота')
+    fields = {
+        'make': canonical_make_name(lot_data['make']),
+        'model': lot_data['model'],
+        'year': lot_data['year'],
+        'engine_cc': lot_data['engine_cc'],
+        'fuel_type': lot_data['fuel_type'],
+        'mileage_km': lot_data['mileage_km'],
+        'damage_type': lot_data.get('damage_type', ''),
+        'source_auction': lot_data.get('auction') or Vehicle.SourceAuction.OTHER,
+        'lot_number': lot_data.get('lot_number', ''),
+    }
+    if new_vehicle:
+        vehicle = Vehicle.objects.create(vin=lot_data['vin'], **fields)
+    else:
+        # update_or_create locks the row, so two imports of one VIN cannot both create a listing.
+        vehicle, _ = Vehicle.objects.update_or_create(vin=lot_data['vin'], defaults=fields)
 
-    vehicle, _ = Vehicle.objects.update_or_create(
-        vin=vin,
-        defaults={
-            'make': lot_data.get('make') or 'Unknown',
-            'model': lot_data.get('model') or 'Unknown',
-            'year': lot_data.get('year') or 2000,
-            'engine_cc': lot_data.get('engine_cc') or 0,
-            'fuel_type': lot_data.get('fuel_type') or Vehicle.FuelType.PETROL,
-            'mileage_km': lot_data.get('mileage_km') or 0,
-            'damage_type': lot_data.get('damage_type') or '',
-            'source_auction': lot_data.get('auction') or Vehicle.SourceAuction.OTHER,
-            'lot_number': lot_data.get('lot_number') or '',
-        },
-    )
+    if photo_source:
+        _store_photos(vehicle, lot_data.get('photos') or [], photo_source)
 
-    # Сохраняем URL фото (скачивание в S3 — промт 7)
-    for idx, url in enumerate(lot_data.get('photos') or []):
-        if not url:
-            continue
-        VehicleImage.objects.get_or_create(
-            vehicle=vehicle,
-            source_url=url,
-            defaults={'is_primary': idx == 0},
-        )
+    listing = Listing.objects.filter(vehicle=vehicle).order_by('-created_at', '-pk').first()
+    if listing is None:
+        # Imported lots are never autoposted to the Telegram channel (task 5.2, 07-Q14).
+        with suppress_autopost():
+            listing = Listing.objects.create(
+                vehicle=vehicle,
+                seller=seller,
+                price=price,
+                currency=Listing.Currency.USD,
+                channel=Listing.Channel.RETAIL,
+                status=Listing.ListingStatus.IN_TRANSIT,
+            )
+        return vehicle, listing, True
 
-    final_bid = lot_data.get('final_bid') or Decimal('0')
-
-    # Imported lots are never autoposted to the Telegram channel (task 5.2, 07-Q14).
-    with suppress_autopost():
-        listing, created = Listing.objects.get_or_create(
-            vehicle=vehicle,
-            status=Listing.ListingStatus.IN_TRANSIT,
-            defaults={
-                'seller': seller,
-                'price': final_bid,
-                'currency': Listing.Currency.USD,
-                'channel': Listing.Channel.RETAIL,
-            },
-        )
-
-    if not created and final_bid:
-        listing.price = final_bid
+    # Entered again: a lot marked as gone is offered once more (a sold one stays sold).
+    if mark_active(listing.pk):
+        listing.refresh_from_db()
+    if listing.status in _REPRICEABLE and listing.price != price:
+        listing.price = price
         listing.save(update_fields=['price', 'updated_at'])
+    return vehicle, listing, False
 
-    return vehicle, listing, created
+
+def _store_photos(vehicle, urls, source) -> None:
+    """Links only: the files are never downloaded or altered."""
+    max_length = VehicleImage._meta.get_field('source_url').max_length
+    valid = [url for url in urls if url.startswith('https://') and len(url) <= max_length]
+    for index, url in enumerate(valid):
+        VehicleImage.objects.get_or_create(
+            vehicle=vehicle, source_url=url, defaults={'is_primary': index == 0, 'lot_source': source},
+        )

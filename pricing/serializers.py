@@ -5,6 +5,7 @@ from rest_framework import serializers
 
 from .calculator import EV_FUEL_TYPES
 from .models import Calculation
+from .us_states import US_STATES
 
 
 class CalculateInputSerializer(serializers.Serializer):
@@ -43,11 +44,28 @@ class CalculateInputSerializer(serializers.Serializer):
     payment_type = serializers.ChoiceField(choices=['secured', 'unsecured'], required=False)
     title_type = serializers.ChoiceField(choices=['clean', 'salvage', 'any'], required=False)
     auction_location = serializers.CharField(max_length=100, default='general')
+    # State of the auction yard (2.20): when given, it replaces `auction_location` with its tariff region.
+    us_state = serializers.ChoiceField(
+        choices=US_STATES, required=False, error_messages={'invalid_choice': 'Оберіть штат зі списку.'})
     us_port = serializers.CharField(max_length=50, default='houston')
     # Порт ЕС - данные (02-C4): наличие маршрута проверяет select_rates (нет активного фрахта/доставки - 422).
     eu_port = serializers.CharField(max_length=20, default='klaipeda')
     # Доставка по Украине (2.7): id из /rates/ ua_delivery_rates; не указано - «уточнюється менеджером».
     ua_delivery_rate = serializers.IntegerField(required=False, allow_null=True, min_value=1)
+    # Repair (9.60): an admin range by id (from /rates/) or the visitor's own bounds; never a part of the total.
+    repair_rate = serializers.IntegerField(required=False, allow_null=True, min_value=1)
+    repair_min_usd = serializers.DecimalField(
+        max_digits=8, decimal_places=2, min_value=Decimal('0'), required=False, allow_null=True,
+        error_messages={'invalid': 'Сума ремонту має бути числом.',
+                        'min_value': "Сума ремонту не може бути від'ємною.",
+                        'max_digits': 'Сума ремонту завелика.', 'max_whole_digits': 'Сума ремонту завелика.'},
+    )
+    repair_max_usd = serializers.DecimalField(
+        max_digits=8, decimal_places=2, min_value=Decimal('0'), required=False, allow_null=True,
+        error_messages={'invalid': 'Сума ремонту має бути числом.',
+                        'min_value': "Сума ремонту не може бути від'ємною.",
+                        'max_digits': 'Сума ремонту завелика.', 'max_whole_digits': 'Сума ремонту завелика.'},
+    )
     # Дата оформления таможни (YYYY-MM-DD). По ней берётся курс НБУ.
     # Если не указана - сегодня. Курс берётся последний не позже этой даты; курса «из будущего» нет (02-Q5).
     calculation_date = serializers.DateField(required=False, allow_null=True, default=None)
@@ -70,12 +88,75 @@ class CalculateInputSerializer(serializers.Serializer):
                 raise serializers.ValidationError({'battery_capacity_kwh': 'Вкажіть ємність батареї (кВт·год).'})
         else:
             attrs['battery_capacity_kwh'] = None
+        _validate_own_repair(attrs)
         return attrs
+
+
+def _validate_own_repair(attrs) -> None:
+    low, high = attrs.get('repair_min_usd'), attrs.get('repair_max_usd')
+    if low is None and high is None:
+        return
+    if low is None:
+        raise serializers.ValidationError({'repair_min_usd': 'Вкажіть суму ремонту «від» ($).'})
+    if high is None:
+        raise serializers.ValidationError({'repair_max_usd': 'Вкажіть суму ремонту «до» ($).'})
+    if high < low:
+        raise serializers.ValidationError({'repair_max_usd': 'Сума «до» не може бути меншою за суму «від».'})
+    if attrs.get('repair_rate') is not None:
+        raise serializers.ValidationError(
+            {'repair_rate': 'Оберіть тип пошкодження або вкажіть власну оцінку, не обидва.'})
 
 
 class CalculationSerializer(serializers.ModelSerializer):
     class Meta:
         model = Calculation
-        fields = ('id', 'user', 'inputs_snapshot', 'rates_snapshot', 'breakdown',
-                  'total_usd', 'total_uah', 'is_estimate', 'created_at')
+        # No `rates_snapshot`: it names tariff ids and broker fee parameters, which a buyer does not see (Q11).
+        fields = ('id', 'user', 'inputs_snapshot', 'breakdown',
+                  'total_usd', 'total_uah', 'is_estimate', 'created_at', 'share_token')
         read_only_fields = fields
+
+
+class ShareAccessSerializer(serializers.Serializer):
+    # A guest proves the calculation is theirs; a signed-in owner sends nothing.
+    calculation_token = serializers.CharField(max_length=100, required=False, allow_blank=True, default='')
+
+
+class SharedLookupSerializer(serializers.Serializer):
+    share_token = serializers.CharField(max_length=43)
+
+
+# What a shared link shows is listed here field by field: anything new in a snapshot stays private by default.
+SHARED_BREAKDOWN_FIELDS = (
+    'auction_price_usd', 'auction_fee_usd', 'us_land_usd', 'ocean_freight_usd', 'eu_to_ua_usd',
+    'excise_eur', 'excise_uah', 'duty_usd', 'duty_uah', 'vat_uah', 'pension_fund_uah', 'customs_total_uah',
+    'total_usd', 'total_usd_full', 'total_uah',
+    'ua_delivery_usd', 'ua_delivery_pending', 'broker_services_pending',
+)
+SHARED_VEHICLE_FIELDS = ('vehicle_year', 'fuel_type', 'engine_cc', 'battery_capacity_kwh', 'auction')
+SHARED_RATE_FIELDS = ('duty_rate', 'vat_rate', 'pension_fund_rate')
+SHARED_REPAIR_FIELDS = ('source', 'damage_type', 'min_usd', 'max_usd', 'currency')
+
+
+def shared_calculation(calculation) -> dict:
+    """The public view of a frozen snapshot: no owner, no tariff ids or parameters, nothing recalculated."""
+    inputs, rates, breakdown = calculation.inputs_snapshot, calculation.rates_snapshot, calculation.breakdown
+    repair = breakdown.get('repair')
+    return {
+        'created_at': timezone.localdate(calculation.created_at).isoformat(),
+        'is_estimate': calculation.is_estimate,
+        # A snapshot written before the flag existed cannot vouch for its rates.
+        'is_demo': rates.get('is_demo', True),
+        'rates_date': rates.get('rates_date'),
+        'rates_updated_on': rates.get('rates_updated_on'),
+        'exchange_rate_date': rates.get('usd_to_uah_date'),
+        'applied_rates': {key: rates.get(key) for key in SHARED_RATE_FIELDS},
+        'vehicle': {key: inputs.get(key) for key in SHARED_VEHICLE_FIELDS},
+        'breakdown': {
+            **{key: breakdown.get(key) for key in SHARED_BREAKDOWN_FIELDS},
+            'broker_services': [
+                {'title': item.get('title'), 'amount_usd': item.get('amount_usd')}
+                for item in breakdown.get('broker_services') or []
+            ],
+            'repair': {key: repair.get(key) for key in SHARED_REPAIR_FIELDS} if repair else None,
+        },
+    }

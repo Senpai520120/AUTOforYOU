@@ -715,10 +715,14 @@ class TestSavedSearchLimits44(SetupMixin):
 
         self.assertEqual(self.client.get(f"{SEARCH_URL}config/").status_code, 401)
         self.auth(self.buyer)
-        with override_settings(SAVED_SEARCH_MAX_PER_USER=7, SAVED_SEARCH_SCHEDULE_TEXT="Щодня о 10:00"):
+        with override_settings(SAVED_SEARCH_MAX_PER_USER=7, SAVED_SEARCH_SCHEDULE_TEXT="Щодня о 10:00",
+                               LOT_ALERTS_INTERVAL_MINUTES=10, LOT_ALERTS_MAX_PER_DAY=3):
             r = self.client.get(f"{SEARCH_URL}config/")
         self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.data, {"schedule_text": "Щодня о 10:00", "max_per_user": 7})
+        self.assertEqual(r.data, {
+            "schedule_text": "Щодня о 10:00", "max_per_user": 7,
+            "lot_schedule_text": "Нові лоти перевіряються кожні 10 хв. Ліміт повідомлень на добу: 3.",
+        })
 
 
 class TestSavedSearchTask44(SetupMixin):
@@ -846,14 +850,17 @@ class TestSavedSearchTask44(SetupMixin):
 
 
 class TestC2CClosed44(SetupMixin):
-    """B14: with C2C_ENABLED=false the catalog, local favorites and saved searches answer 404."""
+    """B14: with C2C_ENABLED=false the catalog, local favorites and saved searches answer 404.
+
+    Saved searches of lots (11.10) stay open while LOTS_ENABLED is on, so that catalog is closed here too.
+    """
 
     def test_everything_is_404_when_section_is_off(self):
         from django.test import override_settings
 
         Favorite.objects.create(user=self.buyer, local_listing=self.listing)
         self.auth(self.buyer)
-        with override_settings(C2C_ENABLED=False):
+        with override_settings(C2C_ENABLED=False, LOTS_ENABLED=False):
             self.assertEqual(self.client.get("/api/v1/local/listings/").status_code, 404)
             self.assertEqual(self.client.get(SEARCH_URL).status_code, 404)
             self.assertEqual(self.client.get(f"{SEARCH_URL}config/").status_code, 404)

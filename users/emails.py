@@ -13,6 +13,7 @@ from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
 from integrations.email import send_email
+from site_settings.models import SiteSettings
 
 from .tokens import email_verification_token
 
@@ -89,3 +90,52 @@ def send_account_deletion_scheduled_email(user, due_at):
 def send_account_deleted_email(email):
     """Задача 1.8: письмо после обезличивания. Адрес передаётся отдельно - в аккаунте его уже нет."""
     return _send(None, 'AUTOforYOU: акаунт видалено', 'users/email/account_deleted.txt', {}, 'account_deleted', to=email)
+
+
+def _mask_email(email):
+    local, _, domain = email.partition('@')
+    return f'{local[:1]}***@{domain}'
+
+
+def send_email_change_confirmation(new_email, token, *, new_password_needed=False):
+    """9.15: the link that applies the change, sent to the new address only."""
+    return _send(
+        None, 'AUTOforYOU: підтвердіть новий email', 'users/email/email_change_confirm.txt',
+        {'url': f'{_site_url()}/email-change/confirm?token={token}', 'ttl_minutes': settings.EMAIL_CHANGE_TTL_MINUTES,
+         'new_password_needed': new_password_needed, 'reset_url': f'{_site_url()}/password-reset'},
+        'email_change_confirm', to=new_email,
+    )
+
+
+def send_email_change_notice(user, new_email, token):
+    """9.15: tells the current address about the request and lets it cancel."""
+    return _send(
+        user, 'AUTOforYOU: запит на зміну email', 'users/email/email_change_notice.txt',
+        {'url': f'{_site_url()}/email-change/cancel?token={token}', 'new_email': _mask_email(new_email),
+         'ttl_minutes': settings.EMAIL_CHANGE_TTL_MINUTES, 'reset_url': f'{_site_url()}/password-reset'},
+        'email_change_notice',
+    )
+
+
+def _support_contacts():
+    """Only what the owner has filled in the site settings."""
+    site = SiteSettings.load()
+    return [value for value in (site.support_email, site.phone) if value]
+
+
+def send_email_changed_notice(old_email, new_email, token=None):
+    """9.15: tells the previous address that the change happened; with a token, lets it take the account back."""
+    return _send(
+        None, 'AUTOforYOU: email акаунту змінено', 'users/email/email_changed.txt',
+        {'url': token and f'{_site_url()}/email-change/undo?token={token}', 'new_email': _mask_email(new_email),
+         'undo_days': settings.EMAIL_CHANGE_UNDO_DAYS, 'contacts': _support_contacts()},
+        'email_changed', to=old_email,
+    )
+
+
+def send_email_restored_notice(replaced_email):
+    """9.15: tells the address an undo has replaced that the account went back to the previous one."""
+    return _send(
+        None, 'AUTOforYOU: email акаунту повернуто', 'users/email/email_restored.txt',
+        {'contacts': _support_contacts()}, 'email_restored', to=replaced_email,
+    )

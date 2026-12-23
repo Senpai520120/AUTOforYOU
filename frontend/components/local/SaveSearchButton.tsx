@@ -1,10 +1,13 @@
 'use client';
 import { useId, useState } from 'react';
 import { countActiveFilters } from '@/lib/local-filters';
+import { lotFiltersFromUrl } from '@/lib/lot-filters';
+import type { SavedSearchKind } from '@/lib/types';
 import { getErrorMessage } from '@/lib/errors';
 import Modal from '@/components/ui/Modal';
 import { useSearchParams } from 'next/navigation';
 import { useSignedInAction } from '@/lib/use-signed-in-action';
+import { localApi } from '@/api/local';
 import { createSavedSearch, getSavedSearchConfig } from '@/api/saved-searches';
 import { CircleAlert, CircleCheck, Search } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
@@ -12,7 +15,8 @@ import { Input } from '@/components/shadcn/input';
 import { Label } from '@/components/shadcn/label';
 import { ICON_STROKE } from '@/lib/utils';
 
-export default function SaveSearchButton() {
+export default function SaveSearchButton({ kind = 'local' }: { kind?: SavedSearchKind }) {
+  const isLot = kind === 'lot';
   const signedIn = useSignedInAction();
   const nameId = useId();
   const searchParams = useSearchParams();
@@ -26,20 +30,44 @@ export default function SaveSearchButton() {
   const [scheduleText, setScheduleText] = useState('');
 
   // Only real filters count: `page`, `ordering` and a bare `price_currency` select nothing.
-  if (countActiveFilters((k) => searchParams.get(k)) === 0) return null;
+  const activeFilters = isLot
+    ? Object.keys(lotFiltersFromUrl(searchParams)).length
+    : countActiveFilters((k) => searchParams.get(k));
+  if (activeFilters === 0) return null;
+
+  /** The saved search keeps a name, not an id: it stays readable and survives a merge of two makes.
+   * Several makes stay as ids, because the text parameter holds only one. */
+  const currentFilters = async () => {
+    if (isLot) return lotFiltersFromUrl(searchParams);
+    const filters: Record<string, string> = {};
+    searchParams.forEach((value, key) => {
+      if (key !== 'page' && value !== '') filters[key] = value;
+    });
+    const { make_id: makeId, model_id: modelId, ...rest } = filters;
+    if (!makeId || makeId.includes(',')) return filters;
+    const make = (await localApi.makes()).find((m) => String(m.id) === makeId);
+    if (make) rest.make = make.name;
+    if (modelId) {
+      const model = (await localApi.models(Number(makeId))).find((m) => String(m.id) === modelId);
+      if (model) rest.model = model.name;
+    }
+    return rest;
+  };
 
   const openForm = () => {
     // Auto-suggest name from active filters
-    const make = searchParams.get('make') ?? '';
-    const model = searchParams.get('model') ?? '';
     const yearMin = searchParams.get('year_min') ?? '';
-    const parts = [make, model, yearMin ? `від ${yearMin}` : ''].filter(Boolean);
-    setName(parts.join(' ') || 'Мій пошук');
+    const suggest = (filters: Record<string, string>) =>
+      [filters.make, filters.model, yearMin ? `від ${yearMin}` : ''].filter(Boolean).join(' ') || 'Мій пошук';
+    setName('');
+    currentFilters()
+      .then((filters) => setName((typed) => typed || suggest(filters)))
+      .catch(() => setName((typed) => typed || suggest({})));
     setDone(false);
     setError('');
     setOpen(true);
     getSavedSearchConfig()
-      .then(c => setScheduleText(c.schedule_text))
+      .then(c => setScheduleText(isLot ? c.lot_schedule_text : c.schedule_text))
       .catch(() => setScheduleText(''));
   };
 
@@ -47,12 +75,8 @@ export default function SaveSearchButton() {
     if (!name.trim()) return;
     setSaving(true);
     setError('');
-    const filters: Record<string, string> = {};
-    searchParams.forEach((value, key) => {
-      if (key !== 'page' && value !== '') filters[key] = value;
-    });
     try {
-      await createSavedSearch(name.trim(), filters, notify);
+      await createSavedSearch(name.trim(), await currentFilters(), notify, kind);
       setDone(true);
       setTimeout(() => setOpen(false), 1500);
     } catch (e) {
@@ -101,9 +125,14 @@ export default function SaveSearchButton() {
                     onChange={e => setNotify(e.target.checked)}
                     className="size-4 rounded accent-primary"
                   />
-                  <span className="text-sm text-foreground">Отримувати сповіщення про нові авто</span>
+                  <span className="text-sm text-foreground">
+                    {isLot ? 'Отримувати сповіщення про нові лоти на сайті та в Telegram' : 'Отримувати сповіщення про нові авто'}
+                  </span>
                 </label>
                 {scheduleText && <p className="text-xs text-muted-foreground mt-1 ml-6">{scheduleText}</p>}
+                {isLot && searchParams.get('status') && (
+                  <p className="text-xs text-muted-foreground mt-1 ml-6">Фільтр за статусом у підписку не входить.</p>
+                )}
                 <div className="flex gap-2 mt-4">
                   <Button type="button" variant="outline" onClick={() => setOpen(false)} className="flex-1">
                     Скасувати

@@ -8,7 +8,7 @@ import LoadingState from '@/components/ui/LoadingState';
 import { visibleLinks, type SiteSections } from '@/lib/sections';
 import {
   BadgeCheck, Bell, Calculator, ClipboardList, FolderOpen, Handshake, Heart, Inbox, Lock,
-  MessageSquare, Package, Receipt, Search, Send, Ship, User, Wrench, type LucideIcon,
+  MessageSquare, Package, Receipt, Search, Send, Ship, User, Wrench, Hammer, ListChecks, type LucideIcon,
 } from 'lucide-react';
 import { ICON_STROKE } from '@/lib/utils';
 import { DEALER_APPLY_LABEL } from '@/lib/labels';
@@ -88,6 +88,7 @@ export default function MeDashboard({ sections }: { sections: SiteSections }) {
         { href: '/me/leads', icon: Inbox, title: 'Мої заявки', desc: 'Заявки брокеру та їх статус' },
         { href: '/me/shipments', icon: Ship, title: 'Мої контейнери', desc: 'Де зараз ваше авто' },
         { href: '/b2b', icon: Package, title: 'Оптові лоти', desc: 'Для перевірених дилерів' },
+        { href: '/me/service-requests', icon: ListChecks, title: 'Мої заявки майстрам', desc: 'Ремонт і догляд за авто' },
         { href: '/me/messages', icon: MessageSquare, title: 'Повідомлення', desc: 'Переписка по оголошеннях' },
       ],
     },
@@ -98,6 +99,13 @@ export default function MeDashboard({ sections }: { sections: SiteSections }) {
         { href: '/me/deals', icon: Handshake, title: 'Угоди та відгуки', desc: 'Підтвердження продажу і відгуки' },
         { href: '/me/payments', icon: Receipt, title: 'Платежі', desc: 'Історія оплат послуг' },
         { href: '/me/trusted-shops', icon: Wrench, title: 'Мої партнери', desc: 'СТО, маляри, запчастини' },
+      ],
+    },
+    {
+      title: 'Послуги',
+      items: [
+        { href: '/me/master', icon: Hammer, title: 'Профіль майстра', desc: 'Ваші послуги, ціни та роботи в каталозі' },
+        { href: '/me/master-requests', icon: Inbox, title: 'Заявки від клієнтів', desc: 'Прийняти, відхилити, закрити' },
       ],
     },
     {

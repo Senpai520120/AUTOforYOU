@@ -11,6 +11,8 @@
 from dataclasses import asdict, dataclass, field
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
 
+from .us_states import US_STATES
+
 ZERO = Decimal('0')
 TWO_PLACES = Decimal('0.01')
 
@@ -111,6 +113,8 @@ class RateSnapshot:
     # После растаможки (2.7): доставка по Украине (None = «уточнюється менеджером») и услуги брокера
     ua_delivery_cost_usd: Decimal | None = None
     broker_services: list = field(default_factory=list)  # [{'title': str, 'amount_usd': Decimal, ...}]
+    # Repair range (9.60): carried into the breakdown as is, no total includes it (None: not chosen)
+    repair: dict | None = None
 
 
 # ─── Входные данные ───────────────────────────────────────────────────────────
@@ -171,6 +175,8 @@ class LandedCostBreakdown:
     # snapshot, so `to_dict` leaves them out.
     pension_fund_rate: Decimal = ZERO
     pension_bracket_id: int | None = None
+    # 9.60: informational range next to the total, never a part of it
+    repair: dict | None = None
 
     def to_dict(self) -> dict:
         def conv(v):
@@ -326,6 +332,7 @@ def calculate_landed_cost(inputs: LandedCostInputs, rates: RateSnapshot, pension
         broker_services_pending=not broker_services,
         pension_fund_rate=pension_rate,
         pension_bracket_id=pension_bracket_id,
+        repair=rates.repair,
     )
 
 
@@ -411,6 +418,8 @@ def rate_snapshot_to_dict(rates: RateSnapshot) -> dict:
         'ua_delivery_cost_usd': str(rates.ua_delivery_cost_usd) if rates.ua_delivery_cost_usd is not None else None,
         'broker_services': [{k: str(v) if isinstance(v, Decimal) else v for k, v in x.items()}
                             for x in rates.broker_services],
+        'repair': {k: str(v) if isinstance(v, Decimal) else v for k, v in rates.repair.items()}
+        if rates.repair else None,
     }
 
 
@@ -556,6 +565,8 @@ class RateCatalog:
     customs_rules: list = field(default_factory=list)
     ua_delivery_rates: list = field(default_factory=list)
     broker_service_fees: list = field(default_factory=list)
+    us_state_regions: list = field(default_factory=list)
+    repair_cost_ranges: list = field(default_factory=list)
 
 
 @dataclass
@@ -573,11 +584,12 @@ class SelectedRates:
     missing: list = field(default_factory=list)
     ua_delivery: object = None          # 2.7: None - не выбрано или нет тарифа (pending, не 422)
     broker_fees: list = field(default_factory=list)
+    repair: object = None               # 9.60: the admin row the visitor chose
 
     @property
     def applied(self) -> list:
         return [x for x in (self.tier, self.us_land, self.ocean, self.eu_to_ua, self.excise, self.rule,
-                            self.ua_delivery) if x] + list(self.fixed_fees) + list(self.broker_fees)
+                            self.ua_delivery, self.repair) if x] + list(self.fixed_fees) + list(self.broker_fees)
 
     @property
     def fees_checked_on(self):
@@ -590,8 +602,11 @@ class SelectedRates:
 
     @property
     def rates_updated_on(self):
-        """Дата последнего обновления применённых ставок (максимум valid_from) - «Ставки оновлено»."""
-        dates = [x.valid_from for x in self.applied if getattr(x, 'valid_from', None)]
+        """Дата последнего обновления применённых ставок (максимум valid_from) - «Ставки оновлено».
+
+        9.60: without the repair row, it changes no rate of the total.
+        """
+        dates = [x.valid_from for x in self.applied if x is not self.repair and getattr(x, 'valid_from', None)]
         return max(dates) if dates else None
 
 
@@ -627,6 +642,7 @@ def select_rates(catalog: RateCatalog, params: dict, on_date) -> SelectedRates:
     sel.pension_brackets = [b for b in catalog.pension_brackets if is_active(b, on_date)]
     # 2.7: необязательные - их отсутствие не 422, а «уточнюється менеджером».
     sel.ua_delivery = pick_ua_delivery(catalog.ua_delivery_rates, params.get('ua_delivery_rate'), eu_port, on_date)
+    sel.repair = pick_repair_range(catalog.repair_cost_ranges, params.get('repair_rate'), on_date)
     sel.broker_fees = sorted((f for f in catalog.broker_service_fees if is_active(f, on_date)),
                              key=lambda f: (f.sort_order, f.pk or 0))
 
@@ -737,6 +753,20 @@ def _opt_uk(value, names: dict) -> dict:
     return option
 
 
+def _state_regions(catalog: RateCatalog) -> dict:
+    """{state: region} of the active mappings, region in lower case as the routes are matched."""
+    return {s.state: s.region.strip().lower() for s in catalog.us_state_regions if s.is_active}
+
+
+def region_for_state(catalog: RateCatalog, state: str, us_port: str, on_date) -> str | None:
+    """Tariff region of the state, only if it has an active land route to this port; never a default region."""
+    region = _state_regions(catalog).get(state)
+    has_route = any(
+        is_active(r, on_date) and r.auction_location.lower() == region and r.us_port.lower() == us_port.lower()
+        for r in catalog.us_land_routes)
+    return region if has_route else None
+
+
 def build_form_options(catalog: RateCatalog, on_date, defaults: dict, labels: dict = None) -> dict:
     """Справочники формы калькулятора без сумм (Q11): только значения из активных тарифов.
 
@@ -786,6 +816,14 @@ def build_form_options(catalog: RateCatalog, on_date, defaults: dict, labels: di
         'defaults': {'member_type': member_default, 'payment_type': payment_default, 'title_type': title_default},
     }
     has_rates = all(pick_exchange_rate(catalog.exchange_rates, 'USD', cur, on_date) for cur in ('UAH', 'EUR'))
+    regions = _state_regions(catalog)
+    if regions:
+        # region None: no tariff for this state, the form says so instead of calculating.
+        options['us_states'] = [
+            {'value': code, 'label': f'{code} — {name}',
+             'region': regions.get(code) if regions.get(code) in us_by_loc else None}
+            for code, name in US_STATES
+        ]
     options['is_configured'] = bool(
         options['auctions'] and options['us_ports'] and options['fuel_types'] and has_rates
         and pick_active(catalog.customs_rules, on_date)
@@ -795,7 +833,10 @@ def build_form_options(catalog: RateCatalog, on_date, defaults: dict, labels: di
 
 
 def catalog_is_demo(catalog: RateCatalog, on_date) -> bool:
-    """/rates/: среди активных тарифов есть непроверенные или последний курс - из сида."""
+    """/rates/: среди активных тарифов есть непроверенные или последний курс - из сида.
+
+    9.60: repair ranges do not count, an unverified one marks only the calculations that use it (selection_is_demo).
+    """
     groups = (catalog.auction_fee_tiers, catalog.auction_fixed_fees, catalog.us_land_routes, catalog.ocean_freight,
               catalog.eu_to_ua, catalog.excise_rates, catalog.pension_brackets, catalog.customs_rules,
               catalog.ua_delivery_rates, catalog.broker_service_fees)
@@ -828,6 +869,24 @@ def ua_delivery_cost(rate):
     return _d(rate.cost_usd)
 
 
+def pick_repair_range(ranges, range_id, on_date):
+    """The range the visitor chose (by id) if it is active on the date."""
+    if range_id is None:
+        return None
+    return next((r for r in ranges if r.pk == range_id and is_active(r, on_date)), None)
+
+
+def repair_estimate(chosen, own_min_usd=None, own_max_usd=None) -> dict | None:
+    """The repair range of a calculation: the visitor's own figures or the chosen admin row, None without both."""
+    if own_min_usd is not None and own_max_usd is not None:
+        source, damage_type, low, high = 'user', '', own_min_usd, own_max_usd
+    elif chosen is not None:
+        source, damage_type, low, high = 'admin', chosen.damage_type, chosen.min_usd, chosen.max_usd
+    else:
+        return None
+    return {'source': source, 'damage_type': damage_type, 'min_usd': _d(low), 'max_usd': _d(high), 'currency': 'USD'}
+
+
 def broker_services_for(fees, auction_price_usd) -> list:
     """Суммы услуг брокера: fixed - сумма, percent - % от цены покупки на аукционе, вверх до цента (Q6, шаг 14)."""
     base = _d(auction_price_usd)
@@ -843,13 +902,21 @@ def broker_services_for(fees, auction_price_usd) -> list:
 
 
 def public_extra_options(catalog: RateCatalog, on_date) -> dict:
-    """/rates/ для гостей (Q11): города и названия услуг без сумм и процентов."""
+    """/rates/ для гостей (Q11): города и названия услуг без сумм и процентов.
+
+    The USD/UAH rate is open NBU data, not a broker tariff: the home page shows it (13.17).
+    """
+    usd_uah = pick_exchange_rate(catalog.exchange_rates, 'USD', 'UAH', on_date)
     rates = sorted((r for r in catalog.ua_delivery_rates if is_active(r, on_date)),
                    key=lambda r: (r.sort_order, r.destination, r.pk or 0))
     fees = sorted((f for f in catalog.broker_service_fees if is_active(f, on_date)),
                   key=lambda f: (f.sort_order, f.pk or 0))
+    repairs = sorted((r for r in catalog.repair_cost_ranges if is_active(r, on_date)),
+                     key=lambda r: (r.sort_order, r.damage_type, r.pk or 0))
     return {
+        'repair_cost_ranges': [{'id': r.pk, 'damage_type': r.damage_type} for r in repairs],
         'ua_delivery_rates': [{'id': r.pk, 'destination': r.destination, 'eu_port': r.eu_port or None,
                                'quote_on_request': bool(r.quote_on_request or r.cost_usd is None)} for r in rates],
         'broker_service_fees': [{'id': f.pk, 'title': f.title} for f in fees],
+        'usd_uah': {'value': str(usd_uah.rate), 'date': usd_uah.date.isoformat()} if usd_uah else None,
     }

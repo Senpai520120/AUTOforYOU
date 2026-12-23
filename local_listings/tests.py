@@ -27,8 +27,10 @@ from pricing.models import ExchangeRate
 from shipments.models import Shipment
 from tests.base import CleanCacheTestCase
 from tests.factories import (
+    REQUIRED_SPECS,
     TEST_PASSWORD,
     auth_client,
+    catalog_ids,
     make_local_listing,
     make_moderator,
     make_region_city,
@@ -55,7 +57,7 @@ def _make_city(region=None, name='Тестове місто'):
 
 def _listing_payload(region, city, **extra):
     base = {
-        'make': 'Toyota', 'model': 'Camry', 'year': 2020,
+        **REQUIRED_SPECS, **catalog_ids('Toyota', 'Camry'), 'year': 2020,
         'mileage_km': 50000, 'engine_cc': 2500,
         'fuel_type': 'petrol', 'transmission': 'auto',
         'body_type': 'sedan', 'condition': 'used',
@@ -947,7 +949,7 @@ class PromotionTariffConstraintTests(APITestCase):
 
     def test_price_validator_and_currency_choices(self):
         from django.core.exceptions import ValidationError
-        tariff = PromotionTariff(code='bad', name='b', type='top', price='0.00', currency='XXX')
+        tariff = PromotionTariff(code='bad', name='b', type='top', price='0.00', currency='XXX', duration_days=1)
         with self.assertRaises(ValidationError) as ctx:
             tariff.full_clean()
         self.assertEqual(set(ctx.exception.message_dict), {'price', 'currency'})
@@ -1257,8 +1259,9 @@ class TestContactEndpoint(APITestCase):
 
 # ─── C2C-6: Антиспам у оголошеннях ───────────────────────────────────────────
 
-class TestAntispamListing(APITestCase):
+class TestAntispamListing(CleanCacheTestCase, APITestCase):
     def setUp(self):
+        super().setUp()
         self.user = make_user('spam@test.com')
         self.region = _make_region('Спам-область')
         self.city = _make_city(self.region, 'Спам-місто')
@@ -1419,9 +1422,9 @@ class TestCatalogQueryCount(APITestCase):
             _make_listing(self.owner, self.region, self.city, model=f'Model{i}')
 
     def test_catalog_query_count_is_flat(self):
-        # COUNT для пагінації + вибірка оголошень + prefetch зображень.
+        # COUNT для пагінації + id сторінки + вибірка оголошень + prefetch зображень + prefetch історії цін.
         # Статистика продавця приходить підзапитами всередині основної вибірки.
-        with self.assertNumQueries(3):
+        with self.assertNumQueries(5):
             resp = self.client.get('/api/v1/local/listings/')
             _ = resp.data
 
@@ -1433,18 +1436,29 @@ class TestCatalogQueryCount(APITestCase):
         for i in range(15):
             _make_listing(self.owner, self.region, self.city, model=f'Extra{i}')
 
-        with self.assertNumQueries(3):
+        with self.assertNumQueries(5):
             resp = self.client.get('/api/v1/local/listings/')
             _ = resp.data
 
         self.assertEqual(resp.data['count'], 20)
+
+    def test_equal_sort_values_do_not_repeat_between_pages(self):
+        for _ in range(20):
+            _make_listing(self.owner, self.region, self.city)
+        pages = [
+            [row['id'] for row in self.client.get(f'/api/v1/local/listings/?ordering=year&page={n}').data['results']]
+            for n in (1, 2)
+        ]
+        ids = pages[0] + pages[1]
+        self.assertEqual(ids, sorted(ids, reverse=True))
+        self.assertEqual(len(set(ids)), 25)
 
     def test_my_listings_query_count_is_flat(self):
         # Кабінет використовує LocalListingOwnerSerializer — там ще середня
         # оцінка й лічильник угод, тобто найгірший випадок до правки.
         self.client = auth_client(self.owner)
 
-        with self.assertNumQueries(5):  # +1: SiteSettings (reminder threshold for can_renew), once per request
+        with self.assertNumQueries(6):  # +1: SiteSettings (reminder threshold for can_renew), once per request
             resp = self.client.get('/api/v1/local/my-listings/')
             _ = resp.data
 
@@ -1632,7 +1646,7 @@ class TestListingForm42(APITestCase):
         self.assertEqual(self.listing.status, LocalListing.Status.ACTIVE)
 
     def test_same_values_keep_active(self):
-        self._patch({'make': 'Toyota', 'model': 'Camry', 'year': 2020, 'price': '15000.00',
+        self._patch({'year': 2020, 'price': '15000.00',
                      'description': '  Гарне авто  ', 'contact_phone': self.PHONE})
         self.listing.refresh_from_db()
         self.assertEqual(self.listing.status, LocalListing.Status.ACTIVE)
@@ -1653,7 +1667,7 @@ class TestListingForm42(APITestCase):
     def test_create_with_contact_in_description_field_error(self):
         region, city = make_region_city()
         resp = auth_client(make_user()).post('/api/v1/local/listings/', {
-            'make': 'BMW', 'model': 'X5', 'year': 2019, 'mileage_km': 1000, 'fuel_type': 'petrol',
+            **REQUIRED_SPECS, **catalog_ids('BMW', 'X5'), 'year': 2019, 'mileage_km': 1000, 'fuel_type': 'petrol',
             'transmission': 'auto', 'body_type': 'suv', 'price': '20000', 'currency': 'USD',
             'price_type': 'fixed', 'region': region.pk, 'city': city.pk, 'agreed_to_rules': True, 'legal_confirmed': True,
             'description': 'Дзвоніть +380501234567', 'contact_phone': self.PHONE,
@@ -1665,7 +1679,7 @@ class TestListingForm42(APITestCase):
     def test_active_limit_is_non_field_error(self):
         region, city = make_region_city()
         resp = self.client_owner.post('/api/v1/local/listings/', {
-            'make': 'BMW', 'model': 'X5', 'year': 2019, 'mileage_km': 1000, 'fuel_type': 'petrol',
+            **REQUIRED_SPECS, **catalog_ids('BMW', 'X5'), 'year': 2019, 'mileage_km': 1000, 'fuel_type': 'petrol',
             'transmission': 'auto', 'body_type': 'suv', 'price': '20000', 'currency': 'USD',
             'price_type': 'fixed', 'region': region.pk, 'city': city.pk, 'agreed_to_rules': True, 'legal_confirmed': True,
         }, format='json')
@@ -1678,7 +1692,7 @@ class TestListingForm42(APITestCase):
         make_local_listing(staff)
         region, city = make_region_city()
         resp = auth_client(staff).post('/api/v1/local/listings/', {
-            'make': 'BMW', 'model': 'X5', 'year': 2019, 'mileage_km': 1000, 'fuel_type': 'petrol',
+            **REQUIRED_SPECS, **catalog_ids('BMW', 'X5'), 'year': 2019, 'mileage_km': 1000, 'fuel_type': 'petrol',
             'transmission': 'auto', 'body_type': 'suv', 'price': '20000', 'currency': 'USD',
             'price_type': 'fixed', 'region': region.pk, 'city': city.pk, 'agreed_to_rules': True, 'legal_confirmed': True,
         }, format='json')
@@ -1737,7 +1751,7 @@ class TestListingForm42Review(APITestCase):
         make_local_listing(broker)
         region, city = make_region_city()
         resp = auth_client(broker).post('/api/v1/local/listings/', {
-            'make': 'BMW', 'model': 'X5', 'year': 2019, 'mileage_km': 1000, 'fuel_type': 'petrol',
+            **REQUIRED_SPECS, **catalog_ids('BMW', 'X5'), 'year': 2019, 'mileage_km': 1000, 'fuel_type': 'petrol',
             'transmission': 'auto', 'body_type': 'suv', 'price': '20000', 'currency': 'USD',
             'price_type': 'fixed', 'region': region.pk, 'city': city.pk, 'agreed_to_rules': True, 'legal_confirmed': True,
         }, format='json')
@@ -1900,6 +1914,7 @@ class CatalogIndexTests(TransactionTestCase):
         url = '/api/v1/local/listings/?mileage_max=100000&ordering=-created_at'
 
         def snapshot():
+            cache.clear()  # cached exchange rates would save the second run a query
             with CaptureQueriesContext(connection) as queries:
                 ids = [row['id'] for row in APIClient().get(url).json()['results']]
             return ids, len(queries)

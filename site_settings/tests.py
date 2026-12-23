@@ -67,6 +67,17 @@ class ValidationTests(TestCase):
     def _clean(self, **kw):
         SiteSettings(**kw).full_clean()
 
+    @override_settings(EMAIL_CHANGE_UNDO_DAYS=10)
+    def test_deletion_period_shorter_than_email_undo_is_rejected(self):
+        with self.assertRaises(ValidationError) as ctx:
+            self._clean(account_deletion_grace_days=9)
+        self.assertEqual(list(ctx.exception.message_dict), ['account_deletion_grace_days'])
+        self.assertIn('Не менше 10 днів', ctx.exception.message_dict['account_deletion_grace_days'][0])
+
+    @override_settings(EMAIL_CHANGE_UNDO_DAYS=10)
+    def test_deletion_period_equal_to_email_undo_is_accepted(self):
+        self._clean(account_deletion_grace_days=10)
+
     def test_owner_code_8_and_10_digits_ok(self):
         self._clean(owner_code='12345678')
         self._clean(owner_code='1234567890')
@@ -275,3 +286,27 @@ class PublicAnalyticsTests(CleanCacheTestCase):
         self.assertEqual(self._analytics(), {'ga4_id': 'G-TEST000000'})
         with override_settings(GA4_MEASUREMENT_ID=''):
             self.assertEqual(self._analytics(), {})
+
+
+class ViberUrlTests(CleanCacheTestCase):
+    """13.22: the Viber link is empty until filled, and only a Viber address can be saved."""
+
+    def _public(self):
+        return self.client.get('/api/v1/site-settings/').json()
+
+    def test_link_is_empty_by_default(self):
+        self.assertEqual(self._public()['viber_url'], '')
+
+    def test_filled_link_is_published(self):
+        obj = SiteSettings.load()
+        obj.viber_url = 'viber://chat?number=380000000000'
+        obj.save()
+        self.assertEqual(self._public()['viber_url'], 'viber://chat?number=380000000000')
+
+    def test_only_viber_addresses_are_valid(self):
+        for url in ('viber://chat?number=380000000000', 'https://invite.viber.com/?g=abc'):
+            SiteSettings(viber_url=url).clean_fields()
+        for url in ('https://example.com/viber', 'javascript:alert(1)', 'http://vb.me/abc', 'https://vb.me.evil.test/a'):
+            with self.subTest(url=url), self.assertRaises(ValidationError) as ctx:
+                SiteSettings(viber_url=url).clean_fields()
+            self.assertIn('viber_url', ctx.exception.message_dict)

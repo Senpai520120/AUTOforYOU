@@ -99,9 +99,10 @@ test.describe('Брокер', () => {
     await expect(page.getByTestId('lead-source-block').getByRole('link')).toHaveCount(0);
   });
 
-  test('шапка і /me показують «Заявки»', async ({ page }) => {
+  test('меню акаунта показує «Заявки клієнтів»', async ({ page, header }) => {
     await page.goto('/me');
-    await expect(page.getByRole('link', { name: 'Заявки', exact: true }).first()).toBeVisible();
+    const menu = await header.openAccountMenu();
+    await expect(menu.getByRole('menuitem', { name: 'Заявки клієнтів' })).toHaveAttribute('href', '/broker/leads');
   });
 });
 
@@ -114,10 +115,13 @@ test.describe('Клієнт (buyer)', () => {
     await expect(item.first()).toContainText('Договір');
   });
 
-  test('шапка без «Заявки»; /broker/leads -> «Доступ обмежено», API 403', async ({ page, api }) => {
+  test('меню без «Заявки клієнтів» і «Оптова дошка»; /broker/leads -> «Доступ обмежено», API 403', async ({ page, api, header }) => {
     await page.goto('/me');
     await expect(page.getByText('Покупець', { exact: true })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Заявки', exact: true })).toHaveCount(0);
+    const menu = await header.openAccountMenu();
+    await expect(menu.getByRole('menuitem', { name: 'Кабінет' })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: 'Заявки клієнтів' })).toHaveCount(0);
+    await expect(menu.getByRole('menuitem', { name: 'Оптова дошка' })).toHaveCount(0);
 
     const [resp] = await Promise.all([
       page.waitForResponse((r) => r.url().includes('/api/v1/broker/leads/')),

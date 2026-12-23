@@ -2,6 +2,8 @@ import { notFound } from 'next/navigation';
 import { serverGet } from '@/lib/server-api';
 import type { SiteSettings } from '@/lib/types';
 
+export { supportContact } from '@/lib/support-contact';
+
 /** Єдиний revalidate для налаштувань: різні значення давали б різні ключі й кілька запитів за рендер. */
 const SETTINGS_REVALIDATE = 60;
 
@@ -15,7 +17,7 @@ export async function getSiteSettings(revalidate?: number): Promise<SiteSettings
   return serverGet<SiteSettings>('/api/v1/site-settings/', SETTINGS_REVALIDATE);
 }
 
-export type ModuleName = 'lots' | 'b2b' | 'dealers' | 'shipments';
+export type ModuleName = 'lots' | 'b2b' | 'dealers' | 'shipments' | 'services' | 'buy_vs_import';
 
 /**
  * Чи увімкнено замороженій модуль. Недоступність налаштувань = «вимкнено»:
@@ -52,11 +54,6 @@ export function formatDocDate(iso: string | null | undefined): string {
 /** Email для звернень щодо ПДн: privacy_email, інакше support_email. */
 export function privacyContact(s: SiteSettings | null): string {
   return s?.privacy_email || s?.support_email || '';
-}
-
-/** Email для загальних звернень: support_email, інакше privacy_email. */
-export function supportContact(s: SiteSettings | null): string {
-  return s?.support_email || s?.privacy_email || '';
 }
 
 /** Фраза-застереження про партнера; з іменем, якщо воно задане в налаштуваннях (задача 10.8). */

@@ -1,5 +1,4 @@
-import asyncio
-
+from asgiref.sync import async_to_sync
 from django.core.management.base import BaseCommand, CommandError
 
 from telegram_bot.bot_commands import BOT_COMMANDS, install_bot_commands
@@ -12,7 +11,7 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         if not telegram_real_ready():
             raise CommandError('TELEGRAM_BOT_TOKEN не задан. Добавьте его в .env и повторите.')
-        asyncio.run(self._run())
+        async_to_sync(self._run)()
         self.stdout.write(self.style.SUCCESS('Меню команд установлено: ' + ', '.join('/' + c for c in BOT_COMMANDS)))
 
     @staticmethod

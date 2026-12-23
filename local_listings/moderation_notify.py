@@ -19,15 +19,18 @@ logger = logging.getLogger(__name__)
 
 PENDING = 'pending'
 REPORT = 'report'
+DEFERRED = 'deferred'  # many complaints on an ad that is not hidden automatically
 QUEUE_LINK = '/admin/local_listings/pendinglocallistingproxy/'
 REPORTS_LINK = '/admin/reports/report/?status__exact=new'
 _KINDS = {
     PENDING: ('moderation_pending', QUEUE_LINK),
     REPORT: ('report_new', REPORTS_LINK),
+    DEFERRED: ('autohide_deferred', REPORTS_LINK),
 }
 _DIGEST_TEXT = {
     PENDING: 'Нові оголошення в черзі модерації.',
     REPORT: 'Нові скарги на оголошення.',
+    DEFERRED: 'Оголошення з багатьма скаргами не приховано і чекає вашого рішення.',
 }
 
 
@@ -53,9 +56,9 @@ def _send_digest(kind: str, recipients: list[int]) -> None:
 
 
 def notify_moderators(kind: str, obj) -> None:
-    """Tell everyone with ``moderate_locallisting`` (and superusers) about a pending listing or a new report."""
+    """Tell everyone with ``moderate_locallisting`` (and superusers). ``obj``: the report for ``REPORT``, else the ad."""
     ntype, link = _KINDS[kind]
-    listing = obj if kind == PENDING else obj.listing
+    listing = obj.listing if kind == REPORT else obj
     context = {'listing': listing_title(listing) if listing is not None else '-'}
 
     def _run():

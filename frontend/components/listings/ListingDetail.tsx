@@ -10,8 +10,8 @@ import HeartButton from '@/components/favorites/HeartButton';
 import LeadForm from '@/components/leads/LeadForm';
 import RecallsBlock from '@/components/listings/RecallsBlock';
 import { useC2C } from '@/components/c2c/C2CProvider';
-import { IMPORT_FUEL_LABELS, IMPORT_STATUS_LABELS } from '@/lib/labels';
-import { formatNumber } from '@/lib/format';
+import { AVAILABILITY_LABELS, DEMO_LOT_NOTE, IMPORT_FUEL_LABELS, IMPORT_STATUS_LABELS } from '@/lib/labels';
+import { formatDate, formatNumber } from '@/lib/format';
 
 
 export default function ListingDetail({ listing }: { listing: Listing }) {
@@ -43,7 +43,7 @@ export default function ListingDetail({ listing }: { listing: Listing }) {
                 className="object-cover"
                 sizes="(max-width: 1024px) 100vw, 50vw"
                 priority
-                unoptimized={isLocalMediaUrl(imgSrc)}
+                unoptimized={!currentImg?.image || isLocalMediaUrl(imgSrc)}
               />
             ) : (
               <div className="flex items-center justify-center h-full text-muted-foreground" aria-label="Фото відсутнє">
@@ -68,7 +68,7 @@ export default function ListingDetail({ listing }: { listing: Listing }) {
                     }`}
                   >
                     {src && (
-                      <Image src={src} alt={`Фото ${i + 1}`} fill className="object-cover" sizes="64px" unoptimized={isLocalMediaUrl(src)} />
+                      <Image src={src} alt={`Фото ${i + 1}`} fill className="object-cover" sizes="64px" unoptimized={!img.image || isLocalMediaUrl(src)} />
                     )}
                   </button>
                 );
@@ -83,9 +83,29 @@ export default function ListingDetail({ listing }: { listing: Listing }) {
             <h1 className="text-2xl font-medium text-foreground">{v.year} {v.make} {v.model}</h1>
             {listing.is_express_active && <Badge variant="danger">Терміновий викуп</Badge>}
           </div>
-          <p className="text-3xl font-medium text-foreground mt-2">
-            {formatNumber(listing.price)} {listing.currency}
-          </p>
+          {listing.availability !== 'active' && (
+            <p role="status" className="mt-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 font-medium text-destructive">
+              {AVAILABILITY_LABELS[listing.availability]}
+            </p>
+          )}
+          {listing.is_demo ? (
+            <p role="note" className="mt-3 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-foreground">
+              {DEMO_LOT_NOTE}
+            </p>
+          ) : (
+            <p className="text-3xl font-medium text-foreground mt-2">
+              {formatNumber(listing.price)} {listing.currency}
+            </p>
+          )}
+          {listing.source_title && listing.last_seen_at && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              Джерело: {listing.source_title}. Перевірено {formatDate(listing.last_seen_at)}, дані орієнтовні.
+            </p>
+          )}
+
+          {listing.source_disclaimer && (
+            <p className="mt-2 text-xs text-muted-foreground whitespace-pre-wrap">{listing.source_disclaimer}</p>
+          )}
 
           <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
             {[
@@ -113,21 +133,29 @@ export default function ListingDetail({ listing }: { listing: Listing }) {
           )}
 
           <div className="mt-6 flex flex-col gap-3">
-            <Link
-              href={calculatorHref(listing.id, v)}
-              className="bg-primary hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-ring text-primary-foreground font-medium px-6 py-2.5 rounded-lg transition-colors text-sm text-center"
-            >
-              Порахувати вартість
-            </Link>
-            <button type="button" onClick={() => setLeadOpen(true)} aria-expanded={leadOpen}
-              className="border border-link text-link hover:bg-link/10 focus:outline-none focus:ring-2 focus:ring-ring font-medium px-6 py-2.5 rounded-lg transition-colors text-sm">
-              Залишити заявку
-            </button>
-            {leadOpen && (
-              <LeadForm source="listing" listingId={listing.id}
-                vehicleLabel={`${v.year} ${v.make} ${v.model}`} onNew={() => setLeadOpen(false)} newLabel="Закрити" />
+            {listing.availability === 'active' && !listing.is_demo ? (
+              <>
+                <Link
+                  href={calculatorHref(listing.id, v)}
+                  className="bg-primary hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-ring text-primary-foreground font-medium px-6 py-2.5 rounded-lg transition-colors text-sm text-center"
+                >
+                  Порахувати вартість
+                </Link>
+                <button type="button" onClick={() => setLeadOpen(true)} aria-expanded={leadOpen}
+                  className="border border-link text-link hover:bg-link/10 focus:outline-none focus:ring-2 focus:ring-ring font-medium px-6 py-2.5 rounded-lg transition-colors text-sm">
+                  Залишити заявку
+                </button>
+                {leadOpen && (
+                  <LeadForm source="listing" listingId={listing.id}
+                    vehicleLabel={`${v.year} ${v.make} ${v.model}`} onNew={() => setLeadOpen(false)} newLabel="Закрити" />
+                )}
+                {chatOpen && <WriteSellerButton listingType="imported" listingId={listing.id} />}
+              </>
+            ) : (
+              <Link href="/calculator" className="inline-flex min-h-11 items-center justify-center font-medium text-link underline underline-offset-4">
+                Порахувати вартість іншого авто
+              </Link>
             )}
-            {chatOpen && <WriteSellerButton listingType="imported" listingId={listing.id} />}
             <div className="flex justify-center">
               <HeartButton listingType="imported" listingId={listing.id} />
             </div>

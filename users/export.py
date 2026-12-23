@@ -37,6 +37,8 @@ def _profile(user):
         'phone': user.phone,
         'role': user.role,
         'is_verified_dealer': user.is_verified_dealer,
+        'account_types': user.account_types,
+        'import_regions': user.import_regions,
         'is_email_verified': user.is_email_verified,
         'telegram_linked': user.telegram_id is not None,
         'verified_phone': user.verified_phone or '',
@@ -87,6 +89,7 @@ def _imported_listings(user):
 
 def _conversations(user):
     from messaging.models import Conversation
+    from messaging.services import hidden_reads_since
 
     qs = (
         Conversation.objects.filter(participants=user)
@@ -96,6 +99,7 @@ def _conversations(user):
     )
     result = []
     for conv in qs:
+        hidden_since = hidden_reads_since(user, conv)
         if conv.local_listing_id:
             subject = _listing_title(conv.local_listing)
         elif conv.imported_listing_id:
@@ -109,12 +113,23 @@ def _conversations(user):
             'messages': [
                 {
                     'from': 'я' if m.sender_id == user.pk else public_display_name(m.sender),
-                    'text': m.text, 'created_at': m.created_at, 'read_at': m.read_at,
+                    'text': m.text, 'created_at': m.created_at,
+                    # as in the dialog itself: no read marks from someone who has blocked the user since
+                    'read_at': None if hidden_since and m.sender_id == user.pk and m.read_at
+                    and m.read_at >= hidden_since else m.read_at,
                 }
                 for m in conv.messages.all()
             ],
         })
     return result
+
+
+def _blocked_users(user):
+    from messaging.models import ContactBlock
+
+    # Own blocks only: who has blocked this user is the other person's data.
+    qs = ContactBlock.objects.filter(blocker=user).select_related('blocked').order_by('pk')
+    return [{'user': public_display_name(b.blocked), 'created_at': b.created_at} for b in qs]
 
 
 def _deals(user):
@@ -159,7 +174,7 @@ def _reports_filed(user):
 
     return [
         {
-            'id': r.pk, 'listing_id': r.listing_id,
+            'id': r.pk, 'listing_id': r.listing_id, 'pro_review_id': r.pro_review_id,
             'about_user': public_display_name(r.reported_user) if r.reported_user_id else '',
             'reason': r.reason, 'comment': r.comment, 'status': r.status, 'created_at': r.created_at,
         }
@@ -169,19 +184,31 @@ def _reports_filed(user):
 
 def build_user_export(user) -> dict:
     from favorites.models import Favorite
+    from feedback.models import ContactMessage
     from leads.models import Lead
     from notifications.models import EmailUnsubscribe, Notification
     from payments.models import Payment
     from pricing.models import Calculation
-    from saved_searches.models import SavedSearch
+    from saved_searches.models import LotAlert, SavedSearch
+    from services.account import export_services_data
 
-    from .models import ConsentRecord, DealerApplication, TrustedShop
+    from .models import (
+        ConsentRecord,
+        DealerApplication,
+        EmailChangeRequest,
+        EmailChangeUndo,
+        TrustedShop,
+        UserSession,
+    )
 
     reviews_written, reviews_received = _reviews(user)
     return {
         'format_version': EXPORT_FORMAT_VERSION,
         'exported_at': timezone.now(),
         'profile': _profile(user),
+        'email_change_requests': _rows(EmailChangeRequest.objects.filter(user=user), 'new_email', 'created_at'),
+        'previous_emails': _rows(EmailChangeUndo.objects.filter(user=user).order_by('pk'), 'old_email', 'created_at'),
+        'sessions': _rows(UserSession.objects.filter(user=user).order_by('pk'), 'device', 'last_seen_at'),
         'consents': _rows(
             ConsentRecord.objects.filter(user=user).order_by('given_at', 'pk'),
             'document', 'doc_version', 'given_at', 'method', 'lead_public_id', 'partner_name',
@@ -208,6 +235,10 @@ def build_user_export(user) -> dict:
             'source', 'budget_usd', 'needed_when', 'city', 'vehicle_label', 'total_usd', 'total_uah',
             'status', 'consent_at', 'partner_name', 'partner_consent_at', 'created_at', 'updated_at',
         ),
+        'contact_messages': _rows(
+            ContactMessage.objects.filter(user=user).order_by('pk'),
+            'name', 'reply_to', 'topic', 'text', 'status', 'consent_at', 'created_at',
+        ),
         'local_listings': _local_listings(user),
         'imported_listings': _imported_listings(user),
         'favorites': _rows(
@@ -216,7 +247,11 @@ def build_user_export(user) -> dict:
         ),
         'saved_searches': _rows(
             SavedSearch.objects.filter(user=user).order_by('pk'),
-            'name', 'filters', 'notify', 'last_notified_at', 'created_at',
+            'name', 'kind', 'filters', 'notify', 'last_notified_at', 'created_at',
+        ),
+        'lot_alerts': _rows(
+            LotAlert.objects.filter(user=user).order_by('pk'),
+            'listing_id', 'search__name', 'created_at', 'sent_at',
         ),
         'notifications': _rows(
             Notification.objects.filter(user=user).order_by('pk'),
@@ -226,10 +261,12 @@ def build_user_export(user) -> dict:
             EmailUnsubscribe.objects.filter(user=user).order_by('pk'), 'kind', 'created_at',
         ),
         'conversations': _conversations(user),
+        'blocked_users': _blocked_users(user),
         'deals': _deals(user),
         'reviews_written': reviews_written,
         'reviews_received': reviews_received,
         'reports_filed': _reports_filed(user),
+        **export_services_data(user),
         'payments': _rows(
             Payment.objects.filter(user=user).order_by('pk'),
             'order_id', 'amount', 'currency', 'description', 'purpose', 'status', 'created_at', 'updated_at',

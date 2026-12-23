@@ -11,17 +11,21 @@ from .models import Listing
 class ListingSerializer(serializers.ModelSerializer):
     vehicle_detail = VehicleSerializer(source='vehicle', read_only=True)
     is_express_active = serializers.SerializerMethodField()
+    # Only the source's name: its id and URL for the lot stay internal.
+    source_title = serializers.CharField(source='lot_source.title', default='', read_only=True)
+    source_disclaimer = serializers.CharField(source='lot_source.disclaimer', default='', read_only=True)
 
     class Meta:
         model = Listing
         fields = (
-            'id', 'vehicle', 'vehicle_detail', 'seller',
+            'id', 'vehicle', 'vehicle_detail',
             'price', 'currency', 'channel', 'status',
             'repair_description', 'calculation',
             'is_express_buyout', 'express_buyout_until', 'is_express_active',
+            'availability', 'is_demo', 'source_title', 'source_disclaimer', 'last_seen_at',
             'created_at', 'updated_at',
         )
-        read_only_fields = ('id', 'seller', 'created_at', 'updated_at')
+        read_only_fields = ('id', 'availability', 'is_demo', 'last_seen_at', 'created_at', 'updated_at')
 
     @extend_schema_field(serializers.BooleanField())
     def get_is_express_active(self, obj):
@@ -84,3 +88,11 @@ class ListingFilterSerializer(serializers.Serializer):
     fuel_type = serializers.ChoiceField(choices=Vehicle.FuelType.choices, required=False)
     # max_digits=12, decimal_places=2 - те же границы, что у Listing.price.
     max_price = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=0, required=False)
+    min_price = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=0, required=False)
+    make = serializers.CharField(max_length=50, required=False)
+    model = serializers.CharField(max_length=50, required=False)
+    year_min = serializers.IntegerField(min_value=1900, max_value=2100, required=False)
+    year_max = serializers.IntegerField(min_value=1900, max_value=2100, required=False)
+    source_auction = serializers.ChoiceField(choices=Vehicle.SourceAuction.choices, required=False)
+    damage = serializers.CharField(max_length=100, required=False)
+    search = serializers.CharField(max_length=100, required=False)

@@ -1,71 +1,50 @@
 """
 Management command: import_lot
 
-Ручной/скриптовой импорт лота аукциона в Vehicle + Listing.
+Ручной/скриптовой импорт лота в Vehicle + Listing.
 
 Примеры:
-  # Из JSON-строки (manual):
-  python manage.py import_lot --json '{"vin":"1HGBH41JXMN109186","make":"Honda",...}'
-
-  # Из файла:
+  python manage.py import_lot --seller-email broker@example.com --json '{"vin":"...","make":"Honda",...}'
   python manage.py import_lot --file /path/to/lot.json
 
-  # Через Apify (требует APIFY_TOKEN):
-  python manage.py import_lot --source apify --url https://www.copart.com/lot/12345678
-
-⚠ Автоматический импорт по расписанию — Celery (промт 10).
+Без --seller-email продавец берётся из LOTS_IMPORT_SELLER_EMAIL.
 """
 import json
 import sys
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
 
+from core.modules import module_enabled
+from integrations.base import MODE_OFF, resolve_mode
 from integrations.importer import import_lot
-from integrations.providers import ManualLotProvider, get_lot_provider
+from integrations.providers import ManualLotProvider
 
 User = get_user_model()
 
 
 class Command(BaseCommand):
-    help = 'Импортирует лот аукциона (Copart/IAAI) в Vehicle + Listing.'
+    help = 'Импортирует лот аукциона в Vehicle + Listing.'
 
     def add_arguments(self, parser):
-        parser.add_argument(
-            '--source', choices=['manual', 'apify'], default='manual',
-            help='Источник данных: manual (default) или apify',
-        )
         parser.add_argument('--json', dest='json_str', help='JSON-строка с данными лота')
         parser.add_argument('--file', dest='json_file', help='Путь к JSON-файлу с данными лота')
-        parser.add_argument('--url', help='URL лота (для --source apify)')
         parser.add_argument(
             '--seller-email', default=None,
-            help='Email продавца (должен существовать в БД). По умолчанию — первый superuser.',
+            help='Email продавца (должен существовать в БД). По умолчанию LOTS_IMPORT_SELLER_EMAIL.',
         )
 
     def handle(self, *args, **options):
-        from core.modules import module_enabled
         if not module_enabled('lots'):
             raise CommandError('Модуль лотів заморожено (LOTS_ENABLED=false). Імпорт вимкнено.')
+        if resolve_mode('lots', False, needs_credentials=False).mode == MODE_OFF:
+            raise CommandError('Імпорт лотів вимкнено (LOTS_MODE).')
         seller = self._resolve_seller(options['seller_email'])
-        source = options['source']
 
-        if source == 'manual':
-            raw = self._load_json(options)
-            provider = ManualLotProvider()
-            lot_data = provider.fetch_lot(raw)
-        else:
-            url = options.get('url')
-            if not url:
-                raise CommandError('--url обязателен для --source apify')
-            provider = get_lot_provider()
-            lot_data = provider.fetch_lot(url)
-
+        lot_data = ManualLotProvider().fetch_lot(self._load_json(options))
         if lot_data.get('error'):
-            raise CommandError(f'Ошибка провайдера: {lot_data["error"]}')
-
-        if lot_data.get('demo'):
-            self.stdout.write(self.style.WARNING('⚠ Демо-режим (провайдер без ключа).'))
+            raise CommandError(lot_data['error'])
 
         vehicle, listing, created = import_lot(lot_data, seller=seller)
 
@@ -102,13 +81,10 @@ class Command(BaseCommand):
         raise CommandError('Укажите --json, --file или передайте JSON через stdin')
 
     def _resolve_seller(self, email: str | None):
-        if email:
-            try:
-                return User.objects.get(email=email)
-            except User.DoesNotExist:
-                raise CommandError(f'Пользователь {email} не найден')
-        # fallback — первый суперюзер
-        seller = User.objects.filter(is_superuser=True).first()
-        if not seller:
-            raise CommandError('Не найден ни один superuser. Укажите --seller-email.')
-        return seller
+        email = email or settings.LOTS_IMPORT_SELLER_EMAIL
+        if not email:
+            raise CommandError('Вкажіть --seller-email або LOTS_IMPORT_SELLER_EMAIL у .env.')
+        try:
+            return User.objects.get(email=email)
+        except User.DoesNotExist:
+            raise CommandError(f'Пользователь {email} не найден')

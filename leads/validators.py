@@ -7,6 +7,10 @@ from django.core.exceptions import ValidationError
 from core.attribution import URL_MAX_LEN, UTM_KEYS, UTM_MAX_LEN, clean_attribution  # noqa: F401
 
 _PHONE_JUNK = re.compile(r'[\s()\-]')
+# Shared with the contact form (feedback): text typed by a guest.
+CONTROL_CHARS = re.compile(r'[\x00-\x1f\x7f]')
+CONTROL_CHARS_MULTILINE = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]')  # tab, LF, CR allowed
+CONTROL_CHARS_MESSAGE = 'Недопустимі керуючі символи.'
 
 
 def normalize_ua_phone(value) -> str:

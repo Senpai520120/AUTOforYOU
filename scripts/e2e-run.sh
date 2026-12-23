@@ -143,7 +143,7 @@ main() {
 
     log "FLUSHALL и e2e_seed"
     "${STACK[@]}" exec -T redis redis-cli FLUSHALL > /dev/null || { log "FLUSHALL не выполнен"; exit 1; }
-    "${STACK[@]}" exec -T backend python manage.py e2e_seed > /dev/null || { log "e2e_seed не выполнен"; exit 1; }
+    "${STACK[@]}" exec -T backend python manage.py e2e_seed > /dev/null || { log "e2e_seed не выполнен (код $?)"; "${STACK[@]}" ps -a; exit 1; }
 
     # Как читает Compose: без \r (CRLF) и без обрамляющих кавычек.
     E2E_PASSWORD=$(grep -E '^E2E_PASSWORD=' "$ENV_FILE" | tail -1 | cut -d= -f2- | tr -d '\r' | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\\(.*\\)'\$/\\1/")

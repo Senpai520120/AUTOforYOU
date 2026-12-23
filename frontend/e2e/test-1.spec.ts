@@ -35,12 +35,13 @@ test.describe('Шапка сайту', () => {
 
     // 2.8: каталог лотів заморожено (LOTS_ENABLED=false), посилання в шапці немає.
     await expect(nav.getByRole('link', { name: 'Пригін/аукціон' })).toHaveCount(0);
-    await expect(nav.getByRole('link', { name: 'Каталог Україна' })).toHaveAttribute('href', '/ua');
-    // One calculator action per view: on the home page it is the hero button, the header has none.
-    await expect(nav.locator('a[href="/calculator"]')).toHaveCount(0);
-    await page.goto('/ua');
-    await expect(nav.locator('a[href="/calculator"]')).toHaveCount(1);
-    await expect(nav.getByRole('link', { name: 'Порахувати' })).toHaveAttribute('href', '/calculator');
+    await expect(nav.locator('a[href="/ua"]')).toHaveCount(1);
+    // 13.12: the calculator is a permanent section of the header, one link on every page.
+    for (const path of ['/', '/ua']) {
+      await page.goto(path);
+      await expect(nav.locator('a[href="/calculator"]')).toHaveCount(1);
+      await expect(nav.getByRole('link', { name: 'Калькулятор', exact: true })).toHaveAttribute('href', '/calculator');
+    }
   });
 
   test('гостю показані вхід і реєстрація', async ({ page }) => {
@@ -57,7 +58,7 @@ test.describe('Шапка сайту', () => {
   });
 
   test('перехід у каталог України через шапку', async ({ page }) => {
-    await page.getByRole('banner').getByRole('link', { name: 'Каталог Україна' }).click();
+    await page.getByRole('banner').locator('a[href="/ua"]').click();
     await expect(page).toHaveURL(/\/ua$/);
     await expect(page.getByRole('heading', { name: 'Каталог Україна' })).toBeVisible();
   });

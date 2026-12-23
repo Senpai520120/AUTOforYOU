@@ -1,5 +1,6 @@
 """seed_demo_listings: защита флагом, идемпотентность, --clear только для [DEMO]."""
 import tempfile
+from datetime import timedelta
 from io import StringIO
 from pathlib import Path
 from unittest import mock
@@ -7,6 +8,7 @@ from unittest import mock
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase
+from django.utils import timezone
 
 from tests.factories import make_local_listing, make_region_city, make_user
 from tests.test_uploads import image_bytes, use_temp_media
@@ -43,8 +45,8 @@ class DemoSeedTests(TestCase):
         self.assertEqual(LocalListing.objects.count(), 0)
 
     def test_creates_listings_with_photos(self):
-        self.assertEqual(self.run_cmd().strip(), f'создано: {len(DEMO_CARS)}, было: 0, фото: 2')
-        listing = LocalListing.objects.get(make='Toyota')
+        self.assertEqual(self.run_cmd().strip(), f'создано: {len(DEMO_CARS)}, было: 0, фото: 4')
+        listing = LocalListing.objects.get(make='Toyota', year=2019)
         self.assertTrue(listing.description.startswith(DEMO_PREFIX))
         self.assertIn('commons.wikimedia.org', listing.description)
         self.assertEqual(listing.status, LocalListing.Status.ACTIVE)
@@ -61,12 +63,28 @@ class DemoSeedTests(TestCase):
         out = self.run_cmd()
         self.assertEqual(out.strip(), f'создано: 0, было: {len(DEMO_CARS)}, фото: 0')
         self.assertEqual(LocalListing.objects.count(), len(DEMO_CARS))
-        self.assertEqual(LocalListingImage.objects.count(), 2)
+        self.assertEqual(LocalListingImage.objects.count(), 4)
+
+    def test_repeat_revives_only_expired_demo(self):
+        other = make_local_listing(make_user(email='real@example.com'), status=LocalListing.Status.EXPIRED)
+        self.run_cmd()
+        demo = LocalListing.objects.filter(owner__email=DEMO_EMAIL)
+        expired, sold = demo.order_by('pk')[:2]
+        past = timezone.now() - timedelta(days=1)
+        demo.filter(pk=expired.pk).update(status=LocalListing.Status.EXPIRED, expires_at=past)
+        demo.filter(pk=sold.pk).update(status=LocalListing.Status.SOLD)
+        self.run_cmd()
+        for listing in (expired, sold, other):
+            listing.refresh_from_db()
+        self.assertEqual(expired.status, LocalListing.Status.ACTIVE)
+        self.assertGreater(expired.expires_at, timezone.now())
+        self.assertEqual(sold.status, LocalListing.Status.SOLD)
+        self.assertEqual(other.status, LocalListing.Status.EXPIRED)
 
     def test_clear_removes_only_demo(self):
         other = make_local_listing(make_user(email='real@example.com'), description='Звичайне оголошення')
         self.run_cmd()
-        self.assertEqual(len(list(Path(self.media).rglob('*.jpg'))), 4)
+        self.assertEqual(len(list(Path(self.media).rglob('*.jpg'))), 8)
         with self.captureOnCommitCallbacks(execute=True):
             self.assertEqual(self.run_cmd('--clear').strip(), f'удалено: {len(DEMO_CARS)}')
         self.assertEqual(list(LocalListing.objects.values_list('pk', flat=True)), [other.pk])

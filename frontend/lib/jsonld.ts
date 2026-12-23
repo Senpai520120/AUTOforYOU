@@ -1,4 +1,5 @@
 // Структуровані дані schema.org (задача 9.54): прив'язка чистого ядра (jsonld-core.ts) до налаштувань сайту.
+import type { ProDetail } from '@/lib/services';
 import type { LandingDetail, Listing, LocalListing, SiteSettings } from '@/lib/types';
 import { SITE_NAME, SITE_URL } from '@/lib/site';
 import { listingSlug } from '@/lib/utils';
@@ -68,6 +69,8 @@ export function localListingLd(l: LocalListing): JsonLd | null {
  * to an anonymous visitor only there (vehicles/views.py). Lot number and photos are never emitted.
  */
 export function lotListingLd(l: Listing): JsonLd | null {
+  // A demo or unavailable lot is not an offer: no structured data for it.
+  if (l.is_demo || l.availability !== 'active') return null;
   const v = l.vehicle_detail;
   return buildVehicleOfferLd({
     url: `${SITE_URL}/listings/${listingSlug(l)}`,
@@ -84,7 +87,26 @@ export function lotListingLd(l: Listing): JsonLd | null {
   });
 }
 
-/** Car for a model landing: no Offer and no price (estimate on demo rates, see task 12.2). */
+/**
+ * A company (СТО) is a LocalBusiness with its name; a private master or ФОП is a person, so only services in a city:
+ * no name, address or phone of a person in structured data (task 12 rule).
+ */
+export function proLd(p: ProDetail): JsonLd {
+  const url = `${SITE_URL}/services/pro/${p.id}`;
+  const areaServed = p.city_name || undefined;
+  const serviceType = p.services.map((s) => s.category_name);
+  if (p.kind !== 'sto') return { '@context': 'https://schema.org', '@type': 'Service', url, serviceType, areaServed };
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'LocalBusiness',
+    url,
+    name: p.display_name,
+    address: { '@type': 'PostalAddress', addressLocality: areaServed, streetAddress: p.address || undefined, addressCountry: 'UA' },
+    knowsAbout: serviceType,
+  };
+}
+
+/** Car for a model landing; the estimate is marked up only once the rates are no longer demo. */
 export const landingCarLd = (p: LandingDetail): JsonLd =>
   buildCarLd({
     url: `${SITE_URL}/prigon/${p.slug}`,
@@ -94,4 +116,5 @@ export const landingCarLd = (p: LandingDetail): JsonLd =>
     yearTo: p.year_to,
     engineCc: p.engine_cc,
     fuelType: p.fuel_type,
+    estimateUsd: p.calculation.is_demo ? undefined : p.calculation.total_usd_full,
   });

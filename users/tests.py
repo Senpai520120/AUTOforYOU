@@ -14,8 +14,10 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from tests.base import CleanCacheTestCase
 from tests.factories import (
+    REQUIRED_SPECS,
     TEST_PASSWORD,
     auth_client,
+    catalog_ids,
     make_admin_role,
     make_broker,
     make_dealer,
@@ -755,6 +757,7 @@ class TestModerationRequiresPermission(TestCase):
 
     def test_admin_action_with_permission_approves(self):
         self.client.force_login(make_moderator())
+        self.client.get(f'/admin/local_listings/locallisting/{self.listing.pk}/change/')  # only a seen ad is approved
         resp = self.client.post('/admin/local_listings/locallisting/', {
             'action': 'approve_listings', '_selected_action': [self.listing.pk],
         })
@@ -829,7 +832,7 @@ class TestSellerTypeDealer(TestCase):
     def _payload(self):
         region, city = make_region_city()
         return dict(
-            make='Toyota', model='Camry', year=2020, mileage_km=50000,
+            **REQUIRED_SPECS, **catalog_ids(), year=2020, mileage_km=50000,
             fuel_type='petrol', transmission='auto', body_type='sedan',
             price='500000', currency='UAH', price_type='fixed',
             region=region.pk, city=city.pk, agreed_to_rules=True, legal_confirmed=True, seller_type='dealer',
@@ -961,12 +964,14 @@ class TestRoleAdminHardening(TestCase):
         thief = make_user()
         listing = make_local_listing(owner, status='pending')
         self.client.force_login(make_moderator())
-        resp = self.client.post(f'/admin/local_listings/locallisting/{listing.pk}/change/', {
+        url = f'/admin/local_listings/locallisting/{listing.pk}/change/'
+        seen_state = self.client.get(url).context['adminform'].form['seen_state'].value()
+        resp = self.client.post(url, {
             'owner': thief.pk, 'status': 'active', 'make': 'Toyota', 'model': 'Camry',
             'year': 2020, 'mileage_km': 1, 'fuel_type': 'petrol', 'transmission': 'auto',
             'body_type': 'sedan', 'condition': listing.condition, 'price': '1', 'currency': 'UAH', 'price_type': 'fixed',
             'region': listing.region_id, 'city': listing.city_id,
-            'images-TOTAL_FORMS': 0, 'images-INITIAL_FORMS': 0,
+            'images-TOTAL_FORMS': 0, 'images-INITIAL_FORMS': 0, 'seen_state': seen_state,
         })
         # форма сохранилась (302), но owner/status из POST проигнорированы
         self.assertEqual(resp.status_code, status.HTTP_302_FOUND)

@@ -38,7 +38,14 @@ async def cmd_start(message: Message) -> None:
 
 @router.message(Command('help'))
 async def cmd_help(message: Message) -> None:
-    await message.answer(await aget_text('help'), parse_mode='HTML')
+    from asgiref.sync import sync_to_async
+
+    from telegram_bot.ad_dialog import section_open_for
+
+    text = await aget_text('help')
+    if message.chat.type == 'private' and await sync_to_async(section_open_for)(message.from_user.id):
+        text += '\n' + await aget_text('help_ads')
+    await message.answer(text, parse_mode='HTML')
 
 
 # ─── /unlink ─────────────────────────────────────────────────────────────────
@@ -75,7 +82,7 @@ async def cmd_latest(message: Message) -> None:
         from listings.models import Listing
         qs = (
             Listing.objects
-            .filter(status__in=['in_stock', 'in_transit'], channel='retail')
+            .filter(status__in=['in_stock', 'in_transit'], channel='retail', availability='active', is_hidden=False)
             .select_related('vehicle')
             .prefetch_related('vehicle__images')
             .order_by('-created_at')[:5]
@@ -175,12 +182,12 @@ async def _handle_link_token(message: Message, token_str: str) -> None:
     }.get(result, 'link_invalid')
     await message.answer(await aget_text(key), parse_mode='HTML')
     if result in ('ok', 'already'):
-        await _ask_contact(message)
+        await ask_contact(message)
 
 
 # ─── Подтверждение телефона контактом (4.10) ─────────────────────────────────
 
-async def _ask_contact(message: Message) -> None:
+async def ask_contact(message: Message) -> None:
     kb = ReplyKeyboardMarkup(
         keyboard=[[KeyboardButton(text=await aget_text('btn_share_contact'), request_contact=True)]],
         resize_keyboard=True, one_time_keyboard=True,

@@ -15,6 +15,7 @@ import { getAttribution } from '@/lib/attribution';
 import { isCaptchaFailed, useAuthConfig, useCaptchaState } from '@/lib/captcha';
 import type { CalcResult, LeadContactMethod, LeadCreate, LeadNeededWhen, LeadSource, SiteSettings } from '@/lib/types';
 import Captcha from '@/components/ui/Captcha';
+import FieldError from '@/components/ui/FieldError';
 import FallbackContact, { ContactList } from '@/components/ui/FallbackContact';
 import LeadSuccess from './LeadSuccess';
 import { CircleAlert, ChevronDown, Send, TriangleAlert } from 'lucide-react';
@@ -29,6 +30,8 @@ interface Props {
   source: LeadSource;
   calculation?: Pick<CalcResult, 'calculation_id' | 'calculation_token'>;
   listingId?: number;
+  /** Private ad (4.12); `listingId` is only for lots. */
+  localListingId?: number;
   landingSlug?: string;
   vehicleLabel?: string;
   /** Бюджет, що підставляється у поле (лендінг моделі); клієнт може змінити. */
@@ -70,16 +73,6 @@ function newIdempotencyKey(): string {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
-function FieldError({ id, text }: { id: string; text?: string }) {
-  if (!text) return null;
-  return (
-    <p id={id} role="alert" className="mt-1.5 flex items-start gap-1.5 text-sm text-destructive">
-      <CircleAlert className="mt-0.5 size-4 shrink-0" strokeWidth={ICON_STROKE} aria-hidden="true" />
-      <span>{text}</span>
-    </p>
-  );
-}
-
 /** Помилки 400 за полями; решта ключів (calculation_id, source…) — у загальні. */
 function parseFieldErrors(data: unknown): { fields: Errors; general: string[] } {
   const fields: Errors = {};
@@ -96,10 +89,10 @@ function parseFieldErrors(data: unknown): { fields: Errors; general: string[] } 
 }
 
 export default function LeadForm({
-  source, calculation, listingId, landingSlug, vehicleLabel, defaultBudgetUsd, onNew, newLabel,
+  source, calculation, listingId, localListingId, landingSlug, vehicleLabel, defaultBudgetUsd, onNew, newLabel,
 }: Props) {
   const { user } = useAuth();
-  const { config } = useAuthConfig();
+  const { config, error: configError, retry: retryConfig } = useAuthConfig();
   const captcha = useCaptchaState();
   const touched = useRef({ name: false, phone: false });
 
@@ -126,6 +119,8 @@ export default function LeadForm({
   const [city, setCity] = useState('');
   const [consent, setConsent] = useState(false);
   const [partnerConsent, setPartnerConsent] = useState(false);
+  const [marketingText, setMarketingText] = useState('');
+  const [marketingConsent, setMarketingConsent] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
@@ -165,6 +160,7 @@ export default function LeadForm({
   const retry = async () => {
     setServerDown(false);
     setGeneral('');
+    if (configError) retryConfig();
     await loadSettings(true);
   };
 
@@ -174,6 +170,12 @@ export default function LeadForm({
     if (!touched.current.name) setName([user.first_name, user.last_name].filter(Boolean).join(' '));
     if (!touched.current.phone) setPhone(user.phone ?? '');
   }, [user]);
+
+  useEffect(() => {
+    leadsApi.emailOptions()
+      .then((o) => { if (aliveRef.current) setMarketingText(o.marketing_consent_text); })
+      .catch(() => { /* без тексту прапорця розсилки немає */ });
+  }, []);
 
   // Фокус і прокрутка до першого поля з помилкою (порядок у DOM) після того, як помилки відрисовані.
   useEffect(() => {
@@ -192,6 +194,7 @@ export default function LeadForm({
   const blockedReason = submitting ? ''
     : !partnerReady ? 'Надсилання поки недоступне: немає даних партнера. Скористайтеся контактами вище.'
     : !partnerConsent ? 'Щоб надіслати, погодьтеся на передачу контактів партнеру.'
+    : configError ? 'Не вдалося завантажити перевірку безпеки. Спробуйте ще раз або скористайтеся контактами вище.'
     : !captcha.ready ? 'Триває перевірка безпеки, зачекайте кілька секунд.'
     : '';
   const showErrors = (fields: Errors) => {
@@ -228,6 +231,7 @@ export default function LeadForm({
       partner_consent: partnerConsent,
       page_url: window.location.pathname,
       ...(email.trim() ? { email: email.trim() } : {}),
+      ...(marketingText && marketingConsent && email.trim() ? { marketing_consent: true } : {}),
       ...(handle.trim() ? { contact_handle: handle.trim() } : {}),
       ...(comment.trim() ? { comment: comment.trim() } : {}),
       ...(budget.trim() ? { budget_usd: budget.trim() } : {}),
@@ -237,6 +241,7 @@ export default function LeadForm({
         ? { calculation_id: calculation.calculation_id, calculation_token: calculation.calculation_token }
         : {}),
       ...(listingId != null ? { listing_id: listingId } : {}),
+      ...(localListingId != null ? { local_listing_id: localListingId } : {}),
       ...(landingSlug ? { landing_slug: landingSlug } : {}),
       ...(vehicleLabel ? { vehicle_label: vehicleLabel } : {}),
       ...attribution,
@@ -348,9 +353,16 @@ export default function LeadForm({
               aria-describedby={errors.email ? 'lead-email-hint lead-email-err' : 'lead-email-hint'}
               onChange={(e) => setEmail(e.target.value)} />
             <p id="lead-email-hint" className="text-sm text-muted-foreground mt-1">
-              На нього надійде копія розрахунку та статуси заявки.
+              На нього надійде лист із кодом заявки та посиланням на розрахунок.
             </p>
             <FieldError id="lead-email-err" text={errors.email} />
+            {marketingText && (
+              <label htmlFor="lead-marketing" className="mt-2 flex items-start gap-2.5 text-sm text-foreground">
+                <input id="lead-marketing" type="checkbox" className="mt-0.5 size-5 shrink-0 accent-primary"
+                  checked={marketingConsent} onChange={(e) => setMarketingConsent(e.target.checked)} />
+                <span>{marketingText} (необов&apos;язково, потрібен email)</span>
+              </label>
+            )}
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
@@ -409,7 +421,7 @@ export default function LeadForm({
             onChange={(e) => setPartnerConsent(e.target.checked)} />
           <span data-testid="partner-consent-text">{consentText || 'Згода на передачу контактів партнеру'}</span>
         </label>
-        {(consentText === '' || serverDown) && (
+        {(consentText === '' || serverDown || configError) && (
           <div role="alert" data-testid="lead-unavailable"
             className="mt-2 rounded-lg border border-warning bg-warning/15 p-3 text-sm text-foreground">
             <p className="flex items-center gap-2 font-medium">

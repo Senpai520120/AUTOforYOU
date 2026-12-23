@@ -7,6 +7,7 @@ from django.db.models import (
     FloatField,
     IntegerField,
     OuterRef,
+    Prefetch,
     Q,
     Subquery,
     Value,
@@ -15,10 +16,11 @@ from django.db.models.functions import Coalesce
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django.utils.cache import patch_cache_control
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import generics, permissions, serializers, status
-from rest_framework.exceptions import NotAuthenticated, NotFound, PermissionDenied, Throttled
+from rest_framework.exceptions import NotAuthenticated, NotFound, PermissionDenied
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
@@ -26,26 +28,24 @@ from rest_framework.throttling import ScopedRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
 
 from core.c2c import payments_enabled
-from core.throttles import InternalSsrAnonRateThrottle, InternalSsrUserRateThrottle
-from core.uploads import (
-    ImageUploadError,
-    allowed_formats,
-    make_thumbnail,
-    max_bytes_from_setting,
-    sanitize_image,
-)
+from core.modules import module_enabled
+from core.throttles import FailOpenScopedRateThrottle, InternalSsrAnonRateThrottle, InternalSsrUserRateThrottle
+from core.uploads import ImageUploadError, allowed_formats, max_bytes_from_setting
 from integrations.captcha import DisabledVerifier, get_captcha_verifier, require_captcha
 from integrations.services import decode_vin
 from integrations.validators import normalize_vin
 from metrics.models import MetricKey
 from metrics.services import record_metric
+from pricing.listing_estimate import listing_import_estimate
 from users.display import public_display_name
-from users.permissions import IsEmailVerified
+from vehicles.catalog import resolve_make, resolve_model
+from vehicles.models import VehicleMake, VehicleModel
 
 from .filters import LocalListingFilter, price_rates_date
 from .models import City, LocalListing, LocalListingImage, PromotionTariff, Region, SoldWhereOption
-from .permissions import POSTING_CLOSED_DETAIL, CanPostLocalListing, PhoneVerifiedForPosting, posting_allowed
+from .permissions import POSTING_CLOSED_DETAIL, CanPostLocalListing, posting_allowed
 from .phone import effective_contact_phone
+from .places import search_cities
 from .serializers import (
     CATALOG_ORDERINGS,
     CitySearchSerializer,
@@ -56,26 +56,43 @@ from .serializers import (
     LocalListingListSerializer,
     LocalListingOwnerSerializer,
     LocalListingUpdateSerializer,
+    PhotoOrderSerializer,
     PromotionTariffSerializer,
     RegionSerializer,
     SoldWhereOptionSerializer,
+    VehicleMakeSerializer,
+    VehicleModelSerializer,
 )
 from .services import (
-    BLOCKED_BY_MODERATOR_TEXT,
     ListingActionError,
     min_photos,
+    public_prices,
     record_contact_view,
     renew_listing_free,
     send_back_to_moderation,
     soft_delete_listing,
 )
+from .stats import is_countable_view, record_listing_event
+from .submission import (
+    SUBMIT_PERMISSIONS,
+    SUBMIT_THROTTLES,
+    add_photos,
+    arrange_photos,
+    check_not_blocked,
+    check_photo_limit,
+    listing_for_photos,
+    prepare_photo,
+    reorder_photos,
+    rotate_photo,
+    save_submission,
+)
 from .throttles import (
     ContactDailyThrottle,
     GuestAnonThrottle,
     GuestContactThrottle,
-    ListingCreateDailyThrottle,
-    ListingCreateThrottle,
+    enforce_throttles,
     ip_hash,
+    throttled_error,
 )
 
 
@@ -130,7 +147,7 @@ def _base_queryset(include_deleted=False):
     return (
         qs
         .select_related('owner', 'region', 'city')
-        .prefetch_related('images')
+        .prefetch_related('images', Prefetch('price_history', queryset=public_prices(), to_attr='public_prices'))
         .annotate(**_seller_stats_annotations())
     )
 
@@ -147,7 +164,10 @@ class IsOwnerOrAdmin(permissions.BasePermission):
         tags=['local'],
         summary='Каталог Україна — список активних оголошень',
         parameters=[
-            OpenApiParameter('make', OpenApiTypes.STR),
+            OpenApiParameter('make_id', OpenApiTypes.STR,
+                             description='Марки з довідника (/local/makes/): номер або кілька через кому'),
+            OpenApiParameter('model_id', OpenApiTypes.INT, description='Модель з довідника'),
+            OpenApiParameter('make', OpenApiTypes.STR, description='Марка текстом або синонімом (старі посилання)'),
             OpenApiParameter('model', OpenApiTypes.STR),
             OpenApiParameter('year_min', OpenApiTypes.INT),
             OpenApiParameter('year_max', OpenApiTypes.INT),
@@ -164,9 +184,21 @@ class IsOwnerOrAdmin(permissions.BasePermission):
             OpenApiParameter('region', OpenApiTypes.INT),
             OpenApiParameter('city', OpenApiTypes.INT),
             OpenApiParameter('mileage_max', OpenApiTypes.INT),
+            OpenApiParameter('engine_cc_min', OpenApiTypes.INT, description="Об'єм двигуна від, куб.см"),
+            OpenApiParameter('engine_cc_max', OpenApiTypes.INT, description="Об'єм двигуна до, куб.см"),
+            OpenApiParameter('with_photos', OpenApiTypes.STR, enum=['true']),
+            OpenApiParameter('seller_type', OpenApiTypes.STR, enum=LocalListing.SellerType.values),
+            OpenApiParameter('drive_type', OpenApiTypes.STR, enum=LocalListing.DriveType.values),
+            OpenApiParameter('color', OpenApiTypes.STR, enum=LocalListing.Color.values),
+            OpenApiParameter('customs_cleared', OpenApiTypes.STR, enum=['true', 'false']),
+            OpenApiParameter('accident', OpenApiTypes.STR, enum=['true', 'false']),
+            OpenApiParameter('imported_from_usa', OpenApiTypes.STR, enum=['true', 'false']),
             OpenApiParameter('search', OpenApiTypes.STR),
+            OpenApiParameter('ids', OpenApiTypes.STR,
+                             description='Лише ці оголошення: номери через кому, враховуються перші 12'),
             OpenApiParameter('ordering', OpenApiTypes.STR, enum=list(CATALOG_ORDERINGS),
-                             description='-created_at (за замовчуванням) | created_at | price | -price'),
+                             description='-created_at (за замовчуванням) | created_at | price | -price | year | -year '
+                                         '| mileage_km | -mileage_km'),
         ],
     ),
     post=extend_schema(
@@ -179,18 +211,14 @@ class LocalListingListCreateView(generics.ListCreateAPIView):
     # права по методу в get_permissions: GET - AllowAny, POST - IsAuthenticated
     filter_backends = [LocalListingFilter]
     # 8.5: общие anon/user + лимит подачи (час и сутки), действует только на POST
-    throttle_classes = [
-        InternalSsrAnonRateThrottle, InternalSsrUserRateThrottle, ListingCreateThrottle, ListingCreateDailyThrottle,
-    ]
+    throttle_classes = [InternalSsrAnonRateThrottle, InternalSsrUserRateThrottle, *SUBMIT_THROTTLES]
 
     def check_throttles(self, request):
-        for throttle in self.get_throttles():
-            if not throttle.allow_request(request, self):
-                raise _throttled(throttle)
+        enforce_throttles(self.get_throttles(), request, self)
 
     def get_permissions(self):
         if self.request.method == 'POST':
-            return [permissions.IsAuthenticated(), CanPostLocalListing(), IsEmailVerified(), PhoneVerifiedForPosting()]
+            return [permissions.IsAuthenticated(), *(permission() for permission in SUBMIT_PERMISSIONS)]
         return [permissions.AllowAny()]
 
     def get_serializer_class(self):
@@ -200,9 +228,15 @@ class LocalListingListCreateView(generics.ListCreateAPIView):
 
     def get_queryset(self):
         # 05-Q13: срок мог выйти до ночного expire_listings; без срока (staff-вставка) остаётся в каталоге
-        return _base_queryset().filter(status=LocalListing.Status.ACTIVE).filter(
+        return LocalListing.objects.filter(status=LocalListing.Status.ACTIVE).filter(
             Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now()),
         )
+
+    def paginate_queryset(self, queryset):
+        # Ids of the page first: joins and seller subqueries would otherwise run for every matching listing.
+        page = super().paginate_queryset(queryset.values_list('pk', flat=True))
+        listings = _base_queryset().in_bulk(page)
+        return [listings[pk] for pk in page if pk in listings]
 
     def get_paginated_response(self, data):
         response = super().get_paginated_response(data)
@@ -212,8 +246,7 @@ class LocalListingListCreateView(generics.ListCreateAPIView):
         return response
 
     def perform_create(self, serializer):
-        serializer.save()
-        record_metric(MetricKey.LISTING_SUBMITTED)
+        save_submission(serializer)
 
 
 @extend_schema_view(
@@ -267,26 +300,41 @@ class LocalListingDetailView(generics.RetrieveUpdateDestroyAPIView):
                     message='Тільки власник може редагувати оголошення.',
                     code=403,
                 )
-            if obj.status == LocalListing.Status.BLOCKED and not is_moderator:
-                # G1.3: заблокированное модератором владелец не правит и не удаляет
-                self.permission_denied(request, message=BLOCKED_BY_MODERATOR_TEXT, code=403)
+            check_not_blocked(obj, request.user)
 
     def perform_destroy(self, instance):
         # 05-S5: DELETE - мягкое удаление; сделки, отзывы, жалобы, диалоги и платежи остаются
         soft_delete_listing(instance)
 
 
+# 9.12: statuses shown in the cabinet under «Архів»; the rest is the current list.
+ARCHIVE_STATUSES = (LocalListing.Status.SOLD, LocalListing.Status.EXPIRED, LocalListing.Status.DELETED)
+
+
 @extend_schema(
     tags=['local'],
     summary='Мої оголошення (усі статуси)',
-    description='Повертає всі оголошення поточного авторизованого користувача, включаючи pending та rejected.',
+    description='Повертає всі оголошення поточного авторизованого користувача, включаючи pending та rejected. '
+                'Видалені показуються лише в розділі archive.',
+    parameters=[OpenApiParameter('section', OpenApiTypes.STR, enum=['current', 'archive'],
+                                 description='current - без проданих і завершених; archive - продані, '
+                                             'завершені та видалені')],
 )
 class MyListingsView(generics.ListAPIView):
     serializer_class = LocalListingOwnerSerializer
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        return _base_queryset().filter(owner=self.request.user).order_by('-created_at')  # deleted не показываются
+        section = self.request.query_params.get('section')
+        if section not in (None, 'current', 'archive'):
+            raise serializers.ValidationError({'section': 'Можливі значення: current, archive.'})
+        # deleted не показываются нигде, кроме архива владельца
+        queryset = _base_queryset(include_deleted=section == 'archive').filter(owner=self.request.user)
+        if section == 'archive':
+            queryset = queryset.filter(status__in=ARCHIVE_STATUSES)
+        elif section == 'current':
+            queryset = queryset.exclude(status__in=ARCHIVE_STATUSES)
+        return queryset.order_by('-created_at', '-pk')
 
 
 @extend_schema(
@@ -312,6 +360,8 @@ class LocalConfigSerializer(serializers.Serializer):
     allowed_types = serializers.ListField(child=serializers.CharField())
     max_active_listings = serializers.IntegerField()
     posting_open = serializers.BooleanField()
+    mileage_max = serializers.IntegerField()
+    sale_notice = serializers.CharField(allow_blank=True)
 
 
 @extend_schema(
@@ -332,6 +382,8 @@ class LocalConfigView(APIView):
             'allowed_types': [f'image/{fmt.lower()}' for fmt in allowed_formats()],
             'max_active_listings': int(settings.LOCAL_LISTING_MAX_ACTIVE or 0),
             'min_photos': min_photos(),  # 8.4
+            'mileage_max': int(settings.LOCAL_LISTING_MILEAGE_MAX),  # 8.3
+            'sale_notice': settings.LOCAL_LISTING_SALE_NOTICE,  # 10.35
             'description_max': int(settings.LOCAL_LISTING_DESCRIPTION_MAX),  # 8.5
             'posting_open': posting_allowed(request.user),
             # 8.2: лимиты поиска населённого пункта - фронт их не хардкодит.
@@ -344,7 +396,8 @@ class LocalConfigView(APIView):
     get=extend_schema(
         tags=['local'],
         summary='VIN-автозаповнення (NHTSA vPIC)',
-        description='Безкоштовно, без ключа. Повертає make/model/year/engine_cc/fuel_type з кешу або NHTSA.',
+        description='Безкоштовно, без ключа. Повертає make/model/year/engine_cc/fuel_type з кешу або NHTSA; '
+                    'make_id/model_id - якщо марку й модель знайдено в довіднику.',
     ),
 )
 class VinPrefillView(APIView):
@@ -360,7 +413,38 @@ class VinPrefillView(APIView):
                 raise NotAuthenticated()
             raise PermissionDenied(POSTING_CLOSED_DETAIL)
         payload, http_status = decode_vin(normalize_vin(vin))
+        make = resolve_make(payload.get('make'))
+        model = resolve_model(make, payload.get('model'))
+        # a copy: the decoder may hand out its cached dict
+        payload = {**payload, 'make_id': make and make.pk, 'model_id': model and model.pk}
         return Response(payload, status=http_status)
+
+
+class CatalogListView(generics.ListAPIView):
+    """Public catalogue lists: no personal data, cacheable for a short time."""
+    permission_classes = [permissions.AllowAny]
+    pagination_class = None
+
+    def finalize_response(self, request, response, *args, **kwargs):
+        response = super().finalize_response(request, response, *args, **kwargs)
+        if response.status_code == status.HTTP_200_OK:
+            patch_cache_control(response, public=True, max_age=settings.LOCAL_MAKES_CACHE_SECONDS)
+        return response
+
+
+@extend_schema(tags=['local'], summary='Марки з довідника')
+class MakeListView(CatalogListView):
+    serializer_class = VehicleMakeSerializer
+    queryset = VehicleMake.objects.filter(is_active=True).prefetch_related('aliases')
+
+
+@extend_schema(tags=['local'], summary='Моделі марки')
+class ModelListView(CatalogListView):
+    serializer_class = VehicleModelSerializer
+
+    def get_queryset(self):
+        make = get_object_or_404(VehicleMake, pk=self.kwargs['make_id'], is_active=True)
+        return VehicleModel.objects.filter(make=make, is_active=True).prefetch_related('aliases')
 
 
 @extend_schema(tags=['local'], summary='Список областей України')
@@ -369,30 +453,6 @@ class RegionListView(generics.ListAPIView):
     serializer_class = RegionSerializer
     permission_classes = [permissions.AllowAny]
     pagination_class = None
-
-
-def search_cities(q: str, region_id=None, limit=None):
-    """Поиск пункта (8.2): сначала начало слова, затем вхождение; внутри - крупные выше, потом по имени.
-
-    Короче CITY_SEARCH_MIN_CHARS - пусто. Только is_active. Не больше CITY_SEARCH_LIMIT.
-    """
-    from django.db.models import Case, When
-
-    from .places import normalize_place_name
-
-    term = normalize_place_name(q)
-    if len(term) < int(settings.CITY_SEARCH_MIN_CHARS):
-        return City.objects.none()
-    cap = int(settings.CITY_SEARCH_LIMIT)
-    limit = cap if limit is None else max(1, min(int(limit), cap))
-    qs = City.objects.filter(is_active=True, search_name__contains=term).select_related('region')
-    if region_id is not None:
-        qs = qs.filter(region_id=region_id)
-    word_start = Q(search_name__startswith=term) | Q(search_name__contains=f' {term}') | Q(
-        search_name__contains=f'-{term}')
-    return qs.annotate(
-        _rank=Case(When(word_start, then=Value(0)), default=Value(1), output_field=IntegerField()),
-    ).order_by('_rank', '-is_major', 'name', 'pk')[:limit]
 
 
 def _int_param(request, name):
@@ -446,41 +506,12 @@ class CityListView(generics.ListAPIView):
 
 # ─── Фото оголошень ───────────────────────────────────────────────────────────
 
-def _get_owned_listing(pk, user, *, lock=False):
-    """Listing the user may manage, or an error response. ``lock=True`` (inside a transaction) serializes photo writes."""
-    is_moderator = user.has_perm('local_listings.moderate_locallisting')
-    queryset = LocalListing.objects.all() if is_moderator else LocalListing.objects.exclude(
-        status=LocalListing.Status.DELETED)
-    if lock:
-        queryset = queryset.select_for_update()
-    if not is_moderator:
-        queryset = queryset.filter(owner=user)  # someone else's ad looks like a missing one: 404, not 403
-    listing = get_object_or_404(queryset, pk=pk)
-    if listing.status == LocalListing.Status.BLOCKED and not is_moderator:
-        return None, Response({'detail': BLOCKED_BY_MODERATOR_TEXT}, status=status.HTTP_403_FORBIDDEN)
-    if listing.status == LocalListing.Status.SOLD and not is_moderator:
-        # публичная страница «Продано»: фото не меняются (иначе подмена после одобрения)
-        return None, Response({'detail': 'Фото проданого оголошення не змінюються.'}, status=status.HTTP_400_BAD_REQUEST)
-    return listing, None
-
-
 @extend_schema(
     tags=['local'],
     summary='Завантажити фото до оголошення (multipart)',
     description='Завантажити одне або кілька фото. Перше фото стає головним, якщо головного ще немає.',
 )
 class LocalListingImageUploadView(APIView):
-    @staticmethod
-    def _limit_error(listing, adding):
-        max_photos = settings.LOCAL_LISTING_MAX_PHOTOS
-        current_count = listing.images.count()
-        if current_count + adding > max_photos:
-            return Response(
-                {'detail': f'Перевищено ліміт {max_photos} фото. Зараз: {current_count}.'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        return None
-
     permission_classes = [permissions.IsAuthenticated, CanPostLocalListing]
     parser_classes = [MultiPartParser, FormParser]
     # Каждый запрос декодирует и пересохраняет картинки (задача 1.10): отдельный лимит.
@@ -488,62 +519,25 @@ class LocalListingImageUploadView(APIView):
     throttle_scope = 'uploads'
 
     def post(self, request, pk):
-        listing, err = _get_owned_listing(pk, request.user)
-        if err:
-            return err
+        listing = listing_for_photos(pk, request.user)
 
         files = request.FILES.getlist('images')
         if not files:
             return Response({'detail': 'Файли не передані (поле: images).'}, status=status.HTTP_400_BAD_REQUEST)
+        # Cheap refusal before decoding; the authoritative check is repeated in add_photos under the row lock.
+        check_photo_limit(listing.images.count(), len(files))
 
-        max_bytes = max_bytes_from_setting('LOCAL_LISTING_PHOTO_MAX_SIZE_MB')
-
-        # Cheap refusal before decoding; the authoritative check is repeated below under the row lock.
-        err = self._limit_error(listing, len(files))
-        if err:
-            return err
-
-        # Тип — по содержимому (content_type и расширение клиента игнорируются), EXIF снимается,
-        # имя — uuid (задача 1.10). Сначала проверяются все файлы: всё или ничего.
-        errors, cleaned = [], []
-        # 8.4: ресайз и миниатюра готовятся для всех файлов до записи (всё или ничего).
-        max_side = int(settings.LOCAL_LISTING_PHOTO_MAX_SIDE)
-        thumb_side = int(settings.LOCAL_LISTING_THUMB_MAX_SIDE)
+        # Сначала проверяются все файлы: всё или ничего.
+        errors, prepared = [], []
         for f in files:
             try:
-                content = sanitize_image(f, max_bytes=max_bytes, max_side=max_side)
-                cleaned.append((content, make_thumbnail(content, max_side=thumb_side)))
+                prepared.append(prepare_photo(f))
             except ImageUploadError as exc:
                 errors.append(f'{(f.name or "файл")[:100]}: {exc}')
         if errors:
             return Response({'detail': errors}, status=status.HTTP_400_BAD_REQUEST)
 
-        created = []
-        try:
-            with transaction.atomic():
-                # 10.26: parallel uploads queue on the listing row, and everything checked before the slow image
-                # processing (owner, status, limit) is checked again on fresh data.
-                listing, err = _get_owned_listing(pk, request.user, lock=True)
-                err = err or self._limit_error(listing, len(files))
-                if err:
-                    return err
-                has_primary = listing.images.filter(is_primary=True).exists()
-                for i, (content, thumb) in enumerate(cleaned):
-                    is_primary = not has_primary and i == 0
-                    img = LocalListingImage(listing=listing, image=content, thumbnail=thumb, is_primary=is_primary)
-                    created.append(img)  # до save(): файл пишется в pre_save, строка может не записаться
-                    img.save()
-                    if is_primary:
-                        has_primary = True
-                send_back_to_moderation(listing)  # 05-S9/B2: новые фото в опубликованном - на повторную модерацию
-        except Exception:
-            # Строки откатились — файлы, уже записанные в хранилище, не должны остаться сиротами.
-            for img in created:
-                for f in (img.image, img.thumbnail):
-                    if f and f._committed:
-                        f.storage.delete(f.name)
-            raise
-
+        created = add_photos(pk, request.user, prepared)
         return Response(
             LocalListingImageSerializer(created, many=True).data,
             status=status.HTTP_201_CREATED,
@@ -559,17 +553,12 @@ class LocalListingImageDetailView(APIView):
 
     def _get(self, pk, img_id, user):
         # Both writers run in a transaction: the minimum and the single primary photo hold under parallel requests.
-        listing, err = _get_owned_listing(pk, user, lock=True)
-        if err:
-            return None, None, err
-        img = get_object_or_404(LocalListingImage, pk=img_id, listing=listing)
-        return listing, img, None
+        listing = listing_for_photos(pk, user, lock=True)
+        return listing, get_object_or_404(LocalListingImage, pk=img_id, listing=listing)
 
     @transaction.atomic
     def delete(self, request, pk, img_id):
-        listing, img, err = self._get(pk, img_id, request.user)
-        if err:
-            return err
+        listing, img = self._get(pk, img_id, request.user)
         # 8.4: не опускать число фото ниже минимума (главное можно сначала заменить загрузкой нового).
         need = min_photos()
         if need and listing.images.count() - 1 < need:
@@ -581,39 +570,50 @@ class LocalListingImageDetailView(APIView):
         img.delete()
         # якщо видалили головне — зробити наступне головним
         if was_primary:
-            remaining = LocalListingImage.objects.filter(listing_id=pk).order_by('created_at').first()
-            if remaining:
-                remaining.is_primary = True
-                remaining.save(update_fields=['is_primary'])
+            arrange_photos(list(listing.images.all()))
         send_back_to_moderation(listing)  # B2: удаление фото тоже меняет опубликованное
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @transaction.atomic
     def patch(self, request, pk, img_id):
         """Призначити фото головним (is_primary=true). Знімає прапор з решти."""
-        listing, img, err = self._get(pk, img_id, request.user)
-        if err:
-            return err
+        listing, img = self._get(pk, img_id, request.user)
         if not img.is_primary:  # смена главного фото = изменение витрины (B2)
-            LocalListingImage.objects.filter(listing=listing, is_primary=True).update(is_primary=False)
-            img.is_primary = True
-            img.save(update_fields=['is_primary'])
+            arrange_photos([img, *(other for other in listing.images.all() if other.pk != img.pk)])
             send_back_to_moderation(listing)
         return Response(LocalListingImageSerializer(img).data)
 
 
+@extend_schema(
+    tags=['local'], summary='Змінити порядок фото оголошення',
+    description='Повний список id фото оголошення у новому порядку. Перше фото стає головним.',
+    request=PhotoOrderSerializer, responses=LocalListingImageSerializer(many=True),
+)
+class LocalListingImageOrderView(APIView):
+    permission_classes = [permissions.IsAuthenticated, CanPostLocalListing]
+
+    def put(self, request, pk):
+        data = PhotoOrderSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        images = reorder_photos(pk, request.user, data.validated_data['ids'])
+        return Response(LocalListingImageSerializer(images, many=True).data)
+
+
+@extend_schema(
+    tags=['local'], summary='Повернути фото на 90° за годинниковою стрілкою',
+    request=None, responses=LocalListingImageSerializer,
+)
+class LocalListingImageRotateView(APIView):
+    permission_classes = [permissions.IsAuthenticated, CanPostLocalListing]
+    # The picture is decoded and saved again: the same limit as an upload.
+    throttle_classes = [UserRateThrottle, ScopedRateThrottle]
+    throttle_scope = 'uploads'
+
+    def post(self, request, pk, img_id):
+        return Response(LocalListingImageSerializer(rotate_photo(pk, request.user, img_id)).data)
+
+
 # ─── Контакт (захист телефону) ───────────────────────────────────────────────
-
-def _throttled(throttle):
-    """429 с текстом лимита без английского «Expected available in…»; Retry-After остаётся."""
-    message = getattr(throttle, 'message', None)
-    if message is None:
-        return Throttled(wait=throttle.wait())
-    exc = Throttled(detail=message)
-    wait = throttle.wait()
-    exc.wait = None if wait is None else max(1, int(wait))
-    return exc
-
 
 class _ContactPhoneSerializer(serializers.Serializer):
     contact_phone = serializers.CharField(allow_null=True)
@@ -648,9 +648,7 @@ class LocalListingContactView(APIView):
         return [GuestAnonThrottle()]
 
     def check_throttles(self, request):
-        for throttle in self.get_throttles():
-            if not throttle.allow_request(request, self):
-                raise _throttled(throttle)
+        enforce_throttles(self.get_throttles(), request, self)
 
     def _active_listing(self, pk):
         # Тільки ACTIVE: pending/sold/hidden/expired/rejected - 404 (телефон не віддається до модерації).
@@ -686,7 +684,7 @@ class LocalListingContactView(APIView):
             )
         throttle = GuestContactThrottle()
         if not throttle.allow_request(request, self):  # слот займається атомарно
-            raise _throttled(throttle)
+            raise throttled_error(throttle)
         try:
             require_captcha(request, request.data, point='guest_phone')
             listing = self._active_listing(pk)
@@ -696,9 +694,51 @@ class LocalListingContactView(APIView):
         return self._reveal(listing, ip_hash=ip_hash(throttle.get_ident(request)))
 
 
+@extend_schema(
+    tags=['local'], summary='Зарахувати перегляд оголошення', request=None,
+    responses={204: None},
+    description='Завжди 204: чи зараховано перегляд, не повідомляється.',
+)
+class ListingViewEvent(APIView):
+    """8.8: called by the listing page after it is mounted, so server rendering is not a view."""
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'listing_view'
+
+    def post(self, request, pk):
+        listing = LocalListing.objects.filter(pk=pk, status=LocalListing.Status.ACTIVE).only('pk', 'owner_id').first()
+        if listing and is_countable_view(request, listing):
+            record_listing_event(listing.pk, 'view')
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 # ─── Сторінка продавця (8.6, D3.1/J2.1) ──────────────────────────────────────
 
 SELLER_REVIEWS_LIMIT = 10
+
+
+class _ImportEstimateSerializer(serializers.Serializer):
+    estimate = serializers.DictField(allow_null=True)
+    reason = serializers.CharField(allow_null=True)
+
+
+@extend_schema(
+    tags=['local'], summary='Орієнтовна вартість пригону схожого авто',
+    description='Лише для активного оголошення. Ціна аналога - з адмінки; немає її або ставок - `estimate: null` '
+                'і `reason` (no_analog, insufficient_data, no_rates). Завжди `is_estimate: true`.',
+    responses={200: _ImportEstimateSerializer},
+)
+class ListingImportEstimateView(APIView):
+    """4.12: the landed cost of a similar car, to compare with the price of the ad."""
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [FailOpenScopedRateThrottle]
+    throttle_scope = 'import_estimate'
+
+    def get(self, request, pk):
+        if not module_enabled('buy_vs_import'):
+            raise Http404
+        listing = get_object_or_404(LocalListing, pk=pk, status=LocalListing.Status.ACTIVE)
+        return Response(listing_import_estimate(listing))
 
 
 def _public_review_text(text: str) -> str:
@@ -763,7 +803,7 @@ class PromotionTariffListView(generics.ListAPIView):
     pagination_class = None
 
     def get_queryset(self):
-        return PromotionTariff.objects.filter(active=True)
+        return PromotionTariff.objects.on_sale()
 
 
 @extend_schema(
@@ -788,7 +828,7 @@ class LocalListingPromoteView(APIView):
         if not tariff_code:
             return Response({'detail': "Поле tariff обов'язкове."}, status=status.HTTP_400_BAD_REQUEST)
 
-        tariff = get_object_or_404(PromotionTariff, code=tariff_code, active=True)
+        tariff = get_object_or_404(PromotionTariff.objects.on_sale(), code=tariff_code)
         if tariff.type == PromotionTariff.TariffType.RENEW:
             raise Http404  # Q9: продление бесплатное; платного тарифа нет, даже если его включили в админке
 
@@ -839,7 +879,8 @@ class LocalListingPromoteView(APIView):
     description=(
         'Тільки власник (чуже - 404). Дозволено для завершених (`expired`, «Відновити») та для активних/прихованих, '
         'у яких до кінця строку не більше порога нагадування. Ліміт - `LISTING_FREE_RENEWALS` (0 = без ліміту): '
-        'вичерпано - 400. Заблоковане модератором - 403.'
+        'вичерпано - 400. Заблоковане модератором - 403. Завершене знову займає місце в ліміті активних (немає '
+        'місця - 400), а якщо його VIN уже є в іншому активному оголошенні, повертається на модерацію (`pending`).'
     ),
     request=None,
     responses=LocalListingOwnerSerializer,

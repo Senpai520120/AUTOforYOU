@@ -67,11 +67,18 @@ def unlink_telegram(user_id: int, only_telegram_id: int | None = None) -> bool:
     if only_telegram_id is not None:
         qs = qs.filter(telegram_id=only_telegram_id)
     with transaction.atomic():
+        telegram_id = qs.select_for_update().values_list('telegram_id', flat=True).first()
         # 10.23: подтверждение телефона держится на привязанном чате - при отвязке сбрасывается
         # (номера в объявлениях перестают показываться, пока владелец не подтвердит заново).
         changed = qs.update(telegram_id=None, verified_phone=None, phone_verified_at=None)
         if changed or only_telegram_id is None:
             TelegramLinkToken.objects.filter(user_id=user_id, used=False).update(used=True)
+        if changed:
+            from telegram_bot.ad_dialog import forget_dialog
+            from telegram_bot.prigon_state import drop_request
+
+            transaction.on_commit(lambda: forget_dialog(telegram_id))
+            transaction.on_commit(lambda: drop_request(telegram_id))
     return bool(changed)
 
 

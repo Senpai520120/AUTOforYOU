@@ -6,7 +6,15 @@ from django.test import override_settings
 from rest_framework.test import APIClient, APITestCase
 from rest_framework.throttling import SimpleRateThrottle
 
-from tests.factories import auth_client, make_local_listing, make_region_city, make_staff, make_user
+from tests.factories import (
+    REQUIRED_SPECS,
+    auth_client,
+    catalog_ids,
+    make_local_listing,
+    make_region_city,
+    make_staff,
+    make_user,
+)
 
 from .antispam import detect_contacts
 from .models import LocalListing
@@ -16,7 +24,7 @@ URL = '/api/v1/local/listings/'
 
 def payload(region, city, **kw):
     data = {
-        'make': 'Skoda', 'model': 'Fabia', 'year': 2015, 'mileage_km': 100000, 'price': '5000',
+        **REQUIRED_SPECS, **catalog_ids('Skoda', 'Fabia'), 'year': 2015, 'mileage_km': 100000, 'price': '5000',
         'currency': 'USD', 'fuel_type': 'petrol', 'transmission': 'manual', 'body_type': 'hatchback',
         'condition': 'used', 'region': region.pk, 'city': city.pk, 'description': 'Гарний стан',
         'contact_phone': '+380501234567', 'agreed_to_rules': True, 'legal_confirmed': True,
@@ -116,52 +124,23 @@ class TestAntispam(Base):
 
 
 class TestAntispamMakeModel(Base):
-    """5.3 review: make/model are free text shown in cards and the channel post; checked like the description."""
+    """8.1: make/model come from the catalogue, so free text cannot reach the card or the channel post."""
 
     @override_settings(ANTISPAM_MODE='soft')
-    def test_soft_mode_flags_contact_in_make_or_model(self):
-        for kw in ({'model': 'Octavia 067 123 45 67'}, {'make': 'Skoda @seller_nick'}):
-            with self.subTest(**kw):
-                resp = self.post(**kw)
-                self.assertEqual(resp.status_code, 201)
-                self.assertTrue(LocalListing.objects.get(pk=resp.json()['id']).has_contact_in_text)
-
-    @override_settings(ANTISPAM_MODE='hard')
-    def test_hard_mode_names_the_field(self):
-        resp = self.post(model='Octavia ivan@mail.ua')
-        self.assertEqual(resp.status_code, 400)
-        self.assertIn('(email)', str(resp.json()['model']))
-        self.assertFalse(LocalListing.objects.exists())
-
-    @override_settings(ANTISPAM_MODE='soft')
-    def test_clean_names_are_not_flagged(self):
-        for make, model in (('BMW', 'X5 M50d'), ('Mercedes-Benz', 'Sprinter 316 CDI'), ('Škoda', 'Octavia A7 2.0 TDI')):
-            with self.subTest(model=model):
-                resp = self.post(make=make, model=model)
-                self.assertEqual(resp.status_code, 201)
-                self.assertFalse(LocalListing.objects.get(pk=resp.json()['id']).has_contact_in_text)
-
-    @override_settings(ANTISPAM_MODE='soft')
-    def test_patch_rechecks_the_whole_ad(self):
-        listing = make_local_listing(self.user, status=LocalListing.Status.PENDING)
-        url = f'{URL}{listing.pk}/'
-        self.assertEqual(self.client.patch(url, {'model': 'Camry 0671234567'}, format='json').status_code, 200)
-        listing.refresh_from_db()
-        self.assertTrue(listing.has_contact_in_text)
-        # A clean description does not clear the flag while the model still has a phone.
-        self.assertEqual(self.client.patch(url, {'description': 'Гарний стан'}, format='json').status_code, 200)
-        listing.refresh_from_db()
-        self.assertTrue(listing.has_contact_in_text)
-        self.assertEqual(self.client.patch(url, {'model': 'Camry'}, format='json').status_code, 200)
-        listing.refresh_from_db()
+    def test_text_sent_as_make_or_model_is_ignored(self):
+        resp = self.post(make='Skoda @seller_nick', model='Octavia 067 123 45 67')
+        self.assertEqual(resp.status_code, 201)
+        listing = LocalListing.objects.get()
+        self.assertEqual((listing.make, listing.model), ('Skoda', 'Fabia'))
         self.assertFalse(listing.has_contact_in_text)
 
-    @override_settings(ANTISPAM_MODE='hard')
-    def test_patch_hard_mode_refuses_contact_in_make(self):
-        listing = make_local_listing(self.user, status=LocalListing.Status.PENDING)
-        resp = self.client.patch(f'{URL}{listing.pk}/', {'make': 'Toyota +380671234567'}, format='json')
-        self.assertEqual(resp.status_code, 400)
-        self.assertIn('make', resp.json())
+    @override_settings(ANTISPAM_MODE='soft')
+    def test_patch_keeps_the_flag_of_an_old_listing_with_a_phone_in_the_model(self):
+        listing = make_local_listing(self.user, status=LocalListing.Status.PENDING, model='Camry 0671234567')
+        resp = self.client.patch(f'{URL}{listing.pk}/', {'description': 'Гарний стан'}, format='json')
+        self.assertEqual(resp.status_code, 200)
+        listing.refresh_from_db()
+        self.assertTrue(listing.has_contact_in_text)
 
 
 class TestCreateThrottle(Base):

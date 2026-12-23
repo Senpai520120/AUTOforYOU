@@ -7,8 +7,10 @@ import Image from 'next/image';
 import { isLocalMediaUrl } from '@/lib/media';
 import { LocalListing } from '@/lib/types';
 import ChannelBadge from '@/components/local/ChannelBadge';
-import { FUEL_LABELS, TRANSMISSION_LABELS, VERIFIED_DEALER_LABEL } from '@/lib/labels';
-import { formatNumber, formatUsd } from '@/lib/format';
+import UsaBadge from '@/components/UsaBadge';
+import PriceDropBadge from '@/components/local/PriceDropBadge';
+import { accidentLabel, customsLabel, FUEL_LABELS, TRANSMISSION_LABELS, VERIFIED_DEALER_LABEL } from '@/lib/labels';
+import { daysAgo, formatNumber, formatUsd } from '@/lib/format';
 import { Gauge, Fuel, Settings2, MapPin } from 'lucide-react';
 import { Card } from '@/components/shadcn/card';
 import { ICON_STROKE } from '@/lib/utils';
@@ -28,6 +30,9 @@ export default function LocalListingCard({ listing, priority = false }: { listin
 
   const price = formatNumber(listing.price);
   const isTop = listing.promoted_until && new Date(listing.promoted_until) > new Date();
+
+  // «Без ДТП» is left to the listing page: on a card only what warns or reassures at a glance.
+  const badges = [customsLabel(listing.customs_cleared), listing.accident ? accidentLabel(true) : ''].filter(Boolean);
 
   const meta = [
     { key: 'fuel', Icon: Fuel, text: FUEL_LABELS[listing.fuel_type] ?? listing.fuel_type },
@@ -88,6 +93,7 @@ export default function LocalListingCard({ listing, priority = false }: { listin
             {listing.price_type === 'negotiable' && (
               <span className="text-xs font-normal text-muted-foreground">торг</span>
             )}
+            {listing.price_reduced && <PriceDropBadge />}
           </div>
           <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm tabular-nums text-muted-foreground">
             {meta.map(({ key, Icon, text }) => (
@@ -97,6 +103,17 @@ export default function LocalListingCard({ listing, priority = false }: { listin
               </li>
             ))}
           </ul>
+          {(badges.length > 0 || listing.imported_from_usa) && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {listing.imported_from_usa && <UsaBadge />}
+              {badges.map((text) => (
+                <span key={text} className="rounded-sm border border-border px-1.5 py-0.5 text-xs text-foreground">{text}</span>
+              ))}
+            </div>
+          )}
+          {listing.published_at && (
+            <p className="mt-auto pt-3 text-xs text-muted-foreground">Опубліковано {daysAgo(listing.published_at)}</p>
+          )}
           <p className="mt-auto inline-flex items-center gap-1 pt-3 text-xs text-muted-foreground">
             <MapPin className="size-4 shrink-0" strokeWidth={ICON_STROKE} aria-hidden="true" />
             {listing.city_name}, {listing.region_name}

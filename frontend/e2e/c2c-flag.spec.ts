@@ -59,7 +59,7 @@ test.describe('Раздел выключен (C2C off)', () => {
 
   test('шапка и главная без пунктов C2C @smoke', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByRole('link', { name: 'Порахувати вартість' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Порахувати вартість' })).toBeVisible();
     await expect(page.getByRole('banner').locator('a[href="/ua"]')).toHaveCount(0);
     await expect(page.locator('main a[href="/ua"]')).toHaveCount(0);
   });
@@ -229,9 +229,9 @@ test.describe('Полный режим (ВОЛНА-2: оба флага on)', ()
   });
   test.use({ storageState: GUEST });
 
-  test('в шапке есть «Каталог Україна», /ua показывает «Подати оголошення» @smoke', async ({ page }) => {
+  test('в шапке есть «Авто в Україні», /ua показывает «Подати оголошення» @smoke', async ({ page }) => {
     await page.goto('/ua');
-    await expect(page.getByRole('banner').getByRole('link', { name: 'Каталог Україна' })).toHaveAttribute('href', '/ua');
+    await expect(page.getByRole('banner').getByRole('link', { name: 'Авто в Україні' })).toHaveAttribute('href', '/ua');
     await expect(page.getByRole('link', { name: /Подати оголошення/ })).toBeVisible();
   });
 

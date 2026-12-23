@@ -4,6 +4,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, transaction
 from django.db.models.functions import Lower
 from django.utils import timezone
+from django.utils.crypto import salted_hmac
 
 
 class ConsentDocument(models.TextChoices):
@@ -13,12 +14,33 @@ class ConsentDocument(models.TextChoices):
     LEAD_PROCESSING = 'lead_processing', 'Обробка даних (заявка на підбір)'
     AGE_18 = 'age_18', 'Підтвердження 18+'
     PARTNER_TRANSFER = 'partner_transfer', 'Передача контактів партнеру'
+    MARKETING = 'marketing', 'Згода на розсилку'
 
 
 class ConsentMethod(models.TextChoices):
     REGISTER = 'register', 'Реєстрація'
     DEALER_FORM = 'dealer_form', 'Заявка дилера'
     LEAD_FORM = 'lead_form', 'Заявка на підбір'
+    TELEGRAM = 'telegram', 'Telegram-бот'
+    CONTACT_FORM = 'contact_form', 'Форма звернення'
+
+
+class AccountType(models.TextChoices):
+    """Who the user says they are. Self-declared profile data: grants no rights (see CustomUser.role)."""
+    PRIVATE = 'private', 'Приватна особа'
+    MASTER = 'master', 'Майстер'
+    DEALER = 'dealer', 'Перекуп / дилер'
+    IMPORTER = 'importer', 'Пригонщик'
+
+
+class ImportRegion(models.TextChoices):
+    USA = 'usa', 'США'
+    EUROPE = 'europe', 'Європа'
+    ASIA = 'asia', 'Азія'
+
+
+def default_account_types():
+    return [AccountType.PRIVATE.value]
 
 
 class CustomUserManager(BaseUserManager):
@@ -65,6 +87,9 @@ class CustomUser(AbstractUser):
     phone = models.CharField(max_length=20, blank=True, verbose_name='Телефон')
     role = models.CharField(max_length=10, choices=Role.choices, default=Role.BUYER, verbose_name='Роль')
     is_verified_dealer = models.BooleanField(default=False, verbose_name='Верифицированный дилер')
+    # Self-declared, private; values are AccountType / ImportRegion, validated by the API serializers.
+    account_types = models.JSONField('Типи акаунта', default=default_account_types)
+    import_regions = models.JSONField('Регіони пригону', default=list, blank=True)
     telegram_id = models.BigIntegerField(null=True, blank=True, unique=True, verbose_name='Telegram ID')
     # 4.10: телефон, подтверждённый собственным контактом в Telegram (E.164, уникален). `phone` выше - из профиля.
     verified_phone = models.CharField(max_length=16, null=True, blank=True, unique=True,
@@ -129,6 +154,14 @@ class CustomUser(AbstractUser):
             return super().check_password(raw_password)
         finally:
             self._rehashing = False
+
+    def _get_session_auth_hash(self, secret=None):
+        # Django compares this hash on every request of a Django Admin session. With the version in it,
+        # revoke_all_sessions ends the admin sessions together with the JWT ones.
+        return salted_hmac(
+            'users.CustomUser.session_auth_hash', f'{self.password}|{self.session_version}',
+            secret=secret, algorithm='sha256',
+        ).hexdigest()
 
     def save(self, *args, **kwargs):
         if self.email:
@@ -369,3 +402,47 @@ class UserBlock(models.Model):
     @property
     def is_active(self):
         return self.unblocked_at is None
+
+
+class EmailChangeRequest(models.Model):
+    """A pending email change (9.15). Deleted when confirmed, cancelled or expired."""
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='+', verbose_name='Користувач',
+    )
+    new_email = models.EmailField('Новий email')
+    confirm_hash = models.CharField(max_length=64, unique=True)
+    cancel_hash = models.CharField(max_length=64, unique=True)
+    binding = models.CharField(max_length=64)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        verbose_name = 'Запит на зміну email'
+        verbose_name_plural = 'Запити на зміну email'
+
+
+class EmailChangeUndo(models.Model):
+    """Lets the previous address take the account back after a confirmed change (9.15)."""
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='+', verbose_name='Користувач',
+    )
+    old_email = models.EmailField('Попередній email', db_index=True)
+    token_hash = models.CharField(max_length=64, unique=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        verbose_name = 'Повернення попереднього email'
+        verbose_name_plural = 'Повернення попередніх email'
+
+
+class UserSession(models.Model):
+    """One signed-in device (9.15), see users/sessions.py."""
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='+', verbose_name='Користувач',
+    )
+    sid = models.CharField(max_length=32, unique=True)
+    device = models.CharField('Пристрій', max_length=60)
+    last_seen_at = models.DateTimeField('Остання активність', default=timezone.now)
+
+    class Meta:
+        verbose_name = 'Сесія'
+        verbose_name_plural = 'Сесії'

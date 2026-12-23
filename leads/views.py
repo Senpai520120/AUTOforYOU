@@ -18,19 +18,24 @@ from rest_framework.views import APIView
 
 from core.throttles import FailOpenScopedRateThrottle, _alert_once, cache_errors
 from integrations.captcha import HONEYPOT_FIELD, require_captcha
+from notifications.models import MarketingSettings
+from pricing.models import Calculation
+from pricing.services import may_use_calculation
 from site_settings.models import SiteSettings
 from users.permissions import IsBrokerOrAdmin
 
-from . import exports
+from . import client_mail, exports
 from .models import Lead, LeadCounter, LeadSource, LeadStatus
 from .serializers import (
     BrokerLeadDetailSerializer,
     BrokerLeadListSerializer,
+    EmailOptionsSerializer,
     LeadCreatedSerializer,
     LeadCreateSerializer,
     LeadMineSerializer,
     PartnerStatusSerializer,
     QualificationSerializer,
+    SendCalculationSerializer,
     StatusChangeSerializer,
 )
 from .services import (
@@ -149,7 +154,7 @@ class LeadCreateView(APIView):
             lead = create_lead(
                 user=request.user, data=validated,
                 calculation=validated['calculation'], listing=validated['listing'],
-                landing=validated['landing'], idempotency_key=key,
+                landing=validated['landing'], local_listing=validated['local_listing'], idempotency_key=key,
             )
         except PartnerNotConfigured:
             return Response(PARTNER_NOT_CONFIGURED, status=status.HTTP_503_SERVICE_UNAVAILABLE)
@@ -165,6 +170,52 @@ class LeadCreateView(APIView):
                 raise
             return _replay_response(replay)
         return Response(LeadCreatedSerializer(lead).data, status=status.HTTP_201_CREATED)
+
+
+@extend_schema(
+    tags=['leads'], summary='Що показувати у формах: лист і згода на розсилку',
+    description='email_available: пошта налаштована. marketing_consent_text порожній: прапорця розсилки немає.',
+    responses=EmailOptionsSerializer,
+)
+class EmailOptionsView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request):
+        return Response({
+            'email_available': client_mail.email_available(),
+            'marketing_consent_text': MarketingSettings.current_text(),
+        })
+
+
+@extend_schema(
+    tags=['leads'], summary='Надіслати собі розрахунок',
+    description='Гість або вошедший. Шаблон листа фіксований, від клієнта лише адреса. Розрахунок гостя '
+                'потребує calculation_token, чужий розрахунок - 404. Капча та ліміти за IP і за адресою.',
+    request=SendCalculationSerializer,
+    responses={204: None, 400: OpenApiResponse(description='Ошибка полей или captcha_failed'),
+               404: OpenApiResponse(description='Розрахунок не знайдено'),
+               429: OpenApiResponse(description='Лимит писем'),
+               503: OpenApiResponse(description='Пошта не налаштована')},
+)
+class SendCalculationView(APIView):
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'calculation_email'
+
+    def post(self, request):
+        if not client_mail.email_available():
+            return Response({'detail': 'Пошта не налаштована'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        require_captcha(request, request.data, point='calculation_email')
+        serializer = SendCalculationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        calculation = Calculation.objects.filter(pk=data['calculation_id']).first()
+        if calculation is None or not may_use_calculation(
+                calculation, request.user, data.get('calculation_token', '')):
+            raise NotFound('Розрахунок не знайдено')
+        if not client_mail.send_calculation(data['email'], calculation):
+            return Response({'detail': 'Не вдалося надіслати лист'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 @extend_schema(tags=['leads'], summary='Мои заявки', responses=LeadMineSerializer(many=True))

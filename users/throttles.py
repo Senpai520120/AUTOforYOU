@@ -6,6 +6,7 @@
 """
 from django.conf import settings
 from django.core.cache import cache
+from rest_framework.throttling import SimpleRateThrottle
 
 from . import lockout
 
@@ -34,3 +35,15 @@ def consume_email_slot(email, kind='reset') -> bool:
         cache.set(key, 1, timeout=window)
         count = 1
     return count <= limit
+
+
+def clear_email_slot(email, kind='reset'):
+    cache.delete(f'{SCOPE}:{kind}:{lockout._digest(email)}')
+
+
+class EmailLinkThrottle(SimpleRateThrottle):
+    """Links from letters, by IP even when signed in: nothing done with a session may use up this limit."""
+    scope = 'email_link'
+
+    def get_cache_key(self, request, view):
+        return self.cache_format % {'scope': self.scope, 'ident': self.get_ident(request)}

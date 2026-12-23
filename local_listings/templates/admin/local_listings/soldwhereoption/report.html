@@ -1,0 +1,31 @@
+{% extends "admin/base_site.html" %}
+
+{% block breadcrumbs %}
+  <div class="breadcrumbs">
+    <a href="{% url 'admin:index' %}">Головна</a>
+    &rsaquo; <a href="{% url 'admin:local_listings_soldwhereoption_changelist' %}">{{ opts.verbose_name_plural }}</a>
+    &rsaquo; {{ title }}
+  </div>
+{% endblock %}
+
+{% block content %}
+  <form method="get">
+    {{ form.non_field_errors }}
+    {% for field in form %}{{ field.errors }}{{ field.label_tag }} {{ field }} {% endfor %}
+    <input type="submit" value="Показати">
+  </form>
+  <p>Оголошення, позначені проданими за період (дати за київським часом).</p>
+  {% if rows %}
+    <table>
+      <thead><tr><th>Де продано</th><th>Відповідь продавця</th><th>Кількість</th></tr></thead>
+      <tbody>
+        {% for row in rows %}
+          <tr><td>{{ row.channel }}</td><td>{{ row.answer }}</td><td>{{ row.count }}</td></tr>
+        {% endfor %}
+      </tbody>
+      <tfoot><tr><th colspan="2">Разом</th><th>{{ total }}</th></tr></tfoot>
+    </table>
+  {% elif form.is_valid %}
+    <p>За цей період продажів немає.</p>
+  {% endif %}
+{% endblock %}

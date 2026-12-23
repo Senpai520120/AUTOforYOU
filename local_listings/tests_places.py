@@ -15,7 +15,7 @@ from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient, APITestCase
 from rest_framework.throttling import SimpleRateThrottle
 
-from tests.factories import auth_client, make_local_listing, make_staff, make_user
+from tests.factories import REQUIRED_SPECS, auth_client, catalog_ids, make_local_listing, make_staff, make_user
 
 from .models import City, LocalListing, Region
 from .places import normalize_place_name
@@ -222,7 +222,7 @@ class TestListingCityActive(APITestCase):
 
     def _payload(self, city):
         return {
-            'make': 'Skoda', 'model': 'Fabia', 'year': 2015, 'mileage_km': 100000, 'price': '5000',
+            **REQUIRED_SPECS, **catalog_ids('Skoda', 'Fabia'), 'year': 2015, 'mileage_km': 100000, 'price': '5000',
             'currency': 'USD', 'fuel_type': 'petrol', 'transmission': 'manual', 'body_type': 'hatchback',
             'condition': 'used', 'region': self.region.pk, 'city': city.pk, 'description': 'Тест',
             'contact_phone': '+380501234567', 'agreed_to_rules': True, 'legal_confirmed': True,

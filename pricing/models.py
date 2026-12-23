@@ -2,8 +2,10 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MaxValueValidator, MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
+
+from .us_states import US_STATES
 
 
 class DateRangeModel(models.Model):
@@ -242,6 +244,27 @@ class UsLandRoute(DateRangeModel):
         return f'{self.auction_location} → {self.us_port}: ${self.cost_usd}'
 
 
+class UsStateRegion(models.Model):
+    """Which tariff region (`UsLandRoute.auction_location`) a state of the auction yard belongs to.
+
+    No rows - the calculator offers no state choice. A state without a row has no tariff: nothing is assumed.
+    """
+    state = models.CharField('Штат', max_length=2, unique=True, choices=US_STATES)
+    region = models.CharField(
+        'Регіон', max_length=100,
+        help_text='Та сама «Локація аукціону», що в тарифах «Сухопутна логістика США» (USLandRoute). '
+                  'Загальний тариф «решта США» - лише якщо вказати тут general.')
+    is_active = models.BooleanField('Активно', default=True)
+
+    class Meta:
+        ordering = ['state']
+        verbose_name = 'Штат і регіон доставки'
+        verbose_name_plural = 'Штати та регіони доставки'
+
+    def __str__(self):
+        return f'{self.state} → {self.region}'
+
+
 class OceanFreightRate(DateRangeModel):
     # Порт ЕС - данные (02-C4): новый порт добавляется маршрутом в админке, без правки кода.
     us_port = models.CharField(max_length=50, verbose_name='Порт США')
@@ -308,6 +331,39 @@ class UaDeliveryRate(DateRangeModel):
     def __str__(self):
         price = 'уточнюйте' if self.quote_on_request else f'${self.cost_usd}'
         return f'{self.destination}{f" (з {self.eu_port})" if self.eu_port else ""}: {price}'
+
+
+class RepairCostRange(DateRangeModel):
+    """Repair estimate by damage type (9.60): a range shown next to the «під ключ» total, never added to it."""
+    damage_type = models.CharField('Тип пошкодження', max_length=100,
+                                   help_text='Назва, яку бачить відвідувач у калькуляторі.')
+    min_usd = models.DecimalField('Ремонт від ($)', max_digits=8, decimal_places=2,
+                                  validators=[MinValueValidator(0)])
+    max_usd = models.DecimalField('Ремонт до ($)', max_digits=8, decimal_places=2,
+                                  validators=[MinValueValidator(0)])
+    sort_order = models.PositiveSmallIntegerField('Порядок', default=0)
+
+    overlap_key_fields = ('damage_type',)
+
+    class Meta(DateRangeModel.Meta):
+        verbose_name = 'Орієнтовна вартість ремонту'
+        verbose_name_plural = 'Орієнтовна вартість ремонту'
+        ordering = ['sort_order', 'damage_type']
+        constraints = [
+            *DateRangeModel.Meta.constraints,
+            models.CheckConstraint(
+                condition=models.Q(min_usd__gte=0) & models.Q(max_usd__gte=models.F('min_usd')),
+                name='pricing_repaircostrange_min_max',
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.min_usd is not None and self.max_usd is not None and self.max_usd < self.min_usd:
+            raise ValidationError({'max_usd': 'Сума «до» не може бути меншою за суму «від».'})
+
+    def __str__(self):
+        return f'{self.damage_type}: ${self.min_usd} - ${self.max_usd}'
 
 
 class FeeMode(models.TextChoices):
@@ -525,6 +581,64 @@ DEFAULT_EXCLUSIONS_TEXT = (
 )
 
 
+table_axis_validator = RegexValidator(
+    r'^\s*[1-9]\d{0,4}(\s*,\s*[1-9]\d{0,4}){0,7}\s*$', 'До восьми цілих чисел через кому.')
+
+
+class AnalogPriceEstimate(DateRangeModel):
+    """Auction price of a similar car in the USA (4.12), entered by the owner or the broker, never computed."""
+    make = models.CharField('Марка', max_length=100)
+    model = models.CharField('Модель', max_length=100)
+    year_from = models.PositiveSmallIntegerField('Рік від')
+    year_to = models.PositiveSmallIntegerField('Рік до')
+    price_usd = models.DecimalField(
+        'Ціна на аукціоні, USD', max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))])
+    engine_cc = models.PositiveIntegerField(
+        'Об’єм двигуна, см³', null=True, blank=True, validators=[MaxValueValidator(10000)],
+        help_text='Береться, якщо в оголошенні об’єм не вказано. Порожньо - тоді суми в блоці не буде.')
+    battery_capacity_kwh = models.DecimalField(
+        'Ємність батареї, кВт·год', max_digits=5, decimal_places=1, null=True, blank=True,
+        validators=[MinValueValidator(Decimal('0.1')), MaxValueValidator(Decimal('300'))],
+        help_text='Для електромобілів: в оголошенні цього поля немає. Порожньо - суми в блоці не буде.')
+    source_note = models.CharField('Звідки ціна', max_length=300, help_text='Напр. торги, дата, хто перевірив.')
+
+    # Year ranges overlap rather than match, so clean() compares them itself.
+    overlap_key_fields = None
+
+    class Meta(DateRangeModel.Meta):
+        abstract = False
+        verbose_name = 'Оцінка ціни аналога'
+        verbose_name_plural = 'Оцінки цін аналогів'
+        ordering = ['make', 'model', 'year_from']
+        constraints = [
+            *DateRangeModel.Meta.constraints,
+            models.CheckConstraint(condition=models.Q(year_to__gte=models.F('year_from')), name='analog_years_valid'),
+            models.CheckConstraint(condition=models.Q(price_usd__gt=0), name='analog_price_gt_0'),
+        ]
+
+    def clean(self):
+        super().clean()
+        self.make, self.model = self.make.strip(), self.model.strip()
+        if None in (self.year_from, self.year_to, self.valid_from):
+            return
+        if self.year_to < self.year_from:
+            raise ValidationError({'year_to': 'Рік «до» не може бути меншим за рік «від».'})
+        same_cars = AnalogPriceEstimate.objects.filter(
+            make__iexact=self.make, model__iexact=self.model,
+            year_from__lte=self.year_to, year_to__gte=self.year_from,
+        ).exclude(pk=self.pk)
+        clash = next((other for other in same_cars if _periods_overlap(self, other)), None)
+        if clash is not None:
+            raise ValidationError(f'Роки й період перетинаються з іншим записом (id={clash.pk}).')
+
+    def __str__(self):
+        return f'{self.make} {self.model} {self.year_from}-{self.year_to}: ${self.price_usd}'
+
+
+def parse_table_axis(value: str) -> list[int]:
+    return [int(part) for part in value.split(',')]
+
+
 class CalculatorSettings(models.Model):
     """Тексты калькулятора (2.6, 02-C1, 09-C6, Q5). Одна запись pk=1, редактируется в админке."""
     result_warning = models.TextField('Попередження під результатом', default=DEFAULT_RESULT_WARNING)
@@ -539,6 +653,18 @@ class CalculatorSettings(models.Model):
         'Що не входить у розрахунок', default=DEFAULT_EXCLUSIONS_TEXT,
         help_text='Один пункт - один рядок. Показується під результатом калькулятора і на сторінках «Пригон ... з США».',
     )
+
+    # Price table «engine x year» on /calculator and the model pages: axes are presentation, figures are computed.
+    table_auction_price_usd = models.DecimalField(
+        'Таблиця цін: ціна на аукціоні, USD', max_digits=10, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(0)],
+        help_text='Для таблиці на /calculator. Порожньо - таблиця там не показується.')
+    table_engine_volumes = models.CharField(
+        'Таблиця цін: об’єми двигуна, см³', max_length=60, default='1500,2000,2500,3000',
+        validators=[table_axis_validator], help_text='Через кому.')
+    table_vehicle_ages = models.CharField(
+        'Таблиця цін: вік авто, років', max_length=40, default='3,5,7,10',
+        validators=[table_axis_validator], help_text='Через кому.')
 
     @property
     def exclusions(self) -> list[str]:
@@ -577,6 +703,10 @@ class Calculation(models.Model):
     total_uah = models.DecimalField(max_digits=14, decimal_places=2, verbose_name='Итого UAH')
     is_estimate = models.BooleanField(default=True, verbose_name='Ориентировочный расчёт')
     created_at = models.DateTimeField(auto_now_add=True)
+    # Set only while the owner shares the calculation by link; random, so it cannot be guessed from the id.
+    share_token = models.CharField(max_length=43, null=True, blank=True, unique=True, editable=False)
+    # False where the calculation has no single owner: a cached ad estimate, or one left by a deleted account.
+    is_shareable = models.BooleanField(default=True, editable=False)
 
     class Meta:
         verbose_name = 'Расчёт стоимости'

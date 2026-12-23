@@ -6,6 +6,8 @@ import { buildMetadata } from '@/lib/seo';
 import { isC2CEnabled } from '@/lib/c2c';
 import { serverGet, serverGetAuthed } from '@/lib/server-api';
 import JsonLd from '@/components/seo/JsonLd';
+import { isModuleEnabled } from '@/lib/site-settings';
+import MastersLinks from '@/components/services/MastersLinks';
 import { localListingLd } from '@/lib/jsonld';
 import { cache } from 'react';
 import type { PaginatedResponse } from '@/lib/types';
@@ -61,12 +63,13 @@ export default async function LocalListingPage({ params }: { params: Promise<{ i
   // deleted is for the admin only; the public page never shows it, even to a moderator.
   if (!listing || listing.status === 'deleted' || !(await isC2CEnabled())) notFound();
   const isPublic = PUBLIC_STATUSES.includes(listing.status);
-  const similar = listing.status === 'sold' ? await getSimilar(listing) : [];
+  const similar = isPublic ? await getSimilar(listing) : [];
   const ld = isPublic ? localListingLd(listing) : null;
   return (
     <>
       {ld && <JsonLd data={ld} />}
-      <LocalListingDetail listing={listing} similar={similar} />
+      <LocalListingDetail listing={listing} similar={similar} showImport={await isModuleEnabled('buy_vs_import')} />
+      {isPublic && <MastersLinks cityId={listing.city} />}
     </>
   );
 }

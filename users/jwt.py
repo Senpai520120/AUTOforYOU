@@ -11,6 +11,8 @@ from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from .sessions import SESSION_ID_CLAIM, sid_required, start_session, touch_session
+
 SESSION_CLAIM = 'sv'
 
 
@@ -31,11 +33,19 @@ class VersionedRefreshToken(RefreshToken):
         return token
 
 
+def issue_refresh(user, request):
+    """A refresh token of a new session on the requesting device."""
+    refresh = VersionedRefreshToken.for_user(user)
+    start_session(refresh, user, request)
+    return refresh
+
+
 BLOCKED_ACCOUNT_MESSAGE = 'Акаунт заблоковано. Зверніться до підтримки'
 
 
 class TokenObtainPairSerializer(jwt_serializers.TokenObtainPairSerializer):
-    token_class = VersionedRefreshToken
+    def get_token(self, user):
+        return issue_refresh(user, self.context['request'])
 
     def validate(self, attrs):
         try:
@@ -73,4 +83,12 @@ class TokenRefreshSerializer(jwt_serializers.TokenRefreshSerializer):
             )
             if user is None or token_session_version(refresh) != user.session_version:
                 raise TokenError('Token session revoked')
+            sid = refresh.get(SESSION_ID_CLAIM)
+            if sid is None:  # issued before 9.15: listed from its first refresh
+                if sid_required():
+                    raise TokenError('Token without a session')
+                start_session(refresh, user, self.context['request'])
+                attrs = {**attrs, 'refresh': str(refresh)}
+            elif not touch_session(sid, user):
+                raise TokenError('Session ended')
             return super().validate(attrs)

@@ -152,6 +152,7 @@ class TestMinPhotos(APITestCase):
     def test_admin_action_shows_message_and_does_not_approve(self):
         client = Client()
         client.force_login(self.moderator)
+        client.get(f'/admin/local_listings/locallisting/{self.listing.pk}/change/')  # the moderator looks first
         resp = client.post('/admin/local_listings/locallisting/', {
             'action': 'approve_listings', '_selected_action': [self.listing.pk],
         }, follow=True)

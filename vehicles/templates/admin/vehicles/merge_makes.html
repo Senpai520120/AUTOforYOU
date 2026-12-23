@@ -1,0 +1,14 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<p>Оголошення, моделі та синоніми інших марок перейдуть до обраної; інші марки буде вимкнено.</p>
+<form method="post">
+  {% csrf_token %}
+  <input type="hidden" name="action" value="merge">
+  {% for make in makes %}
+    <input type="hidden" name="_selected_action" value="{{ make.pk }}">
+    <p><label><input type="radio" name="target" value="{{ make.pk }}" required> {{ make.name }}</label></p>
+  {% endfor %}
+  <input type="submit" value="Об'єднати">
+</form>
+{% endblock %}

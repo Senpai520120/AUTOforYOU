@@ -21,8 +21,16 @@ class AuditAction(models.TextChoices):
     USER_UNBLOCK = 'user.unblock', 'Користувача розблоковано'
     USER_ROLE_ASSIGN = 'user.role_assign', 'Роль призначено'
     USER_ROLE_REVOKE = 'user.role_revoke', 'Роль знято'
+    USER_EMAIL_CHANGE = 'user.email_change', 'Email змінено'
+    USER_EMAIL_RESTORE = 'user.email_restore', 'Email повернуто'
     SETTINGS_CHANGE = 'settings.change', 'Налаштування змінено'
+    COMMISSION_CHANGE = 'commission.change', 'Облік комісії змінено'
     AUDIT_PURGE = 'audit.purge', 'Очищення журналу за терміном'
+    TASK_RETRY = 'task.retry', 'Невдале завдання запущено повторно'
+    PAYMENTS_EXPORT = 'payments.export', 'Платежі вивантажено в CSV'
+    INSTAGRAM_PUBLISH = 'instagram.publish', 'Instagram: запит на публікацію'
+    INSTAGRAM_REMOVE = 'instagram.remove', 'Instagram: запит на видалення'
+    INSTAGRAM_RESOLVE = 'instagram.resolve', 'Instagram: пост перевірено вручну'
 
 
 class ImmutableAuditLog(Exception):

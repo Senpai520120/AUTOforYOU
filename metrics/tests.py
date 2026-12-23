@@ -154,7 +154,7 @@ class MetricEventApiTests(APITestCase):
             self.assertEqual(value(key), 1)
 
     def test_home_keys_204_and_plus_one(self):
-        keys = ('home_visit', 'home_cta_hero', 'home_cta_directions', 'home_cta_models', 'telegram_click')
+        keys = ('home_visit', 'home_cta_hero', 'home_cta_directions', 'home_cta_models', 'telegram_click', 'viber_click')
         for key in keys:
             with self.subTest(key=key), self.captureOnCommitCallbacks(execute=True):
                 resp = self.post({'key': key})

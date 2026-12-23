@@ -6,6 +6,8 @@
  */
 import type { APIRequestContext } from '@playwright/test';
 import { test, expect, storageStatePath } from './fixtures';
+import { catalogIds } from './helpers/catalog';
+import { LISTING_SPECS } from './helpers/listing-form';
 
 type Item = { id: number; make: string; model: string; status: string };
 
@@ -112,7 +114,7 @@ test.describe('Тип продавця визначає сервер (8.6)', () 
     const cities = await (await seller.get('/api/v1/local/cities/?q=вінниц')).json();
     const resp = await seller.post('/api/v1/local/listings/', {
       data: {
-        make: 'Skoda', model: '[E2E] Самозваний дилер', year: 2015, mileage_km: 1, price: '1000', currency: 'USD',
+        ...LISTING_SPECS, ...(await catalogIds(seller, 'Skoda', 'Fabia')), year: 2015, mileage_km: 1, price: '1000', currency: 'USD',
         fuel_type: 'petrol', transmission: 'manual', body_type: 'sedan', condition: 'used',
         region: cities[0].region, city: cities[0].id, description: '[E2E] seller_type', contact_phone: '+380501112295',
         agreed_to_rules: true, legal_confirmed: true, seller_type: 'dealer',

@@ -18,6 +18,8 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from users.authentication import lock_authenticated_user
+
 from .models import TelegramLinkToken, unlink_telegram
 from .provider import get_telegram_provider, telegram_real_ready
 from .texts import get_text
@@ -50,9 +52,10 @@ class TelegramLinkTokenView(APIView):
                 'expires_at': None, 'link': None, 'note': None,
             })
         with transaction.atomic():
-            TelegramLinkToken.revoke_unused(request.user)
+            user = lock_authenticated_user(request.user)
+            TelegramLinkToken.revoke_unused(user)
             token_obj = TelegramLinkToken.issue(
-                user=request.user,
+                user=user,
                 expires_at=timezone.now() + timedelta(minutes=LINK_TTL_MINUTES),
             )
         return Response({

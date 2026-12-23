@@ -1,10 +1,32 @@
 from django.core.cache import cache
+from rest_framework.exceptions import NotFound
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import FAQ_CACHE_KEY, FAQ_PLACES, HOW_IT_WORKS_CACHE_KEY, FaqItem, ImportStep, has_draft_marker
-from .serializers import FaqItemSerializer, ImportStepSerializer
+from .models import (
+    ARTICLE_CACHE_KEY,
+    CASES_CACHE_KEY,
+    FAQ_CACHE_KEY,
+    FAQ_PLACES,
+    HOW_IT_WORKS_CACHE_KEY,
+    PRICES_CACHE_KEY,
+    Article,
+    ArticleSlug,
+    FaqItem,
+    ImportCase,
+    ImportStep,
+    ServicePrice,
+    has_draft_marker,
+)
+from .personal_data import find_personal_data
+from .serializers import (
+    ArticleSerializer,
+    FaqItemSerializer,
+    ImportCaseSerializer,
+    ImportStepSerializer,
+    ServicePriceSerializer,
+)
 
 CACHE_TTL = 300
 
@@ -49,3 +71,51 @@ class FaqView(_PublicView):
             data = {'faq': list(FaqItemSerializer(items, many=True).data)}
             cache.set(key, data, CACHE_TTL)
         return Response(data)
+
+
+class PriceListView(_PublicView):
+    """GET /api/v1/content/prices/ - active rows of the open price list."""
+
+    def get(self, request):
+        data = cache.get(PRICES_CACHE_KEY)
+        if data is None:
+            rows = _publishable(ServicePrice.objects.all(), *ServicePrice.text_fields)
+            data = {'results': list(ServicePriceSerializer(rows, many=True).data)}
+            cache.set(PRICES_CACHE_KEY, data, CACHE_TTL)
+        return Response(data)
+
+
+class CaseListView(_PublicView):
+    """GET /api/v1/content/cases/ - published «plan versus fact» cases."""
+
+    def get(self, request):
+        data = cache.get(CASES_CACHE_KEY)
+        if data is None:
+            # Consent is held by a DB constraint; personal data is rechecked in case clean() was bypassed.
+            cases = [c for c in _publishable(ImportCase.objects.all(), *ImportCase.text_fields)
+                     if not find_personal_data(c.title, c.comment)]
+            data = {'results': list(ImportCaseSerializer(cases, many=True).data)}
+            cache.set(CASES_CACHE_KEY, data, CACHE_TTL)
+        return Response(data)
+
+
+class ArticleView(_PublicView):
+    """GET /api/v1/content/articles/<slug>/ - published explainer page, otherwise 404."""
+
+    def get(self, request, slug):
+        if slug not in ArticleSlug.values:
+            raise NotFound()
+        key = ARTICLE_CACHE_KEY.format(slug=slug)
+        data = cache.get(key)
+        if data is None:
+            found = _publishable_article(slug)
+            data = dict(ArticleSerializer(found).data) if found else {}
+            cache.set(key, data, CACHE_TTL)
+        if not data:
+            raise NotFound()
+        return Response(data)
+
+
+def _publishable_article(slug):
+    article = Article.objects.filter(slug=slug, is_published=True).first()
+    return article if article and not has_draft_marker(article.title, article.body) else None

@@ -78,7 +78,7 @@ test.describe('Порожні стани (23-P46)', () => {
   const EMPTY: { path: string; api: string; body: unknown; text: string; c2c: boolean }[] = [
     { path: '/me/favorites', api: '**/api/v1/favorites/', body: { count: 0, next: null, previous: null, results: [] }, text: 'Тут будуть збережені оголошення.', c2c: false },
     { path: '/me/messages', api: '**/api/v1/messages/conversations/?page=*', body: { count: 0, next: null, previous: null, results: [] }, text: 'Немає діалогів.', c2c: true },
-    { path: '/me/local-listings', api: '**/api/v1/local/my-listings/', body: { count: 0, results: [] }, text: 'Оголошень ще немає', c2c: true },
+    { path: '/me/local-listings', api: '**/api/v1/local/my-listings/**', body: { count: 0, results: [] }, text: 'Оголошень ще немає', c2c: true },
     { path: '/me/saved-searches', api: '**/api/v1/saved-searches/', body: { count: 0, next: null, previous: null, results: [] }, text: 'Немає збережених пошуків', c2c: true },
   ];
 
@@ -113,7 +113,7 @@ test.describe('Відкат мутацій при помилці (23-P39, 08-Q7)
 
   test('збережені пошуки: DELETE → 500: запис лишається, є повідомлення; скасування не видаляє', async ({ page }) => {
     test.skip(!(flags.c2c_enabled && flags.c2c_public_posting_enabled), 'C2C-соціалка вимкнена');
-    const search = { id: 9001, name: '[E2E] Пошук', filters: { make: 'Audi' }, notify: true, last_notified_at: null, created_at: new Date().toISOString() };
+    const search = { id: 9001, kind: 'local', name: '[E2E] Пошук', filters: { make: 'Audi' }, notify: true, last_notified_at: null, created_at: new Date().toISOString() };
     let deletes = 0;
     page.on('dialog', () => { throw new Error('нативний dialog не очікується'); });
     await page.route('**/api/v1/saved-searches/', route => json(route, { count: 1, next: null, previous: null, results: [search] }));
@@ -227,7 +227,7 @@ test.describe('PAYMENTS_ENABLED: кнопки просування', () => {
       city_name: 'Київ', region_name: 'Київська', status: 'active', expires_at: null, promoted_until: null,
       rejection_reason: '', created_at: new Date().toISOString(),
     };
-    await page.route('**/api/v1/local/my-listings/', route => json(route, { count: 1, results: [listing] }));
+    await page.route('**/api/v1/local/my-listings/**', route => json(route, { count: 1, results: [listing] }));
     await page.goto('/me/local-listings');
   }
 

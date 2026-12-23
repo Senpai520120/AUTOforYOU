@@ -1,3 +1,4 @@
+import uuid
 from decimal import Decimal
 from unittest import mock
 
@@ -497,3 +498,47 @@ class MyLeadsPaginationAndMaskingTests(LeadApiBase):
         self.assertEqual(row['status_display'], 'Відмова')
         self.assertIsNone(row['listing_id'])
         self.assertNotIn('spam', auth_client(user).get(MINE).content.decode().lower())
+
+
+class HomeSourceTests(LeadApiBase):
+    """13.15: the home page form sends a lead without a calculation, under the same rules as the others."""
+
+    def test_home_lead_without_calculation_is_created(self):
+        response = self.post(source='home')
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(set(response.json()), {'public_id', 'status', 'created_at'})
+        lead = Lead.objects.get()
+        self.assertEqual((lead.source, lead.calculation, lead.total_usd), ('home', None, None))
+
+    def test_calculator_source_still_requires_a_calculation(self):
+        response = self.post(source='calculator')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('calculation_id', response.json())
+        self.assertEqual(Lead.objects.count(), 0)
+
+    def test_home_lead_requires_both_consents(self):
+        for field in ('consent', 'partner_consent'):
+            with self.subTest(field=field):
+                response = self.post(source='home', **{field: False})
+
+                self.assertEqual(response.status_code, 400)
+                self.assertIn(field, response.json())
+        self.assertEqual(Lead.objects.count(), 0)
+
+    def test_home_lead_is_throttled(self):
+        with mock.patch.dict(SimpleRateThrottle.THROTTLE_RATES, {'lead': '1/hour'}):
+            self.assertEqual(self.post(source='home').status_code, 201)
+
+            self.assertEqual(self.post(source='home', phone='0677654321').status_code, 429)
+        self.assertEqual(Lead.objects.count(), 1)
+
+    def test_repeat_with_the_same_key_creates_nothing(self):
+        key = str(uuid.uuid4())
+        first = self.client.post(URL, body(source='home'), format='json', HTTP_IDEMPOTENCY_KEY=key)
+        second = self.client.post(URL, body(source='home'), format='json', HTTP_IDEMPOTENCY_KEY=key)
+
+        self.assertEqual((first.status_code, second.status_code), (201, 200))
+        self.assertEqual(second.json()['public_id'], first.json()['public_id'])
+        self.assertEqual(Lead.objects.count(), 1)

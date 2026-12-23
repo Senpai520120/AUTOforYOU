@@ -1,0 +1,172 @@
+/**
+ * E2E: the extras of a private ad page (9.10): similar ads, share controls, full-screen gallery and
+ * «recently viewed» (ids in localStorage only, and only after «Прийняти всі»). Data: e2e_seed `Lifecycle LcSimilar` and `LcSoldFresh`.
+ */
+import type { APIRequestContext, Page } from '@playwright/test';
+import { test, expect } from './fixtures';
+import { expectNoRequest } from './helpers/network';
+
+test.use({ storageState: { cookies: [], origins: [] } });
+
+async function adId(request: APIRequestContext, make: string, model: string): Promise<number> {
+  const res = await request.get(`/api/v1/local/listings/?make=${make}&page_size=100`);
+  expect(res.status()).toBe(200);
+  const ad = (await res.json()).results.find((l: { model: string }) => l.model === model);
+  expect(ad, `${make} ${model} from e2e_seed`).toBeTruthy();
+  return ad.id;
+}
+
+async function openAd(page: Page, id: number) {
+  await page.goto(`/local/${id}`);
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+}
+
+test.describe('9.10: similar ads', () => {
+  test('an active ad shows other ads of the make, not itself', async ({ page }) => {
+    const id = await adId(page.request, 'Lifecycle', 'LcSimilar');
+    await openAd(page, id);
+    const block = page.getByTestId('similar-listings');
+    await expect(block.locator('article').first()).toBeVisible();
+    await expect(block.locator(`a[href="/local/${id}"]`)).toHaveCount(0);
+  });
+});
+
+test.describe('9.10: share', () => {
+  /** Headless browsers differ in Web Share and clipboard support: both are replaced and record the call. */
+  async function stubSharing(page: Page, withShareSheet: boolean) {
+    await page.addInitScript((sheet) => {
+      const seen = window as unknown as { shared: unknown };
+      Object.defineProperty(navigator, 'share', {
+        configurable: true,
+        value: sheet ? async (data: unknown) => { seen.shared = data; } : undefined,
+      });
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: async (text: string) => { seen.shared = text; } },
+      });
+    }, withShareSheet);
+  }
+  const shared = (page: Page) => page.evaluate(() => (window as unknown as { shared: unknown }).shared);
+
+  test('the system sheet gets the clean address of the ad @mobile', async ({ page }) => {
+    await stubSharing(page, true);
+    const id = await adId(page.request, 'Lifecycle', 'LcSimilar');
+    await page.goto(`/local/${id}?utm_source=secret`);
+    await page.getByTestId('share-listing').getByRole('button', { name: 'Поділитися' }).click();
+    await expect.poll(() => shared(page)).toMatchObject({ url: expect.stringMatching(new RegExp(`/local/${id}$`)) });
+  });
+
+  test('without a system sheet the link is copied; Telegram and Viber carry the same address', async ({ page }) => {
+    await stubSharing(page, false);
+    const id = await adId(page.request, 'Lifecycle', 'LcSimilar');
+    await openAd(page, id);
+    const block = page.getByTestId('share-listing');
+    await block.getByRole('button', { name: 'Поділитися' }).click();
+    await expect(block.getByRole('status')).toHaveText('Посилання скопійовано.');
+    expect(await shared(page)).toMatch(new RegExp(`^https?://[^?#]+/local/${id}$`));
+    const path = encodeURIComponent(`/local/${id}`);
+    await expect(block.getByRole('link', { name: 'Telegram' }))
+      .toHaveAttribute('href', new RegExp(`^https://t\\.me/share/url\\?url=[^&]*${path}&text=`));
+    await expect(block.getByRole('link', { name: 'Viber' }))
+      .toHaveAttribute('href', new RegExp(`^viber://forward\\?text=.*${path}$`));
+  });
+});
+
+test.describe('9.10: full-screen gallery', () => {
+  test('opens from the photo, Escape closes it and returns the focus @mobile', async ({ page }) => {
+    const id = await adId(page.request, 'Lifecycle', 'LcSimilar');
+    await openAd(page, id);
+    const opener = page.getByRole('button', { name: 'Відкрити фото на весь екран' });
+    await opener.click();
+    const viewer = page.getByTestId('photo-viewer');
+    await expect(viewer).toBeVisible();
+    const close = viewer.getByRole('button', { name: 'Закрити' });
+    const box = await close.boundingBox();
+    expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(44);
+    await page.keyboard.press('Escape');
+    await expect(viewer).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    await opener.click();
+    await close.click();
+    await expect(viewer).toHaveCount(0);
+  });
+
+  test('arrows move between photos and wrap around', async ({ page }) => {
+    await openAd(page, await adId(page.request, 'Lifecycle', 'LcSimilar'));
+    await page.getByRole('button', { name: 'Відкрити фото на весь екран' }).click();
+    const counter = page.getByTestId('photo-counter');
+    await expect(counter).toHaveText('1 з 2');
+    await page.keyboard.press('ArrowRight');
+    await expect(counter).toHaveText('2 з 2');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    await expect(counter).toHaveText('2 з 2');
+  });
+});
+
+test.describe('9.10: recently viewed', () => {
+  const KEY = 'recently_viewed_listings';
+  const stored = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '[]'), KEY);
+  // the fixtures answer the banner with «Лише необхідні»; this later script wins on every navigation
+  const acceptAll = (page: Page) => page.addInitScript(() => localStorage.setItem('cookie_consent', 'all'));
+
+  test('shows ads seen before, not the current one, and drops those no longer for sale', async ({ page }) => {
+    await acceptAll(page);
+    const first = await adId(page.request, 'Skoda', 'Octavia');
+    const second = await adId(page.request, 'Lifecycle', 'LcSimilar');
+    const gone = 999999999;
+    await openAd(page, first);
+    await expect(page.getByTestId('recently-viewed')).toHaveCount(0);
+    await expect.poll(() => stored(page)).toEqual([first]);
+    await page.evaluate(([key, ids]) => localStorage.setItem(key as string, JSON.stringify(ids)), [KEY, [first, gone]]);
+
+    const lookups: string[] = [];
+    page.on('request', (r) => { if (r.url().includes('/local/listings/?ids=')) lookups.push(r.url()); });
+    await openAd(page, second);
+    const block = page.getByTestId('recently-viewed');
+    await expect(block.locator(`a[href="/local/${first}"]`)).toBeVisible();
+    await expect(block.locator(`a[href="/local/${second}"]`)).toHaveCount(0);
+    await expect.poll(() => stored(page)).toEqual([second, first]);
+    expect(lookups).toHaveLength(1);
+  });
+
+  test('with necessary cookies only nothing is stored and there is no block', async ({ page }) => {
+    const first = await adId(page.request, 'Skoda', 'Octavia');
+    const second = await adId(page.request, 'Lifecycle', 'LcSimilar');
+    await openAd(page, first);
+    await expectNoRequest(page, (r) => r.url().includes('/local/listings/?ids='), async () => {
+      await openAd(page, second);
+    });
+    await expect(page.getByTestId('recently-viewed')).toHaveCount(0);
+    expect(await stored(page)).toEqual([]);
+  });
+
+  test.describe('consent given and taken back by hand', () => {
+    test.use({ cookieBanner: true });
+
+    test('«Прийняти всі» starts the history, «Лише необхідні» erases it', async ({ page }) => {
+      const id = await adId(page.request, 'Lifecycle', 'LcSimilar');
+      await openAd(page, id);
+      await page.getByRole('button', { name: 'Прийняти всі' }).click();
+      await expect.poll(() => stored(page)).toEqual([id]);
+      await page.goto('/cookies');
+      await page.getByRole('main').getByRole('button', { name: 'Лише необхідні' }).click();
+      await expect.poll(() => stored(page)).toEqual([]);
+    });
+  });
+
+  test('the page works when the browser blocks storage', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'localStorage', {
+        configurable: true,
+        get() { throw new DOMException('blocked', 'SecurityError'); },
+      });
+    });
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await openAd(page, await adId(page.request, 'Lifecycle', 'LcSimilar'));
+    await expect(page.getByTestId('share-listing')).toBeVisible();
+    await expect(page.getByTestId('recently-viewed')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+});

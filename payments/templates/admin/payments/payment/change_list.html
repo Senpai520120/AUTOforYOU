@@ -1,0 +1,8 @@
+{% extends "admin/change_list.html" %}
+
+{% block object-tools-items %}
+  {% if perms.payments.export_payment %}
+    <li><a href="{% url 'admin:payments_payment_export' %}">Експорт CSV</a></li>
+  {% endif %}
+  {{ block.super }}
+{% endblock %}

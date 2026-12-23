@@ -6,6 +6,7 @@
 import os
 import time
 from datetime import date, timedelta
+from decimal import Decimal
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -16,6 +17,7 @@ from django.core.management.base import CommandError
 from django.db import connection
 from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 
 from core import launch
 from leads.models import LeadNotificationSettings
@@ -33,7 +35,7 @@ PASSWORD = 'test-only-db-password'
 
 GOOD_SETTINGS = dict(
     DEBUG=False, SECRET_KEY=SECRET,
-    ALLOWED_HOSTS=['shop.example.test'], CORS_ALLOWED_ORIGINS=['https://shop.example.test'],
+    ALLOWED_HOSTS=['shop.example.test', 'backend'], SECURE_SSL_REDIRECT=False, CORS_ALLOWED_ORIGINS=['https://shop.example.test'],
     CSRF_TRUSTED_ORIGINS=['https://shop.example.test'], SITE_URL='https://shop.example.test',
     EMAIL_HOST='smtp.example.test', EMAIL_HOST_USER='mailer', EMAIL_HOST_PASSWORD='test-only-mail-password',
     DEFAULT_FROM_EMAIL='noreply@shop.example.test',
@@ -52,7 +54,7 @@ GOOD_ENV = dict(
     BACKUP_HEARTBEAT_URL='https://hc.example/ping/test',
     BACKUP_S3_BUCKET='test-only-backups', BACKUP_S3_ENDPOINT_URL='https://r2.example.test',
     BACKUP_S3_ACCESS_KEY_ID='test-only-access', BACKUP_S3_SECRET_ACCESS_KEY='test-only-s3-secret',
-    BACKUP_ENCRYPTION_PASSPHRASE='test-only-passphrase', BACKUP_DIR='', C2C_SEED_THRESHOLD='',
+    BACKUP_ENCRYPTION_PASSPHRASE='test-only-passphrase', BACKUP_DIR='', C2C_SEED_THRESHOLD='', TLS_MODE='',
 )
 SECRET_VALUES = (
     SECRET, PASSWORD, 'test-only-mail-password', 'test-only-turnstile-secret', 'test-only-redis',
@@ -183,6 +185,36 @@ class RequiredVarsTests(LaunchCheckTestCase):
         code, out = self.run_check(ALLOWED_HOSTS=['localhost', '127.0.0.1'])
         self.assertFails(code, out, 'ALLOWED_HOSTS: лише localhost-хости')
         code, out = self.run_check(ALLOWED_HOSTS=['localhost'], DEBUG=True)
+        self.assertOk(code, out)
+
+
+class SsrAccessTests(LaunchCheckTestCase):
+    """Server rendering of Next calls Django at http://backend:8000."""
+
+    def test_missing_backend_host_is_an_error(self):
+        code, out = self.run_check(ALLOWED_HOSTS=['shop.example.test'])
+        self.assertFails(code, out, 'ALLOWED_HOSTS: немає backend')
+
+    def test_wildcard_covers_backend(self):
+        code, out = self.run_check(ALLOWED_HOSTS=['*'])
+        self.assertOk(code, out)
+
+    def test_missing_backend_host_is_ignored_in_debug(self):
+        _code, out = self.run_check(ALLOWED_HOSTS=['shop.example.test'], DEBUG=True)
+        self.assertNotIn('немає backend', out)
+
+    def test_explicit_redirect_with_tls_mode_is_an_error(self):
+        for mode in ('off', 'selfsigned', 'letsencrypt', 'external'):
+            with self.subTest(mode=mode):
+                code, out = self.run_check(env={'TLS_MODE': mode}, SECURE_SSL_REDIRECT=True)
+                self.assertFails(code, out, f'SECURE_SSL_REDIRECT=true при TLS_MODE={mode}')
+
+    def test_tls_mode_without_redirect_is_fine(self):
+        code, out = self.run_check(env={'TLS_MODE': 'letsencrypt'})
+        self.assertOk(code, out)
+
+    def test_redirect_without_tls_mode_is_not_reported(self):
+        code, out = self.run_check(SECURE_SSL_REDIRECT=True)
         self.assertOk(code, out)
 
 
@@ -419,6 +451,18 @@ class SiteSettingsTests(LaunchCheckTestCase):
         self.assertIn('не відмічені як перевірені юристом', out)
         self.assertIn('строк зберігання платіжних документів не заданий', out)
 
+    @override_settings(EMAIL_CHANGE_UNDO_DAYS=7)
+    def test_deletion_period_shorter_than_email_undo_is_error_and_not_changed(self):
+        SiteSettings.objects.filter(pk=1).update(account_deletion_grace_days=6)
+        code, out = self.run_check()
+        self.assertFails(code, out, 'коротший за EMAIL_CHANGE_UNDO_DAYS')
+        self.assertEqual(SiteSettings.objects.get(pk=1).account_deletion_grace_days, 6)
+
+    @override_settings(EMAIL_CHANGE_UNDO_DAYS=7)
+    def test_deletion_period_equal_to_email_undo_is_accepted(self):
+        SiteSettings.objects.filter(pk=1).update(account_deletion_grace_days=7)
+        self.assertOk(*self.run_check())
+
     def test_filled_settings_give_no_site_settings_errors(self):
         code, out = self.run_check()
         self.assertOk(code, out)
@@ -482,6 +526,36 @@ class TariffsTests(LaunchCheckTestCase):
         self.assertOk(code, out)
         self.assertIn('Усі активні тарифи підтверджені', out)
         self.assertIn('Тарифи просування: ціни підтверджені', out)
+
+    def _tariffs(self, **second):
+        """Two tariffs of one service saved around the admin check, as old rows were."""
+        PromotionTariff.objects.all().delete()
+        for code, extra in (('top-old', {}), ('top-new', second)):
+            PromotionTariff.objects.create(**{
+                'code': code, 'name': code, 'type': 'top', 'price': Decimal('10.00'), 'duration_days': 7,
+                'is_confirmed': True, **extra})
+
+    def test_overlapping_promotion_tariffs_are_warning_when_payments_off(self):
+        self._tariffs()
+        code, out = self.run_check()
+        self.assertOk(code, out)
+        self.assertIn('перетином періодів', out)
+        self.assertIn('top-new / top-old', out)
+
+    def test_overlapping_promotion_tariffs_are_error_when_payments_enabled(self):
+        self._tariffs()
+        code, out = self.run_check(PAYMENTS_ENABLED=True, DEBUG=True)
+        self.assertFails(code, out, 'top-new / top-old')
+
+    def test_tariffs_of_different_services_are_not_reported(self):
+        self._tariffs(duration_days=30)
+        self.assertNotIn('перетином періодів', self.run_check()[1])
+
+    def test_expired_tariff_is_not_reported(self):
+        yesterday = timezone.localdate() - timedelta(days=1)
+        self._tariffs(valid_from=yesterday - timedelta(days=5), valid_to=yesterday)
+        PromotionTariff.objects.filter(code='top-old').update(valid_from=yesterday - timedelta(days=5))
+        self.assertNotIn('перетином періодів', self.run_check()[1])
 
     def test_unconfirmed_promotion_tariff_is_warning_when_payments_off(self):
         PromotionTariff.objects.filter(active=True).update(is_confirmed=False)

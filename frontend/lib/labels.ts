@@ -23,6 +23,10 @@ export const AGE_18_LABEL = 'Мені виповнилося 18 років';
 export const AGE_18_REQUIRED = 'Підтвердіть, що вам виповнилося 18 років';
 
 /** Сторінки довіри (задача 2.13). */
+export const CUSTOMS_LABEL = 'Розмитнення авто';
+export const SERVICES_LABEL = 'Майстри';
+export const PRICES_LABEL = 'Ціни на послуги';
+export const CASES_LABEL = 'План і факт';
 export const HOW_IT_WORKS_LABEL = 'Як працює пригон';
 export const FAQ_LABEL = 'Питання та відповіді';
 export const HOW_IT_WORKS_SOON = "Інформація скоро з'явиться";
@@ -33,10 +37,9 @@ export const HOME_LABEL = 'Головна';
 export const CALCULATOR_LABEL = 'Калькулятор вартості';
 export const LANDING_INDEX_LABEL = 'Пригон авто з США';
 
-/** Єдині назви (задача 10.18): розділ каталогу, послуга, головна кнопка шапки. */
+/** Єдині назви (задача 10.18): розділ каталогу і послуга. */
 export const CATALOG_LABEL = 'Каталог Україна';
 export const SERVICE_LABEL = LANDING_INDEX_LABEL;
-export const PRIMARY_CTA_LABEL = 'Порахувати';
 
 /** Підписи нижньої мобільної панелі картки (6.6): уточнюються при приймання в одному місці. */
 export const MOBILE_BAR_LABELS = {
@@ -66,8 +69,63 @@ export function memberSinceLabel(value: string | null | undefined): string {
   return month ? `на сайті з ${month} ${m[1]}` : '';
 }
 export const ABOUT_LABEL = 'Про нас';
+export const CONTACTS_LABEL = 'Контакти';
 
 export const SELL_LABEL = 'Продати авто';
+
+/** The two hero scenarios (13.16); wording waits for the owner's confirmation. */
+export const HERO_LABELS = {
+  importTab: 'Пригнати з США',
+  catalogTab: 'Купити в Україні',
+  price: 'Ціна лоту, $',
+  fuel: 'Пальне',
+  engine: 'Об’єм, см³',
+  calculate: 'Порахувати вартість',
+  manager: 'Підібрати авто з менеджером',
+  make: 'Марка',
+  priceMax: 'Ціна до, грн',
+  find: 'Знайти авто',
+} as const;
+
+/** Home page blocks (13.19). */
+export const TELEGRAM_BLOCK_LABELS = {
+  heading: 'Нові авто і зміни ціни — у Telegram',
+  bot: 'Відкрити бота',
+  channel: 'Канал',
+} as const;
+export const CABINET_TEASER_LABELS = {
+  anonymousHeading: 'Збережемо розрахунок і статус заявки',
+  anonymousAction: 'Зареєструватися',
+  continueHeading: 'Продовжити',
+  continueAction: 'Мої розрахунки',
+} as const;
+
+/** Header sections and the mobile menu (13.12). */
+export const NAV_MENU_LABELS = {
+  catalog: 'Авто в Україні',
+  import: 'Авто під пригон',
+  masters: 'Майстри',
+  calculator: 'Калькулятор',
+  more: 'Ще',
+  howItWorks: 'Як це працює',
+  lots: 'Лоти',
+} as const;
+
+/** The signed-in user's menu (13.12). */
+export const ACCOUNT_MENU_LABELS = {
+  trigger: 'Кабінет',
+  dashboard: 'Кабінет',
+  leads: 'Мої заявки',
+  calculations: 'Мої розрахунки',
+  favorites: 'Обране',
+  listings: 'Мої оголошення',
+  messages: 'Повідомлення',
+  notifications: 'Сповіщення',
+  telegram: 'Telegram',
+  brokerLeads: 'Заявки клієнтів',
+  wholesale: 'Оптова дошка',
+  logout: 'Вийти',
+} as const;
 export const DEALER_APPLY_LABEL = 'Стати дилером';
 
 /** Moderation term from the site settings; empty when the admin has not set it. */
@@ -93,6 +151,17 @@ export const BODY_LABELS: Record<string, string> = {
 export const CONDITION_LABELS: Record<string, string> = {
   used: 'Вживаний', new: 'Новий', damaged: 'Пошкоджений',
 };
+export const DRIVE_LABELS: Record<string, string> = {
+  front: 'Передній', rear: 'Задній', awd: 'Повний',
+};
+export const COLOR_LABELS: Record<string, string> = {
+  black: 'Чорний', white: 'Білий', gray: 'Сірий', silver: 'Сріблястий', blue: 'Синій', red: 'Червоний',
+  green: 'Зелений', brown: 'Коричневий', beige: 'Бежевий', yellow: 'Жовтий', orange: 'Помаранчевий', other: 'Інший',
+};
+/** Seller's answers (8.3); nothing is shown while the answer is unknown. */
+export const customsLabel = (v: boolean | null | undefined) => (v == null ? '' : v ? 'Розмитнене' : 'Не розмитнене');
+export const accidentLabel = (v: boolean | null | undefined) => (v == null ? '' : v ? 'Після ДТП' : 'Без ДТП');
+
 /** Import catalog (`listings`): fuel types without `gas`, and lot statuses. */
 export const IMPORT_FUEL_LABELS: Record<string, string> = {
   petrol: FUEL_LABELS.petrol, diesel: FUEL_LABELS.diesel,
@@ -101,6 +170,11 @@ export const IMPORT_FUEL_LABELS: Record<string, string> = {
 export const IMPORT_STATUS_LABELS: Record<string, string> = {
   in_transit: 'В дорозі', in_stock: 'В наявності', sold: 'Продано',
 };
+
+/** 11.3 / 11.8: a lot its source no longer offers. */
+export const AVAILABILITY_LABELS = { removed: 'Вже не актуально', sold: 'Авто продано' } as const;
+export const DEMO_LOT_LABEL = 'Демо';
+export const DEMO_LOT_NOTE = 'Демонстраційний лот: це не пропозиція продажу, ціна та дані вигадані.';
 
 /** Label lookup with a fallback to the raw value (unknown backend value must not render empty). */
 export function labelOf(dict: Record<string, string>, value: string): string {

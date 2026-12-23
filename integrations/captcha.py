@@ -25,6 +25,7 @@ Honeypot-поле ``website`` проверяется ВСЕГДА (кроме ``
 | broker_lead    | всегда, гость и вошедший (заполненный honeypot -       | 2.1    | 2.3 | lead (2.1)     |
 |                | тихо 201 без записи)                                   |        |     |                |
 | guest_phone    | гость, POST /contact/                                  | 4.5    | 4.5 | contact_guest  |
+| feedback       | всегда (форма /contacts; honeypot - тихо 204)          | 9.37   | 9.37| feedback       |
 | жалоба         | капчи нет                                              | -      | -   | reports (4.5)  |
 """
 import logging

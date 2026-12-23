@@ -33,9 +33,9 @@ OPEN_ALL = dict(C2C_ENABLED=True, C2C_PUBLIC_POSTING_ENABLED=True)
 
 # Третий явный список: всё остальное под /api/. Новый маршрут вне трёх списков валит test_every_route_is_classified.
 OPEN_API = (
-    '/api/v1/auth/', '/api/v1/b2b/', '/api/v1/broker/', '/api/v1/content/', '/api/v1/dealers/', '/api/v1/landings/', '/api/v1/leads/', '/api/v1/listings/',
+    '/api/v1/auth/', '/api/v1/b2b/', '/api/v1/broker/', '/api/v1/content/', '/api/v1/dealers/', '/api/v1/feedback/', '/api/v1/instagram/', '/api/v1/landings/', '/api/v1/leads/', '/api/v1/listings/',
     '/api/v1/lots/', '/api/v1/metrics/', '/api/v1/monitoring/', '/api/v1/notifications/', '/api/v1/pricing/',
-    '/api/v1/shipments/', '/api/v1/site-settings/', '/api/v1/telegram/', '/api/v1/vehicles/',
+    '/api/v1/services/', '/api/v1/shipments/', '/api/v1/site-settings/', '/api/v1/telegram/', '/api/v1/vehicles/',
     '/api/docs/', '/api/redoc/', '/api/schema/',
 )
 METHODS = ('get', 'post', 'put', 'patch', 'delete')
@@ -136,8 +136,8 @@ class TestRouteClassification(TestCase):
             self.assertTrue(any(pattern.match(p) for p in paths))
 
     def test_c2c_route_count_matches_the_task(self):
-        # 13 local (4.2: my-listings/<pk>/, config/) + 6 deals + 4 messages + 2 saved-searches + 2 payments.
-        self.assertEqual(len(_c2c_paths()), 35)  # +payments/config/ and payments/<order_id>/ (4.1a), +payments/mine/ (4.9), +local/cities/ (8.2), +local/sellers/<id>/ (8.6), +renew/ and sold-where-options/ (4.3a), +saved-searches/config/ (4.4)
+        # 13 local (4.2: my-listings/<pk>/, config/) + 6 deals + 4 messages + 2 payments; saved-searches is mixed (11.10).
+        self.assertEqual(len(_c2c_paths()), 39)  # +messages/conversations/<id>/block/ (9.14), +payments/config/ and payments/<order_id>/ (4.1a), +payments/mine/ (4.9), +local/cities/ (8.2), +local/sellers/<id>/ (8.6), +renew/ and sold-where-options/ (4.3a), +local/makes/ and models/ (8.1), +view/ (8.8), +import-estimate/ (4.12), +images/order/ and images/<id>/rotate/ (9.2)
 
 
 class TestClosedReasonUnit(SimpleTestCase):
@@ -159,7 +159,7 @@ class TestClosedReasonUnit(SimpleTestCase):
 
     @override_settings(**SEEDING)
     def test_seeding_closes_exactly_the_listed_prefixes_and_promote(self):
-        for path in ('/api/v1/messages/start/', '/api/v1/deals/', '/api/v1/saved-searches/',
+        for path in ('/api/v1/messages/start/', '/api/v1/deals/',
                      '/api/v1/local/listings/5/promote/'):
             with self.subTest(path=path):
                 self.assertEqual(c2c_closed_reason(path), 'seeding')
@@ -228,7 +228,7 @@ class TestSectionOff(_ClientsMixin, TestCase):
 class TestSeedingMode(_ClientsMixin, TestCase):
     def test_closed_features_are_404_for_everyone(self):
         paths = _seeding_closed_paths()
-        self.assertEqual(len(paths), 14)  # 4 messages + 6 deals + 3 saved-searches (+config, 4.4) + promote
+        self.assertEqual(len(paths), 12)  # 5 messages + 6 deals + promote
         for path in paths:
             for who in self.users:
                 client = self.client_for(who)

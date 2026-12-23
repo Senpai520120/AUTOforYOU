@@ -2,15 +2,16 @@
 import logging
 
 import httpx
-from aiogram.exceptions import TelegramNetworkError, TelegramRetryAfter
 from celery import shared_task
 from django.conf import settings
 from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
-# Network failures: re-raised, `autoretry_for` repeats the task with backoff.
-_NETWORK_ERRORS = (OSError, ConnectionError, TelegramNetworkError, httpx.TransportError)
+# Network failures: re-raised, `autoretry_for` repeats the task with backoff. The provider turns aiogram's network
+# error into ConnectionError. aiogram itself is imported only where a message is sent: the web process imports this
+# module to queue a task, and aiogram takes about 130 MB there.
+_NETWORK_ERRORS = (OSError, ConnectionError, httpx.TransportError)
 
 # Same limits for publish, edit and delete: they share the bot's flood budget (07-C7, F11).
 _CHANNEL_TASK = dict(
@@ -38,6 +39,8 @@ def _finish(post, status, reason='', **fields) -> dict:
 
 def _send(provider, chat_id, text, buttons, photo):
     """send_photo with a fallback to text. Network errors and RetryAfter propagate (retry, not fallback)."""
+    from aiogram.exceptions import TelegramRetryAfter
+
     if photo is not None:
         try:
             result = provider.send_photo(chat_id, photo, caption=text, buttons=buttons, parse_mode='HTML')
@@ -57,6 +60,8 @@ def _send(provider, chat_id, text, buttons, photo):
 @shared_task(name='telegram_bot.tasks.publish_to_channel', **_CHANNEL_TASK)
 def publish_to_channel(self, post_id: int) -> dict:
     """Send a queued `ChannelPost`. Only `queued` rows are sent; the channel is re-checked at send time."""
+    from aiogram.exceptions import TelegramRetryAfter
+
     from integrations.base import MODE_DEMO, record_skip
     from telegram_bot import channel
     from telegram_bot.models import ChannelPost
@@ -67,7 +72,7 @@ def publish_to_channel(self, post_id: int) -> dict:
     if not ChannelPost.objects.filter(pk=post_id, status=S.QUEUED).update(status=S.SENDING, updated_at=timezone.now()):
         return {'status': 'noop', 'reason': 'not_queued'}
     post = (ChannelPost.objects
-            .select_related('listing__vehicle', 'local_listing__city')
+            .select_related('listing__vehicle', 'listing__lot_source', 'local_listing__city')
             .prefetch_related('listing__vehicle__images', 'local_listing__images')
             .get(pk=post_id))
     listing = post.listing or post.local_listing  # a lot (5.2) or a C2C ad (5.3)
@@ -163,6 +168,8 @@ def _note(post_id, message_id, reason) -> dict:
 
 def _run_change(task, post_id, message_id, prefix, call):
     """Run a provider call with the publish task's retry rules: RetryAfter -> real retry, network -> autoretry."""
+    from aiogram.exceptions import TelegramRetryAfter
+
     exhausted = task.request.retries >= task.max_retries
     try:
         return call()
@@ -210,7 +217,7 @@ def update_channel_post(self, post_id: int) -> dict:
     from telegram_bot.models import ChannelPostStatus as S
     from telegram_bot.provider import MESSAGE_NOT_FOUND, get_telegram_provider
 
-    post = (ChannelPost.objects.select_related('listing__vehicle', 'local_listing__city')
+    post = (ChannelPost.objects.select_related('listing__vehicle', 'listing__lot_source', 'local_listing__city')
             .filter(pk=post_id, status=S.POSTED, message_id__isnull=False).first())
     obj = post and (post.listing or post.local_listing)
     if obj is None:  # not posted any more, or the object is deleted (its delete task handles the message)

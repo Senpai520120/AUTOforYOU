@@ -150,11 +150,15 @@ class TestEveryWriteEndpointHasPostingPermission(TestCase):
         'local-listing-contact', 'local-listing-promote', 'local-my-listings', 'local-tariffs',
         'local-my-listing-detail', 'local-config',  # только чтение (4.2)
         'local-sold-where-options',  # только чтение (4.3a)
+        'local-makes', 'local-models',  # catalogue, read only (8.1)
+        'local-listing-view',  # anonymous view counter (8.8)
+        'local-listing-import-estimate',  # GET only (4.12)
         'local-regions', 'local-cities', 'local-city-search', 'local-seller', 'local-vin-prefill',  # vin-prefill проверяет posting_allowed внутри get()
     }
     WRITE_VIEWS = {
         'local-listing-list': 'post', 'local-listing-detail': 'patch', 'local-listing-images': 'post',
         'local-listing-image-detail': 'delete', 'local-listing-renew': 'post',
+        'local-listing-image-order': 'put', 'local-listing-image-rotate': 'post',
     }
 
     def _permission_classes(self, pattern, method):

@@ -33,7 +33,9 @@ _PHONE_RE = re.compile(
 _URL_RE = re.compile(
     r'(?:https?://|www\.)\S+'
     r'|'
-    r'(?<!\w)\S+\.(?:com|ua|net|org|info|io|me|biz)\b',
+    # A domain is looked for only from the start of a run of non-spaces: a run that matches from any later point
+    # matches from its start too, and trying every point made the search quadratic.
+    r'(?<!\S)\S+\.(?:com|ua|net|org|info|io|me|biz)\b',
     re.IGNORECASE,
 )
 
@@ -45,7 +47,9 @@ _MESSENGER_RE = re.compile(
 )
 _NICK_RE = re.compile(r'(?<![\w.])@[a-z][a-z0-9_]{4,}', re.IGNORECASE)
 
-_EMAIL_RE = re.compile(r'[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+', re.IGNORECASE)
+# The lookbehind lets a match start only where the local part starts: without it every position of a long run is
+# tried again and the search is quadratic (messaging.safety runs it over 50 messages on each read).
+_EMAIL_RE = re.compile(r'(?<![\w.+\-])[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+', re.IGNORECASE)
 
 # Подписи типов для сообщений об ошибке (украинский интерфейс).
 CONTACT_LABELS = {'phone': 'телефон', 'email': 'email', 'url': 'посилання', 'messenger': 'месенджер'}

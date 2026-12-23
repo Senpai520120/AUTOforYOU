@@ -1,13 +1,17 @@
 import logging
+from collections import Counter
 from datetime import timedelta
 
 from celery import shared_task
+from django.db.models import Case, DecimalField, F, Value, When
 from django.utils import timezone
 
 from core.c2c import c2c_enabled
 from core.tasks import ResilientTask
 
 logger = logging.getLogger(__name__)
+
+PRICE_USD_BATCH_SIZE = 500
 
 
 # Пакетная задача: глобальный лимит 120/180 с (CELERY_TASK_SOFT_TIME_LIMIT) мал для большого объёма, поэтому свой лимит.
@@ -141,3 +145,43 @@ def purge_closed_listing_photos():
         photos += purge_listing_photos(listing)
         listings += 1
     return f'listings={listings} photos={photos}'
+
+
+# Daily, after the NBU fetch; it also picks up rates entered by hand in the admin (10.27).
+@shared_task(soft_time_limit=900, time_limit=960)
+def recount_price_usd():
+    """Recounts price_usd of UAH/EUR ads at today's rate, so that price filters and sorting do not drift.
+
+    All statuses: an ad that is restored or renewed must not come back with an old value. It is not a price change,
+    so it writes with update(): no signals, no price history, no notifications, updated_at stays.
+    """
+    from pricing.models import ExchangeRate
+
+    from .models import LocalListing, price_to_usd
+
+    # From the database, not from pricing.cache: a per-process cache may still hold yesterday's rate.
+    rates = list(ExchangeRate.objects.all())
+    today = timezone.localdate()
+    listings = LocalListing.objects.exclude(currency=LocalListing.Currency.USD).order_by('pk')
+    stale, last_pk, without_rate = 0, 0, Counter()
+    while batch := list(
+        listings.filter(pk__gt=last_pk).values_list('pk', 'price', 'currency', 'price_usd')[:PRICE_USD_BATCH_SIZE]
+    ):
+        last_pk = batch[-1][0]
+        changes = {}
+        for pk, price, currency, old_value in batch:
+            value = price_to_usd(price, currency, rates, today)
+            if value is None:
+                without_rate[currency] += 1
+            elif value != old_value:
+                # Price and currency are checked again by the UPDATE itself: the owner may have edited them since.
+                changes[pk] = When(pk=pk, price=price, currency=currency, then=Value(value))
+        if changes:
+            LocalListing.objects.filter(pk__in=changes).update(price_usd=Case(
+                *changes.values(), default=F('price_usd'),
+                output_field=DecimalField(max_digits=14, decimal_places=2),
+            ))
+            stale += len(changes)
+    for currency, count in without_rate.items():
+        logger.warning('price_usd not recounted: no %s rate, listings=%s', currency, count)
+    return f'stale={stale} without_rate={sum(without_rate.values())}'

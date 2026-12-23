@@ -1,14 +1,18 @@
 import logging
+import secrets
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiExample, OpenApiResponse, extend_schema, inline_serializer
 from rest_framework import serializers as drf_serializers
 from rest_framework import status
+from rest_framework.exceptions import NotAuthenticated, NotFound
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from core.throttles import FailOpenScopedRateThrottle
@@ -21,6 +25,7 @@ from .calculator import (
     catalog_is_demo,
     exchange_rate_info,
     public_extra_options,
+    region_for_state,
     select_rates,
 )
 from .hooks import on_calculation_saved
@@ -34,11 +39,24 @@ from .models import (
     ExchangeRate,
     OceanFreightRate,
     PensionFundBracket,
+    RepairCostRange,
     UaDeliveryRate,
     UsLandRoute,
+    parse_table_axis,
 )
-from .serializers import CalculateInputSerializer
-from .services import calculation_token, run_calculation
+from .serializers import (
+    CalculateInputSerializer,
+    ShareAccessSerializer,
+    SharedLookupSerializer,
+    shared_calculation,
+)
+from .services import (
+    build_price_table,
+    calculation_token,
+    guest_link_expires_at,
+    may_use_calculation,
+    run_calculation,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +76,8 @@ FORM_LABELS = {
                   'phev': 'Гібрид (PHEV)'},
 }
 INTERNAL_ERROR = {'error': 'internal_error'}
+NO_STATE_TARIFF = ('Для цього штату ще немає тарифу доставки до обраного порту. '
+                   'Оберіть інший порт або залиште заявку менеджеру.')
 
 
 def _sees_full_grid(user) -> bool:
@@ -130,18 +150,45 @@ class CalculateView(APIView):
     throttle_scope = 'calculator'
 
     def post(self, request):
-        serializer = CalculateInputSerializer(data=request.data)
+        return self._respond(request, request.data, save=True)
+
+    @extend_schema(
+        summary='Расчёт по ссылке (без сохранения)',
+        description='Та же расчётная цепочка и тот же лимит `calculator`, что у POST; параметры - в строке запроса. '
+                    'Ничего не сохраняет, `calculation_id` нет. Ответ `is_estimate: true`, `X-Robots-Tag: noindex`.',
+        parameters=[CalculateInputSerializer],
+        request=None,
+        examples=[],
+        responses={
+            200: OpenApiResponse(description='Расчёт выполнен, ничего не сохранено'),
+            400: OpenApiResponse(description='Ошибка валидации входных данных'),
+            422: OpenApiResponse(description='Нет активных тарифов'),
+            429: OpenApiResponse(description='Превышен лимит расчётов (scope `calculator`)'),
+        },
+    )
+    def get(self, request):
+        response = self._respond(request, request.query_params, save=False)
+        response['X-Robots-Tag'] = 'noindex'  # a parameter grid must not end up in search results
+        return response
+
+    def _respond(self, request, raw, *, save):
+        serializer = CalculateInputSerializer(data=raw)
         if not serializer.is_valid():
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
         try:
-            return self._calculate(request, serializer.validated_data)
+            return self._calculate(request, serializer.validated_data, save=save)
         except Exception:
             # 02-S1: текст исключения и тело запроса - только в лог (без ПДн), клиенту - код ошибки.
             logger.exception('calculate failed')
             return Response(INTERNAL_ERROR, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-    def _calculate(self, request, data):
+    def _calculate(self, request, data, *, save):
         calc_date = data.get('calculation_date') or timezone.localdate()
+        if data.get('us_state'):
+            region = region_for_state(pricing_cache.get_catalog(), data['us_state'], data['us_port'], calc_date)
+            if region is None:
+                return Response({'us_state': [NO_STATE_TARIFF]}, status=status.HTTP_400_BAD_REQUEST)
+            data = {**data, 'auction_location': region}  # the snapshot keeps both the state and its region
         params = {**data}
         for key, value in FORM_DEFAULTS.items():
             params[key] = data.get(key) or value
@@ -152,6 +199,9 @@ class CalculateView(APIView):
             # 2.7: несуществующая, недействующая или не с этого порта ЕС ставка - ошибка поля, а не тихий pending.
             return Response({'ua_delivery_rate': ['Доставка до цього міста зараз недоступна. Оберіть інше.']},
                             status=status.HTTP_400_BAD_REQUEST)
+        if data.get('repair_rate') is not None and selected.repair is None:
+            return Response({'repair_rate': ['Оцінка ремонту для цього типу пошкодження зараз недоступна.']},
+                            status=status.HTTP_400_BAD_REQUEST)
         if selected.missing:
             return _missing_response(request, selected.missing)
 
@@ -161,6 +211,30 @@ class CalculateView(APIView):
             return _missing_response(request, [*map(str, exc.args)] or ['MissingRate'])
         breakdown = result.breakdown.to_dict()
         texts = pricing_cache.get_calculator_settings()
+
+        body = {
+            'is_estimate': True,
+            # 2.6: демо - есть непроверенная применённая ставка или курс из сида; баннер только по нему.
+            'is_demo': result.is_demo,
+            # Q5: пока брокер не подтвердил правило - интерфейс показывает «орієнтовний розрахунок».
+            'rules_confirmed': bool(selected.rule.confirmed_by_broker),
+            'rates_validity_date': calc_date.isoformat(),
+            'rates_updated_on': result.rates_updated_on,
+            # 9.51: «ставки аукціону станом на <дата>»; fees_stale - сверка старше 90 дней
+            **result.freshness,
+            'exclusions': texts.exclusions,
+            'exchange_rate_date': selected.usd_to_uah.date.isoformat(),
+            **exchange_rate_info(
+                selected.usd_to_uah, selected.usd_to_eur, calc_date, settings.EXCHANGE_RATE_MAX_AGE_DAYS,
+            ),
+            'applied_rates': applied_rates(result.rates, data['fuel_type']),
+            'warning': texts.result_warning,
+            'estimate_note': texts.estimate_note,
+            'demo_banner': {'title': texts.demo_banner_title, 'text': texts.demo_banner_text},
+            'breakdown': breakdown,
+        }
+        if not save:
+            return Response(body)
 
         calc = Calculation.objects.create(
             user=request.user if request.user.is_authenticated else None,
@@ -173,33 +247,157 @@ class CalculateView(APIView):
         )
         # Счётчик расчётов (шаг 13): только после фиксации транзакции и только на 201.
         transaction.on_commit(lambda: on_calculation_saved(calc))
-
         return Response(
-            {
-                'calculation_id': calc.pk,
-                'calculation_token': calculation_token(calc),  # a guest sends it back with the lead
-                'is_estimate': True,
-                # 2.6: демо - есть непроверенная применённая ставка или курс из сида; баннер только по нему.
-                'is_demo': result.is_demo,
-                # Q5: пока брокер не подтвердил правило - интерфейс показывает «орієнтовний розрахунок».
-                'rules_confirmed': bool(selected.rule.confirmed_by_broker),
-                'rates_validity_date': calc_date.isoformat(),
-                'rates_updated_on': result.rates_updated_on,
-                # 9.51: «ставки аукціону станом на <дата>»; fees_stale - сверка старше 90 дней
-                **result.freshness,
-                'exclusions': texts.exclusions,
-                'exchange_rate_date': selected.usd_to_uah.date.isoformat(),
-                **exchange_rate_info(
-                    selected.usd_to_uah, selected.usd_to_eur, calc_date, settings.EXCHANGE_RATE_MAX_AGE_DAYS,
-                ),
-                'applied_rates': applied_rates(result.rates, data['fuel_type']),
-                'warning': texts.result_warning,
-                'estimate_note': texts.estimate_note,
-                'demo_banner': {'title': texts.demo_banner_title, 'text': texts.demo_banner_text},
-                'breakdown': breakdown,
-            },
+            {'calculation_id': calc.pk, 'calculation_token': calculation_token(calc), **body},  # a guest sends the token back with the lead
             status=status.HTTP_201_CREATED,
         )
+
+
+def _refusal(user):
+    """One answer per kind of caller, whatever the reason.
+
+    An anonymous one gets 401, so that a client whose access cookie has expired refreshes the session and repeats.
+    """
+    return NotFound('Розрахунок не знайдено') if user.is_authenticated else NotAuthenticated()
+
+
+def _locked_calculation(request, pk) -> Calculation:
+    """The caller's calculation, locked until the end of the transaction.
+
+    The user row is locked before the calculation row, the order of users.services.anonymize_user: an account
+    deletion either waits for this request or has already finished when ownership is checked.
+    """
+    access = ShareAccessSerializer(data=request.data)
+    access.is_valid(raise_exception=True)
+    user = request.user
+    if user.is_authenticated:
+        # The account may have been anonymized after this request was authenticated.
+        if get_user_model().objects.select_for_update().filter(pk=user.pk, deleted_at__isnull=True).first() is None:
+            raise _refusal(user)
+    calculation = Calculation.objects.select_for_update().filter(pk=pk, is_shareable=True).first()
+    if calculation is None or not may_use_calculation(calculation, user, access.validated_data['calculation_token']):
+        raise _refusal(user)
+    return calculation
+
+
+class CalculationShareView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        tags=['pricing'],
+        summary='Створити посилання на розрахунок',
+        description='Власник розрахунку або гість з `calculation_token`. Повторний виклик повертає той самий токен. '
+                    '`expires_on` - дата, з якої посилання гостя не відкривається; null для розрахунку користувача.',
+        request=ShareAccessSerializer,
+        responses={
+            200: inline_serializer('CalculationShareResponse', {
+                'share_token': drf_serializers.CharField(),
+                'expires_on': drf_serializers.DateField(allow_null=True),
+            }),
+            401: OpenApiResponse(description='Без сесії: чужий, відсутній або прострочений розрахунок'),
+            404: OpenApiResponse(description='З сесією: чужий, відсутній або прострочений розрахунок'),
+        },
+    )
+    @transaction.atomic
+    def post(self, request, pk):
+        calculation = _locked_calculation(request, pk)
+        expires_at = guest_link_expires_at(calculation)
+        if expires_at is not None and expires_at <= timezone.now():
+            raise _refusal(request.user)
+        if calculation.share_token is None:
+            calculation.share_token = secrets.token_urlsafe(32)
+            calculation.save(update_fields=['share_token'])
+        return Response({
+            'share_token': calculation.share_token,
+            'expires_on': timezone.localdate(expires_at).isoformat() if expires_at else None,
+        })
+
+    @extend_schema(
+        tags=['pricing'],
+        summary='Відкликати посилання на розрахунок',
+        request=ShareAccessSerializer,
+        responses={
+            204: OpenApiResponse(description='Посилання більше не працює'),
+            401: OpenApiResponse(description='Без сесії: чужий або відсутній розрахунок'),
+            404: OpenApiResponse(description='З сесією: чужий або відсутній розрахунок'),
+        },
+    )
+    @transaction.atomic
+    def delete(self, request, pk):
+        calculation = _locked_calculation(request, pk)
+        calculation.share_token = None
+        calculation.save(update_fields=['share_token'])
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@extend_schema(
+    tags=['pricing'],
+    summary='Розрахунок за посиланням (збережений знімок)',
+    description='Публічний. Показує лише зафіксований знімок, нічого не перераховує. Токен передається в тілі, '
+                'щоб не потрапляти в адреси й логи. Власний ліміт (scope `shared_calculation`).',
+    request=SharedLookupSerializer,
+    responses={
+        200: OpenApiResponse(description='Знімок розрахунку: дати, ставки у відсотках, авто, деталізація'),
+        404: OpenApiResponse(description='Посилання відкликане чи прострочене, розрахунок видалений або токен невірний'),
+        429: OpenApiResponse(description='Перевищено ліміт переглядів'),
+    },
+)
+class SharedCalculationView(APIView):
+    authentication_classes = []  # the answer is the same for everyone, so no session and no CSRF check
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]  # viewers behind one NAT do not spend the common `anon` limit
+    throttle_scope = 'shared_calculation'
+
+    def post(self, request):
+        lookup = SharedLookupSerializer(data=request.data)
+        lookup.is_valid(raise_exception=True)
+        calculation = Calculation.objects.filter(share_token=lookup.validated_data['share_token']).first()
+        if calculation is None:
+            raise NotFound('Розрахунок не знайдено')
+        expires_at = guest_link_expires_at(calculation)
+        if expires_at is not None and expires_at <= timezone.now():
+            raise NotFound('Розрахунок не знайдено')
+        texts = pricing_cache.get_calculator_settings()
+        response = Response({
+            **shared_calculation(calculation),
+            'warning': texts.result_warning,
+            'estimate_note': texts.estimate_note,
+            'demo_banner': {'title': texts.demo_banner_title, 'text': texts.demo_banner_text},
+        })
+        response['Cache-Control'] = 'no-store'  # a revoked link must not live on in a cache
+        return response
+
+
+@extend_schema(
+    tags=['pricing'],
+    summary='Таблица «двигатель × год» для /calculator',
+    description='Цифры считает калькулятор по действующим ставкам; цена на аукционе и оси - из настроек калькулятора. '
+                '`table: null`, пока цена не задана или нет ставок.',
+    responses={200: inline_serializer('PriceTableResponse', {'table': drf_serializers.DictField(allow_null=True)})},
+)
+class PriceTableView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        return Response({'table': calculator_price_table()})
+
+
+def calculator_price_table() -> dict | None:
+    texts = pricing_cache.get_calculator_settings()
+    if texts.table_auction_price_usd is None:
+        return None
+    today = timezone.localdate()
+    # The form's own defaults: a petrol car over the default auction and ports.
+    example = CalculateInputSerializer(data={
+        'auction_price_usd': texts.table_auction_price_usd, 'fuel_type': 'petrol',
+        'engine_cc': 1, 'vehicle_year': today.year,
+    })
+    example.is_valid(raise_exception=True)
+    return build_price_table(
+        pricing_cache.get_catalog(), {**example.validated_data, **FORM_DEFAULTS},
+        parse_table_axis(texts.table_engine_volumes),
+        [today.year - age for age in parse_table_axis(texts.table_vehicle_ages)], today,
+    )
 
 
 def _missing_response(request, missing):
@@ -234,6 +432,10 @@ _PUBLIC_FIELDS = {
         help_text='Гостям: id, destination, eu_port, quote_on_request (без сумм); staff/broker - с cost_usd'),
     'broker_service_fees': drf_serializers.ListField(
         help_text='Гостям: id, title (без сумм и процентов); staff/broker - с fee_mode, amount_usd, percent'),
+    'repair_cost_ranges': drf_serializers.ListField(
+        help_text='Гостям: id, damage_type (без сум); staff/broker - з min_usd, max_usd'),
+    'usd_uah': drf_serializers.DictField(
+        allow_null=True, help_text='USD/UAH rate for everyone: value, date; null when there is no rate'),
     'options': drf_serializers.DictField(help_text='Справочники формы без сумм (auctions, us_ports, eu_ports, …)'),
     'is_demo': drf_serializers.BooleanField(),
     'demo_banner': drf_serializers.DictField(),
@@ -313,6 +515,9 @@ def _full_grid(today) -> dict:
         'pension_brackets': list(
             active(PensionFundBracket.objects.all()).values('id', 'min_value_uah', 'max_value_uah', 'rate',
                                                             'is_verified')
+        ),
+        'repair_cost_ranges': list(
+            active(RepairCostRange.objects.all()).values('id', 'damage_type', 'min_usd', 'max_usd', 'is_verified')
         ),
         # 2.7: с суммами - вместо публичного списка без сумм
         'ua_delivery_rates': list(

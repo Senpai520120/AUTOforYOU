@@ -15,7 +15,7 @@ from rest_framework.test import APIClient, APITestCase
 
 from integrations.importer import import_lot
 from integrations.models import RegistryReport, VinReport
-from integrations.providers import ApifyLotProvider, ManualLotProvider, RealOpendatabotProvider
+from integrations.providers import ManualLotProvider, RealOpendatabotProvider
 from listings.models import Listing
 from tests.factories import auth_client, make_admin_role, make_broker, make_moderator, make_staff, make_user
 from tests.test_uploads import image_bytes, use_temp_media
@@ -270,7 +270,6 @@ class TestManualLotProvider(SimpleTestCase):
         self.assertFalse(result.get('error'))
         self.assertEqual(result['vin'], '1HGBH41JXMN109186')
         self.assertEqual(result['auction'], 'copart')
-        self.assertEqual(result['provider'], 'manual')
         self.assertIsInstance(result['final_bid'], Decimal)
 
     def test_missing_vin_returns_error(self):
@@ -293,33 +292,15 @@ class TestManualLotProvider(SimpleTestCase):
         result = provider.fetch_lot({**_VALID_LOT, 'vin': '1hgbh41jxmn109186'})
         self.assertEqual(result['vin'], '1HGBH41JXMN109186')
 
-    def test_unknown_auction_defaults_to_other(self):
+    def test_unknown_auction_is_a_field_error(self):
         provider = ManualLotProvider()
         result = provider.fetch_lot({**_VALID_LOT, 'auction': 'carmax'})
-        self.assertEqual(result['auction'], 'other')
+        self.assertIn('auction', result['field_errors'])
 
     def test_photos_preserved(self):
         provider = ManualLotProvider()
         result = provider.fetch_lot(_VALID_LOT)
         self.assertEqual(len(result['photos']), 2)
-
-
-# ── ApifyLotProvider ──────────────────────────────────────────────────────────
-
-class TestApifyLotProvider(SimpleTestCase):
-
-    def test_no_token_returns_demo_true(self):
-        provider = ApifyLotProvider(token='')
-        result = provider.fetch_lot('https://www.copart.com/lot/12345678')
-        self.assertTrue(result['demo'])
-        self.assertEqual(result['provider'], 'apify')
-
-    def test_no_token_does_not_raise(self):
-        provider = ApifyLotProvider(token='')
-        try:
-            provider.fetch_lot('https://www.copart.com/lot/12345678')
-        except Exception as exc:
-            self.fail(f'ApifyLotProvider без токена бросил исключение: {exc}')
 
 
 # ── import_lot сервис ─────────────────────────────────────────────────────────
@@ -348,19 +329,9 @@ class TestImportLotService(TestCase):
         self.assertEqual(listing.channel, Listing.Channel.RETAIL)
         self.assertTrue(created)
 
-    def test_import_saves_photo_urls(self):
-        lot = self._lot_data()
-        vehicle, _, _ = import_lot(lot, self.seller)
-        urls = list(VehicleImage.objects.filter(vehicle=vehicle).values_list('source_url', flat=True))
-        self.assertIn('https://cs.copart.com/v1/photos/001.jpg', urls)
-        self.assertIn('https://cs.copart.com/v1/photos/002.jpg', urls)
-
-    def test_first_photo_is_primary(self):
-        lot = self._lot_data()
-        vehicle, _, _ = import_lot(lot, self.seller)
-        primary = VehicleImage.objects.filter(vehicle=vehicle, is_primary=True).first()
-        self.assertIsNotNone(primary)
-        self.assertEqual(primary.source_url, 'https://cs.copart.com/v1/photos/001.jpg')
+    def test_import_stores_no_auction_photos(self):
+        vehicle, _, _ = import_lot(self._lot_data(), self.seller)
+        self.assertFalse(VehicleImage.objects.filter(vehicle=vehicle).exists())
 
     def test_repeat_import_same_vin_no_duplicate_vehicle(self):
         lot = self._lot_data()
@@ -448,19 +419,6 @@ class TestLotImportEndpoint(TestCase):
         resp = self.client.post(self.URL, {'source': 'manual', 'lot_data': _VALID_LOT}, format='json')
         self.assertEqual(resp.status_code, 200)
         self.assertFalse(resp.data['created'])
-
-    def test_apify_no_token_returns_demo_true(self):
-        self.client.force_authenticate(self.admin)
-        resp = self.client.post(self.URL, {
-            'source': 'apify',
-            'lot_url': 'https://www.copart.com/lot/12345678',
-        }, format='json')
-        # Под тест-раннером APIFY_TOKEN обнулён (core/settings.py) → ApifyLotProvider
-        # в demo-режиме (demo=True, vin=None), сетевого запроса нет. Вью отвечает 400:
-        # import_lot бросает ValueError('VIN обязателен для импорта лота'). Код выяснен прогоном.
-        self.assertEqual(resp.status_code, 400)
-        self.assertEqual(resp.data, {'error': 'Не вдалося імпортувати лот. Перевірте дані.'})  # без текста исключения (1.11)
-
 
 # ── Безопасность: auth + throttling ──────────────────────────────────────────
 
@@ -638,13 +596,6 @@ class TestProviderErrorsDoNotLeak(SimpleTestCase):
         self.assertNotIn('SECRET123', out)
         self.assertNotIn('apikey', out)
 
-
-    @patch('httpx.post')
-    def test_apify_error_is_generic(self, mock_post):
-        mock_post.side_effect = Exception('boom internal host 10.0.0.5')
-        result = ApifyLotProvider(token='tok').fetch_lot('https://copart.com/lot/1')
-        self.assertEqual(result['error'], 'service_unavailable')
-        self.assertNotIn('10.0.0.5', str(result))
 
 
 class TestRegistryErrorNotCached(APITestCase):
@@ -924,7 +875,7 @@ from integrations.models import IntegrationHealth  # noqa: E402
 
 BASE_KEYS = ('nbu', 'vin_decode', 'vin_report', 'opendatabot', 'lots', 'liqpay', 'email', 'telegram')
 EMPTY_ENV = dict(
-    CARVERTICAL_API_KEY='', OPENDATABOT_API_KEY='', APIFY_TOKEN='', LIQPAY_PUBLIC_KEY='',
+    CARVERTICAL_API_KEY='', OPENDATABOT_API_KEY='', LIQPAY_PUBLIC_KEY='',
     LIQPAY_PRIVATE_KEY='', TELEGRAM_BOT_TOKEN='', TELEGRAM_CHANNEL_ID='', TELEGRAM_B2B_CHANNEL_ID='',
     TELEGRAM_WEBHOOK_SECRET='', EMAIL_HOST='', EMAIL_HOST_USER='', EMAIL_HOST_PASSWORD='',
 )

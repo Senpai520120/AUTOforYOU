@@ -109,3 +109,18 @@ test.describe('FAQ під калькулятором', () => {
     expect(executed).toBe(false);
   });
 });
+
+test.describe('13.10: сторінка «Контакти»', () => {
+  test('успіх і обхід: лише заповнені публічні поля; форма є завжди', async ({ page, request }) => {
+    const s = await (await request.get(`${API}/api/v1/site-settings/`)).json();
+    const filled = [s.phone, s.support_email, s.privacy_email].filter(Boolean) as string[];
+    const res = await page.goto('/contacts');
+    expect(res?.status()).toBe(200);
+    await expect(page.getByTestId('feedback-form')).toBeVisible();
+    const block = page.getByTestId('contacts');
+    for (const value of filled) await expect(block).toContainText(value);
+    // Only filled fields get a row.
+    await expect(block.getByText('Телефон', { exact: true })).toHaveCount(s.phone ? 1 : 0);
+    await expect(block.getByText('ЄДРПОУ / РНОКПП')).toHaveCount(s.owner_code ? 1 : 0);
+  });
+});

@@ -16,3 +16,7 @@ class ConversationClosed(PermissionError):
 
 class RecipientDeleted(ValueError):
     """Собеседник удалил аккаунт (Q3). Ответ 400 «Користувач видалений»."""
+
+
+class MessagingBlocked(PermissionError):
+    """One of the two has blocked the other (9.14). Answered with 403."""

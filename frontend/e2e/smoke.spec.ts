@@ -82,7 +82,7 @@ test.describe('Smoke: backend остановлен @backend-down', () => {
     const resp = await page.goto('/', { waitUntil: 'domcontentloaded' });
     expect(resp?.status()).toBe(200);
     await expect(page).toHaveTitle(/AUTOforYOU/);
-    await expect(page.getByRole('link', { name: 'Порахувати вартість' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Порахувати вартість' })).toBeVisible();
     await expect(page.locator('body')).not.toContainText(/Bad Gateway|Service Unavailable|nginx/i);
   });
 

@@ -8,9 +8,10 @@ from django.urls import path
 from django.utils.html import format_html
 from rest_framework.throttling import ScopedRateThrottle
 
-from . import exports, funnel
+from . import commission, exports, funnel
 from .models import (
     Lead,
+    LeadCommission,
     LeadExportLog,
     LeadJournalSettings,
     LeadNotificationSettings,
@@ -136,15 +137,18 @@ class LeadAdmin(admin.ModelAdmin):
         'source', 'landing_slug', 'budget_usd', 'needed_when', 'city', 'vehicle_label',
         'utm', 'referrer', 'entry_page_url', 'page_url', 'first_response_at',
         'qualification', 'attribution_until', 'journal_message_id', 'journal_sent_at',
+        'client_answer', 'client_answered_at',
         'telegram_status', 'telegram_sent_at', 'telegram_error',
         'email_status', 'email_sent_at', 'email_error', 'notify_attempts', 'last_notify_attempt_at',
         'undelivered_alerted_at',
-        'calculation', 'listing', 'snapshot_summary', 'calculation_snapshot', 'total_usd', 'total_uah',
+        'calculation', 'listing', 'local_listing', 'snapshot_summary', 'calculation_snapshot', 'total_usd', 'total_uah',
         'consent_at', 'partner_name', 'partner_consent_at', 'partner_consent_text',
+        'marketing_unsubscribed_at',
         'created_at', 'updated_at',
     )
     fields = (
         'public_id', 'duplicate_of', 'idempotency_key', 'status', 'reopen', 'partner_status', 'assigned_to', 'first_response_at',
+        'client_answer', 'client_answered_at',
         'qualification', *Q_FIELDS, 'attribution_until', 'journal_message_id', 'journal_sent_at',
         'name', 'phone', 'email', 'contact_method', 'contact_handle', 'comment', 'user',
         'source', 'landing_slug', 'vehicle_label', 'budget_usd', 'needed_when', 'city',
@@ -152,8 +156,9 @@ class LeadAdmin(admin.ModelAdmin):
         'telegram_status', 'telegram_sent_at', 'telegram_error',
         'email_status', 'email_sent_at', 'email_error', 'notify_attempts', 'last_notify_attempt_at',
         'undelivered_alerted_at',
-        'calculation', 'listing', 'snapshot_summary', 'calculation_snapshot', 'total_usd', 'total_uah',
+        'calculation', 'listing', 'local_listing', 'snapshot_summary', 'calculation_snapshot', 'total_usd', 'total_uah',
         'consent_at', 'partner_name', 'partner_consent_at', 'partner_consent_text',
+        'marketing_unsubscribed_at',
         'created_at', 'updated_at',
     )
 
@@ -295,6 +300,7 @@ class LeadJournalSettingsAdmin(admin.ModelAdmin):
 @admin.register(LeadExportLog)
 class LeadExportLogAdmin(admin.ModelAdmin):
     list_display = ('created_at', 'user', 'channel', 'row_count', 'filters')
+    list_select_related = ('user',)  # nullable, skipped by the default select_related()
     readonly_fields = ('created_at', 'user', 'channel', 'row_count', 'filters')
 
     def has_add_permission(self, request):
@@ -305,3 +311,49 @@ class LeadExportLogAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(LeadCommission)
+class LeadCommissionAdmin(admin.ModelAdmin):
+    """Money records (10.11): broker and admin only, every change audited, nothing is deleted."""
+    list_display = ('lead', 'deal_date', 'deal_amount', 'deal_currency', 'commission_due', 'commission_paid',
+                    'commission_currency', 'paid_date')
+    list_filter = ('commission_currency', 'deal_date')
+    list_select_related = ('lead',)
+    search_fields = ('lead__public_id',)
+    date_hierarchy = 'deal_date'
+    raw_id_fields = ('lead',)
+    actions = ['export_act']
+
+    def _allowed(self, request):
+        user = request.user
+        return bool(user.is_active and user.is_staff and (user.is_broker or user.is_admin_role))
+
+    def has_module_permission(self, request):
+        return self._allowed(request)
+
+    def has_view_permission(self, request, obj=None):
+        return self._allowed(request)
+
+    def has_add_permission(self, request):
+        return self._allowed(request)
+
+    def has_change_permission(self, request, obj=None):
+        return self._allowed(request)
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def get_readonly_fields(self, request, obj=None):
+        return ('lead',) if obj else ()
+
+    def save_model(self, request, obj, form, change):
+        commission.save_commission(obj, by=request.user, request=request)
+
+    @admin.action(description='Завантажити акт звірки (CSV)', permissions=['view'])
+    def export_act(self, request, queryset):
+        if not ScopedRateThrottle().allow_request(request, _ExportScope()):
+            self.message_user(request, 'Забагато експортів, спробуйте пізніше.', messages.ERROR)
+            return None
+        filters = {k: v for k, v in request.GET.dict().items() if k != 'q'}
+        return commission.act_response(queryset, user=request.user, filters=filters)

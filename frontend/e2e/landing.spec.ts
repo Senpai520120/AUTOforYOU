@@ -137,6 +137,22 @@ test.describe('Сторінка моделі', () => {
     expect(xml).not.toContain('e2e-draft');
   });
 
+  test('індекс /prigon: ціна «від» = ціні на сторінці моделі, дата ставок, вступ з адмінки', async ({ page, request }) => {
+    test.setTimeout(150_000);
+    const api = await (await request.get(`${API}/api/v1/landings/${SLUG}/`)).json();
+    await expect(async () => {
+      await page.goto('/prigon');
+      await expect(page.getByTestId('landing-index-item').first()).toBeVisible(ONE_LOOK);
+      await expect(page.getByTestId('landing-index-intro')).toContainText('[E2E] Вступ хабу пригону.', ONE_LOOK);
+    }).toPass(PAGE_CACHE);
+    const card = page.getByTestId('landing-index-item').filter({ hasText: '[E2E] Toyota Camry' });
+    expect(digits(await card.getByTestId('landing-index-price').textContent()))
+      .toBe(Math.round(Number(api.calculation.total_usd_full)));
+    await expect(card).toContainText('Орієнтовно');
+    const [y, m, d] = (api.calculation.rates_valid_from as string).split('-');
+    await expect(card).toContainText(`ставки від ${d}.${m}.${y}`);
+  });
+
   test('індекс /prigon: опубліковані моделі є, чернетки немає', async ({ page }) => {
     test.setTimeout(150_000);
     await expect(async () => {
@@ -173,18 +189,18 @@ test.describe('Сторінка моделі', () => {
 
   // Задача 10.9: ссылки на лендинги (шапка, подвал, главная), крошки, «Схожі моделі».
   // Серверный кеш fetch (LANDING_REVALIDATE_SECONDS) мог запомнить пустой список до e2e_seed: toPass с перезагрузкой.
-  test('шапка: «Пригон авто з США» веде на /prigon @smoke', async ({ page }) => {
+  test('шапка: «Авто під пригон» веде на /prigon @smoke', async ({ page }) => {
     test.setTimeout(150_000);
     await expect(async () => {
       await page.goto('/calculator');
-      await expect(page.getByRole('banner').getByRole('link', { name: 'Пригон авто з США' })).toBeVisible(ONE_LOOK);
+      await expect(page.getByRole('banner').getByRole('link', { name: 'Авто під пригон' })).toBeVisible(ONE_LOOK);
     }).toPass(PAGE_CACHE);
-    await page.getByRole('banner').getByRole('link', { name: 'Пригон авто з США' }).click();
+    await page.getByRole('banner').getByRole('link', { name: 'Авто під пригон' }).click();
     await expect(page).toHaveURL(/\/prigon$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Пригон авто з США' })).toBeVisible();
   });
 
-  test('підвал: «Пригон авто з США» веде на /prigon @smoke', async ({ page }) => {
+  test('підвал: «Авто під пригон» веде на /prigon @smoke', async ({ page }) => {
     test.setTimeout(150_000);
     await expect(async () => {
       await page.goto('/calculator');
@@ -296,14 +312,14 @@ test.describe('Сторінка моделі на мобільному @mobile',
     await expect(page.getByLabel("Ім'я")).toBeFocused();
   });
 
-  test('бургер-меню: «Пригон авто з США» веде на /prigon', async ({ page }) => {
+  test('бургер-меню: «Авто під пригон» веде на /prigon', async ({ page }) => {
     test.setTimeout(150_000);
     await expect(async () => {
       await page.goto('/calculator');
       await page.getByRole('button', { name: 'Меню' }).click();
-      await expect(page.getByRole('navigation', { name: 'Мобільне меню' }).getByRole('link', { name: 'Пригон авто з США' })).toBeVisible(ONE_LOOK);
+      await expect(page.getByRole('navigation', { name: 'Мобільне меню' }).getByRole('link', { name: 'Авто під пригон' })).toBeVisible(ONE_LOOK);
     }).toPass(PAGE_CACHE);
-    await page.getByRole('navigation', { name: 'Мобільне меню' }).getByRole('link', { name: 'Пригон авто з США' }).click();
+    await page.getByRole('navigation', { name: 'Мобільне меню' }).getByRole('link', { name: 'Авто під пригон' }).click();
     await expect(page).toHaveURL(/\/prigon$/);
   });
 });

@@ -1,26 +1,30 @@
-import re
-
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
+from core.c2c import c2c_enabled
 from core.modules import module_enabled
 from landings.services import get_published_page
 from listings.models import Listing
 from listings.permissions import can_view_wholesale
+from local_listings.models import LocalListing
 from pricing.models import Calculation
 from pricing.services import may_use_calculation
 
 from .models import ContactMethod, Lead, LeadSource, LeadStatus, LeadStatusChange, NeededWhen, PartnerStatus
 from .services import allowed_transitions, lead_total_usd_full
-from .validators import clean_attribution, normalize_ua_phone
+from .validators import (
+    CONTROL_CHARS,
+    CONTROL_CHARS_MESSAGE,
+    CONTROL_CHARS_MULTILINE,
+    clean_attribution,
+    normalize_ua_phone,
+)
 
 # Чужой и несуществующий объект неразличимы: нет утечки существования.
 _INVALID_CALCULATION = 'Розрахунок не знайдено.'
 _INVALID_LISTING = 'Лот не знайдено.'
+_INVALID_LOCAL_LISTING = 'Оголошення не знайдено.'
 _INVALID_LANDING = 'Сторінку не знайдено.'
-_CONTROL = re.compile(r'[\x00-\x1f\x7f]')
-_CONTROL_MULTILINE = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]')  # comment: tab, LF, CR allowed
-_CONTROL_MESSAGE = 'Недопустимі керуючі символи.'
 
 
 class LeadCreateSerializer(serializers.Serializer):
@@ -35,6 +39,7 @@ class LeadCreateSerializer(serializers.Serializer):
     calculation_id = serializers.IntegerField(required=False, allow_null=True)
     calculation_token = serializers.CharField(max_length=100, required=False, allow_blank=True, write_only=True)
     listing_id = serializers.IntegerField(required=False, allow_null=True)
+    local_listing_id = serializers.IntegerField(required=False, allow_null=True)
     budget_usd = serializers.DecimalField(
         max_digits=10, decimal_places=2, min_value=0, required=False, allow_null=True,
     )
@@ -48,23 +53,29 @@ class LeadCreateSerializer(serializers.Serializer):
     page_url = serializers.JSONField(required=False, write_only=True)
     consent = serializers.BooleanField()
     partner_consent = serializers.BooleanField()
+    marketing_consent = serializers.BooleanField(required=False, default=False)
     # Honeypot и капчу обрабатывает view; поля здесь только для схемы.
     website = serializers.CharField(required=False, allow_blank=True, write_only=True)
     captcha_token = serializers.CharField(required=False, allow_blank=True, write_only=True)
 
+    def validate_source(self, value):
+        if value == LeadSource.TELEGRAM and not self.context.get('telegram_bot'):
+            raise serializers.ValidationError('Це джерело доступне лише боту.')
+        return value
+
     def validate_name(self, value):
-        if _CONTROL.search(value):
-            raise serializers.ValidationError(_CONTROL_MESSAGE)
+        if CONTROL_CHARS.search(value):
+            raise serializers.ValidationError(CONTROL_CHARS_MESSAGE)
         return value
 
     def validate_contact_handle(self, value):
-        if _CONTROL.search(value):
-            raise serializers.ValidationError(_CONTROL_MESSAGE)
+        if CONTROL_CHARS.search(value):
+            raise serializers.ValidationError(CONTROL_CHARS_MESSAGE)
         return value
 
     def validate_comment(self, value):
-        if _CONTROL_MULTILINE.search(value):
-            raise serializers.ValidationError(_CONTROL_MESSAGE)
+        if CONTROL_CHARS_MULTILINE.search(value):
+            raise serializers.ValidationError(CONTROL_CHARS_MESSAGE)
         return value
 
     def validate_phone(self, value):
@@ -95,7 +106,10 @@ class LeadCreateSerializer(serializers.Serializer):
                     calculation, user, attrs.get('calculation_token', '')):
                 raise serializers.ValidationError({'calculation_id': _INVALID_CALCULATION})
         if listing_id is not None:
-            listing = Listing.objects.select_related('vehicle').filter(pk=listing_id).first()
+            # Only a lot on offer: a hidden, demo, removed or sold one is answered like an unknown id.
+            listing = Listing.objects.select_related('vehicle').filter(
+                pk=listing_id, is_hidden=False, is_demo=False, availability=Listing.Availability.ACTIVE,
+            ).exclude(status=Listing.ListingStatus.SOLD).first()
             if (
                 listing is None
                 or not module_enabled('lots')
@@ -106,13 +120,25 @@ class LeadCreateSerializer(serializers.Serializer):
             ):
                 raise serializers.ValidationError({'listing_id': _INVALID_LISTING})
 
+        local_listing = None
+        local_listing_id = attrs.get('local_listing_id')
+        if local_listing_id is not None:
+            if c2c_enabled() and module_enabled('buy_vs_import'):
+                local_listing = LocalListing.objects.filter(
+                    pk=local_listing_id, status=LocalListing.Status.ACTIVE).first()
+            if local_listing is None:
+                raise serializers.ValidationError({'local_listing_id': _INVALID_LOCAL_LISTING})
+            if listing is not None:
+                raise serializers.ValidationError({'local_listing_id': 'Не поєднується з лотом.'})
+            attrs['source'] = LeadSource.LOCAL_LISTING  # set by the ad, not by the client
+
         landing = None
         slug = (attrs.get('landing_slug') or '').strip()
         if slug:
             landing = get_published_page(slug)
             if landing is None:
                 raise serializers.ValidationError({'landing_slug': _INVALID_LANDING})
-            if calculation is not None or listing is not None:
+            if calculation is not None or listing is not None or local_listing is not None:
                 raise serializers.ValidationError({'landing_slug': 'Не поєднується з розрахунком чи лотом.'})
             attrs['source'] = LeadSource.LANDING  # точка входу задана сторінкою, а не клієнтом
             attrs['landing_slug'] = slug
@@ -129,11 +155,14 @@ class LeadCreateSerializer(serializers.Serializer):
                 raise serializers.ValidationError({'source': 'Вкажіть точку входу заявки.'})
         if source == LeadSource.CALCULATOR and calculation is None:
             raise serializers.ValidationError({'calculation_id': 'Потрібен розрахунок.'})
+        if source == LeadSource.LOCAL_LISTING and local_listing is None:
+            raise serializers.ValidationError({'local_listing_id': 'Потрібне оголошення.'})
         if source == LeadSource.LISTING and listing is None:
             raise serializers.ValidationError({'listing_id': 'Потрібен лот.'})
         attrs['source'] = source
         attrs['calculation'] = calculation
         attrs['listing'] = listing
+        attrs['local_listing'] = local_listing
         attrs.update(clean_attribution(attrs))
         return attrs
 
@@ -271,8 +300,8 @@ class StatusChangeSerializer(serializers.Serializer):
     note = serializers.CharField(max_length=500, required=False, allow_blank=True, default='')
 
     def validate_note(self, value):
-        if _CONTROL_MULTILINE.search(value):
-            raise serializers.ValidationError(_CONTROL_MESSAGE)
+        if CONTROL_CHARS_MULTILINE.search(value):
+            raise serializers.ValidationError(CONTROL_CHARS_MESSAGE)
         return value
 
 
@@ -286,3 +315,17 @@ class QualificationSerializer(serializers.Serializer):
     q_term_ok = serializers.BooleanField(allow_null=True, required=False)
     q_knows_repair = serializers.BooleanField(allow_null=True, required=False)
     q_ready_deposit = serializers.BooleanField(allow_null=True, required=False)
+
+
+class SendCalculationSerializer(serializers.Serializer):
+    """Only the address comes from the visitor; everything in the letter is taken from the saved calculation."""
+    email = serializers.EmailField(max_length=254)
+    calculation_id = serializers.IntegerField()
+    calculation_token = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    website = serializers.CharField(required=False, allow_blank=True, write_only=True)
+    captcha_token = serializers.CharField(required=False, allow_blank=True, write_only=True)
+
+
+class EmailOptionsSerializer(serializers.Serializer):
+    email_available = serializers.BooleanField()
+    marketing_consent_text = serializers.CharField(allow_blank=True)

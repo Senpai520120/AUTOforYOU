@@ -1,3 +1,5 @@
+import { pluralUk } from './plural';
+
 /** The server runs in UTC and a visitor may be abroad: without a fixed zone the same page shows two different dates. */
 const TIME_ZONE = 'Europe/Kyiv';
 
@@ -29,6 +31,12 @@ export function formatUsd(value: number | string, fraction = 2): string {
   return `$${formatNumber(value, fraction)}`;
 }
 
+/** Whole dollars for the budget field of the lead form; undefined when there is nothing to prefill. */
+export function budgetFrom(total: string): string | undefined {
+  const n = Math.round(Number(total));
+  return Number.isFinite(n) && n > 0 ? String(n) : undefined;
+}
+
 export function formatUah(value: number | string, fraction = 2): string {
   return `${formatNumber(value, fraction)} грн`;
 }
@@ -48,6 +56,15 @@ export const formatDate = (iso: string) => dateFormat.format(new Date(iso));
 
 /** 21 грудня 2026 р. */
 export const formatDateLong = (iso: string) => dateLongFormat.format(new Date(iso));
+
+/** Calendar days in the site time zone between the date and today: «сьогодні», «вчора», «5 днів тому». */
+export function daysAgo(iso: string): string {
+  const day = (d: Date) => Date.parse(new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE }).format(d));
+  const days = Math.max(0, Math.round((day(new Date()) - day(new Date(iso))) / 86_400_000));
+  if (days === 0) return 'сьогодні';
+  if (days === 1) return 'вчора';
+  return `${days} ${pluralUk(days, { one: 'день', few: 'дні', many: 'днів' })} тому`;
+}
 
 /** 21.12.2026, 14:05 */
 export const formatDateTime = (iso: string) => dateTimeFormat.format(new Date(iso));

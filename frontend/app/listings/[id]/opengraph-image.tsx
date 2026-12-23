@@ -24,6 +24,8 @@ export default async function Image({ params }: { params: Promise<{ id: string }
   try {
     if (res.kind === 'error') return await brandCard(undefined, undefined, ITEM_CACHE);
     const l = res.data;
+    // No price card for something that is not on offer.
+    if (l.is_demo || l.availability !== 'active') return await brandCard(undefined, undefined, ITEM_CACHE);
     const v = l.vehicle_detail;
     return await itemCard({
       title: `${v.make} ${v.model} ${v.year}`,

@@ -6,6 +6,7 @@ from local_listings.moderation_notify import REPORT, notify_moderators
 from users.permissions import IsEmailVerified
 
 from .serializers import ReportCreateSerializer
+from .services import autohide_reported_listing
 
 TOO_MANY_REPORTS = 'Забагато скарг, спробуйте пізніше.'
 
@@ -31,3 +32,4 @@ class ReportCreateView(generics.CreateAPIView):
     def perform_create(self, serializer):
         report = serializer.save()
         notify_moderators(REPORT, report)  # 4.5b (05-Q9): queued on commit, failures are logged
+        autohide_reported_listing(report.listing_id)

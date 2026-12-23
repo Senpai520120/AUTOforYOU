@@ -19,11 +19,19 @@ const imageHosts = (process.env.NEXT_PUBLIC_IMAGE_HOSTS ?? '')
 const nextConfig: NextConfig = {
   // Мінімальний runtime-образ без dev-залежностей і node_modules (задача 7.3, Dockerfile.frontend).
   output: 'standalone',
+  async redirects() {
+    // 9.37: one page holds the contacts and the form.
+    return [{ source: '/contact', destination: '/contacts', permanent: true }];
+  },
   async headers() {
     // Токен скидання пароля не має потрапляти в Referer при переході зі сторінки (задача 1.7).
     return [
       {
         source: '/password-reset/:path*',
+        headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],
+      },
+      {
+        source: '/email-change/:path*',
         headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],
       },
     ];

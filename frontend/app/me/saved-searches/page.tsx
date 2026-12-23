@@ -10,15 +10,30 @@ import LoadMore from '@/components/ui/LoadMore';
 import { getErrorMessage } from '@/lib/errors';
 import { usePaginatedList } from '@/lib/usePaginatedList';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
-import type { SavedSearch } from '@/lib/types';
+import type { CatalogItem, SavedSearch } from '@/lib/types';
+import { useMakes } from '@/components/local/MakeModelSelect';
 import { Search } from 'lucide-react';
 import { formatDate } from '@/lib/format';
+import { IMPORT_FUEL_LABELS } from '@/lib/labels';
+import { useSiteConfig } from '@/lib/use-site-config';
+
+const KINDS = {
+  local: { label: 'Оголошення по Україні', path: '/ua', fallback: 'Всі оголошення', news: 'нові авто' },
+  lot: { label: 'Лоти під пригін', path: '/listings', fallback: 'Всі лоти', news: 'нові лоти' },
+} as const;
 
 const CURRENCY_SIGNS: Record<string, string> = { UAH: 'грн', USD: '$', EUR: '€' };
 
-function filtersLabel(filters: Record<string, string>) {
+const SELLER_LABELS: Record<string, string> = { private: 'приватна особа', dealer: 'перевірений дилер' };
+
+function filtersLabel({ kind, filters }: SavedSearch, makes: CatalogItem[]) {
   const parts: string[] = [];
   if (filters.make) parts.push(filters.make);
+  // ids are kept when several makes are saved (and for one saved through the API)
+  for (const id of kind === 'local' && filters.make_id ? filters.make_id.split(',') : []) {
+    const make = makes.find((m) => String(m.id) === id);
+    if (make) parts.push(make.name);
+  }
   if (filters.model) parts.push(filters.model);
   if (filters.year_min || filters.year_max) {
     parts.push(`${filters.year_min ?? ''}–${filters.year_max ?? ''} р.`);
@@ -27,13 +42,27 @@ function filtersLabel(filters: Record<string, string>) {
     // Bare price is in UAH (4.4); price_currency picks another one.
     parts.push(`${filters.price_min ?? ''}–${filters.price_max ?? ''} ${CURRENCY_SIGNS[filters.price_currency] ?? 'грн'}`);
   }
-  if (filters.fuel_type) parts.push(filters.fuel_type);
-  return parts.join(', ') || 'Всі оголошення';
+  // Lot params differ from the ones of private ads.
+  if (filters.min_price || filters.max_price) {
+    parts.push(`${filters.min_price ?? ''}–${filters.max_price ?? ''} ${CURRENCY_SIGNS[filters.currency] ?? ''}`.trim());
+  }
+  if (filters.fuel_type) parts.push(kind === 'lot' ? IMPORT_FUEL_LABELS[filters.fuel_type] : filters.fuel_type);
+  if (filters.engine_cc_min || filters.engine_cc_max) {
+    parts.push(`${filters.engine_cc_min ?? ''}–${filters.engine_cc_max ?? ''} см³`);
+  }
+  if (filters.seller_type) parts.push(SELLER_LABELS[filters.seller_type]);
+  if (filters.with_photos) parts.push('з фото');
+  if (filters.source_auction) parts.push(filters.source_auction.toUpperCase());
+  if (filters.damage) parts.push(`пошкодження: ${filters.damage}`);
+  if (filters.search) parts.push(`«${filters.search}»`);
+  return parts.join(', ') || KINDS[kind].fallback;
 }
 
 export default function SavedSearchesPage() {
   const { user, loading } = useRequireAuth();
   const list = usePaginatedList<SavedSearch>(getSavedSearches);
+  const lotsEnabled = useSiteConfig()?.lots_enabled === true;
+  const { makes } = useMakes();
   const { items, setItems, hasNext, busy, error, load } = list;
   const [actionError, setActionError] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<SavedSearch | null>(null);
@@ -84,7 +113,7 @@ export default function SavedSearchesPage() {
       ) : error ? (
         <ErrorState error={error} onRetry={load} />
       ) : items.length === 0 && !hasNext ? (
-        <EmptyState icon={<Search className="size-6" strokeWidth={1.5} />} title="Немає збережених пошуків" action={{ label: 'Перейти до каталогу', href: '/ua' }} />
+        <EmptyState icon={<Search className="size-6" strokeWidth={1.5} />} title="Немає збережених пошуків" action={{ label: 'Перейти до каталогу', href: lotsEnabled ? '/listings' : '/ua' }} />
       ) : (
         <ul className="space-y-3">
           {items.map(item => (
@@ -92,7 +121,8 @@ export default function SavedSearchesPage() {
               <div className="flex items-start justify-between gap-2">
                 <div className="flex-1 min-w-0">
                   <div className="font-medium text-foreground text-sm">{item.name}</div>
-                  <div className="text-xs text-muted-foreground mt-0.5 truncate">{filtersLabel(item.filters)}</div>
+                  <div className="text-xs text-muted-foreground mt-0.5">{KINDS[item.kind].label}</div>
+                  <div className="text-xs text-muted-foreground mt-0.5 truncate">{filtersLabel(item, makes ?? [])}</div>
                   {item.last_notified_at && (
                     <div className="text-xs text-muted-foreground mt-0.5">
                       Останнє сповіщення: {formatDate(item.last_notified_at)}
@@ -121,7 +151,7 @@ export default function SavedSearchesPage() {
               </div>
               <div className="mt-2">
                 <Link
-                  href={`/ua?${new URLSearchParams(item.filters).toString()}`}
+                  href={`${KINDS[item.kind].path}?${new URLSearchParams(item.filters).toString()}`}
                   className="text-xs text-link hover:underline"
                 >
                   Відкрити пошук →
@@ -135,7 +165,7 @@ export default function SavedSearchesPage() {
       <ConfirmDialog
         open={toDelete !== null}
         title="Видалити збережений пошук?"
-        message={toDelete ? `«${toDelete.name}». Сповіщення про нові авто за цим пошуком більше не надходитимуть.` : undefined}
+        message={toDelete ? `«${toDelete.name}». Сповіщення про ${KINDS[toDelete.kind].news} за цим пошуком більше не надходитимуть.` : undefined}
         confirmLabel="Видалити пошук"
         onConfirm={confirmRemove}
         onCancel={() => setToDelete(null)}

@@ -1,3 +1,5 @@
+from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator, RegexValidator
 from django.db import models
 
@@ -13,6 +15,12 @@ class OwnerLegalForm(models.TextChoices):
 owner_code_validator = RegexValidator(
     r'^(\d{8}|\d{10})$',
     'ЄДРПОУ — 8 цифр, РНОКПП — 10 цифр.',
+)
+
+# A viber:// deep link or an https link to Viber's own hosts; anything else would open somewhere unexpected.
+viber_url_validator = RegexValidator(
+    r'^(viber://|https://(invite\.viber\.com|chats\.viber\.com|vb\.me)/)\S+$',
+    'Посилання Viber: viber://… або https://invite.viber.com/…, https://chats.viber.com/…, https://vb.me/…',
 )
 
 
@@ -49,11 +57,36 @@ class SiteSettings(models.Model):
         default='Не переказуйте передоплату чи «завдаток» продавцю, не побачивши авто та документи. '
                 'Шахраї часто просять гроші наперед.',
     )
+    # 9.6: advice to the reader of a chat message and next to a revealed phone. ПРОВЕРИТЬ формулювання.
+    suspicious_phrases = models.TextField(
+        'Підозрілі фрази в листуванні: по одній у рядку', blank=True,
+        default='передоплат\nпредоплат\nзавдаток\nзавдатк\nзадаток\nаванс\nпереказ на карт\nскиньте на карт\n'
+                'перекиньте на карт\nперевод на карт',
+        help_text='Повідомлення співрозмовника з такою фразою отримує попередження, текст не змінюється. '
+                  'Фраза шукається з початку слова. Порожньо — фрази не перевіряються (картки, месенджери '
+                  'й посилання перевіряються завжди). Відвідувачам список не показується.',
+    )
+    card_request_phrases = models.TextField(
+        'Фрази про дані картки та код із SMS: по одній у рядку', blank=True,
+        default='номер карт\ncvv\ncvc\nкод із смс\nкод із sms\nкод з смс\nкод з sms\nкод из смс\nкод из sms',
+        help_text='Окреме попередження «не повідомляйте CVV і код із SMS». Фраза шукається з початку слова. '
+                  'Порожньо — фрази не перевіряються. Відвідувачам список не показується.',
+    )
+    phone_safety_note = models.TextField(
+        'Порада під відкритим телефоном продавця', blank=True,
+        default='Не переказуйте гроші й не повідомляйте дані картки чи код із SMS телефоном. '
+                'Домовляйтеся про особистий огляд авто.',
+        help_text='Порожньо — порада не показується.',
+    )
     manager_contact = models.CharField(
         'Контакт менеджера', max_length=255, blank=True, default='',
         help_text='Показується клієнтам у кабінеті відстеження доставки.',
     )
     telegram_channel_url = models.URLField('Посилання на Telegram-канал', blank=True, default='')
+    viber_url = models.CharField(
+        'Посилання Viber', max_length=255, blank=True, default='', validators=[viber_url_validator],
+        help_text='viber://… або https-посилання Viber. Порожньо — кнопок і посилань Viber на сайті немає.',
+    )
 
     # Партнер
     partner_name = models.CharField(
@@ -63,6 +96,12 @@ class SiteSettings(models.Model):
     partner_legal_name = models.CharField(
         'Юрособа партнера', max_length=255, blank=True, default='',
         help_text='Для політики конфіденційності (отримувач даних).',
+    )
+
+    # 13.27: the wording is a lawyer's; empty = nothing is shown.
+    partner_service_note = models.TextField(
+        'Пояснення «послугу надає партнер» біля форми заявки', blank=True, default='',
+        help_text='Текст погоджує юрист. Порожньо — блок біля форми на головній прихований.',
     )
 
     # ПДн і документи
@@ -122,6 +161,14 @@ class SiteSettings(models.Model):
                   'виконати; порожньо - строк не показується.',
     )
 
+    # 13.18: feed of local listings on the home page; empty = no feed.
+    home_listings_min = models.PositiveSmallIntegerField(
+        'Показувати свіжі оголошення на головній від кількості', null=True, blank=True,
+        validators=[MinValueValidator(1)],
+        help_text='Стрічка на головній з\'являється, коли в каталозі не менше стільки справжніх (не [DEMO]) '
+                  'оголошень. Порожньо — стрічки немає.',
+    )
+
     # 4.3a (Q9, F6): настройки жизненного цикла объявлений. Пусто - значение по умолчанию из .env
     # (LOCAL_LISTING_EXPIRY_WARN_DAYS, LISTING_EXPIRY_REMIND_ON_DAY, LOCAL_LISTING_SOLD_NOINDEX_DAYS).
     listing_expiry_warn_days = models.PositiveSmallIntegerField(
@@ -145,6 +192,20 @@ class SiteSettings(models.Model):
 
     def __str__(self):
         return 'Налаштування сайту'
+
+    @property
+    def deletion_outruns_email_undo(self) -> bool:
+        """An account erased sooner could not be taken back by its previous address (9.15)."""
+        days = self.account_deletion_grace_days
+        return days is not None and days < settings.EMAIL_CHANGE_UNDO_DAYS
+
+    def clean(self):
+        super().clean()
+        if self.deletion_outruns_email_undo:
+            raise ValidationError({'account_deletion_grace_days': (
+                f'Не менше {settings.EMAIL_CHANGE_UNDO_DAYS} днів: стільки попередня адреса може повернути акаунт '
+                'після зміни email.'
+            )})
 
     def save(self, *args, **kwargs):
         self.pk = 1

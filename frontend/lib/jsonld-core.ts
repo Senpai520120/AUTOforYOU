@@ -222,11 +222,21 @@ export function buildVehicleOfferLd(i: VehicleOfferInput): JsonLd | null {
 }
 
 /**
- * Car without Offer and without price: the model landing shows an estimate (demo rates until 2.19),
- * not a vehicle for sale, so it must not be presented to agents as an offer (task 12.2 decides on price).
+ * Car for a model landing. The price is an estimate of an import, not a car in stock: the Offer says so and
+ * has no availability; without `estimateUsd` there is no Offer (demo rates must not reach agents as a price).
  * Model year is emitted only when the range collapses to a single year.
  */
-export function buildCarLd(i: CarInput & { yearTo?: number | null }): JsonLd {
+export function buildCarLd(i: CarInput & { yearTo?: number | null; estimateUsd?: string }): JsonLd {
   const single = i.year != null && (i.yearTo == null || i.yearTo === i.year) ? i.year : null;
-  return { '@context': CONTEXT, ...carFields({ ...i, year: single }) };
+  const price = clean(i.estimateUsd);
+  return {
+    '@context': CONTEXT,
+    ...carFields({ ...i, year: single }),
+    ...(PRICE_RE.test(price) ? {
+      offers: {
+        '@type': 'Offer', price, priceCurrency: 'USD', url: i.url,
+        description: 'Орієнтовна вартість пригону під ключ, не є офертою.',
+      },
+    } : {}),
+  };
 }

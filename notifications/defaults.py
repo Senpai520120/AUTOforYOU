@@ -20,6 +20,10 @@ DEFAULT_TEMPLATES = {
     # 4.5b (05-Q9): moderators get the queue/report notices; the owner gets the reason; the reporter gets no details.
     'moderation_pending': ('Нове оголошення на модерації', '{listing}: оголошення чекає перевірки в черзі модерації.'),
     'report_new': ('Нова скарга', 'Скарга на оголошення {listing} чекає розгляду.'),
+    'autohide_deferred': (
+        'Поріг скарг: потрібне рішення',
+        '{listing}: багато скарг, але оголошення не приховано автоматично. Перегляньте скарги.',
+    ),
     'listing_hidden': ('Оголошення приховано за скаргою', '«{listing}» приховано. Причина: {reason}'),
     'report_reviewed': ('Вашу скаргу розглянуто', 'Дякуємо, що допомагаєте робити сервіс безпечнішим.'),
     # 4.3a (Q9): строк оголошення; {listing} - «Марка Модель Рік», {days} - скільки днів лишилось. Продовження безкоштовне.
@@ -35,6 +39,15 @@ DEFAULT_TEMPLATES = {
         'Оголошення «{listing}» знято з каталогу',
         'Термін дії закінчився. У кабінеті натисніть «Відновити» - це безкоштовно.',
     ),
+    # 9.63: directory of masters; {service} - speciality, {status} - new status, no names or phones.
+    'service_request_new': ('Нова заявка від клієнта', 'Послуга: {service}.'),
+    'service_request_status': ('Заявка: {status}', 'Послуга: {service}.'),
+    'service_review_ask': (
+        'Роботу виконано: залиште відгук', 'Послуга: {service}. Оцініть майстра в кабінеті.',
+    ),
+    'service_review_new': ('Новий відгук про вас', 'Оцінка {rating}★. Відповісти можна в кабінеті.'),
+    'service_profile_status': ('Профіль майстра: {status}', '{reason}'),
+    'service_moderation': ('Майстри: потрібна перевірка', '{service}'),
 }
 
-PLACEHOLDERS_HELP = '{listing} - оголошення, {sender} - ім\'я відправника, {preview} - початок повідомлення, {rating} - оцінка, {who}/{count} - масовий перегляд телефонів, {days} - днів до кінця строку оголошення, {reason} - причина приховування'
+PLACEHOLDERS_HELP = '{listing} - оголошення, {sender} - ім\'я відправника, {preview} - початок повідомлення, {rating} - оцінка, {who}/{count} - масовий перегляд телефонів, {days} - днів до кінця строку оголошення, {reason} - причина приховування або відмови, {service} - спеціальність майстра, {status} - статус'

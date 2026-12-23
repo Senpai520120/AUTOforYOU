@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import ListingFilters from '@/components/listings/ListingFilters';
+import SaveSearchButton from '@/components/local/SaveSearchButton';
 import ListingsGrid from './ListingsGrid';
 import WholesaleHint from './WholesaleHint';
 import { buildMetadata, hasFilters } from '@/lib/seo';
@@ -27,9 +28,10 @@ export async function generateMetadata({
   });
 }
 
-/** Має збігатися з _apply_filters у listings/views.py плюс search/ordering з DRF. */
+/** Має збігатися з ListingFilterSerializer (listings/serializers.py) плюс ordering з DRF. */
 const LISTING_FILTERS = [
-  'status', 'fuel_type', 'max_price', 'currency', 'search', 'ordering', 'page',
+  'status', 'fuel_type', 'min_price', 'max_price', 'currency', 'make', 'model', 'year_min', 'year_max',
+  'source_auction', 'damage', 'search', 'ordering', 'page',
 ] as const;
 
 export default async function ListingsPage({
@@ -50,6 +52,9 @@ export default async function ListingsPage({
 
       <Suspense>
         <ListingFilters />
+        <div className="mt-3 flex justify-end empty:hidden">
+          <SaveSearchButton kind="lot" />
+        </div>
       </Suspense>
 
       <div className="mt-6">

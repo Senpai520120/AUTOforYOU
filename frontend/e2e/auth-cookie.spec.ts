@@ -29,7 +29,7 @@ test.describe('23-P8: вхід через форму', () => {
     await loginPage.goto();
     await loginPage.login('seller@e2e.test');
     await expect(page).toHaveURL(/\/me$/);
-    await expect(header.logoutButton).toBeVisible();
+    await expect(header.accountButton).toBeVisible();
 
     const keys = await page.evaluate(() => Object.keys(localStorage));
     expect(keys).not.toContain('access');
@@ -46,7 +46,7 @@ test.describe('23-P8: вхід через форму', () => {
     // Публічна SSR-сторінка після входу рендериться як і раніше.
     const calculator = await page.goto('/calculator');
     expect(calculator?.status()).toBe(200);
-    await expect(header.logoutButton).toBeVisible();
+    await expect(header.accountButton).toBeVisible();
   });
 
   test('обхід: SSR одного користувача не дістається гостю (немає кешу)', async ({ page, playwright, baseURL }) => {
@@ -105,12 +105,12 @@ test.describe('23-P3: вихід відкликає refresh', () => {
   test('після «Вийти» /me → /login?next=%2Fme, старий refresh → 401', async ({ page, playwright, baseURL, header }) => {
     await apiLogin(page);
     await page.goto('/me');
-    await expect(header.logoutButton).toBeVisible();
+    await expect(header.accountButton).toBeVisible();
     const oldRefresh = await cookie(page, 'refresh');
     expect(oldRefresh).toBeTruthy();
 
     const logout = page.waitForResponse((r) => r.url().includes('/auth/token/logout/'));
-    await header.logoutButton.click();
+    await header.logout();
     expect((await logout).status()).toBe(200);
     await expect(page).toHaveURL(/\/$/);
     await expect(header.loginLink).toBeVisible();
@@ -137,19 +137,19 @@ test.describe('08-S2: невдалий вихід не вдає вихід', () 
   test('обхід: мережа впала на logout → повідомлення, сесія не «зникла» лише на клієнті', async ({ page, header }) => {
     await apiLogin(page);
     await page.goto('/me');
-    await expect(header.logoutButton).toBeVisible();
+    await expect(header.accountButton).toBeVisible();
     await page.route('**/api/v1/auth/token/logout/', (route) => route.abort());
 
     // alert() блокує сторінку до закриття діалогу: приймаємо його в самому обробнику події
     // (а не після await у тесті), щоб не залежати від гонки між click() і accept() у повільному CI.
     const messages: string[] = [];
     page.on('dialog', (d) => { messages.push(d.message()); void d.accept().catch(() => {}); });
-    await header.logoutButton.click({ noWaitAfter: true });
+    await header.logout({ noWaitAfter: true });
     await expect.poll(() => messages.length, { timeout: 15_000 }).toBeGreaterThan(0);
     expect(messages[0]).toContain('Не вдалося вийти');
 
     await expect(page).toHaveURL(/\/me$/);
-    await expect(header.logoutButton).toBeVisible();
+    await expect(header.accountButton).toBeVisible();
     expect(await cookie(page, 'refresh')).toBeTruthy();
   });
 });
@@ -165,7 +165,7 @@ test.describe('23-P4: протухлий access і паралельні запи
     // Перше завантаження лічильників (200) — дочекатися, щоб не сплутати з повтором після refresh.
     const initial = counters(200);
     await page.goto('/me');
-    await expect(header.logoutButton).toBeVisible();
+    await expect(header.accountButton).toBeVisible();
     await initial;
 
     // Браузер видаляє cookie access після Max-Age — сервер бачить те саме, що через 15 хвилин.
@@ -184,7 +184,7 @@ test.describe('23-P4: протухлий access і паралельні запи
 
     expect(refreshes).toHaveLength(1);
     expect(await cookie(page, 'access')).toBeTruthy();
-    await expect(header.logoutButton).toBeVisible();
+    await expect(header.accountButton).toBeVisible();
     await expect(page).toHaveURL(/\/me$/);
   });
 
@@ -192,7 +192,7 @@ test.describe('23-P4: протухлий access і паралельні запи
     await page.clock.install();
     await apiLogin(page);
     await page.goto('/me');
-    await expect(header.logoutButton).toBeVisible();
+    await expect(header.accountButton).toBeVisible();
 
     await page.context().clearCookies({ name: 'access' });
     await page.context().clearCookies({ name: 'refresh' });
