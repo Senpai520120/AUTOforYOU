@@ -891,6 +891,8 @@ export interface Lead {
   source: LeadSource;
   vehicle_label: string;
   total_usd: string | null;
+  /** With customs payments, the same sum as total_uah; equals total_usd for old requests. */
+  total_usd_full: string | null;
   total_uah: string | null;
   listing_id: number | null;
   created_at: string;

@@ -179,14 +179,18 @@ class LeadCreatedSerializer(serializers.ModelSerializer):
 class LeadMineSerializer(serializers.ModelSerializer):
     status_display = serializers.CharField(source='get_status_display', read_only=True)
     listing_id = serializers.IntegerField(read_only=True, allow_null=True)
+    total_usd_full = serializers.SerializerMethodField()
 
     class Meta:
         model = Lead
         fields = [
             'id', 'public_id', 'status', 'status_display', 'source', 'vehicle_label',
-            'total_usd', 'total_uah', 'listing_id', 'created_at',
+            'total_usd', 'total_usd_full', 'total_uah', 'listing_id', 'created_at',
         ]
         read_only_fields = fields
+
+    def get_total_usd_full(self, obj) -> str | None:
+        return lead_total_usd_full(obj)
 
     def to_representation(self, instance):
         data = super().to_representation(instance)

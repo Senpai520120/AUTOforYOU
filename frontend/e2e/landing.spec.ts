@@ -35,6 +35,18 @@ async function fillLead(page: Page, name: string, consent = true) {
   await form.getByLabel(/передачу моїх контактних даних партнеру/).check();
 }
 
+test('головна показує ту саму суму «під ключ», що й сторінка моделі', async ({ page, request }) => {
+  const { calculation } = await (await request.get(`${API}/api/v1/landings/${SLUG}/`)).json();
+  const row = page.getByTestId('hero-estimates').getByRole('link', { name: /Toyota Camry/ });
+  await expect(async () => {
+    await page.goto('/');
+    await expect(row).toBeVisible(ONE_LOOK);
+  }).toPass(PAGE_CACHE);
+  const usd = Math.round(Number(calculation.total_usd_full));
+  const uah = Math.round(Number(calculation.total_uah));
+  expect((await row.textContent())?.replace(/\s/g, '')).toContain(`$${usd}${uah}грн`);
+});
+
 test.describe('Сторінка моделі', () => {
   test('успіх: H1, підсумок = API, «орієнтовний», дата ставок, термін, SEO, sitemap, форма передзаповнена', async ({ page, request }) => {
     test.setTimeout(150_000);

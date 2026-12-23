@@ -116,7 +116,7 @@ function HeroEstimates({ models, demoNote }: { models: LandingListItem[]; demoNo
             >
               <span className="text-card-foreground">{m.make} {m.model}</span>
               <span className="text-right">
-                <span className="block text-lg font-medium tabular-nums text-card-foreground">{formatUsd(m.total_usd, 0)}</span>
+                <span className="block text-lg font-medium tabular-nums text-card-foreground">{formatUsd(m.total_usd_full ?? m.total_usd, 0)}</span>
                 <span className="block text-sm tabular-nums text-muted-foreground">{formatUah(m.total_uah, 0)}</span>
               </span>
             </Link>

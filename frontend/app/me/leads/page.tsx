@@ -59,10 +59,10 @@ export default function MyLeadsPage() {
                   {leadStatusLabel(lead.status, lead.status_display)}
                 </span>
               </div>
-              {(lead.total_usd || lead.total_uah) && (
+              {(lead.total_usd_full || lead.total_uah) && (
                 <p className="font-medium text-foreground mt-2">
-                  {lead.total_usd ? formatUsd(lead.total_usd) : ''}
-                  {lead.total_usd && lead.total_uah ? ' / ' : ''}
+                  {lead.total_usd_full ? formatUsd(lead.total_usd_full) : ''}
+                  {lead.total_usd_full && lead.total_uah ? ' / ' : ''}
                   {lead.total_uah ? formatUah(lead.total_uah) : ''}
                 </p>
               )}
