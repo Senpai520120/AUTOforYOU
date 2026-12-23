@@ -5818,6 +5818,10 @@ components:
           pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
           readOnly: true
           nullable: true
+        total_usd_full:
+          type: string
+          nullable: true
+          readOnly: true
         total_uah:
           type: string
           format: decimal
@@ -5842,6 +5846,7 @@ components:
       - status_display
       - total_uah
       - total_usd
+      - total_usd_full
       - vehicle_label
     LeadSourceEnum:
       enum:

@@ -390,6 +390,12 @@ test.describe('Покупець', () => {
     const item = page.getByTestId('lead-item').filter({ hasText: publicId });
     await expect(item).toBeVisible();
     await expect(item.getByText('Нова', { exact: true })).toBeVisible();
+    // The dollars include the customs payments, like the hryvnias next to them.
+    const { results } = await (await buyer.get('/api/v1/leads/mine/')).json();
+    const lead = results.find((l: { public_id: string }) => l.public_id === publicId);
+    expect(Number(lead.total_usd_full)).toBeGreaterThan(Number(lead.total_usd));
+    const shown = ((await item.textContent()) ?? '').replace(/\s/g, '').replace(/,/g, '.');
+    expect(shown).toContain(`$${lead.total_usd_full}/`);
   });
 
   test('Q2: заповнений honeypot -> 201, запису немає (/leads/mine/ до і після)', async ({ page, api }) => {

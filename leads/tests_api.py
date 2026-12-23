@@ -376,11 +376,22 @@ class MyLeadsApiTests(LeadApiBase):
         self.assertEqual(
             set(results[0]),
             {'id', 'public_id', 'status', 'status_display', 'source', 'vehicle_label',
-             'total_usd', 'total_uah', 'listing_id', 'created_at'},
+             'total_usd', 'total_usd_full', 'total_uah', 'listing_id', 'created_at'},
         )
         text = resp.content.decode()
         self.assertNotIn('Петренко', text)
         self.assertNotIn('380671234567', text)
+
+    def test_full_total_includes_customs_and_old_requests_fall_back(self):
+        user = make_user()
+        self.post(auth_client(user), calculation_id=make_calc(user).pk)
+        lead = Lead.objects.get(user=user)
+        for snapshot, full in (({'total_usd_full': '14888.44'}, '14888.44'), ({}, str(lead.total_usd))):
+            with self.subTest(snapshot):
+                Lead.objects.filter(pk=lead.pk).update(calculation_snapshot=snapshot)
+                [row] = auth_client(user).get(MINE).json()['results']
+                self.assertEqual(row['total_usd_full'], full)
+                self.assertEqual(row['total_usd'], str(lead.total_usd))
 
     def test_guest_lead_not_visible_to_users(self):
         self.post(calculation_id=make_calc().pk)
