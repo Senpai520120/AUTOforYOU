@@ -1,6 +1,7 @@
 import asyncio
 import logging
 
+from asgiref.sync import async_to_sync
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
@@ -54,7 +55,8 @@ class Command(BaseCommand):
         from core.monitoring import init_monitoring
         init_monitoring('bot')  # мониторинг ошибок (7.6); пустой SENTRY_DSN - выключен
         if mode == 'webhook':
-            asyncio.run(self._run_webhook(url, secret))
+            # Not asyncio.run: it reads the menu texts in a helper thread whose DB connection nobody closes.
+            async_to_sync(self._run_webhook)(url, secret)
             self.stdout.write(self.style.SUCCESS('Webhook установлен: ' + url))
             return
         self.stdout.write(self.style.SUCCESS('🤖 Запуск Telegram-бота (polling)...'))
