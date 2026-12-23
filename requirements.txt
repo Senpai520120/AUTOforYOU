@@ -12,7 +12,7 @@ drf-spectacular==0.30.0
 httpx==0.29.0
 liqpay==1.0.1
 # Промт 7: PostgreSQL URL-парсер и S3-хранилище
-dj-database-url==3.1.2
+dj-database-url==3.2.0
 django-storages[s3]==1.14.6
 boto3==1.44.23
 # Промт 9: Redis-кэш (включается через REDIS_URL; без него — LocMemCache)
