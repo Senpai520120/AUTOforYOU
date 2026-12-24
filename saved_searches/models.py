@@ -7,8 +7,28 @@ class SavedSearchKind(models.TextChoices):
     LOT = 'lot', 'Лоти під пригін'
 
 
+class SavedSearchFrequency(models.TextChoices):
+    INSTANT = 'instant', 'Одразу'
+    DAILY = 'daily', 'Раз на день'
+
+
+# What a search without its own choice does: ads were checked once a day, lots every few minutes.
+DEFAULT_FREQUENCY = {
+    SavedSearchKind.LOCAL: SavedSearchFrequency.DAILY,
+    SavedSearchKind.LOT: SavedSearchFrequency.INSTANT,
+}
+
+
+class SavedSearchQuerySet(models.QuerySet):
+    def of_frequency(self, frequency):
+        # By their own choice or by the default of their kind.
+        kinds = [kind for kind, default in DEFAULT_FREQUENCY.items() if default == frequency]
+        return self.filter(models.Q(frequency=frequency) | models.Q(frequency='', kind__in=kinds))
+
+
 class SavedSearch(models.Model):
     Kind = SavedSearchKind
+    objects = SavedSearchQuerySet.as_manager()
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -19,7 +39,12 @@ class SavedSearch(models.Model):
     kind = models.CharField(max_length=5, choices=SavedSearchKind.choices, default=SavedSearchKind.LOCAL)
     filters = models.JSONField(help_text='Filter params of the catalog of `kind` (dict)')
     notify = models.BooleanField(default=True, help_text='Надсилати алерти про нові авто')
+    # Empty = the default of the kind. "Off" is notify=False.
+    frequency = models.CharField(
+        max_length=7, choices=SavedSearchFrequency.choices, blank=True, default='', db_default='')
     last_notified_at = models.DateTimeField(null=True, blank=True)
+    # When an instant search of ads wrote during the last day, for the daily limit of its owner.
+    alerted_at = models.JSONField(null=True, blank=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     # Ads already reported to this search: a repeated approval must not report them again.
     sent_listings = models.ManyToManyField(
@@ -31,6 +56,10 @@ class SavedSearch(models.Model):
 
     class Meta:
         ordering = ['-created_at']
+
+    @property
+    def effective_frequency(self) -> str:
+        return self.frequency or DEFAULT_FREQUENCY[self.kind]
 
     def __str__(self):
         return f'SavedSearch #{self.pk}: {self.name} ({self.user_id})'

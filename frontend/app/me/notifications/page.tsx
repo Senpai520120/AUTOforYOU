@@ -97,8 +97,9 @@ export default function NotificationsPage() {
         <span>/</span>
         <span>Сповіщення</span>
       </div>
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 mb-4">
         <h1 className="text-xl font-medium text-foreground">Сповіщення</h1>
+        <Link href="/me/notifications/settings" className="mr-auto text-sm text-link hover:underline">Налаштування</Link>
         {unread > 0 && (
           <button
             onClick={handleMarkAll}

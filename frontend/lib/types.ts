@@ -694,14 +694,27 @@ export type FavoriteItem = FavoriteAvailable | FavoriteUnavailable;
 /** `local`: private ads (/ua); `lot`: import lots (/listings), 11.10. */
 export type SavedSearchKind = 'local' | 'lot';
 
+export type SavedSearchFrequency = 'instant' | 'daily';
+
 export interface SavedSearch {
   id: number;
   kind: SavedSearchKind;
   name: string;
   filters: Record<string, string>;
   notify: boolean;
+  frequency: SavedSearchFrequency;
   last_notified_at: string | null;
   created_at: string;
+}
+
+export type NotificationGroup = 'messages' | 'my_ads' | 'requests' | 'saved_searches' | 'favorites';
+export type NotificationChannel = 'site' | 'telegram' | 'email';
+
+/** GET/PATCH /api/v1/notifications/settings/. A group lists only the channels it has. */
+export interface NotificationSettings {
+  groups: Record<NotificationGroup, Partial<Record<NotificationChannel, boolean>>>;
+  quiet_hours: { enabled: boolean; start: string; end: string };
+  telegram_linked: boolean;
 }
 
 /** GET /api/v1/saved-searches/config/ — frequency text and per-user limit come from the backend. */
@@ -727,7 +740,17 @@ export interface VinPrefillResult {
 
 // ─── Reports ─────────────────────────────────────────────────────────────────
 
-export type ReportReason = 'spam' | 'wrong_info' | 'inappropriate' | 'fraud' | 'duplicate' | 'insult' | 'other';
+export type ReportReason = 'spam' | 'wrong_info' | 'inappropriate' | 'fraud' | 'duplicate' | 'insult' | 'other'
+  | 'wanted_or_pledge';
+
+export interface MyReport {
+  id: number;
+  reason: ReportReason;
+  reason_label: string;
+  created_at: string;
+  state: 'new' | 'helped' | 'no_violation' | 'checked';
+  target: { kind: 'listing' | 'user' | 'review' | 'request'; available: boolean; title: string; url: string };
+}
 
 export interface ReportPayload {
   listing: number;

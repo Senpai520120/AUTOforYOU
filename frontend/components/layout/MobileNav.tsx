@@ -45,11 +45,12 @@ export default function MobileNav({ links, infoLinks, sell, loggedIn, accountLin
         <Button
           type="button"
           variant="ghost"
-          size="icon"
+          size="sm"
           aria-label={hasUnread ? 'Меню, є непрочитані' : 'Меню'}
-          className="relative lg:hidden shrink-0 text-header-foreground hover:bg-header-foreground/10 hover:text-header-foreground focus-visible:ring-header-foreground"
+          className="relative min-h-11 lg:hidden shrink-0 px-2 text-header-foreground hover:bg-header-foreground/10 hover:text-header-foreground focus-visible:ring-header-foreground"
         >
           <Menu className="size-6" strokeWidth={ICON_STROKE} aria-hidden="true" />
+          <span>Меню</span>
           {hasUnread && <span data-testid="menu-unread-dot" aria-hidden="true" className="absolute right-1.5 top-1.5 size-2.5 rounded-full bg-destructive lg:hidden" />}
         </Button>
       </SheetTrigger>

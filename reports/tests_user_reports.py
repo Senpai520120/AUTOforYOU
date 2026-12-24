@@ -3,6 +3,7 @@ from unittest import mock
 
 from django.contrib.auth.models import Permission
 from django.core import mail
+from django.core.cache import cache
 from django.db import IntegrityError, connection
 from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
@@ -125,12 +126,40 @@ class UserReportApiTests(Setup):
             '/api/v1/reports/', {'listing': self.listing.pk, 'reason': 'insult'}, format='json')
         self.assertEqual(response.status_code, 400)
 
-    def test_one_open_complaint_per_pair(self):
+    def test_every_order_of_repeats_gets_the_same_answer(self):
+        dialog, page = {}, {'user': self.seller.pk}
+        for places in ((dialog, dialog), (page, page), (dialog, page, page), (page, dialog, dialog)):
+            with self.subTest(places):
+                Report.objects.all().delete()
+                cache.clear()  # the limit of complaints
+                for target in places:
+                    response = self.complain(reason='spam', comment='те саме', **target)
+                    self.assertEqual(response.status_code, 201)
+                    self.assertEqual(response.data, {'reason': 'spam', 'comment': 'те саме'})
+                self.assertEqual(Report.objects.count(), 1)
+
+    def test_a_complaint_from_another_place_is_merged_without_telling(self):
+        self.complain(user=self.seller.pk, comment='перший')
+        response = self.complain(reason='spam', comment='другий')
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data, {'reason': 'spam', 'comment': 'другий'})
+        report = Report.objects.get()
+        self.assertEqual((report.conversation, report.from_seller_page), (self.conv, True))
+        self.assertIn('перший', report.comment)
+        self.assertIn('другий', report.comment)
+        [row] = self.client_.get(reverse('report-mine')).data['results']
+        self.assertEqual(row['target']['url'], f'/sellers/{self.seller.pk}')
+
+    def test_a_seller_page_complaint_after_a_dialog_one_adds_no_link(self):
         self.complain()
-        response = self.complain(user=self.seller.pk, reason='spam')
-        self.assertEqual(response.status_code, 400)
-        self.assertIn('Ви вже подали скаргу на цього користувача.', str(response.data))
-        self.assertEqual(Report.objects.count(), 1)
+        response = self.complain(user=self.seller.pk, reason='spam', comment='зі сторінки')
+        self.assertEqual(response.status_code, 201)
+        self.complain(user=self.seller.pk, reason='spam', comment='зі сторінки')
+        report = Report.objects.get()
+        self.assertEqual(report.comment.count('зі сторінки'), 1)
+        self.assertFalse(report.from_seller_page)
+        [row] = self.client_.get(reverse('report-mine')).data['results']
+        self.assertEqual(row['target']['url'], '')
 
     def test_a_dialog_is_added_to_the_open_complaint_as_evidence(self):
         self.complain(user=self.seller.pk)
@@ -558,12 +587,13 @@ class ReportStorageTests(Setup):
                 "VALUES (%s, %s, 'spam', '', 'new', %s)", [self.buyer.pk, self.listing.pk, timezone.now()])
         self.assertEqual(Report.objects.get().decision, '')
 
-    def test_a_race_for_the_same_pair_answers_already_reported(self):
+    def test_the_loser_of_a_race_is_added_to_the_open_complaint(self):
         self.complain()
-        with mock.patch.object(Report.objects, 'select_for_update', return_value=Report.objects.none()):
-            response = self.complain(user=self.seller.pk)
-        self.assertEqual(response.status_code, 400)
-        self.assertIn('Ви вже подали скаргу на цього користувача.', str(response.data))
+        seen = [Report.objects.none(), Report.objects.all()]  # nothing yet, then the row of the winner
+        with mock.patch.object(Report.objects, 'select_for_update', side_effect=seen):
+            response = self.complain(user=self.seller.pk, reason='spam', comment='другий')
+        self.assertEqual(response.status_code, 201)
+        self.assertIn('другий', Report.objects.get().comment)
 
     def test_another_integrity_error_is_not_called_a_duplicate(self):
         broken = IntegrityError('NOT NULL constraint failed')

@@ -7,6 +7,7 @@ import { safeNext } from '@/lib/safe-next';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Button } from '@/components/shadcn/button';
+import { keepFieldFocus } from '@/lib/form-errors';
 import { useFieldValidation } from '@/lib/field-validity';
 import LoginReasonNotice from '@/components/ui/LoginReasonNotice';
 import { hasSocialSignIn, SocialSignInButtons } from '@/components/auth/SocialSignInButtons';
@@ -108,7 +109,7 @@ function LoginForm() {
               resetKey={captcha.resetKey} onHoneypot={captcha.setWebsite} />
           )}
           {error && <p role="alert" className="text-destructive text-sm">{error}</p>}
-          <Button type="submit" variant={ssoOn ? 'outline' : 'default'} disabled={loading || (showCaptcha && !captcha.ready)} className="w-full rounded-xl">
+          <Button type="submit" onMouseDown={keepFieldFocus} variant={ssoOn ? 'outline' : 'default'} disabled={loading || (showCaptcha && !captcha.ready)} className="w-full rounded-xl">
             {loading ? 'Вхід...' : 'Увійти'}
           </Button>
         </form>

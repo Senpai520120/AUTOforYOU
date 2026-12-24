@@ -1,7 +1,9 @@
-import { apiGet, apiPost } from '@/api/client';
+import { apiGet, apiPatch, apiPost } from '@/api/client';
 import { ApiError } from '@/api/client';
 import { API_URL } from '@/lib/config';
-import type { AppNotification, PaginatedResponse, UnsubscribeState } from '@/lib/types';
+import type {
+  AppNotification, NotificationSettings, PaginatedResponse, UnsubscribeState,
+} from '@/lib/types';
 
 export function getNotifications(page = 1) {
   return apiGet<PaginatedResponse<AppNotification>>(`/api/v1/notifications/?page=${page}`);
@@ -17,6 +19,17 @@ export function markRead(id: number) {
 
 export function markAllRead() {
   return apiPost<{ marked: number }>('/api/v1/notifications/mark-read/', { all: true });
+}
+
+export function getNotificationSettings() {
+  return apiGet<NotificationSettings>('/api/v1/notifications/settings/');
+}
+
+export function patchNotificationSettings(data: {
+  groups?: Partial<NotificationSettings['groups']>;
+  quiet_hours?: Partial<NotificationSettings['quiet_hours']>;
+}) {
+  return apiPatch<NotificationSettings>('/api/v1/notifications/settings/', data);
 }
 
 /**

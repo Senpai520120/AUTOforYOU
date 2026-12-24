@@ -904,7 +904,7 @@ class RemindersTests(TestCase):
         listing = approved(self.owner, expires_at=timezone.now() + timedelta(days=2, hours=1))
         with (
             mock.patch("integrations.tasks.send_notification.delay"),
-            mock.patch("notifications.email.send_email", side_effect=RuntimeError("smtp down")),
+            mock.patch("notifications.deferred.send_email", side_effect=RuntimeError("smtp down")),
             self.assertLogs("local_listings.tasks", level="ERROR") as logs,
         ):
             result = warn_expiring_listings()

@@ -10,6 +10,7 @@ import { servicesApi } from '@/api/services';
 import { FIELD_CLASS, FIELD_LABEL_CLASS } from '@/components/local/field-classes';
 import { Button } from '@/components/shadcn/button';
 import CityPicker from '@/components/services/CityPicker';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { getErrorMessage } from '@/lib/errors';
 import {
   PRO_KIND_LABELS, priceFromLabel,
@@ -293,6 +294,7 @@ function PhotosStep({ profile, busy, onAdd, onDelete }: {
   onDelete: (id: number) => void;
 }) {
   const [caption, setCaption] = useState('');
+  const [removing, setRemoving] = useState<number | null>(null);
   return (
     <>
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -302,12 +304,16 @@ function PhotosStep({ profile, busy, onAdd, onDelete }: {
               <Image src={photo.thumbnail} alt={photo.caption || 'Фото роботи'} fill sizes="200px" className="object-cover" />
             </div>
             {photo.caption && <p className="text-xs text-muted-foreground">{photo.caption}</p>}
-            <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => onDelete(photo.id)}>
+            <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setRemoving(photo.id)}>
               Видалити
             </Button>
           </li>
         ))}
       </ul>
+      <ConfirmDialog open={removing !== null} title="Видалити фото?"
+        message="Фото зникне з вашої сторінки. Відновити його не можна."
+        confirmLabel="Видалити фото" onCancel={() => setRemoving(null)}
+        onConfirm={() => { if (removing !== null) onDelete(removing); setRemoving(null); }} />
       <label className="block">
         <span className={FIELD_LABEL_CLASS}>Опис наступного фото (марка авто, що зроблено)</span>
         <input value={caption} maxLength={300} onChange={e => setCaption(e.target.value)} className={FIELD_CLASS} />

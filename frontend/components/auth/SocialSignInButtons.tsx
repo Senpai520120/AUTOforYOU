@@ -1,5 +1,6 @@
 import { Send } from 'lucide-react';
 import type { AuthConfig } from '@/lib/captcha';
+import { ICON_STROKE } from '@/lib/utils';
 
 /** Google's own "G" in its four colours, as its sign-in branding rules require. */
 function GoogleMark() {
@@ -34,7 +35,7 @@ export function SocialSignInButtons({ config, next }: { config: AuthConfig | nul
       )}
       {config?.telegram_login_url && (
         <a href={`${config.telegram_login_url}?${query}`} className={BUTTON}>
-          <Send aria-hidden="true" className="h-5 w-5 shrink-0" />
+          <Send aria-hidden="true" className="h-5 w-5 shrink-0" strokeWidth={ICON_STROKE} />
           Увійти через Telegram
         </a>
       )}

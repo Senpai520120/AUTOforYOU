@@ -67,10 +67,21 @@ test.describe('Гість', () => {
     await form.getByRole('button', { name: /Додати деталі/ }).click();
     await form.getByLabel(/^Email/).fill('not-an-email');
     await expectNoRequest(page, LEADS_URL, async () => {
-      await submitBtn(page).click();
+      // At the very top edge: an error that appears on the press would move the button from under the pointer.
+      await submitBtn(page).click({ position: { x: 20, y: 2 } });
     });
     await expect(form.getByText('Вкажіть коректний email.')).toBeVisible();
     await expect(form.getByLabel(/^Email/)).toBeFocused(); // 10.12: фокус на першому полі з помилкою
+
+    // 10.36: the error goes away on the fix, comes back only after the field loses focus.
+    const email = form.getByLabel(/^Email/);
+    const error = form.getByText('Вкажіть коректний email.');
+    await email.fill('user@example.com');
+    await expect(error).toHaveCount(0);
+    await email.fill('user.example.com');
+    await expect(error).toHaveCount(0);
+    await email.blur();
+    await expect(error).toBeVisible();
   });
 
   test('бюджет і місто: заявка приймається, показано код AFY', async ({ page }) => {

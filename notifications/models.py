@@ -1,3 +1,5 @@
+import datetime
+
 from django.conf import settings
 from django.db import models
 
@@ -43,6 +45,7 @@ class Notification(models.Model):
         BOOKING_CONFIRMED = 'booking_confirmed', 'Запис підтверджено'
         BOOKING_DECLINED = 'booking_declined', 'Запис відхилено'
         BOOKING_CANCELLED = 'booking_cancelled', 'Запис скасовано'
+        FAVORITE_PRICE_DROP = 'favorite_price_drop', 'Знижена ціна в обраному'
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -100,6 +103,67 @@ class EmailUnsubscribe(models.Model):
 
     def __str__(self):
         return f'unsubscribe {self.kind} user={self.user_id}'
+
+
+class NotificationPreference(models.Model):
+    """A user's notification settings (9.20), see notifications/preferences.py. No row = everything is on."""
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='notification_preference',
+    )
+    # Switched-off channels as "group:channel".
+    muted = models.JSONField(default=list, blank=True)
+    quiet_enabled = models.BooleanField(default=False)
+    quiet_start = models.TimeField(default=datetime.time(22, 0))
+    quiet_end = models.TimeField(default=datetime.time(8, 0))
+
+    def __str__(self):
+        return f'notification preference user={self.user_id}'
+
+
+class DeferredMessage(models.Model):
+    """A message waiting for the end of the quiet hours; deleted once handed to its queue."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='+')
+    channel = models.CharField(max_length=10)
+    group = models.CharField(max_length=20, blank=True)
+    # E-mail: the kind of the letter (notifications/email_kinds.py). Telegram: a type with its own condition.
+    kind = models.CharField(max_length=40, blank=True)
+    # Set when the message is about this ad being in the catalog.
+    listing = models.ForeignKey(
+        'local_listings.LocalListing', null=True, blank=True, on_delete=models.CASCADE, related_name='+')
+    subject = models.CharField(max_length=255, blank=True)
+    text = models.TextField()
+    headers = models.JSONField(null=True, blank=True)
+    buttons = models.JSONField(null=True, blank=True)
+    send_after = models.DateTimeField(db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f'deferred {self.channel} user={self.user_id}'
+
+
+class DeliveryLog(models.Model):
+    """What happened to a notification sent outside the site. No texts and no addresses."""
+
+    class Status(models.TextChoices):
+        QUEUED = 'queued', 'Передано в чергу'
+        SENT = 'sent', 'Надіслано'
+        DEFERRED = 'deferred', 'Відкладено (тихі години)'
+        FAILED = 'failed', 'Не доставлено'
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='+', verbose_name='Користувач')
+    channel = models.CharField('Канал', max_length=10)
+    group = models.CharField('Група', max_length=20, blank=True)
+    status = models.CharField('Результат', max_length=10, choices=Status.choices)
+    created_at = models.DateTimeField('Коли', auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ['-created_at', '-pk']
+        verbose_name = 'Доставка сповіщення'
+        verbose_name_plural = 'Журнал доставки сповіщень'
+
+    def __str__(self):
+        return f'{self.channel} {self.status} user={self.user_id}'
 
 
 class MarketingSettings(models.Model):

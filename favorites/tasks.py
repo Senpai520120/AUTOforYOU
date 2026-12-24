@@ -1,0 +1,17 @@
+from celery import shared_task
+
+from core.tasks import ResilientTask
+
+
+@shared_task(base=ResilientTask, ignore_result=True, name='favorites.tasks.notify_price_drop')
+def notify_price_drop(listing_id: int):
+    from .services import notify_price_drop as notify
+
+    notify(listing_id)
+
+
+@shared_task(base=ResilientTask, ignore_result=True, name='favorites.tasks.send_price_drop_notices')
+def send_price_drop_notices():
+    from .services import send_price_drop_notices as send
+
+    send()

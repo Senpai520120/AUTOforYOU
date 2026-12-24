@@ -7,7 +7,7 @@ import { formatDeletionDate } from '@/lib/deletion';
 import LoadingState from '@/components/ui/LoadingState';
 import { visibleLinks, type SiteSections } from '@/lib/sections';
 import {
-  BadgeCheck, Bell, Bookmark, Calculator, ClipboardList, FolderOpen, Handshake, Heart, History, Inbox, Lock,
+  BadgeCheck, Bell, Bookmark, Calculator, ClipboardList, Flag, FolderOpen, Handshake, Heart, History, Inbox, Lock,
   MessageSquare, Package, Receipt, Search, Send, Ship, User, Wrench, Hammer, ListChecks, Megaphone, type LucideIcon,
 } from 'lucide-react';
 import { ICON_STROKE } from '@/lib/utils';
@@ -161,6 +161,7 @@ export default function MeDashboard({ sections }: { sections: SiteSections }) {
       items: [
         { href: '/me/profile', icon: User, title: 'Профіль', desc: 'Ім\'я, прізвище, телефон' },
         { href: '/me/notifications', icon: Bell, title: 'Сповіщення', desc: 'Сповіщення про оголошення та повідомлення' },
+        { href: '/me/complaints', icon: Flag, title: 'Мої скарги', desc: 'Стан скарг, які ви подали' },
         { href: '/me/telegram', icon: Send, title: 'Прив\'язати Telegram', desc: 'Отримуйте сповіщення у Telegram' },
         { href: '/me/security', icon: Lock, title: 'Безпека', desc: 'Зміна пароля, вихід на всіх пристроях' },
         { href: '/me/data', icon: FolderOpen, title: 'Мої дані', desc: 'Завантажити копію даних, видалити акаунт' },

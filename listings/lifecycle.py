@@ -9,6 +9,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from notifications.models import Notification
+from notifications.preferences import FAVORITES
 from notifications.services import create_notification
 
 from .models import Listing, ListingAvailability
@@ -36,6 +37,7 @@ def _notify_favorites(listing_id: int) -> None:
             title=f'Авто з обраного: {listing.get_availability_display().lower()}',
             text=f'{vehicle.make} {vehicle.model} {vehicle.year}',
             link=f'/listings/{listing.pk}',
+            group=FAVORITES,
         )
 
 

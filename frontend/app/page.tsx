@@ -292,7 +292,7 @@ export default async function Home() {
         <ul className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
           {COST_ITEMS.map(item => (
             <li key={item} className="flex items-start gap-3 border-b border-header-foreground/15 py-3 text-sm">
-              <Check className="mt-0.5 size-4 shrink-0 text-accent" strokeWidth={ICON_STROKE} aria-hidden="true" />
+              <Check className="mt-0.5 size-4 shrink-0 text-header-foreground/70" strokeWidth={ICON_STROKE} aria-hidden="true" />
               <span>{item}</span>
             </li>
           ))}

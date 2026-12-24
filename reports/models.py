@@ -24,6 +24,8 @@ class Report(models.Model):
         FRAUD = 'fraud', 'Шахрайство'
         DUPLICATE = 'duplicate', 'Дублікат оголошення'
         INSULT = 'insult', 'Образи'
+        # 9.28: the author's suspicion about an ad, not a checked fact.
+        WANTED_OR_PLEDGE = 'wanted_or_pledge', 'Підозра на розшук або заставу'
         OTHER = 'other', 'Інше'
 
     class Status(models.TextChoices):
@@ -80,6 +82,8 @@ class Report(models.Model):
     )
     # The dialog as it was when it was attached: what was written later is not evidence a moderator may read.
     dialogue_last_message_id = models.PositiveBigIntegerField(null=True, blank=True, editable=False)
+    # Where a complaint about a person was first made: only one made on the seller page may link there.
+    from_seller_page = models.BooleanField(default=False, db_default=False, editable=False)
     reason = models.CharField(max_length=20, choices=Reason.choices, verbose_name='Причина')
     comment = models.TextField(blank=True, verbose_name='Коментар')
     status = models.CharField(
@@ -89,6 +93,9 @@ class Report(models.Model):
         max_length=20, choices=Decision.choices, blank=True, default='', db_default='',
         verbose_name='Рішення модератора'
     )
+    # What the check led to, for the author: True - something was done, False - no violation found,
+    # None - not recorded (complaints answered before the field appeared).
+    action_taken = models.BooleanField(null=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

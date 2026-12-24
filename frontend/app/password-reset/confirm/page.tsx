@@ -6,6 +6,7 @@ import { ApiError, apiPost } from '@/api/client';
 import { apiErrorText } from '@/lib/captcha';
 import { Button } from '@/components/shadcn/button';
 import { PasswordRequirements } from '@/components/forms/PasswordRequirements';
+import { keepFieldFocus } from '@/lib/form-errors';
 import { PASSWORD_MIN_LENGTH, useFieldValidation } from '@/lib/field-validity';
 
 export default function PasswordResetConfirmPage() {
@@ -96,7 +97,7 @@ function ConfirmForm() {
                 <Link href="/password-reset" className="text-link hover:underline">Запросити нове посилання</Link>
               </div>
             )}
-            <Button type="submit" disabled={loading} className="w-full rounded-xl">
+            <Button type="submit" onMouseDown={keepFieldFocus} disabled={loading} className="w-full rounded-xl">
               {loading ? 'Зберігаємо...' : 'Змінити пароль'}
             </Button>
           </form>

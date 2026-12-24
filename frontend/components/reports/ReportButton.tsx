@@ -25,6 +25,7 @@ const LISTING_REASONS: Reason[] = [
   { value: 'inappropriate', label: 'Неприпустимий контент' },
   { value: 'fraud', label: 'Шахрайство' },
   { value: 'duplicate', label: 'Дублікат оголошення' },
+  { value: 'wanted_or_pledge', label: 'Підозра на розшук або заставу' },
   { value: 'other', label: 'Інше' },
 ];
 

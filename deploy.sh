@@ -276,6 +276,9 @@ up_stack() { # $1 = тег; $2 = --build или пусто
     if [ -n "$build" ]; then
         IMAGE_TAG="$tag" dc build || return 1
     fi
+    # Worker and beat stop before the backend of another version starts, so an old worker takes no task of the new
+    # code. The reverse is not covered: on a rollback see docs/RUNBOOK.md.
+    IMAGE_TAG="$tag" dc stop celery_worker celery_beat || return 1
     IMAGE_TAG="$tag" dc "${args[@]}" "${WAIT_SERVICES[@]}" || return 1
     # Остальные сервисы (bot, backup, mailpit в e2e): без --wait.
     IMAGE_TAG="$tag" dc up -d || return 1

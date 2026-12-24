@@ -1,3 +1,4 @@
+import type { MouseEvent } from 'react';
 import { ApiError } from '@/api/client';
 import { apiErrorText } from '@/lib/captcha';
 
@@ -24,6 +25,12 @@ export function splitFieldErrors(
   const restText = apiErrorText(new ApiError(err.status, rest), '');
   return { fieldErrors, general: restText };
 }
+
+/**
+ * onMouseDown of a submit button in a form that checks a field on blur. Without it the press takes the focus away,
+ * the error appears above the button and moves it from under the pointer, so the click never happens.
+ */
+export const keepFieldFocus = (e: MouseEvent) => e.preventDefault();
 
 /** Фокус на перше поле з aria-invalid="true" усередині форми (підхід LeadForm, 10.12). */
 export function focusFirstInvalid(form: HTMLFormElement | null) {

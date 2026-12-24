@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useState } from 'react';
 import { localApi } from '@/api/local';
 import { CityOption, LocalConfig, Region } from '@/lib/types';
 import CityAutocomplete from './CityAutocomplete';
-import MakeModelSelect, { useMakes, type MakeModel } from './MakeModelSelect';
+import MakeModelSelect, { useMakes, useModels, type MakeModel } from './MakeModelSelect';
 import ErrorState from '@/components/ui/ErrorState';
 import { countActiveFilters } from '@/lib/local-filters';
 import { ChevronDown, Plus, SlidersHorizontal, X } from 'lucide-react';
@@ -234,6 +234,13 @@ export default function LocalListingFilters({ ratesDate = null }: { ratesDate?: 
   const makeName = (id: string) => makes?.find((m) => String(m.id) === id)?.name ?? `Марка №${id}`;
   const canAddMake = car.makeId !== '' && pickedMakes.length < MAX_MAKES - 1;
 
+  // Suggestions of the search field: makes first, then the models of the make already typed.
+  const searchMake = makes?.find((m) => search.toLocaleLowerCase('uk').startsWith(`${m.name.toLocaleLowerCase('uk')} `));
+  const searchModels = useModels(searchMake ? String(searchMake.id) : '');
+  const suggestions = searchMake
+    ? searchModels.map((m) => `${searchMake.name} ${m.name}`)
+    : search.trim() ? (makes ?? []).map((m) => m.name) : [];
+
   const inputCls = FIELD_CLASS;
   const labelCls = FIELD_LABEL_CLASS;
 
@@ -257,7 +264,10 @@ export default function LocalListingFilters({ ratesDate = null }: { ratesDate?: 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-x-3 gap-y-4">
         <div className="col-span-2 md:col-span-1">
           <label htmlFor={fid('f1')} className={labelCls}>Пошук</label>
-          <Input id={fid('f1')} placeholder="Марка, модель..." value={search} onChange={e => setSearch(e.target.value)} />
+          <Input id={fid('f1')} list={fid('search-options')} autoComplete="off" placeholder="Марка, модель..." value={search} onChange={e => setSearch(e.target.value)} />
+          <datalist id={fid('search-options')}>
+            {suggestions.map((name) => <option key={name} value={name} />)}
+          </datalist>
         </div>
         <MakeModelSelect value={car} onChange={setCar} makes={makes} labelClassName={labelCls} modelDisabled={pickedMakes.length > 0} />
         <div>

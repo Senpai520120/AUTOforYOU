@@ -43,9 +43,10 @@ from local_listings.models import LocalListing, LocalListingImage
 from messaging.models import ContactBlock, Conversation, Message, MessageImage, MessagingPreference
 from messaging.services import get_or_create_conversation
 from metrics.views import IsInternalSsr
-from notifications.models import Notification
+from notifications.models import Notification, NotificationPreference
 from payments.models import Payment
 from pricing.models import Calculation
+from reports.models import Report
 from saved_searches.models import SavedSearch
 from services.models import (
     Booking,
@@ -253,6 +254,10 @@ def st_notifs(c):
     return _vals(Notification.objects.filter(user=c.u['a']), 'is_read')
 
 
+def st_notif_settings(c):
+    return _vals(NotificationPreference.objects.filter(user=c.u['a']), 'muted')
+
+
 def st_calc_link(c):
     return _vals(Calculation.objects.filter(pk=c.calc), 'share_token')
 
@@ -449,6 +454,9 @@ MATRIX: list[Case] = [
     Case('notifications-mark-read', 'post', other=200, state=st_notifs, payload=lambda c: {'id': c.notif},
          note='чужой id: ответ 200, но чужое is_read не меняется'),
     Case('notifications-unread-count', 'get', other=200),
+    Case('notifications-settings', 'get', other=200, note='только свои настройки'),
+    Case('notifications-settings', 'patch', owner='a', other=200, state=st_notif_settings,
+         payload={'groups': {'messages': {'site': False}}}),
     Case('favorites-list', 'get', other=200, ids=_ids('fav')),
     Case('favorites-list', 'post', owner_code=201, other=201, state=st_favs,
          payload=lambda c: {'listing_type': 'local', 'listing_id': c.listing_deal}),
@@ -556,6 +564,8 @@ MATRIX: list[Case] = [
          note='9.14: незавершений платіж - 404 і автору; 200 та чужий 404 - payments.tests_receipt'),
     Case('payments-mine', 'get', other=200, forbid=lambda c: [c.payment_order], state=st_payments,
          note='4.9: список платежей только автора; чужой order_id в ответе постороннему отсутствует; PAYMENTS_ENABLED=true в тестах'),
+    Case('report-mine', 'get', other=200, ids=_ids('report'),
+         note='9.40: only the complaints of the caller'),
     Case('report-create', 'post', owner_code=400, other=201,
          payload=lambda c: {'listing': c.listing, 'reason': 'spam', 'comment': ''},
          note='4.13: жалоба только на ACTIVE-объявление; на своё - 400'),
@@ -823,6 +833,7 @@ class AuthzMatrixTests(CleanCacheTestCase):
             user=a, type='new_message', title='Приватне сповіщення A').pk
         ns.payment_order = Payment.objects.create(
             user=a, order_id='authz-status-1', amount=Decimal('10.00'), currency='UAH').order_id
+        ns.report = Report.objects.create(reporter=a, reported_user=c_user, reason='spam', status='reviewed').pk
         ns.search = SavedSearch.objects.create(user=a, name='Пошук A', filters={'make': 'Honda'}).pk
 
         from tests.factories import make_region_city

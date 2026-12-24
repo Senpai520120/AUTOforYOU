@@ -3253,6 +3253,46 @@ paths:
               schema:
                 $ref: '#/components/schemas/MarkReadResult'
           description: ''
+  /api/v1/notifications/settings/:
+    get:
+      operationId: v1_notifications_settings_retrieve
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationSettings'
+          description: ''
+    patch:
+      operationId: v1_notifications_settings_partial_update
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedNotificationSettingsRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedNotificationSettingsRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedNotificationSettingsRequest'
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationSettings'
+          description: ''
   /api/v1/notifications/unread-count/:
     get:
       operationId: v1_notifications_unread_count_retrieve
@@ -3881,6 +3921,28 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ReportCreate'
+          description: ''
+  /api/v1/reports/mine/:
+    get:
+      operationId: v1_reports_mine_list
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedMyReportList'
           description: ''
   /api/v1/reports/users/:
     post:
@@ -6419,6 +6481,24 @@ components:
       - retail
       - wholesale
       type: string
+    Channels:
+      type: object
+      properties:
+        site:
+          type: boolean
+        telegram:
+          type: boolean
+        email:
+          type: boolean
+    ChannelsRequest:
+      type: object
+      properties:
+        site:
+          type: boolean
+        telegram:
+          type: boolean
+        email:
+          type: boolean
     ChooseRequest:
       type: object
       properties:
@@ -7122,6 +7202,32 @@ components:
       required:
       - agreed_to_terms
       - confirmed_age_18
+    Groups:
+      type: object
+      properties:
+        messages:
+          $ref: '#/components/schemas/Channels'
+        my_ads:
+          $ref: '#/components/schemas/Channels'
+        requests:
+          $ref: '#/components/schemas/Channels'
+        saved_searches:
+          $ref: '#/components/schemas/Channels'
+        favorites:
+          $ref: '#/components/schemas/Channels'
+    GroupsRequest:
+      type: object
+      properties:
+        messages:
+          $ref: '#/components/schemas/ChannelsRequest'
+        my_ads:
+          $ref: '#/components/schemas/ChannelsRequest'
+        requests:
+          $ref: '#/components/schemas/ChannelsRequest'
+        saved_searches:
+          $ref: '#/components/schemas/ChannelsRequest'
+        favorites:
+          $ref: '#/components/schemas/ChannelsRequest'
     ImportOriginEnum:
       enum:
       - usa
@@ -9524,6 +9630,29 @@ components:
       - rejected
       - blocked
       type: string
+    MyReport:
+      type: object
+      properties:
+        id:
+          type: integer
+        reason:
+          $ref: '#/components/schemas/ReasonD10Enum'
+        reason_label:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        state:
+          $ref: '#/components/schemas/StateEnum'
+        target:
+          $ref: '#/components/schemas/ReportTarget'
+      required:
+      - created_at
+      - id
+      - reason
+      - reason_label
+      - state
+      - target
     NeededWhenEnum:
       enum:
       - asap
@@ -9565,6 +9694,18 @@ components:
       - text
       - title
       - type
+    NotificationSettings:
+      type: object
+      properties:
+        groups:
+          $ref: '#/components/schemas/Groups'
+        quiet_hours:
+          $ref: '#/components/schemas/QuietHours'
+        telegram_linked:
+          type: boolean
+          readOnly: true
+      required:
+      - telegram_linked
     NotificationTypeEnum:
       enum:
       - new_message
@@ -9606,6 +9747,7 @@ components:
       - booking_confirmed
       - booking_declined
       - booking_cancelled
+      - favorite_price_drop
       type: string
     NullEnum:
       enum:
@@ -10014,6 +10156,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MyOpenRequest'
+    PaginatedMyReportList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/MyReport'
     PaginatedPublicProList:
       type: object
       required:
@@ -10449,6 +10614,13 @@ components:
           items:
             $ref: '#/components/schemas/OfferInputRequest'
           writeOnly: true
+    PatchedNotificationSettingsRequest:
+      type: object
+      properties:
+        groups:
+          $ref: '#/components/schemas/GroupsRequest'
+        quiet_hours:
+          $ref: '#/components/schemas/QuietHoursRequest'
     PatchedPhotoRequest:
       type: object
       properties:
@@ -11019,7 +11191,29 @@ components:
         q_ready_deposit:
           type: boolean
           nullable: true
-    Reason138Enum:
+    QuietHours:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        start:
+          type: string
+          format: time
+        end:
+          type: string
+          format: time
+    QuietHoursRequest:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        start:
+          type: string
+          format: time
+        end:
+          type: string
+          format: time
+    ReasonD10Enum:
       enum:
       - spam
       - wrong_info
@@ -11027,6 +11221,7 @@ components:
       - fraud
       - duplicate
       - insult
+      - wanted_or_pledge
       - other
       type: string
     Region:
@@ -11156,7 +11351,7 @@ components:
           format: int64
         reason:
           allOf:
-          - $ref: '#/components/schemas/Reason138Enum'
+          - $ref: '#/components/schemas/ReasonD10Enum'
           title: Причина
         comment:
           type: string
@@ -11182,7 +11377,7 @@ components:
           format: int64
         reason:
           allOf:
-          - $ref: '#/components/schemas/Reason138Enum'
+          - $ref: '#/components/schemas/ReasonD10Enum'
           title: Причина
         comment:
           type: string
@@ -11190,6 +11385,22 @@ components:
       required:
       - listing
       - reason
+    ReportTarget:
+      type: object
+      properties:
+        kind:
+          type: string
+        available:
+          type: boolean
+        title:
+          type: string
+        url:
+          type: string
+      required:
+      - available
+      - kind
+      - title
+      - url
     RequestCreate:
       type: object
       properties:
@@ -11328,11 +11539,21 @@ components:
           maxLength: 1000
       required:
       - reply
+    ReviewReportReasonEnum:
+      enum:
+      - spam
+      - wrong_info
+      - inappropriate
+      - fraud
+      - duplicate
+      - insult
+      - other
+      type: string
     ReviewReportRequest:
       type: object
       properties:
         reason:
-          $ref: '#/components/schemas/Reason138Enum'
+          $ref: '#/components/schemas/ReviewReportReasonEnum'
         comment:
           type: string
           default: ''
@@ -11649,6 +11870,13 @@ components:
           maxLength: 2000
       required:
       - text
+    StateEnum:
+      enum:
+      - new
+      - helped
+      - no_violation
+      - checked
+      type: string
     Status4efEnum:
       enum:
       - in_transit

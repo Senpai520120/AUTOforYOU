@@ -10,6 +10,7 @@ from django.conf import settings
 
 from integrations.email import send_email
 
+from .deferred import deliver_or_defer_email
 from .email_kinds import get_kind
 from .models import EmailUnsubscribe
 from .tokens import make_token
@@ -36,6 +37,13 @@ def _can_receive(user, unsubscribable: bool) -> bool:
     return user.is_email_verified and not user.is_banned and user.deletion_scheduled_at is None
 
 
+def may_receive(user, email_kind) -> bool:
+    """Eligible and not opted out, at this moment."""
+    if not _can_receive(user, email_kind.unsubscribable):
+        return False
+    return not (email_kind.unsubscribable and is_unsubscribed(user.pk, email_kind.code))
+
+
 def send_user_email(user, kind: str, subject: str, text: str) -> bool:
     """Queue an email of `kind` to `user`. True if it was queued, False if skipped or not queued.
 
@@ -45,14 +53,11 @@ def send_user_email(user, kind: str, subject: str, text: str) -> bool:
     email_kind = get_kind(kind)
     if email_kind is None:
         raise ValueError(f'unknown email kind: {kind}')
-    if not _can_receive(user, email_kind.unsubscribable):
-        logger.info('email %s skipped: recipient is not eligible', kind)
+    if not may_receive(user, email_kind):
+        logger.info('email %s skipped: not eligible or opted out', kind)
         return False
     if not email_kind.unsubscribable:
         return send_email(user.email, subject, text)['queued']
-    if is_unsubscribed(user.pk, kind):
-        logger.info('email %s skipped: user opted out', kind)
-        return False
     site = _site_url()
     token = make_token(user.pk, kind)
     page_url = f'{site}/unsubscribe/{token}'
@@ -60,4 +65,4 @@ def send_user_email(user, kind: str, subject: str, text: str) -> bool:
     api_url = f'{site}/api/v1/notifications/unsubscribe/{token}/'
     body = f'{text}\n\n{UNSUBSCRIBE_LINE}: {page_url}\n'
     headers = {'List-Unsubscribe': f'<{api_url}>', 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'}
-    return send_email(user.email, subject, body, headers=headers)['queued']
+    return deliver_or_defer_email(user, subject, body, headers, kind=kind)

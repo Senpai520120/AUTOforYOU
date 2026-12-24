@@ -303,7 +303,8 @@ export default function MessagesPage() {
             <div className="p-3"><ErrorState error={convError} onRetry={loadConversations} /></div>
           ) : conversations.length === 0 ? (
             <div className="flex-1 flex items-center justify-center px-4">
-              <EmptyState title="Немає діалогів." hint="Напишіть продавцю з картки оголошення або майстру з його сторінки." />
+              <EmptyState title="Немає діалогів." hint="Напишіть продавцю з картки оголошення або майстру з його сторінки."
+                action={{ label: 'Відкрити оголошення', href: '/ua' }} />
             </div>
           ) : (
             <ul className="flex-1 overflow-y-auto divide-y divide-border">

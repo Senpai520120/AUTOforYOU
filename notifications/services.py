@@ -1,17 +1,26 @@
 import logging
 import re
 
+from celery.exceptions import SoftTimeLimitExceeded
 from django.contrib.auth import get_user_model
 from django.db import transaction
 
 from .defaults import DEFAULT_TEMPLATES
 from .models import Notification, NotificationTemplate
+from .preferences import SITE, group_of, is_enabled
 
 logger = logging.getLogger(__name__)
 
 
-def create_notification(user_id: int, ntype: str, title: str, text: str = '', link: str = '') -> Notification:
-    """Create an in-app notification."""
+def create_notification(
+    user_id: int, ntype: str, title: str, text: str = '', link: str = '', *, group: str | None = None,
+) -> Notification | None:
+    """Create an in-app notification, unless the user switched this group off for the site.
+
+    `group` overrides the one of the type, where one type serves two groups.
+    """
+    if not is_enabled(user_id, group or group_of(ntype), SITE):
+        return None
     return Notification.objects.create(
         user_id=user_id,
         type=ntype,
@@ -56,7 +65,7 @@ def render_template(code: str, context: dict) -> tuple[str, str]:
 
 def notify(
     user_id: int, ntype: str, context: dict, link: str = '', *, telegram: bool = True,
-    override: tuple[str, str] | None = None,
+    override: tuple[str, str] | None = None, listing_id: int | None = None,
 ) -> None:
     """Единая отправка уведомления (4.7, 06-Q5/06-Q7).
 
@@ -67,18 +76,29 @@ def notify(
     user = get_user_model().objects.filter(pk=user_id, is_active=True, deleted_at__isnull=True).only('pk').first()
     if user is None:
         return
+    # `listing_id`: the message is about this ad being in the catalog; a held one is dropped once it is not.
     # `override`: a (title, text) the caller fixes, so that no template of the admin can add to it.
     title, text = override or render_template(ntype, context)
     try:
         with transaction.atomic():
             create_notification(user_id, ntype, title[:255], text, link[:500])
+    except SoftTimeLimitExceeded:
+        raise
     except Exception:
         logger.exception('in-app notification failed: type=%s user=%s', ntype, user_id)
 
     def _send_telegram():
         try:
             from integrations.tasks import send_notification
-            send_notification.delay(user_id, f'{title}\n{text}')
+            group = group_of(ntype)
+            # Only what is set: a worker of the previous release does not know these arguments.
+            # Named only for the type with a condition of its own while held (notifications/deferred.py).
+            kind = ntype if ntype == Notification.Type.FAVORITE_PRICE_DROP else ''
+            extra = {key: value for key, value in
+                     (('group', group), ('listing_id', listing_id), ('kind', kind)) if value}
+            send_notification.delay(user_id, f'{title}\n{text}', **extra)
+        except SoftTimeLimitExceeded:
+            raise
         except Exception:
             logger.exception('telegram notification failed: type=%s user=%s', ntype, user_id)
 

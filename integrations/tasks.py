@@ -133,7 +133,7 @@ RETRY_AFTER_MAX_COUNTDOWN = 600
     retry_backoff_max=TELEGRAM_RETRY_BACKOFF_MAX,
     name='integrations.tasks.send_notification',
 )
-def send_notification(self, user_id: int, text: str, buttons=None):
+def send_notification(self, user_id: int, text: str, buttons=None, group=None, listing_id=None, kind=''):
     """
     Отправляет Telegram-уведомление привязанному пользователю через адаптер `telegram_bot.provider`.
     Telegram не налаштовано -> {'sent': False, 'reason': 'not_configured'}; пропуск виден в статусе интеграций.
@@ -146,10 +146,15 @@ def send_notification(self, user_id: int, text: str, buttons=None):
         user_id: PK CustomUser.
         text: текст сообщения.
         buttons: список dict {text, url} для inline-кнопок (необязательно).
+        group: notification group (9.20): its switch and the quiet hours apply. None - sent at once.
+        listing_id: the message is about this ad being in the catalog; a held one is dropped once it is not.
+        kind: the notification type, when a held message has one more condition (notifications/deferred.py).
     """
     from django.contrib.auth import get_user_model
 
     from integrations.base import record_skip
+    from notifications import preferences
+    from notifications.models import DeferredMessage, DeliveryLog
     from telegram_bot.provider import NOT_CONFIGURED, get_telegram_provider
 
     provider = get_telegram_provider()
@@ -170,6 +175,16 @@ def send_notification(self, user_id: int, text: str, buttons=None):
     if not telegram_id:
         logger.info('send_notification: user pk=%s не привязан к Telegram, пропуск', user_id)
         return {'sent': False, 'reason': 'not linked'}
+
+    if group:
+        if not preferences.is_enabled(user_id, group, preferences.TELEGRAM):
+            return {'sent': False, 'reason': 'switched off'}
+        if until := preferences.quiet_until(user_id):
+            DeferredMessage.objects.create(
+                user=user, channel=preferences.TELEGRAM, group=group, listing_id=listing_id, kind=kind, text=text,
+                buttons=buttons, send_after=until)
+            preferences.log_delivery(user_id, preferences.TELEGRAM, DeliveryLog.Status.DEFERRED, group)
+            return {'sent': False, 'reason': 'deferred'}
 
     # В лог идёт только pk пользователя, telegram_id не пишем (03-S4 / 07-S9).
     from aiogram.exceptions import TelegramRetryAfter
@@ -192,6 +207,9 @@ def send_notification(self, user_id: int, text: str, buttons=None):
             raise flood from None
         raise self.retry(exc=flood, countdown=min(int(retry_after) + 1, RETRY_AFTER_MAX_COUNTDOWN))
     logger.info('send_notification: user pk=%s → sent=%s', user_id, result.ok)
+    preferences.log_delivery(
+        user_id, preferences.TELEGRAM,
+        DeliveryLog.Status.SENT if result.ok else DeliveryLog.Status.FAILED, group or '')
     if not result.ok:
         if result.reason == 'TelegramForbiddenError':
             # Пользователь заблокировал бота: привязка мертва, дальше слать некуда (5.4, 07-Q13).

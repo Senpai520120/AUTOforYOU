@@ -10,7 +10,7 @@ import LoadMore from '@/components/ui/LoadMore';
 import { getErrorMessage } from '@/lib/errors';
 import { usePaginatedList } from '@/lib/usePaginatedList';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
-import type { CatalogItem, SavedSearch } from '@/lib/types';
+import type { CatalogItem, SavedSearch, SavedSearchFrequency } from '@/lib/types';
 import { useMakes } from '@/components/local/MakeModelSelect';
 import { Search } from 'lucide-react';
 import { formatDate } from '@/lib/format';
@@ -94,11 +94,12 @@ export default function SavedSearchesPage() {
     }
   };
 
-  const toggleNotify = async (item: SavedSearch) => {
+  const changeAlerts = async (item: SavedSearch, value: string) => {
     setActionError(null);
+    const change = value === 'off' ? { notify: false } : { notify: true, frequency: value as SavedSearchFrequency };
     try {
-      await patchSavedSearch(item.id, { notify: !item.notify });
-      setItems(prev => prev.map(s => s.id === item.id ? { ...s, notify: !s.notify } : s));
+      await patchSavedSearch(item.id, change);
+      setItems(prev => prev.map(s => s.id === item.id ? { ...s, ...change } : s));
     } catch (e) {
       setActionError(getErrorMessage(e));
     }
@@ -140,17 +141,6 @@ export default function SavedSearchesPage() {
                 </div>
                 <div className="flex items-center gap-3 flex-shrink-0">
                   <button
-                    onClick={() => toggleNotify(item)}
-                    title={item.notify ? 'Вимкнути сповіщення' : 'Увімкнути сповіщення'}
-                    className={`text-xs px-2 py-1 rounded-lg border transition-colors ${
-                      item.notify
-                        ? 'border-link/40 bg-link/10 text-link hover:bg-link/10'
-                        : 'border-border text-muted-foreground hover:border-input'
-                    }`}
-                  >
-                    {item.notify ? 'Сповіщення увімк.' : 'Сповіщення вимк.'}
-                  </button>
-                  <button
                     onClick={() => setToDelete(item)}
                     className="text-xs text-muted-foreground hover:text-destructive transition-colors"
                   >
@@ -158,6 +148,18 @@ export default function SavedSearchesPage() {
                   </button>
                 </div>
               </div>
+              <label className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                Повідомляти
+                <select
+                  value={item.notify ? item.frequency : 'off'}
+                  onChange={(e) => void changeAlerts(item, e.target.value)}
+                  className="rounded-lg border border-input bg-card px-2 py-1 text-sm text-foreground"
+                >
+                  <option value="instant">Одразу</option>
+                  <option value="daily">Раз на день</option>
+                  <option value="off">Не повідомляти</option>
+                </select>
+              </label>
               <div className="mt-2">
                 <Link
                   href={`${KINDS[item.kind].path}?${new URLSearchParams(item.filters).toString()}`}

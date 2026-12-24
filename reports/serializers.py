@@ -93,7 +93,6 @@ class ReportCreateSerializer(serializers.ModelSerializer):
 USER_REPORT_REASONS = (Report.Reason.FRAUD, Report.Reason.SPAM, Report.Reason.INSULT, Report.Reason.OTHER)
 USER_NOT_FOUND = 'Користувача не знайдено.'
 CONVERSATION_NOT_FOUND = 'Діалог не знайдено.'
-DUPLICATE_USER_REPORT_TEXT = 'Ви вже подали скаргу на цього користувача.'
 COMMENT_SEPARATOR = '\n---\n'
 
 
@@ -137,31 +136,40 @@ class UserReportCreateSerializer(serializers.Serializer):
 
     def create(self, validated_data):
         pair = {'reporter': validated_data['reporter'], 'reported_user_id': validated_data['reported_user_id']}
-        conversation = validated_data['conversation']
         try:
-            with transaction.atomic():
-                existing = Report.objects.select_for_update().filter(status=Report.Status.NEW, **pair).first()
-                last_message_id = None
-                if conversation is not None:
-                    last_message_id = conversation.messages.aggregate(last=Max('pk'))['last'] or 0
-                if existing is None:
-                    return Report.objects.create(dialogue_last_message_id=last_message_id, **validated_data)
-                # One open complaint per pair; a dialog made later is added to it as evidence.
-                if conversation is not None and existing.conversation_id is None:
-                    existing.conversation = conversation
-                    existing.dialogue_last_message_id = last_message_id
-                    existing.comment = _with_later_complaint(
-                        existing.comment, validated_data['reason'], validated_data['comment'])
-                    existing.save(update_fields=['conversation', 'dialogue_last_message_id', 'comment'])
-                    return existing
-                raise serializers.ValidationError(DUPLICATE_USER_REPORT_TEXT)
+            return self._store(pair, validated_data)
         except IntegrityError:
-            # two parallel requests both found no open complaint; the unique constraint decides
-            _raise_if_duplicate(DUPLICATE_USER_REPORT_TEXT, **pair)
-            raise
+            # two parallel requests both found no open complaint; now there is one to add to
+            if not Report.objects.filter(status=Report.Status.NEW, **pair).exists():
+                raise
+            return self._store(pair, validated_data)
+
+    @staticmethod
+    def _store(pair, validated_data):
+        conversation = validated_data['conversation']
+        with transaction.atomic():
+            existing = Report.objects.select_for_update().filter(status=Report.Status.NEW, **pair).first()
+            last_message_id = None
+            if conversation is not None:
+                last_message_id = conversation.messages.aggregate(last=Max('pk'))['last'] or 0
+            if existing is None:
+                return Report.objects.create(
+                    dialogue_last_message_id=last_message_id, from_seller_page=conversation is None,
+                    **validated_data)
+            # One open complaint per pair; any later one is added to it, and the answer is always the same.
+            # "Already reported", even for a repeat from the same place, would tell by comparison that the
+            # person of a dialog is the seller of a page.
+            if conversation is not None and existing.conversation_id is None:
+                existing.conversation = conversation
+                existing.dialogue_last_message_id = last_message_id
+            existing.comment = _with_later_complaint(
+                existing.comment, validated_data['reason'], validated_data['comment'])
+            existing.save(update_fields=['conversation', 'dialogue_last_message_id', 'comment'])
+            return existing
 
     def to_representation(self, instance):
-        return {'id': instance.pk, 'reason': instance.reason, 'comment': instance.comment}
+        # What was sent and nothing of the row: an id or the merged comment would tell of an earlier complaint.
+        return {'reason': self.validated_data['reason'], 'comment': self.validated_data['comment']}
 
 
 def _with_later_complaint(comment: str, reason: str, added_comment: str) -> str:
@@ -172,15 +180,21 @@ def _with_later_complaint(comment: str, reason: str, added_comment: str) -> str:
     limit = settings.REPORT_COMMENT_MAX_LENGTH
     label = Report.Reason(reason).label
     added = (f'{label}: {added_comment}' if added_comment else label)[:limit]
+    if comment.endswith(added):
+        return comment  # the same words sent again must not push the earlier ones out
     earlier = comment[:max(limit - len(added) - len(COMMENT_SEPARATOR), 0)]
     return COMMENT_SEPARATOR.join(filter(None, (earlier, added)))
 
 
 def _has_seller_page(user_id: int) -> bool:
+    return bool(users_with_seller_page([user_id]))
+
+
+def users_with_seller_page(user_ids) -> set[int]:
     """The same accounts the public seller page shows (local_listings.views.SellerPublicView)."""
-    if not c2c_public_posting_enabled():
-        return False
-    user = get_user_model().objects.filter(pk=user_id, is_active=True, deleted_at__isnull=True)
-    return user.filter(
+    if not user_ids or not c2c_public_posting_enabled():
+        return set()
+    users = get_user_model().objects.filter(pk__in=user_ids, is_active=True, deleted_at__isnull=True)
+    return set(users.filter(
         Q(local_listings__status=LocalListing.Status.ACTIVE) | Q(reviews_received__isnull=False),
-    ).exists()
+    ).values_list('pk', flat=True))
