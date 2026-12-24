@@ -1,15 +1,19 @@
 
 from django.contrib import admin, messages
 from django.db import transaction
+from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import format_html, format_html_join
 
 from audit.models import AuditAction
 from audit.services import log_action
+from reports.services import close_open_request_reports
 from users.admin import ask_reason
 
-from . import feed, notify, workflow
+from . import feed, workflow
 from .models import (
     OpenRequest,
+    OpenRequestPhoto,
     ProContactView,
     ProPhoto,
     ProProfile,
@@ -18,6 +22,7 @@ from .models import (
     RequestOffer,
     ServiceCategory,
     ServiceRequest,
+    WorkCard,
 )
 
 MODERATE = 'services.moderate_proprofile'
@@ -35,6 +40,11 @@ class ServiceCategoryAdmin(admin.ModelAdmin):
 class _ReadOnlyInline(admin.TabularInline):
     extra = 0
     can_delete = False
+
+    # The default asks for a model permission the group «Модератори» does not have: a moderator
+    # would approve what he has not seen.
+    def has_view_permission(self, request, obj=None):
+        return request.user.has_perm(MODERATE)
 
     def has_add_permission(self, request, obj=None):
         return False
@@ -55,6 +65,22 @@ class ProPhotoInline(_ReadOnlyInline):
         return request.user.has_perm(MODERATE)
 
     can_delete = True
+
+
+class WorkCardInline(_ReadOnlyInline):
+    model = WorkCard
+    fields = ['pictures', 'text', 'price_uah']
+    readonly_fields = fields
+    can_delete = True
+
+    @admin.display(description='До / після')
+    def pictures(self, obj):
+        return format_html_join(
+            ' ', '<a href="{0}" target="_blank"><img src="{1}" alt="" height="80"></a>',
+            ((obj.before.url, obj.before_thumbnail.url), (obj.after.url, obj.after_thumbnail.url)))
+
+    def has_delete_permission(self, request, obj=None):
+        return request.user.has_perm(MODERATE)
 
 
 def _seen_key(pk) -> str:
@@ -131,7 +157,7 @@ class ProProfileAdmin(admin.ModelAdmin):
     list_filter = ['status', 'is_verified', 'kind']
     search_fields = ['display_name', 'user__email', 'phone']
     list_select_related = ['city']
-    inlines = [ProServiceInline, ProPhotoInline]
+    inlines = [ProServiceInline, ProPhotoInline, WorkCardInline]
     actions = [publish, reject, block, unblock, mark_verified, unmark_verified]
 
     def get_readonly_fields(self, request, obj=None):
@@ -249,6 +275,19 @@ class RequestOfferInline(_ReadOnlyInline):
     readonly_fields = fields
 
 
+class OpenRequestPhotoInline(_ReadOnlyInline):
+    """Private files: shown through the checked address, never by their storage path."""
+    model = OpenRequestPhoto
+    fields = ['preview', 'created_at']
+    readonly_fields = fields
+
+    @admin.display(description='Фото')
+    def preview(self, obj):
+        return format_html(
+            '<a href="{0}" target="_blank"><img src="{0}?thumb=1" alt="Фото" height="80"></a>',
+            reverse('service-open-request-photo', args=[obj.pk]))
+
+
 @admin.action(permissions=['moderate'], description='Приховати зі стрічки (з причиною)')
 def hide_open_requests(modeladmin, request, queryset):
     reason, response = ask_reason(
@@ -260,16 +299,8 @@ def hide_open_requests(modeladmin, request, queryset):
     count = 0
     for pk in list(queryset.values_list('pk', flat=True)):
         with transaction.atomic():
-            open_request = OpenRequest.objects.select_for_update().get(pk=pk)
-            if open_request.hidden_at is not None:
-                continue
-            open_request.hidden_at = timezone.now()
-            open_request.hidden_by = request.user
-            open_request.hidden_reason = reason[:500]
-            open_request.save(update_fields=['hidden_at', 'hidden_by', 'hidden_reason'])
-            log_action(request.user, AuditAction.OPEN_REQUEST_HIDE, open_request, reason=reason, request=request)
-            notify.open_request_hidden(open_request)
-        count += 1
+            count += feed.hide(pk, request.user, reason, http_request=request)
+            close_open_request_reports(pk, request.user, request=request)
     modeladmin.message_user(request, f'Приховано: {count}.', messages.SUCCESS)
     return None
 
@@ -297,7 +328,7 @@ class OpenRequestAdmin(admin.ModelAdmin):
     list_filter = ['status', NoAnswersFilter, ('hidden_at', admin.EmptyFieldListFilter), 'category']
     search_fields = ['=pk', '=author__id', 'description']
     list_select_related = ['category', 'city']
-    inlines = [RequestOfferInline]
+    inlines = [OpenRequestPhotoInline, RequestOfferInline]
     actions = [hide_open_requests, unhide_open_requests]
 
     def get_queryset(self, request):

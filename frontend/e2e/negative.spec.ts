@@ -125,30 +125,21 @@ test.describe('Калькулятор — негативні сценарії', 
     await price.fill('-5000');
     await submitExpectNoCalc(page);
     // Причина саме в min=0, а не в тому, що форма взагалі не працює.
-    expect(await price.evaluate((el: HTMLInputElement) => el.validity.rangeUnderflow)).toBe(true);
+    await expect(page.getByTestId('error-auction_price_usd')).toHaveText("Ціна аукціону не може бути від'ємною.");
   });
 
-  test('нечислова ціна не потрапляє в поле', async ({ page }) => {
+  test('нечислова ціна не відправляється', async ({ page }) => {
     const price = page.getByLabel('Ціна аукціону ($)', { exact: true });
-    await price.fill('');
-    // Саме друк з клавіатури, а не fill(): fill() на input[type=number]
-    // кидає виняток на нечисловому значенні й тест впав би з помилки
-    // Playwright, а не через поведінку сторінки.
-    await price.click();
-    await page.keyboard.type('десять тисяч');
-
-    // input[type=number] не приймає літери — поле лишається порожнім.
-    await expect(price).toHaveValue('');
-
+    await price.fill('десять тисяч');
     await submitExpectNoCalc(page);
-    expect(await price.evaluate((el: HTMLInputElement) => el.validity.valueMissing)).toBe(true);
+    await expect(page.getByTestId('error-auction_price_usd')).toHaveText('Вкажіть число цифрами, наприклад 12 500.');
   });
 
   test('обʼєм двигуна понад ліміт не проходить', async ({ page }) => {
     const engine = page.getByLabel("Об'єм двигуна (см³)", { exact: true });
     await engine.fill('99999');
     await submitExpectNoCalc(page);
-    expect(await engine.evaluate((el: HTMLInputElement) => el.validity.rangeOverflow)).toBe(true);
+    await expect(page.getByTestId('error-engine_cc')).toHaveText("Об'єм двигуна не може перевищувати 10000 см³.");
   });
 
   test('рік випуску раніше 1990 не проходить', async ({ page }) => {

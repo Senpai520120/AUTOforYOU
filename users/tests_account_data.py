@@ -26,14 +26,14 @@ from feedback.models import ContactMessage
 from leads.models import Lead
 from leads.services import create_lead
 from local_listings.models import LocalListing, LocalListingImage
-from messaging.models import ContactBlock, Message
+from messaging.models import ContactBlock, Message, MessagingPreference
 from messaging.services import get_or_create_conversation, send_message_to_conversation
 from notifications.models import EmailUnsubscribe, Notification
 from payments.models import Payment
 from pricing.models import Calculation
 from reports.models import Report
 from saved_searches.models import LotAlert, SavedSearch
-from services.models import SavedMaster
+from services.models import Booking, BookingSlot, SavedMaster
 from shipments.models import Shipment
 from site_settings.models import SiteSettings
 from telegram_bot.models import TelegramLinkToken
@@ -56,6 +56,7 @@ from .models import (
     DealerApplication,
     EmailChangeRequest,
     EmailChangeUndo,
+    ExternalIdentity,
     OidcIdentity,
     TrustedShop,
     UserSession,
@@ -255,10 +256,11 @@ CLEARED_ON_DELETION = {
     'favorites.Favorite.user', 'feedback.ContactMessage.user', 'leads.Lead.user', 'notifications.EmailUnsubscribe.user',
     'notifications.Notification.user', 'pricing.Calculation.user', 'saved_searches.SavedSearch.user',
     'saved_searches.LotAlert.user', 'messaging.ContactBlock.blocker', 'messaging.ContactBlock.blocked',
+    'messaging.MessagingPreference.user',
     'shipments.Shipment.watchers', 'telegram_bot.TelegramLinkToken.user', 'users.ConsentRecord.user',
-    'users.DealerApplication.user', 'users.OidcIdentity.user', 'users.TrustedShop.owner',
+    'users.DealerApplication.user', 'users.OidcIdentity.user', 'users.TrustedShop.owner', 'users.ExternalIdentity.user',
     'users.EmailChangeRequest.user', 'users.EmailChangeUndo.user', 'users.UserSession.user',
-    'services.SavedMaster.user',
+    'services.SavedMaster.user', 'services.Booking.client',
 }
 # Links that stay on purpose, with the reason. The account row they lead to holds no personal data any more.
 _OTHER_SIDE = 'the other side keeps its history and sees DELETED_NAME'
@@ -281,6 +283,7 @@ KEPT_ON_DELETION = {
     'services.OpenRequest.author': _OTHER_SIDE,
     'services.OpenRequest.hidden_by': _STAFF_LOG,
     'services.ProContactView.user': 'no contacts inside, cleanup_pro_contact_views removes it by age',
+    'local_listings.ListingStatusChange.actor': 'the journal of status moves points at the anonymized account',
     'local_listings.LocalListing.moderated_by': _STAFF_LOG,
     'local_listings.LocalListing.owner': 'archived without phone, text and photos; moderation reasons stay',
     'messaging.Conversation.initiator': _OTHER_SIDE,
@@ -331,9 +334,14 @@ class AnonymizeTests(AccountTestCase):
         LotAlert.objects.create(
             user=self.user, listing=make_listing(make_vehicle(), self.other), batch=uuid.uuid4())
         Favorite.objects.create(user=self.user, local_listing=make_local_listing(self.other))
-        SavedMaster.objects.create(user=self.user, profile=make_pro(self.other))
+        saved = make_pro(self.other)
+        SavedMaster.objects.create(user=self.user, profile=saved)
+        start = timezone.now() + timedelta(days=1)
+        slot = BookingSlot.objects.create(master=saved, starts_at=start, ends_at=start + timedelta(hours=1))
+        Booking.objects.create(slot=slot, client=self.user)
         ContactBlock.objects.create(blocker=self.user, blocked=self.other)
         ContactBlock.objects.create(blocker=self.other, blocked=self.user)
+        MessagingPreference.objects.create(user=self.user, direct_messages='everyone')
         Notification.objects.create(user=self.user, type='new_message', title='Привіт')
         EmailUnsubscribe.objects.create(user=self.user, kind='listing_expiring')
         TelegramLinkToken.issue(user=self.user, expires_at=timezone.now() + timedelta(hours=1))
@@ -345,6 +353,7 @@ class AnonymizeTests(AccountTestCase):
         self.shipment.watchers.add(self.user)
         ConsentRecord.objects.create(user=self.user, document='terms', method='register')
         OidcIdentity.objects.create(user=self.user, sub='keycloak-sub-1')
+        ExternalIdentity.objects.create(user=self.user, provider='google', subject='google-sub-1')
         ContactMessage.objects.create(
             user=self.user, reply_to='gone@test.com', topic='other', text='Моє звернення', consent_at=timezone.now())
         EmailChangeRequest.objects.create(

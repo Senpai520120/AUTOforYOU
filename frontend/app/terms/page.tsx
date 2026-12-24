@@ -6,7 +6,7 @@ import { getSiteSettings, supportContact } from '@/lib/site-settings';
 export const metadata: Metadata = buildMetadata({
   title: 'Умови використання',
   description:
-    'Умови використання сервісу AUTOforYOU: послуги платформи, права й обовʼязки користувачів, відповідальність.',
+    'Умови використання сервісу AUTOforYOU: послуги платформи, права й обов’язки користувачів, відповідальність.',
   path: '/terms',
 });
 

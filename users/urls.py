@@ -1,6 +1,14 @@
 from django.urls import path
 
 from .oidc_views import OidcCallbackView, OidcLogoutView, OidcStartView
+from .social_views import (
+    ConnectView,
+    DisconnectView,
+    GoogleSignupView,
+    IdentityListView,
+    SocialCallbackView,
+    SocialStartView,
+)
 from .views import (
     AuthConfigView,
     CancelDeletionView,
@@ -46,6 +54,13 @@ urlpatterns = [
     path('oidc/start/', OidcStartView.as_view(), name='auth-oidc-start'),
     path('oidc/callback/', OidcCallbackView.as_view(), name='auth-oidc-callback'),
     path('oidc/logout/', OidcLogoutView.as_view(), name='auth-oidc-logout'),
+    # 9.68: Google and Telegram; a provider switched off answers 404.
+    path('external/google/signup/', GoogleSignupView.as_view(), name='auth-google-signup'),
+    path('external/<str:provider>/start/', SocialStartView.as_view(), name='auth-external-start'),
+    path('external/<str:provider>/callback/', SocialCallbackView.as_view(), name='auth-external-callback'),
+    path('me/identities/', IdentityListView.as_view(), name='me-identities'),
+    path('me/identities/<str:provider>/connect/', ConnectView.as_view(), name='me-identity-connect'),
+    path('me/identities/<str:provider>/disconnect/', DisconnectView.as_view(), name='me-identity-disconnect'),
     path('password-reset/', PasswordResetRequestView.as_view(), name='auth-password-reset'),
     path('password-reset/confirm/', PasswordResetConfirmView.as_view(), name='auth-password-reset-confirm'),
     path('password-change/', PasswordChangeView.as_view(), name='auth-password-change'),

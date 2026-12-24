@@ -1,0 +1,16 @@
+{% extends "admin/change_list.html" %}
+
+{% block result_list %}
+{% if totals %}
+<table>
+  <caption>Разом за вибраними записами (без скасованих)</caption>
+  <thead><tr><th scope="col">Валюта</th><th scope="col">Угод</th><th scope="col">Нараховано</th><th scope="col">Сплачено</th><th scope="col">Залишок</th><th scope="col">Прострочено</th></tr></thead>
+  <tbody>
+  {% for row in totals %}
+    <tr><th scope="row">{{ row.currency }}</th><td>{{ row.deals }}</td><td>{{ row.due }}</td><td>{{ row.paid }}</td><td>{{ row.balance }}</td><td>{{ row.overdue }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{{ block.super }}
+{% endblock %}

@@ -20,6 +20,10 @@ DIALOGS_TEXT = (
     'Новий акаунт може почати не більше {limit} нових діалогів за добу. '
     'Написати новому продавцю можна буде після {when}.'
 )
+DIRECT_DIALOGS_TEXT = (
+    'За добу можна написати першим не більше ніж {limit} новим людям. '
+    'Написати ще комусь можна буде після {when}.'
+)
 SAME_TEXT_TEXT = (
     'Новий акаунт не може надсилати однаковий текст більш ніж {limit} людям за добу. '
     'Напишіть інший текст або повторіть після {when}.'
@@ -91,9 +95,25 @@ def check_new_dialog(user) -> None:
     if limit <= 0 or not is_restricted(user):
         return
     started = Conversation.objects.filter(
-        initiator=user, is_private=True, created_at__gt=timezone.now() - WINDOW,
+        initiator=user, is_private=True, direct_key__isnull=True, created_at__gt=timezone.now() - WINDOW,
     ).values_list('created_at', flat=True)
     _refuse_if_full(list(started), limit, DIALOGS_TEXT)
+
+
+def check_new_direct_dialog(user) -> None:
+    """9.71: the daily number of people a user writes to first without an ad; the caller locks `user`."""
+    from messaging.models import Conversation
+
+    limit = settings.DIRECT_DIALOGS_PER_DAY
+    lower = settings.NEW_ACCOUNT_DIRECT_DIALOGS_PER_DAY
+    if lower > 0 and is_restricted(user):
+        limit = min(limit, lower) if limit > 0 else lower
+    if limit <= 0:
+        return
+    started = Conversation.objects.filter(
+        initiator=user, direct_key__isnull=False, created_at__gt=timezone.now() - WINDOW,
+    ).values_list('created_at', flat=True)
+    _refuse_if_full(list(started), limit, DIRECT_DIALOGS_TEXT)
 
 
 # Letters by their Unicode category that show nothing on screen.

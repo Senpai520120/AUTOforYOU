@@ -4,8 +4,11 @@ from django.db.models import Q, UniqueConstraint
 
 
 def against_q(user) -> Q:
-    """Complaints in which `user` is the one complained about: themselves, their ad or their review."""
-    return Q(reported_user=user) | Q(listing__owner=user) | Q(pro_review__request__author=user)
+    """Complaints in which `user` is the one complained about: themselves, their ad, review or request."""
+    return (
+        Q(reported_user=user) | Q(listing__owner=user) | Q(pro_review__request__author=user)
+        | Q(open_request__author=user)
+    )
 
 
 def involving_q(user) -> Q:
@@ -60,6 +63,13 @@ class Report(models.Model):
         related_name='reports',
         verbose_name='Відгук про майстра',
     )
+    open_request = models.ForeignKey(
+        'services.OpenRequest',
+        on_delete=models.PROTECT,  # evidence too
+        null=True, blank=True,
+        related_name='reports',
+        verbose_name='Заявка в стрічці',
+    )
     # 9.26: the dialog a complaint about a person was made from. A moderator reads it only through the complaint.
     conversation = models.ForeignKey(
         'messaging.Conversation',
@@ -101,6 +111,12 @@ class Report(models.Model):
                 condition=Q(pro_review__isnull=False, status='new'),
                 name='unique_active_report_pro_review',
             ),
+            # A master complains about a request of the feed once, whatever the moderator decided.
+            UniqueConstraint(
+                fields=['reporter', 'open_request'],
+                condition=Q(open_request__isnull=False),
+                name='unique_report_open_request',
+            ),
         ]
 
     def __str__(self):
@@ -108,6 +124,8 @@ class Report(models.Model):
             target = f'оголошення #{self.listing_id}'
         elif self.pro_review_id:
             target = f'відгук про майстра #{self.pro_review_id}'
+        elif self.open_request_id:
+            target = f'заявку в стрічці #{self.open_request_id}'
         else:
             target = f'користувач {self.reported_user_id}'
         return f'Скарга від {self.reporter.email} на {target} [{self.status}]'
@@ -119,12 +137,16 @@ class Report(models.Model):
             ids.add(self.listing.owner_id)
         if self.pro_review_id:
             ids.add(self.pro_review.request.author_id)
+        if self.open_request_id:
+            ids.add(self.open_request.author_id)
         return ids - {None}
 
     def clean(self):
         from django.core.exceptions import ValidationError
-        targets = [t for t in (self.listing_id, self.reported_user_id, self.pro_review_id) if t]
+        targets = [
+            t for t in (self.listing_id, self.reported_user_id, self.pro_review_id, self.open_request_id) if t
+        ]
         if not targets:
-            raise ValidationError('Вкажіть оголошення, користувача або відгук.')
+            raise ValidationError('Вкажіть оголошення, користувача, відгук або заявку.')
         if len(targets) > 1:
             raise ValidationError('Вкажіть тільки одну ціль скарги.')

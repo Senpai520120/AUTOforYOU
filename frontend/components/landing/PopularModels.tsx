@@ -29,7 +29,7 @@ export default function PopularModels({ models, limit, showAll = false, title = 
       <ul className="flex flex-wrap gap-2">
         {shown.map(m => (
           <li key={m.slug}>
-            <Link href={`/prigon/${m.slug}`} data-testid="popular-model"
+            <Link href={`/prigon/${m.slug}`} prefetch={false} data-testid="popular-model"
               className="inline-flex min-h-10 items-center rounded-md border border-border bg-card px-3 text-sm text-foreground transition-colors hover:border-foreground/40">
               {m.make} {m.model}
             </Link>

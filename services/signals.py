@@ -1,8 +1,29 @@
 from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 
-from . import workflow
-from .models import ProReview
+from local_listings.signals import delete_files_after_commit
+from messaging.models import ContactBlock
+
+from . import booking, workflow
+from .models import OpenRequestPhoto, ProPhoto, ProReview, WorkCard
+
+
+# The files leave with their rows, however a row is removed: API, admin or a cascade.
+@receiver(post_delete, sender=OpenRequestPhoto)
+@receiver(post_delete, sender=ProPhoto)
+def delete_photo_files(sender, instance, **kwargs):
+    delete_files_after_commit(instance.image, instance.thumbnail)
+
+
+@receiver(post_delete, sender=WorkCard)
+def delete_work_card_files(sender, instance, **kwargs):
+    delete_files_after_commit(*instance.files())
+
+
+@receiver(post_save, sender=ContactBlock)
+def end_bookings_of_blocked_pair(sender, instance, created, **kwargs):
+    if created:
+        booking.cancel_for(instance.blocker_id, other_id=instance.blocked_id)
 
 
 @receiver(post_save, sender=ProReview)

@@ -101,7 +101,7 @@ class TestPurge(TestCase):
         self.assertFalse(AuditLog.objects.filter(pk=old.pk).exists())
         self.assertTrue(AuditLog.objects.filter(pk=new.pk).exists())
         purge = AuditLog.objects.get(action=AuditAction.AUDIT_PURGE)
-        self.assertEqual(purge.after, {'deleted': 1, 'retention_days': 30})
+        self.assertEqual(purge.after, {'deleted': 1, 'deleted_status_changes': 0, 'retention_days': 30})
 
 
 class TestNoPiiInBlockEntry(TestCase):

@@ -14,9 +14,11 @@ import { apiErrorText } from '@/lib/captcha';
 import {
   FEED_STATUS_LABELS, LIFETIME_DAYS, MAX_OFFERS, daysLabel, offerPriceLabel, type ClientOffer, type MyOpenRequest,
 } from '@/lib/services';
+import { useSiteConfig } from '@/lib/use-site-config';
 import { usePaginatedList } from '@/lib/usePaginatedList';
 import FeedRequestSummary from './FeedRequestSummary';
 import JobsDone from './JobsDone';
+import RequestPhotoEditor, { PhotoStrip } from './RequestPhotos';
 import VerifiedMark from './VerifiedMark';
 
 const FAILED = 'Не вдалося виконати дію. Спробуйте ще раз.';
@@ -55,6 +57,7 @@ function OpenRequestCard({ request, reload, onChosen }: {
   reload: () => void;
   onChosen: () => void;
 }) {
+  const photosEnabled = useSiteConfig()?.service_feed_photos_enabled === true;
   const [days, setDays] = useState<number>(LIFETIME_DAYS[0]);
   const [closing, setClosing] = useState(false);
   const [error, setError] = useState('');
@@ -79,6 +82,9 @@ function OpenRequestCard({ request, reload, onChosen }: {
         </span>
       </div>
       <FeedRequestSummary request={request} />
+      {open && photosEnabled && !request.is_hidden
+        ? <RequestPhotoEditor requestId={request.id} photos={request.photos} onChange={reload} />
+        : <PhotoStrip photos={request.photos} />}
       {request.is_hidden && (
         <p className="text-sm text-destructive">Модератор приховав заявку зі стрічки. Майстри її не бачать.</p>
       )}
@@ -192,7 +198,7 @@ function ChooseDialog({ requestId, offer, onClose, onChosen }: {
         </label>
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" required className="mt-0.5 size-4" />
-          <span>Погоджуюсь передати мій телефон цьому майстру, щоб він звʼязався зі мною</span>
+          <span>Погоджуюсь передати мій телефон цьому майстру, щоб він зв’язався зі мною</span>
         </label>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <div className="flex justify-end gap-3">

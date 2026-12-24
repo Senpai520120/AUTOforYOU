@@ -1,16 +1,25 @@
 """API of the feed of requests (9.70). Rules live in feed.py; a foreign object is always 404."""
-from django.db.models import Prefetch
+from django.db import IntegrityError, transaction
+from django.db.models import Exists, OuterRef, Prefetch
 from django.shortcuts import get_object_or_404
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import generics, permissions, serializers, status
+from rest_framework.authentication import SessionAuthentication
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
 
+from core.uploads import ImageUploadError, private_file_response
 from integrations.captcha import require_captcha
+from local_listings.submission import prepare_photo
+from messaging.throttles import MessagePhotoViewThrottle
+from reports.models import Report
+from users.authentication import CookieJWTAuthentication
 from users.permissions import IsEmailVerified
 
-from . import feed, workflow
+from . import feed, notify, workflow
 from .feed_serializers import (
     ChooseSerializer,
     ChosenSerializer,
@@ -22,8 +31,11 @@ from .feed_serializers import (
     MyOpenRequestSerializer,
     OfferCreateSerializer,
     OpenRequestCreateSerializer,
+    RequestPhotoSerializer,
+    photo_link,
 )
-from .models import OfferStatus, OpenRequest, ProProfile, RequestOffer
+from .models import OfferStatus, OpenRequest, OpenRequestPhoto, ProProfile, RequestOffer
+from .serializers import ReviewReportSerializer
 
 
 def _run(operation, *args):
@@ -55,7 +67,8 @@ class _CreateThrottleMixin:
 
 
 def _own_requests(user):
-    return feed.with_offers_count(OpenRequest.objects.filter(author=user).select_related('category', 'city'))
+    requests = OpenRequest.objects.filter(author=user).select_related('category', 'city').prefetch_related('photos')
+    return feed.with_offers_count(requests)
 
 
 def _request_data(user, pk):
@@ -133,6 +146,62 @@ class ChooseOfferView(APIView):
         return Response({'service_request': service_request.pk})
 
 
+class OpenRequestPhotoListView(APIView):
+    """The client adds photos to his own request while it is open."""
+    permission_classes = [permissions.IsAuthenticated, IsEmailVerified]
+    parser_classes = [MultiPartParser, FormParser]
+    throttle_classes = [UserRateThrottle, ScopedRateThrottle]
+    throttle_scope = 'uploads'
+
+    @extend_schema(
+        request={'multipart/form-data': {'type': 'object', 'properties': {
+            'image': {'type': 'string', 'format': 'binary'}}}},
+        responses={201: RequestPhotoSerializer},
+    )
+    def post(self, request, pk):
+        get_object_or_404(OpenRequest, pk=pk, author=request.user)
+        upload = request.FILES.get('image')
+        if upload is None:
+            raise serializers.ValidationError({'detail': 'Файл не передано (поле image).'})
+        try:
+            image, thumbnail = prepare_photo(upload)
+        except ImageUploadError as error:
+            raise serializers.ValidationError({'detail': str(error)})
+        photo = _run(feed.add_photo, pk, image, thumbnail)
+        return Response(photo_link(photo), status=status.HTTP_201_CREATED)
+
+
+# Named by hand: the two authentication classes would otherwise claim one schema component name.
+_PHOTO_AUTH = [{'jwtAuth': []}, {'cookieAuth': []}]
+
+
+class OpenRequestPhotoView(APIView):
+    """The private file of a photo; anybody who may not see the request gets 404."""
+    permission_classes = [permissions.IsAuthenticated]
+    # JWT first, so a guest gets 401; the Django session is for the thumbnails in the admin.
+    authentication_classes = [CookieJWTAuthentication, SessionAuthentication]
+    # A page of the feed loads many thumbnails: the general limit would run out.
+    throttle_classes = [MessagePhotoViewThrottle]
+
+    @extend_schema(
+        parameters=[OpenApiParameter('thumb', OpenApiTypes.BOOL)],
+        responses={(200, 'image/*'): OpenApiTypes.BINARY},
+        auth=_PHOTO_AUTH,
+    )
+    def get(self, request, pk):
+        user = request.user
+        moderator = user.is_staff and user.has_perm('services.moderate_proprofile')
+        photos = OpenRequestPhoto.objects.all() if moderator else feed.visible_photos(user)
+        photo = get_object_or_404(photos, pk=pk)
+        return private_file_response(photo.thumbnail if request.query_params.get('thumb') == '1' else photo.image)
+
+    @extend_schema(responses={204: None}, auth=_PHOTO_AUTH)
+    def delete(self, request, pk):
+        photo = get_object_or_404(OpenRequestPhoto, pk=pk, request__author=request.user)
+        _run(feed.remove_photo, photo)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 def _public_profile(user) -> ProProfile:
     """The feed is for published masters; everybody else gets 404."""
     return get_object_or_404(ProProfile.objects.public(), user=user)
@@ -154,8 +223,9 @@ class FeedView(generics.ListAPIView):
             'offers', queryset=RequestOffer.objects.filter(master=profile).exclude(status=OfferStatus.WITHDRAWN),
             to_attr='own_offers',
         )
+        reported = Exists(Report.objects.filter(reporter=profile.user_id, open_request=OuterRef('pk')))
         return feed.with_offers_count(
-            requests.select_related('category', 'city').prefetch_related(own)
+            requests.annotate(reported=reported).select_related('category', 'city').prefetch_related(own, 'photos')
         ).order_by('-created_at', '-pk')
 
 
@@ -189,6 +259,29 @@ class OfferCreateView(APIView):
         return Response(MyOfferSerializer(offer).data, status=status.HTTP_201_CREATED)
 
 
+class FeedReportView(APIView):
+    """A master's complaint about a request he may see; moderators handle it in the common report queue."""
+    permission_classes = [permissions.IsAuthenticated, IsEmailVerified]
+    throttle_classes = [UserRateThrottle, ScopedRateThrottle]
+    throttle_scope = 'reports'
+
+    @extend_schema(request=ReviewReportSerializer, responses={201: None})
+    def post(self, request, pk):
+        profile = _public_profile(request.user)
+        open_request = get_object_or_404(feed.visible_to(profile), pk=pk)
+        data = _valid(ReviewReportSerializer, request.data)
+        duplicate = serializers.ValidationError({'detail': 'Ви вже поскаржилися на цю заявку.'})
+        if Report.objects.filter(reporter=request.user, open_request=open_request).exists():
+            raise duplicate
+        try:
+            with transaction.atomic():
+                report = Report.objects.create(reporter=request.user, open_request=open_request, **data)
+        except IntegrityError:
+            raise duplicate
+        notify.request_reported(report)
+        return Response(status=status.HTTP_201_CREATED)
+
+
 class MyOfferListView(generics.ListAPIView):
     permission_classes = [permissions.IsAuthenticated]
     serializer_class = MyOfferSerializer
@@ -198,7 +291,8 @@ class MyOfferListView(generics.ListAPIView):
         return (
             RequestOffer.objects.filter(master__user=user)
             .exclude(feed.blocked_with(user.pk, 'request__author_id'))
-            .select_related('request__category', 'request__city')
+            .select_related('request__category', 'request__city', 'request__service_request')
+            .prefetch_related('request__photos')
             .order_by('-created_at', '-pk')
         )
 

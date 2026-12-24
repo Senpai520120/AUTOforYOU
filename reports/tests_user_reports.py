@@ -229,6 +229,21 @@ class ModeratorTests(Setup):
         Report.objects.filter(pk=self.report.pk).update(status=Report.Status.DISMISSED)
         self.assertEqual(self.client.get(dialogue_url(self.report)).status_code, 404)
 
+    def outcome(self):
+        notice = Notification.objects.get(user=self.buyer, type='report_reviewed')
+        return notice.text, notice.link
+
+    def test_the_reporter_is_told_that_nothing_was_found(self):
+        self.act('dismiss_report', [self.report])
+        self.assertEqual(self.outcome(), ('Порушень не знайшли. Якщо не згодні, напишіть нам.', '/contacts'))
+
+    def test_the_reporter_is_told_of_measures_without_what_they_were(self):
+        self.act('warn_reported_user', [self.report], apply='1', reason='Грубе спілкування')
+        self.assertEqual(self.outcome(), ('Ми вжили заходів. Якщо порушення триває, напишіть нам.', '/contacts'))
+        warning = Notification.objects.get(user=self.seller, type='account_warning')
+        self.assertEqual(warning.link, '/rules')
+        self.assertIn('Причина: Грубе спілкування. Перегляньте правила', warning.text)
+
     def test_rejection_closes_only_the_selected_one(self):
         self.act('dismiss_report', [self.report])
         self.assertEqual(self.statuses(), [('dismissed', 'rejected'), ('new', '')])

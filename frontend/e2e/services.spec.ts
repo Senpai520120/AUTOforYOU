@@ -135,3 +135,28 @@ test.describe('Майстри: профіль', () => {
     await expect(page.getByTestId('profile-status')).toContainText('Чернетка');
   });
 });
+
+test.describe('Майстри: роботи «до/після»', () => {
+  test.use({ storageState: storageStatePath('dealer') });
+  const PNG = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64');
+
+  test('майстер додає пару фото з описом і видаляє її', async ({ page }) => {
+    const config = await (await page.request.get('/api/v1/site-settings/')).json();
+    test.skip(!config.service_works_enabled, 'SERVICE_WORKS_ENABLED is off');
+    const text = `[E2E] Відновили бампер ${Date.now()}`;
+
+    await page.goto('/me/master');
+    await page.getByRole('button', { name: '4. Роботи' }).click();
+    const form = page.getByTestId('work-form');
+    for (const label of ['Фото «до»', 'Фото «після»']) {
+      await form.getByLabel(label).setInputFiles({ name: 'work.png', mimeType: 'image/png', buffer: PNG });
+    }
+    await form.getByLabel('Що зроблено (без телефонів і посилань)').fill(text);
+    await form.getByRole('button', { name: 'Додати роботу' }).click();
+    const card = page.getByTestId('work-card').filter({ hasText: text });
+    await expect(card).toBeVisible();
+    await card.getByRole('button', { name: 'Видалити' }).click();
+    await expect(card).toHaveCount(0);
+  });
+});

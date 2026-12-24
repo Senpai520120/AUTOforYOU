@@ -1,13 +1,16 @@
 /**
  * 9.67: going back. Catalog with filters -> ad -> message to the seller -> dialogue, and Back twice.
  */
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { test, expect, storageStatePath } from './fixtures';
 
 /** A short window, so that the card is reached only by scrolling. */
 const SHORT_VIEWPORT_HEIGHT = 400;
 /** Late images may move the restored list by a few lines; losing the place moves it by the whole offset. */
 const SCROLL_TOLERANCE_PX = 50;
+
+/** Longer than the pause between the parts of a streamed page. */
+const SETTLE_MS = 700;
 
 const CATALOG = '/ua?year_min=2018&year_max=2018&fuel_type=petrol&transmission=auto';
 
@@ -21,12 +24,23 @@ async function sellerActiveListingId(seller: APIRequestContext): Promise<number>
 
 const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
 
+/** The filters are streamed in above the cards and move them down, so the place counts once it stops changing. */
+async function settledPlace(page: Page, card: Locator): Promise<number> {
+  let place = -1;
+  await expect(async () => {
+    await card.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    const before = place;
+    place = await scrollY(page);
+    expect(place).toBe(before);
+  }).toPass({ intervals: [SETTLE_MS] });
+  return place;
+}
+
 async function backTwiceReturnsToTheSamePlace(page: Page, id: number) {
   await page.setViewportSize({ width: page.viewportSize()!.width, height: SHORT_VIEWPORT_HEIGHT });
   await page.goto(CATALOG);
   const card = page.locator(`a[data-card-link][href="/local/${id}"]`);
-  await card.evaluate(el => el.scrollIntoView({ block: 'center' }));
-  const place = await scrollY(page);
+  const place = await settledPlace(page, card);
   expect(place).toBeGreaterThan(SCROLL_TOLERANCE_PX);
 
   await card.click();

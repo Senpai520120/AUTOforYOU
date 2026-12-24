@@ -54,7 +54,10 @@ def render_template(code: str, context: dict) -> tuple[str, str]:
         return fallback[0], ''
 
 
-def notify(user_id: int, ntype: str, context: dict, link: str = '', *, telegram: bool = True) -> None:
+def notify(
+    user_id: int, ntype: str, context: dict, link: str = '', *, telegram: bool = True,
+    override: tuple[str, str] | None = None,
+) -> None:
     """Единая отправка уведомления (4.7, 06-Q5/06-Q7).
 
     In-app - в текущей транзакции; Telegram - после коммита (transaction.on_commit), иначе при откате
@@ -64,7 +67,8 @@ def notify(user_id: int, ntype: str, context: dict, link: str = '', *, telegram:
     user = get_user_model().objects.filter(pk=user_id, is_active=True, deleted_at__isnull=True).only('pk').first()
     if user is None:
         return
-    title, text = render_template(ntype, context)
+    # `override`: a (title, text) the caller fixes, so that no template of the admin can add to it.
+    title, text = override or render_template(ntype, context)
     try:
         with transaction.atomic():
             create_notification(user_id, ntype, title[:255], text, link[:500])

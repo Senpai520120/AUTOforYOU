@@ -6,6 +6,8 @@ import { ApiError } from '@/api/client';
 import CityPicker from '@/components/services/CityPicker';
 import FeedRequestSummary from '@/components/services/FeedRequestSummary';
 import OfferForm from '@/components/services/OfferForm';
+import { PhotoStrip } from '@/components/services/RequestPhotos';
+import ReportRequest from '@/components/services/ReportRequest';
 import { Button } from '@/components/shadcn/button';
 import EmptyState from '@/components/ui/EmptyState';
 import ErrorState from '@/components/ui/ErrorState';
@@ -117,9 +119,11 @@ function Feed({ settings, onSettings }: { settings: FeedSettings; onSettings: (s
               <li key={item.id} data-testid="feed-item" className={CARD_CLASS}>
                 <p className="font-medium text-foreground">{item.category_name}</p>
                 <FeedRequestSummary request={item} />
+                <PhotoStrip photos={item.photos} />
                 <p className="text-sm text-muted-foreground">Відгуків: {item.offers_count} з {MAX_OFFERS}</p>
                 {item.my_offer ? <Offer offer={item.my_offer} onChange={load} />
                   : item.offers_count < MAX_OFFERS && <OfferForm requestId={item.id} onSent={load} />}
+                <ReportRequest requestId={item.id} reported={item.reported} />
               </li>
             ))}
           </ul>
@@ -176,6 +180,7 @@ function MyOffers() {
           <li key={item.id} className={CARD_CLASS}>
             <p className="font-medium text-foreground">{item.request.category_name}</p>
             <FeedRequestSummary request={item.request} />
+            <PhotoStrip photos={item.request.photos} />
             <Offer offer={item} onChange={load} />
           </li>
         ))}

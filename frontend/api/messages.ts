@@ -1,4 +1,4 @@
-import { apiFetch, apiGet, apiPost, apiUpload } from '@/api/client';
+import { apiFetch, apiGet, apiPost, apiPut, apiUpload } from '@/api/client';
 import type {
   PaginatedResponse,
   ConversationSummary,
@@ -45,6 +45,29 @@ export function startConversation(
     listing_id: listingId,
     text,
   });
+}
+
+/** Публічна сторінка, власнику якої пишуть: профіль майстра або сторінка продавця (9.71). */
+export type DirectTarget = { master: number } | { seller: number };
+
+/** Діалог, який уже є з власником сторінки; 404 — написати неможливо. */
+export function getDirectConversation(target: DirectTarget) {
+  const query = new URLSearchParams(Object.entries(target).map(([key, id]) => [key, String(id)]));
+  return apiGet<{ conversation_id: number | null }>(`/api/v1/messages/direct/?${query}`);
+}
+
+export function startDirectConversation(target: DirectTarget, text: string) {
+  return apiPost<StartConversationResult>('/api/v1/messages/direct/', { ...target, text });
+}
+
+export type DirectAudience = 'everyone' | 'related';
+
+export function getMessagingSettings() {
+  return apiGet<{ direct_messages: DirectAudience | null }>('/api/v1/messages/settings/');
+}
+
+export function setMessagingSettings(audience: DirectAudience) {
+  return apiPut<{ direct_messages: DirectAudience }>('/api/v1/messages/settings/', { direct_messages: audience });
 }
 
 export function getUnreadCount() {

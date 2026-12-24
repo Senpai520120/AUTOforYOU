@@ -139,13 +139,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       await apiPost('/api/v1/auth/token/', { email, password, ...captcha });
     } catch (err) {
-      const body = err instanceof ApiError ? (err.data as { code?: string; captcha_required?: boolean } | null) : null;
+      const body = err instanceof ApiError
+        ? (err.data as { code?: string; detail?: string; captcha_required?: boolean } | null)
+        : null;
       if (err instanceof ApiError && err.status === 400 && body?.code === 'captcha_failed') {
         throw new LoginError('Перевірку не пройдено. Спробуйте ще раз.', true);
       }
       if (err instanceof ApiError && err.status === 401 && body?.code === 'account_blocked') {
-        // 1.13: лише за правильного пароля; причину блокування не показуємо.
-        throw new LoginError('Акаунт заблоковано. Зверніться до підтримки', !!body.captcha_required);
+        // 1.13: лише за правильного пароля; текст із строком і причиною (9.5) складає сервер.
+        throw new LoginError(body.detail || 'Акаунт заблоковано. Зверніться до підтримки', !!body.captcha_required);
       }
       if (err instanceof ApiError && err.status === 401 && body?.captcha_required) {
         throw new LoginError('Невірний email або пароль', true);

@@ -8,7 +8,7 @@ from django.utils import timezone
 from core.modules import module_enabled
 from core.tasks import ResilientTask
 
-from . import feed, notify, workflow
+from . import booking, feed, notify, workflow
 from .models import OpenRequest, ProContactView
 
 
@@ -46,3 +46,4 @@ def maintain_open_requests():
         feed.remind_without_offers()
     feed.erase_old_texts()
     workflow.erase_phone_marks()
+    booking.erase_old()

@@ -30,7 +30,7 @@ from .emails import (
     send_email_changed_notice,
     send_email_restored_notice,
 )
-from .models import EmailChangeRequest, EmailChangeUndo, OidcIdentity
+from .models import EmailChangeRequest, EmailChangeUndo, ExternalIdentity, OidcIdentity
 from .serializers import EmailChangeSerializer
 from .services import forget_email_in_admin_history, revoke_all_sessions
 from .throttles import clear_email_slot
@@ -156,6 +156,7 @@ def _give_account_back(user, record):
         identities = identities.filter(created_at__gte=record.created_at)
     undos.delete()
     identities.delete()  # a sign-in linked by somebody else would survive the new password
+    ExternalIdentity.objects.filter(user=user).delete()  # all of them: the owner can connect again
     EmailChangeRequest.objects.filter(user=user).delete()
     TelegramLinkToken.objects.filter(user=user).delete()
     unlink_telegram(user.pk)  # drops the phone verification that rests on the linked chat too

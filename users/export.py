@@ -94,19 +94,22 @@ def _imported_listings(user):
 def _conversations(user):
     from django.urls import reverse
 
+    from messaging.direct import SUBJECT, identity
     from messaging.models import Conversation
     from messaging.services import hidden_reads_since
 
     qs = (
         Conversation.objects.filter(participants=user)
         .select_related('local_listing', 'imported_listing__vehicle')
-        .prefetch_related('participants', 'messages__sender', 'messages__images')
+        .prefetch_related('participants__pro_profile', 'messages__sender__pro_profile', 'messages__images')
         .order_by('pk')
     )
     result = []
     for conv in qs:
         hidden_since = hidden_reads_since(user, conv)
-        if conv.local_listing_id:
+        if conv.direct_key:
+            subject = SUBJECT
+        elif conv.local_listing_id:
             subject = _listing_title(conv.local_listing)
         elif conv.imported_listing_id:
             subject = _vehicle_title(conv.imported_listing)
@@ -115,10 +118,10 @@ def _conversations(user):
         result.append({
             'id': conv.pk,
             'subject': subject,
-            'with': [public_display_name(p) for p in conv.participants.all() if p.pk != user.pk],
+            'with': [identity(conv, p)[0] for p in conv.participants.all() if p.pk != user.pk],
             'messages': [
                 {
-                    'from': 'я' if m.sender_id == user.pk else public_display_name(m.sender),
+                    'from': 'я' if m.sender_id == user.pk else identity(conv, m.sender)[0],
                     'text': m.text, 'created_at': m.created_at,
                     # private files: the link works for the signed-in participant
                     'photos': [reverse('msg-photo', args=[image.pk]) for image in m.images.all()],
@@ -132,12 +135,19 @@ def _conversations(user):
     return result
 
 
+def _direct_messages_choice(user):
+    from messaging.models import MessagingPreference
+
+    return MessagingPreference.objects.filter(user=user).values_list('direct_messages', flat=True).first()
+
+
 def _blocked_users(user):
+    from messaging.direct import name_for
     from messaging.models import ContactBlock
 
     # Own blocks only: who has blocked this user is the other person's data.
     qs = ContactBlock.objects.filter(blocker=user).select_related('blocked').order_by('pk')
-    return [{'user': public_display_name(b.blocked), 'created_at': b.created_at} for b in qs]
+    return [{'user': name_for(user, b.blocked), 'created_at': b.created_at} for b in qs]
 
 
 def _deals(user):
@@ -178,16 +188,22 @@ def _reviews(user):
 
 
 def _reports_filed(user):
+    from messaging.direct import identity
     from reports.models import Report
 
     return [
         {
             'id': r.pk, 'listing_id': r.listing_id, 'pro_review_id': r.pro_review_id,
+            'open_request_id': r.open_request_id,
             'conversation_id': r.conversation_id,
-            'about_user': public_display_name(r.reported_user) if r.reported_user_id else '',
+            # a complaint from a dialog names the person as the dialog did (9.71)
+            'about_user': '' if not r.reported_user_id
+            else identity(r.conversation, r.reported_user)[0] if r.conversation
+            else public_display_name(r.reported_user),
             'reason': r.reason, 'comment': r.comment, 'status': r.status, 'created_at': r.created_at,
         }
-        for r in Report.objects.filter(reporter=user).select_related('reported_user').order_by('pk')
+        for r in Report.objects.filter(reporter=user)
+        .select_related('reported_user__pro_profile', 'conversation').order_by('pk')
     ]
 
 
@@ -206,6 +222,7 @@ def build_user_export(user) -> dict:
         DealerApplication,
         EmailChangeRequest,
         EmailChangeUndo,
+        ExternalIdentity,
         TrustedShop,
         UserSession,
     )
@@ -217,6 +234,9 @@ def build_user_export(user) -> dict:
         'profile': _profile(user),
         'email_change_requests': _rows(EmailChangeRequest.objects.filter(user=user), 'new_email', 'created_at'),
         'previous_emails': _rows(EmailChangeUndo.objects.filter(user=user).order_by('pk'), 'old_email', 'created_at'),
+        'sign_in_providers': _rows(
+            ExternalIdentity.objects.filter(user=user).order_by('pk'), 'provider', 'created_at',
+        ),
         'sessions': _rows(UserSession.objects.filter(user=user).order_by('pk'), 'device', 'last_seen_at'),
         'consents': _rows(
             ConsentRecord.objects.filter(user=user).order_by('given_at', 'pk'),
@@ -270,6 +290,7 @@ def build_user_export(user) -> dict:
             EmailUnsubscribe.objects.filter(user=user).order_by('pk'), 'kind', 'created_at',
         ),
         'conversations': _conversations(user),
+        'direct_messages_choice': _direct_messages_choice(user),
         'blocked_users': _blocked_users(user),
         'deals': _deals(user),
         'reviews_written': reviews_written,

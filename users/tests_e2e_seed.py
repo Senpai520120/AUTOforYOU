@@ -81,7 +81,8 @@ class E2ESeedTests(CleanCacheTestCase):  # читает тарифы через 
         _run('e2e_seed', ENV_OK)
         self.assertEqual(first, _counts())
 
-        self.assertEqual(first['users'], 8)  # 4.3b: + lifecycle@e2e.test; 4.8: + moderator@e2e.test
+        # 4.3b: + lifecycle@e2e.test; 4.8: + moderator@e2e.test; 9.71: + six writer-*@e2e.test
+        self.assertEqual(first['users'], 14)
         self.assertEqual(first['local'], 20)  # 4.1: + Mazda promo; 4.6: + 3 LcDeal*; 4.3b: + 12 «[E2E] Lifecycle …»; was 4  # 8.6: + дилер; 10.24: + UAH-объявление
         self.assertEqual(first['listings'], 2)
         self.assertEqual(first['shipments'], 1)
@@ -162,7 +163,7 @@ class E2ESeedTests(CleanCacheTestCase):  # читает тарифы через 
             description='обычное объявление',
         )
         _run('e2e_seed', ENV_OK)
-        self.assertEqual(User.objects.count(), 9)
+        self.assertEqual(User.objects.count(), 15)  # 14 seeded and the real one
 
         out = _run('e2e_cleanup', ENV_OK)
         self.assertIn('удалено', out)

@@ -1,12 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowRight, Check, Handshake, MapPin, PenLine, Ship, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Check, Handshake, MapPin, PenLine, Ship, TriangleAlert, Wrench, type LucideIcon } from 'lucide-react';
 import { CATALOG_LABEL, HERO_LABELS } from '@/lib/labels';
 import { getC2CFlags } from '@/lib/c2c';
 import { getDemoNote } from '@/lib/site-config';
 import { getSiteSettings, supportContact } from '@/lib/site-settings';
 import { telegramBotUrl, telegramChannelUrl } from '@/lib/telegram-links';
-import { organizationLd, websiteLd } from '@/lib/jsonld';
+import { faqLd, organizationLd, websiteLd } from '@/lib/jsonld';
 import JsonLd from '@/components/seo/JsonLd';
 import { buildMetadata } from '@/lib/seo';
 import { serverGet } from '@/lib/server-api';
@@ -17,6 +17,7 @@ import PopularModels from '@/components/landing/PopularModels';
 import LeadForm from '@/components/leads/LeadForm';
 import LeadTerms from '@/components/home/LeadTerms';
 import FaqBlock from '@/components/content/FaqBlock';
+import { Button } from '@/components/shadcn/button';
 import { getCases, getHowItWorks } from '@/lib/content';
 import CasesTeaser from '@/components/home/CasesTeaser';
 import HomeHero from '@/components/home/HomeHero';
@@ -96,6 +97,31 @@ function DirectionTitle({ icon: Icon, children }: { icon: LucideIcon; children: 
 }
 
 /**
+ * Masters have two actions (search and a request to the feed), so the card cannot be one link:
+ * the title link is stretched over it and the request button sits above.
+ */
+function MastersCard({ withRequest }: { withRequest: boolean }) {
+  return (
+    <div data-testid="home-masters"
+      className={`${DIRECTION_LINK} relative has-[a[data-card-link]:focus-visible]:outline-2 has-[a[data-card-link]:focus-visible]:outline-offset-2 has-[a[data-card-link]:focus-visible]:outline-ring`}>
+      <DirectionTitle icon={Wrench}>
+        <Link href="/services" data-card-link className="after:absolute after:inset-0 focus-visible:outline-none">
+          Майстри та автопослуги
+        </Link>
+      </DirectionTitle>
+      <p className="text-sm text-muted-foreground">
+        Оберіть, що потрібно зробити з авто, порівняйте майстрів і залиште заявку.
+      </p>
+      {withRequest && (
+        <Button asChild variant="outline" className="relative z-10 mt-auto min-h-11 self-start">
+          <Link href="/services/request">Опублікувати заявку</Link>
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/**
  * The hero "moment": real totals from published model pages (each one is a stored calculator run),
  * set like an estimate sheet. Amounts come as Decimal strings and are only formatted, never re-computed.
  */
@@ -159,11 +185,18 @@ export default async function Home() {
   const showPartners = !!partnerEmail;
   // Catalog off: the card leads to our Telegram; without one there is no next step, so no card (13.8).
   const newsUrl = telegramChannelUrl(settings) || telegramBotUrl(settings);
-  const directions = 1 + (c2c.enabled || newsUrl ? 1 : 0) + (c2c.enabled && c2c.postingEnabled ? 1 : 0);
+  const localShown = c2c.enabled || !!newsUrl;
+  const mastersShown = isSectionVisible('/services', sections);
+  const directions = 1 + Number(localShown) + Number(mastersShown);
+  // «Продати авто» is a second card of the local direction, not a direction of its own.
+  const directionCards = directions + (c2c.enabled && c2c.postingEnabled ? 1 : 0);
+  const directionColumns = ['', '', 'md:grid-cols-2', 'md:grid-cols-3', 'md:grid-cols-2 xl:grid-cols-4'][directionCards];
+  const faq = howItWorks?.faq.slice(0, HOME_FAQ_LIMIT) ?? [];
 
   return (
     <div className="space-y-20">
-      <JsonLd data={[organizationLd(settings), websiteLd()]} />
+      {/* The FAQ markup describes exactly the questions shown below; null without them. */}
+      <JsonLd data={[organizationLd(settings), websiteLd(), faqLd(faq)].filter(d => d !== null)} />
       <HomeVisitTracker />
       {/* Hero: split, text left, the estimate sheet right (single column when there is nothing real to show). */}
       <section className={`grid items-center gap-10 pt-4 md:pt-10 ${estimates.length ? 'lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-16' : ''}`}>
@@ -177,12 +210,13 @@ export default async function Home() {
 
       <NumbersStrip numbers={numbers} />
 
-      {/* Два напрямки — прибирає плутанину між імпортом і локальним каталогом */}
+      {/* Напрямки — прибирає плутанину між імпортом і локальним каталогом */}
       <section aria-labelledby="directions-heading">
         <h2 id="directions-heading" className={H2}>
-          {directions > 1 ? 'Два напрямки' : 'З чого почати'}
+          {/* With masters there are more cards than directions, so the heading does not count them. */}
+          {localShown && !mastersShown ? 'Два напрямки' : 'З чого почати'}
         </h2>
-        <div className={`grid grid-cols-1 gap-4 ${directions === 3 ? 'md:grid-cols-3' : directions === 2 ? 'md:grid-cols-2' : ''}`}>
+        <div className={`grid grid-cols-1 gap-4 ${directionColumns}`}>
           <MetricClickZone metric="home_cta_directions">
           <Link href={importHref} className={DIRECTION_LINK}>
             <DirectionTitle icon={Ship}>Імпорт з аукціонів США</DirectionTitle>
@@ -218,6 +252,11 @@ export default async function Home() {
               </a>
             </MetricClickZone>
           )}
+          {mastersShown && (
+            <MetricClickZone metric="home_cta_directions">
+              <MastersCard withRequest={isSectionVisible('/services/request', sections)} />
+            </MetricClickZone>
+          )}
         </div>
       </section>
 
@@ -239,20 +278,21 @@ export default async function Home() {
       <PopularModels models={landings} limit={POPULAR_LANDINGS_LIMIT} showAll metric="home_cta_models" />
 
       {/* Що входить у розрахунок */}
-      <section aria-labelledby="cost-heading" className="grid gap-8 border-t border-border pt-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
+      <section aria-labelledby="cost-heading" data-on-dark
+        className="grid gap-8 rounded-xl bg-header px-6 py-10 text-header-foreground lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16 lg:px-10">
         <div>
-          <h2 id="cost-heading" className="mb-3 text-2xl font-medium text-foreground">
+          <h2 id="cost-heading" className="mb-3 text-2xl font-medium">
             Скільки коштує пригон і розмитнення авто з США
           </h2>
-          <p className="max-w-prose text-sm text-muted-foreground">
+          <p className="max-w-prose text-sm text-header-foreground/70">
             Калькулятор розкладає суму на статті — без прихованих рядків. Кожен розрахунок зберігає
             знімок застосованих ставок і курсу, тож до нього можна повернутися пізніше.
           </p>
         </div>
         <ul className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
           {COST_ITEMS.map(item => (
-            <li key={item} className="flex items-start gap-3 border-b border-border py-3 text-sm text-foreground">
-              <Check className="mt-0.5 size-4 shrink-0 text-link" strokeWidth={ICON_STROKE} aria-hidden="true" />
+            <li key={item} className="flex items-start gap-3 border-b border-header-foreground/15 py-3 text-sm">
+              <Check className="mt-0.5 size-4 shrink-0 text-accent" strokeWidth={ICON_STROKE} aria-hidden="true" />
               <span>{item}</span>
             </li>
           ))}
@@ -276,7 +316,7 @@ export default async function Home() {
       <TelegramBlock settings={settings} />
       <CabinetTeaser />
 
-      <FaqBlock items={howItWorks?.faq.slice(0, HOME_FAQ_LIMIT) ?? []} testId="home-faq" />
+      <FaqBlock items={faq} testId="home-faq" />
 
       {/* Для партнерів: one contact card (the dealer module is frozen). */}
       {showPartners && (

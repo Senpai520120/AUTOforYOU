@@ -16,6 +16,8 @@ from metrics.reports import unanswered_lead_queryset
 
 from . import commission, exports, funnel
 from .models import (
+    CommissionState,
+    CommissionTerms,
     Lead,
     LeadCommission,
     LeadExportLog,
@@ -337,42 +339,147 @@ class LeadExportLogAdmin(admin.ModelAdmin):
         return False
 
 
-@admin.register(LeadCommission)
-class LeadCommissionAdmin(admin.ModelAdmin):
-    """Money records (10.11): broker and admin only, every change audited, nothing is deleted."""
-    list_display = ('lead', 'deal_date', 'deal_amount', 'deal_currency', 'commission_due', 'commission_paid',
-                    'commission_currency', 'paid_date')
-    list_filter = ('commission_currency', 'deal_date')
-    list_select_related = ('lead',)
-    search_fields = ('lead__public_id',)
-    date_hierarchy = 'deal_date'
-    raw_id_fields = ('lead',)
-    actions = ['export_act']
+class CommissionStateFilter(admin.SimpleListFilter):
+    title = 'Стан'
+    parameter_name = 'state'
 
-    def _allowed(self, request):
-        user = request.user
-        return bool(user.is_active and user.is_staff and (user.is_broker or user.is_admin_role))
+    def lookups(self, request, model_admin):
+        return [*CommissionState.choices, ('overdue', 'Прострочено')]
+
+    def queryset(self, request, queryset):
+        return commission.filter_state(queryset, self.value())
+
+
+class DealMonthFilter(admin.SimpleListFilter):
+    title = 'Місяць угоди'
+    parameter_name = 'month'
+
+    def lookups(self, request, model_admin):
+        months = LeadCommission.objects.dates('deal_date', 'month', order='DESC')
+        return [(f'{day:%Y-%m}', f'{day:%m.%Y}') for day in months]
+
+    def queryset(self, request, queryset):
+        if not self.value():
+            return queryset
+        start, end = funnel.month_bounds(*funnel.parse_month(self.value()))
+        return queryset.filter(deal_date__gte=start.date(), deal_date__lt=end.date())
+
+
+class LeadCommissionForm(forms.ModelForm):
+    # updated_at of the record when the page was opened: a stale tab must not undo a payment.
+    version = forms.CharField(required=False, widget=forms.HiddenInput)
+
+    class Meta:
+        model = LeadCommission
+        fields = (
+            'lead', 'deal_date', 'deal_amount', 'deal_currency', 'commission_due', 'commission_currency',
+            'due_date', 'commission_paid', 'paid_date', 'cancelled_at', 'document_ref', 'note',
+        )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name, hint in (('commission_due', 'Порожньо - порахувати за умовами комісії на дату угоди.'),
+                           ('commission_currency', 'Порожньо - за умовами комісії.')):
+            if name in self.fields:
+                self.fields[name].required = False
+                self.fields[name].help_text = hint
+        if 'commission_paid' in self.fields:
+            self.fields['commission_paid'].help_text = (
+                'Усе отримане за угодою однією сумою. Окремі платежі не зберігаються.')
+        if 'paid_date' in self.fields:
+            self.fields['paid_date'].help_text = 'Дата останньої оплати: попередні дати лишаються тільки в журналі аудиту.'
+        if self.instance.pk:
+            self.initial['version'] = self.instance.updated_at.isoformat()
+
+    def clean(self):
+        cleaned = super().clean()
+        if 'commission_due' not in self.fields or 'commission_due' in self.errors:
+            return cleaned  # view-only page, or the typed value is already rejected
+        previous = (commission.lock_for_edit(self.instance.pk, cleaned.get('version'))
+                    if self.instance.pk else None)
+        resolved = commission.resolve_amounts(cleaned, previous)
+        if resolved:
+            self.instance.terms_snapshot = resolved.pop('terms_snapshot')
+            cleaned.update(resolved)
+        return cleaned
+
+
+class CommissionAccessMixin:
+    """Owner's money (10.11): no broker or moderator, whatever model permissions they were given."""
 
     def has_module_permission(self, request):
-        return self._allowed(request)
+        return commission.can_manage_commission(request.user)
 
     def has_view_permission(self, request, obj=None):
-        return self._allowed(request)
+        return commission.can_manage_commission(request.user)
 
     def has_add_permission(self, request):
-        return self._allowed(request)
+        return commission.can_manage_commission(request.user)
 
     def has_change_permission(self, request, obj=None):
-        return self._allowed(request)
+        return commission.can_manage_commission(request.user)
 
     def has_delete_permission(self, request, obj=None):
         return False
 
+
+@admin.register(CommissionTerms)
+class CommissionTermsAdmin(CommissionAccessMixin, admin.ModelAdmin):
+    list_display = ('mode', 'percent', 'amount', 'currency', 'payment_days', 'valid_from', 'valid_to')
+    exclude = ('is_verified',)  # the flag drives the calculator's demo banner, not used here
+
+    def save_model(self, request, obj, form, change):
+        commission.save_terms(obj, by=request.user, request=request)
+
+
+@admin.register(LeadCommission)
+class LeadCommissionAdmin(CommissionAccessMixin, admin.ModelAdmin):
+    """Money records (10.11): every change audited, nothing is deleted."""
+    form = LeadCommissionForm
+    list_display = ('lead', 'deal_date', 'deal_sum', 'commission_due', 'commission_paid', 'balance_display',
+                    'commission_currency', 'state_display', 'due_date', 'overdue_display')
+    list_filter = (DealMonthFilter, CommissionStateFilter, 'commission_currency')
+    list_select_related = ('lead',)
+    search_fields = ('lead__public_id',)
+    raw_id_fields = ('lead',)
+    actions = ['export_act']
+
     def get_readonly_fields(self, request, obj=None):
-        return ('lead',) if obj else ()
+        return ('lead', 'terms_summary') if obj else ()
 
     def save_model(self, request, obj, form, change):
         commission.save_commission(obj, by=request.user, request=request)
+
+    def changelist_view(self, request, extra_context=None):
+        response = super().changelist_view(request, extra_context)
+        context = getattr(response, 'context_data', None)  # a redirect or a CSV has none
+        if context and 'cl' in context:
+            context['totals'] = commission.totals(context['cl'].queryset)
+        return response
+
+    @admin.display(description='Сума угоди')
+    def deal_sum(self, obj):
+        return f'{obj.deal_amount} {obj.deal_currency}'
+
+    @admin.display(description='Залишок')
+    def balance_display(self, obj):
+        return obj.balance
+
+    @admin.display(description='Стан')
+    def state_display(self, obj):
+        return obj.state.label
+
+    @admin.display(description='Прострочено', boolean=True)
+    def overdue_display(self, obj):
+        return obj.is_overdue
+
+    @admin.display(description='Застосовані умови')
+    def terms_summary(self, obj):
+        snap = obj.terms_snapshot
+        if not snap:
+            return 'Сума введена вручну'
+        value = f'{snap["percent"]}%' if snap['percent'] else f'{snap["amount"]} {snap["currency"]}'
+        return f'{value} (умови з {snap["valid_from"]})'
 
     @admin.action(description='Завантажити акт звірки (CSV)', permissions=['view'])
     def export_act(self, request, queryset):

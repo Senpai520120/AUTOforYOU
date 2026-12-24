@@ -22,6 +22,10 @@
     <label for="id_reason" class="required">{{ prompt }}</label>
     {{ form.reason }}
   </div>
+  {% if form.term %}
+  <div class="form-row">{{ form.term.label_tag }} {{ form.term }}</div>
+  <div class="form-row">{{ form.until.label_tag }} {{ form.until }}</div>
+  {% endif %}
   <div class="submit-row">
     <input type="submit" class="default" value="Підтвердити">
     <a href="{% url opts|admin_urlname:'changelist' %}" class="button cancel-link">Скасувати</a>

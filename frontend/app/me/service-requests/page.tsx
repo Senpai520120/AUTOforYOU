@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { servicesApi } from '@/api/services';
+import MyBookings from '@/components/services/MyBookings';
 import MyOpenRequests from '@/components/services/MyOpenRequests';
 import OutcomeButtons from '@/components/services/OutcomeButtons';
 import RequestList from '@/components/services/RequestList';
@@ -10,10 +11,17 @@ import { Button } from '@/components/shadcn/button';
 import { useSiteConfig } from '@/lib/use-site-config';
 
 export default function ServiceRequestsPage() {
-  const feedEnabled = useSiteConfig()?.service_feed_enabled === true;
+  const config = useSiteConfig();
+  const feedEnabled = config?.service_feed_enabled === true;
+  const bookingEnabled = config?.service_booking_enabled === true;
   return (
     <RequestList title="Мої заявки майстрам" emptyTitle="Ви ще не залишали заявок" fetchPage={servicesApi.myRequests}
-      before={feedEnabled ? reload => <MyOpenRequests onChosen={reload} /> : undefined}
+      before={reload => (
+        <>
+          {bookingEnabled && <MyBookings />}
+          {feedEnabled && <MyOpenRequests onChosen={reload} />}
+        </>
+      )}
       render={(r, act) => (
         <>
           <RequestSummary request={r} />

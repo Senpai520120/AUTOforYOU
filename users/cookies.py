@@ -24,6 +24,16 @@ def _lifetime_seconds(key):
     return int(settings.SIMPLE_JWT[key].total_seconds())
 
 
+# 9.68: Google's claims waiting for the consents of a new account.
+SIGNUP_COOKIE = 'afy_signup'
+EXTERNAL_COOKIE_PATH = '/api/v1/auth/external/'
+
+
+def drop_signup_cookie(response):
+    response.delete_cookie(SIGNUP_COOKIE, path=EXTERNAL_COOKIE_PATH, samesite='Lax')
+    return response
+
+
 def set_auth_cookies(response, access, refresh=None):
     response.set_cookie(
         settings.AUTH_COOKIE_ACCESS_NAME, str(access),
@@ -40,7 +50,8 @@ def set_auth_cookies(response, access, refresh=None):
             max_age=_lifetime_seconds('REFRESH_TOKEN_LIFETIME'), path='/',
             **{**_common(), 'httponly': False},
         )
-    return response
+    # Someone is signed in: a sign-up left unfinished in this browser is over.
+    return drop_signup_cookie(response)
 
 
 def clear_auth_cookies(response):
@@ -62,7 +73,8 @@ def clear_auth_cookies(response):
         settings.AUTH_COOKIE_SSO_HINT_NAME, path='/',
         domain=common['domain'], samesite=common['samesite'],
     )
-    return response
+    # A sign-up left unfinished must not outlive the session it was started next to.
+    return drop_signup_cookie(response)
 
 
 def set_sso_hint_cookie(response):

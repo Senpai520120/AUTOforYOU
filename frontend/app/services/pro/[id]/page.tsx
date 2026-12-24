@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import { notFound } from 'next/navigation';
+import DirectMessageButton from '@/components/messaging/DirectMessageButton';
 import JsonLd from '@/components/seo/JsonLd';
+import BookingPicker from '@/components/services/BookingPicker';
 import JobsDone from '@/components/services/JobsDone';
 import MasterPhone from '@/components/services/MasterPhone';
 import RequestForm from '@/components/services/RequestForm';
@@ -10,6 +12,7 @@ import SaveMasterButton from '@/components/services/SaveMasterButton';
 import SavedMastersProvider from '@/components/services/SavedMastersProvider';
 import SavesCount from '@/components/services/SavesCount';
 import VerifiedMark from '@/components/services/VerifiedMark';
+import WorkCards from '@/components/services/WorkCards';
 import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import { breadcrumbLd, proLd } from '@/lib/jsonld';
 import { HOME_LABEL, SERVICES_LABEL } from '@/lib/labels';
@@ -73,7 +76,10 @@ export default async function ProPage({ params }: Props) {
         </SavedMastersProvider>
         {pro.address && <p className="mt-1 text-sm text-foreground">{pro.address}</p>}
         {pro.schedule && <p className="text-sm text-muted-foreground">{pro.schedule}</p>}
-        <div className="mt-3"><MasterPhone proId={pro.id} /></div>
+        <div className="mt-3 flex flex-wrap items-start gap-2">
+          {pro.accepts_messages && <DirectMessageButton target={{ master: pro.id }} name={pro.display_name} />}
+          <MasterPhone proId={pro.id} />
+        </div>
       </header>
 
       <section aria-labelledby="pro-prices">
@@ -114,6 +120,15 @@ export default async function ProPage({ params }: Props) {
           </ul>
         </section>
       )}
+
+      {pro.works.length > 0 && (
+        <section aria-labelledby="pro-before-after">
+          <h2 id="pro-before-after" className="mb-2 text-lg font-medium text-foreground">До та після</h2>
+          <WorkCards works={pro.works} />
+        </section>
+      )}
+
+      <BookingPicker proId={pro.id} />
 
       <section aria-labelledby="pro-request" className="rounded-xl border border-border bg-card p-4">
         <h2 id="pro-request" className="mb-3 text-lg font-medium text-foreground">Залишити заявку</h2>

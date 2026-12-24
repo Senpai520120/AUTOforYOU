@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import DirectMessageButton from '@/components/messaging/DirectMessageButton';
 import LocalListingCard from '@/components/local/LocalListingCard';
 import EmptyState from '@/components/ui/EmptyState';
 import ReportButton from '@/components/reports/ReportButton';
@@ -96,6 +97,11 @@ export default async function SellerPage({ params, searchParams }: { params: Par
           )}
           <ReportButton sellerId={s.id} className="ml-auto" />
         </div>
+        {s.accepts_messages && (
+          <div className="mt-3">
+            <DirectMessageButton target={{ seller: s.id }} name={s.display_name} ownerId={s.id} />
+          </div>
+        )}
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
           {since && <span>{since}</span>}
           <span>Активних оголошень: {s.active_listings_count}</span>

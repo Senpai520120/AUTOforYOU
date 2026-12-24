@@ -34,6 +34,7 @@ from core.uploads import ImageUploadError, allowed_formats, max_bytes_from_setti
 from integrations.captcha import DisabledVerifier, get_captcha_verifier, require_captcha
 from integrations.services import decode_vin
 from integrations.validators import normalize_vin
+from messaging.direct import seller_page_accepts
 from metrics.models import MetricKey
 from metrics.services import record_metric
 from pricing.listing_estimate import listing_import_estimate
@@ -322,7 +323,7 @@ class LocalListingDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     def perform_destroy(self, instance):
         # 05-S5: DELETE - мягкое удаление; сделки, отзывы, жалобы, диалоги и платежи остаются
-        soft_delete_listing(instance)
+        soft_delete_listing(instance, actor=self.request.user)
 
 
 # 9.12: statuses shown in the cabinet under «Архів»; the rest is the current list.
@@ -607,7 +608,7 @@ class LocalListingImageDetailView(APIView):
         # якщо видалили головне — зробити наступне головним
         if was_primary:
             arrange_photos(list(listing.images.all()))
-        send_back_to_moderation(listing)  # B2: удаление фото тоже меняет опубликованное
+        send_back_to_moderation(listing, actor=request.user)  # B2: удаление фото тоже меняет опубликованное
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @transaction.atomic
@@ -616,7 +617,7 @@ class LocalListingImageDetailView(APIView):
         listing, img = self._get(pk, img_id, request.user)
         if not img.is_primary:  # смена главного фото = изменение витрины (B2)
             arrange_photos([img, *(other for other in listing.images.all() if other.pk != img.pk)])
-            send_back_to_moderation(listing)
+            send_back_to_moderation(listing, actor=request.user)
         return Response(LocalListingImageSerializer(img).data)
 
 
@@ -814,6 +815,7 @@ class SellerPublicView(APIView):
             'display_name': public_display_name(user),
             'member_since': member_since(user),
             'is_verified_dealer': bool(user.is_verified_dealer),
+            'accepts_messages': seller_page_accepts(user),
             'active_listings_count': listings.count(),
             'deal_count': Deal.objects.filter(seller=user, status=Deal.Status.CONFIRMED).count(),
             'avg_rating': round(avg, 2) if avg is not None else None,
@@ -928,7 +930,7 @@ class LocalListingRenewView(APIView):
         # чужое, несуществующее и мягко удалённое неразличимы (404)
         listing = get_object_or_404(_base_queryset(), pk=pk, owner=request.user)
         try:
-            renew_listing_free(listing)
+            renew_listing_free(listing, actor=request.user)
         except ListingActionError as exc:
             return Response({'detail': exc.detail}, status=exc.status_code)
         listing = get_object_or_404(_base_queryset(), pk=pk)

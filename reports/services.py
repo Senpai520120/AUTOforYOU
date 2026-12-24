@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from audit.models import AuditAction
 from audit.services import log_action
-from local_listings.models import LocalListing, ModerationThresholds
+from local_listings.models import LocalListing, ModerationThresholds, StatusTrigger
 from local_listings.moderation_notify import (
     DEFERRED,
     notify_account_warning,
@@ -70,6 +70,16 @@ def close_user_reports(target, actor, decision: str, request=None) -> int:
         reports = list(_decidable_by(Report.objects.filter(reported_user=target, status=Report.Status.NEW), actor))
         for report in reports:
             close_report(report, actor, Report.Status.REVIEWED, request=request, decision=decision)
+    return len(reports)
+
+
+def close_open_request_reports(open_request, actor, request=None) -> int:
+    """The request has left the feed by a moderator's decision: every open complaint on it is answered."""
+    with transaction.atomic():
+        reports = list(_decidable_by(
+            Report.objects.filter(open_request=open_request, status=Report.Status.NEW), actor))
+        for report in reports:
+            close_report(report, actor, Report.Status.REVIEWED, request=request)
     return len(reports)
 
 
@@ -173,9 +183,10 @@ def autohide_reported_listing(listing_id: int) -> bool:
                 _mark_deferred(listing, None)  # the next crossing is news again
             return False
         _mark_deferred(listing, None)
-        send_back_to_moderation(listing)  # tells the moderators
+        why = f'Автоматично за скаргами: {people}.'
+        send_back_to_moderation(listing, trigger=StatusTrigger.COMPLAINTS, reason=why)  # tells the moderators
         log_action(
-            None, AuditAction.LISTING_HIDE, listing, reason=f'Автоматично за скаргами: {people}.',
+            None, AuditAction.LISTING_HIDE, listing, reason=why,
             before={'status': LocalListing.Status.ACTIVE}, after={'status': listing.status},
         )
         notify_listing_hidden(listing, AUTOHIDE_REASON)

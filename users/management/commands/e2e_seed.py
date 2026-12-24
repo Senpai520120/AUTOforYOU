@@ -84,6 +84,7 @@ class Command(BaseCommand):
             vehicles = self._listings(users['seller'])
             self._shipment(users['buyer'], vehicles['retail'])
             self._conversation(users['buyer'], users['seller'])
+            self._direct_writers(password)
             self._payments(users['buyer'], users['seller'])
             self._site_settings()
             self._leads(users['buyer'])
@@ -135,6 +136,24 @@ class Command(BaseCommand):
             result[name] = user
         assign_role(result['moderator'], User.Role.MODERATOR)  # the group is what gives the right to moderate
         return result
+
+    def _direct_writers(self, password):
+        """9.71: verified accounts that have written to nobody, one per mobile project and retry.
+
+        e2e/direct-messages.spec.ts needs the window of the first message each run, so their dialogs are removed.
+        """
+        from messaging.models import Conversation
+
+        User = get_user_model()
+        for project in ('mobile-chrome', 'mobile-safari'):
+            for retry in range(3):
+                user, created = User.objects.get_or_create(
+                    email=f'writer-{project}-{retry}{E2E_DOMAIN}', defaults={'is_email_verified': True})
+                if created:
+                    user.set_password(password)
+                    user.save()
+                self._note('users', created)
+                Conversation.objects.filter(initiator=user, direct_key__isnull=False).delete()
 
     def _sso_user(self):
         """Пользователь для сценария @sso (frontend/e2e/sso.spec.ts), только при OIDC_ENABLED.

@@ -1,0 +1,13 @@
+{% autoescape off %}
+Вітаємо!
+
+{% if connected %}До вашого акаунту AUTOforYOU підключено вхід через {{ provider }}.{% else %}Від вашого акаунту AUTOforYOU відключено вхід через {{ provider }}.{% endif %}
+
+Способи входу: {{ security_url }}
+
+Якщо це були не ви, негайно задайте новий пароль ({{ reset_url }}) і перевірте способи входу в кабінеті.
+{% if contacts %}
+Підтримка:
+{% for contact in contacts %}
+{{ contact }}{% endfor %}
+{% endif %}{% endautoescape %}

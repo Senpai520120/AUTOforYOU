@@ -1,30 +1,31 @@
 from django.conf import settings
-from django.contrib.auth import get_user_model
 from django.urls import reverse
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from core.uploads import allowed_formats, max_bytes_from_setting
 from site_settings.models import SiteSettings
-from users.display import public_display_name
 
-from .models import ContactBlock, Conversation, Message
+from .direct import SUBJECT, identity, messages_left, public_page
+from .models import ContactBlock, Conversation, DirectAudience, Message
 from .safety import WARNING_KINDS, message_warnings, parse_phrases
 from .services import PHOTO_PREVIEW, hidden_reads_since, private_counterpart_id
 
-User = get_user_model()
+
+class ParticipantSerializer(serializers.Serializer):
+    """About an ad: `id` and `display_name`. In a direct dialog the account id is never given (9.71)."""
+
+    id = serializers.IntegerField(required=False)
+    is_me = serializers.BooleanField(required=False)
+    display_name = serializers.CharField()
+    role = serializers.CharField(required=False, help_text='master, seller, dealer or user; direct dialogs only')
 
 
-class ParticipantSerializer(serializers.ModelSerializer):
-    display_name = serializers.SerializerMethodField()
-
-    class Meta:
-        model = User
-        fields = ['id', 'display_name']
-
-    @extend_schema_field(serializers.CharField())
-    def get_display_name(self, obj):
-        return public_display_name(obj)
+def _participant(conversation, person, user_id):
+    name, role = identity(conversation, person)
+    if conversation.direct_key:
+        return {'is_me': person.pk == user_id, 'display_name': name, 'role': role}
+    return {'id': person.pk, 'display_name': name}
 
 
 class MessagePhotoSerializer(serializers.Serializer):
@@ -50,6 +51,9 @@ class MessageSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
+        if self.context['conversation'].direct_key:
+            del data['sender']
+            data['is_me'] = instance.sender_id == self.context['request'].user.pk
         # A blocked sender learns nothing about what the other side does after the block.
         since = self.context.get('hidden_reads_since')
         if since and instance.sender_id == self.context['request'].user.pk and instance.read_at \
@@ -63,7 +67,7 @@ class MessageSerializer(serializers.ModelSerializer):
         return [{'id': pk, 'url': url, 'thumbnail_url': f'{url}?thumb=1'} for pk, url in urls]
 
     def get_sender_name(self, obj):
-        return public_display_name(obj.sender)
+        return identity(self.context['conversation'], obj.sender)[0]
 
     @extend_schema_field(serializers.ListField(child=serializers.ChoiceField(choices=WARNING_KINDS)))
     def get_warnings(self, obj):
@@ -75,9 +79,14 @@ class MessageSerializer(serializers.ModelSerializer):
 
 
 class ConversationSubjectMixin:
-    # Title and link of the ad a dialog is about.
+    # Title and link of what a dialog is about: an ad, or in a direct dialog the other person's public page.
+
+    def get_kind(self, obj) -> str:
+        return 'direct' if obj.direct_key else 'ad'
 
     def get_subject_title(self, obj):
+        if obj.direct_key:
+            return SUBJECT
         if obj.local_listing:
             ll = obj.local_listing
             return f'{ll.make} {ll.model} {ll.year}'
@@ -90,6 +99,10 @@ class ConversationSubjectMixin:
         return 'Діалог'
 
     def get_subject_url(self, obj):
+        if obj.direct_key:
+            user_id = self.context['request'].user.pk
+            other = next((p for p in obj.participants.all() if p.pk != user_id), None)
+            return public_page(obj, other) if other else ''
         if obj.local_listing_id:
             return f'/local/{obj.local_listing_id}'
         if obj.imported_listing_id:
@@ -98,6 +111,7 @@ class ConversationSubjectMixin:
 
 
 class ConversationListSerializer(ConversationSubjectMixin, serializers.ModelSerializer):
+    kind = serializers.SerializerMethodField()
     subject_title = serializers.SerializerMethodField()
     subject_url = serializers.SerializerMethodField()
     other_participant = serializers.SerializerMethodField()
@@ -107,7 +121,7 @@ class ConversationListSerializer(ConversationSubjectMixin, serializers.ModelSeri
     class Meta:
         model = Conversation
         fields = [
-            'id', 'subject_title', 'subject_url',
+            'id', 'kind', 'subject_title', 'subject_url',
             'other_participant', 'last_message_text',
             'last_message_at', 'unread_count',
         ]
@@ -115,11 +129,12 @@ class ConversationListSerializer(ConversationSubjectMixin, serializers.ModelSeri
     def _user(self):
         return self.context['request'].user
 
+    @extend_schema_field(ParticipantSerializer(allow_null=True))
     def get_other_participant(self, obj):
         # Из prefetch participants, без запроса на каждый диалог (06-Q6).
         user = self._user()
         other = next((p for p in obj.participants.all() if p.pk != user.pk), None)
-        return ParticipantSerializer(other).data if other else None
+        return _participant(obj, other, user.pk) if other else None
 
     @extend_schema_field(serializers.CharField())
     def get_last_message_text(self, obj):
@@ -141,7 +156,9 @@ class BlockStateSerializer(serializers.Serializer):
 class ConversationDetailSerializer(ConversationSubjectMixin, serializers.ModelSerializer):
     subject_title = serializers.SerializerMethodField()
     subject_url = serializers.SerializerMethodField()
-    participants = ParticipantSerializer(many=True, read_only=True)
+    kind = serializers.SerializerMethodField()
+    participants = serializers.SerializerMethodField()
+    messages_left = serializers.SerializerMethodField()
     messages = serializers.SerializerMethodField()
     has_earlier = serializers.SerializerMethodField()
     block = serializers.SerializerMethodField()
@@ -150,9 +167,19 @@ class ConversationDetailSerializer(ConversationSubjectMixin, serializers.ModelSe
     class Meta:
         model = Conversation
         fields = [
-            'id', 'subject_title', 'subject_url', 'participants', 'messages', 'has_earlier',
-            'created_at', 'last_message_at', 'block', 'photo_limits',
+            'id', 'kind', 'subject_title', 'subject_url', 'participants', 'messages', 'has_earlier',
+            'created_at', 'last_message_at', 'block', 'photo_limits', 'messages_left',
         ]
+
+    @extend_schema_field(ParticipantSerializer(many=True))
+    def get_participants(self, obj):
+        user_id = self.context['request'].user.pk
+        return [_participant(obj, person, user_id) for person in obj.participants.all()]
+
+    @extend_schema_field(serializers.IntegerField(allow_null=True))
+    def get_messages_left(self, obj):
+        # A number only for the first writer of a direct dialog who waits for an answer: no photos, no links.
+        return messages_left(self.context['request'].user, obj)
 
     @extend_schema_field(PhotoLimitsSerializer)
     def get_photo_limits(self, obj):
@@ -178,10 +205,13 @@ class ConversationDetailSerializer(ConversationSubjectMixin, serializers.ModelSe
     def get_messages(self, obj):
         # Порция последних MESSAGES_PAGE_SIZE сообщений (или более ранних по ?before=) - выбирает view.
         request = self.context['request']
-        context = {'request': request, 'hidden_reads_since': hidden_reads_since(request.user, obj)}
+        context = {
+            'request': request, 'conversation': obj,
+            'hidden_reads_since': hidden_reads_since(request.user, obj),
+        }
         # 9.6: ads of private sellers only; in an import dialog a prepayment to the company is part of the service.
         # Ask for the private ad: a deleted lot leaves the import dialog with both listing fields empty.
-        if obj.local_listing_id is not None:
+        if obj.local_listing_id is not None or obj.direct_key:
             site = SiteSettings.load()
             context['warning_phrases'] = (
                 parse_phrases(site.suspicious_phrases), parse_phrases(site.card_request_phrases),
@@ -217,3 +247,31 @@ class SendMessageSerializer(serializers.Serializer):
         if not data['text'] and not data['images']:
             raise serializers.ValidationError({'text': ['Напишіть повідомлення або додайте фото.']})
         return data
+
+
+class DirectTargetSerializer(serializers.Serializer):
+    """Whom to write to: a master's profile or a seller's page, never an email or a phone."""
+
+    master = serializers.IntegerField(required=False, min_value=1, max_value=2**63 - 1)
+    seller = serializers.IntegerField(required=False, min_value=1, max_value=2**63 - 1)
+
+    def validate(self, data):
+        if ('master' in data) == ('seller' in data):
+            raise serializers.ValidationError({'detail': ['Вкажіть майстра або продавця.']})
+        return data
+
+
+class StartDirectSerializer(DirectTargetSerializer):
+    text = serializers.CharField(min_length=1, max_length=2000, trim_whitespace=True)
+
+
+class DirectStateSerializer(serializers.Serializer):
+    conversation_id = serializers.IntegerField(allow_null=True)
+
+
+class MessagingSettingsSerializer(serializers.Serializer):
+    direct_messages = serializers.ChoiceField(choices=DirectAudience.choices)
+
+
+class MessagingChoiceSerializer(serializers.Serializer):
+    direct_messages = serializers.ChoiceField(choices=DirectAudience.choices, allow_null=True)

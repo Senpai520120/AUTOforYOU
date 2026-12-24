@@ -11,6 +11,8 @@ from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from .models import UserBlock
+from .services import block_until_text, lift_expired_ban
 from .sessions import SESSION_ID_CLAIM, sid_required, start_session, touch_session
 
 SESSION_CLAIM = 'sv'
@@ -43,11 +45,23 @@ def issue_refresh(user, request):
 BLOCKED_ACCOUNT_MESSAGE = 'Акаунт заблоковано. Зверніться до підтримки'
 
 
+def blocked_message(user) -> str:
+    """The term and the reason (9.5), only for blocks made since the reason is meant to be read by the person."""
+    block = UserBlock.objects.filter(user=user, unblocked_at__isnull=True, reason_shown=True).first()
+    if block is None:
+        return BLOCKED_ACCOUNT_MESSAGE
+    return (f'Акаунт заблоковано {block_until_text(block.expires_at)}. Причина: {block.reason}. '
+            'Зверніться до підтримки')
+
+
 class TokenObtainPairSerializer(jwt_serializers.TokenObtainPairSerializer):
     def get_token(self, user):
         return issue_refresh(user, self.context['request'])
 
     def validate(self, attrs):
+        User = get_user_model()
+        by_email = User.objects.filter(email__iexact=attrs.get(self.username_field, ''))
+        lift_expired_ban(by_email.first())  # before the password check: an inactive account is refused by it
         try:
             return super().validate(attrs)
         except AuthenticationFailed:
@@ -56,11 +70,10 @@ class TokenObtainPairSerializer(jwt_serializers.TokenObtainPairSerializer):
             # Ровно один дополнительный хеш в КАЖДОЙ ветке отказа: по времени ответа заблокированный
             # не отличается от обычного или несуществующего email (ревью 1.13).
             password = attrs.get('password', '')
-            User = get_user_model()
-            user = User.objects.filter(email__iexact=attrs.get(self.username_field, '')).first()
+            user = by_email.first()
             if user is not None and user.is_banned:
                 if user.check_password(password):
-                    raise AuthenticationFailed(BLOCKED_ACCOUNT_MESSAGE, code='account_blocked')
+                    raise AuthenticationFailed(blocked_message(user), code='account_blocked')
             else:
                 User().set_password(password)  # фиктивный хеш той же стоимости
             raise

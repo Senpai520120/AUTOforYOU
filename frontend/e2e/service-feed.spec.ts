@@ -7,6 +7,8 @@ import { test, expect, storageStatePath } from './fixtures';
 const MASTER = '[E2E] Майстер';
 const CATEGORY = 'avtoelektryk';
 const CLIENT_PHONE = '+380671112233';
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64');
 
 test.beforeEach(async ({ request }) => {
   const config = await (await request.get('/api/v1/site-settings/')).json();
@@ -34,11 +36,17 @@ test('клієнт публікує заявку, майстер називає 
   await form.getByRole('button', { name: 'Опублікувати заявку' }).click();
   const mine = page.getByTestId('open-request').filter({ hasText: description });
   await expect(mine).toContainText('Відгуків: 0 з 5');
+  await mine.getByLabel('Додати фото (до 5)').setInputFiles({ name: 'problem.png', mimeType: 'image/png', buffer: PNG });
+  await expect(mine.getByRole('img', { name: 'Фото 1' })).toBeVisible();
 
   const desk = await master.newPage();
   await desk.goto('/me/master-requests/feed');
   const item = desk.getByTestId('feed-item').filter({ hasText: description });
   await expect(item).not.toContainText(CLIENT_PHONE);
+  await expect(item.getByRole('img', { name: 'Фото 1' })).toBeVisible();
+  await item.getByRole('button', { name: 'Поскаржитися на заявку' }).click();
+  await item.getByRole('button', { name: 'Надіслати скаргу' }).click();
+  await expect(item.getByRole('status')).toHaveText('Скаргу надіслано.');
   await item.getByRole('button', { name: 'Відгукнутися' }).click();
   await item.getByLabel('Ваша ціна, грн').fill('900');
   await item.getByLabel('Коментар клієнту').fill('Подивлюсь сьогодні');
@@ -66,7 +74,8 @@ test('клієнт публікує заявку, майстер називає 
   await direct.getByRole('button', { name: 'Роботу виконано' }).click();
   await expect(direct.getByTestId('request-outcome')).toContainText('Роботу виконано');
 
-  await page.goto(`/services/${CATEGORY}`);
+  // The catalog is cached for a minute; a price limit no other test uses gives a page of its own.
+  await page.goto(`/services/${CATEGORY}?max_price=987654`);
   await expect(page.getByTestId('pro-card').filter({ hasText: MASTER }).getByTestId('jobs-done'))
     .toContainText('Виконано робіт:');
 

@@ -157,6 +157,16 @@
   }
 }
 
+/* 10.33: every field marks a wrong value, not only the shared Input. Unlayered: it must beat `border-input`. */
+input:user-invalid,
+select:user-invalid,
+textarea:user-invalid,
+input[aria-invalid="true"],
+select[aria-invalid="true"],
+textarea[aria-invalid="true"] {
+  border-color: var(--destructive);
+}
+
 /* Windows High Contrast: системні кольори замість токенів, обводка не зникає. */
 @media (forced-colors: active) {
   a:focus-visible,

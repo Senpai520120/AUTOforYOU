@@ -88,6 +88,7 @@ def expire_listings():
     from notifications.services import notify
 
     from .models import LocalListing
+    from .status import Trigger, change_status_bulk
 
     now = timezone.now()
     qs = LocalListing.objects.filter(
@@ -99,12 +100,12 @@ def expire_listings():
         # Условный UPDATE вместо save(): если владелец продлил объявление между выборкой и записью,
         # expires_at уже в будущем, строка не совпадёт и статус не затрётся (гонка с продлением).
         # update() не шлёт сигналы: пост в канале снимается явно ниже (5.3b).
-        updated = LocalListing.objects.filter(
+        still_due = LocalListing.objects.filter(
             pk=listing.pk,
             status=LocalListing.Status.ACTIVE,
             expires_at__lte=now,
-        ).update(status=LocalListing.Status.EXPIRED)
-        if updated != 1:
+        )
+        if not change_status_bulk(still_due, LocalListing.Status.EXPIRED, Trigger.EXPIRE):
             continue
         try:  # 5.3b: update() sends no signals; the channel post of an expired ad is removed
             from telegram_bot.channel import on_local_listing_status_change

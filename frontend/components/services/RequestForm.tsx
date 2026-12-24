@@ -106,7 +106,7 @@ export default function RequestForm({ proId, offers }: { proId: number; offers: 
       </div>
       <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" name="agreed_to_share" required className="mt-0.5 size-4" />
-        <span>Погоджуюсь передати мій телефон цьому майстру, щоб він звʼязався зі мною</span>
+        <span>Погоджуюсь передати мій телефон цьому майстру, щоб він зв’язався зі мною</span>
       </label>
       <Captcha config={config?.captcha ?? null} onToken={captcha.setToken} resetKey={captcha.resetKey}
         onHoneypot={captcha.setWebsite} />

@@ -236,11 +236,11 @@ class FeedListTests(FeedTestCase):
         for _ in range(2):
             make_offer(make_open_request(make_user()), self.master)
         client = auth_client(self.master.user)
-        with self.assertNumQueries(5):
+        with self.assertNumQueries(6):
             client.get(f'{API}feed/')
         for _ in range(5):
             make_offer(make_open_request(make_user()), self.master)
-        with self.assertNumQueries(5):
+        with self.assertNumQueries(6):
             response = client.get(f'{API}feed/')
         self.assertEqual(response.data['count'], 7)
 

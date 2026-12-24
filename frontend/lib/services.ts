@@ -43,6 +43,26 @@ export interface ProPhoto {
   caption: string;
 }
 
+export interface WorkCard {
+  id: number;
+  before: string;
+  before_thumbnail: string;
+  after: string;
+  after_thumbnail: string;
+  text: string;
+  price_uah: string | null;
+  position: number;
+}
+
+export interface NewWorkCard {
+  before: File;
+  after: File;
+  text: string;
+  price_uah: string;
+}
+
+export const MAX_WORK_CARDS = 10;
+
 export interface ProCardData {
   id: number;
   display_name: string;
@@ -61,6 +81,8 @@ export interface ProCardData {
   /** Jobs confirmed by clients. */
   jobs_done_count: number;
   last_job_done_on: string | null;
+  /** Чи показувати «Написати»: прапорець увімкнено і майстер приймає особисті повідомлення. */
+  accepts_messages: boolean;
 }
 
 export interface ProDetail extends ProCardData {
@@ -68,6 +90,8 @@ export interface ProDetail extends ProCardData {
   address: string;
   schedule: string;
   photos: ProPhoto[];
+  /** Empty while the module is off. */
+  works: WorkCard[];
 }
 
 export interface SaveState {
@@ -104,6 +128,7 @@ export interface MyProfile {
   works_on_site: boolean;
   services: ProOffer[];
   photos: ProPhoto[];
+  works: WorkCard[];
   missing: ProfileField[];
   status: ProStatus;
   moderation_comment: string;
@@ -209,10 +234,49 @@ export function carLabel(r: Pick<ServiceRequestBase, 'car_make' | 'car_model' | 
   return [r.car_make, r.car_model, r.car_year].filter(Boolean).join(' ');
 }
 
+// Booking calendar (task 9.74). Times are sent and shown as Kyiv time.
+
+export type BookingStatus = 'proposed' | 'confirmed' | 'declined' | 'cancelled';
+
+export interface BookingSlot {
+  id: number;
+  starts_at: string;
+  ends_at: string;
+}
+
+export interface MasterSlot extends BookingSlot {
+  booking: { id: number; status: BookingStatus; client_name: string } | null;
+}
+
+export interface MyBooking extends BookingSlot {
+  status: BookingStatus;
+  master: number;
+  master_name: string;
+}
+
+export const BOOKING_STATUS_LABELS: Record<BookingStatus, string> = {
+  proposed: 'Чекає на підтвердження',
+  confirmed: 'Підтверджено',
+  declined: 'Відхилено майстром',
+  cancelled: 'Скасовано клієнтом',
+};
+
+export const SLOT_DURATIONS = [[30, '30 хв'], [60, '1 година'], [120, '2 години'], [240, '4 години']] as const;
+
 // Feed of requests to all masters (task 9.70).
+
+export interface RequestPhoto {
+  id: number;
+  url: string;
+  thumbnail_url: string;
+}
+
+export const MAX_REQUEST_PHOTOS = 5;
 
 interface FeedRequestBase {
   id: number;
+  /** Empty when the module is off or the viewer may no longer see them. */
+  photos: RequestPhoto[];
   category_name: string;
   category_slug: string;
   city: number;
@@ -265,6 +329,8 @@ export interface OwnOffer extends NewOffer {
 export interface FeedItem extends FeedRequestBase {
   offers_count: number;
   my_offer: OwnOffer | null;
+  /** This master has complained about the request already. */
+  reported: boolean;
 }
 
 export interface MyOffer extends OwnOffer {

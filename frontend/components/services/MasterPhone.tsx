@@ -9,7 +9,7 @@ import { ICON_STROKE } from '@/lib/utils';
 
 /** The phone is not in the page: it is requested on click, and only by a signed-in visitor. */
 export default function MasterPhone({ proId }: { proId: number }) {
-  const signedIn = useSignedInAction();
+  const signedIn = useSignedInAction({ returnHere: true });
   const [phone, setPhone] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);

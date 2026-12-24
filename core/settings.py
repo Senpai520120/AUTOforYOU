@@ -297,6 +297,15 @@ SHIPMENTS_ENABLED = os.environ.get('SHIPMENTS_ENABLED', 'false').strip().lower()
 SERVICES_ENABLED = os.environ.get('SERVICES_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
 # 9.70: feed of clients' requests to masters; works only together with SERVICES_ENABLED.
 SERVICE_FEED_ENABLED = os.environ.get('SERVICE_FEED_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
+# 9.74: photos a client adds to a request of the feed; works only together with SERVICE_FEED_ENABLED.
+SERVICE_FEED_PHOTOS_ENABLED = os.environ.get('SERVICE_FEED_PHOTOS_ENABLED', 'false').strip().lower() in (
+    'true', '1', 'yes')
+# 9.74: before/after cards on a master's page; works only together with SERVICES_ENABLED.
+SERVICE_WORKS_ENABLED = os.environ.get('SERVICE_WORKS_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
+# 9.74: a simple booking calendar of a master; works only together with SERVICES_ENABLED.
+SERVICE_BOOKING_ENABLED = os.environ.get('SERVICE_BOOKING_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
+# 9.71: dialogs without an ad, from a master's or a seller's public page; needs the C2C section open.
+DIRECT_MESSAGES_ENABLED = os.environ.get('DIRECT_MESSAGES_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
 # 4.12: block «buy ready or import a similar one» on a private ad. Enable once the analog prices are filled in.
 BUY_VS_IMPORT_ENABLED = os.environ.get('BUY_VS_IMPORT_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
 # Задача 3.2a: платные VIN-отчёты и реестры (carVertical, Opendatabot) заморожены; NHTSA-декодер флагом не закрыт.
@@ -363,6 +372,24 @@ if OIDC_ENABLED:
     if _oidc_missing:
         raise ImproperlyConfigured(f'OIDC_ENABLED=true, но не заданы: {", ".join(_oidc_missing)}')
 
+# ─── Sign-in through Google and Telegram (9.68) ──────────────────────────────
+# Off by default: the routes answer 404 and the site shows no button.
+# The redirect address is SITE_URL + /api/v1/auth/external/<google|telegram>/callback/.
+GOOGLE_LOGIN_ENABLED = os.environ.get('GOOGLE_LOGIN_ENABLED', 'false').strip().lower() in _TRUE
+GOOGLE_CLIENT_ID = os.environ.get('GOOGLE_CLIENT_ID', '')
+GOOGLE_CLIENT_SECRET = os.environ.get('GOOGLE_CLIENT_SECRET', '')
+TELEGRAM_LOGIN_ENABLED = os.environ.get('TELEGRAM_LOGIN_ENABLED', 'false').strip().lower() in _TRUE
+# Client ID and Secret from @BotFather (bot -> Login Widget); not the bot token.
+TELEGRAM_LOGIN_CLIENT_ID = os.environ.get('TELEGRAM_LOGIN_CLIENT_ID', '')
+TELEGRAM_LOGIN_CLIENT_SECRET = os.environ.get('TELEGRAM_LOGIN_CLIENT_SECRET', '')
+for _flag_name, _required in (
+    ('GOOGLE_LOGIN_ENABLED', ('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET')),
+    ('TELEGRAM_LOGIN_ENABLED', ('TELEGRAM_LOGIN_CLIENT_ID', 'TELEGRAM_LOGIN_CLIENT_SECRET')),
+):
+    _missing = [name for name in _required if not globals()[name]]
+    if globals()[_flag_name] and _missing:
+        raise ImproperlyConfigured(f'{_flag_name}=true, но не заданы: {", ".join(_missing)}')
+
 # ─── DRF ──────────────────────────────────────────────────────────────────────
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
@@ -400,6 +427,8 @@ REST_FRAMEWORK = {
         'service_request': os.environ.get('THROTTLE_SERVICE_REQUEST_RATE', '5/hour'),
         # 9.70: answers of a master to requests of the feed, per account.
         'service_offer': os.environ.get('THROTTLE_SERVICE_OFFER_RATE', '30/hour'),
+        # 9.74: times a client proposes to masters, per account.
+        'service_booking': os.environ.get('THROTTLE_SERVICE_BOOKING_RATE', '20/hour'),
         # 4.5a (05-S6): суточный лимит показов телефона на аккаунт вдобавок к почасовому.
         'contact_daily': os.environ.get('THROTTLE_CONTACT_DAILY_RATE', '60/day'),
         # 4.5a (F3.2, Н-33): показов телефона гостю в сутки; ключ - HMAC IP (local_listings/throttles.py).
@@ -627,6 +656,11 @@ NEW_ACCOUNT_DAYS = max(0, int(os.environ.get('NEW_ACCOUNT_DAYS', '7') or 7))
 NEW_ACCOUNT_DIALOGS_PER_DAY = max(0, int(os.environ.get('NEW_ACCOUNT_DIALOGS_PER_DAY', '15') or 15))
 NEW_ACCOUNT_SAME_TEXT_RECIPIENTS = max(0, int(os.environ.get('NEW_ACCOUNT_SAME_TEXT_RECIPIENTS', '10') or 10))
 NEW_ACCOUNT_ADS_PER_DAY = max(0, int(os.environ.get('NEW_ACCOUNT_ADS_PER_DAY', '3') or 3))
+# 9.71: direct dialogs a user starts per rolling 24 hours (lower for a new account) and the messages the first
+# writer may send before an answer. 0 switches a limit off.
+DIRECT_DIALOGS_PER_DAY = max(0, int(os.environ.get('DIRECT_DIALOGS_PER_DAY', '20') or 20))
+NEW_ACCOUNT_DIRECT_DIALOGS_PER_DAY = max(0, int(os.environ.get('NEW_ACCOUNT_DIRECT_DIALOGS_PER_DAY', '5') or 5))
+DIRECT_UNANSWERED_MESSAGES = max(0, int(os.environ.get('DIRECT_UNANSWERED_MESSAGES', '3') or 3))
 if E2E_RELAX_THROTTLES:  # 9.26: the whole Playwright run writes and posts from a few accounts made minutes ago
     NEW_ACCOUNT_DAYS = 0
 
@@ -644,6 +678,10 @@ SERVICE_FEED_RETENTION_DAYS = int(os.environ.get('SERVICE_FEED_RETENTION_DAYS', 
 SERVICE_FEED_MASTER_DAILY_NOTICES = int(os.environ.get('SERVICE_FEED_MASTER_DAILY_NOTICES', '5'))
 # Published requests per account a day, closed ones included; 0 switches the limit off.
 SERVICE_FEED_REQUESTS_PER_DAY = max(0, int(os.environ.get('SERVICE_FEED_REQUESTS_PER_DAY', '5')))
+# 9.74: past slots of the booking calendar and their bookings are deleted after this many days.
+SERVICE_BOOKING_RETENTION_DAYS = int(os.environ.get('SERVICE_BOOKING_RETENTION_DAYS', '90'))
+# 9.74: proposals of one client to one master in 24 hours.
+SERVICE_BOOKING_DAILY_LIMIT = int(os.environ.get('SERVICE_BOOKING_DAILY_LIMIT', '5'))
 # 4.5b: не чаще одной Telegram-сводки модераторам за N минут (0 - каждое событие отдельно).
 MODERATION_DIGEST_MINUTES = int(os.environ.get('MODERATION_DIGEST_MINUTES', '15'))
 
@@ -923,6 +961,12 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'users.tasks.flush_expired_tokens',
         'schedule': _crontab(hour=3, minute=30),
     },
+    # Temporary blocks whose term is over (9.5)
+    'lift-expired-bans-hourly': {
+        'task': 'users.tasks.lift_expired_bans',
+        'schedule': _crontab(minute=5),
+        'options': {'expire_seconds': 3000},
+    },
     # Обезличивание аккаунтов после периода отмены (1.8, Q3)
     'anonymize-due-accounts-daily': {
         'task': 'users.tasks.anonymize_due_accounts',
@@ -1103,6 +1147,11 @@ if _TESTING:
     VIN_REPORTS_ENABLED = True
     SERVICES_ENABLED = True
     SERVICE_FEED_ENABLED = True
+    SERVICE_FEED_PHOTOS_ENABLED = True
+    SERVICE_WORKS_ENABLED = True
+    SERVICE_BOOKING_ENABLED = True
+    DIRECT_MESSAGES_ENABLED = True
+    DIRECT_DIALOGS_PER_DAY, NEW_ACCOUNT_DIRECT_DIALOGS_PER_DAY, DIRECT_UNANSWERED_MESSAGES = 20, 5, 3
     NEW_ACCOUNT_DAYS, NEW_ACCOUNT_DIALOGS_PER_DAY = 7, 15
     NEW_ACCOUNT_SAME_TEXT_RECIPIENTS, NEW_ACCOUNT_ADS_PER_DAY = 10, 3
     BUY_VS_IMPORT_ENABLED = True
@@ -1135,6 +1184,9 @@ if _TESTING:
     EXCHANGE_RATE_MAX_AGE_DAYS = 3
     INTEGRATIONS_HTTP_TIMEOUT = 10
     LIQPAY_PUBLIC_KEY = ''
+    GOOGLE_LOGIN_ENABLED = TELEGRAM_LOGIN_ENABLED = False
+    GOOGLE_CLIENT_ID = GOOGLE_CLIENT_SECRET = ''
+    TELEGRAM_LOGIN_CLIENT_ID = TELEGRAM_LOGIN_CLIENT_SECRET = ''
     LIQPAY_PRIVATE_KEY = ''
     LIQPAY_SANDBOX = False  # 1.15: тесты не зависят от .env; sandbox-сценарии - override_settings
     PAYMENTS_LEGACY_CHECKOUT_ENABLED = False

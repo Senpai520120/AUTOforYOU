@@ -116,7 +116,7 @@ export default function MyLocalListingsPage() {
     setCounts(data.counts);
     return data;
   }, [section]);
-  const list = usePaginatedList<LocalListing>(fetchPage);
+  const list = usePaginatedList<LocalListing>(fetchPage, user ? `my-listings:${user.id}:${section}` : undefined);
   const { items: listings, setItems: setListings, busy: fetching, error: loadError, load } = list;
   // 8.4: мінімум фото з /local/config/ — для плашки «додайте фото»; помилка конфігу плашку просто ховає.
   const [minPhotos, setMinPhotos] = useState(0);

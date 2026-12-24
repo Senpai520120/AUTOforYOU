@@ -150,8 +150,7 @@ def confirm_deal(deal: Deal, buyer) -> Deal:
     locked.confirmed_at = timezone.now()
     locked.save(update_fields=['status', 'confirmed_at'])
 
-    mark_sold(listing, SoldChannel.ON_SITE)
-    listing.save(update_fields=['status', 'sold_at', 'sold_channel'])
+    mark_sold(listing, SoldChannel.ON_SITE, actor=buyer)
     cancel_open_deals(listing, CancelReason.SOLD_TO_OTHER, exclude_deal_id=locked.pk)
 
     _notify(locked.seller_id, 'deal_confirmed', {'listing': _listing_label(listing)})

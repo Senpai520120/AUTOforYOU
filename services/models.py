@@ -7,9 +7,11 @@ from django.db.models import Count, OuterRef, Q, Subquery
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
-from core.uploads import SanitizedImageField, UuidUploadTo
+from core.uploads import SanitizedImageField, UuidUploadTo, private_media_storage
 
 MAX_PHOTOS = 12
+MAX_REQUEST_PHOTOS = 5
+MAX_WORK_CARDS = 10
 
 
 class ProKind(models.TextChoices):
@@ -78,6 +80,19 @@ class OfferPriceType(models.TextChoices):
 
 LIFETIME_DAYS = (1, 2, 3)
 MAX_ACTIVE_OFFERS = 5
+
+
+class BookingStatus(models.TextChoices):
+    PROPOSED = 'proposed', 'Чекає на підтвердження'
+    CONFIRMED = 'confirmed', 'Підтверджено'
+    DECLINED = 'declined', 'Відхилено майстром'
+    CANCELLED = 'cancelled', 'Скасовано клієнтом'
+
+
+# Statuses that occupy the slot.
+# A request to the chosen master that is alive or done: only then the client and the master stay connected.
+ALIVE_CHOSEN_STATUSES = (RequestStatus.NEW, RequestStatus.ACCEPTED, RequestStatus.DONE)
+LIVE_BOOKING_STATUSES = (BookingStatus.PROPOSED, BookingStatus.CONFIRMED)
 
 
 class ServiceCategory(models.Model):
@@ -226,6 +241,81 @@ class ProPhoto(models.Model):
 
     def __str__(self):
         return f'Фото #{self.pk}'
+
+
+class WorkCard(models.Model):
+    """One job of a master shown as «до/після»; moderated together with the profile."""
+    profile = models.ForeignKey(ProProfile, on_delete=models.CASCADE, related_name='works')
+    before = SanitizedImageField('Фото «до»', upload_to=UuidUploadTo('services/works'))
+    before_thumbnail = SanitizedImageField('Мініатюра «до»', upload_to=UuidUploadTo('services/works/thumbs'))
+    after = SanitizedImageField('Фото «після»', upload_to=UuidUploadTo('services/works'))
+    after_thumbnail = SanitizedImageField('Мініатюра «після»', upload_to=UuidUploadTo('services/works/thumbs'))
+    text = models.CharField('Опис роботи', max_length=500)
+    price_uah = models.DecimalField('Ціна, грн', max_digits=10, decimal_places=2, null=True, blank=True)
+    position = models.PositiveSmallIntegerField('Порядок', default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Робота «до/після»'
+        verbose_name_plural = 'Роботи «до/після»'
+        ordering = ['position', 'pk']
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(price_uah__isnull=True) | Q(price_uah__gt=0), name='work_card_price_positive',
+            ),
+        ]
+
+    def __str__(self):
+        return f'Робота #{self.pk}'
+
+    def files(self) -> list:
+        return [self.before, self.before_thumbnail, self.after, self.after_thumbnail]
+
+
+class BookingSlot(models.Model):
+    """Time a master has marked as free. Slots of one master do not overlap (booking.create_slot)."""
+    master = models.ForeignKey(ProProfile, on_delete=models.CASCADE, related_name='slots', verbose_name='Майстер')
+    starts_at = models.DateTimeField('Початок')
+    ends_at = models.DateTimeField('Кінець')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Вільний час майстра'
+        verbose_name_plural = 'Вільний час майстрів'
+        ordering = ['starts_at', 'pk']
+        constraints = [
+            models.UniqueConstraint(fields=['master', 'starts_at'], name='uniq_slot_start_per_master'),
+            models.CheckConstraint(condition=Q(ends_at__gt=models.F('starts_at')), name='slot_ends_after_start'),
+        ]
+        indexes = [models.Index(fields=['ends_at'], name='slot_ends_idx')]
+
+    def __str__(self):
+        return f'Слот #{self.pk}'
+
+
+class Booking(models.Model):
+    """A client's proposal to come at the time of a slot; the master decides."""
+    slot = models.ForeignKey(BookingSlot, on_delete=models.CASCADE, related_name='bookings', verbose_name='Час')
+    client = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='service_bookings', verbose_name='Клієнт',
+    )
+    status = models.CharField('Статус', max_length=10, choices=BookingStatus.choices, default=BookingStatus.PROPOSED)
+    created_at = models.DateTimeField('Створено', auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Запис до майстра'
+        verbose_name_plural = 'Записи до майстрів'
+        ordering = ['-created_at', '-pk']
+        constraints = [
+            # No double booking, whatever the code above does.
+            models.UniqueConstraint(
+                fields=['slot'], condition=Q(status__in=['proposed', 'confirmed']), name='uniq_live_booking_per_slot',
+            ),
+        ]
+
+    def __str__(self):
+        return f'Запис #{self.pk}'
 
 
 class ProContactView(models.Model):
@@ -393,6 +483,26 @@ class OpenRequest(models.Model):
 
     def __str__(self):
         return f'Заявка в стрічці #{self.pk}'
+
+
+class OpenRequestPhoto(models.Model):
+    """The client's photo of the problem. Private: a plate, a yard or a document may be in the frame."""
+    request = models.ForeignKey(OpenRequest, on_delete=models.CASCADE, related_name='photos', verbose_name='Заявка')
+    image = SanitizedImageField(
+        'Фото', upload_to=UuidUploadTo('request_photos'), storage=private_media_storage,
+    )
+    thumbnail = SanitizedImageField(
+        'Мініатюра', upload_to=UuidUploadTo('request_photos/thumbs'), storage=private_media_storage,
+    )
+    created_at = models.DateTimeField('Додано', auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Фото заявки в стрічці'
+        verbose_name_plural = 'Фото заявок у стрічці'
+        ordering = ['pk']
+
+    def __str__(self):
+        return f'Фото заявки #{self.pk}'
 
 
 class RequestOffer(models.Model):

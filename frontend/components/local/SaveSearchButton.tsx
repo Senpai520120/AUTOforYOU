@@ -17,7 +17,7 @@ import { ICON_STROKE } from '@/lib/utils';
 
 export default function SaveSearchButton({ kind = 'local' }: { kind?: SavedSearchKind }) {
   const isLot = kind === 'lot';
-  const signedIn = useSignedInAction();
+  const signedIn = useSignedInAction({ returnHere: true });
   const nameId = useId();
   const searchParams = useSearchParams();
   const [open, setOpen] = useState(false);

@@ -3,6 +3,8 @@ from django.core.exceptions import PermissionDenied
 from django.template.response import TemplateResponse
 from django.urls import reverse
 
+from leads import commission
+from leads.models import LeadCommission
 from local_listings.admin import waiting_text
 
 from . import dashboard
@@ -57,8 +59,11 @@ def dashboard_view(request):
         item['waiting'] = waiting_text(item['oldest']) if item['oldest'] else ''
     data = dashboard.collect(days)
     charts = data['series'] + data['money']
+    # None hides the section: the commission needs its own right on top of the admin role.
+    commissions = (commission.totals(LeadCommission.objects.all())
+                   if commission.can_manage_commission(request.user) else None)
     return TemplateResponse(request, 'admin/metrics/dashboard.html', {
         **admin.site.each_context(request), 'title': 'Дашборд власника', 'periods': dashboard.PERIODS,
         'days_selected': days, 'items': items, 'data': data, 'charts': charts,
-        'table': list(zip(data['days'], zip(*[row['daily'] for row in charts]))),
+        'commissions': commissions, 'table': list(zip(data['days'], zip(*[row['daily'] for row in charts]))),
     })

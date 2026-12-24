@@ -21,6 +21,7 @@ from django.utils.crypto import get_random_string
 from core.uploads import ImageUploadError, make_thumbnail, max_bytes_from_setting, sanitize_image
 from local_listings.models import City, LocalListing, LocalListingImage
 from local_listings.services import expiry_days
+from local_listings.status import Trigger, change_status
 from vehicles.catalog import adopt_listing_texts
 from vehicles.models import VehicleMake, VehicleModel
 
@@ -181,10 +182,12 @@ class Command(BaseCommand):
         """Expired demo ads disappear from the catalogue, so a repeated run brings them back."""
         if listing.status != L.Status.EXPIRED:
             return
-        listing.status = L.Status.ACTIVE
         listing.expires_at = timezone.now() + timedelta(days=expiry_days())
         listing.expiry_warned = listing.expiry_final_warned = False
-        listing.save(update_fields=['status', 'expires_at', 'expiry_warned', 'expiry_final_warned'])
+        change_status(
+            listing, L.Status.ACTIVE, Trigger.DEMO_SEED,
+            update_fields=['expires_at', 'expiry_warned', 'expiry_final_warned'],
+        )
 
     def _photos(self, listing, photos_dir, slug) -> int:
         max_bytes = max_bytes_from_setting('LOCAL_LISTING_PHOTO_MAX_SIZE_MB')

@@ -20,7 +20,7 @@ interface Props {
 }
 
 export default function WriteSellerButton({ listingType, listingId, label }: Props) {
-  const signedIn = useSignedInAction();
+  const signedIn = useSignedInAction({ returnHere: true });
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');

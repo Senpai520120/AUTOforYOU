@@ -16,7 +16,9 @@ from core.modules import MODULE_FLAGS, module_enabled
 from tests.factories import auth_client, make_listing, make_local_listing, make_staff, make_user, make_vehicle
 
 ALL_OFF = dict(LOTS_ENABLED=False, B2B_ENABLED=False, DEALERS_ENABLED=False, SHIPMENTS_ENABLED=False,
-               SERVICES_ENABLED=False, SERVICE_FEED_ENABLED=False)
+               SERVICES_ENABLED=False, SERVICE_FEED_ENABLED=False, SERVICE_FEED_PHOTOS_ENABLED=False,
+               SERVICE_WORKS_ENABLED=False, SERVICE_BOOKING_ENABLED=False,
+               DIRECT_MESSAGES_ENABLED=False)
 
 # Маршруты /api/v1/vehicles/<vin>/..., не принадлежащие модулю лотов: NHTSA-декодер, отчёты по VIN и отзывные кампании (9.61).
 VIN_ROUTE_MARKERS = ('/decode/', '/report/', '/registry/', '/recalls/')
@@ -42,17 +44,22 @@ EXPECTED_FROZEN_PATHS = {
     '/api/v1/vehicles/', '/api/v1/vehicles/1/',
     '/api/v1/b2b/board/',
     '/api/v1/dealers/apply/', '/api/v1/dealers/application/',
+    '/api/v1/messages/direct/', '/api/v1/messages/settings/',
     '/api/v1/shipments/', '/api/v1/shipments/1/', '/api/v1/shipments/1/events/1/photo/',
     '/api/v1/auth/me/shipments/',
     *(f'/api/v1/services/{p}' for p in (
         'categories/', 'cities/', 'regions/', 'regions/1/cities/', 'pros/', 'pros/1/', 'pros/1/contact/',
         'pros/1/save/', 'saved/', 'saved/status/', 'saved/1/',
         'me/profile/', 'me/profile/submit/', 'me/profile/photos/', 'me/profile/photos/1/',
+        'me/profile/works/', 'me/profile/works/1/',
+        'booking/slots/', 'booking/slots/1/', 'booking/slots/1/book/', 'booking/masters/1/slots/', 'booking/mine/',
+        'booking/1/confirm/', 'booking/1/decline/', 'booking/1/cancel/',
         'requests/', 'requests/incoming/', 'requests/1/status/', 'requests/1/cancel/',
         'pros/1/reviews/', 'requests/1/review/', 'reviews/1/reply/', 'reviews/1/report/',
         'open-requests/', 'open-requests/1/', 'open-requests/1/extend/', 'open-requests/1/close/',
-        'open-requests/1/offers/', 'open-requests/1/offers/1/choose/', 'feed/', 'feed/settings/',
-        'feed/1/offers/', 'offers/', 'offers/1/withdraw/', 'requests/1/outcome/',
+        'open-requests/1/offers/', 'open-requests/1/offers/1/choose/', 'open-requests/1/photos/',
+        'open-requests/photos/1/', 'feed/', 'feed/settings/',
+        'feed/1/offers/', 'feed/1/report/', 'offers/', 'offers/1/withdraw/', 'requests/1/outcome/',
     )),
 }
 

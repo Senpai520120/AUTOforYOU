@@ -1,6 +1,10 @@
+from collections import Counter
+from datetime import datetime, time, timedelta
+
 from django import forms
 from django.contrib import admin, messages
 from django.contrib.admin import helpers
+from django.contrib.admin.utils import unquote
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.forms import UserChangeForm
 from django.core.exceptions import ValidationError
@@ -8,6 +12,8 @@ from django.db import transaction
 from django.template.response import TemplateResponse
 from django.utils import timezone
 from django.utils.html import format_html, format_html_join
+
+from telegram_bot.models import unlink_telegram
 
 from .email_change import drop_email_changes
 from .models import ConsentRecord, CustomUser, DealerApplication, TrustedShop, UserBlock
@@ -18,12 +24,16 @@ from .services import (
     anonymize_user,
     approve_application,
     assign_role,
-    block_user,
+    block_or_prolong,
+    block_until_text,
+    change_block_term,
+    keep_disabled_after_block,
     reject_application,
     revoke_all_sessions,
     revoke_role,
     unblock_user,
 )
+from .social import RemovalReason, disconnect_all
 
 SUPPORT_EMAIL_CHANGE_NOTE = (
     'Email чужого акаунту змінено: пароль більше не діє, усі пристрої виведено, Telegram і вхід через SSO '
@@ -67,20 +77,51 @@ class ReasonForm(forms.Form):
     )
 
 
+class BlockForm(ReasonForm):
+    """A reason and a term (9.5): a number of days, the last blocked day, or for good."""
+    term = forms.ChoiceField(
+        label='Строк', required=False,
+        choices=[('', 'Назавжди'), ('1', '1 день'), ('7', '7 днів'), ('30', '30 днів'), ('date', 'До дати')],
+    )
+    until = forms.DateField(
+        label='Останній день блокування', required=False, widget=forms.DateInput(attrs={'type': 'date'}),
+    )
+
+    def clean(self):
+        cleaned = super().clean()
+        term, until = cleaned.get('term'), cleaned.get('until')
+        cleaned['expires_at'] = None
+        if term == 'date':
+            if until is None or until < timezone.localdate():
+                raise ValidationError('Вкажіть останній день блокування: сьогодні або пізніше.')
+            end = datetime.combine(until + timedelta(days=1), time.min)
+            cleaned['expires_at'] = timezone.make_aware(end)
+        elif term:
+            cleaned['expires_at'] = timezone.now() + timedelta(days=int(term))
+        return cleaned
+
+
 def ask_reason(modeladmin, request, queryset, *, title, prompt, required_error):
     """Промежуточная страница причины для действия админки (1.13).
 
     Возвращает (reason, None), когда причина введена, иначе (None, TemplateResponse с формой).
     Пустая причина - форма снова с ошибкой, действие ничего не делает.
     """
+    data, response = ask_form(
+        modeladmin, request, queryset, ReasonForm, title=title, prompt=prompt, required_error=required_error)
+    return data and data['reason'], response
+
+
+def ask_form(modeladmin, request, queryset, form_class, *, title, prompt, required_error):
+    """The same page for a form with a ``reason`` field and others: (cleaned_data, None) or (None, response)."""
     error = ''
     if 'apply' in request.POST:
-        form = ReasonForm(request.POST)
-        if form.is_valid() and form.cleaned_data['reason'].strip():
-            return form.cleaned_data['reason'].strip(), None
-        error = required_error
+        form = form_class(request.POST)
+        if form.is_valid() and form.cleaned_data['reason']:
+            return form.cleaned_data, None
+        error = ' '.join(form.non_field_errors()) or required_error
     else:
-        form = ReasonForm()
+        form = form_class()
     context = {
         **modeladmin.admin_site.each_context(request),
         'title': title,
@@ -95,22 +136,67 @@ def ask_reason(modeladmin, request, queryset, *, title, prompt, required_error):
     return None, TemplateResponse(request, 'admin/action_reason.html', context)
 
 
+def already_blocked_text(results) -> str:
+    """What happened to the people who were blocked before this decision."""
+    if not results['prolonged'] and not results['kept']:
+        return ''
+    return (f' Уже були заблоковані: строк продовжено: {results["prolonged"]}, '
+            f'строк не змінено (чинний не коротший): {results["kept"]}.')
+
+
+BLOCK_PROMPT = 'Вкажіть причину блокування. Її побачить користувач, тож не називайте, хто скаржився'
+
+
 @admin.action(permissions=['change'], description='Заблокувати вибраних користувачів (з причиною)')
 def ban_users(modeladmin, request, queryset):
-    reason, response = ask_reason(
-        modeladmin, request, queryset, title='Блокування користувачів',
-        prompt='Вкажіть причину блокування', required_error=BLOCK_REASON_REQUIRED,
+    data, response = ask_form(
+        modeladmin, request, queryset, BlockForm, title='Блокування користувачів',
+        prompt=BLOCK_PROMPT, required_error=BLOCK_REASON_REQUIRED,
+    )
+    if response is not None:
+        return response
+    results = Counter()
+    for user in queryset:
+        try:
+            results[block_or_prolong(
+                user, request.user, data['reason'], request=request, expires_at=data['expires_at'])] += 1
+        except ValidationError:
+            results['skipped'] += 1  # staff, суперкористувач або сам себе
+    modeladmin.message_user(
+        request,
+        f'Заблоковано: {results["blocked"]}. Пропущено (співробітники або ви самі): {results["skipped"]}.'
+        + already_blocked_text(results),
+        messages.WARNING,
+    )
+
+
+@admin.action(permissions=['change'], description='Змінити строк блокування (продовжити або скоротити)')
+def change_ban_term(modeladmin, request, queryset):
+    data, response = ask_form(
+        modeladmin, request, queryset, BlockForm, title='Строк блокування',
+        prompt=BLOCK_PROMPT, required_error=BLOCK_REASON_REQUIRED,
     )
     if response is not None:
         return response
     done = skipped = 0
     for user in queryset:
         try:
-            done += bool(block_user(user, request.user, reason, request=request))
+            changed = change_block_term(user, request.user, data['expires_at'], data['reason'], request=request)
         except ValidationError:
-            skipped += 1  # staff, суперкористувач або сам себе
+            changed = False
+        done += changed
+        skipped += not changed
     modeladmin.message_user(
-        request, f'Заблоковано: {done}. Пропущено (співробітники або ви самі): {skipped}.', messages.WARNING,
+        request, f'Строк змінено: {done}. Пропущено (не заблоковані або співробітники): {skipped}.', messages.WARNING,
+    )
+
+
+@admin.action(permissions=['change'], description='Не вмикати після блокування')
+def keep_disabled(modeladmin, request, queryset):
+    done = sum(keep_disabled_after_block(user, request.user, request=request) for user in queryset)
+    modeladmin.message_user(
+        request, f'Залишаться вимкненими після блокування: {done}. '
+        f'Пропущено (не заблоковані або вже вимкнені): {len(queryset) - done}.', messages.WARNING,
     )
 
 
@@ -152,7 +238,7 @@ class CustomUserAdmin(UserAdmin):
     search_fields = ('email', 'phone')
     ordering = ('-created_at',)
     actions = [
-        ban_users, unban_users, 'assign_broker', 'revoke_broker', 'assign_moderator', 'revoke_moderator',
+        ban_users, change_ban_term, keep_disabled, unban_users, 'assign_broker', 'revoke_broker', 'assign_moderator', 'revoke_moderator',
         'anonymize', 'reset_phone_verification',
     ]
     # role и is_verified_dealer меняются только actions/сервисом, не формой.
@@ -200,11 +286,12 @@ class CustomUserAdmin(UserAdmin):
         if not blocks:
             return '—'
         return format_html_join(
-            '', '<p>{} · {} · «{}»{}</p>',
+            '', '<p>{} · {} · {} · «{}»{}</p>',
             (
                 (
                     timezone.localtime(b.blocked_at).strftime('%Y-%m-%d %H:%M'),
                     b.blocked_by or 'система',
+                    block_until_text(b.expires_at),
                     b.reason,
                     format_html(' — розблоковано {} ({}): «{}»',
                                 timezone.localtime(b.unblocked_at).strftime('%Y-%m-%d %H:%M'),
@@ -232,8 +319,46 @@ class CustomUserAdmin(UserAdmin):
                 skipped += 1
         self.message_user(request, f'Анонімізовано: {done}. Пропущено (суперкористувачі): {skipped}.', messages.WARNING)
 
+    def _privileges(self, pk):
+        """What the stored account holds of PRIVILEGE_FIELDS, to tell a grant from any other edit."""
+        user = CustomUser.objects.get(pk=pk)
+        held = set()
+        for name in self.PRIVILEGE_FIELDS:
+            if CustomUser._meta.get_field(name).many_to_many:
+                held |= {(name, item) for item in getattr(user, name).values_list('pk', flat=True)}
+            elif getattr(user, name):
+                held.add((name, True))
+        return held
+
+    def save_related(self, request, form, formsets, change):
+        # Groups and permissions are written here, after save_model.
+        super().save_related(request, form, formsets, change)
+        user = form.instance
+        if change and self._privileges(user.pk) - request.privileges_before:
+            disconnect_all(user, reason=RemovalReason.NEW_RIGHTS, actor=request.user, request=request)
+            # Not for one's own account: it would throw the superuser out of the page being saved.
+            if user.pk != request.user.pk:
+                revoke_all_sessions(user)
+
+    def user_change_password(self, request, id, form_url=''):
+        # Django's view saves the password itself, so the row before and after tells whether one was set.
+        with transaction.atomic():
+            before = self.get_object(request, unquote(id))
+            response = super().user_change_password(request, id, form_url)
+            if before is not None:
+                user = CustomUser.objects.get(pk=before.pk)
+                if user.password != before.password and user.has_usable_password():
+                    # The bot chat manages the ads and gets the messages, so it goes as with a reset by e-mail.
+                    disconnect_all(
+                        user, reason=RemovalReason.PASSWORD_BY_SUPPORT, actor=request.user, request=request,
+                        chat_unlinked=unlink_telegram(user.pk),
+                    )
+        return response
+
     def save_model(self, request, obj, form, change):
         with transaction.atomic():
+            if change:
+                request.privileges_before = self._privileges(obj.pk)
             super().save_model(request, obj, form, change)
             if change and 'email' in form.changed_data:
                 by_owner = obj.pk == request.user.pk

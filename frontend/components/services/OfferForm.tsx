@@ -5,6 +5,7 @@ import { FIELD_CLASS, FIELD_LABEL_CLASS } from '@/components/local/field-classes
 import { Button } from '@/components/shadcn/button';
 import { apiErrorText } from '@/lib/captcha';
 import type { OfferPriceType } from '@/lib/services';
+import NumberInput from '@/components/forms/NumberInput';
 
 /** A master's answer: own price and a short text. The form opens on demand, so the feed stays short. */
 export default function OfferForm({ requestId, onSent }: { requestId: number; onSent: () => void }) {
@@ -37,7 +38,7 @@ export default function OfferForm({ requestId, onSent }: { requestId: number; on
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block">
           <span className={FIELD_LABEL_CLASS}>Ваша ціна, грн</span>
-          <input name="price_uah" type="number" required min={1} max={99999999} step="1" inputMode="numeric"
+          <NumberInput plain name="price_uah" required integer min={1} max={99999999}
             className={FIELD_CLASS} />
         </label>
         <label className="block">

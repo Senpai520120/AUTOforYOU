@@ -20,3 +20,24 @@ class RecipientDeleted(ValueError):
 
 class MessagingBlocked(PermissionError):
     """One of the two has blocked the other (9.14). Answered with 403."""
+
+
+class RecipientUnavailable(LookupError):
+    """9.71: nobody to write to. One answer (404) for unknown, blocked, deleted and closed to strangers."""
+
+    message = 'Написати цій людині неможливо.'
+
+    def __init__(self):
+        super().__init__(self.message)
+
+
+class DirectRefused(PermissionError):
+    """9.71: a rule of direct dialogs stops the message. Answered with 403."""
+
+
+class DirectContentError(ValueError):
+    """9.71: links or photos before the first answer. Answered with 400 under the field."""
+
+    def __init__(self, field: str, message: str):
+        super().__init__(message)
+        self.field = field

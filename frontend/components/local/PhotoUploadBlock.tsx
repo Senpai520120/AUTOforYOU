@@ -21,6 +21,8 @@ interface Props {
 export interface PhotoUploadHandle {
   /** Sends the deletion that still waits for «Повернути»; false if the server refused it. */
   flush: () => Promise<boolean>;
+  /** Whether the server has taken any change of the photos since the form was opened. */
+  changed: () => boolean;
 }
 
 interface PendingDelete { img: LocalListingImage; index: number }
@@ -52,6 +54,7 @@ export default function PhotoUploadBlock({ listingId, config, initial = [], remo
   const [pending, setPending] = useState<PendingDelete | null>(null);
   const pendingRef = useRef<PendingDelete | null>(null);
   const inFlight = useRef<Promise<boolean>>(Promise.resolve(true));
+  const changedRef = useRef(false);
 
   const flush = useCallback((keepalive = false): Promise<boolean> => {
     const item = pendingRef.current;
@@ -60,6 +63,7 @@ export default function PhotoUploadBlock({ listingId, config, initial = [], remo
     setPending(null);
     const request = localApi.deleteImage(listingId, item.img.id, keepalive).then(
       () => {
+        changedRef.current = true;
         // The server makes the next photo in order the main one.
         if (item.img.is_primary) setImages(firstIsMain);
         return true;
@@ -78,7 +82,7 @@ export default function PhotoUploadBlock({ listingId, config, initial = [], remo
     return all;
   }, [listingId]);
 
-  useImperativeHandle(ref, () => ({ flush: () => flush() }), [flush]);
+  useImperativeHandle(ref, () => ({ flush: () => flush(), changed: () => changedRef.current }), [flush]);
 
   useEffect(() => {
     if (!pending) return;
@@ -110,7 +114,10 @@ export default function PhotoUploadBlock({ listingId, config, initial = [], remo
     setAnnouncement('');
     try {
       // The server still counts the photo that waits for deletion; a refused deletion reports itself.
-      if (await flush()) await request();
+      if (await flush()) {
+        await request();
+        changedRef.current = true;
+      }
     } catch (err: unknown) {
       const fromServer = err instanceof ApiError && err.status < 500 ? firstDataMessage(err.data) : null;
       setError(fromServer ?? failure);
@@ -150,6 +157,7 @@ export default function PhotoUploadBlock({ listingId, config, initial = [], remo
     try {
       await flush(); // the server still counts the photo that waits for deletion
       const created = await localApi.uploadImages(listingId, accepted);
+      changedRef.current = true;
       setImages(cur => [...cur, ...created]);
     } catch (err: unknown) {
       const fromServer = err instanceof ApiError && err.status < 500 ? firstDataMessage(err.data) : null;
@@ -186,6 +194,7 @@ export default function PhotoUploadBlock({ listingId, config, initial = [], remo
     if (busy) return;
     try {
       await localApi.setPrimaryImage(listingId, imgId);
+      changedRef.current = true;
       setImages(cur => firstIsMain(cur.toSorted((a, b) => Number(b.id === imgId) - Number(a.id === imgId))));
       setRefocus({ id: imgId, action: 'later' });
     } catch {

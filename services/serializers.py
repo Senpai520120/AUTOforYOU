@@ -1,20 +1,25 @@
 import datetime
+from decimal import Decimal
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from core.modules import module_enabled
 from leads.validators import normalize_ua_phone
 from local_listings.antispam import contacts_error, detect_contacts
 from local_listings.models import City
 from local_listings.phone import phone_exempt
+from messaging.direct import master_page_accepts
 from messaging.services import block_refusal, lock_contact
 from reports.models import Report
 from users.display import public_display_name
 
 from . import workflow
 from .models import (
+    ALIVE_CHOSEN_STATUSES,
+    MAX_WORK_CARDS,
     OPEN_REQUEST_STATUSES,
     ClientOutcome,
     PriceCurrency,
@@ -26,6 +31,7 @@ from .models import (
     RequestStatus,
     ServiceCategory,
     ServiceRequest,
+    WorkCard,
 )
 
 DUPLICATE_REQUEST_TEXT = 'У вас уже є відкрита заявка цьому майстру за цією спеціальністю.'
@@ -69,6 +75,34 @@ class PhotoSerializer(serializers.ModelSerializer):
         return reject_contacts(value)
 
 
+class WorkCardSerializer(serializers.ModelSerializer):
+    price_uah = serializers.DecimalField(
+        max_digits=10, decimal_places=2, min_value=Decimal('1'), required=False, allow_null=True,
+    )
+
+    class Meta:
+        model = WorkCard
+        fields = ['id', 'before', 'before_thumbnail', 'after', 'after_thumbnail', 'text', 'price_uah', 'position']
+        read_only_fields = ['before', 'before_thumbnail', 'after', 'after_thumbnail', 'position']
+
+    def validate_text(self, value):
+        return reject_contacts(value)
+
+
+class WorkCardPatchSerializer(WorkCardSerializer):
+    # The place in the list, counted from 0; the other cards move aside.
+    position = serializers.IntegerField(min_value=0, max_value=MAX_WORK_CARDS - 1, required=False)
+
+    class Meta(WorkCardSerializer.Meta):
+        read_only_fields = ['before', 'before_thumbnail', 'after', 'after_thumbnail']
+
+
+def _works_of(profile, context) -> list:
+    if not module_enabled('service_works') or not profile.pk:
+        return []
+    return WorkCardSerializer(profile.works.all(), many=True, context=context).data
+
+
 class PublicProSerializer(serializers.ModelSerializer):
     """Catalogue card. The phone is deliberately absent from every public serializer."""
     city_name = serializers.CharField(source='city.name', read_only=True, default='')
@@ -76,6 +110,7 @@ class PublicProSerializer(serializers.ModelSerializer):
     services = OfferSerializer(many=True, read_only=True)
     cover = serializers.SerializerMethodField()
     saves_count = serializers.IntegerField(read_only=True)
+    accepts_messages = serializers.SerializerMethodField()
     # A day, not a moment: the exact time of a client's confirmation is nobody else's business.
     last_job_done_on = serializers.SerializerMethodField()
 
@@ -84,8 +119,11 @@ class PublicProSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'display_name', 'kind', 'city', 'city_name', 'region_name', 'works_on_site', 'services',
             'is_verified', 'rating_avg', 'rating_count', 'saves_count', 'cover', 'jobs_done_count',
-            'last_job_done_on',
+            'last_job_done_on', 'accepts_messages',
         ]
+
+    def get_accepts_messages(self, obj) -> bool:
+        return master_page_accepts(obj.user)
 
     def get_last_job_done_on(self, obj) -> datetime.date | None:
         return timezone.localdate(obj.last_job_done_at) if obj.last_job_done_at else None
@@ -101,9 +139,14 @@ class PublicProSerializer(serializers.ModelSerializer):
 
 class PublicProDetailSerializer(PublicProSerializer):
     photos = PhotoSerializer(many=True, read_only=True)
+    works = serializers.SerializerMethodField()
 
     class Meta(PublicProSerializer.Meta):
-        fields = [*PublicProSerializer.Meta.fields, 'description', 'address', 'schedule', 'photos', 'verified_at']
+        fields = [*PublicProSerializer.Meta.fields, 'description', 'address', 'schedule', 'photos', 'works', 'verified_at']
+
+    @extend_schema_field(WorkCardSerializer(many=True))
+    def get_works(self, obj):
+        return _works_of(obj, self.context)
 
 
 class SavedMasterSerializer(serializers.Serializer):
@@ -139,6 +182,7 @@ class MyProfileSerializer(serializers.ModelSerializer):
     """The master's own profile. Status, rating and the verified mark are read only."""
     services = OfferInputSerializer(many=True, required=False, write_only=True)
     photos = PhotoSerializer(many=True, read_only=True)
+    works = serializers.SerializerMethodField()
     missing = serializers.SerializerMethodField()
     region = serializers.PrimaryKeyRelatedField(read_only=True)
     city = serializers.PrimaryKeyRelatedField(
@@ -152,10 +196,14 @@ class MyProfileSerializer(serializers.ModelSerializer):
         model = ProProfile
         fields = [
             'id', 'display_name', 'kind', 'phone', 'phone_locked', 'region', 'city', 'city_name', 'address', 'description',
-            'schedule', 'works_on_site', 'services', 'photos', 'missing', 'status', 'moderation_comment',
+            'schedule', 'works_on_site', 'services', 'photos', 'works', 'missing', 'status', 'moderation_comment',
             'is_verified', 'rating_avg', 'rating_count',
         ]
         read_only_fields = ['status', 'moderation_comment', 'is_verified', 'rating_avg', 'rating_count']
+
+    @extend_schema_field(WorkCardSerializer(many=True))
+    def get_works(self, obj):
+        return _works_of(obj, self.context)
 
     def get_phone_locked(self, obj) -> bool:
         return not phone_exempt(obj.user)
@@ -345,6 +393,14 @@ class IncomingRequestSerializer(_RequestSerializer):
 
     class Meta(_RequestSerializer.Meta):
         fields = [*_RequestSerializer.Meta.fields, 'client_name', 'contact_phone']
+
+    def to_representation(self, obj):
+        data = super().to_representation(obj)
+        # The words of a feed request were written for everybody who offers a price: a master whose job did not
+        # happen loses them here as well, not only among his offers.
+        if obj.from_feed and obj.status not in ALIVE_CHOSEN_STATUSES:
+            data.update(description='', car_make='', car_model='', car_year=None)
+        return data
 
     def get_client_name(self, obj) -> str:
         return public_display_name(obj.author)

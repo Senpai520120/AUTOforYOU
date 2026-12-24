@@ -1,13 +1,21 @@
 'use client';
+import Link from 'next/link';
 import { servicesApi } from '@/api/services';
 import RequestList from '@/components/services/RequestList';
 import ReplyForm from '@/components/services/ReplyForm';
 import RequestSummary from '@/components/services/RequestSummary';
 import { Button } from '@/components/shadcn/button';
+import { useSiteConfig } from '@/lib/use-site-config';
 
 export default function MasterRequestsPage() {
+  const bookingEnabled = useSiteConfig()?.service_booking_enabled === true;
   return (
     <RequestList title="Заявки від клієнтів" emptyTitle="Заявок поки немає" fetchPage={servicesApi.incomingRequests}
+      before={bookingEnabled ? () => (
+        <p className="mb-4">
+          <Link href="/me/master-requests/calendar" className="text-sm text-link underline">Календар запису</Link>
+        </p>
+      ) : undefined}
       render={(r, act) => (
         <>
           <RequestSummary request={r} />

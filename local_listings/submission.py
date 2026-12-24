@@ -100,7 +100,7 @@ def add_photos(pk, user, prepared) -> list[LocalListingImage]:
                                         is_primary=not has_primary and i == 0)
                 created.append(img)  # до save(): файл пишется в pre_save, строка может не записаться
                 img.save()
-            send_back_to_moderation(listing)  # 05-S9/B2: новые фото в опубликованном - на повторную модерацию
+            send_back_to_moderation(listing, actor=user)  # 05-S9/B2: новые фото в опубликованном - на повторную модерацию
     except Exception:
         delete_written_files(created)
         raise
@@ -133,7 +133,7 @@ def reorder_photos(pk, user, ids: list[int]) -> list[LocalListingImage]:
         return images
     images = [by_id[i] for i in ids]
     arrange_photos(images)
-    send_back_to_moderation(listing)  # same rule as a change of the main photo (B2)
+    send_back_to_moderation(listing, actor=user)  # same rule as a change of the main photo (B2)
     return images
 
 
@@ -149,7 +149,7 @@ def rotate_photo(pk, user, img_id) -> LocalListingImage:
             img.image, img.thumbnail = content, thumb
             written.append(img)
             img.save(update_fields=['image', 'thumbnail'])
-            send_back_to_moderation(listing)
+            send_back_to_moderation(listing, actor=user)
     except Exception:
         delete_written_files(written)
         raise
@@ -235,4 +235,4 @@ def delete_own_listing(user, pk) -> LocalListing:
     with transaction.atomic():
         listing = get_object_or_404(own_listings(user).select_for_update(), pk=pk)
         check_not_blocked(listing, user)
-        return soft_delete_listing(listing)
+        return soft_delete_listing(listing, actor=user)

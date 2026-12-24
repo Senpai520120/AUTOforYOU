@@ -2,7 +2,7 @@ from django.urls import path
 
 from local_listings.views import CityListView, RegionListView
 
-from . import feed_views, views
+from . import booking_views, feed_views, views
 
 urlpatterns = [
     path('categories/', views.CategoryListView.as_view(), name='service-categories'),
@@ -22,6 +22,8 @@ urlpatterns = [
     path('me/profile/submit/', views.MyProfileSubmitView.as_view(), name='service-my-profile-submit'),
     path('me/profile/photos/', views.MyPhotoListView.as_view(), name='service-my-photos'),
     path('me/profile/photos/<int:pk>/', views.MyPhotoDetailView.as_view(), name='service-my-photo'),
+    path('me/profile/works/', views.MyWorkListView.as_view(), name='service-my-works'),
+    path('me/profile/works/<int:pk>/', views.MyWorkDetailView.as_view(), name='service-my-work'),
     path('requests/', views.RequestListCreateView.as_view(), name='service-requests'),
     path('requests/incoming/', views.IncomingRequestListView.as_view(), name='service-requests-incoming'),
     path('requests/<int:pk>/status/', views.RequestStatusView.as_view(), name='service-request-status'),
@@ -29,6 +31,10 @@ urlpatterns = [
     path('requests/<int:pk>/review/', views.RequestReviewView.as_view(), name='service-request-review'),
     path('requests/<int:pk>/outcome/', views.RequestOutcomeView.as_view(), name='service-request-outcome'),
     path('open-requests/', feed_views.OpenRequestListCreateView.as_view(), name='service-open-requests'),
+    path('open-requests/<int:pk>/photos/', feed_views.OpenRequestPhotoListView.as_view(),
+         name='service-open-request-photos'),
+    path('open-requests/photos/<int:pk>/', feed_views.OpenRequestPhotoView.as_view(),
+         name='service-open-request-photo'),
     path('open-requests/<int:pk>/', feed_views.OpenRequestDetailView.as_view(), name='service-open-request'),
     path('open-requests/<int:pk>/extend/', feed_views.OpenRequestExtendView.as_view(),
          name='service-open-request-extend'),
@@ -40,9 +46,19 @@ urlpatterns = [
          name='service-offer-choose'),
     path('feed/', feed_views.FeedView.as_view(), name='service-feed'),
     path('feed/settings/', feed_views.FeedSettingsView.as_view(), name='service-feed-settings'),
+    path('feed/<int:pk>/report/', feed_views.FeedReportView.as_view(), name='service-feed-report'),
     path('feed/<int:pk>/offers/', feed_views.OfferCreateView.as_view(), name='service-offer-create'),
     path('offers/', feed_views.MyOfferListView.as_view(), name='service-my-offers'),
     path('offers/<int:pk>/withdraw/', feed_views.OfferWithdrawView.as_view(), name='service-offer-withdraw'),
+    path('booking/slots/', booking_views.MySlotListView.as_view(), name='service-booking-slots'),
+    path('booking/slots/<int:pk>/', booking_views.MySlotDetailView.as_view(), name='service-booking-slot'),
+    path('booking/slots/<int:pk>/book/', booking_views.BookSlotView.as_view(), name='service-booking-book'),
+    path('booking/masters/<int:pk>/slots/', booking_views.MasterFreeSlotListView.as_view(),
+         name='service-booking-master-slots'),
+    path('booking/mine/', booking_views.MyBookingListView.as_view(), name='service-booking-mine'),
+    path('booking/<int:pk>/confirm/', booking_views.ConfirmBookingView.as_view(), name='service-booking-confirm'),
+    path('booking/<int:pk>/decline/', booking_views.DeclineBookingView.as_view(), name='service-booking-decline'),
+    path('booking/<int:pk>/cancel/', booking_views.CancelBookingView.as_view(), name='service-booking-cancel'),
     path('reviews/<int:pk>/reply/', views.ReviewReplyView.as_view(), name='service-review-reply'),
     path('reviews/<int:pk>/report/', views.ReviewReportView.as_view(), name='service-review-report'),
 ]

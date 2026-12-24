@@ -10,6 +10,8 @@ export interface SectionFlags {
   c2c: boolean;
   /** Full C2C mode. Otherwise the API closes chat, deals and saved searches; own listings are only hidden. */
   social: boolean;
+  /** Direct dialogs with masters: open whatever the C2C flags say (9.71). */
+  directMasters: boolean;
   payments: boolean;
   lots: boolean;
   b2b: boolean;
@@ -61,7 +63,7 @@ const RULES: Record<string, (c: SectionContext) => boolean> = {
   '/me/shipments': c => c.flags.shipments,
   // In the seeding mode the API leaves local listings out of favourites, so without lots the list stays empty.
   '/me/favorites': c => c.flags.lots || c.flags.social,
-  '/me/messages': c => c.flags.social,
+  '/me/messages': c => c.flags.social || c.flags.directMasters,
   // Searches of private ads and subscriptions for import lots (11.10).
   '/me/saved-searches': c => c.flags.social || c.flags.lots,
   '/me/local-listings': c => c.flags.social,
@@ -88,7 +90,7 @@ export function visibleLinks<T extends { href: string }>(links: T[], context: Se
 
 type FlagSettings = Partial<Pick<SiteSettings,
   'c2c_enabled' | 'c2c_public_posting_enabled' | 'payments_enabled' | 'lots_enabled' | 'b2b_enabled' | 'dealers_enabled' | 'shipments_enabled'
-  | 'services_enabled' | 'service_feed_enabled'>>;
+  | 'services_enabled' | 'service_feed_enabled' | 'direct_messages_enabled'>>;
 
 /** null (the API is down) closes everything. */
 export function sectionFlags(s: FlagSettings | null): SectionFlags {
@@ -96,6 +98,7 @@ export function sectionFlags(s: FlagSettings | null): SectionFlags {
   return {
     c2c,
     social: c2c && s?.c2c_public_posting_enabled === true,
+    directMasters: s?.direct_messages_enabled === true && s?.services_enabled === true,
     payments: c2c && s?.payments_enabled === true,
     lots: s?.lots_enabled === true,
     b2b: s?.b2b_enabled === true,

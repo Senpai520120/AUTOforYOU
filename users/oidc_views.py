@@ -165,4 +165,5 @@ class OidcLogoutView(_OidcView):
                 token.blacklist()
             except TokenError:
                 pass  # протух или уже в blacklist
-        return clear_auth_cookies(Response({'redirect_url': oidc.keycloak_logout_url()}))
+        response = Response({'redirect_url': oidc.keycloak_logout_url()})
+        return clear_auth_cookies(response)

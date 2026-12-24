@@ -22,7 +22,7 @@ const PLACEHOLDER =
 export default function FavoritesPage() {
   const { user, loading } = useRequireAuth();
   const c2c = useC2C();
-  const list = usePaginatedList<FavoriteItem>(getFavorites);
+  const list = usePaginatedList<FavoriteItem>(getFavorites, user ? `favorites:${user.id}` : undefined);
   const { items, setItems, hasNext, busy, error, load } = list;
   const [actionError, setActionError] = useState<string | null>(null);
 

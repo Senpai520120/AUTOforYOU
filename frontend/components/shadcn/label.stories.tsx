@@ -9,7 +9,7 @@ type Story = StoryObj<typeof meta>;
 export const WithInput: Story = {
   render: () => (
     <div className="grid gap-2">
-      <Label htmlFor="story-name">Імʼя</Label>
+      <Label htmlFor="story-name">Ім’я</Label>
       <Input id="story-name" placeholder="Тест" />
     </div>
   ),

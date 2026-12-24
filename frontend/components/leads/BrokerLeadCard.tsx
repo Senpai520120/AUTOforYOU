@@ -58,7 +58,7 @@ function ContactLinks({ lead }: { lead: BrokerLeadDetail }) {
         Телефон: <a href={`tel:${lead.phone}`} className="text-link hover:underline font-medium">{lead.phone}</a>
       </p>
       {lead.email && <p>Email: <span className="break-all">{lead.email}</span></p>}
-      <p>Спосіб звʼязку: <strong>{lead.contact_method_display || '—'}</strong></p>
+      <p>Спосіб зв’язку: <strong>{lead.contact_method_display || '—'}</strong></p>
       {lead.contact_method === 'telegram' && lead.contact_handle && (
         TG_HANDLE.test(lead.contact_handle)
           ? <p>Telegram: <a href={`https://t.me/${lead.contact_handle.replace(/^@/, '')}`} target="_blank" rel="noopener noreferrer"

@@ -32,6 +32,7 @@ from .models import (
     Region,
     RejectionTemplate,
     SoldWhereOption,
+    StatusTrigger,
     TariffPeriodClash,
 )
 from .moderation_hints import collect_hints
@@ -45,6 +46,7 @@ from .services import (
     reject_listing,
 )
 from .stats import EVENT_FIELDS
+from .status import journal_created
 
 # ─── Тарифи просування ────────────────────────────────────────────────────────
 
@@ -425,6 +427,9 @@ class ListingPriceHistoryInline(admin.TabularInline):
         return False
 
 
+STATUS_JOURNAL_SHOWN = 50  # an ad that is edited for years must not make its page endless
+
+
 class LocalListingImageInline(admin.TabularInline):
     model = LocalListingImage
     extra = 1
@@ -452,12 +457,31 @@ class LocalListingAdmin(SeenVersionMixin, admin.ModelAdmin):
     readonly_fields = ['created_at', 'updated_at', 'moderated_at', 'agreed_to_rules_at', 'legal_confirmed', 'legal_confirmed_at',
                        'expiry_warned', 'expiry_final_warned', 'free_renewals_used', 'bumped_at',
                        'seller_type',  # 8.6: тип продавца определяет сервер
-                       'blocked_reason', 'blocked_at', 'blocked_source', 'status_before_block', 'sold_at']
+                       'blocked_reason', 'blocked_at', 'blocked_source', 'status_before_block', 'sold_at',
+                       'status_journal']
+
+    @admin.display(description='Журнал статусів')
+    def status_journal(self, obj):
+        # Not an inline: its formset would have to come back with every POST of the form.
+        rows = []
+        if obj and obj.pk:
+            latest = obj.status_changes.select_related('actor').order_by('-created_at', '-pk')
+            rows = reversed(latest[:STATUS_JOURNAL_SHOWN])
+        return format_html_join('', '<p>{} · {} → {} · {} · {}{}</p>', (
+            (
+                timezone.localtime(row.created_at).strftime('%Y-%m-%d %H:%M'),
+                row.get_from_status_display() or '—', row.get_to_status_display(), row.get_trigger_display(),
+                row.actor or 'система', f' · «{row.reason}»' if row.reason else '',
+            )
+            for row in rows
+        )) or '—'
 
     def save_model(self, request, obj, form, change):
         if {'price', 'currency'} & set(form.changed_data):  # a price set by staff needs no second check
             obj.approved_price, obj.approved_currency = obj.price, obj.currency
         super().save_model(request, obj, form, change)
+        if not change:  # the only moment the form sets a status: it is read only afterwards
+            journal_created(obj, StatusTrigger.STAFF_CREATE, actor=request.user)
         if not change or {'price', 'currency', 'status'} & set(form.changed_data):  # status: may publish the price
             from .services import record_price_change
             record_price_change(obj)  # 8.6: история цены и при правке в админке
@@ -545,6 +569,10 @@ class LocalListingAdmin(SeenVersionMixin, admin.ModelAdmin):
         }),
         ('Антиспам', {
             'fields': ('has_contact_in_text',),
+            'classes': ('collapse',),
+        }),
+        ('Журнал статусів', {
+            'fields': ('status_journal',),
             'classes': ('collapse',),
         }),
         ('Згода з правилами', {

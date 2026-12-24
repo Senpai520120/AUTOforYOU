@@ -17,6 +17,7 @@ const NO_LINK_ON_PURPOSE: Record<string, string> = {
   '/email-change/confirm': 'opened from the letter to the new address',
   '/email-change/cancel': 'opened from the letter to the old address',
   '/email-change/undo': 'opened from the letter to the previous address after the change',
+  '/register/google': 'opened by the redirect of the Google sign-in of a new person',
   '/unsubscribe/[token]': 'opened from any notification email',
   '/shared-calculation': 'opened from a calculation link its owner has sent',
 };

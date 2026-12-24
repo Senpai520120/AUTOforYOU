@@ -133,6 +133,28 @@ def send_email_changed_notice(old_email, new_email, token=None):
     )
 
 
+def send_sign_in_method_notice(user, provider_label, *, connected):
+    """9.68: the owner learns about every new or removed way into the account."""
+    return _send(
+        user, 'AUTOforYOU: спосіб входу ' + ('підключено' if connected else 'відключено'),
+        'users/email/sign_in_method.txt',
+        {'provider': provider_label, 'connected': connected, 'security_url': f'{_site_url()}/me/security',
+         'reset_url': f'{_site_url()}/password-reset', 'contacts': _support_contacts()},
+        'sign_in_method',
+    )
+
+
+def send_sign_in_methods_removed(user, providers, *, reason, chat_unlinked):
+    """9.68: a new password or new rights removed the external ways into the account."""
+    return _send(
+        user, 'AUTOforYOU: ' + ('способи входу відключено' if providers else 'Telegram відв\'язано'),
+        'users/email/sign_in_methods_removed.txt',
+        {'providers': providers, 'reason': reason, 'chat_unlinked': chat_unlinked,
+         'security_url': f'{_site_url()}/me/security', 'contacts': _support_contacts()},
+        'sign_in_methods_removed',
+    )
+
+
 def send_email_restored_notice(replaced_email):
     """9.15: tells the address an undo has replaced that the account went back to the previous one."""
     return _send(

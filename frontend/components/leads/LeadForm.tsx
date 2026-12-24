@@ -25,6 +25,7 @@ import { Label } from '@/components/shadcn/label';
 import { Textarea } from '@/components/shadcn/textarea';
 import { FIELD_CLASS } from '@/components/local/field-classes';
 import { ICON_STROKE } from '@/lib/utils';
+import NumberInput from '@/components/forms/NumberInput';
 
 interface Props {
   source: LeadSource;
@@ -186,7 +187,7 @@ export default function LeadForm({
     el.scrollIntoView({ block: 'center' });
   }, [focusTick]);
 
-  if (publicId) return <LeadSuccess publicId={publicId} onNew={onNew} newLabel={newLabel} settings={siteSettings} />;
+  if (publicId) return <LeadSuccess publicId={publicId} onNew={onNew} newLabel={newLabel} settings={siteSettings} signedIn={Boolean(user)} />;
 
   const partnerReady = !!consentText;
   const canSubmit = captcha.ready && partnerReady && partnerConsent && !submitting;
@@ -367,9 +368,9 @@ export default function LeadForm({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <Label htmlFor="lead-budget" className="mb-1.5">Бюджет під ключ ($)</Label>
-              <Input id="lead-budget" name="budget_usd" inputMode="decimal"
+              <NumberInput id="lead-budget" name="budget_usd" min={0}
                 value={budget} aria-invalid={!!errors.budget_usd} aria-describedby={errors.budget_usd ? 'lead-budget-err' : undefined}
-                onChange={(e) => setBudget(e.target.value)} />
+                onValueChange={setBudget} />
               <FieldError id="lead-budget-err" text={errors.budget_usd} />
             </div>
             <div>

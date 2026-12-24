@@ -11,8 +11,8 @@ import type { SiteSections } from '@/lib/sections';
 export default function Header({ sections }: { sections: SiteSections }) {
   const { user, logout } = useAuth();
   const c2c = useC2C();
-  // Переписка закрита (C2C вимкнено або «засів») — іконки й опитування messages/unread-count немає.
-  const chatOpen = c2c.social;
+  // Переписка закрита (C2C вимкнено або «засів», і немає діалогів із майстрами) — опитування unread-count немає.
+  const chatOpen = c2c.social || sections.flags.directMasters;
   const [msgUnread, setMsgUnread] = useState(0);
   const [notifUnread, setNotifUnread] = useState(0);
 

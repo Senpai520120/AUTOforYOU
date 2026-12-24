@@ -27,8 +27,10 @@ from saved_searches.models import SavedSearch
 from saved_searches.tasks import check_saved_searches
 from tests.factories import auth_client, make_listing, make_local_listing, make_staff, make_user, make_vehicle
 
-OFF = dict(C2C_ENABLED=False, C2C_PUBLIC_POSTING_ENABLED=True, PAYMENTS_ENABLED=True)
-SEEDING = dict(C2C_ENABLED=True, C2C_PUBLIC_POSTING_ENABLED=False)
+# Direct messages off: with them on, part of the message API stays open (9.71, messaging/tests_direct.py).
+OFF = dict(
+    C2C_ENABLED=False, C2C_PUBLIC_POSTING_ENABLED=True, PAYMENTS_ENABLED=True, DIRECT_MESSAGES_ENABLED=False)
+SEEDING = dict(C2C_ENABLED=True, C2C_PUBLIC_POSTING_ENABLED=False, DIRECT_MESSAGES_ENABLED=False)
 OPEN_ALL = dict(C2C_ENABLED=True, C2C_PUBLIC_POSTING_ENABLED=True)
 
 # Третий явный список: всё остальное под /api/. Новый маршрут вне трёх списков валит test_every_route_is_classified.
@@ -136,8 +138,8 @@ class TestRouteClassification(TestCase):
             self.assertTrue(any(pattern.match(p) for p in paths))
 
     def test_c2c_route_count_matches_the_task(self):
-        # 13 local (4.2: my-listings/<pk>/, config/) + 6 deals + 6 messages + 3 payments; saved-searches is mixed (11.10).
-        self.assertEqual(len(_c2c_paths()), 41)  # +payments/<order_id>/receipt/, +messages/photos/<id>/, +messages/conversations/<id>/block/ (9.14), +payments/config/ and payments/<order_id>/ (4.1a), +payments/mine/ (4.9), +local/cities/ (8.2), +local/sellers/<id>/ (8.6), +renew/ and sold-where-options/ (4.3a), +local/makes/ and models/ (8.1), +view/ (8.8), +import-estimate/ (4.12), +images/order/ and images/<id>/rotate/ (9.2)
+        # 13 local (4.2: my-listings/<pk>/, config/) + 6 deals + 8 messages + 3 payments; saved-searches is mixed (11.10).
+        self.assertEqual(len(_c2c_paths()), 43)  # +messages/direct/ and messages/settings/ (9.71), +payments/<order_id>/receipt/, +messages/photos/<id>/, +messages/conversations/<id>/block/ (9.14), +payments/config/ and payments/<order_id>/ (4.1a), +payments/mine/ (4.9), +local/cities/ (8.2), +local/sellers/<id>/ (8.6), +renew/ and sold-where-options/ (4.3a), +local/makes/ and models/ (8.1), +view/ (8.8), +import-estimate/ (4.12), +images/order/ and images/<id>/rotate/ (9.2)
 
 
 class TestClosedReasonUnit(SimpleTestCase):
@@ -228,7 +230,7 @@ class TestSectionOff(_ClientsMixin, TestCase):
 class TestSeedingMode(_ClientsMixin, TestCase):
     def test_closed_features_are_404_for_everyone(self):
         paths = _seeding_closed_paths()
-        self.assertEqual(len(paths), 13)  # 6 messages + 6 deals + promote
+        self.assertEqual(len(paths), 15)  # 8 messages + 6 deals + promote
         for path in paths:
             for who in self.users:
                 client = self.client_for(who)
