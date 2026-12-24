@@ -125,12 +125,37 @@ class UserReportApiTests(Setup):
             '/api/v1/reports/', {'listing': self.listing.pk, 'reason': 'insult'}, format='json')
         self.assertEqual(response.status_code, 400)
 
-    def test_one_open_complaint_per_pair(self):
+    def test_a_repeat_from_the_same_place_is_refused(self):
+        for target in ({}, {'user': self.seller.pk}):
+            Report.objects.all().delete()
+            self.complain(**target)
+            response = self.complain(reason='spam', **target)
+            self.assertEqual(response.status_code, 400)
+            self.assertIn('Ви вже подали скаргу на цього користувача.', str(response.data))
+            self.assertEqual(Report.objects.count(), 1)
+
+    def test_a_complaint_from_another_place_is_merged_without_telling(self):
+        self.complain(user=self.seller.pk, comment='перший')
+        response = self.complain(reason='spam', comment='другий')
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data, {'reason': 'spam', 'comment': 'другий'})
+        report = Report.objects.get()
+        self.assertEqual((report.conversation, report.from_seller_page), (self.conv, True))
+        self.assertIn('перший', report.comment)
+        self.assertIn('другий', report.comment)
+        [row] = self.client_.get(reverse('report-mine')).data['results']
+        self.assertEqual(row['target']['url'], f'/sellers/{self.seller.pk}')
+
+    def test_a_seller_page_complaint_after_a_dialog_one_adds_no_link(self):
         self.complain()
-        response = self.complain(user=self.seller.pk, reason='spam')
-        self.assertEqual(response.status_code, 400)
-        self.assertIn('Ви вже подали скаргу на цього користувача.', str(response.data))
-        self.assertEqual(Report.objects.count(), 1)
+        response = self.complain(user=self.seller.pk, reason='spam', comment='зі сторінки')
+        self.assertEqual(response.status_code, 201)
+        self.complain(user=self.seller.pk, reason='spam', comment='зі сторінки')
+        report = Report.objects.get()
+        self.assertEqual(report.comment.count('зі сторінки'), 1)
+        self.assertFalse(report.from_seller_page)
+        [row] = self.client_.get(reverse('report-mine')).data['results']
+        self.assertEqual(row['target']['url'], '')
 
     def test_a_dialog_is_added_to_the_open_complaint_as_evidence(self):
         self.complain(user=self.seller.pk)

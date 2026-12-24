@@ -82,6 +82,8 @@ class Report(models.Model):
     )
     # The dialog as it was when it was attached: what was written later is not evidence a moderator may read.
     dialogue_last_message_id = models.PositiveBigIntegerField(null=True, blank=True, editable=False)
+    # Where a complaint about a person was first made: only one made on the seller page may link there.
+    from_seller_page = models.BooleanField(default=False, db_default=False, editable=False)
     reason = models.CharField(max_length=20, choices=Reason.choices, verbose_name='Причина')
     comment = models.TextField(blank=True, verbose_name='Коментар')
     status = models.CharField(

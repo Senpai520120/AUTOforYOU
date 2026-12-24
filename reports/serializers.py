@@ -145,23 +145,30 @@ class UserReportCreateSerializer(serializers.Serializer):
                 if conversation is not None:
                     last_message_id = conversation.messages.aggregate(last=Max('pk'))['last'] or 0
                 if existing is None:
-                    return Report.objects.create(dialogue_last_message_id=last_message_id, **validated_data)
-                # One open complaint per pair; a dialog made later is added to it as evidence.
+                    return Report.objects.create(
+                        dialogue_last_message_id=last_message_id, from_seller_page=conversation is None,
+                        **validated_data)
+                made_here = (existing.from_seller_page if conversation is None
+                             else existing.conversation_id == conversation.pk)
+                if made_here:
+                    raise serializers.ValidationError(DUPLICATE_USER_REPORT_TEXT)
+                # One open complaint per pair. A complaint from another place is added to it without saying so:
+                # "already reported" would tell that the person of this dialog is the seller of that page.
                 if conversation is not None and existing.conversation_id is None:
                     existing.conversation = conversation
                     existing.dialogue_last_message_id = last_message_id
-                    existing.comment = _with_later_complaint(
-                        existing.comment, validated_data['reason'], validated_data['comment'])
-                    existing.save(update_fields=['conversation', 'dialogue_last_message_id', 'comment'])
-                    return existing
-                raise serializers.ValidationError(DUPLICATE_USER_REPORT_TEXT)
+                existing.comment = _with_later_complaint(
+                    existing.comment, validated_data['reason'], validated_data['comment'])
+                existing.save(update_fields=['conversation', 'dialogue_last_message_id', 'comment'])
+                return existing
         except IntegrityError:
             # two parallel requests both found no open complaint; the unique constraint decides
             _raise_if_duplicate(DUPLICATE_USER_REPORT_TEXT, **pair)
             raise
 
     def to_representation(self, instance):
-        return {'id': instance.pk, 'reason': instance.reason, 'comment': instance.comment}
+        # What was sent and nothing of the row: an id or the merged comment would tell of an earlier complaint.
+        return {'reason': self.validated_data['reason'], 'comment': self.validated_data['comment']}
 
 
 def _with_later_complaint(comment: str, reason: str, added_comment: str) -> str:
@@ -172,6 +179,8 @@ def _with_later_complaint(comment: str, reason: str, added_comment: str) -> str:
     limit = settings.REPORT_COMMENT_MAX_LENGTH
     label = Report.Reason(reason).label
     added = (f'{label}: {added_comment}' if added_comment else label)[:limit]
+    if comment.endswith(added):
+        return comment  # the same words sent again must not push the earlier ones out
     earlier = comment[:max(limit - len(added) - len(COMMENT_SEPARATOR), 0)]
     return COMMENT_SEPARATOR.join(filter(None, (earlier, added)))
 

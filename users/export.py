@@ -208,7 +208,7 @@ def _reports_filed(user):
 
 
 def build_user_export(user) -> dict:
-    from favorites.models import Favorite
+    from favorites.models import Favorite, PriceDropNotice
     from feedback.models import ContactMessage
     from leads.models import Lead
     from notifications.models import DeferredMessage, DeliveryLog, EmailUnsubscribe, Notification
@@ -274,6 +274,9 @@ def build_user_export(user) -> dict:
         'favorites': _rows(
             Favorite.objects.filter(user=user).order_by('pk'),
             'local_listing_id', 'imported_listing_id', 'created_at',
+        ),
+        'price_drop_notices': _rows(
+            PriceDropNotice.objects.filter(user=user).order_by('pk'), 'listing_id', 'created_at', 'sent_at',
         ),
         'saved_searches': _rows(
             SavedSearch.objects.filter(user=user).order_by('pk'),

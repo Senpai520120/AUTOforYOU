@@ -6,6 +6,7 @@ import { ApiError } from '@/api/client';
 import { brokerLeadsApi } from '@/api/leads';
 import { LEAD_STATUS_LABELS } from '@/lib/labels';
 import { formatDateTime, formatUsd } from '@/lib/format';
+import { pluralUk } from '@/lib/plural';
 import type { BrokerLeadList as BrokerLeadListData, LeadStatus } from '@/lib/types';
 import EmptyState from '@/components/ui/EmptyState';
 import { ListSkeleton } from '@/components/ui/Skeleton';
@@ -76,12 +77,14 @@ export default function BrokerLeadList() {
       <div className="flex flex-wrap items-center gap-3 mb-4">
         <Link href="/me" className="text-link hover:underline text-sm">← Кабінет</Link>
         <h1 className="text-xl font-medium text-foreground">Заявки</h1>
-        {data && (
-          <span data-testid="new-count" className="text-xs bg-warning/15 text-foreground px-2 py-1 rounded font-medium">
-            Нових: {data.new_count}
-          </span>
-        )}
       </div>
+
+      {data && (
+        <p data-testid="new-count" className="mb-4 flex items-baseline gap-2 text-sm text-muted-foreground">
+          <span className="text-4xl font-medium text-foreground">{data.new_count}</span>
+          {pluralUk(data.new_count, { one: 'нова заявка', few: 'нові заявки', many: 'нових заявок' })}
+        </p>
+      )}
 
       <div className="flex flex-wrap gap-2 mb-4 min-w-0" role="group" aria-label="Фільтр за статусом">
         <button type="button" onClick={() => setParams({ status: '' })} aria-pressed={!status}
@@ -151,10 +154,10 @@ export default function BrokerLeadList() {
                   </div>
                   <LeadStatusBadge status={lead.status} label={lead.status_display} />
                 </div>
-                <p className="mt-2 font-medium text-foreground break-words">{lead.name}</p>
+                <p className="mt-2 text-lg font-medium text-foreground break-words">{lead.name}</p>
                 <p className="text-sm text-foreground break-all">{lead.phone}</p>
                 {lead.car && <p className="text-sm text-muted-foreground break-words">{lead.car}</p>}
-                <dl className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                <dl className="mt-3 border-t border-border pt-3 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-xs text-muted-foreground">
                   <div><dt className="inline text-muted-foreground">Джерело: </dt><dd data-testid="lead-utm-source" className="inline break-all">{lead.utm_source || 'пряме'}</dd></div>
                   <div><dt className="inline text-muted-foreground">Перша реакція: </dt><dd className="inline">{lead.first_response_at ? formatDateTime(lead.first_response_at) : 'ще немає'}</dd></div>
                   <div><dt className="inline text-muted-foreground">Відповідальний: </dt><dd className="inline break-all">{lead.assigned_to ? lead.assigned_to.name : '—'}</dd></div>

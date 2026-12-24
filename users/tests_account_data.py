@@ -21,7 +21,7 @@ from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken
 
 from deals.models import Deal, Review
 from deals.services import confirm_deal, propose_deal
-from favorites.models import Favorite
+from favorites.models import Favorite, PriceDropNotice
 from feedback.models import ContactMessage
 from leads.models import Lead
 from leads.services import create_lead
@@ -259,7 +259,7 @@ class AccountDeletionRequestTests(AccountTestCase):
 
 # Links to the user that `anonymize_user` removes or unlinks.
 CLEARED_ON_DELETION = {
-    'favorites.Favorite.user', 'feedback.ContactMessage.user', 'leads.Lead.user', 'notifications.EmailUnsubscribe.user',
+    'favorites.Favorite.user', 'favorites.PriceDropNotice.user', 'feedback.ContactMessage.user', 'leads.Lead.user', 'notifications.EmailUnsubscribe.user',
     'notifications.DeferredMessage.user', 'notifications.DeliveryLog.user', 'notifications.Notification.user',
     'notifications.NotificationPreference.user', 'pricing.Calculation.user', 'saved_searches.SavedSearch.user',
     'saved_searches.LotAlert.user', 'messaging.ContactBlock.blocker', 'messaging.ContactBlock.blocked',
@@ -341,6 +341,8 @@ class AnonymizeTests(AccountTestCase):
         LotAlert.objects.create(
             user=self.user, listing=make_listing(make_vehicle(), self.other), batch=uuid.uuid4())
         Favorite.objects.create(user=self.user, local_listing=make_local_listing(self.other))
+        PriceDropNotice.objects.create(
+            user=self.user, listing=make_local_listing(make_user()), drop_at=timezone.now(), context={})
         saved = make_pro(self.other)
         SavedMaster.objects.create(user=self.user, profile=saved)
         start = timezone.now() + timedelta(days=1)
@@ -456,7 +458,7 @@ class AnonymizeTests(AccountTestCase):
     def test_private_records_deleted(self):
         self._schedule(days_ago=4)
         self._run_task()
-        for model, field in ((TrustedShop, 'owner'), (SavedSearch, 'user'), (Favorite, 'user'),
+        for model, field in ((TrustedShop, 'owner'), (SavedSearch, 'user'), (Favorite, 'user'), (PriceDropNotice, 'user'),
                              (Notification, 'user'), (EmailUnsubscribe, 'user'), (TelegramLinkToken, 'user'), (DealerApplication, 'user'),
                              (NotificationPreference, 'user'), (DeferredMessage, 'user'), (DeliveryLog, 'user')):
             self.assertFalse(model.objects.filter(**{field: self.user}).exists(), model.__name__)

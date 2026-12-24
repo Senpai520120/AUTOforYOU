@@ -309,6 +309,11 @@ class ReportAdmin(admin.ModelAdmin):
             'comment', 'status', 'decision', 'created_at',
         ]
 
+    def save_model(self, request, obj, form, change):
+        if {'status', 'decision'} & set(form.changed_data):
+            obj.action_taken = None  # recorded for the earlier answer, not for the one typed in by hand
+        super().save_model(request, obj, form, change)
+
     def get_queryset(self, request):
         people = (
             Report.objects.filter(reported_user=OuterRef('reported_user'), status=Report.Status.NEW)

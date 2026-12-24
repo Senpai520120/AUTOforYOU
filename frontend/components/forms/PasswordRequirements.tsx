@@ -1,5 +1,6 @@
 import { Check, Circle } from 'lucide-react';
 import { PASSWORD_MIN_LENGTH } from '@/lib/field-validity';
+import { ICON_STROKE } from '@/lib/utils';
 
 /**
  * Password rules visible before typing and ticked off while typing (10.36 item 17).
@@ -23,8 +24,8 @@ export function PasswordRequirements({ id, password, password2 }: { id: string; 
           <li key={r.id} data-rule={r.id} data-ok={r.ok}
             className={r.ok ? 'flex items-center gap-2 text-foreground' : 'flex items-center gap-2 text-muted-foreground'}>
             {r.ok
-              ? <Check className="size-4 text-success" aria-hidden />
-              : <Circle className="size-4" aria-hidden />}
+              ? <Check className="size-4 text-success" strokeWidth={ICON_STROKE} aria-hidden />
+              : <Circle className="size-4" strokeWidth={ICON_STROKE} aria-hidden />}
             <span>{r.label}</span>
             <span className="sr-only">{r.ok ? '— виконано' : '— ще ні'}</span>
           </li>

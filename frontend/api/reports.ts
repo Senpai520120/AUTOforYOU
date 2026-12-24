@@ -7,5 +7,5 @@ export const reportsApi = {
   create: (data: ReportPayload) =>
     apiPost<{ id: number }>('/api/v1/reports/', data),
   createAboutUser: (data: UserReportPayload) =>
-    apiPost<{ id: number }>('/api/v1/reports/users/', data),
+    apiPost<{ reason: string; comment: string }>('/api/v1/reports/users/', data),
 };

@@ -864,6 +864,12 @@ CELERY_BEAT_SCHEDULE = {
         'schedule': _crontab(minute='*/10'),
         'options': {'expire_seconds': 540},
     },
+    # Price drop notices (9.20) that the run queued at the drop did not finish
+    'price-drop-notices': {
+        'task': 'favorites.tasks.send_price_drop_notices',
+        'schedule': _crontab(minute='*/10'),
+        'options': {'expire_seconds': 540},
+    },
     # Сигнал «Celery жив» сторожу; expire_seconds (не expires: DatabaseScheduler его отбрасывает): при мёртвом worker пинги не копятся и не дают ложный зелёный (9.55)
     'celery-heartbeat': {
         'task': 'core.tasks.send_celery_heartbeat',

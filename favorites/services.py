@@ -1,6 +1,9 @@
 """Telling the savers of an ad that its price went down (9.20)."""
+import logging
 from datetime import timedelta
+from decimal import Decimal
 
+from celery.exceptions import SoftTimeLimitExceeded
 from django.db import transaction
 from django.utils import timezone
 
@@ -9,16 +12,18 @@ from local_listings.models import LocalListing
 from local_listings.services import is_price_reduced, public_price_rows
 from notifications.services import notify
 
-from .models import Favorite, PriceDropAlert
+from .models import Favorite, PriceDropAlert, PriceDropNotice
+
+logger = logging.getLogger(__name__)
 
 QUIET_PERIOD = timedelta(days=1)
 BATCH_SIZE = 200
+# A price older than this is stale news; the rows, sent or not, are deleted then.
+NOTICE_TTL = timedelta(days=2)
 
 
 def notify_price_drop(listing_id: int) -> int:
     """Notify about the latest public price of the ad. Returns how many savers will be told."""
-    from .tasks import send_price_drop_batch
-
     if not c2c_enabled():
         return 0
     now = timezone.now()
@@ -35,11 +40,8 @@ def notify_price_drop(listing_id: int) -> int:
         if PriceDropAlert.objects.filter(listing=listing, notified_at__gt=now - QUIET_PERIOD).exists():
             return 0
         savers = list(
-            Favorite.objects.filter(
-                local_listing=listing, created_at__lt=history[0].published_at,
-                user__is_active=True, user__is_banned=False, user__deleted_at__isnull=True,
-                user__deletion_scheduled_at__isnull=True,
-            ).exclude(user_id=listing.owner_id).values_list('user_id', flat=True))
+            _savers(listing).filter(created_at__lt=history[0].published_at)
+            .exclude(user_id=listing.owner_id).values_list('user_id', flat=True))
         if not savers:
             return 0
         context = {
@@ -48,14 +50,69 @@ def notify_price_drop(listing_id: int) -> int:
             'old_price': f'{min(row.price for row in history[1:]):.2f}', 'new_price': f'{listing.price:.2f}',
             'currency': listing.currency,
         }
-        # The mark first: a repeated task must not tell the same people again.
+        # With the mark, so that a lost broker message or a dead worker loses nobody.
         PriceDropAlert.objects.update_or_create(listing=listing, defaults={'notified_at': now})
-    # Outside the lock, in separate tasks: many savers do not hold the ad and do not share one time limit.
-    for start in range(0, len(savers), BATCH_SIZE):
-        send_price_drop_batch.delay(listing_id, savers[start:start + BATCH_SIZE], context)
+        PriceDropNotice.objects.bulk_create(
+            [PriceDropNotice(listing=listing, user_id=user_id, drop_at=history[0].published_at, context=context)
+             for user_id in savers],
+            batch_size=BATCH_SIZE, ignore_conflicts=True,
+        )
+        # Sent outside the lock; if the queue is down now, the periodic run sends them.
+        transaction.on_commit(_queue_notices, robust=True)
     return len(savers)
 
 
-def send_price_drop(listing_id: int, user_ids: list[int], context: dict) -> None:
-    for user_id in user_ids:
-        notify(user_id, 'favorite_price_drop', context, f'/local/{listing_id}', listing_id=listing_id)
+def _queue_notices() -> None:
+    from .tasks import send_price_drop_notices
+
+    send_price_drop_notices.delay()
+
+
+def _savers(listing):
+    """Favorites of the ad whose owners may still be written to."""
+    return Favorite.objects.filter(
+        local_listing=listing, user__is_active=True, user__is_banned=False, user__deleted_at__isnull=True,
+        user__deletion_scheduled_at__isnull=True,
+    )
+
+
+def send_price_drop_notices() -> int:
+    """Send a portion of the waiting notices, queue the next one if more are left. Returns how many were handled."""
+    from .tasks import send_price_drop_notices as task
+
+    PriceDropNotice.objects.filter(created_at__lt=timezone.now() - NOTICE_TTL).delete()
+    waiting = PriceDropNotice.objects.filter(sent_at__isnull=True)
+    pks = list(waiting.order_by('pk').values_list('pk', flat=True)[:BATCH_SIZE])
+    handled = 0
+    for pk in pks:
+        try:
+            handled += _send_notice(pk)
+        except SoftTimeLimitExceeded:
+            raise
+        except Exception as exc:  # one broken row does not stop the others
+            logger.error('price drop notice pk=%s was not sent: %s', pk, type(exc).__name__)
+    if handled and len(pks) == BATCH_SIZE:
+        task.delay()
+    return handled
+
+
+def _send_notice(pk: int) -> int:
+    # The notification and the mark commit together; the row lock keeps a second copy of the task away.
+    with transaction.atomic():
+        notice = (
+            PriceDropNotice.objects.select_for_update(skip_locked=True, of=('self',))
+            .select_related('listing').filter(pk=pk, sent_at__isnull=True).first()
+        )
+        if notice is None:
+            return 0
+        listing = notice.listing
+        # The price may have changed again and the saver may have left while the notice waited.
+        if (listing.status == LocalListing.Status.ACTIVE
+                and (listing.price, listing.currency) == (
+                    Decimal(notice.context['new_price']), notice.context['currency'])
+                and _savers(listing).filter(user_id=notice.user_id).exists()):
+            notify(notice.user_id, 'favorite_price_drop', notice.context, f'/local/{listing.pk}',
+                   listing_id=listing.pk)
+        notice.sent_at = timezone.now()
+        notice.save(update_fields=['sent_at'])
+    return 1

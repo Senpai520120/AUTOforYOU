@@ -133,7 +133,7 @@ RETRY_AFTER_MAX_COUNTDOWN = 600
     retry_backoff_max=TELEGRAM_RETRY_BACKOFF_MAX,
     name='integrations.tasks.send_notification',
 )
-def send_notification(self, user_id: int, text: str, buttons=None, group=None, listing_id=None):
+def send_notification(self, user_id: int, text: str, buttons=None, group=None, listing_id=None, kind=''):
     """
     Отправляет Telegram-уведомление привязанному пользователю через адаптер `telegram_bot.provider`.
     Telegram не налаштовано -> {'sent': False, 'reason': 'not_configured'}; пропуск виден в статусе интеграций.
@@ -148,6 +148,7 @@ def send_notification(self, user_id: int, text: str, buttons=None, group=None, l
         buttons: список dict {text, url} для inline-кнопок (необязательно).
         group: notification group (9.20): its switch and the quiet hours apply. None - sent at once.
         listing_id: the message is about this ad being in the catalog; a held one is dropped once it is not.
+        kind: the notification type, when a held message has one more condition (notifications/deferred.py).
     """
     from django.contrib.auth import get_user_model
 
@@ -180,7 +181,7 @@ def send_notification(self, user_id: int, text: str, buttons=None, group=None, l
             return {'sent': False, 'reason': 'switched off'}
         if until := preferences.quiet_until(user_id):
             DeferredMessage.objects.create(
-                user=user, channel=preferences.TELEGRAM, group=group, listing_id=listing_id, text=text,
+                user=user, channel=preferences.TELEGRAM, group=group, listing_id=listing_id, kind=kind, text=text,
                 buttons=buttons, send_after=until)
             preferences.log_delivery(user_id, preferences.TELEGRAM, DeliveryLog.Status.DEFERRED, group)
             return {'sent': False, 'reason': 'deferred'}

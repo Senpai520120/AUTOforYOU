@@ -18,6 +18,7 @@ import ErrorState from '@/components/ui/ErrorState';
 import LoadingState from '@/components/ui/LoadingState';
 import PhotoUploadBlock, { type PhotoUploadHandle } from './PhotoUploadBlock';
 import UndoDelete from './UndoDelete';
+import FormSteps from '@/components/forms/FormSteps';
 import { BODY_LABELS, COLOR_LABELS, CONDITION_LABELS, DOOR_COUNTS, DOORS_LABEL, DRIVE_LABELS, FUEL_LABELS, IMPORT_ORIGIN_LABELS, POSTING_AS_DEALER, TRANSMISSION_LABELS, moderationTermText, optionsOf, powerLabel, type ImportOrigin } from '@/lib/labels';
 import { ENGINE_VOLUME_ERROR, isEngineVolume, volumeOfCc, volumeOfText } from '@/lib/engine-volume';
 import { FIELD_CLASS } from './field-classes';
@@ -193,6 +194,7 @@ interface Props {
 }
 
 export default function LocalListingForm({ initial, listingId }: Props) {
+  const [step, setStep] = useState('car');
   const router = useRouter();
   const baseId = useId();
   const fid = (k: string) => `${baseId}-${k}`;
@@ -535,8 +537,31 @@ export default function LocalListingForm({ initial, listingId }: Props) {
     );
   }
 
+  // Stages are shown for a new ad only: an edit goes straight to the field to change.
+  const steps = [
+    { key: 'car', label: 'Авто', done: [car.make, car.model, year, mileageKm, driveType, color, customsCleared, accident].every(Boolean) },
+    { key: 'vin', label: 'VIN і пригін', done: !!vin || (!!origin && origin !== 'usa') },
+    { key: 'price', label: 'Ціна і місто', done: !!price && !!city },
+    { key: 'photos', label: 'Фото й опис', done: pendingFiles.length > 0 && !minPhotosError(config, pendingFiles.length) },
+    { key: 'contact', label: 'Контакти й правила', done: agreedToRules && legalConfirmed },
+  ].map((s) => ({ ...s, id: fid(`step-${s.key}`) }));
+  const stepHeading = (key: string) => {
+    const index = steps.findIndex((s) => s.key === key);
+    return !isEdit && (
+      <h2 id={steps[index].id} className="scroll-mt-4 text-base font-medium text-foreground">
+        {index + 1}. {steps[index].label}
+      </h2>
+    );
+  };
+  const trackStep = (e: React.FocusEvent<HTMLFormElement>) => {
+    const reached = e.target.closest<HTMLElement>('[data-step]')?.dataset.step;
+    if (reached) setStep(reached);
+  };
+
   return (
-    <form ref={formRef} onSubmit={handleSubmit} onInput={clearEditedError} className="space-y-6 max-w-2xl">
+    <form ref={formRef} onSubmit={handleSubmit} onInput={clearEditedError} onFocus={trackStep} className="space-y-6 max-w-2xl">
+      {!isEdit && <FormSteps steps={steps} current={step} />}
+
       {/* VIN prefill */}
       {!isEdit && (
         <div className="bg-warning/15 border border-warning rounded-xl p-4">
@@ -586,7 +611,8 @@ export default function LocalListingForm({ initial, listingId }: Props) {
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      {stepHeading('car')}
+      <div data-step="car" className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <MakeModelSelect
           value={car}
           onChange={setCar}
@@ -706,7 +732,8 @@ export default function LocalListingForm({ initial, listingId }: Props) {
         ))}
       </div>
 
-      <fieldset className="space-y-3">
+      {stepHeading('vin')}
+      <fieldset data-step="vin" className="space-y-3">
         <legend className={labelCls}>VIN, держномер і пригін</legend>
         <div>
           <label htmlFor={fid('import_origin')} className={labelCls}>Звідки пригнано авто</label>
@@ -775,7 +802,8 @@ export default function LocalListingForm({ initial, listingId }: Props) {
         )}
       </fieldset>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      {stepHeading('price')}
+      <div data-step="price" className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="sm:col-span-2">
           <label htmlFor={fid('price')} className={labelCls}>Ціна *</label>
           <NumberInput plain id={fid('price')} aria-invalid={!!errors.price} aria-describedby={errors.price ? fid('err-price') : undefined} className={inputCls} value={price} onValueChange={setPrice} required placeholder="500000" min={0} />
@@ -802,7 +830,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
         </div>
       </div>
 
-      <div>
+      <div data-step="price">
         <CityAutocomplete
           id={fid('city')}
           label="Населений пункт *"
@@ -822,7 +850,8 @@ export default function LocalListingForm({ initial, listingId }: Props) {
       </div>
 
       {/* Photo block — edit mode: immediate upload; create mode: buffer until submit */}
-      <div>
+      {stepHeading('photos')}
+      <div data-step="photos">
         <span className={labelCls}>Фото</span>
         {isEdit && createdListingId ? (
           <PhotoUploadBlock
@@ -838,7 +867,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
         {photoError && <p role="alert" className="text-xs text-destructive mt-1">{photoError}</p>}
       </div>
 
-      <div>
+      <div data-step="photos">
         <label htmlFor={fid('description')} className={labelCls}>Опис</label>
         <textarea id={fid('description')}
           className={inputCls}
@@ -862,7 +891,8 @@ export default function LocalListingForm({ initial, listingId }: Props) {
         {errors.description && <p id={fid('err-description')} role="alert" className={errCls}>{errors.description}</p>}
       </div>
 
-      <div>
+      {stepHeading('contact')}
+      <div data-step="contact">
         <label htmlFor={fid('contact_phone')} className={labelCls}>Контактний телефон</label>
         <input id={fid('contact_phone')}
           className={inputCls}
@@ -893,7 +923,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
       </div>
 
       {!isEdit && (
-        <div>
+        <div data-step="contact">
           <label className="flex items-start gap-3 cursor-pointer">
             <input
               type="checkbox"

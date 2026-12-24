@@ -240,7 +240,7 @@ def approve_listing(listing: LocalListing, admin_user, request=None, seen_versio
             'expires_at', 'expiry_warned', 'expiry_final_warned', 'approved_price', 'approved_currency',
         ])
         publish_price(fresh, now)  # 9.7: from this moment visitors see the price
-        close_listing_reports(listing, admin_user, request, action_taken=False)
+        close_listing_reports(listing, admin_user, request)  # the owner may have fixed what was complained about
         log_action(
             admin_user, AuditAction.LISTING_APPROVE, listing, request=request,
             before=before, after={'status': listing.status},
@@ -565,7 +565,7 @@ def unblock_listing(listing: LocalListing, by, request=None) -> LocalListing:
     with transaction.atomic():
         _unblock(listing, by, request=request)
         if was_blocked:
-            close_listing_reports(listing, by, request, action_taken=False)  # after the ad row is locked, as everywhere
+            close_listing_reports(listing, by, request)  # after the ad row is locked, as everywhere
     return listing
 
 

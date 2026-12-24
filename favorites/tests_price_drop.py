@@ -7,9 +7,9 @@ from celery.exceptions import SoftTimeLimitExceeded
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from favorites.models import Favorite, PriceDropAlert
-from favorites.services import send_price_drop
-from favorites.tasks import send_price_drop_batch
+from favorites.models import Favorite, PriceDropAlert, PriceDropNotice
+from favorites.services import _send_notice, send_price_drop_notices
+from favorites.tasks import send_price_drop_notices as send_task
 from local_listings.models import ListingPriceHistory
 from local_listings.services import publish_price, record_price_change
 from notifications.models import Notification, NotificationPreference
@@ -57,16 +57,73 @@ class PriceDropNoticeTests(TestCase):
         second = make_user()
         self.save_for(second)
         with patch('favorites.services.BATCH_SIZE', 1), patch(
-            'favorites.tasks.send_price_drop_batch.delay', wraps=send_price_drop_batch.delay,
+            'favorites.tasks.send_price_drop_notices.delay', wraps=send_task.delay,
         ) as batch:
             self.change('450000')
-        self.assertEqual(batch.call_count, 2)
+        self.assertEqual(batch.call_count, 3)  # the drop, then one more while a portion comes back full
         self.assertEqual({n.user for n in self.notices()}, {self.saver, second})
 
     def test_time_limit_is_not_swallowed(self):
+        self.drop_with_the_queue_down()
         with patch('notifications.services.create_notification', side_effect=SoftTimeLimitExceeded):
             with self.assertRaises(SoftTimeLimitExceeded):
-                send_price_drop(self.listing.pk, [self.saver.pk], {})
+                send_price_drop_notices()
+
+    def drop_with_the_queue_down(self, price='450000'):
+        with patch('favorites.tasks.send_price_drop_notices.delay', side_effect=ConnectionError), \
+                self.assertLogs('django.test', 'ERROR'):
+            self.change(price)
+
+    def test_the_next_run_sends_what_the_queue_lost(self):
+        self.drop_with_the_queue_down()
+        self.assertFalse(self.notices().exists())
+        send_price_drop_notices()
+        send_price_drop_notices()
+        self.assertEqual(self.notices().count(), 1)
+
+    def test_a_redelivery_in_the_middle_tells_nobody_twice(self):
+        second = make_user()
+        self.save_for(second)
+        self.drop_with_the_queue_down()
+        create = Notification.objects.create
+        calls = []
+
+        def die_on_the_second(**fields):
+            calls.append(fields)
+            if len(calls) == 2:
+                raise SoftTimeLimitExceeded
+            return create(**fields)
+
+        with patch.object(Notification.objects, 'create', side_effect=die_on_the_second):
+            with self.assertRaises(SoftTimeLimitExceeded):
+                send_price_drop_notices()
+        send_price_drop_notices()
+        self.assertEqual(sorted(n.user_id for n in self.notices()), sorted([self.saver.pk, second.pk]))
+
+    def test_a_second_copy_of_the_task_skips_a_sent_row(self):
+        self.drop_with_the_queue_down()
+        pk = PriceDropNotice.objects.get().pk  # both copies have read it as waiting
+        self.assertEqual((_send_notice(pk), _send_notice(pk)), (1, 0))
+        self.assertEqual(self.notices().count(), 1)
+
+    def test_a_waiting_notice_of_an_old_price_is_not_sent(self):
+        self.drop_with_the_queue_down()
+        self.change('480000')
+        send_price_drop_notices()
+        self.assertFalse(self.notices().exists())
+
+    def test_a_saver_who_left_meanwhile_is_not_told(self):
+        self.drop_with_the_queue_down()
+        Favorite.objects.all().delete()
+        send_price_drop_notices()
+        self.assertFalse(self.notices().exists())
+
+    def test_old_rows_are_purged_unsent(self):
+        self.drop_with_the_queue_down()
+        PriceDropNotice.objects.update(created_at=timezone.now() - timedelta(days=2, minutes=1))
+        send_price_drop_notices()
+        self.assertFalse(PriceDropNotice.objects.exists())
+        self.assertFalse(self.notices().exists())
 
     def test_once_a_day_per_ad(self):
         self.change('450000')

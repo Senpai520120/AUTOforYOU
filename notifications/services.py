@@ -92,7 +92,10 @@ def notify(
             from integrations.tasks import send_notification
             group = group_of(ntype)
             # Only what is set: a worker of the previous release does not know these arguments.
-            extra = {key: value for key, value in (('group', group), ('listing_id', listing_id)) if value}
+            # Named only for the type with a condition of its own while held (notifications/deferred.py).
+            kind = ntype if ntype == Notification.Type.FAVORITE_PRICE_DROP else ''
+            extra = {key: value for key, value in
+                     (('group', group), ('listing_id', listing_id), ('kind', kind)) if value}
             send_notification.delay(user_id, f'{title}\n{text}', **extra)
         except SoftTimeLimitExceeded:
             raise

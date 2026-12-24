@@ -34,7 +34,7 @@ export function useMakes() {
   return { makes, error, retry: () => setAttempt((n) => n + 1) };
 }
 
-function useModels(makeId: string) {
+export function useModels(makeId: string) {
   const [loaded, setLoaded] = useState<{ makeId: string; rows: CatalogItem[] }>({ makeId: '', rows: [] });
   useEffect(() => {
     if (!makeId) return;

@@ -19,10 +19,13 @@ KINDS = ('listing', 'user', 'review', 'request')
 
 
 def _state(report: Report) -> str:
+    # The status goes first: changed by hand in the admin, it must win over an outcome recorded before.
     if report.status == Report.Status.NEW:
         return 'new'
+    if report.status == Report.Status.DISMISSED:
+        return 'no_violation'
     if report.action_taken is None:
-        return 'no_violation' if report.status == Report.Status.DISMISSED else 'checked'
+        return 'checked'
     return 'helped' if report.action_taken else 'no_violation'
 
 
@@ -37,8 +40,7 @@ def _visible_targets(reports) -> dict[str, set[int]]:
         if request_ids else set(),
         # Only complaints made on the seller page itself: after one made in a dialogue the link would say that
         # the master or the client written to is also this seller.
-        'sellers': users_with_seller_page(
-            {r.reported_user_id for r in reports if r.reported_user_id and r.conversation_id is None}),
+        'sellers': users_with_seller_page({r.reported_user_id for r in reports if r.from_seller_page}),
     }
 
 
@@ -62,8 +64,9 @@ def _target(report: Report, visible: dict[str, set[int]]) -> dict:
         return {'kind': 'request', 'available': True, 'title': f'{request.category.name}, {request.city.name}',
                 'url': '/me/master-requests/feed'}
     # A person is never named here, and a missing seller page is not reported: it could be a measure against them.
-    on_seller_page = report.conversation_id is None
-    url = f'/sellers/{report.reported_user_id}' if on_seller_page and report.reported_user_id in visible['sellers'] else ''
+    url = ''
+    if report.from_seller_page and report.reported_user_id in visible['sellers']:
+        url = f'/sellers/{report.reported_user_id}'
     return {'kind': 'user', 'available': True, 'title': '', 'url': url}
 
 

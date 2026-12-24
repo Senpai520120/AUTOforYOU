@@ -14,7 +14,7 @@ from integrations.email import send_email
 from local_listings.models import LocalListing
 
 from .email_kinds import get_kind
-from .models import DeferredMessage, DeliveryLog
+from .models import DeferredMessage, DeliveryLog, Notification
 from .preferences import EMAIL, log_delivery, quiet_until
 
 logger = logging.getLogger(__name__)
@@ -72,16 +72,24 @@ def send_due(now=None) -> int:
 
 def _still_wanted(message) -> bool:
     """What held on the day of writing may not hold any more."""
+    from local_listings.services import is_price_reduced, public_price_rows  # it imports notifications
+
     from .email import may_receive  # email.py imports this module
 
     user = message.user
     if not user.is_active or user.is_banned or user.deleted_at is not None:
         return False
-    if message.listing_id and not LocalListing.objects.filter(
-        pk=message.listing_id, status=LocalListing.Status.ACTIVE,
-    ).exclude(expires_at__lte=timezone.now()).exists():
-        return False
-    return message.channel != EMAIL or may_receive(user, get_kind(message.kind))
+    if message.listing_id:
+        listing = LocalListing.objects.filter(
+            pk=message.listing_id, status=LocalListing.Status.ACTIVE,
+        ).exclude(expires_at__lte=timezone.now()).first()
+        if listing is None:
+            return False
+        if message.kind == Notification.Type.FAVORITE_PRICE_DROP and not is_price_reduced(listing, public_price_rows(listing)):
+            return False
+    if message.channel == EMAIL:
+        return may_receive(user, get_kind(message.kind))
+    return user.deletion_scheduled_at is None
 
 
 def _send_one(pk: int) -> int:
@@ -109,6 +117,8 @@ def _send_one(pk: int) -> int:
         else:
             # The task checks the settings again: the channel may have been switched off meanwhile.
             about = {"listing_id": message.listing_id} if message.listing_id else {}
+            if message.kind:
+                about["kind"] = message.kind  # kept if the message is held once more
             send_notification.delay(
                 message.user_id, message.text, buttons=message.buttons, group=message.group, **about)
         message.delete()

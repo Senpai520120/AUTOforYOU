@@ -401,7 +401,7 @@ export default function MyLocalListingsPage() {
                         )}
                       </div>
                       <p className="text-sm text-muted-foreground mt-1">
-                        {formatNumber(l.price)} {l.currency}
+                        <span className="text-base font-medium text-foreground">{formatNumber(l.price)} {l.currency}</span>
                         {' · '}{l.city_name}, {l.region_name}
                         {' · '}{formatNumber(l.mileage_km)} км
                       </p>
@@ -453,7 +453,7 @@ export default function MyLocalListingsPage() {
                   </div>
 
                   {/* Actions */}
-                  <div className="mt-3 flex gap-2 flex-wrap">
+                  <div className="mt-3 border-t border-border pt-3 flex gap-2 flex-wrap">
                     {l.status === 'rejected' ? (
                       <Link
                         href={`/local/${l.id}/edit`}

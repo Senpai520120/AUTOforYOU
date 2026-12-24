@@ -1,4 +1,5 @@
 """9.40: «Мої скарги» - the author's own complaints and how they were checked."""
+from django.contrib import admin
 from django.db import connection
 from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
@@ -6,8 +7,8 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from local_listings.models import LocalListing
-from local_listings.services import approve_listing, reject_listing
+from local_listings.models import BlockedSource, LocalListing
+from local_listings.services import approve_listing, block_listing, reject_listing, unblock_listing
 from messaging.models import Conversation
 from services.models import FeedStatus, ProReview, ServiceRequest
 from tests.base import CleanCacheTestCase
@@ -54,7 +55,7 @@ class MyReportsTests(CleanCacheTestCase):
         self.assertEqual(self.rows(self.moderator), [])
 
     def test_row_has_nothing_about_moderator_measure_or_reported_person(self):
-        self.complain(reported_user=self.seller)
+        self.complain(reported_user=self.seller, from_seller_page=True)
         warn_user(self.seller, self.moderator, 'внутрішня примітка')
         row = self.rows()[0]
         self.assertEqual(set(row), {'id', 'reason', 'reason_label', 'created_at', 'state', 'target'})
@@ -80,11 +81,30 @@ class MyReportsTests(CleanCacheTestCase):
         Report.objects.filter(pk=report.pk).update(status=Report.Status.REVIEWED, decision='', action_taken=None)
         self.assertEqual(self.rows()[0]['state'], 'checked')
 
-    def test_approving_the_ad_means_no_violation(self):
+    def test_status_changed_by_hand_wins_over_the_old_outcome(self):
+        report = self.complain()
+        for status, state in ((Report.Status.DISMISSED, 'no_violation'), (Report.Status.NEW, 'new')):
+            Report.objects.filter(pk=report.pk).update(status=status, action_taken=True)
+            self.assertEqual(self.rows()[0]['state'], state)
+
+    def test_an_answer_typed_in_the_admin_drops_the_old_outcome(self):
+        report = self.complain()
+        close_report(report, self.moderator, Report.Status.REVIEWED, action_taken=True)
+        report.status = Report.Status.REVIEWED
+        form = type('Form', (), {'changed_data': ['decision']})()
+        admin.site._registry[Report].save_model(None, report, form, True)
+        self.assertEqual(self.rows()[0]['state'], 'checked')
+
+    def test_approval_and_lifting_a_ban_block_are_not_a_refusal(self):
         pending = make_local_listing(self.seller, status=LocalListing.Status.PENDING)
         self.complain(listing=pending)
         approve_listing(pending, self.moderator)
-        self.assertEqual(self.rows()[0]['state'], 'no_violation')
+        self.assertEqual(self.rows()[0]['state'], 'checked')
+        blocked = make_local_listing(self.seller)
+        block_listing(blocked, self.moderator, 'бан', BlockedSource.USER_BAN)
+        self.complain(listing=blocked)
+        unblock_listing(blocked, self.moderator)
+        self.assertEqual(self.rows()[0]['state'], 'checked')
 
     def test_rejected_ad_is_helped_and_shown_without_content(self):
         pending = make_local_listing(self.seller, status=LocalListing.Status.PENDING)

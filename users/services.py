@@ -502,7 +502,7 @@ def anonymize_user(user, *, due_before=None) -> bool:
     даты - иначе пользователь успел отменить его, пока задача шла по списку.
     Возвращает False, если аккаунт уже обезличен или удаление отменено.
     """
-    from favorites.models import Favorite
+    from favorites.models import Favorite, PriceDropNotice
     from feedback.models import ContactMessage
     from integrations.models import OutboxMessage
     from leads.services import anonymize_user_leads
@@ -552,6 +552,7 @@ def anonymize_user(user, *, due_before=None) -> bool:
         SavedSearch.objects.filter(user=locked).delete()
         LotAlert.objects.filter(user=locked).delete()  # kept by a deleted search, so removed by user
         Favorite.objects.filter(user=locked).delete()
+        PriceDropNotice.objects.filter(user=locked).delete()
         ContactBlock.objects.filter(models.Q(blocker=locked) | models.Q(blocked=locked)).delete()
         MessagingPreference.objects.filter(user=locked).delete()
         # 9.14: own photos go like the ad photos below (plates, home, papers); the files follow by signal.

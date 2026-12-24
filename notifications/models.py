@@ -125,7 +125,7 @@ class DeferredMessage(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='+')
     channel = models.CharField(max_length=10)
     group = models.CharField(max_length=20, blank=True)
-    # E-mail only: the kind of the letter (notifications/email_kinds.py).
+    # E-mail: the kind of the letter (notifications/email_kinds.py). Telegram: a type with its own condition.
     kind = models.CharField(max_length=40, blank=True)
     # Set when the message is about this ad being in the catalog.
     listing = models.ForeignKey(

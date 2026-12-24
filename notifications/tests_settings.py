@@ -1,6 +1,7 @@
 """9.20: notification settings, quiet hours, the delivery journal."""
 import datetime
 import threading
+from decimal import Decimal
 from unittest import skipUnless
 from unittest.mock import patch
 
@@ -10,7 +11,7 @@ from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
 from integrations.tasks import send_notification
-from local_listings.services import _notify_owner
+from local_listings.services import _notify_owner, publish_price
 from notifications.deferred import send_due
 from notifications.email import send_user_email
 from notifications.models import (
@@ -277,6 +278,34 @@ class HeldMessageTests(TestCase):
                     self.flush()
                 self.assertEqual(delay.call_count, sent)
                 self.assertFalse(DeferredMessage.objects.exists())
+
+    def test_nothing_waiting_goes_to_one_who_asked_to_delete_the_account(self):
+        with patch(PROVIDER), patch(NOW, return_value=kyiv(23)):
+            send_notification(self.user.pk, 'text', group='messages')
+        type(self.user).objects.filter(pk=self.user.pk).update(deletion_scheduled_at=timezone.now())
+        with patch(DELAY) as delay:
+            self.flush()
+        delay.assert_not_called()
+        self.assertFalse(DeferredMessage.objects.exists())
+
+    @override_settings(LOCAL_LISTING_PRICE_DROP_MIN_PERCENT=1)
+    def test_waiting_price_drop_is_dropped_once_the_price_is_back(self):
+        listing = make_local_listing(make_user(), price='500000')
+        publish_price(listing, at=timezone.now() - datetime.timedelta(days=5))
+        for price, sent in (('450000', 1), ('500000', 0)):
+            with self.subTest(price):
+                with patch(PROVIDER), patch(NOW, return_value=kyiv(23)), patch(DELAY) as delay:
+                    delay.side_effect = lambda *args, **kwargs: send_notification(*args, **kwargs)
+                    with self.captureOnCommitCallbacks(execute=True):
+                        notify(self.user.pk, 'favorite_price_drop', {
+                            'listing': 'a', 'old_price': '1', 'new_price': '2', 'currency': 'UAH',
+                        }, listing_id=listing.pk)
+                listing.price = Decimal(price)
+                listing.save(update_fields=['price'])
+                publish_price(listing)
+                with patch(DELAY) as delay:
+                    self.flush()
+                self.assertEqual(delay.call_count, sent)
 
     @override_settings(EMAIL_MODE='real')
     def test_approval_waits_and_a_refusal_does_not(self):

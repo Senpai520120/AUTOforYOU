@@ -1,5 +1,5 @@
 /**
- * E2E: task 10.36 - password rules up front, reset of an empty broker list, the visible name of the menu button.
+ * E2E: task 10.36 - password rules, broker list, menu button, ad form steps, search suggestions.
  */
 import { test, expect, storageStatePath } from './fixtures';
 
@@ -31,5 +31,46 @@ test.describe('10.36 header on a phone', () => {
     await page.goto('/');
     await expect(page.getByRole('button', { name: 'Меню' })).toHaveText('Меню');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  });
+});
+
+test.describe('10.36 long ad form', () => {
+  test.use({ storageState: storageStatePath('seller'), viewport: { width: 390, height: 844 } });
+
+  test('@mobile the steps show the current and the filled stage', async ({ page }) => {
+    await page.goto('/local/new');
+    const steps = page.getByRole('navigation', { name: 'Кроки оголошення' });
+    await expect(steps.getByRole('link', { name: 'Авто' })).toHaveAttribute('aria-current', 'step');
+
+    await page.getByLabel('Ціна *').focus();
+    await expect(steps.getByRole('link', { name: 'Ціна і місто' })).toHaveAttribute('aria-current', 'step');
+
+    await expect(steps.getByRole('link', { name: 'Контакти й правила (заповнено)' })).toHaveCount(0);
+    await page.getByLabel(/Погоджуюсь з/).check();
+    await page.getByLabel(/Авто не в розшуку/).check();
+    await expect(steps.getByRole('link', { name: 'Контакти й правила (заповнено)' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  });
+});
+
+test.describe('10.36 catalog search', () => {
+  test('suggests makes, then the models of the typed make', async ({ page }) => {
+    await page.goto('/ua');
+    const search = page.getByLabel('Пошук', { exact: true });
+    const options = page.locator(`datalist[id$="search-options"] option`);
+    await expect(options).toHaveCount(0);
+    await search.fill('Sko');
+    await expect(page.locator('datalist[id$="search-options"] option[value="Skoda"]')).toHaveCount(1);
+    await search.fill('Skoda ');
+    await expect(page.locator('datalist[id$="search-options"] option[value="Skoda Octavia"]')).toHaveCount(1);
+  });
+});
+
+test.describe('10.36 broker summary', () => {
+  test.use({ storageState: storageStatePath('broker') });
+
+  test('the number of new requests is the headline of the list', async ({ page }) => {
+    await page.goto('/broker/leads');
+    await expect(page.getByTestId('new-count')).toHaveText(/^\d+(нова заявка|нові заявки|нових заявок)$/);
   });
 });
