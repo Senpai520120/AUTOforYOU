@@ -11,7 +11,7 @@ from listings.serializers import ListingFilterSerializer
 from local_listings.serializers import LocalListingQuerySerializer, validate_catalog_params
 
 from .kinds import available_kinds
-from .models import SavedSearch
+from .models import SavedSearch, SavedSearchFrequency
 
 
 def _validate_lot_params(filters) -> dict:
@@ -53,10 +53,15 @@ def _saved_value(value) -> str:
 
 
 class SavedSearchSerializer(serializers.ModelSerializer):
+    frequency = serializers.ChoiceField(choices=SavedSearchFrequency.choices, required=False)
+
     class Meta:
         model = SavedSearch
-        fields = ['id', 'kind', 'name', 'filters', 'notify', 'last_notified_at', 'created_at']
+        fields = ['id', 'kind', 'name', 'filters', 'notify', 'frequency', 'last_notified_at', 'created_at']
         read_only_fields = ['last_notified_at', 'created_at']
+
+    def to_representation(self, instance):
+        return {**super().to_representation(instance), 'frequency': instance.effective_frequency}
 
     def validate_name(self, value):
         if '\x00' in value:

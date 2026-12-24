@@ -252,7 +252,8 @@ test.describe('Зміна пароля і сесії (23-P11)', () => {
     await page.getByLabel('Новий пароль', { exact: true }).fill(NEW_PASSWORD);
     await page.getByLabel('Повторіть новий пароль').fill(NEW_PASSWORD);
     await page.getByRole('button', { name: 'Змінити пароль' }).click();
-    await expect(page.getByTestId('form-error')).toContainText('Поточний пароль невірний.');
+    await expect(page.getByRole('alert').filter({ hasText: 'Поточний пароль невірний.' })).toBeVisible();
+    await expect(page.getByLabel('Поточний пароль')).toBeFocused();
     await expect(page.getByText('Пароль змінено, інші пристрої вийшли з акаунту')).toHaveCount(0);
 
     await page.context().clearCookies();

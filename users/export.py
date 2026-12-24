@@ -211,7 +211,8 @@ def build_user_export(user) -> dict:
     from favorites.models import Favorite
     from feedback.models import ContactMessage
     from leads.models import Lead
-    from notifications.models import EmailUnsubscribe, Notification
+    from notifications.models import DeferredMessage, DeliveryLog, EmailUnsubscribe, Notification
+    from notifications.preferences import get_settings
     from payments.models import Payment
     from pricing.models import Calculation
     from saved_searches.models import LotAlert, SavedSearch
@@ -276,7 +277,7 @@ def build_user_export(user) -> dict:
         ),
         'saved_searches': _rows(
             SavedSearch.objects.filter(user=user).order_by('pk'),
-            'name', 'kind', 'filters', 'notify', 'last_notified_at', 'created_at',
+            'name', 'kind', 'filters', 'notify', 'frequency', 'last_notified_at', 'created_at',
         ),
         'lot_alerts': _rows(
             LotAlert.objects.filter(user=user).order_by('pk'),
@@ -288,6 +289,14 @@ def build_user_export(user) -> dict:
         ),
         'email_unsubscribes': _rows(
             EmailUnsubscribe.objects.filter(user=user).order_by('pk'), 'kind', 'created_at',
+        ),
+        'notification_settings': get_settings(user),
+        'deferred_messages': _rows(
+            DeferredMessage.objects.filter(user=user).order_by('pk'),
+            'channel', 'subject', 'text', 'send_after', 'created_at',
+        ),
+        'notification_deliveries': _rows(
+            DeliveryLog.objects.filter(user=user).order_by('pk'), 'channel', 'group', 'status', 'created_at',
         ),
         'conversations': _conversations(user),
         'direct_messages_choice': _direct_messages_choice(user),

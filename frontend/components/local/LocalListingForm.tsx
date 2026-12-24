@@ -321,6 +321,16 @@ export default function LocalListingForm({ initial, listingId }: Props) {
     loadRegions();
   }, [loadRegions]);
 
+  // An error under a field goes away once the field is edited to a valid value; field ids are `fid(errorKey)`.
+  function clearEditedError(e: React.FormEvent<HTMLFormElement>) {
+    const el = e.target as HTMLInputElement;
+    const key = el.id.replace(`${baseId}-`, '');
+    if (!errors[key] || !el.validity.valid) return;
+    const cc = key === 'engine_cc' ? volumeOfText(el.value).cc : null;
+    if (cc !== null && !isEngineVolume(cc)) return;
+    setErrors(prev => ({ ...prev, [key]: '' }));
+  }
+
   async function handleVinPrefill() {
     if (vin.length !== 17) { setVinError('VIN має бути 17 символів'); return; }
     setVinLoading(true);
@@ -526,7 +536,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
   }
 
   return (
-    <form ref={formRef} onSubmit={handleSubmit} className="space-y-6 max-w-2xl">
+    <form ref={formRef} onSubmit={handleSubmit} onInput={clearEditedError} className="space-y-6 max-w-2xl">
       {/* VIN prefill */}
       {!isEdit && (
         <div className="bg-warning/15 border border-warning rounded-xl p-4">

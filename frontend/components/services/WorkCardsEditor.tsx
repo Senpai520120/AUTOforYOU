@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { FIELD_CLASS, FIELD_LABEL_CLASS } from '@/components/local/field-classes';
 import { Button } from '@/components/shadcn/button';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { MAX_WORK_CARDS, type NewWorkCard, type WorkCard } from '@/lib/services';
 import WorkCards from './WorkCards';
 import NumberInput from '@/components/forms/NumberInput';
@@ -25,6 +26,7 @@ export default function WorkCardsEditor({ works, busy, onAdd, onDelete, onMove }
       price_uah: String(data.get('price_uah')).trim(),
     });
   };
+  const [removing, setRemoving] = useState<number | null>(null);
   // A new key empties the form only after the card has really appeared.
   const [formKey, setFormKey] = useState({ count: works.length, key: 0 });
   if (works.length !== formKey.count) {
@@ -40,11 +42,15 @@ export default function WorkCardsEditor({ works, busy, onAdd, onDelete, onMove }
             <Button type="button" size="sm" variant="outline" disabled={busy}
               onClick={() => onMove(work.id, index - 1)}>Вище</Button>
           )}
-          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => onDelete(work.id)}>
+          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setRemoving(work.id)}>
             Видалити
           </Button>
         </div>
       )} />
+      <ConfirmDialog open={removing !== null} title="Видалити роботу?"
+        message="Обидва фото й опис зникнуть з вашої сторінки. Відновити їх не можна."
+        confirmLabel="Видалити роботу" onCancel={() => setRemoving(null)}
+        onConfirm={() => { if (removing !== null) onDelete(removing); setRemoving(null); }} />
       {works.length < MAX_WORK_CARDS && (
         <form key={formKey.key} onSubmit={submit} className="space-y-2" data-testid="work-form">
           <label className="block">

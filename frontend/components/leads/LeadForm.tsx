@@ -62,6 +62,8 @@ const FIELDS = [
 /** Поля другого (необов'язкового) кроку: помилка в них розкриває блок. */
 const DETAIL_FIELDS = ['email', 'comment', 'budget_usd', 'needed_when', 'city'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** Email is optional, so an empty value is not an error. */
+const emailError = (value: string) => (!value.trim() || EMAIL_RE.test(value.trim()) ? '' : 'Вкажіть коректний email.');
 const GENERAL_ERROR = 'Не вдалося надіслати заявку. Спробуйте ще раз пізніше.';
 
 /** UUID v4; crypto.randomUUID недоступний у незахищеному контексті (http), тоді - getRandomValues. */
@@ -204,6 +206,9 @@ export default function LeadForm({
     setFocusTick((t) => t + 1);
   };
 
+  /** A shown error goes away with the edit that fixes it, without waiting for the next submit. */
+  const fixed = (field: string) => setErrors((prev) => (prev[field] ? { ...prev, [field]: '' } : prev));
+
   const trackStart = () => {
     if (startedRef.current) return;
     startedRef.current = true;
@@ -216,7 +221,7 @@ export default function LeadForm({
     const local: Errors = {};
     if (!name.trim()) local.name = "Вкажіть ім'я.";
     if (!phone.trim()) local.phone = 'Вкажіть телефон.';
-    if (email.trim() && !EMAIL_RE.test(email.trim())) local.email = 'Вкажіть коректний email.';
+    if (emailError(email)) local.email = emailError(email);
     if (!consent) local.consent = 'Потрібна згода на обробку персональних даних.';
     setGeneral('');
     if (Object.keys(local).length) { showErrors(local); return; }
@@ -301,7 +306,7 @@ export default function LeadForm({
         <Label htmlFor="lead-name" className="mb-1.5">Ім&apos;я *</Label>
         <Input id="lead-name" name="name" required maxLength={100} autoComplete="name"
           value={name} aria-invalid={!!errors.name} aria-describedby={errors.name ? 'lead-name-err' : undefined}
-          onChange={(e) => { touched.current.name = true; setName(e.target.value); }} />
+          onChange={(e) => { touched.current.name = true; setName(e.target.value); if (e.target.value.trim()) fixed('name'); }} />
         <FieldError id="lead-name-err" text={errors.name} />
       </div>
 
@@ -310,7 +315,7 @@ export default function LeadForm({
         <Input id="lead-phone" name="phone" type="tel" inputMode="tel" required maxLength={32}
           autoComplete="tel" placeholder="+380…"
           value={phone} aria-invalid={!!errors.phone} aria-describedby={errors.phone ? 'lead-phone-err' : undefined}
-          onChange={(e) => { touched.current.phone = true; setPhone(e.target.value); }} />
+          onChange={(e) => { touched.current.phone = true; setPhone(e.target.value); if (e.target.value.trim()) fixed('phone'); }} />
         <FieldError id="lead-phone-err" text={errors.phone} />
       </div>
 
@@ -335,7 +340,7 @@ export default function LeadForm({
           </Label>
           <Input id="lead-handle" name="contact_handle" maxLength={64}
             aria-invalid={!!errors.contact_handle} aria-describedby={errors.contact_handle ? 'lead-handle-err' : undefined}
-            value={handle} onChange={(e) => setHandle(e.target.value)} />
+            value={handle} onChange={(e) => { setHandle(e.target.value); fixed('contact_handle'); }} />
           <FieldError id="lead-handle-err" text={errors.contact_handle} />
         </div>
       )}
@@ -352,7 +357,8 @@ export default function LeadForm({
             <Input id="lead-email" name="email" type="email" inputMode="email" maxLength={254} autoComplete="email"
               value={email} aria-invalid={!!errors.email}
               aria-describedby={errors.email ? 'lead-email-hint lead-email-err' : 'lead-email-hint'}
-              onChange={(e) => setEmail(e.target.value)} />
+              onBlur={() => setErrors((prev) => ({ ...prev, email: emailError(email) }))}
+              onChange={(e) => { setEmail(e.target.value); if (!emailError(e.target.value)) fixed('email'); }} />
             <p id="lead-email-hint" className="text-sm text-muted-foreground mt-1">
               На нього надійде лист із кодом заявки та посиланням на розрахунок.
             </p>
@@ -370,14 +376,14 @@ export default function LeadForm({
               <Label htmlFor="lead-budget" className="mb-1.5">Бюджет під ключ ($)</Label>
               <NumberInput id="lead-budget" name="budget_usd" min={0}
                 value={budget} aria-invalid={!!errors.budget_usd} aria-describedby={errors.budget_usd ? 'lead-budget-err' : undefined}
-                onValueChange={setBudget} />
+                onValueChange={(value) => { setBudget(value); fixed('budget_usd'); }} />
               <FieldError id="lead-budget-err" text={errors.budget_usd} />
             </div>
             <div>
               <Label htmlFor="lead-needed" className="mb-1.5">Коли потрібне авто</Label>
               <select id="lead-needed" name="needed_when" className={FIELD_CLASS} value={needed}
                 aria-invalid={!!errors.needed_when} aria-describedby={errors.needed_when ? 'lead-needed-err' : undefined}
-                onChange={(e) => setNeeded(e.target.value as LeadNeededWhen | '')}>
+                onChange={(e) => { setNeeded(e.target.value as LeadNeededWhen | ''); fixed('needed_when'); }}>
                 <option value="">Не вказано</option>
                 {NEEDED.map((n) => <option key={n.value} value={n.value}>{n.label}</option>)}
               </select>
@@ -387,7 +393,7 @@ export default function LeadForm({
               <Label htmlFor="lead-city" className="mb-1.5">Місто</Label>
               <Input id="lead-city" name="city" maxLength={100} autoComplete="address-level2"
                 value={city} aria-invalid={!!errors.city} aria-describedby={errors.city ? 'lead-city-err' : undefined}
-                onChange={(e) => setCity(e.target.value)} />
+                onChange={(e) => { setCity(e.target.value); fixed('city'); }} />
               <FieldError id="lead-city-err" text={errors.city} />
             </div>
           </div>
@@ -395,7 +401,7 @@ export default function LeadForm({
             <Label htmlFor="lead-comment" className="mb-1.5">Коментар</Label>
             <Textarea id="lead-comment" name="comment" rows={3} maxLength={1000}
               value={comment} aria-invalid={!!errors.comment} aria-describedby={errors.comment ? 'lead-comment-err' : undefined}
-              onChange={(e) => setComment(e.target.value)} />
+              onChange={(e) => { setComment(e.target.value); fixed('comment'); }} />
             <FieldError id="lead-comment-err" text={errors.comment} />
           </div>
         </div>
@@ -405,7 +411,7 @@ export default function LeadForm({
         <label htmlFor="lead-consent" className="flex items-start gap-2.5 text-sm text-foreground">
           <input id="lead-consent" name="consent" type="checkbox" className="mt-0.5 size-5 shrink-0 accent-primary" checked={consent}
             aria-invalid={!!errors.consent} aria-describedby={errors.consent ? 'lead-consent-err' : undefined}
-            onChange={(e) => setConsent(e.target.checked)} />
+            onChange={(e) => { setConsent(e.target.checked); if (e.target.checked) fixed('consent'); }} />
           <span>
             Погоджуюсь на обробку персональних даних відповідно до{' '}
             <Link href="/privacy" target="_blank" className="text-link underline underline-offset-4">політики конфіденційності</Link>
@@ -419,7 +425,7 @@ export default function LeadForm({
           <input id="lead-partner-consent" name="partner_consent" type="checkbox" className="mt-0.5 size-5 shrink-0 accent-primary"
             checked={partnerConsent} disabled={!partnerReady}
             aria-invalid={!!errors.partner_consent} aria-describedby={errors.partner_consent ? 'lead-partner-err' : undefined}
-            onChange={(e) => setPartnerConsent(e.target.checked)} />
+            onChange={(e) => { setPartnerConsent(e.target.checked); fixed('partner_consent'); }} />
           <span data-testid="partner-consent-text">{consentText || 'Згода на передачу контактів партнеру'}</span>
         </label>
         {(consentText === '' || serverDown || configError) && (

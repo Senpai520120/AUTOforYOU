@@ -75,9 +75,11 @@ DEFAULT_TEMPLATES = {
     'booking_confirmed': ('Запис підтверджено', 'Майстер чекає вас {time}.'),
     'booking_declined': ('Запис відхилено', 'Майстер не зможе {time}. Оберіть інший час.'),
     'booking_cancelled': ('Запис скасовано', 'Клієнт скасував запис на {time}.'),
+    # 9.20: a public price of a saved ad went down.
+    'favorite_price_drop': ('Ціна в обраному знижена', '{listing}: {old_price} → {new_price} {currency}.'),
     'open_request_hidden': (
         'Модератор приховав вашу заявку', 'Послуга: {service}. Майстри її більше не бачать.',
     ),
 }
 
-PLACEHOLDERS_HELP = '{listing} - оголошення, {sender} - ім\'я відправника, {preview} - початок повідомлення, {rating} - оцінка, {who}/{count} - масовий перегляд телефонів, {days} - днів до кінця строку оголошення, {reason} - причина приховування або відмови, {service} - спеціальність майстра, {status} - статус, {city} - місто заявки, {number} - код заявки на пригон, {outcome} - рішення за скаргою, {time} - дата і час запису (Київ)'
+PLACEHOLDERS_HELP = '{listing} - оголошення, {sender} - ім\'я відправника, {preview} - початок повідомлення, {rating} - оцінка, {who}/{count} - масовий перегляд телефонів, {days} - днів до кінця строку оголошення, {reason} - причина приховування або відмови, {service} - спеціальність майстра, {status} - статус, {city} - місто заявки, {number} - код заявки на пригон, {outcome} - рішення за скаргою, {time} - дата і час запису (Київ), {old_price}/{new_price}/{currency} - зміна ціни'

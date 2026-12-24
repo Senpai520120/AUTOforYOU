@@ -27,9 +27,10 @@ from core.modules import module_enabled
 from listings.filters import apply_listing_filters
 from listings.models import Listing
 from notifications.models import Notification
+from notifications.preferences import SAVED_SEARCHES
 from notifications.services import create_notification
 
-from .models import LotAlert, SavedSearch
+from .models import LotAlert, SavedSearch, SavedSearchFrequency
 from .serializers import normalize_saved_filters
 
 logger = logging.getLogger(__name__)
@@ -60,7 +61,7 @@ def _subscriptions():
     )
 
 
-def match_new_lots() -> dict:
+def match_new_lots(frequency=SavedSearchFrequency.INSTANT) -> dict:
     if not module_enabled('lots'):
         return {'skipped': 'lots_disabled'}
     now = timezone.now()
@@ -69,12 +70,12 @@ def match_new_lots() -> dict:
     if latest is None:
         return {'alerted': 0}
     user_ids = list(
-        _subscriptions().annotate(cursor=Coalesce('checked_at', 'created_at'))
+        _subscriptions().of_frequency(frequency).annotate(cursor=Coalesce('checked_at', 'created_at'))
         .filter(cursor__lt=latest + LOOKBACK).order_by().values_list('user_id', flat=True).distinct())
     alerted = 0
     for user_id in user_ids:
         try:
-            alerted += _match_user(user_id, now)
+            alerted += _match_user(user_id, now, frequency)
         except SoftTimeLimitExceeded:
             raise
         except Exception:  # one broken subscription does not stop the others
@@ -82,12 +83,14 @@ def match_new_lots() -> dict:
     return {'alerted': alerted}
 
 
-def _match_user(user_id: int, now) -> bool:
+def _match_user(user_id: int, now, frequency=SavedSearchFrequency.INSTANT) -> bool:
     with transaction.atomic():
         # A parallel run waits here and then sees the committed rows and cursor. The user is locked first, the same
         # order as in users.services.anonymize_user: the new LotAlert rows reference the user, so it cannot be later.
         get_user_model().objects.select_for_update(no_key=True).filter(pk=user_id).first()
-        searches = list(_subscriptions().select_for_update(of=('self',)).filter(user_id=user_id).order_by('pk'))
+        searches = list(
+            _subscriptions().of_frequency(frequency)
+            .select_for_update(of=('self',)).filter(user_id=user_id).order_by('pk'))
         # A rolling window: with calendar days the held back lots would all be sent at midnight.
         recent = LotAlert.objects.filter(user_id=user_id, created_at__gt=now - LIMIT_WINDOW)
         if recent.values('batch').distinct().count() >= settings.LOT_ALERTS_MAX_PER_DAY:
@@ -206,7 +209,7 @@ def send_batch(batch: str) -> None:
             .order_by('listing__created_at', 'listing_id'))
         if alerts:
             # Called directly: its channel rules apply, and its retry becomes an error of this task.
-            send_notification(pending[0].user_id, _message(alerts))
+            send_notification(pending[0].user_id, _message(alerts), group=SAVED_SEARCHES)
         LotAlert.objects.filter(pk__in=[a.pk for a in pending]).update(sent_at=timezone.now())
 
 

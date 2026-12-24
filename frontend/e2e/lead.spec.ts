@@ -71,6 +71,16 @@ test.describe('Гість', () => {
     });
     await expect(form.getByText('Вкажіть коректний email.')).toBeVisible();
     await expect(form.getByLabel(/^Email/)).toBeFocused(); // 10.12: фокус на першому полі з помилкою
+
+    // 10.36: the error goes away on the fix, comes back only after the field loses focus.
+    const email = form.getByLabel(/^Email/);
+    const error = form.getByText('Вкажіть коректний email.');
+    await email.fill('user@example.com');
+    await expect(error).toHaveCount(0);
+    await email.fill('user.example.com');
+    await expect(error).toHaveCount(0);
+    await email.blur();
+    await expect(error).toBeVisible();
   });
 
   test('бюджет і місто: заявка приймається, показано код AFY', async ({ page }) => {

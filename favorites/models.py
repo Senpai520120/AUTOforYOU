@@ -46,3 +46,13 @@ class Favorite(models.Model):
     def __str__(self):
         obj = self.local_listing or self.imported_listing
         return f'Favorite: {self.user_id} → {obj}'
+
+
+class PriceDropAlert(models.Model):
+    """When the savers of an ad were last told about its price (9.20): once a day at most."""
+    listing = models.OneToOneField(
+        'local_listings.LocalListing', on_delete=models.CASCADE, related_name='+')
+    notified_at = models.DateTimeField()
+
+    def __str__(self):
+        return f'price drop alert listing={self.listing_id}'

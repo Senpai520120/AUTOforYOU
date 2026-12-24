@@ -213,7 +213,8 @@ export default function MyDealsPage() {
       {loadError ? (
         <ErrorState error={loadError} onRetry={load} />
       ) : deals.length === 0 && (
-        <EmptyState title="Угод поки немає." hint="Угоди з'являться, коли продавець запропонує вам угоду за оголошенням." />
+        <EmptyState title="Угод поки немає." hint="Угоди з'являться, коли продавець запропонує вам угоду за оголошенням."
+          action={{ label: 'Відкрити оголошення', href: '/ua' }} />
       )}
 
       {asBuyer.length > 0 && (

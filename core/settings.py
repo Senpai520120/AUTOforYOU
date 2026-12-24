@@ -815,6 +815,8 @@ NOTIFICATION_RETENTION_DAYS = max(0, int(os.environ.get('NOTIFICATION_RETENTION_
 USER_CALCULATION_RETENTION_DAYS = max(0, int(os.environ.get('USER_CALCULATION_RETENTION_DAYS', '0') or 0))
 LOT_ALERT_RETENTION_DAYS = max(0, int(os.environ.get('LOT_ALERT_RETENTION_DAYS', '0') or 0))
 FEEDBACK_RETENTION_DAYS = max(0, int(os.environ.get('FEEDBACK_RETENTION_DAYS', '0') or 0))
+# The admin's journal of sent notifications (9.20): a technical record, not the user's data to keep.
+DELIVERY_LOG_RETENTION_DAYS = 90
 # Строки аргументов длиннее (или с пробелами - тексты) пишутся только как <str:длина>.
 FAILED_TASK_ARG_MAX_LEN = int(os.environ.get('FAILED_TASK_ARG_MAX_LEN', '64'))
 CELERY_TIMEZONE = 'Europe/Kyiv'
@@ -901,6 +903,12 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'pricing.tasks.purge_user_calculations',
         'schedule': _crontab(hour=3, minute=55),
     },
+    # Messages held back by the quiet hours of their recipients (9.20)
+    'send-deferred-messages': {
+        'task': 'notifications.tasks.send_deferred_messages',
+        'schedule': _crontab(minute='*/5'),
+        'options': {'expire_seconds': 280},
+    },
     'purge-notifications-daily': {
         'task': 'notifications.tasks.purge_old_notifications',
         'schedule': _crontab(hour=4, minute=0),
@@ -925,6 +933,17 @@ CELERY_BEAT_SCHEDULE = {
     'check-saved-searches-daily': {
         'task': 'saved_searches.tasks.check_saved_searches',
         'schedule': _crontab(hour=10, minute=0),
+    },
+    # Saved searches that write at once: ads of the private catalog (9.20)
+    'check-instant-saved-searches': {
+        'task': 'saved_searches.tasks.check_instant_saved_searches',
+        'schedule': float(LOT_ALERTS_INTERVAL_MINUTES * 60),
+        'options': {'expire_seconds': LOT_ALERTS_INTERVAL_MINUTES * 60},
+    },
+    # Lot searches that write once a day (9.20)
+    'match-daily-lot-alerts': {
+        'task': 'saved_searches.tasks.match_daily_lot_alerts',
+        'schedule': _crontab(hour=10, minute=5),
     },
     # Попередження про закінчення оголошення (за 3 дні), один раз
     'warn-expiring-listings-daily': {

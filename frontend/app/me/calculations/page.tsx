@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import { pricingApi } from '@/api/pricing';
 import { Calculation, PaginatedResponse } from '@/lib/types';
-import LoadingState from '@/components/ui/LoadingState';
+import { ListSkeleton } from '@/components/ui/Skeleton';
 import ErrorState from '@/components/ui/ErrorState';
 import EmptyState from '@/components/ui/EmptyState';
 import Link from 'next/link';
@@ -27,7 +27,7 @@ export default function MyCalculationsPage() {
     if (user) load();
   }, [user, load]);
 
-  if (loading || !user || fetching) return <LoadingState />;
+  if (loading || !user || fetching) return <ListSkeleton />;
 
   return (
     <div className="max-w-3xl mx-auto">

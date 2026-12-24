@@ -19,7 +19,7 @@ export function deleteSavedSearch(id: number) {
   return apiFetch<void>(`/api/v1/saved-searches/${id}/`, { method: 'DELETE' });
 }
 
-export function patchSavedSearch(id: number, data: Partial<Pick<SavedSearch, 'name' | 'notify'>>) {
+export function patchSavedSearch(id: number, data: Partial<Pick<SavedSearch, 'name' | 'notify' | 'frequency'>>) {
   return apiFetch<SavedSearch>(`/api/v1/saved-searches/${id}/`, {
     method: 'PATCH',
     body: JSON.stringify(data),

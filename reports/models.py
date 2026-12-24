@@ -24,6 +24,8 @@ class Report(models.Model):
         FRAUD = 'fraud', 'Шахрайство'
         DUPLICATE = 'duplicate', 'Дублікат оголошення'
         INSULT = 'insult', 'Образи'
+        # 9.28: the author's suspicion about an ad, not a checked fact.
+        WANTED_OR_PLEDGE = 'wanted_or_pledge', 'Підозра на розшук або заставу'
         OTHER = 'other', 'Інше'
 
     class Status(models.TextChoices):
@@ -89,6 +91,9 @@ class Report(models.Model):
         max_length=20, choices=Decision.choices, blank=True, default='', db_default='',
         verbose_name='Рішення модератора'
     )
+    # What the check led to, for the author: True - something was done, False - no violation found,
+    # None - not recorded (complaints answered before the field appeared).
+    action_taken = models.BooleanField(null=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

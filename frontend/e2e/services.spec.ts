@@ -157,6 +157,11 @@ test.describe('Майстри: роботи «до/після»', () => {
     const card = page.getByTestId('work-card').filter({ hasText: text });
     await expect(card).toBeVisible();
     await card.getByRole('button', { name: 'Видалити' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Скасувати' }).click();
+    await expect(card).toBeVisible();
+    await card.getByRole('button', { name: 'Видалити' }).click();
+    await dialog.getByRole('button', { name: 'Видалити роботу', exact: true }).click();
     await expect(card).toHaveCount(0);
   });
 });

@@ -177,10 +177,14 @@ def _with_later_complaint(comment: str, reason: str, added_comment: str) -> str:
 
 
 def _has_seller_page(user_id: int) -> bool:
+    return bool(users_with_seller_page([user_id]))
+
+
+def users_with_seller_page(user_ids) -> set[int]:
     """The same accounts the public seller page shows (local_listings.views.SellerPublicView)."""
-    if not c2c_public_posting_enabled():
-        return False
-    user = get_user_model().objects.filter(pk=user_id, is_active=True, deleted_at__isnull=True)
-    return user.filter(
+    if not user_ids or not c2c_public_posting_enabled():
+        return set()
+    users = get_user_model().objects.filter(pk__in=user_ids, is_active=True, deleted_at__isnull=True)
+    return set(users.filter(
         Q(local_listings__status=LocalListing.Status.ACTIVE) | Q(reviews_received__isnull=False),
-    ).exists()
+    ).values_list('pk', flat=True))

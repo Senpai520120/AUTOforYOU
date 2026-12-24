@@ -7,7 +7,7 @@ import { ACCOUNT_MENU_LABELS, leadStatusLabel } from '@/lib/labels';
 import { formatDateTime, formatUah, formatUsd } from '@/lib/format';
 import type { Lead, PaginatedResponse } from '@/lib/types';
 import { useSiteConfig } from '@/lib/use-site-config';
-import Spinner from '@/components/ui/Spinner';
+import { ListSkeleton } from '@/components/ui/Skeleton';
 import EmptyState from '@/components/ui/EmptyState';
 
 export default function MyLeadsPage() {
@@ -28,7 +28,7 @@ export default function MyLeadsPage() {
     return () => { alive = false; };
   }, [user]);
 
-  if (loading || !user || fetching) return <div className="flex justify-center py-20"><Spinner size="lg" /></div>;
+  if (loading || !user || fetching) return <ListSkeleton />;
 
   return (
     <div className="max-w-3xl mx-auto">

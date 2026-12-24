@@ -1,4 +1,5 @@
 import logging
+from datetime import datetime, timedelta
 
 from celery import shared_task
 from celery.exceptions import SoftTimeLimitExceeded
@@ -7,6 +8,9 @@ from django.conf import settings
 from core.c2c import c2c_public_posting_enabled
 from core.tasks import ResilientTask
 from integrations.tasks import RETRY_AFTER_MAX_COUNTDOWN, TELEGRAM_RETRY_BACKOFF, TELEGRAM_RETRY_BACKOFF_MAX
+from notifications.preferences import SAVED_SEARCHES
+
+from .models import SavedSearchFrequency as Frequency
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +24,17 @@ def check_saved_searches():
     after last_notified_at, create in-app Notification + send_notification.
     Idempotent: last_notified_at is updated after processing.
     """
+    return _check_local(Frequency.DAILY)
+
+
+@shared_task(name='saved_searches.tasks.check_instant_saved_searches', base=ResilientTask,
+             soft_time_limit=540, time_limit=600)
+def check_instant_saved_searches():
+    """The same for the searches that write at once, every LOT_ALERTS_INTERVAL_MINUTES."""
+    return _check_local(Frequency.INSTANT)
+
+
+def _check_local(frequency):
     # 6.7: сохранённые поиски закрыты и при выключенном разделе, и в «засеве» (middleware закрывает saved-searches/).
     if not c2c_public_posting_enabled():
         return {'skipped': 'c2c_disabled'}
@@ -30,7 +45,7 @@ def check_saved_searches():
     now = timezone.now()
     processed = 0
 
-    ads = SavedSearch.objects.filter(notify=True, kind=SavedSearch.Kind.LOCAL)
+    ads = SavedSearch.objects.of_frequency(frequency).filter(notify=True, kind=SavedSearch.Kind.LOCAL)
     for ss_id in list(ads.values_list('pk', flat=True)):
         # Сбой одного поиска (в т.ч. битые filters) не обрывает остальные; его транзакция откатана.
         try:
@@ -51,7 +66,15 @@ def match_lot_alerts():
     """Every LOT_ALERTS_INTERVAL_MINUTES: report new lots to the subscribers (11.10)."""
     from .lot_alerts import match_new_lots
 
-    return match_new_lots()
+    return match_new_lots(Frequency.INSTANT)
+
+
+@shared_task(name='saved_searches.tasks.match_daily_lot_alerts', base=ResilientTask,
+             soft_time_limit=540, time_limit=600)
+def match_daily_lot_alerts():
+    from .lot_alerts import match_new_lots
+
+    return match_new_lots(Frequency.DAILY)
 
 
 @shared_task(
@@ -77,8 +100,6 @@ def send_lot_alert(self, batch: str):
 @shared_task(name='saved_searches.tasks.purge_old_lot_alerts', soft_time_limit=900, time_limit=960)
 def purge_old_lot_alerts():
     """Deletes the journal of reported lots older than LOT_ALERT_RETENTION_DAYS; 0 keeps it all."""
-    from datetime import timedelta
-
     from django.utils import timezone
 
     from .models import LotAlert
@@ -120,6 +141,20 @@ def _matching_listings(ss):
     return apply_local_listing_filters(qs, params), params
 
 
+def _limit_reached(user_id, now) -> bool:
+    """Instant searches of ads write at most LOT_ALERTS_MAX_PER_DAY times a day, like the lot ones."""
+    from .models import SavedSearch
+
+    stamps = SavedSearch.objects.filter(user_id=user_id, kind=SavedSearch.Kind.LOCAL).values_list(
+        'alerted_at', flat=True)
+    return sum(len(_recent(row, now)) for row in stamps) >= settings.LOT_ALERTS_MAX_PER_DAY
+
+
+def _recent(stamps, now) -> list[str]:
+    border = now - timedelta(days=1)
+    return [stamp for stamp in stamps or [] if datetime.fromisoformat(stamp) > border]
+
+
 def _process_search(ss_id, now) -> bool:
     """Один поиск в одной транзакции: уведомления и last_notified_at фиксируются вместе.
 
@@ -154,6 +189,9 @@ def _process_search(ss_id, now) -> bool:
         latest = qs.aggregate(m=Max('published_at'))['m']
         if latest is None:
             return False
+        instant = ss.effective_frequency == Frequency.INSTANT
+        if instant and _limit_reached(ss.user_id, now):
+            return False  # the cursor stays: these ads go into a later message
         # Фиксируем верхнюю границу: объявления, опубликованные во время обработки, уйдут в следующий запуск.
         qs = qs.filter(published_at__lte=latest).order_by('published_at', 'pk')
         ids = list(qs.values_list('pk', flat=True))
@@ -175,7 +213,9 @@ def _process_search(ss_id, now) -> bool:
             )
 
         ss.last_notified_at = latest
-        ss.save(update_fields=['last_notified_at'])
+        if instant:
+            ss.alerted_at = [*_recent(ss.alerted_at, now), now.isoformat()]
+        ss.save(update_fields=['last_notified_at', 'alerted_at'])
         ss.sent_listings.add(*ids)  # the ones counted in «і ще N» too
 
         # Внешняя отправка (Telegram) - только после коммита, чтобы откат не оставил «призрачное» сообщение.
@@ -187,6 +227,6 @@ def _process_search(ss_id, now) -> bool:
 def _send_summary(user_id, message):
     try:
         from integrations.tasks import send_notification
-        send_notification.delay(user_id, message)
+        send_notification.delay(user_id, message, group=SAVED_SEARCHES)
     except Exception:
         logger.exception('check_saved_searches: не удалось поставить Telegram-сводку user=%s', user_id)

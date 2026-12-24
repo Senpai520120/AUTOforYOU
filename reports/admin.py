@@ -199,7 +199,7 @@ def hide_pro_review(modeladmin, request, queryset):
     count = 0
     for report in queryset.filter(pro_review__isnull=False).select_related('pro_review__request'):
         with transaction.atomic():
-            if not close_report(report, request.user, Report.Status.REVIEWED, request=request):
+            if not close_report(report, request.user, Report.Status.REVIEWED, request=request, action_taken=True):
                 continue
             review = report.pro_review
             review.is_published = False

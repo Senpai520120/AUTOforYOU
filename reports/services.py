@@ -33,7 +33,9 @@ _PAYMENT_HELD_STATUSES = ('processing', 'wait_accept')
 AUTOHIDE_REASON = 'Надійшли скарги користувачів. Оголошення тимчасово знято з каталогу до перевірки модератором.'
 
 
-def close_report(report: Report, actor, new_status: str, request=None, decision: str = '') -> bool:
+def close_report(
+    report: Report, actor, new_status: str, request=None, decision: str = '', action_taken: bool | None = None,
+) -> bool:
     """Status of the complaint, the audit row and the notice to its author.
 
     Only an open complaint is decided: False, and nothing happens, when it has been answered meanwhile.
@@ -44,9 +46,14 @@ def close_report(report: Report, actor, new_status: str, request=None, decision:
         before = {'status': Report.Status.NEW}
         after = {'status': new_status}
         report.status = new_status
+        if new_status == Report.Status.DISMISSED:
+            action_taken = False
+        elif decision in (Report.Decision.WARNING, Report.Decision.BLOCKED):
+            action_taken = True
+        report.action_taken = action_taken
         if decision:
             report.decision = after['decision'] = decision
-        report.save(update_fields=['status', 'decision'])
+        report.save(update_fields=['status', 'decision', 'action_taken'])
         action = AuditAction.REPORT_DISMISS if new_status == Report.Status.DISMISSED else AuditAction.REPORT_REVIEW
         log_action(actor, action, report, request=request, before=before, after=after)
         notify_report_reviewed(report)  # 4.5b: the author learns the outcome, no details about the other side
@@ -79,7 +86,7 @@ def close_open_request_reports(open_request, actor, request=None) -> int:
         reports = list(_decidable_by(
             Report.objects.filter(open_request=open_request, status=Report.Status.NEW), actor))
         for report in reports:
-            close_report(report, actor, Report.Status.REVIEWED, request=request)
+            close_report(report, actor, Report.Status.REVIEWED, request=request, action_taken=True)
     return len(reports)
 
 
@@ -93,7 +100,7 @@ def warn_user(target, actor, reason: str, request=None) -> int:
     return closed
 
 
-def close_listing_reports(listing: LocalListing, actor, request=None) -> None:
+def close_listing_reports(listing: LocalListing, actor, request=None, action_taken: bool | None = None) -> None:
     """A moderator has decided about the ad: every open complaint on it is answered.
 
     The only rule of the kind: each decision calls this in its own transaction. The outcome is neutral
@@ -101,7 +108,7 @@ def close_listing_reports(listing: LocalListing, actor, request=None) -> None:
     """
     with transaction.atomic():
         for report in _decidable_by(Report.objects.filter(listing=listing, status=Report.Status.NEW), actor):
-            close_report(report, actor, Report.Status.REVIEWED, request=request)
+            close_report(report, actor, Report.Status.REVIEWED, request=request, action_taken=action_taken)
         _mark_deferred(listing, None)
 
 

@@ -15,17 +15,21 @@ export function passwordRules(password: string, password2: string) {
 
 export function PasswordRequirements({ id, password, password2 }: { id: string; password: string; password2: string }) {
   return (
-    <ul id={id} className="space-y-1 text-sm" data-testid="password-rules" aria-label="Вимоги до пароля">
-      {passwordRules(password, password2).map((r) => (
-        <li key={r.id} data-rule={r.id} data-ok={r.ok}
-          className={r.ok ? 'flex items-center gap-2 text-foreground' : 'flex items-center gap-2 text-muted-foreground'}>
-          {r.ok
-            ? <Check className="size-4 text-success" aria-hidden />
-            : <Circle className="size-4" aria-hidden />}
-          <span>{r.label}</span>
-          <span className="sr-only">{r.ok ? '— виконано' : '— ще ні'}</span>
-        </li>
-      ))}
-    </ul>
+    // No aria-label on the list: as the description of a field it would replace the rules themselves.
+    <div id={id}>
+      <span className="sr-only">Вимоги до пароля:</span>
+      <ul className="space-y-1 text-sm" data-testid="password-rules">
+        {passwordRules(password, password2).map((r) => (
+          <li key={r.id} data-rule={r.id} data-ok={r.ok}
+            className={r.ok ? 'flex items-center gap-2 text-foreground' : 'flex items-center gap-2 text-muted-foreground'}>
+            {r.ok
+              ? <Check className="size-4 text-success" aria-hidden />
+              : <Circle className="size-4" aria-hidden />}
+            <span>{r.label}</span>
+            <span className="sr-only">{r.ok ? '— виконано' : '— ще ні'}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

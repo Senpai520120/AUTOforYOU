@@ -276,6 +276,9 @@ up_stack() { # $1 = тег; $2 = --build или пусто
     if [ -n "$build" ]; then
         IMAGE_TAG="$tag" dc build || return 1
     fi
+    # Worker и beat останавливаются до запуска нового (или прежнего при откате) backend: worker другой версии
+    # теряет задачи с незнакомыми именем или аргументами. Очередь в Redis дождётся нового worker.
+    IMAGE_TAG="$tag" dc stop celery_worker celery_beat || return 1
     IMAGE_TAG="$tag" dc "${args[@]}" "${WAIT_SERVICES[@]}" || return 1
     # Остальные сервисы (bot, backup, mailpit в e2e): без --wait.
     IMAGE_TAG="$tag" dc up -d || return 1

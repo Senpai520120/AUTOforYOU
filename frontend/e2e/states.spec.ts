@@ -75,9 +75,10 @@ test.describe('Помилка завантаження ≠ порожній ст
 test.describe('Порожні стани (23-P46)', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
-  const EMPTY: { path: string; api: string; body: unknown; text: string; c2c: boolean }[] = [
+  const EMPTY: { path: string; api: string; body: unknown; text: string; c2c: boolean; next?: string }[] = [
     { path: '/me/favorites', api: '**/api/v1/favorites/', body: { count: 0, next: null, previous: null, results: [] }, text: 'Тут будуть збережені оголошення.', c2c: false },
-    { path: '/me/messages', api: '**/api/v1/messages/conversations/?page=*', body: { count: 0, next: null, previous: null, results: [] }, text: 'Немає діалогів.', c2c: true },
+    { path: '/me/messages', api: '**/api/v1/messages/conversations/?page=*', body: { count: 0, next: null, previous: null, results: [] }, text: 'Немає діалогів.', c2c: true, next: 'Відкрити оголошення' },
+    { path: '/me/deals', api: '**/api/v1/deals/', body: [], text: 'Угод поки немає.', c2c: true, next: 'Відкрити оголошення' },
     { path: '/me/local-listings', api: '**/api/v1/local/my-listings/**', body: { count: 0, results: [] }, text: 'Оголошень ще немає', c2c: true },
     { path: '/me/saved-searches', api: '**/api/v1/saved-searches/', body: { count: 0, next: null, previous: null, results: [] }, text: 'Немає збережених пошуків', c2c: true },
   ];
@@ -89,6 +90,7 @@ test.describe('Порожні стани (23-P46)', () => {
       await page.goto(e.path);
       await expect(page.getByText(e.text)).toBeVisible();
       await expect(page.getByRole('button', { name: RETRY })).toHaveCount(0);
+      if (e.next) await expect(page.getByRole('link', { name: e.next })).toHaveAttribute('href', '/ua');
     });
   }
 });

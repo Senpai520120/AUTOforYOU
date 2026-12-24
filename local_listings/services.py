@@ -15,6 +15,7 @@ import json
 import logging
 from datetime import timedelta
 from decimal import Decimal
+from functools import partial
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -24,6 +25,8 @@ from django.utils import timezone
 from audit.models import AuditAction
 from audit.services import log_action
 from integrations.email import send_email
+from notifications.deferred import deliver_or_defer_email
+from notifications.preferences import MY_ADS
 from users.new_account import lock_users
 
 from .models import BlockedSource, ListingPriceHistory, LocalListing, ModerationThresholds, SoldWhereOption
@@ -237,7 +240,7 @@ def approve_listing(listing: LocalListing, admin_user, request=None, seen_versio
             'expires_at', 'expiry_warned', 'expiry_final_warned', 'approved_price', 'approved_currency',
         ])
         publish_price(fresh, now)  # 9.7: from this moment visitors see the price
-        close_listing_reports(listing, admin_user, request)
+        close_listing_reports(listing, admin_user, request, action_taken=False)
         log_action(
             admin_user, AuditAction.LISTING_APPROVE, listing, request=request,
             before=before, after={'status': listing.status},
@@ -269,7 +272,7 @@ def reject_listing(listing: LocalListing, admin_user, reason: str = '', request=
             admin_user, AuditAction.LISTING_REJECT, listing, request=request, reason=listing.rejection_reason,
             before=before, after={'status': listing.status},
         )
-        close_listing_reports(listing, admin_user, request)
+        close_listing_reports(listing, admin_user, request, action_taken=True)
     _notify_owner(listing, approved=False, reason=listing.rejection_reason)
     return listing
 
@@ -501,7 +504,7 @@ def block_listing(listing: LocalListing, by, reason: str, source: str, request=N
                 before=before, after={'status': fresh.status, 'source': source},
             )
         if decision:
-            close_listing_reports(listing, by, request)
+            close_listing_reports(listing, by, request, action_taken=True)
     listing.__dict__.update({
         f: getattr(fresh, f)
         for f in ('status', 'status_before_block', 'blocked_reason', 'blocked_at', 'blocked_source', 'updated_at')
@@ -562,7 +565,7 @@ def unblock_listing(listing: LocalListing, by, request=None) -> LocalListing:
     with transaction.atomic():
         _unblock(listing, by, request=request)
         if was_blocked:
-            close_listing_reports(listing, by, request)  # after the ad row is locked, as everywhere
+            close_listing_reports(listing, by, request, action_taken=False)  # after the ad row is locked, as everywhere
     return listing
 
 
@@ -615,7 +618,11 @@ def _notify_owner(listing: LocalListing, *, approved: bool, reason: str = '') ->
         site_title = f'Оголошення «{title}» відхилено'
         site_text = f'Причина: {reason}\nВідредагуйте оголошення й надішліть його знову.'
 
-    send_email(user.email, subject, body)  # не бросает: модерация не зависит от почты
+    # Neither raises: moderation does not depend on mail. A refusal is a legal notice, an approval can wait.
+    if approved:
+        deliver_or_defer_email(user, subject, body, kind='moderation_decision', listing_id=listing.pk)
+    else:
+        send_email(user.email, subject, body)
 
     # In-app сповіщення
     try:
@@ -629,7 +636,7 @@ def _notify_owner(listing: LocalListing, *, approved: bool, reason: str = '') ->
     # Telegram-сповіщення (реального токена може не бути — send_notification no-op)
     try:
         from integrations.tasks import send_notification
-        send_notification.delay(user.pk, tg_text)
+        send_notification.delay(user.pk, tg_text, **({'group': MY_ADS, 'listing_id': listing.pk} if approved else {}))
     except Exception:
         logger.exception('telegram owner notification failed: listing=%s', listing.pk)
 
@@ -757,6 +764,14 @@ def publish_price(listing: LocalListing, at=None) -> None:
         row = ListingPriceHistory(listing=listing, price=price, currency=listing.currency)
     row.published_at = at
     row.save()
+    if last is not None:
+        transaction.on_commit(partial(_queue_price_drop, listing.pk), robust=True)
+
+
+def _queue_price_drop(listing_id: int) -> None:
+    from favorites.tasks import notify_price_drop
+
+    notify_price_drop.delay(listing_id)
 
 
 def is_price_reduced(listing: LocalListing, history: list, now=None) -> bool:

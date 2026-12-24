@@ -509,7 +509,13 @@ def anonymize_user(user, *, due_before=None) -> bool:
     from local_listings.models import ListingStatusChange, LocalListing, LocalListingImage
     from local_listings.status import Trigger, change_status_bulk
     from messaging.models import ContactBlock, MessageImage, MessagingPreference
-    from notifications.models import EmailUnsubscribe, Notification
+    from notifications.models import (
+        DeferredMessage,
+        DeliveryLog,
+        EmailUnsubscribe,
+        Notification,
+        NotificationPreference,
+    )
     from pricing.models import Calculation
     from saved_searches.models import LotAlert, SavedSearch
     from services.account import anonymize_services_data
@@ -552,6 +558,8 @@ def anonymize_user(user, *, due_before=None) -> bool:
         MessageImage.objects.filter(message__sender=locked).delete()
         Notification.objects.filter(user=locked).delete()
         EmailUnsubscribe.objects.filter(user=locked).delete()
+        for model in (NotificationPreference, DeferredMessage, DeliveryLog):
+            model.objects.filter(user=locked).delete()
         TelegramLinkToken.objects.filter(user=locked).delete()
         DealerApplication.objects.filter(user=locked).delete()
         OidcIdentity.objects.filter(user=locked).delete()  # the Keycloak id leads back to the person

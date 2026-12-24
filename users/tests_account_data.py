@@ -28,7 +28,13 @@ from leads.services import create_lead
 from local_listings.models import LocalListing, LocalListingImage
 from messaging.models import ContactBlock, Message, MessagingPreference
 from messaging.services import get_or_create_conversation, send_message_to_conversation
-from notifications.models import EmailUnsubscribe, Notification
+from notifications.models import (
+    DeferredMessage,
+    DeliveryLog,
+    EmailUnsubscribe,
+    Notification,
+    NotificationPreference,
+)
 from payments.models import Payment
 from pricing.models import Calculation
 from reports.models import Report
@@ -254,7 +260,8 @@ class AccountDeletionRequestTests(AccountTestCase):
 # Links to the user that `anonymize_user` removes or unlinks.
 CLEARED_ON_DELETION = {
     'favorites.Favorite.user', 'feedback.ContactMessage.user', 'leads.Lead.user', 'notifications.EmailUnsubscribe.user',
-    'notifications.Notification.user', 'pricing.Calculation.user', 'saved_searches.SavedSearch.user',
+    'notifications.DeferredMessage.user', 'notifications.DeliveryLog.user', 'notifications.Notification.user',
+    'notifications.NotificationPreference.user', 'pricing.Calculation.user', 'saved_searches.SavedSearch.user',
     'saved_searches.LotAlert.user', 'messaging.ContactBlock.blocker', 'messaging.ContactBlock.blocked',
     'messaging.MessagingPreference.user',
     'shipments.Shipment.watchers', 'telegram_bot.TelegramLinkToken.user', 'users.ConsentRecord.user',
@@ -344,6 +351,9 @@ class AnonymizeTests(AccountTestCase):
         MessagingPreference.objects.create(user=self.user, direct_messages='everyone')
         Notification.objects.create(user=self.user, type='new_message', title='Привіт')
         EmailUnsubscribe.objects.create(user=self.user, kind='listing_expiring')
+        NotificationPreference.objects.create(user=self.user, muted=['messages:site'])
+        DeferredMessage.objects.create(user=self.user, channel='telegram', text='t', send_after=timezone.now())
+        DeliveryLog.objects.create(user=self.user, channel='telegram', status='sent')
         TelegramLinkToken.issue(user=self.user, expires_at=timezone.now() + timedelta(hours=1))
         DealerApplication.objects.create(user=self.user, company_name='ТОВ', full_name='Марія Шевченко',
                                          contact_phone='+380671234567')
@@ -447,7 +457,8 @@ class AnonymizeTests(AccountTestCase):
         self._schedule(days_ago=4)
         self._run_task()
         for model, field in ((TrustedShop, 'owner'), (SavedSearch, 'user'), (Favorite, 'user'),
-                             (Notification, 'user'), (EmailUnsubscribe, 'user'), (TelegramLinkToken, 'user'), (DealerApplication, 'user')):
+                             (Notification, 'user'), (EmailUnsubscribe, 'user'), (TelegramLinkToken, 'user'), (DealerApplication, 'user'),
+                             (NotificationPreference, 'user'), (DeferredMessage, 'user'), (DeliveryLog, 'user')):
             self.assertFalse(model.objects.filter(**{field: self.user}).exists(), model.__name__)
         self.calc.refresh_from_db()
         self.assertIsNone(self.calc.user)

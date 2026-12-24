@@ -7,7 +7,8 @@ import { brokerLeadsApi } from '@/api/leads';
 import { LEAD_STATUS_LABELS } from '@/lib/labels';
 import { formatDateTime, formatUsd } from '@/lib/format';
 import type { BrokerLeadList as BrokerLeadListData, LeadStatus } from '@/lib/types';
-import Spinner from '@/components/ui/Spinner';
+import EmptyState from '@/components/ui/EmptyState';
+import { ListSkeleton } from '@/components/ui/Skeleton';
 import AccessDenied from './AccessDenied';
 import LeadStatusBadge from './LeadStatusBadge';
 
@@ -62,6 +63,12 @@ export default function BrokerLeadList() {
 
   if (forbidden) return <AccessDenied />;
 
+  const filtered = Boolean(status || utmSource || search || mine);
+  const resetFilters = () => {
+    setSearchInput(''); setSearch(''); setUtmInput('');
+    router.push(pathname);
+  };
+
   const pages = data ? Math.max(1, Math.ceil(data.count / PAGE_SIZE)) : 1;
 
   return (
@@ -78,12 +85,12 @@ export default function BrokerLeadList() {
 
       <div className="flex flex-wrap gap-2 mb-4 min-w-0" role="group" aria-label="Фільтр за статусом">
         <button type="button" onClick={() => setParams({ status: '' })} aria-pressed={!status}
-          className={`px-3 py-1 rounded-md text-sm border ${!status ? 'bg-primary text-primary-foreground border-primary' : 'bg-card text-foreground border-input'}`}>
+          className={`min-h-11 px-3 py-1 rounded-md text-sm border ${!status ? 'bg-primary text-primary-foreground border-primary' : 'bg-card text-foreground border-input'}`}>
           Усі
         </button>
         {STATUSES.map((s) => (
           <button key={s} type="button" onClick={() => setParams({ status: s })} aria-pressed={status === s}
-            className={`px-3 py-1 rounded-md text-sm border ${status === s ? 'bg-primary text-primary-foreground border-primary' : 'bg-card text-foreground border-input'}`}>
+            className={`min-h-11 px-3 py-1 rounded-md text-sm border ${status === s ? 'bg-primary text-primary-foreground border-primary' : 'bg-card text-foreground border-input'}`}>
             {LEAD_STATUS_LABELS[s]}
           </button>
         ))}
@@ -94,34 +101,35 @@ export default function BrokerLeadList() {
         <label className="text-sm text-foreground w-full min-w-0 sm:w-auto">
           <span className="block mb-1">Ім’я або телефон</span>
           <input value={searchInput} onChange={(e) => setSearchInput(e.target.value)} maxLength={100}
-            className="border border-input rounded-lg px-3 py-1.5 w-full min-w-0" />
+            className="min-h-11 border border-input rounded-lg px-3 py-1.5 w-full min-w-0" />
         </label>
         <label className="text-sm text-foreground w-full min-w-0 sm:w-auto">
           <span className="block mb-1">Джерело (utm_source)</span>
           <input value={utmInput} onChange={(e) => setUtmInput(e.target.value)} maxLength={100}
-            className="border border-input rounded-lg px-3 py-1.5 w-full min-w-0" />
+            className="min-h-11 border border-input rounded-lg px-3 py-1.5 w-full min-w-0" />
         </label>
-        <label className="text-sm text-foreground flex items-center gap-2 pb-2">
+        <label className="flex min-h-11 items-center gap-2 text-sm text-foreground">
           <input type="checkbox" checked={mine} onChange={(e) => setParams({ assigned_to: e.target.checked ? 'me' : '' })} />
           Мої заявки
         </label>
-        <button type="submit" className="bg-primary hover:bg-primary/90 text-primary-foreground px-4 py-1.5 rounded-lg text-sm font-medium">
+        <button type="submit" className="bg-primary hover:bg-primary/90 text-primary-foreground min-h-11 px-4 py-1.5 rounded-lg text-sm font-medium">
           Знайти
         </button>
         <a href={brokerLeadsApi.exportUrl(status)}
-          className="border border-link text-link hover:bg-link/10 px-4 py-1.5 rounded-lg text-sm font-medium">
+          className="inline-flex min-h-11 items-center border border-link text-link hover:bg-link/10 px-4 py-1.5 rounded-lg text-sm font-medium">
           Завантажити CSV
         </a>
       </form>
 
       {fetching ? (
-        <div className="flex justify-center py-16"><Spinner size="lg" /></div>
+        <ListSkeleton />
       ) : failed ? (
         <p role="alert" className="text-destructive bg-destructive/10 border border-destructive/40 rounded-xl p-4">
           Не вдалося завантажити заявки. Спробуйте оновити сторінку.
         </p>
       ) : !data || data.results.length === 0 ? (
-        <p className="text-center text-muted-foreground text-lg py-16">Заявок за цими умовами немає</p>
+        <EmptyState title="Заявок за цими умовами немає"
+          action={filtered ? { label: 'Скинути фільтри', onClick: resetFilters } : undefined} />
       ) : (
         <ul className="space-y-3">
           {data.results.map((lead) => (
@@ -161,10 +169,10 @@ export default function BrokerLeadList() {
       {data && pages > 1 && (
         <nav className="flex items-center justify-center gap-3 mt-6" aria-label="Сторінки">
           <button type="button" disabled={page <= 1} onClick={() => setParams({ page: String(page - 1) })}
-            className="px-3 py-1 border border-input rounded-lg disabled:opacity-40">← Назад</button>
+            className="min-h-11 px-3 py-1 border border-input rounded-lg disabled:opacity-40">← Назад</button>
           <span className="text-sm text-muted-foreground">{page} / {pages}</span>
           <button type="button" disabled={page >= pages} onClick={() => setParams({ page: String(page + 1) })}
-            className="px-3 py-1 border border-input rounded-lg disabled:opacity-40">Далі →</button>
+            className="min-h-11 px-3 py-1 border border-input rounded-lg disabled:opacity-40">Далі →</button>
         </nav>
       )}
     </div>

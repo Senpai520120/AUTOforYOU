@@ -84,8 +84,8 @@ test.describe('Підписки на лоти: покупець', () => {
     await expect(row.getByText('BMW, –20000 $')).toBeVisible();
     await expect(row.getByRole('link', { name: 'Відкрити пошук →' }))
       .toHaveAttribute('href', '/listings?make=BMW&max_price=20000&currency=USD');
-    await row.getByRole('button', { name: 'Сповіщення увімк.' }).click();
-    await expect(row.getByRole('button', { name: 'Сповіщення вимк.' })).toBeVisible();
+    await row.getByLabel('Повідомляти').selectOption({ label: 'Не повідомляти' });
+    await expect(row.getByLabel('Повідомляти')).toHaveValue('off');
     expect(patched).toEqual({ notify: false });
   });
 });

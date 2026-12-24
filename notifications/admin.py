@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import MarketingSettings, Notification, NotificationTemplate
+from .models import DeliveryLog, MarketingSettings, Notification, NotificationTemplate
 
 
 @admin.register(Notification)
@@ -32,4 +32,17 @@ class MarketingSettingsAdmin(admin.ModelAdmin):
         return request.user.is_superuser
 
     def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(DeliveryLog)
+class DeliveryLogAdmin(admin.ModelAdmin):
+    list_display = ['created_at', 'user_id', 'channel', 'group', 'status']
+    list_filter = ['channel', 'status', 'group']
+    search_fields = ['=user__id']
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
         return False
