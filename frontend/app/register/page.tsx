@@ -12,7 +12,7 @@ import { ConsentFields } from '@/components/forms/ConsentFields';
 import { hasSocialSignIn, SocialSignInButtons } from '@/components/auth/SocialSignInButtons';
 import { useAuthConfig, useCaptchaState } from '@/lib/captcha';
 import { getAttribution } from '@/lib/attribution';
-import { focusFirstInvalid, splitFieldErrors } from '@/lib/form-errors';
+import { focusFirstInvalid, keepFieldFocus, splitFieldErrors } from '@/lib/form-errors';
 import { PASSWORD_MIN_LENGTH, useFieldValidation } from '@/lib/field-validity';
 import { Button } from '@/components/shadcn/button';
 import { PasswordRequirements } from '@/components/forms/PasswordRequirements';
@@ -189,7 +189,7 @@ function RegisterForm() {
             resetKey={captcha.resetKey} onHoneypot={captcha.setWebsite} />
 
           {error && <p role="alert" className="text-destructive text-sm">{error}</p>}
-          <Button type="submit" disabled={loading || !captcha.ready}
+          <Button type="submit" onMouseDown={keepFieldFocus} disabled={loading || !captcha.ready}
             className="w-full rounded-xl bg-accent text-accent-foreground hover:bg-accent/90">
             {loading ? 'Реєстрація...' : 'Зареєструватися'}
           </Button>

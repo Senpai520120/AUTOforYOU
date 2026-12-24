@@ -67,7 +67,8 @@ test.describe('Гість', () => {
     await form.getByRole('button', { name: /Додати деталі/ }).click();
     await form.getByLabel(/^Email/).fill('not-an-email');
     await expectNoRequest(page, LEADS_URL, async () => {
-      await submitBtn(page).click();
+      // At the very top edge: an error that appears on the press would move the button from under the pointer.
+      await submitBtn(page).click({ position: { x: 20, y: 2 } });
     });
     await expect(form.getByText('Вкажіть коректний email.')).toBeVisible();
     await expect(form.getByLabel(/^Email/)).toBeFocused(); // 10.12: фокус на першому полі з помилкою

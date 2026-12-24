@@ -24,6 +24,7 @@ import { Input } from '@/components/shadcn/input';
 import { Label } from '@/components/shadcn/label';
 import { Textarea } from '@/components/shadcn/textarea';
 import { FIELD_CLASS } from '@/components/local/field-classes';
+import { keepFieldFocus } from '@/lib/form-errors';
 import { ICON_STROKE } from '@/lib/utils';
 import NumberInput from '@/components/forms/NumberInput';
 
@@ -465,7 +466,7 @@ export default function LeadForm({
         </div>
       )}
 
-      <Button type="submit" size="lg" disabled={!canSubmit} aria-describedby={blockedReason ? 'lead-submit-hint' : undefined}
+      <Button type="submit" onMouseDown={keepFieldFocus} size="lg" disabled={!canSubmit} aria-describedby={blockedReason ? 'lead-submit-hint' : undefined}
         className="w-full text-base font-medium">
         <Send strokeWidth={ICON_STROKE} aria-hidden="true" />
         {submitting ? 'Надсилаю…' : 'Надіслати'}
