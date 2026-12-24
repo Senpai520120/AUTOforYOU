@@ -142,6 +142,12 @@ class PriceDropNoticeTests(TestCase):
         self.change('450000')
         self.assertEqual([n.user for n in self.notices()], [self.saver])
 
+    def test_a_waiting_notice_tells_the_price_lowered_once_more(self):
+        self.drop_with_the_queue_down()
+        self.change('400000')
+        send_price_drop_notices()
+        self.assertIn('500000.00 → 400000.00 UAH', self.notices().get().text)
+
     def test_price_raised_and_taken_back_is_not_a_drop(self):
         self.change('600000')
         self.change('550000')

@@ -4,6 +4,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 from celery.exceptions import SoftTimeLimitExceeded
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
 
@@ -99,6 +100,9 @@ def send_price_drop_notices() -> int:
 def _send_notice(pk: int) -> int:
     # The notification and the mark commit together; the row lock keeps a second copy of the task away.
     with transaction.atomic():
+        # The person first, as in anonymize_user: the notification locks them anyway, and the other order deadlocks.
+        get_user_model().objects.select_for_update(no_key=True).filter(
+            pk__in=PriceDropNotice.objects.filter(pk=pk).values('user_id')).first()
         notice = (
             PriceDropNotice.objects.select_for_update(skip_locked=True, of=('self',))
             .select_related('listing').filter(pk=pk, sent_at__isnull=True).first()
@@ -108,10 +112,12 @@ def _send_notice(pk: int) -> int:
         listing = notice.listing
         # The price may have changed again and the saver may have left while the notice waited.
         if (listing.status == LocalListing.Status.ACTIVE
-                and (listing.price, listing.currency) == (
-                    Decimal(notice.context['new_price']), notice.context['currency'])
+                and listing.currency == notice.context['currency']
+                and listing.price <= Decimal(notice.context['new_price'])
                 and _savers(listing).filter(user_id=notice.user_id).exists()):
-            notify(notice.user_id, 'favorite_price_drop', notice.context, f'/local/{listing.pk}',
+            # Lowered once more while waiting: the quiet period lets no second notice out, so this one tells it.
+            context = {**notice.context, 'new_price': f'{listing.price:.2f}'}
+            notify(notice.user_id, 'favorite_price_drop', context, f'/local/{listing.pk}',
                    listing_id=listing.pk)
         notice.sent_at = timezone.now()
         notice.save(update_fields=['sent_at'])

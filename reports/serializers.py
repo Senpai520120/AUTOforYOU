@@ -93,7 +93,6 @@ class ReportCreateSerializer(serializers.ModelSerializer):
 USER_REPORT_REASONS = (Report.Reason.FRAUD, Report.Reason.SPAM, Report.Reason.INSULT, Report.Reason.OTHER)
 USER_NOT_FOUND = 'Користувача не знайдено.'
 CONVERSATION_NOT_FOUND = 'Діалог не знайдено.'
-DUPLICATE_USER_REPORT_TEXT = 'Ви вже подали скаргу на цього користувача.'
 COMMENT_SEPARATOR = '\n---\n'
 
 
@@ -137,34 +136,36 @@ class UserReportCreateSerializer(serializers.Serializer):
 
     def create(self, validated_data):
         pair = {'reporter': validated_data['reporter'], 'reported_user_id': validated_data['reported_user_id']}
-        conversation = validated_data['conversation']
         try:
-            with transaction.atomic():
-                existing = Report.objects.select_for_update().filter(status=Report.Status.NEW, **pair).first()
-                last_message_id = None
-                if conversation is not None:
-                    last_message_id = conversation.messages.aggregate(last=Max('pk'))['last'] or 0
-                if existing is None:
-                    return Report.objects.create(
-                        dialogue_last_message_id=last_message_id, from_seller_page=conversation is None,
-                        **validated_data)
-                made_here = (existing.from_seller_page if conversation is None
-                             else existing.conversation_id == conversation.pk)
-                if made_here:
-                    raise serializers.ValidationError(DUPLICATE_USER_REPORT_TEXT)
-                # One open complaint per pair. A complaint from another place is added to it without saying so:
-                # "already reported" would tell that the person of this dialog is the seller of that page.
-                if conversation is not None and existing.conversation_id is None:
-                    existing.conversation = conversation
-                    existing.dialogue_last_message_id = last_message_id
-                existing.comment = _with_later_complaint(
-                    existing.comment, validated_data['reason'], validated_data['comment'])
-                existing.save(update_fields=['conversation', 'dialogue_last_message_id', 'comment'])
-                return existing
+            return self._store(pair, validated_data)
         except IntegrityError:
-            # two parallel requests both found no open complaint; the unique constraint decides
-            _raise_if_duplicate(DUPLICATE_USER_REPORT_TEXT, **pair)
-            raise
+            # two parallel requests both found no open complaint; now there is one to add to
+            if not Report.objects.filter(status=Report.Status.NEW, **pair).exists():
+                raise
+            return self._store(pair, validated_data)
+
+    @staticmethod
+    def _store(pair, validated_data):
+        conversation = validated_data['conversation']
+        with transaction.atomic():
+            existing = Report.objects.select_for_update().filter(status=Report.Status.NEW, **pair).first()
+            last_message_id = None
+            if conversation is not None:
+                last_message_id = conversation.messages.aggregate(last=Max('pk'))['last'] or 0
+            if existing is None:
+                return Report.objects.create(
+                    dialogue_last_message_id=last_message_id, from_seller_page=conversation is None,
+                    **validated_data)
+            # One open complaint per pair; any later one is added to it, and the answer is always the same.
+            # "Already reported", even for a repeat from the same place, would tell by comparison that the
+            # person of a dialog is the seller of a page.
+            if conversation is not None and existing.conversation_id is None:
+                existing.conversation = conversation
+                existing.dialogue_last_message_id = last_message_id
+            existing.comment = _with_later_complaint(
+                existing.comment, validated_data['reason'], validated_data['comment'])
+            existing.save(update_fields=['conversation', 'dialogue_last_message_id', 'comment'])
+            return existing
 
     def to_representation(self, instance):
         # What was sent and nothing of the row: an id or the merged comment would tell of an earlier complaint.
