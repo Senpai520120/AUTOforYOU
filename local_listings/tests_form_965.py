@@ -244,7 +244,8 @@ class TestOriginMigration(TransactionTestCase):
         late = old_insert(imported_from_usa=True)
         origins = dict(LocalListing.objects.values_list("pk", "import_origin"))
         self.assertEqual((origins[ticked], origins[plain], origins[late]), ("usa", "", ""))
-        self.assertEqual(LocalListing.objects.get(pk=late).import_origin, "usa")
+        reread = LocalListing.objects.defer("external_id")  # added after AFTER: the column is not there yet
+        self.assertEqual(reread.get(pk=late).import_origin, "usa")
 
         MigrationExecutor(connection).migrate([self.BEFORE])
         ticks = dict(self.previous_release.objects.values_list("pk", "imported_from_usa"))

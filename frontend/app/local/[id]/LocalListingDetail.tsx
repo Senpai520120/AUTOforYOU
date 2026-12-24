@@ -2,6 +2,7 @@
 import Image from 'next/image';
 import { isLocalMediaUrl } from '@/lib/media';
 import Link from 'next/link';
+import BackLink from '@/components/ui/BackLink';
 import { useEffect, useRef, useState, ViewTransition } from 'react';
 import { listingPhotoTransition } from '@/lib/view-transitions';
 import { LocalListing } from '@/lib/types';
@@ -11,6 +12,7 @@ import WriteSellerButton from '@/components/messaging/WriteSellerButton';
 import HeartButton from '@/components/favorites/HeartButton';
 import ReportButton from '@/components/reports/ReportButton';
 import ChannelBadge from '@/components/local/ChannelBadge';
+import PartnerBadge from '@/components/dealers/PartnerBadge';
 import ImportOriginBadge from '@/components/ImportOriginBadge';
 import { formatLitres } from '@/lib/engine-volume';
 import PriceDropBadge from '@/components/local/PriceDropBadge';
@@ -137,7 +139,10 @@ export default function LocalListingDetail({ listing, similar = [], showImport =
   return (
     <div className="max-w-6xl mx-auto">
       {isActive && <ViewTracker listingId={listing.id} />}
-      <div className="mb-4 flex items-center gap-1 text-sm text-muted-foreground">
+      <div className="mb-4 flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
+        <span className="mr-3">
+          <BackLink href={listing.make_slug ? `/ua/cars/${encodeURIComponent(listing.make_slug)}` : '/ua'} />
+        </span>
         <Link href="/ua" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-link hover:underline">{CATALOG_LABEL}</Link>
         <ChevronRight className="size-4" strokeWidth={ICON_STROKE} aria-hidden="true" />
         {listing.make_slug && (
@@ -327,6 +332,7 @@ export default function LocalListingDetail({ listing, similar = [], showImport =
               )}
               <ChannelBadge channel={listing.source_channel} />
             </div>
+            {listing.seller_is_partner && <div className="mt-2"><PartnerBadge explain /></div>}
             {listing.seller_has_badge && listing.seller_avg_rating && (
               <div className="mt-1 text-xs text-muted-foreground flex items-center gap-1">
                 <Star className="size-4 fill-warning text-warning-foreground" strokeWidth={ICON_STROKE} aria-hidden="true" />

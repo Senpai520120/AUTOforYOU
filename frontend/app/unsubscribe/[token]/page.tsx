@@ -2,16 +2,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { unsubscribeByToken } from '@/api/notifications';
+import { getUnsubscribeState, unsubscribeByToken } from '@/api/notifications';
 import type { UnsubscribeState } from '@/lib/types';
 import LoadingState from '@/components/ui/LoadingState';
 import { Button } from '@/components/shadcn/button';
 
-type Phase = 'loading' | 'done' | 'invalid';
+type Phase = 'loading' | 'confirm' | 'done' | 'invalid';
 
 /**
  * Відписка одним посиланням (4.9): сторінка сама робить POST один раз, вхід не потрібен.
  * GET листа стан не змінює (сканери пошти), тому дію виконує саме ця сторінка в браузері.
+ * Листи збереженого пошуку (11.10) чекають на кнопку: відкрити сторінку може й сканер зі скриптами.
  */
 export default function UnsubscribePage() {
   const params = useParams<{ token: string }>();
@@ -28,26 +29,28 @@ export default function UnsubscribePage() {
   const [state, setState] = useState<UnsubscribeState | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  // Рівно один POST: у StrictMode (dev) ефект запускається двічі.
+  // Рівно один запуск: у StrictMode (dev) ефект запускається двічі.
   const sent = useRef(false);
 
   useEffect(() => {
     window.history.replaceState(null, '', '/unsubscribe');
     if (sent.current) return;
     sent.current = true;
-    unsubscribeByToken(token)
-      .then((result) => {
-        setState(result);
-        setPhase('done');
-      })
-      .catch(() => setPhase('invalid'));
+    const open = async () => {
+      const link = await getUnsubscribeState(token);
+      const ask = link.kind === 'saved_search' && !link.unsubscribed;
+      setState(ask || link.unsubscribed ? link : await unsubscribeByToken(token));
+      setPhase(ask ? 'confirm' : 'done');
+    };
+    open().catch(() => setPhase('invalid'));
   }, [token]);
 
-  const resubscribe = async () => {
+  const change = async (action: 'unsubscribe' | 'resubscribe') => {
     setBusy(true);
     setFailed(false);
     try {
-      setState(await unsubscribeByToken(token, 'resubscribe'));
+      setState(await unsubscribeByToken(token, action));
+      setPhase('done');
     } catch {
       setFailed(true);
     } finally {
@@ -68,6 +71,20 @@ export default function UnsubscribePage() {
             <Link href="/me/notifications" className="text-link hover:underline">До кабінету</Link>
           </>
         )}
+        {phase === 'confirm' && state && (
+          <>
+            <h1 className="text-2xl font-medium text-foreground mb-3">Відписатися від листів?</h1>
+            <p className="text-muted-foreground text-sm mb-4">
+              Листи про {state.topic} більше не надходитимуть. Сам пошук і сповіщення на сайті залишаться.
+            </p>
+            <Button type="button" onClick={() => change('unsubscribe')} disabled={busy}>
+              Відписатися
+            </Button>
+            {failed && (
+              <p role="alert" className="mt-3 text-sm text-destructive">Не вдалося відписатися. Спробуйте ще раз.</p>
+            )}
+          </>
+        )}
         {phase === 'done' && state && (
           <>
             <h1 className="text-2xl font-medium text-foreground mb-3">
@@ -80,8 +97,14 @@ export default function UnsubscribePage() {
                 ? 'Такі листи більше не надходитимуть. Службові листи (підтвердження пошти, пароль) ви все одно отримаєте.'
                 : 'Ми знову надсилатимемо такі листи.'}
             </p>
-            {state.unsubscribed && (
-              <Button type="button" variant="outline" onClick={resubscribe} disabled={busy}>
+            {state.unsubscribed && state.kind === 'saved_search' && (
+              <p className="text-sm">
+                Увімкнути листи знову можна в{' '}
+                <Link href="/me/saved-searches" className="text-link hover:underline">кабінеті</Link>.
+              </p>
+            )}
+            {state.unsubscribed && state.kind !== 'saved_search' && (
+              <Button type="button" variant="outline" onClick={() => change('resubscribe')} disabled={busy}>
                 Повернути підписку
               </Button>
             )}

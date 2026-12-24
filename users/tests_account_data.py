@@ -294,6 +294,8 @@ KEPT_ON_DELETION = {
     'services.OpenRequest.hidden_by': _STAFF_LOG,
     'services.ProContactView.user': 'no contacts inside, cleanup_pro_contact_views removes it by age',
     'local_listings.ListingStatusChange.actor': 'the journal of status moves points at the anonymized account',
+    'local_listings.DealerSubscription.user': 'a record of a granted package: terms and dates, no personal data',
+    'local_listings.DealerSubscription.granted_by': _STAFF_LOG,
     'local_listings.LocalListing.moderated_by': _STAFF_LOG,
     'local_listings.LocalListing.owner': 'archived without phone, text and photos; moderation reasons stay',
     'messaging.Conversation.initiator': _OTHER_SIDE,
@@ -451,11 +453,13 @@ class AnonymizeTests(AccountTestCase):
         self.assertNotIn('Марія', body)
 
     def test_listings_archived_without_phone_and_photos(self):
+        LocalListing.objects.filter(pk=self.listing.pk).update(external_id='Марія-0501112233')
         self._schedule(days_ago=4)
         self._run_task()
         self.listing.refresh_from_db()
         self.assertEqual(self.listing.status, LocalListing.Status.HIDDEN)
         self.assertEqual((self.listing.contact_phone, self.listing.description), ('', ''))
+        self.assertEqual(self.listing.external_id, '')
         self.assertFalse(LocalListingImage.objects.filter(listing=self.listing).exists())
         self.assertFalse(default_storage.exists(self.image_name))
 

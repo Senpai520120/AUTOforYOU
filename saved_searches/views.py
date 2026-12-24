@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.shortcuts import get_object_or_404
+from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.exceptions import NotFound
 from rest_framework.pagination import PageNumberPagination
@@ -27,13 +28,17 @@ def _own_searches(user):
 
 class SavedSearchListView(APIView):
     permission_classes = [AnyKindOpen, IsAuthenticated]
+    serializer_class = SavedSearchSerializer
+    pagination_class = PageNumberPagination
 
+    @extend_schema(responses=SavedSearchSerializer(many=True))
     def get(self, request):
         # 05-Q21: paginated list (DRF default pagination: count / next / previous / results)
-        paginator = PageNumberPagination()
+        paginator = self.pagination_class()
         page = paginator.paginate_queryset(_own_searches(request.user), request, view=self)
         return paginator.get_paginated_response(SavedSearchSerializer(page, many=True).data)
 
+    @extend_schema(request=SavedSearchSerializer, responses={201: SavedSearchSerializer})
     def post(self, request):
         sr = SavedSearchSerializer(data=request.data, context={'request': request})
         sr.is_valid(raise_exception=True)
@@ -58,11 +63,13 @@ class SavedSearchConfigView(APIView):
 class SavedSearchDetailView(APIView):
     permission_classes = [AnyKindOpen, IsAuthenticated]
 
+    @extend_schema(responses={204: None})
     def delete(self, request, pk):
         obj = get_object_or_404(_own_searches(request.user), pk=pk)
         obj.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
+    @extend_schema(request=SavedSearchSerializer(partial=True), responses=SavedSearchSerializer)
     def patch(self, request, pk):
         obj = get_object_or_404(_own_searches(request.user), pk=pk)
         sr = SavedSearchSerializer(obj, data=request.data, partial=True, context={'request': request})

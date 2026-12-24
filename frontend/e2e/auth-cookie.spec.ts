@@ -209,13 +209,13 @@ test.describe('09-Q7 / 08-Q2: протухла cookie не заважає гос
     await page.goto('/calculator');
 
     await page.getByLabel('Ціна аукціону ($)', { exact: true }).fill('5000');
-    await page.getByLabel("Об'єм двигуна (см³)", { exact: true }).fill('2000');
+    await page.getByLabel("Об'єм двигуна, л", { exact: true }).selectOption('2000');
     await page.getByLabel('Рік випуску', { exact: true }).fill('2018');
     await fillCalcForm(page);
     await page.getByRole('button', { name: 'Розрахувати' }).click();
 
     await expect(page.getByRole('heading', { name: 'Деталізація вартості «під ключ»' })).toBeVisible();
-    await expect(page).toHaveURL(/\/calculator$/);
+    await expect(page).toHaveURL(/\/calculator\?/);
   });
 });
 

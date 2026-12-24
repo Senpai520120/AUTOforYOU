@@ -495,6 +495,31 @@ class Command(BaseCommand):
                 # Вредное значение кладём напрямую: clean_attribution его бы отсёк, а тест проверяет экранирование.
                 Lead.objects.filter(pk=lead.pk).update(utm=utm)
             self._note('leads', created)
+        self._delivered_lead()
+
+    def _delivered_lead(self):
+        """A delivered request of the e2e broker with a frozen calculation, for deal-actual.spec.ts (9.52)."""
+        from unittest import mock
+
+        from leads.models import Lead, LeadStatus
+        from leads.services import change_status, create_lead
+
+        name = f'{E2E_PREFIX} Факт витрат'
+        created = not Lead.objects.filter(name=name).exists()
+        if created:
+            with mock.patch('leads.services.transaction.on_commit'):
+                lead = create_lead(user=None, data={
+                    'name': name, 'phone': '0671234599', 'source': 'landing', 'contact_method': 'phone'})
+            broker = get_user_model().objects.get(email='broker@e2e.test')
+            breakdown = {
+                'auction_price_usd': '8000.00', 'auction_fee_usd': '500.00', 'us_land_usd': '600.00',
+                'ocean_freight_usd': '1300.00', 'eu_to_ua_usd': '300.00', 'ua_delivery_usd': '200.00',
+                'broker_services_total_usd': '400.00', 'broker_services_pending': False,
+                'total_usd_full': '13300.00',
+            }
+            change_status(lead, LeadStatus.DELIVERED, by=None, force=True)
+            Lead.objects.filter(pk=lead.pk).update(assigned_to=broker, calculation_snapshot={'breakdown': breakdown})
+        self._note('leads', created)
 
     def _ua_delivery_and_broker(self):
         """Демо-строки для calculator-ua-delivery.spec.ts (2.7): только e2e, не проверены (is_demo)."""

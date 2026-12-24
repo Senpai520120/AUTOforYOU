@@ -120,6 +120,13 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
   return (body ? JSON.parse(body) : undefined) as T;
 }
 
+/** A file the server builds (CSV): through the same session and refresh as any other request. */
+export async function apiBlob(path: string): Promise<Blob> {
+  const res = await request(path);
+  if (!res.ok) throw await toError(res);
+  return res.blob();
+}
+
 export function apiGet<T>(path: string) {
   return apiFetch<T>(path);
 }

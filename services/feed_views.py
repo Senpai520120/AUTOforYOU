@@ -27,6 +27,7 @@ from .feed_serializers import (
     ExtendSerializer,
     FeedItemSerializer,
     FeedSettingsSerializer,
+    FeedUnseenSerializer,
     MyOfferSerializer,
     MyOpenRequestSerializer,
     OfferCreateSerializer,
@@ -119,20 +120,28 @@ class OpenRequestCloseView(APIView):
         return Response(_request_data(request.user, pk))
 
 
-class OpenRequestOfferListView(APIView):
+@extend_schema(parameters=[OpenApiParameter('sort', str, enum=list(feed.OFFER_ORDERS))])
+class OpenRequestOfferListView(generics.ListAPIView):
     """Offers of the caller's request with the public cards of their masters."""
     permission_classes = [permissions.IsAuthenticated]
+    serializer_class = ClientOfferSerializer
 
-    @extend_schema(responses=ClientOfferSerializer(many=True))
-    def get(self, request, pk):
-        open_request = get_object_or_404(OpenRequest, pk=pk, author=request.user)
-        offers = list(feed.visible_offers().filter(request=open_request))
+    def get_queryset(self):
+        open_request = get_object_or_404(OpenRequest, pk=self.kwargs['pk'], author=self.request.user)
+        order = feed.OFFER_ORDERS.get(self.request.query_params.get('sort', feed.DEFAULT_OFFER_ORDER))
+        if order is None:
+            raise serializers.ValidationError({'detail': 'Невідоме сортування.'})
+        return feed.visible_offers().filter(request=open_request).order_by(*order)
+
+    def list(self, request, *args, **kwargs):
+        offers = self.paginate_queryset(self.get_queryset())
         cards = (
-            ProProfile.objects.public().with_saves_count().select_related('city', 'region')
+            ProProfile.objects.public().with_saves_count()
+            .select_related('city', 'region', 'user__messaging_preference')
             .prefetch_related('services__category', 'photos').in_bulk([offer.master_id for offer in offers])
         )
-        context = {'request': request, 'public_profiles': cards}
-        return Response(ClientOfferSerializer(offers, many=True, context=context).data)
+        context = {**self.get_serializer_context(), 'public_profiles': cards}
+        return self.get_paginated_response(ClientOfferSerializer(offers, many=True, context=context).data)
 
 
 class ChooseOfferView(APIView):
@@ -216,6 +225,7 @@ class FeedView(generics.ListAPIView):
         profile = _public_profile(self.request.user)
         city = self.request.query_params.get('city', '')
         city_id = int(city) if city.isascii() and city.isdigit() and len(city) < 10 else None
+        feed.mark_feed_seen(profile)
         requests = feed.in_city(feed.visible_to(profile), profile, city_id)
         if category := self.request.query_params.get('category'):
             requests = requests.filter(category__slug=category)
@@ -227,6 +237,15 @@ class FeedView(generics.ListAPIView):
         return feed.with_offers_count(
             requests.annotate(reported=reported).select_related('category', 'city').prefetch_related(own, 'photos')
         ).order_by('-created_at', '-pk')
+
+
+class FeedUnseenView(APIView):
+    """The number for the badge next to the feed."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(responses=FeedUnseenSerializer)
+    def get(self, request):
+        return Response({'count': feed.unseen_count(_public_profile(request.user))})
 
 
 class FeedSettingsView(APIView):

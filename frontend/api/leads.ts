@@ -1,6 +1,6 @@
 import { apiDelete, apiGet, apiPost, apiPut } from './client';
 import type {
-  BrokerLeadDetail, BrokerLeadList, BrokerStaffRef, Lead, LeadCreate, LeadCreated, LeadEmailOptions, LeadPartnerStatus,
+  BrokerLeadDetail, DealCostKey, BrokerLeadList, BrokerStaffRef, Lead, LeadCreate, LeadCreated, LeadEmailOptions, LeadPartnerStatus,
   LeadQuestionKey, LeadStatus, PaginatedResponse,
 } from '@/lib/types';
 import { API_URL } from '@/lib/config';
@@ -37,6 +37,9 @@ export const brokerLeadsApi = {
   assign: (id: number, assignee: number | null) =>
     apiPost<BrokerLeadDetail>(`/api/v1/broker/leads/${id}/assignee/`, { assignee }),
   addNote: (id: number, text: string) => apiPost<BrokerLeadDetail>(`/api/v1/broker/leads/${id}/notes/`, { text }),
+  /** Replaces the whole record: an empty line is null. */
+  saveActual: (id: number, data: Partial<Record<DealCostKey, string | null>> & { comment: string }) =>
+    apiPut<BrokerLeadDetail>(`/api/v1/broker/leads/${id}/actual/`, data),
   /** remindAt is a datetime-local value without a zone: the server reads it as Kyiv time. */
   setReminder: (id: number, remindAt: string) =>
     apiPut<BrokerLeadDetail>(`/api/v1/broker/leads/${id}/reminder/`, { remind_at: remindAt }),

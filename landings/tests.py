@@ -123,9 +123,9 @@ class CalculationServiceTests(SeededCase):
                                  battery_capacity_kwh=Decimal('75.0'))
                 self.assertIsNotNone(build_landing_calculation(page))
 
-    def test_phev_without_cc_ok(self):
+    def test_phev_without_cc_gives_none(self):
         page = make_page(slug='phev-no-cc', fuel_type='phev', engine_cc=None, battery_capacity_kwh=Decimal('14.0'))
-        self.assertIsNotNone(build_landing_calculation(page))
+        self.assertIsNone(build_landing_calculation(page))
 
     def test_hybrid_without_cc_gives_none(self):
         self.assertIsNone(build_landing_calculation(make_page(slug='hybrid-no-cc', fuel_type='hybrid', engine_cc=None)))

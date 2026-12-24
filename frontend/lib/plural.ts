@@ -18,3 +18,7 @@ export function pluralUk(n: number, forms: UkForms): string {
 /** «1 оголошення», «2 оголошення», «5 оголошень». */
 export const listingsCount = (n: number) =>
   `${n} ${pluralUk(n, { one: 'оголошення', few: 'оголошення', many: 'оголошень' })}`;
+
+/** «1 нова заявка», «3 нові заявки», «5 нових заявок». */
+export const newRequestsCount = (n: number) =>
+  `${n} ${pluralUk(n, { one: 'нова заявка', few: 'нові заявки', many: 'нових заявок' })}`;

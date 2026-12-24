@@ -1,3 +1,7 @@
+'use client';
+import Link from 'next/link';
+import { useEffect, useState, type ReactNode } from 'react';
+import { apiGet } from '@/api/client';
 import type { AppliedRates, SharedBreakdown } from '@/lib/types';
 import TermHint, { type TermKey } from '@/components/ui/TermHint';
 import { percentFromDecimal } from '@/lib/calc-errors';
@@ -5,7 +9,20 @@ import { formatUah, formatUsd } from '@/lib/format';
 
 const PENDING = 'уточнюється менеджером';
 
-function PendingRow({ label }: { label: string }) {
+/** The price list page answers 404 until it has rows: no link to it before that is known. */
+function usePricesPublished(): boolean {
+  const [published, setPublished] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    apiGet<{ results: unknown[] }>('/api/v1/content/prices/')
+      .then(d => { if (alive) setPublished(d.results.length > 0); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  return published;
+}
+
+function PendingRow({ label }: { label: ReactNode }) {
   return (
     <tr className="border-b border-border">
       <td className="py-2.5 pr-3 text-card-foreground text-sm">{label}</td>
@@ -22,10 +39,12 @@ function GroupHead({ title }: { title: string }) {
   );
 }
 
-function Row({ label, usd, uah, term }: { label: string; usd?: string; uah?: string; term?: TermKey }) {
+function Row({ label, usd, uah, term, note }: {
+  label: string; usd?: string; uah?: string; term?: TermKey; note?: ReactNode;
+}) {
   return (
     <tr className="border-b border-border">
-      <td className="py-2.5 pr-3 text-card-foreground text-sm">{label}{term && <TermHint term={term} label={label} />}</td>
+      <td className="py-2.5 pr-3 text-card-foreground text-sm">{note ?? label}{term && <TermHint term={term} label={label} />}</td>
       <td className="py-2.5 pl-3 text-right text-sm tabular-nums whitespace-nowrap">{usd ? formatUsd(usd) : '—'}</td>
       <td className="py-2.5 pl-3 text-right text-sm tabular-nums whitespace-nowrap text-muted-foreground">{uah ? formatUah(uah) : '—'}</td>
     </tr>
@@ -34,6 +53,10 @@ function Row({ label, usd, uah, term }: { label: string; usd?: string; uah?: str
 
 /** The cost table of a calculation: shared by the fresh result and by a calculation opened by link. */
 export default function BreakdownTable({ breakdown: b, rates: r }: { breakdown: SharedBreakdown; rates: AppliedRates }) {
+  const pricesPublished = usePricesPublished();
+  const brokerLabel = (title: string) => pricesPublished
+    ? <Link href="/prices" className="text-link underline underline-offset-2">{title}</Link>
+    : title;
   return (
     <div className="overflow-x-auto" data-testid="calc-breakdown-scroll">
     <table className="w-full">
@@ -69,8 +92,10 @@ export default function BreakdownTable({ breakdown: b, rates: r }: { breakdown: 
           ? <PendingRow label="Доставка по Україні" />
           : <Row label="Доставка по Україні" usd={b.ua_delivery_usd} />}
         {b.broker_services_pending || !b.broker_services?.length
-          ? <PendingRow label="Послуги брокера" />
-          : b.broker_services.map(s => <Row key={s.title} label={s.title} usd={s.amount_usd} />)}
+          ? <PendingRow label={brokerLabel('Послуги брокера')} />
+          : b.broker_services.map(s => (
+            <Row key={s.title} label={s.title} note={brokerLabel(s.title)} usd={s.amount_usd} />
+          ))}
       </tbody>
       <tfoot>
         <tr className="border-t-2 border-primary">

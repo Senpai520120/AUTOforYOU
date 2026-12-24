@@ -160,6 +160,12 @@ def estimate_version() -> str:
     return _load(KEYS['estimate_version'], lambda: uuid.uuid4().hex)
 
 
+def cached_price_table(today, build) -> dict | None:
+    """The public «engine x year» table of /calculator: up to 32 calculations, so built once per tariff version."""
+    key = f'pricing:price_table:{estimate_version()}:{today.isoformat()}'
+    return _load(key, lambda: {'table': build()})['table']  # wrapped: «no table» is cached too
+
+
 def _delete_on_commit(keys: list, label: str) -> None:
     """Удаление ключей после коммита: иначе параллельный запрос между delete и commit
     перечитает старые тарифы и закэширует их на сутки. Вне транзакции on_commit срабатывает сразу."""

@@ -10,6 +10,8 @@ class Notification(models.Model):
         LISTING_APPROVED = 'listing_approved', 'Оголошення опубліковано'
         LISTING_REJECTED = 'listing_rejected', 'Оголошення відхилено'
         LISTING_EXPIRING = 'listing_expiring', 'Оголошення скоро закінчується'  # stub, C2C-промт 5
+        DEALER_PLAN_ENDING = 'dealer_plan_ending', 'Пакет дилера скоро закінчується'
+        DEALER_PLAN_ENDED = 'dealer_plan_ended', 'Пакет дилера закінчився'
         SAVED_SEARCH_MATCH = 'saved_search_match', 'Нове авто за збереженим пошуком'
         DEAL_PROPOSED = 'deal_proposed', 'Пропозиція угоди'
         DEAL_CONFIRMED = 'deal_confirmed', 'Угода підтверджена'

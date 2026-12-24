@@ -32,7 +32,7 @@ import CabinetTeaser from '@/components/home/CabinetTeaser';
 import { ICON_STROKE } from '@/lib/utils';
 import { formatDate, formatNumber, formatUah, formatUsd } from '@/lib/format';
 import RouteSteps from '@/components/content/RouteSteps';
-import type { CalcOption, LandingListItem } from '@/lib/types';
+import type { FuelOption, LandingListItem } from '@/lib/types';
 
 /**
  * Рендер на кожен запит, а не на етапі збірки.
@@ -53,7 +53,7 @@ export const metadata: Metadata = buildMetadata({
   ownImage: true,
 });
 
-type HomeRates = { usd_uah?: { value: string; date: string } | null; options?: { fuel_types?: CalcOption[] } };
+type HomeRates = { usd_uah?: { value: string; date: string } | null; options?: { fuel_types?: FuelOption[] } };
 
 /** Shown only while the shipments module is on (13.4): otherwise the promise is false. */
 const TRACKING_PHRASE = 'Контейнер відстежується в особистому кабінеті.';

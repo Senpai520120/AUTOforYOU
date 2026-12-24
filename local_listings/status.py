@@ -17,7 +17,8 @@ _PUBLISHABLE = (Status.ACTIVE, Status.EXPIRED, Status.HIDDEN)
 
 # trigger -> (statuses it may start from, statuses it may lead to)
 TRANSITIONS = {
-    Trigger.SUBMIT: ((NEW,), (Status.PENDING,)),
+    # DRAFT: an ad imported from a file waits for its photos (9.22), its owner submits it later
+    Trigger.SUBMIT: ((NEW, Status.DRAFT), (Status.DRAFT, Status.PENDING)),
     Trigger.STAFF_CREATE: ((NEW,), _ANY),
     Trigger.OWNER_HIDE: ((Status.ACTIVE, Status.PENDING, Status.REJECTED, Status.EXPIRED), (Status.HIDDEN,)),
     Trigger.OWNER_SOLD: (_PUBLISHABLE, (Status.SOLD,)),

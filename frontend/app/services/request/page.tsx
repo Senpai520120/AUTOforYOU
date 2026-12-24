@@ -10,7 +10,7 @@ export default function OpenRequestPage() {
     <div className="mx-auto max-w-2xl">
       <h1 className="mb-2 text-2xl font-medium text-foreground">Заявка для всіх майстрів</h1>
       <p className="mb-4 text-sm text-muted-foreground">
-        До 5 майстрів запропонують свою ціну, ви оберете одного.
+        Майстри запропонують свою ціну, ви оберете одного.
       </p>
       <OpenRequestForm />
     </div>

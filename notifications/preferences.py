@@ -45,6 +45,8 @@ _TYPES_OF_GROUP = {
         _T.LISTING_EXPIRING,
         _T.LISTING_EXPIRES_TODAY,
         _T.LISTING_EXPIRED,
+        _T.DEALER_PLAN_ENDING,
+        _T.DEALER_PLAN_ENDED,
         _T.DEAL_PROPOSED,
         _T.DEAL_CONFIRMED,
         _T.DEAL_CANCELLED,
@@ -92,6 +94,15 @@ def is_enabled(user_id: int, group: str | None, channel: str) -> bool:
     if group is None:
         return True
     return _muted_key(group, channel) not in _preference(user_id).muted
+
+
+def muted_users(user_ids, group: str | None, channel: str) -> set[int]:
+    """`is_enabled` for many accounts in one query: those who switched the group off for the channel."""
+    if group is None:
+        return set()
+    key = _muted_key(group, channel)
+    rows = NotificationPreference.objects.filter(user_id__in=user_ids).values_list("user_id", "muted")
+    return {user_id for user_id, muted in rows if key in muted}
 
 
 def quiet_until(user_id: int, now=None) -> datetime.datetime | None:

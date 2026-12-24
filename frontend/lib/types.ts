@@ -15,6 +15,7 @@ export interface User {
   /** Ким себе називає сам користувач; приватні дані профілю, прав не дають. */
   account_types?: AccountType[];
   import_regions?: ImportRegion[];
+  has_master_profile?: boolean;
   is_email_verified: boolean;
   is_staff: boolean;
   is_admin_role: boolean;
@@ -142,6 +143,7 @@ export interface CalcResult {
   fees_stale?: boolean;
   exclusions?: string[];
   exchange_rate_date: string;
+  usd_to_uah: string;
   warning: string;
   // 2.6: демо — є неперевірена застосована ставка або курс із сиду; лише тоді показується демо-банер.
   is_demo: boolean;
@@ -173,11 +175,13 @@ export interface SharedCalculation {
   rates_date: string | null;
   rates_updated_on: string | null;
   exchange_rate_date: string | null;
+  usd_to_uah: string | null;
   applied_rates: AppliedRates;
   vehicle: {
     vehicle_year: number;
     fuel_type: string;
     engine_cc: number;
+    hybrid_engine: string | null;
     battery_capacity_kwh: string | null;
     auction: string;
   };
@@ -197,6 +201,8 @@ export interface CalcOption {
   label: string;
 }
 
+export type FuelOption = CalcOption & { requires_battery: boolean };
+
 // GET /api/v1/pricing/rates/ (2.6, Q11): довідники форми з активних тарифів, без сум.
 export interface CalcOptions {
   auctions: CalcOption[];
@@ -205,7 +211,7 @@ export interface CalcOptions {
   us_states?: (CalcOption & { region: string | null })[];
   us_ports: (CalcOption & { eu_ports: string[] })[];
   eu_ports: CalcOption[];
-  fuel_types: (CalcOption & { requires_battery: boolean })[];
+  fuel_types: FuelOption[];
   member_types: CalcOption[];
   payment_types: CalcOption[];
   title_types: CalcOption[];
@@ -408,6 +414,9 @@ export interface LocalListing {
   price_type: LocalPriceType;
   /** 9.7: a recent cut below every earlier price of the ad. */
   price_reduced?: boolean;
+  /** Only in a radius search: from the chosen city to the city of the ad (9.8). */
+  distance_km?: number | null;
+  distance_from?: string | null;
   /** 9.7: ad page only, newest first. */
   price_history?: { price: string; currency: LocalCurrency; changed_at: string }[];
   region: number;
@@ -438,6 +447,8 @@ export interface LocalListing {
   promoted_until: string | null;
   bumped_at: string | null;
   seller_has_badge: boolean;
+  /** 9.19: «Партнер AUTOforYOU», a mark of cooperation. */
+  seller_is_partner: boolean;
   /** 9.57: канал Telegram, звідки staff вніс оголошення (без @); порожньо - немає. */
   source_channel?: string;
   seller_avg_rating?: number | null;
@@ -518,6 +529,7 @@ export interface LocalListingFilters {
   body_type?: string;
   region?: string;
   city?: string;
+  radius_km?: string;
   mileage_max?: string;
   drive_type?: string;
   color?: string;
@@ -705,7 +717,12 @@ export interface SavedSearch {
   kind: SavedSearchKind;
   name: string;
   filters: Record<string, string>;
+  /** Name of the city in the filters, «» without one. */
+  city_name?: string;
+  /** false — пошук призупинено. */
   notify: boolean;
+  /** Листи про нові збіги. */
+  email: boolean;
   frequency: SavedSearchFrequency;
   last_notified_at: string | null;
   created_at: string;
@@ -923,6 +940,7 @@ export interface PublicDealer {
   working_hours: string;
   logo: string | null;
   seller_id: number;
+  is_partner: boolean;
   has_phone: boolean;
   accepts_messages: boolean;
   active_listings_count: number;
@@ -1106,6 +1124,29 @@ export interface BrokerLeadHistoryItem {
   created_at: string;
 }
 
+export type DealCostKey =
+  | 'auction_price_usd' | 'auction_fee_usd' | 'us_delivery_usd' | 'ocean_freight_usd' | 'eu_delivery_usd'
+  | 'customs_usd' | 'ua_delivery_usd' | 'services_usd' | 'other_usd';
+
+/** Money is a decimal string; percent is of the plan. Null: there is nothing to show or to compare. */
+export interface DealFigures {
+  plan: string | null;
+  actual: string | null;
+  difference: string | null;
+  percent: string | null;
+}
+
+/** Plan against fact of a delivered car (9.52). */
+export interface DealComparison {
+  editable: boolean;
+  has_calculation: boolean;
+  /** Every line of the calculation has its fact, so the totals are compared. */
+  complete: boolean;
+  comment: string;
+  lines: (DealFigures & { key: DealCostKey; label: string })[];
+  total: DealFigures;
+}
+
 export interface BrokerLeadDetail extends BrokerLeadRow {
   email: string;
   contact_method_display: string;
@@ -1135,6 +1176,8 @@ export interface BrokerLeadDetail extends BrokerLeadRow {
   assignments: BrokerLeadAssignment[];
   /** Set when the client's data were erased: no notes or reminders any more. */
   anonymized_at: string | null;
+  /** Null until the car is delivered. */
+  deal_actual: DealComparison | null;
   allowed_transitions: LeadStatus[];
   partner_name: string;
   updated_at: string;
@@ -1204,15 +1247,26 @@ export interface ArticleData {
   updated_at: string;
 }
 
-/** Totals «engine x model year», computed by the API. */
+export interface PriceTableRow {
+  engine_cc: number;
+  totals_usd: (string | null)[];
+  customs_uah: (string | null)[];
+}
+
+/** Totals and customs «engine x model year», computed by the API. */
 export interface PriceTableData {
   is_estimate: boolean;
   is_demo: boolean;
   rates_date: string;
   rates_valid_from: string | null;
   auction_price_usd: string;
+  fuel_type: string;
+  usd_to_uah: string;
+  exchange_rate_date: string | null;
   years: number[];
-  rows: { engine_cc: number; totals_usd: (string | null)[] }[];
+  rows: PriceTableRow[];
+  /** Only on /calculator, where `rows` are for a petrol engine. */
+  diesel_rows?: PriceTableRow[];
 }
 
 // Сторінки моделей «Пригон з США» (задача 2.16). Суми — рядки Decimal, фронт нічого не рахує.

@@ -15,7 +15,7 @@ import LoadMore from '@/components/ui/LoadMore';
 import LoadingState from '@/components/ui/LoadingState';
 import { apiErrorText } from '@/lib/captcha';
 import {
-  MAX_OFFERS, OFFER_STATUS_LABELS, offerPriceLabel, type FeedItem, type FeedSettings, type MyOffer, type OwnOffer,
+  OFFER_STATUS_LABELS, offerPriceLabel, type FeedItem, type FeedSettings, type MyOffer, type OwnOffer,
 } from '@/lib/services';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import { usePaginatedList } from '@/lib/usePaginatedList';
@@ -120,9 +120,9 @@ function Feed({ settings, onSettings }: { settings: FeedSettings; onSettings: (s
                 <p className="font-medium text-foreground">{item.category_name}</p>
                 <FeedRequestSummary request={item} />
                 <PhotoStrip photos={item.photos} />
-                <p className="text-sm text-muted-foreground">Відгуків: {item.offers_count} з {MAX_OFFERS}</p>
+                <p className="text-sm text-muted-foreground">Відгуків: {item.offers_count}</p>
                 {item.my_offer ? <Offer offer={item.my_offer} onChange={load} />
-                  : item.offers_count < MAX_OFFERS && <OfferForm requestId={item.id} onSent={load} />}
+                  : <OfferForm requestId={item.id} onSent={load} />}
                 <ReportRequest requestId={item.id} reported={item.reported} />
               </li>
             ))}

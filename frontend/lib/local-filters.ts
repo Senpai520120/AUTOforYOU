@@ -7,6 +7,9 @@ export const COUNTED_FILTER_KEYS = [
   'was_taxi', 'exchange', 'engine_power_min', 'engine_power_max',
 ] as const;
 
+/** Radiuses of «city + N km» in km, the same list as the backend's (9.8). Not counted: without a city it selects nothing. */
+export const RADIUS_OPTIONS_KM = ['25', '50', '100', '200'] as const;
+
 /** Кількість непорожніх параметрів фільтра. `get` — `sp.get` або читання з searchParams сторінки. */
 export function countActiveFilters(get: (key: string) => string | string[] | null | undefined): number {
   return COUNTED_FILTER_KEYS.filter((k) => {

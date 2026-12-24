@@ -349,7 +349,10 @@ export interface FeedSettings {
   categories: string[];
 }
 
-export const MAX_OFFERS = 5;
+export const OFFER_SORTS = [
+  ['recommended', 'Рекомендовані'], ['rating', 'За рейтингом'], ['price', 'Спочатку дешевші'], ['newest', 'Спочатку нові'],
+] as const;
+export type OfferSort = (typeof OFFER_SORTS)[number][0];
 export const LIFETIME_DAYS = [1, 2, 3] as const;
 
 export const VISIT_LABELS: Record<VisitType, string> = {

@@ -1,5 +1,5 @@
 /**
- * E2E: калькулятор — електро/PHEV з ємністю батареї, порожні числові поля не йдуть як 0 (задача 2.5, 23-P17).
+ * E2E: калькулятор — електро з ємністю батареї, гібриди з двигуном, порожні числові поля не йдуть як 0 (задача 2.5, 23-P17).
  */
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
@@ -36,11 +36,14 @@ test('успіх: «Електро» → поле батареї → 75 → ак
   await expect(calculatorPage.estimateNote).toContainText('Ставки оновлено');
 });
 
-test('успіх: PHEV є у списку і рахується з батареєю', async ({ page, calculatorPage }) => {
+test('успіх: PHEV рахується за двигуном, без батареї; тип двигуна йде у запит', async ({ page, calculatorPage }) => {
   await calculatorPage.fuel.selectOption('phev');
-  await calculatorPage.battery.fill('18.5');
-  const { status } = await submitAndGetBody(page, calculatorPage);
+  await expect(calculatorPage.battery).toHaveCount(0);
+  await calculatorPage.hybridEngine.selectOption('diesel');
+  const { body, status } = await submitAndGetBody(page, calculatorPage);
   expect(status).toBe(201);
+  expect(body.hybrid_engine).toBe('diesel');
+  await expect(page.getByTestId('calc-vehicle')).toContainText('(дизельний двигун)');
 });
 
 test('помилка: «Електро» без батареї — запиту немає, поле невалідне', async ({ page, calculatorPage }) => {
@@ -57,13 +60,14 @@ test('бензин: поля батареї немає, розрахунок я�
   expect(body.engine_cc).toBe(2000);
   expect(body.vehicle_year).toBe(2020);
   expect(body.battery_capacity_kwh).toBeUndefined();
+  expect(body.hybrid_engine).toBeUndefined();
 });
 
-for (const field of ["Об'єм двигуна (см³)", 'Рік випуску']) {
+for (const field of ["Об'єм двигуна, л", 'Рік випуску']) {
   test(`помилка: порожнє поле «${field}» не відправляється як 0`, async ({ page, calculatorPage }) => {
     // The section with the price table has «Рік випуску» in its name too.
-    const input = page.getByLabel(field).and(page.locator('input'));
-    await input.fill('');
+    const input = page.getByLabel(field).and(page.locator('input, select'));
+    // Nothing is typed: both fields start empty.
     await expectNoRequest(page, isCalc, () => calculatorPage.submitButton.click());
     expect(await input.evaluate((el) => (el as HTMLInputElement).validity.valueMissing)).toBe(true);
     await expect(input).toHaveValue('');

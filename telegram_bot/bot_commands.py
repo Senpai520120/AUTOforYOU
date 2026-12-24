@@ -2,6 +2,7 @@
 import logging
 
 from core.c2c import c2c_public_posting_enabled
+from saved_searches.kinds import available_kinds
 from telegram_bot.texts import aget_text
 
 logger = logging.getLogger(__name__)
@@ -17,5 +18,7 @@ async def install_bot_commands(bot) -> None:
     from aiogram.types import BotCommand
 
     names = BOT_COMMANDS + (AD_COMMANDS if c2c_public_posting_enabled() else ())
+    if available_kinds():
+        names += ('searches',)
     commands = [BotCommand(command=name, description=await aget_text(f'cmd_{name}')) for name in names]
     await bot.set_my_commands(commands)

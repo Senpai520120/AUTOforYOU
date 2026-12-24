@@ -21,7 +21,9 @@ export interface CalcInputs {
   repair_rate?: number;
   repair_min_usd?: string;
   repair_max_usd?: string;
-  // Ємність батареї, кВт·год (2.5): лише для electric/phev, рядок як у полі форми (напр. "75.5")
+  // Двигун гібрида (hybrid/phev): petrol (типово) або diesel
+  hybrid_engine?: string;
+  // Ємність батареї, кВт·год (2.5): лише для electric, рядок як у полі форми (напр. "75.5")
   battery_capacity_kwh?: string;
 }
 

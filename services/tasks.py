@@ -44,6 +44,7 @@ def maintain_open_requests():
     if enabled:
         feed.warn_closing()
         feed.remind_without_offers()
+        feed.announce_new_offers()
     feed.erase_old_texts()
     workflow.erase_phone_marks()
     booking.erase_old()

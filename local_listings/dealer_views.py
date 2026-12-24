@@ -27,9 +27,11 @@ from users.new_account import lock_users
 from users.permissions import IsEmailVerified, IsVerifiedDealer
 
 from . import dealer_pages
-from .models import City, DealerPage, DealerPageStatus, LocalListing
+from .dealer_limits import active_listing_limit, live_subscription
+from .models import City, DealerPage, DealerPageStatus, DealerPlan, DealerSubscription, LocalListing
 from .phone import verified_phone
 from .serializers import CitySearchSerializer, LocalListingListSerializer
+from .services import active_listings_count
 from .signals import delete_files_after_commit
 from .throttles import ContactDailyThrottle
 from .views import base_queryset, seller_reputation, seller_reviews
@@ -55,6 +57,7 @@ class PublicDealerSerializer(serializers.ModelSerializer):
     region_name = serializers.CharField(source='city.region.name', read_only=True, default='')
     logo = serializers.ImageField(read_only=True)
     seller_id = serializers.IntegerField(source='user_id', read_only=True)
+    is_partner = serializers.BooleanField(source='user.is_partner', read_only=True)
     has_phone = serializers.SerializerMethodField()
     accepts_messages = serializers.SerializerMethodField()
     active_listings_count = serializers.IntegerField(read_only=True)
@@ -67,7 +70,7 @@ class PublicDealerSerializer(serializers.ModelSerializer):
         model = DealerPage
         fields = [
             'slug', 'name', 'description', 'city_name', 'region_name', 'address', 'working_hours', 'logo',
-            'seller_id', 'has_phone', 'accepts_messages', 'active_listings_count', 'deal_count', 'avg_rating',
+            'seller_id', 'is_partner', 'has_phone', 'accepts_messages', 'active_listings_count', 'deal_count', 'avg_rating',
             'reviews', 'listings',
         ]
 
@@ -299,3 +302,38 @@ class MyDealerSubmitView(_TransitionView):
 
 class MyDealerWithdrawView(_TransitionView):
     transition = staticmethod(dealer_pages.withdraw)
+
+
+class DealerPlanSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = DealerPlan
+        fields = ['name', 'price_uah', 'duration_days', 'max_active_listings']
+
+
+class _DealerPackageSerializer(serializers.Serializer):
+    name = serializers.CharField()
+    ends_at = serializers.DateTimeField()
+
+
+class MyDealerLimitSerializer(serializers.Serializer):
+    active = serializers.IntegerField()
+    limit = serializers.IntegerField(allow_null=True)  # null - no limit
+    is_partner = serializers.BooleanField()
+    package = _DealerPackageSerializer(allow_null=True)
+    plans = DealerPlanSerializer(many=True)
+
+
+class MyDealerLimitView(_CabinetView):
+    @extend_schema(tags=['local'], summary='Ліміт оголошень і пакет дилера', responses=MyDealerLimitSerializer)
+    def get(self, request):
+        user = request.user
+        current, package = live_subscription(user), None
+        if current:
+            # periods granted ahead prolong the date the dealer is interested in
+            ends_at = DealerSubscription.objects.filter(user=user).order_by('-ends_at')[0].ends_at
+            package = {'name': current.plan_name, 'ends_at': ends_at}
+        return Response(MyDealerLimitSerializer({
+            'active': active_listings_count(user), 'limit': active_listing_limit(user) or None,
+            'is_partner': user.is_partner, 'package': package,
+            'plans': [] if user.is_partner else DealerPlan.objects.on_sale(),
+        }).data)

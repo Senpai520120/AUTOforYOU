@@ -6,6 +6,8 @@ import { getUnreadCount as getNotifUnread } from '@/api/notifications';
 import { useVisibleInterval } from '@/lib/useVisibleInterval';
 import { useC2C } from '@/components/c2c/C2CProvider';
 import HeaderView from '@/components/layout/HeaderView';
+import { accountTypesWithProfile } from '@/lib/cabinet';
+import { useFeedUnseen } from '@/lib/useFeedUnseen';
 import type { SiteSections } from '@/lib/sections';
 
 export default function Header({ sections }: { sections: SiteSections }) {
@@ -30,12 +32,16 @@ export default function Header({ sections }: { sections: SiteSections }) {
   // Опит кожні 30 с; на прихованій вкладці пауза, при поверненні — одразу.
   useVisibleInterval(loadCounts, 30000, !!user);
 
+  const feedUnseen = useFeedUnseen(
+    !!user && sections.flags.serviceFeed && accountTypesWithProfile(user).includes('master'));
+
   return (
     <HeaderView
       sections={sections}
       user={user}
       unreadMessages={msgUnread}
       unreadNotifications={notifUnread}
+      feedUnseen={feedUnseen}
       onLogout={() => { void logout(); }}
     />
   );

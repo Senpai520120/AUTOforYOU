@@ -7,6 +7,7 @@ import Image from 'next/image';
 import { isLocalMediaUrl } from '@/lib/media';
 import { LocalListing } from '@/lib/types';
 import ChannelBadge from '@/components/local/ChannelBadge';
+import PartnerBadge from '@/components/dealers/PartnerBadge';
 import ImportOriginBadge from '@/components/ImportOriginBadge';
 import { formatLitres } from '@/lib/engine-volume';
 import PriceDropBadge from '@/components/local/PriceDropBadge';
@@ -65,9 +66,10 @@ export default function LocalListingCard({ listing, priority = false }: { listin
         </div>
         </ViewTransition>
         <div className="flex flex-1 flex-col p-4 pt-3">
-          {(listing.source_channel || listing.seller_type === 'dealer') && (
+          {(listing.source_channel || listing.seller_type === 'dealer' || listing.seller_is_partner) && (
             <div className="mb-2 flex flex-wrap items-center gap-1.5">
               <ChannelBadge channel={listing.source_channel} />
+              {listing.seller_is_partner && <PartnerBadge />}
               {listing.seller_type === 'dealer' && (
                 <span data-testid="verified-dealer" className="inline-block rounded-sm bg-link/10 px-1.5 py-0.5 text-xs font-medium text-link">
                   ✓ {VERIFIED_DEALER_LABEL}
@@ -120,6 +122,10 @@ export default function LocalListingCard({ listing, priority = false }: { listin
             <MapPin className="size-4 shrink-0" strokeWidth={ICON_STROKE} aria-hidden="true" />
             {listing.city_name}, {listing.region_name}
           </p>
+          {listing.distance_km != null && (
+            // «від: » keeps the name in its dictionary form: names are not declined in the data
+            <p className="mt-1 text-xs tabular-nums text-muted-foreground">≈ {listing.distance_km} км від: {listing.distance_from}</p>
+          )}
         </div>
       </Card>
     </article>

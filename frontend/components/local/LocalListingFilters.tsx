@@ -6,7 +6,7 @@ import { CityOption, LocalConfig, Region } from '@/lib/types';
 import CityAutocomplete from './CityAutocomplete';
 import MakeModelSelect, { useMakes, useModels, type MakeModel } from './MakeModelSelect';
 import ErrorState from '@/components/ui/ErrorState';
-import { countActiveFilters } from '@/lib/local-filters';
+import { countActiveFilters, RADIUS_OPTIONS_KM } from '@/lib/local-filters';
 import { ChevronDown, Plus, SlidersHorizontal, X } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
 import { Input } from '@/components/shadcn/input';
@@ -96,6 +96,7 @@ export default function LocalListingFilters({ ratesDate = null }: { ratesDate?: 
   const [bodyType, setBodyType] = useState(sp.get('body_type') ?? '');
   const [region, setRegion] = useState(sp.get('region') ?? '');
   const [city, setCity] = useState(sp.get('city') ?? '');
+  const [radius, setRadius] = useState(sp.get('radius_km') ?? '');
   const [mileageMax, setMileageMax] = useState(sp.get('mileage_max') ?? '');
   const [search, setSearch] = useState(sp.get('search') ?? '');
   const [engineMin, setEngineMin] = useState(() => volumeOfCc(sp.get('engine_cc_min')));
@@ -104,7 +105,7 @@ export default function LocalListingFilters({ ratesDate = null }: { ratesDate?: 
   const [powerMax, setPowerMax] = useState(sp.get('engine_power_max') ?? '');
   const [priceCurrency, setPriceCurrency] = useState(sp.get('price_currency') ?? 'UAH');
   const [selects, setSelects] = useState(() => selectsFromUrl(sp));
-  const extraCount = [fuel, transmission, bodyType, city, mileageMax, engineMin.text, engineMax.text, powerMin, powerMax, ...Object.values(selects)].filter(Boolean).length;
+  const extraCount = [fuel, transmission, bodyType, city, city && radius, mileageMax, engineMin.text, engineMax.text, powerMin, powerMax, ...Object.values(selects)].filter(Boolean).length;
   const moreId = `${baseId}-more`;
   const [moreOpen, setMoreOpen] = useState(
     ['fuel_type', 'transmission', 'body_type', 'city', 'mileage_max', 'engine_cc_min', 'engine_cc_max', 'engine_power_min', 'engine_power_max', 'imported_from_usa', ...SELECT_FILTERS.map((s) => s.key)]
@@ -126,7 +127,7 @@ export default function LocalListingFilters({ ratesDate = null }: { ratesDate?: 
     setPriceCurrency(sp.get('price_currency') ?? 'UAH');
     setFuel(sp.get('fuel_type') ?? ''); setTransmission(sp.get('transmission') ?? '');
     setBodyType(sp.get('body_type') ?? ''); setRegion(sp.get('region') ?? '');
-    setCity(sp.get('city') ?? ''); setMileageMax(sp.get('mileage_max') ?? '');
+    setCity(sp.get('city') ?? ''); setRadius(sp.get('radius_km') ?? ''); setMileageMax(sp.get('mileage_max') ?? '');
     setSearch(sp.get('search') ?? '');
     setSelects(selectsFromUrl(sp));
     // A city from the URL is resolved by the effect below; no city in the URL clears the picked option.
@@ -188,6 +189,7 @@ export default function LocalListingFilters({ ratesDate = null }: { ratesDate?: 
     if (bodyType) p.set('body_type', bodyType);
     if (region) p.set('region', region);
     if (city) p.set('city', city);
+    if (city && radius) p.set('radius_km', radius);
     if (mileageMax) p.set('mileage_max', mileageMax);
     // what is not a number goes as typed: the catalog then says that the filter is wrong
     for (const [key, { text, cc }] of [['engine_cc_min', engineMin], ['engine_cc_max', engineMax]] as const) {
@@ -207,7 +209,7 @@ export default function LocalListingFilters({ ratesDate = null }: { ratesDate?: 
   function reset() {
     setCar({ make: '', makeId: '', model: '', modelId: '' }); setYearMin(''); setYearMax('');
     setPriceMin(''); setPriceMax(''); setPriceCurrency('UAH'); setFuel(''); setTransmission('');
-    setBodyType(''); setRegion(''); setCity(''); setMileageMax('');
+    setBodyType(''); setRegion(''); setCity(''); setRadius(''); setMileageMax('');
     setSearch('');
     setPickedMakes([]); setEngineMin(volumeOfCc(null)); setEngineMax(volumeOfCc(null)); setPowerMin(''); setPowerMax('');
     setSelects(selectsFromUrl(new URLSearchParams()));
@@ -229,6 +231,15 @@ export default function LocalListingFilters({ ratesDate = null }: { ratesDate?: 
     } else {
       setPickedMakes(rest);
     }
+  }
+
+  // the chip shows what the results were found with, so it reads the URL and not the form
+  const appliedRadius = sp.get('city') ? sp.get('radius_km') : null;
+  function removeRadius() {
+    const p = new URLSearchParams(sp.toString());
+    p.delete('radius_km');
+    p.delete('page');
+    router.push(`/ua?${p.toString()}`);
   }
 
   const makeName = (id: string) => makes?.find((m) => String(m.id) === id)?.name ?? `Марка №${id}`;
@@ -305,8 +316,14 @@ export default function LocalListingFilters({ ratesDate = null }: { ratesDate?: 
           )}
         </div>
       </div>
-      {(canAddMake || pickedMakes.length > 0) && (
+      {(canAddMake || pickedMakes.length > 0 || appliedRadius) && (
         <div className="flex flex-wrap items-center gap-2">
+          {appliedRadius && (
+            <Button type="button" variant="outline" aria-label={`Прибрати радіус ${appliedRadius} км`} onClick={removeRadius}>
+              {cityOption?.name ?? 'Населений пункт'} + {appliedRadius} км
+              <X strokeWidth={ICON_STROKE} aria-hidden="true" />
+            </Button>
+          )}
           {pickedMakes.length > 0 && (
             <ul aria-label="Обрані марки" className="flex flex-wrap gap-2">
               {pickedMakes.map((id) => (
@@ -381,6 +398,19 @@ export default function LocalListingFilters({ ratesDate = null }: { ratesDate?: 
               if (opt) setRegion(String(opt.region));
             }}
           />
+        </div>
+        <div>
+          <label htmlFor={fid('radius')} className={labelCls}>Радіус пошуку</label>
+          <select id={fid('radius')} className={`${inputCls} disabled:opacity-60`} disabled={!city} value={city ? radius : ''} onChange={e => setRadius(e.target.value)}>
+            <option value="">{city ? 'Тільки це місто' : 'Спершу оберіть місто'}</option>
+            {RADIUS_OPTIONS_KM.map(km => <option key={km} value={km}>+ {km} км</option>)}
+          </select>
+          {city && radius && (
+            // CC BY 4.0 asks to name the source of the coordinates
+            <p className="mt-1 text-xs text-muted-foreground">
+              Відстань між містами, координати: <a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer" className="underline">GeoNames</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer" className="underline">CC BY 4.0</a>
+            </p>
+          )}
         </div>
         <div>
           <label htmlFor={fid('f13')} className={labelCls}>Пробіг до, км</label>

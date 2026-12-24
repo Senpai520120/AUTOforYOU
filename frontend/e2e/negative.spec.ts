@@ -136,8 +136,8 @@ test.describe('Калькулятор — негативні сценарії', 
   });
 
   test('обʼєм двигуна понад ліміт не проходить', async ({ page }) => {
-    const engine = page.getByLabel("Об'єм двигуна (см³)", { exact: true });
-    await engine.fill('99999');
+    // The list has no such volume: it can only come with a link.
+    await page.goto('/calculator?engine_cc=99999');
     await submitExpectNoCalc(page);
     await expect(page.getByTestId('error-engine_cc')).toHaveText("Об'єм двигуна не може перевищувати 10000 см³.");
   });
@@ -150,10 +150,7 @@ test.describe('Калькулятор — негативні сценарії', 
   });
 
   test('порожня форма не відправляється', async ({ page }) => {
-    const fields = ['Ціна аукціону ($)', "Об'єм двигуна (см³)", 'Рік випуску'];
-    for (const label of fields) {
-      await page.getByLabel(label, { exact: true }).fill('');
-    }
+    const fields = ['Ціна аукціону ($)', "Об'єм двигуна, л", 'Рік випуску'];
     await submitExpectNoCalc(page);
 
     // Після 2.5 порожні поля лишаються порожніми (без коерсії в 0), тож required спрацьовує на всіх трьох.

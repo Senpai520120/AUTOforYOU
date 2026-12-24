@@ -11,6 +11,7 @@ import { FIELD_CLASS, FIELD_LABEL_CLASS } from '@/components/local/field-classes
 import { Button } from '@/components/shadcn/button';
 import CityPicker from '@/components/services/CityPicker';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import { useAuth } from '@/lib/auth-context';
 import { getErrorMessage } from '@/lib/errors';
 import {
   PRO_KIND_LABELS, priceFromLabel,
@@ -53,6 +54,7 @@ export default function ProfileWizard({ initial, categories }: { initial: MyProf
   const worksEnabled = useSiteConfig()?.service_works_enabled === true;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const { refreshUser } = useAuth();
 
   const set = <K extends keyof MyProfile>(key: K, value: MyProfile[K]) => setForm(f => ({ ...f, [key]: value }));
 
@@ -85,6 +87,8 @@ export default function ProfileWizard({ initial, categories }: { initial: MyProf
   };
 
   const apply = (saved: MyProfile) => {
+    // The first save creates the profile: the cabinet and the menu must learn that this person is a master now.
+    if (!profile.id) void refreshUser();
     setProfile(saved);
     setForm(saved);
     setOffers(offersOf(saved));

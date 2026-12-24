@@ -87,7 +87,10 @@ test('клік по hero-кнопці головної надсилає рівн
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   const reqPromise = page.waitForRequest((r) => isMetric(r) && r.postDataJSON()?.key === 'home_cta_hero');
-  await page.getByTestId('hero-import-form').getByLabel('Ціна лоту, $').fill('8500');
+  const form = page.getByTestId('hero-import-form');
+  await form.getByLabel('Ціна лоту, $').fill('8500');
+  await form.getByLabel('Об’єм двигуна, л').selectOption('2000');
+  await form.getByLabel('Рік випуску').fill('2019');
   await page.getByRole('button', { name: 'Порахувати вартість' }).click();
   expect((await reqPromise).postDataJSON()).toEqual({ key: 'home_cta_hero' });
 });

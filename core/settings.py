@@ -440,6 +440,11 @@ REST_FRAMEWORK = {
         # 8.5 (B7.2): подача новых объявлений на аккаунт (staff не ограничен). ПРОВЕРИТЬ значения с владельцем.
         'listing_create': os.environ.get('THROTTLE_LISTING_CREATE_RATE', '5/hour'),
         'listing_create_daily': os.environ.get('THROTTLE_LISTING_CREATE_DAILY_RATE', '20/day'),
+        # 9.22: checking and importing a CSV file of a verified dealer
+        'listing_import': os.environ.get('THROTTLE_LISTING_IMPORT_RATE', '20/hour'),
+        # 9.19: for partner and package dealers instead of the two submission rates and of `uploads`
+        'listing_create_dealer': os.environ.get('THROTTLE_LISTING_CREATE_DEALER_RATE', '400/day'),
+        'uploads_dealer': os.environ.get('THROTTLE_UPLOADS_DEALER_RATE', '300/hour'),
         # 8.2: поиск населённых пунктов (автодополнение, гость и вошедший; на IP/пользователя).
         'city_search': os.environ.get('THROTTLE_CITY_SEARCH_RATE', '120/min'),
         'listing_view': os.environ.get('THROTTLE_LISTING_VIEW_RATE', '60/min'),
@@ -600,6 +605,13 @@ LOCAL_LISTING_MAX_ACTIVE = int(os.environ.get('LOCAL_LISTING_MAX_ACTIVE', '10'))
 LOCAL_LISTING_MAX_PHOTOS = int(os.environ.get('LOCAL_LISTING_MAX_PHOTOS', '15'))
 # Пусто — общий UPLOAD_IMAGE_MAX_SIZE_MB (задача 1.10).
 LOCAL_LISTING_PHOTO_MAX_SIZE_MB = int(os.environ.get('LOCAL_LISTING_PHOTO_MAX_SIZE_MB', '') or 0) or None
+# 9.22: limits of one CSV file of a verified dealer
+LOCAL_LISTING_CSV_MAX_SIZE_MB = int(os.environ.get('LOCAL_LISTING_CSV_MAX_SIZE_MB', '1'))
+LOCAL_LISTING_CSV_MAX_ROWS = int(os.environ.get('LOCAL_LISTING_CSV_MAX_ROWS', '200'))
+# Unsubmitted drafts one owner may keep; 0 = no limit.
+LOCAL_LISTING_MAX_DRAFTS = int(os.environ.get('LOCAL_LISTING_MAX_DRAFTS', '300'))
+# 9.19: drafts taken by one «submit all ready» request.
+LOCAL_LISTING_SUBMIT_BATCH = max(1, int(os.environ.get('LOCAL_LISTING_SUBMIT_BATCH', '50')))
 # 4.3a: срок жизни от одобрения модератором и срок бесплатного продления (одно значение, решение владельца: 60).
 LOCAL_LISTING_EXPIRY_DAYS = int(os.environ.get('LOCAL_LISTING_EXPIRY_DAYS', '60'))
 # Сколько раз можно продлить бесплатно (0 - без лимита).
@@ -812,6 +824,8 @@ SAVED_SEARCH_SCHEDULE_TEXT = os.environ.get('SAVED_SEARCH_SCHEDULE_TEXT', 'Ра�
 # Subscriptions for import lots (11.10): how often new lots are matched, alert messages per user per 24 hours.
 LOT_ALERTS_INTERVAL_MINUTES = _positive_int_env('LOT_ALERTS_INTERVAL_MINUTES', 10)
 LOT_ALERTS_MAX_PER_DAY = _positive_int_env('LOT_ALERTS_MAX_PER_DAY', 3)
+# E-mails about matches to one user in 24 hours, all searches together.
+SAVED_SEARCH_EMAILS_MAX_PER_DAY = _positive_int_env('SAVED_SEARCH_EMAILS_MAX_PER_DAY', 5)
 # Telegram messages with lot alerts per worker (Celery rate_limit format).
 LOT_ALERTS_RATE_LIMIT = os.environ.get('LOT_ALERTS_RATE_LIMIT', '').strip() or '20/s'
 # Срок хранения журнала аудита (1.13), дней. 0 = без ограничения (до решения юриста, Q3.6).
@@ -961,6 +975,11 @@ CELERY_BEAT_SCHEDULE = {
     'warn-expiring-listings-daily': {
         'task': 'local_listings.tasks.warn_expiring_listings',
         'schedule': _crontab(hour=9, minute=15),
+    },
+    # 9.19: a dealer's package ends in three days / has ended
+    'dealer-plan-notices-daily': {
+        'task': 'local_listings.tasks.notify_dealer_plan_ends',
+        'schedule': _crontab(hour=9, minute=10),
     },
     # Авто-зняття прострочених оголошень
     'cleanup-contact-views-daily': {

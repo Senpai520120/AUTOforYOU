@@ -52,7 +52,7 @@ test.describe('Мобільний smoke @mobile', () => {
   test('розрахунок у калькуляторі проходить', async ({ page, calculatorPage }) => {
     await calculatorPage.goto();
     await calculatorPage.price.fill('5000');
-    await calculatorPage.engineCc.fill('2000');
+    await calculatorPage.engineCc.selectOption('2000');
     await calculatorPage.year.fill('2018');
     await calculatorPage.submit();
 
@@ -167,7 +167,7 @@ test.describe('Мобільний smoke @mobile', () => {
     await page.setViewportSize(VIEWPORT);
     await calculatorPage.goto();
     await calculatorPage.price.fill('5000');
-    await calculatorPage.engineCc.fill('2000');
+    await calculatorPage.engineCc.selectOption('2000');
     await calculatorPage.year.fill('2018');
     await calculatorPage.submit();
     await expect(calculatorPage.row('РАЗОМ')).toBeVisible();

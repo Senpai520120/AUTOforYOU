@@ -3,6 +3,7 @@ import { useState } from 'react';
 import Image from 'next/image';
 import { isLocalMediaUrl } from '@/lib/media';
 import Link from 'next/link';
+import BackLink from '@/components/ui/BackLink';
 import { Listing } from '@/lib/types';
 import Badge from '@/components/ui/Badge';
 import WriteSellerButton from '@/components/messaging/WriteSellerButton';
@@ -27,9 +28,7 @@ export default function ListingDetail({ listing }: { listing: Listing }) {
 
   return (
     <div>
-      <Link href="/" className="text-link text-sm hover:underline focus:outline-none focus:ring-2 focus:ring-ring rounded">
-        ← На головну
-      </Link>
+      <BackLink href="/" />
 
       <div className="mt-4 grid grid-cols-1 lg:grid-cols-2 gap-8">
         {/* Gallery */}

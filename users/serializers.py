@@ -148,6 +148,8 @@ class UserProfileSerializer(serializers.ModelSerializer):
     phone_verified = serializers.SerializerMethodField()
     account_types = _choice_list(AccountType.choices)
     import_regions = _choice_list(ImportRegion.choices)
+    # A master profile can exist without the self-declared «master» type; the cabinet shows its sections anyway.
+    has_master_profile = serializers.SerializerMethodField()
 
     class Meta:
         model = CustomUser
@@ -155,7 +157,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
             'id', 'email', 'first_name', 'last_name', 'phone', 'role',
             'is_verified_dealer', 'is_staff', 'is_admin_role', 'is_email_verified',
             'created_at', 'telegram_id', 'deletion_scheduled_for', 'phone_verified', 'verified_phone',
-            'account_types', 'import_regions',
+            'account_types', 'import_regions', 'has_master_profile',
         )
         # Пустой телефон разрешён (DRF не запускает валидаторы на пустой строке), 01-S17.
         extra_kwargs = {'phone': {'validators': [UA_PHONE_VALIDATOR]}}
@@ -185,6 +187,9 @@ class UserProfileSerializer(serializers.ModelSerializer):
 
     def get_phone_verified(self, obj) -> bool:
         return obj.phone_verified_at is not None
+
+    def get_has_master_profile(self, obj) -> bool:
+        return hasattr(obj, 'pro_profile')
 
     def get_deletion_scheduled_for(self, obj) -> str | None:
         from .services import deletion_due_at

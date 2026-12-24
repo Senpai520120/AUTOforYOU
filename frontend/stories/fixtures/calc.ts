@@ -12,6 +12,7 @@ export const fakeCalcResult: CalcResult = {
   fees_stale: false,
   exclusions: ['Ремонт', 'Реєстрація в сервісному центрі'],
   exchange_rate_date: '2026-01-01',
+  usd_to_uah: '41.5000',
   warning: 'Орієнтовний розрахунок.',
   is_demo: false,
   estimate_note: 'Орієнтовно.',

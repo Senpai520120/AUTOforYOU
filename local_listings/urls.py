@@ -4,10 +4,18 @@ from .dealer_views import (
     DealerContactView,
     DealerListView,
     DealerPublicView,
+    MyDealerLimitView,
     MyDealerLogoView,
     MyDealerPageView,
     MyDealerSubmitView,
     MyDealerWithdrawView,
+)
+from .import_views import (
+    ImportCheckView,
+    ImportCreateView,
+    ImportTemplateView,
+    SubmitDraftView,
+    SubmitReadyDraftsView,
 )
 from .views import (
     CityListView,
@@ -51,6 +59,12 @@ urlpatterns = [
          name='local-listing-image-rotate'),
     path('listings/<int:pk>/promote/', LocalListingPromoteView.as_view(), name='local-listing-promote'),
     path('listings/<int:pk>/renew/', LocalListingRenewView.as_view(), name='local-listing-renew'),
+    path('listings/<int:pk>/submit/', SubmitDraftView.as_view(), name='local-listing-submit'),
+    path('drafts/submit/', SubmitReadyDraftsView.as_view(), name='local-drafts-submit'),
+    path('my-dealer-limit/', MyDealerLimitView.as_view(), name='local-my-dealer-limit'),
+    path('import/', ImportCreateView.as_view(), name='local-import'),
+    path('import/check/', ImportCheckView.as_view(), name='local-import-check'),
+    path('import/template/', ImportTemplateView.as_view(), name='local-import-template'),
     path('my-listings/', MyListingsView.as_view(), name='local-my-listings'),
     path('my-listings/<int:pk>/', MyListingDetailView.as_view(), name='local-my-listing-detail'),
     path('my-listings/<int:pk>/stats/', MyListingStatsView.as_view(), name='local-my-listing-stats'),

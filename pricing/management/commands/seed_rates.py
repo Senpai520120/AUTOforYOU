@@ -2,7 +2,7 @@
 Команда начального наполнения тарифных справочников.
 
 Ставки растаможки (акциз, пошлина, НДС, пенсионный сбор):
-  Источник: ставки растаможки Украины, актуальны на янв–июнь 2026.
+  Сверены с калькулятором таможни и сервисным центром МВД 2026-12-24.
   Финальный расчёт подтверждает таможенный брокер.
 
 Ставки логистики (Copart/IAAI, фрахт) — ПЛЕЙСХОЛДЕРЫ, остаются блокерами.
@@ -18,6 +18,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.core.management.base import BaseCommand
+from django.db.models import Q
 from django.utils import timezone
 
 from pricing import cache as pricing_cache
@@ -32,9 +33,24 @@ from pricing.models import (
 )
 from pricing.rates_provider import DemoRateProvider
 
-# ПРОВЕРИТЬ — прожиточный минимум 2026 (Украина, грн/месяц)
-# https://minfin.com.ua/ua/economy/budget/subsistence/
-LIVING_WAGE_UAH = Decimal('3028')
+# Living wage of an able-bodied person on 1 January, UAH: the pension fee thresholds are 165 and 290 of them.
+# 2026: https://hsc.gov.ua/2026/01/01/pensijnij-zbir-pri-pershij-reyestratsiyi-legkovogo-avtomobilya-v-ukrayini-u-2026-rotsi/
+# 2027: https://jurliga.ligazakon.net/news/247836_prezident-pdpisav-derzhavniy-byudzhet-na-2027-rk (checked 2026-12-24)
+LIVING_WAGES_UAH = {2026: Decimal('3328'), 2027: Decimal('3691')}
+
+
+def pension_periods(today):
+    """[(year, valid_from, valid_to)] still ahead of `today`; the last known year stays open-ended."""
+    last = max(LIVING_WAGES_UAH)
+    return [(year, max(today, date(year, 1, 1)), None if year == last else date(year, 12, 31))
+            for year in LIVING_WAGES_UAH if year == last or today <= date(year, 12, 31)]
+
+
+def pension_brackets_for(living_wage):
+    low, high = living_wage * 165, living_wage * 290
+    return [(Decimal('0'), low, Decimal('0.0300')),
+            (low, high, Decimal('0.0400')),
+            (high, None, Decimal('0.0500'))]
 
 # 10.17: українські назви, які однозначні й загальновживані. Решта (напр. 'general') лишається без перекладу:
 # форма покаже назву з коду, переклад власник вносить в адмінці.
@@ -87,6 +103,18 @@ class Command(BaseCommand):
             return
         model.objects.create(**key, **defaults)
         self.created[model.__name__] = self.created.get(model.__name__, 0) + 1
+
+    def _ensure_bracket(self, min_v, max_v, rate, start, end):
+        """Like `_ensure`, but per period: the same lower bound repeats every year."""
+        rows = PensionFundBracket.objects.filter(Q(valid_to__isnull=True) | Q(valid_to__gte=start),
+                                                 min_value_uah=min_v)
+        if end is not None:
+            rows = rows.filter(valid_from__lte=end)
+        if rows.exists():
+            return
+        PensionFundBracket.objects.create(min_value_uah=min_v, max_value_uah=max_v, rate=rate,
+                                          valid_from=start, valid_to=end)
+        self.created['PensionFundBracket'] = self.created.get('PensionFundBracket', 0) + 1
 
     def handle(self, *args, **options):
         force = options['force']
@@ -147,19 +175,17 @@ class Command(BaseCommand):
             self.stdout.write('  ExchangeRate: демо-курс пропущено, курсы уже есть.')
 
         # --- Ставки акциза ---
-        # Источник: ставки растаможки Украины, актуальны на янв–июнь 2026;
-        # финал подтверждает таможенный брокер.
-        # Формула ДВС: акциз = eur_per_100cc × (engine_cc/100) × age_coeff
-        # Формула EV/PHEV: акциз = ev_excise_eur_per_kwh × battery_kwh
-        # age_coeff = max(1, год_расчёта − год_выпуска) — см. calculator.calc_age_coeff()
+        # Sources: https://cabinet.customs.gov.ua/autocalc, https://customs.gov.ua/mitne-oformlennia-avtomobilia
+        # (checked 2026-12-24); a broker still confirms the final figure.
+        # Формула ДВС: акциз = eur_per_100cc × (engine_cc/100) × age_coeff (calculator.calc_age_coeff)
+        # Формула электро: акциз = ev_excise_eur_per_kwh × battery_kwh, пошлина 0%
         #
         # Бензин ≤3000 см³ → base 50 EUR/л = 5.0 EUR/100cc
         # Бензин >3000 см³ → base 100 EUR/л = 10.0 EUR/100cc
         # Дизель ≤3500 см³ → base 75 EUR/л = 7.5 EUR/100cc
         # Дизель >3500 см³ → base 150 EUR/л = 15.0 EUR/100cc
-        # Электро/PHEV → 1 EUR/кВт·ч, пошлина 0%
-        # Гибрид HEV (8703 40/50/60/70) → по той же формуле и типу ДВС, пп. 215.3.5-1 ПКУ:
-        #   бензиновый ≤3000 → 5.0 EUR/100cc, >3000 → 10.0 EUR/100cc (модель не различает дизельный гибрид)
+        # Гибриды, в том числе plug-in (8703 40-70): по формуле и типу ДВС, пошлина 10%. Строки hybrid/phev -
+        # бензиновая база; дизельный гибрид калькулятор считает по строкам diesel.
         excise_rates = [
             # (fuel_type, engine_cc_min, engine_cc_max, eur_per_100cc, ev_kwh, duty, vat)
             ('petrol',   0,    3000, '5.0000',  None,     '0.1000', '0.2000'),
@@ -167,7 +193,8 @@ class Command(BaseCommand):
             ('diesel',   0,    3500, '7.5000',  None,     '0.1000', '0.2000'),
             ('diesel',   3501, None, '15.0000', None,     '0.1000', '0.2000'),
             ('electric', 0,    None, '0.0000',  '1.0000', '0.0000', '0.2000'),
-            ('phev',     0,    None, '0.0000',  '1.0000', '0.0000', '0.2000'),  # PHEV: батарея × EUR/кВт·ч (EV_FUEL_TYPES)
+            ('phev',     0,    3000, '5.0000',  None,     '0.1000', '0.2000'),
+            ('phev',     3001, None, '10.0000', None,     '0.1000', '0.2000'),
             ('hybrid',   0,    3000, '5.0000',  None,     '0.1000', '0.2000'),  # пп. 215.3.5-1 ПКУ
             ('hybrid',   3001, None, '10.0000', None,     '0.1000', '0.2000'),  # пп. 215.3.5-1 ПКУ
         ]
@@ -186,23 +213,13 @@ class Command(BaseCommand):
                 )
 
         # --- Пенсионный сбор ---
-        # Источник: ставки растаможки Украины, актуальны на янв–июнь 2026.
-        # Пороги = кратное прожиточного минимума (LIVING_WAGE_UAH):
-        #   ≤165×  → 3%  |  165×–290×  → 4%  |  >290×  → 5%
-        # LIVING_WAGE_UAH = 3028 грн — ПРОВЕРИТЬ актуальный показатель на дату оформления.
-        bracket_1 = (LIVING_WAGE_UAH * 165).quantize(Decimal('0.01'))   # ≈ 499 620 грн
-        bracket_2 = (LIVING_WAGE_UAH * 290).quantize(Decimal('0.01'))   # ≈ 878 120 грн
-        pension_brackets = [
-            (Decimal('0'),   bracket_1, Decimal('0.0300')),
-            (bracket_1,      bracket_2, Decimal('0.0400')),
-            (bracket_2,      None,      Decimal('0.0500')),
-        ]
+        # ≤165 прожиточных минимумов → 3%, до 290 → 4%, выше → 5% (electric cars are exempt in the calculator)
         if self._should_seed(PensionFundBracket, force):
-            for min_v, max_v, rate in pension_brackets:
-                self._ensure(PensionFundBracket, dict(min_value_uah=min_v),
-                             dict(max_value_uah=max_v, rate=rate, valid_from=today))
+            for year, start, end in pension_periods(today):
+                for min_v, max_v, rate in pension_brackets_for(LIVING_WAGES_UAH[year]):
+                    self._ensure_bracket(min_v, max_v, rate, start, end)
 
-        # --- Правило растаможки (2.5, Q5): значения по умолчанию = прежние формулы, их подтверждает брокер ---
+        # --- Правило растаможки (2.5, Q5): значения по умолчанию подтверждает брокер ---
         if not CustomsCalcRule.objects.exists():
             CustomsCalcRule.objects.create(valid_from=date(2000, 1, 1))
             self.created['CustomsCalcRule'] = 1
@@ -210,7 +227,6 @@ class Command(BaseCommand):
         summary = ', '.join(f'{k}: {v}' for k, v in self.created.items()) or 'ничего'
         self.stdout.write(f'Тарифы: создано - {summary}.')
         self.stdout.write(self.style.SUCCESS(
-            'Тарифы обработаны. Ставки акциза/пошлины/НДС — актуальны на янв–июнь 2026. '
-            'Логистика (Copart/IAAI, фрахт) — плейсхолдеры, требуют уточнения у владельца. '
-            'Прожиточный минимум (LIVING_WAGE_UAH) — ПРОВЕРИТЬ перед деплоем!'
+            'Тарифы обработаны. Ставки растаможки сверены с официальными источниками 2026-12-24. '
+            'Логистика (Copart/IAAI, фрахт) — плейсхолдеры, требуют уточнения у владельца.'
         ))

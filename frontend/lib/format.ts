@@ -15,20 +15,27 @@ export function timeAgo(iso: string): string {
 
 // 10.17: єдиний формат грошей `uk-UA` — пробіл-роздільник тисяч (U+00A0), кома як десятковий знак.
 // Позначення валюти — як прийнято в проєкті: «$10 000» і «10 000 грн». Парсер у e2e знімає будь-які нецифри.
-const numberFormats = new Map<number, Intl.NumberFormat>();
+const numberFormats = new Map<string, Intl.NumberFormat>();
 
 /** Число у форматі uk-UA; `fraction` — максимум знаків після коми (за замовчуванням 2, зайві нулі не показуються). */
-export function formatNumber(value: number | string, fraction = 2): string {
-  let nf = numberFormats.get(fraction);
+export function formatNumber(value: number | string, fraction = 2, minimum = 0): string {
+  const key = `${fraction}/${minimum}`;
+  let nf = numberFormats.get(key);
   if (!nf) {
-    nf = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: fraction });
-    numberFormats.set(fraction, nf);
+    nf = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: fraction, minimumFractionDigits: minimum });
+    numberFormats.set(key, nf);
   }
   return nf.format(Number(value));
 }
 
+/** Money is either whole or has both decimals: never «16 267,7». */
+function formatAmount(value: number | string, fraction: number): string {
+  const cents = fraction >= 2 && Math.round(Number(value) * 100) % 100 !== 0;
+  return formatNumber(value, fraction, cents ? 2 : 0);
+}
+
 export function formatUsd(value: number | string, fraction = 2): string {
-  return `$${formatNumber(value, fraction)}`;
+  return `$${formatAmount(value, fraction)}`;
 }
 
 /** Whole dollars for the budget field of the lead form; undefined when there is nothing to prefill. */
@@ -38,7 +45,7 @@ export function budgetFrom(total: string): string | undefined {
 }
 
 export function formatUah(value: number | string, fraction = 2): string {
-  return `${formatNumber(value, fraction)} грн`;
+  return `${formatAmount(value, fraction)} грн`;
 }
 
 /** A payment sum with its currency. */

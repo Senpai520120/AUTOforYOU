@@ -217,10 +217,11 @@ class SharedSnapshotTests(ShareCase):
         body = self.open(token).json()
         self.assertEqual(set(body), {
             'created_at', 'is_estimate', 'is_demo', 'rates_date', 'rates_updated_on', 'exchange_rate_date',
+            'usd_to_uah',
             'applied_rates', 'vehicle', 'breakdown', 'warning', 'estimate_note', 'demo_banner',
         })
         self.assertEqual(set(body['vehicle']),
-                         {'vehicle_year', 'fuel_type', 'engine_cc', 'battery_capacity_kwh', 'auction'})
+                         {'vehicle_year', 'fuel_type', 'hybrid_engine', 'engine_cc', 'battery_capacity_kwh', 'auction'})
         self.assertEqual(set(body['applied_rates']), {'duty_rate', 'vat_rate', 'pension_fund_rate'})
         self.assertEqual(set(body['breakdown']), {
             'auction_price_usd', 'auction_fee_usd', 'us_land_usd', 'ocean_freight_usd', 'eu_to_ua_usd',

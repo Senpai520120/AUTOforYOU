@@ -41,14 +41,22 @@ export default function LocalCatalogGrid({
 
   if (data.results.length === 0) {
     const filtered = countActiveFilters((k) => params[k]) > 0;
+    const offerRadius = Boolean(params.city) && !params.radius_km;
     return (
       <div data-testid="ua-empty">
         <EmptyState
           icon={<CarFront className="size-10" strokeWidth={ICON_STROKE} aria-hidden="true" />}
           title={filtered ? 'За вашими фільтрами нічого не знайдено' : 'Оголошень не знайдено'}
           hint={filtered ? 'Спробуйте змінити фільтри або скинути їх.' : 'Поки що тут порожньо.'}
-          action={filtered ? { label: 'Скинути фільтри', href: '/ua' } : undefined}
+          action={offerRadius
+            ? { label: 'Шукати в радіусі 100 км', href: pageHref('/ua', { ...params, radius_km: '100' }, 1) }
+            : filtered ? { label: 'Скинути фільтри', href: '/ua' } : undefined}
         />
+        {offerRadius && (
+          <p className="mt-3 text-center text-sm">
+            <Link href="/ua" className="font-medium text-link underline underline-offset-4 hover:text-link/80">Скинути фільтри</Link>
+          </p>
+        )}
         <p className="mt-3 text-center text-sm text-muted-foreground">
           <Link href="/calculator" className="font-medium text-link underline underline-offset-4 hover:text-link/80">Порахувати пригон з США</Link>
           {postingEnabled && (

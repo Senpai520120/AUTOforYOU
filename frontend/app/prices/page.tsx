@@ -36,6 +36,9 @@ export default async function PricesPage() {
       <JsonLd data={breadcrumbLd(crumbs)} />
       <Breadcrumbs crumbs={crumbs} />
       <h1 className="text-2xl font-medium text-foreground mt-4 mb-6">{PRICES_LABEL}</h1>
+      <p className="mb-4 text-sm text-muted-foreground">
+        Супровід доставки та допомогу з розмитненням надаємо разом із нашим брокером. Чи входять вони в суму, видно в рядку «Послуги брокера» калькулятора.
+      </p>
       <ul className="divide-y divide-border" data-testid="price-list">
         {rows.map((r, i) => (
           <li key={i} className="py-4">

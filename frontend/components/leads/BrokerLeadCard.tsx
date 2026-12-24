@@ -9,6 +9,7 @@ import type { BrokerLeadDetail, LeadPartnerStatus, LeadQuestionKey, LeadStatus }
 import Spinner from '@/components/ui/Spinner';
 import RepairEstimate from '@/components/calculator/RepairEstimate';
 import AccessDenied from './AccessDenied';
+import DealActual from './DealActual';
 import LeadAssignment from './LeadAssignment';
 import LeadNotes from './LeadNotes';
 import LeadReminder from './LeadReminder';
@@ -211,6 +212,12 @@ export default function BrokerLeadCard({ id }: { id: number }) {
         {lead.listing && <p className="text-sm mb-2"><Link href={lead.listing.url} className="text-link hover:underline">Відкрити лот #{lead.listing.id}</Link></p>}
         <Snapshot lead={lead} />
       </Section>
+
+      {lead.deal_actual && (
+        <Section title="Фактичні витрати">
+          <DealActual lead={lead} deal={lead.deal_actual} busy={busy} act={act} />
+        </Section>
+      )}
 
       <Section title="Джерело заявки">
         <dl data-testid="lead-source-block" className="text-sm space-y-1">

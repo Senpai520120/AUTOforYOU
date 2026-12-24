@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from core.uploads import SanitizedImageField, UuidUploadTo
 
+from .geo import forget_city_points
 from .photo_hash import photo_hash
 from .search import build_search_key
 from .validators import normalize_plate, validate_auction_url, validate_plate, validate_vin
@@ -69,6 +70,9 @@ class City(models.Model):
     search_name = models.CharField(max_length=100, blank=True, verbose_name="Ім'я для пошуку")
     is_major = models.BooleanField(default=False, verbose_name='Велике місто (швидкий список)')
     is_active = models.BooleanField(default=True, verbose_name='Доступний для вибору')
+    # 9.8: the radius search; a place without them is only near itself
+    latitude = models.DecimalField(max_digits=8, decimal_places=5, null=True, blank=True, verbose_name='Широта')
+    longitude = models.DecimalField(max_digits=8, decimal_places=5, null=True, blank=True, verbose_name='Довгота')
 
     class Meta:
         verbose_name = 'Місто'
@@ -87,6 +91,12 @@ class City(models.Model):
         if update_fields is not None and 'name' in update_fields and 'search_name' not in update_fields:
             kwargs['update_fields'] = [*update_fields, 'search_name']
         super().save(*args, **kwargs)
+        forget_city_points()
+
+    def delete(self, *args, **kwargs):
+        result = super().delete(*args, **kwargs)
+        forget_city_points()
+        return result
 
     @property
     def label(self) -> str:
@@ -196,6 +206,88 @@ class PromotionTariff(models.Model):
         list(PromotionTariff.objects.select_for_update().order_by('pk').values_list('pk', flat=True))
         if clash := self._period_clash():
             raise TariffPeriodClash(clash)
+
+
+# ─── Пакети дилера (9.19) ─────────────────────────────────────────────────────
+
+class DealerPlanQuerySet(models.QuerySet):
+    def on_sale(self, day=None):
+        day = day or timezone.localdate()
+        return self.filter(active=True, valid_from__lte=day).filter(
+            models.Q(valid_to__isnull=True) | models.Q(valid_to__gte=day))
+
+
+class DealerPlan(models.Model):
+    """A paid limit of active ads for a verified dealer. Granted by an admin; there is no online payment yet."""
+    name = models.CharField('Назва', max_length=100)
+    price_uah = models.DecimalField(
+        'Ціна, грн', max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))])
+    duration_days = models.PositiveIntegerField('Днів дії', default=30, validators=[MinValueValidator(1)])
+    max_active_listings = models.PositiveIntegerField(
+        'Ліміт активних оголошень', validators=[MinValueValidator(1)])
+    active = models.BooleanField('Активний', default=True)
+    valid_from = models.DateField('Діє з', default=timezone.localdate)
+    valid_to = models.DateField('Діє по', null=True, blank=True, help_text='Включно. Порожньо - без кінцевої дати.')
+
+    objects = DealerPlanQuerySet.as_manager()
+
+    class Meta:
+        verbose_name = 'Тариф пакета дилера'
+        verbose_name_plural = 'Тарифи пакетів дилера'
+        ordering = ['max_active_listings', 'valid_from', 'pk']
+        constraints = [
+            models.CheckConstraint(condition=models.Q(price_uah__gt=0), name='dealerplan_price_gt_0'),
+            models.CheckConstraint(
+                condition=models.Q(valid_to__isnull=True) | models.Q(valid_to__gte=models.F('valid_from')),
+                name='dealerplan_valid_range'),
+        ]
+
+    def __str__(self):
+        return f'{self.name} ({self.price_uah} UAH, {self.max_active_listings} авто)'
+
+    def clean(self):
+        if not self.valid_from:
+            return
+        if self.valid_to and self.valid_to < self.valid_from:
+            raise ValidationError('Дата «по» не може бути раніше дати «з».')
+        if not self.active:
+            return
+        # Two prices of one package on one day would show the dealer two cards.
+        same = DealerPlan.objects.filter(
+            active=True, max_active_listings=self.max_active_listings, duration_days=self.duration_days,
+        ).exclude(pk=self.pk).filter(models.Q(valid_to__isnull=True) | models.Q(valid_to__gte=self.valid_from))
+        if self.valid_to:
+            same = same.filter(valid_from__lte=self.valid_to)
+        if same.exists():
+            raise ValidationError('Період перетинається з таким самим пакетом: закрийте його датою «по».')
+
+
+class DealerSubscription(models.Model):
+    """One granted period of a package. The terms are frozen: editing the plan does not change them."""
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='dealer_subscriptions',
+        verbose_name='Дилер')
+    plan = models.ForeignKey(DealerPlan, on_delete=models.PROTECT, related_name='+', verbose_name='Тариф')
+    plan_name = models.CharField('Назва пакета', max_length=100)
+    price_uah = models.DecimalField('Ціна, грн', max_digits=10, decimal_places=2)
+    duration_days = models.PositiveIntegerField('Днів дії')
+    max_active_listings = models.PositiveIntegerField('Ліміт активних оголошень')
+    starts_at = models.DateTimeField('Початок')
+    ends_at = models.DateTimeField('Кінець', db_index=True)
+    granted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+        verbose_name='Видав')
+    created_at = models.DateTimeField('Коли видано', auto_now_add=True)
+    ending_notified = models.BooleanField('Попереджено про кінець', default=False)
+    ended_notified = models.BooleanField('Повідомлено про кінець', default=False)
+
+    class Meta:
+        verbose_name = 'Пакет дилера'
+        verbose_name_plural = 'Пакети дилерів'
+        ordering = ['-ends_at', '-pk']
+
+    def __str__(self):
+        return f'{self.plan_name} - #{self.user_id}'
 
 
 # ─── Оголошення ───────────────────────────────────────────────────────────────
@@ -426,6 +518,9 @@ class LocalListing(models.Model):
     seller_type = models.CharField(
         max_length=20, choices=SellerType.choices, default=SellerType.PRIVATE, verbose_name='Тип продавця'
     )
+    # 9.22: the seller's own stock number from a CSV file, so that the same row is not imported twice.
+    external_id = models.CharField(
+        max_length=64, blank=True, default='', db_default='', editable=False, verbose_name='Номер у файлі продавця')
     # Телефон — не повертається в публічному списку (захист контактів — C2C-промт 6)
     contact_phone = models.CharField(max_length=20, blank=True, verbose_name='Телефон')
     # ── Модерація ──

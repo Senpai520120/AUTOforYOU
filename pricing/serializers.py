@@ -3,7 +3,7 @@ from decimal import Decimal
 from django.utils import timezone
 from rest_framework import serializers
 
-from .calculator import EV_FUEL_TYPES
+from .calculator import EV_FUEL_TYPES, HYBRID_FUEL_TYPES
 from .models import Calculation
 from .us_states import US_STATES
 
@@ -16,7 +16,7 @@ class CalculateInputSerializer(serializers.Serializer):
                         'invalid': 'Ціна аукціону має бути числом.',
                         'min_value': "Ціна аукціону не може бути від'ємною."},
     )
-    # Для ЭВ/PHEV объём не нужен (пусто = 0); для ДВС/hybrid проверяет validate()
+    # Для электромобиля объём не нужен (пусто = 0); для остальных проверяет validate()
     engine_cc = serializers.IntegerField(
         min_value=0, max_value=10000, required=False, allow_null=True,
         error_messages={'invalid': "Об'єм двигуна має бути цілим числом (см³).",
@@ -27,13 +27,18 @@ class CalculateInputSerializer(serializers.Serializer):
         choices=['petrol', 'diesel', 'electric', 'hybrid', 'phev'],
         error_messages={'required': 'Оберіть тип палива.', 'invalid_choice': 'Оберіть тип палива зі списку.'},
     )
+    # Engine of a hybrid or plug-in hybrid: a diesel one has another excise base. Ignored for other fuels.
+    hybrid_engine = serializers.ChoiceField(
+        choices=['petrol', 'diesel'], required=False,
+        error_messages={'invalid_choice': 'Оберіть тип двигуна гібрида зі списку.'},
+    )
     vehicle_year = serializers.IntegerField(
         min_value=1900, max_value=2100,
         error_messages={'required': 'Вкажіть рік випуску.', 'null': 'Вкажіть рік випуску.',
                         'invalid': 'Рік випуску має бути числом.', 'min_value': 'Вкажіть коректний рік випуску.',
                         'max_value': 'Вкажіть коректний рік випуску.'},
     )
-    # Ёмкость батареи в кВт·ч (2.5, 02-Q3): обязательна и > 0 для electric/phev, для ДВС не нужна
+    # Ёмкость батареи в кВт·ч (2.5, 02-Q3): обязательна и > 0 для electric, для остальных не нужна
     battery_capacity_kwh = serializers.DecimalField(
         max_digits=5, decimal_places=1, min_value=Decimal('0'), max_value=Decimal('300'),
         required=False, allow_null=True,
@@ -77,7 +82,7 @@ class CalculateInputSerializer(serializers.Serializer):
         return value
 
     def validate(self, attrs):
-        # Акциз EV/PHEV считается по батарее (calculator.EV_FUEL_TYPES), объём двигателя нужен только ДВС/hybrid.
+        # Акциз электромобиля считается по батарее (calculator.EV_FUEL_TYPES), остальных - по объёму двигателя.
         is_ev = attrs['fuel_type'] in EV_FUEL_TYPES
         attrs['engine_cc'] = attrs.get('engine_cc') or 0
         if not is_ev and attrs['engine_cc'] < 1:
@@ -88,6 +93,10 @@ class CalculateInputSerializer(serializers.Serializer):
                 raise serializers.ValidationError({'battery_capacity_kwh': 'Вкажіть ємність батареї (кВт·год).'})
         else:
             attrs['battery_capacity_kwh'] = None
+        if attrs['fuel_type'] in HYBRID_FUEL_TYPES:
+            attrs.setdefault('hybrid_engine', 'petrol')
+        else:
+            attrs.pop('hybrid_engine', None)
         _validate_own_repair(attrs)
         return attrs
 
@@ -132,7 +141,7 @@ SHARED_BREAKDOWN_FIELDS = (
     'total_usd', 'total_usd_full', 'total_uah',
     'ua_delivery_usd', 'ua_delivery_pending', 'broker_services_pending',
 )
-SHARED_VEHICLE_FIELDS = ('vehicle_year', 'fuel_type', 'engine_cc', 'battery_capacity_kwh', 'auction')
+SHARED_VEHICLE_FIELDS = ('vehicle_year', 'fuel_type', 'hybrid_engine', 'engine_cc', 'battery_capacity_kwh', 'auction')
 SHARED_RATE_FIELDS = ('duty_rate', 'vat_rate', 'pension_fund_rate')
 SHARED_REPAIR_FIELDS = ('source', 'damage_type', 'min_usd', 'max_usd', 'currency')
 
@@ -149,6 +158,7 @@ def shared_calculation(calculation) -> dict:
         'rates_date': rates.get('rates_date'),
         'rates_updated_on': rates.get('rates_updated_on'),
         'exchange_rate_date': rates.get('usd_to_uah_date'),
+        'usd_to_uah': rates.get('usd_to_uah'),
         'applied_rates': {key: rates.get(key) for key in SHARED_RATE_FIELDS},
         'vehicle': {key: inputs.get(key) for key in SHARED_VEHICLE_FIELDS},
         'breakdown': {

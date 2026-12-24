@@ -1,0 +1,16 @@
+{% extends "admin/change_list.html" %}
+
+{% block result_list %}
+{% if accuracy %}
+<table>
+  <caption>Середнє відхилення факту від розрахунку за вибраними записами (плюс - вийшло дорожче)</caption>
+  <thead><tr><th scope="col">Стаття</th><th scope="col">Угод</th><th scope="col">У середньому, $</th><th scope="col">У середньому, %</th><th scope="col">За модулем, %</th></tr></thead>
+  <tbody>
+  {% for row in accuracy %}
+    <tr><th scope="row">{{ row.label }}</th><td>{{ row.count }}</td><td>{{ row.difference|default_if_none:"—" }}</td><td>{{ row.percent|default_if_none:"—" }}</td><td>{{ row.percent_abs|default_if_none:"—" }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{{ block.super }}
+{% endblock %}

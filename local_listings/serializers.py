@@ -14,6 +14,7 @@ from users.display import public_display_name
 from vehicles.models import VehicleMake, VehicleModel
 
 from .dealer_pages import public_slug
+from .geo import RADIUS_CHOICES_KM
 from .models import (
     DOOR_COUNTS,
     VIN_NEEDED,
@@ -296,6 +297,8 @@ class LocalListingListSerializer(serializers.ModelSerializer):
     city_name = serializers.CharField(source='city.name', read_only=True)
     owner_name = serializers.SerializerMethodField()
     seller_has_badge = serializers.SerializerMethodField()
+    # 9.19: «Партнер AUTOforYOU», a mark of cooperation
+    seller_is_partner = serializers.BooleanField(source='owner.is_partner', read_only=True)
     # 8.6 (D1.1): «дилер» - только пока владелец верифицирован (отзыв роли сразу убирает метку везде).
     seller_type = serializers.SerializerMethodField()
     make_id = serializers.IntegerField(source='make_ref_id', read_only=True, allow_null=True)
@@ -305,6 +308,9 @@ class LocalListingListSerializer(serializers.ModelSerializer):
     plate_number = serializers.SerializerMethodField()
     auction_history_url = serializers.SerializerMethodField()
     price_reduced = serializers.SerializerMethodField()
+    # 9.8: only in a radius search, from the chosen city to the city of the ad (never an address)
+    distance_km = serializers.SerializerMethodField()
+    distance_from = serializers.SerializerMethodField()
 
     class Meta:
         model = LocalListing
@@ -315,15 +321,26 @@ class LocalListingListSerializer(serializers.ModelSerializer):
             'import_origin', 'imported_from_usa', 'vin', 'plate_number', 'auction_history_url',
             'engine_power_hp', 'was_taxi', 'owners_count', 'exchange', 'exchange_note',
             'price', 'currency', 'price_usd', 'price_type', 'price_reduced',
-            'region', 'region_name', 'city', 'city_name',
+            'region', 'region_name', 'city', 'city_name', 'distance_km', 'distance_from',
             'description', 'status', 'seller_type',
             'owner_name', 'images',
             'expires_at', 'promoted_until', 'bumped_at',
             'created_at', 'updated_at', 'published_at',
-            'seller_has_badge', 'source_channel',
+            'seller_has_badge', 'seller_is_partner', 'source_channel',
         ]
         read_only_fields = ['source_channel', 'price_usd']  # 9.57: ставит только staff в админке
         # contact_phone intentionally excluded from public list
+
+    @extend_schema_field(serializers.IntegerField(allow_null=True))
+    def get_distance_km(self, obj):
+        radius = getattr(self.context.get('request'), 'radius', None)
+        if not radius or obj.city_id == radius['city_id'] or obj.city_id not in radius['distances']:
+            return None
+        return max(1, round(radius['distances'][obj.city_id]))
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_distance_from(self, obj):
+        return None if self.get_distance_km(obj) is None else self.context['request'].radius['city_name']
 
     @extend_schema_field(serializers.BooleanField())
     def get_price_reduced(self, obj):
@@ -695,7 +712,7 @@ class LocalListingCreateSerializer(serializers.ModelSerializer):
         """Called from validate(), so the answer is in non_field_errors (10-Q4)."""
         error = active_limit_error(self.context['request'].user)
         if error:
-            raise serializers.ValidationError(error)
+            raise serializers.ValidationError({'non_field_errors': [error]})
 
     def validate_year(self, value):
         current_year = timezone.localdate().year
@@ -714,7 +731,8 @@ class LocalListingCreateSerializer(serializers.ModelSerializer):
         owner = self.context['request'].user
 
         validated_data['owner'] = owner
-        validated_data['status'] = LocalListing.Status.PENDING
+        as_draft = self.context.get('as_draft', False)  # 9.22: imported ads are submitted later
+        validated_data['status'] = LocalListing.Status.DRAFT if as_draft else LocalListing.Status.PENDING
         # 8.6 (D1.1): тип продавца определяет сервер; присланный клиентом seller_type игнорируется
         validated_data['seller_type'] = (
             LocalListing.SellerType.DEALER if owner.is_verified_dealer else LocalListing.SellerType.PRIVATE
@@ -731,11 +749,15 @@ class LocalListingCreateSerializer(serializers.ModelSerializer):
 
         from .services import record_price_change
         with _api_errors(), transaction.atomic():
-            claim_own_vin(owner, validated_data.get('vin', ''))  # the lock is held until the ad is saved
+            # A draft takes no VIN: submit_draft claims it. A CSV check would otherwise keep a global VIN lock
+            # per row until the whole file is done, and two dealers could deadlock.
+            if not as_draft:
+                claim_own_vin(owner, validated_data.get('vin', ''))  # the lock is held until the ad is saved
             listing = super().create(validated_data)
             journal_created(listing, StatusTrigger.SUBMIT, actor=owner)
         record_price_change(listing)  # 8.6: первая запись истории цены
-        notify_pending(listing)  # 4.5b (05-Q9)
+        if not as_draft:
+            notify_pending(listing)  # 4.5b (05-Q9)
         return listing
 
 
@@ -857,7 +879,8 @@ class LocalListingUpdateSerializer(serializers.ModelSerializer):
         from .antispam import contacts_blocked, contacts_error
 
         with _api_errors():
-            validated_data = resolve_owner_edit(instance, validated_data, by_moderator=self._is_moderator())
+            validated_data = resolve_owner_edit(
+                instance, validated_data, by_moderator=self._is_moderator(), actor=self.context['request'].user)
 
         if settings.ANTISPAM_MODE != 'off' and set(CONTACT_CHECKED_FIELDS) & set(validated_data):
             # Untouched fields keep their saved value: the flag reflects the whole ad.
@@ -923,6 +946,7 @@ class LocalListingQuerySerializer(serializers.Serializer):
     doors = serializers.ChoiceField(required=False, choices=DOOR_COUNTS)
     region = serializers.IntegerField(required=False, min_value=1, max_value=2**31 - 1)
     city = serializers.IntegerField(required=False, min_value=1, max_value=2**31 - 1)
+    radius_km = serializers.ChoiceField(required=False, choices=RADIUS_CHOICES_KM)
     mileage_max = serializers.IntegerField(required=False, min_value=0, max_value=10**7)
     drive_type = serializers.ChoiceField(required=False, choices=LocalListing.DriveType.choices)
     color = serializers.ChoiceField(required=False, choices=LocalListing.Color.choices)
@@ -952,6 +976,12 @@ class LocalListingQuerySerializer(serializers.Serializer):
                 if not data['make_id']:
                     del data['make_id']
         return super().to_internal_value(data)
+
+    def validate(self, attrs):
+        # a radius is measured from a city, like `price_currency` it selects nothing alone
+        if 'city' not in attrs:
+            attrs.pop('radius_km', None)
+        return attrs
 
 
 def validate_catalog_params(params) -> dict:

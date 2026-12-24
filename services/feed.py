@@ -6,8 +6,8 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Count, Exists, OuterRef, Q, Subquery
-from django.db.models.functions import Coalesce
+from django.db.models import Count, Exists, ExpressionWrapper, F, FloatField, OuterRef, Q, Subquery, Value
+from django.db.models.functions import Cast, Coalesce
 from django.utils import timezone
 
 from audit.models import AuditAction
@@ -20,7 +20,6 @@ from users.new_account import check_new_offer, check_new_open_request, lock_user
 from . import notify
 from .models import (
     ALIVE_CHOSEN_STATUSES,
-    MAX_ACTIVE_OFFERS,
     MAX_REQUEST_PHOTOS,
     OPEN_REQUEST_STATUSES,
     FeedStatus,
@@ -37,12 +36,35 @@ from .workflow import TransitionError
 
 MAX_OPEN_REQUESTS = 3
 NO_OFFERS_AFTER = timedelta(hours=24)
+# After the notice of the first offer, the client hears of new ones at most this often.
+OFFER_NOTICE_INTERVAL = timedelta(hours=1)
+
+# A master's average counts as much as the reviews behind it: PRIOR_REVIEWS imaginary reviews of PRIOR_RATING
+# are added to every master, so one «5» does not beat forty «4.9».
+PRIOR_RATING = 4.0
+PRIOR_REVIEWS = 5
+_WEIGHTED_RATING = ExpressionWrapper(
+    (Cast(Coalesce('master__rating_avg', Value(0)), FloatField()) * F('master__rating_count')
+     + Value(PRIOR_RATING * PRIOR_REVIEWS))
+    / (F('master__rating_count') + Value(PRIOR_REVIEWS)),
+    output_field=FloatField(),
+)
+_BY_MERIT = (_WEIGHTED_RATING.desc(), '-master__jobs_done_count', 'created_at', 'pk')
+# The orders of the client's list of offers; every one ends with pk, so pages never overlap.
+OFFER_ORDERS = {
+    'recommended': ('-master__is_verified', *_BY_MERIT),
+    'rating': _BY_MERIT,
+    'price': ('price_uah', *_BY_MERIT),
+    'newest': ('-created_at', '-pk'),
+}
+DEFAULT_OFFER_ORDER = 'recommended'
 
 CLOSED_TEXT = 'Заявку вже закрито.'
 DAILY_LIMIT_TEXT = 'За добу можна опублікувати не більше {limit} заявок. Спробуйте завтра.'
 TOO_MANY_OPEN_TEXT = f'Одночасно можна мати не більше {MAX_OPEN_REQUESTS} відкритих заявок. Закрийте одну з них.'
-FULL_TEXT = f'На цю заявку вже є {MAX_ACTIVE_OFFERS} відгуків.'
 ALREADY_OFFERED_TEXT = 'Ви вже відгукнулися на цю заявку.'
+MAX_WITHDRAWN_OFFERS = 2  # answering anew puts the offer on top of «newest»: not a free way to stay there
+TOO_MANY_WITHDRAWN_TEXT = 'Ви вже двічі відкликали відгук на цю заявку.'
 NOT_WITHDRAWABLE_TEXT = 'Відкликати можна лише відгук, який ще чекає на рішення.'
 OFFER_GONE_TEXT = 'Цей відгук уже недоступний.'
 EXTENDED_TEXT = 'Заявку вже продовжували.'
@@ -87,6 +109,20 @@ def in_city(requests, profile, city_id=None):
     if profile.works_on_site and profile.region_id:
         near |= Q(visit=VisitType.TO_CLIENT, city__region_id=profile.region_id)
     return requests.filter(near)
+
+
+def unseen_count(profile) -> int:
+    """Live requests in the master's own feed, published since he last opened it and not answered by him."""
+    requests = in_city(visible_to(profile), profile).exclude(
+        Exists(RequestOffer.objects.filter(request=OuterRef('pk'), master=profile)))
+    if profile.feed_seen_at:
+        requests = requests.filter(created_at__gt=profile.feed_seen_at)
+    return requests.count()
+
+
+def mark_feed_seen(profile) -> None:
+    # A queryset update: opening the feed is not an edit of the profile.
+    ProProfile.objects.filter(pk=profile.pk).update(feed_seen_at=timezone.now())
 
 
 def visible_offers():
@@ -202,10 +238,8 @@ def _turn_down(open_request, offers, *, quiet):
     rows = list(offers.filter(status=OfferStatus.ACTIVE).values_list('pk', 'master__user_id'))
     RequestOffer.objects.filter(pk__in=[pk for pk, _ in rows]).update(
         status=OfferStatus.NOT_CHOSEN, updated_at=timezone.now())
-    if quiet:
-        return
-    for _, user_id in rows:
-        notify.offer_turned_down(open_request, user_id)
+    if not quiet:
+        notify.offers_turned_down(open_request, [user_id for _, user_id in rows])
 
 
 def _end(open_request, status, *, closed_at=None, quiet=False):
@@ -252,11 +286,13 @@ def create_offer(profile, open_request: OpenRequest, data: dict) -> RequestOffer
     earlier = list(open_request.offers.filter(master=profile).values_list('status', flat=True))
     if any(status != OfferStatus.WITHDRAWN for status in earlier):
         raise TransitionError(ALREADY_OFFERED_TEXT)
-    if visible_offers().filter(request=open_request, status=OfferStatus.ACTIVE).count() >= MAX_ACTIVE_OFFERS:
-        raise TransitionError(FULL_TEXT)
+    if len(earlier) >= MAX_WITHDRAWN_OFFERS:
+        raise TransitionError(TOO_MANY_WITHDRAWN_TEXT)
     check_new_offer(profile.user)
     offer = RequestOffer.objects.create(request=open_request, master=profile, **data)
-    if not earlier:  # withdrawing and answering again must not ring the client a second time
+    if open_request.offers_notified_at is None:  # later offers wait for announce_new_offers
+        open_request.offers_notified_at = timezone.now()
+        open_request.save(update_fields=['offers_notified_at'])
         notify.offer_received(open_request)
     return offer
 
@@ -374,6 +410,40 @@ def remind_without_offers():
     ).exclude(Exists(visible_offers().filter(request=OuterRef('pk'))))
     for pk in list(unanswered.values_list('pk', flat=True)):
         _tell_no_offers(pk)
+
+
+def _unannounced_offers():
+    """Offers that came after the last notice to the client. A master who had rung him once is not new."""
+    rung_before = RequestOffer.objects.filter(
+        request=OuterRef('request'), master=OuterRef('master'), status=OfferStatus.WITHDRAWN,
+        created_at__lte=OuterRef('request__offers_notified_at'),
+    )
+    return visible_offers().filter(
+        status=OfferStatus.ACTIVE, created_at__gt=F('request__offers_notified_at'),
+    ).exclude(Exists(rung_before))
+
+
+def announce_new_offers():
+    """One notice with the number of new offers per request, however many masters have answered."""
+    cutoff = timezone.now() - OFFER_NOTICE_INTERVAL
+    due = live_requests().filter(
+        Exists(_unannounced_offers().filter(request=OuterRef('pk'))), offers_notified_at__lte=cutoff,
+    )
+    for pk in list(due.values_list('pk', flat=True)):
+        with transaction.atomic():
+            # The request lock: an offer being saved right now is either counted here or left for the next run.
+            open_request = (
+                live_requests().select_for_update(of=('self',)).select_related('category')
+                .filter(pk=pk, offers_notified_at__lte=cutoff).first()
+            )
+            if open_request is None:
+                continue
+            new_offers = _unannounced_offers().filter(request=open_request).count()
+            if not new_offers:
+                continue
+            open_request.offers_notified_at = timezone.now()
+            open_request.save(update_fields=['offers_notified_at'])
+        notify.new_offers_received(open_request, new_offers)
 
 
 @transaction.atomic

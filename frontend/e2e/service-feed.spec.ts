@@ -35,7 +35,7 @@ test('клієнт публікує заявку, майстер називає 
   await form.getByLabel('Що потрібно зробити').fill(description);
   await form.getByRole('button', { name: 'Опублікувати заявку' }).click();
   const mine = page.getByTestId('open-request').filter({ hasText: description });
-  await expect(mine).toContainText('Відгуків: 0 з 5');
+  await expect(mine).toContainText('Відгуків: 0');
   await mine.getByLabel('Додати фото (до 5)').setInputFiles({ name: 'problem.png', mimeType: 'image/png', buffer: PNG });
   await expect(mine.getByRole('img', { name: 'Фото 1' })).toBeVisible();
 
@@ -56,6 +56,9 @@ test('клієнт публікує заявку, майстер називає 
   await page.reload();
   const offer = mine.getByTestId('offer').filter({ hasText: MASTER });
   await expect(offer).toContainText('від 900 грн');
+  await expect(mine).toContainText('Відгуків: 1');
+  // One answer needs no sorting; the control appears from the second.
+  await expect(mine.getByRole('combobox', { name: 'Сортувати відгуки' })).toHaveCount(0);
   await offer.getByRole('button', { name: 'Обрати майстра' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Ваш телефон').fill(CLIENT_PHONE);

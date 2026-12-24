@@ -20,11 +20,13 @@ import { CircleAlert } from 'lucide-react';
 import { ICON_STROKE } from '@/lib/utils';
 import FallbackContact, { useFallbackSettings } from '@/components/ui/FallbackContact';
 import NumberInput from '@/components/forms/NumberInput';
+import EngineVolumeSelect from '@/components/forms/EngineVolumeSelect';
 import { numberFormatError } from '@/lib/number-input';
 
 // Числові поля в стані форми — рядки: порожнє поле лишається порожнім (не 0), спрацьовує required.
 type CalcForm = Omit<CalcInputs, 'engine_cc' | 'vehicle_year' | 'battery_capacity_kwh' | 'ua_delivery_rate' | 'us_state'
-  | 'repair_rate' | 'repair_min_usd' | 'repair_max_usd'> & {
+  | 'hybrid_engine' | 'repair_rate' | 'repair_min_usd' | 'repair_max_usd'> & {
+  hybrid_engine: string;  // sent for hybrids only
   engine_cc: string;
   vehicle_year: string;
   battery_capacity_kwh: string;
@@ -36,6 +38,10 @@ type CalcForm = Omit<CalcInputs, 'engine_cc' | 'vehicle_year' | 'battery_capacit
 };
 
 const OWN_REPAIR = 'own';
+
+// A hybrid is taxed as the engine it has, so the form asks which one.
+const HYBRID_FUELS = ['hybrid', 'phev'];
+const HYBRID_ENGINES: CalcOption[] = [{ value: 'petrol', label: 'Бензиновий' }, { value: 'diesel', label: 'Дизельний' }];
 
 // Списків значень тут немає (09-C1): усі select'и будуються з GET /api/v1/pricing/rates/.
 function pick(options: CalcOption[], wanted: string | null | undefined): string {
@@ -53,6 +59,11 @@ function priceFromQuery(raw: string | null): string | null {
   return n > 0 && n <= 1_000_000 ? String(n) : null;
 }
 
+/** Whole cm³ above zero; anything else leaves the volume unpicked. */
+function volumeFromQuery(raw: string | null): string {
+  return raw && /^[1-9]\d{0,4}$/.test(raw) ? raw : '';
+}
+
 /** Which repair option a link asks for. */
 function repairChoiceFromQuery(data: CalcRatesResponse, params: URLSearchParams): string {
   if (params.get('repair_min_usd') || params.get('repair_max_usd')) return OWN_REPAIR;
@@ -67,9 +78,10 @@ function initialForm(data: CalcRatesResponse, params: URLSearchParams): CalcForm
   const usState = params.get('us_state') ?? '';
   return {
     auction_price_usd: priceFromQuery(params.get('auction_price_usd')) ?? '',
-    engine_cc: params.get('engine_cc') ?? '',
+    engine_cc: volumeFromQuery(params.get('engine_cc')),
     fuel_type: pick(o.fuel_types, params.get('fuel_type')),
     vehicle_year: params.get('vehicle_year') ?? params.get('year') ?? '',
+    hybrid_engine: pick(HYBRID_ENGINES, params.get('hybrid_engine')),
     battery_capacity_kwh: params.get('battery_capacity_kwh') ?? '',
     auction: pick(o.auctions, params.get('auction')),
     auction_location: pick(o.auction_locations.filter(l => l.us_ports.includes(usPort)), params.get('auction_location')),
@@ -87,18 +99,34 @@ function initialForm(data: CalcRatesResponse, params: URLSearchParams): CalcForm
 }
 
 function toInputs(form: CalcForm, requiresBattery: boolean): CalcInputs {
-  const { battery_capacity_kwh, engine_cc, vehicle_year, ua_delivery_rate, us_state,
+  const { battery_capacity_kwh, engine_cc, vehicle_year, hybrid_engine, ua_delivery_rate, us_state,
     repair_choice, repair_min_usd, repair_max_usd, ...rest } = form;
   return {
     ...rest,
+    ...(HYBRID_FUELS.includes(rest.fuel_type) ? { hybrid_engine } : {}),
     ...(repair_choice === OWN_REPAIR ? { repair_min_usd, repair_max_usd } : {}),
     ...(repair_choice && repair_choice !== OWN_REPAIR ? { repair_rate: Number(repair_choice) } : {}),
     ...(us_state ? { us_state } : {}),
     ...(ua_delivery_rate ? { ua_delivery_rate: Number(ua_delivery_rate) } : {}),
-    engine_cc: engine_cc === '' ? 0 : Number(engine_cc),  // порожній об'єм допустимий лише для електро/PHEV
+    engine_cc: engine_cc === '' ? 0 : Number(engine_cc),  // порожній об'єм допустимий лише для електро
     vehicle_year: Number(vehicle_year),
     ...(requiresBattery ? { battery_capacity_kwh } : {}),
   };
+}
+
+/** Keys of the page's own query, besides the inputs; `year` is what old links call `vehicle_year`. */
+const QUERY_KEYS = ['year', 'show', 'ua_delivery_rate', 'us_state', 'repair_rate', 'repair_min_usd', 'repair_max_usd',
+  'battery_capacity_kwh'];
+
+/** The inputs of a shown result in the address, so that reload and «back» keep them. Foreign parameters stay. */
+function keepInUrl(inputs: CalcInputs) {
+  const url = new URL(window.location.href);
+  for (const key of [...QUERY_KEYS, ...Object.keys(inputs)]) url.searchParams.delete(key);
+  for (const [key, value] of Object.entries(inputs)) {
+    if (value !== undefined && value !== '') url.searchParams.set(key, String(value));
+  }
+  url.searchParams.set('show', '1');
+  window.history.replaceState(null, '', url);
 }
 
 const FIELD_ORDER = ['auction_price_usd', 'engine_cc', 'battery_capacity_kwh', 'vehicle_year', 'repair_min_usd', 'repair_max_usd'];
@@ -118,7 +146,7 @@ function validateForm(form: CalcForm, requiresBattery: boolean): Record<string, 
     if (kwh === '' || !(Number(kwh) > 0)) errors.battery_capacity_kwh = 'Вкажіть ємність батареї (кВт·год).';
     else if (Number(kwh) > 300) errors.battery_capacity_kwh = 'Ємність батареї не може перевищувати 300 кВт·год.';
   } else if (cc === '' || !(Number(cc) >= 1)) {
-    errors.engine_cc = "Вкажіть об'єм двигуна (см³).";
+    errors.engine_cc = "Оберіть об'єм двигуна.";
   } else if (Number(cc) > 10000) {
     errors.engine_cc = "Об'єм двигуна не може перевищувати 10000 см³.";
   }
@@ -134,8 +162,8 @@ function validateForm(form: CalcForm, requiresBattery: boolean): Record<string, 
     if (high === '' || !(Number(high) >= 0)) errors.repair_max_usd = 'Вкажіть суму ремонту «до» ($).';
     else if (Number(high) < Number(low)) errors.repair_max_usd = 'Сума «до» не може бути меншою за суму «від».';
   }
-  // «abc» or «1,6» cm³ passes the range checks above but must not reach the API.
-  const typed = [['auction_price_usd', false], ['engine_cc', true], ['battery_capacity_kwh', false],
+  // «abc» passes the range checks above but must not reach the API.
+  const typed = [['auction_price_usd', false], ['battery_capacity_kwh', false],
     ...(form.repair_choice === OWN_REPAIR ? [['repair_min_usd', false], ['repair_max_usd', false]] as const : [])] as const;
   for (const [name, integer] of typed) {
     const wrong = numberFormatError(form[name], integer);
@@ -181,6 +209,7 @@ function CalculatorForm({ data }: { data: CalcRatesResponse }) {
   const o = data.options;
   const [form, setForm] = useState<CalcForm>(() => initialForm(data, params));
   const [result, setResult] = useState<CalcResult | null>(null);
+  const [calculated, setCalculated] = useState<CalcInputs>();
   const [loading, setLoading] = useState(false);
   const resultRef = useRef<HTMLDivElement>(null);
   // Move focus to the result so keyboard and screen-reader users land on it.
@@ -260,6 +289,8 @@ function CalculatorForm({ data }: { data: CalcRatesResponse }) {
     e.preventDefault();
     setError(null);
     setResult(null);
+    // The address gets show=1 below, which must not start a second calculation.
+    autoShown.current = true;
     if (noStateTariff) return;  // the message under the state select explains why
     const problems = validateForm(form, requiresBattery);
     setClientErrors(problems);
@@ -271,6 +302,8 @@ function CalculatorForm({ data }: { data: CalcRatesResponse }) {
     try {
       const inputs = toInputs({ ...form, ua_delivery_rate: cityValue }, requiresBattery);
       setResult(await pricingApi.calculate(inputs));
+      setCalculated(inputs);
+      keepInUrl(inputs);
       trackEvent('calculator_calculate', { source: 'calculator' });
     } catch (err: unknown) {
       const view = describeCalcError(err);
@@ -295,21 +328,24 @@ function CalculatorForm({ data }: { data: CalcRatesResponse }) {
             <FieldError name="auction_price_usd" errors={fieldErrors} />
           </div>
           <div>
-            <Label htmlFor="engine_cc" className={labelCls}>Об&apos;єм двигуна (см³)</Label>
-            <NumberInput id="engine_cc" name="engine_cc" aria-invalid={!!fieldErrors.engine_cc} aria-describedby={fieldErrors.engine_cc ? "err-engine_cc" : undefined} required={!requiresBattery} integer min={0} max={10000}
-              placeholder="Наприклад, 2000"
-              value={form.engine_cc} onValueChange={v => set('engine_cc', v)} />
+            <Label htmlFor="engine_cc" className={labelCls}>Об&apos;єм двигуна, л</Label>
+            <EngineVolumeSelect id="engine_cc" name="engine_cc" className={selectCls} aria-invalid={!!fieldErrors.engine_cc} aria-describedby={fieldErrors.engine_cc ? "err-engine_cc" : undefined} required={!requiresBattery}
+              value={form.engine_cc} onChange={e => set('engine_cc', e.target.value)} />
             <FieldError name="engine_cc" errors={fieldErrors} />
           </div>
           <Select id="fuel_type" label="Тип палива" value={form.fuel_type} options={o.fuel_types}
             onChange={v => set('fuel_type', v)} errors={fieldErrors} />
+          {HYBRID_FUELS.includes(form.fuel_type) && (
+            <Select id="hybrid_engine" label="Двигун гібрида" value={form.hybrid_engine} options={HYBRID_ENGINES}
+              onChange={v => set('hybrid_engine', v)} errors={fieldErrors} />
+          )}
           {requiresBattery && (
             <div>
               <Label htmlFor="battery_capacity_kwh" className={labelCls}>Ємність батареї (кВт·год)</Label>
               <NumberInput id="battery_capacity_kwh" name="battery_capacity_kwh" aria-invalid={!!fieldErrors.battery_capacity_kwh} aria-describedby={fieldErrors.battery_capacity_kwh ? "err-battery_capacity_kwh" : undefined} required min={1} max={300}
                
                 value={form.battery_capacity_kwh} onValueChange={v => set('battery_capacity_kwh', v)} />
-              <p className={hintCls}>Акциз електро й PHEV рахується від ємності батареї.</p>
+              <p className={hintCls}>Акциз електромобіля рахується від ємності батареї.</p>
               <FieldError name="battery_capacity_kwh" errors={fieldErrors} />
             </div>
           )}
@@ -398,7 +434,7 @@ function CalculatorForm({ data }: { data: CalcRatesResponse }) {
       {loading && <div className="flex justify-center mt-8"><Spinner size="lg" /></div>}
       {result && (
         <div ref={resultRef} tabIndex={-1} className="focus:outline-none">
-          <CalcBreakdown result={result} listingId={listingId}
+          <CalcBreakdown result={result} listingId={listingId} vehicle={calculated}
             onNewCalculation={() => { setResult(null); window.scrollTo({ top: 0 }); }} />
         </div>
       )}

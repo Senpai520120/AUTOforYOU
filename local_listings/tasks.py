@@ -15,6 +15,16 @@ PRICE_USD_BATCH_SIZE = 500
 
 
 # Пакетная задача: глобальный лимит 120/180 с (CELERY_TASK_SOFT_TIME_LIMIT) мал для большого объёма, поэтому свой лимит.
+@shared_task
+def notify_dealer_plan_ends():
+    """9.19: tells a dealer that a package ends soon and that it has ended, once each."""
+    if not c2c_enabled():
+        return {'skipped': 'c2c_disabled'}
+    from .dealer_limits import send_plan_notices
+
+    return send_plan_notices()
+
+
 @shared_task(soft_time_limit=900, time_limit=960)
 def warn_expiring_listings():
     """Напоминания о сроке (Q9, G2.4): за N дней и в день окончания, по одному разу (idempotent).

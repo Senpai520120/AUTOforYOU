@@ -2,7 +2,8 @@
 
 No session and no CSRF: the signed token is the only credential. GET only describes the link (mail scanners
 prefetch links, so it must not change anything); POST unsubscribes (idempotent) or, with
-{"action": "resubscribe"}, restores the subscription. Any token problem gives the same 400.
+{"action": "resubscribe"}, restores the subscription (not for the link of a saved search). Any token problem
+gives the same 400.
 """
 from django.contrib.auth import get_user_model
 from drf_spectacular.utils import OpenApiResponse, extend_schema, inline_serializer
@@ -14,12 +15,14 @@ from rest_framework.views import APIView
 
 from core.throttles import FailOpenScopedRateThrottle
 from leads import client_mail
+from saved_searches import emails as search_mail
 
 from .email_kinds import KINDS
 from .models import EmailUnsubscribe
-from .tokens import parse_lead_token, parse_token
+from .tokens import parse_lead_token, parse_search_token, parse_token
 
 INVALID_LINK = {'detail': 'Недійсне посилання для відписки'}
+NO_RESUBSCRIBE = {'detail': 'Увімкнути ці листи можна в кабінеті'}
 
 ResultSerializer = inline_serializer('UnsubscribeState', {
     'kind': serializers.CharField(),
@@ -48,16 +51,21 @@ class _UserKind:
             EmailUnsubscribe.objects.filter(user_id=self.user_id, kind=self.kind).delete()
 
 
+def _active_user(user_id):
+    return get_user_model().objects.filter(pk=user_id, is_active=True, deleted_at__isnull=True).exists()
+
+
 def _resolve(token):
-    """Subscription for a valid token of an existing user or request, else None (same answer for every failure)."""
-    parsed = parse_token(token)
-    if parsed is None:
-        lead_id = parse_lead_token(token)
-        return None if lead_id is None else client_mail.mailing_subscription(lead_id)
-    user_id, kind = parsed
-    if not get_user_model().objects.filter(pk=user_id, is_active=True, deleted_at__isnull=True).exists():
-        return None
-    return _UserKind(user_id, kind)
+    """Subscription for a valid token of an existing user, search or request, else None (same answer for every
+    failure)."""
+    if parsed := parse_token(token):
+        user_id, kind = parsed
+        return _UserKind(user_id, kind) if _active_user(user_id) else None
+    if parsed := parse_search_token(token):
+        search_id, user_id = parsed
+        return search_mail.mailing_subscription(search_id, user_id) if _active_user(user_id) else None
+    lead_id = parse_lead_token(token)
+    return None if lead_id is None else client_mail.mailing_subscription(lead_id)
 
 
 def _state(subscription, unsubscribed):
@@ -101,5 +109,7 @@ class UnsubscribeView(APIView):
         action = request.data.get('action') if hasattr(request.data, 'get') else None
         # Form body "List-Unsubscribe=One-Click" (RFC 8058) and an empty POST both mean "unsubscribe".
         unsubscribed = action != 'resubscribe'
+        if not unsubscribed and not getattr(subscription, 'can_resubscribe', True):
+            return Response(NO_RESUBSCRIBE, status=status.HTTP_400_BAD_REQUEST)
         subscription.set_unsubscribed(unsubscribed)
         return Response(_state(subscription, unsubscribed))

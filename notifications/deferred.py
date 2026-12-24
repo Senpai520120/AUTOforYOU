@@ -15,7 +15,7 @@ from local_listings.models import LocalListing
 
 from .email_kinds import get_kind
 from .models import DeferredMessage, DeliveryLog, Notification
-from .preferences import EMAIL, log_delivery, quiet_until
+from .preferences import EMAIL, SAVED_SEARCHES, log_delivery, quiet_until
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +32,8 @@ def deliver_or_defer_email(
     `listing_id`: the letter is about this ad being in the catalog. Never raises: the action that caused the
     letter must not fail because of it.
     """
+    # Named in the journal for match letters only: their daily limit counts these rows.
+    group = SAVED_SEARCHES if kind == 'saved_search' else ''
     try:
         with transaction.atomic():
             until = quiet_until(user.pk)
@@ -46,11 +48,11 @@ def deliver_or_defer_email(
         logger.error("email %s was not held for the quiet hours: %s", kind, type(exc).__name__)
         until = None
     if until is not None:
-        log_delivery(user.pk, EMAIL, DeliveryLog.Status.DEFERRED)
+        log_delivery(user.pk, EMAIL, DeliveryLog.Status.DEFERRED, group)
         return True
     extra = {"headers": headers} if headers else {}
     queued = send_email(user.email, subject, text, **extra)["queued"]
-    log_delivery(user.pk, EMAIL, DeliveryLog.Status.QUEUED if queued else DeliveryLog.Status.FAILED)
+    log_delivery(user.pk, EMAIL, DeliveryLog.Status.QUEUED if queued else DeliveryLog.Status.FAILED, group)
     return queued
 
 
@@ -88,6 +90,11 @@ def _still_wanted(message) -> bool:
         if message.kind == Notification.Type.FAVORITE_PRICE_DROP and not is_price_reduced(listing, public_price_rows(listing)):
             return False
     if message.channel == EMAIL:
+        if message.kind == 'saved_search':
+            from saved_searches.emails import is_still_asked_for  # it imports email.py
+
+            if not is_still_asked_for(user.pk, message.headers):
+                return False
         return may_receive(user, get_kind(message.kind))
     return user.deletion_scheduled_at is None
 

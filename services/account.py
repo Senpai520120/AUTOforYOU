@@ -71,6 +71,7 @@ def export_services_data(user) -> dict:
         'created_at': profile.created_at,
         'jobs_done_count': profile.jobs_done_count,
         'notify_open_requests': profile.notify_open_requests,
+        'feed_seen_at': profile.feed_seen_at,
         'services': list(profile.services.values('category__name', 'price_from', 'currency')),
         'photos': [{'url': p.image.url, 'caption': p.caption} for p in profile.photos.all()],
         'works': [
@@ -131,7 +132,7 @@ def anonymize_services_data(user):
     ProProfile.objects.filter(pk=profile.pk).update(
         display_name=DELETED_NAME, phone='', address='', description='', schedule='', moderation_comment='',
         status=ProStatus.DRAFT, is_verified=False, verified_at=None, verified_by=None,
-        jobs_done_count=0, last_job_done_at=None,
+        jobs_done_count=0, last_job_done_at=None, feed_seen_at=None,
     )
 
 

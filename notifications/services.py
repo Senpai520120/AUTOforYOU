@@ -7,7 +7,7 @@ from django.db import transaction
 
 from .defaults import DEFAULT_TEMPLATES
 from .models import Notification, NotificationTemplate
-from .preferences import SITE, group_of, is_enabled
+from .preferences import SITE, group_of, is_enabled, muted_users
 
 logger = logging.getLogger(__name__)
 
@@ -104,3 +104,27 @@ def notify(
 
     if telegram:
         transaction.on_commit(_send_telegram)
+
+
+def notify_site_many(user_ids: list[int], ntype: str, context: dict, link: str = '') -> None:
+    """The same site notice to many accounts in a constant number of queries, without Telegram.
+
+    The rules of `notify`: no notice to a dead account or a switched-off group, a failure is only logged.
+    """
+    recipients = set(
+        get_user_model().objects.filter(pk__in=user_ids, is_active=True, deleted_at__isnull=True)
+        .values_list('pk', flat=True)
+    ) - muted_users(user_ids, group_of(ntype), SITE)
+    if not recipients:
+        return
+    title, text = render_template(ntype, context)
+    try:
+        with transaction.atomic():
+            Notification.objects.bulk_create([
+                Notification(user_id=user_id, type=ntype, title=title[:255], text=text, link=link[:500])
+                for user_id in sorted(recipients)
+            ])
+    except SoftTimeLimitExceeded:
+        raise
+    except Exception:
+        logger.exception('in-app notifications failed: type=%s count=%s', ntype, len(recipients))

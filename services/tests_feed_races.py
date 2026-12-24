@@ -1,4 +1,4 @@
-"""9.70: two choices at once make one request; two offers at once cannot both take the fifth place."""
+"""9.70: two choices at once make one request; one master cannot answer twice at once."""
 from unittest import skipUnless
 
 from django.core.cache import cache
@@ -57,14 +57,13 @@ class FeedRaceTests(TransactionTestCase):
         self.race(upload, upload)
         self.assertEqual(OpenRequestPhoto.objects.count(), MAX_REQUEST_PHOTOS)
 
-    def test_two_last_offers(self):
-        for _ in range(4):
-            make_offer(self.request, make_pro(make_user()))
-        masters = [make_pro(make_user()) for _ in range(2)]
+    def test_two_offers_of_one_master(self):
+        master = make_pro(make_user())
         data = {'price_uah': '900', 'price_type': 'from', 'text': 'Зможу'}
-        self.race(*[
-            lambda pk=master.pk: feed.create_offer(
-                ProProfile.objects.select_related('user').get(pk=pk), self.request, dict(data))
-            for master in masters
-        ])
-        self.assertEqual(RequestOffer.objects.count(), 5)
+
+        def answer():
+            profile = ProProfile.objects.select_related('user').get(pk=master.pk)
+            feed.create_offer(profile, self.request, dict(data))
+
+        self.race(answer, answer)
+        self.assertEqual(RequestOffer.objects.count(), 1)

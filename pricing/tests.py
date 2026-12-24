@@ -376,9 +376,9 @@ class TestCalculateLandedCostElectric(SimpleTestCase):
 
 
 class TestPHEV(SimpleTestCase):
-    """PHEV: акциз по кВт·ч, пошлина 0%."""
+    """PHEV: the excise follows the engine, the battery plays no part."""
 
-    def test_phev_excise_per_kwh(self):
+    def test_phev_excise_by_engine_volume(self):
         inputs = LandedCostInputs(
             auction_price_usd=D('20000.00'),
             engine_cc=1500,
@@ -387,15 +387,10 @@ class TestPHEV(SimpleTestCase):
             calculation_year=2026,
             battery_capacity_kwh=20,
         )
-        rates = _make_rates(
-            fuel_type='phev',
-            excise_eur_per_100cc=D('0'),
-            ev_excise_eur_per_kwh=D('1.00'),
-            duty_rate=D('0'),
-        )
+        rates = _make_rates(fuel_type='phev', excise_eur_per_100cc=D('5.00'), age_coefficient=D('4'))
         result = calculate_landed_cost(inputs, rates)
-        self.assertEqual(result.excise_eur, D('20.00'))   # 1 EUR × 20 кВт·ч
-        self.assertEqual(result.duty_usd, D('0.00'))
+        self.assertEqual(result.excise_eur, D('300.00'))  # 5 × 15 × 4
+        self.assertEqual(result.duty_usd, D('2190.00'))  # (20000 + 600 + 1300) × 10 %
 
 
 class TestCalculateLandedCostDecimalPrecision(SimpleTestCase):
@@ -800,8 +795,8 @@ class TestLandedCostE2ECopartBroker(CleanCacheTestCase):
 
     def test_excise_eur_petrol_2l_2018(self):
         breakdown, _ = self._build()
-        # 5.0 EUR/100cc × 20 (2000/100) × 8 (age_coeff 2026-2018) = 800 EUR
-        self.assertEqual(breakdown.excise_eur, D('800.00'))
+        # 5.0 EUR/100cc × 20 (2000/100) × 7 (age_coeff 2026-2018-1) = 700 EUR
+        self.assertEqual(breakdown.excise_eur, D('700.00'))
 
     def test_total_usd_includes_all_components(self):
         breakdown, _ = self._build()

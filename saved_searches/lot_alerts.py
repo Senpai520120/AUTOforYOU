@@ -30,6 +30,7 @@ from notifications.models import Notification
 from notifications.preferences import SAVED_SEARCHES
 from notifications.services import create_notification
 
+from .emails import email_matches
 from .models import LotAlert, SavedSearch, SavedSearchFrequency
 from .serializers import normalize_saved_filters
 
@@ -111,6 +112,7 @@ def _match_user(user_id: int, now, frequency=SavedSearchFrequency.INSTANT) -> bo
         SavedSearch.objects.filter(pk__in={s.pk for s in found.values()}).update(last_notified_at=now)
         _notify_on_site(user_id, found)
         transaction.on_commit(partial(_queue_send, str(batch)), robust=True)
+        transaction.on_commit(partial(_email_searches, user_id, found), robust=True)
     return True
 
 
@@ -172,6 +174,21 @@ def _notify_on_site(user_id: int, found: dict) -> None:
         create_notification(
             user_id, Notification.Type.SAVED_SEARCH_MATCH,
             f'Нові лоти за пошуком «{search.name}»', f'і ще {rest} нових лотів', _catalog_path(search))
+
+
+def _email_searches(user_id: int, found: dict) -> None:
+    """One letter per search that asked for e-mail: each letter has the unsubscribe link of its search."""
+    by_search = {}
+    for listing_id, search in found.items():
+        if search.email:
+            by_search.setdefault(search, []).append(listing_id)
+    if not by_search:
+        return
+    lots = Listing.objects.select_related('vehicle', 'calculation').in_bulk(
+        [listing_id for ids in by_search.values() for listing_id in ids])
+    for search, ids in by_search.items():
+        items = [(_describe(lots[i]), f'/listings/{i}') for i in ids[:settings.SAVED_SEARCH_MAX_ITEMS]]
+        email_matches(user_id, search, 'Нові лоти', items, len(ids), _catalog_path(search))
 
 
 def _queue_send(batch: str) -> None:

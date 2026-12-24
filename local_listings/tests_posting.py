@@ -157,6 +157,8 @@ class TestEveryWriteEndpointHasPostingPermission(TestCase):
         'local-dealers', 'local-dealer', 'local-dealer-contact', 'local-my-dealer-page', 'local-my-dealer-logo',
         'local-my-dealer-submit', 'local-my-dealer-withdraw',
         'local-my-listing-stats',  # GET only (9.13)
+        'local-my-dealer-limit',  # GET only (9.19)
+        'local-import-template',  # GET only, a verified dealer's file template (9.22)
         'local-listing-import-estimate',  # GET only (4.12)
         'local-regions', 'local-cities', 'local-city-search', 'local-seller', 'local-vin-prefill',  # vin-prefill проверяет posting_allowed внутри get()
     }
@@ -164,6 +166,8 @@ class TestEveryWriteEndpointHasPostingPermission(TestCase):
         'local-listing-list': 'post', 'local-listing-detail': 'patch', 'local-listing-images': 'post',
         'local-listing-image-detail': 'delete', 'local-listing-renew': 'post',
         'local-listing-image-order': 'put', 'local-listing-image-rotate': 'post',
+        'local-import': 'post', 'local-import-check': 'post', 'local-listing-submit': 'post',
+        'local-drafts-submit': 'post',
     }
 
     def _permission_classes(self, pattern, method):

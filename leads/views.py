@@ -25,13 +25,14 @@ from site_settings.models import SiteSettings
 from users.authentication import session_ended
 from users.permissions import IsBrokerOrAdmin
 
-from . import client_mail, crm, exports
+from . import client_mail, crm, deal_actual, exports
 from .models import Lead, LeadCounter, LeadNote, LeadReminder, LeadSource, LeadStatus, ReminderStatus
 from .serializers import (
     AssigneeSerializer,
     BrokerLeadDetailSerializer,
     BrokerLeadListSerializer,
     BrokerRefSerializer,
+    DealActualSerializer,
     EmailOptionsSerializer,
     LeadCreatedSerializer,
     LeadCreateSerializer,
@@ -350,7 +351,7 @@ class _BrokerLeadMixin:
         return lead
 
     def detail(self, lead):
-        lead = _broker_queryset().select_related('listing').prefetch_related(
+        lead = _broker_queryset().select_related('listing', 'deal_actual').prefetch_related(
             'status_changes__changed_by',
             Prefetch('notes', queryset=LeadNote.objects.select_related('author'))).get(pk=lead.pk)
         return Response(BrokerLeadDetailSerializer(lead, context={'request': self.request}).data)
@@ -522,6 +523,31 @@ class BrokerLeadAssigneeView(_BrokerWriteView):
             return Response({'detail': TAKEN_BY_OTHER}, status=status.HTTP_409_CONFLICT)
         except crm.NotABroker:
             raise ValidationError({'assignee': 'Оберіть активного брокера.'}) from None
+        except InvalidTransition as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return self.detail(lead)
+
+
+@extend_schema(tags=['broker'], summary='Фактичні витрати виданого авто (порівняння з розрахунком)',
+               description='Замінює запис цілком: пропущена стаття стає порожньою. Лише відповідальний брокер '
+                           'або адміністратор, лише для виданої заявки.',
+               request=DealActualSerializer,
+               responses={200: BrokerLeadDetailSerializer,
+                          400: OpenApiResponse(description='Невірна сума, ПДн у коментарі або авто ще не видано'),
+                          **_CRM_ERRORS,
+                          409: OpenApiResponse(description='Заявка іншого брокера або дані клієнта стерто')})
+class BrokerLeadActualView(_BrokerWriteView):
+    def put(self, request, pk):
+        lead = self.get_lead(pk)
+        serializer = DealActualSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            deal_actual.save_actual(lead, serializer.validated_data, by=request.user, request=request)
+        except AlreadyTaken:
+            return Response({'detail': TAKEN_BY_OTHER}, status=status.HTTP_409_CONFLICT)
+        except crm.Erased:
+            return Response({'detail': 'Дані клієнта стерто: фактичні витрати не зберігаються'},
+                            status=status.HTTP_409_CONFLICT)
         except InvalidTransition as exc:
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return self.detail(lead)

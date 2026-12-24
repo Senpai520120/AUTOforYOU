@@ -307,11 +307,11 @@ class CustomsRuleTests(SeededCase):
     def test_age_offset_from_rule(self):
         base = D(self.calc().json()['breakdown']['excise_eur'])
         rule = self._rule()
-        rule.age_offset_years = 1
+        rule.age_offset_years = 0
         rule.save()  # сигнал инвалидирует кэш
         new = D(self.calc().json()['breakdown']['excise_eur'])
-        # возраст 8 -> 7: акциз пропорционален коэффициенту
-        self.assertEqual((new / base).quantize(D('0.001')), (D(7) / D(8)).quantize(D('0.001')))
+        # возраст 7 -> 8: акциз пропорционален коэффициенту
+        self.assertEqual((new / base).quantize(D('0.001')), (D(8) / D(7)).quantize(D('0.001')))
 
     @cache_invalidation_immediate
     def test_each_pension_base_pair(self):
@@ -337,7 +337,7 @@ class CustomsRuleTests(SeededCase):
 
     def test_rules_by_date(self):
         CustomsCalcRule.objects.filter(pk=self._rule().pk).update(valid_to=TODAY - timedelta(days=1))
-        CustomsCalcRule.objects.create(valid_from=TODAY, age_offset_years=1)
+        CustomsCalcRule.objects.create(valid_from=TODAY, age_offset_years=0)
         from pricing.cache import invalidate
         invalidate('rules')
         ExchangeRate.objects.create(from_currency='USD', to_currency='UAH', rate=D('41.50'), date=TODAY - timedelta(days=3))
@@ -513,8 +513,8 @@ class EvTests(SeededCase):
         self.assertEqual(resp.status_code, 400)
         self.assertIn('battery_capacity_kwh', resp.json())
 
-    def test_phev_zero_battery_400(self):
-        resp = self.calc(fuel_type='phev', battery_capacity_kwh='0')
+    def test_electric_zero_battery_400(self):
+        resp = self.calc(fuel_type='electric', battery_capacity_kwh='0')
         self.assertEqual(resp.status_code, 400)
 
     def test_electric_decimal_battery_excise_nonzero(self):
@@ -525,7 +525,7 @@ class EvTests(SeededCase):
         self.assertNotEqual(D(resp.json()['breakdown']['excise_eur']), D('0'))
 
     def test_phev_calculates(self):
-        self.assertEqual(self.calc(fuel_type='phev', battery_capacity_kwh='18').status_code, 201)
+        self.assertEqual(self.calc(fuel_type='phev').status_code, 201)
 
     def test_ev_rate_without_kwh_422(self):
         CustomsExciseRate.objects.filter(fuel_type='electric').update(ev_excise_eur_per_kwh=None)

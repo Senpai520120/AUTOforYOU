@@ -74,14 +74,14 @@ class EngineCcByFuelTests(SeededCase):
         self.assertEqual(resp.status_code, 201)
 
     def test_phev_zero_cc_ok(self):
-        # Акциз PHEV считается по батарее (EV_FUEL_TYPES), объём двигателя не нужен.
+        # A plug-in hybrid is taxed by its engine: the volume is required, the battery is not.
         resp = self.calc(engine_cc=0, fuel_type='phev', battery_capacity_kwh='14.0')
-        self.assertEqual(resp.status_code, 201)
-
-    def test_phev_zero_cc_without_battery_is_400(self):
-        resp = self.calc(engine_cc=0, fuel_type='phev')
         self.assertEqual(resp.status_code, 400)
-        self.assertIn('battery_capacity_kwh', resp.json())
+        self.assertIn('engine_cc', resp.json())
+
+    def test_phev_without_battery_is_201(self):
+        resp = self.calc(engine_cc=1500, fuel_type='phev')
+        self.assertEqual(resp.status_code, 201)
 
 
 class CalculatorUxValidationTests(SeededCase):

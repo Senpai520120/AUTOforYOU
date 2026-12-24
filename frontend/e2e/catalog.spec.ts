@@ -37,7 +37,7 @@ test.describe('Калькулятор вартості', () => {
     await expect(page).toHaveTitle(/AUTOforYOU/);
 
     await expect(page.getByLabel('Ціна аукціону ($)', { exact: true })).toBeVisible();
-    await expect(page.getByLabel("Об'єм двигуна (см³)", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("Об'єм двигуна, л", { exact: true })).toBeVisible();
     await expect(page.getByLabel('Рік випуску', { exact: true })).toBeVisible();
     await expect(page.getByLabel('Тип палива', { exact: true })).toBeVisible();
 
@@ -48,7 +48,7 @@ test.describe('Калькулятор вартості', () => {
     await page.goto('/calculator');
 
     await page.getByLabel('Ціна аукціону ($)', { exact: true }).fill('5000');
-    await page.getByLabel("Об'єм двигуна (см³)", { exact: true }).fill('2000');
+    await page.getByLabel("Об'єм двигуна, л", { exact: true }).selectOption('2000');
     await page.getByLabel('Рік випуску', { exact: true }).fill('2018');
     await fillCalcForm(page);
     await page.getByRole('button', { name: 'Розрахувати' }).click();

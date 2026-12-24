@@ -200,8 +200,32 @@ textarea[aria-invalid="true"] {
   body:has([data-print-area]) *:not(:has([data-print-area]), [data-print-area], [data-print-area] *) {
     display: none !important;
   }
-  /* Backgrounds are not printed, so the light text of a dark theme would vanish. */
+  /* Black on white whatever the theme: the light text of a dark theme would vanish on paper. */
+  [data-print-area],
   [data-print-area] * {
     color: black !important;
+    background: white !important;
   }
+  /* Tailwind sizes are in rem: a smaller root keeps a whole calculation on one A4 sheet. */
+  html:has([data-print-area]) {
+    font-size: 11px;
+    background: white;
+  }
+  /* The wrappers of the printed block must not add margins or an empty second page. */
+  body:has([data-print-area]),
+  body:has([data-print-area]) *:has([data-print-area]) {
+    background: white !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  [data-print-area] :is(th, td) {
+    padding-top: 0.2rem !important;
+    padding-bottom: 0.2rem !important;
+  }
+}
+
+@page {
+  size: A4;
+  margin: 12mm;
 }

@@ -13,7 +13,7 @@ test.use({ storageState: { cookies: [], origins: [] } });
 async function openForm(page: Page) {
   await page.goto('/calculator');
   await page.locator('#auction_price_usd').fill('5000');
-  await page.locator('#engine_cc').fill('2000');
+  await page.locator('#engine_cc').selectOption('2000');
   await page.locator('#vehicle_year').fill('2019');
 }
 

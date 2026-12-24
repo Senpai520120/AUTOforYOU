@@ -10,6 +10,7 @@ import { telegramBotUrl, telegramChannelUrl } from '@/lib/telegram-links';
 import CookieBanner from '@/components/ui/CookieBanner';
 import AnalyticsLoader from '@/components/analytics/AnalyticsLoader';
 import AttributionCapture from '@/components/layout/AttributionCapture';
+import NavigationTracker from '@/components/layout/NavigationTracker';
 import FlashMessage from '@/components/ui/FlashMessage';
 import { C2CProvider } from '@/components/c2c/C2CProvider';
 import { getC2CFlags } from '@/lib/c2c';
@@ -58,6 +59,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <AuthProvider>
           <C2CProvider flags={c2c}>
           <AttributionCapture />
+          <NavigationTracker />
           <Header sections={sections} />
           <main id="main" tabIndex={-1} className="flex-1 focus:outline-none max-w-7xl mx-auto w-full px-4 py-8">
             <FlashMessage />

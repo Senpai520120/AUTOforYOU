@@ -135,7 +135,7 @@ class AccessTests(FeedTestCase):
         self.other_calls = [
             ('post', f'offers/{self.offer.pk}/withdraw/', None), ('get', 'open-requests/', None),
             ('post', 'open-requests/', None), ('get', 'offers/', None), ('get', 'feed/', None),
-            ('get', 'feed/settings/', None), ('patch', 'feed/settings/', None),
+            ('get', 'feed/settings/', None), ('patch', 'feed/settings/', None), ('get', 'feed/unseen/', None),
             ('post', f'feed/{self.request.pk}/offers/', ANSWER),
         ]
 
@@ -162,7 +162,7 @@ class AccessTests(FeedTestCase):
 
     def test_feed_is_404_without_a_published_profile(self):
         for user in (make_user(), make_pro(status='moderation').user):
-            for path in ('feed/', 'feed/settings/'):
+            for path in ('feed/', 'feed/settings/', 'feed/unseen/'):
                 self.assertEqual(self.get(user, path).status_code, status.HTTP_404_NOT_FOUND)
             response = self.post(user, f'feed/{self.request.pk}/offers/', ANSWER)
             self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
@@ -177,6 +177,36 @@ class AccessTests(FeedTestCase):
                 config = APIClient().get('/api/v1/site-settings/')
                 self.assertFalse(config.data['service_feed_enabled'])
         self.assertTrue(APIClient().get('/api/v1/site-settings/').data['service_feed_enabled'])
+
+
+class UnseenCounterTests(FeedTestCase):
+    def unseen(self, profile=None):
+        response = self.get((profile or self.master).user, 'feed/unseen/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        return response.data['count']
+
+    def test_opening_the_feed_resets_the_counter(self):
+        make_open_request(self.client_user)
+        self.assertEqual(self.unseen(), 1)
+        self.feed_ids(self.master)
+        self.assertEqual(self.unseen(), 0)
+        self.assertEqual(self.unseen(self.other_master), 1)
+        make_open_request(self.client_user)
+        self.assertEqual(self.unseen(), 1)
+
+    def test_counts_only_what_the_master_may_still_answer(self):
+        answered = make_open_request(self.client_user)
+        make_offer(answered, self.master)
+        make_open_request(self.client_user, expires_at=timezone.now() - timedelta(minutes=1))
+        make_open_request(self.client_user, category='malyarni-roboty')
+        make_open_request(self.client_user, city=City.objects.create(region_id=self.master.region_id, slug='far-city', name='Інше місто'))
+        make_open_request(self.master.user)
+        self.assertEqual(self.unseen(), 0)
+
+    def test_notice_switch_does_not_silence_the_counter(self):
+        ProProfile.objects.filter(pk=self.master.pk).update(notify_open_requests=False)
+        make_open_request(self.client_user)
+        self.assertEqual(self.unseen(), 1)
 
 
 class FeedListTests(FeedTestCase):
@@ -236,11 +266,11 @@ class FeedListTests(FeedTestCase):
         for _ in range(2):
             make_offer(make_open_request(make_user()), self.master)
         client = auth_client(self.master.user)
-        with self.assertNumQueries(6):
+        with self.assertNumQueries(7):  # one of them stores when the feed was opened
             client.get(f'{API}feed/')
         for _ in range(5):
             make_offer(make_open_request(make_user()), self.master)
-        with self.assertNumQueries(6):
+        with self.assertNumQueries(7):  # one of them stores when the feed was opened
             response = client.get(f'{API}feed/')
         self.assertEqual(response.data['count'], 7)
 
@@ -259,17 +289,22 @@ class OfferTests(FeedTestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(types_of(self.client_user), ['open_request_offer'])
 
+    def test_third_answer_after_two_withdrawals_is_refused(self):
+        for _ in range(2):
+            response = self.post(self.master.user, self.path, ANSWER)
+            self.post(self.master.user, f'offers/{response.data["id"]}/withdraw/')
+        response = self.post(self.master.user, self.path, ANSWER)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('двічі', str(response.data))
+
     def test_one_live_offer_per_master(self):
         make_offer(self.request, self.master)
         response = self.post(self.master.user, self.path, ANSWER)
         self.assertEqual(response.data['detail'], feed.ALREADY_OFFERED_TEXT)
 
-    def test_sixth_offer_is_refused_and_a_withdrawn_one_frees_the_place(self):
-        offers = [make_offer(self.request) for _ in range(5)]
-        response = self.post(self.master.user, self.path, ANSWER)
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data['detail'], feed.FULL_TEXT)
-        self.post(offers[0].master.user, f'offers/{offers[0].pk}/withdraw/')
+    def test_any_number_of_masters_may_answer(self):
+        for _ in range(30):
+            make_offer(self.request)
         response = self.post(self.master.user, self.path, ANSWER)
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
 
@@ -281,12 +316,12 @@ class OfferTests(FeedTestCase):
     def test_the_client_sees_cards_and_prices_but_no_phone(self):
         make_offer(self.request, self.master, price_uah='900')
         response = self.get(self.client_user, f'open-requests/{self.request.pk}/offers/')
-        self.assertEqual(response.data[0]['price_uah'], '900.00')
-        self.assertEqual(response.data[0]['master']['display_name'], 'Перший')
+        self.assertEqual(response.data['results'][0]['price_uah'], '900.00')
+        self.assertEqual(response.data['results'][0]['master']['display_name'], 'Перший')
         self.assertNotIn(self.master.phone, json.dumps(response.data, default=str))
         ContactBlock.objects.create(blocker=self.client_user, blocked=self.master.user)
         response = self.get(self.client_user, f'open-requests/{self.request.pk}/offers/')
-        self.assertEqual(response.data, [])
+        self.assertEqual(response.data['results'], [])
 
     def test_my_offers_hide_the_text_of_a_hidden_request(self):
         make_offer(self.request, self.master)
@@ -656,11 +691,7 @@ class InvisibleOfferTests(FeedTestCase):
         response = self.get(self.client_user, f'open-requests/{self.request.pk}/')
         self.assertEqual(response.data['offers_count'], 2)
         response = self.get(self.client_user, f'open-requests/{self.request.pk}/offers/')
-        self.assertEqual(len(response.data), 2)
-
-    def test_invisible_offers_take_no_place(self):
-        response = self.post(self.master.user, f'feed/{self.request.pk}/offers/', ANSWER)
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(len(response.data['results']), 2)
 
 
 class ChooseGuardTests(FeedTestCase):

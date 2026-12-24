@@ -9,7 +9,8 @@ from rest_framework.throttling import SimpleRateThrottle
 
 from landings.models import ModelLandingPage
 from pricing.cache import invalidate_all
-from pricing.models import Calculation, CalculatorSettings
+from pricing.models import Calculation, CalculatorSettings, CustomsExciseRate
+from pricing.services import build_price_table
 from tests.base import CleanCacheTestCase
 
 CALCULATE = '/api/v1/pricing/calculate/'
@@ -77,6 +78,39 @@ class PriceTableTests(SeededCase):
         self.assertIs(table['is_estimate'], True)
         self.assertEqual(table['rates_date'], timezone.localdate().isoformat())
 
+    def test_customs_cells_and_exchange_rate_match_the_calculator(self):
+        self.configure(table_auction_price_usd=Decimal('5000'), table_engine_volumes='1600, 2000',
+                       table_vehicle_ages='3,7')
+        table = self.client.get(TABLE).json()['table']
+        year = timezone.localdate().year
+        for fuel_type, rows in (('petrol', table['rows']), ('diesel', table['diesel_rows'])):
+            with self.subTest(fuel_type=fuel_type):
+                expected = self.client.get(
+                    CALCULATE, {**PARAMS, 'fuel_type': fuel_type, 'vehicle_year': year - 7}).json()
+                self.assertEqual(rows[1]['customs_uah'][1], expected['breakdown']['customs_total_uah'])
+                self.assertEqual(table['usd_to_uah'], expected['usd_to_uah'])
+                self.assertEqual(table['exchange_rate_date'], expected['exchange_rate_date'])
+        self.assertNotEqual(table['rows'][1]['customs_uah'], table['diesel_rows'][1]['customs_uah'])
+        self.assertEqual((table['fuel_type'], table['customs_currency']), ('petrol', 'UAH'))
+
+    def test_no_table_without_tariffs(self):
+        self.configure(table_auction_price_usd=Decimal('5000'))
+        with self.captureOnCommitCallbacks(execute=True):
+            CustomsExciseRate.objects.all().delete()
+        self.assertIsNone(self.client.get(TABLE).json()['table'])
+
+    def test_table_is_built_once_until_a_tariff_changes(self):
+        self.configure(table_auction_price_usd=Decimal('5000'), table_engine_volumes='2000', table_vehicle_ages='3')
+        with mock.patch('pricing.views.build_price_table', wraps=build_price_table) as built:
+            before = self.client.get(TABLE).json()['table']['rows'][0]['customs_uah']
+            self.client.get(TABLE)
+            self.assertEqual(built.call_count, 2)  # petrol and diesel, once each
+            with self.captureOnCommitCallbacks(execute=True):
+                for rate in CustomsExciseRate.objects.filter(fuel_type='petrol'):
+                    rate.vat_rate = Decimal('0.5')
+                    rate.save()
+            self.assertNotEqual(self.client.get(TABLE).json()['table']['rows'][0]['customs_uah'], before)
+
     def test_landing_table_uses_page_inputs_and_production_years(self):
         year = timezone.localdate().year
         ModelLandingPage.objects.create(
@@ -86,6 +120,7 @@ class PriceTableTests(SeededCase):
         table = self.client.get('/api/v1/landings/camry/').json()['price_table']
         self.assertEqual(table['years'], [year - 5, year - 7])
         self.assertEqual(table['auction_price_usd'], '7000.00')
+        self.assertNotIn('diesel_rows', table)  # the page's own fuel only
 
     def test_electric_landing_has_no_table(self):
         ModelLandingPage.objects.create(

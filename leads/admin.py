@@ -13,12 +13,14 @@ from django.utils import timezone
 from django.utils.html import format_html
 from rest_framework.throttling import ScopedRateThrottle
 
+from content.admin import AdminOnlyMixin
 from metrics.reports import unanswered_lead_queryset
 
-from . import commission, exports, funnel
+from . import commission, deal_actual, exports, funnel
 from .models import (
     CommissionState,
     CommissionTerms,
+    DealActual,
     Lead,
     LeadCommission,
     LeadExportLog,
@@ -552,3 +554,69 @@ class LeadCommissionAdmin(CommissionAccessMixin, admin.ModelAdmin):
             return None
         filters = {k: v for k, v in request.GET.dict().items() if k != 'q'}
         return commission.act_response(queryset, user=request.user, filters=filters)
+
+
+@admin.register(DealActual)
+class DealActualAdmin(AdminOnlyMixin, admin.ModelAdmin):
+    """Read-only: the broker writes the figures in the cabinet. The table above the list shows the calculator's
+    accuracy per cost line."""
+
+    list_display = ('lead', 'planned', 'actual', 'difference', 'case', 'updated_at')
+    list_select_related = ('lead', 'case')
+    search_fields = ('lead__public_id',)
+    actions = ['create_case']
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        # Only as a part of deleting the request itself, which a superuser may do; the list offers no deletion.
+        return request.user.is_superuser
+
+    def get_actions(self, request):
+        actions = super().get_actions(request)
+        actions.pop('delete_selected', None)
+        return actions
+
+    def has_create_case_permission(self, request):
+        return self._allowed(request)
+
+    def _total(self, obj, key):
+        value = deal_actual.compare(obj.lead, obj)['total'][key]
+        return '—' if value is None else value
+
+    @admin.display(description='За розрахунком, $')
+    def planned(self, obj):
+        return self._total(obj, 'plan')
+
+    @admin.display(description='Фактично, $')
+    def actual(self, obj):
+        return self._total(obj, 'actual')
+
+    @admin.display(description='Різниця, $')
+    def difference(self, obj):
+        return self._total(obj, 'difference')
+
+    def changelist_view(self, request, extra_context=None):
+        response = super().changelist_view(request, extra_context)
+        changelist = getattr(response, 'context_data', {}).get('cl')
+        if changelist is not None:
+            response.context_data['accuracy'] = deal_actual.accuracy(changelist.queryset)
+        return response
+
+    @admin.action(description='Створити кейс (вимкнена чернетка)', permissions=['create_case'])
+    def create_case(self, request, queryset):
+        created = 0
+        for record in queryset:
+            case = deal_actual.create_case(record)
+            if case is not None:
+                self.log_addition(request, case, 'Чернетка з фактичних витрат')
+                created += 1
+        self.message_user(
+            request,
+            f'Створено чернеток: {created}. Пропущено: {len(queryset) - created} (кейс уже є, немає розрахунку '
+            'або заповнені не всі статті). Для публікації потрібна згода клієнта.',
+            messages.SUCCESS if created else messages.WARNING)
