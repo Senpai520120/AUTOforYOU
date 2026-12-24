@@ -15,6 +15,7 @@ import { getAttribution } from '@/lib/attribution';
 import { focusFirstInvalid, keepFieldFocus, splitFieldErrors } from '@/lib/form-errors';
 import { PASSWORD_MIN_LENGTH, useFieldValidation } from '@/lib/field-validity';
 import { Button } from '@/components/shadcn/button';
+import PasswordInput from '@/components/forms/PasswordInput';
 import { PasswordRequirements } from '@/components/forms/PasswordRequirements';
 import {
   AccountTypeFields, AccountTypeNextSteps, accountProfileErrors, accountProfilePayload, DEFAULT_ACCOUNT_PROFILE,
@@ -160,10 +161,11 @@ function RegisterForm() {
             const id = `${idPrefix}-${f.key}`;
             const err = fieldErrors[f.key] || v.errors[f.key];
             const describedBy = [err ? `${id}-err` : '', f.key === 'password' ? `${idPrefix}-pw-rules` : ''].filter(Boolean).join(' ') || undefined;
+            const Field = f.type === 'password' ? PasswordInput : 'input';
             return (
               <div key={f.key}>
                 <label htmlFor={id} className="block text-sm font-medium text-foreground mb-1">{f.label}</label>
-                <input id={id} name={f.key} type={f.type} autoComplete={f.autoComplete} inputMode={f.inputMode}
+                <Field id={id} name={f.key} {...(f.type !== 'password' && { type: f.type })} autoComplete={f.autoComplete} inputMode={f.inputMode}
                   className="w-full border border-input rounded-lg px-3 py-2 text-base focus:outline-none focus:ring-2 focus:ring-ring aria-[invalid=true]:border-destructive"
                   placeholder={'placeholder' in f ? f.placeholder : undefined}
                   value={form[f.key as keyof typeof form]} onChange={e => onFieldChange(e.currentTarget)} onBlur={v.onBlur}

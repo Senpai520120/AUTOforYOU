@@ -40,11 +40,15 @@ async def cmd_start(message: Message) -> None:
 async def cmd_help(message: Message) -> None:
     from asgiref.sync import sync_to_async
 
+    from saved_searches.kinds import available_kinds
     from telegram_bot.ad_dialog import section_open_for
 
     text = await aget_text('help')
-    if message.chat.type == 'private' and await sync_to_async(section_open_for)(message.from_user.id):
-        text += '\n' + await aget_text('help_ads')
+    if message.chat.type == 'private':
+        if available_kinds():
+            text += '\n' + await aget_text('help_searches')
+        if await sync_to_async(section_open_for)(message.from_user.id):
+            text += '\n' + await aget_text('help_ads')
     await message.answer(text, parse_mode='HTML')
 
 

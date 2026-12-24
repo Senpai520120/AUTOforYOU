@@ -8,6 +8,7 @@ from rest_framework.exceptions import NotFound
 
 from listings.filters import SAVED_LOT_FILTERS
 from listings.serializers import ListingFilterSerializer
+from local_listings.models import City
 from local_listings.serializers import LocalListingQuerySerializer, validate_catalog_params
 
 from .kinds import available_kinds
@@ -57,11 +58,23 @@ class SavedSearchSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = SavedSearch
-        fields = ['id', 'kind', 'name', 'filters', 'notify', 'frequency', 'last_notified_at', 'created_at']
+        fields = ['id', 'kind', 'name', 'filters', 'notify', 'email', 'frequency', 'last_notified_at', 'created_at']
         read_only_fields = ['last_notified_at', 'created_at']
 
     def to_representation(self, instance):
-        return {**super().to_representation(instance), 'frequency': instance.effective_frequency}
+        city = str(instance.filters.get('city', ''))
+        return {**super().to_representation(instance), 'frequency': instance.effective_frequency,
+                # for the description of the search: the filters keep only the id
+                'city_name': self._city_names().get(city, '')}
+
+    def _city_names(self) -> dict:
+        """{id: name} of the cities of every search being shown, one query for the whole list."""
+        if 'city_names' not in self.context:
+            shown = self.parent.instance if self.parent else [self.instance]
+            ids = {str(search.filters.get('city', '')) for search in shown}
+            rows = City.objects.filter(pk__in=[i for i in ids if i.isdecimal()]).values_list('pk', 'name')
+            self.context['city_names'] = {str(pk): name for pk, name in rows}
+        return self.context['city_names']
 
     def validate_name(self, value):
         if '\x00' in value:
@@ -87,8 +100,12 @@ class SavedSearchSerializer(serializers.ModelSerializer):
         # Alerts switched on again (or new filters) start from now, not with what was published before.
         switched_on = validated_data.get('notify') and not instance.notify
         if switched_on or validated_data.get('filters', instance.filters) != instance.filters:
-            instance.notify_since = timezone.now()
-        return super().update(instance, validated_data)
+            validated_data['notify_since'] = timezone.now()
+        for field, value in validated_data.items():
+            setattr(instance, field, value)
+        # Only what was asked for: a whole save would undo an unsubscribe made meanwhile.
+        instance.save(update_fields=list(validated_data))
+        return instance
 
     def validate(self, attrs):
         self._validate_by_kind(attrs)

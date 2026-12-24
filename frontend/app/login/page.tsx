@@ -7,6 +7,7 @@ import { safeNext } from '@/lib/safe-next';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Button } from '@/components/shadcn/button';
+import PasswordInput from '@/components/forms/PasswordInput';
 import { keepFieldFocus } from '@/lib/form-errors';
 import { useFieldValidation } from '@/lib/field-validity';
 import LoginReasonNotice from '@/components/ui/LoginReasonNotice';
@@ -101,7 +102,7 @@ function LoginForm() {
           </div>
           <div>
             <label htmlFor={passwordId} className="block text-sm font-medium text-foreground mb-1">Пароль</label>
-            <input id={passwordId} type="password" autoComplete="current-password" required className="w-full border border-input rounded-lg px-3 py-2 text-base"
+            <PasswordInput id={passwordId} autoComplete="current-password" required className="w-full border border-input rounded-lg px-3 py-2 text-base"
               value={password} onChange={e => setPassword(e.target.value)} />
           </div>
           {showCaptcha && (

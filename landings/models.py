@@ -22,9 +22,6 @@ class LandingFuel(models.TextChoices):
     PHEV = 'phev', 'Гібрид (PHEV)'
 
 
-EV_FUELS = (LandingFuel.ELECTRIC, LandingFuel.PHEV)
-
-
 class SelectionKind(models.TextChoices):
     BUDGET = 'budget', 'За бюджетом'
     ELECTRIC = 'electric', 'Електромобілі'
@@ -59,7 +56,7 @@ class ModelLandingPage(models.Model):
                                             validators=[MaxValueValidator(10000)])
     battery_capacity_kwh = models.DecimalField(
         'Ємність батареї, кВт·год', max_digits=5, decimal_places=1, null=True, blank=True,
-        validators=[MinValueValidator(0), MaxValueValidator(300)], help_text='Лише для електро та PHEV.')
+        validators=[MinValueValidator(0), MaxValueValidator(300)], help_text='Лише для електро.')
     generation = models.CharField('Покоління / кузов', max_length=100, blank=True,
                                   help_text='Вільний текст, наприклад «XV70». Порожньо - не показується.')
     auction = models.CharField('Аукціон', max_length=10, choices=AuctionFeeTier.Auction.choices,

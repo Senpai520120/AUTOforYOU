@@ -79,7 +79,6 @@ class OfferPriceType(models.TextChoices):
 
 
 LIFETIME_DAYS = (1, 2, 3)
-MAX_ACTIVE_OFFERS = 5
 
 
 class BookingStatus(models.TextChoices):
@@ -172,6 +171,8 @@ class ProProfile(models.Model):
     jobs_done_count = models.PositiveIntegerField('Виконано робіт', default=0, db_default=0)
     last_job_done_at = models.DateTimeField('Остання виконана робота', null=True, blank=True)
     notify_open_requests = models.BooleanField('Сповіщати про нові заявки в стрічці', default=True, db_default=True)
+    # The counter of fresh requests counts from here.
+    feed_seen_at = models.DateTimeField('Стрічку відкривали', null=True, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -459,6 +460,8 @@ class OpenRequest(models.Model):
     masters_notified_at = models.DateTimeField(null=True, blank=True, editable=False)
     warned_at = models.DateTimeField(null=True, blank=True, editable=False)
     no_offers_notified_at = models.DateTimeField(null=True, blank=True, editable=False)
+    # The last time the client was told of new offers; NULL until the first one.
+    offers_notified_at = models.DateTimeField(null=True, blank=True, editable=False)
     text_erased_at = models.DateTimeField(null=True, blank=True, editable=False)
     created_at = models.DateTimeField('Створено', auto_now_add=True)
 

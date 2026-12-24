@@ -11,8 +11,10 @@ import LoadingState from '@/components/ui/LoadingState';
 import Modal from '@/components/ui/Modal';
 import { useAuth } from '@/lib/auth-context';
 import { apiErrorText } from '@/lib/captcha';
+import { pluralUk } from '@/lib/plural';
 import {
-  FEED_STATUS_LABELS, LIFETIME_DAYS, MAX_OFFERS, daysLabel, offerPriceLabel, type ClientOffer, type MyOpenRequest,
+  FEED_STATUS_LABELS, LIFETIME_DAYS, OFFER_SORTS, daysLabel, offerPriceLabel, type ClientOffer, type MyOpenRequest,
+  type OfferSort,
 } from '@/lib/services';
 import { useSiteConfig } from '@/lib/use-site-config';
 import { usePaginatedList } from '@/lib/usePaginatedList';
@@ -90,7 +92,7 @@ function OpenRequestCard({ request, reload, onChosen }: {
       )}
       {open && (
         <>
-          <p className="text-sm text-foreground">Відгуків: {request.offers_count} з {MAX_OFFERS}</p>
+          <p className="text-sm text-foreground">Відгуків: {request.offers_count}</p>
           {request.offers_count > 0 && (
             <Offers requestId={request.id} count={request.offers_count} onChosen={onChosen} />
           )}
@@ -122,31 +124,35 @@ function OpenRequestCard({ request, reload, onChosen }: {
 }
 
 function Offers({ requestId, count, onChosen }: { requestId: number; count: number; onChosen: () => void }) {
-  const [offers, setOffers] = useState<ClientOffer[] | null>(null);
-  const [error, setError] = useState<unknown>(null);
+  const [sort, setSort] = useState<OfferSort>('recommended');
   const [picked, setPicked] = useState<ClientOffer | null>(null);
-
-  const load = useCallback(() => {
-    setError(null);
-    servicesApi.openRequestOffers(requestId).then(setOffers).catch(setError);
-  }, [requestId]);
+  const fetchPage = useCallback(
+    (page: number) => servicesApi.openRequestOffers(requestId, sort, page), [requestId, sort]);
+  const list = usePaginatedList<ClientOffer>(fetchPage);
+  const { items, busy, error, load } = list;
 
   useEffect(() => { load(); }, [load, count]);
 
-  if (error) return <ErrorState error={error} onRetry={load} />;
-  if (!offers) return <LoadingState />;
-
   return (
     <>
+      {count > 1 && (
+        <label className="block">
+          <span className={FIELD_LABEL_CLASS}>Сортувати відгуки</span>
+          <select value={sort} onChange={e => setSort(e.target.value as OfferSort)} className={FIELD_CLASS}>
+            {OFFER_SORTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+      )}
+      {busy ? <LoadingState /> : error ? <ErrorState error={error} onRetry={load} /> : (
       <ul className="space-y-2">
-        {offers.map(offer => (
+        {items.map(offer => (
           <li key={offer.id} data-testid="offer" className="space-y-1 rounded-lg bg-secondary p-3 text-sm">
             <div className="flex flex-wrap items-center gap-2">
               <Link href={`/services/pro/${offer.master.id}`} className="font-medium text-link underline">
                 {offer.master.display_name}
               </Link>
               {offer.master.is_verified && <VerifiedMark />}
-              {offer.master.rating_count > 0 && <span>★ {offer.master.rating_avg} ({offer.master.rating_count})</span>}
+              <span>{ratingLabel(offer.master)}</span>
             </div>
             <p><JobsDone pro={offer.master} /></p>
             <p className="font-medium text-foreground">{offerPriceLabel(offer)}</p>
@@ -155,11 +161,19 @@ function Offers({ requestId, count, onChosen }: { requestId: number; count: numb
           </li>
         ))}
       </ul>
+      )}
+      {!busy && !error && <LoadMore list={list} />}
       {picked && (
         <ChooseDialog requestId={requestId} offer={picked} onClose={() => setPicked(null)} onChosen={onChosen} />
       )}
     </>
   );
+}
+
+function ratingLabel({ rating_avg, rating_count }: ClientOffer['master']): string {
+  if (!rating_count) return 'Відгуків про майстра ще немає';
+  const reviews = pluralUk(rating_count, { one: 'відгук', few: 'відгуки', many: 'відгуків' });
+  return `★ ${rating_avg} · ${rating_count} ${reviews}`;
 }
 
 /** Choosing a master hands him the phone, so the client sees the number and agrees to it here. */

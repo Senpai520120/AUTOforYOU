@@ -36,11 +36,22 @@ export function patchNotificationSettings(data: {
  * Відписка за підписаним посиланням з листа (4.9). Без сесії: cookie не шлемо, CSRF не потрібен,
  * Referer не передається (токен у шляху). Будь-яка помилка - ApiError (400 «Недійсне посилання»).
  */
-export async function unsubscribeByToken(token: string, action: 'unsubscribe' | 'resubscribe' = 'unsubscribe') {
-  const res = await fetch(`${API_URL}/api/v1/notifications/unsubscribe/${encodeURIComponent(token)}/`, {
+export function unsubscribeByToken(token: string, action: 'unsubscribe' | 'resubscribe' = 'unsubscribe') {
+  return unsubscribeRequest(token, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ action }),
+  });
+}
+
+/** Що саме вимикає посилання; стан не змінює. */
+export function getUnsubscribeState(token: string) {
+  return unsubscribeRequest(token, {});
+}
+
+async function unsubscribeRequest(token: string, init: RequestInit) {
+  const res = await fetch(`${API_URL}/api/v1/notifications/unsubscribe/${encodeURIComponent(token)}/`, {
+    ...init,
     credentials: 'omit',
     referrerPolicy: 'no-referrer',
   });

@@ -12,6 +12,8 @@ from .email_kinds import is_unsubscribable
 SALT = 'notifications.unsubscribe'
 # Mailing consent of a request sender (10.14): may be a guest, so the token names the request, not a user.
 LEAD_SALT = 'notifications.unsubscribe.lead'
+# E-mail of one saved search (11.10): names the search and its owner.
+SEARCH_SALT = 'notifications.unsubscribe.search'
 
 
 def make_token(user_id: int, kind: str) -> str:
@@ -50,3 +52,19 @@ def parse_lead_token(token: str) -> int | None:
         return None
     lead_id = data.get('l') if isinstance(data, dict) else None
     return lead_id if isinstance(lead_id, int) and not isinstance(lead_id, bool) else None
+
+
+def make_search_token(search_id: int, user_id: int) -> str:
+    return signing.dumps({'s': int(search_id), 'u': int(user_id)}, salt=SEARCH_SALT, compress=True)
+
+
+def parse_search_token(token: str) -> tuple[int, int] | None:
+    """Return (search_id, user_id), or None for any problem."""
+    try:
+        data = signing.loads(token, salt=SEARCH_SALT, max_age=_max_age())
+    except Exception:  # same failures as in parse_token
+        return None
+    if not isinstance(data, dict):
+        return None
+    ids = data.get('s'), data.get('u')
+    return ids if all(type(i) is int for i in ids) else None

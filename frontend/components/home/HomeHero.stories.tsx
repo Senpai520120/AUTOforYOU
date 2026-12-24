@@ -4,7 +4,7 @@ import HomeHero from './HomeHero';
 const meta = {
   title: 'Home/HomeHero',
   component: HomeHero,
-  args: { c2c: true, fuelTypes: [{ value: 'petrol', label: 'Бензин' }, { value: 'diesel', label: 'Дизель' }] },
+  args: { c2c: true, fuelTypes: [{ value: 'petrol', label: 'Бензин', requires_battery: false }, { value: 'diesel', label: 'Дизель', requires_battery: false }] },
 } satisfies Meta<typeof HomeHero>;
 export default meta;
 type Story = StoryObj<typeof meta>;

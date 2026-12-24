@@ -6,11 +6,14 @@ The serializer checks the fields and turns ``ListingActionError`` into the API a
 from django.db import transaction
 from django.utils import timezone
 
+from users.new_account import lock_users
+
 from .models import LocalListing, SoldChannel
 from .phone import PHONE_NEEDED, can_publish
 from .services import (
     BLOCKED_BY_MODERATOR_TEXT,
     EXPIRED_TEXT,
+    PLACE_STATUSES,
     REMODERATED_STATUSES,
     _normalized,
     active_ad_with_vin,
@@ -19,6 +22,7 @@ from .services import (
     lock_vin,
     min_photos,
     needs_remoderation,
+    no_place_error,
     notify_pending,
     record_price_change,
 )
@@ -95,7 +99,7 @@ def _check_transition(listing: LocalListing, target: str, data: dict, by_moderat
         raise ListingActionError(EXPIRED_TEXT)
 
 
-def resolve_owner_edit(listing: LocalListing, data: dict, *, by_moderator: bool) -> dict:
+def resolve_owner_edit(listing: LocalListing, data: dict, *, by_moderator: bool, actor=None) -> dict:
     """``data`` plus the status the edit really leads to: changed content goes back to moderation.
 
     An empty ``moderated_at`` means the current content is not approved; hidden -> active depends on it.
@@ -113,7 +117,10 @@ def resolve_owner_edit(listing: LocalListing, data: dict, *, by_moderator: bool)
             data['sold_at'] = timezone.now()
     elif current in REMODERATED_STATUSES and needs_remoderation(listing, data):
         # Expired and hidden too (B1): edit + renewal or edit + hidden -> active would skip moderation.
-        data.update(status=Status.PENDING, moderated_at=None, rejection_reason='')
+        data.update(moderated_at=None, rejection_reason='')
+        # 9.19: without a free place a hidden ad is saved hidden; not approved, it is moderated when shown again.
+        if data.get('status', current) != Status.HIDDEN or not no_place_error(listing, actor):
+            data['status'] = Status.PENDING
     elif current in (Status.REJECTED, Status.PENDING) and requested == Status.HIDDEN:
         data['moderated_at'] = None  # not approved: the way back to active goes through moderation (B11)
     elif current == Status.REJECTED:
@@ -142,11 +149,10 @@ def _take_vin(listing: LocalListing, data: dict) -> None:
     Nothing is checked otherwise, so an old duplicate stays editable. A VIN active at another seller is left to the
     moderator (4.11): only the seller's own second ad is refused here.
     """
-    holding = (Status.PENDING, Status.ACTIVE)
     vin = data.get('vin', listing.vin)
     status = data.get('status', listing.status)
     changed = vin != listing.vin
-    if changed or (status in holding and listing.status not in holding):
+    if changed or (status in PLACE_STATUSES and listing.status not in PLACE_STATUSES):
         claim_own_vin(listing.owner, vin, listing.pk)
     if status == Status.ACTIVE and (changed or listing.status != Status.ACTIVE):
         lock_vin(vin)
@@ -168,6 +174,7 @@ def save_owner_edit(listing: LocalListing, data: dict, save, *, actor=None) -> L
     before, approved_at = listing.status, listing.moderated_at
     to_sold = data.get('status') == Status.SOLD
     with transaction.atomic():
+        lock_users(listing.owner_id)  # before the ad, see no_place_error
         listing.refresh_from_db(from_queryset=LocalListing.objects.select_for_update())
         already_sold = listing.status == Status.SOLD
         if to_sold and already_sold:
@@ -175,8 +182,10 @@ def save_owner_edit(listing: LocalListing, data: dict, save, *, actor=None) -> L
             data = {k: v for k, v in data.items() if k not in ('sold_channel', 'sold_at')}
         elif (listing.status, listing.moderated_at) != (before, approved_at):
             raise ListingActionError(STATUS_CHANGED_TEXT)
-        _take_vin(listing, data)
         target = data.get('status', listing.status)
+        if target in PLACE_STATUSES and (limit_error := no_place_error(listing, actor)):
+            raise ListingActionError(limit_error, field='non_field_errors')
+        _take_vin(listing, data)
         if target == listing.status:
             listing = save(listing, data)
         else:

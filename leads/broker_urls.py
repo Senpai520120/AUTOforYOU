@@ -1,6 +1,7 @@
 from django.urls import path
 
 from .views import (
+    BrokerLeadActualView,
     BrokerLeadAssigneeView,
     BrokerLeadDetailView,
     BrokerLeadListView,
@@ -30,4 +31,5 @@ urlpatterns = [
     path('leads/<int:pk>/reminder/', BrokerLeadReminderView.as_view(), name='lead-reminder'),
     path('leads/<int:pk>/reminder/done/', BrokerLeadReminderDoneView.as_view(), name='lead-reminder-done'),
     path('leads/<int:pk>/assignee/', BrokerLeadAssigneeView.as_view(), name='lead-assignee'),
+    path('leads/<int:pk>/actual/', BrokerLeadActualView.as_view(), name='lead-actual'),
 ]

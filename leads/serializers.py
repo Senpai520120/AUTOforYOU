@@ -3,6 +3,8 @@ from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from content.models import PERSONAL_DATA_ERROR
+from content.personal_data import find_personal_data
 from core.c2c import c2c_enabled
 from core.modules import module_enabled
 from landings.services import get_published_page
@@ -13,9 +15,11 @@ from pricing.models import Calculation
 from pricing.services import may_use_calculation
 
 from .crm import KYIV, REMINDER_MAX_AHEAD, assignment_history
+from .deal_actual import LINES, compare, may_edit
 from .models import (
     LEAD_NOTE_MAX_LENGTH,
     ContactMethod,
+    DealActual,
     Lead,
     LeadNote,
     LeadSource,
@@ -334,7 +338,43 @@ class BrokerStatusChangeSerializer(serializers.ModelSerializer):
         return staff_ref(obj.changed_by, self.context.get('request')) if obj.changed_by_id else None
 
 
+class DealLineSerializer(serializers.Serializer):
+    key = serializers.CharField(required=False)
+    label = serializers.CharField(required=False)
+    plan = serializers.DecimalField(max_digits=12, decimal_places=2, allow_null=True)
+    actual = serializers.DecimalField(max_digits=12, decimal_places=2, allow_null=True)
+    difference = serializers.DecimalField(max_digits=12, decimal_places=2, allow_null=True)
+    # Wide on purpose: a plan of a cent against a real price must not break the card.
+    percent = serializers.DecimalField(max_digits=16, decimal_places=1, allow_null=True)
+
+
+class DealComparisonSerializer(serializers.Serializer):
+    editable = serializers.BooleanField()
+    has_calculation = serializers.BooleanField()
+    complete = serializers.BooleanField()
+    comment = serializers.CharField(allow_blank=True)
+    lines = DealLineSerializer(many=True)
+    total = DealLineSerializer()
+
+
+class DealActualSerializer(serializers.ModelSerializer):
+    """The whole record: a line left out or null is empty."""
+
+    class Meta:
+        model = DealActual
+        fields = [*LINES, 'comment']
+
+    def validate_comment(self, value):
+        if CONTROL_CHARS_MULTILINE.search(value):
+            raise serializers.ValidationError(CONTROL_CHARS_MESSAGE)
+        kind = find_personal_data(value)
+        if kind:
+            raise serializers.ValidationError(PERSONAL_DATA_ERROR % {'kind': kind})
+        return value
+
+
 class BrokerLeadDetailSerializer(BrokerLeadListSerializer):
+    deal_actual = serializers.SerializerMethodField()
     listing = serializers.SerializerMethodField()
     history = BrokerStatusChangeSerializer(source='status_changes', many=True, read_only=True)
     allowed_transitions = serializers.SerializerMethodField()
@@ -349,9 +389,21 @@ class BrokerLeadDetailSerializer(BrokerLeadListSerializer):
             'needed_when_display', 'city', 'utm', 'referrer', 'entry_page_url', 'page_url',
             'calculation_snapshot', 'listing', 'history', 'allowed_transitions', 'partner_name', 'updated_at',
             'q_budget_ok', 'q_term_ok', 'q_knows_repair', 'q_ready_deposit', 'attribution_until',
-            'notes', 'assignments', 'anonymized_at',
+            'notes', 'assignments', 'anonymized_at', 'deal_actual',
         ]
         read_only_fields = fields
+
+    @extend_schema_field(DealComparisonSerializer(allow_null=True))
+    def get_deal_actual(self, obj):
+        # Shown once the car is delivered; a record made before a reopening stays visible.
+        record = getattr(obj, 'deal_actual', None)
+        if obj.anonymized_at or (record is None and obj.status != LeadStatus.DELIVERED):
+            return None
+        return DealComparisonSerializer({
+            **compare(obj, record),
+            'editable': may_edit(obj, self.context['request'].user),
+            'comment': record.comment if record else '',
+        }).data
 
     @extend_schema_field(AssignmentSerializer(many=True))
     def get_assignments(self, obj):

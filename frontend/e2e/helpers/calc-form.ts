@@ -6,9 +6,10 @@ const DEFAULTS = { price: '10000', engineCc: '2000', year: '2020' };
 /** Заповнює порожні обов'язкові поля (ціна, об'єм, рік); те, що тест уже ввів чи що прийшло з query, не чіпає. */
 export async function fillCalcForm(page: Page, values: Partial<typeof DEFAULTS> = {}) {
   const v = { ...DEFAULTS, ...values };
+  const volume = page.getByLabel("Об'єм двигуна, л", { exact: true });
+  if ((await volume.inputValue()) === '') await volume.selectOption(v.engineCc);
   const fields: [string, string][] = [
     ['Ціна аукціону ($)', v.price],
-    ["Об'єм двигуна (см³)", v.engineCc],
     ['Рік випуску', v.year],
   ];
   for (const [label, value] of fields) {

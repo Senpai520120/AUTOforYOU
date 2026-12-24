@@ -45,6 +45,7 @@ urlpatterns = [
     path('open-requests/<int:pk>/offers/<int:offer_pk>/choose/', feed_views.ChooseOfferView.as_view(),
          name='service-offer-choose'),
     path('feed/', feed_views.FeedView.as_view(), name='service-feed'),
+    path('feed/unseen/', feed_views.FeedUnseenView.as_view(), name='service-feed-unseen'),
     path('feed/settings/', feed_views.FeedSettingsView.as_view(), name='service-feed-settings'),
     path('feed/<int:pk>/report/', feed_views.FeedReportView.as_view(), name='service-feed-report'),
     path('feed/<int:pk>/offers/', feed_views.OfferCreateView.as_view(), name='service-offer-create'),

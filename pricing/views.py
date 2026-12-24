@@ -224,6 +224,7 @@ class CalculateView(APIView):
             **result.freshness,
             'exclusions': texts.exclusions,
             'exchange_rate_date': selected.usd_to_uah.date.isoformat(),
+            'usd_to_uah': str(selected.usd_to_uah.rate),
             **exchange_rate_info(
                 selected.usd_to_uah, selected.usd_to_eur, calc_date, settings.EXCHANGE_RATE_MAX_AGE_DAYS,
             ),
@@ -379,25 +380,37 @@ class PriceTableView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request):
-        return Response({'table': calculator_price_table()})
+        today = timezone.localdate()
+        return Response({'table': pricing_cache.cached_price_table(today, lambda: calculator_price_table(today))})
 
 
-def calculator_price_table() -> dict | None:
+def calculator_price_table(today) -> dict | None:
+    """The petrol table; `diesel_rows` holds the same cells for a diesel engine."""
     texts = pricing_cache.get_calculator_settings()
     if texts.table_auction_price_usd is None:
         return None
-    today = timezone.localdate()
-    # The form's own defaults: a petrol car over the default auction and ports.
+    # The form's own defaults: a car over the default auction and ports.
     example = CalculateInputSerializer(data={
         'auction_price_usd': texts.table_auction_price_usd, 'fuel_type': 'petrol',
         'engine_cc': 1, 'vehicle_year': today.year,
     })
     example.is_valid(raise_exception=True)
-    return build_price_table(
-        pricing_cache.get_catalog(), {**example.validated_data, **FORM_DEFAULTS},
-        parse_table_axis(texts.table_engine_volumes),
-        [today.year - age for age in parse_table_axis(texts.table_vehicle_ages)], today,
+    petrol, diesel = (
+        build_price_table(
+            pricing_cache.get_catalog(), {**example.validated_data, **FORM_DEFAULTS, 'fuel_type': fuel_type},
+            parse_table_axis(texts.table_engine_volumes),
+            [today.year - age for age in parse_table_axis(texts.table_vehicle_ages)], today,
+        )
+        for fuel_type in ('petrol', 'diesel')
     )
+    if petrol is None or diesel is None:
+        return petrol
+    return {
+        **petrol,
+        'is_demo': petrol['is_demo'] or diesel['is_demo'],
+        'rates_valid_from': max(filter(None, (petrol['rates_valid_from'], diesel['rates_valid_from'])), default=None),
+        'diesel_rows': diesel['rows'],
+    }
 
 
 def _missing_response(request, missing):

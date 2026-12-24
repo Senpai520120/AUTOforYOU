@@ -58,7 +58,7 @@ EXPECTED_FROZEN_PATHS = {
         'pros/1/reviews/', 'requests/1/review/', 'reviews/1/reply/', 'reviews/1/report/',
         'open-requests/', 'open-requests/1/', 'open-requests/1/extend/', 'open-requests/1/close/',
         'open-requests/1/offers/', 'open-requests/1/offers/1/choose/', 'open-requests/1/photos/',
-        'open-requests/photos/1/', 'feed/', 'feed/settings/',
+        'open-requests/photos/1/', 'feed/', 'feed/settings/', 'feed/unseen/',
         'feed/1/offers/', 'feed/1/report/', 'offers/', 'offers/1/withdraw/', 'requests/1/outcome/',
     )),
 }

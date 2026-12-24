@@ -5,6 +5,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { dealerPath } from '@/api/dealers';
 import DealerPhone from '@/components/dealers/DealerPhone';
+import PartnerBadge from '@/components/dealers/PartnerBadge';
 import LocalListingCard from '@/components/local/LocalListingCard';
 import DirectMessageButton from '@/components/messaging/DirectMessageButton';
 import ReportButton from '@/components/reports/ReportButton';
@@ -98,6 +99,7 @@ export default async function DealerPage({ params, searchParams }: { params: Par
             <span data-testid="verified-dealer" className="text-xs bg-link/10 text-link px-1.5 py-0.5 rounded font-medium">
               ✓ {VERIFIED_DEALER_LABEL}
             </span>
+            {d.is_partner && <div className="mt-1"><PartnerBadge explain /></div>}
           </div>
           <ReportButton sellerId={d.seller_id} className="ml-auto" />
         </div>

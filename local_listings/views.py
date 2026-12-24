@@ -39,9 +39,11 @@ from metrics.models import MetricKey
 from metrics.services import record_metric
 from pricing.listing_estimate import listing_import_estimate
 from users.display import public_display_name
+from users.new_account import lock_users
 from vehicles.catalog import resolve_make, resolve_model
 from vehicles.models import VehicleMake, VehicleModel
 
+from .dealer_limits import active_listing_limit
 from .dealer_pages import public_slug
 from .filters import LocalListingFilter, price_rates_date
 from .hubs import find_city, find_make, find_model, hub_facts, indexable_hubs
@@ -87,7 +89,6 @@ from .services import (
     published_ads,
     record_contact_view,
     renew_listing_free,
-    send_back_to_moderation,
     soft_delete_listing,
 )
 from .stats import is_countable_view, record_listing_event
@@ -100,6 +101,7 @@ from .submission import (
     check_photo_limit,
     listing_for_photos,
     prepare_photo,
+    remoderate_photos,
     reorder_photos,
     rotate_photo,
     save_submission,
@@ -108,6 +110,7 @@ from .throttles import (
     ContactDailyThrottle,
     GuestAnonThrottle,
     GuestContactThrottle,
+    ListingPhotoThrottle,
     enforce_throttles,
     ip_hash,
     throttled_error,
@@ -291,7 +294,9 @@ class LocalListingDetailView(generics.RetrieveUpdateDestroyAPIView):
     def patch(self, request, *args, **kwargs):
         # 10.26: lock the row before it is read. The serializer saves the whole object, so a status set meanwhile
         # (photo upload -> pending, moderator -> blocked) would otherwise be overwritten with the stale one.
-        list(LocalListing.objects.select_for_update().filter(pk=kwargs['pk']).values_list('pk'))
+        ad = LocalListing.objects.filter(pk=kwargs['pk'])
+        lock_users(*ad.values_list('owner_id', flat=True))  # before the ad, see no_place_error
+        list(ad.select_for_update().values_list('pk'))
         return super().patch(request, *args, **kwargs)
 
     def get_queryset(self):
@@ -444,7 +449,9 @@ class LocalConfigView(APIView):
             'max_photos': int(settings.LOCAL_LISTING_MAX_PHOTOS),
             'photo_max_size_mb': round(max_bytes / (1024 * 1024), 2),
             'allowed_types': [f'image/{fmt.lower()}' for fmt in allowed_formats()],
-            'max_active_listings': int(settings.LOCAL_LISTING_MAX_ACTIVE or 0),
+            # 9.19: the caller's own limit; 0 - no limit
+            'max_active_listings': (active_listing_limit(request.user) if request.user.is_authenticated
+                                    else int(settings.LOCAL_LISTING_MAX_ACTIVE or 0)),
             'min_photos': min_photos(),  # 8.4
             'mileage_max': int(settings.LOCAL_LISTING_MILEAGE_MAX),  # 8.3
             'sale_notice': settings.LOCAL_LISTING_SALE_NOTICE,  # 10.35
@@ -625,7 +632,7 @@ class LocalListingImageUploadView(APIView):
     permission_classes = [permissions.IsAuthenticated, CanPostLocalListing]
     parser_classes = [MultiPartParser, FormParser]
     # Каждый запрос декодирует и пересохраняет картинки (задача 1.10): отдельный лимит.
-    throttle_classes = [UserRateThrottle, ScopedRateThrottle]
+    throttle_classes = [UserRateThrottle, ListingPhotoThrottle]
     throttle_scope = 'uploads'
 
     def post(self, request, pk):
@@ -681,7 +688,7 @@ class LocalListingImageDetailView(APIView):
         # якщо видалили головне — зробити наступне головним
         if was_primary:
             arrange_photos(list(listing.images.all()))
-        send_back_to_moderation(listing, actor=request.user)  # B2: удаление фото тоже меняет опубликованное
+        remoderate_photos(listing, request.user)  # B2: удаление фото тоже меняет опубликованное
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @transaction.atomic
@@ -690,7 +697,7 @@ class LocalListingImageDetailView(APIView):
         listing, img = self._get(pk, img_id, request.user)
         if not img.is_primary:  # смена главного фото = изменение витрины (B2)
             arrange_photos([img, *(other for other in listing.images.all() if other.pk != img.pk)])
-            send_back_to_moderation(listing, actor=request.user)
+            remoderate_photos(listing, request.user)
         return Response(LocalListingImageSerializer(img).data)
 
 
@@ -716,7 +723,7 @@ class LocalListingImageOrderView(APIView):
 class LocalListingImageRotateView(APIView):
     permission_classes = [permissions.IsAuthenticated, CanPostLocalListing]
     # The picture is decoded and saved again: the same limit as an upload.
-    throttle_classes = [UserRateThrottle, ScopedRateThrottle]
+    throttle_classes = [UserRateThrottle, ListingPhotoThrottle]
     throttle_scope = 'uploads'
 
     def post(self, request, pk, img_id):

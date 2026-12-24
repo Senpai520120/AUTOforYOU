@@ -1,4 +1,10 @@
-import type { AccountType } from './types';
+import type { AccountType, User } from './types';
+
+/** A person with a master profile is a master, whether or not he ticked the type in his account. */
+export function accountTypesWithProfile(user: Pick<User, 'account_types' | 'has_master_profile'>): AccountType[] {
+  const types = user.account_types ?? [];
+  return user.has_master_profile && !types.includes('master') ? [...types, 'master'] : types;
+}
 
 /**
  * Order and folding of the cabinet groups by the self-declared account types. It is a view only:

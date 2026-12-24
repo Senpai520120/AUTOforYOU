@@ -136,20 +136,30 @@ test.describe('9.67: кабінет за типом акаунта', () => {
   test('звичайна людина: без «Покупець» і без рядка про тип, порядок за замовчуванням', async ({ page, request }) => {
     await withProfile(page, { account_types: ['private'] });
     await page.goto('/me');
-    await expect(groupTitles(page)).toHaveText(await expectedGroups(request, ['import', 'ua', 'repair', 'account']));
+    await expect(groupTitles(page)).toHaveText(await expectedGroups(request, ['import', 'ua', 'services', 'repair', 'account']));
     await expect(page.getByText('Покупець', { exact: true })).toHaveCount(0);
     await expect(page.getByText(/Ви вказали/)).toHaveCount(0);
   });
 
-  test('звичайна людина: «Мої послуги» в «Інші розділи», відкривається з клавіатури', async ({ page, request }) => {
+  test('звичайна людина: замість розділів майстра — одна плитка «Стати майстром»', async ({ page, request }) => {
     test.skip(!(await stackFlags(request)).services, 'Модуль майстрів вимкнений');
-    await withProfile(page, { account_types: ['private'] });
+    await withProfile(page, { account_types: ['private'], has_master_profile: false });
     await page.goto('/me');
-    const profile = page.getByRole('main').getByRole('link', { name: /^Профіль майстра/ });
-    await expect(page.getByText('Інші розділи')).toBeVisible();
-    await expect(profile).toBeHidden();
-    await page.getByText('Інші розділи').press('Enter');
-    await expect(profile).toBeVisible();
+    const main = page.getByRole('main');
+    await expect(main.getByRole('link', { name: /^Стати майстром/ })).toHaveAttribute('href', '/me/master');
+    await expect(main.locator('a[href^="/me/master-requests"]')).toHaveCount(0);
+    await expect(main.getByRole('link', { name: /^Профіль майстра/ })).toHaveCount(0);
+    await expect(main.getByRole('link', { name: /^Мої заявки майстрам/ })).toBeVisible();
+  });
+
+  test('профіль майстра без позначки в акаунті теж відкриває розділи майстра', async ({ page, request }) => {
+    test.skip(!(await stackFlags(request)).services, 'Модуль майстрів вимкнений');
+    await withProfile(page, { account_types: ['private'], has_master_profile: true });
+    await page.goto('/me');
+    const main = page.getByRole('main');
+    await expect(main.getByRole('link', { name: /^Профіль майстра/ })).toBeVisible();
+    await expect(main.getByRole('link', { name: /^Стати майстром/ })).toHaveCount(0);
+    await expect(page.getByText(/Ви вказали/)).toHaveCount(0);
   });
 
   test('майстер: «Мої послуги» першою, рядок «Ви вказали» без позначки перевірки', async ({ page, request }) => {
@@ -180,7 +190,7 @@ test.describe('9.67: кабінет за типом акаунта', () => {
     const { social } = await stackFlags(request);
     await withProfile(page, { account_types: ['dealer'], is_verified_dealer: false });
     await page.goto('/me');
-    await expect(groupTitles(page)).toHaveText(await expectedGroups(request, ['ua', 'import', 'repair', 'account']));
+    await expect(groupTitles(page)).toHaveText(await expectedGroups(request, ['ua', 'import', 'services', 'repair', 'account']));
     await expect(page.getByRole('main').getByRole('link', { name: 'Напишіть нам' })).toHaveCount(social ? 0 : 1);
     await expect(page.getByText('✓ Перевірений дилер')).toHaveCount(0);
 

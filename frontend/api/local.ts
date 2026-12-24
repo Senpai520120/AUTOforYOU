@@ -1,4 +1,4 @@
-import { apiFetch, apiGet, apiPost, apiPatch, apiDelete, apiUpload } from './client';
+import { apiBlob, apiFetch, apiGet, apiPost, apiPatch, apiDelete, apiUpload } from './client';
 import {
   ImportEstimateResponse,
   CatalogItem,
@@ -34,6 +34,42 @@ export interface ListingStats {
   tips: { code: string; text: string }[];
 }
 
+/** 9.22: the answer to a check and to an import of a CSV file, one item per row. */
+export interface ImportRow {
+  row: number;
+  title: string;
+  status: 'ok' | 'duplicate' | 'error';
+  errors: { column: string; message: string }[];
+  listing_id: number | null;
+}
+export interface ImportResult {
+  total: number;
+  ok: number;
+  unknown_columns: string[];
+  rows: ImportRow[];
+}
+
+/** 9.19: the caller's limit of active ads; `limit: null` - no limit. */
+export interface DealerLimit {
+  active: number;
+  limit: number | null;
+  is_partner: boolean;
+  package: { name: string; ends_at: string } | null;
+  plans: { name: string; price_uah: string; duration_days: number; max_active_listings: number }[];
+}
+export interface SubmitReadyResult {
+  rows: { listing_id: number; title: string; status: 'ok' | 'error'; message: string }[];
+  next_after: number;
+  remaining: number;
+}
+
+function importForm(file: File, fields: Record<string, string> = {}): FormData {
+  const form = new FormData();
+  form.append('file', file);
+  Object.entries(fields).forEach(([name, value]) => form.append(name, value));
+  return form;
+}
+
 function buildQuery(filters: LocalListingFilters): string {
   const p = new URLSearchParams();
   Object.entries(filters).forEach(([k, v]) => {
@@ -61,6 +97,16 @@ export const localApi = {
 
   registerView: (id: number) =>
     apiPost<void>(`/api/v1/local/listings/${id}/view/`, {}),
+
+  /** 9.22: a verified dealer's CSV file. A check writes nothing, an import makes drafts of the valid rows. */
+  importTemplate: () => apiBlob('/api/v1/local/import/template/'),
+  importCheck: (file: File) => apiUpload<ImportResult>('/api/v1/local/import/check/', importForm(file)),
+  importCreate: (file: File) => apiUpload<ImportResult>(
+    '/api/v1/local/import/', importForm(file, { agreed_to_rules: 'true', legal_confirmed: 'true' })),
+  submitDraft: (id: number) => apiPost<LocalListing>(`/api/v1/local/listings/${id}/submit/`),
+
+  dealerLimit: () => apiGet<DealerLimit>('/api/v1/local/my-dealer-limit/'),
+  submitReady: (after: number) => apiPost<SubmitReadyResult>('/api/v1/local/drafts/submit/', { after }),
 
   create: (data: Record<string, unknown>) =>
     apiPost<LocalListing>('/api/v1/local/listings/', data),

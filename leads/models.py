@@ -199,6 +199,14 @@ class LeadJournalSettings(models.Model):
         return cls.objects.get_or_create(pk=1)[0]
 
 
+DEAL_COMMENT_MAX_LENGTH = 500
+
+
+def _actual_amount(label: str):
+    return models.DecimalField(
+        label, max_digits=10, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)])
+
+
 class LeadCounter(models.Model):
     """Счётчик номеров заявок по году (читается под select_for_update)."""
     year = models.PositiveIntegerField(primary_key=True)
@@ -650,3 +658,40 @@ class LeadCommission(models.Model):
     @property
     def is_overdue(self) -> bool:
         return bool(self.balance > 0 and self.due_date and self.due_date < timezone.localdate())
+
+
+class DealActual(models.Model):
+    """What a delivered car really cost, line by line, next to the calculation the client was shown (9.52).
+
+    Figures only, no personal data. Erased with the client's data (erase_leads): the request keeps its number,
+    and the partner can tell by it whose money this was.
+    """
+    lead = models.OneToOneField(Lead, on_delete=models.CASCADE, related_name='deal_actual', verbose_name='Заявка')
+    calculation = models.ForeignKey(
+        'pricing.Calculation', null=True, blank=True, on_delete=models.SET_NULL, related_name='+',
+        verbose_name='Розрахунок',
+    )
+    auction_price_usd = _actual_amount('Ціна на аукціоні, $')
+    auction_fee_usd = _actual_amount('Аукціонні збори, $')
+    us_delivery_usd = _actual_amount('Доставка по США, $')
+    ocean_freight_usd = _actual_amount('Морський фрахт, $')
+    eu_delivery_usd = _actual_amount('Доставка з Європи в Україну, $')
+    customs_usd = _actual_amount('Розмитнення та пенсійний збір, $')
+    ua_delivery_usd = _actual_amount('Доставка по Україні, $')
+    services_usd = _actual_amount('Послуги, $')
+    other_usd = _actual_amount('Інше, $')
+    comment = models.CharField('Коментар', max_length=DEAL_COMMENT_MAX_LENGTH, blank=True)
+    case = models.ForeignKey(
+        'content.ImportCase', null=True, blank=True, on_delete=models.SET_NULL, related_name='+',
+        verbose_name='Чернетка кейсу',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField('Оновлено', auto_now=True)
+
+    class Meta:
+        verbose_name = 'Фактичні витрати угоди'
+        verbose_name_plural = 'Фактичні витрати угод'
+        ordering = ['-updated_at', '-pk']
+
+    def __str__(self):
+        return f'{self.lead.public_id}: факт'

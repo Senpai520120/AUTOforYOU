@@ -38,7 +38,7 @@ from rest_framework.views import APIView
 from deals.models import Deal, Review
 from deals.services import confirm_deal, propose_deal
 from favorites.models import Favorite
-from leads.models import Lead, LeadNote, LeadReminder
+from leads.models import DealActual, Lead, LeadNote, LeadReminder
 from leads.services import create_lead
 from local_listings.models import DealerPage, LocalListing, LocalListingImage
 from messaging.models import ContactBlock, Conversation, Message, MessageImage, MessagingPreference
@@ -283,6 +283,19 @@ def st_listings(c):
     return _vals(LocalListing.objects.filter(owner=c.u['a']), 'status', 'price', 'description')
 
 
+def st_all_listings(c):
+    return _vals(LocalListing.objects.all(), 'status', 'owner_id')
+
+
+def _csv_payload(c):
+    header = ('make,model,year,mileage_km,fuel_type,transmission,body_type,drive_type,color,customs_cleared,'
+              'accident,price,currency,region,city,agreed')
+    return {
+        'file': SimpleUploadedFile('cars.csv', f'{header}\nНемає,Такої{"," * 14}\n'.encode(), content_type='text/csv'),
+        'agreed_to_rules': 'true', 'legal_confirmed': 'true',
+    }
+
+
 def st_images(c):
     return _vals(LocalListingImage.objects.filter(listing__owner=c.u['a']), 'listing_id', 'is_primary', 'position', 'image')
 
@@ -293,6 +306,10 @@ def st_leads(c):
 
 def st_lead_tools(c):
     return _vals(LeadNote.objects.all(), 'text'), _vals(LeadReminder.objects.all(), 'status', 'remind_at')
+
+
+def st_deal_actual(c):
+    return _vals(DealActual.objects.all(), 'other_usd')
 
 
 def st_payments(c):
@@ -563,6 +580,17 @@ MATRIX: list[Case] = [
     Case('local-listing-renew', 'post', kwargs=lambda c: {'pk': c.listing}, owner_code=400, other=404,
          state=st_listings, roles={'broker': 404, 'staff': 404, 'moderator': 404},
          note='активное объявление далеко от конца срока: права пройдены (400), срок не меняется (4.3a)'),
+    # ---- CSV import and drafts (9.22): 'b' is not a verified dealer
+    Case('local-import-template', 'get', owner='dealer', other=403),
+    Case('local-import-check', 'post', owner='dealer', other=403, fmt='multipart', payload=_csv_payload),
+    Case('local-import', 'post', owner='dealer', other=403, state=st_all_listings, fmt='multipart',
+         payload=_csv_payload),
+    Case('local-listing-submit', 'post', kwargs=lambda c: {'pk': c.listing}, owner_code=400, other=404,
+         state=st_listings, roles={'broker': 404, 'staff': 404, 'moderator': 404},
+         note='не чернетка: права пройдены (400); отправка черновика - local_listings.tests_csv_import'),
+    # ---- dealer limits (9.19)
+    Case('local-my-dealer-limit', 'get', owner='dealer', other=403),
+    Case('local-drafts-submit', 'post', owner='dealer', other=403, state=st_listings),
     Case('local-my-listings', 'get', other=200, ids=_ids('listing', 'listing_pending')),
     Case('local-my-listing-detail', 'get', kwargs=lambda c: {'pk': c.listing_pending}, other=404,
          roles={'broker': 404, 'staff': 404, 'moderator': 200},
@@ -679,6 +707,7 @@ MATRIX: list[Case] = [
          payload={'contact_phone': '+380671112233', 'agreed_to_share': True}, roles={'unverified': 403}),
     Case('service-feed', 'get', owner='c', ids=_ids('open_free'),
          note='404: not a published master; the profile of `a` is hidden, his deletion is scheduled'),
+    Case('service-feed-unseen', 'get', owner='c'),
     Case('service-feed-settings', 'get', owner='c'),
     Case('service-feed-settings', 'patch', owner='c', state=st_feed, payload={'notify_open_requests': False}),
     Case('service-offer-create', 'post', kwargs=lambda c: {'pk': c.open_free}, owner='c', owner_code=201, state=st_feed,
@@ -721,6 +750,9 @@ MATRIX: list[Case] = [
          state=st_lead_tools, roles={**BROKER_ROLES, 'admin': 404}),
     Case('lead-assignee', 'post', kwargs=LEAD_URL, owner='broker', other=403, state=st_leads,
          payload={'assignee': None}, roles=BROKER_ROLES),
+    # 9.52: the request of the matrix has no responsible broker and is not delivered.
+    Case('lead-actual', 'put', kwargs=LEAD_URL, owner='broker', owner_code=409, other=403, state=st_deal_actual,
+         payload={'other_usd': '1'}, roles={**BROKER_ROLES, 'admin': 400}),
 ]
 MATRIX_NAMES = {c.name for c in MATRIX}
 

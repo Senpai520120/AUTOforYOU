@@ -30,6 +30,7 @@ from notifications.deferred import deliver_or_defer_email
 from notifications.preferences import MY_ADS
 from users.new_account import lock_users
 
+from .dealer_limits import active_listing_limit
 from .models import BlockedSource, ListingPriceHistory, LocalListing, ModerationThresholds, SoldWhereOption
 from .permissions import is_staff_or_admin
 from .stats import record_listing_event
@@ -329,21 +330,39 @@ EXPIRED_TEXT = 'Термін дії закінчився, продовжте о�
 REMODERATED_STATUSES = sources(Trigger.CONTENT_CHANGE)
 
 
+# Ads in these statuses take a place in the limit of the seller.
+PLACE_STATUSES = (LocalListing.Status.ACTIVE, LocalListing.Status.PENDING)
+
+
+def active_listings_count(owner) -> int:
+    return LocalListing.objects.filter(owner=owner, status__in=PLACE_STATUSES).count()
+
+
 def active_limit_error(owner) -> str:
     """Why the owner may not have one more active or pending ad ('' - they may). 0 = no limit.
 
     Staff are exempt (the owner's decision: they enter the first ads); a broker is a market participant and is not.
     """
-    max_active = int(settings.LOCAL_LISTING_MAX_ACTIVE or 0)
-    if max_active <= 0 or (is_staff_or_admin(owner) and not owner.is_broker):
+    if is_staff_or_admin(owner) and not owner.is_broker:
         return ''
-    taken = LocalListing.objects.filter(
-        owner=owner, status__in=[LocalListing.Status.ACTIVE, LocalListing.Status.PENDING],
-    ).count()
-    if taken < max_active:
+    max_active = active_listing_limit(owner)
+    if max_active <= 0:
+        return ''
+    if active_listings_count(owner) < max_active:
         return ''
     return (f'Досягнуто ліміт активних оголошень ({max_active}). '
             f'Закрийте або видаліть існуючі перед подачею нового.')
+
+
+def no_place_error(listing: LocalListing, actor) -> str:
+    """Why the owner's own action may not bring this ad into the limit ('' - it may, or it is in already).
+
+    Moderators, complaints and unblocking are not the owner's action. Call under ``lock_users(owner)``, taken before
+    the lock of the ad: two actions at once must not both take the last free place.
+    """
+    if listing.status in PLACE_STATUSES or getattr(actor, 'pk', None) != listing.owner_id:
+        return ''
+    return active_limit_error(listing.owner)
 
 
 def _expires_soon(listing: LocalListing, now) -> bool:
@@ -361,6 +380,7 @@ def renew_listing_free(listing: LocalListing, actor=None) -> LocalListing:
     to pending: the moderator decides which one is public (4.11, the same as for hidden -> active).
     """
     with transaction.atomic():
+        lock_users(listing.owner_id)  # before the ad, see no_place_error
         fresh = LocalListing.objects.select_for_update().get(pk=listing.pk)
         if fresh.status == LocalListing.Status.BLOCKED:
             raise ListingActionError(BLOCKED_BY_MODERATOR_TEXT, 403)
@@ -414,11 +434,19 @@ def send_back_to_moderation(
 
     ``moderated_at`` пуст ⇔ текущий контент не одобрен; от этого зависит возврат hidden -> active (05-Q7, B11).
     Возвращает True, если статус изменён. Фото в rejected не трогаются: оно и так уйдёт на модерацию правкой.
+    When the owner has no free place, a hidden ad stays hidden without the approval mark (it is moderated when it is
+    shown again); any other one is refused with ``ListingActionError``.
     """
     if listing.status not in REMODERATED_STATUSES:
         return False
+    limit_error = no_place_error(listing, actor)
+    if limit_error and listing.status != LocalListing.Status.HIDDEN:
+        raise ListingActionError(limit_error)
     listing.moderated_at = None
     listing.rejection_reason = ''
+    if limit_error:
+        listing.save(update_fields=['moderated_at', 'rejection_reason', 'updated_at'])
+        return False
     change_status(
         listing, LocalListing.Status.PENDING, trigger, actor=actor, reason=reason,
         update_fields=['moderated_at', 'rejection_reason', 'updated_at'],

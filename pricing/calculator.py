@@ -126,7 +126,7 @@ class LandedCostInputs:
     fuel_type: str   # petrol / diesel / electric / hybrid / phev
     vehicle_year: int
     calculation_year: int
-    battery_capacity_kwh: Decimal = ZERO  # для EV/PHEV — ёмкость батареи в кВт·ч (напр. 75.5)
+    battery_capacity_kwh: Decimal = ZERO  # для EV — ёмкость батареи в кВт·ч (напр. 75.5)
 
 
 # ─── Детализация расчёта ──────────────────────────────────────────────────────
@@ -198,7 +198,7 @@ def calc_age_coeff(vehicle_year: int, calculation_year: int, min_coeff: int = 1,
     Коэффициент возраста = min(max_coeff, max(min_coeff, год_расчёта − год_выпуска − offset_years)).
 
     Параметры - из правила растаможки (CustomsCalcRule, 02-C6); значения по умолчанию воспроизводят
-    прежнюю формулу. Часть брокеров считает (год − год_выпуска − 1) - это offset_years=1.
+    год − год_выпуска. Калькулятор таможни считает (год − год_выпуска − 1): это offset_years=1 из правила.
     """
     return _d(min(max_coeff, max(min_coeff, calculation_year - vehicle_year - offset_years)))
 
@@ -215,10 +215,10 @@ def calculate_landed_cost(inputs: LandedCostInputs, rates: RateSnapshot, pension
       2. Таможенная стоимость = auction_price + us_land + ocean_freight
          (+ eu_to_ua и + auction_fee - по флагам правила CustomsCalcRule, 02-Q7 и 2.19)
       3. Акциз (EUR) = eur_per_100cc × (engine_cc / 100) × age_coeff
-         Для EV/PHEV: фиксированный EUR × ёмкость батареи кВт·ч
+         Для электромобиля: фиксированный EUR × ёмкость батареи кВт·ч; гибриды (и plug-in) - по формуле ДВС
       4. Пошлина (USD) = customs_value_usd × duty_rate
       5. НДС (UAH) = (customs_value_uah + duty_uah + excise_uah) × vat_rate
-      6. Пенсионный сбор = итоговая_стоимость_uah × pension_rate
+      6. Пенсионный сбор = итоговая_стоимость_uah × pension_rate (электромобили освобождены)
       7. Итого USD (total_usd, без акциза, ПДВ и пенсионного сбора) =
          auction_price + auction_fee + us_land + ocean + eu_to_ua + duty_usd
       8. Итого UAH = итого_USD × usd_to_uah + excise_uah + vat_uah + pension_uah
@@ -233,7 +233,7 @@ def calculate_landed_cost(inputs: LandedCostInputs, rates: RateSnapshot, pension
     rule = rule or DEFAULT_RULE
     price = _d(inputs.auction_price_usd)
     engine_cc = inputs.engine_cc
-    is_ev_type = inputs.fuel_type in ('electric', 'phev')
+    is_ev_type = inputs.fuel_type in EV_FUEL_TYPES
 
     # 1. Аукционный сбор — уже рассчитан в RateSnapshot
     auction_fee_total = _d(rates.auction_fee.total)
@@ -248,8 +248,8 @@ def calculate_landed_cost(inputs: LandedCostInputs, rates: RateSnapshot, pension
 
     # 3. Акциз
     # Источник: ставки растаможки Украины, актуальны на янв–июнь 2026; финал подтверждает таможенный брокер
-    # EV/PHEV: фиксированная ставка EUR × ёмкость батареи кВт·ч
-    # ДВС (petrol/diesel/hybrid): base_rate × (engine_cc/100) × age_coeff
+    # EV: фиксированная ставка EUR × ёмкость батареи кВт·ч
+    # ДВС (petrol/diesel/hybrid/phev): base_rate × (engine_cc/100) × age_coeff
     if is_ev_type:
         excise_eur = (_d(rates.ev_excise_eur_per_kwh) * _d(inputs.battery_capacity_kwh)).quantize(TWO_PLACES, ROUND_HALF_UP)
     else:
@@ -258,7 +258,7 @@ def calculate_landed_cost(inputs: LandedCostInputs, rates: RateSnapshot, pension
     eur_to_uah = _d(rates.usd_to_uah) / _d(rates.usd_to_eur)
     excise_uah = (excise_eur * eur_to_uah).quantize(TWO_PLACES, ROUND_HALF_UP)
 
-    # 4. Пошлина: EV/PHEV = 0%; US-origin ДВС = 10% (льгота EUR.1 не применяется для США)
+    # 4. Пошлина: EV = 0%; US-origin ДВС = 10% (льгота EUR.1 не применяется для США)
     duty_usd = (customs_value_usd * _d(rates.duty_rate)).quantize(TWO_PLACES, ROUND_HALF_UP)
     duty_uah = (duty_usd * _d(rates.usd_to_uah)).quantize(TWO_PLACES, ROUND_HALF_UP)
 
@@ -288,7 +288,9 @@ def calculate_landed_cost(inputs: LandedCostInputs, rates: RateSnapshot, pension
         PENSION_BASE_TOTAL: pre_pension_uah,
     }
     pension_rate, pension_bracket_id = _d(rates.pension_fund_rate), None
-    if pension_brackets is not None:
+    if inputs.fuel_type in PENSION_EXEMPT_FUEL_TYPES:
+        pension_rate = ZERO
+    elif pension_brackets is not None:
         bracket = pick_pension_bracket(pension_brackets, bases[rule.pension_bracket_base], rates.rates_on_date)
         if bracket is None:
             raise MissingRate('PensionFundBracket')
@@ -431,7 +433,10 @@ PENSION_BASE_CUSTOMS_VALUE = 'customs_value'          # таможенная с�
 PENSION_BASE_CUSTOMS_WITH_TAXES = 'customs_value_with_taxes'  # таможенная + пошлина + акциз + НДС
 PENSION_BASE_TOTAL = 'total_before_pension'           # всё, кроме самого сбора (прежняя формула)
 
-EV_FUEL_TYPES = ('electric', 'phev')
+EV_FUEL_TYPES = ('electric',)  # excise by battery capacity, not by engine volume
+HYBRID_FUEL_TYPES = ('hybrid', 'phev')  # taxed as the engine they have: petrol (default) or diesel
+# Cars with only an electric motor pay no pension fund fee on first registration.
+PENSION_EXEMPT_FUEL_TYPES = ('electric',)
 
 
 class MissingRate(Exception):
@@ -448,7 +453,7 @@ class DefaultRule:
     customs_value_includes_auction_fees: bool = False
     age_coeff_min: int = 1
     age_coeff_max: int = 15
-    age_offset_years: int = 0
+    age_offset_years: int = 1
     confirmed_by_broker: bool = False
     confirmed_at: object = None
     valid_from: object = None
@@ -633,6 +638,9 @@ def select_rates(catalog: RateCatalog, params: dict, on_date) -> SelectedRates:
     sel.eu_to_ua = pick_active(catalog.eu_to_ua, on_date, lambda r: r.eu_port == eu_port)
     sel.usd_to_uah = pick_exchange_rate(catalog.exchange_rates, 'USD', 'UAH', on_date)
     sel.usd_to_eur = pick_exchange_rate(catalog.exchange_rates, 'USD', 'EUR', on_date)
+    # A diesel hybrid pays the diesel excise: the «hybrid»/«phev» rows hold the petrol base.
+    if fuel_type in HYBRID_FUEL_TYPES and params.get('hybrid_engine') == 'diesel':
+        fuel_type = 'diesel'
     # Акциз: из подходящих по объёму - с самым большим engine_cc_min, затем самый свежий.
     excise = [r for r in catalog.excise_rates
               if is_active(r, on_date) and r.fuel_type == fuel_type and r.engine_cc_min <= engine_cc
@@ -660,6 +668,9 @@ def select_rates(catalog: RateCatalog, params: dict, on_date) -> SelectedRates:
         sel.missing.append('ExchangeRate USD→EUR')
     if not sel.excise:
         sel.missing.append(f'CustomsExciseRate для {fuel_type}')
+    elif fuel_type == 'phev' and not sel.excise.eur_per_100cc:
+        # A row entered for the old battery formula has no engine rate: better no figure than a zero excise.
+        sel.missing.append('CustomsExciseRate: немає ставки акцизу EUR/100 см³ для phev')
     elif fuel_type in EV_FUEL_TYPES and sel.excise.ev_excise_eur_per_kwh is None:
         sel.missing.append(f'CustomsExciseRate: немає ставки акцизу EV (EUR/кВт·год) для {fuel_type}')
     if not sel.rule:

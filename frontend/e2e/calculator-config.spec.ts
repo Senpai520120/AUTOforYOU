@@ -241,7 +241,6 @@ test.describe('Калькулятор: зручність (10.17)', () => {
     await expect(price).toHaveAttribute('placeholder', /Наприклад/);
     const cc = calculatorPage.engineCc;
     await expect(cc).toHaveValue('');
-    await expect(cc).toHaveAttribute('placeholder', /Наприклад/);
     const year = calculatorPage.year;
     await expect(year).toHaveValue('');
     await expect(year).toHaveAttribute('placeholder', /Наприклад/);
@@ -251,7 +250,7 @@ test.describe('Калькулятор: зручність (10.17)', () => {
     await calculatorPage.goto();
     await expectNoRequest(page, isCalc, () => calculatorPage.submitButton.click());
     await expect(calculatorPage.fieldError('auction_price_usd')).toHaveText('Вкажіть ціну аукціону ($).');
-    await expect(calculatorPage.fieldError('engine_cc')).toHaveText("Вкажіть об'єм двигуна (см³).");
+    await expect(calculatorPage.fieldError('engine_cc')).toHaveText("Оберіть об'єм двигуна.");
     await expect(calculatorPage.fieldError('vehicle_year')).toHaveText('Вкажіть рік випуску.');
     await expect(calculatorPage.price).toBeFocused();
   });

@@ -15,11 +15,13 @@ interface Props {
   calculationToken?: string;
   /** The link that already exists, from the cabinet. */
   initialShareToken?: string | null;
+  /** The address of the link once made, null once revoked: the printed sheet shows it. */
+  onLinkChange?: (url: string | null) => void;
   /** Other actions shown in the same row. */
   children?: ReactNode;
 }
 
-export default function ShareLink({ calculationId, calculationToken, initialShareToken = null, children }: Props) {
+export default function ShareLink({ calculationId, calculationToken, initialShareToken = null, onLinkChange, children }: Props) {
   const [shared, setShared] = useState(!!initialShareToken);
   // Only a guest's link has a term: the guest can revoke it only while this result is on screen.
   const [guestExpiresOn, setGuestExpiresOn] = useState<string | null>(null);
@@ -50,6 +52,7 @@ export default function ShareLink({ calculationId, calculationToken, initialShar
     setGuestExpiresOn(expiresOn);
     // The token goes after `#`: browsers never send that part to a server, so it stays out of logs and Referer.
     const url = `${window.location.origin}/shared-calculation#${token}`;
+    onLinkChange?.(url);
     try {
       await navigator.clipboard.writeText(url);
       setMessage('Посилання скопійовано.');
@@ -60,6 +63,7 @@ export default function ShareLink({ calculationId, calculationToken, initialShar
 
   const revoke = () => run(async () => {
     await pricingApi.revokeShare(calculationId, calculationToken);
+    onLinkChange?.(null);
     setShared(false);
     setGuestExpiresOn(null);
     setMessage('Посилання відкликано: воно більше не відкривається.');

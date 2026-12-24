@@ -42,7 +42,7 @@ export async function generateMetadata({
  */
 const LOCAL_FILTERS = [
   'make_id', 'model_id', 'make', 'model', 'year_min', 'year_max', 'price_min', 'price_max', 'price_currency',
-  'fuel_type', 'transmission', 'body_type', 'region', 'city',
+  'fuel_type', 'transmission', 'body_type', 'region', 'city', 'radius_km',
   'mileage_max', 'drive_type', 'color', 'customs_cleared', 'accident', 'imported_from_usa', 'import_origin', 'doors', 'search', 'ordering', 'page',
   'engine_cc_min', 'engine_cc_max', 'with_photos', 'seller_type',
   'was_taxi', 'exchange', 'engine_power_min', 'engine_power_max',

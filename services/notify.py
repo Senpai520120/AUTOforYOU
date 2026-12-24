@@ -8,7 +8,7 @@ from django.db.models import Count, Q
 from django.utils import timezone
 
 from notifications.models import Notification
-from notifications.services import notify
+from notifications.services import notify, notify_site_many
 
 from .models import OpenRequest, RequestStatus
 
@@ -133,13 +133,18 @@ def offer_received(open_request):
     notify(open_request.author_id, 'open_request_offer', {'service': open_request.category.name}, CLIENT_LINK)
 
 
+def new_offers_received(open_request, count: int):
+    # A fixed text: the template of the first offer has no place for the number.
+    text = ('Нові відгуки на вашу заявку', f'Послуга: {open_request.category.name}. Нових відгуків: {count}.')
+    notify(open_request.author_id, 'open_request_offer', {}, CLIENT_LINK, override=text)
+
+
 def offer_chosen(service_request):
     notify(service_request.master.user_id, 'open_request_chosen', _context(service_request), MASTER_LINK)
 
 
-def offer_turned_down(open_request, master_user_id):
-    notify(master_user_id, 'open_request_ended', {'service': open_request.category.name}, FEED_LINK,
-           telegram=False)
+def offers_turned_down(open_request, master_user_ids):
+    notify_site_many(master_user_ids, 'open_request_ended', {'service': open_request.category.name}, FEED_LINK)
 
 
 def open_request_closing(open_request):

@@ -15,10 +15,16 @@ import {
   ACCOUNT_MENU_LABELS, DEALER_APPLY_LABEL, DEALER_PAGE_LABEL, DECLARED_TYPE_LABELS, NAV_MENU_LABELS, TRUSTED_SHOPS_LABEL,
   VERIFIED_DEALER_LABEL,
 } from '@/lib/labels';
-import { cabinetGroupOrder, isForAccountTypes, type CabinetGroupId } from '@/lib/cabinet';
+import { accountTypesWithProfile, cabinetGroupOrder, isForAccountTypes, type CabinetGroupId } from '@/lib/cabinet';
+import CountBadge from '@/components/ui/CountBadge';
+import { newRequestsCount } from '@/lib/plural';
+import { useFeedUnseen } from '@/lib/useFeedUnseen';
 import type { AccountType } from '@/lib/types';
 
-type MenuItem = { href: string; icon: LucideIcon; title: string; desc: string; forTypes?: AccountType[] };
+type MenuItem = {
+  href: string; icon: LucideIcon; title: string; desc: string; forTypes?: AccountType[];
+  badge?: { count: number; text: string };
+};
 type Section = { id: CabinetGroupId; title: string; items: MenuItem[] };
 
 // Only real roles get a badge: a buyer and a self-declared type are not a status.
@@ -90,7 +96,10 @@ function CabinetGroups({ groups }: { groups: Section[] }) {
                   className="bg-card border border-border rounded-xl p-4 flex items-center gap-3 hover:border-link/40 transition-colors group">
                   <Icon className="size-5 shrink-0 text-link" strokeWidth={ICON_STROKE} aria-hidden="true" />
                   <div className="min-w-0">
-                    <p className="font-medium text-foreground group-hover:text-link transition-colors">{item.title}</p>
+                    <p className="font-medium text-foreground group-hover:text-link transition-colors">
+                      {item.title}
+                      {!!item.badge?.count && <CountBadge {...item.badge} className="ml-2" />}
+                    </p>
                     <p className="text-sm text-muted-foreground">{item.desc}</p>
                   </div>
                 </Link>
@@ -105,6 +114,9 @@ function CabinetGroups({ groups }: { groups: Section[] }) {
 
 export default function MeDashboard({ sections }: { sections: SiteSections }) {
   const { user, loading, logout } = useRequireAuth();
+  const accountTypes = user ? accountTypesWithProfile(user) : [];
+  const isMaster = accountTypes.includes('master');
+  const unseen = useFeedUnseen(isMaster && sections.flags.serviceFeed);
 
   if (loading || !user) return <LoadingState />;
 
@@ -141,10 +153,15 @@ export default function MeDashboard({ sections }: { sections: SiteSections }) {
     {
       id: 'services',
       title: 'Мої послуги',
-      items: [
-        { href: '/me/master-requests', icon: Inbox, title: ACCOUNT_MENU_LABELS.masterRequests, desc: 'Прийняти, відхилити, закрити', forTypes: ['master'] },
-        { href: '/me/master-requests/feed', icon: Megaphone, title: ACCOUNT_MENU_LABELS.requestFeed, desc: 'Заявки клієнтів у вашому місті', forTypes: ['master'] },
-        { href: '/me/master', icon: Hammer, title: 'Профіль майстра', desc: 'Ваші послуги, ціни та роботи в каталозі', forTypes: ['master'] },
+      items: isMaster ? [
+        { href: '/me/master-requests', icon: Inbox, title: ACCOUNT_MENU_LABELS.masterRequests, desc: 'Прийняти, відхилити, закрити' },
+        {
+          href: '/me/master-requests/feed', icon: Megaphone, title: ACCOUNT_MENU_LABELS.requestFeed, desc: 'Заявки клієнтів у вашому місті',
+          badge: { count: unseen, text: newRequestsCount(unseen) },
+        },
+        { href: '/me/master', icon: Hammer, title: 'Профіль майстра', desc: 'Ваші послуги, ціни та роботи в каталозі' },
+      ] : [
+        { href: '/me/master', icon: Hammer, title: 'Стати майстром', desc: 'Додайте свої послуги в каталог і отримуйте заявки' },
       ],
     },
     {
@@ -170,7 +187,6 @@ export default function MeDashboard({ sections }: { sections: SiteSections }) {
       ],
     },
   ];
-  const accountTypes = user.account_types ?? [];
   const ordered = cabinetGroupOrder(accountTypes)
     .map(id => groups.find(g => g.id === id)!)
     .map(g => ({ ...g, items: visibleLinks(g.items, { ...sections, user }) }));
@@ -180,7 +196,7 @@ export default function MeDashboard({ sections }: { sections: SiteSections }) {
   const mainGroups = pick(true);
   const otherGroups = pick(false);
 
-  const declared = accountTypes.flatMap(type => (type === 'private' ? [] : [DECLARED_TYPE_LABELS[type]]));
+  const declared = (user.account_types ?? []).flatMap(type => (type === 'private' ? [] : [DECLARED_TYPE_LABELS[type]]));
   const postingClosedForSeller = !sections.flags.social
     && (accountTypes.includes('dealer') || accountTypes.includes('importer'));
   const roleLabel = ROLE_LABELS[user.role];

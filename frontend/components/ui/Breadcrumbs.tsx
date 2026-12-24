@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import BackLink from '@/components/ui/BackLink';
 import type { Crumb } from '@/lib/jsonld';
 
 /**
@@ -9,7 +10,10 @@ import type { Crumb } from '@/lib/jsonld';
 export default function Breadcrumbs({ crumbs }: { crumbs: Crumb[] }) {
   const items = crumbs.filter((c) => c.name);
   if (items.length === 0) return null;
+  const parent = items.at(-2);
   return (
+    <div className="flex flex-wrap items-center gap-x-4">
+    {parent && <BackLink href={parent.path} />}
     <nav aria-label="Хлібні крихти" data-testid="breadcrumbs" className="text-sm text-muted-foreground">
       <ol className="flex flex-wrap items-center gap-x-2 gap-y-1">
         {items.map((c, i) => {
@@ -29,5 +33,6 @@ export default function Breadcrumbs({ crumbs }: { crumbs: Crumb[] }) {
         })}
       </ol>
     </nav>
+    </div>
   );
 }

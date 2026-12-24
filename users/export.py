@@ -37,6 +37,7 @@ def _profile(user):
         'phone': user.phone,
         'role': user.role,
         'is_verified_dealer': user.is_verified_dealer,
+        'is_partner_dealer': user.is_partner_dealer,
         'account_types': user.account_types,
         'import_regions': user.import_regions,
         'is_email_verified': user.is_email_verified,
@@ -226,6 +227,7 @@ def build_user_export(user) -> dict:
     from favorites.models import Favorite, PriceDropNotice
     from feedback.models import ContactMessage
     from leads.models import Lead, LeadReminder
+    from local_listings.models import DealerSubscription
     from notifications.models import DeferredMessage, DeliveryLog, EmailUnsubscribe, Notification
     from notifications.preferences import get_settings
     from payments.models import Payment
@@ -267,6 +269,10 @@ def build_user_export(user) -> dict:
             'company_name', 'full_name', 'contact_phone', 'documents', 'status', 'review_notes',
             'agreed_to_processing_at', 'created_at', 'reviewed_at',
         ),
+        'dealer_packages': _rows(
+            DealerSubscription.objects.filter(user=user).order_by('pk'),
+            'plan_name', 'price_uah', 'max_active_listings', 'starts_at', 'ends_at', 'created_at',
+        ),
         'calculations': _rows(
             Calculation.objects.filter(user=user).order_by('pk'),
             'id', 'inputs_snapshot', 'breakdown', 'total_usd', 'total_uah', 'is_estimate', 'created_at',
@@ -301,7 +307,7 @@ def build_user_export(user) -> dict:
         ),
         'saved_searches': _rows(
             SavedSearch.objects.filter(user=user).order_by('pk'),
-            'name', 'kind', 'filters', 'notify', 'frequency', 'last_notified_at', 'created_at',
+            'name', 'kind', 'filters', 'notify', 'email', 'frequency', 'last_notified_at', 'created_at',
         ),
         'lot_alerts': _rows(
             LotAlert.objects.filter(user=user).order_by('pk'),

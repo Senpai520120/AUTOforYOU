@@ -3,7 +3,7 @@ import type { PaginatedResponse } from '@/lib/types';
 import type {
   BookingSlot, MasterSlot, MyBooking, ClientOffer, ClientOutcome, ClientServiceRequest, FeedItem, FeedSettings, IncomingServiceRequest, MyOffer,
   MyOpenRequest, MyProfile, MyProfilePatch, NewOffer, NewOpenRequest, NewReview, NewServiceRequest, ProPhoto,
-  NewWorkCard, ProReview, RequestPhoto, SavedMaster, SaveState, SaveStatus, ServiceCategory, ServiceRequestStatus, WorkCard,
+  NewWorkCard, ProReview, RequestPhoto, SavedMaster, SaveState, SaveStatus, ServiceCategory, ServiceRequestStatus, WorkCard, OfferSort,
 } from '@/lib/services';
 
 const BASE = '/api/v1/services';
@@ -74,7 +74,8 @@ export const servicesApi = {
     return apiUpload<RequestPhoto>(`${BASE}/open-requests/${request}/photos/`, form);
   },
   deleteRequestPhoto: (id: number) => apiDelete(`${BASE}/open-requests/photos/${id}/`),
-  openRequestOffers: (id: number) => apiGet<ClientOffer[]>(`${BASE}/open-requests/${id}/offers/`),
+  openRequestOffers: (id: number, sort: OfferSort, page = 1) =>
+    apiGet<PaginatedResponse<ClientOffer>>(`${BASE}/open-requests/${id}/offers/?sort=${sort}&page=${page}`),
   chooseOffer: (id: number, offer: number, contact_phone: string) =>
     apiPost<{ service_request: number }>(`${BASE}/open-requests/${id}/offers/${offer}/choose/`,
       { contact_phone, agreed_to_share: true }),
@@ -82,6 +83,7 @@ export const servicesApi = {
   feed: (city: number | null, page = 1) =>
     apiGet<PaginatedResponse<FeedItem>>(`${BASE}/feed/?page=${page}${city ? `&city=${city}` : ''}`),
   feedSettings: () => apiGet<FeedSettings>(`${BASE}/feed/settings/`),
+  feedUnseen: () => apiGet<{ count: number }>(`${BASE}/feed/unseen/`),
   setFeedNotify: (notify_open_requests: boolean) =>
     apiPatch<FeedSettings>(`${BASE}/feed/settings/`, { notify_open_requests }),
   reportOpenRequest: (request: number, reason: string) =>

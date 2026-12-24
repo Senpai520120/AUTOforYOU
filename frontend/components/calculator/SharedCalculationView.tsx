@@ -6,6 +6,8 @@ import { pricingApi } from '@/api/pricing';
 import { ApiError } from '@/api/client';
 import type { SharedCalculation } from '@/lib/types';
 import BreakdownTable from '@/components/calculator/BreakdownTable';
+import PrintButton from '@/components/calculator/PrintButton';
+import PrintNote, { VehicleSummary } from '@/components/calculator/PrintNote';
 import RepairEstimate from '@/components/calculator/RepairEstimate';
 import DemoBanner from '@/components/ui/DemoBanner';
 import EmptyState from '@/components/ui/EmptyState';
@@ -52,7 +54,8 @@ export default function SharedCalculationView() {
   const b = data.breakdown;
   return (
     <div className="max-w-3xl mx-auto">
-      <div className="bg-card text-card-foreground border border-border rounded-xl shadow-sm p-6 md:p-8" data-testid="shared-calculation">
+      <div className="bg-card text-card-foreground border border-border rounded-xl shadow-sm p-6 md:p-8 print:border-0 print:p-0 print:shadow-none"
+        data-testid="shared-calculation" data-print-area>
         <DemoBanner show={data.is_demo} title={data.demo_banner.title} text={data.demo_banner.text} />
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <h1 className="font-medium text-xl text-card-foreground">Розрахунок вартості «під ключ»</h1>
@@ -69,13 +72,8 @@ export default function SharedCalculationView() {
           {data.exchange_rate_date && <> Курс НБУ на {formatDate(data.exchange_rate_date)}.</>}
           {data.rates_updated_on && <> Ставки оновлено: {formatDate(data.rates_updated_on)}.</>}
         </p>
-        <p className="mb-4 text-sm text-foreground">
-          Авто {data.vehicle.vehicle_year} р.,{' '}
-          {data.vehicle.battery_capacity_kwh
-            ? <>батарея {data.vehicle.battery_capacity_kwh} кВт·год</>
-            : <>двигун {data.vehicle.engine_cc} см³</>}
-        </p>
-        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2 rounded-lg bg-muted p-4">
+        <VehicleSummary vehicle={data.vehicle} />
+        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2 rounded-lg bg-muted p-4 print:p-0">
           <span className="text-sm font-medium text-foreground">Разом «під ключ», орієнтовно</span>
           <span className="text-right">
             <span className="block text-3xl font-medium tabular-nums text-foreground">{formatUsd(b.total_usd_full ?? b.total_usd)}</span>
@@ -88,9 +86,14 @@ export default function SharedCalculationView() {
         <p className="text-xs text-muted-foreground mt-2">
           {data.estimate_note} Це збережений розрахунок: ставки й курс могли змінитися.
         </p>
-        <Link href="/calculator" className="mt-4 inline-flex min-h-11 items-center text-sm font-medium text-link underline underline-offset-4">
-          Порахувати за чинними ставками
-        </Link>
+        {/* This page is its own share link: the token is in the address. */}
+        <PrintNote calculatedOn={data.created_at} usdToUah={data.usd_to_uah} shareUrl={window.location.href} />
+        <div className="mt-4 flex flex-wrap items-center gap-4 print:hidden">
+          <PrintButton />
+          <Link href="/calculator" className="inline-flex min-h-11 items-center text-sm font-medium text-link underline underline-offset-4">
+            Порахувати за чинними ставками
+          </Link>
+        </div>
       </div>
     </div>
   );

@@ -25,6 +25,7 @@ from users.consents import record_consents
 from users.models import ConsentDocument, ConsentMethod
 
 from .models import (
+    DealActual,
     Lead,
     LeadCommission,
     LeadCounter,
@@ -605,6 +606,8 @@ def erase_leads(queryset) -> int:
         # Notes are free text about the client; the append-only manager is bypassed for this one case.
         models.QuerySet(model=LeadNote).filter(lead__in=ids).delete()
         LeadReminder.objects.filter(lead__in=ids).delete()
+        # Money of one person's deal, linkable to them by the request number.
+        DealActual.objects.filter(lead__in=ids).delete()
         # The journal keeps who, when and which status; the text next to it is about the client.
         # An entry with the same status twice is written by set_partner_status: no free text, needed to compare.
         LeadStatusChange.objects.filter(lead__in=ids).exclude(from_status=F('to_status')).update(note='')

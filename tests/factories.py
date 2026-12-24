@@ -224,3 +224,21 @@ def catalog_ids(make='Toyota', model='Camry'):
     """`make_id` / `model_id` for a listing POST or PATCH."""
     make_ref, model_ref = make_catalog(make, model)
     return {'make_id': make_ref.pk, 'model_id': model_ref.pk}
+
+
+def make_subscription(user, max_active_listings=200, days_left=30, **kw):
+    """A granted dealer package (9.19) that ends in ``days_left`` days; negative - already ended."""
+    from datetime import timedelta
+    from decimal import Decimal
+
+    from django.utils import timezone
+
+    from local_listings.models import DealerPlan, DealerSubscription
+
+    plan = DealerPlan.objects.first() or DealerPlan.objects.create(
+        name='Пакет дилера', price_uah=Decimal('1000.00'), max_active_listings=200)
+    ends_at = timezone.now() + timedelta(days=days_left)
+    kw.setdefault('starts_at', ends_at - timedelta(days=30))
+    return DealerSubscription.objects.create(
+        user=user, plan=plan, plan_name=plan.name, price_uah=plan.price_uah, duration_days=30,
+        max_active_listings=max_active_listings, ends_at=ends_at, **kw)

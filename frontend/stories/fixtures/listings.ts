@@ -35,6 +35,7 @@ export const fakeListing: LocalListing = {
   promoted_until: null,
   bumped_at: null,
   seller_has_badge: false,
+  seller_is_partner: false,
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',
 };

@@ -6,6 +6,7 @@ import { ApiError } from '@/api/client';
 import { apiErrorText, useAuthConfig, useCaptchaState } from '@/lib/captcha';
 import type { CalcResult } from '@/lib/types';
 import Captcha from '@/components/ui/Captcha';
+import PrintButton from '@/components/calculator/PrintButton';
 import ShareLink from '@/components/calculator/ShareLink';
 import { Button } from '@/components/shadcn/button';
 import { Input } from '@/components/shadcn/input';
@@ -62,7 +63,10 @@ function SendForm({ result }: { result: CalcResult }) {
   );
 }
 
-export default function ShareCalculation({ result }: { result: CalcResult }) {
+export default function ShareCalculation({ result, onLinkChange }: {
+  result: CalcResult;
+  onLinkChange: (url: string | null) => void;
+}) {
   const [emailAvailable, setEmailAvailable] = useState(false);
   const [open, setOpen] = useState(false);
 
@@ -75,8 +79,10 @@ export default function ShareCalculation({ result }: { result: CalcResult }) {
   }, []);
 
   return (
-    <div className="mt-4" data-testid="share-calculation">
-      <ShareLink calculationId={result.calculation_id} calculationToken={result.calculation_token}>
+    <div className="mt-4 print:hidden" data-testid="share-calculation">
+      <ShareLink calculationId={result.calculation_id} calculationToken={result.calculation_token}
+        onLinkChange={onLinkChange}>
+        <PrintButton />
         {emailAvailable && (
           <Button type="button" variant="outline" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
             <Mail strokeWidth={ICON_STROKE} aria-hidden="true" />

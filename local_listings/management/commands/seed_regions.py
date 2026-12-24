@@ -4,6 +4,7 @@
 """
 from django.core.management.base import BaseCommand
 
+from local_listings.geo import fill_coordinates
 from local_listings.models import City, Region
 from local_listings.places import normalize_place_name, slugify_uk
 
@@ -170,6 +171,7 @@ class Command(BaseCommand):
                 )
                 cities_created += 1
 
+        fill_coordinates(City)
         self.stdout.write(
             self.style.SUCCESS(
                 f'Готово: {regions_created} нових областей, {cities_created} нових міст. '

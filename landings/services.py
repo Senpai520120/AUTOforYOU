@@ -71,7 +71,7 @@ def cached_calculation(page: ModelLandingPage) -> dict | None:
 def cached_price_table(page: ModelLandingPage) -> dict | None:
     """Table «engine x year» for the page's inputs; None for electric cars or without any figure."""
     today = timezone.localdate()
-    key = f'landings:table:{_cache_version()}:{page.pk}:{page.updated_at.timestamp()}:{today}'
+    key = f'landings:table:v2:{_cache_version()}:{page.pk}:{page.updated_at.timestamp()}:{today}'
     try:
         hit = cache.get(key)
     except Exception:

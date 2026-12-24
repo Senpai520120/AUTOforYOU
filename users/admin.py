@@ -13,6 +13,8 @@ from django.template.response import TemplateResponse
 from django.utils import timezone
 from django.utils.html import format_html, format_html_join
 
+from local_listings.dealer_limits import DealerGrantError, end_plans, grant_plan, set_partner
+from local_listings.models import DealerPlan
 from telegram_bot.models import unlink_telegram
 
 from .email_change import drop_email_changes
@@ -233,17 +235,17 @@ class DeletedFilter(admin.SimpleListFilter):
 class CustomUserAdmin(UserAdmin):
     model = CustomUser
     form = AccountChangeForm
-    list_display = ('email', 'role', 'is_verified_dealer', 'is_banned', 'is_email_verified', 'is_staff', 'created_at')
-    list_filter = ('role', 'is_verified_dealer', 'is_banned', 'is_email_verified', 'is_staff', DeletedFilter)
+    list_display = ('email', 'role', 'is_verified_dealer', 'is_partner_dealer', 'is_banned', 'is_email_verified', 'is_staff', 'created_at')
+    list_filter = ('role', 'is_verified_dealer', 'is_partner_dealer', 'is_banned', 'is_email_verified', 'is_staff', DeletedFilter)
     search_fields = ('email', 'phone')
     ordering = ('-created_at',)
     actions = [
         ban_users, change_ban_term, keep_disabled, unban_users, 'assign_broker', 'revoke_broker', 'assign_moderator', 'revoke_moderator',
-        'anonymize', 'reset_phone_verification',
+        'anonymize', 'reset_phone_verification', 'assign_partner', 'revoke_partner', 'end_dealer_plans',
     ]
     # role и is_verified_dealer меняются только actions/сервисом, не формой.
     # is_banned - только через actions/block_user (UserBlock, журнал, отзыв сессий, скрытие объявлений).
-    readonly_fields = ('role', 'is_verified_dealer', 'is_banned', 'block_history', 'deletion_scheduled_at', 'deleted_at',
+    readonly_fields = ('role', 'is_verified_dealer', 'is_partner_dealer', 'is_banned', 'block_history', 'deletion_scheduled_at', 'deleted_at',
                        'verified_phone', 'phone_verified_at', 'account_types', 'import_regions')
 
     PRIVILEGE_FIELDS = ('is_superuser', 'is_staff', 'groups', 'user_permissions')
@@ -383,11 +385,73 @@ class CustomUserAdmin(UserAdmin):
         n = queryset.exclude(phone_verified_at=None).update(verified_phone=None, phone_verified_at=None)
         self.message_user(request, f'Підтвердження телефону скинуто: {n}.', messages.SUCCESS)
 
+    def _refuse_non_admin(self, request) -> bool:
+        if request.user.is_admin_role:
+            return False
+        self.message_user(request, 'Це може лише адміністратор.', messages.ERROR)
+        return True
+
+    def _dealer_action(self, request, queryset, func, done_text):
+        """9.19: the partner mark and packages are given by the admin role only."""
+        if self._refuse_non_admin(request):
+            return
+        done, refused = 0, []
+        for user in queryset:
+            try:
+                done += bool(func(user))
+            except DealerGrantError as error:
+                refused.append(f'№{user.pk}: {error}')
+        self.message_user(request, f'{done_text}: {done}.', messages.SUCCESS)
+        if refused:
+            self.message_user(request, ' '.join(refused), messages.ERROR)
+
+    @admin.action(permissions=['change'], description='Позначити партнером AUTOforYOU')
+    def assign_partner(self, request, queryset):
+        self._dealer_action(request, queryset, lambda u: set_partner(u, True, request.user, request), 'Позначено партнерів')
+
+    @admin.action(permissions=['change'], description='Зняти позначку партнера')
+    def revoke_partner(self, request, queryset):
+        self._dealer_action(request, queryset, lambda u: set_partner(u, False, request.user, request), 'Знято позначок')
+
+    @admin.action(permissions=['change'], description='Завершити пакет дилера (з причиною)')
+    def end_dealer_plans(self, request, queryset):
+        if self._refuse_non_admin(request):
+            return None
+        reason, response = ask_reason(
+            self, request, queryset, title='Завершення пакета дилера',
+            prompt='Чинний і майбутні періоди закінчаться зараз, опубліковані оголошення залишаться. Вкажіть причину',
+            required_error='Причину завершення пакета вказати обов\'язково.',
+        )
+        if response is None:
+            self._dealer_action(
+                request, queryset, lambda u: end_plans(u, request.user, reason, request), 'Завершено пакетів')
+        return response
+
+    def get_actions(self, request):
+        actions = super().get_actions(request)
+        if not (request.user.is_admin_role and self.has_change_permission(request)):
+            return actions
+        for plan in DealerPlan.objects.on_sale():  # one action per package on sale
+            name = f'grant_dealer_plan_{plan.pk}'
+
+            def grant(modeladmin, request, queryset, plan=plan):
+                granted = []
+                modeladmin._dealer_action(
+                    request, queryset,
+                    lambda u: granted.append(grant_plan(u, plan, request.user, request)) or True, 'Видано пакетів')
+                if granted:  # a repeated grant prolongs the package: the admin sees what came out of it
+                    dates = '; '.join(
+                        f'№{row.user_id} - до {timezone.localtime(row.ends_at):%d.%m.%Y}' for row in granted)
+                    modeladmin.message_user(request, f'Пакет діє: {dates}.', messages.INFO)
+
+            actions[name] = (grant, name, f'Видати або продовжити: {plan}'.replace('%', '%%'))
+        return actions
+
     fieldsets = (
         (None, {'fields': ('email', 'password')}),
         ('Личные данные', {'fields': ('first_name', 'last_name', 'phone', 'verified_phone', 'phone_verified_at',
                                     'account_types', 'import_regions')}),
-        ('Роль и статус', {'fields': ('role', 'is_verified_dealer', 'is_banned', 'block_history', 'is_email_verified')}),
+        ('Роль и статус', {'fields': ('role', 'is_verified_dealer', 'is_partner_dealer', 'is_banned', 'block_history', 'is_email_verified')}),
         ('Права', {'fields': ('is_active', 'is_staff', 'is_superuser', 'groups', 'user_permissions')}),
         ('Даты', {'fields': ('last_login', 'deletion_scheduled_at', 'deleted_at')}),
     )

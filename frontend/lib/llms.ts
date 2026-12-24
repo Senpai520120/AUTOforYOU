@@ -31,7 +31,7 @@ export function buildLlmsTxt(i: LlmsInput): string {
       link('Калькулятор вартості', '/calculator'),
       `- Розрахунок за посиланням (JSON, is_estimate): ${api}/api/v1/pricing/calculate/`
         + '?auction_price_usd=8000&fuel_type=petrol&engine_cc=2000&vehicle_year=2020 '
-        + '(підставте свої значення; для electric і phev - battery_capacity_kwh)',
+        + '(підставте свої значення; для electric - battery_capacity_kwh, для дизельного hybrid і phev - hybrid_engine=diesel)',
       ...(i.apiDocsPublic ? [`- Опис API (OpenAPI): ${api}/api/schema/`] : []),
     ]),
     ...section('Пригон авто з США', i.landings.length ? [

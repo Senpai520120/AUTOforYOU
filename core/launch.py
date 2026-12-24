@@ -412,6 +412,12 @@ def check_tariffs() -> list:
                 unconfirmed.append(f'{title} (не звірено з брокером)')
         elif rows.filter(is_verified=False).exists():
             unconfirmed.append(title)
+    brackets = _active(PensionFundBracket.objects.all(), today)
+    # The thresholds follow the living wage of 1 January, so each year needs its own rows.
+    if brackets.exists() and not brackets.filter(valid_from__year__gte=today.year).exists():
+        findings.append(Finding(
+            WARNING, f'Тарифи: пороги пенсійного збору не заведені на {today.year} рік (165 і 290 прожиткових '
+                     'мінімумів на 1 січня, адмінка «Тарифи»)'))
     if not ExchangeRate.objects.exists():
         findings.append(Finding(ERROR, 'Курси валют: немає жодного курсу (ExchangeRate)'))
     else:

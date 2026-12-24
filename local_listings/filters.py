@@ -17,6 +17,7 @@ Parameters (validated by `LocalListingQuerySerializer`) and what covers them in 
 | transmission, body_type      | transmission, body_type | none (low cardinality)                             |
 | region                       | region_id               | ll_region_idx (+ automatic FK index)               |
 | city                         | city_id                 | automatic FK index                                 |
+| radius_km (with city)        | city_id IN (geo.py)     | automatic FK index; `region` is not applied then   |
 | mileage_max, mileage sorting | mileage_km              | ll_mileage_idx, ll_status_mileage_idx              |
 | customs_cleared              | customs_cleared         | ll_status_customs_idx                              |
 | drive_type, color, accident  | same names              | none (low cardinality)                             |
@@ -49,6 +50,7 @@ from rest_framework.filters import BaseFilterBackend
 
 from vehicles.catalog import resolve_make, resolve_model
 
+from .geo import city_points, nearby_cities
 from .models import ImportOrigin, LocalListing, LocalListingImage
 from .search import apply_search
 from .serializers import validate_catalog_params
@@ -162,6 +164,18 @@ def _filter_photos_and_seller(queryset, p):
     return queryset
 
 
+def _filter_place(queryset, p):
+    radius = p.get("radius_km")
+    # the circle crosses the borders of regions, and the form keeps the region of the chosen city
+    if "region" in p and not radius:
+        queryset = queryset.filter(region_id=p["region"])
+    if radius:
+        queryset = queryset.filter(city_id__in=list(nearby_cities(p["city"], radius)))
+    elif "city" in p:
+        queryset = queryset.filter(city_id=p["city"])
+    return queryset
+
+
 def apply_local_listing_filters(queryset, params, *, similar=False):
     """Filter a LocalListing queryset by catalog parameters (dict, QueryDict or a saved search's filters).
 
@@ -195,10 +209,7 @@ def apply_local_listing_filters(queryset, params, *, similar=False):
         if p.get(name):
             # «not stated» (NULL) matches neither answer
             queryset = queryset.filter(**{name: p[name] == "true"})
-    if "region" in p:
-        queryset = queryset.filter(region_id=p["region"])
-    if "city" in p:
-        queryset = queryset.filter(city_id=p["city"])
+    queryset = _filter_place(queryset, p)
     if "mileage_max" in p:
         queryset = queryset.filter(mileage_km__lte=p["mileage_max"])
     if p.get("search"):
@@ -255,6 +266,11 @@ class LocalListingFilter(BaseFilterBackend):
                 found = similar
                 request.search_similar = True
         queryset = found
+        origin = city_points().get(params["city"]) if "radius_km" in params else None
+        if origin:
+            # for the «≈ 40 км» of the cards: computed once for the whole page
+            request.radius = {"city_id": params["city"], "city_name": origin[2],
+                              "distances": nearby_cities(params["city"], params["radius_km"])}
 
         # Annotate is_top: 1 if promoted_until is in the future, else 0
         now = timezone.now()

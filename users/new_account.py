@@ -183,14 +183,19 @@ def check_new_ad(user) -> None:
     """Before a new ad is saved. Inside a transaction it also holds off a second submission of the same user."""
     from django.db import connection
 
-    from local_listings.models import LocalListing
+    from local_listings.models import ListingStatusChange, LocalListing, StatusTrigger
 
     limit = settings.NEW_ACCOUNT_ADS_PER_DAY
     if limit <= 0 or not is_restricted(user):
         return
     if connection.in_atomic_block:
         lock_users(user.pk)
-    posted = LocalListing.objects.filter(
-        owner=user, created_at__gt=timezone.now() - WINDOW,
-    ).values_list('created_at', flat=True)
-    _refuse_if_full(list(posted), limit, ADS_TEXT)
+    since = timezone.now() - WINDOW
+    # One place per ad: created today, or an older draft sent to moderation today (the journal knows when).
+    posted = dict(LocalListing.objects.filter(owner=user, created_at__gt=since)
+                  .exclude(status=LocalListing.Status.DRAFT).values_list('pk', 'created_at'))
+    posted.update(ListingStatusChange.objects.filter(
+        listing__owner=user, trigger=StatusTrigger.SUBMIT, from_status=LocalListing.Status.DRAFT,
+        created_at__gt=since,
+    ).values_list('listing_id', 'created_at'))
+    _refuse_if_full(list(posted.values()), limit, ADS_TEXT)

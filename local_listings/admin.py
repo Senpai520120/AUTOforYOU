@@ -27,6 +27,8 @@ from .models import (
     ContactView,
     DealerContactView,
     DealerPage,
+    DealerPlan,
+    DealerSubscription,
     ListingDailyStat,
     ListingPriceHistory,
     LocalListing,
@@ -153,6 +155,60 @@ class PromotionTariffAdmin(admin.ModelAdmin):
                            before=before, after=_tariff_snapshot(tariff), request=request)
                 count += 1
         self.message_user(request, f'Підтверджено цін: {count}.', messages.SUCCESS)
+
+
+class _AdminRoleOnly(admin.ModelAdmin):
+    """Money terms: a superuser or the admin role, as with promotion tariffs."""
+
+    def _allowed(self, request) -> bool:
+        return bool(request.user.is_active and request.user.is_admin_role)
+
+    def has_module_permission(self, request):
+        return self._allowed(request)
+
+    def has_view_permission(self, request, obj=None):
+        return self._allowed(request)
+
+    def has_delete_permission(self, request, obj=None):
+        return False  # subscriptions reference plans: switch a plan off with `active`
+
+
+@admin.register(DealerPlan)
+class DealerPlanAdmin(_AdminRoleOnly):
+    list_display = ['name', 'price_uah', 'duration_days', 'max_active_listings', 'valid_from', 'valid_to', 'active']
+    list_filter = ['active']
+
+    def has_add_permission(self, request):
+        return self._allowed(request)
+
+    def has_change_permission(self, request, obj=None):
+        return self._allowed(request)
+
+    def save_model(self, request, obj, form, change):
+        from audit.models import AuditAction
+        from audit.services import log_action
+
+        with transaction.atomic():
+            super().save_model(request, obj, form, change)
+            log_action(
+                request.user, AuditAction.SETTINGS_CHANGE, obj, request=request,
+                reason='dealer plan changed' if change else 'dealer plan created',
+                before={f: _audit_value(form.initial.get(f)) for f in form.changed_data} if change else None,
+                after={f: _audit_value(getattr(obj, f)) for f in form.changed_data})
+
+
+@admin.register(DealerSubscription)
+class DealerSubscriptionAdmin(_AdminRoleOnly):
+    """Read only: a package is granted by the action in the list of users."""
+    list_display = ['user', 'plan_name', 'price_uah', 'max_active_listings', 'starts_at', 'ends_at', 'granted_by']
+    search_fields = ['user__email']
+    list_select_related = ['user', 'granted_by']
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
 
 
 class SoldReportPeriodForm(forms.Form):

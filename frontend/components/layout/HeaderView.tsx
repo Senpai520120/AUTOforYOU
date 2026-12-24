@@ -8,6 +8,9 @@ import {
 import DesktopNav from '@/components/layout/DesktopNav';
 import MobileNav from '@/components/layout/MobileNav';
 import { accountLinks, mainLinks, moreLinks } from '@/components/layout/nav-links';
+import CountBadge from '@/components/ui/CountBadge';
+import { accountTypesWithProfile } from '@/lib/cabinet';
+import { newRequestsCount } from '@/lib/plural';
 import { ACCOUNT_MENU_LABELS, SELL_LABEL } from '@/lib/labels';
 import { isSectionVisible, type SiteSections } from '@/lib/sections';
 import type { User } from '@/lib/types';
@@ -18,12 +21,9 @@ export interface HeaderViewProps {
   user: User | null;
   unreadMessages: number;
   unreadNotifications: number;
+  feedUnseen?: number;
   onLogout: () => void;
 }
-
-const UnreadBadge = ({ count, className = '' }: { count: number; className?: string }) => (
-  <span className={`rounded-full bg-destructive px-1.5 text-xs font-medium text-destructive-foreground ${className}`}>{count > 9 ? '9+' : count}</span>
-);
 
 /** An icon-only shortcut; its name is read by screen readers. */
 function IconLink({ href, label, icon: Icon, unread = 0 }: { href: string; label: string; icon: LucideIcon; unread?: number }) {
@@ -31,19 +31,25 @@ function IconLink({ href, label, icon: Icon, unread = 0 }: { href: string; label
     <Link href={href} aria-label={label} title={label}
       className="relative hidden lg:inline-flex items-center justify-center min-w-11 min-h-11 hover:text-accent transition-colors">
       <Icon className="size-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
-      {unread > 0 && <UnreadBadge count={unread} className="absolute -top-1 -right-1" />}
+      {unread > 0 && <CountBadge count={unread} className="absolute -top-1 -right-1" />}
     </Link>
   );
 }
 
 /** Header markup without data fetching, so that Storybook can show every state. */
-export default function HeaderView({ sections, user, unreadMessages, unreadNotifications, onLogout }: HeaderViewProps) {
+export default function HeaderView({ sections, user, unreadMessages, unreadNotifications, feedUnseen = 0, onLogout }: HeaderViewProps) {
   const context = { ...sections, user };
   const navLinks = mainLinks(context);
   const more = moreLinks(context);
   const sell = isSectionVisible('/local/new', context);
-  const unreadBy: Record<string, number> = { '/me/notifications': unreadNotifications, '/me/messages': unreadMessages };
-  const account = user ? accountLinks(context, user.account_types).map(l => ({ ...l, unread: unreadBy[l.href] ?? 0 })) : [];
+  const unreadBy: Record<string, number> = {
+    '/me/notifications': unreadNotifications, '/me/messages': unreadMessages, '/me/master-requests/feed': feedUnseen,
+  };
+  const account = user ? accountLinks(context, accountTypesWithProfile(user)).map(l => ({
+    ...l,
+    unread: unreadBy[l.href] ?? 0,
+    unreadText: l.href === '/me/master-requests/feed' ? newRequestsCount(feedUnseen) : undefined,
+  })) : [];
   const unreadTotal = account.reduce((sum, l) => sum + l.unread, 0);
 
   return (
@@ -79,14 +85,14 @@ export default function HeaderView({ sections, user, unreadMessages, unreadNotif
                     className="relative hidden lg:inline-flex min-h-11 min-w-11 text-header-foreground hover:bg-header-foreground/10 hover:text-header-foreground focus-visible:ring-header-foreground"
                   >
                     <CircleUser className="size-6" strokeWidth={ICON_STROKE} aria-hidden="true" />
-                    {unreadTotal > 0 && <UnreadBadge count={unreadTotal} className="absolute -top-1 -right-1" />}
+                    {unreadTotal > 0 && <CountBadge count={unreadTotal} className="absolute -top-1 -right-1" />}
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuLabel className="max-w-64 truncate">{user.email}</DropdownMenuLabel>
                   {account.map(l => (
                     <DropdownMenuItem key={l.href} asChild className="justify-between gap-3">
-                      <Link href={l.href}>{l.label}{l.unread > 0 && <UnreadBadge count={l.unread} />}</Link>
+                      <Link href={l.href}>{l.label}{l.unread > 0 && <CountBadge count={l.unread} text={l.unreadText} />}</Link>
                     </DropdownMenuItem>
                   ))}
                   <DropdownMenuSeparator />

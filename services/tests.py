@@ -176,6 +176,15 @@ class MyProfileTests(MediaTestCase):
     def test_no_profile_yet_is_404(self):
         self.assertEqual(self.client.get(self.URL).status_code, status.HTTP_404_NOT_FOUND)
 
+    def test_account_reports_the_master_profile_after_the_first_save(self):
+        def has_profile():
+            return self.client.get('/api/v1/auth/profile/').data['has_master_profile']
+
+        self.assertFalse(has_profile())
+        self._patch({'display_name': 'Петро'})
+        self.user.refresh_from_db()
+        self.assertTrue(has_profile())
+
     def test_steps_are_saved_and_missing_shrinks(self):
         data = self._patch({'display_name': 'Петро'})
         self.assertEqual(data['missing'], ['services', 'city', 'kind', 'phone'])

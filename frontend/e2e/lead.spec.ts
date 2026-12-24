@@ -511,14 +511,15 @@ test.describe('13.15: заявка з головної', () => {
     });
   });
 
-  test('@mobile панель «Залишити заявку» є на головній і калькуляторі', async ({ page }) => {
+  test('@mobile панель «Залишити заявку» є на головній, але не на калькуляторі', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
-    for (const path of ['/', '/calculator']) {
+    await page.goto('/');
+    const bar = page.getByTestId('mobile-action-bar');
+    await expect(bar.getByRole('link', { name: 'Залишити заявку' })).toHaveAttribute('href', '/#home-lead');
+    for (const path of ['/calculator', '/ua']) {
       await page.goto(path);
-      const bar = page.getByTestId('mobile-action-bar');
-      await expect(bar.getByRole('link', { name: 'Залишити заявку' })).toHaveAttribute('href', '/#home-lead');
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(bar).toHaveCount(0);
     }
-    await page.goto('/ua');
-    await expect(page.getByTestId('mobile-action-bar')).toHaveCount(0);
   });
 });

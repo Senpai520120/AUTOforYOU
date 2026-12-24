@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ApiError, apiPost } from '@/api/client';
 import { apiErrorText } from '@/lib/captcha';
 import { Button } from '@/components/shadcn/button';
+import PasswordInput from '@/components/forms/PasswordInput';
 import { PasswordRequirements } from '@/components/forms/PasswordRequirements';
 import { keepFieldFocus } from '@/lib/form-errors';
 import { PASSWORD_MIN_LENGTH, useFieldValidation } from '@/lib/field-validity';
@@ -74,7 +75,7 @@ function ConfirmForm() {
           <form onSubmit={submit} className="space-y-4">
             <div>
               <label htmlFor="new-password" className="block text-sm font-medium text-foreground mb-1">Новий пароль</label>
-              <input id="new-password" name="password" type="password" required autoComplete="new-password"
+              <PasswordInput id="new-password" name="password" required autoComplete="new-password"
                 minLength={PASSWORD_MIN_LENGTH} aria-describedby="new-password-rules"
                 aria-invalid={v.errors.password ? true : undefined}
                 className="w-full border border-input rounded-lg px-3 py-2 aria-[invalid=true]:border-destructive"
@@ -87,7 +88,7 @@ function ConfirmForm() {
             </div>
             <div>
               <label htmlFor="new-password2" className="block text-sm font-medium text-foreground mb-1">Повторіть пароль</label>
-              <input id="new-password2" type="password" required autoComplete="new-password"
+              <PasswordInput id="new-password2" required autoComplete="new-password"
                 className="w-full border border-input rounded-lg px-3 py-2"
                 value={password2} onChange={(e) => setPassword2(e.target.value)} />
             </div>

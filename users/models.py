@@ -87,6 +87,8 @@ class CustomUser(AbstractUser):
     phone = models.CharField(max_length=20, blank=True, verbose_name='Телефон')
     role = models.CharField(max_length=10, choices=Role.choices, default=Role.BUYER, verbose_name='Роль')
     is_verified_dealer = models.BooleanField(default=False, verbose_name='Верифицированный дилер')
+    # 9.19: a dealer the owner brought in to fill the catalogue. Set only by the admin action.
+    is_partner_dealer = models.BooleanField(default=False, verbose_name='Партнер AUTOforYOU')
     # Self-declared, private; values are AccountType / ImportRegion, validated by the API serializers.
     account_types = models.JSONField('Типи акаунта', default=default_account_types)
     import_regions = models.JSONField('Регіони пригону', default=list, blank=True)
@@ -177,6 +179,11 @@ class CustomUser(AbstractUser):
             super().save(*args, **kwargs)
             self._revoke_sessions_on_save = False
             revoke_all_sessions(self)
+
+    @property
+    def is_partner(self):
+        # The mark is suspended while the account is banned or is not a verified dealer.
+        return self.is_partner_dealer and self.is_verified_dealer and not self.is_banned
 
     @property
     def is_admin_role(self):

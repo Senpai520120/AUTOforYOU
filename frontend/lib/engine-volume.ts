@@ -19,6 +19,11 @@ export function parseEngineVolume(text: string): number {
   return Math.round(value >= ENGINE_CC_MIN ? value : value * 1000);
 }
 
+/** Choices of the volume select, in cm³. */
+export const ENGINE_VOLUME_POPULAR = [1200, 1400, 1500, 1600, 2000, 2500, 3000, 3500];
+export const ENGINE_VOLUME_ALL = Array.from(
+  { length: (ENGINE_CC_MAX - ENGINE_CC_MIN) / 100 + 1 }, (_, i) => ENGINE_CC_MIN + i * 100);
+
 export const isEngineVolume = (cc: number) => cc >= ENGINE_CC_MIN && cc <= ENGINE_CC_MAX;
 
 /**

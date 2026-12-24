@@ -44,8 +44,10 @@ def may_receive(user, email_kind) -> bool:
     return not (email_kind.unsubscribable and is_unsubscribed(user.pk, email_kind.code))
 
 
-def send_user_email(user, kind: str, subject: str, text: str) -> bool:
+def send_user_email(user, kind: str, subject: str, text: str, *, token: str | None = None) -> bool:
     """Queue an email of `kind` to `user`. True if it was queued, False if skipped or not queued.
+
+    `token`: an unsubscribe link narrower than the whole kind (one saved search). Default: the kind.
 
     Never raises on mail problems (the caller's business action must not fail because of mail). Unknown `kind`
     is a programming error and raises ValueError.
@@ -59,7 +61,7 @@ def send_user_email(user, kind: str, subject: str, text: str) -> bool:
     if not email_kind.unsubscribable:
         return send_email(user.email, subject, text)['queued']
     site = _site_url()
-    token = make_token(user.pk, kind)
+    token = token or make_token(user.pk, kind)
     page_url = f'{site}/unsubscribe/{token}'
     # RFC 8058: the one-click POST goes to the API (the frontend page only handles browsers).
     api_url = f'{site}/api/v1/notifications/unsubscribe/{token}/'

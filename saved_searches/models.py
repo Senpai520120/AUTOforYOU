@@ -39,7 +39,9 @@ class SavedSearch(models.Model):
     kind = models.CharField(max_length=5, choices=SavedSearchKind.choices, default=SavedSearchKind.LOCAL)
     filters = models.JSONField(help_text='Filter params of the catalog of `kind` (dict)')
     notify = models.BooleanField(default=True, help_text='Надсилати алерти про нові авто')
-    # Empty = the default of the kind. "Off" is notify=False.
+    # E-mail about matches is asked for per search; the unsubscribe link of a letter switches it off.
+    email = models.BooleanField(default=False, db_default=False)
+    # Empty = the default of the kind. "Off" (paused) is notify=False.
     frequency = models.CharField(
         max_length=7, choices=SavedSearchFrequency.choices, blank=True, default='', db_default='')
     last_notified_at = models.DateTimeField(null=True, blank=True)

@@ -13,7 +13,7 @@ from .models import Lead
 
 # Calculator inputs that make up a shareable link: numbers and choices only, no personal data.
 LINK_PARAMS = (
-    'auction_price_usd', 'engine_cc', 'fuel_type', 'vehicle_year', 'battery_capacity_kwh', 'auction',
+    'auction_price_usd', 'engine_cc', 'fuel_type', 'hybrid_engine', 'vehicle_year', 'battery_capacity_kwh', 'auction',
     'auction_location', 'us_state', 'us_port', 'eu_port', 'member_type', 'payment_type', 'title_type',
     'ua_delivery_rate', 'repair_rate', 'repair_min_usd', 'repair_max_usd',
 )

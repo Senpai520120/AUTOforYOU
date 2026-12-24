@@ -27,7 +27,7 @@ const CURRENCY_SIGNS: Record<string, string> = { UAH: 'грн', USD: '$', EUR: '
 
 const SELLER_LABELS: Record<string, string> = { private: 'приватна особа', dealer: 'перевірений дилер' };
 
-function filtersLabel({ kind, filters }: SavedSearch, makes: CatalogItem[]) {
+function filtersLabel({ kind, filters, city_name: cityName }: SavedSearch, makes: CatalogItem[]) {
   const parts: string[] = [];
   if (filters.make) parts.push(filters.make);
   // ids are kept when several makes are saved (and for one saved through the API)
@@ -36,6 +36,7 @@ function filtersLabel({ kind, filters }: SavedSearch, makes: CatalogItem[]) {
     if (make) parts.push(make.name);
   }
   if (filters.model) parts.push(filters.model);
+  if (cityName) parts.push(filters.radius_km ? `${cityName} + ${filters.radius_km} км` : cityName);
   if (filters.year_min || filters.year_max) {
     parts.push(`${filters.year_min ?? ''}–${filters.year_max ?? ''} р.`);
   }
@@ -94,9 +95,11 @@ export default function SavedSearchesPage() {
     }
   };
 
-  const changeAlerts = async (item: SavedSearch, value: string) => {
+  const changeAlerts = (item: SavedSearch, value: string) =>
+    save(item, value === 'off' ? { notify: false } : { notify: true, frequency: value as SavedSearchFrequency });
+
+  const save = async (item: SavedSearch, change: Parameters<typeof patchSavedSearch>[1]) => {
     setActionError(null);
-    const change = value === 'off' ? { notify: false } : { notify: true, frequency: value as SavedSearchFrequency };
     try {
       await patchSavedSearch(item.id, change);
       setItems(prev => prev.map(s => s.id === item.id ? { ...s, ...change } : s));
@@ -131,6 +134,7 @@ export default function SavedSearchesPage() {
               <div className="flex items-start justify-between gap-2">
                 <div className="flex-1 min-w-0">
                   <div className="font-medium text-foreground text-sm">{item.name}</div>
+                  {!item.notify && <div className="text-xs font-medium text-foreground mt-0.5">Призупинено</div>}
                   <div className="text-xs text-muted-foreground mt-0.5">{KINDS[item.kind].label}</div>
                   <div className="text-xs text-muted-foreground mt-0.5 truncate">{filtersLabel(item, makes ?? [])}</div>
                   {item.last_notified_at && (
@@ -140,6 +144,14 @@ export default function SavedSearchesPage() {
                   )}
                 </div>
                 <div className="flex items-center gap-3 flex-shrink-0">
+                  {!item.notify && (
+                    <button
+                      onClick={() => void save(item, { notify: true })}
+                      className="text-xs text-link hover:underline"
+                    >
+                      Відновити
+                    </button>
+                  )}
                   <button
                     onClick={() => setToDelete(item)}
                     className="text-xs text-muted-foreground hover:text-destructive transition-colors"
@@ -160,6 +172,17 @@ export default function SavedSearchesPage() {
                   <option value="off">Не повідомляти</option>
                 </select>
               </label>
+              <label className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={item.email}
+                  onChange={(e) => void save(item, { email: e.target.checked })}
+                />
+                Надсилати також на пошту
+              </label>
+              {item.email && !user.is_email_verified && (
+                <p className="mt-1 text-xs text-muted-foreground">Листи надходитимуть після підтвердження пошти.</p>
+              )}
               <div className="mt-2">
                 <Link
                   href={`${KINDS[item.kind].path}?${new URLSearchParams(item.filters).toString()}`}

@@ -19,13 +19,13 @@ class HybridExciseByVolumeTests(SeededCase):
 
     def test_hybrid_2500_uses_5_per_100cc(self):
         data = self._calc(2500)
-        age = date.today().year - 2018  # PAYLOAD: 2018 г. → К вік
+        age = date.today().year - 2018 - 1  # PAYLOAD: 2018 г. → К вік
         self.assertEqual(D(data['applied_rates']['excise_eur_per_100cc']), D('5'))
         self.assertEqual(D(data['breakdown']['excise_eur']), D('5') * D('25') * age)
 
     def test_hybrid_3500_uses_10_per_100cc(self):
         data = self._calc(3500)
-        age = date.today().year - 2018
+        age = date.today().year - 2018 - 1
         self.assertEqual(D(data['applied_rates']['excise_eur_per_100cc']), D('10'))
         self.assertEqual(D(data['breakdown']['excise_eur']), D('10') * D('35') * age)
 

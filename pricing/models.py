@@ -456,11 +456,11 @@ class CustomsExciseRate(DateRangeModel):
     # Ставка акциза для ДВС: EUR за каждые 100 см³ × (engine_cc/100) × age_coeff
     # Источник: ставки растаможки Украины, актуальны на янв–июнь 2026; финал подтверждает таможенный брокер
     eur_per_100cc = models.DecimalField(max_digits=8, decimal_places=4, default=0, verbose_name='EUR за каждые 100 см³ (ДВС)')
-    # Ставка акциза для EV/PHEV: EUR за кВт·ч ёмкости батареи
+    # Ставка акциза для электромобиля: EUR за кВт·ч ёмкости батареи
     # Источник: ставки растаможки Украины, актуальны на янв–июнь 2026; финал подтверждает таможенный брокер
     ev_excise_eur_per_kwh = models.DecimalField(
         max_digits=8, decimal_places=4, default='1.0000', null=True, blank=True,
-        verbose_name='EUR за кВт·ч (EV/PHEV, null=не применяется)',
+        verbose_name='EUR за кВт·ч (электро, null=не применяется)',
     )
     duty_rate = models.DecimalField(max_digits=5, decimal_places=4, default='0.1000', verbose_name='Ставка пошлины (10%=0.1000)')
     vat_rate = models.DecimalField(max_digits=5, decimal_places=4, default='0.2000', verbose_name='НДС (20%=0.2000)')
@@ -532,8 +532,8 @@ class CustomsCalcRule(DateRangeModel):
     age_coeff_max = models.PositiveSmallIntegerField(
         'Віковий коефіцієнт: максимум', default=15, help_text='Коефіцієнт не більше цього числа.')
     age_offset_years = models.PositiveSmallIntegerField(
-        'Віковий коефіцієнт: зсув, років', default=0,
-        help_text='Вік = рік розрахунку − рік випуску − зсув. Частина брокерів рахує зі зсувом 1.',
+        'Віковий коефіцієнт: зсув, років', default=1,
+        help_text='Вік = рік розрахунку − рік випуску − зсув. Калькулятор митниці рахує зі зсувом 1.',
     )
     confirmed_by_broker = models.BooleanField(
         'Звірено з брокером', default=False,

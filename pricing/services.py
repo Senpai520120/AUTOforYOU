@@ -90,26 +90,32 @@ def run_calculation(selected: SelectedRates, params: dict, calc_date: date) -> C
 
 def build_price_table(catalog: RateCatalog, inputs: dict, engines: list[int], years: list[int],
                       calc_date: date) -> dict | None:
-    """Totals «engine x model year» for the given inputs, each cell through the same pipeline as a calculation.
+    """Totals and customs «engine x model year», each cell through the same pipeline as a calculation.
 
     A cell without rates is None; a table without a single figure is None.
     """
-    rows, rates_dates, is_demo = [], set(), False
+    rows, rates_dates, is_demo, exchange = [], set(), False, None
     for engine_cc in engines:
-        totals = []
+        totals, customs = [], []
         for year in years:
             result = _calculate_or_none(catalog, {**inputs, 'engine_cc': engine_cc, 'vehicle_year': year}, calc_date)
             totals.append(str(result.breakdown.total_usd_full) if result else None)
+            customs.append(str(result.breakdown.customs_total_uah) if result else None)
             if result:
+                exchange = result.rates
                 is_demo = is_demo or result.is_demo
                 rates_dates.add(result.rates_updated_on)
-        rows.append({'engine_cc': engine_cc, 'totals_usd': totals})
+        rows.append({'engine_cc': engine_cc, 'totals_usd': totals, 'customs_uah': customs})
     if not rates_dates:
         return None
     return {
         'is_estimate': True,
         'is_demo': is_demo,
         'currency': 'USD',
+        'customs_currency': 'UAH',
+        'fuel_type': inputs['fuel_type'],
+        'usd_to_uah': str(exchange.usd_to_uah),
+        'exchange_rate_date': exchange.usd_to_uah_date,
         'rates_date': calc_date.isoformat(),
         'rates_valid_from': max(filter(None, rates_dates), default=None),
         'auction_price_usd': str(inputs['auction_price_usd']),

@@ -15,7 +15,9 @@ import hmac
 
 from django.conf import settings
 from rest_framework.exceptions import Throttled
-from rest_framework.throttling import AnonRateThrottle, SimpleRateThrottle, UserRateThrottle
+from rest_framework.throttling import AnonRateThrottle, ScopedRateThrottle, SimpleRateThrottle, UserRateThrottle
+
+from .dealer_limits import is_trusted_with_bulk
 
 DAILY_LIMIT_MESSAGE = 'Ліміт переглядів телефонів на сьогодні вичерпано'
 
@@ -48,11 +50,19 @@ def enforce_throttles(throttles, request, view=None) -> None:
 class _ListingCreateThrottle(UserRateThrottle):
     """8.5 (B7.2): только POST создания объявления; GET каталога и staff (засев) не ограничиваются."""
     message = 'Забагато нових оголошень. Спробуйте пізніше'
+    dealer_scope = None  # rate of a package holder; None - no limit of this kind
 
     def allow_request(self, request, view):
         user = getattr(request, 'user', None)
-        if request.method != 'POST' or (user and user.is_authenticated and (user.is_staff or user.is_admin_role)):
+        if request.method != 'POST':
             return True
+        if user and user.is_authenticated:
+            if user.is_staff or user.is_admin_role or user.is_partner:  # 9.19: a partner has no submission limit
+                return True
+            if is_trusted_with_bulk(user):
+                if self.dealer_scope is None:
+                    return True
+                self.num_requests, self.duration = self.parse_rate(self.THROTTLE_RATES[self.dealer_scope])
         return super().allow_request(request, view)
 
 
@@ -62,12 +72,29 @@ class ListingCreateThrottle(_ListingCreateThrottle):
 
 class ListingCreateDailyThrottle(_ListingCreateThrottle):
     scope = 'listing_create_daily'
+    dealer_scope = 'listing_create_dealer'
+
+
+class ListingPhotoThrottle(ScopedRateThrottle):
+    """``uploads``, with the higher rate of partner and package dealers: every imported car needs photos."""
+
+    def allow_request(self, request, view):
+        self.trusted = is_trusted_with_bulk(request.user)
+        return super().allow_request(request, view)
+
+    def get_rate(self):
+        return self.THROTTLE_RATES['uploads_dealer'] if self.trusted else super().get_rate()
 
 
 class PhotoUploadThrottle(UserRateThrottle):
     """The ``uploads`` limit of the site for photos sent through the bot: same counter, one per user."""
     scope = 'uploads'
     message = 'Забагато завантажень фото. Спробуйте пізніше'
+
+    def allow_request(self, request, view):
+        if is_trusted_with_bulk(request.user):
+            self.num_requests, self.duration = self.parse_rate(self.THROTTLE_RATES['uploads_dealer'])
+        return super().allow_request(request, view)
 
 
 class OwnerChangeThrottle(UserRateThrottle):

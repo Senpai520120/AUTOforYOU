@@ -187,6 +187,10 @@ class ChosenSerializer(serializers.Serializer):
     service_request = serializers.IntegerField()
 
 
+class FeedUnseenSerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+
+
 class FeedSettingsSerializer(serializers.ModelSerializer):
     city_name = serializers.CharField(source='city.name', read_only=True, default='')
     categories = serializers.SlugRelatedField(many=True, read_only=True, slug_field='slug')

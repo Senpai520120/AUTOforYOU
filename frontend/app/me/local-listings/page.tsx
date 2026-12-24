@@ -15,10 +15,13 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import LoadMore from '@/components/ui/LoadMore';
 import { usePaginatedList } from '@/lib/usePaginatedList';
 import PromoteModal from '@/components/local/PromoteModal';
+import DealerLimitCard from '@/components/dealers/DealerLimitCard';
+import SubmitReadyDrafts from '@/components/dealers/SubmitReadyDrafts';
 import PaymentStatusNotice from '@/components/local/PaymentStatusNotice';
 import { useC2C } from '@/components/c2c/C2CProvider';
 import { ClipboardList, TriangleAlert } from 'lucide-react';
 import { formatDate, formatNumber } from '@/lib/format';
+import { Button } from '@/components/shadcn/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/shadcn/tabs';
 
 /** 9.14: the label of a tab and what an empty one tells to do next. */
@@ -324,14 +327,21 @@ export default function MyLocalListingsPage() {
         </Modal>
       )}
 
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <h1 className="text-2xl font-medium text-foreground">Мої оголошення</h1>
-        <Link
-          href="/local/new"
-          className="bg-accent hover:bg-accent/90 text-accent-foreground font-medium px-4 py-2 rounded-lg text-sm"
-        >
-          + Нове оголошення
-        </Link>
+        <div className="flex flex-wrap justify-end gap-2">
+          {user.is_verified_dealer && (
+            <Button asChild variant="outline">
+              <Link href="/me/local-listings/import">Завантажити з CSV</Link>
+            </Button>
+          )}
+          <Link
+            href="/local/new"
+            className="inline-flex min-h-11 items-center bg-accent hover:bg-accent/90 text-accent-foreground font-medium px-4 py-2 rounded-lg text-sm"
+          >
+            + Нове оголошення
+          </Link>
+        </div>
       </div>
 
       {payments && paymentOrder && (
@@ -343,6 +353,11 @@ export default function MyLocalListingsPage() {
 
       {actionError && <p role="alert" className="mb-4 text-sm text-destructive bg-destructive/10 border border-destructive/40 rounded-lg px-3 py-2">{actionError}</p>}
       {notice && <p role="status" className="mb-4 text-sm text-success bg-success/10 border border-success/40 rounded-lg px-3 py-2">{notice}</p>}
+
+      {user.is_verified_dealer && <DealerLimitCard version={JSON.stringify(counts ?? {})} />}
+      {user.is_verified_dealer && section === 'draft' && (
+        <SubmitReadyDrafts onDone={() => { load(); refreshCounts(); }} />
+      )}
 
       <Tabs value={section} onValueChange={(value) => openSection(value as MyListingSection)}>
         <TabsList aria-label="Розділи моїх оголошень" className="h-auto flex-wrap justify-start">
@@ -468,6 +483,22 @@ export default function MyLocalListingsPage() {
                       >
                         Редагувати
                       </Link>
+                    ) : l.status === 'draft' ? (
+                      <>
+                        <Link
+                          href={`/local/${l.id}/edit`}
+                          className="text-sm border border-input hover:bg-muted text-foreground px-3 py-1.5 rounded-lg transition-colors"
+                        >
+                          Редагувати та додати фото
+                        </Link>
+                        <button
+                          onClick={() => runAction(l, () => localApi.submitDraft(l.id), 'Оголошення надіслано на модерацію.')}
+                          disabled={busyId === l.id}
+                          className="text-sm bg-primary hover:bg-primary/90 text-primary-foreground px-3 py-1.5 rounded-lg transition-colors disabled:opacity-60"
+                        >
+                          Надіслати на модерацію
+                        </button>
+                      </>
                     ) : null}
 
                     {l.status !== 'deleted' && (

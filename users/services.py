@@ -66,12 +66,20 @@ def apply_for_dealer(user, company_name, full_name, contact_phone, documents='')
 @transaction.atomic
 def approve_application(application, admin_user):
     """Одобряет заявку: is_verified_dealer=True, role='dealer'."""
+    from local_listings.dealer_limits import drop_old_terms
+
+    from .new_account import lock_users
+
     application.status = DealerApplication.Status.APPROVED
     application.reviewed_by = admin_user
     application.reviewed_at = timezone.now()
     application.save(update_fields=['status', 'reviewed_by', 'reviewed_at'])
 
     user = application.user
+    lock_users(user.pk)
+    user.refresh_from_db(fields=['is_verified_dealer', 'is_partner_dealer'])
+    if not user.is_verified_dealer:
+        drop_old_terms(user, admin_user)
     user.is_verified_dealer = True
     user.role = CustomUser.Role.DEALER
     user.save(update_fields=['is_verified_dealer', 'role'])
@@ -506,6 +514,7 @@ def anonymize_user(user, *, due_before=None) -> bool:
     from feedback.models import ContactMessage
     from integrations.models import OutboxMessage
     from leads.services import anonymize_user_leads
+    from local_listings.dealer_limits import close_periods
     from local_listings.models import DealerPage, ListingStatusChange, LocalListing, LocalListingImage
     from local_listings.status import Trigger, change_status_bulk
     from messaging.models import ContactBlock, MessageImage, MessagingPreference
@@ -590,6 +599,7 @@ def anonymize_user(user, *, due_before=None) -> bool:
             blocked_reason='', rejection_reason='',  # a moderator's free text, the same as in the journal
             # VIN and plate lead to the person; the auction link and the exchange wish may repeat them
             vin='', show_vin=False, plate_number='', show_plate=False,
+            external_id='',  # the seller's own numbering may carry a name or a phone
             import_origin='', imported_from_usa=False,
             auction_history_url='', exchange_note='',
             referrer='', entry_page_url='',  # источник визита (2.14): UTM без ПДн остаётся
@@ -622,6 +632,8 @@ def anonymize_user(user, *, due_before=None) -> bool:
         locked.first_touch_referrer = locked.first_touch_entry_url = ''
         locked.role = CustomUser.Role.BUYER
         locked.is_verified_dealer = False
+        locked.is_partner_dealer = False
+        close_periods(locked)
         locked.is_staff = False
         locked.is_active = False
         locked.is_email_verified = False

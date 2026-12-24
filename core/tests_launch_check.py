@@ -514,6 +514,14 @@ class TariffsTests(LaunchCheckTestCase):
         _code, out = self.run_check()
         self.assertIn('правило розмитнення (не звірено з брокером)', out)
 
+    def test_pension_brackets_of_a_past_year_are_reported(self):
+        from pricing.models import PensionFundBracket
+        _code, out = self.run_check()
+        self.assertNotIn('пороги пенсійного збору не заведені', out)
+        PensionFundBracket.objects.update(valid_from=date(date.today().year - 1, 1, 1), valid_to=None)
+        _code, out = self.run_check()
+        self.assertIn(f'пороги пенсійного збору не заведені на {date.today().year} рік', out)
+
     def test_all_confirmed_tariffs_have_no_warning(self):
         from pricing import models as pm
         for model in (pm.AuctionFeeTier, pm.AuctionFixedFee, pm.UsLandRoute, pm.OceanFreightRate,

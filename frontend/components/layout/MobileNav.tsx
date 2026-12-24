@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import CountBadge from '@/components/ui/CountBadge';
 import { useId, useState, type ReactNode } from 'react';
 import { Menu, X } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
@@ -11,6 +12,7 @@ import type { NavLink } from '@/components/layout/nav-links';
 
 export interface AccountLink extends NavLink {
   unread: number;
+  unreadText?: string;
 }
 
 interface Props {
@@ -81,7 +83,7 @@ export default function MobileNav({ links, infoLinks, sell, loggedIn, accountLin
                     className={`${item} justify-between ${l.className ?? ''}`}>
                     {l.label}
                     {l.unread > 0 && (
-                      <span className="rounded-full bg-destructive px-2 text-xs text-destructive-foreground">{l.unread > 9 ? '9+' : l.unread}</span>
+                      <CountBadge count={l.unread} text={l.unreadText} />
                     )}
                   </Link>
                 ))}

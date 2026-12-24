@@ -130,7 +130,8 @@ def _matching_listings(ss):
     # Stored filters may predate validation: normalize them with the same rules as on save
     # (unknown keys dropped, invalid value -> ValidationError, the caller skips this search).
     params = normalize_saved_filters(ss.filters or {})
-    since = ss.last_notified_at or ss.created_at
+    # notify_since: resumed or edited searches report nothing published while they were paused.
+    since = max(filter(None, (ss.last_notified_at or ss.created_at, ss.notify_since)))
     # Only active listings (blocked/deleted/hidden/expired never match) published after the cursor.
     # Same visibility as the catalog: the expiry date may pass before the nightly expire_listings run.
     qs = LocalListing.objects.filter(status=LocalListing.Status.ACTIVE).filter(
@@ -163,6 +164,7 @@ def _process_search(ss_id, now) -> bool:
     Без потерь: окремо сповіщаємо перші SAVED_SEARCH_MAX_ITEMS (за зростанням дати публікації), решту - одним
     сповіщенням «і ще N» з посиланням на каталог; курсор = дата публікації найновішого врахованого оголошення.
     """
+    from functools import partial
     from urllib.parse import urlencode
 
     from django.db import transaction
@@ -172,6 +174,7 @@ def _process_search(ss_id, now) -> bool:
     from notifications.models import Notification as NotifModel
     from notifications.services import create_notification
 
+    from .emails import email_new_ads
     from .models import SavedSearch
 
     with transaction.atomic():
@@ -220,6 +223,8 @@ def _process_search(ss_id, now) -> bool:
 
         # Внешняя отправка (Telegram) - только после коммита, чтобы откат не оставил «призрачное» сообщение.
         summary = f'🔔 За пошуком «{ss.name}» знайдено {total} нових авто!'
+        if ss.email:
+            transaction.on_commit(partial(email_new_ads, ss, listings, total, params), robust=True)
         transaction.on_commit(lambda uid=ss.user_id, msg=summary: _send_summary(uid, msg))
     return True
 

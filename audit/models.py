@@ -25,6 +25,10 @@ class AuditAction(models.TextChoices):
     USER_KEEP_DISABLED = 'user.keep_disabled', 'Акаунт не вмикати після блокування'
     USER_ROLE_ASSIGN = 'user.role_assign', 'Роль призначено'
     USER_ROLE_REVOKE = 'user.role_revoke', 'Роль знято'
+    USER_PARTNER_ASSIGN = 'user.partner_assign', 'Позначку партнера надано'
+    USER_PARTNER_REVOKE = 'user.partner_revoke', 'Позначку партнера знято'
+    DEALER_PLAN_GRANT = 'dealer.plan_grant', 'Пакет дилера видано'
+    DEALER_PLAN_END = 'dealer.plan_end', 'Пакет дилера завершено'
     USER_EMAIL_CHANGE = 'user.email_change', 'Email змінено'
     USER_EMAIL_RESTORE = 'user.email_restore', 'Email повернуто'
     USER_IDENTITY_LINK = 'user.identity_link', 'Спосіб входу підключено'
@@ -41,6 +45,7 @@ class AuditAction(models.TextChoices):
     OPEN_REQUEST_UNHIDE = 'open_request.unhide', 'Заявку повернуто в стрічку'
     LEAD_ASSIGN = 'lead.assign', 'Відповідального за заявку змінено'
     LEAD_ERASE = 'lead.erase', 'Дані заявки стерто'
+    DEAL_ACTUAL_SAVE = 'deal_actual.save', 'Фактичні витрати угоди змінено'
     JOB_CONFIRMATION_VOID = 'service_request.void_confirmation', 'Підтвердження виконаної роботи скасовано'
 
 

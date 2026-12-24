@@ -8,6 +8,7 @@ export class CalculatorPage {
   readonly year: Locator;
   readonly fuel: Locator;
   readonly battery: Locator;
+  readonly hybridEngine: Locator;
   readonly submitButton: Locator;
   readonly result: Locator;
   readonly error: Locator;
@@ -15,10 +16,11 @@ export class CalculatorPage {
 
   constructor(private readonly page: Page) {
     this.price = page.getByLabel('Ціна аукціону ($)', { exact: true });
-    this.engineCc = page.getByLabel("Об'єм двигуна (см³)", { exact: true });
+    this.engineCc = page.getByLabel("Об'єм двигуна, л", { exact: true });
     this.year = page.getByLabel('Рік випуску', { exact: true });
     this.fuel = page.getByLabel('Тип палива');
     this.battery = page.getByLabel('Ємність батареї (кВт·год)');
+    this.hybridEngine = page.getByLabel('Двигун гібрида');
     this.submitButton = page.getByRole('button', { name: 'Розрахувати' });
     this.result = page.getByTestId('calc-result');
     this.error = page.getByTestId('calc-error');

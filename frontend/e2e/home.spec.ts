@@ -16,7 +16,8 @@ test.describe('Головна сторінка @smoke', () => {
     const form = page.getByTestId('hero-import-form');
     const price = form.getByLabel('Ціна лоту, $');
     await price.fill('8 500');
-    await form.getByLabel('Об’єм, см³').fill('2000');
+    await form.getByLabel('Об’єм двигуна, л').selectOption('2000');
+    await form.getByLabel('Рік випуску').fill('2019');
     await form.getByRole('button', { name: 'Порахувати вартість' }).click();
     await expect(page).toHaveURL(/\/calculator\?auction_price_usd=8500/);
     await expect(page.locator('#auction_price_usd')).toHaveValue('8500');
