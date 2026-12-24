@@ -20,7 +20,7 @@ export default function BrokerLeadList() {
   const sp = useSearchParams();
   const status = sp.get('status') ?? '';
   const utmSource = sp.get('utm_source') ?? '';
-  // Пошук (імʼя, телефон) — персональні дані: тримаємо лише в стані, не в URL сторінки.
+  // Пошук (ім’я, телефон) — персональні дані: тримаємо лише в стані, не в URL сторінки.
   const mine = sp.get('assigned_to') === 'me';
   const page = Math.max(1, Number(sp.get('page') ?? '1') || 1);
 

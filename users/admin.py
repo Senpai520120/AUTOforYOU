@@ -13,6 +13,8 @@ from django.template.response import TemplateResponse
 from django.utils import timezone
 from django.utils.html import format_html, format_html_join
 
+from telegram_bot.models import unlink_telegram
+
 from .email_change import drop_email_changes
 from .models import ConsentRecord, CustomUser, DealerApplication, TrustedShop, UserBlock
 from .services import (
@@ -346,8 +348,10 @@ class CustomUserAdmin(UserAdmin):
             if before is not None:
                 user = CustomUser.objects.get(pk=before.pk)
                 if user.password != before.password and user.has_usable_password():
+                    # The bot chat manages the ads and gets the messages, so it goes as with a reset by e-mail.
                     disconnect_all(
                         user, reason=RemovalReason.PASSWORD_BY_SUPPORT, actor=request.user, request=request,
+                        chat_unlinked=unlink_telegram(user.pk),
                     )
         return response
 

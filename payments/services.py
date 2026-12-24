@@ -162,8 +162,10 @@ def _apply_local_listing_promote(payment):
 
     from local_listings.models import LocalListing, PromotionTariff
     from local_listings.status import Trigger, change_status
+    from users.new_account import lock_users
 
-    # lock order: Payment (held by the caller), then LocalListing (same as revert_payment_effect)
+    # lock order: Payment (held by the caller), the owner (a ban being saved right now must be seen), LocalListing
+    lock_users(payment.local_listing.owner_id)
     listing = LocalListing.objects.select_for_update(of=('self',)).get(pk=payment.local_listing_id)
     tariff_type, days = payment.bought_terms()
     now = timezone.now()
@@ -181,6 +183,10 @@ def _apply_local_listing_promote(payment):
         logger.warning('Payment %s (%s): тариф %s не применён, объявление %s в статусе %s, нужна ручная обработка',
                        payment.pk, payment.order_id, payment.tariff.code, listing.pk, listing.status)
         return False
+    if listing.status == LocalListing.Status.EXPIRED and listing.owner.is_banned:
+        logger.warning('Payment %s (%s): renewal of ad %s is not applied, its owner is banned; manual handling needed',
+                       payment.pk, payment.order_id, listing.pk)
+        return False
 
     snapshot = dict(payment.effect_snapshot or {})
     if renew:
@@ -193,9 +199,7 @@ def _apply_local_listing_promote(payment):
         target = listing.status
         # B1: expired -> active только для одобренного и не правившегося после модерации (правка даёт pending
         # и moderated_at=None); остальным продлевается лишь срок
-        # 9.5: a late callback does not publish the ad of a banned owner either
-        publishable = listing.moderated_at is not None and not listing.owner.is_banned
-        if listing.status == LocalListing.Status.EXPIRED and publishable:
+        if listing.status == LocalListing.Status.EXPIRED and listing.moderated_at is not None:
             target = LocalListing.Status.ACTIVE
         change_status(listing, target, Trigger.PAYMENT_RENEW, update_fields=update)
 

@@ -388,6 +388,9 @@ class StatusJournalCleanupTests(Base):
             block_listing(listing, self.admin, "Шахрайство Івана", "moderator")
         anonymize_user(self.person)
         self.assertEqual(set(ad.status_changes.values_list("reason", flat=True)), {""})
+        ad.refresh_from_db()
+        other.refresh_from_db()
+        self.assertEqual((ad.blocked_reason, other.blocked_reason), ("", "Шахрайство Івана"))
         self.assertEqual(other.status_changes.get().reason, "Шахрайство Івана")
 
     @override_settings(AUDIT_LOG_RETENTION_DAYS=30)
@@ -424,7 +427,7 @@ class BannedOwnerAdsTests(Base):
         ad.refresh_from_db()
         self.assertEqual(ad.status, Status.HIDDEN)
 
-    def test_a_late_paid_renewal_leaves_the_ad_expired(self):
+    def test_a_late_paid_renewal_waits_for_a_person(self):
         ad = make_local_listing(
             self.person, Status.EXPIRED, moderated_at=timezone.now(), expires_at=timezone.now() - timedelta(days=1),
         )
@@ -436,8 +439,10 @@ class BannedOwnerAdsTests(Base):
         self.block()
         apply_payment_effect(payment)
         ad.refresh_from_db()
+        payment.refresh_from_db()
         self.assertEqual(ad.status, Status.EXPIRED)
-        self.assertGreater(ad.expires_at, timezone.now())
+        self.assertLess(ad.expires_at, timezone.now())
+        self.assertIsNone(payment.applied_at)  # left for manual handling, the paid days are not lost
 
 
 class BlockRightsTests(Base):

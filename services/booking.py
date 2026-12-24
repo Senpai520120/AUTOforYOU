@@ -8,7 +8,7 @@ from datetime import UTC, timedelta
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 from django.utils import timezone
 
 from messaging.services import block_refusal
@@ -199,19 +199,16 @@ def cancel_for(user_id, *, other_id=None) -> None:
     live = Booking.objects.filter(
         status__in=LIVE_BOOKING_STATUSES, slot__starts_at__gt=timezone.now(),
     ).select_related('slot__master').select_for_update(of=('self',))
-    as_client = live.filter(client_id=user_id)
-    as_master = live.filter(slot__master__user_id=user_id)
+    as_client, as_master = Q(client_id=user_id), Q(slot__master__user_id=user_id)
     if other_id is not None:
-        as_client = as_client.filter(slot__master__user_id=other_id)
-        as_master = as_master.filter(client_id=other_id)
-    for rows, status, tell in (
-        (as_client, BookingStatus.CANCELLED, notify.booking_cancelled),
-        (as_master, BookingStatus.DECLINED, notify.booking_declined),
-    ):
-        for booking in rows:
-            booking.status = status
-            booking.save(update_fields=['status', 'updated_at'])
-            tell(booking)
+        as_client &= Q(slot__master__user_id=other_id)
+        as_master &= Q(client_id=other_id)
+    # One ordered query: two masters booked with each other may block each other at the same moment.
+    for booking in live.filter(as_client | as_master).order_by('pk'):
+        cancelled = booking.client_id == user_id
+        booking.status = BookingStatus.CANCELLED if cancelled else BookingStatus.DECLINED
+        booking.save(update_fields=['status', 'updated_at'])
+        (notify.booking_cancelled if cancelled else notify.booking_declined)(booking)
 
 
 def release_account(user) -> None:

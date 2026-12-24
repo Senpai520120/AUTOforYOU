@@ -19,6 +19,11 @@ export function normalizeNumber(text: string): string {
   return NUMBER.test(cleaned) ? cleaned : text.trim();
 }
 
+/** A decimal of the API as a person would type it: «600.00» → «600». */
+export function editableNumber(value: string | number | null | undefined): string {
+  return String(value ?? '').replace(/\.0+$/, '');
+}
+
 /** Why the text is not a number of the needed kind; empty text is left to `required`. */
 export function numberFormatError(text: string, integer = false): string {
   const value = normalizeNumber(text);

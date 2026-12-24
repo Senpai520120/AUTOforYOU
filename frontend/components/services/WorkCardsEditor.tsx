@@ -60,7 +60,7 @@ export default function WorkCardsEditor({ works, busy, onAdd, onDelete, onMove }
             <textarea name="text" required maxLength={500} rows={3} className={FIELD_CLASS} />
           </label>
           <label className="block">
-            <span className={FIELD_LABEL_CLASS}>Ціна, грн (необовʼязково)</span>
+            <span className={FIELD_LABEL_CLASS}>Ціна, грн (необов’язково)</span>
             <NumberInput plain name="price_uah" integer min={1} max={99999999}
               className={FIELD_CLASS} />
           </label>

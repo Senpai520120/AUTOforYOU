@@ -18,6 +18,7 @@ from users.display import public_display_name
 
 from . import workflow
 from .models import (
+    ALIVE_CHOSEN_STATUSES,
     MAX_WORK_CARDS,
     OPEN_REQUEST_STATUSES,
     ClientOutcome,
@@ -392,6 +393,14 @@ class IncomingRequestSerializer(_RequestSerializer):
 
     class Meta(_RequestSerializer.Meta):
         fields = [*_RequestSerializer.Meta.fields, 'client_name', 'contact_phone']
+
+    def to_representation(self, obj):
+        data = super().to_representation(obj)
+        # The words of a feed request were written for everybody who offers a price: a master whose job did not
+        # happen loses them here as well, not only among his offers.
+        if obj.from_feed and obj.status not in ALIVE_CHOSEN_STATUSES:
+            data.update(description='', car_make='', car_model='', car_year=None)
+        return data
 
     def get_client_name(self, obj) -> str:
         return public_display_name(obj.author)

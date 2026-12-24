@@ -17,7 +17,7 @@ export default function HeartButton({ listingType, listingId, size = 'md' }: Pro
   const { user } = useAuth();
   const signedIn = useSignedInAction({ returnHere: true });
   const touchedKey = useRef(''); // the heart was clicked: a late status answer must not overwrite the result
-  // Статус привʼязаний до (тип, id): при зміні оголошення або виході з акаунта
+  // Статус прив’язаний до (тип, id): при зміні оголошення або виході з акаунта
   // старе значення не показується (isFav = false), без setState в ефекті.
   const key = `${listingType}:${listingId}`;
   const [fav, setFav] = useState<{ key: string; value: boolean } | null>(null);

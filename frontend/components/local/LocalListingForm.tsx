@@ -28,6 +28,7 @@ import { focusFirstInvalid } from '@/lib/form-errors';
 import Link from 'next/link';
 import { Clock } from 'lucide-react';
 import NumberInput from '@/components/forms/NumberInput';
+import { editableNumber } from '@/lib/number-input';
 
 export const SUBMIT_LABEL = 'Надіслати на модерацію';
 
@@ -219,7 +220,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
   const [color, setColor] = useState(initial?.color ?? '');
   const [customsCleared, setCustomsCleared] = useState(String(initial?.customs_cleared ?? ''));
   const [accident, setAccident] = useState(String(initial?.accident ?? ''));
-  const [price, setPrice] = useState(String(initial?.price ?? ''));
+  const [price, setPrice] = useState(editableNumber(initial?.price));
   const [currency, setCurrency] = useState(initial?.currency ?? 'UAH');
   const [priceType, setPriceType] = useState(initial?.price_type ?? 'fixed');
   const [region, setRegion] = useState(String(initial?.region ?? ''));

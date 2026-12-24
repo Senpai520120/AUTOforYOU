@@ -19,6 +19,7 @@ import {
 import { useSiteConfig } from '@/lib/use-site-config';
 import WorkCardsEditor from './WorkCardsEditor';
 import NumberInput from '@/components/forms/NumberInput';
+import { editableNumber } from '@/lib/number-input';
 
 const STEPS = ['Послуги', 'Місто', 'Про себе', 'Роботи', 'Перевірка'] as const;
 
@@ -26,7 +27,7 @@ const FIELD_NAMES: Record<ProfileField, { label: string; step: number }> = {
   services: { label: 'спеціальність', step: 0 },
   city: { label: 'місто', step: 1 },
   kind: { label: 'тип (майстер чи СТО)', step: 2 },
-  display_name: { label: 'імʼя або назва', step: 2 },
+  display_name: { label: 'ім’я або назва', step: 2 },
   phone: { label: 'телефон', step: 2 },
 };
 
@@ -41,7 +42,7 @@ const STATUS_TEXT: Record<ProStatus, string> = {
 type Offers = Record<number, { price_from: string; currency: PriceCurrency }>;
 
 const offersOf = (profile: MyProfile): Offers => Object.fromEntries(
-  profile.services.map(s => [s.category, { price_from: s.price_from ?? '', currency: s.currency }]));
+  profile.services.map(s => [s.category, { price_from: editableNumber(s.price_from), currency: s.currency }]));
 
 export default function ProfileWizard({ initial, categories }: { initial: MyProfile; categories: ServiceCategory[] }) {
   const [profile, setProfile] = useState(initial);
@@ -105,7 +106,7 @@ export default function ProfileWizard({ initial, categories }: { initial: MyProf
         <p data-testid="profile-status" className="font-medium text-foreground">{STATUS_TEXT[profile.status]}</p>
         {profile.moderation_comment && <p className="text-destructive">Причина: {profile.moderation_comment}</p>}
         <label className="mt-2 block">
-          <span className="text-muted-foreground">Заповнено обовʼязкових полів: {done} з {total}</span>
+          <span className="text-muted-foreground">Заповнено обов’язкових полів: {done} з {total}</span>
           <progress className="block h-2 w-full" value={done} max={total} />
         </label>
         {profile.missing.length > 0 && (
@@ -133,7 +134,7 @@ export default function ProfileWizard({ initial, categories }: { initial: MyProf
       <div className="space-y-3 rounded-xl border border-border bg-card p-4">
         {step === 0 && (
           <fieldset className="space-y-2">
-            <legend className={FIELD_LABEL_CLASS}>Оберіть послуги та вкажіть ціну «від» (необовʼязково)</legend>
+            <legend className={FIELD_LABEL_CLASS}>Оберіть послуги та вкажіть ціну «від» (необов’язково)</legend>
             {categories.map(c => {
               const offer = offers[c.id];
               return (
@@ -149,7 +150,7 @@ export default function ProfileWizard({ initial, categories }: { initial: MyProf
                     {c.name}
                   </label>
                   {offer && (
-                    <>
+                    <div className="flex w-full gap-2 pl-6 sm:w-auto sm:pl-0">
                       <NumberInput plain min={0} aria-label={`Ціна від: ${c.name}`} placeholder="Ціна від"
                         value={offer.price_from} className={`${FIELD_CLASS} !w-32`}
                         onValueChange={price_from => setOffers(o => ({ ...o, [c.id]: { ...offer, price_from } }))} />
@@ -159,7 +160,7 @@ export default function ProfileWizard({ initial, categories }: { initial: MyProf
                         <option value="USD">USD</option>
                         <option value="EUR">EUR</option>
                       </select>
-                    </>
+                    </div>
                   )}
                 </div>
               );
@@ -182,7 +183,7 @@ export default function ProfileWizard({ initial, categories }: { initial: MyProf
               </select>
             </label>
             <label className="block">
-              <span className={FIELD_LABEL_CLASS}>Імʼя або назва</span>
+              <span className={FIELD_LABEL_CLASS}>Ім’я або назва</span>
               <input value={form.display_name} maxLength={100} className={FIELD_CLASS}
                 onChange={e => set('display_name', e.target.value)} />
             </label>
@@ -202,7 +203,7 @@ export default function ProfileWizard({ initial, categories }: { initial: MyProf
               </p>
             )}
             <label className="block">
-              <span className={FIELD_LABEL_CLASS}>Адреса (необовʼязково)</span>
+              <span className={FIELD_LABEL_CLASS}>Адреса (необов’язково)</span>
               <input value={form.address} maxLength={200} className={FIELD_CLASS}
                 onChange={e => set('address', e.target.value)} />
             </label>

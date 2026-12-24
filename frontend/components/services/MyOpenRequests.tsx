@@ -198,7 +198,7 @@ function ChooseDialog({ requestId, offer, onClose, onChosen }: {
         </label>
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" required className="mt-0.5 size-4" />
-          <span>Погоджуюсь передати мій телефон цьому майстру, щоб він звʼязався зі мною</span>
+          <span>Погоджуюсь передати мій телефон цьому майстру, щоб він зв’язався зі мною</span>
         </label>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <div className="flex justify-end gap-3">

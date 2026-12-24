@@ -24,6 +24,7 @@ from django.utils import timezone
 from audit.models import AuditAction
 from audit.services import log_action
 from integrations.email import send_email
+from users.new_account import lock_users
 
 from .models import BlockedSource, ListingPriceHistory, LocalListing, ModerationThresholds, SoldWhereOption
 from .permissions import is_staff_or_admin
@@ -513,6 +514,7 @@ def _unblock(listing: LocalListing, by, request=None, *, ban_ended: bool = False
     from audit.services import log_action
 
     with transaction.atomic():
+        lock_users(listing.owner_id)  # before the ad, as a ban does: a ban being saved right now must be seen
         fresh = LocalListing.objects.select_for_update().get(pk=listing.pk)
         if fresh.status != LocalListing.Status.BLOCKED:
             return listing

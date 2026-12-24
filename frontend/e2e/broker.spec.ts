@@ -51,11 +51,11 @@ test.describe('Брокер', () => {
     await row(page, CLIENT_LEAD).getByRole('link').click();
     await expect(page.getByRole('heading', { name: /AFY-\d{4}-\d+/ })).toBeVisible();
     await expect(page.getByTestId('lead-status')).toHaveText('Нова');
-    // Джерело й спосіб звʼязку.
+    // Джерело й спосіб зв’язку.
     await expect(page.getByTestId('lead-source-block')).toContainText('Точка входу');
     await expect(page.getByTestId('utm-source')).toHaveText('tiktok');
     await expect(page.getByTestId('utm-campaign')).toHaveText('spring');
-    await expect(page.getByText('Спосіб звʼязку:')).toContainText('Telegram');
+    await expect(page.getByText('Спосіб зв’язку:')).toContainText('Telegram');
     await expect(page.getByRole('link', { name: '@e2e_client' })).toHaveAttribute('href', 'https://t.me/e2e_client');
     await expect(page.getByRole('link', { name: '+380671234567' })).toHaveAttribute('href', 'tel:+380671234567');
     await expect(page.getByTestId('first-response')).toContainText('ще немає');

@@ -103,7 +103,7 @@ export default function OpenRequestForm() {
       </fieldset>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block">
-          <span className={FIELD_LABEL_CLASS}>Орієнтовний бюджет, грн (необовʼязково)</span>
+          <span className={FIELD_LABEL_CLASS}>Орієнтовний бюджет, грн (необов’язково)</span>
           <NumberInput plain name="budget_uah" integer min={1} max={99999999}
             className={FIELD_CLASS} />
         </label>

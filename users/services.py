@@ -577,6 +577,7 @@ def anonymize_user(user, *, due_before=None) -> bool:
         change_status_bulk(
             LocalListing.objects.filter(owner=locked), LocalListing.Status.HIDDEN, Trigger.ANONYMIZE,
             contact_phone='', description='', has_contact_in_text=False,
+            blocked_reason='', rejection_reason='',  # a moderator's free text, the same as in the journal
             # VIN and plate lead to the person; the auction link and the exchange wish may repeat them
             vin='', show_vin=False, plate_number='', show_plate=False,
             import_origin='', imported_from_usa=False,

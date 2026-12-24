@@ -50,7 +50,8 @@ class Conversation(models.Model):
     is_private = models.BooleanField(default=False, editable=False)
     # 9.71: a direct dialog, not about an ad. The key is who wrote first and the public page written to
     # (direct.page_key), never the pair of accounts: a master who also sells keeps two dialogs with the same
-    # writer, so nobody learns that both pages are one person. NULL for the dialogs about ads.
+    # writer, and no dialog says that both pages are one person. A personal block works on the account, so whoever
+    # blocks one page can still guess it from the other. NULL for the dialogs about ads.
     direct_key = models.CharField(max_length=41, null=True, blank=True, editable=False)
     # In what role the person was written to; empty for the dialogs about ads.
     recipient_role = models.CharField(max_length=6, choices=RecipientRole.choices, blank=True, editable=False)

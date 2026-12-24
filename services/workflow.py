@@ -84,7 +84,7 @@ def submit_profile(profile):
     if sync_phone(profile):
         clear_verification(profile)
     if missing_fields(profile):
-        raise TransitionError('Заповніть обовʼязкові поля перед відправкою.')
+        raise TransitionError('Заповніть обов’язкові поля перед відправкою.')
     _send_to_moderation(profile)
 
 

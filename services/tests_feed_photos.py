@@ -250,6 +250,9 @@ class ReviewFindingTests(PhotoTestCase):
             self.assertEqual(self.fetch(self.master.user, photo).status_code, code, job_status)
             offer = self.get(self.master.user, 'offers/').data['results'][0]['request']
             self.assertEqual((offer['description'], len(offer['photos'])), (words, int(code == 200)), job_status)
+            [incoming] = self.get(self.master.user, 'requests/incoming/').data['results']
+            self.assertEqual(incoming['description'], words, job_status)
+            self.assertEqual(bool(incoming['car_make']), code == 200 and bool(self.request.car_make), job_status)
 
     def test_photos_leave_the_feed_with_a_banned_author_and_an_unpublished_master(self):
         photo = self.added()

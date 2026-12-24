@@ -992,6 +992,12 @@ class AdminFormRightsTests(CabinetTestCase):
         self.assertFalse(ExternalIdentity.objects.exists())
         self.assertIn('Адміністратор задав новий пароль', mail.outbox[0].body)
 
+    def test_password_set_by_support_unlinks_the_bot_chat(self):
+        CustomUser.objects.filter(pk=self.user.pk).update(telegram_id=TELEGRAM_ID)
+        self.set_password(password1='Zw9!brand-new-passphrase', password2='Zw9!brand-new-passphrase')
+        self.user.refresh_from_db()
+        self.assertIsNone(self.user.telegram_id)
+
     def test_refused_password_keeps_identities(self):
         response = self.set_password(password1='Zw9!brand-new-passphrase', password2='different')
         self.assertEqual(response.status_code, 200)
