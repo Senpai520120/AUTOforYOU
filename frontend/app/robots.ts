@@ -18,7 +18,7 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
       '/me/',        // личный кабинет
       '/b2b$',
       '/b2b/',       // B2B-доска (только дилеры)
-      '/dealers/',   // заявки дилеров
+      '/dealers/apply', // заявка дилера; сторінки автосалонів відкриті (9.21)
       '/local/new',  // форма подачи
       '/local/*/edit',
       '/login',

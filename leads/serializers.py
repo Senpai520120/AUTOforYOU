@@ -1,4 +1,6 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.utils import timezone
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from core.c2c import c2c_enabled
@@ -10,7 +12,19 @@ from local_listings.models import LocalListing
 from pricing.models import Calculation
 from pricing.services import may_use_calculation
 
-from .models import ContactMethod, Lead, LeadSource, LeadStatus, LeadStatusChange, NeededWhen, PartnerStatus
+from .crm import KYIV, REMINDER_MAX_AHEAD, assignment_history
+from .models import (
+    LEAD_NOTE_MAX_LENGTH,
+    ContactMethod,
+    Lead,
+    LeadNote,
+    LeadSource,
+    LeadStatus,
+    LeadStatusChange,
+    NeededWhen,
+    PartnerStatus,
+    ReminderStatus,
+)
 from .services import allowed_transitions, client_status, lead_total_usd_full
 from .validators import (
     CONTROL_CHARS,
@@ -218,6 +232,43 @@ class _AssigneeMixin:
         return staff_ref(obj.assigned_to, self.context.get('request'))
 
 
+class ReminderSerializer(serializers.Serializer):
+    remind_at = serializers.DateTimeField(read_only=True)
+    is_due = serializers.SerializerMethodField()
+
+    def get_is_due(self, obj) -> bool:
+        return obj.remind_at <= timezone.now()
+
+
+class LeadNoteSerializer(serializers.ModelSerializer):
+    author = serializers.SerializerMethodField()
+
+    class Meta:
+        model = LeadNote
+        fields = ['id', 'text', 'author', 'created_at']
+        read_only_fields = fields
+
+    def get_author(self, obj) -> dict | None:
+        return staff_ref(obj.author, self.context.get('request'))
+
+
+class AssignmentSerializer(serializers.Serializer):
+    id = serializers.IntegerField(read_only=True)
+    created_at = serializers.DateTimeField(read_only=True)
+    by = serializers.SerializerMethodField()
+    from_user = serializers.SerializerMethodField()
+    to_user = serializers.SerializerMethodField()
+
+    def get_by(self, obj) -> dict | None:
+        return staff_ref(obj['by'], self.context.get('request'))
+
+    def get_from_user(self, obj) -> dict | None:
+        return staff_ref(obj['from_user'], self.context.get('request'))
+
+    def get_to_user(self, obj) -> dict | None:
+        return staff_ref(obj['to_user'], self.context.get('request'))
+
+
 class BrokerLeadListSerializer(_AssigneeMixin, serializers.ModelSerializer):
     status_display = serializers.CharField(source='get_status_display', read_only=True)
     source_display = serializers.CharField(source='get_source_display', read_only=True)
@@ -230,6 +281,7 @@ class BrokerLeadListSerializer(_AssigneeMixin, serializers.ModelSerializer):
     duplicate_of = serializers.SlugRelatedField(
         slug_field='public_id', read_only=True, allow_null=True, label='Повтор заявки',
         help_text='Номер першої заявки, якщо це повтор; лише в кабінеті брокера.')
+    reminder = serializers.SerializerMethodField()
 
     class Meta:
         model = Lead
@@ -237,8 +289,15 @@ class BrokerLeadListSerializer(_AssigneeMixin, serializers.ModelSerializer):
             'id', 'public_id', 'duplicate_of', 'created_at', 'name', 'phone', 'contact_method', 'status', 'status_display',
             'partner_status', 'partner_status_display', 'total_usd', 'total_usd_full', 'total_uah', 'source', 'source_display',
             'utm_source', 'first_response_at', 'assigned_to', 'car', 'qualification', 'qualification_display',
+            'reminder',
         ]
         read_only_fields = fields
+
+    @extend_schema_field(ReminderSerializer(allow_null=True))
+    def get_reminder(self, obj):
+        # Filtered here as well as in the prefetch of the broker queryset: at most one is open (unique constraint).
+        opened = next((r for r in obj.reminders.all() if r.status == ReminderStatus.OPEN), None)
+        return ReminderSerializer(opened).data if opened else None
 
     def get_total_usd_full(self, obj) -> str | None:
         return lead_total_usd_full(obj)
@@ -281,6 +340,8 @@ class BrokerLeadDetailSerializer(BrokerLeadListSerializer):
     allowed_transitions = serializers.SerializerMethodField()
     needed_when_display = serializers.CharField(source='get_needed_when_display', read_only=True)
     contact_method_display = serializers.CharField(source='get_contact_method_display', read_only=True)
+    notes = LeadNoteSerializer(many=True, read_only=True)
+    assignments = serializers.SerializerMethodField()
 
     class Meta(BrokerLeadListSerializer.Meta):
         fields = BrokerLeadListSerializer.Meta.fields + [
@@ -288,8 +349,13 @@ class BrokerLeadDetailSerializer(BrokerLeadListSerializer):
             'needed_when_display', 'city', 'utm', 'referrer', 'entry_page_url', 'page_url',
             'calculation_snapshot', 'listing', 'history', 'allowed_transitions', 'partner_name', 'updated_at',
             'q_budget_ok', 'q_term_ok', 'q_knows_repair', 'q_ready_deposit', 'attribution_until',
+            'notes', 'assignments', 'anonymized_at',
         ]
         read_only_fields = fields
+
+    @extend_schema_field(AssignmentSerializer(many=True))
+    def get_assignments(self, obj):
+        return AssignmentSerializer(assignment_history(obj), many=True, context=self.context).data
 
     def get_listing(self, obj) -> dict | None:
         if obj.listing_id is None:
@@ -308,6 +374,36 @@ class StatusChangeSerializer(serializers.Serializer):
         if CONTROL_CHARS_MULTILINE.search(value):
             raise serializers.ValidationError(CONTROL_CHARS_MESSAGE)
         return value
+
+
+class NoteCreateSerializer(serializers.Serializer):
+    text = serializers.CharField(max_length=LEAD_NOTE_MAX_LENGTH)
+
+    def validate_text(self, value):
+        if CONTROL_CHARS_MULTILINE.search(value):
+            raise serializers.ValidationError(CONTROL_CHARS_MESSAGE)
+        return value
+
+
+class ReminderSetSerializer(serializers.Serializer):
+    # A value without a zone, as the date and time field of a form sends it, is Kyiv time.
+    remind_at = serializers.DateTimeField(default_timezone=KYIV)
+
+    def validate_remind_at(self, value):
+        if value <= timezone.now():
+            raise serializers.ValidationError('Оберіть час у майбутньому.')
+        if value > timezone.now() + REMINDER_MAX_AHEAD:
+            raise serializers.ValidationError('Нагадування можна поставити не далі ніж на рік.')
+        return value
+
+
+class AssigneeSerializer(serializers.Serializer):
+    assignee = serializers.IntegerField(allow_null=True, min_value=1)
+
+
+class BrokerRefSerializer(serializers.Serializer):
+    id = serializers.IntegerField(read_only=True)
+    name = serializers.CharField(read_only=True)
 
 
 class PartnerStatusSerializer(serializers.Serializer):

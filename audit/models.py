@@ -39,6 +39,8 @@ class AuditAction(models.TextChoices):
     INSTAGRAM_RESOLVE = 'instagram.resolve', 'Instagram: пост перевірено вручну'
     OPEN_REQUEST_HIDE = 'open_request.hide', 'Заявку в стрічці приховано'
     OPEN_REQUEST_UNHIDE = 'open_request.unhide', 'Заявку повернуто в стрічку'
+    LEAD_ASSIGN = 'lead.assign', 'Відповідального за заявку змінено'
+    LEAD_ERASE = 'lead.erase', 'Дані заявки стерто'
     JOB_CONFIRMATION_VOID = 'service_request.void_confirmation', 'Підтвердження виконаної роботи скасовано'
 
 

@@ -1,11 +1,22 @@
 from django.urls import path
 
+from .dealer_views import (
+    DealerContactView,
+    DealerListView,
+    DealerPublicView,
+    MyDealerLogoView,
+    MyDealerPageView,
+    MyDealerSubmitView,
+    MyDealerWithdrawView,
+)
 from .views import (
     CityListView,
     CitySearchView,
     ListingImportEstimateView,
     ListingViewEvent,
     LocalConfigView,
+    LocalHubListView,
+    LocalHubView,
     LocalListingContactView,
     LocalListingDetailView,
     LocalListingImageDetailView,
@@ -18,6 +29,7 @@ from .views import (
     MakeListView,
     ModelListView,
     MyListingDetailView,
+    MyListingStatsView,
     MyListingsView,
     PromotionTariffListView,
     RegionListView,
@@ -41,6 +53,9 @@ urlpatterns = [
     path('listings/<int:pk>/renew/', LocalListingRenewView.as_view(), name='local-listing-renew'),
     path('my-listings/', MyListingsView.as_view(), name='local-my-listings'),
     path('my-listings/<int:pk>/', MyListingDetailView.as_view(), name='local-my-listing-detail'),
+    path('my-listings/<int:pk>/stats/', MyListingStatsView.as_view(), name='local-my-listing-stats'),
+    path('hub/', LocalHubView.as_view(), name='local-hub'),
+    path('hubs/', LocalHubListView.as_view(), name='local-hubs'),
     path('config/', LocalConfigView.as_view(), name='local-config'),
     path('sold-where-options/', SoldWhereOptionListView.as_view(), name='local-sold-where-options'),
     path('tariffs/', PromotionTariffListView.as_view(), name='local-tariffs'),
@@ -51,4 +66,11 @@ urlpatterns = [
     path('regions/<int:region_id>/cities/', CityListView.as_view(), name='local-cities'),
     path('cities/', CitySearchView.as_view(), name='local-city-search'),
     path('sellers/<int:pk>/', SellerPublicView.as_view(), name='local-seller'),
+    path('dealers/', DealerListView.as_view(), name='local-dealers'),
+    path('dealers/<slug:slug>/', DealerPublicView.as_view(), name='local-dealer'),
+    path('dealers/<slug:slug>/contact/', DealerContactView.as_view(), name='local-dealer-contact'),
+    path('my-dealer-page/', MyDealerPageView.as_view(), name='local-my-dealer-page'),
+    path('my-dealer-page/logo/', MyDealerLogoView.as_view(), name='local-my-dealer-logo'),
+    path('my-dealer-page/submit/', MyDealerSubmitView.as_view(), name='local-my-dealer-submit'),
+    path('my-dealer-page/withdraw/', MyDealerWithdrawView.as_view(), name='local-my-dealer-withdraw'),
 ]

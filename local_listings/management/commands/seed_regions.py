@@ -3,10 +3,9 @@
 # розширений перелік ~300+ міст — неповний КАТОТТГ, для повного потрібен офіційний CSV
 """
 from django.core.management.base import BaseCommand
-from django.utils.text import slugify
 
 from local_listings.models import City, Region
-from local_listings.places import normalize_place_name
+from local_listings.places import normalize_place_name, slugify_uk
 
 # (oblast_name, [cities...])
 # розширений перелік ~300+ міст — неповний КАТОТТГ, для повного потрібен офіційний CSV Мінцифри
@@ -123,22 +122,6 @@ _REGIONS = [
 ]
 
 
-def _slugify_uk(text: str) -> str:
-    transliteration = {
-        'а': 'a', 'б': 'b', 'в': 'v', 'г': 'h', 'ґ': 'g', 'д': 'd', 'е': 'e',
-        'є': 'ye', 'ж': 'zh', 'з': 'z', 'и': 'y', 'і': 'i', 'ї': 'yi', 'й': 'y',
-        'к': 'k', 'л': 'l', 'м': 'm', 'н': 'n', 'о': 'o', 'п': 'p', 'р': 'r',
-        'с': 's', 'т': 't', 'у': 'u', 'ф': 'f', 'х': 'kh', 'ц': 'ts', 'ч': 'ch',
-        'ш': 'sh', 'щ': 'shch', 'ь': '', 'ю': 'yu', 'я': 'ya',
-        "'": '', '\u2019': '', '\u02bc': '',
-    }
-    result = []
-    for ch in text.lower():
-        result.append(transliteration.get(ch, ch))
-    slug = ''.join(result)
-    return slugify(slug, allow_unicode=False)
-
-
 class Command(BaseCommand):
     help = 'Засіває довідник областей і міст України (розширений ~300+ міст — неповний КАТОТТГ, для повного потрібен офіційний CSV)'
 
@@ -167,7 +150,7 @@ class Command(BaseCommand):
         for region_name, cities in _REGIONS:
             region = regions_by_name.get(normalize_place_name(region_name))
             if region is None:
-                region = Region.objects.create(name=region_name, slug=_slugify_uk(region_name))
+                region = Region.objects.create(name=region_name, slug=slugify_uk(region_name))
                 regions_by_name[normalize_place_name(region_name)] = region
                 regions_created += 1
 
@@ -179,7 +162,7 @@ class Command(BaseCommand):
                         city.is_major = True
                         city.save(update_fields=['is_major'])
                     continue
-                city_slug = _slugify_uk(city_name)
+                city_slug = slugify_uk(city_name)
                 if region.cities.filter(slug=city_slug).exists():
                     continue
                 existing[normalize_place_name(city_name)] = City.objects.create(

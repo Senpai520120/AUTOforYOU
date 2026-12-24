@@ -51,6 +51,8 @@ export const MOBILE_BAR_LABELS = {
 
 /** Довіра до продавця (задача 8.6). */
 export const VERIFIED_DEALER_LABEL = 'Перевірений дилер';
+export const DEALER_PAGE_LABEL = 'Сторінка автосалону';
+export const DEALER_NOT_FOUND = 'Автосалон не знайдено';
 export const SELLER_ALL_LISTINGS_LABEL = 'Усі оголошення продавця';
 export const SELLER_NOT_FOUND = 'Продавця не знайдено';
 export const SAFE_DEAL_RULES_LABEL = 'Правила безпечної угоди';

@@ -1,6 +1,6 @@
-import { apiGet, apiPost } from './client';
+import { apiDelete, apiGet, apiPost, apiPut } from './client';
 import type {
-  BrokerLeadDetail, BrokerLeadList, Lead, LeadCreate, LeadCreated, LeadEmailOptions, LeadPartnerStatus,
+  BrokerLeadDetail, BrokerLeadList, BrokerStaffRef, Lead, LeadCreate, LeadCreated, LeadEmailOptions, LeadPartnerStatus,
   LeadQuestionKey, LeadStatus, PaginatedResponse,
 } from '@/lib/types';
 import { API_URL } from '@/lib/config';
@@ -33,4 +33,13 @@ export const brokerLeadsApi = {
   },
   setPartnerStatus: (id: number, partner_status: LeadPartnerStatus) =>
     apiPost<BrokerLeadDetail>(`/api/v1/broker/leads/${id}/partner-status/`, { partner_status }),
+  staff: () => apiGet<BrokerStaffRef[]>('/api/v1/broker/staff/'),
+  assign: (id: number, assignee: number | null) =>
+    apiPost<BrokerLeadDetail>(`/api/v1/broker/leads/${id}/assignee/`, { assignee }),
+  addNote: (id: number, text: string) => apiPost<BrokerLeadDetail>(`/api/v1/broker/leads/${id}/notes/`, { text }),
+  /** remindAt is a datetime-local value without a zone: the server reads it as Kyiv time. */
+  setReminder: (id: number, remindAt: string) =>
+    apiPut<BrokerLeadDetail>(`/api/v1/broker/leads/${id}/reminder/`, { remind_at: remindAt }),
+  finishReminder: (id: number) => apiPost<BrokerLeadDetail>(`/api/v1/broker/leads/${id}/reminder/done/`),
+  cancelReminder: (id: number) => apiDelete<BrokerLeadDetail>(`/api/v1/broker/leads/${id}/reminder/`),
 };

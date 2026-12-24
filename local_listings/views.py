@@ -42,7 +42,9 @@ from users.display import public_display_name
 from vehicles.catalog import resolve_make, resolve_model
 from vehicles.models import VehicleMake, VehicleModel
 
+from .dealer_pages import public_slug
 from .filters import LocalListingFilter, price_rates_date
+from .hubs import find_city, find_make, find_model, hub_facts, indexable_hubs
 from .models import (
     DOOR_COUNTS,
     City,
@@ -56,10 +58,15 @@ from .models import (
 from .permissions import POSTING_CLOSED_DETAIL, CanPostLocalListing, posting_allowed
 from .phone import effective_contact_phone
 from .places import search_cities
+from .seller_stats import build_report
 from .serializers import (
     CATALOG_ORDERINGS,
     CitySearchSerializer,
     CitySerializer,
+    HubListSerializer,
+    HubQuerySerializer,
+    HubSerializer,
+    ListingStatsSerializer,
     LocalListingCreateSerializer,
     LocalListingDetailSerializer,
     LocalListingImageSerializer,
@@ -77,6 +84,7 @@ from .services import (
     ListingActionError,
     min_photos,
     public_prices,
+    published_ads,
     record_contact_view,
     renew_listing_free,
     send_back_to_moderation,
@@ -151,12 +159,12 @@ def _seller_stats_annotations():
     }
 
 
-def _base_queryset(include_deleted=False):
+def base_queryset(include_deleted=False):
     """Базовая выборка; мягко удалённые (05-S5) исключены, кроме запроса модератора (include_deleted)."""
     qs = LocalListing.objects if include_deleted else LocalListing.objects.exclude(status=LocalListing.Status.DELETED)
     return (
         qs
-        .select_related('owner', 'region', 'city')
+        .select_related('owner__dealer_page', 'region', 'city', 'make_ref')
         .prefetch_related('images', Prefetch('price_history', queryset=public_prices(), to_attr='public_prices'))
         .annotate(**_seller_stats_annotations())
     )
@@ -244,15 +252,12 @@ class LocalListingListCreateView(generics.ListCreateAPIView):
         return LocalListingListSerializer
 
     def get_queryset(self):
-        # 05-Q13: срок мог выйти до ночного expire_listings; без срока (staff-вставка) остаётся в каталоге
-        return LocalListing.objects.filter(status=LocalListing.Status.ACTIVE).filter(
-            Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now()),
-        )
+        return published_ads()
 
     def paginate_queryset(self, queryset):
         # Ids of the page first: joins and seller subqueries would otherwise run for every matching listing.
         page = super().paginate_queryset(queryset.values_list('pk', flat=True))
-        listings = _base_queryset().in_bulk(page)
+        listings = base_queryset().in_bulk(page)
         return [listings[pk] for pk in page if pk in listings]
 
     def get_paginated_response(self, data):
@@ -304,10 +309,10 @@ class LocalListingDetailView(generics.RetrieveUpdateDestroyAPIView):
         # sold публичен (страница «Продано», F6); blocked/deleted/pending и т.д. - только владельцу, а deleted - только staff
         public = Q(status__in=[LocalListing.Status.ACTIVE, LocalListing.Status.SOLD])
         if not user.is_authenticated:
-            return _base_queryset().filter(public)
+            return base_queryset().filter(public)
         if user.has_perm('local_listings.moderate_locallisting'):
-            return _base_queryset(include_deleted=True)
-        return _base_queryset().filter(public | Q(owner=user))
+            return base_queryset(include_deleted=True)
+        return base_queryset().filter(public | Q(owner=user))
 
     def check_object_permissions(self, request, obj):
         super().check_object_permissions(request, obj)
@@ -361,7 +366,7 @@ class MyListingsView(generics.ListAPIView):
         if section is not None and section not in MY_SECTIONS:
             raise serializers.ValidationError({'section': f'Можливі значення: {", ".join(MY_SECTIONS)}.'})
         # deleted не показываются нигде, кроме архива владельца
-        queryset = _base_queryset(include_deleted=section == 'archive').filter(owner=self.request.user)
+        queryset = base_queryset(include_deleted=section == 'archive').filter(owner=self.request.user)
         if section:
             queryset = queryset.filter(status__in=MY_SECTIONS[section])
         return queryset.order_by('-created_at', '-pk')
@@ -387,8 +392,30 @@ class MyListingDetailView(generics.RetrieveAPIView):
     def get_queryset(self):
         user = self.request.user
         if user.has_perm('local_listings.moderate_locallisting'):
-            return _base_queryset(include_deleted=True)
-        return _base_queryset().filter(owner=user)
+            return base_queryset(include_deleted=True)
+        return base_queryset().filter(owner=user)
+
+
+@extend_schema(
+    tags=['local'],
+    summary='Статистика мого оголошення',
+    description='Перегляди, покази телефону, нові діалоги та додавання в обране по днях (Київ). '
+                'Хто саме дивився, не повідомляється. Чужим - 404, анониму - 401.',
+    responses=ListingStatsSerializer,
+)
+class MyListingStatsView(MyListingDetailView):
+    """9.13: access is that of the ad in the cabinet."""
+    serializer_class = ListingStatsSerializer
+
+    def get_queryset(self):
+        user = self.request.user
+        ads = LocalListing.objects.annotate(photos_count=Count('images'))
+        if user.has_perm('local_listings.moderate_locallisting'):
+            return ads
+        return ads.exclude(status=LocalListing.Status.DELETED).filter(owner=user)
+
+    def retrieve(self, request, *args, **kwargs):
+        return Response(self.get_serializer(build_report(self.get_object())).data)
 
 
 class LocalConfigSerializer(serializers.Serializer):
@@ -482,6 +509,52 @@ class ModelListView(CatalogListView):
     def get_queryset(self):
         make = get_object_or_404(VehicleMake, pk=self.kwargs['make_id'], is_active=True)
         return VehicleModel.objects.filter(make=make, is_active=True).prefetch_related('aliases')
+
+
+class PublicHubView(APIView):
+    """9.9: figures of the search landing pages. No personal data; cached and throttled like the catalogue."""
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [InternalSsrAnonRateThrottle, InternalSsrUserRateThrottle]
+
+    def cached_response(self, data):
+        response = Response(data)
+        patch_cache_control(response, public=True, max_age=settings.LOCAL_MAKES_CACHE_SECONDS)
+        return response
+
+
+class LocalHubView(PublicHubView):
+    @extend_schema(
+        tags=['local'], summary='Сторінка марки, моделі або марки в місті: цифри та сусідні сторінки',
+        description='make і model - slug або інше написання з довідника; region і city - slug області та пункту. '
+                    'У відповіді канонічні slug. 404 - такої марки, моделі чи пункту немає.',
+        parameters=[HubQuerySerializer], responses=HubSerializer,
+    )
+    def get(self, request):
+        query = HubQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        params = query.validated_data
+        make = find_make(params['make'])
+        if make is None:
+            raise NotFound()
+        model = city = None
+        if 'model' in params:
+            model = find_model(make, params['model'])
+            if model is None:
+                raise NotFound()
+        if 'city' in params:
+            city = find_city(params['region'], params['city'])
+            if city is None:
+                raise NotFound()
+        return self.cached_response(HubSerializer(hub_facts(make, model, city)).data)
+
+
+class LocalHubListView(PublicHubView):
+    @extend_schema(
+        tags=['local'], summary='Сторінки каталогу, яким вистачає оголошень для індексації (sitemap)',
+        responses=HubListSerializer,
+    )
+    def get(self, request):
+        return self.cached_response(HubListSerializer({'results': indexable_hubs()}).data)
 
 
 @extend_schema(tags=['local'], summary='Список областей України')
@@ -784,6 +857,28 @@ def _public_review_text(text: str) -> str:
     return '' if detect_contacts(text or '') else (text or '')
 
 
+def seller_reviews(user):
+    from deals.models import Review
+
+    return Review.objects.filter(target=user).select_related('author').order_by('-created_at')
+
+
+def seller_reputation(user, reviews) -> dict:
+    """Deals, rating and latest reviews, shown on the seller page and on the dealer page."""
+    from deals.models import Deal
+
+    avg = reviews.aggregate(avg=Avg('rating'))['avg']
+    return {
+        'deal_count': Deal.objects.filter(seller=user, status=Deal.Status.CONFIRMED).count(),
+        'avg_rating': round(avg, 2) if avg is not None else None,
+        'reviews': [
+            {'rating': r.rating, 'text': _public_review_text(r.text), 'created_at': r.created_at,
+             'author_name': public_display_name(r.author)}
+            for r in reviews[:SELLER_REVIEWS_LIMIT]
+        ],
+    }
+
+
 @extend_schema(tags=['local'], summary='Публічна сторінка продавця', responses=None)
 class SellerPublicView(APIView):
     """GET /api/v1/local/sellers/<id>/ - имя (public_display_name), «на сайті з», дилер, счётчики, отзывы, объявления.
@@ -794,36 +889,31 @@ class SellerPublicView(APIView):
     permission_classes = [permissions.AllowAny]
 
     def get(self, request, pk):
-        from deals.models import Deal, Review
-
         from .serializers import member_since
 
         # Один и тот же 404 для всех причин (нет, неактивен, удалён, без публичных данных): перебором id
         # нельзя узнать, какие аккаунты живые (ревью 8.6).
-        user = get_user_model().objects.filter(pk=pk, is_active=True, deleted_at__isnull=True).first()
+        user = (
+            get_user_model().objects.filter(pk=pk, is_active=True, deleted_at__isnull=True)
+            .select_related('dealer_page').first()
+        )
         if user is None:
             raise NotFound()
-        listings = _base_queryset().filter(owner=user, status=LocalListing.Status.ACTIVE).order_by('-created_at')
-        reviews = Review.objects.filter(target=user).select_related('author').order_by('-created_at')
+        listings = base_queryset().filter(owner=user, status=LocalListing.Status.ACTIVE).order_by('-created_at')
+        reviews = seller_reviews(user)
         if not listings.exists() and not reviews.exists():
             raise NotFound()
         paginator = PageNumberPagination()
         page = paginator.paginate_queryset(listings, request, view=self)
-        avg = reviews.aggregate(avg=Avg('rating'))['avg']
         return Response({
             'id': user.pk,
             'display_name': public_display_name(user),
             'member_since': member_since(user),
             'is_verified_dealer': bool(user.is_verified_dealer),
+            'dealer_page_slug': public_slug(user),
             'accepts_messages': seller_page_accepts(user),
             'active_listings_count': listings.count(),
-            'deal_count': Deal.objects.filter(seller=user, status=Deal.Status.CONFIRMED).count(),
-            'avg_rating': round(avg, 2) if avg is not None else None,
-            'reviews': [
-                {'rating': r.rating, 'text': _public_review_text(r.text), 'created_at': r.created_at,
-                 'author_name': public_display_name(r.author)}
-                for r in reviews[:SELLER_REVIEWS_LIMIT]
-            ],
+            **seller_reputation(user, reviews),
             'listings': paginator.get_paginated_response(
                 LocalListingListSerializer(page, many=True, context={'request': request}).data,
             ).data,
@@ -928,12 +1018,12 @@ class LocalListingRenewView(APIView):
 
     def post(self, request, pk):
         # чужое, несуществующее и мягко удалённое неразличимы (404)
-        listing = get_object_or_404(_base_queryset(), pk=pk, owner=request.user)
+        listing = get_object_or_404(base_queryset(), pk=pk, owner=request.user)
         try:
             renew_listing_free(listing, actor=request.user)
         except ListingActionError as exc:
             return Response({'detail': exc.detail}, status=exc.status_code)
-        listing = get_object_or_404(_base_queryset(), pk=pk)
+        listing = get_object_or_404(base_queryset(), pk=pk)
         return Response(LocalListingOwnerSerializer(listing, context={'request': request}).data)
 
 

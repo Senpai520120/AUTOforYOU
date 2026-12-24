@@ -5,7 +5,7 @@ from collections.abc import Mapping
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError
-from django.db.models import Q
+from django.db.models import Prefetch, Q
 from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
@@ -22,23 +22,30 @@ from notifications.models import MarketingSettings
 from pricing.models import Calculation
 from pricing.services import may_use_calculation
 from site_settings.models import SiteSettings
+from users.authentication import session_ended
 from users.permissions import IsBrokerOrAdmin
 
-from . import client_mail, exports
-from .models import Lead, LeadCounter, LeadSource, LeadStatus
+from . import client_mail, crm, exports
+from .models import Lead, LeadCounter, LeadNote, LeadReminder, LeadSource, LeadStatus, ReminderStatus
 from .serializers import (
+    AssigneeSerializer,
     BrokerLeadDetailSerializer,
     BrokerLeadListSerializer,
+    BrokerRefSerializer,
     EmailOptionsSerializer,
     LeadCreatedSerializer,
     LeadCreateSerializer,
     LeadMineSerializer,
+    NoteCreateSerializer,
     PartnerStatusSerializer,
     QualificationSerializer,
+    ReminderSetSerializer,
     SendCalculationSerializer,
     StatusChangeSerializer,
+    staff_ref,
 )
 from .services import (
+    AccountGone,
     AlreadyTaken,
     InvalidTransition,
     KeyConflict,
@@ -158,6 +165,8 @@ class LeadCreateView(APIView):
             )
         except PartnerNotConfigured:
             return Response(PARTNER_NOT_CONFIGURED, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        except AccountGone:
+            raise session_ended() from None
         except IntegrityError:
             # Гонка: параллельный запрос с тем же ключом успел раньше (уникальный индекс). Не наш случай - 500.
             if key is None:
@@ -231,6 +240,7 @@ class MyLeadsView(generics.ListAPIView):
 
 MAX_FILTER_LEN = 100
 TAKEN_BY_OTHER = 'Заявку вже взяв інший брокер'
+ERASED = 'Дані клієнта стерто: нотатки й нагадування більше не додаються'
 ORDERINGS = {'created_at': ('created_at', 'pk'), '-created_at': ('-created_at', '-pk')}
 
 
@@ -242,11 +252,13 @@ class BrokerLeadPagination(PageNumberPagination):
     def get_paginated_response(self, data):
         response = super().get_paginated_response(data)
         response.data['new_count'] = Lead.objects.filter(status=LeadStatus.NEW).count()
+        response.data['median_response_minutes'] = crm.median_response_minutes()
         return response
 
 
 def _broker_queryset():
-    return Lead.objects.select_related('assigned_to', 'duplicate_of')
+    return Lead.objects.select_related('assigned_to', 'duplicate_of').prefetch_related(Prefetch(
+        'reminders', queryset=LeadReminder.objects.filter(status=ReminderStatus.OPEN)))
 
 
 _BROKER_ERRORS = {
@@ -259,10 +271,12 @@ _BROKER_ERRORS = {
 @extend_schema(
     tags=['broker'],
     summary='Заявки (кабинет брокера)',
-    description='Только broker и admin. Фильтры по whitelist: status, source, assigned_to=me, utm_source '
+    description='Только broker и admin. Фильтры по whitelist: status, source, assigned_to=me|none, '
+                'reminder=today (открытое напоминание на сегодня или раньше, по Киеву), utm_source '
                 '(точное совпадение, до 100 символов), search (имя или телефон), ordering=created_at|-created_at. '
-                'Неизвестное значение status/source/assigned_to/ordering или слишком длинное значение дают 400. '
-                'В ответе new_count - число новых заявок.',
+                'Неизвестное значение фильтра или слишком длинное значение дают 400. '
+                'В ответе new_count - число новых заявок, median_response_minutes - медиана минут до первой '
+                'смены статуса человеком по заявкам за 30 дней (null, если таких нет).',
     responses={200: BrokerLeadListSerializer(many=True), 401: _BROKER_ERRORS[401], 403: _BROKER_ERRORS[403]},
 )
 class BrokerLeadListView(generics.ListAPIView):
@@ -296,10 +310,18 @@ class BrokerLeadListView(generics.ListAPIView):
                 qs = qs.filter(source=source)
         assigned = value('assigned_to')
         if assigned:
-            if assigned != 'me':
-                errors['assigned_to'] = 'Дозволено лише me.'
-            else:
+            if assigned == 'me':
                 qs = qs.filter(assigned_to=self.request.user)
+            elif assigned == 'none':
+                qs = qs.filter(assigned_to__isnull=True)
+            else:
+                errors['assigned_to'] = 'Дозволено me або none.'
+        reminder = value('reminder')
+        if reminder:
+            if reminder != 'today':
+                errors['reminder'] = 'Дозволено лише today.'
+            else:
+                qs = qs.filter(crm.due_today())
         utm_source = value('utm_source')
         if utm_source:
             qs = qs.filter(utm__source=utm_source)
@@ -329,7 +351,8 @@ class _BrokerLeadMixin:
 
     def detail(self, lead):
         lead = _broker_queryset().select_related('listing').prefetch_related(
-            'status_changes__changed_by').get(pk=lead.pk)
+            'status_changes__changed_by',
+            Prefetch('notes', queryset=LeadNote.objects.select_related('author'))).get(pk=lead.pk)
         return Response(BrokerLeadDetailSerializer(lead, context={'request': self.request}).data)
 
 
@@ -405,6 +428,113 @@ class BrokerLeadQualificationView(_BrokerLeadMixin, APIView):
         except AlreadyTaken:
             return Response({'detail': TAKEN_BY_OTHER}, status=status.HTTP_409_CONFLICT)
         return self.detail(lead)
+
+
+class _BrokerWriteView(_BrokerLeadMixin, APIView):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'lead_crm'
+
+
+_CRM_ERRORS = {
+    409: OpenApiResponse(description='Заявку вже взяв інший брокер'),
+    429: OpenApiResponse(description='Забагато змін'),
+    **_BROKER_ERRORS,
+}
+
+
+@extend_schema(tags=['broker'], summary='Додати нотатку (бачать лише брокери та адміністратори)',
+               request=NoteCreateSerializer,
+               responses={201: BrokerLeadDetailSerializer, 400: OpenApiResponse(description='Порожньо або задовго'),
+                          409: OpenApiResponse(description='Дані клієнта стерто'),
+                          429: _CRM_ERRORS[429], **_BROKER_ERRORS})
+class BrokerLeadNoteView(_BrokerWriteView):
+    def post(self, request, pk):
+        lead = self.get_lead(pk)
+        serializer = NoteCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            crm.add_note(lead, serializer.validated_data['text'], by=request.user)
+        except crm.Erased:
+            return Response({'detail': ERASED}, status=status.HTTP_409_CONFLICT)
+        response = self.detail(lead)
+        response.status_code = status.HTTP_201_CREATED
+        return response
+
+
+class BrokerLeadReminderView(_BrokerWriteView):
+    @extend_schema(tags=['broker'], summary='Поставити або перенести нагадування «зателефонувати»',
+                   request=ReminderSetSerializer,
+                   responses={200: BrokerLeadDetailSerializer, 400: OpenApiResponse(description='Невірний час'),
+                              **_CRM_ERRORS,
+                              409: OpenApiResponse(description='Заявку взяв інший брокер або дані клієнта стерто')})
+    def put(self, request, pk):
+        lead = self.get_lead(pk)
+        serializer = ReminderSetSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            crm.set_reminder(lead, serializer.validated_data['remind_at'], by=request.user,
+                             is_admin=request.user.is_admin_role)
+        except AlreadyTaken:
+            return Response({'detail': TAKEN_BY_OTHER}, status=status.HTTP_409_CONFLICT)
+        except crm.Erased:
+            return Response({'detail': ERASED}, status=status.HTTP_409_CONFLICT)
+        return self.detail(lead)
+
+    @extend_schema(tags=['broker'], summary='Скасувати нагадування',
+                   responses={200: BrokerLeadDetailSerializer, **_CRM_ERRORS})
+    def delete(self, request, pk):
+        return self._close(request, pk, ReminderStatus.CANCELLED)
+
+    def _close(self, request, pk, outcome):
+        lead = self.get_lead(pk)
+        try:
+            crm.close_reminder(lead, outcome, by=request.user, is_admin=request.user.is_admin_role)
+        except AlreadyTaken:
+            return Response({'detail': TAKEN_BY_OTHER}, status=status.HTTP_409_CONFLICT)
+        except crm.NoOpenReminder:
+            raise NotFound('Відкритого нагадування немає') from None
+        return self.detail(lead)
+
+
+class BrokerLeadReminderDoneView(BrokerLeadReminderView):
+    http_method_names = ['post', 'options']
+
+    @extend_schema(tags=['broker'], summary='Нагадування виконано', request=None,
+                   responses={200: BrokerLeadDetailSerializer, **_CRM_ERRORS})
+    def post(self, request, pk):
+        return self._close(request, pk, ReminderStatus.DONE)
+
+
+@extend_schema(tags=['broker'], summary='Передати заявку іншому брокеру або зняти відповідального',
+               request=AssigneeSerializer,
+               responses={200: BrokerLeadDetailSerializer,
+                          400: OpenApiResponse(description='Не активний брокер або заявку закрито'),
+                          **_CRM_ERRORS})
+class BrokerLeadAssigneeView(_BrokerWriteView):
+    def post(self, request, pk):
+        lead = self.get_lead(pk)
+        serializer = AssigneeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            crm.hand_over(lead, serializer.validated_data['assignee'], by=request.user,
+                          is_admin=request.user.is_admin_role)
+        except AlreadyTaken:
+            return Response({'detail': TAKEN_BY_OTHER}, status=status.HTTP_409_CONFLICT)
+        except crm.NotABroker:
+            raise ValidationError({'assignee': 'Оберіть активного брокера.'}) from None
+        except InvalidTransition as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return self.detail(lead)
+
+
+@extend_schema(tags=['broker'], summary='Активні брокери (кому передати заявку)',
+               responses={200: BrokerRefSerializer(many=True), 401: _BROKER_ERRORS[401], 403: _BROKER_ERRORS[403]})
+class BrokerStaffListView(APIView):
+    permission_classes = [IsBrokerOrAdmin]
+
+    def get(self, request):
+        refs = [staff_ref(user, request) for user in crm.active_brokers()]
+        return Response(BrokerRefSerializer(refs, many=True).data)
 
 
 @extend_schema(

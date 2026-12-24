@@ -25,7 +25,7 @@ from favorites.models import Favorite, PriceDropNotice
 from feedback.models import ContactMessage
 from leads.models import Lead
 from leads.services import create_lead
-from local_listings.models import LocalListing, LocalListingImage
+from local_listings.models import DealerPage, LocalListing, LocalListingImage
 from messaging.models import ContactBlock, Message, MessagingPreference
 from messaging.services import get_or_create_conversation, send_message_to_conversation
 from notifications.models import (
@@ -267,7 +267,7 @@ CLEARED_ON_DELETION = {
     'shipments.Shipment.watchers', 'telegram_bot.TelegramLinkToken.user', 'users.ConsentRecord.user',
     'users.DealerApplication.user', 'users.OidcIdentity.user', 'users.TrustedShop.owner', 'users.ExternalIdentity.user',
     'users.EmailChangeRequest.user', 'users.EmailChangeUndo.user', 'users.UserSession.user',
-    'services.SavedMaster.user', 'services.Booking.client',
+    'services.SavedMaster.user', 'services.Booking.client', 'local_listings.DealerPage.user',
 }
 # Links that stay on purpose, with the reason. The account row they lead to holds no personal data any more.
 _OTHER_SIDE = 'the other side keeps its history and sees DELETED_NAME'
@@ -283,10 +283,13 @@ KEPT_ON_DELETION = {
     'integrations.LotSource.seller': 'source setting; a disabled account publishes nothing (integrations/lot_collect.py)',
     'leads.Lead.assigned_to': _STAFF_LOG,
     'leads.LeadExportLog.user': _STAFF_LOG,
+    'leads.LeadNote.author': _STAFF_LOG,
+    'leads.LeadReminder.author': 'open ones are cancelled by anonymize_user_leads; closed ones are a staff record',
     'leads.LeadPartnerStatusChange.changed_by': _STAFF_LOG,
     'leads.LeadStatusChange.changed_by': _STAFF_LOG,
     'listings.Listing.seller': 'import catalogue lot, business data',
     'local_listings.ContactView.user': 'no contacts inside, cleanup_contact_views removes it by age',
+    'local_listings.DealerContactView.user': 'no contacts inside, cleanup_contact_views removes it by age',
     'services.OpenRequest.author': _OTHER_SIDE,
     'services.OpenRequest.hidden_by': _STAFF_LOG,
     'services.ProContactView.user': 'no contacts inside, cleanup_pro_contact_views removes it by age',
@@ -337,6 +340,7 @@ class AnonymizeTests(AccountTestCase):
         self.payment = Payment.objects.create(user=self.user, order_id='ORD-1', amount='10.00', currency='UAH')
 
         TrustedShop.objects.create(owner=self.user, name='СТО')
+        DealerPage.objects.create(user=self.user, name='Салон')
         SavedSearch.objects.create(user=self.user, name='Пошук', filters={})
         LotAlert.objects.create(
             user=self.user, listing=make_listing(make_vehicle(), self.other), batch=uuid.uuid4())
@@ -610,7 +614,7 @@ class DataExportTests(AccountTestCase):
         'profile', 'consents', 'trusted_shops', 'dealer_applications', 'calculations', 'watched_shipments',
         'leads', 'local_listings', 'imported_listings', 'favorites', 'saved_searches', 'lot_alerts', 'notifications',
         'email_unsubscribes', 'conversations', 'deals', 'reviews_written', 'reviews_received', 'reports_filed', 'payments',
-        'contact_messages',
+        'contact_messages', 'lead_reminders',
     }
 
     def setUp(self):

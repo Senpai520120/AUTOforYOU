@@ -7,10 +7,14 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from django.conf import settings
-from django.db import transaction
-from django.db.models import Q
+from django.contrib.auth import get_user_model
+from django.db import models, transaction
+from django.db.models import F, Q, Value
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
+from audit.models import AuditAction
+from audit.services import log_action
 from landings.services import lead_calculation_snapshot
 from metrics import services as metrics_services
 from metrics.models import MetricKey
@@ -25,11 +29,14 @@ from .models import (
     LeadCommission,
     LeadCounter,
     LeadJournalSettings,
+    LeadNote,
     LeadPartnerStatusChange,
+    LeadReminder,
     LeadSource,
     LeadStatus,
     LeadStatusChange,
     Qualification,
+    ReminderStatus,
 )
 from .validators import clean_attribution, normalize_ua_phone
 
@@ -70,6 +77,10 @@ class PartnerNotConfigured(Exception):
 
 class PartnerChanged(Exception):
     """The partner is no longer the one the caller showed for consent."""
+
+
+class AccountGone(Exception):
+    """The account of the sender was erased or switched off while the request was on its way (API answers 401)."""
 
 
 class KeyConflict(Exception):
@@ -251,6 +262,8 @@ def create_lead(*, user, data: dict, calculation=None, listing=None, landing=Non
         fields['q_budget_ok'] = Decimal(str(budget)) >= journal_cfg.hot_budget_usd
     phone = normalize_ua_phone(data.get('phone'))
     with transaction.atomic():
+        if user is not None:
+            _lock_live_account(user.pk)
         original = find_phone_duplicate(phone, now)
         lead = Lead.objects.create(
             idempotency_key=idempotency_key,
@@ -295,15 +308,40 @@ def create_lead(*, user, data: dict, calculation=None, listing=None, landing=Non
     return lead
 
 
+CLOSED_STATUSES = (LeadStatus.DELIVERED, LeadStatus.REJECTED, LeadStatus.SPAM)
+
+
+def lock_accounts(*ids) -> None:
+    """One lock order everywhere: accounts, then the request, then its reminder.
+
+    users.services.anonymize_user holds the account while it goes through the rows below it. The lock is the one
+    of a change of non-key fields: it waits for that erasure and lets the journals keep referring to the account.
+    Ids that are not numbers (nothing chosen) are skipped.
+    """
+    wanted = [int(pk) for pk in ids if str(pk).isdigit()]
+    list(get_user_model().objects.select_for_update(no_key=True).filter(pk__in=wanted)
+         .order_by('pk').values_list('pk', flat=True))
+
+
+def _lock_live_account(user_id) -> None:
+    """Waits for a running erasure of the account and refuses: nothing may be stored for it afterwards."""
+    lock_accounts(user_id)
+    if not get_user_model().objects.filter(pk=user_id, is_active=True, deleted_at__isnull=True).exists():
+        raise AccountGone()
+
+
 def change_status(lead: Lead, new_status: str, *, by, note: str = '', force: bool = False) -> Lead:
     """Меняет статус и пишет журнал. force — переоткрытие (только admin, решает вызывающий)."""
     if new_status not in LeadStatus.values:
         raise InvalidTransition(f'Невідомий статус: {new_status}')
     with transaction.atomic():
+        lock_accounts(getattr(by, 'pk', None))
         locked = Lead.objects.select_for_update().get(pk=lead.pk)
         old = locked.status
         if old == new_status:
             raise InvalidTransition('Статус не змінився')
+        if note and locked.anonymized_at:
+            raise InvalidTransition('Дані клієнта стерто: статус можна змінити лише без нотатки')
         if not force and new_status not in ALLOWED_TRANSITIONS.get(old, set()):
             raise InvalidTransition(f'Перехід {old} -> {new_status} неприпустимий')
         locked.status = new_status
@@ -312,6 +350,9 @@ def change_status(lead: Lead, new_status: str, *, by, note: str = '', force: boo
             locked.first_response_at = timezone.now()
             fields.append('first_response_at')
         locked.save(update_fields=fields)
+        if new_status in CLOSED_STATUSES:
+            LeadReminder.objects.filter(lead=locked, status=ReminderStatus.OPEN).update(
+                status=ReminderStatus.CANCELLED, updated_at=timezone.now())
         LeadStatusChange.objects.create(
             lead=locked, from_status=old, to_status=new_status,
             changed_by=by if getattr(by, 'is_authenticated', False) else None,
@@ -336,14 +377,14 @@ def allowed_transitions(status: str) -> list[str]:
 def take_lead(lead: Lead, by) -> Lead:
     """«Взяти в роботу»: назначает by и переводит new -> in_progress. Повтор своим - идемпотентен."""
     with transaction.atomic():
+        lock_accounts(by.pk)
         locked = Lead.objects.select_for_update().get(pk=lead.pk)
         if locked.assigned_to_id is not None and locked.assigned_to_id != by.pk:
             raise AlreadyTaken()
-        if locked.status in (LeadStatus.DELIVERED, LeadStatus.REJECTED, LeadStatus.SPAM):
+        if locked.status in CLOSED_STATUSES:
             raise InvalidTransition('Заявку закрито, взяти її в роботу не можна')
         if locked.assigned_to_id != by.pk:
-            locked.assigned_to = by
-            locked.save(update_fields=['assigned_to', 'updated_at'])
+            set_assignee(locked, by, by=by)
         if locked.status == LeadStatus.NEW:
             change_status(locked, LeadStatus.IN_PROGRESS, by=by)
     lead.assigned_to = locked.assigned_to
@@ -353,21 +394,52 @@ def take_lead(lead: Lead, by) -> Lead:
     return lead
 
 
-def _check_owner(locked: Lead, by, is_admin: bool) -> None:
+def check_owner(locked: Lead, by, is_admin: bool) -> None:
+    """A request of another broker is changed by an admin only."""
     if not is_admin and locked.assigned_to_id not in (None, by.pk):
         raise AlreadyTaken()
+
+
+def log_assignment(lead: Lead, before_id: int | None, after_id: int | None, *, by) -> None:
+    """Who handed the request to whom and when; ids only, so the journal stays free of personal data."""
+    log_action(by, AuditAction.LEAD_ASSIGN, lead,
+               before={'assigned_to': before_id}, after={'assigned_to': after_id})
+
+
+def set_assignee(locked: Lead, user, *, by) -> None:
+    """The one place that changes the responsible person (None releases). The caller holds the locks."""
+    before_id = locked.assigned_to_id
+    locked.assigned_to = user
+    locked.save(update_fields=['assigned_to', 'updated_at'])
+    log_assignment(locked, before_id, locked.assigned_to_id, by=by)
+    _move_reminder(locked, user)
+
+
+def _move_reminder(locked: Lead, user) -> None:
+    """The call is the responsible person's job, so is the notice about it; nobody responsible, no call."""
+    reminder = LeadReminder.objects.select_for_update().filter(lead=locked, status=ReminderStatus.OPEN).first()
+    if reminder is None:
+        return
+    if user is None:
+        reminder.status = ReminderStatus.CANCELLED
+    elif reminder.author_id != user.pk:
+        reminder.author = user
+        # Look at it again for the new author, unless the notice about this time has already gone out.
+        if reminder.remind_at > timezone.now() or reminder.notified_at is None:
+            reminder.handled_at = None
+    reminder.save()
 
 
 def broker_change_status(lead: Lead, new_status: str, *, by, note: str = '', is_admin: bool = False) -> Lead:
     """Смена статуса из кабинета: чужую заявку (assigned_to другой) меняет только admin.
     Переход из new автоматически назначает заявку на by (как take). force не принимается."""
     with transaction.atomic():
+        lock_accounts(by.pk)
         locked = Lead.objects.select_for_update().get(pk=lead.pk)
-        _check_owner(locked, by, is_admin)
+        check_owner(locked, by, is_admin)
         change_status(locked, new_status, by=by, note=note)
         if locked.assigned_to_id is None:
-            locked.assigned_to = by
-            locked.save(update_fields=['assigned_to', 'updated_at'])
+            set_assignee(locked, by, by=by)
     lead.assigned_to = locked.assigned_to
     lead.status = locked.status
     lead.first_response_at = locked.first_response_at
@@ -378,8 +450,9 @@ def broker_change_status(lead: Lead, new_status: str, *, by, note: str = '', is_
 def set_partner_status(lead: Lead, value: str, *, by, is_admin: bool = False) -> Lead:
     """Статус партнёра вручную; каждое изменение пишется в журнал (статус заявки не меняется)."""
     with transaction.atomic():
+        lock_accounts(by.pk)
         locked = Lead.objects.select_for_update().get(pk=lead.pk)
-        _check_owner(locked, by, is_admin)
+        check_owner(locked, by, is_admin)
         old = locked.partner_status
         if old != value:
             locked.partner_status = value
@@ -414,8 +487,9 @@ def qualify_lead(lead: Lead, answers: dict, *, by, is_admin: bool = False) -> Le
         raise ValueError(f'Невідомі поля: {sorted(unknown)}')
     cfg = LeadJournalSettings.get_solo()
     with transaction.atomic():
+        lock_accounts(by.pk)
         locked = Lead.objects.select_for_update().get(pk=lead.pk)
-        _check_owner(locked, by, is_admin)
+        check_owner(locked, by, is_admin)
         for key, value in answers.items():
             setattr(locked, key, value)
         if locked.q_budget_ok is None and locked.budget_usd is not None:
@@ -514,19 +588,60 @@ def send_journal_message(lead_id: int) -> str:
 
 # ─── Обезличивание при удалении аккаунта (1.8) ─────────────────────────────────
 
-def anonymize_user_leads(user) -> int:
-    """Стирает контакты в заявках пользователя и отвязывает их от аккаунта.
+def erase_leads(queryset) -> int:
+    """Стирает контакты в заявках, отвязывает их от аккаунта и ставит отметку anonymized_at.
 
     Не трогает то, что нужно для сверки с партнёром и доказательства согласий (2.15):
     public_id, partner_name/partner_status, journal_message_id, attribution_until,
-    calculation_snapshot, UTM/реферер/страницы, журналы статусов и экспорта, ConsentRecord.
+    calculation_snapshot, UTM, журналы статусов (кроме текста заметок) и экспорта, ConsentRecord.
+    Referrer and page addresses stay: core.attribution stores them without query and fragment already.
     Возвращает число заявок.
     """
     from users.display import DELETED_NAME
 
-    # The money record stays; the free text next to it may mention the client.
-    # updated_at moves so that a form opened earlier cannot write the text back.
-    LeadCommission.objects.filter(lead__user=user).update(note='', document_ref='', updated_at=timezone.now())
-    return Lead.objects.filter(user=user).update(
-        name=DELETED_NAME, phone='', email='', contact_handle='', comment='', user=None,
-    )
+    with transaction.atomic():
+        # Locked first: a note being written for one of these requests waits, and is refused after the erasure.
+        ids = list(queryset.select_for_update().order_by('pk').values_list('pk', flat=True))
+        # Notes are free text about the client; the append-only manager is bypassed for this one case.
+        models.QuerySet(model=LeadNote).filter(lead__in=ids).delete()
+        LeadReminder.objects.filter(lead__in=ids).delete()
+        # The journal keeps who, when and which status; the text next to it is about the client.
+        # An entry with the same status twice is written by set_partner_status: no free text, needed to compare.
+        LeadStatusChange.objects.filter(lead__in=ids).exclude(from_status=F('to_status')).update(note='')
+        # The money record stays; the free text next to it may mention the client.
+        # updated_at moves so that a form opened earlier cannot write the text back.
+        LeadCommission.objects.filter(lead__in=ids).update(note='', document_ref='', updated_at=timezone.now())
+        return Lead.objects.filter(pk__in=ids).update(
+            name=DELETED_NAME, phone='', email='', contact_handle='', comment='', city='', vehicle_label='', user=None,
+            anonymized_at=Coalesce(F('anonymized_at'), Value(timezone.now())),
+        )
+
+
+def anonymize_user_leads(user) -> int:
+    """Erasure of the requests of an account that is being deleted."""
+    with transaction.atomic():
+        erased = erase_leads(Lead.objects.filter(user=user))
+        # The account may be a broker's: nobody is left to call at their time.
+        LeadReminder.objects.filter(author=user, status=ReminderStatus.OPEN).update(
+            status=ReminderStatus.CANCELLED, updated_at=timezone.now())
+    return erased
+
+
+def without_live_account(queryset):
+    """Requests not yet erased that no account can take with it: of guests and of accounts already deleted."""
+    deleted = get_user_model().objects.filter(deleted_at__isnull=False)
+    return queryset.filter(Q(user__isnull=True) | Q(user__in=deleted), anonymized_at__isnull=True)
+
+
+def erase_guest_leads(queryset, *, by) -> int:
+    """The same erasure for requests without a live account, on the person's demand (admin action)."""
+    with transaction.atomic():
+        lock_accounts(by.pk)
+        # Locked by id: the changelist queryset may carry joins that FOR UPDATE refuses.
+        leads = list(without_live_account(
+            Lead.objects.select_for_update().filter(pk__in=queryset.values('pk'))).order_by('pk'))
+        erase_leads(Lead.objects.filter(pk__in=[lead.pk for lead in leads]))
+        for lead in leads:
+            # The number of the request only: no text and no contacts.
+            log_action(by, AuditAction.LEAD_ERASE, lead)
+    return len(leads)

@@ -17,10 +17,16 @@ from django.utils import timezone
 from django.utils.html import format_html, format_html_join
 from django.utils.safestring import mark_safe
 
+from users.admin import ask_reason
+from users.new_account import lock_users
+
+from . import dealer_pages
 from .models import (
     AuctionHost,
     City,
     ContactView,
+    DealerContactView,
+    DealerPage,
     ListingDailyStat,
     ListingPriceHistory,
     LocalListing,
@@ -954,3 +960,133 @@ class ListingDailyStatAdmin(admin.ModelAdmin):
                 field: sum(getattr(row, field) for row in rows) for field in EVENT_FIELDS.values()
             }
         return response
+
+
+# ─── Dealer pages (9.21): moderated like master profiles ─────────────────────
+
+_DEALER_SEEN_KEY = 'dealer_page_seen:{}'
+_DEALER_REVIEW_REQUIRED = 'Відкрийте сторінку і перегляньте її: вміст ще не переглянуто або він змінився.'
+
+
+def _apply_to_dealer_pages(modeladmin, request, queryset, operation, done: str, *, needs_review=False):
+    """Run the operation on locked rows. ``needs_review``: only on the version this moderator has opened."""
+    count = 0
+    for pk in list(queryset.values_list('pk', flat=True)):
+        try:
+            with transaction.atomic():
+                # The account before the page, the order of the dealer's cabinet and of the account erasure.
+                lock_users(*DealerPage.objects.filter(pk=pk).values_list('user_id', flat=True))
+                page = DealerPage.objects.select_for_update().filter(pk=pk).first()
+                if page is None:  # erased with the account while we waited
+                    continue
+                if needs_review and request.session.get(_DEALER_SEEN_KEY.format(pk)) != page.content_revision:
+                    raise dealer_pages.TransitionError(_DEALER_REVIEW_REQUIRED)
+                operation(page)
+        except dealer_pages.TransitionError as error:
+            modeladmin.message_user(request, f'#{pk}: {error.messages[0]}', messages.WARNING)
+            continue
+        modeladmin.log_change(request, page, done)
+        count += 1
+    modeladmin.message_user(request, f'{done}: {count}.', messages.SUCCESS)
+
+
+def _apply_to_dealer_pages_with_reason(modeladmin, request, queryset, operation, *, title, done):
+    reason, response = ask_reason(
+        modeladmin, request, queryset, title=title, prompt='Вкажіть причину (її побачить дилер)',
+        required_error='Вкажіть причину.')
+    if response is not None:
+        return response
+    _apply_to_dealer_pages(modeladmin, request, queryset, lambda page: operation(page, reason), done)
+    return None
+
+
+@admin.action(permissions=['moderate'], description='Опублікувати')
+def publish_dealer_pages(modeladmin, request, queryset):
+    _apply_to_dealer_pages(
+        modeladmin, request, queryset, dealer_pages.publish, 'Опубліковано', needs_review=True)
+
+
+@admin.action(permissions=['moderate'], description='Відхилити (з причиною)')
+def reject_dealer_pages(modeladmin, request, queryset):
+    return _apply_to_dealer_pages_with_reason(
+        modeladmin, request, queryset, dealer_pages.reject, title='Відхилення сторінки', done='Відхилено')
+
+
+@admin.action(permissions=['moderate'], description='Заблокувати (з причиною)')
+def block_dealer_pages(modeladmin, request, queryset):
+    return _apply_to_dealer_pages_with_reason(
+        modeladmin, request, queryset, dealer_pages.block, title='Блокування сторінки', done='Заблоковано')
+
+
+@admin.action(permissions=['moderate'], description='Розблокувати (повернути в чернетку)')
+def unblock_dealer_pages(modeladmin, request, queryset):
+    _apply_to_dealer_pages(modeladmin, request, queryset, dealer_pages.unblock, 'Розблоковано')
+
+
+@admin.register(DealerPage)
+class DealerPageAdmin(admin.ModelAdmin):
+    """Content belongs to the dealer and state to the actions, so the form is read only."""
+    list_display = ['pk', 'name', 'city', 'status', 'submitted_at']
+    list_filter = ['status']
+    search_fields = ['name', 'slug', 'user__email']
+    list_select_related = ['city']
+    fields = [
+        'user', 'slug', 'name', 'description', 'city', 'address', 'working_hours', 'logo_preview', 'status',
+        'moderation_comment', 'submitted_at', 'created_at', 'updated_at',
+    ]
+    readonly_fields = fields
+    actions = [publish_dealer_pages, reject_dealer_pages, block_dealer_pages, unblock_dealer_pages]
+
+    @admin.display(description='Логотип')
+    def logo_preview(self, obj):
+        if not obj.logo:
+            return '—'
+        return format_html('<img src="{}" alt="" height="120">', obj.logo.url)
+
+    def change_view(self, request, object_id, form_url='', extra_context=None):
+        # Read before rendering: an edit in between makes the stored version older, so the action refuses.
+        page = self.get_object(request, object_id)
+        response = super().change_view(request, object_id, form_url, extra_context)
+        if page is not None and response.status_code == 200:
+            request.session[_DEALER_SEEN_KEY.format(page.pk)] = page.content_revision
+        return response
+
+    # Moderators have the right of the ads queue, no model permission of their own for this table.
+    def has_module_permission(self, request):
+        return _can_moderate(request)
+
+    def has_view_permission(self, request, obj=None):
+        return _can_moderate(request)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_moderate_permission(self, request):
+        return _can_moderate(request)
+
+
+@admin.register(DealerContactView)
+class DealerContactViewAdmin(admin.ModelAdmin):
+    """Read-only log of phone reveals; the link in the anomaly notice opens it filtered by user."""
+    list_display = ['created_at', 'user', 'page']
+    list_filter = [('created_at', admin.DateFieldListFilter)]
+    search_fields = ['=user__id', '=page__id']
+    list_select_related = ['user', 'page']
+
+    def has_module_permission(self, request):
+        return _can_moderate(request)
+
+    def has_view_permission(self, request, obj=None):
+        return _can_moderate(request)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

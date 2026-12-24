@@ -506,7 +506,7 @@ def anonymize_user(user, *, due_before=None) -> bool:
     from feedback.models import ContactMessage
     from integrations.models import OutboxMessage
     from leads.services import anonymize_user_leads
-    from local_listings.models import ListingStatusChange, LocalListing, LocalListingImage
+    from local_listings.models import DealerPage, ListingStatusChange, LocalListing, LocalListingImage
     from local_listings.status import Trigger, change_status_bulk
     from messaging.models import ContactBlock, MessageImage, MessagingPreference
     from notifications.models import (
@@ -547,6 +547,7 @@ def anonymize_user(user, *, due_before=None) -> bool:
 
         anonymize_user_leads(locked)
         anonymize_services_data(locked)
+        DealerPage.objects.filter(user=locked).delete()  # name, texts and logo are the dealer's own
         ContactMessage.objects.filter(user=locked).delete()  # nobody else needs them, the text is personal
         TrustedShop.objects.filter(owner=locked).delete()
         SavedSearch.objects.filter(user=locked).delete()

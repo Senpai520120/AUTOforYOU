@@ -85,6 +85,16 @@ class TestUploadPipeline(APITestCase):
                 self.assertNotIn(EXIF_MARKER, fh.read())
         self.assertRegex(resp.json()[0]['thumbnail'], r'/media/local_listings/thumbs/[0-9a-f]{32}\.jpg$')
 
+    def test_webp_and_png_are_stored_as_jpeg(self):
+        for fmt in ('WEBP', 'PNG'):
+            with self.subTest(fmt):
+                self.assertEqual(self.upload(image_bytes(fmt, size=(300, 200))).status_code, 201)
+                img = LocalListingImage.objects.latest('pk')
+                for file in (img.image, img.thumbnail):
+                    self.assertTrue(file.name.endswith('.jpg'), file.name)
+                    with file.open('rb'), Image.open(file) as stored:
+                        self.assertEqual(stored.format, 'JPEG')
+
     def test_three_files_three_thumbnails(self):
         self.assertEqual(self.upload(*[image_bytes(size=(900, 900))] * 3).status_code, 201)
         self.assertEqual(LocalListingImage.objects.exclude(thumbnail='').count(), 3)

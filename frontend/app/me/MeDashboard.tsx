@@ -8,11 +8,11 @@ import LoadingState from '@/components/ui/LoadingState';
 import { visibleLinks, type SiteSections } from '@/lib/sections';
 import {
   BadgeCheck, Bell, Bookmark, Calculator, ClipboardList, Flag, FolderOpen, Handshake, Heart, History, Inbox, Lock,
-  MessageSquare, Package, Receipt, Search, Send, Ship, User, Wrench, Hammer, ListChecks, Megaphone, type LucideIcon,
+  MessageSquare, Package, Receipt, Search, Send, Store, Ship, User, Wrench, Hammer, ListChecks, Megaphone, type LucideIcon,
 } from 'lucide-react';
 import { ICON_STROKE } from '@/lib/utils';
 import {
-  ACCOUNT_MENU_LABELS, DEALER_APPLY_LABEL, DECLARED_TYPE_LABELS, NAV_MENU_LABELS, TRUSTED_SHOPS_LABEL,
+  ACCOUNT_MENU_LABELS, DEALER_APPLY_LABEL, DEALER_PAGE_LABEL, DECLARED_TYPE_LABELS, NAV_MENU_LABELS, TRUSTED_SHOPS_LABEL,
   VERIFIED_DEALER_LABEL,
 } from '@/lib/labels';
 import { cabinetGroupOrder, isForAccountTypes, type CabinetGroupId } from '@/lib/cabinet';
@@ -130,6 +130,7 @@ export default function MeDashboard({ sections }: { sections: SiteSections }) {
       title: 'Авто в Україні',
       items: [
         { href: '/me/local-listings', icon: ClipboardList, title: 'Мої оголошення', desc: 'Каталог Україна — мої авто', forTypes: SELLERS },
+        { href: '/me/dealer-page', icon: Store, title: DEALER_PAGE_LABEL, desc: 'Назва, логотип і контакти вашого салону' },
         { href: '/me/messages', icon: MessageSquare, title: 'Повідомлення', desc: 'Переписка по оголошеннях' },
         { href: '/me/favorites', icon: Heart, title: 'Обране', desc: 'Збережені оголошення' },
         { href: '/me/saved-searches', icon: Search, title: 'Збережені пошуки', desc: 'Сповіщення про нові авто' },

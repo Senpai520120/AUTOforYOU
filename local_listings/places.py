@@ -7,6 +7,7 @@ import re
 
 from django.conf import settings
 from django.db.models import Case, IntegerField, Q, Value, When
+from django.utils.text import slugify
 
 _APOSTROPHES = re.compile(r"[\u2019\u02bc\u2018`\u00b4\u02b9\u2032']")
 _DASHES = re.compile(r'[\u2010\u2011\u2012\u2013\u2014\u2015\u2212-]')
@@ -41,3 +42,19 @@ def search_cities(q: str, region_id=None, limit=None):
     return qs.annotate(
         _rank=Case(When(word_start, then=Value(0)), default=Value(1), output_field=IntegerField()),
     ).order_by('_rank', '-is_major', 'name', 'pk')[:limit]
+
+
+def slugify_uk(text: str) -> str:
+    transliteration = {
+        'а': 'a', 'б': 'b', 'в': 'v', 'г': 'h', 'ґ': 'g', 'д': 'd', 'е': 'e',
+        'є': 'ye', 'ж': 'zh', 'з': 'z', 'и': 'y', 'і': 'i', 'ї': 'yi', 'й': 'y',
+        'к': 'k', 'л': 'l', 'м': 'm', 'н': 'n', 'о': 'o', 'п': 'p', 'р': 'r',
+        'с': 's', 'т': 't', 'у': 'u', 'ф': 'f', 'х': 'kh', 'ц': 'ts', 'ч': 'ch',
+        'ш': 'sh', 'щ': 'shch', 'ь': '', 'ю': 'yu', 'я': 'ya',
+        "'": '', '\u2019': '', '\u02bc': '',
+    }
+    result = []
+    for ch in text.lower():
+        result.append(transliteration.get(ch, ch))
+    slug = ''.join(result)
+    return slugify(slug, allow_unicode=False)

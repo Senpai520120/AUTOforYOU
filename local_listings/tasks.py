@@ -129,10 +129,11 @@ def cleanup_contact_views():
     """4.5a (05-S6): журнал показов телефона старше CONTACT_VIEW_RETENTION_DAYS удаляется (раз в сутки)."""
     from django.conf import settings
 
-    from .models import ContactView
+    from .models import ContactView, DealerContactView
 
     cutoff = timezone.now() - timedelta(days=settings.CONTACT_VIEW_RETENTION_DAYS)
-    deleted, _ = ContactView.objects.filter(created_at__lt=cutoff).delete()
+    deleted = sum(
+        model.objects.filter(created_at__lt=cutoff).delete()[0] for model in (ContactView, DealerContactView))
     return {'deleted': deleted}
 
 

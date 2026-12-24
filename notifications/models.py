@@ -16,6 +16,7 @@ class Notification(models.Model):
         DEAL_CANCELLED = 'deal_cancelled', 'Угода скасована'
         REVIEW_RECEIVED = 'review_received', 'Новий відгук'
         NEW_LEAD = 'new_lead', 'Нова заявка брокеру'
+        LEAD_REMINDER = 'lead_reminder', 'Нагадування по заявці'
         LEAD_UNDELIVERED = 'lead_undelivered', 'Заявку не доставлено брокеру'
         CONTACT_ANOMALY = 'contact_anomaly', 'Масовий перегляд телефонів'
         LISTING_EXPIRES_TODAY = 'listing_expires_today', 'Оголошення закінчується сьогодні'

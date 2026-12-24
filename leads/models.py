@@ -302,6 +302,9 @@ class Lead(models.Model):
         editable=False, verbose_name='Повтор заявки',
     )
 
+    # Set when the client's data were erased: nothing about the person may be written here afterwards.
+    anonymized_at = models.DateTimeField('Дані стерто', null=True, blank=True, editable=False)
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -397,6 +400,79 @@ class LeadPartnerStatusChange(models.Model):
 
     def delete(self, *args, **kwargs):
         raise ValidationError('Записи журналу не видаляються.')
+
+
+LEAD_NOTE_MAX_LENGTH = 1000
+
+
+class LeadNote(models.Model):
+    """A broker's working note. Seen by brokers and admins only: never by the client, the export or a notice.
+
+    Append-only; the only way out is erasure with the client's account (anonymize_user_leads).
+    """
+    lead = models.ForeignKey(Lead, on_delete=models.CASCADE, related_name='notes')
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+',
+        verbose_name='Автор',
+    )
+    text = models.TextField('Нотатка', max_length=LEAD_NOTE_MAX_LENGTH)
+    created_at = models.DateTimeField('Коли', auto_now_add=True)
+
+    objects = AppendOnlyQuerySet.as_manager()
+
+    class Meta:
+        verbose_name = 'Нотатка до заявки'
+        verbose_name_plural = 'Нотатки до заявок'
+        ordering = ['-created_at', '-pk']
+
+    def __str__(self):
+        return f'note lead={self.lead_id}'
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError('Нотатка не змінюється.')
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError('Нотатки не видаляються.')
+
+
+class ReminderStatus(models.TextChoices):
+    OPEN = 'open', 'Очікує'
+    DONE = 'done', 'Виконано'
+    CANCELLED = 'cancelled', 'Скасовано'
+
+
+class LeadReminder(models.Model):
+    """«Зателефонувати» at a set time. Holds no text, so that its notice cannot carry personal data."""
+    lead = models.ForeignKey(Lead, on_delete=models.CASCADE, related_name='reminders')
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+',
+    )
+    remind_at = models.DateTimeField('Коли нагадати')
+    status = models.CharField('Стан', max_length=10, choices=ReminderStatus.choices, default=ReminderStatus.OPEN)
+    # Set once, when the due reminder was looked at: the notice was sent, or nobody was left to get it.
+    handled_at = models.DateTimeField(null=True, blank=True, editable=False)
+    # Empty on a handled reminder: the author had lost the right to it, so a new author still has to hear of it.
+    notified_at = models.DateTimeField(null=True, blank=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Нагадування по заявці'
+        verbose_name_plural = 'Нагадування по заявках'
+        ordering = ['-created_at', '-pk']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['lead'], condition=models.Q(status=ReminderStatus.OPEN), name='lead_one_open_reminder'),
+        ]
+        indexes = [
+            models.Index(
+                fields=['remind_at'], condition=models.Q(status=ReminderStatus.OPEN), name='lead_reminder_open_idx'),
+        ]
+
+    def __str__(self):
+        return f'reminder lead={self.lead_id} {self.status}'
 
 
 class LeadExportLog(models.Model):

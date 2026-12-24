@@ -1,6 +1,6 @@
 // Структуровані дані schema.org (задача 9.54): прив'язка чистого ядра (jsonld-core.ts) до налаштувань сайту.
 import type { ProDetail } from '@/lib/services';
-import type { LandingDetail, Listing, LocalListing, SiteSettings } from '@/lib/types';
+import type { LandingDetail, Listing, LocalListing, PublicDealer, SiteSettings } from '@/lib/types';
 import { SITE_NAME, SITE_URL } from '@/lib/site';
 import { listingSlug } from '@/lib/utils';
 import { ownerTitle, supportContact } from '@/lib/site-settings';
@@ -10,6 +10,7 @@ import {
   buildBreadcrumbLd,
   buildCarLd,
   buildFaqLd,
+  buildItemListLd,
   buildOrganizationLd,
   buildVehicleOfferLd,
   buildWebsiteLd,
@@ -40,6 +41,9 @@ export function organizationLd(s: SiteSettings | null): JsonLd {
 export const websiteLd = (): JsonLd => buildWebsiteLd(SITE);
 
 export const breadcrumbLd = (crumbs: Crumb[]): JsonLd => buildBreadcrumbLd(SITE_URL, crumbs);
+
+/** ItemList of public pages (name and path only). */
+export const itemListLd = (items: Crumb[]): JsonLd | null => buildItemListLd(SITE_URL, items);
 
 /** FAQPage для питань про модель; null — питань немає. */
 export const faqLd = (items: FaqEntry[]): JsonLd | null => buildFaqLd(items);
@@ -105,6 +109,17 @@ export function proLd(p: ProDetail): JsonLd {
     knowsAbout: serviceType,
   };
 }
+
+/** A dealer page (9.21): the name and where the salon is, nothing about a person. */
+export const dealerLd = (d: PublicDealer): JsonLd => ({
+  '@context': 'https://schema.org',
+  '@type': 'AutoDealer',
+  name: d.name,
+  address: {
+    '@type': 'PostalAddress', addressLocality: d.city_name || undefined, streetAddress: d.address || undefined,
+    addressCountry: 'UA',
+  },
+});
 
 /** Car for a model landing; the estimate is marked up only once the rates are no longer demo. */
 export const landingCarLd = (p: LandingDetail): JsonLd =>

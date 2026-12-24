@@ -52,6 +52,7 @@ _TYPES_OF_GROUP = {
     ),
     REQUESTS: (
         _T.LEAD_STATUS,
+        _T.LEAD_REMINDER,
         _T.SERVICE_REQUEST_NEW,
         _T.SERVICE_REQUEST_STATUS,
         _T.SERVICE_REVIEW_ASK,

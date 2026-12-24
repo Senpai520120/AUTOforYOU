@@ -5,14 +5,14 @@ import DirectMessageButton from '@/components/messaging/DirectMessageButton';
 import LocalListingCard from '@/components/local/LocalListingCard';
 import EmptyState from '@/components/ui/EmptyState';
 import ReportButton from '@/components/reports/ReportButton';
+import { Reviews, Stars } from '@/components/trust/SellerReputation';
 import { sellerPath } from '@/api/sellers';
 import { INTERNAL_API_URL, internalHeaders } from '@/lib/config.server';
 import { publicMedia } from '@/lib/server-api';
 import { isC2CEnabled } from '@/lib/c2c';
 import { buildMetadata } from '@/lib/seo';
-import { SELLER_NOT_FOUND, VERIFIED_DEALER_LABEL, memberSinceLabel } from '@/lib/labels';
+import { DEALER_PAGE_LABEL, SELLER_NOT_FOUND, VERIFIED_DEALER_LABEL, memberSinceLabel } from '@/lib/labels';
 import type { SellerProfile } from '@/lib/types';
-import { formatDate } from '@/lib/format';
 
 // Дані продавця змінюються з кожним оголошенням; під час збірки бекенд недоступний.
 export const dynamic = 'force-dynamic';
@@ -47,11 +47,6 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   // У canonical — лише id з відповіді сервера, не сирий сегмент URL.
   const path = data.kind === 'ok' ? `/sellers/${data.seller.id}` : '/ua';
   return buildMetadata({ title, description: `${title}: оголошення та відгуки на AUTOforYOU`, path, noindex: true });
-}
-
-function Stars({ value }: { value: number }) {
-  const r = Math.max(0, Math.min(5, Math.round(value)));
-  return <span className="text-foreground" aria-label={`Оцінка ${value.toFixed(1)} з 5`}>{'★'.repeat(r)}{'☆'.repeat(5 - r)}</span>;
 }
 
 export default async function SellerPage({ params, searchParams }: { params: Params; searchParams: Search }) {
@@ -97,6 +92,13 @@ export default async function SellerPage({ params, searchParams }: { params: Par
           )}
           <ReportButton sellerId={s.id} className="ml-auto" />
         </div>
+        {s.dealer_page_slug && (
+          <p className="mt-2 text-sm">
+            <Link href={`/dealers/${s.dealer_page_slug}`} className="text-link underline underline-offset-4">
+              {DEALER_PAGE_LABEL}
+            </Link>
+          </p>
+        )}
         {s.accepts_messages && (
           <div className="mt-3">
             <DirectMessageButton target={{ seller: s.id }} name={s.display_name} ownerId={s.id} />
@@ -132,23 +134,7 @@ export default async function SellerPage({ params, searchParams }: { params: Par
         )}
       </section>
 
-      {s.reviews.length > 0 && (
-        <section className="mt-8">
-          <h2 className="font-medium text-foreground mb-3">Відгуки</h2>
-          <ul className="space-y-3">
-            {s.reviews.map((r, i) => (
-              <li key={i} className="bg-card border border-border rounded-xl p-4 text-sm">
-                <div className="flex items-center gap-2">
-                  <Stars value={r.rating} />
-                  <span className="text-foreground font-medium">{r.author_name}</span>
-                  <span className="text-muted-foreground text-xs">{formatDate(r.created_at)}</span>
-                </div>
-                {r.text && <p className="mt-1 text-foreground whitespace-pre-line">{r.text}</p>}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <Reviews reviews={s.reviews} />
     </div>
   );
 }

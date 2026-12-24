@@ -3,6 +3,7 @@ from datetime import timedelta
 from django import forms
 from django.conf import settings
 from django.contrib import admin, messages
+from django.contrib.admin import helpers
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.db.models import Q
@@ -26,7 +27,17 @@ from .models import (
     LeadPartnerStatusChange,
     LeadStatusChange,
 )
-from .services import ALLOWED_TRANSITIONS, Q_FIELDS, change_status, qualify_lead, set_partner_status
+from .services import (
+    ALLOWED_TRANSITIONS,
+    Q_FIELDS,
+    change_status,
+    erase_guest_leads,
+    lock_accounts,
+    qualify_lead,
+    set_assignee,
+    set_partner_status,
+    without_live_account,
+)
 
 DIRECT = 'пряме'
 RESEND_ACTION_LIMIT = 20  # защита от случайного «выбрать все»: каждая заявка - Telegram и письмо
@@ -129,11 +140,18 @@ class LeadAdminForm(forms.ModelForm):
         model = Lead
         fields = ('status', 'partner_status', 'assigned_to', *Q_FIELDS)
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # changed_data then means «changed in this tab», not «differs from what a colleague has saved since».
+        for name in self._meta.fields:
+            if name in self.fields:
+                self.fields[name].show_hidden_initial = True
+
     def clean(self):
         cleaned = super().clean()
         new = cleaned.get('status')
         old = self.instance.status
-        if new and new != old:
+        if 'status' in self.changed_data and new != old:
             if cleaned.get('reopen') and not can_reopen(self.request_user):
                 raise forms.ValidationError('Перевідкривати заявки може лише адміністратор.')
             if not cleaned.get('reopen') and new not in ALLOWED_TRANSITIONS.get(old, set()):
@@ -152,7 +170,7 @@ class LeadAdmin(admin.ModelAdmin):
                     'status', 'is_duplicate', 'partner_status', 'qualification', 'total_uah', 'telegram_status', 'email_status', 'telegram_sent_at')
     list_filter = ('status', 'partner_status', 'qualification', 'source', 'telegram_status', 'email_status',
                    DuplicateFilter, UnansweredFilter, UtmSourceFilter)
-    actions = ['resend_to_broker', 'export_csv']
+    actions = ['resend_to_broker', 'export_csv', 'erase_data']
     search_fields = ('public_id', 'name', 'phone')
     date_hierarchy = 'created_at'
     inlines = [LeadStatusChangeInline, LeadPartnerStatusChangeInline]
@@ -169,7 +187,7 @@ class LeadAdmin(admin.ModelAdmin):
         'undelivered_alerted_at',
         'calculation', 'listing', 'local_listing', 'snapshot_summary', 'calculation_snapshot', 'total_usd', 'total_uah',
         'consent_at', 'partner_name', 'partner_consent_at', 'partner_consent_text',
-        'marketing_unsubscribed_at',
+        'marketing_unsubscribed_at', 'anonymized_at',
         'created_at', 'updated_at',
     )
     fields = (
@@ -184,7 +202,7 @@ class LeadAdmin(admin.ModelAdmin):
         'undelivered_alerted_at',
         'calculation', 'listing', 'local_listing', 'snapshot_summary', 'calculation_snapshot', 'total_usd', 'total_uah',
         'consent_at', 'partner_name', 'partner_consent_at', 'partner_consent_text',
-        'marketing_unsubscribed_at',
+        'marketing_unsubscribed_at', 'anonymized_at',
         'created_at', 'updated_at',
     )
 
@@ -215,6 +233,28 @@ class LeadAdmin(admin.ModelAdmin):
         filters = {k: v for k, v in request.GET.dict().items() if k != 'q'}
         filters['selected'] = len(ids)
         return exports.csv_response(qs, user=request.user, channel='admin', filters=filters)
+
+    def has_erase_permission(self, request):
+        return can_reopen(request.user) and self.has_change_permission(request)
+
+    @admin.action(description='Стерти дані заявки', permissions=['erase'])
+    def erase_data(self, request, queryset):
+        # Requests of a live account go with the account: its owner still sees them in the cabinet.
+        guests = without_live_account(queryset)
+        if request.POST.get('confirm') != 'yes':
+            context = {
+                **self.admin_site.each_context(request),
+                'title': 'Стерти дані заявок?',
+                'opts': self.model._meta,
+                'leads': guests,
+                'skipped': queryset.count() - guests.count(),
+                'selected': request.POST.getlist(helpers.ACTION_CHECKBOX_NAME),
+                'action_checkbox_name': helpers.ACTION_CHECKBOX_NAME,
+            }
+            return TemplateResponse(request, 'admin/leads/erase_confirm.html', context)
+        count = erase_guest_leads(queryset, by=request.user)
+        self.message_user(request, f'Стерто дані заявок: {count}', messages.SUCCESS)
+        return None
 
     def get_urls(self):
         custom = [path('funnel/', self.admin_site.admin_view(self.funnel_view), name='leads_lead_funnel')]
@@ -269,32 +309,46 @@ class LeadAdmin(admin.ModelAdmin):
     def has_delete_permission(self, request, obj=None):
         return request.user.is_superuser
 
+    def get_object(self, request, object_id, from_field=None):
+        obj = super().get_object(request, object_id, from_field)
+        if obj is None or request.method != 'POST':
+            return obj
+        # The admin views run in a transaction: from here to the commit nobody else changes or erases the request.
+        lock_accounts(request.user.pk, request.POST.get('assigned_to'))
+        return self.get_queryset(request).select_for_update().get(pk=obj.pk)
+
     def get_form(self, request, obj=None, **kwargs):
+        request.current_assignee_id = obj.assigned_to_id if obj else None
         form = super().get_form(request, obj, **kwargs)
         form.request_user = request.user
         return form
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
         if db_field.name == 'assigned_to':
-            kwargs['queryset'] = get_user_model().objects.filter(is_staff=True).filter(
-                Q(role='broker') | Q(role='admin') | Q(is_superuser=True)
-            )
+            active = Q(is_staff=True, is_active=True, is_banned=False, deleted_at__isnull=True) & (
+                Q(role='broker') | Q(role='admin') | Q(is_superuser=True))
+            # The present value stays selectable, otherwise saving the form would release the request.
+            current = Q(pk=getattr(request, 'current_assignee_id', None))
+            kwargs['queryset'] = get_user_model().objects.filter(active | current)
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
     def save_model(self, request, obj, form, change):
         if not change:
             return super().save_model(request, obj, form, change)
-        new_status, new_partner = obj.status, obj.partner_status
-        obj.status, old_partner = Lead.objects.values_list('status', 'partner_status').get(pk=obj.pk)
-        obj.partner_status = old_partner
-        super().save_model(request, obj, form, change)
-        if new_status != obj.status:
-            change_status(obj, new_status, by=request.user, force=bool(form.cleaned_data.get('reopen')))
-        if new_partner != old_partner:
-            set_partner_status(obj, new_partner, by=request.user, is_admin=can_reopen(request.user))
-        if any(f in form.changed_data for f in Q_FIELDS):
-            qualify_lead(obj, {f: getattr(obj, f) for f in Q_FIELDS}, by=request.user,
-                         is_admin=can_reopen(request.user))
+        # Only what was changed in the form is written, onto the row locked in get_object: the rest of `obj`
+        # may be older than a hand-over or an erasure.
+        data, changed, by = form.cleaned_data, set(form.changed_data), request.user
+        lead = Lead.objects.select_for_update().get(pk=obj.pk)
+        if 'status' in changed and data['status'] != lead.status:
+            change_status(lead, data['status'], by=by, force=bool(data.get('reopen')))
+        if 'partner_status' in changed:
+            set_partner_status(lead, data['partner_status'], by=by, is_admin=can_reopen(by))
+        answers = {name: data[name] for name in Q_FIELDS if name in changed}
+        if answers:
+            qualify_lead(lead, answers, by=by, is_admin=can_reopen(by))
+        # Last: a broker who hands the request over may no longer change it.
+        if 'assigned_to' in changed and getattr(data['assigned_to'], 'pk', None) != lead.assigned_to_id:
+            set_assignee(lead, data['assigned_to'], by=by)
 
 
 @admin.register(LeadNotificationSettings)
@@ -391,8 +445,18 @@ class LeadCommissionForm(forms.ModelForm):
         if self.instance.pk:
             self.initial['version'] = self.instance.updated_at.isoformat()
 
+    def _refuse_text_of_erased_client(self, cleaned):
+        lead = cleaned.get('lead') or (self.instance.lead if self.instance.pk else None)
+        # Locked before the commission row, the order of the erasure; an erasure in progress is waited for.
+        if lead and Lead.objects.select_for_update().get(pk=lead.pk).anonymized_at:
+            for name in commission.TEXT_FIELDS:
+                if cleaned.get(name):
+                    self.add_error(name, 'Дані клієнта стерто: це поле більше не заповнюється.')
+
     def clean(self):
         cleaned = super().clean()
+        if 'commission_due' in self.fields:
+            self._refuse_text_of_erased_client(cleaned)
         if 'commission_due' not in self.fields or 'commission_due' in self.errors:
             return cleaned  # view-only page, or the typed value is already rejected
         previous = (commission.lock_for_edit(self.instance.pk, cleaned.get('version'))

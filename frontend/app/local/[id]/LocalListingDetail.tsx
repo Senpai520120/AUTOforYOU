@@ -140,6 +140,13 @@ export default function LocalListingDetail({ listing, similar = [], showImport =
       <div className="mb-4 flex items-center gap-1 text-sm text-muted-foreground">
         <Link href="/ua" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-link hover:underline">{CATALOG_LABEL}</Link>
         <ChevronRight className="size-4" strokeWidth={ICON_STROKE} aria-hidden="true" />
+        {listing.make_slug && (
+          <>
+            <Link href={`/ua/cars/${encodeURIComponent(listing.make_slug)}`}
+              className="inline-flex min-h-11 items-center underline-offset-4 hover:text-link hover:underline">{listing.make}</Link>
+            <ChevronRight className="size-4" strokeWidth={ICON_STROKE} aria-hidden="true" />
+          </>
+        )}
         <span>{listing.make} {listing.model}</span>
       </div>
 
@@ -375,13 +382,12 @@ export default function LocalListingDetail({ listing, similar = [], showImport =
           )}
 
           {(isActive || isSold) && (
-            <ShareListing listingId={listing.id}
-              title={`${listing.make} ${listing.model} ${listing.year}, ${price} ${listing.currency}`} />
-          )}
-
-          {social && !isOwner && isActive && (
-            <div className="mt-3 flex justify-end">
-              <ReportButton listingId={listing.id} />
+            <div className="mt-3 flex flex-wrap items-start gap-2">
+              <ShareListing listingId={listing.id}
+                title={`${listing.make} ${listing.model} ${listing.year}, ${price} ${listing.currency}`} />
+              {social && !isOwner && isActive && (
+                <ReportButton listingId={listing.id} className="min-h-11 border border-border" />
+              )}
             </div>
           )}
         </div>

@@ -876,3 +876,83 @@ class ModerationThresholds(models.Model):
     @classmethod
     def load(cls):
         return cls.objects.get_or_create(pk=1)[0]
+
+
+class DealerPageStatus(models.TextChoices):
+    DRAFT = 'draft', 'Чернетка'
+    MODERATION = 'moderation', 'На модерації'
+    PUBLISHED = 'published', 'Опубліковано'
+    REJECTED = 'rejected', 'Відхилено'
+    BLOCKED = 'blocked', 'Заблоковано'
+
+
+class DealerPageQuerySet(models.QuerySet):
+    def public(self):
+        """Published pages of verified dealers with a live account: the only ones a visitor may see.
+
+        Keep in step with ``dealer_pages.public_slug``, the same rule for a user already loaded.
+        """
+        return self.filter(
+            status=DealerPageStatus.PUBLISHED, slug__isnull=False, user__is_verified_dealer=True,
+            user__is_active=True, user__is_banned=False, user__deleted_at__isnull=True,
+            user__deletion_scheduled_at__isnull=True,
+        )
+
+
+class DealerPage(models.Model):
+    """The public page of a verified car dealer (9.21), moderated like a master profile."""
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='dealer_page', verbose_name='Користувач',
+    )
+    # Made once, at the first publication, from the name the moderator approved; renaming keeps it.
+    slug = models.SlugField('Адреса сторінки', max_length=100, unique=True, null=True, blank=True, editable=False)
+    # Every field may stay empty in a draft.
+    name = models.CharField('Назва салону', max_length=100, blank=True)
+    description = models.TextField('Опис', max_length=3000, blank=True)
+    city = models.ForeignKey(
+        City, null=True, blank=True, on_delete=models.PROTECT, related_name='+', verbose_name='Місто',
+    )
+    address = models.CharField('Адреса', max_length=200, blank=True)
+    working_hours = models.CharField('Графік роботи', max_length=200, blank=True)
+    logo = SanitizedImageField('Логотип', upload_to=UuidUploadTo('dealers'), blank=True)
+
+    status = models.CharField(
+        'Статус', max_length=12, choices=DealerPageStatus.choices, default=DealerPageStatus.DRAFT,
+    )
+    moderation_comment = models.CharField('Причина відмови', max_length=500, blank=True)
+    submitted_at = models.DateTimeField('Подано на модерацію', null=True, blank=True)
+    # Grows with every edit by the dealer, so a moderator cannot approve a text he has not seen.
+    content_revision = models.PositiveIntegerField('Версія вмісту', default=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    objects = DealerPageQuerySet.as_manager()
+
+    class Meta:
+        verbose_name = 'Сторінка автосалону'
+        verbose_name_plural = 'Сторінки автосалонів'
+        ordering = ['-created_at', '-pk']
+
+    def __str__(self):
+        return self.name or f'Автосалон #{self.pk}'
+
+
+class DealerContactView(models.Model):
+    """One reveal of a salon's phone. The number itself is not stored; rows live CONTACT_VIEW_RETENTION_DAYS."""
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='dealer_contact_views',
+        verbose_name='Користувач',
+    )
+    page = models.ForeignKey(
+        DealerPage, on_delete=models.CASCADE, related_name='contact_views', verbose_name='Автосалон',
+    )
+    created_at = models.DateTimeField('Коли', default=timezone.now, db_index=True)
+
+    class Meta:
+        verbose_name = 'Перегляд телефону автосалону'
+        verbose_name_plural = 'Перегляди телефонів автосалонів'
+        ordering = ['-created_at']
+        indexes = [models.Index(fields=['user', 'created_at'], name='dcv_user_created_idx')]
+
+    def __str__(self):
+        return f'#{self.user_id} → автосалон #{self.page_id}'

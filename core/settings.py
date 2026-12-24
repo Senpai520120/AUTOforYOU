@@ -452,6 +452,8 @@ REST_FRAMEWORK = {
         # 10.14: «надіслати собі розрахунок», on IP; a recipient also has THROTTLE_PASSWORD_RESET_EMAIL_RATE.
         'calculation_email': os.environ.get('THROTTLE_CALCULATION_EMAIL_RATE', '5/hour'),
         'lead_export': os.environ.get('THROTTLE_LEAD_EXPORT_RATE', '10/hour'),
+        # 9.23: notes, reminders and hand-overs in the broker cabinet, per account.
+        'lead_crm': os.environ.get('THROTTLE_LEAD_CRM_RATE', '200/hour'),
         'register': os.environ.get('THROTTLE_REGISTER_RATE', '5/hour'),
         'refresh': os.environ.get('THROTTLE_REFRESH_RATE', '30/min'),
         'verify_resend': os.environ.get('THROTTLE_VERIFY_RESEND_RATE', '3/hour'),
@@ -502,6 +504,8 @@ SPECTACULAR_SETTINGS = {
         ['rest_framework.permissions.AllowAny'] if API_DOCS_PUBLIC else ['users.permissions.IsAdminRole']
     ),
     'ENUM_NAME_OVERRIDES': {
+        # Master profiles and dealer pages (9.21) have the same moderation statuses: one component, the old name.
+        'MyProfileStatusEnum': 'services.models.ProStatus',
         'VehicleFuelTypeEnum': ['petrol', 'diesel', 'electric', 'hybrid'],
         'LocalListingFuelTypeEnum': ['petrol', 'diesel', 'electric', 'hybrid', 'gas'],
         'CustomsExciseFuelTypeEnum': ['petrol', 'diesel', 'electric', 'hybrid', 'phev'],
@@ -641,6 +645,8 @@ CITY_SEARCH_LIMIT = int(os.environ.get('CITY_SEARCH_LIMIT', '20'))
 # 8.1: make/model catalogue. The file is the owner's data (none is shipped); empty - nothing is imported.
 VEHICLE_CATALOG_FILE = os.environ.get('VEHICLE_CATALOG_FILE', '')
 LOCAL_MAKES_CACHE_SECONDS = int(os.environ.get('LOCAL_MAKES_CACHE_SECONDS', '300'))
+# 9.9: a make / model / city page with fewer active ads is shown, but with noindex and outside the sitemap.
+LOCAL_HUB_MIN_ADS = 3
 # 4.10: подача объявления только с телефоном, подтверждённым через Telegram (staff не блокируется).
 PHONE_VERIFICATION_REQUIRED = os.environ.get('PHONE_VERIFICATION_REQUIRED', 'true').strip().lower() in ('true', '1', 'yes')
 # 4.10: SMS-подтверждение телефона - этап «Рост»; пока любой вызов SmsVerifier -> NotConfigured.
@@ -1052,6 +1058,12 @@ CELERY_BEAT_SCHEDULE = {
     'resend-undelivered-leads': {
         'task': 'leads.tasks.resend_undelivered_leads',
         'schedule': float(_positive_int_env('LEAD_NOTIFY_RETRY_MINUTES', 10) * 60),
+    },
+    # «Зателефонувати» reminders of the broker cabinet (9.23)
+    'send-lead-reminders': {
+        'task': 'leads.tasks.send_lead_reminders',
+        'schedule': _crontab(minute='*'),
+        'options': {'expire_seconds': 55},
     },
     # Заявки без ответа брокера дольше порогов: алерт владельцу раз в час (10.6)
     'alert-unanswered-leads': {

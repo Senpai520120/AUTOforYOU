@@ -9,6 +9,7 @@ import { getAbout } from '@/lib/about';
 import { absoluteUrl } from '@/lib/site';
 import type { CatalogCity } from '@/lib/services';
 import { listingSlug } from '@/lib/utils';
+import { hubPath, type HubAddress } from '@/lib/hubs';
 
 // Залежить від прапорців з API: без цього збірка запекла б значення на момент build.
 export const dynamic = 'force-dynamic';
@@ -55,6 +56,25 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     url: absoluteUrl(path), changeFrequency: 'weekly' as const, priority: 0.6,
   }));
 
+  // 9.9: make, model and city pages that have enough ads; the API names only those.
+  const hubs = c2c ? await serverGet<{ results: HubAddress[] }>('/api/v1/local/hubs/', 600) : null;
+  const hubRoutes: MetadataRoute.Sitemap = (hubs?.results ?? []).map(h => ({
+    url: absoluteUrl(hubPath({
+      make: h.make, model: h.model ?? undefined, region: h.region ?? undefined, city: h.city ?? undefined,
+    })),
+    changeFrequency: 'daily' as const,
+    priority: 0.7,
+  }));
+
+  // 9.21: the API names only the dealer pages that may be indexed.
+  const dealers = c2c ? await fetchAll<{ slug: string; updated_at: string }>('/api/v1/local/dealers/', limit) : [];
+  const dealerRoutes: MetadataRoute.Sitemap = dealers.map(d => ({
+    url: absoluteUrl(`/dealers/${d.slug}`),
+    lastModified: new Date(d.updated_at),
+    changeFrequency: 'daily' as const,
+    priority: 0.6,
+  }));
+
   // Статичні сторінки. /calculator навмисно немає: він noindex (11-Q5).
   const staticRoutes: MetadataRoute.Sitemap = [
     { url: absoluteUrl('/'), changeFrequency: 'daily', priority: 1 },
@@ -78,7 +98,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...serviceRoutes,
   ];
 
-  let room = Math.max(0, limit - staticRoutes.length);
+  let room = Math.max(0, limit - staticRoutes.length - hubRoutes.length - dealerRoutes.length);
 
   // Лоти: тільки при увімкненому LOTS_ENABLED; URL — канонічний slug (11-Q2).
   let lotRoutes: MetadataRoute.Sitemap = [];
@@ -122,5 +142,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.6,
   }));
 
-  return [...staticRoutes, ...serviceRoutes, ...selectionRoutes, ...landingRoutes, ...lotRoutes, ...localRoutes];
+  return [...staticRoutes, ...hubRoutes, ...dealerRoutes, ...serviceRoutes, ...selectionRoutes, ...landingRoutes, ...lotRoutes, ...localRoutes];
 }

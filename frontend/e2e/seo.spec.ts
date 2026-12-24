@@ -208,7 +208,7 @@ test.describe('SEO: robots.txt', () => {
     const res = await request.get('/robots.txt');
     expect(res.status()).toBe(200);
     const lines = (await res.text()).split(/\r?\n/);
-    for (const rule of ['/me$', '/me/', '/b2b$', '/b2b/', '/dealers/', '/local/new', '/local/*/edit', '/login', '/register', '/admin/', '/api/']) {
+    for (const rule of ['/me$', '/me/', '/b2b$', '/b2b/', '/dealers/apply', '/local/new', '/local/*/edit', '/login', '/register', '/admin/', '/api/']) {
       expect(lines, rule).toContain(`Disallow: ${rule}`);
     }
     // Голе `/me` закрило б за префіксом /media/ (фото оголошень).

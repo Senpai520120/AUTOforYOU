@@ -200,7 +200,7 @@ class ConversationDetailView(APIView):
             # Slow image processing before the transaction of the service takes its locks.
             if sr.validated_data['images']:
                 ensure_can_send(request.user, conv, sr.validated_data['text'], has_photos=True)
-            photos = [prepare_photo(file, as_jpeg=True) for file in sr.validated_data['images']]
+            photos = [prepare_photo(file) for file in sr.validated_data['images']]
             msg, detected = send_message_to_conversation(
                 sender=request.user,
                 conversation=conv,

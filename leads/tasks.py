@@ -390,3 +390,11 @@ def resend_journal():
     ).order_by('created_at').values_list('pk', flat=True)[:RESEND_BATCH])
     sent = sum(1 for pk in ids if send_journal_message(pk) == 'sent')
     return {'sent': sent, 'tried': len(ids)}
+
+
+@shared_task(base=ResilientTask, name='leads.tasks.send_lead_reminders', ignore_result=True)
+def send_lead_reminders():
+    """Every minute: the notice «зателефонувати» for reminders whose time has come (9.23)."""
+    from .crm import send_due_reminders
+
+    send_due_reminders()
