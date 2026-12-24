@@ -598,3 +598,29 @@ class ClientAnswerTests(CleanCacheTestCase):
         self.assertIsNotNone(lead.client_answered_at)
         with self.assertRaises(ValueError):
             record_client_answer(lead.pk, 'maybe')
+
+
+class ErasedClientTextTests(CleanCacheTestCase):
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(make_owner())
+
+    def erase(self, lead):
+        type(lead).objects.filter(pk=lead.pk).update(anonymized_at=timezone.now())
+
+    def test_note_and_document_of_an_erased_request_are_not_taken(self):
+        item = make_commission()
+        self.erase(item.lead)
+        response = self.client.post(
+            reverse(CHANGE, args=[item.pk]), change_data(item, note='Марія', document_ref='Акт Марії'))
+        self.assertContains(response, 'Дані клієнта стерто', count=2)
+        item.refresh_from_db()
+        self.assertEqual((item.note, item.document_ref), ('', ''))
+
+    def test_new_record_for_an_erased_request(self):
+        lead = make_lead(public_id='AFY-C-9')
+        self.erase(lead)
+        self.assertContains(self.client.post(reverse(ADD), form_data(lead, note='Марія')), 'Дані клієнта стерто')
+        self.assertFalse(LeadCommission.objects.exists())
+        self.assertEqual(self.client.post(reverse(ADD), form_data(lead)).status_code, 302)
+        self.assertTrue(LeadCommission.objects.exists())

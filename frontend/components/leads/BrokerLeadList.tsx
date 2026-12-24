@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ApiError } from '@/api/client';
 import { brokerLeadsApi } from '@/api/leads';
 import { LEAD_STATUS_LABELS } from '@/lib/labels';
-import { formatDateTime, formatUsd } from '@/lib/format';
+import { formatDateTime, formatDuration, formatUsd } from '@/lib/format';
 import { pluralUk } from '@/lib/plural';
 import type { BrokerLeadList as BrokerLeadListData, LeadStatus } from '@/lib/types';
 import EmptyState from '@/components/ui/EmptyState';
@@ -16,6 +16,15 @@ import LeadStatusBadge from './LeadStatusBadge';
 const STATUSES = Object.keys(LEAD_STATUS_LABELS) as LeadStatus[];
 const PAGE_SIZE = 20;
 
+function FilterButton({ pressed, onClick, children }: { pressed: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={pressed}
+      className={`min-h-11 px-3 py-1 rounded-md text-sm border ${pressed ? 'bg-primary text-primary-foreground border-primary' : 'bg-card text-foreground border-input'}`}>
+      {children}
+    </button>
+  );
+}
+
 export default function BrokerLeadList() {
   const router = useRouter();
   const pathname = usePathname();
@@ -23,7 +32,8 @@ export default function BrokerLeadList() {
   const status = sp.get('status') ?? '';
   const utmSource = sp.get('utm_source') ?? '';
   // Пошук (ім’я, телефон) — персональні дані: тримаємо лише в стані, не в URL сторінки.
-  const mine = sp.get('assigned_to') === 'me';
+  const assigned = sp.get('assigned_to') ?? '';
+  const reminder = sp.get('reminder') ?? '';
   const page = Math.max(1, Number(sp.get('page') ?? '1') || 1);
 
   const [searchInput, setSearchInput] = useState('');
@@ -49,7 +59,7 @@ export default function BrokerLeadList() {
     setFetching(true);
     setFailed(false);
     brokerLeadsApi.list({
-      status, utm_source: utmSource, search, assigned_to: mine ? 'me' : '',
+      status, utm_source: utmSource, search, assigned_to: assigned, reminder,
       page: page > 1 ? String(page) : '', page_size: String(PAGE_SIZE),
     })
       .then((d) => { if (alive) setData(d); })
@@ -60,11 +70,11 @@ export default function BrokerLeadList() {
       })
       .finally(() => { if (alive) setFetching(false); });
     return () => { alive = false; };
-  }, [status, utmSource, search, mine, page]);
+  }, [status, utmSource, search, assigned, reminder, page]);
 
   if (forbidden) return <AccessDenied />;
 
-  const filtered = Boolean(status || utmSource || search || mine);
+  const filtered = Boolean(status || utmSource || search || assigned || reminder);
   const resetFilters = () => {
     setSearchInput(''); setSearch(''); setUtmInput('');
     router.push(pathname);
@@ -85,18 +95,31 @@ export default function BrokerLeadList() {
           {pluralUk(data.new_count, { one: 'нова заявка', few: 'нові заявки', many: 'нових заявок' })}
         </p>
       )}
+      {data && data.median_response_minutes !== null && (
+        <p data-testid="median-response" className="mb-4 text-sm text-muted-foreground">
+          Перша відповідь за 30 днів (медіана): <strong className="text-foreground">{formatDuration(data.median_response_minutes)}</strong>
+        </p>
+      )}
 
       <div className="flex flex-wrap gap-2 mb-4 min-w-0" role="group" aria-label="Фільтр за статусом">
-        <button type="button" onClick={() => setParams({ status: '' })} aria-pressed={!status}
-          className={`min-h-11 px-3 py-1 rounded-md text-sm border ${!status ? 'bg-primary text-primary-foreground border-primary' : 'bg-card text-foreground border-input'}`}>
-          Усі
-        </button>
+        <FilterButton pressed={!status} onClick={() => setParams({ status: '' })}>Усі</FilterButton>
         {STATUSES.map((s) => (
-          <button key={s} type="button" onClick={() => setParams({ status: s })} aria-pressed={status === s}
-            className={`min-h-11 px-3 py-1 rounded-md text-sm border ${status === s ? 'bg-primary text-primary-foreground border-primary' : 'bg-card text-foreground border-input'}`}>
+          <FilterButton key={s} pressed={status === s} onClick={() => setParams({ status: s })}>
             {LEAD_STATUS_LABELS[s]}
-          </button>
+          </FilterButton>
         ))}
+      </div>
+
+      <div className="flex flex-wrap gap-2 mb-4 min-w-0" role="group" aria-label="Швидкі фільтри">
+        <FilterButton pressed={assigned === 'me'} onClick={() => setParams({ assigned_to: assigned === 'me' ? '' : 'me' })}>
+          Мої
+        </FilterButton>
+        <FilterButton pressed={assigned === 'none'} onClick={() => setParams({ assigned_to: assigned === 'none' ? '' : 'none' })}>
+          Без відповідального
+        </FilterButton>
+        <FilterButton pressed={reminder === 'today'} onClick={() => setParams({ reminder: reminder ? '' : 'today' })}>
+          Нагадування на сьогодні
+        </FilterButton>
       </div>
 
       <form className="flex flex-wrap items-end gap-3 mb-6 min-w-0"
@@ -110,10 +133,6 @@ export default function BrokerLeadList() {
           <span className="block mb-1">Джерело (utm_source)</span>
           <input value={utmInput} onChange={(e) => setUtmInput(e.target.value)} maxLength={100}
             className="min-h-11 border border-input rounded-lg px-3 py-1.5 w-full min-w-0" />
-        </label>
-        <label className="flex min-h-11 items-center gap-2 text-sm text-foreground">
-          <input type="checkbox" checked={mine} onChange={(e) => setParams({ assigned_to: e.target.checked ? 'me' : '' })} />
-          Мої заявки
         </label>
         <button type="submit" className="bg-primary hover:bg-primary/90 text-primary-foreground min-h-11 px-4 py-1.5 rounded-lg text-sm font-medium">
           Знайти
@@ -154,6 +173,12 @@ export default function BrokerLeadList() {
                   </div>
                   <LeadStatusBadge status={lead.status} label={lead.status_display} />
                 </div>
+                {lead.reminder && (
+                  <p data-testid="lead-reminder-mark"
+                    className={`mt-2 inline-block rounded px-2 py-0.5 text-xs font-medium text-foreground ${lead.reminder.is_due ? 'bg-warning/15' : 'bg-muted'}`}>
+                    {lead.reminder.is_due ? 'Час зателефонувати: ' : 'Зателефонувати: '}{formatDateTime(lead.reminder.remind_at)}
+                  </p>
+                )}
                 <p className="mt-2 text-lg font-medium text-foreground break-words">{lead.name}</p>
                 <p className="text-sm text-foreground break-all">{lead.phone}</p>
                 {lead.car && <p className="text-sm text-muted-foreground break-words">{lead.car}</p>}

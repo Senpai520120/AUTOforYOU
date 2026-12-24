@@ -42,6 +42,12 @@ class IsAdminRole(BasePermission):
         return _authed(request) and request.user.is_admin_role
 
 
+class IsVerifiedDealer(BasePermission):
+    """The flag set by an approved dealer application (approve_application), not the role."""
+    def has_permission(self, request, view):
+        return _authed(request) and request.user.is_verified_dealer
+
+
 class IsEmailVerified(BasePermission):
     """Действия, рассылающие данные другим людям, - только с подтверждённым email (задача 1.6).
 

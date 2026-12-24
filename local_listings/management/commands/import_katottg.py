@@ -23,9 +23,7 @@ from django.db import transaction
 from django.db.models import Count
 
 from local_listings.models import City, Region
-from local_listings.places import normalize_place_name
-
-from .seed_regions import _slugify_uk
+from local_listings.places import normalize_place_name, slugify_uk
 
 REQUIRED = ('katottg', 'name', 'category', 'region_katottg', 'region_name')
 TRUE = ('1', 'true', 'yes', 'так')
@@ -99,7 +97,7 @@ class Command(BaseCommand):
         for code, name in {(r['region_katottg'], r['region_name']) for r in rows}:
             region = by_code.get(code) or by_name.pop(normalize_place_name(name), None)
             if region is None:
-                slug = _slugify_uk(name)
+                slug = slugify_uk(name)
                 if slug in slugs:
                     slug = f'{slug}-{code[-6:].lower()}'
                 region = Region.objects.create(name=name, slug=slug, katottg=code)
@@ -133,7 +131,7 @@ class Command(BaseCommand):
             major = (row.get('is_major') or '').lower() in TRUE
             city = by_code.get(row['katottg']) or legacy.pop((region.pk, search), None)
             if city is None:
-                slug = _slugify_uk(row['name'])[:80] or row['katottg'].lower()
+                slug = slugify_uk(row['name'])[:80] or row['katottg'].lower()
                 if (region.pk, slug) in slugs:
                     slug = f'{slug}-{row["katottg"][-6:].lower()}'
                 slugs.add((region.pk, slug))

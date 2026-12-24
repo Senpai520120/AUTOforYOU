@@ -80,6 +80,10 @@ export default function MyDataPage() {
           Файл JSON з профілем, оголошеннями, заявками, розрахунками, перепискою, угодами, платежами
           та журналом ваших згод. Інших користувачів у файлі видно лише за відображуваним ім&apos;ям.
         </p>
+        <p className="text-sm text-muted-foreground mb-4">
+          Робочі нотатки менеджера до заявки у файл не входять; щоб дізнатися про них,{' '}
+          <Link href="/contacts" className="text-link underline">напишіть нам</Link>.
+        </p>
         {exportError && <p role="alert" className="text-destructive text-sm mb-2">{exportError}</p>}
         <button type="button" onClick={download} disabled={exporting}
           className="bg-primary hover:bg-primary/90 text-primary-foreground font-medium px-5 py-2.5 rounded-xl disabled:opacity-60 transition-colors">

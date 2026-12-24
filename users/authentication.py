@@ -19,6 +19,11 @@ from .jwt import token_session_version
 from .sessions import is_ended
 
 
+def session_ended() -> AuthenticationFailed:
+    """The answer to a request whose session is over, also when that is found out in the middle of it."""
+    return AuthenticationFailed('Сесію завершено. Увійдіть знову.', code='token_revoked')
+
+
 def enforce_csrf(request):
     """Та же проверка, что в SessionAuthentication.enforce_csrf. Для GET/HEAD/OPTIONS — no-op."""
     check = CSRFCheck(lambda req: None)
@@ -54,7 +59,7 @@ class CookieJWTAuthentication(JWTAuthentication):
         # Отзыв всех сессий (1.7): версия в токене должна совпасть с текущей версией пользователя.
         # Токен без claim `sv` (выдан до деплоя 1.7) считается версией 0.
         if token_session_version(validated_token) != user.session_version or is_ended(validated_token, user):
-            raise AuthenticationFailed('Сесію завершено. Увійдіть знову.', code='token_revoked')
+            raise session_ended()
         return user
 
 

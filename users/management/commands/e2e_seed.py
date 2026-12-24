@@ -79,6 +79,7 @@ class Command(BaseCommand):
         with transaction.atomic():
             users = self._users(password)
             self._local_listings(users['seller'], users['dealer'])
+            self._dealer_page(users['dealer'])
             self._lifecycle_listings(users['lifecycle'], users['buyer'])
             self._vehicle_catalog()
             vehicles = self._listings(users['seller'])
@@ -136,6 +137,21 @@ class Command(BaseCommand):
             result[name] = user
         assign_role(result['moderator'], User.Role.MODERATOR)  # the group is what gives the right to moderate
         return result
+
+    def _dealer_page(self, dealer):
+        """9.21: the published page of the dealer (e2e/dealer-page.spec.ts); the dealer's ad makes it indexable."""
+        from local_listings.models import DealerPage, DealerPageStatus, LocalListing
+
+        ad = LocalListing.objects.filter(owner=dealer, description__startswith=E2E_PREFIX).first()
+        _, created = DealerPage.objects.update_or_create(
+            user=dealer,
+            defaults={
+                'slug': 'e2e-avtosalon', 'name': f'{E2E_PREFIX} Автосалон', 'city': ad.city,
+                'address': 'вул. Тестова, 1', 'working_hours': 'Пн-Пт 9-18', 'description': 'Тестовий салон.',
+                'status': DealerPageStatus.PUBLISHED,
+            },
+        )
+        self._note('dealer_pages', created)
 
     def _direct_writers(self, password):
         """9.71: verified accounts that have written to nobody, one per mobile project and retry.
@@ -463,13 +479,15 @@ class Command(BaseCommand):
              {'source': 'tiktok', 'medium': 'cpc', 'campaign': 'spring'}, '@e2e_client'),
             (f'{E2E_PREFIX} Гість XSS', None,
              {'source': 'xss-src', 'campaign': '<script>window.__xss=1</script>'}, ''),
+            # broker-crm.spec.ts takes, hands over and releases this one; the other specs do not touch it.
+            (f'{E2E_PREFIX} CRM брокера', None, {'source': 'crm'}, ''),
         )
         for name, user, utm, handle in spec:
             created = not Lead.objects.filter(name=name).exists()
             if created:
                 data = {'name': name, 'phone': '0671234567', 'source': 'landing',
                         'contact_method': 'telegram' if handle else 'phone', 'contact_handle': handle,
-                        'comment': '' if handle else '<img src=x onerror=window.__xss=2>',
+                        'comment': '<img src=x onerror=window.__xss=2>' if 'XSS' in name else '',
                         'vehicle_label': f'{E2E_PREFIX} Toyota RAV4'}
                 # Без уведомлений брокеру: сид не должен слать в Telegram.
                 with mock.patch('leads.services.transaction.on_commit'):

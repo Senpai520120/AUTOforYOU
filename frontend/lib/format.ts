@@ -75,3 +75,18 @@ export function daysAgo(iso: string): string {
 
 /** 21.12.2026, 14:05 */
 export const formatDateTime = (iso: string) => dateTimeFormat.format(new Date(iso));
+
+/** A duration in words: «45 хв», «3 год 5 хв», «4 дн». */
+export function formatDuration(minutes: number): string {
+  if (minutes < 60) return `${minutes} хв`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return `${hours} год ${minutes % 60} хв`;
+  return `${Math.floor(hours / 24)} дн`;
+}
+
+/** A value for a datetime-local input, in Kyiv time. */
+export function kyivInputValue(date: Date): string {
+  // sv-SE writes a date and time as «YYYY-MM-DD HH:MM».
+  return new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeStyle: 'short', timeZone: TIME_ZONE })
+    .format(date).replace(' ', 'T');
+}

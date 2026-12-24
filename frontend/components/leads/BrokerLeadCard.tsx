@@ -4,11 +4,14 @@ import Link from 'next/link';
 import { ApiError } from '@/api/client';
 import { brokerLeadsApi } from '@/api/leads';
 import { leadStatusLabel } from '@/lib/labels';
-import { formatDateTime, formatUah, formatUsd } from '@/lib/format';
+import { formatDateTime, formatDuration, formatUah, formatUsd } from '@/lib/format';
 import type { BrokerLeadDetail, LeadPartnerStatus, LeadQuestionKey, LeadStatus } from '@/lib/types';
 import Spinner from '@/components/ui/Spinner';
 import RepairEstimate from '@/components/calculator/RepairEstimate';
 import AccessDenied from './AccessDenied';
+import LeadAssignment from './LeadAssignment';
+import LeadNotes from './LeadNotes';
+import LeadReminder from './LeadReminder';
 import LeadStatusBadge from './LeadStatusBadge';
 
 const TG_HANDLE = /^@?[A-Za-z0-9_]{3,32}$/;
@@ -35,17 +38,16 @@ const QUALIFICATION_COLORS: Record<string, string> = {
 };
 
 function interval(fromIso: string, toIso: string): string {
-  const mins = Math.max(0, Math.round((new Date(toIso).getTime() - new Date(fromIso).getTime()) / 60000));
-  if (mins < 60) return `${mins} хв`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 48) return `${hours} год ${mins % 60} хв`;
-  return `${Math.floor(hours / 24)} дн`;
+  return formatDuration(Math.max(0, Math.round((new Date(toIso).getTime() - new Date(fromIso).getTime()) / 60000)));
 }
 
 function errorText(e: unknown): string {
   if (e instanceof ApiError) {
-    const detail = (e.data as { detail?: unknown } | null)?.detail;
-    if (typeof detail === 'string' && detail) return detail;
+    const data = (e.data ?? {}) as Record<string, unknown>;
+    if (typeof data.detail === 'string' && data.detail) return data.detail;
+    // A field error (reminder time, assignee): the first message of the server.
+    const field = Object.values(data).find(Array.isArray);
+    if (e.status === 400 && typeof field?.[0] === 'string') return field[0];
   }
   return 'Не вдалося виконати дію. Спробуйте ще раз.';
 }
@@ -84,7 +86,7 @@ function FirstResponse({ lead }: { lead: BrokerLeadDetail }) {
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="bg-card border border-border rounded-xl p-5">
+    <section aria-label={title} className="bg-card border border-border rounded-xl p-5">
       <h2 className="font-medium text-foreground mb-3">{title}</h2>
       {children}
     </section>
@@ -140,14 +142,16 @@ export default function BrokerLeadCard({ id }: { id: number }) {
   useEffect(() => { load(); }, [load]);
 
   // Без оптимістичного оновлення: екран змінюється лише з відповіді сервера.
-  const act = async (fn: () => Promise<BrokerLeadDetail>, clearNote = false) => {
+  const act = async (fn: () => Promise<BrokerLeadDetail>, clearNote = false): Promise<boolean> => {
     setBusy(true);
     setActionError('');
     try {
       setLead(await fn());
       if (clearNote) setNote('');
+      return true;
     } catch (e) {
       setActionError(errorText(e));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -164,7 +168,8 @@ export default function BrokerLeadCard({ id }: { id: number }) {
     );
   }
 
-  const canTake = !lead.assigned_to && ['new', 'in_progress'].includes(lead.status);
+  const closed = ['delivered', 'rejected', 'spam'].includes(lead.status);
+  const canTake = !lead.assigned_to && !closed;
   const transitions = lead.allowed_transitions.filter((s) => !(canTake && lead.status === 'new' && s === 'in_progress'));
   const utmEntries = Object.entries(lead.utm ?? {});
 
@@ -181,6 +186,13 @@ export default function BrokerLeadCard({ id }: { id: number }) {
           </span>
         )}
       </div>
+
+      {/* Sticky: the action may have been far down the card. */}
+      {actionError && (
+        <div className="sticky top-2 z-10 rounded-lg bg-card">
+          <p role="alert" className="text-destructive bg-destructive/10 border border-destructive/40 rounded-lg p-3 text-sm">{actionError}</p>
+        </div>
+      )}
 
       <Section title="Клієнт">
         <p className="font-medium text-foreground mb-2 break-words">{lead.name}</p>
@@ -217,23 +229,25 @@ export default function BrokerLeadCard({ id }: { id: number }) {
         <p className="text-sm text-muted-foreground mb-3">
           Відповідальний: {lead.assigned_to ? lead.assigned_to.name : 'не призначено'}
         </p>
-        {actionError && <p role="alert" className="mb-3 text-destructive bg-destructive/10 border border-destructive/40 rounded-lg p-3 text-sm">{actionError}</p>}
         {canTake && (
           <button type="button" disabled={busy} onClick={() => act(() => brokerLeadsApi.take(lead.id))}
-            className="mb-3 bg-primary hover:bg-primary/90 disabled:opacity-60 text-primary-foreground px-4 py-2 rounded-lg font-medium">
+            className="mb-3 min-h-11 bg-primary hover:bg-primary/90 disabled:opacity-60 text-primary-foreground px-4 py-2 rounded-lg font-medium">
             Взяти в роботу
           </button>
         )}
+        {!closed && <LeadAssignment lead={lead} busy={busy} act={act} />}
         {transitions.length > 0 ? (
           <>
-            <label className="block text-sm text-foreground mb-3">
-              <span className="block mb-1">Нотатка до зміни статусу</span>
-              <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={2}
-                className="border border-input rounded-lg px-3 py-2 w-full" />
-            </label>
+            {!lead.anonymized_at && (
+              <label className="block text-sm text-foreground mb-3">
+                <span className="block mb-1">Нотатка до зміни статусу</span>
+                <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={2}
+                  className="border border-input rounded-lg px-3 py-2 w-full" />
+              </label>
+            )}
             <div className="flex flex-wrap gap-2">
               {transitions.map((s: LeadStatus) => (
-                <button key={s} type="button" disabled={busy} onClick={() => act(() => brokerLeadsApi.setStatus(lead.id, s, note), true)}
+                <button key={s} type="button" disabled={busy} onClick={() => act(() => brokerLeadsApi.setStatus(lead.id, s, lead.anonymized_at ? '' : note), true)}
                   className="border border-link text-link hover:bg-link/10 disabled:opacity-60 px-3 py-1.5 rounded-lg text-sm font-medium">
                   {leadStatusLabel(s)}
                 </button>
@@ -252,6 +266,24 @@ export default function BrokerLeadCard({ id }: { id: number }) {
           </select>
         </label>
       </Section>
+
+      {lead.anonymized_at ? (
+        <Section title="Нотатки й нагадування">
+          <p data-testid="lead-erased" className="text-sm text-muted-foreground">
+            Дані клієнта стерто {formatDateTime(lead.anonymized_at)}: нотатки й нагадування більше не додаються.
+          </p>
+        </Section>
+      ) : (
+        <>
+          <Section title="Нагадування зателефонувати">
+            <LeadReminder lead={lead} busy={busy} act={act} />
+          </Section>
+
+          <Section title="Нотатки">
+            <LeadNotes lead={lead} busy={busy} act={act} />
+          </Section>
+        </>
+      )}
 
       <Section title="Кваліфікація">
         <p className="mb-3">

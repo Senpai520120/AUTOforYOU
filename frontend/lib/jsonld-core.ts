@@ -93,6 +93,21 @@ export function buildBreadcrumbLd(siteUrl: string, crumbs: Crumb[]): JsonLd {
   };
 }
 
+/** ItemList of pages of the site, positions from 1; null for an empty list. */
+export function buildItemListLd(siteUrl: string, items: Crumb[]): JsonLd | null {
+  if (!items.length) return null;
+  return {
+    '@context': CONTEXT,
+    '@type': 'ItemList',
+    itemListElement: items.map((item, i) => ({
+      '@type': 'ListItem',
+      position: i + 1,
+      name: clean(item.name),
+      url: `${siteUrl}${item.path}`,
+    })),
+  };
+}
+
 export interface FaqEntry {
   question: string;
   answer: string;

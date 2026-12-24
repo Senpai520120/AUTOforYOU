@@ -29,7 +29,13 @@ from rest_framework import serializers
 
 from leads.models import ContactMethod, LeadSource
 from leads.serializers import LeadCreateSerializer
-from leads.services import PARTNER_CONSENT_TEMPLATE, PartnerChanged, PartnerNotConfigured, create_lead
+from leads.services import (
+    PARTNER_CONSENT_TEMPLATE,
+    AccountGone,
+    PartnerChanged,
+    PartnerNotConfigured,
+    create_lead,
+)
 from site_settings.models import SiteSettings
 from telegram_bot.ad_dialog import button, link_rows, linked_user
 from telegram_bot.ad_handlers import replaced
@@ -223,6 +229,8 @@ def _create(telegram_id: int, data: dict, phone: str, full_name: str) -> Reply:
                            consent_method=ConsentMethod.TELEGRAM, expected_partner=data['partner'])
     except PartnerNotConfigured:
         return _final('prigon_unavailable')
+    except AccountGone:
+        return _final('prigon_failed')
     _count_lead(telegram_id)
     logger.info('lead.telegram result=created public_id=%s', lead.public_id)
     return _final('prigon_done', public_id=lead.public_id)

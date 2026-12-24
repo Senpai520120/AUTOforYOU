@@ -8,7 +8,7 @@ from django.db import transaction
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
 
-from .models import LocalListingImage
+from .models import DealerPage, LocalListingImage
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +19,11 @@ def _delete_files(names_and_storages):
             storage.delete(name)
         except Exception:  # файл уже удалён или хранилище недоступно: запись удалена, сайт не падает
             logger.warning('listing photo file not deleted: %s', name)
+
+
+@receiver(post_delete, sender=DealerPage)
+def delete_dealer_logo(sender, instance, **kwargs):
+    delete_files_after_commit(instance.logo)
 
 
 @receiver(post_delete, sender=LocalListingImage)

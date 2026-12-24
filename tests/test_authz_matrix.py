@@ -29,6 +29,7 @@ from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.urls import NoReverseMatch, URLPattern, URLResolver, get_resolver, path, reverse
+from django.utils import timezone
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.test import APIClient
@@ -37,9 +38,9 @@ from rest_framework.views import APIView
 from deals.models import Deal, Review
 from deals.services import confirm_deal, propose_deal
 from favorites.models import Favorite
-from leads.models import Lead
+from leads.models import Lead, LeadNote, LeadReminder
 from leads.services import create_lead
-from local_listings.models import LocalListing, LocalListingImage
+from local_listings.models import DealerPage, LocalListing, LocalListingImage
 from messaging.models import ContactBlock, Conversation, Message, MessageImage, MessagingPreference
 from messaging.services import get_or_create_conversation
 from metrics.views import IsInternalSsr
@@ -128,11 +129,15 @@ PUBLIC = {
     'local-regions': 'справочник',
     'local-makes': 'catalogue of makes (8.1), no personal data',
     'local-models': 'catalogue of models (8.1), no personal data',
+    'local-hub': 'counts and price range of public ads of a make, model or city page (9.9), no personal data',
+    'local-hubs': 'addresses of those pages for the sitemap (9.9)',
     'local-listing-import-estimate': 'import estimate of an active ad (4.12), no seller data',
     'local-listing-view': 'anonymous view counter (8.8), always 204, no personal data',
     'local-cities': 'справочник',
     'instagram-photo': 'photo of a published ad for Meta (5.6): signed short-lived token, 404 otherwise (instagram/tests.py)',
     'local-seller': 'публичная страница продавца (8.6): имя через public_display_name, без email/телефона; 404 для удалённых',
+    'local-dealer': 'public page of a verified dealer (9.21): no email or phone, 404 unless published and live',
+    'local-dealers': 'addresses of the dealer pages for the sitemap (9.21): slug and date only',
     'local-city-search': 'справочник: поиск населённого пункта (8.2), лимит city_search',
     'local-config': 'лимиты формы объявления из настроек (4.2), без ПДн',
     'seller-rating': 'публичный рейтинг, 404 без активных объявлений (06-S12)',
@@ -286,6 +291,10 @@ def st_leads(c):
     return _vals(Lead.objects.all(), 'status', 'assigned_to_id', 'partner_status')
 
 
+def st_lead_tools(c):
+    return _vals(LeadNote.objects.all(), 'text'), _vals(LeadReminder.objects.all(), 'status', 'remind_at')
+
+
 def st_payments(c):
     return _vals(Payment.objects.filter(user=c.u['a']), 'status', 'amount')
 
@@ -320,6 +329,10 @@ def st_feed(c):
         _vals(ServiceRequest.objects.filter(pk__in=c.service_requests), 'client_outcome'),
         _vals(ProProfile.objects.all(), 'notify_open_requests'),
     )
+
+
+def st_dealer_pages(c):
+    return _vals(DealerPage.objects.all(), 'status', 'name', 'logo', 'content_revision')
 
 
 def st_saved_masters(c):
@@ -407,6 +420,19 @@ MATRIX: list[Case] = [
          payload={'company_name': 'ТОВ Тест', 'full_name': 'Іван Петренко', 'contact_phone': '+380501112233',
                   'agreed_to_processing': True, 'confirmed_age_18': True}),
     Case('dealer-application', 'get', other=404, forbid=lambda c: ['Секретна Компанія']),
+
+    # ---- dealer pages (9.21): 'dealer' has a draft, 'salon' a published page; no ids of other people's rows
+    Case('local-dealer-contact', 'get', kwargs=lambda c: {'slug': c.dealer_slug}, other=200,
+         note='any signed-in user may ask for the phone of a public page, as with sellers and masters'),
+    Case('local-my-dealer-page', 'get', owner='dealer', other=403),
+    Case('local-my-dealer-page', 'patch', owner='dealer', other=403, state=st_dealer_pages,
+         payload={'name': 'Інша назва'}),
+    Case('local-my-dealer-logo', 'post', owner='dealer', owner_code=201, other=403, state=st_dealer_pages,
+         fmt='multipart', payload=lambda c: {
+             'image': SimpleUploadedFile('logo.jpg', image_bytes(), content_type='image/jpeg')}),
+    Case('local-my-dealer-logo', 'delete', owner='dealer', other=403, state=st_dealer_pages),
+    Case('local-my-dealer-submit', 'post', owner='dealer', other=403, state=st_dealer_pages),
+    Case('local-my-dealer-withdraw', 'post', owner='salon', other=403, state=st_dealer_pages),
 
     # ---- сделки (23-D10, 13-S1) ------------------------------------------------------
     Case('deal-list-create', 'get', other=200, ids=_ids('deal_proposed', 'deal_confirmed')),
@@ -541,6 +567,9 @@ MATRIX: list[Case] = [
     Case('local-my-listing-detail', 'get', kwargs=lambda c: {'pk': c.listing_pending}, other=404,
          roles={'broker': 404, 'staff': 404, 'moderator': 200},
          note='своё объявление с телефоном для редактирования (4.2); модератор - по праву moderate'),
+    Case('local-my-listing-stats', 'get', kwargs=lambda c: {'pk': c.listing}, other=404,
+         roles={'broker': 404, 'staff': 404, 'moderator': 200},
+         note='9.13: daily counters of the own ad; a moderator by the moderate permission'),
 
     # ---- прочее ----------------------------------------------------------------------
     Case('vin-report', 'get', kwargs=lambda c: {'vin': 'SHORT'}, owner_code=400, other=400, csrf=False,
@@ -680,6 +709,18 @@ MATRIX: list[Case] = [
          payload={'q_budget_ok': True}, roles=BROKER_ROLES),
     Case('lead-partner-status', 'post', kwargs=LEAD_URL, owner='broker', other=403, state=st_leads,
          payload={'partner_status': 'thinking'}, roles=BROKER_ROLES),
+    # 9.23: the broker's working tools. `state` proves that nobody else writes anything.
+    Case('staff-list', 'get', owner='broker', other=403, roles=BROKER_ROLES),
+    Case('lead-notes', 'post', kwargs=LEAD_URL, owner='broker', owner_code=201, other=403, state=st_lead_tools,
+         payload={'text': 'Нотатка'}, roles={**BROKER_ROLES, 'admin': 201}),
+    Case('lead-reminder', 'put', kwargs=LEAD_URL, owner='broker', other=403, state=st_lead_tools,
+         payload={'remind_at': (timezone.now() + timedelta(days=1)).isoformat()}, roles=BROKER_ROLES),
+    Case('lead-reminder', 'delete', kwargs=LEAD_URL, owner='broker', owner_code=404, other=403, state=st_lead_tools,
+         roles={**BROKER_ROLES, 'admin': 404}, note='no open reminder: 404 once past the permission'),
+    Case('lead-reminder-done', 'post', kwargs=LEAD_URL, owner='broker', owner_code=404, other=403,
+         state=st_lead_tools, roles={**BROKER_ROLES, 'admin': 404}),
+    Case('lead-assignee', 'post', kwargs=LEAD_URL, owner='broker', other=403, state=st_leads,
+         payload={'assignee': None}, roles=BROKER_ROLES),
 ]
 MATRIX_NAMES = {c.name for c in MATRIX}
 
@@ -807,6 +848,7 @@ class AuthzMatrixTests(CleanCacheTestCase):
             'moderator': make_moderator('moderator@test.com'),
             'admin': make_admin_role('admin.role@test.com'),
             'dealer': make_dealer('dealer@test.com'),
+            'salon': make_dealer('salon@test.com'),
         }
         a, c_user = u['a'], u['c']
         # Владельцу поставлено удаление: чужой cancel-deletion не должен его сбросить (1.8).
@@ -839,6 +881,9 @@ class AuthzMatrixTests(CleanCacheTestCase):
         from tests.factories import make_region_city
         region, city = make_region_city()
         ns.region, ns.city = region.pk, city.pk
+        DealerPage.objects.create(user=u['dealer'], name='Чернетка салону', city=city)
+        ns.dealer_slug = DealerPage.objects.create(
+            user=u['salon'], name='Салон', city=city, slug='salon', status='published').slug
         listing = make_local_listing(a)
         ns.listing = listing.pk
         ns.listing_pending = make_local_listing(a, status=LocalListing.Status.PENDING).pk

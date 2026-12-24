@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function DealersLayout({ children }: { children: React.ReactNode }) {
+export default async function DealerApplyLayout({ children }: { children: React.ReactNode }) {
   await requireModule('dealers');
   return children;
 }

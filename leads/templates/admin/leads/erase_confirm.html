@@ -1,0 +1,14 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<p>Ім’я, контакти, коментар, нотатки й нагадування буде стерто без можливості відновлення. Номер заявки, згоди та журнали лишаються.</p>
+{% if skipped %}<p>Пропущено: {{ skipped }} (заявки з акаунтом стираються разом з акаунтом; уже стерті не чіпаються).</p>{% endif %}
+<ul>{% for lead in leads %}<li>{{ lead.public_id }}</li>{% endfor %}</ul>
+<form method="post">
+  {% csrf_token %}
+  <input type="hidden" name="action" value="erase_data">
+  <input type="hidden" name="confirm" value="yes">
+  {% for pk in selected %}<input type="hidden" name="{{ action_checkbox_name }}" value="{{ pk }}">{% endfor %}
+  {% if leads %}<input type="submit" value="Стерти">{% endif %}
+</form>
+{% endblock %}

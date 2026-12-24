@@ -13,6 +13,7 @@ from rest_framework.exceptions import PermissionDenied
 from users.display import public_display_name
 from vehicles.models import VehicleMake, VehicleModel
 
+from .dealer_pages import public_slug
 from .models import (
     DOOR_COUNTS,
     VIN_NEEDED,
@@ -189,6 +190,105 @@ def member_since(user) -> str | None:
     return joined.strftime('%Y-%m') if joined else None
 
 
+class HubQuerySerializer(serializers.Serializer):
+    make = serializers.CharField(max_length=100)
+    model = serializers.CharField(max_length=100, required=False)
+    region = serializers.CharField(max_length=100, required=False)
+    city = serializers.CharField(max_length=100, required=False)
+
+    def validate(self, attrs):
+        if ('region' in attrs) != ('city' in attrs):
+            raise serializers.ValidationError({'city': 'region і city передаються разом.'})
+        if 'model' in attrs and 'city' in attrs:
+            raise serializers.ValidationError({'city': 'Сторінки «модель у місті» немає.'})
+        return attrs
+
+
+class HubNameSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    slug = serializers.CharField()
+    name = serializers.CharField()
+
+
+class HubCitySerializer(HubNameSerializer):
+    region = serializers.IntegerField(source='region_id')
+    region_slug = serializers.CharField(source='region.slug')
+    region_name = serializers.CharField(source='region.name')
+
+
+class HubModelLinkSerializer(serializers.Serializer):
+    slug = serializers.CharField()
+    name = serializers.CharField()
+    count = serializers.IntegerField()
+
+
+class HubCityLinkSerializer(HubModelLinkSerializer):
+    region_slug = serializers.CharField()
+    region_name = serializers.CharField()
+
+
+class HubSerializer(serializers.Serializer):
+    make = HubNameSerializer()
+    model = HubNameSerializer(allow_null=True)
+    city = HubCitySerializer(allow_null=True)
+    count = serializers.IntegerField()
+    indexable = serializers.BooleanField(help_text='Оголошень досить, щоб сторінку індексували.')
+    price_usd_min = serializers.DecimalField(max_digits=14, decimal_places=2, allow_null=True)
+    price_usd_max = serializers.DecimalField(max_digits=14, decimal_places=2, allow_null=True)
+    year_min = serializers.IntegerField(allow_null=True)
+    year_max = serializers.IntegerField(allow_null=True)
+    models = HubModelLinkSerializer(many=True)
+    cities = HubCityLinkSerializer(many=True)
+
+
+class HubAddressSerializer(serializers.Serializer):
+    make = serializers.CharField()
+    model = serializers.CharField(allow_null=True)
+    region = serializers.CharField(allow_null=True)
+    city = serializers.CharField(allow_null=True)
+
+
+class HubListSerializer(serializers.Serializer):
+    results = HubAddressSerializer(many=True)
+
+
+class ListingStatsDaySerializer(serializers.Serializer):
+    date = serializers.DateField()
+    views = serializers.IntegerField(allow_null=True)
+    phone_reveals = serializers.IntegerField(allow_null=True)
+    favorites_added = serializers.IntegerField(allow_null=True)
+    dialogs = serializers.IntegerField(allow_null=True)
+
+
+class ListingStatsTotalsSerializer(serializers.Serializer):
+    views = serializers.IntegerField()
+    phone_reveals = serializers.IntegerField()
+    favorites_added = serializers.IntegerField()
+    dialogs = serializers.IntegerField()
+
+
+class ListingStatsPeriodSerializer(serializers.Serializer):
+    days = serializers.IntegerField()
+    current = ListingStatsTotalsSerializer()
+    previous = ListingStatsTotalsSerializer(allow_null=True)
+
+
+class ListingStatsTipSerializer(serializers.Serializer):
+    code = serializers.CharField()
+    text = serializers.CharField()
+
+
+class ListingStatsSerializer(serializers.Serializer):
+    """9.13: what the owner sees about one ad."""
+    id = serializers.IntegerField()
+    title = serializers.CharField()
+    today = serializers.DateField()
+    data_since = serializers.DateField()
+    days = ListingStatsDaySerializer(many=True)
+    periods = ListingStatsPeriodSerializer(many=True)
+    tips = ListingStatsTipSerializer(many=True)
+
+
 class LocalListingListSerializer(serializers.ModelSerializer):
     """Публічний список — тільки active, без телефону та причини відхилення."""
     images = LocalListingImageSerializer(many=True, read_only=True)
@@ -269,6 +369,8 @@ class LocalListingDetailSerializer(LocalListingListSerializer):
     Деталь: телефон і причина відхилення повертаються авторизованим/власнику.
     Повна реалізація захисту контактів — C2C-промт 6.
     """
+    # 9.9: address of the make page; none for an ad outside the catalogue of makes
+    make_slug = serializers.CharField(source='make_ref.slug', read_only=True, allow_null=True, default=None)
     seller_avg_rating = serializers.SerializerMethodField()
     seller_deal_count = serializers.SerializerMethodField()
     is_owner = serializers.SerializerMethodField()
@@ -276,15 +378,16 @@ class LocalListingDetailSerializer(LocalListingListSerializer):
     seller_id = serializers.IntegerField(source='owner_id', read_only=True)
     seller_member_since = serializers.SerializerMethodField()
     seller_active_listings_count = serializers.SerializerMethodField()
+    dealer_page_slug = serializers.SerializerMethodField()
     # 4.3a (F6): страница «Продано» остаётся в индексе, noindex - через LOCAL_LISTING_SOLD_NOINDEX_DAYS после sold_at.
     sold_noindex = serializers.SerializerMethodField()
     price_history = serializers.SerializerMethodField()  # 9.7: newest first
 
     class Meta(LocalListingListSerializer.Meta):
         fields = LocalListingListSerializer.Meta.fields + [
-            'contact_phone', 'rejection_reason', 'price_history',
+            'make_slug', 'contact_phone', 'rejection_reason', 'price_history',
             'seller_avg_rating', 'seller_deal_count', 'is_owner',
-            'seller_id', 'seller_member_since', 'seller_active_listings_count',
+            'seller_id', 'seller_member_since', 'seller_active_listings_count', 'dealer_page_slug',
             'sold_at', 'sold_channel', 'sold_noindex', 'blocked_reason',
         ]
 
@@ -306,6 +409,10 @@ class LocalListingDetailSerializer(LocalListingListSerializer):
     @extend_schema_field(serializers.CharField())
     def get_seller_member_since(self, obj):
         return member_since(obj.owner)
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_dealer_page_slug(self, obj):
+        return public_slug(obj.owner)
 
     @extend_schema_field(serializers.IntegerField())
     def get_seller_active_listings_count(self, obj):

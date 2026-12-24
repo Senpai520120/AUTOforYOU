@@ -20,6 +20,7 @@ from functools import partial
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import connection, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from audit.models import AuditAction
@@ -661,7 +662,6 @@ def moderator_ids() -> list[int]:
     """Получатели сигналов модерации: активные с правом moderate_locallisting (группа или лично) и superuser."""
     from django.contrib.auth import get_user_model
     from django.contrib.auth.models import Permission
-    from django.db.models import Q
 
     perm = Permission.objects.filter(codename='moderate_locallisting', content_type__app_label='local_listings').first()
     q = Q(is_superuser=True)
@@ -689,7 +689,8 @@ def record_contact_view(listing: LocalListing, *, user=None, ip_hash: str = '') 
         if ContactView.objects.filter(user=user, listing=listing, created_at__gte=now - timedelta(hours=1)).exists():
             return
         ContactView.objects.create(user=user, listing=listing, created_at=now)
-        record_listing_event(listing.pk, 'phone_reveal')
+        if user.pk != listing.owner_id:  # the owner's own looks do not count, as with views
+            record_listing_event(listing.pk, 'phone_reveal')
         scope = {'user': user}
     else:
         ContactView.objects.create(is_guest=True, ip_hash=ip_hash, listing=listing, created_at=now)
@@ -740,6 +741,14 @@ def record_price_change(listing: LocalListing) -> bool:
     if listing.status == LocalListing.Status.ACTIVE:
         publish_price(listing)
     return changed
+
+
+def published_ads():
+    """The ads anybody sees in the catalogue: active and not past the term."""
+    # 05-Q13: the term may end before the nightly expire_listings; no term (a staff insert) stays in the catalogue
+    return LocalListing.objects.filter(status=LocalListing.Status.ACTIVE).filter(
+        Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now()),
+    )
 
 
 def public_prices():

@@ -53,6 +53,21 @@ def _profile(user):
     }
 
 
+def _dealer_page(user):
+    from local_listings.models import DealerPage
+
+    page = DealerPage.objects.filter(user=user).select_related('city').first()
+    if page is None:
+        return None
+    return {
+        'name': page.name, 'description': page.description, 'city': page.city.name if page.city else '',
+        'address': page.address, 'working_hours': page.working_hours,
+        'logo': page.logo.url if page.logo else '', 'slug': page.slug, 'status': page.status,
+        'moderation_comment': page.moderation_comment, 'submitted_at': page.submitted_at,
+        'created_at': page.created_at,
+    }
+
+
 def _local_listings(user):
     from local_listings.models import LocalListing
 
@@ -210,7 +225,7 @@ def _reports_filed(user):
 def build_user_export(user) -> dict:
     from favorites.models import Favorite, PriceDropNotice
     from feedback.models import ContactMessage
-    from leads.models import Lead
+    from leads.models import Lead, LeadReminder
     from notifications.models import DeferredMessage, DeliveryLog, EmailUnsubscribe, Notification
     from notifications.preferences import get_settings
     from payments.models import Payment
@@ -265,10 +280,16 @@ def build_user_export(user) -> dict:
             'source', 'budget_usd', 'needed_when', 'city', 'vehicle_label', 'total_usd', 'total_uah',
             'status', 'consent_at', 'partner_name', 'partner_consent_at', 'created_at', 'updated_at',
         ),
+        # Own call reminders of a broker. Notes of brokers are their working records and are not part of it.
+        'lead_reminders': _rows(
+            LeadReminder.objects.filter(author=user).order_by('pk'),
+            'lead__public_id', 'remind_at', 'status', 'created_at',
+        ),
         'contact_messages': _rows(
             ContactMessage.objects.filter(user=user).order_by('pk'),
             'name', 'reply_to', 'topic', 'text', 'status', 'consent_at', 'created_at',
         ),
+        'dealer_page': _dealer_page(user),
         'local_listings': _local_listings(user),
         'imported_listings': _imported_listings(user),
         'favorites': _rows(

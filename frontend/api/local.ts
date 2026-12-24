@@ -16,6 +16,24 @@ import {
   VinPrefillResult,
 } from '@/lib/types';
 
+/** 9.13: null - nothing was counted on that day (the ad or the counters did not exist yet). */
+export type StatsMetric = 'views' | 'phone_reveals' | 'favorites_added' | 'dialogs';
+export type StatsDay = { date: string } & Record<StatsMetric, number | null>;
+export interface StatsPeriod {
+  days: number;
+  current: Record<StatsMetric, number>;
+  previous: Record<StatsMetric, number> | null;
+}
+export interface ListingStats {
+  id: number;
+  title: string;
+  today: string;
+  data_since: string;
+  days: StatsDay[];
+  periods: StatsPeriod[];
+  tips: { code: string; text: string }[];
+}
+
 function buildQuery(filters: LocalListingFilters): string {
   const p = new URLSearchParams();
   Object.entries(filters).forEach(([k, v]) => {
@@ -103,6 +121,9 @@ export const localApi = {
     apiGet<LocalConfig>('/api/v1/local/config/'),
 
   /** 9.12: the cabinet list without the archive; the server filters both. */
+  myListingStats: (id: number) =>
+    apiGet<ListingStats>(`/api/v1/local/my-listings/${id}/stats/`),
+
   myListings: (section: MyListingSection, page = 1) =>
     apiGet<MyListingsPage>(
       `/api/v1/local/my-listings/?section=${section}${page > 1 ? `&page=${page}` : ''}`,

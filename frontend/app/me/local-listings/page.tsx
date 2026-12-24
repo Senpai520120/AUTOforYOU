@@ -470,6 +470,15 @@ export default function MyLocalListingsPage() {
                       </Link>
                     ) : null}
 
+                    {l.status !== 'deleted' && (
+                      <Link
+                        href={`/me/local-listings/${l.id}/stats`}
+                        className="text-sm border border-input hover:bg-muted text-foreground px-3 py-1.5 rounded-lg transition-colors"
+                      >
+                        Статистика
+                      </Link>
+                    )}
+
                     {/* 4.3 (Q9): продовження безкоштовне, одним кліком; can_renew рахує бекенд */}
                     {l.can_renew && (
                       <button

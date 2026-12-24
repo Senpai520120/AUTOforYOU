@@ -33,6 +33,8 @@ DEFAULT_TEMPLATES = {
     # {outcome} - REPORT_OUTCOMES: what was decided, nothing about the other side.
     'report_reviewed': ('Вашу скаргу розглянуто', '{outcome}'),
     # The client of an import request; {number} - AFY code, {status} - the status as the cabinet shows it.
+    # 9.23: to the broker who set the time; the code of the request and nothing about the client.
+    'lead_reminder': ('Зателефонуйте за заявкою {number}', 'Настав час дзвінка, який ви запланували.'),
     'lead_status': (
         'Заявка {number}: {status}',
         'Стан вашої заявки на пригон змінився. Усі заявки — у «Мої заявки на пригон».',

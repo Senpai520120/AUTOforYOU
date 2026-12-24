@@ -367,6 +367,8 @@ export interface LocalListing {
   model: string;
   /** null — an old listing whose text is not in the catalogue. */
   make_id?: number | null;
+  /** Only on the ad itself, for the link to the page of the make (9.9). */
+  make_slug?: string | null;
   model_id?: number | null;
   year: number;
   mileage_km: number;
@@ -445,6 +447,8 @@ export interface LocalListing {
   /** 8.6: «YYYY-MM» — місяць реєстрації продавця. */
   seller_member_since?: string | null;
   seller_active_listings_count?: number;
+  /** The public page of the dealer who owns the ad (9.21); null when there is none. */
+  dealer_page_slug?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -900,12 +904,53 @@ export interface SellerProfile {
   display_name: string;
   member_since: string | null;
   is_verified_dealer: boolean;
+  dealer_page_slug: string | null;
   active_listings_count: number;
   deal_count: number;
   avg_rating: number | null;
   reviews: SellerReview[];
   listings: { count: number; next: string | null; previous: string | null; results: LocalListing[] };
 }
+
+/** GET /api/v1/local/dealers/<slug>/ (9.21). The phone is asked for separately. */
+export interface PublicDealer {
+  slug: string;
+  name: string;
+  description: string;
+  city_name: string;
+  region_name: string;
+  address: string;
+  working_hours: string;
+  logo: string | null;
+  seller_id: number;
+  has_phone: boolean;
+  accepts_messages: boolean;
+  active_listings_count: number;
+  deal_count: number;
+  avg_rating: number | null;
+  reviews: SellerReview[];
+  listings: SellerProfile['listings'];
+}
+
+export type DealerPageStatus = 'draft' | 'moderation' | 'published' | 'rejected' | 'blocked';
+
+/** The dealer's own page in the cabinet. */
+export interface MyDealerPage {
+  name: string;
+  description: string;
+  city: number | null;
+  city_option: CityOption | null;
+  address: string;
+  working_hours: string;
+  logo: string | null;
+  status: DealerPageStatus;
+  moderation_comment: string;
+  missing: ('name' | 'city')[];
+  public_slug: string | null;
+  has_phone: boolean;
+}
+
+export type MyDealerPagePatch = Partial<Pick<MyDealerPage, 'name' | 'description' | 'city' | 'address' | 'working_hours'>>;
 
 /** Import estimate of a car similar to a private ad (4.12). No analog price or rates: estimate is null. */
 export interface ImportEstimate {
@@ -1030,6 +1075,24 @@ export interface BrokerLeadRow {
   first_response_at: string | null;
   assigned_to: BrokerStaffRef | null;
   car: string;
+  /** The open «call» reminder (9.23); is_due: its time has come. */
+  reminder: { remind_at: string; is_due: boolean } | null;
+}
+
+/** A note of a broker: the client never sees it. */
+export interface BrokerLeadNote {
+  id: number;
+  text: string;
+  author: BrokerStaffRef | null;
+  created_at: string;
+}
+
+export interface BrokerLeadAssignment {
+  id: number;
+  created_at: string;
+  by: BrokerStaffRef | null;
+  from_user: BrokerStaffRef | null;
+  to_user: BrokerStaffRef | null;
 }
 
 export interface BrokerLeadHistoryItem {
@@ -1068,6 +1131,10 @@ export interface BrokerLeadDetail extends BrokerLeadRow {
   };
   listing: { id: number; url: string } | null;
   history: BrokerLeadHistoryItem[];
+  notes: BrokerLeadNote[];
+  assignments: BrokerLeadAssignment[];
+  /** Set when the client's data were erased: no notes or reminders any more. */
+  anonymized_at: string | null;
   allowed_transitions: LeadStatus[];
   partner_name: string;
   updated_at: string;
@@ -1080,6 +1147,8 @@ export interface BrokerLeadDetail extends BrokerLeadRow {
 
 export interface BrokerLeadList extends PaginatedResponse<BrokerLeadRow> {
   new_count: number;
+  /** Minutes to the first status change made by a person, median of 30 days. */
+  median_response_minutes: number | null;
 }
 
 /** Сторінки довіри (задача 2.13): GET /api/v1/content/how-it-works/ і /faq/. Усе — звичайний текст. */

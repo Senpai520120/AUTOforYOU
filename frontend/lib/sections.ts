@@ -57,6 +57,8 @@ const RULES: Record<string, (c: SectionContext) => boolean> = {
   '/cases': c => c.content.cases,
   // A verified dealer has nothing to apply for.
   '/dealers/apply': c => c.flags.dealers && c.user?.is_verified_dealer !== true,
+  // Open in the seeding mode too: the API of the page is closed with the catalogue only.
+  '/me/dealer-page': c => c.flags.c2c && c.user?.is_verified_dealer === true,
   '/broker/leads': c => c.user?.role === 'broker' || c.user?.is_admin_role === true,
   // Same audience as the page and IsVerifiedDealerOrAdmin on the API.
   '/b2b': c => c.flags.b2b && (c.user?.is_verified_dealer === true || c.user?.is_admin_role === true),

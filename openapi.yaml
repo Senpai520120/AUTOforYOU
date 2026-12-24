@@ -1018,10 +1018,12 @@ paths:
   /api/v1/broker/leads/:
     get:
       operationId: v1_broker_leads_list
-      description: 'Только broker и admin. Фильтры по whitelist: status, source, assigned_to=me,
-        utm_source (точное совпадение, до 100 символов), search (имя или телефон),
-        ordering=created_at|-created_at. Неизвестное значение status/source/assigned_to/ordering
-        или слишком длинное значение дают 400. В ответе new_count - число новых заявок.'
+      description: 'Только broker и admin. Фильтры по whitelist: status, source, assigned_to=me|none,
+        reminder=today (открытое напоминание на сегодня или раньше, по Киеву), utm_source
+        (точное совпадение, до 100 символов), search (имя или телефон), ordering=created_at|-created_at.
+        Неизвестное значение фильтра или слишком длинное значение дают 400. В ответе
+        new_count - число новых заявок, median_response_minutes - медиана минут до
+        первой смены статуса человеком по заявкам за 30 дней (null, если таких нет).'
       summary: Заявки (кабинет брокера)
       parameters:
       - name: page
@@ -1074,6 +1076,98 @@ paths:
               schema:
                 $ref: '#/components/schemas/BrokerLeadDetail'
           description: ''
+        '401':
+          description: Не авторизован
+        '403':
+          description: Не broker и не admin
+        '404':
+          description: Заявку не знайдено
+  /api/v1/broker/leads/{id}/assignee/:
+    post:
+      operationId: v1_broker_leads_assignee_create
+      summary: Передати заявку іншому брокеру або зняти відповідального
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - broker
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssigneeRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AssigneeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AssigneeRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrokerLeadDetail'
+          description: ''
+        '400':
+          description: Не активний брокер або заявку закрито
+        '409':
+          description: Заявку вже взяв інший брокер
+        '429':
+          description: Забагато змін
+        '401':
+          description: Не авторизован
+        '403':
+          description: Не broker и не admin
+        '404':
+          description: Заявку не знайдено
+  /api/v1/broker/leads/{id}/notes/:
+    post:
+      operationId: v1_broker_leads_notes_create
+      summary: Додати нотатку (бачать лише брокери та адміністратори)
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - broker
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NoteCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/NoteCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/NoteCreateRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrokerLeadDetail'
+          description: ''
+        '400':
+          description: Порожньо або задовго
+        '409':
+          description: Дані клієнта стерто
+        '429':
+          description: Забагато змін
         '401':
           description: Не авторизован
         '403':
@@ -1159,6 +1253,115 @@ paths:
           description: ''
         '409':
           description: Заявку вже взяв інший брокер
+        '401':
+          description: Не авторизован
+        '403':
+          description: Не broker и не admin
+        '404':
+          description: Заявку не знайдено
+  /api/v1/broker/leads/{id}/reminder/:
+    put:
+      operationId: v1_broker_leads_reminder_update
+      summary: Поставити або перенести нагадування «зателефонувати»
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - broker
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReminderSetRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReminderSetRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReminderSetRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrokerLeadDetail'
+          description: ''
+        '400':
+          description: Невірний час
+        '409':
+          description: Заявку взяв інший брокер або дані клієнта стерто
+        '429':
+          description: Забагато змін
+        '401':
+          description: Не авторизован
+        '403':
+          description: Не broker и не admin
+        '404':
+          description: Заявку не знайдено
+    delete:
+      operationId: v1_broker_leads_reminder_destroy
+      summary: Скасувати нагадування
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - broker
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrokerLeadDetail'
+          description: ''
+        '409':
+          description: Заявку вже взяв інший брокер
+        '429':
+          description: Забагато змін
+        '401':
+          description: Не авторизован
+        '403':
+          description: Не broker и не admin
+        '404':
+          description: Заявку не знайдено
+  /api/v1/broker/leads/{id}/reminder/done/:
+    post:
+      operationId: v1_broker_leads_reminder_done_create
+      summary: Нагадування виконано
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - broker
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrokerLeadDetail'
+          description: ''
+        '409':
+          description: Заявку вже взяв інший брокер
+        '429':
+          description: Забагато змін
         '401':
           description: Не авторизован
         '403':
@@ -1264,6 +1467,28 @@ paths:
           description: Не broker и не admin
         '429':
           description: Лимит выгрузок
+  /api/v1/broker/staff/:
+    get:
+      operationId: v1_broker_staff_list
+      summary: Активні брокери (кому передати заявку)
+      tags:
+      - broker
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BrokerRef'
+          description: ''
+        '401':
+          description: Не авторизован
+        '403':
+          description: Не broker и не admin
   /api/v1/content/articles/{slug}/:
     get:
       operationId: v1_content_articles_retrieve
@@ -1970,6 +2195,142 @@ paths:
               schema:
                 $ref: '#/components/schemas/LocalConfig'
           description: ''
+  /api/v1/local/dealers/:
+    get:
+      operationId: v1_local_dealers_list
+      description: 'Addresses of the pages a search engine may index: published and
+        with an active ad.'
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedDealerAddressList'
+          description: ''
+  /api/v1/local/dealers/{slug}/:
+    get:
+      operationId: v1_local_dealers_retrieve
+      summary: Публічна сторінка автосалону
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - local
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicDealer'
+          description: ''
+  /api/v1/local/dealers/{slug}/contact/:
+    get:
+      operationId: v1_local_dealers_contact_retrieve
+      description: 'The salon''s phone: signed-in users only, within the limits of
+        sellers'' and masters'' phones.'
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - local
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/_DealerPhone'
+          description: ''
+  /api/v1/local/hub/:
+    get:
+      operationId: v1_local_hub_retrieve
+      description: make і model - slug або інше написання з довідника; region і city
+        - slug області та пункту. У відповіді канонічні slug. 404 - такої марки, моделі
+        чи пункту немає.
+      summary: 'Сторінка марки, моделі або марки в місті: цифри та сусідні сторінки'
+      parameters:
+      - in: query
+        name: city
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 100
+      - in: query
+        name: make
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 100
+        required: true
+      - in: query
+        name: model
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 100
+      - in: query
+        name: region
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 100
+      tags:
+      - local
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Hub'
+          description: ''
+  /api/v1/local/hubs/:
+    get:
+      operationId: v1_local_hubs_retrieve
+      description: '9.9: figures of the search landing pages. No personal data; cached
+        and throttled like the catalogue.'
+      summary: Сторінки каталогу, яким вистачає оголошень для індексації (sitemap)
+      tags:
+      - local
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HubList'
+          description: ''
   /api/v1/local/listings/:
     get:
       operationId: v1_local_listings_list
@@ -2664,6 +3025,112 @@ paths:
                 items:
                   $ref: '#/components/schemas/VehicleModel'
           description: ''
+  /api/v1/local/my-dealer-page/:
+    get:
+      operationId: v1_local_my_dealer_page_retrieve
+      description: GET the own page (404 until the first save), PATCH saves it.
+      tags:
+      - local
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyDealerPage'
+          description: ''
+    patch:
+      operationId: v1_local_my_dealer_page_partial_update
+      description: GET the own page (404 until the first save), PATCH saves it.
+      tags:
+      - local
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedMyDealerPageRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedMyDealerPageRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedMyDealerPageRequest'
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyDealerPage'
+          description: ''
+  /api/v1/local/my-dealer-page/logo/:
+    post:
+      operationId: v1_local_my_dealer_page_logo_create
+      tags:
+      - local
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                image:
+                  type: string
+                  format: binary
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyDealerPage'
+          description: ''
+    delete:
+      operationId: v1_local_my_dealer_page_logo_destroy
+      tags:
+      - local
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/local/my-dealer-page/submit/:
+    post:
+      operationId: v1_local_my_dealer_page_submit_create
+      tags:
+      - local
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyDealerPage'
+          description: ''
+  /api/v1/local/my-dealer-page/withdraw/:
+    post:
+      operationId: v1_local_my_dealer_page_withdraw_create
+      tags:
+      - local
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyDealerPage'
+          description: ''
   /api/v1/local/my-listings/:
     get:
       operationId: v1_local_my_listings_list
@@ -2727,6 +3194,31 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/LocalListingOwner'
+          description: ''
+  /api/v1/local/my-listings/{id}/stats/:
+    get:
+      operationId: v1_local_my_listings_stats_retrieve
+      description: Перегляди, покази телефону, нові діалоги та додавання в обране
+        по днях (Київ). Хто саме дивився, не повідомляється. Чужим - 404, анониму
+        - 401.
+      summary: Статистика мого оголошення
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - local
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListingStats'
           description: ''
   /api/v1/local/regions/:
     get:
@@ -5873,6 +6365,46 @@ components:
       - klaipeda
       - gdansk
       type: string
+    AssigneeRequest:
+      type: object
+      properties:
+        assignee:
+          type: integer
+          minimum: 1
+          nullable: true
+      required:
+      - assignee
+    Assignment:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        by:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          readOnly: true
+        from_user:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          readOnly: true
+        to_user:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          readOnly: true
+      required:
+      - by
+      - created_at
+      - from_user
+      - id
+      - to_user
     AuctionEnum:
       enum:
       - copart
@@ -6007,6 +6539,11 @@ components:
         qualification_display:
           type: string
           readOnly: true
+        reminder:
+          allOf:
+          - $ref: '#/components/schemas/Reminder'
+          nullable: true
+          readOnly: true
         email:
           type: string
           format: email
@@ -6104,9 +6641,27 @@ components:
           readOnly: true
           nullable: true
           title: Атрибуція до
+        notes:
+          type: array
+          items:
+            $ref: '#/components/schemas/LeadNote'
+          readOnly: true
+        assignments:
+          type: array
+          items:
+            $ref: '#/components/schemas/Assignment'
+          readOnly: true
+        anonymized_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          title: Дані стерто
       required:
       - allowed_transitions
+      - anonymized_at
       - assigned_to
+      - assignments
       - attribution_until
       - budget_usd
       - calculation_snapshot
@@ -6127,6 +6682,7 @@ components:
       - name
       - needed_when
       - needed_when_display
+      - notes
       - page_url
       - partner_name
       - partner_status
@@ -6140,6 +6696,7 @@ components:
       - qualification
       - qualification_display
       - referrer
+      - reminder
       - source
       - source_display
       - status
@@ -6248,6 +6805,11 @@ components:
         qualification_display:
           type: string
           readOnly: true
+        reminder:
+          allOf:
+          - $ref: '#/components/schemas/Reminder'
+          nullable: true
+          readOnly: true
       required:
       - assigned_to
       - car
@@ -6263,6 +6825,7 @@ components:
       - public_id
       - qualification
       - qualification_display
+      - reminder
       - source
       - source_display
       - status
@@ -6271,6 +6834,18 @@ components:
       - total_usd
       - total_usd_full
       - utm_source
+    BrokerRef:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+      required:
+      - id
+      - name
     BrokerStatusChange:
       type: object
       properties:
@@ -6977,6 +7552,40 @@ components:
       required:
       - display_name
       - id
+    DealerAddress:
+      type: object
+      description: One line of the sitemap.
+      properties:
+        slug:
+          type: string
+          readOnly: true
+          nullable: true
+          title: Адреса сторінки
+          pattern: ^[-a-zA-Z0-9_]+$
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - slug
+      - updated_at
+    DealerReview:
+      type: object
+      properties:
+        rating:
+          type: integer
+        text:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        author_name:
+          type: string
+      required:
+      - author_name
+      - created_at
+      - rating
+      - text
     DirectMessagesEnum:
       enum:
       - everyone
@@ -7228,6 +7837,155 @@ components:
           $ref: '#/components/schemas/ChannelsRequest'
         favorites:
           $ref: '#/components/schemas/ChannelsRequest'
+    Hub:
+      type: object
+      properties:
+        make:
+          $ref: '#/components/schemas/HubName'
+        model:
+          allOf:
+          - $ref: '#/components/schemas/HubName'
+          nullable: true
+        city:
+          allOf:
+          - $ref: '#/components/schemas/HubCity'
+          nullable: true
+        count:
+          type: integer
+        indexable:
+          type: boolean
+          description: Оголошень досить, щоб сторінку індексували.
+        price_usd_min:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          nullable: true
+        price_usd_max:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
+          nullable: true
+        year_min:
+          type: integer
+          nullable: true
+        year_max:
+          type: integer
+          nullable: true
+        models:
+          type: array
+          items:
+            $ref: '#/components/schemas/HubModelLink'
+        cities:
+          type: array
+          items:
+            $ref: '#/components/schemas/HubCityLink'
+      required:
+      - cities
+      - city
+      - count
+      - indexable
+      - make
+      - model
+      - models
+      - price_usd_max
+      - price_usd_min
+      - year_max
+      - year_min
+    HubAddress:
+      type: object
+      properties:
+        make:
+          type: string
+        model:
+          type: string
+          nullable: true
+        region:
+          type: string
+          nullable: true
+        city:
+          type: string
+          nullable: true
+      required:
+      - city
+      - make
+      - model
+      - region
+    HubCity:
+      type: object
+      properties:
+        id:
+          type: integer
+        slug:
+          type: string
+        name:
+          type: string
+        region:
+          type: integer
+        region_slug:
+          type: string
+        region_name:
+          type: string
+      required:
+      - id
+      - name
+      - region
+      - region_name
+      - region_slug
+      - slug
+    HubCityLink:
+      type: object
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        count:
+          type: integer
+        region_slug:
+          type: string
+        region_name:
+          type: string
+      required:
+      - count
+      - name
+      - region_name
+      - region_slug
+      - slug
+    HubList:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/HubAddress'
+      required:
+      - results
+    HubModelLink:
+      type: object
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        count:
+          type: integer
+      required:
+      - count
+      - name
+      - slug
+    HubName:
+      type: object
+      properties:
+        id:
+          type: integer
+        slug:
+          type: string
+        name:
+          type: string
+      required:
+      - id
+      - name
+      - slug
     ImportOriginEnum:
       enum:
       - usa
@@ -7514,6 +8272,31 @@ components:
       - total_usd
       - total_usd_full
       - vehicle_label
+    LeadNote:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        text:
+          type: string
+          readOnly: true
+          title: Нотатка
+        author:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Коли
+      required:
+      - author
+      - created_at
+      - id
+      - text
     LeadSourceEnum:
       enum:
       - calculator
@@ -7741,6 +8524,105 @@ components:
       - changed_at
       - currency
       - price
+    ListingStats:
+      type: object
+      description: '9.13: what the owner sees about one ad.'
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        today:
+          type: string
+          format: date
+        data_since:
+          type: string
+          format: date
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/ListingStatsDay'
+        periods:
+          type: array
+          items:
+            $ref: '#/components/schemas/ListingStatsPeriod'
+        tips:
+          type: array
+          items:
+            $ref: '#/components/schemas/ListingStatsTip'
+      required:
+      - data_since
+      - days
+      - id
+      - periods
+      - tips
+      - title
+      - today
+    ListingStatsDay:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+        views:
+          type: integer
+          nullable: true
+        phone_reveals:
+          type: integer
+          nullable: true
+        favorites_added:
+          type: integer
+          nullable: true
+        dialogs:
+          type: integer
+          nullable: true
+      required:
+      - date
+      - dialogs
+      - favorites_added
+      - phone_reveals
+      - views
+    ListingStatsPeriod:
+      type: object
+      properties:
+        days:
+          type: integer
+        current:
+          $ref: '#/components/schemas/ListingStatsTotals'
+        previous:
+          allOf:
+          - $ref: '#/components/schemas/ListingStatsTotals'
+          nullable: true
+      required:
+      - current
+      - days
+      - previous
+    ListingStatsTip:
+      type: object
+      properties:
+        code:
+          type: string
+        text:
+          type: string
+      required:
+      - code
+      - text
+    ListingStatsTotals:
+      type: object
+      properties:
+        views:
+          type: integer
+        phone_reveals:
+          type: integer
+        favorites_added:
+          type: integer
+        dialogs:
+          type: integer
+      required:
+      - dialogs
+      - favorites_added
+      - phone_reveals
+      - views
     LocalConfig:
       type: object
       properties:
@@ -8330,6 +9212,10 @@ components:
           title: Канал-джерело (@username)
           description: Без @ і посилань. Лише для оголошень, внесених вручну за письмовою
             згодою каналу; це ім'я каналу, а не особистий акаунт людини.
+        make_slug:
+          type: string
+          readOnly: true
+          nullable: true
         contact_phone:
           type: string
           title: Телефон
@@ -8362,6 +9248,10 @@ components:
         seller_active_listings_count:
           type: integer
           readOnly: true
+        dealer_page_slug:
+          type: string
+          nullable: true
+          readOnly: true
         sold_at:
           type: string
           format: date-time
@@ -8385,6 +9275,7 @@ components:
       - city
       - city_name
       - created_at
+      - dealer_page_slug
       - fuel_type
       - id
       - images
@@ -8392,6 +9283,7 @@ components:
       - is_owner
       - make
       - make_id
+      - make_slug
       - mileage_km
       - model
       - model_id
@@ -8917,6 +9809,10 @@ components:
           title: Канал-джерело (@username)
           description: Без @ і посилань. Лише для оголошень, внесених вручну за письмовою
             згодою каналу; це ім'я каналу, а не особистий акаунт людини.
+        make_slug:
+          type: string
+          readOnly: true
+          nullable: true
         contact_phone:
           type: string
           title: Телефон
@@ -8948,6 +9844,10 @@ components:
           readOnly: true
         seller_active_listings_count:
           type: integer
+          readOnly: true
+        dealer_page_slug:
+          type: string
+          nullable: true
           readOnly: true
         sold_at:
           type: string
@@ -8993,6 +9893,7 @@ components:
       - city
       - city_name
       - created_at
+      - dealer_page_slug
       - fuel_type
       - id
       - images
@@ -9000,6 +9901,7 @@ components:
       - is_owner
       - make
       - make_id
+      - make_slug
       - mileage_km
       - model
       - model_id
@@ -9389,6 +10291,67 @@ components:
       - declined
       - cancelled
       type: string
+    MyDealerPage:
+      type: object
+      properties:
+        name:
+          type: string
+          title: Назва салону
+          maxLength: 100
+        description:
+          type: string
+          title: Опис
+          maxLength: 3000
+        city:
+          type: integer
+          nullable: true
+        city_option:
+          allOf:
+          - $ref: '#/components/schemas/CitySearch'
+          nullable: true
+          readOnly: true
+        address:
+          type: string
+          title: Адреса
+          maxLength: 200
+        working_hours:
+          type: string
+          title: Графік роботи
+          maxLength: 200
+        logo:
+          type: string
+          format: uri
+          nullable: true
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/MyProfileStatusEnum'
+          readOnly: true
+          title: Статус
+        moderation_comment:
+          type: string
+          readOnly: true
+          title: Причина відмови
+        missing:
+          type: array
+          items:
+            type: string
+          readOnly: true
+        public_slug:
+          type: string
+          nullable: true
+          readOnly: true
+        has_phone:
+          type: boolean
+          readOnly: true
+      required:
+      - city_option
+      - has_phone
+      - logo
+      - missing
+      - moderation_comment
+      - public_slug
+      - status
     MyOffer:
       type: object
       properties:
@@ -9660,6 +10623,15 @@ components:
       - three_months
       - later
       type: string
+    NoteCreateRequest:
+      type: object
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 1000
+      required:
+      - text
     Notification:
       type: object
       properties:
@@ -9718,6 +10690,7 @@ components:
       - deal_cancelled
       - review_received
       - new_lead
+      - lead_reminder
       - lead_undelivered
       - contact_anomaly
       - listing_expires_today
@@ -9949,6 +10922,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ClientRequest'
+    PaginatedDealerAddressList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/DealerAddress'
     PaginatedFeedItemList:
       type: object
       required:
@@ -10573,6 +11569,28 @@ components:
         sold_where:
           type: integer
           nullable: true
+    PatchedMyDealerPageRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          title: Назва салону
+          maxLength: 100
+        description:
+          type: string
+          title: Опис
+          maxLength: 3000
+        city:
+          type: integer
+          nullable: true
+        address:
+          type: string
+          title: Адреса
+          maxLength: 200
+        working_hours:
+          type: string
+          title: Графік роботи
+          maxLength: 200
     PatchedMyProfileRequest:
       type: object
       description: The master's own profile. Status, rating and the verified mark
@@ -10972,6 +11990,87 @@ components:
       - bump
       - top
       type: string
+    PublicDealer:
+      type: object
+      description: 'Everything a visitor gets. The phone is not here: only ``has_phone``.'
+      properties:
+        slug:
+          type: string
+          readOnly: true
+          nullable: true
+          title: Адреса сторінки
+          pattern: ^[-a-zA-Z0-9_]+$
+        name:
+          type: string
+          title: Назва салону
+          maxLength: 100
+        description:
+          type: string
+          title: Опис
+          maxLength: 3000
+        city_name:
+          type: string
+          readOnly: true
+          default: ''
+        region_name:
+          type: string
+          readOnly: true
+          default: ''
+        address:
+          type: string
+          title: Адреса
+          maxLength: 200
+        working_hours:
+          type: string
+          title: Графік роботи
+          maxLength: 200
+        logo:
+          type: string
+          format: uri
+          nullable: true
+          readOnly: true
+        seller_id:
+          type: integer
+          readOnly: true
+        has_phone:
+          type: boolean
+          readOnly: true
+        accepts_messages:
+          type: boolean
+          readOnly: true
+        active_listings_count:
+          type: integer
+          readOnly: true
+        deal_count:
+          type: integer
+          readOnly: true
+        avg_rating:
+          type: number
+          format: double
+          readOnly: true
+          nullable: true
+        reviews:
+          type: array
+          items:
+            $ref: '#/components/schemas/DealerReview'
+          readOnly: true
+        listings:
+          allOf:
+          - $ref: '#/components/schemas/_ListingPage'
+          readOnly: true
+      required:
+      - accepts_messages
+      - active_listings_count
+      - avg_rating
+      - city_name
+      - deal_count
+      - has_phone
+      - listings
+      - logo
+      - region_name
+      - reviews
+      - seller_id
+      - slug
     PublicPro:
       type: object
       description: Catalogue card. The phone is deliberately absent from every public
@@ -11331,6 +12430,27 @@ components:
       - email
       - password
       - password2
+    Reminder:
+      type: object
+      properties:
+        remind_at:
+          type: string
+          format: date-time
+          readOnly: true
+        is_due:
+          type: boolean
+          readOnly: true
+      required:
+      - is_due
+      - remind_at
+    ReminderSetRequest:
+      type: object
+      properties:
+        remind_at:
+          type: string
+          format: date-time
+      required:
+      - remind_at
     ReportCreate:
       type: object
       description: |-
@@ -12594,6 +13714,14 @@ components:
           nullable: true
       required:
       - contact_phone
+    _DealerPhone:
+      type: object
+      properties:
+        phone:
+          type: string
+          nullable: true
+      required:
+      - phone
     _GuestContactRequest:
       type: object
       properties:
@@ -12614,6 +13742,26 @@ components:
       required:
       - estimate
       - reason
+    _ListingPage:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          nullable: true
+        previous:
+          type: string
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/LocalListingList'
+      required:
+      - count
+      - next
+      - previous
+      - results
   securitySchemes:
     cookieAuth:
       type: apiKey

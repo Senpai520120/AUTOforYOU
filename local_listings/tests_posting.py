@@ -151,7 +151,12 @@ class TestEveryWriteEndpointHasPostingPermission(TestCase):
         'local-my-listing-detail', 'local-config',  # только чтение (4.2)
         'local-sold-where-options',  # только чтение (4.3a)
         'local-makes', 'local-models',  # catalogue, read only (8.1)
+        'local-hub', 'local-hubs',  # search landing pages, read only (9.9)
         'local-listing-view',  # anonymous view counter (8.8)
+        # 9.21: the dealer page is not an ad; only a verified dealer writes it, in the seeding mode too
+        'local-dealers', 'local-dealer', 'local-dealer-contact', 'local-my-dealer-page', 'local-my-dealer-logo',
+        'local-my-dealer-submit', 'local-my-dealer-withdraw',
+        'local-my-listing-stats',  # GET only (9.13)
         'local-listing-import-estimate',  # GET only (4.12)
         'local-regions', 'local-cities', 'local-city-search', 'local-seller', 'local-vin-prefill',  # vin-prefill проверяет posting_allowed внутри get()
     }
