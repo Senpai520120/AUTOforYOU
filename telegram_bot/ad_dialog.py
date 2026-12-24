@@ -69,7 +69,9 @@ class Stop(Exception):
 def linked_user(telegram_id: int):
     """The account of this chat; None for an unlinked, banned or closing one."""
     from users.models import CustomUser
+    from users.services import lift_expired_ban_of
 
+    lift_expired_ban_of(telegram_id=telegram_id)
     return CustomUser.objects.filter(telegram_id=telegram_id, **LINKABLE_ACCOUNT).first()
 
 

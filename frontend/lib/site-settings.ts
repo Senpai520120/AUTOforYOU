@@ -17,7 +17,8 @@ export async function getSiteSettings(revalidate?: number): Promise<SiteSettings
   return serverGet<SiteSettings>('/api/v1/site-settings/', SETTINGS_REVALIDATE);
 }
 
-export type ModuleName = 'lots' | 'b2b' | 'dealers' | 'shipments' | 'services' | 'service_feed' | 'buy_vs_import';
+export type ModuleName = 'lots' | 'b2b' | 'dealers' | 'shipments' | 'services' | 'service_feed' | 'service_booking'
+  | 'buy_vs_import';
 
 /**
  * Чи увімкнено замороженій модуль. Недоступність налаштувань = «вимкнено»:
@@ -60,4 +61,9 @@ export function privacyContact(s: SiteSettings | null): string {
 export function partnerPhrase(name?: string | null): string {
   const n = name?.trim();
   return n ? `Послугу пригону надає партнер ${n}, а не AUTOforYOU` : 'Послугу пригону надає партнер, а не AUTOforYOU';
+}
+
+/** 9.71: особисті діалоги з майстрами не залежать від C2C. */
+export function directMastersOpen(s: SiteSettings | null | undefined): boolean {
+  return s?.direct_messages_enabled === true && s.services_enabled === true;
 }

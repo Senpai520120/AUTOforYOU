@@ -10,17 +10,23 @@ from django.db.models import Count, Exists, OuterRef, Q, Subquery
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
+from audit.models import AuditAction
+from audit.services import log_action
 from messaging.models import ContactBlock
 from messaging.services import block_refusal
+from reports.models import Report
 from users.new_account import check_new_offer, check_new_open_request, lock_users
 
 from . import notify
 from .models import (
+    ALIVE_CHOSEN_STATUSES,
     MAX_ACTIVE_OFFERS,
+    MAX_REQUEST_PHOTOS,
     OPEN_REQUEST_STATUSES,
     FeedStatus,
     OfferStatus,
     OpenRequest,
+    OpenRequestPhoto,
     ProProfile,
     RequestOffer,
     RequestStatus,
@@ -40,6 +46,8 @@ ALREADY_OFFERED_TEXT = 'Ви вже відгукнулися на цю заяв�
 NOT_WITHDRAWABLE_TEXT = 'Відкликати можна лише відгук, який ще чекає на рішення.'
 OFFER_GONE_TEXT = 'Цей відгук уже недоступний.'
 EXTENDED_TEXT = 'Заявку вже продовжували.'
+TOO_MANY_PHOTOS_TEXT = f'Не більше {MAX_REQUEST_PHOTOS} фото в заявці.'
+REPORTED_PHOTO_TEXT = 'На заявку є скарга: фото не можна прибрати, доки її не розгляне модератор.'
 
 
 def blocked_with(user_id: int, field: str) -> Q:
@@ -91,6 +99,38 @@ def visible_offers():
         RequestOffer.objects.exclude(status=OfferStatus.WITHDRAWN)
         .filter(master__in=ProProfile.objects.public()).exclude(Exists(blocked))
     )
+
+
+def visible_photos(user):
+    """Photos of the caller's own requests, of requests he may answer as a master and of those he was chosen for."""
+    chosen = RequestOffer.objects.filter(
+        master__in=ProProfile.objects.public().filter(user=user), status=OfferStatus.CHOSEN,
+        request__hidden_at__isnull=True, request__service_request__status__in=ALIVE_CHOSEN_STATUSES,
+    ).exclude(blocked_with(user.pk, 'request__author_id'))
+    allowed = Q(request__author=user) | Q(request__in=chosen.values('request'))
+    profile = ProProfile.objects.public().filter(user=user).first()
+    if profile is not None:
+        allowed |= Q(request__in=visible_to(profile).values('pk'))
+    return OpenRequestPhoto.objects.filter(allowed)
+
+
+@transaction.atomic
+def add_photo(request_id, image, thumbnail) -> OpenRequestPhoto:
+    # Parallel uploads queue on the request, so the limit is counted on what is really there.
+    open_request = _locked(request_id)
+    _ensure_live(open_request)
+    if open_request.photos.count() >= MAX_REQUEST_PHOTOS:
+        raise TransitionError(TOO_MANY_PHOTOS_TEXT)
+    return OpenRequestPhoto.objects.create(request=open_request, image=image, thumbnail=thumbnail)
+
+
+@transaction.atomic
+def remove_photo(photo) -> None:
+    """The author takes a photo back, but not while a moderator still has to look at the request."""
+    _locked(photo.request_id)
+    if Report.objects.filter(open_request=photo.request_id, status=Report.Status.NEW).exists():
+        raise TransitionError(REPORTED_PHOTO_TEXT)
+    photo.delete()
 
 
 def with_offers_count(requests):
@@ -183,6 +223,21 @@ def close(request_id) -> OpenRequest:
         raise TransitionError(CLOSED_TEXT)
     _end(open_request, FeedStatus.CLOSED)
     return open_request
+
+
+@transaction.atomic
+def hide(request_id, actor, reason: str, *, http_request=None) -> bool:
+    """A moderator takes a request out of the feed. False: it is hidden already."""
+    open_request = OpenRequest.objects.select_related('category').select_for_update(of=('self',)).get(pk=request_id)
+    if open_request.hidden_at is not None:
+        return False
+    open_request.hidden_at = timezone.now()
+    open_request.hidden_by = actor
+    open_request.hidden_reason = reason[:500]
+    open_request.save(update_fields=['hidden_at', 'hidden_by', 'hidden_reason'])
+    log_action(actor, AuditAction.OPEN_REQUEST_HIDE, open_request, reason=reason, request=http_request)
+    notify.open_request_hidden(open_request)
+    return True
 
 
 @transaction.atomic
@@ -328,6 +383,7 @@ def erase_old_texts() -> int:
     ids = list(OpenRequest.objects.filter(closed_at__lte=cutoff, text_erased_at__isnull=True)
                .exclude(status=FeedStatus.OPEN).values_list('pk', flat=True))
     RequestOffer.objects.filter(request_id__in=ids).update(text='')
+    OpenRequestPhoto.objects.filter(request_id__in=ids).delete()
     # The copy made by the choice. A closed ServiceRequest has no closing date: its last change stands for it.
     ServiceRequest.objects.filter(from_feed=True, updated_at__lte=cutoff).exclude(
         status__in=OPEN_REQUEST_STATUSES,

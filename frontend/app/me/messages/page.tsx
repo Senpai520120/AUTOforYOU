@@ -39,6 +39,8 @@ function sendErrorText(err: unknown): { field?: string; general?: string } {
 /** The line of a dialog in the list; the server says the same for a message of photos only. */
 const preview = (message: ChatMessage) => message.text.slice(0, 100) || 'Фото';
 
+const ROLE_LABELS = { master: 'Майстер', seller: 'Продавець', dealer: 'Дилер', user: 'Користувач', '': '' } as const;
+
 /** Опитування дає останню порцію: раніше підвантажені повідомлення зберігаємо. */
 function mergeLatest(prev: ChatMessage[], latest: ChatMessage[]): ChatMessage[] {
   if (!latest.length) return prev;
@@ -197,7 +199,11 @@ export default function MessagesPage() {
       const msg = await sendMessage(activeId, text.trim(), photos);
       setText('');
       setPhotos([]);
-      setActive(prev => prev && prev.id === activeId ? { ...prev, messages: [...prev.messages, msg] } : prev);
+      setActive(prev => prev && prev.id === activeId ? {
+        ...prev,
+        messages: [...prev.messages, msg],
+        messages_left: prev.messages_left === null ? null : Math.max(prev.messages_left - 1, 0),
+      } : prev);
       setConversations(prev =>
         prev.map(c =>
           c.id === activeId ? { ...c, last_message_text: preview(msg), last_message_at: msg.created_at } : c
@@ -263,7 +269,10 @@ export default function MessagesPage() {
 
   if (loading || !user) return <LoadingState />;
 
-  const otherName = active?.participants.find(p => p.id !== user.id)?.display_name ?? 'Співрозмовник';
+  const other = active?.participants.find(p => (p.is_me === undefined ? p.id !== user.id : !p.is_me));
+  const otherName = other?.display_name ?? 'Співрозмовник';
+  // Першому автору особистого діалогу до відповіді: лише текст, кілька повідомлень.
+  const waiting = active?.messages_left ?? null;
 
   return (
     <div className="max-w-5xl mx-auto">
@@ -294,7 +303,7 @@ export default function MessagesPage() {
             <div className="p-3"><ErrorState error={convError} onRetry={loadConversations} /></div>
           ) : conversations.length === 0 ? (
             <div className="flex-1 flex items-center justify-center px-4">
-              <EmptyState title="Немає діалогів." hint="Напишіть продавцю з картки оголошення." />
+              <EmptyState title="Немає діалогів." hint="Напишіть продавцю з картки оголошення або майстру з його сторінки." />
             </div>
           ) : (
             <ul className="flex-1 overflow-y-auto divide-y divide-border">
@@ -314,7 +323,12 @@ export default function MessagesPage() {
                         </span>
                       )}
                     </div>
-                    <div className="text-xs text-link truncate mt-0.5">{conv.subject_title}</div>
+                    <div className="text-xs text-link truncate mt-0.5">
+                      {conv.kind === 'direct'
+                        ? [conv.other_participant && ROLE_LABELS[conv.other_participant.role ?? ''], conv.subject_title]
+                          .filter(Boolean).join(' · ')
+                        : `Про оголошення: ${conv.subject_title}`}
+                    </div>
                     <div className="text-xs text-muted-foreground truncate mt-0.5">{conv.last_message_text}</div>
                     <div className="text-xs text-muted-foreground mt-0.5">{timeAgo(conv.last_message_at)}</div>
                   </button>
@@ -360,10 +374,24 @@ export default function MessagesPage() {
                 >
                   ← Назад
                 </button>
-                <Link href={active.subject_url} className="group min-w-0">
-                  <span className="block font-medium text-foreground text-sm group-hover:text-link">{active.subject_title}</span>
-                  <span className="block text-xs text-link group-hover:underline">Переглянути оголошення →</span>
-                </Link>
+                {active.kind === 'direct' ? (
+                  <div className="min-w-0">
+                    <span className="block font-medium text-foreground text-sm break-words">{otherName}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {[other && ROLE_LABELS[other.role ?? ''], active.subject_title].filter(Boolean).join(' · ')}
+                    </span>
+                    {active.subject_url && (
+                      <Link href={active.subject_url} className="inline-flex min-h-11 items-center text-xs text-link hover:underline">
+                        Переглянути сторінку →
+                      </Link>
+                    )}
+                  </div>
+                ) : (
+                  <Link href={active.subject_url} className="group min-w-0">
+                    <span className="block font-medium text-foreground text-sm group-hover:text-link">{active.subject_title}</span>
+                    <span className="block text-xs text-link group-hover:underline">Переглянути оголошення →</span>
+                  </Link>
+                )}
                 {/* Only a dialogue between private people has someone to complain about, as with blocking. */}
                 {active.block.can_block && (
                   <ReportButton key={active.id} conversationId={active.id} className="ml-auto shrink-0" />
@@ -373,7 +401,7 @@ export default function MessagesPage() {
                     ref={blockButtonRef}
                     type="button"
                     onClick={() => setConfirmBlock(true)}
-                    className="shrink-0 min-h-8 text-xs text-muted-foreground hover:text-destructive transition-colors"
+                    className="shrink-0 min-h-11 text-xs text-muted-foreground hover:text-destructive transition-colors"
                   >
                     Заблокувати
                   </button>
@@ -402,7 +430,7 @@ export default function MessagesPage() {
                   <div className="text-center text-muted-foreground text-sm mt-8">Немає повідомлень</div>
                 ) : (
                   active.messages.map(msg => {
-                    const isMine = msg.sender === user.id;
+                    const isMine = msg.is_me ?? msg.sender === user.id;
                     return (
                       <div key={msg.id} className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}>
                         <div className={`max-w-[85%] sm:max-w-[70%] rounded-2xl px-4 py-2 text-sm ${isMine ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground'}`}>
@@ -426,8 +454,17 @@ export default function MessagesPage() {
                 <div ref={bottomRef} />
               </div>
 
-              {/* 8.6: банер передоплати над полем вводу — лише в діалогах про оголошення частників. */}
-              {active.subject_url?.startsWith('/local/') && <ScamWarningBanner className="mx-5 mt-3" />}
+              {/* 8.6: банер передоплати над полем вводу — там, де обидва співрозмовники приватні особи. */}
+              {(active.kind === 'direct' || active.subject_url?.startsWith('/local/')) && (
+                <ScamWarningBanner className="mx-5 mt-3" />
+              )}
+              {waiting !== null && !active.block.blocked_by_me && (
+                <p role="status" className="mx-5 mt-3 text-xs text-muted-foreground">
+                  {waiting > 0
+                    ? `До першої відповіді можна надіслати ще ${waiting} повідомл. без фото, посилань і контактів.`
+                    : 'Зачекайте на відповідь: тоді можна буде писати далі.'}
+                </p>
+              )}
 
               {/* Input */}
               {active.block.blocked_by_me ? (
@@ -446,19 +483,22 @@ export default function MessagesPage() {
               ) : (
                 <div className="px-5 py-3 border-t border-border flex gap-2 items-end">
                   <div className="flex-1 min-w-0">
-                    <PhotoAttach
-                      key={activeId}
-                      photos={photos}
-                      limits={active.photo_limits}
-                      disabled={sending}
-                      onChange={next => { setPhotos(next); setFieldError(''); }}
-                    />
+                    {waiting === null && (
+                      <PhotoAttach
+                        key={activeId}
+                        photos={photos}
+                        limits={active.photo_limits}
+                        disabled={sending}
+                        onChange={next => { setPhotos(next); setFieldError(''); }}
+                      />
+                    )}
                     <textarea
                       value={text}
                       onChange={e => setText(e.target.value)}
                       onKeyDown={handleKeyDown}
                       aria-label="Повідомлення" placeholder="Написати повідомлення… (Enter — надіслати)"
                       aria-invalid={!!fieldError}
+                      disabled={waiting === 0}
                       rows={2}
                       className="w-full border border-border rounded-xl px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-ring"
                     />
@@ -466,8 +506,8 @@ export default function MessagesPage() {
                   </div>
                   <button
                     onClick={handleSend}
-                    disabled={(!text.trim() && !photos.length) || sending}
-                    className="bg-primary hover:bg-primary disabled:opacity-40 text-primary-foreground font-medium px-4 py-2 rounded-xl text-sm transition-colors"
+                    disabled={(!text.trim() && !photos.length) || sending || waiting === 0}
+                    className="bg-primary hover:bg-primary disabled:opacity-40 text-primary-foreground font-medium min-h-11 px-4 py-2 rounded-xl text-sm transition-colors"
                   >
                     {sending ? '…' : 'Надіслати'}
                   </button>

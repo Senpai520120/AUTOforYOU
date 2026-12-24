@@ -9,6 +9,8 @@ import Link from 'next/link';
 import { Button } from '@/components/shadcn/button';
 import { useFieldValidation } from '@/lib/field-validity';
 import LoginReasonNotice from '@/components/ui/LoginReasonNotice';
+import { hasSocialSignIn, SocialSignInButtons } from '@/components/auth/SocialSignInButtons';
+import { signInErrorText } from '@/lib/social-login';
 
 export default function LoginPage() {
   // useSearchParams без Suspense ламає пререндер сторінки під час build.
@@ -38,6 +40,7 @@ function LoginForm() {
   const next = safeNext(params.get('next'));
   const ssoErrorCode = params.get('sso_error');
   const ssoError = ssoErrorCode ? (SSO_ERRORS[ssoErrorCode] ?? SSO_ERRORS.failed) : '';
+  const socialError = signInErrorText(params.get('auth_error'), params.get('provider'));
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -72,16 +75,19 @@ function LoginForm() {
         <h1 className="text-2xl font-medium text-foreground mb-6">Вхід</h1>
         <LoginReasonNotice next={next} />
         {ssoError && <p role="alert" className="mb-4 text-destructive text-sm">{ssoError}</p>}
+        {socialError && <p role="alert" className="mb-4 text-destructive text-sm">{socialError}</p>}
+        {/* Plain link, not fetch: redirects to Keycloak and back (task SSO-1). */}
         {ssoOn && (
-          <>
-            {/* Plain link, not fetch: redirects to Keycloak and back (task SSO-1). */}
-            <a href={`${config!.oidc_start_url}?${new URLSearchParams({ next })}`}
-              data-testid="login-sso"
-              className="flex min-h-11 w-full items-center justify-center rounded-xl bg-primary font-medium text-primary-foreground transition-colors hover:bg-primary/90 motion-safe:active:scale-[0.98]">
-              Увійти через SSO
-            </a>
-            <p className="my-4 flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">або email і пароль</p>
-          </>
+          <a href={`${config!.oidc_start_url}?${new URLSearchParams({ next })}`}
+            data-testid="login-sso"
+            className="flex min-h-11 w-full items-center justify-center rounded-xl bg-primary font-medium text-primary-foreground transition-colors hover:bg-primary/90 motion-safe:active:scale-[0.98]">
+            Увійти через SSO
+          </a>
+        )}
+        {ssoOn && hasSocialSignIn(config) && <div className="h-3" />}
+        <SocialSignInButtons config={config} next={next} />
+        {(ssoOn || hasSocialSignIn(config)) && (
+          <p className="my-4 flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">або email і пароль</p>
         )}
         <form onSubmit={submit} className="space-y-4">
           <div>

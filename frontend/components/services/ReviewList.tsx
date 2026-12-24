@@ -47,7 +47,7 @@ export default function ReviewList({ proId }: { proId: number }) {
 }
 
 function ReportReview({ reviewId }: { reviewId: number }) {
-  const signedIn = useSignedInAction();
+  const signedIn = useSignedInAction({ returnHere: true });
   const [open, setOpen] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState('');

@@ -36,6 +36,10 @@ services:
       # The masters directory is off by default; its specs need it whatever the local .env.e2e says.
       SERVICES_ENABLED: "true"
       SERVICE_FEED_ENABLED: "true"
+      SERVICE_FEED_PHOTOS_ENABLED: "true"
+      SERVICE_WORKS_ENABLED: "true"
+      SERVICE_BOOKING_ENABLED: "true"
+      DIRECT_MESSAGES_ENABLED: "true"
       BUY_VS_IMPORT_ENABLED: "true"
       # Many specs file ads as the same seller: a full run goes over the default of 10. Django tests check the limit.
       LOCAL_LISTING_MAX_ACTIVE: "100"

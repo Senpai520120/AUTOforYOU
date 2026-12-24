@@ -91,7 +91,7 @@ def submit_profile(profile):
 def after_owner_edit(profile, changed: set):
     """Apply what an edit by the master does to verification and to publication.
 
-    ``changed`` holds names of changed profile fields, plus ``services`` and ``photos``.
+    ``changed`` holds names of changed profile fields, plus ``services``, ``photos`` and ``works``.
     """
     if changed:
         profile.content_revision += 1
@@ -103,7 +103,7 @@ def after_owner_edit(profile, changed: set):
     if missing_fields(profile):
         profile.status = ProStatus.DRAFT
         profile.save(update_fields=['status', 'updated_at'])
-    elif profile.status == ProStatus.PUBLISHED and changed.intersection((*MODERATED_FIELDS, 'photos')):
+    elif profile.status == ProStatus.PUBLISHED and changed.intersection((*MODERATED_FIELDS, 'photos', 'works')):
         _send_to_moderation(profile)
 
 

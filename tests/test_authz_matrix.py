@@ -20,6 +20,7 @@ import unittest
 import unittest.mock
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any
@@ -32,7 +33,6 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.test import APIClient
 from rest_framework.views import APIView
-from rest_framework_simplejwt.tokens import RefreshToken
 
 from deals.models import Deal, Review
 from deals.services import confirm_deal, propose_deal
@@ -40,7 +40,7 @@ from favorites.models import Favorite
 from leads.models import Lead
 from leads.services import create_lead
 from local_listings.models import LocalListing, LocalListingImage
-from messaging.models import ContactBlock, Conversation, Message, MessageImage
+from messaging.models import ContactBlock, Conversation, Message, MessageImage, MessagingPreference
 from messaging.services import get_or_create_conversation
 from metrics.views import IsInternalSsr
 from notifications.models import Notification
@@ -48,7 +48,11 @@ from payments.models import Payment
 from pricing.models import Calculation
 from saved_searches.models import SavedSearch
 from services.models import (
+    Booking,
+    BookingSlot,
     OpenRequest,
+    OpenRequestPhoto,
+    ProContactView,
     ProPhoto,
     ProProfile,
     ProReview,
@@ -56,6 +60,7 @@ from services.models import (
     SavedMaster,
     ServiceCategory,
     ServiceRequest,
+    WorkCard,
 )
 from shipments.models import Shipment
 from site_settings.models import SiteSettings
@@ -77,7 +82,8 @@ from tests.factories import (
     make_user,
 )
 from tests.test_uploads import image_bytes
-from users.models import CustomUser, DealerApplication, EmailChangeRequest, TrustedShop, UserSession
+from users.jwt import VersionedRefreshToken
+from users.models import CustomUser, DealerApplication, EmailChangeRequest, ExternalIdentity, TrustedShop, UserSession
 
 API = 'api/v1/'
 
@@ -102,6 +108,10 @@ PUBLIC = {
     'auth-oidc-start': 'начало входа через Keycloak, ничего не выдаёт',
     'auth-oidc-callback': 'возврат из Keycloak; без cookie start и верного id_token - отказ (users/tests_oidc.py)',
     'auth-oidc-logout': 'выход идемпотентен, только свои cookie',
+    # Google and Telegram (9.68): navigations of a guest, protected like the Keycloak ones (users/tests_social.py)
+    'auth-external-start': 'start of a sign-in, gives nothing away',
+    'auth-external-callback': 'refused without the signed flow cookie, state and a valid id_token',
+    'auth-google-signup': 'only for the holder of the signed cookie set by the Google callback; CSRF, captcha, limit',
     # публичный каталог и расчёт
     'vehicle-list': 'каталог',
     'vehicle-detail': 'каталог',
@@ -211,6 +221,10 @@ def st_account(c):
             _vals(EmailChangeRequest.objects.filter(user=c.u['a']), 'new_email')]
 
 
+def st_identities(c):
+    return _vals(ExternalIdentity.objects.filter(user=c.u['a']), 'provider', 'subject')
+
+
 def st_shops(c):
     return _vals(TrustedShop.objects.filter(owner=c.u['a']), 'name', 'type', 'contacts', 'rating', 'notes')
 
@@ -229,6 +243,10 @@ def st_deals(c):
 
 def st_msgs(c):
     return _vals(Message.objects.filter(conversation_id=c.conv), 'text', 'read_at')
+
+
+def st_direct_choice(c):
+    return _vals(MessagingPreference.objects.filter(user=c.u['a']), 'direct_messages')
 
 
 def st_notifs(c):
@@ -271,6 +289,7 @@ def st_pro(c):
     return (
         _vals(ProProfile.objects.filter(user=c.u['a']), 'status', 'display_name', 'phone', 'content_revision'),
         _vals(ProPhoto.objects.filter(profile__user=c.u['a']), 'caption'),
+        _vals(WorkCard.objects.filter(profile__user=c.u['a']), 'text', 'price_uah', 'position'),
     )
 
 
@@ -279,6 +298,14 @@ def st_service_requests(c):
         _vals(ServiceRequest.objects.filter(pk__in=c.service_requests), 'status'),
         _vals(ProReview.objects.all(), 'text', 'reply'),
     )
+
+
+def st_request_photos(c):
+    return _vals(OpenRequestPhoto.objects.all(), 'request_id')
+
+
+def st_booking(c):
+    return _vals(BookingSlot.objects.all(), 'starts_at'), _vals(Booking.objects.all(), 'status')
 
 
 def st_feed(c):
@@ -348,6 +375,13 @@ MATRIX: list[Case] = [
          note='одного access мало: нужен refresh той же сессии'),
     Case('me-session-detail', 'delete', kwargs=lambda c: {'pk': c.session}, owner_code=204, state=st_account),
 
+    # ---- ways to sign in (9.68): everyone sees and removes only their own
+    Case('me-identities', 'get', other=200, forbid=lambda c: ['authz-google-sub']),
+    Case('me-identity-connect', 'post', kwargs=lambda c: {'provider': 'google'}, other=200, state=st_identities,
+         payload={'password': TEST_PASSWORD}),
+    Case('me-identity-disconnect', 'post', kwargs=lambda c: {'provider': 'google'}, owner_code=204,
+         state=st_identities, payload={'password': TEST_PASSWORD}),
+
     # ---- личный кабинет (23-D6...D9) -------------------------------------------------
     Case('me-calculations', 'get', other=200, ids=_ids('calc')),
     Case('me-shipments', 'get', other=200, ids=_ids('shipment')),
@@ -402,6 +436,13 @@ MATRIX: list[Case] = [
          roles={'broker': 404, 'moderator': 404, 'staff': 404, 'admin': 404}),
     Case('msg-block', 'delete', kwargs=lambda c: {'pk': c.conv}, other=404, state=st_blocks,
          roles={'broker': 404, 'moderator': 404, 'staff': 404, 'admin': 404}),
+
+    Case('msg-direct', 'get', query=lambda c: f'?master={c.pro_public}', other=200),
+    Case('msg-direct', 'post', owner_code=201, other=201, roles={'unverified': 403}, state=st_msgs,
+         payload=lambda c: {'master': c.pro_public, 'text': 'Доброго дня'},
+         note='9.71: писати можна лише власнику публічної сторінки; свій діалог пари, чужі не зачіпаються'),
+    Case('msg-settings', 'get', other=200),
+    Case('msg-settings', 'put', other=200, state=st_direct_choice, payload={'direct_messages': 'everyone'}),
 
     # ---- уведомления, избранное, сохранённые поиски (23-D12, D13) --------------------
     Case('notifications-list', 'get', other=200, ids=_ids('notif')),
@@ -546,6 +587,21 @@ MATRIX: list[Case] = [
          note='400: no file'),
     Case('service-my-photo', 'patch', kwargs=lambda c: {'pk': c.pro_photo}, state=st_pro, payload={'caption': 'Нове'}),
     Case('service-my-photo', 'delete', kwargs=lambda c: {'pk': c.pro_photo}, owner_code=204, state=st_pro),
+    Case('service-my-works', 'post', owner_code=400, other=404, state=st_pro, payload={}, fmt='multipart'),
+    Case('service-my-work', 'patch', kwargs=lambda c: {'pk': c.work_card}, state=st_pro, payload={'text': 'Нове'}),
+    Case('service-my-work', 'delete', kwargs=lambda c: {'pk': c.work_card}, owner_code=204, state=st_pro),
+    # ---- booking calendar (9.74); `a` is a master with a proposal of `c` and a client of `c`; only `c` is public
+    Case('service-booking-slots', 'get', other=404),
+    Case('service-booking-slots', 'post', owner='c', owner_code=400, other=404, state=st_booking, payload={},
+         roles={'unverified': 403}),
+    Case('service-booking-slot', 'delete', kwargs=lambda c: {'pk': c.free_slot}, owner_code=204, state=st_booking),
+    Case('service-booking-master-slots', 'get', kwargs=lambda c: {'pk': c.pro_public}, other=403),
+    Case('service-booking-book', 'post', kwargs=lambda c: {'pk': c.slot_of_c}, owner_code=400, other=404,
+         state=st_booking, roles={'unverified': 403}),
+    Case('service-booking-mine', 'get', other=200, ids=_ids('booking_out')),
+    Case('service-booking-confirm', 'post', kwargs=lambda c: {'pk': c.booking_of_c}, owner='c', state=st_booking),
+    Case('service-booking-decline', 'post', kwargs=lambda c: {'pk': c.booking_in}, state=st_booking),
+    Case('service-booking-cancel', 'post', kwargs=lambda c: {'pk': c.booking_out}, state=st_booking),
     Case('service-requests', 'get', other=200, ids=_ids('service_out', 'service_done')),
     Case('service-requests', 'post', owner_code=400, other=400, state=st_service_requests, payload={},
          roles={'unverified': 403}),
@@ -588,6 +644,13 @@ MATRIX: list[Case] = [
     Case('service-feed-settings', 'patch', owner='c', state=st_feed, payload={'notify_open_requests': False}),
     Case('service-offer-create', 'post', kwargs=lambda c: {'pk': c.open_free}, owner='c', owner_code=201, state=st_feed,
          payload={'price_uah': '900', 'price_type': 'from', 'text': 'Зможу завтра'}, roles={'unverified': 403}),
+    Case('service-feed-report', 'post', kwargs=lambda c: {'pk': c.open_free}, owner='c', owner_code=201, state=st_feed,
+         payload={'reason': 'spam'}, roles={'unverified': 403}),
+    Case('service-open-request-photos', 'post', kwargs=lambda c: {'pk': c.open_out}, owner_code=400, state=st_feed,
+         payload={}, fmt='multipart', roles={'unverified': 403}),
+    Case('service-open-request-photo', 'get', kwargs=lambda c: {'pk': c.request_photo}),
+    Case('service-open-request-photo', 'delete', kwargs=lambda c: {'pk': c.request_photo}, owner_code=204,
+         state=st_request_photos),
     Case('service-my-offers', 'get', other=200, ids=_ids('offer_out')),
     Case('service-offer-withdraw', 'post', kwargs=lambda c: {'pk': c.offer_out}, state=st_feed),
     Case('service-offer-withdraw', 'post', kwargs=lambda c: {'pk': c.offer_in}, owner_code=404, state=st_feed,
@@ -698,7 +761,8 @@ def reverse_any_namespace(name, kwargs):
 
 
 # --------------------------------------------------------------------------------------
-@override_settings(LIQPAY_PUBLIC_KEY='test_pub', LIQPAY_PRIVATE_KEY='test_priv')
+@override_settings(LIQPAY_PUBLIC_KEY='test_pub', LIQPAY_PRIVATE_KEY='test_priv',
+                   GOOGLE_LOGIN_ENABLED=True, GOOGLE_CLIENT_ID='test-client', GOOGLE_CLIENT_SECRET='test-secret')
 class AuthzMatrixTests(CleanCacheTestCase):
     """Тесты генерируются ниже из MATRIX."""
 
@@ -750,6 +814,7 @@ class AuthzMatrixTests(CleanCacheTestCase):
         ns.session = UserSession.objects.create(user=a, sid='authz-session-a', device='Chrome, Windows').pk
         EmailChangeRequest.objects.create(
             user=a, new_email='next.a@test.com', confirm_hash='authz-c', cancel_hash='authz-x', binding='authz')
+        ExternalIdentity.objects.create(user=a, provider='google', subject='authz-google-sub')
         ns.shop = TrustedShop.objects.create(owner=a, name='СТО Секрет', contacts='тел. 050').pk
         DealerApplication.objects.create(
             user=a, company_name='Секретна Компанія', full_name='Власник А',
@@ -794,6 +859,9 @@ class AuthzMatrixTests(CleanCacheTestCase):
         ns.saved_master = SavedMaster.objects.create(user=a, profile=master_c).pk
         ns.pro_photo = ProPhoto.objects.create(
             profile=master_a, image='services/a.jpg', thumbnail='services/a-t.jpg', caption='Було').pk
+        ns.work_card = WorkCard.objects.create(
+            profile=master_a, before='services/b.jpg', before_thumbnail='services/bt.jpg', after='services/c.jpg',
+            after_thumbnail='services/ct.jpg', text='Було').pk
 
         def service_request(author, master, status='new'):
             return ServiceRequest.objects.create(
@@ -812,6 +880,19 @@ class AuthzMatrixTests(CleanCacheTestCase):
         ns.open_out, ns.open_in, ns.open_free = open_out.pk, open_in.pk, open_free.pk
         ns.open_requests = [ns.open_out, ns.open_in, ns.open_free]
         ns.offer_in, ns.offer_out = make_offer(open_out, master_c).pk, make_offer(open_in, master_a).pk
+        ns.request_photo = OpenRequestPhoto.objects.create(
+            request=open_out, image=SimpleUploadedFile('r.jpg', image_bytes(), content_type='image/jpeg'),
+            thumbnail=SimpleUploadedFile('rt.jpg', image_bytes(), content_type='image/jpeg')).pk
+        def slot(master, days):
+            start = timezone.now() + timedelta(days=days)
+            return BookingSlot.objects.create(master=master, starts_at=start, ends_at=start + timedelta(hours=1))
+
+        ns.free_slot, ns.slot_of_c = slot(master_a, 1).pk, slot(master_c, 1).pk
+        ns.booking_in = Booking.objects.create(slot=slot(master_a, 2), client=c_user).pk
+        ProContactView.objects.create(user=a, profile=master_c)
+        ns.booking_out = Booking.objects.create(
+            slot=slot(master_c, 2), client=a, status='confirmed').pk
+        ns.booking_of_c = Booking.objects.create(slot=slot(master_c, 3), client=u['e']).pk
         cls.ctx = ns
 
     # ---- вспомогательное ---------------------------------------------------------
@@ -885,7 +966,7 @@ class AuthzMatrixTests(CleanCacheTestCase):
         """Cookie-сессия без X-CSRFToken на небезопасном методе -> 403, данные не тронуты."""
         before = case.state(self.ctx) if case.state else None
         client = APIClient(enforce_csrf_checks=True)
-        token = RefreshToken.for_user(self.ctx.u[case.owner]).access_token
+        token = VersionedRefreshToken.for_user(self.ctx.u[case.owner]).access_token
         client.cookies[settings.AUTH_COOKIE_ACCESS_NAME] = str(token)
         resp = self._call(case, client)
         self.assertEqual(resp.status_code, 403, f'{case.cid}: без CSRF-заголовка {self._body(resp)[:200]!r}')

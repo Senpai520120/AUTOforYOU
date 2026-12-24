@@ -1703,8 +1703,11 @@ class TestUserBlock(CleanCacheTestCase):
         self.assertFalse(self.victim.is_banned)
         self.assertFalse(UserBlock.objects.exists())
 
-    def test_login_blocked_shows_text_without_reason(self):
+    def test_login_blocked_before_9_5_shows_text_without_reason(self):
+        from users.models import UserBlock
+
         self._block('Секретна причина')
+        UserBlock.objects.update(reason_shown=False)  # as the rows written before the field
         resp = self.client.post('/api/v1/auth/token/', {'email': self.victim.email, 'password': TEST_PASSWORD},
                                 content_type='application/json')
         self.assertEqual(resp.status_code, status.HTTP_401_UNAUTHORIZED)

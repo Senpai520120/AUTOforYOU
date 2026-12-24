@@ -94,7 +94,7 @@ test('клік по hero-кнопці головної надсилає рівн
 
 test('клік не по посиланню в блоці головної метрику не надсилає', async ({ page }) => {
   await page.goto('/');
-  const heading = page.getByRole('heading', { level: 2, name: 'Два напрямки' });
+  const heading = page.getByRole('heading', { level: 2, name: /^(Два напрямки|З чого почати)$/ });
   await expect(heading).toBeVisible();
   await expectNoRequest(page, (r) => isMetric(r) && r.postDataJSON()?.key === 'home_cta_directions', async () => {
     await heading.click();

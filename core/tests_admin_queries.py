@@ -102,7 +102,8 @@ class AdminChangelistQueryTests(TestCase):
 
     def test_lead_commissions(self):
         self.assertConstantQueries(LeadCommission, lambda: LeadCommission.objects.create(
-            lead=_lead(), deal_date=date(2026, 1, 10), deal_amount='1000', commission_due='100'))
+            lead=_lead(), deal_date=date(2026, 1, 10), deal_amount='1000', commission_due='100',
+            deal_currency='USD', commission_currency='USD'))
 
     def test_leads(self):
         first = _lead()

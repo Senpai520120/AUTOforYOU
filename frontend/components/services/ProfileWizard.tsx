@@ -16,6 +16,9 @@ import {
   type MyProfile, type MyProfilePatch, type PriceCurrency, type ProKind, type ProfileField, type ProStatus,
   type ServiceCategory,
 } from '@/lib/services';
+import { useSiteConfig } from '@/lib/use-site-config';
+import WorkCardsEditor from './WorkCardsEditor';
+import NumberInput from '@/components/forms/NumberInput';
 
 const STEPS = ['Послуги', 'Місто', 'Про себе', 'Роботи', 'Перевірка'] as const;
 
@@ -45,6 +48,7 @@ export default function ProfileWizard({ initial, categories }: { initial: MyProf
   const [form, setForm] = useState(initial);
   const [offers, setOffers] = useState<Offers>(() => offersOf(initial));
   const [step, setStep] = useState(0);
+  const worksEnabled = useSiteConfig()?.service_works_enabled === true;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -146,9 +150,9 @@ export default function ProfileWizard({ initial, categories }: { initial: MyProf
                   </label>
                   {offer && (
                     <>
-                      <input type="number" min={0} step="0.01" aria-label={`Ціна від: ${c.name}`} placeholder="Ціна від"
+                      <NumberInput plain min={0} aria-label={`Ціна від: ${c.name}`} placeholder="Ціна від"
                         value={offer.price_from} className={`${FIELD_CLASS} !w-32`}
-                        onChange={e => setOffers(o => ({ ...o, [c.id]: { ...offer, price_from: e.target.value } }))} />
+                        onValueChange={price_from => setOffers(o => ({ ...o, [c.id]: { ...offer, price_from } }))} />
                       <select aria-label={`Валюта: ${c.name}`} value={offer.currency} className={`${FIELD_CLASS} !w-24`}
                         onChange={e => setOffers(o => ({ ...o, [c.id]: { ...offer, currency: e.target.value as PriceCurrency } }))}>
                         <option value="UAH">грн</option>
@@ -228,6 +232,22 @@ export default function ProfileWizard({ initial, categories }: { initial: MyProf
             })}
             onDelete={id => run(async () => {
               await servicesApi.deletePhoto(id);
+              apply(await servicesApi.myProfile());
+            })} />
+        )}
+
+        {step === 3 && worksEnabled && (
+          <WorkCardsEditor works={profile.works} busy={busy}
+            onAdd={work => run(async () => {
+              await servicesApi.addWork(work);
+              apply(await servicesApi.myProfile());
+            })}
+            onDelete={id => run(async () => {
+              await servicesApi.deleteWork(id);
+              apply(await servicesApi.myProfile());
+            })}
+            onMove={(id, position) => run(async () => {
+              await servicesApi.moveWork(id, position);
               apply(await servicesApi.myProfile());
             })} />
         )}

@@ -106,6 +106,15 @@ def _notify(user, *, approved):
 
 # ─── Сессии и бан ────────────────────────────────────────────────────────────
 
+def _lock_account(pk):
+    """The account row for a change of its non-key fields.
+
+    FOR NO KEY UPDATE: whoever holds an ad and writes its journal row needs FOR KEY SHARE on the actor at
+    COMMIT; FOR UPDATE here, while waiting for that ad, would be a deadlock.
+    """
+    return get_user_model().objects.select_for_update(no_key=True).get(pk=pk)
+
+
 def revoke_all_sessions(user):
     """Отзывает все сессии пользователя (задача 1.7).
 
@@ -116,13 +125,17 @@ def revoke_all_sessions(user):
     """
     from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 
+    from telegram_bot.models import TelegramLinkToken
+
     with transaction.atomic():
-        locked = get_user_model().objects.select_for_update().get(pk=user.pk)
+        locked = _lock_account(user.pk)
         locked.session_version += 1
         locked.save(update_fields=['session_version'])
         for outstanding in OutstandingToken.objects.filter(user=locked):
             BlacklistedToken.objects.get_or_create(token=outstanding)
         UserSession.objects.filter(user=locked).delete()
+        # A bot link issued in a session that has just ended must not work afterwards.
+        TelegramLinkToken.objects.filter(user=locked, used=False).delete()
         user.session_version = locked.session_version
 
 
@@ -139,11 +152,53 @@ def _hide_listings_of(user, actor, reason, request=None):
     return block_listings_of_user(user, actor, reason, request=request)
 
 
-def block_user(target, actor, reason, request=None):
+BLOCK_TERM_PAST = 'Строк блокування має закінчуватися в майбутньому.'
+BLOCK_EXPIRED_REASON = 'Строк блокування завершився'
+
+
+def block_until_text(expires_at) -> str:
+    if expires_at is None:
+        return 'без строку'
+    return f'до {timezone.localtime(expires_at):%d.%m.%Y %H:%M}'
+
+
+def _check_term(expires_at) -> None:
+    from django.core.exceptions import ValidationError
+
+    if expires_at is not None and expires_at <= timezone.now():
+        raise ValidationError(BLOCK_TERM_PAST)
+
+
+def _mail_block(user, subject, block) -> None:
+    """A blocked person cannot sign in, so the term and the reason go by email.
+
+    An unconfirmed address may be somebody else's: it learns no reason.
+    """
+    if user.deleted_at is not None:
+        return
+    lines = [f'Ваш акаунт заблоковано {block_until_text(block.expires_at)}.']
+    if user.is_email_verified:
+        lines.append(f'Причина: {block.reason}')
+    body = '\n'.join(lines) + '\n\nЯкщо вважаєте це помилкою, зверніться до підтримки.'
+    to = user.email
+    transaction.on_commit(lambda: send_email(to, subject, body))
+
+
+def _mail_block_ended(user) -> None:
+    text = (
+        'Блокування вашого акаунта знято, ви знову можете увійти. Приховані блокуванням оголошення повернуто, '
+        'якщо їх строк не минув і їх не приховано з іншої причини.'
+    )
+    to = user.email
+    transaction.on_commit(lambda: send_email(to, 'AUTOforYOU: доступ відновлено', text))
+
+
+def block_user(target, actor, reason, request=None, expires_at=None):
     """Блокировка (1.13): UserBlock + is_banned/is_active, отзыв сессий, скрытие объявлений, журнал.
 
     Возвращает UserBlock или None, если пользователь уже заблокирован. Staff, суперпользователя
     и самого себя блокировать нельзя (сначала снять роль). Причина обязательна.
+    ``expires_at`` (9.5): when the block ends by itself; None - permanent.
     Договорённость с 1.8: обезличивание не удаляет UserBlock и строку пользователя, а хеширует
     email для защиты от повторной регистрации (реализация хеша - в 1.8).
     """
@@ -151,6 +206,7 @@ def block_user(target, actor, reason, request=None):
 
     from audit.models import AuditAction
     from audit.services import log_action
+    from services.booking import cancel_for
 
     from .models import UserBlock
 
@@ -159,23 +215,31 @@ def block_user(target, actor, reason, request=None):
         raise ValidationError(BLOCK_REASON_REQUIRED)
     if actor is not None and actor.pk == target.pk:
         raise ValidationError('Не можна заблокувати самого себе.')
+    _check_term(expires_at)
+    lift_expired_ban(target)  # a block that has run out must not count as the present one
     with transaction.atomic():
-        locked = get_user_model().objects.select_for_update().get(pk=target.pk)
+        locked = _lock_account(target.pk)
         if locked.is_staff or locked.is_superuser:
             raise ValidationError('Співробітника не можна заблокувати: спершу зніміть роль.')
         if UserBlock.objects.filter(user=locked, unblocked_at__isnull=True).exists():
             return None
         before = {'is_banned': locked.is_banned, 'is_active': locked.is_active}
-        block = UserBlock.objects.create(user=locked, reason=reason, blocked_by=actor)
+        block = UserBlock.objects.create(
+            user=locked, reason=reason, blocked_by=actor, expires_at=expires_at, was_active=locked.is_active,
+            reason_shown=True,
+        )
         locked.is_banned = True
         locked.is_active = False
         locked.save(update_fields=['is_banned', 'is_active'])
         revoke_all_sessions(locked)
+        cancel_for(locked.pk)
         hidden = _hide_listings_of(locked, actor, reason, request=request)
         log_action(
             actor, AuditAction.USER_BLOCK, locked, reason=reason, request=request, before=before,
-            after={'is_banned': True, 'is_active': False, 'hidden_listings': hidden, 'block_id': block.pk},
+            after={'is_banned': True, 'is_active': False, 'hidden_listings': hidden, 'block_id': block.pk,
+                   'expires_at': expires_at and expires_at.isoformat()},
         )
+        _mail_block(locked, 'AUTOforYOU: акаунт заблоковано', block)
     target.is_banned, target.is_active = True, False
     target.session_version = locked.session_version
     return block
@@ -189,6 +253,90 @@ def unblock_user(target, actor, reason, request=None):
     """
     from django.core.exceptions import ValidationError
 
+    from .models import UserBlock
+
+    reason = (reason or '').strip()
+    if not reason:
+        raise ValidationError(UNBLOCK_REASON_REQUIRED)
+    with transaction.atomic():
+        locked = _lock_account(target.pk)
+        block = UserBlock.objects.select_for_update().filter(user=locked, unblocked_at__isnull=True).first()
+        if block is None and not locked.is_banned:
+            return False
+        _end_block(locked, block, actor, reason, request=request)
+    target.is_banned, target.is_active = False, locked.is_active
+    return True
+
+
+def _end_block(locked, block, actor, reason, request=None) -> None:
+    """Closes the block and puts back what it changed. ``locked`` is the user row, locked by the caller."""
+    from audit.models import AuditAction
+    from audit.services import log_action
+    from local_listings.services import unblock_listings_of_user
+
+    if block is not None:
+        block.unblocked_at = timezone.now()
+        block.unblocked_by = actor
+        block.unblock_reason = reason
+        block.save(update_fields=['unblocked_at', 'unblocked_by', 'unblock_reason'])
+    before = {'is_banned': locked.is_banned, 'is_active': locked.is_active}
+    locked.is_banned = False
+    # Обезличенный (1.8) аккаунт остаётся неактивным, как и отключённый ещё до блокировки.
+    locked.is_active = locked.deleted_at is None and (block is None or block.was_active is not False)
+    locked.save(update_fields=['is_banned', 'is_active'])
+    # 4.3a: возвращаются только объявления, заблокированные самим баном; ручные блокировки модератора остаются.
+    restored = unblock_listings_of_user(locked, actor, request=request)
+    log_action(
+        actor, AuditAction.USER_UNBLOCK, locked, reason=reason, request=request, before=before,
+        after={'is_banned': False, 'is_active': locked.is_active, 'block_id': getattr(block, 'pk', None),
+               'restored_listings': restored},
+    )
+    if locked.is_active:  # an account that stays switched off cannot sign in
+        _mail_block_ended(locked)
+
+
+def lift_expired_ban(user) -> bool:
+    """Ends a temporary block whose term is over. Every way in calls it, so a stopped worker bans nobody longer.
+
+    True - ended now; ``user`` gets the restored flags.
+    """
+    from .models import UserBlock
+
+    if user is None or not user.is_banned:
+        return False
+    with transaction.atomic():
+        locked = _lock_account(user.pk)
+        # Read under the lock: the term may have been prolonged meanwhile.
+        block = UserBlock.objects.select_for_update().filter(
+            user=locked, unblocked_at__isnull=True, expires_at__lte=timezone.now(),
+        ).first()
+        if block is None:
+            return False
+        _end_block(locked, block, None, BLOCK_EXPIRED_REASON)
+    user.is_banned, user.is_active = False, locked.is_active
+    return True
+
+
+def lift_expired_ban_of(**lookup) -> None:
+    """The same for the ways in that find the account by a filter which skips banned ones."""
+    lift_expired_ban(get_user_model().objects.filter(is_banned=True, **lookup).first())
+
+
+def block_or_prolong(target, actor, reason, request=None, expires_at=None) -> str:
+    """A new decision to block: 'blocked', or for a blocked person 'prolonged' / 'kept' - never shortened."""
+    if block_user(target, actor, reason, request=request, expires_at=expires_at):
+        return 'blocked'
+    prolonged = change_block_term(target, actor, expires_at, reason, request=request, only_longer=True)
+    return 'prolonged' if prolonged else 'kept'
+
+
+def change_block_term(target, actor, expires_at, reason, request=None, *, only_longer=False) -> bool:
+    """Prolongs or shortens the present block; None makes it permanent.
+
+    False - nothing changed: the person is not blocked, or ``only_longer`` and the new term is not longer.
+    """
+    from django.core.exceptions import ValidationError
+
     from audit.models import AuditAction
     from audit.services import log_action
 
@@ -196,31 +344,50 @@ def unblock_user(target, actor, reason, request=None):
 
     reason = (reason or '').strip()
     if not reason:
-        raise ValidationError(UNBLOCK_REASON_REQUIRED)
+        raise ValidationError(BLOCK_REASON_REQUIRED)
+    if actor is not None and actor.pk == target.pk:
+        raise ValidationError('Не можна заблокувати самого себе.')
+    _check_term(expires_at)
+    lift_expired_ban(target)  # a term that is over cannot be prolonged: that is a new block
     with transaction.atomic():
         locked = get_user_model().objects.select_for_update().get(pk=target.pk)
+        if locked.is_staff or locked.is_superuser:
+            raise ValidationError('Співробітника не можна заблокувати: спершу зніміть роль.')
         block = UserBlock.objects.select_for_update().filter(user=locked, unblocked_at__isnull=True).first()
-        if block is None and not locked.is_banned:
+        if block is None:
             return False
-        if block is not None:
-            block.unblocked_at = timezone.now()
-            block.unblocked_by = actor
-            block.unblock_reason = reason
-            block.save(update_fields=['unblocked_at', 'unblocked_by', 'unblock_reason'])
-        before = {'is_banned': locked.is_banned, 'is_active': locked.is_active}
-        locked.is_banned = False
-        # Обезличенный (1.8) аккаунт остаётся неактивным: разблокировка лишь закрывает блокировку.
-        locked.is_active = locked.deleted_at is None
-        locked.save(update_fields=['is_banned', 'is_active'])
-        # 4.3a: возвращаются только объявления, заблокированные самим баном; ручные блокировки модератора остаются.
-        from local_listings.services import unblock_listings_of_user
-        restored = unblock_listings_of_user(locked, actor, request=request)
+        longer = block.expires_at is not None and (expires_at is None or expires_at > block.expires_at)
+        if only_longer and not longer:
+            return False
+        before = {'expires_at': block.expires_at and block.expires_at.isoformat()}
+        block.expires_at = expires_at
+        block.reason, block.reason_shown = reason, True
+        block.save(update_fields=['expires_at', 'reason', 'reason_shown'])
         log_action(
-            actor, AuditAction.USER_UNBLOCK, locked, reason=reason, request=request, before=before,
-            after={'is_banned': False, 'is_active': locked.is_active, 'block_id': getattr(block, 'pk', None),
-                   'restored_listings': restored},
+            actor, AuditAction.USER_BLOCK_TERM, locked, reason=reason, request=request, before=before,
+            after={'expires_at': expires_at and expires_at.isoformat(), 'block_id': block.pk},
         )
-    target.is_banned, target.is_active = False, locked.is_active
+        _mail_block(locked, 'AUTOforYOU: строк блокування змінено', block)
+    return True
+
+
+def keep_disabled_after_block(target, actor, request=None) -> bool:
+    """The account stays switched off when its block ends. False - not blocked, or it would stay off already."""
+    from audit.models import AuditAction
+    from audit.services import log_action
+
+    from .models import UserBlock
+
+    with transaction.atomic():
+        locked = _lock_account(target.pk)
+        block = UserBlock.objects.select_for_update().filter(user=locked, unblocked_at__isnull=True).first()
+        if block is None or block.was_active is False:
+            return False
+        block.was_active = False
+        block.save(update_fields=['was_active'])
+        log_action(
+            actor, AuditAction.USER_KEEP_DISABLED, locked, request=request, after={'block_id': block.pk},
+        )
     return True
 
 
@@ -248,12 +415,13 @@ def deletion_due_at(user, grace_days=None):
 
 def _hide_active_listings(user):
     from local_listings.models import LocalListing
+    from local_listings.status import Trigger, change_status_bulk
     from telegram_bot.channel import on_local_listings_bulk_status
     qs = LocalListing.objects.filter(
         owner=user, status__in=[LocalListing.Status.ACTIVE, LocalListing.Status.PENDING],
     )
     on_local_listings_bulk_status(list(qs.only('pk', 'status', 'owner')), LocalListing.Status.HIDDEN)  # 5.3b
-    return qs.update(status=LocalListing.Status.HIDDEN)
+    return len(change_status_bulk(qs, LocalListing.Status.HIDDEN, Trigger.ACCOUNT_DELETION, actor=user))
 
 
 def schedule_account_deletion(user):
@@ -263,9 +431,11 @@ def schedule_account_deletion(user):
     """
     if user.is_superuser:
         raise AccountDeletionError('Акаунт суперкористувача видаляється вручну.')
+    from services.booking import cancel_for
+
     newly = False
     with transaction.atomic():
-        locked = get_user_model().objects.select_for_update().get(pk=user.pk)
+        locked = _lock_account(user.pk)
         if locked.deleted_at is not None:
             raise AccountDeletionError('Акаунт уже видалено.')
         if locked.deletion_scheduled_at is None:
@@ -274,6 +444,7 @@ def schedule_account_deletion(user):
             newly = True
         user.deletion_scheduled_at = locked.deletion_scheduled_at
         _hide_active_listings(locked)
+        cancel_for(locked.pk)
         revoke_all_sessions(user)
     due = deletion_due_at(user)
     if newly:
@@ -335,8 +506,9 @@ def anonymize_user(user, *, due_before=None) -> bool:
     from feedback.models import ContactMessage
     from integrations.models import OutboxMessage
     from leads.services import anonymize_user_leads
-    from local_listings.models import LocalListing, LocalListingImage
-    from messaging.models import ContactBlock, MessageImage
+    from local_listings.models import ListingStatusChange, LocalListing, LocalListingImage
+    from local_listings.status import Trigger, change_status_bulk
+    from messaging.models import ContactBlock, MessageImage, MessagingPreference
     from notifications.models import EmailUnsubscribe, Notification
     from pricing.models import Calculation
     from saved_searches.models import LotAlert, SavedSearch
@@ -346,7 +518,14 @@ def anonymize_user(user, *, due_before=None) -> bool:
     from telegram_bot.prigon_state import drop_request
 
     from .emails import send_account_deleted_email
-    from .models import ConsentRecord, EmailChangeRequest, EmailChangeUndo, OidcIdentity, TrustedShop
+    from .models import (
+        ConsentRecord,
+        EmailChangeRequest,
+        EmailChangeUndo,
+        ExternalIdentity,
+        OidcIdentity,
+        TrustedShop,
+    )
 
     with transaction.atomic():
         locked = CustomUser.objects.select_for_update().get(pk=user.pk)
@@ -368,6 +547,7 @@ def anonymize_user(user, *, due_before=None) -> bool:
         LotAlert.objects.filter(user=locked).delete()  # kept by a deleted search, so removed by user
         Favorite.objects.filter(user=locked).delete()
         ContactBlock.objects.filter(models.Q(blocker=locked) | models.Q(blocked=locked)).delete()
+        MessagingPreference.objects.filter(user=locked).delete()
         # 9.14: own photos go like the ad photos below (plates, home, papers); the files follow by signal.
         MessageImage.objects.filter(message__sender=locked).delete()
         Notification.objects.filter(user=locked).delete()
@@ -375,6 +555,7 @@ def anonymize_user(user, *, due_before=None) -> bool:
         TelegramLinkToken.objects.filter(user=locked).delete()
         DealerApplication.objects.filter(user=locked).delete()
         OidcIdentity.objects.filter(user=locked).delete()  # the Keycloak id leads back to the person
+        ExternalIdentity.objects.filter(user=locked).delete()  # so do the Google and Telegram ids
         forget_email_in_admin_history(locked, email)
         EmailChangeRequest.objects.filter(user=locked).delete()
         # Демо-Outbox хранит адрес и тела писем (ссылки сброса): удаляем записи этого адреса.
@@ -392,8 +573,10 @@ def anonymize_user(user, *, due_before=None) -> bool:
         from telegram_bot.channel import on_local_listings_bulk_status
         on_local_listings_bulk_status(  # 5.3b: a sold ad keeps its post until here; update() sends no signals
             list(LocalListing.objects.filter(owner=locked).only('pk', 'status', 'owner')), LocalListing.Status.HIDDEN)
-        LocalListing.objects.filter(owner=locked).update(
-            status=LocalListing.Status.HIDDEN, contact_phone='', description='', has_contact_in_text=False,
+        ListingStatusChange.objects.filter(listing__owner=locked).update(reason='')  # free text about the person
+        change_status_bulk(
+            LocalListing.objects.filter(owner=locked), LocalListing.Status.HIDDEN, Trigger.ANONYMIZE,
+            contact_phone='', description='', has_contact_in_text=False,
             # VIN and plate lead to the person; the auction link and the exchange wish may repeat them
             vin='', show_vin=False, plate_number='', show_plate=False,
             import_origin='', imported_from_usa=False,
@@ -486,7 +669,19 @@ def assign_role(user, role, actor=None, request=None) -> bool:
     user.save(update_fields=['role', 'is_staff'])
     user.groups.add(group)
     _audit(actor, user, 'assign', role, request)
+    _end_access_without_the_new_rights(user, actor, request)
     return True
+
+
+def _end_access_without_the_new_rights(user, actor, request):
+    """Sessions and sign-ins made while the account had fewer rights do not carry over to the new ones.
+
+    A connect started before the appointment dies with its session. Call inside the caller's transaction.
+    """
+    from .social import RemovalReason, disconnect_all
+
+    disconnect_all(user, reason=RemovalReason.NEW_RIGHTS, actor=actor, request=request)
+    revoke_all_sessions(user)
 
 
 @transaction.atomic

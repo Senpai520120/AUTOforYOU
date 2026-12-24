@@ -208,6 +208,36 @@ class OidcIdentity(models.Model):
         return f'{self.user} ↔ {self.sub}'
 
 
+class IdentityProvider(models.TextChoices):
+    GOOGLE = 'google', 'Google'
+    TELEGRAM = 'telegram', 'Telegram'
+
+
+class ExternalIdentity(models.Model):
+    """A way to sign in through Google or Telegram (9.68). Keycloak keeps its own OidcIdentity.
+
+    `subject` is the Google `sub` or the Telegram user id (the same number the bot sees).
+    """
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='external_identities',
+        verbose_name='Користувач',
+    )
+    provider = models.CharField('Провайдер', max_length=16, choices=IdentityProvider.choices)
+    subject = models.CharField('Ідентифікатор у провайдера', max_length=255)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Вхід через Google або Telegram'
+        verbose_name_plural = 'Входи через Google і Telegram'
+        constraints = [
+            models.UniqueConstraint(fields=['provider', 'subject'], name='external_identity_subject_uniq'),
+            models.UniqueConstraint(fields=['user', 'provider'], name='external_identity_user_provider_uniq'),
+        ]
+
+    def __str__(self):
+        return f'{self.provider} user#{self.user_id}'
+
+
 class TrustedShop(models.Model):
     class ShopType(models.TextChoices):
         SERVICE = 'service', 'СТО'
@@ -381,6 +411,13 @@ class UserBlock(models.Model):
         related_name='+', verbose_name='Розблокував',
     )
     unblock_reason = models.TextField(blank=True, verbose_name='Причина розблокування')
+    # 9.5: empty for a permanent block, which every block made before this field is.
+    expires_at = models.DateTimeField(null=True, blank=True, verbose_name='Діє до')
+    # What the block found, so that its end puts back only what it changed (empty: an older block).
+    was_active = models.BooleanField(null=True, blank=True, editable=False, verbose_name='Був активним')
+    # Reasons written before 9.5 were meant for staff only.
+    reason_shown = models.BooleanField(default=False, db_default=False, editable=False,
+                                       verbose_name='Причину показано користувачу')
 
     class Meta:
         ordering = ['-blocked_at', '-pk']

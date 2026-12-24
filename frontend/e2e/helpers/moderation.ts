@@ -1,7 +1,7 @@
-import { chromium, expect, test, type Browser } from '@playwright/test';
+import { chromium, expect, test, type Browser, type Page } from '@playwright/test';
 
-/** Модератор moderator@e2e.test (e2e_seed) схвалює оголошення дією в адмінці, як на бойовому сайті. */
-export async function approveInAdmin(browser: Browser, listingId: number) {
+/** A page of moderator@e2e.test (e2e_seed) signed in to the Django admin, as on the live site. */
+export async function openAdmin(browser: Browser): Promise<{ page: Page; close: () => Promise<void> }> {
   // The admin session cookie is Secure and the e2e stack is plain http: Chromium makes an exception for localhost,
   // WebKit drops the cookie. The browser under test is the seller's, so the moderator may use another one.
   const own = browser.browserType().name() === 'webkit' ? await chromium.launch() : null;
@@ -14,14 +14,36 @@ export async function approveInAdmin(browser: Browser, listingId: number) {
   await page.getByLabel(/пароль|password/i).fill(process.env.E2E_PASSWORD ?? '');
   await page.getByRole('button', { name: /увійти|log in/i }).click();
   await expect(page).toHaveURL(/\/admin\/$/);
+  const close = async () => {
+    await ctx.close();
+    await own?.close();
+  };
+  return { page, close };
+}
+
+/** Ticks the only row of the ad's list and starts an admin action on it. */
+async function runListingAction(page: Page, listingId: number, action: string) {
   await page.goto(`/admin/local_listings/locallisting/?id__exact=${listingId}`);
   const rows = page.locator('input[name="_selected_action"]');
   await expect(rows).toHaveCount(1);
   await expect(rows).toHaveValue(String(listingId));
   await rows.check();
-  await page.locator('select[name="action"]').selectOption('approve_listings');
+  await page.locator('select[name="action"]').selectOption(action);
   await page.locator('button[name="index"]').click();
+}
+
+export async function approveInAdmin(browser: Browser, listingId: number) {
+  const { page, close } = await openAdmin(browser);
+  await runListingAction(page, listingId, 'approve_listings');
   await expect(page.getByText('Опубліковано оголошень: 1.')).toBeVisible();
-  await ctx.close();
-  await own?.close();
+  await close();
+}
+
+export async function rejectInAdmin(browser: Browser, listingId: number, reason: string) {
+  const { page, close } = await openAdmin(browser);
+  await runListingAction(page, listingId, 'reject_with_reason');
+  await page.getByLabel('Причина відхилення').fill(reason);
+  await page.getByRole('button', { name: 'Відхилити', exact: true }).click();
+  await expect(page.getByText('Відхилено оголошень: 1.')).toBeVisible();
+  await close();
 }

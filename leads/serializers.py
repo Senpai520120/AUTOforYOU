@@ -11,7 +11,7 @@ from pricing.models import Calculation
 from pricing.services import may_use_calculation
 
 from .models import ContactMethod, Lead, LeadSource, LeadStatus, LeadStatusChange, NeededWhen, PartnerStatus
-from .services import allowed_transitions, lead_total_usd_full
+from .services import allowed_transitions, client_status, lead_total_usd_full
 from .validators import (
     CONTROL_CHARS,
     CONTROL_CHARS_MESSAGE,
@@ -195,9 +195,10 @@ class LeadMineSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         data = super().to_representation(instance)
         # Служебный spam клиенту не показываем: для него это отказ.
-        if data['status'] == LeadStatus.SPAM:
-            data['status'] = LeadStatus.REJECTED.value
-            data['status_display'] = LeadStatus.REJECTED.label
+        shown = client_status(data['status'])
+        if shown != data['status']:
+            data['status'] = shown
+            data['status_display'] = LeadStatus(shown).label
         return data
 
 

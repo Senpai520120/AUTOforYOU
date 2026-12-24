@@ -19,6 +19,8 @@ import { Skeleton } from '@/components/shadcn/skeleton';
 import { CircleAlert } from 'lucide-react';
 import { ICON_STROKE } from '@/lib/utils';
 import FallbackContact, { useFallbackSettings } from '@/components/ui/FallbackContact';
+import NumberInput from '@/components/forms/NumberInput';
+import { numberFormatError } from '@/lib/number-input';
 
 // Числові поля в стані форми — рядки: порожнє поле лишається порожнім (не 0), спрацьовує required.
 type CalcForm = Omit<CalcInputs, 'engine_cc' | 'vehicle_year' | 'battery_capacity_kwh' | 'ua_delivery_rate' | 'us_state'
@@ -131,6 +133,13 @@ function validateForm(form: CalcForm, requiresBattery: boolean): Record<string, 
     if (low === '' || !(Number(low) >= 0)) errors.repair_min_usd = 'Вкажіть суму ремонту «від» ($).';
     if (high === '' || !(Number(high) >= 0)) errors.repair_max_usd = 'Вкажіть суму ремонту «до» ($).';
     else if (Number(high) < Number(low)) errors.repair_max_usd = 'Сума «до» не може бути меншою за суму «від».';
+  }
+  // «abc» or «1,6» cm³ passes the range checks above but must not reach the API.
+  const typed = [['auction_price_usd', false], ['engine_cc', true], ['battery_capacity_kwh', false],
+    ...(form.repair_choice === OWN_REPAIR ? [['repair_min_usd', false], ['repair_max_usd', false]] as const : [])] as const;
+  for (const [name, integer] of typed) {
+    const wrong = numberFormatError(form[name], integer);
+    if (wrong && (name !== 'battery_capacity_kwh' || requiresBattery)) errors[name] = wrong;
   }
   return errors;
 }
@@ -279,17 +288,17 @@ function CalculatorForm({ data }: { data: CalcRatesResponse }) {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <Label htmlFor="auction_price_usd" className={labelCls}>Ціна аукціону ($)</Label>
-            <Input id="auction_price_usd" name="auction_price_usd" aria-invalid={!!fieldErrors.auction_price_usd} aria-describedby={fieldErrors.auction_price_usd ? "err-auction_price_usd" : undefined} type="number" required min={0}
+            <NumberInput id="auction_price_usd" name="auction_price_usd" aria-invalid={!!fieldErrors.auction_price_usd} aria-describedby={fieldErrors.auction_price_usd ? "err-auction_price_usd" : undefined} required min={0}
               placeholder="Наприклад, 8500"
-              value={form.auction_price_usd} onChange={e => set('auction_price_usd', e.target.value)} />
+              value={form.auction_price_usd} onValueChange={v => set('auction_price_usd', v)} />
             <p className={hintCls}>Вкажіть ставку на аукціоні в USD.</p>
             <FieldError name="auction_price_usd" errors={fieldErrors} />
           </div>
           <div>
             <Label htmlFor="engine_cc" className={labelCls}>Об&apos;єм двигуна (см³)</Label>
-            <Input id="engine_cc" name="engine_cc" aria-invalid={!!fieldErrors.engine_cc} aria-describedby={fieldErrors.engine_cc ? "err-engine_cc" : undefined} type="number" required={!requiresBattery} min={0} max={10000}
+            <NumberInput id="engine_cc" name="engine_cc" aria-invalid={!!fieldErrors.engine_cc} aria-describedby={fieldErrors.engine_cc ? "err-engine_cc" : undefined} required={!requiresBattery} integer min={0} max={10000}
               placeholder="Наприклад, 2000"
-              value={form.engine_cc} onChange={e => set('engine_cc', e.target.value)} />
+              value={form.engine_cc} onValueChange={v => set('engine_cc', v)} />
             <FieldError name="engine_cc" errors={fieldErrors} />
           </div>
           <Select id="fuel_type" label="Тип палива" value={form.fuel_type} options={o.fuel_types}
@@ -297,9 +306,9 @@ function CalculatorForm({ data }: { data: CalcRatesResponse }) {
           {requiresBattery && (
             <div>
               <Label htmlFor="battery_capacity_kwh" className={labelCls}>Ємність батареї (кВт·год)</Label>
-              <Input id="battery_capacity_kwh" name="battery_capacity_kwh" aria-invalid={!!fieldErrors.battery_capacity_kwh} aria-describedby={fieldErrors.battery_capacity_kwh ? "err-battery_capacity_kwh" : undefined} type="number" required min={1} max={300} step="0.1"
+              <NumberInput id="battery_capacity_kwh" name="battery_capacity_kwh" aria-invalid={!!fieldErrors.battery_capacity_kwh} aria-describedby={fieldErrors.battery_capacity_kwh ? "err-battery_capacity_kwh" : undefined} required min={1} max={300}
                
-                value={form.battery_capacity_kwh} onChange={e => set('battery_capacity_kwh', e.target.value)} />
+                value={form.battery_capacity_kwh} onValueChange={v => set('battery_capacity_kwh', v)} />
               <p className={hintCls}>Акциз електро й PHEV рахується від ємності батареї.</p>
               <FieldError name="battery_capacity_kwh" errors={fieldErrors} />
             </div>
@@ -350,9 +359,9 @@ function CalculatorForm({ data }: { data: CalcRatesResponse }) {
             .map(([id, label]) => (
               <div key={id}>
                 <Label htmlFor={id} className={labelCls}>{label}</Label>
-                <Input id={id} name={id} type="number" required min={0} step="0.01" aria-invalid={!!fieldErrors[id]}
+                <NumberInput id={id} name={id} required min={0} aria-invalid={!!fieldErrors[id]}
                   aria-describedby={fieldErrors[id] ? `err-${id}` : undefined}
-                  value={form[id]} onChange={e => set(id, e.target.value)} />
+                  value={form[id]} onValueChange={v => set(id, v)} />
                 <FieldError name={id} errors={fieldErrors} />
               </div>
             ))}

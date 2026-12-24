@@ -13,11 +13,31 @@ from django.db.models import F, Q
 from django.utils import timezone
 
 from local_listings.submission import delete_written_files
-from users.display import public_display_name
-from users.new_account import check_new_dialog, check_same_text, is_restricted, lock_users
+from users.new_account import (
+    check_new_dialog,
+    check_new_direct_dialog,
+    check_same_text,
+    is_restricted,
+    lock_users,
+)
 
-from .exceptions import ContactsInTextError, ConversationClosed, MessagingBlocked, RecipientDeleted
-from .models import ContactBlock, Conversation, Message, MessageImage
+from .direct import (
+    accepts_direct,
+    ads_messaging_open,
+    check_direct_message,
+    find_recipient,
+    identity,
+    page_key,
+    published_master,
+)
+from .exceptions import (
+    ContactsInTextError,
+    ConversationClosed,
+    MessagingBlocked,
+    RecipientDeleted,
+    RecipientUnavailable,
+)
+from .models import ContactBlock, Conversation, Message, MessageImage, RecipientRole
 
 logger = logging.getLogger(__name__)
 
@@ -180,6 +200,40 @@ def get_or_create_conversation(initiator, listing_type: str, listing_id: int, fi
     return conv, True, msg
 
 
+@transaction.atomic
+def start_direct_conversation(initiator, text: str, *, master_id: int | None = None, seller_id: int | None = None):
+    """9.71: (conversation, created). The person is named only by their public page.
+
+    One dialog per first writer and page: a repeated call adds a message to it. Both account rows are locked
+    and the page is read again after that, so what changed meanwhile counts.
+    """
+    page = {'master_id': master_id, 'seller_id': seller_id}
+    found = find_recipient(**page)
+    if found is None:
+        raise RecipientUnavailable()
+    locked_id = found[0].pk
+    lock_users(initiator.pk, locked_id)
+    found = find_recipient(**page)
+    if found is None or found[0].pk != locked_id or locked_id == initiator.pk:
+        raise RecipientUnavailable()
+    recipient, role = found
+    key = page_key(initiator.pk, recipient, role)
+    existing = Conversation.objects.filter(direct_key=key).first()
+    if existing:
+        send_message_to_conversation(initiator, existing, text)
+        return existing, False
+    if block_refusal(initiator.pk, recipient.pk) or not accepts_direct(recipient, role):
+        raise RecipientUnavailable()
+    check_new_direct_dialog(initiator)
+    conv = Conversation.objects.create(
+        initiator=initiator, direct_key=key, recipient_role=role,
+        initiator_is_master=role == RecipientRole.MASTER and published_master(initiator) is not None,
+    )
+    conv.participants.set([initiator.pk, recipient.pk])
+    _add_message(initiator, conv, text)
+    return conv, True
+
+
 def _get_or_create(initiator, **listing):
     """(conversation, created). Двойной клик «Написати» - существующий диалог, а не 500 (06-Q9, E6)."""
     conv = Conversation.objects.filter(initiator=initiator, **listing).first()
@@ -219,6 +273,10 @@ def _counterpart_if_open(sender, conversation: Conversation) -> int | None:
     )
     if not is_participant and not is_admin_imported:
         raise PermissionError('Ви не є учасником цього діалогу.')
+    if conversation.direct_key:
+        if not conversation.participants.exclude(pk=sender.pk).filter(deleted_at__isnull=True).exists():
+            raise RecipientDeleted(RECIPIENT_DELETED)
+        return private_counterpart_id(sender, conversation)
     # E5: писать можно, пока объявление active или на модерации (pending); проданное, снятое, отклонённое,
     # истёкшее или удалённое (local_listing стал NULL) - диалог закрыт. Статусы 4.3 добавятся сюда же.
     ll = conversation.local_listing
@@ -232,12 +290,13 @@ def _counterpart_if_open(sender, conversation: Conversation) -> int | None:
     return private_counterpart_id(sender, conversation)
 
 
-def ensure_can_send(sender, conversation: Conversation, text: str) -> None:
+def ensure_can_send(sender, conversation: Conversation, text: str, *, has_photos: bool = False) -> None:
     """The refusals of `send_message_to_conversation` without its locks: asked before slow photo processing."""
     other_id = _counterpart_if_open(sender, conversation)
     refusal = block_refusal(sender.pk, other_id) if other_id is not None else ''
     if refusal:
         raise MessagingBlocked(refusal)
+    check_direct_message(sender, conversation, text, has_photos=has_photos)
     _refuse_contacts(text)
 
 
@@ -268,7 +327,9 @@ def mark_as_read(user, conversation: Conversation) -> int:
 def unread_count_for_user(user) -> int:
     """Загальна кількість непрочитаних повідомлень для користувача."""
     qs = Message.objects.filter(incoming_q(user), read_at__isnull=True)
-    if handles_imports(user):
+    if not ads_messaging_open():
+        qs = qs.filter(conversation__direct_key__isnull=False, conversation__participants=user)
+    elif handles_imports(user):
         qs = qs.filter(
             Q(conversation__participants=user)
             | Q(conversation__imported_listing__isnull=False)
@@ -290,6 +351,7 @@ def _refuse_contacts(text: str) -> list:
 
 def _add_message(sender, conversation: Conversation, text: str, photos=()):
     """Returns (message, detected_contacts_list)."""
+    check_direct_message(sender, conversation, text, has_photos=bool(photos))
     detected = _refuse_contacts(text)
     check_same_text(sender, conversation, text)
 
@@ -319,7 +381,17 @@ def _notify_recipients(sender, conversation: Conversation, message: Message) -> 
     else:
         listing_label = 'оголошення'
     link = f'/me/messages?conv={conversation.pk}'
-    context = {'sender': public_display_name(sender), 'listing': listing_label, 'preview': message.text[:80] or PHOTO_PREVIEW}
+    sender_name, _ = identity(conversation, sender)
+    # 9.71: a direct message is never quoted: the row is read in the admin and leaves by Telegram. Before the
+    # recipient has answered not even the name of the stranger goes out, as it may itself be an advert.
+    override = None
+    if conversation.direct_key:
+        answered = conversation.messages.exclude(sender_id=conversation.initiator_id).exists()
+        override = (
+            (f'Нове повідомлення від {sender_name}', 'Особисте повідомлення. Відкрийте кабінет, щоб прочитати.')
+            if answered else ('Нове особисте повідомлення', 'Відкрийте кабінет, щоб прочитати.')
+        )
+    context = {'sender': sender_name, 'listing': listing_label, 'preview': message.text[:80] or PHOTO_PREVIEW}
 
     recipient_ids = set(conversation.participants.exclude(pk=sender.pk).values_list('pk', flat=True))
     # Для імпортних — додатково брокери й адміни, які не є учасниками
@@ -328,4 +400,4 @@ def _notify_recipients(sender, conversation: Conversation, message: Message) -> 
             User.objects.brokers_and_admins().exclude(pk=sender.pk).values_list('pk', flat=True)
         )
     for user_id in sorted(recipient_ids):
-        notify(user_id, 'new_message', context, link)
+        notify(user_id, 'new_message', context, link, override=override)

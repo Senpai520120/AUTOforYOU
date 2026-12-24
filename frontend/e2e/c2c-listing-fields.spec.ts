@@ -37,7 +37,9 @@ test.describe('Listing fields (8.3): form', () => {
   test('bypass: no answers, no submission; the mileage bound comes from the config', async ({ page }) => {
     const config = await (await page.request.get('/api/v1/local/config/')).json();
     await page.goto('/local/new');
-    await expect(page.getByLabel('Пробіг, км')).toHaveAttribute('max', String(config.mileage_max));
+    const mileage = page.getByLabel('Пробіг, км');
+    await mileage.fill(String(config.mileage_max + 1));
+    expect(await mileage.evaluate((el) => (el as HTMLInputElement).validationMessage)).toContain('не може бути більшим');
     const cleared = page.getByRole('group', { name: 'Розмитнений *' }).getByLabel('Так');
     await expect(cleared).not.toBeChecked();
     expect(await cleared.evaluate((el) => (el as HTMLInputElement).validity.valueMissing)).toBe(true);

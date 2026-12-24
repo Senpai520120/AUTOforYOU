@@ -9,6 +9,7 @@ import CityPicker from '@/components/services/CityPicker';
 import ErrorState from '@/components/ui/ErrorState';
 import { apiErrorText, useAuthConfig, useCaptchaState } from '@/lib/captcha';
 import { LIFETIME_DAYS, VISIT_LABELS, daysLabel, type ServiceCategory, type VisitType } from '@/lib/services';
+import NumberInput from '@/components/forms/NumberInput';
 
 const GENERIC_ERROR = 'Не вдалося опублікувати заявку. Спробуйте ще раз.';
 
@@ -103,7 +104,7 @@ export default function OpenRequestForm() {
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block">
           <span className={FIELD_LABEL_CLASS}>Орієнтовний бюджет, грн (необовʼязково)</span>
-          <input name="budget_uah" type="number" min={1} max={99999999} step="1" inputMode="numeric"
+          <NumberInput plain name="budget_uah" integer min={1} max={99999999}
             className={FIELD_CLASS} />
         </label>
         <label className="block">

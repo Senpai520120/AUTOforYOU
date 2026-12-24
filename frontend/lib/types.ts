@@ -538,9 +538,16 @@ export interface LocalListingFilters {
 
 // ─── Messaging ───────────────────────────────────────────────────────────────
 
+/** 9.71: `direct` — листування без оголошення, з публічної сторінки майстра чи продавця. */
+export type ConversationKind = 'ad' | 'direct';
+
 export interface MessageParticipant {
-  id: number;
+  /** Лише в діалогах про оголошення: в особистих id акаунта не віддається (9.71). */
+  id?: number;
+  /** is_me і role — лише в особистих діалогах; role порожня в видаленого акаунта. */
+  is_me?: boolean;
   display_name: string;
+  role?: 'master' | 'seller' | 'dealer' | 'user' | '';
 }
 
 /** 9.14: a private photo of a message; the URLs are paths of the API and need the session. */
@@ -559,7 +566,9 @@ export interface PhotoLimits {
 
 export interface ChatMessage {
   id: number;
-  sender: number;
+  /** У діалогах про оголошення; в особистих замість нього is_me. */
+  sender?: number;
+  is_me?: boolean;
   sender_name: string;
   /** Empty for a message of photos only. */
   text: string;
@@ -574,6 +583,7 @@ export type MessageWarningKind = 'prepayment' | 'card_request' | 'card' | 'messe
 
 export interface ConversationSummary {
   id: number;
+  kind: ConversationKind;
   subject_title: string;
   subject_url: string;
   other_participant: MessageParticipant | null;
@@ -589,6 +599,9 @@ export interface ConversationBlockState {
 
 export interface ConversationDetail {
   id: number;
+  kind: ConversationKind;
+  /** Скільки повідомлень ще можна надіслати до першої відповіді; null — обмеження немає. */
+  messages_left: number | null;
   subject_title: string;
   subject_url: string;
   participants: MessageParticipant[];
@@ -611,6 +624,7 @@ export interface StartConversationResult {
 
 export type NotificationType =
   | 'new_message'
+  | 'lead_status'
   | 'listing_approved'
   | 'listing_rejected'
   | 'listing_expiring'
@@ -821,6 +835,10 @@ export interface SiteSettings {
   vin_reports_enabled: boolean;
   services_enabled: boolean;
   service_feed_enabled: boolean;
+  service_feed_photos_enabled: boolean;
+  service_works_enabled: boolean;
+  service_booking_enabled: boolean;
+  direct_messages_enabled: boolean;
   buy_vs_import_enabled: boolean;
   /** Розділ «Оголошення по Україні» і платежі (задача 6.7): джерело правди — .env бекенда. */
   c2c_enabled: boolean;
@@ -855,6 +873,7 @@ export interface SellerReview {
 
 export interface SellerProfile {
   id: number;
+  accepts_messages: boolean;
   display_name: string;
   member_since: string | null;
   is_verified_dealer: boolean;

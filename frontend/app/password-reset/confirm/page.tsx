@@ -28,6 +28,7 @@ function ConfirmForm() {
   const [password2, setPassword2] = useState('');
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
+  const [telegramUnlinked, setTelegramUnlinked] = useState(false);
   const [loading, setLoading] = useState(false);
   const v = useFieldValidation();
 
@@ -35,9 +36,10 @@ function ConfirmForm() {
     e.preventDefault();
     setLoading(true); setError('');
     try {
-      await apiPost('/api/v1/auth/password-reset/confirm/', {
-        uid, token, new_password: password, new_password2: password2,
-      });
+      const { telegram_unlinked } = await apiPost<{ telegram_unlinked: boolean }>(
+        '/api/v1/auth/password-reset/confirm/', { uid, token, new_password: password, new_password2: password2 },
+      );
+      setTelegramUnlinked(telegram_unlinked);
       setDone(true);
     } catch (err) {
       if (err instanceof ApiError && err.status === 429) setError('Забагато спроб. Спробуйте пізніше.');
@@ -59,6 +61,12 @@ function ConfirmForm() {
         ) : done ? (
           <div role="status" data-testid="reset-done">
             <p className="text-foreground text-sm mb-4">Пароль змінено. Усі пристрої вийшли з акаунту — увійдіть із новим паролем.</p>
+            {telegramUnlinked && (
+              <p className="text-foreground text-sm mb-4">
+                Telegram відв’язано від акаунту. Після входу підключіть його знову в кабінеті, щоб отримувати сповіщення
+                й підтвердити номер телефону.
+              </p>
+            )}
             <Link href="/login" className="text-link hover:underline text-sm">Увійти</Link>
           </div>
         ) : (

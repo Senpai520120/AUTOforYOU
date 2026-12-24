@@ -15,7 +15,7 @@ test.describe('Головна сторінка @smoke', () => {
 
     const form = page.getByTestId('hero-import-form');
     const price = form.getByLabel('Ціна лоту, $');
-    await price.fill('8500');
+    await price.fill('8 500');
     await form.getByLabel('Об’єм, см³').fill('2000');
     await form.getByRole('button', { name: 'Порахувати вартість' }).click();
     await expect(page).toHaveURL(/\/calculator\?auction_price_usd=8500/);
@@ -78,8 +78,9 @@ test.describe('Головна сторінка @smoke', () => {
     await expect(nav.getByRole('link', { name: 'Заявки' })).toHaveCount(0);
   });
 
-  test('блок «Два напрямки» розводить імпорт і локальний каталог', async ({ page }) => {
-    const section = page.getByRole('region', { name: 'Два напрямки' });
+  test('блок напрямків розводить імпорт і локальний каталог', async ({ page, request }) => {
+    const s = await (await request.get('/api/v1/site-settings/')).json();
+    const section = page.getByRole('region', { name: s.services_enabled ? 'З чого почати' : 'Два напрямки' });
     await expect(section).toBeVisible();
 
     // Calculator CTAs live in the hero and the header; the import card leads to the models (or the process page).
@@ -88,6 +89,20 @@ test.describe('Головна сторінка @smoke', () => {
       /^\/(prigon|how-it-works)$/,
     );
     await expect(section.getByRole('link', { name: /Каталог Україна/ })).toHaveAttribute('href', '/ua');
+  });
+
+  test('9.75: майстри на головній є лише з каталогом майстрів, заявка — лише зі стрічкою', async ({ page, request }) => {
+    const s = await (await request.get('/api/v1/site-settings/')).json();
+    const card = page.getByTestId('home-masters');
+    await expect(card).toHaveCount(s.services_enabled ? 1 : 0);
+    if (!s.services_enabled) return;
+    await expect(card.getByRole('link', { name: 'Майстри та автопослуги' })).toHaveAttribute('href', '/services');
+    const publish = card.getByRole('link', { name: 'Опублікувати заявку' });
+    await expect(publish).toHaveCount(s.service_feed_enabled ? 1 : 0);
+    if (!s.service_feed_enabled) return;
+    // Trial click: fails if the stretched title link covers the button.
+    await expect(publish).toHaveAttribute('href', '/services/request');
+    await publish.click({ trial: true });
   });
 
   test('«Як це працює» містить чотири етапи по порядку', async ({ page }) => {

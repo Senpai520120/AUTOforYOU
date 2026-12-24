@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/shadcn/ta
 import { HERO_LABELS as L } from '@/lib/labels';
 import { sendMetric } from '@/lib/metrics';
 import type { CalcOption } from '@/lib/types';
+import NumberInput from '@/components/forms/NumberInput';
 
 const SUBMIT = 'w-full bg-accent px-6 text-base text-accent-foreground hover:bg-accent/85 sm:w-auto';
 
@@ -30,7 +31,7 @@ function ImportForm({ fuelTypes }: { fuelTypes: CalcOption[] }) {
       onSubmit={() => sendMetric('home_cta_hero')} className="grid gap-3 sm:grid-cols-3">
       <div>
         <Label htmlFor="hero-price" className="mb-1.5">{L.price}</Label>
-        <Input id="hero-price" name="auction_price_usd" type="number" inputMode="decimal" min={1} max={1_000_000} step="0.01" required />
+        <NumberInput id="hero-price" name="auction_price_usd" min={1} max={1_000_000} required />
       </div>
       {fuelTypes.length > 0 && (
         <div>
@@ -42,7 +43,7 @@ function ImportForm({ fuelTypes }: { fuelTypes: CalcOption[] }) {
       )}
       <div>
         <Label htmlFor="hero-engine" className="mb-1.5">{L.engine}</Label>
-        <Input id="hero-engine" name="engine_cc" type="number" inputMode="numeric" min={1} max={10000} />
+        <NumberInput id="hero-engine" name="engine_cc" integer min={1} max={10000} />
       </div>
       <div className="sm:col-span-3">
         <Button type="submit" size="lg" className={SUBMIT}>{L.calculate}</Button>
@@ -61,7 +62,7 @@ function CatalogForm() {
       </div>
       <div>
         <Label htmlFor="hero-price-max" className="mb-1.5">{L.priceMax}</Label>
-        <Input id="hero-price-max" name="price_max" type="number" inputMode="numeric" min={1} />
+        <NumberInput id="hero-price-max" name="price_max" integer min={1} />
       </div>
       <div className="sm:col-span-2">
         <Button type="submit" size="lg" className={SUBMIT}>{L.find}</Button>

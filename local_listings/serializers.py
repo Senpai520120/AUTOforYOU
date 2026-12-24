@@ -24,6 +24,7 @@ from .models import (
     PromotionTariff,
     Region,
     SoldWhereOption,
+    StatusTrigger,
 )
 from .phone import PHONE_NEEDED, can_publish, effective_contact_phone, verified_phone
 from .services import (
@@ -38,6 +39,7 @@ from .services import (
     public_price_rows,
     sold_noindex_days,
 )
+from .status import journal_created
 from .transitions import check_owner_edit, check_requested_status, resolve_owner_edit, save_owner_edit
 from .validators import (
     normalize_plate,
@@ -624,6 +626,7 @@ class LocalListingCreateSerializer(serializers.ModelSerializer):
         with _api_errors(), transaction.atomic():
             claim_own_vin(owner, validated_data.get('vin', ''))  # the lock is held until the ad is saved
             listing = super().create(validated_data)
+            journal_created(listing, StatusTrigger.SUBMIT, actor=owner)
         record_price_change(listing)  # 8.6: первая запись истории цены
         notify_pending(listing)  # 4.5b (05-Q9)
         return listing
@@ -761,7 +764,8 @@ class LocalListingUpdateSerializer(serializers.ModelSerializer):
                 validated_data['has_contact_in_text'] = False
 
         with _api_errors():
-            return save_owner_edit(instance, validated_data, save=super().update)
+            return save_owner_edit(
+                instance, validated_data, save=super().update, actor=self.context['request'].user)
 
 
 # 4.4 (05-Q4): the single list of catalog query parameters. Used by the catalog filter backend and by

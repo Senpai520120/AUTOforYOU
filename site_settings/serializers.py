@@ -64,6 +64,10 @@ class PublicSiteSettingsSerializer(serializers.ModelSerializer):
     vin_reports_enabled = serializers.SerializerMethodField()
     services_enabled = serializers.SerializerMethodField()
     service_feed_enabled = serializers.SerializerMethodField()
+    service_feed_photos_enabled = serializers.SerializerMethodField()
+    service_works_enabled = serializers.SerializerMethodField()
+    service_booking_enabled = serializers.SerializerMethodField()
+    direct_messages_enabled = serializers.SerializerMethodField()
     buy_vs_import_enabled = serializers.SerializerMethodField()
     # Задача 6.7: флаги раздела C2C и платежей (из окружения через core.c2c, не из модели).
     c2c_enabled = serializers.SerializerMethodField()
@@ -129,6 +133,18 @@ class PublicSiteSettingsSerializer(serializers.ModelSerializer):
     def get_service_feed_enabled(self, obj) -> bool:
         return module_enabled('service_feed')
 
+    def get_service_feed_photos_enabled(self, obj) -> bool:
+        return module_enabled('service_feed_photos')
+
+    def get_service_works_enabled(self, obj) -> bool:
+        return module_enabled('service_works')
+
+    def get_service_booking_enabled(self, obj) -> bool:
+        return module_enabled('service_booking')
+
+    def get_direct_messages_enabled(self, obj) -> bool:
+        return module_enabled('direct_messages')
+
     def get_buy_vs_import_enabled(self, obj) -> bool:
         return module_enabled('buy_vs_import')
 
@@ -151,7 +167,9 @@ class PublicSiteSettingsSerializer(serializers.ModelSerializer):
             'legal_docs_version', 'legal_docs_reconsent_required',
             'owner_configured', 'partner_consent_text',
             'lots_enabled', 'b2b_enabled', 'dealers_enabled', 'shipments_enabled', 'vin_reports_enabled',
-            'services_enabled', 'service_feed_enabled', 'buy_vs_import_enabled',
+            'services_enabled', 'service_feed_enabled', 'service_feed_photos_enabled', 'service_works_enabled', 'service_booking_enabled',
+            'direct_messages_enabled',
+            'buy_vs_import_enabled',
             'c2c_enabled', 'c2c_public_posting_enabled', 'payments_enabled',
             'carvertical_partner_url', 'analytics', 'prepayment_warning_text', 'phone_safety_note',
             'about_text', 'lead_response_hours', 'lead_next_steps', 'listing_check_tips',

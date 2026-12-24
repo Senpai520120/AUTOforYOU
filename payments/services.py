@@ -161,6 +161,7 @@ def _apply_local_listing_promote(payment):
         return False
 
     from local_listings.models import LocalListing, PromotionTariff
+    from local_listings.status import Trigger, change_status
 
     # lock order: Payment (held by the caller), then LocalListing (same as revert_payment_effect)
     listing = LocalListing.objects.select_for_update(of=('self',)).get(pk=payment.local_listing_id)
@@ -189,12 +190,14 @@ def _apply_local_listing_promote(payment):
         listing.expiry_warned = False
         listing.expiry_final_warned = False
         update = ['expires_at', 'expiry_warned', 'expiry_final_warned']
+        target = listing.status
         # B1: expired -> active только для одобренного и не правившегося после модерации (правка даёт pending
         # и moderated_at=None); остальным продлевается лишь срок
-        if listing.status == LocalListing.Status.EXPIRED and listing.moderated_at is not None:
-            listing.status = LocalListing.Status.ACTIVE
-            update.append('status')
-        listing.save(update_fields=update)
+        # 9.5: a late callback does not publish the ad of a banned owner either
+        publishable = listing.moderated_at is not None and not listing.owner.is_banned
+        if listing.status == LocalListing.Status.EXPIRED and publishable:
+            target = LocalListing.Status.ACTIVE
+        change_status(listing, target, Trigger.PAYMENT_RENEW, update_fields=update)
 
     elif tariff_type == PromotionTariff.TariffType.BUMP:
         snapshot['bumped_at'] = listing.bumped_at.isoformat() if listing.bumped_at else None
@@ -294,6 +297,7 @@ def revert_payment_effect(payment) -> bool:
 
     if locked.purpose == Payment.Purpose.LOCAL_LISTING_PROMOTE and locked.local_listing and locked.tariff:
         from local_listings.models import LocalListing, PromotionTariff
+        from local_listings.status import Trigger, change_status
 
         local = LocalListing.objects.select_for_update(of=('self',)).get(pk=locked.local_listing_id)
         tariff_type, days = locked.bought_terms()
@@ -303,11 +307,10 @@ def revert_payment_effect(payment) -> bool:
             local.save(update_fields=['promoted_until'])
         elif tariff_type == PromotionTariff.TariffType.RENEW and local.expires_at is not None:
             local.expires_at = local.expires_at - delta
-            update = ['expires_at']
+            target = local.status
             if local.expires_at <= now and local.status == LocalListing.Status.ACTIVE:
-                local.status = LocalListing.Status.EXPIRED
-                update.append('status')
-            local.save(update_fields=update)
+                target = LocalListing.Status.EXPIRED
+            change_status(local, target, Trigger.PAYMENT_REVERT, update_fields=['expires_at'])
         elif tariff_type == PromotionTariff.TariffType.BUMP and 'bumped_at' in snapshot:
             # restore only if nobody has bumped the listing again since this payment
             if local.bumped_at == _parse_dt(snapshot.get('bumped_at_applied')):

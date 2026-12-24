@@ -25,6 +25,7 @@ from django.contrib.auth.models import update_last_login
 from django.db import IntegrityError, transaction
 
 from .models import CustomUser, OidcIdentity
+from .services import lift_expired_ban
 
 logger = logging.getLogger(__name__)
 
@@ -67,36 +68,37 @@ def _code_challenge(verifier):
     return base64.urlsafe_b64encode(digest).rstrip(b'=').decode('ascii')
 
 
-def build_auth_request(next_path):
-    """URL Keycloak и то, что положить в подписанную cookie до возврата пользователя."""
+def authorization_request(endpoint, client_id, redirect_uri, scope, next_path, **extra_params):
+    """Authorization code + PKCE: the provider URL and what the signed cookie keeps until the return."""
     state = secrets.token_urlsafe(32)
     nonce = secrets.token_urlsafe(32)
     code_verifier = secrets.token_urlsafe(32)
     params = {
-        'client_id': settings.OIDC_CLIENT_ID,
+        'client_id': client_id,
         'response_type': 'code',
-        'scope': SCOPE,
-        'redirect_uri': settings.OIDC_REDIRECT_URI,
+        'scope': scope,
+        'redirect_uri': redirect_uri,
         'state': state,
         'nonce': nonce,
         'code_challenge': _code_challenge(code_verifier),
         'code_challenge_method': 'S256',
+        **extra_params,
     }
     flow = {'state': state, 'nonce': nonce, 'code_verifier': code_verifier, 'next': next_path}
-    return f'{auth_endpoint()}?{urlencode(params)}', flow
+    return f'{endpoint}?{urlencode(params)}', flow
 
 
-def exchange_code(code, code_verifier):
-    """code -> id_token. Access/refresh Keycloak не нужны: дальше живут наши JWT."""
+def build_auth_request(next_path):
+    """URL Keycloak и то, что положить в подписанную cookie до возврата пользователя."""
+    return authorization_request(
+        auth_endpoint(), settings.OIDC_CLIENT_ID, settings.OIDC_REDIRECT_URI, SCOPE, next_path,
+    )
+
+
+def request_id_token(url, data, **kwargs):
+    """Token endpoint: code -> id_token. Access and refresh tokens of the provider are not kept."""
     try:
-        response = httpx.post(token_endpoint(), data={
-            'grant_type': 'authorization_code',
-            'code': code,
-            'redirect_uri': settings.OIDC_REDIRECT_URI,
-            'client_id': settings.OIDC_CLIENT_ID,
-            'client_secret': settings.OIDC_CLIENT_SECRET,
-            'code_verifier': code_verifier,
-        }, timeout=TOKEN_TIMEOUT)
+        response = httpx.post(url, data=data, timeout=TOKEN_TIMEOUT, **kwargs)
         body = response.json() if response.status_code == 200 else {}
     except (httpx.HTTPError, ValueError) as exc:
         raise OidcError('failed', f'token endpoint: {type(exc).__name__}') from None
@@ -106,38 +108,55 @@ def exchange_code(code, code_verifier):
     return id_token
 
 
+def exchange_code(code, code_verifier):
+    """code -> id_token. Access/refresh Keycloak не нужны: дальше живут наши JWT."""
+    return request_id_token(token_endpoint(), {
+        'grant_type': 'authorization_code',
+        'code': code,
+        'redirect_uri': settings.OIDC_REDIRECT_URI,
+        'client_id': settings.OIDC_CLIENT_ID,
+        'client_secret': settings.OIDC_CLIENT_SECRET,
+        'code_verifier': code_verifier,
+    })
+
+
 _jwk_clients = {}
 
 
-def _jwk_client():
+def _jwk_client(url=None):
     # Ключи realm кешируются на процесс (PyJWKClient сам перечитает набор при новом kid).
-    url = certs_endpoint()
+    url = url or certs_endpoint()
     client = _jwk_clients.get(url)
     if client is None:
         client = _jwk_clients[url] = jwt.PyJWKClient(url, cache_keys=True, timeout=TOKEN_TIMEOUT)
     return client
 
 
-def verify_id_token(id_token, nonce):
+def decode_id_token(id_token, nonce, *, client_id, issuer, jwks_url=None):
+    """Signature, expiry, audience, issuer, azp and nonce of an id_token, or OidcError."""
     try:
-        key = _jwk_client().get_signing_key_from_jwt(id_token).key
+        key = _jwk_client(jwks_url).get_signing_key_from_jwt(id_token).key
         claims = jwt.decode(
             id_token, key,
             algorithms=['RS256'],
-            audience=settings.OIDC_CLIENT_ID,
-            issuer=settings.OIDC_ISSUER,
+            audience=client_id,
+            issuer=issuer,
             options={'require': ['exp', 'iat', 'iss', 'aud', 'sub']},
         )
     except jwt.PyJWTError as exc:
         raise OidcError('failed', f'id_token: {type(exc).__name__}') from None
     # OIDC Core 3.1.3.7: при нескольких audience azp обязан быть нашим client_id.
-    if claims.get('azp', settings.OIDC_CLIENT_ID) != settings.OIDC_CLIENT_ID:
+    if claims.get('azp', client_id) != client_id:
         raise OidcError('failed', 'id_token: foreign azp')
     if not nonce or not hmac.compare_digest(str(claims.get('nonce', '')), nonce):
         raise OidcError('failed', 'id_token: nonce mismatch')
     if not isinstance(claims['sub'], str) or not claims['sub']:
         raise OidcError('failed', 'id_token: empty sub')
     return claims
+
+
+def verify_id_token(id_token, nonce):
+    return decode_id_token(id_token, nonce, client_id=settings.OIDC_CLIENT_ID, issuer=settings.OIDC_ISSUER)
 
 
 def verified_email(claims):
@@ -153,6 +172,7 @@ def is_privileged(user):
 
 
 def _ensure_can_sign_in(user):
+    lift_expired_ban(user)
     for blocked, reason in (
         (not user.is_active, 'inactive'),
         (user.is_banned, 'banned'),
@@ -174,6 +194,21 @@ def find_user(claims):
     email = verified_email(claims)
     if not email:
         raise OidcError('not_allowed', 'email not verified by Keycloak')
+    user = link_by_email(
+        email,
+        already_linked=lambda user: OidcIdentity.objects.filter(user=user).exists(),
+        link=lambda user: OidcIdentity.objects.create(user=user, sub=sub),
+    )
+    logger.info('SSO: user %s linked to Keycloak account', user.pk)
+    return user
+
+
+def link_by_email(email, *, already_linked, link, require_verified_email=False, require_no_password=False):
+    """The account with this verified address, linked by `link(user)`; or OidcError.
+
+    `require_verified_email`: refuse an unconfirmed local address even without a usable password.
+    `require_no_password`: refuse an account that has a password, however confirmed its address is.
+    """
     users = list(get_user_model().objects.filter(email__iexact=email)[:2])
     if not users:
         raise OidcError('no_account', 'no user with this email')
@@ -183,25 +218,27 @@ def find_user(claims):
     if is_privileged(user):
         raise OidcError('not_allowed', f'user {user.pk}: privileged, link with link_oidc_user')
     _ensure_can_sign_in(user)
-    if not user.is_email_verified and user.has_usable_password():
+    if not user.is_email_verified and (require_verified_email or user.has_usable_password()):
         # Аккаунт мог завести паролем кто угодно на чужой адрес: владелец адреса не должен в нём оказаться.
         raise OidcError('not_allowed', f'user {user.pk}: local email not verified')
-    if OidcIdentity.objects.filter(user=user).exists():
+    if require_no_password and user.has_usable_password():
+        raise OidcError('not_allowed', f'user {user.pk}: has a password, connect from the cabinet')
+    if already_linked(user):
         raise OidcError('not_allowed', f'user {user.pk}: linked to another sub')
     try:
         with transaction.atomic():
             # The account may have been given back to its owner (9.15) since it was read: the address in the
             # claims is then somebody else's, and a link made now would outlive the clean-up.
-            unchanged = get_user_model().objects.select_for_update().filter(
+            locked = get_user_model().objects.select_for_update().filter(
                 pk=user.pk, email__iexact=email, session_version=user.session_version,
-            )
-            if not unchanged:
+            ).first()
+            # Rights may be granted without a new session version, so they are read again under the lock.
+            if locked is None or is_privileged(locked):
                 raise OidcError('not_allowed', f'user {user.pk}: changed during sign-in')
-            OidcIdentity.objects.create(user=user, sub=sub)
+            link(user)
     except IntegrityError:
         # Два первых входа одновременно: связь уже создал другой запрос. Не угадываем, чья она.
         raise OidcError('not_allowed', f'user {user.pk}: concurrent link') from None
-    logger.info('SSO: user %s linked to Keycloak account', user.pk)
     return user
 
 

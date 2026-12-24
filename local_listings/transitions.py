@@ -1,6 +1,6 @@
 """Status changes an ad owner can make: the only place with these rules (B8).
 
-Moderation, blocking, renewal, deletion and deals change the status in ``services.py`` and ``deals.services``.
+Which moves exist at all is in ``status.TRANSITIONS``; here are the conditions and the texts of the owner's ones.
 The serializer checks the fields and turns ``ListingActionError`` into the API answer.
 """
 from django.db import transaction
@@ -12,7 +12,6 @@ from .services import (
     BLOCKED_BY_MODERATOR_TEXT,
     EXPIRED_TEXT,
     REMODERATED_STATUSES,
-    ListingActionError,
     _normalized,
     active_ad_with_vin,
     claim_own_vin,
@@ -23,26 +22,33 @@ from .services import (
     notify_pending,
     record_price_change,
 )
+from .status import STATUS_CHANGED_TEXT, ListingActionError, Trigger, change_status, sources
 
 Status = LocalListing.Status
-
-STATUS_CHANGED_TEXT = 'Статус оголошення щойно змінився. Оновіть сторінку і спробуйте ще раз.'
 
 # Requested status -> statuses it is allowed from, and the text for the others (05-Q7, B11). Sold is final.
 # Pending and rejected ads cannot become sold: that would take them out of the moderation queue.
 OWNER_TRANSITIONS = {
     Status.HIDDEN: (
-        (Status.ACTIVE, Status.PENDING, Status.REJECTED, Status.EXPIRED),
+        sources(Trigger.OWNER_HIDE),
         'Приховати можна лише оголошення, що ще не продане.',
     ),
     Status.SOLD: (
-        (Status.ACTIVE, Status.HIDDEN, Status.EXPIRED),
+        sources(Trigger.OWNER_SOLD),
         'Позначити проданим можна лише опубліковане оголошення.',
     ),
     Status.ACTIVE: (
-        (Status.HIDDEN,),
+        sources(Trigger.OWNER_SHOW),
         'Повернути в каталог можна лише приховане оголошення.',
     ),
+}
+
+# What an edit that moves the ad to a status is called in the journal.
+_EDIT_TRIGGERS = {
+    Status.HIDDEN: Trigger.OWNER_HIDE,
+    Status.SOLD: Trigger.OWNER_SOLD,
+    Status.ACTIVE: Trigger.OWNER_SHOW,
+    Status.PENDING: Trigger.OWNER_EDIT,
 }
 
 # Fields that may accompany status=sold (survey and the phone the server substitutes).
@@ -149,7 +155,7 @@ def _take_vin(listing: LocalListing, data: dict) -> None:
             raise ListingActionError(STATUS_CHANGED_TEXT)
 
 
-def save_owner_edit(listing: LocalListing, data: dict, save) -> LocalListing:
+def save_owner_edit(listing: LocalListing, data: dict, save, *, actor=None) -> LocalListing:
     """Saves the resolved edit with ``save(listing, data)`` and does what the status change requires.
 
     ``save`` writes the whole row, so the ad is read again under a lock: a parallel block, approval, renewal or deal
@@ -170,7 +176,12 @@ def save_owner_edit(listing: LocalListing, data: dict, save) -> LocalListing:
         elif (listing.status, listing.moderated_at) != (before, approved_at):
             raise ListingActionError(STATUS_CHANGED_TEXT)
         _take_vin(listing, data)
-        listing = save(listing, data)
+        target = data.get('status', listing.status)
+        if target == listing.status:
+            listing = save(listing, data)
+        else:
+            listing = change_status(
+                listing, target, _EDIT_TRIGGERS[target], actor=actor, save=lambda: save(listing, data))
         if to_sold and not already_sold:
             cancel_open_deals(listing, CancelReason.SOLD_ELSEWHERE)  # 4.6: open proposals are void, buyers are told
     if 'price' in data or 'currency' in data:

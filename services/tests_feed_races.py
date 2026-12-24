@@ -6,7 +6,14 @@ from django.db import connection, transaction
 from django.test import TransactionTestCase
 
 from services import feed
-from services.models import ProProfile, RequestOffer, ServiceCategory, ServiceRequest
+from services.models import (
+    MAX_REQUEST_PHOTOS,
+    OpenRequestPhoto,
+    ProProfile,
+    RequestOffer,
+    ServiceCategory,
+    ServiceRequest,
+)
 from services.workflow import TransitionError
 from tests.factories import make_offer, make_open_request, make_pro, make_user
 from tests.races import overtaken
@@ -42,6 +49,13 @@ class FeedRaceTests(TransactionTestCase):
             for offer in offers
         ])
         self.assertEqual(ServiceRequest.objects.count(), 1)
+
+    def test_two_uploads_for_the_last_place_of_a_photo(self):
+        for _ in range(MAX_REQUEST_PHOTOS - 1):
+            OpenRequestPhoto.objects.create(request=self.request, image='a.jpg', thumbnail='a.jpg')
+        upload = lambda: feed.add_photo(self.request.pk, 'b.jpg', 'b.jpg')  # noqa: E731
+        self.race(upload, upload)
+        self.assertEqual(OpenRequestPhoto.objects.count(), MAX_REQUEST_PHOTOS)
 
     def test_two_last_offers(self):
         for _ in range(4):

@@ -1,0 +1,13 @@
+{% autoescape off %}
+Вітаємо!
+
+{% if reason == 'password_reset' %}Пароль вашого акаунту AUTOforYOU скинуто.{% elif reason == 'password_change' %}Пароль вашого акаунту AUTOforYOU змінено, і ви обрали відключити інші способи входу.{% elif reason == 'password_by_support' %}Адміністратор задав новий пароль вашого акаунту AUTOforYOU.{% else %}Вашому акаунту AUTOforYOU призначено нову роль або права.{% endif %}{% if providers %} Вхід через {{ providers }} відключено.
+
+Підключити знову можна в кабінеті після входу паролем: {{ security_url }}{% endif %}{% if chat_unlinked %}
+
+Telegram відв'язано від акаунту разом із підтвердженням телефону. Підключіть Telegram знову в кабінеті, щоб отримувати сповіщення й підтвердити номер.{% endif %}
+{% if contacts %}
+Якщо це зробили не ви, зверніться до підтримки:
+{% for contact in contacts %}
+{{ contact }}{% endfor %}
+{% endif %}{% endautoescape %}

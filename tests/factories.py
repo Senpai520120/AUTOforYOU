@@ -11,10 +11,10 @@ from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from PIL import Image
 from rest_framework.test import APIClient
-from rest_framework_simplejwt.tokens import RefreshToken
 
 from listings.models import Listing
 from local_listings.models import City, LocalListing, Region
+from users.jwt import VersionedRefreshToken
 from vehicles.models import Vehicle
 
 TEST_PASSWORD = 'testpass123'
@@ -75,7 +75,7 @@ def make_admin_role(email=None, **kw):
 def auth_client(user) -> APIClient:
     """APIClient с JWT-заголовком пользователя."""
     client = APIClient()
-    token = RefreshToken.for_user(user).access_token
+    token = VersionedRefreshToken.for_user(user).access_token
     client.credentials(HTTP_AUTHORIZATION=f'Bearer {token}')
     return client
 

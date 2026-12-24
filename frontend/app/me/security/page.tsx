@@ -6,6 +6,7 @@ import { useRequireAuth } from '@/lib/use-require-auth';
 import { apiErrorText } from '@/lib/captcha';
 import { EmailChangeSection } from './EmailChangeSection';
 import { SessionsSection } from './SessionsSection';
+import { SignInMethodsSection } from './SignInMethodsSection';
 
 export default function SecurityPage() {
   const { user, loading, logoutAll } = useRequireAuth();
@@ -15,6 +16,9 @@ export default function SecurityPage() {
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [hasSignInMethods, setHasSignInMethods] = useState(false);
+  const [disconnectMethods, setDisconnectMethods] = useState(false);
+  const [methodsVersion, setMethodsVersion] = useState(0);
 
   if (loading || !user) return null;
 
@@ -24,8 +28,11 @@ export default function SecurityPage() {
     try {
       await apiPost('/api/v1/auth/password-change/', {
         old_password: oldPassword, new_password: password, new_password2: password2,
+        disconnect_sign_in_methods: hasSignInMethods && disconnectMethods,
       });
       setDone(true);
+      setDisconnectMethods(false);
+      setMethodsVersion(version => version + 1);
       setOldPassword(''); setPassword(''); setPassword2('');
     } catch (err) {
       if (err instanceof ApiError && err.status === 429) setError('Забагато спроб. Спробуйте пізніше.');
@@ -61,6 +68,13 @@ export default function SecurityPage() {
             <input id="new-password2" type="password" required autoComplete="new-password" className={input}
               value={password2} onChange={(e) => setPassword2(e.target.value)} />
           </div>
+          {hasSignInMethods && (
+            <label className="flex min-h-11 items-center gap-2 text-sm text-foreground">
+              <input type="checkbox" className="size-4" checked={disconnectMethods}
+                onChange={(e) => setDisconnectMethods(e.target.checked)} />
+              Відключити інші способи входу
+            </label>
+          )}
           {error && <p role="alert" data-testid="form-error" className="text-destructive text-sm">{error}</p>}
           {done && (
             <p role="status" className="text-success text-sm">Пароль змінено, інші пристрої вийшли з акаунту</p>
@@ -71,6 +85,8 @@ export default function SecurityPage() {
           </button>
         </form>
       </section>
+
+      <SignInMethodsSection version={methodsVersion} onConnectedChange={setHasSignInMethods} />
 
       <SessionsSection onLogoutAll={logoutAll} />
     </div>

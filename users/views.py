@@ -32,8 +32,9 @@ from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 from integrations.base import MODE_DEMO
 from integrations.captcha import captcha_public_config, require_captcha
 from integrations.email import EMAIL_UNAVAILABLE_DETAIL, EmailProvider, email_configured
+from telegram_bot.models import unlink_telegram
 
-from . import lockout
+from . import lockout, social
 from .authentication import enforce_csrf, lock_authenticated_user
 from .cookies import clear_auth_cookies, set_auth_cookies
 from .email_change import (
@@ -410,8 +411,15 @@ class PasswordResetConfirmView(APIView):
                 raise ValidationError({'detail': [serializer.INVALID_LINK]})
             user.set_password(serializer.validated_data['new_password'])
             user.save(update_fields=['password'])  # отзыв сессий - в CustomUser.save (D1, ровно один сдвиг)
+            # Whoever got in before the reset must not keep a way in that needs no password, nor the chat
+            # that receives the account's messages and confirmed its phone.
+            chat_unlinked = unlink_telegram(user.pk)
+            social.disconnect_all(
+                user, reason=social.RemovalReason.PASSWORD_RESET, actor=user, request=request,
+                chat_unlinked=chat_unlinked,
+            )
         lockout.reset(user.email)  # владелец подтвердил почту: блокировка входа снимается
-        return clear_auth_cookies(Response({'ok': True}))
+        return clear_auth_cookies(Response({'ok': True, 'telegram_unlinked': chat_unlinked}))
 
 
 @extend_schema(
@@ -435,6 +443,10 @@ class PasswordChangeView(APIView):
                 raise ValidationError({'old_password': [serializer.WRONG_OLD_PASSWORD]})
             user.set_password(serializer.validated_data['new_password'])
             user.save(update_fields=['password'])  # отзыв сессий - в CustomUser.save (D1, ровно один сдвиг)
+            if serializer.validated_data['disconnect_sign_in_methods']:
+                social.disconnect_all(
+                    user, reason=social.RemovalReason.PASSWORD_CHANGE, actor=user, request=request,
+                )
         refresh = issue_refresh(user, request)
         response = Response(_token_body({'access': str(refresh.access_token), 'refresh': str(refresh)}))
         return set_auth_cookies(response, refresh.access_token, refresh)
@@ -649,6 +661,10 @@ class EndOtherSessionsView(APIView):
         return set_auth_cookies(response, refresh.access_token, refresh)
 
 
+def _external_start_url(provider):
+    return reverse('auth-external-start', args=[provider]) if social.is_enabled(provider) else None
+
+
 @extend_schema(
     tags=['auth'],
     summary='Публичная конфигурация входа и регистрации',
@@ -669,6 +685,9 @@ class AuthConfigView(APIView):
             'oidc_enabled': settings.OIDC_ENABLED,
             'oidc_start_url': reverse('auth-oidc-start') if settings.OIDC_ENABLED else None,
             'oidc_logout_url': reverse('auth-oidc-logout') if settings.OIDC_ENABLED else None,
+            # 9.68: plain links too; null while the provider is off.
+            'google_login_url': _external_start_url('google'),
+            'telegram_login_url': _external_start_url('telegram'),
         })
         response['Cache-Control'] = 'no-store'
         return response

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Wrench } from 'lucide-react';
 import { priceFromLabel, type ProCardData } from '@/lib/services';
 import { ICON_STROKE } from '@/lib/utils';
+import DirectMessageButton from '@/components/messaging/DirectMessageButton';
 import JobsDone from './JobsDone';
 import SavesCount from './SavesCount';
 import VerifiedMark from './VerifiedMark';
@@ -51,7 +52,12 @@ export default function ProCard({ pro, actions }: { pro: ProCardData; actions?: 
           </p>
         </div>
       </div>
-      {actions && <div className="relative flex flex-wrap items-start justify-end gap-2 px-4 pb-4 empty:hidden">{actions}</div>}
+      {(actions || pro.accepts_messages) && (
+        <div className="relative flex flex-wrap items-start justify-end gap-2 px-4 pb-4 empty:hidden">
+          {pro.accepts_messages && <DirectMessageButton target={{ master: pro.id }} name={pro.display_name} />}
+          {actions}
+        </div>
+      )}
     </article>
   );
 }

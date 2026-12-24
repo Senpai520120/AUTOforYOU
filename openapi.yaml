@@ -112,6 +112,93 @@ paths:
           description: No response body
         '429':
           description: No response body
+  /api/v1/auth/external/{provider}/callback/:
+    get:
+      operationId: v1_auth_external_callback_retrieve
+      description: Signs in, or finishes connecting from the cabinet. A refusal leads
+        to ?auth_error=<code>.
+      summary: Return from Google or Telegram
+      parameters:
+      - in: path
+        name: provider
+        schema:
+          type: string
+        required: true
+      tags:
+      - auth
+      security:
+      - {}
+      responses:
+        '302':
+          description: No response body
+        '404':
+          description: No response body
+  /api/v1/auth/external/{provider}/start/:
+    get:
+      operationId: v1_auth_external_start_retrieve
+      description: 'A navigation of the browser: no DRF authentication, its CSRF check
+        does not belong here.'
+      summary: Go to Google or Telegram to sign in
+      parameters:
+      - in: path
+        name: provider
+        schema:
+          type: string
+        required: true
+      tags:
+      - auth
+      security:
+      - {}
+      responses:
+        '302':
+          description: No response body
+        '404':
+          description: No response body
+  /api/v1/auth/external/google/signup/:
+    get:
+      operationId: v1_auth_external_google_signup_retrieve
+      description: 'The page between Google and a new account: the same consents and
+        limits as registration.'
+      summary: What Google told about the person signing up
+      tags:
+      - auth
+      security:
+      - {}
+      responses:
+        '200':
+          description: No response body
+        '400':
+          description: No response body
+        '404':
+          description: No response body
+        '429':
+          description: No response body
+    post:
+      operationId: v1_auth_external_google_signup_create
+      description: 'The page between Google and a new account: the same consents and
+        limits as registration.'
+      summary: Create the account confirmed by Google
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoogleSignupRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '201':
+          description: No response body
+        '400':
+          description: No response body
+        '403':
+          description: No response body
+        '404':
+          description: No response body
+        '429':
+          description: No response body
   /api/v1/auth/me/calculations/:
     get:
       operationId: v1_auth_me_calculations_list
@@ -206,6 +293,90 @@ paths:
                 type: object
           description: ''
         '401':
+          description: No response body
+        '429':
+          description: No response body
+  /api/v1/auth/me/identities/:
+    get:
+      operationId: v1_auth_me_identities_retrieve
+      summary: Connected ways to sign in
+      tags:
+      - me
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
+        '401':
+          description: No response body
+        '404':
+          description: No response body
+  /api/v1/auth/me/identities/{provider}/connect/:
+    post:
+      operationId: v1_auth_me_identities_connect_create
+      summary: Start connecting Google or Telegram
+      parameters:
+      - in: path
+        name: provider
+        schema:
+          type: string
+        required: true
+      tags:
+      - me
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordProofRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectRedirect'
+          description: ''
+        '400':
+          description: No response body
+        '401':
+          description: No response body
+        '404':
+          description: No response body
+        '429':
+          description: No response body
+  /api/v1/auth/me/identities/{provider}/disconnect/:
+    post:
+      operationId: v1_auth_me_identities_disconnect_create
+      summary: Disconnect Google or Telegram
+      parameters:
+      - in: path
+        name: provider
+        schema:
+          type: string
+        required: true
+      tags:
+      - me
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordProofRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+        '400':
+          description: No response body
+        '401':
+          description: No response body
+        '404':
           description: No response body
         '429':
           description: No response body
@@ -2831,6 +3002,66 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/messages/direct/:
+    get:
+      operationId: v1_messages_direct_retrieve
+      description: '9.71: «Написати» on a public page. GET finds the dialog with its
+        owner, POST writes to them.'
+      parameters:
+      - in: query
+        name: master
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          format: int64
+      - in: query
+        name: seller
+        schema:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          format: int64
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DirectState'
+          description: ''
+    post:
+      operationId: v1_messages_direct_create
+      description: '9.71: «Написати» on a public page. GET finds the dialog with its
+        owner, POST writes to them.'
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartDirectRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StartDirectRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StartDirectRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DirectState'
+          description: ''
   /api/v1/messages/photos/{id}/:
     get:
       operationId: v1_messages_photos_retrieve
@@ -2859,6 +3090,49 @@ paths:
               schema:
                 type: string
                 format: binary
+          description: ''
+  /api/v1/messages/settings/:
+    get:
+      operationId: v1_messages_settings_retrieve
+      description: '9.71: «Хто може мені писати».'
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessagingChoice'
+          description: ''
+    put:
+      operationId: v1_messages_settings_update
+      description: '9.71: «Хто може мені писати».'
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MessagingSettingsRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MessagingSettingsRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MessagingSettingsRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessagingSettings'
           description: ''
   /api/v1/messages/start/:
     post:
@@ -3704,6 +3978,199 @@ paths:
       responses:
         '200':
           description: No response body
+  /api/v1/services/booking/{id}/cancel/:
+    post:
+      operationId: v1_services_booking_cancel_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyBooking'
+          description: ''
+  /api/v1/services/booking/{id}/confirm/:
+    post:
+      operationId: v1_services_booking_confirm_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyBooking'
+          description: ''
+  /api/v1/services/booking/{id}/decline/:
+    post:
+      operationId: v1_services_booking_decline_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyBooking'
+          description: ''
+  /api/v1/services/booking/masters/{id}/slots/:
+    get:
+      operationId: v1_services_booking_masters_slots_list
+      description: Free time of one master, for a client who may book him.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FreeSlot'
+          description: ''
+  /api/v1/services/booking/mine/:
+    get:
+      operationId: v1_services_booking_mine_list
+      description: The caller's bookings as a client.
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedMyBookingList'
+          description: ''
+  /api/v1/services/booking/slots/:
+    get:
+      operationId: v1_services_booking_slots_list
+      description: The master's own upcoming slots; POST opens a new one.
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MasterSlot'
+          description: ''
+    post:
+      operationId: v1_services_booking_slots_create
+      description: The master's own upcoming slots; POST opens a new one.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SlotCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SlotCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SlotCreateRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MasterSlot'
+          description: ''
+  /api/v1/services/booking/slots/{id}/:
+    delete:
+      operationId: v1_services_booking_slots_destroy
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/services/booking/slots/{id}/book/:
+    post:
+      operationId: v1_services_booking_slots_book_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyBooking'
+          description: ''
   /api/v1/services/categories/:
     get:
       operationId: v1_services_categories_list
@@ -3805,6 +4272,37 @@ paths:
               schema:
                 $ref: '#/components/schemas/MyOffer'
           description: ''
+  /api/v1/services/feed/{id}/report/:
+    post:
+      operationId: v1_services_feed_report_create
+      description: A master's complaint about a request he may see; moderators handle
+        it in the common report queue.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewReportRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReviewReportRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReviewReportRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          description: No response body
   /api/v1/services/feed/settings/:
     get:
       operationId: v1_services_feed_settings_retrieve
@@ -3978,6 +4476,85 @@ paths:
               schema:
                 $ref: '#/components/schemas/MyProfile'
           description: ''
+  /api/v1/services/me/profile/works/:
+    post:
+      operationId: v1_services_me_profile_works_create
+      tags:
+      - v1
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                before:
+                  type: string
+                  format: binary
+                after:
+                  type: string
+                  format: binary
+                text:
+                  type: string
+                price_uah:
+                  type: string
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkCard'
+          description: ''
+  /api/v1/services/me/profile/works/{id}/:
+    patch:
+      operationId: v1_services_me_profile_works_partial_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedWorkCardPatchRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedWorkCardPatchRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedWorkCardPatchRequest'
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkCard'
+          description: ''
+    delete:
+      operationId: v1_services_me_profile_works_destroy
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/services/offers/:
     get:
       operationId: v1_services_offers_list
@@ -4208,6 +4785,83 @@ paths:
               schema:
                 $ref: '#/components/schemas/Chosen'
           description: ''
+  /api/v1/services/open-requests/{id}/photos/:
+    post:
+      operationId: v1_services_open_requests_photos_create
+      description: The client adds photos to his own request while it is open.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                image:
+                  type: string
+                  format: binary
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestPhoto'
+          description: ''
+  /api/v1/services/open-requests/photos/{id}/:
+    get:
+      operationId: v1_services_open_requests_photos_retrieve
+      description: The private file of a photo; anybody who may not see the request
+        gets 404.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      - in: query
+        name: thumb
+        schema:
+          type: boolean
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+          description: ''
+    delete:
+      operationId: v1_services_open_requests_photos_destroy
+      description: The private file of a photo; anybody who may not see the request
+        gets 404.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/services/pros/:
     get:
       operationId: v1_services_pros_list
@@ -6013,6 +6667,13 @@ components:
       - used
       - damaged
       type: string
+    ConnectRedirect:
+      type: object
+      properties:
+        redirect_url:
+          type: string
+      required:
+      - redirect_url
     ContactMessageCreateRequest:
       type: object
       properties:
@@ -6048,6 +6709,9 @@ components:
         id:
           type: integer
           readOnly: true
+        kind:
+          type: string
+          readOnly: true
         subject_title:
           type: string
           readOnly: true
@@ -6082,12 +6746,18 @@ components:
           allOf:
           - $ref: '#/components/schemas/PhotoLimits'
           readOnly: true
+        messages_left:
+          type: integer
+          nullable: true
+          readOnly: true
       required:
       - block
       - created_at
       - has_earlier
       - id
+      - kind
       - messages
+      - messages_left
       - participants
       - photo_limits
       - subject_title
@@ -6098,6 +6768,9 @@ components:
         id:
           type: integer
           readOnly: true
+        kind:
+          type: string
+          readOnly: true
         subject_title:
           type: string
           readOnly: true
@@ -6105,7 +6778,9 @@ components:
           type: string
           readOnly: true
         other_participant:
-          type: string
+          allOf:
+          - $ref: '#/components/schemas/Participant'
+          nullable: true
           readOnly: true
         last_message_text:
           type: string
@@ -6118,6 +6793,7 @@ components:
           readOnly: true
       required:
       - id
+      - kind
       - last_message_text
       - other_participant
       - subject_title
@@ -6221,6 +6897,19 @@ components:
       required:
       - display_name
       - id
+    DirectMessagesEnum:
+      enum:
+      - everyone
+      - related
+      type: string
+    DirectState:
+      type: object
+      properties:
+        conversation_id:
+          type: integer
+          nullable: true
+      required:
+      - conversation_id
     DoorsEnum:
       enum:
       - 2
@@ -6338,10 +7027,18 @@ components:
         offers_count:
           type: integer
           readOnly: true
+        photos:
+          type: array
+          items:
+            $ref: '#/components/schemas/RequestPhoto'
+          readOnly: true
         my_offer:
           type: object
           additionalProperties: {}
           nullable: true
+          readOnly: true
+        reported:
+          type: boolean
           readOnly: true
       required:
       - category_name
@@ -6353,6 +7050,8 @@ components:
       - id
       - my_offer
       - offers_count
+      - photos
+      - reported
     FeedSettings:
       type: object
       properties:
@@ -6382,6 +7081,24 @@ components:
       - city
       - city_name
       - works_on_site
+    FreeSlot:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        starts_at:
+          type: string
+          format: date-time
+          title: Початок
+        ends_at:
+          type: string
+          format: date-time
+          title: Кінець
+      required:
+      - ends_at
+      - id
+      - starts_at
     FuelType94dEnum:
       enum:
       - petrol
@@ -6390,6 +7107,21 @@ components:
       - hybrid
       - gas
       type: string
+    GoogleSignupRequest:
+      type: object
+      properties:
+        first_name:
+          type: string
+          maxLength: 150
+        agreed_to_terms:
+          type: boolean
+        confirmed_age_18:
+          type: boolean
+        attribution:
+          nullable: true
+      required:
+      - agreed_to_terms
+      - confirmed_age_18
     ImportOriginEnum:
       enum:
       - usa
@@ -8387,6 +9119,31 @@ components:
           type: integer
       required:
       - marked
+    MasterSlot:
+      type: object
+      description: The master's own slot with the live booking on it, if any.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        starts_at:
+          type: string
+          format: date-time
+          title: Початок
+        ends_at:
+          type: string
+          format: date-time
+          title: Кінець
+        booking:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          readOnly: true
+      required:
+      - booking
+      - ends_at
+      - id
+      - starts_at
     MasterStatusRequest:
       type: object
       properties:
@@ -8457,6 +9214,30 @@ components:
       - id
       - thumbnail_url
       - url
+    MessagingChoice:
+      type: object
+      properties:
+        direct_messages:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/DirectMessagesEnum'
+          - $ref: '#/components/schemas/NullEnum'
+      required:
+      - direct_messages
+    MessagingSettings:
+      type: object
+      properties:
+        direct_messages:
+          $ref: '#/components/schemas/DirectMessagesEnum'
+      required:
+      - direct_messages
+    MessagingSettingsRequest:
+      type: object
+      properties:
+        direct_messages:
+          $ref: '#/components/schemas/DirectMessagesEnum'
+      required:
+      - direct_messages
     MetricEventRequest:
       type: object
       description: 'Whitelist: только клиентские ключи, лишние поля отклоняются.'
@@ -8465,6 +9246,43 @@ components:
           $ref: '#/components/schemas/KeyEnum'
       required:
       - key
+    MyBooking:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/MyBookingStatusEnum'
+          title: Статус
+        starts_at:
+          type: string
+          format: date-time
+          readOnly: true
+        ends_at:
+          type: string
+          format: date-time
+          readOnly: true
+        master:
+          type: integer
+          readOnly: true
+        master_name:
+          type: string
+          readOnly: true
+      required:
+      - ends_at
+      - id
+      - master
+      - master_name
+      - starts_at
+    MyBookingStatusEnum:
+      enum:
+      - proposed
+      - confirmed
+      - declined
+      - cancelled
+      type: string
     MyOffer:
       type: object
       properties:
@@ -8565,6 +9383,11 @@ components:
         offers_count:
           type: integer
           readOnly: true
+        photos:
+          type: array
+          items:
+            $ref: '#/components/schemas/RequestPhoto'
+          readOnly: true
         lifetime_days:
           type: integer
           maximum: 32767
@@ -8591,6 +9414,7 @@ components:
       - id
       - is_hidden
       - offers_count
+      - photos
     MyProfile:
       type: object
       description: The master's own profile. Status, rating and the verified mark
@@ -8645,6 +9469,11 @@ components:
           items:
             $ref: '#/components/schemas/Photo'
           readOnly: true
+        works:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkCard'
+          readOnly: true
         missing:
           type: array
           items:
@@ -8686,6 +9515,7 @@ components:
       - rating_count
       - region
       - status
+      - works
     MyProfileStatusEnum:
       enum:
       - draft
@@ -8771,6 +9601,11 @@ components:
       - open_request_chosen
       - open_request_ended
       - open_request_hidden
+      - lead_status
+      - booking_proposed
+      - booking_confirmed
+      - booking_declined
+      - booking_cancelled
       type: string
     NullEnum:
       enum:
@@ -9110,6 +9945,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/LocalListingOwner'
+    PaginatedMyBookingList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/MyBooking'
     PaginatedMyOfferList:
       type: object
       required:
@@ -9296,16 +10154,20 @@ components:
             $ref: '#/components/schemas/Vehicle'
     Participant:
       type: object
+      description: 'About an ad: `id` and `display_name`. In a direct dialog the account
+        id is never given (9.71).'
       properties:
         id:
           type: integer
-          readOnly: true
+        is_me:
+          type: boolean
         display_name:
           type: string
-          readOnly: true
+        role:
+          type: string
+          description: master, seller, dealer or user; direct dialogs only
       required:
       - display_name
-      - id
     PartnerStatusEnum:
       enum:
       - no_answer
@@ -9341,10 +10203,23 @@ components:
           writeOnly: true
           minLength: 1
           maxLength: 128
+        disconnect_sign_in_methods:
+          type: boolean
+          default: false
       required:
       - new_password
       - new_password2
       - old_password
+    PasswordProofRequest:
+      type: object
+      properties:
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+          maxLength: 128
+      required:
+      - password
     PasswordResetConfirmRequest:
       type: object
       description: 'uid и токен проверяются ПЕРВЫМИ: без валидной ссылки подробности
@@ -9633,6 +10508,23 @@ components:
           items:
             $ref: '#/components/schemas/ImportRegionsEnum'
           maxItems: 3
+    PatchedWorkCardPatchRequest:
+      type: object
+      properties:
+        text:
+          type: string
+          minLength: 1
+          title: Опис роботи
+          maxLength: 500
+        price_uah:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          nullable: true
+        position:
+          type: integer
+          maximum: 9
+          minimum: 0
     PaymentHistory:
       type: object
       description: 'Own payment history row (task 4.9): an explicit whitelist, no
@@ -9976,7 +10868,11 @@ components:
           format: date
           nullable: true
           readOnly: true
+        accepts_messages:
+          type: boolean
+          readOnly: true
       required:
+      - accepts_messages
       - city_name
       - cover
       - id
@@ -10052,6 +10948,9 @@ components:
           format: date
           nullable: true
           readOnly: true
+        accepts_messages:
+          type: boolean
+          readOnly: true
         description:
           type: string
           title: Про себе
@@ -10069,12 +10968,18 @@ components:
           items:
             $ref: '#/components/schemas/Photo'
           readOnly: true
+        works:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkCard'
+          readOnly: true
         verified_at:
           type: string
           format: date-time
           nullable: true
           title: Перевірено
       required:
+      - accepts_messages
       - city_name
       - cover
       - id
@@ -10083,6 +10988,7 @@ components:
       - region_name
       - saves_count
       - services
+      - works
     PurposeEnum:
       enum:
       - listing_vip
@@ -10374,6 +11280,19 @@ components:
       - contact_phone
       - description
       - master
+    RequestPhoto:
+      type: object
+      properties:
+        id:
+          type: integer
+        url:
+          type: string
+        thumbnail_url:
+          type: string
+      required:
+      - id
+      - thumbnail_url
+      - url
     Review:
       type: object
       properties:
@@ -10661,6 +11580,19 @@ components:
       - id
       - status_display
       - vehicle_count
+    SlotCreateRequest:
+      type: object
+      properties:
+        starts_at:
+          type: string
+          format: date-time
+        duration_minutes:
+          type: integer
+          maximum: 480
+          minimum: 15
+          default: 60
+      required:
+      - starts_at
     SoldChannelEnum:
       enum:
       - on_site
@@ -10696,6 +11628,27 @@ components:
       - manual
       - apify
       type: string
+    StartDirectRequest:
+      type: object
+      description: 'Whom to write to: a master''s profile or a seller''s page, never
+        an email or a phone.'
+      properties:
+        master:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          format: int64
+        seller:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          format: int64
+        text:
+          type: string
+          minLength: 1
+          maxLength: 2000
+      required:
+      - text
     Status4efEnum:
       enum:
       - in_transit
@@ -11325,6 +12278,57 @@ components:
       - messenger
       - link
       type: string
+    WorkCard:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        before:
+          type: string
+          format: uri
+          nullable: true
+          readOnly: true
+          title: Фото «до»
+        before_thumbnail:
+          type: string
+          format: uri
+          nullable: true
+          readOnly: true
+          title: Мініатюра «до»
+        after:
+          type: string
+          format: uri
+          nullable: true
+          readOnly: true
+          title: Фото «після»
+        after_thumbnail:
+          type: string
+          format: uri
+          nullable: true
+          readOnly: true
+          title: Мініатюра «після»
+        text:
+          type: string
+          title: Опис роботи
+          maxLength: 500
+        price_uah:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          nullable: true
+        position:
+          type: integer
+          readOnly: true
+          title: Порядок
+      required:
+      - after
+      - after_thumbnail
+      - before
+      - before_thumbnail
+      - id
+      - position
+      - text
     _City:
       type: object
       properties:

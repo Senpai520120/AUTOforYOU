@@ -7,7 +7,9 @@ import LoginReasonNotice from '@/components/ui/LoginReasonNotice';
 import Link from 'next/link';
 import { apiFetch } from '@/api/client';
 import Captcha from '@/components/ui/Captcha';
-import { AGE_18_LABEL, AGE_18_REQUIRED } from '@/lib/labels';
+import { AGE_18_REQUIRED } from '@/lib/labels';
+import { ConsentFields } from '@/components/forms/ConsentFields';
+import { hasSocialSignIn, SocialSignInButtons } from '@/components/auth/SocialSignInButtons';
 import { useAuthConfig, useCaptchaState } from '@/lib/captcha';
 import { getAttribution } from '@/lib/attribution';
 import { focusFirstInvalid, splitFieldErrors } from '@/lib/form-errors';
@@ -140,6 +142,11 @@ function RegisterForm() {
       <div className="bg-card border border-border rounded-2xl p-8 shadow-sm">
         <h1 className="text-2xl font-medium text-foreground mb-6">Реєстрація</h1>
         <LoginReasonNotice next={next} />
+        {/* For Google the first visit is the sign-up: its callback leads to the consent page. */}
+        <SocialSignInButtons config={config} next={next} />
+        {hasSocialSignIn(config) && (
+          <p className="my-4 flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">або заповніть форму</p>
+        )}
         <form ref={formRef} onSubmit={submit} className="space-y-4">
           <AccountTypeFields value={account} errors={fieldErrors}
             onChange={next => { setAccount(next); setFieldErrors(fe => ({ ...fe, account_types: '', import_regions: '' })); }} />
@@ -176,40 +183,7 @@ function RegisterForm() {
               </div>
             );
           })}
-          <div className="flex items-start gap-3 pt-1">
-            <input
-              id="agreed_to_terms"
-              type="checkbox"
-              checked={agreedToTerms}
-              onChange={e => setAgreedToTerms(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-input accent-primary focus:ring-2 focus:ring-ring cursor-pointer"
-              required
-            />
-            <label htmlFor="agreed_to_terms" className="text-sm text-muted-foreground cursor-pointer leading-snug">
-              Погоджуюсь з{' '}
-              <Link href="/terms" className="text-link hover:underline" target="_blank" rel="noopener">
-                Умовами використання
-              </Link>{' '}
-              та{' '}
-              <Link href="/privacy" className="text-link hover:underline" target="_blank" rel="noopener">
-                Політикою конфіденційності
-              </Link>
-            </label>
-          </div>
-
-          <div className="flex items-start gap-3">
-            <input
-              id="confirmed_age_18"
-              type="checkbox"
-              checked={isAdult}
-              onChange={e => setIsAdult(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-input accent-primary focus:ring-2 focus:ring-ring cursor-pointer"
-              required
-            />
-            <label htmlFor="confirmed_age_18" className="text-sm text-muted-foreground cursor-pointer leading-snug">
-              {AGE_18_LABEL}
-            </label>
-          </div>
+          <ConsentFields terms={agreedToTerms} adult={isAdult} onTerms={setAgreedToTerms} onAdult={setIsAdult} />
 
           <Captcha config={config?.captcha ?? null} onToken={captcha.setToken}
             resetKey={captcha.resetKey} onHoneypot={captcha.setWebsite} />

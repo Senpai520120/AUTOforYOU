@@ -115,8 +115,9 @@ async function request(path: string, options: RequestInit = {}): Promise<Respons
 export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await request(path, options);
   if (!res.ok) throw await toError(res);
-  if (res.status === 204) return undefined as T;
-  return res.json();
+  // 201 and 200 may come without a body too: a saved request must not look like a lost connection.
+  const body = await res.text();
+  return (body ? JSON.parse(body) : undefined) as T;
 }
 
 export function apiGet<T>(path: string) {

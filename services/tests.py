@@ -259,7 +259,8 @@ class MyProfileTests(MediaTestCase):
         url = f'{self.URL}photos/{photo.pk}/'
         self.assertEqual(self.client.patch(url, {'caption': 'Крило'}).data['caption'], 'Крило')
         storage, name = photo.image.storage, photo.image.name
-        self.assertEqual(self.client.delete(url).status_code, status.HTTP_204_NO_CONTENT)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.client.delete(url).status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(storage.exists(name))
 
     def test_not_an_image_is_refused(self):

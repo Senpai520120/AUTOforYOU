@@ -38,6 +38,11 @@ class Notification(models.Model):
         OPEN_REQUEST_CHOSEN = 'open_request_chosen', 'Клієнт обрав вас'
         OPEN_REQUEST_ENDED = 'open_request_ended', 'Заявку в стрічці закрито'
         OPEN_REQUEST_HIDDEN = 'open_request_hidden', 'Заявку приховано модератором'
+        LEAD_STATUS = 'lead_status', 'Статус заявки на пригон'
+        BOOKING_PROPOSED = 'booking_proposed', 'Новий запис на час'
+        BOOKING_CONFIRMED = 'booking_confirmed', 'Запис підтверджено'
+        BOOKING_DECLINED = 'booking_declined', 'Запис відхилено'
+        BOOKING_CANCELLED = 'booking_cancelled', 'Запис скасовано'
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

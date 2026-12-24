@@ -27,6 +27,7 @@ import { useSiteConfig } from '@/lib/use-site-config';
 import { focusFirstInvalid } from '@/lib/form-errors';
 import Link from 'next/link';
 import { Clock } from 'lucide-react';
+import NumberInput from '@/components/forms/NumberInput';
 
 export const SUBMIT_LABEL = 'Надіслати на модерацію';
 
@@ -270,6 +271,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
   const supportEmail = supportContact(siteConfig ?? null);
   const formRef = useRef<HTMLFormElement>(null);
   const photosRef = useRef<PhotoUploadHandle>(null);
+  const [nothingChanged, setNothingChanged] = useState(false);
   const [focusTick, setFocusTick] = useState(0);
   // Після відповіді сервера з помилками фокус іде на перше помилкове поле (як у LeadForm, 10.12).
   useEffect(() => {
@@ -368,6 +370,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
     }
     setSubmitting(true);
     setErrors({});
+    setNothingChanged(false);
     setNotVerified(false);
     const payload: Record<string, unknown> = {
       ...(car.makeId && car.modelId ? { make_id: Number(car.makeId), model_id: Number(car.modelId) } : {}),
@@ -398,7 +401,16 @@ export default function LocalListingForm({ initial, listingId }: Props) {
         // 10-Q3: лише змінені поля — незмінене не відправляє оголошення на повторну модерацію.
         const changed = diffPayload(payload, initial ?? {});
         if (Object.keys(changed).length) await localApi.update(listingId, changed);
-        router.push(`/local/${listingId}`);
+        else if (initial?.status === 'rejected') {
+          // Photos are saved by their own requests, and only an edit of the ad sends a rejected one to the moderator.
+          if (!photosRef.current?.changed()) {
+            setNothingChanged(true);
+            return;
+          }
+          await localApi.update(listingId, { description });
+        }
+        // replace: «Back» from the ad must not return to the saved form
+        router.replace(`/local/${listingId}`);
       } else {
         const attribution = getAttribution();
         const created = await localApi.create({
@@ -579,7 +591,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
         </div>
         <div>
           <label htmlFor={fid('mileage_km')} className={labelCls}>Пробіг, км *</label>
-          <input id={fid('mileage_km')} aria-invalid={!!errors.mileage_km} aria-describedby={errors.mileage_km ? fid('err-mileage_km') : undefined} className={inputCls} type="number" value={mileageKm} onChange={e => setMileageKm(e.target.value)} required placeholder="50000" min={0} max={config.mileage_max} />
+          <NumberInput plain integer id={fid('mileage_km')} aria-invalid={!!errors.mileage_km} aria-describedby={errors.mileage_km ? fid('err-mileage_km') : undefined} className={inputCls} value={mileageKm} onValueChange={setMileageKm} required placeholder="50000" min={0} max={config.mileage_max} />
           {errors.mileage_km && <p id={fid('err-mileage_km')} role="alert" className={errCls}>{errors.mileage_km}</p>}
         </div>
         <div>
@@ -755,7 +767,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="sm:col-span-2">
           <label htmlFor={fid('price')} className={labelCls}>Ціна *</label>
-          <input id={fid('price')} aria-invalid={!!errors.price} aria-describedby={errors.price ? fid('err-price') : undefined} className={inputCls} type="number" value={price} onChange={e => setPrice(e.target.value)} required placeholder="500000" min={0} />
+          <NumberInput plain id={fid('price')} aria-invalid={!!errors.price} aria-describedby={errors.price ? fid('err-price') : undefined} className={inputCls} value={price} onValueChange={setPrice} required placeholder="500000" min={0} />
           {errors.price && <p id={fid('err-price')} role="alert" className={errCls}>{errors.price}</p>}
         </div>
         <div>
@@ -916,6 +928,13 @@ export default function LocalListingForm({ initial, listingId }: Props) {
         </p>
       )}
 
+      {nothingChanged && (
+        <p role="alert" className="text-sm text-foreground bg-warning/15 border border-warning rounded-lg p-3">
+          Нічого не змінено, тому оголошення не надіслано на перевірку.
+          {initial?.rejection_reason && <> Причина відхилення: {initial.rejection_reason}.</>}{' '}
+          Виправте поля або фото й натисніть «Зберегти зміни» ще раз.
+        </p>
+      )}
       {!isEdit && moderationTerm && (
         <p data-testid="moderation-term" className="text-sm text-muted-foreground">{moderationTerm}</p>
       )}

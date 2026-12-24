@@ -28,6 +28,7 @@ from integrations.email import send_email
 from .models import BlockedSource, ListingPriceHistory, LocalListing, ModerationThresholds, SoldWhereOption
 from .permissions import is_staff_or_admin
 from .stats import record_listing_event
+from .status import ListingActionError, Trigger, change_status, sources
 
 logger = logging.getLogger(__name__)
 
@@ -222,7 +223,6 @@ def approve_listing(listing: LocalListing, admin_user, request=None, seen_versio
         _check_vin_not_active(fresh)
         before = {'status': fresh.status}
         now = timezone.now()
-        listing.status = LocalListing.Status.ACTIVE
         listing.moderated_by = admin_user
         listing.moderated_at = now
         listing.rejection_reason = ''
@@ -231,8 +231,8 @@ def approve_listing(listing: LocalListing, admin_user, request=None, seen_versio
         listing.expires_at = now + timedelta(days=expiry_days())
         listing.expiry_warned = False
         listing.expiry_final_warned = False
-        listing.save(update_fields=[
-            'status', 'moderated_by', 'moderated_at', 'rejection_reason',
+        change_status(listing, LocalListing.Status.ACTIVE, Trigger.APPROVE, actor=admin_user, update_fields=[
+            'moderated_by', 'moderated_at', 'rejection_reason',
             'expires_at', 'expiry_warned', 'expiry_final_warned', 'approved_price', 'approved_currency',
         ])
         publish_price(fresh, now)  # 9.7: from this moment visitors see the price
@@ -257,11 +257,13 @@ def reject_listing(listing: LocalListing, admin_user, reason: str = '', request=
         if _lock_unchanged(listing) is None:
             return listing
         before = {'status': listing.status}
-        listing.status = LocalListing.Status.REJECTED
         listing.moderated_by = admin_user
         listing.moderated_at = timezone.now()
         listing.rejection_reason = reason or 'Не відповідає правилам розміщення.'
-        listing.save(update_fields=['status', 'moderated_by', 'moderated_at', 'rejection_reason'])
+        change_status(
+            listing, LocalListing.Status.REJECTED, Trigger.REJECT, actor=admin_user, reason=listing.rejection_reason,
+            update_fields=['moderated_by', 'moderated_at', 'rejection_reason'],
+        )
         log_action(
             admin_user, AuditAction.LISTING_REJECT, listing, request=request, reason=listing.rejection_reason,
             before=before, after={'status': listing.status},
@@ -312,19 +314,6 @@ def is_sold_noindex(listing: LocalListing, now=None, days: int | None = None) ->
 
 # ─── Продление, удаление, возврат из hidden, ремодерация (4.3a) ───────────────
 
-class ListingActionError(Exception):
-    """Действие над объявлением недопустимо: ``detail`` - текст для пользователя, ``status_code`` - 400/403.
-
-    ``field`` - the request field the text belongs to (used by the edit serializer).
-    """
-
-    def __init__(self, detail: str, status_code: int = 400, field: str = 'status'):
-        super().__init__(detail)
-        self.detail = detail
-        self.status_code = status_code
-        self.field = field
-
-
 BLOCKED_BY_MODERATOR_TEXT = 'Оголошення заблоковано модератором'
 RENEWALS_EXHAUSTED_TEXT = 'Безкоштовні продовження вичерпано'
 RENEW_NOT_AVAILABLE_TEXT = 'Продовження поки недоступне: до кінця строку ще залишається багато часу.'
@@ -332,7 +321,7 @@ RENEW_WRONG_STATUS_TEXT = 'Продовжити можна лише активн
 EXPIRED_TEXT = 'Термін дії закінчився, продовжте оголошення'
 
 # Правка этих статусов возвращает объявление на модерацию (B1): hidden тоже, иначе «hidden → active» обходит её.
-REMODERATED_STATUSES = (LocalListing.Status.ACTIVE, LocalListing.Status.EXPIRED, LocalListing.Status.HIDDEN)
+REMODERATED_STATUSES = sources(Trigger.CONTENT_CHANGE)
 
 
 def active_limit_error(owner) -> str:
@@ -356,7 +345,7 @@ def _expires_soon(listing: LocalListing, now) -> bool:
     return listing.expires_at is not None and listing.expires_at - now <= timedelta(days=expiry_warn_days())
 
 
-def renew_listing_free(listing: LocalListing) -> LocalListing:
+def renew_listing_free(listing: LocalListing, actor=None) -> LocalListing:
     """Бесплатное продление владельцем (Q9, 05-Q6).
 
     Разрешено для expired (архив, «Відновити») и для active/hidden, у которых до конца срока не больше
@@ -392,27 +381,30 @@ def renew_listing_free(listing: LocalListing) -> LocalListing:
         if was_expired:
             lock_vin(fresh.vin)
             taken = fresh.vin and active_ad_with_vin(fresh.vin, fresh.pk)
-            fresh.status = LocalListing.Status.PENDING if taken else LocalListing.Status.ACTIVE
+            target = LocalListing.Status.PENDING if taken else LocalListing.Status.ACTIVE
+            change_status(fresh, target, Trigger.OWNER_RENEW, actor=actor, update_fields=update)
             update.append('status')
-        fresh.save(update_fields=update)
+        else:
+            fresh.save(update_fields=update)
         if fresh.status == LocalListing.Status.PENDING:
             notify_pending(fresh)
     listing.__dict__.update({f: getattr(fresh, f) for f in (*update, 'updated_at')})
     return listing
 
 
-def soft_delete_listing(listing: LocalListing) -> LocalListing:
+def soft_delete_listing(listing: LocalListing, actor=None) -> LocalListing:
     """Мягкое удаление владельцем (05-S5): сделки, отзывы, жалобы, диалоги и платежи остаются."""
     with transaction.atomic():
         fresh = LocalListing.objects.select_for_update().get(pk=listing.pk)
         if fresh.status != LocalListing.Status.DELETED:
-            fresh.status = LocalListing.Status.DELETED
-            fresh.save(update_fields=['status'])
+            change_status(fresh, LocalListing.Status.DELETED, Trigger.OWNER_DELETE, actor=actor)
     listing.status = fresh.status
     return listing
 
 
-def send_back_to_moderation(listing: LocalListing) -> bool:
+def send_back_to_moderation(
+    listing: LocalListing, *, trigger: str = Trigger.CONTENT_CHANGE, actor=None, reason: str = '',
+) -> bool:
     """Существенная правка контента не-финального объявления: статус pending, отметка модерации снимается.
 
     ``moderated_at`` пуст ⇔ текущий контент не одобрен; от этого зависит возврат hidden -> active (05-Q7, B11).
@@ -420,10 +412,12 @@ def send_back_to_moderation(listing: LocalListing) -> bool:
     """
     if listing.status not in REMODERATED_STATUSES:
         return False
-    listing.status = LocalListing.Status.PENDING
     listing.moderated_at = None
     listing.rejection_reason = ''
-    listing.save(update_fields=['status', 'moderated_at', 'rejection_reason', 'updated_at'])
+    change_status(
+        listing, LocalListing.Status.PENDING, trigger, actor=actor, reason=reason,
+        update_fields=['moderated_at', 'rejection_reason', 'updated_at'],
+    )
     notify_pending(listing)
     return True
 
@@ -433,23 +427,25 @@ def notify_pending(listing: LocalListing) -> None:
     notify_moderators(PENDING, listing)
 
 
-def mark_sold(listing: LocalListing, channel: str = '', where: SoldWhereOption | None = None) -> LocalListing:
-    """sold + sold_at (F6); канал и ответ опроса «Де продали?» (G4.3). Сохранение - на вызывающем."""
-    listing.status = LocalListing.Status.SOLD
+def mark_sold(
+    listing: LocalListing, channel: str = '', where: SoldWhereOption | None = None, *, actor=None,
+) -> LocalListing:
+    """A confirmed deal: sold + sold_at (F6); канал и ответ опроса «Де продали?» (G4.3). Saves the ad."""
     if listing.sold_at is None:
         listing.sold_at = timezone.now()
     if channel:
         listing.sold_channel = channel
+    update = ['sold_at', 'sold_channel']
     if where is not None:
         listing.sold_where = where
+        update.append('sold_where')
+    change_status(listing, LocalListing.Status.SOLD, Trigger.DEAL, actor=actor, update_fields=update)
     return listing
 
 
 # ─── Блокировка (G1.3) ───────────────────────────────────────────────────────
 
-BLOCKABLE_STATUSES = (
-    LocalListing.Status.ACTIVE, LocalListing.Status.PENDING, LocalListing.Status.HIDDEN, LocalListing.Status.EXPIRED,
-)
+BLOCKABLE_STATUSES = sources(Trigger.BLOCK)
 MODERATE_PERM = 'local_listings.moderate_locallisting'
 
 
@@ -489,15 +485,16 @@ def block_listing(listing: LocalListing, by, reason: str, source: str, request=N
         elif fresh.status in BLOCKABLE_STATUSES:
             changes = True
             fresh.status_before_block = fresh.status
-            fresh.status = LocalListing.Status.BLOCKED
         else:
             raise ValidationError('Оголошення в цьому статусі не можна заблокувати.')
         if changes:
             fresh.blocked_reason = reason
             fresh.blocked_at = timezone.now()
             fresh.blocked_source = source
-            fresh.save(update_fields=[
-                'status', 'status_before_block', 'blocked_reason', 'blocked_at', 'blocked_source'])
+            change_status(
+                fresh, LocalListing.Status.BLOCKED, Trigger.BLOCK, actor=by, reason=reason,
+                update_fields=['status_before_block', 'blocked_reason', 'blocked_at', 'blocked_source'],
+            )
             log_action(
                 by, AuditAction.LISTING_BLOCK, fresh, request=request, reason=reason,
                 before=before, after={'status': fresh.status, 'source': source},
@@ -511,7 +508,7 @@ def block_listing(listing: LocalListing, by, reason: str, source: str, request=N
     return listing
 
 
-def _unblock(listing: LocalListing, by, request=None) -> LocalListing:
+def _unblock(listing: LocalListing, by, request=None, *, ban_ended: bool = False) -> LocalListing:
     from audit.models import AuditAction
     from audit.services import log_action
 
@@ -528,13 +525,20 @@ def _unblock(listing: LocalListing, by, request=None) -> LocalListing:
             lock_vin(fresh.vin)
             if active_ad_with_vin(fresh.vin, fresh.pk):
                 restored = LocalListing.Status.PENDING  # another ad of this car was published meanwhile
+        if restored == LocalListing.Status.ACTIVE and fresh.owner.is_banned:
+            restored = LocalListing.Status.HIDDEN  # a moderator may lift the ad block, not the ban of its owner
+        shown = (LocalListing.Status.ACTIVE, LocalListing.Status.PENDING)
+        if ban_ended and restored in shown and (fresh.owner.deletion_scheduled_at or fresh.owner.deleted_at):
+            restored = LocalListing.Status.HIDDEN  # the request to delete the account keeps the ads down
         before = {'status': fresh.status, 'source': fresh.blocked_source}
-        fresh.status = restored
         fresh.status_before_block = ''
         fresh.blocked_reason = ''
         fresh.blocked_at = None
         fresh.blocked_source = ''
-        fresh.save(update_fields=['status', 'status_before_block', 'blocked_reason', 'blocked_at', 'blocked_source'])
+        change_status(
+            fresh, restored, Trigger.UNBLOCK, actor=by,
+            update_fields=['status_before_block', 'blocked_reason', 'blocked_at', 'blocked_source'],
+        )
         log_action(
             by, AuditAction.LISTING_UNBLOCK, fresh, request=request,
             before=before, after={'status': fresh.status},
@@ -578,7 +582,7 @@ def unblock_listings_of_user(user, by, request=None) -> int:
     for listing in LocalListing.objects.filter(
         owner=user, status=LocalListing.Status.BLOCKED, blocked_source=BlockedSource.USER_BAN,
     ).order_by('vin', 'pk'):
-        _unblock(listing, by, request=request)
+        _unblock(listing, by, request=request, ban_ended=True)
         count += 1
     return count
 
@@ -595,6 +599,9 @@ def _notify_owner(listing: LocalListing, *, approved: bool, reason: str = '') ->
             f'Переглянути: {_listing_url(listing)}'
         )
         tg_text = f'✅ Оголошення «{title}» опубліковано в Каталозі Україна!'
+        # On the site the notice opens the ad itself: no address in the text and no name of the site in the title.
+        site_title = f'Оголошення «{title}» опубліковано'
+        site_text = 'Ваше оголошення пройшло модерацію і опубліковано в Каталозі Україна.'
     else:
         subject = f'AUTOforYOU: оголошення «{title}» відхилено'
         body = (
@@ -603,6 +610,8 @@ def _notify_owner(listing: LocalListing, *, approved: bool, reason: str = '') ->
             f'Ви можете відредагувати та надіслати повторно.'
         )
         tg_text = f'❌ Оголошення «{title}» відхилено.\nПричина: {reason}'
+        site_title = f'Оголошення «{title}» відхилено'
+        site_text = f'Причина: {reason}\nВідредагуйте оголошення й надішліть його знову.'
 
     send_email(user.email, subject, body)  # не бросает: модерация не зависит от почты
 
@@ -611,7 +620,7 @@ def _notify_owner(listing: LocalListing, *, approved: bool, reason: str = '') ->
         from notifications.models import Notification as NotifModel
         from notifications.services import create_notification
         ntype = NotifModel.Type.LISTING_APPROVED if approved else NotifModel.Type.LISTING_REJECTED
-        create_notification(user.pk, ntype, subject, body[:500], f'/local/{listing.pk}')
+        create_notification(user.pk, ntype, site_title, site_text[:500], f'/local/{listing.pk}')
     except Exception:
         logger.exception('in-app owner notification failed: listing=%s', listing.pk)
 

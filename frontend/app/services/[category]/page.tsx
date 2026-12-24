@@ -17,6 +17,7 @@ import { isModuleEnabled } from '@/lib/site-settings';
 import { fetchPaginated, pageHref, serverGet, type SearchParams } from '@/lib/server-api';
 import type { CatalogCity, ProCardData, ServiceCategory } from '@/lib/services';
 import type { PaginatedResponse } from '@/lib/types';
+import NumberInput from '@/components/forms/NumberInput';
 
 export const dynamic = 'force-dynamic';
 
@@ -82,7 +83,7 @@ export default async function ServiceCategoryPage({ params, searchParams }: Prop
         </label>
         <label className="block">
           <span className={FIELD_LABEL_CLASS}>Ціна до, грн</span>
-          <input name="max_price" type="number" min={0} defaultValue={value('max_price')} className={FIELD_CLASS} />
+          <NumberInput plain name="max_price" integer min={0} defaultValue={value('max_price')} className={FIELD_CLASS} />
         </label>
         <label className="block">
           <span className={FIELD_LABEL_CLASS}>Сортування</span>

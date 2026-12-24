@@ -13,6 +13,7 @@ from rest_framework.views import APIView
 
 from core.uploads import ImageUploadError, make_thumbnail, sanitize_image
 from integrations.captcha import require_captcha
+from local_listings.submission import prepare_photo
 from local_listings.throttles import ContactDailyThrottle
 from reports.models import Report
 from users.permissions import IsEmailVerified
@@ -22,6 +23,7 @@ from .contact_log import record_contact_view
 from .filters import filter_pros
 from .models import (
     MAX_PHOTOS,
+    MAX_WORK_CARDS,
     ProPhoto,
     ProProfile,
     ProReview,
@@ -30,6 +32,7 @@ from .models import (
     SavedMaster,
     ServiceCategory,
     ServiceRequest,
+    WorkCard,
 )
 from .serializers import (
     CategorySerializer,
@@ -48,6 +51,8 @@ from .serializers import (
     SavedMasterSerializer,
     SaveStateSerializer,
     SaveStatusSerializer,
+    WorkCardPatchSerializer,
+    WorkCardSerializer,
 )
 
 _CARD_RELATED = ('services__category', 'photos')
@@ -59,7 +64,7 @@ def _public_cards():
     """Published masters with everything a catalogue card shows."""
     return (
         ProProfile.objects.public().with_saves_count()
-        .select_related('city', 'region').prefetch_related(*_CARD_RELATED)
+        .select_related('city', 'region', 'user__messaging_preference').prefetch_related(*_CARD_RELATED)
     )
 
 
@@ -138,7 +143,7 @@ class ProDetailView(generics.RetrieveAPIView):
     serializer_class = PublicProDetailSerializer
 
     def get_queryset(self):
-        return _public_cards()
+        return _public_cards().prefetch_related('works')
 
 
 class _ContactSerializer(serializers.Serializer):
@@ -319,11 +324,88 @@ class MyPhotoDetailView(APIView):
 
     @extend_schema(responses={204: None})
     def delete(self, request, pk):
-        photo = self._photo(request, pk)
-        files = [photo.image, photo.thumbnail]
-        photo.delete()
-        for file in files:
-            file.delete(save=False)
+        self._photo(request, pk).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def _prepared_picture(upload, field: str):
+    if upload is None:
+        raise serializers.ValidationError({'detail': f'Файл не передано (поле {field}).'})
+    try:
+        return prepare_photo(upload)
+    except ImageUploadError as error:
+        raise serializers.ValidationError({'detail': str(error)})
+
+
+class MyWorkListView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+    throttle_classes = [UserRateThrottle, ScopedRateThrottle]
+    throttle_scope = 'uploads'
+
+    @extend_schema(
+        request={'multipart/form-data': {'type': 'object', 'properties': {
+            'before': {'type': 'string', 'format': 'binary'}, 'after': {'type': 'string', 'format': 'binary'},
+            'text': {'type': 'string'}, 'price_uah': {'type': 'string'}}}},
+        responses={201: WorkCardSerializer},
+    )
+    def post(self, request):
+        _own_profile(request.user)
+        fields = {'text': request.data.get('text', '')}
+        if request.data.get('price_uah'):
+            fields['price_uah'] = request.data['price_uah']
+        card = WorkCardSerializer(data=fields)
+        card.is_valid(raise_exception=True)
+        before, before_thumbnail = _prepared_picture(request.FILES.get('before'), 'before')
+        after, after_thumbnail = _prepared_picture(request.FILES.get('after'), 'after')
+        with transaction.atomic():
+            profile = _locked_own_profile(request.user)
+            positions = list(profile.works.values_list('position', flat=True))
+            if len(positions) >= MAX_WORK_CARDS:
+                raise serializers.ValidationError({'detail': f'Не більше {MAX_WORK_CARDS} робіт.'})
+            work = card.save(
+                profile=profile, before=before, before_thumbnail=before_thumbnail, after=after,
+                after_thumbnail=after_thumbnail, position=max(positions, default=-1) + 1,
+            )
+            workflow.after_owner_edit(profile, {'works'})
+        return Response(WorkCardSerializer(work, context={'request': request}).data, status=status.HTTP_201_CREATED)
+
+
+def _move(profile, card, position: int):
+    cards = [other for other in profile.works.all() if other.pk != card.pk]
+    cards.insert(position, card)
+    for index, other in enumerate(cards):
+        other.position = index
+    profile.works.bulk_update(cards, ['position'])
+
+
+class MyWorkDetailView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(request=WorkCardPatchSerializer, responses=WorkCardSerializer)
+    def patch(self, request, pk):
+        with transaction.atomic():
+            profile = _locked_own_profile(request.user)
+            card = get_object_or_404(profile.works, pk=pk)
+            serializer = WorkCardPatchSerializer(card, data=request.data, partial=True, context={'request': request})
+            serializer.is_valid(raise_exception=True)
+            data = dict(serializer.validated_data)
+            position = data.pop('position', None)
+            changed = any(getattr(card, name) != value for name, value in data.items())
+            for name, value in data.items():
+                setattr(card, name, value)
+            card.save(update_fields=list(data))
+            if position is not None:
+                _move(profile, card, position)
+            # A new order shows nothing a moderator has not seen; new words and a new price do.
+            if changed:
+                workflow.after_owner_edit(profile, {'works'})
+        return Response(WorkCardSerializer(card, context={'request': request}).data)
+
+    @extend_schema(responses={204: None})
+    def delete(self, request, pk):
+        _own_profile(request.user)
+        get_object_or_404(WorkCard, pk=pk, profile__user=request.user).delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

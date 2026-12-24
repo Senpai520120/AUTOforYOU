@@ -15,12 +15,14 @@ from landings.services import lead_calculation_snapshot
 from metrics import services as metrics_services
 from metrics.models import MetricKey
 from notifications.models import MarketingSettings
+from notifications.services import notify
 from site_settings.models import SiteSettings
 from users.consents import record_consents
 from users.models import ConsentDocument, ConsentMethod
 
 from .models import (
     Lead,
+    LeadCommission,
     LeadCounter,
     LeadJournalSettings,
     LeadPartnerStatusChange,
@@ -90,6 +92,19 @@ def confirm_to_client(lead_id: int) -> None:
     """Letter with the request code to the client's own address (10.14)."""
     from .client_mail import send_lead_confirmation
     send_lead_confirmation(lead_id)
+
+
+def client_status(status: str) -> str:
+    """The status as the client sees it: the service spam mark reads as a refusal."""
+    return LeadStatus.REJECTED.value if status == LeadStatus.SPAM else status
+
+
+def notify_client_status(user_id: int, public_id: str, status: str) -> None:
+    """In-app and Telegram notice to the account of the request. No personal data in it."""
+    try:
+        notify(user_id, 'lead_status', {'number': public_id, 'status': LeadStatus(status).label}, '/me/leads')
+    except Exception:
+        logger.exception('lead.client_notify_failed public_id=%s', public_id)
 
 
 def record_metric(event: str) -> None:
@@ -302,6 +317,10 @@ def change_status(lead: Lead, new_status: str, *, by, note: str = '', force: boo
             changed_by=by if getattr(by, 'is_authenticated', False) else None,
             note=(f'force: {note}' if force else note)[:500],
         )
+        # A lead marked as spam is never written about; unmarking it to a refusal changes nothing for the client.
+        if locked.user_id and new_status != LeadStatus.SPAM and client_status(old) != new_status:
+            user_id, public_id = locked.user_id, locked.public_id
+            transaction.on_commit(lambda: notify_client_status(user_id, public_id, new_status))
     lead.status = locked.status
     lead.first_response_at = locked.first_response_at
     lead.updated_at = locked.updated_at
@@ -505,6 +524,9 @@ def anonymize_user_leads(user) -> int:
     """
     from users.display import DELETED_NAME
 
+    # The money record stays; the free text next to it may mention the client.
+    # updated_at moves so that a form opened earlier cannot write the text back.
+    LeadCommission.objects.filter(lead__user=user).update(note='', document_ref='', updated_at=timezone.now())
     return Lead.objects.filter(user=user).update(
         name=DELETED_NAME, phone='', email='', contact_handle='', comment='', user=None,
     )

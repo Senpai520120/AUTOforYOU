@@ -1,9 +1,9 @@
 import { apiDelete, apiGet, apiPatch, apiPost, apiUpload } from './client';
 import type { PaginatedResponse } from '@/lib/types';
 import type {
-  ClientOffer, ClientOutcome, ClientServiceRequest, FeedItem, FeedSettings, IncomingServiceRequest, MyOffer,
+  BookingSlot, MasterSlot, MyBooking, ClientOffer, ClientOutcome, ClientServiceRequest, FeedItem, FeedSettings, IncomingServiceRequest, MyOffer,
   MyOpenRequest, MyProfile, MyProfilePatch, NewOffer, NewOpenRequest, NewReview, NewServiceRequest, ProPhoto,
-  ProReview, SavedMaster, SaveState, SaveStatus, ServiceCategory, ServiceRequestStatus,
+  NewWorkCard, ProReview, RequestPhoto, SavedMaster, SaveState, SaveStatus, ServiceCategory, ServiceRequestStatus, WorkCard,
 } from '@/lib/services';
 
 const BASE = '/api/v1/services';
@@ -33,6 +33,25 @@ export const servicesApi = {
   },
   deletePhoto: (id: number) => apiDelete(`${BASE}/me/profile/photos/${id}/`),
 
+  addWork: (work: NewWorkCard) => {
+    const form = new FormData();
+    Object.entries(work).forEach(([name, value]) => form.append(name, value));
+    return apiUpload<WorkCard>(`${BASE}/me/profile/works/`, form);
+  },
+  moveWork: (id: number, position: number) => apiPatch<WorkCard>(`${BASE}/me/profile/works/${id}/`, { position }),
+  deleteWork: (id: number) => apiDelete(`${BASE}/me/profile/works/${id}/`),
+
+  bookingSlots: () => apiGet<MasterSlot[]>(`${BASE}/booking/slots/`),
+  addSlot: (starts_at: string, duration_minutes: number) =>
+    apiPost<MasterSlot>(`${BASE}/booking/slots/`, { starts_at, duration_minutes }),
+  deleteSlot: (id: number) => apiDelete(`${BASE}/booking/slots/${id}/`),
+  freeSlots: (pro: number) => apiGet<BookingSlot[]>(`${BASE}/booking/masters/${pro}/slots/`),
+  bookSlot: (slot: number) => apiPost<MyBooking>(`${BASE}/booking/slots/${slot}/book/`),
+  myBookings: (page = 1) => apiGet<PaginatedResponse<MyBooking>>(`${BASE}/booking/mine/?page=${page}`),
+  confirmBooking: (id: number) => apiPost<void>(`${BASE}/booking/${id}/confirm/`),
+  declineBooking: (id: number) => apiPost<void>(`${BASE}/booking/${id}/decline/`),
+  cancelBooking: (id: number) => apiPost<MyBooking>(`${BASE}/booking/${id}/cancel/`),
+
   createRequest: (data: NewServiceRequest) => apiPost<{ id: number }>(`${BASE}/requests/`, data),
   myRequests: (page = 1) => apiGet<PaginatedResponse<ClientServiceRequest>>(`${BASE}/requests/?page=${page}`),
   cancelRequest: (id: number) => apiPost<ClientServiceRequest>(`${BASE}/requests/${id}/cancel/`),
@@ -49,6 +68,12 @@ export const servicesApi = {
   extendOpenRequest: (id: number, days: number) =>
     apiPost<MyOpenRequest>(`${BASE}/open-requests/${id}/extend/`, { days }),
   closeOpenRequest: (id: number) => apiPost<MyOpenRequest>(`${BASE}/open-requests/${id}/close/`),
+  addRequestPhoto: (request: number, file: File) => {
+    const form = new FormData();
+    form.append('image', file);
+    return apiUpload<RequestPhoto>(`${BASE}/open-requests/${request}/photos/`, form);
+  },
+  deleteRequestPhoto: (id: number) => apiDelete(`${BASE}/open-requests/photos/${id}/`),
   openRequestOffers: (id: number) => apiGet<ClientOffer[]>(`${BASE}/open-requests/${id}/offers/`),
   chooseOffer: (id: number, offer: number, contact_phone: string) =>
     apiPost<{ service_request: number }>(`${BASE}/open-requests/${id}/offers/${offer}/choose/`,
@@ -59,6 +84,8 @@ export const servicesApi = {
   feedSettings: () => apiGet<FeedSettings>(`${BASE}/feed/settings/`),
   setFeedNotify: (notify_open_requests: boolean) =>
     apiPatch<FeedSettings>(`${BASE}/feed/settings/`, { notify_open_requests }),
+  reportOpenRequest: (request: number, reason: string) =>
+    apiPost<void>(`${BASE}/feed/${request}/report/`, { reason }),
   createOffer: (request: number, data: NewOffer) => apiPost<MyOffer>(`${BASE}/feed/${request}/offers/`, data),
   myOffers: (page = 1) => apiGet<PaginatedResponse<MyOffer>>(`${BASE}/offers/?page=${page}`),
   withdrawOffer: (id: number) => apiPost<MyOffer>(`${BASE}/offers/${id}/withdraw/`),

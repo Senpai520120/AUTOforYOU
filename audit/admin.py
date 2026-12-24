@@ -1,6 +1,11 @@
 from django.contrib import admin
 
+from leads.commission import can_manage_commission
+
 from .models import AuditLog
+
+# Owner's money (10.11): the entries carry the sums, so they follow the right to the records themselves.
+MONEY_TARGETS = ('leads.leadcommission', 'leads.commissionterms')
 
 
 def can_read_audit(request) -> bool:
@@ -16,6 +21,12 @@ class AuditLogAdmin(admin.ModelAdmin):
     search_fields = ('target_repr',)
     date_hierarchy = 'created_at'
     list_select_related = ('actor',)
+
+    def get_queryset(self, request):
+        queryset = super().get_queryset(request)
+        if can_manage_commission(request.user):
+            return queryset
+        return queryset.exclude(target_type__in=MONEY_TARGETS)
 
     def get_readonly_fields(self, request, obj=None):
         return [f.name for f in self.model._meta.fields]

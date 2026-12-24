@@ -39,6 +39,33 @@ def _first_touch(raw) -> dict:
     }
 
 
+def require_registration_consents(attrs):
+    """The two ticks every new account needs, whichever way it is created."""
+    if not attrs.pop('agreed_to_terms'):
+        raise serializers.ValidationError(
+            {'agreed_to_terms': 'Необхідно погодитися з умовами використання.'}
+        )
+    if not attrs.pop('confirmed_age_18'):
+        raise serializers.ValidationError(
+            {'confirmed_age_18': 'Підтвердіть, що вам виповнилося 18 років.'}
+        )
+
+
+def create_account(*, attribution=None, **fields):
+    """A new user with the consents given at sign-up. `password=None` leaves the password unusable."""
+    source = _first_touch(attribution)
+    with transaction.atomic():
+        user = CustomUser.objects.create_user(**fields, **source)
+        user.agreed_to_terms_at = timezone.now()
+        user.save(update_fields=['agreed_to_terms_at'])
+        record_consents(
+            user, [ConsentDocument.TERMS, ConsentDocument.PRIVACY, ConsentDocument.AGE_18],
+            ConsentMethod.REGISTER,
+        )
+        record_metric(MetricKey.REGISTRATION)  # on_commit внутри: откат регистрации не считается
+    return user
+
+
 def _choice_list(choices, **kwargs):
     return serializers.ListField(
         child=serializers.ChoiceField(choices=choices), required=False, max_length=len(choices), **kwargs,
@@ -105,29 +132,12 @@ class RegisterSerializer(serializers.ModelSerializer):
             validate_password(attrs['password'], candidate)
         except DjangoValidationError as exc:
             raise serializers.ValidationError({'password': list(exc.messages)}) from exc
-        if not attrs.pop('agreed_to_terms'):
-            raise serializers.ValidationError(
-                {'agreed_to_terms': 'Необхідно погодитися з умовами використання.'}
-            )
-        if not attrs.pop('confirmed_age_18'):
-            raise serializers.ValidationError(
-                {'confirmed_age_18': 'Підтвердіть, що вам виповнилося 18 років.'}
-            )
+        require_registration_consents(attrs)
         _clean_account_profile(attrs)
         return attrs
 
     def create(self, validated_data):
-        source = _first_touch(validated_data.pop('attribution', None))
-        with transaction.atomic():
-            user = CustomUser.objects.create_user(**validated_data, **source)
-            user.agreed_to_terms_at = timezone.now()
-            user.save(update_fields=['agreed_to_terms_at'])
-            record_consents(
-                user, [ConsentDocument.TERMS, ConsentDocument.PRIVACY, ConsentDocument.AGE_18],
-                ConsentMethod.REGISTER,
-            )
-            record_metric(MetricKey.REGISTRATION)  # on_commit внутри: откат регистрации не считается
-        return user
+        return create_account(**validated_data)
 
 
 class UserProfileSerializer(serializers.ModelSerializer):
@@ -281,6 +291,7 @@ class PasswordChangeSerializer(serializers.Serializer):
     old_password = serializers.CharField(write_only=True, max_length=128)
     new_password = serializers.CharField(write_only=True, max_length=128)
     new_password2 = serializers.CharField(write_only=True, max_length=128)
+    disconnect_sign_in_methods = serializers.BooleanField(required=False, default=False)
 
     def validate(self, attrs):
         user = self.context['request'].user

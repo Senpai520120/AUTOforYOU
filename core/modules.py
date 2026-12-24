@@ -15,9 +15,14 @@ MODULE_FLAGS = {
     'buy_vs_import': 'BUY_VS_IMPORT_ENABLED',  # 4.12: import estimate on a private ad
     'services': 'SERVICES_ENABLED',  # 9.63: directory of masters
     'service_feed': 'SERVICE_FEED_ENABLED',  # 9.70: feed of clients' requests
+    'service_feed_photos': 'SERVICE_FEED_PHOTOS_ENABLED',  # 9.74: photos in a request of the feed
+    'service_works': 'SERVICE_WORKS_ENABLED',  # 9.74: before/after cards of a master
+    'service_booking': 'SERVICE_BOOKING_ENABLED',  # 9.74: booking a master's free time
+    'direct_messages': 'DIRECT_MESSAGES_ENABLED',  # 9.71: dialogs without an ad
 }
 # A module that is a part of another one is off while that one is off.
-MODULE_REQUIRES = {'service_feed': 'services'}
+MODULE_REQUIRES = {'service_feed': 'services', 'service_feed_photos': 'service_feed', 'service_works': 'services',
+                   'service_booking': 'services'}
 
 
 def module_enabled(name: str) -> bool:

@@ -16,6 +16,7 @@ CLIENT_LINK = '/me/service-requests'
 MASTER_LINK = '/me/master-requests'
 PROFILE_LINK = '/me/master'
 FEED_LINK = '/me/master-requests/feed'
+CALENDAR_LINK = '/me/master-requests/calendar'
 # A master hears about new requests of one client at most this many times a day.
 NOTICES_PER_AUTHOR = 2
 ADMIN_PROFILES_LINK = '/admin/services/proprofile/?status__exact=moderation'
@@ -70,6 +71,32 @@ def profile_submitted():
 def review_reported(report):
     # 9.26: whoever has a side in the complaint is not told of it.
     _to_moderators('Скарга на відгук про майстра.', ADMIN_REPORTS_LINK, excluded=report.party_ids())
+
+
+# 9.74: booking calendar. The notices carry the time only.
+
+def _slot_context(booking):
+    return {'time': timezone.localtime(booking.slot.starts_at).strftime('%d.%m о %H:%M')}
+
+
+def booking_proposed(booking):
+    notify(booking.slot.master.user_id, 'booking_proposed', _slot_context(booking), CALENDAR_LINK)
+
+
+def booking_confirmed(booking):
+    notify(booking.client_id, 'booking_confirmed', _slot_context(booking), CLIENT_LINK)
+
+
+def booking_declined(booking):
+    notify(booking.client_id, 'booking_declined', _slot_context(booking), CLIENT_LINK)
+
+
+def booking_cancelled(booking):
+    notify(booking.slot.master.user_id, 'booking_cancelled', _slot_context(booking), CALENDAR_LINK)
+
+
+def request_reported(report):
+    _to_moderators('Скарга на заявку в стрічці.', ADMIN_REPORTS_LINK, excluded=report.party_ids())
 
 
 # 9.70: feed of requests. No notice carries the text of a request, a name or a phone.

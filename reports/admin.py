@@ -1,5 +1,6 @@
 import base64
 import logging
+from collections import Counter
 from functools import wraps
 
 from django.conf import settings
@@ -18,11 +19,19 @@ from audit.services import log_action
 from local_listings.models import BlockedSource, LocalListing
 from local_listings.moderation_notify import notify_listing_hidden
 from local_listings.services import BLOCKABLE_STATUSES, block_listing
-from users.admin import ask_reason
-from users.services import BLOCK_REASON_REQUIRED, block_user
+from services import feed
+from services.models import OpenRequest
+from users.admin import BLOCK_PROMPT, BlockForm, already_blocked_text, ask_form, ask_reason
+from users.services import BLOCK_REASON_REQUIRED, block_or_prolong
 
 from .models import Report, against_q, involving_q
-from .services import close_listing_reports, close_report, close_user_reports, warn_user
+from .services import (
+    close_listing_reports,
+    close_open_request_reports,
+    close_report,
+    close_user_reports,
+    warn_user,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -111,30 +120,41 @@ def ban_reported_user(modeladmin, request, queryset):
         # block_user does not check rights itself, so the action does (4.5b)
         modeladmin.message_user(request, 'Немає права блокувати користувачів.', messages.ERROR)
         return None
-    reason, response = ask_reason(
-        modeladmin, request, queryset, title='Блокування користувача за скаргою',
-        prompt='Вкажіть причину блокування', required_error=BLOCK_REASON_REQUIRED,
+    data, response = ask_form(
+        modeladmin, request, queryset, BlockForm, title='Блокування користувача за скаргою',
+        prompt=BLOCK_PROMPT, required_error=BLOCK_REASON_REQUIRED,
     )
     if response is not None:
         return response
-    count = skipped = 0
-    for report in queryset.select_related('reported_user', 'listing__owner'):
+    results = Counter()
+    decided = set()  # several complaints about one person are one decision about them
+    for report in queryset.select_related('reported_user', 'listing__owner', 'open_request__author'):
         target = report.reported_user or (report.listing.owner if report.listing else None)
+        if target is None and report.open_request is not None:
+            target = report.open_request.author
         if not target:
             continue
         with transaction.atomic():
-            try:
-                block_user(target, request.user, reason, request=request)
-            except ValidationError:
-                skipped += 1  # співробітника або себе не блокуємо; скарга лишається відкритою
-                continue
+            outcome = None
+            if target.pk not in decided:
+                try:
+                    outcome = block_or_prolong(
+                        target, request.user, data['reason'], request=request, expires_at=data['expires_at'])
+                except ValidationError:
+                    results['skipped'] += 1  # співробітника або себе не блокуємо; скарга лишається відкритою
+                    continue
             close_user_reports(target, request.user, Report.Decision.BLOCKED, request=request)
             # A complaint about the ad: a no-op when blocking the ads has answered it already.
             close_report(
                 report, request.user, Report.Status.REVIEWED, request=request, decision=Report.Decision.BLOCKED)
-        count += 1
+        decided.add(target.pk)
+        if outcome:
+            results[outcome] += 1
     modeladmin.message_user(
-        request, f'Заблоковано користувачів, скарги закриті: {count}. Пропущено: {skipped}.', messages.WARNING,
+        request,
+        f'Заблоковано користувачів, скарги закриті: {results["blocked"]}. Пропущено: {results["skipped"]}.'
+        + already_blocked_text(results),
+        messages.WARNING,
     )
 
 
@@ -188,6 +208,28 @@ def hide_pro_review(modeladmin, request, queryset):
     modeladmin.message_user(request, f'Відгуки приховано, скарги закриті: {count}.', messages.SUCCESS)
 
 
+@admin.action(permissions=['change'], description='Приховати заявку зі стрічки + закрити скаргу (з причиною)')
+@not_about_oneself
+def hide_reported_open_request(modeladmin, request, queryset):
+    if not request.user.has_perm('services.moderate_proprofile'):
+        modeladmin.message_user(request, 'Немає права приховувати заявки.', messages.ERROR)
+        return None
+    reason, response = ask_reason(
+        modeladmin, request, queryset, title='Приховування заявки за скаргою', prompt='Вкажіть причину',
+        required_error='Вкажіть причину.',
+    )
+    if response is not None:
+        return response
+    count = 0
+    requests = OpenRequest.objects.filter(pk__in=queryset.values('open_request_id'))
+    for open_request in requests:
+        with transaction.atomic():
+            feed.hide(open_request.pk, request.user, reason, http_request=request)
+            count += close_open_request_reports(open_request, request.user, request=request)
+    modeladmin.message_user(request, f'Заявки приховано, закрито скарг: {count}.', messages.SUCCESS)
+    return None
+
+
 @admin.action(permissions=['change'], description='Відхилити скарги')
 @not_about_oneself
 def dismiss_report(modeladmin, request, queryset):
@@ -230,20 +272,23 @@ class AwaitingDecisionFilter(admin.SimpleListFilter):
 
 @admin.register(Report)
 class ReportAdmin(admin.ModelAdmin):
-    list_display = ['id', 'reporter', 'listing', 'reported_user', 'pro_review', 'reason', 'status', 'decision',
-                    'autohide_state', 'user_attention', 'dialogue_link', 'created_at']
+    list_display = ['id', 'reporter', 'listing', 'reported_user', 'pro_review', 'open_request', 'reason', 'status',
+                    'decision', 'autohide_state', 'user_attention', 'dialogue_link', 'created_at']
     list_filter = [AwaitingDecisionFilter, 'status', 'reason']
     search_fields = ['reporter__email', 'listing__make', 'reported_user__email']
-    raw_id_fields = ['reporter', 'listing', 'reported_user', 'pro_review', 'conversation']
+    raw_id_fields = ['reporter', 'listing', 'reported_user', 'pro_review', 'open_request', 'conversation']
     readonly_fields = ['created_at']
     ordering = ['-created_at']
-    actions = [hide_listing, warn_reported_user, ban_reported_user, hide_pro_review, dismiss_report]
+    actions = [
+        hide_listing, warn_reported_user, ban_reported_user, hide_pro_review, hide_reported_open_request,
+        dismiss_report,
+    ]
 
     fieldsets = (
         ('Скарга', {
             'fields': (
-                'reporter', 'listing', 'reported_user', 'pro_review', 'conversation', 'reason', 'comment', 'status',
-                'decision',
+                'reporter', 'listing', 'reported_user', 'pro_review', 'open_request', 'conversation', 'reason',
+                'comment', 'status', 'decision',
             ),
         }),
         ('Дата', {'fields': ('created_at',), 'classes': ('collapse',)}),
@@ -260,8 +305,8 @@ class ReportAdmin(admin.ModelAdmin):
         if request.user.is_superuser:
             return self.readonly_fields
         return [
-            'reporter', 'listing', 'reported_user', 'pro_review', 'conversation', 'reason', 'comment', 'status',
-            'decision', 'created_at',
+            'reporter', 'listing', 'reported_user', 'pro_review', 'open_request', 'conversation', 'reason',
+            'comment', 'status', 'decision', 'created_at',
         ]
 
     def get_queryset(self, request):
@@ -270,7 +315,8 @@ class ReportAdmin(admin.ModelAdmin):
             .order_by().values('reported_user').annotate(n=Count('reporter', distinct=True)).values('n')
         )
         reports = (
-            super().get_queryset(request).select_related('reporter', 'listing', 'reported_user', 'pro_review')
+            super().get_queryset(request)
+            .select_related('reporter', 'listing', 'reported_user', 'pro_review', 'open_request')
             .annotate(open_complainants=Subquery(people, output_field=IntegerField()))
         )
         # A moderator with a side in a complaint does not see it anywhere: list, form, actions and dialog.

@@ -397,11 +397,14 @@ const crumbs = (b: Ld) => (b.itemListElement as { position: number; name: string
 test.describe('SEO: JSON-LD (9.54)', () => {
   test.use({ storageState: GUEST });
 
-  test('головна: Organization і WebSite, контакти збігаються з налаштуваннями сайту, порожніх значень немає', async ({ page, request }) => {
+  test('головна: Organization, WebSite і FAQ, контакти збігаються з налаштуваннями сайту, порожніх значень немає', async ({ page, request }) => {
     const s = await (await request.get('/api/v1/site-settings/')).json();
     await page.goto('/');
     const blocks = await ldBlocks(page);
-    expect(blocks.map((b) => b['@type']).sort()).toEqual(['Organization', 'WebSite']);
+    const { faq } = await (await request.get('/api/v1/content/how-it-works/')).json();
+    expect(blocks.map((b) => b['@type']).sort()).toEqual(
+      faq.length ? ['FAQPage', 'Organization', 'WebSite'] : ['Organization', 'WebSite'],
+    );
     for (const b of blocks) {
       expect(b['@context']).toBe('https://schema.org');
       expect(noEmpty(b)).toBe(true);

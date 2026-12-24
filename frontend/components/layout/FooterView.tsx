@@ -50,7 +50,7 @@ export default function FooterView({ tagline, columns, telegram, viberUrl, requi
                 <p className={TITLE}>{c.title}</p>
                 <ul>
                   {c.links.map(l => (
-                    <li key={l.href}><Link href={l.href} data-testid={l.testId} className={LINK}>{l.label}</Link></li>
+                    <li key={l.href}><Link href={l.href} prefetch={false} data-testid={l.testId} className={LINK}>{l.label}</Link></li>
                   ))}
                 </ul>
               </nav>
@@ -91,7 +91,7 @@ export default function FooterView({ tagline, columns, telegram, viberUrl, requi
           )}
           <p className="mt-2">{partnerText}</p>
           <nav aria-label="Юридичні документи" className="mt-2 flex flex-wrap items-center gap-x-5">
-            {LEGAL_LINKS.map(l => <Link key={l.href} href={l.href} className={LINK}>{l.label}</Link>)}
+            {LEGAL_LINKS.map(l => <Link key={l.href} href={l.href} prefetch={false} className={LINK}>{l.label}</Link>)}
             <CookieSettingsLink />
           </nav>
         </div>

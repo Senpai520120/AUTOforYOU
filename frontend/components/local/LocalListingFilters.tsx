@@ -15,6 +15,7 @@ import { ICON_STROKE } from '@/lib/utils';
 import { FIELD_CLASS, FIELD_LABEL_CLASS } from './field-classes';
 import { volumeBound, volumeOfCc } from '@/lib/engine-volume';
 import { DOOR_COUNTS, DOORS_LABEL, IMPORT_ORIGIN_FROM, BODY_LABELS, COLOR_LABELS, DRIVE_LABELS, FUEL_LABELS, TRANSMISSION_LABELS, optionsOf } from '@/lib/labels';
+import NumberInput from '@/components/forms/NumberInput';
 
 const CURRENCIES = ['UAH', 'USD', 'EUR'] as const;
 
@@ -276,11 +277,11 @@ export default function LocalListingFilters({ ratesDate = null }: { ratesDate?: 
         </div>
         <div>
           <label htmlFor={fid('f7')} className={labelCls}>Ціна від</label>
-          <Input id={fid('f7')} type="number" placeholder="5000" value={priceMin} onChange={e => setPriceMin(e.target.value)} />
+          <NumberInput id={fid('f7')} min={0} placeholder="5000" value={priceMin} onValueChange={setPriceMin} />
         </div>
         <div>
           <label htmlFor={fid('f8')} className={labelCls}>Ціна до</label>
-          <Input id={fid('f8')} type="number" placeholder="30000" value={priceMax} onChange={e => setPriceMax(e.target.value)} />
+          <NumberInput id={fid('f8')} min={0} placeholder="30000" value={priceMax} onValueChange={setPriceMax} />
         </div>
         <div>
           <label htmlFor={fid('f7c')} className={labelCls}>Валюта ціни</label>
@@ -373,7 +374,7 @@ export default function LocalListingFilters({ ratesDate = null }: { ratesDate?: 
         </div>
         <div>
           <label htmlFor={fid('f13')} className={labelCls}>Пробіг до, км</label>
-          <Input id={fid('f13')} type="number" placeholder="200000" value={mileageMax} onChange={e => setMileageMax(e.target.value)} />
+          <NumberInput id={fid('f13')} integer min={0} placeholder="200000" value={mileageMax} onValueChange={setMileageMax} />
         </div>
         <div>
           <label htmlFor={fid('engine-min')} className={labelCls}>Двигун від, л</label>

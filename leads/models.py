@@ -5,6 +5,9 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator, validate_email
 from django.db import models
+from django.utils import timezone
+
+from pricing.models import DateRangeModel
 
 
 class LeadStatus(models.TextChoices):
@@ -425,8 +428,67 @@ class LeadExportLog(models.Model):
         raise ValidationError('Записи журналу не видаляються.')
 
 
+class CommissionMode(models.TextChoices):
+    PERCENT = 'percent', 'Відсоток від суми угоди'
+    FIXED = 'fixed', 'Фіксована сума'
+
+
+class CommissionTerms(DateRangeModel):
+    """Agreed partner commission (10.11). A tariff like the others: entered in the admin, no rate in the code.
+
+    There is one partner, so periods of any two records must not overlap.
+    """
+    mode = models.CharField('Режим', max_length=10, choices=CommissionMode.choices)
+    percent = models.DecimalField(
+        'Відсоток від суми угоди', max_digits=5, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(Decimal('0.01')), MaxValueValidator(Decimal('100'))])
+    amount = models.DecimalField(
+        'Фіксована сума', max_digits=12, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(Decimal('0.01'))])
+    currency = models.CharField(
+        'Валюта фіксованої суми', max_length=3, choices=DealCurrency.choices, blank=True,
+        help_text='Лише для фіксованої суми. Відсоток завжди рахується у валюті угоди.')
+    payment_days = models.PositiveSmallIntegerField(
+        'Строк оплати, днів від угоди', null=True, blank=True,
+        help_text='Заповнює «Сплатити до» в новому записі. Порожньо - прострочення не позначається.')
+
+    overlap_key_fields = ()
+
+    class Meta(DateRangeModel.Meta):
+        verbose_name = 'Умови комісії'
+        verbose_name_plural = 'Умови комісії'
+        ordering = ['-valid_from', '-pk']
+        constraints = [
+            *DateRangeModel.Meta.constraints,
+            models.CheckConstraint(
+                condition=(models.Q(mode='percent', percent__gt=0, percent__lte=100, amount__isnull=True, currency='')
+                           | models.Q(mode='fixed', amount__gt=0, percent__isnull=True,
+                                      currency__in=DealCurrency.values)),
+                name='commission_terms_mode_fields',
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.mode == CommissionMode.PERCENT and (self.percent is None or self.amount is not None or self.currency):
+            raise ValidationError('Режим «Відсоток»: заповніть лише відсоток, суму та валюту залиште порожніми.')
+        if self.mode == CommissionMode.FIXED and (self.amount is None or not self.currency or self.percent is not None):
+            raise ValidationError('Режим «Фіксована сума»: заповніть суму й валюту, відсоток залиште порожнім.')
+
+    def __str__(self):
+        value = f'{self.percent}%' if self.mode == CommissionMode.PERCENT else f'{self.amount} {self.currency}'
+        return f'{value} з {self.valid_from}'
+
+
+class CommissionState(models.TextChoices):
+    DUE = 'due', 'До сплати'
+    PARTLY = 'partly', 'Сплачено частково'
+    PAID = 'paid', 'Сплачено'
+    CANCELLED = 'cancelled', 'Скасовано'
+
+
 class LeadCommission(models.Model):
-    """Commission accounting for one deal (10.11). Amounts are entered by hand: no rate lives in the code."""
+    """Commission of one closed deal (10.11). The money record outlives the client's personal data."""
     lead = models.OneToOneField(
         Lead, on_delete=models.PROTECT, related_name='commission', verbose_name='Заявка')
     deal_date = models.DateField('Дата угоди')
@@ -439,20 +501,76 @@ class LeadCommission(models.Model):
         'Комісія сплачена', max_digits=12, decimal_places=2, default=Decimal('0'),
         validators=[MinValueValidator(Decimal('0'))])
     commission_currency = models.CharField('Валюта комісії', max_length=3, choices=DealCurrency.choices)
+    terms_snapshot = models.JSONField('Застосовані умови', default=dict, blank=True, editable=False)
+    due_date = models.DateField('Сплатити до', null=True, blank=True)
     paid_date = models.DateField('Дата оплати', null=True, blank=True)
-    document_url = models.URLField('Посилання на документ', max_length=500, blank=True)
+    cancelled_at = models.DateField('Скасовано (дата)', null=True, blank=True)
+    document_ref = models.CharField(
+        'Документ', max_length=500, blank=True,
+        help_text='Номер акта чи посилання. Без імені та контактів клієнта: поле потрапляє в акт звірки. '
+                  'Стирається при знеособленні клієнта.')
+    note = models.CharField(
+        'Примітка', max_length=500, blank=True,
+        help_text='Лише для власника. Без персональних даних клієнта.')
     updated_at = models.DateTimeField('Оновлено', auto_now=True)
 
     class Meta:
         verbose_name = 'Комісія за угодою'
         verbose_name_plural = 'Облік комісії'
         ordering = ['-deal_date', '-pk']
+        permissions = [('manage_commission', 'Може вести облік комісії')]
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(deal_amount__gt=0, commission_due__gte=0, commission_paid__gte=0),
                 name='commission_amounts_valid',
             ),
+            models.CheckConstraint(
+                condition=models.Q(commission_paid__lte=models.F('commission_due')),
+                name='commission_paid_within_due',
+            ),
+            models.CheckConstraint(
+                condition=models.Q(cancelled_at__isnull=True) | models.Q(commission_paid=0),
+                name='commission_cancelled_unpaid',
+            ),
+            models.CheckConstraint(
+                condition=models.Q(deal_currency__in=DealCurrency.values,
+                                   commission_currency__in=DealCurrency.values),
+                name='commission_currencies_valid',
+            ),
         ]
 
     def __str__(self):
         return f'{self.lead.public_id}: {self.commission_due} {self.commission_currency}'
+
+    def clean(self):
+        super().clean()
+        if self._state.adding and self.lead_id and self.lead.status == LeadStatus.SPAM:
+            raise ValidationError('Заявка позначена як спам: угоди за нею бути не може.')
+        due, paid = self.commission_due, self.commission_paid
+        if paid is None:
+            return
+        if due is not None and paid > due:
+            raise ValidationError({'commission_paid': 'Сплачено більше, ніж належить. Перевірте суми.'})
+        if paid > 0 and not self.paid_date:
+            raise ValidationError({'paid_date': 'Вкажіть дату оплати.'})
+        if paid == 0 and self.paid_date:
+            raise ValidationError({'paid_date': 'Оплати ще немає: приберіть дату.'})
+        if paid > 0 and self.cancelled_at:
+            raise ValidationError({'cancelled_at': 'Угоду з отриманими грошима не скасовують: спершу виправте оплату.'})
+
+    @property
+    def state(self) -> CommissionState:
+        if self.cancelled_at:
+            return CommissionState.CANCELLED
+        if self.commission_paid >= self.commission_due:
+            return CommissionState.PAID
+        return CommissionState.PARTLY if self.commission_paid else CommissionState.DUE
+
+    @property
+    def balance(self) -> Decimal:
+        """What the partner still owes, in `commission_currency`."""
+        return Decimal('0') if self.cancelled_at else self.commission_due - self.commission_paid
+
+    @property
+    def is_overdue(self) -> bool:
+        return bool(self.balance > 0 and self.due_date and self.due_date < timezone.localdate())

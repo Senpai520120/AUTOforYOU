@@ -3,11 +3,12 @@
 Advice only: the text is never changed, hidden or blocked, unlike local_listings.antispam.
 """
 import re
+import unicodedata
 from urllib.parse import urlsplit
 
 from django.conf import settings
 
-from local_listings.antispam import _EMAIL_RE, _INVISIBLE_RE, _MESSENGER_RE
+from local_listings.antispam import _EMAIL_RE, _INVISIBLE_RE, _MESSENGER_RE, detect_contacts
 
 PREPAYMENT, CARD_REQUEST, CARD = 'prepayment', 'card_request', 'card'
 MESSENGER, LINK = 'messenger', 'link'
@@ -28,6 +29,15 @@ _DOMAIN_RE = re.compile(
     r'(?![\w\-])(?:/[^\s<>"]*)?',
     re.IGNORECASE,
 )
+
+
+# Stricter than the patterns above: any name with a top-level domain, short links included. Cyrillic endings are
+# listed, so that «м.Київ» is not an address. The lookbehind starts a match only at the start of a word.
+_ANY_DOMAIN_RE = re.compile(
+    r'(?<![\w\-])[\w\-]+\.(?:[a-z]{2,}|xn--[a-z0-9\-]+|укр|рф|бел|рус|ком|онлайн|сайт)(?!\w)')
+_IP_RE = re.compile(r'(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])')
+_SCHEME_RE = re.compile(r'\w://')
+_ANY_NICK_RE = re.compile(r'(?<![\w.])@\w{3,}')
 
 
 def _passes_luhn(digits: str) -> bool:
@@ -72,6 +82,14 @@ def parse_phrases(raw: str) -> list[str]:
 def _mentions(plain: str, phrases: list[str]) -> bool:
     # A phrase matches from the start of a word, so one stem covers the endings.
     return any(re.search(rf'(?<!\w){re.escape(phrase)}', plain) for phrase in phrases)
+
+
+def has_contact_or_address(text: str) -> bool:
+    """9.71: any address or contact, for the first messages to a stranger. Ignores ANTISPAM_MODE."""
+    plain = _normalize(unicodedata.normalize('NFKC', text).replace('\u3002', '.'))
+    return bool(
+        detect_contacts(plain) or _ANY_DOMAIN_RE.search(plain) or _IP_RE.search(plain)
+        or _MESSENGER_LINK_RE.search(plain) or _SCHEME_RE.search(plain) or _ANY_NICK_RE.search(plain))
 
 
 def message_warnings(text: str, prepayment_phrases: list[str], card_request_phrases: list[str]) -> list[str]:

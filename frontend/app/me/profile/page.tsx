@@ -8,6 +8,7 @@ import type { User } from '@/lib/types';
 import {
   AccountTypeFields, AccountTypeNextSteps, accountProfileErrors, accountProfilePayload, DEFAULT_ACCOUNT_PROFILE,
 } from '@/components/forms/AccountTypeFields';
+import DirectAudienceSetting from '@/components/messaging/DirectAudienceSetting';
 
 const FIELD_KEYS = ['first_name', 'last_name', 'phone', 'account_types', 'import_regions'] as const;
 type FieldErrors = Partial<Record<(typeof FIELD_KEYS)[number], string>>;
@@ -122,6 +123,7 @@ function ProfileForm({ user, onSaved }: { user: User; onSaved: () => Promise<voi
         </form>
         <AccountTypeNextSteps types={user.account_types ?? []} isVerifiedDealer={user.is_verified_dealer} />
       </section>
+      <DirectAudienceSetting />
     </div>
   );
 }

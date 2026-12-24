@@ -15,10 +15,14 @@ FROZEN_ROUTES = (
     (re.compile(r'^/api/v1/vehicles/(\d+/)?$'), 'lots'),
     (re.compile(r'^/api/v1/b2b/'), 'b2b'),
     (re.compile(r'^/api/v1/dealers/'), 'dealers'),
-    # The first match wins: the feed stands before the whole directory.
+    # The first match wins: the parts of the directory stand before the whole of it.
+    (re.compile(r'^/api/v1/services/open-requests/(\d+/)?photos/'), 'service_feed_photos'),
     (re.compile(r'^/api/v1/services/(open-requests|feed|offers)/|^/api/v1/services/requests/\d+/outcome/'),
      'service_feed'),
+    (re.compile(r'^/api/v1/services/me/profile/works/'), 'service_works'),
+    (re.compile(r'^/api/v1/services/booking/'), 'service_booking'),
     (re.compile(r'^/api/v1/services/'), 'services'),
+    (re.compile(r'^/api/v1/messages/(direct|settings)/'), 'direct_messages'),
     (re.compile(r'^/api/v1/shipments/'), 'shipments'),
     (re.compile(r'^/api/v1/auth/me/shipments/'), 'shipments'),
 )
@@ -105,10 +109,23 @@ def _under(path: str, prefix: str) -> bool:
     return path.startswith(prefix) or path + '/' == prefix
 
 
+# 9.71: with masters and direct messages on, direct dialogs work also while the C2C section or posting is closed.
+# start/ (dialogs about ads) stays closed; the views then list, count and open only direct dialogs.
+DIRECT_MESSAGE_PREFIXES = tuple(
+    f'/api/v1/messages/{name}/' for name in ('direct', 'settings', 'conversations', 'photos', 'unread-count'))
+
+
+def _direct_dialogs_path(path: str) -> bool:
+    return (
+        any(_under(path, prefix) for prefix in DIRECT_MESSAGE_PREFIXES)
+        and module_enabled('services') and module_enabled('direct_messages')
+    )
+
+
 def c2c_closed_reason(path: str):
     """'section' (раздел выключен), 'seeding' (режим «засев») или None, если C2C-флаги путь не закрывают."""
     path = _normalize(path)
-    if path in C2C_OPEN_PATHS:
+    if path in C2C_OPEN_PATHS or _direct_dialogs_path(path):
         return None
     if not c2c_enabled():
         return 'section' if any(_under(path, p) for p in C2C_PREFIXES) else None
@@ -133,6 +150,7 @@ class C2CFlagMiddleware:
     | /api/v1/local/listings/<id>/promote/      | C2C off и засев                    | PAYMENTS_ENABLED (404)            | -                |
     | /api/v1/local/* write (подача, фото, VIN) | C2C off                            | CanPostLocalListing (403, засев)  | -                |
     | /api/v1/messages/*, deals/*               | C2C off и засев                    | -                                 | -                |
+    | messages/direct|settings|conversations|…  | открыты при SERVICES_ENABLED и DIRECT_MESSAGES_ENABLED (9.71): только личные диалоги |
     | /api/v1/payments/liqpay/checkout/         | C2C off                            | PAYMENTS_ENABLED (404)            | -                |
     | /api/v1/payments/liqpay/callback/         | никогда (C2C_OPEN_PATHS, Q17)      | подпись, 503 без ключа/режим off  | всегда открыт    |
     | /api/v1/favorites/* (listing_type=local)  | -                                  | favorites.views: 404 C2C off/засев | лоты работают    |

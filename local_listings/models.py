@@ -608,6 +608,55 @@ class LocalListing(models.Model):
         return f'{self.make} {self.model} {self.year} — {self.price} {self.currency} [{self.status}]'
 
 
+class StatusTrigger(models.TextChoices):
+    """Who or what moves an ad to another status; the allowed moves are in ``status.TRANSITIONS``."""
+    SUBMIT = 'submit', 'Подано продавцем'
+    STAFF_CREATE = 'staff_create', 'Внесено співробітником'
+    OWNER_HIDE = 'owner_hide', 'Приховано власником або модератором'
+    OWNER_SOLD = 'owner_sold', 'Позначено проданим'
+    OWNER_SHOW = 'owner_show', 'Повернуто в каталог'
+    OWNER_EDIT = 'owner_edit', 'Змінено: повторна перевірка'
+    OWNER_RENEW = 'owner_renew', 'Продовжено'
+    OWNER_DELETE = 'owner_delete', 'Видалено'
+    APPROVE = 'approve', 'Схвалено модератором'
+    REJECT = 'reject', 'Відхилено модератором'
+    BLOCK = 'block', 'Заблоковано'
+    UNBLOCK = 'unblock', 'Розблоковано'
+    CONTENT_CHANGE = 'content_change', 'Змінено фото'
+    COMPLAINTS = 'complaints', 'Скарги'
+    DEAL = 'deal', 'Угоду підтверджено'
+    EXPIRE = 'expire', 'Строк закінчився'
+    PAYMENT_RENEW = 'payment_renew', 'Оплачене продовження'
+    PAYMENT_REVERT = 'payment_revert', 'Оплату скасовано'
+    ACCOUNT_DELETION = 'account_deletion', 'Запит на видалення акаунта'
+    ANONYMIZE = 'anonymize', 'Акаунт знеособлено'
+    DEMO_SEED = 'demo_seed', 'Демо-дані'
+
+
+class ListingStatusChange(models.Model):
+    """Journal of status changes (9.5), written by ``local_listings.status`` only."""
+    listing = models.ForeignKey(
+        LocalListing, on_delete=models.CASCADE, related_name='status_changes', verbose_name='Оголошення',
+    )
+    from_status = models.CharField(max_length=20, blank=True, choices=LocalListing.Status.choices, verbose_name='Було')
+    to_status = models.CharField(max_length=20, choices=LocalListing.Status.choices, verbose_name='Стало')
+    trigger = models.CharField(max_length=20, choices=StatusTrigger.choices, verbose_name='Подія')
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='+', verbose_name='Хто',
+    )
+    reason = models.TextField(blank=True, verbose_name='Причина')
+    created_at = models.DateTimeField(default=timezone.now, verbose_name='Коли')
+
+    class Meta:
+        verbose_name = 'Зміна статусу'
+        verbose_name_plural = 'Журнал статусів'
+        ordering = ['-created_at', '-pk']
+
+    def __str__(self):
+        return f'#{self.listing_id}: {self.from_status or "—"} → {self.to_status}'
+
+
 class ListingPriceHistory(models.Model):
     """8.6 (D5.1): история цены с первого дня (потом не восстановить). Только запись; витрина - 9.7.
 

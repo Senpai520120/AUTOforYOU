@@ -32,6 +32,21 @@
     </tbody>
   </table>
 
+  {% if commissions is not None %}
+  <h2>Комісія партнера (за весь час)</h2>
+  <table>
+    <thead><tr><th scope="col">Валюта</th><th scope="col" class="number">Угод</th><th scope="col" class="number">Нараховано</th><th scope="col" class="number">Сплачено</th><th scope="col" class="number">Залишок</th><th scope="col" class="number">Прострочено</th></tr></thead>
+    <tbody>
+    {% for row in commissions %}
+      <tr><th scope="row">{{ row.currency }}</th><td class="number">{{ row.deals }}</td><td class="number">{{ row.due }}</td><td class="number">{{ row.paid }}</td><td class="number">{{ row.balance }}</td><td class="number">{{ row.overdue }}</td></tr>
+    {% empty %}
+      <tr><td colspan="6">Закритих угод ще немає</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p><a href="{% url 'admin:leads_leadcommission_changelist' %}">Облік комісії</a></p>
+  {% endif %}
+
   <h2>За період</h2>
   <p>
     {% for period in periods %}

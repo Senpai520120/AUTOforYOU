@@ -1,0 +1,359 @@
+/**
+ * 9.66: whole journeys of several roles and «Back» to the same place.
+ *
+ * Only the joins between the parts: the parts themselves are proven by c2c-*, broker, report-user, services and
+ * service-feed specs. Setup that those specs already cover goes through the API. Accounts are e2e_seed ones; the ads
+ * belong to lifecycle@e2e.test, so the cabinet and the limits of seller@e2e.test are not touched.
+ */
+import type { APIRequestContext, Browser, Locator, Page } from '@playwright/test';
+import { test, expect, storageStatePath, answerCookieBanner, type Role } from './fixtures';
+import { LoginPage } from './pages/LoginPage';
+import { fillCalcForm } from './helpers/calc-form';
+import { captchaToken } from './helpers/captcha';
+import { catalogIds } from './helpers/catalog';
+import { LISTING_SPECS } from './helpers/listing-form';
+import { approveInAdmin, openAdmin, rejectInAdmin } from './helpers/moderation';
+import { addPhoto } from './helpers/priced-listing';
+
+const GUEST = { cookies: [], origins: [] };
+const MASTER = '[E2E] Майстер';
+const CATEGORY = 'avtoelektryk';
+/** A short window, so that the card is reached only by scrolling. */
+const SHORT_VIEWPORT_HEIGHT = 400;
+/** Late images may move the restored list by a few lines; losing the place moves it by the whole offset. */
+const SCROLL_TOLERANCE_PX = 50;
+/** No other spec creates a Skoda Fabia of these years, so the notifications of this journey are told apart by it. */
+const JOURNEY_YEAR = 1991;
+
+async function openAs(browser: Browser, role: Role) {
+  const context = await browser.newContext({ storageState: storageStatePath(role) });
+  await answerCookieBanner(context);
+  return { context, page: await context.newPage() };
+}
+
+type OwnListing = { id: number; description: string };
+
+async function ownListingId(owner: APIRequestContext, description: string, tab = 'current'): Promise<number> {
+  const body = await (await owner.get(`/api/v1/local/my-listings/?tab=${tab}`)).json();
+  const items: OwnListing[] = Array.isArray(body) ? body : body.results;
+  const found = items.find((l) => l.description.startsWith(description));
+  if (!found) throw new Error(`e2e_seed: немає оголошення «${description}»`);
+  return found.id;
+}
+
+/** The dialogue of the buyer about the seller's seeded ad; a second call returns the same one. */
+async function writeAboutListing(buyer: APIRequestContext, listingId: number, text: string): Promise<number> {
+  const response = await buyer.post('/api/v1/messages/start/', {
+    data: { listing_type: 'local', listing_id: listingId, text },
+  });
+  expect(response.ok()).toBeTruthy();
+  return (await response.json()).conversation_id;
+}
+
+test.describe('9.66: шляхи кількох ролей', () => {
+  test.beforeEach(async ({ request }) => {
+    const settings = await (await request.get('/api/v1/site-settings/')).json();
+    test.skip(!(settings.c2c_enabled && settings.c2c_public_posting_enabled), 'Подача C2C закрита на цьому стеку');
+  });
+
+  test('гість хоче написати продавцю → входить → повертається до того самого оголошення і пише', async ({
+    browser, api,
+  }) => {
+    const id = await ownListingId(await api('seller'), '[E2E] Mazda CX-5');
+    const text = `[E2E] Чи можна подивитися ${Date.now()}`;
+    const context = await browser.newContext({ storageState: GUEST });
+    await answerCookieBanner(context);
+    const page = await context.newPage();
+
+    await page.goto(`/local/${id}`);
+    await page.waitForLoadState('networkidle'); // a click before hydration is lost
+    await page.getByRole('button', { name: 'Написати продавцю' }).click();
+    await expect(page).toHaveURL(`/login?next=${encodeURIComponent(`/local/${id}`)}`);
+    await new LoginPage(page).login('dealer@e2e.test');
+    await expect(page).toHaveURL(new RegExp(`/local/${id}$`));
+
+    await page.getByRole('button', { name: 'Написати продавцю' }).click();
+    await page.getByLabel('Ваше перше повідомлення').fill(text);
+    await page.getByRole('button', { name: 'Надіслати', exact: true }).click();
+    await expect(page).toHaveURL(/\/me\/messages\?conv=\d+/);
+    const dialogue = new URL(page.url());
+
+    const seller = await openAs(browser, 'seller');
+    await seller.page.goto(dialogue.pathname + dialogue.search);
+    await expect(seller.page.getByRole('log')).toContainText(text);
+    await seller.context.close();
+    await context.close();
+  });
+
+  test('продаж із поверненням: відхилено → причина → виправлено → опубліковано → угода зі сповіщення → відгук', async ({
+    browser, api,
+  }, testInfo) => {
+    test.slow(); // two admin sessions and three people in one journey
+    const year = JOURNEY_YEAR + testInfo.retry;
+    const title = `Skoda Fabia ${year}`;
+    const reason = `[E2E] Ціна не відповідає опису ${Date.now()}`;
+    const owner = await api('lifecycle');
+    const [city] = await (await owner.get('/api/v1/local/cities/?q=вінниц')).json();
+    const created = await owner.post('/api/v1/local/listings/', {
+      data: {
+        ...LISTING_SPECS, ...(await catalogIds(owner, 'Skoda', 'Fabia')), year, mileage_km: 150000, engine_cc: 1600,
+        price: '9000', currency: 'USD', fuel_type: 'petrol', transmission: 'manual', body_type: 'sedan',
+        condition: 'used', region: city.region, city: city.id, description: `[E2E] Шлях продажу ${Date.now()}`,
+        contact_phone: '+380670000003', agreed_to_rules: true, legal_confirmed: true,
+      },
+    });
+    expect(created.status()).toBe(201);
+    const { id } = await created.json();
+    await addPhoto(owner, id);
+
+    await rejectInAdmin(browser, id, reason);
+
+    // The seller learns why from the notification and resubmits from the page it leads to.
+    const seller = await openAs(browser, 'lifecycle');
+    await seller.page.goto('/me/notifications');
+    await seller.page.getByRole('button', { name: new RegExp(`«${title}» відхилено`) }).click();
+    await expect(seller.page).toHaveURL(new RegExp(`/local/${id}$`));
+    await expect(seller.page.getByTestId('status-notice')).toContainText(reason);
+    await seller.page.getByRole('link', { name: 'Редагувати', exact: true }).click();
+    const price = seller.page.getByLabel('Ціна');
+    await expect(price).toHaveValue(/^9000/);
+    // Nothing is sent for an untouched form, and the page says why.
+    await seller.page.getByRole('button', { name: 'Зберегти зміни' }).click();
+    await expect(seller.page.getByRole('alert').filter({ hasText: 'Нічого не змінено' })).toContainText(reason);
+    await price.fill('8400');
+    await seller.page.getByRole('button', { name: 'Зберегти зміни' }).click();
+    await expect(seller.page).toHaveURL(new RegExp(`/local/${id}$`));
+    await expect(seller.page.getByTestId('status-notice')).toContainText('На модерації');
+
+    await approveInAdmin(browser, id);
+
+    const buyer = await api('buyer');
+    await writeAboutListing(buyer, id, `[E2E] Беру ${title}`);
+    const [interested] = await (await owner.get(`/api/v1/deals/listing-buyers/${id}/`)).json();
+    const proposed = await owner.post('/api/v1/deals/', { data: { listing_id: id, buyer_id: interested.id } });
+    expect(proposed.status()).toBe(201);
+
+    // The buyer gets to the deal from the notification, not by knowing the address.
+    const client = await openAs(browser, 'buyer');
+    await client.page.goto('/me/notifications');
+    await client.page.getByRole('button', { name: new RegExp(`Пропозиція угоди.*${title}`) }).click();
+    await expect(client.page).toHaveURL(/\/me\/deals$/);
+    const deal = client.page.locator('div.rounded-xl', { has: client.page.locator(`a[href="/local/${id}"]`) });
+    await deal.getByRole('button', { name: 'Підтвердити угоду' }).click();
+    await deal.getByRole('radio', { name: '5 з 5' }).click();
+    await deal.getByRole('button', { name: 'Надіслати відгук' }).click();
+    await expect(deal.getByText('Ваш відгук:')).toBeVisible();
+
+    await seller.page.goto('/me/notifications');
+    await expect(seller.page.getByRole('button', { name: new RegExp(`Угоду підтверджено.*${title}`) })).toBeVisible();
+    await seller.context.close();
+    await client.context.close();
+  });
+
+  test('скарга → модератор попереджає → обидві сторони бачать результат, скаржника не названо', async ({
+    browser, api,
+  }) => {
+    test.slow(); // an admin session and two cabinets
+    // A pair of its own: report-user.spec.ts keeps open complaints of buyer and dealer about the seller.
+    const dealerApi = await api('dealer');
+    const dealerAdId = await ownListingId(dealerApi, '[E2E] Ford Focus');
+    const { seller_id: dealerId } = await (await dealerApi.get(`/api/v1/local/listings/${dealerAdId}/`)).json();
+    const reporterApi = await api('lifecycle');
+    const reviewed = async () => {
+      const { results } = await (await reporterApi.get('/api/v1/notifications/')).json();
+      return results.filter((n: { title: string }) => n.title === 'Вашу скаргу розглянуто').length;
+    };
+    const before = await reviewed();
+    const filed = await reporterApi.post('/api/v1/reports/users/', { data: { user: dealerId, reason: 'fraud' } });
+    expect(filed.status()).toBe(201);
+
+    const reason = `[E2E] Просить передоплату ${Date.now()}`;
+    const moderator = await openAdmin(browser);
+    await moderator.page.goto('/admin/reports/report/?q=dealer%40e2e.test&status__exact=new');
+    await moderator.page.getByRole('row').filter({ hasText: 'lifecycle@e2e.test' }).getByRole('checkbox').check();
+    await moderator.page.locator('select[name="action"]').selectOption('warn_reported_user');
+    await moderator.page.locator('button[name="index"]').click();
+    await moderator.page.getByLabel(/За що попередження/).fill(reason);
+    await moderator.page.getByRole('button', { name: 'Підтвердити' }).click();
+    await expect(moderator.page.getByText(/Попереджено користувачів: 1/)).toBeVisible();
+    await moderator.close();
+
+    const warned = await openAs(browser, 'dealer');
+    await warned.page.goto('/me/notifications');
+    const warning = warned.page.getByRole('button', { name: /Попередження від модератора/ }).filter({ hasText: reason });
+    await expect(warning).toBeVisible();
+    await expect(warned.page.getByRole('main')).not.toContainText('lifecycle');
+    await warned.context.close();
+
+    const reporter = await openAs(browser, 'lifecycle');
+    await reporter.page.goto('/me/notifications');
+    await expect(reporter.page.getByRole('button', { name: /Вашу скаргу розглянуто/ })).toHaveCount(before + 1);
+    await expect(reporter.page.getByRole('main')).not.toContainText(reason);
+    await reporter.context.close();
+  });
+
+  test('пригон: покупець залишає заявку → брокер бере в роботу → покупець бачить це за посиланням', async ({
+    browser,
+  }) => {
+    const name = `[E2E] Шлях заявки ${Date.now()}`;
+    const client = await openAs(browser, 'buyer');
+    await client.page.goto('/calculator');
+    await client.page.waitForLoadState('networkidle'); // hydration would drop a value typed before it
+    await fillCalcForm(client.page);
+    await client.page.getByRole('button', { name: 'Розрахувати' }).click();
+    const form = client.page.getByTestId('lead-form');
+    await form.getByLabel("Ім'я").fill(name);
+    await form.getByLabel('Телефон').fill('067 111 22 44');
+    await form.getByLabel(/обробку персональних даних/).check();
+    await form.getByLabel(/передачу моїх контактних даних партнеру/).check();
+    await form.getByRole('button', { name: 'Надіслати' }).click();
+    const success = client.page.getByTestId('lead-success');
+    await expect(success).toContainText(/AFY-\d{4}-\d+/);
+    const code = (await success.innerText()).match(/AFY-\d{4}-\d+/)![0];
+    await success.getByRole('link', { name: 'Мої заявки на пригон' }).click();
+    const mine = client.page.getByTestId('lead-item').filter({ hasText: code });
+    await expect(mine.getByText('Нова', { exact: true })).toBeVisible();
+
+    const broker = await openAs(browser, 'broker');
+    await broker.page.goto('/broker/leads');
+    await broker.page.waitForLoadState('networkidle');
+    await broker.page.getByLabel('Ім’я або телефон').fill(name);
+    await broker.page.getByRole('button', { name: 'Знайти' }).click();
+    await broker.page.getByTestId('broker-lead-item').filter({ hasText: code }).getByRole('link').click();
+    await broker.page.getByRole('button', { name: 'Взяти в роботу' }).click();
+    await expect(broker.page.getByTestId('lead-status')).toHaveText('У роботі');
+    await broker.context.close();
+
+    await client.page.reload();
+    await expect(mine.getByText('У роботі', { exact: true })).toBeVisible();
+    await client.context.close();
+  });
+
+  test('майстри: заявка зі стрічки після вибору і виконання доходить до відгуку на сторінці майстра', async ({
+    browser, api, request,
+  }) => {
+    const settings = await (await request.get('/api/v1/site-settings/')).json();
+    test.skip(!settings.service_feed_enabled, 'SERVICE_FEED_ENABLED is off');
+    const description = `[E2E] Блимає фара ${Date.now()}`;
+    const clientApi = await api('buyer');
+    const masterApi = await api('seller');
+    const categories: { id: number; slug: string }[] = await (await request.get('/api/v1/services/categories/')).json();
+    const cities: { id: number; categories: string[] }[] = await (await request.get('/api/v1/services/cities/')).json();
+    const published = await clientApi.post('/api/v1/services/open-requests/', {
+      data: {
+        category: categories.find((c) => c.slug === CATEGORY)!.id,
+        city: cities.find((c) => c.categories.includes(CATEGORY))!.id,
+        car_make: '', car_model: '', car_year: null, description, visit: 'any', budget_uah: null, lifetime_days: 1,
+        website: '', captcha_token: await captchaToken(clientApi),
+      },
+    });
+    expect(published.status()).toBe(201);
+    const { id } = await published.json();
+    const offered = await masterApi.post(`/api/v1/services/feed/${id}/offers/`, {
+      data: { price_uah: '700', price_type: 'exact', text: '[E2E] Зроблю завтра' },
+    });
+    expect(offered.status()).toBe(201);
+    const chosen = await clientApi.post(`/api/v1/services/open-requests/${id}/offers/${(await offered.json()).id}/choose/`, {
+      data: { contact_phone: '+380671112233', agreed_to_share: true },
+    });
+    expect(chosen.status()).toBe(200);
+    const { service_request: serviceRequest } = await chosen.json();
+    const done = await masterApi.post(`/api/v1/services/requests/${serviceRequest}/status/`, {
+      data: { status: 'done' },
+    });
+    expect(done.status()).toBe(200);
+
+    const client = await openAs(browser, 'buyer');
+    await client.page.goto('/me/service-requests');
+    const row = client.page.getByTestId('service-request').filter({ hasText: description });
+    const review = row.getByTestId('review-form');
+    for (const label of ['Якість', 'Ввічливість', 'Пунктуальність']) await review.getByLabel(label).selectOption('5');
+    await review.getByLabel('Відгук').fill(description);
+    await review.getByRole('button', { name: 'Залишити відгук' }).click();
+    await expect(row).toContainText('Ваш відгук: ★ 5');
+
+    await row.getByRole('link', { name: MASTER }).click();
+    await expect(client.page.getByTestId('pro-review').filter({ hasText: description })).toBeVisible();
+    await client.context.close();
+  });
+});
+
+const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
+
+/** Opens `list`, scrolls to `link`, follows it and goes back: the address, the card and the scroll must be the same. */
+async function backReturnsToTheSamePlace(page: Page, list: string, link: Locator) {
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: SHORT_VIEWPORT_HEIGHT });
+  await page.goto(list);
+  await page.waitForLoadState('networkidle');
+  await link.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const place = await scrollY(page);
+  expect(place).toBeGreaterThan(SCROLL_TOLERANCE_PX);
+
+  await link.click();
+  await expect(page).not.toHaveURL((url) => `${url.pathname}${url.search}` === list);
+  await page.goBack();
+  await expect(page).toHaveURL((url) => `${url.pathname}${url.search}` === list);
+  await expect(link).toBeInViewport();
+  await expect.poll(async () => Math.abs((await scrollY(page)) - place)).toBeLessThan(SCROLL_TOLERANCE_PX);
+}
+
+async function backFromMaster(page: Page) {
+  const card = page.getByRole('article').filter({ hasText: MASTER });
+  await backReturnsToTheSamePlace(page, `/services/${CATEGORY}?sort=new`,
+    card.getByRole('link', { name: MASTER, exact: true }));
+}
+
+async function backFromOwnListing(page: Page, seller: APIRequestContext) {
+  const id = await ownListingId(seller, '[E2E] Skoda Octavia', 'active');
+  await backReturnsToTheSamePlace(page, '/me/local-listings?tab=active', page.locator(`a[href="/local/${id}"]`));
+}
+
+async function backFromAdToDialogue(page: Page, seller: APIRequestContext, buyer: APIRequestContext) {
+  const id = await ownListingId(seller, '[E2E] Skoda Octavia', 'active');
+  const text = `[E2E] Повернення ${Date.now()}`;
+  const conversation = await writeAboutListing(buyer, id, text);
+  await page.goto(`/me/messages?conv=${conversation}`);
+  await page.getByRole('link', { name: /Переглянути оголошення/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/local/${id}$`));
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`/me/messages\\?conv=${conversation}$`));
+  await expect(page.getByRole('log')).toContainText(text);
+}
+
+test.describe('9.66: «Назад» з майстра, кабінету й діалогу', () => {
+  test.describe('зі списку майстрів', () => {
+    test.use({ storageState: GUEST });
+
+    test('той самий порядок і місце списку', async ({ page }) => {
+      await backFromMaster(page);
+    });
+
+    test('на телефоні: той самий порядок і місце списку @mobile', async ({ page }) => {
+      await backFromMaster(page);
+    });
+  });
+
+  test.describe('з оголошення в кабінет продавця', () => {
+    test.use({ storageState: storageStatePath('seller') });
+
+    test('та сама вкладка й місце', async ({ page, api }) => {
+      await backFromOwnListing(page, await api('seller'));
+    });
+
+    test('на телефоні: та сама вкладка й місце @mobile', async ({ page, api }) => {
+      await backFromOwnListing(page, await api('seller'));
+    });
+  });
+
+  test.describe('з оголошення в діалог', () => {
+    test.use({ storageState: storageStatePath('buyer') });
+
+    test('той самий діалог', async ({ page, api }) => {
+      await backFromAdToDialogue(page, await api('seller'), await api('buyer'));
+    });
+
+    test('на телефоні: той самий діалог @mobile', async ({ page, api }) => {
+      await backFromAdToDialogue(page, await api('seller'), await api('buyer'));
+    });
+  });
+});

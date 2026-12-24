@@ -75,7 +75,8 @@ export default function LocalListingCard({ listing, priority = false }: { listin
               )}
             </div>
           )}
-          <Link href={`/local/${listing.id}`} data-card-link
+          {/* No prefetch in lists: every card would spend the nginx page limit (9.75). */}
+          <Link href={`/local/${listing.id}`} prefetch={false} data-card-link
             className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none">
             <h2 className="text-base font-medium leading-snug text-foreground transition-colors group-hover:text-link">
               {listing.make} {listing.model} {listing.year}

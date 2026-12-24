@@ -37,6 +37,16 @@ _DIGEST_TEXT = {
 }
 
 
+# Report.Decision -> what the reporter is told. '' - the moderator decided about the ad itself.
+_MEASURES_TAKEN = 'Ми вжили заходів. Якщо порушення триває, напишіть нам.'
+REPORT_OUTCOMES = {
+    'rejected': 'Порушень не знайшли. Якщо не згодні, напишіть нам.',
+    'warning': _MEASURES_TAKEN,
+    'blocked': _MEASURES_TAKEN,
+    '': 'Модератор перевірив скаргу й ухвалив рішення. Якщо порушення триває, напишіть нам.',
+}
+
+
 def digest_minutes() -> int:
     return max(0, int(settings.MODERATION_DIGEST_MINUTES))
 
@@ -111,12 +121,13 @@ def notify_listing_hidden(listing, reason: str) -> None:
 
 
 def notify_report_reviewed(report) -> None:
-    """Reporter: in-app «Вашу скаргу розглянуто», no details about the other party."""
+    """Reporter: in-app «Вашу скаргу розглянуто» with the outcome, no details about the other party."""
     reporter_id = report.reporter_id
+    outcome = REPORT_OUTCOMES[report.decision]
 
     def _run():
         try:
-            notify(reporter_id, 'report_reviewed', {}, '', telegram=False)
+            notify(reporter_id, 'report_reviewed', {'outcome': outcome}, '/contacts', telegram=False)
         except Exception:
             logger.exception('report_reviewed notification failed: report=%s', report.pk)
 
@@ -127,7 +138,7 @@ def notify_account_warning(user, reason: str) -> None:
     """9.26: in-app + Telegram + email to the reported person. Nothing about who complained."""
     def _run():
         try:
-            notify(user.pk, 'account_warning', {'reason': reason}, '')
+            notify(user.pk, 'account_warning', {'reason': reason}, '/rules')
             send_email(
                 user.email, 'AUTOforYOU: попередження від модератора',
                 f'Ви отримали попередження від модератора.\nПричина: {reason}',

@@ -54,12 +54,14 @@ class TelegramContactVerifier(PhoneVerifier):
 
     def confirm(self, *, telegram_id: int, contact_user_id, phone_number: str) -> str:
         from users.models import CustomUser
+        from users.services import lift_expired_ban_of
 
         if not contact_user_id or int(contact_user_id) != int(telegram_id):
             return NOT_OWN
         phone = normalize_e164(phone_number)
         if not phone:
             return BAD_PHONE
+        lift_expired_ban_of(telegram_id=telegram_id)
         with transaction.atomic():
             user = CustomUser.objects.select_for_update().filter(
                 telegram_id=telegram_id, **LINKABLE_ACCOUNT,
