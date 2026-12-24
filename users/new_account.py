@@ -28,6 +28,14 @@ ADS_TEXT = (
     'Новий акаунт може подати не більше {limit} оголошень за добу. '
     'Подати наступне можна буде після {when}.'
 )
+OPEN_REQUESTS_TEXT = (
+    'Новий акаунт може опублікувати не більше {limit} заявок за добу. '
+    'Наступну можна буде опублікувати після {when}.'
+)
+OFFERS_TEXT = (
+    'Новий акаунт може відгукнутися не більше ніж на {limit} заявок за добу. '
+    'Відгукнутися знову можна буде після {when}.'
+)
 
 
 class NewAccountLimit(Throttled):
@@ -120,6 +128,35 @@ def check_same_text(user, conversation, text: str) -> None:
     if any(p.pk in last_time for p in conversation.participants.all()):
         return  # this person already has the text: no new recipient
     _refuse_if_full(list(last_time.values()), limit, SAME_TEXT_TEXT)
+
+
+def check_new_open_request(user) -> None:
+    """9.70: a request in the feed is a publication, so it shares the daily limit of ads.
+
+    The caller holds the lock on `user`.
+    """
+    from services.models import OpenRequest
+
+    limit = settings.NEW_ACCOUNT_ADS_PER_DAY
+    if limit <= 0 or not is_restricted(user):
+        return
+    published = OpenRequest.objects.filter(
+        author=user, created_at__gt=timezone.now() - WINDOW,
+    ).values_list('created_at', flat=True)
+    _refuse_if_full(list(published), limit, OPEN_REQUESTS_TEXT)
+
+
+def check_new_offer(user) -> None:
+    """9.70: an offer starts contact with a new person, so it shares the daily limit of new dialogs."""
+    from services.models import RequestOffer
+
+    limit = settings.NEW_ACCOUNT_DIALOGS_PER_DAY
+    if limit <= 0 or not is_restricted(user):
+        return
+    made = RequestOffer.objects.filter(
+        master__user=user, created_at__gt=timezone.now() - WINDOW,
+    ).values_list('created_at', flat=True)
+    _refuse_if_full(list(made), limit, OFFERS_TEXT)
 
 
 def check_new_ad(user) -> None:

@@ -33,6 +33,7 @@ from .models import (
 )
 from .serializers import (
     CategorySerializer,
+    ClientOutcomeSerializer,
     ClientRequestSerializer,
     IncomingRequestSerializer,
     MasterStatusSerializer,
@@ -408,6 +409,24 @@ class RequestCancelView(APIView):
         except workflow.TransitionError as error:
             _raise_validation(error)
         notify.cancelled_by_client(service_request)
+        return Response(ClientRequestSerializer(service_request).data)
+
+
+class RequestOutcomeView(APIView):
+    """The client says how the job ended: the only thing the public counter of jobs trusts."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(request=ClientOutcomeSerializer, responses=ClientRequestSerializer)
+    def post(self, request, pk):
+        service_request = get_object_or_404(ServiceRequest, pk=pk, author=request.user)
+        serializer = ClientOutcomeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            service_request = workflow.set_client_outcome(
+                service_request.pk, serializer.validated_data['outcome'])
+        except workflow.TransitionError as error:
+            _raise_validation(error)
+        notify.outcome_reported(service_request)
         return Response(ClientRequestSerializer(service_request).data)
 
 

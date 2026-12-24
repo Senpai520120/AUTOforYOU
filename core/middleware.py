@@ -15,6 +15,9 @@ FROZEN_ROUTES = (
     (re.compile(r'^/api/v1/vehicles/(\d+/)?$'), 'lots'),
     (re.compile(r'^/api/v1/b2b/'), 'b2b'),
     (re.compile(r'^/api/v1/dealers/'), 'dealers'),
+    # The first match wins: the feed stands before the whole directory.
+    (re.compile(r'^/api/v1/services/(open-requests|feed|offers)/|^/api/v1/services/requests/\d+/outcome/'),
+     'service_feed'),
     (re.compile(r'^/api/v1/services/'), 'services'),
     (re.compile(r'^/api/v1/shipments/'), 'shipments'),
     (re.compile(r'^/api/v1/auth/me/shipments/'), 'shipments'),

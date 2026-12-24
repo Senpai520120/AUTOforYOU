@@ -13,6 +13,7 @@ import ErrorState from '@/components/ui/ErrorState';
 import { breadcrumbLd } from '@/lib/jsonld';
 import { HOME_LABEL, SERVICES_LABEL } from '@/lib/labels';
 import { buildMetadata } from '@/lib/seo';
+import { isModuleEnabled } from '@/lib/site-settings';
 import { fetchPaginated, pageHref, serverGet, type SearchParams } from '@/lib/server-api';
 import type { CatalogCity, ProCardData, ServiceCategory } from '@/lib/services';
 import type { PaginatedResponse } from '@/lib/types';
@@ -55,8 +56,10 @@ export default async function ServiceCategoryPage({ params, searchParams }: Prop
   if (!category) return <ErrorState error={null} />;
 
   const query = { ...search, category: slug };
-  const { data, page } = await fetchPaginated<PaginatedResponse<ProCardData>>(
-    '/api/v1/services/pros/', query, FILTERS);
+  const [{ data, page }, feedEnabled] = await Promise.all([
+    fetchPaginated<PaginatedResponse<ProCardData>>('/api/v1/services/pros/', query, FILTERS),
+    isModuleEnabled('service_feed'),
+  ]);
   const path = `/services/${slug}`;
   const crumbs = [
     { name: HOME_LABEL, path: '/' }, { name: SERVICES_LABEL, path: '/services' }, { name: category.name, path },
@@ -101,7 +104,16 @@ export default async function ServiceCategoryPage({ params, searchParams }: Prop
       </form>
 
       {data === null ? <ErrorState error={null} /> : data.results.length === 0 ? (
-        <EmptyState title="Майстрів за цими умовами поки немає" action={{ label: 'Усі послуги', href: '/services' }} />
+        <>
+          <EmptyState title="Майстрів за цими умовами поки немає"
+            hint={feedEnabled ? 'Опублікуйте заявку: її побачать майстри, які надають цю послугу.' : undefined}
+            action={feedEnabled
+              ? { label: 'Опублікувати заявку', href: '/services/request' }
+              : { label: 'Усі послуги', href: '/services' }} />
+          <p className="mt-4 text-center text-sm text-muted-foreground">
+            <Link href="/me/master" className="text-link underline">Ви майстер? Заповніть профіль</Link>
+          </p>
+        </>
       ) : (
         <SavedMastersProvider ids={data.results.map(pro => pro.id)}>
           <ul className="space-y-3">

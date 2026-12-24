@@ -129,6 +129,7 @@ export const ACCOUNT_MENU_LABELS = {
   dashboard: 'Кабінет',
   leads: 'Мої заявки на пригон',
   masterRequests: 'Заявки від клієнтів',
+  requestFeed: 'Стрічка заявок',
   calculations: 'Мої розрахунки',
   favorites: 'Обране',
   listings: 'Мої оголошення',

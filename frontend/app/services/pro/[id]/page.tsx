@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Image from 'next/image';
 import { notFound } from 'next/navigation';
 import JsonLd from '@/components/seo/JsonLd';
+import JobsDone from '@/components/services/JobsDone';
 import MasterPhone from '@/components/services/MasterPhone';
 import RequestForm from '@/components/services/RequestForm';
 import ReviewList from '@/components/services/ReviewList';
@@ -66,6 +67,7 @@ export default async function ProPage({ params }: Props) {
               <span className="font-medium text-foreground">★ {pro.rating_avg} · відгуків: {pro.rating_count}</span>
             )}
             <SavesCount proId={pro.id} initial={pro.saves_count} />
+            <JobsDone pro={pro} />
           </p>
           <div className="mt-2 empty:hidden"><SaveMasterButton proId={pro.id} /></div>
         </SavedMastersProvider>

@@ -1,0 +1,336 @@
+"""Feed of clients' requests to all masters (9.70): every state change goes through here.
+
+Lock order, the same everywhere: account rows first (users.new_account.lock_users), then the request row.
+"""
+from datetime import timedelta
+
+from django.conf import settings
+from django.db import transaction
+from django.db.models import Count, Exists, OuterRef, Q, Subquery
+from django.db.models.functions import Coalesce
+from django.utils import timezone
+
+from messaging.models import ContactBlock
+from messaging.services import block_refusal
+from users.new_account import check_new_offer, check_new_open_request, lock_users
+
+from . import notify
+from .models import (
+    MAX_ACTIVE_OFFERS,
+    OPEN_REQUEST_STATUSES,
+    FeedStatus,
+    OfferStatus,
+    OpenRequest,
+    ProProfile,
+    RequestOffer,
+    RequestStatus,
+    ServiceRequest,
+    VisitType,
+)
+from .workflow import TransitionError
+
+MAX_OPEN_REQUESTS = 3
+NO_OFFERS_AFTER = timedelta(hours=24)
+
+CLOSED_TEXT = 'Заявку вже закрито.'
+DAILY_LIMIT_TEXT = 'За добу можна опублікувати не більше {limit} заявок. Спробуйте завтра.'
+TOO_MANY_OPEN_TEXT = f'Одночасно можна мати не більше {MAX_OPEN_REQUESTS} відкритих заявок. Закрийте одну з них.'
+FULL_TEXT = f'На цю заявку вже є {MAX_ACTIVE_OFFERS} відгуків.'
+ALREADY_OFFERED_TEXT = 'Ви вже відгукнулися на цю заявку.'
+NOT_WITHDRAWABLE_TEXT = 'Відкликати можна лише відгук, який ще чекає на рішення.'
+OFFER_GONE_TEXT = 'Цей відгук уже недоступний.'
+EXTENDED_TEXT = 'Заявку вже продовжували.'
+
+
+def blocked_with(user_id: int, field: str) -> Q:
+    """Rows whose account in `field` has a personal block with `user_id`, in either direction."""
+    return (
+        Q(**{f'{field}__in': ContactBlock.objects.filter(blocker_id=user_id).values('blocked_id')})
+        | Q(**{f'{field}__in': ContactBlock.objects.filter(blocked_id=user_id).values('blocker_id')})
+    )
+
+
+def live_requests():
+    """Open, in time, not hidden, of a live account: what may still receive offers."""
+    return OpenRequest.objects.filter(
+        status=FeedStatus.OPEN, expires_at__gt=timezone.now(), hidden_at__isnull=True,
+        author__is_active=True, author__deleted_at__isnull=True, author__deletion_scheduled_at__isnull=True,
+    )
+
+
+def visible_to(profile):
+    """Requests a published master may see and answer, in any city."""
+    requests = (
+        live_requests()
+        .filter(category__in=profile.services.values('category'))
+        .exclude(author_id=profile.user_id)
+        .exclude(blocked_with(profile.user_id, 'author_id'))
+    )
+    if not profile.works_on_site:
+        requests = requests.exclude(visit=VisitType.TO_CLIENT)
+    return requests
+
+
+def in_city(requests, profile, city_id=None):
+    """The chosen city; without one, the master's own plus, for a travelling master, calls within the region."""
+    if city_id is not None:
+        return requests.filter(city_id=city_id)
+    near = Q(city_id=profile.city_id)
+    if profile.works_on_site and profile.region_id:
+        near |= Q(visit=VisitType.TO_CLIENT, city__region_id=profile.region_id)
+    return requests.filter(near)
+
+
+def visible_offers():
+    """Offers the client can see: not withdrawn, of a published master, no personal block between them."""
+    blocked = ContactBlock.objects.filter(
+        Q(blocker_id=OuterRef('request__author_id'), blocked_id=OuterRef('master__user_id'))
+        | Q(blocker_id=OuterRef('master__user_id'), blocked_id=OuterRef('request__author_id')),
+    )
+    return (
+        RequestOffer.objects.exclude(status=OfferStatus.WITHDRAWN)
+        .filter(master__in=ProProfile.objects.public()).exclude(Exists(blocked))
+    )
+
+
+def with_offers_count(requests):
+    """`offers_count`: visible offers. A subquery, so joins do not multiply it."""
+    offers = (
+        visible_offers().filter(request=OuterRef('pk'))
+        .order_by().values('request').annotate(total=Count('pk')).values('total')
+    )
+    return requests.annotate(offers_count=Coalesce(Subquery(offers), 0))
+
+
+@transaction.atomic
+def create_open_request(author, data: dict) -> OpenRequest:
+    from .tasks import notify_masters_of_open_request
+
+    lock_users(author.pk)
+    open_now = OpenRequest.objects.filter(author=author, status=FeedStatus.OPEN, expires_at__gt=timezone.now())
+    if open_now.count() >= MAX_OPEN_REQUESTS:
+        raise TransitionError(TOO_MANY_OPEN_TEXT)
+    check_new_open_request(author)
+    limit = settings.SERVICE_FEED_REQUESTS_PER_DAY
+    day_ago = timezone.now() - timedelta(days=1)
+    if limit and OpenRequest.objects.filter(author=author, created_at__gt=day_ago).count() >= limit:
+        raise TransitionError(DAILY_LIMIT_TEXT.format(limit=limit))
+    open_request = OpenRequest.objects.create(
+        author=author, expires_at=timezone.now() + timedelta(days=data['lifetime_days']), **data,
+    )
+    # robust: a broker outage must not turn an already published request into a 500.
+    transaction.on_commit(lambda: notify_masters_of_open_request.delay(open_request.pk), robust=True)
+    return open_request
+
+
+def _locked(request_id) -> OpenRequest:
+    return OpenRequest.objects.select_for_update().get(pk=request_id)
+
+
+def _locked_with_parties(request_id) -> OpenRequest:
+    """For ending a request: the accounts of the author and of every master who offered, then the request."""
+    user_ids = set(RequestOffer.objects.filter(request_id=request_id).values_list('master__user_id', flat=True))
+    user_ids.add(OpenRequest.objects.values_list('author_id', flat=True).get(pk=request_id))
+    lock_users(*user_ids)
+    return _locked(request_id)
+
+
+def _ensure_live(open_request):
+    if (
+        open_request.status != FeedStatus.OPEN or open_request.expires_at <= timezone.now()
+        or open_request.hidden_at is not None
+    ):
+        raise TransitionError(CLOSED_TEXT)
+
+
+@transaction.atomic
+def extend(request_id, days: int) -> OpenRequest:
+    """Once, by one to three days counted from the current end."""
+    open_request = _locked(request_id)
+    _ensure_live(open_request)
+    if open_request.extended_at is not None:
+        raise TransitionError(EXTENDED_TEXT)
+    open_request.expires_at += timedelta(days=days)
+    open_request.extended_at = timezone.now()
+    open_request.warned_at = None  # the new end gets its own warning
+    open_request.save(update_fields=['expires_at', 'extended_at', 'warned_at'])
+    return open_request
+
+
+def _turn_down(open_request, offers, *, quiet):
+    """Mark the offers as not chosen; unless `quiet`, their masters get a notice on the site."""
+    rows = list(offers.filter(status=OfferStatus.ACTIVE).values_list('pk', 'master__user_id'))
+    RequestOffer.objects.filter(pk__in=[pk for pk, _ in rows]).update(
+        status=OfferStatus.NOT_CHOSEN, updated_at=timezone.now())
+    if quiet:
+        return
+    for _, user_id in rows:
+        notify.offer_turned_down(open_request, user_id)
+
+
+def _end(open_request, status, *, closed_at=None, quiet=False):
+    """The caller holds the locks of _locked_with_parties."""
+    open_request.status = status
+    open_request.closed_at = closed_at or timezone.now()
+    open_request.save(update_fields=['status', 'closed_at'])
+    _turn_down(open_request, open_request.offers.all(), quiet=quiet)
+
+
+@transaction.atomic
+def close(request_id) -> OpenRequest:
+    open_request = _locked_with_parties(request_id)
+    if open_request.status != FeedStatus.OPEN:
+        raise TransitionError(CLOSED_TEXT)
+    _end(open_request, FeedStatus.CLOSED)
+    return open_request
+
+
+@transaction.atomic
+def create_offer(profile, open_request: OpenRequest, data: dict) -> RequestOffer:
+    """`open_request` has already been found through visible_to(profile)."""
+    lock_users(profile.user_id, open_request.author_id)
+    open_request = _locked(open_request.pk)
+    _ensure_live(open_request)
+    refusal = block_refusal(profile.user_id, open_request.author_id)
+    if refusal:
+        raise TransitionError(refusal)
+    earlier = list(open_request.offers.filter(master=profile).values_list('status', flat=True))
+    if any(status != OfferStatus.WITHDRAWN for status in earlier):
+        raise TransitionError(ALREADY_OFFERED_TEXT)
+    if visible_offers().filter(request=open_request, status=OfferStatus.ACTIVE).count() >= MAX_ACTIVE_OFFERS:
+        raise TransitionError(FULL_TEXT)
+    check_new_offer(profile.user)
+    offer = RequestOffer.objects.create(request=open_request, master=profile, **data)
+    if not earlier:  # withdrawing and answering again must not ring the client a second time
+        notify.offer_received(open_request)
+    return offer
+
+
+@transaction.atomic
+def withdraw_offer(offer_id) -> RequestOffer:
+    request_id = RequestOffer.objects.values_list('request_id', flat=True).get(pk=offer_id)
+    _locked(request_id)
+    offer = RequestOffer.objects.get(pk=offer_id)
+    if offer.status != OfferStatus.ACTIVE:
+        raise TransitionError(NOT_WITHDRAWABLE_TEXT)
+    offer.status = OfferStatus.WITHDRAWN
+    offer.save(update_fields=['status', 'updated_at'])
+    return offer
+
+
+@transaction.atomic
+def choose_offer(client, request_id, offer_id, contact_phone: str) -> ServiceRequest:
+    """The client takes one offer: an ordinary request to that master, with consent for him alone."""
+    open_request = _locked_with_parties(request_id)
+    offer = open_request.offers.select_related('master').get(pk=offer_id)
+    if offer.status == OfferStatus.CHOSEN and open_request.service_request_id:
+        return open_request.service_request  # a double tap: the choice is already made
+    _ensure_live(open_request)
+    master = offer.master
+    offered = ProProfile.objects.public().filter(pk=master.pk, services__category_id=open_request.category_id)
+    if offer.status != OfferStatus.ACTIVE or not offered.exists():
+        raise TransitionError(OFFER_GONE_TEXT)
+    refusal = block_refusal(client.pk, master.user_id)
+    if refusal:
+        raise TransitionError(refusal)
+
+    service_request = _request_to_master(open_request, master, contact_phone)
+    offer.status = OfferStatus.CHOSEN
+    offer.save(update_fields=['status', 'updated_at'])
+    open_request.service_request = service_request
+    open_request.save(update_fields=['service_request'])
+    _end(open_request, FeedStatus.CHOSEN)
+    notify.offer_chosen(service_request)
+    return service_request
+
+
+def _request_to_master(open_request, master, contact_phone: str) -> ServiceRequest:
+    """Accepted at once: the master has already said he takes the job. An open request to him is reused."""
+    consent = {'contact_phone': contact_phone, 'consent_at': timezone.now(), 'status': RequestStatus.ACCEPTED}
+    existing = ServiceRequest.objects.select_for_update().filter(
+        author_id=open_request.author_id, master=master, category_id=open_request.category_id,
+        status__in=OPEN_REQUEST_STATUSES,
+    ).first()
+    if existing is None:
+        return ServiceRequest.objects.create(
+            author_id=open_request.author_id, master=master, category_id=open_request.category_id,
+            car_make=open_request.car_make, car_model=open_request.car_model, car_year=open_request.car_year,
+            description=open_request.description, from_feed=True, **consent,
+        )
+    for name, value in consent.items():
+        setattr(existing, name, value)
+    existing.save(update_fields=[*consent, 'updated_at'])
+    return existing
+
+
+def masters_to_notify(open_request):
+    """Published masters of the speciality in the city, plus travelling masters of the region for a call."""
+    masters = (
+        ProProfile.objects.public()
+        .filter(services__category_id=open_request.category_id, notify_open_requests=True)
+        .exclude(user_id=open_request.author_id)
+        .exclude(blocked_with(open_request.author_id, 'user_id'))
+    )
+    here = Q(city_id=open_request.city_id)
+    if open_request.visit == VisitType.TO_CLIENT:
+        masters = masters.filter(works_on_site=True)
+        here |= Q(region_id=open_request.city.region_id)
+    return masters.filter(here)
+
+
+# --- Periodic upkeep. Every step marks the row before it sends, so a repeated run sends nothing twice. ---
+
+def expire_due(*, quiet=False):
+    """`quiet`: close without any notice (the feed is switched off)."""
+    for pk in list(OpenRequest.objects.filter(
+            status=FeedStatus.OPEN, expires_at__lte=timezone.now()).values_list('pk', flat=True)):
+        with transaction.atomic():
+            open_request = _locked_with_parties(pk)
+            # Extended or closed since the list was read.
+            if open_request.status != FeedStatus.OPEN or open_request.expires_at > timezone.now():
+                continue
+            _end(open_request, FeedStatus.EXPIRED, closed_at=open_request.expires_at, quiet=quiet)
+            # A one-day request ends before the daily "no answers" check reaches it.
+            if not quiet and not visible_offers().filter(request=open_request).exists():
+                _tell_no_offers(open_request.pk)
+
+
+def warn_closing():
+    soon = timezone.now() + timedelta(hours=settings.SERVICE_FEED_WARN_HOURS)
+    due = live_requests().filter(warned_at__isnull=True, expires_at__lte=soon)
+    for open_request in due.select_related('category'):
+        with transaction.atomic():
+            if OpenRequest.objects.filter(pk=open_request.pk, warned_at__isnull=True).update(warned_at=timezone.now()):
+                notify.open_request_closing(open_request)
+
+
+def _tell_no_offers(request_id):
+    with transaction.atomic():
+        marked = OpenRequest.objects.filter(
+            pk=request_id, no_offers_notified_at__isnull=True, hidden_at__isnull=True,
+        ).update(no_offers_notified_at=timezone.now())
+        if marked:
+            notify.open_request_without_offers(OpenRequest.objects.select_related('category').get(pk=request_id))
+
+
+def remind_without_offers():
+    unanswered = live_requests().filter(
+        no_offers_notified_at__isnull=True, created_at__lte=timezone.now() - NO_OFFERS_AFTER,
+    ).exclude(Exists(visible_offers().filter(request=OuterRef('pk'))))
+    for pk in list(unanswered.values_list('pk', flat=True)):
+        _tell_no_offers(pk)
+
+
+@transaction.atomic
+def erase_old_texts() -> int:
+    """Free texts of requests closed longer ago than the retention period are erased."""
+    cutoff = timezone.now() - timedelta(days=settings.SERVICE_FEED_RETENTION_DAYS)
+    ids = list(OpenRequest.objects.filter(closed_at__lte=cutoff, text_erased_at__isnull=True)
+               .exclude(status=FeedStatus.OPEN).values_list('pk', flat=True))
+    RequestOffer.objects.filter(request_id__in=ids).update(text='')
+    # The copy made by the choice. A closed ServiceRequest has no closing date: its last change stands for it.
+    ServiceRequest.objects.filter(from_feed=True, updated_at__lte=cutoff).exclude(
+        status__in=OPEN_REQUEST_STATUSES,
+    ).update(description='', car_make='', car_model='', car_year=None)
+    return OpenRequest.objects.filter(pk__in=ids).update(
+        description='', car_make='', car_model='', car_year=None, text_erased_at=timezone.now())

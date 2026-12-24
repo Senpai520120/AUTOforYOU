@@ -183,6 +183,30 @@ def make_pro(user=None, *, status='published', category='avtoelektryk', price_fr
     return profile
 
 
+def make_open_request(author=None, *, category='avtoelektryk', city=None, **kw):
+    """Request published to all masters; open for three days by default."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from services.models import OpenRequest, ServiceCategory
+
+    defaults = dict(description='Не заводиться вранці', visit='any')
+    defaults.update(kw)
+    defaults.setdefault('expires_at', timezone.now() + timedelta(days=3))
+    return OpenRequest.objects.create(
+        author=author or make_user(), category=ServiceCategory.objects.get(slug=category),
+        city=city or make_region_city()[1], **defaults)
+
+
+def make_offer(request, master=None, **kw):
+    from services.models import RequestOffer
+
+    defaults = dict(price_uah='800', price_type='from', text='Подивлюсь сьогодні')
+    defaults.update(kw)
+    return RequestOffer.objects.create(request=request, master=master or make_pro(), **defaults)
+
+
 # 8.3: fields a listing POST cannot go without.
 REQUIRED_SPECS = {'drive_type': 'front', 'color': 'black', 'customs_cleared': True, 'accident': False}
 

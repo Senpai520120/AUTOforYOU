@@ -14,9 +14,15 @@ MODULE_FLAGS = {
     'vin_reports': 'VIN_REPORTS_ENABLED',  # 3.2a: carVertical-отчёт и реестры Opendatabot
     'buy_vs_import': 'BUY_VS_IMPORT_ENABLED',  # 4.12: import estimate on a private ad
     'services': 'SERVICES_ENABLED',  # 9.63: directory of masters
+    'service_feed': 'SERVICE_FEED_ENABLED',  # 9.70: feed of clients' requests
 }
+# A module that is a part of another one is off while that one is off.
+MODULE_REQUIRES = {'service_feed': 'services'}
 
 
 def module_enabled(name: str) -> bool:
     """True, если модуль включён. Неизвестное имя - KeyError (опечатка не должна открывать модуль)."""
+    required = MODULE_REQUIRES.get(name)
+    if required and not module_enabled(required):
+        return False
     return bool(getattr(settings, MODULE_FLAGS[name], False))

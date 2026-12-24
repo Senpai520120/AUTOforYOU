@@ -3742,6 +3742,109 @@ paths:
                 items:
                   $ref: '#/components/schemas/_City'
           description: ''
+  /api/v1/services/feed/:
+    get:
+      operationId: v1_services_feed_list
+      parameters:
+      - in: query
+        name: category
+        schema:
+          type: string
+      - in: query
+        name: city
+        schema:
+          type: integer
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedFeedItemList'
+          description: ''
+  /api/v1/services/feed/{id}/offers/:
+    post:
+      operationId: v1_services_feed_offers_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OfferCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OfferCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OfferCreateRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyOffer'
+          description: ''
+  /api/v1/services/feed/settings/:
+    get:
+      operationId: v1_services_feed_settings_retrieve
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedSettings'
+          description: ''
+    patch:
+      operationId: v1_services_feed_settings_partial_update
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedFeedSettingsRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedFeedSettingsRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedFeedSettingsRequest'
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedSettings'
+          description: ''
   /api/v1/services/me/profile/:
     get:
       operationId: v1_services_me_profile_retrieve
@@ -3874,6 +3977,236 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/MyProfile'
+          description: ''
+  /api/v1/services/offers/:
+    get:
+      operationId: v1_services_offers_list
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedMyOfferList'
+          description: ''
+  /api/v1/services/offers/{id}/withdraw/:
+    post:
+      operationId: v1_services_offers_withdraw_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyOffer'
+          description: ''
+  /api/v1/services/open-requests/:
+    get:
+      operationId: v1_services_open_requests_list
+      description: The caller's own requests to all masters.
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedMyOpenRequestList'
+          description: ''
+    post:
+      operationId: v1_services_open_requests_create
+      description: The caller's own requests to all masters.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpenRequestCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OpenRequestCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OpenRequestCreateRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyOpenRequest'
+          description: ''
+  /api/v1/services/open-requests/{id}/:
+    get:
+      operationId: v1_services_open_requests_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyOpenRequest'
+          description: ''
+  /api/v1/services/open-requests/{id}/close/:
+    post:
+      operationId: v1_services_open_requests_close_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyOpenRequest'
+          description: ''
+  /api/v1/services/open-requests/{id}/extend/:
+    post:
+      operationId: v1_services_open_requests_extend_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExtendRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ExtendRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ExtendRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyOpenRequest'
+          description: ''
+  /api/v1/services/open-requests/{id}/offers/:
+    get:
+      operationId: v1_services_open_requests_offers_list
+      description: Offers of the caller's request with the public cards of their masters.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ClientOffer'
+          description: ''
+  /api/v1/services/open-requests/{id}/offers/{offer_pk}/choose/:
+    post:
+      operationId: v1_services_open_requests_offers_choose_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: offer_pk
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChooseRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ChooseRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ChooseRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Chosen'
           description: ''
   /api/v1/services/pros/:
     get:
@@ -4159,6 +4492,41 @@ paths:
         required: true
       tags:
       - v1
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientRequest'
+          description: ''
+  /api/v1/services/requests/{id}/outcome/:
+    post:
+      operationId: v1_services_requests_outcome_create
+      description: 'The client says how the job ended: the only thing the public counter
+        of jobs trusts.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClientOutcomeRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ClientOutcomeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ClientOutcomeRequest'
+        required: true
       security:
       - jwtAuth: []
       - cookieAuth: []
@@ -5397,6 +5765,25 @@ components:
       - retail
       - wholesale
       type: string
+    ChooseRequest:
+      type: object
+      properties:
+        contact_phone:
+          type: string
+          minLength: 1
+          maxLength: 32
+        agreed_to_share:
+          type: boolean
+      required:
+      - agreed_to_share
+      - contact_phone
+    Chosen:
+      type: object
+      properties:
+        service_request:
+          type: integer
+      required:
+      - service_request
     City:
       type: object
       properties:
@@ -5479,6 +5866,59 @@ components:
           default: frontend
       required:
       - message
+    ClientOffer:
+      type: object
+      description: 'An offer as the client sees it: the public card of the master,
+        never the phone.'
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        price_uah:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          title: Ціна, грн
+        price_type:
+          allOf:
+          - $ref: '#/components/schemas/PriceType263Enum'
+          title: Тип ціни
+        text:
+          type: string
+          title: Коментар
+          maxLength: 1000
+        status:
+          allOf:
+          - $ref: '#/components/schemas/StatusD06Enum'
+          title: Статус
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Створено
+        master:
+          type: object
+          additionalProperties: {}
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - master
+      - price_type
+      - price_uah
+    ClientOutcomeEnum:
+      enum:
+      - completed
+      - no_agreement
+      - not_done
+      type: string
+    ClientOutcomeRequest:
+      type: object
+      properties:
+        outcome:
+          $ref: '#/components/schemas/OutcomeEnum'
+      required:
+      - outcome
     ClientRequest:
       type: object
       properties:
@@ -5524,6 +5964,11 @@ components:
           additionalProperties: {}
           nullable: true
           readOnly: true
+        client_outcome:
+          allOf:
+          - $ref: '#/components/schemas/ClientOutcomeEnum'
+          readOnly: true
+          title: Підсумок за словами клієнта
         master:
           type: integer
           readOnly: true
@@ -5535,6 +5980,7 @@ components:
           readOnly: true
       required:
       - category_name
+      - client_outcome
       - created_at
       - id
       - master
@@ -5691,6 +6137,12 @@ components:
       - hybrid
       - phev
       type: string
+    DaysEnum:
+      enum:
+      - 1
+      - 2
+      - 3
+      type: integer
     Deal:
       type: object
       properties:
@@ -5817,6 +6269,119 @@ components:
       required:
       - email_available
       - marketing_consent_text
+    ExtendRequest:
+      type: object
+      properties:
+        days:
+          $ref: '#/components/schemas/DaysEnum'
+      required:
+      - days
+    FeedItem:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        category_name:
+          type: string
+          readOnly: true
+        category_slug:
+          type: string
+          readOnly: true
+        city:
+          type: integer
+          title: Місто
+        city_name:
+          type: string
+          readOnly: true
+        car_make:
+          type: string
+          title: Марка
+          maxLength: 50
+        car_model:
+          type: string
+          title: Модель
+          maxLength: 50
+        car_year:
+          type: integer
+          maximum: 2100
+          minimum: 1900
+          nullable: true
+          title: Рік
+        description:
+          type: string
+          title: Опис
+          maxLength: 2000
+        visit:
+          allOf:
+          - $ref: '#/components/schemas/VisitEnum'
+          title: Як зустрітися
+        budget_uah:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          nullable: true
+          title: Орієнтовний бюджет, грн
+        status:
+          allOf:
+          - $ref: '#/components/schemas/StatusAc1Enum'
+          title: Статус
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Створено
+        expires_at:
+          type: string
+          format: date-time
+          title: Діє до
+        offers_count:
+          type: integer
+          readOnly: true
+        my_offer:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          readOnly: true
+      required:
+      - category_name
+      - category_slug
+      - city
+      - city_name
+      - created_at
+      - expires_at
+      - id
+      - my_offer
+      - offers_count
+    FeedSettings:
+      type: object
+      properties:
+        notify_open_requests:
+          type: boolean
+          title: Сповіщати про нові заявки в стрічці
+        city:
+          type: integer
+          readOnly: true
+          nullable: true
+          title: Місто
+        city_name:
+          type: string
+          readOnly: true
+          default: ''
+        works_on_site:
+          type: boolean
+          readOnly: true
+          title: Виїжджає до клієнта
+        categories:
+          type: array
+          items:
+            type: string
+          readOnly: true
+      required:
+      - categories
+      - city
+      - city_name
+      - works_on_site
     FuelType94dEnum:
       enum:
       - petrol
@@ -5882,6 +6447,11 @@ components:
           additionalProperties: {}
           nullable: true
           readOnly: true
+        client_outcome:
+          allOf:
+          - $ref: '#/components/schemas/ClientOutcomeEnum'
+          readOnly: true
+          title: Підсумок за словами клієнта
         client_name:
           type: string
           readOnly: true
@@ -5891,6 +6461,7 @@ components:
       required:
       - category_name
       - client_name
+      - client_outcome
       - contact_phone
       - created_at
       - id
@@ -6126,6 +6697,12 @@ components:
       - rejected
       - spam
       type: string
+    LifetimeDaysEnum:
+      enum:
+      - 1
+      - 2
+      - 3
+      type: integer
     Listing:
       type: object
       properties:
@@ -6482,7 +7059,7 @@ components:
           title: Валюта
         price_type:
           allOf:
-          - $ref: '#/components/schemas/PriceTypeEnum'
+          - $ref: '#/components/schemas/PriceTypeBa5Enum'
           title: Тип ціни
         region:
           type: integer
@@ -6660,7 +7237,7 @@ components:
           title: Валюта
         price_type:
           allOf:
-          - $ref: '#/components/schemas/PriceTypeEnum'
+          - $ref: '#/components/schemas/PriceTypeBa5Enum'
           title: Тип ціни
         region:
           type: integer
@@ -6843,7 +7420,7 @@ components:
           title: Ціна, USD (за курсом на момент збереження)
         price_type:
           allOf:
-          - $ref: '#/components/schemas/PriceTypeEnum'
+          - $ref: '#/components/schemas/PriceTypeBa5Enum'
           title: Тип ціни
         price_reduced:
           type: boolean
@@ -7187,7 +7764,7 @@ components:
           title: Ціна, USD (за курсом на момент збереження)
         price_type:
           allOf:
-          - $ref: '#/components/schemas/PriceTypeEnum'
+          - $ref: '#/components/schemas/PriceTypeBa5Enum'
           title: Тип ціни
         price_reduced:
           type: boolean
@@ -7430,7 +8007,7 @@ components:
           title: Ціна, USD (за курсом на момент збереження)
         price_type:
           allOf:
-          - $ref: '#/components/schemas/PriceTypeEnum'
+          - $ref: '#/components/schemas/PriceTypeBa5Enum'
           title: Тип ціни
         price_reduced:
           type: boolean
@@ -7735,7 +8312,7 @@ components:
           title: Валюта
         price_type:
           allOf:
-          - $ref: '#/components/schemas/PriceTypeEnum'
+          - $ref: '#/components/schemas/PriceTypeBa5Enum'
           title: Тип ціни
         region:
           type: integer
@@ -7888,6 +8465,132 @@ components:
           $ref: '#/components/schemas/KeyEnum'
       required:
       - key
+    MyOffer:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        price_uah:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          title: Ціна, грн
+        price_type:
+          allOf:
+          - $ref: '#/components/schemas/PriceType263Enum'
+          title: Тип ціни
+        text:
+          type: string
+          title: Коментар
+          maxLength: 1000
+        status:
+          allOf:
+          - $ref: '#/components/schemas/StatusD06Enum'
+          title: Статус
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Створено
+        request:
+          type: object
+          additionalProperties: {}
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - price_type
+      - price_uah
+      - request
+    MyOpenRequest:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        category_name:
+          type: string
+          readOnly: true
+        category_slug:
+          type: string
+          readOnly: true
+        city:
+          type: integer
+          title: Місто
+        city_name:
+          type: string
+          readOnly: true
+        car_make:
+          type: string
+          title: Марка
+          maxLength: 50
+        car_model:
+          type: string
+          title: Модель
+          maxLength: 50
+        car_year:
+          type: integer
+          maximum: 2100
+          minimum: 1900
+          nullable: true
+          title: Рік
+        description:
+          type: string
+          title: Опис
+          maxLength: 2000
+        visit:
+          allOf:
+          - $ref: '#/components/schemas/VisitEnum'
+          title: Як зустрітися
+        budget_uah:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          nullable: true
+          title: Орієнтовний бюджет, грн
+        status:
+          allOf:
+          - $ref: '#/components/schemas/StatusAc1Enum'
+          title: Статус
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Створено
+        expires_at:
+          type: string
+          format: date-time
+          title: Діє до
+        offers_count:
+          type: integer
+          readOnly: true
+        lifetime_days:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          title: Строк, днів
+        can_extend:
+          type: boolean
+          readOnly: true
+        is_hidden:
+          type: boolean
+          readOnly: true
+        service_request:
+          type: integer
+          nullable: true
+          title: Заявка майстру
+      required:
+      - can_extend
+      - category_name
+      - category_slug
+      - city
+      - city_name
+      - created_at
+      - expires_at
+      - id
+      - is_hidden
+      - offers_count
     MyProfile:
       type: object
       description: The master's own profile. Status, rating and the verified mark
@@ -8061,6 +8764,13 @@ components:
       - service_review_new
       - service_profile_status
       - service_moderation
+      - open_request_new
+      - open_request_offer
+      - open_request_closing
+      - open_request_no_offers
+      - open_request_chosen
+      - open_request_ended
+      - open_request_hidden
       type: string
     NullEnum:
       enum:
@@ -8091,6 +8801,23 @@ components:
       - category
       - category_name
       - category_slug
+    OfferCreateRequest:
+      type: object
+      properties:
+        price_uah:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+        price_type:
+          $ref: '#/components/schemas/PriceType263Enum'
+        text:
+          type: string
+          minLength: 1
+          maxLength: 1000
+      required:
+      - price_type
+      - price_uah
+      - text
     OfferInput:
       type: object
       properties:
@@ -8130,6 +8857,52 @@ components:
           type: string
       required:
       - redirect_url
+    OpenRequestCreateRequest:
+      type: object
+      properties:
+        category:
+          type: integer
+        city:
+          type: integer
+        car_make:
+          type: string
+          default: ''
+          maxLength: 50
+        car_model:
+          type: string
+          default: ''
+          maxLength: 50
+        car_year:
+          type: integer
+          maximum: 2100
+          minimum: 1900
+          nullable: true
+        description:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        visit:
+          $ref: '#/components/schemas/VisitEnum'
+        budget_uah:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          nullable: true
+        lifetime_days:
+          allOf:
+          - $ref: '#/components/schemas/LifetimeDaysEnum'
+          default: 3
+      required:
+      - category
+      - city
+      - description
+      - visit
+    OutcomeEnum:
+      enum:
+      - completed
+      - no_agreement
+      - not_done
+      type: string
     PaginatedBrokerLeadListList:
       type: object
       required:
@@ -8199,6 +8972,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ClientRequest'
+    PaginatedFeedItemList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeedItem'
     PaginatedIncomingRequestList:
       type: object
       required:
@@ -8314,6 +9110,52 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/LocalListingOwner'
+    PaginatedMyOfferList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/MyOffer'
+    PaginatedMyOpenRequestList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/MyOpenRequest'
     PaginatedPublicProList:
       type: object
       required:
@@ -8541,6 +9383,12 @@ components:
           maxLength: 254
       required:
       - email
+    PatchedFeedSettingsRequest:
+      type: object
+      properties:
+        notify_open_requests:
+          type: boolean
+          title: Сповіщати про нові заявки в стрічці
     PatchedLocalListingUpdateRequest:
       type: object
       properties:
@@ -8658,7 +9506,7 @@ components:
           title: Валюта
         price_type:
           allOf:
-          - $ref: '#/components/schemas/PriceTypeEnum'
+          - $ref: '#/components/schemas/PriceTypeBa5Enum'
           title: Тип ціни
         region:
           type: integer
@@ -8999,7 +9847,12 @@ components:
           nullable: true
       required:
       - table
-    PriceTypeEnum:
+    PriceType263Enum:
+      enum:
+      - from
+      - exact
+      type: string
+    PriceTypeBa5Enum:
       enum:
       - fixed
       - negotiable
@@ -9113,10 +9966,21 @@ components:
           type: string
           nullable: true
           readOnly: true
+        jobs_done_count:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          title: Виконано робіт
+        last_job_done_on:
+          type: string
+          format: date
+          nullable: true
+          readOnly: true
       required:
       - city_name
       - cover
       - id
+      - last_job_done_on
       - region_name
       - saves_count
       - services
@@ -9178,6 +10042,16 @@ components:
           type: string
           nullable: true
           readOnly: true
+        jobs_done_count:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          title: Виконано робіт
+        last_job_done_on:
+          type: string
+          format: date
+          nullable: true
+          readOnly: true
         description:
           type: string
           title: Про себе
@@ -9204,6 +10078,7 @@ components:
       - city_name
       - cover
       - id
+      - last_job_done_on
       - photos
       - region_name
       - saves_count
@@ -9846,6 +10721,13 @@ components:
       - failed
       - reversed
       type: string
+    StatusAc1Enum:
+      enum:
+      - open
+      - chosen
+      - closed
+      - expired
+      type: string
     StatusC94Enum:
       enum:
       - at_us_warehouse
@@ -9867,6 +10749,13 @@ components:
           maxLength: 500
       required:
       - status
+    StatusD06Enum:
+      enum:
+      - active
+      - chosen
+      - not_chosen
+      - withdrawn
+      type: string
     StatusE09Enum:
       enum:
       - new
@@ -10422,6 +11311,12 @@ components:
       - aliases
       - id
       - name
+    VisitEnum:
+      enum:
+      - to_client
+      - to_master
+      - any
+      type: string
     WarningsEnum:
       enum:
       - prepayment

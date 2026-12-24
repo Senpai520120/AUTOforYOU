@@ -31,7 +31,7 @@ class Command(BaseCommand):
         from payments.models import Payment
         from pricing.models import BrokerServiceFee, RepairCostRange, UaDeliveryRate, UsLandRoute, UsStateRegion
         from reports.models import Report
-        from services.models import ServiceRequest
+        from services.models import OpenRequest, ServiceRequest
         from shipments.models import Shipment
         from vehicles.models import Vehicle
 
@@ -60,6 +60,8 @@ class Command(BaseCommand):
                 # Reports on master reviews are PROTECT too, and both ends of a request (9.63).
                 (Report, Q(pro_review__request__author_id__in=user_ids)
                  | Q(pro_review__request__master__user_id__in=user_ids)),
+                # OpenRequest.author is PROTECT; its offers cascade (9.70).
+                (OpenRequest, Q(author_id__in=user_ids)),
                 (ServiceRequest, Q(author_id__in=user_ids) | Q(master__user_id__in=user_ids)),
                 (User, Q(pk__in=user_ids)),
                 # Демо-тарифы калькулятора из e2e_seed (2.7): иначе держат демо-баннер на стенде

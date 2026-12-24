@@ -1,10 +1,16 @@
 /** Directory of masters (task 9.63): types of /api/v1/services/ and labels shared by its pages. */
 import { formatNumber } from '@/lib/format';
+import { pluralUk } from '@/lib/plural';
 
 export type ProKind = 'private' | 'fop' | 'sto';
 export type ProStatus = 'draft' | 'moderation' | 'published' | 'rejected' | 'blocked';
 export type ServiceRequestStatus = 'new' | 'accepted' | 'done' | 'declined' | 'cancelled';
 export type PriceCurrency = 'UAH' | 'USD' | 'EUR';
+export type ClientOutcome = 'completed' | 'no_agreement' | 'not_done';
+export type VisitType = 'to_client' | 'to_master' | 'any';
+export type FeedStatus = 'open' | 'chosen' | 'closed' | 'expired';
+export type OfferStatus = 'active' | 'chosen' | 'not_chosen' | 'withdrawn';
+export type OfferPriceType = 'from' | 'exact';
 
 export interface ServiceCategory {
   id: number;
@@ -52,6 +58,9 @@ export interface ProCardData {
   /** Live accounts that keep this master in «Мої майстри». */
   saves_count: number;
   cover: string | null;
+  /** Jobs confirmed by clients. */
+  jobs_done_count: number;
+  last_job_done_on: string | null;
 }
 
 export interface ProDetail extends ProCardData {
@@ -146,6 +155,8 @@ interface ServiceRequestBase {
   status: ServiceRequestStatus;
   created_at: string;
   review: ProReview | null;
+  /** The client's word on how it ended; '' until said. Never public. */
+  client_outcome: ClientOutcome | '';
 }
 
 export interface ClientServiceRequest extends ServiceRequestBase {
@@ -196,4 +207,114 @@ export function priceFromLabel(offer: Pick<ProOffer, 'price_from' | 'currency'>)
 
 export function carLabel(r: Pick<ServiceRequestBase, 'car_make' | 'car_model' | 'car_year'>): string {
   return [r.car_make, r.car_model, r.car_year].filter(Boolean).join(' ');
+}
+
+// Feed of requests to all masters (task 9.70).
+
+interface FeedRequestBase {
+  id: number;
+  category_name: string;
+  category_slug: string;
+  city: number;
+  city_name: string;
+  car_make: string;
+  car_model: string;
+  car_year: number | null;
+  description: string;
+  visit: VisitType;
+  budget_uah: string | null;
+  status: FeedStatus;
+  created_at: string;
+  expires_at: string;
+}
+
+export interface MyOpenRequest extends FeedRequestBase {
+  offers_count: number;
+  lifetime_days: number;
+  can_extend: boolean;
+  is_hidden: boolean;
+  service_request: number | null;
+}
+
+export interface NewOpenRequest {
+  category: number;
+  city: number;
+  car_make: string;
+  car_model: string;
+  car_year: number | null;
+  description: string;
+  visit: VisitType;
+  budget_uah: string | null;
+  lifetime_days: number;
+  captcha_token?: string;
+  website: string;
+}
+
+export interface NewOffer {
+  price_uah: string;
+  price_type: OfferPriceType;
+  text: string;
+}
+
+export interface OwnOffer extends NewOffer {
+  id: number;
+  status: OfferStatus;
+  created_at: string;
+}
+
+export interface FeedItem extends FeedRequestBase {
+  offers_count: number;
+  my_offer: OwnOffer | null;
+}
+
+export interface MyOffer extends OwnOffer {
+  request: FeedRequestBase;
+}
+
+export interface ClientOffer extends OwnOffer {
+  master: ProCardData;
+}
+
+export interface FeedSettings {
+  notify_open_requests: boolean;
+  city: number | null;
+  city_name: string;
+  works_on_site: boolean;
+  categories: string[];
+}
+
+export const MAX_OFFERS = 5;
+export const LIFETIME_DAYS = [1, 2, 3] as const;
+
+export const VISIT_LABELS: Record<VisitType, string> = {
+  to_client: 'Майстер приїде до мене',
+  to_master: 'Приїду сам',
+  any: 'Будь-який варіант',
+};
+
+export const OUTCOME_LABELS: Record<ClientOutcome, string> = {
+  completed: 'Роботу виконано',
+  no_agreement: 'Не домовились',
+  not_done: 'Роботу не виконано',
+};
+
+export const FEED_STATUS_LABELS: Record<FeedStatus, string> = {
+  open: 'Відкрита',
+  chosen: 'Майстра обрано',
+  closed: 'Закрита',
+  expired: 'Строк минув',
+};
+
+export const OFFER_STATUS_LABELS: Record<OfferStatus, string> = {
+  active: 'Чекає на рішення',
+  chosen: 'Вас обрали',
+  not_chosen: 'Не обрано',
+  withdrawn: 'Відкликано',
+};
+
+export const daysLabel = (days: number) => `${days} ${pluralUk(days, { one: 'день', few: 'дні', many: 'днів' })}`;
+
+export function offerPriceLabel(offer: Pick<NewOffer, 'price_uah' | 'price_type'>): string {
+  const price = `${formatNumber(offer.price_uah)} грн`;
+  return offer.price_type === 'from' ? `від ${price}` : price;
 }

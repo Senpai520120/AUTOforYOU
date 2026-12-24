@@ -16,6 +16,8 @@ export interface SectionFlags {
   dealers: boolean;
   shipments: boolean;
   services: boolean;
+  /** Feed of clients' requests to masters; only inside the directory. */
+  serviceFeed: boolean;
 }
 
 /** Pages that answer 404 until their content is published. */
@@ -68,6 +70,8 @@ const RULES: Record<string, (c: SectionContext) => boolean> = {
   '/services': c => c.flags.services,
   '/me/master': c => c.flags.services,
   '/me/master-requests': c => c.flags.services,
+  '/me/master-requests/feed': c => c.flags.serviceFeed,
+  '/services/request': c => c.flags.serviceFeed,
   '/me/service-requests': c => c.flags.services,
   '/me/masters': c => c.flags.services,
 };
@@ -84,7 +88,7 @@ export function visibleLinks<T extends { href: string }>(links: T[], context: Se
 
 type FlagSettings = Partial<Pick<SiteSettings,
   'c2c_enabled' | 'c2c_public_posting_enabled' | 'payments_enabled' | 'lots_enabled' | 'b2b_enabled' | 'dealers_enabled' | 'shipments_enabled'
-  | 'services_enabled'>>;
+  | 'services_enabled' | 'service_feed_enabled'>>;
 
 /** null (the API is down) closes everything. */
 export function sectionFlags(s: FlagSettings | null): SectionFlags {
@@ -98,5 +102,6 @@ export function sectionFlags(s: FlagSettings | null): SectionFlags {
     dealers: s?.dealers_enabled === true,
     shipments: s?.shipments_enabled === true,
     services: s?.services_enabled === true,
+    serviceFeed: s?.service_feed_enabled === true,
   };
 }

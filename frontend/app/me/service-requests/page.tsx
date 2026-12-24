@@ -1,14 +1,19 @@
 'use client';
 import Link from 'next/link';
 import { servicesApi } from '@/api/services';
+import MyOpenRequests from '@/components/services/MyOpenRequests';
+import OutcomeButtons from '@/components/services/OutcomeButtons';
 import RequestList from '@/components/services/RequestList';
 import RequestSummary from '@/components/services/RequestSummary';
 import ReviewForm from '@/components/services/ReviewForm';
 import { Button } from '@/components/shadcn/button';
+import { useSiteConfig } from '@/lib/use-site-config';
 
 export default function ServiceRequestsPage() {
+  const feedEnabled = useSiteConfig()?.service_feed_enabled === true;
   return (
     <RequestList title="Мої заявки майстрам" emptyTitle="Ви ще не залишали заявок" fetchPage={servicesApi.myRequests}
+      before={feedEnabled ? reload => <MyOpenRequests onChosen={reload} /> : undefined}
       render={(r, act) => (
         <>
           <RequestSummary request={r} />
@@ -23,6 +28,7 @@ export default function ServiceRequestsPage() {
             </Button>
           )}
           {r.review && <p className="text-sm text-muted-foreground">Ваш відгук: ★ {r.review.score}</p>}
+          {feedEnabled && <OutcomeButtons request={r} act={act} />}
           {r.status === 'done' && !r.review && (
             <ReviewForm onSubmit={data => act(() => servicesApi.createReview(r.id, data))} />
           )}

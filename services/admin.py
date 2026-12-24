@@ -1,10 +1,24 @@
+
 from django.contrib import admin, messages
 from django.db import transaction
+from django.utils import timezone
 
+from audit.models import AuditAction
+from audit.services import log_action
 from users.admin import ask_reason
 
-from . import workflow
-from .models import ProContactView, ProPhoto, ProProfile, ProReview, ProService, ServiceCategory, ServiceRequest
+from . import feed, notify, workflow
+from .models import (
+    OpenRequest,
+    ProContactView,
+    ProPhoto,
+    ProProfile,
+    ProReview,
+    ProService,
+    RequestOffer,
+    ServiceCategory,
+    ServiceRequest,
+)
 
 MODERATE = 'services.moderate_proprofile'
 REASON_REQUIRED = 'Вкажіть причину.'
@@ -162,11 +176,38 @@ class ProContactViewAdmin(admin.ModelAdmin):
         return False
 
 
+@admin.action(permissions=['moderate'], description='Скасувати хибне підтвердження роботи (з причиною)')
+def void_confirmations(modeladmin, request, queryset):
+    reason, response = ask_reason(
+        modeladmin, request, queryset, title='Скасування підтвердження', prompt='Вкажіть причину',
+        required_error=REASON_REQUIRED,
+    )
+    if response is not None:
+        return response
+    count = 0
+    for pk in list(queryset.values_list('pk', flat=True)):
+        try:
+            with transaction.atomic():
+                service_request = workflow.void_confirmation(pk)
+                log_action(request.user, AuditAction.JOB_CONFIRMATION_VOID, service_request, reason=reason,
+                           request=request)
+        except workflow.TransitionError as error:
+            modeladmin.message_user(request, f'#{pk}: {error.messages[0]}', messages.WARNING)
+            continue
+        count += 1
+    modeladmin.message_user(request, f'Скасовано: {count}.', messages.SUCCESS)
+    return None
+
+
 @admin.register(ServiceRequest)
 class ServiceRequestAdmin(admin.ModelAdmin):
-    list_display = ['pk', 'master', 'category', 'status', 'created_at']
-    list_filter = ['status', 'category']
+    list_display = ['pk', 'master', 'category', 'status', 'client_outcome', 'job_counted', 'created_at']
+    list_filter = ['status', 'client_outcome', 'job_counted', 'category']
     list_select_related = ['master', 'category']
+    actions = [void_confirmations]
+
+    def has_moderate_permission(self, request):
+        return request.user.has_perm(MODERATE)
 
     def has_add_permission(self, request):
         return False
@@ -186,3 +227,107 @@ class ProReviewAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request):
         return False
+
+
+class NoAnswersFilter(admin.SimpleListFilter):
+    title = 'Відгуки'
+    parameter_name = 'unanswered'
+
+    def lookups(self, request, model_admin):
+        return [('day', 'Немає відгуків понад 24 години')]
+
+    def queryset(self, request, queryset):
+        if self.value() != 'day':
+            return queryset
+        return queryset.filter(offers_count=0, created_at__lte=timezone.now() - feed.NO_OFFERS_AFTER)
+
+
+class RequestOfferInline(_ReadOnlyInline):
+    """The price is between the master and the client; a moderator reads only the text."""
+    model = RequestOffer
+    fields = ['master', 'text', 'status', 'created_at']
+    readonly_fields = fields
+
+
+@admin.action(permissions=['moderate'], description='Приховати зі стрічки (з причиною)')
+def hide_open_requests(modeladmin, request, queryset):
+    reason, response = ask_reason(
+        modeladmin, request, queryset, title='Приховування заявки', prompt='Вкажіть причину',
+        required_error=REASON_REQUIRED,
+    )
+    if response is not None:
+        return response
+    count = 0
+    for pk in list(queryset.values_list('pk', flat=True)):
+        with transaction.atomic():
+            open_request = OpenRequest.objects.select_for_update().get(pk=pk)
+            if open_request.hidden_at is not None:
+                continue
+            open_request.hidden_at = timezone.now()
+            open_request.hidden_by = request.user
+            open_request.hidden_reason = reason[:500]
+            open_request.save(update_fields=['hidden_at', 'hidden_by', 'hidden_reason'])
+            log_action(request.user, AuditAction.OPEN_REQUEST_HIDE, open_request, reason=reason, request=request)
+            notify.open_request_hidden(open_request)
+        count += 1
+    modeladmin.message_user(request, f'Приховано: {count}.', messages.SUCCESS)
+    return None
+
+
+@admin.action(permissions=['moderate'], description='Повернути в стрічку')
+def unhide_open_requests(modeladmin, request, queryset):
+    count = 0
+    for pk in list(queryset.values_list('pk', flat=True)):
+        with transaction.atomic():
+            open_request = OpenRequest.objects.select_for_update().get(pk=pk)
+            if open_request.hidden_at is None:
+                continue
+            open_request.hidden_at = open_request.hidden_by = None
+            open_request.hidden_reason = ''
+            open_request.save(update_fields=['hidden_at', 'hidden_by', 'hidden_reason'])
+            log_action(request.user, AuditAction.OPEN_REQUEST_UNHIDE, open_request, request=request)
+        count += 1
+    modeladmin.message_user(request, f'Повернуто: {count}.', messages.SUCCESS)
+
+
+@admin.register(OpenRequest)
+class OpenRequestAdmin(admin.ModelAdmin):
+    """The client's words are never edited; a moderator may only take the request out of the feed."""
+    list_display = ['pk', 'category', 'city', 'status', 'offers_count', 'is_hidden', 'created_at', 'expires_at']
+    list_filter = ['status', NoAnswersFilter, ('hidden_at', admin.EmptyFieldListFilter), 'category']
+    search_fields = ['=pk', '=author__id', 'description']
+    list_select_related = ['category', 'city']
+    inlines = [RequestOfferInline]
+    actions = [hide_open_requests, unhide_open_requests]
+
+    def get_queryset(self, request):
+        return feed.with_offers_count(super().get_queryset(request))
+
+    @admin.display(description='Відгуків', ordering='offers_count')
+    def offers_count(self, obj):
+        return obj.offers_count
+
+    @admin.display(description='Приховано', boolean=True)
+    def is_hidden(self, obj):
+        return obj.hidden_at is not None
+
+    def get_readonly_fields(self, request, obj=None):
+        return [f.name for f in self.model._meta.fields if f.name != 'id']
+
+    def has_module_permission(self, request):
+        return request.user.has_perm(MODERATE)
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.has_perm(MODERATE)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def has_moderate_permission(self, request):
+        return request.user.has_perm(MODERATE)

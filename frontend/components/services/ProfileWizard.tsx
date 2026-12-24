@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react';
 import { servicesApi } from '@/api/services';
 import { FIELD_CLASS, FIELD_LABEL_CLASS } from '@/components/local/field-classes';
 import { Button } from '@/components/shadcn/button';
+import CityPicker from '@/components/services/CityPicker';
 import { getErrorMessage } from '@/lib/errors';
 import {
   PRO_KIND_LABELS, priceFromLabel,
@@ -163,7 +164,7 @@ export default function ProfileWizard({ initial, categories }: { initial: MyProf
         )}
 
         {step === 1 && (
-          <CityStep profile={form}
+          <CityPicker initialRegion={form.region} city={form.city} cityName={form.city_name}
             onChange={(city, city_name) => setForm(f => ({ ...f, city, city_name }))} />
         )}
 
@@ -261,68 +262,6 @@ export default function ProfileWizard({ initial, categories }: { initial: MyProf
         )}
       </div>
     </div>
-  );
-}
-
-type City = { id: number; name: string; district_name: string };
-
-function CityStep({ profile, onChange }: { profile: MyProfile; onChange: (city: number | null, name: string) => void }) {
-  const [regions, setRegions] = useState<{ id: number; name: string }[]>([]);
-  const [region, setRegion] = useState<number | null>(profile.region);
-  const [query, setQuery] = useState('');
-  const [cities, setCities] = useState<City[]>([]);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    servicesApi.regions().then(setRegions).catch(() => setFailed(true));
-  }, []);
-
-  useEffect(() => {
-    if (!region) return;
-    let alive = true;
-    servicesApi.cities(region, query.trim())
-      .then(list => { if (alive) setCities(list); })
-      .catch(() => { if (alive) setFailed(true); });
-    return () => { alive = false; };
-  }, [region, query]);
-
-  // The chosen city may be outside the current search result: keep it selectable.
-  const known = cities.some(c => c.id === profile.city);
-
-  return (
-    <>
-      <label className="block">
-        <span className={FIELD_LABEL_CLASS}>Область</span>
-        <select value={region ?? ''} className={FIELD_CLASS}
-          onChange={e => { setRegion(Number(e.target.value) || null); setCities([]); onChange(null, ''); }}>
-          <option value="">Оберіть область</option>
-          {regions.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
-        </select>
-      </label>
-      {region && (
-        <>
-          <label className="block">
-            <span className={FIELD_LABEL_CLASS}>Пошук населеного пункту</span>
-            <input value={query} onChange={e => setQuery(e.target.value)} className={FIELD_CLASS} />
-          </label>
-          <label className="block">
-            <span className={FIELD_LABEL_CLASS}>Місто</span>
-            <select value={profile.city ?? ''} className={FIELD_CLASS}
-              onChange={e => {
-                const id = Number(e.target.value) || null;
-                onChange(id, cities.find(c => c.id === id)?.name ?? '');
-              }}>
-              <option value="">Оберіть місто</option>
-              {profile.city && !known && <option value={profile.city}>{profile.city_name}</option>}
-              {cities.map(c => (
-                <option key={c.id} value={c.id}>{c.name}{c.district_name ? ` (${c.district_name})` : ''}</option>
-              ))}
-            </select>
-          </label>
-        </>
-      )}
-      {failed && <p role="alert" className="text-sm text-destructive">Не вдалося завантажити список міст.</p>}
-    </>
   );
 }
 

@@ -1,5 +1,5 @@
 import { formatDate } from '@/lib/format';
-import { REQUEST_STATUS_LABELS, carLabel, type ClientServiceRequest, type IncomingServiceRequest } from '@/lib/services';
+import { OUTCOME_LABELS, REQUEST_STATUS_LABELS, carLabel, type ClientServiceRequest, type IncomingServiceRequest } from '@/lib/services';
 
 /** What both sides of a request see. */
 export default function RequestSummary({ request }: { request: ClientServiceRequest | IncomingServiceRequest }) {
@@ -16,6 +16,11 @@ export default function RequestSummary({ request }: { request: ClientServiceRequ
           request.desired_date && `бажано ${formatDate(request.desired_date)}`].filter(Boolean).join(' · ')}
       </p>
       <p className="whitespace-pre-line text-sm text-foreground">{request.description}</p>
+      {request.client_outcome && (
+        <p data-testid="request-outcome" className="text-sm font-medium text-foreground">
+          Клієнт повідомив: {OUTCOME_LABELS[request.client_outcome]}
+        </p>
+      )}
     </>
   );
 }
