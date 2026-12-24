@@ -34,6 +34,29 @@ test.describe('10.36 header on a phone', () => {
   });
 });
 
+test.describe('9.10 actions of an ad', () => {
+  test.use({ storageState: storageStatePath('dealer') });
+
+  test('the heart explains itself on hover; sharing and complaining stand in one row', async ({ page, api }) => {
+    const seller = await api('seller');
+    const body = await (await seller.get('/api/v1/local/my-listings/')).json();
+    const items: { id: number; description: string }[] = Array.isArray(body) ? body : body.results;
+    const listing = items.find((l) => l.description.startsWith('[E2E] Skoda Octavia'));
+    if (!listing) throw new Error('e2e_seed: no active ad of the seller');
+    await page.goto(`/local/${listing.id}`);
+
+    const hint = page.getByTestId('heart-hint');
+    await expect(hint).toBeHidden();
+    await page.getByRole('button', { name: /^(Додати в обране|Прибрати з обраного)$/ }).hover();
+    await expect(hint).toBeVisible();
+
+    const share = await page.getByRole('button', { name: 'Поділитися', exact: true }).boundingBox();
+    const report = await page.getByRole('button', { name: 'Поскаржитися', exact: true }).boundingBox();
+    expect(report?.y).toBe(share?.y);
+    expect(report?.height).toBe(share?.height);
+  });
+});
+
 test.describe('10.36 long ad form', () => {
   test.use({ storageState: storageStatePath('seller'), viewport: { width: 390, height: 844 } });
 

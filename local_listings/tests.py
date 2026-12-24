@@ -611,7 +611,7 @@ class TestListingImageUpload(APITestCase):
         r = self.client.post(self.url, {'images': png}, format='multipart')
         self.assertEqual(r.status_code, 201)
         img = LocalListingImage.objects.get(listing=self.listing)
-        self.assertRegex(img.image.name, r'^local_listings/[0-9a-f]{32}\.png$')
+        self.assertRegex(img.image.name, r'^local_listings/[0-9a-f]{32}\.jpg$')
 
     def test_saved_file_has_no_gps_and_uuid_name(self):
         self._auth(self.owner)

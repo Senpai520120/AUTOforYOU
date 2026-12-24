@@ -38,7 +38,11 @@ test.describe('9.10: share', () => {
       const seen = window as unknown as { shared: unknown };
       Object.defineProperty(navigator, 'share', {
         configurable: true,
-        value: sheet ? async (data: unknown) => { seen.shared = data; } : undefined,
+        // Like a real browser: refused until the tap is finished.
+        value: sheet ? async (data: unknown) => {
+          if (window.event?.type !== 'click') throw new DOMException('no user activation', 'NotAllowedError');
+          seen.shared = data;
+        } : undefined,
       });
       Object.defineProperty(navigator, 'clipboard', {
         configurable: true,
@@ -53,22 +57,25 @@ test.describe('9.10: share', () => {
     const id = await adId(page.request, 'Lifecycle', 'LcSimilar');
     await page.goto(`/local/${id}?utm_source=secret`);
     await page.getByTestId('share-listing').getByRole('button', { name: 'Поділитися' }).click();
+    await expect(page.getByRole('menu')).toHaveCount(0);
     await expect.poll(() => shared(page)).toMatchObject({ url: expect.stringMatching(new RegExp(`/local/${id}$`)) });
   });
 
-  test('without a system sheet the link is copied; Telegram and Viber carry the same address', async ({ page }) => {
+  test('without a system sheet a menu offers Telegram, Viber and the link to copy', async ({ page }) => {
     await stubSharing(page, false);
     const id = await adId(page.request, 'Lifecycle', 'LcSimilar');
     await openAd(page, id);
     const block = page.getByTestId('share-listing');
+    await expect(page.getByRole('link', { name: 'Viber' })).toHaveCount(0); // one button until it is pressed
     await block.getByRole('button', { name: 'Поділитися' }).click();
+    const path = encodeURIComponent(`/local/${id}`);
+    await expect(page.getByRole('menuitem', { name: 'Telegram' }))
+      .toHaveAttribute('href', new RegExp(`^https://t\\.me/share/url\\?url=[^&]*${path}&text=`));
+    await expect(page.getByRole('menuitem', { name: 'Viber' }))
+      .toHaveAttribute('href', new RegExp(`^viber://forward\\?text=.*${path}$`));
+    await page.getByRole('menuitem', { name: 'Скопіювати посилання' }).click();
     await expect(block.getByRole('status')).toHaveText('Посилання скопійовано.');
     expect(await shared(page)).toMatch(new RegExp(`^https?://[^?#]+/local/${id}$`));
-    const path = encodeURIComponent(`/local/${id}`);
-    await expect(block.getByRole('link', { name: 'Telegram' }))
-      .toHaveAttribute('href', new RegExp(`^https://t\\.me/share/url\\?url=[^&]*${path}&text=`));
-    await expect(block.getByRole('link', { name: 'Viber' }))
-      .toHaveAttribute('href', new RegExp(`^viber://forward\\?text=.*${path}$`));
   });
 });
 

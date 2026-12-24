@@ -57,6 +57,7 @@ export default function HeartButton({ listingType, listingId, size = 'md' }: Pro
     }
   };
 
+  const label = isFav ? 'Прибрати з обраного' : 'Додати в обране';
   const sz = size === 'sm' ? 'size-4' : 'size-5';
 
   return (
@@ -67,15 +68,22 @@ export default function HeartButton({ listingType, listingId, size = 'md' }: Pro
         e.stopPropagation();
         signedIn(toggle);
       }}
-      aria-label={isFav ? 'Прибрати з обраного' : 'Додати в обране'}
+      aria-label={label}
       disabled={loading}
       aria-pressed={isFav}
-      className={`relative flex items-center justify-center rounded-full after:absolute after:left-1/2 after:top-1/2 after:size-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] transition-colors focus-visible:ring-2 focus-visible:ring-ring ${
+      className={`peer relative flex items-center justify-center rounded-full after:absolute after:left-1/2 after:top-1/2 after:size-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] transition-colors focus-visible:ring-2 focus-visible:ring-ring ${
         size === 'sm' ? 'p-1' : 'p-2'
       } ${isFav ? 'text-destructive' : 'text-muted-foreground hover:text-destructive'}`}
     >
       <Heart className={sz} fill={isFav ? 'currentColor' : 'none'} strokeWidth={ICON_STROKE} aria-hidden="true" />
     </button>
+    {/* For the mouse and the keyboard only; a screen reader has the same words as the name of the button. */}
+    {!error && (
+      <span aria-hidden="true" data-testid="heart-hint"
+        className="pointer-events-none invisible absolute right-0 top-full z-20 mt-1 whitespace-nowrap rounded bg-foreground px-2 py-1 text-xs text-background shadow peer-hover:visible peer-focus-visible:visible">
+        {label}
+      </span>
+    )}
     {error && (
       <span role="alert" className="absolute right-0 top-full mt-1 z-20 whitespace-nowrap rounded bg-destructive px-2 py-1 text-xs text-destructive-foreground shadow">
         {error}

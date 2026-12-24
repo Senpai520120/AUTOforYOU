@@ -73,15 +73,16 @@ def check_photo_limit(current: int, adding: int) -> None:
         raise ValidationError({'detail': f'Перевищено ліміт {limit} фото. Зараз: {current}.'})
 
 
-def prepare_photo(file, *, quarter_turn=False, as_jpeg=False) -> tuple:
+def prepare_photo(file, *, quarter_turn=False) -> tuple:
     """(cleaned image, thumbnail) or ``ImageUploadError``.
 
     Тип — по содержимому (content_type и расширение клиента игнорируются), EXIF снимается,
     имя — uuid (задача 1.10); 8.4: ресайз и миниатюра.
+    Always JPEG: the social card (frontend/lib/og-card.tsx) cannot draw WebP, and a photo in PNG is several times larger.
     """
     content = sanitize_image(file, max_bytes=max_bytes_from_setting('LOCAL_LISTING_PHOTO_MAX_SIZE_MB'),
                              max_side=int(settings.LOCAL_LISTING_PHOTO_MAX_SIDE),
-                             quarter_turn=quarter_turn, as_jpeg=as_jpeg)
+                             quarter_turn=quarter_turn, as_jpeg=True)
     return content, make_thumbnail(content, max_side=int(settings.LOCAL_LISTING_THUMB_MAX_SIDE))
 
 
