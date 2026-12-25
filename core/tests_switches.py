@@ -22,6 +22,8 @@ from site_settings.models import SectionPause
 from site_settings.sections import pause_section, resume_section
 from telegram_bot.ad_handlers import _section_open
 from telegram_bot.bot_commands import install_bot_commands
+from telegram_bot.handlers import cmd_help
+from telegram_bot.texts import get_text
 from tests.base import SectionPausesTestCase
 from tests.factories import auth_client, make_admin_role, make_local_listing, make_user
 from users import social
@@ -203,6 +205,16 @@ class PausedSectionTests(_PauseTestCase):
         names = [command.command for command in bot.set_my_commands.await_args.args[0]]
         self.assertNotIn('sell', names)
         self.assertIn('searches', names)
+
+    def test_bot_help_does_not_offer_a_paused_section(self):
+        for flag in ('C2C_ENABLED', 'LOTS_ENABLED'):
+            self.pause(flag)
+        cache.clear()
+        switches.forget()
+        message = mock.AsyncMock()
+        message.chat.type, message.from_user.id = 'private', 1
+        async_to_sync(cmd_help)(message)
+        self.assertNotIn(get_text('help_searches'), message.answer.await_args.args[0])
 
     @override_settings(DEBUG=False, PAYMENTS_ENABLED=True)
     def test_launch_check_still_reports_the_environment(self):
