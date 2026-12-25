@@ -1,3 +1,4 @@
+import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import EmptyState from '@/components/ui/EmptyState';
@@ -31,6 +32,8 @@ export async function generateMetadata(): Promise<Metadata> {
   });
 }
 
+const CRUMBS = [{ name: HOME_LABEL, path: '/' }, { name: HOW_IT_WORKS_LABEL, path: '/how-it-works' }];
+
 export default async function HowItWorksPage() {
   const data = await getHowItWorks();
   const models = data?.published ? await getLandingList() : null;
@@ -39,9 +42,10 @@ export default async function HowItWorksPage() {
   return (
     <div className="max-w-3xl mx-auto">
       {data?.published && (
-        <JsonLd data={breadcrumbLd([{ name: HOME_LABEL, path: '/' }, { name: HOW_IT_WORKS_LABEL, path: '/how-it-works' }])} />
+        <JsonLd data={breadcrumbLd(CRUMBS)} />
       )}
-      <h1 className="mb-8 text-3xl font-medium text-foreground md:text-4xl">{HOW_IT_WORKS_LABEL}</h1>
+      <Breadcrumbs crumbs={CRUMBS} />
+      <h1 className="mt-4 mb-6 text-2xl font-medium text-foreground">{HOW_IT_WORKS_LABEL}</h1>
 
       {data === null && <ErrorState error={null} />}
 

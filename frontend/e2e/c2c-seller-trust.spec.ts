@@ -86,7 +86,7 @@ test.describe('Довіра до продавця (8.6)', () => {
     await expect(page.getByTestId('seller-profile')).toHaveCount(0);
     // The way out must lead to an existing page: there is no /local index, the catalog is /ua.
     await page.getByRole('main').getByRole('link', { name: 'До оголошень' }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Каталог Україна' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Авто в Україні' })).toBeVisible();
   });
 
   test('обхід: у HTML сторінки продавця і оголошення немає email і телефону', async ({ page, api }) => {

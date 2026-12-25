@@ -11,6 +11,8 @@ from django.db.models.functions import TruncDate
 from django.utils import timezone
 
 from audit.models import AuditAction, AuditLog
+from core.c2c import switch_states
+from core.modules import MODULE_FLAGS, module_enabled
 from feedback.models import ContactMessage, MessageStatus
 from leads.models import Lead, LeadPartnerStatusChange, LeadStatus, PartnerStatus
 from local_listings.models import LocalListing, PendingLocalListingProxy
@@ -34,6 +36,38 @@ COUNTER_SERIES = (
     (MetricKey.LISTING_SUBMITTED, 'Подані оголошення'),
     (MetricKey.PHONE_VIEW, 'Покази телефону в оголошеннях'),
 )
+
+MODULE_LABELS = {
+    'lots': 'Лоти аукціонів',
+    'b2b': 'Гуртовий розділ B2B',
+    'dealers': 'Каталог дилерів',
+    'shipments': 'Відстеження контейнерів',
+    'vin_reports': 'Платні VIN-звіти',
+    'buy_vs_import': '«Купити готове чи пригнати» в оголошенні',
+    'mvs_registry': 'Реєстрації за реєстром МВС',
+    'dealer_feed': 'Оголошення дилера з файлу за посиланням',
+    'services': 'Майстри',
+    'service_feed': 'Стрічка заявок для майстрів',
+    'service_feed_photos': 'Фото в заявці майстрам',
+    'service_works': 'Роботи майстра «до і після»',
+    'service_booking': 'Запис до майстра на час',
+    'direct_messages': 'Особисті повідомлення без оголошення',
+}
+
+
+def site_sections() -> list[dict]:
+    """Which parts of the site are on (9.36). View only: the switches live in the environment (core/modules.py).
+
+    `blocked` - the switch is on, but the section it belongs to is off.
+    """
+    rows = [
+        *switch_states(),
+        *((MODULE_LABELS.get(name, name), flag, module_enabled(name)) for name, flag in MODULE_FLAGS.items()),
+        ('Вхід через Google', 'GOOGLE_LOGIN_ENABLED', settings.GOOGLE_LOGIN_ENABLED),
+        ('Вхід через Telegram', 'TELEGRAM_LOGIN_ENABLED', settings.TELEGRAM_LOGIN_ENABLED),
+    ]
+    return [{'label': label, 'flag': flag, 'enabled': enabled, 'blocked': not enabled and bool(getattr(settings, flag))}
+            for label, flag, enabled in rows]
 
 
 def _queue(queryset, since_field: str) -> dict:

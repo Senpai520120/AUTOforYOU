@@ -57,6 +57,8 @@ class SavedSearch(models.Model):
     notify_since = models.DateTimeField(null=True, blank=True, editable=False)
 
     class Meta:
+        verbose_name = 'Збережений пошук'
+        verbose_name_plural = 'Збережені пошуки'
         ordering = ['-created_at']
 
     @property

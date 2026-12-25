@@ -15,8 +15,8 @@ class DateRangeModel(models.Model):
     (overlap_key_fields) не пересекаются - проверка в clean() (админка). Если пересечение всё же
     есть (данные в обход clean), калькулятор берёт запись с самым поздним valid_from.
     """
-    valid_from = models.DateField(verbose_name='Действует с')
-    valid_to = models.DateField(null=True, blank=True, verbose_name='Действует по')
+    valid_from = models.DateField(verbose_name='Діє з')
+    valid_to = models.DateField(null=True, blank=True, verbose_name='Діє до')
     # 2.6 (02-C2): пока среди применённых ставок есть непроверенные, сайт показывает демо-баннер.
     is_verified = models.BooleanField(default=False, verbose_name='Перевірено власником')
 
@@ -98,34 +98,34 @@ class AuctionFeeTier(AuctionSourceModel, DateRangeModel):
         IAAI = 'iaai', 'IAAI'
 
     class MemberType(models.TextChoices):
-        PUBLIC = 'public', 'Публичный'
-        LICENSED = 'licensed', 'Лицензированный дилер'
+        PUBLIC = 'public', 'Публічний'
+        LICENSED = 'licensed', 'Ліцензований дилер'
         BROKER = 'broker', 'Брокер'
 
     class PaymentType(models.TextChoices):
-        SECURED = 'secured', 'Обеспечённый'
-        UNSECURED = 'unsecured', 'Необеспечённый'
+        SECURED = 'secured', 'Гарантований (secured)'
+        UNSECURED = 'unsecured', 'Негарантований (unsecured)'
 
     class TitleType(models.TextChoices):
-        CLEAN = 'clean', 'Чистый (clean)'
+        CLEAN = 'clean', 'Чистий (clean)'
         SALVAGE = 'salvage', 'Salvage / Rebuildable'
-        ANY = 'any', 'Любой (не различается)'
+        ANY = 'any', 'Будь-який (не розрізняється)'
 
     auction = models.CharField(max_length=10, choices=Auction.choices, verbose_name='Аукцион')
-    member_type = models.CharField(max_length=10, choices=MemberType.choices, default=MemberType.PUBLIC, verbose_name='Тип участника')
-    payment_type = models.CharField(max_length=10, choices=PaymentType.choices, default=PaymentType.SECURED, verbose_name='Тип оплаты')
-    title_type = models.CharField(max_length=10, choices=TitleType.choices, default=TitleType.ANY, verbose_name='Тип титула')
-    bid_min = models.DecimalField(max_digits=10, decimal_places=2, verbose_name='Ставка от ($)')
-    bid_max = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True, verbose_name='Ставка до ($, пусто=без лимита)')
+    member_type = models.CharField(max_length=10, choices=MemberType.choices, default=MemberType.PUBLIC, verbose_name='Тип учасника')
+    payment_type = models.CharField(max_length=10, choices=PaymentType.choices, default=PaymentType.SECURED, verbose_name='Тип оплати')
+    title_type = models.CharField(max_length=10, choices=TitleType.choices, default=TitleType.ANY, verbose_name='Тип титулу')
+    bid_min = models.DecimalField(max_digits=10, decimal_places=2, verbose_name='Ставка від ($)')
+    bid_max = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True, verbose_name='Ставка до ($, порожньо=без ліміту)')
     # Ровно одно из двух:
     fee_flat = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True, verbose_name='Фикс. сбор ($)')
-    fee_percent = models.DecimalField(max_digits=6, decimal_places=4, null=True, blank=True, verbose_name='% от ставки (напр. 0.0600 = 6%)')
+    fee_percent = models.DecimalField(max_digits=6, decimal_places=4, null=True, blank=True, verbose_name='% від ставки (напр. 0.0600 = 6%)')
 
     overlap_key_fields = ('auction', 'member_type', 'payment_type', 'title_type', 'bid_min')
 
     class Meta(DateRangeModel.Meta):
-        verbose_name = 'Тиер buyer fee'
-        verbose_name_plural = 'Тиеры buyer fee'
+        verbose_name = 'Діапазон збору покупця'
+        verbose_name_plural = 'Діапазони збору покупця'
         ordering = ['auction', 'member_type', 'bid_min']
 
     def clean(self):
@@ -133,7 +133,7 @@ class AuctionFeeTier(AuctionSourceModel, DateRangeModel):
         flat_set = self.fee_flat is not None
         pct_set = self.fee_percent is not None
         if flat_set == pct_set:
-            raise ValidationError('Задайте ровно одно из fee_flat / fee_percent (не оба и не ни одного).')
+            raise ValidationError('Вкажіть рівно одне з двох: fee_flat або fee_percent.')
         if self.bid_min is not None and self.valid_from is not None:
             candidates = type(self)._default_manager.filter(
                 auction=self.auction, member_type=self.member_type,
@@ -178,28 +178,28 @@ class AuctionFixedFee(AuctionSourceModel, DateRangeModel):
         TITLE_HANDLING = 'title_handling', 'Title handling fee'
 
     class TitleType(models.TextChoices):
-        CLEAN = 'clean', 'Чистый (clean)'
+        CLEAN = 'clean', 'Чистий (clean)'
         SALVAGE = 'salvage', 'Salvage / Rebuildable'
-        ANY = 'any', 'Любой'
+        ANY = 'any', 'Будь-який'
 
     auction = models.CharField(max_length=10, choices=AuctionFeeTier.Auction.choices, verbose_name='Аукцион')
     fee_type = models.CharField(max_length=20, choices=FeeType.choices, verbose_name='Тип сбора')
     title_type = models.CharField(
         max_length=10, choices=TitleType.choices, default=TitleType.ANY,
-        verbose_name='Тип титула (актуально для gate fee)',
+        verbose_name='Тип титулу (важливо для gate fee)',
     )
     amount = models.DecimalField(max_digits=8, decimal_places=2, verbose_name='Сумма ($)')
     # Сбор по цене (virtual bid): диапазон финальной ставки, границы включительные, bid_max=None - без лимита.
     # Обе границы пусты - сбор не зависит от цены. Границы с копейками (49.99), чтобы 399.50 не провалилось.
-    bid_min = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True, verbose_name='Ставка от ($)')
+    bid_min = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True, verbose_name='Ставка від ($)')
     bid_max = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True,
-                                  verbose_name='Ставка до ($, пусто=без лимита)')
+                                  verbose_name='Ставка до ($, порожньо=без ліміту)')
 
     overlap_key_fields = None  # пересечение проверяет clean() сам: ключ + период + диапазон ставки
 
     class Meta(DateRangeModel.Meta):
-        verbose_name = 'Фиксированный сбор аукциона'
-        verbose_name_plural = 'Фиксированные сборы аукциона'
+        verbose_name = 'Фіксований збір аукціону'
+        verbose_name_plural = 'Фіксовані збори аукціонів'
         ordering = ['auction', 'fee_type', 'title_type', 'bid_min']
 
     def clean(self):
@@ -227,18 +227,18 @@ class AuctionFixedFee(AuctionSourceModel, DateRangeModel):
 
 
 class UsLandRoute(DateRangeModel):
-    auction_location = models.CharField(max_length=100, verbose_name='Локация аукциона')
+    auction_location = models.CharField(max_length=100, verbose_name='Локація аукціону')
     us_port = models.CharField(max_length=50, verbose_name='Порт США')
     # 10.17: українські назви для форми калькулятора; порожньо - показується назва з коду.
     auction_location_uk = models.CharField('Локація аукціону (укр.)', max_length=100, blank=True, default='')
     us_port_uk = models.CharField('Порт США (укр.)', max_length=100, blank=True, default='')
-    cost_usd = models.DecimalField(max_digits=8, decimal_places=2, verbose_name='Стоимость ($)')
+    cost_usd = models.DecimalField(max_digits=8, decimal_places=2, verbose_name='Вартість ($)')
 
     overlap_key_fields = ('auction_location', 'us_port')
 
     class Meta(DateRangeModel.Meta):
-        verbose_name = 'Сухопутная логистика США'
-        verbose_name_plural = 'Сухопутная логистика США'
+        verbose_name = 'Доставка по США'
+        verbose_name_plural = 'Доставка по США'
 
     def __str__(self):
         return f'{self.auction_location} → {self.us_port}: ${self.cost_usd}'
@@ -272,13 +272,13 @@ class OceanFreightRate(DateRangeModel):
     # 10.17: українські назви портів для форми калькулятора; порожньо - назва з коду.
     us_port_uk = models.CharField('Порт США (укр.)', max_length=100, blank=True, default='')
     eu_port_uk = models.CharField('Порт ЄС (укр.)', max_length=100, blank=True, default='')
-    cost_usd = models.DecimalField(max_digits=8, decimal_places=2, verbose_name='Стоимость ($)')
+    cost_usd = models.DecimalField(max_digits=8, decimal_places=2, verbose_name='Вартість ($)')
 
     overlap_key_fields = ('us_port', 'eu_port')
 
     class Meta(DateRangeModel.Meta):
-        verbose_name = 'Морской фрахт'
-        verbose_name_plural = 'Морской фрахт'
+        verbose_name = 'Доставка морем'
+        verbose_name_plural = 'Доставка морем'
 
     def __str__(self):
         return f'{self.us_port} → {self.eu_port}: ${self.cost_usd}'
@@ -286,13 +286,13 @@ class OceanFreightRate(DateRangeModel):
 
 class EuToUaDeliveryRate(DateRangeModel):
     eu_port = models.CharField(max_length=20, verbose_name='Порт ЕС', help_text='Наприклад: klaipeda, gdansk')
-    cost_usd = models.DecimalField(max_digits=8, decimal_places=2, verbose_name='Стоимость ($)')
+    cost_usd = models.DecimalField(max_digits=8, decimal_places=2, verbose_name='Вартість ($)')
 
     overlap_key_fields = ('eu_port',)
 
     class Meta(DateRangeModel.Meta):
-        verbose_name = 'Доставка ЕС → Украина'
-        verbose_name_plural = 'Доставка ЕС → Украина'
+        verbose_name = 'Доставка ЄС → Україна'
+        verbose_name_plural = 'Доставка ЄС → Україна'
 
     def __str__(self):
         return f'{self.eu_port} → UA: ${self.cost_usd}'
@@ -422,8 +422,8 @@ class RateSource(models.TextChoices):
 
 
 class ExchangeRate(models.Model):
-    from_currency = models.CharField(max_length=3, verbose_name='Из валюты')
-    to_currency = models.CharField(max_length=3, verbose_name='В валюту')
+    from_currency = models.CharField(max_length=3, verbose_name='З валюти')
+    to_currency = models.CharField(max_length=3, verbose_name='У валюту')
     rate = models.DecimalField(max_digits=14, decimal_places=6, verbose_name='Курс',
                                validators=[MinValueValidator(Decimal('0.000001'))])
     date = models.DateField(verbose_name='Дата')
@@ -432,7 +432,7 @@ class ExchangeRate(models.Model):
 
     class Meta:
         verbose_name = 'Курс валют'
-        verbose_name_plural = 'Курсы валют'
+        verbose_name_plural = 'Курси валют'
         ordering = ['-date']
         unique_together = [('from_currency', 'to_currency', 'date')]
         constraints = [models.CheckConstraint(condition=models.Q(rate__gt=0), name='exchangerate_rate_gt_0')]
@@ -445,31 +445,31 @@ class CustomsExciseRate(DateRangeModel):
     class FuelType(models.TextChoices):
         PETROL = 'petrol', 'Бензин'
         DIESEL = 'diesel', 'Дизель'
-        ELECTRIC = 'electric', 'Электро'
-        HYBRID = 'hybrid', 'Гибрид (HEV)'
-        PHEV = 'phev', 'Гибрид (PHEV, plug-in)'
+        ELECTRIC = 'electric', 'Електро'
+        HYBRID = 'hybrid', 'Гібрид (HEV)'
+        PHEV = 'phev', 'Гібрид (PHEV, plug-in)'
 
-    fuel_type = models.CharField(max_length=10, choices=FuelType.choices, verbose_name='Тип топлива')
+    fuel_type = models.CharField(max_length=10, choices=FuelType.choices, verbose_name='Тип пального')
     # Диапазон объёма двигателя для разграничения ставок (напр. бензин ≤3000 vs >3000)
-    engine_cc_min = models.IntegerField(default=0, verbose_name='Объём от (см³)')
-    engine_cc_max = models.IntegerField(null=True, blank=True, verbose_name='Объём до (см³, пусто=без лимита)')
+    engine_cc_min = models.IntegerField(default=0, verbose_name='Об’єм від (см³)')
+    engine_cc_max = models.IntegerField(null=True, blank=True, verbose_name='Об’єм до (см³, порожньо=без ліміту)')
     # Ставка акциза для ДВС: EUR за каждые 100 см³ × (engine_cc/100) × age_coeff
     # Источник: ставки растаможки Украины, актуальны на янв–июнь 2026; финал подтверждает таможенный брокер
-    eur_per_100cc = models.DecimalField(max_digits=8, decimal_places=4, default=0, verbose_name='EUR за каждые 100 см³ (ДВС)')
+    eur_per_100cc = models.DecimalField(max_digits=8, decimal_places=4, default=0, verbose_name='EUR за кожні 100 см³ (ДВЗ)')
     # Ставка акциза для электромобиля: EUR за кВт·ч ёмкости батареи
     # Источник: ставки растаможки Украины, актуальны на янв–июнь 2026; финал подтверждает таможенный брокер
     ev_excise_eur_per_kwh = models.DecimalField(
         max_digits=8, decimal_places=4, default='1.0000', null=True, blank=True,
-        verbose_name='EUR за кВт·ч (электро, null=не применяется)',
+        verbose_name='EUR за кВт·год (електро, порожньо=не застосовується)',
     )
-    duty_rate = models.DecimalField(max_digits=5, decimal_places=4, default='0.1000', verbose_name='Ставка пошлины (10%=0.1000)')
+    duty_rate = models.DecimalField(max_digits=5, decimal_places=4, default='0.1000', verbose_name='Ставка мита (10%=0.1000)')
     vat_rate = models.DecimalField(max_digits=5, decimal_places=4, default='0.2000', verbose_name='НДС (20%=0.2000)')
 
     overlap_key_fields = ('fuel_type', 'engine_cc_min')
 
     class Meta(DateRangeModel.Meta):
-        verbose_name = 'Ставка акциза/пошлины'
-        verbose_name_plural = 'Ставки акциза/пошлины'
+        verbose_name = 'Ставка акцизу й мита'
+        verbose_name_plural = 'Ставки акцизу й мита'
 
     def __str__(self):
         cc_range = f'{self.engine_cc_min}–{self.engine_cc_max or "∞"} cc'
@@ -477,21 +477,21 @@ class CustomsExciseRate(DateRangeModel):
 
 
 class PensionFundBracket(DateRangeModel):
-    min_value_uah = models.DecimalField(max_digits=14, decimal_places=2, verbose_name='Стоимость от (грн)')
+    min_value_uah = models.DecimalField(max_digits=14, decimal_places=2, verbose_name='Вартість від (грн)')
     max_value_uah = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True,
-                                        verbose_name='Стоимость до (грн, пусто=без лимита)')
+                                        verbose_name='Вартість до (грн, порожньо=без ліміту)')
     # ПРОВЕРИТЬ по действующему законодательству Украины
-    rate = models.DecimalField(max_digits=5, decimal_places=4, verbose_name='Ставка пенсионного сбора')
+    rate = models.DecimalField(max_digits=5, decimal_places=4, verbose_name='Ставка пенсійного збору')
 
     overlap_key_fields = ('min_value_uah',)
 
     class Meta(DateRangeModel.Meta):
-        verbose_name = 'Брекет пенсионного сбора'
-        verbose_name_plural = 'Брекеты пенсионного сбора'
+        verbose_name = 'Ставка пенсійного збору'
+        verbose_name_plural = 'Ставки пенсійного збору'
         ordering = ['min_value_uah']
 
     def __str__(self):
-        return f'Пенсионный: {self.min_value_uah}–{self.max_value_uah or "∞"} грн @ {self.rate}'
+        return f'Пенсійний: {self.min_value_uah}–{self.max_value_uah or "∞"} грн @ {self.rate}'
 
 
 class PensionBase(models.TextChoices):
@@ -694,14 +694,14 @@ class Calculation(models.Model):
         on_delete=models.SET_NULL,
         null=True, blank=True,
         related_name='calculations',
-        verbose_name='Пользователь'
+        verbose_name='Користувач'
     )
-    inputs_snapshot = models.JSONField(verbose_name='Снимок входных данных')
-    rates_snapshot = models.JSONField(verbose_name='Снимок применённых ставок')
-    breakdown = models.JSONField(verbose_name='Детализация расчёта')
-    total_usd = models.DecimalField(max_digits=12, decimal_places=2, verbose_name='Итого USD')
-    total_uah = models.DecimalField(max_digits=14, decimal_places=2, verbose_name='Итого UAH')
-    is_estimate = models.BooleanField(default=True, verbose_name='Ориентировочный расчёт')
+    inputs_snapshot = models.JSONField(verbose_name='Знімок вхідних даних')
+    rates_snapshot = models.JSONField(verbose_name='Знімок застосованих ставок')
+    breakdown = models.JSONField(verbose_name='Деталізація розрахунку')
+    total_usd = models.DecimalField(max_digits=12, decimal_places=2, verbose_name='Разом USD')
+    total_uah = models.DecimalField(max_digits=14, decimal_places=2, verbose_name='Разом UAH')
+    is_estimate = models.BooleanField(default=True, verbose_name='Орієнтовний розрахунок')
     created_at = models.DateTimeField(auto_now_add=True)
     # Set only while the owner shares the calculation by link; random, so it cannot be guessed from the id.
     share_token = models.CharField(max_length=43, null=True, blank=True, unique=True, editable=False)
@@ -709,9 +709,9 @@ class Calculation(models.Model):
     is_shareable = models.BooleanField(default=True, editable=False)
 
     class Meta:
-        verbose_name = 'Расчёт стоимости'
-        verbose_name_plural = 'Расчёты стоимости'
+        verbose_name = 'Розрахунок вартості'
+        verbose_name_plural = 'Розрахунки вартості'
         ordering = ['-created_at']
 
     def __str__(self):
-        return f'Расчёт #{self.pk} — ${self.total_usd} / {self.total_uah} грн'
+        return f'Розрахунок #{self.pk} — ${self.total_usd} / {self.total_uah} грн'

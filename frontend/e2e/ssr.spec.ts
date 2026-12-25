@@ -21,7 +21,7 @@ test.describe('Серверний рендер каталогів @smoke', () =>
     const resp = await page.goto('/ua');
     expect(resp?.status()).toBe(200);
 
-    await expect(page.getByRole('heading', { name: 'Каталог Україна' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Авто в Україні' })).toBeVisible();
     // Або картки з лічильником, або порожній стан — але не скелетон.
     await expect(page.getByText(/Знайдено:|Оголошень не знайдено/)).toBeVisible();
     await expect(page.locator('.animate-pulse')).toHaveCount(0);

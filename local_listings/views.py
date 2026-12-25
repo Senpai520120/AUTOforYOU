@@ -188,7 +188,7 @@ class IsOwnerOrAdmin(permissions.BasePermission):
 @extend_schema_view(
     get=extend_schema(
         tags=['local'],
-        summary='Каталог Україна — список активних оголошень',
+        summary='Авто в Україні — список активних оголошень',
         parameters=[
             OpenApiParameter('make_id', OpenApiTypes.STR,
                              description='Марки з довідника (/local/makes/): номер або кілька через кому'),

@@ -47,16 +47,21 @@ def _admin_list_url(request, model, query: str) -> str:
     return f'{url}?{query}' if query else url
 
 
+def waiting_items(request) -> list[dict]:
+    """The queues with a link to the filtered list and the time the oldest row waits."""
+    items = dashboard.action_items()
+    for item in items:
+        item['url'] = _admin_list_url(request, *item.pop('target'))
+        item['waiting'] = waiting_text(item['oldest']) if item['oldest'] else ''
+    return items
+
+
 def dashboard_view(request):
     """9.32: one page for the owner. Money is on it, so admin role or superuser only, not every is_staff."""
     if not request.user.is_admin_role:
         raise PermissionDenied
     days = next((period for period in dashboard.PERIODS if str(period) == request.GET.get('days')),
                 dashboard.PERIODS[0])
-    items = dashboard.action_items()
-    for item in items:
-        item['url'] = _admin_list_url(request, *item.pop('target'))
-        item['waiting'] = waiting_text(item['oldest']) if item['oldest'] else ''
     data = dashboard.collect(days)
     charts = data['series'] + data['money']
     # None hides the section: the commission needs its own right on top of the admin role.
@@ -64,6 +69,6 @@ def dashboard_view(request):
                    if commission.can_manage_commission(request.user) else None)
     return TemplateResponse(request, 'admin/metrics/dashboard.html', {
         **admin.site.each_context(request), 'title': 'Дашборд власника', 'periods': dashboard.PERIODS,
-        'days_selected': days, 'items': items, 'data': data, 'charts': charts,
+        'days_selected': days, 'items': waiting_items(request), 'sections': dashboard.site_sections(), 'data': data, 'charts': charts,
         'commissions': commissions, 'table': list(zip(data['days'], zip(*[row['daily'] for row in charts]))),
     })

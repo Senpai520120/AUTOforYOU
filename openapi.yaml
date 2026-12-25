@@ -2482,7 +2482,7 @@ paths:
   /api/v1/local/listings/:
     get:
       operationId: v1_local_listings_list
-      summary: Каталог Україна — список активних оголошень
+      summary: Авто в Україні — список активних оголошень
       parameters:
       - in: query
         name: accident
@@ -7371,29 +7371,29 @@ components:
           type: integer
           readOnly: true
           nullable: true
-          title: Пользователь
+          title: Користувач
         inputs_snapshot:
           readOnly: true
-          title: Снимок входных данных
+          title: Знімок вхідних даних
         breakdown:
           readOnly: true
-          title: Детализация расчёта
+          title: Деталізація розрахунку
         total_usd:
           type: string
           format: decimal
           pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
           readOnly: true
-          title: Итого USD
+          title: Разом USD
         total_uah:
           type: string
           format: decimal
           pattern: ^-?\d{0,12}(?:\.\d{0,2})?$
           readOnly: true
-          title: Итого UAH
+          title: Разом UAH
         is_estimate:
           type: boolean
           readOnly: true
-          title: Ориентировочный расчёт
+          title: Орієнтовний розрахунок
         created_at:
           type: string
           format: date-time
@@ -9145,7 +9145,7 @@ components:
           type: string
           format: decimal
           pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
-          title: Цена
+          title: Ціна
         currency:
           allOf:
           - $ref: '#/components/schemas/ListingCurrencyEnum'
@@ -9156,23 +9156,23 @@ components:
           title: Канал
         status:
           allOf:
-          - $ref: '#/components/schemas/Status4efEnum'
+          - $ref: '#/components/schemas/Status1fcEnum'
           title: Статус
         repair_description:
           type: string
-          title: Описание ремонта
+          title: Опис ремонту
         calculation:
           type: integer
           nullable: true
-          title: Расчёт стоимости
+          title: Розрахунок вартості
         is_express_buyout:
           type: boolean
-          title: Срочный выкуп
+          title: Терміновий викуп
         express_buyout_until:
           type: string
           format: date-time
           nullable: true
-          title: Срочный выкуп до
+          title: Терміновий викуп до
         is_express_active:
           type: boolean
           readOnly: true
@@ -9230,7 +9230,7 @@ components:
           type: string
           format: decimal
           pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
-          title: Цена
+          title: Ціна
         currency:
           allOf:
           - $ref: '#/components/schemas/ListingCurrencyEnum'
@@ -9241,23 +9241,23 @@ components:
           title: Канал
         status:
           allOf:
-          - $ref: '#/components/schemas/Status4efEnum'
+          - $ref: '#/components/schemas/Status1fcEnum'
           title: Статус
         repair_description:
           type: string
-          title: Описание ремонта
+          title: Опис ремонту
         calculation:
           type: integer
           nullable: true
-          title: Расчёт стоимости
+          title: Розрахунок вартості
         is_express_buyout:
           type: boolean
-          title: Срочный выкуп
+          title: Терміновий викуп
         express_buyout_until:
           type: string
           format: date-time
           nullable: true
-          title: Срочный выкуп до
+          title: Терміновий викуп до
       required:
       - price
       - vehicle
@@ -9271,7 +9271,7 @@ components:
           type: string
           format: decimal
           pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
-          title: Цена
+          title: Ціна
         currency:
           allOf:
           - $ref: '#/components/schemas/ListingCurrencyEnum'
@@ -9282,23 +9282,23 @@ components:
           title: Канал
         status:
           allOf:
-          - $ref: '#/components/schemas/Status4efEnum'
+          - $ref: '#/components/schemas/Status1fcEnum'
           title: Статус
         repair_description:
           type: string
-          title: Описание ремонта
+          title: Опис ремонту
         calculation:
           type: integer
           nullable: true
-          title: Расчёт стоимости
+          title: Розрахунок вартості
         is_express_buyout:
           type: boolean
-          title: Срочный выкуп
+          title: Терміновий викуп
         express_buyout_until:
           type: string
           format: date-time
           nullable: true
-          title: Срочный выкуп до
+          title: Терміновий викуп до
       required:
       - price
       - vehicle
@@ -12604,7 +12604,7 @@ components:
         name:
           type: string
           minLength: 1
-          title: Название
+          title: Назва
           maxLength: 200
         type:
           allOf:
@@ -12612,7 +12612,7 @@ components:
           title: Тип
         contacts:
           type: string
-          title: Контакты
+          title: Контакти
         rating:
           type: integer
           maximum: 5
@@ -13842,7 +13842,7 @@ components:
         arrival_port_eu:
           allOf:
           - $ref: '#/components/schemas/ArrivalPortEuEnum'
-          title: Порт прибытия (ЕС)
+          title: Порт прибуття (ЄС)
         arrival_port_eu_display:
           type: string
           readOnly: true
@@ -13850,10 +13850,10 @@ components:
           type: string
           format: date
           nullable: true
-          title: Ожидаемая дата прибытия
+          title: Очікувана дата прибуття
         status:
           allOf:
-          - $ref: '#/components/schemas/StatusC94Enum'
+          - $ref: '#/components/schemas/Status8c7Enum'
           title: Статус
         status_display:
           type: string
@@ -13912,15 +13912,15 @@ components:
         arrival_port_eu:
           allOf:
           - $ref: '#/components/schemas/ArrivalPortEuEnum'
-          title: Порт прибытия (ЕС)
+          title: Порт прибуття (ЄС)
         eta:
           type: string
           format: date
           nullable: true
-          title: Ожидаемая дата прибытия
+          title: Очікувана дата прибуття
         status:
           allOf:
-          - $ref: '#/components/schemas/StatusC94Enum'
+          - $ref: '#/components/schemas/Status8c7Enum'
           title: Статус
         status_display:
           type: string
@@ -14014,7 +14014,7 @@ components:
       - no_violation
       - checked
       type: string
-    Status4efEnum:
+    Status1fcEnum:
       enum:
       - in_transit
       - in_stock
@@ -14039,14 +14039,7 @@ components:
       - failed
       - reversed
       type: string
-    StatusAc1Enum:
-      enum:
-      - open
-      - chosen
-      - closed
-      - expired
-      type: string
-    StatusC94Enum:
+    Status8c7Enum:
       enum:
       - at_us_warehouse
       - loading
@@ -14055,6 +14048,13 @@ components:
       - on_truck_to_ua
       - cleared
       - delivered
+      type: string
+    StatusAc1Enum:
+      enum:
+      - open
+      - chosen
+      - closed
+      - expired
       type: string
     StatusChangeRequest:
       type: object
@@ -14169,7 +14169,7 @@ components:
           readOnly: true
         status:
           allOf:
-          - $ref: '#/components/schemas/StatusC94Enum'
+          - $ref: '#/components/schemas/Status8c7Enum'
           title: Статус
         status_display:
           type: string
@@ -14211,7 +14211,7 @@ components:
           readOnly: true
         name:
           type: string
-          title: Название
+          title: Назва
           maxLength: 200
         type:
           allOf:
@@ -14219,7 +14219,7 @@ components:
           title: Тип
         contacts:
           type: string
-          title: Контакты
+          title: Контакти
         rating:
           type: integer
           maximum: 5
@@ -14247,7 +14247,7 @@ components:
         name:
           type: string
           minLength: 1
-          title: Название
+          title: Назва
           maxLength: 200
         type:
           allOf:
@@ -14255,7 +14255,7 @@ components:
           title: Тип
         contacts:
           type: string
-          title: Контакты
+          title: Контакти
         rating:
           type: integer
           maximum: 5
@@ -14380,7 +14380,7 @@ components:
         is_verified_dealer:
           type: boolean
           readOnly: true
-          title: Верифицированный дилер
+          title: Перевірений дилер
         is_staff:
           type: boolean
           readOnly: true
@@ -14552,16 +14552,16 @@ components:
           type: integer
           maximum: 32767
           minimum: 0
-          title: Год выпуска
+          title: Рік випуску
         engine_cc:
           type: integer
           maximum: 2147483647
           minimum: 0
-          title: Объём двигателя (см³)
+          title: Об’єм двигуна (см³)
         fuel_type:
           allOf:
           - $ref: '#/components/schemas/VehicleFuelTypeEnum'
-          title: Тип топлива
+          title: Тип пального
         mileage_km:
           type: integer
           maximum: 2147483647
@@ -14569,7 +14569,7 @@ components:
           title: Пробег (км)
         damage_type:
           type: string
-          title: Тип повреждения
+          title: Тип пошкодження
           maxLength: 100
         source_auction:
           allOf:
@@ -14611,7 +14611,7 @@ components:
           nullable: true
         source_url:
           type: string
-          title: URL источника фото
+          title: Адреса джерела фото
           maxLength: 500
         is_primary:
           type: boolean
@@ -14873,6 +14873,6 @@ tags:
 - name: lots
   description: Импорт лотов аукционов (только admin)
 - name: local
-  description: 'C2C: місцеві оголошення від користувачів (Каталог Україна)'
+  description: 'C2C: місцеві оголошення від користувачів (Авто в Україні)'
 - name: legacy
   description: Устаревшие эндпоинты

@@ -1,5 +1,15 @@
 {% extends "admin/index.html" %}
 {% block content %}
+{% if waiting_items %}
+<div id="waiting-items">
+  <h2>Чекає на вас</h2>
+  <ul>
+  {% for item in waiting_items %}
+    <li><a href="{{ item.url }}">{{ item.label }}: {{ item.count }}</a>{% if item.waiting %} (найдовше чекає {{ item.waiting }}){% endif %}</li>
+  {% endfor %}
+  </ul>
+</div>
+{% endif %}
 {% if dashboard_link %}
 <p><a href="{% url 'owner_dashboard' %}">Дашборд власника</a></p>
 {% endif %}

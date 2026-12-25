@@ -5,7 +5,7 @@
  */
 import Image from 'next/image';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { servicesApi } from '@/api/services';
 import { FIELD_CLASS, FIELD_LABEL_CLASS } from '@/components/local/field-classes';
 import { Button } from '@/components/shadcn/button';

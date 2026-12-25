@@ -233,7 +233,7 @@ test.describe('Збережені пошуки (P35)', () => {
 
     test('обхід: у URL лише ordering → кнопки «Зберегти пошук» немає', async ({ page }) => {
       await page.goto('/ua?ordering=price');
-      await expect(page.getByRole('heading', { name: 'Каталог Україна', level: 1 })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Авто в Україні', level: 1 })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Зберегти пошук' })).toHaveCount(0);
     });
 

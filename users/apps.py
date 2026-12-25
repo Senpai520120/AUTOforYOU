@@ -10,6 +10,7 @@ CLOUDFLARE_TEST_SECRETS = frozenset({
 
 class UsersConfig(AppConfig):
     name = 'users'
+    verbose_name = 'Користувачі'
 
     def ready(self):
         register(check_lockout_cache)

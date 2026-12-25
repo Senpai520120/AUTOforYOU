@@ -11,6 +11,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from audit.models import AuditAction, AuditLog
+from core.modules import MODULE_FLAGS
 from feedback.models import ContactMessage, MessageStatus, MessageTopic
 from leads.models import Lead, LeadPartnerStatusChange, LeadStatus, PartnerStatus
 from local_listings.models import LocalListing
@@ -297,3 +298,59 @@ class DashboardPageTests(TestCase):
             add_rows()
             with self.assertNumQueries(13):
                 run()
+
+
+class IndexQueuesTests(TestCase):
+    """The admin home names what waits, each person sees only the lists they may open."""
+
+    @classmethod
+    def setUpTestData(cls):
+        waiting_rows(timezone.now() - timedelta(hours=50))
+
+    def _labels(self, user) -> list[str]:
+        self.client.force_login(user)
+        return [item["label"] for item in self.client.get(reverse("admin:index")).context["waiting_items"]]
+
+    def test_superuser_sees_every_queue_with_a_working_link(self):
+        self.client.force_login(make_staff(superuser=True))
+        response = self.client.get(reverse("admin:index"))
+        items = response.context["waiting_items"]
+        self.assertEqual(len(items), 8)
+        for item in items:
+            self.assertContains(response, f'href="{item["url"]}"')
+
+    def test_moderator_sees_the_ads_but_not_the_failed_tasks(self):
+        labels = self._labels(make_moderator())
+        self.assertIn("Оголошення на модерації", labels)
+        self.assertNotIn("Невдалі завдання без повтору", labels)
+
+    def test_staff_without_rights_sees_no_queue(self):
+        self.assertEqual(self._labels(make_staff()), [])
+
+    def test_empty_queue_is_not_shown(self):
+        LocalListing.objects.filter(status=LocalListing.Status.PENDING).update(status=LocalListing.Status.ACTIVE)
+        self.assertNotIn("Оголошення на модерації", self._labels(make_staff(superuser=True)))
+
+
+class SiteSectionsTests(TestCase):
+    def _state(self, flag: str) -> dict:
+        return next(row for row in dashboard.site_sections() if row["flag"] == flag)
+
+    def test_every_module_has_its_name(self):
+        self.assertEqual(set(dashboard.MODULE_LABELS), set(MODULE_FLAGS))
+
+    @override_settings(LOTS_ENABLED=False)
+    def test_switched_off_section(self):
+        self.assertEqual((self._state("LOTS_ENABLED")["enabled"], self._state("LOTS_ENABLED")["blocked"]), (False, False))
+
+    @override_settings(SERVICES_ENABLED=False, SERVICE_FEED_ENABLED=True)
+    def test_part_of_a_switched_off_section_does_not_look_working(self):
+        row = self._state("SERVICE_FEED_ENABLED")
+        self.assertEqual((row["enabled"], row["blocked"]), (False, True))
+        self.client.force_login(make_admin_role())
+        self.assertContains(self.client.get(URL), "Не працює: вимкнено основний розділ")
+
+    @override_settings(C2C_ENABLED=True, C2C_PUBLIC_POSTING_ENABLED=True, PAYMENTS_ENABLED=False)
+    def test_catalogue_and_payments_are_read_from_their_own_switches(self):
+        states = [self._state(f)["enabled"] for f in ("C2C_ENABLED", "C2C_PUBLIC_POSTING_ENABLED", "PAYMENTS_ENABLED")]
+        self.assertEqual(states, [True, True, False])

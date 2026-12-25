@@ -49,17 +49,17 @@ class BotTextAdmin(admin.ModelAdmin):
         base = list(super().get_readonly_fields(request, obj))
         return base + ['key'] if obj else base
 
-    @admin.display(description='Описание')
+    @admin.display(description='Опис')
     def description(self, obj):
         definition = REGISTRY.get(obj.key)
-        return definition.description if definition else '— (ключа нет в реестре)'
+        return definition.description if definition else '— (ключа немає в реєстрі)'
 
-    @admin.display(description='Допустимые плейсхолдеры')
+    @admin.display(description='Дозволені плейсхолдери')
     def allowed_placeholders(self, obj):
         definition = REGISTRY.get(obj.key)
         if not definition or not definition.placeholders:
-            return 'нет'
-        kind = 'HTML: теги b, i, u, s, a, code, pre' if definition.kind == 'html' else 'обычный текст, без тегов'
+            return 'немає'
+        kind = 'HTML: теги b, i, u, s, a, code, pre' if definition.kind == 'html' else 'звичайний текст, без тегів'
         return ', '.join('{%s}' % p for p in definition.placeholders) + f' ({kind})'
 
     @admin.display(description='Текст')

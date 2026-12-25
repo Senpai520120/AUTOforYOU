@@ -65,6 +65,8 @@ class Notification(models.Model):
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
     class Meta:
+        verbose_name = 'Сповіщення'
+        verbose_name_plural = 'Сповіщення'
         ordering = ['-created_at']
         # Счётчик непрочитанных и список без полного скана (4.7, 06-Q13).
         indexes = [

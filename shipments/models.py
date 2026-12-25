@@ -8,13 +8,13 @@ from vehicles.models import Vehicle
 
 class Shipment(models.Model):
     class Status(models.TextChoices):
-        AT_US_WAREHOUSE = 'at_us_warehouse', 'На складе в США'
-        LOADING = 'loading', 'Погрузка'
-        IN_OCEAN = 'in_ocean', 'В море'
-        AT_EU_PORT = 'at_eu_port', 'В порту ЕС'
-        ON_TRUCK_TO_UA = 'on_truck_to_ua', 'Автовоз → Украина'
-        CLEARED = 'cleared', 'Растаможен'
-        DELIVERED = 'delivered', 'Доставлен'
+        AT_US_WAREHOUSE = 'at_us_warehouse', 'На складі в США'
+        LOADING = 'loading', 'Завантаження'
+        IN_OCEAN = 'in_ocean', 'У морі'
+        AT_EU_PORT = 'at_eu_port', 'У порту ЄС'
+        ON_TRUCK_TO_UA = 'on_truck_to_ua', 'Автовоз → Україна'
+        CLEARED = 'cleared', 'Розмитнено'
+        DELIVERED = 'delivered', 'Доставлено'
 
     VALID_TRANSITIONS = {
         Status.AT_US_WAREHOUSE: [Status.LOADING],
@@ -28,7 +28,7 @@ class Shipment(models.Model):
 
     class EuPort(models.TextChoices):
         KLAIPEDA = 'klaipeda', 'Клайпеда'
-        GDANSK = 'gdansk', 'Гданьск'
+        GDANSK = 'gdansk', 'Гданськ'
 
     container_no = models.CharField(max_length=20, unique=True, verbose_name='Номер контейнера')
     vessel = models.CharField(max_length=100, blank=True, verbose_name='Судно')
@@ -36,15 +36,15 @@ class Shipment(models.Model):
     departure_port_us = models.CharField(max_length=50, blank=True, verbose_name='Порт отправки (США)')
     arrival_port_eu = models.CharField(
         max_length=20, choices=EuPort.choices, default=EuPort.KLAIPEDA,
-        verbose_name='Порт прибытия (ЕС)'
+        verbose_name='Порт прибуття (ЄС)'
     )
-    eta = models.DateField(null=True, blank=True, verbose_name='Ожидаемая дата прибытия')
+    eta = models.DateField(null=True, blank=True, verbose_name='Очікувана дата прибуття')
     status = models.CharField(
         max_length=20, choices=Status.choices,
         default=Status.AT_US_WAREHOUSE, verbose_name='Статус'
     )
     vehicles = models.ManyToManyField(
-        Vehicle, blank=True, related_name='shipments', verbose_name='Автомобили'
+        Vehicle, blank=True, related_name='shipments', verbose_name='Автомобілі'
     )
     watchers = models.ManyToManyField(
         settings.AUTH_USER_MODEL, blank=True,
@@ -54,8 +54,8 @@ class Shipment(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        verbose_name = 'Контейнер/Шипмент'
-        verbose_name_plural = 'Контейнеры/Шипменты'
+        verbose_name = 'Контейнер'
+        verbose_name_plural = 'Контейнери'
         ordering = ['-created_at']
         indexes = [
             models.Index(fields=['status'], name='shipment_status_idx'),
@@ -97,8 +97,8 @@ class TrackingEvent(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        verbose_name = 'Событие трекинга'
-        verbose_name_plural = 'События трекинга'
+        verbose_name = 'Подія відстеження'
+        verbose_name_plural = 'Події відстеження'
         ordering = ['created_at']
 
     def __str__(self):

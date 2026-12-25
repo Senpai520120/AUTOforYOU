@@ -21,9 +21,9 @@ class ListingChannel(models.TextChoices):
 
 
 class ListingStatus(models.TextChoices):
-    IN_TRANSIT = 'in_transit', 'В пути'
-    IN_STOCK = 'in_stock', 'В наличии'
-    SOLD = 'sold', 'Продан'
+    IN_TRANSIT = 'in_transit', 'В дорозі'
+    IN_STOCK = 'in_stock', 'В наявності'
+    SOLD = 'sold', 'Продано'
 
 
 class ListingAvailability(models.TextChoices):
@@ -67,16 +67,16 @@ class Listing(models.Model):
         on_delete=models.SET_NULL,
         null=True, blank=True,
         related_name='listings',
-        verbose_name='Расчёт стоимости',
+        verbose_name='Розрахунок вартості',
     )
-    price = models.DecimalField(max_digits=12, decimal_places=2, verbose_name='Цена')
+    price = models.DecimalField(max_digits=12, decimal_places=2, verbose_name='Ціна')
     currency = models.CharField(max_length=3, choices=Currency.choices, default=Currency.USD, verbose_name='Валюта')
     channel = models.CharField(max_length=10, choices=Channel.choices, default=Channel.RETAIL, verbose_name='Канал')
     status = models.CharField(max_length=15, choices=ListingStatus.choices, default=ListingStatus.IN_TRANSIT, verbose_name='Статус')
-    repair_description = models.TextField(blank=True, verbose_name='Описание ремонта')
+    repair_description = models.TextField(blank=True, verbose_name='Опис ремонту')
     # B2B поля
-    is_express_buyout = models.BooleanField(default=False, verbose_name='Срочный выкуп')
-    express_buyout_until = models.DateTimeField(null=True, blank=True, verbose_name='Срочный выкуп до')
+    is_express_buyout = models.BooleanField(default=False, verbose_name='Терміновий викуп')
+    express_buyout_until = models.DateTimeField(null=True, blank=True, verbose_name='Терміновий викуп до')
     # Lifecycle of an imported lot (11.3). Empty source fields: the listing was entered by hand.
     availability = models.CharField(
         max_length=10, choices=Availability.choices, default=Availability.ACTIVE, verbose_name='Актуальність',
@@ -100,8 +100,8 @@ class Listing(models.Model):
     objects = ListingQuerySet.as_manager()
 
     class Meta:
-        verbose_name = 'Объявление'
-        verbose_name_plural = 'Объявления'
+        verbose_name = 'Авто під пригон'
+        verbose_name_plural = 'Авто під пригон'
         ordering = ['-created_at']
         indexes = [
             models.Index(fields=['status'], name='listing_status_idx'),

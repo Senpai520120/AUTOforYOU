@@ -14,7 +14,7 @@ import { expectNoRequest } from './helpers/network';
 type Mode = 'off' | 'seeding' | 'full';
 type Flags = { c2c_enabled: boolean; c2c_public_posting_enabled: boolean; payments_enabled: boolean };
 
-const SOON = 'Каталог Україна — незабаром';
+const SOON = 'Авто в Україні — незабаром';
 const POSTING_SOON = 'Подача оголошень скоро відкриється';
 const GUEST = { cookies: [], origins: [] };
 
@@ -140,7 +140,7 @@ test.describe('Засев (C2C on, подача закрыта)', () => {
 
     test('/ua: каталог виден, кнопок «Подати оголошення» и «Зберегти пошук» нет @smoke', async ({ page }) => {
       await page.goto('/ua?make=Skoda');
-      await expect(page.getByRole('heading', { name: 'Каталог Україна' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Авто в Україні' })).toBeVisible();
       await expect(page.getByRole('link', { name: /Подати оголошення/ })).toHaveCount(0);
       await expect(page.getByRole('button', { name: /Зберегти пошук/ })).toHaveCount(0);
       await expect(page.getByRole('banner').locator('a[href="/ua"]')).toBeVisible();

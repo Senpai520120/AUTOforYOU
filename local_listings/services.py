@@ -629,13 +629,13 @@ def _notify_owner(listing: LocalListing, *, approved: bool, reason: str = '') ->
     if approved:
         subject = f'AUTOforYOU: оголошення «{title}» опубліковано'
         body = (
-            f'Ваше оголошення «{title}» пройшло модерацію і опубліковано в Каталозі Україна.\n'
+            f'Ваше оголошення «{title}» пройшло модерацію і опубліковано в розділі «Авто в Україні».\n'
             f'Переглянути: {_listing_url(listing)}'
         )
-        tg_text = f'✅ Оголошення «{title}» опубліковано в Каталозі Україна!'
+        tg_text = f'✅ Оголошення «{title}» опубліковано в розділі «Авто в Україні»!'
         # On the site the notice opens the ad itself: no address in the text and no name of the site in the title.
         site_title = f'Оголошення «{title}» опубліковано'
-        site_text = 'Ваше оголошення пройшло модерацію і опубліковано в Каталозі Україна.'
+        site_text = 'Ваше оголошення пройшло модерацію і опубліковано в розділі «Авто в Україні».'
     else:
         subject = f'AUTOforYOU: оголошення «{title}» відхилено'
         body = (

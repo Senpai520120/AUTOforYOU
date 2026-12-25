@@ -54,7 +54,7 @@ class CustomUserManager(BaseUserManager):
 
     def create_user(self, email, password=None, **extra_fields):
         if not email:
-            raise ValueError('Email обязателен')
+            raise ValueError('Email обов’язковий')
         email = self.normalize_email(email).lower()
         user = self.model(email=email, **extra_fields)
         user.set_password(password)
@@ -74,11 +74,11 @@ class CustomUserManager(BaseUserManager):
 
 class CustomUser(AbstractUser):
     class Role(models.TextChoices):
-        BUYER = 'buyer', 'Покупатель'
-        DEALER = 'dealer', 'Перекупщик'
+        BUYER = 'buyer', 'Покупець'
+        DEALER = 'dealer', 'Перекупник'
         BROKER = 'broker', 'Брокер'
         MODERATOR = 'moderator', 'Модератор'
-        ADMIN = 'admin', 'Администратор'
+        ADMIN = 'admin', 'Адміністратор'
 
     objects = CustomUserManager()
 
@@ -86,7 +86,7 @@ class CustomUser(AbstractUser):
     email = models.EmailField(unique=True, verbose_name='Email')
     phone = models.CharField(max_length=20, blank=True, verbose_name='Телефон')
     role = models.CharField(max_length=10, choices=Role.choices, default=Role.BUYER, verbose_name='Роль')
-    is_verified_dealer = models.BooleanField(default=False, verbose_name='Верифицированный дилер')
+    is_verified_dealer = models.BooleanField(default=False, verbose_name='Перевірений дилер')
     # 9.19: a dealer the owner brought in to fill the catalogue. Set only by the admin action.
     is_partner_dealer = models.BooleanField(default=False, verbose_name='Партнер AUTOforYOU')
     # Self-declared, private; values are AccountType / ImportRegion, validated by the API serializers.
@@ -119,8 +119,8 @@ class CustomUser(AbstractUser):
     REQUIRED_FIELDS = []
 
     class Meta:
-        verbose_name = 'Пользователь'
-        verbose_name_plural = 'Пользователи'
+        verbose_name = 'Користувач'
+        verbose_name_plural = 'Користувачі'
         permissions = [('view_attribution', 'Може бачити джерело візиту (UTM, реферер)')]
         constraints = [
             # D2 (1.17): один аккаунт на адрес независимо от регистра.
@@ -249,16 +249,16 @@ class TrustedShop(models.Model):
     class ShopType(models.TextChoices):
         SERVICE = 'service', 'СТО'
         PAINTER = 'painter', 'Маляр/кузовщик'
-        PARTS = 'parts', 'Запчасти'
+        PARTS = 'parts', 'Запчастини'
         OTHER = 'other', 'Другое'
 
     owner = models.ForeignKey(
         CustomUser, on_delete=models.CASCADE,
         related_name='trusted_shops', verbose_name='Владелец'
     )
-    name = models.CharField(max_length=200, verbose_name='Название')
+    name = models.CharField(max_length=200, verbose_name='Назва')
     type = models.CharField(max_length=10, choices=ShopType.choices, default=ShopType.SERVICE, verbose_name='Тип')
-    contacts = models.TextField(blank=True, verbose_name='Контакты')
+    contacts = models.TextField(blank=True, verbose_name='Контакти')
     rating = models.PositiveSmallIntegerField(
         default=5,
         validators=[MinValueValidator(1), MaxValueValidator(5)],
@@ -269,8 +269,8 @@ class TrustedShop(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        verbose_name = 'Проверенный партнёр'
-        verbose_name_plural = 'Проверенные партнёры'
+        verbose_name = 'Перевірений партнер'
+        verbose_name_plural = 'Перевірені партнери'
         ordering = ['-rating', 'name']
 
     def __str__(self):
@@ -279,7 +279,7 @@ class TrustedShop(models.Model):
 
 class DealerApplication(models.Model):
     class Status(models.TextChoices):
-        PENDING = 'pending', 'На рассмотрении'
+        PENDING = 'pending', 'На розгляді'
         APPROVED = 'approved', 'Одобрено'
         REJECTED = 'rejected', 'Отклонено'
 
@@ -287,12 +287,12 @@ class DealerApplication(models.Model):
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name='dealer_applications',
-        verbose_name='Пользователь',
+        verbose_name='Користувач',
     )
-    company_name = models.CharField(max_length=200, verbose_name='Название компании')
+    company_name = models.CharField(max_length=200, verbose_name='Назва компанії')
     full_name = models.CharField(max_length=200, verbose_name='ФИО')
-    contact_phone = models.CharField(max_length=30, verbose_name='Контактный телефон')
-    documents = models.URLField(blank=True, verbose_name='Ссылка на документы')
+    contact_phone = models.CharField(max_length=30, verbose_name='Контактний телефон')
+    documents = models.URLField(blank=True, verbose_name='Посилання на документи')
     status = models.CharField(
         max_length=10, choices=Status.choices, default=Status.PENDING, verbose_name='Статус'
     )
@@ -303,7 +303,7 @@ class DealerApplication(models.Model):
         related_name='reviewed_applications',
         verbose_name='Рассмотрел',
     )
-    review_notes = models.TextField(blank=True, verbose_name='Заметки рассмотрения')
+    review_notes = models.TextField(blank=True, verbose_name='Нотатки розгляду')
     # Согласие на обработку ПД. Хранится метка времени, а не булев флаг:
     # доказывать нужно не только факт, но и момент — форма собирает ПІБ,
     # телефон и ссылку на выписку ЄДР.
@@ -315,7 +315,7 @@ class DealerApplication(models.Model):
 
     class Meta:
         verbose_name = 'Заявка дилера'
-        verbose_name_plural = 'Заявки дилеров'
+        verbose_name_plural = 'Заявки дилерів'
         ordering = ['-created_at']
         constraints = [
             # D8 (1.17): не больше одной заявки на рассмотрении на пользователя.

@@ -1,5 +1,5 @@
 'use client';
-import { AVAILABILITY_LABELS, CATALOG_LABEL } from '@/lib/labels';
+import { AVAILABILITY_LABELS } from '@/lib/labels';
 import { useEffect, useState } from 'react';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import Link from 'next/link';
@@ -59,7 +59,7 @@ export default function FavoritesPage() {
           icon="♡"
           title="Тут будуть збережені оголошення."
           action={c2c.enabled
-            ? { label: `Переглянути ${CATALOG_LABEL} →`, href: '/ua' }
+            ? { label: 'Переглянути авто в Україні →', href: '/ua' }
             : { label: 'Перейти до калькулятора →', href: '/calculator' }}
         />
       ) : (

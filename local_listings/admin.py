@@ -469,7 +469,7 @@ def approve_listings(modeladmin, request, queryset):
     modeladmin.message_user(request, f'Опубліковано оголошень: {count}.', messages.SUCCESS)
 
 
-approve_listings.short_description = 'Одобрити (→ active)'
+approve_listings.short_description = 'Схвалити й опублікувати'
 
 
 def reject_with_reason(modeladmin, request, queryset):

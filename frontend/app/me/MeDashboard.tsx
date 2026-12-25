@@ -141,7 +141,7 @@ export default function MeDashboard({ sections }: { sections: SiteSections }) {
       id: 'ua',
       title: 'Авто в Україні',
       items: [
-        { href: '/me/local-listings', icon: ClipboardList, title: 'Мої оголошення', desc: 'Каталог Україна — мої авто', forTypes: SELLERS },
+        { href: '/me/local-listings', icon: ClipboardList, title: 'Мої оголошення', desc: 'Авто, які ви продаєте', forTypes: SELLERS },
         { href: '/me/dealer-page', icon: Store, title: DEALER_PAGE_LABEL, desc: 'Назва, логотип і контакти вашого салону' },
         { href: '/me/messages', icon: MessageSquare, title: 'Повідомлення', desc: 'Переписка по оголошеннях' },
         { href: '/me/favorites', icon: Heart, title: 'Обране', desc: 'Збережені оголошення' },

@@ -449,11 +449,11 @@ class CustomUserAdmin(UserAdmin):
 
     fieldsets = (
         (None, {'fields': ('email', 'password')}),
-        ('Личные данные', {'fields': ('first_name', 'last_name', 'phone', 'verified_phone', 'phone_verified_at',
+        ('Особисті дані', {'fields': ('first_name', 'last_name', 'phone', 'verified_phone', 'phone_verified_at',
                                     'account_types', 'import_regions')}),
         ('Роль и статус', {'fields': ('role', 'is_verified_dealer', 'is_partner_dealer', 'is_banned', 'block_history', 'is_email_verified')}),
         ('Права', {'fields': ('is_active', 'is_staff', 'is_superuser', 'groups', 'user_permissions')}),
-        ('Даты', {'fields': ('last_login', 'deletion_scheduled_at', 'deleted_at')}),
+        ('Дати', {'fields': ('last_login', 'deletion_scheduled_at', 'deleted_at')}),
     )
     @admin.action(permissions=['change'], description='Призначити брокером')
     def assign_broker(self, request, queryset):
@@ -492,21 +492,21 @@ def _approve(modeladmin, request, queryset):
     for app in queryset.filter(status=DealerApplication.Status.PENDING):
         approve_application(app, request.user)
         count += 1
-    modeladmin.message_user(request, f'Одобрено заявок: {count}.', messages.SUCCESS)
+    modeladmin.message_user(request, f'Схвалено заявок: {count}.', messages.SUCCESS)
 
 
-_approve.short_description = 'Одобрить выбранные заявки'
+_approve.short_description = 'Схвалити вибрані заявки'
 
 
 def _reject(modeladmin, request, queryset):
     count = 0
     for app in queryset.filter(status=DealerApplication.Status.PENDING):
-        reject_application(app, request.user, notes='Отклонено администратором.')
+        reject_application(app, request.user, notes='Відхилено адміністратором.')
         count += 1
-    modeladmin.message_user(request, f'Отклонено заявок: {count}.', messages.WARNING)
+    modeladmin.message_user(request, f'Відхилено заявок: {count}.', messages.WARNING)
 
 
-_reject.short_description = 'Отклонить выбранные заявки'
+_reject.short_description = 'Відхилити вибрані заявки'
 
 
 @admin.register(DealerApplication)
@@ -525,7 +525,7 @@ class DealerApplicationAdmin(admin.ModelAdmin):
             'user', 'company_name', 'full_name', 'contact_phone', 'documents',
             'agreed_to_processing_at',
         )}),
-        ('Рассмотрение', {'fields': ('status', 'reviewed_by', 'review_notes', 'created_at', 'reviewed_at')}),
+        ('Розгляд', {'fields': ('status', 'reviewed_by', 'review_notes', 'created_at', 'reviewed_at')}),
     )
 
 
