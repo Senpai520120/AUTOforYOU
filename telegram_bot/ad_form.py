@@ -14,7 +14,7 @@ from rest_framework import serializers
 from local_listings.models import City, ImportOrigin
 from local_listings.places import normalize_place_name, search_cities
 from local_listings.serializers import LocalListingCreateSerializer
-from local_listings.validators import engine_volume_to_cc, format_litres
+from local_listings.validators import engine_volume_to_cc, format_litres, plain_number
 from telegram_bot.formatting import format_price
 from telegram_bot.texts import get_text
 from vehicles.catalog import normalize_key, resolve_make, resolve_model
@@ -145,11 +145,6 @@ def typed(step: Step) -> bool:
     return step.search is not None or (step.field != PHOTOS and not options(step, {}))
 
 
-def clean_number(raw: str) -> str:
-    """«12 500,50» -> «12500.50»"""
-    return re.sub(r'\s', '', raw).replace(',', '.')
-
-
 def _typed_volume(raw: str) -> int:
     try:
         return engine_volume_to_cc(raw)
@@ -161,7 +156,10 @@ def _typed_mileage(raw: str) -> str:
     match = TYPED_MILEAGE.fullmatch(re.sub(r'\s', '', raw))
     if match is None:
         return raw  # the error of the site explains it
-    number = Decimal(clean_number(match['number'])) * (1000 if match['thousands'] else 1)
+    if match['thousands']:  # «1,5 тис»: the separator is a fraction here
+        number = Decimal(match['number'].replace(',', '.')) * 1000
+    else:
+        number = Decimal(plain_number(match['number']))
     return str(int(number)) if number == int(number) else str(number)
 
 
@@ -174,7 +172,7 @@ def read_answer(step: Step, raw):
     elif step.field == 'mileage_km' and isinstance(raw, str):
         raw = _typed_mileage(raw)
     elif isinstance(raw, str) and isinstance(field, serializers.IntegerField | serializers.DecimalField):
-        raw = clean_number(raw)
+        raw = plain_number(raw)
     value = field.run_validation(raw)
     check = getattr(serializer, f'validate_{step.field}', None)
     if check is not None:

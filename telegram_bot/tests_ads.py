@@ -8,7 +8,7 @@ from aiogram import Bot
 from aiogram.exceptions import TelegramNetworkError
 from aiogram.methods import EditMessageText, GetFile, SendMessage
 from django.core.cache import cache
-from django.test import override_settings
+from django.test import SimpleTestCase, override_settings
 from django.utils import timezone
 from PIL import Image
 from rest_framework import serializers
@@ -126,6 +126,15 @@ class AdsCase(BotRuntimeTestCase):
     def send_ad(self):
         self.agree()
         return self.press('ad:send::')
+
+
+class TypedMileageTest(SimpleTestCase):
+    def test_thousands_and_fractions(self):
+        step = ad_form.STEPS[[s.field for s in ad_form.STEPS].index('mileage_km')]
+        for raw in ('85,000', '85.000 км', '85 000', '85 тис', '85,0 тис. км', '85000км'):
+            with self.subTest(raw):
+                self.assertEqual(ad_form.read_answer(step, raw), 85000)
+        self.assertEqual(ad_form.read_answer(step, '1,500 тис'), 1500)
 
 
 class CreateAdTest(AdsCase):

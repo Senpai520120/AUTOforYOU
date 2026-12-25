@@ -13,12 +13,12 @@ from rest_framework.exceptions import APIException, PermissionDenied
 from core.modules import module_enabled
 from local_listings.submission import OwnerRequest
 from local_listings.throttles import OwnerChangeThrottle, enforce_throttles
+from local_listings.validators import plain_number
 from services import feed, master
 from services.feed_serializers import OfferCreateSerializer
 from services.models import OfferPriceType, ProProfile, ProStatus, RequestStatus
 from services.serializers import IncomingRequestSerializer
 from telegram_bot.ad_dialog import MenuButton, Screen, button, error_text, in_pairs, link_rows, linked_user
-from telegram_bot.ad_form import clean_number
 from telegram_bot.formatting import esc, format_price
 from telegram_bot.prigon_state import OFFER, locked_request
 from telegram_bot.texts import get_text
@@ -232,7 +232,7 @@ def take_text(telegram_id: int, profile, text: str) -> Screen:
             return Screen(get_text('menu_stale'))
         if 'price_uah' not in data:
             try:
-                data['price_uah'] = str(_check('price_uah', clean_number(text)))
+                data['price_uah'] = str(_check('price_uah', plain_number(text)))
             except APIException as exc:
                 return _question(f'{esc(error_text(exc))}\n\n{get_text("ms_ask_price")}')
             return _ask_kind(data)

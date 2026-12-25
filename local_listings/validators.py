@@ -34,6 +34,22 @@ def validate_plate(value):
         raise ValidationError(PLATE_ERROR)
 
 
+# «85,000», «85.000,50», «1'250'000»: the same separator before every three digits means thousands, not a fraction.
+_THOUSANDS_RE = re.compile(r"([1-9]\d{0,2}(?:([.,'])\d{3})(?:\2\d{3})*)(?:(?!\2)[.,](\d{1,2}))?")
+
+
+def plain_number(raw: str) -> str:
+    """A typed number as the API reads it: «12 500,50» -> «12500.50», «85,000» -> «85000».
+
+    What is not a number comes back almost as typed, for the serializer to refuse with its own text.
+    """
+    text = re.sub(r'\s', '', raw)
+    if match := _THOUSANDS_RE.fullmatch(text):
+        whole, _, cents = match.groups()
+        return re.sub(r'\D', '', whole) + (f'.{cents}' if cents else '')
+    return text.replace(',', '.')
+
+
 # Kei cars start at about 0,66 l, the biggest passenger engines end near 8,4 l.
 ENGINE_CC_MIN, ENGINE_CC_MAX = 500, 10_000
 ENGINE_VOLUME_ERROR = "Вкажіть об'єм двигуна в літрах від 0,5 до 10, наприклад 1,6."

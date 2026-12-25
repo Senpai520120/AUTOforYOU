@@ -6,13 +6,14 @@ from datetime import timedelta
 from unittest import mock
 
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import override_settings
+from django.test import SimpleTestCase, override_settings
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
 
 from local_listings.csv_import import read_table
 from local_listings.models import ListingStatusChange, LocalListing, LocalListingImage
+from local_listings.validators import plain_number
 from tests.base import CleanCacheTestCase
 from tests.factories import (
     auth_client,
@@ -79,6 +80,17 @@ class _Base(CleanCacheTestCase):
 
     def errors(self, response, index=0):
         return {e['column']: e['message'] for e in response.json()['rows'][index]['errors']}
+
+
+class PlainNumberTests(SimpleTestCase):
+    def test_separator_before_three_digits_is_thousands(self):
+        for raw, expected in (
+            ('85,000', '85000'), ('85.000', '85000'), ('85 000', '85000'), ("1'250'000", '1250000'),
+            ('1,250,000.50', '1250000.50'), ('85.000,5', '85000.5'), ('12 500,50', '12500.50'), ('85000', '85000'),
+            ('1,6', '1.6'), ('0,500', '0.500'), ('1,250.000', '1.250.000'), ('85,0000', '85.0000'), ('дорого', 'дорого'),
+        ):
+            with self.subTest(raw):
+                self.assertEqual(plain_number(raw), expected)
 
 
 class AccessTests(_Base):
