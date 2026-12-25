@@ -1,4 +1,5 @@
 import { apiPost, ApiError } from '@/api/client';
+import { TOO_MANY_ATTEMPTS } from '@/lib/errors';
 
 /** 403 з кодом email_not_verified: дія потребує підтвердженого email (задача 1.6). */
 export function isEmailNotVerified(err: unknown): boolean {
@@ -12,7 +13,7 @@ export function isEmailNotVerified(err: unknown): boolean {
  */
 export function resendErrorText(err: unknown): string {
   if (err instanceof ApiError) {
-    if (err.status === 429) return 'Забагато спроб. Спробуйте пізніше.';
+    if (err.status === 429) return TOO_MANY_ATTEMPTS;
     const detail = (err.data as { detail?: unknown } | null)?.detail;
     if (err.status === 503 && typeof detail === 'string' && detail) return detail;
   }

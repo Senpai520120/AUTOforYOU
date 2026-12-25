@@ -11,6 +11,7 @@ import { trackEvent } from '@/lib/analytics';
 import { getAttribution } from '@/lib/attribution';
 import { apiErrorText, useAuthConfig, useCaptchaState } from '@/lib/captcha';
 import { safeNext } from '@/lib/safe-next';
+import { TOO_MANY_ATTEMPTS } from '@/lib/errors';
 
 const PATH = '/api/v1/auth/external/google/signup/';
 const EXPIRED = 'Час на реєстрацію минув. Почніть ще раз кнопкою «Увійти через Google».';
@@ -47,7 +48,7 @@ export default function GoogleSignupPage() {
       // A full load: the session cookies are new, the whole app must read them.
       window.location.assign(safeNext(next));
     } catch (err) {
-      if (err instanceof ApiError && err.status === 429) setError('Забагато спроб. Спробуйте пізніше.');
+      if (err instanceof ApiError && err.status === 429) setError(TOO_MANY_ATTEMPTS);
       else setError(apiErrorText(err, 'Не вдалося зареєструватися. Спробуйте ще раз.'));
       setSaving(false);
       captcha.bump(); // the token works once

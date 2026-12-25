@@ -19,6 +19,7 @@ import NumberInput from '@/components/forms/NumberInput';
 import { numberError } from '@/lib/number-input';
 import { listingsCount } from '@/lib/plural';
 import { useHydrated } from '@/lib/use-hydrated';
+import { formatIsoDay } from '@/lib/format';
 
 const CURRENCIES = ['UAH', 'USD', 'EUR'] as const;
 
@@ -58,12 +59,6 @@ function selectsFromUrl(sp: { get: (key: string) => string | null }): Record<str
   // links and saved searches made before 9.65
   if (!selects.import_origin && sp.get('imported_from_usa') === 'true') selects.import_origin = 'usa';
   return selects;
-}
-
-/** ISO date (2026-12-12) → 12.12.2026 without a Date object, so the time zone cannot shift the day. */
-function formatIsoDate(iso: string): string {
-  const [y, m, d] = iso.split('-');
-  return y && m && d ? `${d}.${m}.${y}` : iso;
 }
 
 function makeIdsFromUrl(sp: { get: (key: string) => string | null }): string[] {
@@ -124,7 +119,7 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
   const [powerMax, setPowerMax] = useState(sp.get('engine_power_max') ?? '');
   const [priceCurrency, setPriceCurrency] = useState(sp.get('price_currency') ?? 'UAH');
   // An example of the size the chosen currency has: dollars under «UAH» made people type dollars.
-  const priceHint = priceCurrency === 'UAH' ? ['200000', '1200000'] : ['5000', '30000'];
+  const priceHint = priceCurrency === 'UAH' ? ['напр. 200000', 'напр. 1200000'] : ['напр. 5000', 'напр. 30000'];
   const [selects, setSelects] = useState(() => selectsFromUrl(sp));
   const extraCount = [fuel, transmission, bodyType, city, city && radius, mileageMax, engineMin.text, engineMax.text, powerMin, powerMax, ...Object.values(selects)].filter(Boolean).length;
   const moreId = `${baseId}-more`;
@@ -387,11 +382,11 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
         </div>
         <div>
           <label htmlFor={fid('f5')} className={labelCls}>Рік від</label>
-          <Input id={fid('f5')} name="year_min" type="number" placeholder="2010" value={yearMin} onChange={e => setYearMin(e.target.value)} />
+          <Input id={fid('f5')} name="year_min" type="number" placeholder="від" value={yearMin} onChange={e => setYearMin(e.target.value)} />
         </div>
         <div>
           <label htmlFor={fid('f6')} className={labelCls}>Рік до</label>
-          <Input id={fid('f6')} name="year_max" type="number" placeholder="2024" value={yearMax} onChange={e => setYearMax(e.target.value)} />
+          <Input id={fid('f6')} name="year_max" type="number" placeholder="до" value={yearMax} onChange={e => setYearMax(e.target.value)} />
         </div>
         <div>
           <label htmlFor={fid('f7')} className={labelCls}>Ціна від</label>
@@ -408,7 +403,7 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
           </select>
           {ratesDate && (sp.get('price_min') || sp.get('price_max')) && (
             <p className="mt-1 text-xs text-muted-foreground" data-testid="ua-rates-date">
-              за курсом НБУ на {formatIsoDate(ratesDate)}
+              за курсом НБУ на {formatIsoDay(ratesDate)}
             </p>
           )}
         </div>
@@ -512,23 +507,23 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
         </div>
         <div>
           <label htmlFor={fid('f13')} className={labelCls}>Пробіг до, км</label>
-          <NumberInput id={fid('f13')} name="mileage_max" integer min={0} placeholder="200000" value={mileageMax} onValueChange={setMileageMax} />
+          <NumberInput id={fid('f13')} name="mileage_max" integer min={0} placeholder="напр. 200000" value={mileageMax} onValueChange={setMileageMax} />
         </div>
         <div>
           <label htmlFor={fid('engine-min')} className={labelCls}>Двигун від, л</label>
-          <Input id={fid('engine-min')} inputMode="decimal" placeholder="1,6" value={engineMin.text} onChange={e => setEngineMin(volumeBound(e.target.value, 'min'))} />
+          <Input id={fid('engine-min')} inputMode="decimal" placeholder="напр. 1,6" value={engineMin.text} onChange={e => setEngineMin(volumeBound(e.target.value, 'min'))} />
         </div>
         <div>
           <label htmlFor={fid('engine-max')} className={labelCls}>Двигун до, л</label>
-          <Input id={fid('engine-max')} inputMode="decimal" placeholder="3,0" value={engineMax.text} onChange={e => setEngineMax(volumeBound(e.target.value, 'max'))} />
+          <Input id={fid('engine-max')} inputMode="decimal" placeholder="напр. 3,0" value={engineMax.text} onChange={e => setEngineMax(volumeBound(e.target.value, 'max'))} />
         </div>
         <div>
           <label htmlFor={fid('power-min')} className={labelCls}>Потужність від, к.с.</label>
-          <Input id={fid('power-min')} name="engine_power_min" type="number" min={0} placeholder="100" value={powerMin} onChange={e => setPowerMin(e.target.value)} />
+          <Input id={fid('power-min')} name="engine_power_min" type="number" min={0} placeholder="напр. 100" value={powerMin} onChange={e => setPowerMin(e.target.value)} />
         </div>
         <div>
           <label htmlFor={fid('power-max')} className={labelCls}>Потужність до, к.с.</label>
-          <Input id={fid('power-max')} name="engine_power_max" type="number" min={0} placeholder="200" value={powerMax} onChange={e => setPowerMax(e.target.value)} />
+          <Input id={fid('power-max')} name="engine_power_max" type="number" min={0} placeholder="напр. 200" value={powerMax} onChange={e => setPowerMax(e.target.value)} />
         </div>
         {SELECT_FILTERS.map(({ key, label, options }) => (
           <div key={key}>

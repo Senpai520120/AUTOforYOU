@@ -27,14 +27,3 @@ export async function isC2CEnabled(): Promise<boolean> {
 export async function requireC2C(): Promise<void> {
   if (!(await isC2CEnabled())) await notFoundOrDown();
 }
-
-export async function isC2CPostingEnabled(): Promise<boolean> {
-  const f = await getC2CFlags();
-  return f.enabled && f.postingEnabled;
-}
-
-/** «Засів»: розділ видно, подача закрита (оголошення вносить staff). */
-export async function isSeedingMode(): Promise<boolean> {
-  const f = await getC2CFlags();
-  return f.enabled && !f.postingEnabled;
-}

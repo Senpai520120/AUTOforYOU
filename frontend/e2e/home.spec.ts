@@ -29,6 +29,7 @@ test.describe('Головна сторінка @smoke', () => {
     const submit = page.getByRole('button', { name: 'Порахувати вартість' });
     await submit.click();
     expect(await price.evaluate((el: HTMLInputElement) => el.validity.valueMissing)).toBe(true);
+    await expect(page.getByTestId('hero-import-form').getByText('Вкажіть ціну аукціону ($).')).toBeVisible();
     await price.pressSequentially('abc');
     await submit.click();
     expect(await price.evaluate((el: HTMLInputElement) => el.validity.valid)).toBe(false);

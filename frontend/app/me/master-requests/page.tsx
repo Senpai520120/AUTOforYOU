@@ -1,18 +1,21 @@
 'use client';
 import Link from 'next/link';
 import { servicesApi } from '@/api/services';
+import ConfirmAction from '@/components/services/ConfirmAction';
 import RequestList from '@/components/services/RequestList';
 import ReplyForm from '@/components/services/ReplyForm';
 import RequestSummary from '@/components/services/RequestSummary';
 import { Button } from '@/components/shadcn/button';
 import { ACCOUNT_MENU_LABELS } from '@/lib/labels';
+import { useIsPublishedMaster } from '@/lib/use-is-published-master';
 import { useSiteConfig } from '@/lib/use-site-config';
 
 export default function MasterRequestsPage() {
   const config = useSiteConfig();
+  const published = useIsPublishedMaster(config?.service_booking_enabled === true);
   const links = [
     config?.service_feed_enabled && { href: '/me/master-requests/feed', label: ACCOUNT_MENU_LABELS.requestFeed },
-    config?.service_booking_enabled && { href: '/me/master-requests/calendar', label: 'Календар запису' },
+    published && { href: '/me/master-requests/calendar', label: 'Календар запису' },
   ].filter(link => !!link);
   return (
     <RequestList title={ACCOUNT_MENU_LABELS.masterRequests} emptyTitle="Заявок поки немає" fetchPage={servicesApi.incomingRequests}
@@ -36,10 +39,9 @@ export default function MasterRequestsPage() {
                 onClick={() => act(() => servicesApi.setRequestStatus(r.id, r.status === 'new' ? 'accepted' : 'done'))}>
                 {r.status === 'new' ? 'Прийняти' : 'Виконано'}
               </Button>
-              <Button type="button" size="sm" variant="outline"
-                onClick={() => act(() => servicesApi.setRequestStatus(r.id, 'declined'))}>
-                Відхилити
-              </Button>
+              <ConfirmAction label="Відхилити" title="Відхилити заявку?"
+                message="Клієнт отримає сповіщення. Повернути заявку не можна."
+                onConfirm={() => act(() => servicesApi.setRequestStatus(r.id, 'declined'))} />
             </div>
           )}
           {r.review && (

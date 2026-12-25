@@ -1,13 +1,13 @@
 'use client';
 import Link from 'next/link';
 import { servicesApi } from '@/api/services';
+import ConfirmAction from '@/components/services/ConfirmAction';
 import MyBookings from '@/components/services/MyBookings';
 import MyOpenRequests from '@/components/services/MyOpenRequests';
 import OutcomeButtons from '@/components/services/OutcomeButtons';
 import RequestList from '@/components/services/RequestList';
 import RequestSummary from '@/components/services/RequestSummary';
 import ReviewForm from '@/components/services/ReviewForm';
-import { Button } from '@/components/shadcn/button';
 import { useSiteConfig } from '@/lib/use-site-config';
 
 export default function ServiceRequestsPage() {
@@ -31,13 +31,13 @@ export default function ServiceRequestsPage() {
               : r.master_name}
           </p>
           {(r.status === 'new' || r.status === 'accepted') && (
-            <Button type="button" size="sm" variant="outline" onClick={() => act(() => servicesApi.cancelRequest(r.id))}>
-              Скасувати заявку
-            </Button>
+            <ConfirmAction label="Скасувати заявку" title="Скасувати заявку?"
+              message="Майстер побачить, що ви її скасували. Повернути заявку не можна."
+              onConfirm={() => act(() => servicesApi.cancelRequest(r.id))} />
           )}
           {r.review && <p className="text-sm text-muted-foreground">Ваш відгук: ★ {r.review.score}</p>}
           {feedEnabled && <OutcomeButtons request={r} act={act} />}
-          {r.status === 'done' && !r.review && (
+          {r.can_review && !r.review && (
             <ReviewForm onSubmit={data => act(() => servicesApi.createReview(r.id, data))} />
           )}
         </>

@@ -12,7 +12,7 @@ import LeadForm from '@/components/leads/LeadForm';
 import RecallsBlock from '@/components/listings/RecallsBlock';
 import SafetyRating from '@/components/listings/SafetyRating';
 import { useC2C } from '@/components/c2c/C2CProvider';
-import { AVAILABILITY_LABELS, DEMO_LOT_NOTE, IMPORT_FUEL_LABELS, IMPORT_STATUS_LABELS, HOME_LABEL, LOTS_LABEL } from '@/lib/labels';
+import { AVAILABILITY_LABELS, DEMO_LOT_NOTE, IMPORT_FUEL_LABELS, IMPORT_STATUS_LABELS, HOME_LABEL, LOTS_LABEL, damageLabel } from '@/lib/labels';
 import { formatDate, formatNumber } from '@/lib/format';
 import { formatLitres } from '@/lib/engine-volume';
 
@@ -120,7 +120,7 @@ export default function ListingDetail({ listing }: { listing: Listing }) {
               ['Пробіг', `${formatNumber(v.mileage_km)} км`],
               ['Аукціон', v.source_auction.toUpperCase()],
               ['Лот', v.lot_number],
-              ['Пошкодження', v.damage_type],
+              ['Пошкодження', damageLabel(v.damage_type ?? '')],
               ['Статус', IMPORT_STATUS_LABELS[listing.status] ?? listing.status],
             ].filter(([, val]) => val).map(([label, val]) => (
               <div key={label}>

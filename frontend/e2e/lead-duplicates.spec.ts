@@ -66,6 +66,26 @@ test.describe('Захист від дубля заявки', () => {
     expect(keys[1]).toBe(keys[0]);
   });
 
+  test('виправлена після обриву заявка йде з новим Idempotency-Key', async ({ page }) => {
+    await calculate(page);
+    await fillLead(page, uniquePhone());
+    const keys: (string | undefined)[] = [];
+    await page.route('**/api/v1/leads/', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      keys.push(route.request().headers()['idempotency-key']);
+      return keys.length === 1 ? route.abort() : route.continue();
+    });
+    await expect(submitBtn(page)).toBeEnabled();
+    await submitBtn(page).click();
+    await expect(page.getByText('Не вдалося надіслати заявку')).toBeVisible();
+    await page.getByTestId('lead-form').getByLabel("Ім'я").fill('[E2E] Дубль виправлений');
+    await expect(submitBtn(page)).toBeEnabled();
+    await submitBtn(page).click();
+    await expect(page.getByTestId('lead-success')).toBeVisible();
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).not.toBe(keys[0]);
+  });
+
   test('той самий ключ з іншим телефоном дає 409 без номера чужої заявки', async ({ page, request }) => {
     await calculate(page);
     const phone = uniquePhone();

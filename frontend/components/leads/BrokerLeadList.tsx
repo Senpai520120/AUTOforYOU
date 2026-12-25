@@ -67,11 +67,16 @@ export default function BrokerLeadList() {
       .catch((e) => {
         if (!alive) return;
         if (e instanceof ApiError && e.status === 403) setForbidden(true);
-        else setFailed(true);
+        else if (e instanceof ApiError && e.status === 404 && page > 1) {
+          // The page is beyond the end (the list got shorter or the link is old): show the first one.
+          const next = new URLSearchParams(sp.toString());
+          next.delete('page');
+          router.replace(next.size ? `${pathname}?${next}` : pathname);
+        } else setFailed(true);
       })
       .finally(() => { if (alive) setFetching(false); });
     return () => { alive = false; };
-  }, [status, utmSource, search, assigned, reminder, page]);
+  }, [status, utmSource, search, assigned, reminder, page, sp, pathname, router]);
 
   if (forbidden) return <AccessDenied />;
 

@@ -38,9 +38,8 @@ export const HOME_LABEL = 'Головна';
 export const CALCULATOR_LABEL = 'Калькулятор вартості';
 export const LANDING_INDEX_LABEL = 'Пригон авто з США';
 
-/** Єдині назви (задача 10.18): розділ каталогу і послуга. */
+/** Єдині назви (задача 10.18): розділ каталогу. */
 export const CATALOG_LABEL = 'Авто в Україні';
-export const SERVICE_LABEL = LANDING_INDEX_LABEL;
 
 /** Підписи нижньої мобільної панелі картки (6.6): уточнюються при приймання в одному місці. */
 export const MOBILE_BAR_LABELS = {
@@ -120,12 +119,12 @@ export const CABINET_TEASER_LABELS = {
 /** Header sections and the mobile menu (13.12). */
 export const NAV_MENU_LABELS = {
   catalog: 'Авто в Україні',
-  import: 'Авто під пригон',
+  import: 'Ціни за моделями',
   masters: 'Майстри',
   calculator: 'Калькулятор',
   more: 'Ще',
   howItWorks: 'Як це працює',
-  lots: 'Лоти',
+  lots: 'Лоти з аукціонів',
 } as const;
 
 /** The signed-in user's menu (13.12). */
@@ -202,23 +201,32 @@ export const IMPORT_STATUS_LABELS: Record<string, string> = {
   in_transit: 'В дорозі', in_stock: 'В наявності', sold: 'Продано',
 };
 
-/** The catalogue of auction lots; «Авто під пригон» in the menu is the page of models. */
-export const LOTS_LABEL = 'Лоти під пригон';
+/** The catalogue of auction lots; «Ціни за моделями» in the menu is the page of models. */
+export const LOTS_LABEL = 'Лоти з аукціонів';
 
 export const LOT_FILTER_LABELS = {
   status: 'Статус', fuel: 'Паливо', maxPrice: 'Макс. ціна ($)', noLimit: 'без обмеження',
-  search: 'Пошук', searchHint: 'марка, модель, VIN', all: 'Всі',
+  search: 'Пошук', searchHint: 'марка, VIN', all: 'Всі',
 } as const;
+
+/** Damage of a lot as sources write it (lower case). */
+const DAMAGE_LABELS: Record<string, string> = {
+  'front end': 'передня частина', 'front': 'передня частина', 'rear end': 'задня частина', 'rear': 'задня частина',
+  'side': 'бокова частина', 'all over': 'по всьому кузову', 'roof': 'дах', 'undercarriage': 'днище',
+  'minor': 'незначні', 'minor dent/scratches': 'дрібні вм’ятини та подряпини', 'normal wear': 'звичайний знос',
+  'hail': 'град', 'water/flood': 'затоплення', 'burn': 'пожежа', 'rollover': 'перекидання',
+  'vandalism': 'вандалізм', 'mechanical': 'механічні',
+};
+
+/** An unknown value stays as the source wrote it. */
+export function damageLabel(value: string): string {
+  return DAMAGE_LABELS[value.trim().toLowerCase()] ?? value;
+}
 
 /** 11.3 / 11.8: a lot its source no longer offers. */
 export const AVAILABILITY_LABELS = { removed: 'Вже не актуально', sold: 'Авто продано' } as const;
 export const DEMO_LOT_LABEL = 'Демо';
 export const DEMO_LOT_NOTE = 'Демонстраційний лот: це не пропозиція продажу, ціна та дані вигадані.';
-
-/** Label lookup with a fallback to the raw value (unknown backend value must not render empty). */
-export function labelOf(dict: Record<string, string>, value: string): string {
-  return dict[value] ?? value;
-}
 
 /** Dictionary → `<option>` rows. */
 export function optionsOf(dict: Record<string, string>): { value: string; label: string }[] {

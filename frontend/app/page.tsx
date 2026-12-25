@@ -10,7 +10,7 @@ import { faqLd, organizationLd, websiteLd } from '@/lib/jsonld';
 import JsonLd from '@/components/seo/JsonLd';
 import { buildMetadata } from '@/lib/seo';
 import { serverGet } from '@/lib/server-api';
-import { costLineCount, getHomeExample, getLandingList, POPULAR_LANDINGS_LIMIT } from '@/lib/landings';
+import { getHomeExample, getLandingList, POPULAR_LANDINGS_LIMIT } from '@/lib/landings';
 import { getSiteSections } from '@/lib/sections.server';
 import { isSectionVisible } from '@/lib/sections';
 import PopularModels from '@/components/landing/PopularModels';
@@ -172,7 +172,6 @@ export default async function Home() {
   const numbers = [
     usdRate && { label: `Курс НБУ на ${formatDate(usdRate.date)}`, value: `${formatNumber(usdRate.value, 4)} грн/$` },
     listings?.exact && listings.count > 0 && { label: 'Оголошень у каталозі', value: String(listings.count) },
-    example && { label: 'Статей у розрахунку', value: String(costLineCount(example.calculation.breakdown)) },
   ].filter(n => !!n);
   // The calculator already has the hero button and the header button: the import card leads to the models or the process instead.
   // /how-it-works answers 404 until its steps are published (13.3): fall back to the steps block on this page.

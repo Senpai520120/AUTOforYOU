@@ -473,18 +473,16 @@ test.describe('Покупець', () => {
 });
 
 test.describe('Партнер не налаштований', () => {
-  test('порожній partner_name: чекбокс і кнопка неактивні', async ({ page }) => {
+  test('порожній partner_name: лише повідомлення, без полів і без «Спробувати ще раз»', async ({ page }) => {
     await page.route('**/api/v1/site-settings/', async (r) => {
       const real = await (await r.fetch()).json();
       await r.fulfill({ json: { ...real, partner_name: '', partner_consent_text: '' } });
     });
     await calculate(page);
-    await expect(page.getByText('Заявки онлайн тимчасово недоступні')).toBeVisible();
-    // Капча готова (honeypot-токен віддається через ~3 с): тільки тоді «неактивна» не пояснюється очікуванням.
-    await expect(page.locator('input[name="website"]')).toBeAttached(); // конфіг капчі отримано
-    await page.waitForTimeout(3500); // одноразове очікування мінімального часу заповнення капчі
-    await expect(page.getByTestId('lead-form').getByLabel(/передачу моїх контактних даних партнеру|Згода на передачу/)).toBeDisabled();
-    await expect(submitBtn(page)).toBeDisabled();
+    const form = page.getByTestId('lead-form');
+    await expect(form.getByText('Заявки онлайн тимчасово недоступні')).toBeVisible();
+    await expect(form.getByRole('textbox')).toHaveCount(0);
+    await expect(form.getByRole('button')).toHaveCount(0);
   });
 });
 

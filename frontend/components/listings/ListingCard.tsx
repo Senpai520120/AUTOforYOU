@@ -4,7 +4,7 @@ import { isLocalMediaUrl } from '@/lib/media';
 import { Listing } from '@/lib/types';
 import { listingSlug } from '@/lib/utils';
 import Badge from '@/components/ui/Badge';
-import { DEMO_LOT_LABEL, IMPORT_FUEL_LABELS, IMPORT_STATUS_LABELS } from '@/lib/labels';
+import { DEMO_LOT_LABEL, IMPORT_FUEL_LABELS, IMPORT_STATUS_LABELS, damageLabel } from '@/lib/labels';
 import { formatNumber } from '@/lib/format';
 import { formatLitres } from '@/lib/engine-volume';
 
@@ -55,14 +55,14 @@ export default function ListingCard({ listing, priority = false }: { listing: Li
 
         {/* Info */}
         <div className="p-4">
-          <p className="font-medium text-foreground text-lg group-hover:text-link transition-colors truncate">
+          <h2 className="font-medium text-foreground text-lg group-hover:text-link transition-colors truncate">
             {v.make} {v.model} {v.year}
-          </p>
+          </h2>
           <p className="text-xs text-muted-foreground mt-0.5">
             {IMPORT_FUEL_LABELS[v.fuel_type] ?? v.fuel_type} · {formatLitres(v.engine_cc)} л · {formatNumber(v.mileage_km)} км
           </p>
           {v.damage_type && (
-            <p className="text-xs text-foreground mt-1 truncate">Пошкодження: {v.damage_type}</p>
+            <p className="text-xs text-foreground mt-1 truncate">Пошкодження: {damageLabel(v.damage_type)}</p>
           )}
           {listing.is_demo ? (
             <p className="mt-3 text-sm font-medium text-muted-foreground">Не пропозиція продажу</p>

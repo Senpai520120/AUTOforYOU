@@ -5,8 +5,7 @@ import { localApi } from '@/api/local';
 import LeadForm from '@/components/leads/LeadForm';
 import { Button } from '@/components/shadcn/button';
 import { Card } from '@/components/shadcn/card';
-import { formatNoteDate } from '@/components/ui/CalcNotes';
-import { budgetFrom, formatNumber, formatUah, formatUsd } from '@/lib/format';
+import { budgetFrom, formatNumber, formatUah, formatUsd, formatIsoDay } from '@/lib/format';
 import type { ImportEstimateResponse, LocalListing } from '@/lib/types';
 
 /** Neutral wording: which one costs less, without promising a saving. */
@@ -86,9 +85,9 @@ export default function BuyVsImportBlock({ listing }: { listing: LocalListing })
             <div className="mt-3 space-y-1 text-xs text-muted-foreground" data-testid="import-disclaimer">
               <p>
                 Орієнтовний розрахунок, не публічна оферта. Фактична вартість залежить від аукціону, стану авто та
-                діючих ставок на дату розрахунку ({formatNoteDate(estimate.rates_date)}).
+                діючих ставок на дату розрахунку ({formatIsoDay(estimate.rates_date)}).
               </p>
-              {estimate.rates_updated_on && <p>Ставки діють з {formatNoteDate(estimate.rates_updated_on)}.</p>}
+              {estimate.rates_updated_on && <p>Ставки діють з {formatIsoDay(estimate.rates_updated_on)}.</p>}
               {!estimate.rules_confirmed && <p>Правила розрахунку ще не підтверджено брокером.</p>}
               {estimate.is_demo && <p>Частину ставок або ціну аналога ще не перевірено.</p>}
               {estimate.exchange_rate_warning && <p>{estimate.exchange_rate_warning}</p>}

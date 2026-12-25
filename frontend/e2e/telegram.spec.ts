@@ -63,6 +63,33 @@ test.describe('Покупець без прив\'язки', () => {
     await page.getByRole('button', { name: 'Прив\'язати Telegram' }).click();
     await expect(page.getByText('Забагато запитів')).toBeVisible();
   });
+
+  test('the server asks for the password: its refusal is shown, the right password opens the link', async ({ page }) => {
+    await page.route(LINK_TOKEN_URL, (route) => {
+      const password = route.request().postDataJSON()?.password;
+      if (password === 'right-password') {
+        return route.fulfill({
+          json: {
+            configured: true, bot_username: 'e2e_demo_bot', token: 'x', expires_at: null, note: null,
+            link: 'https://t.me/e2e_demo_bot?start=link_x',
+          },
+        });
+      }
+      const text = password === undefined ? 'Це поле обов\'язкове.' : 'Невірний пароль.';
+      return route.fulfill({ status: 400, json: { password: [text] } });
+    });
+    await page.goto('/me/telegram');
+    await page.getByRole('button', { name: 'Прив\'язати Telegram' }).click();
+    const field = page.getByLabel('Пароль від акаунту');
+    await expect(field).toHaveAttribute('autocomplete', 'current-password');
+    await field.fill('wrong-password');
+    await page.getByRole('button', { name: 'Продовжити' }).click();
+    await expect(page.getByText('Невірний пароль.')).toBeVisible();
+    await field.fill('right-password');
+    await page.getByRole('button', { name: 'Продовжити' }).click();
+    await expect(page.getByRole('link', { name: /Відкрити @e2e_demo_bot у Telegram/ })).toBeVisible();
+    await expect(field).toHaveCount(0);
+  });
 });
 
 // Привязанный пользователь: фикстуры 0.4 не содержат Telegram-привязанного покупателя.

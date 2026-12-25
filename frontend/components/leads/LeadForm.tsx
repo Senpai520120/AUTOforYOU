@@ -94,6 +94,19 @@ function parseFieldErrors(data: unknown): { fields: Errors; general: string[] } 
   return { fields, general };
 }
 
+function Unavailable(props: React.ComponentProps<typeof FallbackContact>) {
+  return (
+    <div role="alert" data-testid="lead-unavailable"
+      className="mt-2 rounded-lg border border-warning bg-warning/15 p-3 text-sm text-foreground">
+      <p className="flex items-center gap-2 font-medium">
+        <TriangleAlert className="size-4 shrink-0" strokeWidth={ICON_STROKE} aria-hidden="true" />
+        Заявки онлайн тимчасово недоступні
+      </p>
+      <FallbackContact {...props} />
+    </div>
+  );
+}
+
 export default function LeadForm({
   source, calculation, listingId, localListingId, landingSlug, vehicleLabel, defaultBudgetUsd, onNew, newLabel,
 }: Props) {
@@ -107,8 +120,9 @@ export default function LeadForm({
   const [retrying, setRetrying] = useState(false);
   const [serverDown, setServerDown] = useState(false);
   const loadingRef = useRef(false);
-  // Ключ ідемпотентності однієї відправки (10.13): не змінюється при помилках, змінюється після успіху.
-  const keyRef = useRef<string | null>(null);
+  // Ключ ідемпотентності однієї відправки (10.13): той самий лише для повтору того самого тіла запиту;
+  // після успіху або зміни даних - новий, інакше сервер повернув би першу заявку без правок.
+  const keyRef = useRef<{ key: string; body: string } | null>(null);
   const inFlightRef = useRef(false);
   // Старт форми рахуємо один раз на ключ відправки (лічильник без ПДн, 10.15).
   const startedRef = useRef(false);
@@ -127,6 +141,7 @@ export default function LeadForm({
   const [partnerConsent, setPartnerConsent] = useState(false);
   const [marketingText, setMarketingText] = useState('');
   const [marketingConsent, setMarketingConsent] = useState(false);
+  const [emailAvailable, setEmailAvailable] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
@@ -181,14 +196,16 @@ export default function LeadForm({
 
   useEffect(() => {
     leadsApi.emailOptions()
-      .then((o) => { if (aliveRef.current) setMarketingText(o.marketing_consent_text); })
-      .catch(() => { /* без тексту прапорця розсилки немає */ });
+      .then((o) => {
+        if (!aliveRef.current) return;
+        setMarketingText(o.marketing_consent_text);
+        setEmailAvailable(o.email_available);
+      })
+      .catch(() => { /* без відповіді немає ні прапорця розсилки, ні обіцянки листа */ });
   }, []);
 
-  // Other data need another key: the server would refuse the old one.
   useEffect(() => {
     calculationRef.current = calculation?.calculation_id;
-    keyRef.current = null;
   }, [calculation?.calculation_id]);
 
   // Фокус і прокрутка до першого поля з помилкою (порядок у DOM) після того, як помилки відрисовані.
@@ -202,11 +219,22 @@ export default function LeadForm({
 
   if (sent && sent.calculationId === calculation?.calculation_id) return <LeadSuccess publicId={sent.publicId} onNew={onNew} newLabel={newLabel} settings={siteSettings} signedIn={Boolean(user)} />;
 
+  // No partner data: the request cannot be sent, so the client is not asked to fill in the fields.
+  if (consentText === '') {
+    return (
+      <div data-testid="lead-form" className="rounded-xl border bg-card p-5 text-card-foreground shadow-sm space-y-3 sm:p-6">
+        <h3 className="text-xl font-medium text-foreground">Залишити заявку брокеру</h3>
+        {/* Settings that loaded without a partner stay so on retry; only a failed load is worth repeating. */}
+        <Unavailable settings={siteSettings} onRetry={siteSettings ? undefined : retry} retrying={retrying} />
+      </div>
+    );
+  }
+
   const partnerReady = !!consentText;
   const canSubmit = captcha.ready && partnerReady && partnerConsent && !submitting;
   // Чому кнопка неактивна (видимий текст, пов'язаний через aria-describedby).
   const blockedReason = submitting ? ''
-    : !partnerReady ? 'Надсилання поки недоступне: немає даних партнера. Скористайтеся контактами вище.'
+    : !partnerReady ? 'Завантажуємо дані партнера, зачекайте кілька секунд.'
     : !partnerConsent ? 'Щоб надіслати, погодьтеся на передачу контактів партнеру.'
     : configError ? 'Не вдалося завантажити перевірку безпеки. Спробуйте ще раз або скористайтеся контактами вище.'
     : captcha.failed ? 'Перевірка безпеки не завантажилася. Натисніть «Спробувати ще раз» або зверніться за контактами партнера.'
@@ -264,14 +292,15 @@ export default function LeadForm({
       ...(landingSlug ? { landing_slug: landingSlug } : {}),
       ...(vehicleLabel ? { vehicle_label: vehicleLabel } : {}),
       ...attribution,
-      ...captcha.payload(),
     };
+    // The captcha token is new on every attempt, so it is not a part of what identifies the request.
+    const body = JSON.stringify(payload);
+    if (keyRef.current?.body !== body) keyRef.current = { key: newIdempotencyKey(), body };
 
     inFlightRef.current = true;
-    keyRef.current ??= newIdempotencyKey();
     setSubmitting(true);
     try {
-      const created = await leadsApi.create(payload, keyRef.current);
+      const created = await leadsApi.create({ ...payload, ...captcha.payload() }, keyRef.current.key);
       keyRef.current = null; // наступна відправка («Надіслати ще») - нова заявка з новим ключем
       startedRef.current = false;
       setSent({ publicId: created.public_id, calculationId: calculationRef.current });
@@ -366,12 +395,14 @@ export default function LeadForm({
             <Label htmlFor="lead-email" className="mb-1.5">Email (необов&apos;язково)</Label>
             <Input id="lead-email" name="email" type="email" inputMode="email" maxLength={254} autoComplete="email"
               value={email} aria-invalid={!!errors.email}
-              aria-describedby={errors.email ? 'lead-email-hint lead-email-err' : 'lead-email-hint'}
+              aria-describedby={[emailAvailable && 'lead-email-hint', errors.email && 'lead-email-err'].filter(Boolean).join(' ') || undefined}
               onBlur={() => setErrors((prev) => ({ ...prev, email: emailError(email) }))}
               onChange={(e) => { setEmail(e.target.value); if (!emailError(e.target.value)) fixed('email'); }} />
-            <p id="lead-email-hint" className="text-sm text-muted-foreground mt-1">
-              На нього надійде лист із кодом заявки та посиланням на розрахунок.
-            </p>
+            {emailAvailable && (
+              <p id="lead-email-hint" className="text-sm text-muted-foreground mt-1">
+                На нього надійде лист із кодом заявки та посиланням на розрахунок.
+              </p>
+            )}
             <FieldError id="lead-email-err" text={errors.email} />
             {marketingText && (
               <label htmlFor="lead-marketing" className="mt-2 flex items-start gap-2.5 text-sm text-foreground">
@@ -438,16 +469,7 @@ export default function LeadForm({
             onChange={(e) => { setPartnerConsent(e.target.checked); fixed('partner_consent'); }} />
           <span data-testid="partner-consent-text">{consentText || 'Згода на передачу контактів партнеру'}</span>
         </label>
-        {(consentText === '' || serverDown || configError) && (
-          <div role="alert" data-testid="lead-unavailable"
-            className="mt-2 rounded-lg border border-warning bg-warning/15 p-3 text-sm text-foreground">
-            <p className="flex items-center gap-2 font-medium">
-              <TriangleAlert className="size-4 shrink-0" strokeWidth={ICON_STROKE} aria-hidden="true" />
-              Заявки онлайн тимчасово недоступні
-            </p>
-            <FallbackContact settings={siteSettings} onRetry={retry} retrying={retrying} />
-          </div>
-        )}
+        {(serverDown || configError) && <Unavailable settings={siteSettings} onRetry={retry} retrying={retrying} />}
         <FieldError id="lead-partner-err" text={errors.partner_consent} />
       </div>
 

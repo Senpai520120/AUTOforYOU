@@ -6,9 +6,9 @@ import LeadForm from '@/components/leads/LeadForm';
 import LandingVisitTracker from '@/components/landing/LandingVisitTracker';
 import { Badge } from '@/components/shadcn/badge';
 import { Card, CardContent } from '@/components/shadcn/card';
-import { ExclusionsList, formatNoteDate } from '@/components/ui/CalcNotes';
+import { ExclusionsList } from '@/components/ui/CalcNotes';
 import ErrorState from '@/components/ui/ErrorState';
-import { formatUah, formatUsd } from '@/lib/format';
+import { formatUah, formatUsd, formatIsoDay } from '@/lib/format';
 import { getAdLanding } from '@/lib/landings';
 import { buildMetadata } from '@/lib/seo';
 import { DEMO_NOTE_FALLBACK, getDemoNote } from '@/lib/site-config';
@@ -56,7 +56,7 @@ function Price({ price, demoNote }: { price: NonNullable<AdLanding['price']>; de
           </p>
         )}
         {price.rates_valid_from && (
-          <p className="mt-3 text-xs text-muted-foreground">Ставки діють з {formatNoteDate(price.rates_valid_from)}.</p>
+          <p className="mt-3 text-xs text-muted-foreground">Ставки діють з {formatIsoDay(price.rates_valid_from)}.</p>
         )}
         <ExclusionsList items={price.exclusions} />
       </CardContent>

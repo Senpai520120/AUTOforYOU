@@ -13,6 +13,7 @@ import { CircleAlert, CircleCheck, Search } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
 import { Input } from '@/components/shadcn/input';
 import { Label } from '@/components/shadcn/label';
+import { focusOnMount } from '@/lib/focus';
 import { ICON_STROKE } from '@/lib/utils';
 
 export default function SaveSearchButton({ kind = 'local' }: { kind?: SavedSearchKind }) {
@@ -98,7 +99,7 @@ export default function SaveSearchButton({ kind = 'local' }: { kind?: SavedSearc
         <Modal title="Зберегти пошук" onClose={() => setOpen(false)} maxWidth="max-w-sm">
           <div>
             {done ? (
-              <div className="text-center py-4">
+              <div ref={focusOnMount} tabIndex={-1} className="text-center py-4 outline-none">
                 <CircleCheck className="mx-auto mb-2 size-10 text-success" strokeWidth={ICON_STROKE} aria-hidden="true" />
                 <p className="font-medium text-foreground">Пошук збережено!</p>
                 <p className="text-xs text-muted-foreground mt-1">Перегляньте у «Збережені пошуки»</p>

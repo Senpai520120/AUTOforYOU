@@ -13,6 +13,7 @@ import { useFieldValidation } from '@/lib/field-validity';
 import LoginReasonNotice from '@/components/ui/LoginReasonNotice';
 import { hasSocialSignIn, SocialSignInButtons } from '@/components/auth/SocialSignInButtons';
 import { signInErrorText } from '@/lib/social-login';
+import { TOO_MANY_ATTEMPTS } from '@/lib/errors';
 
 export default function LoginPage() {
   // useSearchParams без Suspense ламає пререндер сторінки під час build.
@@ -28,7 +29,7 @@ const SSO_ERRORS: Record<string, string> = {
   no_account: 'Акаунта з цим email ще немає. Спочатку зареєструйтеся з цим email, потім входьте через SSO.',
   not_allowed: 'Вхід через SSO для цього акаунта недоступний. Увійдіть паролем або зверніться до підтримки.',
   cancelled: 'Вхід через SSO скасовано.',
-  throttled: 'Забагато спроб. Спробуйте пізніше.',
+  throttled: TOO_MANY_ATTEMPTS,
   failed: 'Не вдалося увійти через SSO. Спробуйте ще раз.',
 };
 

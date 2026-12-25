@@ -9,6 +9,12 @@ import { formatUah, formatUsd } from '@/lib/format';
 
 const PENDING = 'уточнюється менеджером';
 
+// A phone has no room for the UAH column: the sum goes under the USD one. As generated content it is not in the
+// DOM twice, and the column itself is back from `sm`.
+const UAH_UNDER = 'after:block after:content-[attr(data-uah)] after:text-xs after:font-normal '
+  + 'after:text-muted-foreground sm:after:content-none';
+const UAH_CELL = 'hidden pl-3 text-right tabular-nums whitespace-nowrap text-muted-foreground sm:table-cell';
+
 /** The price list page answers 404 until it has rows: no link to it before that is known. */
 function usePricesPublished(): boolean {
   const [published, setPublished] = useState(false);
@@ -45,8 +51,9 @@ function Row({ label, usd, uah, term, note }: {
   return (
     <tr className="border-b border-border">
       <td className="py-2.5 pr-3 text-card-foreground text-sm">{note ?? label}{term && <TermHint term={term} label={label} />}</td>
-      <td className="py-2.5 pl-3 text-right text-sm tabular-nums whitespace-nowrap">{usd ? formatUsd(usd) : '—'}</td>
-      <td className="py-2.5 pl-3 text-right text-sm tabular-nums whitespace-nowrap text-muted-foreground">{uah ? formatUah(uah) : '—'}</td>
+      <td className={`py-2.5 pl-3 text-right text-sm tabular-nums whitespace-nowrap ${UAH_UNDER}`}
+        data-uah={uah ? formatUah(uah) : undefined}>{usd ? formatUsd(usd) : '—'}</td>
+      <td className={`py-2.5 text-sm ${UAH_CELL}`}>{uah ? formatUah(uah) : '—'}</td>
     </tr>
   );
 }
@@ -63,8 +70,8 @@ export default function BreakdownTable({ breakdown: b, rates: r }: { breakdown: 
       <thead>
         <tr className="text-xs text-muted-foreground">
           <th className="pb-2 text-left font-normal">Стаття</th>
-          <th className="pb-2 text-right font-normal">USD</th>
-          <th className="pb-2 text-right font-normal">UAH</th>
+          <th className="pb-2 text-right font-normal">USD<span className="sm:hidden"> / UAH</span></th>
+          <th className="hidden pb-2 text-right font-normal sm:table-cell">UAH</th>
         </tr>
       </thead>
       <tbody>
@@ -105,10 +112,11 @@ export default function BreakdownTable({ breakdown: b, rates: r }: { breakdown: 
               (з митом, акцизом, ПДВ і пенсійним збором), орієнтовно
             </span>
           </td>
-          <td className="pt-4 pl-3 text-right text-2xl font-medium tabular-nums whitespace-nowrap text-foreground" data-testid="calc-total-usd">
+          <td className={`pt-4 pl-3 text-right text-2xl font-medium tabular-nums whitespace-nowrap text-foreground ${UAH_UNDER}`}
+            data-uah={b.total_uah ? formatUah(b.total_uah) : undefined} data-testid="calc-total-usd">
             {formatUsd(b.total_usd_full ?? b.total_usd)}
           </td>
-          <td className="pt-4 pl-3 text-right text-base tabular-nums whitespace-nowrap text-muted-foreground">
+          <td className={`pt-4 text-base ${UAH_CELL}`}>
             {b.total_uah ? formatUah(b.total_uah) : '—'}
           </td>
         </tr>

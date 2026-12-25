@@ -1,10 +1,6 @@
 // 9.51: «ставки станом на <дата>» і «що не входить» — спільні для калькулятора й сторінок «Пригон ... з США».
 // Лише відображення: дата, ознака давності й пункти приходять з API (тексти правляться в адмінці).
-
-export function formatNoteDate(iso: string): string {
-  const [y, m, d] = iso.split('-');
-  return y && m && d ? `${d}.${m}.${y}` : iso;
-}
+import { formatIsoDay } from '@/lib/format';
 
 interface FeesProps {
   checkedOn?: string | null;
@@ -18,14 +14,14 @@ export function FeesFreshness({ checkedOn, stale }: FeesProps) {
     return (
       <p data-testid="fees-stale" role="status"
         className="text-xs text-destructive bg-destructive/10 border border-destructive/30 rounded-md p-2 mt-2">
-        Аукціонні збори звірено з сайтом аукціону {formatNoteDate(checkedOn)} — понад 90 днів тому. Фактичні ставки
+        Аукціонні збори звірено з сайтом аукціону {formatIsoDay(checkedOn)} — понад 90 днів тому. Фактичні ставки
         могли змінитися: вартість підтвердить брокер.
       </p>
     );
   }
   return (
     <p data-testid="fees-checked" className="text-xs text-muted-foreground mt-2">
-      Ставки аукціонних зборів станом на {formatNoteDate(checkedOn)}.
+      Ставки аукціонних зборів станом на {formatIsoDay(checkedOn)}.
     </p>
   );
 }

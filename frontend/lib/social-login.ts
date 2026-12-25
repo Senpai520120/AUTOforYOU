@@ -1,3 +1,5 @@
+import { TOO_MANY_ATTEMPTS } from '@/lib/errors';
+
 /** Sign-in through Google and Telegram (9.68). The backend answers a refusal with a code only. */
 
 export type SocialProvider = 'google' | 'telegram';
@@ -19,7 +21,7 @@ export function signInErrorText(code: string | null, provider: string | null): s
     return `Увійти через ${name} у цей акаунт не можна. ${connectHint(name)} Не пам’ятаєте пароль — натисніть «Забули пароль?».`;
   }
   if (code === 'cancelled') return `Вхід через ${name} скасовано.`;
-  if (code === 'throttled') return 'Забагато спроб. Спробуйте пізніше.';
+  if (code === 'throttled') return TOO_MANY_ATTEMPTS;
   return `Не вдалося увійти через ${name}. Спробуйте ще раз.`;
 }
 
@@ -31,6 +33,6 @@ export function connectErrorText(code: string | null, provider: string | null): 
   if (code === 'already_connected') return `Уже підключено інший акаунт ${name}. Спочатку відключіть його.`;
   if (code === 'email_not_verified') return 'Спочатку підтвердіть email за посиланням із листа.';
   if (code === 'cancelled') return `Підключення ${name} скасовано.`;
-  if (code === 'throttled') return 'Забагато спроб. Спробуйте пізніше.';
+  if (code === 'throttled') return TOO_MANY_ATTEMPTS;
   return `Не вдалося підключити ${name}. Спробуйте ще раз.`;
 }

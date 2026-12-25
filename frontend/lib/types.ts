@@ -827,14 +827,6 @@ export interface ReviewPayload {
   text?: string;
 }
 
-export interface SellerRating {
-  confirmed_deal_count: number;
-  review_count: number;
-  avg_rating: number | null;
-  has_badge: boolean;
-  badge_threshold: number;
-}
-
 export type OwnerLegalForm = 'fop' | 'tov' | 'other' | '';
 
 /** Публічні налаштування сайту (GET /api/v1/site-settings/). */

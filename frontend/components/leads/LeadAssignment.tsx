@@ -4,6 +4,7 @@ import { brokerLeadsApi } from '@/api/leads';
 import { formatDateTime } from '@/lib/format';
 import type { BrokerStaffRef } from '@/lib/types';
 import type { LeadToolProps } from './lead-tools';
+import { getErrorMessage } from '@/lib/errors';
 
 const BUTTON = 'min-h-11 border border-link text-link hover:bg-link/10 disabled:opacity-60 px-3 py-1.5 rounded-lg text-sm font-medium';
 
@@ -13,12 +14,22 @@ export default function LeadAssignment({ lead, busy, act }: LeadToolProps) {
   const [brokers, setBrokers] = useState<BrokerStaffRef[]>([]);
   const [chosen, setChosen] = useState('');
 
+  const [loadError, setLoadError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+
+  // Without the list the rest of the card works; there is only nobody to hand over to.
   useEffect(() => {
     let alive = true;
-    // Without the list the rest of the card works; there is only nobody to hand over to.
-    brokerLeadsApi.staff().then((d) => { if (alive) setBrokers(d); }).catch(() => {});
+    brokerLeadsApi.staff()
+      .then((d) => { if (alive) setBrokers(d); })
+      .catch((err) => { if (alive) setLoadError(getErrorMessage(err)); });
     return () => { alive = false; };
-  }, []);
+  }, [attempt]);
+
+  const retry = () => {
+    setLoadError('');
+    setAttempt((n) => n + 1);
+  };
 
   const others = brokers.filter((b) => b.id !== lead.assigned_to?.id);
   const assign = async (assignee: number | null) => {
@@ -45,6 +56,12 @@ export default function LeadAssignment({ lead, busy, act }: LeadToolProps) {
           </button>
         )}
       </div>
+      {loadError && (
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="alert" className="text-sm text-destructive">Не вдалося завантажити список брокерів. {loadError}</p>
+          <button type="button" onClick={retry} className={BUTTON}>Повторити</button>
+        </div>
+      )}
       {lead.assignments.length > 0 && (
         <ol data-testid="lead-assignments" className="space-y-1 text-xs text-muted-foreground">
           {lead.assignments.map((a) => (

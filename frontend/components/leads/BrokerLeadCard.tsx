@@ -6,6 +6,7 @@ import { brokerLeadsApi } from '@/api/leads';
 import { leadStatusLabel } from '@/lib/labels';
 import { formatDateTime, formatDuration, formatUah, formatUsd } from '@/lib/format';
 import type { AppliedRates, BrokerLeadDetail, LeadPartnerStatus, LeadQuestionKey, LeadStatus, SharedBreakdown } from '@/lib/types';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import Spinner from '@/components/ui/Spinner';
 import BreakdownTable from '@/components/calculator/BreakdownTable';
 import RepairEstimate from '@/components/calculator/RepairEstimate';
@@ -26,6 +27,9 @@ const PARTNER_STATUSES: { value: LeadPartnerStatus; label: string }[] = [
   { value: 'bought', label: 'Куплено' },
   { value: 'rejected', label: 'Відмова' },
 ];
+
+/** Statuses that close the lead for good: the cabinet cannot reopen it, so they are confirmed first. */
+const CONFIRMED_STATUSES: Partial<Record<LeadStatus, string>> = { rejected: 'Так, відмова', spam: 'Так, спам' };
 
 const QUESTIONS: { key: LeadQuestionKey; label: string }[] = [
   { key: 'q_budget_ok', label: 'Бюджет не нижче порога' },
@@ -126,6 +130,7 @@ export default function BrokerLeadCard({ id }: { id: number }) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [confirming, setConfirming] = useState<LeadStatus | null>(null);
 
   const load = useCallback(() => {
     setFetching(true);
@@ -156,6 +161,9 @@ export default function BrokerLeadCard({ id }: { id: number }) {
       setBusy(false);
     }
   };
+
+  const changeStatus = (status: LeadStatus) =>
+    act(() => brokerLeadsApi.setStatus(id, status, lead?.anonymized_at ? '' : note), true);
 
   if (forbidden) return <AccessDenied />;
   if (fetching && !lead) return <div className="flex justify-center py-20"><Spinner size="lg" /></div>;
@@ -253,7 +261,7 @@ export default function BrokerLeadCard({ id }: { id: number }) {
             )}
             <div className="flex flex-wrap gap-2">
               {transitions.map((s: LeadStatus) => (
-                <button key={s} type="button" disabled={busy} onClick={() => act(() => brokerLeadsApi.setStatus(lead.id, s, lead.anonymized_at ? '' : note), true)}
+                <button key={s} type="button" disabled={busy} onClick={() => (CONFIRMED_STATUSES[s] ? setConfirming(s) : changeStatus(s))}
                   className="border border-link text-link hover:bg-link/10 disabled:opacity-60 px-3 py-1.5 rounded-lg text-sm font-medium">
                   {leadStatusLabel(s)}
                 </button>
@@ -272,6 +280,17 @@ export default function BrokerLeadCard({ id }: { id: number }) {
           </select>
         </label>
       </Section>
+
+      <ConfirmDialog open={confirming !== null} busy={busy}
+        title={`Позначити заявку як «${confirming ? leadStatusLabel(confirming) : ''}»?`}
+        message="Заявку буде закрито, повернути її в роботу з кабінету не вийде."
+        confirmLabel={confirming ? CONFIRMED_STATUSES[confirming] : undefined}
+        onCancel={() => setConfirming(null)}
+        onConfirm={() => {
+          if (!confirming) return;
+          setConfirming(null);
+          return changeStatus(confirming);
+        }} />
 
       {lead.anonymized_at ? (
         <Section title="Нотатки й нагадування">

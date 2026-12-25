@@ -64,6 +64,19 @@ test.describe('Підтвердження телефону (4.10)', () => {
       expect((await resp.json()).code).toBe('phone_not_verified');
     });
 
+    test('the step asks for the password when the server wants it', async ({ page }) => {
+      await page.route('**/api/v1/telegram/link-token/', (route) => (
+        route.request().postDataJSON()?.password
+          ? route.fulfill({ json: { configured: true, link: 'https://t.me/afy_test_bot?start=link_x', bot_username: 'afy_test_bot' } })
+          : route.fulfill({ status: 400, json: { password: ['Це поле обов\'язкове.'] } })
+      ));
+      await page.goto('/local/new');
+      await page.getByRole('button', { name: 'Підтвердити через Telegram' }).click();
+      await page.getByLabel('Пароль від акаунту').fill('any-password');
+      await page.getByRole('button', { name: 'Продовжити' }).click();
+      await expect(page.getByRole('link', { name: 'Відкрити бота в Telegram' })).toBeVisible();
+    });
+
     test('кабінет Telegram показує «Телефон не підтверджено»', async ({ page }) => {
       await page.goto('/me/telegram');
       await expect(page.getByTestId('phone-status')).toContainText('Телефон не підтверджено');

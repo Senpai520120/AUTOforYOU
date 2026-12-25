@@ -4537,7 +4537,6 @@ paths:
         name: vehicle_year
         schema:
           type: integer
-          maximum: 2100
           minimum: 1900
         required: true
       tags:
@@ -6509,6 +6508,7 @@ paths:
       description: |-
         DELETE /api/v1/telegram/link/
         Відв'язує Telegram-акаунт від профілю поточного користувача и аннулирует его неиспользованные токены.
+        Needs `{"password": "..."}`: with the chat gone, a stolen session could link its own one as the first.
       tags:
       - v1
       security:
@@ -6526,6 +6526,8 @@ paths:
         выдача нового аннулирует прежние неиспользованные токены пользователя.
         Бот не настроен (нет токена бота, TELEGRAM_BOT_USERNAME или режим не real) ->
         `configured: false`, токен не создаётся.
+        Staff and an account that already has a Telegram send `{"password": "..."}`: without it or with a wrong one
+        the answer is 400 `{"password": [...]}` and no token is issued.
       tags:
       - v1
       security:
@@ -7386,7 +7388,6 @@ components:
           $ref: '#/components/schemas/HybridEngineEnum'
         vehicle_year:
           type: integer
-          maximum: 2100
           minimum: 1900
         battery_capacity_kwh:
           type: string
@@ -7772,7 +7773,11 @@ components:
         master_is_public:
           type: boolean
           readOnly: true
+        can_review:
+          type: boolean
+          readOnly: true
       required:
+      - can_review
       - category_name
       - client_outcome
       - created_at
@@ -11222,6 +11227,7 @@ components:
       - confirmed
       - declined
       - cancelled
+      - expired
       type: string
     MyDealerLimit:
       type: object

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { ApiError, apiPost } from '@/api/client';
 import Captcha from '@/components/ui/Captcha';
 import { apiErrorText, isCaptchaFailed, useAuthConfig, useCaptchaState } from '@/lib/captcha';
+import { TOO_MANY_ATTEMPTS } from '@/lib/errors';
 
 export default function PasswordResetRequestPage() {
   const [email, setEmail] = useState('');
@@ -21,7 +22,7 @@ export default function PasswordResetRequestPage() {
       setSent(res.detail);
     } catch (err) {
       if (isCaptchaFailed(err)) setError('Підтвердіть, що ви не робот');
-      else if (err instanceof ApiError && err.status === 429) setError('Забагато спроб. Спробуйте пізніше.');
+      else if (err instanceof ApiError && err.status === 429) setError(TOO_MANY_ATTEMPTS);
       else setError(apiErrorText(err, 'Сервіс тимчасово недоступний. Спробуйте пізніше.'));
     } finally {
       setLoading(false);

@@ -2,12 +2,13 @@
 import { useCallback, useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import Image from 'next/image';
 import { isLocalMediaUrl } from '@/lib/media';
-import { localApi } from '@/api/local';
+import { localApi, type FailedUpload } from '@/api/local';
 import { LocalConfig, LocalListingImage } from '@/lib/types';
 import { ApiError, firstDataMessage } from '@/lib/errors';
 import { checkPhotos, minPhotosError, photoHint } from './photo-limits';
 import { ArrowLeft, ArrowRight, Camera, RotateCw } from 'lucide-react';
 import UndoDelete from './UndoDelete';
+import PhotoUploadStatus, { type UploadProgress } from './PhotoUploadStatus';
 
 interface Props {
   listingId: number;
@@ -40,7 +41,9 @@ const firstIsMain = (list: LocalListingImage[]) => list.map((img, idx) => ({ ...
 
 export default function PhotoUploadBlock({ listingId, config, initial = [], remoderates = false, ref }: Props) {
   const [images, setImages] = useState<LocalListingImage[]>(initial);
-  const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState<UploadProgress | null>(null);
+  const [failed, setFailed] = useState<FailedUpload[]>([]);
+  const uploading = progress !== null;
   const [error, setError] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -146,26 +149,25 @@ export default function PhotoUploadBlock({ listingId, config, initial = [], remo
     }, 'Не вдалося обернути фото.');
   }
 
-  async function handleFiles(e: React.ChangeEvent<HTMLInputElement>) {
-    const { accepted, error: checkError } = checkPhotos(Array.from(e.target.files ?? []), config, images.length);
+  async function upload(files: File[]) {
+    const { accepted, error: checkError } = checkPhotos(files, config, images.length);
     setError(checkError);
-    if (!accepted.length) {
-      if (inputRef.current) inputRef.current.value = '';
-      return;
-    }
-    setUploading(true);
-    try {
-      await flush(); // the server still counts the photo that waits for deletion
-      const created = await localApi.uploadImages(listingId, accepted);
-      changedRef.current = true;
-      setImages(cur => [...cur, ...created]);
-    } catch (err: unknown) {
-      const fromServer = err instanceof ApiError && err.status < 500 ? firstDataMessage(err.data) : null;
-      setError(fromServer ?? 'Помилка завантаження.');
-    } finally {
-      setUploading(false);
-      if (inputRef.current) inputRef.current.value = '';
-    }
+    if (!accepted.length) return;
+    setFailed([]);
+    setProgress({ done: 0, total: accepted.length });
+    await flush(); // the server still counts the photo that waits for deletion
+    const result = await localApi.uploadImages(
+      listingId, accepted, done => setProgress({ done, total: accepted.length }));
+    if (result.created.length) changedRef.current = true;
+    setImages(cur => [...cur, ...result.created]);
+    setFailed(result.failed);
+    setProgress(null);
+  }
+
+  function handleFiles(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    void upload(files);
   }
 
   function handleDelete(img: LocalListingImage) {
@@ -243,6 +245,8 @@ export default function PhotoUploadBlock({ listingId, config, initial = [], remo
           {error}
         </p>
       )}
+
+      <PhotoUploadStatus progress={progress} failed={failed} onRetry={files => void upload(files)} />
 
       <UndoDelete itemKey={pending?.img.id ?? null} onUndo={handleUndo} />
 

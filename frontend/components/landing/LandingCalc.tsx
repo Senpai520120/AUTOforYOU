@@ -1,7 +1,8 @@
 import type { LandingCalculation } from '@/lib/types';
+import RateWarning from '@/components/calculator/RateWarning';
 import { percentFromDecimal } from '@/lib/calc-errors';
 import { ExclusionsList, FeesFreshness } from '@/components/ui/CalcNotes';
-import { formatUah, formatUsd } from '@/lib/format';
+import { formatUah, formatUsd, formatIsoDay } from '@/lib/format';
 import { Badge } from '@/components/shadcn/badge';
 import { Card, CardContent } from '@/components/shadcn/card';
 import { Clock, Info, TriangleAlert } from 'lucide-react';
@@ -13,12 +14,6 @@ const PENDING = 'уточнюється менеджером';
 // Лендінг показує цілі суми (як і раніше), формат — спільний з калькулятором (lib/format.ts).
 const usd = (value: string) => formatUsd(value, 0);
 const uah = (value: string) => formatUah(value, 0);
-
-function formatDate(iso: string | null): string {
-  if (!iso) return '';
-  const [y, m, d] = iso.split('-');
-  return y && m && d ? `${d}.${m}.${y}` : iso;
-}
 
 function Row({ label, usdValue, uahValue }: { label: string; usdValue?: string; uahValue?: string }) {
   return (
@@ -69,6 +64,7 @@ export default function LandingCalc({ calculation: c, termText, includedText, de
         <p className="text-4xl font-medium tabular-nums text-foreground" data-testid="landing-total-usd">{usd(c.total_usd_full ?? c.total_usd)}</p>
         <p className="mt-1 text-base tabular-nums text-muted-foreground" data-testid="landing-total-uah">{uah(c.total_uah)}</p>
       </div>
+      <RateWarning calculation={c} />
 
       {c.is_demo && (
         <p data-testid="landing-demo" className="mt-3 flex items-start gap-2 text-sm text-foreground bg-warning/15 border border-warning rounded-md p-2">
@@ -107,8 +103,8 @@ export default function LandingCalc({ calculation: c, termText, includedText, de
       </div>
 
       <p className="text-xs text-muted-foreground mt-3" data-testid="landing-rates-date">
-        Ставки діють з {formatDate(c.rates_valid_from)}.
-        {c.exchange_rate_date && <> Курс НБУ на {formatDate(c.exchange_rate_date)}.</>}
+        Ставки діють з {formatIsoDay(c.rates_valid_from)}.
+        {c.exchange_rate_date && <> Курс НБУ на {formatIsoDay(c.exchange_rate_date)}.</>}
         {' '}Сума орієнтовна: точну вартість підтвердить брокер.
       </p>
 

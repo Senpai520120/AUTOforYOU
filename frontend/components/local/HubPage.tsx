@@ -9,7 +9,6 @@ import TopMasters from '@/components/services/TopMasters';
 import { Button } from '@/components/shadcn/button';
 import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import EmptyState from '@/components/ui/EmptyState';
-import ErrorState from '@/components/ui/ErrorState';
 import { isC2CEnabled, requireC2C } from '@/lib/c2c';
 import {
   canonicalParams, carName, decodeParams, getHub, hubFilters, hubHeading, hubPath, hubText, hubTitle,
@@ -18,13 +17,14 @@ import {
 import { breadcrumbLd, itemListLd } from '@/lib/jsonld';
 import { CATALOG_LABEL, HOME_LABEL } from '@/lib/labels';
 import { buildMetadata } from '@/lib/seo';
-import { buildQuery, serverGet, type SearchParams } from '@/lib/server-api';
+import { ApiUnavailableError, buildQuery, serverGet, type SearchParams } from '@/lib/server-api';
 import type { LocalListing, PaginatedResponse } from '@/lib/types';
 import { ICON_STROKE } from '@/lib/utils';
 
 /** Query filters are ignored here: the canonical address is the page itself, so they add nothing to the index. */
 export async function hubMetadata(params: HubParams): Promise<Metadata> {
   const result = await getHub(decodeParams(params));
+  if (result.status === 'error') return { title: CATALOG_LABEL };
   if (result.status !== 'ok' || !(await isC2CEnabled())) {
     return { title: CATALOG_LABEL, robots: { index: false } };
   }
@@ -91,14 +91,7 @@ export default async function HubPage({ params, searchParams }: { params: HubPar
   const asked = decodeParams(params);
   const result = await getHub(asked);
   if (result.status === 'notfound') notFound();
-  if (result.status === 'error') {
-    return (
-      <div data-testid="hub-error">
-        <h1 className="mb-6 text-2xl font-medium text-foreground">{CATALOG_LABEL}</h1>
-        <ErrorState error={null} />
-      </div>
-    );
-  }
+  if (result.status === 'error') throw new ApiUnavailableError();  // 5xx: a failure must not cost the page its place in search
   await requireC2C();
 
   const { hub } = result;

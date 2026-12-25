@@ -9,6 +9,7 @@ import PasswordInput from '@/components/forms/PasswordInput';
 import { PasswordRequirements } from '@/components/forms/PasswordRequirements';
 import { keepFieldFocus } from '@/lib/form-errors';
 import { PASSWORD_MIN_LENGTH, useFieldValidation } from '@/lib/field-validity';
+import { TOO_MANY_ATTEMPTS } from '@/lib/errors';
 
 export default function PasswordResetConfirmPage() {
   // useSearchParams без Suspense ламає пререндер сторінки під час build.
@@ -44,7 +45,7 @@ function ConfirmForm() {
       setTelegramUnlinked(telegram_unlinked);
       setDone(true);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 429) setError('Забагато спроб. Спробуйте пізніше.');
+      if (err instanceof ApiError && err.status === 429) setError(TOO_MANY_ATTEMPTS);
       else setError(apiErrorText(err, 'Не вдалося змінити пароль. Спробуйте пізніше.'));
     } finally {
       setLoading(false);

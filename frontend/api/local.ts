@@ -1,4 +1,5 @@
 import { apiBlob, apiFetch, apiGet, apiPost, apiPatch, apiPut, apiDelete, apiUpload } from './client';
+import { firstDataMessage, getErrorMessage, ApiError } from '@/lib/errors';
 import {
   ImportEstimateResponse,
   CatalogItem,
@@ -14,6 +15,44 @@ import {
   CityOption,
   VinPrefillResult,
 } from '@/lib/types';
+
+export interface FailedUpload {
+  file: File;
+  reason: string;
+}
+export interface PhotoUploadResult {
+  created: LocalListingImage[];
+  failed: FailedUpload[];
+}
+
+/**
+ * One request per photo: all of them together do not fit the body limit of the proxy.
+ * A photo the server refuses (400) is skipped. Any other failure stops the queue, so that a retry
+ * sends the rest in the chosen order and the first of them can still become the main one.
+ */
+async function uploadImages(
+  listingId: number, files: File[], onProgress?: (done: number) => void,
+): Promise<PhotoUploadResult> {
+  const result: PhotoUploadResult = { created: [], failed: [] };
+  for (const [index, file] of files.entries()) {
+    const fd = new FormData();
+    fd.append('images', file);
+    try {
+      result.created.push(...await apiUpload<LocalListingImage[]>(`/api/v1/local/listings/${listingId}/images/`, fd));
+    } catch (err: unknown) {
+      const refused = err instanceof ApiError && err.status === 400;
+      // the server names the file itself, the list of failures does it too
+      const reason = (refused && firstDataMessage(err.data)?.replace(`${file.name}: `, '')) || getErrorMessage(err);
+      result.failed.push({ file, reason });
+      if (!refused) {
+        result.failed.push(...files.slice(index + 1).map(rest => ({ file: rest, reason: 'не надіслано' })));
+        break;
+      }
+    }
+    onProgress?.(index + 1);
+  }
+  return result;
+}
 
 /** A public reference list that does not change while a tab is open. A failure is not kept. */
 function oncePerTab<T>(load: () => Promise<T>): () => Promise<T> {
@@ -212,11 +251,7 @@ export const localApi = {
       `/api/v1/local/my-listings/?section=${section}${page > 1 ? `&page=${page}` : ''}`,
     ),
 
-  uploadImages: (listingId: number, files: File[]) => {
-    const fd = new FormData();
-    files.forEach(f => fd.append('images', f));
-    return apiUpload<LocalListingImage[]>(`/api/v1/local/listings/${listingId}/images/`, fd);
-  },
+  uploadImages,
 
   /** keepalive: the request outlives the page (deletion confirmed by leaving it). */
   deleteImage: (listingId: number, imgId: number, keepalive = false) =>

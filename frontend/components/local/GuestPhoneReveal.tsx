@@ -17,9 +17,6 @@ import { CircleAlert, Phone } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
 import { ICON_STROKE } from '@/lib/utils';
 
-/** @deprecated назва 4.5a; те саме, що phoneErrorText. */
-export const guestPhoneError = phoneErrorText;
-
 export default function GuestPhoneReveal({ listingId, open, onOpen, onPhone }: {
   listingId: number;
   open: boolean;

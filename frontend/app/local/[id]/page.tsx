@@ -12,11 +12,11 @@ import { localListingLd } from '@/lib/jsonld';
 import { cache } from 'react';
 import type { PaginatedResponse } from '@/lib/types';
 import { formatNumber } from '@/lib/format';
+import { PUBLIC_STATUSES } from '@/lib/local-status';
 
 // 4.3 (10-Q8): the page is personal for the owner (own pending/hidden/blocked listing), so it is rendered per request.
 export const dynamic = 'force-dynamic';
 
-const PUBLIC_STATUSES = ['active', 'sold'];
 
 /**
  * The owner's cookie goes to the API first (serverGetAuthed): the backend shows a non-public listing only to

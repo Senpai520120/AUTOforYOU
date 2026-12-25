@@ -10,25 +10,32 @@ import LoadMore from '@/components/ui/LoadMore';
 import { getErrorMessage } from '@/lib/errors';
 import { usePaginatedList } from '@/lib/usePaginatedList';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
-import type { CatalogItem, SavedSearch, SavedSearchFrequency } from '@/lib/types';
+import type { CatalogItem, Region, SavedSearch, SavedSearchFrequency } from '@/lib/types';
+import { localApi } from '@/api/local';
 import { useMakes } from '@/components/local/MakeModelSelect';
 import { Search } from 'lucide-react';
-import { formatDate } from '@/lib/format';
+import { formatDate, formatNumber, CURRENCY_SIGNS } from '@/lib/format';
 import { volumeOfCc } from '@/lib/engine-volume';
-import { IMPORT_ORIGIN_FROM, type ImportOrigin, IMPORT_FUEL_LABELS, taxiLabel } from '@/lib/labels';
+import {
+  accidentLabel, BODY_LABELS, COLOR_LABELS, customsLabel, DRIVE_LABELS, FUEL_LABELS, IMPORT_FUEL_LABELS,
+  IMPORT_ORIGIN_FROM, type ImportOrigin, taxiLabel, TRANSMISSION_LABELS,
+} from '@/lib/labels';
 import { useSiteConfig } from '@/lib/use-site-config';
 import CabinetBackLink from '@/components/ui/CabinetBackLink';
 
 const KINDS = {
   local: { label: 'Оголошення по Україні', path: '/ua', fallback: 'Всі оголошення', news: 'нові авто' },
-  lot: { label: 'Лоти під пригон', path: '/listings', fallback: 'Всі лоти', news: 'нові лоти' },
+  lot: { label: 'Лоти з аукціонів', path: '/listings', fallback: 'Всі лоти', news: 'нові лоти' },
 } as const;
-
-const CURRENCY_SIGNS: Record<string, string> = { UAH: 'грн', USD: '$', EUR: '€' };
 
 const SELLER_LABELS: Record<string, string> = { private: 'приватна особа', dealer: 'перевірений дилер' };
 
-function filtersLabel({ kind, filters, city_name: cityName }: SavedSearch, makes: CatalogItem[]) {
+/** `model_name` is what the server names behind `model_id`, like `city_name`. */
+type ShownSearch = SavedSearch & { model_name?: string };
+
+function filtersLabel(
+  { kind, filters, city_name: cityName, model_name: modelName }: ShownSearch, makes: CatalogItem[], regions: Region[],
+) {
   const parts: string[] = [];
   if (filters.make) parts.push(filters.make);
   // ids are kept when several makes are saved (and for one saved through the API)
@@ -37,7 +44,11 @@ function filtersLabel({ kind, filters, city_name: cityName }: SavedSearch, makes
     if (make) parts.push(make.name);
   }
   if (filters.model) parts.push(filters.model);
+  if (modelName) parts.push(modelName);
   if (cityName) parts.push(filters.radius_km ? `${cityName} + ${filters.radius_km} км` : cityName);
+  // the city says more than its region
+  const region = !filters.city && regions.find((r) => String(r.id) === filters.region);
+  if (region) parts.push(region.name);
   if (filters.year_min || filters.year_max) {
     parts.push(`${filters.year_min ?? ''}–${filters.year_max ?? ''} р.`);
   }
@@ -49,7 +60,15 @@ function filtersLabel({ kind, filters, city_name: cityName }: SavedSearch, makes
   if (filters.min_price || filters.max_price) {
     parts.push(`${filters.min_price ?? ''}–${filters.max_price ?? ''} ${CURRENCY_SIGNS[filters.currency] ?? ''}`.trim());
   }
-  if (filters.fuel_type) parts.push(kind === 'lot' ? IMPORT_FUEL_LABELS[filters.fuel_type] : filters.fuel_type);
+  const fuels = kind === 'lot' ? IMPORT_FUEL_LABELS : FUEL_LABELS;
+  if (filters.fuel_type) parts.push(fuels[filters.fuel_type] ?? filters.fuel_type);
+  if (filters.transmission) parts.push(TRANSMISSION_LABELS[filters.transmission]);
+  if (filters.body_type) parts.push(BODY_LABELS[filters.body_type]);
+  if (filters.drive_type) parts.push(`привід: ${DRIVE_LABELS[filters.drive_type].toLowerCase()}`);
+  if (filters.color) parts.push(`колір: ${COLOR_LABELS[filters.color].toLowerCase()}`);
+  if (filters.mileage_max) parts.push(`пробіг до ${formatNumber(Number(filters.mileage_max))} км`);
+  if (filters.customs_cleared) parts.push(customsLabel(filters.customs_cleared === 'true').toLowerCase());
+  if (filters.accident) parts.push(accidentLabel(filters.accident === 'true'));
   if (filters.engine_cc_min || filters.engine_cc_max) {
     parts.push(`${volumeOfCc(filters.engine_cc_min).text}–${volumeOfCc(filters.engine_cc_max).text} л`);
   }
@@ -74,6 +93,7 @@ export default function SavedSearchesPage() {
   const list = usePaginatedList<SavedSearch>(getSavedSearches);
   const lotsEnabled = useSiteConfig()?.lots_enabled === true;
   const { makes } = useMakes();
+  const [regions, setRegions] = useState<Region[]>([]);
   const { items, setItems, hasNext, busy, error, load } = list;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -82,6 +102,12 @@ export default function SavedSearchesPage() {
   useEffect(() => {
     if (user) load();
   }, [user, load]);
+
+  // Without the list the description only lacks the region.
+  const needsRegions = items.some((s) => s.filters.region && !s.filters.city);
+  useEffect(() => {
+    if (needsRegions) localApi.regions().then(setRegions).catch(() => undefined);
+  }, [needsRegions]);
 
   const confirmRemove = async () => {
     if (!toDelete) return;
@@ -135,7 +161,7 @@ export default function SavedSearchesPage() {
                   <div className="font-medium text-foreground text-sm">{item.name}</div>
                   {!item.notify && <div className="text-xs font-medium text-foreground mt-0.5">Призупинено</div>}
                   <div className="text-xs text-muted-foreground mt-0.5">{KINDS[item.kind].label}</div>
-                  <div className="text-xs text-muted-foreground mt-0.5 truncate">{filtersLabel(item, makes ?? [])}</div>
+                  <div className="text-xs text-muted-foreground mt-0.5 break-words">{filtersLabel(item, makes ?? [], regions)}</div>
                   {item.last_notified_at && (
                     <div className="text-xs text-muted-foreground mt-0.5">
                       Останнє сповіщення: {formatDate(item.last_notified_at)}

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { SiteSettings } from '@/lib/types';
-import { NOT_FILLED, OWNER_NOT_CONFIGURED, formatDocDate, ownerTitle } from '@/lib/site-settings';
+import { NOT_FILLED, OWNER_NOT_CONFIGURED, ownerTitle } from '@/lib/site-settings';
+import { formatIsoDay } from '@/lib/format';
 
 interface Props {
   title: string;
@@ -34,7 +35,7 @@ export function EmailOrMissing({ email }: { email: string }) {
 
 export default function LegalPage({ title, settings, showOwner = true, children }: Props) {
   const approved = settings?.legal_docs_approved === true;
-  const date = formatDocDate(settings?.legal_docs_updated_at);
+  const date = formatIsoDay(settings?.legal_docs_updated_at);
   return (
     <div className="max-w-3xl mx-auto px-4 py-12">
       {!approved && (

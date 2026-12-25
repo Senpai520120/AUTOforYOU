@@ -1,19 +1,11 @@
 'use client';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import { useState } from 'react';
-import { ApiError, apiFetch } from '@/api/client';
+import { passwordRefusal, telegramApi } from '@/api/telegram';
+import { linkErrorText, TelegramPasswordForm } from '@/components/PhoneVerifyTelegram';
 import LoadingState from '@/components/ui/LoadingState';
 import { CircleCheck, Link2 } from 'lucide-react';
 import CabinetBackLink from '@/components/ui/CabinetBackLink';
-
-interface LinkTokenResponse {
-  configured: boolean;
-  bot_username: string | null;
-  token: string | null;
-  expires_at: string | null;
-  link: string | null;
-  note: string | null;
-}
 
 // Термін дії посилання: з expires_at відповіді API, а не константа на фронті. «HH:MM» за київським часом.
 function validUntil(expiresAt: string | null): string | null {
@@ -33,17 +25,19 @@ export default function TelegramPage() {
   const [notConfigured, setNotConfigured] = useState(false);
   const [unlinking, setUnlinking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null); // null: no password is asked for
 
   if (loading || !user) return <LoadingState />;
 
   const isLinked = !!user.telegram_id;
 
-  async function handleGenerateLink() {
+  async function handleGenerateLink(password?: string) {
     setError(null);
     setNotConfigured(false);
     setGenerating(true);
     try {
-      const data = await apiFetch<LinkTokenResponse>('/api/v1/telegram/link-token/', { method: 'POST' });
+      const data = await telegramApi.link(password);
+      setPasswordError(null);
       if (!data.configured || !data.link) {
         setLink(null);
         setNotConfigured(true);
@@ -53,26 +47,26 @@ export default function TelegramPage() {
       setBotUsername(data.bot_username);
       setUntil(validUntil(data.expires_at));
     } catch (e) {
-      const status = e instanceof ApiError ? e.status : undefined;
-      setError(
-        status === 429
-          ? 'Забагато запитів. Спробуйте за годину.'
-          : 'Не вдалося отримати посилання. Спробуйте ще раз.',
-      );
+      const refusal = passwordRefusal(e);
+      if (refusal === null) setError(linkErrorText(e));
+      else setPasswordError(password === undefined ? '' : refusal);
     } finally {
       setGenerating(false);
     }
   }
 
-  async function handleUnlink() {
+  async function handleUnlink(password: string) {
     setError(null);
     setUnlinking(true);
     try {
-      await apiFetch('/api/v1/telegram/link/', { method: 'DELETE' });
+      await telegramApi.unlink(password);
       await refreshUser();
       setLink(null);
-    } catch {
-      setError('Не вдалося відв\'язати Telegram. Спробуйте ще раз.');
+      setPasswordError(null);
+    } catch (e) {
+      const refusal = passwordRefusal(e);
+      if (refusal === null) setError(linkErrorText(e, 'Не вдалося відв\'язати Telegram. Спробуйте ще раз.'));
+      else setPasswordError(refusal);
     } finally {
       setUnlinking(false);
     }
@@ -108,13 +102,17 @@ export default function TelegramPage() {
                 <p className="text-xs text-success">ID: {user.telegram_id}</p>
               </div>
             </div>
-            <button
-              onClick={handleUnlink}
-              disabled={unlinking}
-              className="w-full border border-input hover:border-destructive/40 hover:text-destructive text-muted-foreground py-2.5 rounded-xl text-sm transition-colors disabled:opacity-50"
-            >
-              {unlinking ? 'Відв\'язуємо…' : 'Відв\'язати Telegram'}
-            </button>
+            {passwordError !== null ? (
+              <TelegramPasswordForm error={passwordError} busy={unlinking} onSubmit={handleUnlink}
+                submitLabel="Відв'язати" hint="Підтвердіть, що це ви. Сповіщення більше не надходитимуть у Telegram." />
+            ) : (
+              <button
+                onClick={() => setPasswordError('')}
+                className="min-h-11 w-full border border-input hover:border-destructive/40 hover:text-destructive text-muted-foreground py-2.5 rounded-xl text-sm transition-colors"
+              >
+                Відв&apos;язати Telegram
+              </button>
+            )}
           </div>
         ) : (
           <div className="space-y-4">
@@ -129,9 +127,11 @@ export default function TelegramPage() {
               </div>
             )}
 
-            {link ? (
+            {passwordError !== null ? (
+              <TelegramPasswordForm error={passwordError} busy={generating} onSubmit={handleGenerateLink} />
+            ) : link ? (
               <div className="space-y-3">
-                <p className="text-sm text-muted-foreground">Натисніть кнопку нижче, щоб відкрити бота і завершити прив'язку:</p>
+                <p className="text-sm text-muted-foreground">Натисніть кнопку нижче, щоб відкрити бота, і підтвердьте прив'язку кнопкою в чаті:</p>
                 <a
                   href={link}
                   target="_blank"
@@ -142,7 +142,7 @@ export default function TelegramPage() {
                 </a>
                 <p className="text-xs text-muted-foreground text-center">{until ? `Посилання діє до ${until}. ` : ''}Після прив'язки оновіть сторінку.</p>
                 <button
-                  onClick={handleGenerateLink}
+                  onClick={() => handleGenerateLink()}
                   className="w-full text-sm text-muted-foreground hover:text-foreground underline"
                 >
                   Отримати нове посилання
@@ -150,7 +150,7 @@ export default function TelegramPage() {
               </div>
             ) : (
               <button
-                onClick={handleGenerateLink}
+                onClick={() => handleGenerateLink()}
                 disabled={generating}
                 className="w-full bg-primary hover:bg-primary text-primary-foreground font-medium py-3 rounded-xl transition-colors disabled:opacity-50"
               >

@@ -4,12 +4,13 @@ import { CalcResult } from '@/lib/types';
 import PrintNote, { VehicleSummary, type PrintedVehicle } from '@/components/calculator/PrintNote';
 import BreakdownTable from '@/components/calculator/BreakdownTable';
 import RepairEstimate from '@/components/calculator/RepairEstimate';
+import RateWarning from '@/components/calculator/RateWarning';
 import DemoBanner from '@/components/ui/DemoBanner';
 import LeadForm from '@/components/leads/LeadForm';
 import LeadCta from '@/components/leads/LeadCta';
 import ShareCalculation from '@/components/calculator/ShareCalculation';
 import { ExclusionsList, FeesFreshness } from '@/components/ui/CalcNotes';
-import { formatUah, formatUsd } from '@/lib/format';
+import { formatUah, formatUsd, formatIsoDay } from '@/lib/format';
 import { Badge } from '@/components/shadcn/badge';
 import { Info } from 'lucide-react';
 import { ICON_STROKE } from '@/lib/utils';
@@ -41,6 +42,7 @@ export default function CalcBreakdown({ result, listingId, vehicle, onNewCalcula
           </Badge>
         )}
       </div>
+      <RateWarning calculation={result} />
       {vehicle && <VehicleSummary vehicle={vehicle} />}
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2 rounded-lg bg-muted p-4 print:p-0">
         <span className="text-sm font-medium text-foreground">Разом «під ключ», орієнтовно</span>
@@ -70,9 +72,9 @@ export default function CalcBreakdown({ result, listingId, vehicle, onNewCalcula
       </p>
       <p className="text-xs text-muted-foreground mt-2" data-testid="calc-estimate-note">
         {showEstimateNote && result.estimate_note}
-        {result.rates_updated_on && <> Ставки оновлено: {formatDate(result.rates_updated_on)}.</>}
-        {result.exchange_rate_date && <> Курс НБУ на {formatDate(result.exchange_rate_date)}.</>}
-        {result.rates_validity_date && <> Тарифи на {formatDate(result.rates_validity_date)}.</>}
+        {result.rates_updated_on && <> Ставки оновлено: {formatIsoDay(result.rates_updated_on)}.</>}
+        {result.exchange_rate_date && <> Курс НБУ на {formatIsoDay(result.exchange_rate_date)}.</>}
+        {result.rates_validity_date && <> Тарифи на {formatIsoDay(result.rates_validity_date)}.</>}
       </p>
       <FeesFreshness checkedOn={result.fees_checked_on} stale={result.fees_stale} />
       <ExclusionsList items={result.exclusions} />
@@ -87,9 +89,4 @@ export default function CalcBreakdown({ result, listingId, vehicle, onNewCalcula
       </div>
     </div>
   );
-}
-
-function formatDate(iso: string): string {
-  const [y, m, d] = iso.split('-');
-  return y && m && d ? `${d}.${m}.${y}` : iso;
 }

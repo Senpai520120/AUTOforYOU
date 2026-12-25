@@ -5,6 +5,7 @@ import { apiErrorText } from '@/lib/captcha';
 import { Button } from '@/components/shadcn/button';
 import { Input } from '@/components/shadcn/input';
 import { Label } from '@/components/shadcn/label';
+import { TOO_MANY_ATTEMPTS } from '@/lib/errors';
 
 const PATH = '/api/v1/auth/me/email/';
 
@@ -35,7 +36,7 @@ export function EmailChangeSection({ email }: { email: string }) {
       setNewEmail(''); setPassword('');
       await load();
     } catch (err) {
-      if (err instanceof ApiError && err.status === 429) setError('Забагато спроб. Спробуйте пізніше.');
+      if (err instanceof ApiError && err.status === 429) setError(TOO_MANY_ATTEMPTS);
       else setError(apiErrorText(err, 'Не вдалося надіслати лист. Спробуйте пізніше.'));
     } finally {
       setSaving(false);

@@ -5,7 +5,7 @@ import Link from 'next/link';
 import BackLink from '@/components/ui/BackLink';
 import { useEffect, useRef, useState, ViewTransition } from 'react';
 import { listingPhotoTransition } from '@/lib/view-transitions';
-import { LocalListing } from '@/lib/types';
+import { LocalListing, LocalStatus } from '@/lib/types';
 import { useAuth } from '@/lib/auth-context';
 import { localApi } from '@/api/local';
 import WriteSellerButton from '@/components/messaging/WriteSellerButton';
@@ -51,7 +51,7 @@ const PLACEHOLDER_SVG =
 
 
 // 4.3 (10-Q8): status plate for the owner's own non-public listing; `sold` is public and shows the «Sold» page.
-const STATUS_NOTICE: Record<string, { title: string; text: string }> = {
+const STATUS_NOTICE: Partial<Record<LocalStatus, { title: string; text: string }>> = {
   pending: { title: 'На модерації', text: 'Воно з\'явиться в каталозі після перевірки модератором.' },
   rejected: { title: 'Відхилено', text: 'Виправте його й надішліть знову.' },
   hidden: { title: 'Приховано', text: 'Поверніть його в каталог у кабінеті («Показати знову»).' },
@@ -63,7 +63,8 @@ const STATUS_NOTICE: Record<string, { title: string; text: string }> = {
 function similarCalcHref(l: LocalListing): string {
   const p = new URLSearchParams({ year: String(l.year) });
   if (l.engine_cc) p.set('engine_cc', String(l.engine_cc));
-  if (['petrol', 'diesel', 'electric', 'hybrid'].includes(l.fuel_type)) p.set('fuel_type', l.fuel_type);
+  // The calculator has no gas: LPG equipment goes on a petrol engine, so it counts petrol (and the page says so).
+  p.set('fuel_type', l.fuel_type === 'gas' ? 'petrol' : l.fuel_type);
   return `/calculator?${p.toString()}`;
 }
 
@@ -434,6 +435,11 @@ export default function LocalListingDetail({ listing, similar = [], showImport =
           >
             Пригнати схоже зі США
           </Link>
+          {listing.fuel_type === 'gas' && (
+            <p className="text-sm text-muted-foreground">
+              Калькулятор не рахує газ: розрахунок буде як для бензинового авто.
+            </p>
+          )}
         </SimilarListings>
       )}
       {isActive && similar.length > 0 && <SimilarListings listings={similar} />}

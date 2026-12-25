@@ -37,22 +37,26 @@ async function openLeadForm(page: Page) {
 }
 
 test.describe('Форма заявки без партнера', () => {
-  test('контакт видно, повтор вмикає форму без перезавантаження', async ({ page }) => {
-    let calls = 0;
-    let broken = true;
-    await page.route(SETTINGS, async (r) => {
-      calls += 1;
-      const real = await (await r.fetch()).json();
-      await r.fulfill({
-        json: broken ? { ...real, partner_name: '', partner_consent_text: '', phone: PHONE } : real,
-      });
-    });
+  test('замість полів видно контакт', async ({ page }) => {
+    await patchSettings(page, { partner_name: '', partner_consent_text: '', phone: PHONE });
     await openLeadForm(page);
     await expect(page.getByText('Заявки онлайн тимчасово недоступні')).toBeVisible();
     await expect(page.getByTestId('fallback-contact').getByRole('link', { name: PHONE }))
       .toHaveAttribute('href', `tel:${PHONE}`);
+    await expect(page.getByLabel(/Згода на передачу контактів партнеру/)).toHaveCount(0);
+  });
+
+  test('налаштування завантажились з другого разу: форма без перезавантаження', async ({ page }) => {
+    let calls = 0;
+    let broken = true;
+    await page.route(SETTINGS, async (r) => {
+      calls += 1;
+      if (broken) await r.fulfill({ status: 503, json: { detail: 'down' } });
+      else await r.continue();
+    });
+    await openLeadForm(page);
+    await expect(page.getByText('Заявки онлайн тимчасово недоступні')).toBeVisible();
     const form = page.getByTestId('lead-form');
-    await expect(form.getByLabel(/Згода на передачу контактів партнеру/)).toBeDisabled();
 
     broken = false;
     const before = calls;
@@ -62,14 +66,14 @@ test.describe('Форма заявки без партнера', () => {
     await expect(form.getByLabel(/передачу моїх контактних даних партнеру/)).toBeEnabled();
   });
 
-  test('без контактів: чесний текст, жодних tel/mailto, кнопка є', async ({ page }) => {
+  test('без контактів: чесний текст, жодних tel/mailto і кнопки, що не допоможе', async ({ page }) => {
     await patchSettings(page, { partner_name: '', partner_consent_text: '', ...NO_CONTACTS });
     await openLeadForm(page);
     const box = page.getByTestId('lead-unavailable');
     await expect(box.getByTestId('fallback-no-contact'))
       .toHaveText('Зараз ми не можемо прийняти заявку онлайн. Спробуйте ще раз трохи пізніше.');
     await expect(box.locator('a[href^="tel:"], a[href^="mailto:"]')).toHaveCount(0);
-    await expect(box.getByRole('button', { name: 'Спробувати ще раз' })).toBeVisible();
+    await expect(box.getByRole('button', { name: 'Спробувати ще раз' })).toHaveCount(0);
   });
 
   test('налаштування не завантажились (503): той самий стан без контакту', async ({ page }) => {
