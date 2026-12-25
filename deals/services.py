@@ -7,6 +7,8 @@ from users.display import public_display_name
 
 from .models import CancelReason, Deal, Review
 
+ALREADY_REVIEWED = 'Відгук на цю угоду вже залишено.'
+
 
 def _listing_label(listing) -> str:
     return f'{listing.make} {listing.model} {listing.year}'
@@ -200,19 +202,24 @@ def create_review(deal: Deal, author, rating: int, text: str = '') -> Review:
     if deal.status != Deal.Status.CONFIRMED:
         raise ValueError('Відгук можна залишити тільки після підтвердженої угоди.')
     if hasattr(deal, 'review'):
-        raise ValueError('Відгук на цю угоду вже залишено.')
+        raise ValueError(ALREADY_REVIEWED)
     # The text is public and not moderated, so contacts are refused whatever ANTISPAM_MODE says (10.32).
     contacts = detect_contacts(text)
     if contacts:
         raise ValueError(contacts_error(contacts))
 
-    review = Review.objects.create(
-        deal=deal,
-        author=author,
-        target_id=deal.seller_id,
-        rating=rating,
-        text=text,
-    )
+    try:
+        with transaction.atomic():
+            review = Review.objects.create(
+                deal=deal,
+                author=author,
+                target_id=deal.seller_id,
+                rating=rating,
+                text=text,
+            )
+    except IntegrityError:
+        # Two parallel submits: the one-to-one constraint decides.
+        raise ValueError(ALREADY_REVIEWED) from None
 
     _notify(deal.seller_id, 'review_received', {'rating': rating})
     return review
