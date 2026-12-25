@@ -28,7 +28,9 @@ class RegistryCheckMixin:
         listing = self.get_object(request, unquote(object_id))
         if listing is None:
             raise Http404
-        level, text = run_check(listing)
+        if not self.has_view_permission(request, listing):
+            raise PermissionDenied
+        level, text = run_check(listing, request.user)
         self.message_user(request, text, level)
         return redirect(reverse(f'admin:{self.opts.app_label}_{self.opts.model_name}_change', args=[listing.pk]))
 

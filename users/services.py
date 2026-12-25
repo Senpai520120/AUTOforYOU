@@ -533,7 +533,14 @@ def anonymize_user(user, *, due_before=None) -> bool:
     from integrations.models import OutboxMessage
     from leads.services import anonymize_user_leads
     from local_listings.dealer_limits import close_periods
-    from local_listings.models import DealerFeed, DealerPage, ListingStatusChange, LocalListing, LocalListingImage
+    from local_listings.models import (
+        DealerFeed,
+        DealerPage,
+        ListingRegistryCheck,
+        ListingStatusChange,
+        LocalListing,
+        LocalListingImage,
+    )
     from local_listings.status import Trigger, change_status_bulk
     from messaging.models import ContactBlock, MessageImage, MessagingPreference
     from notifications.models import (
@@ -611,6 +618,7 @@ def anonymize_user(user, *, due_before=None) -> bool:
         from telegram_bot.channel import on_local_listings_bulk_status
         on_local_listings_bulk_status(  # 5.3b: a sold ad keeps its post until here; update() sends no signals
             list(LocalListing.objects.filter(owner=locked).only('pk', 'status', 'owner')), LocalListing.Status.HIDDEN)
+        ListingRegistryCheck.objects.filter(listing__owner=locked).delete()  # says «wanted», keyed by the plate
         ListingStatusChange.objects.filter(listing__owner=locked).update(reason='')  # free text about the person
         change_status_bulk(
             LocalListing.objects.filter(owner=locked), LocalListing.Status.HIDDEN, Trigger.ANONYMIZE,

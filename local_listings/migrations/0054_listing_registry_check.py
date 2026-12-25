@@ -15,8 +15,8 @@ class Migration(migrations.Migration):
             name='ListingRegistryCheck',
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('wanted', models.CharField(choices=[('found', 'Є запис'), ('clear', 'Не повідомляє'), ('not_found', 'Не знайдено'), ('other_vin', 'Інший VIN'), ('unavailable', 'Сервіс недоступний')], max_length=20, verbose_name='Розшук')),
-                ('encumbrance', models.CharField(choices=[('found', 'Є запис'), ('clear', 'Не повідомляє'), ('not_found', 'Не знайдено'), ('other_vin', 'Інший VIN'), ('unavailable', 'Сервіс недоступний')], max_length=20, verbose_name='Обтяження')),
+                ('wanted', models.CharField(choices=[('found', 'Є запис'), ('clear', 'Не повідомляє'), ('clear_vin_unknown', 'Не повідомляє, VIN не звірено'), ('not_found', 'Не знайдено'), ('other_vin', 'Інший VIN'), ('unavailable', 'Сервіс недоступний')], max_length=20, verbose_name='Розшук')),
+                ('encumbrance', models.CharField(choices=[('found', 'Є запис'), ('clear', 'Не повідомляє'), ('clear_vin_unknown', 'Не повідомляє, VIN не звірено'), ('not_found', 'Не знайдено'), ('other_vin', 'Інший VIN'), ('unavailable', 'Сервіс недоступний')], max_length=20, verbose_name='Обтяження')),
                 ('source', models.CharField(max_length=20, verbose_name='Джерело')),
                 ('car_key', models.CharField(max_length=64)),
                 ('checked_at', models.DateTimeField(verbose_name='Перевірено')),

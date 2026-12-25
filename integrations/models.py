@@ -82,6 +82,7 @@ class RegistryOutcome(models.TextChoices):
     """What a register said about a car in one check (9.28); «not checked» is the absence of a result."""
     FOUND = 'found', 'Є запис'
     CLEAR = 'clear', 'Не повідомляє'
+    CLEAR_VIN_UNKNOWN = 'clear_vin_unknown', 'Не повідомляє, VIN не звірено'
     NOT_FOUND = 'not_found', 'Не знайдено'
     OTHER_VIN = 'other_vin', 'Інший VIN'
     UNAVAILABLE = 'unavailable', 'Сервіс недоступний'

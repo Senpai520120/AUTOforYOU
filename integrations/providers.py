@@ -352,7 +352,8 @@ class RealOpendatabotProvider(OpendatabotProvider):
             return RegistryOutcome.UNAVAILABLE
         if not items:
             return RegistryOutcome.NOT_FOUND
-        if vin and all(item.get('Vin') for item in items):  # the number may belong to another car
+        vin_known = bool(vin) and all(item.get('Vin') for item in items)
+        if vin_known:  # the number may belong to another car
             items = [item for item in items if str(item['Vin']).upper() == vin]
             if not items:
                 return RegistryOutcome.OTHER_VIN
@@ -360,7 +361,9 @@ class RealOpendatabotProvider(OpendatabotProvider):
         if 1 in flags:
             return RegistryOutcome.FOUND
         # An unexpected value must not read as «not wanted».
-        return RegistryOutcome.CLEAR if all(flag == 0 for flag in flags) else RegistryOutcome.UNAVAILABLE
+        if any(flag != 0 for flag in flags):
+            return RegistryOutcome.UNAVAILABLE
+        return RegistryOutcome.CLEAR if vin_known else RegistryOutcome.CLEAR_VIN_UNKNOWN
 
     def encumbrance_by_plate(self, plate: str) -> RegistryOutcome:
         """GET /drorm (register of encumbrances): only whether there are records, they name people."""

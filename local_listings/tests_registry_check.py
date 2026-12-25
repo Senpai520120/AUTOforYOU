@@ -6,16 +6,18 @@ from unittest.mock import patch
 
 import httpx
 from django.contrib.auth.models import Permission
+from django.core.cache import cache
 from django.forms.models import model_to_dict
 from django.test import Client, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from audit.models import AuditLog
 from integrations.models import IntegrationHealth, RegistryOutcome
 from local_listings.models import ListingRegistryCheck, LocalListing
-from local_listings.registry_check import DailyCheckLimit
 from tests.base import CleanCacheTestCase
 from tests.factories import auth_client, make_local_listing, make_moderator, make_staff, make_user
+from users.services import anonymize_user
 
 _CARD = "admin:local_listings_pendinglocallistingproxy_change"
 _CHECK = "admin:local_listings_pendinglocallistingproxy_registry_check"
@@ -98,6 +100,7 @@ class RegistryCheckTests(CleanCacheTestCase):
 
     def age_result(self, **delta):
         ListingRegistryCheck.objects.update(checked_at=timezone.now() - timedelta(**delta))
+        cache.clear()  # the pause between checks is long over
 
     # --- answers ---------------------------------------------------------------
 
@@ -134,6 +137,7 @@ class RegistryCheckTests(CleanCacheTestCase):
         for passport in (_items(), _response(404, json={"status": "error"})):
             with self.subTest(status=passport.status_code):
                 ListingRegistryCheck.objects.all().delete()
+                cache.clear()  # no pause between the cases
                 self.answer(passport, _items())
                 response = self.check()
                 self.assertEqual(self.outcomes()[0], RegistryOutcome.NOT_FOUND)
@@ -153,6 +157,7 @@ class RegistryCheckTests(CleanCacheTestCase):
         for name, failure in failures.items():
             with self.subTest(name):
                 ListingRegistryCheck.objects.all().delete()
+                cache.clear()  # no pause between the cases
                 self.answer(failure, failure)
                 response = self.check()
                 self.assertEqual(self.outcomes(), (RegistryOutcome.UNAVAILABLE, RegistryOutcome.UNAVAILABLE))
@@ -244,6 +249,13 @@ class RegistryCheckTests(CleanCacheTestCase):
         self.assertNotContains(self.card(), "Перевірити в реєстрі")
         self.get.assert_not_called()
 
+    def test_right_to_moderate_without_the_right_to_see_ads_is_not_enough(self):
+        staff = make_staff()
+        staff.user_permissions.add(Permission.objects.get(codename="moderate_locallisting"))
+        self.client.force_login(staff)
+        self.assertEqual(self.client.post(reverse(_CHECK, args=[self.listing.pk])).status_code, 403)
+        self.get.assert_not_called()
+
     def test_outsiders_are_sent_to_the_admin_login(self):
         url = reverse(_CHECK, args=[self.listing.pk])
         for user in (None, make_user()):
@@ -285,13 +297,52 @@ class RegistryCheckTests(CleanCacheTestCase):
     def test_unavailable_result_is_not_reused(self):
         self.answer(_items(_car()), _response(500, json={}))
         self.check()
-        self.answer(_items(_car()), _items())
+        self.answer(_response(500, json={}), _items())
+        self.assertContains(self.check(), "щойно перевіряли")  # a register that is down is not hammered
+        self.assertEqual(self.get.call_count, 2)
+        cache.clear()  # the pause is over
         self.check()
+        # The first answer stays: only the register that was down is asked and paid for again.
         self.assertEqual(self.outcomes(), (RegistryOutcome.CLEAR, RegistryOutcome.NOT_FOUND))
+        self.assertEqual(self.get.call_count, 3)
+
+    def test_click_during_a_running_check_does_not_pay_twice(self):
+        answer = _register(_items(_car()), _items())
+        inner = []
+
+        def get(url, **kwargs):
+            if not inner:
+                inner.append(None)
+                inner[0] = self.check()
+            return answer(url, **kwargs)
+
+        self.get.side_effect = get
+        self.check()
+        self.assertContains(inner[0], "щойно перевіряли")
+        self.assertEqual(self.get.call_count, 2)
+
+    def test_paid_check_is_in_the_audit_log_a_reused_one_is_not(self):
+        self.check()
+        self.check()
+        entry = AuditLog.objects.get(action="listing.registry_check")
+        self.assertEqual((entry.actor, entry.target_id), (self.moderator, str(self.listing.pk)))
+
+    def test_clear_answer_without_a_vin_says_so(self):
+        self.answer(_items(_car(vin=None)), _items())
+        response = self.check()
+        self.assertEqual(self.outcomes()[0], RegistryOutcome.CLEAR_VIN_UNKNOWN)
+        self.assertContains(response, "VIN не звірено")
+
+    def test_result_is_deleted_with_the_personal_data_of_the_owner(self):
+        self.check()
+        anonymize_user(self.listing.owner)
+        self.assertFalse(ListingRegistryCheck.objects.exists())
+        self.assertTrue(LocalListing.objects.filter(pk=self.listing.pk).exists())
 
     def test_result_does_not_survive_a_change_of_plate_or_vin(self):
         for field, value in (("plate_number", "AA1111AA"), ("vin", "WVWZZZ1JZXW000002")):
             with self.subTest(field):
+                cache.clear()
                 self.check()
                 LocalListing.objects.filter(pk=self.listing.pk).update(**{field: value})
                 card = self.card()
@@ -300,7 +351,7 @@ class RegistryCheckTests(CleanCacheTestCase):
 
     def test_daily_limit_stops_further_requests(self):
         other = make_local_listing(make_user(), status=LocalListing.Status.PENDING, plate_number="AA2222AA")
-        with patch.object(DailyCheckLimit, "rate", "1/day"):
+        with patch("local_listings.registry_check.MAX_CHECKS_PER_DAY", 1):
             self.check()
             response = self.check(other)
         self.assertContains(response, "вичерпано добовий ліміт")
@@ -309,7 +360,7 @@ class RegistryCheckTests(CleanCacheTestCase):
 
     def test_reused_result_does_not_spend_the_limit(self):
         other = make_local_listing(make_user(), status=LocalListing.Status.PENDING, plate_number="AA3333AA")
-        with patch.object(DailyCheckLimit, "rate", "2/day"):
+        with patch("local_listings.registry_check.MAX_CHECKS_PER_DAY", 2):
             self.check()
             self.check()
             self.check(other)

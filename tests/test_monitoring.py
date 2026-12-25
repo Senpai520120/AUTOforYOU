@@ -117,7 +117,7 @@ class BeforeSendTests(CleanCacheTestCase):
     def test_transaction_spans_scrubbed(self):
         event = {'type': 'transaction', 'transaction': '/api/x/?q=Ivan',
                  'request': {'url': '/api/x/?q=Ivan', 'query_string': 'q=Ivan'},
-                 'spans': [{'description': 'GET http://backend/api/?email=a@b.cc&q=Ivan', 'data': {'url': '/p?q=Ivan'}}]}
+                 'spans': [{'description': 'GET http://backend/api/?email=a@b.cc&q=Ivan', 'data': {'url': '/p?q=Ivan', 'http.query': 'number=AE0908IX'}}]}
         out = json.dumps(monitoring.before_send(event, None), ensure_ascii=False)
         self.assertNotIn('Ivan', out)
         self.assertNotIn('a@b.cc', out)
