@@ -1,0 +1,11 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<p>Добірка {% if config.digest_enabled %}увімкнена, час: {{ config.digest_time|time:"H:i" }}{% else %}вимкнена{% endif %}.</p>
+{% if blocker %}<p>Зараз нічого не відправиться, причина: {{ blocker }}.</p>{% endif %}
+{% if today %}<p>Запис за сьогодні вже є: {{ today.get_status_display }} {{ today.reason }}</p>{% endif %}
+{% if text %}
+<pre style="white-space: pre-wrap">{{ text }}</pre>
+{% else %}
+<p>Немає лотів, які можна показати: потрібен видимий у каталозі лот із готовим розрахунком, якого ще не було в добірках, і налаштований канал.</p>
+{% endif %}
+{% endblock %}

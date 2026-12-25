@@ -986,6 +986,12 @@ CELERY_BEAT_SCHEDULE = {
         'schedule': _crontab(minute='*/15'),
         'options': {'expire_seconds': 840},
     },
+    # Daily digest of lots (9.44): the task itself checks the time set in the admin and also retries
+    'send-telegram-daily-digest': {
+        'task': 'telegram_bot.tasks.send_daily_digest',
+        'schedule': _crontab(minute='*/5'),
+        'options': {'expire_seconds': 240},
+    },
     # Saved searches: щодня о 10:00 — перевірка нових оголошень і надсилання алертів
     'check-saved-searches-daily': {
         'task': 'saved_searches.tasks.check_saved_searches',

@@ -245,5 +245,15 @@ def update_channel_post(self, post_id: int) -> dict:
 @shared_task(name='telegram_bot.tasks.release_stuck_channel_posts', ignore_result=True)
 def release_stuck_channel_posts():
     from telegram_bot.channel import release_stuck
+    from telegram_bot.digest import release_stuck_digests
 
     release_stuck()
+    release_stuck_digests()
+
+
+@shared_task(name='telegram_bot.tasks.send_daily_digest', ignore_result=True)
+def send_daily_digest():
+    """Runs every few minutes; `digest.run_digest` decides whether today's post is due (9.44)."""
+    from telegram_bot.digest import run_digest
+
+    run_digest()
