@@ -175,6 +175,7 @@ def _process_search(ss_id, now) -> bool:
 
     from .emails import email_new_ads
     from .models import SavedSearch
+    from .telegram_ads import ads_message
 
     with transaction.atomic():
         # Блокировка строки: параллельный запуск ждёт и увидит уже сдвинутый last_notified_at.
@@ -197,7 +198,7 @@ def _process_search(ss_id, now) -> bool:
         qs = qs.filter(published_at__lte=latest).order_by('published_at', 'pk')
         ids = list(qs.values_list('pk', flat=True))
         total = len(ids)
-        listings = list(qs[:settings.SAVED_SEARCH_MAX_ITEMS])
+        listings = list(qs.select_related('city')[:settings.SAVED_SEARCH_MAX_ITEMS])
 
         for listing in listings:
             title = f'Нове авто за пошуком «{ss.name}»'
@@ -220,17 +221,19 @@ def _process_search(ss_id, now) -> bool:
         ss.sent_listings.add(*ids)  # the ones counted in «і ще N» too
 
         # Внешняя отправка (Telegram) - только после коммита, чтобы откат не оставил «призрачное» сообщение.
-        summary = f'🔔 За пошуком «{ss.name}» знайдено {total} нових авто!'
+        text, buttons = ads_message(ss.name, listings, total, params)
+        only_ad = ids[0] if total == 1 else None
         if ss.email:
             # Not partial: Django reads __qualname__ of a failed robust callback, and a partial has none.
             transaction.on_commit(lambda: email_new_ads(ss, listings, total, params), robust=True)
-        transaction.on_commit(lambda uid=ss.user_id, msg=summary: _send_summary(uid, msg))
+        transaction.on_commit(lambda: _send_summary(ss.user_id, text, buttons, only_ad))
     return True
 
 
-def _send_summary(user_id, message):
+def _send_summary(user_id, message, buttons, listing_id):
     try:
         from integrations.tasks import send_notification
-        send_notification.delay(user_id, message, group=SAVED_SEARCHES)
+        send_notification.delay(
+            user_id, message, buttons=buttons, group=SAVED_SEARCHES, listing_id=listing_id)
     except Exception:
         logger.exception('check_saved_searches: не удалось поставить Telegram-сводку user=%s', user_id)

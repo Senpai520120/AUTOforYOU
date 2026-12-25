@@ -294,6 +294,22 @@ class SearchTest(MenuCase):
         self.assertEqual((search.user, search.kind), (self.user, 'local'))
         self.assertEqual(search.filters, {'search': 'Toyota', 'price_max': '20000.00', 'price_currency': 'USD'})
 
+    def test_saved_search_writes_soon(self):
+        self.say('Toyota')
+        self.assertIn('протягом 10 хв', self.press('sr:save:1'))
+        search = SavedSearch.objects.get()
+        self.assertEqual(search.effective_frequency, 'instant')
+        SavedSearch.objects.update(notify=False, frequency='daily')
+        self.press('sr:save:1')
+        search.refresh_from_db()
+        self.assertEqual((search.notify, search.frequency), (True, 'instant'))
+
+    def test_example_copied_with_its_bullet(self):
+        self.say('• Skoda Octavia')
+        self.press('sr:save:1')
+        search = SavedSearch.objects.get()
+        self.assertEqual((search.name, search.filters), ('Skoda Octavia', {'search': 'Skoda Octavia'}))
+
     def test_save_needs_an_account(self):
         unlink_telegram(self.user.pk)
         self.say('Toyota')

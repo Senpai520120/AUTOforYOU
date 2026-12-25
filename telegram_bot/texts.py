@@ -235,6 +235,26 @@ REGISTRY: dict[str, TextDef] = {
         PLAIN, 'Кнопка: подтвердить удаление',
         'Так, видалити',
     ),
+    'ss_alert': TextDef(
+        PLAIN, 'Оповещение о новых авто: заголовок',
+        '🔔 Нові авто за пошуком «{name}»: {count}',
+        ('name', 'count'),
+    ),
+    'ss_alert_item': TextDef(
+        PLAIN, 'Оповещение о новых авто: строка объявления',
+        '🚗 {title}, {year}\n'
+        '💵 {price} {currency} · {mileage} км · {city}',
+        ('title', 'year', 'price', 'currency', 'mileage', 'city'),
+    ),
+    'ss_alert_rest': TextDef(
+        PLAIN, 'Оповещение о новых авто: сколько ещё',
+        'І ще {count} — на сайті.',
+        ('count',),
+    ),
+    'btn_ss_all': TextDef(
+        PLAIN, 'Кнопка: все найденные авто',
+        'Усі знайдені',
+    ),
     'btn_ss_list': TextDef(
         PLAIN, 'Кнопка: к списку',
         'До списку',
@@ -806,8 +826,9 @@ REGISTRY: dict[str, TextDef] = {
     ),
     'search_saved': TextDef(
         HTML, 'Поиск авто: запрос сохранён',
-        '🔔 Пошук «{name}» збережено. Напишемо, коли зʼявляться нові авто.',
-        ('name',),
+        '🔔 Пошук «{name}» збережено. Напишемо протягом {minutes} хв після появи нового авто, '
+        'але не частіше ніж {limit} рази на добу.',
+        ('name', 'minutes', 'limit'),
     ),
     'btn_search_save': TextDef(
         PLAIN, 'Кнопка: сохранить поиск',
