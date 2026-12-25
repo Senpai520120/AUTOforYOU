@@ -36,11 +36,12 @@ const MASTERS = '/admin/services/proprofile/';
 
 /** Starts an admin action on the profile called `name` after opening it: publishing needs a read profile. */
 async function runMasterAction(page: Page, name: string, action: string) {
+  const row = page.getByRole('row').filter({ hasText: name });
   await page.goto(`${MASTERS}?status__exact=moderation`);
-  await page.getByRole('link', { name }).click();
+  await row.getByRole('link').click();
   await expect(page).toHaveURL(/\/change\//);
   await page.goto(`${MASTERS}?status__exact=moderation`);
-  await page.getByRole('row').filter({ hasText: name }).getByRole('checkbox').check();
+  await row.getByRole('checkbox').check();
   await page.locator('select[name="action"]').selectOption(action);
   await page.locator('button[name="index"]').click();
 }

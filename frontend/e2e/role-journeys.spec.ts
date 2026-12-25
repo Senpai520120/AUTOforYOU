@@ -16,6 +16,7 @@ import {
   approveInAdmin, openAdmin, publishMasterInAdmin, rejectInAdmin, rejectMasterInAdmin,
 } from './helpers/moderation';
 import { addPhoto } from './helpers/priced-listing';
+import { ONE_LOOK, PAGE_CACHE } from './helpers/timeouts';
 
 const GUEST = { cookies: [], origins: [] };
 const MASTER = '[E2E] Майстер';
@@ -283,13 +284,13 @@ test.describe('9.66: шляхи кількох ролей', () => {
 test.describe('9.66: новий майстер', () => {
   // A published master of another spec's account would change the catalog for the specs that follow.
   test.afterEach(async ({ api }) => {
-    await (await api('lifecycle')).patch('/api/v1/services/me/profile/', { data: { services: [] } });
+    await (await api('lifecycle')).patch('/api/v1/services/me/profile/', { data: { services: [], city: null } });
   });
 
   test('анкета → відхилено з причиною → виправлено → опубліковано → майстра знайдено в каталозі', async ({
     browser, request,
   }) => {
-    test.slow(); // two admin sessions and a five-step form
+    test.setTimeout(test.info().timeout + PAGE_CACHE.timeout); // the catalog may still show the list of a minute ago
     const settings = await (await request.get('/api/v1/site-settings/')).json();
     test.skip(!settings.services_enabled, 'SERVICES_ENABLED is off');
     const name = `[E2E] Новий майстер ${Date.now()}`;
@@ -303,7 +304,7 @@ test.describe('9.66: новий майстер', () => {
     await page.getByRole('checkbox', { name: 'Малярні роботи' }).check();
     await next.click();
     await page.getByLabel('Область').selectOption({ index: 1 });
-    const city = page.getByLabel('Місто', { exact: true });
+    const city = page.getByRole('combobox', { name: 'Місто', exact: true });
     await expect.poll(() => city.getByRole('option').count()).toBeGreaterThan(1);
     await city.selectOption({ index: 1 });
     await next.click();
@@ -329,7 +330,13 @@ test.describe('9.66: новий майстер', () => {
     await publishMasterInAdmin(browser, name);
     await page.goto('/services');
     await page.getByTestId('service-categories').getByRole('link', { name: 'Малярні роботи' }).click();
-    await page.getByTestId('pro-card').filter({ hasText: name }).click();
+    const card = page.getByTestId('pro-card').filter({ hasText: name });
+    await expect(page.getByRole('heading', { level: 1, name: 'Малярні роботи' })).toBeVisible();
+    await expect(async () => {
+      await page.reload();
+      await expect(card).toBeVisible(ONE_LOOK);
+    }).toPass(PAGE_CACHE);
+    await card.click();
     await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
     await expect(page.getByText(description)).toBeVisible();
     await context.close();
