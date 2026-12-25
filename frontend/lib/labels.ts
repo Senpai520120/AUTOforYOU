@@ -27,6 +27,7 @@ export const CUSTOMS_LABEL = 'Розмитнення авто';
 export const SERVICES_LABEL = 'Майстри';
 export const PRICES_LABEL = 'Ціни на послуги';
 export const CASES_LABEL = 'План і факт';
+export const BLOG_LABEL = 'Блог';
 export const HOW_IT_WORKS_LABEL = 'Як працює пригон';
 export const FAQ_LABEL = 'Питання та відповіді';
 export const HOW_IT_WORKS_SOON = "Інформація скоро з'явиться";

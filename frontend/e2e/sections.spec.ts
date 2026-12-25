@@ -65,7 +65,7 @@ test.describe('13.11: сторінки без вхідних посилань', 
 
 const closed: SectionContext = {
   flags: sectionFlags(null),
-  content: { landings: false, howItWorks: false, about: false, customs: false, prices: false, cases: false },
+  content: { landings: false, howItWorks: false, about: false, customs: false, prices: false, cases: false, blog: false },
   user: null,
 };
 const withFlags = (s: Parameters<typeof sectionFlags>[0]): SectionContext => ({ ...closed, flags: sectionFlags(s) });
@@ -73,7 +73,7 @@ const shown = (paths: string[], c: SectionContext) => paths.filter(p => isSectio
 
 test.describe('13.11: умови показу розділів', () => {
   test('API недоступне: закрито все, що має умову; сторінка без умови видна', () => {
-    expect(shown(['/ua', '/sell', '/listings', '/prigon', '/how-it-works', '/about', '/customs', '/prices', '/cases', '/broker/leads', '/me/messages', '/me/payments'], closed)).toEqual([]);
+    expect(shown(['/ua', '/sell', '/listings', '/prigon', '/how-it-works', '/about', '/customs', '/prices', '/cases', '/blog', '/broker/leads', '/me/messages', '/me/payments'], closed)).toEqual([]);
     expect(isSectionVisible('/me/profile', closed)).toBe(true);
   });
 
@@ -92,7 +92,7 @@ test.describe('13.11: умови показу розділів', () => {
 
   test('лоти — за прапорцем, контентні сторінки — після публікації', () => {
     expect(isSectionVisible('/listings', withFlags({ lots_enabled: true }))).toBe(true);
-    const content = { ...closed, content: { landings: true, howItWorks: false, about: true, customs: true, prices: false, cases: false } };
+    const content = { ...closed, content: { landings: true, howItWorks: false, about: true, customs: true, prices: false, cases: false, blog: false } };
     expect(shown(['/prigon', '/how-it-works', '/how-it-works#faq-block-title', '/about', '/customs'], content)).toEqual(['/prigon', '/about', '/customs']);
   });
 

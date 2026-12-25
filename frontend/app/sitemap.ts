@@ -1,5 +1,5 @@
 import type { MetadataRoute } from 'next';
-import type { Listing, LocalListing, PaginatedResponse } from '@/lib/types';
+import type { BlogCard, Listing, LocalListing, PaginatedResponse } from '@/lib/types';
 import { serverGet } from '@/lib/server-api';
 import { isC2CEnabled } from '@/lib/c2c';
 import { isModuleEnabled } from '@/lib/site-settings';
@@ -75,6 +75,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.6,
   }));
 
+  // Only published articles come from the API; without them /blog answers 404.
+  const posts = await fetchAll<BlogCard>('/api/v1/content/blog/', limit);
+  const blogRoutes: MetadataRoute.Sitemap = posts.map(p => ({
+    url: absoluteUrl(`/blog/${p.slug}`),
+    lastModified: new Date(p.updated_at),
+    changeFrequency: 'monthly' as const,
+    priority: 0.6,
+  }));
+
   // Статичні сторінки. /calculator навмисно немає: він noindex (11-Q5).
   const staticRoutes: MetadataRoute.Sitemap = [
     { url: absoluteUrl('/'), changeFrequency: 'daily', priority: 1 },
@@ -92,13 +101,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...(customs ? [{ url: absoluteUrl('/customs'), lastModified: new Date(customs.updated_at), changeFrequency: 'monthly' as const, priority: 0.6 }] : []),
     ...(prices.length ? [{ url: absoluteUrl('/prices'), changeFrequency: 'monthly' as const, priority: 0.5 }] : []),
     ...(cases.length ? [{ url: absoluteUrl('/cases'), changeFrequency: 'monthly' as const, priority: 0.5 }] : []),
+    ...(posts.length ? [{ url: absoluteUrl('/blog'), changeFrequency: 'weekly' as const, priority: 0.5 }] : []),
     // Сторінки моделей (2.16): лише опубліковані з розрахунком; збій API = порожній список, sitemap не падає.
     ...(landings && landings.length ? [{ url: absoluteUrl('/prigon'), changeFrequency: 'weekly' as const, priority: 0.6 }] : []),
     ...(lotsOn ? [{ url: absoluteUrl('/listings'), changeFrequency: 'daily' as const, priority: 0.9 }] : []),
     ...serviceRoutes,
   ];
 
-  let room = Math.max(0, limit - staticRoutes.length - hubRoutes.length - dealerRoutes.length);
+  let room = Math.max(0, limit - staticRoutes.length - hubRoutes.length - dealerRoutes.length - blogRoutes.length);
 
   // Лоти: тільки при увімкненому LOTS_ENABLED; URL — канонічний slug (11-Q2).
   let lotRoutes: MetadataRoute.Sitemap = [];
@@ -142,5 +152,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.6,
   }));
 
-  return [...staticRoutes, ...hubRoutes, ...dealerRoutes, ...serviceRoutes, ...selectionRoutes, ...landingRoutes, ...lotRoutes, ...localRoutes];
+  return [...staticRoutes, ...hubRoutes, ...dealerRoutes, ...selectionRoutes, ...landingRoutes, ...blogRoutes, ...lotRoutes, ...localRoutes];
 }

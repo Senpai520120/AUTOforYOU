@@ -30,6 +30,7 @@ export interface SectionContent {
   customs: boolean;
   prices: boolean;
   cases: boolean;
+  blog: boolean;
 }
 
 type SectionUser = Partial<Pick<User, 'role' | 'is_admin_role' | 'is_verified_dealer' | 'is_staff'>>;
@@ -55,6 +56,7 @@ const RULES: Record<string, (c: SectionContext) => boolean> = {
   '/customs': c => c.content.customs,
   '/prices': c => c.content.prices,
   '/cases': c => c.content.cases,
+  '/blog': c => c.content.blog,
   // A verified dealer has nothing to apply for.
   '/dealers/apply': c => c.flags.dealers && c.user?.is_verified_dealer !== true,
   // Open in the seeding mode too: the API of the page is closed with the catalogue only.

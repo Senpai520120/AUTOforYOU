@@ -1250,6 +1250,19 @@ export interface ArticleData {
   updated_at: string;
 }
 
+export interface BlogCard {
+  slug: string;
+  title: string;
+  summary: string;
+  cover: string | null;
+  published_at: string;
+  updated_at: string;
+}
+
+export interface BlogArticle extends BlogCard {
+  body: string;
+}
+
 export interface PriceTableRow {
   engine_cc: number;
   totals_usd: (string | null)[];
