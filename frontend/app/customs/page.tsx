@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import JsonLd from '@/components/seo/JsonLd';
-import { getArticle } from '@/lib/content';
+import { findArticle, getArticle } from '@/lib/content';
 import { CALC_COST_LABEL, HOME_LABEL } from '@/lib/labels';
 import { buildMetadata } from '@/lib/seo';
 import { breadcrumbLd } from '@/lib/jsonld';
@@ -22,7 +22,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function CustomsPage() {
-  const article = await getArticle('customs');
+  const article = await findArticle('customs');
   if (!article) notFound();
   const crumbs = [{ name: HOME_LABEL, path: '/' }, { name: article.title, path: '/customs' }];
   const paragraphs = article.body.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);

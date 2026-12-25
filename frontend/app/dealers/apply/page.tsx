@@ -86,7 +86,7 @@ function ApplyForm({ previous, onSent }: {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notVerified, setNotVerified] = useState(false);
-  const { config } = useAuthConfig();
+  const { config, error: configError, retry: retryConfig } = useAuthConfig();
   const captcha = useCaptchaState();
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -215,7 +215,7 @@ function ApplyForm({ previous, onSent }: {
         </div>
 
         <Captcha config={config?.captcha ?? null} onToken={captcha.setToken}
-          resetKey={captcha.resetKey} onHoneypot={captcha.setWebsite} />
+          resetKey={captcha.resetKey} onHoneypot={captcha.setWebsite} configFailed={configError} onRetryConfig={retryConfig} />
 
         {notVerified && <EmailNotVerified />}
         {error && (

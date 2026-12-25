@@ -6,10 +6,11 @@ import { TriangleAlert } from 'lucide-react';
 
 export default function ErrorPage({
   error,
-  reset,
+  retry,
 }: {
   error: Error & { digest?: string };
-  reset: () => void;
+  /** Asks the server again; `reset` would only draw the same failure anew. */
+  retry: () => void;
 }) {
   useEffect(() => {
     reportError(error);
@@ -24,7 +25,7 @@ export default function ErrorPage({
       </p>
       <div className="flex gap-3">
         <button
-          onClick={reset}
+          onClick={retry}
           className="bg-primary hover:bg-primary/90 text-primary-foreground font-medium px-6 py-3 rounded-xl transition-colors"
         >
           Повторити

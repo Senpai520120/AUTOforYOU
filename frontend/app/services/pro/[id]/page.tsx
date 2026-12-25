@@ -17,7 +17,7 @@ import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import { breadcrumbLd, proLd } from '@/lib/jsonld';
 import { HOME_LABEL, SERVICES_LABEL } from '@/lib/labels';
 import { buildMetadata } from '@/lib/seo';
-import { serverGet } from '@/lib/server-api';
+import { serverFind } from '@/lib/server-api';
 import { PRO_KIND_LABELS, priceFromLabel, type ProDetail } from '@/lib/services';
 
 export const dynamic = 'force-dynamic';
@@ -25,12 +25,12 @@ export const dynamic = 'force-dynamic';
 type Props = { params: Promise<{ id: string }> };
 
 function getPro(id: string) {
-  return /^\d{1,18}$/.test(id) ? serverGet<ProDetail>(`/api/v1/services/pros/${id}/`) : Promise.resolve(null);
+  return /^\d{1,18}$/.test(id) ? serverFind<ProDetail>(`/api/v1/services/pros/${id}/`) : Promise.resolve(null);
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
-  const pro = await getPro(id);
+  const pro = await getPro(id).catch(() => null);
   if (!pro) return { title: 'Майстра не знайдено' };
   const services = pro.services.map(s => s.category_name).join(', ');
   return buildMetadata({

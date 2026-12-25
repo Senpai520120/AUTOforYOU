@@ -209,6 +209,7 @@ export default function LeadForm({
     : !partnerReady ? 'Надсилання поки недоступне: немає даних партнера. Скористайтеся контактами вище.'
     : !partnerConsent ? 'Щоб надіслати, погодьтеся на передачу контактів партнеру.'
     : configError ? 'Не вдалося завантажити перевірку безпеки. Спробуйте ще раз або скористайтеся контактами вище.'
+    : captcha.failed ? 'Перевірка безпеки не завантажилася. Натисніть «Спробувати ще раз» або зверніться за контактами партнера.'
     : !captcha.ready ? 'Триває перевірка безпеки, зачекайте кілька секунд.'
     : '';
   const showErrors = (fields: Errors) => {
@@ -458,7 +459,7 @@ export default function LeadForm({
         </div>
       )}
       <Captcha config={config?.captcha ?? null} onToken={captcha.setToken}
-        resetKey={captcha.resetKey} onHoneypot={captcha.setWebsite} />
+        resetKey={captcha.resetKey} onHoneypot={captcha.setWebsite} onFailedChange={captcha.setFailed} />
 
       {general && (
         <p role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">

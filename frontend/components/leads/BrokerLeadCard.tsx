@@ -5,8 +5,9 @@ import { ApiError } from '@/api/client';
 import { brokerLeadsApi } from '@/api/leads';
 import { leadStatusLabel } from '@/lib/labels';
 import { formatDateTime, formatDuration, formatUah, formatUsd } from '@/lib/format';
-import type { BrokerLeadDetail, LeadPartnerStatus, LeadQuestionKey, LeadStatus } from '@/lib/types';
+import type { AppliedRates, BrokerLeadDetail, LeadPartnerStatus, LeadQuestionKey, LeadStatus, SharedBreakdown } from '@/lib/types';
 import Spinner from '@/components/ui/Spinner';
+import BreakdownTable from '@/components/calculator/BreakdownTable';
 import RepairEstimate from '@/components/calculator/RepairEstimate';
 import AccessDenied from './AccessDenied';
 import DealActual from './DealActual';
@@ -96,25 +97,23 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function Snapshot({ lead }: { lead: BrokerLeadDetail }) {
   const snap = lead.calculation_snapshot ?? {};
-  const { repair, ...sums } = snap.breakdown ?? {};
-  const breakdown = Object.entries(sums);
-  if (!snap.total_usd && breakdown.length === 0) return <p className="text-sm text-muted-foreground">Розрахунку немає</p>;
+  const breakdown = snap.breakdown ?? {};
+  const hasLines = Object.keys(breakdown).length > 0;
+  if (!snap.total_usd && !hasLines) return <p className="text-sm text-muted-foreground">Розрахунку немає</p>;
   return (
     <div className="text-sm">
       {snap.created_at && <p className="text-muted-foreground mb-2">Курси на {formatDateTime(snap.created_at)}</p>}
-      {breakdown.length > 0 && (
-        <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
-          {breakdown.map(([k, v]) => (
-            <div key={k} className="contents"><dt className="text-muted-foreground break-words">{k}</dt><dd className="text-right">{formatValue(v)}</dd></div>
-          ))}
-        </dl>
+      {/* The table the client saw: on the phone both read the same lines in the same order. */}
+      {hasLines && (
+        <BreakdownTable breakdown={breakdown as unknown as SharedBreakdown}
+          rates={(snap.rates_snapshot ?? {}) as unknown as AppliedRates} />
       )}
-      {snap.total_usd && (
+      {!hasLines && snap.total_usd && (
         <p className="mt-2 font-medium">Разом: {formatUsd(snap.total_usd_full ?? snap.total_usd)}
           {snap.total_uah ? ` (≈ ${formatUah(snap.total_uah)})` : ''}
           {snap.is_estimate ? ' — орієнтовно' : ''}</p>
       )}
-      <RepairEstimate repair={repair} ownLabel="Оцінка клієнта" />
+      <RepairEstimate repair={breakdown.repair} ownLabel="Оцінка клієнта" />
     </div>
   );
 }
@@ -334,12 +333,4 @@ export default function BrokerLeadCard({ id }: { id: number }) {
       </Section>
     </div>
   );
-}
-
-// Списки в breakdown (послуги брокера, 2.7) — «назва: сума» через кому, а не [object Object].
-function formatValue(v: unknown): string {
-  if (Array.isArray(v)) {
-    return v.map(x => (x && typeof x === 'object' ? Object.values(x as Record<string, unknown>).join(': ') : String(x))).join(', ') || '—';
-  }
-  return String(v);
 }

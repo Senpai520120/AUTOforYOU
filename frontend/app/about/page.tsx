@@ -1,8 +1,8 @@
-import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import JsonLd from '@/components/seo/JsonLd';
 import { getAbout } from '@/lib/about';
+import { notFoundOrDown } from '@/lib/site-settings';
 import { ABOUT_LABEL, HOME_LABEL } from '@/lib/labels';
 import { buildMetadata } from '@/lib/seo';
 import { breadcrumbLd } from '@/lib/jsonld';
@@ -22,8 +22,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function AboutPage() {
   const text = await getAbout();
-  // Порожній текст або збій API: сторінки немає.
-  if (!text) notFound();
+  if (!text) return notFoundOrDown();
   const crumbs = [{ name: HOME_LABEL, path: '/' }, { name: ABOUT_LABEL, path: '/about' }];
   const paragraphs = text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
   return (

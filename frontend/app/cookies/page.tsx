@@ -23,7 +23,7 @@ export default async function CookiesPage() {
         <section>
           <h2 className="text-xl font-medium text-foreground mb-2">1. Що ми використовуємо</h2>
           <p>
-            Для входу в акаунт сайт використовує <strong>файли cookie</strong> з позначкою 
+            Для входу в акаунт сайт використовує <strong>файли cookie</strong> з позначкою{' '}
             <strong>HttpOnly</strong>: їх читає лише наш сервер, скрипти на сторінці доступу до них
             не мають. Окремо в сховищі браузера (<strong>localStorage</strong>) зберігається
             ваш вибір щодо cookie, а якщо ви обрали «Прийняти всі» — ще й номери переглянутих приватних
@@ -83,7 +83,7 @@ export default async function CookiesPage() {
             </table>
           </div>
           <p className="text-sm text-muted-foreground mt-2">
-            Cookie <span className="font-mono">access</span> і <span className="font-mono">refresh</span> 
+            Cookie <span className="font-mono">access</span> і <span className="font-mono">refresh</span>{' '}
             видаляються під час виходу з акаунта, а сесія скасовується на сервері.
           </p>
 

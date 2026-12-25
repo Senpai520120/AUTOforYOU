@@ -40,7 +40,7 @@ export default function GuestPhoneReveal({ listingId, open, onOpen, onPhone }: {
 function GuestCaptchaForm({ listingId, onPhone }: { listingId: number; onPhone: (phone: string) => void }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const { config, error: configError } = useAuthConfig();
+  const { config, error: configError, retry: retryConfig } = useAuthConfig();
   const captcha = useCaptchaState();
   const boxRef = useRef<HTMLDivElement>(null);
 
@@ -76,14 +76,14 @@ function GuestCaptchaForm({ listingId, onPhone }: { listingId: number; onPhone: 
         </div>
       )}
       <Captcha config={config?.captcha ?? null} onToken={captcha.setToken}
-        resetKey={captcha.resetKey} onHoneypot={captcha.setWebsite} />
+        resetKey={captcha.resetKey} onHoneypot={captcha.setWebsite} configFailed={configError} onRetryConfig={retryConfig} />
       <Button type="button" size="lg" onClick={submit} disabled={!captcha.ready || loading} className="w-full font-medium">
         {loading ? 'Завантаження...' : 'Показати номер'}
       </Button>
-      {(error || configError) && (
+      {error && (
         <p role="alert" className="flex items-start gap-1.5 text-xs text-destructive">
           <CircleAlert className="size-4 shrink-0" strokeWidth={ICON_STROKE} aria-hidden="true" />
-          {error || 'Не вдалося завантажити перевірку. Спробуйте пізніше.'}
+          {error}
         </p>
       )}
       <p className="text-xs text-muted-foreground">

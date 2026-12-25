@@ -117,8 +117,10 @@ function FileThumb({ file, alt }: { file: File; alt: string }) {
   return <img src={url} alt={alt} width={160} height={160} className="object-cover w-full h-full" />;
 }
 
-function CreateModePhotoPicker({ config, onChange }: { config: LocalConfig; onChange: (files: File[]) => void }) {
-  const [files, setFiles] = useState<File[]>([]);
+/** The form keeps the files: this block goes away while the phone is being confirmed and must come back with them. */
+function CreateModePhotoPicker({ config, files, onChange }: {
+  config: LocalConfig; files: File[]; onChange: (files: File[]) => void;
+}) {
   const [removed, setRemoved] = useState<{ file: File; index: number; key: number } | null>(null);
   const [error, setError] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -126,24 +128,19 @@ function CreateModePhotoPicker({ config, onChange }: { config: LocalConfig; onCh
   function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
     const { accepted, error: checkError } = checkPhotos(Array.from(e.target.files ?? []), config, files.length);
     setError(checkError);
-    apply([...files, ...accepted]);
+    onChange([...files, ...accepted]);
     setRemoved(null); // the freed place may be taken, so the undo could exceed the limit
     e.target.value = '';
   }
 
-  function apply(next: File[]) {
-    setFiles(next);
-    onChange(next);
-  }
-
   function remove(index: number) {
     setRemoved(prev => ({ file: files[index], index, key: (prev?.key ?? 0) + 1 }));
-    apply(files.filter((_, i) => i !== index));
+    onChange(files.filter((_, i) => i !== index));
   }
 
   function undo() {
     if (!removed) return;
-    apply(files.toSpliced(removed.index, 0, removed.file));
+    onChange(files.toSpliced(removed.index, 0, removed.file));
     setRemoved(null);
   }
 
@@ -879,7 +876,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
             remoderates={REMODERATED_STATUSES.includes(initial?.status ?? '')}
           />
         ) : (
-          <CreateModePhotoPicker config={config} onChange={files => { setPendingFiles(files); setPhotoError(''); }} />
+          <CreateModePhotoPicker config={config} files={pendingFiles} onChange={files => { setPendingFiles(files); setPhotoError(''); }} />
         )}
         {photoError && <p role="alert" data-form-error tabIndex={-1} className="text-xs text-destructive mt-1">{photoError}</p>}
       </div>

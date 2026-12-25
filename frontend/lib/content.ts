@@ -1,4 +1,4 @@
-import { serverGet } from '@/lib/server-api';
+import { serverFind, serverGet } from '@/lib/server-api';
 import type {
   ArticleData, BlogArticle, BlogCard, FaqEntry, HowItWorksData, ImportCaseRow, PaginatedResponse, ServicePriceRow,
 } from '@/lib/types';
@@ -19,29 +19,35 @@ export async function isHowItWorksPublished(revalidate = 60): Promise<boolean> {
   return (await getHowItWorks(revalidate))?.published === true;
 }
 
-/** Explainer page of the admin. null: not published or the API is down. */
-export async function getArticle(slug: 'customs', revalidate = 60): Promise<ArticleData | null> {
-  return serverGet<ArticleData>(`/api/v1/content/articles/${slug}/`, revalidate);
-}
+// `find…` is for the page itself and throws when the API is down; `get…` is for links, the sitemap and metadata,
+// where an outage only means «not shown».
 
-/** Rows of the open price list; empty when nothing is published or the API is down. */
-export async function getPrices(revalidate = 60): Promise<ServicePriceRow[]> {
-  return (await serverGet<{ results: ServicePriceRow[] }>('/api/v1/content/prices/', revalidate))?.results ?? [];
+/** Explainer page of the admin. null: not published. */
+export async function findArticle(slug: 'customs', revalidate = 60): Promise<ArticleData | null> {
+  return serverFind<ArticleData>(`/api/v1/content/articles/${slug}/`, revalidate);
 }
+export const getArticle = (slug: 'customs', revalidate?: number) => findArticle(slug, revalidate).catch(() => null);
 
-/** Published «plan versus fact» cases; empty when there are none or the API is down. */
-export async function getCases(revalidate = 60): Promise<ImportCaseRow[]> {
-  return (await serverGet<{ results: ImportCaseRow[] }>('/api/v1/content/cases/', revalidate))?.results ?? [];
+/** Rows of the open price list; empty when nothing is published. */
+export async function findPrices(revalidate = 60): Promise<ServicePriceRow[]> {
+  return (await serverFind<{ results: ServicePriceRow[] }>('/api/v1/content/prices/', revalidate))?.results ?? [];
 }
+export const getPrices = (revalidate?: number) => findPrices(revalidate).catch(() => []);
+
+/** Published «plan versus fact» cases; empty when there are none. */
+export async function findCases(revalidate = 60): Promise<ImportCaseRow[]> {
+  return (await serverFind<{ results: ImportCaseRow[] }>('/api/v1/content/cases/', revalidate))?.results ?? [];
+}
+export const getCases = (revalidate?: number) => findCases(revalidate).catch(() => []);
 
 /** Whether the blog has a published article; an API failure means no (no links then). */
 export async function hasBlogPosts(revalidate = 60): Promise<boolean> {
   return ((await serverGet<PaginatedResponse<BlogCard>>('/api/v1/content/blog/', revalidate))?.count ?? 0) > 0;
 }
 
-/** A published article. null: there is none or the API is down. */
-export async function getBlogPost(slug: string, revalidate = 60): Promise<BlogArticle | null> {
+/** A published article. null: there is none; throws when the API is down. */
+export async function findBlogPost(slug: string, revalidate = 60): Promise<BlogArticle | null> {
   // The slug comes from the address bar and goes into the API path.
   if (!/^[-\w]+$/.test(slug)) return null;
-  return serverGet<BlogArticle>(`/api/v1/content/blog/${slug}/`, revalidate);
+  return serverFind<BlogArticle>(`/api/v1/content/blog/${slug}/`, revalidate);
 }

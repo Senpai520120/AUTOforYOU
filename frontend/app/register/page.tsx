@@ -37,7 +37,7 @@ export default function RegisterPage() {
 function RegisterForm() {
   const next = safeNext(useSearchParams().get('next'));
   const loginHref = next === '/me' ? '/login' : `/login?${new URLSearchParams({ next })}`;
-  const { config } = useAuthConfig();
+  const { config, error: configError, retry: retryConfig } = useAuthConfig();
   const idPrefix = useId();
   const captcha = useCaptchaState();
   const [registeredEmail, setRegisteredEmail] = useState<string | null>(null);
@@ -198,7 +198,7 @@ function RegisterForm() {
           <ConsentFields terms={agreedToTerms} adult={isAdult} onTerms={setAgreedToTerms} onAdult={setIsAdult} />
 
           <Captcha config={config?.captcha ?? null} onToken={captcha.setToken}
-            resetKey={captcha.resetKey} onHoneypot={captcha.setWebsite} />
+            resetKey={captcha.resetKey} onHoneypot={captcha.setWebsite} configFailed={configError} onRetryConfig={retryConfig} />
 
           {error && <p role="alert" className="text-destructive text-sm">{error}</p>}
           <Button type="submit" onMouseDown={keepFieldFocus} disabled={loading || !captcha.ready}

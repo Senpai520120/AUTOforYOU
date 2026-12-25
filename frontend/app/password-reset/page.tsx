@@ -10,7 +10,7 @@ export default function PasswordResetRequestPage() {
   const [error, setError] = useState('');
   const [sent, setSent] = useState('');
   const [loading, setLoading] = useState(false);
-  const { config, error: configError } = useAuthConfig();
+  const { config, error: configError, retry: retryConfig } = useAuthConfig();
   const captcha = useCaptchaState();
 
   const submit = async (e: React.FormEvent) => {
@@ -51,8 +51,7 @@ export default function PasswordResetRequestPage() {
                   value={email} onChange={(e) => setEmail(e.target.value)} />
               </div>
               <Captcha config={config?.captcha ?? null} onToken={captcha.setToken}
-                resetKey={captcha.resetKey} onHoneypot={captcha.setWebsite} />
-              {configError && <p className="text-destructive text-sm">Не вдалося завантажити форму. Оновіть сторінку.</p>}
+                resetKey={captcha.resetKey} onHoneypot={captcha.setWebsite} configFailed={configError} onRetryConfig={retryConfig} />
               {error && <p role="alert" data-testid="form-error" className="text-destructive text-sm">{error}</p>}
               <button type="submit" disabled={loading || !captcha.ready}
                 className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-medium py-2.5 rounded-xl disabled:opacity-60 transition-colors">

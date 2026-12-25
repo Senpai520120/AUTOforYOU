@@ -48,12 +48,15 @@ function LoginForm() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const fv = useFieldValidation();
-  const { config } = useAuthConfig();
+  const { config, error: configError, retry: retryConfig } = useAuthConfig();
   const ssoOn = Boolean(config?.oidc_enabled && config.oidc_start_url);
   const captcha = useCaptchaState();
   // Капча: одразу при CAPTCHA_ON_LOGIN, інакше після відповіді сервера captcha_required.
   const [captchaRequired, setCaptchaRequired] = useState(false);
-  const showCaptcha = !!config && (config.captcha.on_login || captchaRequired) && config.captcha.provider !== 'off';
+  // Settings that did not load do not hide a check the server has asked for.
+  const showCaptcha = config
+    ? (config.captcha.on_login || captchaRequired) && config.captcha.provider !== 'off'
+    : captchaRequired;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -107,7 +110,7 @@ function LoginForm() {
           </div>
           {showCaptcha && (
             <Captcha config={config?.captcha ?? null} onToken={captcha.setToken}
-              resetKey={captcha.resetKey} onHoneypot={captcha.setWebsite} />
+              resetKey={captcha.resetKey} onHoneypot={captcha.setWebsite} configFailed={configError} onRetryConfig={retryConfig} />
           )}
           {error && <p role="alert" className="text-destructive text-sm">{error}</p>}
           <Button type="submit" onMouseDown={keepFieldFocus} variant={ssoOn ? 'outline' : 'default'} disabled={loading || (showCaptcha && !captcha.ready)} className="w-full rounded-xl">

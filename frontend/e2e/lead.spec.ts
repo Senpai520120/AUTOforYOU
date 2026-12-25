@@ -228,16 +228,33 @@ test.describe('Гість', () => {
     await expect(submitBtn(page)).toBeEnabled();
   });
 
-  test('Q2: Turnstile увімкнено, віджет не завантажився -> кнопка неактивна', async ({ page }) => {
-    await page.route('**/api/v1/auth/config/', async (r) => {
-      const real = await (await r.fetch()).json();
-      await r.fulfill({ json: { ...real, captcha: { ...real.captcha, provider: 'turnstile', site_key: 'e2e-key' } } });
+  test.describe('Turnstile', () => {
+    // The site of the e2e stack has no Turnstile key, so its CSP does not let the script in.
+    test.use({ bypassCSP: true });
+
+    test('Q2: Turnstile увімкнено, віджет не завантажився -> кнопка неактивна, «Спробувати ще раз» допомагає', async ({ page }) => {
+      await page.route('**/api/v1/auth/config/', async (r) => {
+        const real = await (await r.fetch()).json();
+        await r.fulfill({ json: { ...real, captcha: { ...real.captcha, provider: 'turnstile', site_key: 'e2e-key' } } });
+      });
+      let blocked = true;
+      await page.route('https://challenges.cloudflare.com/**', (r) => (blocked ? r.abort() : r.fulfill({
+        contentType: 'text/javascript',
+        body: `window.turnstile = { render: (_el, o) => { setTimeout(() => o.callback('e2e-token')); return 'w'; },
+          reset() {}, remove() {} };`,
+      })));
+      await calculate(page);
+      await fillLead(page, { name: '[E2E] Turnstile', phone: '0671234567' });
+      const failed = page.getByTestId('captcha-failed');
+      await expect(failed).toContainText('Не вдалося завантажити перевірку');
+      await expect(submitBtn(page)).toBeDisabled();
+
+      // The blocker is off: the check loads without a reload of the page, the typed text stays.
+      blocked = false;
+      await failed.getByRole('button', { name: 'Спробувати ще раз' }).click();
+      await expect(failed).toHaveCount(0);
+      await expect(submitBtn(page)).toBeEnabled();
     });
-    await page.route('https://challenges.cloudflare.com/**', (r) => r.abort());
-    await calculate(page);
-    await fillLead(page, { name: '[E2E] Turnstile', phone: '0671234567' });
-    await expect(page.getByText('Не вдалося завантажити перевірку')).toBeVisible();
-    await expect(submitBtn(page)).toBeDisabled();
   });
 
   test('Н-33: після 400 captcha_failed токен оновлюється', async ({ page }) => {

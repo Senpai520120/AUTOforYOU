@@ -51,7 +51,7 @@ function Row({ label, usd, uah, term, note }: {
   );
 }
 
-/** The cost table of a calculation: shared by the fresh result and by a calculation opened by link. */
+/** The cost table of a calculation: the fresh result, one opened by link, one kept in a lead (old ones lack lines). */
 export default function BreakdownTable({ breakdown: b, rates: r }: { breakdown: SharedBreakdown; rates: AppliedRates }) {
   const pricesPublished = usePricesPublished();
   const brokerLabel = (title: string) => pricesPublished
@@ -80,7 +80,7 @@ export default function BreakdownTable({ breakdown: b, rates: r }: { breakdown: 
       </tbody>
       <tbody>
         <GroupHead title="Розмитнення" />
-        <Row label={`Акциз (${b.excise_eur} EUR)`} uah={b.excise_uah} term="excise" />
+        <Row label={b.excise_eur ? `Акциз (${b.excise_eur} EUR)` : 'Акциз'} uah={b.excise_uah} term="excise" />
         <Row label={`Мито ${percentFromDecimal(r?.duty_rate)}%`} usd={b.duty_usd} uah={b.duty_uah} term="duty" />
         <Row label={`ПДВ ${percentFromDecimal(r?.vat_rate)}%`} uah={b.vat_uah} term="vat" />
         <Row label={`Пенсійний збір ${percentFromDecimal(r?.pension_fund_rate)}%`} uah={b.pension_fund_uah} term="pension" />
@@ -109,7 +109,7 @@ export default function BreakdownTable({ breakdown: b, rates: r }: { breakdown: 
             {formatUsd(b.total_usd_full ?? b.total_usd)}
           </td>
           <td className="pt-4 pl-3 text-right text-base tabular-nums whitespace-nowrap text-muted-foreground">
-            {formatUah(b.total_uah)}
+            {b.total_uah ? formatUah(b.total_uah) : '—'}
           </td>
         </tr>
       </tfoot>

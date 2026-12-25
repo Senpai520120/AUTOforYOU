@@ -5,7 +5,7 @@ import BlogBody from '@/components/content/BlogBody';
 import BlogCover from '@/components/content/BlogCover';
 import JsonLd from '@/components/seo/JsonLd';
 import Breadcrumbs from '@/components/ui/Breadcrumbs';
-import { getBlogPost } from '@/lib/content';
+import { findBlogPost } from '@/lib/content';
 import { formatDateLong } from '@/lib/format';
 import { articleLd, breadcrumbLd } from '@/lib/jsonld';
 import { BLOG_LABEL, CALC_COST_LABEL, HOME_LABEL } from '@/lib/labels';
@@ -18,7 +18,7 @@ type Props = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const post = await getBlogPost(slug);
+  const post = await findBlogPost(slug).catch(() => null);
   return buildMetadata({
     title: post?.title ?? BLOG_LABEL,
     description: post?.summary ?? BLOG_LABEL,
@@ -30,7 +30,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function BlogPostPage({ params }: Props) {
   const { slug } = await params;
-  const post = await getBlogPost(slug);
+  const post = await findBlogPost(slug);
   if (!post) notFound();
   const crumbs = [
     { name: HOME_LABEL, path: '/' }, { name: BLOG_LABEL, path: '/blog' },

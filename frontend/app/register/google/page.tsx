@@ -17,7 +17,7 @@ const EXPIRED = 'Час на реєстрацію минув. Почніть щ�
 
 /** 9.68: Google has confirmed the address; the account is created only after the consents here. */
 export default function GoogleSignupPage() {
-  const { config } = useAuthConfig();
+  const { config, error: configError, retry: retryConfig } = useAuthConfig();
   const captcha = useCaptchaState();
   const id = useId();
   const [email, setEmail] = useState('');
@@ -72,7 +72,7 @@ export default function GoogleSignupPage() {
             </div>
             <ConsentFields terms={agreed} adult={isAdult} onTerms={setAgreed} onAdult={setIsAdult} />
             <Captcha config={config?.captcha ?? null} onToken={captcha.setToken}
-              resetKey={captcha.resetKey} onHoneypot={captcha.setWebsite} />
+              resetKey={captcha.resetKey} onHoneypot={captcha.setWebsite} configFailed={configError} onRetryConfig={retryConfig} />
             {error && <p role="alert" className="text-destructive text-sm">{error}</p>}
             <Button type="submit" disabled={saving || !captcha.ready} className="w-full min-h-11 rounded-xl">
               {saving ? 'Реєстрація...' : 'Зареєструватися'}

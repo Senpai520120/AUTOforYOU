@@ -1,4 +1,3 @@
-import { cache } from 'react';
 import { notFound, permanentRedirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import ListingDetail from '@/components/listings/ListingDetail';
@@ -6,29 +5,13 @@ import type { Listing } from '@/lib/types';
 import { buildMetadata } from '@/lib/seo';
 import { isModuleEnabled, requireModule } from '@/lib/site-settings';
 import { listingSlug } from '@/lib/utils';
-import { INTERNAL_API_URL, internalHeaders } from '@/lib/config.server';
-import { publicMedia } from '@/lib/server-api';
+import { serverFind } from '@/lib/server-api';
 import JsonLd from '@/components/seo/JsonLd';
 import MastersLinks from '@/components/services/MastersLinks';
 import { lotListingLd } from '@/lib/jsonld';
 import { formatNumber } from '@/lib/format';
 
-const apiUrl = INTERNAL_API_URL;
-
-// cache() deduplicates the fetch — called once for metadata + once for the page = 1 request
-const getListing = cache(async (id: number): Promise<Listing | null> => {
-  try {
-    const res = await fetch(`${apiUrl}/api/v1/listings/${id}/`, {
-      headers: internalHeaders(),
-      next: { revalidate: 300 },
-    });
-    if (res.status === 404) return null;
-    if (!res.ok) return null;
-    return publicMedia(await res.json());
-  } catch {
-    return null;
-  }
-});
+const getListing = (id: number) => serverFind<Listing>(`/api/v1/listings/${id}/`, 300);
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -40,7 +23,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
   // Модуль лотів вимкнено: метадані не розкривають дані лота.
   if (!(await isModuleEnabled('lots'))) return { title: 'Оголошення не знайдено' };
-  const listing = await getListing(id);
+  const listing = await getListing(id).catch(() => null);
   if (!listing) return { title: 'Оголошення не знайдено' };
 
   const v = listing.vehicle_detail;

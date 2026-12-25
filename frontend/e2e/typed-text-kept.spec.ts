@@ -11,6 +11,8 @@ const json = (route: Route, body: unknown, status = 200) =>
   route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 const page1 = (results: unknown[]) => ({ count: results.length, next: null, previous: null, results });
 const NOW = new Date().toISOString();
+/** How often an open dialogue asks for new messages (app/me/messages/page.tsx). */
+const POLL_MS = 15_000;
 
 /** An answer that waits until the test lets it go. */
 function gate() {
@@ -77,24 +79,24 @@ test.describe('заявка під розрахунком', () => {
   });
 });
 
+async function fillRequired(page: Page) {
+  await page.goto('/local/new');
+  await page.getByLabel('Марка').fill('Skoda');
+  await page.getByLabel('Модель').fill('Fabia');
+  await page.getByLabel('Рік').fill('2019');
+  await page.getByLabel('Пробіг, км').fill('90000');
+  await fillSpecs(page);
+  await page.getByLabel('Ціна').fill('12000');
+  await page.getByRole('combobox', { name: 'Населений пункт *' }).fill('Вінниц');
+  await page.getByRole('option', { name: /^Вінниця/ }).click();
+  await page.getByLabel('Опис').fill('[E2E] Опис');
+  await fillContactPhone(page, '+380501112233');
+  await page.getByRole('checkbox', { name: /правилами/ }).check();
+  await page.getByRole('checkbox', { name: /не в розшуку/ }).check();
+}
+
 test.describe('форма оголошення', () => {
   test.use({ storageState: storageStatePath('seller') });
-
-  async function fillRequired(page: Page) {
-    await page.goto('/local/new');
-    await page.getByLabel('Марка').fill('Skoda');
-    await page.getByLabel('Модель').fill('Fabia');
-    await page.getByLabel('Рік').fill('2019');
-    await page.getByLabel('Пробіг, км').fill('90000');
-    await fillSpecs(page);
-    await page.getByLabel('Ціна').fill('12000');
-    await page.getByRole('combobox', { name: 'Населений пункт *' }).fill('Вінниц');
-    await page.getByRole('option', { name: /^Вінниця/ }).click();
-    await page.getByLabel('Опис').fill('[E2E] Опис');
-    await fillContactPhone(page, '+380501112233');
-    await page.getByRole('checkbox', { name: /правилами/ }).check();
-    await page.getByRole('checkbox', { name: /не в розшуку/ }).check();
-  }
 
   test('без фото і при відмові сервера фокус іде на повідомлення, після подачі — на заголовок', async ({ page }) => {
     let answer: { body: unknown; status: number } = { body: { detail: 'Ліміт оголошень вичерпано.' }, status: 400 };
@@ -118,6 +120,26 @@ test.describe('форма оголошення', () => {
     answer = { body: { id: 987654321 }, status: 201 };
     await submit.click();
     await expect(page.getByRole('heading', { name: 'Оголошення надіслано на модерацію' })).toBeFocused();
+  });
+});
+
+test.describe('форма оголошення: телефон підтверджують посередині', () => {
+  test.use({ storageState: storageStatePath('seller') });
+
+  test('вибрані фото лишаються після екрана підтвердження', async ({ page }) => {
+    await page.route('**/api/v1/local/listings/', (route) => (route.request().method() === 'POST'
+      ? json(route, { code: 'phone_not_verified', detail: 'Підтвердьте телефон.' }, 403) : route.fallback()));
+    await fillRequired(page);
+    await page.locator('input[type=file]').setInputFiles(path.join(__dirname, 'fixtures', 'car-1.jpg'));
+    const photo = page.getByRole('img', { name: 'Фото 1 з 1' });
+    await expect(photo).toBeVisible();
+    await page.getByRole('button', { name: 'Надіслати на модерацію' }).click();
+    await expect(photo).toHaveCount(0);
+    await page.route('**/api/v1/telegram/link-token/', (route) => json(route, { configured: true, link: 'https://t.me/e2e' }));
+    await page.getByRole('button', { name: 'Підтвердити через Telegram' }).click();
+    await page.getByRole('button', { name: 'Я поділився контактом — перевірити' }).click();
+    await expect(photo).toBeVisible();
+    await expect(page.getByLabel('Опис')).toHaveValue('[E2E] Опис');
   });
 });
 
@@ -204,6 +226,32 @@ test.describe('повідомлення', () => {
     await answered;
     await expect(send(page)).toBeEnabled();
     await expect(field(page)).toHaveValue('Для іншої людини');
+  });
+
+  test('надіслане під час фонового опитування не зникає', async ({ page }) => {
+    await page.clock.install();
+    await openChat(page, (route) => json(route,
+      { ...message(500, 'Щойно надіслане'), is_me: true, created_at: new Date(Date.parse(NOW) + 60_000).toISOString() }, 201));
+    const wait = gate();
+    const polled = page.waitForRequest((r) => r.method() === 'GET' && r.url().includes('/conversations/901/'));
+    await page.route(/\/conversations\/901\/(\?.*)?$/, async (route) => {
+      if (route.request().method() === 'GET') await wait.opened;
+      await route.fallback();
+    });
+    await page.clock.fastForward(POLL_MS);
+    await polled;
+    await field(page).fill('Щойно надіслане');
+    await send(page).click();
+    const sent = page.getByText('Щойно надіслане', { exact: true }).last();
+    await expect(sent).toBeVisible();
+    await expect(field(page)).toHaveValue('');
+    const answered = page.waitForResponse((r) => r.request().method() === 'GET' && r.url().includes('/conversations/901/'));
+    wait.open();
+    await answered;
+    await page.clock.runFor(1000);
+    await expect(page.getByText('Рядок 80', { exact: true })).toBeVisible();
+    // The message itself and the last words of the dialogue in the list.
+    await expect(page.getByText('Щойно надіслане', { exact: true })).toHaveCount(2);
   });
 
   test('відмова для залишеного діалогу названа, а не показана як помилка відкритого', async ({ page }) => {

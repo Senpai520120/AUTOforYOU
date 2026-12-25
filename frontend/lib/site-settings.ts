@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { serverGet } from '@/lib/server-api';
+import { ApiUnavailableError, serverGet } from '@/lib/server-api';
 import type { SiteSettings } from '@/lib/types';
 
 export { supportContact } from '@/lib/support-contact';
@@ -29,9 +29,15 @@ export async function isModuleEnabled(name: ModuleName, revalidate = 60): Promis
   return s?.[`${name}_enabled`] === true;
 }
 
-/** Для layout замороженого модуля: вимкнено → 404. */
+/** Для layout замороженого модуля: вимкнено → 404; налаштування не отримано → сторінка помилки, розділ закритий. */
 export async function requireModule(name: ModuleName): Promise<void> {
-  if (!(await isModuleEnabled(name))) notFound();
+  if (!(await isModuleEnabled(name))) await notFoundOrDown();
+}
+
+/** For a page that the settings close: 404, or the error page when the settings themselves did not load. */
+export async function notFoundOrDown(): Promise<never> {
+  if ((await getSiteSettings()) === null) throw new ApiUnavailableError();
+  notFound();
 }
 
 export const OWNER_NOT_CONFIGURED = 'Реквізити власника ще не заповнені адміністратором';

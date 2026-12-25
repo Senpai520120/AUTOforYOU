@@ -1,6 +1,5 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
 import DirectMessageButton from '@/components/messaging/DirectMessageButton';
 import LocalListingCard from '@/components/local/LocalListingCard';
 import EmptyState from '@/components/ui/EmptyState';
@@ -9,7 +8,7 @@ import { Reviews, Stars } from '@/components/trust/SellerReputation';
 import { sellerPath } from '@/api/sellers';
 import { INTERNAL_API_URL, internalHeaders } from '@/lib/config.server';
 import { publicMedia } from '@/lib/server-api';
-import { isC2CEnabled } from '@/lib/c2c';
+import { isC2CEnabled, requireC2C } from '@/lib/c2c';
 import { buildMetadata } from '@/lib/seo';
 import { DEALER_PAGE_LABEL, SELLER_NOT_FOUND, VERIFIED_DEALER_LABEL, memberSinceLabel } from '@/lib/labels';
 import type { SellerProfile } from '@/lib/types';
@@ -50,7 +49,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 }
 
 export default async function SellerPage({ params, searchParams }: { params: Params; searchParams: Search }) {
-  if (!(await isC2CEnabled())) notFound();
+  await requireC2C();
   const { id } = await params;
   let page = pageNumber((await searchParams).page);
   let data = await loadSeller(id, page);

@@ -29,7 +29,7 @@ const METRICS: { key: StatsMetric; label: string; hint: string }[] = [
 ];
 
 function change(period: StatsPeriod, metric: StatsMetric): string {
-  if (!period.previous) return 'Порівняти ще нема з чим: попередній період пораховано не повністю.';
+  if (!period.previous) return '';
   const diff = period.current[metric] - period.previous[metric];
   if (diff === 0) return `Стільки ж, як за попередні ${period.days} днів.`;
   const sign = diff > 0 ? '+' : '−';
@@ -114,6 +114,7 @@ export default function ListingStatsPage() {
           <p className="mt-2 text-sm text-muted-foreground">
             Дні за київським часом, сьогоднішній ще триває. Дані є з {formatDate(stats.data_since)};
             пунктиром позначені дні, за які їх немає.
+            {!period.previous && ' Порівняти ще нема з чим: попередній період пораховано не повністю.'}
           </p>
 
           <ul className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -121,8 +122,9 @@ export default function ListingStatsPage() {
               <li key={metric.key} data-testid={`stat-${metric.key}`} className="min-w-0 rounded-xl border border-border bg-card p-4">
                 <h2 className="text-sm font-medium text-muted-foreground">{metric.label}</h2>
                 <p className="text-2xl font-medium text-foreground">{formatNumber(period.current[metric.key])}</p>
-                <p className="text-sm text-foreground">{change(period, metric.key)}</p>
-                <Bars days={days} metric={metric.key} />
+                {period.previous && <p className="text-sm text-foreground">{change(period, metric.key)}</p>}
+                {/* Four empty charts of a new ad say nothing the zeros do not. */}
+                {days.some((day) => day[metric.key]) && <Bars days={days} metric={metric.key} />}
                 <p className="mt-2 text-xs text-muted-foreground">{metric.hint}</p>
               </li>
             ))}

@@ -36,7 +36,7 @@ export default async function SellPage() {
   const canPost = c2c.enabled && c2c.postingEnabled;
   const telegramUrl = telegramChannelUrl(settings) || telegramBotUrl(settings);
   const steps = [
-    { title: 'Заповніть оголошення', text: 'Марка, модель, рік, пробіг, ціна, місто та фото. Знадобиться підтверджений номер телефону.' },
+    { title: 'Заповніть оголошення', text: 'Марка, модель, рік, пробіг, ціна, місто та фото. Телефон підтверджують один раз через Telegram, тож він має бути під рукою.' },
     { title: 'Модерація', text: ['Перевіряємо оголошення на відповідність правилам.', moderationTermText(settings?.listing_moderation_hours)].filter(Boolean).join(' ') },
     { title: 'Публікація', text: `Оголошення з’являється в розділі «${CATALOG_LABEL}», а ви отримуєте звернення.` },
   ];

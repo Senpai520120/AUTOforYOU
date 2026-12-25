@@ -66,6 +66,13 @@ export default function BuyVsImportBlock({ listing }: { listing: LocalListing })
                 ) : 'Рахуємо…'}
               </dd>
             )}
+            {data && !formOpen && (
+              <dd>
+                <Button type="button" variant="outline" size="lg" className="mt-3 w-full sm:w-auto" onClick={() => setFormOpen(true)}>
+                  {estimate ? 'Пригнати такий же' : 'Дізнатися вартість пригону'}
+                </Button>
+              </dd>
+            )}
           </div>
         </dl>
 
@@ -88,13 +95,7 @@ export default function BuyVsImportBlock({ listing }: { listing: LocalListing })
             </div>
           </>
         )}
-        <p className="mt-1 text-xs text-muted-foreground">Послугу пригону надає партнер, а не AUTOforYOU.</p>
-
-        {data && !formOpen && (
-          <Button type="button" variant="outline" size="lg" className="mt-4 sm:self-start" onClick={() => setFormOpen(true)}>
-            {estimate ? 'Пригнати такий же' : 'Дізнатися вартість пригону'}
-          </Button>
-        )}
+        <p className="mt-3 text-xs text-muted-foreground">Послугу пригону надає партнер, а не AUTOforYOU.</p>
       </Card>
       {formOpen && (
         <div className="mt-4">

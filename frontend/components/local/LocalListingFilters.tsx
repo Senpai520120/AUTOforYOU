@@ -123,6 +123,8 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
   const [powerMin, setPowerMin] = useState(sp.get('engine_power_min') ?? '');
   const [powerMax, setPowerMax] = useState(sp.get('engine_power_max') ?? '');
   const [priceCurrency, setPriceCurrency] = useState(sp.get('price_currency') ?? 'UAH');
+  // An example of the size the chosen currency has: dollars under «UAH» made people type dollars.
+  const priceHint = priceCurrency === 'UAH' ? ['200000', '1200000'] : ['5000', '30000'];
   const [selects, setSelects] = useState(() => selectsFromUrl(sp));
   const extraCount = [fuel, transmission, bodyType, city, city && radius, mileageMax, engineMin.text, engineMax.text, powerMin, powerMax, ...Object.values(selects)].filter(Boolean).length;
   const moreId = `${baseId}-more`;
@@ -393,11 +395,11 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
         </div>
         <div>
           <label htmlFor={fid('f7')} className={labelCls}>Ціна від</label>
-          <NumberInput id={fid('f7')} name="price_min" min={0} placeholder="5000" value={priceMin} onValueChange={setPriceMin} />
+          <NumberInput id={fid('f7')} name="price_min" min={0} placeholder={priceHint[0]} value={priceMin} onValueChange={setPriceMin} />
         </div>
         <div>
           <label htmlFor={fid('f8')} className={labelCls}>Ціна до</label>
-          <NumberInput id={fid('f8')} name="price_max" min={0} placeholder="30000" value={priceMax} onValueChange={setPriceMax} />
+          <NumberInput id={fid('f8')} name="price_max" min={0} placeholder={priceHint[1]} value={priceMax} onValueChange={setPriceMax} />
         </div>
         <div>
           <label htmlFor={fid('f7c')} className={labelCls}>Валюта ціни</label>
