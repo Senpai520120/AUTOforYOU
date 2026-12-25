@@ -1560,6 +1560,35 @@ paths:
       responses:
         '200':
           description: No response body
+  /api/v1/content/blog/:
+    get:
+      operationId: v1_content_blog_retrieve
+      description: GET /api/v1/content/blog/ - published articles, newest first, paginated.
+      tags:
+      - v1
+      security:
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/v1/content/blog/{slug}/:
+    get:
+      operationId: v1_content_blog_retrieve_2
+      description: GET /api/v1/content/blog/<slug>/ - one published article, otherwise
+        404.
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - {}
+      responses:
+        '200':
+          description: No response body
   /api/v1/content/cases/:
     get:
       operationId: v1_content_cases_retrieve
@@ -1875,6 +1904,28 @@ paths:
           description: No response body
         '404':
           description: Нет страницы или расчёта
+  /api/v1/landings/ad/{slug}/:
+    get:
+      operationId: landings_ad_detail
+      description: 'Только опубликованные, черновик и неизвестный slug - 404. `price`
+        есть только при связи с опубликованной страницей модели, у которой получается
+        расчёт (`is_estimate: true`).'
+      summary: Рекламная страница /l/<slug>
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - landings
+      security:
+      - {}
+      responses:
+        '200':
+          description: No response body
+        '404':
+          description: Нет страницы
   /api/v1/landings/selections/:
     get:
       operationId: landings_selections_list
@@ -9109,6 +9160,7 @@ components:
       - local_listing
       - home
       - telegram
+      - ad_landing
       type: string
     LeadStatusEnum:
       enum:
