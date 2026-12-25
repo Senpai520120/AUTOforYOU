@@ -1,6 +1,6 @@
 'use client';
 import { AVAILABILITY_LABELS } from '@/lib/labels';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -25,6 +25,7 @@ export default function FavoritesPage() {
   const c2c = useC2C();
   const list = usePaginatedList<FavoriteItem>(getFavorites, user ? `favorites:${user.id}` : undefined);
   const { items, setItems, hasNext, busy, error, load } = list;
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -36,6 +37,7 @@ export default function FavoritesPage() {
     try {
       await removeFavorite(item.listing_type, item.listing_id);
       setItems(prev => prev.filter(f => f.id !== item.id));
+      headingRef.current?.focus({ preventScroll: true }); // the pressed button is gone with its row
     } catch (e) {
       setActionError(getErrorMessage(e));
     }
@@ -46,7 +48,7 @@ export default function FavoritesPage() {
   return (
     <div className="max-w-3xl mx-auto">
       <CabinetBackLink />
-      <h1 className="text-2xl font-medium text-foreground mb-4">Обране</h1>
+      <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-medium text-foreground mb-4 focus:outline-none">Обране</h1>
 
       {actionError && <p role="alert" className="mb-4 text-sm text-destructive bg-destructive/10 border border-destructive/40 rounded-lg px-3 py-2">{actionError}</p>}
 

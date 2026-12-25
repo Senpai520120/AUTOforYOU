@@ -69,7 +69,7 @@ export default function HeartButton({ listingType, listingId, size = 'md' }: Pro
         signedIn(toggle);
       }}
       aria-label={label}
-      disabled={loading}
+      aria-disabled={loading} // not disabled: that would drop the keyboard focus
       aria-pressed={isFav}
       className={`peer relative flex items-center justify-center rounded-full after:absolute after:left-1/2 after:top-1/2 after:size-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] transition-colors focus-visible:ring-2 focus-visible:ring-ring ${
         size === 'sm' ? 'p-1' : 'p-2'

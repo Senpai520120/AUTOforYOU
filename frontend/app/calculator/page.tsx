@@ -287,8 +287,8 @@ function CalculatorForm({ data }: { data: CalcRatesResponse }) {
 
   const calculate = async (e: React.FormEvent) => {
     e.preventDefault();
+    // The shown result stays until the new one comes: a lead being filled in under it must not be lost.
     setError(null);
-    setResult(null);
     // The address gets show=1 below, which must not start a second calculation.
     autoShown.current = true;
     if (noStateTariff) return;  // the message under the state select explains why

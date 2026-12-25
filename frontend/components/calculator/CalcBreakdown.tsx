@@ -82,7 +82,7 @@ export default function CalcBreakdown({ result, listingId, vehicle, onNewCalcula
         {result.is_estimate && (
           <p className="text-sm text-muted-foreground mb-3">Сума орієнтовна: точну вартість підтвердить брокер.</p>
         )}
-        <LeadForm key={result.calculation_id} source="calculator" calculation={result}
+        <LeadForm source="calculator" calculation={result}
           listingId={listingId} onNew={onNewCalculation} />
       </div>
     </div>

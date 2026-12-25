@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import Link from 'next/link';
 import { getSavedSearches, deleteSavedSearch, patchSavedSearch } from '@/api/saved-searches';
@@ -75,6 +75,7 @@ export default function SavedSearchesPage() {
   const lotsEnabled = useSiteConfig()?.lots_enabled === true;
   const { makes } = useMakes();
   const { items, setItems, hasNext, busy, error, load } = list;
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<SavedSearch | null>(null);
 
@@ -89,6 +90,7 @@ export default function SavedSearchesPage() {
     try {
       await deleteSavedSearch(target.id);
       setItems(prev => prev.filter(s => s.id !== target.id));
+      headingRef.current?.focus({ preventScroll: true }); // the pressed button is gone with its row
     } catch (e) {
       setActionError(getErrorMessage(e));
     } finally {
@@ -114,7 +116,7 @@ export default function SavedSearchesPage() {
   return (
     <div className="max-w-2xl mx-auto">
       <CabinetBackLink />
-      <h1 className="text-2xl font-medium text-foreground mb-4">Збережені пошуки</h1>
+      <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-medium text-foreground mb-4 focus:outline-none">Збережені пошуки</h1>
 
       {actionError && <p role="alert" className="mb-4 text-sm text-destructive bg-destructive/10 border border-destructive/40 rounded-lg px-3 py-2">{actionError}</p>}
 

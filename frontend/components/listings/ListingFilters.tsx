@@ -1,7 +1,7 @@
 'use client';
 import { isPlainEnter } from '@/lib/keyboard';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useId } from 'react';
+import { useCallback, useEffect, useId, useRef } from 'react';
 import { IMPORT_FUEL_LABELS, IMPORT_STATUS_LABELS, LOT_FILTER_LABELS, optionsOf } from '@/lib/labels';
 import { FIELD_CLASS, FIELD_LABEL_CLASS } from '@/components/local/field-classes';
 import NumberInput from '@/components/forms/NumberInput';
@@ -14,11 +14,20 @@ export default function ListingFilters() {
   const fid = (k: string) => `${baseId}-${k}`;
 
   const update = useCallback((key: string, value: string) => {
+    // Leaving an unchanged field must not send the visitor back to the first page.
+    if (value === (params.get(key) ?? '')) return;
     const p = new URLSearchParams(params.toString());
     if (value) p.set(key, value); else p.delete(key);
     p.delete('page');
     router.push(`/listings?${p.toString()}`);
   }, [params, router]);
+
+  // Not a key as on the price: Enter searches with the focus in the field.
+  const search = params.get('search') ?? '';
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (searchRef.current && searchRef.current !== document.activeElement) searchRef.current.value = search;
+  }, [search]);
 
   return (
     <div className="bg-card border border-border rounded-xl p-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -49,6 +58,7 @@ export default function ListingFilters() {
         <NumberInput plain integer min={0} id={fid('f3')}
           className={FIELD_CLASS}
           placeholder={LOT_FILTER_LABELS.noLimit}
+          key={params.get('max_price') ?? ''} // «Back» and a reset change it from outside
           defaultValue={params.get('max_price') ?? ''}
           onBlur={e => { if (e.target.validity.valid) update('max_price', normalizeNumber(e.target.value)); }}
         />
@@ -56,10 +66,11 @@ export default function ListingFilters() {
       <div>
         <label htmlFor={fid('f4')} className={FIELD_LABEL_CLASS}>{LOT_FILTER_LABELS.search}</label>
         <input id={fid('f4')}
+          ref={searchRef}
           type="text"
           className={FIELD_CLASS}
           placeholder={LOT_FILTER_LABELS.searchHint}
-          defaultValue={params.get('search') ?? ''}
+          defaultValue={search}
           onBlur={e => update('search', e.target.value)}
           onKeyDown={e => { if (isPlainEnter(e)) update('search', (e.target as HTMLInputElement).value); }}
         />

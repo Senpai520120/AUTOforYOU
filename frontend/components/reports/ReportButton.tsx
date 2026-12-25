@@ -9,6 +9,7 @@ import { CircleAlert, Flag } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
 import { Label } from '@/components/shadcn/label';
 import { Textarea } from '@/components/shadcn/textarea';
+import { focusOnMount } from '@/lib/focus';
 import { ICON_STROKE } from '@/lib/utils';
 import { FIELD_CLASS } from '@/components/local/field-classes';
 
@@ -90,7 +91,7 @@ export default function ReportButton(props: Props) {
 
             {done ? (
               <div className="text-center py-4">
-                <p className="text-success font-medium mb-1">Скаргу подано.</p>
+                <p ref={focusOnMount} tabIndex={-1} className="text-success font-medium mb-1 focus:outline-none">Скаргу подано.</p>
                 <p className="text-sm text-muted-foreground">Ми розглянемо її найближчим часом.</p>
                 <Button type="button" variant="secondary" onClick={() => { setOpen(false); setDone(false); }} className="mt-4">
                   Закрити

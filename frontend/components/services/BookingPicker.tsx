@@ -7,6 +7,7 @@ import { apiErrorText } from '@/lib/captcha';
 import { formatDateTime } from '@/lib/format';
 import type { BookingSlot } from '@/lib/services';
 import { useSignedInAction } from '@/lib/use-signed-in-action';
+import { useSingleFlight } from '@/lib/use-single-flight';
 import { useSiteConfig } from '@/lib/use-site-config';
 
 /** Free time of a master on his page; the server decides who may see it. */
@@ -16,6 +17,7 @@ export default function BookingPicker({ proId }: { proId: number }) {
   const [slots, setSlots] = useState<BookingSlot[] | null>(null);
   const [error, setError] = useState('');
   const [sent, setSent] = useState(false);
+  const once = useSingleFlight();
 
   if (!enabled) return null;
 
@@ -30,7 +32,7 @@ export default function BookingPicker({ proId }: { proId: number }) {
     servicesApi.freeSlots(proId).then(setSlots).catch(fail);
   };
 
-  const book = async (slot: number) => {
+  const book = (slot: number) => once(async () => {
     setError('');
     try {
       await servicesApi.bookSlot(slot);
@@ -38,7 +40,7 @@ export default function BookingPicker({ proId }: { proId: number }) {
     } catch (e) {
       fail(e);
     }
-  };
+  });
 
   return (
     <section aria-labelledby="pro-booking" className="space-y-2 rounded-xl border border-border bg-card p-4">

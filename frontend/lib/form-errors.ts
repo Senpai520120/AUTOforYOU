@@ -32,9 +32,13 @@ export function splitFieldErrors(
  */
 export const keepFieldFocus = (e: MouseEvent) => e.preventDefault();
 
-/** Фокус на перше поле з aria-invalid="true" усередині форми (підхід LeadForm, 10.12). */
+/**
+ * Фокус на перше поле з aria-invalid="true" усередині форми (підхід LeadForm, 10.12). Without such a field - on the
+ * message of the whole form marked with `data-form-error` and `tabIndex={-1}`: in a long form it may be off the screen.
+ */
 export function focusFirstInvalid(form: HTMLFormElement | null) {
-  const el = form?.querySelector<HTMLElement>('[aria-invalid="true"]');
+  const el = form?.querySelector<HTMLElement>('[aria-invalid="true"]')
+    ?? form?.querySelector<HTMLElement>('[data-form-error]');
   if (!el) return;
   el.scrollIntoView({ block: 'center' });
   el.focus({ preventScroll: true });

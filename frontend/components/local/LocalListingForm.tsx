@@ -26,6 +26,7 @@ import { checkPhotos, minPhotosError, photoHint } from './photo-limits';
 import { supportContact } from '@/lib/support-contact';
 import { useSiteConfig } from '@/lib/use-site-config';
 import { focusFirstInvalid } from '@/lib/form-errors';
+import { focusOnMount } from '@/lib/focus';
 import Link from 'next/link';
 import { Clock } from 'lucide-react';
 import NumberInput from '@/components/forms/NumberInput';
@@ -378,7 +379,9 @@ export default function LocalListingForm({ initial, listingId }: Props) {
     // 8.4: нове оголошення без мінімуму фото не відправляється (на модерації його не схвалять).
     const photosMissing = !isEdit && config ? minPhotosError(config, pendingFiles.length) : null;
     if (photosMissing) {
+      setErrors({});
       setPhotoError(photosMissing);
+      setFocusTick(t => t + 1);
       return;
     }
     setSubmitting(true);
@@ -457,6 +460,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
       }
       if (isEmailNotVerified(err)) {
         setNotVerified(true);
+        setFocusTick(t => t + 1);
         return;
       }
       setErrors(mapFormErrors(err));
@@ -485,7 +489,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
     return (
       <div className="bg-link/10 border border-link/30 rounded-2xl p-8 text-center max-w-md mx-auto">
         <Clock className="mx-auto mb-4 size-8 text-link" strokeWidth={1.5} aria-hidden="true" />
-        <h2 className="text-xl font-medium text-foreground mb-2">Оголошення надіслано на модерацію</h2>
+        <h2 ref={focusOnMount} tabIndex={-1} className="text-xl font-medium text-foreground mb-2 focus:outline-none">Оголошення надіслано на модерацію</h2>
         <p className="text-sm text-link mb-4">
           Ми перевіримо оголошення і опублікуємо його незабаром. Ви отримаєте сповіщення.
         </p>
@@ -603,10 +607,10 @@ export default function LocalListingForm({ initial, listingId }: Props) {
         </p>
       )}
 
-      {notVerified && <EmailNotVerified />}
+      {notVerified && <div data-form-error tabIndex={-1} className="focus:outline-none"><EmailNotVerified /></div>}
 
       {errors._general && (
-        <div className="bg-destructive/10 border border-destructive/40 rounded-lg p-3 text-sm text-destructive" role="alert">
+        <div data-form-error tabIndex={-1} className="bg-destructive/10 border border-destructive/40 rounded-lg p-3 text-sm text-destructive" role="alert">
           {errors._general}
         </div>
       )}
@@ -862,9 +866,9 @@ export default function LocalListingForm({ initial, listingId }: Props) {
             remoderates={REMODERATED_STATUSES.includes(initial?.status ?? '')}
           />
         ) : (
-          <CreateModePhotoPicker config={config} onChange={setPendingFiles} />
+          <CreateModePhotoPicker config={config} onChange={files => { setPendingFiles(files); setPhotoError(''); }} />
         )}
-        {photoError && <p role="alert" className="text-xs text-destructive mt-1">{photoError}</p>}
+        {photoError && <p role="alert" data-form-error tabIndex={-1} className="text-xs text-destructive mt-1">{photoError}</p>}
       </div>
 
       <div data-step="photos">

@@ -59,7 +59,8 @@ export default function DirectMessageButton({ target, name, ownerId }: Props) {
     }
   });
 
-  const close = () => { setOpen(false); setError(''); setText(''); setNotVerified(false); };
+  // The text stays: the window also closes on an accidental click beside it.
+  const close = () => { setOpen(false); setError(''); setNotVerified(false); };
 
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
