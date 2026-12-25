@@ -97,7 +97,7 @@ STEPS = (
     Step('customs_cleared', 'ad_ask_choice'),
     Step('accident', 'ad_ask_choice'),
     Step('import_origin', 'ad_ask_choice', label='Звідки пригнано', optional=_always),
-    Step('vin', 'ad_ask_vin', optional=_vin_optional),
+    Step('vin', 'ad_ask_vin', label='VIN', optional=_vin_optional),
     Step('auction_history_url', 'ad_ask_auction', optional=_always, asked=_imported),
     Step('price', 'ad_ask_price'),
     Step('currency', 'ad_ask_choice'),
@@ -201,7 +201,7 @@ def shown(step: Step, data: dict, photos=()) -> str:
     if step.field == 'city':
         city = City.objects.filter(pk=value).select_related('region').first()
         return city.label if city else '—'
-    if step.field == 'price':
+    if step.field in ('price', 'mileage_km'):
         return format_price(value)
     if step.field == 'engine_cc':
         return f'{format_litres(value)} л'

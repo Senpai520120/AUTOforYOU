@@ -204,7 +204,7 @@ class QuickAdTest(AdsCase):
         self.assertEqual(self.draft()['field'], ad_editor.PREVIEW)
         self.assertEqual(self.draft()['photos'], ['a0', 'a1'])
         card = self.press('ad:resume::')
-        for part in ('Skoda', 'Fabia', '100000', '6 500', 'Вінниця', '1,4 л'):
+        for part in ('Skoda', 'Fabia', '100 000', '6 500', 'Вінниця', '1,4 л'):
             self.assertIn(part, card)
         self.send_ad()
         ad = LocalListing.objects.get()
