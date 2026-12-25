@@ -8,6 +8,7 @@ import { LEAD_STATUS_LABELS } from '@/lib/labels';
 import { formatDateTime, formatDuration, formatUsd } from '@/lib/format';
 import { pluralUk } from '@/lib/plural';
 import type { BrokerLeadList as BrokerLeadListData, LeadStatus } from '@/lib/types';
+import CabinetBackLink from '@/components/ui/CabinetBackLink';
 import EmptyState from '@/components/ui/EmptyState';
 import { ListSkeleton } from '@/components/ui/Skeleton';
 import AccessDenied from './AccessDenied';
@@ -84,10 +85,8 @@ export default function BrokerLeadList() {
 
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-3 mb-4">
-        <Link href="/me" className="text-link hover:underline text-sm">← Кабінет</Link>
-        <h1 className="text-xl font-medium text-foreground">Заявки</h1>
-      </div>
+      <CabinetBackLink />
+      <h1 className="mb-4 text-2xl font-medium text-foreground">Заявки</h1>
 
       {data && (
         <p data-testid="new-count" className="mb-4 flex items-baseline gap-2 text-sm text-muted-foreground">

@@ -115,14 +115,14 @@ test.describe('Клієнт (buyer)', () => {
     await expect(item.first()).toContainText('Договір');
   });
 
-  test('меню без «Заявки клієнтів» і «Оптова дошка»; /broker/leads -> «Доступ обмежено», API 403', async ({ page, api, header }) => {
+  test('меню без «Заявки клієнтів» і «Оптові лоти»; /broker/leads -> «Доступ обмежено», API 403', async ({ page, api, header }) => {
     await page.goto('/me');
     await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.getByText('Покупець', { exact: true })).toHaveCount(0);
     const menu = await header.openAccountMenu();
     await expect(menu.getByRole('menuitem', { name: 'Кабінет' })).toBeVisible();
     await expect(menu.getByRole('menuitem', { name: 'Заявки клієнтів' })).toHaveCount(0);
-    await expect(menu.getByRole('menuitem', { name: 'Оптова дошка' })).toHaveCount(0);
+    await expect(menu.getByRole('menuitem', { name: 'Оптові лоти' })).toHaveCount(0);
 
     const [resp] = await Promise.all([
       page.waitForResponse((r) => r.url().includes('/api/v1/broker/leads/')),

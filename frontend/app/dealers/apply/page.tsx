@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import { dealersApi } from '@/api/dealers';
+import CabinetBackLink from '@/components/ui/CabinetBackLink';
 import EmptyState from '@/components/ui/EmptyState';
 import ErrorState from '@/components/ui/ErrorState';
 import LoadingState from '@/components/ui/LoadingState';
@@ -60,7 +61,8 @@ export default function DealerApplyPage() {
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="max-w-lg mx-auto py-12">
+    <div className="max-w-lg mx-auto">
+      <CabinetBackLink />
       <h1 className="text-2xl font-medium text-foreground mb-2">{DEALER_APPLY_LABEL}</h1>
       {children}
     </div>

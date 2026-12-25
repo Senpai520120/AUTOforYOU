@@ -32,7 +32,7 @@ export interface SectionContent {
   cases: boolean;
 }
 
-type SectionUser = Partial<Pick<User, 'role' | 'is_admin_role' | 'is_verified_dealer'>>;
+type SectionUser = Partial<Pick<User, 'role' | 'is_admin_role' | 'is_verified_dealer' | 'is_staff'>>;
 
 export interface SectionContext {
   flags: SectionFlags;
@@ -60,6 +60,7 @@ const RULES: Record<string, (c: SectionContext) => boolean> = {
   // Open in the seeding mode too: the API of the page is closed with the catalogue only.
   '/me/dealer-page': c => c.flags.c2c && c.user?.is_verified_dealer === true,
   '/broker/leads': c => c.user?.role === 'broker' || c.user?.is_admin_role === true,
+  '/admin/': c => c.user?.is_staff === true,
   // Same audience as the page and IsVerifiedDealerOrAdmin on the API.
   '/b2b': c => c.flags.b2b && (c.user?.is_verified_dealer === true || c.user?.is_admin_role === true),
   '/me/shipments': c => c.flags.shipments,

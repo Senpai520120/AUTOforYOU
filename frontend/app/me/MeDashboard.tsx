@@ -8,7 +8,7 @@ import LoadingState from '@/components/ui/LoadingState';
 import { visibleLinks, type SiteSections } from '@/lib/sections';
 import {
   BadgeCheck, Bell, Bookmark, Calculator, ClipboardList, Flag, FolderOpen, Handshake, Heart, History, Inbox, Lock,
-  MessageSquare, Package, Receipt, Search, Send, Store, Ship, User, Wrench, Hammer, ListChecks, Megaphone, type LucideIcon,
+  MessageSquare, Package, Receipt, Search, Send, ShieldCheck, Store, Ship, User, Wrench, Hammer, ListChecks, Megaphone, type LucideIcon,
 } from 'lucide-react';
 import { ICON_STROKE } from '@/lib/utils';
 import {
@@ -24,6 +24,8 @@ import type { AccountType } from '@/lib/types';
 type MenuItem = {
   href: string; icon: LucideIcon; title: string; desc: string; forTypes?: AccountType[];
   badge?: { count: number; text: string };
+  /** Served by Django: a Next link would first ask Next for a page it does not have. */
+  external?: boolean;
 };
 type Section = { id: CabinetGroupId; title: string; items: MenuItem[] };
 
@@ -91,8 +93,9 @@ function CabinetGroups({ groups }: { groups: Section[] }) {
           <div className="grid gap-3 sm:grid-cols-2">
             {sec.items.map(item => {
               const Icon = item.icon;
+              const Tile = item.external ? 'a' : Link;
               return (
-                <Link key={item.href} href={item.href}
+                <Tile key={item.href} href={item.href}
                   className="bg-card border border-border rounded-xl p-4 flex items-center gap-3 hover:border-link/40 transition-colors group">
                   <Icon className="size-5 shrink-0 text-link" strokeWidth={ICON_STROKE} aria-hidden="true" />
                   <div className="min-w-0">
@@ -102,7 +105,7 @@ function CabinetGroups({ groups }: { groups: Section[] }) {
                     </p>
                     <p className="text-sm text-muted-foreground">{item.desc}</p>
                   </div>
-                </Link>
+                </Tile>
               );
             })}
           </div>
@@ -124,7 +127,10 @@ export default function MeDashboard({ sections }: { sections: SiteSections }) {
     {
       id: 'work',
       title: 'Робота',
-      items: [{ href: '/broker/leads', icon: Inbox, title: 'Заявки', desc: 'Заявки клієнтів і їх статуси' }],
+      items: [
+        { href: '/broker/leads', icon: Inbox, title: 'Заявки', desc: 'Заявки клієнтів і їх статуси' },
+        { href: '/admin/', icon: ShieldCheck, title: 'Адмін-панель', desc: 'Перевірка й дані за вашою роллю, окремий вхід', external: true },
+      ],
     },
     {
       id: 'import',

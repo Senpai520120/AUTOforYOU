@@ -141,7 +141,7 @@ export const ACCOUNT_MENU_LABELS = {
   notifications: 'Сповіщення',
   telegram: 'Telegram',
   brokerLeads: 'Заявки клієнтів',
-  wholesale: 'Оптова дошка',
+  wholesale: 'Оптові лоти',
   logout: 'Вийти',
 } as const;
 export const DEALER_APPLY_LABEL = 'Стати дилером';

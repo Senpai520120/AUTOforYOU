@@ -1,33 +1,59 @@
 import { test, expect, storageStatePath } from './fixtures';
 
-test.describe('Ролі і права (1.2)', () => {
-  test.describe('верифікований дилер', () => {
-    test.use({ storageState: storageStatePath('dealer') });
-    test.fixme('2.8 → модуль заморожено до 2.9/2.10/2.11/3.3: бачить дошку B2B, а не «Доступ обмежено»', async ({ page }) => {
-      await page.goto('/b2b');
-      await expect(page.getByRole('heading', { name: 'Доступ обмежено' })).toHaveCount(0);
-      await expect(page).toHaveURL(/\/b2b/);
-    });
-  });
+const CLOSED = 'Оптові лоти доступні перевіреним дилерам';
 
-  test.describe('самозваний admin', () => {
-    test.use({ storageState: storageStatePath('fakeadmin') });
-    test.fixme('2.8 → модуль заморожено до 2.9/2.10/2.11/3.3: роль admin без is_staff і верифікації: на /b2b «Доступ обмежено» (09-S2)', async ({ page }) => {
-      await page.goto('/b2b');
-      await expect(page.getByRole('heading', { name: 'Доступ обмежено' })).toBeVisible();
+test.describe('Ролі і права (1.2)', () => {
+  // The section is off in the usual e2e stack: these run only with B2B_ENABLED=true.
+  test.describe('оптові лоти', () => {
+    test.beforeEach(async ({ request }) => {
+      const settings = await (await request.get('/api/v1/site-settings/')).json();
+      test.skip(!settings.b2b_enabled, 'B2B_ENABLED is off');
     });
+
+    test.describe('верифікований дилер', () => {
+      test.use({ storageState: storageStatePath('dealer') });
+      test('бачить розділ і шлях назад до кабінету', async ({ page }) => {
+        const board = page.waitForResponse((r) => r.url().includes('/api/v1/b2b/board/'));
+        await page.goto('/b2b');
+        expect((await board).status()).toBe(200);
+        await expect(page.getByRole('heading', { level: 1, name: 'Оптові лоти' })).toBeVisible();
+        await expect(page.getByText(CLOSED)).toHaveCount(0);
+        await page.getByRole('link', { name: '← Кабінет' }).click();
+        await expect(page).toHaveURL(/\/me$/);
+      });
+    });
+
+    // Neither a self-made «admin» role (09-S2) nor is_staff of a broker (1.2b) opens the section.
+    for (const role of ['fakeadmin', 'broker'] as const) {
+      test.describe(role, () => {
+        test.use({ storageState: storageStatePath(role) });
+        test('розділ закрито, у меню його немає', async ({ page, header }) => {
+          await page.goto('/b2b');
+          await expect(page.getByText(CLOSED)).toBeVisible();
+          const menu = await header.openAccountMenu();
+          await expect(menu.getByRole('menuitem', { name: 'Кабінет' })).toBeVisible();
+          await expect(menu.getByRole('menuitem', { name: 'Оптові лоти' })).toHaveCount(0);
+        });
+      });
+    }
   });
 
   test.describe('брокер', () => {
     test.use({ storageState: storageStatePath('broker') });
-    test('у /me мітка «Брокер»', async ({ page }) => {
+    test('у /me мітка «Брокер» і вхід в адмін-панель', async ({ page }) => {
       await page.goto('/me');
       await expect(page.getByText('Брокер', { exact: true })).toBeVisible();
+      await page.getByRole('link', { name: /^Адмін-панель/ }).click();
+      await expect(page).toHaveURL(/\/admin\/login\//);
     });
-    test.fixme('2.8 → модуль заморожено до 2.9/2.10/2.11/3.3: is_staff не дає B2B: у шапці немає посилання «B2B», на /b2b «Доступ обмежено» (1.2b)', async ({ page }) => {
-      await page.goto('/b2b');
-      await expect(page.getByRole('heading', { name: 'Доступ обмежено' })).toBeVisible();
-      await expect(page.getByRole('link', { name: 'B2B', exact: true })).toHaveCount(0);
+  });
+
+  test.describe('роль admin без is_staff', () => {
+    test.use({ storageState: storageStatePath('fakeadmin') });
+    test('у /me немає входу в адмін-панель', async ({ page }) => {
+      await page.goto('/me');
+      await expect(page.getByRole('link', { name: /^Мої розрахунки/ })).toBeVisible();
+      await expect(page.getByRole('link', { name: /^Адмін-панель/ })).toHaveCount(0);
     });
   });
 

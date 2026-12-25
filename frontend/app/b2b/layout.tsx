@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { ACCOUNT_MENU_LABELS } from '@/lib/labels';
 import { requireModule } from '@/lib/site-settings';
 
 // Модуль заморожено флагом на бекенді (задача 2.8): без флага сторінки дають 404.
@@ -6,7 +7,7 @@ import { requireModule } from '@/lib/site-settings';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'B2B-дошка',
+  title: ACCOUNT_MENU_LABELS.wholesale,
   robots: { index: false, follow: false },
 };
 
