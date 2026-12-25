@@ -9,6 +9,7 @@ from django.db import models
 from django.utils import timezone
 
 from core.uploads import SanitizedImageField, UuidUploadTo
+from integrations.models import RegistryOutcome
 
 from .geo import forget_city_points
 from .photo_hash import photo_hash
@@ -867,6 +868,27 @@ class LocalListingImage(models.Model):
                 last=models.Max('position'))['last']
             self.position = 0 if last is None else last + 1
         super().save(*args, **kwargs)
+
+
+class ListingRegistryCheck(models.Model):
+    """9.28: the last answer of an outside register about the car of an ad, a hint for the moderator.
+
+    Only the kind of answer, the date and the source: the answer itself names people and is never stored.
+    """
+    listing = models.OneToOneField(LocalListing, on_delete=models.CASCADE, related_name='registry_check')
+    wanted = models.CharField('Розшук', max_length=20, choices=RegistryOutcome.choices)
+    encumbrance = models.CharField('Обтяження', max_length=20, choices=RegistryOutcome.choices)
+    source = models.CharField('Джерело', max_length=20)
+    # Keyed hash of the plate and VIN asked about: a result does not survive their change.
+    car_key = models.CharField(max_length=64)
+    checked_at = models.DateTimeField('Перевірено')
+
+    class Meta:
+        verbose_name = 'Перевірка за реєстром'
+        verbose_name_plural = 'Перевірки за реєстрами'
+
+    def __str__(self):
+        return f'{self.listing_id} {self.source} {self.checked_at:%Y-%m-%d %H:%M}'
 
 
 class PendingLocalListingProxy(LocalListing):

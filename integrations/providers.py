@@ -13,7 +13,8 @@ from abc import ABC, abstractmethod
 from datetime import date, datetime
 from urllib.parse import quote
 
-from .base import BaseProvider, http_timeout, mask_secrets
+from .base import BaseProvider, http_timeout, mask_secrets, record_error, record_success
+from .models import RegistryOutcome
 
 logger = logging.getLogger(__name__)
 
@@ -244,6 +245,15 @@ class StubAuctionHistoryProvider(AuctionHistoryProvider):
 _ODB_VIN_URL = 'https://api.opendatabot.ua/v1/vehicle/vin/{vin}'
 _ODB_NUMBER_URL = 'https://api.opendatabot.ua/v1/vehicle/number/{number}'
 
+# API v3 as published at https://docs.opendatabot.com (checked 2026-12-25): search is by plate only.
+_ODB_V3_URL = 'https://opendatabot.com/api/v3/{method}'
+# Plates are stored with Latin letters (local_listings.validators); the register spells them in Cyrillic.
+_PLATE_TO_CYRILLIC = str.maketrans('ABEIKMHOPCTX', 'АВЕІКМНОРСТХ')
+
+
+class RegistryRequestFailed(Exception):
+    """Carries only the kind of failure: the text of an httpx error holds the URL with the key and the plate."""
+
 
 class OpendatabotProvider(ABC):
     @abstractmethod
@@ -334,6 +344,54 @@ class RealOpendatabotProvider(OpendatabotProvider):
             'odometer': data.get('odometer'),
             'raw': data,
         }
+
+    def wanted_by_plate(self, plate: str, vin: str = '') -> RegistryOutcome:
+        """GET /tech-passport: the `Wanted` flag. Nothing else of the answer leaves this method."""
+        items = self._register_items('tech-passport', plate, missing_status=(404,))
+        if items is None:
+            return RegistryOutcome.UNAVAILABLE
+        if not items:
+            return RegistryOutcome.NOT_FOUND
+        if vin and all(item.get('Vin') for item in items):  # the number may belong to another car
+            items = [item for item in items if str(item['Vin']).upper() == vin]
+            if not items:
+                return RegistryOutcome.OTHER_VIN
+        flags = [item.get('Wanted') for item in items]
+        if 1 in flags:
+            return RegistryOutcome.FOUND
+        # An unexpected value must not read as «not wanted».
+        return RegistryOutcome.CLEAR if all(flag == 0 for flag in flags) else RegistryOutcome.UNAVAILABLE
+
+    def encumbrance_by_plate(self, plate: str) -> RegistryOutcome:
+        """GET /drorm (register of encumbrances): only whether there are records, they name people."""
+        items = self._register_items('drorm', plate)
+        if items is None:
+            return RegistryOutcome.UNAVAILABLE
+        return RegistryOutcome.FOUND if items else RegistryOutcome.NOT_FOUND
+
+    def _register_items(self, method: str, plate: str, missing_status=()) -> list | None:
+        """Items of a v3 answer; None - the service gave no usable answer."""
+        import httpx
+
+        try:
+            resp = httpx.get(
+                _ODB_V3_URL.format(method=method),
+                params={'apiKey': self._api_key, 'number': plate.translate(_PLATE_TO_CYRILLIC)},
+                timeout=http_timeout(),
+            )
+            if resp.status_code in missing_status:
+                items = []
+            else:
+                resp.raise_for_status()
+                items = resp.json()['data']['items']
+            if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+                raise ValueError
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+            status = getattr(getattr(exc, 'response', None), 'status_code', '')
+            record_error('opendatabot', RegistryRequestFailed(f'{method} {type(exc).__name__} {status}'))
+            return None
+        record_success('opendatabot')
+        return items
 
 
 # ─── Фабрика — выбирает реального или stub-провайдера ────────────────────────
