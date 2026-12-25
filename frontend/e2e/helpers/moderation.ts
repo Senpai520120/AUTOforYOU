@@ -32,6 +32,36 @@ async function runListingAction(page: Page, listingId: number, action: string) {
   await page.locator('button[name="index"]').click();
 }
 
+const MASTERS = '/admin/services/proprofile/';
+
+/** Starts an admin action on the profile called `name` after opening it: publishing needs a read profile. */
+async function runMasterAction(page: Page, name: string, action: string) {
+  const row = page.getByRole('row').filter({ hasText: name });
+  await page.goto(`${MASTERS}?status__exact=moderation`);
+  await row.getByRole('link').click();
+  await expect(page).toHaveURL(/\/change\//);
+  await page.goto(`${MASTERS}?status__exact=moderation`);
+  await row.getByRole('checkbox').check();
+  await page.locator('select[name="action"]').selectOption(action);
+  await page.locator('button[name="index"]').click();
+}
+
+export async function publishMasterInAdmin(browser: Browser, name: string) {
+  const { page, close } = await openAdmin(browser);
+  await runMasterAction(page, name, 'publish');
+  await expect(page.getByText('Опубліковано: 1.')).toBeVisible();
+  await close();
+}
+
+export async function rejectMasterInAdmin(browser: Browser, name: string, reason: string) {
+  const { page, close } = await openAdmin(browser);
+  await runMasterAction(page, name, 'reject');
+  await page.getByLabel(/Вкажіть причину/).fill(reason);
+  await page.getByRole('button', { name: 'Підтвердити' }).click();
+  await expect(page.getByText('Відхилено: 1.')).toBeVisible();
+  await close();
+}
+
 export async function approveInAdmin(browser: Browser, listingId: number) {
   const { page, close } = await openAdmin(browser);
   await runListingAction(page, listingId, 'approve_listings');

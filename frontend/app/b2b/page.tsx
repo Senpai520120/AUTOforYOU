@@ -4,10 +4,13 @@ import { useRequireAuth } from '@/lib/use-require-auth';
 import { listingsApi } from '@/api/listings';
 import { Listing, PaginatedResponse } from '@/lib/types';
 import ListingCard from '@/components/listings/ListingCard';
-import Spinner from '@/components/ui/Spinner';
+import DealersOnly from '@/components/dealers/DealersOnly';
+import CabinetBackLink from '@/components/ui/CabinetBackLink';
+import EmptyState from '@/components/ui/EmptyState';
 import ErrorState from '@/components/ui/ErrorState';
-import Link from 'next/link';
-import { Lock, Zap } from 'lucide-react';
+import LoadingState from '@/components/ui/LoadingState';
+import { ACCOUNT_MENU_LABELS } from '@/lib/labels';
+import { Zap } from 'lucide-react';
 
 export default function B2BPage() {
   const { user, loading } = useRequireAuth();
@@ -33,48 +36,19 @@ export default function B2BPage() {
     }
   }, [user, loading, canAccess, load]);
 
-  if (loading || fetching) return <div className="flex justify-center py-20"><Spinner /></div>;
+  if (loading || fetching) return <LoadingState />;
 
-  if (!canAccess) {
-    return (
-      <div className="max-w-xl mx-auto text-center py-24">
-        <Lock className="mx-auto mb-4 size-10 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
-        <h1 className="text-2xl font-medium text-foreground mb-3">Доступ обмежено</h1>
-        <p className="text-muted-foreground mb-2">B2B-дошка доступна лише для верифікованих перекупників.</p>
-        <p className="text-muted-foreground text-sm mb-6">Доступ відкривається менеджером.</p>
-        <div className="flex flex-col sm:flex-row gap-3 justify-center">
-          <Link href="/me" className="bg-primary text-primary-foreground px-6 py-2.5 rounded-xl font-medium hover:bg-primary/90 transition-colors">
-            До кабінету
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="max-w-5xl mx-auto">
-        <h1 className="text-2xl font-medium text-foreground mb-6">B2B-дошка</h1>
-        <ErrorState error={error} onRetry={load} />
-      </div>
-    );
-  }
+  if (!canAccess) return <Shell><DealersOnly title="Оптові лоти доступні перевіреним дилерам" /></Shell>;
+  if (error) return <Shell><ErrorState error={error} onRetry={load} /></Shell>;
 
   const listings = data?.results ?? [];
   const express = listings.filter(l => l.is_express_buyout);
   const regular = listings.filter(l => !l.is_express_buyout);
 
   return (
-    <div className="max-w-5xl mx-auto">
-      <div className="mb-6">
-        <h1 className="text-2xl font-medium text-foreground">B2B-дошка</h1>
-        <p className="text-muted-foreground text-sm mt-1">Оптові лоти — лише для верифікованих перекупників</p>
-      </div>
-
+    <Shell>
       {listings.length === 0 ? (
-        <div className="text-center py-20 text-muted-foreground">
-          <p className="text-lg">Оптових лотів поки немає</p>
-        </div>
+        <EmptyState title="Оптових лотів поки немає" />
       ) : (
         <>
           {express.length > 0 && (
@@ -100,6 +74,16 @@ export default function B2BPage() {
           )}
         </>
       )}
+    </Shell>
+  );
+}
+
+function Shell({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="max-w-5xl mx-auto">
+      <CabinetBackLink />
+      <h1 className="mb-6 text-2xl font-medium text-foreground">{ACCOUNT_MENU_LABELS.wholesale}</h1>
+      {children}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useAuth } from '@/lib/auth-context';
+import { ACCOUNT_MENU_LABELS } from '@/lib/labels';
 
 /**
  * Раніше каталог вантажився на клієнті разом з JWT, і дилер бачив тут ще й
@@ -8,7 +9,7 @@ import { useAuth } from '@/lib/auth-context';
  *
  * Каталог рендериться на сервері анонімно і кешується (serverGet), тому
  * для всіх однаковий (роздріб), а оптові лоти лишаються там, де для них
- * і є окремий розділ — на B2B-дошці. Авторизований SSR з cookie `access`
+ * і є окремий розділ — /b2b. Авторизований SSR з cookie `access`
  * (serverGetAuthed, задача 1.4) для каталогу не використовується: він
  * вимкнув би кеш сторінки для всіх.
  *
@@ -21,11 +22,10 @@ export default function WholesaleHint() {
 
   return (
     <div className="mb-6 bg-link/10 border border-link/30 rounded-lg px-4 py-3 text-sm text-foreground">
-      Ви верифікований дилер. Оптові лоти — на{' '}
+      Ви перевірений дилер.{' '}
       <Link href="/b2b" className="font-medium underline hover:text-link">
-        B2B-дошці
+        {ACCOUNT_MENU_LABELS.wholesale}
       </Link>
-      .
     </div>
   );
 }
