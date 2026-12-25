@@ -283,15 +283,20 @@ test.describe('повідомлення', () => {
       expect(await scrolled()).toBe(0);
 
       await field(page).fill('Нове');
-      const before = await scrolled(); // the browser may bring the field into view by itself
+      // Playwright scrolls the page to a button it clicks: do it before measuring, so only the site can move it later.
+      await send(page).scrollIntoViewIfNeeded();
+      const beforeSending = await scrolled();
       await send(page).click();
-      await expect(page.getByText('Нове', { exact: true })).toBeInViewport();
-      expect(await scrolled()).toBe(before);
+      await expect(page.getByRole('log', { name: 'Листування' }).getByText('Нове', { exact: true })).toBeInViewport();
+      expect(await scrolled()).toBe(beforeSending);
 
-      await page.getByRole('button', { name: 'Завантажити раніші' }).click();
+      const earlier = page.getByRole('button', { name: 'Завантажити раніші' });
+      await earlier.scrollIntoViewIfNeeded();
+      const beforeLoading = await scrolled();
+      await earlier.click();
       await expect(page.getByText('Рядок 41', { exact: true })).toBeInViewport();
       await expect(page.getByText('Рядок 1', { exact: true })).not.toBeInViewport();
-      expect(await scrolled()).toBe(before);
+      expect(await scrolled()).toBe(beforeLoading);
     });
   }
 
