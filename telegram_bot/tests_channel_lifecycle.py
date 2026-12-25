@@ -7,7 +7,9 @@ from celery.exceptions import Retry
 from django.contrib.auth import get_user_model
 from django.test import override_settings
 
+from core import switches
 from integrations.models import OutboxMessage
+from site_settings.models import SectionPause
 from telegram_bot import channel
 from telegram_bot.models import ChannelPost, ChannelPublishingSettings
 from telegram_bot.models import ChannelPostStatus as S
@@ -255,6 +257,19 @@ class FrozenLotsTests(LifecycleTestCase):
         self.assertEqual(provider.calls, [("delete", PUBLIC, 22)])
         post.refresh_from_db()
         self.assertEqual(post.status, S.DELETED)
+
+
+class PausedLotsTests(LifecycleTestCase):
+    def test_lot_sold_during_a_pause_is_marked_sold(self):
+        """9.36: a pause stops new posts only, a sold car does not stay «for sale» in the channel."""
+        listing, _ = self.posted()
+        self.enterContext(override_settings(SECTION_PAUSES_ACTIVE=True))
+        self.addCleanup(switches.forget)
+        SectionPause.objects.create(flag='LOTS_ENABLED', reason='incident')
+        switches.refresh()
+        listing.status = listing.ListingStatus.SOLD
+        provider = self.run_tasks(listing.save)
+        self.assertEqual(len(provider.calls), 1)
 
 
 class ChangeRetryTests(LifecycleTestCase):

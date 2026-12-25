@@ -7,10 +7,9 @@ def remember_listing_state(sender, instance, raw: bool = False, **kwargs) -> Non
     """Keep the values before the save for `on_listing_changed` (one read by primary key)."""
     if raw or instance._state.adding:
         return
-    from core.modules import module_enabled
-    if not module_enabled('lots'):
+    from telegram_bot.channel import LOT_POST_FIELDS, follows_posts
+    if not follows_posts(instance):
         return
-    from telegram_bot.channel import LOT_POST_FIELDS
     instance._channel_prev = sender.objects.filter(pk=instance.pk).values(*LOT_POST_FIELDS).first()
 
 
@@ -19,9 +18,6 @@ def on_listing_changed(sender, instance, created: bool, raw: bool = False, **kwa
     """Sold -> «ПРОДАНО» or delete, price -> edit (5.2b). Rules live in `channel.on_object_changed`."""
     prev = instance.__dict__.pop('_channel_prev', None)
     if created or raw or prev is None:
-        return
-    from core.modules import module_enabled
-    if not module_enabled('lots'):
         return
     from telegram_bot.channel import on_object_changed
     on_object_changed(instance, prev)  # tasks are queued via transaction.on_commit
@@ -45,8 +41,8 @@ def remember_local_listing_state(sender, instance, raw: bool = False, update_fie
         return
     if update_fields is not None and not set(update_fields) & set(_LOCAL_TRACKED):
         return  # counters, reminders: nothing the post shows
-    from core.c2c import c2c_enabled
-    if not c2c_enabled():
+    from telegram_bot.channel import follows_posts
+    if not follows_posts(instance):
         return
     instance._channel_prev = sender.objects.filter(pk=instance.pk).values(*_LOCAL_TRACKED).first()
 

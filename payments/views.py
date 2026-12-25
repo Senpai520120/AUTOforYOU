@@ -14,7 +14,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from core.c2c import payments_enabled
+from core.c2c import payments_enabled, payments_in_environment
 
 from .liqpay_client import LiqPayNotConfigured, LiqPaySignatureError
 from .models import Payment
@@ -193,7 +193,7 @@ class PaymentStatusView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, order_id):
-        if not payments_enabled():
+        if not payments_in_environment():  # open during a pause: the payer has to see the result
             raise Http404
         payment = Payment.objects.select_related('tariff').filter(order_id=order_id, user=request.user).first()
         if payment is None:
@@ -235,7 +235,7 @@ class PaymentHistoryView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        if not payments_enabled():
+        if not payments_in_environment():  # open during a pause: the payer has to see the result
             raise Http404
         queryset = _own_history(request.user).order_by('-created_at', '-pk')
         paginator = PageNumberPagination()
@@ -250,7 +250,7 @@ class PaymentReceiptView(APIView):
 
     @extend_schema(responses=PaymentReceiptSerializer)
     def get(self, request, order_id):
-        if not payments_enabled():
+        if not payments_in_environment():  # open during a pause: the payer has to see the result
             raise Http404
         payment = get_object_or_404(_own_history(request.user), order_id=order_id, status=Payment.Status.COMPLETED)
         return Response(PaymentReceiptSerializer(payment).data)

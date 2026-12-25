@@ -15,7 +15,8 @@ from core.switches import allowed_by_environment, is_on
 
 # What else an administrator should know before pausing the section (9.36).
 PAUSE_NOTES = {
-    'C2C_ENABLED': 'Разом із розділом закриваються подача, повідомлення, угоди й оплата просування.',
+    'C2C_ENABLED': 'Разом із розділом закриваються подача, повідомлення, угоди й оплата просування. '
+                   'Строк уже оплаченого просування під час паузи не зупиняється.',
     'PAYMENTS_ENABLED': 'Нових оплат не буде. Уже початі оплати дораховуються: відповіді LiqPay приймаються як завжди.',
 }
 

@@ -3,7 +3,7 @@ import re
 
 from django.http import JsonResponse
 
-from core.c2c import c2c_enabled, c2c_public_posting_enabled
+from core.c2c import c2c_enabled, c2c_in_environment, c2c_public_posting_enabled
 from core.modules import module_enabled
 
 # (regex пути, модуль). Порядок не важен: срабатывает первое совпадение.
@@ -122,13 +122,24 @@ def _direct_dialogs_path(path: str) -> bool:
     )
 
 
+# Own payments: history, status and receipt. The rest of the API has a name of its own under the same prefix.
+_OWN_PAYMENTS = re.compile(r'^/api/v1/payments/(?!liqpay/|config/)[^/]+/(receipt/)?$')
+
+
+def _own_payments_path(path: str) -> bool:
+    """9.36: a pause of the section does not hide from people what they have paid; the environment does."""
+    return bool(_OWN_PAYMENTS.match(path)) and c2c_in_environment()
+
+
 def c2c_closed_reason(path: str):
     """'section' (раздел выключен), 'seeding' (режим «засев») или None, если C2C-флаги путь не закрывают."""
     path = _normalize(path)
-    if path in C2C_OPEN_PATHS or _direct_dialogs_path(path):
+    if not any(_under(path, p) for p in C2C_PREFIXES):  # first: other paths do not look the flags up
+        return None
+    if path in C2C_OPEN_PATHS or _direct_dialogs_path(path) or _own_payments_path(path):
         return None
     if not c2c_enabled():
-        return 'section' if any(_under(path, p) for p in C2C_PREFIXES) else None
+        return 'section'
     if not c2c_public_posting_enabled():
         if any(_under(path, p) for p in C2C_SEEDING_CLOSED_PREFIXES) or any(
             pat.match(path) for pat in C2C_SEEDING_CLOSED_PATTERNS

@@ -5,12 +5,14 @@ from unittest import mock
 
 from asgiref.sync import async_to_sync
 from django.core.cache import cache
+from django.core.exceptions import SynchronousOnlyOperation
 from django.db import OperationalError
 from django.test import SimpleTestCase, override_settings
 from rest_framework.test import APIClient
 
 from core import launch, switches
 from core.c2c import c2c_enabled, c2c_public_posting_enabled, payments_enabled
+from core.middleware import c2c_closed_reason
 from core.modules import module_enabled
 from local_listings.models import PromotionTariff
 from local_listings.tasks import expire_listings
@@ -128,6 +130,24 @@ class OutageTests(SectionPausesTestCase):
         self.assertFalse(module_enabled('lots'))
         self.assertTrue(module_enabled('b2b'))
 
+    def test_failed_cache_is_not_asked_twice(self):
+        self.broken_cache()
+        module_enabled('lots')
+        switches.cache.add.assert_not_called()
+
+    def test_rubbish_in_the_cache_is_not_an_error(self):
+        SectionPause.objects.create(flag='LOTS_ENABLED', reason='test')
+        cache.set(switches.CACHE_KEY, 5)
+        with self.assertLogs('core.switches', level='WARNING'):
+            self.assertFalse(module_enabled('lots'))
+
+    def test_read_from_async_code_is_an_error_not_an_open_section(self):
+        async def read():
+            return module_enabled('lots')
+
+        with self.assertRaises(SynchronousOnlyOperation):
+            async_to_sync(read)()
+
     def test_change_works_without_the_cache(self):
         self.broken_cache()
         with self.captureOnCommitCallbacks(execute=True):
@@ -181,6 +201,12 @@ class PausedSectionTests(_PauseTestCase):
             with self.subTest(flag):
                 self.pause(flag)
                 self.assertIs(APIClient().get(SETTINGS_URL).json()[field], False)
+
+    def test_paths_outside_the_section_do_not_look_the_pauses_up(self):
+        cache.clear()
+        switches.forget()
+        with self.assertNumQueries(0):
+            self.assertIsNone(c2c_closed_reason('/healthz'))
 
     def test_background_task_stops(self):
         self.pause('C2C_ENABLED')
@@ -255,6 +281,21 @@ class PausedPaymentsTests(_PauseTestCase):
         payment.refresh_from_db()
         self.assertEqual((response.status_code, payment.status), (200, Payment.Status.COMPLETED))
         self.assertIsNotNone(payment.applied_at)
+
+    def test_payer_still_sees_own_payments_and_nobody_else_does(self):
+        self.promote()
+        payment = Payment.objects.get()
+        Payment.objects.update(status=Payment.Status.COMPLETED)
+        self.pause('PAYMENTS_ENABLED')
+        self.pause('C2C_ENABLED')
+        own = f'/api/v1/payments/{payment.order_id}/'
+        for url in (own, f'{own}receipt/', '/api/v1/payments/mine/'):
+            with self.subTest(url):
+                self.assertEqual(auth_client(self.owner).get(url).status_code, 200)
+                self.assertEqual(APIClient().get(url).status_code, 401)
+        self.assertEqual(auth_client(make_user()).get(own).status_code, 404)
+        self.assertEqual(APIClient().get('/api/v1/payments/config/').status_code, 404)
+        self.assertEqual(auth_client(self.owner).post('/api/v1/payments/liqpay/checkout/').status_code, 404)
 
     @override_settings(LIQPAY_MODE='real')
     def test_check_of_started_orders_goes_on(self):
