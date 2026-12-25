@@ -8,7 +8,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.db import models, transaction
+from django.db import connection, models, transaction
 from django.db.models import F, Q, Value
 from django.db.models.functions import Coalesce
 from django.utils import timezone
@@ -61,6 +61,8 @@ _DATA_FIELDS = (
     'name', 'email', 'contact_method', 'contact_handle', 'comment', 'landing_slug',
     'budget_usd', 'needed_when', 'city', 'vehicle_label',
 )
+
+_PHONE_LOCK_SPACE = 9102  # advisory locks: 9101 is taken by the VIN in local_listings/services.py
 
 PARTNER_CONSENT_TEMPLATE = 'Погоджуюсь на передачу моїх контактних даних партнеру: {partner}'
 
@@ -193,6 +195,13 @@ def find_replay(key, phone: str) -> Lead | None:
     return lead
 
 
+def _lock_phone(phone: str) -> None:
+    """Two requests of one person sent at once wait for each other, or neither would see the other as its repeat."""
+    if connection.vendor == 'postgresql':
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT pg_advisory_xact_lock(%s, hashtext(%s))', [_PHONE_LOCK_SPACE, phone])
+
+
 def find_phone_duplicate(phone: str, now=None) -> Lead | None:
     """Корневая заявка окна LEAD_DUPLICATE_WINDOW_MINUTES с тем же нормализованным телефоном или None.
     Окно 0 выключает проверку. Граница: заявка ровно N минут назад уже вне окна. Если самая ранняя заявка
@@ -201,7 +210,8 @@ def find_phone_duplicate(phone: str, now=None) -> Lead | None:
     if window <= 0 or not phone:
         return None
     now = now or timezone.now()
-    first = Lead.objects.filter(phone=phone, created_at__gt=now - timedelta(minutes=window))         .select_related('duplicate_of').order_by('created_at', 'pk').first()
+    first = Lead.objects.filter(phone=phone, created_at__gt=now - timedelta(minutes=window)) \
+        .select_related('duplicate_of').order_by('created_at', 'pk').first()
     if first is None:
         return None
     return first.duplicate_of or first
@@ -266,6 +276,7 @@ def create_lead(*, user, data: dict, calculation=None, listing=None, landing=Non
     with transaction.atomic():
         if user is not None:
             _lock_live_account(user.pk)
+        _lock_phone(phone)
         original = find_phone_duplicate(phone, now)
         lead = Lead.objects.create(
             idempotency_key=idempotency_key,
@@ -358,7 +369,7 @@ def change_status(lead: Lead, new_status: str, *, by, note: str = '', force: boo
         LeadStatusChange.objects.create(
             lead=locked, from_status=old, to_status=new_status,
             changed_by=by if getattr(by, 'is_authenticated', False) else None,
-            note=(f'force: {note}' if force else note)[:500],
+            note=(f'Відкрито знову: {note}' if force else note)[:500],
         )
         # A lead marked as spam is never written about; unmarking it to a refusal changes nothing for the client.
         if locked.user_id and new_status != LeadStatus.SPAM and client_status(old) != new_status:

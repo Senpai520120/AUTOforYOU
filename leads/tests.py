@@ -455,7 +455,7 @@ class HardeningTests(TestCase):
         lead = create_lead(user=None, data=data())
         change_status(lead, 'rejected', by=make_staff())
         change_status(lead, 'new', by=make_staff(), force=True, note='клієнт передумав')
-        self.assertEqual(lead.status_changes.last().note, 'force: клієнт передумав')
+        self.assertEqual(lead.status_changes.last().note, 'Відкрито знову: клієнт передумав')
 
 
 class LeadAdminRightsTests(TestCase):
@@ -518,7 +518,7 @@ class LeadAdminRightsTests(TestCase):
         self.assertEqual(resp.status_code, 302)
         lead.refresh_from_db()
         self.assertEqual(lead.status, 'new')
-        self.assertTrue(lead.status_changes.last().note.startswith('force'))
+        self.assertTrue(lead.status_changes.last().note.startswith('Відкрито знову'))
 
     def test_broker_cannot_reopen(self):
         broker = make_broker()

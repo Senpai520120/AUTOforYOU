@@ -11,6 +11,7 @@ from users.models import CustomUser
 
 from .phone_verify import (
     BAD_COUNTRY,
+    BAD_PHONE,
     NOT_LINKED,
     NOT_OWN,
     OK,
@@ -61,6 +62,13 @@ class TestContactVerifier(TestCase):
         self.assertEqual(self.confirm(phone_number='79161234567'), BAD_COUNTRY)
         self.user.refresh_from_db()
         self.assertIsNone(self.user.verified_phone)
+
+    def test_country_the_site_does_not_offer_is_refused(self):
+        self.assertEqual(self.confirm(phone_number='905321234567'), OK)  # Turkey is on the list
+        self.assertEqual(self.confirm(phone_number='8613812345678'), BAD_COUNTRY)
+        self.assertEqual(self.confirm(phone_number='38067123456'), BAD_PHONE)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.verified_phone, '+905321234567')
 
     def test_phone_of_another_country_verifies(self):
         self.assertEqual(self.confirm(phone_number='48512345678'), OK)
