@@ -1,9 +1,8 @@
-import { apiBlob, apiFetch, apiGet, apiPost, apiPatch, apiDelete, apiUpload } from './client';
+import { apiBlob, apiFetch, apiGet, apiPost, apiPatch, apiPut, apiDelete, apiUpload } from './client';
 import {
   ImportEstimateResponse,
   CatalogItem,
   LocalListing,
-  LocalListingFilters,
   LocalListingImage,
   LocalConfig,
   PromotionTariff,
@@ -15,6 +14,18 @@ import {
   CityOption,
   VinPrefillResult,
 } from '@/lib/types';
+
+/** A public reference list that does not change while a tab is open. A failure is not kept. */
+function oncePerTab<T>(load: () => Promise<T>): () => Promise<T> {
+  let kept: Promise<T> | undefined;
+  return () => {
+    kept ??= load().catch((e: unknown) => {
+      kept = undefined;
+      throw e;
+    });
+    return kept;
+  };
+}
 
 /** 9.13: null - nothing was counted on that day (the ad or the counters did not exist yet). */
 export type StatsMetric = 'views' | 'phone_reveals' | 'favorites_added' | 'dialogs';
@@ -49,6 +60,38 @@ export interface ImportResult {
   rows: ImportRow[];
 }
 
+/** 9.22: the dealer's own file at an address and its last updates. `url` may hold a key: show it to the owner only. */
+export interface DealerFeed {
+  url: string;
+  submit_new: boolean;
+  confirmed_at: string;
+  paused: boolean;
+  switched_off: boolean;
+  running: boolean;
+  next_run_at: string;
+}
+export interface FeedRun {
+  id: number;
+  trigger: 'daily' | 'manual';
+  status: 'running' | 'done' | 'unchanged' | 'failed' | 'refused';
+  started_at: string;
+  finished_at: string | null;
+  error: string;
+  total: number;
+  created: number;
+  updated: number;
+  hidden: number;
+  submitted: number;
+  waiting_photos: number;
+  problems: number;
+  /** `row: null` - an ad whose row is gone from the file and which could not be hidden. */
+  row_errors: { row: number | null; title: string; status: 'duplicate' | 'error'; errors: ImportRow['errors'] }[];
+}
+export interface MyFeed {
+  feed: DealerFeed | null;
+  runs: FeedRun[];
+}
+
 /** 9.19: the caller's limit of active ads; `limit: null` - no limit. */
 export interface DealerLimit {
   active: number;
@@ -70,24 +113,12 @@ function importForm(file: File, fields: Record<string, string> = {}): FormData {
   return form;
 }
 
-function buildQuery(filters: LocalListingFilters): string {
-  const p = new URLSearchParams();
-  Object.entries(filters).forEach(([k, v]) => {
-    if (v !== undefined && v !== '' && v !== null) p.set(k, String(v));
-  });
-  const s = p.toString();
-  return s ? `?${s}` : '';
-}
-
 /** 9.14: tabs of «Мої оголошення»; the server filters and counts. */
 export const MY_LISTING_SECTIONS = ['current', 'active', 'pending', 'rejected', 'draft', 'hidden', 'archive'] as const;
 export type MyListingSection = (typeof MY_LISTING_SECTIONS)[number];
 export type MyListingsPage = PaginatedResponse<LocalListing> & { counts?: Record<MyListingSection, number> };
 
 export const localApi = {
-  list: (filters: LocalListingFilters = {}) =>
-    apiGet<PaginatedResponse<LocalListing>>(`/api/v1/local/listings/${buildQuery(filters)}`),
-
   /** 9.10: those of the given ads that are still public, in catalog order. */
   byIds: (ids: number[]) =>
     apiGet<PaginatedResponse<LocalListing>>(`/api/v1/local/listings/?ids=${ids.join(',')}`),
@@ -104,6 +135,14 @@ export const localApi = {
   importCreate: (file: File) => apiUpload<ImportResult>(
     '/api/v1/local/import/', importForm(file, { agreed_to_rules: 'true', legal_confirmed: 'true' })),
   submitDraft: (id: number) => apiPost<LocalListing>(`/api/v1/local/listings/${id}/submit/`),
+
+  myFeed: () => apiGet<MyFeed>('/api/v1/local/my-feed/'),
+  /** The form lets nobody here without all three ticks. */
+  saveFeed: (url: string, submitNew: boolean) => apiPut<MyFeed>('/api/v1/local/my-feed/', {
+    url, submit_new: submitNew, owns_file: true, agreed_to_rules: true, legal_confirmed: true,
+  }),
+  deleteFeed: () => apiDelete('/api/v1/local/my-feed/'),
+  runFeed: () => apiPost<MyFeed>('/api/v1/local/my-feed/run/'),
 
   dealerLimit: () => apiGet<DealerLimit>('/api/v1/local/my-dealer-limit/'),
   submitReady: (after: number) => apiPost<SubmitReadyResult>('/api/v1/local/drafts/submit/', { after }),
@@ -136,14 +175,12 @@ export const localApi = {
   soldWhereOptions: () =>
     apiGet<SoldWhereOption[]>('/api/v1/local/sold-where-options/'),
 
-  makes: () =>
-    apiGet<CatalogItem[]>('/api/v1/local/makes/'),
+  makes: oncePerTab(() => apiGet<CatalogItem[]>('/api/v1/local/makes/')),
 
   models: (makeId: number) =>
     apiGet<CatalogItem[]>(`/api/v1/local/makes/${makeId}/models/`),
 
-  regions: () =>
-    apiGet<Region[]>('/api/v1/local/regions/'),
+  regions: oncePerTab(() => apiGet<Region[]>('/api/v1/local/regions/')),
 
   cities: (regionId: number) =>
     apiGet<City[]>(`/api/v1/local/regions/${regionId}/cities/`),

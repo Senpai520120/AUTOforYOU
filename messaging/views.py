@@ -13,6 +13,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from core.throttles import PageDataMixin
 from core.uploads import ImageUploadError, private_file_response
 from local_listings.submission import prepare_photo
 from users.authentication import CookieJWTAuthentication
@@ -152,7 +153,7 @@ class ConversationListView(APIView):
         return paginator.get_paginated_response(data)
 
 
-class ConversationDetailView(APIView):
+class ConversationDetailView(PageDataMixin, APIView):
     permission_classes = [IsAuthenticated]
     throttle_scope = 'messages_reply'
 
@@ -373,7 +374,7 @@ class MessagingSettingsView(APIView):
         return Response(sr.validated_data)
 
 
-class UnreadCountView(APIView):
+class UnreadCountView(PageDataMixin, APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):

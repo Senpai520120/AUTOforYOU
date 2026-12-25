@@ -16,7 +16,8 @@ import time
 from pathlib import Path
 
 from django.conf import settings
-from rest_framework.throttling import AnonRateThrottle, ScopedRateThrottle, UserRateThrottle
+from rest_framework.permissions import SAFE_METHODS
+from rest_framework.throttling import AnonRateThrottle, ScopedRateThrottle, SimpleRateThrottle, UserRateThrottle
 
 logger = logging.getLogger(__name__)
 
@@ -123,3 +124,30 @@ class InternalSsrUserRateThrottle(UserRateThrottle):
         if not (user and user.is_authenticated) and is_internal_ssr_request(request):
             return True
         return super().allow_request(request, view)
+
+
+class PageDataThrottle(ScopedRateThrottle):
+    """Reference lists and counters that every page asks for by itself.
+
+    Under the default limits they used up the hour of an ordinary visitor: a dozen of catalogue pages for a guest,
+    half an hour with an open dialogue (polled every 15 seconds) for a signed-in person.
+    """
+    scope = 'page_data'
+
+    def __init__(self):
+        self.rate = self.get_rate()
+        self.num_requests, self.duration = self.parse_rate(self.rate)
+
+    def allow_request(self, request, view):
+        if not request.user.is_authenticated and is_internal_ssr_request(request):
+            return True
+        return SimpleRateThrottle.allow_request(self, request, view)
+
+
+class PageDataMixin:
+    """Reading goes under `page_data`, everything else keeps the limits of the view."""
+
+    def get_throttles(self):
+        if self.request.method in SAFE_METHODS:
+            return [PageDataThrottle()]
+        return super().get_throttles()

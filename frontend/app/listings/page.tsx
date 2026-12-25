@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import { Suspense } from 'react';
 import ListingFilters from '@/components/listings/ListingFilters';
 import SaveSearchButton from '@/components/local/SaveSearchButton';
 import ListingsGrid from './ListingsGrid';
@@ -50,12 +49,10 @@ export default async function ListingsPage({
 
       <WholesaleHint />
 
-      <Suspense>
-        <ListingFilters />
-        <div className="mt-3 flex justify-end empty:hidden">
-          <SaveSearchButton kind="lot" />
-        </div>
-      </Suspense>
+      <ListingFilters />
+      <div className="mt-3 flex justify-end empty:hidden">
+        <SaveSearchButton kind="lot" />
+      </div>
 
       <div className="mt-6">
         <ListingsGrid data={data} params={params} page={page} />

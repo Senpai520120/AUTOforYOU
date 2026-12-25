@@ -29,6 +29,7 @@ class AuditAction(models.TextChoices):
     USER_PARTNER_REVOKE = 'user.partner_revoke', 'Позначку партнера знято'
     DEALER_PLAN_GRANT = 'dealer.plan_grant', 'Пакет дилера видано'
     DEALER_PLAN_END = 'dealer.plan_end', 'Пакет дилера завершено'
+    DEALER_FEED_CHANGE = 'dealer.feed_change', 'Файл дилера для оновлення змінено'
     USER_EMAIL_CHANGE = 'user.email_change', 'Email змінено'
     USER_EMAIL_RESTORE = 'user.email_restore', 'Email повернуто'
     USER_IDENTITY_LINK = 'user.identity_link', 'Спосіб входу підключено'

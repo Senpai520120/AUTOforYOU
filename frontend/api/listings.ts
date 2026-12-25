@@ -18,12 +18,6 @@ function buildQuery(filters: ListingFilters): string {
 }
 
 export const listingsApi = {
-  list: (filters: ListingFilters = {}) =>
-    apiGet<PaginatedResponse<Listing>>(`/api/v1/listings/${buildQuery(filters)}`),
-
-  detail: (id: number) =>
-    apiGet<Listing>(`/api/v1/listings/${id}/`),
-
   b2bBoard: (filters: ListingFilters = {}) =>
     apiGet<PaginatedResponse<Listing>>(`/api/v1/b2b/board/${buildQuery(filters)}`),
 };

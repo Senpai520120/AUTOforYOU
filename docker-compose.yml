@@ -76,6 +76,12 @@ services:
       - log_parameter_max_length=0
       - -c
       - log_parameter_max_length_on_error=0
+      # A failed query would otherwise be logged with its inlined values (STATEMENT) and the duplicated
+      # value (DETAIL). The error message itself stays; the traceback is in the backend log and Sentry.
+      - -c
+      - log_min_error_statement=panic
+      - -c
+      - log_error_verbosity=terse
     mem_limit: ${MEM_LIMIT_DB:-768m}
     memswap_limit: ${MEM_LIMIT_DB:-768m}
     healthcheck:

@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import { meApi } from '@/api/me';
 import { TrustedShop } from '@/lib/types';
@@ -7,6 +7,8 @@ import LoadingState from '@/components/ui/LoadingState';
 import ErrorState from '@/components/ui/ErrorState';
 import EmptyState from '@/components/ui/EmptyState';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import LoadMore from '@/components/ui/LoadMore';
+import { usePaginatedList } from '@/lib/usePaginatedList';
 import { getErrorMessage } from '@/lib/errors';
 import Link from 'next/link';
 import { TRUSTED_SHOPS_LABEL } from '@/lib/labels';
@@ -15,21 +17,14 @@ const TYPE_LABELS: Record<string, string> = { service: 'СТО', painter: 'Ма�
 
 export default function TrustedShopsPage() {
   const { user, loading } = useRequireAuth();
-  const [shops, setShops] = useState<TrustedShop[]>([]);
-  const [fetching, setFetching] = useState(true);
+  const list = usePaginatedList<TrustedShop>(meApi.trustedShops.list);
+  const { items: shops, setItems: setShops, busy, error, load } = list;
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ name: '', type: 'service', contacts: '', rating: 5, notes: '' });
 
-  const [error, setError] = useState<unknown>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [toDelete, setToDelete] = useState<TrustedShop | null>(null);
-
-  const load = useCallback(() => {
-    setFetching(true);
-    setError(null);
-    void meApi.trustedShops.list().then(d => setShops(d.results)).catch(setError).finally(() => setFetching(false));
-  }, []);
 
   useEffect(() => {
     if (user) load();
@@ -65,7 +60,7 @@ export default function TrustedShopsPage() {
     }
   };
 
-  if (loading || !user || fetching) return <LoadingState />;
+  if (loading || !user || busy) return <LoadingState />;
 
   return (
     <div className="max-w-2xl mx-auto">
@@ -113,7 +108,7 @@ export default function TrustedShopsPage() {
 
       {error ? (
         <ErrorState error={error} onRetry={load} />
-      ) : shops.length === 0 ? (
+      ) : shops.length === 0 && !list.hasNext ? (
         <EmptyState title="Партнерів поки немає" hint="Додайте СТО, маляра чи магазин запчастин, яким ви довіряєте." />
       ) : (
         <div className="space-y-3">
@@ -132,6 +127,7 @@ export default function TrustedShopsPage() {
           ))}
         </div>
       )}
+      {!error && <LoadMore list={list} />}
       <ConfirmDialog
         open={toDelete !== null}
         title="Видалити партнера?"

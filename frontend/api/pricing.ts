@@ -48,6 +48,6 @@ export const pricingApi = {
   shared: (shareToken: string) =>
     apiPost<SharedCalculation>('/api/v1/pricing/shared/', { share_token: shareToken }),
 
-  myCalculations: () =>
-    apiGet<PaginatedResponse<Calculation>>('/api/v1/auth/me/calculations/'),
+  myCalculations: (page = 1) =>
+    apiGet<PaginatedResponse<Calculation>>(`/api/v1/auth/me/calculations/${page > 1 ? `?page=${page}` : ''}`),
 };

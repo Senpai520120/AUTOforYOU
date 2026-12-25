@@ -64,6 +64,7 @@ interface FieldProps {
   required?: boolean;
   disabled?: boolean;
   error?: string;
+  name?: string;
 }
 
 /** Text input with a native suggestion list: searchable by the name and by other spellings. */
@@ -99,12 +100,14 @@ interface Props {
   inputClassName?: string;
   required?: boolean;
   errors?: { make?: string; model?: string };
+  /** Field names, for a form that is sent by the browser itself. */
+  names?: { make: string; model: string };
   /** Several makes are picked, so there is no single list of models to offer. */
   modelDisabled?: boolean;
 }
 
 /** Two fields that share one grid with their neighbours, hence the fragment. */
-export default function MakeModelSelect({ value, onChange, makes, required, errors, modelDisabled, ...classes }: Props) {
+export default function MakeModelSelect({ value, onChange, makes, required, errors, modelDisabled, names, ...classes }: Props) {
   const models = useModels(value.makeId);
 
   useEffect(() => {
@@ -119,6 +122,7 @@ export default function MakeModelSelect({ value, onChange, makes, required, erro
     <>
       <CatalogField
         {...classes}
+        name={names?.make}
         label={required ? 'Марка *' : 'Марка'}
         placeholder="Toyota"
         required={required}
@@ -133,6 +137,7 @@ export default function MakeModelSelect({ value, onChange, makes, required, erro
       />
       <CatalogField
         {...classes}
+        name={names?.model}
         label={required ? 'Модель *' : 'Модель'}
         placeholder={modelDisabled ? 'Лише для однієї марки' : 'Camry'}
         disabled={modelDisabled}

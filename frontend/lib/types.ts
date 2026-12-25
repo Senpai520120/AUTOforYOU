@@ -884,6 +884,9 @@ export interface SiteSettings {
   service_booking_enabled: boolean;
   direct_messages_enabled: boolean;
   buy_vs_import_enabled: boolean;
+  mvs_registry_enabled: boolean;
+  /** 9.22: оголошення дилера оновлюються з CSV-файлу за його адресою. */
+  dealer_feed_enabled: boolean;
   /** Розділ «Оголошення по Україні» і платежі (задача 6.7): джерело правди — .env бекенда. */
   c2c_enabled: boolean;
   /** false = «засів»: оголошення вносить staff, підача/переписка/угоди закриті. */

@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import { dealsApi } from '@/api/deals';
@@ -7,6 +7,8 @@ import { Deal } from '@/lib/types';
 import LoadingState from '@/components/ui/LoadingState';
 import ErrorState from '@/components/ui/ErrorState';
 import EmptyState from '@/components/ui/EmptyState';
+import LoadMore from '@/components/ui/LoadMore';
+import { usePaginatedList } from '@/lib/usePaginatedList';
 import { getErrorMessage } from '@/lib/errors';
 
 
@@ -130,21 +132,11 @@ function DealCard({ deal, role, review, submitting, onConfirm, onCancel, onRatin
 
 export default function MyDealsPage() {
   const { user, loading } = useRequireAuth();
-  const [deals, setDeals] = useState<Deal[]>([]);
-  const [fetching, setFetching] = useState(true);
+  const list = usePaginatedList<Deal>(dealsApi.list);
+  const { items: deals, busy, error: loadError, load } = list;
   const [reviewState, setReviewState] = useState<Record<number, { rating: number; text: string }>>({});
   const [submitting, setSubmitting] = useState<number | null>(null);
   const [error, setError] = useState('');
-  const [loadError, setLoadError] = useState<unknown>(null);
-
-  const load = useCallback(() => {
-    setFetching(true);
-    setLoadError(null);
-    void dealsApi.list()
-      .then(setDeals)
-      .catch(setLoadError)
-      .finally(() => setFetching(false));
-  }, []);
 
   useEffect(() => {
     if (user) load();
@@ -152,7 +144,7 @@ export default function MyDealsPage() {
 
   // Тихе оновлення після дії: збій тут не підміняє список порожнім станом.
   const refresh = () => {
-    dealsApi.list().then(setDeals).catch(e => setError(getErrorMessage(e)));
+    list.refresh().catch(e => setError(getErrorMessage(e)));
   };
 
   const handleConfirm = async (dealId: number) => {
@@ -197,7 +189,7 @@ export default function MyDealsPage() {
   const handleText = (id: number, text: string) =>
     setReviewState(s => ({ ...s, [id]: { rating: s[id]?.rating ?? 0, text } }));
 
-  if (loading || !user || fetching) return <LoadingState />;
+  if (loading || !user || busy) return <LoadingState />;
 
   const asBuyer = deals.filter(d => d.buyer.id === user?.id);
   const asSeller = deals.filter(d => d.seller.id === user?.id);
@@ -212,7 +204,7 @@ export default function MyDealsPage() {
 
       {loadError ? (
         <ErrorState error={loadError} onRetry={load} />
-      ) : deals.length === 0 && (
+      ) : deals.length === 0 && !list.hasNext && (
         <EmptyState title="Угод поки немає." hint="Угоди з'являться, коли продавець запропонує вам угоду за оголошенням."
           action={{ label: 'Відкрити оголошення', href: '/ua' }} />
       )}
@@ -252,6 +244,8 @@ export default function MyDealsPage() {
           </div>
         </section>
       )}
+
+      {!loadError && <LoadMore list={list} />}
     </div>
   );
 }

@@ -21,7 +21,7 @@ from .base import MODE_DEMO, MODE_OFF, mask_secrets, record_success, resolve_mod
 from .importer import import_lot
 from .lot_cleanup import delete_source_lots, delete_source_photos
 from .lot_sources import CSV_FIELDS, CsvLotAdapter, SourceUnavailable
-from .models import IntegrationHealth, LotSource, LotSyncRun, OutboxMessage, RegistryReport, VinReport
+from .models import IntegrationHealth, LotSource, LotSyncRun, MvsImport, OutboxMessage, RegistryReport, VinReport
 from .providers import LOT_URL_IMPORT_UNAVAILABLE, ManualLotProvider
 
 logger = logging.getLogger(__name__)
@@ -375,3 +375,21 @@ def _index(request, extra_context=None):
 admin.site.get_urls = _get_urls
 admin.site.index = _index
 admin.site.index_template = 'admin/integrations/index.html'
+
+
+@admin.register(MvsImport)
+class MvsImportAdmin(admin.ModelAdmin):
+    """Journal of loads of the open MVS register (9.62): read only."""
+
+    list_display = ('source_year', 'status', 'slice_date', 'rows_stored', 'rows_read', 'rows_skipped', 'rows_bad',
+                    'started_at', 'finished_at')
+    list_filter = ('status', 'source_year')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

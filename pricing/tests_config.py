@@ -133,6 +133,7 @@ class RatesAccessTests(SeededCase):
         opts = client_for().get(RATES_URL).json()['options']
         self.assertTrue(opts['is_configured'])
         self.assertEqual({o['value'] for o in opts['eu_ports']}, {'klaipeda', 'gdansk'})
+        self.assertEqual(opts['fuel_types'][0]['value'], 'petrol')  # the default of both forms
         fuels = {o['value']: o['requires_battery'] for o in opts['fuel_types']}
         self.assertTrue(fuels['electric'])
         self.assertFalse(fuels['petrol'])

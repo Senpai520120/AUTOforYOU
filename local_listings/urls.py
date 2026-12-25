@@ -10,6 +10,7 @@ from .dealer_views import (
     MyDealerSubmitView,
     MyDealerWithdrawView,
 )
+from .feed_views import MyFeedRunView, MyFeedView
 from .import_views import (
     ImportCheckView,
     ImportCreateView,
@@ -17,6 +18,7 @@ from .import_views import (
     SubmitDraftView,
     SubmitReadyDraftsView,
 )
+from .registry_views import ListingRegistryOperationsView, ListingRegistryView
 from .views import (
     CityListView,
     CitySearchView,
@@ -51,6 +53,9 @@ urlpatterns = [
     path('listings/<int:pk>/', LocalListingDetailView.as_view(), name='local-listing-detail'),
     path('listings/<int:pk>/view/', ListingViewEvent.as_view(), name='local-listing-view'),
     path('listings/<int:pk>/import-estimate/', ListingImportEstimateView.as_view(), name='local-listing-import-estimate'),
+    path('listings/<int:pk>/registry/', ListingRegistryView.as_view(), name='local-listing-registry'),
+    path('listings/<int:pk>/registry/operations/', ListingRegistryOperationsView.as_view(),
+         name='local-listing-registry-operations'),
     path('listings/<int:pk>/contact/', LocalListingContactView.as_view(), name='local-listing-contact'),
     path('listings/<int:pk>/images/', LocalListingImageUploadView.as_view(), name='local-listing-images'),
     path('listings/<int:pk>/images/<int:img_id>/', LocalListingImageDetailView.as_view(), name='local-listing-image-detail'),
@@ -65,6 +70,8 @@ urlpatterns = [
     path('import/', ImportCreateView.as_view(), name='local-import'),
     path('import/check/', ImportCheckView.as_view(), name='local-import-check'),
     path('import/template/', ImportTemplateView.as_view(), name='local-import-template'),
+    path('my-feed/', MyFeedView.as_view(), name='local-my-feed'),
+    path('my-feed/run/', MyFeedRunView.as_view(), name='local-my-feed-run'),
     path('my-listings/', MyListingsView.as_view(), name='local-my-listings'),
     path('my-listings/<int:pk>/', MyListingDetailView.as_view(), name='local-my-listing-detail'),
     path('my-listings/<int:pk>/stats/', MyListingStatsView.as_view(), name='local-my-listing-stats'),

@@ -734,6 +734,8 @@ paths:
   /api/v1/auth/profile/:
     get:
       operationId: v1_auth_profile_retrieve
+      description: Reading goes under `page_data`, everything else keeps the limits
+        of the view.
       summary: Получить профиль текущего пользователя
       tags:
       - auth
@@ -749,6 +751,8 @@ paths:
           description: ''
     put:
       operationId: v1_auth_profile_update
+      description: Reading goes under `page_data`, everything else keeps the limits
+        of the view.
       summary: Обновить профиль
       tags:
       - auth
@@ -775,6 +779,8 @@ paths:
           description: ''
     patch:
       operationId: v1_auth_profile_partial_update
+      description: Reading goes under `page_data`, everything else keeps the limits
+        of the view.
       summary: Частично обновить профиль
       tags:
       - auth
@@ -3071,6 +3077,49 @@ paths:
       responses:
         '200':
           description: No response body
+  /api/v1/local/listings/{id}/registry/:
+    get:
+      operationId: v1_local_listings_registry_retrieve
+      description: 'Без VIN і без дат операцій; якщо продавець приховав VIN - лише
+        `verdict` (matches, differs, not_found). `available: false` - в оголошенні
+        немає VIN або реєстр ще не завантажено. 404 - модуль вимкнено чи оголошення
+        недоступне.'
+      summary: Чи є авто оголошення у відкритому реєстрі МВС
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - local
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          description: Зведення по реєстру
+  /api/v1/local/listings/{id}/registry/operations/:
+    get:
+      operationId: v1_local_listings_registry_operations_retrieve
+      description: 'Власнику й модератору: VIN і дати операцій. Чужим - 404, анониму
+        - 401.'
+      summary: Усі операції реєстру по авто мого оголошення
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - local
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          description: VIN і список операцій
   /api/v1/local/listings/{id}/renew/:
     post:
       operationId: v1_local_listings_renew_create
@@ -3311,6 +3360,78 @@ paths:
               schema:
                 $ref: '#/components/schemas/MyDealerPage'
           description: ''
+  /api/v1/local/my-feed/:
+    get:
+      operationId: v1_local_my_feed_retrieve
+      summary: Мій файл для оновлення оголошень і останні оновлення
+      tags:
+      - local
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyFeed'
+          description: ''
+    put:
+      operationId: v1_local_my_feed_update
+      summary: Додати або змінити адресу файлу
+      tags:
+      - local
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeedInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FeedInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FeedInputRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyFeed'
+          description: ''
+    delete:
+      operationId: v1_local_my_feed_destroy
+      summary: Прибрати файл (оголошення залишаються)
+      tags:
+      - local
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+        '409':
+          description: Оновлення з файлу вимкнув адміністратор. Напишіть у підтримку.
+  /api/v1/local/my-feed/run/:
+    post:
+      operationId: v1_local_my_feed_run_create
+      summary: Оновити оголошення з файлу зараз
+      tags:
+      - local
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyFeed'
+          description: ''
   /api/v1/local/my-listings/:
     get:
       operationId: v1_local_my_listings_list
@@ -3403,6 +3524,8 @@ paths:
   /api/v1/local/regions/:
     get:
       operationId: v1_local_regions_list
+      description: Reading goes under `page_data`, everything else keeps the limits
+        of the view.
       summary: Список областей України
       tags:
       - local
@@ -3594,6 +3717,8 @@ paths:
   /api/v1/messages/conversations/{id}/:
     get:
       operationId: v1_messages_conversations_retrieve
+      description: Reading goes under `page_data`, everything else keeps the limits
+        of the view.
       parameters:
       - in: query
         name: before
@@ -3619,6 +3744,8 @@ paths:
           description: ''
     post:
       operationId: v1_messages_conversations_create
+      description: Reading goes under `page_data`, everything else keeps the limits
+        of the view.
       parameters:
       - in: path
         name: id
@@ -3820,6 +3947,8 @@ paths:
   /api/v1/messages/unread-count/:
     get:
       operationId: v1_messages_unread_count_retrieve
+      description: Reading goes under `page_data`, everything else keeps the limits
+        of the view.
       tags:
       - v1
       security:
@@ -3968,6 +4097,8 @@ paths:
   /api/v1/notifications/unread-count/:
     get:
       operationId: v1_notifications_unread_count_retrieve
+      description: Reading goes under `page_data`, everything else keeps the limits
+        of the view.
       tags:
       - v1
       security:
@@ -5851,6 +5982,8 @@ paths:
   /api/v1/services/regions/:
     get:
       operationId: v1_services_regions_list
+      description: Reading goes under `page_data`, everything else keeps the limits
+        of the view.
       summary: Список областей України
       tags:
       - local
@@ -8065,6 +8198,62 @@ components:
           $ref: '#/components/schemas/DaysEnum'
       required:
       - days
+    Feed:
+      type: object
+      properties:
+        url:
+          type: string
+          title: Адреса файлу
+          maxLength: 1000
+        submit_new:
+          type: boolean
+          title: Надсилати нові на модерацію
+          description: Інакше нові авто лишаються чернетками.
+        confirmed_at:
+          type: string
+          format: date-time
+          title: Право на публікацію підтверджено
+        paused:
+          type: boolean
+          title: Призупинено після помилок
+        switched_off:
+          type: boolean
+          title: Вимкнено адміністратором
+        running:
+          type: boolean
+          readOnly: true
+        next_run_at:
+          type: string
+          format: date-time
+          title: Наступне оновлення
+      required:
+      - confirmed_at
+      - next_run_at
+      - running
+      - url
+    FeedInputRequest:
+      type: object
+      description: The declarations of the ordinary form are given for every car the
+        file will ever bring.
+      properties:
+        url:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        submit_new:
+          type: boolean
+          default: false
+        owns_file:
+          type: boolean
+          default: false
+        agreed_to_rules:
+          type: boolean
+          default: false
+        legal_confirmed:
+          type: boolean
+          default: false
+      required:
+      - url
     FeedItem:
       type: object
       properties:
@@ -8152,6 +8341,111 @@ components:
       - offers_count
       - photos
       - reported
+    FeedProblem:
+      type: object
+      properties:
+        row:
+          type: integer
+          nullable: true
+        title:
+          type: string
+        status:
+          $ref: '#/components/schemas/FeedProblemStatusEnum'
+        errors:
+          type: array
+          items:
+            type: object
+            additionalProperties:
+              type: string
+      required:
+      - errors
+      - row
+      - status
+      - title
+    FeedProblemStatusEnum:
+      enum:
+      - duplicate
+      - error
+      type: string
+    FeedRun:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        trigger:
+          allOf:
+          - $ref: '#/components/schemas/TriggerEnum'
+          title: Запуск
+        status:
+          allOf:
+          - $ref: '#/components/schemas/FeedRunStatusEnum'
+          title: Результат
+        started_at:
+          type: string
+          format: date-time
+          title: Початок
+        finished_at:
+          type: string
+          format: date-time
+          nullable: true
+          title: Кінець
+        error:
+          type: string
+          title: Причина
+          maxLength: 500
+        total:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          title: Рядків
+        created:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          title: Створено
+        updated:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          title: Змінено
+        hidden:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          title: Приховано
+        submitted:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          title: Надіслано на модерацію
+        waiting_photos:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          title: Чекають на фото
+        problems:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          title: Рядків із зауваженнями
+        row_errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeedProblem'
+      required:
+      - id
+      - row_errors
+      - started_at
+      - trigger
+    FeedRunStatusEnum:
+      enum:
+      - running
+      - done
+      - unchanged
+      - failed
+      - refused
+      type: string
     FeedSettings:
       type: object
       properties:
@@ -10928,6 +11222,20 @@ components:
       - moderation_comment
       - public_slug
       - status
+    MyFeed:
+      type: object
+      properties:
+        feed:
+          allOf:
+          - $ref: '#/components/schemas/Feed'
+          nullable: true
+        runs:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeedRun'
+      required:
+      - feed
+      - runs
     MyOffer:
       type: object
       properties:
@@ -11262,6 +11570,8 @@ components:
       - listing_expiring
       - dealer_plan_ending
       - dealer_plan_ended
+      - dealer_decision
+      - dealer_feed
       - saved_search_match
       - deal_proposed
       - deal_confirmed
@@ -13887,6 +14197,11 @@ components:
       - manual
       - cvt
       - robot
+      type: string
+    TriggerEnum:
+      enum:
+      - daily
+      - manual
       type: string
     TrustedShop:
       type: object

@@ -13,7 +13,7 @@ export const leadsApi = {
   sendCalculation: (payload: {
     email: string; calculation_id: number; calculation_token?: string; captcha_token?: string; website?: string;
   }) => apiPost<void>('/api/v1/leads/send-calculation/', payload),
-  mine: () => apiGet<PaginatedResponse<Lead>>('/api/v1/leads/mine/'),
+  mine: (page = 1) => apiGet<PaginatedResponse<Lead>>(`/api/v1/leads/mine/${page > 1 ? `?page=${page}` : ''}`),
 };
 
 export const brokerLeadsApi = {

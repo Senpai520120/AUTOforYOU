@@ -18,9 +18,6 @@ export interface ApplyPayload {
 export const dealersApi = {
   apply: (data: ApplyPayload) =>
     apiPost<DealerApplication>('/api/v1/dealers/apply/', data),
-
-  getApplication: () =>
-    apiGet<DealerApplication>('/api/v1/dealers/application/'),
 };
 
 /** Path of the public dealer page (9.21). */

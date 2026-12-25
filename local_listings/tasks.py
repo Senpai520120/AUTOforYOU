@@ -25,6 +25,28 @@ def notify_dealer_plan_ends():
     return send_plan_notices()
 
 
+@shared_task(base=ResilientTask)
+def start_due_dealer_feeds():
+    """9.22: queues the feeds whose daily time has come, a few per tick."""
+    from .dealer_feed import due_feeds, feeds_work
+
+    if not feeds_work():
+        return {'skipped': 'disabled'}
+    started = due_feeds()
+    for feed_id in started:
+        run_dealer_feed.delay(feed_id)
+    return {'started': len(started)}
+
+
+@shared_task(base=ResilientTask, soft_time_limit=600, time_limit=660)
+def run_dealer_feed(feed_id, trigger='daily'):
+    """One update of one dealer. A second one at the same time finds the feed taken and does nothing."""
+    from .dealer_feed import run_feed
+
+    run = run_feed(feed_id, trigger)
+    return {'status': run.status if run else 'skipped'}
+
+
 @shared_task(soft_time_limit=900, time_limit=960)
 def warn_expiring_listings():
     """Напоминания о сроке (Q9, G2.4): за N дней и в день окончания, по одному разу (idempotent).

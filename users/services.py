@@ -4,8 +4,7 @@
 Бизнес-правила:
 - Нельзя подать новую заявку при наличии pending.
 - Одобрение: user.is_verified_dealer=True, role='dealer'.
-- Email-уведомление при смене статуса (dev: console backend).
-  # позже заменить на Telegram-уведомление (промт 11)
+- Решение по заявке: письмо (dev: console backend), уведомление на сайте и в Telegram.
 """
 import logging
 import re
@@ -17,6 +16,8 @@ from django.db import IntegrityError, models, transaction
 from django.utils import timezone
 
 from integrations.email import send_email
+from notifications.models import Notification
+from notifications.services import notify
 
 from .consents import record_consents
 from .models import (
@@ -106,7 +107,11 @@ def _notify(user, *, approved):
         if approved else
         'Ваша заявка на статус дилера отклонена. Свяжитесь с поддержкой для уточнения.'
     )
-    # позже заменить на Telegram-уведомление (промт 11)
+    # A decision has no notification group: like other moderation decisions it cannot be switched off.
+    notify(user.pk, Notification.Type.DEALER_DECISION, {},
+           '/me/dealer-page' if approved else '/dealers/apply', override=(
+               ('Заявку дилера схвалено', 'Тепер ви перевірений дилер.') if approved else
+               ('Заявку дилера відхилено', 'Щоб уточнити причину, зверніться до підтримки.')))
     to = user.email
     # После фиксации транзакции: откат одобрения не должен оставлять отправленное письмо.
     transaction.on_commit(lambda: send_email(to, subject, body))  # не бросает
@@ -515,7 +520,7 @@ def anonymize_user(user, *, due_before=None) -> bool:
     from integrations.models import OutboxMessage
     from leads.services import anonymize_user_leads
     from local_listings.dealer_limits import close_periods
-    from local_listings.models import DealerPage, ListingStatusChange, LocalListing, LocalListingImage
+    from local_listings.models import DealerFeed, DealerPage, ListingStatusChange, LocalListing, LocalListingImage
     from local_listings.status import Trigger, change_status_bulk
     from messaging.models import ContactBlock, MessageImage, MessagingPreference
     from notifications.models import (
@@ -556,6 +561,7 @@ def anonymize_user(user, *, due_before=None) -> bool:
 
         anonymize_user_leads(locked)
         anonymize_services_data(locked)
+        DealerFeed.objects.filter(user=locked).delete()  # the address of the file may hold a key; its rows go with it
         DealerPage.objects.filter(user=locked).delete()  # name, texts and logo are the dealer's own
         ContactMessage.objects.filter(user=locked).delete()  # nobody else needs them, the text is personal
         TrustedShop.objects.filter(owner=locked).delete()

@@ -67,38 +67,48 @@ def _decode(data: bytes) -> str:
 
 
 def read_file(upload) -> tuple[list[tuple[int, dict, bool]], list[str]]:
-    """([(row number as in a spreadsheet, {column: cell}, has extra cells)], unknown columns)."""
     size_limit = settings.LOCAL_LISTING_CSV_MAX_SIZE_MB
     if upload.size > size_limit * 1024 * 1024:
         raise _file_error(f'Файл завеликий: не більше {size_limit} МБ.')
-    text = _decode(upload.read())
+    return read_table(upload.read(), settings.LOCAL_LISTING_CSV_MAX_ROWS)
+
+
+def read_table(data: bytes, row_limit: int) -> tuple[list[tuple[int, dict, bool]], list[str]]:
+    """([(row number as in a spreadsheet, {column: cell}, has extra cells)], unknown columns).
+
+    Nothing of ``data`` is repeated in an error before its header proves to be a table of cars.
+    """
+    text = _decode(data)
     header_line = text.split('\n', 1)[0]
     delimiter = ';' if header_line.count(';') > header_line.count(',') else ','
+    # one record at a time: a small file of blank lines or of too many rows must not take much memory
+    records = csv.reader(io.StringIO(text, newline=''), delimiter=delimiter)
     try:
-        records = list(csv.reader(io.StringIO(text, newline=''), delimiter=delimiter))
+        header = _header(next(records, []))
+        rows = []
+        for number, cells in enumerate(records, start=2):
+            if not any(cell.strip() for cell in cells):
+                continue
+            if len(rows) == row_limit:
+                raise _file_error(f'Забагато рядків: не більше {row_limit} за один раз.')
+            values = {name: cell.strip() for name, cell in zip(header, cells) if name in COLUMNS}
+            rows.append((number, values, any(cell.strip() for cell in cells[len(header):])))
     except csv.Error:
         raise _file_error('Файл пошкоджений: перевірте лапки в комірках.') from None
-    header = [name.strip().lower() for name in records[0]] if records else []
-    if len(header) > _MAX_COLUMNS:
+    if not rows:
+        raise _file_error('У файлі немає жодного рядка з авто.')
+    return rows, [name for name in header if name and name not in COLUMNS]
+
+
+def _header(cells: list[str]) -> list[str]:
+    if len(cells) > _MAX_COLUMNS:
         raise _file_error(f'Забагато колонок: не більше {_MAX_COLUMNS}. Візьміть за основу шаблон.')
+    header = [name.strip().lower() for name in cells]
     if missing := [name for name in REQUIRED_COLUMNS if name not in header]:
         raise _file_error(f'У першому рядку немає колонок: {", ".join(missing)}. Візьміть за основу шаблон.')
     if repeated := sorted(name for name, times in Counter(header).items() if name and times > 1):
         raise _file_error(f'Колонки повторюються: {", ".join(repeated)}.')
-
-    rows = []
-    for number, cells in enumerate(records[1:], start=2):
-        if not any(cell.strip() for cell in cells):
-            continue
-        values = {name: cell.strip() for name, cell in zip(header, cells) if name in COLUMNS}
-        rows.append((number, values, any(cell.strip() for cell in cells[len(header):])))
-    if not rows:
-        raise _file_error('У файлі немає жодного рядка з авто.')
-    limit = settings.LOCAL_LISTING_CSV_MAX_ROWS
-    if len(rows) > limit:
-        raise _file_error(f'Забагато рядків: не більше {limit} за один раз.')
-    unknown = [name for name in header if name and name not in COLUMNS]
-    return rows, unknown
+    return header
 
 
 def _choice(column: str, cell: str) -> str:
@@ -125,7 +135,7 @@ def _city(region, text: str):
     return found[0] if len(found) == 1 else None
 
 
-def _row_data(values: dict) -> tuple[dict, dict]:
+def row_data(values: dict) -> tuple[dict, dict]:
     """(data for the serializer, {column: error} of what could not be looked up). Empty cells are left out."""
     data, errors = {}, {}
     for column, cell in values.items():
@@ -174,7 +184,7 @@ def _messages(detail) -> list[str]:
     return [str(detail)]
 
 
-def _column_errors(detail) -> list[dict]:
+def column_errors(detail) -> list[dict]:
     if not isinstance(detail, dict):
         detail = {'detail': detail}
     return [
@@ -218,9 +228,9 @@ def _draft_limit_error(user) -> str:
     return f'Досягнуто ліміт чернеток ({limit}). Надішліть їх на перевірку або видаліть зайві.'
 
 
-def _import_row(user, values: dict, extra_cells: bool, confirmations: dict, created: dict) -> tuple:
+def import_row(user, values: dict, extra_cells: bool, confirmations: dict, created: dict) -> tuple:
     """(status, errors, id of the new draft). Call inside a transaction."""
-    data, errors = _row_data(values)
+    data, errors = row_data(values)
     external_id = values.get('external_id', '')
     if len(external_id) > _EXTERNAL_ID_MAX:
         errors['external_id'] = f'Не довше {_EXTERNAL_ID_MAX} символів.'
@@ -231,7 +241,7 @@ def _import_row(user, values: dict, extra_cells: bool, confirmations: dict, crea
     serializer = LocalListingCreateSerializer(
         data={**data, **confirmations}, context={'request': OwnerRequest(user), 'as_draft': True})
     if not serializer.is_valid() or errors:
-        found = {item['column']: item['message'] for item in _column_errors(serializer.errors)}
+        found = {item['column']: item['message'] for item in column_errors(serializer.errors)}
         for column, parent in (('model', 'make'), ('city', 'region')):
             if parent in errors and values.get(column):
                 found.pop(column, None)  # it cannot be looked up without its parent: not a mistake of its own
@@ -247,7 +257,7 @@ def _import_row(user, values: dict, extra_cells: bool, confirmations: dict, crea
             check_new_ad(user)
             listing = serializer.save(external_id=external_id)
     except APIException as error:  # contacts in the text, a new-account limit
-        return ERROR, _column_errors(error.detail), None
+        return ERROR, column_errors(error.detail), None
     return OK, [], listing.pk
 
 
@@ -257,7 +267,7 @@ def run_import(user, rows, *, confirmations: dict, dry_run: bool) -> list[dict]:
         results, created = [], {}
         for number, values, extra_cells in rows:
             with transaction.atomic():
-                status, errors, pk = _import_row(user, values, extra_cells, confirmations, created)
+                status, errors, pk = import_row(user, values, extra_cells, confirmations, created)
             if pk:
                 created[pk] = number
             title = ' '.join(filter(None, (values.get(name) for name in ('make', 'model', 'year'))))

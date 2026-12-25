@@ -236,7 +236,8 @@ class ProjectMailsThroughServiceTests(CleanCacheTestCase):
         with self.captureOnCommitCallbacks(execute=False) as callbacks:
             approve_application(self._application(), make_staff())
         self.assertEqual(len(mail.outbox), 0)
-        self.assertEqual(len(callbacks), 1)
+        # the letter and the Telegram notice
+        self.assertEqual(len(callbacks), 2)
 
     def test_no_hardcoded_sender_left(self):
         import pathlib

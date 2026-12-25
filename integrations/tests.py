@@ -671,7 +671,7 @@ class TestPurgeRegistryErrorsCommand(TestCase):
 # ── upload_lot_photos: allowlist хостов, лимит, тип по содержимому (1.10, 03-S5, 23-D63) ──
 
 LOT_MODULE = 'integrations.management.commands.upload_lot_photos'
-LOT_CMD = f'{LOT_MODULE}._make_client'
+LOT_CMD = f'{LOT_MODULE}.make_client'
 PUBLIC_IP = '93.184.216.34'
 
 
@@ -686,7 +686,7 @@ class TestUploadLotPhotos(TestCase):
         self.calls = []
         # DNS в тестах не ходит: по умолчанию хосты резолвятся в публичный адрес.
         self.resolved = [PUBLIC_IP]
-        resolver = patch(f'{LOT_MODULE}._resolve', side_effect=lambda host, port: list(self.resolved))
+        resolver = patch('core.safe_download._resolve', side_effect=lambda host, port: list(self.resolved))
         self.resolve_mock = resolver.start()
         self.addCleanup(resolver.stop)
 
@@ -836,7 +836,7 @@ class TestUploadLotPhotos(TestCase):
         body = image_bytes()
         chunks = [body[i:i + 64] for i in range(0, len(body), 64)]
         clock = iter(range(0, 10_000, 10))  # каждый вызов monotonic() — +10 с
-        with patch(f'{LOT_MODULE}.time.monotonic', side_effect=lambda: next(clock)):
+        with patch('core.safe_download.time.monotonic', side_effect=lambda: next(clock)):
             out = self._run(lambda r: httpx.Response(200, stream=_SlowStream(chunks)))
         img.refresh_from_db()
         self.assertFalse(img.image)

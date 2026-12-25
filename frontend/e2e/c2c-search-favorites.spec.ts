@@ -49,7 +49,6 @@ test.describe('Фільтри каталогу /ua (P33)', () => {
     await page.getByLabel('Марка', { exact: true }).fill('Renault');
     await page.getByLabel('Ціна від', { exact: true }).fill('300000');
     await page.getByLabel('Ціна до', { exact: true }).fill('500000');
-    await page.getByRole('button', { name: 'Застосувати' }).click();
 
     await expect(page).toHaveURL(/[?&](make=Renault|make_id=\d+)(&|$)/);
     await expect(page).toHaveURL(/price_min=300000/);
@@ -66,15 +65,16 @@ test.describe('Фільтри каталогу /ua (P33)', () => {
 
   test('обхід: другий фільтр → «Назад» → поля і видача відповідають першому', async ({ page }) => {
     await page.goto('/ua');
+    // Enter finishes the field: a history entry of its own, unlike the pause of typing
     await page.getByLabel('Марка', { exact: true }).fill('Renault');
-    await page.getByRole('button', { name: 'Застосувати' }).click();
+    await page.getByLabel('Марка', { exact: true }).press('Enter');
     // make_id when the make list has loaded by then, make otherwise.
     await expect(page).toHaveURL(/[?&](make=Renault|make_id=\d+)(&|$)/);
     const first = page.url();
     await expect(catalogCard(page, 'Renault').first()).toBeVisible();
 
     await page.getByLabel('Марка', { exact: true }).fill('Skoda');
-    await page.getByRole('button', { name: 'Застосувати' }).click();
+    await page.getByLabel('Марка', { exact: true }).press('Enter');
     await expect(page).not.toHaveURL(first);
     await expect(catalogCard(page, 'Skoda').first()).toBeVisible();
 

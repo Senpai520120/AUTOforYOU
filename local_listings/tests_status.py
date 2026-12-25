@@ -41,6 +41,7 @@ ALLOWED_STATUS_WRITES = {
     # the value goes to save_owner_edit(), which writes it through change_status()
     ('local_listings/serializers.py', 'create'): 1,
     ('local_listings/transitions.py', 'resolve_owner_edit'): 3,
+    ('local_listings/dealer_feed.py', '_change'): 1,
     # demo and e2e data: the initial status of a new ad, or any status set again on every run
     ('local_listings/management/commands/seed_demo_listings.py', '_listing'): 1,
     ('users/management/commands/e2e_seed.py', '_local_listings'): 3,
@@ -54,6 +55,9 @@ ALLOWED_STATUS_WRITES = {
     ('local_listings/dealer_pages.py', '_close'): 1,
     ('local_listings/dealer_pages.py', 'unblock'): 1,
     # other models
+    ('local_listings/dealer_feed.py', '__init__'): 1,
+    ('local_listings/dealer_feed.py', '_close_dead_runs'): 1,
+    ('local_listings/dealer_feed.py', '_finish'): 1,
     ('instagram/admin.py', 'mark_deleted_by_hand'): 1,
     ('instagram/service.py', 'request_removal'): 2,
     ('leads/serializers.py', 'to_representation'): 1,

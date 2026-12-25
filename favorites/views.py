@@ -9,6 +9,7 @@ from rest_framework.views import APIView
 
 from core.c2c import c2c_public_posting_enabled
 from core.modules import module_enabled
+from core.throttles import PageDataMixin
 from listings.models import Listing
 from local_listings.models import LocalListing
 from local_listings.services import public_prices
@@ -109,7 +110,7 @@ class FavoriteListView(APIView):
         return Response({'deleted': deleted > 0})
 
 
-class FavoriteStatusView(APIView):
+class FavoriteStatusView(PageDataMixin, APIView):
     """Check if current user has favorited a specific listing."""
     permission_classes = [IsAuthenticated]
 

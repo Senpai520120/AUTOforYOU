@@ -153,6 +153,7 @@ class TestEveryWriteEndpointHasPostingPermission(TestCase):
         'local-makes', 'local-models',  # catalogue, read only (8.1)
         'local-hub', 'local-hubs',  # search landing pages, read only (9.9)
         'local-listing-view',  # anonymous view counter (8.8)
+        'local-listing-registry', 'local-listing-registry-operations',  # GET only (9.62)
         # 9.21: the dealer page is not an ad; only a verified dealer writes it, in the seeding mode too
         'local-dealers', 'local-dealer', 'local-dealer-contact', 'local-my-dealer-page', 'local-my-dealer-logo',
         'local-my-dealer-submit', 'local-my-dealer-withdraw',
@@ -167,7 +168,7 @@ class TestEveryWriteEndpointHasPostingPermission(TestCase):
         'local-listing-image-detail': 'delete', 'local-listing-renew': 'post',
         'local-listing-image-order': 'put', 'local-listing-image-rotate': 'post',
         'local-import': 'post', 'local-import-check': 'post', 'local-listing-submit': 'post',
-        'local-drafts-submit': 'post',
+        'local-drafts-submit': 'post', 'local-my-feed': 'put', 'local-my-feed-run': 'post',
     }
 
     def _permission_classes(self, pattern, method):

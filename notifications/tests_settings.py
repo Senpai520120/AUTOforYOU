@@ -384,6 +384,6 @@ class JournalTests(TestCase):
                 'listing_rejected', 'listing_hidden', 'account_warning', 'report_reviewed',
                 'service_profile_status', 'open_request_hidden', 'new_lead', 'lead_undelivered',
                 'contact_anomaly', 'moderation_pending', 'report_new', 'autohide_deferred', 'user_report_new',
-                'service_moderation',
+                'service_moderation', 'dealer_decision',
             },
         )

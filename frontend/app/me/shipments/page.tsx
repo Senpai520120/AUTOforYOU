@@ -1,8 +1,10 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import { meApi } from '@/api/me';
 import { Shipment } from '@/lib/types';
+import LoadMore from '@/components/ui/LoadMore';
+import { usePaginatedList } from '@/lib/usePaginatedList';
 import LoadingState from '@/components/ui/LoadingState';
 import ErrorState from '@/components/ui/ErrorState';
 import EmptyState from '@/components/ui/EmptyState';
@@ -29,21 +31,14 @@ export default function MyShipmentsPage() {
   const { user, loading } = useRequireAuth();
   const siteConfig = useSiteConfig();
   const managerContact = siteConfig?.manager_contact ?? '';
-  const [shipments, setShipments] = useState<Shipment[]>([]);
-  const [fetching, setFetching] = useState(true);
-  const [error, setError] = useState<unknown>(null);
-
-  const load = useCallback(() => {
-    setFetching(true);
-    setError(null);
-    void meApi.shipments().then(d => setShipments(d.results)).catch(setError).finally(() => setFetching(false));
-  }, []);
+  const list = usePaginatedList<Shipment>(meApi.shipments);
+  const { items: shipments, busy, error, load } = list;
 
   useEffect(() => {
     if (user) load();
   }, [user, load]);
 
-  if (loading || !user || fetching) return <LoadingState />;
+  if (loading || !user || busy) return <LoadingState />;
 
   return (
     <div className="max-w-3xl mx-auto">
@@ -54,7 +49,7 @@ export default function MyShipmentsPage() {
 
       {error ? (
         <ErrorState error={error} onRetry={load} />
-      ) : shipments.length === 0 ? (
+      ) : shipments.length === 0 && !list.hasNext ? (
         <EmptyState
           title="Відстежуваних контейнерів немає"
           hint={managerContact
@@ -95,6 +90,7 @@ export default function MyShipmentsPage() {
           })}
         </div>
       )}
+      {!error && <LoadMore list={list} />}
     </div>
   );
 }

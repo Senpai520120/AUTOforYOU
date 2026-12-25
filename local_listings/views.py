@@ -29,7 +29,12 @@ from rest_framework.views import APIView
 
 from core.c2c import payments_enabled
 from core.modules import module_enabled
-from core.throttles import FailOpenScopedRateThrottle, InternalSsrAnonRateThrottle, InternalSsrUserRateThrottle
+from core.throttles import (
+    FailOpenScopedRateThrottle,
+    InternalSsrAnonRateThrottle,
+    InternalSsrUserRateThrottle,
+    PageDataMixin,
+)
 from core.uploads import ImageUploadError, allowed_formats, max_bytes_from_setting
 from integrations.captcha import DisabledVerifier, get_captcha_verifier, require_captcha
 from integrations.services import decode_vin
@@ -440,7 +445,7 @@ class LocalConfigSerializer(serializers.Serializer):
                 'поточний користувач подавати оголошення (флаг C2C_PUBLIC_POSTING_ENABLED або staff).',
     responses=LocalConfigSerializer,
 )
-class LocalConfigView(APIView):
+class LocalConfigView(PageDataMixin, APIView):
     permission_classes = [permissions.AllowAny]
 
     def get(self, request):
@@ -491,7 +496,7 @@ class VinPrefillView(APIView):
         return Response(payload, status=http_status)
 
 
-class CatalogListView(generics.ListAPIView):
+class CatalogListView(PageDataMixin, generics.ListAPIView):
     """Public catalogue lists: no personal data, cacheable for a short time."""
     permission_classes = [permissions.AllowAny]
     pagination_class = None
@@ -565,7 +570,7 @@ class LocalHubListView(PublicHubView):
 
 
 @extend_schema(tags=['local'], summary='Список областей України')
-class RegionListView(generics.ListAPIView):
+class RegionListView(PageDataMixin, generics.ListAPIView):
     queryset = Region.objects.all()
     serializer_class = RegionSerializer
     permission_classes = [permissions.AllowAny]
@@ -607,7 +612,7 @@ class CitySearchView(generics.ListAPIView):
 
 @extend_schema(tags=['local'], summary='Міста за областю',
                parameters=[OpenApiParameter('q', OpenApiTypes.STR, required=False)])
-class CityListView(generics.ListAPIView):
+class CityListView(PageDataMixin, generics.ListAPIView):
     """Без q - только крупные города области (быстрый список); с q - поиск по области (8.2)."""
     serializer_class = CitySerializer
     permission_classes = [permissions.AllowAny]

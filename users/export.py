@@ -227,7 +227,7 @@ def build_user_export(user) -> dict:
     from favorites.models import Favorite, PriceDropNotice
     from feedback.models import ContactMessage
     from leads.models import Lead, LeadReminder
-    from local_listings.models import DealerSubscription
+    from local_listings.models import DealerFeed, DealerFeedRun, DealerSubscription
     from notifications.models import DeferredMessage, DeliveryLog, EmailUnsubscribe, Notification
     from notifications.preferences import get_settings
     from payments.models import Payment
@@ -272,6 +272,14 @@ def build_user_export(user) -> dict:
         'dealer_packages': _rows(
             DealerSubscription.objects.filter(user=user).order_by('pk'),
             'plan_name', 'price_uah', 'max_active_listings', 'starts_at', 'ends_at', 'created_at',
+        ),
+        'dealer_feed': _rows(
+            DealerFeed.objects.filter(user=user), 'url', 'submit_new', 'confirmed_at', 'paused', 'created_at',
+        ),
+        'dealer_feed_runs': _rows(
+            DealerFeedRun.objects.filter(feed__user=user).order_by('pk'),
+            'started_at', 'finished_at', 'trigger', 'status', 'error', 'total', 'created', 'updated', 'hidden',
+            'submitted', 'waiting_photos', 'problems', 'row_errors',
         ),
         'calculations': _rows(
             Calculation.objects.filter(user=user).order_by('pk'),

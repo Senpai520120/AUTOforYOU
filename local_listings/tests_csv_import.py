@@ -1,14 +1,17 @@
 """9.22: CSV import of a verified dealer and the submission of its drafts."""
 import csv
 import io
+import tracemalloc
 from datetime import timedelta
 from unittest import mock
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.utils import timezone
+from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
 
+from local_listings.csv_import import read_table
 from local_listings.models import ListingStatusChange, LocalListing, LocalListingImage
 from tests.base import CleanCacheTestCase
 from tests.factories import (
@@ -238,6 +241,21 @@ class FileTests(_Base):
     @override_settings(LOCAL_LISTING_CSV_MAX_ROWS=1)
     def test_row_limit(self):
         self.assert_file_error(_file(_row(), _row(year='2018')), 'не більше 1 ')
+
+    def test_nothing_is_read_after_the_row_limit(self):
+        good = _file(_row(), _row(year='2018')).read()
+        broken = b'"' + b'x' * (csv.field_size_limit() + 1) + b'"\r\n'
+        with self.assertRaises(ValidationError) as caught:
+            read_table(good + broken, 1)
+        self.assertIn('не більше 1 ', str(caught.exception.detail['file'][0]))
+
+    def test_blank_lines_take_no_memory(self):
+        data = _file(_row()).read() + b'\n' * 300_000
+        tracemalloc.start()
+        self.addCleanup(tracemalloc.stop)
+        rows, _ = read_table(data, 1)
+        self.assertEqual(len(rows), 1)
+        self.assertLess(tracemalloc.get_traced_memory()[1], 5 * 1024 * 1024)  # a list of them takes about 19 MB
 
     def test_a_very_wide_header_is_refused_before_it_is_searched_for_repeats(self):
         self.assert_file_error(_file(_row(), extra=[f'c{n}' for n in range(100)]), 'Забагато колонок')

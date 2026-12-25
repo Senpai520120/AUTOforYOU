@@ -68,7 +68,8 @@ export default async function LocalListingPage({ params }: { params: Promise<{ i
   return (
     <>
       {ld && <JsonLd data={ld} />}
-      <LocalListingDetail listing={listing} similar={similar} showImport={await isModuleEnabled('buy_vs_import')} />
+      <LocalListingDetail listing={listing} similar={similar} showImport={await isModuleEnabled('buy_vs_import')}
+        showRegistry={await isModuleEnabled('mvs_registry')} />
       {isPublic && <MastersLinks cityId={listing.city} />}
     </>
   );

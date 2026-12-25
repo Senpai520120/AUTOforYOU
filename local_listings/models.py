@@ -1,5 +1,6 @@
 from datetime import timedelta
 from decimal import Decimal
+from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -1051,3 +1052,94 @@ class DealerContactView(models.Model):
 
     def __str__(self):
         return f'#{self.user_id} → автосалон #{self.page_id}'
+
+
+# ─── Файл дилера за адресою (9.22) ───────────────────────────────────────────
+
+class DealerFeed(models.Model):
+    """The dealer's own CSV file the ads are kept in step with (local_listings/dealer_feed.py).
+
+    ``url`` may hold a key: it is shown to the owner and in the admin, everywhere else use ``masked_url``.
+    """
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='dealer_feed', verbose_name='Дилер')
+    url = models.CharField('Адреса файлу', max_length=1000)
+    submit_new = models.BooleanField(
+        'Надсилати нові на модерацію', default=False, help_text='Інакше нові авто лишаються чернетками.')
+    confirmed_at = models.DateTimeField('Право на публікацію підтверджено')
+    paused = models.BooleanField('Призупинено після помилок', default=False)
+    switched_off = models.BooleanField('Вимкнено адміністратором', default=False)
+    failures = models.PositiveSmallIntegerField('Помилок поспіль', default=0)
+    # What the server said about the file applied last; empty - the next run reads the file again.
+    etag = models.CharField(max_length=200, blank=True, default='', editable=False)
+    content_hash = models.CharField(max_length=64, blank=True, default='', editable=False)
+    next_run_at = models.DateTimeField('Наступне оновлення', db_index=True)
+    running_since = models.DateTimeField('Виконується з', null=True, blank=True, editable=False)
+    created_at = models.DateTimeField('Додано', auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Файл дилера'
+        verbose_name_plural = 'Файли дилерів'
+        ordering = ['-created_at', '-pk']
+
+    def __str__(self):
+        return f'Файл дилера #{self.pk}'
+
+    @property
+    def masked_url(self) -> str:
+        return f'https://{urlsplit(self.url).hostname or "?"}/…'
+
+
+class DealerFeedItem(models.Model):
+    """An ad made by the feed. ``values`` are those of the file applied last: only their changes are written."""
+    feed = models.ForeignKey(DealerFeed, on_delete=models.CASCADE, related_name='items')
+    listing = models.OneToOneField(LocalListing, on_delete=models.CASCADE, related_name='feed_item')
+    external_id = models.CharField(max_length=64)
+    values = models.JSONField(default=dict)
+    missing = models.BooleanField(default=False)  # the row was not in the file last time
+    hidden_by_feed = models.BooleanField(default=False)  # so the feed may show the ad again when the row is back
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['feed', 'external_id'], name='dealerfeeditem_row_uniq')]
+
+    def __str__(self):
+        return f'feed #{self.feed_id}: listing #{self.listing_id}'
+
+
+class DealerFeedRunStatus(models.TextChoices):
+    RUNNING = 'running', 'Триває'
+    DONE = 'done', 'Оновлено'
+    UNCHANGED = 'unchanged', 'Файл не змінився'
+    FAILED = 'failed', 'Не вдалося'
+    REFUSED = 'refused', 'Файл не застосовано'
+
+
+class DealerFeedTrigger(models.TextChoices):
+    DAILY = 'daily', 'Щоденне'
+    MANUAL = 'manual', 'Вручну'
+
+
+class DealerFeedRun(models.Model):
+    feed = models.ForeignKey(DealerFeed, on_delete=models.CASCADE, related_name='runs')
+    trigger = models.CharField('Запуск', max_length=10, choices=DealerFeedTrigger.choices)
+    status = models.CharField(
+        'Результат', max_length=10, choices=DealerFeedRunStatus.choices, default=DealerFeedRunStatus.RUNNING)
+    started_at = models.DateTimeField('Початок')
+    finished_at = models.DateTimeField('Кінець', null=True, blank=True)
+    error = models.CharField('Причина', max_length=500, blank=True, default='')
+    total = models.PositiveIntegerField('Рядків', default=0)
+    created = models.PositiveIntegerField('Створено', default=0)
+    updated = models.PositiveIntegerField('Змінено', default=0)
+    hidden = models.PositiveIntegerField('Приховано', default=0)
+    submitted = models.PositiveIntegerField('Надіслано на модерацію', default=0)
+    waiting_photos = models.PositiveIntegerField('Чекають на фото', default=0)
+    problems = models.PositiveIntegerField('Рядків із зауваженнями', default=0)
+    row_errors = models.JSONField('Зауваження', default=list, blank=True)
+
+    class Meta:
+        verbose_name = 'Оновлення з файлу дилера'
+        verbose_name_plural = 'Оновлення з файлів дилерів'
+        ordering = ['-started_at', '-pk']
+
+    def __str__(self):
+        return f'{self.get_status_display()} {self.started_at:%d.%m.%Y %H:%M}'

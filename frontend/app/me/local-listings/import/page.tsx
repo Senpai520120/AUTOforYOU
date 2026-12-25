@@ -1,7 +1,9 @@
 'use client';
 import { useState } from 'react';
 import Link from 'next/link';
-import { localApi, type ImportResult, type ImportRow } from '@/api/local';
+import { localApi, type ImportResult } from '@/api/local';
+import DealerFeed from '@/components/local/DealerFeed';
+import ImportRows from '@/components/local/ImportRows';
 import PhoneVerifyTelegram from '@/components/PhoneVerifyTelegram';
 import { Button } from '@/components/shadcn/button';
 import { Input } from '@/components/shadcn/input';
@@ -11,12 +13,6 @@ import LoadingState from '@/components/ui/LoadingState';
 import { useAuth } from '@/lib/auth-context';
 import { ApiError, firstDataMessage, getErrorMessage } from '@/lib/errors';
 import { useRequireAuth } from '@/lib/use-require-auth';
-
-const ROW_STATUS: Record<ImportRow['status'], { label: string; cls: string }> = {
-  ok: { label: 'Без помилок', cls: 'bg-success/10 text-success' },
-  duplicate: { label: 'Вже є', cls: 'bg-warning/15 text-foreground' },
-  error: { label: 'Є помилки', cls: 'bg-destructive/10 text-destructive' },
-};
 
 type Confirmations = { rules: boolean; legal: boolean };
 const NOTHING_CONFIRMED: Confirmations = { rules: false, legal: false };
@@ -29,34 +25,6 @@ function failureText(err: unknown): string {
 
 const errorCode = (err: unknown) =>
   err instanceof ApiError && err.status === 403 ? (err.data as { code?: string } | null)?.code : undefined;
-
-function Rows({ rows }: { rows: ImportRow[] }) {
-  return (
-    <ul className="space-y-2">
-      {rows.map(row => (
-        <li key={row.row} data-testid="import-row" className="rounded-lg border border-border bg-card p-3 text-sm">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-muted-foreground">Рядок {row.row}</span>
-            <span className="min-w-0 break-words font-medium text-foreground">{row.title || 'Без назви'}</span>
-            <span className={`rounded-sm px-2 py-0.5 text-xs font-medium ${ROW_STATUS[row.status].cls}`}>
-              {ROW_STATUS[row.status].label}
-            </span>
-          </div>
-          {row.errors.length > 0 && (
-            <ul className="mt-2 space-y-1 text-foreground">
-              {row.errors.map(error => (
-                <li key={error.column} className="break-words">
-                  {error.column && <code className="mr-1 text-muted-foreground">{error.column}:</code>}
-                  {error.message}
-                </li>
-              ))}
-            </ul>
-          )}
-        </li>
-      ))}
-    </ul>
-  );
-}
 
 function ImportForm() {
   const [file, setFile] = useState<File | null>(null);
@@ -185,7 +153,7 @@ function ImportForm() {
               <Button type="submit" disabled={busy}>Створити чернетки ({result.ok})</Button>
             </form>
           )}
-          <Rows rows={result.rows} />
+          <ImportRows rows={result.rows} />
         </section>
       )}
     </div>
@@ -204,7 +172,7 @@ export default function ImportListingsPage() {
         <span>Завантаження з CSV</span>
       </div>
       <h1 className="mb-4 text-xl font-medium text-foreground">Завантажити з CSV</h1>
-      {user.is_verified_dealer ? <ImportForm /> : (
+      {user.is_verified_dealer ? <><ImportForm /><DealerFeed /></> : (
         <EmptyState title="Завантаження доступне перевіреним дилерам" hint="Подайте заявку на статус дилера."
           action={{ label: 'До кабінету', href: '/me' }} />
       )}

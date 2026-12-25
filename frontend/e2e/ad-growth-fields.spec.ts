@@ -64,7 +64,8 @@ test.describe('Ad growth fields (9.1)', () => {
     await page.getByRole('button', { name: /^Більше фільтрів/ }).click();
     await page.getByLabel('Потужність від, к.с.').fill('100');
     await page.getByLabel('Обмін').selectOption('true');
-    await page.getByRole('button', { name: 'Застосувати' }).click();
+    // a desktop applies the filters as they change; a phone closes the panel with the button
+    if (isMobile) await page.getByRole('button', { name: /^Показати/ }).click();
     await expect(page).toHaveURL(/engine_power_min=100/);
     await expect(page).toHaveURL(/exchange=true/);
     if (isMobile) await openMobileFilters(page);

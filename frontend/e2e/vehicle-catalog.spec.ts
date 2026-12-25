@@ -11,7 +11,6 @@ test.describe('Vehicle catalogue (8.1): catalog filter', () => {
     await page.goto('/ua');
     await page.getByLabel('Марка', { exact: true }).fill('skoda');
     await page.getByLabel('Модель', { exact: true }).fill('Octavia');
-    await page.getByRole('button', { name: 'Застосувати' }).click();
     await expect(page).toHaveURL(/make_id=\d+&model_id=\d+/);
     await expect(page.getByRole('article').filter({ hasText: 'Skoda Octavia' }).first()).toBeVisible();
     await page.reload();
