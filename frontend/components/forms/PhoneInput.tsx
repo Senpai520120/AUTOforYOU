@@ -28,7 +28,8 @@ function caretPosition(text: string, digitsAfter: number, beforeNextDigit: boole
   let position = text.length;
   while (position > 0 && digitsIn(text.slice(position)) < digitsAfter) position -= 1;
   if (beforeNextDigit) return position;
-  while (position > 0 && /\D/.test(text[position - 1])) position -= 1;
+  // Spaces are skipped, the plus is not: digits typed before it would lose the code.
+  while (position > 0 && /[^\d+]/.test(text[position - 1])) position -= 1;
   return position;
 }
 

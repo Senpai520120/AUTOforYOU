@@ -34,12 +34,15 @@ test.describe('Поле телефону', () => {
     await expect(error).toHaveText('Приберіть зайве: 1 цифру.');
   });
 
-  test('номер з 00 на початку можна набрати, код країни чути зчитувачу екрана', async ({ page }) => {
-    const phone = page.getByLabel('Телефон');
-    await phone.pressSequentially('0048512345678');
-    await expect(phone).toHaveValue('512 345 678');
-    await expect(phone).toHaveAccessibleDescription('Код країни +48');
-  });
+  for (const typed of ['0048512345678', '+48512345678']) {
+    test(`номер з кодом можна набрати вручну: ${typed}`, async ({ page }) => {
+      const phone = page.getByLabel('Телефон');
+      await phone.pressSequentially(typed);
+      await expect(phone).toHaveValue('512 345 678');
+      await expect(page.getByTestId('phone-code')).toHaveText('PL+48');
+      await expect(phone).toHaveAccessibleDescription(/Код країни \+48/);
+    });
+  }
 
   test('країну можна обрати зі списку або вставити номер з кодом; Росії у списку немає', async ({ page }) => {
     const phone = page.getByLabel('Телефон');
