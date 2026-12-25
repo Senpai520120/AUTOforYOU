@@ -1,6 +1,7 @@
 """9.40: a decision on a dealer application reaches the site and Telegram, not only e-mail."""
 from unittest import mock
 
+from django.core import mail
 from django.test import TestCase
 
 from notifications.models import Notification, NotificationPreference
@@ -18,10 +19,10 @@ class DealerDecisionNoticeTests(TestCase):
             user=self.user, company_name='ТОВ', full_name='Марія', contact_phone='+380671234567',
         )
 
-    def _decide(self, decision):
+    def _decide(self, decision, *args):
         with mock.patch('integrations.tasks.send_notification.delay') as telegram:
             with self.captureOnCommitCallbacks(execute=True):
-                decision(self.application, self.staff)
+                decision(self.application, self.staff, *args)
         return telegram
 
     def test_approval_is_announced_on_site_and_in_telegram(self):
@@ -32,11 +33,13 @@ class DealerDecisionNoticeTests(TestCase):
         self.assertEqual(notice.link, '/me/dealer-page')
         telegram.assert_called_once_with(self.user.pk, f'{notice.title}\n{notice.text}')
 
-    def test_rejection_is_announced_with_the_way_back(self):
-        telegram = self._decide(reject_application)
+    def test_rejection_is_announced_with_the_reason_and_the_way_back(self):
+        telegram = self._decide(reject_application, 'Немає виписки з ЄДР')
         notice = Notification.objects.get(user=self.user)
         self.assertEqual(notice.title, 'Заявку дилера відхилено')
         self.assertEqual(notice.link, '/dealers/apply')
+        self.assertIn('Причина: Немає виписки з ЄДР', notice.text)
+        self.assertIn('Причина: Немає виписки з ЄДР', mail.outbox[0].body)
         telegram.assert_called_once_with(self.user.pk, f'{notice.title}\n{notice.text}')
 
     def test_a_decision_cannot_be_switched_off(self):

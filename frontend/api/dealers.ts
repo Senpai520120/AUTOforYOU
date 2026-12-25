@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPatch, apiPost, apiUpload } from './client';
+import { ApiError, apiDelete, apiGet, apiPatch, apiPost, apiUpload } from './client';
 import { DealerApplication, type MyDealerPage, type MyDealerPagePatch } from '@/lib/types';
 
 export interface ApplyPayload {
@@ -18,6 +18,15 @@ export interface ApplyPayload {
 export const dealersApi = {
   apply: (data: ApplyPayload) =>
     apiPost<DealerApplication>('/api/v1/dealers/apply/', data),
+  /** The latest application of this account; null = never applied (the API answers 404). */
+  application: async (): Promise<DealerApplication | null> => {
+    try {
+      return await apiGet<DealerApplication>('/api/v1/dealers/application/');
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return null;
+      throw error;
+    }
+  },
 };
 
 /** Path of the public dealer page (9.21). */

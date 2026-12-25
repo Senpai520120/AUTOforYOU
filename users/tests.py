@@ -101,7 +101,7 @@ class TestDealerApplicationService(APITestCase):
 
     def test_second_apply_allowed_after_rejection(self):
         app = apply_for_dealer(self.user, 'ТОВ Авто', 'Іван', '+380')
-        reject_application(app, self.admin)
+        reject_application(app, self.admin, 'Немає документів')
         app2 = apply_for_dealer(self.user, 'ТОВ Авто 2', 'Іван', '+380')
         self.assertEqual(app2.status, DealerApplication.Status.PENDING)
 
@@ -122,7 +122,7 @@ class TestDealerApplicationService(APITestCase):
 
     def test_reject_saves_notes(self):
         app = apply_for_dealer(self.user, 'ТОВ Авто', 'Іван', '+380')
-        reject_application(app, self.admin, notes='Недостаточно документов')
+        reject_application(app, self.admin, 'Недостаточно документов')
         app.refresh_from_db()
         self.assertEqual(app.status, DealerApplication.Status.REJECTED)
         self.assertEqual(app.review_notes, 'Недостаточно документов')
@@ -641,6 +641,30 @@ class TestDealerApplicationAdmin(TestCase):
         self.assertEqual(self.user.role, 'dealer')
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, [self.user.email])
+
+    def _reject(self, **extra):
+        return self.client.post('/admin/users/dealerapplication/', {
+            'action': '_reject', '_selected_action': [self.app.pk], **extra,
+        })
+
+    def test_reject_action_asks_for_the_reason_first(self):
+        for extra in ({}, {'apply': '1', 'reason': '  '}):
+            with self.subTest(extra=extra):
+                self.assertContains(self._reject(**extra), 'її побачить заявник')
+                self.app.refresh_from_db()
+                self.assertEqual(self.app.status, DealerApplication.Status.PENDING)
+
+    def test_reject_action_stores_the_reason(self):
+        self.assertEqual(self._reject(apply='1', reason='Немає виписки').status_code, status.HTTP_302_FOUND)
+        self.app.refresh_from_db()
+        self.assertEqual(self.app.status, DealerApplication.Status.REJECTED)
+        self.assertEqual(self.app.review_notes, 'Немає виписки')
+
+    def test_reject_action_leaves_a_decided_application(self):
+        approve_application(self.app, self.admin)
+        self.assertEqual(self._reject(apply='1', reason='Пізно').status_code, status.HTTP_302_FOUND)
+        self.app.refresh_from_db()
+        self.assertEqual(self.app.status, DealerApplication.Status.APPROVED)
 
     def test_approve_is_atomic(self):
         with mock.patch('users.services._notify', side_effect=RuntimeError('boom')):

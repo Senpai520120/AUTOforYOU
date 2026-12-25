@@ -499,14 +499,24 @@ _approve.short_description = 'Схвалити вибрані заявки'
 
 
 def _reject(modeladmin, request, queryset):
+    pending = queryset.filter(status=DealerApplication.Status.PENDING)
+    if not pending.exists():
+        modeladmin.message_user(request, 'Серед вибраних немає заявок на розгляді.', messages.WARNING)
+        return None
+    reason, response = ask_reason(
+        modeladmin, request, pending, title='Відхилення заявок дилера',
+        prompt='Вкажіть причину (її побачить заявник)', required_error='Вкажіть причину відмови.')
+    if response is not None:
+        return response
     count = 0
-    for app in queryset.filter(status=DealerApplication.Status.PENDING):
-        reject_application(app, request.user, notes='Відхилено адміністратором.')
+    for app in pending:
+        reject_application(app, request.user, reason)
         count += 1
     modeladmin.message_user(request, f'Відхилено заявок: {count}.', messages.WARNING)
+    return None
 
 
-_reject.short_description = 'Відхилити вибрані заявки'
+_reject.short_description = 'Відхилити вибрані заявки (з причиною)'
 
 
 @admin.register(DealerApplication)

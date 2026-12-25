@@ -12,7 +12,9 @@ import { fillCalcForm } from './helpers/calc-form';
 import { captchaToken } from './helpers/captcha';
 import { catalogIds } from './helpers/catalog';
 import { LISTING_SPECS } from './helpers/listing-form';
-import { approveInAdmin, openAdmin, rejectInAdmin } from './helpers/moderation';
+import {
+  approveInAdmin, openAdmin, publishMasterInAdmin, rejectInAdmin, rejectMasterInAdmin,
+} from './helpers/moderation';
 import { addPhoto } from './helpers/priced-listing';
 
 const GUEST = { cookies: [], origins: [] };
@@ -275,6 +277,62 @@ test.describe('9.66: шляхи кількох ролей', () => {
     await row.getByRole('link', { name: MASTER }).click();
     await expect(client.page.getByTestId('pro-review').filter({ hasText: description })).toBeVisible();
     await client.context.close();
+  });
+});
+
+test.describe('9.66: новий майстер', () => {
+  // A published master of another spec's account would change the catalog for the specs that follow.
+  test.afterEach(async ({ api }) => {
+    await (await api('lifecycle')).patch('/api/v1/services/me/profile/', { data: { services: [] } });
+  });
+
+  test('анкета → відхилено з причиною → виправлено → опубліковано → майстра знайдено в каталозі', async ({
+    browser, request,
+  }) => {
+    test.slow(); // two admin sessions and a five-step form
+    const settings = await (await request.get('/api/v1/site-settings/')).json();
+    test.skip(!settings.services_enabled, 'SERVICES_ENABLED is off');
+    const name = `[E2E] Новий майстер ${Date.now()}`;
+    const reason = '[E2E] Опишіть, що саме ви фарбуєте';
+    const description = '[E2E] Фарбую бампери та двері';
+    const { context, page } = await openAs(browser, 'lifecycle');
+    const next = page.getByRole('button', { name: 'Зберегти й далі' });
+    const status = page.getByTestId('profile-status');
+
+    await page.goto('/me/master');
+    await page.getByRole('checkbox', { name: 'Малярні роботи' }).check();
+    await next.click();
+    await page.getByLabel('Область').selectOption({ index: 1 });
+    const city = page.getByLabel('Місто', { exact: true });
+    await expect.poll(() => city.getByRole('option').count()).toBeGreaterThan(1);
+    await city.selectOption({ index: 1 });
+    await next.click();
+    await page.getByLabel('Тип').selectOption({ label: 'Приватний майстер' });
+    await page.getByLabel('Ім’я або назва').fill(name);
+    await next.click();
+    await page.getByRole('button', { name: '5. Перевірка' }).click();
+    await page.getByRole('button', { name: 'Надіслати на модерацію' }).click();
+    await expect(status).toHaveText('Профіль на модерації.');
+
+    await rejectMasterInAdmin(browser, name, reason);
+    await page.goto('/me/notifications');
+    await page.getByRole('button', { name: /Профіль майстра: Відхилено/ }).filter({ hasText: reason }).first().click();
+    await expect(page).toHaveURL(/\/me\/master$/);
+    await expect(page.getByText(`Причина: ${reason}`)).toBeVisible();
+
+    await page.getByRole('button', { name: '3. Про себе' }).click();
+    await page.getByLabel(/^Про себе/).fill(description);
+    await page.getByRole('button', { name: '5. Перевірка' }).click();
+    await page.getByRole('button', { name: 'Надіслати на модерацію' }).click();
+    await expect(status).toHaveText('Профіль на модерації.');
+
+    await publishMasterInAdmin(browser, name);
+    await page.goto('/services');
+    await page.getByTestId('service-categories').getByRole('link', { name: 'Малярні роботи' }).click();
+    await page.getByTestId('pro-card').filter({ hasText: name }).click();
+    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+    await expect(page.getByText(description)).toBeVisible();
+    await context.close();
   });
 });
 

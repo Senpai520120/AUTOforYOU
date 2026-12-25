@@ -89,29 +89,29 @@ def approve_application(application, admin_user):
 
 
 @transaction.atomic
-def reject_application(application, admin_user, notes=''):
-    """Отклоняет заявку, сохраняет заметки рассмотрения."""
+def reject_application(application, admin_user, reason):
+    """Reject with a reason: the applicant sees it on the site, by e-mail and in Telegram."""
     application.status = DealerApplication.Status.REJECTED
     application.reviewed_by = admin_user
     application.reviewed_at = timezone.now()
-    application.review_notes = notes
+    application.review_notes = reason
     application.save(update_fields=['status', 'reviewed_by', 'reviewed_at', 'review_notes'])
 
-    _notify(application.user, approved=False)
+    _notify(application.user, approved=False, reason=reason)
 
 
-def _notify(user, *, approved):
+def _notify(user, *, approved, reason=''):
     subject = 'AUTOforYOU: заявку схвалено' if approved else 'AUTOforYOU: заявку відхилено'
     body = (
         'Вашу заявку на статус дилера схвалено.'
         if approved else
-        'Вашу заявку на статус дилера відхилено. Напишіть у підтримку, щоб дізнатися причину.'
+        f'Вашу заявку на статус дилера відхилено.\nПричина: {reason}\n\nВиправте дані й подайте заявку ще раз.'
     )
     # A decision has no notification group: like other moderation decisions it cannot be switched off.
     notify(user.pk, Notification.Type.DEALER_DECISION, {},
            '/me/dealer-page' if approved else '/dealers/apply', override=(
                ('Заявку дилера схвалено', 'Тепер ви перевірений дилер.') if approved else
-               ('Заявку дилера відхилено', 'Щоб уточнити причину, зверніться до підтримки.')))
+               ('Заявку дилера відхилено', f'Причина: {reason}\nВиправте дані й подайте заявку ще раз.')))
     to = user.email
     # После фиксации транзакции: откат одобрения не должен оставлять отправленное письмо.
     transaction.on_commit(lambda: send_email(to, subject, body))  # не бросает

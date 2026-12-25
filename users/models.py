@@ -280,8 +280,8 @@ class TrustedShop(models.Model):
 class DealerApplication(models.Model):
     class Status(models.TextChoices):
         PENDING = 'pending', 'На розгляді'
-        APPROVED = 'approved', 'Одобрено'
-        REJECTED = 'rejected', 'Отклонено'
+        APPROVED = 'approved', 'Схвалено'
+        REJECTED = 'rejected', 'Відхилено'
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -290,7 +290,7 @@ class DealerApplication(models.Model):
         verbose_name='Користувач',
     )
     company_name = models.CharField(max_length=200, verbose_name='Назва компанії')
-    full_name = models.CharField(max_length=200, verbose_name='ФИО')
+    full_name = models.CharField(max_length=200, verbose_name='ПІБ')
     contact_phone = models.CharField(max_length=30, verbose_name='Контактний телефон')
     documents = models.URLField(blank=True, verbose_name='Посилання на документи')
     status = models.CharField(
@@ -301,9 +301,9 @@ class DealerApplication(models.Model):
         on_delete=models.SET_NULL,
         null=True, blank=True,
         related_name='reviewed_applications',
-        verbose_name='Рассмотрел',
+        verbose_name='Розглянув',
     )
-    review_notes = models.TextField(blank=True, verbose_name='Нотатки розгляду')
+    review_notes = models.TextField(blank=True, verbose_name='Причина відмови (її бачить заявник)')
     # Согласие на обработку ПД. Хранится метка времени, а не булев флаг:
     # доказывать нужно не только факт, но и момент — форма собирает ПІБ,
     # телефон и ссылку на выписку ЄДР.
