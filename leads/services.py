@@ -15,6 +15,7 @@ from django.utils import timezone
 
 from audit.models import AuditAction
 from audit.services import log_action
+from core.phones import normalize_phone
 from landings.services import lead_calculation_snapshot
 from metrics import services as metrics_services
 from metrics.models import MetricKey
@@ -39,7 +40,7 @@ from .models import (
     Qualification,
     ReminderStatus,
 )
-from .validators import clean_attribution, normalize_ua_phone
+from .validators import clean_attribution
 
 logger = logging.getLogger(__name__)
 
@@ -261,7 +262,7 @@ def create_lead(*, user, data: dict, calculation=None, listing=None, landing=Non
     if budget is not None:
         # Автоматический ответ на вопрос о бюджете; брокер может поправить вручную.
         fields['q_budget_ok'] = Decimal(str(budget)) >= journal_cfg.hot_budget_usd
-    phone = normalize_ua_phone(data.get('phone'))
+    phone = normalize_phone(data.get('phone'))
     with transaction.atomic():
         if user is not None:
             _lock_live_account(user.pk)

@@ -117,12 +117,17 @@ class ProfileEditTests(AccountTestCase):
                          ('Олена', 'Коваль', '+380501234567'))
 
     def test_invalid_phone_is_400_and_not_saved(self):
-        for phone in ('abc', '0501234567', '+38050123456', '+3805012345678'):
+        for phone in ('abc', '050123456', '+38050123456', '+3805012345678'):
             resp = self.client.patch(PROFILE_URL, {'phone': phone}, format='json')
             self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST, phone)
             self.assertIn('phone', resp.json())
         self.user.refresh_from_db()
         self.assertEqual(self.user.phone, '')
+
+    def test_phone_is_saved_in_one_format(self):
+        resp = self.client.patch(PROFILE_URL, {'phone': '067 123 45 67'}, format='json')
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()['phone'], '+380671234567')
 
     def test_empty_phone_allowed(self):
         self.user.phone = '+380501234567'

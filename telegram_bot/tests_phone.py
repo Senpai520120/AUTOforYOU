@@ -10,6 +10,7 @@ from tests.factories import auth_client, make_user
 from users.models import CustomUser
 
 from .phone_verify import (
+    BAD_COUNTRY,
     NOT_LINKED,
     NOT_OWN,
     OK,
@@ -55,6 +56,14 @@ class TestContactVerifier(TestCase):
         self.user.refresh_from_db()
         self.assertEqual(self.user.verified_phone, '+380671234567')
         self.assertIsNotNone(self.user.phone_verified_at)
+
+    def test_code_seven_is_refused(self):
+        self.assertEqual(self.confirm(phone_number='79161234567'), BAD_COUNTRY)
+        self.user.refresh_from_db()
+        self.assertIsNone(self.user.verified_phone)
+
+    def test_phone_of_another_country_verifies(self):
+        self.assertEqual(self.confirm(phone_number='48512345678'), OK)
 
     def test_foreign_contact_rejected(self):
         self.assertEqual(self.confirm(contact_user_id=TG + 1), NOT_OWN)

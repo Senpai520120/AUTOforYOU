@@ -11,7 +11,7 @@ _PATTERNS = (
     ('номер авто', re.compile(rf'(?<!\w){_PLATE_LETTER}{{2}}\d{{4}}{_PLATE_LETTER}{{2}}(?!\w)', re.IGNORECASE)),
     # A local number starts with 0; the lookbehinds keep «1 000 000 000» out.
     ('телефон', re.compile(r'(?<!\d)(?<!\d[ -])(?:38[ -]?)?\(?0\d{2}\)?(?:[ -]?\d){7}(?!\d)')),
-    ('телефон', re.compile(r'\+\d(?:[ ()-]?\d){9,}')),
+    ('телефон', re.compile(r'\+\d(?:[ ()-]?\d){8,}')),
     ('email або нік', re.compile(r'[\w.+-]+@[\w-]+\.\w+|(?<!\w)@\w{4,}|t\.me/', re.IGNORECASE)),
 )
 

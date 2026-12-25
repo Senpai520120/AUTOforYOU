@@ -7,7 +7,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from core.modules import module_enabled
-from leads.validators import normalize_ua_phone
+from core.phones import normalize_phone
 from local_listings.antispam import contacts_error, detect_contacts
 from local_listings.models import City
 from local_listings.phone import phone_exempt
@@ -212,7 +212,7 @@ class MyProfileSerializer(serializers.ModelSerializer):
         return workflow.missing_fields(obj)
 
     def validate_phone(self, value):
-        return normalize_ua_phone(value) if value else ''
+        return normalize_phone(value) if value else ''
 
     def validate_display_name(self, value):
         return reject_contacts(value)
@@ -282,7 +282,7 @@ class RequestCreateSerializer(serializers.ModelSerializer):
         return profile
 
     def validate_contact_phone(self, value):
-        return normalize_ua_phone(value)
+        return normalize_phone(value)
 
     def validate_agreed_to_share(self, value):
         if not value:

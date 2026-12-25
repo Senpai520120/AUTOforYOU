@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import { dealersApi } from '@/api/dealers';
+import PhoneInput from '@/components/forms/PhoneInput';
 import CabinetBackLink from '@/components/ui/CabinetBackLink';
 import EmptyState from '@/components/ui/EmptyState';
 import ErrorState from '@/components/ui/ErrorState';
@@ -163,17 +164,8 @@ function ApplyForm({ previous, onSent }: {
 
         <div>
           <label htmlFor="contact_phone" className="block text-sm font-medium text-foreground mb-1">Контактний телефон *</label>
-          <input
-            id="contact_phone"
-            required
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel"
-            value={form.contact_phone}
-            onChange={e => setForm(f => ({ ...f, contact_phone: e.target.value }))}
-            placeholder="+380991234567"
-            className="w-full border border-input rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-          />
+          <PhoneInput id="contact_phone" required value={form.contact_phone}
+            onValueChange={value => setForm(f => ({ ...f, contact_phone: value }))} />
         </div>
 
         <div>

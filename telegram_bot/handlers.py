@@ -170,6 +170,7 @@ async def on_contact(message: Message) -> None:
     )
     key = {
         'ok': 'phone_ok', 'not_own': 'phone_not_own', 'not_linked': 'phone_not_linked', 'taken': 'phone_taken',
+        'bad_country': 'phone_country',
     }.get(result, 'phone_bad')
     logger.info('phone verify via telegram: result=%s', result)  # без номера и id
     await message.answer(await aget_text(key), reply_markup=await sync_to_async(menu_keyboard)(), parse_mode='HTML')

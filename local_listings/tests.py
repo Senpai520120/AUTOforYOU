@@ -1630,6 +1630,7 @@ class TestListingForm42(APITestCase):
     def test_patch_local_phone_format_accepted(self):
         resp = self._patch({'contact_phone': '0671234567'})
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.json()['contact_phone'], '+380671234567')
 
     def test_owner_detail_returns_phone(self):
         resp = self.client_owner.get(f'/api/v1/local/my-listings/{self.listing.pk}/')

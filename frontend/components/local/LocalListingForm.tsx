@@ -6,6 +6,7 @@ import { localApi } from '@/api/local';
 import EmailNotVerified from '@/components/ui/EmailNotVerified';
 import { isEmailNotVerified } from '@/lib/email-verify';
 import { useAuth } from '@/lib/auth-context';
+import PhoneInput from '@/components/forms/PhoneInput';
 import PhoneVerifyTelegram from '@/components/PhoneVerifyTelegram';
 import { CityOption, LocalConfig, LocalListing } from '@/lib/types';
 import CityAutocomplete from './CityAutocomplete';
@@ -898,18 +899,17 @@ export default function LocalListingForm({ initial, listingId }: Props) {
       {stepHeading('contact')}
       <div data-step="contact">
         <label htmlFor={fid('contact_phone')} className={labelCls}>Контактний телефон</label>
-        <input id={fid('contact_phone')}
-          className={inputCls}
-          type="tel"
-          autoComplete="tel"
-          value={phoneLocked ? (authUser?.verified_phone ?? '') : contactPhone}
-          onChange={e => setContactPhone(e.target.value)}
-          readOnly={phoneLocked}
-          aria-invalid={!!errors.contact_phone}
-          aria-describedby={errors.contact_phone ? fid('err-contact_phone') : undefined}
-          placeholder="+380501234567"
-        />
-        {errors.contact_phone && <p id={fid('err-contact_phone')} role="alert" className={errCls}>{errors.contact_phone}</p>}
+        {phoneLocked ? (
+          <>
+            <input id={fid('contact_phone')} className={inputCls} type="tel" readOnly value={authUser?.verified_phone ?? ''}
+              aria-invalid={!!errors.contact_phone}
+              aria-describedby={errors.contact_phone ? fid('err-contact_phone') : undefined} />
+            {errors.contact_phone && <p id={fid('err-contact_phone')} role="alert" className={errCls}>{errors.contact_phone}</p>}
+          </>
+        ) : (
+          <PhoneInput id={fid('contact_phone')} value={contactPhone} error={errors.contact_phone}
+            onValueChange={value => { setContactPhone(value); setErrors(prev => ({ ...prev, contact_phone: '' })); }} />
+        )}
         <p data-testid="phone-hint" className="text-xs text-muted-foreground mt-1">
           {phoneLocked ? (
             <>

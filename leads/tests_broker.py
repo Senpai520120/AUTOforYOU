@@ -142,6 +142,13 @@ class ListFilterTests(BrokerBase):
         self.assertEqual(self.bc.get(LIST, {'search': 'Петренко'}).data['count'], 0)
         self.assertEqual(self.bc.get(LIST, {'search': 'Коваль'}).data['count'], 1)
 
+    def test_search_by_a_phone_of_another_country(self):
+        lead = self.lead(phone='+4915123456789')
+        self.lead(name='Інший', phone='0509876543')
+        for q in ('0151 2345 6789', '+49 151 23456789', '0049 151 23456789'):
+            with self.subTest(q=q):
+                self.assertEqual([x['id'] for x in self.bc.get(LIST, {'search': q}).data['results']], [lead.pk])
+
     def test_search_wildcards_literal(self):
         self.lead()
         self.assertEqual(self.bc.get(LIST, {'search': '%'}).data['count'], 0)

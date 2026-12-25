@@ -1,7 +1,8 @@
 'use client';
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import { servicesApi } from '@/api/services';
+import PhoneInput from '@/components/forms/PhoneInput';
 import { FIELD_CLASS, FIELD_LABEL_CLASS } from '@/components/local/field-classes';
 import { Button } from '@/components/shadcn/button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
@@ -189,6 +190,7 @@ function ChooseDialog({ requestId, offer, onClose, onChosen }: {
   onChosen: () => void;
 }) {
   const { user } = useAuth();
+  const phoneId = useId();
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
 
@@ -210,11 +212,10 @@ function ChooseDialog({ requestId, offer, onClose, onChosen }: {
   return (
     <Modal title={`Обрати: ${offer.master.display_name}`} onClose={onClose}>
       <form onSubmit={submit} className="space-y-3">
-        <label className="block">
-          <span className={FIELD_LABEL_CLASS}>Ваш телефон</span>
-          <input name="contact_phone" type="tel" required autoComplete="tel" defaultValue={user?.phone ?? ''}
-            placeholder="+380XXXXXXXXX" className={FIELD_CLASS} />
-        </label>
+        <div>
+          <label htmlFor={phoneId} className={FIELD_LABEL_CLASS}>Ваш телефон</label>
+          <PhoneInput id={phoneId} name="contact_phone" required autoFocus defaultValue={user?.phone ?? ''} />
+        </div>
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" required className="mt-0.5 size-4" />
           <span>Погоджуюсь передати мій телефон цьому майстру, щоб він зв’язався зі мною</span>

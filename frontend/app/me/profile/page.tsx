@@ -7,14 +7,14 @@ import type { User } from '@/lib/types';
 import {
   AccountTypeFields, AccountTypeNextSteps, accountProfileErrors, accountProfilePayload, DEFAULT_ACCOUNT_PROFILE,
 } from '@/components/forms/AccountTypeFields';
+import PhoneInput from '@/components/forms/PhoneInput';
+import { phoneError } from '@/lib/phone';
 import DirectAudienceSetting from '@/components/messaging/DirectAudienceSetting';
 import Link from 'next/link';
 import CabinetBackLink from '@/components/ui/CabinetBackLink';
 
 const FIELD_KEYS = ['first_name', 'last_name', 'phone', 'account_types', 'import_regions'] as const;
 type FieldErrors = Partial<Record<(typeof FIELD_KEYS)[number], string>>;
-
-const PHONE_RE = /^\+380\d{9}$/;
 
 function fieldErrors(err: unknown): FieldErrors | null {
   if (!(err instanceof ApiError) || err.status !== 400) return null;
@@ -50,9 +50,9 @@ function ProfileForm({ user, onSaved }: { user: User; onSaved: () => Promise<voi
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrors({}); setError(''); setSaved(false);
-    const value = phone.trim();
-    if (value && !PHONE_RE.test(value)) {
-      setErrors({ phone: 'Телефон у форматі +380XXXXXXXXX.' });
+    const wrongPhone = phoneError(phone);
+    if (wrongPhone) {
+      setErrors({ phone: wrongPhone });
       return;
     }
     const accountErrors = accountProfileErrors(account);
@@ -63,7 +63,7 @@ function ProfileForm({ user, onSaved }: { user: User; onSaved: () => Promise<voi
     setSaving(true);
     try {
       await meApi.profile.update({
-        first_name: firstName.trim(), last_name: lastName.trim(), phone: value, ...accountProfilePayload(account),
+        first_name: firstName.trim(), last_name: lastName.trim(), phone, ...accountProfilePayload(account),
       });
       setSaved(true);
       await onSaved();
@@ -108,11 +108,8 @@ function ProfileForm({ user, onSaved }: { user: User; onSaved: () => Promise<voi
           </div>
           <div>
             <label htmlFor="phone" className="block text-sm font-medium text-foreground mb-1">Телефон</label>
-            <input id="phone" type="tel" inputMode="tel" placeholder="+380XXXXXXXXX" maxLength={13}
-              autoComplete="tel" className={input}
-              aria-invalid={!!errors.phone} aria-describedby={errors.phone ? 'phone-error' : undefined}
-              value={phone} onChange={(e) => setPhone(e.target.value)} />
-            {fieldError('phone')}
+            <PhoneInput id="phone" value={phone} error={errors.phone}
+              onValueChange={(value) => { setPhone(value); setErrors((prev) => ({ ...prev, phone: undefined })); }} />
           </div>
           <AccountTypeFields inProfile value={account} errors={errors}
             onChange={(next) => { setAccount(next); setSaved(false); }} />

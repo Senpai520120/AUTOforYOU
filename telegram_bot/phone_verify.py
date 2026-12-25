@@ -12,7 +12,10 @@ from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-OK, NOT_OWN, NOT_LINKED, TAKEN, BAD_PHONE = 'ok', 'not_own', 'not_linked', 'taken', 'bad_phone'
+OK, NOT_OWN, NOT_LINKED, TAKEN, BAD_PHONE, BAD_COUNTRY = 'ok', 'not_own', 'not_linked', 'taken', 'bad_phone', 'bad_country'
+
+# The owner's decision of 2026-12-25: no Russian numbers. Kazakhstan shares the code.
+REFUSED_CODE = '+7'
 
 # 10.32: a banned account or one waiting for deletion neither links Telegram nor verifies a phone.
 LINKABLE_ACCOUNT = {
@@ -61,6 +64,8 @@ class TelegramContactVerifier(PhoneVerifier):
         phone = normalize_e164(phone_number)
         if not phone:
             return BAD_PHONE
+        if phone.startswith(REFUSED_CODE):
+            return BAD_COUNTRY
         lift_expired_ban_of(telegram_id=telegram_id)
         with transaction.atomic():
             user = CustomUser.objects.select_for_update().filter(

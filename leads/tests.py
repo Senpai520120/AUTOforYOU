@@ -17,7 +17,7 @@ from leads.services import (
     change_status,
     create_lead,
 )
-from leads.validators import clean_attribution, normalize_ua_phone
+from leads.validators import clean_attribution
 from pricing.models import Calculation
 from site_settings.models import SiteSettings
 from tests.factories import (
@@ -52,19 +52,6 @@ def data(**kw):
     d = {'name': 'Іван', 'phone': '0671234567', 'contact_method': 'telegram'}
     d.update(kw)
     return d
-
-
-class NormalizePhoneTests(TestCase):
-    def test_formats(self):
-        for raw in ('+380671234567', '380671234567', '0671234567', '+38 (067) 123-45-67'):
-            with self.subTest(raw=raw):
-                self.assertEqual(normalize_ua_phone(raw), '+380671234567')
-
-    def test_invalid(self):
-        for raw in ('12345', '', None, '+48671234567', '067123456', '06712345678', '+380abc1234567', '+380067123456', '+380٦٧١٢٣٤٥٦٧'):
-            with self.subTest(raw=raw):
-                with self.assertRaises(ValidationError):
-                    normalize_ua_phone(raw)
 
 
 class CleanAttributionTests(TestCase):

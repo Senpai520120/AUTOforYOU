@@ -16,6 +16,7 @@ import { focusOnMount } from '@/lib/focus';
 import { focusFirstInvalid, keepFieldFocus, splitFieldErrors } from '@/lib/form-errors';
 import { PASSWORD_MIN_LENGTH, useFieldValidation } from '@/lib/field-validity';
 import { Button } from '@/components/shadcn/button';
+import PhoneInput from '@/components/forms/PhoneInput';
 import PasswordInput from '@/components/forms/PasswordInput';
 import { PasswordRequirements } from '@/components/forms/PasswordRequirements';
 import {
@@ -155,24 +156,32 @@ function RegisterForm() {
           {[
             { label: "Ім'я", key: 'first_name', type: 'text', autoComplete: 'given-name' },
             { label: 'Email', key: 'email', type: 'email', autoComplete: 'email', inputMode: 'email' as const },
-            { label: 'Телефон', key: 'phone', type: 'tel', placeholder: '+380XXXXXXXXX', autoComplete: 'tel', inputMode: 'tel' as const },
+            { label: 'Телефон', key: 'phone', type: 'tel' },
             { label: 'Пароль', key: 'password', type: 'password', autoComplete: 'new-password' },
             { label: 'Підтвердити пароль', key: 'password2', type: 'password', autoComplete: 'new-password' },
           ].map(f => {
             const id = `${idPrefix}-${f.key}`;
             const err = fieldErrors[f.key] || v.errors[f.key];
             const describedBy = [err ? `${id}-err` : '', f.key === 'password' ? `${idPrefix}-pw-rules` : ''].filter(Boolean).join(' ') || undefined;
+            if (f.key === 'phone') {
+              return (
+                <div key={f.key}>
+                  <label htmlFor={id} className="block text-sm font-medium text-foreground mb-1">{f.label}</label>
+                  <PhoneInput id={id} value={form.phone} error={fieldErrors.phone}
+                    onValueChange={value => { set('phone', value); setFieldErrors(fe => ({ ...fe, phone: '' })); }} />
+                </div>
+              );
+            }
             const Field = f.type === 'password' ? PasswordInput : 'input';
             return (
               <div key={f.key}>
                 <label htmlFor={id} className="block text-sm font-medium text-foreground mb-1">{f.label}</label>
                 <Field id={id} name={f.key} {...(f.type !== 'password' && { type: f.type })} autoComplete={f.autoComplete} inputMode={f.inputMode}
                   className="w-full border border-input rounded-lg px-3 py-2 text-base focus:outline-none focus:ring-2 focus:ring-ring aria-[invalid=true]:border-destructive"
-                  placeholder={'placeholder' in f ? f.placeholder : undefined}
                   value={form[f.key as keyof typeof form]} onChange={e => onFieldChange(e.currentTarget)} onBlur={v.onBlur}
                   minLength={f.key === 'password' ? PASSWORD_MIN_LENGTH : undefined}
                   aria-invalid={err ? true : undefined} aria-describedby={describedBy}
-                  required={f.key !== 'first_name' && f.key !== 'phone'} />
+                  required={f.key !== 'first_name'} />
                 {/* The last field sits right above the checkboxes: reserve its error line so a blur error
                     does not push the checkbox away from the pointer mid-click. */}
                 {f.key === 'password2'

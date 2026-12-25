@@ -10,6 +10,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
 
+from core.phones import normalize_phone
 from users.display import public_display_name
 from vehicles.models import VehicleMake, VehicleModel
 
@@ -50,9 +51,6 @@ from .validators import (
     validate_plate,
     validate_vin,
 )
-
-PHONE_FORMAT_ERROR = 'Телефон у форматі +380XXXXXXXXX або 0XXXXXXXXX.'
-PHONE_RE = re.compile(r'^(\+380\d{9}|0\d{9})$')
 
 
 def _confirmed_deals(obj) -> int:
@@ -852,12 +850,9 @@ class LocalListingUpdateSerializer(serializers.ModelSerializer):
         confirmed = verified_phone(getattr(self.instance, 'owner', None))
         if confirmed:
             return confirmed
-        value = (value or '').strip().replace(' ', '')
-        if not value:
+        if not (value or '').strip():
             raise serializers.ValidationError("Вкажіть телефон для зв'язку.")
-        if not PHONE_RE.match(value):
-            raise serializers.ValidationError(PHONE_FORMAT_ERROR)
-        return value
+        return normalize_phone(value)
 
     def validate_status(self, value):
         # Not _api_errors(): DRF puts the text under this field itself.

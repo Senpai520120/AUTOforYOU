@@ -12685,13 +12685,9 @@ components:
           title: Прізвище
           maxLength: 150
         phone:
+          type: string
           title: Телефон
-          oneOf:
-          - type: string
-            pattern: ^\+380\d{9}$
-            maxLength: 20
-          - type: string
-            maxLength: 0
+          maxLength: 20
         account_types:
           type: array
           items:
@@ -13373,13 +13369,9 @@ components:
           title: Прізвище
           maxLength: 150
         phone:
+          type: string
           title: Телефон
-          oneOf:
-          - type: string
-            pattern: ^\+380\d{9}$
-            maxLength: 20
-          - type: string
-            maxLength: 0
+          maxLength: 20
         email_sent:
           type: boolean
           readOnly: true
@@ -13412,13 +13404,9 @@ components:
           title: Прізвище
           maxLength: 150
         phone:
+          type: string
           title: Телефон
-          oneOf:
-          - type: string
-            pattern: ^\+380\d{9}$
-            maxLength: 20
-          - type: string
-            maxLength: 0
+          maxLength: 20
         agreed_to_terms:
           type: boolean
           writeOnly: true
@@ -14425,13 +14413,9 @@ components:
           title: Прізвище
           maxLength: 150
         phone:
+          type: string
           title: Телефон
-          oneOf:
-          - type: string
-            pattern: ^\+380\d{9}$
-            maxLength: 20
-          - type: string
-            maxLength: 0
+          maxLength: 20
         role:
           allOf:
           - $ref: '#/components/schemas/RoleEnum'
@@ -14512,13 +14496,9 @@ components:
           title: Прізвище
           maxLength: 150
         phone:
+          type: string
           title: Телефон
-          oneOf:
-          - type: string
-            pattern: ^\+380\d{9}$
-            maxLength: 20
-          - type: string
-            maxLength: 0
+          maxLength: 20
         account_types:
           type: array
           items:

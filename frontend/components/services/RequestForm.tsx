@@ -1,7 +1,8 @@
 'use client';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { servicesApi } from '@/api/services';
+import PhoneInput from '@/components/forms/PhoneInput';
 import { FIELD_CLASS, FIELD_LABEL_CLASS } from '@/components/local/field-classes';
 import { Button } from '@/components/shadcn/button';
 import Captcha from '@/components/ui/Captcha';
@@ -15,6 +16,7 @@ export default function RequestForm({ proId, offers }: { proId: number; offers: 
   const { user, loading } = useAuth();
   const { config } = useAuthConfig();
   const captcha = useCaptchaState();
+  const phoneId = useId();
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState('');
@@ -98,11 +100,10 @@ export default function RequestForm({ proId, offers }: { proId: number; offers: 
           <span className={FIELD_LABEL_CLASS}>Бажана дата</span>
           <input name="desired_date" type="date" className={FIELD_CLASS} />
         </label>
-        <label className="block">
-          <span className={FIELD_LABEL_CLASS}>Ваш телефон</span>
-          <input name="contact_phone" type="tel" required autoComplete="tel" defaultValue={user.phone ?? ''}
-            placeholder="+380XXXXXXXXX" className={FIELD_CLASS} />
-        </label>
+        <div>
+          <label htmlFor={phoneId} className={FIELD_LABEL_CLASS}>Ваш телефон</label>
+          <PhoneInput id={phoneId} name="contact_phone" required defaultValue={user.phone ?? ''} />
+        </div>
       </div>
       <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" name="agreed_to_share" required className="mt-0.5 size-4" />

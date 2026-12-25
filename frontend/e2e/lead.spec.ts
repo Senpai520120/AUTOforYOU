@@ -177,14 +177,22 @@ test.describe('Гість', () => {
     await expect(page.getByText('Вкажіть телефон.')).toBeVisible();
   });
 
-  test('телефон 12345 -> 400, текст під полем, не JSON', async ({ page }) => {
+  test('телефон 12345 -> підказка під полем, запиту немає', async ({ page }) => {
     await calculate(page);
     await fillLead(page, { name: '[E2E] Телефон', phone: '12345' });
-    const { resp } = await submitAndWait(page);
-    expect(resp.status()).toBe(400);
-    await expect(page.getByText('Вкажіть номер у форматі +380XXXXXXXXX.')).toBeVisible();
-    await expect(page.getByText('{"')).toHaveCount(0);
+    await expectNoRequest(page, LEADS_URL,
+      () => submitBtn(page).click());
+    await expect(page.getByText('Додайте ще 4 цифри.')).toBeVisible();
     await expect(page.getByTestId('lead-form')).toBeVisible();
+  });
+
+  test('номер іншої країни: заявка йде з кодом цієї країни', async ({ page }) => {
+    await calculate(page);
+    await fillLead(page, { name: '[E2E] Польський номер', phone: '+48 512 345 678' });
+    await expect(page.getByText('Номер підходить')).toBeVisible();
+    const { resp, body } = await submitAndWait(page);
+    expect(body.phone).toBe('+48512345678');
+    expect(resp.status()).toBe(201);
   });
 
   test('429 -> «Забагато заявок»', async ({ page }) => {

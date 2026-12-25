@@ -27,6 +27,8 @@ import { FIELD_CLASS } from '@/components/local/field-classes';
 import { keepFieldFocus } from '@/lib/form-errors';
 import { ICON_STROKE } from '@/lib/utils';
 import NumberInput from '@/components/forms/NumberInput';
+import PhoneInput from '@/components/forms/PhoneInput';
+import { phoneError } from '@/lib/phone';
 
 interface Props {
   source: LeadSource;
@@ -229,7 +231,8 @@ export default function LeadForm({
     if (submitting || inFlightRef.current) return;
     const local: Errors = {};
     if (!name.trim()) local.name = "Вкажіть ім'я.";
-    if (!phone.trim()) local.phone = 'Вкажіть телефон.';
+    const wrongPhone = phone ? phoneError(phone) : 'Вкажіть телефон.';
+    if (wrongPhone) local.phone = wrongPhone;
     if (emailError(email)) local.email = emailError(email);
     if (!consent) local.consent = 'Потрібна згода на обробку персональних даних.';
     setGeneral('');
@@ -239,7 +242,7 @@ export default function LeadForm({
     const attribution = getAttribution();
     const payload: LeadCreate = {
       name: name.trim(),
-      phone: phone.trim(),
+      phone,
       contact_method: method,
       source,
       consent,
@@ -321,11 +324,8 @@ export default function LeadForm({
 
       <div>
         <Label htmlFor="lead-phone" className="mb-1.5">Телефон *</Label>
-        <Input id="lead-phone" name="phone" type="tel" inputMode="tel" required maxLength={32}
-          autoComplete="tel" placeholder="+380…"
-          value={phone} aria-invalid={!!errors.phone} aria-describedby={errors.phone ? 'lead-phone-err' : undefined}
-          onChange={(e) => { touched.current.phone = true; setPhone(e.target.value); if (e.target.value.trim()) fixed('phone'); }} />
-        <FieldError id="lead-phone-err" text={errors.phone} />
+        <PhoneInput id="lead-phone" required value={phone} error={errors.phone}
+          onValueChange={(value) => { touched.current.phone = true; setPhone(value); if (value) fixed('phone'); }} />
       </div>
 
       <fieldset>

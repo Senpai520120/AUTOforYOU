@@ -7,6 +7,7 @@ from content.models import PERSONAL_DATA_ERROR
 from content.personal_data import find_personal_data
 from core.c2c import c2c_enabled
 from core.modules import module_enabled
+from core.phones import normalize_phone
 from landings.services import get_published_page
 from listings.models import Listing
 from listings.permissions import can_view_wholesale
@@ -35,7 +36,6 @@ from .validators import (
     CONTROL_CHARS_MESSAGE,
     CONTROL_CHARS_MULTILINE,
     clean_attribution,
-    normalize_ua_phone,
 )
 
 # Чужой и несуществующий объект неразличимы: нет утечки существования.
@@ -98,7 +98,7 @@ class LeadCreateSerializer(serializers.Serializer):
 
     def validate_phone(self, value):
         try:
-            return normalize_ua_phone(value)
+            return normalize_phone(value)
         except DjangoValidationError as exc:
             raise serializers.ValidationError(exc.messages)
 
