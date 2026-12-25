@@ -127,7 +127,7 @@ test.describe('Confirmation of a payment (9.14)', () => {
     const rows = page.getByTestId('payment-row');
     await expect(rows).toHaveCount(2);
     await expect(rows.filter({ hasText: 'Mazda 6 2019' }).getByRole('button')).toHaveCount(0);
-    await rows.filter({ hasText: 'Не оплачено' }).getByRole('button', { name: 'Оплатити ще раз: Audi A4 2018' }).click();
+    await rows.filter({ hasText: 'Не оплачено' }).getByRole('button', { name: 'Оплатити ще раз просування Audi A4 2018' }).click();
     await expect(page.getByRole('dialog', { name: 'Просування оголошення' }).getByText('Audi A4 2018')).toBeVisible();
   });
 });
