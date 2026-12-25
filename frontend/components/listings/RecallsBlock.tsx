@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { apiGet } from '@/api/client';
+import { recallSystem } from '@/lib/recall-systems';
 
 export interface Recall {
   campaign: string;
@@ -51,7 +52,7 @@ export default function RecallsBlock({ make, model, year }: { make: string; mode
       <ul className="divide-y rounded-xl border bg-card text-sm">
         {data.results.map((r) => (
           <li key={r.campaign} className="flex flex-col gap-1 p-4">
-            <span className="font-semibold text-foreground">{r.component || 'Без вказаного вузла'}</span>
+            <span className="font-semibold text-foreground">{recallSystem(r.component)}</span>
             <span className="text-muted-foreground">
               {formatDate(r.report_date)}
               {r.report_date ? ' · ' : ''}

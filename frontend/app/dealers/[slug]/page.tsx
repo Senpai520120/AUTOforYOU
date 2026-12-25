@@ -17,7 +17,7 @@ import { INTERNAL_API_URL, internalHeaders } from '@/lib/config.server';
 import { breadcrumbLd, dealerLd } from '@/lib/jsonld';
 import { DEALER_NOT_FOUND, VERIFIED_DEALER_LABEL } from '@/lib/labels';
 import { buildMetadata } from '@/lib/seo';
-import { publicMedia } from '@/lib/server-api';
+import { ApiUnavailableError, publicMedia } from '@/lib/server-api';
 import type { PublicDealer } from '@/lib/types';
 
 // The page follows every change of the salon and its ads; the backend is absent during the build.
@@ -70,15 +70,7 @@ export default async function DealerPage({ params, searchParams }: { params: Par
   }
 
   if (data.kind === 'not-found') notFound();
-  if (data.kind === 'error') {
-    return (
-      <div className="max-w-3xl mx-auto">
-        <div role="alert" className="bg-destructive/10 border border-destructive/40 rounded-xl p-8 text-center text-sm text-destructive">
-          Не вдалося завантажити сторінку автосалону. Спробуйте оновити сторінку пізніше.
-        </div>
-      </div>
-    );
-  }
+  if (data.kind === 'error') throw new ApiUnavailableError();
 
   const d = data.dealer;
   const { results, next, previous } = d.listings;

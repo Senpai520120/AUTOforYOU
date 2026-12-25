@@ -200,3 +200,19 @@ test.describe('9.86: crash-test stars', () => {
     await expect(block.getByRole('term')).toHaveText(['Лобове зіткнення', 'Стійкість до перекидання']);
   });
 });
+
+test('9.84: recalls name the system in Ukrainian, an unknown one stays as NHTSA wrote it', async ({ page }) => {
+  const recall = (campaign: string, component: string) => (
+    { campaign, component, summary: '', report_date: '2020-11-04', url: 'https://www.nhtsa.gov/recalls' });
+  await page.route('**/api/v1/vehicles/recalls/**', (route) => route.fulfill({ json: { count: 3, results: [
+    recall('20V1', 'FUEL SYSTEM, GASOLINE:DELIVERY:FUEL PUMP'), recall('20V2', 'UNKNOWN OR OTHER'), recall('20V3', 'NEW SYSTEM:PART'),
+  ] } }));
+  await openAd(page, await adId(page.request, 'Lifecycle', 'LcSimilar'));
+  const rows = page.getByTestId('recalls-block').getByRole('listitem');
+  await expect(rows).toContainText(['Паливна система (бензин)', 'Без вказаного вузла', 'NEW SYSTEM']);
+});
+
+test('9.84: a shared calculation that is gone says so in the heading', async ({ page }) => {
+  await page.goto('/shared-calculation#no-such-link');
+  await expect(page.getByRole('heading', { level: 1, name: 'Розрахунок не знайдено' })).toBeVisible();
+});
