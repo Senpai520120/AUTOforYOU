@@ -173,8 +173,11 @@ def _csv_rows(archive_path):
 
 def _header_index(header):
     names = [name.strip().upper() for name in header]
-    if 'OPER' not in names and 'OPER_CODE' in names:
-        names[names.index('OPER_CODE')] = 'OPER'
+    if 'OPER' not in names:
+        # the file of 2026 names the column by its SQL expression: CD.OPER_CODE||'-'||CD.OPERAS
+        operation = [position for position, name in enumerate(names) if re.search(r'\bOPER_CODE\b', name)]
+        if len(operation) == 1:
+            names[operation[0]] = 'OPER'
     missing = [name for name in REQUIRED_COLUMNS if name not in names]
     unknown = [name for name in names if name not in KNOWN_COLUMNS]
     if missing or unknown:
@@ -186,7 +189,7 @@ def _header_index(header):
 
 
 def _parse_date(value):
-    for pattern in ('%d.%m.%Y', '%Y-%m-%d'):
+    for pattern in ('%d.%m.%Y', '%Y-%m-%d', '%d.%m.%y'):
         try:
             return datetime.strptime(value, pattern).date()
         except ValueError:
