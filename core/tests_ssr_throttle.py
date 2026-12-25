@@ -261,12 +261,19 @@ class PagesRateLimitTests(SimpleTestCase):
 
     def test_static_assets_have_empty_key_and_pages_are_keyed_by_ip(self):
         text = DEFAULT_CONF.read_text(encoding="utf-8")
-        block = re.search(r"map \$uri \$pages_key \{(.*?)\n\}", text, flags=re.S).group(1)
+        block = re.search(r"map \$uri \$page_client \{(.*?)\n\}", text, flags=re.S).group(1)
         self.assertRegex(block, r"~\^/_next/\(static\|image\)/\s+\"\";")
         self.assertRegex(block, r"default\s+\$binary_remote_addr;")
         pattern = re.search(r"~\*(\S+)\s+\"\";", block).group(1)
         self.assertTrue(re.search(pattern, "/logo.svg", flags=re.I))
         self.assertFalse(re.search(pattern, "/ua/", flags=re.I))
+
+    def test_prefetch_is_limited_apart_from_the_pages(self):
+        text = DEFAULT_CONF.read_text(encoding="utf-8")
+        self.assertRegex(text, r'map \$http_next_router_prefetch \$pages_key \{\s+""\s+\$page_client;\s+default\s+"";')
+        self.assertRegex(text, r'map \$http_next_router_prefetch \$prefetch_key \{\s+""\s+"";\s+default\s+\$page_client;')
+        self.assertIn("limit_req_zone $prefetch_key zone=prefetch:10m rate=${NGINX_PAGES_RATE};", text)
+        self.assertRegex(LOCATIONS.read_text(encoding="utf-8"), r"limit_req zone=prefetch burst=\d+ nodelay;")
 
     def test_frontend_location_uses_the_zone_with_burst_and_429(self):
         text = LOCATIONS.read_text(encoding="utf-8")

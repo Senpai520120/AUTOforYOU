@@ -31,12 +31,24 @@ limit_req_zone $health_key zone=health:1m rate=30r/m;
 
 # Страницы сайта (12.4): SSR Next не ограничен в backend (ключ X-Internal-SSR-Key), поэтому лимит на входе в nginx.
 # ${NGINX_PAGES_RATE} с IP; статика и картинки Next (ключ пустой) не считаются. Burst - в location /.
-map $uri $pages_key {
+map $uri $page_client {
     ~^/_next/(static|image)/  "";
     ~*\.(?:js|css|map|png|jpe?g|gif|svg|webp|avif|ico|woff2?|ttf|otf)$  "";
     default                   $binary_remote_addr;
 }
+# Next loads the pages behind visible links in advance, up to 50 requests a page (9.84). They have a count of
+# their own, so a visitor who turns pages fast is not refused the page itself. Anyone can send the header:
+# that only adds the second limit to the first.
+map $http_next_router_prefetch $pages_key {
+    ""       $page_client;
+    default  "";
+}
+map $http_next_router_prefetch $prefetch_key {
+    ""       "";
+    default  $page_client;
+}
 limit_req_zone $pages_key zone=pages:10m rate=${NGINX_PAGES_RATE};
+limit_req_zone $prefetch_key zone=prefetch:10m rate=${NGINX_PAGES_RATE};
 
 # Connection: upgrade только при наличии заголовка Upgrade (12-Q12).
 map $http_upgrade $connection_upgrade {
