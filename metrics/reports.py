@@ -10,7 +10,7 @@ from datetime import date, datetime, time, timedelta
 from statistics import median
 
 from django.conf import settings
-from django.db.models import Sum
+from django.db.models import F, Q, Sum
 from django.utils import timezone
 
 from leads.funnel import source_counts
@@ -55,8 +55,12 @@ def _metric_total(key: str, start: date, end: date) -> int:
 
 
 def unanswered_lead_queryset():
-    """Заявки, на которые брокер не ответил. Повторы (10.13) не считаются: отвечают на первую."""
-    return Lead.objects.filter(first_response_at__isnull=True, status=LeadStatus.NEW, duplicate_of__isnull=True)
+    """Заявки, на которые брокер не ответил. Повторы (10.13) не считаются: отвечают на первую.
+    A repeat sent after the first answer counts: the client is waiting again."""
+    return Lead.objects.filter(
+        Q(duplicate_of__isnull=True) | Q(created_at__gt=F('duplicate_of__first_response_at')),
+        first_response_at__isnull=True, status=LeadStatus.NEW,
+    )
 
 
 def unanswered_leads(now=None):

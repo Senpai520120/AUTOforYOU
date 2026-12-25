@@ -28,13 +28,14 @@ from users.permissions import IsEmailVerified, IsVerifiedDealer
 
 from . import dealer_pages
 from .dealer_limits import active_listing_limit, live_subscription
-from .models import City, DealerPage, DealerPageStatus, DealerPlan, DealerSubscription, LocalListing
+from .models import City, DealerPage, DealerPageStatus, DealerPlan, DealerSubscription
 from .phone import verified_phone
+from .seller_stats import seller_reputation, seller_reviews
 from .serializers import CitySearchSerializer, LocalListingListSerializer
-from .services import active_listings_count
+from .services import active_listings_count, published_ads
 from .signals import delete_files_after_commit
 from .throttles import ContactDailyThrottle
-from .views import base_queryset, seller_reputation, seller_reviews
+from .views import base_queryset
 
 
 class DealerReviewSerializer(serializers.Serializer):
@@ -99,7 +100,7 @@ class DealerListView(generics.ListAPIView):
     serializer_class = DealerAddressSerializer
 
     def get_queryset(self):
-        active = LocalListing.objects.filter(owner=OuterRef('user'), status=LocalListing.Status.ACTIVE)
+        active = published_ads().filter(owner=OuterRef('user'))
         return DealerPage.objects.public().filter(Exists(active)).order_by('pk')
 
 
@@ -109,7 +110,7 @@ class DealerPublicView(APIView):
     @extend_schema(tags=['local'], summary='Публічна сторінка автосалону', responses=PublicDealerSerializer)
     def get(self, request, slug):
         page = get_object_or_404(_public_pages(), slug=slug)
-        listings = base_queryset().filter(owner=page.user, status=LocalListing.Status.ACTIVE).order_by(
+        listings = published_ads(base_queryset()).filter(owner=page.user).order_by(
             '-created_at', '-pk')
         paginator = PageNumberPagination()
         rows = paginator.paginate_queryset(listings, request, view=self)

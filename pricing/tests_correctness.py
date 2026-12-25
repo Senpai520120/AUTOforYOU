@@ -11,6 +11,7 @@ from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.db import IntegrityError, transaction
 from django.test import SimpleTestCase
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from pricing.cache import invalidate_all
@@ -37,6 +38,7 @@ from pricing.models import (
     PensionFundBracket,
     UsLandRoute,
 )
+from pricing.serializers import CalculateInputSerializer
 from pricing.tests_helpers import cache_invalidation_immediate
 from tests.base import CleanCacheTestCase
 from tests.factories import make_staff
@@ -155,6 +157,18 @@ class SelectRatesPureTests(SimpleTestCase):
 
 
 # ─── Периоды тарифов ─────────────────────────────────────────────────────────
+
+class VehicleYearLimitTests(SimpleTestCase):
+    def _errors(self, year):
+        serializer = CalculateInputSerializer(data={**PAYLOAD, 'vehicle_year': year})
+        serializer.is_valid()
+        return serializer.errors.get('vehicle_year')
+
+    def test_next_year_is_the_last_accepted(self):
+        next_year = timezone.localdate().year + 1
+        self.assertIsNone(self._errors(next_year))
+        self.assertEqual(self._errors(next_year + 1), ['Вкажіть коректний рік випуску.'])
+
 
 class DateRangeValidationTests(CleanCacheTestCase):
     def _route(self, valid_from, valid_to=None, **kw):

@@ -15,6 +15,7 @@ from saved_searches import tasks
 from saved_searches.models import SavedSearch
 from saved_searches.tasks import check_saved_searches
 from tests.factories import make_local_listing, make_moderator, make_user
+from vehicles.models import VehicleMake, VehicleModel
 
 URL = '/api/v1/saved-searches/'
 NUL = chr(0)
@@ -285,3 +286,24 @@ class SavedSearchDigestTests(TestCase):
         self.assertEqual(result, {'processed': 1})
         second.refresh_from_db()
         self.assertGreater(second.last_notified_at, self.t0)
+
+
+class SavedSearchOwnAdsTests(TestCase):
+    def test_own_ads_are_not_reported(self):
+        user = make_user('ss_own@test.com')
+        ss = SavedSearch.objects.create(user=user, name='Mine', filters={})
+        make_local_listing(user)
+        other = make_local_listing(make_user('ss_own_other@test.com'))
+
+        found, _ = tasks._matching_listings(ss)
+
+        self.assertEqual(list(found.values_list('pk', flat=True)), [other.pk])
+
+    def test_names_behind_the_ids_are_served(self):
+        user = make_user('ss_names@test.com')
+        model = VehicleModel.objects.create(make=VehicleMake.objects.create(name='Testmake'), name='Testmodel')
+        SavedSearch.objects.create(user=user, name='By id', filters={'model_id': str(model.pk)})
+        client = APIClient()
+        client.force_authenticate(user)
+
+        self.assertEqual(client.get(URL).data['results'][0]['model_name'], 'Testmodel')

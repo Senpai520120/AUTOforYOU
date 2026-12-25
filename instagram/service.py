@@ -34,6 +34,7 @@ from instagram.provider import (
 )
 from integrations.base import MODE_REAL
 from local_listings.models import LocalListing
+from local_listings.services import is_published, published_ads
 
 logger = logging.getLogger(__name__)
 
@@ -82,8 +83,7 @@ def withdrawal_reason(listing) -> str:
     """Why the ad may not be on Instagram at all, or ''. A post of such an ad is removed."""
     if listing is None:
         return REASON_OBJECT_DELETED
-    if listing.status != listing.Status.ACTIVE or (
-            listing.expires_at is not None and listing.expires_at <= timezone.now()):
+    if not is_published(listing):
         return REASON_NOT_ACTIVE
     if listing.owner.is_banned:
         return REASON_OWNER_BANNED
@@ -485,9 +485,8 @@ def _new_candidates():
         return []
     posts = InstagramPost.objects.filter(local_listing=OuterRef('pk'))
     since = timezone.now() - timedelta(hours=settings.INSTAGRAM_REPOST_COOLDOWN_HOURS)
-    return (LocalListing.objects
-            .filter(Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now()),
-                    status=LocalListing.Status.ACTIVE, created_at__gte=cfg.consent_from, owner__is_banned=False)
+    return (published_ads()
+            .filter(created_at__gte=cfg.consent_from, owner__is_banned=False)
             .exclude(Exists(posts.filter(Q(status__in=LIVE_STATUSES) | Q(publish_started_at__gt=since))))
             # Same rule as `request_publish`: a failure or an admin removal in the latest row is final.
             .annotate(last_status=Coalesce(Subquery(posts.order_by('-pk').values('status')[:1]), Value('')),

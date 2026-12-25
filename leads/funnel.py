@@ -1,6 +1,6 @@
 """Агрегаты «Воронка за місяць». Только счётчики, без ПДн."""
 import re
-from datetime import UTC, datetime
+from datetime import datetime
 
 from django.db.models import Count
 from django.utils import timezone
@@ -13,19 +13,20 @@ _MONTH = re.compile(r'^(\d{4})-(\d{2})$')
 
 
 def parse_month(raw: str | None) -> tuple[int, int]:
-    """?month=ГГГГ-ММ; при неверном значении - текущий месяц (UTC)."""
+    """?month=ГГГГ-ММ; при неверном значении - текущий месяц (TIME_ZONE)."""
     match = _MONTH.match((raw or '').strip())
     if match:
         year, month = int(match.group(1)), int(match.group(2))
         if 2000 <= year <= 2100 and 1 <= month <= 12:
             return year, month
-    now = timezone.now().astimezone(UTC)
+    now = timezone.localtime()
     return now.year, now.month
 
 
 def month_bounds(year: int, month: int) -> tuple[datetime, datetime]:
-    start = datetime(year, month, 1, tzinfo=UTC)
-    end = datetime(year + month // 12, month % 12 + 1, 1, tzinfo=UTC)
+    tz = timezone.get_current_timezone()
+    start = datetime(year, month, 1, tzinfo=tz)
+    end = datetime(year + month // 12, month % 12 + 1, 1, tzinfo=tz)
     return start, end
 
 

@@ -1,11 +1,19 @@
-"""9.13: the seller's report on one ad, built from the daily counters of 8.8. Nothing here says who looked."""
+"""Figures about a seller and their ads.
+
+9.13: the report on one ad is built from the daily counters of 8.8; nothing in it says who looked.
+8.6: the reputation shown on the public pages of a seller and of a dealer.
+"""
 from datetime import timedelta
 from statistics import median
 
 from django.db import connection
 from django.db.migrations.recorder import MigrationRecorder
+from django.db.models import Avg
 from django.utils import timezone
 
+from users.display import public_display_name
+
+from .antispam import detect_contacts
 from .models import ListingDailyStat, LocalListing
 from .services import expiry_warn_days, published_ads
 from .stats import EVENT_FIELDS
@@ -14,6 +22,7 @@ PERIODS = (7, 30)
 METRICS = tuple(EVENT_FIELDS.values())
 # The migration that created the counters: the day it was applied is the day this server began to count.
 COUNTERS_MIGRATION = '0027_listingdailystat'
+SELLER_REVIEWS_LIMIT = 10
 
 FEW_PHOTOS = 5  # fewer than this gets a tip
 PRICE_SAMPLE_MIN = 5  # with fewer similar ads a median says nothing about the market
@@ -133,3 +142,30 @@ def build_tips(listing: LocalListing) -> list[dict]:
         if len(tips) == MAX_TIPS:
             break
     return tips
+
+
+def _public_review_text(text: str) -> str:
+    """Текст отзыва публичен с 8.6, но не модерируется: с контактами (телефон, email, ссылка) не показываем."""
+    return '' if detect_contacts(text or '') else (text or '')
+
+
+def seller_reviews(user):
+    from deals.models import Review
+
+    return Review.objects.filter(target=user).select_related('author').order_by('-created_at')
+
+
+def seller_reputation(user, reviews) -> dict:
+    """Deals, rating and latest reviews, shown on the seller page and on the dealer page."""
+    from deals.models import Deal
+
+    avg = reviews.aggregate(avg=Avg('rating'))['avg']
+    return {
+        'deal_count': Deal.objects.filter(seller=user, status=Deal.Status.CONFIRMED).count(),
+        'avg_rating': round(avg, 2) if avg is not None else None,
+        'reviews': [
+            {'rating': r.rating, 'text': _public_review_text(r.text), 'created_at': r.created_at,
+             'author_name': public_display_name(r.author)}
+            for r in reviews[:SELLER_REVIEWS_LIMIT]
+        ],
+    }

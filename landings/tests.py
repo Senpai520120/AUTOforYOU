@@ -29,10 +29,10 @@ from pricing.calculator import (
     calculate_landed_cost,
     select_rates,
 )
+from pricing.inputs import FORM_DEFAULTS
 from pricing.models import Calculation, ExchangeRate, OceanFreightRate
 from pricing.services import calculation_token
 from pricing.tests_helpers import cache_invalidation_immediate
-from pricing.views import FORM_DEFAULTS
 from site_settings.models import SiteSettings
 from tests.base import CleanCacheTestCase
 from tests.factories import make_admin_role, make_broker, make_moderator, make_staff, make_user
@@ -143,6 +143,26 @@ class CalculationServiceTests(SeededCase):
         self.assertIsNotNone(calc)
         self.assertIs(calc['exchange_rate_stale'], True)
         self.assertIn('застарілий', calc['exchange_rate_warning'])
+        page.is_published = True
+        page.save()
+        public = APIClient().get(detail_url(page.slug)).data['calculation']
+        self.assertIs(public['exchange_rate_stale'], True)
+        self.assertEqual(public['exchange_rate_warning'], calc['exchange_rate_warning'])
+
+    def test_diesel_hybrid_pays_diesel_excise(self):
+        for fuel in ('hybrid', 'phev'):
+            with self.subTest(fuel=fuel):
+                diesel = build_landing_calculation(make_page(slug=f'{fuel}-d', fuel_type=fuel, hybrid_engine='diesel'))
+                plain = build_landing_calculation(make_page(slug=f'{fuel}-p', fuel_type=fuel))
+                pure_diesel = build_landing_calculation(make_page(slug=f'{fuel}-pure', fuel_type='diesel'))
+                self.assertEqual(plain['inputs']['hybrid_engine'], 'petrol')
+                self.assertEqual(diesel['inputs']['hybrid_engine'], 'diesel')
+                self.assertEqual(diesel['breakdown']['excise_eur'], pure_diesel['breakdown']['excise_eur'])
+                self.assertNotEqual(diesel['breakdown']['excise_eur'], plain['breakdown']['excise_eur'])
+
+    def test_hybrid_engine_is_ignored_for_other_fuels(self):
+        calc = build_landing_calculation(make_page(hybrid_engine='diesel'))
+        self.assertNotIn('hybrid_engine', calc['inputs'])
 
     def test_electric_needs_battery(self):
         page = make_page(fuel_type='electric', engine_cc=None, battery_capacity_kwh=None)

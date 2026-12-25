@@ -33,10 +33,9 @@ class CalculateInputSerializer(serializers.Serializer):
         error_messages={'invalid_choice': 'Оберіть тип двигуна гібрида зі списку.'},
     )
     vehicle_year = serializers.IntegerField(
-        min_value=1900, max_value=2100,
+        min_value=1900,
         error_messages={'required': 'Вкажіть рік випуску.', 'null': 'Вкажіть рік випуску.',
-                        'invalid': 'Рік випуску має бути числом.', 'min_value': 'Вкажіть коректний рік випуску.',
-                        'max_value': 'Вкажіть коректний рік випуску.'},
+                        'invalid': 'Рік випуску має бути числом.', 'min_value': 'Вкажіть коректний рік випуску.'},
     )
     # Ёмкость батареи в кВт·ч (2.5, 02-Q3): обязательна и > 0 для electric, для остальных не нужна
     battery_capacity_kwh = serializers.DecimalField(
@@ -44,7 +43,7 @@ class CalculateInputSerializer(serializers.Serializer):
         required=False, allow_null=True,
     )
     auction = serializers.ChoiceField(choices=['copart', 'iaai'], default='copart')
-    # Тип участника / оплаты / титула (тиер buyer fee). Не передано - дефолт из pricing.views.FORM_DEFAULTS (02-C11).
+    # Тип участника / оплаты / титула (тиер buyer fee). Не передано - дефолт из pricing.inputs.FORM_DEFAULTS (02-C11).
     member_type = serializers.ChoiceField(choices=['public', 'licensed', 'broker'], required=False)
     payment_type = serializers.ChoiceField(choices=['secured', 'unsecured'], required=False)
     title_type = serializers.ChoiceField(choices=['clean', 'salvage', 'any'], required=False)
@@ -74,6 +73,12 @@ class CalculateInputSerializer(serializers.Serializer):
     # Дата оформления таможни (YYYY-MM-DD). По ней берётся курс НБУ.
     # Если не указана - сегодня. Курс берётся последний не позже этой даты; курса «из будущего» нет (02-Q5).
     calculation_date = serializers.DateField(required=False, allow_null=True, default=None)
+
+    def validate_vehicle_year(self, value):
+        # Next model year is already on sale; anything later does not exist. Not a field bound: the year moves.
+        if value > timezone.localdate().year + 1:
+            raise serializers.ValidationError('Вкажіть коректний рік випуску.')
+        return value
 
     def validate_calculation_date(self, value):
         # 2.17 (E10): будущие (ещё не вступившие) тарифы гостю не показываем. Нижней границы нет.

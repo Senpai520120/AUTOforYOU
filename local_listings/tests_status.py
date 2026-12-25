@@ -55,6 +55,8 @@ ALLOWED_STATUS_WRITES = {
     ('local_listings/dealer_pages.py', '_close'): 1,
     ('local_listings/dealer_pages.py', 'unblock'): 1,
     # other models
+    ('payments/services.py', '_settle'): 1,
+    ('payments/services.py', 'mark_refunded'): 1,
     ('local_listings/dealer_feed.py', '__init__'): 1,
     ('local_listings/dealer_feed.py', '_close_dead_runs'): 1,
     ('local_listings/dealer_feed.py', '_finish'): 1,

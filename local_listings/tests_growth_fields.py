@@ -342,6 +342,7 @@ class TestFilters(ApiCase):
         self.assertEqual(resp.json()['filters'], filters)
         saved = SavedSearch.objects.get()
         saved.created_at = timezone.now() - timezone.timedelta(days=1)
+        saved.user = make_user()  # the owner's own ads are never reported to them
         LocalListing.objects.update(moderated_at=timezone.now())
         self.assertEqual(list(_matching_listings(saved)[0].values_list('pk', flat=True)), [self.strong.pk])
 

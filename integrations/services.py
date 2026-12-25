@@ -90,7 +90,8 @@ def get_recalls(make: str, model: str, year: int) -> dict:
 
     - mode off -> empty, no network; mode demo -> empty, no network, nothing cached;
     - success is cached for 24h (key is normalized: case and extra spaces do not matter);
-    - network/HTTP/shape failure -> empty; NHTSA is asked again only after RECALLS_DOWN_TTL.
+    - network/5xx/429/shape failure -> empty; NHTSA is asked again only after RECALLS_DOWN_TTL;
+    - another 4xx -> empty for this car only, for the same time.
     """
     make, model = ' '.join(make.split()), ' '.join(model.split())
     provider = NHTSARecallsProvider()
@@ -108,6 +109,13 @@ def get_recalls(make: str, model: str, year: int) -> dict:
         return dict(RECALLS_EMPTY)
     try:
         data = provider.call(provider.fetch, make, model, year)
+    except httpx.HTTPStatusError as exc:
+        status = exc.response.status_code
+        if 400 <= status < 500 and status != 429:
+            # NHTSA rejects this one car: the service is up, so other cars are still asked.
+            cache.set(key, RECALLS_EMPTY, RECALLS_DOWN_TTL)
+            return dict(RECALLS_EMPTY)
+        data = {'error': 'service_unavailable'}
     except (httpx.HTTPError, ValueError):
         data = {'error': 'service_unavailable'}
     if data.get('error'):

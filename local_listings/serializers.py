@@ -40,6 +40,7 @@ from .services import (
     is_sold_noindex,
     notify_pending,
     public_price_rows,
+    published_ads,
     sold_noindex_days,
 )
 from .status import journal_created
@@ -435,7 +436,7 @@ class LocalListingDetailSerializer(LocalListingListSerializer):
     def get_seller_active_listings_count(self, obj):
         if hasattr(obj, 'seller_active_count'):
             return obj.seller_active_count or 0
-        return LocalListing.objects.filter(owner_id=obj.owner_id, status=LocalListing.Status.ACTIVE).count()
+        return published_ads().filter(owner_id=obj.owner_id).count()
 
     @extend_schema_field(serializers.BooleanField())
     def get_is_owner(self, obj):

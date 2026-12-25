@@ -255,6 +255,22 @@ class PhoneWindowTests(DupBase):
         self.assertIsNone(dup.duplicate_of_id)
 
 
+    def test_closed_earlier_request_is_not_repeated(self):
+        for closed in services.CLOSED_STATUSES:
+            with self.subTest(closed):
+                Lead.objects.all().delete()
+                first = self.lead_of(self.send())
+                Lead.objects.filter(pk=first.pk).update(status=closed)
+                self.assertIsNone(self.lead_of(self.send()).duplicate_of_id)
+
+    def test_open_repeat_of_closed_root_is_not_repeated(self):
+        first = self.lead_of(self.send())
+        repeat = self.lead_of(self.send())
+        Lead.objects.filter(pk=first.pk).update(status='rejected')
+        third = self.lead_of(self.send())
+        self.assertEqual((repeat.duplicate_of_id, third.duplicate_of_id), (first.pk, None))
+
+
 @override_settings(LEAD_DUPLICATE_WINDOW_MINUTES=60)
 class DuplicateTextsTests(DupBase):
     def make_pair(self):
@@ -305,6 +321,18 @@ class BrokerAndAlertsTests(DupBase):
         Lead.objects.update(created_at=timezone.now() - timedelta(hours=5))
         warn, _ = unanswered_leads()
         self.assertEqual(warn, [self.lead_of(first).pk])
+
+    def test_repeat_after_the_first_answer_is_unanswered(self):
+        first = self.lead_of(self.send())
+        repeat = self.lead_of(self.send())
+        long_ago = timezone.now() - timedelta(hours=5)
+        Lead.objects.update(created_at=long_ago)
+        Lead.objects.filter(pk=first.pk).update(
+            status='in_progress', first_response_at=long_ago - timedelta(minutes=1))
+        self.assertEqual(unanswered_leads()[0], [repeat.pk])
+        # A repeat sent before the answer is covered by it.
+        Lead.objects.filter(pk=first.pk).update(first_response_at=long_ago + timedelta(minutes=1))
+        self.assertEqual(unanswered_leads()[0], [])
 
     def test_broker_serializer_returns_public_id_only(self):
         first = self.send()

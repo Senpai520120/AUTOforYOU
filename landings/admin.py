@@ -32,7 +32,7 @@ class ModelLandingPageAdmin(AdminOnlyMixin, admin.ModelAdmin):
         (None, {'fields': ('slug', 'make', 'model', 'year_from', 'year_to', 'generation', 'is_published', 'is_home_example',
                            'sort_order')}),
         ('Вхідні дані розрахунку', {'fields': (
-            'calc_year', 'auction_price_usd', 'fuel_type', 'engine_cc', 'battery_capacity_kwh', 'auction',
+            'calc_year', 'auction_price_usd', 'fuel_type', 'hybrid_engine', 'engine_cc', 'battery_capacity_kwh', 'auction',
             'auction_location', 'us_port', 'eu_port', 'calculation_preview')}),
         ('Тексти', {'fields': ('text_length', 'h1', 'intro', 'description', 'included_text', 'typical_term_text',
                                'meta_title', 'meta_description')}),

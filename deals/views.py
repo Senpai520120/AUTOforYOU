@@ -8,6 +8,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from local_listings.models import LocalListing
+from local_listings.services import published_ads
 
 from .models import Deal
 from .serializers import (
@@ -100,9 +101,7 @@ class SellerRatingView(APIView):
     def get(self, request, user_id):
         # Рейтинг только у продавцов с публичными объявлениями: иначе 404,
         # чтобы нельзя было перебирать user_id (06-S12).
-        if not LocalListing.objects.filter(
-            owner_id=user_id, status=LocalListing.Status.ACTIVE,
-        ).exists():
+        if not published_ads().filter(owner_id=user_id).exists():
             raise Http404
         data = seller_rating(user_id)
         return Response(SellerRatingSerializer(data).data)

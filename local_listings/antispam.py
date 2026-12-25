@@ -28,7 +28,10 @@ _PHONE_RE = re.compile(
     rf'(?<!\d)(?<!\d[.,])(?:3{_SEP}8{_SEP})?0{_SEP}[3-9](?:{_SEP}\d){{8}}(?!\d)'  # [38]0XXXXXXXXX, any grouping
     r'|'
     # +48..., 0048...; a code never starts with 0, so «1 000 000 000» is not taken for a number
-    rf'(?:\+|(?<!\d)(?<!\d[ .,])00){_SEP}[1-9](?:{_SEP}\d){{8,14}}(?!\d)',
+    rf'(?:\+|(?<!\d)(?<!\d[ .,])00){_SEP}[1-9](?:{_SEP}\d){{8,14}}(?!\d)'
+    r'|'
+    # Neighbours without «+»: Poland, Germany, the Baltics, Moldova, Romania, Czechia, Slovakia
+    r'(?<![\w.,])(?:(?:48|40|42[01])[ -]?\d{3}[ -]?\d{3}[ -]?\d{3}|49\d{10,11}|37[0-3]\d{8})(?!\w)',
 )
 
 _URL_RE = re.compile(

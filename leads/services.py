@@ -204,6 +204,7 @@ def _lock_phone(phone: str) -> None:
 
 def find_phone_duplicate(phone: str, now=None) -> Lead | None:
     """Корневая заявка окна LEAD_DUPLICATE_WINDOW_MINUTES с тем же нормализованным телефоном или None.
+    Closed requests and repeats of a closed root do not count: nobody would answer such a repeat.
     Окно 0 выключает проверку. Граница: заявка ровно N минут назад уже вне окна. Если самая ранняя заявка
     окна сама повтор, берётся её корень (цепочка не растёт)."""
     window = int(getattr(settings, 'LEAD_DUPLICATE_WINDOW_MINUTES', 0) or 0)
@@ -211,6 +212,7 @@ def find_phone_duplicate(phone: str, now=None) -> Lead | None:
         return None
     now = now or timezone.now()
     first = Lead.objects.filter(phone=phone, created_at__gt=now - timedelta(minutes=window)) \
+        .exclude(status__in=CLOSED_STATUSES).exclude(duplicate_of__status__in=CLOSED_STATUSES) \
         .select_related('duplicate_of').order_by('created_at', 'pk').first()
     if first is None:
         return None

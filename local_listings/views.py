@@ -65,7 +65,7 @@ from .models import (
 from .permissions import POSTING_CLOSED_DETAIL, CanPostLocalListing, posting_allowed
 from .phone import effective_contact_phone
 from .places import search_cities
-from .seller_stats import build_report
+from .seller_stats import build_report, seller_reputation, seller_reviews
 from .serializers import (
     CATALOG_ORDERINGS,
     CitySearchSerializer,
@@ -154,8 +154,8 @@ def _seller_stats_annotations():
     )
     # 8.6: число активных объявлений продавца - подзапросом, без N+1
     active_count = (
-        LocalListing.objects
-        .filter(owner=OuterRef('owner'), status=LocalListing.Status.ACTIVE)
+        published_ads()
+        .filter(owner=OuterRef('owner'))
         .order_by().values('owner').annotate(total=Count('pk')).values('total')[:1]
     )
     return {
@@ -317,7 +317,7 @@ class LocalListingDetailView(generics.RetrieveUpdateDestroyAPIView):
         """
         user = self.request.user
         # sold публичен (страница «Продано», F6); blocked/deleted/pending и т.д. - только владельцу, а deleted - только staff
-        public = Q(status__in=[LocalListing.Status.ACTIVE, LocalListing.Status.SOLD])
+        public = Q(status=LocalListing.Status.SOLD) | Q(pk__in=published_ads().values('pk'))
         if not user.is_authenticated:
             return base_queryset().filter(public)
         if user.has_perm('local_listings.moderate_locallisting'):
@@ -774,7 +774,7 @@ class LocalListingContactView(APIView):
 
     def _active_listing(self, pk):
         # Тільки ACTIVE: pending/sold/hidden/expired/rejected - 404 (телефон не віддається до модерації).
-        return get_object_or_404(LocalListing, pk=pk, status=LocalListing.Status.ACTIVE)
+        return get_object_or_404(published_ads(), pk=pk)
 
     def _reveal(self, listing, **who):
         record_contact_view(listing, **who)
@@ -828,7 +828,7 @@ class ListingViewEvent(APIView):
     throttle_scope = 'listing_view'
 
     def post(self, request, pk):
-        listing = LocalListing.objects.filter(pk=pk, status=LocalListing.Status.ACTIVE).only('pk', 'owner_id').first()
+        listing = published_ads().filter(pk=pk).only('pk', 'owner_id').first()
         if listing and is_countable_view(request, listing):
             record_listing_event(listing.pk, 'view')
         return Response(status=status.HTTP_204_NO_CONTENT)
@@ -836,7 +836,6 @@ class ListingViewEvent(APIView):
 
 # ─── Сторінка продавця (8.6, D3.1/J2.1) ──────────────────────────────────────
 
-SELLER_REVIEWS_LIMIT = 10
 
 
 class _ImportEstimateSerializer(serializers.Serializer):
@@ -859,36 +858,8 @@ class ListingImportEstimateView(APIView):
     def get(self, request, pk):
         if not module_enabled('buy_vs_import'):
             raise Http404
-        listing = get_object_or_404(LocalListing, pk=pk, status=LocalListing.Status.ACTIVE)
+        listing = get_object_or_404(published_ads(), pk=pk)
         return Response(listing_import_estimate(listing))
-
-
-def _public_review_text(text: str) -> str:
-    """Текст отзыва публичен с 8.6, но не модерируется: с контактами (телефон, email, ссылка) не показываем."""
-    from .antispam import detect_contacts
-    return '' if detect_contacts(text or '') else (text or '')
-
-
-def seller_reviews(user):
-    from deals.models import Review
-
-    return Review.objects.filter(target=user).select_related('author').order_by('-created_at')
-
-
-def seller_reputation(user, reviews) -> dict:
-    """Deals, rating and latest reviews, shown on the seller page and on the dealer page."""
-    from deals.models import Deal
-
-    avg = reviews.aggregate(avg=Avg('rating'))['avg']
-    return {
-        'deal_count': Deal.objects.filter(seller=user, status=Deal.Status.CONFIRMED).count(),
-        'avg_rating': round(avg, 2) if avg is not None else None,
-        'reviews': [
-            {'rating': r.rating, 'text': _public_review_text(r.text), 'created_at': r.created_at,
-             'author_name': public_display_name(r.author)}
-            for r in reviews[:SELLER_REVIEWS_LIMIT]
-        ],
-    }
 
 
 @extend_schema(tags=['local'], summary='Публічна сторінка продавця', responses=None)
@@ -911,7 +882,7 @@ class SellerPublicView(APIView):
         )
         if user is None:
             raise NotFound()
-        listings = base_queryset().filter(owner=user, status=LocalListing.Status.ACTIVE).order_by('-created_at')
+        listings = published_ads(base_queryset()).filter(owner=user).order_by('-created_at')
         reviews = seller_reviews(user)
         if not listings.exists() and not reviews.exists():
             raise NotFound()
@@ -964,7 +935,7 @@ class LocalListingPromoteView(APIView):
         # Чужое и несуществующее объявление неразличимы (404): не раскрываем существование.
         listing = get_object_or_404(LocalListing, pk=pk, owner=request.user)
 
-        tariff_code = request.data.get('tariff')
+        tariff_code = request.data.get('tariff') if isinstance(request.data, dict) else None
         if not tariff_code:
             return Response({'detail': "Поле tariff обов'язкове."}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -980,7 +951,9 @@ class LocalListingPromoteView(APIView):
 
         from payments.providers import get_payment_provider, unavailable_response
         from payments.services import (
+            PAYMENT_HELD_DETAIL,
             PRICES_NOT_CONFIRMED_DETAIL,
+            PaymentHeld,
             PricesNotConfirmed,
             PromotionNotAvailable,
             ensure_tariff_payable,
@@ -998,6 +971,8 @@ class LocalListingPromoteView(APIView):
             payment, checkout = start_promotion_checkout(request.user, listing, tariff)
         except PromotionNotAvailable:
             return Response(PROMOTE_ONLY_ACTIVE, status=status.HTTP_400_BAD_REQUEST)
+        except PaymentHeld:
+            return Response({'detail': PAYMENT_HELD_DETAIL}, status=status.HTTP_409_CONFLICT)
         return Response(
             {
                 'payment_id': payment.pk,

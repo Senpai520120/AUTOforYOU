@@ -3,6 +3,7 @@
 Формул здесь нет: подбор ставок - pricing.calculator.select_rates, расчёт - pricing.services.run_calculation.
 Модуль ничего не пишет в БД (ни Calculation, ни страницу).
 """
+import logging
 import uuid
 from datetime import date
 from decimal import Decimal
@@ -13,10 +14,17 @@ from django.utils import timezone
 
 from content.models import has_draft_marker
 from pricing import cache as pricing_cache
-from pricing.calculator import EV_FUEL_TYPES, MissingRate, applied_rates, exchange_rate_info, select_rates
+from pricing.calculator import (
+    EV_FUEL_TYPES,
+    HYBRID_FUEL_TYPES,
+    MissingRate,
+    applied_rates,
+    exchange_rate_info,
+    select_rates,
+)
+from pricing.inputs import FORM_DEFAULTS
 from pricing.models import parse_table_axis
 from pricing.services import build_price_table, run_calculation
-from pricing.views import FORM_DEFAULTS
 
 from .models import (
     THIN_TEXT_ERROR,
@@ -28,6 +36,8 @@ from .models import (
     ModelLandingPage,
     SelectionKind,
 )
+
+logger = logging.getLogger(__name__)
 
 CACHE_TTL = 600  # 10 минут; правка тарифов или страницы сбрасывает кэш сразу (версия + updated_at в ключе)
 CALC_SCHEMA = 'v2'  # 10.1: версия формы расчёта в кэше; менять при добавлении полей
@@ -41,31 +51,47 @@ def _cache_version() -> str:
             version = uuid.uuid4().hex
             cache.set(VERSION_KEY, version, None)
         return version
-    except Exception:
+    except Exception as exc:
+        _warn_cache('version', exc)
         return 'nocache'
 
 
 def bump_cache_version() -> None:
     try:
         cache.delete(VERSION_KEY)
-    except Exception:
-        pass
+    except Exception as exc:
+        _warn_cache('reset', exc)
+
+
+def _warn_cache(action: str, exc: Exception) -> None:
+    # Only the class: the message of a cache error may carry the server address with its password.
+    logger.warning('landings cache %s failed: %s', action, type(exc).__name__)
+
+
+def _cache_get(key: str):
+    """None on a miss and when the cache is down: the value is then built again."""
+    try:
+        return cache.get(key)
+    except Exception as exc:
+        _warn_cache('read', exc)
+        return None
+
+
+def _cache_set(key: str, value) -> None:
+    try:
+        cache.set(key, value, CACHE_TTL)
+    except Exception as exc:
+        _warn_cache('write', exc)
 
 
 def cached_calculation(page: ModelLandingPage) -> dict | None:
     """build_landing_calculation с кэшем. Ключ: версия каталога, страница, updated_at, дата расчёта."""
     key = f'landings:calc:{CALC_SCHEMA}:{_cache_version()}:{page.pk}:{page.updated_at.timestamp()}:{timezone.localdate()}'
-    try:
-        hit = cache.get(key)
-    except Exception:
-        hit = None
+    hit = _cache_get(key)
     if hit is not None:
         return hit['calc']
     calc = build_landing_calculation(page)
-    try:
-        cache.set(key, {'calc': calc}, CACHE_TTL)  # None (нет расчёта) тоже кэшируется
-    except Exception:
-        pass
+    _cache_set(key, {'calc': calc})  # None (нет расчёта) тоже кэшируется
     return calc
 
 
@@ -73,17 +99,11 @@ def cached_price_table(page: ModelLandingPage) -> dict | None:
     """Table «engine x year» for the page's inputs; None for electric cars or without any figure."""
     today = timezone.localdate()
     key = f'landings:table:v2:{_cache_version()}:{page.pk}:{page.updated_at.timestamp()}:{today}'
-    try:
-        hit = cache.get(key)
-    except Exception:
-        hit = None
+    hit = _cache_get(key)
     if hit is not None:
         return hit['table']
     table = _build_price_table(page, today)
-    try:
-        cache.set(key, {'table': table}, CACHE_TTL)
-    except Exception:
-        pass
+    _cache_set(key, {'table': table})
     return table
 
 
@@ -121,6 +141,7 @@ def _inputs(page: ModelLandingPage) -> dict | None:
         'auction_location': page.auction_location,
         'us_port': page.us_port,
         'eu_port': page.eu_port,
+        **({'hybrid_engine': page.hybrid_engine} if page.fuel_type in HYBRID_FUEL_TYPES else {}),
         **FORM_DEFAULTS,
     }
 
