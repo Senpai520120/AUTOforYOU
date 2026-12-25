@@ -291,7 +291,6 @@ def add_photo(user, state: State, file_id: str, size: int, mime: str, album: str
     if found.is_ad:
         if draft['data'] or _has_other_album(draft, album):
             draft = _part_with_album(user, state, draft, album, file_id)
-        _collect_album(state, draft, album)
         draft['group'] = album
         _fill(user, draft, found)
         if album and not note and draft is state.draft:
@@ -362,16 +361,6 @@ def _has_other_album(draft: dict, album: str) -> bool:
     """Photos of another car wait for their text here. A full album is the beginning of this one."""
     others = {source for _, source in draft.get('order', {}).values()} - {album, ''}
     return bool(album) and any(len(_album_photos(draft, other)) < ALBUM_MAX for other in others)
-
-
-def _collect_album(state: State, draft: dict, album: str) -> None:
-    """Two albums sent together arrive mixed: the photos of this one may lie in other drafts."""
-    if not album:
-        return
-    for other in filter(None, [state.draft, *state.queue]):
-        if other is not draft and not other['sending']:
-            for photo in _album_photos(other, album):
-                _move_photo(photo, other, draft)
 
 
 def _move_photo(photo: str, source: dict, target: dict) -> None:

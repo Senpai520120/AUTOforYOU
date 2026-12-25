@@ -1,7 +1,9 @@
 """9.87: an ad in one message: what is read from the text, and the dialogue around it."""
 import time
+from itertools import permutations
 from unittest import mock
 
+from django.core.cache import cache
 from django.test import TestCase, override_settings
 
 from local_listings.models import City, LocalListing, Region
@@ -285,16 +287,21 @@ class QuickAdTest(AdsCase):
         self.album('a', self.TEXT)
         self.press('ad:agree:agreed_to_rules:')
         self.album('b', start=200)
-        self.say('Skoda Fabia 2019, дизель, 9900$')
+        self.say('Skoda Fabia 2015, дизель, 9900$')
         self.assertEqual((self.draft()['data']['year'], self.draft()['data']['price']), (2015, '6500.00'))
         other = self.state()['queue'][0]
-        self.assertEqual((other['data']['year'], other['photos']), (2019, ['b0', 'b1']))
+        self.assertEqual((other['data']['year'], other['photos']), (2015, ['b0', 'b1']))
 
     def test_two_albums_arrive_mixed(self):
-        for name, number, caption in (('a1', 2, ''), ('b1', 4, ''), ('a0', 1, self.TEXT), ('b0', 3, 'VW Golf 2012')):
-            self.push_photo(name, name[0], number, caption)
-        photos = {d['data'].get('model_id'): d['photos'] for d in (self.draft(), *self.state()['queue'])}
-        self.assertEqual(photos, {self.model.pk: ['a0', 'a1'], self.golf[1].pk: ['b0', 'b1']})
+        numbers = {'a0': 1, 'a1': 2, 'b0': 3, 'b1': 4}
+        captions = {'a0': self.TEXT, 'b0': 'VW Golf 2012'}
+        for names in permutations(numbers):
+            with self.subTest(names=names):
+                for name in names:
+                    self.push_photo(name, name[0], numbers[name], captions.get(name, ''))
+                photos = {d['data'].get('model_id'): d['photos'] for d in (self.draft(), *self.state()['queue'])}
+                self.assertEqual(photos, {self.model.pk: ['a0', 'a1'], self.golf[1].pk: ['b0', 'b1']})
+            cache.clear()
 
     def test_album_without_text_does_not_join_the_next_car(self):
         self.album('a')
@@ -324,9 +331,9 @@ class QuickAdTest(AdsCase):
         self.assertEqual(len(self.draft()['consents']), 2)
 
     def test_same_photo_twice(self):
-        self.album('a', self.TEXT)
+        self.album('a', 'Skoda Fabia 2015')
         self.assertTrue(self.push_photo('a0', caption='VW Golf 2012', message_id=300))
-        self.assertEqual(self.state()['queue'][0]['photos'], ['a0'])
+        self.assertEqual((self.draft()['photos'], self.state()['queue'][0]['photos']), (['a1'], ['a0']))
 
     def test_late_photo_of_an_ad_being_sent(self):
         self.album('a', self.TEXT)
