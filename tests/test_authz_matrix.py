@@ -543,7 +543,7 @@ MATRIX: list[Case] = [
 
     # ---- Telegram (23-D91) -----------------------------------------------------------
     Case('telegram-link-token', 'post', other=200),
-    Case('telegram-unlink', 'delete', other=400, state=st_user,
+    Case('telegram-unlink', 'delete', other=400, state=st_user, payload={'password': TEST_PASSWORD},
          note='у постороннего Telegram не привязан: 400; привязка владельца цела'),
 
     # ---- контейнеры (13-S2) ----------------------------------------------------------

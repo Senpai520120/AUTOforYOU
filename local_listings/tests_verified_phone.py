@@ -11,6 +11,7 @@ from rest_framework.test import APIClient, APITestCase
 from core.test_runner import clear_aiogram_update_cache
 from tests.factories import (
     REQUIRED_SPECS,
+    TEST_PASSWORD,
     auth_client,
     catalog_ids,
     make_local_listing,
@@ -236,7 +237,7 @@ class TestUnlinkResetsPhone(APITestCase):
         self.assertEqual(self.listing.status, LocalListing.Status.ACTIVE)
 
     def test_site_unlink_resets_verification(self):
-        resp = auth_client(self.user).delete('/api/v1/telegram/link/')
+        resp = auth_client(self.user).delete('/api/v1/telegram/link/', {'password': TEST_PASSWORD}, format='json')
         self.assertEqual(resp.status_code, 200)
         self.user.refresh_from_db()
         self.assertIsNone(self.user.verified_phone)
