@@ -3,6 +3,7 @@ import datetime
 import logging
 from unittest.mock import patch
 
+from django.contrib import admin as django_admin
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -117,6 +118,33 @@ class SavedSearchDigestTests(TestCase):
         self._listing(timezone.now() - datetime.timedelta(hours=1))
         check_saved_searches()
         self.assertEqual(self._notifs().count(), 1)
+
+    def test_banned_or_leaving_owner_gets_nothing(self):
+        self._listing(timezone.now() - datetime.timedelta(hours=1))
+        for field, value in (('is_banned', True), ('deletion_scheduled_at', timezone.now()), ('is_active', False)):
+            with self.subTest(field):
+                owner = make_user(**{field: value})
+                search = SavedSearch.objects.create(user=owner, name='S', filters={}, last_notified_at=self.t0)
+                with patch('integrations.tasks.send_notification.delay') as send, \
+                        self.captureOnCommitCallbacks(execute=True):
+                    check_saved_searches()
+                    # banned between the selection and the processing
+                    self.assertFalse(tasks._process_search(search.pk, timezone.now()))
+                send.assert_not_called()
+                self.assertFalse(Notification.objects.filter(user=owner).exists())
+
+    def test_failed_letter_does_not_cancel_the_telegram_summary(self):
+        search = self._search()
+        SavedSearch.objects.filter(pk=search.pk).update(email=True)
+        self._listing(timezone.now() - datetime.timedelta(hours=1))
+        with patch('saved_searches.emails.email_new_ads', side_effect=ValueError('boom')), \
+                patch('integrations.tasks.send_notification.delay') as send, \
+                self.assertLogs('django.test', 'ERROR'), self.captureOnCommitCallbacks(execute=True):
+            check_saved_searches()
+        send.assert_called_once()
+
+    def test_staff_cannot_switch_the_letters_on(self):
+        self.assertIn('email', django_admin.site.get_model_admin(SavedSearch).get_readonly_fields(None))
 
     def test_listing_approved_before_cursor_not_sent(self):
         """Создано после курсора, но одобрено до него - не берётся (отбор не по created_at)."""

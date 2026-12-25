@@ -15,7 +15,6 @@ import json
 import logging
 from datetime import timedelta
 from decimal import Decimal
-from functools import partial
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -802,7 +801,7 @@ def publish_price(listing: LocalListing, at=None) -> None:
     row.published_at = at
     row.save()
     if last is not None:
-        transaction.on_commit(partial(_queue_price_drop, listing.pk), robust=True)
+        transaction.on_commit(lambda: _queue_price_drop(listing.pk), robust=True)
 
 
 def _queue_price_drop(listing_id: int) -> None:

@@ -5,13 +5,12 @@ bulk insert) and a bulk import costs one query per subscription, whatever the nu
 
 One run of one user is one transaction: `LotAlert` rows (unique per user and lot), the in-site notifications
 and the cursor are committed together. The Telegram message is built when it is sent, so a lot that is gone
-and a search that was switched off in between are left out.
+and a search that was switched off in between are left out (a text held for the quiet hours goes as it was written).
 """
 import logging
 import uuid
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
-from functools import partial
 from urllib.parse import urlencode
 
 from celery.exceptions import SoftTimeLimitExceeded
@@ -63,11 +62,7 @@ def alertable_lots():
 
 
 def _subscriptions():
-    return SavedSearch.objects.filter(
-        kind=SavedSearch.Kind.LOT, notify=True,
-        user__is_active=True, user__is_banned=False, user__deleted_at__isnull=True,
-        user__deletion_scheduled_at__isnull=True,
-    )
+    return SavedSearch.objects.to_alert(SavedSearch.Kind.LOT)
 
 
 def match_new_lots(frequency=SavedSearchFrequency.INSTANT) -> dict:
@@ -119,8 +114,9 @@ def _match_user(user_id: int, now, frequency=SavedSearchFrequency.INSTANT) -> bo
             for listing_id, search in found.items())
         SavedSearch.objects.filter(pk__in={s.pk for s in found.values()}).update(last_notified_at=now)
         _notify_on_site(user_id, found)
-        transaction.on_commit(partial(_queue_send, str(batch)), robust=True)
-        transaction.on_commit(partial(_email_searches, user_id, found), robust=True)
+        # Not partial: Django reads __qualname__ of a failed robust callback, and a partial has none.
+        transaction.on_commit(lambda: _queue_send(str(batch)), robust=True)
+        transaction.on_commit(lambda: _email_searches(user_id, found), robust=True)
     return True
 
 

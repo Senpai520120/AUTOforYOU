@@ -59,7 +59,7 @@ class SearchesBotTests(PrigonCase):
         self.assertFalse(SavedSearch.objects.filter(pk=self.mine.pk).exists())
 
     def test_foreign_search_is_not_touched(self):
-        for action in ('open', 'pause', 'delete', 'delete_yes'):
+        for action in ('open', 'pause', 'resume', 'delete', 'delete_yes'):
             with self.subTest(action):
                 reply = self.press(action, self.theirs)
                 self.assertIn('Пошук не знайдено', reply)
