@@ -27,7 +27,8 @@ SEARCHES_PER_MINUTE = 20  # a search reads the whole catalogue, and anybody may 
 
 _BOUND = re.compile(
     r'(?<!\w)(?P<side>від|от|до)\s*(?P<number>\d[\d \u00a0]*)\s*'
-    r'(?P<unit>\$|€|₴|(?:usd|eur|uah|грн|дол\w*|євро|евро|рок[иу]|року|р)(?!\w))?', re.IGNORECASE)
+    r'(?P<thousands>(?:тис|тыс)\w*\.?|[кk](?!\w))?\s*'
+    r'(?P<unit>\$|€|₴|(?:км|usd|eur|uah|грн|дол\w*|євро|евро|рок[иу]|року|р)(?!\w))?', re.IGNORECASE)
 _CURRENCY = {'$': 'USD', 'usd': 'USD', '€': 'EUR', 'eur': 'EUR', 'євро': 'EUR', 'евро': 'EUR',
              '₴': 'UAH', 'uah': 'UAH', 'грн': 'UAH'}
 
@@ -38,16 +39,19 @@ class SearchButton(CallbackData, prefix='sr'):
 
 
 def parse_query(text: str) -> dict:
-    """Catalogue parameters of a typed query. «від/до» with a year is about the year, with another number - the price
-    (dollars unless said otherwise); everything else goes to the text search."""
+    """Catalogue parameters of a typed query. «від/до» with a year is about the year, with «км» - the mileage, with another
+    number - the price (dollars unless said otherwise); everything else goes to the text search."""
     filters: dict[str, str] = {}
 
     def take(match) -> str:
-        number = int(re.sub(r'\D', '', match['number']))
+        number = int(re.sub(r'\D', '', match['number'])) * (1000 if match['thousands'] else 1)
         unit = (match['unit'] or '').lower()
         side = 'max' if match['side'].lower() == 'до' else 'min'
         currency = 'USD' if unit.startswith('дол') else _CURRENCY.get(unit)
-        if currency is None and 1900 <= number <= 2100:
+        if unit == 'км':
+            if side == 'max':  # the catalogue has no lower bound of the mileage
+                filters['mileage_max'] = str(number)
+        elif currency is None and 1900 <= number <= 2100:
             filters[f'year_{side}'] = str(number)
         else:
             filters[f'price_{side}'] = str(number)

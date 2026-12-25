@@ -233,6 +233,14 @@ class ParseQueryTest(SimpleTestCase):
             ('Audi від 5000 до 9000 євро',
              {'search': 'Audi', 'price_min': '5000', 'price_max': '9000', 'price_currency': 'EUR'}),
             ('Mazda 3', {'search': 'Mazda 3'}),
+            ('BMW до 15 тис', {'search': 'BMW', 'price_max': '15000', 'price_currency': 'USD'}),
+            ('BMW від 10к до 600 тисяч грн',
+             {'search': 'BMW', 'price_min': '10000', 'price_max': '600000', 'price_currency': 'UAH'}),
+            ('Kia до 100000 км', {'search': 'Kia', 'mileage_max': '100000'}),
+            ('Kia до 100 тис. км до 12000', {'search': 'Kia', 'mileage_max': '100000', 'price_max': '12000',
+                                             'price_currency': 'USD'}),
+            ('Kia від 5000 км', {'search': 'Kia'}),
+            ('до 15 кросовер', {'search': 'кросовер', 'price_max': '15', 'price_currency': 'USD'}),
         ):
             with self.subTest(text):
                 self.assertEqual(car_search.parse_query(text), expected)
