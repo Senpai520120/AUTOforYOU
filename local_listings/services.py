@@ -24,6 +24,7 @@ from django.utils import timezone
 
 from audit.models import AuditAction
 from audit.services import log_action
+from core.links import site_url
 from integrations.email import send_email
 from notifications.deferred import deliver_or_defer_email
 from notifications.preferences import MY_ADS
@@ -653,7 +654,7 @@ def _notify_owner(listing: LocalListing, *, approved: bool, reason: str = '') ->
         body = (
             f'Ваше оголошення «{title}» відхилено.\n'
             f'Причина: {reason}\n\n'
-            f'Ви можете відредагувати та надіслати повторно: {settings.SITE_URL}/me/local-listings'
+            f'Ви можете відредагувати та надіслати повторно: {site_url("/me/local-listings")}'
         )
         tg_text = f'❌ Оголошення «{title}» відхилено.\nПричина: {reason}'
         site_title = f'Оголошення «{title}» відхилено'
@@ -683,9 +684,7 @@ def _notify_owner(listing: LocalListing, *, approved: bool, reason: str = '') ->
 
 
 def _listing_url(listing: LocalListing) -> str:
-    from django.conf import settings
-    site = getattr(settings, 'SITE_URL', 'http://localhost:3000')
-    return f'{site}/local/{listing.pk}'
+    return site_url(f'/local/{listing.pk}')
 
 
 # ─── Журнал показов телефона (4.5a, 05-S6) ───────────────────────────────────

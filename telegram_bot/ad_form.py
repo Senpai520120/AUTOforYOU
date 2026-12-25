@@ -1,7 +1,7 @@
 """The ad form of the bot (partner ads): which fields are asked, in what order, and how an answer is read.
 
 A step names a field of ``LocalListingCreateSerializer``: its choices, limits and error texts come from there.
-A new optional field of the site form is one more ``Step`` with ``optional`` and a question in ``texts.py``.
+A new optional field of the site form is one more ``Step`` with ``optional`` and a question in ``text_registry.py``.
 """
 import re
 from collections.abc import Callable
@@ -38,7 +38,7 @@ class Found:
 @dataclass(frozen=True)
 class Step:
     field: str
-    ask: str                                              # key of the question in texts.REGISTRY
+    ask: str                                              # key of the question in text_registry.REGISTRY
     label: str = ''                                       # empty: the label of the site form
     search: Callable[[str, dict], Found] | None = None    # the answer is looked up, not typed in full
     optional: Callable[[dict], bool] = lambda data: False   # may be skipped

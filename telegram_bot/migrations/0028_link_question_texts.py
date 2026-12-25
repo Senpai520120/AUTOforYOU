@@ -1,4 +1,4 @@
-"""The question before a chat is linked (frozen copy, the live defaults are in texts.REGISTRY)."""
+"""The question before a chat is linked (frozen copy, the live defaults are in text_registry.REGISTRY)."""
 
 from django.db import migrations
 

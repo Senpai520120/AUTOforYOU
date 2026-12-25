@@ -33,7 +33,10 @@ from .direct import (
 from .exceptions import (
     ContactsInTextError,
     ConversationClosed,
+    ConversationRefused,
+    ListingUnavailable,
     MessagingBlocked,
+    NotParticipant,
     RecipientDeleted,
     RecipientUnavailable,
 )
@@ -48,12 +51,9 @@ PHOTO_PREVIEW = 'Фото'  # shown instead of the text of a message that has on
 BLOCKED = 'Зв’язатися з цим користувачем неможливо.'
 BLOCKED_BY_YOU = 'Ви заблокували цього користувача. Розблокуйте, щоб продовжити.'
 CANNOT_BLOCK = 'У цьому діалозі блокування недоступне.'
+WRITING_TO_SELF = 'Не можна писати самому собі.'
 
 User = get_user_model()
-
-
-class ListingUnavailable(LookupError):
-    """Лот не існує або недоступний користувачу (не розрізняємо) - view відповідає 404."""
 
 
 def handles_imports(user) -> bool:
@@ -123,7 +123,7 @@ def set_blocked(user, conversation: Conversation, blocked: bool) -> None:
     """Block or unblock the other participant. Repeating either changes nothing."""
     other_id = private_counterpart_id(user, conversation)
     if other_id is None:
-        raise ValueError(CANNOT_BLOCK)
+        raise ConversationRefused(CANNOT_BLOCK)
     if blocked:
         lock_contact(user.pk)
         # The unique constraint makes a concurrent double click end with one row.
@@ -142,61 +142,66 @@ def import_dialog_recipient():
     )
 
 
+def _open_local_ad_dialog(initiator, listing_id: int):
+    """(conversation, created) with the author of a local ad."""
+    from local_listings.models import LocalListing
+    from local_listings.services import published_ads
+    from local_listings.stats import record_listing_event
+
+    try:
+        listing = published_ads().get(pk=listing_id)
+    except LocalListing.DoesNotExist:
+        raise ConversationRefused('Оголошення не знайдено або неактивне.')
+    if listing.owner_id == initiator.pk:
+        raise ConversationRefused(WRITING_TO_SELF)
+    _ensure_not_blocked(initiator, listing.owner_id)
+    if not Conversation.objects.filter(initiator=initiator, local_listing=listing).exists():
+        check_new_dialog(initiator)
+
+    conv, created = _get_or_create(initiator, local_listing=listing)
+    if created:
+        conv.participants.set([initiator.pk, listing.owner_id])
+        record_listing_event(listing.pk, 'dialog_started')
+    return conv, created
+
+
+def _open_lot_dialog(initiator, listing_id: int):
+    """(conversation, created) with the company about an imported lot."""
+    from core.modules import module_enabled
+    from listings.models import Listing
+    from listings.permissions import can_see_wholesale
+
+    if not module_enabled('lots'):
+        raise ListingUnavailable('Оголошення не знайдено.')
+    try:
+        listing = Listing.objects.get(pk=listing_id, is_hidden=False)
+    except Listing.DoesNotExist:
+        raise ListingUnavailable('Оголошення не знайдено.')
+    if listing.channel == Listing.Channel.WHOLESALE and not can_see_wholesale(initiator):
+        raise ListingUnavailable('Оголошення не знайдено.')
+
+    conv, created = _get_or_create(initiator, imported_listing=listing)
+    if created:
+        recipient = import_dialog_recipient()
+        conv.participants.set([initiator.pk] + ([recipient.pk] if recipient else []))
+    return conv, created
+
+
 @transaction.atomic
 def get_or_create_conversation(initiator, listing_type: str, listing_id: int, first_text: str):
     """
     Повертає (conversation, created, message).
     Якщо діалог вже є — відкриває його і надсилає перше повідомлення.
-    Raises ValueError: оголошення не знайдено / initiator == власник.
+    Raises ConversationRefused: оголошення не знайдено / initiator == власник.
     """
-    from listings.models import Listing
-    from local_listings.models import LocalListing
-    from local_listings.services import published_ads
-    from local_listings.stats import record_listing_event
-
     if listing_type == 'local':
-        try:
-            listing = published_ads().get(pk=listing_id)
-        except LocalListing.DoesNotExist:
-            raise ValueError('Оголошення не знайдено або неактивне.')
-        if listing.owner_id == initiator.pk:
-            raise ValueError('Не можна писати самому собі.')
-        _ensure_not_blocked(initiator, listing.owner_id)
-        if not Conversation.objects.filter(initiator=initiator, local_listing=listing).exists():
-            check_new_dialog(initiator)
-
-        conv, created = _get_or_create(initiator, local_listing=listing)
-        if not created:
-            msg, _ = _add_message(initiator, conv, first_text)
-            return conv, False, msg
-        conv.participants.set([initiator.pk, listing.owner_id])
-        record_listing_event(listing.pk, 'dialog_started')
-
+        conv, created = _open_local_ad_dialog(initiator, listing_id)
     elif listing_type == 'imported':
-        from core.modules import module_enabled
-        from listings.permissions import can_see_wholesale
-
-        if not module_enabled('lots'):
-            raise ListingUnavailable('Оголошення не знайдено.')
-        try:
-            listing = Listing.objects.get(pk=listing_id, is_hidden=False)
-        except Listing.DoesNotExist:
-            raise ListingUnavailable('Оголошення не знайдено.')
-        if listing.channel == Listing.Channel.WHOLESALE and not can_see_wholesale(initiator):
-            raise ListingUnavailable('Оголошення не знайдено.')
-
-        conv, created = _get_or_create(initiator, imported_listing=listing)
-        if not created:
-            msg, _ = _add_message(initiator, conv, first_text)
-            return conv, False, msg
-        recipient = import_dialog_recipient()
-        participants = [initiator.pk] + ([recipient.pk] if recipient else [])
-        conv.participants.set(participants)
+        conv, created = _open_lot_dialog(initiator, listing_id)
     else:
-        raise ValueError('Невідомий тип оголошення.')
-
+        raise ConversationRefused('Невідомий тип оголошення.')
     msg, _ = _add_message(initiator, conv, first_text)
-    return conv, True, msg
+    return conv, created, msg
 
 
 @transaction.atomic
@@ -271,7 +276,7 @@ def _counterpart_if_open(sender, conversation: Conversation) -> int | None:
         and conversation.imported_listing_id is not None
     )
     if not is_participant and not is_admin_imported:
-        raise PermissionError('Ви не є учасником цього діалогу.')
+        raise NotParticipant('Ви не є учасником цього діалогу.')
     if conversation.direct_key:
         if not conversation.participants.exclude(pk=sender.pk).filter(deleted_at__isnull=True).exists():
             raise RecipientDeleted(RECIPIENT_DELETED)
@@ -303,7 +308,7 @@ def ensure_can_send(sender, conversation: Conversation, text: str, *, has_photos
 def send_message_to_conversation(sender, conversation: Conversation, text: str, photos=()):
     """Returns (message, detected_contacts_list). `photos` are pairs made by local_listings.submission.prepare_photo.
 
-    Raises PermissionError (не участник), ConversationClosed (объявление продано/снято, E5),
+    Raises NotParticipant (не участник), ConversationClosed (объявление продано/снято, E5),
     RecipientDeleted (собеседник удалил аккаунт, Q3), ContactsInTextError (антиспам hard).
     """
     other_id = _counterpart_if_open(sender, conversation)

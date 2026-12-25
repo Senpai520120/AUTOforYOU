@@ -399,3 +399,18 @@ class TestWholesaleHiddenWhenB2BDisabled(APITestCase):
         self.client.force_authenticate(make_admin_role())
         resp = self.client.get(f'/api/v1/listings/{self.wholesale.id}/')
         self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND)
+
+
+class TestOfferedLots(TestCase):
+    """Listing.objects.offered(): the lots that can still be asked for (leads, saved searches)."""
+
+    def test_hidden_demo_removed_and_sold_lots_are_not_offered(self):
+        seller = make_user()
+        in_stock = make_listing(make_vehicle(), seller)
+        in_transit = make_listing(make_vehicle(), seller, status='in_transit')
+        make_listing(make_vehicle(), seller, is_hidden=True)
+        make_listing(make_vehicle(), seller, is_demo=True)
+        make_listing(make_vehicle(), seller, availability=Listing.Availability.REMOVED)
+        make_listing(make_vehicle(), seller, status='sold')
+
+        self.assertQuerySetEqual(Listing.objects.offered(), {in_stock, in_transit}, ordered=False)

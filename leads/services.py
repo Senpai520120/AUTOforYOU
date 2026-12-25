@@ -219,6 +219,24 @@ def find_phone_duplicate(phone: str, now=None) -> Lead | None:
     return first.duplicate_of or first
 
 
+def lead_source(requested, *, calculation, listing, landing, local_listing):
+    """Entry point of a request: a landing page or an ad decides it, then the client, then what is attached.
+
+    None when nothing tells it.
+    """
+    if landing is not None:
+        return LeadSource.LANDING
+    if local_listing is not None:
+        return LeadSource.LOCAL_LISTING
+    if requested in LeadSource.values:
+        return requested
+    if calculation is not None:
+        return LeadSource.CALCULATOR
+    if listing is not None:
+        return LeadSource.LISTING
+    return None
+
+
 def create_lead(*, user, data: dict, calculation=None, listing=None, landing=None, local_listing=None,
                 idempotency_key=None, consent_method=ConsentMethod.LEAD_FORM, expected_partner=None) -> Lead:
     """Создаёт заявку. data уже провалидирован сериализатором; телефон и атрибуция
@@ -239,21 +257,15 @@ def create_lead(*, user, data: dict, calculation=None, listing=None, landing=Non
     if user is not None and not getattr(user, 'is_authenticated', False):
         user = None
 
-    if data.get('source') in LeadSource.values:
-        source = data['source']
-    elif calculation is not None:
-        source = LeadSource.CALCULATOR
-    elif listing is not None:
-        source = LeadSource.LISTING
-    else:
-        source = LeadSource.LANDING
+    source = lead_source(
+        data.get('source'), calculation=calculation, listing=listing, landing=landing, local_listing=local_listing,
+    ) or LeadSource.LANDING
     if listing is not None:
         # С лотом подпись формирует сервер: клиентскому значению не доверяем.
         vehicle = listing.vehicle
         fields['vehicle_label'] = f'{vehicle.make} {vehicle.model}'.strip()[:150]
 
     if local_listing is not None:
-        source = LeadSource.LOCAL_LISTING
         fields['vehicle_label'] = f'{local_listing.make} {local_listing.model} {local_listing.year}'[:150]
 
     snapshot = build_calculation_snapshot(calculation)
@@ -266,7 +278,6 @@ def create_lead(*, user, data: dict, calculation=None, listing=None, landing=Non
         total_usd, total_uah = Decimal(calc['total_usd']), Decimal(calc['total_uah'])
         fields['landing_slug'] = page.slug
         fields['vehicle_label'] = page.title[:150]
-        source = LeadSource.LANDING
 
     now = timezone.now()
     journal_cfg = LeadJournalSettings.get_solo()

@@ -6,8 +6,7 @@ import re
 import unicodedata
 from urllib.parse import urlsplit
 
-from django.conf import settings
-
+from core.links import site_url
 from local_listings.antispam import _EMAIL_RE, _INVISIBLE_RE, _MESSENGER_RE, detect_contacts
 
 PREPAYMENT, CARD_REQUEST, CARD = 'prepayment', 'card_request', 'card'
@@ -55,7 +54,7 @@ def _is_own_link(link: str) -> bool:
         host = urlsplit(link if '://' in link else f'//{link}').hostname or ''
     except ValueError:
         return False  # broken address: not ours
-    own = urlsplit(settings.SITE_URL).hostname or ''
+    own = urlsplit(site_url()).hostname or ''
     return host.removeprefix('www.') == own.removeprefix('www.')
 
 

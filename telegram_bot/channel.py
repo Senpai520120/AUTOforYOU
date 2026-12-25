@@ -26,6 +26,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from core.links import site_url
 from telegram_bot.models import (
     ACTIVE_POST_STATUSES,
     ChannelPost,
@@ -416,7 +417,7 @@ def _listing_card(listing):
     from telegram_bot.texts import get_text
 
     vehicle = listing.vehicle
-    url = f'{str(settings.SITE_URL).rstrip("/")}/listings/{listing.pk}'
+    url = site_url(f'/listings/{listing.pk}')
     prefix = get_text('channel_express_prefix') if listing.is_express_buyout else ''
     text = listing_card_html(
         (vehicle.make, vehicle.model, vehicle.year), listing.price, listing.currency,
@@ -445,7 +446,7 @@ def _local_card(listing):
     from telegram_bot.formatting import local_listing_card_html
     from telegram_bot.texts import get_text
 
-    url = f'{str(settings.SITE_URL).rstrip("/")}/local/{listing.pk}'
+    url = site_url(f'/local/{listing.pk}')
     text = local_listing_card_html(listing, url=url)
     return text, [{'text': get_text('btn_view_listing'), 'url': url}]
 

@@ -1,4 +1,4 @@
-"""Texts of `/prigon` (frozen copy, the live defaults are in texts.REGISTRY).
+"""Texts of `/prigon` (frozen copy, the live defaults are in text_registry.REGISTRY).
 
 /start and /help now mention the command. Reversible: a row somebody edited is left alone in both directions.
 """

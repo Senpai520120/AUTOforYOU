@@ -35,6 +35,12 @@ class ListingAvailability(models.TextChoices):
 
 
 class ListingQuerySet(models.QuerySet):
+    def offered(self):
+        """Lots that can still be asked for: shown, real, confirmed by the source and not sold by us."""
+        return self.filter(
+            is_hidden=False, is_demo=False, availability=ListingAvailability.ACTIVE,
+        ).exclude(status=ListingStatus.SOLD)
+
     def update(self, **kwargs):
         """update() sends no signals, so the channel posts of the changed lots are synced here (11.9)."""
         from telegram_bot.channel import LOT_POST_FIELDS, lots_with_posts, sync_lot_post

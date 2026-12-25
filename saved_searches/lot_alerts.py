@@ -22,6 +22,7 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
+from core.links import site_url
 from core.modules import module_enabled
 from listings.filters import apply_listing_filters
 from listings.models import Listing
@@ -56,9 +57,7 @@ RESEND_MAX = 3
 
 def alertable_lots():
     """Lots anyone sees in the catalog (no wholesale) and that are still on offer."""
-    return Listing.objects.filter(
-        is_hidden=False, is_demo=False, availability=Listing.Availability.ACTIVE, channel=Listing.Channel.RETAIL,
-    ).exclude(status=Listing.ListingStatus.SOLD)
+    return Listing.objects.offered().filter(channel=Listing.Channel.RETAIL)
 
 
 def _subscriptions():
@@ -241,7 +240,7 @@ def send_batch(batch: str) -> None:
 
 
 def _message(alerts) -> str:
-    site = settings.SITE_URL.rstrip('/')
+    site = site_url()
     shown = alerts[:settings.SAVED_SEARCH_MAX_ITEMS]
     lines = [f'🔔 Нові лоти за вашими пошуками: {len(alerts)}']
     lines += [f'• {_describe(a.listing)}\n{site}/listings/{a.listing_id}' for a in shown]

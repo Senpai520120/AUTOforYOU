@@ -85,7 +85,7 @@ def unlink_telegram(user_id: int, only_telegram_id: int | None = None) -> bool:
 
 
 class BotText(models.Model):
-    """Текст бота или шаблон поста, редактируется в админке. Реестр ключей и дефолты - `texts.REGISTRY`."""
+    """Текст бота или шаблон поста, редактируется в админке. Реестр ключей и дефолты - `text_registry.REGISTRY`."""
     key = models.CharField('Ключ', max_length=64, unique=True)
     text = models.TextField('Текст')
     updated_at = models.DateTimeField('Змінено', auto_now=True)

@@ -2,9 +2,10 @@ import logging
 import re
 
 from celery.exceptions import SoftTimeLimitExceeded
-from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction
+
+from core.links import site_url
 
 from .defaults import DEFAULT_TEMPLATES
 from .models import Notification, NotificationTemplate
@@ -66,7 +67,7 @@ def render_template(code: str, context: dict) -> tuple[str, str]:
 
 def _site_button(link: str) -> list[dict]:
     """The page of the notice as a button. None on a dev address: Telegram refuses the whole message with it."""
-    site = str(settings.SITE_URL).rstrip('/')
+    site = site_url()
     if not link.startswith('/') or not site.startswith('https://'):
         return []
     from telegram_bot.texts import get_text

@@ -120,10 +120,7 @@ def fresh_in_group(telegram_id: int) -> Screen:
 def _lots():
     from listings.models import Listing
 
-    return Listing.objects.filter(
-        status__in=['in_stock', 'in_transit'], channel='retail', availability='active', is_hidden=False,
-        is_demo=False,
-    ).select_related('vehicle').order_by('-created_at')[:LIST_SIZE]
+    return Listing.objects.offered().filter(channel='retail').select_related('vehicle').order_by('-created_at')[:LIST_SIZE]
 
 
 def _lot(lot) -> tuple[str, list]:

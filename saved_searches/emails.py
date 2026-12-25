@@ -6,6 +6,7 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
 
+from core.links import site_url
 from notifications.email import send_user_email
 from notifications.models import DeliveryLog
 from notifications.preferences import EMAIL, SAVED_SEARCHES
@@ -22,7 +23,7 @@ def email_matches(user_id: int, search: SavedSearch, headline: str, items: list,
     At most SAVED_SEARCH_EMAILS_MAX_PER_DAY letters a day for all searches of the user; the notification on the
     site is made by the caller and is not limited by this.
     """
-    site = settings.SITE_URL.rstrip('/')
+    site = site_url()
     name = ' '.join(search.name.split())  # a line break would be refused in the subject
     lines = [f'{headline} за пошуком «{name}»: {total}', '']
     lines += [f'• {description}\n{site}{path}' for description, path in items]

@@ -1,6 +1,18 @@
 """Ошибки переписки (4.7): view переводит их в коды ответа, а не 500/403 «нет доступа»."""
 
 
+class ConversationRefused(ValueError):
+    """The request cannot be carried out: no such ad, writing to oneself, blocking is not offered. 400."""
+
+
+class NotParticipant(PermissionError):
+    """The sender does not take part in the dialog. Answered with 403."""
+
+
+class ListingUnavailable(LookupError):
+    """The lot does not exist or is closed to the user (one answer for both, 404)."""
+
+
 class ContactsInTextError(ValueError):
     """ANTISPAM_MODE=hard: в тексте контакты. Ответ 400 {"text": [...]} (06-Q1)."""
 

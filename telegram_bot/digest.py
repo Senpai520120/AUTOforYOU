@@ -13,6 +13,7 @@ from django.db import transaction
 from django.db.models import F, Q
 from django.utils import timezone
 
+from core.links import site_url
 from telegram_bot import channel
 from telegram_bot.models import ChannelPublishingSettings, DailyDigest
 from telegram_bot.models import DailyDigestStatus as S
@@ -52,14 +53,13 @@ def render(picked: list[tuple]) -> str:
     from telegram_bot.formatting import format_price
     from telegram_bot.texts import get_text
 
-    site = str(settings.SITE_URL).rstrip('/')
     blocks = [get_text('channel_digest_header')]
     for lot, total in picked:
         vehicle = lot.vehicle
         block = get_text(
             'channel_digest_item', title=f'{vehicle.make} {vehicle.model} {vehicle.year}',
             price=format_price(lot.price), currency=lot.currency, total=format_price(total),
-            url=f'{site}/listings/{lot.pk}')
+            url=site_url(f'/listings/{lot.pk}'))
         if lot.lot_source:
             block += '\n' + get_text('channel_lot_source', source=lot.lot_source.title)
         blocks.append(block)

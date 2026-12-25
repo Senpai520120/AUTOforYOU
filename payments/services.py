@@ -7,10 +7,14 @@ from decimal import Decimal, InvalidOperation
 from urllib.parse import urlencode
 
 import httpx
-from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
+
+from core.links import site_url
+from local_listings.models import LocalListing, PromotionTariff
+from local_listings.status import Trigger, change_status
 
 from .fiscal import get_fiscal_provider
 from .models import HELD_STATUSES, PAID_OTHERWISE, Payment
@@ -27,7 +31,7 @@ def build_liqpay_urls(order_id: str) -> dict:
 
     `result_url` leads to the cabinet with `?payment=<order_id>`, where the payment status notice is shown (4.1).
     """
-    base = str(getattr(settings, 'SITE_URL', '') or '').rstrip('/')
+    base = site_url()
     query = urlencode({'payment': order_id})
     return {'server_url': f'{base}{CALLBACK_PATH}', 'result_url': f'{base}{RESULT_PATH}?{query}'}
 
@@ -81,7 +85,6 @@ def start_promotion_checkout(user, listing, tariff) -> tuple[Payment, dict]:
     A recent unpaid order for the same ad, tariff and price is continued instead of creating a second one. The ad row
     is locked, so that two parallel clicks do not create two orders. Raises PromotionNotAvailable, PaymentHeld.
     """
-    from local_listings.models import LocalListing
     from local_listings.services import published_ads
 
     with transaction.atomic():
@@ -112,8 +115,6 @@ def start_promotion_checkout(user, listing, tariff) -> tuple[Payment, dict]:
 
 def unconfirmed_tariffs() -> list[str]:
     """Codes of active, not yet expired tariffs whose price is not confirmed. Read-only (for launch_check)."""
-    from local_listings.models import PromotionTariff
-
     today = timezone.localdate()
     return list(PromotionTariff.objects.filter(active=True, is_confirmed=False)
                 .exclude(valid_to__lt=today).order_by('code').values_list('code', flat=True))
@@ -124,8 +125,6 @@ def overlapping_tariffs() -> list[str]:
 
     The admin refuses such a period, but rows saved before that check can still be in the database.
     """
-    from local_listings.models import PromotionTariff
-
     today = timezone.localdate()
     current = PromotionTariff.objects.filter(active=True).exclude(valid_to__lt=today)
     return [f'{tariff.code} / {other.code}'
@@ -156,6 +155,106 @@ def unlock_listing_for_payment(payment) -> bool:
     return True
 
 
+def _parse_dt(value):
+    return parse_datetime(value) if value else None
+
+
+def _taken_before(payment, tariff_type: str) -> timedelta:
+    """Days that refunds have taken since this order from the orders before it: its own days began that much earlier."""
+    refunded = Payment.objects.filter(
+        local_listing_id=payment.local_listing_id, purpose=payment.purpose,
+        applied_at__lte=payment.applied_at, reverted_at__gt=payment.applied_at,
+    ).exclude(pk=payment.pk).select_related('tariff')
+    return timedelta(seconds=sum(
+        (order.effect_snapshot or {}).get('taken_seconds', 0)
+        for order in refunded if order.tariff and order.bought_terms()[0] == tariff_type
+    ))
+
+
+def _unused(applied_at, previous_end, days: int, now) -> timedelta:
+    """What is left of the days this order bought; they began when the days bought before had ended."""
+    start = max(applied_at, previous_end or applied_at)
+    return max(start + timedelta(days=days) - max(start, now), timedelta(0))
+
+
+def _take_unused(payment, tariff_type: str, end_before, days: int, now) -> timedelta:
+    """The unused days of this order, noted on the payment: later refunds count them (`_taken_before`)."""
+    end = _parse_dt(end_before)
+    left = _unused(payment.applied_at, end and end - _taken_before(payment, tariff_type), days, now)
+    payment.effect_snapshot = {**(payment.effect_snapshot or {}), 'taken_seconds': left.total_seconds()}
+    return left
+
+
+# Effect of each tariff type on an ad. `apply` writes what was there into `snapshot`; `revert` reads it from the
+# payment and takes back only what this order added. The caller holds the locks of the payment and of the ad.
+
+def _apply_top(listing, snapshot: dict, days: int, now) -> None:
+    snapshot['promoted_until'] = listing.promoted_until.isoformat() if listing.promoted_until else None
+    base = max(listing.promoted_until or now, now)
+    listing.promoted_until = base + timedelta(days=days)
+    listing.save(update_fields=['promoted_until'])
+
+
+def _revert_top(listing, payment, days: int, now) -> None:
+    """promoted_until -= the unused days, not earlier than now."""
+    if listing.promoted_until is None:
+        return
+    end_before = (payment.effect_snapshot or {}).get('promoted_until')
+    left = _take_unused(payment, PromotionTariff.TariffType.TOP, end_before, days, now)
+    if left:
+        listing.promoted_until = max(listing.promoted_until - left, now)
+    listing.save(update_fields=['promoted_until'])
+
+
+def _apply_renew(listing, snapshot: dict, days: int, now) -> None:
+    snapshot['expires_at'] = listing.expires_at.isoformat() if listing.expires_at else None
+    base = max(listing.expires_at or now, now)
+    listing.expires_at = base + timedelta(days=days)
+    listing.expiry_warned = False
+    listing.expiry_final_warned = False
+    update = ['expires_at', 'expiry_warned', 'expiry_final_warned']
+    target = listing.status
+    # B1: expired -> active только для одобренного и не правившегося после модерации (правка даёт pending
+    # и moderated_at=None); остальным продлевается лишь срок
+    if listing.status == LocalListing.Status.EXPIRED and listing.moderated_at is not None:
+        target = LocalListing.Status.ACTIVE
+    change_status(listing, target, Trigger.PAYMENT_RENEW, update_fields=update)
+
+
+def _revert_renew(listing, payment, days: int, now) -> None:
+    """expires_at -= the unused days; an active ad whose term is then over becomes expired."""
+    if listing.expires_at is None:
+        return
+    end_before = (payment.effect_snapshot or {}).get('expires_at')
+    listing.expires_at -= _take_unused(payment, PromotionTariff.TariffType.RENEW, end_before, days, now)
+    target = listing.status
+    if listing.expires_at <= now and listing.status == LocalListing.Status.ACTIVE:
+        target = LocalListing.Status.EXPIRED
+    change_status(listing, target, Trigger.PAYMENT_REVERT, update_fields=['expires_at'])
+
+
+def _apply_bump(listing, snapshot: dict, days: int, now) -> None:
+    snapshot['bumped_at'] = listing.bumped_at.isoformat() if listing.bumped_at else None
+    listing.bumped_at = now
+    listing.save(update_fields=['bumped_at'])
+    snapshot['bumped_at_applied'] = now.isoformat()
+
+
+def _revert_bump(listing, payment, days: int, now) -> None:
+    """Restore bumped_at, only if nobody has bumped the ad again since this payment."""
+    snapshot = payment.effect_snapshot or {}
+    if 'bumped_at' in snapshot and listing.bumped_at == _parse_dt(snapshot.get('bumped_at_applied')):
+        listing.bumped_at = _parse_dt(snapshot['bumped_at'])
+        listing.save(update_fields=['bumped_at'])
+
+
+TARIFF_EFFECTS = {
+    PromotionTariff.TariffType.TOP: (_apply_top, _revert_top),
+    PromotionTariff.TariffType.RENEW: (_apply_renew, _revert_renew),
+    PromotionTariff.TariffType.BUMP: (_apply_bump, _revert_bump),
+}
+
+
 def _promote_targets_present(payment) -> bool:
     """Для оплаты просмотра есть и объявление, и тариф. Не promote - True. Проверка до любых изменений данных."""
     if payment.purpose != payment.Purpose.LOCAL_LISTING_PROMOTE:
@@ -174,8 +273,6 @@ def _apply_local_listing_promote(payment):
     if not _promote_targets_present(payment):
         return False
 
-    from local_listings.models import LocalListing, PromotionTariff
-    from local_listings.status import Trigger, change_status
     from users.new_account import lock_users
 
     # lock order: Payment (held by the caller), the owner (a ban being saved right now must be seen), LocalListing
@@ -203,31 +300,9 @@ def _apply_local_listing_promote(payment):
         return False
 
     snapshot = dict(payment.effect_snapshot or {})
-    if renew:
-        snapshot['expires_at'] = listing.expires_at.isoformat() if listing.expires_at else None
-        base = max(listing.expires_at or now, now)
-        listing.expires_at = base + timedelta(days=days)
-        listing.expiry_warned = False
-        listing.expiry_final_warned = False
-        update = ['expires_at', 'expiry_warned', 'expiry_final_warned']
-        target = listing.status
-        # B1: expired -> active только для одобренного и не правившегося после модерации (правка даёт pending
-        # и moderated_at=None); остальным продлевается лишь срок
-        if listing.status == LocalListing.Status.EXPIRED and listing.moderated_at is not None:
-            target = LocalListing.Status.ACTIVE
-        change_status(listing, target, Trigger.PAYMENT_RENEW, update_fields=update)
-
-    elif tariff_type == PromotionTariff.TariffType.BUMP:
-        snapshot['bumped_at'] = listing.bumped_at.isoformat() if listing.bumped_at else None
-        listing.bumped_at = now
-        listing.save(update_fields=['bumped_at'])
-        snapshot['bumped_at_applied'] = now.isoformat()
-
-    elif tariff_type == PromotionTariff.TariffType.TOP:
-        snapshot['promoted_until'] = listing.promoted_until.isoformat() if listing.promoted_until else None
-        base = max(listing.promoted_until or now, now)
-        listing.promoted_until = base + timedelta(days=days)
-        listing.save(update_fields=['promoted_until'])
+    if effect := TARIFF_EFFECTS.get(tariff_type):
+        apply, _ = effect
+        apply(listing, snapshot, days, now)
 
     payment.effect_snapshot = snapshot
     logger.info('Tariff %s applied to listing %s', payment.tariff.code, listing.pk)
@@ -285,11 +360,6 @@ def _notify_fiscal(payment) -> None:
     transaction.on_commit(_call)
 
 
-def _parse_dt(value):
-    from django.utils.dateparse import parse_datetime
-    return parse_datetime(value) if value else None
-
-
 @transaction.atomic
 def mark_refunded(payment) -> bool:
     """The owner gave the money back by hand: the order becomes REVERSED and its service, if it was on, is taken back.
@@ -303,24 +373,6 @@ def mark_refunded(payment) -> bool:
     locked.save(update_fields=['status', 'updated_at'])
     revert_payment_effect(locked)
     return True
-
-
-def _taken_before(payment, tariff_type: str) -> timedelta:
-    """Days that refunds have taken since this order from the orders before it: its own days began that much earlier."""
-    refunded = Payment.objects.filter(
-        local_listing_id=payment.local_listing_id, purpose=payment.purpose,
-        applied_at__lte=payment.applied_at, reverted_at__gt=payment.applied_at,
-    ).exclude(pk=payment.pk).select_related('tariff')
-    return timedelta(seconds=sum(
-        (order.effect_snapshot or {}).get('taken_seconds', 0)
-        for order in refunded if order.tariff and order.bought_terms()[0] == tariff_type
-    ))
-
-
-def _unused(applied_at, previous_end, days: int, now) -> timedelta:
-    """What is left of the days this order bought; they began when the days bought before had ended."""
-    start = max(applied_at, previous_end or applied_at)
-    return max(start + timedelta(days=days) - max(start, now), timedelta(0))
 
 
 @transaction.atomic
@@ -348,34 +400,11 @@ def revert_payment_effect(payment) -> bool:
             listing.save(update_fields=['status'])
 
     if locked.purpose == Payment.Purpose.LOCAL_LISTING_PROMOTE and locked.local_listing and locked.tariff:
-        from local_listings.models import LocalListing, PromotionTariff
-        from local_listings.status import Trigger, change_status
-
         local = LocalListing.objects.select_for_update(of=('self',)).get(pk=locked.local_listing_id)
         tariff_type, days = locked.bought_terms()
-
-        def unused(end_before) -> timedelta:
-            end = _parse_dt(end_before)
-            left = _unused(locked.applied_at, end and end - _taken_before(locked, tariff_type), days, now)
-            locked.effect_snapshot = {**snapshot, 'taken_seconds': left.total_seconds()}
-            return left
-
-        if tariff_type == PromotionTariff.TariffType.TOP and local.promoted_until is not None:
-            left = unused(snapshot.get('promoted_until'))
-            if left:
-                local.promoted_until = max(local.promoted_until - left, now)
-            local.save(update_fields=['promoted_until'])
-        elif tariff_type == PromotionTariff.TariffType.RENEW and local.expires_at is not None:
-            local.expires_at -= unused(snapshot.get('expires_at'))
-            target = local.status
-            if local.expires_at <= now and local.status == LocalListing.Status.ACTIVE:
-                target = LocalListing.Status.EXPIRED
-            change_status(local, target, Trigger.PAYMENT_REVERT, update_fields=['expires_at'])
-        elif tariff_type == PromotionTariff.TariffType.BUMP and 'bumped_at' in snapshot:
-            # restore only if nobody has bumped the listing again since this payment
-            if local.bumped_at == _parse_dt(snapshot.get('bumped_at_applied')):
-                local.bumped_at = _parse_dt(snapshot['bumped_at'])
-                local.save(update_fields=['bumped_at'])
+        if effect := TARIFF_EFFECTS.get(tariff_type):
+            _, revert = effect
+            revert(local, locked, days, now)
 
     locked.reverted_at = now
     locked.save(update_fields=['reverted_at', 'effect_snapshot', 'updated_at'])

@@ -10,6 +10,7 @@ import httpx
 from django.conf import settings
 from django.utils.crypto import salted_hmac
 
+from core.links import site_url
 from integrations.base import (
     MODE_DEMO,
     MODE_REAL,
@@ -49,7 +50,7 @@ class ApiError(Exception):
 
 def public_site_url() -> str:
     """`SITE_URL` if Meta can reach it (https, not this machine), else ''."""
-    url = str(settings.SITE_URL).rstrip('/')
+    url = site_url()
     parts = urlsplit(url)
     if parts.scheme != 'https' or parts.hostname in (None, 'localhost', '127.0.0.1', '0.0.0.0'):
         return ''
