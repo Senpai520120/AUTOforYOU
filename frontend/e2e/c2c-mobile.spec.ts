@@ -50,11 +50,11 @@ for (const width of [375, 390]) {
     test.describe('покупець', () => {
       test.use({ storageState: storageStatePath('buyer') });
 
-      test('/ua: розкриті фільтри вміщаються, «Застосувати» натискається', async ({ page }) => {
+      test('/ua: розкриті фільтри вміщаються, «Показати» натискається', async ({ page }) => {
         await page.goto('/ua');
         await openMobileFilters(page);
         await expectNoHorizontalScroll(page);
-        await expectUsable(page, page.getByRole('button', { name: 'Застосувати' }));
+        await expectUsable(page, page.getByRole('button', { name: /^Показати/ }));
       });
 
       test('картка оголошення: «Подзвонити» і «Написати»', async ({ page, api }) => {

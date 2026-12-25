@@ -69,6 +69,9 @@ def decode_vin(vin: str) -> tuple[dict, int]:
 
 RECALLS_CACHE_TTL = 24 * 60 * 60  # recalls change rarely: one NHTSA call per model/year per day
 RECALLS_EMPTY = {'count': 0, 'results': []}
+# After a failure nobody asks NHTSA for a while: page views must not queue up behind a service that is down.
+RECALLS_DOWN_KEY = 'nhtsa_recalls_down'
+RECALLS_DOWN_TTL = 60
 
 
 def _recalls_cache_key(make: str, model: str, year: int) -> str:
@@ -83,7 +86,7 @@ def get_recalls(make: str, model: str, year: int) -> dict:
 
     - mode off -> empty, no network; mode demo -> empty, no network, nothing cached;
     - success is cached for 24h (key is normalized: case and extra spaces do not matter);
-    - network/HTTP/shape failure -> empty and NOT cached (next view retries).
+    - network/HTTP/shape failure -> empty; NHTSA is asked again only after RECALLS_DOWN_TTL.
     """
     make, model = ' '.join(make.split()), ' '.join(model.split())
     provider = NHTSARecallsProvider()
@@ -97,11 +100,14 @@ def get_recalls(make: str, model: str, year: int) -> dict:
     cached = cache.get(key)
     if cached is not None:
         return cached
+    if cache.get(RECALLS_DOWN_KEY):
+        return dict(RECALLS_EMPTY)
     try:
         data = provider.call(provider.fetch, make, model, year)
     except (httpx.HTTPError, ValueError):
-        return dict(RECALLS_EMPTY)
+        data = {'error': 'service_unavailable'}
     if data.get('error'):
+        cache.set(RECALLS_DOWN_KEY, True, RECALLS_DOWN_TTL)
         return dict(RECALLS_EMPTY)
     cache.set(key, data, RECALLS_CACHE_TTL)
     return data

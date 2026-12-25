@@ -10,7 +10,6 @@ test.describe('Listing fields (8.3): catalog', () => {
     await expect(page.getByRole('button', { name: 'Скинути фільтри' })).toHaveCount(0);
     await page.getByRole('button', { name: /Більше фільтрів/ }).click();
     await page.getByLabel('Розмитнення').selectOption('true');
-    await page.getByRole('button', { name: 'Застосувати' }).click();
     await expect(page).toHaveURL(/customs_cleared=true/);
     const cards = page.getByRole('article');
     await expect(cards.first()).toContainText('Розмитнене');

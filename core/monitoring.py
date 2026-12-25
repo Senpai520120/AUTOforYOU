@@ -23,6 +23,8 @@ _SENSITIVE_HEADERS = {
 # Query после пути в любой строке события (repr запроса, URL в крошках и спанах): ?q=Иван+Петренко и т.п.
 _QUERY_RE = re.compile(r'(/[^\s\'"?#<>]*)\?[^\s\'"<>]*')
 
+_OUTGOING_RE = re.compile(r'(https?://[^\s/?#\'"]*)[^\s\'"]*')
+
 
 def is_enabled() -> bool:
     return _enabled
@@ -30,6 +32,11 @@ def is_enabled() -> bool:
 
 def _strip_query(text: str) -> str:
     return _QUERY_RE.sub(r'\1', text)
+
+
+def _origin(text: str) -> str:
+    """Addresses of outgoing requests without the path: a bot token or the key of a dealer's file may be there."""
+    return _OUTGOING_RE.sub(r'\1', text)
 
 
 def _scrub_value(value):
@@ -95,9 +102,11 @@ def before_send(event, hint=None):
         event['transaction'] = _strip_query(event['transaction'])
     for span in event.get('spans') or []:
         if span.get('description'):
-            span['description'] = scrub(_strip_query(span['description']))
+            span['description'] = scrub(_strip_query(_origin(span['description'])))
         if span.get('data'):
             span['data'] = _scrub_value(span['data'])
+            if isinstance(span['data'].get('url'), str):
+                span['data']['url'] = _origin(span['data']['url'])
     if event.get('breadcrumbs'):
         values = event['breadcrumbs'].get('values') if isinstance(event['breadcrumbs'], dict) else event['breadcrumbs']
         for crumb in values or []:
@@ -115,7 +124,7 @@ def before_breadcrumb(crumb, hint=None):
         data = _scrub_value(data)
         if isinstance(data, dict):
             if isinstance(data.get('url'), str):
-                data['url'] = data['url'].split('?', 1)[0]
+                data['url'] = _origin(data['url'].split('?', 1)[0])
             data.pop('http.query', None)
         crumb['data'] = data
     return crumb

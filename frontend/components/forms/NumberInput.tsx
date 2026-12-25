@@ -3,6 +3,7 @@ import { useId, useLayoutEffect, useRef, useState, type ComponentProps } from 'r
 import { Input } from '@/components/shadcn/input';
 import FieldError from '@/components/ui/FieldError';
 import { normalizeNumber, numberError, type NumberRules } from '@/lib/number-input';
+import { useHydrated } from '@/lib/use-hydrated';
 
 type Props = Omit<ComponentProps<'input'>, 'type' | 'inputMode' | 'value' | 'defaultValue' | 'onChange' | 'min' | 'max' | 'step' | 'ref'>
   & NumberRules & {
@@ -16,7 +17,8 @@ type Props = Omit<ComponentProps<'input'>, 'type' | 'inputMode' | 'value' | 'def
 
 /**
  * Text field for money, mileage and engine size. A `name` goes to a hidden input, so native GET forms
- * and `FormData` receive the normalized number.
+ * and `FormData` receive the normalized number. Until hydration it stays on the visible field: a form sent
+ * without JavaScript must carry what was typed.
  */
 export default function NumberInput({
   value, defaultValue = '', onValueChange, integer, min, max, plain, name,
@@ -26,6 +28,7 @@ export default function NumberInput({
   const errorId = useId();
   const [text, setText] = useState(value ?? defaultValue);
   const [touched, setTouched] = useState(false);
+  const hydrated = useHydrated();
   // The parent changed the number itself (reset, VIN, restored draft): show its value.
   if (value !== undefined && value !== normalizeNumber(text)) setText(value);
 
@@ -42,6 +45,7 @@ export default function NumberInput({
       <Field
         {...props}
         ref={ref}
+        name={hydrated ? undefined : name}
         type="text"
         inputMode={integer ? 'numeric' : 'decimal'}
         value={text}
@@ -63,7 +67,7 @@ export default function NumberInput({
           onInvalid?.(e);
         }}
       />
-      {name && <input type="hidden" name={name} value={normalizeNumber(text)} />}
+      {name && hydrated && <input type="hidden" name={name} value={normalizeNumber(text)} />}
       <FieldError id={errorId} text={shown} />
     </>
   );

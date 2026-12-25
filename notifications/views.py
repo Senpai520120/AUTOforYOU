@@ -5,6 +5,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from core.throttles import PageDataMixin
+
 from .models import Notification
 from .serializers import NotificationSerializer
 from .services import unread_count
@@ -49,7 +51,7 @@ class MarkReadView(APIView):
         return Response({'marked': qs.update(is_read=True)})
 
 
-class UnreadCountView(APIView):
+class UnreadCountView(PageDataMixin, APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):

@@ -1,9 +1,10 @@
 import { apiGet, apiPost } from './client';
-import { Deal, DealUser, ReviewPayload, SellerRating } from '@/lib/types';
+import { Deal, DealUser, PaginatedResponse, ReviewPayload } from '@/lib/types';
 
 export const dealsApi = {
-  list: () =>
-    apiGet<Deal[]>('/api/v1/deals/'),
+  // `page` is always sent: without it the API answers with the whole plain array
+  list: (page = 1) =>
+    apiGet<PaginatedResponse<Deal>>(`/api/v1/deals/?page=${page}`),
 
   propose: (listingId: number, buyerId: number) =>
     apiPost<Deal>('/api/v1/deals/', { listing_id: listingId, buyer_id: buyerId }),
@@ -16,9 +17,6 @@ export const dealsApi = {
 
   review: (dealId: number, data: ReviewPayload) =>
     apiPost<{ id: number; rating: number; text: string }>(`/api/v1/deals/${dealId}/review/`, data),
-
-  sellerRating: (userId: number) =>
-    apiGet<SellerRating>(`/api/v1/deals/seller-rating/${userId}/`),
 
   listingBuyers: (listingId: number) =>
     apiGet<DealUser[]>(

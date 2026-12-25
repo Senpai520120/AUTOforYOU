@@ -820,7 +820,8 @@ def build_form_options(catalog: RateCatalog, on_date, defaults: dict, labels: di
         'us_ports': [{**_opt_uk(p, us_names), 'eu_ports': sorted(eu_by_us[p])} for p in us_ports],
         'eu_ports': [_opt_uk(p, eu_names) for p in _uniq(e for p in us_ports for e in eu_by_us[p])],
         'fuel_types': [{**_opt(v, labels.get('fuel_type')), 'requires_battery': v in EV_FUEL_TYPES}
-                       for v in _uniq(r.fuel_type for r in excise)],
+                       # The first one is the form's default: most cars from the USA are petrol.
+                       for v in sorted(_uniq(r.fuel_type for r in excise), key=lambda v: v != 'petrol')],
         'member_types': member_types,
         'payment_types': payment_types,
         'title_types': title_types,

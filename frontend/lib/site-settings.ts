@@ -18,7 +18,7 @@ export async function getSiteSettings(revalidate?: number): Promise<SiteSettings
 }
 
 export type ModuleName = 'lots' | 'b2b' | 'dealers' | 'shipments' | 'services' | 'service_feed' | 'service_booking'
-  | 'buy_vs_import';
+  | 'buy_vs_import' | 'mvs_registry';
 
 /**
  * Чи увімкнено замороженій модуль. Недоступність налаштувань = «вимкнено»:

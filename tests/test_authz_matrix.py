@@ -40,7 +40,7 @@ from deals.services import confirm_deal, propose_deal
 from favorites.models import Favorite
 from leads.models import DealActual, Lead, LeadNote, LeadReminder
 from leads.services import create_lead
-from local_listings.models import DealerPage, LocalListing, LocalListingImage
+from local_listings.models import DealerFeed, DealerPage, LocalListing, LocalListingImage
 from messaging.models import ContactBlock, Conversation, Message, MessageImage, MessagingPreference
 from messaging.services import get_or_create_conversation
 from metrics.views import IsInternalSsr
@@ -132,6 +132,7 @@ PUBLIC = {
     'local-hub': 'counts and price range of public ads of a make, model or city page (9.9), no personal data',
     'local-hubs': 'addresses of those pages for the sitemap (9.9)',
     'local-listing-import-estimate': 'import estimate of an active ad (4.12), no seller data',
+    'local-listing-registry': 'summary of an active ad (9.62): no VIN, no dates of operations',
     'local-listing-view': 'anonymous view counter (8.8), always 204, no personal data',
     'local-cities': 'справочник',
     'instagram-photo': 'photo of a published ad for Meta (5.6): signed short-lived token, 404 otherwise (instagram/tests.py)',
@@ -294,6 +295,10 @@ def _csv_payload(c):
         'file': SimpleUploadedFile('cars.csv', f'{header}\nНемає,Такої{"," * 14}\n'.encode(), content_type='text/csv'),
         'agreed_to_rules': 'true', 'legal_confirmed': 'true',
     }
+
+
+def st_feeds(c):
+    return _vals(DealerFeed.objects.all(), 'user_id', 'url', 'next_run_at')
 
 
 def st_images(c):
@@ -580,6 +585,8 @@ MATRIX: list[Case] = [
     Case('local-listing-renew', 'post', kwargs=lambda c: {'pk': c.listing}, owner_code=400, other=404,
          state=st_listings, roles={'broker': 404, 'staff': 404, 'moderator': 404},
          note='активное объявление далеко от конца срока: права пройдены (400), срок не меняется (4.3a)'),
+    Case('local-listing-registry-operations', 'get', kwargs=lambda c: {'pk': c.listing}, other=404,
+         roles={'broker': 404, 'staff': 404}, note='9.62: dates of operations - the owner and moderators only'),
     # ---- CSV import and drafts (9.22): 'b' is not a verified dealer
     Case('local-import-template', 'get', owner='dealer', other=403),
     Case('local-import-check', 'post', owner='dealer', other=403, fmt='multipart', payload=_csv_payload),
@@ -588,6 +595,13 @@ MATRIX: list[Case] = [
     Case('local-listing-submit', 'post', kwargs=lambda c: {'pk': c.listing}, owner_code=400, other=404,
          state=st_listings, roles={'broker': 404, 'staff': 404, 'moderator': 404},
          note='не чернетка: права пройдены (400); отправка черновика - local_listings.tests_csv_import'),
+    # ---- the dealer's file at an address (9.22): the address is a secret of its owner, no ids in the routes
+    Case('local-my-feed', 'get', owner='dealer', other=403, forbid=lambda c: ['feed-key']),
+    Case('local-my-feed', 'put', owner='dealer', other=403, state=st_feeds, payload={
+        'url': 'https://files.dealer.test/new.csv', 'owns_file': True, 'agreed_to_rules': True,
+        'legal_confirmed': True}),
+    Case('local-my-feed-run', 'post', owner='dealer', owner_code=202, other=403, state=st_feeds),
+    Case('local-my-feed', 'delete', owner='dealer', owner_code=204, other=403, state=st_feeds),
     # ---- dealer limits (9.19)
     Case('local-my-dealer-limit', 'get', owner='dealer', other=403),
     Case('local-drafts-submit', 'post', owner='dealer', other=403, state=st_listings),
@@ -845,7 +859,8 @@ def reverse_any_namespace(name, kwargs):
 
 # --------------------------------------------------------------------------------------
 @override_settings(LIQPAY_PUBLIC_KEY='test_pub', LIQPAY_PRIVATE_KEY='test_priv',
-                   GOOGLE_LOGIN_ENABLED=True, GOOGLE_CLIENT_ID='test-client', GOOGLE_CLIENT_SECRET='test-secret')
+                   GOOGLE_LOGIN_ENABLED=True, GOOGLE_CLIENT_ID='test-client', GOOGLE_CLIENT_SECRET='test-secret',
+                   MVS_REGISTRY_ENABLED=True)
 class AuthzMatrixTests(CleanCacheTestCase):
     """Тесты генерируются ниже из MATRIX."""
 
@@ -914,6 +929,9 @@ class AuthzMatrixTests(CleanCacheTestCase):
         region, city = make_region_city()
         ns.region, ns.city = region.pk, city.pk
         DealerPage.objects.create(user=u['dealer'], name='Чернетка салону', city=city)
+        DealerFeed.objects.create(
+            user=u['dealer'], url='https://files.dealer.test/cars.csv?token=feed-key', confirmed_at=timezone.now(),
+            next_run_at=timezone.now())
         ns.dealer_slug = DealerPage.objects.create(
             user=u['salon'], name='Салон', city=city, slug='salon', status='published').slug
         listing = make_local_listing(a)

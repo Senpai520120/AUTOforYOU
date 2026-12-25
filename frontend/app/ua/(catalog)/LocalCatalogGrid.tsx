@@ -1,4 +1,3 @@
-import { Suspense } from 'react';
 import Link from 'next/link';
 import LocalSortSelect from '@/components/local/LocalSortSelect';
 import { CarFront, CircleAlert } from 'lucide-react';
@@ -86,9 +85,7 @@ export default function LocalCatalogGrid({
       )}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <p className="text-sm text-muted-foreground">Знайдено: {listingsCount(data.count)}</p>
-        <Suspense>
-          <LocalSortSelect />
-        </Suspense>
+        <LocalSortSelect />
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
         {data.results.map((l, i) => (

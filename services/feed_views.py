@@ -11,6 +11,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
 
+from core.throttles import PageDataMixin
 from core.uploads import ImageUploadError, private_file_response
 from integrations.captcha import require_captcha
 from local_listings.submission import prepare_photo
@@ -239,7 +240,7 @@ class FeedView(generics.ListAPIView):
         ).order_by('-created_at', '-pk')
 
 
-class FeedUnseenView(APIView):
+class FeedUnseenView(PageDataMixin, APIView):
     """The number for the badge next to the feed."""
     permission_classes = [permissions.IsAuthenticated]
 

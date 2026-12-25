@@ -616,6 +616,13 @@ def mask_vin(vin: str) -> str:
     return '*' * (len(vin) - 6) + vin[-6:]
 
 
+def _check_year(value):
+    latest = timezone.localdate().year + 1
+    if value < 1900 or value > latest:
+        raise serializers.ValidationError(f'Рік має бути між 1900 та {latest}.')
+    return value
+
+
 def _check_mileage(value):
     limit = int(settings.LOCAL_LISTING_MILEAGE_MAX)
     if value > limit:
@@ -715,10 +722,7 @@ class LocalListingCreateSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({'non_field_errors': [error]})
 
     def validate_year(self, value):
-        current_year = timezone.localdate().year
-        if value < 1900 or value > current_year + 1:
-            raise serializers.ValidationError(f'Рік має бути між 1900 та {current_year + 1}.')
-        return value
+        return _check_year(value)
 
     def create(self, validated_data):
         from .antispam import contacts_blocked, contacts_error
@@ -800,6 +804,9 @@ class LocalListingUpdateSerializer(serializers.ModelSerializer):
         read_only_fields = ['make', 'model']
         # an answer once given cannot be taken back
         extra_kwargs = {name: {**kw, 'required': False} for name, kw in LAUNCH_FIELDS_REQUIRED.items()}
+
+    def validate_year(self, value):
+        return _check_year(value)
 
     def validate_mileage_km(self, value):
         return _check_mileage(value)

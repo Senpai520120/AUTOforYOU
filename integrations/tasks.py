@@ -220,3 +220,24 @@ def send_notification(self, user_id: int, text: str, buttons=None, group=None, l
         # Прочие ошибки API (в т.ч. TelegramBadRequest) не повторяются: привязка не трогается.
         return {'sent': False, 'reason': result.reason}
     return {'sent': True}
+
+
+# ─── Open MVS register (9.62) ────────────────────────────────────────────────
+
+MVS_IMPORT_TIME_LIMIT = 3 * 3600
+
+
+# acks_late=False: a run longer than the broker's visibility timeout would be delivered a second time.
+@shared_task(
+    ignore_result=True, acks_late=False, name='integrations.tasks.import_mvs_registry_task',
+    soft_time_limit=MVS_IMPORT_TIME_LIMIT - 300, time_limit=MVS_IMPORT_TIME_LIMIT,
+)
+def import_mvs_registry_task():
+    """Weekly: downloads the register only when data.gov.ua published a new file."""
+    from core.modules import module_enabled
+
+    if not module_enabled('mvs_registry'):
+        return
+    from integrations.mvs import run_import
+
+    run_import()

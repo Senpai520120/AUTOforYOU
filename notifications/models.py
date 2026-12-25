@@ -12,6 +12,8 @@ class Notification(models.Model):
         LISTING_EXPIRING = 'listing_expiring', 'Оголошення скоро закінчується'  # stub, C2C-промт 5
         DEALER_PLAN_ENDING = 'dealer_plan_ending', 'Пакет дилера скоро закінчується'
         DEALER_PLAN_ENDED = 'dealer_plan_ended', 'Пакет дилера закінчився'
+        DEALER_DECISION = 'dealer_decision', 'Рішення щодо заявки дилера'
+        DEALER_FEED = 'dealer_feed', 'Оновлення з файлу дилера'
         SAVED_SEARCH_MATCH = 'saved_search_match', 'Нове авто за збереженим пошуком'
         DEAL_PROPOSED = 'deal_proposed', 'Пропозиція угоди'
         DEAL_CONFIRMED = 'deal_confirmed', 'Угода підтверджена'

@@ -1,34 +1,29 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import Link from 'next/link';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import { leadsApi } from '@/api/leads';
 import { ACCOUNT_MENU_LABELS, leadStatusLabel } from '@/lib/labels';
 import { formatDateTime, formatUah, formatUsd } from '@/lib/format';
-import type { Lead, PaginatedResponse } from '@/lib/types';
+import type { Lead } from '@/lib/types';
 import { useSiteConfig } from '@/lib/use-site-config';
 import { ListSkeleton } from '@/components/ui/Skeleton';
 import EmptyState from '@/components/ui/EmptyState';
+import LoadMore from '@/components/ui/LoadMore';
+import { usePaginatedList } from '@/lib/usePaginatedList';
 
 export default function MyLeadsPage() {
   const { user, loading } = useRequireAuth();
   // Каталог лотів закритий флагом LOTS_ENABLED: без нього посилання на /listings веде на 404 (задача 10.29).
   const lotsOpen = useSiteConfig()?.lots_enabled === true;
-  const [data, setData] = useState<PaginatedResponse<Lead> | null>(null);
-  const [fetching, setFetching] = useState(true);
-  const [failed, setFailed] = useState(false);
+  const list = usePaginatedList<Lead>(leadsApi.mine);
+  const { items, busy, error, load } = list;
 
   useEffect(() => {
-    if (!user) return;
-    let alive = true;
-    leadsApi.mine()
-      .then((d) => { if (alive) setData(d); })
-      .catch(() => { if (alive) setFailed(true); })
-      .finally(() => { if (alive) setFetching(false); });
-    return () => { alive = false; };
-  }, [user]);
+    if (user) load();
+  }, [user, load]);
 
-  if (loading || !user || fetching) return <ListSkeleton />;
+  if (loading || !user || busy) return <ListSkeleton />;
 
   return (
     <div className="max-w-3xl mx-auto">
@@ -37,17 +32,17 @@ export default function MyLeadsPage() {
         <h1 className="text-xl font-medium text-foreground">{ACCOUNT_MENU_LABELS.leads}</h1>
       </div>
 
-      {failed ? (
+      {error ? (
         <p role="alert" className="text-destructive bg-destructive/10 border border-destructive/40 rounded-xl p-4">
           Не вдалося завантажити заявки. Спробуйте оновити сторінку.
         </p>
-      ) : !data || data.results.length === 0 ? (
+      ) : items.length === 0 && !list.hasNext ? (
         <EmptyState title="Заявок ще немає"
           hint="Заявка з'являється після розрахунку: порахуйте авто й натисніть «Залишити заявку»."
           action={{ label: 'Порахувати вартість', href: '/calculator' }} />
       ) : (
         <ul className="space-y-4">
-          {data.results.map((lead) => (
+          {items.map((lead) => (
             <li key={lead.id} data-testid="lead-item" className="bg-card border border-border rounded-xl p-5">
               <div className="flex justify-between items-start gap-3">
                 <div>
@@ -75,6 +70,7 @@ export default function MyLeadsPage() {
           ))}
         </ul>
       )}
+      {!error && <LoadMore list={list} />}
     </div>
   );
 }

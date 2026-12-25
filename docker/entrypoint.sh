@@ -53,10 +53,11 @@ python manage.py collectstatic --noinput
 # Воркеры: 2 рассчитано на сервер 4 ГБ; больше - только после замера `docker stats` (задача 7.3).
 # --max-requests(+jitter) перезапускает воркеры и ограничивает утечки памяти; --worker-tmp-dir /dev/shm
 # убирает блокировки heartbeat на диске контейнера. Формат access-лога не трогать (задача 7.2).
-echo "[entrypoint] Starting Gunicorn (workers=${GUNICORN_WORKERS:-2}, port=${PORT:-8000})..."
+echo "[entrypoint] Starting Gunicorn (workers=${GUNICORN_WORKERS:-2}, threads=${GUNICORN_THREADS:-4}, port=${PORT:-8000})..."
 exec gunicorn core.wsgi:application \
   --bind "0.0.0.0:${PORT:-8000}" \
   --workers "${GUNICORN_WORKERS:-2}" \
+  --threads "${GUNICORN_THREADS:-4}" \
   --timeout "${GUNICORN_TIMEOUT:-120}" \
   --graceful-timeout 30 \
   --max-requests "${GUNICORN_MAX_REQUESTS:-1000}" \

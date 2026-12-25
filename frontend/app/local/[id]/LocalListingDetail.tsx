@@ -29,6 +29,7 @@ import { useC2C } from '@/components/c2c/C2CProvider';
 import ListingCheckTips from '@/components/local/ListingCheckTips';
 import BuyVsImportBlock from '@/components/BuyVsImportBlock';
 import RecallsBlock from '@/components/listings/RecallsBlock';
+import MvsRegistryBlock from '@/components/local/MvsRegistryBlock';
 import SimilarListings from '@/components/local/SimilarListings';
 import ShareListing from '@/components/local/ShareListing';
 import PhotoViewer from '@/components/local/PhotoViewer';
@@ -64,8 +65,8 @@ function similarCalcHref(l: LocalListing): string {
   return `/calculator?${p.toString()}`;
 }
 
-export default function LocalListingDetail({ listing, similar = [], showImport = false }: {
-  listing: LocalListing; similar?: LocalListing[]; showImport?: boolean;
+export default function LocalListingDetail({ listing, similar = [], showImport = false, showRegistry = false }: {
+  listing: LocalListing; similar?: LocalListing[]; showImport?: boolean; showRegistry?: boolean;
 }) {
   const { user, loading: authLoading } = useAuth();
   // У «засіві» переписка, обране й скарги по C2C закриті (бекенд відповідає 404), кнопки ховаємо.
@@ -410,6 +411,9 @@ export default function LocalListingDetail({ listing, similar = [], showImport =
 
       {/* Not before the owner is known: every request counts against the limit of the address. */}
       {showImport && isActive && !isOwner && !authLoading && (!user || ownerResolved) && <BuyVsImportBlock listing={listing} />}
+
+      {/* The cabinet owner and moderators also see it on an ad that is not public yet; the API decides. */}
+      {showRegistry && !isSold && <MvsRegistryBlock listingId={listing.id} />}
 
       {isActive && <ListingCheckTips />}
 

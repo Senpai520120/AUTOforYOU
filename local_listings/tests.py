@@ -209,6 +209,16 @@ class TestRemoderation(APITestCase):
         self.listing.refresh_from_db()
         self.assertEqual(self.listing.status, LocalListing.Status.ACTIVE)
 
+    def test_edit_to_an_impossible_year_is_refused(self):
+        year = self.listing.year
+        for wrong in (1899, timezone.localdate().year + 2):
+            with self.subTest(year=wrong):
+                r = self.client.patch(f'/api/v1/local/listings/{self.listing.pk}/', {'year': wrong}, format='json')
+                self.assertEqual(r.status_code, 400)
+                self.assertIn('year', r.json())
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.year, year)
+
     def test_substantive_edit_expired_returns_pending(self):
         self.listing.status = LocalListing.Status.EXPIRED
         self.listing.save(update_fields=['status'])

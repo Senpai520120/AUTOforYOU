@@ -29,6 +29,7 @@ from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
+from core.throttles import PageDataMixin
 from integrations.base import MODE_DEMO
 from integrations.captcha import captcha_public_config, require_captcha
 from integrations.email import EMAIL_UNAVAILABLE_DETAIL, EmailProvider, email_configured
@@ -245,7 +246,7 @@ class LogoutView(APIView):
     responses={204: None},
 )
 @method_decorator(ensure_csrf_cookie, name='get')
-class CsrfView(APIView):
+class CsrfView(PageDataMixin, APIView):
     permission_classes = [permissions.AllowAny]
     authentication_classes = []
 
@@ -710,7 +711,7 @@ class AuthConfigView(APIView):
             'deletion_scheduled_for': drf_serializers.DateTimeField()}), 400: None, 401: None, 429: None},
     ),
 )
-class ProfileView(generics.RetrieveUpdateDestroyAPIView):
+class ProfileView(PageDataMixin, generics.RetrieveUpdateDestroyAPIView):
     serializer_class = UserProfileSerializer
     permission_classes = [permissions.IsAuthenticated]
 
@@ -784,7 +785,7 @@ class MyCalculationsView(generics.ListAPIView):
 
     def get_queryset(self):
         from pricing.models import Calculation
-        return Calculation.objects.filter(user=self.request.user).order_by('-created_at')
+        return Calculation.objects.filter(user=self.request.user).order_by('-created_at', '-pk')
 
     def get_serializer_class(self):
         from pricing.serializers import CalculationSerializer
@@ -797,7 +798,8 @@ class MyShipmentsView(generics.ListAPIView):
 
     def get_queryset(self):
         from shipments.models import Shipment
-        return Shipment.objects.filter(watchers=self.request.user).prefetch_related('vehicles')
+        return (Shipment.objects.filter(watchers=self.request.user).prefetch_related('vehicles')
+                .order_by('-created_at', '-pk'))
 
     def get_serializer_class(self):
         from shipments.serializers import ShipmentListSerializer
@@ -813,7 +815,8 @@ class TrustedShopListView(generics.ListCreateAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        return TrustedShop.objects.filter(owner=self.request.user)
+        # `pk` breaks ties, so that a row cannot fall between two pages
+        return TrustedShop.objects.filter(owner=self.request.user).order_by('-rating', 'name', 'pk')
 
 
 @extend_schema_view(

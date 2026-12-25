@@ -47,6 +47,7 @@ _TYPES_OF_GROUP = {
         _T.LISTING_EXPIRED,
         _T.DEALER_PLAN_ENDING,
         _T.DEALER_PLAN_ENDED,
+        _T.DEALER_FEED,
         _T.DEAL_PROPOSED,
         _T.DEAL_CONFIRMED,
         _T.DEAL_CANCELLED,

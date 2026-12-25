@@ -25,7 +25,7 @@ from favorites.models import Favorite, PriceDropNotice
 from feedback.models import ContactMessage
 from leads.models import Lead
 from leads.services import create_lead
-from local_listings.models import DealerPage, LocalListing, LocalListingImage
+from local_listings.models import DealerFeed, DealerPage, LocalListing, LocalListingImage
 from messaging.models import ContactBlock, Message, MessagingPreference
 from messaging.services import get_or_create_conversation, send_message_to_conversation
 from notifications.models import (
@@ -268,6 +268,7 @@ CLEARED_ON_DELETION = {
     'users.DealerApplication.user', 'users.OidcIdentity.user', 'users.TrustedShop.owner', 'users.ExternalIdentity.user',
     'users.EmailChangeRequest.user', 'users.EmailChangeUndo.user', 'users.UserSession.user',
     'services.SavedMaster.user', 'services.Booking.client', 'local_listings.DealerPage.user',
+    'local_listings.DealerFeed.user',
 }
 # Links that stay on purpose, with the reason. The account row they lead to holds no personal data any more.
 _OTHER_SIDE = 'the other side keeps its history and sees DELETED_NAME'
@@ -343,6 +344,8 @@ class AnonymizeTests(AccountTestCase):
 
         TrustedShop.objects.create(owner=self.user, name='СТО')
         DealerPage.objects.create(user=self.user, name='Салон')
+        DealerFeed.objects.create(
+            user=self.user, url='https://files.dealer.test/cars.csv', confirmed_at=timezone.now(), next_run_at=timezone.now())
         SavedSearch.objects.create(user=self.user, name='Пошук', filters={})
         LotAlert.objects.create(
             user=self.user, listing=make_listing(make_vehicle(), self.other), batch=uuid.uuid4())

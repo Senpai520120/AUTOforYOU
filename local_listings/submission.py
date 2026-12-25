@@ -235,11 +235,11 @@ def submit_draft(user, pk) -> LocalListing:
     return listing
 
 
-def _refusal_text(detail) -> str:
+def refusal_text(detail) -> str:
     if isinstance(detail, dict):
         detail = detail.get('detail', detail)
     if isinstance(detail, dict):
-        return ' '.join(_refusal_text(value) for value in detail.values())
+        return ' '.join(refusal_text(value) for value in detail.values())
     if isinstance(detail, list):
         return ' '.join(str(item) for item in detail)
     return str(detail)
@@ -261,9 +261,9 @@ def submit_ready_drafts(user, after: int = 0) -> dict:
             submit_draft(user, listing.pk)
             outcome = 'ok'
         except Throttled as error:  # the next rows would be refused too: they stay for the next request
-            message, stop = _refusal_text(error.detail), True
+            message, stop = refusal_text(error.detail), True
         except APIException as error:
-            message = _refusal_text(error.detail)
+            message = refusal_text(error.detail)
         except Http404:  # deleted or submitted from another tab meanwhile
             message = 'Чернетку вже видалено.'
         title = f'{listing.make} {listing.model} {listing.year}'
@@ -288,6 +288,10 @@ def check_can_submit(user) -> None:
     _check_permissions(request, SUBMIT_PERMISSIONS)
     LocalListingCreateSerializer(context={'request': request}).check_active_limit()
     check_new_ad(user)
+
+
+def check_submit_permissions(user) -> None:
+    _check_permissions(OwnerRequest(user), SUBMIT_PERMISSIONS)
 
 
 def check_photo_rate(user) -> None:
@@ -320,8 +324,13 @@ def own_listings(user):
 
 
 def edit_own_listing(user, pk, data: dict) -> LocalListing:
+    _check_change(OwnerRequest(user, 'PATCH'))
+    return save_own_edit(user, pk, data)
+
+
+def save_own_edit(user, pk, data: dict) -> LocalListing:
+    """The edit itself, for callers that have checked the rights and have a rate of their own (the dealer's feed)."""
     request = OwnerRequest(user, 'PATCH')
-    _check_change(request)
     with transaction.atomic():
         lock_users(user.pk)  # before the ad, see no_place_error
         listing = get_object_or_404(own_listings(user).select_for_update(), pk=pk)

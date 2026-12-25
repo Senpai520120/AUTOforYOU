@@ -3,6 +3,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 from rest_framework import permissions, status
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -30,11 +31,14 @@ class DealListCreateView(APIView):
 
     @extend_schema(responses=DealSerializer(many=True))
     def get(self, request):
-        user = request.user
-        deals = (
-            Deal.objects.filter(seller=user) | Deal.objects.filter(buyer=user)
-        ).distinct().select_related('listing', 'seller', 'buyer').prefetch_related('review__author').order_by('-created_at')
-        return Response(DealSerializer(deals, many=True).data)
+        deals = (_own_deals(request.user).select_related('listing', 'seller', 'buyer')
+                 .prefetch_related('review__author').order_by('-created_at', '-pk'))
+        # Pages only on request: without `page` the answer stays the whole plain array older clients read.
+        if 'page' not in request.query_params:
+            return Response(DealSerializer(deals, many=True).data)
+        paginator = PageNumberPagination()
+        page = paginator.paginate_queryset(deals, request, view=self)
+        return paginator.get_paginated_response(DealSerializer(page, many=True).data)
 
     def post(self, request):
         sr = ProposeDealSerializer(data=request.data)

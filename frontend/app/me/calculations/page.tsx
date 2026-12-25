@@ -1,10 +1,12 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import { pricingApi } from '@/api/pricing';
-import { Calculation, PaginatedResponse } from '@/lib/types';
+import { Calculation } from '@/lib/types';
 import { ListSkeleton } from '@/components/ui/Skeleton';
 import ErrorState from '@/components/ui/ErrorState';
+import LoadMore from '@/components/ui/LoadMore';
+import { usePaginatedList } from '@/lib/usePaginatedList';
 import EmptyState from '@/components/ui/EmptyState';
 import Link from 'next/link';
 import ShareLink from '@/components/calculator/ShareLink';
@@ -13,21 +15,14 @@ import { formatDateTime, formatUah, formatUsd } from '@/lib/format';
 
 export default function MyCalculationsPage() {
   const { user, loading } = useRequireAuth();
-  const [data, setData] = useState<PaginatedResponse<Calculation> | null>(null);
-  const [fetching, setFetching] = useState(true);
-  const [error, setError] = useState<unknown>(null);
-
-  const load = useCallback(() => {
-    setFetching(true);
-    setError(null);
-    void pricingApi.myCalculations().then(setData).catch(setError).finally(() => setFetching(false));
-  }, []);
+  const list = usePaginatedList<Calculation>(pricingApi.myCalculations);
+  const { items, busy, error, load } = list;
 
   useEffect(() => {
     if (user) load();
   }, [user, load]);
 
-  if (loading || !user || fetching) return <ListSkeleton />;
+  if (loading || !user || busy) return <ListSkeleton />;
 
   return (
     <div className="max-w-3xl mx-auto">
@@ -38,11 +33,11 @@ export default function MyCalculationsPage() {
 
       {error ? (
         <ErrorState error={error} onRetry={load} />
-      ) : !data || data.results.length === 0 ? (
+      ) : items.length === 0 && !list.hasNext ? (
         <EmptyState title="Розрахунків поки немає" hint="Зробіть перший розрахунок у калькуляторі." action={{ label: 'Порахувати', href: '/calculator' }} />
       ) : (
         <div className="space-y-4">
-          {data.results.map(c => (
+          {items.map(c => (
             <div key={c.id} className="bg-card border border-border rounded-xl p-5">
               <div className="flex justify-between items-start">
                 <div>
@@ -66,6 +61,7 @@ export default function MyCalculationsPage() {
           ))}
         </div>
       )}
+      {!error && <LoadMore list={list} />}
     </div>
   );
 }

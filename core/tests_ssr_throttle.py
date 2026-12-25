@@ -46,7 +46,7 @@ class SsrThrottleBase(CleanCacheTestCase):
         api_settings.reload()
         self.addCleanup(api_settings.reload)
         self.addCleanup(override.disable)
-        self.url = reverse("pricing-rates")  # public view on the default throttles
+        self.url = reverse("local-listing-list")  # public view on the default throttles
 
     def _get(self, key=None, client=None):
         client = client or APIClient()

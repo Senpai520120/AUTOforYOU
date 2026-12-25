@@ -127,6 +127,14 @@ class BeforeSendTests(CleanCacheTestCase):
         self.assertEqual(crumb['data']['url'], '/p')
         self.assertNotIn('a@b.cc', crumb['message'])
 
+    def test_path_of_an_outgoing_request_is_dropped(self):
+        url = 'https://files.dealer.test/s3cret-path/cars.csv?k=1'
+        crumb = monitoring.before_breadcrumb({'type': 'http', 'data': {'url': url}}, None)
+        self.assertEqual(crumb['data']['url'], 'https://files.dealer.test')
+        event = monitoring.before_send({'spans': [{'description': f'GET {url}', 'data': {'url': url}}]}, None)
+        self.assertEqual(event['spans'], [
+            {'description': 'GET https://files.dealer.test', 'data': {'url': 'https://files.dealer.test'}}])
+
 
 class ClientErrorEndpointTests(MonitoringStateMixin, CleanCacheTestCase):
     def setUp(self):

@@ -41,6 +41,10 @@ services:
       SERVICE_BOOKING_ENABLED: "true"
       DIRECT_MESSAGES_ENABLED: "true"
       BUY_VS_IMPORT_ENABLED: "true"
+      MVS_REGISTRY_ENABLED: "true"
+      # No calls to the real NHTSA from a test run; the specs of recalls mock the API.
+      NHTSA_RECALLS_MODE: "demo"
+      DEALER_FEED_ENABLED: "true"
       # Many specs file ads as the same seller: a full run goes over the default of 10. Django tests check the limit.
       LOCAL_LISTING_MAX_ACTIVE: "100"
     # Room for e2e_seed, one more process next to the workers: it was killed (code 137) when they took 630 of 640 MB.
@@ -66,6 +70,7 @@ services:
       EMAIL_HOST: mailpit
       EMAIL_PORT: "1025"
       EMAIL_USE_TLS: "false"
+      DEALER_FEED_ENABLED: "true"
     depends_on:
       mailpit:
         condition: service_started

@@ -10,7 +10,7 @@ from rest_framework.throttling import SimpleRateThrottle
 
 from integrations.models import IntegrationHealth
 from integrations.providers import RECALL_SUMMARY_MAX
-from integrations.services import get_recalls
+from integrations.services import RECALLS_DOWN_KEY, get_recalls
 from tests.factories import nhtsa_recalls_response, nhtsa_response
 
 URL = '/api/v1/vehicles/recalls/'
@@ -33,7 +33,7 @@ class RecallsTests(APITestCase):
         }]})
         self.assertEqual(g.call_args.args[0], 'https://api.nhtsa.gov/recalls/recallsByVehicle')
         self.assertEqual(g.call_args.kwargs['params'], {'make': 'Ford', 'model': 'Fusion', 'modelYear': 2013})
-        self.assertEqual(g.call_args.kwargs['timeout'], 10)
+        self.assertEqual(g.call_args.kwargs['timeout'], 4)
 
     def test_long_summary_is_truncated_and_bad_date_is_none(self):
         rows = [{'NHTSACampaignNumber': '1', 'Summary': 'x' * 1000, 'ReportReceivedDate': 'garbage'}]
@@ -78,9 +78,16 @@ class RecallsTests(APITestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.data['count'], 0)
 
-    def test_failure_is_not_cached(self):
+    def test_nhtsa_is_left_alone_after_a_failure_even_for_another_model(self):
+        with patch('httpx.get', side_effect=httpx.ConnectError('down')) as g:
+            self.client.get(URL, QUERY)
+            self.client.get(URL, {**QUERY, 'model': 'Focus'})
+        g.assert_called_once()
+
+    def test_failure_is_retried_after_the_pause(self):
         with patch('httpx.get', side_effect=httpx.ConnectError('down')):
             self.client.get(URL, QUERY)
+        cache.delete(RECALLS_DOWN_KEY)
         with patch('httpx.get', return_value=nhtsa_recalls_response()) as g:
             resp = self.client.get(URL, QUERY)
         g.assert_called_once()

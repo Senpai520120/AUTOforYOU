@@ -30,7 +30,7 @@ test.describe('Каталог /ua на мобільному @mobile', () => {
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     await page.getByLabel('Марка', { exact: true }).fill('Renault');
-    await page.getByRole('button', { name: 'Застосувати' }).click();
+    await page.getByRole('button', { name: /^Показати/ }).click();
 
     await expect(page).toHaveURL(/[?&](make=Renault|make_id=\d+)(&|$)/);
     await expect(page.getByRole('button', { name: 'Фільтри (1)' })).toHaveAttribute('aria-expanded', 'false');

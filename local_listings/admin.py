@@ -20,12 +20,14 @@ from django.utils.safestring import mark_safe
 from users.admin import ask_reason
 from users.new_account import lock_users
 
-from . import dealer_pages
+from . import dealer_feed, dealer_pages
 from .models import (
     AuctionHost,
     City,
     ContactView,
     DealerContactView,
+    DealerFeed,
+    DealerFeedRun,
     DealerPage,
     DealerPlan,
     DealerSubscription,
@@ -209,6 +211,56 @@ class DealerSubscriptionAdmin(_AdminRoleOnly):
 
     def has_change_permission(self, request, obj=None):
         return False
+
+
+class DealerFeedRunInline(admin.TabularInline):
+    model = DealerFeedRun
+    fields = readonly_fields = [
+        'started_at', 'trigger', 'status', 'error', 'total', 'created', 'updated', 'hidden', 'submitted', 'problems',
+    ]
+    extra = 0
+    can_delete = False
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+    def has_view_permission(self, request, obj=None):
+        return bool(request.user.is_active and request.user.is_admin_role)
+
+
+@admin.register(DealerFeed)
+class DealerFeedAdmin(_AdminRoleOnly):
+    """9.22: read only, with a switch. The address may hold the dealer's key, so the list shows its host alone."""
+    list_display = ['user', 'address', 'submit_new', 'paused', 'switched_off', 'next_run_at']
+    list_filter = ['switched_off', 'paused']
+    search_fields = ['user__email']
+    list_select_related = ['user']
+    fields = ['user', 'url', 'submit_new', 'confirmed_at', 'paused', 'switched_off', 'failures', 'next_run_at',
+              'created_at']
+    inlines = [DealerFeedRunInline]
+    actions = ['switch_off', 'switch_on']
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    @admin.action(description='Вимкнути оновлення з файлу', permissions=['view'])
+    def switch_off(self, request, queryset):
+        self._switch(request, queryset, off=True)
+
+    @admin.action(description='Дозволити оновлення з файлу', permissions=['view'])
+    def switch_on(self, request, queryset):
+        self._switch(request, queryset, off=False)
+
+    @admin.display(description='Адреса')
+    def address(self, obj):
+        return obj.masked_url
+
+    def _switch(self, request, queryset, *, off):
+        changed = sum(dealer_feed.switch_feed(feed, off, request.user, request) for feed in queryset)
+        self.message_user(request, f'Змінено: {changed}.', messages.SUCCESS)
 
 
 class SoldReportPeriodForm(forms.Form):

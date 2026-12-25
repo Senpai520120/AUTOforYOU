@@ -310,6 +310,13 @@ DIRECT_MESSAGES_ENABLED = os.environ.get('DIRECT_MESSAGES_ENABLED', 'false').str
 BUY_VS_IMPORT_ENABLED = os.environ.get('BUY_VS_IMPORT_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
 # Задача 3.2a: платные VIN-отчёты и реестры (carVertical, Opendatabot) заморожены; NHTSA-декодер флагом не закрыт.
 VIN_REPORTS_ENABLED = os.environ.get('VIN_REPORTS_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
+# 9.62: registrations of a car by the open MVS register (data.gov.ua): the block on an ad and the weekly import.
+# 9.22: ads of a verified dealer follow a CSV file at the address the dealer gives.
+DEALER_FEED_ENABLED = os.environ.get('DEALER_FEED_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
+MVS_REGISTRY_ENABLED = os.environ.get('MVS_REGISTRY_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
+MVS_REGISTRY_MAX_ARCHIVE_MB = int(os.environ.get('MVS_REGISTRY_MAX_ARCHIVE_MB', '300'))
+MVS_REGISTRY_MAX_UNPACKED_MB = int(os.environ.get('MVS_REGISTRY_MAX_UNPACKED_MB', '3000'))
+MVS_REGISTRY_DOWNLOAD_SECONDS = int(os.environ.get('MVS_REGISTRY_DOWNLOAD_SECONDS', '900'))
 # Q7: legacy cars (/api/calculate/, /api/list/). Код cars/ не меняется, выключается подключение маршрутов.
 LEGACY_CARS_API_ENABLED = os.environ.get('LEGACY_CARS_API_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
 
@@ -411,8 +418,13 @@ REST_FRAMEWORK = {
         'anon': _THROTTLE_ANON,
         'user': _THROTTLE_USER,
         'expensive': _THROTTLE_EXPENSIVE,
+        # What pages ask for by themselves (core.throttles.PageDataMixin): reference lists, unread counters, polling.
+        'page_data': os.environ.get('THROTTLE_PAGE_DATA_RATE', '120/min'),
         # 9.61: NHTSA recalls load on every listing page (answers are cached for a day), so not in `expensive`.
         'recalls': os.environ.get('THROTTLE_RECALLS_RATE', '120/hour'),
+        # 9.62: loads with every ad page, like recalls.
+        'mvs_registry': os.environ.get('THROTTLE_MVS_REGISTRY_RATE', '120/hour'),
+        'mvs_registry_operations': os.environ.get('THROTTLE_MVS_REGISTRY_OPERATIONS_RATE', '30/hour'),
         'lot_import': os.environ.get('THROTTLE_LOT_IMPORT_RATE', '60/hour'),
         'messages': os.environ.get('THROTTLE_MESSAGES_RATE', '30/hour'),
         # Ответы в существующем диалоге (4.7, 06-S6): отдельный лимит от старта диалогов.
@@ -442,6 +454,8 @@ REST_FRAMEWORK = {
         'listing_create_daily': os.environ.get('THROTTLE_LISTING_CREATE_DAILY_RATE', '20/day'),
         # 9.22: checking and importing a CSV file of a verified dealer
         'listing_import': os.environ.get('THROTTLE_LISTING_IMPORT_RATE', '20/hour'),
+        # 9.22: «Оновити зараз»; every run is a request to a server of the dealer's choice
+        'listing_feed_run': os.environ.get('THROTTLE_LISTING_FEED_RUN_RATE', '6/hour'),
         # 9.19: for partner and package dealers instead of the two submission rates and of `uploads`
         'listing_create_dealer': os.environ.get('THROTTLE_LISTING_CREATE_DEALER_RATE', '400/day'),
         'uploads_dealer': os.environ.get('THROTTLE_UPLOADS_DEALER_RATE', '300/hour'),
@@ -610,6 +624,10 @@ LOCAL_LISTING_CSV_MAX_SIZE_MB = int(os.environ.get('LOCAL_LISTING_CSV_MAX_SIZE_M
 LOCAL_LISTING_CSV_MAX_ROWS = int(os.environ.get('LOCAL_LISTING_CSV_MAX_ROWS', '200'))
 # Unsubmitted drafts one owner may keep; 0 = no limit.
 LOCAL_LISTING_MAX_DRAFTS = int(os.environ.get('LOCAL_LISTING_MAX_DRAFTS', '300'))
+# 9.22: limits of the file at a dealer's address, and how many failures in a row pause it.
+DEALER_FEED_MAX_SIZE_MB = int(os.environ.get('DEALER_FEED_MAX_SIZE_MB', '2'))
+DEALER_FEED_MAX_ROWS = int(os.environ.get('DEALER_FEED_MAX_ROWS', '500'))
+DEALER_FEED_MAX_FAILURES = max(1, int(os.environ.get('DEALER_FEED_MAX_FAILURES', '3')))
 # 9.19: drafts taken by one «submit all ready» request.
 LOCAL_LISTING_SUBMIT_BATCH = max(1, int(os.environ.get('LOCAL_LISTING_SUBMIT_BATCH', '50')))
 # 4.3a: срок жизни от одобрения модератором и срок бесплатного продления (одно значение, решение владельца: 60).
@@ -878,6 +896,11 @@ CELERY_TASK_SOFT_TIME_LIMIT = _positive_int_env('CELERY_TASK_SOFT_TIME_LIMIT', 1
 CELERY_TASK_TIME_LIMIT = _positive_int_env('CELERY_TASK_TIME_LIMIT', 180)
 
 CELERY_BEAT_SCHEDULE = {
+    # Open MVS register (9.62): does nothing while MVS_REGISTRY_ENABLED=false.
+    'mvs-registry-import': {
+        'task': 'integrations.tasks.import_mvs_registry_task',
+        'schedule': _crontab(day_of_week=1, hour=2, minute=15),
+    },
     # Instagram autoposting (5.6): the source of truth, `QuerySet.update()` sends no signals. Idle while off.
     'instagram-reconcile': {
         'task': 'instagram.tasks.reconcile',
@@ -975,6 +998,12 @@ CELERY_BEAT_SCHEDULE = {
     'warn-expiring-listings-daily': {
         'task': 'local_listings.tasks.warn_expiring_listings',
         'schedule': _crontab(hour=9, minute=15),
+    },
+    # 9.22: takes the feeds whose daily time has come, a few at a time; nothing while DEALER_FEED_ENABLED=false
+    'dealer-feeds-due': {
+        'task': 'local_listings.tasks.start_due_dealer_feeds',
+        'schedule': _crontab(minute='3-59/10'),
+        'options': {'expire_seconds': 540},
     },
     # 9.19: a dealer's package ends in three days / has ended
     'dealer-plan-notices-daily': {
@@ -1211,6 +1240,8 @@ if _TESTING:
     NEW_ACCOUNT_DAYS, NEW_ACCOUNT_DIALOGS_PER_DAY = 7, 15
     NEW_ACCOUNT_SAME_TEXT_RECIPIENTS, NEW_ACCOUNT_ADS_PER_DAY = 10, 3
     BUY_VS_IMPORT_ENABLED = True
+    MVS_REGISTRY_ENABLED = True
+    DEALER_FEED_ENABLED = True
     # Test helpers build tokens without a session id; the refusal has its own tests with override_settings.
     SID_REQUIRED_FROM = date.max
     # 6.7: старые тесты C2C и платежей идут при полностью открытых флагах, закрытые режимы - override_settings.

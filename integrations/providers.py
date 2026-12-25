@@ -167,6 +167,9 @@ def _short(text, limit: int) -> str:
     return text if len(text) <= limit else text[:limit - 1].rstrip() + '\u2026'
 
 
+RECALLS_TIMEOUT = 4  # seconds: every ad page asks, a visitor must not hold a server thread for longer
+
+
 class NHTSARecallsProvider(BaseProvider):
     """Recall campaigns by make/model/year (`NHTSA_RECALLS_MODE`). The answer is about the model, not a VIN."""
     key = 'nhtsa_recalls'
@@ -185,7 +188,7 @@ class NHTSARecallsProvider(BaseProvider):
         resp = httpx.get(
             _NHTSA_RECALLS_URL,
             params={'make': make, 'model': model, 'modelYear': year},
-            timeout=http_timeout(),
+            timeout=min(http_timeout(), RECALLS_TIMEOUT),
         )
         resp.raise_for_status()
         body = resp.json()

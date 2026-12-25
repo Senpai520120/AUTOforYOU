@@ -296,8 +296,8 @@ test.describe('/me/deals: фокус у полі відгуку', () => {
       buyer: { id: profile.id, display_name: '[E2E] Покупець' },
       status: 'confirmed', created_at: '2026-01-01T00:00:00Z', confirmed_at: '2026-01-02T00:00:00Z', review: null,
     };
-    await page.route('**/api/v1/deals/', route => route.request().method() === 'GET'
-      ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([deal]) })
+    await page.route('**/api/v1/deals/?page=*', route => route.request().method() === 'GET'
+      ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ count: 1, next: null, previous: null, results: [deal] }) })
       : route.fallback());
     await page.goto('/me/deals');
     const area = page.getByRole('textbox', { name: 'Відгук про продавця' });

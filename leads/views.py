@@ -16,7 +16,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-from core.throttles import FailOpenScopedRateThrottle, _alert_once, cache_errors
+from core.throttles import FailOpenScopedRateThrottle, PageDataMixin, _alert_once, cache_errors
 from integrations.captcha import HONEYPOT_FIELD, require_captcha
 from notifications.models import MarketingSettings
 from pricing.models import Calculation
@@ -187,7 +187,7 @@ class LeadCreateView(APIView):
     description='email_available: пошта налаштована. marketing_consent_text порожній: прапорця розсилки немає.',
     responses=EmailOptionsSerializer,
 )
-class EmailOptionsView(APIView):
+class EmailOptionsView(PageDataMixin, APIView):
     permission_classes = [permissions.AllowAny]
 
     def get(self, request):

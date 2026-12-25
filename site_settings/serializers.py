@@ -69,6 +69,8 @@ class PublicSiteSettingsSerializer(serializers.ModelSerializer):
     service_booking_enabled = serializers.SerializerMethodField()
     direct_messages_enabled = serializers.SerializerMethodField()
     buy_vs_import_enabled = serializers.SerializerMethodField()
+    mvs_registry_enabled = serializers.SerializerMethodField()
+    dealer_feed_enabled = serializers.SerializerMethodField()
     # Задача 6.7: флаги раздела C2C и платежей (из окружения через core.c2c, не из модели).
     c2c_enabled = serializers.SerializerMethodField()
     c2c_public_posting_enabled = serializers.SerializerMethodField()
@@ -148,6 +150,12 @@ class PublicSiteSettingsSerializer(serializers.ModelSerializer):
     def get_buy_vs_import_enabled(self, obj) -> bool:
         return module_enabled('buy_vs_import')
 
+    def get_mvs_registry_enabled(self, obj) -> bool:
+        return module_enabled('mvs_registry')
+
+    def get_dealer_feed_enabled(self, obj) -> bool:
+        return module_enabled('dealer_feed')
+
     def get_carvertical_partner_url(self, obj) -> str:
         return carvertical_partner_url()
 
@@ -170,6 +178,8 @@ class PublicSiteSettingsSerializer(serializers.ModelSerializer):
             'services_enabled', 'service_feed_enabled', 'service_feed_photos_enabled', 'service_works_enabled', 'service_booking_enabled',
             'direct_messages_enabled',
             'buy_vs_import_enabled',
+            'mvs_registry_enabled',
+            'dealer_feed_enabled',
             'c2c_enabled', 'c2c_public_posting_enabled', 'payments_enabled',
             'carvertical_partner_url', 'analytics', 'prepayment_warning_text', 'phone_safety_note',
             'about_text', 'lead_response_hours', 'lead_next_steps', 'listing_check_tips',

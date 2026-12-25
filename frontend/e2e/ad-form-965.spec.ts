@@ -64,7 +64,6 @@ test.describe('Форма оголошення (9.65)', () => {
     await page.getByRole('button', { name: /^Більше фільтрів/ }).click();
     await page.getByLabel('Звідки пригнано').selectOption({ label: 'З Кореї' });
     await page.getByLabel('Кількість дверей').selectOption('5');
-    await page.getByRole('button', { name: 'Застосувати' }).click();
     await expect(page).toHaveURL((url) =>
       url.searchParams.get('import_origin') === 'korea' && url.searchParams.get('doors') === '5');
     await expect(page.locator(`a[href="/local/${id}"]`).first()).toBeVisible();

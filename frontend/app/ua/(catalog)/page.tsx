@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import { CATALOG_LABEL } from '@/lib/labels';
-import { Suspense } from 'react';
 import Link from 'next/link';
 import { Plus, CircleAlert } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
@@ -79,7 +78,7 @@ export default async function UaCatalogPage({
   const filterRejected = data === null && await isFilterRejected(params);
 
   return (
-    <div>
+    <div className="group/catalog">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-6">
         <div>
           <h1 className="text-2xl font-medium text-foreground">{CATALOG_LABEL}</h1>
@@ -89,9 +88,7 @@ export default async function UaCatalogPage({
           {/* «Засів»: пошуки й подача закриті (бекенд: 404 / 403) — кнопок немає ні в кого. */}
           {flags.postingEnabled && (
             <>
-              <Suspense>
-                <SaveSearchButton />
-              </Suspense>
+              <SaveSearchButton />
               {/* Secondary on a buyer's page: the lime fill stays for the header's one primary action. */}
               <Button asChild variant="outline" className="font-medium">
                 <Link href="/local/new">
@@ -104,11 +101,11 @@ export default async function UaCatalogPage({
         </div>
       </div>
 
-      <Suspense>
-        <LocalListingFilters ratesDate={data?.price_currency_rates_date ?? null} />
-      </Suspense>
+      {/* no Suspense: it would stream the filters in later, above results that are already being read */}
+      <LocalListingFilters ratesDate={data?.price_currency_rates_date ?? null} count={data?.count ?? null} />
 
-      <div className="mt-6">
+      {/* dimmed, not replaced, while the filters wait for new results */}
+      <div className="mt-6 transition-opacity group-has-[[data-pending]]/catalog:opacity-50">
         {filterRejected ? (
           <div role="alert" className="flex flex-col items-center justify-center gap-3 py-12 text-center" data-testid="ua-filter-error">
             <p className="flex items-center gap-2 text-destructive">

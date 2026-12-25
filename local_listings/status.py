@@ -6,7 +6,7 @@ needs (limits, VIN, texts of refusals) stays with the callers.
 """
 from django.db import transaction
 
-from .models import ListingStatusChange, LocalListing, StatusTrigger
+from .models import DealerFeedItem, ListingStatusChange, LocalListing, StatusTrigger
 
 Status = LocalListing.Status
 Trigger = StatusTrigger
@@ -76,6 +76,12 @@ def _check(current: str, target: str, trigger: str) -> None:
         raise TransitionRefused(current, target, trigger)
 
 
+def _forget_feed_hiding(listing_ids) -> None:
+    """9.22: an ad that has left HIDDEN and is hidden again later was not hidden by the feed, which must not show it."""
+    if listing_ids:
+        DealerFeedItem.objects.filter(listing_id__in=listing_ids, hidden_by_feed=True).update(hidden_by_feed=False)
+
+
 def _row(listing_id, current, target, trigger, actor, reason) -> ListingStatusChange:
     return ListingStatusChange(
         listing_id=listing_id, from_status=current, to_status=target, trigger=trigger,
@@ -101,6 +107,7 @@ def change_status(listing: LocalListing, target: str, trigger: str, *, actor=Non
             result = save()
         if current != target:
             _row(listing.pk, current, target, trigger, actor, reason).save()
+            _forget_feed_hiding([listing.pk] if current == Status.HIDDEN else [])
     return result
 
 
@@ -120,6 +127,7 @@ def change_status_bulk(queryset, target: str, trigger: str, *, actor=None, reaso
             return []
         ListingStatusChange.objects.bulk_create(
             [_row(pk, current, target, trigger, actor, reason) for pk, current in moved])
+        _forget_feed_hiding([pk for pk, current in moved if current == Status.HIDDEN])
     return ids
 
 

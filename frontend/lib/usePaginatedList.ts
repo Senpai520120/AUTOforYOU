@@ -38,23 +38,24 @@ export function usePaginatedList<T extends { id: number }>(
   const [source, setSource] = useState(() => fetchPage);
   const version = useRef(0);
 
+  const readPages = useCallback(async (pages: number) => {
+    let data = await fetchPage(1);
+    const size = Math.max(1, data.results.length);
+    const rows = [...data.results];
+    for (let page = 2; page <= pages && data.next; page += 1) {
+      data = await fetchPage(page);
+      rows.push(...data.results);
+    }
+    return { rows, size, next: Boolean(data.next) };
+  }, [fetchPage]);
+
   const load = useCallback(() => {
     const request = ++version.current;
     const pages = keptPages.current;
     setBusy(pages === 0);
     setError(null);
     setMoreError(null);
-    const read = async () => {
-      let data = await fetchPage(1);
-      const size = Math.max(1, data.results.length);
-      const rows = [...data.results];
-      for (let page = 2; page <= pages && data.next; page += 1) {
-        data = await fetchPage(page);
-        rows.push(...data.results);
-      }
-      return { rows, size, next: Boolean(data.next) };
-    };
-    void read()
+    void readPages(pages)
       .then(({ rows, size, next }) => {
         if (request !== version.current) return;
         keptPages.current = 0;
@@ -71,12 +72,25 @@ export function usePaginatedList<T extends { id: number }>(
       .finally(() => {
         if (request === version.current) setBusy(false);
       });
-  }, [fetchPage]);
+  }, [fetchPage, readPages]);
 
   const stale = busy || source !== fetchPage;
   useEffect(() => {
     if (keepAs && !stale && !error) keptLists.set(keepAs, { items, hasNext, pageSize: pageSize.current });
   }, [keepAs, stale, error, items, hasNext]);
+
+  /**
+   * Reads the shown pages again without a spinner, after an action that may have changed other rows.
+   * A failure is the caller's to show: the rows stay.
+   */
+  const refresh = async () => {
+    const request = ++version.current;
+    const { rows, size, next } = await readPages(Math.ceil(items.length / pageSize.current));
+    if (request !== version.current) return;
+    pageSize.current = size;
+    setItems(rows);
+    setHasNext(next);
+  };
 
   const loadMore = async () => {
     const request = version.current;
@@ -104,6 +118,6 @@ export function usePaginatedList<T extends { id: number }>(
   };
 
   return {
-    items, setItems, hasNext, busy: stale, error, load, loadMore, loadingMore, moreError,
+    items, setItems, hasNext, busy: stale, error, load, refresh, loadMore, loadingMore, moreError,
   };
 }

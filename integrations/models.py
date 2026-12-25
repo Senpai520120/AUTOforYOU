@@ -117,6 +117,69 @@ class VinReport(models.Model):
         return f'{self.vin} / {self.provider}{flag}'
 
 
+class MvsImportStatus(models.TextChoices):
+    RUNNING = 'running', 'Виконується'
+    ACTIVE = 'active', 'Діючий'
+    REPLACED = 'replaced', 'Замінений'
+    FAILED = 'failed', 'Помилка'
+
+
+class MvsImport(models.Model):
+    """One load of a yearly file of the open MVS register (9.62); readers see only the active one of a year."""
+
+    source_year = models.PositiveSmallIntegerField(verbose_name='Рік файлу')
+    status = models.CharField(
+        max_length=10, choices=MvsImportStatus.choices, default=MvsImportStatus.RUNNING, verbose_name='Стан',
+    )
+    slice_date = models.DateField(null=True, blank=True, verbose_name='Дані по')
+    resource_url = models.URLField(max_length=500, verbose_name='Файл')
+    resource_modified = models.CharField(max_length=40, blank=True, verbose_name='Файл оновлено')
+    rows_read = models.PositiveIntegerField(default=0, verbose_name='Прочитано')
+    rows_stored = models.PositiveIntegerField(default=0, verbose_name='Збережено')
+    rows_skipped = models.PositiveIntegerField(default=0, verbose_name='Пропущено (не легкові або без VIN)')
+    rows_bad = models.PositiveIntegerField(default=0, verbose_name='Зіпсованих')
+    error = models.CharField(max_length=500, blank=True, verbose_name='Помилка')
+    started_at = models.DateTimeField(auto_now_add=True, verbose_name='Почато')
+    finished_at = models.DateTimeField(null=True, blank=True, verbose_name='Завершено')
+
+    class Meta:
+        verbose_name = 'Імпорт реєстру МВС'
+        verbose_name_plural = 'Імпорти реєстру МВС'
+        ordering = ['-started_at', '-pk']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['source_year'], condition=models.Q(status=MvsImportStatus.ACTIVE), name='mvs_one_active_per_year',
+            ),
+            # the lock of the import: one at a time across all processes
+            models.UniqueConstraint(
+                fields=['status'], condition=models.Q(status=MvsImportStatus.RUNNING), name='mvs_one_running',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.source_year} ({self.get_status_display()})'
+
+
+class MvsRegistration(models.Model):
+    """One registration operation of a passenger car. No owner, department, colour or plate."""
+
+    # db_index=False: the unique constraint below starts with the batch
+    batch = models.ForeignKey(MvsImport, on_delete=models.CASCADE, related_name='registrations', db_index=False)
+    vin = models.CharField(max_length=17, db_index=True)
+    reg_date = models.DateField()
+    operation = models.CharField(max_length=120)
+    make = models.CharField(max_length=60, blank=True)
+    model = models.CharField(max_length=80, blank=True)
+    make_year = models.PositiveSmallIntegerField(null=True)
+    engine_cc = models.PositiveIntegerField(null=True)
+    fuel = models.CharField(max_length=60, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['batch', 'vin', 'reg_date', 'operation'], name='mvs_one_operation'),
+        ]
+
+
 class IntegrationHealth(models.Model):
     """Журнал здоровья внешнего провайдера: последний успех и последняя ошибка (задача 3.1).
 

@@ -17,7 +17,6 @@ test.describe('Пошук «місто + радіус» (9.8)', () => {
     await page.getByRole('combobox', { name: 'Населений пункт' }).fill('Жмер');
     await page.getByRole('option', { name: /^Жмеринка/ }).click();
     await expect(radius).toBeEnabled();
-    await page.getByRole('button', { name: 'Застосувати' }).click();
 
     await page.getByRole('link', { name: 'Шукати в радіусі 100 км' }).click();
     await expect(page).toHaveURL((url) => url.searchParams.get('radius_km') === '100' && url.searchParams.has('city'));

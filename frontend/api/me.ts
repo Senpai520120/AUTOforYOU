@@ -5,16 +5,15 @@ export type ProfileUpdate = Pick<User, 'first_name' | 'last_name' | 'phone' | 'a
 
 export const meApi = {
   trustedShops: {
-    list: () => apiGet<PaginatedResponse<TrustedShop>>('/api/v1/auth/me/trusted-shops/'),
+    list: (page = 1) =>
+      apiGet<PaginatedResponse<TrustedShop>>(`/api/v1/auth/me/trusted-shops/${page > 1 ? `?page=${page}` : ''}`),
     create: (data: Omit<TrustedShop, 'id' | 'created_at' | 'updated_at'>) =>
       apiPost<TrustedShop>('/api/v1/auth/me/trusted-shops/', data),
-    update: (id: number, data: Partial<TrustedShop>) =>
-      apiPatch<TrustedShop>(`/api/v1/auth/me/trusted-shops/${id}/`, data),
     delete: (id: number) =>
       apiDelete(`/api/v1/auth/me/trusted-shops/${id}/`),
   },
-  shipments: () =>
-    apiGet<PaginatedResponse<Shipment>>('/api/v1/auth/me/shipments/'),
+  shipments: (page = 1) =>
+    apiGet<PaginatedResponse<Shipment>>(`/api/v1/auth/me/shipments/${page > 1 ? `?page=${page}` : ''}`),
   profile: {
     update: (data: ProfileUpdate) => apiPatch<User>('/api/v1/auth/profile/', data),
   },

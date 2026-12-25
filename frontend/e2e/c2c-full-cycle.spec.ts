@@ -107,7 +107,6 @@ test.describe.serial('Повний цикл: подача → модерація
     await page.getByLabel('Марка', { exact: true }).fill('Skoda');
     await page.getByLabel('Ціна від', { exact: true }).fill('412000');
     await page.getByLabel('Ціна до', { exact: true }).fill('413000');
-    await page.getByRole('button', { name: 'Застосувати' }).click();
     await expect(page).toHaveURL(/price_max=413000/);
     const found = page.getByRole('article').filter({ has: page.locator(`a[href="/local/${id}"]`) });
     await expect(found).toBeVisible();

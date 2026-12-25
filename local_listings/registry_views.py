@@ -1,0 +1,79 @@
+"""Registrations of an ad's car by the open MVS register (9.62)."""
+from django.db.models import Q
+from django.http import Http404
+from django.shortcuts import get_object_or_404
+from drf_spectacular.utils import OpenApiResponse, extend_schema
+from rest_framework import permissions
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from core.modules import module_enabled
+from core.throttles import FailOpenScopedRateThrottle
+from integrations import mvs_lookup
+
+from .models import LocalListing
+
+
+def _manages(user, listing):
+    return user.is_authenticated and (
+        listing.owner_id == user.pk or user.has_perm('local_listings.moderate_locallisting'))
+
+
+class _RegistryView(APIView):
+    throttle_classes = [FailOpenScopedRateThrottle]
+    throttle_scope = 'mvs_registry'
+
+    def get_listing(self, pk, *, public):
+        """The ad for its owner and moderators; with `public`, an active one for anybody. 404 for the rest."""
+        if not module_enabled('mvs_registry'):
+            raise Http404
+        user = self.request.user
+        listings = LocalListing.objects.all()
+        if not user.has_perm('local_listings.moderate_locallisting'):
+            allowed = Q(status=LocalListing.Status.ACTIVE) if public else Q(pk__in=[])
+            if user.is_authenticated:
+                allowed |= Q(owner=user) & ~Q(status=LocalListing.Status.DELETED)
+            listings = listings.filter(allowed)
+        return get_object_or_404(listings, pk=pk)
+
+
+class ListingRegistryView(_RegistryView):
+    permission_classes = [permissions.AllowAny]
+
+    @extend_schema(
+        tags=['local'], summary='Чи є авто оголошення у відкритому реєстрі МВС',
+        description='Без VIN і без дат операцій; якщо продавець приховав VIN - лише `verdict` '
+                    '(matches, differs, not_found). `available: false` - в оголошенні немає VIN або реєстр ще не '
+                    'завантажено. 404 - модуль вимкнено чи оголошення недоступне.',
+        responses={200: OpenApiResponse(description='Зведення по реєстру')},
+    )
+    def get(self, request, pk):
+        listing = self.get_listing(pk, public=True)
+        manages = _manages(request.user, listing)
+        data = mvs_lookup.summary(listing, detailed=manages or listing.show_vin) if listing.vin else None
+        if data is None:
+            return Response({'available': False})
+        return Response({'available': True, 'can_see_operations': manages, **data})
+
+
+class ListingRegistryOperationsView(_RegistryView):
+    permission_classes = [permissions.IsAuthenticated]
+    # stricter than the summary: the VIN of any ad is the owner's own input, and this answers with dates
+    throttle_scope = 'mvs_registry_operations'
+
+    @extend_schema(
+        tags=['local'], summary='Усі операції реєстру по авто мого оголошення',
+        description='Власнику й модератору: VIN і дати операцій. Чужим - 404, анониму - 401.',
+        responses={200: OpenApiResponse(description='VIN і список операцій')},
+    )
+    def get(self, request, pk):
+        listing = self.get_listing(pk, public=False)
+        rows = mvs_lookup.operations(listing.vin) if listing.vin else []
+        return Response({
+            'vin': listing.vin,
+            'results': [
+                {'date': row.reg_date, 'operation': row.operation, 'make': row.make, 'model': row.model,
+                 'year': row.make_year, 'engine_cc': row.engine_cc, 'fuel': row.fuel}
+                for row in rows
+            ],
+        })

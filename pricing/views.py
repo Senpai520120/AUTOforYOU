@@ -15,7 +15,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-from core.throttles import FailOpenScopedRateThrottle
+from core.throttles import FailOpenScopedRateThrottle, PageDataMixin
 
 from . import cache as pricing_cache
 from .calculator import (
@@ -469,7 +469,7 @@ _PUBLIC_FIELDS = {
         ),
     },
 )
-class ActiveRatesView(APIView):
+class ActiveRatesView(PageDataMixin, APIView):
     permission_classes = [AllowAny]
 
     def get(self, request):

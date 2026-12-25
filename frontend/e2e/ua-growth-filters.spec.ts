@@ -23,7 +23,6 @@ test.describe('Фільтри каталогу (9.8)', () => {
     await page.getByLabel('Двигун до, л').fill('3,0');
     await page.getByLabel('Продавець').selectOption({ label: 'Приватна особа' });
     await page.getByLabel('Фото', { exact: true }).selectOption({ label: 'Лише з фото' });
-    await page.getByRole('button', { name: 'Застосувати' }).click();
 
     await expect(page).toHaveURL((url) =>
       url.searchParams.get('make_id') === `${toyota},${skoda}`
