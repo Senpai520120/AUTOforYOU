@@ -23,6 +23,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         require_e2e_allowed()
+        from content.models import BlogPost
         from deals.models import Deal
         from landings.models import AdLandingPage, ModelLandingPage
         from listings.models import Listing
@@ -71,6 +72,7 @@ class Command(BaseCommand):
                 (UsStateRegion, Q(region__startswith='e2e-')),
                 (UsLandRoute, Q(auction_location__startswith='e2e-')),
                 (AdLandingPage, Q(title__startswith=E2E_PREFIX)),
+                (BlogPost, Q(title__startswith=E2E_PREFIX)),
                 (ModelLandingPage, Q(make__startswith=E2E_PREFIX)),
             )
             counts = {}

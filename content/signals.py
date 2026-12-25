@@ -4,6 +4,7 @@ from django.dispatch import receiver
 
 from .models import (
     ARTICLE_CACHE_KEY,
+    BLOG_CACHE_KEY,
     CASES_CACHE_KEY,
     FAQ_CACHE_KEY,
     FAQ_PLACES,
@@ -11,6 +12,7 @@ from .models import (
     PRICES_CACHE_KEY,
     Article,
     ArticleSlug,
+    BlogPost,
     FaqItem,
     ImportCase,
     ImportStep,
@@ -23,11 +25,13 @@ from .models import (
 @receiver([post_save, post_delete], sender=Article)
 @receiver([post_save, post_delete], sender=ServicePrice)
 @receiver([post_save, post_delete], sender=ImportCase)
+@receiver([post_save, post_delete], sender=BlogPost)
 def invalidate_content_cache(sender, **kwargs):
     cache.delete_many([
         HOW_IT_WORKS_CACHE_KEY,
         PRICES_CACHE_KEY,
         CASES_CACHE_KEY,
+        BLOG_CACHE_KEY,
         *(FAQ_CACHE_KEY.format(place=p) for p in FAQ_PLACES),
         *(ARTICLE_CACHE_KEY.format(slug=s) for s in ArticleSlug.values),
     ])

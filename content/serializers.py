@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from .models import Article, FaqItem, ImportCase, ImportStep, ServicePrice
+from .models import Article, BlogPost, FaqItem, ImportCase, ImportStep, ServicePrice
 
 
 class ImportStepSerializer(serializers.ModelSerializer):
@@ -38,3 +38,16 @@ class ImportCaseSerializer(serializers.ModelSerializer):
         model = ImportCase
         fields = ('title', 'comment', 'planned_usd', 'actual_usd', 'difference_usd')
         read_only_fields = ('title', 'comment', 'planned_usd', 'actual_usd')
+
+
+class BlogCardSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = BlogPost
+        fields = ('slug', 'title', 'summary', 'cover', 'published_at', 'updated_at')
+        read_only_fields = fields
+
+
+class BlogPostSerializer(BlogCardSerializer):
+    class Meta(BlogCardSerializer.Meta):
+        fields = (*BlogCardSerializer.Meta.fields, 'body')
+        read_only_fields = fields
