@@ -1,7 +1,12 @@
 from django import forms
 from django.contrib import admin
+from django.core.exceptions import PermissionDenied
+from django.template.response import TemplateResponse
+from django.urls import path
+from django.utils import timezone
 
-from .models import BotText, ChannelPost, ChannelPublishingSettings, TelegramLinkToken
+from . import channel, digest
+from .models import BotText, ChannelPost, ChannelPublishingSettings, DailyDigest, TelegramLinkToken
 from .texts import REGISTRY
 
 
@@ -70,7 +75,8 @@ class BotTextAdmin(admin.ModelAdmin):
 @admin.register(ChannelPublishingSettings)
 class ChannelPublishingSettingsAdmin(admin.ModelAdmin):
     """Singleton: one row, cannot be added twice or deleted (5.2)."""
-    fields = ['enabled', 'autopost_listings', 'autopost_local_listings', 'on_sold', 'updated_at']
+    fields = ['enabled', 'autopost_listings', 'autopost_local_listings', 'on_sold',
+              'digest_enabled', 'digest_time', 'digest_size', 'updated_at']
     readonly_fields = ['updated_at']
 
     def has_add_permission(self, request):
@@ -101,3 +107,44 @@ class ChannelPostAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(DailyDigest)
+class DailyDigestAdmin(admin.ModelAdmin):
+    """Read-only journal of the daily digest (9.44) and a preview that sends nothing."""
+    change_list_template = 'admin/telegram_bot/dailydigest/change_list.html'
+    list_display = ['date', 'status', 'reason', 'attempts', 'message_id', 'is_demo', 'posted_at']
+    list_filter = ['status', 'is_demo']
+    fields = ['date', 'status', 'reason', 'chat_id', 'message_id', 'lots', 'attempts', 'retry_at',
+              'is_demo', 'created_at', 'updated_at', 'posted_at']
+    readonly_fields = fields
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def get_urls(self):
+        preview = path('preview/', self.admin_site.admin_view(self.preview_view),
+                       name='telegram_bot_dailydigest_preview')
+        return [preview, *super().get_urls()]
+
+    def preview_view(self, request):
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+        config = ChannelPublishingSettings.load()
+        picked = digest.pick_lots(config.digest_size)
+        return TemplateResponse(request, 'admin/telegram_bot/dailydigest/preview.html', {
+            **self.admin_site.each_context(request),
+            'title': 'Добірка на сьогодні (нічого не відправляється)',
+            'opts': self.model._meta,
+            'config': config,
+            'blocker': channel._publish_blocker(None),
+            'today': DailyDigest.objects.filter(date=timezone.localdate()).first(),
+            'text': digest.render(picked) if picked else '',
+        })
+

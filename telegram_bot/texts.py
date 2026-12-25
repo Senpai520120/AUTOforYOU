@@ -125,6 +125,16 @@ REGISTRY: dict[str, TextDef] = {
     ),
     'channel_express_prefix': TextDef(
         HTML, 'Плашка перед постом срочного выкупа', '⚡ <b>ТЕРМІНОВИЙ ВИКУП</b>\n'),
+    'channel_digest_header': TextDef(
+        HTML, 'Заголовок щоденної добірки лотів', '🔥 <b>Добірка дня: свіжі лоти</b>'),
+    'channel_digest_item': TextDef(
+        HTML, 'Один лот у щоденній добірці',
+        '🚗 <b>{title}</b>\n💵 Ціна: {price} {currency}\n🧾 Під ключ орієнтовно: {total} USD\n🔗 {url}',
+        ('title', 'price', 'currency', 'total', 'url'),
+    ),
+    'channel_digest_footer': TextDef(
+        HTML, 'Примітка під щоденною добіркою',
+        'Суми орієнтовні: залежать від курсу та ставок на дату оформлення.'),
     'btn_view_listing': TextDef(PLAIN, 'Кнопка под постом в канале', 'Переглянути оголошення'),
     'channel_sold_prefix': TextDef(
         HTML, 'Плашка над постом проданного лота или оголошення (5.2b)', '❌ <b>ПРОДАНО</b>\n'),
