@@ -22,6 +22,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from telegram_bot.models import (
@@ -52,6 +53,7 @@ REASON_REPUBLISH = 'republish'
 REASON_REMOVED_BY_ADMIN = 'removed_by_admin'
 REASON_SOURCE_REMOVED = 'source_removed'
 REASON_DEMO = 'demo'
+REASON_STUCK = 'stuck'  # the worker died: look in the channel before publishing again
 
 # Lot fields a posted message depends on: a change of any of them syncs the post.
 LOT_POST_FIELDS = (
@@ -61,6 +63,8 @@ LOT_POST_FIELDS = (
 
 # A queued/sending row older than this lost its task (broker restart, worker crash): it may be queued again.
 STALE_AFTER = timedelta(minutes=30)
+# A queued row may wait its turn (rate limit, flood control), a sending one takes seconds.
+QUEUED_LOST_AFTER = timedelta(hours=6)
 # Telegram sendPhoto limit; a bigger file is not read into worker memory, the post goes as text.
 MAX_PHOTO_BYTES = 10 * 1024 * 1024
 
@@ -378,6 +382,18 @@ def on_local_listings_bulk_status(listings, new: str) -> None:
     before the update (account deletion hides them, the expiry task)."""
     for listing in listings:
         on_local_listing_status_change(listing, listing.status, new)
+
+
+def release_stuck() -> int:
+    """Rows whose worker died become `failed`. Not sent again by itself: the message may already be in the channel."""
+    now = timezone.now()
+    lost = Q(status=ChannelPostStatus.SENDING, updated_at__lt=now - STALE_AFTER) | Q(
+        status=ChannelPostStatus.QUEUED, updated_at__lt=now - QUEUED_LOST_AFTER)
+    count = ChannelPost.objects.filter(lost).update(
+        status=ChannelPostStatus.FAILED, reason=REASON_STUCK, updated_at=now)
+    if count:
+        logger.warning('telegram channel: %s posts were stuck and are marked failed', count)
+    return count
 
 
 def _is_stale(post) -> bool:

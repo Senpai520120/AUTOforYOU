@@ -240,3 +240,10 @@ def update_channel_post(self, post_id: int) -> dict:
     if result.reason == MESSAGE_NOT_FOUND:
         return _mark_gone(post_id, message_id, MESSAGE_NOT_FOUND)
     return _note(post_id, message_id, f'update:{result.reason or "telegram_error"}')
+
+
+@shared_task(name='telegram_bot.tasks.release_stuck_channel_posts', ignore_result=True)
+def release_stuck_channel_posts():
+    from telegram_bot.channel import release_stuck
+
+    release_stuck()

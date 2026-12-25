@@ -88,7 +88,8 @@ WATCHDOG_ALERT_SUBJECT = 'AUTOforYOU: сторож виявив проблему
 def _send_failed_task_alert(text: str, subject: str = FAILED_TASK_ALERT_SUBJECT, *, sync: bool = False) -> bool:
     """Шлёт во все настроенные каналы. True - дошло хотя бы в один. Сбой канала не роняет задачу.
 
-    sync=True: the email is delivered now, not queued (an alert about the queue must not wait in it).
+    sync=True: the email is delivered now, not queued. Needed when the caller remembers the alert as sent: a queued
+    email may still fail, and an alert about the queue must not wait in it.
     """
     delivered = False
     chat_id = settings.FAILED_TASK_ALERT_CHAT_ID
@@ -138,7 +139,7 @@ def alert_failed_task_growth():
     if not (settings.FAILED_TASK_ALERT_CHAT_ID or settings.FAILED_TASK_ALERT_EMAIL):
         logger.warning('failed_task_alert: упавших задач %s за %s хв, но канал алерта не настроен', total, window)
         return
-    if not _send_failed_task_alert(_build_failed_task_alert(total, window, per_task)):
+    if not _send_failed_task_alert(_build_failed_task_alert(total, window, per_task), sync=True):
         try:
             cache.delete(cache_key)  # не дошло ни в один канал: следующий запуск попробует снова
         except Exception:

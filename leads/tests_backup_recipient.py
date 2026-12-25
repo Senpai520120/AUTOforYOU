@@ -176,6 +176,7 @@ class BackupOwnerAlertTests(NotifyBase):
             first = self.create_via_api()
             self.create_via_api()
         alert.assert_called_once()
+        self.assertIs(alert.call_args.kwargs['sync'], True)
         text = alert.call_args.args[0]
         self.assertIn(first.public_id, text)
         for secret in ('0671234567', 'Іван', '-555', '-777'):

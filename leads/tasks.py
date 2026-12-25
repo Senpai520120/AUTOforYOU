@@ -265,9 +265,9 @@ def _alert_owner_pending(undelivered, max_attempts: int, now) -> None:
     Недоставка в оба канала ключ не ставит: следующий прогон повторит.
     """
     recent = undelivered.filter(notify_attempts__gte=max_attempts, undelivered_alerted_at__gte=now - OWNER_ALERT_WINDOW)
-    leads = list(recent.order_by('pk')[:RESEND_NOTIFY_BATCH])
+    leads = list(recent.order_by('pk'))
     known = cache.get_many([OWNER_ALERT_KEY.format(lead.pk) for lead in leads])
-    pending = [lead for lead in leads if OWNER_ALERT_KEY.format(lead.pk) not in known]
+    pending = [lead for lead in leads if OWNER_ALERT_KEY.format(lead.pk) not in known][:RESEND_NOTIFY_BATCH]
     if pending and notify.alert_owner_undelivered(pending):
         cache.set_many({OWNER_ALERT_KEY.format(lead.pk): 1 for lead in pending}, OWNER_ALERT_KEY_TTL)
 
@@ -351,7 +351,7 @@ def alert_unanswered_leads():
         logger.warning('lead.unanswered: кэш недоступен, дедупликации нет')
     from core.tasks import _send_failed_task_alert
     text = notify.build_owner_unanswered_text(len(warn_ids), len(critical_ids))
-    if not _send_failed_task_alert(text, notify.OWNER_UNANSWERED_SUBJECT):
+    if not _send_failed_task_alert(text, notify.OWNER_UNANSWERED_SUBJECT, sync=True):
         try:
             cache.delete(cache_key)
         except Exception:

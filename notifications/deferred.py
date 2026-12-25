@@ -59,7 +59,9 @@ def deliver_or_defer_email(
 def send_due(now=None) -> int:
     """Hand every due message to its queue. A message that was not accepted stays for the next run."""
     now = now or timezone.now()
-    DeferredMessage.objects.filter(created_at__lt=now - MAX_AGE).delete()
+    dropped, _ = DeferredMessage.objects.filter(created_at__lt=now - MAX_AGE).delete()
+    if dropped:
+        logger.warning("%s deferred messages were too old to send and are dropped", dropped)
     due = DeferredMessage.objects.filter(send_after__lte=now)
     sent = 0
     for pk in list(due.order_by("send_after", "pk").values_list("pk", flat=True)[:BATCH_SIZE]):

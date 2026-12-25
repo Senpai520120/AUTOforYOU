@@ -361,7 +361,7 @@ def run_import(years=None, force=False):
         missing = sorted(set(years) - resources.keys())
         if missing:
             raise MvsImportError(f'немає архіву за роки: {", ".join(map(str, missing))}')
-        done = []
+        done, failed = [], []
         for year in sorted(years):
             url, modified = resources[year]
             unchanged = MvsImport.objects.filter(source_year=year, status=MvsImportStatus.ACTIVE,
@@ -370,5 +370,9 @@ def run_import(years=None, force=False):
                 try:
                     done.append(import_year(client, year, url, modified, force))
                 except (DownloadRejected, httpx.HTTPError) as exc:
-                    raise MvsImportError(f'не вдалося завантажити архів: {exc}') from exc
+                    failed.append(f'{year}: не вдалося завантажити архів: {exc}')
+                except MvsImportError as exc:
+                    failed.append(f'{year}: {exc}')
+    if failed:  # after the loop: a broken archive of an old year must not hold back the newer ones
+        raise MvsImportError('; '.join(failed))
     return done

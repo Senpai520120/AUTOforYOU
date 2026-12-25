@@ -271,7 +271,7 @@ def alert_owner_undelivered(leads: list[Lead]) -> bool:
         return False
     from core.tasks import _send_failed_task_alert  # импорт внутри: без циклов
     try:
-        delivered = _send_failed_task_alert(build_owner_undelivered_text(leads), OWNER_UNDELIVERED_SUBJECT)
+        delivered = _send_failed_task_alert(build_owner_undelivered_text(leads), OWNER_UNDELIVERED_SUBJECT, sync=True)
     except Exception as exc:
         logger.warning('lead.undelivered lead_ids=%s: алерт владельцу не відправлено (%s)', ids, type(exc).__name__)
         return False
@@ -301,7 +301,7 @@ def alert_owner_backup_used(lead: Lead, reason: str) -> bool:
     text = (f'⚠ AUTOforYOU: основний Telegram-чат брокера не прийняв заявку {lead.public_id} ({reason}), '
             f'вона пішла в запасний чат. Перевірте основний chat_id.\nСписок в адмінці: {unanswered_list_url()}')
     try:
-        delivered = _send_failed_task_alert(text, OWNER_BACKUP_SUBJECT)
+        delivered = _send_failed_task_alert(text, OWNER_BACKUP_SUBJECT, sync=True)
     except Exception as exc:
         logger.warning('lead.backup lead_id=%s: алерт владельцу не відправлено (%s)', lead.pk, type(exc).__name__)
         delivered = False

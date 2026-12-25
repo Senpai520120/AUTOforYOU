@@ -36,6 +36,14 @@ from .serializers import normalize_saved_filters
 
 logger = logging.getLogger(__name__)
 
+# Outcomes of `send_notification` with nothing to repeat: the person cannot or does not want to get it, or it waits
+# for the end of the quiet hours.
+SEND_SETTLED = {'not_configured', 'user not found', 'not linked', 'switched off', 'deferred', 'blocked'}
+
+
+class AlertRefused(Exception):
+    """Telegram answered with an error (a revoked token, a bad request): not repeated at once, `_resend_lost` will."""
+
 # The cursor looks this far back: a lot committed after a run that started later than it is not lost.
 LOOKBACK = timedelta(hours=1)
 # LOT_ALERTS_MAX_PER_DAY counts the messages of the last 24 hours.
@@ -214,6 +222,7 @@ def send_batch(batch: str) -> None:
 
     if not module_enabled('lots'):
         return
+    refused = ''
     with transaction.atomic():
         # The row locks make a parallel copy of the task wait and then find nothing unsent.
         pending = list(LotAlert.objects.select_for_update().filter(batch=batch, sent_at__isnull=True))
@@ -226,8 +235,13 @@ def send_batch(batch: str) -> None:
             .order_by('listing__created_at', 'listing_id'))
         if alerts:
             # Called directly: its channel rules apply, and its retry becomes an error of this task.
-            send_notification(pending[0].user_id, _message(alerts), group=SAVED_SEARCHES)
-        LotAlert.objects.filter(pk__in=[a.pk for a in pending]).update(sent_at=timezone.now())
+            result = send_notification(pending[0].user_id, _message(alerts), group=SAVED_SEARCHES)
+            if not result['sent'] and result['reason'] not in SEND_SETTLED:
+                refused = result['reason']
+        if not refused:
+            LotAlert.objects.filter(pk__in=[a.pk for a in pending]).update(sent_at=timezone.now())
+    if refused:  # outside the transaction: the delivery journal keeps its row about the failure
+        raise AlertRefused(refused)
 
 
 def _message(alerts) -> str:

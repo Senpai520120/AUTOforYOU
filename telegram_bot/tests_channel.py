@@ -1,4 +1,5 @@
 """Task 5.2: publishing lots to the Telegram channel (ChannelPost, B2B rules, retries, autopost flag)."""
+from datetime import timedelta
 from types import SimpleNamespace
 from unittest import mock
 
@@ -14,7 +15,7 @@ from telegram_bot import channel
 from telegram_bot.models import ChannelPost, ChannelPublishingSettings
 from telegram_bot.models import ChannelPostStatus as S
 from telegram_bot.provider import SendResult
-from telegram_bot.tasks import publish_to_channel
+from telegram_bot.tasks import publish_to_channel, release_stuck_channel_posts
 from tests.base import CleanCacheTestCase
 from tests.factories import make_listing, make_user, make_vehicle
 
@@ -245,6 +246,20 @@ class PublishTests(ChannelTestCase):
         post, provider = self.publish(lot)
         self.assertEqual((post.status, post.message_id), (S.POSTED, 22))
         self.assertEqual(len(provider.calls), 1)
+
+    def test_posts_of_a_dead_worker_become_failed(self):
+        from django.utils import timezone
+        ages = {'sending_old': (S.SENDING, 1), 'sending_new': (S.SENDING, 0), 'queued_waiting': (S.QUEUED, 5),
+                'queued_lost': (S.QUEUED, 7), 'posted': (S.POSTED, 99)}
+        posts = {}
+        for name, (status, hours) in ages.items():
+            posts[name] = ChannelPost.objects.create(listing=self.lot(), chat_id=PUBLIC, status=status)
+            ChannelPost.objects.filter(pk=posts[name].pk).update(
+                updated_at=timezone.now() - timedelta(hours=hours))
+        with self.assertLogs('telegram_bot.channel', 'WARNING'):
+            release_stuck_channel_posts()
+        failed = ChannelPost.objects.filter(status=S.FAILED, reason='stuck')
+        self.assertCountEqual(failed, [posts['sending_old'], posts['queued_lost']])
 
     def test_old_posted_row_is_never_reposted(self):
         from django.utils import timezone

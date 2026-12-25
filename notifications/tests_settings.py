@@ -167,6 +167,15 @@ class QuietHoursTests(TestCase):
             self.assertEqual(send_due(), 0)
         self.assertEqual(DeferredMessage.objects.count(), 1)
 
+    def test_dropping_a_message_too_old_to_send_is_logged(self):
+        message = DeferredMessage.objects.create(
+            user=self.user, channel='telegram', group='messages', text='t', send_after=timezone.now())
+        DeferredMessage.objects.filter(pk=message.pk).update(created_at=timezone.now() - datetime.timedelta(days=3))
+        with self.assertLogs('notifications.deferred', 'WARNING') as logs:
+            self.assertEqual(send_due(), 0)
+        self.assertIn('1 deferred messages', logs.output[0])
+        self.assertFalse(DeferredMessage.objects.exists())
+
     def test_notice_without_a_group_goes_at_once(self):
         quiet(self.user)
         with patch(PROVIDER) as provider, patch(NOW, return_value=kyiv(23)):

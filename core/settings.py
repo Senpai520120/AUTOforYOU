@@ -978,6 +978,12 @@ CELERY_BEAT_SCHEDULE = {
         'schedule': _crontab(minute='*/15'),
         'options': {'expire_seconds': 840},
     },
+    # Channel posts whose worker died would show «sending» forever
+    'release-stuck-channel-posts': {
+        'task': 'telegram_bot.tasks.release_stuck_channel_posts',
+        'schedule': _crontab(minute='*/15'),
+        'options': {'expire_seconds': 840},
+    },
     # Saved searches: щодня о 10:00 — перевірка нових оголошень і надсилання алертів
     'check-saved-searches-daily': {
         'task': 'saved_searches.tasks.check_saved_searches',
