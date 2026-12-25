@@ -1,6 +1,5 @@
 import logging
 import uuid
-from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 from django.db import transaction
@@ -21,22 +20,12 @@ from .liqpay_client import LiqPayNotConfigured, LiqPaySignatureError
 from .models import Payment
 from .providers import get_payment_provider, unavailable_response
 from .serializers import LiqPayCheckoutSerializer, PaymentHistorySerializer, PaymentReceiptSerializer
-from .services import apply_payment_effect, build_liqpay_urls, legacy_price_for, revert_payment_effect
+from .services import apply_provider_answer, build_liqpay_urls, legacy_price_for
 
 logger = logging.getLogger(__name__)
 
 CALLBACK_NOT_CONFIGURED_DETAIL = 'Оплата не налаштована'
 INVALID_BODY = {'detail': 'invalid'}  # не раскрывает причину отказа (подпись, формат) и order_id
-
-
-def _callback_matches(payment, decoded) -> bool:
-    """F4: action, currency и amount из подписанного callback совпадают с Payment."""
-    if decoded.get('action') != 'pay' or decoded.get('currency') != payment.currency:
-        return False
-    try:
-        return Decimal(str(decoded.get('amount'))) == payment.amount
-    except InvalidOperation:
-        return False
 
 
 @extend_schema(
@@ -169,67 +158,7 @@ class LiqPayCallbackView(APIView):
             if payment is None:
                 logger.warning('LiqPay callback: платёж не найден')
                 return Response({'ok': False})
-            return self._process(provider, payment, decoded)
-
-    @staticmethod
-    def _process(provider, payment, decoded):
-        S = Payment.Status
-        liqpay_status = str(decoded.get('status', ''))
-        new_status = provider.map_status(liqpay_status)
-
-        # F3: COMPLETED - конечный статус (допустим только возврат), REVERSED - конечный.
-        # Откат эффекта при возврате - задача 4.1.
-        if payment.status == S.REVERSED or (payment.status == S.COMPLETED and new_status != S.REVERSED):
-            logger.info('LiqPay callback: платёж %s уже %s, статус %s проигнорирован',
-                        payment.pk, payment.status, new_status)
-            return Response({'ok': True, 'status': payment.status})
-
-        if payment.status == S.COMPLETED:
-            # Возврат оплаченного платежа. По документации LiqPay (callback): status=reversed ("Платіж повернений"),
-            # action остаётся типом исходной операции (pay), amount может отличаться от суммы заказа при частичном
-            # возврате, сумма возврата - в refund_amount. Поэтому action/amount тут не сверяем и COMPLETED
-            # в FAILED не переводим; сверяем только валюту и ведём журнал.
-            if decoded.get('currency') != payment.currency:
-                logger.warning('LiqPay callback: возврат платежа %s - валюта не совпала, проигнорирован', payment.pk)
-                return Response({'ok': True, 'status': payment.status})
-            logger.error('LiqPay: возврат платежа %s: amount=%s refund_amount=%s (оплачено %s %s), эффект откатывается',
-                           payment.pk, decoded.get('amount'), decoded.get('refund_amount'),
-                           payment.amount, payment.currency)
-            raw = dict(decoded)
-            try:
-                refund = Decimal(str(decoded.get('refund_amount')))
-            except InvalidOperation:
-                refund = None
-            if refund is not None and refund < payment.amount:
-                # the effect is still reverted in full (spec), but the partial refund needs a human look
-                logger.warning('LiqPay callback: partial refund of payment %s (%s of %s), effect fully reverted',
-                               payment.pk, refund, payment.amount)
-                raw['afy_note'] = 'partial_refund'
-            payment.liqpay_status = liqpay_status
-            payment.liqpay_raw = raw
-            payment.status = S.REVERSED
-            payment.save(update_fields=['status', 'liqpay_status', 'liqpay_raw', 'updated_at'])
-            revert_payment_effect(payment)  # once (reverted_at), only if the effect was applied
-            return Response({'ok': True, 'status': payment.status})
-
-        if not _callback_matches(payment, decoded):
-            logger.warning('LiqPay callback: платёж %s - action/amount/currency не совпали с заказом', payment.pk)
-            payment.liqpay_raw = decoded
-            payment.status = S.FAILED
-            payment.save(update_fields=['status', 'liqpay_raw', 'updated_at'])
-            return Response({'ok': True, 'status': payment.status})
-
-        payment.liqpay_status = liqpay_status
-        payment.liqpay_payment_id = str(decoded.get('payment_id', ''))
-        payment.liqpay_raw = decoded
-        payment.status = new_status
-        payment.save(update_fields=['status', 'liqpay_status', 'liqpay_payment_id', 'liqpay_raw', 'updated_at'])
-
-        if payment.status == S.COMPLETED and apply_payment_effect(payment):
-            logger.info('LiqPay: payment %s completed', payment.pk)
-
-        return Response({'ok': True, 'status': payment.status})
-
+            return Response({'ok': True, 'status': apply_provider_answer(provider, payment, decoded)})
 
 
 @extend_schema(

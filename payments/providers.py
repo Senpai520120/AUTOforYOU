@@ -59,6 +59,9 @@ class PaymentProvider(BaseProvider):
     def map_status(self, provider_status: str) -> str:
         raise NotImplementedError
 
+    def fetch_status(self, order_id: str) -> dict:
+        raise NotImplementedError
+
 
 class LiqPayProvider(PaymentProvider):
     key = 'liqpay'
@@ -149,6 +152,11 @@ class LiqPayProvider(PaymentProvider):
         if not self.is_configured():
             raise LiqPayNotConfigured(self.resolution().reason)
         return self._client().decode_callback(data, signature)
+
+    def fetch_status(self, order_id: str) -> dict:
+        if not self.is_configured():
+            raise PaymentNotConfigured(self.resolution().reason)
+        return self._client().fetch_status(order_id)
 
     def map_status(self, provider_status: str) -> str:
         # F6: «sandbox» - тестовая оплата; засчитывается только в реально выбранном режиме sandbox

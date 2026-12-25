@@ -448,7 +448,7 @@ class F3ConcurrentCallbackTests(TransactionTestCase):
 @override_settings(**KEYS)
 class F4MismatchTests(_Base):
     def _assert_failed(self, body):
-        with self.assertLogs('payments.views', level='WARNING') as logs:
+        with self.assertLogs('payments.services', level='WARNING') as logs:
             resp = self.post(body)
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         payment = self.reload()

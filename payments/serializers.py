@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from .models import Payment
+from .services import NOT_PAID
 
 
 class LiqPayCheckoutSerializer(serializers.Serializer):
@@ -44,6 +45,8 @@ class PaymentHistorySerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def get_status_label(self, obj) -> str:
+        if obj.status == Payment.Status.FAILED and obj.liqpay_status == NOT_PAID:
+            return 'Не оплачено'
         return STATUS_LABELS.get(obj.status, obj.get_status_display())
 
     def get_tariff(self, obj) -> str | None:

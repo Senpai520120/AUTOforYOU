@@ -2,8 +2,10 @@
 import logging
 import uuid
 from datetime import timedelta
+from decimal import Decimal, InvalidOperation
 from urllib.parse import urlencode
 
+import httpx
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
@@ -326,3 +328,125 @@ def revert_payment_effect(payment) -> bool:
     payment.reverted_at = now
     logger.info('Payment %s effect reverted', locked.pk)
     return True
+
+
+def _callback_matches(payment, decoded) -> bool:
+    """F4: action, currency и amount из подписанного callback совпадают с Payment."""
+    if decoded.get('action') != 'pay' or decoded.get('currency') != payment.currency:
+        return False
+    try:
+        return Decimal(str(decoded.get('amount'))) == payment.amount
+    except InvalidOperation:
+        return False
+
+
+def apply_provider_answer(provider, payment, decoded) -> str:
+    """Move a payment by what LiqPay says about it (callback or a status request) and return the new status.
+
+    The caller holds the row lock and has checked where the answer came from.
+    """
+    S = Payment.Status
+    liqpay_status = str(decoded.get('status', ''))
+    new_status = provider.map_status(liqpay_status)
+
+    # F3: COMPLETED - конечный статус (допустим только возврат), REVERSED - конечный.
+    # Откат эффекта при возврате - задача 4.1.
+    if payment.status == S.REVERSED or (payment.status == S.COMPLETED and new_status != S.REVERSED):
+        logger.info('LiqPay callback: платёж %s уже %s, статус %s проигнорирован',
+                    payment.pk, payment.status, new_status)
+        return payment.status
+
+    if payment.status == S.COMPLETED:
+        # Возврат оплаченного платежа. По документации LiqPay (callback): status=reversed ("Платіж повернений"),
+        # action остаётся типом исходной операции (pay), amount может отличаться от суммы заказа при частичном
+        # возврате, сумма возврата - в refund_amount. Поэтому action/amount тут не сверяем и COMPLETED
+        # в FAILED не переводим; сверяем только валюту и ведём журнал.
+        if decoded.get('currency') != payment.currency:
+            logger.warning('LiqPay callback: возврат платежа %s - валюта не совпала, проигнорирован', payment.pk)
+            return payment.status
+        logger.error('LiqPay: возврат платежа %s: amount=%s refund_amount=%s (оплачено %s %s), эффект откатывается',
+                       payment.pk, decoded.get('amount'), decoded.get('refund_amount'),
+                       payment.amount, payment.currency)
+        raw = dict(decoded)
+        try:
+            refund = Decimal(str(decoded.get('refund_amount')))
+        except InvalidOperation:
+            refund = None
+        if refund is not None and refund < payment.amount:
+            # the effect is still reverted in full (spec), but the partial refund needs a human look
+            logger.warning('LiqPay callback: partial refund of payment %s (%s of %s), effect fully reverted',
+                           payment.pk, refund, payment.amount)
+            raw['afy_note'] = 'partial_refund'
+        payment.liqpay_status = liqpay_status
+        payment.liqpay_raw = raw
+        payment.status = S.REVERSED
+        payment.save(update_fields=['status', 'liqpay_status', 'liqpay_raw', 'updated_at'])
+        revert_payment_effect(payment)  # once (reverted_at), only if the effect was applied
+        return payment.status
+
+    if not _callback_matches(payment, decoded):
+        logger.warning('LiqPay callback: платёж %s - action/amount/currency не совпали с заказом', payment.pk)
+        payment.liqpay_raw = decoded
+        payment.status = S.FAILED
+        payment.save(update_fields=['status', 'liqpay_raw', 'updated_at'])
+        return payment.status
+
+    payment.liqpay_status = liqpay_status
+    payment.liqpay_payment_id = str(decoded.get('payment_id', ''))
+    payment.liqpay_raw = decoded
+    payment.status = new_status
+    payment.save(update_fields=['status', 'liqpay_status', 'liqpay_payment_id', 'liqpay_raw', 'updated_at'])
+
+    if payment.status == S.COMPLETED and apply_payment_effect(payment):
+        logger.info('LiqPay: payment %s completed', payment.pk)
+
+    return payment.status
+
+
+# A checkout page may still be open in the payer's tab, so a fresh order is not asked about.
+STATUS_CHECK_AFTER = timedelta(minutes=15)
+STATUS_CHECK_BATCH = 50
+# LiqPay does not know the order after this time: nobody has started paying it.
+UNPAID_AFTER = timedelta(hours=24)
+NOT_PAID = 'not_paid'  # our own `liqpay_status`, not one of LiqPay
+
+
+def check_pending_payments() -> dict:
+    """Ask LiqPay about orders whose callback never came (9.17). A late callback still completes a closed order."""
+    provider = get_payment_provider()
+    if not provider.is_configured():
+        return {'skipped': 'not_configured'}
+    result = {'checked': 0, 'changed': 0}
+    asked_before = timezone.now() - STATUS_CHECK_AFTER
+    # `updated_at` moves with every check, so a long queue is walked in turn.
+    orders = (Payment.objects.filter(status=Payment.Status.PENDING, updated_at__lt=asked_before)
+              .order_by('updated_at')[:STATUS_CHECK_BATCH])
+    for payment in orders:
+        try:
+            answer = provider.fetch_status(payment.order_id)
+        except (httpx.HTTPError, ValueError) as exc:
+            # The provider is down: the rest of the batch would fail too, the next run asks again.
+            logger.warning('LiqPay status request failed: %s', type(exc).__name__)
+            break
+        result['checked'] += 1
+        result['changed'] += _settle_pending(provider, payment.pk, answer)
+    return result
+
+
+@transaction.atomic
+def _settle_pending(provider, payment_id: int, answer: dict) -> bool:
+    """Apply one status answer. False when the order stays pending or a callback has settled it meanwhile."""
+    payment = Payment.objects.select_for_update().get(pk=payment_id)
+    if payment.status != Payment.Status.PENDING:
+        return False
+    if answer.get('order_id') == payment.order_id:
+        apply_provider_answer(provider, payment, answer)
+    elif answer.get('err_code') == 'payment_not_found':
+        if payment.created_at < timezone.now() - UNPAID_AFTER:
+            payment.status = Payment.Status.FAILED
+            payment.liqpay_status = NOT_PAID
+    else:
+        # An error of the request itself (keys, access) says nothing about the money.
+        logger.error('LiqPay status request refused: %s', answer.get('err_code'))
+    payment.save(update_fields=['status', 'liqpay_status', 'updated_at'])
+    return payment.status != Payment.Status.PENDING

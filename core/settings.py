@@ -1091,6 +1091,12 @@ CELERY_BEAT_SCHEDULE = {
         'schedule': _crontab(minute='*'),
         'options': {'expire_seconds': 55},
     },
+    # Orders whose LiqPay callback was lost (9.17): does nothing without LiqPay keys.
+    'check-pending-payments': {
+        'task': 'payments.tasks.check_pending',
+        'schedule': _crontab(minute='7-59/30'),
+        'options': {'expire_seconds': 1500},
+    },
     # Subscriptions for import lots (11.10): does nothing while LOTS_ENABLED=false.
     'match-lot-alerts': {
         'task': 'saved_searches.tasks.match_lot_alerts',

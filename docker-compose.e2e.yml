@@ -71,6 +71,8 @@ services:
       EMAIL_PORT: "1025"
       EMAIL_USE_TLS: "false"
       DEALER_FEED_ENABLED: "true"
+      # The e2e keys are made up: the worker must not ask the real LiqPay about e2e orders (9.17).
+      LIQPAY_MODE: "off"
     depends_on:
       mailpit:
         condition: service_started

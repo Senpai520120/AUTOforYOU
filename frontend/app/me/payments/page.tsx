@@ -10,6 +10,7 @@ import LoadingState from '@/components/ui/LoadingState';
 import ErrorState from '@/components/ui/ErrorState';
 import EmptyState from '@/components/ui/EmptyState';
 import CabinetBackLink from '@/components/ui/CabinetBackLink';
+import PromoteModal from '@/components/local/PromoteModal';
 
 const STATUS_CLASS: Record<PaymentHistoryItem['status'], string> = {
   pending: 'bg-warning/15 text-foreground',
@@ -33,6 +34,7 @@ export default function MyPaymentsPage() {
   const [page, setPage] = useState(1);
   const [fetching, setFetching] = useState(true);
   const [loadError, setLoadError] = useState<unknown>(null);
+  const [repeat, setRepeat] = useState<{ listingId: number; title: string } | null>(null);
 
   // Індикатор завантаження вмикає той, хто викликає (зміна сторінки, повтор): з ефекту setState синхронно не викликаємо.
   const load = useCallback(async (nextPage: number) => {
@@ -117,6 +119,12 @@ export default function MyPaymentsPage() {
                           Підтвердження<span className="sr-only"> платежу {p.order_id}</span>
                         </Link>
                       )}
+                      {p.status === 'failed' && p.local_listing_id && p.local_listing_title && (
+                        <button type="button" className="mt-1 block min-h-11 text-left text-xs text-link hover:underline"
+                          onClick={() => setRepeat({ listingId: p.local_listing_id!, title: p.local_listing_title! })}>
+                          Оплатити ще раз<span className="sr-only">: {p.local_listing_title}</span>
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -137,6 +145,9 @@ export default function MyPaymentsPage() {
             </div>
           )}
         </>
+      )}
+      {repeat && (
+        <PromoteModal listingId={repeat.listingId} listingTitle={repeat.title} onClose={() => setRepeat(null)} />
       )}
     </div>
   );
