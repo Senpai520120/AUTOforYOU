@@ -153,6 +153,14 @@ class ImportTests(ImportMixin, CleanCacheTestCase):
 
         self.assertEqual(MvsRegistration.objects.count(), 1)
 
+    def test_file_of_2026_with_an_expression_column_and_short_years(self):
+        header = ["CD.OPER_CODE||'-'||CD.OPERAS" if name == 'OPER' else name for name in HEADER]
+
+        self.load(site=_Site(make_zip([row(reg_date='01.02.26', oper='308 - ПЕРЕРЕЄСТРАЦІЯ')], header=header)))
+
+        record = MvsRegistration.objects.get()
+        self.assertEqual((record.reg_date.isoformat(), record.operation), ('2026-02-01', '308'))
+
     def test_unknown_and_missing_columns_are_named(self):
         header = [*HEADER[:-1], 'SURPRISE']
 
