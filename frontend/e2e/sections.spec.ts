@@ -22,6 +22,7 @@ const NO_LINK_ON_PURPOSE: Record<string, string> = {
   '/ua/cars/[make]/[model]': 'linked from the page of the make, the address is built by hubPath() (9.9)',
   '/ua/cities/[region]/[city]/[make]': 'linked from the page of the make, the address is built by hubPath() (9.9)',
   '/shared-calculation': 'opened from a calculation link its owner has sent',
+  '/l/[slug]': 'opened from an advertisement, closed to search engines (9.30)',
 };
 
 function sources(dir: string): string[] {

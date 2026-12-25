@@ -95,6 +95,7 @@ ALLOWED_STATUS_WRITES = {
     ('services/workflow.py', 'after_owner_edit'): 1,
     ('services/workflow.py', 'publish_profile'): 1,
     ('services/workflow.py', 'unblock_profile'): 1,
+    ('telegram_bot/channel.py', 'release_stuck'): 1,
     ('telegram_bot/tasks.py', '_finish'): 1,
     ('users/management/commands/e2e_seed.py', '_payments'): 1,
     ('users/management/commands/e2e_seed.py', '_services'): 1,

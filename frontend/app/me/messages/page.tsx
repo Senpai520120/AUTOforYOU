@@ -329,7 +329,7 @@ export default function MessagesPage() {
                       </span>
                       {conv.unread_count > 0 && (
                         <span className="bg-primary text-primary-foreground text-xs font-medium rounded-full px-1.5 py-0.5 min-w-[20px] text-center">
-                          <span className="sr-only">непрочитаних: </span>{conv.unread_count}
+                          <span className="sr-only">непрочитаних: </span><span>{conv.unread_count}</span>
                         </span>
                       )}
                     </div>
