@@ -125,7 +125,8 @@ fallback_router.callback_query.filter(F.message.chat.type == ChatType.PRIVATE)
 FROM_A_PERSON = {
     ContentType.TEXT, ContentType.PHOTO, ContentType.VIDEO, ContentType.DOCUMENT, ContentType.AUDIO, ContentType.VOICE,
     ContentType.VIDEO_NOTE, ContentType.STICKER, ContentType.ANIMATION, ContentType.LOCATION, ContentType.VENUE,
-    ContentType.POLL, ContentType.DICE,
+    ContentType.POLL, ContentType.DICE, ContentType.STORY, ContentType.PAID_MEDIA, ContentType.LIVE_PHOTO,
+    ContentType.CHECKLIST, ContentType.RICH_MESSAGE,
 }
 
 

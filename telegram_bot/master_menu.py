@@ -250,11 +250,12 @@ def _ask_kind(data: dict) -> Screen:
         [button(kind.label, OfferButton(action=kind.value, pk=data['pk'])) for kind in OfferPriceType]])
 
 
-def _preview(data: dict) -> Screen:
-    return _question(get_text(
+def _preview(data: dict, note: str = '') -> Screen:
+    text = get_text(
         'ms_offer_preview', kind=OfferPriceType(data['price_type']).label, price=format_price(data['price_uah']),
         text=data['text'],
-    ), [[button(get_text('btn_ms_send'), OfferButton(action='send', pk=data['pk']))]])
+    )
+    return _question('\n\n'.join(filter(None, [note, text])), [[button(get_text('btn_ms_send'), OfferButton(action='send', pk=data['pk']))]])
 
 
 def press_offer(telegram_id: int, profile, action: str, pk: int) -> Screen:
@@ -268,7 +269,10 @@ def press_offer(telegram_id: int, profile, action: str, pk: int) -> Screen:
             return _preview(data) if 'text' in data else _question(get_text('ms_ask_text'))
         if action != 'send' or 'text' not in data:
             return Screen(get_text('menu_stale'), alert=True)
-        enforce_throttles([OwnerChangeThrottle(), OfferThrottle()], OwnerRequest(profile.user))
+        try:
+            enforce_throttles([OwnerChangeThrottle(), OfferThrottle()], OwnerRequest(profile.user))
+        except APIException as exc:
+            return _preview(data, esc(error_text(exc)))
         pending.data = None  # whatever the answer is, a second press finds nothing
     if not _feed_open(profile):
         return Screen(get_text('ms_feed_closed'))

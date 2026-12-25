@@ -131,6 +131,17 @@ def locked_state(telegram_id: int) -> Iterator[State]:
         cache.delete(lock)
 
 
+def forget_edit(telegram_id: int) -> None:
+    """The chat went to another section: a number typed there must not become the price of an ad. The draft stays.
+    Never raises: it runs in front of the other handlers."""
+    try:
+        if _load(telegram_id).edit is not None:
+            with locked_state(telegram_id) as state:
+                state.edit = None
+    except Exception as exc:  # noqa: BLE001
+        logger.error('ad edit was not dropped: %s', type(exc).__name__)
+
+
 def forget_dialog(telegram_id: int) -> None:
     """The account left this chat: its draft holds a VIN, a price and photo ids. Under the lock, or a step that is
     running would write the draft back. Never raises: the account change is committed already."""

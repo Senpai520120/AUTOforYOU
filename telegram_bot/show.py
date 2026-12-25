@@ -21,7 +21,11 @@ async def show_screen(event: Message | CallbackQuery, screen: Screen | None) -> 
     is_button = isinstance(event, CallbackQuery)
     if is_button:
         alert = screen is not None and screen.alert
-        await event.answer(screen.text if alert else None, show_alert=alert)
+        try:
+            await event.answer(screen.text if alert else None, show_alert=alert)
+        except TelegramBadRequest:  # pressed too long ago (a queue after a restart): the step itself is done
+            if alert:  # never the text of the alert: it may hold a phone that must not stay in the chat
+                await event.bot.send_message(event.message.chat.id, await aget_text('menu_stale'))
         if alert:
             return
     if screen is None:

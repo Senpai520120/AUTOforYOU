@@ -6,12 +6,13 @@ import re
 
 from aiogram.filters.callback_data import CallbackData
 from django.core.cache import cache
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import APIException, ValidationError
 
 from core.c2c import c2c_enabled
 from local_listings.filters import apply_local_listing_filters
 from local_listings.services import published_ads
 from local_listings.submission import OwnerRequest
+from local_listings.throttles import OwnerChangeThrottle, enforce_throttles
 from saved_searches.kinds import available_kinds
 from saved_searches.models import SavedSearch, SavedSearchKind
 from saved_searches.serializers import SavedSearchSerializer, normalize_saved_filters
@@ -156,7 +157,10 @@ def save(telegram_id: int) -> Screen:
     user = linked_user(telegram_id)
     if user is None:
         return Screen(get_text('ss_need_link'), link_rows('btn_ad_cabinet', '/me/telegram'))
+    if SavedSearchKind.LOCAL not in available_kinds():
+        return Screen(get_text('ss_closed'), alert=True)
     try:
+        enforce_throttles([OwnerChangeThrottle()], OwnerRequest(user))
         filters = normalize_saved_filters(parse_query(query))
         if not filters:
             return Screen(get_text('menu_stale'), alert=True)
@@ -166,6 +170,6 @@ def save(telegram_id: int) -> Screen:
                 context={'request': OwnerRequest(user)})
             serializer.is_valid(raise_exception=True)
             serializer.save(user=user)
-    except ValidationError as exc:
+    except APIException as exc:
         return Screen(esc(error_text(exc)))
     return Screen(get_text('search_saved', name=query))

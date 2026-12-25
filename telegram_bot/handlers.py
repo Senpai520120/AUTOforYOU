@@ -29,7 +29,9 @@ async def cmd_start_deeplink(message: Message, command: CommandObject) -> None:
     if payload.startswith('link_'):
         await _handle_link_token(message, payload[5:])
     else:
-        await show_screen(message, await sync_to_async(menu.other_link)())
+        screen = await sync_to_async(menu.other_link)()
+        screen.home = message.chat.type == 'private'  # the menu answers there only
+        await show_screen(message, screen)
 
 
 @router.message(Command('start', 'menu'), F.chat.type == 'private')  # the menu has personal counters

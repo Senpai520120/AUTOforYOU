@@ -27,7 +27,6 @@ from telegram_bot.ad_dialog import (
     in_pairs,
     link_rows,
     linked_user,
-    locked_state,
     mine,
     section_open_for,
 )
@@ -55,17 +54,9 @@ def _channel_row() -> list:
 
 def home(telegram_id: int) -> Screen:
     """The first screen of this chat: the master's menu for a master, the common one for everybody else."""
-    _forget_edit(telegram_id)
     user = linked_user(telegram_id)
     profile = master_menu.profile_of(user)
     return common(telegram_id) if profile is None else master_menu.home(profile)
-
-
-def _forget_edit(telegram_id: int) -> None:
-    """Whoever left for the menu is not typing a new price any more. A draft of an ad stays."""
-    if has_dialog(telegram_id):
-        with locked_state(telegram_id) as state:
-            state.edit = None
 
 
 def common(telegram_id: int) -> Screen:

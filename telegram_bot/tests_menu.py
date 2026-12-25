@@ -2,6 +2,7 @@
 from datetime import timedelta
 from unittest import mock
 
+from aiogram.exceptions import TelegramBadRequest
 from django.core.cache import cache
 from django.test import SimpleTestCase, override_settings
 from django.utils import timezone
@@ -88,6 +89,25 @@ class HomeTest(MenuCase):
         ad.refresh_from_db()
         self.assertEqual((str(ad.price), ad.status), ('500000.00', Status.ACTIVE))
         self.assertIn('draft', self.state())
+
+    def test_another_section_abandons_a_price_question(self):
+        ad = make_local_listing(self.user)
+        make_pro(self.user, region=self.region, city=self.city)
+        request = make_open_request(city=self.city)
+        for steps in ((f'ms:offer:{request.pk}', 'ms:feed:1'), ('/find',), ('sr:page:1',)):
+            with self.subTest(steps):
+                self.press(f'my:price:{ad.pk}:')
+                for step in steps:
+                    self.say(step) if step.startswith('/') else self.press(step)
+                cache.delete(f'tg:prigon:{TG_USER_ID}')  # the other dialogue has expired
+                self.say('1200')
+                ad.refresh_from_db()
+                self.assertEqual((str(ad.price), ad.status), ('500000.00', Status.ACTIVE))
+
+    def test_link_with_an_unknown_payload_in_a_group_has_no_dead_buttons(self):
+        self.push(text='/start foo', entities=[{'type': 'bot_command', 'offset': 0, 'length': 6}],
+                  chat_type='group', chat_id=-5)
+        self.assertEqual(self.buttons(), [])
 
     def test_menu_abandons_an_import_request(self):
         self.press('mn:prigon')
@@ -253,6 +273,19 @@ class SearchTest(MenuCase):
         self.say('Toyota')
         self.assertIn('не більше 0', self.press('sr:save:1'))
 
+    @override_settings(C2C_PUBLIC_POSTING_ENABLED=False, LOTS_ENABLED=False)
+    def test_saved_searches_closed_after_the_button_was_shown(self):
+        self.say('Toyota')
+        self.assertNotIn('sr:save:1', self.buttons())
+        self.press('sr:save:1')
+        self.assertIn('недоступні', self.alert())
+
+    def test_rate_of_saving(self):
+        self.say('Toyota')
+        with rates(user='0/day'):
+            self.assertIn('Забагато', self.press('sr:save:1'))
+        self.assertFalse(SavedSearch.objects.exists())
+
     def test_closed_section_stops_an_open_search(self):
         make_local_listing(self.seller)
         self.say('Toyota')
@@ -323,6 +356,26 @@ class MasterRequestsTest(MasterCase):
             self.assertNotIn(self.PHONE, self.alert() + self.text())
         self.assertEqual(self.job_status(), RequestStatus.NEW)
 
+    def test_banned_or_leaving_account_gets_nothing(self):
+        make_lead(user=self.user, public_id='MINE01')
+        for change in ({'is_banned': True}, {'is_banned': False, 'deletion_scheduled_at': timezone.now()}):
+            type(self.user).objects.filter(pk=self.user.pk).update(**change)
+            for data in (f'ms:phone:{self.job.pk}', f'ms:open:{self.job.pk}', f'ms:accept:{self.job.pk}',
+                         'mn:requests', 'sr:save:1'):
+                with self.subTest(change=change, data=data):
+                    shown = self.press(data) + self.alert()
+                    self.assertTrue(shown)
+                    for private in (self.PHONE, 'світить', 'MINE01'):
+                        self.assertNotIn(private, shown)
+        self.assertEqual(self.job_status(), RequestStatus.NEW)
+
+    def test_late_popup_does_not_put_the_phone_into_the_chat(self):
+        too_old = TelegramBadRequest(method=mock.Mock(), message='query is too old')
+        with mock.patch('aiogram.types.CallbackQuery.answer', side_effect=too_old):
+            self.assertIn('вже не діє', self.press(f'ms:phone:{self.job.pk}'))
+            self.assertNotIn(self.PHONE, self.text())
+            self.assertIn('Збережено', self.press(f'ms:accept:{self.job.pk}'))
+
     def test_user_without_a_profile(self):
         self.job.delete()
         self.profile.delete()
@@ -349,7 +402,7 @@ class MasterRequestsTest(MasterCase):
         foreign = self.make_job(make_pro())
         for action in ('open', 'phone', 'accept', 'decline', 'decline_yes', 'done'):
             with self.subTest(action):
-                self.press(f'ms:{action}:{foreign.pk}')
+                self.assertIn('Заявку не знайдено', self.press(f'ms:{action}:{foreign.pk}'))
                 self.assertNotIn(self.PHONE, self.alert() + self.text())
                 self.assertNotIn('світить', self.text())
         foreign.refresh_from_db()
@@ -450,8 +503,9 @@ class MasterFeedTest(MasterCase):
     def test_rate_of_offers(self):
         self.offer()
         with rates(service_offer='0/hour'):
-            self.press(f'of:send:{self.open.pk}')
+            self.assertIn('Забагато', self.press(f'of:send:{self.open.pk}'))
         self.assertFalse(RequestOffer.objects.exists())
+        self.assertIn(f'of:send:{self.open.pk}', self.buttons())  # nothing written is lost
 
     def test_offers_of_others_are_only_counted(self):
         make_offer(self.open, text='Чужа пропозиція')

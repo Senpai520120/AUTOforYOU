@@ -37,7 +37,7 @@ from leads.services import (
     create_lead,
 )
 from site_settings.models import SiteSettings
-from telegram_bot.ad_dialog import button, link_rows, linked_user
+from telegram_bot.ad_dialog import button, forget_edit, link_rows, linked_user
 from telegram_bot.formatting import esc
 from telegram_bot.prigon_state import delete_request, drop_request, has_request, locked_request
 from telegram_bot.show import replaced
@@ -246,9 +246,10 @@ router.callback_query.filter(F.message.chat.type == ChatType.PRIVATE)
 
 @router.message.outer_middleware()
 async def drop_on_command(handler, message: Message, data: dict):
-    """Any command abandons the request, including commands answered by the other routers."""
+    """Any command abandons the request and an open question about an ad, whichever router answers it."""
     if message.chat.type == ChatType.PRIVATE and message.from_user and (message.text or '').startswith('/'):
         await sync_to_async(drop_request)(message.from_user.id)
+        await sync_to_async(forget_edit)(message.from_user.id)
     return await handler(message, data)
 
 
@@ -258,6 +259,8 @@ async def drop_on_other_button(handler, query: CallbackQuery, data: dict):
     that contact would make a lead."""
     if (query.data or '').startswith(OTHER_SECTIONS):
         await sync_to_async(drop_request)(query.from_user.id)
+    if not (query.data or '').startswith(('ad:', 'my:')):
+        await sync_to_async(forget_edit)(query.from_user.id)
     return await handler(query, data)
 
 
