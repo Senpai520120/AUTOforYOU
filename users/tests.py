@@ -53,7 +53,7 @@ _APPLY_DATA = {
 
 class TestUserModel(APITestCase):
     def test_create_user_without_email_raises(self):
-        with self.assertRaisesMessage(ValueError, 'Email обязателен'):
+        with self.assertRaisesMessage(ValueError, 'Email обов’язковий'):
             User.objects.create_user(email='')
 
     def test_create_superuser_sets_admin_flags(self):

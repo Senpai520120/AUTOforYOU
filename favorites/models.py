@@ -23,6 +23,8 @@ class Favorite(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        verbose_name = 'Обране авто'
+        verbose_name_plural = 'Обрані авто'
         ordering = ['-created_at']
         constraints = [
             models.UniqueConstraint(

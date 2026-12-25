@@ -108,6 +108,21 @@
     </div>
   </details>
 
+  <h2>Розділи сайту</h2>
+  <table>
+    <thead><tr><th scope="col">Розділ</th><th scope="col">Стан</th><th scope="col">Змінна в .env</th></tr></thead>
+    <tbody>
+    {% for row in sections %}
+      <tr>
+        <th scope="row">{{ row.label }}</th>
+        <td>{% if row.enabled %}<strong>Увімкнено</strong>{% elif row.blocked %}Не працює: вимкнено основний розділ{% else %}Вимкнено{% endif %}</td>
+        <td><code>{{ row.flag }}</code></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p>Тут лише перегляд. Щоб увімкнути розділ, змініть змінну у файлі .env і перезапустіть сервер.</p>
+
   <p>Лічильники розрахунків, реєстрацій, поданих оголошень і показів телефону ведуться з дня їх увімкнення: раніші дні показані як нуль. Оплати рахуються за днем замовлення, повернені не входять.</p>
 </div>
 {% endblock %}

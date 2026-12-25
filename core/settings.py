@@ -580,7 +580,7 @@ SPECTACULAR_SETTINGS = {
         {'name': 'b2b', 'description': 'B2B-доска опта (только верифицированные дилеры)'},
         {'name': 'payments', 'description': 'Платёжный шлюз LiqPay (checkout + webhook)'},
         {'name': 'lots', 'description': 'Импорт лотов аукционов (только admin)'},
-        {'name': 'local', 'description': 'C2C: місцеві оголошення від користувачів (Каталог Україна)'},
+        {'name': 'local', 'description': 'C2C: місцеві оголошення від користувачів (Авто в Україні)'},
         {'name': 'legacy', 'description': 'Устаревшие эндпоинты'},
     ],
 }

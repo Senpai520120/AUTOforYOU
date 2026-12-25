@@ -61,6 +61,8 @@ class Conversation(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        verbose_name = 'Діалог'
+        verbose_name_plural = 'Діалоги'
         ordering = ['-last_message_at']
         constraints = [
             models.UniqueConstraint(
@@ -100,6 +102,8 @@ class Message(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        verbose_name = 'Повідомлення'
+        verbose_name_plural = 'Повідомлення'
         ordering = ['created_at']
         indexes = [models.Index(fields=['conversation', '-created_at'], name='msg_conv_created_idx')]
 

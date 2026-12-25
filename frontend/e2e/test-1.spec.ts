@@ -60,6 +60,6 @@ test.describe('Шапка сайту', () => {
   test('перехід у каталог України через шапку', async ({ page }) => {
     await page.getByRole('banner').locator('a[href="/ua"]').click();
     await expect(page).toHaveURL(/\/ua$/);
-    await expect(page.getByRole('heading', { name: 'Каталог Україна' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Авто в Україні' })).toBeVisible();
   });
 });

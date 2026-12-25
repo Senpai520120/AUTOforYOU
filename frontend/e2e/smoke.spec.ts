@@ -10,7 +10,7 @@
  */
 import { test, expect } from './fixtures';
 
-const SOON = 'Каталог Україна — незабаром';
+const SOON = 'Авто в Україні — незабаром';
 const BACKEND_STOPPED = process.env.E2E_BACKEND_STOPPED === '1';
 
 test.use({ storageState: { cookies: [], origins: [] } });

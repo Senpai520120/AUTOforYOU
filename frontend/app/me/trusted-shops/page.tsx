@@ -10,7 +10,6 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import LoadMore from '@/components/ui/LoadMore';
 import { usePaginatedList } from '@/lib/usePaginatedList';
 import { getErrorMessage } from '@/lib/errors';
-import Link from 'next/link';
 import { TRUSTED_SHOPS_LABEL } from '@/lib/labels';
 import CabinetBackLink from '@/components/ui/CabinetBackLink';
 

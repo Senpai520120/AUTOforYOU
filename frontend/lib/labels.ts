@@ -38,7 +38,7 @@ export const CALCULATOR_LABEL = 'Калькулятор вартості';
 export const LANDING_INDEX_LABEL = 'Пригон авто з США';
 
 /** Єдині назви (задача 10.18): розділ каталогу і послуга. */
-export const CATALOG_LABEL = 'Каталог Україна';
+export const CATALOG_LABEL = 'Авто в Україні';
 export const SERVICE_LABEL = LANDING_INDEX_LABEL;
 
 /** Підписи нижньої мобільної панелі картки (6.6): уточнюються при приймання в одному місці. */

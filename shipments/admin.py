@@ -59,7 +59,7 @@ class ShipmentAdmin(admin.ModelAdmin):
         if change and old_status and old_status != obj.status:
             TrackingEvent.objects.create(
                 shipment=obj, status=obj.status,
-                note=f'Статус изменён через Admin ({old_status} → {obj.status})'
+                note=f'Статус змінено в адмінці ({old_status} → {obj.status})'
             )
 
 

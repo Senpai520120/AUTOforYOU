@@ -363,10 +363,15 @@ def _get_urls():
 
 
 def _index(request, extra_context=None):
+    # imported here: this module replaces the site's index while the admins of other apps are still being loaded
+    from metrics.admin import waiting_items
+
     extra = dict(extra_context or {})
     if request.user.has_perm(STATUS_PERM):
         extra['integrations_status_link'] = True
         extra['integrations_attention'] = registry.attention_needed()
+    # a queue is shown only to those who may open its list
+    extra['waiting_items'] = [item for item in waiting_items(request) if item['count'] and item['url']]
     extra['dashboard_link'] = request.user.is_admin_role
     extra['lot_import_link'] = module_enabled('lots') and request.user.is_admin_role
     return _original_index(request, extra)
@@ -375,6 +380,7 @@ def _index(request, extra_context=None):
 admin.site.get_urls = _get_urls
 admin.site.index = _index
 admin.site.index_template = 'admin/integrations/index.html'
+admin.site.site_header = admin.site.site_title = 'AUTOforYOU: адміністрування'
 
 
 @admin.register(MvsImport)

@@ -41,7 +41,7 @@ def apply_for_dealer(user, company_name, full_name, contact_phone, documents='')
     Метка времени согласия ставится здесь: заявку без согласия принимать
     нельзя, а сериализатор не пропустит её без agreed_to_processing=True.
     """
-    duplicate = DuplicatePendingError('У вас уже есть заявка на рассмотрении.')
+    duplicate = DuplicatePendingError('У вас уже є заявка на розгляді.')
     if DealerApplication.objects.filter(user=user, status=DealerApplication.Status.PENDING).exists():
         raise duplicate
     try:
@@ -101,11 +101,11 @@ def reject_application(application, admin_user, notes=''):
 
 
 def _notify(user, *, approved):
-    subject = 'AUTOforYOU: заявка одобрена' if approved else 'AUTOforYOU: заявка отклонена'
+    subject = 'AUTOforYOU: заявку схвалено' if approved else 'AUTOforYOU: заявку відхилено'
     body = (
-        'Ваша заявка на статус дилера одобрена. Добро пожаловать в B2B-клуб!'
+        'Вашу заявку на статус дилера схвалено.'
         if approved else
-        'Ваша заявка на статус дилера отклонена. Свяжитесь с поддержкой для уточнения.'
+        'Вашу заявку на статус дилера відхилено. Напишіть у підтримку, щоб дізнатися причину.'
     )
     # A decision has no notification group: like other moderation decisions it cannot be switched off.
     notify(user.pk, Notification.Type.DEALER_DECISION, {},

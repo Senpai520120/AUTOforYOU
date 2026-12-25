@@ -30,3 +30,12 @@ def c2c_seeding_mode() -> bool:
 def payments_enabled() -> bool:
     """Открыто ли создание оплат (promote, checkout). Callback LiqPay этим флагом не закрывается."""
     return bool(getattr(settings, 'PAYMENTS_ENABLED', False))
+
+
+def switch_states() -> list[tuple[str, str, bool]]:
+    """(section, name of its switch, does it work) for the owner's dashboard."""
+    return [
+        ('Авто в Україні', 'C2C_ENABLED', c2c_enabled()),
+        ('Подача оголошень усіма', 'C2C_PUBLIC_POSTING_ENABLED', c2c_public_posting_enabled()),
+        ('Оплати', 'PAYMENTS_ENABLED', payments_enabled()),
+    ]

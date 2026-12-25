@@ -4,6 +4,7 @@ from django.core.checks import Tags, Warning, register
 
 class PricingConfig(AppConfig):
     name = 'pricing'
+    verbose_name = 'Калькулятор і тарифи'
 
     def ready(self):
         import pricing.signals  # noqa: F401

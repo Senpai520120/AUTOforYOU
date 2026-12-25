@@ -40,7 +40,7 @@ export default function NewLocalListingPage() {
   return (
     <div className="max-w-2xl mx-auto">
       <h1 className="text-2xl font-medium text-foreground mb-2">Подати оголошення</h1>
-      <p className="text-sm text-muted-foreground mb-8">Розмістіть авто в Каталозі Україна — безкоштовно</p>
+      <p className="text-sm text-muted-foreground mb-8">Розмістіть авто в розділі «Авто в Україні» — безкоштовно</p>
       <NewListing key={user.id} userId={user.id} />
     </div>
   );

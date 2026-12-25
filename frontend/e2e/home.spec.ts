@@ -89,7 +89,7 @@ test.describe('Головна сторінка @smoke', () => {
       'href',
       /^\/(prigon|how-it-works)$/,
     );
-    await expect(section.getByRole('link', { name: /Каталог Україна/ })).toHaveAttribute('href', '/ua');
+    await expect(section.getByRole('link', { name: /Авто в Україні/ })).toHaveAttribute('href', '/ua');
   });
 
   test('9.75: майстри на головній є лише з каталогом майстрів, заявка — лише зі стрічкою', async ({ page, request }) => {
@@ -164,7 +164,7 @@ test.describe('Головна сторінка @smoke', () => {
 
   test('футер описує обидва напрямки, а не тільки США', async ({ page }) => {
     const footer = page.getByRole('contentinfo');
-    await expect(footer).toContainText('Каталог Україна');
+    await expect(footer).toContainText('Авто в Україні');
     // Раніше тут стояло «маркетплейс авто з США» — і на сторінці локальних
     // оголошень це виглядало як чужий футер.
     await expect(footer).not.toContainText('маркетплейс авто з США');

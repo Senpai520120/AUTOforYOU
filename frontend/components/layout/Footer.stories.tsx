@@ -13,9 +13,9 @@ type Story = StoryObj<typeof meta>;
 
 export const Filled: Story = {
   args: {
-    tagline: 'Авто з аукціонів США під ключ · Каталог Україна',
+    tagline: 'Авто з аукціонів США під ключ · Авто в Україні',
     columns: [
-      { title: 'Покупцям', links: [{ href: '/prigon', label: 'Пригон авто з США' }, { href: '/calculator', label: 'Калькулятор вартості' }, { href: '/ua', label: 'Каталог Україна' }] },
+      { title: 'Покупцям', links: [{ href: '/prigon', label: 'Пригон авто з США' }, { href: '/calculator', label: 'Калькулятор вартості' }, { href: '/ua', label: 'Авто в Україні' }] },
       { title: 'Продавцям', links: [{ href: '/sell', label: 'Продати авто' }] },
       { title: 'Дилерам', links: [{ href: '/dealers/apply', label: 'Стати дилером' }] },
       { title: 'Компанія', links: [{ href: '/about', label: 'Про нас' }] },

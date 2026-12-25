@@ -18,19 +18,19 @@ class TelegramLinkToken(models.Model):
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name='telegram_link_tokens',
-        verbose_name='Пользователь',
+        verbose_name='Користувач',
     )
-    expires_at = models.DateTimeField(verbose_name='Истекает')
+    expires_at = models.DateTimeField(verbose_name='Діє до')
     used = models.BooleanField(default=False, verbose_name='Использован')
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        verbose_name = 'Токен привязки Telegram'
-        verbose_name_plural = 'Токены привязки Telegram'
+        verbose_name = "Код прив'язки Telegram"
+        verbose_name_plural = "Коди прив'язки Telegram"
         ordering = ['-created_at']
 
     def __str__(self):
-        return f'{self.user.email} — {"использован" if self.used else "активен"}'
+        return f'{self.user.email} — {"использован" if self.used else "активний"}'
 
     @staticmethod
     def hash_token(raw: str) -> str:
@@ -86,7 +86,7 @@ class BotText(models.Model):
     """Текст бота или шаблон поста, редактируется в админке. Реестр ключей и дефолты - `texts.REGISTRY`."""
     key = models.CharField('Ключ', max_length=64, unique=True)
     text = models.TextField('Текст')
-    updated_at = models.DateTimeField('Изменён', auto_now=True)
+    updated_at = models.DateTimeField('Змінено', auto_now=True)
 
     class Meta:
         verbose_name = 'Текст Telegram-бота'
