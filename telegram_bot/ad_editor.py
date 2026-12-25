@@ -91,7 +91,8 @@ def _question(draft: dict, note: str = '', found=()) -> Screen:
         navigation.append(form('btn_ad_review', 'next'))
     elif ad_form.answered(step, data):
         navigation.append(form('btn_ad_resume', 'next'))
-    return Screen('\n\n'.join(filter(None, lines)), [*rows, navigation, [form('btn_ad_cancel', 'cancel')]])
+    return Screen('\n\n'.join(filter(None, lines)), [*rows, navigation, [form('btn_ad_cancel', 'cancel')]],
+                  home=False)
 
 
 def _shown(step, draft: dict) -> str:
@@ -110,7 +111,7 @@ def _preview(draft: dict, note: str = '') -> Screen:
     return Screen('\n\n'.join(filter(None, lines)), [
         *consents, *link_rows('btn_ad_rules', '/rules'), [form('btn_ad_send', 'send')],
         [form('btn_ad_change', 'change'), form('btn_ad_cancel', 'cancel')],
-    ])
+    ], home=False)
 
 
 # ─── Start and end of a draft ────────────────────────────────────────────────
@@ -137,7 +138,8 @@ def resume(user, state: State) -> Screen:
 
 def ask_cancel(user, state: State) -> Screen:
     _draft(state)
-    return Screen(get_text('ad_cancel_ask'), [[form('btn_ad_drop', 'drop'), form('btn_ad_resume', 'resume')]])
+    return Screen(get_text('ad_cancel_ask'), [[form('btn_ad_drop', 'drop'), form('btn_ad_resume', 'resume')]],
+                  home=False)
 
 
 def drop(user, state: State) -> Screen:
@@ -228,7 +230,7 @@ def change(user, state: State, name: str) -> Screen:
         draft['field'] = name
         return _question(draft)
     fields = [button(ad_form.label(step), FormButton(action='change', field=step.field)) for step in steps]
-    return Screen(get_text('ad_what_change'), [*in_pairs(fields), [form('btn_ad_review', 'next')]])
+    return Screen(get_text('ad_what_change'), [*in_pairs(fields), [form('btn_ad_review', 'next')]], home=False)
 
 
 # ─── Photos ──────────────────────────────────────────────────────────────────

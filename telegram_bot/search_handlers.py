@@ -6,14 +6,14 @@ from aiogram import F, Router
 from aiogram.enums import ChatType
 from aiogram.filters import Command
 from aiogram.filters.callback_data import CallbackData
-from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
+from aiogram.types import CallbackQuery, Message
 from asgiref.sync import sync_to_async
 
 from saved_searches.kinds import available_kinds
 from saved_searches.models import SavedSearch
 from saved_searches.serializers import SavedSearchSerializer
 from telegram_bot.ad_dialog import Screen, button, link_rows, linked_user
-from telegram_bot.ad_handlers import replaced
+from telegram_bot.show import show_screen
 from telegram_bot.texts import aget_text, get_text
 
 router = Router(name='saved_searches')
@@ -67,7 +67,7 @@ def run_step(telegram_id: int, action: str, pk: int = 0) -> Screen:
     if action == 'delete':
         return Screen(get_text('ss_delete_ask', name=search.name), [
             [_button('btn_ss_delete_yes', 'delete_yes', pk), _button('btn_ad_cancel', 'open', pk)],
-        ])
+        ], home=False)
     if action == 'delete_yes':
         search.delete()
         return _list(searches.all(), get_text('ss_deleted'))
@@ -77,15 +77,7 @@ def run_step(telegram_id: int, action: str, pk: int = 0) -> Screen:
 
 
 async def _show(event: Message | CallbackQuery, action: str, pk: int = 0) -> None:
-    screen = await sync_to_async(run_step)(event.from_user.id, action, pk)
-    content = {'text': screen.text, 'parse_mode': 'HTML', 'reply_markup': (
-        InlineKeyboardMarkup(inline_keyboard=screen.rows) if screen.rows else None)}
-    if isinstance(event, Message):
-        await event.answer(**content)
-        return
-    await event.answer(screen.text if screen.alert else None, show_alert=screen.alert)
-    if not screen.alert and not await replaced(event.message, content):
-        await event.bot.send_message(event.message.chat.id, **content)
+    await show_screen(event, await sync_to_async(run_step)(event.from_user.id, action, pk))
 
 
 @router.message(Command('searches'))

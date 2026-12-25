@@ -38,9 +38,9 @@ from leads.services import (
 )
 from site_settings.models import SiteSettings
 from telegram_bot.ad_dialog import button, link_rows, linked_user
-from telegram_bot.ad_handlers import replaced
 from telegram_bot.formatting import esc
 from telegram_bot.prigon_state import delete_request, drop_request, has_request, locked_request
+from telegram_bot.show import replaced
 from telegram_bot.texts import aget_text, get_text
 from users.models import ConsentMethod
 
@@ -49,6 +49,7 @@ logger = logging.getLogger(__name__)
 STEP_TEXT, STEP_CONSENTS = 'text', 'consents'
 CONSENTS = ('data', 'partner')
 NAME_MAX = 100
+OTHER_SECTIONS = ('ad:', 'my:', 'mn:', 'ms:', 'ss:')
 FALLBACK_NAME = 'Клієнт Telegram'
 _CONTROL = re.compile(r'[\x00-\x1f\x7f]')
 
@@ -252,9 +253,10 @@ async def drop_on_command(handler, message: Message, data: dict):
 
 
 @router.callback_query.outer_middleware()
-async def drop_on_ad_button(handler, query: CallbackQuery, data: dict):
-    """The ad form asks for a contact too: its buttons abandon the request, or that contact would make a lead."""
-    if (query.data or '').startswith(('ad:', 'my:')):
+async def drop_on_other_button(handler, query: CallbackQuery, data: dict):
+    """Leaving for another section abandons the request: the ad form and the phone check ask for a contact too, and
+    that contact would make a lead."""
+    if (query.data or '').startswith(OTHER_SECTIONS):
         await sync_to_async(drop_request)(query.from_user.id)
     return await handler(query, data)
 

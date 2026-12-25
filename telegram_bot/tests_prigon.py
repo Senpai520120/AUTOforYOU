@@ -331,9 +331,9 @@ class DialogueTest(PrigonCase):
         self.assertEqual(user.verified_phone, '+380671234567')
 
     def test_start_and_help_mention_the_command(self):
-        for key in ('start', 'help'):
-            with self.subTest(key):
-                self.assertIn('/prigon', BotText.objects.get(key=key).text)
+        self.assertIn('/prigon', BotText.objects.get(key='help').text)
+        self.say('/start')
+        self.assertEqual(self.sent[-1].reply_markup.inline_keyboard[0][0].callback_data, 'mn:prigon')
 
 
 class PublicApiTest(PrigonCase):

@@ -3,7 +3,8 @@ import logging
 
 from asgiref.sync import sync_to_async
 
-from core.c2c import c2c_public_posting_enabled
+from core.c2c import c2c_enabled, c2c_public_posting_enabled
+from core.modules import module_enabled
 from saved_searches.kinds import available_kinds
 from telegram_bot.texts import aget_text
 
@@ -16,8 +17,16 @@ AD_COMMANDS = ('sell', 'myads')
 
 
 def _command_names() -> tuple[str, ...]:
-    names = BOT_COMMANDS + (AD_COMMANDS if c2c_public_posting_enabled() else ())
-    return names + ('searches',) if available_kinds() else names
+    names = BOT_COMMANDS
+    if c2c_enabled():
+        names += ('find',)
+    if c2c_public_posting_enabled():
+        names += AD_COMMANDS
+    if available_kinds():
+        names += ('searches',)
+    if module_enabled('services'):
+        names += ('master',)
+    return names
 
 
 async def install_bot_commands(bot) -> None:

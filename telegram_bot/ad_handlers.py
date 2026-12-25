@@ -5,9 +5,8 @@ flag and the owner of the ad are checked inside the step, on every update. Priva
 """
 from aiogram import F, Router
 from aiogram.enums import ChatType
-from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command
-from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
+from aiogram.types import CallbackQuery, Message
 from asgiref.sync import sync_to_async
 
 from core.c2c import c2c_enabled
@@ -15,6 +14,7 @@ from local_listings.models import LocalListing
 from telegram_bot import ad_editor, my_ads
 from telegram_bot.ad_dialog import FormButton, MineButton, Screen, has_dialog, run_step
 from telegram_bot.handlers import ask_contact
+from telegram_bot.show import show_screen
 from telegram_bot.texts import aget_text
 
 
@@ -50,6 +50,7 @@ MINE_STEPS = {
     'description': lambda data: (my_ads.ask_value, data.pk, 'description'),
     'hide': lambda data: (my_ads.set_status, data.pk, Status.HIDDEN),
     'show': lambda data: (my_ads.set_status, data.pk, Status.ACTIVE),
+    'renew': lambda data: (my_ads.renew, data.pk),
     'sold': lambda data: (my_ads.ask_sold, data.pk),
     'sold_yes': lambda data: (my_ads.mark_sold, data.pk, data.value),
     'delete': lambda data: (my_ads.ask_delete, data.pk),
@@ -58,36 +59,11 @@ MINE_STEPS = {
 
 
 async def _show(event: Message | CallbackQuery, step: tuple) -> None:
-    screen: Screen | None = await sync_to_async(run_step)(event.from_user.id, *step)
-    is_button = isinstance(event, CallbackQuery)
-    if is_button:
-        alert = screen is not None and screen.alert
-        await event.answer(screen.text if alert else None, show_alert=alert)
-        if alert:
-            return
-    if screen is None:
-        return
-    rows = [row for row in screen.rows if row]
-    content = {'text': screen.text, 'parse_mode': 'HTML',
-               'reply_markup': InlineKeyboardMarkup(inline_keyboard=rows) if rows else None}
-    message = event.message if is_button else event
-    if not is_button:
-        await message.answer(**content)
-    elif not await replaced(message, content):
-        await event.bot.send_message(message.chat.id, **content)
-    if screen.ask_contact and isinstance(message, Message):
+    screen = await sync_to_async(run_step)(event.from_user.id, *step)
+    await show_screen(event, screen)
+    message = event.message if isinstance(event, CallbackQuery) else event
+    if screen is not None and screen.ask_contact and isinstance(message, Message):
         await ask_contact(message)
-
-
-async def replaced(message, content: dict) -> bool:
-    """The form stays in one message while it is answered with buttons; an old one cannot be edited."""
-    if not isinstance(message, Message):
-        return False
-    try:
-        await message.edit_text(**content)
-    except TelegramBadRequest as exc:
-        return 'message is not modified' in exc.message
-    return True
 
 
 @router.message(Command('sell'))

@@ -32,6 +32,7 @@ from .services import (
     min_photos,
     not_enough_photos_text,
     notify_pending,
+    renew_listing_free,
     send_back_to_moderation,
     soft_delete_listing,
 )
@@ -337,6 +338,14 @@ def save_own_edit(user, pk, data: dict) -> LocalListing:
         serializer = LocalListingUpdateSerializer(listing, data=data, partial=True, context={'request': request})
         serializer.is_valid(raise_exception=True)
         return serializer.save()
+
+
+def renew_own_listing(user, pk) -> LocalListing:
+    _check_change(OwnerRequest(user))
+    try:
+        return renew_listing_free(get_object_or_404(own_listings(user), pk=pk), actor=user)
+    except ListingActionError as exc:
+        raise ValidationError({'detail': exc.detail}) from None
 
 
 def delete_own_listing(user, pk) -> LocalListing:

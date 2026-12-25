@@ -1,0 +1,38 @@
+"""How a ``Screen`` reaches the chat. The bot navigates inside one message: a pressed button edits it."""
+from aiogram.exceptions import TelegramBadRequest
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+
+from telegram_bot.ad_dialog import MenuButton, Screen
+from telegram_bot.texts import aget_text
+
+
+async def replaced(message, content: dict) -> bool:
+    """The form stays in one message while it is answered with buttons; an old one cannot be edited."""
+    if not isinstance(message, Message):
+        return False
+    try:
+        await message.edit_text(**content)
+    except TelegramBadRequest as exc:
+        return 'message is not modified' in exc.message
+    return True
+
+
+async def show_screen(event: Message | CallbackQuery, screen: Screen | None) -> None:
+    is_button = isinstance(event, CallbackQuery)
+    if is_button:
+        alert = screen is not None and screen.alert
+        await event.answer(screen.text if alert else None, show_alert=alert)
+        if alert:
+            return
+    if screen is None:
+        return
+    rows = [row for row in screen.rows if row]
+    if screen.home:  # no dead ends: outside a question there is always a way to the menu
+        rows.append([InlineKeyboardButton(
+            text=await aget_text('btn_menu'), callback_data=MenuButton(action='home').pack())])
+    content = {'text': screen.text, 'parse_mode': 'HTML',
+               'reply_markup': InlineKeyboardMarkup(inline_keyboard=rows) if rows else None}
+    if not is_button:
+        await event.answer(**content)
+    elif not await replaced(event.message, content):
+        await event.bot.send_message(event.message.chat.id, **content)

@@ -240,7 +240,7 @@ class PausedSectionTests(_PauseTestCase):
         message = mock.AsyncMock()
         message.chat.type, message.from_user.id = 'private', 1
         async_to_sync(cmd_help)(message)
-        self.assertNotIn(get_text('help_searches'), message.answer.await_args.args[0])
+        self.assertNotIn(get_text('help_searches'), message.answer.await_args.kwargs['text'])
 
     @override_settings(DEBUG=False, PAYMENTS_ENABLED=True)
     def test_launch_check_still_reports_the_environment(self):

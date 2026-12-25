@@ -186,7 +186,7 @@ class TelegramUnlinkApiTest(TestCase):
 BOT_TOKEN = '123456:TEST-TOKEN'
 WEBHOOK_SECRET = 'test-secret'
 TG_USER_ID = 555001
-SITE_URL = 'http://site.test'
+SITE_URL = 'https://site.test'
 
 
 def _update(text: str, update_id: int = 1, from_id: int = TG_USER_ID) -> str:
@@ -261,11 +261,11 @@ class BotRuntimeTestCase(TelegramUpdateTestCase):
 
 
 class BotCommandsTest(BotRuntimeTestCase):
-    def test_start_greets_and_lists_commands(self):
+    def test_start_shows_the_menu(self):
         self.assertEqual(self.send('/start').status_code, 200)
-        [reply] = self.replies()
-        self.assertIn('Ласкаво просимо', reply)
-        self.assertIn('/latest', reply)
+        [message] = self.messages()
+        self.assertIn('AUTOforYOU', message.text)
+        self.assertIn('mn:prigon', [b.callback_data for row in message.reply_markup.inline_keyboard for b in row])
 
     def test_help_lists_commands(self):
         self.send('/help')
@@ -273,9 +273,12 @@ class BotCommandsTest(BotRuntimeTestCase):
         self.assertIn('/start', reply)
         self.assertIn('/latest', reply)
 
-    def test_plain_text_is_ignored(self):
+    @override_settings(C2C_ENABLED=False)
+    def test_plain_text_is_answered_with_the_way_to_the_menu(self):
         self.assertEqual(self.send('привіт').status_code, 200)
-        self.assertEqual(self.replies(), [])
+        [message] = self.messages()
+        self.assertIn('Не зрозумів', message.text)
+        self.assertEqual(message.reply_markup.inline_keyboard[-1][0].callback_data, 'mn:home')
 
     def test_consecutive_updates_are_all_processed(self):
         """
@@ -306,10 +309,8 @@ class BotLatestTest(BotRuntimeTestCase):
         return Listing.objects.create(**defaults)
 
     def _listing_ids(self) -> list[int]:
-        return [
-            int(m.reply_markup.inline_keyboard[0][0].url.rsplit('/', 1)[1])
-            for m in self.messages()
-        ]
+        [message] = self.messages()
+        return [int(b.url.rsplit('/', 1)[1]) for row in message.reply_markup.inline_keyboard for b in row if b.url]
 
     def test_no_listings(self):
         self.send('/latest')
@@ -517,7 +518,7 @@ class RunBotCommandTest(TestCase):
         self.assertIs(start_polling.await_args.args[0], get_dispatcher())
         set_my_commands.assert_awaited_once()
         self.assertEqual([c.command for c in set_my_commands.await_args.args[0]],
-                         ['start', 'help', 'prigon', 'latest', 'unlink'])
+                         ['start', 'help', 'prigon', 'latest', 'unlink', 'master'])
 
 
 # ─── send_notification task ───────────────────────────────────────────────────
@@ -947,9 +948,9 @@ class BotTextRuntimeTest(BotRuntimeTestCase):
         self.send('/start', update_id=1)  # прогревает кэш
         self._set('start', 'Новий <b>привіт</b>')
         self.send('/start', update_id=2)
-        self.assertEqual(self.replies()[-1], 'Новий <b>привіт</b>')
+        self.assertTrue(self.replies()[-1].startswith('Новий <b>привіт</b>\n'), self.replies()[-1])
 
-    @override_settings(C2C_ENABLED=False, LOTS_ENABLED=False)  # /help without the optional parts
+    @override_settings(C2C_ENABLED=False, LOTS_ENABLED=False, SERVICES_ENABLED=False)  # /help without the optional parts
     def test_missing_key_falls_back_to_default_with_warning(self):
         from .models import BotText
         from .texts import REGISTRY
@@ -982,7 +983,7 @@ class BotTextRuntimeTest(BotRuntimeTestCase):
             make_listing(make_vehicle(), make_user())
         self.send('/latest')
         [msg] = self.messages()
-        self.assertEqual(msg.reply_markup.inline_keyboard[0][0].text, 'Дивитись')
+        self.assertTrue(msg.reply_markup.inline_keyboard[0][0].text.startswith('Дивитись: '))
 
     def test_empty_latest_text_from_bottext(self):
         self._set('latest_empty', 'Порожньо')
@@ -1024,7 +1025,7 @@ class BotTextAdminTest(TestCase):
 
     def test_valid_save_updates_and_invalidates_cache(self):
         from .texts import get_text
-        self.assertIn('Ласкаво', get_text('start'))  # кэш прогрет
+        self.assertIn('AUTOforYOU', get_text('start'))  # кэш прогрет
         r = self.client.post(self._change_url('start'), {'text': 'Інший <b>текст</b>'})
         self.assertEqual(r.status_code, 302)
         self.assertEqual(get_text('start'), 'Інший <b>текст</b>')
@@ -1113,22 +1114,23 @@ class BotUnlinkCommandTest(BotRuntimeTestCase):
 
 class SetBotCommandsTest(TestCase):
     def test_command_sets_the_base_commands(self):
-        with self.settings(TELEGRAM_BOT_TOKEN=BOT_TOKEN, C2C_ENABLED=False, LOTS_ENABLED=False), \
+        with self.settings(TELEGRAM_BOT_TOKEN=BOT_TOKEN, C2C_ENABLED=False, LOTS_ENABLED=False, SERVICES_ENABLED=False), \
                 patch.object(Bot, 'set_my_commands') as setter:
             call_command('set_bot_commands', stdout=StringIO())
         [commands] = setter.await_args.args
         self.assertEqual([(c.command, c.description) for c in commands],
-                         [('start', 'Привітання'), ('help', 'Список команд'), ('prigon', 'Заявка на пригін авто'),
+                         [('start', 'Головне меню'), ('help', 'Список команд'), ('prigon', 'Заявка на пригін авто'),
                           ('latest', 'Останні оголошення'), ('unlink', "Відв'язати акаунт")])
 
     def test_partner_ads_commands_need_open_posting(self):
         from .bot_commands import install_bot_commands
         for is_open in (True, False):
-            with self.subTest(is_open), self.settings(C2C_PUBLIC_POSTING_ENABLED=is_open, LOTS_ENABLED=False), \
+            with self.subTest(is_open), \
+                    self.settings(C2C_PUBLIC_POSTING_ENABLED=is_open, LOTS_ENABLED=False, SERVICES_ENABLED=False), \
                     patch.object(Bot, 'set_my_commands') as setter:
                 async_to_sync(install_bot_commands)(Bot(token=BOT_TOKEN))
             names = [c.command for c in setter.await_args.args[0]]
-            self.assertEqual(names[5:], ['sell', 'myads', 'searches'] if is_open else [])
+            self.assertEqual(names[5:], ['find', *(['sell', 'myads', 'searches'] if is_open else [])])
 
     def test_descriptions_come_from_bottext(self):
         from .bot_commands import install_bot_commands
