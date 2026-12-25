@@ -1,3 +1,4 @@
+from datetime import timedelta
 from decimal import Decimal
 
 from django.conf import settings
@@ -9,6 +10,8 @@ from django.utils import timezone
 
 from core.uploads import SanitizedImageField, UuidUploadTo, private_media_storage
 
+# A request without a date that fell through may be reviewed this long after the master accepted it.
+REVIEW_WITHOUT_DATE_AFTER = timedelta(days=1)
 MAX_PHOTOS = 12
 MAX_REQUEST_PHOTOS = 5
 MAX_WORK_CARDS = 10
@@ -86,6 +89,7 @@ class BookingStatus(models.TextChoices):
     CONFIRMED = 'confirmed', 'Підтверджено'
     DECLINED = 'declined', 'Відхилено майстром'
     CANCELLED = 'cancelled', 'Скасовано клієнтом'
+    EXPIRED = 'expired', 'Без відповіді майстра'
 
 
 # Statuses that occupy the slot.
@@ -360,6 +364,8 @@ class ServiceRequest(models.Model):
     contact_phone = models.CharField('Телефон клієнта', max_length=16, blank=True)
     consent_at = models.DateTimeField('Згода на передачу телефону майстру')
     status = models.CharField('Статус', max_length=10, choices=RequestStatus.choices, default=RequestStatus.NEW)
+    # Kept whatever happens later: the client's right to a review rests on it.
+    accepted_at = models.DateTimeField('Прийнята майстром', null=True, blank=True, editable=False)
     client_outcome = models.CharField(
         'Підсумок за словами клієнта', max_length=12, choices=ClientOutcome.choices, blank=True,
         default='', db_default='',
@@ -388,6 +394,21 @@ class ServiceRequest(models.Model):
 
     def __str__(self):
         return f'Заявка #{self.pk}'
+
+    @property
+    def can_be_reviewed(self) -> bool:
+        """A finished job, or an accepted one that fell through after its day had come.
+
+        A master must not escape a bad review by declining what he had accepted.
+        """
+        if self.status == RequestStatus.DONE:
+            return True
+        fell_through = self.status == RequestStatus.DECLINED or self.client_outcome == ClientOutcome.NOT_DONE
+        if not fell_through or self.accepted_at is None:
+            return False
+        if self.desired_date is None:  # else a rival could ask, be accepted and leave a bad review in a minute
+            return self.accepted_at <= timezone.now() - REVIEW_WITHOUT_DATE_AFTER
+        return self.desired_date <= timezone.localdate()
 
 
 _SCORE = [MinValueValidator(1), MaxValueValidator(5)]

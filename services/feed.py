@@ -6,8 +6,8 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Count, Exists, ExpressionWrapper, F, FloatField, OuterRef, Q, Subquery, Value
-from django.db.models.functions import Cast, Coalesce
+from django.db.models import Count, Exists, F, OuterRef, Q, Subquery
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from audit.models import AuditAction
@@ -18,6 +18,7 @@ from reports.models import Report
 from users.new_account import check_new_offer, check_new_open_request, lock_users
 
 from . import notify
+from .filters import weighted_rating
 from .models import (
     ALIVE_CHOSEN_STATUSES,
     MAX_REQUEST_PHOTOS,
@@ -39,17 +40,7 @@ NO_OFFERS_AFTER = timedelta(hours=24)
 # After the notice of the first offer, the client hears of new ones at most this often.
 OFFER_NOTICE_INTERVAL = timedelta(hours=1)
 
-# A master's average counts as much as the reviews behind it: PRIOR_REVIEWS imaginary reviews of PRIOR_RATING
-# are added to every master, so one «5» does not beat forty «4.9».
-PRIOR_RATING = 4.0
-PRIOR_REVIEWS = 5
-_WEIGHTED_RATING = ExpressionWrapper(
-    (Cast(Coalesce('master__rating_avg', Value(0)), FloatField()) * F('master__rating_count')
-     + Value(PRIOR_RATING * PRIOR_REVIEWS))
-    / (F('master__rating_count') + Value(PRIOR_REVIEWS)),
-    output_field=FloatField(),
-)
-_BY_MERIT = (_WEIGHTED_RATING.desc(), '-master__jobs_done_count', 'created_at', 'pk')
+_BY_MERIT = (weighted_rating('master__').desc(), '-master__jobs_done_count', 'created_at', 'pk')
 # The orders of the client's list of offers; every one ends with pk, so pages never overlap.
 OFFER_ORDERS = {
     'recommended': ('-master__is_verified', *_BY_MERIT),
@@ -337,7 +328,10 @@ def choose_offer(client, request_id, offer_id, contact_phone: str) -> ServiceReq
 
 def _request_to_master(open_request, master, contact_phone: str) -> ServiceRequest:
     """Accepted at once: the master has already said he takes the job. An open request to him is reused."""
-    consent = {'contact_phone': contact_phone, 'consent_at': timezone.now(), 'status': RequestStatus.ACCEPTED}
+    now = timezone.now()
+    consent = {
+        'contact_phone': contact_phone, 'consent_at': now, 'status': RequestStatus.ACCEPTED, 'accepted_at': now,
+    }
     existing = ServiceRequest.objects.select_for_update().filter(
         author_id=open_request.author_id, master=master, category_id=open_request.category_id,
         status__in=OPEN_REQUEST_STATUSES,

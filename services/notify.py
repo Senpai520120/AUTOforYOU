@@ -46,6 +46,11 @@ def review_created(review):
     notify(review.request.master.user_id, 'service_review_new', {'rating': review.score}, MASTER_LINK)
 
 
+def review_replied(review):
+    text = ('Майстер відповів на ваш відгук', f'Послуга: {review.request.category.name}.')
+    notify(review.request.author_id, 'service_review_new', {}, CLIENT_LINK, override=text)
+
+
 def profile_decided(profile):
     context = {'status': profile.get_status_display(), 'reason': profile.moderation_comment}
     notify(profile.user_id, 'service_profile_status', context, PROFILE_LINK)
@@ -93,6 +98,12 @@ def booking_declined(booking):
 
 def booking_cancelled(booking):
     notify(booking.slot.master.user_id, 'booking_cancelled', _slot_context(booking), CALENDAR_LINK)
+
+
+def booking_expired(booking):
+    time = _slot_context(booking)['time']
+    text = ('Запис скасовано', f'Майстер не відповів на запис {time}. Оберіть інший час.')
+    notify(booking.client_id, 'booking_declined', {}, CLIENT_LINK, override=text)
 
 
 def request_reported(report):

@@ -26,7 +26,7 @@ from .models import (
 _REVIEW_FIELDS = ('quality', 'politeness', 'punctuality', 'text', 'reply', 'created_at')
 _REQUEST_FIELDS = (
     'category__name', 'car_make', 'car_model', 'car_year', 'description', 'desired_date', 'status', 'created_at',
-    'client_outcome',
+    'accepted_at', 'client_outcome',
 )
 _OPEN_REQUEST_FIELDS = (
     'category__name', 'city__name', 'car_make', 'car_model', 'car_year', 'description', 'visit', 'budget_uah',
@@ -119,7 +119,10 @@ def anonymize_services_data(user):
     _anonymize_feed(user)
     profile = ProProfile.objects.filter(user=user).first()
     involved = Q(author=user) | Q(master__user=user)
-    ServiceRequest.objects.filter(involved, status__in=OPEN_REQUEST_STATUSES).update(status=RequestStatus.CANCELLED)
+    live = ServiceRequest.objects.filter(involved, status__in=OPEN_REQUEST_STATUSES)
+    # The other side sees who left: the client cancels, the master declines.
+    live.filter(author=user).update(status=RequestStatus.CANCELLED)
+    live.filter(master__user=user).update(status=RequestStatus.DECLINED)
     ServiceRequest.objects.filter(author=user).update(
         contact_phone='', description='', car_make='', car_model='', car_year=None)
     if profile is None:

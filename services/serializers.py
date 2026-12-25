@@ -381,9 +381,10 @@ class ClientRequestSerializer(_RequestSerializer):
     master = serializers.IntegerField(source='master_id', read_only=True)
     master_name = serializers.CharField(source='master.display_name', read_only=True)
     master_is_public = serializers.SerializerMethodField()
+    can_review = serializers.BooleanField(source='can_be_reviewed', read_only=True)
 
     class Meta(_RequestSerializer.Meta):
-        fields = [*_RequestSerializer.Meta.fields, 'master', 'master_name', 'master_is_public']
+        fields = [*_RequestSerializer.Meta.fields, 'master', 'master_name', 'master_is_public', 'can_review']
 
     def get_master_is_public(self, obj) -> bool:
         return obj.master.status == ProStatus.PUBLISHED

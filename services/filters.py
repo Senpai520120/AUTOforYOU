@@ -1,12 +1,28 @@
 """Catalogue filters and sorting. Query parameters that do not parse are ignored."""
 from decimal import Decimal, InvalidOperation
 
-from django.db.models import F, Min, Q
+from django.db.models import ExpressionWrapper, F, FloatField, Min, Q, Value
+from django.db.models.functions import Cast, Coalesce
 
 from .models import PriceCurrency
 
+# A master's average counts as much as the reviews behind it: PRIOR_REVIEWS imaginary reviews of PRIOR_RATING
+# are added to every master, so one «5» does not beat forty «4.9».
+PRIOR_RATING = 4.0
+PRIOR_REVIEWS = 5
+
+
+def weighted_rating(prefix=''):
+    return ExpressionWrapper(
+        (Cast(Coalesce(f'{prefix}rating_avg', Value(0)), FloatField()) * F(f'{prefix}rating_count')
+         + Value(PRIOR_RATING * PRIOR_REVIEWS))
+        / (F(f'{prefix}rating_count') + Value(PRIOR_REVIEWS)),
+        output_field=FloatField(),
+    )
+
+
 SORTS = {
-    'rating': (F('rating_avg').desc(nulls_last=True), F('rating_count').desc()),
+    'rating': (weighted_rating().desc(), F('rating_count').desc()),
     'price': (F('min_price').asc(nulls_last=True),),
     'new': (),
 }
