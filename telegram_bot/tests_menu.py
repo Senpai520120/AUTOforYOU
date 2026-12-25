@@ -4,7 +4,9 @@ from unittest import mock
 
 from aiogram.exceptions import TelegramBadRequest
 from django.core.cache import cache
+from django.db import connection
 from django.test import SimpleTestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from leads.models import LeadStatus
@@ -267,6 +269,13 @@ class SearchTest(MenuCase):
         self.press('sr:page:2')
         self.assertEqual(self.urls(), [f'https://site.test/local/{ads[0].pk}'])
         self.assertIn('sr:page:1', self.buttons())
+
+    def test_search_without_a_match_asks_for_the_count(self):  # 9.79: EXISTS leaves the text indexes of PostgreSQL
+        with CaptureQueriesContext(connection) as queries:
+            self.say('Тойёта')
+        searches = [q['sql'] for q in queries if 'locallisting' in q['sql'] and 'description' in q['sql']]
+        self.assertTrue(searches)
+        self.assertEqual([sql for sql in searches if sql.startswith('SELECT 1 AS')], [])
 
     def test_filters_are_applied(self):
         make_local_listing(self.seller, year=2015)

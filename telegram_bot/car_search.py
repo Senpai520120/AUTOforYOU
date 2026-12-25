@@ -81,7 +81,8 @@ def _too_often(telegram_id: int) -> bool:
 def _found(filters: dict):
     ads = published_ads().select_related('city').order_by('-created_at', '-pk')
     exact = apply_local_listing_filters(ads, filters)
-    if 'search' not in filters or exact.exists():
+    # count(), not exists(): for one row PostgreSQL leaves the indexes and parses every description (9.79)
+    if 'search' not in filters or exact.count():
         return exact
     return apply_local_listing_filters(ads, filters, similar=True)
 
