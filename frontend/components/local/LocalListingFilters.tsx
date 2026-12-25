@@ -4,7 +4,8 @@ import { useCallback, useEffect, useEffectEvent, useId, useRef, useState, useTra
 import { localApi } from '@/api/local';
 import { CityOption, LocalConfig, Region } from '@/lib/types';
 import CityAutocomplete from './CityAutocomplete';
-import MakeModelSelect, { useMakes, useModels, type MakeModel } from './MakeModelSelect';
+import MakeModelSelect, { useMakes, useModels } from './MakeModelSelect';
+import { buildQuery, filterKey, formFromUrl, NO_CAR, SELECT_FILTERS, type FilterForm } from './filter-form';
 import ErrorState from '@/components/ui/ErrorState';
 import { countActiveFilters, RADIUS_OPTIONS_KM } from '@/lib/local-filters';
 import { ChevronDown, Plus, SlidersHorizontal, X } from 'lucide-react';
@@ -13,8 +14,8 @@ import { Input } from '@/components/shadcn/input';
 import { Card } from '@/components/shadcn/card';
 import { ICON_STROKE } from '@/lib/utils';
 import { FIELD_CLASS, FIELD_LABEL_CLASS } from './field-classes';
-import { volumeBound, volumeOfCc } from '@/lib/engine-volume';
-import { DOOR_COUNTS, DOORS_LABEL, IMPORT_ORIGIN_FROM, BODY_LABELS, COLOR_LABELS, DRIVE_LABELS, FUEL_LABELS, TRANSMISSION_LABELS, optionsOf } from '@/lib/labels';
+import { volumeBound } from '@/lib/engine-volume';
+import { BODY_LABELS, FUEL_LABELS, TRANSMISSION_LABELS, optionsOf } from '@/lib/labels';
 import NumberInput from '@/components/forms/NumberInput';
 import { numberError } from '@/lib/number-input';
 import { listingsCount } from '@/lib/plural';
@@ -31,53 +32,6 @@ const TYPING_PAUSE_MS = 800;
 
 /** A choice applies at once, typing after a pause, «blur» only when the field is left (the city box). */
 type Edit = { kind: 'now' | 'later' | 'blur' };
-
-/** The same filters in another order or on another page are not a new search. */
-function filterKey(query: string): string {
-  const p = new URLSearchParams(query);
-  p.delete('page');
-  p.sort();
-  return p.toString();
-}
-
-/** 8.3: the selects of «more filters» that go to the URL as they are. */
-const SELECT_FILTERS = [
-  { key: 'drive_type', label: 'Привід', options: optionsOf(DRIVE_LABELS) },
-  { key: 'color', label: 'Колір', options: optionsOf(COLOR_LABELS) },
-  { key: 'customs_cleared', label: 'Розмитнення', options: [{ value: 'true', label: 'Розмитнені' }, { value: 'false', label: 'Не розмитнені' }] },
-  { key: 'accident', label: 'ДТП', options: [{ value: 'false', label: 'Без ДТП' }, { value: 'true', label: 'Після ДТП' }] },
-  { key: 'import_origin', label: 'Звідки пригнано', options: optionsOf(IMPORT_ORIGIN_FROM) },
-  { key: 'doors', label: DOORS_LABEL, options: DOOR_COUNTS.map((n) => ({ value: String(n), label: String(n) })) },
-  { key: 'was_taxi', label: 'Таксі', options: [{ value: 'false', label: 'Не був у таксі' }] },
-  { key: 'exchange', label: 'Обмін', options: [{ value: 'true', label: 'Можливий обмін' }] },
-  { key: 'seller_type', label: 'Продавець', options: [{ value: 'private', label: 'Приватна особа' }, { value: 'dealer', label: 'Перевірений дилер' }] },
-  { key: 'with_photos', label: 'Фото', options: [{ value: 'true', label: 'Лише з фото' }] },
-] as const;
-
-function selectsFromUrl(sp: { get: (key: string) => string | null }): Record<string, string> {
-  const selects = Object.fromEntries(SELECT_FILTERS.map(({ key }) => [key, sp.get(key) ?? '']));
-  // links and saved searches made before 9.65
-  if (!selects.import_origin && sp.get('imported_from_usa') === 'true') selects.import_origin = 'usa';
-  return selects;
-}
-
-function makeIdsFromUrl(sp: { get: (key: string) => string | null }): string[] {
-  return (sp.get('make_id') ?? '').split(',').filter(Boolean);
-}
-
-/** A single make fills the field; several are shown as picked makes above an empty field. */
-function makeModelFromUrl(sp: { get: (key: string) => string | null }): MakeModel {
-  const ids = makeIdsFromUrl(sp);
-  return {
-    make: sp.get('make') ?? '', makeId: ids.length === 1 ? ids[0] : '',
-    model: sp.get('model') ?? '', modelId: sp.get('model_id') ?? '',
-  };
-}
-
-function pickedMakesFromUrl(sp: { get: (key: string) => string | null }): string[] {
-  const ids = makeIdsFromUrl(sp);
-  return ids.length > 1 ? ids : [];
-}
 
 /** `ratesDate` — date of the NBU rate the backend used for the price filter (ISO) or null. */
 export default function LocalListingFilters({ ratesDate = null, count = null }: { ratesDate?: string | null; count?: number | null }) {
@@ -98,29 +52,15 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
   // 8.2: місто — пошуком у межах області; у URL лишається id.
   const [cityOption, setCityOption] = useState<CityOption | null>(null);
 
-  const [car, setCar] = useState(() => makeModelFromUrl(sp));
+  const [form, setForm] = useState(() => formFromUrl(sp));
+  const update = (patch: Partial<FilterForm>) => setForm((prev) => ({ ...prev, ...patch }));
+  const {
+    car, pickedMakes, yearMin, yearMax, priceMin, priceMax, priceCurrency, fuel, transmission, bodyType,
+    region, city, radius, mileageMax, search, engineMin, engineMax, powerMin, powerMax, selects,
+  } = form;
   const { makes } = useMakes();
-  const [pickedMakes, setPickedMakes] = useState(() => pickedMakesFromUrl(sp));
-  const [yearMin, setYearMin] = useState(sp.get('year_min') ?? '');
-  const [yearMax, setYearMax] = useState(sp.get('year_max') ?? '');
-  const [priceMin, setPriceMin] = useState(sp.get('price_min') ?? '');
-  const [priceMax, setPriceMax] = useState(sp.get('price_max') ?? '');
-  const [fuel, setFuel] = useState(sp.get('fuel_type') ?? '');
-  const [transmission, setTransmission] = useState(sp.get('transmission') ?? '');
-  const [bodyType, setBodyType] = useState(sp.get('body_type') ?? '');
-  const [region, setRegion] = useState(sp.get('region') ?? '');
-  const [city, setCity] = useState(sp.get('city') ?? '');
-  const [radius, setRadius] = useState(sp.get('radius_km') ?? '');
-  const [mileageMax, setMileageMax] = useState(sp.get('mileage_max') ?? '');
-  const [search, setSearch] = useState(sp.get('search') ?? '');
-  const [engineMin, setEngineMin] = useState(() => volumeOfCc(sp.get('engine_cc_min')));
-  const [engineMax, setEngineMax] = useState(() => volumeOfCc(sp.get('engine_cc_max')));
-  const [powerMin, setPowerMin] = useState(sp.get('engine_power_min') ?? '');
-  const [powerMax, setPowerMax] = useState(sp.get('engine_power_max') ?? '');
-  const [priceCurrency, setPriceCurrency] = useState(sp.get('price_currency') ?? 'UAH');
   // An example of the size the chosen currency has: dollars under «UAH» made people type dollars.
   const priceHint = priceCurrency === 'UAH' ? ['напр. 200000', 'напр. 1200000'] : ['напр. 5000', 'напр. 30000'];
-  const [selects, setSelects] = useState(() => selectsFromUrl(sp));
   const extraCount = [fuel, transmission, bodyType, city, city && radius, mileageMax, engineMin.text, engineMax.text, powerMin, powerMax, ...Object.values(selects)].filter(Boolean).length;
   const moreId = `${baseId}-more`;
   const [moreOpen, setMoreOpen] = useState(
@@ -143,18 +83,7 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
     setSyncedKey(spKey);
     setSent([]);
     setUrlCity({ city: sp.get('city'), region: sp.get('region') });
-    setCar(makeModelFromUrl(sp));
-    setPickedMakes(pickedMakesFromUrl(sp));
-    setEngineMin(volumeOfCc(sp.get('engine_cc_min'))); setEngineMax(volumeOfCc(sp.get('engine_cc_max')));
-    setPowerMin(sp.get('engine_power_min') ?? ''); setPowerMax(sp.get('engine_power_max') ?? '');
-    setYearMin(sp.get('year_min') ?? ''); setYearMax(sp.get('year_max') ?? '');
-    setPriceMin(sp.get('price_min') ?? ''); setPriceMax(sp.get('price_max') ?? '');
-    setPriceCurrency(sp.get('price_currency') ?? 'UAH');
-    setFuel(sp.get('fuel_type') ?? ''); setTransmission(sp.get('transmission') ?? '');
-    setBodyType(sp.get('body_type') ?? ''); setRegion(sp.get('region') ?? '');
-    setCity(sp.get('city') ?? ''); setRadius(sp.get('radius_km') ?? ''); setMileageMax(sp.get('mileage_max') ?? '');
-    setSearch(sp.get('search') ?? '');
-    setSelects(selectsFromUrl(sp));
+    setForm(formFromUrl(sp));
     // A city from the URL is resolved by the effect below; no city in the URL clears the picked option.
     if (!sp.get('city')) setCityOption(null);
   }
@@ -192,44 +121,6 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
     return () => { alive = false; };
   }, [urlCity]);
 
-  function buildQuery(): string {
-    const p = new URLSearchParams();
-    // a recognised value goes as an id, anything else as text (substring search on the server)
-    const makeIds = [...new Set([...pickedMakes, car.makeId].filter(Boolean))];
-    if (makeIds.length > 0) p.set('make_id', makeIds.join(','));
-    else if (car.make) p.set('make', car.make);
-    // a model belongs to one make, so it is not sent along with several
-    if (pickedMakes.length === 0) {
-      if (car.modelId) p.set('model_id', car.modelId);
-      else if (car.model) p.set('model', car.model);
-    }
-    if (yearMin) p.set('year_min', yearMin);
-    if (yearMax) p.set('year_max', yearMax);
-    if (priceMin) p.set('price_min', priceMin);
-    if (priceMax) p.set('price_max', priceMax);
-    // UAH is the backend default; a currency without a price selects nothing.
-    if ((priceMin || priceMax) && priceCurrency !== 'UAH') p.set('price_currency', priceCurrency);
-    if (fuel) p.set('fuel_type', fuel);
-    if (transmission) p.set('transmission', transmission);
-    if (bodyType) p.set('body_type', bodyType);
-    if (region) p.set('region', region);
-    if (city) p.set('city', city);
-    if (city && radius) p.set('radius_km', radius);
-    if (mileageMax) p.set('mileage_max', mileageMax);
-    // what is not a number goes as typed: the catalog then says that the filter is wrong
-    for (const [key, { text, cc }] of [['engine_cc_min', engineMin], ['engine_cc_max', engineMax]] as const) {
-      if (text.trim()) p.set(key, Number.isNaN(cc) ? text : String(cc));
-    }
-    if (powerMin) p.set('engine_power_min', powerMin);
-    if (powerMax) p.set('engine_power_max', powerMax);
-    if (search) p.set('search', search);
-    for (const [key, value] of Object.entries(selects)) if (value) p.set(key, value);
-    // Sorting lives next to the results (LocalSortSelect); keep the current one.
-    const ordering = sp.get('ordering');
-    if (ordering) p.set('ordering', ordering);
-    return p.toString();
-  }
-
   // The newest query asked for, whether or not its results are here yet.
   const latest = sent.at(-1) ?? spKey;
   const unapplied = useRef(false);
@@ -241,7 +132,7 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
 
   function commit(mode: 'push' | 'replace') {
     unapplied.current = false;
-    const query = buildQuery();
+    const query = buildQuery(form, sp.get('ordering'));
     if (filterKey(query) !== filterKey(latest)) navigate(query, mode);
   }
 
@@ -283,12 +174,8 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
   }
 
   function reset() {
-    setCar({ make: '', makeId: '', model: '', modelId: '' }); setYearMin(''); setYearMax('');
-    setPriceMin(''); setPriceMax(''); setPriceCurrency('UAH'); setFuel(''); setTransmission('');
-    setBodyType(''); setRegion(''); setCity(''); setRadius(''); setMileageMax('');
-    setSearch('');
-    setPickedMakes([]); setEngineMin(volumeOfCc(null)); setEngineMax(volumeOfCc(null)); setPowerMin(''); setPowerMax('');
-    setSelects(selectsFromUrl(new URLSearchParams()));
+    setForm(formFromUrl(new URLSearchParams()));
+    setCityOption(null);
     setOpen(false);
     setEdit(null);
     unapplied.current = false;
@@ -296,8 +183,7 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
   }
 
   function addMake() {
-    setPickedMakes([...new Set([...pickedMakes, car.makeId])]);
-    setCar({ make: '', makeId: '', model: '', modelId: '' });
+    update({ pickedMakes: [...new Set([...pickedMakes, car.makeId])], car: NO_CAR });
     touch('now');
   }
 
@@ -305,10 +191,9 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
   function removeMake(id: string) {
     const rest = pickedMakes.filter((m) => m !== id);
     if (rest.length === 1 && !car.make) {
-      setCar({ make: '', makeId: rest[0], model: '', modelId: '' });
-      setPickedMakes([]);
+      update({ car: { ...NO_CAR, makeId: rest[0] }, pickedMakes: [] });
     } else {
-      setPickedMakes(rest);
+      update({ pickedMakes: rest });
     }
     touch('now');
   }
@@ -316,7 +201,7 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
   // the chip shows what the results were found with, so it reads the URL and not the form
   const appliedRadius = sp.get('city') ? sp.get('radius_km') : null;
   function removeRadius() {
-    setRadius('');
+    update({ radius: '' });
     touch('now');
   }
 
@@ -367,38 +252,38 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-x-3 gap-y-4">
         <div className="col-span-2 md:col-span-1 lg:col-span-2">
           <label htmlFor={fid('f1')} className={labelCls}>Пошук</label>
-          <Input id={fid('f1')} name="search" list={fid('search-options')} autoComplete="off" placeholder="Марка, модель..." value={search} onChange={e => setSearch(e.target.value)} />
+          <Input id={fid('f1')} name="search" list={fid('search-options')} autoComplete="off" placeholder="Марка, модель..." value={search} onChange={e => update({ search: e.target.value })} />
           <datalist id={fid('search-options')}>
             {suggestions.map((name) => <option key={name} value={name} />)}
           </datalist>
         </div>
-        <MakeModelSelect value={car} onChange={setCar} makes={makes} labelClassName={labelCls} modelDisabled={pickedMakes.length > 0} names={{ make: 'make', model: 'model' }} />
+        <MakeModelSelect value={car} onChange={(value) => update({ car: value })} makes={makes} labelClassName={labelCls} modelDisabled={pickedMakes.length > 0} names={{ make: 'make', model: 'model' }} />
         <div>
           <label htmlFor={fid('f11')} className={labelCls}>Область</label>
-          <select id={fid('f11')} name="region" className={inputCls} value={region} onChange={e => { setRegion(e.target.value); setCity(''); setCityOption(null); }}>
+          <select id={fid('f11')} name="region" className={inputCls} value={region} onChange={e => { update({ region: e.target.value, city: '' }); setCityOption(null); }}>
             <option value="">Вся Україна</option>
             {regions.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
           </select>
         </div>
         <div>
           <label htmlFor={fid('f5')} className={labelCls}>Рік від</label>
-          <Input id={fid('f5')} name="year_min" type="number" placeholder="від" value={yearMin} onChange={e => setYearMin(e.target.value)} />
+          <Input id={fid('f5')} name="year_min" type="number" placeholder="від" value={yearMin} onChange={e => update({ yearMin: e.target.value })} />
         </div>
         <div>
           <label htmlFor={fid('f6')} className={labelCls}>Рік до</label>
-          <Input id={fid('f6')} name="year_max" type="number" placeholder="до" value={yearMax} onChange={e => setYearMax(e.target.value)} />
+          <Input id={fid('f6')} name="year_max" type="number" placeholder="до" value={yearMax} onChange={e => update({ yearMax: e.target.value })} />
         </div>
         <div>
           <label htmlFor={fid('f7')} className={labelCls}>Ціна від</label>
-          <NumberInput id={fid('f7')} name="price_min" min={0} placeholder={priceHint[0]} value={priceMin} onValueChange={setPriceMin} />
+          <NumberInput id={fid('f7')} name="price_min" min={0} placeholder={priceHint[0]} value={priceMin} onValueChange={(value) => update({ priceMin: value })} />
         </div>
         <div>
           <label htmlFor={fid('f8')} className={labelCls}>Ціна до</label>
-          <NumberInput id={fid('f8')} name="price_max" min={0} placeholder={priceHint[1]} value={priceMax} onValueChange={setPriceMax} />
+          <NumberInput id={fid('f8')} name="price_max" min={0} placeholder={priceHint[1]} value={priceMax} onValueChange={(value) => update({ priceMax: value })} />
         </div>
         <div>
           <label htmlFor={fid('f7c')} className={labelCls}>Валюта ціни</label>
-          <select id={fid('f7c')} name="price_currency" className={inputCls} value={priceCurrency} onChange={e => setPriceCurrency(e.target.value)}>
+          <select id={fid('f7c')} name="price_currency" className={inputCls} value={priceCurrency} onChange={e => update({ priceCurrency: e.target.value })}>
             {CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
           </select>
           {ratesDate && (sp.get('price_min') || sp.get('price_max')) && (
@@ -454,21 +339,21 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
       <div id={moreId} className={`${moreOpen ? 'grid' : 'hidden'} grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-x-3 gap-y-4`}>
         <div>
           <label htmlFor={fid('f4')} className={labelCls}>Тип палива</label>
-          <select id={fid('f4')} name="fuel_type" className={inputCls} value={fuel} onChange={e => setFuel(e.target.value)}>
+          <select id={fid('f4')} name="fuel_type" className={inputCls} value={fuel} onChange={e => update({ fuel: e.target.value })}>
             <option value="">Всі</option>
             {optionsOf(FUEL_LABELS).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </div>
         <div>
           <label htmlFor={fid('f9')} className={labelCls}>КПП</label>
-          <select id={fid('f9')} name="transmission" className={inputCls} value={transmission} onChange={e => setTransmission(e.target.value)}>
+          <select id={fid('f9')} name="transmission" className={inputCls} value={transmission} onChange={e => update({ transmission: e.target.value })}>
             <option value="">Всі</option>
             {optionsOf(TRANSMISSION_LABELS).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </div>
         <div>
           <label htmlFor={fid('f10')} className={labelCls}>Тип кузова</label>
-          <select id={fid('f10')} name="body_type" className={inputCls} value={bodyType} onChange={e => setBodyType(e.target.value)}>
+          <select id={fid('f10')} name="body_type" className={inputCls} value={bodyType} onChange={e => update({ bodyType: e.target.value })}>
             <option value="">Всі</option>
             {optionsOf(BODY_LABELS).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
@@ -487,14 +372,13 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
             onChange={(opt) => {
               touch(opt ? 'now' : 'blur');
               setCityOption(opt);
-              setCity(opt ? String(opt.id) : '');
-              if (opt) setRegion(String(opt.region));
+              update(opt ? { city: String(opt.id), region: String(opt.region) } : { city: '' });
             }}
           />
         </div>
         <div>
           <label htmlFor={fid('radius')} className={labelCls}>Радіус пошуку</label>
-          <select id={fid('radius')} name="radius_km" className={`${inputCls} disabled:opacity-60`} disabled={!city} value={city ? radius : ''} onChange={e => setRadius(e.target.value)}>
+          <select id={fid('radius')} name="radius_km" className={`${inputCls} disabled:opacity-60`} disabled={!city} value={city ? radius : ''} onChange={e => update({ radius: e.target.value })}>
             <option value="">{city ? 'Тільки це місто' : 'Спершу оберіть місто'}</option>
             {RADIUS_OPTIONS_KM.map(km => <option key={km} value={km}>+ {km} км</option>)}
           </select>
@@ -507,28 +391,28 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
         </div>
         <div>
           <label htmlFor={fid('f13')} className={labelCls}>Пробіг до, км</label>
-          <NumberInput id={fid('f13')} name="mileage_max" integer min={0} placeholder="напр. 200000" value={mileageMax} onValueChange={setMileageMax} />
+          <NumberInput id={fid('f13')} name="mileage_max" integer min={0} placeholder="напр. 200000" value={mileageMax} onValueChange={(value) => update({ mileageMax: value })} />
         </div>
         <div>
           <label htmlFor={fid('engine-min')} className={labelCls}>Двигун від, л</label>
-          <Input id={fid('engine-min')} inputMode="decimal" placeholder="напр. 1,6" value={engineMin.text} onChange={e => setEngineMin(volumeBound(e.target.value, 'min'))} />
+          <Input id={fid('engine-min')} inputMode="decimal" placeholder="напр. 1,6" value={engineMin.text} onChange={e => update({ engineMin: volumeBound(e.target.value, 'min') })} />
         </div>
         <div>
           <label htmlFor={fid('engine-max')} className={labelCls}>Двигун до, л</label>
-          <Input id={fid('engine-max')} inputMode="decimal" placeholder="напр. 3,0" value={engineMax.text} onChange={e => setEngineMax(volumeBound(e.target.value, 'max'))} />
+          <Input id={fid('engine-max')} inputMode="decimal" placeholder="напр. 3,0" value={engineMax.text} onChange={e => update({ engineMax: volumeBound(e.target.value, 'max') })} />
         </div>
         <div>
           <label htmlFor={fid('power-min')} className={labelCls}>Потужність від, к.с.</label>
-          <Input id={fid('power-min')} name="engine_power_min" type="number" min={0} placeholder="напр. 100" value={powerMin} onChange={e => setPowerMin(e.target.value)} />
+          <Input id={fid('power-min')} name="engine_power_min" type="number" min={0} placeholder="напр. 100" value={powerMin} onChange={e => update({ powerMin: e.target.value })} />
         </div>
         <div>
           <label htmlFor={fid('power-max')} className={labelCls}>Потужність до, к.с.</label>
-          <Input id={fid('power-max')} name="engine_power_max" type="number" min={0} placeholder="напр. 200" value={powerMax} onChange={e => setPowerMax(e.target.value)} />
+          <Input id={fid('power-max')} name="engine_power_max" type="number" min={0} placeholder="напр. 200" value={powerMax} onChange={e => update({ powerMax: e.target.value })} />
         </div>
         {SELECT_FILTERS.map(({ key, label, options }) => (
           <div key={key}>
             <label htmlFor={fid(key)} className={labelCls}>{label}</label>
-            <select id={fid(key)} name={key} className={inputCls} value={selects[key]} onChange={e => setSelects({ ...selects, [key]: e.target.value })}>
+            <select id={fid(key)} name={key} className={inputCls} value={selects[key]} onChange={e => update({ selects: { ...selects, [key]: e.target.value } })}>
               <option value="">Всі</option>
               {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>

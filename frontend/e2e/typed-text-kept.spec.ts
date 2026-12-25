@@ -269,6 +269,32 @@ test.describe('повідомлення', () => {
     await expect(alert).toHaveCount(0);
   });
 
+  for (const [device, viewport] of [['комп’ютер', { width: 1280, height: 720 }], ['телефон', { width: 390, height: 740 }]] as const) {
+    test(`відкритий діалог прокручує лише листування, а не сторінку: ${device}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await openChat(page, (route) => json(route, message(500, 'Нове'), 201));
+      const scrolled = () => page.evaluate(() => window.scrollY);
+      expect(await scrolled()).toBe(0);
+      await page.goto('/me/messages');
+      await page.getByRole('button', { name: /Людина 902/ }).click();
+      // The warning comes later and takes a part of the message area: the last line must stay in view.
+      await expect(page.getByTestId('scam-warning')).toBeVisible();
+      await expect(page.getByText('Рядок 80', { exact: true })).toBeInViewport({ ratio: 1 });
+      expect(await scrolled()).toBe(0);
+
+      await field(page).fill('Нове');
+      const before = await scrolled(); // the browser may bring the field into view by itself
+      await send(page).click();
+      await expect(page.getByText('Нове', { exact: true })).toBeInViewport();
+      expect(await scrolled()).toBe(before);
+
+      await page.getByRole('button', { name: 'Завантажити раніші' }).click();
+      await expect(page.getByText('Рядок 41', { exact: true })).toBeInViewport();
+      await expect(page.getByText('Рядок 1', { exact: true })).not.toBeInViewport();
+      expect(await scrolled()).toBe(before);
+    });
+  }
+
   test('раніші повідомлення не прокручують діалог униз, непрочитані названі словом', async ({ page }) => {
     await openChat(page, (route) => json(route, {}, 500));
     await expect(page.getByRole('button', { name: /Людина 902 непрочитаних: 3/ })).toBeVisible();

@@ -54,6 +54,7 @@ export default function CityAutocomplete({
   if (valueLabel !== shownValue) {
     setShownValue(valueLabel);
     if (valueLabel !== null) setQuery(valueLabel);
+    else if (query === shownValue) setQuery(''); // the city was cleared from outside, nothing typed over it
   }
 
   const term = query.trim();
