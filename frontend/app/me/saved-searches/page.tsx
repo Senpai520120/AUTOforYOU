@@ -58,7 +58,8 @@ function filtersLabel(
   }
   // Lot params differ from the ones of private ads.
   if (filters.min_price || filters.max_price) {
-    parts.push(`${filters.min_price ?? ''}–${filters.max_price ?? ''} ${CURRENCY_SIGNS[filters.currency] ?? ''}`.trim());
+    const [from, to] = [filters.min_price, filters.max_price].map((price) => (price ? formatNumber(Number(price)) : ''));  // the API answers «20000.00»
+    parts.push(`${from}–${to} ${CURRENCY_SIGNS[filters.currency] ?? ''}`.trim());
   }
   const fuels = kind === 'lot' ? IMPORT_FUEL_LABELS : FUEL_LABELS;
   if (filters.fuel_type) parts.push(fuels[filters.fuel_type] ?? filters.fuel_type);
