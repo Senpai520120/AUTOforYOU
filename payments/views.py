@@ -126,6 +126,8 @@ class LiqPayCallbackView(APIView):
     throttle_classes = []
 
     def post(self, request):
+        if not isinstance(request.data, dict):
+            return Response(INVALID_BODY, status=status.HTTP_400_BAD_REQUEST)
         data = request.POST.get('data') or request.data.get('data', '')
         signature = request.POST.get('signature') or request.data.get('signature', '')
 
@@ -148,7 +150,8 @@ class LiqPayCallbackView(APIView):
         except Exception as exc:
             logger.error('LiqPay callback decode error (%s): %s', type(exc).__name__, exc)
             return Response(INVALID_BODY, status=status.HTTP_400_BAD_REQUEST)
-        if not isinstance(decoded, dict):
+        # Without a status it is not an answer: our own checkout form has the same signature and is seen by the payer.
+        if not isinstance(decoded, dict) or not decoded.get('status'):
             return Response(INVALID_BODY, status=status.HTTP_400_BAD_REQUEST)
 
         order_id = str(decoded.get('order_id', ''))
@@ -210,13 +213,13 @@ class PaymentStatusView(APIView):
 
 
 def _own_history(user):
-    # only(): liqpay_raw and the other LiqPay columns are never loaded; select_related: no N+1 per row
+    # only(): liqpay_raw is never loaded; select_related: no N+1 per row
     return (
         Payment.objects.filter(user=user)
         .select_related('tariff', 'local_listing')
         .only(
             'order_id', 'created_at', 'applied_at', 'purpose', 'description', 'amount', 'currency', 'status',
-            'user_id', 'tariff__name', 'local_listing__make', 'local_listing__model', 'local_listing__year',
+            'liqpay_status', 'user_id', 'tariff__name', 'local_listing__make', 'local_listing__model', 'local_listing__year',
             'local_listing__status',
         )
     )

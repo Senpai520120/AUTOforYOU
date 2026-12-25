@@ -3,6 +3,10 @@ from django.db import models
 
 # `afy_note` of an order LiqPay reported as paid with another amount, currency or action.
 PAID_OTHERWISE = 'paid_otherwise'
+# LiqPay has taken or blocked the money and has not finished: the shop is not activated yet, a daily posting, a check
+# (statuses of https://www.liqpay.ua/doc/api/callback). The order stays pending, a second one must not be paid.
+HELD_STATUSES = frozenset({
+    'wait_accept', 'wait_compensation', 'wait_lc', 'wait_reserve', 'wait_card', 'wait_secure', 'hold_wait'})
 
 
 class PaymentQuerySet(models.QuerySet):
@@ -11,6 +15,9 @@ class PaymentQuerySet(models.QuerySet):
         or LiqPay took another sum than the order has."""
         return self.filter(models.Q(status=Payment.Status.COMPLETED, applied_at__isnull=True)
                            | models.Q(status=Payment.Status.FAILED, liqpay_raw__afy_note=PAID_OTHERWISE))
+
+    def held(self):
+        return self.filter(status=Payment.Status.PENDING, liqpay_status__in=HELD_STATUSES)
 
 
 class Payment(models.Model):
@@ -116,6 +123,10 @@ class Payment(models.Model):
         if self.status == self.Status.FAILED:
             return isinstance(self.liqpay_raw, dict) and self.liqpay_raw.get('afy_note') == PAID_OTHERWISE
         return self.status == self.Status.COMPLETED and self.applied_at is None
+
+    @property
+    def is_held(self) -> bool:
+        return self.status == self.Status.PENDING and self.liqpay_status in HELD_STATUSES
 
     def bought_terms(self) -> tuple[str, int]:
         """(tariff type, days) of a promotion order. Needs `tariff`."""

@@ -42,21 +42,36 @@ def alert_not_applied(self, payment_id: int):
         raise self.retry(countdown=ALERT_RETRY_SECONDS)
 
 
+def _order_list(orders: list[str]) -> str:
+    shown = f'Замовлень: {len(orders)}\n' + '\n'.join(orders[:REMINDER_MAX_ORDERS])
+    if len(orders) > REMINDER_MAX_ORDERS:
+        shown += f'\n… і ще {len(orders) - REMINDER_MAX_ORDERS}'
+    return shown
+
+
 @shared_task(bind=True, max_retries=5)
 def remind_not_applied(self):
     """Every day until the owner settles them: one missed alert must not leave a client without money and service."""
-    orders = list(Payment.objects.not_applied().filter(updated_at__lte=timezone.now() - REMINDER_AFTER)
+    before = timezone.now() - REMINDER_AFTER
+    orders = list(Payment.objects.not_applied().filter(updated_at__lte=before)
                   .order_by('updated_at').values_list('order_id', flat=True))
-    if not orders:
+    # Every status check touches updated_at of an unfinished order, so its age is counted from the start.
+    held = list(Payment.objects.held().filter(created_at__lte=before)
+                .order_by('created_at').values_list('order_id', flat=True))
+    if not orders and not held:
         return
     if not (settings.FAILED_TASK_ALERT_CHAT_ID or settings.FAILED_TASK_ALERT_EMAIL):
-        logger.error('%s payments are paid but not applied, and no alert channel is set', len(orders))
+        logger.error('%s payments are paid but not applied, and no alert channel is set', len(orders) + len(held))
         return
-    shown = '\n'.join(orders[:REMINDER_MAX_ORDERS])
-    if len(orders) > REMINDER_MAX_ORDERS:
-        shown += f'\n… і ще {len(orders) - REMINDER_MAX_ORDERS}'
-    text = (f'⚠ AUTOforYOU: гроші отримано, але послугу досі не увімкнено. Замовлень: {len(orders)}\n{shown}\n'
-            'Адмінка → «Платежі», фільтр «Послуга»: увімкніть послугу або поверніть гроші в кабінеті LiqPay. '
-            'Якщо гроші вже повернено, а нагадування приходить, поставте платежу статус «Повернення».')
+    parts = []
+    if orders:
+        parts.append(f'⚠ AUTOforYOU: гроші отримано, але послугу досі не увімкнено. {_order_list(orders)}\n'
+                     'Адмінка → «Платежі», фільтр «Послуга»: увімкніть послугу або поверніть гроші в кабінеті LiqPay. '
+                     'Якщо гроші вже повернено, а нагадування приходить, виберіть дію «Гроші повернено вручну».')
+    if held:
+        parts.append(f'⚠ AUTOforYOU: LiqPay тримає гроші клієнтів понад добу. {_order_list(held)}\n'
+                     'Перевірте в кабінеті LiqPay, чи активовано магазин і чи задано рахунок для виплат: '
+                     'без активації платежі скасуються самі. Послугу буде увімкнено після зарахування.')
+    text = '\n\n'.join(parts)
     if not _send_failed_task_alert(text, REMINDER_SUBJECT, sync=True):
         raise self.retry(countdown=ALERT_RETRY_SECONDS)

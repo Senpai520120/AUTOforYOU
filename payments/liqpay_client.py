@@ -15,6 +15,7 @@ import base64
 import hashlib
 import hmac
 import json
+from datetime import UTC, datetime, timedelta
 
 import httpx
 
@@ -22,6 +23,7 @@ from integrations.base import http_timeout, is_placeholder
 
 LIQPAY_CHECKOUT_URL = 'https://www.liqpay.com/api/3/checkout'
 LIQPAY_API_URL = 'https://www.liqpay.ua/api/request'
+CHECKOUT_LIFETIME = timedelta(days=1)
 
 
 class LiqPaySignatureError(Exception):
@@ -81,6 +83,8 @@ class LiqPayClient:
             'description': description,
             'order_id': order_id,
             'sandbox': 1 if self.sandbox else 0,
+            # An old form must not be paid at a price that has changed since. LiqPay reads the date as UTC.
+            'expired_date': f'{datetime.now(UTC) + CHECKOUT_LIFETIME:%Y-%m-%d %H:%M:%S}',
         }
         if result_url:
             params['result_url'] = result_url

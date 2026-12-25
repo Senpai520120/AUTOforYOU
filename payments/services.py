@@ -13,7 +13,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from .fiscal import get_fiscal_provider
-from .models import PAID_OTHERWISE, Payment
+from .models import HELD_STATUSES, PAID_OTHERWISE, Payment
 from .providers import get_payment_provider
 
 logger = logging.getLogger(__name__)
@@ -64,6 +64,13 @@ class PromotionNotAvailable(Exception):
     """The ad stopped being active between the check in the view and the lock (sold, hidden or blocked)."""
 
 
+class PaymentHeld(Exception):
+    """LiqPay already holds the money for the same service of this ad: a second order would charge the client twice."""
+
+
+PAYMENT_HELD_DETAIL = 'Гроші за цю послугу вже отримано, LiqPay завершує перевірку. Повторно платити не потрібно.'
+
+
 # A repeated click within this time continues the same order, so LiqPay itself refuses to charge it twice.
 PENDING_CHECKOUT_REUSE = timedelta(hours=1)
 
@@ -72,14 +79,17 @@ def start_promotion_checkout(user, listing, tariff) -> tuple[Payment, dict]:
     """Return the payment for promoting an ad and the LiqPay form. The caller has checked the rights and the tariff.
 
     A recent unpaid order for the same ad, tariff and price is continued instead of creating a second one. The ad row
-    is locked, so that two parallel clicks do not create two orders. Raises PromotionNotAvailable.
+    is locked, so that two parallel clicks do not create two orders. Raises PromotionNotAvailable, PaymentHeld.
     """
     from local_listings.models import LocalListing
+    from local_listings.services import published_ads
 
     with transaction.atomic():
-        locked = LocalListing.objects.select_for_update(of=('self',)).get(pk=listing.pk)
-        if locked.status != LocalListing.Status.ACTIVE:
+        LocalListing.objects.select_for_update(of=('self',)).get(pk=listing.pk)
+        if not published_ads().filter(pk=listing.pk).exists():  # the service would not switch on after the payment
             raise PromotionNotAvailable
+        if Payment.objects.held().filter(local_listing=listing, tariff_type=tariff.type).exists():
+            raise PaymentHeld
         order = dict(
             user=user, local_listing=listing, tariff=tariff, amount=tariff.price, currency=tariff.currency,
             purpose=Payment.Purpose.LOCAL_LISTING_PROMOTE, status=Payment.Status.PENDING,
@@ -281,10 +291,44 @@ def _parse_dt(value):
 
 
 @transaction.atomic
+def mark_refunded(payment) -> bool:
+    """The owner gave the money back by hand: the order becomes REVERSED and its service, if it was on, is taken back.
+
+    False when there is nothing to give back (not paid, or already refunded).
+    """
+    locked = Payment.objects.select_for_update(of=('self',)).get(pk=payment.pk)
+    if locked.status != Payment.Status.COMPLETED and not locked.is_not_applied:
+        return False
+    locked.status = Payment.Status.REVERSED
+    locked.save(update_fields=['status', 'updated_at'])
+    revert_payment_effect(locked)
+    return True
+
+
+def _taken_before(payment, tariff_type: str) -> timedelta:
+    """Days that refunds have taken since this order from the orders before it: its own days began that much earlier."""
+    refunded = Payment.objects.filter(
+        local_listing_id=payment.local_listing_id, purpose=payment.purpose,
+        applied_at__lte=payment.applied_at, reverted_at__gt=payment.applied_at,
+    ).exclude(pk=payment.pk).select_related('tariff')
+    return timedelta(seconds=sum(
+        (order.effect_snapshot or {}).get('taken_seconds', 0)
+        for order in refunded if order.tariff and order.bought_terms()[0] == tariff_type
+    ))
+
+
+def _unused(applied_at, previous_end, days: int, now) -> timedelta:
+    """What is left of the days this order bought; they began when the days bought before had ended."""
+    start = max(applied_at, previous_end or applied_at)
+    return max(start + timedelta(days=days) - max(start, now), timedelta(0))
+
+
+@transaction.atomic
 def revert_payment_effect(payment) -> bool:
     """Roll back the effect of a refunded (reversed) payment, once (`reverted_at`), only if it was applied.
 
-    TOP: promoted_until -= bought days (not earlier than now); RENEW: expires_at -= bought days, an active
+    Only the unused days of this order are taken: a newer order keeps its own.
+    TOP: promoted_until -= unused days (not earlier than now); RENEW: expires_at -= unused days, an active
     listing in the past becomes expired; BUMP: bumped_at restored from the snapshot; legacy unlock: the Listing
     status restored from the snapshot (only if it is still in_stock).
     """
@@ -309,12 +353,20 @@ def revert_payment_effect(payment) -> bool:
 
         local = LocalListing.objects.select_for_update(of=('self',)).get(pk=locked.local_listing_id)
         tariff_type, days = locked.bought_terms()
-        delta = timedelta(days=days)
+
+        def unused(end_before) -> timedelta:
+            end = _parse_dt(end_before)
+            left = _unused(locked.applied_at, end and end - _taken_before(locked, tariff_type), days, now)
+            locked.effect_snapshot = {**snapshot, 'taken_seconds': left.total_seconds()}
+            return left
+
         if tariff_type == PromotionTariff.TariffType.TOP and local.promoted_until is not None:
-            local.promoted_until = max(local.promoted_until - delta, now)
+            left = unused(snapshot.get('promoted_until'))
+            if left:
+                local.promoted_until = max(local.promoted_until - left, now)
             local.save(update_fields=['promoted_until'])
         elif tariff_type == PromotionTariff.TariffType.RENEW and local.expires_at is not None:
-            local.expires_at = local.expires_at - delta
+            local.expires_at -= unused(snapshot.get('expires_at'))
             target = local.status
             if local.expires_at <= now and local.status == LocalListing.Status.ACTIVE:
                 target = LocalListing.Status.EXPIRED
@@ -326,7 +378,7 @@ def revert_payment_effect(payment) -> bool:
                 local.save(update_fields=['bumped_at'])
 
     locked.reverted_at = now
-    locked.save(update_fields=['reverted_at', 'updated_at'])
+    locked.save(update_fields=['reverted_at', 'effect_snapshot', 'updated_at'])
     payment.reverted_at = now
     logger.info('Payment %s effect reverted', locked.pk)
     return True
@@ -358,8 +410,8 @@ def apply_provider_answer(provider, payment, decoded) -> str:
                     payment.pk, payment.status, new_status)
         return payment.status
 
-    if payment.status == S.COMPLETED:
-        # Возврат оплаченного платежа. По документации LiqPay (callback): status=reversed ("Платіж повернений"),
+    if new_status == S.REVERSED:
+        # Возврат (в том числе раньше, чем пришёл сам платёж: поздний success услугу уже не включит). По документации LiqPay (callback): status=reversed ("Платіж повернений"),
         # action остаётся типом исходной операции (pay), amount может отличаться от суммы заказа при частичном
         # возврате, сумма возврата - в refund_amount. Поэтому action/amount тут не сверяем и COMPLETED
         # в FAILED не переводим; сверяем только валюту и ведём журнал.
@@ -386,12 +438,23 @@ def apply_provider_answer(provider, payment, decoded) -> str:
         revert_payment_effect(payment)  # once (reverted_at), only if the effect was applied
         return payment.status
 
+    # Money taken for another sum is forgotten only when it is given back or the right sum comes.
+    if payment.is_not_applied and new_status != S.COMPLETED:
+        return payment.status
+    # An unfinished attempt says nothing new about a closed order, unless LiqPay already holds the money of a new one.
+    # Nor does a late one about an order whose money is held.
+    unfinished = new_status == S.PENDING and liqpay_status not in HELD_STATUSES
+    if unfinished and (payment.status == S.FAILED or payment.is_held):
+        return payment.status
+
     if not _callback_matches(payment, decoded):
         logger.warning('LiqPay callback: платёж %s - action/amount/currency не совпали с заказом', payment.pk)
         reported = payment.is_not_applied
-        payment.liqpay_raw = {**decoded, 'afy_note': PAID_OTHERWISE} if new_status == S.COMPLETED else decoded
+        money_taken = new_status == S.COMPLETED or liqpay_status in HELD_STATUSES
+        payment.liqpay_raw = {**decoded, 'afy_note': PAID_OTHERWISE} if money_taken else decoded
+        payment.liqpay_status = liqpay_status
         payment.status = S.FAILED
-        payment.save(update_fields=['status', 'liqpay_raw', 'updated_at'])
+        payment.save(update_fields=['status', 'liqpay_status', 'liqpay_raw', 'updated_at'])
         if payment.is_not_applied and not reported:
             _alert_not_applied(payment.pk)
         return payment.status
@@ -425,6 +488,8 @@ STATUS_CHECK_SECONDS = 60  # one run, well inside the time limit of a Celery tas
 UNPAID_AFTER = timedelta(hours=24)
 # An order LiqPay keeps unfinished for longer than that is asked about less often.
 OLD_ORDER_RECHECK = timedelta(hours=6)
+# The payer may try another card on the same page of LiqPay, so a declined order is asked about for some days more.
+FAILED_RECHECK_FOR = timedelta(days=3)
 NOT_PAID = 'not_paid'  # our own `liqpay_status`, not one of LiqPay
 # LiqPay said the money was not taken. Any other failure (another amount or currency) needs a look by hand.
 REPEATABLE_STATUSES = {'failure', 'error', NOT_PAID}
@@ -437,19 +502,21 @@ def check_pending_payments() -> dict:
         return {'skipped': 'not_configured'}
     result = {'checked': 0, 'changed': 0}
     now = timezone.now()
-    orders = (Payment.objects.filter(status=Payment.Status.PENDING, updated_at__lt=now - STATUS_CHECK_AFTER)
-              .filter(Q(created_at__gt=now - UNPAID_AFTER) | Q(updated_at__lt=now - OLD_ORDER_RECHECK))
-              .order_by('updated_at')[:STATUS_CHECK_BATCH])
+    pending = Q(status=Payment.Status.PENDING, updated_at__lt=now - STATUS_CHECK_AFTER) & (
+        Q(created_at__gt=now - UNPAID_AFTER) | Q(updated_at__lt=now - OLD_ORDER_RECHECK))
+    declined = Q(status=Payment.Status.FAILED, liqpay_status__in=REPEATABLE_STATUSES,
+                 created_at__gt=now - FAILED_RECHECK_FOR, updated_at__lt=now - OLD_ORDER_RECHECK)
+    orders = Payment.objects.filter(pending | declined).order_by('updated_at')[:STATUS_CHECK_BATCH]
     stop_at = time.monotonic() + STATUS_CHECK_SECONDS
     for payment in orders:
         if time.monotonic() > stop_at:
             break
         # Moved to the end of the queue before anything can fail: one bad order must not block the others.
-        Payment.objects.filter(pk=payment.pk, status=Payment.Status.PENDING).update(updated_at=timezone.now())
+        Payment.objects.filter(pk=payment.pk, status=payment.status).update(updated_at=timezone.now())
         try:
             answer = provider.fetch_status(payment.order_id)
             result['checked'] += 1
-            result['changed'] += _settle_pending(provider, payment.pk, answer)
+            result['changed'] += _settle(provider, payment.pk, answer)
         except httpx.TransportError as exc:
             logger.warning('LiqPay is unreachable: %s', type(exc).__name__)
             break
@@ -466,13 +533,14 @@ class StatusRequestRefused(Exception):
 
 
 @transaction.atomic
-def _settle_pending(provider, payment_id: int, answer: dict) -> bool:
-    """Apply one status answer. False when the order stays pending or a callback has settled it meanwhile."""
+def _settle(provider, payment_id: int, answer: dict) -> bool:
+    """Apply one status answer. False when the order stays as it was or a callback has settled it meanwhile."""
     payment = Payment.objects.select_for_update().get(pk=payment_id)
-    if payment.status != Payment.Status.PENDING:
+    before = payment.status
+    if before not in (Payment.Status.PENDING, Payment.Status.FAILED):
         return False
     if answer.get('err_code') == 'payment_not_found':
-        if payment.created_at < timezone.now() - UNPAID_AFTER:
+        if before == Payment.Status.PENDING and payment.created_at < timezone.now() - UNPAID_AFTER:
             payment.status = Payment.Status.FAILED
             payment.liqpay_status = NOT_PAID
             payment.save(update_fields=['status', 'liqpay_status', 'updated_at'])
@@ -480,4 +548,4 @@ def _settle_pending(provider, payment_id: int, answer: dict) -> bool:
         apply_provider_answer(provider, payment, answer)
     else:
         raise StatusRequestRefused(answer.get('err_code'))
-    return payment.status != Payment.Status.PENDING
+    return payment.status != before

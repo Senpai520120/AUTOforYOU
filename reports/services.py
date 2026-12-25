@@ -16,7 +16,7 @@ from local_listings.moderation_notify import (
     notify_report_reviewed,
 )
 from local_listings.services import send_back_to_moderation
-from payments.models import Payment
+from payments.models import HELD_STATUSES, Payment
 
 from .models import Report, against_q
 
@@ -26,8 +26,8 @@ MAX_DISMISSED_REPORTS = 3
 DISMISSED_COUNTS_FOR = timedelta(days=180)
 # One complaint never hides an ad: a lower stored threshold (only possible past the admin form) means "off".
 MIN_AUTOHIDE_REPORTS = 2
-# LiqPay holds the money while it decides (payments/liqpay_client.py).
-_PAYMENT_HELD_STATUSES = ('processing', 'wait_accept')
+# LiqPay has the money or is taking it right now.
+_PAYMENT_HELD_STATUSES = (*HELD_STATUSES, 'processing')
 
 # Shown to the seller: nothing about who complained or how many complaints it takes.
 AUTOHIDE_REASON = 'Надійшли скарги користувачів. Оголошення тимчасово знято з каталогу до перевірки модератором.'

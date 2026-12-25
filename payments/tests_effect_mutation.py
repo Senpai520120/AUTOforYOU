@@ -124,7 +124,7 @@ class RevertEffectTests(_EffectBase):
 
     def test_each_tariff_rolls_back_only_its_own_field(self):
         start = dict(promoted_until=NOW + 30 * DAY, expires_at=NOW + 30 * DAY, bumped_at=NOW)
-        shorter = NOW + 23 * DAY
+        shorter = NOW + 24 * DAY  # one of the seven bought days is used already
         cases = {'top': {'promoted_until': shorter}, 'renew': {'expires_at': shorter},
                  'bump': {'bumped_at': NOW - 5 * DAY}}
         snapshot = {'bumped_at': (NOW - 5 * DAY).isoformat(), 'bumped_at_applied': NOW.isoformat()}
@@ -161,8 +161,8 @@ class RevertEffectTests(_EffectBase):
                 self.assertEqual(self._ad_values('promoted_until'), (NOW + 30 * DAY,))
 
     def test_renew_expires_only_an_active_ad(self):
-        cases = [(AdStatus.ACTIVE, 6, AdStatus.EXPIRED), (AdStatus.ACTIVE, 7, AdStatus.EXPIRED),  # 7 days: exactly now
-                 (AdStatus.ACTIVE, 8, AdStatus.ACTIVE), (AdStatus.SOLD, 6, AdStatus.SOLD),
+        cases = [(AdStatus.ACTIVE, 5, AdStatus.EXPIRED), (AdStatus.ACTIVE, 6, AdStatus.EXPIRED),  # 6 unused days: exactly now
+                 (AdStatus.ACTIVE, 7, AdStatus.ACTIVE), (AdStatus.SOLD, 6, AdStatus.SOLD),
                  (AdStatus.HIDDEN, 6, AdStatus.HIDDEN)]
         for before, days_left, after in cases:
             with self.subTest(before=before, days_left=days_left):
