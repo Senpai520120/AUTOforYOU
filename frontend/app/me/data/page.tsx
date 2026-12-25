@@ -6,6 +6,7 @@ import { meApi } from '@/api/me';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import { formatDeletionDate, setFlash } from '@/lib/deletion';
 import { clearListingDrafts } from '@/lib/consent';
+import CabinetBackLink from '@/components/ui/CabinetBackLink';
 
 export default function MyDataPage() {
   const { user, loading, refreshUser } = useRequireAuth();
@@ -71,7 +72,7 @@ export default function MyDataPage() {
   const scheduled = user.deletion_scheduled_for;
   return (
     <div className="max-w-2xl mx-auto">
-      <Link href="/me" className="text-sm text-link hover:underline">← До кабінету</Link>
+      <CabinetBackLink />
       <h1 className="text-2xl font-medium text-foreground mt-2 mb-6">Мої дані</h1>
 
       <section className="bg-card border border-border rounded-2xl p-6 mb-6">

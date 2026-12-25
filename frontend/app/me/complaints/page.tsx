@@ -10,6 +10,7 @@ import EmptyState from '@/components/ui/EmptyState';
 import { getErrorMessage } from '@/lib/errors';
 import { formatDate } from '@/lib/format';
 import type { MyReport } from '@/lib/types';
+import CabinetBackLink from '@/components/ui/CabinetBackLink';
 
 const STATE_TEXT: Record<MyReport['state'], string> = {
   new: 'Нова: ще не перевірена',
@@ -78,12 +79,8 @@ export default function ComplaintsPage() {
 
   return (
     <div className="max-w-2xl mx-auto">
-      <div className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
-        <Link href="/me" className="hover:text-link">Кабінет</Link>
-        <span>/</span>
-        <span>Мої скарги</span>
-      </div>
-      <h1 className="text-xl font-medium text-foreground mb-4">Мої скарги</h1>
+      <CabinetBackLink />
+      <h1 className="text-2xl font-medium text-foreground mb-4">Мої скарги</h1>
 
       {busy ? (
         <LoadingState />

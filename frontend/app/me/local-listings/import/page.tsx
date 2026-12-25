@@ -171,7 +171,7 @@ export default function ImportListingsPage() {
         <span>/</span>
         <span>Завантаження з CSV</span>
       </div>
-      <h1 className="mb-4 text-xl font-medium text-foreground">Завантажити з CSV</h1>
+      <h1 className="mb-4 text-2xl font-medium text-foreground">Завантажити з CSV</h1>
       {user.is_verified_dealer ? <><ImportForm /><DealerFeed /></> : (
         <EmptyState title="Завантаження доступне перевіреним дилерам" hint="Подайте заявку на статус дилера."
           action={{ label: 'До кабінету', href: '/me' }} />

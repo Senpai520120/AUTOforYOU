@@ -9,8 +9,8 @@ import LoadingState from '@/components/ui/LoadingState';
 import ErrorState from '@/components/ui/ErrorState';
 import EmptyState from '@/components/ui/EmptyState';
 import Badge from '@/components/ui/Badge';
-import Link from 'next/link';
 import { useSiteConfig } from '@/lib/use-site-config';
+import CabinetBackLink from '@/components/ui/CabinetBackLink';
 
 const STATUS_STEPS = [
   'at_us_warehouse', 'loading', 'in_ocean',
@@ -42,10 +42,8 @@ export default function MyShipmentsPage() {
 
   return (
     <div className="max-w-3xl mx-auto">
-      <div className="flex items-center gap-3 mb-6">
-        <Link href="/me" className="text-link hover:underline text-sm">← Кабінет</Link>
-        <h1 className="text-xl font-medium text-foreground">Мої контейнери</h1>
-      </div>
+      <CabinetBackLink />
+      <h1 className="text-2xl font-medium text-foreground mb-6">Мої контейнери</h1>
 
       {error ? (
         <ErrorState error={error} onRetry={load} />

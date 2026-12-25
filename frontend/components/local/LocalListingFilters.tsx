@@ -367,8 +367,8 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
       {pickedMakes.length > 0 && <input type="hidden" name="make_id" value={pickedMakes.join(',')} />}
       {sp.get('ordering') && <input type="hidden" name="ordering" value={sp.get('ordering') ?? ''} />}
       {regionsError ? <ErrorState error={regionsError} onRetry={loadRegions} /> : null}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-x-3 gap-y-4">
-        <div className="col-span-2 md:col-span-1">
+      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-x-3 gap-y-4">
+        <div className="col-span-2 md:col-span-1 lg:col-span-2">
           <label htmlFor={fid('f1')} className={labelCls}>Пошук</label>
           <Input id={fid('f1')} name="search" list={fid('search-options')} autoComplete="off" placeholder="Марка, модель..." value={search} onChange={e => setSearch(e.target.value)} />
           <datalist id={fid('search-options')}>
@@ -454,7 +454,7 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
           <ChevronDown className={`size-4 transition-transform ${moreOpen ? 'rotate-180' : ''}`} strokeWidth={ICON_STROKE} aria-hidden="true" />
         </button>
       </div>
-      <div id={moreId} className={`${moreOpen ? 'grid' : 'hidden'} grid-cols-2 md:grid-cols-4 gap-x-3 gap-y-4`}>
+      <div id={moreId} className={`${moreOpen ? 'grid' : 'hidden'} grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-x-3 gap-y-4`}>
         <div>
           <label htmlFor={fid('f4')} className={labelCls}>Тип палива</label>
           <select id={fid('f4')} name="fuel_type" className={inputCls} value={fuel} onChange={e => setFuel(e.target.value)}>

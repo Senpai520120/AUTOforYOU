@@ -19,6 +19,7 @@ import {
 } from '@/lib/services';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import { usePaginatedList } from '@/lib/usePaginatedList';
+import CabinetBackLink from '@/components/ui/CabinetBackLink';
 
 const CARD_CLASS = 'space-y-2 rounded-xl border border-border bg-card p-4';
 
@@ -44,12 +45,8 @@ export default function RequestFeedPage() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <div className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
-        <Link href="/me" className="hover:text-link">Кабінет</Link>
-        <span>/</span>
-        <span>Стрічка заявок</span>
-      </div>
-      <h1 className="mb-4 text-xl font-medium text-foreground">Стрічка заявок</h1>
+      <CabinetBackLink />
+      <h1 className="mb-4 text-2xl font-medium text-foreground">Стрічка заявок</h1>
       {notPublished ? (
         <EmptyState title="Стрічка відкривається після публікації профілю майстра"
           action={{ label: 'Перейти до профілю', href: '/me/master' }} />

@@ -52,7 +52,7 @@ export default function PaymentReceiptPage() {
       {!error && receipt && (
         <>
           <article data-print-area className="mt-3 rounded-xl border border-border bg-card p-5 print:border-0">
-            <h1 className="text-xl font-medium text-foreground">Підтвердження оплати</h1>
+            <h1 className="text-2xl font-medium text-foreground">Підтвердження оплати</h1>
             <p className="text-sm text-muted-foreground">AUTOforYOU</p>
             <dl className="mt-4 divide-y divide-border text-sm">
               {rows.filter(([, value]) => value).map(([label, value]) => (

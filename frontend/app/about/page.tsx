@@ -27,7 +27,7 @@ export default async function AboutPage() {
   const crumbs = [{ name: HOME_LABEL, path: '/' }, { name: ABOUT_LABEL, path: '/about' }];
   const paragraphs = text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
   return (
-    <div className="max-w-3xl mx-auto px-4 py-10">
+    <div className="max-w-3xl mx-auto">
       <JsonLd data={breadcrumbLd(crumbs)} />
       <Breadcrumbs crumbs={crumbs} />
       <h1 className="text-2xl font-medium text-foreground mt-4 mb-6">{ABOUT_LABEL}</h1>

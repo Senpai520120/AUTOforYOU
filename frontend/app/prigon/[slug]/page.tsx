@@ -55,7 +55,7 @@ export default async function LandingPage({ params }: Params) {
 
   if (result.status === 'error') {
     return (
-      <div className="max-w-3xl mx-auto px-4 py-10" data-testid="landing-error">
+      <div className="max-w-3xl mx-auto" data-testid="landing-error">
         <h1 className="text-2xl font-medium text-foreground mb-6">{LANDING_INDEX_LABEL}</h1>
         <ErrorState error={null} />
       </div>
@@ -73,7 +73,7 @@ export default async function LandingPage({ params }: Params) {
   const faq = p.faq ?? [];
   const similar = similarLandings(landingList, p.slug, p.make);
   return (
-    <div className="max-w-3xl mx-auto px-4 py-10 pb-28 md:pb-10 space-y-8">
+    <div className="max-w-3xl mx-auto pb-20 md:pb-0 space-y-8">
       <JsonLd data={[breadcrumbLd(crumbs), faqLd(faq), landingCarLd(p)].filter((d) => d !== null)} />
       <Breadcrumbs crumbs={crumbs} />
       <header>

@@ -69,7 +69,7 @@ export default function NotificationSettingsPage() {
         <span>/</span>
         <span>Налаштування</span>
       </div>
-      <h1 className="text-xl font-medium text-foreground">Налаштування сповіщень</h1>
+      <h1 className="text-2xl font-medium text-foreground">Налаштування сповіщень</h1>
 
       {error ? (
         <ErrorState error={error} onRetry={load} />

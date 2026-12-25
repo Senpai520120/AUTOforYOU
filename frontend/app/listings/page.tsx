@@ -45,7 +45,7 @@ export default async function ListingsPage({
 
   return (
     <div>
-      <h1 className="text-2xl font-medium text-foreground mb-6">Каталог автомобілів</h1>
+      <h1 className="text-2xl font-medium text-foreground mb-6">Авто під пригон</h1>
 
       <WholesaleHint />
 

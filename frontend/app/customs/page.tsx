@@ -27,7 +27,7 @@ export default async function CustomsPage() {
   const crumbs = [{ name: HOME_LABEL, path: '/' }, { name: article.title, path: '/customs' }];
   const paragraphs = article.body.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
   return (
-    <div className="max-w-3xl mx-auto px-4 py-10">
+    <div className="max-w-3xl mx-auto">
       <JsonLd data={breadcrumbLd(crumbs)} />
       <Breadcrumbs crumbs={crumbs} />
       <h1 className="text-balance text-2xl font-medium text-foreground mt-4 mb-6">{article.title}</h1>

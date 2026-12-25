@@ -490,7 +490,7 @@ REST_FRAMEWORK = {
         # 9.24: viewing a shared calculation, on IP; its own counter, so it does not eat the `anon` one.
         'shared_calculation': os.environ.get('THROTTLE_SHARED_CALCULATION_RATE', '60/min'),
         # 4.12: import estimate on a private ad; a cache miss writes a Calculation.
-        'import_estimate': os.environ.get('THROTTLE_IMPORT_ESTIMATE_RATE', '30/hour'),
+        'import_estimate': os.environ.get('THROTTLE_IMPORT_ESTIMATE_RATE', '120/hour'),
         # Клиентские счётчики (8.7): публичный эндпоинт без ПДн, на IP.
         # Form config with a one-time token: every page with a form asks for it, so not in `anon` (13.15).
         'auth_config': os.environ.get('THROTTLE_AUTH_CONFIG_RATE', '60/min'),

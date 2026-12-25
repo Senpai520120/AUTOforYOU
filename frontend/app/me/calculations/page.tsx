@@ -8,10 +8,10 @@ import ErrorState from '@/components/ui/ErrorState';
 import LoadMore from '@/components/ui/LoadMore';
 import { usePaginatedList } from '@/lib/usePaginatedList';
 import EmptyState from '@/components/ui/EmptyState';
-import Link from 'next/link';
 import ShareLink from '@/components/calculator/ShareLink';
 import RepairEstimate from '@/components/calculator/RepairEstimate';
 import { formatDateTime, formatUah, formatUsd } from '@/lib/format';
+import CabinetBackLink from '@/components/ui/CabinetBackLink';
 
 export default function MyCalculationsPage() {
   const { user, loading } = useRequireAuth();
@@ -26,10 +26,8 @@ export default function MyCalculationsPage() {
 
   return (
     <div className="max-w-3xl mx-auto">
-      <div className="flex items-center gap-3 mb-6">
-        <Link href="/me" className="text-link hover:underline text-sm">← Кабінет</Link>
-        <h1 className="text-xl font-medium text-foreground">Мої розрахунки</h1>
-      </div>
+      <CabinetBackLink />
+      <h1 className="text-2xl font-medium text-foreground mb-6">Мої розрахунки</h1>
 
       {error ? (
         <ErrorState error={error} onRetry={load} />

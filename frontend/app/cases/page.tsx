@@ -26,7 +26,7 @@ export default async function CasesPage() {
   if (cases.length === 0) notFound();
   const crumbs = [{ name: HOME_LABEL, path: '/' }, { name: CASES_LABEL, path: '/cases' }];
   return (
-    <div className="max-w-3xl mx-auto px-4 py-10">
+    <div className="max-w-3xl mx-auto">
       <JsonLd data={breadcrumbLd(crumbs)} />
       <Breadcrumbs crumbs={crumbs} />
       <h1 className="text-2xl font-medium text-foreground mt-4 mb-6">{CASES_LABEL}</h1>

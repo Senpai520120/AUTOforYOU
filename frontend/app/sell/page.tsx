@@ -43,7 +43,7 @@ export default async function SellPage() {
   const crumbs = [{ name: HOME_LABEL, path: '/' }, { name: SELL_LABEL, path: '/sell' }];
 
   return (
-    <div className="mx-auto max-w-3xl space-y-12 px-4 py-10">
+    <div className="mx-auto max-w-3xl space-y-12">
       <JsonLd data={breadcrumbLd(crumbs)} />
       <header>
         <Breadcrumbs crumbs={crumbs} />

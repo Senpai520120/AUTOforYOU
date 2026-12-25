@@ -32,7 +32,7 @@ export default async function SelectionPage({ params }: Params) {
   if (result.status === 'notfound') notFound();
   if (result.status === 'error') {
     return (
-      <div className="max-w-3xl mx-auto px-4 py-10">
+      <div className="max-w-3xl mx-auto">
         <h1 className="text-2xl font-medium text-foreground mb-6">{LANDING_INDEX_LABEL}</h1>
         <ErrorState error={null} />
       </div>
@@ -46,7 +46,7 @@ export default async function SelectionPage({ params }: Params) {
     { name: selection.title, path: `/prigon/selection/${selection.slug}` },
   ];
   return (
-    <div className="max-w-3xl mx-auto px-4 py-10">
+    <div className="max-w-3xl mx-auto">
       <JsonLd data={breadcrumbLd(crumbs)} />
       <Breadcrumbs crumbs={crumbs} />
       <h1 className="text-balance text-2xl font-medium text-foreground mt-4 mb-6">{selection.title}</h1>

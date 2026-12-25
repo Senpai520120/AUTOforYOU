@@ -1,6 +1,5 @@
 'use client';
 import { useState } from 'react';
-import Link from 'next/link';
 import { ApiError } from '@/api/client';
 import { meApi } from '@/api/me';
 import { useRequireAuth } from '@/lib/use-require-auth';
@@ -9,6 +8,8 @@ import {
   AccountTypeFields, AccountTypeNextSteps, accountProfileErrors, accountProfilePayload, DEFAULT_ACCOUNT_PROFILE,
 } from '@/components/forms/AccountTypeFields';
 import DirectAudienceSetting from '@/components/messaging/DirectAudienceSetting';
+import Link from 'next/link';
+import CabinetBackLink from '@/components/ui/CabinetBackLink';
 
 const FIELD_KEYS = ['first_name', 'last_name', 'phone', 'account_types', 'import_regions'] as const;
 type FieldErrors = Partial<Record<(typeof FIELD_KEYS)[number], string>>;
@@ -82,12 +83,13 @@ function ProfileForm({ user, onSaved }: { user: User; onSaved: () => Promise<voi
   );
   return (
     <div className="max-w-2xl mx-auto">
-      <Link href="/me" className="text-sm text-link hover:underline">← До кабінету</Link>
+      <CabinetBackLink />
       <h1 className="text-2xl font-medium text-foreground mt-2 mb-6">Профіль</h1>
 
       <section className="bg-card border border-border rounded-2xl p-6">
         <p className="text-sm text-muted-foreground mb-4">
-          Email: <span className="font-medium text-foreground">{user.email}</span> (змінити email не можна)
+          Email: <span className="font-medium text-foreground">{user.email}</span>{' '}
+          <Link href="/me/security" className="text-link underline underline-offset-4">Змінити</Link>
         </p>
         <form onSubmit={submit} noValidate className="space-y-4">
           <div>
@@ -112,7 +114,7 @@ function ProfileForm({ user, onSaved }: { user: User; onSaved: () => Promise<voi
               value={phone} onChange={(e) => setPhone(e.target.value)} />
             {fieldError('phone')}
           </div>
-          <AccountTypeFields value={account} errors={errors}
+          <AccountTypeFields inProfile value={account} errors={errors}
             onChange={(next) => { setAccount(next); setSaved(false); }} />
           {error && <p role="alert" data-testid="form-error" className="text-destructive text-sm">{error}</p>}
           {saved && <p role="status" className="text-success text-sm">Зміни збережено</p>}

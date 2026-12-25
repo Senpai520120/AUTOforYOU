@@ -21,6 +21,7 @@ import { isEmailNotVerified } from '@/lib/email-verify';
 import { useVisibleInterval } from '@/lib/useVisibleInterval';
 import { timeAgo } from '@/lib/format';
 import type { ConversationSummary, ConversationDetail, ChatMessage } from '@/lib/types';
+import CabinetBackLink from '@/components/ui/CabinetBackLink';
 
 /** 4.7: зрозумілий текст помилки відправки; 400 з полем text — під полем вводу. */
 function sendErrorText(err: unknown): { field?: string; general?: string } {
@@ -276,12 +277,8 @@ export default function MessagesPage() {
 
   return (
     <div className="max-w-5xl mx-auto">
-      <div className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
-        <Link href="/me" className="hover:text-link">Кабінет</Link>
-        <span>/</span>
-        <span>Повідомлення</span>
-      </div>
-      <h1 className="text-xl font-medium text-foreground mb-4">Повідомлення</h1>
+      <CabinetBackLink />
+      <h1 className="text-2xl font-medium text-foreground mb-4">Повідомлення</h1>
 
       {notVerified && <EmailNotVerified className="mb-3" />}
       {error && (

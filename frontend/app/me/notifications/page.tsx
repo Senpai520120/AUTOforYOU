@@ -12,6 +12,7 @@ import { getErrorMessage } from '@/lib/errors';
 import { timeAgo } from '@/lib/format';
 import type { AppNotification } from '@/lib/types';
 import { Bell, CircleCheck, CircleX, Clock, MessageSquare, type LucideIcon } from 'lucide-react';
+import CabinetBackLink from '@/components/ui/CabinetBackLink';
 
 const TYPE_ICON: Record<string, LucideIcon> = {
   new_message: MessageSquare,
@@ -92,13 +93,9 @@ export default function NotificationsPage() {
 
   return (
     <div className="max-w-2xl mx-auto">
-      <div className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
-        <Link href="/me" className="hover:text-link">Кабінет</Link>
-        <span>/</span>
-        <span>Сповіщення</span>
-      </div>
+      <CabinetBackLink />
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 mb-4">
-        <h1 className="text-xl font-medium text-foreground">Сповіщення</h1>
+        <h1 className="text-2xl font-medium text-foreground">Сповіщення</h1>
         <Link href="/me/notifications/settings" className="mr-auto text-sm text-link hover:underline">Налаштування</Link>
         {unread > 0 && (
           <button
@@ -134,13 +131,13 @@ export default function NotificationsPage() {
                   {(() => { const Icon = TYPE_ICON[item.type] ?? Bell; return <Icon className="mt-0.5 size-[18px] shrink-0 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />; })()}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="font-medium text-sm truncate">{item.title}</span>
+                      <span className="font-medium text-sm">{item.title}</span>
                       {!item.is_read && (
                         <span className="w-2 h-2 rounded-full bg-primary flex-shrink-0" />
                       )}
                     </div>
                     {item.text && (
-                      <p className="text-xs text-muted-foreground mt-0.5 truncate">{item.text}</p>
+                      <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{item.text}</p>
                     )}
                     <p className="text-xs text-muted-foreground mt-0.5">{timeAgo(item.created_at)}</p>
                   </div>
