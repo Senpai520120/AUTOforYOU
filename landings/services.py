@@ -21,6 +21,7 @@ from pricing.views import FORM_DEFAULTS
 from .models import (
     THIN_TEXT_ERROR,
     TOO_FEW_MODELS_ERROR,
+    AdLandingPage,
     LandingFuel,
     LandingSelection,
     LandingSettings,
@@ -204,6 +205,14 @@ def get_published_page(slug: str) -> tuple[ModelLandingPage, dict] | None:
         return None
     calc = cached_calculation(page)
     return (page, calc) if calc is not None else None
+
+
+def get_ad_page(slug: str) -> tuple[AdLandingPage, tuple[ModelLandingPage, dict] | None] | None:
+    """Published ad page and the calculation of its model page, if that one is on the site right now."""
+    page = AdLandingPage.objects.select_related('model_page').filter(slug=slug, is_published=True).first()
+    if page is None or page.has_draft_marker():
+        return None
+    return page, get_published_page(page.model_page.slug) if page.model_page else None
 
 
 def hub_intro() -> str:

@@ -624,6 +624,7 @@ class Command(BaseCommand):
         from django.core.cache import cache
 
         from landings.models import (
+            AdLandingPage,
             LandingFaqItem,
             LandingSelection,
             LandingSettings,
@@ -678,6 +679,15 @@ class Command(BaseCommand):
         self._note('landing_page', created)
         LandingSettings.objects.update_or_create(pk=1, defaults={
             'hub_intro': f'{E2E_PREFIX} Вступ хабу пригону.', 'min_selection_models': 2})
+        # 9.30: ad pages for ad-landing.spec.ts: with a price, without one, and a draft.
+        for slug, model_page, published in (
+                ('e2e-ad', page, True), ('e2e-ad-no-price', None, True), ('e2e-ad-draft', None, False)):
+            _, ad_created = AdLandingPage.objects.get_or_create(slug=slug, defaults={
+                'title': f'{E2E_PREFIX} Рекламна сторінка', 'subtitle': f'{E2E_PREFIX} Підзаголовок кампанії',
+                'benefits': '\n'.join(f'{E2E_PREFIX} Перевага {n}' for n in (1, 2, 3)),
+                'model_page': model_page if model_page and model_page.is_published else None,
+                'is_published': published})
+            self._note('ad_landing_page', ad_created)
         # 13.24: the budget page has both published models; the electric one has none and stays hidden.
         for slug, kind, limit in (('e2e-budget', 'budget', Decimal('1000000')), ('e2e-electric', 'electric', None)):
             _, selection_created = LandingSelection.objects.get_or_create(slug=slug, defaults={

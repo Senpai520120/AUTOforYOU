@@ -84,3 +84,24 @@ class SelectionDetailSerializer(SelectionListSerializer):
             'max_total_usd': None if selection.max_total_usd is None else str(selection.max_total_usd),
             'results': LandingListSerializer(models, many=True).data,
         }
+
+
+class AdLandingSerializer(serializers.Serializer):
+    """Takes get_ad_page(): no `price` key without a linked model page that has a calculation."""
+
+    def to_representation(self, pair):
+        page, priced = pair
+        data = {'slug': page.slug, 'title': page.title, 'subtitle': page.subtitle, 'benefits': page.benefit_list}
+        if priced:
+            model_page, calc = priced
+            data['price'] = {
+                'vehicle': model_page.title,
+                'year': model_page.calc_year,
+                'total_usd': calc.get('total_usd_full') or calc['total_usd'],
+                'total_uah': calc['total_uah'],
+                'is_estimate': True,
+                'is_demo': calc['is_demo'],
+                'rates_valid_from': calc['rates_valid_from'],
+                'exclusions': calc['exclusions'],
+            }
+        return data

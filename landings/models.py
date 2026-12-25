@@ -2,7 +2,13 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
 
-from content.models import DRAFT_MARKER_ERROR, _PublishableText, has_draft_marker
+from content.models import (
+    DRAFT_MARKER_ERROR,
+    RATE_MARKER_ERROR,
+    RATE_MARKERS,
+    _PublishableText,
+    has_draft_marker,
+)
 from pricing.models import AuctionFeeTier
 
 SLUG_VALIDATOR = RegexValidator(
@@ -233,3 +239,61 @@ class LandingSelection(models.Model):
         error = too_few_models_error(self)
         if error:
             raise ValidationError({'is_published': error})
+
+
+MIN_BENEFITS, MAX_BENEFITS = 3, 6
+BENEFITS_COUNT_ERROR = 'Для публікації потрібно від {minimum} до {maximum} переваг, зараз {count}.'
+UNPUBLISHED_MODEL_PAGE_ERROR = 'Оберіть опубліковану сторінку моделі.'
+
+
+class AdLandingPage(models.Model):
+    """Short page /l/<slug> for one ad campaign with a single action: the lead form. Noindex."""
+
+    slug = models.CharField('Slug', max_length=100, unique=True, validators=[SLUG_VALIDATOR],
+                            help_text='Латиницею, адреса: /l/<slug>. Після запуску реклами не змінюйте.')
+    title = models.CharField('Заголовок', max_length=120)
+    subtitle = models.CharField('Підзаголовок', max_length=300, blank=True)
+    benefits = models.TextField('Переваги', blank=True,
+                                help_text='Кожна перевага з нового рядка, від 3 до 6.')
+    model_page = models.ForeignKey(
+        ModelLandingPage, on_delete=models.SET_NULL, null=True, blank=True, related_name='ad_pages',
+        verbose_name='Сторінка моделі',
+        help_text='Необов’язково: з її розрахунку показується орієнтовна ціна. Без зв’язку ціни немає.')
+    is_published = models.BooleanField('Опубліковано', default=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-updated_at', '-id']
+        verbose_name = 'Рекламна сторінка'
+        verbose_name_plural = 'Рекламні сторінки'
+
+    def __str__(self):
+        return self.title
+
+    @property
+    def benefit_list(self) -> list[str]:
+        return [line.strip() for line in self.benefits.splitlines() if line.strip()]
+
+    def has_draft_marker(self) -> bool:
+        return has_draft_marker(self.title, self.subtitle, self.benefits)
+
+    def _publication_error(self) -> str | None:
+        count = len(self.benefit_list)
+        if not MIN_BENEFITS <= count <= MAX_BENEFITS:
+            return BENEFITS_COUNT_ERROR.format(minimum=MIN_BENEFITS, maximum=MAX_BENEFITS, count=count)
+        if self.has_draft_marker():
+            return DRAFT_MARKER_ERROR
+        # A price comes only from the linked calculation, never from the owner's text.
+        if any(marker in f'{self.title}{self.subtitle}{self.benefits}' for marker in RATE_MARKERS):
+            return RATE_MARKER_ERROR
+        return None
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if self.model_page_id and not self.model_page.is_published:
+            errors['model_page'] = UNPUBLISHED_MODEL_PAGE_ERROR
+        if self.is_published and (error := self._publication_error()):
+            errors['is_published'] = error
+        if errors:
+            raise ValidationError(errors)

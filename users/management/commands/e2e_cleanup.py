@@ -24,7 +24,7 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         require_e2e_allowed()
         from deals.models import Deal
-        from landings.models import ModelLandingPage
+        from landings.models import AdLandingPage, ModelLandingPage
         from listings.models import Listing
         from local_listings.models import LocalListing
         from messaging.models import Conversation
@@ -70,6 +70,7 @@ class Command(BaseCommand):
                 (RepairCostRange, Q(damage_type__startswith=E2E_PREFIX)),
                 (UsStateRegion, Q(region__startswith='e2e-')),
                 (UsLandRoute, Q(auction_location__startswith='e2e-')),
+                (AdLandingPage, Q(title__startswith=E2E_PREFIX)),
                 (ModelLandingPage, Q(make__startswith=E2E_PREFIX)),
             )
             counts = {}

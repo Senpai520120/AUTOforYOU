@@ -47,6 +47,8 @@ class LeadSource(models.TextChoices):
     HOME = 'home', 'Головна'
     # 9.42: `/prigon` in the bot; the public API refuses it.
     TELEGRAM = 'telegram', 'Telegram-бот'
+    # 9.30: the form on an ad page /l/<slug>; which page it was is kept in `page_url`.
+    AD_LANDING = 'ad_landing', 'Рекламна сторінка'
 
 
 class DealCurrency(models.TextChoices):
