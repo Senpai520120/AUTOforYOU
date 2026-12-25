@@ -125,6 +125,9 @@ class E2ESeedTests(CleanCacheTestCase):  # читает тарифы через 
         self.assertEqual(
             {p.slug: (p.is_published, p.model_page is not None) for p in AdLandingPage.objects.all()},
             {'e2e-ad': (True, True), 'e2e-ad-no-price': (True, False), 'e2e-ad-draft': (False, False)})
+        from content.models import BlogPost
+        self.assertEqual(
+            dict(BlogPost.objects.values_list('slug', 'is_published')), {'e2e-article': True, 'e2e-draft': False})
 
     def test_sso_user_only_with_oidc_enabled(self):
         # SSO-1: ad_alice - исключение из @e2e.test (email как в AD), без пароля.
@@ -179,5 +182,7 @@ class E2ESeedTests(CleanCacheTestCase):  # читает тарифы через 
         self.assertEqual(Payment.objects.count(), 0)
         from landings.models import AdLandingPage, ModelLandingPage
         self.assertEqual((AdLandingPage.objects.count(), ModelLandingPage.objects.count()), (0, 0))
+        from content.models import BlogPost
+        self.assertFalse(BlogPost.objects.exists())
         # справочники остаются
         self.assertTrue(Region.objects.filter(pk=region.pk).exists())

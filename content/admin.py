@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Article, FaqItem, ImportCase, ImportStep, ServicePrice
+from .models import Article, BlogPost, FaqItem, ImportCase, ImportStep, ServicePrice
 
 
 class AdminOnlyMixin:
@@ -43,6 +43,14 @@ class FaqItemAdmin(AdminOnlyMixin, admin.ModelAdmin):
 @admin.register(Article)
 class ArticleAdmin(AdminOnlyMixin, admin.ModelAdmin):
     list_display = ('title', 'slug', 'is_published', 'updated_at')
+
+
+@admin.register(BlogPost)
+class BlogPostAdmin(AdminOnlyMixin, admin.ModelAdmin):
+    list_display = ('title', 'slug', 'published_at', 'is_published')
+    list_filter = ('is_published',)
+    search_fields = ('title', 'summary', 'body')
+    prepopulated_fields = {'slug': ('title',)}
 
 
 @admin.register(ServicePrice)

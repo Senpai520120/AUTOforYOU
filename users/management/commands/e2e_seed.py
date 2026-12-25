@@ -98,6 +98,7 @@ class Command(BaseCommand):
             self._services(users['seller'])
             self._prices()
             self._cases()
+            self._blog()
             self._sso_user()
 
         self.stdout.write('E2E seed: сводка (создано / уже было)')
@@ -613,6 +614,18 @@ class Command(BaseCommand):
             'actual_usd': Decimal('10300'), 'consent_date': timezone.localdate(),
             'consent_reference': f'{E2E_PREFIX} документ', 'is_active': True})
         self._note('import_case', created)
+
+    def _blog(self):
+        """A published article and a draft for blog.spec.ts (9.31)."""
+        from content.models import BlogPost
+
+        body = (f'{E2E_PREFIX} Перший абзац.\n\n## {E2E_PREFIX} Підзаголовок\n\n- {E2E_PREFIX} пункт\n\n'
+                '[Калькулятор](/calculator)\n\n<b>не тег</b>')
+        for slug, title, published in (('e2e-article', 'Стаття блогу', True), ('e2e-draft', 'Чернетка блогу', False)):
+            _, created = BlogPost.objects.get_or_create(slug=slug, defaults={
+                'title': f'{E2E_PREFIX} {title}', 'summary': f'{E2E_PREFIX} Короткий опис', 'body': body,
+                'is_published': published})
+            self._note('blog_post', created)
 
     def _landings(self):
         """Страницы моделей для landing.spec.ts (2.16): опубликованная с расчётом и черновик без цены.

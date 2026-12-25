@@ -3,6 +3,8 @@ from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
 
+from core.uploads import SanitizedImageField, UuidUploadTo
+
 from .personal_data import find_personal_data
 
 HOW_IT_WORKS_CACHE_KEY = 'content:how-it-works'
@@ -11,6 +13,9 @@ FAQ_PLACES = ('calculator',)
 ARTICLE_CACHE_KEY = 'content:article:{slug}'
 PRICES_CACHE_KEY = 'content:prices'
 CASES_CACHE_KEY = 'content:cases'
+BLOG_CACHE_KEY = 'content:blog'
+# updated_at in the key: an edited article never hits its old cached copy.
+BLOG_POST_CACHE_KEY = 'content:blog:{slug}:{updated_at}'
 
 # Explainer pages carry no rates: those change by law and live only in the calculator.
 RATE_MARKERS = ('%', '€', '$')
@@ -177,3 +182,36 @@ class ImportCase(_PublishableText):
             raise ValidationError(PERSONAL_DATA_ERROR, params={'kind': kind})
         if self.consent_date and self.consent_date > timezone.localdate():
             raise ValidationError({'consent_date': 'Дата згоди не може бути в майбутньому'})
+
+
+class BlogPost(models.Model):
+    """Blog article written by the owner; public once published and its date has come."""
+
+    text_fields = ('title', 'summary', 'body')
+
+    slug = models.SlugField('Адреса (slug)', max_length=100, unique=True, help_text='Частина адреси: /blog/<slug>.')
+    title = models.CharField('Заголовок', max_length=200)
+    summary = models.CharField(
+        'Короткий опис', max_length=300, help_text='Показується в списку статей і в описі для пошуковиків.')
+    body = models.TextField('Текст', help_text=(
+        'Без HTML. Абзаци розділяються порожнім рядком. «## » і «### » на початку рядка - підзаголовки, '
+        '«- » або «1. » - списки, [текст](https://...) або [текст](/calculator) - посилання.'))
+    cover = SanitizedImageField('Обкладинка', upload_to=UuidUploadTo('blog'), blank=True)
+    published_at = models.DateTimeField(
+        'Дата публікації', default=timezone.now, db_index=True,
+        help_text='Стаття з майбутньою датою з\'явиться на сайті в цей час (із затримкою до 5 хвилин).')
+    is_published = models.BooleanField('Опубліковано', default=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Стаття блогу'
+        verbose_name_plural = 'Статті блогу'
+        ordering = ['-published_at', '-id']
+
+    def __str__(self):
+        return self.title
+
+    def clean(self):
+        super().clean()
+        if self.is_published and has_draft_marker(*(getattr(self, f) for f in self.text_fields)):
+            raise ValidationError(DRAFT_MARKER_ERROR)
