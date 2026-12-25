@@ -121,6 +121,7 @@ class BeforeSendTests(CleanCacheTestCase):
         out = json.dumps(monitoring.before_send(event, None), ensure_ascii=False)
         self.assertNotIn('Ivan', out)
         self.assertNotIn('a@b.cc', out)
+        self.assertNotIn('AE0908IX', out)
 
     def test_breadcrumb_scrubbed(self):
         crumb = monitoring.before_breadcrumb({'message': 'login a@b.cc', 'data': {'url': '/p?code=1'}}, None)
