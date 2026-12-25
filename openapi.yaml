@@ -6713,6 +6713,40 @@ paths:
             url'
         '400':
           description: Не вказано або некоректно вказано make/model/year
+  /api/v1/vehicles/safety-rating/:
+    get:
+      operationId: v1_vehicles_safety_rating_retrieve
+      description: 'Зірки NHTSA (1-5) за маркою, моделлю та роком: `rating` з полями
+        overall, front, side, rollover, tested, url або `null`, якщо модель не оцінювали.
+        `pending: true` - відповідь ще завантажується, запитайте за кілька секунд.'
+      summary: Оцінка краш-тестів моделі у США (NHTSA)
+      parameters:
+      - in: query
+        name: make
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: model
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: year
+        schema:
+          type: integer
+        required: true
+      tags:
+      - vehicles
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          description: '`rating` і `pending`'
+        '400':
+          description: Не вказано або некоректно вказано make/model/year
 components:
   schemas:
     AccountDeletionScheduled:
@@ -13961,6 +13995,9 @@ components:
           allOf:
           - $ref: '#/components/schemas/ArrivalPortEuEnum'
           title: Порт прибуття (ЄС)
+        arrival_port_eu_display:
+          type: string
+          readOnly: true
         eta:
           type: string
           format: date
@@ -13981,6 +14018,7 @@ components:
           format: date-time
           readOnly: true
       required:
+      - arrival_port_eu_display
       - container_no
       - created_at
       - id

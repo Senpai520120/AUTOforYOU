@@ -241,3 +241,11 @@ def import_mvs_registry_task():
     from integrations.mvs import run_import
 
     run_import()
+
+
+@shared_task
+def fetch_safety_rating(make: str, model: str, year: int):
+    """9.86: crash-test stars for a page that is open now. No retries: the next visitor asks again."""
+    from integrations.services import load_safety_rating
+
+    load_safety_rating(make, model, year)

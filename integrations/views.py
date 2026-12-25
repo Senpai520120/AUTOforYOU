@@ -24,7 +24,7 @@ from .providers import (
     get_vin_provider,
 )
 from .serializers import LotImportRequestSerializer
-from .services import decode_vin, get_recalls
+from .services import decode_vin, get_recalls, get_safety_rating
 from .validators import VIN_ERROR_MESSAGE, is_valid_vin, normalize_vin
 
 logger = logging.getLogger(__name__)
@@ -132,6 +132,20 @@ RECALLS_MAKE_MODEL_MAX = 64
 RECALLS_YEAR_MIN, RECALLS_YEAR_MAX = 1950, 2100
 
 
+def _car_of(request) -> tuple[str, str, int] | None:
+    """make, model and year of the query; None when any of them makes no sense."""
+    make = ' '.join(request.query_params.get('make', '').split())
+    model = ' '.join(request.query_params.get('model', '').split())
+    try:
+        year = int(request.query_params.get('year', ''))
+    except ValueError:
+        return None
+    if (not make or not model or len(make) > RECALLS_MAKE_MODEL_MAX or len(model) > RECALLS_MAKE_MODEL_MAX
+            or not RECALLS_YEAR_MIN <= year <= RECALLS_YEAR_MAX):
+        return None
+    return make, model, year
+
+
 @extend_schema(
     tags=['vehicles'],
     summary='Відкликання моделі у США (NHTSA)',
@@ -157,16 +171,39 @@ class RecallsView(APIView):
     throttle_scope = 'recalls'
 
     def get(self, request):
-        make = ' '.join(request.query_params.get('make', '').split())
-        model = ' '.join(request.query_params.get('model', '').split())
-        try:
-            year = int(request.query_params.get('year', ''))
-        except ValueError:
-            year = 0
-        if (not make or not model or len(make) > RECALLS_MAKE_MODEL_MAX or len(model) > RECALLS_MAKE_MODEL_MAX
-                or not RECALLS_YEAR_MIN <= year <= RECALLS_YEAR_MAX):
+        car = _car_of(request)
+        if car is None:
             return Response({'error': 'invalid_params'}, status=status.HTTP_400_BAD_REQUEST)
-        return Response(get_recalls(make, model, year))
+        return Response(get_recalls(*car))
+
+
+@extend_schema(
+    tags=['vehicles'],
+    summary='Оцінка краш-тестів моделі у США (NHTSA)',
+    description=(
+        'Зірки NHTSA (1-5) за маркою, моделлю та роком: `rating` з полями overall, front, side, rollover, tested, url '
+        'або `null`, якщо модель не оцінювали. `pending: true` - відповідь ще завантажується, запитайте за кілька секунд.'
+    ),
+    parameters=[
+        OpenApiParameter('make', OpenApiTypes.STR, location=OpenApiParameter.QUERY, required=True),
+        OpenApiParameter('model', OpenApiTypes.STR, location=OpenApiParameter.QUERY, required=True),
+        OpenApiParameter('year', OpenApiTypes.INT, location=OpenApiParameter.QUERY, required=True),
+    ],
+    responses={
+        200: OpenApiResponse(description='`rating` і `pending`'),
+        400: OpenApiResponse(description='Не вказано або некоректно вказано make/model/year'),
+    },
+)
+class SafetyRatingView(APIView):
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'safety_rating'
+
+    def get(self, request):
+        car = _car_of(request)
+        if car is None:
+            return Response({'error': 'invalid_params'}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(get_safety_rating(*car))
 
 
 @extend_schema(

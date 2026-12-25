@@ -44,6 +44,7 @@ services:
       MVS_REGISTRY_ENABLED: "true"
       # No calls to the real NHTSA from a test run; the specs of recalls mock the API.
       NHTSA_RECALLS_MODE: "demo"
+      NHTSA_SAFETY_MODE: "demo"
       DEALER_FEED_ENABLED: "true"
       # Many specs file ads as the same seller: a full run goes over the default of 10. Django tests check the limit.
       LOCAL_LISTING_MAX_ACTIVE: "100"

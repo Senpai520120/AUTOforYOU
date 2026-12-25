@@ -177,3 +177,26 @@ test.describe('9.10: recently viewed', () => {
     expect(errors).toEqual([]);
   });
 });
+
+test.describe('9.86: crash-test stars', () => {
+  const RATING = {
+    overall: 5, front: 4, side: null, rollover: 4, tested: '2018 Toyota Camry 4 DR FWD',
+    url: 'https://www.nhtsa.gov/vehicle/2018/TOYOTA/CAMRY',
+  };
+
+  test('the block appears when the worker has the answer', async ({ page }) => {
+    let asked = 0;
+    await page.clock.install();
+    await page.route('**/api/v1/vehicles/safety-rating/**', (route) => {
+      asked += 1;
+      return route.fulfill({ json: asked === 1 ? { rating: null, pending: true } : { rating: RATING, pending: false } });
+    });
+    await openAd(page, await adId(page.request, 'Lifecycle', 'LcSimilar'));
+    await expect.poll(() => asked).toBe(1);
+    const block = page.getByTestId('safety-rating');
+    await expect(block).toHaveCount(0);
+    await page.clock.fastForward(10_000);
+    await expect(block.getByRole('heading')).toContainText('5 з 5');
+    await expect(block.getByRole('term')).toHaveText(['Лобове зіткнення', 'Стійкість до перекидання']);
+  });
+});

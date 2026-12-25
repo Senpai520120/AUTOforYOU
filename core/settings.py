@@ -424,6 +424,8 @@ REST_FRAMEWORK = {
         'page_data': os.environ.get('THROTTLE_PAGE_DATA_RATE', '120/min'),
         # 9.61: NHTSA recalls load on every listing page (answers are cached for a day), so not in `expensive`.
         'recalls': os.environ.get('THROTTLE_RECALLS_RATE', '120/hour'),
+        # 9.86: a page asks up to three times while a worker looks the model up.
+        'safety_rating': os.environ.get('THROTTLE_SAFETY_RATING_RATE', '300/hour'),
         # 9.62: loads with every ad page, like recalls.
         'mvs_registry': os.environ.get('THROTTLE_MVS_REGISTRY_RATE', '120/hour'),
         'mvs_registry_operations': os.environ.get('THROTTLE_MVS_REGISTRY_OPERATIONS_RATE', '30/hour'),
@@ -744,6 +746,7 @@ CLOUDFLARE_ANALYTICS_TOKEN = os.environ.get('CLOUDFLARE_ANALYTICS_TOKEN', '').st
 NBU_MODE = os.environ.get('NBU_MODE', '').strip().lower() or 'auto'
 VIN_DECODE_MODE = os.environ.get('VIN_DECODE_MODE', '').strip().lower() or 'auto'
 NHTSA_RECALLS_MODE = os.environ.get('NHTSA_RECALLS_MODE', '').strip().lower() or 'auto'
+NHTSA_SAFETY_MODE = os.environ.get('NHTSA_SAFETY_MODE', '').strip().lower() or 'auto'
 # VIN-отчёт и Opendatabot заморожены (3.2a): по умолчанию off.
 VIN_REPORT_MODE = os.environ.get('VIN_REPORT_MODE', '').strip().lower() or 'off'
 OPENDATABOT_MODE = os.environ.get('OPENDATABOT_MODE', '').strip().lower() or 'off'
@@ -1282,7 +1285,7 @@ if _TESTING:
     LOTS_IMPORT_SELLER_EMAIL = ''
     CARVERTICAL_API_KEY = ''
     NBU_MODE = VIN_DECODE_MODE = VIN_REPORT_MODE = OPENDATABOT_MODE = 'auto'
-    LOTS_MODE = LIQPAY_MODE = TELEGRAM_MODE = NHTSA_RECALLS_MODE = 'auto'
+    LOTS_MODE = LIQPAY_MODE = TELEGRAM_MODE = NHTSA_RECALLS_MODE = NHTSA_SAFETY_MODE = 'auto'
     # Почта в тестах: locmem-бекенд + явный real (auto при не-SMTP бекенде = «не налаштовано»).
     EMAIL_MODE = 'real'
     DEFAULT_FROM_EMAIL = 'noreply@afy-mail.test'
