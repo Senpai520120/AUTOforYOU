@@ -1,6 +1,5 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
 import { ApiError, apiPost } from '@/api/client';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import { focusFirstInvalid, splitFieldErrors } from '@/lib/form-errors';
@@ -9,6 +8,7 @@ import { PasswordRequirements } from '@/components/forms/PasswordRequirements';
 import { EmailChangeSection } from './EmailChangeSection';
 import { SessionsSection } from './SessionsSection';
 import { SignInMethodsSection } from './SignInMethodsSection';
+import CabinetBackLink from '@/components/ui/CabinetBackLink';
 
 export default function SecurityPage() {
   const { user, loading, logoutAll } = useRequireAuth();
@@ -65,7 +65,7 @@ export default function SecurityPage() {
   const fixed = (field: string) => setFieldErrors(prev => (prev[field] ? { ...prev, [field]: '' } : prev));
   return (
     <div className="max-w-2xl mx-auto">
-      <Link href="/me" className="text-sm text-link hover:underline">← До кабінету</Link>
+      <CabinetBackLink />
       <h1 className="text-2xl font-medium text-foreground mt-2 mb-6">Безпека</h1>
 
       <EmailChangeSection email={user.email} />

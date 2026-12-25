@@ -11,6 +11,7 @@ import { ListSkeleton } from '@/components/ui/Skeleton';
 import EmptyState from '@/components/ui/EmptyState';
 import LoadMore from '@/components/ui/LoadMore';
 import { usePaginatedList } from '@/lib/usePaginatedList';
+import CabinetBackLink from '@/components/ui/CabinetBackLink';
 
 export default function MyLeadsPage() {
   const { user, loading } = useRequireAuth();
@@ -27,10 +28,8 @@ export default function MyLeadsPage() {
 
   return (
     <div className="max-w-3xl mx-auto">
-      <div className="flex items-center gap-3 mb-6">
-        <Link href="/me" className="text-link hover:underline text-sm">← Кабінет</Link>
-        <h1 className="text-xl font-medium text-foreground">{ACCOUNT_MENU_LABELS.leads}</h1>
-      </div>
+      <CabinetBackLink />
+      <h1 className="text-2xl font-medium text-foreground mb-6">{ACCOUNT_MENU_LABELS.leads}</h1>
 
       {error ? (
         <p role="alert" className="text-destructive bg-destructive/10 border border-destructive/40 rounded-xl p-4">

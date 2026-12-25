@@ -15,6 +15,7 @@ import { getErrorMessage } from '@/lib/errors';
 import { usePaginatedList } from '@/lib/usePaginatedList';
 import { useC2C } from '@/components/c2c/C2CProvider';
 import { formatNumber } from '@/lib/format';
+import CabinetBackLink from '@/components/ui/CabinetBackLink';
 
 const PLACEHOLDER =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='150' viewBox='0 0 200 150'%3E%3Crect width='200' height='150' fill='%23e2e8f0'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' font-size='12' fill='%2394a3b8'%3EФото відсутнє%3C/text%3E%3C/svg%3E";
@@ -44,12 +45,8 @@ export default function FavoritesPage() {
 
   return (
     <div className="max-w-3xl mx-auto">
-      <div className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
-        <Link href="/me" className="hover:text-link">Кабінет</Link>
-        <span>/</span>
-        <span>Обране</span>
-      </div>
-      <h1 className="text-xl font-medium text-foreground mb-4">Обране</h1>
+      <CabinetBackLink />
+      <h1 className="text-2xl font-medium text-foreground mb-4">Обране</h1>
 
       {actionError && <p role="alert" className="mb-4 text-sm text-destructive bg-destructive/10 border border-destructive/40 rounded-lg px-3 py-2">{actionError}</p>}
 

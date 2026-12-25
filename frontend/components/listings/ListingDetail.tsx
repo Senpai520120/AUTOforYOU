@@ -13,6 +13,7 @@ import RecallsBlock from '@/components/listings/RecallsBlock';
 import { useC2C } from '@/components/c2c/C2CProvider';
 import { AVAILABILITY_LABELS, DEMO_LOT_NOTE, IMPORT_FUEL_LABELS, IMPORT_STATUS_LABELS } from '@/lib/labels';
 import { formatDate, formatNumber } from '@/lib/format';
+import { formatLitres } from '@/lib/engine-volume';
 
 
 export default function ListingDetail({ listing }: { listing: Listing }) {
@@ -79,7 +80,7 @@ export default function ListingDetail({ listing }: { listing: Listing }) {
         {/* Info */}
         <div>
           <div className="flex items-start gap-3 flex-wrap">
-            <h1 className="text-2xl font-medium text-foreground">{v.year} {v.make} {v.model}</h1>
+            <h1 className="text-2xl font-medium text-foreground">{v.make} {v.model} {v.year}</h1>
             {listing.is_express_active && <Badge variant="danger">Терміновий викуп</Badge>}
           </div>
           {listing.availability !== 'active' && (
@@ -110,7 +111,7 @@ export default function ListingDetail({ listing }: { listing: Listing }) {
             {[
               ['VIN', v.vin],
               ['Паливо', IMPORT_FUEL_LABELS[v.fuel_type] ?? v.fuel_type],
-              ['Двигун', `${(v.engine_cc / 1000).toFixed(1)} л (${v.engine_cc} см³)`],
+              ['Двигун', `${formatLitres(v.engine_cc)} л (${v.engine_cc} см³)`],
               ['Пробіг', `${formatNumber(v.mileage_km)} км`],
               ['Аукціон', v.source_auction.toUpperCase()],
               ['Лот', v.lot_number || '—'],
@@ -146,7 +147,7 @@ export default function ListingDetail({ listing }: { listing: Listing }) {
                 </button>
                 {leadOpen && (
                   <LeadForm source="listing" listingId={listing.id}
-                    vehicleLabel={`${v.year} ${v.make} ${v.model}`} onNew={() => setLeadOpen(false)} newLabel="Закрити" />
+                    vehicleLabel={`${v.make} ${v.model} ${v.year}`} onNew={() => setLeadOpen(false)} newLabel="Закрити" />
                 )}
                 {chatOpen && <WriteSellerButton listingType="imported" listingId={listing.id} />}
               </>

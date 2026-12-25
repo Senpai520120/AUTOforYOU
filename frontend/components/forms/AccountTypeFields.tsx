@@ -51,10 +51,11 @@ const toggle = <T,>(list: T[], item: T, on: boolean) => (on ? [...list, item] : 
 const checkbox = 'mt-0.5 h-4 w-4 shrink-0 rounded border-input accent-primary cursor-pointer';
 const card = 'flex cursor-pointer items-start gap-3 rounded-lg border border-input p-3 has-[:checked]:border-primary has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring';
 
-export function AccountTypeFields({ value, onChange, errors }: {
+export function AccountTypeFields({ value, onChange, errors, inProfile = false }: {
   value: AccountProfile;
   onChange: (value: AccountProfile) => void;
   errors: AccountProfileErrors;
+  inProfile?: boolean;
 }) {
   const id = useId();
   const { services } = useModules();
@@ -63,7 +64,7 @@ export function AccountTypeFields({ value, onChange, errors }: {
       <fieldset aria-describedby={`${id}-note${errors.account_types ? ` ${id}-types-err` : ''}`}>
         <legend className="text-sm font-medium text-foreground mb-1">Що ви хочете робити?</legend>
         <p id={`${id}-note`} className="text-sm text-muted-foreground mb-2">
-          Можна обрати кілька. Інші користувачі цього не бачать, змінити можна в профілі.
+          Можна обрати кілька. Інші користувачі цього не бачать{inProfile ? '.' : ', змінити можна в профілі.'}
         </p>
         <div className="grid gap-2 sm:grid-cols-2">
           {TYPES.filter((t) => t.value !== 'master' || services).map((t) => (

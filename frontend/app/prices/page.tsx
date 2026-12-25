@@ -32,7 +32,7 @@ export default async function PricesPage() {
   if (rows.length === 0) notFound();
   const crumbs = [{ name: HOME_LABEL, path: '/' }, { name: PRICES_LABEL, path: '/prices' }];
   return (
-    <div className="max-w-3xl mx-auto px-4 py-10">
+    <div className="max-w-3xl mx-auto">
       <JsonLd data={breadcrumbLd(crumbs)} />
       <Breadcrumbs crumbs={crumbs} />
       <h1 className="text-2xl font-medium text-foreground mt-4 mb-6">{PRICES_LABEL}</h1>

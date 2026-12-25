@@ -62,14 +62,14 @@ export default async function SellerPage({ params, searchParams }: { params: Par
 
   if (data.kind === 'not-found') {
     return (
-      <div className="max-w-3xl mx-auto px-4 py-10">
+      <div className="max-w-3xl mx-auto">
         <EmptyState title={SELLER_NOT_FOUND} hint="Можливо, акаунт видалено або в продавця немає активних оголошень." action={{ label: 'До оголошень', href: '/ua' }} />
       </div>
     );
   }
   if (data.kind === 'error') {
     return (
-      <div className="max-w-3xl mx-auto px-4 py-10">
+      <div className="max-w-3xl mx-auto">
         <div role="alert" className="bg-destructive/10 border border-destructive/40 rounded-xl p-8 text-center text-sm text-destructive">
           Не вдалося завантажити сторінку продавця. Спробуйте оновити сторінку пізніше.
         </div>
@@ -81,7 +81,7 @@ export default async function SellerPage({ params, searchParams }: { params: Par
   const since = memberSinceLabel(s.member_since);
   const { results, next, previous } = s.listings;
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8">
+    <div className="max-w-6xl mx-auto">
       <section data-testid="seller-profile" className="bg-card border border-border rounded-xl p-5">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-xl font-medium text-foreground">{s.display_name}</h1>

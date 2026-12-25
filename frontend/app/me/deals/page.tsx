@@ -10,6 +10,7 @@ import EmptyState from '@/components/ui/EmptyState';
 import LoadMore from '@/components/ui/LoadMore';
 import { usePaginatedList } from '@/lib/usePaginatedList';
 import { getErrorMessage } from '@/lib/errors';
+import CabinetBackLink from '@/components/ui/CabinetBackLink';
 
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
@@ -196,6 +197,7 @@ export default function MyDealsPage() {
 
   return (
     <div className="max-w-2xl mx-auto">
+      <CabinetBackLink />
       <h1 className="text-2xl font-medium text-foreground mb-6">Мої угоди</h1>
 
       {error && (

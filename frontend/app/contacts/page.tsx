@@ -43,7 +43,7 @@ export default async function ContactsPage() {
   const { channels, requisites } = getContacts(await getSiteSettings());
   const crumbs = [{ name: HOME_LABEL, path: '/' }, { name: CONTACTS_LABEL, path: '/contacts' }];
   return (
-    <div className="max-w-3xl mx-auto px-4 py-10" data-testid="contacts">
+    <div className="max-w-3xl mx-auto" data-testid="contacts">
       <JsonLd data={breadcrumbLd(crumbs)} />
       <Breadcrumbs crumbs={crumbs} />
       <h1 className="text-2xl font-medium text-foreground mt-4">{CONTACTS_LABEL}</h1>

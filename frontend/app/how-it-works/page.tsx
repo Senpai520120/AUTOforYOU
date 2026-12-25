@@ -37,7 +37,7 @@ export default async function HowItWorksPage() {
   const settings = data?.published ? await getSiteConfig() : null;
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-10">
+    <div className="max-w-3xl mx-auto">
       {data?.published && (
         <JsonLd data={breadcrumbLd([{ name: HOME_LABEL, path: '/' }, { name: HOW_IT_WORKS_LABEL, path: '/how-it-works' }])} />
       )}

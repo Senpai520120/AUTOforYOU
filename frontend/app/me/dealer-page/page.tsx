@@ -1,5 +1,4 @@
 'use client';
-import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { dealerPageApi } from '@/api/dealers';
 import DealerPageForm from '@/components/dealers/DealerPageForm';
@@ -10,6 +9,7 @@ import { ApiError } from '@/lib/errors';
 import { DEALER_PAGE_LABEL } from '@/lib/labels';
 import type { MyDealerPage } from '@/lib/types';
 import { useRequireAuth } from '@/lib/use-require-auth';
+import CabinetBackLink from '@/components/ui/CabinetBackLink';
 
 /** A dealer without a saved page: the server creates it on the first save. */
 const EMPTY_PAGE: MyDealerPage = {
@@ -44,12 +44,8 @@ export default function MyDealerPageScreen() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <div className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
-        <Link href="/me" className="hover:text-link">Кабінет</Link>
-        <span>/</span>
-        <span>{DEALER_PAGE_LABEL}</span>
-      </div>
-      <h1 className="mb-4 text-xl font-medium text-foreground">{DEALER_PAGE_LABEL}</h1>
+      <CabinetBackLink />
+      <h1 className="mb-4 text-2xl font-medium text-foreground">{DEALER_PAGE_LABEL}</h1>
       {!isDealer ? (
         <EmptyState title="Сторінка доступна перевіреним дилерам" hint="Подайте заявку на статус дилера."
           action={{ label: 'До кабінету', href: '/me' }} />

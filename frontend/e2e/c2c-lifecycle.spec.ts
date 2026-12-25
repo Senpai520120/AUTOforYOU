@@ -93,10 +93,10 @@ test.describe('Життєвий цикл оголошення (4.3b)', () => {
     expect((await tariffs.json()).map((t: { type: string }) => t.type)).not.toContain('renew');
   });
 
-  test('успіх: «Продано поза сайтом» з опитуванням → сторінка «Продано» без телефону, є «Пригнати схоже зі США»', async ({ page, request, api }) => {
+  test('успіх: продаж без покупця з сайту: опитування → сторінка «Продано» без телефону, є «Пригнати схоже зі США»', async ({ page, request, api }) => {
     const id = await idOf(api, 'LcSoldPoll');
     await page.goto('/me/local-listings');
-    await card(page, 'LcSoldPoll').getByRole('button', { name: 'Продано поза сайтом' }).click();
+    await card(page, 'LcSoldPoll').getByRole('button', { name: 'Позначити проданим' }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByRole('button', { name: 'На AUTOforYOU' })).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'На іншому сайті' })).toBeVisible();
@@ -126,7 +126,7 @@ test.describe('Життєвий цикл оголошення (4.3b)', () => {
 
   test('успіх: «Пропустити» опитування теж дає «Продано»', async ({ page }) => {
     await page.goto('/me/local-listings');
-    await card(page, 'LcSoldSkip').getByRole('button', { name: 'Продано поза сайтом' }).click();
+    await card(page, 'LcSoldSkip').getByRole('button', { name: 'Позначити проданим' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Пропустити' }).click();
     await expect(card(page, 'LcSoldSkip').getByText('Продано', { exact: true })).toBeVisible();
   });

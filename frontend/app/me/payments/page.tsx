@@ -9,6 +9,7 @@ import { formatDateLong, formatMoney } from '@/lib/format';
 import LoadingState from '@/components/ui/LoadingState';
 import ErrorState from '@/components/ui/ErrorState';
 import EmptyState from '@/components/ui/EmptyState';
+import CabinetBackLink from '@/components/ui/CabinetBackLink';
 
 const STATUS_CLASS: Record<PaymentHistoryItem['status'], string> = {
   pending: 'bg-warning/15 text-foreground',
@@ -68,7 +69,8 @@ export default function MyPaymentsPage() {
 
   return (
     <div className="max-w-3xl mx-auto">
-      <h1 className="text-xl font-medium text-foreground mb-4">Платежі</h1>
+      <CabinetBackLink />
+      <h1 className="text-2xl font-medium text-foreground mb-4">Платежі</h1>
       {fetching && !data && !loadError && <LoadingState />}
       {loadError != null && <ErrorState error={loadError} onRetry={retry} />}
       {!loadError && enabled === false && (

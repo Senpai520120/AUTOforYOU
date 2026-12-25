@@ -23,6 +23,7 @@ import { ClipboardList, TriangleAlert } from 'lucide-react';
 import { formatDate, formatNumber } from '@/lib/format';
 import { Button } from '@/components/shadcn/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/shadcn/tabs';
+import CabinetBackLink from '@/components/ui/CabinetBackLink';
 
 /** 9.14: the label of a tab and what an empty one tells to do next. */
 const SECTIONS: Record<MyListingSection, {
@@ -73,7 +74,7 @@ const isSection = (value: string | null): value is MyListingSection =>
 
 interface Buyer { id: number; display_name: string; }
 interface SoldModalState { listing: LocalListing; buyers: Buyer[]; loading: boolean; }
-/** «Продано поза сайтом»: options === null — варіанти ще вантажаться; помилка завантаження не блокує продаж. */
+/** Опитування «Де продали?»: options === null — варіанти ще вантажаться; помилка завантаження не блокує продаж. */
 interface OffSiteState { listing: LocalListing; options: SoldWhereOption[] | null; busy: boolean; error: string; }
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
@@ -174,6 +175,12 @@ export default function MyLocalListingsPage() {
     setSoldError('');
     try {
       const buyers = await dealsApi.listingBuyers(l.id);
+      if (buyers.length === 0) {
+        // nobody to propose a deal to: only the question where it was sold is left
+        setSoldModal(null);
+        openOffSite(l);
+        return;
+      }
       setSoldModal({ listing: l, buyers, loading: false });
     } catch (e) {
       setSoldModal(prev => prev ? { ...prev, loading: false } : null);
@@ -267,9 +274,6 @@ export default function MyLocalListingsPage() {
               {soldModal.listing.make} {soldModal.listing.model} {soldModal.listing.year} — оберіть покупця:
             </p>
             {soldModal.loading && <p className="text-muted-foreground text-sm py-4 text-center">Завантаження...</p>}
-            {!soldModal.loading && soldModal.buyers.length === 0 && (
-              <p className="text-muted-foreground text-sm py-3 text-center">Ніхто ще не писав по цьому оголошенню.</p>
-            )}
             {soldError && <p role="alert" className="text-destructive text-sm mb-2">{soldError}</p>}
             <div className="space-y-2 max-h-64 overflow-y-auto">
               {soldModal.buyers.map(b => (
@@ -283,6 +287,11 @@ export default function MyLocalListingsPage() {
                 </button>
               ))}
             </div>
+            {!soldModal.loading && (
+              <Button type="button" variant="outline" className="mt-3 w-full" onClick={() => { setSoldModal(null); openOffSite(soldModal.listing); }}>
+                Покупця немає у списку
+              </Button>
+            )}
             <button
               onClick={() => setSoldModal(null)}
               className="mt-4 w-full text-sm text-muted-foreground hover:text-foreground"
@@ -293,7 +302,7 @@ export default function MyLocalListingsPage() {
         </Modal>
       )}
 
-      {/* 4.3 (G4.3): «Продано поза сайтом» + опитування «Де продали?» (варіанти з адмінки) */}
+      {/* 4.3 (G4.3): Опитування «Де продали?» (варіанти з адмінки) */}
       {offSite && (
         <Modal title="Де продали?" onClose={() => setOffSite(null)}>
           <div>
@@ -327,6 +336,7 @@ export default function MyLocalListingsPage() {
         </Modal>
       )}
 
+      <CabinetBackLink />
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <h1 className="text-2xl font-medium text-foreground">Мої оголошення</h1>
         <div className="flex flex-wrap justify-end gap-2">
@@ -536,12 +546,6 @@ export default function MyLocalListingsPage() {
                           className="text-sm bg-success hover:bg-success text-success-foreground px-3 py-1.5 rounded-lg transition-colors"
                         >
                           Позначити проданим
-                        </button>
-                        <button
-                          onClick={() => openOffSite(l)}
-                          className="text-sm border border-success hover:bg-success/10 text-foreground px-3 py-1.5 rounded-lg transition-colors"
-                        >
-                          Продано поза сайтом
                         </button>
                         <button
                           onClick={() => runAction(l, () => localApi.setStatus(l.id, 'hidden'), 'Оголошення приховано з каталогу.')}

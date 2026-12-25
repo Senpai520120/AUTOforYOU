@@ -1,5 +1,4 @@
 'use client';
-import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { servicesApi } from '@/api/services';
 import ProfileWizard from '@/components/services/ProfileWizard';
@@ -8,6 +7,7 @@ import LoadingState from '@/components/ui/LoadingState';
 import { ApiError } from '@/lib/errors';
 import type { MyProfile, ServiceCategory } from '@/lib/services';
 import { useRequireAuth } from '@/lib/use-require-auth';
+import CabinetBackLink from '@/components/ui/CabinetBackLink';
 
 /** A master without a saved step yet: the server creates the profile on the first save. */
 const EMPTY_PROFILE: MyProfile = {
@@ -48,12 +48,8 @@ export default function MasterProfilePage() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <div className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
-        <Link href="/me" className="hover:text-link">Кабінет</Link>
-        <span>/</span>
-        <span>Профіль майстра</span>
-      </div>
-      <h1 className="mb-4 text-xl font-medium text-foreground">Профіль майстра</h1>
+      <CabinetBackLink />
+      <h1 className="mb-4 text-2xl font-medium text-foreground">Профіль майстра</h1>
       {error ? <ErrorState error={error} onRetry={load} />
         : data ? <ProfileWizard initial={data.profile} categories={data.categories} />
         : <LoadingState />}

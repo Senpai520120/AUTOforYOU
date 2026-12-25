@@ -1,10 +1,10 @@
 'use client';
 import { useRequireAuth } from '@/lib/use-require-auth';
-import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ApiError, apiFetch } from '@/api/client';
 import LoadingState from '@/components/ui/LoadingState';
 import { CircleCheck, Link2 } from 'lucide-react';
+import CabinetBackLink from '@/components/ui/CabinetBackLink';
 
 interface LinkTokenResponse {
   configured: boolean;
@@ -25,7 +25,6 @@ function validUntil(expiresAt: string | null): string | null {
 
 export default function TelegramPage() {
   const { user, loading, refreshUser } = useRequireAuth();
-  const router = useRouter();
 
   const [generating, setGenerating] = useState(false);
   const [link, setLink] = useState<string | null>(null);
@@ -81,12 +80,9 @@ export default function TelegramPage() {
 
   return (
     <div className="max-w-lg mx-auto">
-      <button onClick={() => router.back()} className="text-muted-foreground hover:text-foreground text-sm mb-4 flex items-center gap-1">
-        ← Назад
-      </button>
-
+      <CabinetBackLink />
       <div className="bg-card border border-border rounded-2xl p-6">
-        <h1 className="text-xl font-medium text-foreground mb-1">Telegram</h1>
+        <h1 className="text-2xl font-medium text-foreground mb-1">Telegram</h1>
         <p className="text-sm text-muted-foreground mb-6">Отримуйте сповіщення про нові повідомлення, оголошення та угоди прямо в Telegram.</p>
 
         {/* 4.10: статус телефону — підтверджується контактом у боті після прив'язки */}

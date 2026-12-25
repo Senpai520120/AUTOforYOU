@@ -1,5 +1,4 @@
 'use client';
-import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { servicesApi } from '@/api/services';
 import { FIELD_CLASS, FIELD_LABEL_CLASS } from '@/components/local/field-classes';
@@ -11,6 +10,7 @@ import { apiErrorText } from '@/lib/captcha';
 import { formatDateTime } from '@/lib/format';
 import { BOOKING_STATUS_LABELS, SLOT_DURATIONS, type MasterSlot } from '@/lib/services';
 import { useRequireAuth } from '@/lib/use-require-auth';
+import CabinetBackLink from '@/components/ui/CabinetBackLink';
 
 /** The master's free time and the clients' proposals on it. All times are Kyiv time. */
 export default function BookingCalendarPage() {
@@ -49,12 +49,8 @@ export default function BookingCalendarPage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Link href="/me" className="hover:text-link">Кабінет</Link>
-        <span>/</span>
-        <span>Календар запису</span>
-      </div>
-      <h1 className="text-xl font-medium text-foreground">Календар запису</h1>
+      <CabinetBackLink />
+      <h1 className="text-2xl font-medium text-foreground">Календар запису</h1>
       <form onSubmit={add} className="flex flex-wrap items-end gap-2" data-testid="slot-form">
         <label className="block">
           <span className={FIELD_LABEL_CLASS}>Вільний час (за Києвом)</span>

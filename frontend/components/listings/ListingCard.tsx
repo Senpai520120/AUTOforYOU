@@ -6,6 +6,7 @@ import { listingSlug } from '@/lib/utils';
 import Badge from '@/components/ui/Badge';
 import { DEMO_LOT_LABEL, IMPORT_FUEL_LABELS, IMPORT_STATUS_LABELS } from '@/lib/labels';
 import { formatNumber } from '@/lib/format';
+import { formatLitres } from '@/lib/engine-volume';
 
 const STATUS_VARIANTS: Record<string, 'info' | 'success' | 'default'> = {
   in_transit: 'info', in_stock: 'success', sold: 'default',
@@ -19,7 +20,7 @@ export default function ListingCard({ listing, priority = false }: { listing: Li
   const primaryImg = v.images.find(i => i.is_primary) ?? v.images[0];
   // Prefer stored media file; fall back to external source_url from lot import
   const imgSrc = primaryImg?.image || primaryImg?.source_url || null;
-  const altText = `${v.year} ${v.make} ${v.model}`;
+  const altText = `${v.make} ${v.model} ${v.year}`;
 
   return (
     <Link href={`/listings/${listingSlug(listing)}`} className="block group rounded-xl">
@@ -55,10 +56,10 @@ export default function ListingCard({ listing, priority = false }: { listing: Li
         {/* Info */}
         <div className="p-4">
           <p className="font-medium text-foreground text-lg group-hover:text-link transition-colors truncate">
-            {v.year} {v.make} {v.model}
+            {v.make} {v.model} {v.year}
           </p>
           <p className="text-xs text-muted-foreground mt-0.5">
-            {IMPORT_FUEL_LABELS[v.fuel_type] ?? v.fuel_type} · {(v.engine_cc / 1000).toFixed(1)}L · {formatNumber(v.mileage_km)} км
+            {IMPORT_FUEL_LABELS[v.fuel_type] ?? v.fuel_type} · {formatLitres(v.engine_cc)} л · {formatNumber(v.mileage_km)} км
           </p>
           {v.damage_type && (
             <p className="text-xs text-foreground mt-1 truncate">Пошкодження: {v.damage_type}</p>

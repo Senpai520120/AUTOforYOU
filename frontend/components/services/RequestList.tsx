@@ -1,5 +1,4 @@
 'use client';
-import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
 import EmptyState from '@/components/ui/EmptyState';
 import ErrorState from '@/components/ui/ErrorState';
@@ -9,6 +8,7 @@ import { getErrorMessage } from '@/lib/errors';
 import type { PaginatedResponse } from '@/lib/types';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import { usePaginatedList } from '@/lib/usePaginatedList';
+import CabinetBackLink from '@/components/ui/CabinetBackLink';
 
 interface Props<T> {
   title: string;
@@ -45,12 +45,8 @@ export default function RequestList<T extends { id: number }>({ title, emptyTitl
 
   return (
     <div className="mx-auto max-w-2xl">
-      <div className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
-        <Link href="/me" className="hover:text-link">Кабінет</Link>
-        <span>/</span>
-        <span>{title}</span>
-      </div>
-      <h1 className="mb-4 text-xl font-medium text-foreground">{title}</h1>
+      <CabinetBackLink />
+      <h1 className="mb-4 text-2xl font-medium text-foreground">{title}</h1>
       {actionError && <p role="alert" className="mb-4 text-sm text-destructive">{actionError}</p>}
       {before?.(load)}
       {busy ? <LoadingState />

@@ -477,7 +477,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
     : !agreedToRules ? 'Щоб надіслати, погодьтеся з правилами розміщення.'
     : 'Щоб надіслати, підтвердьте, що авто не в розшуку і не в заставі.';
 
-  const inputCls = 'w-full bg-card border border-input rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring';
+  const inputCls = 'w-full min-h-11 bg-card border border-input rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring';
   const labelCls = 'block text-sm font-medium text-foreground mb-1';
   const errCls = 'text-xs text-destructive mt-1';
 
