@@ -64,17 +64,29 @@ def apply_for_dealer(user, company_name, full_name, contact_phone, documents='')
     return application
 
 
+def _decide(application, status, admin_user, reason='') -> bool:
+    """Store the decision; False when another admin has already made one. The row lock keeps the first decision."""
+    pending = DealerApplication.objects.select_for_update().filter(
+        pk=application.pk, status=DealerApplication.Status.PENDING).first()
+    if pending is None:
+        return False
+    application.status = status
+    application.reviewed_by = admin_user
+    application.reviewed_at = timezone.now()
+    application.review_notes = reason
+    application.save(update_fields=['status', 'reviewed_by', 'reviewed_at', 'review_notes'])
+    return True
+
+
 @transaction.atomic
-def approve_application(application, admin_user):
-    """Одобряет заявку: is_verified_dealer=True, role='dealer'."""
+def approve_application(application, admin_user) -> bool:
+    """Make the applicant a verified dealer. False when the application is already decided."""
     from local_listings.dealer_limits import drop_old_terms
 
     from .new_account import lock_users
 
-    application.status = DealerApplication.Status.APPROVED
-    application.reviewed_by = admin_user
-    application.reviewed_at = timezone.now()
-    application.save(update_fields=['status', 'reviewed_by', 'reviewed_at'])
+    if not _decide(application, DealerApplication.Status.APPROVED, admin_user):
+        return False
 
     user = application.user
     lock_users(user.pk)
@@ -86,18 +98,19 @@ def approve_application(application, admin_user):
     user.save(update_fields=['is_verified_dealer', 'role'])
 
     _notify(user, approved=True)
+    return True
 
 
 @transaction.atomic
-def reject_application(application, admin_user, reason):
-    """Reject with a reason: the applicant sees it on the site, by e-mail and in Telegram."""
-    application.status = DealerApplication.Status.REJECTED
-    application.reviewed_by = admin_user
-    application.reviewed_at = timezone.now()
-    application.review_notes = reason
-    application.save(update_fields=['status', 'reviewed_by', 'reviewed_at', 'review_notes'])
+def reject_application(application, admin_user, reason) -> bool:
+    """Reject with a reason: the applicant sees it on the site, by e-mail and in Telegram.
 
+    False when the application is already decided.
+    """
+    if not _decide(application, DealerApplication.Status.REJECTED, admin_user, reason):
+        return False
     _notify(application.user, approved=False, reason=reason)
+    return True
 
 
 def _notify(user, *, approved, reason=''):

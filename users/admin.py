@@ -487,17 +487,14 @@ class TrustedShopAdmin(admin.ModelAdmin):
     raw_id_fields = ('owner',)
 
 
+@admin.action(permissions=['change'], description='Схвалити вибрані заявки')
 def _approve(modeladmin, request, queryset):
-    count = 0
-    for app in queryset.filter(status=DealerApplication.Status.PENDING):
-        approve_application(app, request.user)
-        count += 1
+    pending = queryset.filter(status=DealerApplication.Status.PENDING)
+    count = sum(approve_application(app, request.user) for app in pending)
     modeladmin.message_user(request, f'Схвалено заявок: {count}.', messages.SUCCESS)
 
 
-_approve.short_description = 'Схвалити вибрані заявки'
-
-
+@admin.action(permissions=['change'], description='Відхилити вибрані заявки (з причиною)')
 def _reject(modeladmin, request, queryset):
     pending = queryset.filter(status=DealerApplication.Status.PENDING)
     if not pending.exists():
@@ -508,15 +505,9 @@ def _reject(modeladmin, request, queryset):
         prompt='Вкажіть причину (її побачить заявник)', required_error='Вкажіть причину відмови.')
     if response is not None:
         return response
-    count = 0
-    for app in pending:
-        reject_application(app, request.user, reason)
-        count += 1
+    count = sum(reject_application(app, request.user, reason) for app in pending)
     modeladmin.message_user(request, f'Відхилено заявок: {count}.', messages.WARNING)
     return None
-
-
-_reject.short_description = 'Відхилити вибрані заявки (з причиною)'
 
 
 @admin.register(DealerApplication)
@@ -527,7 +518,8 @@ class DealerApplicationAdmin(admin.ModelAdmin):
     raw_id_fields = ('user', 'reviewed_by')
     # status меняется только actions через сервис: правка в форме обходила бы
     # approve_application (is_verified_dealer, role, письмо) - 01-Q2.
-    readonly_fields = ('status', 'agreed_to_processing_at', 'created_at', 'reviewed_at', 'reviewed_by')
+    # review_notes: the applicant reads it, so it is written only together with a rejection.
+    readonly_fields = ('status', 'review_notes', 'agreed_to_processing_at', 'created_at', 'reviewed_at', 'reviewed_by')
     actions = [_approve, _reject]
 
     fieldsets = (

@@ -120,6 +120,24 @@ class TestDealerApplicationService(APITestCase):
         self.assertEqual(app.reviewed_by, self.admin)
         self.assertIsNotNone(app.reviewed_at)
 
+    def test_the_first_decision_stays(self):
+        app = apply_for_dealer(self.user, 'ТОВ Авто', 'Іван', '+380')
+        opened_by_another_admin = DealerApplication.objects.get(pk=app.pk)
+        self.assertTrue(approve_application(app, self.admin))
+        self.assertFalse(reject_application(opened_by_another_admin, self.admin, 'Пізно'))
+        self.assertFalse(approve_application(opened_by_another_admin, self.admin))
+        app.refresh_from_db()
+        self.assertEqual(app.status, DealerApplication.Status.APPROVED)
+
+    def test_the_applicant_reads_the_reason(self):
+        app = apply_for_dealer(self.user, 'ТОВ Авто', 'Іван', '+380')
+        reject_application(app, self.admin, 'Немає виписки')
+        self.client.force_authenticate(self.user)
+        with override_settings(DEALERS_ENABLED=True):
+            response = self.client.get('/api/v1/dealers/application/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['review_notes'], 'Немає виписки')
+
     def test_reject_saves_notes(self):
         app = apply_for_dealer(self.user, 'ТОВ Авто', 'Іван', '+380')
         reject_application(app, self.admin, 'Недостаточно документов')
@@ -621,11 +639,12 @@ class TestDealerApplicationAdmin(TestCase):
         self.client.post(url, {
             'user': self.user.pk, 'company_name': 'ТОВ Авто', 'full_name': 'Іван',
             'contact_phone': '+380', 'documents': '', 'status': 'approved',
-            'review_notes': '',
+            'review_notes': 'Внутрішня нотатка',
         })
         self.app.refresh_from_db()
         self.user.refresh_from_db()
         self.assertEqual(self.app.status, DealerApplication.Status.PENDING)
+        self.assertEqual(self.app.review_notes, '')
         self.assertFalse(self.user.is_verified_dealer)
 
     def test_approve_action_sets_dealer(self):
@@ -665,6 +684,16 @@ class TestDealerApplicationAdmin(TestCase):
         self.assertEqual(self._reject(apply='1', reason='Пізно').status_code, status.HTTP_302_FOUND)
         self.app.refresh_from_db()
         self.assertEqual(self.app.status, DealerApplication.Status.APPROVED)
+
+    def test_view_only_staff_cannot_decide(self):
+        viewer = make_staff('viewer@test.com')
+        viewer.user_permissions.add(Permission.objects.get(codename='view_dealerapplication'))
+        self.client.force_login(viewer)
+        for data in ({'action': '_approve'}, {'action': '_reject', 'apply': '1', 'reason': 'Ні'}):
+            with self.subTest(data=data):
+                self.client.post('/admin/users/dealerapplication/', {**data, '_selected_action': [self.app.pk]})
+                self.app.refresh_from_db()
+                self.assertEqual(self.app.status, DealerApplication.Status.PENDING)
 
     def test_approve_is_atomic(self):
         with mock.patch('users.services._notify', side_effect=RuntimeError('boom')):
