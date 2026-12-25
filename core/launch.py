@@ -541,7 +541,8 @@ def check_landing_content() -> list:
     from landings.services import thin_published_pages
 
     if not ModelLandingPage.objects.filter(is_published=True).exists():
-        return []
+        return [Finding(WARNING, 'Сторінки «Пригон [модель] з США»: немає жодної опублікованої, '
+                                 'пошук не приведе на них клієнтів')]
     thin = thin_published_pages()
     if thin:
         return [Finding(WARNING, f'Тонкий контент на {len(thin)} опублікованих сторінках: '

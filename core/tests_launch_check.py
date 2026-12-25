@@ -733,8 +733,11 @@ class LandingContentTests(LaunchCheckTestCase):
         return ModelLandingPage.objects.create(
             slug=slug, make='A', model=slug, is_published=published, intro='x' * text_len)
 
-    def test_no_landings_is_silent(self):
-        _code, out = self.run_check()
+    def test_no_published_landings_is_a_warning(self):
+        self.page('draft-one', published=False, text_len=1)
+        code, out = self.run_check()
+        self.assertOk(code, out)
+        self.assertIn('[УВАГА  ] Сторінки «Пригон [модель] з США»: немає жодної опублікованої', out)
         self.assertNotIn('Тонкий контент', out)
         self.assertNotIn('унікального тексту', out)
 
@@ -754,6 +757,7 @@ class LandingContentTests(LaunchCheckTestCase):
         from landings.models import LandingSettings
         self.page('thick-one', published=True, text_len=LandingSettings.get_solo().min_text_chars)
         _code, out = self.run_check()
+        self.assertNotIn('немає жодної опублікованої', out)
         self.assertIn('Усі опубліковані сторінки моделей мають достатньо унікального тексту', out)
         self.assertNotIn('Тонкий контент', out)
 

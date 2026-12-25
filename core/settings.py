@@ -1114,6 +1114,11 @@ CELERY_BEAT_SCHEDULE = {
         'schedule': _crontab(minute='7-59/30'),
         'options': {'expire_seconds': 1500},
     },
+    # Paid orders whose service is still off: the owner hears about them every day until they are settled.
+    'remind-not-applied-payments': {
+        'task': 'payments.tasks.remind_not_applied',
+        'schedule': _crontab(hour=9, minute=5),
+    },
     # Subscriptions for import lots (11.10): does nothing while LOTS_ENABLED=false.
     'match-lot-alerts': {
         'task': 'saved_searches.tasks.match_lot_alerts',

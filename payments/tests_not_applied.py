@@ -1,8 +1,10 @@
 """Money that came without the service being switched on: the owner is told, the admin shows the order."""
+from datetime import timedelta
 from decimal import Decimal
 from unittest import mock
 
 from celery.exceptions import Retry
+from django.conf import settings
 from django.contrib.admin.sites import site
 from django.test import override_settings
 from django.urls import reverse
@@ -15,7 +17,7 @@ from tests.factories import make_local_listing, make_staff, make_user
 from .models import Payment
 from .providers import LiqPayProvider
 from .services import apply_provider_answer
-from .tasks import alert_not_applied
+from .tasks import REMINDER_MAX_ORDERS, alert_not_applied, remind_not_applied
 
 SEND = 'payments.tasks._send_failed_task_alert'
 CHANNEL = {'FAILED_TASK_ALERT_CHAT_ID': '', 'FAILED_TASK_ALERT_EMAIL': 'owner@e2e.test'}
@@ -111,6 +113,62 @@ class AlertTests(NotAppliedTestCase):
         with mock.patch(SEND) as send, self.assertLogs('payments.tasks', 'ERROR'):
             alert_not_applied(payment.pk)
         send.assert_not_called()
+
+
+@override_settings(**CHANNEL)
+class ReminderTests(NotAppliedTestCase):
+    def old_order(self, order_id='na-old', age=timedelta(days=1), **kw):
+        payment = self.order(order_id, **{'status': Payment.Status.COMPLETED, **kw})
+        Payment.objects.filter(pk=payment.pk).update(updated_at=timezone.now() - age)
+        return payment
+
+    def remind(self):
+        with mock.patch(SEND, return_value=True) as send:
+            remind_not_applied()
+        return [call.args[0] for call in send.call_args_list]
+
+    def test_unsettled_orders_come_in_one_message_without_people(self):
+        self.old_order('na-one')
+        self.old_order('na-two', status=Payment.Status.FAILED, liqpay_raw={'afy_note': 'paid_otherwise'})
+        [text] = self.remind()
+        for part in ('na-one', 'na-two', 'Замовлень: 2'):
+            self.assertIn(part, text)
+        for secret in ('payer@e2e.test', self.listing.make):
+            self.assertNotIn(secret, text)
+
+    def test_settled_and_fresh_orders_are_not_mentioned(self):
+        self.old_order('na-done', applied_at=timezone.now())
+        self.old_order('na-back', status=Payment.Status.REVERSED)
+        self.old_order('na-fresh', age=timedelta(hours=23))
+        self.assertEqual(self.remind(), [])
+
+    def test_long_list_is_cut(self):
+        for number in range(REMINDER_MAX_ORDERS + 2):
+            self.old_order(f'na-{number:02}', age=timedelta(days=30 - number))
+        [text] = self.remind()
+        self.assertIn('na-09', text)
+        self.assertNotIn('na-10', text)
+        self.assertIn('… і ще 2', text)
+
+    def test_undelivered_reminder_is_sent_again(self):
+        self.old_order()
+        with mock.patch(SEND, return_value=False), \
+                mock.patch.object(remind_not_applied, 'retry', side_effect=Retry) as retry, \
+                self.assertRaises(Retry):
+            remind_not_applied()
+        retry.assert_called_once_with(countdown=600)
+
+    @override_settings(FAILED_TASK_ALERT_EMAIL='')
+    def test_without_a_channel_only_the_log_knows(self):
+        self.old_order()
+        with mock.patch(SEND) as send, self.assertLogs('payments.tasks', 'ERROR'):
+            remind_not_applied()
+        send.assert_not_called()
+
+    def test_runs_every_day(self):
+        entry = settings.CELERY_BEAT_SCHEDULE['remind-not-applied-payments']
+        self.assertEqual(entry['task'], remind_not_applied.name)
+        self.assertEqual((entry['schedule'].hour, entry['schedule'].minute), ({9}, {5}))
 
 
 class AdminTests(NotAppliedTestCase):
