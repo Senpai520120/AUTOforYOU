@@ -13,6 +13,20 @@ _APOSTROPHES = re.compile(r"[\u2019\u02bc\u2018`\u00b4\u02b9\u2032']")
 _DASHES = re.compile(r'[\u2010\u2011\u2012\u2013\u2014\u2015\u2212-]')
 _SPACES = re.compile(r'\s+')
 
+# (region, former name, present name). Verkhovna Rada, 16.06.2022, 19.09.2024 and 09.10.2024. People still type
+# the former names, so the search finds the town by either.
+RENAMED_TOWNS = (
+    ('Дніпропетровська область', 'Новомосковськ', 'Самар'),
+    ('Дніпропетровська область', 'Першотравенськ', 'Шахтарське'),
+    ('Житомирська область', 'Новоград-Волинський', 'Звягель'),
+    ('Луганська область', 'Сєвєродонецьк', 'Сіверськодонецьк'),
+    ('Луганська область', 'Новопсков', 'Айдар'),
+    ('Львівська область', 'Червоноград', 'Шептицький'),
+    ('Одеська область', 'Южне', 'Південне'),
+    ('Харківська область', 'Красноград', 'Берестин'),
+    ('Харківська область', 'Первомайський', 'Златопіль'),
+)
+
 
 def normalize_place_name(value: str) -> str:
     value = (value or '').lower()
@@ -34,10 +48,14 @@ def search_cities(q: str, region_id=None, limit=None):
         return City.objects.none()
     cap = int(settings.CITY_SEARCH_LIMIT)
     limit = cap if limit is None else max(1, min(int(limit), cap))
-    qs = City.objects.filter(is_active=True, search_name__contains=term).select_related('region')
+    renamed = Q()
+    for region, former, present in RENAMED_TOWNS:
+        if normalize_place_name(former).startswith(term):
+            renamed |= Q(region__name=region, search_name=normalize_place_name(present), is_major=True)
+    qs = City.objects.filter(Q(search_name__contains=term) | renamed, is_active=True).select_related('region')
     if region_id is not None:
         qs = qs.filter(region_id=region_id)
-    word_start = Q(search_name__startswith=term) | Q(search_name__contains=f' {term}') | Q(
+    word_start = renamed | Q(search_name__startswith=term) | Q(search_name__contains=f' {term}') | Q(
         search_name__contains=f'-{term}')
     return qs.annotate(
         _rank=Case(When(word_start, then=Value(0)), default=Value(1), output_field=IntegerField()),

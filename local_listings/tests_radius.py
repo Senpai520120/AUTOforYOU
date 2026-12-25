@@ -140,8 +140,7 @@ class TestCityCoordinates(CleanCacheTestCase):
     def test_city_seed_fills_them(self):
         call_command('seed_regions', stdout=StringIO())
         self.assertEqual(self._point('Львівська область', 'Львів'), (Decimal(LVIV[0]), Decimal(LVIV[1])))
-        # the data file has no row for the ambiguous name
-        self.assertEqual(self._point('Миколаївська область', 'Жовтневе'), (None, None))
+        self.assertEqual(list(City.objects.filter(latitude=None).values_list('name', flat=True)), [])
 
     def test_only_empty_coordinates_of_the_listed_town_are_filled(self):
         lviv = Region.objects.create(name='Львівська область', slug='lviv')
