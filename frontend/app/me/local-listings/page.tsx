@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import { localApi, MY_LISTING_SECTIONS, type MyListingSection, type MyListingsPage } from '@/api/local';
 import { dealsApi } from '@/api/deals';
-import { LocalListing, SoldWhereOption } from '@/lib/types';
+import { LocalListing, LocalStatus, SoldWhereOption } from '@/lib/types';
 import LoadingState from '@/components/ui/LoadingState';
 import ErrorState from '@/components/ui/ErrorState';
 import EmptyState from '@/components/ui/EmptyState';
@@ -77,7 +77,7 @@ interface SoldModalState { listing: LocalListing; buyers: Buyer[]; loading: bool
 /** Опитування «Де продали?»: options === null — варіанти ще вантажаться; помилка завантаження не блокує продаж. */
 interface OffSiteState { listing: LocalListing; options: SoldWhereOption[] | null; busy: boolean; error: string; }
 
-const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
+const STATUS_BADGE: Record<LocalStatus, { label: string; cls: string }> = {
   active:   { label: 'Активне',         cls: 'bg-success/10 text-success' },
   pending:  { label: 'На модерації',    cls: 'bg-warning/15 text-foreground' },
   rejected: { label: 'Відхилено',       cls: 'bg-destructive/10 text-destructive' },
@@ -112,7 +112,8 @@ export default function MyLocalListingsPage() {
   const payments = useC2C().paymentsEnabled;
   // 9.14: the tab lives in the URL (?tab=), so a reload, a link and «back» keep it.
   const router = useRouter();
-  const tab = useSearchParams().get('tab');
+  const searchParams = useSearchParams();
+  const tab = searchParams.get('tab');
   const section: MyListingSection = isSection(tab) ? tab : 'current';
   const [counts, setCounts] = useState<MyListingsPage['counts']>();
   const fetchPage = useCallback(async (page: number) => {
@@ -129,12 +130,8 @@ export default function MyLocalListingsPage() {
     localApi.config().then((c) => { if (alive) setMinPhotos(c.min_photos ?? 0); }).catch(() => undefined);
     return () => { alive = false; };
   }, []);
-  // ?payment=<order_id> після повернення з LiqPay; читається на клієнті (сторінка за авторизацією).
-  const [paymentOrder, setPaymentOrder] = useState<string | null>(null);
-  useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get('payment');
-    if (id) setPaymentOrder(id);
-  }, []);
+  // ?payment=<order_id> on the way back from LiqPay; kept after a tab change drops it from the address.
+  const [paymentOrder] = useState(() => searchParams.get('payment'));
   const [modal, setModal] = useState<ModalState | null>(null);
   const [soldModal, setSoldModal] = useState<SoldModalState | null>(null);
   const [proposingTo, setProposingTo] = useState<number | null>(null);
@@ -282,7 +279,7 @@ export default function MyLocalListingsPage() {
                 <button
                   key={b.id}
                   onClick={() => handleProposeDeal(b.id)}
-                  disabled={proposingTo === b.id}
+                  disabled={proposingTo !== null}
                   className="w-full flex items-center justify-between border border-border hover:bg-link/10 rounded-lg px-4 py-2.5 text-sm text-left disabled:opacity-60"
                 >
                   <span>{b.display_name}</span>
@@ -356,7 +353,7 @@ export default function MyLocalListingsPage() {
         </div>
       </div>
 
-      {payments && paymentOrder && (
+      {paymentOrder && (
         <PaymentStatusNotice
           orderId={paymentOrder}
           onApplied={load}

@@ -7,6 +7,7 @@ import { ICON_STROKE } from '@/lib/utils';
 import LocalListingFilters from '@/components/local/LocalListingFilters';
 import LocalCatalogGrid from './LocalCatalogGrid';
 import SaveSearchButton from '@/components/local/SaveSearchButton';
+import TopMasters from '@/components/services/TopMasters';
 import { getC2CFlags } from '@/lib/c2c';
 import { buildMetadata, hasFilters } from '@/lib/seo';
 import { INTERNAL_API_URL, internalHeaders } from '@/lib/config.server';
@@ -120,6 +121,8 @@ export default async function UaCatalogPage({
           <LocalCatalogGrid data={data} params={params} page={page} postingEnabled={flags.postingEnabled} />
         )}
       </div>
+
+      <TopMasters cityId={typeof params.city === 'string' ? params.city : undefined} />
     </div>
   );
 }

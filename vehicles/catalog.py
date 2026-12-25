@@ -115,6 +115,29 @@ def adopt_listing_texts(listings, make_model, model_model) -> int:
 
 
 @transaction.atomic
+def add_catalogue(makes: dict[str, dict[str, list[str]]], make_aliases: dict[str, list[str]]) -> tuple[int, int]:
+    """Adds {make: {model: other spellings}}; existing records and spellings stay. (new makes, new models)"""
+    from .models import VehicleMake, VehicleMakeAlias, VehicleModel, VehicleModelAlias
+
+    before = VehicleMake.objects.count(), VehicleModel.objects.count()
+    for make_name, models in makes.items():
+        make = get_or_create_make(make_name, VehicleMake)
+        for alias in map(normalize_key, make_aliases.get(make_name, ())):
+            if not VehicleMake.objects.filter(search_key=alias).exists():
+                VehicleMakeAlias.objects.get_or_create(alias=alias, defaults={'make': make})
+        aliases = []
+        for name, spellings in models.items():
+            model = get_or_create_model(make, name, VehicleModel)
+            keys = {normalize_key(spelling)[:100] for spelling in spellings} - {model.search_key}
+            aliases += [VehicleModelAlias(model=model, alias=key) for key in sorted(keys)]
+        # A spelling that is a model of its own, or leads to another one, is left alone.
+        taken = set(VehicleModel.objects.filter(make=make).values_list('search_key', flat=True))
+        taken |= set(VehicleModelAlias.objects.filter(model__make=make).values_list('alias', flat=True))
+        VehicleModelAlias.objects.bulk_create([alias for alias in aliases if alias.alias not in taken])
+    return VehicleMake.objects.count() - before[0], VehicleModel.objects.count() - before[1]
+
+
+@transaction.atomic
 def merge_makes(target, sources) -> None:
     """Moves listings, models and aliases of `sources` into `target`; the sources stay, deactivated."""
     from local_listings.models import LocalListing

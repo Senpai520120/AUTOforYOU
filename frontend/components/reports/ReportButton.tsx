@@ -1,5 +1,6 @@
 'use client';
 import { useId, useState } from 'react';
+import Link from 'next/link';
 import Modal from '@/components/ui/Modal';
 import { useAuth } from '@/lib/auth-context';
 import { reportsApi } from '@/api/reports';
@@ -42,7 +43,7 @@ export default function ReportButton(props: Props) {
   const aboutUser = !('listingId' in props);
   const reasons = aboutUser ? USER_REASONS : LISTING_REASONS;
   const title = aboutUser ? 'Поскаржитися на користувача' : 'Поскаржитися';
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const reasonId = useId();
   const commentId = useId();
   const [open, setOpen] = useState(false);
@@ -53,6 +54,16 @@ export default function ReportButton(props: Props) {
   const [error, setError] = useState('');
 
   // Nobody complains about themselves (the own seller page).
+  if (authLoading) return null;
+  if (!user && 'listingId' in props) {
+    return (
+      <Button asChild variant="ghost" className={className}>
+        <Link href={`/login?next=${encodeURIComponent(`/local/${props.listingId}`)}`} rel="nofollow">
+          <Flag strokeWidth={ICON_STROKE} aria-hidden="true" /> Поскаржитися
+        </Link>
+      </Button>
+    );
+  }
   if (!user || ('sellerId' in props && props.sellerId === user.id)) return null;
   // «Інше» about a person says nothing without the explanation; the server requires it too.
   const commentRequired = aboutUser && reason === 'other';

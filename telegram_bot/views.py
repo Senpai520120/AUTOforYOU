@@ -19,6 +19,8 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from users.authentication import lock_authenticated_user
+from users.emails import send_telegram_unlinked_notice
+from users.social_views import NO_PASSWORD_DETAIL, WRONG_PASSWORD_DETAIL, PasswordProofSerializer
 
 from .models import TelegramLinkToken, unlink_telegram
 from .provider import get_telegram_provider, telegram_real_ready
@@ -28,8 +30,20 @@ logger = logging.getLogger(__name__)
 
 
 LINK_TTL_MINUTES = 30
+NOT_LINKED_DETAIL = "Telegram не прив'язаний."
+UNLINK_NO_PASSWORD_DETAIL = 'Надішліть боту команду /unlink або спочатку задайте пароль: «Забули пароль?» на сторінці входу.'
 # Правила Telegram для username бота: 5-32 символа, латиница, цифры, подчёркивание.
 _USERNAME_RE = re.compile(r'^[A-Za-z0-9_]{5,32}$')
+
+
+def _password_refusal(user, data, no_password_detail: str):
+    if not user.has_usable_password():
+        return Response({'detail': no_password_detail}, status=400)
+    serializer = PasswordProofSerializer(data=data)
+    serializer.is_valid(raise_exception=True)
+    if not user.check_password(serializer.validated_data['password']):
+        return Response({'password': [WRONG_PASSWORD_DETAIL]}, status=400)
+    return None
 
 
 class TelegramLinkTokenView(APIView):
@@ -39,6 +53,8 @@ class TelegramLinkTokenView(APIView):
     выдача нового аннулирует прежние неиспользованные токены пользователя.
     Бот не настроен (нет токена бота, TELEGRAM_BOT_USERNAME или режим не real) ->
     `configured: false`, токен не создаётся.
+    Staff and an account that already has a Telegram send `{"password": "..."}`: without it or with a wrong one
+    the answer is 400 `{"password": [...]}` and no token is issued.
     """
     permission_classes = [IsAuthenticated]
     throttle_classes = [ScopedRateThrottle]
@@ -53,6 +69,11 @@ class TelegramLinkTokenView(APIView):
             })
         with transaction.atomic():
             user = lock_authenticated_user(request.user)
+            # A stolen session must not attach its own chat to an account that has something to lose.
+            if user.is_staff or user.telegram_id is not None:
+                refusal = _password_refusal(user, request.data, NO_PASSWORD_DETAIL)
+                if refusal is not None:
+                    return refusal
             TelegramLinkToken.revoke_unused(user)
             token_obj = TelegramLinkToken.issue(
                 user=user,
@@ -72,12 +93,21 @@ class TelegramUnlinkView(APIView):
     """
     DELETE /api/v1/telegram/link/
     Відв'язує Telegram-акаунт від профілю поточного користувача и аннулирует его неиспользованные токены.
+    Needs `{"password": "..."}`: with the chat gone, a stolen session could link its own one as the first.
     """
     permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'telegram_link'
 
     def delete(self, request):
+        if request.user.telegram_id is None:
+            return Response({'detail': NOT_LINKED_DETAIL}, status=400)
+        refusal = _password_refusal(request.user, request.data, UNLINK_NO_PASSWORD_DETAIL)
+        if refusal is not None:
+            return refusal
         if not unlink_telegram(request.user.pk):
-            return Response({'detail': "Telegram не прив'язаний."}, status=400)
+            return Response({'detail': NOT_LINKED_DETAIL}, status=400)
+        send_telegram_unlinked_notice(request.user)
         return Response({'ok': True})
 
 

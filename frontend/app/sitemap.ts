@@ -1,8 +1,8 @@
 import type { MetadataRoute } from 'next';
 import type { BlogCard, Listing, LocalListing, PaginatedResponse } from '@/lib/types';
-import { serverGet } from '@/lib/server-api';
+import { ApiUnavailableError, serverGet } from '@/lib/server-api';
 import { isC2CEnabled } from '@/lib/c2c';
-import { isModuleEnabled } from '@/lib/site-settings';
+import { getSiteSettings, isModuleEnabled } from '@/lib/site-settings';
 import { getArticle, getCases, getPrices, isHowItWorksPublished } from '@/lib/content';
 import { getLandingList, getSelections } from '@/lib/landings';
 import { getAbout } from '@/lib/about';
@@ -41,6 +41,8 @@ async function fetchAll<T>(path: string, limit: number): Promise<T[]> {
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  // A 5xx keeps the previous map; a short one would tell that whole sections are gone.
+  if ((await getSiteSettings()) === null) throw new ApiUnavailableError();
   const limit = maxUrls();
   const [c2c, lotsOn, servicesOn, howItWorksOn, landings, about, customs, prices, cases, selections] = await Promise.all([
     isC2CEnabled(), isModuleEnabled('lots'), isModuleEnabled('services'), isHowItWorksPublished(600),

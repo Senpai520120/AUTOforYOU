@@ -1,5 +1,5 @@
 /** Directory of masters (task 9.63): types of /api/v1/services/ and labels shared by its pages. */
-import { formatNumber } from '@/lib/format';
+import { formatNumber, CURRENCY_SIGNS } from '@/lib/format';
 import { pluralUk } from '@/lib/plural';
 
 export type ProKind = 'private' | 'fop' | 'sto';
@@ -62,6 +62,9 @@ export interface NewWorkCard {
 }
 
 export const MAX_WORK_CARDS = 10;
+
+/** Slug of the category that looks a car over before it is bought (services/migrations). */
+export const INSPECTION_CATEGORY = 'diahnostyka';
 
 export interface ProCardData {
   id: number;
@@ -188,6 +191,8 @@ export interface ClientServiceRequest extends ServiceRequestBase {
   master: number;
   master_name: string;
   master_is_public: boolean;
+  /** The server decides: a finished job, or an accepted one that fell through. */
+  can_review: boolean;
 }
 
 export interface IncomingServiceRequest extends ServiceRequestBase {
@@ -223,11 +228,9 @@ export const REQUEST_STATUS_LABELS: Record<ServiceRequestStatus, string> = {
   cancelled: 'Скасована',
 };
 
-export const CURRENCY_LABELS: Record<PriceCurrency, string> = { UAH: 'грн', USD: '$', EUR: '€' };
-
 export function priceFromLabel(offer: Pick<ProOffer, 'price_from' | 'currency'>): string {
   if (offer.price_from === null) return 'ціна за домовленістю';
-  return `від ${formatNumber(offer.price_from)} ${CURRENCY_LABELS[offer.currency]}`;
+  return `від ${formatNumber(offer.price_from)} ${CURRENCY_SIGNS[offer.currency]}`;
 }
 
 export function carLabel(r: Pick<ServiceRequestBase, 'car_make' | 'car_model' | 'car_year'>): string {
@@ -236,7 +239,7 @@ export function carLabel(r: Pick<ServiceRequestBase, 'car_make' | 'car_model' | 
 
 // Booking calendar (task 9.74). Times are sent and shown as Kyiv time.
 
-export type BookingStatus = 'proposed' | 'confirmed' | 'declined' | 'cancelled';
+export type BookingStatus = 'proposed' | 'confirmed' | 'declined' | 'cancelled' | 'expired';
 
 export interface BookingSlot {
   id: number;
@@ -259,6 +262,7 @@ export const BOOKING_STATUS_LABELS: Record<BookingStatus, string> = {
   confirmed: 'Підтверджено',
   declined: 'Відхилено майстром',
   cancelled: 'Скасовано клієнтом',
+  expired: 'Без відповіді майстра',
 };
 
 export const SLOT_DURATIONS = [[30, '30 хв'], [60, '1 година'], [120, '2 години'], [240, '4 години']] as const;

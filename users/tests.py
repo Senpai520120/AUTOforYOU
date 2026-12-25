@@ -170,6 +170,11 @@ class TestDealerApplyAPI(APITestCase):
         resp = self.client.post(APPLY_URL, _APPLY_DATA)
         self.assertEqual(resp.status_code, status.HTTP_401_UNAUTHORIZED)
 
+    def test_wrong_phone_returns_400(self):
+        resp = self.client.post(APPLY_URL, {**_APPLY_DATA, 'contact_phone': '12345'})
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(list(resp.json()), ['contact_phone'])
+
     def test_missing_fields_returns_400(self):
         resp = self.client.post(APPLY_URL, {'company_name': 'only'})
         self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)

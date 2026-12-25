@@ -9,6 +9,7 @@ import { EmailChangeSection } from './EmailChangeSection';
 import { SessionsSection } from './SessionsSection';
 import { SignInMethodsSection } from './SignInMethodsSection';
 import CabinetBackLink from '@/components/ui/CabinetBackLink';
+import { TOO_MANY_ATTEMPTS } from '@/lib/errors';
 
 export default function SecurityPage() {
   const { user, loading, logoutAll } = useRequireAuth();
@@ -43,7 +44,7 @@ export default function SecurityPage() {
       setMethodsVersion(version => version + 1);
       setOldPassword(''); setPassword(''); setPassword2('');
     } catch (err) {
-      if (err instanceof ApiError && err.status === 429) setError('Забагато спроб. Спробуйте пізніше.');
+      if (err instanceof ApiError && err.status === 429) setError(TOO_MANY_ATTEMPTS);
       else {
         const parsed = splitFieldErrors(
           err, ['old_password', 'new_password', 'new_password2'], 'Не вдалося змінити пароль. Спробуйте пізніше.',

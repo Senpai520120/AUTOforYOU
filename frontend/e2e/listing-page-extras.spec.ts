@@ -177,3 +177,42 @@ test.describe('9.10: recently viewed', () => {
     expect(errors).toEqual([]);
   });
 });
+
+test.describe('9.86: crash-test stars', () => {
+  const RATING = {
+    overall: 5, front: 4, side: null, rollover: 4, tested: '2018 Toyota Camry 4 DR FWD',
+    url: 'https://www.nhtsa.gov/vehicle/2018/TOYOTA/CAMRY',
+  };
+
+  test('the block appears when the worker has the answer', async ({ page }) => {
+    let asked = 0;
+    await page.clock.install();
+    await page.route('**/api/v1/vehicles/safety-rating/**', (route) => {
+      asked += 1;
+      return route.fulfill({ json: asked === 1 ? { rating: null, pending: true } : { rating: RATING, pending: false } });
+    });
+    await openAd(page, await adId(page.request, 'Lifecycle', 'LcSimilar'));
+    await expect.poll(() => asked).toBe(1);
+    const block = page.getByTestId('safety-rating');
+    await expect(block).toHaveCount(0);
+    await page.clock.fastForward(10_000);
+    await expect(block.getByRole('heading')).toContainText('5 з 5');
+    await expect(block.getByRole('term')).toHaveText(['Лобове зіткнення', 'Стійкість до перекидання']);
+  });
+});
+
+test('9.84: recalls name the system in Ukrainian, an unknown one stays as NHTSA wrote it', async ({ page }) => {
+  const recall = (campaign: string, component: string) => (
+    { campaign, component, summary: '', report_date: '2020-11-04', url: 'https://www.nhtsa.gov/recalls' });
+  await page.route('**/api/v1/vehicles/recalls/**', (route) => route.fulfill({ json: { count: 3, results: [
+    recall('20V1', 'FUEL SYSTEM, GASOLINE:DELIVERY:FUEL PUMP'), recall('20V2', 'UNKNOWN OR OTHER'), recall('20V3', 'NEW SYSTEM:PART'),
+  ] } }));
+  await openAd(page, await adId(page.request, 'Lifecycle', 'LcSimilar'));
+  const rows = page.getByTestId('recalls-block').getByRole('listitem');
+  await expect(rows).toContainText(['Паливна система (бензин)', 'Без вказаного вузла', 'NEW SYSTEM']);
+});
+
+test('9.84: a shared calculation that is gone says so in the heading', async ({ page }) => {
+  await page.goto('/shared-calculation#no-such-link');
+  await expect(page.getByRole('heading', { level: 1, name: 'Розрахунок не знайдено' })).toBeVisible();
+});

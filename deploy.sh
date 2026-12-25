@@ -282,10 +282,10 @@ up_stack() { # $1 = тег; $2 = --build или пусто
     IMAGE_TAG="$tag" dc "${args[@]}" "${WAIT_SERVICES[@]}" || return 1
     # Остальные сервисы (bot, backup, mailpit в e2e): без --wait.
     IMAGE_TAG="$tag" dc up -d || return 1
-    # nginx резолвит backend/frontend один раз при старте: у пересозданных контейнеров новые IP,
-    # без reload он шлёт запросы на старые адреса и отдаёт 503 (проверено повторным деплоем).
-    log "Перечитываю адреса upstream: nginx -s reload"
-    IMAGE_TAG="$tag" dc exec -T nginx nginx -s reload || return 1
+    # The templates are rendered when the container starts, and Compose does not see that they changed: a reload
+    # would keep the old limits and headers. The new container also resolves the new backend/frontend addresses.
+    log "Пересоздаю nginx: новые шаблоны и адреса upstream"
+    IMAGE_TAG="$tag" dc up -d --no-deps --force-recreate --wait --wait-timeout "$WAIT_TIMEOUT" nginx || return 1
 }
 
 # Каждый деплой оставляет образы со своим тегом (~1,5 ГБ на тег): храним только текущий и предыдущий

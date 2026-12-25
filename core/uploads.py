@@ -19,6 +19,7 @@ import io
 import os
 import posixpath
 import re
+import threading
 import warnings
 from urllib.parse import quote
 from uuid import uuid4
@@ -129,7 +130,7 @@ def sanitize_image(file, *, max_bytes=None, subdir='', enforce_size=True, max_si
     max_pixels = _max_pixels()
     bad_type = f'Файл не є зображенням допустимого формату ({_allowed_human(formats)}).'
 
-    with warnings.catch_warnings():
+    with _decoding, warnings.catch_warnings():
         # DecompressionBombWarning (> MAX_IMAGE_PIXELS) — тоже отказ, а не предупреждение.
         warnings.simplefilter('error', Image.DecompressionBombWarning)
         try:
@@ -151,6 +152,8 @@ def sanitize_image(file, *, max_bytes=None, subdir='', enforce_size=True, max_si
             raise ImageUploadError(_too_many_pixels(max_pixels))
         if getattr(img, 'is_animated', False) or getattr(img, 'n_frames', 1) > 1:
             raise ImageUploadError('Анімовані зображення не підтримуються.')
+        if max_side and not quarter_turn:
+            img.draft(None, (max_side, max_side))  # JPEG only: decoded at 1/2, 1/4 or 1/8, never below max_side
         try:
             img.load()  # обрезанный файл падает здесь, verify() его не ловит
             img = ImageOps.exif_transpose(img)
@@ -174,6 +177,10 @@ def sanitize_image(file, *, max_bytes=None, subdir='', enforce_size=True, max_si
             raise ImageUploadError('Файл пошкоджений або обрізаний.') from None
 
     return _to_content(clean, fmt, subdir)
+
+
+# A picture of 25 MP takes ~100 MB decoded, and a request brings up to ten: one at a time in a process.
+_decoding = threading.Lock()
 
 
 def _shrink(img, max_side):

@@ -3,8 +3,8 @@ import type { Metadata } from 'next';
 import LocalListingDetail from './LocalListingDetail';
 import { LocalListing } from '@/lib/types';
 import { buildMetadata } from '@/lib/seo';
-import { isC2CEnabled } from '@/lib/c2c';
-import { serverGet, serverGetAuthed } from '@/lib/server-api';
+import { isC2CEnabled, requireC2C } from '@/lib/c2c';
+import { serverFind, serverGet, serverGetAuthed } from '@/lib/server-api';
 import JsonLd from '@/components/seo/JsonLd';
 import { isModuleEnabled } from '@/lib/site-settings';
 import MastersLinks from '@/components/services/MastersLinks';
@@ -12,22 +12,22 @@ import { localListingLd } from '@/lib/jsonld';
 import { cache } from 'react';
 import type { PaginatedResponse } from '@/lib/types';
 import { formatNumber } from '@/lib/format';
+import { PUBLIC_STATUSES } from '@/lib/local-status';
 
 // 4.3 (10-Q8): the page is personal for the owner (own pending/hidden/blocked listing), so it is rendered per request.
 export const dynamic = 'force-dynamic';
 
-const PUBLIC_STATUSES = ['active', 'sold'];
 
 /**
  * The owner's cookie goes to the API first (serverGetAuthed): the backend shows a non-public listing only to
- * its owner. Everybody else (and any failure) falls back to the anonymous request. revalidate 0: a removed
+ * its owner. Everybody else falls back to the anonymous request. revalidate 0: a removed
  * listing must not stay visible for a minute (10-Q18). Deduplicated per render for generateMetadata + page.
  */
 const getListing = cache(async (id: string): Promise<LocalListing | null> => {
   // Не число — нічого не питаємо в API (як sellers/[id]).
   if (!/^\d{1,10}$/.test(id)) return null;
   const path = `/api/v1/local/listings/${id}/`;
-  return (await serverGetAuthed<LocalListing>(path)) ?? (await serverGet<LocalListing>(path, 0));
+  return (await serverGetAuthed<LocalListing>(path)) ?? (await serverFind<LocalListing>(path, 0));
 });
 
 /** F6: «Схожі оголошення» — активні того ж бренду, без поточного. Збій API = порожній блок. */
@@ -41,7 +41,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   // Розділ вимкнено або оголошення не публічне: метадані без даних. og:image дає opengraph-image.tsx.
   if (!(await isC2CEnabled())) return { title: 'Оголошення не знайдено' };
-  const listing = await getListing(id);
+  const listing = await getListing(id).catch(() => null);
   if (!listing) return { title: 'Оголошення не знайдено' };
   // Owner preview of a non-public listing: never indexed.
   if (!PUBLIC_STATUSES.includes(listing.status)) return { title: 'Моє оголошення', robots: { index: false, follow: false } };
@@ -58,10 +58,11 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
 export default async function LocalListingPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  await requireC2C();
   const listing = await getListing(id);
-  // The API already hides non-public listings from non-owners; C2C must be enabled for the section at all.
+  // The API already hides non-public listings from non-owners.
   // deleted is for the admin only; the public page never shows it, even to a moderator.
-  if (!listing || listing.status === 'deleted' || !(await isC2CEnabled())) notFound();
+  if (!listing || listing.status === 'deleted') notFound();
   const isPublic = PUBLIC_STATUSES.includes(listing.status);
   const similar = isPublic ? await getSimilar(listing) : [];
   const ld = isPublic ? localListingLd(listing) : null;
@@ -69,7 +70,7 @@ export default async function LocalListingPage({ params }: { params: Promise<{ i
     <>
       {ld && <JsonLd data={ld} />}
       <LocalListingDetail listing={listing} similar={similar} showImport={await isModuleEnabled('buy_vs_import')}
-        showRegistry={await isModuleEnabled('mvs_registry')} />
+        showRegistry={await isModuleEnabled('mvs_registry')} showInspection={await isModuleEnabled('service_feed')} />
       {isPublic && <MastersLinks cityId={listing.city} />}
     </>
   );

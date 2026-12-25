@@ -8,10 +8,11 @@ from unittest import skipUnless
 from unittest.mock import AsyncMock, patch
 
 from aiogram import Bot, Dispatcher
-from aiogram.methods import SendMessage
+from aiogram.methods import EditMessageText, SendMessage
 from aiogram.types import InlineKeyboardMarkup
 from asgiref.sync import async_to_sync
 from django.contrib.auth import get_user_model
+from django.core import mail
 from django.core.cache import cache
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -27,6 +28,7 @@ from .dispatcher import get_dispatcher
 from .management.commands.run_bot import Command as RunBotCommand
 from .middleware import UserBindingMiddleware
 from .models import TelegramLinkToken
+from .views import UNLINK_NO_PASSWORD_DETAIL
 
 User = get_user_model()
 
@@ -161,18 +163,33 @@ class TelegramUnlinkApiTest(TestCase):
         neighbour = User.objects.create_user(email='neighbour@test.com', password='pass', telegram_id=777002)
         client = APIClient()
         client.force_authenticate(user)
-        self.assertEqual(client.delete(self.URL).status_code, 200)
+        self.assertEqual(client.delete(self.URL, {'password': 'pass'}, format='json').status_code, 200)
+        self.assertEqual([(m.to, m.subject) for m in mail.outbox], [([user.email], "AUTOforYOU: Telegram відв'язано")])
         user.refresh_from_db()
         neighbour.refresh_from_db()
         self.assertIsNone(user.telegram_id)
         self.assertEqual(neighbour.telegram_id, 777002)
+
+    def test_unlink_needs_the_password(self):
+        user = User.objects.create_user(email='kept@test.com', password='pass', telegram_id=777004)
+        client = APIClient()
+        client.force_authenticate(user)
+        for body in ({}, {'password': 'wrong'}):
+            with self.subTest(body):
+                response = client.delete(self.URL, body, format='json')
+                self.assertEqual((response.status_code, list(response.json())), (400, ['password']))
+        user.set_unusable_password()
+        self.assertEqual(client.delete(self.URL, {'password': 'pass'}, format='json').json(),
+                         {'detail': UNLINK_NO_PASSWORD_DETAIL})
+        user.refresh_from_db()
+        self.assertEqual(user.telegram_id, 777004)
 
     def test_unlink_revokes_unused_tokens(self):
         user = User.objects.create_user(email='tok@test.com', password='pass', telegram_id=777003)
         token = TelegramLinkToken.issue(user=user, expires_at=timezone.now() + timedelta(minutes=10))
         client = APIClient()
         client.force_authenticate(user)
-        self.assertEqual(client.delete(self.URL).status_code, 200)
+        self.assertEqual(client.delete(self.URL, {'password': 'pass'}, format='json').status_code, 200)
         token.refresh_from_db()
         self.assertTrue(token.used)
 
@@ -190,18 +207,25 @@ TG_USER_ID = 555001
 SITE_URL = 'https://site.test'
 
 
-def _update(text: str, update_id: int = 1, from_id: int = TG_USER_ID) -> str:
+def _update(text: str, update_id: int = 1, from_id: int = TG_USER_ID, chat_type: str = 'private') -> str:
     command_len = len(text.split(' ', 1)[0]) if text.startswith('/') else 0
     message = {
         'message_id': update_id,
         'date': 0,
-        'chat': {'id': from_id, 'type': 'private'},
+        'chat': {'id': from_id, 'type': chat_type},
         'from': {'id': from_id, 'is_bot': False, 'first_name': 'Test'},
         'text': text,
     }
     if command_len:
         message['entities'] = [{'type': 'bot_command', 'offset': 0, 'length': command_len}]
     return json.dumps({'update_id': update_id, 'message': message})
+
+
+def _press(data: str, update_id: int, from_id: int, chat_type: str) -> str:
+    return json.dumps({'update_id': update_id, 'callback_query': {
+        'id': '1', 'from': {'id': from_id, 'is_bot': False, 'first_name': 'Test'}, 'chat_instance': '1', 'data': data,
+        'message': {'message_id': 1, 'date': 1_700_000_000, 'chat': {'id': from_id, 'type': chat_type}, 'text': 'x'},
+    }})
 
 
 class TelegramUpdateTestCase(TestCase):
@@ -230,6 +254,7 @@ class BotRuntimeTestCase(TelegramUpdateTestCase):
     def setUp(self):
         super().setUp()
         self.sent = []
+        self.presses = 0
         sent = self.sent
 
         async def fake_call(bot, method, request_timeout=None):
@@ -242,20 +267,31 @@ class BotRuntimeTestCase(TelegramUpdateTestCase):
         # Очистка кэша Update (segfault 139) - в базовом классе TelegramUpdateTestCase,
         # вторая страховка - core.test_runner.IsolatedDiscoverRunner.
 
-    def send(self, text: str, update_id: int = 1, from_id: int = TG_USER_ID):
+    def send(self, text: str, update_id: int = 1, from_id: int = TG_USER_ID, chat_type: str = 'private'):
+        return self._post_update(_update(text, update_id, from_id, chat_type))
+
+    def press(self, data: str, from_id: int = TG_USER_ID, chat_type: str = 'private'):
+        self.presses += 1
+        return self._post_update(_press(data, 1000 + self.presses, from_id, chat_type))  # not an id of a message
+
+    def confirm_link(self, token, from_id: int = TG_USER_ID):
+        """«Так» under the question of /start link_<token>."""
+        return self.press(f'lk:yes:{token.raw_token}', from_id)
+
+    def _post_update(self, body: str):
         with self.settings(
             TELEGRAM_BOT_TOKEN=BOT_TOKEN,
             TELEGRAM_WEBHOOK_SECRET=WEBHOOK_SECRET,
             SITE_URL=SITE_URL,
         ):
             return self.client.post(
-                self.URL, data=_update(text, update_id, from_id),
+                self.URL, data=body,
                 content_type='application/json',
                 HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN=WEBHOOK_SECRET,
             )
 
-    def messages(self) -> list[SendMessage]:
-        return [m for m in self.sent if isinstance(m, SendMessage)]
+    def messages(self) -> list[SendMessage | EditMessageText]:
+        return [m for m in self.sent if isinstance(m, SendMessage | EditMessageText)]
 
     def replies(self) -> list[str]:
         return [m.text for m in self.messages()]
@@ -327,6 +363,11 @@ class BotLatestTest(BotRuntimeTestCase):
 
         self.assertEqual(sorted(self._listing_ids()), sorted([in_stock.pk, in_transit.pk]))
 
+    def test_demo_lots_are_not_shown(self):
+        self._listing('1HGCM82633A000301', is_demo=True)
+        self.send('/latest')
+        self.assertEqual(self.replies(), ['Наразі немає активних оголошень.'])
+
     def test_latest_hides_lots_when_lots_disabled(self):
         self._listing('1HGCM82633A000201')
         with self.settings(LOTS_ENABLED=False):
@@ -372,12 +413,13 @@ class BotAccountLinkTest(BotRuntimeTestCase):
     def test_valid_token_links_account(self):
         token = self._token()
         self.send(f'/start link_{token.raw_token}')
+        self.confirm_link(token)
 
         self.user.refresh_from_db()
         token.refresh_from_db()
         self.assertEqual(self.user.telegram_id, TG_USER_ID)
         self.assertTrue(token.used)
-        reply, ask = self.replies()  # 4.10: после привязки бот просит поделиться контактом
+        _question, reply, ask = self.replies()  # 4.10: после привязки бот просит поделиться контактом
         self.assertIn('успішно', reply)
         self.assertIn('Поділитися контактом', ask)
 
@@ -395,6 +437,7 @@ class BotAccountLinkTest(BotRuntimeTestCase):
                     **{'is_banned': False, 'is_active': True, 'deletion_scheduled_at': None, 'deleted_at': None, **change})
                 token = self._token()
                 self.send(f'/start link_{token.raw_token}')
+                self.confirm_link(token)
                 self.user.refresh_from_db()
                 token.refresh_from_db()
                 self.assertIsNone(self.user.telegram_id)
@@ -408,7 +451,7 @@ class BotAccountLinkTest(BotRuntimeTestCase):
             telegram_id=TG_USER_ID + 500, verified_phone='+380671234567', phone_verified_at=timezone.now())
         listing = make_local_listing(self.user, contact_phone='+380671234567')
         token = self._token()
-        self.send(f'/start link_{token.raw_token}')
+        self.confirm_link(token)
 
         self.user.refresh_from_db()
         self.assertEqual(self.user.telegram_id, TG_USER_ID)
@@ -425,14 +468,14 @@ class BotAccountLinkTest(BotRuntimeTestCase):
         # первая привязка (telegram_id был пуст): ничего не сбрасываем
         User.objects.filter(pk=self.user.pk).update(verified_phone='+380671234567', phone_verified_at=timezone.now())
         token = self._token()
-        self.send(f'/start link_{token.raw_token}')
+        self.confirm_link(token)
         self.user.refresh_from_db()
         self.assertEqual(self.user.verified_phone, '+380671234567')
 
     def test_token_cannot_be_reused(self):
         token = self._token()
-        self.send(f'/start link_{token.raw_token}', update_id=1)
-        self.send(f'/start link_{token.raw_token}', update_id=2, from_id=TG_USER_ID + 1)
+        self.confirm_link(token)
+        self.confirm_link(token, from_id=TG_USER_ID + 1)
 
         self.user.refresh_from_db()
         self.assertEqual(self.user.telegram_id, TG_USER_ID)
@@ -441,18 +484,22 @@ class BotAccountLinkTest(BotRuntimeTestCase):
     def test_expired_token_does_not_link(self):
         token = self._token(expires_at=timezone.now() - timedelta(minutes=1))
         self.send(f'/start link_{token.raw_token}')
+        self.confirm_link(token)
 
         self.user.refresh_from_db()
         self.assertIsNone(self.user.telegram_id)
-        self.assertIn('застаріло', self.replies()[0])
+        for reply in self.replies():
+            self.assertIn('застаріло', reply)
 
     def test_used_token_does_not_link(self):
         token = self._token(used=True)
         self.send(f'/start link_{token.raw_token}')
+        self.confirm_link(token)
 
         self.user.refresh_from_db()
         self.assertIsNone(self.user.telegram_id)
-        self.assertIn('застаріло', self.replies()[0])
+        for reply in self.replies():
+            self.assertIn('застаріло', reply)
 
     def test_malformed_token(self):
         self.send('/start link_not-a-uuid')
@@ -663,7 +710,8 @@ class BotLinkConflictTest(BotRuntimeTestCase):
         from tests.factories import make_user
         other = make_user(telegram_id=TG_USER_ID)
         token = self._token()
-        self.assertEqual(self.send(f'/start link_{token.raw_token}').status_code, 200)
+        self.send(f'/start link_{token.raw_token}')
+        self.confirm_link(token)
 
         self.user.refresh_from_db()
         other.refresh_from_db()
@@ -671,8 +719,9 @@ class BotLinkConflictTest(BotRuntimeTestCase):
         self.assertIsNone(self.user.telegram_id)
         self.assertEqual(other.telegram_id, TG_USER_ID)
         self.assertFalse(token.used)
-        [reply] = self.replies()
+        reply, answer = self.replies()
         self.assertIn('уже прив\'язано до іншого акаунту', reply)
+        self.assertEqual(answer, reply)
 
     def test_integrity_error_is_reported_as_taken(self):
         """Гонка: проверка занятости прошла, а уникальный индекс сработал при записи."""
@@ -684,7 +733,7 @@ class BotLinkConflictTest(BotRuntimeTestCase):
         def failing_save(obj, *a, **kw):
             raise IntegrityError('dup')
         with patch.object(CustomUser, 'save', failing_save):
-            self.assertEqual(self.send(f'/start link_{token.raw_token}').status_code, 200)
+            self.assertEqual(self.confirm_link(token).status_code, 200)
         token.refresh_from_db()
         self.assertFalse(token.used)
         self.assertIn('іншого акаунту', self.replies()[0])
@@ -699,8 +748,8 @@ class BotLinkConflictTest(BotRuntimeTestCase):
 
     def test_second_update_with_same_token_gets_expired(self):
         token = self._token()
-        self.send(f'/start link_{token.raw_token}', update_id=1)
-        self.send(f'/start link_{token.raw_token}', update_id=2, from_id=TG_USER_ID + 1)
+        self.confirm_link(token)
+        self.confirm_link(token, from_id=TG_USER_ID + 1)
         self.assertIn('успішно', self.replies()[0])
         self.assertIn('застаріло', self.replies()[2])  # [1] - просьба поделиться контактом (4.10)
 
@@ -712,7 +761,7 @@ class BotLinkConflictTest(BotRuntimeTestCase):
             TelegramLinkToken.objects.filter(pk=obj.pk).update(used=True)
             return True
         with patch.object(TelegramLinkToken, 'is_valid', valid_but_redeemed_meanwhile):
-            self.send(f'/start link_{token.raw_token}')
+            self.confirm_link(token)
         self.user.refresh_from_db()
         self.assertIsNone(self.user.telegram_id)
         self.assertIn('застаріло', self.replies()[0])
@@ -727,7 +776,7 @@ class BotLinkRaceTest(TransactionTestCase):
 
         from django.db import connections
 
-        from telegram_bot.handlers import _handle_link_token
+        from telegram_bot.linking import confirm
         from tests.factories import make_user
 
         user = make_user()
@@ -737,10 +786,8 @@ class BotLinkRaceTest(TransactionTestCase):
 
         def worker(tg_id):
             try:
-                message = SimpleNamespace(from_user=SimpleNamespace(id=tg_id), answer=AsyncMock())
                 barrier.wait(timeout=10)
-                async_to_sync(_handle_link_token)(message, str(token.raw_token))
-                replies.append(message.answer.await_args_list[0].args[0])  # [1] - просьба о контакте (4.10)
+                replies.append(confirm(tg_id, token.raw_token).text)
             except Exception as exc:  # noqa: BLE001
                 errors.append(exc)
             finally:

@@ -39,21 +39,21 @@ test.describe('Профіль /me/profile', () => {
     await page.reload();
     await expect(page.getByLabel('Ім\'я')).toHaveValue('Олена');
     await expect(page.getByLabel('Прізвище')).toHaveValue('Коваль');
-    await expect(page.getByLabel('Телефон')).toHaveValue('+380501234567');
+    await expect(page.getByLabel('Телефон')).toHaveValue('50 123 45 67');
   });
 
-  test('помилка: телефон не у форматі +380 — помилка поля, запиту немає', async ({ page, request, uniqueEmail }) => {
+  test('помилка: у телефоні не вистачає цифр — помилка поля, запиту немає', async ({ page, request, uniqueEmail }) => {
     const password = e2ePassword();
     await registerViaApi(request, uniqueEmail, password);
     await uiLogin(page, uniqueEmail, password);
     await page.goto('/me/profile');
-    await page.getByLabel('Телефон').fill('abc');
+    await page.getByLabel('Телефон').fill('050 123');
     await expectNoRequest(
       page,
       (r) => r.method() === 'PATCH' && r.url().includes('/api/v1/auth/profile/'),
       () => page.getByRole('button', { name: 'Зберегти' }).click(),
     );
-    await expect(page.getByText('Телефон у форматі +380XXXXXXXXX.')).toBeVisible();
+    await expect(page.getByText('Додайте ще 4 цифри.')).toBeVisible();
     await expect(page.getByLabel('Телефон')).toHaveAttribute('aria-invalid', 'true');
   });
 });

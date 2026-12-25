@@ -10,7 +10,8 @@ DEFAULT_H1 = 'Пригон {title} з США — ціна під ключ'
 # В публичный ответ не попадают сетка ставок и id тарифов (rates_snapshot) - они остаются в снимке заявки.
 CALCULATION_FIELDS = (
     'is_estimate', 'is_demo', 'rules_confirmed', 'rates_valid_from', 'rates_date', 'fees_checked_on', 'fees_stale', 'exclusions', 'currency', 'local_currency',
-    'usd_to_uah', 'exchange_rate_date', 'total_usd', 'total_usd_full', 'total_uah', 'breakdown', 'applied_rates', 'inputs',
+    'usd_to_uah', 'exchange_rate_date',
+    'exchange_rate_stale', 'exchange_rate_warning', 'total_usd', 'total_usd_full', 'total_uah', 'breakdown', 'applied_rates', 'inputs',
 )
 
 

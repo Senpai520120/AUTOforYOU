@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from core.c2c import c2c_enabled
 from local_listings.models import LocalListing
-from local_listings.services import is_price_reduced, public_price_rows
+from local_listings.services import is_price_reduced, public_price_rows, published_ads
 from notifications.services import notify
 
 from .models import Favorite, PriceDropAlert, PriceDropNotice
@@ -30,9 +30,8 @@ def notify_price_drop(listing_id: int) -> int:
     now = timezone.now()
     with transaction.atomic():
         # The lock makes a parallel copy of the task wait and then see the alert.
-        listing = LocalListing.objects.select_for_update().filter(
-            pk=listing_id, status=LocalListing.Status.ACTIVE).first()
-        if listing is None or (listing.expires_at is not None and listing.expires_at <= now):
+        listing = published_ads(LocalListing.objects.select_for_update()).filter(pk=listing_id).first()
+        if listing is None:
             return 0
         history = public_price_rows(listing)
         # The rule of the "price reduced" badge: raising a price and taking it back is not a drop.

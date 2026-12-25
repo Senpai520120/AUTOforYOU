@@ -15,7 +15,7 @@ import { Mail } from 'lucide-react';
 import { ICON_STROKE } from '@/lib/utils';
 
 function SendForm({ result }: { result: CalcResult }) {
-  const { config } = useAuthConfig();
+  const { config, error: configError, retry: retryConfig } = useAuthConfig();
   const captcha = useCaptchaState();
   const [email, setEmail] = useState('');
   const [sending, setSending] = useState(false);
@@ -53,7 +53,7 @@ function SendForm({ result }: { result: CalcResult }) {
           value={email} onChange={(e) => setEmail(e.target.value)} />
       </div>
       <Captcha config={config?.captcha ?? null} onToken={captcha.setToken} resetKey={captcha.resetKey}
-        onHoneypot={captcha.setWebsite} />
+        onHoneypot={captcha.setWebsite} configFailed={configError} onRetryConfig={retryConfig} />
       <Button type="submit" variant="outline" disabled={sending || !captcha.ready}>
         {sending ? 'Надсилаю...' : 'Надіслати лист'}
       </Button>

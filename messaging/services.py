@@ -132,7 +132,7 @@ def set_blocked(user, conversation: Conversation, blocked: bool) -> None:
         ContactBlock.objects.filter(blocker_id=user.pk, blocked_id=other_id).delete()
 
 
-def _first_admin():
+def import_dialog_recipient():
     """Отримувач імпортного діалогу: перший брокер, за його відсутності - перший admin."""
     return (
         User.objects.filter(role=User.Role.BROKER).order_by('pk').first()
@@ -151,11 +151,12 @@ def get_or_create_conversation(initiator, listing_type: str, listing_id: int, fi
     """
     from listings.models import Listing
     from local_listings.models import LocalListing
+    from local_listings.services import published_ads
     from local_listings.stats import record_listing_event
 
     if listing_type == 'local':
         try:
-            listing = LocalListing.objects.get(pk=listing_id, status=LocalListing.Status.ACTIVE)
+            listing = published_ads().get(pk=listing_id)
         except LocalListing.DoesNotExist:
             raise ValueError('Оголошення не знайдено або неактивне.')
         if listing.owner_id == initiator.pk:
@@ -173,7 +174,7 @@ def get_or_create_conversation(initiator, listing_type: str, listing_id: int, fi
 
     elif listing_type == 'imported':
         from core.modules import module_enabled
-        from listings.permissions import can_view_wholesale
+        from listings.permissions import can_see_wholesale
 
         if not module_enabled('lots'):
             raise ListingUnavailable('Оголошення не знайдено.')
@@ -181,17 +182,15 @@ def get_or_create_conversation(initiator, listing_type: str, listing_id: int, fi
             listing = Listing.objects.get(pk=listing_id, is_hidden=False)
         except Listing.DoesNotExist:
             raise ListingUnavailable('Оголошення не знайдено.')
-        if listing.channel == Listing.Channel.WHOLESALE and not (
-            module_enabled('b2b') and can_view_wholesale(initiator)
-        ):
+        if listing.channel == Listing.Channel.WHOLESALE and not can_see_wholesale(initiator):
             raise ListingUnavailable('Оголошення не знайдено.')
 
         conv, created = _get_or_create(initiator, imported_listing=listing)
         if not created:
             msg, _ = _add_message(initiator, conv, first_text)
             return conv, False, msg
-        admin = _first_admin()
-        participants = [initiator.pk] + ([admin.pk] if admin else [])
+        recipient = import_dialog_recipient()
+        participants = [initiator.pk] + ([recipient.pk] if recipient else [])
         conv.participants.set(participants)
     else:
         raise ValueError('Невідомий тип оголошення.')

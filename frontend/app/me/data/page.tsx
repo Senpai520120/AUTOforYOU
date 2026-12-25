@@ -4,9 +4,11 @@ import Link from 'next/link';
 import { ApiError } from '@/api/client';
 import { meApi } from '@/api/me';
 import { useRequireAuth } from '@/lib/use-require-auth';
-import { formatDeletionDate, setFlash } from '@/lib/deletion';
+import { setFlash } from '@/lib/deletion';
 import { clearListingDrafts } from '@/lib/consent';
 import CabinetBackLink from '@/components/ui/CabinetBackLink';
+import { formatDate } from '@/lib/format';
+import { TOO_MANY_ATTEMPTS } from '@/lib/errors';
 
 export default function MyDataPage() {
   const { user, loading, refreshUser } = useRequireAuth();
@@ -41,7 +43,7 @@ export default function MyDataPage() {
       const { deletion_scheduled_for } = await meApi.deleteAccount(password);
       clearListingDrafts();
       setFlash(
-        `Видалення акаунта заплановано на ${formatDeletionDate(deletion_scheduled_for)}. `
+        `Видалення акаунта заплановано на ${formatDate(deletion_scheduled_for)}. `
         + 'До цієї дати можна увійти й скасувати видалення.',
       );
       // Сервер уже відкликав сесії й видалив cookie: повне перезавантаження очищає дані вкладки.
@@ -51,7 +53,7 @@ export default function MyDataPage() {
         const pwd = (err.data as { password?: unknown } | null)?.password;
         setDeleteError(Array.isArray(pwd) ? String(pwd[0]) : (err.message || 'Не вдалося видалити акаунт.'));
       } else if (err instanceof ApiError && err.status === 429) {
-        setDeleteError('Забагато спроб. Спробуйте пізніше.');
+        setDeleteError(TOO_MANY_ATTEMPTS);
       } else {
         setDeleteError('Не вдалося видалити акаунт. Спробуйте пізніше.');
       }
@@ -97,7 +99,7 @@ export default function MyDataPage() {
         {scheduled ? (
           <div data-testid="deletion-scheduled">
             <p className="text-sm text-foreground mb-4">
-              Акаунт буде видалено {formatDeletionDate(scheduled)}. Зняті оголошення лишаються знятими —
+              Акаунт буде видалено {formatDate(scheduled)}. Зняті оголошення лишаються знятими —
               після скасування опублікуйте їх знову.
             </p>
             {cancelError && <p role="alert" className="text-destructive text-sm mb-2">{cancelError}</p>}

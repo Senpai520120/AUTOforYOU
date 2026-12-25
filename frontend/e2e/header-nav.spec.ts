@@ -7,7 +7,7 @@ import type { Page } from '@playwright/test';
 
 async function expectLabelledOneRow(page: Page) {
   const nav = page.getByRole('navigation', { name: 'Розділи сайту' });
-  await expect(nav.getByRole('link', { name: 'Авто під пригон' })).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Ціни за моделями' })).toBeVisible();
   for (const link of await nav.getByRole('link').all()) {
     if (!(await link.isVisible())) continue;
     expect((await link.innerText()).trim()).not.toBe('');

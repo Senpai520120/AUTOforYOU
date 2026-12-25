@@ -282,10 +282,13 @@ class LocalListingFilter(BaseFilterBackend):
             )
         )
 
-        # Priority: TOP -> relevance of a text query without a chosen ordering -> recently bumped -> ordering
-        relevance = []
-        if "ordering" not in params and "search_rank" in queryset.query.annotations:
-            relevance = ["-search_rank"]
+        # Priority: TOP -> relevance of a text query -> recently bumped -> newest. A bump never expires, so it
+        # (like relevance) gives way to an ordering the visitor chose.
+        default_order = []
+        if "ordering" not in params:
+            default_order = [F("bumped_at").desc(nulls_last=True)]
+            if "search_rank" in queryset.query.annotations:
+                default_order.insert(0, "-search_rank")
         ordering = params.get("ordering", "-created_at")
         if ordering == "price":
             base_order = F("price_uah").asc(nulls_last=True)  # no rate for the currency -> last
@@ -294,4 +297,4 @@ class LocalListingFilter(BaseFilterBackend):
         else:
             base_order = ordering
         # The id makes the order total: equal years or prices must not repeat or vanish between pages.
-        return queryset.order_by("-_is_top", *relevance, F("bumped_at").desc(nulls_last=True), base_order, "-pk")
+        return queryset.order_by("-_is_top", *default_order, base_order, "-pk")

@@ -520,7 +520,7 @@ class AccountDataTests(CleanCacheTestCase):
         self.assertEqual((self.profile.phone, self.profile.description, self.profile.status), ('', '', 'draft'))
         self.assertNotEqual(self.profile.display_name, 'Іван Майстер')
         self.request.refresh_from_db()
-        self.assertEqual((self.request.status, self.request.contact_phone), ('cancelled', ''))
+        self.assertEqual((self.request.status, self.request.contact_phone), ('declined', ''))
 
     def test_blocked_master_no_longer_reads_client_phones(self):
         url = '/api/v1/services/requests/incoming/'
@@ -673,7 +673,8 @@ class ReviewTests(CleanCacheTestCase):
 
     def test_rating_is_recalculated(self):
         self._review()
-        self._review(service_request=self._request(), quality=1, politeness=1, punctuality=1)
+        other = make_user()
+        self._review(client=auth_client(other), service_request=self._request(other), quality=1, politeness=1, punctuality=1)
         self.profile.refresh_from_db()
         self.assertEqual((str(self.profile.rating_avg), self.profile.rating_count), ('2.67', 2))
         review = self.request.review

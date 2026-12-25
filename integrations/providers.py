@@ -211,6 +211,60 @@ class NHTSARecallsProvider(BaseProvider):
         return {'count': len(results), 'results': results[:RECALLS_MAX_ITEMS]}
 
 
+# ─── NHTSA crash-test ratings (free, no key, 9.86) ───────────────────────────
+
+_NHTSA_SAFETY_URL = 'https://api.nhtsa.gov/SafetyRatings'
+NHTSA_VEHICLE_PAGE = 'https://www.nhtsa.gov/vehicle'
+SAFETY_TIMEOUT = 20  # seconds: only a Celery worker asks, and NHTSA often needs ten
+SAFETY_MAX_VARIANTS = 2  # a model is rated per drive or body; the first rated one is enough
+SAFETY_FIELDS = {
+    'overall': 'OverallRating', 'front': 'OverallFrontCrashRating', 'side': 'OverallSideCrashRating',
+    'rollover': 'RolloverRating',
+}
+
+
+def _stars(value) -> int | None:
+    """NHTSA sends '1'..'5' or 'Not Rated'."""
+    return int(value) if str(value) in {'1', '2', '3', '4', '5'} else None
+
+
+class NHTSASafetyProvider(BaseProvider):
+    """Stars of the US crash tests by make/model/year (`NHTSA_SAFETY_MODE`)."""
+    key = 'nhtsa_safety'
+    title = 'Краш-тести NHTSA'
+    needs_credentials = False
+    checklist_anchor = '2.5'
+
+    def demo_data(self) -> dict:
+        return {}  # nothing invented: real visitors see the block
+
+    @staticmethod
+    def _rows(url: str) -> list[dict]:
+        import httpx
+
+        resp = httpx.get(url, timeout=SAFETY_TIMEOUT)
+        resp.raise_for_status()
+        body = resp.json()
+        rows = body.get('Results') if isinstance(body, dict) else None
+        if not isinstance(rows, list):
+            raise ValueError('Unexpected NHTSA safety response shape')
+        return [row for row in rows if isinstance(row, dict)]
+
+    def fetch(self, make: str, model: str, year: int) -> dict:
+        """`{}` for a model without a rating."""
+        path = f'modelyear/{year}/make/{quote(make, safe="")}/model/{quote(model, safe="")}'
+        variants = [row['VehicleId'] for row in self._rows(f'{_NHTSA_SAFETY_URL}/{path}')
+                    if isinstance(row.get('VehicleId'), int)]
+        for variant in variants[:SAFETY_MAX_VARIANTS]:
+            for row in self._rows(f'{_NHTSA_SAFETY_URL}/VehicleId/{variant}'):
+                stars = {name: _stars(row.get(field)) for name, field in SAFETY_FIELDS.items()}
+                if stars['overall']:
+                    page = f'{quote(make.upper(), safe="")}/{quote(model.upper(), safe="")}'
+                    return {**stars, 'tested': _short(row.get('VehicleDescription'), 120),
+                            'url': f'{NHTSA_VEHICLE_PAGE}/{year}/{page}'}
+        return {}
+
+
 # ─── История торгов (BidFax) ─────────────────────────────────────────────────
 
 class AuctionHistoryProvider(ABC):

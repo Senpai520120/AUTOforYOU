@@ -22,6 +22,11 @@ test.describe('Брокер: фактичні витрати @mobile', () => {
     await page.getByRole('button', { name: 'Знайти' }).click();
     await page.getByTestId('broker-lead-item').filter({ hasText: LEAD }).getByRole('link').click();
 
+    // The calculation reads as the client saw it, not as field names.
+    const calculation = page.getByTestId('calc-breakdown-scroll');
+    await expect(calculation.getByRole('row', { name: /^Морський фрахт/ })).toContainText('1 300');
+    await expect(calculation).not.toContainText(/_usd|NaN|undefined/);
+
     const block = page.getByRole('region', { name: 'Фактичні витрати' });
     for (const [label, value] of Object.entries(FACT)) {
       await block.getByLabel(`${label}, $`, { exact: true }).fill(value);

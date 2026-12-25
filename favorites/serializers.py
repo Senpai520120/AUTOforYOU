@@ -1,13 +1,11 @@
 from django.conf import settings
-from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from core.modules import module_enabled
 from listings.models import Listing
-from listings.permissions import can_view_wholesale
-from local_listings.models import LocalListing
-from local_listings.services import public_price_rows
+from listings.permissions import can_see_wholesale
+from local_listings.services import is_published, public_price_rows
 
 from .models import Favorite
 
@@ -17,9 +15,7 @@ _MAX_ID = 2**31 - 1
 
 def is_local_visible(listing) -> bool:
     """Public catalog rule: active and not expired (blocked/deleted/hidden/pending/sold/... are not visible)."""
-    if listing is None or listing.status != LocalListing.Status.ACTIVE:
-        return False
-    return listing.expires_at is None or listing.expires_at > timezone.now()
+    return listing is not None and is_published(listing)
 
 
 def is_imported_visible(listing, user) -> bool:
@@ -28,7 +24,7 @@ def is_imported_visible(listing, user) -> bool:
         return False
     if listing.channel == Listing.Channel.RETAIL:
         return True
-    return module_enabled('b2b') and can_view_wholesale(user)
+    return can_see_wholesale(user)
 
 
 class FavoriteTargetSerializer(serializers.Serializer):

@@ -84,17 +84,6 @@ export async function getHomeExample(list: LandingListItem[] | null): Promise<La
   return result.status === 'ok' ? result.data : null;
 }
 
-/** How many cost lines a calculation has: the fixed ones plus the delivery and services that are priced. */
-export function costLineCount(b: LandingDetail['calculation']['breakdown']): number {
-  const fixed = [
-    b.auction_price_usd, b.auction_fee_usd, b.us_land_usd, b.ocean_freight_usd, b.eu_to_ua_usd,
-    b.excise_uah, b.duty_uah, b.vat_uah, b.pension_fund_uah,
-  ];
-  const delivery = b.ua_delivery_pending || b.ua_delivery_usd == null ? 0 : 1;
-  const services = b.broker_services_pending ? 0 : b.broker_services?.length ?? 0;
-  return fixed.filter((v) => v != null).length + delivery + services;
-}
-
 /** Slug-и опублікованих сторінок (за задачею: getLandingSlugs). */
 export async function getLandingSlugs(): Promise<string[] | null> {
   const list = await getLandingList();
@@ -111,6 +100,9 @@ export function calculatorHref(inputs: LandingDetail['calculation']['inputs']): 
   if (inputs.vehicle_year) p.set('year', String(inputs.vehicle_year));
   if (inputs.auction) p.set('auction', inputs.auction);
   if (inputs.us_port) p.set('us_port', inputs.us_port);
+  for (const key of ['auction_location', 'eu_port', 'battery_capacity_kwh', 'hybrid_engine']) {
+    if (inputs[key]) p.set(key, String(inputs[key]));
+  }
   const q = p.toString();
   return q ? `/calculator?${q}` : '/calculator';
 }

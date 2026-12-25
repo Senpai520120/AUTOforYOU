@@ -21,7 +21,7 @@ ALL_OFF = dict(LOTS_ENABLED=False, B2B_ENABLED=False, DEALERS_ENABLED=False, SHI
                DIRECT_MESSAGES_ENABLED=False)
 
 # Маршруты /api/v1/vehicles/<vin>/..., не принадлежащие модулю лотов: NHTSA-декодер, отчёты по VIN и отзывные кампании (9.61).
-VIN_ROUTE_MARKERS = ('/decode/', '/report/', '/registry/', '/recalls/')
+VIN_ROUTE_MARKERS = ('/decode/', '/report/', '/registry/', '/recalls/', '/safety-rating/')
 
 CONVERTER_SAMPLES = {'int': '1', 'str': 'X', 'slug': 'x', 'uuid': '00000000-0000-0000-0000-000000000001'}
 

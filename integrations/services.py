@@ -1,8 +1,13 @@
 """Сервисы интеграций (задача 3.2a): единая точка NHTSA-декодирования VIN для всех view."""
+import hashlib
 import logging
+import time
 
 import httpx
 from django.core.cache import cache
+from kombu.exceptions import OperationalError
+
+from vehicles.catalog import resolve_make, resolve_model
 
 from .base import MODE_DEMO, MODE_OFF
 from .models import VinReport
@@ -10,6 +15,7 @@ from .providers import (
     PROVIDER_ERROR_CODE,
     PROVIDER_ERROR_MESSAGE,
     NHTSARecallsProvider,
+    NHTSASafetyProvider,
     NHTSAVinDecodeProvider,
 )
 from .validators import VIN_ERROR_MESSAGE, is_valid_vin
@@ -74,11 +80,9 @@ RECALLS_DOWN_KEY = 'nhtsa_recalls_down'
 RECALLS_DOWN_TTL = 60
 
 
-def _recalls_cache_key(make: str, model: str, year: int) -> str:
-    import hashlib
-
+def _model_cache_key(prefix: str, make: str, model: str, year: int) -> str:
     raw = '|'.join((make.casefold(), model.casefold(), str(year)))
-    return 'nhtsa_recalls:' + hashlib.sha1(raw.encode('utf-8')).hexdigest()
+    return f'{prefix}:' + hashlib.sha1(raw.encode('utf-8')).hexdigest()
 
 
 def get_recalls(make: str, model: str, year: int) -> dict:
@@ -86,7 +90,8 @@ def get_recalls(make: str, model: str, year: int) -> dict:
 
     - mode off -> empty, no network; mode demo -> empty, no network, nothing cached;
     - success is cached for 24h (key is normalized: case and extra spaces do not matter);
-    - network/HTTP/shape failure -> empty; NHTSA is asked again only after RECALLS_DOWN_TTL.
+    - network/5xx/429/shape failure -> empty; NHTSA is asked again only after RECALLS_DOWN_TTL;
+    - another 4xx -> empty for this car only, for the same time.
     """
     make, model = ' '.join(make.split()), ' '.join(model.split())
     provider = NHTSARecallsProvider()
@@ -96,7 +101,7 @@ def get_recalls(make: str, model: str, year: int) -> dict:
     if mode == MODE_DEMO:
         return provider.demo_data()
 
-    key = _recalls_cache_key(make, model, year)
+    key = _model_cache_key('nhtsa_recalls', make, model, year)
     cached = cache.get(key)
     if cached is not None:
         return cached
@@ -104,6 +109,13 @@ def get_recalls(make: str, model: str, year: int) -> dict:
         return dict(RECALLS_EMPTY)
     try:
         data = provider.call(provider.fetch, make, model, year)
+    except httpx.HTTPStatusError as exc:
+        status = exc.response.status_code
+        if 400 <= status < 500 and status != 429:
+            # NHTSA rejects this one car: the service is up, so other cars are still asked.
+            cache.set(key, RECALLS_EMPTY, RECALLS_DOWN_TTL)
+            return dict(RECALLS_EMPTY)
+        data = {'error': 'service_unavailable'}
     except (httpx.HTTPError, ValueError):
         data = {'error': 'service_unavailable'}
     if data.get('error'):
@@ -111,3 +123,53 @@ def get_recalls(make: str, model: str, year: int) -> dict:
         return dict(RECALLS_EMPTY)
     cache.set(key, data, RECALLS_CACHE_TTL)
     return data
+
+
+SAFETY_CACHE_TTL = 30 * 24 * 60 * 60  # a crash test does not change after it is published
+SAFETY_LOOKUP_TTL = 5 * 60  # one lookup of a model at a time; after a failure the next one waits this long
+# For the whole site. Models outside the catalogue have a small limit of their own: made-up ones must take neither
+# the workers from other tasks nor the lookups from real cars.
+SAFETY_LOOKUPS_PER_MINUTE = 3
+SAFETY_UNKNOWN_LOOKUPS_PER_MINUTE = 1
+
+
+def _safety_lookup_allowed(make: str, model: str) -> bool:
+    known = resolve_model(resolve_make(make), model) is not None
+    key = f'nhtsa_safety:minute:{known}:{int(time.time() // 60)}'
+    limit = SAFETY_LOOKUPS_PER_MINUTE if known else SAFETY_UNKNOWN_LOOKUPS_PER_MINUTE
+    return cache.add(key, 1, 120) or cache.incr(key) <= limit
+
+
+def get_safety_rating(make: str, model: str, year: int) -> dict:
+    """`{'rating': stars or None, 'pending': bool}`. NHTSA is slow, so a worker asks it and the page asks again."""
+    make, model = ' '.join(make.split()), ' '.join(model.split())
+    if NHTSASafetyProvider().resolution().mode in (MODE_OFF, MODE_DEMO):
+        return {'rating': None, 'pending': False}
+    key = _model_cache_key('nhtsa_safety', make, model, year)
+    known = cache.get(key)
+    if known is not None:
+        return {'rating': known or None, 'pending': False}
+    lookup = f'{key}:lookup'
+    if cache.get(lookup) is None:
+        if not _safety_lookup_allowed(make, model):
+            return {'rating': None, 'pending': False}
+        cache.set(lookup, True, SAFETY_LOOKUP_TTL)
+        from .tasks import fetch_safety_rating  # tasks.py imports the services
+
+        try:
+            fetch_safety_rating.delay(make, model, year)
+        except OperationalError:
+            logger.warning('Safety rating lookup is not queued: the broker is down')
+            return {'rating': None, 'pending': False}
+    return {'rating': None, 'pending': True}
+
+
+def load_safety_rating(make: str, model: str, year: int) -> None:
+    """The worker's part of `get_safety_rating`: a failure is not cached, a model without a rating is."""
+    provider = NHTSASafetyProvider()
+    try:
+        data = provider.call(provider.fetch, make, model, year)
+    except (httpx.HTTPError, ValueError):
+        return  # recorded by `call`
+    if not data.get('error'):
+        cache.set(_model_cache_key('nhtsa_safety', make, model, year), data, SAFETY_CACHE_TTL)

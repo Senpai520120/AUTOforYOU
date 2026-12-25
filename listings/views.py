@@ -2,12 +2,11 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import filters, generics, permissions
 
-from core.modules import module_enabled
 from users.permissions import IsBrokerOrAdmin
 
 from .filters import apply_listing_filters
 from .models import Listing
-from .permissions import IsVerifiedDealerOrAdmin, can_view_wholesale
+from .permissions import IsVerifiedDealerOrAdmin, can_see_wholesale
 from .serializers import ListingCreateSerializer, ListingFilterSerializer, ListingSerializer
 
 
@@ -24,11 +23,6 @@ def _apply_filters(qs, params):
     filters_ser = ListingFilterSerializer(data=params)
     filters_ser.is_valid(raise_exception=True)
     return apply_listing_filters(qs, filters_ser.validated_data)
-
-
-def _can_see_wholesale(user):
-    # Оптовые объявления: право роли И включённый модуль B2B (задача 2.8).
-    return module_enabled('b2b') and can_view_wholesale(user)
 
 
 @extend_schema_view(
@@ -64,7 +58,7 @@ class ListingListView(generics.ListAPIView):
         user = self.request.user
         # Removed and sold lots leave the catalogue; their pages stay reachable by direct link (11.3).
         qs = _base_queryset().filter(availability=Listing.Availability.ACTIVE)
-        if not _can_see_wholesale(user):
+        if not can_see_wholesale(user):
             qs = qs.filter(channel=Listing.Channel.RETAIL)
         return _apply_filters(qs, self.request.query_params)
 
@@ -80,7 +74,7 @@ class ListingDetailView(generics.RetrieveAPIView):
         qs = _base_queryset()
         user = self.request.user
         # Wholesale только для дилеров/админов
-        if not _can_see_wholesale(user):
+        if not can_see_wholesale(user):
             qs = qs.filter(channel=Listing.Channel.RETAIL)
         return qs
 

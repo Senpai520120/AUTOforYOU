@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { ICON_STROKE } from '@/lib/utils';
 
@@ -29,13 +29,14 @@ export default function Modal({
 }: Props) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
+  // Remembered while rendering: by the time of an effect the autoFocus of a child has already moved the focus inside.
+  const [source] = useState(() => (typeof document === 'undefined' ? null : document.activeElement as HTMLElement | null));
   const onCloseRef = useRef(onClose);
   useEffect(() => { onCloseRef.current = onClose; });
 
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
-    const source = document.activeElement as HTMLElement | null;
     // autoFocus дочірнього елемента вже міг спрацювати — тоді не чіпаємо.
     if (!dialog.contains(document.activeElement)) {
       const first = dialog.querySelector<HTMLElement>(FOCUSABLE);
@@ -68,9 +69,9 @@ export default function Modal({
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
-      if (source && source.isConnected) source.focus();
+      if (source?.isConnected) source.focus();
     };
-  }, []);
+  }, [source]);
 
   return (
     <div

@@ -15,6 +15,7 @@ from services.models import ProProfile, RequestOffer, RequestStatus, ServiceCate
 from site_settings.models import SiteSettings
 from telegram_bot import car_search
 from telegram_bot.models import BotText, unlink_telegram
+from telegram_bot.prigon_state import OFFER, PRIGON, SEARCH, locked_request, pending_kind
 from telegram_bot.tests import TG_USER_ID
 from telegram_bot.tests_ads import AdsCase, rates
 from tests.factories import (
@@ -140,7 +141,9 @@ class HomeTest(MenuCase):
 
     def test_broker_sees_how_many_leads_are_new(self):
         unlink_telegram(self.user.pk)
-        make_broker(telegram_id=TG_USER_ID)
+        broker = make_broker()
+        broker.telegram_id = TG_USER_ID  # an appointment unlinks the chat, so it is linked after it
+        broker.save()
         make_lead(name='Таємний Клієнт', public_id='LEAD01')
         make_lead(status=LeadStatus.SPAM, public_id='LEAD02')
         text = self.say('/start')
@@ -168,8 +171,9 @@ class AnyMessageTest(MenuCase):
         self.assertEqual(self.push(message_auto_delete_timer_changed={'message_auto_delete_time': 60}), '')
 
     def test_album_gets_one_answer(self):
-        self.assertIn('Не зрозумів', self.photo('a', album='7'))
-        self.assertEqual(self.photo('b', album='7'), '')
+        video = {'file_id': 'v', 'file_unique_id': 'v', 'width': 9, 'height': 9, 'duration': 1}
+        self.assertIn('Не зрозумів', self.push(video=video, media_group_id='7'))
+        self.assertEqual(self.push(video=video, media_group_id='7'), '')
 
     def test_old_and_forged_buttons(self):
         for data in ('nosuch', 'mn:nosuch', 'ms:nosuch:1', 'sr:page:2', 'of:send:1'):
@@ -233,6 +237,14 @@ class ParseQueryTest(SimpleTestCase):
             ('Audi від 5000 до 9000 євро',
              {'search': 'Audi', 'price_min': '5000', 'price_max': '9000', 'price_currency': 'EUR'}),
             ('Mazda 3', {'search': 'Mazda 3'}),
+            ('BMW до 15 тис', {'search': 'BMW', 'price_max': '15000', 'price_currency': 'USD'}),
+            ('BMW від 10к до 600 тисяч грн',
+             {'search': 'BMW', 'price_min': '10000', 'price_max': '600000', 'price_currency': 'UAH'}),
+            ('Kia до 100000 км', {'search': 'Kia', 'mileage_max': '100000'}),
+            ('Kia до 100 тис. км до 12000', {'search': 'Kia', 'mileage_max': '100000', 'price_max': '12000',
+                                             'price_currency': 'USD'}),
+            ('Kia від 5000 км', {'search': 'Kia'}),
+            ('до 15 кросовер', {'search': 'кросовер', 'price_max': '15', 'price_currency': 'USD'}),
         ):
             with self.subTest(text):
                 self.assertEqual(car_search.parse_query(text), expected)
@@ -261,6 +273,21 @@ class SearchTest(MenuCase):
         make_local_listing(self.seller, year=2021)
         self.assertIn('Знайдено: 1', self.say('Toyota від 2020'))
 
+    def test_photo_of_an_ad_ends_the_other_question(self):
+        for kind in (SEARCH, PRIGON, OFFER):
+            with self.subTest(kind):
+                with locked_request(TG_USER_ID, kind) as pending:
+                    pending.data = {}
+                self.photo()
+                self.assertIsNone(pending_kind(TG_USER_ID))
+
+    def test_photo_that_opens_no_form_keeps_the_question(self):
+        unlink_telegram(self.user.pk)
+        with locked_request(TG_USER_ID, SEARCH) as pending:
+            pending.data = {}
+        self.photo()
+        self.assertEqual(pending_kind(TG_USER_ID), SEARCH)
+
     def test_search_wins_over_an_open_form(self):
         self.say('/sell')
         self.press('mn:find')
@@ -285,6 +312,22 @@ class SearchTest(MenuCase):
         search = SavedSearch.objects.get()
         self.assertEqual((search.user, search.kind), (self.user, 'local'))
         self.assertEqual(search.filters, {'search': 'Toyota', 'price_max': '20000.00', 'price_currency': 'USD'})
+
+    def test_saved_search_writes_soon(self):
+        self.say('Toyota')
+        self.assertIn('протягом 10 хв', self.press('sr:save:1'))
+        search = SavedSearch.objects.get()
+        self.assertEqual(search.effective_frequency, 'instant')
+        SavedSearch.objects.update(notify=False, frequency='daily')
+        self.press('sr:save:1')
+        search.refresh_from_db()
+        self.assertEqual((search.notify, search.frequency), (True, 'instant'))
+
+    def test_example_copied_with_its_bullet(self):
+        self.say('• Skoda Octavia')
+        self.press('sr:save:1')
+        search = SavedSearch.objects.get()
+        self.assertEqual((search.name, search.filters), ('Skoda Octavia', {'search': 'Skoda Octavia'}))
 
     def test_save_needs_an_account(self):
         unlink_telegram(self.user.pk)

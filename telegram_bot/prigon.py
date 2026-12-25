@@ -38,6 +38,7 @@ from leads.services import (
 from site_settings.models import SiteSettings
 from telegram_bot.ad_dialog import button, forget_edit, link_rows, linked_user
 from telegram_bot.formatting import esc
+from telegram_bot.phone_verify import normalize_e164
 from telegram_bot.prigon_state import delete_request, drop_request, has_request, locked_request
 from telegram_bot.show import is_menu_button, menu_keyboard, replaced
 from telegram_bot.texts import aget_text, get_text
@@ -48,7 +49,7 @@ logger = logging.getLogger(__name__)
 STEP_TEXT, STEP_CONSENTS = 'text', 'consents'
 CONSENTS = ('data', 'partner')
 NAME_MAX = 100
-OTHER_SECTIONS = ('ad:', 'my:', 'mn:', 'ms:', 'ss:')
+OTHER_SECTIONS = ('ad:', 'my:', 'mn:', 'ms:', 'ss:', 'lk:')
 FALLBACK_NAME = 'Клієнт Telegram'
 _CONTROL = re.compile(r'[\x00-\x1f\x7f]')
 
@@ -214,7 +215,7 @@ def take_contact(telegram_id: int, contact_user_id: int | None, phone: str, full
 def _create(telegram_id: int, data: dict, phone: str, full_name: str) -> Reply:
     form = LeadCreateSerializer(context={'telegram_bot': True}, data={
         'name': _CONTROL.sub('', full_name).strip()[:NAME_MAX] or FALLBACK_NAME,
-        'phone': phone,
+        'phone': normalize_e164(phone),  # Telegram gives the full number with or without the plus
         'comment': data['comment'],
         'contact_method': ContactMethod.TELEGRAM,
         'source': LeadSource.TELEGRAM,

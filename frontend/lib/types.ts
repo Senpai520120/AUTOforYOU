@@ -365,6 +365,8 @@ export interface CatalogItem {
   id: number;
   name: string;
   aliases: string[];
+  /** Models only: bodies the open MVS register knows; empty - no data. */
+  usual_bodies?: string[];
 }
 
 export interface LocalListing {
@@ -823,14 +825,6 @@ export interface Deal {
 export interface ReviewPayload {
   rating: number;
   text?: string;
-}
-
-export interface SellerRating {
-  confirmed_deal_count: number;
-  review_count: number;
-  avg_rating: number | null;
-  has_badge: boolean;
-  badge_threshold: number;
 }
 
 export type OwnerLegalForm = 'fop' | 'tov' | 'other' | '';

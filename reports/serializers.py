@@ -7,7 +7,7 @@ from rest_framework import serializers
 from rest_framework.exceptions import NotFound
 
 from core.c2c import c2c_public_posting_enabled
-from local_listings.models import LocalListing
+from local_listings.services import published_ads
 from messaging.models import Conversation
 from messaging.services import private_counterpart_id
 
@@ -57,7 +57,7 @@ class ReportCreateSerializer(serializers.ModelSerializer):
         # 6.7: жалоба на C2C-объявление закрыта при выключенном разделе и в засеве (404, как у middleware).
         if not c2c_public_posting_enabled():
             raise Http404
-        listing = LocalListing.objects.filter(pk=value, status=LocalListing.Status.ACTIVE).first()
+        listing = published_ads().filter(pk=value).first()
         if listing is None:
             raise NotFound(LISTING_NOT_FOUND)
         return listing
@@ -196,5 +196,5 @@ def users_with_seller_page(user_ids) -> set[int]:
         return set()
     users = get_user_model().objects.filter(pk__in=user_ids, is_active=True, deleted_at__isnull=True)
     return set(users.filter(
-        Q(local_listings__status=LocalListing.Status.ACTIVE) | Q(reviews_received__isnull=False),
+        Q(pk__in=published_ads().values('owner')) | Q(reviews_received__isnull=False),
     ).values_list('pk', flat=True))

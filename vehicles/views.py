@@ -3,9 +3,8 @@ from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import filters, generics
 from rest_framework.permissions import AllowAny
 
-from core.modules import module_enabled
 from listings.models import Listing
-from listings.permissions import can_view_wholesale
+from listings.permissions import can_see_wholesale
 
 from .models import Vehicle
 from .serializers import VehicleSerializer
@@ -23,7 +22,7 @@ def visible_vehicles(user):
     if user.is_authenticated and user.is_admin_role:
         return qs
     channels = [Listing.Channel.RETAIL]
-    if module_enabled('b2b') and can_view_wholesale(user):
+    if can_see_wholesale(user):
         channels.append(Listing.Channel.WHOLESALE)
     listed = Listing.objects.filter(
         vehicle=OuterRef('pk'), channel__in=channels, availability=Listing.Availability.ACTIVE,

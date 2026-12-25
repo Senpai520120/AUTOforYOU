@@ -210,7 +210,7 @@ class TestCatalogEndpoints(APITestCase):
         self.assertEqual(resp.json(), [{'id': make.pk, 'name': 'Volkswagen', 'aliases': ['фольксваген', 'фольцваген', 'вольксваген', 'vw']}])
         self.assertIn('max-age=77', resp['Cache-Control'])
         models = self.client.get(f'/api/v1/local/makes/{make.pk}/models/')
-        self.assertEqual(models.json(), [{'id': golf.pk, 'name': 'Golf', 'aliases': []}])
+        self.assertEqual(models.json(), [{'id': golf.pk, 'name': 'Golf', 'aliases': [], 'usual_bodies': []}])
 
     def test_unknown_make_is_404(self):
         self.assertEqual(self.client.get('/api/v1/local/makes/999999/models/').status_code, 404)

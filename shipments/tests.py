@@ -219,6 +219,33 @@ class TestTrackingEventAdminUpload(APITestCase):
         self.assertEqual(self.client.get(protected).status_code, status.HTTP_200_OK)
 
 
+class TestTrackingEventMovesShipment(APITestCase):
+    def setUp(self):
+        self.shipment = Shipment.objects.create(container_no='MSCU0000104')
+        self.client.force_login(make_staff(superuser=True))
+
+    def _add_event(self, status):
+        r = self.client.post('/admin/shipments/trackingevent/add/',
+                             {'shipment': self.shipment.pk, 'status': status, 'note': ''})
+        self.assertEqual(r.status_code, 302)
+        self.shipment.refresh_from_db()
+
+    def test_new_event_moves_status_forward_only(self):
+        self._add_event('in_ocean')
+        self.assertEqual(self.shipment.status, 'in_ocean')
+        self._add_event('loading')
+        self.assertEqual(self.shipment.status, 'in_ocean')
+
+    def test_inline_event_moves_status(self):
+        url = f'/admin/shipments/shipment/{self.shipment.pk}/change/'
+        page = self.client.get(url)
+        data = admin_form_data(page.context['adminform'].form, page.context['inline_admin_formsets'])
+        data['events-0-status'] = 'at_eu_port'
+        self.assertEqual(self.client.post(url, data).status_code, 302)
+        self.shipment.refresh_from_db()
+        self.assertEqual(self.shipment.status, 'at_eu_port')
+
+
 class TestTrackingPhotoAccess(APITestCase):
     def setUp(self):
         use_temp_media(self)

@@ -14,10 +14,10 @@ from django.utils import timezone
 
 from . import cache as pricing_cache
 from .calculator import MissingRate, exchange_rate_info, select_rates
+from .inputs import FORM_DEFAULTS, inputs_snapshot
 from .models import AnalogPriceEstimate, Calculation
 from .serializers import CalculateInputSerializer
 from .services import calculation_token, run_calculation
-from .views import FORM_DEFAULTS, _inputs_snapshot
 
 CACHE_TTL = 600
 NO_ANALOG, INSUFFICIENT_DATA, NO_RATES = 'no_analog', 'insufficient_data', 'no_rates'
@@ -62,7 +62,7 @@ def _no_figure(reason: str) -> dict:
 
 
 def _cached_calculation(data: dict, car: dict, analog, today) -> dict | None:
-    inputs = _inputs_snapshot({**data, **FORM_DEFAULTS, **car, 'calculation_date': today})
+    inputs = inputs_snapshot({**data, **FORM_DEFAULTS, **car, 'calculation_date': today})
     digest = hashlib.sha256(json.dumps([inputs, analog.is_verified], sort_keys=True).encode()).hexdigest()
     key = f'pricing:listing_estimate:{pricing_cache.estimate_version()}:{digest}'
     try:

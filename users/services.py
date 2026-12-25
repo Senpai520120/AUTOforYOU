@@ -200,12 +200,15 @@ def _mail_block(user, subject, block) -> None:
 
     An unconfirmed address may be somebody else's: it learns no reason.
     """
+    from .emails import _site_url, _support_contacts
+
     if user.deleted_at is not None:
         return
     lines = [f'Ваш акаунт заблоковано {block_until_text(block.expires_at)}.']
     if user.is_email_verified:
         lines.append(f'Причина: {block.reason}')
-    body = '\n'.join(lines) + '\n\nЯкщо вважаєте це помилкою, зверніться до підтримки.'
+    contacts = ', '.join(_support_contacts()) or f'{_site_url()}/contacts'
+    body = '\n'.join(lines) + f'\n\nЯкщо вважаєте це помилкою, зверніться до підтримки: {contacts}'
     to = user.email
     transaction.on_commit(lambda: send_email(to, subject, body))
 
@@ -728,9 +731,13 @@ def _end_access_without_the_new_rights(user, actor, request):
 
     A connect started before the appointment dies with its session. Call inside the caller's transaction.
     """
+    from telegram_bot.models import unlink_telegram
+
     from .social import RemovalReason, disconnect_all
 
-    disconnect_all(user, reason=RemovalReason.NEW_RIGHTS, actor=actor, request=request)
+    chat_unlinked = unlink_telegram(user.pk)  # the bot opens moderation to a chat that asks for no password
+    user.refresh_from_db(fields=['telegram_id', 'verified_phone', 'phone_verified_at'])
+    disconnect_all(user, reason=RemovalReason.NEW_RIGHTS, actor=actor, request=request, chat_unlinked=chat_unlinked)
     revoke_all_sessions(user)
 
 
@@ -761,9 +768,9 @@ def revoke_role(user, role, actor=None, request=None) -> bool:
 def _release_import_conversations(user):
     """Бывший брокер больше не участник импортных диалогов: передаём новому брокеру/админу."""
     from messaging.models import Conversation
-    from messaging.services import _first_admin
+    from messaging.services import import_dialog_recipient
 
-    successor = _first_admin()
+    successor = import_dialog_recipient()
     for conv in Conversation.objects.filter(participants=user, imported_listing__isnull=False):
         conv.participants.remove(user)
         if successor and successor.pk != user.pk:

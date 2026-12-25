@@ -6,6 +6,9 @@ import { ApiError } from '@/api/client';
 
 export { ApiError };
 
+/** A 429 of sign-in, registration and account actions. */
+export const TOO_MANY_ATTEMPTS = 'Забагато спроб. Спробуйте пізніше.';
+
 function firstMessage(value: unknown): string | null {
   if (typeof value === 'string') return value.trim() || null;
   if (Array.isArray(value)) {
@@ -34,6 +37,9 @@ export function firstDataMessage(data: unknown): string | null {
 export function getErrorMessage(err: unknown): string {
   if (!(err instanceof ApiError)) return "Немає з'єднання з сервером";
   const { status } = err;
+  if (status === 403 && (err.data as { code?: string } | null)?.code === 'email_not_verified') {
+    return 'Підтвердіть email, щоб виконати цю дію. Це можна зробити в кабінеті.';
+  }
   if (status === 401 || status === 403) return 'Немає доступу';
   if (status === 404) return 'Не знайдено';
   if (status === 429) return 'Забагато запитів, спробуйте пізніше';

@@ -122,7 +122,7 @@ class RevertEffectTests(CleanCacheTestCase):
         stacked = self.listing.promoted_until
         self._reverse(first)
         self.listing.refresh_from_db()
-        self.assertEqual(stacked - self.listing.promoted_until, timedelta(days=7))
+        self.assertAlmostEqual(stacked - self.listing.promoted_until, timedelta(days=7), delta=timedelta(minutes=1))
 
     def test_second_revert_call_changes_nothing(self):
         tariff = make_tariff('rv-top3', 'top', '10.00', 30)

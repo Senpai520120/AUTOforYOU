@@ -653,7 +653,7 @@ def _notify_owner(listing: LocalListing, *, approved: bool, reason: str = '') ->
         body = (
             f'Ваше оголошення «{title}» відхилено.\n'
             f'Причина: {reason}\n\n'
-            f'Ви можете відредагувати та надіслати повторно.'
+            f'Ви можете відредагувати та надіслати повторно: {settings.SITE_URL}/me/local-listings'
         )
         tg_text = f'❌ Оголошення «{title}» відхилено.\nПричина: {reason}'
         site_title = f'Оголошення «{title}» відхилено'
@@ -783,12 +783,19 @@ def record_price_change(listing: LocalListing) -> bool:
     return changed
 
 
-def published_ads():
-    """The ads anybody sees in the catalogue: active and not past the term."""
+def published_ads(queryset=None):
+    """The ads anybody sees: active and not past the term. Narrows `queryset` when one is given."""
+    ads = LocalListing.objects if queryset is None else queryset
     # 05-Q13: the term may end before the nightly expire_listings; no term (a staff insert) stays in the catalogue
-    return LocalListing.objects.filter(status=LocalListing.Status.ACTIVE).filter(
+    return ads.filter(status=LocalListing.Status.ACTIVE).filter(
         Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now()),
     )
+
+
+def is_published(listing: LocalListing) -> bool:
+    """The rule of `published_ads` for an ad already loaded."""
+    return listing.status == LocalListing.Status.ACTIVE and (
+        listing.expires_at is None or listing.expires_at > timezone.now())
 
 
 def public_prices():

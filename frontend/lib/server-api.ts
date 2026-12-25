@@ -59,24 +59,42 @@ export const SERVER_FETCH_TIMEOUT_MS = 5000;
  * Один запит на (path, revalidate) у межах рендера. Вручну, бо fetch із `signal` (а він потрібен для
  * таймауту) Next не мемоїзує: без React.cache layout і сторінка робили б два однакові запити.
  */
-const fetchJson = cache(async (path: string, revalidate: number): Promise<unknown> => {
+const fetchAnswer = cache(async (path: string, revalidate: number): Promise<{ status: number | null; data: unknown }> => {
   try {
     const res = await fetch(`${apiUrl}${path}`, {
       headers: internalHeaders(),
       next: { revalidate },
       signal: AbortSignal.timeout(SERVER_FETCH_TIMEOUT_MS),
     });
-    if (!res.ok) return null;
-    return await res.json();
+    return { status: res.status, data: res.ok ? await res.json() : null };
   } catch {
-    return null; // мережа, таймаут (TimeoutError), не-JSON
+    return { status: null, data: null }; // мережа, таймаут (TimeoutError), не-JSON
   }
 });
 
 /** Повертає null замість винятку: сторінка має відрендеритись і без API. */
 export async function serverGet<T>(path: string, revalidate = 60): Promise<T | null> {
-  const data = await fetchJson(path, revalidate);
+  const { data } = await fetchAnswer(path, revalidate);
   return data == null ? null : publicMedia(data as T);
+}
+
+/** The API did not answer. A page that throws it shows app/error.tsx with a retry instead of «not found». */
+export class ApiUnavailableError extends Error {
+  constructor() {
+    super('The API did not answer');
+    this.name = 'ApiUnavailableError';
+  }
+}
+
+/**
+ * For a page of one record: null only when the API says there is none (404). Any other failure throws, so an outage
+ * tells neither a visitor nor a search robot that the record is gone. Metadata has to catch it.
+ */
+export async function serverFind<T>(path: string, revalidate = 60): Promise<T | null> {
+  const { status, data } = await fetchAnswer(path, revalidate);
+  if (data != null) return publicMedia(data as T);
+  if (status === 404) return null;
+  throw new ApiUnavailableError();
 }
 
 const ACCESS_COOKIE = 'access';

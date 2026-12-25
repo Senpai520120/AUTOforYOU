@@ -3,7 +3,6 @@ import { useRequireAuth } from '@/lib/use-require-auth';
 import Link from 'next/link';
 import { useState } from 'react';
 import { resendErrorText, resendVerificationEmail } from '@/lib/email-verify';
-import { formatDeletionDate } from '@/lib/deletion';
 import LoadingState from '@/components/ui/LoadingState';
 import { visibleLinks, type SiteSections } from '@/lib/sections';
 import {
@@ -20,6 +19,7 @@ import CountBadge from '@/components/ui/CountBadge';
 import { newRequestsCount } from '@/lib/plural';
 import { useFeedUnseen } from '@/lib/useFeedUnseen';
 import type { AccountType } from '@/lib/types';
+import { formatDate } from '@/lib/format';
 
 type MenuItem = {
   href: string; icon: LucideIcon; title: string; desc: string; forTypes?: AccountType[];
@@ -74,7 +74,7 @@ function DeletionBanner({ date }: { date: string }) {
   return (
     <div role="status" data-testid="deletion-banner"
       className="mb-6 bg-destructive/10 border border-destructive/40 rounded-2xl p-4 text-sm text-destructive">
-      <p className="font-medium">Акаунт буде видалено {formatDeletionDate(date)}</p>
+      <p className="font-medium">Акаунт буде видалено {formatDate(date)}</p>
       <p className="mt-1">До цієї дати видалення можна скасувати.</p>
       <Link href="/me/data"
         className="inline-block mt-2 bg-destructive hover:bg-destructive/90 text-destructive-foreground font-medium px-4 py-1.5 rounded-lg">

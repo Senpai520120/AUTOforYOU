@@ -67,6 +67,12 @@ interface FieldProps {
   name?: string;
 }
 
+/** The list shows names. Another spelling is added only when it is what has been typed: else the browser hides the option. */
+export function otherSpelling(item: CatalogItem, value: string): string | undefined {
+  const typed = normalize(value);
+  return typed && !normalize(item.name).includes(typed) ? item.aliases.find((a) => a.includes(typed)) : undefined;
+}
+
 /** Text input with a native suggestion list: searchable by the name and by other spellings. */
 function CatalogField({ label, value, items, onChange, labelClassName, inputClassName, error, ...rest }: FieldProps) {
   const id = useId();
@@ -85,7 +91,7 @@ function CatalogField({ label, value, items, onChange, labelClassName, inputClas
         {...rest}
       />
       <datalist id={`${id}-options`}>
-        {items.map((i) => <option key={i.id} value={i.name}>{i.aliases.join(', ')}</option>)}
+        {items.map((i) => <option key={i.id} value={i.name}>{otherSpelling(i, value)}</option>)}
       </datalist>
       {error && <p id={`${id}-error`} role="alert" className="mt-1 text-xs text-destructive">{error}</p>}
     </div>
@@ -96,6 +102,8 @@ interface Props {
   value: MakeModel;
   onChange: (value: MakeModel) => void;
   makes: CatalogItem[] | null;
+  /** `useModels` of the parent, when it needs the list too. */
+  models?: CatalogItem[];
   labelClassName: string;
   inputClassName?: string;
   required?: boolean;
@@ -107,8 +115,9 @@ interface Props {
 }
 
 /** Two fields that share one grid with their neighbours, hence the fragment. */
-export default function MakeModelSelect({ value, onChange, makes, required, errors, modelDisabled, names, ...classes }: Props) {
-  const models = useModels(value.makeId);
+export default function MakeModelSelect({ value, onChange, makes, models: given, required, errors, modelDisabled, names, ...classes }: Props) {
+  const own = useModels(given ? '' : value.makeId);
+  const models = given ?? own;
 
   useEffect(() => {
     const [make, makeId] = complete(value.make, value.makeId, makes ?? []);
@@ -124,7 +133,7 @@ export default function MakeModelSelect({ value, onChange, makes, required, erro
         {...classes}
         name={names?.make}
         label={required ? 'Марка *' : 'Марка'}
-        placeholder="Toyota"
+        placeholder="напр. Toyota"
         required={required}
         error={errors?.make}
         value={value.make}
@@ -139,7 +148,7 @@ export default function MakeModelSelect({ value, onChange, makes, required, erro
         {...classes}
         name={names?.model}
         label={required ? 'Модель *' : 'Модель'}
-        placeholder={modelDisabled ? 'Лише для однієї марки' : 'Camry'}
+        placeholder={modelDisabled ? 'Лише для однієї марки' : 'напр. Camry'}
         disabled={modelDisabled}
         required={required}
         error={errors?.model}

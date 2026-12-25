@@ -45,8 +45,9 @@ const ROLE_LABELS = { master: 'Майстер', seller: 'Продавець', de
 /** Опитування дає останню порцію: раніше підвантажені повідомлення зберігаємо. */
 function mergeLatest(prev: ChatMessage[], latest: ChatMessage[]): ChatMessage[] {
   if (!latest.length) return prev;
-  const firstId = latest[0].id;
-  return [...prev.filter(m => m.id < firstId), ...latest];
+  const [firstId, lastId] = [latest[0].id, latest[latest.length - 1].id];
+  // A message sent while the poll was on its way is newer than its answer: it stays until the next one.
+  return [...prev.filter(m => m.id < firstId), ...latest, ...prev.filter(m => m.id > lastId)];
 }
 
 export default function MessagesPage() {
@@ -175,11 +176,12 @@ export default function MessagesPage() {
         ? { ...data, messages: mergeLatest(prev.messages, data.messages), has_earlier: prev.has_earlier }
         : data));
       setConversations(prev =>
-        prev.map(c =>
-          c.id === activeId
-            ? { ...c, unread_count: 0, last_message_at: data.last_message_at, last_message_text: data.messages.length ? preview(data.messages[data.messages.length - 1]) : c.last_message_text }
-            : c
-        )
+        prev.map(c => {
+          if (c.id !== activeId) return c;
+          // The answer may be older than a message sent meanwhile; the list then keeps the newer one.
+          if (data.last_message_at < c.last_message_at) return { ...c, unread_count: 0 };
+          return { ...c, unread_count: 0, last_message_at: data.last_message_at, last_message_text: data.messages.length ? preview(data.messages[data.messages.length - 1]) : c.last_message_text };
+        })
       );
     }).catch(() => {
       // Фоновий опитувальник: помилку не показуємо, наступний цикл повторить запит.
@@ -211,7 +213,7 @@ export default function MessagesPage() {
       }
       setActive(prev => prev && prev.id === activeId ? {
         ...prev,
-        messages: [...prev.messages, msg],
+        messages: prev.messages.some(m => m.id === msg.id) ? prev.messages : [...prev.messages, msg],
         messages_left: prev.messages_left === null ? null : Math.max(prev.messages_left - 1, 0),
       } : prev);
       setConversations(prev =>

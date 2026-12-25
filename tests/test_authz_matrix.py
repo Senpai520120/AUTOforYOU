@@ -118,6 +118,7 @@ PUBLIC = {
     'vehicle-list': 'каталог',
     'vehicle-detail': 'каталог',
     'vin-decode': 'публичная расшифровка VIN',
+    'vehicle-safety-rating': 'публичные оценки краш-тестов NHTSA по марке/модели/году, без ПДн (9.86)',
     'vehicle-recalls': 'публичные отзывные кампании NHTSA по марке/модели/году, без ПДн (9.61)',
     'pricing-calculate': 'калькулятор',
     'pricing-rates': 'ставки: ждёт задачу 2.6 - по Q8 суммы должны видеть только staff/broker (см. PricingRatesAwaiting26)',
@@ -542,7 +543,7 @@ MATRIX: list[Case] = [
 
     # ---- Telegram (23-D91) -----------------------------------------------------------
     Case('telegram-link-token', 'post', other=200),
-    Case('telegram-unlink', 'delete', other=400, state=st_user,
+    Case('telegram-unlink', 'delete', other=400, state=st_user, payload={'password': TEST_PASSWORD},
          note='у постороннего Telegram не привязан: 400; привязка владельца цела'),
 
     # ---- контейнеры (13-S2) ----------------------------------------------------------

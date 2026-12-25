@@ -277,19 +277,12 @@ services:
     depends_on:
       backend:
         condition: service_healthy
-    # on-failure: не перезапускается при exit 0 (нет токена или TELEGRAM_UPDATES_MODE=webhook:
-    # webhook установлен, апдейты принимает backend). Падение (ненулевой код) - перезапуск.
-    # Живость: PID 1 - `python manage.py run_bot` (bot_entrypoint.sh делает exec). Если процесс подменён или
-    # завершился, /proc/1/cmdline его не содержит. Без токена контейнер выходит с кодом 0 и healthcheck не нужен.
-    healthcheck:
-      test: ["CMD", "python", "-c", "import sys; sys.exit(0 if b'run_bot' in open('/proc/1/cmdline','rb').read() else 1)"]
-      interval: 60s
-      timeout: 5s
-      retries: 3
-      start_period: 30s
+    # unless-stopped: `on-failure` does not bring the bot back after a reboot of the server. Without a token and in
+    # the webhook mode (the backend takes the updates) bot_entrypoint.sh sleeps instead of exiting.
+    # No healthcheck: the entrypoint ends together with the bot, so a container that runs is a bot that runs.
     mem_limit: ${MEM_LIMIT_BOT:-256m}
     memswap_limit: ${MEM_LIMIT_BOT:-256m}
-    restart: on-failure
+    restart: unless-stopped
 
   # ─── Celery worker ────────────────────────────────────────────────────────────
   celery_worker:

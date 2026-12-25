@@ -9,10 +9,13 @@ SMS - этап «Рост»: ``SmsVerifier`` при ``SMS_VERIFY_ENABLED=false``
 import re
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-OK, NOT_OWN, NOT_LINKED, TAKEN, BAD_PHONE = 'ok', 'not_own', 'not_linked', 'taken', 'bad_phone'
+from core.phones import COUNTRIES, normalize_phone
+
+OK, NOT_OWN, NOT_LINKED, TAKEN, BAD_PHONE, BAD_COUNTRY = 'ok', 'not_own', 'not_linked', 'taken', 'bad_phone', 'bad_country'
 
 # 10.32: a banned account or one waiting for deletion neither links Telegram nor verifies a phone.
 LINKABLE_ACCOUNT = {
@@ -25,11 +28,12 @@ class NotConfigured(RuntimeError):
 
 
 def normalize_e164(raw: str) -> str:
-    """Telegram отдаёт номер с '+' или без; оставляем цифры и ведущий '+'. Не E.164 - пустая строка."""
+    """Telegram gives the full number with or without the plus. '' for a number the site does not accept."""
     digits = re.sub(r'\D', '', raw or '')
-    if not 8 <= len(digits) <= 15:
+    try:
+        return normalize_phone(f'+{digits}')
+    except ValidationError:
         return ''
-    return f'+{digits}'
 
 
 def mask_phone(phone: str) -> str:
@@ -60,7 +64,9 @@ class TelegramContactVerifier(PhoneVerifier):
             return NOT_OWN
         phone = normalize_e164(phone_number)
         if not phone:
-            return BAD_PHONE
+            # The countries are the same as in the phone field of the site.
+            known = re.sub(r'\D', '', phone_number or '').startswith(tuple(COUNTRIES))
+            return BAD_PHONE if known else BAD_COUNTRY
         lift_expired_ban_of(telegram_id=telegram_id)
         with transaction.atomic():
             user = CustomUser.objects.select_for_update().filter(

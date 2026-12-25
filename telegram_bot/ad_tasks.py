@@ -69,16 +69,19 @@ def _account(telegram_id: int, user_id: int):
     return user if user is not None and user.pk == user_id and c2c_enabled() else None
 
 
-def _close_draft(telegram_id: int, token: str) -> None:
-    """Only the draft of this submission: another one may have been started since."""
+def _close_draft(telegram_id: int, token: str) -> bool:
+    """Only the draft of this submission: another one may have been started since. True: the next car waits."""
     with locked_state(telegram_id) as state:
         if state.draft is not None and state.draft['sending'] == token:
             state.draft = None
+            return bool(state.queue)
+    return False
 
 
 def _finish(telegram_id: int, token: str, listing) -> str:
-    _close_draft(telegram_id, token)
-    _notify(listing.owner_id, get_text('ad_sent', title=listing_title(listing)))
+    more = _close_draft(telegram_id, token)
+    sent = get_text('ad_sent', title=listing_title(listing))
+    _notify(listing.owner_id, f"{sent}\n\n{get_text('ad_next')}" if more else sent)
     return 'sent'
 
 

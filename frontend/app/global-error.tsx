@@ -20,10 +20,10 @@ const S = {
 
 export default function GlobalError({
   error,
-  reset,
+  retry,
 }: {
   error: Error & { digest?: string };
-  reset: () => void;
+  retry: () => void;
 }) {
   useEffect(() => {
     reportError(error);
@@ -33,9 +33,9 @@ export default function GlobalError({
     <html lang="uk">
       <body style={S.body}>
         <p style={S.icon}>⚠</p>
-        <h2 style={S.title}>Критична помилка</h2>
+        <h1 style={S.title}>Критична помилка</h1>
         <p style={S.text}>Будь ласка, оновіть сторінку.</p>
-        <button onClick={reset} style={S.button}>Оновити</button>
+        <button onClick={retry} style={S.button}>Оновити</button>
       </body>
     </html>
   );

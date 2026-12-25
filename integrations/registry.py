@@ -144,6 +144,11 @@ def _nhtsa_recalls():
                            checklist_anchor='2.5')
 
 
+def _nhtsa_safety():
+    return settings_status('nhtsa_safety', 'Краш-тести NHTSA', needs_credentials=False,
+                           checklist_anchor='2.5')
+
+
 def _vin_report():
     if not module_enabled('vin_reports'):
         return _frozen_status('vin_report', 'VIN-звіт (carVertical)')
@@ -231,6 +236,7 @@ def register_builtin_providers():
     register_provider('nbu', 'Курс НБУ', _nbu, (), '2.5')
     register_provider('vin_decode', 'VIN-декодер (NHTSA)', _vin_decode, (), '2.5')
     register_provider('nhtsa_recalls', 'Відкликання NHTSA', _nhtsa_recalls, (), '2.5')
+    register_provider('nhtsa_safety', 'Краш-тести NHTSA', _nhtsa_safety, (), '2.5')
     register_provider('vin_report', 'VIN-звіт (carVertical)', _vin_report, ('CARVERTICAL_API_KEY',), '2.5')
     register_provider('opendatabot', 'Opendatabot (реєстри)', _opendatabot, ('OPENDATABOT_API_KEY',), '2.5')
     register_provider('lots', 'Джерело лотів (ручне введення / демо / CSV)', _lots, (), '2.5')

@@ -35,7 +35,8 @@ async def replaced(message, content: dict) -> bool:
     return True
 
 
-async def show_screen(event: Message | CallbackQuery, screen: Screen | None) -> None:
+async def show_screen(event: Message | CallbackQuery, screen: Screen | None, anew: bool = False) -> None:
+    """``anew``: below the messages just sent instead of in place of the pressed one."""
     is_button = isinstance(event, CallbackQuery)
     if is_button:
         alert = screen is not None and screen.alert
@@ -56,5 +57,5 @@ async def show_screen(event: Message | CallbackQuery, screen: Screen | None) -> 
                'reply_markup': InlineKeyboardMarkup(inline_keyboard=rows) if rows else None}
     if not is_button:
         await event.answer(**content)
-    elif not await replaced(event.message, content):
+    elif anew or not await replaced(event.message, content):
         await event.bot.send_message(event.message.chat.id, **content)

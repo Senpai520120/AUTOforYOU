@@ -123,7 +123,7 @@ test.describe('Вхід, лот і назви', () => {
     const lots = (await (await request.get('/api/v1/listings/')).json()).results;
     test.skip(lots.length === 0, 'лотів немає');
     await page.goto(`/listings/${lots[0].id}`);
-    await expect(page.getByTestId('breadcrumbs').getByRole('link', { name: 'Лоти під пригон' })).toHaveAttribute('href', '/listings');
+    await expect(page.getByTestId('breadcrumbs').getByRole('link', { name: 'Лоти з аукціонів' })).toHaveAttribute('href', '/listings');
     const values = page.getByRole('main').getByRole('definition');
     await expect(values.first()).toBeVisible();
     expect((await values.allInnerTexts()).filter(t => t.trim() === '' || t.trim() === '—')).toEqual([]);

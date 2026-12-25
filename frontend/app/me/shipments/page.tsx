@@ -2,6 +2,7 @@
 import { useEffect } from 'react';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import { meApi } from '@/api/me';
+import { formatDate } from '@/lib/format';
 import { Shipment } from '@/lib/types';
 import LoadMore from '@/components/ui/LoadMore';
 import { usePaginatedList } from '@/lib/usePaginatedList';
@@ -70,7 +71,7 @@ export default function MyShipmentsPage() {
                     <Badge variant={s.status === 'delivered' ? 'success' : 'info'}>
                       {STATUS_LABELS[s.status] ?? s.status}
                     </Badge>
-                    {s.eta && <p className="text-xs text-muted-foreground mt-1">Орієнтовне прибуття: {s.eta}</p>}
+                    {s.eta && <p className="text-xs text-muted-foreground mt-1">Орієнтовне прибуття: {formatDate(s.eta)}</p>}
                   </div>
                 </div>
                 {/* Progress bar */}
@@ -80,9 +81,9 @@ export default function MyShipmentsPage() {
                       className={`flex-1 h-2 rounded-full transition-colors ${i <= step ? 'bg-primary' : 'bg-border'}`} />
                   ))}
                 </div>
-                <p className="text-xs text-muted-foreground mt-1">{step + 1} / {STATUS_STEPS.length} кроків</p>
+                <p className="text-xs text-muted-foreground mt-1">Крок {step + 1} з {STATUS_STEPS.length}: {STATUS_LABELS[s.status] ?? s.status_display}</p>
                 <p className="text-xs text-muted-foreground mt-2">
-                  {s.vehicle_count} авто · порт: {s.arrival_port_eu}
+                  {s.vehicle_count} авто · порт: {s.arrival_port_eu_display}
                 </p>
               </div>
             );

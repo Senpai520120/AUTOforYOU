@@ -6,6 +6,7 @@ import { ApiError, apiPost } from '@/api/client';
 import { Button } from '@/components/shadcn/button';
 import { useAuth } from '@/lib/auth-context';
 import { apiErrorText } from '@/lib/captcha';
+import { TOO_MANY_ATTEMPTS } from '@/lib/errors';
 
 interface Props {
   action: 'confirm' | 'cancel' | 'undo';
@@ -49,7 +50,7 @@ function LinkForm({ action, title, text, button, done }: Props) {
       // Зміна завершує всі сесії, крім цієї: профіль показує, чи лишився вхід.
       if (user) await refreshUser();
     } catch (err) {
-      if (err instanceof ApiError && err.status === 429) setError('Забагато спроб. Спробуйте пізніше.');
+      if (err instanceof ApiError && err.status === 429) setError(TOO_MANY_ATTEMPTS);
       else setError(apiErrorText(err, 'Не вдалося виконати дію. Спробуйте пізніше.'));
     } finally {
       setSending(false);

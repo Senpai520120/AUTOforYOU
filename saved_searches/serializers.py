@@ -10,6 +10,7 @@ from listings.filters import SAVED_LOT_FILTERS
 from listings.serializers import ListingFilterSerializer
 from local_listings.models import City
 from local_listings.serializers import LocalListingQuerySerializer, validate_catalog_params
+from vehicles.models import VehicleModel
 
 from .kinds import available_kinds
 from .models import SavedSearch, SavedSearchFrequency
@@ -62,19 +63,19 @@ class SavedSearchSerializer(serializers.ModelSerializer):
         read_only_fields = ['last_notified_at', 'created_at']
 
     def to_representation(self, instance):
-        city = str(instance.filters.get('city', ''))
         return {**super().to_representation(instance), 'frequency': instance.effective_frequency,
                 # for the description of the search: the filters keep only the id
-                'city_name': self._city_names().get(city, '')}
+                'city_name': self._names(instance, 'city', City),
+                'model_name': self._names(instance, 'model_id', VehicleModel)}
 
-    def _city_names(self) -> dict:
-        """{id: name} of the cities of every search being shown, one query for the whole list."""
-        if 'city_names' not in self.context:
+    def _names(self, instance, key, model) -> str:
+        """Name behind the id in `filters[key]`; one query per key for the whole list."""
+        if key not in self.context:
             shown = self.parent.instance if self.parent else [self.instance]
-            ids = {str(search.filters.get('city', '')) for search in shown}
-            rows = City.objects.filter(pk__in=[i for i in ids if i.isdecimal()]).values_list('pk', 'name')
-            self.context['city_names'] = {str(pk): name for pk, name in rows}
-        return self.context['city_names']
+            ids = {str(search.filters.get(key, '')) for search in shown}
+            rows = model.objects.filter(pk__in=[i for i in ids if i.isdecimal()]).values_list('pk', 'name')
+            self.context[key] = {str(pk): name for pk, name in rows}
+        return self.context[key].get(str(instance.filters.get(key, '')), '')
 
     def validate_name(self, value):
         if '\x00' in value:

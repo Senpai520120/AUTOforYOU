@@ -91,11 +91,8 @@ class ConversationSubjectMixin:
             ll = obj.local_listing
             return f'{ll.make} {ll.model} {ll.year}'
         if obj.imported_listing_id:
-            try:
-                v = obj.imported_listing.vehicle
-                return f'{v.make} {v.model} {v.year}'
-            except Exception:
-                return f'Оголошення #{obj.imported_listing_id}'
+            v = obj.imported_listing.vehicle
+            return f'{v.make} {v.model} {v.year}'
         return 'Діалог'
 
     def get_subject_url(self, obj):

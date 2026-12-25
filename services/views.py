@@ -517,7 +517,7 @@ class RequestReviewView(APIView):
         service_request = _request_of_either_side(request.user, pk)
         if service_request.author_id != request.user.pk:
             raise PermissionDenied('Відгук залишає лише автор заявки.')
-        if service_request.status != RequestStatus.DONE:
+        if not service_request.can_be_reviewed:
             raise serializers.ValidationError({'detail': 'Відгук можна залишити після виконаної заявки.'})
         serializer = ReviewSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -548,9 +548,13 @@ class ReviewReplyView(APIView):
         own_profile(request.user)
         serializer = ReviewReplySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        first_reply = review.replied_at is None
         review.reply = serializer.validated_data['reply']
         review.replied_at = timezone.now()
         review.save(update_fields=['reply', 'replied_at'])
+        # An edit of the reply is not news.
+        if first_reply:
+            notify.review_replied(review)
         return Response(ReviewSerializer(review).data)
 
 

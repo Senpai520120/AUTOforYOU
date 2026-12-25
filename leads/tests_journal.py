@@ -466,8 +466,18 @@ class FunnelTests(Base):
         partner = dict(data['by_partner_status'])
         self.assertEqual((partner[funnel.NOT_SET], partner['Депозит'], partner['Куплено']), (5, 2, 3))
 
+    def test_month_is_counted_in_kyiv_time(self):
+        lead = make_lead()
+        # 22:00 UTC on 31 March is already 1 April in Kyiv.
+        Lead.objects.filter(pk=lead.pk).update(created_at=datetime(2026, 3, 31, 22, tzinfo=UTC))
+        self.assertEqual((funnel.funnel(2026, 3)['total'], funnel.funnel(2026, 4)['total']), (0, 1))
+
+    def test_current_month_is_kyiv_month(self):
+        with mock.patch('django.utils.timezone.now', return_value=datetime(2026, 3, 31, 22, tzinfo=UTC)):
+            self.assertEqual(funnel.parse_month(None), (2026, 4))
+
     def test_parse_month_fallback(self):
-        now = timezone.now()
+        now = timezone.localtime()
         for raw in (None, '', 'abc', '2026-13', '1999-01', '2026-1'):
             self.assertEqual(funnel.parse_month(raw), (now.year, now.month), raw)
         self.assertEqual(funnel.parse_month('2026-03'), (2026, 3))

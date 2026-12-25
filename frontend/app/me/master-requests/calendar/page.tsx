@@ -1,14 +1,18 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { servicesApi } from '@/api/services';
+import ConfirmAction from '@/components/services/ConfirmAction';
 import { FIELD_CLASS, FIELD_LABEL_CLASS } from '@/components/local/field-classes';
 import { Button } from '@/components/shadcn/button';
+import EmailNotVerified from '@/components/ui/EmailNotVerified';
 import EmptyState from '@/components/ui/EmptyState';
 import ErrorState from '@/components/ui/ErrorState';
 import LoadingState from '@/components/ui/LoadingState';
 import { apiErrorText } from '@/lib/captcha';
+import { isEmailNotVerified } from '@/lib/email-verify';
 import { formatDateTime } from '@/lib/format';
 import { BOOKING_STATUS_LABELS, SLOT_DURATIONS, type MasterSlot } from '@/lib/services';
+import { useIsPublishedMaster } from '@/lib/use-is-published-master';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import CabinetBackLink from '@/components/ui/CabinetBackLink';
 import { ACCOUNT_MENU_LABELS } from '@/lib/labels';
@@ -19,6 +23,8 @@ export default function BookingCalendarPage() {
   const [slots, setSlots] = useState<MasterSlot[] | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [actionError, setActionError] = useState('');
+  const [notVerified, setNotVerified] = useState(false);
+  const published = useIsPublishedMaster(!!user);
 
   const load = useCallback(() => {
     setError(null);
@@ -37,7 +43,8 @@ export default function BookingCalendarPage() {
       await action();
       load();
     } catch (e) {
-      setActionError(apiErrorText(e, 'Не вдалося виконати дію.'));
+      if (isEmailNotVerified(e)) setNotVerified(true);
+      else setActionError(apiErrorText(e, 'Не вдалося виконати дію.'));
     }
   };
 
@@ -52,19 +59,25 @@ export default function BookingCalendarPage() {
     <div className="mx-auto max-w-2xl space-y-4">
       <CabinetBackLink href="/me/master-requests" label={ACCOUNT_MENU_LABELS.masterRequests} />
       <h1 className="text-2xl font-medium text-foreground">Календар запису</h1>
-      <form onSubmit={add} className="flex flex-wrap items-end gap-2" data-testid="slot-form">
-        <label className="block">
-          <span className={FIELD_LABEL_CLASS}>Вільний час (за Києвом)</span>
-          <input name="starts_at" type="datetime-local" required className={FIELD_CLASS} />
-        </label>
-        <label className="block">
-          <span className={FIELD_LABEL_CLASS}>Тривалість</span>
-          <select name="duration" defaultValue={60} className={FIELD_CLASS}>
-            {SLOT_DURATIONS.map(([minutes, label]) => <option key={minutes} value={minutes}>{label}</option>)}
-          </select>
-        </label>
-        <Button type="submit">Відкрити час</Button>
-      </form>
+      {published === false && (
+        <p className="text-sm text-muted-foreground">Відкривати вільний час можна після публікації профілю.</p>
+      )}
+      {published && (
+        <form onSubmit={add} className="flex flex-wrap items-end gap-2" data-testid="slot-form">
+          <label className="block">
+            <span className={FIELD_LABEL_CLASS}>Вільний час (за Києвом)</span>
+            <input name="starts_at" type="datetime-local" required className={FIELD_CLASS} />
+          </label>
+          <label className="block">
+            <span className={FIELD_LABEL_CLASS}>Тривалість</span>
+            <select name="duration" defaultValue={60} className={FIELD_CLASS}>
+              {SLOT_DURATIONS.map(([minutes, label]) => <option key={minutes} value={minutes}>{label}</option>)}
+            </select>
+          </label>
+          <Button type="submit">Відкрити час</Button>
+        </form>
+      )}
+      {notVerified && <EmailNotVerified />}
       {actionError && <p role="alert" className="text-sm text-destructive">{actionError}</p>}
       {error ? <ErrorState error={error} onRetry={load} />
         : !slots ? <LoadingState />
@@ -84,8 +97,9 @@ export default function BookingCalendarPage() {
                         <Button type="button" size="sm"
                           onClick={() => act(() => servicesApi.confirmBooking(slot.booking!.id))}>Підтвердити</Button>
                       )}
-                      <Button type="button" size="sm" variant="outline"
-                        onClick={() => act(() => servicesApi.declineBooking(slot.booking!.id))}>Відхилити</Button>
+                      <ConfirmAction label="Відхилити" title="Відхилити запис?"
+                        message="Клієнт отримає сповіщення. Повернути запис не можна."
+                        onConfirm={() => act(() => servicesApi.declineBooking(slot.booking!.id))} />
                     </div>
                   </>
                 ) : (

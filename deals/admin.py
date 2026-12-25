@@ -26,8 +26,9 @@ class DealAdmin(admin.ModelAdmin):
 
     @admin.action(description='Скасувати угоду', permissions=['change'])
     def cancel_deals(self, request, queryset):
-        cancelled = sum(1 for deal in queryset if cancel_deal_by_admin(deal))
-        skipped = queryset.count() - cancelled
+        deals = list(queryset)  # once: a list filtered by status is empty after the change
+        cancelled = sum(1 for deal in deals if cancel_deal_by_admin(deal))
+        skipped = len(deals) - cancelled
         self.message_user(request, f'Скасовано угод: {cancelled}.', messages.SUCCESS)
         if skipped:
             self.message_user(request, f'Пропущено (підтверджені або вже скасовані): {skipped}.', messages.WARNING)

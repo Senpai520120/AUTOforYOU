@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { serverGet } from '@/lib/server-api';
+import { ApiUnavailableError, serverGet } from '@/lib/server-api';
 import type { SiteSettings } from '@/lib/types';
 
 export { supportContact } from '@/lib/support-contact';
@@ -29,9 +29,15 @@ export async function isModuleEnabled(name: ModuleName, revalidate = 60): Promis
   return s?.[`${name}_enabled`] === true;
 }
 
-/** Для layout замороженого модуля: вимкнено → 404. */
+/** Для layout замороженого модуля: вимкнено → 404; налаштування не отримано → сторінка помилки, розділ закритий. */
 export async function requireModule(name: ModuleName): Promise<void> {
-  if (!(await isModuleEnabled(name))) notFound();
+  if (!(await isModuleEnabled(name))) await notFoundOrDown();
+}
+
+/** For a page that the settings close: 404, or the error page when the settings themselves did not load. */
+export async function notFoundOrDown(): Promise<never> {
+  if ((await getSiteSettings()) === null) throw new ApiUnavailableError();
+  notFound();
 }
 
 export const OWNER_NOT_CONFIGURED = 'Реквізити власника ще не заповнені адміністратором';
@@ -43,13 +49,6 @@ const FORM_LABEL: Record<string, string> = { fop: 'ФОП', tov: 'ТОВ', other
 export function ownerTitle(s: SiteSettings | null): string {
   if (!s?.owner_legal_name) return '';
   return [FORM_LABEL[s.owner_legal_form] ?? '', s.owner_legal_name].filter(Boolean).join(' ');
-}
-
-/** 2026-10-01 → 01.10.2026. */
-export function formatDocDate(iso: string | null | undefined): string {
-  if (!iso) return '';
-  const [y, m, d] = iso.split('-');
-  return y && m && d ? `${d}.${m}.${y}` : iso;
 }
 
 /** Email для звернень щодо ПДн: privacy_email, інакше support_email. */

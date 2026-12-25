@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import JsonLd from '@/components/seo/JsonLd';
-import { getPrices } from '@/lib/content';
+import { findPrices, getPrices } from '@/lib/content';
 import { formatNumber, formatUah, formatUsd } from '@/lib/format';
 import { HOME_LABEL, PRICES_LABEL } from '@/lib/labels';
 import { buildMetadata } from '@/lib/seo';
@@ -28,7 +28,7 @@ function priceText({ price, currency }: ServicePriceRow): string {
 }
 
 export default async function PricesPage() {
-  const rows = await getPrices();
+  const rows = await findPrices();
   if (rows.length === 0) notFound();
   const crumbs = [{ name: HOME_LABEL, path: '/' }, { name: PRICES_LABEL, path: '/prices' }];
   return (

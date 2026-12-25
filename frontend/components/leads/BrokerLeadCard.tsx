@@ -5,8 +5,10 @@ import { ApiError } from '@/api/client';
 import { brokerLeadsApi } from '@/api/leads';
 import { leadStatusLabel } from '@/lib/labels';
 import { formatDateTime, formatDuration, formatUah, formatUsd } from '@/lib/format';
-import type { BrokerLeadDetail, LeadPartnerStatus, LeadQuestionKey, LeadStatus } from '@/lib/types';
+import type { AppliedRates, BrokerLeadDetail, LeadPartnerStatus, LeadQuestionKey, LeadStatus, SharedBreakdown } from '@/lib/types';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import Spinner from '@/components/ui/Spinner';
+import BreakdownTable from '@/components/calculator/BreakdownTable';
 import RepairEstimate from '@/components/calculator/RepairEstimate';
 import AccessDenied from './AccessDenied';
 import DealActual from './DealActual';
@@ -25,6 +27,9 @@ const PARTNER_STATUSES: { value: LeadPartnerStatus; label: string }[] = [
   { value: 'bought', label: 'Куплено' },
   { value: 'rejected', label: 'Відмова' },
 ];
+
+/** Statuses that close the lead for good: the cabinet cannot reopen it, so they are confirmed first. */
+const CONFIRMED_STATUSES: Partial<Record<LeadStatus, string>> = { rejected: 'Так, відмова', spam: 'Так, спам' };
 
 const QUESTIONS: { key: LeadQuestionKey; label: string }[] = [
   { key: 'q_budget_ok', label: 'Бюджет не нижче порога' },
@@ -96,25 +101,23 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function Snapshot({ lead }: { lead: BrokerLeadDetail }) {
   const snap = lead.calculation_snapshot ?? {};
-  const { repair, ...sums } = snap.breakdown ?? {};
-  const breakdown = Object.entries(sums);
-  if (!snap.total_usd && breakdown.length === 0) return <p className="text-sm text-muted-foreground">Розрахунку немає</p>;
+  const breakdown = snap.breakdown ?? {};
+  const hasLines = Object.keys(breakdown).length > 0;
+  if (!snap.total_usd && !hasLines) return <p className="text-sm text-muted-foreground">Розрахунку немає</p>;
   return (
     <div className="text-sm">
       {snap.created_at && <p className="text-muted-foreground mb-2">Курси на {formatDateTime(snap.created_at)}</p>}
-      {breakdown.length > 0 && (
-        <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
-          {breakdown.map(([k, v]) => (
-            <div key={k} className="contents"><dt className="text-muted-foreground break-words">{k}</dt><dd className="text-right">{formatValue(v)}</dd></div>
-          ))}
-        </dl>
+      {/* The table the client saw: on the phone both read the same lines in the same order. */}
+      {hasLines && (
+        <BreakdownTable breakdown={breakdown as unknown as SharedBreakdown}
+          rates={(snap.rates_snapshot ?? {}) as unknown as AppliedRates} />
       )}
-      {snap.total_usd && (
+      {!hasLines && snap.total_usd && (
         <p className="mt-2 font-medium">Разом: {formatUsd(snap.total_usd_full ?? snap.total_usd)}
           {snap.total_uah ? ` (≈ ${formatUah(snap.total_uah)})` : ''}
           {snap.is_estimate ? ' — орієнтовно' : ''}</p>
       )}
-      <RepairEstimate repair={repair} ownLabel="Оцінка клієнта" />
+      <RepairEstimate repair={breakdown.repair} ownLabel="Оцінка клієнта" />
     </div>
   );
 }
@@ -127,6 +130,7 @@ export default function BrokerLeadCard({ id }: { id: number }) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [confirming, setConfirming] = useState<LeadStatus | null>(null);
 
   const load = useCallback(() => {
     setFetching(true);
@@ -157,6 +161,9 @@ export default function BrokerLeadCard({ id }: { id: number }) {
       setBusy(false);
     }
   };
+
+  const changeStatus = (status: LeadStatus) =>
+    act(() => brokerLeadsApi.setStatus(id, status, lead?.anonymized_at ? '' : note), true);
 
   if (forbidden) return <AccessDenied />;
   if (fetching && !lead) return <div className="flex justify-center py-20"><Spinner size="lg" /></div>;
@@ -254,7 +261,7 @@ export default function BrokerLeadCard({ id }: { id: number }) {
             )}
             <div className="flex flex-wrap gap-2">
               {transitions.map((s: LeadStatus) => (
-                <button key={s} type="button" disabled={busy} onClick={() => act(() => brokerLeadsApi.setStatus(lead.id, s, lead.anonymized_at ? '' : note), true)}
+                <button key={s} type="button" disabled={busy} onClick={() => (CONFIRMED_STATUSES[s] ? setConfirming(s) : changeStatus(s))}
                   className="border border-link text-link hover:bg-link/10 disabled:opacity-60 px-3 py-1.5 rounded-lg text-sm font-medium">
                   {leadStatusLabel(s)}
                 </button>
@@ -273,6 +280,17 @@ export default function BrokerLeadCard({ id }: { id: number }) {
           </select>
         </label>
       </Section>
+
+      <ConfirmDialog open={confirming !== null} busy={busy}
+        title={`Позначити заявку як «${confirming ? leadStatusLabel(confirming) : ''}»?`}
+        message="Заявку буде закрито, повернути її в роботу з кабінету не вийде."
+        confirmLabel={confirming ? CONFIRMED_STATUSES[confirming] : undefined}
+        onCancel={() => setConfirming(null)}
+        onConfirm={() => {
+          if (!confirming) return;
+          setConfirming(null);
+          return changeStatus(confirming);
+        }} />
 
       {lead.anonymized_at ? (
         <Section title="Нотатки й нагадування">
@@ -334,12 +352,4 @@ export default function BrokerLeadCard({ id }: { id: number }) {
       </Section>
     </div>
   );
-}
-
-// Списки в breakdown (послуги брокера, 2.7) — «назва: сума» через кому, а не [object Object].
-function formatValue(v: unknown): string {
-  if (Array.isArray(v)) {
-    return v.map(x => (x && typeof x === 'object' ? Object.values(x as Record<string, unknown>).join(': ') : String(x))).join(', ') || '—';
-  }
-  return String(v);
 }

@@ -1,0 +1,16 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<p>Позначайте лише ті замовлення, гроші за які ви вже повернули в кабінеті LiqPay. Послугу буде вимкнено.
+Сама ця дія грошей не повертає, і скасувати її не можна.</p>
+<ul>
+  {% for payment in payments %}<li>{{ payment.order_id }}: {{ payment.amount }} {{ payment.currency }}</li>{% endfor %}
+</ul>
+<form method="post">
+  {% csrf_token %}
+  {% for payment in payments %}<input type="hidden" name="{{ action_checkbox_name }}" value="{{ payment.pk }}">{% endfor %}
+  <input type="hidden" name="action" value="money_returned">
+  <input type="hidden" name="confirm" value="yes">
+  <div class="submit-row"><input type="submit" value="Так, гроші повернено"></div>
+</form>
+{% endblock %}

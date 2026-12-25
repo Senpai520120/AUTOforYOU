@@ -201,18 +201,18 @@ test.describe('Сторінка моделі', () => {
 
   // Задача 10.9: ссылки на лендинги (шапка, подвал, главная), крошки, «Схожі моделі».
   // Серверный кеш fetch (LANDING_REVALIDATE_SECONDS) мог запомнить пустой список до e2e_seed: toPass с перезагрузкой.
-  test('шапка: «Авто під пригон» веде на /prigon @smoke', async ({ page }) => {
+  test('шапка: «Ціни за моделями» веде на /prigon @smoke', async ({ page }) => {
     test.setTimeout(150_000);
     await expect(async () => {
       await page.goto('/calculator');
-      await expect(page.getByRole('banner').getByRole('link', { name: 'Авто під пригон' })).toBeVisible(ONE_LOOK);
+      await expect(page.getByRole('banner').getByRole('link', { name: 'Ціни за моделями' })).toBeVisible(ONE_LOOK);
     }).toPass(PAGE_CACHE);
-    await page.getByRole('banner').getByRole('link', { name: 'Авто під пригон' }).click();
+    await page.getByRole('banner').getByRole('link', { name: 'Ціни за моделями' }).click();
     await expect(page).toHaveURL(/\/prigon$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Пригон авто з США' })).toBeVisible();
   });
 
-  test('підвал: «Авто під пригон» веде на /prigon @smoke', async ({ page }) => {
+  test('підвал: «Пригон авто з США» веде на /prigon @smoke', async ({ page }) => {
     test.setTimeout(150_000);
     await expect(async () => {
       await page.goto('/calculator');
@@ -324,14 +324,14 @@ test.describe('Сторінка моделі на мобільному @mobile',
     await expect(page.getByLabel("Ім'я")).toBeFocused();
   });
 
-  test('бургер-меню: «Авто під пригон» веде на /prigon', async ({ page }) => {
+  test('бургер-меню: «Ціни за моделями» веде на /prigon', async ({ page }) => {
     test.setTimeout(150_000);
     await expect(async () => {
       await page.goto('/calculator');
       await page.getByRole('button', { name: 'Меню' }).click();
-      await expect(page.getByRole('navigation', { name: 'Мобільне меню' }).getByRole('link', { name: 'Авто під пригон' })).toBeVisible(ONE_LOOK);
+      await expect(page.getByRole('navigation', { name: 'Мобільне меню' }).getByRole('link', { name: 'Ціни за моделями' })).toBeVisible(ONE_LOOK);
     }).toPass(PAGE_CACHE);
-    await page.getByRole('navigation', { name: 'Мобільне меню' }).getByRole('link', { name: 'Авто під пригон' }).click();
+    await page.getByRole('navigation', { name: 'Мобільне меню' }).getByRole('link', { name: 'Ціни за моделями' }).click();
     await expect(page).toHaveURL(/\/prigon$/);
   });
 });

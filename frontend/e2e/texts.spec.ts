@@ -132,7 +132,7 @@ test.describe('Покупець: /me/telegram і /me/shipments', () => {
   test('успіх: порожній стан контейнерів показує контакт менеджера з налаштувань', async ({ page, request }) => {
     const cfg = await (await request.get(`${API}/api/v1/site-settings/`)).json();
     test.skip(cfg.shipments_enabled !== true, 'SHIPMENTS_ENABLED=false: /me/shipments віддає 404 (2.8)');
-    await page.route('**/api/v1/me/shipments/**', (route) => route.fulfill({ json: { count: 0, results: [] } }));
+    await page.route('**/api/v1/auth/me/shipments/**', (route) => route.fulfill({ json: { count: 0, results: [] } }));
     await page.route('**/api/v1/site-settings/', (route) =>
       route.fulfill({ json: { manager_contact: '+380670000001 (E2E менеджер)' } }),
     );
@@ -143,7 +143,7 @@ test.describe('Покупець: /me/telegram і /me/shipments', () => {
   test('обхід: без контакту менеджера — текст без виду «: » і без вигаданого номера', async ({ page, request }) => {
     const cfg = await (await request.get(`${API}/api/v1/site-settings/`)).json();
     test.skip(cfg.shipments_enabled !== true, 'SHIPMENTS_ENABLED=false: /me/shipments віддає 404 (2.8)');
-    await page.route('**/api/v1/me/shipments/**', (route) => route.fulfill({ json: { count: 0, results: [] } }));
+    await page.route('**/api/v1/auth/me/shipments/**', (route) => route.fulfill({ json: { count: 0, results: [] } }));
     await page.route('**/api/v1/site-settings/', (route) => route.fulfill({ json: { manager_contact: '' } }));
     await page.goto('/me/shipments');
     const hint = page.getByText('Зверніться до менеджера, щоб додати контейнер', { exact: true });

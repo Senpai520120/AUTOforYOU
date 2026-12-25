@@ -11,13 +11,14 @@ import { trackEvent } from '@/lib/analytics';
 import { getAttribution } from '@/lib/attribution';
 import { apiErrorText, useAuthConfig, useCaptchaState } from '@/lib/captcha';
 import { safeNext } from '@/lib/safe-next';
+import { TOO_MANY_ATTEMPTS } from '@/lib/errors';
 
 const PATH = '/api/v1/auth/external/google/signup/';
 const EXPIRED = 'Час на реєстрацію минув. Почніть ще раз кнопкою «Увійти через Google».';
 
 /** 9.68: Google has confirmed the address; the account is created only after the consents here. */
 export default function GoogleSignupPage() {
-  const { config } = useAuthConfig();
+  const { config, error: configError, retry: retryConfig } = useAuthConfig();
   const captcha = useCaptchaState();
   const id = useId();
   const [email, setEmail] = useState('');
@@ -47,7 +48,7 @@ export default function GoogleSignupPage() {
       // A full load: the session cookies are new, the whole app must read them.
       window.location.assign(safeNext(next));
     } catch (err) {
-      if (err instanceof ApiError && err.status === 429) setError('Забагато спроб. Спробуйте пізніше.');
+      if (err instanceof ApiError && err.status === 429) setError(TOO_MANY_ATTEMPTS);
       else setError(apiErrorText(err, 'Не вдалося зареєструватися. Спробуйте ще раз.'));
       setSaving(false);
       captcha.bump(); // the token works once
@@ -72,7 +73,7 @@ export default function GoogleSignupPage() {
             </div>
             <ConsentFields terms={agreed} adult={isAdult} onTerms={setAgreed} onAdult={setIsAdult} />
             <Captcha config={config?.captcha ?? null} onToken={captcha.setToken}
-              resetKey={captcha.resetKey} onHoneypot={captcha.setWebsite} />
+              resetKey={captcha.resetKey} onHoneypot={captcha.setWebsite} configFailed={configError} onRetryConfig={retryConfig} />
             {error && <p role="alert" className="text-destructive text-sm">{error}</p>}
             <Button type="submit" disabled={saving || !captcha.ready} className="w-full min-h-11 rounded-xl">
               {saving ? 'Реєстрація...' : 'Зареєструватися'}

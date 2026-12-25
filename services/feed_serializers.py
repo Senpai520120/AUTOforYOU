@@ -6,7 +6,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from core.modules import module_enabled
-from leads.validators import normalize_ua_phone
+from core.phones import normalize_phone
 from local_listings.models import City
 
 from .models import (
@@ -175,7 +175,7 @@ class ChooseSerializer(serializers.Serializer):
     agreed_to_share = serializers.BooleanField()
 
     def validate_contact_phone(self, value):
-        return normalize_ua_phone(value)
+        return normalize_phone(value)
 
     def validate_agreed_to_share(self, value):
         if not value:

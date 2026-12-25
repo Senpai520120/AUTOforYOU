@@ -35,6 +35,7 @@ class AuditAction(models.TextChoices):
     USER_EMAIL_RESTORE = 'user.email_restore', 'Email повернуто'
     USER_IDENTITY_LINK = 'user.identity_link', 'Спосіб входу підключено'
     USER_IDENTITY_UNLINK = 'user.identity_unlink', 'Спосіб входу відключено'
+    USER_TELEGRAM_LINK = 'user.telegram_link', 'Telegram прив\'язано'
     SETTINGS_CHANGE = 'settings.change', 'Налаштування змінено'
     SECTION_PAUSE = 'section.pause', 'Розділ сайту вимкнено'
     SECTION_RESUME = 'section.resume', 'Розділ сайту повернуто'

@@ -2,7 +2,7 @@
 
 What counts as a contact:
 - phone: Ukrainian numbers with any grouping (+380XXXXXXXXX, 380XXXXXXXXX, 0XX XXX XX XX, (0XX) XXX-XX-XX,
-  0XX.XXX.XX.XX) and international ones starting with +
+  0XX.XXX.XX.XX) and international ones starting with + or 00
   NOT triggered by: year (4 digits), mileage (<=7 digits without phone pattern),
   price (standalone numbers), engine cc (3-4 digits).
 - url: http://, https://, www., or domain.tld patterns (com/ua/net/org/io)
@@ -27,7 +27,11 @@ _SEP = r'[\s.\-()]{0,3}'  # separators allowed between two digits
 _PHONE_RE = re.compile(
     rf'(?<!\d)(?<!\d[.,])(?:3{_SEP}8{_SEP})?0{_SEP}[3-9](?:{_SEP}\d){{8}}(?!\d)'  # [38]0XXXXXXXXX, any grouping
     r'|'
-    rf'\+{_SEP}\d(?:{_SEP}\d){{8,13}}(?!\d)',  # +380..., +48...
+    # +48..., 0048...; a code never starts with 0, so «1 000 000 000» is not taken for a number
+    rf'(?:\+|(?<!\d)(?<!\d[ .,])00){_SEP}[1-9](?:{_SEP}\d){{8,14}}(?!\d)'
+    r'|'
+    # Neighbours without «+»: Poland, Germany, the Baltics, Moldova, Romania, Czechia, Slovakia
+    r'(?<![\w.,])(?:(?:48|40|42[01])[ -]?\d{3}[ -]?\d{3}[ -]?\d{3}|49\d{10,11}|37[0-3]\d{8})(?!\w)',
 )
 
 _URL_RE = re.compile(
@@ -62,12 +66,19 @@ def contacts_error(found: list) -> str:
 
 _TME_RE = re.compile(r't\.me/\S+', re.IGNORECASE)
 
+# In the order to cut them out of a text: an address holds a domain, a messenger holds a nickname.
+CONTACT_PATTERNS = (_EMAIL_RE, _MESSENGER_RE, _TME_RE, _URL_RE, _NICK_RE, _PHONE_RE)
+
+
+def visible(text: str) -> str:
+    return _INVISIBLE_RE.sub('', text)
+
 
 def detect_contacts(text: str) -> list:
     """Return list of detected contact type strings. Empty = clean."""
     if not text:
         return []
-    text = _INVISIBLE_RE.sub('', text)
+    text = visible(text)
     found = []
     if _PHONE_RE.search(text):
         found.append('phone')

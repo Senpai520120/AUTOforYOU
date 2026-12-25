@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import { ApiError } from '@/api/client';
-import { getMyPayments, getPaymentsConfig } from '@/api/payments';
+import { getMyPayments } from '@/api/payments';
 import type { PaginatedResponse, PaymentHistoryItem } from '@/lib/types';
 import { formatDateLong, formatMoney } from '@/lib/format';
 import LoadingState from '@/components/ui/LoadingState';
@@ -19,17 +19,13 @@ const STATUS_CLASS: Record<PaymentHistoryItem['status'], string> = {
   reversed: 'bg-muted text-muted-foreground',
 };
 
-function formatDate(iso: string): string {
-  return formatDateLong(iso);
-}
-
 // Один <table> без дубля розмітки: на вузькому екрані рядки стають картками, підписи - з data-label.
 const CELL = 'px-3 py-2 block md:table-cell before:content-[attr(data-label)] before:block before:text-xs '
   + 'before:text-muted-foreground md:before:hidden';
 
 export default function MyPaymentsPage() {
   const { user, loading } = useRequireAuth();
-  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [off, setOff] = useState(false);
   const [data, setData] = useState<PaginatedResponse<PaymentHistoryItem> | null>(null);
   const [page, setPage] = useState(1);
   const [fetching, setFetching] = useState(true);
@@ -39,15 +35,11 @@ export default function MyPaymentsPage() {
   // Індикатор завантаження вмикає той, хто викликає (зміна сторінки, повтор): з ефекту setState синхронно не викликаємо.
   const load = useCallback(async (nextPage: number) => {
     try {
-      // Спочатку конфіг: при вимкнених платежах mine/ не викликаємо (там 404).
-      const config = await getPaymentsConfig().catch((err: unknown) => {
-        if (err instanceof ApiError && err.status === 404) return { enabled: false };
-        throw err;
-      });
-      setEnabled(config.enabled);
-      if (config.enabled) setData(await getMyPayments(nextPage));
+      // Not the config: the history stays open while payments are paused, money may have been taken.
+      setData(await getMyPayments(nextPage));
     } catch (err) {
-      setLoadError(err);
+      if (err instanceof ApiError && err.status === 404) setOff(true); // the section is switched off
+      else setLoadError(err);
     } finally {
       setFetching(false);
     }
@@ -75,13 +67,13 @@ export default function MyPaymentsPage() {
       <h1 className="text-2xl font-medium text-foreground mb-4">Платежі</h1>
       {fetching && !data && !loadError && <LoadingState />}
       {loadError != null && <ErrorState error={loadError} onRetry={retry} />}
-      {!loadError && enabled === false && (
+      {!loadError && off && (
         <EmptyState title="Платні послуги тимчасово недоступні" hint="Історія платежів з'явиться після їх увімкнення." />
       )}
-      {!loadError && enabled && data && data.results.length === 0 && (
+      {!loadError && data && data.results.length === 0 && (
         <EmptyState title="Платежів ще не було" />
       )}
-      {!loadError && enabled && data && data.results.length > 0 && (
+      {!loadError && data && data.results.length > 0 && (
         <>
           <div tabIndex={0} role="region" aria-labelledby="payments-caption" className="overflow-x-auto">
             <table className="w-full text-sm text-left">
@@ -99,7 +91,7 @@ export default function MyPaymentsPage() {
                 {data.results.map((p) => (
                   <tr key={p.order_id} data-testid="payment-row"
                     className="block md:table-row border border-border rounded-xl md:border-0 md:border-t mb-3 md:mb-0">
-                    <td data-label="Дата" className={CELL}>{formatDate(p.created_at)}</td>
+                    <td data-label="Дата" className={CELL}>{formatDateLong(p.created_at)}</td>
                     <td data-label="Послуга" className={CELL}>{p.tariff ?? p.purpose_label}</td>
                     <td data-label="Оголошення" className={CELL}>
                       {p.local_listing_id && p.local_listing_title ? (

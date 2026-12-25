@@ -31,7 +31,7 @@ test.describe('Серверний рендер каталогів @smoke', () =>
     const resp = await page.goto('/listings');
     expect(resp?.status()).toBe(200);
 
-    await expect(page.getByRole('heading', { name: 'Лоти під пригон' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Лоти з аукціонів' })).toBeVisible();
     await expect(page.getByText(/Знайдено:|Оголошень не знайдено/)).toBeVisible();
     await expect(page.locator('.animate-pulse')).toHaveCount(0);
   });
@@ -53,8 +53,9 @@ test.describe('Серверний рендер каталогів @smoke', () =>
     const paths = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => new URL(m[1]).pathname);
     // /ua - єдиний розділ з реальними оголошеннями.
     expect(paths).toContain('/ua');
-    // /listings заморожен флагом (2.8): в sitemap его нет.
-    expect(paths.filter((p) => p.startsWith('/listings'))).toEqual([]);
+    const { lots_enabled: lotsEnabled } = await (await request.get('/api/v1/site-settings/')).json();
+    expect(paths.includes('/listings')).toBe(lotsEnabled);
+    if (!lotsEnabled) expect(paths.filter((p) => p.startsWith('/listings'))).toEqual([]);
     expect(paths).toContain('/refund');
   });
 });

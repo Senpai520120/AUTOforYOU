@@ -2,11 +2,12 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import validate_email
 from rest_framework import serializers
 
-from leads.validators import CONTROL_CHARS, CONTROL_CHARS_MESSAGE, CONTROL_CHARS_MULTILINE, normalize_ua_phone
+from core.phones import normalize_phone
+from leads.validators import CONTROL_CHARS, CONTROL_CHARS_MESSAGE, CONTROL_CHARS_MULTILINE
 
 from .models import TEXT_MAX_LENGTH, MessageTopic
 
-_REPLY_TO_MESSAGE = 'Вкажіть email або телефон у форматі +380XXXXXXXXX.'
+_REPLY_TO_MESSAGE = 'Вкажіть email або телефон, наприклад +380 67 123 45 67.'
 
 
 class ContactMessageCreateSerializer(serializers.Serializer):
@@ -26,7 +27,7 @@ class ContactMessageCreateSerializer(serializers.Serializer):
             if '@' in value:
                 validate_email(value)
                 return value
-            return normalize_ua_phone(value)
+            return normalize_phone(value)
         except DjangoValidationError:
             raise serializers.ValidationError(_REPLY_TO_MESSAGE)
 

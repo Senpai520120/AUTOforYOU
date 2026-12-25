@@ -237,6 +237,11 @@ class RegisterValidationTests(CleanCacheTestCase):
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
         self.assertEqual(User.objects.get(email='fresh@test.com').phone, '+380991234567')
 
+    def test_phone_of_another_country_is_saved_without_spaces(self):
+        resp = APIClient().post(REGISTER_URL, {**_REG, 'phone': '+48 512 345 678'}, format='json')
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(User.objects.get(email='fresh@test.com').phone, '+48512345678')
+
     def test_empty_phone_is_201(self):
         resp = APIClient().post(REGISTER_URL, {**_REG, 'phone': ''}, format='json')
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)

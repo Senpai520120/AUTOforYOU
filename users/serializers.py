@@ -2,13 +2,13 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.core.validators import RegexValidator
 from django.db import transaction
 from django.utils import timezone
 from django.utils.encoding import force_str
 from django.utils.http import urlsafe_base64_decode
 from rest_framework import serializers
 
+from core.phones import normalize_phone
 from metrics.models import MetricKey
 from metrics.services import record_metric
 
@@ -22,8 +22,6 @@ from .models import (
     ImportRegion,
     TrustedShop,
 )
-
-UA_PHONE_VALIDATOR = RegexValidator(r'^\+380\d{9}$', 'Телефон у форматі +380XXXXXXXXX.')
 
 
 def _first_touch(raw) -> dict:
@@ -114,11 +112,13 @@ class RegisterSerializer(serializers.ModelSerializer):
             'confirmed_age_18', 'attribution', 'email_sent', 'account_types', 'import_regions',
         )
         # Уникальность email проверяет RegisterView (01-S11: дубль не раскрываем).
-        # Пустой телефон разрешён (валидатор на пустой строке не запускается), D7.
-        extra_kwargs = {'email': {'validators': []}, 'phone': {'validators': [UA_PHONE_VALIDATOR]}}
+        extra_kwargs = {'email': {'validators': []}}
 
     def validate_email(self, value):
         return value.strip().lower()  # D2: один регистр во всех путях
+
+    def validate_phone(self, value):
+        return normalize_phone(value) if value else ''  # D7: the phone is optional
 
     def validate(self, attrs):
         if attrs['password'] != attrs.pop('password2'):
@@ -159,8 +159,6 @@ class UserProfileSerializer(serializers.ModelSerializer):
             'created_at', 'telegram_id', 'deletion_scheduled_for', 'phone_verified', 'verified_phone',
             'account_types', 'import_regions', 'has_master_profile',
         )
-        # Пустой телефон разрешён (DRF не запускает валидаторы на пустой строке), 01-S17.
-        extra_kwargs = {'phone': {'validators': [UA_PHONE_VALIDATOR]}}
         # role только для чтения: смена роли — не самообслуживание.
         # Без этого PATCH /auth/profile/ {"role": "admin"} проходил и открывал
         # B2B-доску и чужие переписки по импортным листингам.
@@ -173,6 +171,9 @@ class UserProfileSerializer(serializers.ModelSerializer):
             'id', 'email', 'role', 'is_verified_dealer', 'is_staff',
             'is_admin_role', 'is_email_verified', 'created_at', 'telegram_id', 'verified_phone',
         )
+
+    def validate_phone(self, value):
+        return normalize_phone(value) if value else ''
 
     def validate(self, attrs):
         _clean_account_profile(attrs, self.instance)
@@ -230,6 +231,9 @@ class DealerApplicationCreateSerializer(serializers.ModelSerializer):
             'company_name', 'full_name', 'contact_phone', 'documents',
             'agreed_to_processing', 'confirmed_age_18',
         )
+
+    def validate_contact_phone(self, value):
+        return normalize_phone(value)
 
     def validate(self, attrs):
         # pop, а не просто чтение: apply_for_dealer принимает **validated_data

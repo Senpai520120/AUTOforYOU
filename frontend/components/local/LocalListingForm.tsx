@@ -2,27 +2,29 @@
 import { trackEvent } from '@/lib/analytics';
 import { useCallback, useId, useRef, useEffect, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
-import { localApi } from '@/api/local';
+import { localApi, type FailedUpload } from '@/api/local';
 import EmailNotVerified from '@/components/ui/EmailNotVerified';
 import { isEmailNotVerified } from '@/lib/email-verify';
 import { useAuth } from '@/lib/auth-context';
+import PhoneInput from '@/components/forms/PhoneInput';
 import PhoneVerifyTelegram from '@/components/PhoneVerifyTelegram';
 import { CityOption, LocalConfig, LocalListing } from '@/lib/types';
 import CityAutocomplete from './CityAutocomplete';
-import MakeModelSelect, { useMakes, type MakeModel } from './MakeModelSelect';
-import { ApiError, getErrorMessage } from '@/lib/errors';
+import MakeModelSelect, { useMakes, useModels, type MakeModel } from './MakeModelSelect';
+import { ApiError } from '@/lib/errors';
 import { getAttribution } from '@/lib/attribution';
 import { hasAnalyticsConsent, openConsentSettings, subscribeConsent } from '@/lib/consent';
 import { clearListingDraft, saveListingDraft } from '@/lib/listing-draft';
 import ErrorState from '@/components/ui/ErrorState';
 import LoadingState from '@/components/ui/LoadingState';
 import PhotoUploadBlock, { type PhotoUploadHandle } from './PhotoUploadBlock';
-import UndoDelete from './UndoDelete';
+import CreateModePhotoPicker from './CreateModePhotoPicker';
+import PhotoUploadStatus, { type UploadProgress } from './PhotoUploadStatus';
 import FormSteps from '@/components/forms/FormSteps';
 import { BODY_LABELS, COLOR_LABELS, CONDITION_LABELS, DOOR_COUNTS, DOORS_LABEL, DRIVE_LABELS, FUEL_LABELS, IMPORT_ORIGIN_LABELS, POSTING_AS_DEALER, TRANSMISSION_LABELS, moderationTermText, optionsOf, powerLabel, type ImportOrigin } from '@/lib/labels';
 import { ENGINE_VOLUME_ERROR, isEngineVolume, volumeOfCc, volumeOfText } from '@/lib/engine-volume';
 import { FIELD_CLASS } from './field-classes';
-import { checkPhotos, minPhotosError, photoHint } from './photo-limits';
+import { minPhotosError } from './photo-limits';
 import { supportContact } from '@/lib/support-contact';
 import { useSiteConfig } from '@/lib/use-site-config';
 import { focusFirstInvalid } from '@/lib/form-errors';
@@ -31,160 +33,9 @@ import Link from 'next/link';
 import { Clock } from 'lucide-react';
 import NumberInput from '@/components/forms/NumberInput';
 import { editableNumber } from '@/lib/number-input';
+import { diffPayload, mapFormErrors } from '@/lib/listing-form';
 
 export const SUBMIT_LABEL = 'Надіслати на модерацію';
-
-/** Поля з місцем для помилки у формі; решта ключів відповіді — у загальному блоці з назвою поля. */
-const FIELD_LABELS: Record<string, string> = {
-  make: 'Марка', model: 'Модель', make_id: 'Марка', model_id: 'Модель', year: 'Рік', mileage_km: 'Пробіг', engine_cc: "Об'єм двигуна",
-  import_origin: 'Звідки пригнано', vin: 'VIN', auction_history_url: 'Лот аукціону', doors: DOORS_LABEL,
-  plate_number: 'Держномер', engine_power_hp: 'Потужність', was_taxi: 'Таксі', owners_count: 'Кількість власників',
-  exchange: 'Обмін', exchange_note: 'Побажання щодо обміну',
-  drive_type: 'Привід', color: 'Колір', customs_cleared: 'Розмитнений', accident: 'Після ДТП',
-  fuel_type: 'Тип палива', transmission: 'КПП', body_type: 'Тип кузова', condition: 'Стан',
-  price: 'Ціна', currency: 'Валюта', price_type: 'Тип ціни', region: 'Область', city: 'Місто',
-  description: 'Опис', contact_phone: 'Телефон', agreed_to_rules: 'Правила',
-  legal_confirmed: 'Підтвердження',
-  images: 'Фото',
-};
-const INLINE_FIELDS = new Set([
-  'make_id', 'model_id', 'year', 'mileage_km', 'engine_cc', 'price', 'region', 'city',
-  'description', 'contact_phone', 'agreed_to_rules', 'legal_confirmed',
-  'drive_type', 'color', 'customs_cleared', 'accident', 'vin', 'auction_history_url',
-  'plate_number', 'engine_power_hp', 'owners_count', 'exchange_note',
-]);
-
-function joinMessages(v: unknown): string {
-  if (Array.isArray(v)) return v.map(joinMessages).filter(Boolean).join(' ');
-  if (v && typeof v === 'object') return Object.values(v as Record<string, unknown>).map(joinMessages).join(' ');
-  return v == null ? '' : String(v);
-}
-
-/** 10-Q4: будь-яка відповідь з помилкою стає видимою — поле, загальний блок або текст статусу. */
-function mapFormErrors(err: unknown): Record<string, string> {
-  if (!(err instanceof ApiError)) return { _general: getErrorMessage(err) };
-  if (err.status === 429) {
-    // 8.5: причина сервера («Забагато нових оголошень…»), запасний текст — якщо її немає
-    const detail = (err.data as { detail?: unknown } | null)?.detail;
-    return { _general: typeof detail === 'string' && detail ? detail : 'Забагато спроб. Спробуйте за кілька хвилин' };
-  }
-  if (err.status >= 500) return { _general: getErrorMessage(err) };
-  const data = err.data;
-  if (Array.isArray(data) || typeof data === 'string') {
-    return { _general: joinMessages(data) || getErrorMessage(err) };
-  }
-  if (!data || typeof data !== 'object') return { _general: getErrorMessage(err) };
-  const mapped: Record<string, string> = {};
-  const general: string[] = [];
-  for (const [k, v] of Object.entries(data as Record<string, unknown>)) {
-    const text = joinMessages(v);
-    if (!text) continue;
-    if (INLINE_FIELDS.has(k)) mapped[k] = text;
-    else if (k === 'detail' || k === 'non_field_errors') general.push(text);
-    else general.push(`${FIELD_LABELS[k] ?? k}: ${text}`);
-  }
-  if (general.length) mapped._general = general.join(' ');
-  if (!Object.keys(mapped).length) mapped._general = getErrorMessage(err);
-  return mapped;
-}
-
-/** Лише поля, значення яких відрізняється від початкового (ціна — як число). */
-function diffPayload(payload: Record<string, unknown>, initial: Partial<LocalListing>): Record<string, unknown> {
-  const init = initial as Record<string, unknown>;
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(payload)) {
-    const before = init[k];
-    const same = k === 'price'
-      ? Number(v) === Number(before)
-      : String(v ?? '') === String(before ?? '');
-    if (!same) out[k] = v;
-  }
-  return out;
-}
-
-/** Превью файлу: URL створюється один раз на файл і звільняється при видаленні/розмонтуванні. */
-function FileThumb({ file, alt }: { file: File; alt: string }) {
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    const u = URL.createObjectURL(file);
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setUrl(u);
-    return () => URL.revokeObjectURL(u);
-  }, [file]);
-  if (!url) return null;
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src={url} alt={alt} width={160} height={160} className="object-cover w-full h-full" />;
-}
-
-function CreateModePhotoPicker({ config, onChange }: { config: LocalConfig; onChange: (files: File[]) => void }) {
-  const [files, setFiles] = useState<File[]>([]);
-  const [removed, setRemoved] = useState<{ file: File; index: number; key: number } | null>(null);
-  const [error, setError] = useState('');
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const { accepted, error: checkError } = checkPhotos(Array.from(e.target.files ?? []), config, files.length);
-    setError(checkError);
-    apply([...files, ...accepted]);
-    setRemoved(null); // the freed place may be taken, so the undo could exceed the limit
-    e.target.value = '';
-  }
-
-  function apply(next: File[]) {
-    setFiles(next);
-    onChange(next);
-  }
-
-  function remove(index: number) {
-    setRemoved(prev => ({ file: files[index], index, key: (prev?.key ?? 0) + 1 }));
-    apply(files.filter((_, i) => i !== index));
-  }
-
-  function undo() {
-    if (!removed) return;
-    apply(files.toSpliced(removed.index, 0, removed.file));
-    setRemoved(null);
-  }
-
-  return (
-    <div className="space-y-2">
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={() => inputRef.current?.click()}
-          disabled={files.length >= config.max_photos}
-          className="text-sm bg-link/10 hover:bg-link/20 disabled:opacity-50 text-link border border-link/30 rounded-lg px-3 py-1.5 transition-colors"
-        >
-          + Вибрати фото
-        </button>
-        <span className="text-xs text-muted-foreground">{photoHint(config, files.length)}</span>
-        <input ref={inputRef} type="file" accept={config.allowed_types.join(',')} multiple className="hidden" onChange={handleChange} />
-      </div>
-      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
-      <UndoDelete itemKey={removed?.key ?? null} onUndo={undo} />
-      {files.length > 0 && (
-        <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-          {files.map((f, i) => (
-            <div key={i} className="relative group aspect-square rounded-lg overflow-hidden border border-border bg-muted">
-              <FileThumb file={f} alt={`Фото ${i + 1} з ${files.length}`} />
-              {i === 0 && (
-                <span className="absolute top-1 left-1 bg-primary text-primary-foreground text-[10px] font-medium px-1.5 py-0.5 rounded">Головне</span>
-              )}
-              <button
-                type="button"
-                onClick={() => remove(i)}
-                className="absolute top-1 right-1 bg-card/90 hover:bg-card text-destructive text-xs font-medium w-8 h-8 rounded-full flex items-center justify-center opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-opacity"
-                aria-label="Видалити фото"
-              >
-                ✕
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
 
 // Mirrors REMODERATED_STATUSES of the backend: an edit of such an ad sends it to moderation again.
 const REMODERATED_STATUSES = ['active', 'expired', 'hidden'];
@@ -210,12 +61,16 @@ export default function LocalListingForm({ initial, listingId }: Props) {
     model: initial?.model ?? '', modelId: String(initial?.model_id ?? ''),
   });
   const { makes, error: makesError, retry: retryMakes } = useMakes();
+  const models = useModels(car.makeId);
   const [year, setYear] = useState(String(initial?.year ?? ''));
   const [mileageKm, setMileageKm] = useState(String(initial?.mileage_km ?? ''));
   const [engine, setEngine] = useState(() => volumeOfCc(initial?.engine_cc));
   const [fuelType, setFuelType] = useState(initial?.fuel_type ?? 'petrol');
   const [transmission, setTransmission] = useState(initial?.transmission ?? 'auto');
   const [bodyType, setBodyType] = useState(initial?.body_type ?? 'sedan');
+  // A hint only: rare versions exist, so the seller has the last word.
+  const usualBodies = models.find((m) => String(m.id) === car.modelId)?.usual_bodies ?? [];
+  const unusualBody = usualBodies.length > 0 && bodyType !== 'other' && !usualBodies.includes(bodyType);
   const [doors, setDoors] = useState(String(initial?.doors ?? ''));
   const [condition, setCondition] = useState(initial?.condition ?? 'used');
   // 8.3: no default - the seller answers explicitly; an old listing may be saved without an answer.
@@ -287,6 +142,16 @@ export default function LocalListingForm({ initial, listingId }: Props) {
   const [createdListingId, setCreatedListingId] = useState<number | null>(listingId ?? null);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [photoError, setPhotoError] = useState('');
+  const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null);
+  const [failedUploads, setFailedUploads] = useState<FailedUpload[]>([]);
+
+  async function uploadPhotos(id: number, files: File[]) {
+    setUploadProgress({ done: 0, total: files.length });
+    const { failed } = await localApi.uploadImages(
+      id, files, done => setUploadProgress({ done, total: files.length }));
+    setFailedUploads(failed);
+    setUploadProgress(null);
+  }
 
   // 9.12: the unfinished new ad is kept in this browser. No photos, phone or confirmations: they are given again.
   const draftUserId = !isEdit && createdListingId === null ? authUser?.id : undefined;
@@ -438,17 +303,8 @@ export default function LocalListingForm({ initial, listingId }: Props) {
         setCreatedListingId(created.id);
         if (authUser) clearListingDraft(authUser.id);
         trackEvent('listing_submit', { source: 'listing' });
-        if (pendingFiles.length > 0) {
-          try {
-            await localApi.uploadImages(created.id, pendingFiles);
-          } catch (err: unknown) {
-            // 10-Q5: причина сервера (тип, розмір, ліміт) — на екрані успіху, не перекривається.
-            const text = err instanceof ApiError && err.status < 500
-              ? Object.values(mapFormErrors(err)).join(' ')
-              : getErrorMessage(err);
-            setPhotoError(`Оголошення створено, але фото не завантажились: ${text}`);
-          }
-        }
+        // 10-Q5: причина сервера (тип, розмір, ліміт) — на екрані успіху, поруч із назвою файлу.
+        if (pendingFiles.length > 0) await uploadPhotos(created.id, pendingFiles);
         setSubmitted(true);
         return;
       }
@@ -494,11 +350,12 @@ export default function LocalListingForm({ initial, listingId }: Props) {
           Ми перевіримо оголошення і опублікуємо його незабаром. Ви отримаєте сповіщення.
         </p>
         {moderationTerm && <p data-testid="moderation-term" className="text-sm text-link mb-4">{moderationTerm}</p>}
-        {photoError && (
-          <div role="alert" className="bg-warning/15 border border-warning text-foreground rounded-lg p-3 text-sm mb-4 text-left">
-            <p>{photoError}</p>
-            {createdListingId && (
-              <a href={`/local/${createdListingId}/edit`} className="underline font-medium">Додати фото</a>
+        {createdListingId && (uploadProgress || failedUploads.length > 0) && (
+          <div className="space-y-2 mb-4">
+            <PhotoUploadStatus progress={uploadProgress} failed={failedUploads}
+              onRetry={files => void uploadPhotos(createdListingId, files)} />
+            {!uploadProgress && (
+              <a href={`/local/${createdListingId}/edit`} className="text-link text-sm underline font-medium">Додати фото</a>
             )}
           </div>
         )}
@@ -621,6 +478,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
           value={car}
           onChange={setCar}
           makes={makes}
+          models={models}
           required
           labelClassName={labelCls}
           errors={{ make: errors.make_id, model: errors.model_id }}
@@ -686,9 +544,16 @@ export default function LocalListingForm({ initial, listingId }: Props) {
         </div>
         <div>
           <label htmlFor={fid('body_type')} className={labelCls}>Тип кузова *</label>
-          <select id={fid('body_type')} className={inputCls} value={bodyType} onChange={e => setBodyType(e.target.value as typeof bodyType)} required>
+          <select id={fid('body_type')} aria-describedby={unusualBody ? fid('body-hint') : undefined} className={inputCls} value={bodyType} onChange={e => setBodyType(e.target.value as typeof bodyType)} required>
             {optionsOf(BODY_LABELS).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
+          <div role="status">
+            {unusualBody && (
+              <p id={fid('body-hint')} data-testid="body-hint" className="mt-1 text-sm text-foreground">
+                За реєстром МВС {car.make} {car.model} майже не буває з кузовом «{BODY_LABELS[bodyType]}». Перевірте тип кузова.
+              </p>
+            )}
+          </div>
         </div>
         <div>
           <label htmlFor={fid('doors')} className={labelCls}>{DOORS_LABEL}</label>
@@ -866,7 +731,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
             remoderates={REMODERATED_STATUSES.includes(initial?.status ?? '')}
           />
         ) : (
-          <CreateModePhotoPicker config={config} onChange={files => { setPendingFiles(files); setPhotoError(''); }} />
+          <CreateModePhotoPicker config={config} files={pendingFiles} onChange={files => { setPendingFiles(files); setPhotoError(''); }} />
         )}
         {photoError && <p role="alert" data-form-error tabIndex={-1} className="text-xs text-destructive mt-1">{photoError}</p>}
       </div>
@@ -898,18 +763,17 @@ export default function LocalListingForm({ initial, listingId }: Props) {
       {stepHeading('contact')}
       <div data-step="contact">
         <label htmlFor={fid('contact_phone')} className={labelCls}>Контактний телефон</label>
-        <input id={fid('contact_phone')}
-          className={inputCls}
-          type="tel"
-          autoComplete="tel"
-          value={phoneLocked ? (authUser?.verified_phone ?? '') : contactPhone}
-          onChange={e => setContactPhone(e.target.value)}
-          readOnly={phoneLocked}
-          aria-invalid={!!errors.contact_phone}
-          aria-describedby={errors.contact_phone ? fid('err-contact_phone') : undefined}
-          placeholder="+380501234567"
-        />
-        {errors.contact_phone && <p id={fid('err-contact_phone')} role="alert" className={errCls}>{errors.contact_phone}</p>}
+        {phoneLocked ? (
+          <>
+            <input id={fid('contact_phone')} className={inputCls} type="tel" readOnly value={authUser?.verified_phone ?? ''}
+              aria-invalid={!!errors.contact_phone}
+              aria-describedby={errors.contact_phone ? fid('err-contact_phone') : undefined} />
+            {errors.contact_phone && <p id={fid('err-contact_phone')} role="alert" className={errCls}>{errors.contact_phone}</p>}
+          </>
+        ) : (
+          <PhoneInput id={fid('contact_phone')} value={contactPhone} error={errors.contact_phone}
+            onValueChange={value => { setContactPhone(value); setErrors(prev => ({ ...prev, contact_phone: '' })); }} />
+        )}
         <p data-testid="phone-hint" className="text-xs text-muted-foreground mt-1">
           {phoneLocked ? (
             <>
@@ -1000,6 +864,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
           Скасувати
         </button>
       </div>
+      {uploadProgress && <PhotoUploadStatus progress={uploadProgress} failed={[]} onRetry={() => undefined} />}
       {blockedReason && (
         <p id={fid('submit-hint')} data-testid="submit-hint" className="text-sm text-muted-foreground -mt-2">{blockedReason}</p>
       )}

@@ -45,12 +45,13 @@ test.describe('Підписки на лоти: покупець', () => {
     const response = await saved;
     expect(response.status()).toBe(201);
     expect(await response.json()).toMatchObject({
-      kind: 'lot', filters: { search: 'BMW', max_price: '20000', currency: 'USD' },
+      kind: 'lot', filters: { search: 'BMW', max_price: '20000.00', currency: 'USD' },
     });
 
     await page.goto('/me/saved-searches');
     const row = page.getByRole('listitem').filter({ hasText: name });
-    await expect(row.getByText('Лоти під пригон')).toBeVisible();
+    await expect(row.getByText('Лоти з аукціонів')).toBeVisible();
+    await expect(row.getByText(/–20\s000 \$/)).toBeVisible();
     await row.getByRole('button', { name: 'Видалити' }).click();
     await page.getByRole('button', { name: 'Видалити пошук' }).click();
     await expect(row).toHaveCount(0);
@@ -80,8 +81,8 @@ test.describe('Підписки на лоти: покупець', () => {
     await page.goto('/me/saved-searches');
 
     const row = page.getByRole('listitem').filter({ hasText: subscription.name });
-    await expect(row.getByText('Лоти під пригон')).toBeVisible();
-    await expect(row.getByText('BMW, –20000 $')).toBeVisible();
+    await expect(row.getByText('Лоти з аукціонів')).toBeVisible();
+    await expect(row.getByText(/BMW, –20\s000 \$/)).toBeVisible();
     await expect(row.getByRole('link', { name: 'Відкрити пошук →' }))
       .toHaveAttribute('href', '/listings?make=BMW&max_price=20000&currency=USD');
     await row.getByLabel('Повідомляти').selectOption({ label: 'Не повідомляти' });

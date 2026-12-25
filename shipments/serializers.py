@@ -52,12 +52,13 @@ class ShipmentSerializer(serializers.ModelSerializer):
 
 class ShipmentListSerializer(serializers.ModelSerializer):
     status_display = serializers.CharField(source='get_status_display', read_only=True)
+    arrival_port_eu_display = serializers.CharField(source='get_arrival_port_eu_display', read_only=True)
     vehicle_count = serializers.SerializerMethodField()
 
     class Meta:
         model = Shipment
         fields = (
-            'id', 'container_no', 'vessel', 'arrival_port_eu',
+            'id', 'container_no', 'vessel', 'arrival_port_eu', 'arrival_port_eu_display',
             'eta', 'status', 'status_display', 'vehicle_count', 'created_at',
         )
 

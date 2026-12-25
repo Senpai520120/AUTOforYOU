@@ -19,6 +19,7 @@ class LiqPayCheckoutSerializer(serializers.Serializer):
     purpose = serializers.ChoiceField(choices=Payment.Purpose.choices)
 
 
+HELD_LABEL = 'Гроші отримано, LiqPay завершує перевірку'
 STATUS_LABELS = {
     Payment.Status.PENDING: 'Очікує оплати',
     Payment.Status.FAILED: 'Відхилено',
@@ -48,6 +49,8 @@ class PaymentHistorySerializer(serializers.ModelSerializer):
     def get_status_label(self, obj) -> str:
         if obj.status == Payment.Status.FAILED and obj.liqpay_status == NOT_PAID:
             return 'Не оплачено'
+        if obj.is_held:
+            return HELD_LABEL
         return STATUS_LABELS.get(obj.status, obj.get_status_display())
 
     def get_can_repeat(self, obj) -> bool:

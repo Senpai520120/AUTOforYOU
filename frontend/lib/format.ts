@@ -48,6 +48,8 @@ export function formatUah(value: number | string, fraction = 2): string {
   return `${formatAmount(value, fraction)} грн`;
 }
 
+export const CURRENCY_SIGNS: Record<string, string> = { UAH: 'грн', USD: '$', EUR: '€' };
+
 /** A payment sum with its currency. */
 export function formatMoney(amount: string, currency: string): string {
   if (currency === 'UAH') return formatUah(amount);
@@ -64,6 +66,13 @@ const dateLongFormat = new Intl.DateTimeFormat('uk-UA', {
 const dateTimeFormat = new Intl.DateTimeFormat('uk-UA', {
   day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: TIME_ZONE,
 });
+
+/** 2026-12-21 → 21.12.2026. No Date object, so a time zone cannot shift the day. */
+export function formatIsoDay(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-');
+  return y && m && d ? `${d}.${m}.${y}` : iso;
+}
 
 /** 21.12.2026 */
 export const formatDate = (iso: string) => dateFormat.format(new Date(iso));

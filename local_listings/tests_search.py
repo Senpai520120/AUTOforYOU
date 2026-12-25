@@ -205,11 +205,12 @@ class TestPostgresSearch(SearchCase):
 
     def test_saved_search_never_matches_lookalikes(self):
         camry = self.ad("Toyota", "Camry")
+        reader = make_user()  # own ads are never reported
         since = timezone.now() - timedelta(days=1)
         for text, expected in (("toyta camry", []), ("тойота камрі", [camry.pk])):
             with self.subTest(text=text):
                 saved = SavedSearch.objects.create(
-                    user=self.owner, name=text, filters={"search": text}, last_notified_at=since
+                    user=reader, name=text, filters={"search": text}, last_notified_at=since
                 )
                 matched = _matching_listings(saved)[0]
                 self.assertEqual([ad.pk for ad in matched], expected)

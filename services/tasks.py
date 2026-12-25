@@ -47,4 +47,5 @@ def maintain_open_requests():
         feed.announce_new_offers()
     feed.erase_old_texts()
     workflow.erase_phone_marks()
+    booking.expire_unanswered()
     booking.erase_old()

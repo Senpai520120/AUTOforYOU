@@ -290,6 +290,7 @@ class Command(BaseCommand):
             make = get_or_create_make(make_name, VehicleMake)
             for model_name in model_names:
                 get_or_create_model(make, model_name, VehicleModel)
+        VehicleModel.objects.filter(make__name='Volkswagen', name='Golf').update(usual_bodies=['hatchback', 'wagon'])
         VehicleMakeAlias.objects.get_or_create(
             alias='vw', defaults={'make': get_or_create_make('Volkswagen', VehicleMake)})
 

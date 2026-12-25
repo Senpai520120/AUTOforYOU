@@ -211,6 +211,32 @@ def cancel_for(user_id, *, other_id=None) -> None:
         (notify.booking_cancelled if cancelled else notify.booking_declined)(booking)
 
 
+@transaction.atomic
+def decline_upcoming(profile) -> None:
+    """A moderator took the master off the site: his future bookings end and the clients are told."""
+    # A booking in progress waits on its slot and then sees that the profile is no longer public.
+    list(upcoming_slots(profile).select_for_update().values_list('pk', flat=True))
+    live = Booking.objects.filter(
+        status__in=LIVE_BOOKING_STATUSES, slot__master=profile, slot__starts_at__gt=timezone.now(),
+    ).select_related('slot').select_for_update(of=('self',))
+    for booking in live.order_by('pk'):
+        booking.status = BookingStatus.DECLINED
+        booking.save(update_fields=['status', 'updated_at'])
+        notify.booking_declined(booking)
+
+
+@transaction.atomic
+def expire_unanswered() -> None:
+    """A proposal the master did not answer before its time came."""
+    due = Booking.objects.filter(
+        status=BookingStatus.PROPOSED, slot__starts_at__lte=timezone.now(),
+    ).select_related('slot').select_for_update(of=('self',), skip_locked=True)
+    for booking in due.order_by('pk'):
+        booking.status = BookingStatus.EXPIRED
+        booking.save(update_fields=['status', 'updated_at'])
+        notify.booking_expired(booking)
+
+
 def release_account(user) -> None:
     """For account anonymisation: end the live future bookings, then drop both sides' rows."""
     cancel_for(user.pk)

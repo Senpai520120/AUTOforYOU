@@ -5,15 +5,13 @@ import {
 } from '@/lib/og-card';
 import type { LocalListing } from '@/lib/types';
 import { formatNumber } from '@/lib/format';
+import { PUBLIC_STATUSES } from '@/lib/local-status';
 
 export const alt = `${CATALOG_LABEL} - AUTOforYOU`;
 export const size = OG_SIZE;
 export const contentType = OG_CONTENT_TYPE;
 // Не довше, ніж сама сторінка оголошення.
 export const revalidate = 60;
-
-// Публічні статуси: pending/rejected/hidden/draft/expired - як 404 сторінки.
-const PUBLIC_STATUSES = new Set(['active', 'sold']);
 
 export default async function Image({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -26,7 +24,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
   try {
     if (res.kind === 'error') return await brandCard(undefined, undefined, ITEM_CACHE);
     const l = res.data;
-    if (!PUBLIC_STATUSES.has(l.status)) return notFoundResponse();
+    if (!PUBLIC_STATUSES.includes(l.status)) return notFoundResponse();
     const img = l.images.find((i) => i.is_primary) ?? l.images[0];
     const photo = await loadMediaPhoto(img?.image);
     return await itemCard({

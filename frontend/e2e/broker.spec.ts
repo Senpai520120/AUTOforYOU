@@ -4,6 +4,7 @@
  */
 import type { Page } from '@playwright/test';
 import { test, expect, storageStatePath } from './fixtures';
+import { expectNoRequest } from './helpers/network';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -80,8 +81,25 @@ test.describe('Брокер', () => {
         body: JSON.stringify({ detail: 'Перехід new -> rejected неприпустимий' }),
       }));
     await page.getByRole('button', { name: 'Відмова', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Так, відмова' }).click();
     await expect(page.getByText('Перехід new -> rejected неприпустимий')).toBeVisible();
     await expect(page.getByTestId('lead-status')).toHaveText('Нова');
+  });
+
+  test('«Спам» потребує підтвердження: «Скасувати» не шле запит', async ({ page }) => {
+    await openXssLead(page);
+    await expectNoRequest(page, (r) => r.url().includes('/status/'), async () => {
+      await page.getByRole('button', { name: 'Спам', exact: true }).click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Скасувати' }).click();
+    });
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByTestId('lead-status')).toHaveText('Нова');
+  });
+
+  test('сторінка за межами списку відкриває першу', async ({ page }) => {
+    await page.goto('/broker/leads?page=999');
+    await expect(page).not.toHaveURL(/page=/);
+    await expect(page.getByTestId('broker-lead-item').first()).toBeVisible();
   });
 
   test('шкідливий utm_campaign показується текстом: без діалогів і виконання скрипта', async ({ page }) => {

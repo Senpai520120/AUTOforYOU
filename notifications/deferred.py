@@ -11,7 +11,6 @@ from django.db import transaction
 from django.utils import timezone
 
 from integrations.email import send_email
-from local_listings.models import LocalListing
 
 from .email_kinds import get_kind
 from .models import DeferredMessage, DeliveryLog, Notification
@@ -76,7 +75,7 @@ def send_due(now=None) -> int:
 
 def _still_wanted(message) -> bool:
     """What held on the day of writing may not hold any more."""
-    from local_listings.services import is_price_reduced, public_price_rows  # it imports notifications
+    from local_listings.services import is_price_reduced, public_price_rows, published_ads  # it imports notifications
 
     from .email import may_receive  # email.py imports this module
 
@@ -84,9 +83,7 @@ def _still_wanted(message) -> bool:
     if not user.is_active or user.is_banned or user.deleted_at is not None:
         return False
     if message.listing_id:
-        listing = LocalListing.objects.filter(
-            pk=message.listing_id, status=LocalListing.Status.ACTIVE,
-        ).exclude(expires_at__lte=timezone.now()).first()
+        listing = published_ads().filter(pk=message.listing_id).first()
         if listing is None:
             return False
         if message.kind == Notification.Type.FAVORITE_PRICE_DROP and not is_price_reduced(listing, public_price_rows(listing)):

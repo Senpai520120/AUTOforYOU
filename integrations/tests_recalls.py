@@ -17,6 +17,13 @@ URL = '/api/v1/vehicles/recalls/'
 QUERY = {'make': 'Ford', 'model': 'Fusion', 'year': '2013'}
 
 
+def _status_response(status: int) -> MagicMock:
+    response = MagicMock()
+    response.raise_for_status.side_effect = httpx.HTTPStatusError(
+        str(status), request=MagicMock(), response=MagicMock(status_code=status))
+    return response
+
+
 class RecallsTests(APITestCase):
 
     def setUp(self):
@@ -63,9 +70,7 @@ class RecallsTests(APITestCase):
         self.assertEqual(IntegrationHealth.objects.get(provider_key='nhtsa_recalls').error_count, 1)
 
     def test_http_error_returns_empty_200(self):
-        bad = MagicMock()
-        bad.raise_for_status.side_effect = httpx.HTTPStatusError('500', request=MagicMock(), response=MagicMock())
-        with patch('httpx.get', return_value=bad):
+        with patch('httpx.get', return_value=_status_response(500)):
             resp = self.client.get(URL, QUERY)
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.data['count'], 0)
@@ -83,6 +88,22 @@ class RecallsTests(APITestCase):
             self.client.get(URL, QUERY)
             self.client.get(URL, {**QUERY, 'model': 'Focus'})
         g.assert_called_once()
+
+    def test_server_error_and_rate_limit_pause_every_car(self):
+        for status in (500, 429):
+            cache.clear()
+            with self.subTest(status=status), patch('httpx.get', return_value=_status_response(status)) as g:
+                self.client.get(URL, QUERY)
+                self.client.get(URL, {**QUERY, 'model': 'Focus'})
+                g.assert_called_once()
+
+    def test_client_error_for_one_car_does_not_pause_the_others(self):
+        with patch('httpx.get', return_value=_status_response(400)) as g:
+            self.client.get(URL, QUERY)
+            self.client.get(URL, QUERY)
+            self.client.get(URL, {**QUERY, 'model': 'Focus'})
+        self.assertEqual(g.call_count, 2)
+        self.assertIsNone(cache.get(RECALLS_DOWN_KEY))
 
     def test_failure_is_retried_after_the_pause(self):
         with patch('httpx.get', side_effect=httpx.ConnectError('down')):

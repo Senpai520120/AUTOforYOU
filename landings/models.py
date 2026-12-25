@@ -28,6 +28,11 @@ class LandingFuel(models.TextChoices):
     PHEV = 'phev', 'Гібрид (PHEV)'
 
 
+class HybridEngine(models.TextChoices):
+    PETROL = 'petrol', 'Бензиновий'
+    DIESEL = 'diesel', 'Дизельний'
+
+
 class SelectionKind(models.TextChoices):
     BUDGET = 'budget', 'За бюджетом'
     ELECTRIC = 'electric', 'Електромобілі'
@@ -58,6 +63,9 @@ class ModelLandingPage(models.Model):
         'Типова ціна на аукціоні, USD', max_digits=10, decimal_places=2, null=True, blank=True,
         validators=[MinValueValidator(0)], help_text='Вносить власник; без неї сторінку не опублікувати.')
     fuel_type = models.CharField('Паливо', max_length=10, choices=LandingFuel.choices, blank=True)
+    hybrid_engine = models.CharField(
+        'Двигун гібрида', max_length=10, choices=HybridEngine.choices, default=HybridEngine.PETROL,
+        help_text='Лише для гібридів: дизельний має іншу ставку акцизу.')
     engine_cc = models.PositiveIntegerField('Об’єм двигуна, см³', null=True, blank=True,
                                             validators=[MaxValueValidator(10000)])
     battery_capacity_kwh = models.DecimalField(

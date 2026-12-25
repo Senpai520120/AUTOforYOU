@@ -21,6 +21,7 @@ import {
 import { useSiteConfig } from '@/lib/use-site-config';
 import WorkCardsEditor from './WorkCardsEditor';
 import NumberInput from '@/components/forms/NumberInput';
+import PhoneInput from '@/components/forms/PhoneInput';
 import { editableNumber } from '@/lib/number-input';
 
 const STEPS = ['Послуги', 'Місто', 'Про себе', 'Роботи', 'Перевірка'] as const;
@@ -192,13 +193,15 @@ export default function ProfileWizard({ initial, categories }: { initial: MyProf
               <input value={form.display_name} maxLength={100} className={FIELD_CLASS}
                 onChange={e => set('display_name', e.target.value)} />
             </label>
-            <label className="block">
-              <span className={FIELD_LABEL_CLASS}>Телефон (бачать лише зареєстровані)</span>
-              <input type="tel" value={form.phone} className={FIELD_CLASS} readOnly={form.phone_locked}
-                placeholder={form.phone_locked ? 'Номер ще не підтверджено' : '+380XXXXXXXXX'}
-                aria-describedby={form.phone_locked ? 'master-phone-hint' : undefined}
-                onChange={e => set('phone', e.target.value)} />
-            </label>
+            <div>
+              <label htmlFor="master-phone" className={FIELD_LABEL_CLASS}>Телефон (бачать лише зареєстровані)</label>
+              {form.phone_locked ? (
+                <input id="master-phone" type="tel" value={form.phone} className={FIELD_CLASS} readOnly
+                  placeholder="Номер ще не підтверджено" aria-describedby="master-phone-hint" />
+              ) : (
+                <PhoneInput id="master-phone" value={form.phone} onValueChange={value => set('phone', value)} />
+              )}
+            </div>
             {form.phone_locked && (
               <p id="master-phone-hint" className="text-xs text-muted-foreground">
                 Показуємо лише номер, підтверджений через Telegram.{' '}

@@ -1,9 +1,12 @@
 'use client';
+import Link from 'next/link';
 import { useState } from 'react';
 import { servicesApi } from '@/api/services';
 import { ApiError } from '@/api/client';
 import { Button } from '@/components/shadcn/button';
+import EmailNotVerified from '@/components/ui/EmailNotVerified';
 import { apiErrorText } from '@/lib/captcha';
+import { isEmailNotVerified } from '@/lib/email-verify';
 import { formatDateTime } from '@/lib/format';
 import type { BookingSlot } from '@/lib/services';
 import { useSignedInAction } from '@/lib/use-signed-in-action';
@@ -17,15 +20,18 @@ export default function BookingPicker({ proId }: { proId: number }) {
   const [slots, setSlots] = useState<BookingSlot[] | null>(null);
   const [error, setError] = useState('');
   const [sent, setSent] = useState(false);
+  const [notVerified, setNotVerified] = useState(false);
   const once = useSingleFlight();
 
   if (!enabled) return null;
 
-  const fail = (e: unknown) => setError(
-    // The 403 explains who may book, so its own text is shown instead of the general one.
-    e instanceof ApiError && e.status === 403
+  const fail = (e: unknown) => {
+    if (isEmailNotVerified(e)) return setNotVerified(true);
+    // The other 403 explains who may book, so its own text is shown instead of the general one.
+    setError(e instanceof ApiError && e.status === 403
       ? 'Записатися можна після того, як ви обрали майстра в стрічці або відкрили його телефон.'
       : apiErrorText(e, 'Не вдалося виконати дію.'));
+  };
 
   const load = () => {
     setError('');
@@ -61,6 +67,14 @@ export default function BookingPicker({ proId }: { proId: number }) {
             </li>
           ))}
         </ul>
+      )}
+      {notVerified && (
+        <>
+          <EmailNotVerified />
+          <Link href="/me" className="inline-flex min-h-11 items-center text-sm text-link underline">
+            Підтвердити email у кабінеті
+          </Link>
+        </>
       )}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </section>

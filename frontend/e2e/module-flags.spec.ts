@@ -4,6 +4,14 @@
  */
 import { test, expect, storageStatePath } from './fixtures';
 
+const MODULES = ['lots', 'b2b', 'dealers', 'shipments'];
+
+test.beforeEach(async ({ request }) => {
+  const settings = await (await request.get('/api/v1/site-settings/')).json();
+  const on = MODULES.filter((name) => settings[`${name}_enabled`]);
+  test.skip(on.length > 0, `modules are on: ${on.join(', ')}`);
+});
+
 test.describe('Модули заморожены: интерфейс @smoke', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 

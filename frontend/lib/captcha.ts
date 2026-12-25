@@ -52,14 +52,15 @@ export function useCaptchaState() {
   const [token, setToken] = useState<string | null>(null);
   const [website, setWebsite] = useState('');
   const [resetKey, setResetKey] = useState(0);
+  const [failed, setFailed] = useState(false);
   const bump = useCallback(() => setResetKey((k) => k + 1), []);
   const payload = useCallback(
     () => ({ ...(token ? { captcha_token: token } : {}), website }),
     [token, website],
   );
   return useMemo(
-    () => ({ token, setToken, website, setWebsite, resetKey, bump, payload, ready: token !== null }),
-    [token, website, resetKey, bump, payload],
+    () => ({ token, setToken, website, setWebsite, resetKey, bump, payload, failed, setFailed, ready: token !== null }),
+    [token, website, resetKey, bump, payload, failed],
   );
 }
 

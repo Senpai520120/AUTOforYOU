@@ -5,11 +5,11 @@ import { notFound, permanentRedirect } from 'next/navigation';
 import { CarFront, CircleAlert } from 'lucide-react';
 import LocalListingCard from '@/components/local/LocalListingCard';
 import JsonLd from '@/components/seo/JsonLd';
+import TopMasters from '@/components/services/TopMasters';
 import { Button } from '@/components/shadcn/button';
 import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import EmptyState from '@/components/ui/EmptyState';
-import ErrorState from '@/components/ui/ErrorState';
-import { isC2CEnabled } from '@/lib/c2c';
+import { isC2CEnabled, requireC2C } from '@/lib/c2c';
 import {
   canonicalParams, carName, decodeParams, getHub, hubFilters, hubHeading, hubPath, hubText, hubTitle,
   type Hub, type HubParams,
@@ -17,13 +17,14 @@ import {
 import { breadcrumbLd, itemListLd } from '@/lib/jsonld';
 import { CATALOG_LABEL, HOME_LABEL } from '@/lib/labels';
 import { buildMetadata } from '@/lib/seo';
-import { buildQuery, serverGet, type SearchParams } from '@/lib/server-api';
+import { ApiUnavailableError, buildQuery, serverGet, type SearchParams } from '@/lib/server-api';
 import type { LocalListing, PaginatedResponse } from '@/lib/types';
 import { ICON_STROKE } from '@/lib/utils';
 
 /** Query filters are ignored here: the canonical address is the page itself, so they add nothing to the index. */
 export async function hubMetadata(params: HubParams): Promise<Metadata> {
   const result = await getHub(decodeParams(params));
+  if (result.status === 'error') return { title: CATALOG_LABEL };
   if (result.status !== 'ok' || !(await isC2CEnabled())) {
     return { title: CATALOG_LABEL, robots: { index: false } };
   }
@@ -90,15 +91,8 @@ export default async function HubPage({ params, searchParams }: { params: HubPar
   const asked = decodeParams(params);
   const result = await getHub(asked);
   if (result.status === 'notfound') notFound();
-  if (result.status === 'error') {
-    return (
-      <div data-testid="hub-error">
-        <h1 className="mb-6 text-2xl font-medium text-foreground">{CATALOG_LABEL}</h1>
-        <ErrorState error={null} />
-      </div>
-    );
-  }
-  if (!(await isC2CEnabled())) notFound();
+  if (result.status === 'error') throw new ApiUnavailableError();  // 5xx: a failure must not cost the page its place in search
+  await requireC2C();
 
   const { hub } = result;
   const canonical = hubPath(canonicalParams(hub));
@@ -133,12 +127,19 @@ export default async function HubPage({ params, searchParams }: { params: HubPar
             Не вдалося завантажити оголошення. Спробуйте оновити сторінку пізніше.
           </p>
         ) : ads.length === 0 ? (
-          <EmptyState
-            icon={<CarFront className="size-10" strokeWidth={ICON_STROKE} aria-hidden="true" />}
-            title="Оголошень не знайдено"
-            hint={`Подивіться інші авто в каталозі: ${carName(hub)} зараз ніхто не продає.`}
-            action={{ label: 'До каталогу', href: '/ua' }}
-          />
+          <>
+            <EmptyState
+              icon={<CarFront className="size-10" strokeWidth={ICON_STROKE} aria-hidden="true" />}
+              title="Оголошень не знайдено"
+              hint={`Подивіться інші авто в каталозі: ${carName(hub)} зараз ніхто не продає.`}
+              action={{ label: 'До каталогу', href: '/ua' }}
+            />
+            <p className="mt-3 text-center text-sm">
+              <Link href="/calculator" className="font-medium text-link underline underline-offset-4 hover:text-link/80">
+                Порахувати пригон з США
+              </Link>
+            </p>
+          </>
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {ads.map((l, i) => <LocalListingCard key={l.id} listing={l} priority={i === 0} />)}
@@ -148,6 +149,7 @@ export default async function HubPage({ params, searchParams }: { params: HubPar
 
       <Neighbours title={`Моделі ${hub.make.name}`} links={models} />
       <Neighbours title={`${hub.make.name}: міста`} links={cities} />
+      <TopMasters cityId={hub.city ? String(hub.city.id) : undefined} />
     </div>
   );
 }

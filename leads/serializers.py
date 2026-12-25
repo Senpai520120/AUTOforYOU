@@ -7,10 +7,11 @@ from content.models import PERSONAL_DATA_ERROR
 from content.personal_data import find_personal_data
 from core.c2c import c2c_enabled
 from core.modules import module_enabled
+from core.phones import normalize_phone
 from landings.services import get_published_page
 from listings.models import Listing
-from listings.permissions import can_view_wholesale
-from local_listings.models import LocalListing
+from listings.permissions import can_see_wholesale
+from local_listings.services import published_ads
 from pricing.models import Calculation
 from pricing.services import may_use_calculation
 
@@ -35,7 +36,6 @@ from .validators import (
     CONTROL_CHARS_MESSAGE,
     CONTROL_CHARS_MULTILINE,
     clean_attribution,
-    normalize_ua_phone,
 )
 
 # Чужой и несуществующий объект неразличимы: нет утечки существования.
@@ -98,7 +98,7 @@ class LeadCreateSerializer(serializers.Serializer):
 
     def validate_phone(self, value):
         try:
-            return normalize_ua_phone(value)
+            return normalize_phone(value)
         except DjangoValidationError as exc:
             raise serializers.ValidationError(exc.messages)
 
@@ -133,7 +133,7 @@ class LeadCreateSerializer(serializers.Serializer):
                 or not module_enabled('lots')
                 or (
                     listing.channel == Listing.Channel.WHOLESALE
-                    and not (module_enabled('b2b') and can_view_wholesale(user))
+                    and not can_see_wholesale(user)
                 )
             ):
                 raise serializers.ValidationError({'listing_id': _INVALID_LISTING})
@@ -142,8 +142,7 @@ class LeadCreateSerializer(serializers.Serializer):
         local_listing_id = attrs.get('local_listing_id')
         if local_listing_id is not None:
             if c2c_enabled() and module_enabled('buy_vs_import'):
-                local_listing = LocalListing.objects.filter(
-                    pk=local_listing_id, status=LocalListing.Status.ACTIVE).first()
+                local_listing = published_ads().filter(pk=local_listing_id).first()
             if local_listing is None:
                 raise serializers.ValidationError({'local_listing_id': _INVALID_LOCAL_LISTING})
             if listing is not None:

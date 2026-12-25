@@ -177,14 +177,22 @@ test.describe('Гість', () => {
     await expect(page.getByText('Вкажіть телефон.')).toBeVisible();
   });
 
-  test('телефон 12345 -> 400, текст під полем, не JSON', async ({ page }) => {
+  test('телефон 12345 -> підказка під полем, запиту немає', async ({ page }) => {
     await calculate(page);
     await fillLead(page, { name: '[E2E] Телефон', phone: '12345' });
-    const { resp } = await submitAndWait(page);
-    expect(resp.status()).toBe(400);
-    await expect(page.getByText('Вкажіть номер у форматі +380XXXXXXXXX.')).toBeVisible();
-    await expect(page.getByText('{"')).toHaveCount(0);
+    await expectNoRequest(page, LEADS_URL,
+      () => submitBtn(page).click());
+    await expect(page.getByText('Додайте ще 4 цифри.')).toBeVisible();
     await expect(page.getByTestId('lead-form')).toBeVisible();
+  });
+
+  test('номер іншої країни: заявка йде з кодом цієї країни', async ({ page }) => {
+    await calculate(page);
+    await fillLead(page, { name: '[E2E] Польський номер', phone: '+48 512 345 678' });
+    await expect(page.getByText('Номер підходить')).toBeVisible();
+    const { resp, body } = await submitAndWait(page);
+    expect(body.phone).toBe('+48512345678');
+    expect(resp.status()).toBe(201);
   });
 
   test('429 -> «Забагато заявок»', async ({ page }) => {
@@ -220,16 +228,33 @@ test.describe('Гість', () => {
     await expect(submitBtn(page)).toBeEnabled();
   });
 
-  test('Q2: Turnstile увімкнено, віджет не завантажився -> кнопка неактивна', async ({ page }) => {
-    await page.route('**/api/v1/auth/config/', async (r) => {
-      const real = await (await r.fetch()).json();
-      await r.fulfill({ json: { ...real, captcha: { ...real.captcha, provider: 'turnstile', site_key: 'e2e-key' } } });
+  test.describe('Turnstile', () => {
+    // The site of the e2e stack has no Turnstile key, so its CSP does not let the script in.
+    test.use({ bypassCSP: true });
+
+    test('Q2: Turnstile увімкнено, віджет не завантажився -> кнопка неактивна, «Спробувати ще раз» допомагає', async ({ page }) => {
+      await page.route('**/api/v1/auth/config/', async (r) => {
+        const real = await (await r.fetch()).json();
+        await r.fulfill({ json: { ...real, captcha: { ...real.captcha, provider: 'turnstile', site_key: 'e2e-key' } } });
+      });
+      let blocked = true;
+      await page.route('https://challenges.cloudflare.com/**', (r) => (blocked ? r.abort() : r.fulfill({
+        contentType: 'text/javascript',
+        body: `window.turnstile = { render: (_el, o) => { setTimeout(() => o.callback('e2e-token')); return 'w'; },
+          reset() {}, remove() {} };`,
+      })));
+      await calculate(page);
+      await fillLead(page, { name: '[E2E] Turnstile', phone: '0671234567' });
+      const failed = page.getByTestId('captcha-failed');
+      await expect(failed).toContainText('Не вдалося завантажити перевірку');
+      await expect(submitBtn(page)).toBeDisabled();
+
+      // The blocker is off: the check loads without a reload of the page, the typed text stays.
+      blocked = false;
+      await failed.getByRole('button', { name: 'Спробувати ще раз' }).click();
+      await expect(failed).toHaveCount(0);
+      await expect(submitBtn(page)).toBeEnabled();
     });
-    await page.route('https://challenges.cloudflare.com/**', (r) => r.abort());
-    await calculate(page);
-    await fillLead(page, { name: '[E2E] Turnstile', phone: '0671234567' });
-    await expect(page.getByText('Не вдалося завантажити перевірку')).toBeVisible();
-    await expect(submitBtn(page)).toBeDisabled();
   });
 
   test('Н-33: після 400 captcha_failed токен оновлюється', async ({ page }) => {
@@ -448,18 +473,16 @@ test.describe('Покупець', () => {
 });
 
 test.describe('Партнер не налаштований', () => {
-  test('порожній partner_name: чекбокс і кнопка неактивні', async ({ page }) => {
+  test('порожній partner_name: лише повідомлення, без полів і без «Спробувати ще раз»', async ({ page }) => {
     await page.route('**/api/v1/site-settings/', async (r) => {
       const real = await (await r.fetch()).json();
       await r.fulfill({ json: { ...real, partner_name: '', partner_consent_text: '' } });
     });
     await calculate(page);
-    await expect(page.getByText('Заявки онлайн тимчасово недоступні')).toBeVisible();
-    // Капча готова (honeypot-токен віддається через ~3 с): тільки тоді «неактивна» не пояснюється очікуванням.
-    await expect(page.locator('input[name="website"]')).toBeAttached(); // конфіг капчі отримано
-    await page.waitForTimeout(3500); // одноразове очікування мінімального часу заповнення капчі
-    await expect(page.getByTestId('lead-form').getByLabel(/передачу моїх контактних даних партнеру|Згода на передачу/)).toBeDisabled();
-    await expect(submitBtn(page)).toBeDisabled();
+    const form = page.getByTestId('lead-form');
+    await expect(form.getByText('Заявки онлайн тимчасово недоступні')).toBeVisible();
+    await expect(form.getByRole('textbox')).toHaveCount(0);
+    await expect(form.getByRole('button')).toHaveCount(0);
   });
 });
 

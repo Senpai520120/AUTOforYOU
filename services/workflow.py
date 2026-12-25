@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Count, F, Max, Q, Sum
+from django.db.models import Count, Exists, F, Max, OuterRef, Q, Sum
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
@@ -125,6 +125,12 @@ def reject_profile(profile, reason: str):
     profile.moderation_comment = reason[:500]
     profile.save(update_fields=['status', 'moderation_comment', 'updated_at'])
     notify.profile_decided(profile)
+    _end_bookings(profile)
+
+
+def _end_bookings(profile):
+    from .booking import decline_upcoming  # booking.py imports TransitionError from this module
+    decline_upcoming(profile)
 
 
 def block_profile(profile, reason: str):
@@ -133,6 +139,7 @@ def block_profile(profile, reason: str):
     profile.save(update_fields=['status', 'moderation_comment', 'updated_at'])
     notify.profile_decided(profile)
     clear_verification(profile)
+    _end_bookings(profile)
 
 
 def unblock_profile(profile):
@@ -164,7 +171,9 @@ def change_request_status(request_id, new_status, transitions) -> ServiceRequest
     if (service_request.status, new_status) not in transitions:
         raise TransitionError('Такий перехід статусу неможливий.')
     service_request.status = new_status
-    service_request.save(update_fields=['status', 'updated_at'])
+    if new_status == RequestStatus.ACCEPTED:
+        service_request.accepted_at = timezone.now()
+    service_request.save(update_fields=['status', 'accepted_at', 'updated_at'])
     return service_request
 
 
@@ -249,11 +258,16 @@ def recalculate_jobs_done(profile_id):
 
 
 def recalculate_rating(profile_id):
-    """Average and number of the published reviews, stored on the profile for filtering and sorting."""
+    """Average and number of the reviews, stored on the profile for filtering and sorting.
+
+    One author counts once, with his latest published review: repeated jobs must not inflate the rating.
+    """
     with transaction.atomic():
         # Parallel reviews queue on the profile row, so the last writer sees all of them.
         ProProfile.objects.select_for_update().filter(pk=profile_id).first()
-        totals = ProReview.objects.filter(request__master_id=profile_id, is_published=True).aggregate(
+        published = ProReview.objects.filter(request__master_id=profile_id, is_published=True)
+        newer = published.filter(request__author_id=OuterRef('request__author_id'), pk__gt=OuterRef('pk'))
+        totals = published.filter(~Exists(newer)).aggregate(
             count=Count('pk'), points=Sum(F('quality') + F('politeness') + F('punctuality')),
         )
         count = totals['count']

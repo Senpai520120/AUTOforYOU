@@ -267,7 +267,7 @@ class DialogueTest(PrigonCase):
             self.say('/unlink')
             self.assertFalse(CustomUser.objects.filter(telegram_id=TG).exists())
             token = TelegramLinkToken.issue(CustomUser.objects.get(), timezone.now() + timedelta(minutes=10))
-            self.say(f'/start link_{token.raw_token}')
+            self.push(press=f'lk:yes:{token.raw_token}')
             self.assertTrue(CustomUser.objects.filter(telegram_id=TG).exists())
             self.contact()
             self.assertEqual(CustomUser.objects.get().verified_phone, '+380671234567')
@@ -296,7 +296,7 @@ class DialogueTest(PrigonCase):
     @override_settings(LEAD_TELEGRAM_DAILY_LIMIT=1)
     def test_refused_phone_is_not_counted(self):
         self.fill()
-        self.contact(phone='48123456789')
+        self.contact(phone='79161234567')
         self.assertIn('яке авто шукаєте', self.say('/prigon'))
 
     def test_another_command_drops_the_request(self):
@@ -306,10 +306,15 @@ class DialogueTest(PrigonCase):
                 self.say(command)
                 self.assertFalse(prigon_state.has_request(TG))
 
-    def test_non_ukrainian_phone(self):
+    def test_phone_of_another_country(self):
         self.fill()
-        answer = self.contact(phone='48123456789')
-        self.assertIn('лише номери України', answer)
+        self.contact(phone='48512345678')
+        self.assertEqual(Lead.objects.get().phone, '+48512345678')
+
+    def test_phone_of_a_country_not_accepted(self):
+        self.fill()
+        answer = self.contact(phone='79161234567')
+        self.assertIn('номери з таким кодом країни не приймаємо', answer)
         self.assertFalse(Lead.objects.exists())
 
     def test_text_over_the_site_limit_is_asked_again(self):

@@ -9,6 +9,7 @@ import { Input } from '@/components/shadcn/input';
 import { Label } from '@/components/shadcn/label';
 import { apiErrorText } from '@/lib/captcha';
 import { connectErrorText, PROVIDER_NAMES, type SocialProvider } from '@/lib/social-login';
+import { TOO_MANY_ATTEMPTS } from '@/lib/errors';
 
 const PATH = '/api/v1/auth/me/identities/';
 
@@ -60,7 +61,7 @@ export function SignInMethodsSection({ version, onConnectedChange }: Props) {
     try {
       await action();
     } catch (err) {
-      if (err instanceof ApiError && err.status === 429) setError('Забагато спроб. Спробуйте пізніше.');
+      if (err instanceof ApiError && err.status === 429) setError(TOO_MANY_ATTEMPTS);
       else setError(apiErrorText(err, 'Не вдалося виконати дію. Спробуйте ще раз.'));
     } finally {
       setBusy(false);

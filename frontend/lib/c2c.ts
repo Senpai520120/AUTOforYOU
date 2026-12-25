@@ -1,4 +1,4 @@
-import { getSiteSettings } from '@/lib/site-settings';
+import { getSiteSettings, notFoundOrDown } from '@/lib/site-settings';
 
 export { C2C_CLOSED, type C2CFlags } from '@/lib/c2c-flags';
 import { C2C_CLOSED, type C2CFlags } from '@/lib/c2c-flags';
@@ -23,13 +23,7 @@ export async function isC2CEnabled(): Promise<boolean> {
   return (await getC2CFlags()).enabled;
 }
 
-export async function isC2CPostingEnabled(): Promise<boolean> {
-  const f = await getC2CFlags();
-  return f.enabled && f.postingEnabled;
-}
-
-/** «Засів»: розділ видно, подача закрита (оголошення вносить staff). */
-export async function isSeedingMode(): Promise<boolean> {
-  const f = await getC2CFlags();
-  return f.enabled && !f.postingEnabled;
+/** For a page of the section: off is 404, settings that did not load are the error page. */
+export async function requireC2C(): Promise<void> {
+  if (!(await isC2CEnabled())) await notFoundOrDown();
 }

@@ -4,13 +4,14 @@ import Link from 'next/link';
 import { ApiError, apiPost } from '@/api/client';
 import Captcha from '@/components/ui/Captcha';
 import { apiErrorText, isCaptchaFailed, useAuthConfig, useCaptchaState } from '@/lib/captcha';
+import { TOO_MANY_ATTEMPTS } from '@/lib/errors';
 
 export default function PasswordResetRequestPage() {
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const [sent, setSent] = useState('');
   const [loading, setLoading] = useState(false);
-  const { config, error: configError } = useAuthConfig();
+  const { config, error: configError, retry: retryConfig } = useAuthConfig();
   const captcha = useCaptchaState();
 
   const submit = async (e: React.FormEvent) => {
@@ -21,7 +22,7 @@ export default function PasswordResetRequestPage() {
       setSent(res.detail);
     } catch (err) {
       if (isCaptchaFailed(err)) setError('Підтвердіть, що ви не робот');
-      else if (err instanceof ApiError && err.status === 429) setError('Забагато спроб. Спробуйте пізніше.');
+      else if (err instanceof ApiError && err.status === 429) setError(TOO_MANY_ATTEMPTS);
       else setError(apiErrorText(err, 'Сервіс тимчасово недоступний. Спробуйте пізніше.'));
     } finally {
       setLoading(false);
@@ -51,8 +52,7 @@ export default function PasswordResetRequestPage() {
                   value={email} onChange={(e) => setEmail(e.target.value)} />
               </div>
               <Captcha config={config?.captcha ?? null} onToken={captcha.setToken}
-                resetKey={captcha.resetKey} onHoneypot={captcha.setWebsite} />
-              {configError && <p className="text-destructive text-sm">Не вдалося завантажити форму. Оновіть сторінку.</p>}
+                resetKey={captcha.resetKey} onHoneypot={captcha.setWebsite} configFailed={configError} onRetryConfig={retryConfig} />
               {error && <p role="alert" data-testid="form-error" className="text-destructive text-sm">{error}</p>}
               <button type="submit" disabled={loading || !captcha.ready}
                 className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-medium py-2.5 rounded-xl disabled:opacity-60 transition-colors">

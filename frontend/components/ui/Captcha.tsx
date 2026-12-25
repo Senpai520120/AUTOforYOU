@@ -8,9 +8,13 @@
  * - provider=off: токен '' (форма може відправлятися);
  * - `onToken(null)` — токена немає/протух (кнопка відправки неактивна);
  * - зміна `resetKey` скидає віджет: після КОЖНОЇ відповіді сервера форма робить resetKey++.
+ *
+ * A check that did not load is said here, with a button that loads it again: otherwise the form would stay with
+ * a disabled submit button and no way out.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiGet } from '@/api/client';
+import { Button } from '@/components/shadcn/button';
 import type { AuthConfig, CaptchaConfig } from '@/lib/captcha';
 
 const SCRIPT_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
@@ -41,7 +45,7 @@ function loadTurnstile(): Promise<TurnstileApi> {
       s.onerror = () => reject(new Error('script blocked'));
       document.head.appendChild(s);
     }).catch((e) => {
-      scriptPromise = null; // дозволити повторну спробу при наступному монтуванні
+      scriptPromise = null; // дозволити повторну спробу
       document.querySelector(`script[src="${SCRIPT_SRC}"]`)?.remove();
       throw e;
     });
@@ -54,17 +58,61 @@ interface Props {
   onToken: (token: string | null) => void;
   resetKey?: number;
   onHoneypot?: (value: string) => void;
+  /** The settings of the check did not load (`useAuthConfig().error`). A form with its own message leaves it out. */
+  configFailed?: boolean;
+  onRetryConfig?: () => void;
+  /** For a form that says why its button is disabled. */
+  onFailedChange?: (failed: boolean) => void;
 }
 
-export default function Captcha({ config, onToken, resetKey = 0, onHoneypot }: Props) {
-  const provider = config?.provider;
-  if (provider === 'turnstile') {
-    return <TurnstileWidget siteKey={config!.site_key} onToken={onToken} resetKey={resetKey} />;
-  }
-  if (provider === 'honeypot') {
-    return <Honeypot initialToken={config!.form_token ?? ''} onToken={onToken} onHoneypot={onHoneypot} resetKey={resetKey} />;
-  }
-  return <Off active={provider === 'off'} onToken={onToken} />;
+interface ProviderProps {
+  onToken: (token: string | null) => void;
+  resetKey: number;
+  /** Grows with every «Спробувати ще раз». */
+  attempt: number;
+  onFail: () => void;
+}
+
+export default function Captcha({
+  config, onToken, resetKey = 0, onHoneypot, configFailed = false, onRetryConfig, onFailedChange,
+}: Props) {
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const report = useCallback((value: boolean) => {
+    setFailed(value);
+    onFailedChange?.(value);
+  }, [onFailedChange]);
+  const receive = useCallback((token: string | null) => {
+    if (token !== null) report(false);
+    onToken(token);
+  }, [onToken, report]);
+  const onFail = useCallback(() => {
+    onToken(null);
+    report(true);
+  }, [onToken, report]);
+
+  const retry = () => {
+    if (configFailed) onRetryConfig?.();
+    else {
+      report(false);
+      setAttempt((n) => n + 1);
+    }
+  };
+
+  const shared = { onToken: receive, resetKey, attempt, onFail };
+  return (
+    <>
+      {config?.provider === 'turnstile' ? <TurnstileWidget siteKey={config.site_key} {...shared} />
+        : config?.provider === 'honeypot' ? <Honeypot initialToken={config.form_token ?? ''} onHoneypot={onHoneypot} {...shared} />
+        : <Off active={config?.provider === 'off'} onToken={receive} />}
+      {(failed || configFailed) && (
+        <div role="alert" data-testid="captcha-failed" className="text-sm text-destructive">
+          <p>{CAPTCHA_LOAD_ERROR}</p>
+          <Button type="button" variant="outline" onClick={retry} className="mt-2">Спробувати ще раз</Button>
+        </div>
+      )}
+    </>
+  );
 }
 
 function Off({ active, onToken }: { active: boolean; onToken: (t: string | null) => void }) {
@@ -72,8 +120,8 @@ function Off({ active, onToken }: { active: boolean; onToken: (t: string | null)
   return null;
 }
 
-function Honeypot({ initialToken, onToken, onHoneypot, resetKey }: {
-  initialToken: string; onToken: (t: string | null) => void; onHoneypot?: (v: string) => void; resetKey: number;
+function Honeypot({ initialToken, onToken, onHoneypot, resetKey, attempt, onFail }: ProviderProps & {
+  initialToken: string; onHoneypot?: (v: string) => void;
 }) {
   // form_token одноразовый: после каждой відповіді сервера (resetKey++) беремо НОВИЙ з /auth/config/.
   const [formToken, setFormToken] = useState(initialToken);
@@ -84,9 +132,9 @@ function Honeypot({ initialToken, onToken, onHoneypot, resetKey }: {
     onToken(null);
     apiGet<AuthConfig>('/api/v1/auth/config/')
       .then((c) => { if (alive) setFormToken(c.captcha.form_token ?? ''); })
-      .catch(() => { /* токен лишається null: кнопка неактивна */ });
+      .catch(() => { if (alive) onFail(); });
     return () => { alive = false; };
-  }, [resetKey, onToken]);
+  }, [resetKey, attempt, onToken, onFail]);
   useEffect(() => {
     onToken(null);
     const t = window.setTimeout(() => onToken(formToken), HONEYPOT_DELAY_MS);
@@ -100,15 +148,16 @@ function Honeypot({ initialToken, onToken, onHoneypot, resetKey }: {
   );
 }
 
-function TurnstileWidget({ siteKey, onToken, resetKey }: {
-  siteKey: string; onToken: (t: string | null) => void; resetKey: number;
-}) {
+function TurnstileWidget({ siteKey, onToken, resetKey, attempt, onFail }: ProviderProps & { siteKey: string }) {
   const box = useRef<HTMLDivElement>(null);
   const widgetId = useRef<string | null>(null);
-  const [failed, setFailed] = useState(false);
   const firstReset = useRef(true);
   const onTokenRef = useRef(onToken);
-  useEffect(() => { onTokenRef.current = onToken; }, [onToken]);
+  const onFailRef = useRef(onFail);
+  useEffect(() => {
+    onTokenRef.current = onToken;
+    onFailRef.current = onFail;
+  }, [onToken, onFail]);
 
   useEffect(() => {
     let alive = true;
@@ -120,16 +169,16 @@ function TurnstileWidget({ siteKey, onToken, resetKey }: {
           sitekey: siteKey,
           callback: (t: string) => onTokenRef.current(t),
           'expired-callback': () => onTokenRef.current(null),
-          'error-callback': () => onTokenRef.current(null),
+          'error-callback': () => onFailRef.current(),
         });
       })
-      .catch(() => { if (alive) { setFailed(true); onTokenRef.current(null); } });
+      .catch(() => { if (alive) onFailRef.current(); });
     return () => {
       alive = false;
       if (widgetId.current && window.turnstile) window.turnstile.remove(widgetId.current);
       widgetId.current = null;
     };
-  }, [siteKey]);
+  }, [siteKey, attempt]);
 
   useEffect(() => {
     if (firstReset.current) { firstReset.current = false; return; }
@@ -137,10 +186,5 @@ function TurnstileWidget({ siteKey, onToken, resetKey }: {
     if (widgetId.current && window.turnstile) window.turnstile.reset(widgetId.current);
   }, [resetKey]);
 
-  return (
-    <div>
-      <div ref={box} data-testid="captcha-widget" />
-      {failed && <p role="alert" className="text-destructive text-sm">{CAPTCHA_LOAD_ERROR}</p>}
-    </div>
-  );
+  return <div ref={box} data-testid="captcha-widget" />;
 }

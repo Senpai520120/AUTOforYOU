@@ -6,10 +6,11 @@ import { TriangleAlert } from 'lucide-react';
 
 export default function ErrorPage({
   error,
-  reset,
+  retry,
 }: {
   error: Error & { digest?: string };
-  reset: () => void;
+  /** Asks the server again; `reset` would only draw the same failure anew. */
+  retry: () => void;
 }) {
   useEffect(() => {
     reportError(error);
@@ -18,13 +19,13 @@ export default function ErrorPage({
   return (
     <div className="flex flex-col items-center justify-center min-h-[60vh] text-center px-4" data-testid="error-page">
       <TriangleAlert className="mx-auto mb-4 size-10 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
-      <h2 className="text-2xl font-medium text-foreground mb-2">Щось пішло не так</h2>
+      <h1 className="text-2xl font-medium text-foreground mb-2">Щось пішло не так</h1>
       <p className="text-muted-foreground mb-8 max-w-sm">
         Сталася помилка при завантаженні сторінки. Спробуйте ще раз.
       </p>
-      <div className="flex gap-3">
+      <div className="flex flex-wrap justify-center gap-3">
         <button
-          onClick={reset}
+          onClick={retry}
           className="bg-primary hover:bg-primary/90 text-primary-foreground font-medium px-6 py-3 rounded-xl transition-colors"
         >
           Повторити

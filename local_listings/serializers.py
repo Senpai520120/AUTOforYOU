@@ -10,6 +10,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
 
+from core.phones import normalize_phone
 from users.display import public_display_name
 from vehicles.models import VehicleMake, VehicleModel
 
@@ -39,6 +40,7 @@ from .services import (
     is_sold_noindex,
     notify_pending,
     public_price_rows,
+    published_ads,
     sold_noindex_days,
 )
 from .status import journal_created
@@ -50,9 +52,6 @@ from .validators import (
     validate_plate,
     validate_vin,
 )
-
-PHONE_FORMAT_ERROR = 'Телефон у форматі +380XXXXXXXXX або 0XXXXXXXXX.'
-PHONE_RE = re.compile(r'^(\+380\d{9}|0\d{9})$')
 
 
 def _confirmed_deals(obj) -> int:
@@ -114,6 +113,8 @@ class VehicleMakeSerializer(serializers.ModelSerializer):
 class VehicleModelSerializer(VehicleMakeSerializer):
     class Meta(VehicleMakeSerializer.Meta):
         model = VehicleModel
+        fields = [*VehicleMakeSerializer.Meta.fields, 'usual_bodies']
+        extra_kwargs = {'usual_bodies': {'read_only': True}}
 
 
 class RegionSerializer(serializers.ModelSerializer):
@@ -435,7 +436,7 @@ class LocalListingDetailSerializer(LocalListingListSerializer):
     def get_seller_active_listings_count(self, obj):
         if hasattr(obj, 'seller_active_count'):
             return obj.seller_active_count or 0
-        return LocalListing.objects.filter(owner_id=obj.owner_id, status=LocalListing.Status.ACTIVE).count()
+        return published_ads().filter(owner_id=obj.owner_id).count()
 
     @extend_schema_field(serializers.BooleanField())
     def get_is_owner(self, obj):
@@ -852,12 +853,9 @@ class LocalListingUpdateSerializer(serializers.ModelSerializer):
         confirmed = verified_phone(getattr(self.instance, 'owner', None))
         if confirmed:
             return confirmed
-        value = (value or '').strip().replace(' ', '')
-        if not value:
+        if not (value or '').strip():
             raise serializers.ValidationError("Вкажіть телефон для зв'язку.")
-        if not PHONE_RE.match(value):
-            raise serializers.ValidationError(PHONE_FORMAT_ERROR)
-        return value
+        return normalize_phone(value)
 
     def validate_status(self, value):
         # Not _api_errors(): DRF puts the text under this field itself.

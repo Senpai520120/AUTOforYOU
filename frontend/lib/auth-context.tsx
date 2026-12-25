@@ -9,6 +9,7 @@ import { ApiError, AUTH_EXPIRED_EVENT, AUTH_REFRESHED_EVENT, apiGet, apiPost } f
 import { hasSessionHint, hasSsoHint } from './session-hint';
 import { clearListingDrafts } from './consent';
 import { purgeOldListingDrafts } from './listing-draft';
+import { TOO_MANY_ATTEMPTS } from '@/lib/errors';
 
 /** Помилка входу; captchaRequired — сервер вимагає капчу (після N невдач або CAPTCHA_ON_LOGIN). */
 export class LoginError extends Error {
@@ -157,7 +158,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const sec = Number((err.data as { retry_after?: unknown } | null)?.retry_after);
         const min = Number.isFinite(sec) && sec > 0 ? Math.ceil(sec / 60) : null;
         throw new Error(
-          min ? `Забагато спроб. Спробуйте через ${min} хв.` : 'Забагато спроб. Спробуйте пізніше.',
+          min ? `Забагато спроб. Спробуйте через ${min} хв.` : TOO_MANY_ATTEMPTS,
         );
       }
       if (err instanceof ApiError && (err.status === 400 || err.status === 401)) {

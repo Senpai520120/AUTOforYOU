@@ -91,9 +91,11 @@ class State:
     user_id: int | None = None
     draft: dict | None = None  # see ad_editor.new_draft
     edit: dict | None = None   # {'pk', 'field', 'until'}: the next message is a new value of an own ad
+    queue: list[dict] = field(default_factory=list)  # drafts of the next cars, in the order they were sent
 
     def clear(self) -> None:
         self.user_id = self.draft = self.edit = None
+        self.queue = []
 
 
 def _key(telegram_id: int) -> str:
@@ -123,6 +125,8 @@ def locked_state(telegram_id: int) -> Iterator[State]:
     try:
         state = _load(telegram_id)
         yield state
+        if state.draft is None and state.queue:  # the current ad is sent or dropped: the next car takes its place
+            state.draft = state.queue.pop(0)
         if state.draft is None and state.edit is None:
             cache.delete(_key(telegram_id))
         else:

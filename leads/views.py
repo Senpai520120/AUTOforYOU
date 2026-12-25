@@ -16,6 +16,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from core.phones import normalize_phone
 from core.throttles import FailOpenScopedRateThrottle, PageDataMixin, _alert_once, cache_errors
 from integrations.captcha import HONEYPOT_FIELD, require_captcha
 from notifications.models import MarketingSettings
@@ -58,7 +59,6 @@ from .services import (
     set_partner_status,
     take_lead,
 )
-from .validators import normalize_ua_phone
 
 logger = logging.getLogger(__name__)
 
@@ -138,7 +138,7 @@ class LeadCreateView(APIView):
         if key is not None:
             # До капчи: токен одноразовый, у повторной отправки он уже использован.
             try:
-                phone = normalize_ua_phone(data.get('phone'))
+                phone = normalize_phone(data.get('phone'))
             except DjangoValidationError:
                 phone = None  # обычная валидация ниже вернёт 400
             if phone:
@@ -331,7 +331,8 @@ class BrokerLeadListView(generics.ListAPIView):
             cond = Q(name__icontains=search)
             digits = re.sub(r'\D', '', search)
             if len(digits) >= 3:
-                cond |= Q(phone__contains=digits[1:] if digits.startswith('0') else digits)
+                # Stored as +<code><number>: neither the «00» of an international call nor the «0» of a local one is there.
+                cond |= Q(phone__contains=re.sub(r'^00?', '', digits))
             qs = qs.filter(cond)
         ordering = params.get('ordering', '-created_at')
         if ordering not in ORDERINGS:

@@ -13,6 +13,8 @@ test.describe('Імпорт лотів (3.3)', () => {
   });
 
   test('поки модуль вимкнено, API імпорту та каталог відповідають 404', async ({ request }) => {
+    const { lots_enabled: lotsEnabled } = await (await request.get('/api/v1/site-settings/')).json();
+    test.skip(lotsEnabled, 'стек з LOTS_ENABLED=true');
     expect((await request.post('/api/v1/lots/import/', { data: {} })).status()).toBe(404);
     expect((await request.get('/api/v1/listings/')).status()).toBe(404);
   });

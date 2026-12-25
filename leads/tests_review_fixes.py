@@ -150,6 +150,13 @@ class ReviewRaceTests(TransactionTestCase):
         self.assertEqual(result, 'refused')
         self.assertFalse(Lead.objects.exists())
 
+    def test_two_requests_of_one_phone_at_once_are_a_request_and_its_repeat(self):
+        def send():
+            return create_lead(user=None, data=DATA)
+
+        first, second = overtaken('leads.services.record_consents', send, send)
+        self.assertEqual((first.duplicate_of, second.duplicate_of), (None, first))
+
     def test_writes_of_a_broker_and_his_erasure_do_not_deadlock(self):
         for number, write in enumerate((
                 lambda lead, by: set_partner_status(lead, 'thinking', by=by),

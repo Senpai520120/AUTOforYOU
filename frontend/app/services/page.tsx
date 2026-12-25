@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import JsonLd from '@/components/seo/JsonLd';
 import { Button } from '@/components/shadcn/button';
+import TopMasters from '@/components/services/TopMasters';
 import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import ErrorState from '@/components/ui/ErrorState';
 import { breadcrumbLd } from '@/lib/jsonld';
@@ -67,6 +68,7 @@ export default async function ServicesPage() {
           })}
         </ul>
       )}
+      <TopMasters onServices />
     </div>
   );
 }

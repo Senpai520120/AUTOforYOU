@@ -5,6 +5,7 @@
 import re
 
 from aiogram.filters.callback_data import CallbackData
+from django.conf import settings
 from django.core.cache import cache
 from rest_framework.exceptions import APIException, ValidationError
 
@@ -14,7 +15,7 @@ from local_listings.services import published_ads
 from local_listings.submission import OwnerRequest
 from local_listings.throttles import OwnerChangeThrottle, enforce_throttles
 from saved_searches.kinds import available_kinds
-from saved_searches.models import SavedSearch, SavedSearchKind
+from saved_searches.models import SavedSearch, SavedSearchFrequency, SavedSearchKind
 from saved_searches.serializers import SavedSearchSerializer, normalize_saved_filters
 from telegram_bot.ad_dialog import Screen, button, error_text, link_rows, linked_user
 from telegram_bot.formatting import esc, format_price
@@ -27,7 +28,8 @@ SEARCHES_PER_MINUTE = 20  # a search reads the whole catalogue, and anybody may 
 
 _BOUND = re.compile(
     r'(?<!\w)(?P<side>від|от|до)\s*(?P<number>\d[\d \u00a0]*)\s*'
-    r'(?P<unit>\$|€|₴|(?:usd|eur|uah|грн|дол\w*|євро|евро|рок[иу]|року|р)(?!\w))?', re.IGNORECASE)
+    r'(?P<thousands>(?:тис|тыс)\w*\.?|[кk](?!\w))?\s*'
+    r'(?P<unit>\$|€|₴|(?:км|usd|eur|uah|грн|дол\w*|євро|евро|рок[иу]|року|р)(?!\w))?', re.IGNORECASE)
 _CURRENCY = {'$': 'USD', 'usd': 'USD', '€': 'EUR', 'eur': 'EUR', 'євро': 'EUR', 'евро': 'EUR',
              '₴': 'UAH', 'uah': 'UAH', 'грн': 'UAH'}
 
@@ -38,16 +40,19 @@ class SearchButton(CallbackData, prefix='sr'):
 
 
 def parse_query(text: str) -> dict:
-    """Catalogue parameters of a typed query. «від/до» with a year is about the year, with another number - the price
-    (dollars unless said otherwise); everything else goes to the text search."""
+    """Catalogue parameters of a typed query. «від/до» with a year is about the year, with «км» - the mileage, with another
+    number - the price (dollars unless said otherwise); everything else goes to the text search."""
     filters: dict[str, str] = {}
 
     def take(match) -> str:
-        number = int(re.sub(r'\D', '', match['number']))
+        number = int(re.sub(r'\D', '', match['number'])) * (1000 if match['thousands'] else 1)
         unit = (match['unit'] or '').lower()
         side = 'max' if match['side'].lower() == 'до' else 'min'
         currency = 'USD' if unit.startswith('дол') else _CURRENCY.get(unit)
-        if currency is None and 1900 <= number <= 2100:
+        if unit == 'км':
+            if side == 'max':  # the catalogue has no lower bound of the mileage
+                filters['mileage_max'] = str(number)
+        elif currency is None and 1900 <= number <= 2100:
             filters[f'year_{side}'] = str(number)
         else:
             filters[f'price_{side}'] = str(number)
@@ -93,6 +98,7 @@ def start(telegram_id: int) -> Screen:
 def find(telegram_id: int, text: str) -> Screen:
     if not c2c_enabled():
         return Screen(get_text('menu_unknown'))
+    text = text.lstrip('•–—-* \u00a0\n')  # an example copied from our hint together with its bullet
     with locked_request(telegram_id, SEARCH) as pending:
         pending.data = {'query': text[:QUERY_MAX]}
     return _results(telegram_id, text, 1)
@@ -164,12 +170,18 @@ def save(telegram_id: int) -> Screen:
         filters = normalize_saved_filters(parse_query(query))
         if not filters:
             return Screen(get_text('menu_stale'), alert=True)
-        if not SavedSearch.objects.filter(user=user, kind=SavedSearchKind.LOCAL, filters=filters).exists():
+        # A search saved before may be paused or daily: the button promises to write soon.
+        alerts = {'notify': True, 'frequency': SavedSearchFrequency.INSTANT}
+        saved = SavedSearch.objects.filter(user=user, kind=SavedSearchKind.LOCAL, filters=filters).first()
+        context = {'request': OwnerRequest(user)}
+        if saved:
+            serializer = SavedSearchSerializer(saved, data=alerts, partial=True, context=context)
+        else:
             serializer = SavedSearchSerializer(
-                data={'name': query, 'kind': SavedSearchKind.LOCAL, 'filters': filters},
-                context={'request': OwnerRequest(user)})
-            serializer.is_valid(raise_exception=True)
-            serializer.save(user=user)
+                data={'name': query, 'kind': SavedSearchKind.LOCAL, 'filters': filters, **alerts}, context=context)
+        serializer.is_valid(raise_exception=True)
+        serializer.save(user=user)
     except APIException as exc:
         return Screen(esc(error_text(exc)))
-    return Screen(get_text('search_saved', name=query))
+    return Screen(get_text('search_saved', name=query, minutes=settings.LOT_ALERTS_INTERVAL_MINUTES,
+                           limit=settings.LOT_ALERTS_MAX_PER_DAY))

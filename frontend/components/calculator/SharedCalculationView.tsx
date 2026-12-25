@@ -41,7 +41,7 @@ export default function SharedCalculationView() {
     return (
       <div className="max-w-3xl mx-auto">
         {gone ? (
-          <EmptyState title="Розрахунок не знайдено" hint="Посилання відкликане, застаріле або скопійоване не повністю."
+          <EmptyState isPage title="Розрахунок не знайдено" hint="Посилання відкликане, застаріле або скопійоване не повністю."
             action={{ label: 'Порахувати заново', href: '/calculator' }} />
         ) : (
           <ErrorState error={error} onRetry={load} />

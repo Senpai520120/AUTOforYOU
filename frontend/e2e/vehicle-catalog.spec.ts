@@ -47,6 +47,20 @@ test.describe('Vehicle catalogue (8.1): listing form', () => {
     expect((await resp.json()).model_id).toContain('Модель не належить обраній марці');
   });
 
+  test('success: a body the model hardly ever has gets a hint, a usual one does not', async ({ page }) => {
+    await page.goto('/local/new');
+    const body = page.getByLabel('Тип кузова');
+    const hint = page.getByText('Volkswagen Golf майже не буває з кузовом');
+    await body.selectOption({ label: 'Седан' });
+    await expect(hint).toHaveCount(0);
+    await page.getByLabel('Марка').fill('Volkswagen');
+    await page.getByLabel('Модель').fill('Golf');
+    await expect(hint).toBeVisible();
+    await expect(body).toHaveAccessibleDescription(/кузовом «Седан»/);
+    await body.selectOption({ label: 'Хетчбек' });
+    await expect(hint).toHaveCount(0);
+  });
+
   test('error: an unknown make is not sent, the form asks to pick one from the list', async ({ page }) => {
     const posts: string[] = [];
     page.on('request', (r) => { if (r.url().endsWith('/local/listings/') && r.method() === 'POST') posts.push(r.url()); });

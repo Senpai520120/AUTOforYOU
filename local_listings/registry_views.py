@@ -12,6 +12,7 @@ from core.throttles import FailOpenScopedRateThrottle
 from integrations import mvs_lookup
 
 from .models import LocalListing
+from .services import published_ads
 
 
 def _manages(user, listing):
@@ -30,7 +31,7 @@ class _RegistryView(APIView):
         user = self.request.user
         listings = LocalListing.objects.all()
         if not user.has_perm('local_listings.moderate_locallisting'):
-            allowed = Q(status=LocalListing.Status.ACTIVE) if public else Q(pk__in=[])
+            allowed = Q(pk__in=published_ads().values('pk')) if public else Q(pk__in=[])
             if user.is_authenticated:
                 allowed |= Q(owner=user) & ~Q(status=LocalListing.Status.DELETED)
             listings = listings.filter(allowed)

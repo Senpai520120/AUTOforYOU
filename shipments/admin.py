@@ -5,6 +5,7 @@ from django.contrib import admin
 from django.utils.html import format_html
 
 from .models import Shipment, TrackingEvent
+from .services import apply_event_status
 
 
 class _ProtectedPhotoLink:
@@ -46,7 +47,7 @@ class ShipmentAdmin(admin.ModelAdmin):
     list_display = ('container_no', 'vessel', 'status', 'arrival_port_eu', 'eta', 'vehicle_count')
     list_filter = ('status', 'arrival_port_eu')
     search_fields = ('container_no', 'vessel')
-    filter_horizontal = ('vehicles', 'watchers')
+    raw_id_fields = ('vehicles', 'watchers')  # a list of all the accounts would not open
     inlines = [TrackingEventInline]
 
     def vehicle_count(self, obj):
@@ -62,6 +63,11 @@ class ShipmentAdmin(admin.ModelAdmin):
                 note=f'Статус змінено в адмінці ({old_status} → {obj.status})'
             )
 
+    def save_formset(self, request, form, formset, change):
+        super().save_formset(request, form, formset, change)
+        for event in formset.new_objects:
+            apply_event_status(event)
+
 
 @admin.register(TrackingEvent)
 class TrackingEventAdmin(admin.ModelAdmin):
@@ -69,6 +75,11 @@ class TrackingEventAdmin(admin.ModelAdmin):
     list_display = ('shipment', 'status', 'note_short', 'photo_thumb', 'created_at')
     list_filter = ('status',)
     date_hierarchy = 'created_at'
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if not change:
+            apply_event_status(obj)
 
     def note_short(self, obj):
         return obj.note[:60] + '...' if len(obj.note) > 60 else obj.note

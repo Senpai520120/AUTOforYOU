@@ -5,7 +5,7 @@ import Link from 'next/link';
 import BackLink from '@/components/ui/BackLink';
 import { useEffect, useRef, useState, ViewTransition } from 'react';
 import { listingPhotoTransition } from '@/lib/view-transitions';
-import { LocalListing } from '@/lib/types';
+import { LocalListing, LocalStatus } from '@/lib/types';
 import { useAuth } from '@/lib/auth-context';
 import { localApi } from '@/api/local';
 import WriteSellerButton from '@/components/messaging/WriteSellerButton';
@@ -26,9 +26,11 @@ import ScamWarningBanner from '@/components/trust/ScamWarningBanner';
 import PhoneSafetyNote from '@/components/trust/PhoneSafetyNote';
 import { PHONE_BLOCK_ID, usePhoneReveal } from '@/lib/usePhoneReveal';
 import { useC2C } from '@/components/c2c/C2CProvider';
+import InspectionOffer from '@/components/services/InspectionOffer';
 import ListingCheckTips from '@/components/local/ListingCheckTips';
 import BuyVsImportBlock from '@/components/BuyVsImportBlock';
 import RecallsBlock from '@/components/listings/RecallsBlock';
+import SafetyRating from '@/components/listings/SafetyRating';
 import MvsRegistryBlock from '@/components/local/MvsRegistryBlock';
 import SimilarListings from '@/components/local/SimilarListings';
 import ShareListing from '@/components/local/ShareListing';
@@ -49,7 +51,7 @@ const PLACEHOLDER_SVG =
 
 
 // 4.3 (10-Q8): status plate for the owner's own non-public listing; `sold` is public and shows the «Sold» page.
-const STATUS_NOTICE: Record<string, { title: string; text: string }> = {
+const STATUS_NOTICE: Partial<Record<LocalStatus, { title: string; text: string }>> = {
   pending: { title: 'На модерації', text: 'Воно з\'явиться в каталозі після перевірки модератором.' },
   rejected: { title: 'Відхилено', text: 'Виправте його й надішліть знову.' },
   hidden: { title: 'Приховано', text: 'Поверніть його в каталог у кабінеті («Показати знову»).' },
@@ -61,12 +63,13 @@ const STATUS_NOTICE: Record<string, { title: string; text: string }> = {
 function similarCalcHref(l: LocalListing): string {
   const p = new URLSearchParams({ year: String(l.year) });
   if (l.engine_cc) p.set('engine_cc', String(l.engine_cc));
-  if (['petrol', 'diesel', 'electric', 'hybrid'].includes(l.fuel_type)) p.set('fuel_type', l.fuel_type);
+  // The calculator has no gas: LPG equipment goes on a petrol engine, so it counts petrol (and the page says so).
+  p.set('fuel_type', l.fuel_type === 'gas' ? 'petrol' : l.fuel_type);
   return `/calculator?${p.toString()}`;
 }
 
-export default function LocalListingDetail({ listing, similar = [], showImport = false, showRegistry = false }: {
-  listing: LocalListing; similar?: LocalListing[]; showImport?: boolean; showRegistry?: boolean;
+export default function LocalListingDetail({ listing, similar = [], showImport = false, showRegistry = false, showInspection = false }: {
+  listing: LocalListing; similar?: LocalListing[]; showImport?: boolean; showRegistry?: boolean; showInspection?: boolean;
 }) {
   const { user, loading: authLoading } = useAuth();
   // У «засіві» переписка, обране й скарги по C2C закриті (бекенд відповідає 404), кнопки ховаємо.
@@ -415,7 +418,11 @@ export default function LocalListingDetail({ listing, similar = [], showImport =
       {/* The cabinet owner and moderators also see it on an ad that is not public yet; the API decides. */}
       {showRegistry && !isSold && <MvsRegistryBlock listingId={listing.id} />}
 
+      {showInspection && isActive && !isOwner && <InspectionOffer listingId={listing.id} cityName={listing.city_name} />}
+
       {isActive && <ListingCheckTips />}
+
+      {isActive && <SafetyRating make={listing.make} model={listing.model} year={listing.year} />}
 
       {isActive && <RecallsBlock make={listing.make} model={listing.model} year={listing.year} />}
 
@@ -428,6 +435,11 @@ export default function LocalListingDetail({ listing, similar = [], showImport =
           >
             Пригнати схоже зі США
           </Link>
+          {listing.fuel_type === 'gas' && (
+            <p className="text-sm text-muted-foreground">
+              Калькулятор не рахує газ: розрахунок буде як для бензинового авто.
+            </p>
+          )}
         </SimilarListings>
       )}
       {isActive && similar.length > 0 && <SimilarListings listings={similar} />}

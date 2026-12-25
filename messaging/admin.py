@@ -36,7 +36,7 @@ class ConversationAdmin(admin.ModelAdmin):
     list_filter = ['last_message_at']
     search_fields = ['initiator__email']
     readonly_fields = ['recipient_role', 'created_at', 'last_message_at']
-    filter_horizontal = ['participants']
+    raw_id_fields = ['participants']  # a list of all the accounts would not open
     inlines = [MessageInline]
 
 
@@ -46,7 +46,7 @@ class MessageAdmin(admin.ModelAdmin):
     list_select_related = ['sender', 'conversation__local_listing', 'conversation__imported_listing__vehicle']
     list_filter = ['created_at', 'read_at']
     search_fields = ['sender__email', 'text']
-    readonly_fields = [photos, 'created_at']
+    readonly_fields = [photos, 'conversation', 'sender', 'text', 'read_at', 'created_at']  # nobody rewrites the words of a client
 
     def get_queryset(self, request):
         return _without_direct(super().get_queryset(request))

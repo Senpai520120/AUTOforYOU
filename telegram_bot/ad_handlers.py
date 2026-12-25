@@ -1,20 +1,23 @@
-"""Handlers of partner ads: /sell, /myads, their buttons, and free text or photos while a dialogue is open.
+"""Handlers of partner ads: /sell, /myads, their buttons, free text while a dialogue is open, and photos.
 
 They only translate an update into a step (``ad_editor``, ``my_ads``) and show its screen. The account, the section
 flag and the owner of the ad are checked inside the step, on every update. Private chats only.
 """
+import asyncio
+
 from aiogram import F, Router
 from aiogram.enums import ChatType
 from aiogram.filters import Command
 from aiogram.types import CallbackQuery, Message
 from asgiref.sync import sync_to_async
+from django.core.cache import cache
 
 from core.c2c import c2c_enabled
 from local_listings.models import LocalListing
 from telegram_bot import ad_editor, my_ads
 from telegram_bot.ad_dialog import FormButton, MineButton, Screen, has_dialog, run_step
-from telegram_bot.handlers import ask_contact
-from telegram_bot.show import show_screen
+from telegram_bot.handlers import show_with_contact
+from telegram_bot.prigon_state import drop_request
 from telegram_bot.texts import aget_text
 
 
@@ -27,6 +30,8 @@ router.message.filter(F.chat.type == ChatType.PRIVATE, F.from_user, _section_ope
 router.callback_query.filter(F.message.chat.type == ChatType.PRIVATE)
 
 Status = LocalListing.Status
+ALBUM_SECONDS = 1.5         # the rest of an album arrives right after its first photo
+ALBUM_ANSWER_SECONDS = 3600
 
 FORM_STEPS = {
     'new': lambda data: (ad_editor.start,),
@@ -35,6 +40,7 @@ FORM_STEPS = {
     'cancel': lambda data: (ad_editor.ask_cancel,),
     'drop': lambda data: (ad_editor.drop,),
     'set': lambda data: (ad_editor.choose, data.field, data.value),
+    'sure': lambda data: (ad_editor.choose_anyway, data.field, data.value),
     'skip': lambda data: (ad_editor.skip, data.field),
     'back': lambda data: (ad_editor.go_back, data.field),
     'next': lambda data: (ad_editor.go_next,),
@@ -59,11 +65,7 @@ MINE_STEPS = {
 
 
 async def _show(event: Message | CallbackQuery, step: tuple) -> None:
-    screen = await sync_to_async(run_step)(event.from_user.id, *step)
-    await show_screen(event, screen)
-    message = event.message if isinstance(event, CallbackQuery) else event
-    if screen is not None and screen.ask_contact and isinstance(message, Message):
-        await ask_contact(message)
+    await show_with_contact(event, await sync_to_async(run_step)(event.from_user.id, *step))
 
 
 @router.message(Command('sell'))
@@ -104,9 +106,28 @@ async def on_text(message: Message) -> None:
     await _show(message, (_take_text, message.text))
 
 
-@router.message(F.photo | F.document, _dialog_open)
+async def _photo_of_ad(message: Message) -> bool:
+    """A photo sent to the bot starts an ad by itself; a file only continues one."""
+    return bool(message.photo) or await _dialog_open(message)
+
+
+@router.message(F.photo | F.document, _photo_of_ad)
 async def on_photo(message: Message) -> None:
     # Telegram always sends a photo as JPEG; the largest size is the last one.
     file, mime = (message.photo[-1], 'image/jpeg') if message.photo else (message.document, message.document.mime_type)
-    await _show(message, (ad_editor.add_photo, file.file_id, file.file_size or 0, mime or '',
-                          message.media_group_id or ''))
+    album = message.media_group_id or ''
+    screen = await sync_to_async(run_step)(
+        message.from_user.id, ad_editor.add_photo, file.file_id, file.file_size or 0, mime or '', album,
+        message.message_id, message.caption or '')
+    in_form = await _dialog_open(message)
+    if in_form:  # the next text is about the ad, not an answer to a search, a request or an offer
+        await sync_to_async(drop_request)(message.from_user.id)
+    if screen is None and message.caption:
+        # The webhook holds a thread of the server meanwhile, so one chat never waits twice at a time.
+        if await sync_to_async(cache.add)(f'tg:ads:wait:{message.chat.id}', 1, ALBUM_SECONDS + 1):
+            await asyncio.sleep(ALBUM_SECONDS)
+        screen = await sync_to_async(run_step)(message.from_user.id, ad_editor.album_card, album)
+    elif screen is not None and album and not in_form:  # a refusal is said once, not per photo
+        if not await sync_to_async(cache.add)(f'tg:ads:refused:{message.chat.id}:{album}', 1, ALBUM_ANSWER_SECONDS):
+            return
+    await show_with_contact(message, screen)

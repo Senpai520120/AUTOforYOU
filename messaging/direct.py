@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 
 from core.c2c import c2c_public_posting_enabled
 from core.modules import module_enabled
-from local_listings.models import LocalListing
+from local_listings.services import published_ads
 from services.models import ProProfile, ProStatus
 from users.display import public_display_name
 
@@ -55,7 +55,7 @@ def seller_page_role(user) -> str | None:
     """In what role the user can be written to from their seller page; None when that page gives no way in."""
     if not ads_messaging_open() or not _is_live(user):
         return None
-    active = user.local_listings.filter(status=LocalListing.Status.ACTIVE).exists()
+    active = published_ads(user.local_listings).exists()
     if user.is_verified_dealer and (active or user.reviews_received.exists()):
         return RecipientRole.DEALER
     return RecipientRole.SELLER if active else None
