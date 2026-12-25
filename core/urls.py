@@ -8,13 +8,14 @@ from rest_framework.permissions import AllowAny
 from core.health import healthz
 from integrations.views import LotImportView, RecallsView, RegistryReportView, VinDecodeView, VinReportView
 from listings.urls import b2b_urlpatterns
-from metrics.admin import dashboard_view
+from metrics.admin import dashboard_view, section_switch_view
 from users.urls import dealer_urlpatterns
 
 urlpatterns = [
     # Живость для healthcheck и uptime-монитора (задача 7.3): без /api, аутентификации и троттлинга.
     path('healthz', healthz, name='healthz'),
     path('admin/dashboard/', admin.site.admin_view(dashboard_view), name='owner_dashboard'),
+    path('admin/dashboard/sections/<str:flag>/', admin.site.admin_view(section_switch_view), name='section_switch'),
     path('admin/', admin.site.urls),
     path('api/v1/auth/', include('users.urls')),
     path('api/v1/vehicles/', include('vehicles.urls')),
