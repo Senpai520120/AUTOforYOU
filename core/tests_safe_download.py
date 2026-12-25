@@ -184,7 +184,7 @@ class RulesTests(SimpleTestCase):
         self.addCleanup(mock.patch.stopall)
 
     def test_internal_addresses_also_inside_ipv6_are_refused(self):
-        for address in ('10.0.0.5', '169.254.169.254', '::1', 'fd00::1', '::ffff:10.0.0.5', '64:ff9b::a00:5',
+        for address in ('10.0.0.5', '169.254.169.254', '::1', 'fd00::1', 'fec0::1', '::ffff:10.0.0.5', '64:ff9b::a00:5',
                         '2002:a00:5::1'):
             with self.subTest(address=address):
                 self.resolve.return_value = [PUBLIC, address]

@@ -195,6 +195,7 @@ class CabinetTests(_Base):
             ('http://files.dealer.test/cars.csv', dealer_feed.ADDRESS_FORMAT),
             ('file:///etc/passwd', dealer_feed.ADDRESS_FORMAT),
             ('cars.csv', dealer_feed.ADDRESS_FORMAT),
+            ('https://ex]ample.com/cars.csv', dealer_feed.ADDRESS_FORMAT),
             ('https://user:pass@files.dealer.test/cars.csv', dealer_feed.ADDRESS_LOGIN),
             ('https://files.dealer.test:8443/cars.csv', dealer_feed.ADDRESS_PORT),
         ):
@@ -536,6 +537,14 @@ class GoneRowsTests(_Base):
         change_status_bulk(second, S.HIDDEN, StatusTrigger.UNBLOCK, actor=moderator)
         self.run_feed(*self.rows)
         self.assertEqual(self.statuses(), [S.HIDDEN, S.HIDDEN, S.ACTIVE, S.ACTIVE])
+
+    def test_ad_blocked_while_its_row_left_is_hidden_after_the_unblock(self):
+        LocalListing.objects.filter(external_id='1').update(status=S.BLOCKED)
+        self.run_feed(*self.rows[1:])
+        self.assertEqual(self.ad('1').status, S.BLOCKED)
+        LocalListing.objects.filter(external_id='1').update(status=S.ACTIVE)
+        self.assertEqual(self.run_feed().hidden, 1)  # the file is the same
+        self.assertEqual(self.ad('1').status, S.HIDDEN)
 
     def test_ad_shown_again_by_hand_is_not_hidden_twice(self):
         self.run_feed(*self.rows[1:])
