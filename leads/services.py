@@ -8,7 +8,8 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.db import connection, models, transaction
+from django.core.cache import cache
+from django.db import DatabaseError, connection, models, transaction
 from django.db.models import F, Q, Value
 from django.db.models.functions import Coalesce
 from django.utils import timezone
@@ -574,11 +575,19 @@ def journal_text(lead: Lead) -> str:
 
 
 SENDING_STALE = timedelta(minutes=5)
+_JOURNAL_SENT_KEY = 'lead:journal:sent:{}'
+_JOURNAL_SENT_TTL = 8 * 24 * 3600  # longer than resend_journal looks back
+
+
+def _save_journal_message(lead_id: int, message_id: int) -> None:
+    Lead.objects.filter(pk=lead_id).update(
+        journal_message_id=message_id, journal_sent_at=timezone.now(), journal_sending_at=None)
 
 
 def send_journal_message(lead_id: int) -> str:
     """Шлёт запись в LEAD_JOURNAL_CHAT_ID и сохраняет journal_message_id.
-    Возврат: sent / already_sent / in_progress / disabled / not_found / failed (failed - повторить).
+    Возврат: sent / already_sent / in_progress / disabled / not_found / failed (failed - повторить) /
+    unsaved (доставлено, но id не записан: следующий запуск допишет его из кэша, второго сообщения не будет).
     Отправка идёт вне транзакции: перед ней атомарно ставится метка journal_sending_at.
     Исключения не пробрасываются, в лог идут только lead_id и класс ошибки."""
     from telegram_bot import sender
@@ -596,20 +605,29 @@ def send_journal_message(lead_id: int) -> str:
         if lead is None:
             return 'not_found'
         return 'already_sent' if lead['journal_message_id'] is not None else 'in_progress'
+    sent_key = _JOURNAL_SENT_KEY.format(lead_id)
     try:
+        if (sent_id := cache.get(sent_key)) is not None:
+            _save_journal_message(lead_id, sent_id)
+            return 'already_sent'
         lead = Lead.objects.select_related('listing__vehicle', 'duplicate_of').get(pk=lead_id)
         result = sender.send_message(chat_id, journal_text(lead), demo_body=f'lead #{lead_id}')
         if not result.ok or result.message_id is None:
             logger.warning('lead.journal lead_id=%s reason=%s', lead_id, result.reason or 'no_message_id')
             raise RuntimeError('send_failed')
-        Lead.objects.filter(pk=lead_id).update(
-            journal_message_id=result.message_id, journal_sent_at=timezone.now(), journal_sending_at=None)
-        return 'sent'
     except Exception as exc:
         if str(exc) != 'send_failed':
             logger.warning('lead.journal lead_id=%s error=%s', lead_id, type(exc).__name__)
         Lead.objects.filter(pk=lead_id).update(journal_sending_at=None)
         return 'failed'
+    # Telegram has the message: from here on nothing may release the lead for another send.
+    try:
+        _save_journal_message(lead_id, result.message_id)
+    except DatabaseError as exc:
+        logger.error('lead.journal lead_id=%s sent, id not saved: %s', lead_id, type(exc).__name__)
+        cache.set(sent_key, result.message_id, _JOURNAL_SENT_TTL)
+        return 'unsaved'
+    return 'sent'
 
 
 # ─── Обезличивание при удалении аккаунта (1.8) ─────────────────────────────────

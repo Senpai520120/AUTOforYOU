@@ -6,6 +6,7 @@ from decimal import Decimal
 from unittest import mock
 
 from django.contrib.auth.models import Group
+from django.db import OperationalError
 from django.test import Client, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -110,6 +111,18 @@ class JournalMessageTests(Base):
         self.assertIsNone(lead.journal_sending_at)
         with mock.patch(SEND, return_value=SendResult(ok=True, message_id=1)):
             self.assertEqual(send_journal_message(lead.pk), 'sent')
+
+    def test_unsaved_id_does_not_send_the_message_again(self):
+        lead = make_lead()
+        with mock.patch(SEND, return_value=SendResult(ok=True, message_id=77)) as send:
+            with mock.patch('leads.services._save_journal_message', side_effect=OperationalError('gone')), \
+                    self.assertLogs('leads.services', 'ERROR'):
+                self.assertEqual(send_journal_message(lead.pk), 'unsaved')
+            Lead.objects.filter(pk=lead.pk).update(journal_sending_at=timezone.now() - timedelta(minutes=6))
+            self.assertEqual(send_journal_message(lead.pk), 'already_sent')
+        send.assert_called_once()
+        lead.refresh_from_db()
+        self.assertEqual(lead.journal_message_id, 77)
 
     @override_settings(CELERY_TASK_ALWAYS_EAGER=False)
     def test_task_calls_retry_without_exception_object(self):
