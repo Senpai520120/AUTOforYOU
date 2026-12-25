@@ -262,11 +262,26 @@ class PagesRateLimitTests(SimpleTestCase):
     def test_static_assets_have_empty_key_and_pages_are_keyed_by_ip(self):
         text = DEFAULT_CONF.read_text(encoding="utf-8")
         block = re.search(r"map \$uri \$page_client \{(.*?)\n\}", text, flags=re.S).group(1)
-        self.assertRegex(block, r"~\^/_next/\(static\|image\)/\s+\"\";")
-        self.assertRegex(block, r"default\s+\$binary_remote_addr;")
-        pattern = re.search(r"~\*(\S+)\s+\"\";", block).group(1)
-        self.assertTrue(re.search(pattern, "/logo.svg", flags=re.I))
-        self.assertFalse(re.search(pattern, "/ua/", flags=re.I))
+        self.assertRegex(block, r"default\s+\$visitor;")
+        free = [rule[1:] if rule.startswith("~") else f"^{re.escape(rule)}$" for rule in re.findall(r'(\S+)\s+"";', block)]
+        for path, counted in (("/_next/static/a.js", False), ("/favicon.ico", False), ("/random.svg", True),
+                              ("/_next/image", False), ("/_next/imagezz", True), ("/ua/", True), ("/listings/1.css", True), ("/ua/a.svg", True)):
+            with self.subTest(path):
+                self.assertIs(not any(re.search(pattern, path) for pattern in free), counted)
+
+    def test_pictures_have_a_limit_of_their_own(self):
+        self.assertIn("limit_req_zone $image_key zone=images:", DEFAULT_CONF.read_text(encoding="utf-8"))
+        self.assertRegex(LOCATIONS.read_text(encoding="utf-8"), r"limit_req zone=images burst=\d+ nodelay;")
+
+    def test_ipv6_visitor_is_the_network(self):
+        text = DEFAULT_CONF.read_text(encoding="utf-8")
+        rules = [rule.replace("?<", "?P<") for rule in re.findall(r'"~(\S+)"', text)]
+        def key(address):
+            return next((match[1] for rule in rules if (match := re.search(rule, address))), address)
+        self.assertEqual(key("2001:db8:1:2:3:4:5:6"), key("2001:db8:1:2::9"))
+        self.assertEqual(key("2001:db8::1"), key("2001:db8::2"))
+        self.assertNotEqual(key("2001:db8:1:2::9"), key("2001:db8:1:3::9"))
+        self.assertEqual(key("203.0.113.5"), "203.0.113.5")
 
     def test_prefetch_is_limited_apart_from_the_pages(self):
         text = DEFAULT_CONF.read_text(encoding="utf-8")

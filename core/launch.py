@@ -100,6 +100,9 @@ class Finding:
     text: str
 
 
+LOCAL_HOSTS = ('localhost', '127.0.0.1', '0.0.0.0', 'backend')
+
+
 def _value(name: str, source: str) -> str:
     if source == ENV:
         return str(os.environ.get(name, '') or '').strip()
@@ -135,8 +138,13 @@ def check_required_vars() -> list:
             value = _value(name, source)
             if name == 'ALLOWED_HOSTS' and not settings.DEBUG:
                 hosts = [h for h in value.split(',') if h]
-                if hosts and all(h.lstrip('.') in ('localhost', '127.0.0.1', '0.0.0.0', 'backend') for h in hosts):
+                if hosts and all(h.lstrip('.') in LOCAL_HOSTS for h in hosts):
                     findings.append(Finding(ERROR, f'{name}: лише localhost-хости, потрібен домен сайту ({group})'))
+                    continue
+            if name == 'SITE_URL' and value and not settings.DEBUG:
+                parsed = urlparse(value)
+                if parsed.scheme != 'https' or (parsed.hostname or 'localhost') in LOCAL_HOSTS:
+                    findings.append(Finding(ERROR, f'{name}: потрібна адреса https://домен ({group})'))
                     continue
             if name == 'BACKUP_HEARTBEAT_URL' and _is_filled(name, value):
                 # Адреса може містити секретний токен у шляху: у вивід - лише хост.
@@ -481,6 +489,17 @@ def check_lead_notifications() -> list:
     return findings
 
 
+def check_owner_alerts() -> list:
+    """Where the owner hears about failed tasks, a full disk, stale backups, unanswered requests and lost payments."""
+    if _value('FAILED_TASK_ALERT_CHAT_ID', SETTINGS).strip() or _value('FAILED_TASK_ALERT_EMAIL', SETTINGS).strip():
+        return [Finding(OK, 'Канал сповіщень власника про збої: задано')]
+    text = ('FAILED_TASK_ALERT_CHAT_ID і FAILED_TASK_ALERT_EMAIL порожні: про збої, заявки без відповіді, '
+            'диск і бекапи ніхто не дізнається')
+    if payments_in_environment():
+        return [Finding(ERROR, f'{text}, а також про оплати без увімкненої послуги')]
+    return [Finding(WARNING, text)]
+
+
 def check_photo_mode() -> list:
     hosts = getattr(settings, 'LOT_PHOTO_ALLOWED_HOSTS', [])
     if hosts:
@@ -574,7 +593,8 @@ def run_checks(wave: int = 1, seed_threshold: int | None = None) -> list:
     findings = []
     for check in (
         check_required_vars, check_ssr_access, check_flags, check_captcha, check_phone_log_salt, check_internal_ssr_key, check_integrations,
-        check_carvertical_url, check_site_settings, check_tariffs, check_roles, check_lead_notifications, check_photo_mode,
+        check_carvertical_url, check_site_settings, check_tariffs, check_roles, check_lead_notifications, check_owner_alerts,
+        check_photo_mode,
         check_backup_mark, check_metrics_and_tasks, check_landing_content,
         check_site_content,
     ):

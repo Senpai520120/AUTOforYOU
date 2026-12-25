@@ -111,6 +111,7 @@ location / {
     # 12.4: общий лимит страниц (SSR не ограничен в backend). Prefetch считается отдельно (9.84).
     limit_req zone=pages burst=60 nodelay;
     limit_req zone=prefetch burst=200 nodelay;
+    limit_req zone=images burst=200 nodelay;
     limit_req_status 429;
     set $frontend_upstream http://frontend:3000;
     proxy_pass $frontend_upstream;

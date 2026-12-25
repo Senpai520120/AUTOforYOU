@@ -47,9 +47,9 @@ done
 case "$sub" in
     ps) [ "${STUB_DB_RUNNING:-0}" = 1 ] && echo abc123def; exit 0 ;;
     exec)
-        case "$*" in *"nginx -s reload"*) [ "${STUB_RELOAD_FAIL:-0}" = 1 ] && exit 1; exit 0 ;; esac
         [ "${STUB_NO_DUMMY:-0}" = 1 ] && exit 1; exit 0 ;;
     up)
+        case "$*" in *"--force-recreate"*) [ "${STUB_NGINX_FAIL:-0}" = 1 ] && exit 1; exit 0 ;; esac
         if [ "${IMAGE_TAG:-}" = "${STUB_UP_FAIL_TAG:-none}" ]; then exit 1; fi
         echo "${IMAGE_TAG:-}" > "$STUB_STATE/last_up_tag"
         exit 0 ;;
@@ -281,13 +281,13 @@ contains "деплой: ждём healthy" "$(docker_log)" "--wait"
 contains "деплой: smoke ходит на /healthz" "$(docker_log)" "/healthz"
 contains "деплой: smoke через --resolve на 127.0.0.1" "$(docker_log)" "--resolve shop.example.test:443:127.0.0.1"
 lacks "деплой без --pull не делает git pull" "$(docker_log)" "git pull"
-if docker_log | grep -q 'exec -T nginx nginx -s reload'; then ok "деплой: nginx перечитывает адреса upstream (reload)"; else bad "деплой: нет nginx -s reload"; fi
+if docker_log | grep -q -- '--no-deps --force-recreate .*nginx'; then ok "деплой: nginx пересоздан с новыми шаблонами"; else bad "деплой: nginx не пересоздан"; fi
 
 new_project; mkenv
 mkdir -p "$P/.deploy"; echo a1a1a1a > "$P/.deploy/current_tag"
-STUB_ENV="STUB_RELOAD_FAIL=1" run_deploy --build
-[ "$RC" -ne 0 ] && ok "nginx reload не удался: код != 0" || bad "nginx reload не удался: ожидался код != 0"
-contains "nginx reload не удался: автоматический откат" "$OUT" "автоматический откат"
+STUB_ENV="STUB_NGINX_FAIL=1" run_deploy --build
+[ "$RC" -ne 0 ] && ok "nginx не пересоздан: код != 0" || bad "nginx не пересоздан: ожидался код != 0"
+contains "nginx не пересоздан: автоматический откат" "$OUT" "автоматический откат"
 
 new_project; mkenv
 STUB_ENV="STUB_DB_RUNNING=0" run_deploy

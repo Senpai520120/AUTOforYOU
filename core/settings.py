@@ -467,7 +467,7 @@ REST_FRAMEWORK = {
         'city_search': os.environ.get('THROTTLE_CITY_SEARCH_RATE', '120/min'),
         'listing_view': os.environ.get('THROTTLE_LISTING_VIEW_RATE', '60/min'),
         # Загрузка фото (задача 1.10): каждый запрос — декодирование и пересохранение картинок.
-        'uploads': os.environ.get('THROTTLE_UPLOADS_RATE', '30/hour'),
+        'uploads': os.environ.get('THROTTLE_UPLOADS_RATE', '150/hour'),
         'login': os.environ.get('THROTTLE_LOGIN_RATE', '10/min'),
         'lead': os.environ.get('THROTTLE_LEAD_RATE', '5/hour'),
         # 9.37: messages from the contact form, on IP (account when signed in).

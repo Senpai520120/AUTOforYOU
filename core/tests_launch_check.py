@@ -45,6 +45,7 @@ GOOD_SETTINGS = dict(
     CAPTCHA_PROVIDER='turnstile', TURNSTILE_SECRET_KEY='test-only-turnstile-secret',
     LOT_PHOTO_ALLOWED_HOSTS=[], CARVERTICAL_PARTNER_URL='https://partner.example.test/ref',
     TELEGRAM_BROKER_CHAT_ID='', BROKER_NOTIFY_EMAIL='',
+    FAILED_TASK_ALERT_CHAT_ID='', FAILED_TASK_ALERT_EMAIL='owner@shop.example.test',
 )
 GOOD_ENV = dict(
     DOMAIN='shop.example.test', DATABASE_URL=f'postgresql://app:{PASSWORD}@db:5432/app',
@@ -186,6 +187,12 @@ class RequiredVarsTests(LaunchCheckTestCase):
         self.assertFails(code, out, 'ALLOWED_HOSTS: лише localhost-хости')
         code, out = self.run_check(ALLOWED_HOSTS=['localhost'], DEBUG=True)
         self.assertOk(code, out)
+
+
+    def test_site_address_must_be_a_real_https_one(self):
+        for url in ('http://shop.example.test', 'https://localhost', 'shop.example.test'):
+            with self.subTest(url):
+                self.assertFails(*self.run_check(SITE_URL=url), 'SITE_URL: потрібна адреса https://домен')
 
 
 class SsrAccessTests(LaunchCheckTestCase):
@@ -760,6 +767,19 @@ class LandingContentTests(LaunchCheckTestCase):
         self.assertNotIn('немає жодної опублікованої', out)
         self.assertIn('Усі опубліковані сторінки моделей мають достатньо унікального тексту', out)
         self.assertNotIn('Тонкий контент', out)
+
+
+class OwnerAlertTests(LaunchCheckTestCase):
+    def test_nobody_to_alert_is_a_warning_and_with_payments_an_error(self):
+        code, out = self.run_check(FAILED_TASK_ALERT_EMAIL='')
+        self.assertOk(code, out)
+        self.assertIn('[УВАГА  ] FAILED_TASK_ALERT_CHAT_ID і FAILED_TASK_ALERT_EMAIL порожні', out)
+        _code, out = self.run_check(FAILED_TASK_ALERT_EMAIL='', PAYMENTS_ENABLED=True)
+        self.assertIn('[ПОМИЛКА] FAILED_TASK_ALERT_CHAT_ID і FAILED_TASK_ALERT_EMAIL порожні', out)
+
+    def test_one_channel_is_enough(self):
+        _code, out = self.run_check(FAILED_TASK_ALERT_EMAIL='', FAILED_TASK_ALERT_CHAT_ID='-1001')
+        self.assertNotIn('FAILED_TASK_ALERT', out)
 
 
 class SiteContentTests(LaunchCheckTestCase):

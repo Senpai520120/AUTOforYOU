@@ -8,6 +8,7 @@ from django.test import SimpleTestCase
 from content.personal_data import find_personal_data
 from core.logging_filters import MASK, scrub
 from core.phones import COUNTRIES, PHONE_ERROR, normalize_phone
+from local_listings.antispam import detect_contacts
 
 FIELD_TABLE = Path(settings.BASE_DIR) / 'frontend' / 'lib' / 'phone-countries.json'
 
@@ -42,6 +43,18 @@ class ShortNumberTests(SimpleTestCase):
     """The shortest accepted number has nine digits with its code: it is personal data like any other."""
     def test_it_is_masked_in_logs(self):
         self.assertEqual(scrub('phone +49 123 4567 refused'), f'phone {MASK} refused')
+
+    def test_neighbours_numbers_without_a_plus(self):
+        for number in ('48512345678', '48 512 345 678', '4915112345678', '37061234567', '420 601 123 456'):
+            with self.subTest(number):
+                self.assertTrue(detect_contacts(f'Дзвоніть {number}'))
+                self.assertEqual(scrub(f'phone {number} refused'), f'phone {MASK} refused')
+
+    def test_prices_and_mileage_are_not_numbers(self):
+        for text in ('пробіг 370 000 12 500 $', 'ціна 480 000 грн, пробіг 185 000', '490 000 / 12 000', 'код 1148512345678'):
+            with self.subTest(text):
+                self.assertFalse(detect_contacts(text))
+                self.assertEqual(scrub(text), text)
 
     def test_it_is_found_in_public_texts(self):
         self.assertEqual(find_personal_data('Дзвоніть +49 123 4567'), 'телефон')

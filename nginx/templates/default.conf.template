@@ -13,10 +13,10 @@ gzip_min_length 1024;
 gzip_types text/plain text/css application/javascript text/javascript application/json image/svg+xml;
 
 # Вход/регистрация (12-S10): ${NGINX_AUTH_RATE} с IP. Грубая сетка поверх лимитов Django.
-limit_req_zone $binary_remote_addr zone=auth:10m rate=${NGINX_AUTH_RATE};
+limit_req_zone $visitor zone=auth:10m rate=${NGINX_AUTH_RATE};
 # Логин админки: ключ только для /admin/login/, у остальных путей пустой ключ = без лимита.
 map $uri $admin_login_key {
-    ~^/admin/login/$  $binary_remote_addr;
+    ~^/admin/login/$  $visitor;
     default           "";
 }
 limit_req_zone $admin_login_key zone=admin_login:10m rate=${NGINX_AUTH_RATE};
@@ -29,12 +29,28 @@ map $remote_addr $health_key {
 }
 limit_req_zone $health_key zone=health:1m rate=30r/m;
 
+# An IPv6 client owns a whole /64 and could take a new address for every request: the network is the key.
+# «2001:db8::1» has zeros up to the «::», so the part before it names the network.
+map $remote_addr $visitor {
+    "~^(?<net64>(?:[0-9a-f]+:){4})"  $net64;
+    "~^(?<net_zeros>[0-9a-f:]*::)"   $net_zeros;
+    default                          $binary_remote_addr;
+}
+
 # Страницы сайта (12.4): SSR Next не ограничен в backend (ключ X-Internal-SSR-Key), поэтому лимит на входе в nginx.
 # ${NGINX_PAGES_RATE} с IP; статика и картинки Next (ключ пустой) не считаются. Burst - в location /.
+# Only real files are free: a page address may end in anything (/listings/1.css is rendered like /listings/1).
 map $uri $page_client {
-    ~^/_next/(static|image)/  "";
-    ~*\.(?:js|css|map|png|jpe?g|gif|svg|webp|avif|ico|woff2?|ttf|otf)$  "";
-    default                   $binary_remote_addr;
+    ~^/_next/static/          "";
+    ~^/_next/image/?$         "";
+    /favicon.ico              "";
+    /placeholder-car.svg      "";
+    default                   $visitor;
+}
+# Resizing a picture costs CPU: a limit of its own, wide enough for a page full of photos.
+map $uri $image_key {
+    ~^/_next/image/?$  $visitor;
+    default            "";
 }
 # Next loads the pages behind visible links in advance, up to 50 requests a page (9.84). They have a count of
 # their own, so a visitor who turns pages fast is not refused the page itself. Anyone can send the header:
@@ -49,6 +65,7 @@ map $http_next_router_prefetch $prefetch_key {
 }
 limit_req_zone $pages_key zone=pages:10m rate=${NGINX_PAGES_RATE};
 limit_req_zone $prefetch_key zone=prefetch:10m rate=${NGINX_PAGES_RATE};
+limit_req_zone $image_key zone=images:10m rate=${NGINX_PAGES_RATE};
 
 # Connection: upgrade только при наличии заголовка Upgrade (12-Q12).
 map $http_upgrade $connection_upgrade {
