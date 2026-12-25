@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import { localApi, type ListingStats, type StatsDay, type StatsMetric, type StatsPeriod } from '@/api/local';
 import LoadingState from '@/components/ui/LoadingState';
+import CabinetBackLink from '@/components/ui/CabinetBackLink';
 import ErrorState from '@/components/ui/ErrorState';
 import { formatDate, formatNumber } from '@/lib/format';
 
@@ -84,8 +85,8 @@ export default function ListingStatsPage() {
 
   return (
     <div className="max-w-3xl mx-auto">
-      <Link href="/me/local-listings" className="text-sm text-link hover:underline">← Мої оголошення</Link>
-      <h1 className="mt-2 text-2xl font-medium text-foreground">Статистика оголошення</h1>
+      <CabinetBackLink href="/me/local-listings" label="Мої оголошення" />
+      <h1 className="text-2xl font-medium text-foreground">Статистика оголошення</h1>
 
       {error ? (
         <div className="mt-4"><ErrorState error={error} onRetry={load} /></div>

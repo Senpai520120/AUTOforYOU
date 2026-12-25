@@ -11,6 +11,7 @@ import { formatDateTime } from '@/lib/format';
 import { BOOKING_STATUS_LABELS, SLOT_DURATIONS, type MasterSlot } from '@/lib/services';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import CabinetBackLink from '@/components/ui/CabinetBackLink';
+import { ACCOUNT_MENU_LABELS } from '@/lib/labels';
 
 /** The master's free time and the clients' proposals on it. All times are Kyiv time. */
 export default function BookingCalendarPage() {
@@ -49,7 +50,7 @@ export default function BookingCalendarPage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
-      <CabinetBackLink />
+      <CabinetBackLink href="/me/master-requests" label={ACCOUNT_MENU_LABELS.masterRequests} />
       <h1 className="text-2xl font-medium text-foreground">Календар запису</h1>
       <form onSubmit={add} className="flex flex-wrap items-end gap-2" data-testid="slot-form">
         <label className="block">

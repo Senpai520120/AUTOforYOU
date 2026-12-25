@@ -5,15 +5,22 @@ import RequestList from '@/components/services/RequestList';
 import ReplyForm from '@/components/services/ReplyForm';
 import RequestSummary from '@/components/services/RequestSummary';
 import { Button } from '@/components/shadcn/button';
+import { ACCOUNT_MENU_LABELS } from '@/lib/labels';
 import { useSiteConfig } from '@/lib/use-site-config';
 
 export default function MasterRequestsPage() {
-  const bookingEnabled = useSiteConfig()?.service_booking_enabled === true;
+  const config = useSiteConfig();
+  const links = [
+    config?.service_feed_enabled && { href: '/me/master-requests/feed', label: ACCOUNT_MENU_LABELS.requestFeed },
+    config?.service_booking_enabled && { href: '/me/master-requests/calendar', label: 'Календар запису' },
+  ].filter(link => !!link);
   return (
-    <RequestList title="Заявки від клієнтів" emptyTitle="Заявок поки немає" fetchPage={servicesApi.incomingRequests}
-      before={bookingEnabled ? () => (
-        <p className="mb-4">
-          <Link href="/me/master-requests/calendar" className="text-sm text-link underline">Календар запису</Link>
+    <RequestList title={ACCOUNT_MENU_LABELS.masterRequests} emptyTitle="Заявок поки немає" fetchPage={servicesApi.incomingRequests}
+      before={links.length > 0 ? () => (
+        <p className="mb-4 flex flex-wrap gap-x-4">
+          {links.map(({ href, label }) => (
+            <Link key={href} href={href} className="inline-flex min-h-11 items-center text-sm text-link underline">{label}</Link>
+          ))}
         </p>
       ) : undefined}
       render={(r, act) => (

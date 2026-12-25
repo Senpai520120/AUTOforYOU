@@ -129,3 +129,28 @@ test.describe('Вхід, лот і назви', () => {
     expect((await values.allInnerTexts()).filter(t => t.trim() === '' || t.trim() === '—')).toEqual([]);
   });
 });
+
+test.describe('Кабінет: шлях назад і без глухих кутів', () => {
+  test.use({ storageState: storageStatePath('buyer') });
+
+  test('налаштування сповіщень ведуть назад до сповіщень @smoke', async ({ page }) => {
+    await page.goto('/me/notifications/settings');
+    await page.getByRole('main').getByRole('link', { name: '← Сповіщення' }).click();
+    await expect(page).toHaveURL(/\/me\/notifications$/);
+  });
+
+  for (const path of ['/me/dealer-page', '/me/local-listings/import']) {
+    test(`${path}: не дилер бачить заявку, лише коли її приймають`, async ({ page, request }) => {
+      const real = await (await request.get('/api/v1/site-settings/')).json();
+      const apply = page.getByRole('main').getByRole('link', { name: 'Стати дилером' });
+      for (const enabled of [true, false]) {
+        await page.route('**/api/v1/site-settings/', route => route.fulfill({ json: { ...real, dealers_enabled: enabled } }));
+        const settings = page.waitForResponse('**/api/v1/site-settings/');
+        await page.goto(path);
+        await settings;
+        await expect(page.getByText('перевіреним дилерам')).toBeVisible();
+        await expect(apply).toHaveCount(enabled ? 1 : 0);
+      }
+    });
+  }
+});
