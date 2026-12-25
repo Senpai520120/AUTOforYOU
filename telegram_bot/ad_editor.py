@@ -28,6 +28,7 @@ from telegram_bot.ad_dialog import (
 from telegram_bot.ad_form import PHOTOS, PREVIEW, STEP_BY_FIELD
 from telegram_bot.formatting import esc
 from telegram_bot.texts import get_text
+from vehicles.bodies import is_unusual_body
 
 logger = logging.getLogger(__name__)
 
@@ -197,6 +198,27 @@ def choose(user, state: State, name: str, value: str) -> Screen:
     _asked_now(draft, name)
     if name in (PREVIEW, PHOTOS):
         raise Stop(_current(draft))
+    if name == 'body_type' and is_unusual_body(draft['data'].get('model_id'), value):
+        return _ask_unusual_body(draft, value)
+    return _read(draft, value)
+
+
+def _ask_unusual_body(draft: dict, value: str) -> Screen:
+    data = draft['data']
+    car = ' '.join(ad_form.shown(STEP_BY_FIELD[name], data) for name in ('make_id', 'model_id'))
+    body = dict(ad_form.options(STEP_BY_FIELD['body_type'], data)).get(value)
+    if body is None:  # not a body at all: the usual error of the form
+        return _read(draft, value)
+    return Screen(get_text('ad_body_unusual', car=car, body=body), [
+        [form('btn_ad_body_change', 'change', 'body_type')],
+        [button(get_text('btn_ad_body_sure', body=body), FormButton(action='sure', field='body_type', value=value))],
+    ], home=False)
+
+
+def choose_anyway(user, state: State, name: str, value: str) -> Screen:
+    """The seller confirmed an unusual body."""
+    draft = _draft(state)
+    _asked_now(draft, 'body_type')
     return _read(draft, value)
 
 

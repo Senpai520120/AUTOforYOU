@@ -140,7 +140,9 @@ class HomeTest(MenuCase):
 
     def test_broker_sees_how_many_leads_are_new(self):
         unlink_telegram(self.user.pk)
-        make_broker(telegram_id=TG_USER_ID)
+        broker = make_broker()
+        broker.telegram_id = TG_USER_ID  # an appointment unlinks the chat, so it is linked after it
+        broker.save()
         make_lead(name='Таємний Клієнт', public_id='LEAD01')
         make_lead(status=LeadStatus.SPAM, public_id='LEAD02')
         text = self.say('/start')

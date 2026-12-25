@@ -17,7 +17,7 @@ from messaging.services import unread_count_for_user
 from saved_searches.kinds import available_kinds
 from services.models import ServiceRequest
 from site_settings.models import SiteSettings
-from telegram_bot import car_search, master_menu
+from telegram_bot import car_search, master_menu, moderation
 from telegram_bot.ad_dialog import (
     MenuButton,
     Screen,
@@ -76,6 +76,9 @@ def common(telegram_id: int) -> Screen:
     rows = in_pairs(buttons)
     if master_menu.profile_of(user) is not None:
         rows.append([master_menu.go('btn_menu_master', 'home')])
+    if moderation.is_moderator(user):
+        label, waiting = get_text('btn_menu_moderation'), moderation.queue().count()
+        rows.append([button(f'{label} · {waiting}' if waiting else label, moderation.ModerationButton(action='next'))])
     if user is not None and user.is_broker:
         rows += link_rows('btn_menu_broker', '/broker/leads', str(Lead.objects.filter(status=LeadStatus.NEW).count()))
     rows += _channel_row()

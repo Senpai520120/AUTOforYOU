@@ -35,6 +35,7 @@ FORM_STEPS = {
     'cancel': lambda data: (ad_editor.ask_cancel,),
     'drop': lambda data: (ad_editor.drop,),
     'set': lambda data: (ad_editor.choose, data.field, data.value),
+    'sure': lambda data: (ad_editor.choose_anyway, data.field, data.value),
     'skip': lambda data: (ad_editor.skip, data.field),
     'back': lambda data: (ad_editor.go_back, data.field),
     'next': lambda data: (ad_editor.go_next,),

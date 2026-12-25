@@ -728,9 +728,13 @@ def _end_access_without_the_new_rights(user, actor, request):
 
     A connect started before the appointment dies with its session. Call inside the caller's transaction.
     """
+    from telegram_bot.models import unlink_telegram
+
     from .social import RemovalReason, disconnect_all
 
-    disconnect_all(user, reason=RemovalReason.NEW_RIGHTS, actor=actor, request=request)
+    chat_unlinked = unlink_telegram(user.pk)  # the bot opens moderation to a chat that asks for no password
+    user.refresh_from_db(fields=['telegram_id', 'verified_phone', 'phone_verified_at'])
+    disconnect_all(user, reason=RemovalReason.NEW_RIGHTS, actor=actor, request=request, chat_unlinked=chat_unlinked)
     revoke_all_sessions(user)
 
 

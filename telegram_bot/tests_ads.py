@@ -188,6 +188,17 @@ class CreateAdTest(AdsCase):
         ad = LocalListing.objects.get()
         self.assertEqual((ad.import_origin, ad.vin), ('usa', '1HGCM82633A004352'))
 
+    def test_unusual_body_is_asked_twice_but_accepted(self):
+        self.model.usual_bodies = ['hatchback', 'wagon']
+        self.model.save()
+        self.fill()
+        self.press('ad:change:body_type:')
+        self.assertIn('Skoda Fabia</b> майже не буває з кузовом «Седан»', self.press('ad:set:body_type:sedan'))
+        self.assertEqual(self.buttons(), ['ad:change:body_type:', 'ad:sure:body_type:sedan'])
+        self.assertEqual(self.state()['draft']['data']['body_type'], 'hatchback')
+        self.press('ad:sure:body_type:sedan')
+        self.assertEqual(self.state()['draft']['data']['body_type'], 'sedan')
+
     def test_new_make_asks_for_the_model_again(self):
         other, _ = make_catalog('BMW', 'X5')
         self.fill()
