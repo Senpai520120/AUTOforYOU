@@ -17,6 +17,7 @@ import {
   type OfferSort,
 } from '@/lib/services';
 import { useSiteConfig } from '@/lib/use-site-config';
+import { useSingleFlight } from '@/lib/use-single-flight';
 import { usePaginatedList } from '@/lib/usePaginatedList';
 import FeedRequestSummary from './FeedRequestSummary';
 import JobsDone from './JobsDone';
@@ -28,7 +29,9 @@ const FAILED = 'Не вдалося виконати дію. Спробуйте 
 /** The client's requests to all masters with the offers on them. `onChosen`: a new direct request exists. */
 export default function MyOpenRequests({ onChosen }: { onChosen: () => void }) {
   const list = usePaginatedList<MyOpenRequest>(servicesApi.myOpenRequests);
-  const { items, busy, error, load } = list;
+  const { items, busy, error, load, refresh } = list;
+  // Without a spinner: what is started in another request stays.
+  const reload = () => refresh().catch(load);
 
   useEffect(() => { load(); }, [load]);
 
@@ -43,8 +46,8 @@ export default function MyOpenRequests({ onChosen }: { onChosen: () => void }) {
         : (
           <ul className="space-y-3">
             {items.map(item => (
-              <OpenRequestCard key={item.id} request={item} reload={load}
-                onChosen={() => { load(); onChosen(); }} />
+              <OpenRequestCard key={item.id} request={item} reload={reload}
+                onChosen={() => { void reload(); onChosen(); }} />
             ))}
           </ul>
         )}
@@ -56,24 +59,26 @@ export default function MyOpenRequests({ onChosen }: { onChosen: () => void }) {
 
 function OpenRequestCard({ request, reload, onChosen }: {
   request: MyOpenRequest;
-  reload: () => void;
+  reload: () => Promise<void>;
   onChosen: () => void;
 }) {
   const photosEnabled = useSiteConfig()?.service_feed_photos_enabled === true;
   const [days, setDays] = useState<number>(LIFETIME_DAYS[0]);
   const [closing, setClosing] = useState(false);
   const [error, setError] = useState('');
+  const once = useSingleFlight();
   const open = request.status === 'open';
 
-  const act = async (action: () => Promise<unknown>) => {
+  const act = (action: () => Promise<unknown>) => once(async () => {
     setError('');
     try {
       await action();
-      reload();
     } catch (e) {
       setError(apiErrorText(e, FAILED));
+      return;
     }
-  };
+    await reload();
+  });
 
   return (
     <li data-testid="open-request" className="space-y-2 rounded-xl border border-border bg-card p-4">

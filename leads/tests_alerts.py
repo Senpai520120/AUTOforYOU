@@ -101,6 +101,21 @@ class OwnerUndeliveredTests(CleanCacheTestCase):
         tg, _ = self.run_resend()
         self.assertEqual(tg.call_count, 1)
 
+    def test_email_is_delivered_at_once_not_queued(self):
+        """A queued letter may still fail, and the lead would be remembered as reported for a week."""
+        self.exhausted()
+        _, mail = self.run_resend()
+        self.assertIs(mail.call_args.kwargs['sync'], True)
+
+    def test_leads_beyond_one_batch_are_in_the_next_alert(self):
+        self.exhausted()
+        last = self.exhausted()
+        with mock.patch('leads.tasks.RESEND_NOTIFY_BATCH', 1):
+            Lead.objects.update(undelivered_alerted_at=timezone.now())
+            self.run_resend()
+            tg, _ = self.run_resend()
+        self.assertIn(last.public_id, tg.call_args.args[1])
+
     def test_in_app_failure_does_not_block_owner_or_resend(self):
         lead = self.exhausted()
         retry = self.exhausted()
@@ -174,6 +189,7 @@ class UnansweredAlertTests(CleanCacheTestCase):
         tg, mail = self.run_task()
         self.assertEqual(tg.call_count, 1)
         self.assertEqual(mail.call_count, 1)
+        self.assertIs(mail.call_args.kwargs['sync'], True)
         text = tg.call_args.args[1]
         self.assertIn('понад 2 год: 3', text)
         self.assertIn('понад 24 год: 2', text)

@@ -107,6 +107,7 @@ def before_send(event, hint=None):
             span['data'] = _scrub_value(span['data'])
             if isinstance(span['data'].get('url'), str):
                 span['data']['url'] = _origin(span['data']['url'])
+            span['data'].pop('http.query', None)
     if event.get('breadcrumbs'):
         values = event['breadcrumbs'].get('values') if isinstance(event['breadcrumbs'], dict) else event['breadcrumbs']
         for crumb in values or []:

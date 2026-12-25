@@ -1,0 +1,894 @@
+{
+  "about": "Reference examples of the landed cost calculator. ALL RATES AND THE EXCHANGE RATE HERE ARE TEST VALUES: they check the arithmetic and the order of charges, they are not the law and not a price list. Expected sums were worked out by hand (see `steps`); never copy calculator output into them.",
+  "formulas": [
+    "age = min(15, max(1, calculation year - vehicle year - 1))",
+    "customs value = price + US land + ocean (+ EU-UA, + auction fees when the rule says so)",
+    "excise EUR = rate x cm3/100 x age; electric: rate x kWh",
+    "EUR to UAH = usd_to_uah / usd_to_eur = 41.50 / 0.90 = 415/9",
+    "duty = customs value x duty rate; VAT = (customs value + duty + excise, UAH) x VAT rate",
+    "pension fee = bracket by auction price in UAH, applied to (price + fees + logistics, UAH) + excise + duty + VAT; none for electric",
+    "total_usd = price + fees + logistics + duty + delivery in Ukraine + broker services",
+    "total_uah = the same without duty x usd_to_uah + excise + duty + VAT + pension; total_usd_full = total_uah / usd_to_uah",
+    "every money step is rounded half up to 0.01"
+  ],
+  "calculation_date": "2026-06-15",
+  "rates": {
+    "auction_fee_tiers": [
+      {
+        "auction": "copart",
+        "title_type": "salvage",
+        "bid_min": "0",
+        "bid_max": "9999.99",
+        "fee_flat": "350",
+        "fee_percent": null
+      },
+      {
+        "auction": "copart",
+        "title_type": "salvage",
+        "bid_min": "10000",
+        "bid_max": null,
+        "fee_flat": null,
+        "fee_percent": "0.055"
+      },
+      {
+        "auction": "copart",
+        "title_type": "clean",
+        "bid_min": "0",
+        "bid_max": "9999.99",
+        "fee_flat": "475",
+        "fee_percent": null
+      },
+      {
+        "auction": "iaai",
+        "title_type": "salvage",
+        "bid_min": "0",
+        "bid_max": null,
+        "fee_flat": "410",
+        "fee_percent": null
+      }
+    ],
+    "auction_fixed_fees": [
+      {
+        "auction": "copart",
+        "fee_type": "gate",
+        "amount": "79"
+      },
+      {
+        "auction": "copart",
+        "fee_type": "environmental",
+        "amount": "15"
+      },
+      {
+        "auction": "copart",
+        "fee_type": "virtual_bid",
+        "amount": "129"
+      },
+      {
+        "auction": "iaai",
+        "fee_type": "gate",
+        "amount": "95"
+      },
+      {
+        "auction": "iaai",
+        "fee_type": "environmental",
+        "amount": "15"
+      },
+      {
+        "auction": "iaai",
+        "fee_type": "title_handling",
+        "amount": "20"
+      }
+    ],
+    "us_land_usd": "611.00",
+    "ocean_freight_usd": "1287.00",
+    "eu_to_ua_usd": "433.00",
+    "ua_delivery_usd": "180.00",
+    "broker_services": [
+      {
+        "title": "TEST fixed service",
+        "fee_mode": "fixed",
+        "amount_usd": "300.00",
+        "percent": null
+      },
+      {
+        "title": "TEST percent service",
+        "fee_mode": "percent",
+        "amount_usd": null,
+        "percent": "1.5"
+      }
+    ],
+    "usd_to_uah": "41.50",
+    "usd_to_eur": "0.90",
+    "excise": [
+      {
+        "fuel_type": "petrol",
+        "engine_cc_min": 0,
+        "engine_cc_max": 3000,
+        "eur_per_100cc": "5",
+        "ev_excise_eur_per_kwh": null,
+        "duty_rate": "0.1",
+        "vat_rate": "0.2"
+      },
+      {
+        "fuel_type": "petrol",
+        "engine_cc_min": 3001,
+        "engine_cc_max": null,
+        "eur_per_100cc": "10",
+        "ev_excise_eur_per_kwh": null,
+        "duty_rate": "0.1",
+        "vat_rate": "0.2"
+      },
+      {
+        "fuel_type": "diesel",
+        "engine_cc_min": 0,
+        "engine_cc_max": 3500,
+        "eur_per_100cc": "7.5",
+        "ev_excise_eur_per_kwh": null,
+        "duty_rate": "0.1",
+        "vat_rate": "0.2"
+      },
+      {
+        "fuel_type": "diesel",
+        "engine_cc_min": 3501,
+        "engine_cc_max": null,
+        "eur_per_100cc": "15",
+        "ev_excise_eur_per_kwh": null,
+        "duty_rate": "0.1",
+        "vat_rate": "0.2"
+      },
+      {
+        "fuel_type": "hybrid",
+        "engine_cc_min": 0,
+        "engine_cc_max": null,
+        "eur_per_100cc": "5",
+        "ev_excise_eur_per_kwh": null,
+        "duty_rate": "0.1",
+        "vat_rate": "0.2"
+      },
+      {
+        "fuel_type": "phev",
+        "engine_cc_min": 0,
+        "engine_cc_max": null,
+        "eur_per_100cc": "5",
+        "ev_excise_eur_per_kwh": null,
+        "duty_rate": "0.1",
+        "vat_rate": "0.2"
+      },
+      {
+        "fuel_type": "electric",
+        "engine_cc_min": 0,
+        "engine_cc_max": null,
+        "eur_per_100cc": "0",
+        "ev_excise_eur_per_kwh": "1",
+        "duty_rate": "0",
+        "vat_rate": "0.2"
+      }
+    ],
+    "pension_brackets": [
+      {
+        "min_value_uah": "0",
+        "max_value_uah": "415000",
+        "rate": "0.03"
+      },
+      {
+        "min_value_uah": "415000",
+        "max_value_uah": "830000",
+        "rate": "0.04"
+      },
+      {
+        "min_value_uah": "830000",
+        "max_value_uah": null,
+        "rate": "0.05"
+      }
+    ],
+    "rule": {
+      "pension_bracket_base": "auction_price",
+      "pension_rate_base": "total_before_pension",
+      "customs_value_includes_eu_to_ua": false,
+      "customs_value_includes_auction_fees": false,
+      "age_coeff_min": 1,
+      "age_coeff_max": 15,
+      "age_offset_years": 1
+    }
+  },
+  "examples": [
+    {
+      "name": "petrol_2000_age_5",
+      "about": "Plain petrol car, flat buyer fee, lowest pension bracket.",
+      "inputs": {
+        "auction": "copart",
+        "title_type": "salvage",
+        "auction_price_usd": "8000",
+        "fuel_type": "petrol",
+        "vehicle_year": 2020,
+        "engine_cc": 2000
+      },
+      "options": {},
+      "steps": [
+        "age = 2026 - 2020 - 1 = 5",
+        "auction fee = 350 + 79 + 15 + 129 = 573",
+        "customs value = 8000 + 611 + 1287 = 9898",
+        "excise = 5 x (2000/100) x 5 = 500 EUR; x 415/9 = 23055.56 UAH",
+        "duty = 9898 x 0.1 = 989.80 USD; x 41.5 = 41076.70 UAH",
+        "customs value = 9898 x 41.5 = 410767.00 UAH",
+        "VAT = (410767.00 + 41076.70 + 23055.56 = 474899.26) x 0.2 = 94979.85",
+        "logistics = 8000 + 573 + 611 + 1287 + 433 = 10904; total_usd = 10904 + 989.80 = 11893.80",
+        "pension bracket: 8000 x 41.5 = 332000 -> 3%",
+        "pension = (452516.00 + 23055.56 + 41076.70 + 94979.85 = 611628.11) x 0.03 = 18348.84",
+        "total_uah = 611628.11 + 18348.84 = 629976.95; / 41.5 = 15180.17"
+      ],
+      "applied": {
+        "age_coefficient": "5",
+        "pension_fund_rate": "0.03"
+      },
+      "expected": {
+        "auction_price_usd": "8000",
+        "auction_fee_usd": "573.00",
+        "auction_fee_buyer_usd": "350.00",
+        "auction_fee_gate_usd": "79.00",
+        "auction_fee_environmental_usd": "15.00",
+        "auction_fee_virtual_bid_usd": "129.00",
+        "auction_fee_title_handling_usd": "0",
+        "us_land_usd": "611.00",
+        "ocean_freight_usd": "1287.00",
+        "eu_to_ua_usd": "433.00",
+        "customs_value_usd": "9898.00",
+        "excise_eur": "500.00",
+        "excise_uah": "23055.56",
+        "duty_usd": "989.80",
+        "duty_uah": "41076.70",
+        "vat_base_uah": "474899.26",
+        "vat_uah": "94979.85",
+        "pension_fund_uah": "18348.84",
+        "customs_total_uah": "177460.95",
+        "ua_delivery_usd": null,
+        "ua_delivery_pending": true,
+        "broker_services": [],
+        "broker_services_total_usd": "0",
+        "broker_services_pending": true,
+        "total_usd": "11893.80",
+        "total_uah": "629976.95",
+        "total_usd_full": "15180.17",
+        "is_estimate": true,
+        "repair": null
+      }
+    },
+    {
+      "name": "petrol_3000_below_pension_threshold",
+      "about": "Upper edge of the small petrol engine; one cent below the 4% bracket.",
+      "inputs": {
+        "auction": "copart",
+        "title_type": "salvage",
+        "auction_price_usd": "9999.99",
+        "fuel_type": "petrol",
+        "vehicle_year": 2019,
+        "engine_cc": 3000
+      },
+      "options": {},
+      "steps": [
+        "age = 2026 - 2019 - 1 = 6",
+        "auction fee = 350 (bid <= 9999.99) + 223 = 573",
+        "customs value = 9999.99 + 1898 = 11897.99",
+        "excise = 5 x 30 x 6 = 900 EUR; x 415/9 = 41500.00",
+        "duty = 1189.799 -> 1189.80 USD; 49376.70 UAH",
+        "customs value = 11897.99 x 41.5 = 493766.585 -> 493766.59",
+        "VAT = 584643.29 x 0.2 = 116928.66",
+        "logistics = 12903.99; total_usd = 14093.79",
+        "pension bracket: 9999.99 x 41.5 = 414999.585 -> 414999.59 <= 415000 -> 3%",
+        "pension = (12903.99 x 41.5 = 535515.585) + 41500.00 + 49376.70 + 116928.66 = 743320.945 -> 743320.95; x 0.03 = 22299.63",
+        "total_uah = 535515.585 + 230104.99 = 765620.575 -> 765620.58; / 41.5 = 18448.69"
+      ],
+      "applied": {
+        "age_coefficient": "6",
+        "pension_fund_rate": "0.03"
+      },
+      "expected": {
+        "auction_price_usd": "9999.99",
+        "auction_fee_usd": "573.00",
+        "auction_fee_buyer_usd": "350.00",
+        "auction_fee_gate_usd": "79.00",
+        "auction_fee_environmental_usd": "15.00",
+        "auction_fee_virtual_bid_usd": "129.00",
+        "auction_fee_title_handling_usd": "0",
+        "us_land_usd": "611.00",
+        "ocean_freight_usd": "1287.00",
+        "eu_to_ua_usd": "433.00",
+        "customs_value_usd": "11897.99",
+        "excise_eur": "900.00",
+        "excise_uah": "41500.00",
+        "duty_usd": "1189.80",
+        "duty_uah": "49376.70",
+        "vat_base_uah": "584643.29",
+        "vat_uah": "116928.66",
+        "pension_fund_uah": "22299.63",
+        "customs_total_uah": "230104.99",
+        "ua_delivery_usd": null,
+        "ua_delivery_pending": true,
+        "broker_services": [],
+        "broker_services_total_usd": "0",
+        "broker_services_pending": true,
+        "total_usd": "14093.79",
+        "total_uah": "765620.58",
+        "total_usd_full": "18448.69",
+        "is_estimate": true,
+        "repair": null
+      }
+    },
+    {
+      "name": "petrol_3001_above_engine_threshold",
+      "about": "One cm3 above 3000; percent buyer fee; bid on the shared bracket bound takes the upper one.",
+      "inputs": {
+        "auction": "copart",
+        "title_type": "salvage",
+        "auction_price_usd": "10000",
+        "fuel_type": "petrol",
+        "vehicle_year": 2019,
+        "engine_cc": 3001
+      },
+      "options": {},
+      "steps": [
+        "age = 6",
+        "auction fee = 10000 x 0.055 = 550 + 223 = 773",
+        "customs value = 11898",
+        "excise = 10 x 30.01 x 6 = 1800.60 EUR; x 415/9 = 83027.67",
+        "duty = 1189.80 USD; 49376.70 UAH",
+        "customs value = 493767.00 UAH",
+        "VAT = 626171.37 x 0.2 = 125234.27",
+        "logistics = 13104; total_usd = 14293.80",
+        "pension bracket: 10000 x 41.5 = 415000 = shared bound -> 4%",
+        "pension = (543816.00 + 83027.67 + 49376.70 + 125234.27 = 801454.64) x 0.04 = 32058.19",
+        "total_uah = 833512.83; / 41.5 = 20084.65"
+      ],
+      "applied": {
+        "age_coefficient": "6",
+        "pension_fund_rate": "0.04"
+      },
+      "expected": {
+        "auction_price_usd": "10000",
+        "auction_fee_usd": "773.00",
+        "auction_fee_buyer_usd": "550.00",
+        "auction_fee_gate_usd": "79.00",
+        "auction_fee_environmental_usd": "15.00",
+        "auction_fee_virtual_bid_usd": "129.00",
+        "auction_fee_title_handling_usd": "0",
+        "us_land_usd": "611.00",
+        "ocean_freight_usd": "1287.00",
+        "eu_to_ua_usd": "433.00",
+        "customs_value_usd": "11898.00",
+        "excise_eur": "1800.60",
+        "excise_uah": "83027.67",
+        "duty_usd": "1189.80",
+        "duty_uah": "49376.70",
+        "vat_base_uah": "626171.37",
+        "vat_uah": "125234.27",
+        "pension_fund_uah": "32058.19",
+        "customs_total_uah": "289696.83",
+        "ua_delivery_usd": null,
+        "ua_delivery_pending": true,
+        "broker_services": [],
+        "broker_services_total_usd": "0",
+        "broker_services_pending": true,
+        "total_usd": "14293.80",
+        "total_uah": "833512.83",
+        "total_usd_full": "20084.65",
+        "is_estimate": true,
+        "repair": null
+      }
+    },
+    {
+      "name": "diesel_3500_new_car_age_floor",
+      "about": "Upper edge of the small diesel engine; car of the calculation year (raw age -1 -> 1).",
+      "inputs": {
+        "auction": "copart",
+        "title_type": "salvage",
+        "auction_price_usd": "19999.99",
+        "fuel_type": "diesel",
+        "vehicle_year": 2026,
+        "engine_cc": 3500
+      },
+      "options": {},
+      "steps": [
+        "age = max(1, 2026 - 2026 - 1 = -1) = 1",
+        "auction fee = 19999.99 x 0.055 = 1099.99945 -> 1100.00 + 223 = 1323",
+        "customs value = 21897.99",
+        "excise = 7.5 x 35 x 1 = 262.50 EUR; x 415/9 = 12104.17",
+        "duty = 2189.80 USD; 90876.70 UAH",
+        "customs value = 908766.585 -> 908766.59",
+        "VAT = 1011747.46 x 0.2 = 202349.49",
+        "logistics = 23653.99; total_usd = 25843.79",
+        "pension bracket: 829999.585 -> 829999.59 < 830000 -> 4%",
+        "pension = (23653.99 x 41.5 = 981640.585) + 12104.17 + 90876.70 + 202349.49 = 1286970.95; x 0.04 = 51478.84",
+        "total_uah = 981640.585 + 356809.20 = 1338449.785 -> 1338449.79; / 41.5 = 32251.80"
+      ],
+      "applied": {
+        "age_coefficient": "1",
+        "pension_fund_rate": "0.04"
+      },
+      "expected": {
+        "auction_price_usd": "19999.99",
+        "auction_fee_usd": "1323.00",
+        "auction_fee_buyer_usd": "1100.00",
+        "auction_fee_gate_usd": "79.00",
+        "auction_fee_environmental_usd": "15.00",
+        "auction_fee_virtual_bid_usd": "129.00",
+        "auction_fee_title_handling_usd": "0",
+        "us_land_usd": "611.00",
+        "ocean_freight_usd": "1287.00",
+        "eu_to_ua_usd": "433.00",
+        "customs_value_usd": "21897.99",
+        "excise_eur": "262.50",
+        "excise_uah": "12104.17",
+        "duty_usd": "2189.80",
+        "duty_uah": "90876.70",
+        "vat_base_uah": "1011747.46",
+        "vat_uah": "202349.49",
+        "pension_fund_uah": "51478.84",
+        "customs_total_uah": "356809.20",
+        "ua_delivery_usd": null,
+        "ua_delivery_pending": true,
+        "broker_services": [],
+        "broker_services_total_usd": "0",
+        "broker_services_pending": true,
+        "total_usd": "25843.79",
+        "total_uah": "1338449.79",
+        "total_usd_full": "32251.80",
+        "is_estimate": true,
+        "repair": null
+      }
+    },
+    {
+      "name": "diesel_3501_age_cap",
+      "about": "One cm3 above 3500; old car capped at 15; top pension bracket on its bound.",
+      "inputs": {
+        "auction": "copart",
+        "title_type": "salvage",
+        "auction_price_usd": "20000",
+        "fuel_type": "diesel",
+        "vehicle_year": 2005,
+        "engine_cc": 3501
+      },
+      "options": {},
+      "steps": [
+        "age = min(15, 2026 - 2005 - 1 = 20) = 15",
+        "auction fee = 1100 + 223 = 1323",
+        "customs value = 21898",
+        "excise = 15 x 35.01 x 15 = 7877.25 EUR; x 415/9 = 363228.75",
+        "duty = 2189.80 USD; 90876.70 UAH",
+        "customs value = 908767.00",
+        "VAT = 1362872.45 x 0.2 = 272574.49",
+        "logistics = 23654; total_usd = 25843.80",
+        "pension bracket: 830000 = bound -> 5%",
+        "pension = (981641.00 + 363228.75 + 90876.70 + 272574.49 = 1708320.94) x 0.05 = 85416.05",
+        "total_uah = 1793736.99; / 41.5 = 43222.58"
+      ],
+      "applied": {
+        "age_coefficient": "15",
+        "pension_fund_rate": "0.05"
+      },
+      "expected": {
+        "auction_price_usd": "20000",
+        "auction_fee_usd": "1323.00",
+        "auction_fee_buyer_usd": "1100.00",
+        "auction_fee_gate_usd": "79.00",
+        "auction_fee_environmental_usd": "15.00",
+        "auction_fee_virtual_bid_usd": "129.00",
+        "auction_fee_title_handling_usd": "0",
+        "us_land_usd": "611.00",
+        "ocean_freight_usd": "1287.00",
+        "eu_to_ua_usd": "433.00",
+        "customs_value_usd": "21898.00",
+        "excise_eur": "7877.25",
+        "excise_uah": "363228.75",
+        "duty_usd": "2189.80",
+        "duty_uah": "90876.70",
+        "vat_base_uah": "1362872.45",
+        "vat_uah": "272574.49",
+        "pension_fund_uah": "85416.05",
+        "customs_total_uah": "812095.99",
+        "ua_delivery_usd": null,
+        "ua_delivery_pending": true,
+        "broker_services": [],
+        "broker_services_total_usd": "0",
+        "broker_services_pending": true,
+        "total_usd": "25843.80",
+        "total_uah": "1793736.99",
+        "total_usd_full": "43222.58",
+        "is_estimate": true,
+        "repair": null
+      }
+    },
+    {
+      "name": "petrol_1600_age_exactly_15_clean_title",
+      "about": "Raw age exactly 15; the clean title tier has its own buyer fee.",
+      "inputs": {
+        "auction": "copart",
+        "title_type": "clean",
+        "auction_price_usd": "4500",
+        "fuel_type": "petrol",
+        "vehicle_year": 2010,
+        "engine_cc": 1600
+      },
+      "options": {},
+      "steps": [
+        "age = 2026 - 2010 - 1 = 15",
+        "auction fee = 475 (clean title) + 223 = 698",
+        "customs value = 6398",
+        "excise = 5 x 16 x 15 = 1200 EUR; x 415/9 = 55333.33",
+        "duty = 639.80 USD; 26551.70 UAH",
+        "customs value = 265517.00",
+        "VAT = 347402.03 x 0.2 = 69480.41",
+        "logistics = 7529; total_usd = 8168.80",
+        "pension bracket: 186750 -> 3%",
+        "pension = (312453.50 + 55333.33 + 26551.70 + 69480.41 = 463818.94) x 0.03 = 13914.57",
+        "total_uah = 477733.51; / 41.5 = 11511.65"
+      ],
+      "applied": {
+        "age_coefficient": "15",
+        "pension_fund_rate": "0.03"
+      },
+      "expected": {
+        "auction_price_usd": "4500",
+        "auction_fee_usd": "698.00",
+        "auction_fee_buyer_usd": "475.00",
+        "auction_fee_gate_usd": "79.00",
+        "auction_fee_environmental_usd": "15.00",
+        "auction_fee_virtual_bid_usd": "129.00",
+        "auction_fee_title_handling_usd": "0",
+        "us_land_usd": "611.00",
+        "ocean_freight_usd": "1287.00",
+        "eu_to_ua_usd": "433.00",
+        "customs_value_usd": "6398.00",
+        "excise_eur": "1200.00",
+        "excise_uah": "55333.33",
+        "duty_usd": "639.80",
+        "duty_uah": "26551.70",
+        "vat_base_uah": "347402.03",
+        "vat_uah": "69480.41",
+        "pension_fund_uah": "13914.57",
+        "customs_total_uah": "165280.01",
+        "ua_delivery_usd": null,
+        "ua_delivery_pending": true,
+        "broker_services": [],
+        "broker_services_total_usd": "0",
+        "broker_services_pending": true,
+        "total_usd": "8168.80",
+        "total_uah": "477733.51",
+        "total_usd_full": "11511.65",
+        "is_estimate": true,
+        "repair": null
+      }
+    },
+    {
+      "name": "hybrid_petrol_iaai_broker_services",
+      "about": "IAAI title handling fee; fixed and percent broker services after customs.",
+      "inputs": {
+        "auction": "iaai",
+        "title_type": "salvage",
+        "auction_price_usd": "12500",
+        "fuel_type": "hybrid",
+        "vehicle_year": 2022,
+        "engine_cc": 2500,
+        "hybrid_engine": "petrol"
+      },
+      "options": {
+        "broker_services": true
+      },
+      "steps": [
+        "age = 2026 - 2022 - 1 = 3",
+        "auction fee = 410 + 95 gate + 15 env + 20 title = 540",
+        "customs value = 14398",
+        "excise (petrol base) = 5 x 25 x 3 = 375 EUR; x 415/9 = 17291.67",
+        "duty = 1439.80 USD; 59751.70 UAH",
+        "customs value = 597517.00",
+        "VAT = 674560.37 x 0.2 = 134912.07",
+        "broker = 300 + 1.5% x 12500 (187.50) = 487.50",
+        "logistics = 15371; total_usd = 15371 + 1439.80 + 487.50 = 17298.30",
+        "pension bracket: 518750 -> 4%; broker services are not in its base",
+        "pension = (637896.50 + 17291.67 + 59751.70 + 134912.07 = 849851.94) x 0.04 = 33994.08",
+        "total_uah = 15858.50 x 41.5 = 658127.75 + 245949.52 = 904077.27; / 41.5 = 21784.99"
+      ],
+      "applied": {
+        "age_coefficient": "3",
+        "pension_fund_rate": "0.04"
+      },
+      "expected": {
+        "auction_price_usd": "12500",
+        "auction_fee_usd": "540.00",
+        "auction_fee_buyer_usd": "410.00",
+        "auction_fee_gate_usd": "95.00",
+        "auction_fee_environmental_usd": "15.00",
+        "auction_fee_virtual_bid_usd": "0",
+        "auction_fee_title_handling_usd": "20.00",
+        "us_land_usd": "611.00",
+        "ocean_freight_usd": "1287.00",
+        "eu_to_ua_usd": "433.00",
+        "customs_value_usd": "14398.00",
+        "excise_eur": "375.00",
+        "excise_uah": "17291.67",
+        "duty_usd": "1439.80",
+        "duty_uah": "59751.70",
+        "vat_base_uah": "674560.37",
+        "vat_uah": "134912.07",
+        "pension_fund_uah": "33994.08",
+        "customs_total_uah": "245949.52",
+        "ua_delivery_usd": null,
+        "ua_delivery_pending": true,
+        "broker_services": [
+          {
+            "title": "TEST fixed service",
+            "amount_usd": "300.00"
+          },
+          {
+            "title": "TEST percent service",
+            "amount_usd": "187.50"
+          }
+        ],
+        "broker_services_total_usd": "487.50",
+        "broker_services_pending": false,
+        "total_usd": "17298.30",
+        "total_uah": "904077.27",
+        "total_usd_full": "21784.99",
+        "is_estimate": true,
+        "repair": null
+      }
+    },
+    {
+      "name": "hybrid_diesel_with_own_repair_range",
+      "about": "Diesel hybrid takes the diesel base; raw age 0 -> 1; the repair range is in no total.",
+      "inputs": {
+        "auction": "copart",
+        "title_type": "salvage",
+        "auction_price_usd": "9000",
+        "fuel_type": "hybrid",
+        "vehicle_year": 2025,
+        "engine_cc": 2000,
+        "hybrid_engine": "diesel",
+        "repair_min_usd": "500",
+        "repair_max_usd": "900"
+      },
+      "options": {},
+      "steps": [
+        "age = max(1, 2026 - 2025 - 1 = 0) = 1",
+        "auction fee = 573",
+        "customs value = 10898",
+        "excise (diesel base) = 7.5 x 20 x 1 = 150 EUR; x 415/9 = 6916.67",
+        "duty = 1089.80 USD; 45226.70 UAH",
+        "customs value = 452267.00",
+        "VAT = 504410.37 x 0.2 = 100882.07",
+        "logistics = 11904; total_usd = 12993.80",
+        "pension bracket: 373500 -> 3%",
+        "pension = (494016.00 + 6916.67 + 45226.70 + 100882.07 = 647041.44) x 0.03 = 19411.24",
+        "total_uah = 666452.68; / 41.5 = 16059.10"
+      ],
+      "applied": {
+        "age_coefficient": "1",
+        "pension_fund_rate": "0.03"
+      },
+      "expected": {
+        "auction_price_usd": "9000",
+        "auction_fee_usd": "573.00",
+        "auction_fee_buyer_usd": "350.00",
+        "auction_fee_gate_usd": "79.00",
+        "auction_fee_environmental_usd": "15.00",
+        "auction_fee_virtual_bid_usd": "129.00",
+        "auction_fee_title_handling_usd": "0",
+        "us_land_usd": "611.00",
+        "ocean_freight_usd": "1287.00",
+        "eu_to_ua_usd": "433.00",
+        "customs_value_usd": "10898.00",
+        "excise_eur": "150.00",
+        "excise_uah": "6916.67",
+        "duty_usd": "1089.80",
+        "duty_uah": "45226.70",
+        "vat_base_uah": "504410.37",
+        "vat_uah": "100882.07",
+        "pension_fund_uah": "19411.24",
+        "customs_total_uah": "172436.68",
+        "ua_delivery_usd": null,
+        "ua_delivery_pending": true,
+        "broker_services": [],
+        "broker_services_total_usd": "0",
+        "broker_services_pending": true,
+        "total_usd": "12993.80",
+        "total_uah": "666452.68",
+        "total_usd_full": "16059.10",
+        "is_estimate": true,
+        "repair": {
+          "source": "user",
+          "damage_type": "",
+          "min_usd": "500",
+          "max_usd": "900",
+          "currency": "USD"
+        }
+      }
+    },
+    {
+      "name": "phev_with_ua_delivery",
+      "about": "Plug-in hybrid is taxed by its engine; delivery inside Ukraine comes after customs.",
+      "inputs": {
+        "auction": "copart",
+        "title_type": "salvage",
+        "auction_price_usd": "15000",
+        "fuel_type": "phev",
+        "vehicle_year": 2021,
+        "engine_cc": 1500,
+        "hybrid_engine": "petrol",
+        "ua_delivery_rate": 1
+      },
+      "options": {},
+      "steps": [
+        "age = 2026 - 2021 - 1 = 4",
+        "auction fee = 825 + 223 = 1048",
+        "customs value = 16898",
+        "excise = 5 x 15 x 4 = 300 EUR; x 415/9 = 13833.33",
+        "duty = 1689.80 USD; 70126.70 UAH",
+        "customs value = 701267.00",
+        "VAT = 785227.03 x 0.2 = 157045.41",
+        "logistics = 18379; total_usd = 18379 + 1689.80 + 180 = 20248.80",
+        "pension bracket: 622500 -> 4%",
+        "pension = (762728.50 + 13833.33 + 70126.70 + 157045.41 = 1003733.94) x 0.04 = 40149.36",
+        "total_uah = 18559 x 41.5 = 770198.50 + 281154.80 = 1051353.30; / 41.5 = 25333.81"
+      ],
+      "applied": {
+        "age_coefficient": "4",
+        "pension_fund_rate": "0.04"
+      },
+      "expected": {
+        "auction_price_usd": "15000",
+        "auction_fee_usd": "1048.00",
+        "auction_fee_buyer_usd": "825.00",
+        "auction_fee_gate_usd": "79.00",
+        "auction_fee_environmental_usd": "15.00",
+        "auction_fee_virtual_bid_usd": "129.00",
+        "auction_fee_title_handling_usd": "0",
+        "us_land_usd": "611.00",
+        "ocean_freight_usd": "1287.00",
+        "eu_to_ua_usd": "433.00",
+        "customs_value_usd": "16898.00",
+        "excise_eur": "300.00",
+        "excise_uah": "13833.33",
+        "duty_usd": "1689.80",
+        "duty_uah": "70126.70",
+        "vat_base_uah": "785227.03",
+        "vat_uah": "157045.41",
+        "pension_fund_uah": "40149.36",
+        "customs_total_uah": "281154.80",
+        "ua_delivery_usd": "180.00",
+        "ua_delivery_pending": false,
+        "broker_services": [],
+        "broker_services_total_usd": "0",
+        "broker_services_pending": true,
+        "total_usd": "20248.80",
+        "total_uah": "1051353.30",
+        "total_usd_full": "25333.81",
+        "is_estimate": true,
+        "repair": null
+      }
+    },
+    {
+      "name": "electric_75_5_kwh",
+      "about": "Excise by battery capacity, no duty, no pension fee, VAT in full.",
+      "inputs": {
+        "auction": "copart",
+        "title_type": "salvage",
+        "auction_price_usd": "30000",
+        "fuel_type": "electric",
+        "vehicle_year": 2021,
+        "engine_cc": 0,
+        "battery_capacity_kwh": "75.5"
+      },
+      "options": {},
+      "steps": [
+        "age = 2026 - 2021 - 1 = 4 (not used by the electric excise)",
+        "auction fee = 1650 + 223 = 1873",
+        "customs value = 31898",
+        "excise = 1 x 75.5 = 75.50 EUR; x 415/9 = 3481.39",
+        "duty = 0",
+        "customs value = 1323767.00",
+        "VAT = 1327248.39 x 0.2 = 265449.68",
+        "logistics = 34204; total_usd = 34204",
+        "pension = 0 (electric)",
+        "total_uah = 1419466.00 + 3481.39 + 265449.68 = 1688397.07; / 41.5 = 40684.27"
+      ],
+      "applied": {
+        "age_coefficient": "4",
+        "pension_fund_rate": "0"
+      },
+      "expected": {
+        "auction_price_usd": "30000",
+        "auction_fee_usd": "1873.00",
+        "auction_fee_buyer_usd": "1650.00",
+        "auction_fee_gate_usd": "79.00",
+        "auction_fee_environmental_usd": "15.00",
+        "auction_fee_virtual_bid_usd": "129.00",
+        "auction_fee_title_handling_usd": "0",
+        "us_land_usd": "611.00",
+        "ocean_freight_usd": "1287.00",
+        "eu_to_ua_usd": "433.00",
+        "customs_value_usd": "31898.00",
+        "excise_eur": "75.50",
+        "excise_uah": "3481.39",
+        "duty_usd": "0.00",
+        "duty_uah": "0.00",
+        "vat_base_uah": "1327248.39",
+        "vat_uah": "265449.68",
+        "pension_fund_uah": "0.00",
+        "customs_total_uah": "268931.07",
+        "ua_delivery_usd": null,
+        "ua_delivery_pending": true,
+        "broker_services": [],
+        "broker_services_total_usd": "0",
+        "broker_services_pending": true,
+        "total_usd": "34204.00",
+        "total_uah": "1688397.07",
+        "total_usd_full": "40684.27",
+        "is_estimate": true,
+        "repair": null
+      }
+    },
+    {
+      "name": "petrol_2000_rule_wide_customs_value",
+      "about": "Both rule options on: EU-UA delivery and auction fees are in the customs value.",
+      "inputs": {
+        "auction": "copart",
+        "title_type": "salvage",
+        "auction_price_usd": "7000",
+        "fuel_type": "petrol",
+        "vehicle_year": 2018,
+        "engine_cc": 2000
+      },
+      "options": {
+        "customs_value_includes_eu_to_ua": true,
+        "customs_value_includes_auction_fees": true
+      },
+      "steps": [
+        "age = 2026 - 2018 - 1 = 7",
+        "auction fee = 573",
+        "customs value = 7000 + 1898 + 433 + 573 = 9904",
+        "excise = 5 x 20 x 7 = 700 EUR; x 415/9 = 32277.78",
+        "duty = 990.40 USD; 41101.60 UAH",
+        "customs value = 411016.00",
+        "VAT = 484395.38 x 0.2 = 96879.08",
+        "logistics = 9904; total_usd = 10894.40",
+        "pension bracket: 290500 -> 3%",
+        "pension = (411016.00 + 32277.78 + 41101.60 + 96879.08 = 581274.46) x 0.03 = 17438.23",
+        "total_uah = 598712.69; / 41.5 = 14426.81"
+      ],
+      "applied": {
+        "age_coefficient": "7",
+        "pension_fund_rate": "0.03"
+      },
+      "expected": {
+        "auction_price_usd": "7000",
+        "auction_fee_usd": "573.00",
+        "auction_fee_buyer_usd": "350.00",
+        "auction_fee_gate_usd": "79.00",
+        "auction_fee_environmental_usd": "15.00",
+        "auction_fee_virtual_bid_usd": "129.00",
+        "auction_fee_title_handling_usd": "0",
+        "us_land_usd": "611.00",
+        "ocean_freight_usd": "1287.00",
+        "eu_to_ua_usd": "433.00",
+        "customs_value_usd": "9904.00",
+        "excise_eur": "700.00",
+        "excise_uah": "32277.78",
+        "duty_usd": "990.40",
+        "duty_uah": "41101.60",
+        "vat_base_uah": "484395.38",
+        "vat_uah": "96879.08",
+        "pension_fund_uah": "17438.23",
+        "customs_total_uah": "187696.69",
+        "ua_delivery_usd": null,
+        "ua_delivery_pending": true,
+        "broker_services": [],
+        "broker_services_total_usd": "0",
+        "broker_services_pending": true,
+        "total_usd": "10894.40",
+        "total_uah": "598712.69",
+        "total_usd_full": "14426.81",
+        "is_estimate": true,
+        "repair": null
+      }
+    }
+  ]
+}

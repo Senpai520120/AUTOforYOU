@@ -1,6 +1,6 @@
 import FooterView, { type FooterColumn } from '@/components/layout/FooterView';
 import {
-  ABOUT_LABEL, CALCULATOR_LABEL, CASES_LABEL, CATALOG_LABEL, CONTACTS_LABEL, CUSTOMS_LABEL, DEALER_APPLY_LABEL, FAQ_LABEL, HOW_IT_WORKS_LABEL, LANDING_INDEX_LABEL, PRICES_LABEL, SELL_LABEL, SERVICES_LABEL,
+  ABOUT_LABEL, BLOG_LABEL, CALCULATOR_LABEL, CASES_LABEL, CATALOG_LABEL, CONTACTS_LABEL, CUSTOMS_LABEL, DEALER_APPLY_LABEL, FAQ_LABEL, HOW_IT_WORKS_LABEL, LANDING_INDEX_LABEL, PRICES_LABEL, SELL_LABEL, SERVICES_LABEL,
 } from '@/lib/labels';
 import { visibleLinks } from '@/lib/sections';
 import { getSiteSections } from '@/lib/sections.server';
@@ -20,6 +20,7 @@ const COLUMNS: FooterColumn[] = [
       { href: '/customs', label: CUSTOMS_LABEL },
       { href: '/prices', label: PRICES_LABEL },
       { href: '/cases', label: CASES_LABEL },
+      { href: '/blog', label: BLOG_LABEL },
       { href: '/how-it-works#faq-block-title', label: FAQ_LABEL },
     ],
   },

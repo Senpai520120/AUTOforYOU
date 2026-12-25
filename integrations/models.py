@@ -78,6 +78,16 @@ class LotSyncRun(models.Model):
         return f'{self.source_id} {self.kind} {self.started_at:%Y-%m-%d %H:%M}'
 
 
+class RegistryOutcome(models.TextChoices):
+    """What a register said about a car in one check (9.28); «not checked» is the absence of a result."""
+    FOUND = 'found', 'Є запис'
+    CLEAR = 'clear', 'Не повідомляє'
+    CLEAR_VIN_UNKNOWN = 'clear_vin_unknown', 'Не повідомляє, VIN не звірено'
+    NOT_FOUND = 'not_found', 'Не знайдено'
+    OTHER_VIN = 'other_vin', 'Інший VIN'
+    UNAVAILABLE = 'unavailable', 'Сервіс недоступний'
+
+
 class RegistryReport(models.Model):
     """Кэш отчётов из украинских реестров (Opendatabot и будущих провайдеров)."""
     vin = models.CharField(max_length=17, blank=True, null=True, verbose_name='VIN')

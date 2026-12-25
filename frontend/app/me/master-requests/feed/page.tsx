@@ -73,7 +73,9 @@ function Feed({ settings, onSettings }: { settings: FeedSettings; onSettings: (s
   const [notifyError, setNotifyError] = useState('');
   const fetchPage = useCallback((page: number) => servicesApi.feed(city.id, page), [city.id]);
   const list = usePaginatedList<FeedItem>(fetchPage);
-  const { items, hasNext, busy, error, load } = list;
+  const { items, hasNext, busy, error, load, refresh } = list;
+  // Without a spinner: an answer started to another request stays.
+  const reload = () => { void refresh().catch(load); };
 
   useEffect(() => { load(); }, [load]);
 
@@ -118,8 +120,8 @@ function Feed({ settings, onSettings }: { settings: FeedSettings; onSettings: (s
                 <FeedRequestSummary request={item} />
                 <PhotoStrip photos={item.photos} />
                 <p className="text-sm text-muted-foreground">Відгуків: {item.offers_count}</p>
-                {item.my_offer ? <Offer offer={item.my_offer} onChange={load} />
-                  : <OfferForm requestId={item.id} onSent={load} />}
+                {item.my_offer ? <Offer offer={item.my_offer} onChange={reload} />
+                  : <OfferForm requestId={item.id} onSent={reload} />}
                 <ReportRequest requestId={item.id} reported={item.reported} />
               </li>
             ))}

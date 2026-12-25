@@ -12,6 +12,7 @@ import { ConsentFields } from '@/components/forms/ConsentFields';
 import { hasSocialSignIn, SocialSignInButtons } from '@/components/auth/SocialSignInButtons';
 import { useAuthConfig, useCaptchaState } from '@/lib/captcha';
 import { getAttribution } from '@/lib/attribution';
+import { focusOnMount } from '@/lib/focus';
 import { focusFirstInvalid, keepFieldFocus, splitFieldErrors } from '@/lib/form-errors';
 import { PASSWORD_MIN_LENGTH, useFieldValidation } from '@/lib/field-validity';
 import { Button } from '@/components/shadcn/button';
@@ -116,7 +117,7 @@ function RegisterForm() {
     return (
       <div className="max-w-md mx-auto mt-10">
         <div className="bg-card border border-border rounded-2xl p-8 shadow-sm text-center">
-          <h1 className="text-2xl font-medium text-foreground mb-3">Перевірте пошту</h1>
+          <h1 ref={focusOnMount} tabIndex={-1} className="text-2xl font-medium text-foreground mb-3 focus:outline-none">Перевірте пошту</h1>
           {emailSent ? (
             <p className="text-muted-foreground text-sm" data-testid="register-email-sent">
               Якщо адреса <strong>{registeredEmail}</strong> доступна, ми надіслали на неї лист із

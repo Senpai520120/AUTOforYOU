@@ -3,8 +3,6 @@ Lot availability (11.3): what the source says about a lot, apart from our own sa
 
 Every change is a conditional UPDATE, so two runs cannot both make (and announce) the same transition.
 """
-from functools import partial
-
 from django.db import transaction
 from django.utils import timezone
 
@@ -21,7 +19,7 @@ def mark_unavailable(listing_id: int, state: str) -> bool:
         availability=state, unavailable_since=timezone.now(), updated_at=timezone.now(),
     ))
     if changed:
-        transaction.on_commit(partial(_notify_favorites, listing_id), robust=True)
+        transaction.on_commit(lambda: _notify_favorites(listing_id), robust=True)
     return changed
 
 

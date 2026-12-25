@@ -13,7 +13,8 @@ Safety rules (07-S1, 07-S2):
 - wholesale / express buyout go only to `TELEGRAM_B2B_CHANNEL_ID`; without it they are skipped,
   never sent to the public channel;
 - a C2C post carries only public data (no phone, name, email or description: 05-Q11) and only
-  while the ad is `active`; with `C2C_ENABLED=false` nothing is recorded or sent (6.7).
+  while the ad is `active`; with `C2C_ENABLED=false` nothing is recorded or sent (6.7);
+- a section paused in the admin (9.36) publishes nothing new, but its posts are still edited and taken down.
 """
 import contextlib
 import contextvars
@@ -22,6 +23,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from telegram_bot.models import (
@@ -52,6 +54,7 @@ REASON_REPUBLISH = 'republish'
 REASON_REMOVED_BY_ADMIN = 'removed_by_admin'
 REASON_SOURCE_REMOVED = 'source_removed'
 REASON_DEMO = 'demo'
+REASON_STUCK = 'stuck'  # the worker died: look in the channel before publishing again
 
 # Lot fields a posted message depends on: a change of any of them syncs the post.
 LOT_POST_FIELDS = (
@@ -61,6 +64,8 @@ LOT_POST_FIELDS = (
 
 # A queued/sending row older than this lost its task (broker restart, worker crash): it may be queued again.
 STALE_AFTER = timedelta(minutes=30)
+# A queued row may wait its turn (rate limit, flood control), a sending one takes seconds.
+QUEUED_LOST_AFTER = timedelta(hours=6)
 # Telegram sendPhoto limit; a bigger file is not read into worker memory, the post goes as text.
 MAX_PHOTO_BYTES = 10 * 1024 * 1024
 
@@ -216,11 +221,12 @@ def request_publish(listing, force: bool = False) -> ChannelPost | None:
     return post
 
 
-def _module_on(obj) -> bool:
-    from core.c2c import c2c_enabled
-    from core.modules import module_enabled
+def follows_posts(obj) -> bool:
+    """Published posts follow the object. A pause does not stop that: an ad blocked meanwhile must leave the channel."""
+    from core.c2c import c2c_in_environment
+    from core.switches import allowed_by_environment
 
-    return c2c_enabled() if _is_local(obj) else module_enabled('lots')
+    return c2c_in_environment() if _is_local(obj) else allowed_by_environment('LOTS_ENABLED')
 
 
 def _posted(obj):
@@ -242,7 +248,7 @@ def request_update(obj) -> list[int]:
 
     The admin publishing switch stops new posts only: a sold car must not stay «for sale» in the channel.
     """
-    if not _module_on(obj):
+    if not follows_posts(obj):
         return []
     ids = list(_posted(obj).values_list('pk', flat=True))
     if ids:
@@ -260,7 +266,7 @@ def request_delete(obj, reason: str = REASON_OBJECT_DELETED) -> list[int]:
 
     A takedown works with the lots section switched off too; C2C off stays silent (6.7).
     """
-    if _is_local(obj) and not _module_on(obj):
+    if _is_local(obj) and not follows_posts(obj):
         return []
     # `sending` too: `publish_to_channel` then deletes the message it has just sent (`_finish` finds no claim).
     ChannelPost.objects.filter(**_target(obj), status__in=(ChannelPostStatus.QUEUED, ChannelPostStatus.SENDING)).update(
@@ -333,9 +339,7 @@ def on_local_listing_status_change(listing, old: str, new: str) -> None:
     -> the post is deleted. Bot API calls are queued with `transaction.on_commit` by the request_* functions,
     so a rolled back save sends nothing.
     """
-    from core.c2c import c2c_enabled
-
-    if not c2c_enabled():  # 6.7: no rows, no Bot API calls
+    if not follows_posts(listing):  # 6.7: no rows, no Bot API calls
         return
     if old == new:
         return
@@ -378,6 +382,18 @@ def on_local_listings_bulk_status(listings, new: str) -> None:
     before the update (account deletion hides them, the expiry task)."""
     for listing in listings:
         on_local_listing_status_change(listing, listing.status, new)
+
+
+def release_stuck() -> int:
+    """Rows whose worker died become `failed`. Not sent again by itself: the message may already be in the channel."""
+    now = timezone.now()
+    lost = Q(status=ChannelPostStatus.SENDING, updated_at__lt=now - STALE_AFTER) | Q(
+        status=ChannelPostStatus.QUEUED, updated_at__lt=now - QUEUED_LOST_AFTER)
+    count = ChannelPost.objects.filter(lost).update(
+        status=ChannelPostStatus.FAILED, reason=REASON_STUCK, updated_at=now)
+    if count:
+        logger.warning('telegram channel: %s posts were stuck and are marked failed', count)
+    return count
 
 
 def _is_stale(post) -> bool:

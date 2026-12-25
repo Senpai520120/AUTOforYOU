@@ -13,7 +13,7 @@ export const EVENTS = {
 
 export type EventName = keyof typeof EVENTS;
 
-const SOURCES = new Set(['calculator', 'listing', 'landing', 'register', 'home', 'local_listing']);
+const SOURCES = new Set(['calculator', 'listing', 'landing', 'register', 'home', 'local_listing', 'ad_landing']);
 
 /** Біла фільтрація параметрів: тільки `source` із відомого списку, нічого іншого. */
 export function sanitizeParams(params: unknown): EventParams {

@@ -1,12 +1,13 @@
 // Структуровані дані schema.org (задача 9.54): прив'язка чистого ядра (jsonld-core.ts) до налаштувань сайту.
 import type { ProDetail } from '@/lib/services';
-import type { LandingDetail, Listing, LocalListing, PublicDealer, SiteSettings } from '@/lib/types';
+import type { BlogArticle, LandingDetail, Listing, LocalListing, PublicDealer, SiteSettings } from '@/lib/types';
 import { SITE_NAME, SITE_URL } from '@/lib/site';
 import { listingSlug } from '@/lib/utils';
 import { ownerTitle, supportContact } from '@/lib/site-settings';
 import {
   availabilityForLocal,
   availabilityForLot,
+  buildArticleLd,
   buildBreadcrumbLd,
   buildCarLd,
   buildFaqLd,
@@ -37,6 +38,17 @@ export function organizationLd(s: SiteSettings | null): JsonLd {
     sameAs: s?.telegram_channel_url,
   });
 }
+
+export const articleLd = (p: BlogArticle): JsonLd =>
+  buildArticleLd(SITE, {
+    url: `${SITE_URL}/blog/${p.slug}`,
+    headline: p.title,
+    description: p.summary,
+    // An article scheduled ahead was last edited before it appeared.
+    datePublished: p.published_at,
+    dateModified: Date.parse(p.updated_at) > Date.parse(p.published_at) ? p.updated_at : p.published_at,
+    image: p.cover,
+  });
 
 export const websiteLd = (): JsonLd => buildWebsiteLd(SITE);
 

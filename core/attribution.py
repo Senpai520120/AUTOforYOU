@@ -45,6 +45,9 @@ def _clean_referrer(value) -> str:
     return f'{parts.scheme}://{host}{f":{port}" if port else ""}'[:URL_MAX_LEN]
 
 
+UNSUBSCRIBE_PATH = '/unsubscribe'
+
+
 def _clean_page(value) -> str:
     if not isinstance(value, str) or _CONTROL.search(value):
         return ''
@@ -62,6 +65,9 @@ def _clean_page(value) -> str:
         path = parts.path
     if not path.startswith('/') or path.startswith('//') or '\\' in path:
         return ''
+    # The token of a letter is in the path itself and must not get into a lead.
+    if path.startswith(UNSUBSCRIBE_PATH + '/'):
+        path = UNSUBSCRIBE_PATH
     return path[:URL_MAX_LEN]
 
 

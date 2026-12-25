@@ -998,7 +998,7 @@ export interface ImportEstimateResponse {
 export type LeadStatus =
   | 'new' | 'in_progress' | 'contract' | 'car_bought' | 'in_transit'
   | 'customs' | 'delivered' | 'rejected' | 'spam';
-export type LeadSource = 'calculator' | 'listing' | 'landing' | 'home' | 'local_listing';
+export type LeadSource = 'calculator' | 'listing' | 'landing' | 'home' | 'local_listing' | 'ad_landing';
 export type LeadContactMethod = 'phone' | 'telegram' | 'viber';
 export type LeadNeededWhen = 'asap' | 'month' | 'three_months' | 'later';
 
@@ -1250,6 +1250,19 @@ export interface ArticleData {
   updated_at: string;
 }
 
+export interface BlogCard {
+  slug: string;
+  title: string;
+  summary: string;
+  cover: string | null;
+  published_at: string;
+  updated_at: string;
+}
+
+export interface BlogArticle extends BlogCard {
+  body: string;
+}
+
 export interface PriceTableRow {
   engine_cc: number;
   totals_usd: (string | null)[];
@@ -1316,6 +1329,24 @@ export interface LandingCalculation {
   } & Record<string, unknown>;
 }
 
+/** Ad page /l/<slug> (9.30). `price` is there only when a model page with a calculation is linked. */
+export interface AdLanding {
+  slug: string;
+  title: string;
+  subtitle: string;
+  benefits: string[];
+  price?: {
+    vehicle: string;
+    year: number;
+    total_usd: string;
+    total_uah: string;
+    is_estimate: boolean;
+    is_demo: boolean;
+    rates_valid_from: string | null;
+    exclusions: string[];
+  };
+}
+
 export interface LandingDetail {
   slug: string;
   make: string;
@@ -1350,6 +1381,8 @@ export interface PaymentHistoryItem {
   currency: string;
   status: 'pending' | 'completed' | 'failed' | 'reversed';
   status_label: string;
+  /** The money was not taken, so paying again is safe. */
+  can_repeat: boolean;
   tariff: string | null;
   local_listing_id: number | null;
   local_listing_title: string | null;

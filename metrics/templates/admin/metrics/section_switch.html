@@ -1,0 +1,30 @@
+{% extends "admin/base_site.html" %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Головна</a> &rsaquo; <a href="{% url 'owner_dashboard' %}">Дашборд власника</a> &rsaquo; {{ title }}</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+  {% if resuming %}
+    <p>Розділ вимкнено з адмінки {{ section.pause.created_at|date:"d.m.Y H:i" }}. Причина: {{ section.pause.reason }}</p>
+    {% if not section.allowed %}<p>Після повернення розділ усе одно не працюватиме: <code>{{ section.flag }}</code> вимкнено у файлі .env.</p>{% endif %}
+  {% elif section.allowed %}
+    <p>Розділ зникне із сайту для всіх, доки його не повернуть звідси. Дані не видаляються.</p>
+    {% if note %}<p>{{ note }}</p>{% endif %}
+  {% endif %}
+  {% if resuming or section.allowed %}
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_div }}
+    <div class="submit-row">
+      <input type="submit" class="default" value="{% if resuming %}Повернути розділ{% else %}Вимкнути розділ{% endif %}">
+      <a href="{% url 'owner_dashboard' %}" class="closelink">Скасувати</a>
+    </div>
+  </form>
+  {% else %}
+  <p>Розділ вимкнено у файлі .env (<code>{{ section.flag }}</code>). З адмінки його увімкнути не можна: змініть змінну й перезапустіть сервер.</p>
+  <p><a href="{% url 'owner_dashboard' %}">Назад до дашборда</a></p>
+  {% endif %}
+</div>
+{% endblock %}

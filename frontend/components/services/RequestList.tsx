@@ -8,6 +8,7 @@ import { getErrorMessage } from '@/lib/errors';
 import type { PaginatedResponse } from '@/lib/types';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import { usePaginatedList } from '@/lib/usePaginatedList';
+import { useSingleFlight } from '@/lib/use-single-flight';
 import CabinetBackLink from '@/components/ui/CabinetBackLink';
 
 interface Props<T> {
@@ -24,22 +25,27 @@ interface Props<T> {
 export default function RequestList<T extends { id: number }>({ title, emptyTitle, fetchPage, render, before }: Props<T>) {
   const { user, loading } = useRequireAuth();
   const list = usePaginatedList<T>(fetchPage);
-  const { items, hasNext, busy, error, load } = list;
+  const { items, hasNext, busy, error, load, refresh } = list;
+  const once = useSingleFlight();
   const [actionError, setActionError] = useState('');
 
   useEffect(() => {
     if (user) load();
   }, [user, load]);
 
-  const act = async (action: () => Promise<unknown>) => {
+  // Without a spinner: the text started in another row stays. A list that cannot be read shows the error with a retry.
+  const reload = () => refresh().catch(load);
+
+  const act = (action: () => Promise<unknown>) => once(async () => {
     setActionError('');
     try {
       await action();
-      load();
     } catch (e) {
       setActionError(getErrorMessage(e));
+      return;
     }
-  };
+    await reload();
+  });
 
   if (loading || !user) return <LoadingState />;
 
@@ -48,7 +54,7 @@ export default function RequestList<T extends { id: number }>({ title, emptyTitl
       <CabinetBackLink />
       <h1 className="mb-4 text-2xl font-medium text-foreground">{title}</h1>
       {actionError && <p role="alert" className="mb-4 text-sm text-destructive">{actionError}</p>}
-      {before?.(load)}
+      {before?.(reload)}
       {busy ? <LoadingState />
         : error ? <ErrorState error={error} onRetry={load} />
         : items.length === 0 && !hasNext ? <EmptyState title={emptyTitle} />

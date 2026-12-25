@@ -26,7 +26,7 @@ from .providers import normalize_lot
 logger = logging.getLogger(__name__)
 
 ALERT_SUBJECT = 'AUTOforYOU: джерело лотів не відповідає'
-ALERT_PAUSE_SECONDS = 24 * 60 * 60
+ALERT_PAUSE_SECONDS = 23 * 60 * 60  # shorter than the daily run, so the next day's alert is not swallowed
 
 
 def lots_collection_on() -> bool:
@@ -59,9 +59,13 @@ def sync_source(source_id: int, kind: str) -> LotSyncRun | None:
 
 def _alert(source_id, exc) -> None:
     """One message a day per source: retries and the next run must not flood the owner."""
-    if cache.add(f'integrations:lot_source_alert:{source_id}', 1, timeout=ALERT_PAUSE_SECONDS):
-        code = LotSource.objects.values_list('code', flat=True).get(pk=source_id)
-        _send_failed_task_alert(f'⚠ AUTOforYOU: джерело лотів «{code}»: {exc}. Лоти не змінено.', ALERT_SUBJECT)
+    key = f'integrations:lot_source_alert:{source_id}'
+    if not cache.add(key, 1, timeout=ALERT_PAUSE_SECONDS):
+        return
+    code = LotSource.objects.values_list('code', flat=True).get(pk=source_id)
+    text = f'⚠ AUTOforYOU: джерело лотів «{code}»: {exc}. Лоти не змінено.'
+    if not _send_failed_task_alert(text, ALERT_SUBJECT, sync=True):
+        cache.delete(key)  # nobody was told: the next run tries again
 
 
 def _seller(source):
@@ -120,7 +124,8 @@ def _check(source, adapter) -> LotSyncRun:
     """
     Mark lots the source no longer offers, and follow price changes of the others.
 
-    An answer that knows none of several active lots is treated as broken, not as "all gone".
+    An answer that lost most of the active lots is treated as broken, not as a day of great sales: a removed lot
+    does not come back by itself, its channel post is deleted and its followers are told.
     """
     run = LotSyncRun(source=source, kind=LotSyncKind.CHECK)
     lots = {
@@ -133,8 +138,13 @@ def _check(source, adapter) -> LotSyncRun:
     if len(lots) > 1 and not lots.keys() & listed.keys():
         raise SourceUnavailable(f'не знайдено жодного з {len(lots)} активних лотів')
 
+    states = adapter.check_alive(list(lots))
+    gone = sum(state == Listing.Availability.REMOVED and key not in listed for key, state in states.items())
+    if len(lots) > 1 and gone * 2 > len(lots):
+        raise SourceUnavailable(f'зникло {gone} з {len(lots)} активних лотів; якщо це не помилка, зніміть їх в адмінці')
+
     seen_at = adapter.seen_at() or timezone.now()
-    for external_id, state in adapter.check_alive(list(lots)).items():
+    for external_id, state in states.items():
         listing = lots[external_id]
         run.found += 1
         if state in (Listing.Availability.REMOVED, Listing.Availability.SOLD):

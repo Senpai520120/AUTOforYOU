@@ -1,8 +1,10 @@
+import datetime
 import hashlib
 import secrets
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, transaction
 from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
@@ -146,6 +148,17 @@ class ChannelPublishingSettings(models.Model):
         'Що робити з постом при продажу', max_length=10,
         choices=OnSoldAction.choices, default=OnSoldAction.MARK,
     )
+    digest_enabled = models.BooleanField(
+        'Щоденна добірка лотів увімкнена', default=False,
+        help_text='Один пост на день: свіжі лоти з готовим розрахунком. Діє, лише коли публікація в канал увімкнена.',
+    )
+    digest_time = models.TimeField(
+        'Час добірки (за Києвом)', default=datetime.time(12, 0),
+        help_text='Якщо увімкнути після цього часу, добірка вийде протягом кількох хвилин.',
+    )
+    digest_size = models.PositiveSmallIntegerField(
+        'Лотів у добірці', default=3, validators=[MinValueValidator(1), MaxValueValidator(10)],
+    )
     updated_at = models.DateTimeField('Змінено', auto_now=True)
 
     class Meta:
@@ -219,3 +232,44 @@ class ChannelPost(models.Model):
         target = f'лот #{self.listing_id}' if self.listing_id else (
             f'оголошення #{self.local_listing_id}' if self.local_listing_id else 'видалений об\'єкт')
         return f'{target} → {self.chat_id or "—"} [{self.status}]'
+
+
+class DailyDigestStatus(models.TextChoices):
+    QUEUED = 'queued', 'Чекає на відправлення'
+    SENDING = 'sending', 'Відправляється'
+    POSTED = 'posted', 'Опубліковано'
+    SKIPPED = 'skipped', 'Пропущено'
+    FAILED = 'failed', 'Помилка (не надіслано)'
+    UNKNOWN = 'unknown', 'Невідомо, чи надіслано: перевірте канал'
+
+
+class DailyDigest(models.Model):
+    """Journal of the daily digest (9.44): at most one row, so at most one post, per local date."""
+    date = models.DateField('Дата', unique=True)
+    status = models.CharField(
+        'Статус', max_length=10, choices=DailyDigestStatus.choices, default=DailyDigestStatus.QUEUED,
+    )
+    reason = models.CharField('Причина', max_length=64, blank=True)
+    chat_id = models.CharField('Канал', max_length=64, blank=True)
+    message_id = models.BigIntegerField('ID повідомлення', null=True, blank=True)
+    lots = models.ManyToManyField('listings.Listing', blank=True, related_name='+', verbose_name='Лоти')
+    attempts = models.PositiveSmallIntegerField('Спроб', default=0)
+    retry_at = models.DateTimeField('Повторити не раніше', null=True, blank=True)
+    is_demo = models.BooleanField('Демо (нічого не відправлено)', default=False)
+    created_at = models.DateTimeField('Створено', auto_now_add=True)
+    updated_at = models.DateTimeField('Змінено', auto_now=True)
+    posted_at = models.DateTimeField('Опубліковано', null=True, blank=True)
+
+    class Meta:
+        verbose_name = 'Добірка лотів у Telegram'
+        verbose_name_plural = 'Добірки лотів у Telegram'
+        ordering = ['-date']
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(status__in=[c[0] for c in DailyDigestStatus.choices]),
+                name='dailydigest_status_valid',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.date} [{self.status}]'

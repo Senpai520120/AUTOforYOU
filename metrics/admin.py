@@ -1,11 +1,18 @@
-from django.contrib import admin
+from django import forms
+from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied
+from django.http import Http404
+from django.shortcuts import redirect
 from django.template.response import TemplateResponse
 from django.urls import reverse
 
+from core import switches
+from core.c2c import PAUSE_NOTES
 from leads import commission
 from leads.models import LeadCommission
 from local_listings.admin import waiting_text
+from site_settings.models import SectionPause
+from site_settings.sections import ClosedByEnvironment, pause_section, resume_section
 
 from . import dashboard
 from .models import DailyMetric
@@ -62,6 +69,7 @@ def dashboard_view(request):
         raise PermissionDenied
     days = next((period for period in dashboard.PERIODS if str(period) == request.GET.get('days')),
                 dashboard.PERIODS[0])
+    switches.refresh()  # the table of sections must not lag behind a change made through another process
     data = dashboard.collect(days)
     charts = data['series'] + data['money']
     # None hides the section: the commission needs its own right on top of the admin role.
@@ -72,3 +80,61 @@ def dashboard_view(request):
         'days_selected': days, 'items': waiting_items(request), 'sections': dashboard.site_sections(), 'data': data, 'charts': charts,
         'commissions': commissions, 'table': list(zip(data['days'], zip(*[row['daily'] for row in charts]))),
     })
+
+
+class SectionSwitchForm(forms.Form):
+    """The action is sent explicitly: if someone has switched the section meanwhile, a repeat changes nothing."""
+    PAUSE, RESUME = 'pause', 'resume'
+
+    action = forms.ChoiceField(choices=[(PAUSE, 'Вимкнути'), (RESUME, 'Повернути')], widget=forms.HiddenInput)
+    reason = forms.CharField(
+        label='Причина', max_length=SectionPause._meta.get_field('reason').max_length,
+        widget=forms.Textarea(attrs={'rows': 3, 'cols': 60}),
+        help_text='Потрапить у журнал. Без імен, телефонів та інших персональних даних.')
+
+
+SECTION_NOTES = {
+    **PAUSE_NOTES,
+    'SERVICES_ENABLED': 'Разом із розділом закриваються стрічка заявок, роботи майстрів і запис на час.',
+    'GOOGLE_LOGIN_ENABLED': 'Хто входить лише через Google, не зможе увійти, доки не відновить пароль через email.',
+    'TELEGRAM_LOGIN_ENABLED': 'Хто входить лише через Telegram, не зможе увійти, доки не відновить пароль через email.',
+}
+
+
+def section_switch_view(request, flag):
+    """9.36: pause a section the environment has switched on, or take the pause off. Every change is in the journal."""
+    if not request.user.is_admin_role:
+        raise PermissionDenied
+    switches.refresh()
+    section = next((row for row in dashboard.site_sections() if row['flag'] == flag), None)
+    if section is None:
+        raise Http404
+    action = SectionSwitchForm.RESUME if section['pause'] else SectionSwitchForm.PAUSE
+    form, status = SectionSwitchForm(initial={'action': action}), 200
+    if request.method == 'POST':
+        form = SectionSwitchForm(request.POST)
+        if form.is_valid():
+            try:
+                messages.success(request, _switch_section(request, section, **form.cleaned_data))
+                return redirect('owner_dashboard')
+            except ClosedByEnvironment:
+                status = 409
+        else:
+            status = 400
+    return TemplateResponse(request, 'admin/metrics/section_switch.html', {
+        **admin.site.each_context(request), 'title': f'Розділ «{section["label"]}»', 'section': section, 'form': form,
+        'resuming': action == SectionSwitchForm.RESUME, 'note': SECTION_NOTES.get(flag, ''),
+    }, status=status)
+
+
+def _switch_section(request, section: dict, action: str, reason: str) -> str:
+    """Does it and returns the message for the administrator."""
+    label, flag = section['label'], section['flag']
+    if action == SectionSwitchForm.PAUSE:
+        changed = pause_section(flag, request.user, reason, request)
+        return f'Розділ «{label}» вимкнено.' if changed else f'Розділ «{label}» уже був вимкнений.'
+    if not resume_section(flag, request.user, reason, request):
+        return f'Розділ «{label}» уже був повернутий.'
+    if section['allowed']:
+        return f'Розділ «{label}» повернуто.'
+    return f'Вимкнення розділу «{label}» знято, але він не працює: {flag} вимкнено у файлі .env.'

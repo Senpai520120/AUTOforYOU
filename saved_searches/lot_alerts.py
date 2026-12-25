@@ -5,13 +5,12 @@ bulk insert) and a bulk import costs one query per subscription, whatever the nu
 
 One run of one user is one transaction: `LotAlert` rows (unique per user and lot), the in-site notifications
 and the cursor are committed together. The Telegram message is built when it is sent, so a lot that is gone
-and a search that was switched off in between are left out.
+and a search that was switched off in between are left out (a text held for the quiet hours goes as it was written).
 """
 import logging
 import uuid
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
-from functools import partial
 from urllib.parse import urlencode
 
 from celery.exceptions import SoftTimeLimitExceeded
@@ -36,6 +35,14 @@ from .serializers import normalize_saved_filters
 
 logger = logging.getLogger(__name__)
 
+# Outcomes of `send_notification` with nothing to repeat: the person cannot or does not want to get it, or it waits
+# for the end of the quiet hours.
+SEND_SETTLED = {'not_configured', 'user not found', 'not linked', 'switched off', 'deferred', 'blocked'}
+
+
+class AlertRefused(Exception):
+    """Telegram answered with an error (a revoked token, a bad request): not repeated at once, `_resend_lost` will."""
+
 # The cursor looks this far back: a lot committed after a run that started later than it is not lost.
 LOOKBACK = timedelta(hours=1)
 # LOT_ALERTS_MAX_PER_DAY counts the messages of the last 24 hours.
@@ -55,11 +62,7 @@ def alertable_lots():
 
 
 def _subscriptions():
-    return SavedSearch.objects.filter(
-        kind=SavedSearch.Kind.LOT, notify=True,
-        user__is_active=True, user__is_banned=False, user__deleted_at__isnull=True,
-        user__deletion_scheduled_at__isnull=True,
-    )
+    return SavedSearch.objects.to_alert(SavedSearch.Kind.LOT)
 
 
 def match_new_lots(frequency=SavedSearchFrequency.INSTANT) -> dict:
@@ -111,8 +114,9 @@ def _match_user(user_id: int, now, frequency=SavedSearchFrequency.INSTANT) -> bo
             for listing_id, search in found.items())
         SavedSearch.objects.filter(pk__in={s.pk for s in found.values()}).update(last_notified_at=now)
         _notify_on_site(user_id, found)
-        transaction.on_commit(partial(_queue_send, str(batch)), robust=True)
-        transaction.on_commit(partial(_email_searches, user_id, found), robust=True)
+        # Not partial: Django reads __qualname__ of a failed robust callback, and a partial has none.
+        transaction.on_commit(lambda: _queue_send(str(batch)), robust=True)
+        transaction.on_commit(lambda: _email_searches(user_id, found), robust=True)
     return True
 
 
@@ -214,6 +218,7 @@ def send_batch(batch: str) -> None:
 
     if not module_enabled('lots'):
         return
+    refused = ''
     with transaction.atomic():
         # The row locks make a parallel copy of the task wait and then find nothing unsent.
         pending = list(LotAlert.objects.select_for_update().filter(batch=batch, sent_at__isnull=True))
@@ -226,8 +231,13 @@ def send_batch(batch: str) -> None:
             .order_by('listing__created_at', 'listing_id'))
         if alerts:
             # Called directly: its channel rules apply, and its retry becomes an error of this task.
-            send_notification(pending[0].user_id, _message(alerts), group=SAVED_SEARCHES)
-        LotAlert.objects.filter(pk__in=[a.pk for a in pending]).update(sent_at=timezone.now())
+            result = send_notification(pending[0].user_id, _message(alerts), group=SAVED_SEARCHES)
+            if not result['sent'] and result['reason'] not in SEND_SETTLED:
+                refused = result['reason']
+        if not refused:
+            LotAlert.objects.filter(pk__in=[a.pk for a in pending]).update(sent_at=timezone.now())
+    if refused:  # outside the transaction: the delivery journal keeps its row about the failure
+        raise AlertRefused(refused)
 
 
 def _message(alerts) -> str:

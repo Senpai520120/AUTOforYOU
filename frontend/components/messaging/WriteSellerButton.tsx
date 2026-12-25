@@ -32,7 +32,8 @@ export default function WriteSellerButton({ listingType, listingId, label }: Pro
 
   const handleOpen = () => signedIn(() => setOpen(true));
 
-  const closeModal = () => { setOpen(false); setError(''); setText(''); };
+  // The text stays: the window also closes on an accidental click beside it.
+  const closeModal = () => { setOpen(false); setError(''); };
 
   const handleSend = async () => {
     if (!text.trim()) return;

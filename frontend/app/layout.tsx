@@ -12,6 +12,7 @@ import AnalyticsLoader from '@/components/analytics/AnalyticsLoader';
 import AttributionCapture from '@/components/layout/AttributionCapture';
 import NavigationTracker from '@/components/layout/NavigationTracker';
 import FlashMessage from '@/components/ui/FlashMessage';
+import SessionCheckNotice from '@/components/auth/SessionCheckNotice';
 import { C2CProvider } from '@/components/c2c/C2CProvider';
 import { getC2CFlags } from '@/lib/c2c';
 import { getSiteSections } from '@/lib/sections.server';
@@ -63,6 +64,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <Header sections={sections} />
           <main id="main" tabIndex={-1} className="flex-1 focus:outline-none max-w-7xl mx-auto w-full px-4 py-8">
             <FlashMessage />
+            <SessionCheckNotice />
             {children}
           </main>
           <Footer />

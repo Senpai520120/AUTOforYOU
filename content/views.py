@@ -1,11 +1,15 @@
 from django.core.cache import cache
+from django.utils import timezone
 from rest_framework.exceptions import NotFound
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .models import (
     ARTICLE_CACHE_KEY,
+    BLOG_CACHE_KEY,
+    BLOG_POST_CACHE_KEY,
     CASES_CACHE_KEY,
     FAQ_CACHE_KEY,
     FAQ_PLACES,
@@ -13,6 +17,7 @@ from .models import (
     PRICES_CACHE_KEY,
     Article,
     ArticleSlug,
+    BlogPost,
     FaqItem,
     ImportCase,
     ImportStep,
@@ -22,6 +27,8 @@ from .models import (
 from .personal_data import find_personal_data
 from .serializers import (
     ArticleSerializer,
+    BlogCardSerializer,
+    BlogPostSerializer,
     FaqItemSerializer,
     ImportCaseSerializer,
     ImportStepSerializer,
@@ -119,3 +126,49 @@ class ArticleView(_PublicView):
 def _publishable_article(slug):
     article = Article.objects.filter(slug=slug, is_published=True).first()
     return article if article and not has_draft_marker(article.title, article.body) else None
+
+
+def _public_posts():
+    return BlogPost.objects.filter(is_published=True, published_at__lte=timezone.now())
+
+
+def _blog_cards():
+    cards = cache.get(BLOG_CACHE_KEY)
+    if cards is None:
+        posts = [p for p in _public_posts() if not has_draft_marker(*(getattr(p, f) for f in p.text_fields))]
+        cards = list(BlogCardSerializer(posts, many=True).data)
+        cache.set(BLOG_CACHE_KEY, cards, CACHE_TTL)
+    return cards
+
+
+def _with_absolute_cover(data, request):
+    # Cached without the request: the host of one visitor must not reach another.
+    return {**data, 'cover': request.build_absolute_uri(data['cover']) if data['cover'] else None}
+
+
+class BlogListView(_PublicView):
+    """GET /api/v1/content/blog/ - published articles, newest first, paginated."""
+
+    def get(self, request):
+        paginator = PageNumberPagination()
+        page = paginator.paginate_queryset(_blog_cards(), request, view=self)
+        return paginator.get_paginated_response([_with_absolute_cover(c, request) for c in page])
+
+
+class BlogPostView(_PublicView):
+    """GET /api/v1/content/blog/<slug>/ - one published article, otherwise 404."""
+
+    def get(self, request, slug):
+        # The card list decides what is public, so unknown slugs never reach the cache.
+        card = next((c for c in _blog_cards() if c['slug'] == slug), None)
+        if card is None:
+            raise NotFound()
+        key = BLOG_POST_CACHE_KEY.format(slug=slug, updated_at=card['updated_at'])
+        data = cache.get(key)
+        if data is None:
+            post = _public_posts().filter(slug=slug).first()
+            if post is None:
+                raise NotFound()
+            data = dict(BlogPostSerializer(post).data)
+            cache.set(key, data, CACHE_TTL)
+        return Response(_with_absolute_cover(data, request))

@@ -1,6 +1,8 @@
 """Меню команд бота (`set_my_commands`, задача 5.4). Описания - из `BotText` (ключи `cmd_*`)."""
 import logging
 
+from asgiref.sync import sync_to_async
+
 from core.c2c import c2c_public_posting_enabled
 from saved_searches.kinds import available_kinds
 from telegram_bot.texts import aget_text
@@ -13,12 +15,15 @@ BOT_COMMANDS = ('start', 'help', 'prigon', 'latest', 'unlink')
 AD_COMMANDS = ('sell', 'myads')
 
 
+def _command_names() -> tuple[str, ...]:
+    names = BOT_COMMANDS + (AD_COMMANDS if c2c_public_posting_enabled() else ())
+    return names + ('searches',) if available_kinds() else names
+
+
 async def install_bot_commands(bot) -> None:
     """Ставит меню команд. Исключение пробрасывается: вызывающий решает, критично ли это."""
     from aiogram.types import BotCommand
 
-    names = BOT_COMMANDS + (AD_COMMANDS if c2c_public_posting_enabled() else ())
-    if available_kinds():
-        names += ('searches',)
+    names = await sync_to_async(_command_names)()  # flags may read the database (core/switches.py)
     commands = [BotCommand(command=name, description=await aget_text(f'cmd_{name}')) for name in names]
     await bot.set_my_commands(commands)

@@ -18,6 +18,7 @@ from django.db import IntegrityError, models, transaction
 
 from audit.models import AuditAction
 from audit.services import log_action
+from core.switches import is_on
 
 from . import oidc
 from .emails import send_sign_in_method_notice, send_sign_in_methods_removed
@@ -78,7 +79,7 @@ PROVIDERS = {
 
 
 def is_enabled(provider):
-    return provider in PROVIDERS and getattr(settings, PROVIDERS[provider].enabled_setting)
+    return provider in PROVIDERS and is_on(PROVIDERS[provider].enabled_setting)
 
 
 def redirect_uri(provider):

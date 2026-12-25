@@ -20,7 +20,7 @@ from tests.factories import auth_client, make_listing, make_user, make_vehicle
 from users.export import build_user_export
 from users.services import anonymize_user
 
-from .lot_alerts import _match_user, match_new_lots, send_batch
+from .lot_alerts import AlertRefused, _match_user, match_new_lots, send_batch
 from .models import LotAlert, SavedSearch
 from .tasks import purge_old_lot_alerts, send_lot_alert
 
@@ -309,7 +309,7 @@ class LotMessageTests(_LotCase):
         [self.batch] = self.run_matching()
 
     def send(self):
-        with patch(SEND) as send:
+        with patch(SEND, return_value={"sent": True}) as send:
             send_batch(self.batch)
         return send
 
@@ -328,6 +328,17 @@ class LotMessageTests(_LotCase):
         with patch(SEND, side_effect=ConnectionError), self.assertRaises(ConnectionError):
             send_batch(self.batch)
         self.assertIsNone(LotAlert.objects.get().sent_at)
+
+    def test_message_refused_by_telegram_stays_unsent(self):
+        answer = {"sent": False, "reason": "TelegramUnauthorizedError"}
+        with patch(SEND, return_value=answer), self.assertRaisesMessage(AlertRefused, "TelegramUnauthorizedError"):
+            send_batch(self.batch)
+        self.assertIsNone(LotAlert.objects.get().sent_at)
+
+    def test_message_nobody_can_get_is_not_repeated(self):
+        with patch(SEND, return_value={"sent": False, "reason": "not linked"}):
+            send_batch(self.batch)
+        self.assertIsNotNone(LotAlert.objects.get().sent_at)
 
     def test_search_switched_off_after_matching_is_not_sent(self):
         SavedSearch.objects.filter(pk=self.saved.pk).update(notify=False)

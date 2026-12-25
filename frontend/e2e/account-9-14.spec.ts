@@ -109,4 +109,25 @@ test.describe('Confirmation of a payment (9.14)', () => {
     const buyer = await api('buyer');
     expect((await buyer.get('/api/v1/payments/E2E-PAY-PENDING/receipt/')).status()).toBe(404);
   });
+
+  test('9.17: a failed payment can be repeated, a pending one cannot', async ({ page }) => {
+    test.skip(!paymentsOn, 'PAYMENTS_ENABLED=false on this stack');
+    const row = (order_id: string, status: string, status_label: string, title: string) => ({
+      order_id, status, status_label, created_at: '2026-12-01T10:00:00Z', purpose: 'local_listing_promote',
+      purpose_label: 'Просування оголошення', description: '', amount: '79.00', currency: 'UAH', tariff: 'ТОП',
+      can_repeat: status === 'failed', local_listing_id: 1, local_listing_title: title,
+    });
+    await page.route('**/api/v1/payments/mine/**', (route) => route.fulfill({
+      json: {
+        count: 2, next: null, previous: null,
+        results: [row('p-1', 'failed', 'Не оплачено', 'Audi A4 2018'), row('p-2', 'pending', 'Очікує', 'Mazda 6 2019')],
+      },
+    }));
+    await page.goto('/me/payments');
+    const rows = page.getByTestId('payment-row');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.filter({ hasText: 'Mazda 6 2019' }).getByRole('button')).toHaveCount(0);
+    await rows.filter({ hasText: 'Не оплачено' }).getByRole('button', { name: 'Оплатити ще раз просування Audi A4 2018' }).click();
+    await expect(page.getByRole('dialog', { name: 'Просування оголошення' }).getByText('Audi A4 2018')).toBeVisible();
+  });
 });

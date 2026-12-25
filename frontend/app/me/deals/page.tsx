@@ -8,6 +8,7 @@ import LoadingState from '@/components/ui/LoadingState';
 import ErrorState from '@/components/ui/ErrorState';
 import EmptyState from '@/components/ui/EmptyState';
 import LoadMore from '@/components/ui/LoadMore';
+import { useSingleFlight } from '@/lib/use-single-flight';
 import { usePaginatedList } from '@/lib/usePaginatedList';
 import { getErrorMessage } from '@/lib/errors';
 import CabinetBackLink from '@/components/ui/CabinetBackLink';
@@ -138,37 +139,34 @@ export default function MyDealsPage() {
   const [reviewState, setReviewState] = useState<Record<number, { rating: number; text: string }>>({});
   const [submitting, setSubmitting] = useState<number | null>(null);
   const [error, setError] = useState('');
+  const once = useSingleFlight();
 
   useEffect(() => {
     if (user) load();
   }, [user, load]);
 
   // Тихе оновлення після дії: збій тут не підміняє список порожнім станом.
-  const refresh = () => {
-    list.refresh().catch(e => setError(getErrorMessage(e)));
-  };
+  const refresh = () => list.refresh().catch(e => setError(getErrorMessage(e)));
 
-  const handleConfirm = async (dealId: number) => {
+  const handleConfirm = (dealId: number) => once(async () => {
     setError('');
     try {
       await dealsApi.confirm(dealId);
-      refresh();
     } catch (e) {
       setError(getErrorMessage(e));
-      refresh(); // the deal may have been cancelled or sold meanwhile: show the actual state
     }
-  };
+    await refresh(); // after a refusal too: the deal may have been cancelled or sold meanwhile
+  });
 
-  const handleCancel = async (dealId: number) => {
+  const handleCancel = (dealId: number) => once(async () => {
     setError('');
     try {
       await dealsApi.cancel(dealId);
-      refresh();
     } catch (e) {
       setError(getErrorMessage(e));
-      refresh();
     }
-  };
+    await refresh();
+  });
 
   const handleReview = async (dealId: number) => {
     const r = reviewState[dealId];

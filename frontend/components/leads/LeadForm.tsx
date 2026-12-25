@@ -129,7 +129,9 @@ export default function LeadForm({
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [general, setGeneral] = useState('');
-  const [publicId, setPublicId] = useState<string | null>(null);
+  // The sent lead and its calculation: after a new calculation the form is open again for another lead.
+  const [sent, setSent] = useState<{ publicId: string; calculationId?: number } | null>(null);
+  const calculationRef = useRef(calculation?.calculation_id);
   const formRef = useRef<HTMLFormElement>(null);
   // Лічильник «показати першу помилку»: змінюється при кожній невдалій відправці (клієнтській чи серверній).
   const [focusTick, setFocusTick] = useState(0);
@@ -181,6 +183,12 @@ export default function LeadForm({
       .catch(() => { /* без тексту прапорця розсилки немає */ });
   }, []);
 
+  // Other data need another key: the server would refuse the old one.
+  useEffect(() => {
+    calculationRef.current = calculation?.calculation_id;
+    keyRef.current = null;
+  }, [calculation?.calculation_id]);
+
   // Фокус і прокрутка до першого поля з помилкою (порядок у DOM) після того, як помилки відрисовані.
   useEffect(() => {
     if (!focusTick) return;
@@ -190,7 +198,7 @@ export default function LeadForm({
     el.scrollIntoView({ block: 'center' });
   }, [focusTick]);
 
-  if (publicId) return <LeadSuccess publicId={publicId} onNew={onNew} newLabel={newLabel} settings={siteSettings} signedIn={Boolean(user)} />;
+  if (sent && sent.calculationId === calculation?.calculation_id) return <LeadSuccess publicId={sent.publicId} onNew={onNew} newLabel={newLabel} settings={siteSettings} signedIn={Boolean(user)} />;
 
   const partnerReady = !!consentText;
   const canSubmit = captcha.ready && partnerReady && partnerConsent && !submitting;
@@ -262,7 +270,7 @@ export default function LeadForm({
       const created = await leadsApi.create(payload, keyRef.current);
       keyRef.current = null; // наступна відправка («Надіслати ще») - нова заявка з новим ключем
       startedRef.current = false;
-      setPublicId(created.public_id);
+      setSent({ publicId: created.public_id, calculationId: calculationRef.current });
       trackEvent('lead_submit', { source }); // лише категорія джерела, без ПДн
     } catch (err) {
       sendMetric('lead_submit_error'); // лише ключ: без статусу, тексту й ПДн

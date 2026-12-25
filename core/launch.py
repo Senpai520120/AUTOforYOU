@@ -18,7 +18,7 @@ from django.conf import settings
 from django.http.request import validate_host
 from django.utils import timezone
 
-from core.c2c import c2c_enabled, c2c_public_posting_enabled, payments_enabled
+from core.c2c import c2c_in_environment, c2c_public_posting_in_environment, payments_in_environment
 from core.secret_key import MIN_PROD_KEY_LENGTH, PLACEHOLDER_MARKERS
 from integrations.base import MODE_DEMO, is_placeholder
 
@@ -179,13 +179,13 @@ def check_flags() -> list:
     prod = not settings.DEBUG
     if settings.DEBUG:
         findings.append(Finding(WARNING, 'DEBUG=true: режим розробки, прод-перевірки прапорців пом\'якшено'))
-    posting = c2c_public_posting_enabled()
+    posting = c2c_public_posting_in_environment()
     if posting and prod:
         findings.append(Finding(ERROR, 'C2C_PUBLIC_POSTING_ENABLED=true: публічна подача оголошень не повинна '
                                        'бути відкрита на ВОЛНІ-1 (режим «засів»: false)'))
     else:
         findings.append(Finding(OK, f'C2C_PUBLIC_POSTING_ENABLED={str(posting).lower()}'))
-    if c2c_enabled():
+    if c2c_in_environment():
         findings.append(Finding(INFO, 'C2C_ENABLED=true: розділ видно (режим «засів»)'))
         if not getattr(settings, 'PHONE_VERIFICATION_REQUIRED', True):
             # 10.23 (F1): без подтверждения телефона в объявление можно записать чужой номер
@@ -194,10 +194,10 @@ def check_flags() -> list:
                                            'вказати чужий номер (знахідка F1, задача 10.23); верніть true'))
     else:
         findings.append(Finding(OK, 'C2C_ENABLED=false: розділ «Оголошення по Україні» вимкнено'))
-    if payments_enabled() and prod:
+    if payments_in_environment() and prod:
         findings.append(Finding(ERROR, 'PAYMENTS_ENABLED=true: платежі на ВОЛНІ-1 мають бути вимкнені '
                                        '(умови увімкнення - docs/LAUNCH_CHECKLIST.md)'))
-    elif payments_enabled():
+    elif payments_in_environment():
         findings.append(Finding(WARNING, 'PAYMENTS_ENABLED=true (режим розробки)'))
     else:
         findings.append(Finding(OK, 'PAYMENTS_ENABLED=false'))
@@ -212,7 +212,7 @@ def check_flags() -> list:
     if _flag('PAYMENTS_LEGACY_CHECKOUT_ENABLED') and prod:
         findings.append(Finding(ERROR, 'PAYMENTS_LEGACY_CHECKOUT_ENABLED=true: старий checkout (сума від клієнта) '
                                        'має бути закритий (знахідка F2, задача 1.15)'))
-    if payments_enabled() and prod and getattr(settings, 'LIQPAY_SANDBOX', False):
+    if payments_in_environment() and prod and getattr(settings, 'LIQPAY_SANDBOX', False):
         findings.append(Finding(WARNING, 'LIQPAY_SANDBOX=true при увімкнених платежах: оплата йде тестовою карткою '
                                          '(для бойових ключів задайте LIQPAY_SANDBOX=false)'))
     if prod:
@@ -262,7 +262,7 @@ def check_phone_log_salt() -> list:
     if salt and salt == settings.SECRET_KEY:
         return [Finding(ERROR, 'PHONE_LOG_IP_SALT збігається з SECRET_KEY: задайте окрему випадкову сіль')]
     if not salt:
-        level = WARNING if c2c_enabled() else INFO
+        level = WARNING if c2c_in_environment() else INFO
         return [Finding(level, 'PHONE_LOG_IP_SALT не задано: гостям телефон не показується (503), '
                                'згенеруйте сіль і додайте в .env')]
     return [Finding(OK, 'PHONE_LOG_IP_SALT: задано')]
@@ -301,7 +301,7 @@ def check_integrations() -> list:
     from integrations.registry import get_statuses
 
     findings = []
-    payments_on = payments_enabled()
+    payments_on = payments_in_environment()
     for status in get_statuses(with_health=False):
         label = f'{status.title} ({status.key}): режим {status.mode_label}'
         if status.key in OPTIONAL_PROVIDERS:
@@ -423,7 +423,7 @@ def check_tariffs() -> list:
     else:
         findings.append(Finding(OK, 'Курси валют: є'))
     if unconfirmed:
-        level = ERROR if payments_enabled() else WARNING
+        level = ERROR if payments_in_environment() else WARNING
         findings.append(Finding(
             level, 'Тарифи не підтверджені власником/брокером, розрахунок лишається орієнтовним: ' + '; '.join(unconfirmed)))
     else:
@@ -432,13 +432,13 @@ def check_tariffs() -> list:
 
     promo = unconfirmed_tariffs()
     if promo:
-        level = ERROR if payments_enabled() else WARNING
+        level = ERROR if payments_in_environment() else WARNING
         findings.append(Finding(
             level, 'Тарифи просування без «Підтвердити ціни» (адмінка «Тарифи просування»): ' + ', '.join(promo)))
     else:
         findings.append(Finding(OK, 'Тарифи просування: ціни підтверджені'))
     if overlapping := overlapping_tariffs():
-        level = ERROR if payments_enabled() else WARNING
+        level = ERROR if payments_in_environment() else WARNING
         findings.append(Finding(level, 'Тарифи просування з перетином періодів (покупець бачить дві ціни однієї '
                                        'послуги; закрийте один датою «по» або вимкніть): ' + '; '.join(overlapping)))
     return findings
@@ -521,7 +521,7 @@ def check_metrics_and_tasks() -> list:
 
 def check_seeding(threshold: int | None) -> list:
     """При C2C_ENABLED=true: достаточно ли объявлений в разделе. Порог - аргумент или C2C_SEED_THRESHOLD."""
-    if not c2c_enabled():
+    if not c2c_in_environment():
         return []
     from local_listings.models import LocalListing
 

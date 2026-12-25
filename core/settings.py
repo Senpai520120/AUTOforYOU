@@ -328,6 +328,8 @@ LEGACY_CARS_API_ENABLED = os.environ.get('LEGACY_CARS_API_ENABLED', 'false').str
 C2C_ENABLED = os.environ.get('C2C_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
 C2C_PUBLIC_POSTING_ENABLED = os.environ.get('C2C_PUBLIC_POSTING_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
 PAYMENTS_ENABLED = os.environ.get('PAYMENTS_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
+# 9.36: flags of sections also look up the pauses set in the admin (core/switches.py). Off only in tests.
+SECTION_PAUSES_ACTIVE = True
 
 # ─── Подтверждение email и антибот (задача 1.6) ──────────────────────────────
 _TRUE = ('true', '1', 'yes')
@@ -978,6 +980,18 @@ CELERY_BEAT_SCHEDULE = {
         'schedule': _crontab(minute='*/15'),
         'options': {'expire_seconds': 840},
     },
+    # Channel posts whose worker died would show «sending» forever
+    'release-stuck-channel-posts': {
+        'task': 'telegram_bot.tasks.release_stuck_channel_posts',
+        'schedule': _crontab(minute='*/15'),
+        'options': {'expire_seconds': 840},
+    },
+    # Daily digest of lots (9.44): the task itself checks the time set in the admin and also retries
+    'send-telegram-daily-digest': {
+        'task': 'telegram_bot.tasks.send_daily_digest',
+        'schedule': _crontab(minute='*/5'),
+        'options': {'expire_seconds': 240},
+    },
     # Saved searches: щодня о 10:00 — перевірка нових оголошень і надсилання алертів
     'check-saved-searches-daily': {
         'task': 'saved_searches.tasks.check_saved_searches',
@@ -1090,6 +1104,12 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'feedback.tasks.announce_waiting',
         'schedule': _crontab(minute='*'),
         'options': {'expire_seconds': 55},
+    },
+    # Orders whose LiqPay callback was lost (9.17): does nothing without LiqPay keys.
+    'check-pending-payments': {
+        'task': 'payments.tasks.check_pending',
+        'schedule': _crontab(minute='7-59/30'),
+        'options': {'expire_seconds': 1500},
     },
     # Subscriptions for import lots (11.10): does nothing while LOTS_ENABLED=false.
     'match-lot-alerts': {
@@ -1248,6 +1268,8 @@ if _TESTING:
     C2C_ENABLED = True
     C2C_PUBLIC_POSTING_ENABLED = True
     PAYMENTS_ENABLED = True
+    # Otherwise counts of queries depend on when the cached pauses expire; core/tests_switches.py turns it on.
+    SECTION_PAUSES_ACTIVE = False
     INTERNAL_SSR_KEY = ''
     CARVERTICAL_PARTNER_URL = ''
     CELERY_HEARTBEAT_URL = ''

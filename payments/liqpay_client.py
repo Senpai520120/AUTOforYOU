@@ -16,10 +16,12 @@ import hashlib
 import hmac
 import json
 
-from integrations.base import is_placeholder
+import httpx
+
+from integrations.base import http_timeout, is_placeholder
 
 LIQPAY_CHECKOUT_URL = 'https://www.liqpay.com/api/3/checkout'
-LIQPAY_API_URL = 'https://www.liqpay.com/api/3/request'
+LIQPAY_API_URL = 'https://www.liqpay.ua/api/request'
 
 
 class LiqPaySignatureError(Exception):
@@ -93,6 +95,21 @@ class LiqPayClient:
             'form_data': {'data': data, 'signature': signature},
             'sandbox': self.sandbox,
         }
+
+    # ── Status request ────────────────────────────────────────────────────────
+
+    def fetch_status(self, order_id: str) -> dict:
+        """What LiqPay knows about an order: the callback fields, or `err_code` (`payment_not_found`: never paid)."""
+        data = self._encode_params({
+            'version': 3, 'public_key': self.public_key, 'action': 'status', 'order_id': order_id,
+        })
+        response = httpx.post(LIQPAY_API_URL, data={'data': data, 'signature': self._sign(data)},
+                              timeout=http_timeout())
+        response.raise_for_status()
+        answer = response.json()
+        if not isinstance(answer, dict):
+            raise ValueError('LiqPay status answer is not an object')
+        return answer
 
     # ── Декодирование колбэка ─────────────────────────────────────────────────
 

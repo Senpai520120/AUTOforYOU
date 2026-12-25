@@ -1,13 +1,18 @@
+import io
+import shutil
+import tempfile
 from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth.models import Permission
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
+from PIL import Image
 from rest_framework.test import APIClient
 
 from tests.base import CleanCacheTestCase
@@ -19,6 +24,7 @@ from .models import (
     RATE_MARKER_ERROR,
     Article,
     ArticleSlug,
+    BlogPost,
     FaqItem,
     ImportCase,
     ImportStep,
@@ -30,6 +36,7 @@ FAQ = '/api/v1/content/faq/'
 CUSTOMS = '/api/v1/content/articles/customs/'
 PRICES = '/api/v1/content/prices/'
 CASES = '/api/v1/content/cases/'
+BLOG = '/api/v1/content/blog/'
 
 
 class DraftMigrationTests(TestCase):
@@ -346,3 +353,111 @@ class ImportCaseTests(CleanCacheTestCase):
     def test_admin_add_form_warns_about_personal_data(self):
         self.client.force_login(make_admin_role())
         self.assertContains(self.client.get('/admin/content/importcase/add/'), 'Не вказуйте')
+
+
+def make_post(slug='first', **kw):
+    fields = {'title': f'Стаття {slug}', 'summary': 'Коротко', 'body': 'Текст', 'is_published': True, **kw}
+    return BlogPost.objects.create(slug=slug, **fields)
+
+
+class BlogApiTests(CleanCacheTestCase):
+    def slugs(self):
+        r = APIClient().get(BLOG)
+        self.assertEqual(r.status_code, 200)
+        return [row['slug'] for row in r.json()['results']]
+
+    def status(self, slug):
+        return APIClient().get(f'{BLOG}{slug}/').status_code
+
+    def test_nothing_published_means_empty_list_and_no_texts_in_migrations(self):
+        self.assertEqual(self.slugs(), [])
+        self.assertFalse(BlogPost.objects.exists())
+
+    def test_published_article_fields(self):
+        post = make_post()
+        card = APIClient().get(BLOG).json()['results'][0]
+        self.assertEqual(set(card), {'slug', 'title', 'summary', 'cover', 'published_at', 'updated_at'})
+        self.assertIsNone(card['cover'])
+        r = APIClient().get(f'{BLOG}{post.slug}/')
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json(), {**card, 'body': 'Текст'})
+
+    def test_draft_future_marked_and_unknown_are_hidden(self):
+        make_post('draft', is_published=False)
+        make_post('future', published_at=timezone.now() + timedelta(days=1))
+        make_post('marked', summary='перевірити')
+        self.assertEqual(self.slugs(), [])
+        for slug in ('draft', 'future', 'marked', 'unknown'):
+            with self.subTest(slug=slug):
+                self.assertEqual(self.status(slug), 404)
+
+    def test_newest_first_and_paginated(self):
+        now = timezone.now()
+        for n in range(21):
+            make_post(f'p{n}', published_at=now - timedelta(days=21 - n))
+        first = APIClient().get(BLOG).json()
+        self.assertEqual(first['count'], 21)
+        self.assertEqual([row['slug'] for row in first['results'][:2]], ['p20', 'p19'])
+        second = APIClient().get(BLOG, {'page': 2}).json()
+        self.assertEqual([row['slug'] for row in second['results']], ['p0'])
+
+    def test_edit_and_unpublish_drop_the_cached_answers(self):
+        post = make_post()
+        self.assertEqual(APIClient().get(f'{BLOG}first/').json()['body'], 'Текст')
+        post.body = 'Новий текст'
+        post.save()
+        self.assertEqual(APIClient().get(f'{BLOG}first/').json()['body'], 'Новий текст')
+        post.is_published = False
+        post.save()
+        self.assertEqual(self.slugs(), [])
+        self.assertEqual(self.status('first'), 404)
+
+    def test_marker_blocks_publication_but_not_a_draft(self):
+        for field in BlogPost.text_fields:
+            with self.subTest(field=field):
+                post = BlogPost(slug='m', **{'title': 't', 'summary': 's', 'body': 'b', field: '[ПЕРЕВІРИТИ]'})
+                post.full_clean()
+                post.is_published = True
+                with self.assertRaisesMessage(ValidationError, DRAFT_MARKER_ERROR):
+                    post.full_clean()
+
+
+class BlogAdminTests(CleanCacheTestCase):
+    ADD = '/admin/content/blogpost/add/'
+
+    def setUp(self):
+        media = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, media, ignore_errors=True)
+        override = override_settings(MEDIA_ROOT=media)
+        override.enable()
+        self.addCleanup(override.disable)
+
+    def add(self, cover):
+        self.client.force_login(make_admin_role())
+        # The mixin grants the model to role=admin without Django permissions.
+        return self.client.post(self.ADD, {
+            'slug': 'z-obkladynkoiu', 'title': 'Т', 'summary': 'С', 'body': 'Б', 'cover': cover,
+            'published_at_0': '2026-01-01', 'published_at_1': '10:00', 'is_published': 'on'})
+
+    def test_cover_is_checked_and_served_with_an_absolute_address(self):
+        buf = io.BytesIO()
+        Image.new('RGB', (40, 30), 'red').save(buf, format='PNG')
+        r = self.add(SimpleUploadedFile('owner name.png', buf.getvalue(), content_type='image/png'))
+        self.assertEqual(r.status_code, 302)
+        post = BlogPost.objects.get()
+        self.assertRegex(post.cover.name, r'^blog/[0-9a-f]{32}\.png$')
+        cover = APIClient().get(f'{BLOG}{post.slug}/').json()['cover']
+        self.assertEqual(cover, f'http://testserver{post.cover.url}')
+
+    def test_cover_goes_through_the_shared_upload_check(self):
+        # A real picture that Django accepts and core/uploads.py does not.
+        buf = io.BytesIO()
+        Image.new('RGB', (40, 30), 'red').save(buf, format='GIF')
+        r = self.add(SimpleUploadedFile('x.gif', buf.getvalue(), content_type='image/gif'))
+        self.assertEqual(r.status_code, 200)
+        self.assertIn('cover', r.context['adminform'].form.errors)
+        self.assertFalse(BlogPost.objects.exists())
+
+    def test_admin_is_closed_for_moderator(self):
+        self.client.force_login(make_moderator())
+        self.assertEqual(self.client.get('/admin/content/blogpost/').status_code, 403)

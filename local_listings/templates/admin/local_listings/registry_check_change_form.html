@@ -1,0 +1,29 @@
+{% extends "admin/change_form.html" %}
+
+{% block content %}
+{# A form of its own, outside the card's form: the check never saves the card. #}
+{% if registry_check %}
+<form method="post" action="{{ registry_check.url }}">
+  {% csrf_token %}
+  <fieldset class="module">
+    <h2>Перевірка за реєстром (Opendatabot)</h2>
+    <div class="form-row">
+      {% if registry_check.check %}
+        <p>Розшук: {{ registry_check.wanted }}</p>
+        <p>Обтяження: {{ registry_check.encumbrance }}</p>
+        <p>Перевірено: {{ registry_check.check.checked_at|date:"d.m.Y H:i" }}. Джерело: Opendatabot.</p>
+      {% else %}
+        <p>Перевірку не виконано.</p>
+      {% endif %}
+      <p class="help">Це підказка, а не доказ: відсутність запису не гарантує, що обмежень немає. Рішення приймає модератор, статус оголошення не змінюється.</p>
+      {% if registry_check.reason %}
+        <p><button type="submit" disabled>Перевірити в реєстрі</button> Недоступно: {{ registry_check.reason }}.</p>
+      {% else %}
+        <p><button type="submit">Перевірити в реєстрі</button> Запит платний. Незбережені зміни картки буде втрачено.</p>
+      {% endif %}
+    </div>
+  </fieldset>
+</form>
+{% endif %}
+{{ block.super }}
+{% endblock %}

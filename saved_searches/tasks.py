@@ -45,7 +45,7 @@ def _check_local(frequency):
     now = timezone.now()
     processed = 0
 
-    ads = SavedSearch.objects.of_frequency(frequency).filter(notify=True, kind=SavedSearch.Kind.LOCAL)
+    ads = SavedSearch.objects.to_alert(SavedSearch.Kind.LOCAL).of_frequency(frequency)
     for ss_id in list(ads.values_list('pk', flat=True)):
         # Сбой одного поиска (в т.ч. битые filters) не обрывает остальные; его транзакция откатана.
         try:
@@ -164,7 +164,6 @@ def _process_search(ss_id, now) -> bool:
     Без потерь: окремо сповіщаємо перші SAVED_SEARCH_MAX_ITEMS (за зростанням дати публікації), решту - одним
     сповіщенням «і ще N» з посиланням на каталог; курсор = дата публікації найновішого врахованого оголошення.
     """
-    from functools import partial
     from urllib.parse import urlencode
 
     from django.db import transaction
@@ -179,8 +178,7 @@ def _process_search(ss_id, now) -> bool:
 
     with transaction.atomic():
         # Блокировка строки: параллельный запуск ждёт и увидит уже сдвинутый last_notified_at.
-        ss = SavedSearch.objects.select_for_update().filter(
-            pk=ss_id, notify=True, kind=SavedSearch.Kind.LOCAL).first()
+        ss = SavedSearch.objects.to_alert(SavedSearch.Kind.LOCAL).select_for_update(of=('self',)).filter(pk=ss_id).first()
         if ss is None:
             return False
         try:
@@ -224,7 +222,8 @@ def _process_search(ss_id, now) -> bool:
         # Внешняя отправка (Telegram) - только после коммита, чтобы откат не оставил «призрачное» сообщение.
         summary = f'🔔 За пошуком «{ss.name}» знайдено {total} нових авто!'
         if ss.email:
-            transaction.on_commit(partial(email_new_ads, ss, listings, total, params), robust=True)
+            # Not partial: Django reads __qualname__ of a failed robust callback, and a partial has none.
+            transaction.on_commit(lambda: email_new_ads(ss, listings, total, params), robust=True)
         transaction.on_commit(lambda uid=ss.user_id, msg=summary: _send_summary(uid, msg))
     return True
 

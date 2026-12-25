@@ -31,7 +31,10 @@ interface AuthCtx {
   /** Завершує всі сесії (усі пристрої) і веде на /login; кидає помилку, якщо сервер не відповів. */
   logoutAll: () => Promise<void>;
   refreshUser: () => Promise<void>;
+  /** Nobody known yet. Stays true while the server cannot say who this is: unknown is not a guest. */
   loading: boolean;
+  /** The sign-in check failed (429, 5xx, network) and the session may be alive: SessionCheckNotice offers a retry. */
+  checkFailed: boolean;
 }
 
 const AuthContext = createContext<AuthActions | null>(null);
@@ -55,13 +58,11 @@ function purgeLegacyTokens() {
  * Сесія — httpOnly-cookie (задача 1.4): стан входу дізнаємось лише з відповіді
  * GET /auth/profile/. 200 → user, 401 (після спроби refresh у api/client) → гість.
  */
-interface AuthState {
-  user: User | null;
-  loading: boolean;
-}
+type AuthState = Pick<AuthCtx, 'user' | 'loading' | 'checkFailed'>;
 
 /** What the server renders and what hydration starts from: nobody known yet. */
-const SERVER_STATE: AuthState = { user: null, loading: true };
+const SERVER_STATE: AuthState = { user: null, loading: true, checkFailed: false };
+const GUEST: AuthState = { user: null, loading: false, checkFailed: false };
 const getServerState = () => SERVER_STATE;
 
 /**
@@ -92,38 +93,38 @@ function createAuthStore() {
 }
 type AuthStore = ReturnType<typeof createAuthStore>;
 
-interface AuthActions extends Omit<AuthCtx, 'user' | 'loading'> {
+interface AuthActions extends Omit<AuthCtx, keyof AuthState> {
   store: AuthStore;
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [store] = useState(createAuthStore);
-  const setUser = useCallback((user: User | null) => store.set({ user }), [store]);
-  const setLoading = useCallback((loading: boolean) => store.set({ loading }), [store]);
 
   const fetchProfile = useCallback(async () => {
     try {
       const user = await apiGet<User>(PROFILE_PATH);
       // Another account may have left a draft here, e.g. its session expired without a logout.
       clearListingDrafts(user.id);
-      setUser(user);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) setUser(null);
-      // Бекенд недоступний — стан не чіпаємо, щоб не «виходити» через збій мережі.
+      store.set({ user, loading: false, checkFailed: false });
+    } catch {
+      // The server drops the hint together with the session. A 401 alone proves nothing: the access token
+      // may have expired while the refresh request itself failed.
+      if (!hasSessionHint()) store.set(GUEST);
+      else if (!store.get().user) store.set({ loading: true, checkFailed: true });
     }
-  }, [setUser]);
+  }, [store]);
 
   useEffect(() => {
     purgeLegacyTokens();
     purgeOldListingDrafts();
     // Без мітки сесії гість: profile дав би лише 401 (і запит під анонімний ліміт).
-    const init = hasSessionHint() ? fetchProfile() : Promise.resolve();
-    void init.finally(() => setLoading(false));
-  }, [fetchProfile, setLoading]);
+    if (hasSessionHint()) void fetchProfile();
+    else store.set(GUEST);
+  }, [fetchProfile, store]);
 
   const router = useRouter();
   useEffect(() => {
-    const onExpired = () => setUser(null);
+    const onExpired = () => store.set(GUEST);
     // SSR не бачить refresh-cookie: після оновлення сесії на клієнті перерендерити
     // серверні компоненти з новим access (lib/server-api.ts, serverGetAuthed).
     const onRefreshed = () => router.refresh();
@@ -133,7 +134,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired);
       window.removeEventListener(AUTH_REFRESHED_EVENT, onRefreshed);
     };
-  }, [router, setUser]);
+  }, [router, store]);
 
   const login = useCallback(async (email: string, password: string, captcha?: LoginCaptcha) => {
     try {
@@ -199,9 +200,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logoutAll = useCallback(async () => {
     await apiPost('/api/v1/auth/token/logout-all/'); // помилка йде до викликача: cookie лишилися
     clearListingDrafts();
-    setUser(null);
+    store.set(GUEST);
     window.location.assign('/login');
-  }, [setUser]);
+  }, [store]);
 
   // Stable for the provider's lifetime: changing it would reach dehydrated boundaries (see createAuthStore).
   const actions = useMemo<AuthActions>(

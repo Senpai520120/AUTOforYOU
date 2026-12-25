@@ -133,7 +133,7 @@ export default function NotificationsPage() {
                     <div className="flex items-center gap-2">
                       <span className="font-medium text-sm">{item.title}</span>
                       {!item.is_read && (
-                        <span className="w-2 h-2 rounded-full bg-primary flex-shrink-0" />
+                        <span className="w-2 h-2 rounded-full bg-primary flex-shrink-0"><span className="sr-only">непрочитане</span></span>
                       )}
                     </div>
                     {item.text && (

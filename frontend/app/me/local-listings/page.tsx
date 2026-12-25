@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useRequireAuth } from '@/lib/use-require-auth';
@@ -141,6 +141,7 @@ export default function MyLocalListingsPage() {
   const [soldError, setSoldError] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const [toDelete, setToDelete] = useState<LocalListing | null>(null);
   const [offSite, setOffSite] = useState<OffSiteState | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -157,6 +158,7 @@ export default function MyLocalListingsPage() {
     try {
       await localApi.remove(target.id);
       setListings(prev => prev.filter(l => l.id !== target.id));
+      headingRef.current?.focus({ preventScroll: true }); // the pressed button is gone with its row
       refreshCounts();
     } catch (e) {
       setActionError(getErrorMessage(e));
@@ -338,7 +340,7 @@ export default function MyLocalListingsPage() {
 
       <CabinetBackLink />
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-        <h1 className="text-2xl font-medium text-foreground">Мої оголошення</h1>
+        <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-medium text-foreground focus:outline-none">Мої оголошення</h1>
         <div className="flex flex-wrap justify-end gap-2">
           {user.is_verified_dealer && (
             <Button asChild variant="outline">

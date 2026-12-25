@@ -46,6 +46,7 @@ from .models import (
     TariffPeriodClash,
 )
 from .moderation_hints import collect_hints
+from .registry_admin import RegistryCheckMixin
 from .reports import sold_where_counts
 from .services import (
     NOT_SEEN,
@@ -558,7 +559,7 @@ class LocalListingImageInline(admin.TabularInline):
 
 
 @admin.register(LocalListing)
-class LocalListingAdmin(SeenVersionMixin, admin.ModelAdmin):
+class LocalListingAdmin(RegistryCheckMixin, SeenVersionMixin, admin.ModelAdmin):
     list_display = [
         'short_title', 'owner', 'status', 'region', 'city',
         'seller_type', 'agreed_to_rules', 'has_contact_in_text', 'moderated_by', 'telegram_status', 'created_at',
@@ -795,7 +796,7 @@ class AccountAgeFilter(admin.SimpleListFilter):
         return queryset.filter(**ranges.get(self.value(), {}))
 
 @admin.register(PendingLocalListingProxy)
-class ModerationQueueAdmin(SeenVersionMixin, admin.ModelAdmin):
+class ModerationQueueAdmin(RegistryCheckMixin, SeenVersionMixin, admin.ModelAdmin):
     list_display = ['short_title', 'owner_email', 'region', 'price', 'currency', 'has_contact_in_text', 'waiting',
                     'paid_top', 'created_at']
     list_filter = [WaitingTimeFilter, 'seller_type', AccountAgeFilter, EnoughPhotosFilter, 'region', 'fuel_type',

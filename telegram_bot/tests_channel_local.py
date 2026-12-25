@@ -6,8 +6,10 @@ from unittest import mock
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 
+from core import switches
 from local_listings.models import LocalListing, LocalListingImage
 from local_listings.services import approve_listing, reject_listing
+from site_settings.models import SectionPause
 from telegram_bot import channel
 from telegram_bot.models import ChannelPost, ChannelPublishingSettings
 from telegram_bot.models import ChannelPostStatus as S
@@ -589,6 +591,44 @@ class LocalRemovalTests(LocalLifecycleTestCase):
                 self.assertEqual(provider.calls, [])
                 post.refresh_from_db()
                 self.assertEqual((post.status, post.message_id), (S.POSTED, 22))
+
+
+class PausedSectionTests(LocalLifecycleTestCase):
+    """9.36: a paused section posts nothing new, but an ad taken down meanwhile leaves the channel."""
+
+    def setUp(self):
+        super().setUp()
+        self.enterContext(override_settings(SECTION_PAUSES_ACTIVE=True))
+        self.addCleanup(switches.forget)
+
+    def pause(self):
+        SectionPause.objects.get_or_create(flag="C2C_ENABLED", defaults={"reason": "incident"})
+        switches.refresh()
+
+    def resume(self):
+        SectionPause.objects.all().delete()
+        switches.refresh()
+
+    def test_ad_taken_down_during_a_pause_leaves_the_channel(self):
+        moves = {
+            "hide": (lambda ad: self.save_status(ad, Status.HIDDEN)(), f"status:{Status.HIDDEN}"),
+            "delete": (lambda ad: ad.delete(), channel.REASON_OBJECT_DELETED),
+        }
+        for name, (move, reason) in moves.items():
+            with self.subTest(name):
+                self.resume()
+                ad, post = self.posted()
+                self.pause()
+                provider = self.run_tasks(lambda ad=ad, move=move: move(ad))
+                self.assert_deleted(post, provider, reason)
+
+    def test_ad_approved_during_a_pause_is_not_posted(self):
+        self.autopost()
+        self.pause()
+        ad = self.ad()
+        provider = self.run_tasks(lambda: approve_listing(ad, self.moderator))
+        self.assertEqual(provider.calls, [])
+        self.assertFalse(ChannelPost.objects.exists())
 
 
 class LocalReturnTests(LocalLifecycleTestCase):

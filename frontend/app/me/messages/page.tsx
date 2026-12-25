@@ -139,6 +139,8 @@ export default function MessagesPage() {
       setPhotos([]);
     }
     activeIdRef.current = id;
+    setError('');
+    setFieldError('');
     setConfirmBlock(false);
     setLoadingThread(true);
     setActive(null);
@@ -185,21 +187,28 @@ export default function MessagesPage() {
   }, [activeId]);
   useVisibleInterval(pollThread, 15000, !!activeId);
 
-  // scroll to bottom when messages change
+  // To the bottom for a new message only: the earlier ones are loaded to be read from where they are.
+  const lastMessageId = active?.messages.at(-1)?.id;
   useEffect(() => {
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     bottomRef.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' });
-  }, [active?.messages.length]);
+  }, [lastMessageId]);
 
   const handleSend = async () => {
     if ((!text.trim() && !photos.length) || !activeId || sending) return;
+    const [sentText, sentPhotos] = [text, photos];
+    // The dialog may be switched, or the text go on, while the server answers.
+    const here = () => activeIdRef.current === activeId;
     setSending(true);
     setNotVerified(false);
+    setError('');
     setFieldError('');
     try {
       const msg = await sendMessage(activeId, text.trim(), photos);
-      setText('');
-      setPhotos([]);
+      if (here()) {
+        setText(now => (now.startsWith(sentText) ? now.slice(sentText.length).trimStart() : now));
+        setPhotos(now => (now === sentPhotos ? [] : now));
+      }
       setActive(prev => prev && prev.id === activeId ? {
         ...prev,
         messages: [...prev.messages, msg],
@@ -215,8 +224,11 @@ export default function MessagesPage() {
       else {
         // Текст у полі не очищаємо: користувач виправляє і надсилає знову.
         const { field, general } = sendErrorText(err);
-        if (field) setFieldError(field);
-        if (general) setError(general);
+        if (!here()) setError(`Повідомлення в попередньому діалозі не надіслано. ${field || general}`);
+        else {
+          if (field) setFieldError(field);
+          if (general) setError(general);
+        }
       }
     } finally {
       setSending(false);
@@ -284,7 +296,7 @@ export default function MessagesPage() {
       {error && (
         <div role="alert" className="mb-3 text-sm text-destructive bg-destructive/10 border border-destructive/40 rounded-lg px-4 py-2">
           {error}
-          <button className="ml-2 underline" onClick={() => setError('')}>×</button>
+          <button type="button" aria-label="Закрити" className="ml-2 underline" onClick={() => setError('')}>×</button>
         </div>
       )}
 
@@ -317,7 +329,7 @@ export default function MessagesPage() {
                       </span>
                       {conv.unread_count > 0 && (
                         <span className="bg-primary text-primary-foreground text-xs font-medium rounded-full px-1.5 py-0.5 min-w-[20px] text-center">
-                          {conv.unread_count}
+                          <span className="sr-only">непрочитаних: </span><span>{conv.unread_count}</span>
                         </span>
                       )}
                     </div>

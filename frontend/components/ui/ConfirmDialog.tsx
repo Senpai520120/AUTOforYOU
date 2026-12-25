@@ -1,6 +1,7 @@
 'use client';
 import Modal from '@/components/ui/Modal';
 import { Button } from '@/components/shadcn/button';
+import { useSingleFlight } from '@/lib/use-single-flight';
 
 interface Props {
   open: boolean;
@@ -9,7 +10,8 @@ interface Props {
   confirmLabel?: string;
   cancelLabel?: string;
   busy?: boolean;
-  onConfirm: () => void;
+  /** A second press waits for the returned promise. */
+  onConfirm: () => unknown;
   onCancel: () => void;
 }
 
@@ -17,6 +19,7 @@ interface Props {
 export default function ConfirmDialog({
   open, title, message, confirmLabel = 'Видалити', cancelLabel = 'Скасувати', busy, onConfirm, onCancel,
 }: Props) {
+  const once = useSingleFlight();
   if (!open) return null;
   return (
     <Modal title={title} onClose={onCancel} maxWidth="max-w-sm">
@@ -25,7 +28,7 @@ export default function ConfirmDialog({
         <Button autoFocus type="button" variant="outline" onClick={onCancel}>
           {cancelLabel}
         </Button>
-        <Button type="button" variant="destructive" disabled={busy} onClick={onConfirm} className="font-medium">
+        <Button type="button" variant="destructive" disabled={busy} onClick={() => once(onConfirm)} className="font-medium">
           {confirmLabel}
         </Button>
       </div>

@@ -98,6 +98,11 @@ class CleanAttributionTests(TestCase):
         self.assertEqual(clean_attribution({'page_url': 'javascript:alert(1)'})['page_url'], '')
         self.assertEqual(clean_attribution({'page_url': 'calculator'})['page_url'], '')
 
+    def test_token_of_an_unsubscribe_link_is_dropped(self):
+        for page in ('/unsubscribe/MTI:abc-token', 'https://autoforyou.ua/unsubscribe/MTI:abc-token?x=1'):
+            with self.subTest(page):
+                self.assertEqual(clean_attribution({'entry_page_url': page})['entry_page_url'], '/unsubscribe')
+
     def test_non_dict_input(self):
         self.assertEqual(clean_attribution('x'),
                          {'utm': {}, 'referrer': '', 'entry_page_url': '', 'page_url': ''})

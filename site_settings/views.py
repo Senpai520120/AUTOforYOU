@@ -25,7 +25,7 @@ class SiteSettingsView(APIView):
         if data is None:
             data = dict(PublicSiteSettingsSerializer(SiteSettings.load()).data)
             cache.set(PUBLIC_CACHE_KEY, data, CACHE_TTL)
-        # Флаги не кэшируем: это значения из окружения, дешёвые и не должны залипать в кэше.
+        # Флаги здесь не кэшируем: у пауз из админки свой короткий кэш (core/switches.py), залипать дольше им нельзя.
         data = {**data, **{f'{name}_enabled': module_enabled(name) for name in MODULE_FLAGS}}
         data['c2c_enabled'] = c2c_enabled()
         data['c2c_public_posting_enabled'] = c2c_public_posting_enabled()

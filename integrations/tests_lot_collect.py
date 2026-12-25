@@ -133,6 +133,24 @@ class CheckTests(CleanCacheTestCase):
                 self.assertEqual(set(self._states().values()), {'active'})
                 alert.assert_called_once()
 
+    def test_file_without_most_of_the_lots_removes_nothing(self):
+        run, alert = self._check(self._file(csv_row(1)))
+        self.assertIsNone(run)
+        self.assertEqual(set(self._states().values()), {'active'})
+        self.assertIn('зникло 2 з 3', alert.call_args.args[0])
+
+    def test_lots_marked_sold_are_not_taken_for_a_broken_file(self):
+        self._check(self._file(*(csv_row(n, state='sold') for n in (1, 2, 3))))
+        self.assertEqual(set(self._states().values()), {'sold'})
+
+    def test_alert_that_reached_nobody_is_sent_again(self):
+        with patch('integrations.lot_collect._send_failed_task_alert', side_effect=[False, True]) as alert:
+            LotSource.objects.filter(pk=self.source.pk).update(csv_data='')
+            for _ in range(3):
+                with self.assertRaises(SourceUnavailable):
+                    sync_source(self.source.pk, 'check')
+        self.assertEqual(alert.call_count, 2)
+
     def test_cut_file_removes_nothing(self):
         run, _ = self._check(self._file(csv_row(1), 'A2,1HG'))
         self.assertEqual(set(self._states().values()), {'active'})

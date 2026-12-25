@@ -37,6 +37,14 @@ _NOT_MODIFIED = 'not_modified'               # same text again: counts as succes
 _EXPECTED_REASONS = (MESSAGE_NOT_FOUND, CANT_DELETE, NO_TEXT)
 
 
+# aiohttp failures to open the connection (their names lead the message of aiogram's network error).
+_NOT_CONNECTED = ('ClientConnector', 'ClientProxyConnectionError')
+
+
+class NotSentError(ConnectionError):
+    """The request never reached Telegram: sending again cannot double a message (9.44)."""
+
+
 @dataclass
 class SendResult:
     ok: bool
@@ -146,7 +154,8 @@ class RealTelegramProvider(TelegramProvider):
             raise
         except (TelegramNetworkError, TelegramServerError) as exc:  # 5xx Telegram - тоже временный сбой
             record_error(self.key, ConnectionError(type(exc).__name__))
-            raise ConnectionError(type(exc).__name__) from None
+            not_sent = isinstance(exc, TelegramNetworkError) and exc.message.startswith(_NOT_CONNECTED)
+            raise (NotSentError if not_sent else ConnectionError)(type(exc).__name__) from None
         except TelegramBadRequest as exc:
             reason = _bad_request_reason(exc)
             if reason == _NOT_MODIFIED:

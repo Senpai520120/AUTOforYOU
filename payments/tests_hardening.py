@@ -91,7 +91,7 @@ class RevertEffectTests(CleanCacheTestCase):
     def test_partial_refund_still_reverts_but_is_flagged(self):
         tariff = make_tariff('rv-top7', 'top', '10.00', 7)
         payment = self._paid(tariff, 'rv-13')
-        with self.assertLogs('payments.views', level='WARNING'):
+        with self.assertLogs('payments.services', level='WARNING'):
             resp = self.anon.post(CALLBACK, signed(payment, 'reversed', refund_amount='3.00'), format='json')
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         payment.refresh_from_db()

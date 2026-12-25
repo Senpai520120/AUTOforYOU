@@ -235,6 +235,22 @@ class ImportTests(ImportMixin, CleanCacheTestCase):
 
         self.assertEqual(MvsRegistration.objects.count(), 1)
 
+    def test_broken_archive_of_an_old_year_does_not_hold_back_the_new_one(self):
+        resources = {2025: (f'{ZIP_URL}?2025', timezone.now()), 2026: (ZIP_URL, timezone.now())}
+
+        def import_year(client, year, *args):
+            if year == 2025:
+                raise mvs.MvsImportError('змінилися колонки')
+            imported.append(year)
+
+        imported = []
+        with mock.patch.object(mvs, 'fetch_resources', return_value=resources), \
+                mock.patch.object(mvs, 'import_year', side_effect=import_year), \
+                self.assertRaisesMessage(mvs.MvsImportError, '2025: змінилися колонки'):
+            mvs.run_import(years=[2025, 2026])
+
+        self.assertEqual(imported, [2026])
+
     def test_older_file_never_replaces_newer_data(self):
         self.load([row(reg_date='02.07.2026')])
 

@@ -12,7 +12,7 @@ const meta = {
   args: {
     sections: {
       flags: sectionFlags({ c2c_enabled: true, c2c_public_posting_enabled: true }),
-      content: { landings: true, howItWorks: true, about: true, customs: true, prices: true, cases: true },
+      content: { landings: true, howItWorks: true, about: true, customs: true, prices: true, cases: true, blog: true },
     },
     user: null,
     unreadMessages: 0,

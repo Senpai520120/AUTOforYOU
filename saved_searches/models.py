@@ -25,6 +25,14 @@ class SavedSearchQuerySet(models.QuerySet):
         kinds = [kind for kind, default in DEFAULT_FREQUENCY.items() if default == frequency]
         return self.filter(models.Q(frequency=frequency) | models.Q(frequency='', kind__in=kinds))
 
+    def to_alert(self, kind):
+        """Searches that may write: the owner asked for it and the account is neither banned nor being deleted."""
+        return self.filter(
+            kind=kind, notify=True,
+            user__is_active=True, user__is_banned=False, user__deleted_at__isnull=True,
+            user__deletion_scheduled_at__isnull=True,
+        )
+
 
 class SavedSearch(models.Model):
     Kind = SavedSearchKind

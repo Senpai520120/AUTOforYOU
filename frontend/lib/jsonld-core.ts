@@ -108,6 +108,35 @@ export function buildItemListLd(siteUrl: string, items: Crumb[]): JsonLd | null 
   };
 }
 
+export interface ArticleInput {
+  url: string;
+  headline: string;
+  description: string;
+  datePublished: string;
+  dateModified: string;
+  image?: string | null;
+}
+
+/** Article whose publisher and author is the site: no person is ever named. */
+export function buildArticleLd(site: SiteIdentity, a: ArticleInput): JsonLd {
+  const image = httpUrl(a.image);
+  const publisher = { '@type': 'Organization', name: site.name, url: site.url };
+  return {
+    '@context': CONTEXT,
+    '@type': 'Article',
+    headline: clean(a.headline),
+    description: clean(a.description),
+    datePublished: a.datePublished,
+    dateModified: a.dateModified,
+    url: a.url,
+    mainEntityOfPage: a.url,
+    inLanguage: 'uk',
+    author: publisher,
+    publisher,
+    ...(image ? { image: [image] } : {}),
+  };
+}
+
 export interface FaqEntry {
   question: string;
   answer: string;

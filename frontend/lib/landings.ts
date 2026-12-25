@@ -6,7 +6,7 @@
  */
 import { INTERNAL_API_URL, internalHeaders } from '@/lib/config.server';
 import { publicMedia } from '@/lib/server-api';
-import type { LandingDetail, LandingListItem, LandingSelectionDetail, LandingSelectionItem } from '@/lib/types';
+import type { AdLanding, LandingDetail, LandingListItem, LandingSelectionDetail, LandingSelectionItem } from '@/lib/types';
 
 const DEFAULT_REVALIDATE = 60;
 
@@ -39,6 +39,10 @@ async function getOne<T>(path: string): Promise<LandingResult<T>> {
 
 export function getLanding(slug: string): Promise<LandingResult> {
   return getOne<LandingDetail>(`${encodeURIComponent(slug)}/`);
+}
+
+export function getAdLanding(slug: string): Promise<LandingResult<AdLanding>> {
+  return getOne<AdLanding>(`ad/${encodeURIComponent(slug)}/`);
 }
 
 export function getSelection(slug: string): Promise<LandingResult<LandingSelectionDetail>> {
