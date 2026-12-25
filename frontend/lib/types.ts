@@ -998,7 +998,7 @@ export interface ImportEstimateResponse {
 export type LeadStatus =
   | 'new' | 'in_progress' | 'contract' | 'car_bought' | 'in_transit'
   | 'customs' | 'delivered' | 'rejected' | 'spam';
-export type LeadSource = 'calculator' | 'listing' | 'landing' | 'home' | 'local_listing';
+export type LeadSource = 'calculator' | 'listing' | 'landing' | 'home' | 'local_listing' | 'ad_landing';
 export type LeadContactMethod = 'phone' | 'telegram' | 'viber';
 export type LeadNeededWhen = 'asap' | 'month' | 'three_months' | 'later';
 
@@ -1314,6 +1314,24 @@ export interface LandingCalculation {
     auction?: string;
     us_port?: string;
   } & Record<string, unknown>;
+}
+
+/** Ad page /l/<slug> (9.30). `price` is there only when a model page with a calculation is linked. */
+export interface AdLanding {
+  slug: string;
+  title: string;
+  subtitle: string;
+  benefits: string[];
+  price?: {
+    vehicle: string;
+    year: number;
+    total_usd: string;
+    total_uah: string;
+    is_estimate: boolean;
+    is_demo: boolean;
+    rates_valid_from: string | null;
+    exclusions: string[];
+  };
 }
 
 export interface LandingDetail {

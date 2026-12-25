@@ -12,7 +12,7 @@ export interface PublicAnalytics {
 }
 
 /** Параметри події: лише категорії. Жодних імен, телефонів, email, id заявок і текстів. */
-export type EventParams = { source?: 'calculator' | 'listing' | 'landing' | 'register' | 'home' | 'local_listing' };
+export type EventParams = { source?: 'calculator' | 'listing' | 'landing' | 'register' | 'home' | 'local_listing' | 'ad_landing' };
 
 export interface AnalyticsProvider {
   readonly key: string;
