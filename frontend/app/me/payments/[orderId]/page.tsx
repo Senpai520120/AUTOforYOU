@@ -1,6 +1,5 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { Printer } from 'lucide-react';
 import { useRequireAuth } from '@/lib/use-require-auth';
@@ -11,6 +10,7 @@ import { formatDateLong, formatMoney } from '@/lib/format';
 import { ICON_STROKE } from '@/lib/utils';
 import { Button } from '@/components/shadcn/button';
 import LoadingState from '@/components/ui/LoadingState';
+import CabinetBackLink from '@/components/ui/CabinetBackLink';
 import ErrorState from '@/components/ui/ErrorState';
 import EmptyState from '@/components/ui/EmptyState';
 
@@ -44,7 +44,7 @@ export default function PaymentReceiptPage() {
 
   return (
     <div className="max-w-xl mx-auto">
-      <Link href="/me/payments" className="text-sm text-link hover:underline print:hidden">← Платежі</Link>
+      <CabinetBackLink href="/me/payments" label="Платежі" />
       {error != null && (missing
         ? <EmptyState title="Підтвердження немає" hint="Воно є лише для ваших оплачених платежів." />
         : <ErrorState error={error} onRetry={() => { setError(null); load(); }} />)}

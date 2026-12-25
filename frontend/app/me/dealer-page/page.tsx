@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { dealerPageApi } from '@/api/dealers';
 import DealerPageForm from '@/components/dealers/DealerPageForm';
-import EmptyState from '@/components/ui/EmptyState';
+import DealersOnly from '@/components/dealers/DealersOnly';
 import ErrorState from '@/components/ui/ErrorState';
 import LoadingState from '@/components/ui/LoadingState';
 import { ApiError } from '@/lib/errors';
@@ -47,8 +47,7 @@ export default function MyDealerPageScreen() {
       <CabinetBackLink />
       <h1 className="mb-4 text-2xl font-medium text-foreground">{DEALER_PAGE_LABEL}</h1>
       {!isDealer ? (
-        <EmptyState title="Сторінка доступна перевіреним дилерам" hint="Подайте заявку на статус дилера."
-          action={{ label: 'До кабінету', href: '/me' }} />
+        <DealersOnly title="Сторінка доступна перевіреним дилерам" />
       ) : error ? <ErrorState error={error} onRetry={load} />
         : data ? <DealerPageForm initial={data} />
         : <LoadingState />}

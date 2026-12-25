@@ -53,6 +53,7 @@ export default function MyShipmentsPage() {
           hint={managerContact
             ? `Зверніться до менеджера, щоб додати контейнер: ${managerContact}`
             : 'Зверніться до менеджера, щоб додати контейнер'}
+          action={{ label: 'Контакти', href: '/contacts' }}
         />
       ) : (
         <div className="space-y-4">

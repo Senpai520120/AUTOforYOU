@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { getNotificationSettings, patchNotificationSettings } from '@/api/notifications';
+import CabinetBackLink from '@/components/ui/CabinetBackLink';
 import LoadingState from '@/components/ui/LoadingState';
 import ErrorState from '@/components/ui/ErrorState';
 import { getErrorMessage } from '@/lib/errors';
@@ -62,14 +63,10 @@ export default function NotificationSettingsPage() {
 
   return (
     <div className="max-w-2xl mx-auto space-y-4">
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Link href="/me" className="hover:text-link">Кабінет</Link>
-        <span>/</span>
-        <Link href="/me/notifications" className="hover:text-link">Сповіщення</Link>
-        <span>/</span>
-        <span>Налаштування</span>
+      <div>
+        <CabinetBackLink href="/me/notifications" label="Сповіщення" />
+        <h1 className="text-2xl font-medium text-foreground">Налаштування сповіщень</h1>
       </div>
-      <h1 className="text-2xl font-medium text-foreground">Налаштування сповіщень</h1>
 
       {error ? (
         <ErrorState error={error} onRetry={load} />

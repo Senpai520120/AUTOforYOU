@@ -8,7 +8,8 @@ import PhoneVerifyTelegram from '@/components/PhoneVerifyTelegram';
 import { Button } from '@/components/shadcn/button';
 import { Input } from '@/components/shadcn/input';
 import EmailNotVerified from '@/components/ui/EmailNotVerified';
-import EmptyState from '@/components/ui/EmptyState';
+import DealersOnly from '@/components/dealers/DealersOnly';
+import CabinetBackLink from '@/components/ui/CabinetBackLink';
 import LoadingState from '@/components/ui/LoadingState';
 import { useAuth } from '@/lib/auth-context';
 import { ApiError, firstDataMessage, getErrorMessage } from '@/lib/errors';
@@ -166,15 +167,10 @@ export default function ImportListingsPage() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <div className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
-        <Link href="/me/local-listings" className="hover:text-link">Мої оголошення</Link>
-        <span>/</span>
-        <span>Завантаження з CSV</span>
-      </div>
+      <CabinetBackLink href="/me/local-listings" label="Мої оголошення" />
       <h1 className="mb-4 text-2xl font-medium text-foreground">Завантажити з CSV</h1>
       {user.is_verified_dealer ? <><ImportForm /><DealerFeed /></> : (
-        <EmptyState title="Завантаження доступне перевіреним дилерам" hint="Подайте заявку на статус дилера."
-          action={{ label: 'До кабінету', href: '/me' }} />
+        <DealersOnly title="Завантаження доступне перевіреним дилерам" />
       )}
     </div>
   );
