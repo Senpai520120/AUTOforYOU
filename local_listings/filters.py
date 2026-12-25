@@ -260,7 +260,8 @@ class LocalListingFilter(BaseFilterBackend):
             queryset = queryset.filter(pk__in=parse_ids(request.query_params["ids"]))
         found = apply_local_listing_filters(queryset, params)
         # typos are tried only when nothing matches exactly, so exact ads are never mixed with look-alikes
-        if "search" in params and not found.exists():
+        # count(), not exists(): for one row PostgreSQL leaves the indexes and parses every description (9.79)
+        if "search" in params and not found.count():
             similar = apply_local_listing_filters(queryset, params, similar=True)
             if similar.exists():
                 found = similar
