@@ -171,7 +171,7 @@ test.describe('Фото оголошення: продавець', () => {
       buffer: Buffer.from('<html><body><script>alert(document.cookie)</script></body></html>'),
     });
     expect((await rejectedHtml).status()).toBe(400);
-    await expect(page.getByText(/evil\.jpg: Файл не є зображенням/)).toBeVisible();
+    await expect(page.getByText(/«evil\.jpg»: Файл не є зображенням/)).toBeVisible();
 
     // 4.2: файл понад ліміт відсікає форма (ліміт з /local/config/), запиту на сервер немає.
     // Серверну перевірку розміру покривають backend-тести core/uploads.

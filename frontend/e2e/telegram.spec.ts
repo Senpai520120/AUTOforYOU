@@ -7,6 +7,7 @@
  */
 import { test, expect, storageStatePath } from './fixtures';
 
+const ME_URL = '**/api/v1/auth/profile/';
 const LINK_TOKEN_URL = '**/api/v1/telegram/link-token/';
 
 test.describe('Гість', () => {
@@ -92,8 +93,34 @@ test.describe('Покупець без прив\'язки', () => {
   });
 });
 
-// Привязанный пользователь: фикстуры 0.4 не содержат Telegram-привязанного покупателя.
-test.fixme('P41-linked: статус і «Відв\'язати Telegram» у прив\'язаного → 0.4 (фікстура з telegram_id)', async () => {});
+test.describe('Покупець із прив\'язаним Telegram', () => {
+  test.use({ storageState: storageStatePath('buyer') });
+
+  test('P41-linked: відв\'язка просить пароль, з правильним Telegram відв\'язано', async ({ page }) => {
+    let linked = true;
+    await page.route(ME_URL, async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...(await response.json()), telegram_id: linked ? 777 : null } });
+    });
+    await page.route('**/api/v1/telegram/link/', (route) => {
+      if (route.request().postDataJSON()?.password !== 'right-password') {
+        return route.fulfill({ status: 400, json: { password: ['Невірний пароль.'] } });
+      }
+      linked = false;
+      return route.fulfill({ json: { ok: true } });
+    });
+    await page.goto('/me/telegram');
+    await expect(page.getByText('Telegram прив\'язано')).toBeVisible();
+    await page.getByRole('button', { name: 'Відв\'язати Telegram' }).click();
+    const field = page.getByLabel('Пароль від акаунту');
+    await field.fill('wrong-password');
+    await page.getByRole('button', { name: 'Відв\'язати' }).click();
+    await expect(page.getByText('Невірний пароль.')).toBeVisible();
+    await field.fill('right-password');
+    await page.getByRole('button', { name: 'Відв\'язати' }).click();
+    await expect(page.getByText('Telegram ще не прив\'язаний до вашого акаунту.')).toBeVisible();
+  });
+});
 
 test.describe('13.19: Telegram-блок на головній', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
