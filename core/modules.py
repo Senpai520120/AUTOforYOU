@@ -1,9 +1,9 @@
 """Флаги включения замороженных модулей (задача 2.8). Единственная точка чтения: module_enabled().
 
-Источник правды - переменные окружения (`LOTS_ENABLED` и др.), в админке не редактируются.
-По умолчанию все модули выключены. Смена значения требует перезапуска backend.
+Верхняя граница - переменные окружения (`LOTS_ENABLED` и др.): по умолчанию все модули выключены, смена значения
+требует перезапуска backend. Из админки включённый модуль можно только приостановить (9.36, core/switches.py).
 """
-from django.conf import settings
+from core.switches import is_on
 
 # имя модуля -> имя настройки в core/settings.py
 MODULE_FLAGS = {
@@ -32,4 +32,4 @@ def module_enabled(name: str) -> bool:
     required = MODULE_REQUIRES.get(name)
     if required and not module_enabled(required):
         return False
-    return bool(getattr(settings, MODULE_FLAGS[name], False))
+    return is_on(MODULE_FLAGS[name])

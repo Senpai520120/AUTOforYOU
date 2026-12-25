@@ -45,7 +45,7 @@ async def cmd_help(message: Message) -> None:
 
     text = await aget_text('help')
     if message.chat.type == 'private':
-        if available_kinds():
+        if await sync_to_async(available_kinds)():
             text += '\n' + await aget_text('help_searches')
         if await sync_to_async(section_open_for)(message.from_user.id):
             text += '\n' + await aget_text('help_ads')

@@ -13,6 +13,7 @@ from django.utils import timezone
 from audit.models import AuditAction, AuditLog
 from core.c2c import switch_states
 from core.modules import MODULE_FLAGS, module_enabled
+from core.switches import allowed_by_environment, is_on
 from feedback.models import ContactMessage, MessageStatus
 from leads.models import Lead, LeadPartnerStatusChange, LeadStatus, PartnerStatus
 from local_listings.models import LocalListing, PendingLocalListingProxy
@@ -20,6 +21,7 @@ from messaging.models import Conversation
 from payments.models import Payment
 from reports.models import Report
 from services.models import ProProfile, ProStatus
+from site_settings.models import SectionPause
 from task_ledger.models import FailedTask
 from users.models import DealerApplication
 
@@ -56,18 +58,25 @@ MODULE_LABELS = {
 
 
 def site_sections() -> list[dict]:
-    """Which parts of the site are on (9.36). View only: the switches live in the environment (core/modules.py).
+    """Which parts of the site are on (9.36).
 
-    `blocked` - the switch is on, but the section it belongs to is off.
+    `allowed` - the environment lets it work; `pause` - the SectionPause of an administrator, if any;
+    `blocked` - it is allowed and not paused, but the section it belongs to is off.
     """
+    pauses = SectionPause.objects.in_bulk()
     rows = [
         *switch_states(),
         *((MODULE_LABELS.get(name, name), flag, module_enabled(name)) for name, flag in MODULE_FLAGS.items()),
-        ('Вхід через Google', 'GOOGLE_LOGIN_ENABLED', settings.GOOGLE_LOGIN_ENABLED),
-        ('Вхід через Telegram', 'TELEGRAM_LOGIN_ENABLED', settings.TELEGRAM_LOGIN_ENABLED),
+        ('Вхід через Google', 'GOOGLE_LOGIN_ENABLED', is_on('GOOGLE_LOGIN_ENABLED')),
+        ('Вхід через Telegram', 'TELEGRAM_LOGIN_ENABLED', is_on('TELEGRAM_LOGIN_ENABLED')),
     ]
-    return [{'label': label, 'flag': flag, 'enabled': enabled, 'blocked': not enabled and bool(getattr(settings, flag))}
-            for label, flag, enabled in rows]
+    return [_section(label, flag, enabled, pauses.get(flag)) for label, flag, enabled in rows]
+
+
+def _section(label: str, flag: str, enabled: bool, pause: SectionPause | None) -> dict:
+    allowed = allowed_by_environment(flag)
+    return {'label': label, 'flag': flag, 'enabled': enabled, 'allowed': allowed, 'pause': pause,
+            'blocked': allowed and not enabled and pause is None}
 
 
 def _queue(queryset, since_field: str) -> dict:
