@@ -13,7 +13,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from .fiscal import get_fiscal_provider
-from .models import Payment
+from .models import PAID_OTHERWISE, Payment
 from .providers import get_payment_provider
 
 logger = logging.getLogger(__name__)
@@ -388,9 +388,12 @@ def apply_provider_answer(provider, payment, decoded) -> str:
 
     if not _callback_matches(payment, decoded):
         logger.warning('LiqPay callback: платёж %s - action/amount/currency не совпали с заказом', payment.pk)
-        payment.liqpay_raw = decoded
+        reported = payment.is_not_applied
+        payment.liqpay_raw = {**decoded, 'afy_note': PAID_OTHERWISE} if new_status == S.COMPLETED else decoded
         payment.status = S.FAILED
         payment.save(update_fields=['status', 'liqpay_raw', 'updated_at'])
+        if payment.is_not_applied and not reported:
+            _alert_not_applied(payment.pk)
         return payment.status
 
     payment.liqpay_status = liqpay_status
@@ -399,10 +402,19 @@ def apply_provider_answer(provider, payment, decoded) -> str:
     payment.status = new_status
     payment.save(update_fields=['status', 'liqpay_status', 'liqpay_payment_id', 'liqpay_raw', 'updated_at'])
 
-    if payment.status == S.COMPLETED and apply_payment_effect(payment):
-        logger.info('LiqPay: payment %s completed', payment.pk)
+    if payment.status == S.COMPLETED:
+        if apply_payment_effect(payment):
+            logger.info('LiqPay: payment %s completed', payment.pk)
+        else:
+            _alert_not_applied(payment.pk)
 
     return payment.status
+
+
+def _alert_not_applied(payment_id: int) -> None:
+    from .tasks import alert_not_applied  # tasks.py imports this module
+
+    transaction.on_commit(lambda: alert_not_applied.delay(payment_id), robust=True)
 
 
 # A checkout page may still be open in the payer's tab, so a fresh order is not asked about.

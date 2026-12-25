@@ -1,6 +1,17 @@
 from django.conf import settings
 from django.db import models
 
+# `afy_note` of an order LiqPay reported as paid with another amount, currency or action.
+PAID_OTHERWISE = 'paid_otherwise'
+
+
+class PaymentQuerySet(models.QuerySet):
+    def not_applied(self):
+        """The money came, the service was not switched on: the ad is gone or closed, the price is not confirmed,
+        or LiqPay took another sum than the order has."""
+        return self.filter(models.Q(status=Payment.Status.COMPLETED, applied_at__isnull=True)
+                           | models.Q(status=Payment.Status.FAILED, liqpay_raw__afy_note=PAID_OTHERWISE))
+
 
 class Payment(models.Model):
     class Status(models.TextChoices):
@@ -87,6 +98,8 @@ class Payment(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    objects = PaymentQuerySet.as_manager()
+
     class Meta:
         verbose_name = 'Платіж'
         verbose_name_plural = 'Платежі'
@@ -97,6 +110,12 @@ class Payment(models.Model):
 
     def __str__(self):
         return f'Платіж #{self.order_id} — {self.amount} {self.currency} [{self.status}]'
+
+    @property
+    def is_not_applied(self) -> bool:
+        if self.status == self.Status.FAILED:
+            return isinstance(self.liqpay_raw, dict) and self.liqpay_raw.get('afy_note') == PAID_OTHERWISE
+        return self.status == self.Status.COMPLETED and self.applied_at is None
 
     def bought_terms(self) -> tuple[str, int]:
         """(tariff type, days) of a promotion order. Needs `tariff`."""
