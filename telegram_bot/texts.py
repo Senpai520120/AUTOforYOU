@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 
 HTML = 'html'
 PLAIN = 'plain'
+BOT_PROFILE_LIMITS = {'bot_description': 512, 'bot_about': 120}  # Bot API: setMyDescription, setMyShortDescription
 ALLOWED_TAGS = ('b', 'i', 'u', 's', 'a', 'code', 'pre')
 CACHE_PREFIX = 'bottext:'
 CACHE_TTL = 300  # страховка для нескольких процессов; основной сброс - сигналы post_save/post_delete
@@ -37,13 +38,9 @@ class TextDef:
 
 REGISTRY: dict[str, TextDef] = {
     'start': TextDef(
-        HTML, 'Ответ на /start',
-        'Ласкаво просимо до AUTOforYOU! 🚗\n\n'
-        '/help — список команд\n'
-        '/prigon — заявка на пригін авто\n'
-        '/latest — останні оголошення\n'
-        '/unlink — відв\'язати акаунт\n\n'
-        'Щоб отримувати сповіщення — прив\'яжіть акаунт у особистому кабінеті.',
+        HTML, 'Ответ на /start: текст над меню',
+        '🚗 <b>AUTOforYOU</b>\n'
+        'Пригін авто, свіжі пропозиції та сповіщення з сайту. Оберіть дію:',
     ),
     'start_other_payload': TextDef(
         HTML, 'Ответ на /start с неизвестным параметром ссылки',
@@ -52,12 +49,10 @@ REGISTRY: dict[str, TextDef] = {
     ),
     'help': TextDef(
         HTML, 'Ответ на /help',
-        '<b>Команди бота:</b>\n'
-        '/start — привітання\n'
-        '/help — ця довідка\n'
+        '<b>Усе є в меню:</b> /start\n'
         '/prigon — заявка на пригін авто\n'
-        '/latest — 3–5 свіжих оголошень (в наявності або в дорозі)\n'
-        '/unlink — відв\'язати Telegram від акаунту',
+        '/latest — свіжі авто\n'
+        "/unlink — відв'язати акаунт",
     ),
     'latest_empty': TextDef(HTML, 'Ответ на /latest, когда объявлений нет', 'Наразі немає активних оголошень.'),
     'latest_item': TextDef(
@@ -107,7 +102,7 @@ REGISTRY: dict[str, TextDef] = {
     ),
     'unlink_not_linked': TextDef(HTML, 'Ответ на /unlink: аккаунт не привязан',
                                  'ℹ️ Цей Telegram не прив\'язано до жодного акаунту.'),
-    'cmd_start': TextDef(PLAIN, 'Описание /start в меню команд (до 256 символов)', 'Привітання'),
+    'cmd_start': TextDef(PLAIN, 'Описание /start в меню команд (до 256 символов)', 'Головне меню'),
     'cmd_help': TextDef(PLAIN, 'Описание /help в меню команд', 'Список команд'),
     'cmd_latest': TextDef(PLAIN, 'Описание /latest в меню команд', 'Останні оголошення'),
     'cmd_unlink': TextDef(PLAIN, 'Описание /unlink в меню команд', 'Відв\'язати акаунт'),
@@ -583,6 +578,391 @@ REGISTRY: dict[str, TextDef] = {
         'Старіші →',
     ),
     # `/prigon` (9.42): an import request left in the bot.
+    'bot_description': TextDef(
+        PLAIN, 'Текст в пустом чате над кнопкой «Почати»/Start (до 512 символов)',
+        '🚗 AUTOforYOU — пригін авто та оголошення.\n'
+        '\n'
+        '• розрахунок і заявка на пригін\n'
+        '• пошук авто та сповіщення про нові\n'
+        '• заявки для майстрів\n'
+        '\n'
+        'Натисніть кнопку нижче, щоб почати 👇',
+    ),
+    'bot_about': TextDef(
+        PLAIN, 'Профиль бота и карточка при пересылке ссылки (до 120 символов)',
+        'Пригін авто, пошук авто та сповіщення з сайту AUTOforYOU',
+    ),
+    'welcome': TextDef(
+        HTML, 'Первое сообщение после «Почати»: под ним постоянная кнопка меню',
+        'Вітаємо! 👋 Кнопка «🏠 Меню» завжди внизу екрана: вона поверне вас на початок з будь-якого місця.',
+    ),
+    'cmd_find': TextDef(
+        PLAIN, 'Описание /find в меню команд',
+        'Знайти авто в оголошеннях',
+    ),
+    'cmd_master': TextDef(
+        PLAIN, 'Описание /master в меню команд',
+        'Меню майстра: заявки клієнтів',
+    ),
+    'help_find': TextDef(
+        HTML, 'Дополнение к /help, пока раздел объявлений открыт',
+        '/find — знайти авто: напишіть марку, рік або ціну',
+    ),
+    'help_master': TextDef(
+        HTML, 'Дополнение к /help, пока раздел мастеров открыт',
+        '/master — меню майстра: заявки та стрічка',
+    ),
+    'btn_menu': TextDef(
+        PLAIN, 'Кнопка: главное меню',
+        '🏠 Меню',
+    ),
+    'btn_menu_prigon': TextDef(
+        PLAIN, 'Меню: заявка на пригон',
+        '🚢 Пригнати авто',
+    ),
+    'btn_menu_find': TextDef(
+        PLAIN, 'Меню: поиск авто',
+        '🔍 Знайти авто',
+    ),
+    'btn_menu_fresh': TextDef(
+        PLAIN, 'Меню: свежие авто',
+        '🆕 Свіжі авто',
+    ),
+    'btn_menu_sell': TextDef(
+        PLAIN, 'Меню: подать объявление',
+        '➕ Продати авто',
+    ),
+    'btn_menu_searches': TextDef(
+        PLAIN, 'Меню: сохранённые поиски',
+        '🔔 Мої пошуки',
+    ),
+    'btn_menu_requests': TextDef(
+        PLAIN, 'Меню: заявки пользователя',
+        '📋 Мої заявки',
+    ),
+    'btn_menu_account': TextDef(
+        PLAIN, 'Меню: аккаунт',
+        '👤 Акаунт',
+    ),
+    'btn_menu_contacts': TextDef(
+        PLAIN, 'Меню: контакты и связь с брокером',
+        "💬 Зв'язок",
+    ),
+    'btn_menu_channel': TextDef(
+        PLAIN, 'Кнопка-ссылка: канал с объявлениями',
+        '📣 Канал з оголошеннями',
+    ),
+    'btn_menu_link': TextDef(
+        PLAIN, 'Кнопка-ссылка: привязать аккаунт',
+        "🔗 Прив'язати акаунт",
+    ),
+    'btn_menu_master': TextDef(
+        PLAIN, 'Меню: перейти в меню мастера',
+        '🔧 Меню майстра',
+    ),
+    'btn_menu_common': TextDef(
+        PLAIN, 'Меню мастера: перейти в общее меню',
+        '🚗 Меню покупця',
+    ),
+    'btn_menu_broker': TextDef(
+        PLAIN, 'Кнопка-ссылка брокера; после текста - число новых заявок',
+        'Нові заявки на пригін',
+    ),
+    'btn_menu_requests_site': TextDef(
+        PLAIN, 'Кнопка-ссылка: заявки на пригон на сайте',
+        'Заявки на пригін на сайті',
+    ),
+    'btn_menu_jobs_site': TextDef(
+        PLAIN, 'Кнопка-ссылка: заявки мастерам на сайте',
+        'Заявки майстрам на сайті',
+    ),
+    'btn_menu_phone': TextDef(
+        PLAIN, 'Аккаунт: подтвердить телефон',
+        '📱 Підтвердити телефон',
+    ),
+    'btn_menu_messages': TextDef(
+        PLAIN, 'Кнопка-ссылка: сообщения на сайте',
+        'Повідомлення',
+    ),
+    'btn_menu_notices': TextDef(
+        PLAIN, 'Кнопка-ссылка: уведомления на сайте',
+        'Сповіщення',
+    ),
+    'btn_menu_unlink': TextDef(
+        PLAIN, 'Аккаунт: отвязать Telegram',
+        "Відв'язати Telegram",
+    ),
+    'btn_menu_unlink_yes': TextDef(
+        PLAIN, 'Подтвердить отвязку',
+        "Так, відв'язати",
+    ),
+    'btn_menu_contacts_site': TextDef(
+        PLAIN, 'Кнопка-ссылка: страница контактов',
+        'Контакти на сайті',
+    ),
+    'menu_guest': TextDef(
+        HTML, 'Меню: Telegram не привязан',
+        "ℹ️ Прив'яжіть акаунт на сайті, щоб бачити тут свої оголошення, заявки та сповіщення.",
+    ),
+    'menu_need_link': TextDef(
+        HTML, 'Раздел доступен только привязанному аккаунту',
+        "ℹ️ Щоб відкрити цей розділ, прив'яжіть Telegram в особистому кабінеті на сайті, "
+        'розділ «Telegram».',
+    ),
+    'menu_requests': TextDef(
+        HTML, 'Заголовок списка своих заявок',
+        '<b>Ваші останні заявки</b>',
+    ),
+    'menu_request': TextDef(
+        HTML, 'Строка заявки',
+        '• {name} — {status}, {date}',
+        ('name', 'status', 'date'),
+    ),
+    'menu_requests_empty': TextDef(
+        HTML, 'Заявок нет',
+        'Заявок ще немає. Напишіть, яке авто шукаєте, і менеджер розрахує вартість пригону.',
+    ),
+    'menu_account': TextDef(
+        HTML, 'Экран аккаунта',
+        '<b>Ваш акаунт</b>\n'
+        '📱 Телефон: {phone}\n'
+        '💬 Непрочитаних повідомлень: {unread}',
+        ('phone', 'unread'),
+    ),
+    'menu_phone_yes': TextDef(
+        PLAIN, 'Телефон подтверждён (для экрана аккаунта)',
+        'підтверджено',
+    ),
+    'menu_phone_no': TextDef(
+        PLAIN, 'Телефон не подтверждён (для экрана аккаунта)',
+        'не підтверджено',
+    ),
+    'menu_unlink_ask': TextDef(
+        HTML, 'Подтверждение отвязки',
+        "Відв'язати Telegram від акаунту? Сповіщення сюди більше не надходитимуть, а телефон "
+        'доведеться підтвердити знову.',
+    ),
+    'menu_contacts': TextDef(
+        HTML, 'Экран связи',
+        "<b>Зв'язок з нами</b>\n"
+        'Щоб брокер підібрав авто й розрахував пригін, залиште заявку: менеджер зателефонує.',
+    ),
+    'menu_contact': TextDef(
+        HTML, 'Строка контакта',
+        '{label}: {value}',
+        ('label', 'value'),
+    ),
+    'menu_unknown': TextDef(
+        HTML, 'Ответ на непонятное сообщение или команду',
+        'Не зрозумів вас. Оберіть дію в меню.',
+    ),
+    'menu_need_text': TextDef(
+        HTML, 'Прислали не текст, когда ждём ответ',
+        'Тут потрібна відповідь текстом або кнопкою вище.',
+    ),
+    'menu_stale': TextDef(
+        PLAIN, 'Кнопка из старого сообщения (всплывающее окно, до 200 символов)',
+        'Ця кнопка вже не діє. Відкрийте меню: /start',
+    ),
+    'menu_slow': TextDef(
+        HTML, 'Слишком много поисков подряд',
+        'Забагато запитів. Спробуйте за хвилину.',
+    ),
+    'btn_page_back': TextDef(
+        PLAIN, 'Кнопка: предыдущая страница',
+        '← Назад',
+    ),
+    'btn_page_next': TextDef(
+        PLAIN, 'Кнопка: следующая страница',
+        'Далі →',
+    ),
+    'btn_notice_open': TextDef(
+        PLAIN, 'Кнопка-ссылка под уведомлением',
+        'Відкрити на сайті',
+    ),
+    'search_ask': TextDef(
+        HTML, 'Поиск авто: просьба написать запрос',
+        '🔍 Напишіть, що шукаєте. Наприклад:\n'
+        '• <i>BMW X5</i>\n'
+        '• <i>Skoda Octavia від 2016 до 15000 $</i>\n'
+        '• <i>Toyota до 600000 грн</i>',
+    ),
+    'search_found': TextDef(
+        HTML, 'Поиск авто: заголовок результатов',
+        '<b>Знайдено: {count}</b>. Щоб змінити пошук, напишіть новий запит.',
+        ('count',),
+    ),
+    'search_item': TextDef(
+        HTML, 'Поиск авто: строка объявления',
+        '🚗 <b>{title}</b>, {year}\n'
+        '💵 {price} {currency} · {mileage} км · {city}',
+        ('title', 'year', 'price', 'currency', 'mileage', 'city'),
+    ),
+    'search_none': TextDef(
+        HTML, 'Поиск авто: ничего не найдено',
+        'За запитом «{query}» нічого не знайдено. Спробуйте коротше: лише марку й модель.',
+        ('query',),
+    ),
+    'search_saved': TextDef(
+        HTML, 'Поиск авто: запрос сохранён',
+        '🔔 Пошук «{name}» збережено. Напишемо, коли зʼявляться нові авто.',
+        ('name',),
+    ),
+    'btn_search_save': TextDef(
+        PLAIN, 'Кнопка: сохранить поиск',
+        '🔔 Стежити за новими',
+    ),
+    'my_until': TextDef(
+        HTML, 'Карточка своего объявления: срок',
+        'Діє до {date}',
+        ('date',),
+    ),
+    'my_renewed': TextDef(
+        HTML, 'Объявление продлено',
+        '✅ Оголошення продовжено.',
+    ),
+    'btn_ad_renew': TextDef(
+        PLAIN, 'Кнопка: продлить объявление',
+        'Продовжити',
+    ),
+    'btn_ad_edit': TextDef(
+        PLAIN, 'Кнопка-ссылка: правка на сайте',
+        'Змінити фото та дані',
+    ),
+    'ms_home': TextDef(
+        HTML, 'Меню мастера',
+        '🔧 <b>Меню майстра</b>\n'
+        'Профіль: {status}',
+        ('status',),
+    ),
+    'ms_closed': TextDef(
+        PLAIN, 'Раздел мастеров выключен (всплывающее окно)',
+        'Розділ майстрів зараз закритий.',
+    ),
+    'ms_no_profile': TextDef(
+        HTML, 'Меню мастера: профиля нет или он заблокирован',
+        'Меню майстра доступне з профілем майстра. Створити або перевірити профіль можна на '
+        'сайті.',
+    ),
+    'ms_not_found': TextDef(
+        HTML, 'Заявка не найдена',
+        'Заявку не знайдено: можливо, її вже закрито.',
+    ),
+    'ms_list': TextDef(
+        HTML, 'Список входящих заявок',
+        '<b>Заявки клієнтів: {count}</b>',
+        ('count',),
+    ),
+    'ms_list_empty': TextDef(
+        HTML, 'Входящих заявок нет',
+        'Заявок від клієнтів ще немає.',
+    ),
+    'ms_card': TextDef(
+        HTML, 'Карточка входящей заявки',
+        '<b>{service}</b>\n'
+        'Статус: {status}',
+        ('service', 'status'),
+    ),
+    'ms_phone': TextDef(
+        PLAIN, 'Телефон клиента (всплывающее окно)',
+        'Телефон клієнта: {phone}',
+        ('phone',),
+    ),
+    'ms_phone_none': TextDef(
+        PLAIN, 'Телефон клиента больше недоступен (всплывающее окно)',
+        'Телефон цієї заявки недоступний.',
+    ),
+    'ms_decline_ask': TextDef(
+        HTML, 'Подтверждение отказа',
+        'Відхилити заявку? Клієнт отримає сповіщення, повернути її не можна.',
+    ),
+    'ms_feed_closed': TextDef(
+        HTML, 'Лента недоступна',
+        'Стрічка заявок доступна майстрам з опублікованим профілем.',
+    ),
+    'ms_feed_empty': TextDef(
+        HTML, 'Лента пуста',
+        'Нових заявок у вашому місті немає.',
+    ),
+    'ms_feed_card': TextDef(
+        HTML, 'Заявка из ленты',
+        '<b>{service}</b> · {city}\n'
+        'Заявка {number} з {total} · до {until} · відгуків: {offers}',
+        ('service', 'city', 'number', 'total', 'until', 'offers'),
+    ),
+    'ms_own_offer': TextDef(
+        HTML, 'Свой отклик на заявку',
+        '✅ Ваш відгук: {price} грн, {status}',
+        ('price', 'status'),
+    ),
+    'ms_ask_price': TextDef(
+        HTML, 'Отклик: вопрос о цене',
+        'Яка ціна роботи в гривнях? Напишіть число.',
+    ),
+    'ms_ask_kind': TextDef(
+        HTML, 'Отклик: вид цены',
+        'Це точна ціна чи «від»?',
+    ),
+    'ms_ask_text': TextDef(
+        HTML, 'Отклик: комментарий',
+        'Напишіть клієнту кілька слів: що входить у ціну й коли зможете. Без телефонів і '
+        'посилань.',
+    ),
+    'ms_offer_preview': TextDef(
+        HTML, 'Отклик: предпросмотр',
+        '<b>Ваш відгук</b>\n'
+        '{kind}: {price} грн\n'
+        '{text}',
+        ('kind', 'price', 'text'),
+    ),
+    'ms_offer_sent': TextDef(
+        HTML, 'Отклик отправлен',
+        '✅ Відгук надіслано клієнту.',
+    ),
+    'btn_ms_requests': TextDef(
+        PLAIN, 'Мастер: входящие заявки',
+        '📥 Заявки',
+    ),
+    'btn_ms_feed': TextDef(
+        PLAIN, 'Мастер: лента открытых заявок',
+        '📰 Стрічка',
+    ),
+    'btn_ms_profile': TextDef(
+        PLAIN, 'Кнопка-ссылка: профиль мастера',
+        'Профіль на сайті',
+    ),
+    'btn_ms_calendar': TextDef(
+        PLAIN, 'Кнопка-ссылка: календарь мастера',
+        'Календар на сайті',
+    ),
+    'btn_ms_accept': TextDef(
+        PLAIN, 'Мастер: принять заявку',
+        '✅ Прийняти',
+    ),
+    'btn_ms_decline': TextDef(
+        PLAIN, 'Мастер: отклонить заявку',
+        'Відхилити',
+    ),
+    'btn_ms_decline_yes': TextDef(
+        PLAIN, 'Мастер: подтвердить отказ',
+        'Так, відхилити',
+    ),
+    'btn_ms_done': TextDef(
+        PLAIN, 'Мастер: работа выполнена',
+        '🏁 Виконано',
+    ),
+    'btn_ms_phone': TextDef(
+        PLAIN, 'Мастер: показать телефон клиента',
+        '📞 Телефон клієнта',
+    ),
+    'btn_ms_offer': TextDef(
+        PLAIN, 'Мастер: откликнуться',
+        'Відгукнутися',
+    ),
+    'btn_ms_send': TextDef(
+        PLAIN, 'Мастер: отправить отклик',
+        'Надіслати',
+    ),
     'cmd_prigon': TextDef(
         PLAIN, 'Описание /prigon в меню команд',
         'Заявка на пригін авто',
@@ -760,6 +1140,10 @@ def validate_text(key: str, text: str) -> list[str]:
         errors.append('описание команды в меню Telegram: от 3 до 256 символов')
     if key.startswith('btn_') and len(text) > 64:
         errors.append('текст кнопки Telegram: не больше 64 символов')
+
+    limit = BOT_PROFILE_LIMITS.get(key)
+    if limit and len(text) > limit:
+        errors.append(f'профиль бота в Telegram: не больше {limit} символов')
 
     if definition.kind == PLAIN:
         if '<' in text or '>' in text:

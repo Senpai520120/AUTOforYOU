@@ -2,6 +2,7 @@ import logging
 import re
 
 from celery.exceptions import SoftTimeLimitExceeded
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction
 
@@ -63,6 +64,16 @@ def render_template(code: str, context: dict) -> tuple[str, str]:
         return fallback[0], ''
 
 
+def _site_button(link: str) -> list[dict]:
+    """The page of the notice as a button. None on a dev address: Telegram refuses the whole message with it."""
+    site = str(settings.SITE_URL).rstrip('/')
+    if not link.startswith('/') or not site.startswith('https://'):
+        return []
+    from telegram_bot.texts import get_text
+
+    return [{'text': get_text('btn_notice_open'), 'url': site + link}]
+
+
 def notify(
     user_id: int, ntype: str, context: dict, link: str = '', *, telegram: bool = True,
     override: tuple[str, str] | None = None, listing_id: int | None = None,
@@ -95,7 +106,8 @@ def notify(
             # Named only for the type with a condition of its own while held (notifications/deferred.py).
             kind = ntype if ntype == Notification.Type.FAVORITE_PRICE_DROP else ''
             extra = {key: value for key, value in
-                     (('group', group), ('listing_id', listing_id), ('kind', kind)) if value}
+                     (('group', group), ('listing_id', listing_id), ('kind', kind), ('buttons', _site_button(link)))
+                     if value}
             send_notification.delay(user_id, f'{title}\n{text}', **extra)
         except SoftTimeLimitExceeded:
             raise

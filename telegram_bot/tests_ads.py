@@ -359,7 +359,7 @@ class AccessTest(AdsCase):
         unlink_telegram(self.user.pk)
         self.assertIn("прив'яжіть Telegram", self.say('Skoda'))
         self.assertEqual(self.state(), {})
-        self.assertEqual(self.say('Skoda'), '')
+        self.assertIn('«Skoda» нічого не знайдено', self.say('Skoda'))
 
     def test_ban_in_the_middle_stops_the_dialogue(self):
         self.fill()
@@ -448,7 +448,8 @@ class AccessTest(AdsCase):
         ad = make_local_listing(self.user)
         self.say('/sell')
         with self.settings(C2C_ENABLED=False):
-            self.assertEqual([self.say(text) for text in ('/sell', '/myads', 'Skoda')], ['', '', ''])
+            for text, answer in (('/sell', 'закритий'), ('/myads', 'закритий'), ('Skoda', 'Не зрозумів')):
+                self.assertIn(answer, self.say(text))
             self.press(f'my:delete_yes:{ad.pk}:')
             self.assertIn('закритий', self.alert())
             self.assertNotIn('/sell', self.say('/help'))
@@ -539,7 +540,7 @@ class MyAdsTest(AdsCase):
         make_local_listing(make_user())
         make_local_listing(self.user, status=Status.DELETED)
         self.assertIn('Ваші оголошення: 1', self.say('/myads'))
-        self.assertEqual(self.buttons(), [f'my:open:{self.ad.pk}:', 'ad:new::'])
+        self.assertEqual(self.buttons(), [f'my:open:{self.ad.pk}:', 'ad:new::', 'mn:home'])
         self.assertIn('Активне', self.shown()[-1].reply_markup.inline_keyboard[0][0].text)
 
     def test_pages(self):
@@ -579,7 +580,7 @@ class MyAdsTest(AdsCase):
         self.assertIn('Збережено', self.say('450 000'))
         self.assertEqual((self.status(), str(self.ad.price)), (Status.PENDING, '450000.00'))
         self.assertTrue(ListingPriceHistory.objects.filter(listing=self.ad, price='450000').exists())
-        self.assertEqual(self.say('1'), '')  # the dialogue is over
+        self.assertIn('нічого не знайдено', self.say('1'))  # the dialogue is over
 
     def test_new_description(self):
         self.press(f'my:description:{self.ad.pk}:')
@@ -625,7 +626,7 @@ class MyAdsTest(AdsCase):
     def test_ad_blocked_by_a_moderator(self):
         LocalListing.objects.filter(pk=self.ad.pk).update(status=Status.BLOCKED, blocked_reason='<скарга>')
         self.assertIn('&lt;скарга&gt;', self.press(f'my:open:{self.ad.pk}:'))
-        self.assertEqual(self.buttons(), ['my:list:0:'])
+        self.assertEqual(self.buttons(), ['my:list:0:', 'mn:home'])
         for action in ('show', 'sold_yes', 'delete_yes'):
             self.press(f'my:{action}:{self.ad.pk}:')
             self.assertEqual(self.status(), Status.BLOCKED)
@@ -644,7 +645,7 @@ class StateTest(AdsCase):
         ad = make_local_listing(self.user)
         with mock.patch('telegram_bot.my_ads.EDIT_SECONDS', -1):
             self.press(f'my:price:{ad.pk}:')
-        self.assertEqual(self.say('1'), '')
+        self.assertIn('нічого не знайдено', self.say('1'))
 
     def test_draft_opens_again_if_the_worker_died(self):
         self.fill()

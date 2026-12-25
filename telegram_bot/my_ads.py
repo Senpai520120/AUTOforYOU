@@ -6,12 +6,13 @@ import time
 
 from django.core.paginator import Paginator
 from django.shortcuts import get_object_or_404
+from django.utils.timezone import localtime
 from rest_framework.exceptions import APIException
 
 from local_listings.models import LocalListing, SoldWhereOption
 from local_listings.moderation_notify import listing_title
-from local_listings.services import REMODERATED_STATUSES, free_price_change_percent
-from local_listings.submission import delete_own_listing, edit_own_listing, own_listings
+from local_listings.services import REMODERATED_STATUSES, can_renew, free_price_change_percent
+from local_listings.submission import delete_own_listing, edit_own_listing, own_listings, renew_own_listing
 from local_listings.transitions import OWNER_TRANSITIONS
 from telegram_bot.ad_dialog import (
     EDIT_SECONDS,
@@ -60,6 +61,8 @@ def show_card(user, state: State, pk: int) -> Screen:
 def _card(ad: LocalListing, note: str = '') -> Screen:
     lines = [note, get_text('my_card', title=listing_title(ad), price=format_price(ad.price), currency=ad.currency,
                             status=ad.get_status_display())]
+    if ad.expires_at and ad.status in (Status.ACTIVE, Status.HIDDEN):
+        lines.append(get_text('my_until', date=f'{localtime(ad.expires_at):%d.%m.%Y}'))
     reason = {Status.REJECTED: ad.rejection_reason, Status.BLOCKED: ad.blocked_reason}.get(ad.status)
     if reason:
         lines.append(get_text('my_reason', reason=reason))
@@ -73,10 +76,14 @@ def _card(ad: LocalListing, note: str = '') -> Screen:
     ):
         if ad.status in OWNER_TRANSITIONS[target][0]:
             buttons.append(mine(key, action, ad.pk))
+    if can_renew(ad):
+        buttons.append(mine('btn_ad_renew', 'renew', ad.pk))
     if ad.status != Status.BLOCKED:
         buttons.append(mine('btn_ad_delete', 'delete', ad.pk))
     return Screen('\n\n'.join(filter(None, lines)), [
-        *in_pairs(buttons), *link_rows('btn_ad_open', f'/local/{ad.pk}'), [mine('btn_ad_list', 'list')],
+        *in_pairs(buttons), *link_rows('btn_ad_open', f'/local/{ad.pk}'),
+        *(link_rows('btn_ad_edit', f'/local/{ad.pk}/edit') if ad.status not in (Status.SOLD, Status.BLOCKED) else []),
+        [mine('btn_ad_list', 'list')],
     ])
 
 
@@ -105,7 +112,8 @@ def _value_question(ad: LocalListing, field: str, note: str = '') -> Screen:
     if ad.status in REMODERATED_STATUSES:
         small_is_free = field == 'price' and free_price_change_percent(ad)
         warning = get_text('my_moderation_price' if small_is_free else 'my_moderation')
-    return Screen('\n\n'.join(filter(None, [note, question, warning])), [[mine('btn_ad_cancel', 'open', ad.pk)]])
+    return Screen('\n\n'.join(filter(None, [note, question, warning])), [[mine('btn_ad_cancel', 'open', ad.pk)]],
+                  home=False)
 
 
 def save_value(user, state: State, text: str) -> Screen:
@@ -123,6 +131,14 @@ def set_status(user, state: State, pk: int, status: str) -> Screen:
     return _change(user, pk, {'status': status})
 
 
+def renew(user, state: State, pk: int) -> Screen:
+    state.edit = None
+    try:
+        return _card(renew_own_listing(user, pk), get_text('my_renewed'))
+    except APIException as exc:
+        return _card(_own(user, pk), esc(error_text(exc)))
+
+
 def ask_sold(user, state: State, pk: int) -> Screen:
     state.edit = None
     ad = _own(user, pk)
@@ -130,7 +146,7 @@ def ask_sold(user, state: State, pk: int) -> Screen:
                for option in SoldWhereOption.objects.filter(is_active=True)]
     return Screen(get_text('my_sold_ask', title=listing_title(ad)), [
         *options, [mine('btn_ad_sold_skip', 'sold_yes', pk)], [mine('btn_ad_cancel', 'open', pk)],
-    ])
+    ], home=False)
 
 
 def mark_sold(user, state: State, pk: int, where: str) -> Screen:
@@ -142,7 +158,7 @@ def ask_delete(user, state: State, pk: int) -> Screen:
     state.edit = None
     return Screen(get_text('my_delete_ask', title=listing_title(_own(user, pk))), [
         [mine('btn_ad_delete_yes', 'delete_yes', pk), mine('btn_ad_cancel', 'open', pk)],
-    ])
+    ], home=False)
 
 
 def delete(user, state: State, pk: int) -> Screen:

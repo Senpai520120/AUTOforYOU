@@ -32,9 +32,9 @@ from .phone import PHONE_NEEDED, can_publish, effective_contact_phone, verified_
 from .services import (
     ListingActionError,
     active_limit_error,
+    can_renew,
     claim_own_vin,
     expiry_warn_days,
-    free_renewals_limit,
     is_price_reduced,
     is_sold_noindex,
     notify_pending,
@@ -484,19 +484,10 @@ class LocalListingOwnerSerializer(LocalListingDetailSerializer):
 
     @extend_schema_field(serializers.BooleanField())
     def get_can_renew(self, obj):
-        """Показывать ли кнопку «Продовжити»/«Відновити» (Q9): та же логика, что в renew_listing_free."""
-        from datetime import timedelta
-        if obj.status == LocalListing.Status.EXPIRED:
-            pass
-        elif obj.status in (LocalListing.Status.ACTIVE, LocalListing.Status.HIDDEN):
-            if 'warn_days' not in self.context:  # one settings read per request, not per listing
-                self.context['warn_days'] = expiry_warn_days()
-            if obj.expires_at is None or obj.expires_at - timezone.now() > timedelta(days=self.context['warn_days']):
-                return False
-        else:
-            return False
-        limit = free_renewals_limit()
-        return not (limit and obj.free_renewals_used >= limit)
+        if (obj.status in (LocalListing.Status.ACTIVE, LocalListing.Status.HIDDEN)
+                and 'warn_days' not in self.context):  # one settings read per request, not per listing
+            self.context['warn_days'] = expiry_warn_days()
+        return can_renew(obj, self.context.get('warn_days'))
 
     def to_representation(self, instance):
         # 10-Q1: владельцу (и модератору) - его телефон; публичный detail по-прежнему отдаёт null.

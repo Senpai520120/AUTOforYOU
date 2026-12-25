@@ -1,6 +1,6 @@
 """API of the feed of requests (9.70). Rules live in feed.py; a foreign object is always 404."""
 from django.db import IntegrityError, transaction
-from django.db.models import Exists, OuterRef, Prefetch
+from django.db.models import Exists, OuterRef
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -20,7 +20,7 @@ from reports.models import Report
 from users.authentication import CookieJWTAuthentication
 from users.permissions import IsEmailVerified
 
-from . import feed, notify, workflow
+from . import feed, master, notify, workflow
 from .feed_serializers import (
     ChooseSerializer,
     ChosenSerializer,
@@ -36,7 +36,8 @@ from .feed_serializers import (
     RequestPhotoSerializer,
     photo_link,
 )
-from .models import OfferStatus, OpenRequest, OpenRequestPhoto, ProProfile, RequestOffer
+from .master import public_profile
+from .models import OpenRequest, OpenRequestPhoto, ProProfile, RequestOffer
 from .serializers import ReviewReportSerializer
 
 
@@ -212,31 +213,23 @@ class OpenRequestPhotoView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-def _public_profile(user) -> ProProfile:
-    """The feed is for published masters; everybody else gets 404."""
-    return get_object_or_404(ProProfile.objects.public(), user=user)
-
-
 @extend_schema(parameters=[OpenApiParameter('city', int), OpenApiParameter('category', str)])
 class FeedView(generics.ListAPIView):
     permission_classes = [permissions.IsAuthenticated]
     serializer_class = FeedItemSerializer
 
     def get_queryset(self):
-        profile = _public_profile(self.request.user)
+        profile = public_profile(self.request.user)
         city = self.request.query_params.get('city', '')
         city_id = int(city) if city.isascii() and city.isdigit() and len(city) < 10 else None
         feed.mark_feed_seen(profile)
         requests = feed.in_city(feed.visible_to(profile), profile, city_id)
         if category := self.request.query_params.get('category'):
             requests = requests.filter(category__slug=category)
-        own = Prefetch(
-            'offers', queryset=RequestOffer.objects.filter(master=profile).exclude(status=OfferStatus.WITHDRAWN),
-            to_attr='own_offers',
-        )
         reported = Exists(Report.objects.filter(reporter=profile.user_id, open_request=OuterRef('pk')))
         return feed.with_offers_count(
-            requests.annotate(reported=reported).select_related('category', 'city').prefetch_related(own, 'photos')
+            master.with_own_offers(requests, profile).annotate(reported=reported)
+            .select_related('category', 'city').prefetch_related('photos')
         ).order_by('-created_at', '-pk')
 
 
@@ -246,7 +239,7 @@ class FeedUnseenView(PageDataMixin, APIView):
 
     @extend_schema(responses=FeedUnseenSerializer)
     def get(self, request):
-        return Response({'count': feed.unseen_count(_public_profile(request.user))})
+        return Response({'count': feed.unseen_count(public_profile(request.user))})
 
 
 class FeedSettingsView(APIView):
@@ -254,11 +247,11 @@ class FeedSettingsView(APIView):
 
     @extend_schema(responses=FeedSettingsSerializer)
     def get(self, request):
-        return Response(FeedSettingsSerializer(_public_profile(request.user)).data)
+        return Response(FeedSettingsSerializer(public_profile(request.user)).data)
 
     @extend_schema(request=FeedSettingsSerializer, responses=FeedSettingsSerializer)
     def patch(self, request):
-        profile = _public_profile(request.user)
+        profile = public_profile(request.user)
         serializer = FeedSettingsSerializer(profile, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
@@ -272,10 +265,7 @@ class OfferCreateView(APIView):
 
     @extend_schema(request=OfferCreateSerializer, responses={201: MyOfferSerializer})
     def post(self, request, pk):
-        profile = _public_profile(request.user)
-        open_request = get_object_or_404(feed.visible_to(profile), pk=pk)
-        data = _valid(OfferCreateSerializer, request.data)
-        offer = _run(feed.create_offer, profile, open_request, dict(data))
+        offer = master.send_offer(request.user, pk, request.data)
         return Response(MyOfferSerializer(offer).data, status=status.HTTP_201_CREATED)
 
 
@@ -287,7 +277,7 @@ class FeedReportView(APIView):
 
     @extend_schema(request=ReviewReportSerializer, responses={201: None})
     def post(self, request, pk):
-        profile = _public_profile(request.user)
+        profile = public_profile(request.user)
         open_request = get_object_or_404(feed.visible_to(profile), pk=pk)
         data = _valid(ReviewReportSerializer, request.data)
         duplicate = serializers.ValidationError({'detail': 'Ви вже поскаржилися на цю заявку.'})

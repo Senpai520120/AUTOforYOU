@@ -34,7 +34,7 @@ class SearchesBotTests(PrigonCase):
 
     def test_list_shows_only_own_searches(self):
         self.say('/searches')
-        self.assertEqual([b.callback_data for b in self.buttons()], [f'ss:open:{self.mine.pk}'])
+        self.assertEqual([b.callback_data for b in self.buttons()], [f'ss:open:{self.mine.pk}', 'mn:home'])
 
     def test_name_is_escaped_in_the_card(self):
         self.assertIn('&lt;BMW&gt;', self.press('open', self.mine))
@@ -98,8 +98,9 @@ class SearchesBotTests(PrigonCase):
         from asgiref.sync import async_to_sync
 
         from .bot_commands import install_bot_commands
-        from .tests import BOT_TOKEN
+        from .tests import BOT_TOKEN, mute_bot_profile
 
+        mute_bot_profile(self)
         with patch.object(Bot, 'set_my_commands') as setter:
             async_to_sync(install_bot_commands)(Bot(token=BOT_TOKEN))
         self.assertIn(BotCommand(command='searches', description='Збережені пошуки'), setter.await_args.args[0])

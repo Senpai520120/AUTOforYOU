@@ -46,12 +46,17 @@ class MineButton(CallbackData, prefix='my'):
     value: str = ''
 
 
+class MenuButton(CallbackData, prefix='mn'):
+    action: str
+
+
 @dataclass
 class Screen:
     """One answer of the bot. ``text`` is HTML, ready to send; an alert is shown over the chat as plain text."""
     text: str
     rows: list[list[InlineKeyboardButton]] = field(default_factory=list)
     alert: bool = False
+    home: bool = True  # False inside a question: there «Cancel» is the way out
     ask_contact: bool = False
     after: Callable[[], None] | None = None  # runs when the state is saved and unlocked
 
@@ -126,6 +131,17 @@ def locked_state(telegram_id: int) -> Iterator[State]:
         cache.delete(lock)
 
 
+def forget_edit(telegram_id: int) -> None:
+    """The chat went to another section: a number typed there must not become the price of an ad. The draft stays.
+    Never raises: it runs in front of the other handlers."""
+    try:
+        if _load(telegram_id).edit is not None:
+            with locked_state(telegram_id) as state:
+                state.edit = None
+    except Exception as exc:  # noqa: BLE001
+        logger.error('ad edit was not dropped: %s', type(exc).__name__)
+
+
 def forget_dialog(telegram_id: int) -> None:
     """The account left this chat: its draft holds a VIN, a price and photo ids. Under the lock, or a step that is
     running would write the draft back. Never raises: the account change is committed already."""
@@ -197,10 +213,12 @@ def error_text(exc: APIException) -> str:
 
 # ─── Buttons ─────────────────────────────────────────────────────────────────
 
+def _short(text: str) -> str:
+    return text if len(text) <= BUTTON_TEXT_MAX else text[:BUTTON_TEXT_MAX - 1] + '…'
+
+
 def button(text: str, data: CallbackData) -> InlineKeyboardButton:
-    if len(text) > BUTTON_TEXT_MAX:
-        text = text[:BUTTON_TEXT_MAX - 1] + '…'
-    return InlineKeyboardButton(text=text, callback_data=data.pack())
+    return InlineKeyboardButton(text=_short(text), callback_data=data.pack())
 
 
 def form(key: str, action: str, field: str = '', value: str = '') -> InlineKeyboardButton:
@@ -211,10 +229,16 @@ def mine(key: str, action: str, pk: int = 0, value: str = '') -> InlineKeyboardB
     return button(get_text(key), MineButton(action=action, pk=pk, value=value))
 
 
-def link_rows(key: str, path: str) -> list[list[InlineKeyboardButton]]:
-    """A row with a link to the site; nothing on a dev address: Telegram refuses the whole message with it."""
+def link_rows(key: str, path: str, title: str = '') -> list[list[InlineKeyboardButton]]:
+    """A row with a link to the site, ``title`` after its text.
+
+    Nothing on a dev address: Telegram refuses the whole message with it.
+    """
     site = str(settings.SITE_URL).rstrip('/')
-    return [[InlineKeyboardButton(text=get_text(key), url=site + path)]] if site.startswith('https://') else []
+    if not site.startswith('https://'):
+        return []
+    text = f'{get_text(key)}: {title}' if title else get_text(key)
+    return [[InlineKeyboardButton(text=_short(text), url=site + path)]]
 
 
 def in_pairs(buttons: list[InlineKeyboardButton]) -> list[list[InlineKeyboardButton]]:

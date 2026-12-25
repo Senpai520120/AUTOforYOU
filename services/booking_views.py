@@ -18,8 +18,8 @@ from .booking_serializers import (
     MyBookingSerializer,
     SlotCreateSerializer,
 )
+from .master import own_profile
 from .models import Booking, BookingSlot, ProProfile
-from .views import _own_profile
 
 NOT_ELIGIBLE_TEXT = 'Записатися можна після того, як ви обрали майстра в стрічці або відкрили його телефон.'
 
@@ -52,7 +52,7 @@ class MySlotListView(generics.ListAPIView):
         return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
-        return booking.with_live_booking(booking.upcoming_slots(_own_profile(self.request.user)))
+        return booking.with_live_booking(booking.upcoming_slots(own_profile(self.request.user)))
 
     @extend_schema(request=SlotCreateSerializer, responses={201: MasterSlotSerializer})
     def post(self, request):
@@ -69,7 +69,7 @@ class MySlotDetailView(APIView):
 
     @extend_schema(responses={204: None})
     def delete(self, request, pk):
-        _own_profile(request.user)
+        own_profile(request.user)
         get_object_or_404(BookingSlot, pk=pk, master__user=request.user)
         _run(booking.delete_slot, pk)
         return Response(status=status.HTTP_204_NO_CONTENT)
@@ -118,7 +118,7 @@ class _MasterDecisionView(APIView):
 
     @extend_schema(request=None, responses=MyBookingSerializer)
     def post(self, request, pk):
-        _own_profile(request.user)
+        own_profile(request.user)
         get_object_or_404(Booking, pk=pk, slot__master__user=request.user)
         return Response(MyBookingSerializer(_run(type(self).operation, pk)).data)
 

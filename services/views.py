@@ -18,9 +18,10 @@ from local_listings.throttles import ContactDailyThrottle
 from reports.models import Report
 from users.permissions import IsEmailVerified
 
-from . import notify, workflow
+from . import master, notify, workflow
 from .contact_log import record_contact_view
 from .filters import filter_pros
+from .master import own_profile
 from .models import (
     MAX_PHOTOS,
     MAX_WORK_CARDS,
@@ -72,18 +73,10 @@ def _raise_validation(error):
     raise serializers.ValidationError({'detail': error.messages[0]})
 
 
-def _own_profile(user):
-    """The caller's profile; a blocked master can read nothing back into the catalogue."""
-    profile = get_object_or_404(ProProfile, user=user)
-    if profile.status == ProStatus.BLOCKED:
-        raise PermissionDenied('Профіль заблоковано модератором.')
-    return profile
-
-
 def _locked_own_profile(user):
     """The same check on a locked row: a moderator may block the profile while the request is running."""
     get_object_or_404(ProProfile.objects.select_for_update(), user=user)
-    return _own_profile(user)
+    return own_profile(user)
 
 
 class CategoryListView(generics.ListAPIView):
@@ -260,7 +253,7 @@ class MyProfileSubmitView(APIView):
     @extend_schema(request=None, responses=MyProfileSerializer)
     def post(self, request):
         with transaction.atomic():
-            profile = ProProfile.objects.select_for_update().get(pk=_own_profile(request.user).pk)
+            profile = ProProfile.objects.select_for_update().get(pk=own_profile(request.user).pk)
             try:
                 workflow.submit_profile(profile)
             except workflow.TransitionError as error:
@@ -280,7 +273,7 @@ class MyPhotoListView(APIView):
         responses={201: PhotoSerializer},
     )
     def post(self, request):
-        profile = _own_profile(request.user)
+        profile = own_profile(request.user)
         caption = PhotoSerializer(data={'caption': request.data.get('caption', '')})
         caption.is_valid(raise_exception=True)
         upload = request.FILES.get('image')
@@ -306,7 +299,7 @@ class MyPhotoListView(APIView):
 class MyPhotoDetailView(APIView):
     permission_classes = [permissions.IsAuthenticated]
     def _photo(self, request, pk):
-        _own_profile(request.user)
+        own_profile(request.user)
         return get_object_or_404(ProPhoto.objects.select_related('profile'), pk=pk, profile__user=request.user)
 
     @extend_schema(request=PhotoSerializer, responses=PhotoSerializer)
@@ -350,7 +343,7 @@ class MyWorkListView(APIView):
         responses={201: WorkCardSerializer},
     )
     def post(self, request):
-        _own_profile(request.user)
+        own_profile(request.user)
         fields = {'text': request.data.get('text', '')}
         if request.data.get('price_uah'):
             fields['price_uah'] = request.data['price_uah']
@@ -404,7 +397,7 @@ class MyWorkDetailView(APIView):
 
     @extend_schema(responses={204: None})
     def delete(self, request, pk):
-        _own_profile(request.user)
+        own_profile(request.user)
         get_object_or_404(WorkCard, pk=pk, profile__user=request.user).delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -444,8 +437,7 @@ class IncomingRequestListView(generics.ListAPIView):
     serializer_class = IncomingRequestSerializer
 
     def get_queryset(self):
-        return ServiceRequest.objects.filter(master__user=self.request.user).select_related(
-            'author', 'master', 'category', 'review')
+        return master.incoming_requests(self.request.user)
 
 
 def _request_of_either_side(user, pk):
@@ -464,16 +456,10 @@ class RequestStatusView(APIView):
         service_request = _request_of_either_side(request.user, pk)
         if service_request.master.user_id != request.user.pk:
             raise PermissionDenied('Статус змінює лише майстер.')
-        _own_profile(request.user)
+        own_profile(request.user)
         serializer = MasterStatusSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        try:
-            service_request = workflow.change_request_status(
-                pk, serializer.validated_data['status'], workflow.MASTER_TRANSITIONS,
-            )
-        except workflow.TransitionError as error:
-            _raise_validation(error)
-        notify.status_changed_by_master(service_request)
+        service_request = master.change_status(request.user, pk, serializer.validated_data['status'])
         return Response(IncomingRequestSerializer(service_request).data)
 
 
@@ -559,7 +545,7 @@ class ReviewReplyView(APIView):
         )
         if review.request.master.user_id != request.user.pk:
             raise PermissionDenied('Відповісти на відгук може лише майстер.')
-        _own_profile(request.user)
+        own_profile(request.user)
         serializer = ReviewReplySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         review.reply = serializer.validated_data['reply']

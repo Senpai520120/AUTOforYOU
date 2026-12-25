@@ -1,6 +1,7 @@
-"""The pending `/prigon` request of one chat, in the cache and behind a lock.
+"""The one pending dialogue of a chat outside the ad form, in the cache and behind a lock.
 
-Kept apart from ``prigon`` so that unlinking and account deletion can drop it without importing the bot's handlers.
+A chat has at most one: a `/prigon` request, a car search or a master's offer (``kind``), so a message never answers
+two questions. Kept apart from the handlers so that unlinking and account deletion can drop it without importing them.
 """
 import logging
 import time
@@ -15,6 +16,7 @@ logger = logging.getLogger(__name__)
 STATE_SECONDS = 30 * 60
 LOCK_SECONDS = 30
 LOCK_WAIT_SECONDS = 10
+PRIGON, SEARCH, OFFER = 'prigon', 'search', 'offer'
 
 
 @dataclass
@@ -26,13 +28,21 @@ def _key(telegram_id: int) -> str:
     return f'tg:prigon:{telegram_id}'
 
 
-def has_request(telegram_id: int) -> bool:
+def _kind(stored: dict | None) -> str | None:
+    return None if stored is None else stored.get('kind', PRIGON)
+
+
+def pending_kind(telegram_id: int) -> str | None:
     """A cache failure reads as "nothing is pending": the message goes on to the other handlers."""
     try:
-        return cache.get(_key(telegram_id)) is not None
+        return _kind(cache.get(_key(telegram_id)))
     except Exception as exc:  # noqa: BLE001
         logger.error('prigon request was not read: %s', type(exc).__name__)
-        return False
+        return None
+
+
+def has_request(telegram_id: int, kind: str = PRIGON) -> bool:
+    return pending_kind(telegram_id) == kind
 
 
 def delete_request(telegram_id: int) -> None:
@@ -41,28 +51,39 @@ def delete_request(telegram_id: int) -> None:
 
 
 @contextmanager
-def locked_request(telegram_id: int) -> Iterator[Pending]:
-    """Every read and write goes through here, so a late save cannot bring a dropped request back."""
+def _lock(telegram_id: int) -> Iterator[None]:
     lock, deadline = f'{_key(telegram_id)}:lock', time.monotonic() + LOCK_WAIT_SECONDS
     while not cache.add(lock, 1, LOCK_SECONDS):
         if time.monotonic() > deadline:
             raise TimeoutError('prigon request is locked')
         time.sleep(0.05)
     try:
-        pending = Pending(cache.get(_key(telegram_id)))
-        yield pending
-        if pending.data is None:
-            cache.delete(_key(telegram_id))
-        else:
-            cache.set(_key(telegram_id), pending.data, STATE_SECONDS)
+        yield
     finally:
         cache.delete(lock)
 
 
+@contextmanager
+def locked_request(telegram_id: int, kind: str = PRIGON) -> Iterator[Pending]:
+    """Every read and write goes through here, so a late save cannot bring a dropped request back.
+
+    A dialogue of another kind is not seen; it is replaced only when this one is started.
+    """
+    with _lock(telegram_id):
+        stored = cache.get(_key(telegram_id))
+        mine = _kind(stored) == kind
+        pending = Pending(stored if mine else None)
+        yield pending
+        if pending.data is not None:
+            cache.set(_key(telegram_id), {**pending.data, 'kind': kind}, STATE_SECONDS)
+        elif mine:
+            cache.delete(_key(telegram_id))
+
+
 def drop_request(telegram_id: int) -> None:
-    """Never raises: it runs in front of other commands and after a committed account change."""
+    """Whatever is pending. Never raises: it runs in front of other commands and after a committed account change."""
     try:
-        with locked_request(telegram_id) as pending:
-            pending.data = None
+        with _lock(telegram_id):
+            cache.delete(_key(telegram_id))
     except Exception as exc:  # noqa: BLE001
         logger.error('prigon request was not dropped: %s', type(exc).__name__)

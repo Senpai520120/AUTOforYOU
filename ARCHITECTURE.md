@@ -387,7 +387,7 @@ region, city, mileage_max, search (make/model/description), ordering (-created_a
   `/start link_<uuid>` в боте записывает `CustomUser.telegram_id`, помечает токен `used=True`.
 - **Middleware** (`UserBindingMiddleware`): по `telegram_id` находит Django-пользователя,
   кладёт в `data['telegram_user']` / `data['is_linked']`; без привязки — только `/start`, `/help`.
-- **Команды**: `/start` (+ deeplink), `/help`, `/latest` (3–5 свежих retail-листингов с фото/ценой).
+- **Команды**: `/start` (меню кнопками, + deeplink), `/help`, `/prigon`, `/latest`, `/find` (поиск авто), `/sell`, `/myads`, `/searches`, `/master` (раздел мастера), `/unlink`. Закрытые разделы не показываются.
 - **Уведомления** (`integrations.tasks.send_notification`): отправляет привязанному пользователю
   через `Bot.send_message`; не привязан / нет токена → no-op.
   Триггеры: смена статуса Shipment, одобрение/отклонение заявки дилера.

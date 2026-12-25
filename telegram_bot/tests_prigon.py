@@ -87,7 +87,7 @@ class PrigonCase(BotRuntimeTestCase):
         return [m.reply_markup for m in self.sent if getattr(m, 'reply_markup', None) is not None]
 
     def asks_contact(self) -> bool:
-        return any(isinstance(m, ReplyKeyboardMarkup) for m in self.markups())
+        return any(isinstance(m, ReplyKeyboardMarkup) and m.keyboard[0][0].request_contact for m in self.markups())
 
 
 class DialogueTest(PrigonCase):
@@ -105,7 +105,7 @@ class DialogueTest(PrigonCase):
             sorted(ConsentRecord.objects.values_list('document', 'method', 'partner_name', 'lead_id')),
             [('lead_processing', 'telegram', '', lead.pk), ('partner_transfer', 'telegram', PARTNER, lead.pk)])
         self.assertIn(lead.public_id, answer)
-        self.assertEqual(self.markups()[-1].remove_keyboard, True)
+        self.assertEqual(self.markups()[-1].keyboard[0][0].text, '🏠 Меню')  # in place of the contact button
 
     def test_linked_account_is_attached(self):
         user = make_user(telegram_id=TG)
@@ -331,9 +331,9 @@ class DialogueTest(PrigonCase):
         self.assertEqual(user.verified_phone, '+380671234567')
 
     def test_start_and_help_mention_the_command(self):
-        for key in ('start', 'help'):
-            with self.subTest(key):
-                self.assertIn('/prigon', BotText.objects.get(key=key).text)
+        self.assertIn('/prigon', BotText.objects.get(key='help').text)
+        self.say('/start')
+        self.assertEqual(self.sent[-1].reply_markup.inline_keyboard[0][0].callback_data, 'mn:prigon')
 
 
 class PublicApiTest(PrigonCase):

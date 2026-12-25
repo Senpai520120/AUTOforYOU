@@ -114,7 +114,7 @@ class TestContactHandler(TestCase):
             async_to_sync(on_contact)(message)
         user.refresh_from_db()
         self.assertEqual(user.verified_phone, '+380671234567')
-        self.assertIn('Телефон підтверджено', message.answer.call_args.args[0])
+        self.assertIn('Телефон підтверджено', message.answer.call_args_list[0].args[0])
         self.assertNotIn('671234567', '\n'.join(logs.output))
 
     def test_handler_rejects_forwarded_contact(self):

@@ -364,8 +364,21 @@ def no_place_error(listing: LocalListing, actor) -> str:
     return active_limit_error(listing.owner)
 
 
-def _expires_soon(listing: LocalListing, now) -> bool:
-    return listing.expires_at is not None and listing.expires_at - now <= timedelta(days=expiry_warn_days())
+def _expires_soon(listing: LocalListing, now, warn_days: int | None = None) -> bool:
+    if listing.expires_at is None:
+        return False
+    return listing.expires_at - now <= timedelta(days=expiry_warn_days() if warn_days is None else warn_days)
+
+
+def can_renew(listing: LocalListing, warn_days: int | None = None) -> bool:
+    """Whether to offer «Продовжити»/«Відновити»: the status, term and limit rules of ``renew_listing_free``."""
+    if listing.status in (LocalListing.Status.ACTIVE, LocalListing.Status.HIDDEN):
+        if not _expires_soon(listing, timezone.now(), warn_days):
+            return False
+    elif listing.status != LocalListing.Status.EXPIRED:
+        return False
+    limit = free_renewals_limit()
+    return not (limit and listing.free_renewals_used >= limit)
 
 
 def renew_listing_free(listing: LocalListing, actor=None) -> LocalListing:
