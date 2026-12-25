@@ -1,7 +1,7 @@
 from rest_framework import serializers
 
 from .models import Payment
-from .services import NOT_PAID
+from .services import NOT_PAID, REPEATABLE_STATUSES
 
 
 class LiqPayCheckoutSerializer(serializers.Serializer):
@@ -32,6 +32,7 @@ class PaymentHistorySerializer(serializers.ModelSerializer):
 
     purpose_label = serializers.CharField(source='get_purpose_display', read_only=True)
     status_label = serializers.SerializerMethodField()
+    can_repeat = serializers.SerializerMethodField()
     tariff = serializers.SerializerMethodField()
     local_listing_id = serializers.SerializerMethodField()
     local_listing_title = serializers.SerializerMethodField()
@@ -40,7 +41,7 @@ class PaymentHistorySerializer(serializers.ModelSerializer):
         model = Payment
         fields = (
             'order_id', 'created_at', 'purpose', 'purpose_label', 'description', 'amount', 'currency',
-            'status', 'status_label', 'tariff', 'local_listing_id', 'local_listing_title',
+            'status', 'status_label', 'can_repeat', 'tariff', 'local_listing_id', 'local_listing_title',
         )
         read_only_fields = fields
 
@@ -48,6 +49,10 @@ class PaymentHistorySerializer(serializers.ModelSerializer):
         if obj.status == Payment.Status.FAILED and obj.liqpay_status == NOT_PAID:
             return 'Не оплачено'
         return STATUS_LABELS.get(obj.status, obj.get_status_display())
+
+    def get_can_repeat(self, obj) -> bool:
+        return (obj.status == Payment.Status.FAILED and obj.liqpay_status in REPEATABLE_STATUSES
+                and self._listing(obj) is not None)
 
     def get_tariff(self, obj) -> str | None:
         return obj.tariff.name if obj.tariff_id else None

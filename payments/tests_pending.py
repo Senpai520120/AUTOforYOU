@@ -122,13 +122,12 @@ class PendingPaymentTests(CleanCacheTestCase):
         self.assertEqual((result, asked), ({'checked': 0, 'changed': 0}, []))
 
     def test_callback_that_came_during_the_request_wins(self):
-        payment = self.order()
+        payment = self.order(age=timedelta(days=2))
 
         def settled_meanwhile(order_id):
             Payment.objects.filter(pk=payment.pk).update(status=Payment.Status.REVERSED)
             return NOT_FOUND
 
-        Payment.objects.filter(pk=payment.pk).update(created_at=timezone.now() - timedelta(days=2))
         with mock.patch.object(LiqPayProvider, 'fetch_status', side_effect=settled_meanwhile):
             self.assertEqual(check_pending(), {'checked': 1, 'changed': 0})
         payment.refresh_from_db()
@@ -141,6 +140,61 @@ class PendingPaymentTests(CleanCacheTestCase):
             result, asked = self.run_check(httpx.ConnectTimeout('x'), NOT_FOUND)
         self.assertEqual((result, asked), ({'checked': 0, 'changed': 0}, ['pend-1']))
         self.assertEqual(Payment.objects.filter(status=Payment.Status.PENDING).count(), 2)
+        self.assertEqual(self.run_check(NOT_FOUND)[1], ['pend-2'])  # the next run starts from another order
+
+    def test_one_bad_order_does_not_stop_the_others(self):
+        self.order('pend-bad', timedelta(hours=3))
+        good = self.order('pend-good', timedelta(hours=2))
+        with self.assertLogs('payments.services', level='ERROR') as logs:
+            result, _ = self.run_check(ValueError('not json'), self.answer(good, 'failure'))
+        self.assertEqual(result, {'checked': 1, 'changed': 1})
+        self.assertIn('Status check of payment', logs.output[0])
+
+    def test_failed_effect_does_not_stop_the_others(self):
+        bad, good = self.order('pend-bad', timedelta(hours=3)), self.order('pend-good', timedelta(hours=2))
+        with mock.patch('payments.services.apply_payment_effect', side_effect=RuntimeError('broken')):
+            with self.assertLogs('payments.services', level='ERROR'):
+                self.run_check(self.answer(bad, 'success'), self.answer(good, 'failure'))
+        bad.refresh_from_db()
+        good.refresh_from_db()
+        self.assertEqual((bad.status, good.status), (Payment.Status.PENDING, Payment.Status.FAILED))
+
+    def test_not_found_with_our_order_id_still_waits_a_day(self):
+        payment = self.order()
+        self.run_check({**NOT_FOUND, 'order_id': payment.order_id})
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, Payment.Status.PENDING)
+
+    def test_old_unfinished_order_is_asked_about_less_often(self):
+        payment = self.order(age=timedelta(days=5))
+        Payment.objects.filter(pk=payment.pk).update(updated_at=timezone.now() - timedelta(hours=5))
+        self.assertEqual(self.run_check()[1], [])
+        Payment.objects.filter(pk=payment.pk).update(updated_at=timezone.now() - timedelta(hours=7))
+        self.assertEqual(self.run_check(self.answer(payment, 'prepared'))[1], [payment.order_id])
+
+    def test_run_is_limited_in_time(self):
+        first = self.order('pend-1', timedelta(hours=3))
+        self.order('pend-2', timedelta(hours=2))
+        with mock.patch('payments.services.time.monotonic', side_effect=[0, 1, 61]):
+            _, asked = self.run_check(self.answer(first, 'processing'))
+        self.assertEqual(asked, ['pend-1'])
+
+    def test_sandbox_payment_does_not_count_in_live_mode(self):
+        payment = self.order()
+        with self.assertLogs('payments.providers', level='WARNING'):
+            self.run_check(self.answer(payment, 'sandbox'))
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, Payment.Status.FAILED)
+        self.assertIsNone(payment.applied_at)
+
+    def test_only_a_payment_that_took_no_money_can_be_repeated(self):
+        for status, liqpay_status, expected in (
+            ('failed', 'failure', True), ('failed', NOT_PAID, True), ('failed', '', False), ('failed', 'sandbox', False),
+            ('pending', '', False), ('completed', 'success', False),
+        ):
+            with self.subTest(status=status, liqpay_status=liqpay_status):
+                payment = Payment(local_listing=self.listing, amount=1, status=status, liqpay_status=liqpay_status)
+                self.assertIs(PaymentHistorySerializer(payment).data['can_repeat'], expected)
 
     @override_settings(LIQPAY_PUBLIC_KEY='', LIQPAY_PRIVATE_KEY='', LIQPAY_MODE='auto')
     def test_nothing_is_asked_without_keys(self):

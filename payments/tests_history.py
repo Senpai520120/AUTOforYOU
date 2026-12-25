@@ -52,7 +52,7 @@ class PaymentHistoryTests(CleanCacheTestCase):
         row = resp.json()['results'][0]
         self.assertEqual(set(row), {
             'order_id', 'created_at', 'purpose', 'purpose_label', 'description', 'amount', 'currency',
-            'status', 'status_label', 'tariff', 'local_listing_id', 'local_listing_title',
+            'status', 'status_label', 'can_repeat', 'tariff', 'local_listing_id', 'local_listing_title',
         })
         self.assertFalse(FORBIDDEN_FIELDS & set(row))
         self.assertEqual(row['status_label'], 'Оплачено')

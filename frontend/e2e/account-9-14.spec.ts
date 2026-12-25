@@ -115,7 +115,7 @@ test.describe('Confirmation of a payment (9.14)', () => {
     const row = (order_id: string, status: string, status_label: string, title: string) => ({
       order_id, status, status_label, created_at: '2026-12-01T10:00:00Z', purpose: 'local_listing_promote',
       purpose_label: 'Просування оголошення', description: '', amount: '79.00', currency: 'UAH', tariff: 'ТОП',
-      local_listing_id: 1, local_listing_title: title,
+      can_repeat: status === 'failed', local_listing_id: 1, local_listing_title: title,
     });
     await page.route('**/api/v1/payments/mine/**', (route) => route.fulfill({
       json: {

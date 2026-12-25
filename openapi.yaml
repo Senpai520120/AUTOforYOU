@@ -12710,6 +12710,9 @@ components:
         status_label:
           type: string
           readOnly: true
+        can_repeat:
+          type: boolean
+          readOnly: true
         tariff:
           type: string
           nullable: true
@@ -12724,6 +12727,7 @@ components:
           readOnly: true
       required:
       - amount
+      - can_repeat
       - created_at
       - currency
       - description
@@ -12778,6 +12782,9 @@ components:
         status_label:
           type: string
           readOnly: true
+        can_repeat:
+          type: boolean
+          readOnly: true
         tariff:
           type: string
           nullable: true
@@ -12797,6 +12804,7 @@ components:
           nullable: true
       required:
       - amount
+      - can_repeat
       - created_at
       - currency
       - description

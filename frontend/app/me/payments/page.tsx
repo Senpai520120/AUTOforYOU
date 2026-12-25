@@ -119,7 +119,7 @@ export default function MyPaymentsPage() {
                           Підтвердження<span className="sr-only"> платежу {p.order_id}</span>
                         </Link>
                       )}
-                      {p.status === 'failed' && p.local_listing_id && p.local_listing_title && (
+                      {p.can_repeat && p.local_listing_id && p.local_listing_title && (
                         <button type="button" className="mt-1 block min-h-11 text-left text-xs text-link hover:underline"
                           onClick={() => setRepeat({ listingId: p.local_listing_id!, title: p.local_listing_title! })}>
                           Оплатити ще раз<span className="sr-only">: {p.local_listing_title}</span>

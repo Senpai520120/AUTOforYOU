@@ -1350,6 +1350,8 @@ export interface PaymentHistoryItem {
   currency: string;
   status: 'pending' | 'completed' | 'failed' | 'reversed';
   status_label: string;
+  /** The money was not taken, so paying again is safe. */
+  can_repeat: boolean;
   tariff: string | null;
   local_listing_id: number | null;
   local_listing_title: string | null;

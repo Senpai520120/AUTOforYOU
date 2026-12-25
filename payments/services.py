@@ -1,5 +1,6 @@
 """Сервисы платежей (задача 1.15): URL для LiqPay только из SITE_URL и однократное применение эффекта оплаты."""
 import logging
+import time
 import uuid
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
@@ -8,6 +9,7 @@ from urllib.parse import urlencode
 import httpx
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from .fiscal import get_fiscal_provider
@@ -406,9 +408,14 @@ def apply_provider_answer(provider, payment, decoded) -> str:
 # A checkout page may still be open in the payer's tab, so a fresh order is not asked about.
 STATUS_CHECK_AFTER = timedelta(minutes=15)
 STATUS_CHECK_BATCH = 50
+STATUS_CHECK_SECONDS = 60  # one run, well inside the time limit of a Celery task
 # LiqPay does not know the order after this time: nobody has started paying it.
 UNPAID_AFTER = timedelta(hours=24)
+# An order LiqPay keeps unfinished for longer than that is asked about less often.
+OLD_ORDER_RECHECK = timedelta(hours=6)
 NOT_PAID = 'not_paid'  # our own `liqpay_status`, not one of LiqPay
+# LiqPay said the money was not taken. Any other failure (another amount or currency) needs a look by hand.
+REPEATABLE_STATUSES = {'failure', 'error', NOT_PAID}
 
 
 def check_pending_payments() -> dict:
@@ -417,20 +424,33 @@ def check_pending_payments() -> dict:
     if not provider.is_configured():
         return {'skipped': 'not_configured'}
     result = {'checked': 0, 'changed': 0}
-    asked_before = timezone.now() - STATUS_CHECK_AFTER
-    # `updated_at` moves with every check, so a long queue is walked in turn.
-    orders = (Payment.objects.filter(status=Payment.Status.PENDING, updated_at__lt=asked_before)
+    now = timezone.now()
+    orders = (Payment.objects.filter(status=Payment.Status.PENDING, updated_at__lt=now - STATUS_CHECK_AFTER)
+              .filter(Q(created_at__gt=now - UNPAID_AFTER) | Q(updated_at__lt=now - OLD_ORDER_RECHECK))
               .order_by('updated_at')[:STATUS_CHECK_BATCH])
+    stop_at = time.monotonic() + STATUS_CHECK_SECONDS
     for payment in orders:
+        if time.monotonic() > stop_at:
+            break
+        # Moved to the end of the queue before anything can fail: one bad order must not block the others.
+        Payment.objects.filter(pk=payment.pk, status=Payment.Status.PENDING).update(updated_at=timezone.now())
         try:
             answer = provider.fetch_status(payment.order_id)
-        except (httpx.HTTPError, ValueError) as exc:
-            # The provider is down: the rest of the batch would fail too, the next run asks again.
-            logger.warning('LiqPay status request failed: %s', type(exc).__name__)
+            result['checked'] += 1
+            result['changed'] += _settle_pending(provider, payment.pk, answer)
+        except httpx.TransportError as exc:
+            logger.warning('LiqPay is unreachable: %s', type(exc).__name__)
             break
-        result['checked'] += 1
-        result['changed'] += _settle_pending(provider, payment.pk, answer)
+        except StatusRequestRefused as exc:
+            logger.error('LiqPay status request for payment %s refused: %s', payment.pk, exc)
+            break
+        except Exception:
+            logger.exception('Status check of payment %s failed', payment.pk)
     return result
+
+
+class StatusRequestRefused(Exception):
+    """LiqPay did not answer about the order (keys, access): says nothing about the money, the same for every order."""
 
 
 @transaction.atomic
@@ -439,14 +459,13 @@ def _settle_pending(provider, payment_id: int, answer: dict) -> bool:
     payment = Payment.objects.select_for_update().get(pk=payment_id)
     if payment.status != Payment.Status.PENDING:
         return False
-    if answer.get('order_id') == payment.order_id:
-        apply_provider_answer(provider, payment, answer)
-    elif answer.get('err_code') == 'payment_not_found':
+    if answer.get('err_code') == 'payment_not_found':
         if payment.created_at < timezone.now() - UNPAID_AFTER:
             payment.status = Payment.Status.FAILED
             payment.liqpay_status = NOT_PAID
+            payment.save(update_fields=['status', 'liqpay_status', 'updated_at'])
+    elif answer.get('order_id') == payment.order_id:
+        apply_provider_answer(provider, payment, answer)
     else:
-        # An error of the request itself (keys, access) says nothing about the money.
-        logger.error('LiqPay status request refused: %s', answer.get('err_code'))
-    payment.save(update_fields=['status', 'liqpay_status', 'updated_at'])
+        raise StatusRequestRefused(answer.get('err_code'))
     return payment.status != Payment.Status.PENDING
