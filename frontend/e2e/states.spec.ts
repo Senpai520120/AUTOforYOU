@@ -159,7 +159,7 @@ test.describe('Партнери: ConfirmDialog замість confirm()', () => 
     await page.getByRole('button', { name: 'Видалити' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Видалити' }).click();
     await expect(page.getByText('[E2E] СТО')).toHaveCount(0);
-    await expect(page.getByText('Партнерів поки немає')).toBeVisible();
+    await expect(page.getByText('Контактів поки немає')).toBeVisible();
     expect(nativeDialogs).toBe(0);
   });
 

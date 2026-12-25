@@ -107,7 +107,7 @@ export default function TrustedShopsPage() {
       {error ? (
         <ErrorState error={error} onRetry={load} />
       ) : shops.length === 0 && !list.hasNext ? (
-        <EmptyState title="Партнерів поки немає" hint="Додайте СТО, маляра чи магазин запчастин, яким ви довіряєте." />
+        <EmptyState title="Контактів поки немає" hint="Додайте СТО, маляра чи магазин запчастин, яким ви довіряєте." />
       ) : (
         <div className="space-y-3">
           {shops.map(s => (

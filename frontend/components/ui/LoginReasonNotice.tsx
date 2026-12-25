@@ -4,6 +4,7 @@
  */
 const REASONS: { path: string; testId: string; action: string }[] = [
   { path: '/local/new', testId: 'listing-submit-notice', action: 'подати оголошення' },
+  { path: '/dealers/apply', testId: 'dealer-apply-notice', action: 'подати заявку на статус дилера' },
   { path: '/services/request', testId: 'service-request-notice', action: 'опублікувати заявку для майстрів' },
 ];
 

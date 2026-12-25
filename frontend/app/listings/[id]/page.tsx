@@ -77,7 +77,7 @@ export default async function ListingDetailPage({ params }: Props) {
     <>
       {ld && <JsonLd data={ld} />}
       <ListingDetail listing={listing} />
-      <MastersLinks />
+      <MastersLinks className="" />
     </>
   );
 }

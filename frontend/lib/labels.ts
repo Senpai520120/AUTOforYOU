@@ -92,7 +92,7 @@ export const HERO_LABELS = {
   importTab: 'Пригнати з США',
   catalogTab: 'Купити в Україні',
   price: 'Ціна лоту, $',
-  fuel: 'Пальне',
+  fuel: 'Паливо',
   engine: 'Об’єм двигуна, л',
   year: 'Рік випуску',
   moreMakes: 'Показати ще',
@@ -200,6 +200,9 @@ export const IMPORT_FUEL_LABELS: Record<string, string> = {
 export const IMPORT_STATUS_LABELS: Record<string, string> = {
   in_transit: 'В дорозі', in_stock: 'В наявності', sold: 'Продано',
 };
+
+/** The catalogue of auction lots; «Авто під пригон» in the menu is the page of models. */
+export const LOTS_LABEL = 'Лоти під пригон';
 
 export const LOT_FILTER_LABELS = {
   status: 'Статус', fuel: 'Паливо', maxPrice: 'Макс. ціна ($)', noLimit: 'без обмеження',

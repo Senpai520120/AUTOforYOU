@@ -50,7 +50,7 @@ test.describe('Підписки на лоти: покупець', () => {
 
     await page.goto('/me/saved-searches');
     const row = page.getByRole('listitem').filter({ hasText: name });
-    await expect(row.getByText('Лоти під пригін')).toBeVisible();
+    await expect(row.getByText('Лоти під пригон')).toBeVisible();
     await row.getByRole('button', { name: 'Видалити' }).click();
     await page.getByRole('button', { name: 'Видалити пошук' }).click();
     await expect(row).toHaveCount(0);
@@ -80,7 +80,7 @@ test.describe('Підписки на лоти: покупець', () => {
     await page.goto('/me/saved-searches');
 
     const row = page.getByRole('listitem').filter({ hasText: subscription.name });
-    await expect(row.getByText('Лоти під пригін')).toBeVisible();
+    await expect(row.getByText('Лоти під пригон')).toBeVisible();
     await expect(row.getByText('BMW, –20000 $')).toBeVisible();
     await expect(row.getByRole('link', { name: 'Відкрити пошук →' }))
       .toHaveAttribute('href', '/listings?make=BMW&max_price=20000&currency=USD');

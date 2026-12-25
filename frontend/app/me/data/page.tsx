@@ -121,7 +121,7 @@ export default function MyDataPage() {
             </div>
             <label className="flex items-start gap-2 text-sm text-foreground">
               <input type="checkbox" className="mt-1" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
-              <span>Я розумію, що це незворотно</span>
+              <span>Я розумію, що після періоду скасування дані не повернути</span>
             </label>
             {deleteError && <p role="alert" data-testid="delete-error" className="text-destructive text-sm">{deleteError}</p>}
             <button type="submit" disabled={!password || !confirmed || deleting}

@@ -100,8 +100,8 @@ class Listing(models.Model):
     objects = ListingQuerySet.as_manager()
 
     class Meta:
-        verbose_name = 'Авто під пригон'
-        verbose_name_plural = 'Авто під пригон'
+        verbose_name = 'Лот під пригон'
+        verbose_name_plural = 'Лоти під пригон'
         ordering = ['-created_at']
         indexes = [
             models.Index(fields=['status'], name='listing_status_idx'),

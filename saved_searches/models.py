@@ -4,7 +4,7 @@ from django.db import models
 
 class SavedSearchKind(models.TextChoices):
     LOCAL = 'local', 'Оголошення по Україні'
-    LOT = 'lot', 'Лоти під пригін'
+    LOT = 'lot', 'Лоти під пригон'
 
 
 class SavedSearchFrequency(models.TextChoices):
