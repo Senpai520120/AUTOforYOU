@@ -6,6 +6,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .serializers import (
+    AdLandingSerializer,
     LandingDetailSerializer,
     LandingListSerializer,
     SelectionDetailSerializer,
@@ -13,6 +14,7 @@ from .serializers import (
 )
 from .services import (
     available_selections,
+    get_ad_page,
     get_published_page,
     hub_intro,
     published_with_calculation,
@@ -76,3 +78,17 @@ class SelectionDetailView(_PublicView):
         if pair is None:
             raise NotFound()
         return Response(SelectionDetailSerializer(pair).data)
+
+
+@extend_schema(
+    tags=['landings'], operation_id='landings_ad_detail', summary='Рекламная страница /l/<slug>',
+    description='Только опубликованные, черновик и неизвестный slug - 404. `price` есть только при связи '
+                'с опубликованной страницей модели, у которой получается расчёт (`is_estimate: true`).',
+    responses={200: AdLandingSerializer, 404: OpenApiResponse(description='Нет страницы')},
+)
+class AdLandingDetailView(_PublicView):
+    def get(self, request, slug):
+        pair = get_ad_page(slug)
+        if pair is None:
+            raise NotFound()
+        return Response(AdLandingSerializer(pair).data)

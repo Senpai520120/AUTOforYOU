@@ -3,7 +3,7 @@ from django.utils.html import format_html
 
 from content.admin import AdminOnlyMixin
 
-from .models import LandingFaqItem, LandingSelection, LandingSettings, ModelLandingPage
+from .models import AdLandingPage, LandingFaqItem, LandingSelection, LandingSettings, ModelLandingPage
 from .services import (
     build_landing_calculation,
     publication_warning,
@@ -112,3 +112,15 @@ class LandingSelectionAdmin(AdminOnlyMixin, admin.ModelAdmin):
     @admin.display(description='Моделей зараз')
     def models_now(self, obj):
         return len(selection_models(obj, published_with_calculation()))
+
+
+@admin.register(AdLandingPage)
+class AdLandingPageAdmin(AdminOnlyMixin, admin.ModelAdmin):
+    list_display = ('title', 'address', 'model_page', 'is_published', 'updated_at')
+    list_filter = ('is_published',)
+    search_fields = ('slug', 'title')
+    fields = ('slug', 'title', 'subtitle', 'benefits', 'model_page', 'is_published')
+
+    @admin.display(description='Адреса', ordering='slug')
+    def address(self, obj):
+        return f'/l/{obj.slug}'
