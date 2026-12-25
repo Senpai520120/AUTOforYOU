@@ -153,7 +153,9 @@ def _vin_report():
 
 def _opendatabot():
     if not module_enabled('vin_reports'):
-        return _frozen_status('opendatabot', 'Opendatabot (реєстри)')
+        status = _frozen_status('opendatabot', 'Opendatabot (реєстри)')
+        status.notes.append('Підказка модератору в картці оголошення вмикається окремо: OPENDATABOT_MODE і ключ')
+        return status
     return settings_status('opendatabot', 'Opendatabot (реєстри)', credentials=('OPENDATABOT_API_KEY',),
                            checklist_anchor='2.5')
 
