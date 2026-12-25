@@ -65,21 +65,21 @@ export default async function ProPage({ params }: Props) {
         </div>
         <p className="text-sm text-muted-foreground">{facts.join(' · ')}</p>
         <SavedMastersProvider ids={[pro.id]}>
-          <p className="flex flex-wrap gap-x-3 text-sm empty:hidden">
-            {pro.rating_count > 0 && (
-              <span className="font-medium text-foreground">★ {pro.rating_avg} · відгуків: {pro.rating_count}</span>
-            )}
-            <SavesCount proId={pro.id} initial={pro.saves_count} />
-            <JobsDone pro={pro} />
-          </p>
-          <div className="mt-2 empty:hidden"><SaveMasterButton proId={pro.id} /></div>
-        </SavedMastersProvider>
+        <p className="flex flex-wrap gap-x-3 text-sm empty:hidden">
+          {pro.rating_count > 0 && (
+            <span className="font-medium text-foreground">★ {pro.rating_avg} · відгуків: {pro.rating_count}</span>
+          )}
+          <SavesCount proId={pro.id} initial={pro.saves_count} />
+          <JobsDone pro={pro} />
+        </p>
         {pro.address && <p className="mt-1 text-sm text-foreground">{pro.address}</p>}
         {pro.schedule && <p className="text-sm text-muted-foreground">{pro.schedule}</p>}
         <div className="mt-3 flex flex-wrap items-start gap-2">
           {pro.accepts_messages && <DirectMessageButton target={{ master: pro.id }} name={pro.display_name} />}
           <MasterPhone proId={pro.id} />
+          <SaveMasterButton proId={pro.id} />
         </div>
+        </SavedMastersProvider>
       </header>
 
       <section aria-labelledby="pro-prices">

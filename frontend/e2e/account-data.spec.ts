@@ -85,7 +85,7 @@ test.describe('Мої дані /me/data', () => {
     await page.goto('/me/data');
 
     await page.getByLabel('Пароль').fill(password);
-    await page.getByLabel('Я розумію, що це незворотно').check();
+    await page.getByLabel('Я розумію, що після періоду скасування дані не повернути').check();
     await page.getByRole('button', { name: 'Видалити акаунт' }).click();
 
     await expect(page).toHaveURL(/\/$/);
@@ -117,7 +117,7 @@ test.describe('Мої дані /me/data', () => {
     await expect(button).toBeDisabled();
     await page.getByLabel('Пароль').fill('wrong-password-123');
     await expect(button).toBeDisabled(); // без «Я розумію…»
-    await page.getByLabel('Я розумію, що це незворотно').check();
+    await page.getByLabel('Я розумію, що після періоду скасування дані не повернути').check();
     await expect(button).toBeEnabled();
     await button.click();
     await expect(page.getByTestId('delete-error')).toHaveText('Невірний пароль.');

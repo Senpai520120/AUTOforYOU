@@ -8,7 +8,7 @@ import Spinner from '@/components/ui/Spinner';
 import Captcha from '@/components/ui/Captcha';
 import EmailNotVerified from '@/components/ui/EmailNotVerified';
 import { apiErrorText, useAuthConfig, useCaptchaState } from '@/lib/captcha';
-import { AGE_18_LABEL, AGE_18_REQUIRED } from '@/lib/labels';
+import { DEALER_APPLY_LABEL, AGE_18_LABEL, AGE_18_REQUIRED } from '@/lib/labels';
 import { isEmailNotVerified } from '@/lib/email-verify';
 import { CircleCheck } from 'lucide-react';
 
@@ -84,9 +84,9 @@ export default function DealerApplyPage() {
 
   return (
     <div className="max-w-lg mx-auto py-12">
-      <h1 className="text-2xl font-medium text-foreground mb-2">Заявка на B2B-доступ</h1>
+      <h1 className="text-2xl font-medium text-foreground mb-2">{DEALER_APPLY_LABEL}</h1>
       <p className="text-muted-foreground mb-8 text-sm">
-        Заповніть форму — менеджер розгляне вашу заявку та надасть доступ до оптового каталогу.
+        Заповніть форму, і менеджер розгляне заявку. Після схвалення відкриються власна сторінка дилера й оптовий каталог.
       </p>
 
       <form onSubmit={handleSubmit} className="space-y-5 bg-card rounded-2xl shadow-sm border border-border p-6">

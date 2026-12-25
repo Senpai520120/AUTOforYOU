@@ -31,7 +31,7 @@ test.describe('Серверний рендер каталогів @smoke', () =>
     const resp = await page.goto('/listings');
     expect(resp?.status()).toBe(200);
 
-    await expect(page.getByRole('heading', { name: 'Авто під пригон' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Лоти під пригон' })).toBeVisible();
     await expect(page.getByText(/Знайдено:|Оголошень не знайдено/)).toBeVisible();
     await expect(page.locator('.animate-pulse')).toHaveCount(0);
   });

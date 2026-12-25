@@ -3,7 +3,7 @@ import { useState } from 'react';
 import Image from 'next/image';
 import { isLocalMediaUrl } from '@/lib/media';
 import Link from 'next/link';
-import BackLink from '@/components/ui/BackLink';
+import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import { Listing } from '@/lib/types';
 import Badge from '@/components/ui/Badge';
 import WriteSellerButton from '@/components/messaging/WriteSellerButton';
@@ -11,7 +11,7 @@ import HeartButton from '@/components/favorites/HeartButton';
 import LeadForm from '@/components/leads/LeadForm';
 import RecallsBlock from '@/components/listings/RecallsBlock';
 import { useC2C } from '@/components/c2c/C2CProvider';
-import { AVAILABILITY_LABELS, DEMO_LOT_NOTE, IMPORT_FUEL_LABELS, IMPORT_STATUS_LABELS } from '@/lib/labels';
+import { AVAILABILITY_LABELS, DEMO_LOT_NOTE, IMPORT_FUEL_LABELS, IMPORT_STATUS_LABELS, HOME_LABEL, LOTS_LABEL } from '@/lib/labels';
 import { formatDate, formatNumber } from '@/lib/format';
 import { formatLitres } from '@/lib/engine-volume';
 
@@ -29,7 +29,11 @@ export default function ListingDetail({ listing }: { listing: Listing }) {
 
   return (
     <div>
-      <BackLink href="/" />
+      <Breadcrumbs crumbs={[
+        { name: HOME_LABEL, path: '/' },
+        { name: LOTS_LABEL, path: '/listings' },
+        { name: `${v.make} ${v.model} ${v.year}`, path: `/listings/${listing.id}` },
+      ]} />
 
       <div className="mt-4 grid grid-cols-1 lg:grid-cols-2 gap-8">
         {/* Gallery */}
@@ -114,10 +118,10 @@ export default function ListingDetail({ listing }: { listing: Listing }) {
               ['Двигун', `${formatLitres(v.engine_cc)} л (${v.engine_cc} см³)`],
               ['Пробіг', `${formatNumber(v.mileage_km)} км`],
               ['Аукціон', v.source_auction.toUpperCase()],
-              ['Лот', v.lot_number || '—'],
-              ['Пошкодження', v.damage_type || '—'],
+              ['Лот', v.lot_number],
+              ['Пошкодження', v.damage_type],
               ['Статус', IMPORT_STATUS_LABELS[listing.status] ?? listing.status],
-            ].map(([label, val]) => (
+            ].filter(([, val]) => val).map(([label, val]) => (
               <div key={label}>
                 <dt className="text-xs text-muted-foreground font-medium uppercase">{label}</dt>
                 <dd className="mt-0.5 text-foreground">{val}</dd>

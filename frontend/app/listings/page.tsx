@@ -3,6 +3,7 @@ import ListingFilters from '@/components/listings/ListingFilters';
 import SaveSearchButton from '@/components/local/SaveSearchButton';
 import ListingsGrid from './ListingsGrid';
 import WholesaleHint from './WholesaleHint';
+import { LOTS_LABEL } from '@/lib/labels';
 import { buildMetadata, hasFilters } from '@/lib/seo';
 import { fetchPaginated, type SearchParams } from '@/lib/server-api';
 import type { Listing, PaginatedResponse } from '@/lib/types';
@@ -17,7 +18,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const params = await searchParams;
   return buildMetadata({
-    title: 'Каталог авто',
+    title: LOTS_LABEL,
     description:
       'Каталог автомобілів з аукціонів США Copart та IAAI. Фільтри за статусом, типом палива, ціною. В наявності та в дорозі.',
     // Рішення 6.3a: canonical каталогу завжди /listings (без query); сторінки пагінації індексуються, з фільтрами — noindex.
@@ -45,7 +46,7 @@ export default async function ListingsPage({
 
   return (
     <div>
-      <h1 className="text-2xl font-medium text-foreground mb-6">Авто під пригон</h1>
+      <h1 className="text-2xl font-medium text-foreground mb-6">{LOTS_LABEL}</h1>
 
       <WholesaleHint />
 

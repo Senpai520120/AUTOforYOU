@@ -5,7 +5,7 @@ import type { CatalogCity, ServiceCategory } from '@/lib/services';
 import { isModuleEnabled } from '@/lib/site-settings';
 
 /** Categories that have masters: in the car's city when it is known, otherwise anywhere. None = no block. */
-export default async function MastersLinks({ cityId }: { cityId?: number }) {
+export default async function MastersLinks({ cityId, className = 'mx-auto max-w-6xl' }: { cityId?: number; className?: string }) {
   if (!(await isModuleEnabled('services'))) return null;
   const [categories, cities] = await Promise.all([
     serverGet<ServiceCategory[]>('/api/v1/services/categories/', 600),
@@ -16,7 +16,7 @@ export default async function MastersLinks({ cityId }: { cityId?: number }) {
   const shown = (categories ?? []).filter(c => (city ? city.categories.includes(c.slug) : c.pros_count > 0));
   if (shown.length === 0) return null;
   return (
-    <nav aria-labelledby="masters-links" className="mx-auto mt-8 max-w-6xl" data-testid="masters-links">
+    <nav aria-labelledby="masters-links" className={`mt-8 ${className}`} data-testid="masters-links">
       <h2 id="masters-links" className="mb-1 text-lg font-medium text-foreground">
         {city ? `${SERVICES_LABEL}: ${city.name}` : SERVICES_LABEL}
       </h2>

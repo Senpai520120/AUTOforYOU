@@ -208,7 +208,7 @@ export default function MeDashboard({ sections }: { sections: SiteSections }) {
       <div className="bg-card border border-border rounded-2xl p-6 mb-6">
         <div className="flex items-center gap-4">
           <div className="w-14 h-14 bg-link/10 rounded-full flex items-center justify-center text-2xl font-medium text-link">
-            {user.email[0].toUpperCase()}
+            {(user.first_name || user.email)[0].toUpperCase()}
           </div>
           <div>
             <h1 className="font-medium text-foreground text-lg">{user.first_name || user.email}</h1>

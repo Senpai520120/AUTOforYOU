@@ -21,7 +21,7 @@ import CabinetBackLink from '@/components/ui/CabinetBackLink';
 
 const KINDS = {
   local: { label: 'Оголошення по Україні', path: '/ua', fallback: 'Всі оголошення', news: 'нові авто' },
-  lot: { label: 'Лоти під пригін', path: '/listings', fallback: 'Всі лоти', news: 'нові лоти' },
+  lot: { label: 'Лоти під пригон', path: '/listings', fallback: 'Всі лоти', news: 'нові лоти' },
 } as const;
 
 const CURRENCY_SIGNS: Record<string, string> = { UAH: 'грн', USD: '$', EUR: '€' };
