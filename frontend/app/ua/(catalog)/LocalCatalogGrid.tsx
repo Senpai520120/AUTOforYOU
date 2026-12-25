@@ -46,7 +46,9 @@ export default function LocalCatalogGrid({
         <EmptyState
           icon={<CarFront className="size-10" strokeWidth={ICON_STROKE} aria-hidden="true" />}
           title={filtered ? 'За вашими фільтрами нічого не знайдено' : 'Оголошень не знайдено'}
-          hint={filtered ? 'Спробуйте змінити фільтри або скинути їх.' : 'Поки що тут порожньо.'}
+          hint={!filtered ? 'Поки що тут порожньо.' : postingEnabled
+            ? 'Змініть фільтри або натисніть «Зберегти пошук»: повідомимо, коли з’явиться таке авто.'
+            : 'Спробуйте змінити фільтри або скинути їх.'}
           action={offerRadius
             ? { label: 'Шукати в радіусі 100 км', href: pageHref('/ua', { ...params, radius_km: '100' }, 1) }
             : filtered ? { label: 'Скинути фільтри', href: '/ua' } : undefined}

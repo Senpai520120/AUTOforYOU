@@ -14,7 +14,7 @@ const GENERIC_ERROR = 'Не вдалося надіслати заявку. Сп
 
 export default function RequestForm({ proId, offers }: { proId: number; offers: ProOffer[] }) {
   const { user, loading } = useAuth();
-  const { config } = useAuthConfig();
+  const { config, error: configError, retry: retryConfig } = useAuthConfig();
   const captcha = useCaptchaState();
   const phoneId = useId();
   const [sending, setSending] = useState(false);
@@ -110,7 +110,7 @@ export default function RequestForm({ proId, offers }: { proId: number; offers: 
         <span>Погоджуюсь передати мій телефон цьому майстру, щоб він зв’язався зі мною</span>
       </label>
       <Captcha config={config?.captcha ?? null} onToken={captcha.setToken} resetKey={captcha.resetKey}
-        onHoneypot={captcha.setWebsite} />
+        onHoneypot={captcha.setWebsite} configFailed={configError} onRetryConfig={retryConfig} />
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <Button type="submit" disabled={sending || !captcha.ready}>Залишити заявку</Button>
     </form>

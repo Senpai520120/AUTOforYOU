@@ -26,9 +26,11 @@ import ScamWarningBanner from '@/components/trust/ScamWarningBanner';
 import PhoneSafetyNote from '@/components/trust/PhoneSafetyNote';
 import { PHONE_BLOCK_ID, usePhoneReveal } from '@/lib/usePhoneReveal';
 import { useC2C } from '@/components/c2c/C2CProvider';
+import InspectionOffer from '@/components/services/InspectionOffer';
 import ListingCheckTips from '@/components/local/ListingCheckTips';
 import BuyVsImportBlock from '@/components/BuyVsImportBlock';
 import RecallsBlock from '@/components/listings/RecallsBlock';
+import SafetyRating from '@/components/listings/SafetyRating';
 import MvsRegistryBlock from '@/components/local/MvsRegistryBlock';
 import SimilarListings from '@/components/local/SimilarListings';
 import ShareListing from '@/components/local/ShareListing';
@@ -65,8 +67,8 @@ function similarCalcHref(l: LocalListing): string {
   return `/calculator?${p.toString()}`;
 }
 
-export default function LocalListingDetail({ listing, similar = [], showImport = false, showRegistry = false }: {
-  listing: LocalListing; similar?: LocalListing[]; showImport?: boolean; showRegistry?: boolean;
+export default function LocalListingDetail({ listing, similar = [], showImport = false, showRegistry = false, showInspection = false }: {
+  listing: LocalListing; similar?: LocalListing[]; showImport?: boolean; showRegistry?: boolean; showInspection?: boolean;
 }) {
   const { user, loading: authLoading } = useAuth();
   // У «засіві» переписка, обране й скарги по C2C закриті (бекенд відповідає 404), кнопки ховаємо.
@@ -415,7 +417,11 @@ export default function LocalListingDetail({ listing, similar = [], showImport =
       {/* The cabinet owner and moderators also see it on an ad that is not public yet; the API decides. */}
       {showRegistry && !isSold && <MvsRegistryBlock listingId={listing.id} />}
 
+      {showInspection && isActive && !isOwner && <InspectionOffer listingId={listing.id} cityName={listing.city_name} />}
+
       {isActive && <ListingCheckTips />}
+
+      {isActive && <SafetyRating make={listing.make} model={listing.model} year={listing.year} />}
 
       {isActive && <RecallsBlock make={listing.make} model={listing.model} year={listing.year} />}
 

@@ -63,6 +63,9 @@ export interface NewWorkCard {
 
 export const MAX_WORK_CARDS = 10;
 
+/** Slug of the category that looks a car over before it is bought (services/migrations). */
+export const INSPECTION_CATEGORY = 'diahnostyka';
+
 export interface ProCardData {
   id: number;
   display_name: string;

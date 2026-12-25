@@ -5,11 +5,12 @@ import { notFound, permanentRedirect } from 'next/navigation';
 import { CarFront, CircleAlert } from 'lucide-react';
 import LocalListingCard from '@/components/local/LocalListingCard';
 import JsonLd from '@/components/seo/JsonLd';
+import TopMasters from '@/components/services/TopMasters';
 import { Button } from '@/components/shadcn/button';
 import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import EmptyState from '@/components/ui/EmptyState';
 import ErrorState from '@/components/ui/ErrorState';
-import { isC2CEnabled } from '@/lib/c2c';
+import { isC2CEnabled, requireC2C } from '@/lib/c2c';
 import {
   canonicalParams, carName, decodeParams, getHub, hubFilters, hubHeading, hubPath, hubText, hubTitle,
   type Hub, type HubParams,
@@ -98,7 +99,7 @@ export default async function HubPage({ params, searchParams }: { params: HubPar
       </div>
     );
   }
-  if (!(await isC2CEnabled())) notFound();
+  await requireC2C();
 
   const { hub } = result;
   const canonical = hubPath(canonicalParams(hub));
@@ -133,12 +134,19 @@ export default async function HubPage({ params, searchParams }: { params: HubPar
             Не вдалося завантажити оголошення. Спробуйте оновити сторінку пізніше.
           </p>
         ) : ads.length === 0 ? (
-          <EmptyState
-            icon={<CarFront className="size-10" strokeWidth={ICON_STROKE} aria-hidden="true" />}
-            title="Оголошень не знайдено"
-            hint={`Подивіться інші авто в каталозі: ${carName(hub)} зараз ніхто не продає.`}
-            action={{ label: 'До каталогу', href: '/ua' }}
-          />
+          <>
+            <EmptyState
+              icon={<CarFront className="size-10" strokeWidth={ICON_STROKE} aria-hidden="true" />}
+              title="Оголошень не знайдено"
+              hint={`Подивіться інші авто в каталозі: ${carName(hub)} зараз ніхто не продає.`}
+              action={{ label: 'До каталогу', href: '/ua' }}
+            />
+            <p className="mt-3 text-center text-sm">
+              <Link href="/calculator" className="font-medium text-link underline underline-offset-4 hover:text-link/80">
+                Порахувати пригон з США
+              </Link>
+            </p>
+          </>
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {ads.map((l, i) => <LocalListingCard key={l.id} listing={l} priority={i === 0} />)}
@@ -148,6 +156,7 @@ export default async function HubPage({ params, searchParams }: { params: HubPar
 
       <Neighbours title={`Моделі ${hub.make.name}`} links={models} />
       <Neighbours title={`${hub.make.name}: міста`} links={cities} />
+      <TopMasters cityId={hub.city ? String(hub.city.id) : undefined} />
     </div>
   );
 }

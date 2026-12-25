@@ -8,18 +8,24 @@ import Captcha from '@/components/ui/Captcha';
 import CityPicker from '@/components/services/CityPicker';
 import ErrorState from '@/components/ui/ErrorState';
 import { apiErrorText, useAuthConfig, useCaptchaState } from '@/lib/captcha';
-import { LIFETIME_DAYS, VISIT_LABELS, daysLabel, type ServiceCategory, type VisitType } from '@/lib/services';
+import { INSPECTION_CATEGORY, LIFETIME_DAYS, VISIT_LABELS, daysLabel, type ServiceCategory, type VisitType } from '@/lib/services';
+import type { LocalListing } from '@/lib/types';
 import NumberInput from '@/components/forms/NumberInput';
 
 const GENERIC_ERROR = 'Не вдалося опублікувати заявку. Спробуйте ще раз.';
 
-export default function OpenRequestForm() {
+const INSPECTION_TEXT = 'Хочу купити це авто. Потрібно оглянути його перед покупкою: кузов, двигун, ходова, '
+  + 'комп’ютерна діагностика.';
+
+/** `car`: the ad the request is about. The number plate, the VIN and the seller are not taken from it. */
+export default function OpenRequestForm({ car }: { car?: LocalListing }) {
   const router = useRouter();
-  const { config } = useAuthConfig();
+  const { config, error: configError, retry: retryConfig } = useAuthConfig();
   const captcha = useCaptchaState();
   const [categories, setCategories] = useState<ServiceCategory[]>([]);
   const [loadError, setLoadError] = useState<unknown>(null);
-  const [city, setCity] = useState<{ id: number | null; name: string }>({ id: null, name: '' });
+  const [city, setCity] = useState<{ id: number | null; name: string }>(
+    car ? { id: car.city, name: car.city_name } : { id: null, name: '' });
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
 
@@ -64,29 +70,30 @@ export default function OpenRequestForm() {
     <form onSubmit={submit} className="space-y-3" data-testid="open-request-form">
       <label className="block">
         <span className={FIELD_LABEL_CLASS}>Послуга</span>
-        <select name="category" required defaultValue="" className={FIELD_CLASS}>
+        <select name="category" required key={categories.length}
+          defaultValue={(car && categories.find(c => c.slug === INSPECTION_CATEGORY)?.id) ?? ''} className={FIELD_CLASS}>
           <option value="" disabled>Оберіть послугу</option>
           {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
       </label>
-      <CityPicker city={city.id} cityName={city.name} onChange={(id, name) => setCity({ id, name })} />
+      <CityPicker initialRegion={car?.region} city={city.id} cityName={city.name} onChange={(id, name) => setCity({ id, name })} />
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="block">
           <span className={FIELD_LABEL_CLASS}>Марка</span>
-          <input name="car_make" maxLength={50} className={FIELD_CLASS} />
+          <input name="car_make" maxLength={50} defaultValue={car?.make} className={FIELD_CLASS} />
         </label>
         <label className="block">
           <span className={FIELD_LABEL_CLASS}>Модель</span>
-          <input name="car_model" maxLength={50} className={FIELD_CLASS} />
+          <input name="car_model" maxLength={50} defaultValue={car?.model} className={FIELD_CLASS} />
         </label>
         <label className="block">
           <span className={FIELD_LABEL_CLASS}>Рік</span>
-          <input name="car_year" type="number" min={1900} max={2100} className={FIELD_CLASS} />
+          <input name="car_year" type="number" min={1900} max={2100} defaultValue={car?.year} className={FIELD_CLASS} />
         </label>
       </div>
       <label className="block">
         <span className={FIELD_LABEL_CLASS}>Що потрібно зробити</span>
-        <textarea name="description" required maxLength={2000} rows={4} className={FIELD_CLASS}
+        <textarea name="description" required maxLength={2000} rows={4} defaultValue={car && INSPECTION_TEXT} className={FIELD_CLASS}
           aria-describedby="open-request-privacy" />
       </label>
       <p id="open-request-privacy" className="text-xs text-muted-foreground">
@@ -115,7 +122,7 @@ export default function OpenRequestForm() {
         </label>
       </div>
       <Captcha config={config?.captcha ?? null} onToken={captcha.setToken} resetKey={captcha.resetKey}
-        onHoneypot={captcha.setWebsite} />
+        onHoneypot={captcha.setWebsite} configFailed={configError} onRetryConfig={retryConfig} />
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <p className="text-sm text-muted-foreground">Телефон побачить лише майстер, якого ви оберете.</p>
       <Button type="submit" className="w-full sm:w-auto" disabled={sending || !captcha.ready}>

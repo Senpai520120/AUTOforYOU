@@ -10,7 +10,9 @@ import SavesCount from './SavesCount';
 import VerifiedMark from './VerifiedMark';
 
 /** The whole card leads to the master's page; `actions` are buttons of their own, above that link. */
-export default function ProCard({ pro, actions }: { pro: ProCardData; actions?: ReactNode }) {
+export default function ProCard({ pro, actions, heading: Heading = 'h2' }: {
+  pro: ProCardData; actions?: ReactNode; heading?: 'h2' | 'h3';
+}) {
   return (
     <article data-testid="pro-card"
       className="relative rounded-xl border border-border bg-card transition hover:border-primary hover:shadow-md">
@@ -24,12 +26,12 @@ export default function ProCard({ pro, actions }: { pro: ProCardData; actions?: 
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="font-medium text-foreground">
+            <Heading className="font-medium text-foreground">
               <Link href={`/services/pro/${pro.id}`}
                 className="outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring">
                 {pro.display_name}
               </Link>
-            </h2>
+            </Heading>
             {pro.is_verified && <VerifiedMark />}
           </div>
           <p className="text-sm text-muted-foreground">
