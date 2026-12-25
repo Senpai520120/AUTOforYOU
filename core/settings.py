@@ -328,6 +328,8 @@ LEGACY_CARS_API_ENABLED = os.environ.get('LEGACY_CARS_API_ENABLED', 'false').str
 C2C_ENABLED = os.environ.get('C2C_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
 C2C_PUBLIC_POSTING_ENABLED = os.environ.get('C2C_PUBLIC_POSTING_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
 PAYMENTS_ENABLED = os.environ.get('PAYMENTS_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
+# 9.36: flags of sections also look up the pauses set in the admin (core/switches.py). Off only in tests.
+SECTION_PAUSES_ACTIVE = True
 
 # ─── Подтверждение email и антибот (задача 1.6) ──────────────────────────────
 _TRUE = ('true', '1', 'yes')
@@ -1254,6 +1256,8 @@ if _TESTING:
     C2C_ENABLED = True
     C2C_PUBLIC_POSTING_ENABLED = True
     PAYMENTS_ENABLED = True
+    # Otherwise counts of queries depend on when the cached pauses expire; core/tests_switches.py turns it on.
+    SECTION_PAUSES_ACTIVE = False
     INTERNAL_SSR_KEY = ''
     CARVERTICAL_PARTNER_URL = ''
     CELERY_HEARTBEAT_URL = ''

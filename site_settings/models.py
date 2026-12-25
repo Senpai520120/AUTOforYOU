@@ -219,3 +219,21 @@ class SiteSettings(models.Model):
     @property
     def owner_configured(self) -> bool:
         return all([self.owner_legal_form, self.owner_legal_name, self.owner_code, self.owner_address])
+
+
+class SectionPause(models.Model):
+    """A section an administrator has switched off for now (9.36); the row exists while it is off.
+
+    Read through core/switches.py, changed only through site_settings/sections.py: who and when is in the audit log.
+    """
+
+    flag = models.CharField('Змінна розділу', max_length=60, primary_key=True)
+    reason = models.CharField('Причина', max_length=300)
+    created_at = models.DateTimeField('Вимкнено', auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Вимкнений розділ'
+        verbose_name_plural = 'Вимкнені розділи'
+
+    def __str__(self):
+        return self.flag

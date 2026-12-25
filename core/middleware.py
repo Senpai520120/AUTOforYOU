@@ -55,7 +55,7 @@ class NulByteQueryMiddleware:
 class ModuleFlagMiddleware:
     """Выключенный модуль отвечает 404 на любой метод и любому пользователю (включая staff).
 
-    Стоит до аутентификации и не ходит в БД. Админка Django (/admin/) не затрагивается.
+    Стоит до аутентификации; в БД не ходит, кроме редкого чтения пауз (core/switches.py). Админка Django (/admin/) не затрагивается.
     """
 
     def __init__(self, get_response):
@@ -140,7 +140,7 @@ def c2c_closed_reason(path: str):
 class C2CFlagMiddleware:
     """Раздел C2C: выключенный раздел или режим «засев» отвечают 404 на любой метод любому пользователю (и staff).
 
-    Стоит после CommonMiddleware и до аутентификации, не ходит в БД. Админка Django (/admin/) не затрагивается.
+    Стоит после CommonMiddleware и до аутентификации; БД - только редкое чтение пауз (core/switches.py). Админка Django (/admin/) не затрагивается.
 
     Что закрыто чем (C2C_ENABLED=false / C2C_ENABLED=true и C2C_PUBLIC_POSTING_ENABLED=false «засев»):
 

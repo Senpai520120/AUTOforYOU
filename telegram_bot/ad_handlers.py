@@ -17,8 +17,13 @@ from telegram_bot.ad_dialog import FormButton, MineButton, Screen, has_dialog, r
 from telegram_bot.handlers import ask_contact
 from telegram_bot.texts import aget_text
 
+
+async def _section_open(message: Message) -> bool:
+    return await sync_to_async(c2c_enabled)()  # may read the database (core/switches.py)
+
+
 router = Router(name='partner_ads')
-router.message.filter(F.chat.type == ChatType.PRIVATE, F.from_user, lambda message: c2c_enabled())
+router.message.filter(F.chat.type == ChatType.PRIVATE, F.from_user, _section_open)
 router.callback_query.filter(F.message.chat.type == ChatType.PRIVATE)
 
 Status = LocalListing.Status

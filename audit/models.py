@@ -35,6 +35,8 @@ class AuditAction(models.TextChoices):
     USER_IDENTITY_LINK = 'user.identity_link', 'Спосіб входу підключено'
     USER_IDENTITY_UNLINK = 'user.identity_unlink', 'Спосіб входу відключено'
     SETTINGS_CHANGE = 'settings.change', 'Налаштування змінено'
+    SECTION_PAUSE = 'section.pause', 'Розділ сайту вимкнено'
+    SECTION_RESUME = 'section.resume', 'Розділ сайту повернуто'
     COMMISSION_CHANGE = 'commission.change', 'Облік комісії змінено'
     AUDIT_PURGE = 'audit.purge', 'Очищення журналу за терміном'
     TASK_RETRY = 'task.retry', 'Невдале завдання запущено повторно'
