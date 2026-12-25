@@ -6,7 +6,6 @@ from aiogram.types import (
     KeyboardButton,
     Message,
     ReplyKeyboardMarkup,
-    ReplyKeyboardRemove,
 )
 from asgiref.sync import sync_to_async
 
@@ -14,7 +13,7 @@ from core.c2c import c2c_enabled
 from core.modules import module_enabled
 from telegram_bot import menu
 from telegram_bot.ad_dialog import Screen, section_open_for
-from telegram_bot.show import show_screen
+from telegram_bot.show import is_menu_button, menu_keyboard, show_screen
 from telegram_bot.texts import aget_text
 
 logger = logging.getLogger(__name__)
@@ -34,8 +33,16 @@ async def cmd_start_deeplink(message: Message, command: CommandObject) -> None:
         await show_screen(message, screen)
 
 
-@router.message(Command('start', 'menu'), F.chat.type == 'private')  # the menu has personal counters
+@router.message(Command('start'), F.chat.type == 'private')  # the menu has personal counters
 async def cmd_start(message: Message) -> None:
+    await message.answer(
+        await aget_text('welcome'), reply_markup=await sync_to_async(menu_keyboard)(), parse_mode='HTML')
+    await cmd_menu(message)
+
+
+@router.message(Command('menu'), F.chat.type == 'private')
+@router.message(is_menu_button, F.chat.type == 'private')
+async def cmd_menu(message: Message) -> None:
     await show_screen(message, await sync_to_async(menu.home)(message.from_user.id))
 
 
@@ -165,6 +172,6 @@ async def on_contact(message: Message) -> None:
         'ok': 'phone_ok', 'not_own': 'phone_not_own', 'not_linked': 'phone_not_linked', 'taken': 'phone_taken',
     }.get(result, 'phone_bad')
     logger.info('phone verify via telegram: result=%s', result)  # без номера и id
-    await message.answer(await aget_text(key), reply_markup=ReplyKeyboardRemove(), parse_mode='HTML')
+    await message.answer(await aget_text(key), reply_markup=await sync_to_async(menu_keyboard)(), parse_mode='HTML')
     if result == 'ok':
         await show_screen(message, await sync_to_async(menu.home)(message.from_user.id))

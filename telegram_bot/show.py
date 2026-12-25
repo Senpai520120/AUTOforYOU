@@ -1,9 +1,27 @@
 """How a ``Screen`` reaches the chat. The bot navigates inside one message: a pressed button edits it."""
 from aiogram.exceptions import TelegramBadRequest
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    KeyboardButton,
+    Message,
+    ReplyKeyboardMarkup,
+)
 
 from telegram_bot.ad_dialog import MenuButton, Screen
-from telegram_bot.texts import aget_text
+from telegram_bot.texts import REGISTRY, aget_text, get_text
+
+
+def menu_keyboard() -> ReplyKeyboardMarkup:
+    """The button that stays under the input: the way back without typing a command."""
+    return ReplyKeyboardMarkup(
+        keyboard=[[KeyboardButton(text=get_text('btn_menu'))]], resize_keyboard=True, is_persistent=True)
+
+
+async def is_menu_button(message: Message) -> bool:
+    """A keyboard sent before the text was edited in the admin keeps the old one."""
+    return bool(message.text) and message.text in (await aget_text('btn_menu'), REGISTRY['btn_menu'].default)
 
 
 async def replaced(message, content: dict) -> bool:

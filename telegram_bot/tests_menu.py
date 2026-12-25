@@ -14,7 +14,7 @@ from saved_searches.models import SavedSearch
 from services.models import ProProfile, RequestOffer, RequestStatus, ServiceCategory, ServiceRequest
 from site_settings.models import SiteSettings
 from telegram_bot import car_search
-from telegram_bot.models import unlink_telegram
+from telegram_bot.models import BotText, unlink_telegram
 from telegram_bot.tests import TG_USER_ID
 from telegram_bot.tests_ads import AdsCase, rates
 from tests.factories import (
@@ -72,6 +72,30 @@ class HomeTest(MenuCase):
     def test_closed_sections_are_not_offered(self):
         self.say('/start')
         self.assertEqual(self.buttons(), ['mn:prigon', 'mn:requests', 'mn:account', 'mn:contacts'])
+
+    def test_start_leaves_the_menu_button_under_the_input(self):
+        self.say('/start')
+        welcome, menu = self.shown()
+        keyboard = welcome.reply_markup
+        self.assertEqual((keyboard.keyboard[0][0].text, keyboard.is_persistent), ('🏠 Меню', True))
+        self.assertIn('Оберіть дію', menu.text)
+
+    def test_menu_button_leaves_any_question(self):
+        ad = make_local_listing(self.user)
+        for step in (f'my:price:{ad.pk}:', 'mn:prigon', 'mn:find'):
+            with self.subTest(step):
+                self.press(step)
+                self.assertIn('Оберіть дію', self.say('🏠 Меню'))
+                self.assertIsNone(self.state().get('edit'))
+                self.assertIsNone(cache.get(f'tg:prigon:{TG_USER_ID}'))
+
+    def test_menu_button_works_inside_the_form_and_after_a_rename(self):
+        self.say('/sell')
+        BotText.objects.get(key='btn_menu').delete()
+        BotText(key='btn_menu', text='Головна').save()
+        for text in ('Головна', '🏠 Меню'):
+            self.assertIn('Оберіть дію', self.say(text))
+        self.assertEqual(self.state()['draft']['data'], {})
 
     def test_groups_get_no_menu(self):
         for text in ('/start', 'BMW', '/невідома'):

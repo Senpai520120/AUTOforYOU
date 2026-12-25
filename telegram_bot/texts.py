@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 
 HTML = 'html'
 PLAIN = 'plain'
+BOT_PROFILE_LIMITS = {'bot_description': 512, 'bot_about': 120}  # Bot API: setMyDescription, setMyShortDescription
 ALLOWED_TAGS = ('b', 'i', 'u', 's', 'a', 'code', 'pre')
 CACHE_PREFIX = 'bottext:'
 CACHE_TTL = 300  # страховка для нескольких процессов; основной сброс - сигналы post_save/post_delete
@@ -577,6 +578,24 @@ REGISTRY: dict[str, TextDef] = {
         'Старіші →',
     ),
     # `/prigon` (9.42): an import request left in the bot.
+    'bot_description': TextDef(
+        PLAIN, 'Текст в пустом чате над кнопкой «Почати»/Start (до 512 символов)',
+        '🚗 AUTOforYOU — пригін авто та оголошення.\n'
+        '\n'
+        '• розрахунок і заявка на пригін\n'
+        '• пошук авто та сповіщення про нові\n'
+        '• заявки для майстрів\n'
+        '\n'
+        'Натисніть кнопку нижче, щоб почати 👇',
+    ),
+    'bot_about': TextDef(
+        PLAIN, 'Профиль бота и карточка при пересылке ссылки (до 120 символов)',
+        'Пригін авто, пошук авто та сповіщення з сайту AUTOforYOU',
+    ),
+    'welcome': TextDef(
+        HTML, 'Первое сообщение после «Почати»: под ним постоянная кнопка меню',
+        'Вітаємо! 👋 Кнопка «🏠 Меню» завжди внизу екрана: вона поверне вас на початок з будь-якого місця.',
+    ),
     'cmd_find': TextDef(
         PLAIN, 'Описание /find в меню команд',
         'Знайти авто в оголошеннях',
@@ -1121,6 +1140,10 @@ def validate_text(key: str, text: str) -> list[str]:
         errors.append('описание команды в меню Telegram: от 3 до 256 символов')
     if key.startswith('btn_') and len(text) > 64:
         errors.append('текст кнопки Telegram: не больше 64 символов')
+
+    limit = BOT_PROFILE_LIMITS.get(key)
+    if limit and len(text) > limit:
+        errors.append(f'профиль бота в Telegram: не больше {limit} символов')
 
     if definition.kind == PLAIN:
         if '<' in text or '>' in text:

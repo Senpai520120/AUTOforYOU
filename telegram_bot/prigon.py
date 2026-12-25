@@ -19,7 +19,6 @@ from aiogram.types import (
     KeyboardButton,
     Message,
     ReplyKeyboardMarkup,
-    ReplyKeyboardRemove,
 )
 from asgiref.sync import sync_to_async
 from django.conf import settings
@@ -40,7 +39,7 @@ from site_settings.models import SiteSettings
 from telegram_bot.ad_dialog import button, forget_edit, link_rows, linked_user
 from telegram_bot.formatting import esc
 from telegram_bot.prigon_state import delete_request, drop_request, has_request, locked_request
-from telegram_bot.show import replaced
+from telegram_bot.show import is_menu_button, menu_keyboard, replaced
 from telegram_bot.texts import aget_text, get_text
 from users.models import ConsentMethod
 
@@ -65,7 +64,7 @@ class ConsentButton(CallbackData, prefix='pg'):
 class Reply:
     """One message of the bot; ``text`` is HTML."""
     text: str
-    markup: InlineKeyboardMarkup | ReplyKeyboardMarkup | ReplyKeyboardRemove | None = None
+    markup: InlineKeyboardMarkup | ReplyKeyboardMarkup | None = None
 
 
 # ─── State ───────────────────────────────────────────────────────────────────
@@ -105,7 +104,7 @@ def _count_lead(telegram_id: int) -> None:
 # ─── Screens ─────────────────────────────────────────────────────────────────
 
 def _final(key: str, **values) -> Reply:
-    return Reply(get_text(key, **values), ReplyKeyboardRemove())
+    return Reply(get_text(key, **values), menu_keyboard())  # in place of the contact button
 
 
 def _consent_screen(state: dict) -> Reply:
@@ -246,8 +245,9 @@ router.callback_query.filter(F.message.chat.type == ChatType.PRIVATE)
 
 @router.message.outer_middleware()
 async def drop_on_command(handler, message: Message, data: dict):
-    """Any command abandons the request and an open question about an ad, whichever router answers it."""
-    if message.chat.type == ChatType.PRIVATE and message.from_user and (message.text or '').startswith('/'):
+    """Any command and the menu button abandon the request and an open question about an ad, whichever router answers it."""
+    leaves = (message.text or '').startswith('/') or await is_menu_button(message)
+    if leaves and message.chat.type == ChatType.PRIVATE and message.from_user:
         await sync_to_async(drop_request)(message.from_user.id)
         await sync_to_async(forget_edit)(message.from_user.id)
     return await handler(message, data)

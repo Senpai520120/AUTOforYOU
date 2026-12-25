@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, patch
 
 from aiogram import Bot, Dispatcher
 from aiogram.methods import SendMessage
+from aiogram.types import InlineKeyboardMarkup
 from asgiref.sync import async_to_sync
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
@@ -263,7 +264,7 @@ class BotRuntimeTestCase(TelegramUpdateTestCase):
 class BotCommandsTest(BotRuntimeTestCase):
     def test_start_shows_the_menu(self):
         self.assertEqual(self.send('/start').status_code, 200)
-        [message] = self.messages()
+        _, message = self.messages()
         self.assertIn('AUTOforYOU', message.text)
         self.assertIn('mn:prigon', [b.callback_data for row in message.reply_markup.inline_keyboard for b in row])
 
@@ -286,9 +287,9 @@ class BotCommandsTest(BotRuntimeTestCase):
         один и тот же модульный роутер. Первый апдейт проходил, второй падал
         с RuntimeError 'Router is already attached'.
         """
-        self.assertEqual(self.send('/start', update_id=1).status_code, 200)
-        self.assertEqual(self.send('/help', update_id=2).status_code, 200)
-        self.assertEqual(self.send('/start', update_id=3).status_code, 200)
+        self.assertEqual(self.send('/help', update_id=1).status_code, 200)
+        self.assertEqual(self.send('/unlink', update_id=2).status_code, 200)
+        self.assertEqual(self.send('/help', update_id=3).status_code, 200)
         self.assertEqual(len(self.replies()), 3)
 
 
@@ -498,7 +499,21 @@ class UserBindingMiddlewareTest(TestCase):
         self.assertIsNone(data['telegram_user'])
 
 
+def mute_bot_profile(case) -> list:
+    """The texts around the Start button are set together with the commands: no test may send them to Telegram."""
+    mocks = []
+    for name in ('set_my_description', 'set_my_short_description'):
+        patcher = patch.object(Bot, name)
+        mocks.append(patcher.start())
+        case.addCleanup(patcher.stop)
+    return mocks
+
+
 class RunBotCommandTest(TestCase):
+    def setUp(self):
+        super().setUp()
+        self.profile = mute_bot_profile(self)
+
     def test_without_token_exits_with_message(self):
         err = StringIO()
         with self.settings(TELEGRAM_BOT_TOKEN=''), patch('asyncio.run') as run:
@@ -790,18 +805,18 @@ class WebhookReliabilityTest(BotRuntimeTestCase):
         self.assertNotIn('Traceback', out)
 
     def test_same_update_id_from_other_bot_is_processed(self):
-        self.assertEqual(self.send('/start', update_id=11).status_code, 200)
+        self.assertEqual(self.send('/help', update_id=11).status_code, 200)
         with self.settings(TELEGRAM_BOT_TOKEN='777000:OTHER-TEST-TOKEN', TELEGRAM_WEBHOOK_SECRET=WEBHOOK_SECRET):
             resp = self.client.post(
-                self.URL, data=_update('/start', 11), content_type='application/json',
+                self.URL, data=_update('/help', 11), content_type='application/json',
                 HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN=WEBHOOK_SECRET,
             )
             self.assertEqual(resp.status_code, 200)
         self.assertEqual(len(self.replies()), 2)
 
     def test_duplicate_update_processed_once(self):
-        self.assertEqual(self.send('/start', update_id=9).status_code, 200)
-        self.assertEqual(self.send('/start', update_id=9).status_code, 200)
+        self.assertEqual(self.send('/help', update_id=9).status_code, 200)
+        self.assertEqual(self.send('/help', update_id=9).status_code, 200)
         self.assertEqual(len(self.replies()), 1)
 
     def test_failed_update_is_not_retried(self):
@@ -819,6 +834,10 @@ class WebhookReliabilityTest(BotRuntimeTestCase):
 
 
 class RunBotModesTest(TestCase):
+    def setUp(self):
+        super().setUp()
+        self.profile = mute_bot_profile(self)
+
     SECRET32 = 'a1B2_c3-' * 4
     URL_OK = 'https://site.test/api/v1/telegram/webhook/'
 
@@ -1113,6 +1132,24 @@ class BotUnlinkCommandTest(BotRuntimeTestCase):
 
 
 class SetBotCommandsTest(TestCase):
+    def setUp(self):
+        super().setUp()
+        self.profile = mute_bot_profile(self)
+
+    def test_empty_chat_says_what_the_bot_does(self):
+        from .bot_commands import install_bot_commands
+        with patch.object(Bot, 'set_my_commands'):
+            async_to_sync(install_bot_commands)(Bot(token=BOT_TOKEN))
+        description, about = (mock.await_args.args[0] for mock in self.profile)
+        self.assertIn('щоб почати', description)
+        self.assertIn('AUTOforYOU', about)
+
+    def test_texts_longer_than_telegram_allows_are_refused(self):
+        from .texts import validate_text
+        for key, limit in (('bot_description', 512), ('bot_about', 120)):
+            self.assertEqual(validate_text(key, 'я' * limit), [])
+            self.assertTrue(validate_text(key, 'я' * (limit + 1)))
+
     def test_command_sets_the_base_commands(self):
         with self.settings(TELEGRAM_BOT_TOKEN=BOT_TOKEN, C2C_ENABLED=False, LOTS_ENABLED=False, SERVICES_ENABLED=False), \
                 patch.object(Bot, 'set_my_commands') as setter:
@@ -1522,7 +1559,7 @@ class BotNoClosedSectionLinksTest(BotRuntimeTestCase):
         for m in self.messages():
             urls += [m.text or '']
             markup = m.reply_markup
-            if markup:
+            if isinstance(markup, InlineKeyboardMarkup):
                 urls += [b.url or '' for row in markup.inline_keyboard for b in row]
         return urls
 
@@ -1539,7 +1576,7 @@ class BotNoClosedSectionLinksTest(BotRuntimeTestCase):
             for i, cmd in enumerate(('/start', '/help', '/latest', '/unlink'), start=1):
                 self.send(cmd, update_id=i)
         blob = '\n'.join(self._all_urls())
-        self.assertEqual(len(self.messages()), 4)
+        self.assertEqual(len(self.messages()), 5)  # /start is a greeting and the menu
         for path in self.CLOSED_PATHS:
             self.assertNotIn(path, blob)
 

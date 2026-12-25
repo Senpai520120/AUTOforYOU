@@ -98,8 +98,9 @@ class SearchesBotTests(PrigonCase):
         from asgiref.sync import async_to_sync
 
         from .bot_commands import install_bot_commands
-        from .tests import BOT_TOKEN
+        from .tests import BOT_TOKEN, mute_bot_profile
 
+        mute_bot_profile(self)
         with patch.object(Bot, 'set_my_commands') as setter:
             async_to_sync(install_bot_commands)(Bot(token=BOT_TOKEN))
         self.assertIn(BotCommand(command='searches', description='Збережені пошуки'), setter.await_args.args[0])
