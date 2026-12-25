@@ -110,6 +110,8 @@ class VehicleMake(CatalogName):
 
 class VehicleModel(CatalogName):
     make = models.ForeignKey(VehicleMake, on_delete=models.PROTECT, related_name='models', verbose_name='Марка')
+    # filled by import_model_bodies; empty - nothing is known, no hint
+    usual_bodies = models.JSONField(default=list, blank=True, editable=False, verbose_name='Звичні кузови')
 
     class Meta:
         verbose_name = 'Модель'

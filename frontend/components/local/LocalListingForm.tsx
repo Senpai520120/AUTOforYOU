@@ -10,7 +10,7 @@ import PhoneInput from '@/components/forms/PhoneInput';
 import PhoneVerifyTelegram from '@/components/PhoneVerifyTelegram';
 import { CityOption, LocalConfig, LocalListing } from '@/lib/types';
 import CityAutocomplete from './CityAutocomplete';
-import MakeModelSelect, { useMakes, type MakeModel } from './MakeModelSelect';
+import MakeModelSelect, { useMakes, useModels, type MakeModel } from './MakeModelSelect';
 import { ApiError, getErrorMessage } from '@/lib/errors';
 import { getAttribution } from '@/lib/attribution';
 import { hasAnalyticsConsent, openConsentSettings, subscribeConsent } from '@/lib/consent';
@@ -211,12 +211,16 @@ export default function LocalListingForm({ initial, listingId }: Props) {
     model: initial?.model ?? '', modelId: String(initial?.model_id ?? ''),
   });
   const { makes, error: makesError, retry: retryMakes } = useMakes();
+  const models = useModels(car.makeId);
   const [year, setYear] = useState(String(initial?.year ?? ''));
   const [mileageKm, setMileageKm] = useState(String(initial?.mileage_km ?? ''));
   const [engine, setEngine] = useState(() => volumeOfCc(initial?.engine_cc));
   const [fuelType, setFuelType] = useState(initial?.fuel_type ?? 'petrol');
   const [transmission, setTransmission] = useState(initial?.transmission ?? 'auto');
   const [bodyType, setBodyType] = useState(initial?.body_type ?? 'sedan');
+  // A hint only: rare versions exist, so the seller has the last word.
+  const usualBodies = models.find((m) => String(m.id) === car.modelId)?.usual_bodies ?? [];
+  const unusualBody = usualBodies.length > 0 && bodyType !== 'other' && !usualBodies.includes(bodyType);
   const [doors, setDoors] = useState(String(initial?.doors ?? ''));
   const [condition, setCondition] = useState(initial?.condition ?? 'used');
   // 8.3: no default - the seller answers explicitly; an old listing may be saved without an answer.
@@ -622,6 +626,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
           value={car}
           onChange={setCar}
           makes={makes}
+          models={models}
           required
           labelClassName={labelCls}
           errors={{ make: errors.make_id, model: errors.model_id }}
@@ -687,9 +692,16 @@ export default function LocalListingForm({ initial, listingId }: Props) {
         </div>
         <div>
           <label htmlFor={fid('body_type')} className={labelCls}>Тип кузова *</label>
-          <select id={fid('body_type')} className={inputCls} value={bodyType} onChange={e => setBodyType(e.target.value as typeof bodyType)} required>
+          <select id={fid('body_type')} aria-describedby={unusualBody ? fid('body-hint') : undefined} className={inputCls} value={bodyType} onChange={e => setBodyType(e.target.value as typeof bodyType)} required>
             {optionsOf(BODY_LABELS).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
+          <div role="status">
+            {unusualBody && (
+              <p id={fid('body-hint')} data-testid="body-hint" className="mt-1 text-sm text-foreground">
+                За реєстром МВС {car.make} {car.model} майже не буває з кузовом «{BODY_LABELS[bodyType]}». Перевірте тип кузова.
+              </p>
+            )}
+          </div>
         </div>
         <div>
           <label htmlFor={fid('doors')} className={labelCls}>{DOORS_LABEL}</label>

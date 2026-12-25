@@ -96,6 +96,8 @@ interface Props {
   value: MakeModel;
   onChange: (value: MakeModel) => void;
   makes: CatalogItem[] | null;
+  /** `useModels` of the parent, when it needs the list too. */
+  models?: CatalogItem[];
   labelClassName: string;
   inputClassName?: string;
   required?: boolean;
@@ -107,8 +109,9 @@ interface Props {
 }
 
 /** Two fields that share one grid with their neighbours, hence the fragment. */
-export default function MakeModelSelect({ value, onChange, makes, required, errors, modelDisabled, names, ...classes }: Props) {
-  const models = useModels(value.makeId);
+export default function MakeModelSelect({ value, onChange, makes, models: given, required, errors, modelDisabled, names, ...classes }: Props) {
+  const own = useModels(given ? '' : value.makeId);
+  const models = given ?? own;
 
   useEffect(() => {
     const [make, makeId] = complete(value.make, value.makeId, makes ?? []);

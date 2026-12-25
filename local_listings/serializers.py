@@ -112,6 +112,8 @@ class VehicleMakeSerializer(serializers.ModelSerializer):
 class VehicleModelSerializer(VehicleMakeSerializer):
     class Meta(VehicleMakeSerializer.Meta):
         model = VehicleModel
+        fields = [*VehicleMakeSerializer.Meta.fields, 'usual_bodies']
+        extra_kwargs = {'usual_bodies': {'read_only': True}}
 
 
 class RegionSerializer(serializers.ModelSerializer):

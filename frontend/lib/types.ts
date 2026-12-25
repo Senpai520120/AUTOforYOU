@@ -365,6 +365,8 @@ export interface CatalogItem {
   id: number;
   name: string;
   aliases: string[];
+  /** Models only: bodies the open MVS register knows; empty - no data. */
+  usual_bodies?: string[];
 }
 
 export interface LocalListing {

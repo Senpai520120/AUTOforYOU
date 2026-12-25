@@ -14696,10 +14696,14 @@ components:
           items:
             type: string
           readOnly: true
+        usual_bodies:
+          readOnly: true
+          title: Звичні кузови
       required:
       - aliases
       - id
       - name
+      - usual_bodies
     VisitEnum:
       enum:
       - to_client
