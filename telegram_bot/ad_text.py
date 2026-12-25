@@ -4,6 +4,7 @@ Plain rules, no outside service: the text of a seller goes nowhere. What is not 
 out, and the form asks about it. Ukrainian and Russian words are read, as sellers write both.
 """
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from itertools import islice
 
@@ -21,7 +22,7 @@ CITY_LABELS_MAX = 5
 SHORT_MILEAGE = 1000  # «пробіг 185» is thousands of kilometres
 KILOGROUP = r'\d{1,3}(?:[ \u00a0.,\']\d{3}){1,3}(?!\d)'
 NUMBER = rf'(?<![\d.,])(?P<number>{KILOGROUP}|\d{{1,9}}(?:[.,]\d{{1,2}})?(?!\d))'
-THOUSANDS = r'\s*(?P<thousands>(?:тис|тыс)\w*\.?|т\.?(?=\s?км)|[кk](?!\w))?\s*'
+THOUSANDS = r'\s*(?P<thousands>(?:тис|тыс)\w{0,6}\.?|т\.?(?=\s?км)|[кk](?!\w))?\s*'
 
 F, T, B, D = LocalListing.FuelType, LocalListing.Transmission, LocalListing.BodyType, LocalListing.DriveType
 C, P = LocalListing.Color, LocalListing.PriceType
@@ -29,32 +30,62 @@ C, P = LocalListing.Color, LocalListing.PriceType
 VIN = re.compile(r'(?<!\w)(?=\w*\d)(?=\w*[A-Z])[A-HJ-NPR-Z0-9]{17}(?!\w)', re.IGNORECASE)
 
 CURRENCIES = {
-    'USD': r'\$|usd|у\.?\s?[ео]\.?|дол\w*', 'EUR': r'€|eur|євро|евро', 'UAH': r'₴|uah|грн|гривень|гривен',
+    'USD': r'\$|usd|у\.?\s?[ео]\.?|(?:американ\w+ )?дол\w*|бакс\w*', 'EUR': r'€|eur|євро|евро', 'UAH': r'₴|uah|грн|гривень|гривен',
 }
 UNIT = '|'.join(f'(?P<{code}>{units})' for code, units in CURRENCIES.items())
 PRICE_LABEL = r'(?<!\w)(?:ціна|цена|вартість|стоимость|прошу)\s*[:\-–—]?\s*'
 LABELLED_PRICE = re.compile(rf'{PRICE_LABEL}(?:[$€₴]\s*)?{NUMBER}{THOUSANDS}(?:(?:{UNIT})(?!\w))?', re.IGNORECASE)
 PRICE = re.compile(rf'{NUMBER}{THOUSANDS}(?:{UNIT})(?!\w)', re.IGNORECASE)
-SIGN_FIRST = re.compile(rf'(?:(?P<USD>\$)|(?P<EUR>€)|(?P<UAH>₴))\s*{NUMBER}{THOUSANDS}', re.IGNORECASE)
+# «11500$ 2016»: a sign after a number belongs to that number, unless it sticks to the next one: «2016 $9500».
+NOT_AFTER_NUMBER = ''.join(rf'(?<!{end})(?<!{end} )' for end in (r'\d', 'тис', r'тис\.', 'тыс', r'тыс\.', r'\d[кk]'))
+SIGN_FIRST = re.compile(
+    rf'(?:(?<=\s)(?=[$€₴]\d)|{NOT_AFTER_NUMBER})(?:(?P<USD>\$)|(?P<EUR>€)|(?P<UAH>₴)) ?{NUMBER}{THOUSANDS}', re.IGNORECASE)
 
-KM = r'(?:км|km)(?!\w|\s*/)'
+# The words around a number that say it is something else. «Near» is the same phrase, up to another sum.
+CONTEXT = 40
+NEAR = r'(?:[^,;!?.\n$€₴]|\.(?!\s))*'
+
+
+def _before(words: str, tail: str = '') -> re.Pattern:
+    return re.compile(rf'(?<!\w)(?:{words}){NEAR}{tail}\Z', re.IGNORECASE)  # \Z: «$» would look past a new line
+
+
+PART_OF_PRICE = _before(r'(?:кредит\w*|доплат\w*|доплач\w*|внесок|внеск\w*|взнос\w*|вкла[вд]\w*|влож\w*|торг|шини?|резин\w*'
+                        r'|гум[аиу]|колес\w*|коліс\w*|диск\w*)(?!\w)', tail=r'(?:[$€₴] ?)?')
+PART_OF_PRICE_AFTER = re.compile(r' ?(?:[-–—] ?)?(?:перш\w+ |перв\w+ )?(?:внесок|взнос|доплат)', re.IGNORECASE)
+
+# Miles are turned into kilometres; a range on one charge and the run in Ukraine alone are not the mileage.
+KM = r'(?:км|km|(?P<miles>миль|милі|міль|miles?|mi))(?!\w|\s*/)'
+KM_IN_MILE = 1.609344
+NOT_RUN = _before(r'запас\w? ход[уа]|заряд\w*|вистачає на|хватает на|по (?:україні|украине)')
+NOT_RUN_AFTER = re.compile(r' ?(?:на (?:\w+ )?заряд|запас\w? ход|ходу(?!\w)|по (?:україні|украине))', re.IGNORECASE)
 LABELLED_MILEAGE = re.compile(
-    rf'(?<!\w)(?:пробіг\w*|пробег\w*)\D{{0,12}}{NUMBER}{THOUSANDS}(?:{KM})?', re.IGNORECASE)
+    rf'(?<!\w)(?:(?:пробіг\w*|пробег\w*)\D{{0,12}}|(?:загальний|общий) ?[:\-–—]? ?){NUMBER}{THOUSANDS}(?:{KM})?',
+    re.IGNORECASE)
 BARE_THOUSANDS = re.compile(r'(?<![\d.,])(?P<number>\d{2,3})\s?(?P<thousands>(?:тис|тыс)(?!\w)\.?)', re.IGNORECASE)
-MILEAGE = re.compile(rf'(?<!ходу )(?<!хода ){NUMBER}{THOUSANDS}{KM}', re.IGNORECASE)
+MILEAGE = re.compile(rf'{NUMBER}{THOUSANDS}{KM}', re.IGNORECASE)
 
 YEAR_NUMBER = r'(?<![\d.,])(?P<year>19[5-9]\d|20[0-4]\d)(?![\d]|[.,]\d)'
 YEAR_WORD = r'р\.?\s?в|г\.?\s?в|рік|року|год|года|р|г'
 LABELLED_YEAR = re.compile(
     rf'{YEAR_NUMBER}\s*(?:{YEAR_WORD})(?!\w)\.?|(?:рік|год)(?:\s+випуску|\s+выпуска)?\s*[:\-–—]?\s*(?P<after>(?:19[5-9]|20[0-4])\d)(?!\d)',
     re.IGNORECASE)
-YEAR = re.compile(YEAR_NUMBER + r'(?!\s*(?:км|km|куб|см|cc|[$€₴]|грн|usd|дол|євро|евро))', re.IGNORECASE)
+YEAR = re.compile(YEAR_NUMBER + r'(?!\s*(?:км|km|куб|см|cc|[$€₴]|грн|usd|дол|бакс|євро|евро))', re.IGNORECASE)
+# The year of import or customs, a size of the engine, a sum behind its sign.
+NOT_MADE = re.compile(
+    rf'(?:(?<!\w)(?:(?:пригна|привез|привіз)\w*{NEAR}|(?:розмитнен|растаможен)\w* [ув] |в (?:україні|украине)(?: [зс])? ?'
+    r'|(?:двигун|двигател|мотор|об.єм|объем)\w*\W{0,3})|[$€₴] ?)\Z', re.IGNORECASE)
 
 ENGINE_CC = re.compile(r'(?<!\d)(?P<cc>\d{3,4})\s*(?:см\s?[3³]|куб\w*|cc)(?!\w)', re.IGNORECASE)
+PER_HUNDRED = r'(?:/|на)\s*(?:100|сотн)'
+# Litres of fuel or oil, years of age, the width of a wheel.
+NOT_VOLUME = (rf'(?!\s*(?:%|км|тис|тыс|[$€₴кk]|j(?!\w)|рок[иу]|рока|года|лет(?!\w)|місяц|месяц'
+              rf'|(?:л\w*\s*)?(?:{PER_HUNDRED}|масл|мастил|олив)))')
 ENGINE = re.compile(
-    r'(?<![\d.,])(?P<litres>\d[.,]\d)(?![\d.,]*\d)(?!\s*(?:%|км|тис|тыс|[$€₴кk]|л\w*\s*(?:/|на)\s*100))'
-    r'\s*(?:(?:літр\w*|литр\w*|л|l)(?!\w)\.?)?|(?<![\d.,])(?P<whole>[1-8])\s*(?:літр\w*|литр\w*|л|l)(?!\w)(?!\s*(?:/|на)\s*100)\.?',
+    rf'(?<![\d.,])(?P<litres>\d[.,]\d)(?![\d.,]*\d){NOT_VOLUME}\s*(?:(?:літр\w*|литр\w*|л|l)(?!\w)\.?)?'
+    rf'|(?<![\d.,])(?P<whole>[1-8])\s*(?:літр\w*|литр\w*|л|l)(?!\w)(?!\s*(?:{PER_HUNDRED}|масл|мастил|олив))\.?',
     re.IGNORECASE)
+NOT_ENGINE = _before(r'масл\w*|мастил\w*|олив\w*|бак[уа]?(?!\w)|диск\w*|по (?:місту|трасі|городу|трассе)|в (?:місті|городе)')
 CONSUMPTION = re.compile(r'(?:витрат\w*|розхід|расход)[^,;\n]*(?:[,.]\d[^,;\n]*)?', re.IGNORECASE)
 
 ENDING = r'(?:ий|ій|а|я|ого|ому|ый|ая|ой|его)(?!\w)'
@@ -73,7 +104,8 @@ WORDS: dict[str, dict] = {
         F.ELECTRIC: r'(?:електро|электро)(?:мобіль|мобиль|кар)?(?!\w|\s*[-,]?\s*(?:дзерк|зерк|скл|стекл|сид|привід|привод|пакет|люк|кришк))'
                     r'|електричн\w+ (?:авто|двигун|мотор)\w*|(?:bev|electric)',
         F.DIESEL: r'дизел\w*|diesel|(?:td|tdi|cdi|crdi|dci|hdi|tdci|d-?4d|jtd|cdti|bluehdi)',
-        F.GAS: r'газ|газу|гбо|lpg|метан|пропан',
+        F.GAS: r'(?<!без )(?<!не на )(?<!не ставили )(?<!не було )(?<!не было )(?:газ|газу|гбо|lpg|метан|пропан)'
+               r'(?! (?:(?:ніколи |никогда )?не (?:став|встановл|устанавл|стоя|стої|стои|було|было)))',
         F.PETROL: r'бензин\w*|petrol|tsi|tfsi|fsi|mpi|gdi|t-gdi|ecoboost',
     },
     'transmission': {
@@ -98,7 +130,7 @@ WORDS: dict[str, dict] = {
         D.REAR: r'задн\w+ прив\w+|прив[іо]д\w*\s*[:\-–—]?\s*задн\w+|rwd',
     },
     'color': {
-        C.BLACK: _paint('чорн|черн|чёрн'), C.WHITE: _paint('біл|бел'), C.GRAY: _paint('сір|сер'),
+        C.BLACK: _paint('чорн|черн|чёрн'), C.WHITE: r'(?!біля(?!\w))' + _paint('біл|бел'), C.GRAY: _paint('сір|сер'),
         C.SILVER: _paint('сріблясн|сріблян|срібляст|сріблист|серебрян|серебрист') + r'|срібло|серебро',
         C.BLUE: _paint('син|голуб|блакитн') + rf'|синій{NOT_PAINT}|синий{NOT_PAINT}|синяя{NOT_PAINT}',
         C.RED: _paint('червон|красн|вишнев|вишнёв'), C.GREEN: _paint('зелен|зелён'), C.BROWN: _paint('коричнев'),
@@ -110,13 +142,14 @@ WORDS: dict[str, dict] = {
         True: r'розмитнен(?:ий|а|е|о)|растаможен\w*|українськ\w+ реєстрац\w+|украинск\w+ регистрац\w+',
     },
     'accident': {
-        False: r'не\s?бит(?:ий|а|е|ый|ая)|без дтп|без аварій|без аварий|(?:не (?:був|була|было|был|была|брав|брала) (?:в|у) |не (?:в|у) )дтп'
+        False: r'не\s?(?:(?:був|була|було|был|была|было) )?бит(?:ий|а|е|ый|ая|ое)'
+               r'|бит(?:ий|а|е|ый|ая|ое) не (?:був|була|було|был|была|было)|без дтп|без аварій|без аварий|(?:не (?:був|була|было|был|была|брав|брала) (?:в|у) |не (?:в|у) )дтп'
                r'|дтп не (?:було|было)|не (?:брав|брала|принимал|принимала) участ\w+ (?:в|у) дтп|не участвовал\w* в дтп',
         True: r'бит(?:ий|а|ый|ая)|після (?:дтп|удару|аварії)|после (?:дтп|удара|аварии)|(?:був|була|был|была) (?:в|у) дтп',
     },
     'condition': {
         LocalListing.Condition.DAMAGED: r'під відновлення|под восстановление|на запчастини|на запчасти|не на ходу'
-                                        r'|потребує ремонту|требует ремонта',
+                                        r'|(?<!не )(?:потребує ремонту|требует ремонта)',
     },
     'import_origin': {
         ImportOrigin.USA: r'(?:з|зі|із|из|с) (?:сша|америки|штатів|штатов|usa)',
@@ -125,7 +158,9 @@ WORDS: dict[str, dict] = {
         ImportOrigin.KOREA: r'(?:з|зі|із|из|с) (?:кореї|кореи)',
     },
     'price_type': {
-        P.FIXED: r'без торгу|без торга|торгу немає|торга нет', P.NEGOTIABLE: r'торг\w*|можливий торг|возможен торг',
+        P.FIXED: r'(?:без|немає|нема|нет|нету) торг(?:у|а|ів|ов)?'
+                 r'|торг(?:у|а|ів|ов)? (?:немає|нема|нет|нету|не буде|не будет|не доречний|неуместен)',
+        P.NEGOTIABLE: r'торг\w*|можливий торг|возможен торг',
     },
 }
 # «Газ/бензин» is a car on gas, «автомат DSG» is a robot, «мікрогібрид, бензин» is a hybrid: the first one wins.
@@ -143,7 +178,8 @@ CENTRES = {
     'вінниця': 'вінниц|винниц', 'дніпро': 'дніпр|днепр', 'житомир': 'житомир', 'запоріжжя': 'запоріжж|запорож',
     'івано-франківськ': 'івано-франківськ|ивано-франковск', 'київ': 'київ|києв|киев', 'кропивницький': 'кропивницьк|кропивницк',
     'луцьк': 'луцьк|луцк', 'львів': 'львів|львов', 'миколаїв': 'миколаїв|миколаєв|николаев', 'одеса': 'одес|одесс',
-    'полтава': 'полтав', 'рівне': 'рівн|ровн', 'суми': 'сум', 'тернопіль': 'тернопіл|тернопол', 'ужгород': 'ужгород',
+    # «рівно», «сума» are ordinary words
+    'полтава': 'полтав', 'рівне': r'рівн(?![оаі](?!\w))|ровн(?![оаыи](?!\w))|(?<=в )ровно', 'суми': r'сум(?![ау](?!\w))', 'тернопіль': 'тернопіл|тернопол', 'ужгород': 'ужгород',
     'харків': 'харків|харков|харьков', 'херсон': 'херсон', 'хмельницький': 'хмельницьк|хмельницк', 'черкаси': 'черкас',
     'чернівці': 'чернівц|черновц', 'чернігів': 'чернігів|чернигов',
 }
@@ -170,6 +206,7 @@ MODEL_SPELLINGS = {
 
 # Makes that are ordinary words too, «газ/бензин», «джип», «Range Rover»: only together with their model.
 WEAK_MAKES = {'газ', 'джип', 'міні', 'мини', 'смарт', 'rover', 'ровер', 'део', 'ds', 'ram', 'мерс'}
+WEAK_TRIES = 5  # each asks the database: a message of one repeated word must not ask hundreds of times
 SOUND_MIN = 4
 TRANSLIT = str.maketrans({
     'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'ґ': 'g', 'д': 'd', 'е': 'e', 'є': 'e', 'ё': 'e', 'э': 'e', 'ж': 'j', 'з': 'z',
@@ -209,11 +246,19 @@ class _Text:
     def cut(self, start: int, end: int) -> None:
         self.text = self.text[:start] + '\0' * (end - start) + self.text[end:]
 
-    def take(self, rule: re.Pattern) -> list[re.Match]:
-        matches = list(rule.finditer(self.text))
+    def take(self, rule: re.Pattern, keep: Callable[[re.Match], bool] = lambda match: True) -> list[re.Match]:
+        matches = [match for match in rule.finditer(self.text) if keep(match)]
         for match in matches:
             self.cut(*match.span())
         return matches
+
+
+def _other(match, before: re.Pattern, after: re.Pattern | None = None) -> bool:
+    """The words around the number say it is not what it looks like."""
+    groups = match.groupdict()
+    start = match.start(next(name for name in ('number', 'year', 'after', 'litres', 'whole') if groups.get(name)))
+    return bool(before.search(match.string, max(0, start - CONTEXT), start)
+                or after and after.match(match.string, match.end()))
 
 
 def _amount(match) -> str:
@@ -237,7 +282,8 @@ def _only(values):
 def _price(text: _Text) -> dict:
     labelled = text.take(LABELLED_PRICE)
     amounts = [(_amount(m), _currency(m)) for m in labelled]
-    others = [(_amount(m), _currency(m)) for rule in (SIGN_FIRST, PRICE) for m in text.take(rule)]
+    others = [(_amount(m), _currency(m)) for rule in (SIGN_FIRST, PRICE)
+              for m in text.take(rule, lambda m: not _other(m, PART_OF_PRICE, PART_OF_PRICE_AFTER))]
     amounts = amounts[:1] or [pair for pair in others if pair[1] == others[0][1]]  # «12500$ / 560 000 грн» is one price
     price = _only(amount for amount, _ in amounts)
     if price is None:
@@ -246,23 +292,31 @@ def _price(text: _Text) -> dict:
 
 
 def _mileage(text: _Text, priced: bool) -> dict:
-    def kilometres(match) -> int:
+    def kilometres(match, short: bool = False) -> int:
         number = float(_amount(match))
-        return round(number * 1000 if number < SHORT_MILEAGE and not match['thousands'] else number)
+        if short and number < SHORT_MILEAGE and not match['thousands']:
+            number *= 1000
+        return round(number * KM_IN_MILE if match.groupdict().get('miles') else number)
 
-    labelled = [kilometres(m) for m in text.take(LABELLED_MILEAGE)]
-    plain = [round(float(_amount(m))) for m in text.take(MILEAGE)]
+    def taken(rule):
+        return text.take(rule, lambda m: not _other(m, NOT_RUN, NOT_RUN_AFTER))
+
+    labelled = [kilometres(m, short=True) for m in taken(LABELLED_MILEAGE)]
+    plain = [kilometres(m) for m in taken(MILEAGE)]
     # «180 тис» next to a price in a currency is kilometres; without the price it may be hryvnias.
-    bare = text.take(BARE_THOUSANDS) if priced and not labelled and not plain else []
-    value = labelled[0] if labelled else _only(plain or [round(float(_amount(m))) for m in bare])
+    bare = taken(BARE_THOUSANDS) if priced and not labelled and not plain else []
+    value = labelled[0] if labelled else _only(plain or [kilometres(m) for m in bare])
     return {} if value is None else {'mileage_km': str(value)}
 
 
 def _year(text: _Text) -> dict:
-    labelled = text.take(LABELLED_YEAR)
+    def made(match) -> bool:
+        return not _other(match, NOT_MADE)
+
+    labelled = text.take(LABELLED_YEAR, made)
     if labelled:
         return {'year': labelled[0]['year'] or labelled[0]['after']}
-    match = YEAR.search(text.text)  # the first one: «2016 …, пригнаний у 2022»
+    match = next(filter(made, YEAR.finditer(text.text)), None)  # the first one: «2016 …, продаю у 2022»
     if match is None:
         return {}
     text.cut(*match.span())
@@ -273,7 +327,7 @@ def _engine(text: _Text) -> dict:
     exact = text.take(ENGINE_CC)
     if exact:
         return {'engine_cc': str(int(exact[0]['cc']) / 1000)}
-    match = ENGINE.search(text.text)
+    match = next((m for m in ENGINE.finditer(text.text) if not _other(m, NOT_ENGINE)), None)
     if match is None:
         return {}
     text.cut(*match.span())
@@ -368,12 +422,14 @@ def _series(key: str) -> str:
 
 
 def _car(text: _Text, make_id: int | None) -> dict:
+    tries = 0
     tokens = _tokens(text.text)
     makes = _named(VehicleMake.objects.filter(is_active=True).values('pk', 'search_key', 'aliases__alias'))
     for key, first, last in _phrases(tokens, range(len(tokens))):
         ids = makes.get(key, set())
-        if len(ids) != 1:
+        if len(ids) != 1 or key in WEAK_MAKES and tries == WEAK_TRIES:
             continue
+        tries += key in WEAK_MAKES
         make, whole = next(iter(ids)), text.text
         _cut_tokens(text, tokens, first, last)
         model = _pick_model(text, make, first)  # the cut tokens are gone from the list
@@ -449,7 +505,8 @@ def _description(text: str) -> str:
 
 def read(raw: str, known: dict | None = None) -> Read:
     """``known``: answers given already, the make among them helps to find the model."""
-    text = _Text(visible(raw[:TEXT_MAX]).replace('\0', ' ').replace('’', "'").replace('ʼ', "'").replace('\u00a0', ' '))
+    plain = visible(raw[:TEXT_MAX]).replace('\0', ' ').replace('’', "'").replace('ʼ', "'")
+    text = _Text(re.sub(r'[^\S\n]+', ' ', plain))  # one space: the rules look right behind and ahead
     answers: dict = {}
     vins = text.take(VIN)  # before the phones: a VIN may hold ten digits in a row
     contacts = any([text.take(pattern) for pattern in CONTACT_PATTERNS])

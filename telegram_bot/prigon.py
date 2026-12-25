@@ -49,7 +49,7 @@ logger = logging.getLogger(__name__)
 STEP_TEXT, STEP_CONSENTS = 'text', 'consents'
 CONSENTS = ('data', 'partner')
 NAME_MAX = 100
-OTHER_SECTIONS = ('ad:', 'my:', 'mn:', 'ms:', 'ss:')
+OTHER_SECTIONS = ('ad:', 'my:', 'mn:', 'ms:', 'ss:', 'lk:')
 FALLBACK_NAME = 'Клієнт Telegram'
 _CONTROL = re.compile(r'[\x00-\x1f\x7f]')
 

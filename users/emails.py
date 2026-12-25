@@ -92,7 +92,7 @@ def send_account_deleted_email(email):
     return _send(None, 'AUTOforYOU: акаунт видалено', 'users/email/account_deleted.txt', {}, 'account_deleted', to=email)
 
 
-def _mask_email(email):
+def mask_email(email):
     local, _, domain = email.partition('@')
     return f'{local[:1]}***@{domain}'
 
@@ -111,7 +111,7 @@ def send_email_change_notice(user, new_email, token):
     """9.15: tells the current address about the request and lets it cancel."""
     return _send(
         user, 'AUTOforYOU: запит на зміну email', 'users/email/email_change_notice.txt',
-        {'url': f'{_site_url()}/email-change/cancel?token={token}', 'new_email': _mask_email(new_email),
+        {'url': f'{_site_url()}/email-change/cancel?token={token}', 'new_email': mask_email(new_email),
          'ttl_minutes': settings.EMAIL_CHANGE_TTL_MINUTES, 'reset_url': f'{_site_url()}/password-reset'},
         'email_change_notice',
     )
@@ -127,7 +127,7 @@ def send_email_changed_notice(old_email, new_email, token=None):
     """9.15: tells the previous address that the change happened; with a token, lets it take the account back."""
     return _send(
         None, 'AUTOforYOU: email акаунту змінено', 'users/email/email_changed.txt',
-        {'url': token and f'{_site_url()}/email-change/undo?token={token}', 'new_email': _mask_email(new_email),
+        {'url': token and f'{_site_url()}/email-change/undo?token={token}', 'new_email': mask_email(new_email),
          'undo_days': settings.EMAIL_CHANGE_UNDO_DAYS, 'contacts': _support_contacts()},
         'email_changed', to=old_email,
     )
@@ -141,6 +141,27 @@ def send_sign_in_method_notice(user, provider_label, *, connected):
         {'provider': provider_label, 'connected': connected, 'security_url': f'{_site_url()}/me/security',
          'reset_url': f'{_site_url()}/password-reset', 'contacts': _support_contacts()},
         'sign_in_method',
+    )
+
+
+def send_telegram_linked_notice(user, *, replaced):
+    """The owner learns that a chat now gets the notices of the account and can act in it."""
+    return _send(
+        user, 'AUTOforYOU: Telegram ' + ('змінено' if replaced else 'прив\'язано'), 'users/email/telegram_linked.txt',
+        {'replaced': replaced, 'telegram_url': f'{_site_url()}/me/telegram',
+         'security_url': f'{_site_url()}/me/security', 'reset_url': f'{_site_url()}/password-reset',
+         'contacts': _support_contacts()},
+        'telegram_linked',
+    )
+
+
+def send_telegram_unlinked_notice(user):
+    """Somebody with an open session could unlink the owner's chat and link their own one."""
+    return _send(
+        user, 'AUTOforYOU: Telegram відв\'язано', 'users/email/telegram_unlinked.txt',
+        {'security_url': f'{_site_url()}/me/security', 'reset_url': f'{_site_url()}/password-reset',
+         'contacts': _support_contacts()},
+        'telegram_unlinked',
     )
 
 

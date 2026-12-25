@@ -337,7 +337,11 @@ class CustomUserAdmin(UserAdmin):
         super().save_related(request, form, formsets, change)
         user = form.instance
         if change and self._privileges(user.pk) - request.privileges_before:
-            disconnect_all(user, reason=RemovalReason.NEW_RIGHTS, actor=request.user, request=request)
+            # The bot opens moderation to a chat that asks for no password, as in the role actions.
+            chat_unlinked = unlink_telegram(user.pk)
+            user.refresh_from_db(fields=['telegram_id', 'verified_phone', 'phone_verified_at'])
+            disconnect_all(user, reason=RemovalReason.NEW_RIGHTS, actor=request.user, request=request,
+                           chat_unlinked=chat_unlinked)
             # Not for one's own account: it would throw the superuser out of the page being saved.
             if user.pk != request.user.pk:
                 revoke_all_sessions(user)

@@ -2,17 +2,14 @@ import logging
 
 from aiogram import F, Router
 from aiogram.filters import Command, CommandObject, CommandStart
-from aiogram.types import (
-    KeyboardButton,
-    Message,
-    ReplyKeyboardMarkup,
-)
+from aiogram.types import CallbackQuery, KeyboardButton, Message, ReplyKeyboardMarkup
 from asgiref.sync import sync_to_async
 
 from core.c2c import c2c_enabled
 from core.modules import module_enabled
-from telegram_bot import menu
+from telegram_bot import linking, menu
 from telegram_bot.ad_dialog import Screen, section_open_for
+from telegram_bot.linking import LinkButton
 from telegram_bot.show import is_menu_button, menu_keyboard, show_screen
 from telegram_bot.texts import aget_text
 
@@ -25,8 +22,8 @@ router = Router(name='autoforyou')
 @router.message(CommandStart(deep_link=True))
 async def cmd_start_deeplink(message: Message, command: CommandObject) -> None:
     payload = command.args or ''
-    if payload.startswith('link_'):
-        await _handle_link_token(message, payload[5:])
+    if payload.startswith('link_') and message.chat.type == 'private':  # the question names an account
+        await show_with_contact(message, await sync_to_async(linking.ask)(message.from_user.id, payload[5:]))
     else:
         screen = await sync_to_async(menu.other_link)()
         screen.home = message.chat.type == 'private'  # the menu answers there only
@@ -89,63 +86,15 @@ async def cmd_latest(message: Message) -> None:
         message.from_user.id if message.from_user else 0))
 
 
-# ─── Deep-link: привязка аккаунта ────────────────────────────────────────────
+# ─── Linking the account ─────────────────────────────────────────────────────
 
-async def _handle_link_token(message: Message, token_str: str) -> None:
-    @sync_to_async
-    def _process(telegram_id: int, token_str: str) -> str:
-        from django.db import IntegrityError, transaction
-
-        from telegram_bot.models import TelegramLinkToken
-        from telegram_bot.phone_verify import LINKABLE_ACCOUNT
-        from users.models import CustomUser
-
-        # Проверка и погашение токена атомарны: строка блокируется на время транзакции,
-        # из двух параллельных апдейтов с одним токеном второй увидит used=True.
-        with transaction.atomic():
-            token_hash = TelegramLinkToken.hash_token(token_str)
-            # Lock order is user -> token, the same as in account deletion and unlinking (no deadlock).
-            # A ban or a deletion request cannot slip in between this check and the save.
-            user = CustomUser.objects.select_for_update().filter(
-                pk__in=TelegramLinkToken.objects.filter(token_hash=token_hash).values('user_id'), **LINKABLE_ACCOUNT,
-            ).first()
-            token_obj = TelegramLinkToken.objects.select_for_update().filter(token_hash=token_hash).first()
-            if user is None or token_obj is None:
-                return 'invalid'
-
-            if not token_obj.is_valid():
-                return 'expired'
-
-            if user.telegram_id == telegram_id:
-                return 'already'
-            if CustomUser.objects.filter(telegram_id=telegram_id).exclude(pk=user.pk).exists():
-                return 'taken'
-
-            # Условное погашение: страховка там, где блокировка строк недоступна (SQLite).
-            if not TelegramLinkToken.objects.filter(pk=token_obj.pk, used=False).update(used=True):
-                return 'expired'
-            try:
-                with transaction.atomic():  # savepoint: IntegrityError не ломает внешнюю транзакцию
-                    update_fields = ['telegram_id']
-                    if user.telegram_id is not None:
-                        # 10.23: перепривязка на другой Telegram - подтверждение телефона было для прежнего чата
-                        user.verified_phone = None
-                        user.phone_verified_at = None
-                        update_fields += ['verified_phone', 'phone_verified_at']
-                    user.telegram_id = telegram_id
-                    user.save(update_fields=update_fields)
-            except IntegrityError:
-                transaction.set_rollback(True)  # откатывается и погашение: токен остаётся неиспользованным
-                return 'taken'
-            return 'ok'
-
-    result = await _process(message.from_user.id, token_str)
-    key = {
-        'ok': 'link_ok', 'already': 'link_already', 'taken': 'link_taken', 'expired': 'link_expired',
-    }.get(result, 'link_invalid')
-    await message.answer(await aget_text(key), parse_mode='HTML')
-    if result in ('ok', 'already'):
-        await ask_contact(message)
+@router.callback_query(LinkButton.filter(), F.message.chat.type == 'private')
+async def on_link_answer(query: CallbackQuery, callback_data: LinkButton) -> None:
+    if callback_data.action == 'yes':
+        screen = await sync_to_async(linking.confirm)(query.from_user.id, callback_data.token)
+    else:
+        screen = Screen(await aget_text('link_cancelled'))
+    await show_with_contact(query, screen)
 
 
 # ─── Подтверждение телефона контактом (4.10) ─────────────────────────────────
@@ -156,6 +105,14 @@ async def ask_contact(message: Message) -> None:
         resize_keyboard=True, one_time_keyboard=True,
     )
     await message.answer(await aget_text('phone_ask'), reply_markup=kb, parse_mode='HTML')
+
+
+async def show_with_contact(event: Message | CallbackQuery, screen: Screen | None) -> None:
+    """The screen, and after it the button that shares the phone when the screen needs it."""
+    await show_screen(event, screen)
+    message = event.message if isinstance(event, CallbackQuery) else event
+    if screen is not None and screen.ask_contact and isinstance(message, Message):
+        await ask_contact(message)
 
 
 @router.message(F.contact, F.chat.type == 'private')

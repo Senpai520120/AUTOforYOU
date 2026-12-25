@@ -122,6 +122,7 @@ def _lots():
 
     return Listing.objects.filter(
         status__in=['in_stock', 'in_transit'], channel='retail', availability='active', is_hidden=False,
+        is_demo=False,
     ).select_related('vehicle').order_by('-created_at')[:LIST_SIZE]
 
 

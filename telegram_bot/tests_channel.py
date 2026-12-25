@@ -14,7 +14,7 @@ from integrations.models import LotSource, OutboxMessage
 from telegram_bot import channel
 from telegram_bot.models import ChannelPost, ChannelPublishingSettings
 from telegram_bot.models import ChannelPostStatus as S
-from telegram_bot.provider import SendResult
+from telegram_bot.provider import NotSentError, SendResult
 from telegram_bot.tasks import publish_to_channel, release_stuck_channel_posts
 from tests.base import CleanCacheTestCase
 from tests.factories import make_listing, make_user, make_vehicle
@@ -421,21 +421,33 @@ class RetryTests(ChannelTestCase):
         post.refresh_from_db()
         self.assertEqual((post.status, post.reason), (S.FAILED, 'retry_after_exhausted'))
 
-    def test_network_error_is_retried(self):
+    def test_unsent_post_is_retried(self):
         post = self._queued()
         with mock.patch.object(publish_to_channel, 'retry', side_effect=Retry('again')) as retry:
-            result = self._apply(post, ConnectionError('boom'))
+            result = self._apply(post, NotSentError('boom'))
         retry.assert_called_once()
         self.assertEqual(result.state, 'RETRY')
         post.refresh_from_db()
         self.assertEqual(post.status, S.QUEUED)
 
-    def test_network_error_after_last_retry_marks_failed(self):
+    def test_post_that_may_be_in_the_channel_is_never_sent_again(self):
+        for error in (ConnectionError('boom'), TimeoutError()):  # a 5xx or a timeout after the request was sent
+            with self.subTest(error):
+                post = self._queued()
+                with mock.patch.object(publish_to_channel, 'retry') as retry:
+                    result = self._apply(post, error)
+                retry.assert_not_called()
+                self.assertEqual(result.state, 'SUCCESS')
+                post.refresh_from_db()
+                self.assertEqual((post.status, post.reason),
+                                 (S.FAILED, 'невідомо, чи опубліковано: перевірте канал'))
+
+    def test_unsent_post_after_last_retry_marks_failed(self):
         post = self._queued()
-        result = self._apply(post, ConnectionError('boom'), retries=publish_to_channel.max_retries)
+        result = self._apply(post, NotSentError('boom'), retries=publish_to_channel.max_retries)
         self.assertEqual(result.state, 'FAILURE')
         post.refresh_from_db()
-        self.assertEqual((post.status, post.reason), (S.FAILED, 'network:ConnectionError'))
+        self.assertEqual((post.status, post.reason), (S.FAILED, 'network:NotSentError'))
 
     def test_task_options_come_from_settings(self):
         from django.conf import settings

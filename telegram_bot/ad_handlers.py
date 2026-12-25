@@ -16,8 +16,8 @@ from core.c2c import c2c_enabled
 from local_listings.models import LocalListing
 from telegram_bot import ad_editor, my_ads
 from telegram_bot.ad_dialog import FormButton, MineButton, Screen, has_dialog, run_step
-from telegram_bot.handlers import ask_contact
-from telegram_bot.show import show_screen
+from telegram_bot.handlers import show_with_contact
+from telegram_bot.prigon_state import drop_request
 from telegram_bot.texts import aget_text
 
 
@@ -65,14 +65,7 @@ MINE_STEPS = {
 
 
 async def _show(event: Message | CallbackQuery, step: tuple) -> None:
-    await _answer(event, await sync_to_async(run_step)(event.from_user.id, *step))
-
-
-async def _answer(event: Message | CallbackQuery, screen: Screen | None) -> None:
-    await show_screen(event, screen)
-    message = event.message if isinstance(event, CallbackQuery) else event
-    if screen is not None and screen.ask_contact and isinstance(message, Message):
-        await ask_contact(message)
+    await show_with_contact(event, await sync_to_async(run_step)(event.from_user.id, *step))
 
 
 @router.message(Command('sell'))
@@ -126,12 +119,15 @@ async def on_photo(message: Message) -> None:
     screen = await sync_to_async(run_step)(
         message.from_user.id, ad_editor.add_photo, file.file_id, file.file_size or 0, mime or '', album,
         message.message_id, message.caption or '')
+    in_form = await _dialog_open(message)
+    if in_form:  # the next text is about the ad, not an answer to a search, a request or an offer
+        await sync_to_async(drop_request)(message.from_user.id)
     if screen is None and message.caption:
         # The webhook holds a thread of the server meanwhile, so one chat never waits twice at a time.
         if await sync_to_async(cache.add)(f'tg:ads:wait:{message.chat.id}', 1, ALBUM_SECONDS + 1):
             await asyncio.sleep(ALBUM_SECONDS)
         screen = await sync_to_async(run_step)(message.from_user.id, ad_editor.album_card, album)
-    elif screen is not None and album and not await _dialog_open(message):  # a refusal is said once, not per photo
+    elif screen is not None and album and not in_form:  # a refusal is said once, not per photo
         if not await sync_to_async(cache.add)(f'tg:ads:refused:{message.chat.id}:{album}', 1, ALBUM_ANSWER_SECONDS):
             return
-    await _answer(message, screen)
+    await show_with_contact(message, screen)

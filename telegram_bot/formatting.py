@@ -12,6 +12,18 @@ def esc(value) -> str:
     return escape(str(value), quote=True)
 
 
+def split_text(text: str, limit: int) -> list[str]:
+    """Parts of at most ``limit`` UTF-16 units: Telegram counts its limits in them, and an emoji takes two."""
+    parts, start, size = [], 0, 0
+    for index, char in enumerate(text):
+        units = 2 if ord(char) > 0xFFFF else 1
+        if size + units > limit:
+            parts.append(text[start:index])
+            start, size = index, 0
+        size += units
+    return [*parts, text[start:]] if text else []
+
+
 def listing_card_html(title_parts, price, currency, status=None, *, prefix='', url=None) -> str:
     """Карточка объявления: в боте (есть `status`) или в канале (есть `url`).
 

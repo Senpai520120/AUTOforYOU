@@ -1,0 +1,11 @@
+{% autoescape off %}
+Вітаємо!
+
+Від вашого акаунту AUTOforYOU відв'язано Telegram. Сповіщення сайту більше не надходитимуть у чат.
+
+Якщо це були не ви, задайте новий пароль ({{ reset_url }}) і перевірте безпеку акаунту: {{ security_url }}
+{% if contacts %}
+Підтримка:
+{% for contact in contacts %}
+{{ contact }}{% endfor %}
+{% endif %}{% endautoescape %}

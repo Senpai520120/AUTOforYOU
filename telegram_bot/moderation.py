@@ -22,14 +22,14 @@ from local_listings.services import (
     reject_listing,
 )
 from telegram_bot.ad_dialog import Screen, button, link_rows, linked_user
-from telegram_bot.formatting import esc, format_price
+from telegram_bot.formatting import esc, format_price, split_text
 from telegram_bot.models import ACTIVE_POST_STATUSES, ChannelPost
 from telegram_bot.phone_verify import mask_phone
 from telegram_bot.texts import get_text
 
 logger = logging.getLogger(__name__)
 
-TEXT_MAX = 3500  # a Telegram message holds 4096 characters together with the markup
+TEXT_MAX = 3500  # a Telegram message holds 4096 UTF-16 units together with the markup
 SHOWN_FIELDS = (
     'year', 'mileage_km', 'engine_cc', 'engine_power_hp', 'fuel_type', 'transmission', 'body_type', 'doors',
     'drive_type', 'color', 'condition', 'customs_cleared', 'accident', 'import_origin', 'was_taxi', 'owners_count',
@@ -129,7 +129,6 @@ def _card(ad, note: str = '') -> Card:
                        currency=ad.currency),
         '\n'.join(lines), *_warnings(ad), get_text('md_warn_photos', count=missing) if missing else '',
     ]
-    description = ad.description or ''
     approve_row = [] if missing else [_go('btn_md_approve', 'ok', ad.pk, version)]
     return Card(
         Screen('\n\n'.join(filter(None, parts)), [
@@ -138,7 +137,7 @@ def _card(ad, note: str = '') -> Card:
             [_go('btn_md_next', 'next', ad.pk)],
         ]),
         photos,
-        [esc(description[i:i + TEXT_MAX]) for i in range(0, len(description), TEXT_MAX)],
+        [esc(part) for part in split_text(ad.description or '', TEXT_MAX)],
     )
 
 

@@ -6,6 +6,7 @@ A new optional field of the site form is one more ``Step`` with ``optional`` and
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from decimal import Decimal
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
@@ -22,6 +23,9 @@ from vehicles.models import VehicleMake, VehicleModel
 PHOTOS = 'photos'
 PREVIEW = 'preview'  # not a question: the filled form waits for «send»
 MAX_OPTIONS = 12     # buttons under one question
+# «100 тис», «185 000 км» typed under the question about the mileage
+# Matched without the spaces: several optional spaces in a row would hang the bot on a long line of them.
+TYPED_MILEAGE = re.compile(r'(?P<number>\d+(?:[.,]\d+)?)(?P<thousands>(?:тис|тыс)[^\W\d]{0,6}\.?)?(?:км\.?)?', re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -153,12 +157,22 @@ def _typed_volume(raw: str) -> int:
         raise serializers.ValidationError(err.messages) from None
 
 
+def _typed_mileage(raw: str) -> str:
+    match = TYPED_MILEAGE.fullmatch(re.sub(r'\s', '', raw))
+    if match is None:
+        return raw  # the error of the site explains it
+    number = Decimal(clean_number(match['number'])) * (1000 if match['thousands'] else 1)
+    return str(int(number)) if number == int(number) else str(number)
+
+
 def read_answer(step: Step, raw):
     """The answer as the site form would send it, or the ``ValidationError`` of the site."""
     serializer = LocalListingCreateSerializer()
     field = serializer.fields[step.field]
     if step.field == 'engine_cc':
         raw = _typed_volume(raw)
+    elif step.field == 'mileage_km' and isinstance(raw, str):
+        raw = _typed_mileage(raw)
     elif isinstance(raw, str) and isinstance(field, serializers.IntegerField | serializers.DecimalField):
         raw = clean_number(raw)
     value = field.run_validation(raw)

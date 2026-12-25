@@ -1,5 +1,6 @@
 """The ad form in the bot: questions, photos, preview, sending. Every function is one step of ``run_step``."""
 import logging
+import re
 import time
 
 from django.conf import settings
@@ -41,6 +42,7 @@ ALBUM_MAX = 10                 # Telegram splits a longer set of photos into alb
 QUEUE_MAX = 10                 # cars waiting behind the current one
 # Questions whose answer is free text: an ad written there is that answer, not a set of facts.
 OWN_TEXT = {'description', 'vin', 'auction_history_url'}
+BARE_NUMBER = re.compile(r'\s*\d[\d\s.,]*')
 
 
 def new_draft() -> dict:
@@ -176,6 +178,8 @@ def _save_answer(draft: dict, name: str, value) -> Screen:
     dependent = ad_form.DEPENDENT.get(name)
     if dependent and data.get(name) != value:
         data.pop(dependent, None)
+    if data.get(name) != value:
+        draft['consents'] = []  # they were given for the data as it was
     data[name] = value
     draft['field'] = ad_form.next_field(data)
     return _current(draft)
@@ -339,7 +343,9 @@ def _photo_draft(user, state: State, album: str, captioned: bool) -> dict:
         for draft in filter(None, [state.draft, *state.queue]):
             if draft.get('group') == album or _album_photos(draft, album):
                 return _draft(state) if draft is state.draft else draft  # not into an ad that is being sent
-    if state.draft is not None and (not _busy(state) or _continues(state.draft, album, captioned)):
+    busy = state.draft is not None and _busy(state)  # may find the ad sent: then there is no draft any more
+    if state.draft is not None and (_continues(state.draft, album, captioned)
+                                    or not busy and not _has_its_album(state.draft, album, captioned)):
         return state.draft
     if state.draft is not None and not album and not captioned:  # a single photo starts no second car
         _draft(state)  # «being sent», when it is
@@ -355,6 +361,12 @@ def _continues(draft: dict, album: str, captioned: bool) -> bool:
     """The rest of more than ten photos of one car: a full album came right before, and nothing is said about another car."""
     group = draft.get('group')
     return bool(album and group) and not captioned and not draft['sending'] and len(_album_photos(draft, group)) == ALBUM_MAX
+
+
+def _has_its_album(draft: dict, album: str, captioned: bool) -> bool:
+    """A car read from a message has its photos: another album without a text is about another car."""
+    return (bool(album) and not captioned and draft.get('quick', False) and draft['field'] != PHOTOS
+            and any(source for _, source in draft.get('order', {}).values()))
 
 
 def _has_other_album(draft: dict, album: str) -> bool:
@@ -407,12 +419,14 @@ def _keep_photo(draft: dict, file_id: str, message_id: int, album: str) -> None:
 def _quick_text(user, state: State, text: str) -> Screen | None:
     """The answer to a message that describes the car; None when it answers the question on the screen."""
     draft = state.draft
-    if draft is None or draft['field'] in OWN_TEXT:
+    if draft is None or draft['field'] in OWN_TEXT or _answers_the_question(draft, text):
         return None
     found = ad_text.read(text, draft['data'])
     waiting = next((other for other in state.queue if not other['data']), None)
     settled = draft.get('quick') or _busy(state)  # not in the middle of the questions
-    if state.draft is not None and draft['data'] and settled and found.is_ad and (waiting or _another_car(draft, found)):
+    # Facts without a make may be the answers to the questions of this car, not the text of the waiting one.
+    for_waiting = waiting and (draft['field'] == PREVIEW or 'make_id' in found.data)
+    if state.draft is not None and draft['data'] and settled and found.is_ad and (for_waiting or _another_car(draft, found)):
         draft = waiting or _next_draft(user, state)
         _fill(user, draft, found)
         return _answer_about(state, draft, _read_note(found))
@@ -428,6 +442,12 @@ def _quick_text(user, state: State, text: str) -> Screen | None:
     else:
         return None
     return _current(draft, _read_note(found))
+
+
+def _answers_the_question(draft: dict, text: str) -> bool:
+    """«2000» under the question about the price is the price, not a year."""
+    step = STEP_BY_FIELD.get(draft['field'])  # none for the card
+    return step is not None and ad_form.typed(step) and BARE_NUMBER.fullmatch(text) is not None
 
 
 def _another_car(draft: dict, found: ad_text.Read) -> bool:

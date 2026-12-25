@@ -54,6 +54,7 @@ REASON_REPUBLISH = 'republish'
 REASON_REMOVED_BY_ADMIN = 'removed_by_admin'
 REASON_SOURCE_REMOVED = 'source_removed'
 REASON_DEMO = 'demo'
+REASON_UNKNOWN = 'невідомо, чи опубліковано: перевірте канал'  # the answer to the publication was lost
 REASON_STUCK = 'stuck'  # the worker died: look in the channel before publishing again
 
 # Lot fields a posted message depends on: a change of any of them syncs the post.

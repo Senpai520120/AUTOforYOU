@@ -15,6 +15,7 @@ from services.models import ProProfile, RequestOffer, RequestStatus, ServiceCate
 from site_settings.models import SiteSettings
 from telegram_bot import car_search
 from telegram_bot.models import BotText, unlink_telegram
+from telegram_bot.prigon_state import OFFER, PRIGON, SEARCH, locked_request, pending_kind
 from telegram_bot.tests import TG_USER_ID
 from telegram_bot.tests_ads import AdsCase, rates
 from tests.factories import (
@@ -271,6 +272,21 @@ class SearchTest(MenuCase):
         make_local_listing(self.seller, year=2015)
         make_local_listing(self.seller, year=2021)
         self.assertIn('Знайдено: 1', self.say('Toyota від 2020'))
+
+    def test_photo_of_an_ad_ends_the_other_question(self):
+        for kind in (SEARCH, PRIGON, OFFER):
+            with self.subTest(kind):
+                with locked_request(TG_USER_ID, kind) as pending:
+                    pending.data = {}
+                self.photo()
+                self.assertIsNone(pending_kind(TG_USER_ID))
+
+    def test_photo_that_opens_no_form_keeps_the_question(self):
+        unlink_telegram(self.user.pk)
+        with locked_request(TG_USER_ID, SEARCH) as pending:
+            pending.data = {}
+        self.photo()
+        self.assertEqual(pending_kind(TG_USER_ID), SEARCH)
 
     def test_search_wins_over_an_open_form(self):
         self.say('/sell')

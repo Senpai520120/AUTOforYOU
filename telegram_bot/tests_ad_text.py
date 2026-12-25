@@ -98,7 +98,7 @@ class ReadAdTest(TestCase):
         self.check('ціна 7500', price='7500.00')
 
     def test_two_amounts_are_asked_about(self):
-        self.check('вклав 800$, віддам за 7500$')
+        self.check('7000$ або 7500$')
 
     def test_mileage(self):
         for text, km in (('пробіг 185', 185000), ('пробіг: 185 тис', 185000), ('185т.км пробіг 185 000 км', 185000),

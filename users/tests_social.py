@@ -955,7 +955,7 @@ class AdminFormRightsTests(CabinetTestCase):
             ('user_permissions', [permission.pk]),
         ):
             with self.subTest(name):
-                user = make_user(f'{name}@example.test')
+                user = make_user(f'{name}@example.test', telegram_id=len(name))
                 identity = ExternalIdentity.objects.create(user=user, provider='google', subject=name)
                 version = user.session_version
                 mail.outbox.clear()
@@ -963,6 +963,7 @@ class AdminFormRightsTests(CabinetTestCase):
                 self.assertFalse(ExternalIdentity.objects.filter(pk=identity.pk).exists())
                 user.refresh_from_db()
                 self.assertEqual(user.session_version, version + 1)
+                self.assertIsNone(user.telegram_id)
                 self.assertIn('нову роль або права', mail.outbox[0].body)
                 entry = AuditLog.objects.filter(action=AuditAction.USER_IDENTITY_UNLINK).latest('pk')
                 self.assertEqual(entry.actor, self.boss)

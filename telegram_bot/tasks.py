@@ -38,7 +38,7 @@ def _finish(post, status, reason='', **fields) -> dict:
 
 
 def _send(provider, chat_id, text, buttons, photo):
-    """send_photo with a fallback to text. Network errors and RetryAfter propagate (retry, not fallback)."""
+    """send_photo with a fallback to text. Network errors and RetryAfter propagate (no fallback)."""
     from aiogram.exceptions import TelegramRetryAfter
 
     if photo is not None:
@@ -66,7 +66,7 @@ def publish_to_channel(self, post_id: int) -> dict:
     from telegram_bot import channel
     from telegram_bot.models import ChannelPost
     from telegram_bot.models import ChannelPostStatus as S
-    from telegram_bot.provider import get_telegram_provider
+    from telegram_bot.provider import NotSentError, get_telegram_provider
 
     # Claim the row: a duplicate run of the same task (double delay, manual rerun) finds it taken.
     if not ChannelPost.objects.filter(pk=post_id, status=S.QUEUED).update(status=S.SENDING, updated_at=timezone.now()):
@@ -101,12 +101,15 @@ def publish_to_channel(self, post_id: int) -> dict:
         _finish(post, S.QUEUED)  # released for the retry
         # Outside any broad except: Retry must reach Celery (07-Q7, F11).
         raise self.retry(countdown=exc.retry_after + 1, exc=exc) from None
-    except _NETWORK_ERRORS as exc:
+    except NotSentError as exc:
         if exhausted:
-            _finish(post, S.FAILED, f'network:{type(exc).__name__}'[:64])
+            _finish(post, S.FAILED, f'network:{type(exc).__name__}')
         else:
             _finish(post, S.QUEUED)  # released for autoretry
         raise
+    except _NETWORK_ERRORS as exc:  # a timeout or a 5xx may come after the message was posted: never sent again
+        logger.warning('publish_to_channel: post=%s outcome is unknown error=%s', post.pk, type(exc).__name__)
+        return _finish(post, S.FAILED, channel.REASON_UNKNOWN)
     if not result.ok:
         return _finish(post, S.FAILED, (result.reason or 'telegram_error')[:64])
     logger.info('publish_to_channel: post=%s object=%s sent', post.pk, listing.pk)

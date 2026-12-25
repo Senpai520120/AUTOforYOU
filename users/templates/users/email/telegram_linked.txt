@@ -1,0 +1,11 @@
+{% autoescape off %}
+Вітаємо!
+
+{% if replaced %}У вашому акаунті AUTOforYOU змінено прив'язаний Telegram. Підтвердження телефону скинуто: номер потрібно підтвердити знову.{% else %}До вашого акаунту AUTOforYOU прив'язано Telegram.{% endif %} Сповіщення сайту надходитимуть у цей чат.
+
+Якщо це були не ви, відв'яжіть Telegram у кабінеті ({{ telegram_url }}), задайте новий пароль ({{ reset_url }}) і перевірте безпеку акаунту: {{ security_url }}
+{% if contacts %}
+Підтримка:
+{% for contact in contacts %}
+{{ contact }}{% endfor %}
+{% endif %}{% endautoescape %}

@@ -267,7 +267,7 @@ class DialogueTest(PrigonCase):
             self.say('/unlink')
             self.assertFalse(CustomUser.objects.filter(telegram_id=TG).exists())
             token = TelegramLinkToken.issue(CustomUser.objects.get(), timezone.now() + timedelta(minutes=10))
-            self.say(f'/start link_{token.raw_token}')
+            self.push(press=f'lk:yes:{token.raw_token}')
             self.assertTrue(CustomUser.objects.filter(telegram_id=TG).exists())
             self.contact()
             self.assertEqual(CustomUser.objects.get().verified_phone, '+380671234567')

@@ -91,6 +91,15 @@ class QueueTest(ModerationCase):
         self.assertIn('Той самий VIN в оголошенні на модерації', text)
         self.assertIn('&lt;b&gt;Дзвоніть&lt;/b&gt;', text)
 
+    def test_long_description_with_emoji_fits_the_limit_of_telegram(self):
+        description = 'a' + '🚗' * 4000
+        LocalListing.objects.filter(pk=self.ad.pk).update(description=description)
+        self.press('md:next:0:')
+        parts = [m.text for m in self.sent if isinstance(m, SendMessage) and '🚗' in m.text]
+        self.assertEqual(''.join(parts), description)
+        for part in parts:
+            self.assertLessEqual(len(part.encode('utf-16-le')) // 2, 4096)
+
     def test_skip_goes_round_the_queue(self):
         second = self.pending()
         self.press(f'md:next:{self.ad.pk}:')

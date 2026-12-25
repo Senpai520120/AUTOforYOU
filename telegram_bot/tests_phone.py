@@ -2,6 +2,7 @@
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+from aiogram.types import Message
 from asgiref.sync import async_to_sync
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
@@ -148,12 +149,13 @@ class TestContactHandler(TestCase):
 
         from django.utils import timezone
 
-        from .handlers import _handle_link_token
+        from .handlers import show_with_contact
+        from .linking import confirm
         from .models import TelegramLinkToken
         user = make_user()
         token = TelegramLinkToken.issue(user=user, expires_at=timezone.now() + timedelta(minutes=5))
-        message = SimpleNamespace(from_user=SimpleNamespace(id=TG), answer=AsyncMock())
-        async_to_sync(_handle_link_token)(message, str(token.raw_token))
+        message = AsyncMock(spec=Message, answer=AsyncMock())
+        async_to_sync(show_with_contact)(message, confirm(TG, token.raw_token))
         self.assertEqual(message.answer.await_count, 2)
         markup = message.answer.call_args.kwargs['reply_markup']
         self.assertTrue(markup.keyboard[0][0].request_contact)
