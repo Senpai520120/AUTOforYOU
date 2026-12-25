@@ -1,13 +1,16 @@
-"""Handlers of partner ads: /sell, /myads, their buttons, and free text or photos while a dialogue is open.
+"""Handlers of partner ads: /sell, /myads, their buttons, free text while a dialogue is open, and photos.
 
 They only translate an update into a step (``ad_editor``, ``my_ads``) and show its screen. The account, the section
 flag and the owner of the ad are checked inside the step, on every update. Private chats only.
 """
+import asyncio
+
 from aiogram import F, Router
 from aiogram.enums import ChatType
 from aiogram.filters import Command
 from aiogram.types import CallbackQuery, Message
 from asgiref.sync import sync_to_async
+from django.core.cache import cache
 
 from core.c2c import c2c_enabled
 from local_listings.models import LocalListing
@@ -27,6 +30,8 @@ router.message.filter(F.chat.type == ChatType.PRIVATE, F.from_user, _section_ope
 router.callback_query.filter(F.message.chat.type == ChatType.PRIVATE)
 
 Status = LocalListing.Status
+ALBUM_SECONDS = 1.5         # the rest of an album arrives right after its first photo
+ALBUM_ANSWER_SECONDS = 3600
 
 FORM_STEPS = {
     'new': lambda data: (ad_editor.start,),
@@ -60,7 +65,10 @@ MINE_STEPS = {
 
 
 async def _show(event: Message | CallbackQuery, step: tuple) -> None:
-    screen = await sync_to_async(run_step)(event.from_user.id, *step)
+    await _answer(event, await sync_to_async(run_step)(event.from_user.id, *step))
+
+
+async def _answer(event: Message | CallbackQuery, screen: Screen | None) -> None:
     await show_screen(event, screen)
     message = event.message if isinstance(event, CallbackQuery) else event
     if screen is not None and screen.ask_contact and isinstance(message, Message):
@@ -105,9 +113,25 @@ async def on_text(message: Message) -> None:
     await _show(message, (_take_text, message.text))
 
 
-@router.message(F.photo | F.document, _dialog_open)
+async def _photo_of_ad(message: Message) -> bool:
+    """A photo sent to the bot starts an ad by itself; a file only continues one."""
+    return bool(message.photo) or await _dialog_open(message)
+
+
+@router.message(F.photo | F.document, _photo_of_ad)
 async def on_photo(message: Message) -> None:
     # Telegram always sends a photo as JPEG; the largest size is the last one.
     file, mime = (message.photo[-1], 'image/jpeg') if message.photo else (message.document, message.document.mime_type)
-    await _show(message, (ad_editor.add_photo, file.file_id, file.file_size or 0, mime or '',
-                          message.media_group_id or ''))
+    album = message.media_group_id or ''
+    screen = await sync_to_async(run_step)(
+        message.from_user.id, ad_editor.add_photo, file.file_id, file.file_size or 0, mime or '', album,
+        message.message_id, message.caption or '')
+    if screen is None and message.caption:
+        # The webhook holds a thread of the server meanwhile, so one chat never waits twice at a time.
+        if await sync_to_async(cache.add)(f'tg:ads:wait:{message.chat.id}', 1, ALBUM_SECONDS + 1):
+            await asyncio.sleep(ALBUM_SECONDS)
+        screen = await sync_to_async(run_step)(message.from_user.id, ad_editor.album_card, album)
+    elif screen is not None and album and not await _dialog_open(message):  # a refusal is said once, not per photo
+        if not await sync_to_async(cache.add)(f'tg:ads:refused:{message.chat.id}:{album}', 1, ALBUM_ANSWER_SECONDS):
+            return
+    await _answer(message, screen)

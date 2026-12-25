@@ -170,8 +170,9 @@ class AnyMessageTest(MenuCase):
         self.assertEqual(self.push(message_auto_delete_timer_changed={'message_auto_delete_time': 60}), '')
 
     def test_album_gets_one_answer(self):
-        self.assertIn('Не зрозумів', self.photo('a', album='7'))
-        self.assertEqual(self.photo('b', album='7'), '')
+        video = {'file_id': 'v', 'file_unique_id': 'v', 'width': 9, 'height': 9, 'duration': 1}
+        self.assertIn('Не зрозумів', self.push(video=video, media_group_id='7'))
+        self.assertEqual(self.push(video=video, media_group_id='7'), '')
 
     def test_old_and_forged_buttons(self):
         for data in ('nosuch', 'mn:nosuch', 'ms:nosuch:1', 'sr:page:2', 'of:send:1'):

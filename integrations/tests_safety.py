@@ -9,6 +9,7 @@ from rest_framework.test import APITestCase
 
 from integrations.models import IntegrationHealth
 from integrations.services import SAFETY_LOOKUPS_PER_MINUTE, load_safety_rating
+from tests.factories import make_catalog
 
 URL = '/api/v1/vehicles/safety-rating/'
 QUERY = {'make': 'Toyota', 'model': 'Camry', 'year': '2018'}
@@ -93,8 +94,13 @@ class SafetyRatingTests(APITestCase):
     def test_made_up_models_do_not_fill_the_queue(self):
         with patch('integrations.services.time.time', return_value=0):
             asked = [self.ask(model=f'X{n}') for n in range(SAFETY_LOOKUPS_PER_MINUTE + 1)]
-        self.assertEqual([delay.call_count for _, delay in asked], [1] * SAFETY_LOOKUPS_PER_MINUTE + [0])
+            for n in range(SAFETY_LOOKUPS_PER_MINUTE + 1):
+                make_catalog('Kia', f'K{n}')
+            known = [self.ask(make='Kia', model=f'K{n}') for n in range(SAFETY_LOOKUPS_PER_MINUTE + 1)]
+        self.assertEqual([delay.call_count for _, delay in asked], [1] + [0] * SAFETY_LOOKUPS_PER_MINUTE)
         self.assertEqual(asked[-1][0].data, {'rating': None, 'pending': False})
+        # The made-up ones do not use up the lookups of real cars.
+        self.assertEqual([delay.call_count for _, delay in known], [1] * SAFETY_LOOKUPS_PER_MINUTE + [0])
 
     def test_broker_down_is_not_an_error_of_the_page(self):
         with patch(DELAY, side_effect=OperationalError), self.assertLogs('integrations.services', 'WARNING'):

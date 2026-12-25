@@ -1,4 +1,5 @@
 from collections import Counter
+from io import StringIO
 from unittest import mock
 
 from django.core.management import CommandError, call_command
@@ -9,6 +10,7 @@ from integrations.tests_mvs import HEADER, _Site, make_zip, row
 from tests.base import CleanCacheTestCase
 from tests.factories import make_catalog
 from vehicles.bodies import is_unusual_body, usual_bodies
+from vehicles.models import VehicleModel
 
 
 class UsualBodiesTest(SimpleTestCase):
@@ -29,11 +31,11 @@ class ImportModelBodiesTest(CleanCacheTestCase):
         super().setUp()
         self.make, self.model = make_catalog('Skoda', 'Octavia')
 
-    def load(self, rows):
+    def load(self, rows, **options):
         site = _Site(make_zip(rows))
         with mock.patch.object(import_model_bodies, 'make_client', site.client), \
                 mock.patch('core.safe_download._resolve', return_value=['93.184.216.34']):
-            call_command('import_model_bodies', verbosity=0)
+            call_command('import_model_bodies', verbosity=0, stdout=StringIO(), **options)
         self.model.refresh_from_db()
 
     def test_model_learns_its_bodies(self):
@@ -41,6 +43,15 @@ class ImportModelBodiesTest(CleanCacheTestCase):
         car[HEADER.index('BODY')] = 'універсал'
         self.load([car] * 30)
         self.assertEqual(self.model.usual_bodies, ['minivan', 'suv', 'wagon'])
+
+    def test_models_are_added_only_when_asked(self):
+        car = row(brand='NISSAN')
+        car[HEADER.index('MODEL')] = 'LEAF'
+        cars = [car] * 100
+        self.load(cars)
+        self.assertFalse(VehicleModel.objects.filter(name='Leaf').exists())
+        self.load(cars, add_models=True)
+        self.assertEqual(VehicleModel.objects.get(name='Leaf').make.name, 'Nissan')
 
     def test_trucks_are_not_counted(self):
         truck = row(brand='SKODA', kind='ВАНТАЖНИЙ')

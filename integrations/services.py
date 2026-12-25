@@ -7,6 +7,8 @@ import httpx
 from django.core.cache import cache
 from kombu.exceptions import OperationalError
 
+from vehicles.catalog import resolve_make, resolve_model
+
 from .base import MODE_DEMO, MODE_OFF
 from .models import VinReport
 from .providers import (
@@ -117,12 +119,17 @@ def get_recalls(make: str, model: str, year: int) -> dict:
 
 SAFETY_CACHE_TTL = 30 * 24 * 60 * 60  # a crash test does not change after it is published
 SAFETY_LOOKUP_TTL = 5 * 60  # one lookup of a model at a time; after a failure the next one waits this long
-SAFETY_LOOKUPS_PER_MINUTE = 3  # for the whole site: made-up models must not take the workers from other tasks
+# For the whole site. Models outside the catalogue have a small limit of their own: made-up ones must take neither
+# the workers from other tasks nor the lookups from real cars.
+SAFETY_LOOKUPS_PER_MINUTE = 3
+SAFETY_UNKNOWN_LOOKUPS_PER_MINUTE = 1
 
 
-def _safety_lookup_allowed() -> bool:
-    key = f'nhtsa_safety:minute:{int(time.time() // 60)}'
-    return cache.add(key, 1, 120) or cache.incr(key) <= SAFETY_LOOKUPS_PER_MINUTE
+def _safety_lookup_allowed(make: str, model: str) -> bool:
+    known = resolve_model(resolve_make(make), model) is not None
+    key = f'nhtsa_safety:minute:{known}:{int(time.time() // 60)}'
+    limit = SAFETY_LOOKUPS_PER_MINUTE if known else SAFETY_UNKNOWN_LOOKUPS_PER_MINUTE
+    return cache.add(key, 1, 120) or cache.incr(key) <= limit
 
 
 def get_safety_rating(make: str, model: str, year: int) -> dict:
@@ -136,7 +143,7 @@ def get_safety_rating(make: str, model: str, year: int) -> dict:
         return {'rating': known or None, 'pending': False}
     lookup = f'{key}:lookup'
     if cache.get(lookup) is None:
-        if not _safety_lookup_allowed():
+        if not _safety_lookup_allowed(make, model):
             return {'rating': None, 'pending': False}
         cache.set(lookup, True, SAFETY_LOOKUP_TTL)
         from .tasks import fetch_safety_rating  # tasks.py imports the services

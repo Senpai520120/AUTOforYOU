@@ -8,6 +8,8 @@ from django.core.management.base import BaseCommand, CommandError
 from core.safe_download import DownloadRejected, make_client
 from integrations.mvs import PASSENGER_KIND, MvsImportError, _csv_rows, _download_archive, fetch_resources
 from vehicles.bodies import save_usual_bodies
+from vehicles.catalog import add_catalogue
+from vehicles.registry_names import MAKE_ALIASES, catalogue
 
 
 def count_bodies(archive_path) -> dict[tuple[str, str], Counter]:
@@ -26,7 +28,14 @@ def count_bodies(archive_path) -> dict[tuple[str, str], Counter]:
 
 
 class Command(BaseCommand):
-    help = 'Learns the usual bodies of the catalogue models from the newest yearly file of the open MVS register.'
+    help = (
+        'Learns the usual bodies of the catalogue models from the newest yearly file of the open MVS register '
+        '(data.gov.ua, CC BY 4.0). With --add-models first adds the makes and models of that file to the catalogue; '
+        'what is there already is never changed or deleted.'
+    )
+
+    def add_arguments(self, parser):
+        parser.add_argument('--add-models', action='store_true', help='Додати до довідника марки й моделі з реєстру')
 
     def handle(self, *args, **options):
         path = None
@@ -38,7 +47,12 @@ class Command(BaseCommand):
                 with tempfile.NamedTemporaryFile(suffix='.zip', delete=False) as target:
                     path = target.name
                     _download_archive(client, resources[max(resources)][0], target)
-            updated = save_usual_bodies(count_bodies(path))
+            counts = count_bodies(path)
+            if options['add_models']:
+                found = catalogue({name: bodies.total() for name, bodies in counts.items()})
+                makes, models = add_catalogue(found, MAKE_ALIASES)
+                self.stdout.write(f'Нових марок: {makes}, моделей: {models}')
+            updated = save_usual_bodies(counts)
         except (DownloadRejected, httpx.HTTPError, MvsImportError) as exc:
             raise CommandError(f'Кузови не оновлено: {exc}') from exc
         finally:

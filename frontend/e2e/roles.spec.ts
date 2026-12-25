@@ -60,7 +60,9 @@ test.describe('Ролі і права (1.2)', () => {
   test('на формі реєстрації немає вибору ролі', async ({ page }) => {
     await page.goto('/register');
     await expect(page.getByLabel(/Погоджуюсь з/)).toBeVisible();
-    await expect(page.locator('select')).toHaveCount(0);
+    // The only list of the form is the country code of the phone.
+    await expect(page.getByRole('combobox')).toHaveCount(1);
+    await expect(page.getByRole('combobox', { name: 'Код країни' })).toBeVisible();
     await expect(page.getByText('Перекупник')).toHaveCount(0);
   });
 });

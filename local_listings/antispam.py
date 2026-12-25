@@ -63,12 +63,19 @@ def contacts_error(found: list) -> str:
 
 _TME_RE = re.compile(r't\.me/\S+', re.IGNORECASE)
 
+# In the order to cut them out of a text: an address holds a domain, a messenger holds a nickname.
+CONTACT_PATTERNS = (_EMAIL_RE, _MESSENGER_RE, _TME_RE, _URL_RE, _NICK_RE, _PHONE_RE)
+
+
+def visible(text: str) -> str:
+    return _INVISIBLE_RE.sub('', text)
+
 
 def detect_contacts(text: str) -> list:
     """Return list of detected contact type strings. Empty = clean."""
     if not text:
         return []
-    text = _INVISIBLE_RE.sub('', text)
+    text = visible(text)
     found = []
     if _PHONE_RE.search(text):
         found.append('phone')
