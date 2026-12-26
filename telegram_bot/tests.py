@@ -946,17 +946,18 @@ class RunBotModesTest(TestCase):
 class BotTextRegistryTest(TestCase):
     def test_data_migration_filled_every_registry_key(self):
         from .models import BotText
-        from .texts import REGISTRY
+        from .text_registry import REGISTRY
         self.assertEqual(set(BotText.objects.values_list('key', flat=True)), set(REGISTRY))
 
     def test_defaults_are_valid_for_their_own_rules(self):
-        from .texts import REGISTRY, validate_text
+        from .text_registry import REGISTRY
+        from .texts import validate_text
         for key, definition in REGISTRY.items():
             with self.subTest(key=key):
                 self.assertEqual(validate_text(key, definition.default), [])
 
     def test_reminder_keys_have_required_placeholders(self):
-        from .texts import REGISTRY
+        from .text_registry import REGISTRY
         self.assertEqual(REGISTRY['listing_expiring'].placeholders, ('title', 'days', 'renew_url'))
         self.assertIn('renew_url', REGISTRY['listing_expires_today'].placeholders)
         self.assertIn('renew_url', REGISTRY['listing_expired'].placeholders)
@@ -1019,7 +1020,7 @@ class BotTextRuntimeTest(BotRuntimeTestCase):
     @override_settings(C2C_ENABLED=False, LOTS_ENABLED=False, SERVICES_ENABLED=False)  # /help without the optional parts
     def test_missing_key_falls_back_to_default_with_warning(self):
         from .models import BotText
-        from .texts import REGISTRY
+        from .text_registry import REGISTRY
         BotText.objects.filter(key='help').delete()
         with self.assertLogs('telegram_bot.texts', 'WARNING') as logs:
             self.send('/help')
@@ -1027,7 +1028,8 @@ class BotTextRuntimeTest(BotRuntimeTestCase):
         self.assertIn('help', logs.output[0])
 
     def test_stored_text_with_bad_placeholder_falls_back_to_default(self):
-        from .texts import REGISTRY, get_text
+        from .text_registry import REGISTRY
+        from .texts import get_text
         self._set('latest_item', '{zzz}')
         with self.assertLogs('telegram_bot.texts', 'WARNING'):
             text = get_text('latest_item', title='T', price=1, currency='USD', status='S')
@@ -1076,7 +1078,7 @@ class BotTextAdminTest(TestCase):
 
     def test_save_with_unknown_placeholder_shows_error_and_does_not_save(self):
         from .models import BotText
-        from .texts import REGISTRY
+        from .text_registry import REGISTRY
         r = self.client.post(self._change_url('start'), {'text': 'Привіт {unknown}'})
         self.assertEqual(r.status_code, 200)
         self.assertContains(r, '{unknown}')
@@ -1142,7 +1144,7 @@ class BotUnlinkCommandTest(BotRuntimeTestCase):
     def test_linked_user_unlinked_and_tokens_revoked(self):
         from tests.factories import make_user
 
-        from .texts import REGISTRY
+        from .text_registry import REGISTRY
         user = make_user(telegram_id=TG_USER_ID)
         token = TelegramLinkToken.issue(user=user, expires_at=timezone.now() + timedelta(minutes=10))
         self.send('/unlink')
@@ -1155,7 +1157,7 @@ class BotUnlinkCommandTest(BotRuntimeTestCase):
     def test_not_linked_gets_not_linked_reply_and_other_users_untouched(self):
         from tests.factories import make_user
 
-        from .texts import REGISTRY
+        from .text_registry import REGISTRY
         other = make_user(telegram_id=TG_USER_ID + 1)
         self.send('/unlink')
         other.refresh_from_db()
@@ -1628,7 +1630,7 @@ class BotNoClosedSectionLinksTest(BotRuntimeTestCase):
             self.assertNotIn(path, blob)
 
     def test_default_texts_have_no_links_to_closed_sections(self):
-        from .texts import REGISTRY
+        from .text_registry import REGISTRY
         for key, definition in REGISTRY.items():
             for path in self.CLOSED_PATHS:
                 self.assertNotIn(path, definition.default, f'{key} ведёт на {path}')

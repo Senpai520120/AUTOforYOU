@@ -1,4 +1,4 @@
-"""Texts of partner ads in the bot (frozen copy, the live defaults are in texts.REGISTRY).
+"""Texts of partner ads in the bot (frozen copy, the live defaults are in text_registry.REGISTRY).
 
 Reversible: a row is removed only if nobody edited it.
 """

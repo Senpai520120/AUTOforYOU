@@ -125,11 +125,16 @@ def _matching_listings(ss):
     from local_listings.services import published_ads
     from saved_searches.serializers import normalize_saved_filters
 
+    from .lot_alerts import LOOKBACK
+
     # Stored filters may predate validation: normalize them with the same rules as on save
     # (unknown keys dropped, invalid value -> ValidationError, the caller skips this search).
     params = normalize_saved_filters(ss.filters or {})
     # notify_since: resumed or edited searches report nothing published while they were paused.
-    since = max(filter(None, (ss.last_notified_at or ss.created_at, ss.notify_since)))
+    cursor = ss.last_notified_at or ss.created_at
+    # An ad approved before the cursor but committed after that run is not lost; sent_listings stops repeats.
+    # The look back stops where the search began.
+    since = max(filter(None, (cursor - LOOKBACK, min(cursor, ss.created_at), ss.notify_since)))
     # What the catalogue shows, published after the cursor; the owner's own ads are no news to them.
     qs = published_ads().exclude(owner_id=ss.user_id).annotate(
         published_at=Coalesce('moderated_at', 'created_at'),
@@ -209,7 +214,7 @@ def _process_search(ss_id, now) -> bool:
                 f'Нові авто за пошуком «{ss.name}»', f'і ще {rest} нових оголошень', link,
             )
 
-        ss.last_notified_at = latest
+        ss.last_notified_at = max(latest, ss.last_notified_at or latest)  # a late ad does not move it back
         if instant:
             ss.alerted_at = [*_recent(ss.alerted_at, now), now.isoformat()]
         ss.save(update_fields=['last_notified_at', 'alerted_at'])

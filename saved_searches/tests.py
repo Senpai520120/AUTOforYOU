@@ -217,6 +217,27 @@ class SavedSearchDigestTests(TestCase):
         check_saved_searches()
         self.assertEqual(self._notifs().count(), 11)
 
+    def test_ad_committed_after_a_run_that_saw_a_later_one_is_sent_once(self):
+        ss = self._search()
+        SavedSearch.objects.filter(pk=ss.pk).update(created_at=self.t0)
+        now = timezone.now()
+        self._listing(now)
+        check_saved_searches()
+        late = self._listing(now - datetime.timedelta(seconds=1))  # approved earlier, visible only now
+        for _ in range(2):
+            check_saved_searches()
+            self.assertEqual(self._notifs().count(), 2)
+        self.assertEqual(self._notifs().filter(link=f'/local/{late.pk}').count(), 1)
+        ss.refresh_from_db()
+        self.assertEqual(ss.last_notified_at, now)
+
+    def test_ad_older_than_the_search_is_not_sent(self):
+        search = self._search()
+        SavedSearch.objects.filter(pk=search.pk).update(created_at=self.t0, last_notified_at=None)
+        self._listing(self.t0 - datetime.timedelta(minutes=5))
+        check_saved_searches()
+        self.assertEqual(self._notifs().count(), 0)
+
     def test_cursor_is_latest_published_date(self):
         ss = self._search()
         published = timezone.now() - datetime.timedelta(hours=3)

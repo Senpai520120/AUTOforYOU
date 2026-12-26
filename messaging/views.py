@@ -22,8 +22,13 @@ from users.permissions import IsEmailVerified
 from .direct import accepts_direct, ads_messaging_open, chosen_audience, find_recipient, page_key
 from .exceptions import (
     ContactsInTextError,
+    ConversationClosed,
+    ConversationRefused,
     DirectContentError,
+    DirectRefused,
+    ListingUnavailable,
     MessagingBlocked,
+    NotParticipant,
     RecipientDeleted,
     RecipientUnavailable,
 )
@@ -42,7 +47,7 @@ from .serializers import (
     StartDirectSerializer,
 )
 from .services import (
-    ListingUnavailable,
+    WRITING_TO_SELF,
     block_refusal,
     ensure_can_send,
     get_or_create_conversation,
@@ -62,9 +67,38 @@ CONTACTS_WARNING = (
 )
 
 
-def _contacts_error(exc):
-    # 06-Q1: ошибка содержимого - 400 у поля text, а не 500/403.
-    return Response({'text': [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
+# The refusals of the messaging service as HTTP answers: {"detail": ...} with the status below.
+_REFUSAL_STATUSES = {
+    ConversationRefused: status.HTTP_400_BAD_REQUEST,
+    RecipientDeleted: status.HTTP_400_BAD_REQUEST,
+    NotParticipant: status.HTTP_403_FORBIDDEN,
+    ConversationClosed: status.HTTP_403_FORBIDDEN,
+    MessagingBlocked: status.HTTP_403_FORBIDDEN,
+    DirectRefused: status.HTTP_403_FORBIDDEN,
+    ListingUnavailable: status.HTTP_404_NOT_FOUND,
+    RecipientUnavailable: status.HTTP_404_NOT_FOUND,
+}
+
+
+def _rejected_field(exc) -> str | None:
+    """The field of the request that a content error belongs to."""
+    if isinstance(exc, DirectContentError):
+        return exc.field
+    if isinstance(exc, ContactsInTextError):
+        return 'text'  # 06-Q1: ошибка содержимого - 400 у поля text, а не 500/403
+    if isinstance(exc, ImageUploadError):
+        return 'images'
+    return None
+
+
+class MessagingErrorsMixin:
+    def handle_exception(self, exc):
+        field = _rejected_field(exc)
+        if field:
+            return Response({field: [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
+        if type(exc) in _REFUSAL_STATUSES:
+            return Response({'detail': str(exc)}, status=_REFUSAL_STATUSES[type(exc)])
+        return super().handle_exception(exc)
 
 
 def _access_q(user):
@@ -86,7 +120,7 @@ def _own_conversation(pk, user):
     )
 
 
-class StartConversationView(APIView):
+class StartConversationView(MessagingErrorsMixin, APIView):
     permission_classes = [IsAuthenticated, IsEmailVerified]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = 'messages'
@@ -94,22 +128,12 @@ class StartConversationView(APIView):
     def post(self, request):
         sr = StartConversationSerializer(data=request.data)
         sr.is_valid(raise_exception=True)
-        try:
-            conv, created, _ = get_or_create_conversation(
-                initiator=request.user,
-                listing_type=sr.validated_data['listing_type'],
-                listing_id=sr.validated_data['listing_id'],
-                first_text=sr.validated_data['text'],
-            )
-        except ContactsInTextError as e:
-            return _contacts_error(e)
-        except MessagingBlocked as e:
-            return Response({'detail': str(e)}, status=status.HTTP_403_FORBIDDEN)
-        except ListingUnavailable as e:
-            return Response({'detail': str(e)}, status=status.HTTP_404_NOT_FOUND)
-        except ValueError as e:
-            return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
-
+        conv, created, _ = get_or_create_conversation(
+            initiator=request.user,
+            listing_type=sr.validated_data['listing_type'],
+            listing_id=sr.validated_data['listing_id'],
+            first_text=sr.validated_data['text'],
+        )
         return Response(
             {'conversation_id': conv.pk, 'created': created},
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
@@ -153,7 +177,7 @@ class ConversationListView(APIView):
         return paginator.get_paginated_response(data)
 
 
-class ConversationDetailView(PageDataMixin, APIView):
+class ConversationDetailView(MessagingErrorsMixin, PageDataMixin, APIView):
     permission_classes = [IsAuthenticated]
     throttle_scope = 'messages_reply'
 
@@ -197,27 +221,16 @@ class ConversationDetailView(PageDataMixin, APIView):
         conv = _own_conversation(pk, request.user)
         sr = SendMessageSerializer(data=request.data)
         sr.is_valid(raise_exception=True)
-        try:
-            # Slow image processing before the transaction of the service takes its locks.
-            if sr.validated_data['images']:
-                ensure_can_send(request.user, conv, sr.validated_data['text'], has_photos=True)
-            photos = [prepare_photo(file) for file in sr.validated_data['images']]
-            msg, detected = send_message_to_conversation(
-                sender=request.user,
-                conversation=conv,
-                text=sr.validated_data['text'],
-                photos=photos,
-            )
-        except ImageUploadError as e:
-            return Response({'images': [str(e)]}, status=status.HTTP_400_BAD_REQUEST)
-        except ContactsInTextError as e:
-            return _contacts_error(e)
-        except DirectContentError as e:
-            return Response({e.field: [str(e)]}, status=status.HTTP_400_BAD_REQUEST)
-        except RecipientDeleted as e:
-            return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
-        except PermissionError as e:
-            return Response({'detail': str(e)}, status=status.HTTP_403_FORBIDDEN)
+        # Slow image processing before the transaction of the service takes its locks.
+        if sr.validated_data['images']:
+            ensure_can_send(request.user, conv, sr.validated_data['text'], has_photos=True)
+        photos = [prepare_photo(file) for file in sr.validated_data['images']]
+        msg, detected = send_message_to_conversation(
+            sender=request.user,
+            conversation=conv,
+            text=sr.validated_data['text'],
+            photos=photos,
+        )
 
         resp = MessageSerializer(msg, context={'request': request, 'conversation': conv}).data
         if detected:
@@ -256,7 +269,7 @@ class MessagePhotoView(APIView):
         return private_file_response(file)
 
 
-class ConversationBlockView(APIView):
+class ConversationBlockView(MessagingErrorsMixin, APIView):
     """9.14: block (POST) or unblock (DELETE) the other participant of one's own dialog."""
     permission_classes = [IsAuthenticated]
     throttle_classes = [ScopedRateThrottle]
@@ -271,10 +284,7 @@ class ConversationBlockView(APIView):
         return self._set(request, pk, False)
 
     def _set(self, request, pk, blocked):
-        try:
-            set_blocked(request.user, _own_conversation(pk, request.user), blocked)
-        except ValueError as e:
-            return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        set_blocked(request.user, _own_conversation(pk, request.user), blocked)
         return Response({'can_block': True, 'blocked_by_me': blocked})
 
 
@@ -290,7 +300,7 @@ def _direct_target(data):
     return found
 
 
-class DirectConversationView(APIView):
+class DirectConversationView(MessagingErrorsMixin, APIView):
     """9.71: «Написати» on a public page. GET finds the dialog with its owner, POST writes to them."""
 
     permission_classes = [IsAuthenticated]
@@ -307,18 +317,13 @@ class DirectConversationView(APIView):
             throttles += [ScopedRateThrottle()]
         return throttles
 
-    def handle_exception(self, exc):
-        if isinstance(exc, RecipientUnavailable):
-            return Response({'detail': str(exc)}, status=status.HTTP_404_NOT_FOUND)
-        return super().handle_exception(exc)
-
     @extend_schema(parameters=[DirectTargetSerializer], responses=DirectStateSerializer)
     def get(self, request):
         sr = DirectTargetSerializer(data=request.query_params)
         sr.is_valid(raise_exception=True)
         recipient, role = _direct_target(sr.validated_data)
         if recipient.pk == request.user.pk:
-            return _self_refusal()
+            raise ConversationRefused(WRITING_TO_SELF)
         conversation_id = Conversation.objects.filter(
             direct_key=page_key(request.user.pk, recipient, role),
         ).values_list('pk', flat=True).first()
@@ -334,26 +339,13 @@ class DirectConversationView(APIView):
         sr.is_valid(raise_exception=True)
         recipient, _ = _direct_target(sr.validated_data)
         if recipient.pk == request.user.pk:
-            return _self_refusal()
-        try:
-            conv, created = start_direct_conversation(
-                request.user, sr.validated_data['text'], **_page_of(sr.validated_data))
-        except ContactsInTextError as e:
-            return _contacts_error(e)
-        except DirectContentError as e:
-            return Response({e.field: [str(e)]}, status=status.HTTP_400_BAD_REQUEST)
-        except RecipientDeleted as e:
-            return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
-        except PermissionError as e:
-            return Response({'detail': str(e)}, status=status.HTTP_403_FORBIDDEN)
+            raise ConversationRefused(WRITING_TO_SELF)
+        conv, created = start_direct_conversation(
+            request.user, sr.validated_data['text'], **_page_of(sr.validated_data))
         return Response(
             {'conversation_id': conv.pk, 'created': created},
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
-
-
-def _self_refusal():
-    return Response({'detail': 'Не можна писати самому собі.'}, status=status.HTTP_400_BAD_REQUEST)
 
 
 class MessagingSettingsView(APIView):

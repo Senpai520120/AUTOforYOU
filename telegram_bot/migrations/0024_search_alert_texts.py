@@ -1,4 +1,4 @@
-"""Alerts about new ads show the cars (frozen copy, the live defaults are in texts.REGISTRY)."""
+"""Alerts about new ads show the cars (frozen copy, the live defaults are in text_registry.REGISTRY)."""
 
 from django.db import migrations
 

@@ -21,6 +21,7 @@ from .models import City, ImportOrigin, LocalListing, Region
 from .places import normalize_place_name
 from .serializers import LocalListingCreateSerializer
 from .submission import OwnerRequest
+from .validators import plain_number
 
 REQUIRED_COLUMNS = (
     'make', 'model', 'year', 'mileage_km', 'fuel_type', 'transmission', 'body_type', 'drive_type', 'color',
@@ -146,7 +147,7 @@ def row_data(values: dict) -> tuple[dict, dict]:
         elif column in _BOOLEANS:
             cell = _YES_NO.get(cell.casefold(), cell)
         elif column in _NUMBERS:
-            cell = ''.join(cell.split()).replace(',', '.')  # «12 500,50» as a spreadsheet writes it
+            cell = plain_number(cell)
         data[column] = cell
 
     if make_text := values.get('make'):

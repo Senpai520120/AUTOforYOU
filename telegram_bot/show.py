@@ -10,7 +10,8 @@ from aiogram.types import (
 )
 
 from telegram_bot.ad_dialog import MenuButton, Screen
-from telegram_bot.texts import REGISTRY, aget_text, get_text
+from telegram_bot.text_registry import REGISTRY
+from telegram_bot.texts import aget_text, get_text
 
 
 def menu_keyboard() -> ReplyKeyboardMarkup:

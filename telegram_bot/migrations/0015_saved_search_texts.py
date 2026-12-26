@@ -1,4 +1,4 @@
-"""Texts of `/searches` (11.10, frozen copy, the live defaults are in texts.REGISTRY)."""
+"""Texts of `/searches` (11.10, frozen copy, the live defaults are in text_registry.REGISTRY)."""
 
 from django.db import migrations
 

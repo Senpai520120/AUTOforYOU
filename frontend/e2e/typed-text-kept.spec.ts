@@ -269,6 +269,37 @@ test.describe('повідомлення', () => {
     await expect(alert).toHaveCount(0);
   });
 
+  for (const [device, viewport] of [['комп’ютер', { width: 1280, height: 720 }], ['телефон', { width: 390, height: 740 }]] as const) {
+    test(`відкритий діалог прокручує лише листування, а не сторінку: ${device}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await openChat(page, (route) => json(route, message(500, 'Нове'), 201));
+      const scrolled = () => page.evaluate(() => window.scrollY);
+      expect(await scrolled()).toBe(0);
+      await page.goto('/me/messages');
+      await page.getByRole('button', { name: /Людина 902/ }).click();
+      // The warning comes later and takes a part of the message area: the last line must stay in view.
+      await expect(page.getByTestId('scam-warning')).toBeVisible();
+      await expect(page.getByText('Рядок 80', { exact: true })).toBeInViewport({ ratio: 1 });
+      expect(await scrolled()).toBe(0);
+
+      await field(page).fill('Нове');
+      // Playwright scrolls the page to a button it clicks: do it before measuring, so only the site can move it later.
+      await send(page).scrollIntoViewIfNeeded();
+      const beforeSending = await scrolled();
+      await send(page).click();
+      await expect(page.getByRole('log', { name: 'Листування' }).getByText('Нове', { exact: true })).toBeInViewport();
+      expect(await scrolled()).toBe(beforeSending);
+
+      const earlier = page.getByRole('button', { name: 'Завантажити раніші' });
+      await earlier.scrollIntoViewIfNeeded();
+      const beforeLoading = await scrolled();
+      await earlier.click();
+      await expect(page.getByText('Рядок 41', { exact: true })).toBeInViewport();
+      await expect(page.getByText('Рядок 1', { exact: true })).not.toBeInViewport();
+      expect(await scrolled()).toBe(beforeLoading);
+    });
+  }
+
   test('раніші повідомлення не прокручують діалог униз, непрочитані названі словом', async ({ page }) => {
     await openChat(page, (route) => json(route, {}, 500));
     await expect(page.getByRole('button', { name: /Людина 902 непрочитаних: 3/ })).toBeVisible();

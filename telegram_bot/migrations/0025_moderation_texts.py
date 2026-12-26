@@ -1,4 +1,4 @@
-"""Moderation in the bot and the hint about a body (frozen copy, the live defaults are in texts.REGISTRY)."""
+"""Moderation in the bot and the hint about a body (frozen copy, the live defaults are in text_registry.REGISTRY)."""
 
 from django.db import migrations
 

@@ -1,4 +1,4 @@
-"""Texts of the menu, the car search and the master's menu (frozen copy, the live defaults are in texts.REGISTRY)."""
+"""Texts of the menu, the car search and the master's menu (frozen copy, the live defaults are in text_registry.REGISTRY)."""
 
 from django.db import migrations
 

@@ -7,6 +7,7 @@ from django.conf import settings
 from django.core import signing
 from PIL import Image, ImageOps
 
+from core.links import site_url
 from instagram.provider import public_site_url
 from local_listings.antispam import detect_contacts
 
@@ -33,7 +34,7 @@ def fingerprint(listing) -> str:
 
 
 def listing_url(listing_id: int) -> str:
-    return f'{public_site_url() or str(settings.SITE_URL).rstrip("/")}/local/{listing_id}'
+    return site_url(f'/local/{listing_id}')
 
 
 def _plain(text: str) -> str:

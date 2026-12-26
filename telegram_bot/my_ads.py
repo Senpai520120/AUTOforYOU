@@ -14,6 +14,7 @@ from local_listings.moderation_notify import listing_title
 from local_listings.services import REMODERATED_STATUSES, can_renew, free_price_change_percent
 from local_listings.submission import delete_own_listing, edit_own_listing, own_listings, renew_own_listing
 from local_listings.transitions import OWNER_TRANSITIONS
+from local_listings.validators import plain_number
 from telegram_bot.ad_dialog import (
     EDIT_SECONDS,
     MineButton,
@@ -26,7 +27,6 @@ from telegram_bot.ad_dialog import (
     link_rows,
     mine,
 )
-from telegram_bot.ad_form import clean_number
 from telegram_bot.formatting import esc, format_price
 from telegram_bot.texts import get_text
 
@@ -119,7 +119,7 @@ def _value_question(ad: LocalListing, field: str, note: str = '') -> Screen:
 def save_value(user, state: State, text: str) -> Screen:
     pk, field = state.edit['pk'], state.edit['field']
     try:
-        ad = edit_own_listing(user, pk, {field: clean_number(text) if field == 'price' else text})
+        ad = edit_own_listing(user, pk, {field: plain_number(text) if field == 'price' else text})
     except APIException as exc:
         return _value_question(_own(user, pk), field, esc(error_text(exc)))
     state.edit = None

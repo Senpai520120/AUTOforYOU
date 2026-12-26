@@ -180,6 +180,14 @@ class CreateReviewServiceTest(TestCase):
         with self.assertRaises(ValueError):
             create_review(deal_fresh, self.buyer, 4)
 
+    def test_parallel_second_review_is_refused_not_a_server_error(self):
+        stale = Deal.objects.get(pk=self.deal.pk)
+        self.assertFalse(hasattr(stale, 'review'))  # read before the other request commits
+        create_review(self.deal, self.buyer, 5)
+        with self.assertRaisesMessage(ValueError, 'Відгук на цю угоду вже залишено.'):
+            create_review(stale, self.buyer, 4)
+        self.assertEqual(Review.objects.get(deal=self.deal).rating, 5)
+
 
 class SellerRatingServiceTest(TestCase):
 

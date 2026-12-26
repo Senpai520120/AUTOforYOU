@@ -12,12 +12,12 @@ from uuid import uuid4
 
 from aiogram.filters.callback_data import CallbackData
 from aiogram.types import InlineKeyboardButton
-from django.conf import settings
 from django.core.cache import cache
 from django.http import Http404
 from rest_framework.exceptions import APIException
 
 from core.c2c import c2c_enabled, c2c_public_posting_enabled
+from core.links import site_url
 from local_listings.models import LocalListing
 from local_listings.permissions import PHONE_NOT_VERIFIED, posting_allowed
 from telegram_bot.formatting import esc
@@ -238,7 +238,7 @@ def link_rows(key: str, path: str, title: str = '') -> list[list[InlineKeyboardB
 
     Nothing on a dev address: Telegram refuses the whole message with it.
     """
-    site = str(settings.SITE_URL).rstrip('/')
+    site = site_url()
     if not site.startswith('https://'):
         return []
     text = f'{get_text(key)}: {title}' if title else get_text(key)

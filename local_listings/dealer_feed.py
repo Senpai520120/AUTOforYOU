@@ -12,6 +12,7 @@ import hashlib
 import time
 from collections import Counter
 from datetime import timedelta
+from urllib.parse import urlsplit
 
 import httpx
 from celery.exceptions import SoftTimeLimitExceeded
@@ -126,6 +127,7 @@ def address_error(url: str) -> str:
     """Why this address cannot be asked at all ('' - it can). Where its host leads is checked on every request."""
     try:
         parts = httpx.URL(url)
+        urlsplit(url)  # stricter about brackets, and `masked_url` relies on it
     except (httpx.InvalidURL, ValueError):
         return ADDRESS_FORMAT
     if parts.scheme != 'https' or not parts.host:
@@ -255,7 +257,7 @@ def _finish(feed: DealerFeed, run: DealerFeedRun, status: str, error: str, updat
     fresh.running_since = None
     if fresh.url == feed.url and error != STOPPED:
         if error:
-            _count_failure(fresh, run, status, error)
+            _count_failure(fresh, run, status, error[:_MESSAGE_MAX])  # it may quote the header of the file
         else:
             fresh.failures, fresh.paused = 0, False
     fresh.save(update_fields=['running_since', 'failures', 'paused'])
@@ -411,7 +413,8 @@ class _Update:
                 self._lock()
                 listing.refresh_from_db(fields=['status'])
                 if listing.status == Status.BLOCKED:
-                    return  # looked at again once a moderator gives it back
+                    self.unfinished = True  # looked at again once a moderator gives it back
+                    return
                 item.missing = True
                 if listing.status in PLACE_STATUSES:
                     save_own_edit(self.user, listing.pk, {'status': Status.HIDDEN})
@@ -507,5 +510,7 @@ class _Update:
             self.unfinished = True
             return
         enforce_throttles([throttle() for throttle in SUBMIT_THROTTLES], OwnerRequest(self.user))
-        submit_draft(self.user, listing_id)
+        with transaction.atomic():
+            self._lock()
+            submit_draft(self.user, listing_id)
         self.counts['submitted'] += 1

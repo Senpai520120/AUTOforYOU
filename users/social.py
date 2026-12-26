@@ -18,6 +18,7 @@ from django.db import IntegrityError, models, transaction
 
 from audit.models import AuditAction
 from audit.services import log_action
+from core.links import site_url
 from core.switches import is_on
 
 from . import oidc
@@ -83,7 +84,7 @@ def is_enabled(provider):
 
 
 def redirect_uri(provider):
-    return f'{settings.SITE_URL.rstrip("/")}/api/v1/auth/external/{provider}/callback/'
+    return f'{site_url()}/api/v1/auth/external/{provider}/callback/'
 
 
 def build_auth_request(provider, next_path):

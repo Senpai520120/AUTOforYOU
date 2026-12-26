@@ -1,8 +1,7 @@
 """Telegram message about new ads of a saved search: the cars themselves, with a button to each."""
 from urllib.parse import urlencode
 
-from django.conf import settings
-
+from core.links import site_url
 from telegram_bot.formatting import format_price
 from telegram_bot.texts import get_text
 
@@ -24,7 +23,7 @@ def ads_message(name: str, ads, total: int, params: dict) -> tuple[str, list[dic
 
 
 def _buttons(ads, rest: int, params: dict) -> list[dict] | None:
-    site = settings.SITE_URL.rstrip('/')
+    site = site_url()
     if not site.startswith('https://'):
         return None  # Telegram refuses the whole message with a link to a dev address
     view = get_text('btn_view')

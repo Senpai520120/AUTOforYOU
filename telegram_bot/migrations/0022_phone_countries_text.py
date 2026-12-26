@@ -1,4 +1,4 @@
-"""/prigon accepts numbers of other countries too (frozen copy, the live default is in texts.REGISTRY)."""
+"""/prigon accepts numbers of other countries too (frozen copy, the live default is in text_registry.REGISTRY)."""
 
 from django.db import migrations
 

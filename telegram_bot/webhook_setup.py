@@ -3,6 +3,8 @@ import re
 
 from django.conf import settings
 
+from core.links import site_url
+
 WEBHOOK_PATH = '/api/v1/telegram/webhook/'
 # Допустимые символы секрета по документации Bot API: A-Z a-z 0-9 _ -, длина 1-256; требуем 32+ (стойкость).
 _SECRET_RE = re.compile(r'^[A-Za-z0-9_-]{32,256}$')
@@ -30,10 +32,10 @@ def build_webhook_config(url: str | None = None) -> tuple[str, str]:
         if not url.startswith('https://'):
             raise WebhookConfigError('Webhook-URL должен начинаться с https:// (Telegram не принимает HTTP).')
         return url, secret
-    site_url = str(getattr(settings, 'SITE_URL', '') or '').strip().rstrip('/')
-    if not site_url.startswith('https://'):
+    site = site_url()
+    if not site.startswith('https://'):
         raise WebhookConfigError('SITE_URL должен начинаться с https:// (Telegram не принимает webhook по HTTP).')
-    return site_url + WEBHOOK_PATH, secret
+    return site + WEBHOOK_PATH, secret
 
 
 async def install_webhook(bot, url: str, secret: str) -> str:

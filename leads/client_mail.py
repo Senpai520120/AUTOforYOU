@@ -1,9 +1,9 @@
 """Transactional emails to the client (10.14). Fixed templates: no text typed by a visitor gets into a letter."""
 from urllib.parse import urlencode
 
-from django.conf import settings
 from django.utils import timezone
 
+from core.links import site_url
 from integrations.email import EmailProvider, send_email
 from notifications.tokens import make_lead_token
 from users.models import ConsentDocument
@@ -27,16 +27,12 @@ def email_available() -> bool:
     return EmailProvider().resolution().configured
 
 
-def _site_url() -> str:
-    return (settings.SITE_URL or '').rstrip('/')
-
-
 def calculation_url(calculation) -> str:
     """Link that fills the calculator with the same inputs; prices are recounted with the current rates."""
     inputs = calculation.inputs_snapshot or {}
     params = {key: inputs[key] for key in LINK_PARAMS if inputs.get(key) not in (None, '')}
     params['show'] = 1
-    return f'{_site_url()}/calculator?{urlencode(params)}'
+    return f'{site_url()}/calculator?{urlencode(params)}'
 
 
 def _calculation_lines(calculation) -> list[str]:
@@ -83,8 +79,8 @@ def send_lead_confirmation(lead_id: int) -> None:
     # The separate mailing consent must be as easy to take back as it was to give (RFC 8058 one-click).
     if lead.consent_records.filter(document=ConsentDocument.MARKETING).exists():
         token = make_lead_token(lead.pk)
-        lines += ['', f'Відписатися від розсилки: {_site_url()}/unsubscribe/{token}']
-        headers = {'List-Unsubscribe': f'<{_site_url()}/api/v1/notifications/unsubscribe/{token}/>',
+        lines += ['', f'Відписатися від розсилки: {site_url()}/unsubscribe/{token}']
+        headers = {'List-Unsubscribe': f'<{site_url()}/api/v1/notifications/unsubscribe/{token}/>',
                    'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'}
     send_email(lead.email, LEAD_SUBJECT.format(code=lead.public_id), '\n'.join(lines), headers=headers)
 

@@ -1,0 +1,90 @@
+import { useState } from 'react';
+import { dealsApi } from '@/api/deals';
+import { localApi } from '@/api/local';
+import { getErrorMessage } from '@/lib/errors';
+import type { LocalListing, SoldWhereOption } from '@/lib/types';
+
+interface Buyer { id: number; display_name: string; }
+interface SoldModalState { listing: LocalListing; buyers: Buyer[]; loading: boolean; }
+/** Опитування «Де продали?»: options === null — варіанти ще вантажаться; помилка завантаження не блокує продаж. */
+interface OffSiteState { listing: LocalListing; options: SoldWhereOption[] | null; busy: boolean; error: string; }
+
+interface SoldFlowEvents {
+  onProposed: () => void;
+  onSoldOffSite: (id: number, updated: LocalListing) => void;
+}
+
+/** «Mark as sold»: a deal proposed to a buyer from the site, otherwise the question where it was sold. */
+export function useSoldFlow({ onProposed, onSoldOffSite }: SoldFlowEvents) {
+  const [soldModal, setSoldModal] = useState<SoldModalState | null>(null);
+  const [proposingTo, setProposingTo] = useState<number | null>(null);
+  const [soldError, setSoldError] = useState('');
+  const [offSite, setOffSite] = useState<OffSiteState | null>(null);
+
+  async function openSoldModal(l: LocalListing) {
+    setSoldModal({ listing: l, buyers: [], loading: true });
+    setSoldError('');
+    try {
+      const buyers = await dealsApi.listingBuyers(l.id);
+      if (buyers.length === 0) {
+        // nobody to propose a deal to: only the question where it was sold is left
+        setSoldModal(null);
+        openOffSite(l);
+        return;
+      }
+      setSoldModal({ listing: l, buyers, loading: false });
+    } catch (e) {
+      setSoldModal(prev => prev ? { ...prev, loading: false } : null);
+      setSoldError(getErrorMessage(e));
+    }
+  }
+
+  async function handleProposeDeal(buyerId: number) {
+    if (!soldModal) return;
+    setProposingTo(buyerId);
+    setSoldError('');
+    try {
+      await dealsApi.propose(soldModal.listing.id, buyerId);
+      setSoldModal(null);
+      onProposed();
+    } catch (err: unknown) {
+      setSoldError(getErrorMessage(err));
+    } finally {
+      setProposingTo(null);
+    }
+  }
+
+  function openOffSite(l: LocalListing) {
+    setOffSite({ listing: l, options: null, busy: false, error: '' });
+    localApi.soldWhereOptions()
+      .then(options => setOffSite(prev => (prev && prev.listing.id === l.id ? { ...prev, options } : prev)))
+      // Опитування необов'язкове: без списку можна лише «Пропустити».
+      .catch(() => setOffSite(prev => (prev && prev.listing.id === l.id ? { ...prev, options: [] } : prev)));
+  }
+
+  async function submitOffSite(soldWhere: number | null) {
+    if (!offSite) return;
+    const target = offSite.listing;
+    setOffSite({ ...offSite, busy: true, error: '' });
+    try {
+      const updated = await localApi.markSold(target.id, soldWhere);
+      setOffSite(null);
+      onSoldOffSite(target.id, updated);
+    } catch (e) {
+      setOffSite(prev => (prev ? { ...prev, busy: false, error: getErrorMessage(e) } : prev));
+    }
+  }
+
+  function sellOffSite() {
+    if (!soldModal) return;
+    setSoldModal(null);
+    openOffSite(soldModal.listing);
+  }
+
+  return {
+    soldModal, proposingTo, soldError, offSite,
+    openSoldModal, handleProposeDeal, sellOffSite, submitOffSite,
+    closeSoldModal: () => setSoldModal(null),
+    closeOffSite: () => setOffSite(null),
+  };
+}

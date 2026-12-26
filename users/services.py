@@ -15,6 +15,7 @@ from django.contrib.auth import get_user_model
 from django.db import IntegrityError, models, transaction
 from django.utils import timezone
 
+from core.links import site_url
 from integrations.email import send_email
 from notifications.models import Notification
 from notifications.services import notify
@@ -200,14 +201,14 @@ def _mail_block(user, subject, block) -> None:
 
     An unconfirmed address may be somebody else's: it learns no reason.
     """
-    from .emails import _site_url, _support_contacts
+    from .emails import _support_contacts
 
     if user.deleted_at is not None:
         return
     lines = [f'Ваш акаунт заблоковано {block_until_text(block.expires_at)}.']
     if user.is_email_verified:
         lines.append(f'Причина: {block.reason}')
-    contacts = ', '.join(_support_contacts()) or f'{_site_url()}/contacts'
+    contacts = ', '.join(_support_contacts()) or f'{site_url()}/contacts'
     body = '\n'.join(lines) + f'\n\nЯкщо вважаєте це помилкою, зверніться до підтримки: {contacts}'
     to = user.email
     transaction.on_commit(lambda: send_email(to, subject, body))
@@ -531,34 +532,19 @@ def anonymize_user(user, *, due_before=None) -> bool:
     даты - иначе пользователь успел отменить его, пока задача шла по списку.
     Возвращает False, если аккаунт уже обезличен или удаление отменено.
     """
-    from favorites.models import Favorite, PriceDropNotice
-    from feedback.models import ContactMessage
-    from integrations.models import OutboxMessage
+    from favorites import privacy as favorites_privacy
+    from feedback import privacy as feedback_privacy
+    from integrations import privacy as integrations_privacy
     from leads.services import anonymize_user_leads
+    from local_listings import privacy as local_listings_privacy
     from local_listings.dealer_limits import close_periods
-    from local_listings.models import (
-        DealerFeed,
-        DealerPage,
-        ListingRegistryCheck,
-        ListingStatusChange,
-        LocalListing,
-        LocalListingImage,
-    )
-    from local_listings.status import Trigger, change_status_bulk
-    from messaging.models import ContactBlock, MessageImage, MessagingPreference
-    from notifications.models import (
-        DeferredMessage,
-        DeliveryLog,
-        EmailUnsubscribe,
-        Notification,
-        NotificationPreference,
-    )
-    from pricing.models import Calculation
-    from saved_searches.models import LotAlert, SavedSearch
+    from messaging import privacy as messaging_privacy
+    from notifications import privacy as notifications_privacy
+    from pricing import privacy as pricing_privacy
+    from saved_searches import privacy as saved_searches_privacy
     from services.account import anonymize_services_data
-    from telegram_bot.ad_dialog import forget_dialog
-    from telegram_bot.models import TelegramLinkToken
-    from telegram_bot.prigon_state import drop_request
+    from shipments import privacy as shipments_privacy
+    from telegram_bot import privacy as telegram_privacy
 
     from .emails import send_account_deleted_email
     from .models import (
@@ -584,61 +570,27 @@ def anonymize_user(user, *, due_before=None) -> bool:
 
         anonymize_user_leads(locked)
         anonymize_services_data(locked)
-        DealerFeed.objects.filter(user=locked).delete()  # the address of the file may hold a key; its rows go with it
-        DealerPage.objects.filter(user=locked).delete()  # name, texts and logo are the dealer's own
-        ContactMessage.objects.filter(user=locked).delete()  # nobody else needs them, the text is personal
+        local_listings_privacy.erase_dealer_data(locked)
+        feedback_privacy.erase_user_data(locked)
         TrustedShop.objects.filter(owner=locked).delete()
-        SavedSearch.objects.filter(user=locked).delete()
-        LotAlert.objects.filter(user=locked).delete()  # kept by a deleted search, so removed by user
-        Favorite.objects.filter(user=locked).delete()
-        PriceDropNotice.objects.filter(user=locked).delete()
-        ContactBlock.objects.filter(models.Q(blocker=locked) | models.Q(blocked=locked)).delete()
-        MessagingPreference.objects.filter(user=locked).delete()
-        # 9.14: own photos go like the ad photos below (plates, home, papers); the files follow by signal.
-        MessageImage.objects.filter(message__sender=locked).delete()
-        Notification.objects.filter(user=locked).delete()
-        EmailUnsubscribe.objects.filter(user=locked).delete()
-        for model in (NotificationPreference, DeferredMessage, DeliveryLog):
-            model.objects.filter(user=locked).delete()
-        TelegramLinkToken.objects.filter(user=locked).delete()
+        saved_searches_privacy.erase_user_data(locked)
+        favorites_privacy.erase_user_data(locked)
+        messaging_privacy.erase_user_data(locked)
+        notifications_privacy.erase_user_data(locked)
+        telegram_privacy.erase_user_data(locked)
         DealerApplication.objects.filter(user=locked).delete()
         OidcIdentity.objects.filter(user=locked).delete()  # the Keycloak id leads back to the person
         ExternalIdentity.objects.filter(user=locked).delete()  # so do the Google and Telegram ids
         forget_email_in_admin_history(locked, email)
         EmailChangeRequest.objects.filter(user=locked).delete()
-        # Демо-Outbox хранит адрес и тела писем (ссылки сброса): удаляем записи этого адреса.
         # Previous addresses too (9.15): they are still reserved for this account, so the letters are its own.
         undos = EmailChangeUndo.objects.filter(user=locked)
-        for address in (email, *undos.values_list('old_email', flat=True)):
-            OutboxMessage.objects.filter(recipient__iexact=address).delete()
+        integrations_privacy.erase_letters((email, *undos.values_list('old_email', flat=True)))
         undos.delete()
 
-        # Объявления - в архив (hidden до задачи 4.3, она переведёт их в deleted по owner.deleted_at).
-        # Фото удаляются целиком: на них бывают номера и дом.
-        images = LocalListingImage.objects.filter(listing__owner=locked)
-        files = [img.image.name for img in images if img.image]
-        images.delete()
-        from telegram_bot.channel import on_local_listings_bulk_status
-        on_local_listings_bulk_status(  # 5.3b: a sold ad keeps its post until here; update() sends no signals
-            list(LocalListing.objects.filter(owner=locked).only('pk', 'status', 'owner')), LocalListing.Status.HIDDEN)
-        ListingRegistryCheck.objects.filter(listing__owner=locked).delete()  # says «wanted», keyed by the plate
-        ListingStatusChange.objects.filter(listing__owner=locked).update(reason='')  # free text about the person
-        change_status_bulk(
-            LocalListing.objects.filter(owner=locked), LocalListing.Status.HIDDEN, Trigger.ANONYMIZE,
-            contact_phone='', description='', has_contact_in_text=False,
-            blocked_reason='', rejection_reason='',  # a moderator's free text, the same as in the journal
-            # VIN and plate lead to the person; the auction link and the exchange wish may repeat them
-            vin='', show_vin=False, plate_number='', show_plate=False,
-            external_id='',  # the seller's own numbering may carry a name or a phone
-            import_origin='', imported_from_usa=False,
-            auction_history_url='', exchange_note='',
-            referrer='', entry_page_url='',  # источник визита (2.14): UTM без ПДн остаётся
-        )
-
-        # A shared link could no longer be revoked by anyone, so it stops with the account and cannot be made again.
-        # Lock order «user, then calculation», the same as in pricing.views._locked_calculation.
-        Calculation.objects.filter(user=locked).update(user=None, share_token=None, is_shareable=False)
-        locked.watched_shipments.clear()
+        files = local_listings_privacy.erase_ads(locked)
+        pricing_privacy.erase_user_data(locked)
+        shipments_privacy.erase_user_data(locked)
         # Журнал согласий неизменяем для ConsentRecord.objects; запись остаётся доказательством.
         models.QuerySet(model=ConsentRecord).filter(user=locked).update(user=None)
 
@@ -654,9 +606,8 @@ def anonymize_user(user, *, due_before=None) -> bool:
         locked.verified_phone = None  # 4.10: номер освобождается, подтверждение снимается
         locked.phone_verified_at = None
         if locked.telegram_id:
-            OutboxMessage.objects.filter(provider='telegram', recipient=str(locked.telegram_id)).delete()
-            transaction.on_commit(lambda telegram_id=locked.telegram_id: forget_dialog(telegram_id))
-            transaction.on_commit(lambda telegram_id=locked.telegram_id: drop_request(telegram_id))
+            integrations_privacy.erase_chat_messages(locked.telegram_id)
+            telegram_privacy.forget_chat(locked.telegram_id)
         locked.telegram_id = None
         locked.first_touch_utm = {}
         locked.first_touch_referrer = locked.first_touch_entry_url = ''

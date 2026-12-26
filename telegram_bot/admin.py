@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from . import channel, digest
 from .models import BotText, ChannelPost, ChannelPublishingSettings, DailyDigest, TelegramLinkToken
-from .texts import REGISTRY
+from .text_registry import REGISTRY
 
 
 @admin.register(TelegramLinkToken)

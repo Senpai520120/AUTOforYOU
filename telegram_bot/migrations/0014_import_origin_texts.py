@@ -1,4 +1,4 @@
-"""Ad form texts of 9.65 (frozen copy, the live defaults are in texts.REGISTRY).
+"""Ad form texts of 9.65 (frozen copy, the live defaults are in text_registry.REGISTRY).
 
 A stored text is replaced only if nobody edited it; reversible the same way.
 """

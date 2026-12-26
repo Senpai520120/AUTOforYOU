@@ -1,4 +1,4 @@
-"""Warning before a small price change (frozen copy, the live default is in texts.REGISTRY)."""
+"""Warning before a small price change (frozen copy, the live default is in text_registry.REGISTRY)."""
 
 from django.db import migrations
 

@@ -6,8 +6,7 @@ users and adds the unsubscribe link to the body plus RFC 8058 headers; transacti
 """
 import logging
 
-from django.conf import settings
-
+from core.links import site_url
 from integrations.email import send_email
 
 from .deferred import deliver_or_defer_email
@@ -18,10 +17,6 @@ from .tokens import make_token
 logger = logging.getLogger(__name__)
 
 UNSUBSCRIBE_LINE = 'Відписатися від таких листів'
-
-
-def _site_url() -> str:
-    return (settings.SITE_URL or '').rstrip('/')
 
 
 def is_unsubscribed(user_id: int, kind: str) -> bool:
@@ -60,7 +55,7 @@ def send_user_email(user, kind: str, subject: str, text: str, *, token: str | No
         return False
     if not email_kind.unsubscribable:
         return send_email(user.email, subject, text)['queued']
-    site = _site_url()
+    site = site_url()
     token = token or make_token(user.pk, kind)
     page_url = f'{site}/unsubscribe/{token}'
     # RFC 8058: the one-click POST goes to the API (the frontend page only handles browsers).

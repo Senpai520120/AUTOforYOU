@@ -29,6 +29,7 @@ from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
+from core.links import site_url
 from core.throttles import PageDataMixin
 from integrations.base import MODE_DEMO
 from integrations.captcha import captcha_public_config, require_captcha
@@ -288,7 +289,7 @@ class RegisterView(generics.CreateAPIView):
         body = {key: data.get(key, '') for key in ('email', 'first_name', 'last_name', 'phone')}
         # A8: «почта не настроена» - свойство сервера, одинаковое для нового и занятого email (аккаунт не раскрывается).
         body['email_sent'] = bool(
-            email_configured() and (settings.SITE_URL or '').strip() and EmailProvider().mode != MODE_DEMO
+            email_configured() and site_url() and EmailProvider().mode != MODE_DEMO
         )
         return Response(body, status=status.HTTP_201_CREATED)
 
@@ -491,7 +492,7 @@ class EmailChangeView(APIView):
             return Response({'detail': NO_PASSWORD_DETAIL}, status=status.HTTP_400_BAD_REQUEST)
         serializer = EmailChangeSerializer(data=request.data, context={'request': request})
         serializer.is_valid(raise_exception=True)
-        if not (email_configured() and (settings.SITE_URL or '').strip()):
+        if not (email_configured() and site_url()):
             return Response(
                 {'detail': EMAIL_UNAVAILABLE_DETAIL, 'configured': False},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,

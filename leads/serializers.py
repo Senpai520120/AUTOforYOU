@@ -30,7 +30,7 @@ from .models import (
     PartnerStatus,
     ReminderStatus,
 )
-from .services import allowed_transitions, client_status, lead_total_usd_full
+from .services import allowed_transitions, client_status, lead_source, lead_total_usd_full
 from .validators import (
     CONTROL_CHARS,
     CONTROL_CHARS_MESSAGE,
@@ -125,9 +125,7 @@ class LeadCreateSerializer(serializers.Serializer):
                 raise serializers.ValidationError({'calculation_id': _INVALID_CALCULATION})
         if listing_id is not None:
             # Only a lot on offer: a hidden, demo, removed or sold one is answered like an unknown id.
-            listing = Listing.objects.select_related('vehicle').filter(
-                pk=listing_id, is_hidden=False, is_demo=False, availability=Listing.Availability.ACTIVE,
-            ).exclude(status=Listing.ListingStatus.SOLD).first()
+            listing = Listing.objects.offered().select_related('vehicle').filter(pk=listing_id).first()
             if (
                 listing is None
                 or not module_enabled('lots')
@@ -147,7 +145,6 @@ class LeadCreateSerializer(serializers.Serializer):
                 raise serializers.ValidationError({'local_listing_id': _INVALID_LOCAL_LISTING})
             if listing is not None:
                 raise serializers.ValidationError({'local_listing_id': 'Не поєднується з лотом.'})
-            attrs['source'] = LeadSource.LOCAL_LISTING  # set by the ad, not by the client
 
         landing = None
         slug = (attrs.get('landing_slug') or '').strip()
@@ -157,19 +154,16 @@ class LeadCreateSerializer(serializers.Serializer):
                 raise serializers.ValidationError({'landing_slug': _INVALID_LANDING})
             if calculation is not None or listing is not None or local_listing is not None:
                 raise serializers.ValidationError({'landing_slug': 'Не поєднується з розрахунком чи лотом.'})
-            attrs['source'] = LeadSource.LANDING  # точка входу задана сторінкою, а не клієнтом
             attrs['landing_slug'] = slug
             attrs['entry_page_url'] = f'/prigon/{slug}'
         attrs['landing'] = landing
 
-        source = attrs.get('source')
+        source = lead_source(
+            attrs.get('source'), calculation=calculation, listing=listing, landing=landing,
+            local_listing=local_listing,
+        )
         if source is None:
-            if calculation is not None:
-                source = LeadSource.CALCULATOR
-            elif listing is not None:
-                source = LeadSource.LISTING
-            else:
-                raise serializers.ValidationError({'source': 'Вкажіть точку входу заявки.'})
+            raise serializers.ValidationError({'source': 'Вкажіть точку входу заявки.'})
         if source == LeadSource.CALCULATOR and calculation is None:
             raise serializers.ValidationError({'calculation_id': 'Потрібен розрахунок.'})
         if source == LeadSource.LOCAL_LISTING and local_listing is None:

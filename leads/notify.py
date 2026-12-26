@@ -13,6 +13,7 @@ from django.core.validators import validate_email
 from django.db.models import Q
 from django.urls import reverse
 
+from core.links import site_url
 from notifications.models import Notification
 from notifications.services import create_notification
 
@@ -52,11 +53,11 @@ def backup_chat_id() -> str:
 
 
 def admin_url(lead: Lead) -> str:
-    return settings.SITE_URL.rstrip('/') + reverse('admin:leads_lead_change', args=[lead.pk])
+    return site_url() + reverse('admin:leads_lead_change', args=[lead.pk])
 
 
 def cabinet_url(lead: Lead) -> str:
-    return f'{settings.SITE_URL.rstrip("/")}/broker/leads/{lead.pk}'
+    return f'{site_url()}/broker/leads/{lead.pk}'
 
 
 def _money(value) -> str:
@@ -314,7 +315,7 @@ def alert_owner_backup_used(lead: Lead, reason: str) -> bool:
 
 
 def unanswered_list_url() -> str:
-    return settings.SITE_URL.rstrip('/') + reverse('admin:leads_lead_changelist')
+    return site_url() + reverse('admin:leads_lead_changelist')
 
 
 def build_owner_unanswered_text(warn_count: int, critical_count: int) -> str:

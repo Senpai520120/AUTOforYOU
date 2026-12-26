@@ -1,4 +1,4 @@
-"""An ad in one message (frozen copy, the live defaults are in texts.REGISTRY)."""
+"""An ad in one message (frozen copy, the live defaults are in text_registry.REGISTRY)."""
 
 from django.db import migrations
 

@@ -7,6 +7,7 @@ from django.db.models import Case, DecimalField, F, Value, When
 from django.utils import timezone
 
 from core.c2c import c2c_enabled
+from core.links import site_url
 from core.tasks import ResilientTask
 
 logger = logging.getLogger(__name__)
@@ -58,7 +59,6 @@ def warn_expiring_listings():
     """
     if not c2c_enabled():  # 6.7: раздел выключен - ни БД, ни писем
         return {'skipped': 'c2c_disabled'}
-    from django.conf import settings
 
     from notifications.email import send_user_email
     from notifications.services import notify, render_template
@@ -91,7 +91,7 @@ def warn_expiring_listings():
         # Email goes last and on its own: a mail failure must not undo the flag or resend the in-app message.
         try:
             title, text = render_template(code, context)
-            link = f"{(settings.SITE_URL or '').rstrip('/')}/me/local-listings"
+            link = site_url('/me/local-listings')
             send_user_email(listing.owner, 'listing_expiring', title, f'{text}\n\n{link}')
         except Exception:
             logger.exception('listing expiry email failed: listing=%s code=%s', listing.pk, code)

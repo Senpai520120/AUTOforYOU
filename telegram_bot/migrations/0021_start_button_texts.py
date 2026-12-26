@@ -1,4 +1,4 @@
-"""Texts around the Start button (frozen copy, the live defaults are in texts.REGISTRY)."""
+"""Texts around the Start button (frozen copy, the live defaults are in text_registry.REGISTRY)."""
 
 from django.db import migrations
 

@@ -64,7 +64,8 @@ def _is_public(raw: str) -> bool:
     if getattr(ip, 'ipv4_mapped', None):
         ip = ip.ipv4_mapped
     return ip.is_global and not (
-        ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified)
+        getattr(ip, 'is_site_local', False)  # fec0::/10, old internal IPv6: Python calls it global
+        or ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified)
 
 
 def public_addresses(host, port=HTTPS_PORT) -> list[str]:

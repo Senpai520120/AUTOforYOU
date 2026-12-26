@@ -1,4 +1,4 @@
-"""Texts of the daily digest (9.44, frozen copy, the live defaults are in texts.REGISTRY)."""
+"""Texts of the daily digest (9.44, frozen copy, the live defaults are in text_registry.REGISTRY)."""
 
 from django.db import migrations
 

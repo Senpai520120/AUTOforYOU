@@ -7,6 +7,7 @@ from django.core.cache import cache
 from django.urls import reverse
 from django.utils import timezone
 
+from core.links import site_url
 from core.tasks import _send_failed_task_alert
 
 from .models import ContactMessage, MessageStatus
@@ -26,7 +27,7 @@ def _channel_configured() -> bool:
 def _alert_text(waiting: list[ContactMessage]) -> str:
     """Count, number, topic and admin link only: no sender's data."""
     last = waiting[-1]
-    site = settings.SITE_URL.rstrip('/')
+    site = site_url()
     if len(waiting) == 1:
         head = f'нове звернення №{last.pk}'
         url = site + reverse('admin:feedback_contactmessage_change', args=[last.pk])

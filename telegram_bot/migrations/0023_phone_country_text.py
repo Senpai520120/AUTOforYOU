@@ -1,4 +1,4 @@
-"""Answer to a contact with a country code the site does not accept (frozen copy, the live default is in texts.REGISTRY)."""
+"""Answer to a contact with a country code the site does not accept (frozen copy, the live default is in text_registry.REGISTRY)."""
 
 from django.db import migrations
 
