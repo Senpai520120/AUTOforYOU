@@ -1,5 +1,6 @@
 import logging
 
+import httpx
 from celery import shared_task
 
 from integrations.base import RETRYABLE_EXCEPTIONS
@@ -7,6 +8,8 @@ from pricing.nbu import refresh_rates
 from pricing.rates_provider import RatesUnavailable
 
 logger = logging.getLogger(__name__)
+
+FEE_ALERT_SUBJECT = 'AUTOforYOU: звірка зборів аукціонів'
 
 NBU_RETRYABLE = (*RETRYABLE_EXCEPTIONS, RatesUnavailable)
 
@@ -28,6 +31,31 @@ def fetch_nbu_rates_task(self):
 
     logger.info('NBU rates updated: %s', ', '.join(updated) if updated else 'none')
     return updated
+
+
+# About 130 requests with a pause between them take over four minutes, hence the task's own time limits.
+@shared_task(bind=True, name='pricing.tasks.check_auction_fees', max_retries=2, default_retry_delay=1800,
+             soft_time_limit=900, time_limit=960, ignore_result=True)
+def check_auction_fees(self):
+    """Weekly comparison of the auction fees with an independent service (9.51): tells the owner, changes nothing."""
+    from django.conf import settings
+
+    from core.tasks import send_owner_alert
+    from pricing import fee_watch
+
+    if not settings.FEE_CHECK_ENABLED:
+        return
+    try:
+        compared, differences = fee_watch.compare_with_service()
+    except (httpx.HTTPError, fee_watch.FeeServiceError) as exc:
+        logger.warning('Auction fee check failed: %s', type(exc).__name__)
+        if self.request.retries < self.max_retries:
+            raise self.retry(exc=exc)
+        send_owner_alert(fee_watch.FAILURE_TEXT, FEE_ALERT_SUBJECT)
+        return
+    logger.info('Auction fee check: %s compared, %s differ', compared, len(differences))
+    if differences:
+        send_owner_alert(fee_watch.difference_text(compared, differences), FEE_ALERT_SUBJECT)
 
 
 # Пакетная задача: глобальный лимит 120/180 с (CELERY_TASK_SOFT_TIME_LIMIT) мал для большого объёма, поэтому свой лимит.

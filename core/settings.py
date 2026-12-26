@@ -804,6 +804,10 @@ NBU_API_URL = (
 # Курс старше этого числа дней (относительно даты расчёта) даёт предупреждение в ответе калькулятора.
 EXCHANGE_RATE_MAX_AGE_DAYS = _positive_int_env('EXCHANGE_RATE_MAX_AGE_DAYS', 3)
 
+# Weekly comparison of the auction fees with an independent calculator (9.51); a difference goes to FAILED_TASK_ALERT_*.
+FEE_CHECK_ENABLED = os.environ.get('FEE_CHECK_ENABLED', 'true').strip().lower() in ('true', '1', 'yes')
+FEE_CHECK_API_URL = 'https://api.auctionfeescalculator.com'
+
 # ─── JWT ──────────────────────────────────────────────────────────────────────
 SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': timedelta(minutes=int(os.environ.get('JWT_ACCESS_MINUTES', '15'))),
@@ -971,6 +975,12 @@ CELERY_BEAT_SCHEDULE = {
     'fetch-nbu-rates-daily': {
         'task': 'pricing.tasks.fetch_nbu_rates_task',
         'schedule': _crontab(hour=9, minute=0),
+    },
+    # Auction fees against an independent calculator (9.51): on Mondays, when the owner can act on the message
+    'check-auction-fees-weekly': {
+        'task': 'pricing.tasks.check_auction_fees',
+        'schedule': _crontab(hour=8, minute=10, day_of_week='mon'),
+        'options': {'expire_seconds': 86400},
     },
     # price_usd of UAH/EUR ads at the current rate, after the NBU fetch (10.27)
     'recount-listing-price-usd-daily': {
@@ -1298,6 +1308,8 @@ if _TESTING:
     EMAIL_RETRY_BACKOFF, EMAIL_RETRY_BACKOFF_MAX, EMAIL_MAX_RETRIES = 60, 900, 6
     DEMO_OUTBOX_KEEP = 200
     NBU_API_URL = 'https://nbu.example.test/exchange'
+    FEE_CHECK_ENABLED = True
+    FEE_CHECK_API_URL = 'https://fees.example.test'
     EXCHANGE_RATE_MAX_AGE_DAYS = 3
     INTEGRATIONS_HTTP_TIMEOUT = 10
     LIQPAY_PUBLIC_KEY = ''
