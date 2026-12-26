@@ -313,6 +313,8 @@ VIN_REPORTS_ENABLED = os.environ.get('VIN_REPORTS_ENABLED', 'false').strip().low
 # 9.62: registrations of a car by the open MVS register (data.gov.ua): the block on an ad and the weekly import.
 # 9.22: ads of a verified dealer follow a CSV file at the address the dealer gives.
 DEALER_FEED_ENABLED = os.environ.get('DEALER_FEED_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
+# 9.46: one public page is read at the request of its owner. Off until the lawyer has answered (ROADMAP 9.46).
+LINK_IMPORT_ENABLED = os.environ.get('LINK_IMPORT_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
 MVS_REGISTRY_ENABLED = os.environ.get('MVS_REGISTRY_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
 MVS_REGISTRY_MAX_ARCHIVE_MB = int(os.environ.get('MVS_REGISTRY_MAX_ARCHIVE_MB', '300'))
 MVS_REGISTRY_MAX_UNPACKED_MB = int(os.environ.get('MVS_REGISTRY_MAX_UNPACKED_MB', '3000'))
@@ -460,6 +462,9 @@ REST_FRAMEWORK = {
         'listing_import': os.environ.get('THROTTLE_LISTING_IMPORT_RATE', '20/hour'),
         # 9.22: «Оновити зараз»; every run is a request to a server of the dealer's choice
         'listing_feed_run': os.environ.get('THROTTLE_LISTING_FEED_RUN_RATE', '6/hour'),
+        # 9.46: every reading of a link, and every photo of it, is a request to an address the dealer named
+        'link_import': os.environ.get('THROTTLE_LINK_IMPORT_RATE', '30/hour'),
+        'link_import_photo': os.environ.get('THROTTLE_LINK_IMPORT_PHOTO_RATE', '300/hour'),
         # 9.19: for partner and package dealers instead of the two submission rates and of `uploads`
         'listing_create_dealer': os.environ.get('THROTTLE_LISTING_CREATE_DEALER_RATE', '400/day'),
         'uploads_dealer': os.environ.get('THROTTLE_UPLOADS_DEALER_RATE', '300/hour'),
@@ -1280,6 +1285,7 @@ if _TESTING:
     BUY_VS_IMPORT_ENABLED = True
     MVS_REGISTRY_ENABLED = True
     DEALER_FEED_ENABLED = True
+    LINK_IMPORT_ENABLED = True
     # Test helpers build tokens without a session id; the refusal has its own tests with override_settings.
     SID_REQUIRED_FROM = date.max
     # 6.7: старые тесты C2C и платежей идут при полностью открытых флагах, закрытые режимы - override_settings.

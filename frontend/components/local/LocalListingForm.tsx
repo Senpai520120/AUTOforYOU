@@ -43,9 +43,11 @@ const REMODERATED_STATUSES = ['active', 'expired', 'hidden'];
 interface Props {
   initial?: Partial<LocalListing>;
   listingId?: number;
+  /** 9.46: photos of an ad read from elsewhere. Such a form leaves the draft kept in this browser alone. */
+  importedPhotos?: File[];
 }
 
-export default function LocalListingForm({ initial, listingId }: Props) {
+export default function LocalListingForm({ initial, listingId, importedPhotos }: Props) {
   const [step, setStep] = useState('car');
   const router = useRouter();
   const baseId = useId();
@@ -140,7 +142,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
 
   // photo upload: in edit mode listingId is known upfront; in create mode we get it after creation
   const [createdListingId, setCreatedListingId] = useState<number | null>(listingId ?? null);
-  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [pendingFiles, setPendingFiles] = useState<File[]>(importedPhotos ?? []);
   const [photoError, setPhotoError] = useState('');
   const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null);
   const [failedUploads, setFailedUploads] = useState<FailedUpload[]>([]);
@@ -154,7 +156,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
   }
 
   // 9.12: the unfinished new ad is kept in this browser. No photos, phone or confirmations: they are given again.
-  const draftUserId = !isEdit && createdListingId === null ? authUser?.id : undefined;
+  const draftUserId = !isEdit && !importedPhotos && createdListingId === null ? authUser?.id : undefined;
   const mayKeepDraft = useSyncExternalStore(subscribeConsent, hasAnalyticsConsent, () => false);
   const numberOrNone = (value: string) => (value ? Number(value) : undefined);
   const answerOrNone = (value: string) => (value ? value === 'true' : undefined);
@@ -301,7 +303,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
           ...(Object.keys(attribution).length ? { attribution } : {}),
         });
         setCreatedListingId(created.id);
-        if (authUser) clearListingDraft(authUser.id);
+        if (authUser && !importedPhotos) clearListingDraft(authUser.id);
         trackEvent('listing_submit', { source: 'listing' });
         // 10-Q5: причина сервера (тип, розмір, ліміт) — на екрані успіху, поруч із назвою файлу.
         if (pendingFiles.length > 0) await uploadPhotos(created.id, pendingFiles);
@@ -456,7 +458,7 @@ export default function LocalListingForm({ initial, listingId }: Props) {
         </p>
       )}
 
-      {!isEdit && !mayKeepDraft && (
+      {!isEdit && !importedPhotos && !mayKeepDraft && (
         <p data-testid="draft-consent-note" className="text-sm text-muted-foreground">
           Чернетка не зберігається: якщо закрити сторінку, заповнене зникне. Щоб зберігати її в цьому браузері,
           оберіть «Прийняти всі» в{' '}

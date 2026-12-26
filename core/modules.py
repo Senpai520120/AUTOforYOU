@@ -15,6 +15,7 @@ MODULE_FLAGS = {
     'buy_vs_import': 'BUY_VS_IMPORT_ENABLED',  # 4.12: import estimate on a private ad
     'mvs_registry': 'MVS_REGISTRY_ENABLED',  # 9.62: registrations by the open MVS register
     'dealer_feed': 'DEALER_FEED_ENABLED',  # 9.22: ads of a dealer kept in step with a file on the dealer's site
+    'link_import': 'LINK_IMPORT_ENABLED',  # 9.46: the ad form filled from the dealer's own post or page
     'services': 'SERVICES_ENABLED',  # 9.63: directory of masters
     'service_feed': 'SERVICE_FEED_ENABLED',  # 9.70: feed of clients' requests
     'service_feed_photos': 'SERVICE_FEED_PHOTOS_ENABLED',  # 9.74: photos in a request of the feed

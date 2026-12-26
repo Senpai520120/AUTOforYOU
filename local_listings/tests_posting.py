@@ -169,6 +169,7 @@ class TestEveryWriteEndpointHasPostingPermission(TestCase):
         'local-listing-image-order': 'put', 'local-listing-image-rotate': 'post',
         'local-import': 'post', 'local-import-check': 'post', 'local-listing-submit': 'post',
         'local-drafts-submit': 'post', 'local-my-feed': 'put', 'local-my-feed-run': 'post',
+        'local-import-link': 'post', 'local-import-link-photo': 'post',
     }
 
     def _permission_classes(self, pattern, method):

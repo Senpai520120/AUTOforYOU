@@ -30,7 +30,7 @@ test.describe('Завантаження оголошень з CSV', () => {
         json: { ...ANSWER, rows: [{ ...ROWS[0], listing_id: 1 }, ROWS[1]] },
       }));
       await page.goto('/me/local-listings');
-      await page.getByRole('link', { name: 'Завантажити з CSV' }).click();
+      await page.getByRole('link', { name: 'Перенести оголошення' }).click();
       await expect(page).toHaveURL('/me/local-listings/import');
 
       const download = page.waitForEvent('download');
@@ -70,7 +70,7 @@ test.describe('Завантаження оголошень з CSV', () => {
     test('не бачить кнопки, а пряме посилання не дає форми', async ({ page }) => {
       await page.goto('/me/local-listings');
       await expect(page.getByRole('heading', { level: 1, name: 'Мої оголошення' })).toBeVisible();
-      await expect(page.getByRole('link', { name: 'Завантажити з CSV' })).toHaveCount(0);
+      await expect(page.getByRole('link', { name: 'Перенести оголошення' })).toHaveCount(0);
       await page.goto('/me/local-listings/import');
       await expect(page.getByText('Завантаження доступне перевіреним дилерам')).toBeVisible();
       await expect(page.getByLabel('Файл CSV')).toHaveCount(0);

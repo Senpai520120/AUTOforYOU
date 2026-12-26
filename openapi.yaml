@@ -2514,6 +2514,62 @@ paths:
               schema:
                 $ref: '#/components/schemas/ImportResult'
           description: ''
+  /api/v1/local/import/link/:
+    post:
+      operationId: v1_local_import_link_create
+      summary: Прочитати своє оголошення за посиланням або з тексту (нічого не зберігає)
+      tags:
+      - local
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinkImportInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LinkImportInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LinkImportInputRequest'
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LinkImportResult'
+          description: ''
+  /api/v1/local/import/link/photo/:
+    post:
+      operationId: v1_local_import_link_photo_create
+      summary: Фото з прочитаного оголошення (JPEG)
+      tags:
+      - local
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinkImportPhotoRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LinkImportPhotoRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LinkImportPhotoRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+          description: ''
   /api/v1/local/import/template/:
     get:
       operationId: v1_local_import_template_retrieve
@@ -9219,6 +9275,53 @@ components:
       - 2
       - 3
       type: integer
+    LinkImportInputRequest:
+      type: object
+      properties:
+        url:
+          type: string
+          default: ''
+          maxLength: 1000
+        text:
+          type: string
+          default: ''
+          maxLength: 4096
+        is_own:
+          type: boolean
+          default: false
+    LinkImportPhotoRequest:
+      type: object
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 3000
+      required:
+      - token
+    LinkImportResult:
+      type: object
+      properties:
+        answers:
+          type: object
+          additionalProperties: {}
+          description: Відповіді для форми подачі, назви полів ті самі
+        missing:
+          type: array
+          items:
+            type: string
+          description: Назви обовʼязкових полів, яких не знайшли
+        contacts_removed:
+          type: boolean
+        photos:
+          type: array
+          items:
+            type: string
+          description: Токени для завантаження фото
+      required:
+      - answers
+      - contacts_removed
+      - missing
+      - photos
     Listing:
       type: object
       properties:

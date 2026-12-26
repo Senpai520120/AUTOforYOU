@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { localApi, type ImportResult } from '@/api/local';
 import DealerFeed from '@/components/local/DealerFeed';
 import ImportRows from '@/components/local/ImportRows';
+import LinkImport, { type ImportedAd } from '@/components/local/LinkImport';
+import LocalListingForm from '@/components/local/LocalListingForm';
 import PhoneVerifyTelegram from '@/components/PhoneVerifyTelegram';
 import { Button } from '@/components/shadcn/button';
 import { Input } from '@/components/shadcn/input';
@@ -13,6 +15,8 @@ import CabinetBackLink from '@/components/ui/CabinetBackLink';
 import LoadingState from '@/components/ui/LoadingState';
 import { useAuth } from '@/lib/auth-context';
 import { ApiError, firstDataMessage, getErrorMessage } from '@/lib/errors';
+import { focusOnMount } from '@/lib/focus';
+import { useSiteConfig } from '@/lib/use-site-config';
 import { useRequireAuth } from '@/lib/use-require-auth';
 
 type Confirmations = { rules: boolean; legal: boolean };
@@ -75,6 +79,7 @@ function ImportForm() {
   const result = created ?? checked;
   return (
     <div className="space-y-4">
+      <h2 className="text-lg font-medium text-foreground">Багато авто з файлу CSV</h2>
       <div className="space-y-2 text-sm text-foreground">
         <p>Один рядок файлу — одне авто. Перший рядок — назви колонок, їх не змінюйте.</p>
         <p>
@@ -161,17 +166,39 @@ function ImportForm() {
   );
 }
 
+/** The ordinary form with the answers that were read, and what is left to the seller. */
+function ImportedAdForm({ ad, onBack }: { ad: ImportedAd; onBack: () => void }) {
+  return (
+    <>
+      <section aria-labelledby="imported-title" className="mb-6 space-y-2 rounded-xl border border-border bg-muted p-4 text-sm text-foreground">
+        <h2 id="imported-title" ref={focusOnMount} tabIndex={-1} className="text-lg font-medium focus:outline-none">
+          Перевірте оголошення
+        </h2>
+        {ad.missing.length > 0 && (
+          <p>Не знайшли: <strong className="font-medium">{ad.missing.join(', ')}</strong>. Заповніть ці поля самі.</p>
+        )}
+        {ad.contacts_removed && <p>Телефон і посилання з опису прибрали: покупці побачать номер із вашого профілю.</p>}
+        {ad.lostPhotos > 0 && <p>Не завантажилися фото: {ad.lostPhotos}. Додайте їх нижче.</p>}
+        <Button type="button" variant="outline" onClick={onBack}>Інше посилання</Button>
+      </section>
+      <LocalListingForm initial={ad.answers} importedPhotos={ad.files} />
+    </>
+  );
+}
+
 export default function ImportListingsPage() {
   const { user, loading } = useRequireAuth();
+  const linkImport = useSiteConfig()?.link_import_enabled === true;
+  const [ad, setAd] = useState<ImportedAd | null>(null);
   if (loading || !user) return <LoadingState />;
 
   return (
     <div className="mx-auto max-w-2xl">
       <CabinetBackLink href="/me/local-listings" label="Мої оголошення" />
-      <h1 className="mb-4 text-2xl font-medium text-foreground">Завантажити з CSV</h1>
-      {user.is_verified_dealer ? <><ImportForm /><DealerFeed /></> : (
-        <DealersOnly title="Завантаження доступне перевіреним дилерам" />
-      )}
+      <h1 className="mb-4 text-2xl font-medium text-foreground">Перенести оголошення</h1>
+      {!user.is_verified_dealer ? <DealersOnly title="Завантаження доступне перевіреним дилерам" />
+        : ad ? <ImportedAdForm ad={ad} onBack={() => setAd(null)} />
+        : <>{linkImport && <LinkImport onRead={setAd} />}<ImportForm /><DealerFeed /></>}
     </div>
   );
 }

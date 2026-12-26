@@ -31,7 +31,6 @@ from telegram_bot.ad_form import PHOTOS, PREVIEW, STEP_BY_FIELD
 from telegram_bot.formatting import esc
 from telegram_bot.texts import get_text
 from vehicles.bodies import is_unusual_body
-from vehicles.models import VehicleModel
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +41,7 @@ ALBUM_MAX = 10                 # Telegram splits a longer set of photos into alb
 QUEUE_MAX = 10                 # cars waiting behind the current one
 # Questions whose answer is free text: an ad written there is that answer, not a set of facts.
 OWN_TEXT = {'description', 'vin', 'auction_history_url'}
+LONE_LINK = re.compile(r'\s*(?:https?://|t\.me/)\S+\s*', re.IGNORECASE)
 BARE_NUMBER = re.compile(r'\s*\d[\d\s.,]*')
 
 
@@ -194,7 +194,18 @@ def _read(draft: dict, raw) -> Screen:
     return _save_answer(draft, step.field, value)
 
 
+def link_hint() -> str:
+    """9.46: a link brings neither the text nor the photos here, the forwarded post itself does."""
+    return get_text('ad_link_hint')
+
+
+def about_link(user, state: State) -> Screen:
+    return Screen(link_hint(), [[form('btn_ad_new', 'new')]])
+
+
 def answer_text(user, state: State, text: str) -> Screen:
+    if state.draft is not None and state.draft['field'] not in OWN_TEXT and LONE_LINK.fullmatch(text):
+        return _current(_draft(state), link_hint())
     quick = _quick_text(user, state, text)
     if quick is not None:
         return quick
@@ -467,10 +478,8 @@ def _fill(user, draft: dict, found: ad_text.Read) -> None:
     data = draft['data']
     data.update(found.data)
     draft['quick'] = True
-    if 'body_type' not in data:
-        usual = VehicleModel.objects.filter(pk=data.get('model_id')).values_list('usual_bodies', flat=True).first()
-        if usual and len(usual) == 1:
-            data['body_type'] = usual[0]
+    if 'body_type' not in data and (body := ad_form.only_body(data.get('model_id'))):
+        data['body_type'] = body
     if data.get('mileage_km'):
         data.setdefault('condition', LocalListing.Condition.USED.value)
     data.setdefault('price_type', LocalListing.PriceType.FIXED.value)

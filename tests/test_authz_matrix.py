@@ -606,6 +606,9 @@ MATRIX: list[Case] = [
         'legal_confirmed': True}),
     Case('local-my-feed-run', 'post', owner='dealer', owner_code=202, other=403, state=st_feeds),
     Case('local-my-feed', 'delete', owner='dealer', owner_code=204, other=403, state=st_feeds),
+    # ---- the form filled from the dealer's own ad (9.46): reads a text or an address, saves nothing
+    Case('local-import-link', 'post', owner='dealer', other=403, payload={'text': 'Skoda 2015, 7500$', 'is_own': True}),
+    Case('local-import-link-photo', 'post', owner='dealer', owner_code=400, other=403, payload={'token': 'x'}),
     # ---- dealer limits (9.19)
     Case('local-my-dealer-limit', 'get', owner='dealer', other=403),
     Case('local-drafts-submit', 'post', owner='dealer', other=403, state=st_listings),

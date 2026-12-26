@@ -79,6 +79,12 @@ def _find_model(text, data) -> Found:
     return _catalog(_models(data), resolve_model(data.get('make_id'), text), text)
 
 
+def only_body(model_id) -> str:
+    """The body type of a model that is made in one only."""
+    bodies = VehicleModel.objects.filter(pk=model_id).values_list('usual_bodies', flat=True).first()
+    return bodies[0] if bodies and len(bodies) == 1 else ''
+
+
 def _find_city(text, data) -> Found:
     cities = list(search_cities(text, limit=MAX_OPTIONS))
     if len(cities) == 1 and cities[0].search_name == normalize_place_name(text):
