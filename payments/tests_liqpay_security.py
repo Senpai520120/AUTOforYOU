@@ -251,10 +251,17 @@ class RepeatedPromoteTests(TestCase):
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
         return resp.data
 
+    @staticmethod
+    def _form(order):
+        """The payment form without its expiry, which moves with the clock."""
+        fields = json.loads(base64.b64decode(order['form_data']['data']))
+        del fields['expired_date']
+        return fields
+
     def test_second_click_continues_the_same_order(self):
         second = self._promote()
         self.assertEqual((second['payment_id'], second['order_id']), (self.first['payment_id'], self.first['order_id']))
-        self.assertEqual(second['form_data'], self.first['form_data'])
+        self.assertEqual(self._form(second), self._form(self.first))
         self.assertEqual(Payment.objects.count(), 1)
 
     def test_other_ad_or_tariff_is_a_new_order(self):
