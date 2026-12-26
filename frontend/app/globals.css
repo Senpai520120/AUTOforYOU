@@ -195,6 +195,27 @@ textarea[aria-invalid="true"] {
   }
 }
 
+/* 9.93: the colour of the favourite heart spreads from its centre, with one light bounce on a click. */
+.heart-fill {
+  clip-path: circle(0%);
+}
+.heart-fill[data-on="true"] {
+  clip-path: circle(75%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .heart-fill {
+    transition: clip-path 250ms ease-out;
+  }
+  .heart-pop {
+    animation: heart-pop 300ms ease-out;
+  }
+}
+@keyframes heart-pop {
+  40% {
+    transform: scale(1.25);
+  }
+}
+
 /* 9.14: a page with a print area prints only that area, without the header, footer and buttons around it. */
 @media print {
   body:has([data-print-area]) *:not(:has([data-print-area]), [data-print-area], [data-print-area] *) {

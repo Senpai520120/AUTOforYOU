@@ -5,8 +5,8 @@ import { useRequireAuth } from '@/lib/use-require-auth';
 import Link from 'next/link';
 import Image from 'next/image';
 import { isLocalMediaUrl } from '@/lib/media';
-import { getFavorites, removeFavorite } from '@/api/favorites';
-import type { FavoriteItem } from '@/lib/types';
+import { addFavorite, getFavorites, removeFavorite } from '@/api/favorites';
+import type { FavoriteAvailable, FavoriteItem } from '@/lib/types';
 import LoadingState from '@/components/ui/LoadingState';
 import ErrorState from '@/components/ui/ErrorState';
 import EmptyState from '@/components/ui/EmptyState';
@@ -27,6 +27,8 @@ export default function FavoritesPage() {
   const { items, setItems, hasNext, busy, error, load } = list;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [removed, setRemoved] = useState<{ item: FavoriteAvailable; index: number } | null>(null);
+  const [restoring, setRestoring] = useState(false);
 
   useEffect(() => {
     if (user) load();
@@ -37,9 +39,27 @@ export default function FavoritesPage() {
     try {
       await removeFavorite(item.listing_type, item.listing_id);
       setItems(prev => prev.filter(f => f.id !== item.id));
+      // A listing that is no longer public cannot be added again, so there is nothing to undo.
+      setRemoved(item.unavailable ? null : { item, index: items.indexOf(item) });
       headingRef.current?.focus({ preventScroll: true }); // the pressed button is gone with its row
     } catch (e) {
       setActionError(getErrorMessage(e));
+    }
+  };
+
+  const restore = async () => {
+    if (!removed || restoring) return;
+    setActionError(null);
+    setRestoring(true);
+    try {
+      const item = await addFavorite(removed.item.listing_type, removed.item.listing_id);
+      setItems(prev => prev.toSpliced(removed.index, 0, item));
+      setRemoved(null);
+      headingRef.current?.focus({ preventScroll: true });
+    } catch (e) {
+      setActionError(getErrorMessage(e));
+    } finally {
+      setRestoring(false);
     }
   };
 
@@ -49,6 +69,18 @@ export default function FavoritesPage() {
     <div className="max-w-3xl mx-auto">
       <CabinetBackLink />
       <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-medium text-foreground mb-4 focus:outline-none">Обране</h1>
+
+      <div role="status" className="sticky top-2 z-10">
+        {removed && (
+          <div data-testid="favorite-removed" className="mb-4 flex items-center justify-between gap-4 rounded-xl border border-border bg-card px-4 py-1 text-sm text-foreground shadow-md">
+            <span>Прибрано з обраного: {removed.item.title}</span>
+            <button type="button" onClick={() => void restore()} aria-disabled={restoring}
+              className="min-h-11 shrink-0 font-medium text-link hover:underline">
+              Скасувати
+            </button>
+          </div>
+        )}
+      </div>
 
       {actionError && <p role="alert" className="mb-4 text-sm text-destructive bg-destructive/10 border border-destructive/40 rounded-lg px-3 py-2">{actionError}</p>}
 

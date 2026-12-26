@@ -24,6 +24,7 @@ export default function HeartButton({ listingType, listingId, size = 'md' }: Pro
   const isFav = Boolean(user) && fav?.key === key && fav.value;
   const setIsFav = (value: boolean) => setFav({ key, value });
   const [loading, setLoading] = useState(false);
+  const [pressed, setPressed] = useState(false); // the bounce answers a click, not the status loaded with the page
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -42,15 +43,12 @@ export default function HeartButton({ listingType, listingId, size = 'md' }: Pro
     touchedKey.current = key;
     setLoading(true);
     setError(null);
+    setPressed(true);
+    setIsFav(!isFav); // shown at once, taken back if the server refuses
     try {
-      if (isFav) {
-        await removeFavorite(listingType, listingId);
-        setIsFav(false);
-      } else {
-        await addFavorite(listingType, listingId);
-        setIsFav(true);
-      }
+      await (isFav ? removeFavorite : addFavorite)(listingType, listingId);
     } catch (err) {
+      setIsFav(isFav);
       setError(getErrorMessage(err));
     } finally {
       setLoading(false);
@@ -75,7 +73,10 @@ export default function HeartButton({ listingType, listingId, size = 'md' }: Pro
         size === 'sm' ? 'p-1' : 'p-2'
       } ${isFav ? 'text-destructive' : 'text-muted-foreground hover:text-destructive'}`}
     >
-      <Heart className={sz} fill={isFav ? 'currentColor' : 'none'} strokeWidth={ICON_STROKE} aria-hidden="true" />
+      <span aria-hidden="true" className={`relative ${pressed && isFav ? 'heart-pop' : ''}`}>
+        <Heart className={sz} strokeWidth={ICON_STROKE} />
+        <Heart className={`${sz} heart-fill absolute inset-0`} data-on={isFav} fill="currentColor" strokeWidth={ICON_STROKE} />
+      </span>
     </button>
     {/* For the mouse and the keyboard only; a screen reader has the same words as the name of the button. */}
     {!error && (
