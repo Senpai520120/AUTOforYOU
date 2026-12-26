@@ -73,13 +73,14 @@ class PensionBracketTests(SimpleTestCase):
         self.assertIs(pick_pension_bracket([low, high], D('410000'), None), low)
 
     def test_bracket_is_chosen_by_auction_price_in_uah(self):
-        # Правило по умолчанию: брекет по цене аукциона в UAH = 10000 × 41 = 410000 -> ставка 3%.
+        # Брекет по цене аукциона в UAH = 10000 × 41 = 410000 -> ставка 3%.
         # Мутанты `price * курс` -> `+ - /` дают базу вне брекетов (MissingRate) или другой брекет.
         inputs = LandedCostInputs(auction_price_usd=D('10000.00'), engine_cc=2000, fuel_type='petrol',
                                   vehicle_year=2018, calculation_year=2026)
         rates = _make_rates()
         before = deepcopy(rates)
-        result = calculate_landed_cost(inputs, rates, pension_brackets=list(self._brackets()))
+        rule = replace(DEFAULT_RULE, pension_bracket_base=PENSION_BASE_AUCTION_PRICE)
+        result = calculate_landed_cost(inputs, rates, pension_brackets=list(self._brackets()), rule=rule)
         self.assertEqual(result.pension_bracket_id, 1)
         self.assertEqual(result.pension_fund_rate, D('0.03'))
         self.assertEqual(rates, before)  # the calculator is pure: the input snapshot stays as it was

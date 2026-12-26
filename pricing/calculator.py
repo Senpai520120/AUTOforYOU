@@ -218,7 +218,7 @@ def calculate_landed_cost(inputs: LandedCostInputs, rates: RateSnapshot, pension
          Для электромобиля: фиксированный EUR × ёмкость батареи кВт·ч; гибриды (и plug-in) - по формуле ДВС
       4. Пошлина (USD) = customs_value_usd × duty_rate
       5. НДС (UAH) = (customs_value_uah + duty_uah + excise_uah) × vat_rate
-      6. Пенсионный сбор = итоговая_стоимость_uah × pension_rate (электромобили освобождены)
+      6. Пенсионный сбор = таможенная_стоимость_uah × pension_rate (база - из правила; электромобили освобождены)
       7. Итого USD (total_usd, без акциза, ПДВ и пенсионного сбора) =
          auction_price + auction_fee + us_land + ocean + eu_to_ua + duty_usd
       8. Итого UAH = итого_USD × usd_to_uah + excise_uah + vat_uah + pension_uah
@@ -431,7 +431,7 @@ def rate_snapshot_to_dict(rates: RateSnapshot) -> dict:
 PENSION_BASE_AUCTION_PRICE = 'auction_price'          # цена аукциона × курс
 PENSION_BASE_CUSTOMS_VALUE = 'customs_value'          # таможенная стоимость, грн
 PENSION_BASE_CUSTOMS_WITH_TAXES = 'customs_value_with_taxes'  # таможенная + пошлина + акциз + НДС
-PENSION_BASE_TOTAL = 'total_before_pension'           # всё, кроме самого сбора (прежняя формула)
+PENSION_BASE_TOTAL = 'total_before_pension'           # всё, кроме самого сбора (формула до 26.12.2026)
 
 EV_FUEL_TYPES = ('electric',)  # excise by battery capacity, not by engine volume
 HYBRID_FUEL_TYPES = ('hybrid', 'phev')  # taxed as the engine they have: petrol (default) or diesel
@@ -445,10 +445,11 @@ class MissingRate(Exception):
 
 @dataclass
 class DefaultRule:
-    """Значения по умолчанию = прежнее поведение кода, а не юридическая трактовка (Q5)."""
+    """Значения по умолчанию, те же, что у модели CustomsCalcRule."""
     pk: object = None
-    pension_bracket_base: str = PENSION_BASE_AUCTION_PRICE
-    pension_rate_base: str = PENSION_BASE_TOTAL
+    # Item 13 of Resolution No. 1740: the value by the documents, but not below the customs value.
+    pension_bracket_base: str = PENSION_BASE_CUSTOMS_VALUE
+    pension_rate_base: str = PENSION_BASE_CUSTOMS_VALUE
     customs_value_includes_eu_to_ua: bool = False
     customs_value_includes_auction_fees: bool = False
     age_coeff_min: int = 1

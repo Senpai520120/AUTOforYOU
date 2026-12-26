@@ -505,18 +505,20 @@ class PensionBase(models.TextChoices):
 class CustomsCalcRule(DateRangeModel):
     """Правило растаможки (2.5, Q5): формулы, зависящие от законодательства, - данные, а не код.
 
-    # ПРОВЕРИТЬ по действующему законодательству: значения по умолчанию воспроизводят прежние цифры
-    калькулятора (временный вариант); брокер подтверждает или меняет их и ставит «Звірено з брокером».
+    # ПРОВЕРИТЬ по действующему законодательству: брокер подтверждает значения по умолчанию или меняет их
+    и ставит «Звірено з брокером».
     """
     pension_bracket_base = models.CharField(
         'База вибору брекету пенсійного збору', max_length=32, choices=PensionBase.choices,
-        default=PensionBase.AUCTION_PRICE,
-        help_text='За якою сумою обирається ставка (3/4/5%). За замовчуванням - ціна аукціону × курс.',
+        default=PensionBase.CUSTOMS_VALUE,
+        help_text='За якою сумою обирається ставка (3/4/5%). За замовчуванням - митна вартість '
+                  '(п. 13 Порядку № 1740).',
     )
     pension_rate_base = models.CharField(
         'База нарахування пенсійного збору', max_length=32, choices=PensionBase.choices,
-        default=PensionBase.TOTAL_BEFORE_PENSION,
-        help_text='Від якої суми рахується збір. За замовчуванням - повна вартість до збору.',
+        default=PensionBase.CUSTOMS_VALUE,
+        help_text='Від якої суми рахується збір. За замовчуванням - митна вартість, без ПДВ '
+                  '(п. 13 Порядку № 1740).',
     )
     customs_value_includes_eu_to_ua = models.BooleanField(
         'Митна вартість включає доставку ЄС → Україна', default=False,
@@ -542,8 +544,8 @@ class CustomsCalcRule(DateRangeModel):
     confirmed_at = models.DateField('Дата звірки', null=True, blank=True)
     note = models.TextField(
         'Примітка', blank=True,
-        default='ПЕРЕВІРИТИ за чинним законодавством: значення за замовчуванням повторюють попередні цифри '
-                'калькулятора, їх підтверджує митний брокер (питання Q5).',
+        default='Зсув віку - за калькулятором митниці, база пенсійного збору - за п. 13 Порядку № 1740. '
+                'Решту значень підтверджує митний брокер.',
     )
 
     overlap_key_fields = ()  # одно правило на дату
