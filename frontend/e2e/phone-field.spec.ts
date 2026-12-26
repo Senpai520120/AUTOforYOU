@@ -4,6 +4,8 @@ import { test, expect } from './fixtures';
 test.describe('Поле телефону', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/register');
+    // The streamed form is first in the page hidden: pressSequentially does not wait and would type into nothing.
+    await expect(page.getByLabel('Телефон')).toBeVisible();
   });
 
   test('код країни видно, пробіли ставить сайт, придатний номер підтверджено до відправки', async ({ page }) => {
