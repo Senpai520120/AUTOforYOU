@@ -842,6 +842,9 @@ export interface SiteSettings {
   telegram_channel_url: string;
   /** 13.22: absent while the admin field is empty. */
   viber_url?: string;
+  /** 9.31: the line above every page; empty = no banner (also after its last day). */
+  announcement_text?: string;
+  announcement_url?: string;
   partner_name: string;
   partner_legal_name: string;
   /** 13.27: lawyer's wording next to the home form; empty = hidden. */

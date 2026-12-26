@@ -4,6 +4,7 @@ import './globals.css';
 import { AuthProvider } from '@/lib/auth-context';
 import Header from '@/components/layout/Header';
 import Footer from '@/components/layout/Footer';
+import AnnouncementBar from '@/components/layout/AnnouncementBar';
 import LeadActionBar from '@/components/leads/LeadActionBar';
 import { getSiteSettings } from '@/lib/site-settings';
 import { telegramBotUrl, telegramChannelUrl } from '@/lib/telegram-links';
@@ -61,6 +62,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <C2CProvider flags={c2c}>
           <AttributionCapture />
           <NavigationTracker />
+          <AnnouncementBar settings={settings} />
           <Header sections={sections} />
           <main id="main" tabIndex={-1} className="flex-1 focus:outline-none max-w-7xl mx-auto w-full px-4 py-8">
             <FlashMessage />

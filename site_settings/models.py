@@ -2,6 +2,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator, RegexValidator
 from django.db import models
+from django.utils import timezone
 
 PUBLIC_CACHE_KEY = 'site_settings:public'
 
@@ -15,6 +16,12 @@ class OwnerLegalForm(models.TextChoices):
 owner_code_validator = RegexValidator(
     r'^(\d{8}|\d{10})$',
     'ЄДРПОУ — 8 цифр, РНОКПП — 10 цифр.',
+)
+
+# A page of this site or an https address; «//host» would be another site.
+announcement_url_validator = RegexValidator(
+    r'^(/(?![/\\])|https://)\S*$',
+    'Сторінка сайту (наприклад /calculator) або адреса https://…',
 )
 
 # A viber:// deep link or an https link to Viber's own hosts; anything else would open somewhere unexpected.
@@ -86,6 +93,19 @@ class SiteSettings(models.Model):
     viber_url = models.CharField(
         'Посилання Viber', max_length=255, blank=True, default='', validators=[viber_url_validator],
         help_text='viber://… або https-посилання Viber. Порожньо — кнопок і посилань Viber на сайті немає.',
+    )
+
+    # 9.31: one line above every page.
+    announcement_text = models.CharField(
+        'Текст банера вгорі сайту', max_length=200, blank=True, default='',
+        help_text='Одне-два речення, видно на всіх сторінках. Порожньо — банера немає.',
+    )
+    announcement_url = models.CharField(
+        'Посилання банера', max_length=255, blank=True, default='', validators=[announcement_url_validator],
+        help_text='Сторінка сайту (/calculator) або https://… Порожньо — банер без посилання.',
+    )
+    announcement_until = models.DateField(
+        'Показувати банер до (включно)', null=True, blank=True, help_text='Порожньо — поки не приберете текст.',
     )
 
     # Партнер
@@ -215,6 +235,11 @@ class SiteSettings(models.Model):
     def load(cls):
         obj, _ = cls.objects.get_or_create(pk=1)
         return obj
+
+    @property
+    def current_announcement(self) -> str:
+        until = self.announcement_until
+        return self.announcement_text.strip() if until is None or timezone.localdate() <= until else ''
 
     @property
     def owner_configured(self) -> bool:
