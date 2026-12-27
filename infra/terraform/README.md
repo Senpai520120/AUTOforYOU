@@ -1,5 +1,7 @@
 # Terraform: временный сервер AUTOforYOU (AWS EC2)
 
+> Сейчас ничего не создано: сервер удалён 2026-11-17. Боевой сервер планируется на Hetzner (`docs/LAUNCH_CHECKLIST.md`).
+
 ## Что создаётся
 - EC2 `m7i-flex.large`, Ubuntu 24.04 (свежий AMI Canonical), root gp3 40 ГБ, шифрование, IMDSv2.
 - Security group `autoforyou-web-tf` (VPC по умолчанию): 80/443 отовсюду, 22 только с `ssh_cidr`.
