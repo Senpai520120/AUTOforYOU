@@ -27,6 +27,8 @@ E2E_CONTAINER_PREFIX = 'E2E-'
 E2E_PAYMENT_PREFIX = 'E2E-PAY-'  # order_id of seeded payments (4.9, e2e/unsubscribe-payments.spec.ts)
 
 E2E_SITE_SETTINGS = {
+    'announcement_text': '[E2E] Оголошення на всіх сторінках',
+    'announcement_url': '/calculator',
     'owner_legal_form': 'fop',
     'owner_legal_name': f'{E2E_PREFIX} Тестовий Власник',
     'owner_code': '1234567890',

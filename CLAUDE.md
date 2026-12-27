@@ -30,6 +30,7 @@ Python 3.12, Django 6.x, DRF, SimpleJWT, Pillow, PostgreSQL (sqlite3 в dev), CO
 | `metrics` | Щоденні лічильники без ПДн (`DailyMetric`, `record_metric`) |
 | `audit` | Журнал аудита |
 | `leads` | Заявки на пригон (`public_id`, статусы, антиспам, атрибуция) |
+| `feedback` | Обращения из формы «Контакты» (`ContactMessage`, ПДн: читаются только в админке) |
 | `services` | Каталог мастеров (`ProProfile`, модерация, раскрытие телефона), флаг `SERVICES_ENABLED` |
 
 `core` — проект (настройки, celery); в `INSTALLED_APPS` только ради management-команд (`monitoring_test`), моделей нет. Базовый класс сетевых задач с повторами — `core.tasks.ResilientTask` (`base=ResilientTask`).
@@ -139,6 +140,11 @@ Python 3.12, Django 6.x, DRF, SimpleJWT, Pillow, PostgreSQL (sqlite3 в dev), CO
 - Тесты с настоящими aiogram `Update` — `addCleanup(Update.event_type.fget.cache_clear)`, иначе segfault 139 в CI после «OK». Страховка — в `core/test_runner.py`.
 - Локальный `.env` — docker-шаблон с хостами `db`/`redis`, поэтому тесты вне Docker — с пустыми `DATABASE_URL` и `REDIS_URL`.
 - `*.sh` — только LF (`.gitattributes`). CRLF ломает backend-контейнер на Windows.
+- Разделы и функции включаются флагами из `core/modules.py`, по умолчанию все выключены. `LINK_IMPORT_ENABLED` (объявление по ссылке, 9.46) не включать до ответа юриста.
+- Скачивание по чужому адресу — только через `core/safe_download.py` (защита от обращения к внутренней сети, лимиты).
+- `main` технически не защищён (приватный репозиторий на бесплатном тарифе): push туда пройдёт, поэтому только через PR.
+- `docs/HISTORY.md` — какие были варианты, что решили и почему. Принято новое решение владельца — добавь туда строку.
+- `ARCHITECTURE.md`, `AUDIT.md`, `docs/audit/`, `docs/archive/` — история, не описание текущего кода.
 - `main` в Actions может быть красным из-за deploy-джобы без SSH-секретов (12-Q2), при этом проверки зелёные — не путать.
 - `cars/` — legacy, не трогать без решения владельца.
 

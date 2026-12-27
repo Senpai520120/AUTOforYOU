@@ -130,6 +130,24 @@ test.describe('Обране (P34)', () => {
       await expect(page.getByText('Тут будуть збережені оголошення.')).toBeVisible();
     });
 
+    test('прибране з обраного повертається кнопкою «Скасувати»', async ({ page, api }) => {
+      const id = await sellerListingId(await api('seller'), 'Skoda', 'Octavia');
+      const buyer = await api('buyer');
+      const target = { listing_type: 'local', listing_id: id };
+      expect((await buyer.post('/api/v1/favorites/', { data: target })).status()).toBe(201);
+      await page.goto('/me/favorites');
+      const saved = page.getByRole('main').getByRole('link', { name: /Skoda Octavia/ });
+      await page.getByRole('button', { name: 'Прибрати', exact: true }).click();
+      await expect(page.getByRole('status').filter({ hasText: /Прибрано з обраного: .*Skoda Octavia/ })).toBeVisible();
+      await expect(saved).toHaveCount(0);
+
+      await page.getByRole('button', { name: 'Скасувати' }).click();
+      await expect(saved).not.toHaveCount(0);
+      await expect(page.getByTestId('favorite-removed')).toHaveCount(0);
+      const list = await (await buyer.get('/api/v1/favorites/')).json();
+      expect(list.results.map((f: { listing_id: number }) => f.listing_id)).toEqual([id]);
+    });
+
     test('недоступне оголошення: заглушка з текстом і кнопкою «Прибрати» (мок API)', async ({ page }) => {
       let deleteUrl = '';
       await page.route('**/api/v1/favorites/**', (route) => {
@@ -149,6 +167,7 @@ test.describe('Обране (P34)', () => {
       await expect(page.getByTestId('favorite-unavailable')).toContainText('Оголошення більше недоступне');
       await page.getByRole('button', { name: 'Прибрати', exact: true }).click();
       await expect(page.getByText('Тут будуть збережені оголошення.')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Скасувати' })).toHaveCount(0); // it could not be added again
       expect(deleteUrl).toContain('listing_type=local&listing_id=987654');
     });
 
@@ -169,15 +188,19 @@ test.describe('Обране (P34)', () => {
       expect(list.results.map((f: { listing_id: number }) => f.listing_id)).not.toContain(pendingId);
     });
 
-    test('помилка API: сердечко показує текст помилки, а не мовчить', async ({ page, api }) => {
+    test('помилка API: сердечко заповнюється одразу, а після відмови повертається з текстом помилки', async ({ page, api }) => {
       const id = await sellerListingId(await api('seller'), 'Skoda', 'Octavia');
-      await page.route('**/api/v1/favorites/', (route) => (
-        route.request().method() === 'POST'
-          ? json(route, { detail: 'Забагато запитів' }, 429)
-          : route.fallback()
-      ));
+      let answer = () => {};
+      const held = new Promise<void>((resolve) => { answer = resolve; });
+      await page.route('**/api/v1/favorites/', async (route) => {
+        if (route.request().method() !== 'POST') return route.fallback();
+        await held;
+        return json(route, { detail: 'Забагато запитів' }, 429);
+      });
       await page.goto(`/local/${id}`);
       await page.getByRole('button', { name: 'Додати в обране' }).first().click();
+      await expect(page.getByRole('button', { name: 'Прибрати з обраного' }).first()).toBeVisible(); // no answer yet
+      answer();
       await expect(page.getByRole('alert').filter({ hasText: 'Забагато запитів' })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Додати в обране' }).first()).toBeVisible();
     });

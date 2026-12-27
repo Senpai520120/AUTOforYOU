@@ -53,6 +53,7 @@ class PublicSiteSettingsSerializer(serializers.ModelSerializer):
     """Белый список публичных полей. 6.7 добавит сюда read-only поле (c2c_enabled) не из модели."""
 
     owner_configured = serializers.BooleanField(read_only=True)
+    announcement_text = serializers.CharField(source='current_announcement', read_only=True)
     # Единственный источник текста согласия партнёру: его же leads.services сохраняет в заявку.
     partner_consent_text = serializers.SerializerMethodField()
 
@@ -71,6 +72,7 @@ class PublicSiteSettingsSerializer(serializers.ModelSerializer):
     buy_vs_import_enabled = serializers.SerializerMethodField()
     mvs_registry_enabled = serializers.SerializerMethodField()
     dealer_feed_enabled = serializers.SerializerMethodField()
+    link_import_enabled = serializers.SerializerMethodField()
     # Задача 6.7: флаги раздела C2C и платежей (из окружения через core.c2c, не из модели).
     c2c_enabled = serializers.SerializerMethodField()
     c2c_public_posting_enabled = serializers.SerializerMethodField()
@@ -156,6 +158,9 @@ class PublicSiteSettingsSerializer(serializers.ModelSerializer):
     def get_dealer_feed_enabled(self, obj) -> bool:
         return module_enabled('dealer_feed')
 
+    def get_link_import_enabled(self, obj) -> bool:
+        return module_enabled('link_import')
+
     def get_carvertical_partner_url(self, obj) -> str:
         return carvertical_partner_url()
 
@@ -169,6 +174,7 @@ class PublicSiteSettingsSerializer(serializers.ModelSerializer):
         fields = [
             'owner_legal_form', 'owner_legal_name', 'owner_code', 'owner_address',
             'support_email', 'privacy_email', 'phone', 'manager_contact', 'telegram_channel_url', 'viber_url',
+            'announcement_text', 'announcement_url',
             'partner_name', 'partner_legal_name', 'partner_service_note',
             'data_retention_years', 'log_retention_days', 'account_deletion_grace_days',
             'legal_docs_approved', 'legal_docs_updated_at',
@@ -180,6 +186,7 @@ class PublicSiteSettingsSerializer(serializers.ModelSerializer):
             'buy_vs_import_enabled',
             'mvs_registry_enabled',
             'dealer_feed_enabled',
+            'link_import_enabled',
             'c2c_enabled', 'c2c_public_posting_enabled', 'payments_enabled',
             'carvertical_partner_url', 'analytics', 'prepayment_warning_text', 'phone_safety_note',
             'about_text', 'lead_response_hours', 'lead_next_steps', 'listing_check_tips',

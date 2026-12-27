@@ -1615,7 +1615,9 @@ class PublicDisplayNameTest(TestCase):
 _RU_LETTERS = '[ыэъё]'
 
 
-class UkrainianMessagesTests(APITestCase):
+class UkrainianMessagesTests(CleanCacheTestCase):
+    client_class = APIClient
+
     def test_weak_password_error_is_ukrainian(self):
         resp = self.client.post(
             REGISTER_URL,

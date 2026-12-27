@@ -106,6 +106,12 @@ async def on_text(message: Message) -> None:
     await _show(message, (_take_text, message.text))
 
 
+@router.message(F.text.func(lambda text: ad_editor.LONE_LINK.fullmatch(text)))
+async def on_link(message: Message) -> None:
+    """No ad is open: a link to a post is how people offer their car."""
+    await _show(message, (ad_editor.about_link,))
+
+
 async def _photo_of_ad(message: Message) -> bool:
     """A photo sent to the bot starts an ad by itself; a file only continues one."""
     return bool(message.photo) or await _dialog_open(message)

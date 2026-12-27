@@ -514,6 +514,26 @@ class AccessTest(AdsCase):
         self.assertEqual(self.state(), {})
 
 
+class LoneLinkTest(AdsCase):
+    """9.46: a link instead of the ad; the forwarded post itself is what the bot can read."""
+    LINK = 'https://t.me/dealer_cars/123'
+
+    def test_without_a_dialogue(self):
+        for link in (self.LINK, 't.me/dealer_cars/123', 'https://cars.dealer.test/1'):
+            with self.subTest(link=link):
+                self.assertIn('Перешліть сюди свій допис', self.say(link))
+        self.assertIn('ad:new::', self.buttons())
+
+    def test_a_question_stays_open(self):
+        self.say('/sell')
+        self.assertIn('Перешліть сюди свій допис', self.say(self.LINK))
+        self.assertEqual(self.state()['draft']['data'], {})
+        self.assertNotIn('Перешліть', self.say('Skoda'))
+
+    def test_a_link_with_words_is_not_a_lone_link(self):
+        self.assertNotIn('Перешліть сюди свій допис', self.say(f'{self.LINK} що це'))
+
+
 class LimitsTest(AdsCase):
     @override_settings(LOCAL_LISTING_MAX_ACTIVE=1)
     def test_limit_of_ads(self):

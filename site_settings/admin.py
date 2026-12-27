@@ -23,6 +23,13 @@ class SiteSettingsAdmin(admin.ModelAdmin):
             },
         ),
         (
+            "Банер вгорі сайту",
+            {
+                "fields": ("announcement_text", "announcement_url", "announcement_until"),
+                "description": "Одне повідомлення для всіх сторінок: акція, зміна графіка, технічні роботи.",
+            },
+        ),
+        (
             "Партнер",
             {
                 "fields": ("partner_name", "partner_legal_name", "partner_service_note"),

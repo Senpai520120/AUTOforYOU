@@ -131,6 +131,14 @@ export interface MyFeed {
   runs: FeedRun[];
 }
 
+/** 9.46: what was read from the dealer's own post, page or text; `photos` are tokens for `importedPhoto`. */
+export interface ReadAd {
+  answers: Partial<LocalListing>;
+  missing: string[];
+  contacts_removed: boolean;
+  photos: string[];
+}
+
 /** 9.19: the caller's limit of active ads; `limit: null` - no limit. */
 export interface DealerLimit {
   active: number;
@@ -174,6 +182,11 @@ export const localApi = {
   importCreate: (file: File) => apiUpload<ImportResult>(
     '/api/v1/local/import/', importForm(file, { agreed_to_rules: 'true', legal_confirmed: 'true' })),
   submitDraft: (id: number) => apiPost<LocalListing>(`/api/v1/local/listings/${id}/submit/`),
+
+  readAd: (source: { url: string; text: string; is_own: boolean }) =>
+    apiPost<ReadAd>('/api/v1/local/import/link/', source),
+  importedPhoto: (token: string) =>
+    apiBlob('/api/v1/local/import/link/photo/', { method: 'POST', body: JSON.stringify({ token }) }),
 
   myFeed: () => apiGet<MyFeed>('/api/v1/local/my-feed/'),
   /** The form lets nobody here without all three ticks. */

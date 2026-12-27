@@ -842,6 +842,9 @@ export interface SiteSettings {
   telegram_channel_url: string;
   /** 13.22: absent while the admin field is empty. */
   viber_url?: string;
+  /** 9.31: the line above every page; empty = no banner (also after its last day). */
+  announcement_text?: string;
+  announcement_url?: string;
   partner_name: string;
   partner_legal_name: string;
   /** 13.27: lawyer's wording next to the home form; empty = hidden. */
@@ -881,6 +884,8 @@ export interface SiteSettings {
   mvs_registry_enabled: boolean;
   /** 9.22: оголошення дилера оновлюються з CSV-файлу за його адресою. */
   dealer_feed_enabled: boolean;
+  /** 9.46: форма заповнюється з власного допису або сторінки дилера. */
+  link_import_enabled: boolean;
   /** Розділ «Оголошення по Україні» і платежі (задача 6.7): джерело правди — .env бекенда. */
   c2c_enabled: boolean;
   /** false = «засів»: оголошення вносить staff, підача/переписка/угоди закриті. */

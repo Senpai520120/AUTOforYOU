@@ -110,6 +110,14 @@ def _send_failed_task_alert(text: str, subject: str = FAILED_TASK_ALERT_SUBJECT,
     return delivered
 
 
+def send_owner_alert(text: str, subject: str) -> bool:
+    """One message to the owner's alert channels (FAILED_TASK_ALERT_*). False: no channel, or not delivered."""
+    if not (settings.FAILED_TASK_ALERT_CHAT_ID or settings.FAILED_TASK_ALERT_EMAIL):
+        logger.warning('owner_alert: канал алерта не настроен (%s)', subject)
+        return False
+    return _send_failed_task_alert(text, subject, sync=True)
+
+
 @shared_task(ignore_result=True)
 def alert_failed_task_growth():
     """Алерт владельцу, если за окно накопилось >= порога окончательно упавших задач (9.55).

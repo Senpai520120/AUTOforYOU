@@ -24,6 +24,7 @@ from pricing.tests_config import SeededCase
 from tests.base import CleanCacheTestCase
 
 migration = importlib.import_module('pricing.migrations.0021_official_customs_rules')
+pension_migration = importlib.import_module('pricing.migrations.0025_pension_base_customs_value')
 
 USD_UAH = D('44.9851')
 EUR_UAH = D('48.0514')
@@ -113,7 +114,7 @@ class CorrectionMigrationTests(CleanCacheTestCase):
         super().setUp()
         CustomsCalcRule.objects.all().delete()
         CustomsCalcRule.objects.create(valid_from=date(2000, 1, 1), age_offset_years=0,
-                                       note=migration.OLD_RULE['note'])
+                                       note=migration.OLD_RULE['note'], **pension_migration.OLD_BASES)
         CustomsExciseRate.objects.create(fuel_type='phev', eur_per_100cc=0, ev_excise_eur_per_kwh=D('1'),
                                          duty_rate=0, valid_from=self.SEEDED)
         for low, high, rate in migration.OLD_BRACKETS:
@@ -169,6 +170,83 @@ class CorrectionMigrationTests(CleanCacheTestCase):
         current = PensionFundBracket.objects.filter(valid_to__isnull=True)
         self.assertEqual({r.valid_from for r in current}, {date(2027, 1, 1)})
         self.assertEqual(current.count(), 3)
+
+
+class PensionBaseTests(SimpleTestCase):
+    """Item 13 of the Order (Resolution No. 1740): the levy is taken from the customs value."""
+    BRACKETS = [PensionFundBracket(pk=1, min_value_uah=D('0'), max_value_uah=D('549120'), rate=D('0.03')),
+                PensionFundBracket(pk=2, min_value_uah=D('549120.01'), max_value_uah=None, rate=D('0.04'))]
+
+    def _levy(self, price, us_land=ZERO):
+        rates = RateSnapshot(
+            auction_fee=AuctionFeeBreakdown(D('945'), ZERO, ZERO, ZERO, ZERO),
+            us_land_cost_usd=us_land, ocean_freight_usd=ZERO, eu_to_ua_cost_usd=D('350'),
+            usd_to_uah=D('45'), usd_to_eur=D('0.9'), excise_eur_per_100cc=D('5'), ev_excise_eur_per_kwh=D('1'),
+            age_coefficient=1, duty_rate=D('0.1'), vat_rate=D('0.2'), pension_fund_rate=ZERO)
+        result = calculate_landed_cost(LandedCostInputs(D(price), 2000, 'petrol', 2015, 2026, ZERO), rates,
+                                       pension_brackets=self.BRACKETS)
+        return result.pension_fund_rate, result.pension_fund_uah
+
+    def test_taxes_and_later_costs_are_left_out(self):
+        self.assertEqual(self._levy('10000'), (D('0.03'), D('13500.00')))  # 10 000 USD x 45 x 3%
+
+    def test_delivery_to_the_border_can_raise_the_rate(self):
+        # The price alone is 540 000 UAH, under the threshold; with delivery the customs value is 585 000 UAH.
+        self.assertEqual(self._levy('12000', us_land=D('1000')), (D('0.04'), D('23400.00')))
+
+
+class PensionBaseMigrationTests(CleanCacheTestCase):
+    TODAY = date(2026, 12, 26)
+    BASES = ('pension_bracket_base', 'pension_rate_base')
+
+    def setUp(self):
+        super().setUp()
+        CustomsCalcRule.objects.all().delete()
+        CustomsExciseRate.objects.create(fuel_type='petrol', eur_per_100cc=D('5'), valid_from=date(2026, 10, 1))
+
+    def _rule(self, **fields):
+        return CustomsCalcRule.objects.create(
+            **{'valid_from': date(2026, 12, 24), **pension_migration.OLD_BASES, **fields})
+
+    def _migrate(self):
+        with mock.patch.object(pension_migration.timezone, 'localdate', return_value=self.TODAY):
+            pension_migration.correct_pension_base(apps, None)
+
+    def _rows(self):
+        return list(CustomsCalcRule.objects.order_by('valid_from').values_list(*self.BASES, 'valid_from', 'valid_to'))
+
+    def test_open_rule_is_closed_and_a_copy_follows(self):
+        self._rule(customs_value_includes_auction_fees=True, age_coeff_max=12)
+        self._migrate()
+        self._migrate()  # the second run finds nothing to replace
+        self.assertEqual(self._rows(), [
+            ('auction_price', 'total_before_pension', date(2026, 12, 24), date(2026, 12, 25)),
+            ('customs_value', 'customs_value', self.TODAY, None)])
+        current = CustomsCalcRule.objects.get(valid_to=None)
+        self.assertEqual((current.customs_value_includes_auction_fees, current.age_coeff_max,
+                          current.confirmed_by_broker), (True, 12, False))
+        current.full_clean()  # no overlapping periods
+
+    def test_rule_that_starts_today_is_changed_in_place(self):
+        self._rule(valid_from=self.TODAY)
+        self._migrate()
+        self.assertEqual(self._rows(), [('customs_value', 'customs_value', self.TODAY, None)])
+
+    def test_fresh_database_keeps_the_first_date(self):
+        CustomsExciseRate.objects.all().delete()
+        self._rule(valid_from=date(2000, 1, 1))
+        self._migrate()
+        self.assertEqual(self._rows(), [('customs_value', 'customs_value', date(2000, 1, 1), None)])
+
+    def test_confirmed_or_edited_rule_stays(self):
+        for fields in ({'confirmed_by_broker': True}, {'is_verified': True},
+                       {'pension_rate_base': 'customs_value_with_taxes'}):
+            with self.subTest(fields=fields):
+                CustomsCalcRule.objects.all().delete()
+                self._rule(**fields)
+                before = self._rows()
+                self._migrate()
+                self.assertEqual(self._rows(), before)
 
 
 class SeedPensionYearsTests(CleanCacheTestCase):

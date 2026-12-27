@@ -148,7 +148,7 @@ export default function MyLocalListingsPage() {
         <div className="flex flex-wrap justify-end gap-2">
           {user.is_verified_dealer && (
             <Button asChild variant="outline">
-              <Link href="/me/local-listings/import">Завантажити з CSV</Link>
+              <Link href="/me/local-listings/import">Перенести оголошення</Link>
             </Button>
           )}
           <Link

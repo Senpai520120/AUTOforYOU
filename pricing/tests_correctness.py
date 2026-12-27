@@ -283,7 +283,7 @@ class CustomsRuleTests(SeededCase):
     def _rule(self):
         return CustomsCalcRule.objects.get()
 
-    def test_default_rule_keeps_previous_numbers_and_flags(self):
+    def test_default_rule_numbers_and_flags(self):
         resp = self.calc()
         self.assertEqual(resp.status_code, 201)
         body = resp.json()
@@ -293,7 +293,8 @@ class CustomsRuleTests(SeededCase):
         calc = Calculation.objects.get(pk=body['calculation_id'])
         rule = calc.rates_snapshot['rule']
         self.assertEqual((rule['id'], rule['confirmed_by_broker'], rule['confirmed_at']), (self._rule().pk, False, None))
-        self.assertEqual(rule['pension_bracket_base'], PENSION_BASE_AUCTION_PRICE)
+        self.assertEqual((rule['pension_bracket_base'], rule['pension_rate_base']),
+                         (PENSION_BASE_CUSTOMS_VALUE, PENSION_BASE_CUSTOMS_VALUE))
 
     def test_confirmed_rule(self):
         rule = self._rule()

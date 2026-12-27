@@ -1,6 +1,10 @@
+from datetime import timedelta
+
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from tests.base import CleanCacheTestCase
@@ -310,3 +314,32 @@ class ViberUrlTests(CleanCacheTestCase):
             with self.subTest(url=url), self.assertRaises(ValidationError) as ctx:
                 SiteSettings(viber_url=url).clean_fields()
             self.assertIn('viber_url', ctx.exception.message_dict)
+
+
+class AnnouncementTests(CleanCacheTestCase):
+    """9.31: the banner above every page is empty until filled and disappears after its last day."""
+
+    def _public(self, **fields):
+        SiteSettings.objects.filter(pk=1).update(**fields)
+        cache.clear()
+        return self.client.get(URL).json()
+
+    def test_no_banner_by_default(self):
+        self.assertEqual(self._public()['announcement_text'], '')
+
+    def test_banner_is_shown_through_its_last_day(self):
+        today = timezone.localdate()
+        filled = {'announcement_text': 'Знижка на доставку', 'announcement_url': '/calculator'}
+        for until, text in ((None, 'Знижка на доставку'), (today, 'Знижка на доставку'),
+                            (today - timedelta(days=1), '')):
+            with self.subTest(until=until):
+                data = self._public(**filled, announcement_until=until)
+                self.assertEqual((data['announcement_text'], data['announcement_url']), (text, '/calculator'))
+
+    def test_link_is_a_page_of_the_site_or_https(self):
+        for url in ('/', '/calculator', 'https://example.com/a'):
+            SiteSettings(announcement_url=url).clean_fields()
+        for url in ('javascript:alert(1)', '//evil.test', '/\\evil.test', 'http://example.com', 'calculator'):
+            with self.subTest(url=url), self.assertRaises(ValidationError) as ctx:
+                SiteSettings(announcement_url=url).clean_fields()
+            self.assertIn('announcement_url', ctx.exception.message_dict)

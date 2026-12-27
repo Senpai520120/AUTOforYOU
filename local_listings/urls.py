@@ -18,6 +18,7 @@ from .import_views import (
     SubmitDraftView,
     SubmitReadyDraftsView,
 )
+from .link_import_views import LinkImportPhotoView, LinkImportView
 from .registry_views import ListingRegistryOperationsView, ListingRegistryView
 from .views import (
     CityListView,
@@ -70,6 +71,8 @@ urlpatterns = [
     path('import/', ImportCreateView.as_view(), name='local-import'),
     path('import/check/', ImportCheckView.as_view(), name='local-import-check'),
     path('import/template/', ImportTemplateView.as_view(), name='local-import-template'),
+    path('import/link/', LinkImportView.as_view(), name='local-import-link'),
+    path('import/link/photo/', LinkImportPhotoView.as_view(), name='local-import-link-photo'),
     path('my-feed/', MyFeedView.as_view(), name='local-my-feed'),
     path('my-feed/run/', MyFeedRunView.as_view(), name='local-my-feed-run'),
     path('my-listings/', MyListingsView.as_view(), name='local-my-listings'),
