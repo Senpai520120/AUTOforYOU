@@ -1,6 +1,6 @@
 # Mutation testing of the whole project: what is done and what is not
 
-Updated 2026-12-27 20:56, commit c7e5c56c. Written by a script, do not edit by hand.
+Updated 2026-12-27 21:35, commit 9e8cb118. Written by a script, do not edit by hand.
 
 One check: a small deliberate mistake in one line, then the tests that run this line. "Missed" means the tests stayed green.
 Owner's decision 2026-12-27: first all the checks, fixes and new tests only after that.
@@ -9,7 +9,7 @@ Outside the list: migrations, tests, `cars/` (legacy), `scripts/`, `frontend/` (
 
 | App | State | Checks | Done | Caught | Missed by the tests | No test runs the line | Errors |
 |---|---|---|---|---|---|---|---|
-| **Total** | in progress | 30754 | 60 | 40 | 14 | 6 | 0 |
+| **Total** | in progress | 30754 | 816 | 733 | 72 | 11 | 0 |
 | audit | not started | 91 | 0 | 0 | 0 | 0 | 0 |
 | content | not started | 176 | 0 | 0 | 0 | 0 | 0 |
 | core | in progress | 2374 | 4 | 2 | 1 | 1 | 0 |
@@ -25,8 +25,8 @@ Outside the list: migrations, tests, `cars/` (legacy), `scripts/`, `frontend/` (
 | messaging | in progress | 826 | 2 | 2 | 0 | 0 | 0 |
 | metrics | in progress | 363 | 1 | 1 | 0 | 0 | 0 |
 | notifications | in progress | 568 | 1 | 1 | 0 | 0 | 0 |
-| payments | in progress | 917 | 2 | 2 | 0 | 0 | 0 |
-| pricing | in progress | 2222 | 5 | 3 | 1 | 1 | 0 |
+| payments | in progress | 917 | 416 | 388 | 28 | 0 | 0 |
+| pricing | in progress | 2222 | 254 | 234 | 19 | 1 | 0 |
 | reports | in progress | 566 | 1 | 1 | 0 | 0 | 0 |
 | saved_searches | in progress | 448 | 1 | 1 | 0 | 0 | 0 |
 | services | in progress | 1680 | 3 | 2 | 1 | 0 | 0 |
@@ -34,7 +34,7 @@ Outside the list: migrations, tests, `cars/` (legacy), `scripts/`, `frontend/` (
 | site_settings | not started | 159 | 0 | 0 | 0 | 0 | 0 |
 | task_ledger | not started | 158 | 0 | 0 | 0 | 0 | 0 |
 | telegram_bot | in progress | 3758 | 8 | 6 | 1 | 1 | 0 |
-| users | in progress | 2424 | 4 | 0 | 2 | 2 | 0 |
+| users | in progress | 2424 | 97 | 76 | 14 | 7 | 0 |
 | vehicles | not started | 471 | 0 | 0 | 0 | 0 | 0 |
 
 ## By file
@@ -234,19 +234,19 @@ Outside the list: migrations, tests, `cars/` (legacy), `scripts/`, `frontend/` (
 | `notifications/tokens.py` | not started | 55 | 0 | 0 | 0 | 0 | 0 |
 | `notifications/unsubscribe_views.py` | not started | 26 | 0 | 0 | 0 | 0 | 0 |
 | `notifications/views.py` | not started | 16 | 0 | 0 | 0 | 0 | 0 |
-| `payments/admin.py` | not started | 79 | 0 | 0 | 0 | 0 | 0 |
-| `payments/exports.py` | not started | 14 | 0 | 0 | 0 | 0 | 0 |
-| `payments/fiscal.py` | not started | 7 | 0 | 0 | 0 | 0 | 0 |
-| `payments/liqpay_client.py` | not started | 32 | 0 | 0 | 0 | 0 | 0 |
-| `payments/models.py` | not started | 88 | 0 | 0 | 0 | 0 | 0 |
-| `payments/providers.py` | not started | 97 | 0 | 0 | 0 | 0 | 0 |
-| `payments/serializers.py` | not started | 52 | 0 | 0 | 0 | 0 | 0 |
-| `payments/services.py` | in progress | 447 | 1 | 1 | 0 | 0 | 0 |
-| `payments/tasks.py` | not started | 56 | 0 | 0 | 0 | 0 | 0 |
-| `payments/views.py` | in progress | 45 | 1 | 1 | 0 | 0 | 0 |
+| `payments/admin.py` | in progress | 79 | 29 | 26 | 3 | 0 | 0 |
+| `payments/exports.py` | in progress | 14 | 5 | 4 | 1 | 0 | 0 |
+| `payments/fiscal.py` | in progress | 7 | 3 | 0 | 3 | 0 | 0 |
+| `payments/liqpay_client.py` | in progress | 32 | 15 | 15 | 0 | 0 | 0 |
+| `payments/models.py` | in progress | 88 | 13 | 13 | 0 | 0 | 0 |
+| `payments/providers.py` | in progress | 97 | 52 | 52 | 0 | 0 | 0 |
+| `payments/serializers.py` | in progress | 52 | 15 | 15 | 0 | 0 | 0 |
+| `payments/services.py` | in progress | 447 | 205 | 199 | 6 | 0 | 0 |
+| `payments/tasks.py` | in progress | 56 | 38 | 24 | 14 | 0 | 0 |
+| `payments/views.py` | in progress | 45 | 41 | 40 | 1 | 0 | 0 |
 | `pricing/admin.py` | not started | 45 | 0 | 0 | 0 | 0 | 0 |
 | `pricing/cache.py` | not started | 27 | 0 | 0 | 0 | 0 | 0 |
-| `pricing/calculator.py` | in progress | 642 | 2 | 2 | 0 | 0 | 0 |
+| `pricing/calculator.py` | in progress | 642 | 251 | 233 | 18 | 0 | 0 |
 | `pricing/fee_tables.py` | in progress | 70 | 1 | 1 | 0 | 0 | 0 |
 | `pricing/fee_watch.py` | not started | 81 | 0 | 0 | 0 | 0 | 0 |
 | `pricing/hooks.py` | not started | 2 | 0 | 0 | 0 | 0 | 0 |
@@ -355,7 +355,7 @@ Outside the list: migrations, tests, `cars/` (legacy), `scripts/`, `frontend/` (
 | `telegram_bot/texts.py` | not started | 184 | 0 | 0 | 0 | 0 | 0 |
 | `telegram_bot/views.py` | in progress | 75 | 1 | 1 | 0 | 0 | 0 |
 | `telegram_bot/webhook_setup.py` | not started | 19 | 0 | 0 | 0 | 0 | 0 |
-| `users/admin.py` | not started | 237 | 0 | 0 | 0 | 0 | 0 |
+| `users/admin.py` | in progress | 237 | 93 | 76 | 12 | 5 | 0 |
 | `users/authentication.py` | not started | 26 | 0 | 0 | 0 | 0 | 0 |
 | `users/consents.py` | not started | 15 | 0 | 0 | 0 | 0 | 0 |
 | `users/cookies.py` | not started | 5 | 0 | 0 | 0 | 0 | 0 |
