@@ -1,0 +1,48 @@
+# Temporary: a part of the whole-project mutation run. Lives only on the branch mutation-run, never merged.
+name: Mutation run (part of the project)
+
+on:
+  push:
+    branches: [mutation-run]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation-run
+  cancel-in-progress: true
+
+jobs:
+  part:
+    name: Part ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+    env:
+      LIQPAY_PUBLIC_KEY: dummy
+      LIQPAY_PRIVATE_KEY: dummy
+      BUDGET_MINUTES: "300"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          pip install cosmic-ray==8.9.0
+      - name: Check this part
+        env:
+          PART: ${{ matrix.part }}
+        run: python ci_mutation/run.py "$PART" 18
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: result-${{ matrix.part }}
+          path: result.json
+          retention-days: 7
