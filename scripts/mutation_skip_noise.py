@@ -66,6 +66,11 @@ def _end(node) -> tuple[int, int]:
     return node.end_lineno, node.end_col_offset
 
 
+def _line_before(path: Path, node) -> tuple[int, int]:
+    """cosmic-ray puts a decorator at the line break in front of it."""
+    return node.lineno - 1, len(path.read_text(encoding='utf-8').splitlines()[node.lineno - 2].encode())
+
+
 def _root_names(node) -> set[str]:
     """logger.info -> {logger, info}; self.stdout.write -> {self, stdout, write}"""
     names = set()
@@ -112,6 +117,8 @@ def ranges(path: Path) -> tuple:
             names = _root_names(node.func)
             if names & LOGGERS or 'self' in names and names & CONSOLE:
                 found.append((_start(node), _end(node), r'.', 'text of the log or the console'))
+            if names == {'_crontab'}:
+                found.append((_start(node), _end(node), r'.', 'the hour of a periodic task'))
             if names == {'getattr'} and len(node.args) == 3 and _reads_known_setting(node):
                 found.append((_start(node.args[2]), _end(node.args[2]), r'.', 'the setting is always defined: the default is never used'))
             found += [(_start(word.value), _end(word.value), r'/Replace(True|False)With', f'{word.arg}= is not visible to a test')
@@ -119,6 +126,8 @@ def ranges(path: Path) -> tuple:
         elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
             hints = [arg.annotation for arg in ast.walk(node.args) if isinstance(arg, ast.arg)] + [node.returns]
             found += [(_start(hint), _end(hint), r'BinaryOperator_BitOr', 'type hint') for hint in hints if hint]
+            found += [(_line_before(path, mark), _end(mark), r'/RemoveDecorator$', 'heading of a column in the admin')
+                      for mark in node.decorator_list if isinstance(mark, ast.Call) and _root_names(mark.func) == {'admin', 'display'}]
             if node.args.kwonlyargs and not node.args.vararg:
                 before = [_end(part) for part in (*node.args.posonlyargs, *node.args.args, *node.args.defaults)]
                 found.append((max(before, default=_start(node)), _start(node.args.kwonlyargs[0]), r'BinaryOperator_Mul_',
