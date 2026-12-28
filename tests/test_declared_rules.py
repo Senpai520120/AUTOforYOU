@@ -1,6 +1,8 @@
 """Rules that hold for the whole project: rights of the admin actions, tasks that the queue knows."""
 import ast
+import inspect
 import re
+from types import SimpleNamespace
 
 from celery import current_app
 from django.apps import apps
@@ -8,9 +10,12 @@ from django.conf import settings
 from django.contrib import admin
 from django.contrib.auth.models import Permission
 from django.test import RequestFactory, SimpleTestCase, TestCase
+from django.urls import get_resolver
+from rest_framework.throttling import ScopedRateThrottle
 
 from local_listings.models import LocalListing
 from tests.factories import make_local_listing, make_staff, make_user
+from users.permissions import IsEmailVerified
 
 
 class AdminActionRightsTests(TestCase):
@@ -47,6 +52,50 @@ class AdminActionRightsTests(TestCase):
 
 
 LOCAL_APPS = {config.name for config in apps.get_app_configs() if (settings.BASE_DIR / config.name.replace('.', '/')).is_dir()}
+
+
+def views_with(method: str):
+    """Views of the project whose own code gives another `method` to a request that writes."""
+    def walk(patterns):
+        for pattern in patterns:
+            if hasattr(pattern, 'url_patterns'):
+                yield from walk(pattern.url_patterns)
+            elif view := getattr(pattern.callback, 'cls', None) or getattr(pattern.callback, 'view_class', None):
+                yield view
+
+    found = set()
+    for view in walk(get_resolver().url_patterns):
+        owner = next((part for part in view.__mro__ if method in vars(part)), None)
+        if owner and owner.__module__.split('.')[0] in LOCAL_APPS and re.search(r"request\.method == '(POST|DELETE)'", inspect.getsource(vars(owner)[method])):
+            found.add(view)
+    return sorted(found, key=lambda view: view.__name__)
+
+
+def answer_of(view, method: str, verb: str) -> set:
+    instance = view()
+    instance.request = SimpleNamespace(method=verb, user=None)
+    return {type(item) for item in getattr(instance, method)()}
+
+
+class ReadingIsFreeTests(SimpleTestCase):
+    """A page that is only opened must not spend the limit of sending and must not ask for a confirmed email."""
+
+    def test_limits(self):
+        views = views_with('get_throttles')
+        self.assertGreater(len(views), 5)
+        for view in views:
+            with self.subTest(view=view.__name__):
+                self.assertNotIn(ScopedRateThrottle, answer_of(view, 'get_throttles', 'GET'))
+                self.assertTrue(any(ScopedRateThrottle in answer_of(view, 'get_throttles', verb) for verb in ('POST', 'DELETE')))
+
+    def test_rights(self):
+        views = views_with('get_permissions')
+        self.assertGreater(len(views), 3)
+        for view in views:
+            reading, writing = (answer_of(view, 'get_permissions', verb) for verb in ('GET', 'POST'))
+            with self.subTest(view=view.__name__):
+                self.assertNotIn(IsEmailVerified, reading)
+                self.assertNotEqual(reading, writing)
 
 
 class TaskTests(SimpleTestCase):
