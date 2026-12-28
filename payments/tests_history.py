@@ -83,7 +83,9 @@ class PaymentHistoryTests(CleanCacheTestCase):
         LocalListing.objects.filter(pk=soft.pk).update(status=LocalListing.Status.DELETED)
         resp = self.client.get(URL)
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
-        for row in resp.json()['results']:
+        rows = resp.json()['results']
+        self.assertEqual(len(rows), 2)
+        for row in rows:
             self.assertIsNone(row['local_listing_id'], row['order_id'])
             self.assertIsNone(row['local_listing_title'], row['order_id'])
 

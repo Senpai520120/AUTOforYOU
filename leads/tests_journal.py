@@ -6,6 +6,7 @@ from decimal import Decimal
 from unittest import mock
 
 from django.contrib.auth.models import Group
+from django.core.exceptions import ValidationError
 from django.db import OperationalError
 from django.test import Client, override_settings
 from django.urls import reverse
@@ -292,10 +293,10 @@ class PartnerStatusJournalTests(Base):
         lead = make_lead()
         set_partner_status(lead, 'thinking', by=self.broker)
         row = LeadPartnerStatusChange.objects.get(lead=lead)
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValidationError):
             row.delete()
         row.to_status = 'bought'
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValidationError):
             row.save()
         row.refresh_from_db()
         self.assertEqual(row.to_status, 'thinking')
@@ -603,15 +604,15 @@ class AdminSecurityTests(Base):
 
     def test_export_log_is_append_only(self):
         log = LeadExportLog.objects.create(channel='api', row_count=1)
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValidationError):
             log.delete()
         log.row_count = 5
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValidationError):
             log.save()
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValidationError):
             LeadExportLog.objects.all().delete()
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValidationError):
             LeadExportLog.objects.all().update(row_count=9)
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValidationError):
             LeadPartnerStatusChange.objects.all().update(to_status='x')
         self.assertEqual(LeadExportLog.objects.get().row_count, 1)

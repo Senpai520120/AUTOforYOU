@@ -229,8 +229,7 @@ class TestNoEmailLeak(SetupMixin):
         self._assert_clean(lst.content.decode())
         det = self.client.get(f'/api/v1/messages/conversations/{conv.pk}/')
         self.assertEqual(det.status_code, 200)
-        for p in det.data['participants']:
-            self.assertEqual(set(p), {'id', 'display_name'})
+        self.assertEqual([set(p) for p in det.data['participants']], [{'id', 'display_name'}] * 2)
         self.assertEqual(det.data['messages'][0]['sender_name'], 'Користувач')
         self._assert_clean(det.content.decode())
 
