@@ -18,8 +18,18 @@ from cosmic_ray.work_item import TestOutcome, WorkerOutcome, WorkResult
 ROOT = Path(__file__).resolve().parent.parent
 LOGGERS = {'logger', 'log', 'logging'}
 CONSOLE = {'stdout', 'stderr', 'style'}
-# The value changes speed, locking strength or immutability: SQLite tests see no difference.
-SILENT_KEYWORDS = {'frozen', 'slots', 'no_key', 'exc_info'}
+# The value changes speed, locking strength, immutability or the look of a keyboard in Telegram: SQLite tests see no
+# difference. `ignore_result` repeats CELERY_TASK_IGNORE_RESULT of the whole project.
+SILENT_KEYWORDS = {
+    'frozen', 'slots', 'no_key', 'exc_info', 'ignore_result', 'resize_keyboard', 'one_time_keyboard',
+}
+# Cars and people that exist only on a developer's or an e2e stand.
+DEMO_DATA = re.compile(r'/management/commands/(e2e_\w+|seed_demo_\w+)\.py$')
+# How the pages of the admin look. Rights (`has_*_permission`, `readonly_fields`, `actions`) are not here on purpose.
+ADMIN_LAYOUT = {
+    'list_display', 'list_filter', 'list_per_page', 'list_select_related', 'search_fields', 'ordering', 'fieldsets', 'extra',
+    'date_hierarchy', 'save_on_top', 'show_full_result_count', 'list_max_show_all',
+}
 # `x == 'a'` turned into `>=` and `<=`: any other value of x gives one of them away. The order of words means nothing,
 # so one caught half proves the other value is tested. Both alive is a real gap and stays in the report.
 TWINS = {
@@ -92,6 +102,8 @@ def _comparisons(module):
 def ranges(path: Path) -> tuple:
     """(from, to, operators, reason) for every place of the module that a rule covers."""
     module, found = tree(path), []
+    if DEMO_DATA.search(path.as_posix()):
+        found.append(((1, 0), (len(path.read_text(encoding='utf-8').splitlines()) + 1, 0), r'.', 'demo data'))
     for start, end, left, right in _comparisons(module):
         if any(isinstance(side, ast.Constant) and side.value is None for side in (left, right)):
             found.append((start, end, r'_(Is_Eq|IsNot_NotEq|Eq_Is|NotEq_IsNot)$', '`is None` and `== None` are the same here'))
@@ -111,6 +123,9 @@ def ranges(path: Path) -> tuple:
                 before = [_end(part) for part in (*node.args.posonlyargs, *node.args.args, *node.args.defaults)]
                 found.append((max(before, default=_start(node)), _start(node.args.kwonlyargs[0]), r'BinaryOperator_Mul_',
                               'the `*` of keyword-only arguments is not a multiplication'))
+        elif isinstance(node, ast.ClassDef) and path.name == 'admin.py':
+            found += [(_start(part), _end(part), r'.', 'layout of the admin: columns, filters, sizes')
+                      for part in node.body if isinstance(part, ast.Assign) and _root_names(part.targets[0]) & ADMIN_LAYOUT]
         elif isinstance(node, ast.AnnAssign):
             found.append((_start(node.annotation), _end(node.annotation), r'BinaryOperator_BitOr', 'type hint'))
     return tuple(found)
