@@ -108,9 +108,9 @@ describe('sign in', () => {
     [{ status: 400, body: { code: 'captcha_failed' } }, 'Перевірку не пройдено. Спробуйте ще раз.', true],
     [{ status: 401, body: { code: 'account_blocked', detail: 'Заблоковано до 1 січня' } }, 'Заблоковано до 1 січня', false],
     [{ status: 401, body: { code: 'account_blocked', captcha_required: true } }, 'Акаунт заблоковано. Зверніться до підтримки', true],
-    [{ status: 401, body: { captcha_required: true } }, WRONG, true], [{ status: 401, body: {} }, WRONG, undefined], [{ status: 400, body: {} }, WRONG, undefined], [{ status: 401, text: 'null' }, WRONG, undefined],
+    [{ status: 401, body: { captcha_required: true } }, WRONG, true], [{ status: 401, body: {} }, WRONG, undefined], [{ status: 400, body: {} }, WRONG, undefined], [{ status: 401, text: 'null' }, WRONG, undefined], [{ status: 400, text: 'null' }, WRONG, undefined],
     [{ status: 401, body: { code: 'captcha_failed' } }, WRONG, undefined], [{ status: 400, body: { code: 'account_blocked', detail: 'x', captcha_required: true } }, WRONG, undefined],
-    [{ status: 429, body: { retry_after: 61 } }, 'Забагато спроб. Спробуйте через 2 хв.', undefined], [{ status: 429, body: { retry_after: 0 } }, 'Забагато спроб. Спробуйте пізніше.', undefined],
+    [{ status: 429, body: { retry_after: 61 } }, 'Забагато спроб. Спробуйте через 2 хв.', undefined], [{ status: 429, body: { retry_after: 0 } }, 'Забагато спроб. Спробуйте пізніше.', undefined], [{ status: 429, body: { retry_after: -61 } }, 'Забагато спроб. Спробуйте пізніше.', undefined],
     [{ status: 429, text: 'null' }, 'Забагато спроб. Спробуйте пізніше.', undefined], [{ status: 429, body: { retry_after: 'x' } }, 'Забагато спроб. Спробуйте пізніше.', undefined],
     [{ status: 503, body: {} }, 'Сервіс тимчасово недоступний', undefined], [new Error('down'), 'Сервіс тимчасово недоступний', undefined],
   ] as [Reply, string, boolean | undefined][])('%j → %s', async (reply, message, captcha) => {

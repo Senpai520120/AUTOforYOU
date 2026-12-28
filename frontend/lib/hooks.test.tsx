@@ -5,6 +5,8 @@ import { mockFetch, type Reply } from './testing/api';
 
 const path = vi.hoisted(() => ({ now: '/me' }));
 vi.mock('next/navigation', () => ({ usePathname: () => path.now }));
+const trackEvent = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/analytics', () => ({ trackEvent }));
 
 import { useAuthConfig, useCaptchaState } from './captcha';
 import { useFieldValidation } from './field-validity';
@@ -345,4 +347,105 @@ describe('a list with «show more»', () => {
     expect([ids(back), back.current().hasNext, back.current().busy]).toEqual([[1, 2, 3, 4], false, false]);
     expect((await mount(fetch, 'ads:2')).seen[0]).toMatchObject({ busy: true, items: [] });
   });
+});
+
+describe('a list: answers that come in the wrong order', () => {
+  type Row = { id: number };
+  const answer = (ids: number[], next: string | null = null) => ({ count: 9, next, previous: null, results: ids.map((id) => ({ id })) });
+  type Page = ReturnType<typeof answer>;
+  type Fetch = (page: number) => Promise<Page>;
+  const mount = (fetchPage: Fetch, keepAs?: string) => renderHook((f: Fetch) => usePaginatedList<Row>(f, keepAs), fetchPage);
+  const ids = (h: { current: () => { items: Row[] } }) => h.current().items.map((r) => r.id);
+
+  it('rows of «show more» asked for before a refresh are dropped', async () => {
+    const slow = later<Page>();
+    const fetch = vi.fn(async (page: number) => (page === 1 ? answer([1, 2], 'next') : slow.promise));
+    const h = await mount(fetch);
+    await act(async () => { h.current().load(); });
+    let more: Promise<void>;
+    await act(async () => { more = h.current().loadMore(); });
+    expect(h.current().loadingMore).toBe(true);
+    await act(() => h.current().refresh());
+    await act(async () => { slow.done(answer([3])); await more; });
+    expect([ids(h), h.current().hasNext, h.current().loadingMore]).toEqual([[1, 2], true, false]);
+  });
+  it('of two refreshes the later one wins', async () => {
+    const answers = [Promise.resolve(answer([1]))];
+    const h = await mount(vi.fn(() => answers.shift()!));
+    await act(async () => { h.current().load(); });
+    const [old, fresh] = [later<Page>(), later<Page>()];
+    answers.push(old.promise, fresh.promise);
+    let both: Promise<unknown>;
+    await act(async () => { both = Promise.all([h.current().refresh(), h.current().refresh()]); });
+    await act(async () => { fresh.done(answer([2])); });
+    await act(async () => { old.done(answer([1])); await both; });
+    expect(ids(h)).toEqual([2]);
+  });
+  it('a late answer does not hide the wait for the newer one', async () => {
+    const [old, fresh] = [later<Page>(), later<Page>()];
+    const answers = [old.promise, fresh.promise];
+    const h = await mount(vi.fn(() => answers.shift()!));
+    await act(async () => { h.current().load(); });
+    await act(async () => { h.current().load(); });
+    await act(async () => { old.done(answer([1])); });
+    expect([h.current().busy, ids(h)]).toEqual([true, []]);
+    await act(async () => { fresh.done(answer([2])); });
+    expect([h.current().busy, ids(h)]).toEqual([false, [2]]);
+  });
+  it('a refresh reads only the pages that are shown; a new load forgets the old error', async () => {
+    const fetch = vi.fn(async (page: number) => answer([page * 2 - 1, page * 2], 'next'));
+    const h = await mount(fetch);
+    await act(async () => { h.current().load(); });
+    fetch.mockClear();
+    await act(() => h.current().refresh());
+    expect(fetch.mock.calls).toEqual([[1]]);
+    fetch.mockRejectedValueOnce(new Error('down'));
+    await act(() => h.current().loadMore());
+    expect(h.current().moreError).not.toBeNull();
+    await act(async () => { h.current().load(); });
+    expect(h.current().moreError).toBeNull();
+  });
+  it('«back» shows the kept rows without a spinner and reads only their pages', async () => {
+    const fetch = vi.fn(async (page: number) => answer([page * 2 - 1, page * 2], 'next'));
+    const h = await mount(fetch, 'kept');
+    await act(async () => { h.current().load(); });
+    await h.unmount();
+    fetch.mockClear();
+    const back = await mount(fetch, 'kept');
+    await act(async () => { back.current().load(); });
+    expect(fetch.mock.calls).toEqual([[1]]);
+    expect(back.seen.map((r) => r.busy)).not.toContain(true);
+  });
+  it('rows of a failed load are not kept for «back»', async () => {
+    const h = await mount(vi.fn(async () => { throw new Error('down'); }), 'failed');
+    await act(async () => { h.current().load(); });
+    await h.unmount();
+    expect((await mount(vi.fn(async () => answer([1])), 'failed')).seen[0]).toMatchObject({ busy: true, items: [] });
+  });
+});
+
+it('a shown phone is counted once, whoever opened it; a refusal is not', async () => {
+  document.body.innerHTML = '';
+  trackEvent.mockClear();
+  let reply: Reply = { status: 429, body: {} };
+  mockFetch(() => reply);
+  const mount = (guest: boolean) => renderHook(() => usePhoneReveal(5, guest, false), undefined);
+  const person = await mount(false);
+  await act(() => person.current().reveal());
+  expect(trackEvent).not.toHaveBeenCalled();
+  reply = { body: { contact_phone: '+380' } };
+  await act(() => person.current().reveal());
+  expect(trackEvent.mock.calls).toEqual([['phone_reveal', { source: 'listing' }]]);
+  const guest = await mount(true);
+  await act(() => guest.current().reveal());
+  expect(trackEvent).toHaveBeenCalledOnce();
+  await act(async () => { guest.current().onGuestPhone('+380'); });
+  expect(trackEvent.mock.calls[1]).toEqual(['phone_reveal', { source: 'listing' }]);
+});
+
+it('the settings of the check are asked for again with every retry', async () => {
+  const fetch = mockFetch(() => ({ status: 500, body: {} }));
+  const h = await renderHook(useAuthConfig, undefined);
+  for (let i = 0; i < 2; i++) await act(async () => { h.current().retry(); });
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual(Array(3).fill('http://localhost:8000/api/v1/auth/config/'));
 });

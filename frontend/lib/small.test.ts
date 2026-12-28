@@ -5,6 +5,7 @@ import { accountTypesWithProfile, cabinetGroupOrder, isForAccountTypes } from '.
 import { channelUrl, isChannelName } from './channel';
 import { getContacts } from './contacts';
 import { accidentLabel, customsLabel, damageLabel, exchangeLabel, leadStatusLabel, memberSinceLabel, moderationTermText, optionsOf, powerLabel, taxiLabel } from './labels';
+import * as labels from './labels';
 import { parseNextSteps } from './lead-next-steps';
 import { PUBLIC_STATUSES } from './local-status';
 import { isLocalMediaUrl } from './media';
@@ -12,6 +13,7 @@ import { trackCalculatorVisitOnce, trackHomeVisitOnce, trackLandingVisitOnce } f
 import { POPULAR_MAKES, POPULAR_MAKES_FIRST } from './popular-makes';
 import { recallSystem } from './recall-systems';
 import { buildReport, reportError } from './reportError';
+import * as services from './services';
 import { carLabel, daysLabel, offerPriceLabel, priceFromLabel } from './services';
 import { telegramBotUrl, telegramChannelUrl } from './telegram-links';
 import { mockFetch } from './testing/api';
@@ -200,4 +202,23 @@ describe('the counter of AI visits', () => {
     expect(warn).toHaveBeenLastCalledWith('agent traffic counter failed: TypeError');
     expect(warn).toHaveBeenCalledTimes(2);
   });
+});
+
+it('no label of the site is empty', () => {
+  const empty: string[] = [];
+  const walk = (name: string, value: unknown) => {
+    if (typeof value === 'string') { if (!value.trim()) empty.push(name); }
+    else if (value && typeof value === 'object') {
+      if (!Object.keys(value).length) empty.push(name);
+      for (const [key, inner] of Object.entries(value)) walk(`${name}.${key}`, inner);
+    }
+  };
+  for (const [name, value] of Object.entries({ ...labels, ...services })) walk(name, value);
+  expect(empty).toEqual([]);
+});
+
+it('lines of an article keep all their words', () => {
+  expect(parseBlogText('##   Два слова\n-   три слова тут\n1.   ще два')).toEqual([
+    { type: 'h2', content: ['Два слова'] }, { type: 'ul', items: [['три слова тут']] }, { type: 'ol', items: [['ще два']] },
+  ]);
 });

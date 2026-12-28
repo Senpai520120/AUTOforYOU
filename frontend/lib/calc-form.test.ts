@@ -143,3 +143,10 @@ describe('an error of the calculation', () => {
 
 it.each([['0.1000', '10'], ['0.0500', '5'], ['0.125', '12.5'], ['0.2', '20'], ['1', '100'], ['0.00333', '0.333'], ['0.1050', '10.5'], ['', '—'], [undefined, '—'], ['abc', '—'], ['0.1x', '—'], ['x0.1', '—'], ['12.5', '1250']])(
   'the rate %s in percent', (rate, shown) => expect(percentFromDecimal(rate)).toBe(shown));
+
+it('a missing rate is named in words, without the name of the table', () => {
+  const missing = ['AuctionFeeTier', 'UsLandRoute', 'OceanFreightRate', 'EuToUaDeliveryRate', 'ExchangeRate', 'CustomsExciseRate', 'CustomsCalcRule', 'PensionFundBracket'];
+  const { details } = describeCalcError(new ApiError(422, { missing: missing.map((name) => `${name}:  для  X для Y`) }));
+  for (const text of details) expect(text).toMatch(/^[а-яіїє][а-яіїєА-ЯІЇЄ →]+: X для Y$/);
+  expect(new Set(details).size).toBe(missing.length);
+});

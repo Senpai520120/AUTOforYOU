@@ -167,3 +167,11 @@ describe('sign in', () => {
     expect([signInErrorText('throttled', 'google'), connectErrorText('throttled', 'google')]).toEqual([TOO_MANY_ATTEMPTS, TOO_MANY_ATTEMPTS]);
   });
 });
+
+describe('an error of the ad form', () => {
+  it.each(['make_id', 'model_id', 'year', 'mileage_km', 'engine_cc', 'price', 'region', 'city', 'description', 'contact_phone', 'agreed_to_rules', 'legal_confirmed',
+    'drive_type', 'color', 'customs_cleared', 'accident', 'vin', 'auction_history_url', 'plate_number', 'engine_power_hp', 'owners_count', 'exchange_note'])(
+    'stands at its field: %s', (field) => expect(mapFormErrors(new ApiError(400, { [field]: ['x'] }))).toEqual({ [field]: 'x' }));
+  it.each(['make', 'model', 'import_origin', 'doors', 'was_taxi', 'exchange', 'fuel_type', 'transmission', 'body_type', 'condition', 'currency', 'price_type', 'images'])(
+    'without a place at the field is named in words: %s', (field) => expect(mapFormErrors(new ApiError(400, { [field]: ['x'] }))._general).toMatch(/^[А-ЯІЇЄ][а-яіїєА-ЯІЇЄ ]+: x$/));
+});

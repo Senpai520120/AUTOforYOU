@@ -24,6 +24,7 @@ beforeEach(async () => {
 
 it('only a known category leaves the site', () => {
   expect(sanitizeParams({ source: 'landing', email: 'a@x.test' })).toEqual({ source: 'landing' });
+  for (const source of ['calculator', 'listing', 'landing', 'register', 'home', 'local_listing', 'ad_landing']) expect(sanitizeParams({ source })).toEqual({ source });
   for (const params of [{ source: 'a@x.test' }, { source: 5 }, {}, null, undefined, 'landing']) expect(sanitizeParams(params)).toEqual({});
 });
 
@@ -148,4 +149,15 @@ it('Cloudflare works without cookies, so without the consent too', () => {
     analytics.syncProviders({ cloudflare_token: token });
     expect(scripts('cloudflare')).toHaveLength(0);
   }
+});
+
+it('the consent is checked at the moment of sending, not only at loading', () => {
+  consent.setConsent('all');
+  analytics.syncProviders(GA);
+  const before = said().length;
+  consent.setConsent('necessary');
+  window.history.replaceState(null, '', '/other');
+  analytics.trackEvent('sign_up');
+  analytics.trackPageView();
+  expect(said()).toHaveLength(before);
 });
