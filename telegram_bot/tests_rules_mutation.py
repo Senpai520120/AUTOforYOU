@@ -3,6 +3,8 @@ from django.test import SimpleTestCase
 
 from telegram_bot.car_search import parse_query
 from telegram_bot.formatting import format_price, split_text
+from telegram_bot.text_registry import REGISTRY
+from telegram_bot.texts import validate_text
 
 
 class TextLimitTests(SimpleTestCase):
@@ -36,3 +38,38 @@ class TypedSearchTests(SimpleTestCase):
         ):
             with self.subTest(text=text):
                 self.assertEqual(parse_query(text), expected)
+
+
+class AdminTextTests(SimpleTestCase):
+    """A text the admin saved with a mistake is refused by Telegram: the bot would go silent."""
+
+    def errors(self, text, key='channel_listing'):
+        return validate_text(key, text)
+
+    def test_markup_telegram_accepts(self):
+        for text in (
+            '<b>a</b> <a href="https://a.test/x">b</a>', '<b><i>a</i></b>', '<code class="language-python">x</code>',
+            '&lt;&amp;&gt;&quot;', '&#1;&#xD7FF;&#xE000;&#x10FFFF;', '{title}',
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(self.errors(text), [])
+
+    def test_markup_telegram_refuses(self):
+        for text in (
+            '<b>a', '</b>', '<b><i>a</b></i>', '<div>a</div>', '<br/>', '<a href="http://a.test">b</a>', '<a href="{url}">b</a>',
+            '<a>b</a><a title="x">b</a>', '<b class="language-x">b</b>', '<code class="x">b</code>', '<code href="https://a.test">b</code>',
+            '<a href="https://a.test"><a href="https://b.test">c</a></a>', 'a & b', '&nbsp;', '&#0;', '&#xD800;', '&#xDFFF;',
+            '&#x110000;', '<!-- a -->', '{unknown}', '{title!r}', '{title:>5}', '{',
+        ):
+            with self.subTest(text=text):
+                self.assertTrue(self.errors(text))
+
+    def test_length_of_a_command_and_a_button(self):
+        command = next(key for key in REGISTRY if key.startswith('cmd_'))
+        button = next(key for key in REGISTRY if key.startswith('btn_'))
+        for key, size, fits in (
+            (command, 2, False), (command, 3, True), (command, 256, True), (command, 257, False), (button, 64, True), (button, 65, False),
+            ('bot_about', 120, True), ('bot_about', 121, False),
+        ):
+            with self.subTest(key=key, size=size):
+                self.assertIs(self.errors('я' * size, key) == [], fits)

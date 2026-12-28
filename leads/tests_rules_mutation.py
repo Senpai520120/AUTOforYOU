@@ -11,7 +11,9 @@ from django.utils import timezone
 
 from leads import commission
 from leads.deal_actual import create_case, may_edit
-from leads.models import CommissionTerms, DealActual, LeadCommission, LeadJournalSettings, LeadStatus
+from leads.funnel import DIRECT, month_bounds, parse_month, source_counts
+from leads.models import CommissionTerms, DealActual, Lead, LeadCommission, LeadJournalSettings, LeadStatus
+from leads.notify import TELEGRAM_LIMIT, render_new_lead_text, tg_len
 from leads.services import qualify_lead
 from tests.factories import make_broker, make_lead
 
@@ -126,3 +128,36 @@ class ActualCostsTests(TestCase):
                 lead = qualify_lead(numbered_lead(budget_usd=budget, assigned_to=broker), {}, by=broker)
                 lead.refresh_from_db()
                 self.assertIs(lead.q_budget_ok, expected)
+
+
+class FunnelMonthTests(TestCase):
+    def test_month_from_the_address(self):
+        now = timezone.localtime()
+        for raw, expected in (
+            ('2026-05', (2026, 5)), ('2000-01', (2000, 1)), ('2100-12', (2100, 12)), (' 2026-12 ', (2026, 12)),
+            *((bad, (now.year, now.month)) for bad in ('1999-12', '2101-01', '2026-00', '2026-13', '2026-5', '', None)),
+        ):
+            with self.subTest(raw=raw):
+                self.assertEqual(parse_month(raw), expected)
+
+    def test_month_ends_where_the_next_one_starts(self):
+        for year, month, following in ((2026, 5, (2026, 6)), (2026, 12, (2027, 1))):
+            start, end = month_bounds(year, month)
+            self.assertEqual(((start.year, start.month, start.day), (end.year, end.month, end.day)), ((year, month, 1), (*following, 1)))
+
+    def test_the_most_frequent_source_goes_first(self):
+        for source in ('b', 'b', 'a', None, None, None):
+            numbered_lead(utm={'source': source} if source else {})
+        self.assertEqual(source_counts(Lead.objects.all()), [(DIRECT, 3), ('b', 2), ('a', 1)])
+
+
+class BrokerMessageTests(TestCase):
+    def test_long_comment_is_cut_to_the_telegram_limit(self):
+        lead = numbered_lead(comment='😀<' * 3000)
+        text = render_new_lead_text(lead, '{id} {comment}')
+        self.assertTrue(TELEGRAM_LIMIT // 3 < tg_len(text) <= TELEGRAM_LIMIT)
+        self.assertIn(lead.public_id, text)
+        self.assertNotIn('<', text)
+
+    def test_length_is_counted_in_utf16_units(self):
+        self.assertEqual([tg_len(text) for text in ('', 'я', '😀')], [0, 1, 2])

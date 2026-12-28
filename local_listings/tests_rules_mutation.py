@@ -1,5 +1,6 @@
 """Rules of the ads that the mutation run found untested: safe addresses, photo hash, end of a block, hidden VIN."""
 import io
+import json
 from datetime import timedelta
 from decimal import Decimal
 from types import SimpleNamespace
@@ -10,6 +11,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from PIL import Image
 
+from local_listings.link_import import _ld_cars, _ld_text, _whole
 from local_listings.models import BlockedSource, ContactView, DealerPlan, LocalListing
 from local_listings.photo_hash import photo_hash
 from local_listings.registry_views import _manages
@@ -181,3 +183,31 @@ class AdminFormRulesTests(TestCase):
         from django.core.exceptions import PermissionDenied
         with self.assertRaises(PermissionDenied):
             block_listing(make_local_listing(make_user()), make_staff(), 'check', BlockedSource.MODERATOR)
+
+
+class CarOfAnotherSiteTests(SimpleTestCase):
+    """The description of a car for search engines, read when an ad is filled in by a link."""
+
+    def test_numbers(self):
+        for value, expected in (
+            ('1', '1'), (12500, '12500'), ({'value': '90000'}, '90000'), (['7', '8'], '7'), ('999999999', '999999999'),
+            ('1000000000', ''), ('0', ''), ('-5', ''), ('1e999999', ''), ('x', ''), (True, ''), (None, ''), ([], ''),
+        ):
+            with self.subTest(value=value):
+                self.assertEqual(_whole(value), expected)
+
+    def test_facts(self):
+        text = _ld_text({
+            '@type': 'Car', 'name': 'BMW X5 M', 'brand': {'name': 'BMW'}, 'model': 'X5', 'productionDate': '2019-05-01',
+            'mileageFromOdometer': {'value': 90000, 'unitCode': 'SMI'}, 'offers': [{'price': 25000, 'priceCurrency': 'USD'}],
+            'vehicleIdentificationNumber': EndOfBlockTests.VIN,
+        })
+        self.assertEqual(text.split('\n'), [
+            'BMW X5', '2019 рік', 'пробіг 90000 миль', 'ціна 25000 USD', f'vin {EndOfBlockTests.VIN}', 'BMW X5 M'])
+        self.assertEqual(_ld_text({'name': 'Audi', 'mileageFromOdometer': {'value': 5, 'unitText': 'km'}, 'offers': []}),
+                         'Audi\nпробіг 5 км\nAudi')
+
+    def test_a_car_goes_before_a_product(self):
+        product, car = {'@type': 'Product', 'name': 'p'}, {'@type': ['Product', 'https://schema.org/Car'], 'name': 'c'}
+        found = _ld_cars(['not json', json.dumps({'@graph': [product, {'x': [car]}]})])
+        self.assertEqual([node['name'] for node in found], ['c', 'p'])

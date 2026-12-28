@@ -1,5 +1,7 @@
 """Shared rules that the mutation run found untested: phones by country, addresses, masks, error reports, uploads."""
 import io
+import os
+import tempfile
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -8,7 +10,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, override_settings
 from PIL import Image
 
-from core import monitoring
+from core import monitoring, watchdog
 from core.analytics import mask
 from core.attribution import _clean_page, _clean_referrer
 from core.phones import normalize_phone
@@ -136,3 +138,24 @@ class UploadLimitTests(SimpleTestCase):
         self.assertEqual(result(fmt='PNG', mode='RGBA').mode, 'RGBA')
         self.assertEqual(result(size=(40, 20), max_side=10).size, (10, 5))
         self.assertEqual(result(size=(10, 5), max_side=10).size, (10, 5))
+
+
+class WatchdogEdgeTests(SimpleTestCase):
+    @override_settings(WATCHDOG_BEAT_MAX_AGE_MINUTES=10, WATCHDOG_MAX_DELAY_SECONDS=60)
+    def test_age_of_the_schedule_and_of_the_queue(self):
+        with patch('core.watchdog.time.time', return_value=10_000), patch('core.watchdog.cache.get') as seen:
+            for mark, fresh in ((9_400, True), (9_399, False), (None, False)):
+                seen.return_value = mark
+                with self.subTest(mark=mark):
+                    self.assertIs(watchdog.beat_is_fresh(), fresh)
+            self.assertIsNone(watchdog.check_delay(9_940))
+            self.assertEqual(watchdog.check_delay(9_939).code, 'delayed')
+
+    @override_settings(WATCHDOG_BACKUP_MAX_AGE_HOURS=26)
+    def test_age_of_the_backup(self):
+        with tempfile.NamedTemporaryFile() as mark, override_settings(BACKUP_STATUS_FILE=mark.name), \
+                patch('core.watchdog.cache.delete'), patch('core.watchdog.time.time', return_value=1_000_000):
+            os.utime(mark.name, (1_000_000 - 26 * 3600,) * 2)
+            self.assertIsNone(watchdog.check_backup())
+            os.utime(mark.name, (1_000_000 - 26 * 3600 - 1,) * 2)
+            self.assertEqual(watchdog.check_backup().code, 'stale')
