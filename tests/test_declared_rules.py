@@ -3,17 +3,21 @@ import ast
 import inspect
 import re
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from celery import current_app
 from django.apps import apps
 from django.conf import settings
 from django.contrib import admin
 from django.contrib.auth.models import Permission
+from django.db.models.signals import post_delete, post_save
 from django.test import RequestFactory, SimpleTestCase, TestCase
 from django.urls import get_resolver
 from rest_framework.throttling import ScopedRateThrottle
 
+from content import models as content
 from local_listings.models import LocalListing
+from pricing.cache import KEYS
 from tests.factories import make_local_listing, make_staff, make_user
 from users.permissions import IsEmailVerified
 
@@ -96,6 +100,29 @@ class ReadingIsFreeTests(SimpleTestCase):
             with self.subTest(view=view.__name__):
                 self.assertNotIn(IsEmailVerified, reading)
                 self.assertNotEqual(reading, writing)
+
+
+class CacheTests(SimpleTestCase):
+    """What the administrator saves or deletes is on the site at once, not after the cache runs out."""
+
+    def test_every_tariff_drops_its_own_cache(self):
+        drops = {}
+        for signal in (post_save, post_delete):
+            for model in apps.get_app_config('pricing').get_models():
+                with patch('pricing.signals.invalidate') as invalidate:
+                    signal.send(sender=model, instance=model(), created=False, raw=False, using='default', update_fields=None)
+                if invalidate.called:
+                    drops.setdefault(invalidate.call_args.args[0], []).append(model.__name__)
+        derived = {'estimate_version', 'landings_version'}  # every tariff drops them too
+        self.assertEqual(set(drops), {key for key in KEYS if key not in derived})
+        self.assertEqual({key: models for key, models in drops.items() if len(models) != 2 or len(set(models)) != 1}, {})
+
+    def test_texts_of_the_site(self):
+        for signal in (post_save, post_delete):
+            for model in (content.ImportStep, content.FaqItem, content.Article, content.ServicePrice, content.ImportCase, content.BlogPost):
+                with self.subTest(model=model.__name__), patch('content.signals.cache.delete_many') as delete:
+                    signal.send(sender=model, instance=model(), created=False, raw=False, using='default', update_fields=None)
+                    delete.assert_called_once()
 
 
 class TaskTests(SimpleTestCase):

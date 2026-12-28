@@ -88,13 +88,18 @@ class DefaultTests(SimpleTestCase):
 
 class WrongValueTests(SimpleTestCase):
     def test_below_the_lowest(self):
-        source = PATH.read_text(encoding='utf-8')
-        lowest = {name: int(value) for value, name in re.findall(r"max\((\d), int\(os\.environ\.get\('([A-Z0-9_]+)'", source)}
-        self.assertGreater(len(lowest), 15)
+        """No limit goes below zero, and those that would stop the work at zero have a lowest value of their own."""
+        clipped = re.findall(r"^([A-Z_]+) = max\(", PATH.read_text(encoding='utf-8'), re.MULTILINE)
+        special = {
+            **dict.fromkeys(('DEALER_FEED_MAX_FAILURES', 'LOCAL_LISTING_SUBMIT_BATCH', 'MESSAGES_PAGE_SIZE', 'SAVED_SEARCH_MAX_ITEMS', 'SAVED_SEARCH_MAX_PER_USER'), 1),
+            'USER_REPORT_ATTENTION_THRESHOLD': 2, 'SAVED_SEARCH_MAX_FILTERS_BYTES': 2,
+        }
+        self.assertGreater(len(clipped), 15)
+        self.assertLessEqual(set(special), set(clipped))
         for given in (-5, 0, 1, 2, 3):
-            values = load(**dict.fromkeys(lowest, str(given)))
+            values = load(**dict.fromkeys(clipped, str(given)))
             with self.subTest(given=given):
-                self.assertEqual({name: values[name] for name in lowest}, {name: max(value, given) for name, value in lowest.items()})
+                self.assertEqual({name: values[name] for name in clipped}, {name: max(special.get(name, 0), given) for name in clipped})
 
     def test_a_number_that_is_not_one(self):
         source = PATH.read_text(encoding='utf-8')
