@@ -11,7 +11,8 @@
 #
 # cosmic-ray правит исходник на месте и откатывает после каждого мутанта, поэтому модуль
 # должен быть без незакоммиченных правок, при обрыве он восстанавливается из git.
-# Эквивалентные мутанты (не меняют поведение) помечаются в коде `# pragma: no mutate (почему)`.
+# Эквивалентные мутанты (не меняют поведение) отсеивает scripts/mutation_skip_noise.py, остальные помечаются в коде
+# `# pragma: no mutate (почему)`.
 # Отчёт: .mutation/<name>.html. Окружение - как у тестов (CLAUDE.md).
 set -euo pipefail
 
@@ -83,8 +84,10 @@ cosmic-ray init "$run_cfg" "$db" --force
 cr-filter-operators "$db" "$run_cfg"
 cr-filter-pragma "$db"
 python scripts/mutation_skip_schema.py "$db"
+python scripts/mutation_skip_noise.py "$db"
 cosmic-ray baseline "$base_cfg"
 cosmic-ray exec "$run_cfg" "$db"
+python scripts/mutation_skip_noise.py --after "$db"
 
 cr-html "$db" > "${out}/${name}.html"
 echo "HTML-отчёт: ${out}/${name}.html"
