@@ -1,395 +1,405 @@
 # Mutation testing of the whole project: what is done and what is not
 
-Updated 2026-12-27 21:35, commit 9e8cb118. Written by a script, do not edit by hand.
+Updated 2026-12-28 05:34, commit 688334f2. Written by a script, do not edit by hand.
 
 One check: a small deliberate mistake in one line, then the tests that run this line. "Missed" means the tests stayed green.
 Owner's decision 2026-12-27: first all the checks, fixes and new tests only after that.
 
 Outside the list: migrations, tests, `cars/` (legacy), `scripts/`, `frontend/` (TypeScript, another tool is needed).
 
+## After the main run (2026-12-28)
+
+The table below is the main run on SQLite. Later checks:
+
+- PostgreSQL-only tests (races, search): 4 291 checks; they catch 108 of the misses of the main run. The first night pass is void: a helper of the race tests failed on clean code under load (fixed in `tests/races.py`), so the part it called caught was run again after 48 clean groups without a false alarm.
+- Values of `core/settings.py` read at start: 656 checks; 6 of the misses are caught at start.
+- 300 answers of GitHub repeated on another computer: 300 the same.
+- 111 new tests (`*/tests_*rules_mutation.py`) catch 483 of the misses. No bug of the site was found by them.
+- Of 9 903 misses 597 are caught now, 9 306 are left. About two thirds are field lengths, labels, demo data, constants and changes that do not alter the behaviour; they are left on purpose.
+
 | App | State | Checks | Done | Caught | Missed by the tests | No test runs the line | Errors |
 |---|---|---|---|---|---|---|---|
-| **Total** | in progress | 30754 | 816 | 733 | 72 | 11 | 0 |
-| audit | not started | 91 | 0 | 0 | 0 | 0 | 0 |
-| content | not started | 176 | 0 | 0 | 0 | 0 | 0 |
-| core | in progress | 2374 | 4 | 2 | 1 | 1 | 0 |
-| deals | in progress | 212 | 1 | 1 | 0 | 0 | 0 |
-| favorites | in progress | 286 | 1 | 1 | 0 | 0 | 0 |
-| feedback | in progress | 111 | 1 | 1 | 0 | 0 | 0 |
-| instagram | in progress | 864 | 1 | 1 | 0 | 0 | 0 |
-| integrations | in progress | 2018 | 4 | 2 | 2 | 0 | 0 |
-| landings | in progress | 551 | 1 | 0 | 1 | 0 | 0 |
-| leads | in progress | 2887 | 6 | 3 | 3 | 0 | 0 |
-| listings | in progress | 199 | 1 | 1 | 0 | 0 | 0 |
-| local_listings | in progress | 6333 | 12 | 9 | 2 | 1 | 0 |
-| messaging | in progress | 826 | 2 | 2 | 0 | 0 | 0 |
-| metrics | in progress | 363 | 1 | 1 | 0 | 0 | 0 |
-| notifications | in progress | 568 | 1 | 1 | 0 | 0 | 0 |
-| payments | in progress | 917 | 416 | 388 | 28 | 0 | 0 |
-| pricing | in progress | 2222 | 254 | 234 | 19 | 1 | 0 |
-| reports | in progress | 566 | 1 | 1 | 0 | 0 | 0 |
-| saved_searches | in progress | 448 | 1 | 1 | 0 | 0 | 0 |
-| services | in progress | 1680 | 3 | 2 | 1 | 0 | 0 |
-| shipments | not started | 92 | 0 | 0 | 0 | 0 | 0 |
-| site_settings | not started | 159 | 0 | 0 | 0 | 0 | 0 |
-| task_ledger | not started | 158 | 0 | 0 | 0 | 0 | 0 |
-| telegram_bot | in progress | 3758 | 8 | 6 | 1 | 1 | 0 |
-| users | in progress | 2424 | 97 | 76 | 14 | 7 | 0 |
-| vehicles | not started | 471 | 0 | 0 | 0 | 0 | 0 |
+| **Total** | done | 30754 | 30754 | 20851 | 9241 | 662 | 0 |
+| audit | done | 91 | 91 | 39 | 52 | 0 | 0 |
+| content | done | 176 | 176 | 118 | 58 | 0 | 0 |
+| core | done | 2374 | 2374 | 1353 | 966 | 55 | 0 |
+| deals | done | 212 | 212 | 154 | 58 | 0 | 0 |
+| favorites | done | 286 | 286 | 198 | 79 | 9 | 0 |
+| feedback | done | 111 | 111 | 74 | 37 | 0 | 0 |
+| instagram | done | 864 | 864 | 611 | 227 | 26 | 0 |
+| integrations | done | 2018 | 2018 | 1273 | 704 | 41 | 0 |
+| landings | done | 551 | 551 | 369 | 163 | 19 | 0 |
+| leads | done | 2887 | 2887 | 2029 | 829 | 29 | 0 |
+| listings | done | 199 | 199 | 101 | 87 | 11 | 0 |
+| local_listings | done | 6333 | 6333 | 4245 | 1893 | 195 | 0 |
+| messaging | done | 826 | 826 | 638 | 182 | 6 | 0 |
+| metrics | done | 363 | 363 | 302 | 59 | 2 | 0 |
+| notifications | done | 568 | 568 | 424 | 134 | 10 | 0 |
+| payments | done | 917 | 917 | 754 | 163 | 0 | 0 |
+| pricing | done | 2222 | 2222 | 1490 | 635 | 97 | 0 |
+| reports | done | 566 | 566 | 403 | 157 | 6 | 0 |
+| saved_searches | done | 448 | 448 | 329 | 114 | 5 | 0 |
+| services | done | 1680 | 1680 | 1022 | 636 | 22 | 0 |
+| shipments | done | 92 | 92 | 33 | 59 | 0 | 0 |
+| site_settings | done | 159 | 159 | 94 | 65 | 0 | 0 |
+| task_ledger | done | 158 | 158 | 103 | 53 | 2 | 0 |
+| telegram_bot | done | 3758 | 3758 | 2730 | 952 | 76 | 0 |
+| users | done | 2424 | 2424 | 1671 | 715 | 38 | 0 |
+| vehicles | done | 471 | 471 | 294 | 164 | 13 | 0 |
 
 ## By file
 
 | File | State | Checks | Done | Caught | Missed by the tests | No test runs the line | Errors |
 |---|---|---|---|---|---|---|---|
-| `audit/admin.py` | not started | 22 | 0 | 0 | 0 | 0 | 0 |
-| `audit/models.py` | not started | 32 | 0 | 0 | 0 | 0 | 0 |
-| `audit/services.py` | not started | 16 | 0 | 0 | 0 | 0 | 0 |
-| `audit/tasks.py` | not started | 21 | 0 | 0 | 0 | 0 | 0 |
-| `content/admin.py` | not started | 11 | 0 | 0 | 0 | 0 | 0 |
-| `content/models.py` | not started | 100 | 0 | 0 | 0 | 0 | 0 |
-| `content/personal_data.py` | not started | 7 | 0 | 0 | 0 | 0 | 0 |
-| `content/serializers.py` | not started | 5 | 0 | 0 | 0 | 0 | 0 |
-| `content/signals.py` | not started | 6 | 0 | 0 | 0 | 0 | 0 |
-| `content/views.py` | not started | 47 | 0 | 0 | 0 | 0 | 0 |
-| `core/analytics.py` | not started | 20 | 0 | 0 | 0 | 0 | 0 |
-| `core/attribution.py` | not started | 36 | 0 | 0 | 0 | 0 | 0 |
-| `core/c2c.py` | not started | 4 | 0 | 0 | 0 | 0 | 0 |
-| `core/celery.py` | not started | 3 | 0 | 0 | 0 | 0 | 0 |
-| `core/health.py` | not started | 28 | 0 | 0 | 0 | 0 | 0 |
-| `core/launch.py` | in progress | 377 | 1 | 1 | 0 | 0 | 0 |
-| `core/links.py` | not started | 4 | 0 | 0 | 0 | 0 | 0 |
-| `core/logging_filters.py` | not started | 20 | 0 | 0 | 0 | 0 | 0 |
-| `core/management/commands/launch_check.py` | not started | 42 | 0 | 0 | 0 | 0 | 0 |
-| `core/management/commands/monitoring_test.py` | not started | 4 | 0 | 0 | 0 | 0 | 0 |
-| `core/middleware.py` | not started | 39 | 0 | 0 | 0 | 0 | 0 |
-| `core/modules.py` | not started | 4 | 0 | 0 | 0 | 0 | 0 |
-| `core/monitoring.py` | not started | 102 | 0 | 0 | 0 | 0 | 0 |
-| `core/monitoring_views.py` | not started | 68 | 0 | 0 | 0 | 0 | 0 |
-| `core/phones.py` | not started | 142 | 0 | 0 | 0 | 0 | 0 |
-| `core/safe_download.py` | in progress | 141 | 1 | 1 | 0 | 0 | 0 |
-| `core/secret_key.py` | not started | 54 | 0 | 0 | 0 | 0 | 0 |
-| `core/security_settings.py` | not started | 61 | 0 | 0 | 0 | 0 | 0 |
-| `core/settings.py` | in progress | 579 | 1 | 0 | 1 | 0 | 0 |
-| `core/storage_settings.py` | not started | 16 | 0 | 0 | 0 | 0 | 0 |
-| `core/switches.py` | not started | 56 | 0 | 0 | 0 | 0 | 0 |
-| `core/tasks.py` | in progress | 157 | 1 | 0 | 0 | 1 | 0 |
-| `core/throttle_relax.py` | not started | 10 | 0 | 0 | 0 | 0 | 0 |
-| `core/throttles.py` | not started | 46 | 0 | 0 | 0 | 0 | 0 |
-| `core/uploads.py` | not started | 251 | 0 | 0 | 0 | 0 | 0 |
-| `core/urls.py` | not started | 2 | 0 | 0 | 0 | 0 | 0 |
-| `core/watchdog.py` | not started | 108 | 0 | 0 | 0 | 0 | 0 |
-| `deals/admin.py` | not started | 13 | 0 | 0 | 0 | 0 | 0 |
-| `deals/models.py` | not started | 26 | 0 | 0 | 0 | 0 | 0 |
-| `deals/serializers.py` | not started | 23 | 0 | 0 | 0 | 0 | 0 |
-| `deals/services.py` | in progress | 121 | 1 | 1 | 0 | 0 | 0 |
-| `deals/views.py` | not started | 29 | 0 | 0 | 0 | 0 | 0 |
-| `favorites/admin.py` | not started | 1 | 0 | 0 | 0 | 0 | 0 |
-| `favorites/models.py` | not started | 17 | 0 | 0 | 0 | 0 | 0 |
-| `favorites/serializers.py` | in progress | 112 | 1 | 1 | 0 | 0 | 0 |
-| `favorites/services.py` | not started | 86 | 0 | 0 | 0 | 0 | 0 |
-| `favorites/tasks.py` | not started | 4 | 0 | 0 | 0 | 0 | 0 |
-| `favorites/views.py` | not started | 66 | 0 | 0 | 0 | 0 | 0 |
-| `feedback/admin.py` | not started | 4 | 0 | 0 | 0 | 0 | 0 |
-| `feedback/models.py` | not started | 23 | 0 | 0 | 0 | 0 | 0 |
-| `feedback/serializers.py` | in progress | 19 | 1 | 1 | 0 | 0 | 0 |
-| `feedback/services.py` | not started | 3 | 0 | 0 | 0 | 0 | 0 |
-| `feedback/tasks.py` | not started | 57 | 0 | 0 | 0 | 0 | 0 |
-| `feedback/views.py` | not started | 5 | 0 | 0 | 0 | 0 | 0 |
-| `instagram/admin.py` | not started | 37 | 0 | 0 | 0 | 0 | 0 |
-| `instagram/content.py` | not started | 76 | 0 | 0 | 0 | 0 | 0 |
-| `instagram/models.py` | not started | 59 | 0 | 0 | 0 | 0 | 0 |
-| `instagram/provider.py` | not started | 134 | 0 | 0 | 0 | 0 | 0 |
-| `instagram/service.py` | in progress | 510 | 1 | 1 | 0 | 0 | 0 |
-| `instagram/signals.py` | not started | 30 | 0 | 0 | 0 | 0 | 0 |
-| `instagram/tasks.py` | not started | 8 | 0 | 0 | 0 | 0 | 0 |
-| `instagram/views.py` | not started | 10 | 0 | 0 | 0 | 0 | 0 |
-| `integrations/admin.py` | not started | 162 | 0 | 0 | 0 | 0 | 0 |
-| `integrations/captcha.py` | not started | 106 | 0 | 0 | 0 | 0 | 0 |
-| `integrations/checks.py` | in progress | 42 | 1 | 1 | 0 | 0 | 0 |
-| `integrations/email.py` | not started | 87 | 0 | 0 | 0 | 0 | 0 |
-| `integrations/importer.py` | not started | 36 | 0 | 0 | 0 | 0 | 0 |
-| `integrations/lot_cleanup.py` | not started | 32 | 0 | 0 | 0 | 0 | 0 |
-| `integrations/lot_collect.py` | not started | 154 | 0 | 0 | 0 | 0 | 0 |
-| `integrations/lot_sources.py` | not started | 98 | 0 | 0 | 0 | 0 | 0 |
-| `integrations/management/commands/import_lot.py` | not started | 28 | 0 | 0 | 0 | 0 | 0 |
-| `integrations/management/commands/import_model_bodies.py` | not started | 31 | 0 | 0 | 0 | 0 | 0 |
-| `integrations/management/commands/import_mvs_registry.py` | not started | 6 | 0 | 0 | 0 | 0 | 0 |
-| `integrations/management/commands/purge_registry_errors.py` | not started | 3 | 0 | 0 | 0 | 0 | 0 |
-| `integrations/management/commands/upload_lot_photos.py` | in progress | 42 | 1 | 0 | 1 | 0 | 0 |
-| `integrations/models.py` | not started | 134 | 0 | 0 | 0 | 0 | 0 |
-| `integrations/mvs.py` | not started | 321 | 0 | 0 | 0 | 0 | 0 |
-| `integrations/mvs_lookup.py` | in progress | 65 | 1 | 1 | 0 | 0 | 0 |
-| `integrations/privacy.py` | not started | 1 | 0 | 0 | 0 | 0 | 0 |
-| `integrations/providers.py` | not started | 185 | 0 | 0 | 0 | 0 | 0 |
-| `integrations/registry.py` | not started | 47 | 0 | 0 | 0 | 0 | 0 |
-| `integrations/serializers.py` | not started | 70 | 0 | 0 | 0 | 0 | 0 |
-| `integrations/services.py` | not started | 155 | 0 | 0 | 0 | 0 | 0 |
-| `integrations/tasks.py` | in progress | 102 | 1 | 0 | 1 | 0 | 0 |
-| `integrations/validators.py` | not started | 1 | 0 | 0 | 0 | 0 | 0 |
-| `integrations/views.py` | not started | 110 | 0 | 0 | 0 | 0 | 0 |
-| `landings/admin.py` | not started | 48 | 0 | 0 | 0 | 0 | 0 |
-| `landings/management/commands/seed_landing_pages.py` | not started | 33 | 0 | 0 | 0 | 0 | 0 |
-| `landings/models.py` | in progress | 232 | 1 | 0 | 1 | 0 | 0 |
-| `landings/serializers.py` | not started | 23 | 0 | 0 | 0 | 0 | 0 |
-| `landings/services.py` | not started | 199 | 0 | 0 | 0 | 0 | 0 |
-| `landings/signals.py` | not started | 1 | 0 | 0 | 0 | 0 | 0 |
-| `landings/views.py` | not started | 15 | 0 | 0 | 0 | 0 | 0 |
-| `leads/admin.py` | in progress | 260 | 1 | 0 | 1 | 0 | 0 |
-| `leads/client_mail.py` | not started | 35 | 0 | 0 | 0 | 0 | 0 |
-| `leads/commission.py` | not started | 249 | 0 | 0 | 0 | 0 | 0 |
-| `leads/crm.py` | in progress | 124 | 1 | 1 | 0 | 0 | 0 |
-| `leads/deal_actual.py` | not started | 158 | 0 | 0 | 0 | 0 | 0 |
-| `leads/exports.py` | not started | 39 | 0 | 0 | 0 | 0 | 0 |
-| `leads/funnel.py` | not started | 79 | 0 | 0 | 0 | 0 | 0 |
-| `leads/management/commands/channel_report.py` | not started | 33 | 0 | 0 | 0 | 0 | 0 |
-| `leads/management/commands/repeat_lead_erasure.py` | not started | 2 | 0 | 0 | 0 | 0 | 0 |
-| `leads/models.py` | in progress | 479 | 1 | 1 | 0 | 0 | 0 |
-| `leads/notify.py` | not started | 155 | 0 | 0 | 0 | 0 | 0 |
-| `leads/serializers.py` | in progress | 354 | 1 | 0 | 1 | 0 | 0 |
-| `leads/services.py` | in progress | 417 | 1 | 0 | 1 | 0 | 0 |
-| `leads/signals.py` | not started | 3 | 0 | 0 | 0 | 0 | 0 |
-| `leads/tasks.py` | in progress | 365 | 1 | 1 | 0 | 0 | 0 |
-| `leads/views.py` | not started | 135 | 0 | 0 | 0 | 0 | 0 |
-| `listings/admin.py` | not started | 30 | 0 | 0 | 0 | 0 | 0 |
-| `listings/filters.py` | not started | 12 | 0 | 0 | 0 | 0 | 0 |
-| `listings/lifecycle.py` | in progress | 8 | 1 | 1 | 0 | 0 | 0 |
-| `listings/models.py` | not started | 60 | 0 | 0 | 0 | 0 | 0 |
-| `listings/permissions.py` | not started | 4 | 0 | 0 | 0 | 0 | 0 |
-| `listings/serializers.py` | not started | 79 | 0 | 0 | 0 | 0 | 0 |
-| `listings/views.py` | not started | 6 | 0 | 0 | 0 | 0 | 0 |
-| `local_listings/admin.py` | in progress | 404 | 1 | 1 | 0 | 0 | 0 |
-| `local_listings/antispam.py` | not started | 19 | 0 | 0 | 0 | 0 | 0 |
-| `local_listings/csv_import.py` | not started | 188 | 0 | 0 | 0 | 0 | 0 |
-| `local_listings/dealer_feed.py` | in progress | 376 | 1 | 1 | 0 | 0 | 0 |
-| `local_listings/dealer_limits.py` | not started | 74 | 0 | 0 | 0 | 0 | 0 |
-| `local_listings/dealer_pages.py` | not started | 84 | 0 | 0 | 0 | 0 | 0 |
-| `local_listings/dealer_views.py` | not started | 74 | 0 | 0 | 0 | 0 | 0 |
-| `local_listings/feed_views.py` | not started | 29 | 0 | 0 | 0 | 0 | 0 |
-| `local_listings/filters.py` | in progress | 215 | 1 | 1 | 0 | 0 | 0 |
-| `local_listings/geo.py` | not started | 102 | 0 | 0 | 0 | 0 | 0 |
-| `local_listings/hubs.py` | not started | 36 | 0 | 0 | 0 | 0 | 0 |
-| `local_listings/import_views.py` | not started | 31 | 0 | 0 | 0 | 0 | 0 |
-| `local_listings/link_import.py` | in progress | 407 | 1 | 1 | 0 | 0 | 0 |
-| `local_listings/link_import_views.py` | not started | 17 | 0 | 0 | 0 | 0 | 0 |
-| `local_listings/management/commands/import_katottg.py` | not started | 113 | 0 | 0 | 0 | 0 | 0 |
-| `local_listings/management/commands/purge_listing_photos.py` | not started | 9 | 0 | 0 | 0 | 0 | 0 |
-| `local_listings/management/commands/regenerate_listing_photos.py` | not started | 52 | 0 | 0 | 0 | 0 | 0 |
-| `local_listings/management/commands/seed_demo_listings.py` | in progress | 223 | 1 | 0 | 1 | 0 | 0 |
-| `local_listings/management/commands/seed_regions.py` | not started | 26 | 0 | 0 | 0 | 0 | 0 |
-| `local_listings/models.py` | in progress | 761 | 1 | 0 | 1 | 0 | 0 |
-| `local_listings/moderation_hints.py` | in progress | 123 | 1 | 1 | 0 | 0 | 0 |
-| `local_listings/moderation_notify.py` | not started | 33 | 0 | 0 | 0 | 0 | 0 |
-| `local_listings/permissions.py` | not started | 18 | 0 | 0 | 0 | 0 | 0 |
-| `local_listings/phone.py` | not started | 11 | 0 | 0 | 0 | 0 | 0 |
-| `local_listings/photo_hash.py` | not started | 83 | 0 | 0 | 0 | 0 | 0 |
-| `local_listings/places.py` | not started | 39 | 0 | 0 | 0 | 0 | 0 |
-| `local_listings/privacy.py` | not started | 4 | 0 | 0 | 0 | 0 | 0 |
-| `local_listings/registry_admin.py` | not started | 17 | 0 | 0 | 0 | 0 | 0 |
-| `local_listings/registry_check.py` | not started | 75 | 0 | 0 | 0 | 0 | 0 |
-| `local_listings/registry_views.py` | not started | 33 | 0 | 0 | 0 | 0 | 0 |
-| `local_listings/reports.py` | not started | 2 | 0 | 0 | 0 | 0 | 0 |
-| `local_listings/search.py` | in progress | 204 | 1 | 0 | 0 | 1 | 0 |
-| `local_listings/seller_stats.py` | not started | 164 | 0 | 0 | 0 | 0 | 0 |
-| `local_listings/serializers.py` | in progress | 588 | 1 | 1 | 0 | 0 | 0 |
-| `local_listings/services.py` | in progress | 633 | 1 | 1 | 0 | 0 | 0 |
-| `local_listings/signals.py` | not started | 6 | 0 | 0 | 0 | 0 | 0 |
-| `local_listings/stats.py` | not started | 48 | 0 | 0 | 0 | 0 | 0 |
-| `local_listings/status.py` | not started | 61 | 0 | 0 | 0 | 0 | 0 |
-| `local_listings/submission.py` | in progress | 135 | 1 | 1 | 0 | 0 | 0 |
-| `local_listings/tasks.py` | not started | 149 | 0 | 0 | 0 | 0 | 0 |
-| `local_listings/throttles.py` | not started | 64 | 0 | 0 | 0 | 0 | 0 |
-| `local_listings/transitions.py` | in progress | 236 | 1 | 1 | 0 | 0 | 0 |
-| `local_listings/validators.py` | not started | 127 | 0 | 0 | 0 | 0 | 0 |
-| `local_listings/views.py` | not started | 240 | 0 | 0 | 0 | 0 | 0 |
-| `messaging/admin.py` | not started | 11 | 0 | 0 | 0 | 0 | 0 |
-| `messaging/direct.py` | in progress | 172 | 1 | 1 | 0 | 0 | 0 |
-| `messaging/exceptions.py` | not started | 5 | 0 | 0 | 0 | 0 | 0 |
-| `messaging/models.py` | not started | 37 | 0 | 0 | 0 | 0 | 0 |
-| `messaging/privacy.py` | not started | 4 | 0 | 0 | 0 | 0 | 0 |
-| `messaging/safety.py` | not started | 60 | 0 | 0 | 0 | 0 | 0 |
-| `messaging/serializers.py` | not started | 180 | 0 | 0 | 0 | 0 | 0 |
-| `messaging/services.py` | in progress | 224 | 1 | 1 | 0 | 0 | 0 |
-| `messaging/signals.py` | not started | 1 | 0 | 0 | 0 | 0 | 0 |
-| `messaging/throttles.py` | not started | 2 | 0 | 0 | 0 | 0 | 0 |
-| `messaging/views.py` | not started | 130 | 0 | 0 | 0 | 0 | 0 |
-| `metrics/admin.py` | not started | 67 | 0 | 0 | 0 | 0 | 0 |
-| `metrics/dashboard.py` | not started | 135 | 0 | 0 | 0 | 0 | 0 |
-| `metrics/management/commands/weekly_funnel_report.py` | not started | 13 | 0 | 0 | 0 | 0 | 0 |
-| `metrics/models.py` | not started | 5 | 0 | 0 | 0 | 0 | 0 |
-| `metrics/reports.py` | not started | 87 | 0 | 0 | 0 | 0 | 0 |
-| `metrics/serializers.py` | not started | 5 | 0 | 0 | 0 | 0 | 0 |
-| `metrics/services.py` | not started | 18 | 0 | 0 | 0 | 0 | 0 |
-| `metrics/tasks.py` | in progress | 31 | 1 | 1 | 0 | 0 | 0 |
-| `metrics/views.py` | not started | 2 | 0 | 0 | 0 | 0 | 0 |
-| `notifications/admin.py` | not started | 11 | 0 | 0 | 0 | 0 | 0 |
-| `notifications/deferred.py` | not started | 104 | 0 | 0 | 0 | 0 | 0 |
-| `notifications/email.py` | not started | 34 | 0 | 0 | 0 | 0 | 0 |
-| `notifications/email_kinds.py` | not started | 10 | 0 | 0 | 0 | 0 | 0 |
-| `notifications/models.py` | not started | 70 | 0 | 0 | 0 | 0 | 0 |
-| `notifications/preferences.py` | not started | 100 | 0 | 0 | 0 | 0 | 0 |
+| `audit/admin.py` | done | 22 | 22 | 7 | 15 | 0 | 0 |
+| `audit/models.py` | done | 32 | 32 | 4 | 28 | 0 | 0 |
+| `audit/services.py` | done | 16 | 16 | 15 | 1 | 0 | 0 |
+| `audit/tasks.py` | done | 21 | 21 | 13 | 8 | 0 | 0 |
+| `content/admin.py` | done | 11 | 11 | 9 | 2 | 0 | 0 |
+| `content/models.py` | done | 100 | 100 | 53 | 47 | 0 | 0 |
+| `content/personal_data.py` | done | 7 | 7 | 7 | 0 | 0 | 0 |
+| `content/serializers.py` | done | 5 | 5 | 2 | 3 | 0 | 0 |
+| `content/signals.py` | done | 6 | 6 | 4 | 2 | 0 | 0 |
+| `content/views.py` | done | 47 | 47 | 43 | 4 | 0 | 0 |
+| `core/analytics.py` | done | 20 | 20 | 5 | 15 | 0 | 0 |
+| `core/attribution.py` | done | 36 | 36 | 29 | 5 | 2 | 0 |
+| `core/c2c.py` | done | 4 | 4 | 3 | 1 | 0 | 0 |
+| `core/celery.py` | done | 3 | 3 | 3 | 0 | 0 | 0 |
+| `core/health.py` | done | 28 | 28 | 21 | 6 | 1 | 0 |
+| `core/launch.py` | done | 377 | 377 | 333 | 44 | 0 | 0 |
+| `core/links.py` | done | 4 | 4 | 4 | 0 | 0 | 0 |
+| `core/logging_filters.py` | done | 20 | 20 | 15 | 4 | 1 | 0 |
+| `core/management/commands/launch_check.py` | done | 42 | 42 | 24 | 17 | 1 | 0 |
+| `core/management/commands/monitoring_test.py` | done | 4 | 4 | 2 | 2 | 0 | 0 |
+| `core/middleware.py` | done | 39 | 39 | 37 | 2 | 0 | 0 |
+| `core/modules.py` | done | 4 | 4 | 4 | 0 | 0 | 0 |
+| `core/monitoring.py` | done | 102 | 102 | 80 | 20 | 2 | 0 |
+| `core/monitoring_views.py` | done | 68 | 68 | 38 | 30 | 0 | 0 |
+| `core/phones.py` | done | 142 | 142 | 70 | 72 | 0 | 0 |
+| `core/safe_download.py` | done | 141 | 141 | 115 | 22 | 4 | 0 |
+| `core/secret_key.py` | done | 54 | 54 | 40 | 11 | 3 | 0 |
+| `core/security_settings.py` | done | 61 | 61 | 61 | 0 | 0 | 0 |
+| `core/settings.py` | done | 579 | 579 | 34 | 524 | 21 | 0 |
+| `core/storage_settings.py` | done | 16 | 16 | 13 | 3 | 0 | 0 |
+| `core/switches.py` | done | 56 | 56 | 51 | 5 | 0 | 0 |
+| `core/tasks.py` | done | 157 | 157 | 106 | 46 | 5 | 0 |
+| `core/throttle_relax.py` | done | 10 | 10 | 10 | 0 | 0 | 0 |
+| `core/throttles.py` | done | 46 | 46 | 31 | 11 | 4 | 0 |
+| `core/uploads.py` | done | 251 | 251 | 146 | 95 | 10 | 0 |
+| `core/urls.py` | done | 2 | 2 | 1 | 1 | 0 | 0 |
+| `core/watchdog.py` | done | 108 | 108 | 77 | 30 | 1 | 0 |
+| `deals/admin.py` | done | 13 | 13 | 2 | 11 | 0 | 0 |
+| `deals/models.py` | done | 26 | 26 | 4 | 22 | 0 | 0 |
+| `deals/serializers.py` | done | 23 | 23 | 3 | 20 | 0 | 0 |
+| `deals/services.py` | done | 121 | 121 | 119 | 2 | 0 | 0 |
+| `deals/views.py` | done | 29 | 29 | 26 | 3 | 0 | 0 |
+| `favorites/admin.py` | done | 1 | 1 | 0 | 1 | 0 | 0 |
+| `favorites/models.py` | done | 17 | 17 | 5 | 12 | 0 | 0 |
+| `favorites/serializers.py` | done | 112 | 112 | 79 | 31 | 2 | 0 |
+| `favorites/services.py` | done | 86 | 86 | 60 | 21 | 5 | 0 |
+| `favorites/tasks.py` | done | 4 | 4 | 0 | 4 | 0 | 0 |
+| `favorites/views.py` | done | 66 | 66 | 54 | 10 | 2 | 0 |
+| `feedback/admin.py` | done | 4 | 4 | 4 | 0 | 0 | 0 |
+| `feedback/models.py` | done | 23 | 23 | 2 | 21 | 0 | 0 |
+| `feedback/serializers.py` | done | 19 | 19 | 12 | 7 | 0 | 0 |
+| `feedback/services.py` | done | 3 | 3 | 3 | 0 | 0 | 0 |
+| `feedback/tasks.py` | done | 57 | 57 | 48 | 9 | 0 | 0 |
+| `feedback/views.py` | done | 5 | 5 | 5 | 0 | 0 | 0 |
+| `instagram/admin.py` | done | 37 | 37 | 18 | 19 | 0 | 0 |
+| `instagram/content.py` | done | 76 | 76 | 53 | 23 | 0 | 0 |
+| `instagram/models.py` | done | 59 | 59 | 58 | 1 | 0 | 0 |
+| `instagram/provider.py` | done | 134 | 134 | 95 | 38 | 1 | 0 |
+| `instagram/service.py` | done | 510 | 510 | 371 | 116 | 23 | 0 |
+| `instagram/signals.py` | done | 30 | 30 | 8 | 21 | 1 | 0 |
+| `instagram/tasks.py` | done | 8 | 8 | 0 | 8 | 0 | 0 |
+| `instagram/views.py` | done | 10 | 10 | 8 | 1 | 1 | 0 |
+| `integrations/admin.py` | done | 162 | 162 | 95 | 67 | 0 | 0 |
+| `integrations/captcha.py` | done | 106 | 106 | 87 | 18 | 1 | 0 |
+| `integrations/checks.py` | done | 42 | 42 | 36 | 6 | 0 | 0 |
+| `integrations/email.py` | done | 87 | 87 | 72 | 15 | 0 | 0 |
+| `integrations/importer.py` | done | 36 | 36 | 25 | 11 | 0 | 0 |
+| `integrations/lot_cleanup.py` | done | 32 | 32 | 30 | 2 | 0 | 0 |
+| `integrations/lot_collect.py` | done | 154 | 154 | 90 | 59 | 5 | 0 |
+| `integrations/lot_sources.py` | done | 98 | 98 | 55 | 43 | 0 | 0 |
+| `integrations/management/commands/import_lot.py` | done | 28 | 28 | 16 | 4 | 8 | 0 |
+| `integrations/management/commands/import_model_bodies.py` | done | 31 | 31 | 24 | 6 | 1 | 0 |
+| `integrations/management/commands/import_mvs_registry.py` | done | 6 | 6 | 2 | 0 | 4 | 0 |
+| `integrations/management/commands/purge_registry_errors.py` | done | 3 | 3 | 3 | 0 | 0 | 0 |
+| `integrations/management/commands/upload_lot_photos.py` | done | 42 | 42 | 19 | 22 | 1 | 0 |
+| `integrations/models.py` | done | 134 | 134 | 8 | 119 | 7 | 0 |
+| `integrations/mvs.py` | done | 321 | 321 | 195 | 118 | 8 | 0 |
+| `integrations/mvs_lookup.py` | done | 65 | 65 | 53 | 12 | 0 | 0 |
+| `integrations/privacy.py` | done | 1 | 1 | 1 | 0 | 0 | 0 |
+| `integrations/providers.py` | done | 185 | 185 | 132 | 48 | 5 | 0 |
+| `integrations/registry.py` | done | 47 | 47 | 27 | 20 | 0 | 0 |
+| `integrations/serializers.py` | done | 70 | 70 | 36 | 34 | 0 | 0 |
+| `integrations/services.py` | done | 155 | 155 | 107 | 48 | 0 | 0 |
+| `integrations/tasks.py` | done | 102 | 102 | 71 | 31 | 0 | 0 |
+| `integrations/validators.py` | done | 1 | 1 | 1 | 0 | 0 | 0 |
+| `integrations/views.py` | done | 110 | 110 | 88 | 21 | 1 | 0 |
+| `landings/admin.py` | done | 48 | 48 | 17 | 21 | 10 | 0 |
+| `landings/management/commands/seed_landing_pages.py` | done | 33 | 33 | 17 | 13 | 3 | 0 |
+| `landings/models.py` | done | 232 | 232 | 129 | 103 | 0 | 0 |
+| `landings/serializers.py` | done | 23 | 23 | 19 | 4 | 0 | 0 |
+| `landings/services.py` | done | 199 | 199 | 173 | 20 | 6 | 0 |
+| `landings/signals.py` | done | 1 | 1 | 1 | 0 | 0 | 0 |
+| `landings/views.py` | done | 15 | 15 | 13 | 2 | 0 | 0 |
+| `leads/admin.py` | done | 260 | 260 | 175 | 83 | 2 | 0 |
+| `leads/client_mail.py` | done | 35 | 35 | 32 | 3 | 0 | 0 |
+| `leads/commission.py` | done | 249 | 249 | 232 | 17 | 0 | 0 |
+| `leads/crm.py` | done | 124 | 124 | 96 | 22 | 6 | 0 |
+| `leads/deal_actual.py` | done | 158 | 158 | 141 | 17 | 0 | 0 |
+| `leads/exports.py` | done | 39 | 39 | 33 | 6 | 0 | 0 |
+| `leads/funnel.py` | done | 79 | 79 | 55 | 24 | 0 | 0 |
+| `leads/management/commands/channel_report.py` | done | 33 | 33 | 29 | 4 | 0 | 0 |
+| `leads/management/commands/repeat_lead_erasure.py` | done | 2 | 2 | 1 | 1 | 0 | 0 |
+| `leads/models.py` | done | 479 | 479 | 186 | 291 | 2 | 0 |
+| `leads/notify.py` | done | 155 | 155 | 105 | 41 | 9 | 0 |
+| `leads/serializers.py` | done | 354 | 354 | 239 | 115 | 0 | 0 |
+| `leads/services.py` | done | 417 | 417 | 331 | 85 | 1 | 0 |
+| `leads/signals.py` | done | 3 | 3 | 3 | 0 | 0 | 0 |
+| `leads/tasks.py` | done | 365 | 365 | 255 | 102 | 8 | 0 |
+| `leads/views.py` | done | 135 | 135 | 116 | 18 | 1 | 0 |
+| `listings/admin.py` | done | 30 | 30 | 14 | 13 | 3 | 0 |
+| `listings/filters.py` | done | 12 | 12 | 12 | 0 | 0 | 0 |
+| `listings/lifecycle.py` | done | 8 | 8 | 6 | 2 | 0 | 0 |
+| `listings/models.py` | done | 60 | 60 | 24 | 36 | 0 | 0 |
+| `listings/permissions.py` | done | 4 | 4 | 4 | 0 | 0 | 0 |
+| `listings/serializers.py` | done | 79 | 79 | 35 | 36 | 8 | 0 |
+| `listings/views.py` | done | 6 | 6 | 6 | 0 | 0 | 0 |
+| `local_listings/admin.py` | done | 404 | 404 | 254 | 136 | 14 | 0 |
+| `local_listings/antispam.py` | done | 19 | 19 | 18 | 1 | 0 | 0 |
+| `local_listings/csv_import.py` | done | 188 | 188 | 152 | 36 | 0 | 0 |
+| `local_listings/dealer_feed.py` | done | 376 | 376 | 307 | 66 | 3 | 0 |
+| `local_listings/dealer_limits.py` | done | 74 | 74 | 63 | 11 | 0 | 0 |
+| `local_listings/dealer_pages.py` | done | 84 | 84 | 61 | 21 | 2 | 0 |
+| `local_listings/dealer_views.py` | done | 74 | 74 | 43 | 31 | 0 | 0 |
+| `local_listings/feed_views.py` | done | 29 | 29 | 17 | 12 | 0 | 0 |
+| `local_listings/filters.py` | done | 215 | 215 | 189 | 21 | 5 | 0 |
+| `local_listings/geo.py` | done | 102 | 102 | 77 | 25 | 0 | 0 |
+| `local_listings/hubs.py` | done | 36 | 36 | 27 | 9 | 0 | 0 |
+| `local_listings/import_views.py` | done | 31 | 31 | 16 | 15 | 0 | 0 |
+| `local_listings/link_import.py` | done | 407 | 407 | 277 | 126 | 4 | 0 |
+| `local_listings/link_import_views.py` | done | 17 | 17 | 13 | 4 | 0 | 0 |
+| `local_listings/management/commands/import_katottg.py` | done | 113 | 113 | 60 | 44 | 9 | 0 |
+| `local_listings/management/commands/purge_listing_photos.py` | done | 9 | 9 | 9 | 0 | 0 | 0 |
+| `local_listings/management/commands/regenerate_listing_photos.py` | done | 52 | 52 | 23 | 27 | 2 | 0 |
+| `local_listings/management/commands/seed_demo_listings.py` | done | 223 | 223 | 82 | 140 | 1 | 0 |
+| `local_listings/management/commands/seed_regions.py` | done | 26 | 26 | 12 | 12 | 2 | 0 |
+| `local_listings/models.py` | done | 761 | 761 | 339 | 418 | 4 | 0 |
+| `local_listings/moderation_hints.py` | done | 123 | 123 | 110 | 13 | 0 | 0 |
+| `local_listings/moderation_notify.py` | done | 33 | 33 | 18 | 11 | 4 | 0 |
+| `local_listings/permissions.py` | done | 18 | 18 | 18 | 0 | 0 | 0 |
+| `local_listings/phone.py` | done | 11 | 11 | 9 | 2 | 0 | 0 |
+| `local_listings/photo_hash.py` | done | 83 | 83 | 51 | 32 | 0 | 0 |
+| `local_listings/places.py` | done | 39 | 39 | 33 | 6 | 0 | 0 |
+| `local_listings/privacy.py` | done | 4 | 4 | 3 | 1 | 0 | 0 |
+| `local_listings/registry_admin.py` | done | 17 | 17 | 14 | 3 | 0 | 0 |
+| `local_listings/registry_check.py` | done | 75 | 75 | 53 | 22 | 0 | 0 |
+| `local_listings/registry_views.py` | done | 33 | 33 | 29 | 4 | 0 | 0 |
+| `local_listings/reports.py` | done | 2 | 2 | 2 | 0 | 0 | 0 |
+| `local_listings/search.py` | done | 204 | 204 | 56 | 25 | 123 | 0 |
+| `local_listings/seller_stats.py` | done | 164 | 164 | 134 | 30 | 0 | 0 |
+| `local_listings/serializers.py` | done | 588 | 588 | 350 | 237 | 1 | 0 |
+| `local_listings/services.py` | done | 633 | 633 | 517 | 111 | 5 | 0 |
+| `local_listings/signals.py` | done | 6 | 6 | 5 | 1 | 0 | 0 |
+| `local_listings/stats.py` | done | 48 | 48 | 25 | 22 | 1 | 0 |
+| `local_listings/status.py` | done | 61 | 61 | 49 | 12 | 0 | 0 |
+| `local_listings/submission.py` | done | 135 | 135 | 111 | 23 | 1 | 0 |
+| `local_listings/tasks.py` | done | 149 | 149 | 91 | 54 | 4 | 0 |
+| `local_listings/throttles.py` | done | 64 | 64 | 49 | 7 | 8 | 0 |
+| `local_listings/transitions.py` | done | 236 | 236 | 196 | 40 | 0 | 0 |
+| `local_listings/validators.py` | done | 127 | 127 | 94 | 33 | 0 | 0 |
+| `local_listings/views.py` | done | 240 | 240 | 189 | 49 | 2 | 0 |
+| `messaging/admin.py` | done | 11 | 11 | 4 | 7 | 0 | 0 |
+| `messaging/direct.py` | done | 172 | 172 | 149 | 23 | 0 | 0 |
+| `messaging/exceptions.py` | done | 5 | 5 | 4 | 1 | 0 | 0 |
+| `messaging/models.py` | done | 37 | 37 | 16 | 21 | 0 | 0 |
+| `messaging/privacy.py` | done | 4 | 4 | 4 | 0 | 0 | 0 |
+| `messaging/safety.py` | done | 60 | 60 | 47 | 11 | 2 | 0 |
+| `messaging/serializers.py` | done | 180 | 180 | 107 | 73 | 0 | 0 |
+| `messaging/services.py` | done | 224 | 224 | 198 | 22 | 4 | 0 |
+| `messaging/signals.py` | done | 1 | 1 | 1 | 0 | 0 | 0 |
+| `messaging/throttles.py` | done | 2 | 2 | 2 | 0 | 0 | 0 |
+| `messaging/views.py` | done | 130 | 130 | 106 | 24 | 0 | 0 |
+| `metrics/admin.py` | done | 67 | 67 | 58 | 9 | 0 | 0 |
+| `metrics/dashboard.py` | done | 135 | 135 | 122 | 13 | 0 | 0 |
+| `metrics/management/commands/weekly_funnel_report.py` | done | 13 | 13 | 9 | 4 | 0 | 0 |
+| `metrics/models.py` | done | 5 | 5 | 0 | 5 | 0 | 0 |
+| `metrics/reports.py` | done | 87 | 87 | 82 | 5 | 0 | 0 |
+| `metrics/serializers.py` | done | 5 | 5 | 5 | 0 | 0 | 0 |
+| `metrics/services.py` | done | 18 | 18 | 13 | 3 | 2 | 0 |
+| `metrics/tasks.py` | done | 31 | 31 | 11 | 20 | 0 | 0 |
+| `metrics/views.py` | done | 2 | 2 | 2 | 0 | 0 | 0 |
+| `notifications/admin.py` | done | 11 | 11 | 0 | 10 | 1 | 0 |
+| `notifications/deferred.py` | done | 104 | 104 | 80 | 20 | 4 | 0 |
+| `notifications/email.py` | done | 34 | 34 | 33 | 1 | 0 | 0 |
+| `notifications/email_kinds.py` | done | 10 | 10 | 9 | 1 | 0 | 0 |
+| `notifications/models.py` | done | 70 | 70 | 8 | 62 | 0 | 0 |
+| `notifications/preferences.py` | done | 100 | 100 | 94 | 6 | 0 | 0 |
 | `notifications/privacy.py` | done | 1 | 1 | 1 | 0 | 0 | 0 |
-| `notifications/services.py` | not started | 82 | 0 | 0 | 0 | 0 | 0 |
-| `notifications/settings_views.py` | not started | 39 | 0 | 0 | 0 | 0 | 0 |
-| `notifications/tasks.py` | not started | 20 | 0 | 0 | 0 | 0 | 0 |
-| `notifications/tokens.py` | not started | 55 | 0 | 0 | 0 | 0 | 0 |
-| `notifications/unsubscribe_views.py` | not started | 26 | 0 | 0 | 0 | 0 | 0 |
-| `notifications/views.py` | not started | 16 | 0 | 0 | 0 | 0 | 0 |
-| `payments/admin.py` | in progress | 79 | 29 | 26 | 3 | 0 | 0 |
-| `payments/exports.py` | in progress | 14 | 5 | 4 | 1 | 0 | 0 |
-| `payments/fiscal.py` | in progress | 7 | 3 | 0 | 3 | 0 | 0 |
-| `payments/liqpay_client.py` | in progress | 32 | 15 | 15 | 0 | 0 | 0 |
-| `payments/models.py` | in progress | 88 | 13 | 13 | 0 | 0 | 0 |
-| `payments/providers.py` | in progress | 97 | 52 | 52 | 0 | 0 | 0 |
-| `payments/serializers.py` | in progress | 52 | 15 | 15 | 0 | 0 | 0 |
-| `payments/services.py` | in progress | 447 | 205 | 199 | 6 | 0 | 0 |
-| `payments/tasks.py` | in progress | 56 | 38 | 24 | 14 | 0 | 0 |
-| `payments/views.py` | in progress | 45 | 41 | 40 | 1 | 0 | 0 |
-| `pricing/admin.py` | not started | 45 | 0 | 0 | 0 | 0 | 0 |
-| `pricing/cache.py` | not started | 27 | 0 | 0 | 0 | 0 | 0 |
-| `pricing/calculator.py` | in progress | 642 | 251 | 233 | 18 | 0 | 0 |
-| `pricing/fee_tables.py` | in progress | 70 | 1 | 1 | 0 | 0 | 0 |
-| `pricing/fee_watch.py` | not started | 81 | 0 | 0 | 0 | 0 | 0 |
-| `pricing/hooks.py` | not started | 2 | 0 | 0 | 0 | 0 | 0 |
-| `pricing/inputs.py` | not started | 3 | 0 | 0 | 0 | 0 | 0 |
-| `pricing/listing_estimate.py` | not started | 88 | 0 | 0 | 0 | 0 | 0 |
-| `pricing/management/commands/check_fee_tables.py` | not started | 13 | 0 | 0 | 0 | 0 | 0 |
-| `pricing/management/commands/fetch_nbu_rates.py` | not started | 16 | 0 | 0 | 0 | 0 | 0 |
-| `pricing/management/commands/seed_auction_fees.py` | not started | 122 | 0 | 0 | 0 | 0 | 0 |
-| `pricing/management/commands/seed_rates.py` | in progress | 136 | 1 | 0 | 0 | 1 | 0 |
-| `pricing/models.py` | in progress | 532 | 1 | 0 | 1 | 0 | 0 |
-| `pricing/nbu.py` | not started | 51 | 0 | 0 | 0 | 0 | 0 |
-| `pricing/privacy.py` | not started | 1 | 0 | 0 | 0 | 0 | 0 |
-| `pricing/rates_provider.py` | not started | 60 | 0 | 0 | 0 | 0 | 0 |
-| `pricing/serializers.py` | not started | 120 | 0 | 0 | 0 | 0 | 0 |
-| `pricing/services.py` | not started | 46 | 0 | 0 | 0 | 0 | 0 |
-| `pricing/signals.py` | not started | 14 | 0 | 0 | 0 | 0 | 0 |
-| `pricing/tasks.py` | not started | 51 | 0 | 0 | 0 | 0 | 0 |
-| `pricing/views.py` | not started | 102 | 0 | 0 | 0 | 0 | 0 |
-| `reports/admin.py` | in progress | 203 | 1 | 1 | 0 | 0 | 0 |
-| `reports/mine.py` | not started | 47 | 0 | 0 | 0 | 0 | 0 |
-| `reports/models.py` | not started | 64 | 0 | 0 | 0 | 0 | 0 |
-| `reports/serializers.py` | not started | 135 | 0 | 0 | 0 | 0 | 0 |
-| `reports/services.py` | not started | 95 | 0 | 0 | 0 | 0 | 0 |
-| `reports/tasks.py` | not started | 14 | 0 | 0 | 0 | 0 | 0 |
-| `reports/views.py` | not started | 8 | 0 | 0 | 0 | 0 | 0 |
-| `saved_searches/admin.py` | not started | 1 | 0 | 0 | 0 | 0 | 0 |
-| `saved_searches/emails.py` | in progress | 43 | 1 | 1 | 0 | 0 | 0 |
-| `saved_searches/kinds.py` | not started | 2 | 0 | 0 | 0 | 0 | 0 |
-| `saved_searches/lot_alerts.py` | not started | 133 | 0 | 0 | 0 | 0 | 0 |
-| `saved_searches/models.py` | not started | 52 | 0 | 0 | 0 | 0 | 0 |
-| `saved_searches/serializers.py` | not started | 52 | 0 | 0 | 0 | 0 | 0 |
-| `saved_searches/tasks.py` | not started | 124 | 0 | 0 | 0 | 0 | 0 |
-| `saved_searches/telegram_ads.py` | not started | 34 | 0 | 0 | 0 | 0 | 0 |
-| `saved_searches/views.py` | not started | 7 | 0 | 0 | 0 | 0 | 0 |
-| `services/account.py` | not started | 16 | 0 | 0 | 0 | 0 | 0 |
-| `services/admin.py` | not started | 129 | 0 | 0 | 0 | 0 | 0 |
-| `services/booking.py` | in progress | 128 | 1 | 1 | 0 | 0 | 0 |
-| `services/booking_serializers.py` | not started | 16 | 0 | 0 | 0 | 0 | 0 |
-| `services/booking_views.py` | not started | 16 | 0 | 0 | 0 | 0 | 0 |
-| `services/contact_log.py` | not started | 30 | 0 | 0 | 0 | 0 | 0 |
-| `services/feed.py` | not started | 225 | 0 | 0 | 0 | 0 | 0 |
-| `services/feed_serializers.py` | not started | 81 | 0 | 0 | 0 | 0 | 0 |
-| `services/feed_views.py` | not started | 45 | 0 | 0 | 0 | 0 | 0 |
-| `services/filters.py` | in progress | 75 | 1 | 1 | 0 | 0 | 0 |
-| `services/master.py` | not started | 10 | 0 | 0 | 0 | 0 | 0 |
-| `services/models.py` | not started | 333 | 0 | 0 | 0 | 0 | 0 |
-| `services/notify.py` | not started | 52 | 0 | 0 | 0 | 0 | 0 |
-| `services/serializers.py` | in progress | 172 | 1 | 0 | 1 | 0 | 0 |
-| `services/signals.py` | not started | 7 | 0 | 0 | 0 | 0 | 0 |
-| `services/tasks.py` | not started | 27 | 0 | 0 | 0 | 0 | 0 |
-| `services/views.py` | not started | 177 | 0 | 0 | 0 | 0 | 0 |
-| `services/workflow.py` | not started | 141 | 0 | 0 | 0 | 0 | 0 |
-| `shipments/admin.py` | not started | 33 | 0 | 0 | 0 | 0 | 0 |
-| `shipments/models.py` | not started | 35 | 0 | 0 | 0 | 0 | 0 |
-| `shipments/serializers.py` | not started | 18 | 0 | 0 | 0 | 0 | 0 |
-| `shipments/services.py` | not started | 1 | 0 | 0 | 0 | 0 | 0 |
-| `shipments/views.py` | not started | 5 | 0 | 0 | 0 | 0 | 0 |
-| `site_settings/admin.py` | not started | 5 | 0 | 0 | 0 | 0 | 0 |
-| `site_settings/models.py` | not started | 112 | 0 | 0 | 0 | 0 | 0 |
-| `site_settings/sections.py` | not started | 12 | 0 | 0 | 0 | 0 | 0 |
-| `site_settings/serializers.py` | not started | 25 | 0 | 0 | 0 | 0 | 0 |
-| `site_settings/signals.py` | not started | 1 | 0 | 0 | 0 | 0 | 0 |
-| `site_settings/views.py` | not started | 4 | 0 | 0 | 0 | 0 | 0 |
-| `task_ledger/admin.py` | not started | 22 | 0 | 0 | 0 | 0 | 0 |
-| `task_ledger/models.py` | not started | 20 | 0 | 0 | 0 | 0 | 0 |
-| `task_ledger/retry.py` | not started | 28 | 0 | 0 | 0 | 0 | 0 |
-| `task_ledger/sanitize.py` | not started | 52 | 0 | 0 | 0 | 0 | 0 |
-| `task_ledger/signals.py` | not started | 28 | 0 | 0 | 0 | 0 | 0 |
-| `task_ledger/tasks.py` | not started | 8 | 0 | 0 | 0 | 0 | 0 |
-| `telegram_bot/ad_dialog.py` | in progress | 141 | 1 | 1 | 0 | 0 | 0 |
-| `telegram_bot/ad_editor.py` | in progress | 482 | 1 | 1 | 0 | 0 | 0 |
-| `telegram_bot/ad_form.py` | not started | 184 | 0 | 0 | 0 | 0 | 0 |
-| `telegram_bot/ad_handlers.py` | not started | 74 | 0 | 0 | 0 | 0 | 0 |
-| `telegram_bot/ad_tasks.py` | not started | 72 | 0 | 0 | 0 | 0 | 0 |
-| `telegram_bot/ad_text.py` | in progress | 472 | 1 | 1 | 0 | 0 | 0 |
-| `telegram_bot/admin.py` | not started | 47 | 0 | 0 | 0 | 0 | 0 |
-| `telegram_bot/bot_commands.py` | not started | 4 | 0 | 0 | 0 | 0 | 0 |
-| `telegram_bot/car_search.py` | not started | 148 | 0 | 0 | 0 | 0 | 0 |
-| `telegram_bot/channel.py` | in progress | 267 | 1 | 0 | 1 | 0 | 0 |
-| `telegram_bot/digest.py` | not started | 91 | 0 | 0 | 0 | 0 | 0 |
-| `telegram_bot/dispatcher.py` | not started | 3 | 0 | 0 | 0 | 0 | 0 |
-| `telegram_bot/formatting.py` | not started | 49 | 0 | 0 | 0 | 0 | 0 |
-| `telegram_bot/handlers.py` | in progress | 123 | 1 | 1 | 0 | 0 | 0 |
-| `telegram_bot/linking.py` | not started | 35 | 0 | 0 | 0 | 0 | 0 |
-| `telegram_bot/management/commands/run_bot.py` | not started | 24 | 0 | 0 | 0 | 0 | 0 |
-| `telegram_bot/management/commands/set_bot_commands.py` | not started | 9 | 0 | 0 | 0 | 0 | 0 |
-| `telegram_bot/management/commands/set_webhook.py` | not started | 4 | 0 | 0 | 0 | 0 | 0 |
-| `telegram_bot/management/commands/unset_webhook.py` | not started | 6 | 0 | 0 | 0 | 0 | 0 |
-| `telegram_bot/master_menu.py` | not started | 127 | 0 | 0 | 0 | 0 | 0 |
-| `telegram_bot/menu.py` | not started | 72 | 0 | 0 | 0 | 0 | 0 |
-| `telegram_bot/menu_handlers.py` | not started | 70 | 0 | 0 | 0 | 0 | 0 |
-| `telegram_bot/middleware.py` | not started | 5 | 0 | 0 | 0 | 0 | 0 |
-| `telegram_bot/models.py` | not started | 123 | 0 | 0 | 0 | 0 | 0 |
-| `telegram_bot/moderation.py` | in progress | 94 | 1 | 1 | 0 | 0 | 0 |
-| `telegram_bot/moderation_handlers.py` | not started | 29 | 0 | 0 | 0 | 0 | 0 |
-| `telegram_bot/my_ads.py` | not started | 53 | 0 | 0 | 0 | 0 | 0 |
-| `telegram_bot/phone_verify.py` | not started | 52 | 0 | 0 | 0 | 0 | 0 |
-| `telegram_bot/prigon.py` | not started | 181 | 0 | 0 | 0 | 0 | 0 |
-| `telegram_bot/prigon_state.py` | not started | 58 | 0 | 0 | 0 | 0 | 0 |
-| `telegram_bot/provider.py` | in progress | 96 | 1 | 0 | 0 | 1 | 0 |
-| `telegram_bot/search_handlers.py` | not started | 64 | 0 | 0 | 0 | 0 | 0 |
-| `telegram_bot/show.py` | not started | 32 | 0 | 0 | 0 | 0 | 0 |
-| `telegram_bot/signals.py` | not started | 44 | 0 | 0 | 0 | 0 | 0 |
-| `telegram_bot/tasks.py` | not started | 143 | 0 | 0 | 0 | 0 | 0 |
-| `telegram_bot/text_registry.py` | not started | 2 | 0 | 0 | 0 | 0 | 0 |
-| `telegram_bot/texts.py` | not started | 184 | 0 | 0 | 0 | 0 | 0 |
-| `telegram_bot/views.py` | in progress | 75 | 1 | 1 | 0 | 0 | 0 |
-| `telegram_bot/webhook_setup.py` | not started | 19 | 0 | 0 | 0 | 0 | 0 |
-| `users/admin.py` | in progress | 237 | 93 | 76 | 12 | 5 | 0 |
-| `users/authentication.py` | not started | 26 | 0 | 0 | 0 | 0 | 0 |
-| `users/consents.py` | not started | 15 | 0 | 0 | 0 | 0 | 0 |
-| `users/cookies.py` | not started | 5 | 0 | 0 | 0 | 0 | 0 |
-| `users/display.py` | not started | 15 | 0 | 0 | 0 | 0 | 0 |
-| `users/email_change.py` | not started | 79 | 0 | 0 | 0 | 0 | 0 |
-| `users/emails.py` | not started | 46 | 0 | 0 | 0 | 0 | 0 |
-| `users/export.py` | not started | 63 | 0 | 0 | 0 | 0 | 0 |
-| `users/jwt.py` | in progress | 32 | 1 | 0 | 0 | 1 | 0 |
-| `users/lockout.py` | not started | 44 | 0 | 0 | 0 | 0 | 0 |
-| `users/management/commands/e2e_cleanup.py` | not started | 56 | 0 | 0 | 0 | 0 | 0 |
-| `users/management/commands/e2e_seed.py` | not started | 325 | 0 | 0 | 0 | 0 | 0 |
-| `users/management/commands/link_oidc_user.py` | not started | 28 | 0 | 0 | 0 | 0 | 0 |
-| `users/models.py` | in progress | 201 | 1 | 0 | 1 | 0 | 0 |
-| `users/new_account.py` | not started | 181 | 0 | 0 | 0 | 0 | 0 |
-| `users/oidc.py` | not started | 108 | 0 | 0 | 0 | 0 | 0 |
-| `users/oidc_views.py` | not started | 39 | 0 | 0 | 0 | 0 | 0 |
-| `users/permissions.py` | not started | 13 | 0 | 0 | 0 | 0 | 0 |
-| `users/serializers.py` | in progress | 131 | 1 | 0 | 0 | 1 | 0 |
-| `users/services.py` | not started | 279 | 0 | 0 | 0 | 0 | 0 |
-| `users/sessions.py` | not started | 14 | 0 | 0 | 0 | 0 | 0 |
-| `users/social.py` | not started | 87 | 0 | 0 | 0 | 0 | 0 |
-| `users/social_views.py` | in progress | 103 | 1 | 0 | 1 | 0 | 0 |
-| `users/tasks.py` | not started | 41 | 0 | 0 | 0 | 0 | 0 |
-| `users/throttles.py` | not started | 22 | 0 | 0 | 0 | 0 | 0 |
-| `users/tokens.py` | not started | 23 | 0 | 0 | 0 | 0 | 0 |
-| `users/views.py` | not started | 211 | 0 | 0 | 0 | 0 | 0 |
-| `vehicles/admin.py` | not started | 27 | 0 | 0 | 0 | 0 | 0 |
-| `vehicles/bodies.py` | not started | 31 | 0 | 0 | 0 | 0 | 0 |
-| `vehicles/catalog.py` | not started | 92 | 0 | 0 | 0 | 0 | 0 |
-| `vehicles/management/commands/import_vehicle_catalog.py` | not started | 40 | 0 | 0 | 0 | 0 | 0 |
-| `vehicles/management/commands/link_listings_to_catalog.py` | not started | 39 | 0 | 0 | 0 | 0 | 0 |
-| `vehicles/management/commands/sanitize_existing_images.py` | not started | 86 | 0 | 0 | 0 | 0 | 0 |
-| `vehicles/models.py` | not started | 51 | 0 | 0 | 0 | 0 | 0 |
-| `vehicles/registry_names.py` | not started | 91 | 0 | 0 | 0 | 0 | 0 |
-| `vehicles/serializers.py` | not started | 2 | 0 | 0 | 0 | 0 | 0 |
-| `vehicles/signals.py` | not started | 8 | 0 | 0 | 0 | 0 | 0 |
-| `vehicles/views.py` | not started | 4 | 0 | 0 | 0 | 0 | 0 |
+| `notifications/services.py` | done | 82 | 82 | 69 | 8 | 5 | 0 |
+| `notifications/settings_views.py` | done | 39 | 39 | 37 | 2 | 0 | 0 |
+| `notifications/tasks.py` | done | 20 | 20 | 9 | 11 | 0 | 0 |
+| `notifications/tokens.py` | done | 55 | 55 | 43 | 12 | 0 | 0 |
+| `notifications/unsubscribe_views.py` | done | 26 | 26 | 26 | 0 | 0 | 0 |
+| `notifications/views.py` | done | 16 | 16 | 15 | 1 | 0 | 0 |
+| `payments/admin.py` | done | 79 | 79 | 67 | 12 | 0 | 0 |
+| `payments/exports.py` | done | 14 | 14 | 11 | 3 | 0 | 0 |
+| `payments/fiscal.py` | done | 7 | 7 | 0 | 7 | 0 | 0 |
+| `payments/liqpay_client.py` | done | 32 | 32 | 32 | 0 | 0 | 0 |
+| `payments/models.py` | done | 88 | 88 | 39 | 49 | 0 | 0 |
+| `payments/providers.py` | done | 97 | 97 | 89 | 8 | 0 | 0 |
+| `payments/serializers.py` | done | 52 | 52 | 40 | 12 | 0 | 0 |
+| `payments/services.py` | done | 447 | 447 | 400 | 47 | 0 | 0 |
+| `payments/tasks.py` | done | 56 | 56 | 33 | 23 | 0 | 0 |
+| `payments/views.py` | done | 45 | 45 | 43 | 2 | 0 | 0 |
+| `pricing/admin.py` | done | 45 | 45 | 15 | 18 | 12 | 0 |
+| `pricing/cache.py` | done | 27 | 27 | 6 | 3 | 18 | 0 |
+| `pricing/calculator.py` | done | 642 | 642 | 585 | 57 | 0 | 0 |
+| `pricing/fee_tables.py` | done | 70 | 70 | 55 | 15 | 0 | 0 |
+| `pricing/fee_watch.py` | done | 81 | 81 | 68 | 13 | 0 | 0 |
+| `pricing/hooks.py` | done | 2 | 2 | 1 | 1 | 0 | 0 |
+| `pricing/inputs.py` | done | 3 | 3 | 3 | 0 | 0 | 0 |
+| `pricing/listing_estimate.py` | done | 88 | 88 | 80 | 7 | 1 | 0 |
+| `pricing/management/commands/check_fee_tables.py` | done | 13 | 13 | 11 | 2 | 0 | 0 |
+| `pricing/management/commands/fetch_nbu_rates.py` | done | 16 | 16 | 2 | 0 | 14 | 0 |
+| `pricing/management/commands/seed_auction_fees.py` | done | 122 | 122 | 36 | 84 | 2 | 0 |
+| `pricing/management/commands/seed_rates.py` | done | 136 | 136 | 83 | 45 | 8 | 0 |
+| `pricing/models.py` | done | 532 | 532 | 220 | 275 | 37 | 0 |
+| `pricing/nbu.py` | done | 51 | 51 | 42 | 9 | 0 | 0 |
+| `pricing/privacy.py` | done | 1 | 1 | 1 | 0 | 0 | 0 |
+| `pricing/rates_provider.py` | done | 60 | 60 | 38 | 18 | 4 | 0 |
+| `pricing/serializers.py` | done | 120 | 120 | 85 | 35 | 0 | 0 |
+| `pricing/services.py` | done | 46 | 46 | 41 | 4 | 1 | 0 |
+| `pricing/signals.py` | done | 14 | 14 | 8 | 6 | 0 | 0 |
+| `pricing/tasks.py` | done | 51 | 51 | 23 | 28 | 0 | 0 |
+| `pricing/views.py` | done | 102 | 102 | 87 | 15 | 0 | 0 |
+| `reports/admin.py` | done | 203 | 203 | 138 | 59 | 6 | 0 |
+| `reports/mine.py` | done | 47 | 47 | 41 | 6 | 0 | 0 |
+| `reports/models.py` | done | 64 | 64 | 28 | 36 | 0 | 0 |
+| `reports/serializers.py` | done | 135 | 135 | 101 | 34 | 0 | 0 |
+| `reports/services.py` | done | 95 | 95 | 82 | 13 | 0 | 0 |
+| `reports/tasks.py` | done | 14 | 14 | 9 | 5 | 0 | 0 |
+| `reports/views.py` | done | 8 | 8 | 4 | 4 | 0 | 0 |
+| `saved_searches/admin.py` | done | 1 | 1 | 1 | 0 | 0 | 0 |
+| `saved_searches/emails.py` | done | 43 | 43 | 31 | 12 | 0 | 0 |
+| `saved_searches/kinds.py` | done | 2 | 2 | 2 | 0 | 0 | 0 |
+| `saved_searches/lot_alerts.py` | done | 133 | 133 | 104 | 26 | 3 | 0 |
+| `saved_searches/models.py` | done | 52 | 52 | 25 | 27 | 0 | 0 |
+| `saved_searches/serializers.py` | done | 52 | 52 | 44 | 6 | 2 | 0 |
+| `saved_searches/tasks.py` | done | 124 | 124 | 89 | 35 | 0 | 0 |
+| `saved_searches/telegram_ads.py` | done | 34 | 34 | 26 | 8 | 0 | 0 |
+| `saved_searches/views.py` | done | 7 | 7 | 7 | 0 | 0 | 0 |
+| `services/account.py` | done | 16 | 16 | 11 | 5 | 0 | 0 |
+| `services/admin.py` | done | 129 | 129 | 60 | 64 | 5 | 0 |
+| `services/booking.py` | done | 128 | 128 | 101 | 26 | 1 | 0 |
+| `services/booking_serializers.py` | done | 16 | 16 | 8 | 8 | 0 | 0 |
+| `services/booking_views.py` | done | 16 | 16 | 13 | 3 | 0 | 0 |
+| `services/contact_log.py` | done | 30 | 30 | 22 | 8 | 0 | 0 |
+| `services/feed.py` | done | 225 | 225 | 178 | 42 | 5 | 0 |
+| `services/feed_serializers.py` | done | 81 | 81 | 43 | 38 | 0 | 0 |
+| `services/feed_views.py` | done | 45 | 45 | 27 | 17 | 1 | 0 |
+| `services/filters.py` | done | 75 | 75 | 46 | 29 | 0 | 0 |
+| `services/master.py` | done | 10 | 10 | 8 | 2 | 0 | 0 |
+| `services/models.py` | done | 333 | 333 | 113 | 220 | 0 | 0 |
+| `services/notify.py` | done | 52 | 52 | 42 | 10 | 0 | 0 |
+| `services/serializers.py` | done | 172 | 172 | 89 | 82 | 1 | 0 |
+| `services/signals.py` | done | 7 | 7 | 7 | 0 | 0 | 0 |
+| `services/tasks.py` | done | 27 | 27 | 10 | 17 | 0 | 0 |
+| `services/views.py` | done | 177 | 177 | 130 | 44 | 3 | 0 |
+| `services/workflow.py` | done | 141 | 141 | 114 | 21 | 6 | 0 |
+| `shipments/admin.py` | done | 33 | 33 | 9 | 24 | 0 | 0 |
+| `shipments/models.py` | done | 35 | 35 | 17 | 18 | 0 | 0 |
+| `shipments/serializers.py` | done | 18 | 18 | 2 | 16 | 0 | 0 |
+| `shipments/services.py` | done | 1 | 1 | 0 | 1 | 0 | 0 |
+| `shipments/views.py` | done | 5 | 5 | 5 | 0 | 0 | 0 |
+| `site_settings/admin.py` | done | 5 | 5 | 5 | 0 | 0 | 0 |
+| `site_settings/models.py` | done | 112 | 112 | 63 | 49 | 0 | 0 |
+| `site_settings/sections.py` | done | 12 | 12 | 10 | 2 | 0 | 0 |
+| `site_settings/serializers.py` | done | 25 | 25 | 13 | 12 | 0 | 0 |
+| `site_settings/signals.py` | done | 1 | 1 | 1 | 0 | 0 | 0 |
+| `site_settings/views.py` | done | 4 | 4 | 2 | 2 | 0 | 0 |
+| `task_ledger/admin.py` | done | 22 | 22 | 16 | 5 | 1 | 0 |
+| `task_ledger/models.py` | done | 20 | 20 | 3 | 17 | 0 | 0 |
+| `task_ledger/retry.py` | done | 28 | 28 | 26 | 2 | 0 | 0 |
+| `task_ledger/sanitize.py` | done | 52 | 52 | 41 | 11 | 0 | 0 |
+| `task_ledger/signals.py` | done | 28 | 28 | 13 | 14 | 1 | 0 |
+| `task_ledger/tasks.py` | done | 8 | 8 | 4 | 4 | 0 | 0 |
+| `telegram_bot/ad_dialog.py` | done | 141 | 141 | 96 | 44 | 1 | 0 |
+| `telegram_bot/ad_editor.py` | done | 482 | 482 | 334 | 145 | 3 | 0 |
+| `telegram_bot/ad_form.py` | done | 184 | 184 | 128 | 37 | 19 | 0 |
+| `telegram_bot/ad_handlers.py` | done | 74 | 74 | 52 | 22 | 0 | 0 |
+| `telegram_bot/ad_tasks.py` | done | 72 | 72 | 53 | 18 | 1 | 0 |
+| `telegram_bot/ad_text.py` | done | 472 | 472 | 375 | 97 | 0 | 0 |
+| `telegram_bot/admin.py` | done | 47 | 47 | 27 | 18 | 2 | 0 |
+| `telegram_bot/bot_commands.py` | done | 4 | 4 | 4 | 0 | 0 | 0 |
+| `telegram_bot/car_search.py` | done | 148 | 148 | 108 | 36 | 4 | 0 |
+| `telegram_bot/channel.py` | done | 267 | 267 | 227 | 37 | 3 | 0 |
+| `telegram_bot/digest.py` | done | 91 | 91 | 73 | 18 | 0 | 0 |
+| `telegram_bot/dispatcher.py` | done | 3 | 3 | 2 | 1 | 0 | 0 |
+| `telegram_bot/formatting.py` | done | 49 | 49 | 29 | 20 | 0 | 0 |
+| `telegram_bot/handlers.py` | done | 123 | 123 | 67 | 56 | 0 | 0 |
+| `telegram_bot/linking.py` | done | 35 | 35 | 32 | 3 | 0 | 0 |
+| `telegram_bot/management/commands/run_bot.py` | done | 24 | 24 | 21 | 3 | 0 | 0 |
+| `telegram_bot/management/commands/set_bot_commands.py` | done | 9 | 9 | 9 | 0 | 0 | 0 |
+| `telegram_bot/management/commands/set_webhook.py` | done | 4 | 4 | 4 | 0 | 0 | 0 |
+| `telegram_bot/management/commands/unset_webhook.py` | done | 6 | 6 | 2 | 4 | 0 | 0 |
+| `telegram_bot/master_menu.py` | done | 127 | 127 | 75 | 43 | 9 | 0 |
+| `telegram_bot/menu.py` | done | 72 | 72 | 57 | 15 | 0 | 0 |
+| `telegram_bot/menu_handlers.py` | done | 70 | 70 | 51 | 19 | 0 | 0 |
+| `telegram_bot/middleware.py` | done | 5 | 5 | 5 | 0 | 0 | 0 |
+| `telegram_bot/models.py` | done | 123 | 123 | 51 | 72 | 0 | 0 |
+| `telegram_bot/moderation.py` | done | 94 | 94 | 71 | 20 | 3 | 0 |
+| `telegram_bot/moderation_handlers.py` | done | 29 | 29 | 25 | 4 | 0 | 0 |
+| `telegram_bot/my_ads.py` | done | 53 | 53 | 37 | 16 | 0 | 0 |
+| `telegram_bot/phone_verify.py` | done | 52 | 52 | 40 | 12 | 0 | 0 |
+| `telegram_bot/prigon.py` | done | 181 | 181 | 136 | 45 | 0 | 0 |
+| `telegram_bot/prigon_state.py` | done | 58 | 58 | 31 | 19 | 8 | 0 |
+| `telegram_bot/provider.py` | done | 96 | 96 | 76 | 11 | 9 | 0 |
+| `telegram_bot/search_handlers.py` | done | 64 | 64 | 34 | 29 | 1 | 0 |
+| `telegram_bot/show.py` | done | 32 | 32 | 26 | 4 | 2 | 0 |
+| `telegram_bot/signals.py` | done | 44 | 44 | 31 | 13 | 0 | 0 |
+| `telegram_bot/tasks.py` | done | 143 | 143 | 113 | 28 | 2 | 0 |
+| `telegram_bot/text_registry.py` | done | 2 | 2 | 2 | 0 | 0 | 0 |
+| `telegram_bot/texts.py` | done | 184 | 184 | 146 | 33 | 5 | 0 |
+| `telegram_bot/views.py` | done | 75 | 75 | 61 | 10 | 4 | 0 |
+| `telegram_bot/webhook_setup.py` | done | 19 | 19 | 19 | 0 | 0 | 0 |
+| `users/admin.py` | done | 237 | 237 | 175 | 56 | 6 | 0 |
+| `users/authentication.py` | done | 26 | 26 | 21 | 5 | 0 | 0 |
+| `users/consents.py` | done | 15 | 15 | 9 | 6 | 0 | 0 |
+| `users/cookies.py` | done | 5 | 5 | 5 | 0 | 0 | 0 |
+| `users/display.py` | done | 15 | 15 | 15 | 0 | 0 | 0 |
+| `users/email_change.py` | done | 79 | 79 | 69 | 10 | 0 | 0 |
+| `users/emails.py` | done | 46 | 46 | 29 | 15 | 2 | 0 |
+| `users/export.py` | done | 63 | 63 | 38 | 23 | 2 | 0 |
+| `users/jwt.py` | done | 32 | 32 | 23 | 1 | 8 | 0 |
+| `users/lockout.py` | done | 44 | 44 | 44 | 0 | 0 | 0 |
+| `users/management/commands/e2e_cleanup.py` | done | 56 | 56 | 55 | 1 | 0 | 0 |
+| `users/management/commands/e2e_seed.py` | done | 325 | 325 | 113 | 211 | 1 | 0 |
+| `users/management/commands/link_oidc_user.py` | done | 28 | 28 | 21 | 6 | 1 | 0 |
+| `users/models.py` | done | 201 | 201 | 79 | 121 | 1 | 0 |
+| `users/new_account.py` | done | 181 | 181 | 131 | 50 | 0 | 0 |
+| `users/oidc.py` | done | 108 | 108 | 100 | 8 | 0 | 0 |
+| `users/oidc_views.py` | done | 39 | 39 | 30 | 8 | 1 | 0 |
+| `users/permissions.py` | done | 13 | 13 | 13 | 0 | 0 | 0 |
+| `users/serializers.py` | done | 131 | 131 | 85 | 45 | 1 | 0 |
+| `users/services.py` | done | 279 | 279 | 223 | 54 | 2 | 0 |
+| `users/sessions.py` | done | 14 | 14 | 13 | 1 | 0 | 0 |
+| `users/social.py` | done | 87 | 87 | 73 | 14 | 0 | 0 |
+| `users/social_views.py` | done | 103 | 103 | 81 | 22 | 0 | 0 |
+| `users/tasks.py` | done | 41 | 41 | 24 | 16 | 1 | 0 |
+| `users/throttles.py` | done | 22 | 22 | 9 | 8 | 5 | 0 |
+| `users/tokens.py` | done | 23 | 23 | 16 | 4 | 3 | 0 |
+| `users/views.py` | done | 211 | 211 | 177 | 30 | 4 | 0 |
+| `vehicles/admin.py` | done | 27 | 27 | 14 | 13 | 0 | 0 |
+| `vehicles/bodies.py` | done | 31 | 31 | 27 | 4 | 0 | 0 |
+| `vehicles/catalog.py` | done | 92 | 92 | 52 | 34 | 6 | 0 |
+| `vehicles/management/commands/import_vehicle_catalog.py` | done | 40 | 40 | 28 | 7 | 5 | 0 |
+| `vehicles/management/commands/link_listings_to_catalog.py` | done | 39 | 39 | 31 | 8 | 0 | 0 |
+| `vehicles/management/commands/sanitize_existing_images.py` | done | 86 | 86 | 48 | 38 | 0 | 0 |
+| `vehicles/models.py` | done | 51 | 51 | 10 | 40 | 1 | 0 |
+| `vehicles/registry_names.py` | done | 91 | 91 | 73 | 18 | 0 | 0 |
+| `vehicles/serializers.py` | done | 2 | 2 | 0 | 2 | 0 | 0 |
+| `vehicles/signals.py` | done | 8 | 8 | 7 | 0 | 1 | 0 |
+| `vehicles/views.py` | done | 4 | 4 | 4 | 0 | 0 | 0 |
