@@ -153,7 +153,8 @@ class FunnelMonthTests(TestCase):
 
 class BrokerMessageTests(TestCase):
     def test_long_comment_is_cut_to_the_telegram_limit(self):
-        lead = numbered_lead(comment='😀<' * 3000)
+        lead = numbered_lead()
+        lead.comment = '😀<' * 3000  # longer than the column: PostgreSQL would not store it
         text = render_new_lead_text(lead, '{id} {comment}')
         self.assertTrue(TELEGRAM_LIMIT // 3 < tg_len(text) <= TELEGRAM_LIMIT)
         self.assertIn(lead.public_id, text)

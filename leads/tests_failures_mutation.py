@@ -129,7 +129,9 @@ class BrokerNoticeTests(TestCase):
     def test_text_of_exactly_the_limit_is_not_cut(self):
         for size, kept in ((notify.TELEGRAM_LIMIT, notify.TELEGRAM_LIMIT), (notify.TELEGRAM_LIMIT + 2, notify.TELEGRAM_LIMIT // 2 + 1)):
             with self.subTest(size=size):
-                self.assertEqual(len(notify.render_new_lead_text(numbered_lead(comment='я' * size), '{comment}')), kept)
+                lead = numbered_lead()
+                lead.comment = 'я' * size  # longer than the column: PostgreSQL would not store it
+                self.assertEqual(len(notify.render_new_lead_text(lead, '{comment}')), kept)
 
     def test_a_short_field_is_dropped_whole(self):
         fill = 'я' * (notify.TELEGRAM_LIMIT - 1)
