@@ -416,6 +416,13 @@ describe('a list: answers that come in the wrong order', () => {
     expect(fetch.mock.calls).toEqual([[1]]);
     expect(back.seen.map((r) => r.busy)).not.toContain(true);
   });
+  it('a page that is only partly new adds only the new rows', async () => {
+    const pages = [answer([1, 2], 'next'), answer([1, 2], 'next'), answer([2, 3])];
+    const h = await mount(vi.fn(async (page: number) => pages[page - 1]));
+    await act(async () => { h.current().load(); });
+    await act(() => h.current().loadMore());
+    expect(ids(h)).toEqual([1, 2, 3]);
+  });
   it('rows of a failed load are not kept for «back»', async () => {
     const h = await mount(vi.fn(async () => { throw new Error('down'); }), 'failed');
     await act(async () => { h.current().load(); });

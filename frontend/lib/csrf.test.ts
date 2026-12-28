@@ -26,7 +26,7 @@ describe('the token', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
   it('is asked for once for all who need it, and again next time', async () => {
-    const fetch = mockFetch(() => { setCookie('csrftoken=new'); return {}; });
+    const fetch = mockFetch(async () => { await Promise.resolve(); setCookie('csrftoken=new'); return {}; });
     expect(await Promise.all([csrf.getCsrfToken(), csrf.getCsrfToken()])).toEqual(['new', 'new']);
     expect(fetch).toHaveBeenCalledExactlyOnceWith('http://localhost:8000/api/v1/auth/csrf/', { credentials: 'include' });
     setCookie('csrftoken=; expires=Thu, 01 Jan 1970 00:00:00 GMT');

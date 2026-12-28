@@ -150,3 +150,5 @@ it('a missing rate is named in words, without the name of the table', () => {
   for (const text of details) expect(text).toMatch(/^[а-яіїє][а-яіїєА-ЯІЇЄ →]+: X для Y$/);
   expect(new Set(details).size).toBe(missing.length);
 });
+
+it('a zero inside a rate is a part of it', () => expect(percentFromDecimal('0.12050')).toBe('12.05'));

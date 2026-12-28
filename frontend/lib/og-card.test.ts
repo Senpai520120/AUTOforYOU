@@ -52,6 +52,9 @@ describe('cards for social networks', () => {
     api({ ...ON, [url]: { body: { ...hub, price_usd_min: null } } });
     expect(headers(await hubCard({ make: 'bmw' })).slice(0, 3)).toEqual([200, 'brand', 'public, max-age=60, s-maxage=60']);
     expect(texts(drawn.last as ReactNode)).toContain('BMW, Львів');
+    api({ ...ON, [url]: { body: { ...hub, city: null, price_usd_min: null } } });
+    await hubCard({ make: 'bmw' });
+    expect(texts(drawn.last as ReactNode)).not.toContain('BMW,');
     api({ ...ON, [url]: { status: 500, body: {} } });
     expect(headers(await hubCard({ make: 'bmw' })).slice(0, 3)).toEqual([200, 'brand', 'public, max-age=60, s-maxage=60']);
     api(ON);

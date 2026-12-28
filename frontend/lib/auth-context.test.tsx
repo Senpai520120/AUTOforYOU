@@ -57,9 +57,12 @@ describe('who is on the page', () => {
   });
   it('a guest is known without a request', async () => {
     session(false);
+    // A draft that is too old must not wait on a shared computer.
+    window.localStorage.setItem('listing_draft:1', '{"savedAt":1,"fields":{}}');
     const fetch = server();
     expect((await mount(useAuth)).current()).toMatchObject({ user: null, loading: false, checkFailed: false });
     expect(fetch).not.toHaveBeenCalled();
+    expect(window.localStorage).toHaveLength(0);
   });
   it('a failure of the server is not a guest, and a retry helps', async () => {
     let up = false;
