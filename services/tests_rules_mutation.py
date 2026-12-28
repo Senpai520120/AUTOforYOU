@@ -1,13 +1,15 @@
 """Masters, messages, complaints and deals: rules that the mutation run found untested."""
 from datetime import timedelta
 from decimal import Decimal
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 from django.core.exceptions import ValidationError
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 
 from deals.models import Deal
+from messaging.direct import messages_left
 from messaging.safety import _is_own_link, _passes_luhn
 from reports.models import Report
 from services.contact_log import record_contact_view
@@ -81,3 +83,18 @@ class FormRulesTests(SimpleTestCase):
             Deal(seller_id=seller, buyer_id=buyer).clean()
         with self.assertRaises(ValidationError):
             Deal(seller_id=1, buyer_id=1).clean()
+
+
+class FirstMessagesTests(SimpleTestCase):
+    def test_how_many_are_left_before_an_answer(self):
+        def left(limit=3, sent=1, answered=False, key='1:2', sender=1):
+            messages = MagicMock()
+            messages.exclude.return_value.exists.return_value = answered
+            messages.count.return_value = sent
+            with override_settings(DIRECT_UNANSWERED_MESSAGES=limit):
+                return messages_left(
+                    SimpleNamespace(pk=sender), SimpleNamespace(direct_key=key, initiator_id=1, messages=messages))
+        self.assertEqual([left(), left(sent=3), left(sent=4), left(limit=1, sent=0)], [2, 0, 0, 1])
+        for options in ({'limit': 0}, {'answered': True}, {'key': None}, {'sender': 2}):
+            with self.subTest(options=options):
+                self.assertIsNone(left(**options))

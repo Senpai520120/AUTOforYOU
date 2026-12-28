@@ -10,10 +10,26 @@ from audit.models import AuditLog
 from integrations.captcha import HoneypotVerifier, issue_form_token
 from telegram_bot.phone_verify import NOT_LINKED, OK, TelegramContactVerifier, mask_phone
 from tests.base import CleanCacheTestCase
-from tests.factories import make_staff, make_user
+from tests.factories import make_broker, make_staff, make_user
 from users.models import UserBlock, UserSession
+from users.new_account import (
+    NewAccountLimit,
+    _refuse_if_full,
+    check_new_ad,
+    check_new_dialog,
+    check_new_direct_dialog,
+    check_new_offer,
+    check_new_open_request,
+    is_restricted,
+)
 from users.oidc_views import safe_next
-from users.services import block_user, change_block_term, keep_disabled_after_block, unblock_user
+from users.services import (
+    anonymize_user,
+    block_user,
+    change_block_term,
+    keep_disabled_after_block,
+    unblock_user,
+)
 from users.social import current_session_id
 from users.tokens import email_verification_token
 
@@ -145,3 +161,68 @@ class FormTokenTests(CleanCacheTestCase):
         for value in (None, '', 5, ['x']):
             with self.subTest(value=value):
                 self.assertEqual(HoneypotVerifier().check(value, ''), (False, 'missing'))
+
+
+class DeletedAccountTests(TestCase):
+    def test_nothing_of_the_person_or_their_rights_is_left(self):
+        user = make_user(first_name='Олена', last_name='Тест', phone='+380671112233', verified_phone='+380671112233',
+                         phone_verified_at=timezone.now(), telegram_id=77, is_staff=True, is_verified_dealer=True,
+                         last_login=timezone.now())
+        self.assertTrue(anonymize_user(user))
+        user.refresh_from_db()
+        self.assertEqual((user.first_name, user.last_name, user.phone, user.verified_phone, user.telegram_id), ('', '', '', None, None))
+        self.assertEqual((user.phone_verified_at, user.last_login), (None, None))
+        self.assertEqual((user.is_staff, user.is_active, user.is_verified_dealer, user.is_email_verified), (False,) * 4)
+        self.assertFalse(user.has_usable_password())
+        self.assertFalse(anonymize_user(user))
+
+    def test_planned_deletion_waits_for_its_time(self):
+        now = timezone.now()
+        for planned, deleted in ((None, False), (now + timedelta(seconds=1), False), (now, True)):
+            with self.subTest(planned=planned):
+                self.assertIs(anonymize_user(make_user(deletion_scheduled_at=planned), due_before=now), deleted)
+
+
+@override_settings(NEW_ACCOUNT_DAYS=7)
+class NewAccountEdgeTests(TestCase):
+    def test_who_is_new(self):
+        user = make_user()
+        self.assertTrue(is_restricted(user))
+        user.created_at = timezone.now() - timedelta(days=7)
+        self.assertFalse(is_restricted(user))
+        self.assertFalse(is_restricted(make_broker()))
+        self.assertFalse(is_restricted(make_user(is_verified_dealer=True)))
+        with override_settings(NEW_ACCOUNT_DAYS=0):
+            self.assertFalse(is_restricted(make_user()))
+
+    def test_place_is_free_when_the_oldest_one_leaves_the_day(self):
+        now = timezone.now()
+        times = [now - timedelta(hours=1), now - timedelta(hours=5), now - timedelta(hours=3)]
+        _refuse_if_full(times, 4, '{limit} {when}')
+        for limit, hours in ((3, 19), (2, 21), (1, 23)):
+            with self.subTest(limit=limit), self.assertRaises(NewAccountLimit) as refused:
+                _refuse_if_full(times, limit, '{limit} {when}')
+            self.assertAlmostEqual(refused.exception.wait, hours * 3600, delta=5)
+
+    def test_limit_of_direct_dialogs(self):
+        """The stricter of the two limits, zero switches a limit off."""
+        for general, lower, days, expected in (
+            (20, 5, 7, 5), (3, 5, 7, 3), (0, 5, 7, 5), (20, 0, 7, 20), (20, 5, 0, 20), (0, 0, 7, None), (0, 5, 0, None), (1, 1, 7, 1),
+        ):
+            with self.subTest(general=general, lower=lower, days=days), override_settings(
+                DIRECT_DIALOGS_PER_DAY=general, NEW_ACCOUNT_DIRECT_DIALOGS_PER_DAY=lower, NEW_ACCOUNT_DAYS=days,
+            ), patch('users.new_account._refuse_if_full') as check:
+                check_new_direct_dialog(make_user())
+                self.assertEqual(check.call_args and check.call_args.args[1], expected)
+
+    def test_zero_or_one_place(self):
+        user = make_user()
+        for check, setting in (
+            (check_new_dialog, 'NEW_ACCOUNT_DIALOGS_PER_DAY'), (check_new_offer, 'NEW_ACCOUNT_DIALOGS_PER_DAY'),
+            (check_new_open_request, 'NEW_ACCOUNT_ADS_PER_DAY'), (check_new_ad, 'NEW_ACCOUNT_ADS_PER_DAY'),
+        ):
+            for limit in (0, 1):
+                with self.subTest(check=check.__name__, limit=limit), override_settings(**{setting: limit}), \
+                        patch('users.new_account._refuse_if_full') as refuse:
+                    check(user)
+                    self.assertEqual(refuse.called, bool(limit))

@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 
 from leads import commission
@@ -14,7 +14,7 @@ from leads.deal_actual import create_case, may_edit
 from leads.funnel import DIRECT, month_bounds, parse_month, source_counts
 from leads.models import CommissionTerms, DealActual, Lead, LeadCommission, LeadJournalSettings, LeadStatus
 from leads.notify import TELEGRAM_LIMIT, render_new_lead_text, tg_len
-from leads.services import qualify_lead
+from leads.services import find_phone_duplicate, qualify_lead
 from tests.factories import make_broker, make_lead
 
 DAY = date(2026, 5, 10)
@@ -161,3 +161,16 @@ class BrokerMessageTests(TestCase):
 
     def test_length_is_counted_in_utf16_units(self):
         self.assertEqual([tg_len(text) for text in ('', 'я', '😀')], [0, 1, 2])
+
+
+class RepeatedRequestTests(TestCase):
+    def test_window(self):
+        now, phone = timezone.now(), '+380671112233'
+        lead = numbered_lead(phone=phone)
+        for minutes, ago, found in ((10, 9, True), (10, 10, False), (0, 0, False), (1, 0, True), (None, 0, False)):
+            Lead.objects.filter(pk=lead.pk).update(created_at=now - timedelta(minutes=ago))
+            with self.subTest(minutes=minutes, ago=ago), override_settings(LEAD_DUPLICATE_WINDOW_MINUTES=minutes):
+                self.assertEqual(find_phone_duplicate(phone, now=now), lead if found else None)
+        numbered_lead(phone='')
+        with override_settings(LEAD_DUPLICATE_WINDOW_MINUTES=10):
+            self.assertIsNone(find_phone_duplicate(''))

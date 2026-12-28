@@ -10,7 +10,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, override_settings
 from PIL import Image
 
-from core import monitoring, watchdog
+from core import monitoring, safe_download, watchdog
 from core.analytics import mask
 from core.attribution import _clean_page, _clean_referrer
 from core.phones import normalize_phone
@@ -159,3 +159,28 @@ class WatchdogEdgeTests(SimpleTestCase):
             self.assertIsNone(watchdog.check_backup())
             os.utime(mark.name, (1_000_000 - 26 * 3600 - 1,) * 2)
             self.assertEqual(watchdog.check_backup().code, 'stale')
+
+
+class DownloadEdgeTests(SimpleTestCase):
+    def test_which_addresses_are_public(self):
+        for address in ('93.184.216.34', '2606:4700::1111', '::ffff:93.184.216.34'):
+            with self.subTest(address=address):
+                self.assertTrue(safe_download._is_public(address))
+        for address in (
+            '127.0.0.1', '10.0.0.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '224.0.0.1', '240.0.0.1', '::1', '::', 'fe80::1%eth0',
+            'fec0::1', 'fc00::1', 'ff02::1', 'ff0e::1', '::ffff:127.0.0.1',
+        ):
+            with self.subTest(address=address):
+                self.assertFalse(safe_download._is_public(address))
+
+    def body(self, *chunks, declared=None, now=10):
+        response = SimpleNamespace(headers={'content-length': declared} if declared else {}, iter_bytes=lambda: iter(chunks))
+        with patch('core.safe_download.time.monotonic', return_value=now):
+            return b''.join(safe_download.body_chunks(response, max_bytes=4, deadline=10))
+
+    def test_size_and_time_of_the_body(self):
+        self.assertEqual(self.body(b'ab', b'cd', declared='4'), b'abcd')
+        for chunks, options in (((b'ab', b'cde'), {}), ((b'a',), {'declared': '5'}), ((b'a',), {'now': 10.1})):
+            with self.subTest(options=options), self.assertRaises(safe_download.DownloadRejected):
+                self.body(*chunks, **options)
+        self.assertEqual(self.body(b'a', declared='x'), b'a')
