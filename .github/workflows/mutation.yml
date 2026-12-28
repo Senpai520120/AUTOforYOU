@@ -79,13 +79,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - part: requests
-            files: "api/client.ts,lib/{auth-context,csrf,config*,server-api,site*,content,landings,hub*,home-listings,about,c2c*,sections*}.{ts,tsx}"
-          - part: forms
-            files: "lib/{calc*,captcha,email*,engine*,errors,field*,form*,listing*,lead*,number*,phone,plural,format,local*,lot*,labels,recall*,services,social*}.ts"
-          - part: the-rest
-            files: "lib/**/*.{ts,tsx},!lib/{auth-context,csrf,config*,server-api,site*,content,landings,hub*,home-listings,about,c2c*,sections*,calc*,captcha,email*,engine*,errors,field*,form*,listing*,lead*,number*,phone,plural,format,local*,lot*,labels,recall*,services,social*}.{ts,tsx},!lib/**/*.test.{ts,tsx},!lib/testing/**,!lib/types.ts"
+        part: [0, 1, 2, 3]
     defaults:
       run:
         working-directory: frontend
@@ -101,13 +95,20 @@ jobs:
       - run: npm ci
       - name: Run Stryker
         env:
-          FILES: ${{ matrix.files }}
-        run: npm run test:mutation -- --mutate "$FILES"
+          PART: ${{ matrix.part }}
+        # Files are dealt to the parts in turn, so a new file cannot be forgotten.
+        # --mutate splits its value at every comma, also inside {}: only plain paths here.
+        run: |
+          files=$(git ls-files api/client.ts 'lib/*.ts' 'lib/*.tsx' \
+            | grep -vE '\.test\.tsx?$|^lib/testing/|^lib/types\.ts$' \
+            | awk -v part="$PART" 'NR % 4 == part' | paste -sd, -)
+          test -n "$files"
+          npm run test:mutation -- --mutate "$files"
       - name: Upload report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mutation-frontend-${{ matrix.part }}
           path: frontend/reports/mutation/
-          if-no-files-found: ignore
+          if-no-files-found: error
           retention-days: 30
