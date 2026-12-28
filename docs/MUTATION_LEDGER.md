@@ -1,9 +1,8 @@
 # Mutation testing of the whole project: what is done and what is not
 
-Updated 2026-12-28 05:34, commit 688334f2. Written by a script, do not edit by hand.
+Updated 2026-12-28 20:06, commit 0b6bb112. Written by a script, do not edit by hand.
 
 One check: a small deliberate mistake in one line, then the tests that run this line. "Missed" means the tests stayed green.
-Owner's decision 2026-12-27: first all the checks, fixes and new tests only after that.
 
 Outside the list: migrations, tests, `cars/` (legacy), `scripts/`, `frontend/` (TypeScript, another tool is needed).
 
@@ -14,8 +13,10 @@ The table below is the main run on SQLite. Later checks:
 - PostgreSQL-only tests (races, search): 4 291 checks; they catch 108 of the misses of the main run. The first night pass is void: a helper of the race tests failed on clean code under load (fixed in `tests/races.py`), so the part it called caught was run again after 48 clean groups without a false alarm.
 - Values of `core/settings.py` read at start: 656 checks; 6 of the misses are caught at start.
 - 300 answers of GitHub repeated on another computer: 300 the same.
-- 111 new tests (`*/tests_*rules_mutation.py`) catch 483 of the misses. No bug of the site was found by them.
-- Of 9 903 misses 597 are caught now, 9 306 are left. About two thirds are field lengths, labels, demo data, constants and changes that do not alter the behaviour; they are left on purpose.
+- New tests catch 1 947 of the misses. No bug of the site was found by them.
+- Two checks of CI that the main run did not include (`makemigrations --check` and the comparison with `openapi.yaml`) catch 2 448 more: field lengths, labels and other declarations.
+- Of 9 903 misses 4 509 are caught now, 5 394 are left. 473 of these change nothing a visitor could notice; `scripts/mutation_skip_noise.py` leaves such changes out of the next runs.
+- Left, by kind: same behaviour (text or id) 817, settings 535, demo data commands 523, admin code 433, limits and timeouts 428, constants 266, commands 212, admin layout 184, decorators 157, declarations 83, same behaviour 82, logs and console 19, serializer fields 12, model fields 2, other code 1 641.
 
 | App | State | Checks | Done | Caught | Missed by the tests | No test runs the line | Errors |
 |---|---|---|---|---|---|---|---|
