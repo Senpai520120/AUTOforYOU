@@ -48,6 +48,9 @@ def _wait_until_blocked_or_done(thread):
     deadline = time.monotonic() + WAIT_SECONDS
     while thread.is_alive():
         with connection.cursor() as cursor:
+            # pg_stat_activity is remembered until the end of the transaction: a second connection opened after the
+            # first look would never be seen.
+            cursor.execute('SELECT pg_stat_clear_snapshot()')
             cursor.execute(
                 'SELECT EXISTS (SELECT 1 FROM pg_locks l JOIN pg_stat_activity a USING (pid) '
                 'WHERE NOT l.granted AND a.datname = current_database())')
