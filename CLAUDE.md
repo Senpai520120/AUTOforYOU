@@ -75,7 +75,7 @@ Python 3.12, Django 6.x, DRF, SimpleJWT, Pillow, PostgreSQL (sqlite3 в dev), CO
 |---|---|---|
 | Документация, инструкции агентов | ничего | ничего |
 | Backend | тесты затронутого приложения | полный `scripts/test-backend.sh`; менялся API — ещё `openapi.yaml` |
-| Frontend | `npx tsc --noEmit` | `npm run build` и Playwright-спеки изменённых экранов |
+| Frontend | `npx tsc --noEmit`; менялся `lib/` — `npm run test:unit` | `npm run build` и Playwright-спеки изменённых экранов |
 | CI, Docker, скрипты | сам изменённый скрипт или шаг, если его можно запустить | остальное проверит CI |
 
 - Порядок в конце: сверка diff с целью → `security-reviewer`, если он нужен → исправления → полный прогон. Не наоборот, иначе прогон придётся повторять.
@@ -112,6 +112,7 @@ Python 3.12, Django 6.x, DRF, SimpleJWT, Pillow, PostgreSQL (sqlite3 в dev), CO
 - На каждый эндпоинт с личными данными — тесты 401 (аноним) и 403/404 (чужой), бриф §3.
 - Для функций без UI — Django-тесты с моками внешних API (бриф §5 п. 3).
 - Мутации (cosmic-ray): `bash scripts/mutation.sh <конфиг>`, конфиги - `mutation/*.toml` (калькулятор, security_settings, LiqPay-клиент и колбэк, платежи, доступ/блокировка входа, SSO, сделки, антиспам, права подачи). `MUTATION_WORKERS=N` - параллельно (копии вне репо), в CI - `mutation.yml` раз в неделю. Тесты против выживших - `tests_mutation_survivors.py`/`tests_*_mutation.py` рядом с модулем. Эквивалентный мутант (строки-перечисления `==` vs `<=`, вторая линия защиты) перечислить в PR; переписать строку - только если это проще и не трогает деньги/права.
+- Логика фронтенда (`frontend/lib`, `api/client.ts`): быстрые тесты Vitest рядом с модулем (`npm run test:unit` из `frontend/`, ~10 с), сеть - через `lib/testing/api.ts`, хуки - `lib/testing/hook.tsx`. Мутации - Stryker на GitHub: `gh workflow run mutation.yml -f module=frontend` (~10 мин); один файл локально - `npm run test:mutation -- --mutate lib/phone.ts` (список через запятую, без `{}`). Подписи и оформление ради процента тестами не покрывать.
 - SonarQube локально (контейнер `sonarqube`, :9000): `SONAR_TOKEN=… bash scripts/sonar.sh`, выжившие мутанты - через `scripts/mutation_to_sonar.py`.
 - Хуки pre-commit/pre-push стоят (`requirements-dev.txt`, `.pre-commit-config.yaml`, `scripts/hooks/`): ruff, check, миграции, LF, eslint, tsc.
 - Агенты не используют `--no-verify`: упал хук — чинить причину.
