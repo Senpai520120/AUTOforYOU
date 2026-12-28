@@ -20,6 +20,9 @@ const eslintConfig = defineConfig([
     "blob-report/**",
     // Сборка Storybook (11.15): сгенерированный бандл.
     "storybook-static/**",
+    // Stryker: copies of the code with changes, and its report.
+    ".stryker-tmp/**",
+    "reports/**",
   ]),
   {
     rules: {

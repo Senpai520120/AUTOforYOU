@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       module:
-        description: "Модуль (all | calculator | security | liqpay | payments | access | deals | antispam | sso | callback | posting)"
+        description: "Модуль (all | calculator | security | liqpay | payments | access | deals | antispam | sso | callback | posting | frontend)"
         default: all
   pull_request:
     branches: [main]
@@ -29,6 +29,7 @@ concurrency:
 jobs:
   mutation:
     name: Mutation (${{ matrix.module }})
+    if: github.event_name != 'workflow_dispatch' || inputs.module != 'frontend'
     runs-on: ubuntu-latest
     timeout-minutes: 340
     strategy:
@@ -66,5 +67,47 @@ jobs:
         with:
           name: mutation-${{ matrix.module }}
           path: .mutation/${{ matrix.module }}.html
+          if-no-files-found: ignore
+          retention-days: 30
+
+  # The logic of the frontend (lib/ and the API client), Stryker over the fast Vitest tests.
+  frontend:
+    name: Mutation (frontend ${{ matrix.part }})
+    if: github.event_name != 'workflow_dispatch' || inputs.module == 'all' || inputs.module == 'frontend'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: requests
+            files: "api/client.ts,lib/{auth-context,csrf,config*,server-api,site*,content,landings,hub*,home-listings,about,c2c*,sections*}.{ts,tsx}"
+          - part: forms
+            files: "lib/{calc*,captcha,email*,engine*,errors,field*,form*,listing*,lead*,number*,phone,plural,format,local*,lot*,labels,recall*,services,social*}.ts"
+          - part: the-rest
+            files: "lib/**/*.{ts,tsx},!lib/{auth-context,csrf,config*,server-api,site*,content,landings,hub*,home-listings,about,c2c*,sections*,calc*,captcha,email*,engine*,errors,field*,form*,listing*,lead*,number*,phone,plural,format,local*,lot*,labels,recall*,services,social*}.{ts,tsx},!lib/**/*.test.{ts,tsx},!lib/testing/**,!lib/types.ts"
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Run Stryker
+        env:
+          FILES: ${{ matrix.files }}
+        run: npm run test:mutation -- --mutate "$FILES"
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-frontend-${{ matrix.part }}
+          path: frontend/reports/mutation/
           if-no-files-found: ignore
           retention-days: 30
