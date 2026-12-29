@@ -5,12 +5,22 @@ import time
 from unittest import mock
 
 import redis
-from django.test import SimpleTestCase, TestCase
+from django.contrib.auth.models import AnonymousUser
+from django.test import SimpleTestCase, TestCase, override_settings
 from django_redis.exceptions import ConnectionInterrupted
-from rest_framework.test import APIClient
+from rest_framework.test import APIClient, APIRequestFactory
 from rest_framework.throttling import SimpleRateThrottle
 
 from core import throttles
+from leads import views as lead_views
+from local_listings import dealer_views, import_views
+from local_listings import views as listing_views
+from messaging import views as messaging_views
+from services import feed_views
+from services import views as service_views
+from tests.factories import make_user
+from users import oidc_views, social_views
+from users import views as user_views
 
 
 class NulByteQueryTests(TestCase):
@@ -92,3 +102,77 @@ class ThrottleBrokenCacheMixin:
         alert = mock.patch('core.throttles._alert_once')
         self.alert = alert.start()
         self.addCleanup(alert.stop)
+
+
+class DefaultThrottleBrokenCacheTests(ThrottleBrokenCacheMixin, TestCase):
+    def test_public_endpoint_with_default_limits_answers(self):
+        self.break_throttle_cache(redis.ConnectionError('down'))
+        self.assertEqual(APIClient().get('/api/v1/vehicles/').status_code, 200)
+        self.alert.assert_called()
+
+    def test_signed_in_reader_is_let_through(self):
+        self.break_throttle_cache(redis.ConnectionError('down'))
+        client = APIClient()
+        client.force_authenticate(make_user())
+        self.assertEqual(client.get('/api/v1/vehicles/').status_code, 200)
+
+    def test_calculator_reference_data_answers(self):
+        self.break_throttle_cache(ConnectionInterrupted(connection=None))
+        for url in ('/api/v1/pricing/rates/', '/api/v1/pricing/price-table/'):
+            with self.subTest(url=url):
+                self.assertEqual(APIClient().get(url).status_code, 200)
+
+    def test_login_stays_closed(self):
+        self.break_throttle_cache(redis.ConnectionError('down'))
+        with self.assertRaises(redis.ConnectionError):
+            APIClient().post('/api/v1/auth/token/', {'email': 'a@example.com', 'password': 'x'}, format='json')
+
+
+@override_settings(PHONE_LOG_IP_SALT='test-salt')  # without it the guest reveal answers 503 before any limit
+class StrictThrottlesStayClosedTests(ThrottleBrokenCacheMixin, TestCase):
+    """Only the general anon, user and page data limits (and the lead-like ones) open on a cache outage."""
+
+    SIGN_IN = [
+        (user_views.CookieTokenObtainView, 'post'), (user_views.CookieTokenRefreshView, 'post'),
+        (social_views.SocialCallbackView, 'get'), (social_views.GoogleSignupView, 'post'),
+        (oidc_views.OidcStartView, 'get'), (oidc_views.OidcCallbackView, 'get'),
+    ]
+    REGISTRATION_AND_PASSWORD = [
+        (user_views.RegisterView, 'post'), (user_views.VerifyEmailView, 'post'),
+        (user_views.PasswordResetRequestView, 'post'), (user_views.PasswordResetConfirmView, 'post'),
+    ]
+    PHONE_REVEAL = [
+        (listing_views.LocalListingContactView, 'post'), (dealer_views.DealerContactView, 'post'),
+        (service_views.ProContactView, 'post'),
+    ]
+    LETTERS = [
+        (user_views.ResendVerificationView, 'post'), (user_views.EmailChangeView, 'post'),
+        (lead_views.SendCalculationView, 'post'),
+    ]
+    UPLOADS = [
+        (listing_views.LocalListingImageUploadView, 'post'), (dealer_views.MyDealerLogoView, 'post'),
+        (service_views.MyPhotoListView, 'post'), (service_views.MyWorkListView, 'post'),
+        (feed_views.OpenRequestPhotoListView, 'post'), (import_views.ImportCreateView, 'post'),
+        (messaging_views.ConversationDetailView, 'post'),
+    ]
+    EXPORTS = [(user_views.DataExportView, 'get')]
+
+    def assert_closed(self, views, user):
+        for view_class, method in views:
+            with self.subTest(view=view_class.__name__, user=type(user).__name__):
+                view = view_class()
+                view.kwargs = {}
+                view.request = view.initialize_request(getattr(APIRequestFactory(), method)('/'))
+                view.request.user = user
+                with self.assertRaises(redis.ConnectionError):
+                    view.check_throttles(view.request)
+
+    def test_strict_endpoints_refuse_an_anonymous_visitor(self):
+        self.break_throttle_cache(redis.ConnectionError('down'))
+        self.assert_closed(
+            self.SIGN_IN + self.REGISTRATION_AND_PASSWORD + self.PHONE_REVEAL + self.LETTERS + self.UPLOADS + self.EXPORTS,
+            AnonymousUser())
+
+    def test_strict_endpoints_refuse_a_signed_in_user(self):
+        self.break_throttle_cache(redis.ConnectionError('down'))
+        self.assert_closed(self.PHONE_REVEAL + self.LETTERS + self.UPLOADS + self.EXPORTS, make_user())

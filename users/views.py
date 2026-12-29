@@ -305,6 +305,8 @@ class RegisterView(generics.CreateAPIView):
 )
 class VerifyEmailView(APIView):
     permission_classes = [permissions.AllowAny]
+    # Part of registration: DRF's own classes, so it stays closed when the cache is down (the defaults open).
+    throttle_classes = [AnonRateThrottle, UserRateThrottle]
     authentication_classes = []  # without a cookie session: no CSRF needed, the link opens from anywhere
     parser_classes = [JSONParser]
 
