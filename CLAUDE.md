@@ -75,7 +75,7 @@ Check what you changed, and once. Repeating without changes in the code shows no
 |---|---|---|
 | Documentation, agent instructions | nothing | nothing |
 | Backend | tests of the affected app | full `scripts/test-backend.sh`; if the API changed — also `openapi.yaml` |
-| Frontend | `npx tsc --noEmit` | `npm run build` and Playwright specs of the changed screens |
+| Frontend | `npx tsc --noEmit`; if `lib/` changed — `npm run test:unit` | `npm run build` and Playwright specs of the changed screens |
 | CI, Docker, scripts | the changed script or step itself, if it can be run | the rest will be checked by CI |
 
 - Order at the end: check the diff against the goal → `security-reviewer`, if it is needed → fixes → full run. Not the other way round, otherwise the run would have to be repeated.
@@ -112,6 +112,7 @@ The calculator result always returns the flag `is_estimate: true`.
 - For each endpoint with personal data — tests for 401 (anonymous) and 403/404 (someone else's), brief §3.
 - For functions without UI — Django tests with mocks of external APIs (brief §5 item 3).
 - Mutations (cosmic-ray): `bash scripts/mutation.sh <config>`, configs — `mutation/*.toml` (calculator, security_settings, LiqPay client and callback, payments, access/login blocking, SSO, deals, anti-spam, submission rights). `MUTATION_WORKERS=N` — in parallel (copies outside the repo), in CI — `mutation.yml` weekly. Tests against survivors — `tests_mutation_survivors.py`/`tests_*_mutation.py` next to the module. Empty and paired mutants are filtered by `scripts/mutation_skip_noise.py`; the remaining equivalent one (second line of defence) — list it in the PR; rewrite the line only if it is simpler and does not touch money/rights.
+- Frontend logic (`frontend/lib`, `api/client.ts`): fast Vitest tests next to the module (`npm run test:unit` from `frontend/`, ~10 s), the network — via `lib/testing/api.ts`, hooks — `lib/testing/hook.tsx`. Mutations — Stryker on GitHub: `gh workflow run mutation.yml -f module=frontend` (~10 min); one file locally — `npm run test:mutation -- --mutate lib/phone.ts` (a comma-separated list, without `{}`). Do not cover labels and styling with tests for the sake of the percentage.
 - SonarQube locally (container `sonarqube`, :9000): `SONAR_TOKEN=… bash scripts/sonar.sh`, surviving mutants — via `scripts/mutation_to_sonar.py`.
 - pre-commit/pre-push hooks are installed (`requirements-dev.txt`, `.pre-commit-config.yaml`, `scripts/hooks/`): ruff, check, migrations, LF, eslint, tsc.
 - Agents do not use `--no-verify`: if a hook fails, fix the cause.

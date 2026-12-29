@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "testRunner": "vitest",
+  "plugins": ["@stryker-mutator/vitest-runner"],
+  "mutate": ["api/client.ts", "lib/**/*.ts", "lib/**/*.tsx", "!lib/**/*.test.ts", "!lib/**/*.test.tsx", "!lib/testing/**", "!lib/types.ts"],
+  "ignorePatterns": ["e2e", "stories", "public", ".next", "storybook-static", "playwright-report", "test-results"],
+  "coverageAnalysis": "perTest",
+  "reporters": ["clear-text", "json", "html"],
+  "clearTextReporter": { "logTests": false, "allowColor": false, "reportMutants": false },
+  "jsonReporter": { "fileName": "reports/mutation/mutation.json" },
+  "htmlReporter": { "fileName": "reports/mutation/mutation.html" },
+  "tempDirName": ".stryker-tmp",
+  "allowEmpty": true
+}
