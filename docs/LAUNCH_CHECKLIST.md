@@ -11,7 +11,7 @@
 
 ## Minimum before launch
 
-One page in the order of execution (task 10.5, finding H3 of the review of 2026-11-11). Each item is one line with a link to the detailed section below. Everything not included is in the reference below or in the section «Після запуску» at the end of the file; it does not block launch of WAVE-1. This is WAVE-1: payments, ad posting, lots, B2B, dealers, containers and VIN reports are switched off by flags.
+One page in the order of execution (task 10.5, finding H3 of the review of 2026-11-11). Each item is one line with a link to the detailed section below. Everything not included is in the reference below or in the section "After launch" at the end of the file; it does not block launch of WAVE-1. This is WAVE-1: payments, ad posting, lots, B2B, dealers, containers and VIN reports are switched off by flags.
 
 What `launch_check` (item 38) checks itself is not repeated as a separate item below: the required `.env` variables, the WAVE-1 flags and `ANTISPAM_MODE`, captcha, company details and `partner_name` in «Налаштування сайту», the document version, active tariffs and the exchange rate, the broker's chat_id and backup email, the broker and moderator roles, the lot photo mode. Items it catches are marked «(launch_check)»: you fill them in, you do not need to check them by hand.
 

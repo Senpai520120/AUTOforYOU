@@ -337,8 +337,8 @@ class ChecklistDocumentTests(SimpleTestCase):
 
     def test_checklist_has_lawyer_and_accountant_sections(self):
         text = _read(CHECKLIST)
-        self.assertRegex(text, r'(?m)^#{2,4} .*Вопросы юристу')
-        self.assertRegex(text, r'(?m)^#{2,4} .*Вопросы бухгалтеру')
+        self.assertRegex(text, r'(?m)^#{2,4} .*Questions for the lawyer')
+        self.assertRegex(text, r'(?m)^#{2,4} .*Questions for the accountant')
 
     def test_checklist_mentions_uptime_monitor_for_healthz(self):
         text = _read(CHECKLIST)
