@@ -447,11 +447,13 @@ def deletion_grace_days() -> int:
     return SiteSettings.load().account_deletion_grace_days
 
 
-def deletion_due_at(user, grace_days=None):
+def deletion_due_at(user):
     """When the cancellation period ends (None — deletion is not requested)."""
     if user.deletion_scheduled_at is None:
         return None
-    days = deletion_grace_days() if grace_days is None else grace_days
+    days = user.deletion_grace_days
+    if days is None:  # requested before the term was stored
+        days = deletion_grace_days()
     return user.deletion_scheduled_at + timedelta(days=days)
 
 
@@ -482,9 +484,11 @@ def schedule_account_deletion(user):
             raise AccountDeletionError('Акаунт уже видалено.')
         if locked.deletion_scheduled_at is None:
             locked.deletion_scheduled_at = timezone.now()
-            locked.save(update_fields=['deletion_scheduled_at'])
+            locked.deletion_grace_days = deletion_grace_days()
+            locked.save(update_fields=['deletion_scheduled_at', 'deletion_grace_days'])
             newly = True
         user.deletion_scheduled_at = locked.deletion_scheduled_at
+        user.deletion_grace_days = locked.deletion_grace_days
         _hide_active_listings(locked)
         cancel_for(locked.pk)
         revoke_all_sessions(user)
@@ -540,8 +544,8 @@ def anonymize_user(user, *, due_before=None) -> bool:
     Rows that other people refer to (deals, reviews, correspondence, complaints, payments)
     are not deleted — the other party sees «Користувач видалений» (deleted_at, users/display.py).
     ConsentRecord is not deleted: user is set to NULL by an explicit UPDATE bypassing the immutable manager.
-    due_before (Celery task): anonymize only if the deletion is still requested no later than this
-    date — otherwise the user managed to cancel it while the task was going through the list.
+    due_before (Celery task): anonymize only if the deletion is still requested and its term ends no
+    later than this moment — otherwise the user managed to cancel it while the task was going through the list.
     Returns False if the account is already anonymized or the deletion is cancelled.
     """
     from favorites import privacy as favorites_privacy
@@ -574,10 +578,10 @@ def anonymize_user(user, *, due_before=None) -> bool:
             raise AccountDeletionError('Акаунт суперкористувача видаляється вручну.')
         if locked.deleted_at is not None:
             return False
-        if due_before is not None and (
-            locked.deletion_scheduled_at is None or locked.deletion_scheduled_at > due_before
-        ):
-            return False
+        if due_before is not None:
+            due = deletion_due_at(locked)
+            if due is None or due > due_before:
+                return False
         email = locked.email
 
         anonymize_user_leads(locked)
