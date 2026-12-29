@@ -1,5 +1,11 @@
 # PROGRESS.md — Live progress log
 
+## 2026-12-29 — gaps before the launch, branch `launch-gaps`
+- Model page drafts for BMW X3 and X5 (15 in the list, all unpublished, no prices).
+- Tests for the change of year in Kyiv time and for the subject and body of every kind of letter; no bug found.
+- ruff checks the security rules (S); the findings in the product code were false positives and are marked.
+- PWA: `app/manifest.ts` and generated icons, no service worker. Not checked here: `tsc`, `npm run build`, eslint and the Playwright specs (no `node_modules`).
+
 ## 2026-12-27 — documents brought in line with the code state, chronology, branch `after-launch-ideas`
 - README, CLAUDE.md, test documents, DEMO, the bug list and the frontend README are checked against the code. `ARCHITECTURE.md` is marked as history, `docs/DEPLOY_EC2_CHECKLIST.md` — the server no longer exists.
 - `docs/HISTORY.md` — chronology: what was proposed, what was chosen, why. A new decision is added there as a line.
