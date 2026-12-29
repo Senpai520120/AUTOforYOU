@@ -438,9 +438,13 @@ class LocalConfigSerializer(serializers.Serializer):
     photo_max_size_mb = serializers.FloatField()
     allowed_types = serializers.ListField(child=serializers.CharField())
     max_active_listings = serializers.IntegerField()
-    posting_open = serializers.BooleanField()
+    min_photos = serializers.IntegerField()
     mileage_max = serializers.IntegerField()
     sale_notice = serializers.CharField(allow_blank=True)
+    description_max = serializers.IntegerField()
+    posting_open = serializers.BooleanField()
+    city_search_min_chars = serializers.IntegerField()
+    city_search_limit = serializers.IntegerField()
 
 
 @extend_schema(

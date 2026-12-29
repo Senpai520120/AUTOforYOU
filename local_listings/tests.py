@@ -22,6 +22,7 @@ from integrations.models import VinReport
 from listings.models import Listing
 from local_listings.models import PromotionTariff
 from local_listings.tasks import expire_listings, warn_expiring_listings
+from local_listings.views import LocalConfigSerializer
 from payments.models import Payment
 from pricing.models import ExchangeRate
 from shipments.models import Shipment
@@ -1721,6 +1722,7 @@ class TestLocalConfig42(APITestCase):
         self.assertEqual(data['max_active_listings'], 4)
         self.assertIn('image/jpeg', data['allowed_types'])
         self.assertFalse(data['posting_open'])
+        self.assertEqual(set(data), set(LocalConfigSerializer().fields))  # the schema names every field
         self.assertFalse(auth_client(make_user()).get('/api/v1/local/config/').json()['posting_open'])
         self.assertTrue(auth_client(make_staff()).get('/api/v1/local/config/').json()['posting_open'])
 
