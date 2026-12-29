@@ -20,6 +20,7 @@ from pricing.calculator import (
     calc_auction_fees,
     fees_freshness,
     lookup_fixed_fees,
+    lookup_tier,
 )
 from pricing.models import AuctionFeeTier, AuctionFixedFee, CalculatorSettings
 from pricing.tests_correctness import PAYLOAD, SeededCase
@@ -315,3 +316,47 @@ class FixedFeeModelValidationTests(CleanCacheTestCase):
     def test_inverted_range_is_rejected(self):
         with self.assertRaisesMessage(ValidationError, 'Верхня межа'):
             self._fee('900', '800').full_clean()
+
+
+class UpdateWithFutureDateTests(CleanCacheTestCase):
+    """K1: a revision that changes some rows from a future date leaves every bid calculable."""
+
+    OLD, NEW = date(2026, 1, 1), date(2030, 4, 1)
+
+    def _rows(self, changed_fee, start, *, split=False):
+        def row(bid_min, bid_max, fee, valid_from):
+            return {'auction': 'copart', 'member_type': 'public', 'payment_type': 'secured', 'title_type': 'salvage',
+                    'bid_min': D(bid_min), 'bid_max': None if bid_max is None else D(bid_max), 'fee_flat': D(fee),
+                    'fee_percent': None, 'source_url': '', 'checked_at': None, 'valid_from': valid_from}
+        if split:  # two old tiers merged into one from the new date
+            return [row('0', '99.99', '10', self.OLD), row('100', None, changed_fee, start)]
+        return [row('0', '99.99', '10', self.OLD), row('100', '199.99', changed_fee, start),
+                row('200', None, '30', self.OLD)]
+
+    def setUp(self):
+        fee_tables.apply_csv(self._rows('20', self.OLD), [])
+
+    def _fee(self, bid, on_date):
+        tier = lookup_tier(list(AuctionFeeTier.objects.all()), 'copart', D(bid), 'public', 'secured', 'salvage', on_date)
+        return None if tier is None else tier.fee_flat
+
+    def _fees(self, on_date):
+        return [self._fee(bid, on_date) for bid in ('50', '150', '250')]
+
+    def test_only_the_replaced_row_is_closed_the_day_before_its_replacement(self):
+        result = fee_tables.apply_csv(self._rows('25', self.NEW), [])
+        self.assertEqual((result['tiers_closed'], result['tiers_created']), (1, 1))
+        self.assertEqual(self._fees(date(2030, 3, 31)), [D('10'), D('20'), D('30')])
+        self.assertEqual(self._fees(self.NEW), [D('10'), D('25'), D('30')])
+        self.assertEqual(AuctionFeeTier.objects.get(fee_flat=D('20')).valid_to, date(2030, 3, 31))
+
+    def test_tiers_merged_from_a_future_date_stay_until_then(self):
+        fee_tables.apply_csv(self._rows('40', self.NEW, split=True), [])
+        self.assertEqual(self._fees(date(2030, 3, 31)), [D('10'), D('20'), D('30')])
+        self.assertEqual(self._fees(self.NEW), [D('10'), D('40'), D('40')])
+
+    def test_row_waiting_for_its_replacement_is_not_a_mismatch(self):
+        rows = self._rows('25', self.NEW)
+        fee_tables.apply_csv(rows, [])
+        self.assertEqual(fee_tables.compare_with_db(date(2030, 3, 31), rows, []), [])
+        self.assertEqual(fee_tables.compare_with_db(self.NEW, rows, []), [])
