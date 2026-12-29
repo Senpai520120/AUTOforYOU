@@ -15,8 +15,10 @@ export const metadata: Metadata = buildMetadata({
 export const dynamic = 'force-dynamic';
 
 export default async function RefundPage() {
-  const s = await getSiteSettings(0);
+  const s = await getSiteSettings();
   const tariffs = s?.payments_enabled === true ? await getPromotionTariffs() : null;
+  // A request that failed must not read as «there are no paid services».
+  const unknown = s === null || (s.payments_enabled === true && tariffs === undefined);
   return (
     <LegalPage title="Політика повернення коштів" settings={s}>
         <section>
@@ -24,7 +26,11 @@ export default async function RefundPage() {
           <p>
             Реєстрація, подання оголошень, пошук і калькулятор — безкоштовні.
           </p>
-          {s?.payments_enabled !== true ? (
+          {unknown ? (
+            <p role="alert" data-testid="refund-tariffs-failed">
+              Не вдалося завантажити перелік платних послуг. Оновіть сторінку трохи пізніше.
+            </p>
+          ) : s?.payments_enabled !== true ? (
             <p data-testid="refund-payments-off">
               Платні послуги наразі недоступні, розміщення та продовження безкоштовні.
             </p>
