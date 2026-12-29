@@ -142,6 +142,11 @@ test.describe('Listing form: unsaved changes', () => {
 test.describe('Listing form (4.2): third party', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
+  test('an edit address that is not a number says «not found» instead of loading for ever', async ({ page }) => {
+    await page.goto('/local/abc/edit');
+    await expect(page.getByText('Оголошення не знайдено або ви не власник')).toBeVisible();
+  });
+
   test('bypass: buyer on /edit of someone else\'s listing sees "not the owner", no fields', async ({ page, browser }) => {
     const seller = await browser.newContext({ storageState: storageStatePath('seller') });
     const listing = await sellerActiveListing(seller.request);

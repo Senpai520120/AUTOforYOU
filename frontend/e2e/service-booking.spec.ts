@@ -46,6 +46,7 @@ test('the client proposes a free time, the master confirms', async ({ browser })
   await expect(booking).toContainText('Підтверджено');
   // Leave the calendar as it was.
   await booking.getByRole('button', { name: 'Скасувати запис' }).click();
+  await page.getByRole('dialog', { name: 'Скасувати запис?' }).getByRole('button', { name: 'Скасувати запис' }).click();
   await expect(booking).toContainText('Скасовано клієнтом');
   await desk.reload();
   await slot.getByRole('button', { name: 'Прибрати' }).click();
@@ -53,4 +54,24 @@ test('the client proposes a free time, the master confirms', async ({ browser })
 
   await client.close();
   await master.close();
+});
+
+test('a time reported as taken stops being a button', async ({ browser }) => {
+  const client = await browser.newContext({ storageState: storageStatePath('buyer') });
+  const page = await client.newPage();
+  let taken = false;
+  await page.route('**/booking/masters/*/slots/', (route) => route.fulfill({
+    json: taken ? [] : [{ id: 1, starts_at: '2030-05-06T08:00:00Z', ends_at: '2030-05-06T09:00:00Z' }],
+  }));
+  await page.route('**/booking/slots/1/book/', (route) => {
+    taken = true;
+    return route.fulfill({ status: 400, json: { detail: ['Цей час уже зайнятий.'] } });
+  });
+  await page.goto('/services/avtoelektryk');
+  await page.getByTestId('pro-card').filter({ hasText: MASTER }).click();
+  await page.getByRole('button', { name: 'Показати вільний час' }).click();
+  await page.getByRole('button', { name: '06.05.2030' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Цей час уже зайнятий.' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '06.05.2030' })).toHaveCount(0);
+  await client.close();
 });

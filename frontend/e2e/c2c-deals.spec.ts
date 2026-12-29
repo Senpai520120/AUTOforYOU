@@ -46,6 +46,30 @@ test.describe('Deals: transition rules (4.6)', () => {
     test.skip(!flags.c2c_enabled, 'C2C вимкнено на цьому стеку');
   });
 
+  test('a closed «sold» window does not open again when the buyers arrive', async ({ browser }) => {
+    const sellerCtx = await browser.newContext({ storageState: storageStatePath('lifecycle') });
+    await answerCookieBanner(sellerCtx);
+    const page = await sellerCtx.newPage();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    await page.route('**/api/v1/deals/listing-buyers/*/', async (route) => {
+      await held;
+      await route.fulfill({ json: [{ id: 1, display_name: '[E2E] Покупець' }] });
+    });
+    await page.goto('/me/local-listings');
+    await card(page, 'LcDealRace').getByRole('button', { name: 'Позначити проданим' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Позначити як продано' });
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    const answered = page.waitForResponse('**/api/v1/deals/listing-buyers/*/');
+    release();
+    await (await answered).finished();
+    // The answer is handled by now: the page has had a frame to draw it.
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve))));
+    await expect(dialog).toHaveCount(0);
+    await sellerCtx.close();
+  });
+
   test('success: offer → confirmation → «Продано» → 5★ review updates the rating', async ({ browser, api }) => {
     const sellerCtx = await browser.newContext({ storageState: storageStatePath('lifecycle') });
     const buyerCtx = await browser.newContext({ storageState: storageStatePath('buyer') });

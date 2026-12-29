@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { dealsApi } from '@/api/deals';
 import { localApi } from '@/api/local';
 import { getErrorMessage } from '@/lib/errors';
@@ -23,12 +23,16 @@ export function useSoldFlow({ onProposed, onSoldOffSite }: SoldFlowEvents) {
   const [proposingTo, setProposingTo] = useState<number | null>(null);
   const [soldError, setSoldError] = useState('');
   const [offSite, setOffSite] = useState<OffSiteState | null>(null);
+  // Counts openings and closings of the buyer window: a late answer must not bring a closed one back.
+  const opening = useRef(0);
 
   async function openSoldModal(l: LocalListing) {
     setSoldModal({ listing: l, buyers: [], loading: true });
     setSoldError('');
+    const mine = ++opening.current;
     try {
       const buyers = await dealsApi.listingBuyers(l.id);
+      if (mine !== opening.current) return;
       if (buyers.length === 0) {
         // nobody to propose a deal to: only the question where it was sold is left
         setSoldModal(null);
@@ -37,6 +41,7 @@ export function useSoldFlow({ onProposed, onSoldOffSite }: SoldFlowEvents) {
       }
       setSoldModal({ listing: l, buyers, loading: false });
     } catch (e) {
+      if (mine !== opening.current) return;
       setSoldModal(prev => prev ? { ...prev, loading: false } : null);
       setSoldError(getErrorMessage(e));
     }
@@ -87,7 +92,7 @@ export function useSoldFlow({ onProposed, onSoldOffSite }: SoldFlowEvents) {
   return {
     soldModal, proposingTo, soldError, offSite,
     openSoldModal, handleProposeDeal, sellOffSite, submitOffSite,
-    closeSoldModal: () => setSoldModal(null),
+    closeSoldModal: () => { opening.current += 1; setSoldModal(null); },
     closeOffSite: () => setOffSite(null),
   };
 }

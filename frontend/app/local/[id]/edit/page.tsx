@@ -13,7 +13,8 @@ import EmptyState from '@/components/ui/EmptyState';
 export default function EditLocalListingPage() {
   const { user, loading } = useRequireAuth();
   const params = useParams();
-  const id = Number(params.id);
+  // 0 for an address that is not a number: there is no such ad and nothing to ask the server for.
+  const id = /^\d+$/.test(String(params.id)) ? Number(params.id) : 0;
 
   const [listing, setListing] = useState<LocalListing | null>(null);
   const [fetching, setFetching] = useState(true);
@@ -30,9 +31,9 @@ export default function EditLocalListingPage() {
     if (user && id) load();
   }, [user, id, load]);
 
-  if (loading || !user || fetching) return <LoadingState />;
+  if (loading || !user || (id && fetching)) return <LoadingState />;
 
-  if (error instanceof ApiError && (error.status === 404 || error.status === 403)) {
+  if (!id || (error instanceof ApiError && (error.status === 404 || error.status === 403))) {
     return (
       <EmptyState
         title="Оголошення не знайдено або ви не власник"
