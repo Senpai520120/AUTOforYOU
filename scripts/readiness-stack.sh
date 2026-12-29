@@ -5,6 +5,8 @@
 #   readiness-stack.sh up                     write .env.e2e, start the stack and seed it (http://localhost)
 #   readiness-stack.sh flush                  reset the request limits and login lockouts
 #   readiness-stack.sh logs                   last lines of every service
+#   readiness-stack.sh errors FILE            what the backend logged besides requests answered below 500
+#   readiness-stack.sh token EMAIL            access token of a seeded user (E2E_PASSWORD from the job)
 #   readiness-stack.sh summary TITLE FILE [N] last N lines of FILE into the job summary
 #
 # Only for CI: it writes env files and takes over port 80. On a developer machine use scripts/e2e-run.sh.
@@ -74,6 +76,23 @@ up() {
     wait_for http://localhost/terms 30
 }
 
+# The access log buries the tracebacks far beyond the last lines that `logs` shows.
+errors() {
+    dc logs --no-log-prefix backend | { grep -v '" [1-4][0-9][0-9] ' || true; } > "$1"
+}
+
+token() {
+    local jar value
+    jar=$(mktemp)
+    curl -sS --fail-with-body -c "$jar" -o /dev/null -H 'Content-Type: application/json' \
+        -d "{\"email\":\"$1\",\"password\":\"${E2E_PASSWORD:?E2E_PASSWORD is not set}\"}" \
+        http://localhost/api/v1/auth/token/
+    value=$(awk '$6 == "access" { print $7 }' "$jar")
+    rm -f "$jar"
+    [ -n "$value" ] || { echo "no access token for $1" >&2; return 1; }
+    echo "$value"
+}
+
 summary() { # $1 = title, $2 = file, $3 = lines
     {
         echo "### $1"
@@ -88,6 +107,8 @@ case "${1:-}" in
     up) up ;;
     flush) flush ;;
     logs) dc logs --tail 200 ;;
+    errors) errors "$2" ;;
+    token) token "$2" ;;
     summary) shift; summary "$@" ;;
-    *) echo "usage: $0 build|up|flush|logs|summary TITLE FILE [LINES]" >&2; exit 2 ;;
+    *) echo "usage: $0 build|up|flush|logs|errors FILE|token EMAIL|summary TITLE FILE [LINES]" >&2; exit 2 ;;
 esac
