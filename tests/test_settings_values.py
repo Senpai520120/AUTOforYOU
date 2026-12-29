@@ -38,6 +38,12 @@ class DatabaseConnectionTests(SimpleTestCase):
         self.assertEqual((database['CONN_MAX_AGE'], database['CONN_HEALTH_CHECKS']), (600, True))
 
 
+class CacheTimeoutTests(SimpleTestCase):
+    def test_a_hung_redis_holds_a_cache_call_for_about_a_second(self):
+        options = load(REDIS_URL='redis://redis:6379/0')['CACHES']['default']['OPTIONS']
+        self.assertEqual((options['SOCKET_CONNECT_TIMEOUT'], options['SOCKET_TIMEOUT']), (1, 1))
+
+
 class DefaultTests(SimpleTestCase):
     maxDiff = None
 

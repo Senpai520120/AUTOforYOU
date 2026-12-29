@@ -164,11 +164,12 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 # REDIS_URL not set → LocMemCache (dev, in process memory, no Redis).
 # REDIS_URL set → django-redis (prod / staging).
 _REDIS_URL = os.environ.get('REDIS_URL', '')
-# Without timeouts a hung Redis would hang every cache call, /healthz included.
+# Without timeouts a hung Redis would hang every cache call, /healthz included. Short: a request reads the cache
+# several times and waits this long for each read. Celery has its own connections and settings.
 REDIS_CACHE_OPTIONS = {
     'CLIENT_CLASS': 'django_redis.client.DefaultClient',
-    'SOCKET_CONNECT_TIMEOUT': 5,
-    'SOCKET_TIMEOUT': 5,
+    'SOCKET_CONNECT_TIMEOUT': 1,
+    'SOCKET_TIMEOUT': 1,
 }
 CACHES = {
     'default': (
