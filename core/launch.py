@@ -251,6 +251,11 @@ def check_captcha() -> list:
     secret = _value('TURNSTILE_SECRET_KEY', SETTINGS)
     if provider == 'off' and not settings.DEBUG:
         findings.append(Finding(ERROR, 'CAPTCHA_PROVIDER=off при DEBUG=false: захист форм вимкнено повністю'))
+    elif provider == 'turnstile' and bool(secret) != bool(_value('TURNSTILE_SITE_KEY', SETTINGS)):
+        # With one key of the pair the widget or the server check fails, and every form is refused.
+        missing = 'TURNSTILE_SITE_KEY' if secret else 'TURNSTILE_SECRET_KEY'
+        findings.append(Finding(ERROR, f'{missing} не задано, а другий ключ Turnstile є: заявки й реєстрація '
+                                       'відхилятимуться; задайте обидва ключі або жодного'))
     elif provider != 'turnstile' or not secret:
         findings.append(Finding(
             WARNING, 'TURNSTILE_SECRET_KEY не задано або CAPTCHA_PROVIDER не turnstile: капча - тільки honeypot '
@@ -488,7 +493,26 @@ def check_lead_notifications() -> list:
     else:
         findings.append(Finding(ERROR, 'Резервний email брокера не задано (BROKER_NOTIFY_EMAIL або «Налаштування '
                                        'сповіщень про заявки»): заявки без запасного каналу'))
+    if not _lead_channel_works(row):
+        findings.append(Finding(ERROR, 'Заявки нікуди не дійдуть: не працює ні Telegram (увімкнено в «Налаштуваннях '
+                                       'сповіщень», chat_id, TELEGRAM_BOT_TOKEN, TELEGRAM_MODE не off), ні email '
+                                       '(адреса брокера, SMTP, EMAIL_MODE не off)'))
     return findings
+
+
+def _lead_channel_works(row) -> bool:
+    """The same conditions as at delivery, but on the row already read: `get_solo` would create it."""
+    from integrations.email import email_configured
+    from leads.models import LeadNotificationSettings
+    from leads.notify import broker_emails
+    from telegram_bot.provider import telegram_configured
+
+    cfg = row or LeadNotificationSettings()
+    chat = (cfg.telegram_chat_id.strip() or cfg.backup_telegram_chat_id.strip()
+            or _value('TELEGRAM_BROKER_CHAT_ID', SETTINGS))
+    if cfg.telegram_enabled and chat and telegram_configured():
+        return True
+    return bool(broker_emails(cfg)) and email_configured()
 
 
 def check_owner_alerts() -> list:
@@ -498,8 +522,8 @@ def check_owner_alerts() -> list:
     text = ('FAILED_TASK_ALERT_CHAT_ID і FAILED_TASK_ALERT_EMAIL порожні: про збої, заявки без відповіді, '
             'диск і бекапи ніхто не дізнається')
     if payments_in_environment():
-        return [Finding(ERROR, f'{text}, а також про оплати без увімкненої послуги')]
-    return [Finding(WARNING, text)]
+        text += ', а також про оплати без увімкненої послуги'
+    return [Finding(ERROR, text)]
 
 
 def check_photo_mode() -> list:

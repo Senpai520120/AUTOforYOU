@@ -43,6 +43,7 @@ GOOD_SETTINGS = dict(
     LOTS_ENABLED=False, B2B_ENABLED=False, DEALERS_ENABLED=False, SHIPMENTS_ENABLED=False,
     VIN_REPORTS_ENABLED=False, LEGACY_CARS_API_ENABLED=False,
     CAPTCHA_PROVIDER='turnstile', TURNSTILE_SECRET_KEY='test-only-turnstile-secret',
+    TURNSTILE_SITE_KEY='test-only-site-key',
     LOT_PHOTO_ALLOWED_HOSTS=[], CARVERTICAL_PARTNER_URL='https://partner.example.test/ref',
     TELEGRAM_BROKER_CHAT_ID='', BROKER_NOTIFY_EMAIL='',
     FAILED_TASK_ALERT_CHAT_ID='', FAILED_TASK_ALERT_EMAIL='owner@shop.example.test',
@@ -355,8 +356,8 @@ class FlagsTests(LaunchCheckTestCase):
 
 
 class CaptchaTests(LaunchCheckTestCase):
-    def test_empty_turnstile_secret_is_warning_not_error(self):
-        code, out = self.run_check(TURNSTILE_SECRET_KEY='')
+    def test_empty_turnstile_keys_are_warning_not_error(self):
+        code, out = self.run_check(TURNSTILE_SECRET_KEY='', TURNSTILE_SITE_KEY='')
         self.assertOk(code, out)
         self.assertIn('тільки honeypot', out)
 
@@ -618,6 +619,14 @@ class RolesTests(LaunchCheckTestCase):
         self.assertIn('Є користувач з роллю брокер', out)
         self.assertIn('Є користувач з роллю модератор', out)
 
+    def test_secret_without_site_key_is_error(self):
+        code, out = self.run_check(TURNSTILE_SITE_KEY='')
+        self.assertFails(code, out, 'TURNSTILE_SITE_KEY не задано, а другий ключ Turnstile є')
+
+    def test_site_key_without_secret_is_error(self):
+        code, out = self.run_check(TURNSTILE_SECRET_KEY='')
+        self.assertFails(code, out, 'TURNSTILE_SECRET_KEY не задано, а другий ключ Turnstile є')
+
 
 class LeadNotificationTests(LaunchCheckTestCase):
     def test_no_chat_id_anywhere_is_error(self):
@@ -638,6 +647,29 @@ class LeadNotificationTests(LaunchCheckTestCase):
     def test_env_backup_email_is_enough(self):
         LeadNotificationSettings.objects.filter(pk=1).update(broker_emails='')
         code, out = self.run_check(BROKER_NOTIFY_EMAIL='broker@shop.example.test')
+        self.assertOk(code, out)
+
+    NOWHERE = 'Заявки нікуди не дійдуть'
+
+    def test_email_off_and_telegram_disabled_is_error(self):
+        LeadNotificationSettings.objects.filter(pk=1).update(telegram_enabled=False)
+        code, out = self.run_check(EMAIL_MODE='off', TELEGRAM_BOT_TOKEN='123:test-only-token')
+        self.assertFails(code, out, self.NOWHERE)
+
+    def test_email_off_and_no_bot_token_is_error(self):
+        code, out = self.run_check(EMAIL_MODE='off', TELEGRAM_BOT_TOKEN='')
+        self.assertFails(code, out, self.NOWHERE)
+
+    def test_email_off_and_telegram_mode_off_is_error(self):
+        code, out = self.run_check(EMAIL_MODE='off', TELEGRAM_MODE='off', TELEGRAM_BOT_TOKEN='123:test-only-token')
+        self.assertFails(code, out, self.NOWHERE)
+
+    def test_working_telegram_alone_is_a_lead_channel(self):
+        _code, out = self.run_check(EMAIL_MODE='off', TELEGRAM_BOT_TOKEN='123:test-only-token')
+        self.assertNotIn(self.NOWHERE, out)
+
+    def test_working_email_alone_is_a_lead_channel(self):
+        code, out = self.run_check(TELEGRAM_BOT_TOKEN='')
         self.assertOk(code, out)
 
 
@@ -773,12 +805,9 @@ class LandingContentTests(LaunchCheckTestCase):
 
 
 class OwnerAlertTests(LaunchCheckTestCase):
-    def test_nobody_to_alert_is_a_warning_and_with_payments_an_error(self):
+    def test_nobody_to_alert_is_an_error(self):
         code, out = self.run_check(FAILED_TASK_ALERT_EMAIL='')
-        self.assertOk(code, out)
-        self.assertIn('[УВАГА  ] FAILED_TASK_ALERT_CHAT_ID і FAILED_TASK_ALERT_EMAIL порожні', out)
-        _code, out = self.run_check(FAILED_TASK_ALERT_EMAIL='', PAYMENTS_ENABLED=True)
-        self.assertIn('[ПОМИЛКА] FAILED_TASK_ALERT_CHAT_ID і FAILED_TASK_ALERT_EMAIL порожні', out)
+        self.assertFails(code, out, '[ПОМИЛКА] FAILED_TASK_ALERT_CHAT_ID і FAILED_TASK_ALERT_EMAIL порожні')
 
     def test_one_channel_is_enough(self):
         _code, out = self.run_check(FAILED_TASK_ALERT_EMAIL='', FAILED_TASK_ALERT_CHAT_ID='-1001')

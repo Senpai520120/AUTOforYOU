@@ -165,12 +165,12 @@ SUBJECT_MAX = 200
 _LINE_BREAKS = re.compile(r'[\r\n\x0b\x0c\x1c-\x1e\x85\u2028\u2029]+')
 
 
-def broker_emails() -> list[str]:
+def broker_emails(cfg: LeadNotificationSettings | None = None) -> list[str]:
     """
     Addresses from the settings (one per line), otherwise BROKER_NOTIFY_EMAIL from .env. Invalid ones are
     dropped.
 """
-    raw = LeadNotificationSettings.get_solo().broker_emails
+    raw = (cfg or LeadNotificationSettings.get_solo()).broker_emails
     if raw.strip():
         candidates = raw.splitlines()
     else:
