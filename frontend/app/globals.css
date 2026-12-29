@@ -219,6 +219,16 @@ textarea[aria-invalid="true"] {
   }
 }
 
+/* A navigation that answers at once must not flash a spinner. */
+.link-pending {
+  animation: link-pending-in 0s linear 150ms both;
+}
+@keyframes link-pending-in {
+  from {
+    opacity: 0;
+  }
+}
+
 /* 9.14: a page with a print area prints only that area, without the header, footer and buttons around it. */
 @media print {
   body:has([data-print-area]) *:not(:has([data-print-area]), [data-print-area], [data-print-area] *) {

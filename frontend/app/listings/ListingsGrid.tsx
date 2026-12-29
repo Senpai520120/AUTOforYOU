@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import ListingCard from '@/components/listings/ListingCard';
 import type { Listing, PaginatedResponse } from '@/lib/types';
+import LinkPending from '@/components/ui/LinkPending';
 import { pageHref, type SearchParams } from '@/lib/server-api';
 import { Car } from 'lucide-react';
 
@@ -57,17 +58,19 @@ export default function ListingsGrid({
           {data.previous && (
             <Link
               href={pageHref('/listings', params, currentPage - 1)}
-              className="px-4 py-2 border border-input rounded-lg hover:border-link/50 transition-colors text-sm"
+              className="relative px-4 py-2 border border-input rounded-lg hover:border-link/50 transition-colors text-sm"
             >
               ← Назад
+              <LinkPending />
             </Link>
           )}
           {data.next && (
             <Link
               href={pageHref('/listings', params, currentPage + 1)}
-              className="px-4 py-2 border border-input rounded-lg hover:border-link/50 transition-colors text-sm"
+              className="relative px-4 py-2 border border-input rounded-lg hover:border-link/50 transition-colors text-sm"
             >
               Далі →
+              <LinkPending />
             </Link>
           )}
         </nav>

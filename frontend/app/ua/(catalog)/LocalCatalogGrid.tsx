@@ -7,6 +7,7 @@ import { countActiveFilters } from '@/lib/local-filters';
 import LocalListingCard from '@/components/local/LocalListingCard';
 import type { LocalCatalogResponse, LocalListing } from '@/lib/types';
 import { listingsCount } from '@/lib/plural';
+import LinkPending from '@/components/ui/LinkPending';
 import { pageHref, pageWindow, type SearchParams } from '@/lib/server-api';
 
 /**
@@ -104,13 +105,14 @@ export default function LocalCatalogGrid({
               key={p}
               href={pageHref('/ua', params, p)}
               aria-current={p === currentPage ? 'page' : undefined}
-              className={`inline-flex items-center justify-center min-w-11 min-h-11 px-3 rounded-md text-sm font-medium border transition-colors ${
+              className={`relative inline-flex items-center justify-center min-w-11 min-h-11 px-3 rounded-md text-sm font-medium border transition-colors ${
                 p === currentPage
                   ? 'bg-primary text-primary-foreground border-primary'
                   : 'border-border bg-card text-foreground hover:bg-secondary'
               }`}
             >
               {p}
+              <LinkPending />
             </Link>
           ))}
         </nav>

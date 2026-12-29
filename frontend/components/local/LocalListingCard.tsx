@@ -7,6 +7,7 @@ import Image from 'next/image';
 import { isLocalMediaUrl } from '@/lib/media';
 import { LocalListing } from '@/lib/types';
 import ChannelBadge from '@/components/local/ChannelBadge';
+import LinkPending from '@/components/ui/LinkPending';
 import PartnerBadge from '@/components/dealers/PartnerBadge';
 import ImportOriginBadge from '@/components/ImportOriginBadge';
 import { formatLitres } from '@/lib/engine-volume';
@@ -84,6 +85,7 @@ export default function LocalListingCard({ listing, priority = false }: { listin
             <h2 className="text-base font-medium leading-snug text-foreground transition-colors group-hover:text-link">
               {listing.make} {listing.model} {listing.year}
             </h2>
+            <LinkPending />
           </Link>
           <div className="mt-2 flex items-baseline gap-x-2 flex-wrap">
             <span className="text-2xl font-medium tabular-nums text-foreground">
