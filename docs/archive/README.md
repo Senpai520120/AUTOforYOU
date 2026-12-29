@@ -1,12 +1,12 @@
-# Архив документов
+# Document archive
 
-Устаревшие или выполненные документы (задача 10.21, 2026-11-20). Не источник правды: актуальное — `ROADMAP.md`, `PROGRESS.md`, `docs/BRIEF.md`, `docs/LAUNCH_CHECKLIST.md`.
+Outdated or completed documents (task 10.21, 2026-11-20). Not a source of truth: the current ones are `ROADMAP.md`, `PROGRESS.md`, `docs/BRIEF.md`, `docs/LAUNCH_CHECKLIST.md`.
 
-- `00_AUDIT.md` — промт 00 (полный аудит репозитория, 2026-09); выполнен, результат — `docs/audit/`.
-- `AUDIT_SUMMARY.md` — сводка аудита 2026-09-25/26; заменена `docs/audit/30_PARITY_SUMMARY.md` и ROADMAP.
-- `PRODUCTION_ROADMAP.md` — дорожная карта до продакшена (2026-07, 199 тестов); заменена ROADMAP.md.
-- `EC2_CREDITS_ROADMAP.md` — серверные задачи на кредиты AWS (2026-11-16); блоки 0–7 выполнены, сервер удалён.
-- `prompts/01_PARITY_ROADMAP.md` — промт 01 (сверка с эталоном, завершён 2026-10-04).
-- `prompts/02_BUSINESS_PLAN_SYNC.md` — промт 02 (синхронизация бизнес-плана), выполнен.
+- `00_AUDIT.md` — prompt 00 (full audit of the repository, 2026-09); completed, the result is in `docs/audit/`.
+- `AUDIT_SUMMARY.md` — summary of the audit of 2026-09-25/26; replaced by `docs/audit/30_PARITY_SUMMARY.md` and ROADMAP.
+- `PRODUCTION_ROADMAP.md` — roadmap to production (2026-07, 199 tests); replaced by ROADMAP.md.
+- `EC2_CREDITS_ROADMAP.md` — server tasks for AWS credits (2026-11-16); blocks 0–7 completed, the server is deleted.
+- `prompts/01_PARITY_ROADMAP.md` — prompt 01 (comparison with the standard, completed 2026-10-04).
+- `prompts/02_BUSINESS_PLAN_SYNC.md` — prompt 02 (synchronization of the business plan), completed.
 
-Аудиты `docs/audit/` не перенесены: на их коды (`12-S9` и т.п.) ссылаются ~90 файлов задач.
+The audits in `docs/audit/` were not moved: about 90 task files refer to their codes (`12-S9` and the like).

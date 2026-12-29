@@ -1,27 +1,27 @@
-# 00_MAP — карта репозитория AUTOforYOU (фаза A аудита)
+# 00_MAP — map of the AUTOforYOU repository (audit phase A)
 
-Снимок: ветка `finish-site`, коммит `d4cbfab`, 2026-09-25. Код не менялся.
-Считались только файлы под git (`git ls-files`), без миграций, `venv/`, `node_modules/`, `.next/`, медиа, дампов.
-Числа строк — `wc -l`.
+Snapshot: branch `finish-site`, commit `d4cbfab`, 2026-09-25. The code was not changed.
+Only files under git were counted (`git ls-files`), without migrations, `venv/`, `node_modules/`, `.next/`, media, dumps.
+Line counts — `wc -l`.
 
-> Замечание: в `.claude/worktrees/agent-a0e9aa80/` лежит полная копия репозитория (git worktree на `4ef27f4`, ветка `worktree-agent-a0e9aa80`). При grep по репо она дублирует результаты — её нужно исключать (или удалить worktree).
+> Note: the folder `.claude/worktrees/agent-a0e9aa80/` contains a full copy of the repository (git worktree at `4ef27f4`, branch `worktree-agent-a0e9aa80`). When grepping the repo it duplicates the results — it must be excluded (or the worktree removed).
 
 ---
 
-## 1. Дерево каталогов и строки
+## 1. Directory tree and lines
 
-### 1.1 Бэкенд (Python, без миграций)
+### 1.1 Backend (Python, without migrations)
 
-Итого Python: **14 693** строки, из них тесты **5 361**, продовый код **~9 330**.
+Python total: **14 693** lines, of which tests **5 361**, production code **~9 330**.
 
-| Приложение | Всего | Из них тесты |
+| Application | Total | Of which tests |
 |---|---:|---:|
 | local_listings | 2 761 | 1 092 |
 | pricing | 2 700 | 917 |
 | integrations | 1 656 | 590 |
 | telegram_bot | 1 153 | 515 |
 | users | 1 000 | 397 |
-| tests/ (корень) | 875 | 875 |
+| tests/ (root) | 875 | 875 |
 | deals | 787 | 321 |
 | messaging | 765 | 213 |
 | payments | 521 | 66 |
@@ -100,45 +100,45 @@ tests/                                     875
   __init__.py 0 · test_e2e.py 572 · test_favorites_notifications_saved_searches.py 303
 ```
 
-Нет `tests.py`: favorites, saved_searches, notifications (покрыты корневым `tests/test_favorites_notifications_saved_searches.py`). `vehicles/tests.py` и `cars/tests.py` — пустые заглушки (2 строки).
+There is no `tests.py`: favorites, saved_searches, notifications (covered by the root `tests/test_favorites_notifications_saved_searches.py`). `vehicles/tests.py` and `cars/tests.py` are empty stubs (2 lines).
 
-### 1.2 Инфраструктура
+### 1.2 Infrastructure
 
 ```
-Dockerfile                 6   (node:20-slim, CMD node server.js — не используется docker-compose)
+Dockerfile                 6   (node:20-slim, CMD node server.js — not used by docker-compose)
 Dockerfile.backend        33
 Dockerfile.frontend       34
-docker-compose.yml       145   сервисы: db, redis, backend, frontend, bot, celery_worker, celery_beat, nginx
+docker-compose.yml       145   services: db, redis, backend, frontend, bot, celery_worker, celery_beat, nginx
 deploy.sh                 75
 docker/entrypoint.sh      33   migrate → seed_regions/seed_rates/seed_auction_fees → collectstatic → gunicorn
 docker/bot_entrypoint.sh   8   exec manage.py run_bot
 nginx/nginx.conf          62   /static/, /media/, ^/(api|admin)/ → backend, / → frontend
 .github/workflows/ci-cd.yml 192  jobs: backend, frontend, deploy
-openapi.yaml            3937   (генерируемая схема, проверяется в CI)
+openapi.yaml            3937   (generated schema, checked in CI)
 requirements.txt, ruff.toml 19
 ```
 
-### 1.3 Миграции (только список)
+### 1.3 Migrations (list only)
 
-| App | Файлы | Назначение (по имени) |
+| App | Files | Purpose (by name) |
 |---|---|---|
-| users | 0001_initial; 0002_alter_customuser_managers; 0003_trustedshop; 0004_dealer_application; 0005_customuser_telegram_id; 0006_customuser_agreed_to_terms_at; 0007_customuser_is_banned_is_email_verified; 0008_dealerapplication_agreed_to_processing_at | CustomUser и его поля, TrustedShop, DealerApplication |
-| vehicles | 0001_initial; 0002_vehicleimage_source_url; 0003_perf_indexes | Vehicle/VehicleImage, source_url фото, индексы |
-| pricing | 0001_initial; 0002_initial; 0003_excise_rate_real_values; 0004_auction_fee_v2 | тарифные справочники, data-миграция реальных ставок акциза, новая сетка аукционных сборов |
-| listings | 0001–0003_initial; 0004_listing_express_buyout_until_and_more; 0005_perf_indexes; 0006_listing_listing_status_valid_and_more | Listing, экспресс-выкуп, индексы, check-constraint статуса |
-| local_listings | 0001_initial; 0002_moderation_fields; 0003_lifecycle_and_promotion; 0004_seed_promotion_tariffs; 0005_locallisting_has_contact_in_text | объявления, модерация, срок жизни/продвижение, data-сид тарифов, антиспам-флаг |
+| users | 0001_initial; 0002_alter_customuser_managers; 0003_trustedshop; 0004_dealer_application; 0005_customuser_telegram_id; 0006_customuser_agreed_to_terms_at; 0007_customuser_is_banned_is_email_verified; 0008_dealerapplication_agreed_to_processing_at | CustomUser and its fields, TrustedShop, DealerApplication |
+| vehicles | 0001_initial; 0002_vehicleimage_source_url; 0003_perf_indexes | Vehicle/VehicleImage, source_url of photos, indexes |
+| pricing | 0001_initial; 0002_initial; 0003_excise_rate_real_values; 0004_auction_fee_v2 | tariff reference data, data migration of the real excise rates, new grid of auction fees |
+| listings | 0001–0003_initial; 0004_listing_express_buyout_until_and_more; 0005_perf_indexes; 0006_listing_listing_status_valid_and_more | Listing, express buyout, indexes, check constraint of the status |
+| local_listings | 0001_initial; 0002_moderation_fields; 0003_lifecycle_and_promotion; 0004_seed_promotion_tariffs; 0005_locallisting_has_contact_in_text | listings, moderation, lifetime/promotion, data seed of tariffs, anti-spam flag |
 | integrations | 0001_initial; 0002_registryreport | VinReport, RegistryReport |
 | cars | 0001_initial; 0002_initial | legacy Car/CarImage |
 | shipments | 0001_initial | Shipment, TrackingEvent |
-| payments | 0001_initial; 0002_local_listing_promote | Payment, привязка к продвижению LocalListing |
+| payments | 0001_initial; 0002_local_listing_promote | Payment, link to the promotion of LocalListing |
 | messaging | 0001_initial | Conversation, Message |
-| notifications | 0001_initial; 0002_notification_deal_types | Notification, типы для сделок |
-| favorites / saved_searches / reports / deals / telegram_bot | 0001_initial | начальные схемы |
+| notifications | 0001_initial; 0002_notification_deal_types | Notification, types for deals |
+| favorites / saved_searches / reports / deals / telegram_bot | 0001_initial | initial schemas |
 
-### 1.4 Фронтенд (Next.js)
+### 1.4 Frontend (Next.js)
 
-Итого TS/TSX/CSS в app, components, lib, api, e2e: **7 543** строки
-(app 3 994 · components 2 015 · lib 674 · e2e 493 · api 367). Плюс конфиги: next.config.ts 38, playwright.config.ts 40, eslint.config.mjs 33, tsconfig.json 34, package.json 33.
+Total TS/TSX/CSS in app, components, lib, api, e2e: **7 543** lines
+(app 3 994 · components 2 015 · lib 674 · e2e 493 · api 367). Plus configs: next.config.ts 38, playwright.config.ts 40, eslint.config.mjs 33, tsconfig.json 34, package.json 33.
 
 ```
 frontend/app/                                   3994
@@ -180,48 +180,48 @@ frontend/api/                                    367
   me.ts 16 · messages.ts 35 · notifications.ts 18 · pricing.ts 21 · reports.ts 7 · saved-searches.ts 21
 frontend/e2e/                                    493
   catalog.spec.ts 92 · home.spec.ts 69 · negative.spec.ts 144 · register.spec.ts 74
-  ssr.spec.ts 55 · test-1.spec.ts 59 (бывший codegen-черновик, навигация в шапке)
+  ssr.spec.ts 55 · test-1.spec.ts 59 (former codegen draft, navigation in the header)
 ```
 
-Нет `middleware.ts`, нет `route.ts` (API-роутов Next нет), нет `src/`.
+There is no `middleware.ts`, no `route.ts` (there are no Next API routes), no `src/`.
 
 ---
 
-## 2. Назначение модулей
+## 2. Purpose of the modules
 
-| Модуль | Назначение |
+| Module | Purpose |
 |---|---|
-| core | Проект Django: settings (DRF, JWT, throttling, Celery beat, S3/storages, CORS), корневой urls.py, celery.py (autodiscover). |
-| users | CustomUser (email-логин, telegram_id, is_banned, согласия), TrustedShop, DealerApplication; регистрация/JWT/logout/профиль, «мои расчёты/контейнеры», заявки дилера. |
-| vehicles | Каноническая модель Vehicle + VehicleImage; публичные list/detail. |
-| pricing | Тарифные справочники с valid_from/valid_to, чистый калькулятор `calculator.py`, кэш тарифов (`cache.py` + сигналы инвалидации), курсы НБУ (`nbu.py`, задача, команда), сиды тарифов, модель Calculation. |
-| integrations | Провайдеры внешних данных (VIN decode NHTSA, Opendatabot-отчёт, реестр МВД), импорт лотов Copart/IAAI → Vehicle+Listing, Celery-задача `send_notification` (Telegram-уведомления пользователю). |
-| listings | Listing (импортный маркетплейс: retail/wholesale), публичный каталог, создание, B2B-доска для верифицированных дилеров. |
-| cars | Legacy Car/CarImage и старый калькулятор растаможки на float с захардкоженными ставками; висит на `/api/calculate/`, `/api/list/`; фронтом не используется. |
-| shipments | Контейнерные отгрузки (Shipment ↔ Vehicle M2M, watchers) и TrackingEvent; list/detail для авторизованных. |
-| local_listings | Украинские частные объявления: области/города, модерация, антиспам, фильтры, фото, контакт продавца, продвижение (тарифы + LiqPay), VIN-префилл, авто-истечение. |
-| favorites | Избранное (LocalListing или импортный Listing). |
-| saved_searches | Сохранённые поиски + ежедневная рассылка совпадений. |
-| reports | Жалобы на локальные объявления/пользователей (создание через API, разбор в админке). |
-| deals | Сделки по LocalListing (propose/confirm/cancel), отзывы и рейтинг продавца. |
-| messaging | Диалоги покупатель↔продавец по объявлению, сообщения, счётчик непрочитанных, уведомления. |
-| notifications | In-app уведомления; `services.create_notification` используется другими приложениями. |
-| payments | Payment + клиент LiqPay; checkout и callback (для Listing и продвижения LocalListing). |
-| telegram_bot | aiogram-бот: привязка аккаунта через токен, webhook-вью, polling-команда, сигнал «новый Listing → пост в канал». |
-| tests/ (корень) | Сквозные API-тесты (`test_e2e.py`) и тесты favorites/notifications/saved_searches. |
-| docker/ | Entrypoint бэкенда (migrate, сиды, collectstatic, gunicorn) и бота (run_bot). |
-| nginx/ | Реверс-прокси: api/admin → backend, остальное → frontend, раздача static/media. |
-| .github/workflows | ci-cd.yml: job `backend` (тесты, ruff, проверка openapi.yaml), `frontend` (lint/build/e2e), `deploy`. |
+| core | Django project: settings (DRF, JWT, throttling, Celery beat, S3/storages, CORS), root urls.py, celery.py (autodiscover). |
+| users | CustomUser (email login, telegram_id, is_banned, consents), TrustedShop, DealerApplication; registration/JWT/logout/profile, «my calculations/containers», dealer applications. |
+| vehicles | Canonical model Vehicle + VehicleImage; public list/detail. |
+| pricing | Tariff reference data with valid_from/valid_to, pure calculator `calculator.py`, tariff cache (`cache.py` + invalidation signals), NBU rates (`nbu.py`, task, command), tariff seeds, Calculation model. |
+| integrations | External data providers (VIN decode NHTSA, Opendatabot report, MVS registry), import of Copart/IAAI lots → Vehicle+Listing, Celery task `send_notification` (Telegram notifications to the user). |
+| listings | Listing (import marketplace: retail/wholesale), public catalog, creation, B2B board for verified dealers. |
+| cars | Legacy Car/CarImage and an old customs calculator on float with hard-coded rates; hangs on `/api/calculate/`, `/api/list/`; not used by the frontend. |
+| shipments | Container shipments (Shipment ↔ Vehicle M2M, watchers) and TrackingEvent; list/detail for authorized users. |
+| local_listings | Ukrainian private listings: regions/cities, moderation, anti-spam, filters, photos, seller contact, promotion (tariffs + LiqPay), VIN prefill, auto-expiry. |
+| favorites | Favorites (LocalListing or imported Listing). |
+| saved_searches | Saved searches + daily digest of matches. |
+| reports | Reports on local listings/users (creation via API, review in the admin). |
+| deals | Deals on LocalListing (propose/confirm/cancel), reviews and seller rating. |
+| messaging | Buyer↔seller dialogs on a listing, messages, unread counter, notifications. |
+| notifications | In-app notifications; `services.create_notification` is used by other applications. |
+| payments | Payment + LiqPay client; checkout and callback (for Listing and for the promotion of LocalListing). |
+| telegram_bot | aiogram bot: account linking via a token, webhook view, polling command, signal «new Listing → post to the channel». |
+| tests/ (root) | Cross-cutting API tests (`test_e2e.py`) and tests of favorites/notifications/saved_searches. |
+| docker/ | Backend entrypoint (migrate, seeds, collectstatic, gunicorn) and bot (run_bot). |
+| nginx/ | Reverse proxy: api/admin → backend, the rest → frontend, serving static/media. |
+| .github/workflows | ci-cd.yml: job `backend` (tests, ruff, check of openapi.yaml), `frontend` (lint/build/e2e), `deploy`. |
 
 ---
 
-## 3. Связи
+## 3. Links
 
-### 3.1 Импорты между приложениями (без tests.py и миграций)
+### 3.1 Imports between applications (without tests.py and migrations)
 
-| App | Зависит от (где) |
+| App | Depends on (where) |
 |---|---|
-| core | integrations (urls.py:7 — 4 вью VIN/лотов), listings (urls.py:8), users (urls.py:9) |
+| core | integrations (urls.py:7 — 4 VIN/lot views), listings (urls.py:8), users (urls.py:9) |
 | users | pricing (views.py:67,71), shipments (views.py:80,84), local_listings (admin.py:9) |
 | vehicles | — |
 | pricing | — |
@@ -230,25 +230,25 @@ frontend/e2e/                                    493
 | cars | — |
 | shipments | vehicles (models.py:4, serializers.py:4) |
 | local_listings | deals (serializers.py:25,37; views.py:54), integrations (services.py:75, tasks.py:10,47, views.py:24-25), notifications (services.py:66-67, tasks.py:11-12,48-49), payments (views.py:421-422) |
-| favorites | — (только строковые FK) |
+| favorites | — (only string FKs) |
 | saved_searches | local_listings (tasks.py:17), notifications (tasks.py:18-19), integrations (tasks.py:48) |
 | reports | local_listings (admin.py:3) |
 | deals | local_listings (services.py:77, views.py:6), messaging (services.py:29, views.py:99), notifications (services.py:10), integrations (services.py:16) |
 | messaging | listings (services.py:28), local_listings (services.py:29,111), notifications (services.py:132-133), integrations (services.py:127) |
 | notifications | — |
 | payments | listings (serializers.py:44, views.py:85), local_listings (views.py:27) |
-| telegram_bot | listings (handlers.py:58, tasks.py:33; signals.py — строковый sender `listings.Listing`) |
+| telegram_bot | listings (handlers.py:58, tasks.py:33; signals.py — string sender `listings.Listing`) |
 
-Замечания:
-- Цикл `local_listings ↔ deals` (оба импортируют друг друга; разрешён ленивыми импортами внутри функций).
-- `integrations.tasks.send_notification` — фактически общий «Telegram-нотификатор», его зовут deals, local_listings, messaging, saved_searches. Место в `integrations` неочевидно.
-- `tests/` импортирует: favorites, listings, local_listings, messaging, notifications, payments, pricing, saved_searches, users, vehicles.
+Remarks:
+- Cycle `local_listings ↔ deals` (both import each other; resolved by lazy imports inside functions).
+- `integrations.tasks.send_notification` is in fact a shared «Telegram notifier», called by deals, local_listings, messaging, saved_searches. Its place in `integrations` is not obvious.
+- `tests/` imports: favorites, listings, local_listings, messaging, notifications, payments, pricing, saved_searches, users, vehicles.
 
-### 3.2 Связи моделей
+### 3.2 Model links
 
-GenericForeignKey/GenericRelation в проекте нет. `integrations.VinReport`/`RegistryReport` без FK (ключ — VIN).
+There is no GenericForeignKey/GenericRelation in the project. `integrations.VinReport`/`RegistryReport` have no FK (the key is the VIN).
 
-| Модель.поле | Тип | → Цель | Файл:строка |
+| Model.field | Type | → Target | File:line |
 |---|---|---|---|
 | users.TrustedShop.owner | FK | CustomUser | users/models.py:62 |
 | users.DealerApplication.user | FK | User | users/models.py:93 |
@@ -295,24 +295,23 @@ GenericForeignKey/GenericRelation в проекте нет. `integrations.VinRep
 | payments.Payment.tariff | FK (SET_NULL) | local_listings.PromotionTariff | payments/models.py:39 |
 | telegram_bot.TelegramLinkToken.user | FK | User | telegram_bot/models.py:10 |
 
-User = `settings.AUTH_USER_MODEL` (users.CustomUser). Все FK на пользователя, кроме TrustedShop (прямой класс CustomUser), через `settings.AUTH_USER_MODEL`.
+User = `settings.AUTH_USER_MODEL` (users.CustomUser). All FKs to the user go through `settings.AUTH_USER_MODEL`, except TrustedShop (direct class CustomUser).
 
-Сигналы: `pricing/signals.py` (post_save/post_delete тарифов → сброс кэша), `telegram_bot/signals.py:5` (post_save `listings.Listing` → `post_listing_to_channel.delay`).
+Signals: `pricing/signals.py` (post_save/post_delete of tariffs → cache reset), `telegram_bot/signals.py:5` (post_save `listings.Listing` → `post_listing_to_channel.delay`).
 
 ---
+## 4. Backend URLs
 
-## 4. URL бэкенда
+Globally: `DEFAULT_PERMISSION_CLASSES = AllowAny` (core/settings.py:223), auth — JWT, throttle anon/user + scopes `expensive`, `messages`, `contact`. «(default) AllowAny» = the view has no permission_classes of its own.
 
-Глобально: `DEFAULT_PERMISSION_CLASSES = AllowAny` (core/settings.py:223), auth — JWT, throttle anon/user + scopes `expensive`, `messages`, `contact`. «(дефолт) AllowAny» = у вью нет своих permission_classes.
+Total: **63** routes (+ static media in DEBUG).
 
-Итого: **63** маршрута (+ static media при DEBUG).
-
-| Путь | Методы | View | Permission | Файл:строка (url / view) |
+| Path | Methods | View | Permission | File:line (url / view) |
 |---|---|---|---|---|
 | /admin/ | — | django admin | staff | core/urls.py:12 |
-| /api/schema/ | GET | SpectacularAPIView | (дефолт) AllowAny | core/urls.py:36 |
-| /api/docs/ | GET | SpectacularSwaggerView | (дефолт) AllowAny | core/urls.py:37 |
-| /api/redoc/ | GET | SpectacularRedocView | (дефолт) AllowAny | core/urls.py:38 |
+| /api/schema/ | GET | SpectacularAPIView | (default) AllowAny | core/urls.py:36 |
+| /api/docs/ | GET | SpectacularSwaggerView | (default) AllowAny | core/urls.py:37 |
+| /api/redoc/ | GET | SpectacularRedocView | (default) AllowAny | core/urls.py:38 |
 | **auth (users.urls)** | | | | |
 | /api/v1/auth/register/ | POST | RegisterView | AllowAny | users/urls.py:26 / views.py:41 |
 | /api/v1/auth/token/ | POST | TokenObtainPairView (SimpleJWT) | AllowAny | users/urls.py:27 |
@@ -326,18 +325,18 @@ User = `settings.AUTH_USER_MODEL` (users.CustomUser). Все FK на польз�
 | /api/v1/dealers/apply/ | POST | DealerApplyView | IsAuthenticated | users/urls.py:39 / views.py:124 |
 | /api/v1/dealers/application/ | GET | DealerApplicationStatusView | IsAuthenticated | users/urls.py:40 / views.py:146 |
 | **vehicles + integrations** | | | | |
-| /api/v1/vehicles/ | GET | VehicleListView | (дефолт) AllowAny | vehicles/urls.py:6 / views.py:11 |
-| /api/v1/vehicles/<pk>/ | GET | VehicleDetailView | (дефолт) AllowAny | vehicles/urls.py:7 / views.py:21 |
+| /api/v1/vehicles/ | GET | VehicleListView | (default) AllowAny | vehicles/urls.py:6 / views.py:11 |
+| /api/v1/vehicles/<pk>/ | GET | VehicleDetailView | (default) AllowAny | vehicles/urls.py:7 / views.py:21 |
 | /api/v1/vehicles/<vin>/report/ | GET | VinReportView (Opendatabot) | IsAuthenticated + throttle expensive | core/urls.py:15 / integrations/views.py:34 |
-| /api/v1/vehicles/<vin>/decode/ | GET | VinDecodeView (NHTSA) | (дефолт) AllowAny + throttle expensive | core/urls.py:16 / integrations/views.py:91 |
+| /api/v1/vehicles/<vin>/decode/ | GET | VinDecodeView (NHTSA) | (default) AllowAny + throttle expensive | core/urls.py:16 / integrations/views.py:91 |
 | /api/v1/vehicles/<vin>/registry/ | GET | RegistryReportView | IsAuthenticated + throttle expensive | core/urls.py:17 / integrations/views.py:140 |
 | /api/v1/lots/import/ | POST | LotImportView | IsAdminUser | core/urls.py:18 / integrations/views.py:206 |
 | **pricing** | | | | |
-| /api/v1/pricing/calculate/ | POST | CalculateView | (дефолт) AllowAny | pricing/urls.py:6 / views.py:144 |
-| /api/v1/pricing/rates/ | GET | ActiveRatesView | (дефолт) AllowAny | pricing/urls.py:7 / views.py:375 |
+| /api/v1/pricing/calculate/ | POST | CalculateView | (default) AllowAny | pricing/urls.py:6 / views.py:144 |
+| /api/v1/pricing/rates/ | GET | ActiveRatesView | (default) AllowAny | pricing/urls.py:7 / views.py:375 |
 | **listings / b2b** | | | | |
-| /api/v1/listings/ | GET | ListingListView | (дефолт) AllowAny | listings/urls.py:6 / views.py:52 |
-| /api/v1/listings/<pk>/ | GET | ListingDetailView | (дефолт) AllowAny | listings/urls.py:7 / views.py:69 |
+| /api/v1/listings/ | GET | ListingListView | (default) AllowAny | listings/urls.py:6 / views.py:52 |
+| /api/v1/listings/<pk>/ | GET | ListingDetailView | (default) AllowAny | listings/urls.py:7 / views.py:69 |
 | /api/v1/listings/create/ | POST | ListingCreateView | IsAuthenticated | listings/urls.py:8 / views.py:84 |
 | /api/v1/b2b/board/ | GET | B2BBoardView | IsVerifiedDealerOrAdmin | listings/urls.py:12 / views.py:97 |
 | **shipments** | | | | |
@@ -345,7 +344,7 @@ User = `settings.AUTH_USER_MODEL` (users.CustomUser). Все FK на польз�
 | /api/v1/shipments/<pk>/ | GET | ShipmentDetailView | IsAuthenticated | shipments/urls.py:7 / views.py:51 |
 | **payments** | | | | |
 | /api/v1/payments/liqpay/checkout/ | POST | LiqPayCheckoutView | IsAuthenticated | payments/urls.py:6 / views.py:66 |
-| /api/v1/payments/liqpay/callback/ | POST | LiqPayCallbackView | [] без auth (подпись LiqPay) | payments/urls.py:7 / views.py:133 |
+| /api/v1/payments/liqpay/callback/ | POST | LiqPayCallbackView | [] no auth (LiqPay signature) | payments/urls.py:7 / views.py:133 |
 | **local (local_listings)** | | | | |
 | /api/v1/local/listings/ | GET, POST | LocalListingListCreateView | GET AllowAny / POST IsAuthenticated (get_permissions) | local_listings/urls.py:18 / views.py:124 |
 | /api/v1/local/listings/<pk>/ | GET, PATCH, DELETE | LocalListingDetailView | IsAuthenticatedOrReadOnly + IsOwnerOrAdmin | urls.py:19 / views.py:146 |
@@ -385,30 +384,30 @@ User = `settings.AUTH_USER_MODEL` (users.CustomUser). Все FK на польз�
 | **telegram** | | | | |
 | /api/v1/telegram/link-token/ | GET | TelegramLinkTokenView | IsAuthenticated | telegram_bot/urls.py:6 / views.py:21 |
 | /api/v1/telegram/link/ | DELETE | TelegramUnlinkView | IsAuthenticated | urls.py:7 / views.py:47 |
-| /api/v1/telegram/webhook/ | POST | TelegramWebhookView (Django View, csrf_exempt) | нет DRF; проверка `TELEGRAM_WEBHOOK_SECRET` | urls.py:8 / views.py:63-76 |
+| /api/v1/telegram/webhook/ | POST | TelegramWebhookView (Django View, csrf_exempt) | no DRF; check of `TELEGRAM_WEBHOOK_SECRET` | urls.py:8 / views.py:63-76 |
 | **legacy cars** | | | | |
-| /api/calculate/ | GET | cars.CustomsCalculatorView | (дефолт) AllowAny | cars/urls.py:6 / views.py:26 |
-| /api/list/ | GET | cars.CarListView | (дефолт) AllowAny | cars/urls.py:7 / views.py:58 |
+| /api/calculate/ | GET | cars.CustomsCalculatorView | (default) AllowAny | cars/urls.py:6 / views.py:26 |
+| /api/list/ | GET | cars.CarListView | (default) AllowAny | cars/urls.py:7 / views.py:58 |
 
-Эндпоинты без явных permission_classes (работают на дефолтном AllowAny): vehicles list/detail, VIN decode, pricing calculate/rates, listings list/detail, schema/docs/redoc, cars calculate/list. Для публичного каталога и калькулятора это ожидаемо; для `/api/docs/`, `/api/schema/` и legacy `cars` — стоит решить отдельно.
+Endpoints without explicit permission_classes (they work on the default AllowAny): vehicles list/detail, VIN decode, pricing calculate/rates, listings list/detail, schema/docs/redoc, cars calculate/list. For the public catalog and the calculator this is expected; for `/api/docs/`, `/api/schema/` and the legacy `cars` — it should be decided separately.
 
-Бэкенд-эндпоинты, которые фронт не вызывает: `/api/v1/vehicles/*` (включая VIN report/decode/registry), `/api/v1/shipments/*` (фронт идёт через `/auth/me/shipments/`), `/api/v1/auth/token/logout/` (фронтовый logout не блеклистит refresh), `/api/v1/payments/liqpay/checkout/` (продвижение идёт через `/local/listings/<pk>/promote/`), `/api/v1/listings/create/`, `/api/v1/lots/import/` (админ), legacy `/api/calculate/`, `/api/list/`.
+Backend endpoints that the frontend does not call: `/api/v1/vehicles/*` (including VIN report/decode/registry), `/api/v1/shipments/*` (the frontend goes through `/auth/me/shipments/`), `/api/v1/auth/token/logout/` (the frontend logout does not blacklist the refresh token), `/api/v1/payments/liqpay/checkout/` (promotion goes through `/local/listings/<pk>/promote/`), `/api/v1/listings/create/`, `/api/v1/lots/import/` (admin), legacy `/api/calculate/`, `/api/list/`.
 
 ---
 
-## 5. Роуты фронтенда
+## 5. Frontend routes
 
-`client` = файл с `'use client'`. Нет `middleware.ts` — защита `/me/*`, `/b2b`, `/dealers/apply` только на клиенте через `useAuth` (auth-context). Токены — в auth-context (`/api/v1/auth/token/`, `/token/refresh/`, `/profile/`), refresh ещё в `api/client.ts`.
+`client` = a file with `'use client'`. There is no `middleware.ts` — the protection of `/me/*`, `/b2b`, `/dealers/apply` is only on the client via `useAuth` (auth-context). Tokens — in auth-context (`/api/v1/auth/token/`, `/token/refresh/`, `/profile/`), the refresh is also in `api/client.ts`.
 
-Итого: **28** страниц (`page.tsx`) + `robots.ts`, `sitemap.ts`; `route.ts` нет.
+Total: **28** pages (`page.tsx`) + `robots.ts`, `sitemap.ts`; there is no `route.ts`.
 
-| URL | Файл | Тип | Данные / API |
+| URL | File | Type | Data / API |
 |---|---|---|---|
 | / | app/page.tsx | server (ISR) | fetch `/api/v1/listings/?channel=retail`, `/api/v1/pricing/rates/` (revalidate 3600) |
 | /listings | app/listings/page.tsx (+loading, ListingsGrid, WholesaleHint) | server | `serverGet /api/v1/listings/?…` |
 | /listings/[id] | app/listings/[id]/page.tsx (+loading) | server, generateMetadata | fetch `/api/v1/listings/{id}/`; ListingDetail |
 | /ua | app/ua/page.tsx (+LocalCatalogGrid) | server | `serverGet /api/v1/local/listings/?…`; SaveSearchButton, LocalListingFilters |
-| /local/[id] | app/local/[id]/page.tsx + LocalListingDetail.tsx (client) | server + client | fetch `/api/v1/local/listings/{id}/`; `localApi.getContact`, избранное, сообщения, жалоба, рейтинг |
+| /local/[id] | app/local/[id]/page.tsx + LocalListingDetail.tsx (client) | server + client | fetch `/api/v1/local/listings/{id}/`; `localApi.getContact`, favorites, messages, report, rating |
 | /local/new | app/local/new/page.tsx | client | LocalListingForm (localApi: create, regions, cities, vin-prefill, images) |
 | /local/[id]/edit | app/local/[id]/edit/page.tsx | client | `localApi.detail` + LocalListingForm |
 | /calculator | app/calculator/page.tsx (+layout server — metadata) | client | `pricingApi.calculate` |
@@ -416,7 +415,7 @@ User = `settings.AUTH_USER_MODEL` (users.CustomUser). Все FK на польз�
 | /dealers/apply | app/dealers/apply/page.tsx | client | `dealersApi.apply` / status |
 | /login | app/login/page.tsx (+layout) | client | auth-context `login` |
 | /register | app/register/page.tsx (+layout) | client | `apiFetch /api/v1/auth/register/` |
-| /me | app/me/page.tsx (+layout, loading) | client | меню кабинета |
+| /me | app/me/page.tsx (+layout, loading) | client | cabinet menu |
 | /me/calculations | app/me/calculations/page.tsx | client | `pricingApi.myCalculations` |
 | /me/deals | app/me/deals/page.tsx | client | `dealsApi.list/confirm/cancel/review` |
 | /me/favorites | app/me/favorites/page.tsx | client | `getFavorites`, `removeFavorite` |
@@ -428,70 +427,70 @@ User = `settings.AUTH_USER_MODEL` (users.CustomUser). Все FK на польз�
 | /me/telegram | app/me/telegram/page.tsx | client | `apiFetch /api/v1/telegram/link-token/`, `/link/` (DELETE) |
 | /me/trusted-shops | app/me/trusted-shops/page.tsx | client | `meApi.trustedShops` (+CRUD) |
 | /cookies | app/cookies/page.tsx | server | CookieSettings (client) |
-| /privacy, /refund, /rules, /terms | app/*/page.tsx | server | статический текст |
+| /privacy, /refund, /rules, /terms | app/*/page.tsx | server | static text |
 | (404) | app/not-found.tsx | server | — |
-| (ошибки) | app/error.tsx, app/global-error.tsx | client | — |
+| (errors) | app/error.tsx, app/global-error.tsx | client | — |
 | /robots.txt | app/robots.ts | server | allow `/`, `/listings`, `/calculator`; disallow `/me/`, `/b2b/`, `/dealers/`, `/login`, `/register`, `/admin/`, `/api/` |
-| /sitemap.xml | app/sitemap.ts | server | статические URL + `serverGet /api/v1/listings/?status=in_stock|in_transit…` и `/api/v1/local/listings/?page=1` (revalidate 3600) |
+| /sitemap.xml | app/sitemap.ts | server | static URLs + `serverGet /api/v1/listings/?status=in_stock|in_transit…` and `/api/v1/local/listings/?page=1` (revalidate 3600) |
 
-Компоненты, использующие API напрямую: HeartButton (favorites status/add/remove), WriteSellerButton (`startConversation`), ReportButton (`reportsApi`), SaveSearchButton (`createSavedSearch`), PromoteModal (`localApi.tariffs/promote`), PhotoUploadBlock (images upload/delete/patch), Header (unread-count messages/notifications).
+Components that call the API directly: HeartButton (favorites status/add/remove), WriteSellerButton (`startConversation`), ReportButton (`reportsApi`), SaveSearchButton (`createSavedSearch`), PromoteModal (`localApi.tariffs/promote`), PhotoUploadBlock (images upload/delete/patch), Header (unread-count messages/notifications).
 
-Все внутренние ссылки (`href`/`router.push`) указывают на существующие страницы; битых роутов не найдено. `/local` без id отдельной страницы не имеет (каталог — `/ua`), ссылки на голый `/local` нет.
+All internal links (`href`/`router.push`) point to existing pages; no broken routes were found. `/local` without an id has no separate page (the catalog is `/ua`), there is no link to a bare `/local`.
 
 ---
 
-## 6. Celery, расписания, management-команды
+## 6. Celery, schedules, management commands
 
-Celery: `core/celery.py` (autodiscover), в dev `CELERY_TASK_ALWAYS_EAGER=True` + broker `memory://` если нет Redis (settings.py:359-365). Scheduler — `django_celery_beat.schedulers:DatabaseScheduler` (settings.py:368), при этом расписание задаётся в `CELERY_BEAT_SCHEDULE` (settings.py:373). В docker-compose — сервисы `celery_worker` и `celery_beat`.
+Celery: `core/celery.py` (autodiscover), in dev `CELERY_TASK_ALWAYS_EAGER=True` + broker `memory://` if there is no Redis (settings.py:359-365). Scheduler — `django_celery_beat.schedulers:DatabaseScheduler` (settings.py:368), while the schedule is set in `CELERY_BEAT_SCHEDULE` (settings.py:373). In docker-compose — services `celery_worker` and `celery_beat`.
 
-### Задачи
+### Tasks
 
-| Задача | Файл:строка | Кто вызывает |
+| Task | File:line | Who calls it |
 |---|---|---|
 | `pricing.tasks.fetch_nbu_rates_task` | pricing/tasks.py:18 | beat |
 | `saved_searches.tasks.check_saved_searches` | saved_searches/tasks.py:9 | beat |
 | `local_listings.tasks.warn_expiring_listings` | local_listings/tasks.py:8 | beat |
 | `local_listings.tasks.expire_listings` | local_listings/tasks.py:45 | beat |
-| `integrations.tasks.send_notification` (Telegram-сообщение пользователю) | integrations/tasks.py:53 | `.delay` из deals/services.py:17, local_listings/services.py:76, local_listings/tasks.py:33,69, messaging/services.py:175, saved_searches/tasks.py:50 |
-| `integrations.tasks.import_lot_task` | integrations/tasks.py:16 | **нигде в продовом коде** (только тесты); LotImportView и команда `import_lot` зовут `importer.import_lot` синхронно |
-| `telegram_bot.tasks.post_listing_to_channel` | telegram_bot/tasks.py:19 | `.delay` из telegram_bot/signals.py:13 (post_save Listing) |
+| `integrations.tasks.send_notification` (Telegram message to the user) | integrations/tasks.py:53 | `.delay` from deals/services.py:17, local_listings/services.py:76, local_listings/tasks.py:33,69, messaging/services.py:175, saved_searches/tasks.py:50 |
+| `integrations.tasks.import_lot_task` | integrations/tasks.py:16 | **nowhere in production code** (only tests); LotImportView and the command `import_lot` call `importer.import_lot` synchronously |
+| `telegram_bot.tasks.post_listing_to_channel` | telegram_bot/tasks.py:19 | `.delay` from telegram_bot/signals.py:13 (post_save Listing) |
 
-### Периодические расписания (CELERY_BEAT_SCHEDULE, Europe/Kyiv)
+### Periodic schedules (CELERY_BEAT_SCHEDULE, Europe/Kyiv)
 
-| Имя | Задача | Время |
+| Name | Task | Time |
 |---|---|---|
 | fetch-nbu-rates-daily | pricing.tasks.fetch_nbu_rates_task | 09:00 |
 | warn-expiring-listings-daily | local_listings.tasks.warn_expiring_listings | 09:15 |
 | expire-listings-daily | local_listings.tasks.expire_listings | 09:20 |
 | check-saved-searches-daily | saved_searches.tasks.check_saved_searches | 10:00 |
 
-### Management-команды
+### Management commands
 
-| Команда | Файл | Назначение |
+| Command | File | Purpose |
 |---|---|---|
-| import_lot | integrations/management/commands/import_lot.py | Импорт лота Copart/IAAI (JSON/файл) в Vehicle + Listing |
-| upload_lot_photos | integrations/management/commands/upload_lot_photos.py | Скачать фото лотов по source_url в хранилище (S3/local) |
-| seed_regions | local_listings/management/commands/seed_regions.py | Сид областей и ~300 городов Украины (неполный КАТОТТГ) |
-| fetch_nbu_rates | pricing/management/commands/fetch_nbu_rates.py | Курсы USD/UAH, EUR/UAH из НБУ → ExchangeRate |
-| seed_auction_fees | pricing/management/commands/seed_auction_fees.py | Baseline-сетки buyer fee Copart/IAAI |
-| seed_rates | pricing/management/commands/seed_rates.py | Начальные тарифы (плейсхолдеры растаможки) |
-| run_bot | telegram_bot/management/commands/run_bot.py | Запуск бота в polling (сервис `bot` в compose) |
-| set_webhook | telegram_bot/management/commands/set_webhook.py | Установить Telegram webhook (прод) |
-| unset_webhook | telegram_bot/management/commands/unset_webhook.py | Снять webhook |
+| import_lot | integrations/management/commands/import_lot.py | Import of a Copart/IAAI lot (JSON/file) into Vehicle + Listing |
+| upload_lot_photos | integrations/management/commands/upload_lot_photos.py | Download lot photos by source_url into storage (S3/local) |
+| seed_regions | local_listings/management/commands/seed_regions.py | Seed of the regions and ~300 cities of Ukraine (incomplete KATOTTG) |
+| fetch_nbu_rates | pricing/management/commands/fetch_nbu_rates.py | USD/UAH, EUR/UAH rates from NBU → ExchangeRate |
+| seed_auction_fees | pricing/management/commands/seed_auction_fees.py | Baseline grids of buyer fee Copart/IAAI |
+| seed_rates | pricing/management/commands/seed_rates.py | Initial tariffs (customs placeholders) |
+| run_bot | telegram_bot/management/commands/run_bot.py | Run the bot in polling (service `bot` in compose) |
+| set_webhook | telegram_bot/management/commands/set_webhook.py | Set the Telegram webhook (production) |
+| unset_webhook | telegram_bot/management/commands/unset_webhook.py | Remove the webhook |
 
-`docker/entrypoint.sh` при каждом старте бэкенда выполняет migrate + seed_regions + seed_rates + seed_auction_fees + collectstatic.
+`docker/entrypoint.sh` on every backend start runs migrate + seed_regions + seed_rates + seed_auction_fees + collectstatic.
 
 ---
 
-## Заметные странности (для следующих фаз)
+## Notable oddities (for the next phases)
 
-1. **Legacy `cars`** жив в INSTALLED_APPS и URL (`/api/calculate/`, `/api/list/`, AllowAny); калькулятор на `float` с захардкоженными ставками (cars/views.py:26-40) — прямо нарушает правила CLAUDE.md; фронт его не использует.
-2. **`import_lot_task`** — мёртвая Celery-задача (вызывается только из тестов).
-3. **Корневой `Dockerfile`** (node, `CMD node server.js`) не используется compose/CI — вероятно, мёртвый.
-4. **Неиспользуемые фронтом эндпоинты**: vehicles/*, VIN report/decode/registry, shipments/*, token/logout, payments checkout, listings/create.
-5. **Нет Next `middleware.ts`** — приватные страницы защищены только клиентским редиректом.
-6. **DEFAULT_PERMISSION_CLASSES = AllowAny** — безопасность держится на явных permission_classes каждой вью; без них: VinDecode (бесплатный NHTSA, но только throttle expensive), pricing, listings, vehicles, docs/schema, cars.
-7. **Смешанный Scheduler**: DatabaseScheduler + статический CELERY_BEAT_SCHEDULE (django-celery-beat синхронизирует его в БД, но правки в админке и в коде могут расходиться).
-8. **Цикл импортов** local_listings ↔ deals; Telegram-нотификатор `send_notification` живёт в `integrations`.
-9. Пустые `tests.py` в vehicles и cars; нет тестов у notifications/favorites/saved_searches внутри приложений (есть в корневом tests/).
-10. Копия репо в `.claude/worktrees/agent-a0e9aa80` (git worktree) засоряет поиск.
+1. **Legacy `cars`** is alive in INSTALLED_APPS and in the URLs (`/api/calculate/`, `/api/list/`, AllowAny); the calculator on `float` with hard-coded rates (cars/views.py:26-40) — directly violates the rules of CLAUDE.md; the frontend does not use it.
+2. **`import_lot_task`** — a dead Celery task (called only from tests).
+3. **The root `Dockerfile`** (node, `CMD node server.js`) is not used by compose/CI — probably dead.
+4. **Endpoints unused by the frontend**: vehicles/*, VIN report/decode/registry, shipments/*, token/logout, payments checkout, listings/create.
+5. **No Next `middleware.ts`** — private pages are protected only by a client-side redirect.
+6. **DEFAULT_PERMISSION_CLASSES = AllowAny** — security rests on the explicit permission_classes of each view; without them: VinDecode (free NHTSA, but only the throttle expensive), pricing, listings, vehicles, docs/schema, cars.
+7. **Mixed Scheduler**: DatabaseScheduler + the static CELERY_BEAT_SCHEDULE (django-celery-beat syncs it into the DB, but changes in the admin and in the code can diverge).
+8. **Import cycle** local_listings ↔ deals; the Telegram notifier `send_notification` lives in `integrations`.
+9. Empty `tests.py` in vehicles and cars; there are no tests for notifications/favorites/saved_searches inside the applications (they are in the root tests/).
+10. A copy of the repo in `.claude/worktrees/agent-a0e9aa80` (git worktree) clutters the search.
