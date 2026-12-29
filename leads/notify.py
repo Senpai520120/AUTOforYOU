@@ -18,7 +18,7 @@ from notifications.models import Notification
 from notifications.services import create_notification
 
 from .models import ContactMethod, Lead, LeadNotificationSettings
-from .services import lead_total_usd_full
+from .services import _journal_safe, lead_total_usd_full
 
 logger = logging.getLogger(__name__)
 
@@ -116,6 +116,19 @@ def duplicate_note(lead: Lead) -> str:
     return f'🔁 Повтор заявки {lead.duplicate_of.public_id}'
 
 
+def client_wishes(lead: Lead, city: str) -> list[str]:
+    """Budget, wanted time and city, only what the client gave. Not placeholders: the template in the admin
+    predates them."""
+    lines = []
+    if lead.budget_usd is not None:
+        lines.append(f'💵 Бюджет: ${_money(lead.budget_usd)}')
+    if lead.needed_when:
+        lines.append(f'🗓 Коли потрібне авто: {lead.get_needed_when_display()}')
+    if city:
+        lines.append(f'📍 Місто: {city}')
+    return lines
+
+
 def render_new_lead_text(lead: Lead, template: str) -> str:
     """Substitutes the escaped values. Fields are truncated BEFORE escaping, until the text fits the limit.
     An unknown placeholder gives an empty string. MessageTooLong if it does not fit even without the
@@ -124,9 +137,10 @@ def render_new_lead_text(lead: Lead, template: str) -> str:
     raw = raw_context(lead)
     note = duplicate_note(lead)
     prefix = html.escape(note) + chr(10) if note else ''
+    suffix = ''.join(chr(10) + html.escape(line) for line in client_wishes(lead, lead.city))
     caps = {k: 10 ** 6 for k in _GUEST_FIELDS}
     while True:
-        text = prefix + _render(template, raw, caps)
+        text = prefix + _render(template, raw, caps) + suffix
         if tg_len(text) <= TELEGRAM_LIMIT:
             return text
         # Cut the fields in turn: the comment and the source first.
@@ -229,6 +243,10 @@ html.escape.
     body_tpl = cfg.email_body_template if cfg.email_body_template.strip() else FALLBACK_EMAIL_BODY
     subject = _LINE_BREAKS.sub(' ', subject_tpl.format_map(raw)).strip()
     body = body_tpl.format_map(raw)
+    # The city is free text: in the mail it must not carry a phone number or an address (9.56).
+    wishes = client_wishes(lead, _journal_safe(lead.city) if lead.city else '')
+    if wishes:
+        body = body.rstrip(chr(10)) + chr(10) * 2 + chr(10).join(wishes) + chr(10)
     note = duplicate_note(lead)
     if note:
         subject = f'{note}: {subject}'
