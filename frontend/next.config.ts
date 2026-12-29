@@ -19,6 +19,8 @@ const imageHosts = (process.env.NEXT_PUBLIC_IMAGE_HOSTS ?? '')
 const nextConfig: NextConfig = {
   // Minimal runtime image without dev dependencies and node_modules (task 7.3, Dockerfile.frontend).
   output: 'standalone',
+  // No X-Powered-By: the framework's name only helps to pick an attack (OWASP ZAP).
+  poweredByHeader: false,
   async redirects() {
     // 9.37: one page holds the contacts and the form.
     return [{ source: '/contact', destination: '/contacts', permanent: true }];

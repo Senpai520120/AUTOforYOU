@@ -22,6 +22,7 @@ for (const [path, expectedStatus] of PAGES) {
     expect(h['referrer-policy']).toBe('strict-origin-when-cross-origin');
     expect(h['permissions-policy']).toContain('camera=()');
     expect(h['server']).not.toMatch(/\d/); // server_tokens off: no version number
+    expect(h['x-powered-by']).toBeUndefined();
   });
 }
 
