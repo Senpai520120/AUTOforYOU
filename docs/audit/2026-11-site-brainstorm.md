@@ -1,80 +1,80 @@
-# Мозговой штурм по сайту AUTOforYOU — сводный аудит (2026-11-28)
+# Brainstorm on the AUTOforYOU site — consolidated audit (2026-11-28)
 
-Роль автора — «директор»: аудит проведён четырьмя агентами-ролями, здесь — выводы и приоритеты. Код не менялся.
-Подробные отчёты ролей:
+The author's role is "director": the audit was done by four role agents; here are the conclusions and priorities. The code was not changed.
+Detailed reports of the roles:
 
-| Роль | Файл |
+| Role | File |
 |---|---|
-| UX / визуальный дизайнер | [01-ux-visual.md](2026-11-brainstorm/01-ux-visual.md) |
-| Исследователь рынка (14 сайтов, проверено 2026-11-28) | [02-market.md](2026-11-brainstorm/02-market.md) |
-| Продуктовый аналитик: функционал и навигация | [03-product-navigation.md](2026-11-brainstorm/03-product-navigation.md) |
-| SEO и конверсия | [04-seo-conversion.md](2026-11-brainstorm/04-seo-conversion.md) |
-| Дизайнер (этап 2): целевая структура шапки, главной, футера, кабинета | [05-design-structure.md](2026-11-brainstorm/05-design-structure.md) |
+| UX / visual designer | [01-ux-visual.md](2026-11-brainstorm/01-ux-visual.md) |
+| Market researcher (14 sites, checked 2026-11-28) | [02-market.md](2026-11-brainstorm/02-market.md) |
+| Product analyst: features and navigation | [03-product-navigation.md](2026-11-brainstorm/03-product-navigation.md) |
+| SEO and conversion | [04-seo-conversion.md](2026-11-brainstorm/04-seo-conversion.md) |
+| Designer (stage 2): target structure of the header, home page, footer, cabinet | [05-design-structure.md](2026-11-brainstorm/05-design-structure.md) |
 
-План решений по этому аудиту — [2026-11-site-plan.md](2026-11-site-plan.md).
-
----
-
-## 1. Короткий ответ владельцу
-
-**Главная скучная не из-за палитры, а потому что на ней нет ни одного реального объекта** — ни машины, ни фото, ни цифры, ни отзыва. Дизайн-система «Графіт і лайм» сделала страницу аккуратной; «живость» даёт контент, и именно этот риск был записан в исследовании shadcn (`docs/design/research/01_refero_shadcn_tweakcn.md`, §2) — главная в него попала.
-
-**Ссылок на калькулятор не 4, а 5:** шапка «Порахувати» (`frontend/components/layout/Header.tsx:55-61`), пункт «Калькулятор» (`frontend/components/layout/MobileNav.tsx:32`, выводится в шапке), hero «Порахувати вартість» (`frontend/app/page.tsx:120`), карточка «Імпорт з аукціонів США» (`page.tsx:140` — обещает каталог, ведёт в калькулятор), «Відкрити калькулятор» (`page.tsx:229`).
-
-**Почему так вышло.** После заморозки каталога лотов (2.8, ждёт 11.1) калькулятор остался единственным «продуктом», и все пути свернули к нему. Остальное скрыто тремя слоями:
-1. **Флаги** — `LOTS`, `B2B`, `DEALERS`, `SHIPMENTS`, `C2C_*` выключены по умолчанию для прода (`core/settings.py:283-300`, `core/middleware.py`). В dev C2C включён (10 демо-объявлений с фото).
-2. **Неопубликованный контент** — 0 лендингов `/prigon/[slug]`, «Як працює пригон», FAQ, «Про нас», реквизиты `site_settings` пустые. Пункты шапки/футера и блок `PopularModels` (`page.tsx:206`) появляются только при наличии контента — поэтому их нет.
-3. **Настоящие дыры навигации** — сироты `/dealers/apply`, `/me/shipments`; почти сироты `/listings`, `/b2b`; нет «Продати авто», нет заявки брокеру с главной, Telegram — одна мелкая ссылка в футере.
-
-**Рынок** (11 украинских + 3 зарубежных сайта): обязательный минимум — живой каталог Copart/IAAI с фото и фильтрами, проверка VIN, отзывы/кейсы, мессенджеры (Viber чаще ботов), SEO по моделям. У нас из этого есть только калькулятор и (пустые) лендинги. Зато **у нас есть то, чего нет ни у кого**: связка «купить готовое в Украине или пригнать» поверх своего C2C-каталога, калькулятор с датированными ставками и снимком, лендинги моделей с готовым расчётом, кабинет + бот + подписки в одной системе.
+The decision plan for this audit — [2026-11-site-plan.md](2026-11-site-plan.md).
 
 ---
 
-## 2. Что не так — по приоритету
+## 1. Short answer to the owner
 
-| # | Проблема | Почему важно | Источник |
+**The home page is boring not because of the palette, but because it has not a single real object** — no car, no photo, no number, no review. The design system «Графіт і лайм» made the page neat; the "liveliness" comes from content, and this risk was recorded in the shadcn research (`docs/design/research/01_refero_shadcn_tweakcn.md`, §2) — the home page fell into it.
+
+**There are not 4 links to the calculator but 5:** the header «Порахувати» (`frontend/components/layout/Header.tsx:55-61`), the item «Калькулятор» (`frontend/components/layout/MobileNav.tsx:32`, shown in the header), the hero «Порахувати вартість» (`frontend/app/page.tsx:120`), the card «Імпорт з аукціонів США» (`page.tsx:140` — promises a catalog, leads to the calculator), «Відкрити калькулятор» (`page.tsx:229`).
+
+**Why it happened.** After the freeze of the lot catalog (2.8, waiting for 11.1) the calculator remained the only "product", and all paths converged on it. The rest is hidden by three layers:
+1. **Flags** — `LOTS`, `B2B`, `DEALERS`, `SHIPMENTS`, `C2C_*` are off by default for production (`core/settings.py:283-300`, `core/middleware.py`). In dev C2C is on (10 demo ads with photos).
+2. **Unpublished content** — 0 landings `/prigon/[slug]`, «Як працює пригон», FAQ, «Про нас», the `site_settings` details are empty. The header/footer items and the block `PopularModels` (`page.tsx:206`) appear only when there is content — that is why they are absent.
+3. **Real navigation gaps** — orphans `/dealers/apply`, `/me/shipments`; almost orphans `/listings`, `/b2b`; no «Продати авто», no broker request from the home page, Telegram is one small link in the footer.
+
+**The market** (11 Ukrainian + 3 foreign sites): the mandatory minimum — a live catalog of Copart/IAAI with photos and filters, VIN check, reviews/cases, messengers (Viber more often has bots), SEO for models. We have only the calculator and (empty) landings from this. But **we have what nobody else has**: the link «buy a ready car in Ukraine or import it» on top of our own C2C catalog, a calculator with dated rates and a snapshot, model landings with a ready calculation, the cabinet + bot + subscriptions in one system.
+
+---
+
+## 2. What is wrong — by priority
+
+| # | Problem | Why it matters | Source |
 |---|---|---|---|
-| A1 | На главной нет реальных объектов (фото, машин, цифр, отзывов) | «Скучно», нет доверия | 01, 02 |
-| A2 | 5 CTA на калькулятор, нет второй цели (заявка / подбор / Telegram) | Одна воронка, путь до лида длинный: главная → калькулятор → результат → форма | 01, 03, 04 |
-| A3 | Шапка из 2 пунктов; нет «Як це працює», «Продати авто», меню кабинета; на 360 px переносится в 2 строки | Функционал не виден, мобильная шапка ломается | 01, 03 |
-| A4 | Контент не опубликован (0 лендингов, FAQ, «Як працює», «Про нас», реквизиты) | Без него разделы и `PopularModels` не появятся вообще — это **без кода** | 03, 04 |
-| A5 | Ложные/устаревшие обещания: шаг 4 «контейнер відстежується в кабінеті» при `shipments_enabled=false`; карточка «Каталог Україна — незабаром» некликабельна при включённом C2C в dev | Подрывает доверие | 01, 03 |
-| A6 | Сироты и тупики: `/dealers/apply`, `/me/shipments` (нет плитки в кабинете; флаг уже проверяется в `app/me/shipments/layout.tsx` — подозрение 03 на «ошибку вместо 404» при сверке не подтвердилось), `/listings`, `/b2b` | Скрытый функционал | 03, план |
-| A7 | SEO: с главной нет ссылок на `/prigon`, `/how-it-works`, `/about`; `/calculator` — `noindex`; H2 без коммерческих запросов; default description «маркетплейс»; Европа нигде не упомянута | Не ловим «пригон авто з США», «розмитнення калькулятор», «авто з Європи» | 04 |
-| A8 | «Тестові тарифи» внутри hero и в футере | Первый экран говорит «не верьте цифрам» | 01, 04 |
-| A9 | Нет метрик «до»: `home_visit`, клики CTA по блокам, `telegram_click` | Эффект редизайна не измерить | 04 |
-| A10 | Ритм: 4 одинаковые белые секции, высокий hero с одной кнопкой и обрезанной иконкой; футер — одна колонка | Визуальная монотонность | 01 |
+| A1 | The home page has no real objects (photos, cars, numbers, reviews) | "Boring", no trust | 01, 02 |
+| A2 | 5 CTAs to the calculator, no second goal (request / selection / Telegram) | One funnel, the path to a lead is long: home → calculator → result → form | 01, 03, 04 |
+| A3 | Header of 2 items; no «Як це працює», «Продати авто», cabinet menu; at 360 px it wraps into 2 lines | Functions are not visible, the mobile header breaks | 01, 03 |
+| A4 | Content not published (0 landings, FAQ, «Як працює», «Про нас», details) | Without it sections and `PopularModels` do not appear at all — this is **without code** | 03, 04 |
+| A5 | False/outdated promises: step 4 "the container is tracked in the cabinet" when `shipments_enabled=false`; the card «Каталог Україна — незабаром» is not clickable when C2C is on in dev | Undermines trust | 01, 03 |
+| A6 | Orphans and dead ends: `/dealers/apply`, `/me/shipments` (no tile in the cabinet; the flag is already checked in `app/me/shipments/layout.tsx` — the suspicion of 03 about "an error instead of 404" was not confirmed on checking), `/listings`, `/b2b` | Hidden functionality | 03, plan |
+| A7 | SEO: no links from the home page to `/prigon`, `/how-it-works`, `/about`; `/calculator` is `noindex`; H2 without commercial queries; default description "marketplace"; Europe is mentioned nowhere | We do not catch «пригон авто з США», «розмитнення калькулятор», «авто з Європи» | 04 |
+| A8 | «Тестові тарифи» inside the hero and in the footer | The first screen says "do not trust the numbers" | 01, 04 |
+| A9 | No "before" metrics: `home_visit`, CTA clicks by block, `telegram_click` | The effect of the redesign cannot be measured | 04 |
+| A10 | Rhythm: 4 identical white sections, a tall hero with one button and a cropped icon; footer — one column | Visual monotony | 01 |
 
-## 3. Что есть у рынка и чего нет у нас
+## 3. What the market has and we do not
 
-| Функция рынка | У кого | У нас |
+| Market feature | Who has it | We have |
 |---|---|---|
-| Живой каталог лотов Copart/IAAI + фильтры | PLC Group (200 тыс. лотов), CarFast, bid.cars | Заморожен до 11.1 |
-| Проверка VIN / архив цен продаж | stat.vin, BidFax, autoAstat | Нет |
-| Аукционные фильтры (повреждение, документ, «заводиться», Buy Now) | CarFast, bid.cars | Нет даже в SPEC модуль E → добавить в 11.10 |
-| Отзывы, кейсы «до/после», видео | большинство | Нет |
-| Открытый прайс услуг | KTRANS | Нет (решение владельца) |
-| Мессенджеры (Viber чаще Telegram) | большинство | Только Telegram-бот |
-| Трекинг доставки | stat.vin, CarFast, LubeAuto | Есть, но за флагом |
-| Алерты по сохранённому поиску | CarFast, LubeAuto, USAutoRobot | Есть основа (`saved_searches`, 11.10) |
+| Live catalog of Copart/IAAI lots + filters | PLC Group (200 thousand lots), CarFast, bid.cars | Frozen until 11.1 |
+| VIN check / archive of sale prices | stat.vin, BidFax, autoAstat | No |
+| Auction filters (damage, document, "starts", Buy Now) | CarFast, bid.cars | No, not even in SPEC module E → add to 11.10 |
+| Reviews, "before/after" cases, video | most | No |
+| Open price list of services | KTRANS | No (owner's decision) |
+| Messengers (Viber more often than Telegram) | most | Only the Telegram bot |
+| Delivery tracking | stat.vin, CarFast, LubeAuto | Yes, but behind a flag |
+| Alerts for a saved search | CarFast, LubeAuto, USAutoRobot | Yes, a base (`saved_searches`, 11.10) |
 
-**Наши дифференциаторы (ни у кого нет вместе):** выбор «Пригнати / Купити в Україні»; калькулятор со снимком ставок и флагом «орієнтовно»; лендинги моделей с расчётом под ключ; сделки и переписка вместо «обратного звонка».
+**Our differentiators (nobody has them together):** the choice «Пригнати / Купити в Україні»; a calculator with a snapshot of rates and the flag «орієнтовно»; model landings with a turnkey calculation; deals and correspondence instead of a "callback".
 
-Идеи-дифференциаторы от исследователя рынка: «три цены» на карточке (ставка / под ключ / медиана такой же модели на украинском рынке); алерт в бот сразу с расчётом и кнопкой «Хочу цей»; открытый прайс таймлайном оплат; кейсы «расчёт до ставки vs фактический итог»; калькулятор по ссылке на лот / VIN (законность — в 11.1).
+Differentiator ideas from the market researcher: "three prices" on the card (rate / turnkey / median of the same model on the Ukrainian market); an alert to the bot right away with the calculation and the button «Хочу цей»; an open price list as a timeline of payments; cases "calculation before the rate vs the actual total"; a calculation by link to a lot / VIN (legality — in 11.1).
 
-## 4. Что брать из референсов владельца (`docs/design/research/`)
+## 4. What to take from the owner's references (`docs/design/research/`)
 
-- **Refero (Wise / Ramp / Mercury)** — полоса реальных цифр, пример расчёта как в финтехе.
-- **Mobbin** — каталог «фото-первым», разбивка стоимости как в чекауте.
-- **shadcn** — `Tabs` (hero «Пригнати / Купити»), `Sheet` (мобильное меню), `NavigationMenu` (шапка).
-- **21st.dev** — блоки hero, отзывы, stats.
-- **3dicons** — иконки для 4 шагов.
+- **Refero (Wise / Ramp / Mercury)** — a strip of real numbers, an example of a calculation as in fintech.
+- **Mobbin** — a "photo-first" catalog, a cost breakdown as in checkout.
+- **shadcn** — `Tabs` (hero «Пригнати / Купити»), `Sheet` (mobile menu), `NavigationMenu` (header).
+- **21st.dev** — blocks of hero, reviews, stats.
+- **3dicons** — icons for the 4 steps.
 
-## 5. Приоритеты директора
+## 5. Director's priorities
 
-1. **Без кода, сразу (владелец, админка):** опубликовать 5–10 лендингов, «Як працює пригон», FAQ, «Про нас», реквизиты `site_settings`, ссылку на Telegram-канал. Только это добавит в шапку/футер 3–4 раздела и включит `PopularModels`.
-2. **Быстрые победы (код, S):** метрики «до»; одна точка входа в калькулятор в шапке; карточка «Імпорт» → `/prigon`; убрать ложное обещание трекинга; демо-плашку из hero — к расчёту; мобильная шапка.
-3. **Средние (M):** новая шапка по намерениям + `Sheet` + меню кабинета; главная из реальных блоков (свежие объявления, полоса цифр, пример расчёта, популярные модели, Telegram, заявка с главной); футер «Покупцям / Продавцям / Дилерам»; единая функция «видимые разделы» + тест на сирот.
-4. **Крупные (L, после решений):** каталог лотов (11.1→11.5), проверка VIN, отзывы/кейсы, Viber, хабы по маркам/бюджету/электро/Европе, «три цены».
+1. **Without code, right away (owner, admin):** publish 5–10 landings, «Як працює пригон», FAQ, «Про нас», the `site_settings` details, the link to the Telegram channel. This alone will add 3–4 sections to the header/footer and will switch on `PopularModels`.
+2. **Quick wins (code, S):** "before" metrics; one entry point to the calculator in the header; the card «Імпорт» → `/prigon`; remove the false tracking promise; move the demo banner from the hero to the calculation; the mobile header.
+3. **Medium (M):** a new header by intentions + `Sheet` + the cabinet menu; the home page from real blocks (fresh ads, a strip of numbers, an example of a calculation, popular models, Telegram, a request from the home page); a footer «Покупцям / Продавцям / Дилерам»; a single function "visible sections" + a test for orphans.
+4. **Large (L, after decisions):** lot catalog (11.1→11.5), VIN check, reviews/cases, Viber, hubs by brands/budget/electric/Europe, "three prices".
 
-Детальный план с оценками и зависимостями — в [2026-11-site-plan.md](2026-11-site-plan.md).
+The detailed plan with estimates and dependencies — in [2026-11-site-plan.md](2026-11-site-plan.md).

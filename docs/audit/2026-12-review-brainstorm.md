@@ -1,119 +1,119 @@
-# Ревью-брейншторм AUTOforYOU (2026-12-21)
+# AUTOforYOU review brainstorm (2026-12-21)
 
-Шесть независимых read-only ревьюеров, каждый со своим углом:
+Six independent read-only reviewers, each with its own angle:
 
-- **Frontend:** UX и a11y, архитектура и производительность, e2e (Playwright).
-- **Backend:** архитектура и ООП, ORM и масштаб, качество тестов.
+- **Frontend:** UX and a11y, architecture and performance, e2e (Playwright).
+- **Backend:** architecture and OOP, ORM and scale, quality of tests.
 
-Код не менялся, тесты и EXPLAIN не запускались. Ключевые факты проверены выборочно: в `e2e/` 0 классов, `workers: 1`, `PASSWORD_HASHERS` для тестов не задан, `pg_trgm` нет, `price_usd` есть и индексирован.
+The code was not changed, tests and EXPLAIN were not run. Key facts were checked selectively: in `e2e/` 0 classes, `workers: 1`, `PASSWORD_HASHERS` is not set for tests, there is no `pg_trgm`, `price_usd` exists and is indexed.
 
-> **Поправка после проверки по коду.** Это сырые выводы ревьюеров. Часть рекомендаций отклонена, часть уже записана в 9.11, 10.27, 10.31 и 10.33. Что делать и что нет — в [`2026-12-brainstorm-plan.md`](2026-12-brainstorm-plan.md); при расхождении верен план.
+> **Correction after the check against the code.** These are the raw conclusions of the reviewers. Part of the recommendations was rejected, part is already recorded in 9.11, 10.27, 10.31 and 10.33. What to do and what not to do — in [`2026-12-brainstorm-plan.md`](2026-12-brainstorm-plan.md); in case of a discrepancy the plan is right.
 
-Усилие: **S** — до часа, **M** — до дня, **L** — несколько дней. Пути frontend даны от `frontend/`.
+Effort: **S** — up to an hour, **M** — up to a day, **L** — several days. The frontend paths are given from `frontend/`.
 
 ---
 
-## Группа 1. Frontend (`frontend/`)
+## Group 1. Frontend (`frontend/`)
 
-### Топ-10
+### Top-10
 
-| # | Находка | Где | Почему важно | Как исправить | Усилие |
+| # | Finding | Where | Why it matters | How to fix | Effort |
 |---|---|---|---|---|---|
-| 1 | В e2e нет Page Object: 0 классов, локаторы прямо в тестах | `e2e/` (90 файлов) | Главное замечание собеседования (критерии 1, 2, 4). Смена вёрстки = правка десятков спеков | `e2e/pages/` с `BasePage` (`goto`, `expectLoaded`, `header`) плюс 5–6 страниц (Login, Register, Calculator, Catalog, ListingForm, Lead) и компоненты Header, Modal, RegisterForm. Делать не на весь набор | M→L |
-| 2 | Регистрация и cookie-consent скопированы по спекам: `input[type="password"]).nth(1)` встречается 13 раз | `e2e/register.spec.ts:29`, `e2e/negative.spec.ts:40` и др. | Копипаст и хрупкий индекс вместо подписи поля | `getByLabel('Підтвердіть пароль')` внутри `RegisterForm`. Cookie-consent — фикстура с `{ auto: true }` | M |
-| 3 | Проверка sitemap выкачивает все страницы API и перебирает диапазон id | `e2e/seo.spec.ts:176-215` | На 100K+ записей это тысячи запросов и огромный `Set` (критерий 3) | Проверять выборку: последние N и одну pending-запись из seed | M |
-| 4 | «Мои объявления» показывают только первую страницу, `next` игнорируется | `api/local.ts:85`, `app/me/local-listings/page.tsx:82` | Продавец с объявлениями больше `PAGE_SIZE` молча не видит часть своих | Параметр `page` и общий хук из п. 6 | S |
-| 5 | Результат калькулятора не получает фокус и не объявляется для screen reader | `app/calculator/page.tsx:281` | На мобильном результат остаётся ниже экрана, screen reader молчит | `ref` + `tabIndex={-1}` + `focus()`/`scrollIntoView`, `aria-busy` на время расчёта | S |
-| 6 | Логика «список + load more» продублирована в трёх страницах | `app/me/favorites/page.tsx:26-50`, `saved-searches/page.tsx:46-56`, `messages/page.tsx:64-82` | Три копии одного кода, правки расходятся | Хук `usePaginatedList<T>(fetchPage)` в `lib/` | M |
-| 7 | Магические таймауты, `waitForTimeout` и `networkidle` в e2e | `e2e/landing.spec.ts` (`toPass({timeout: 90_000, intervals:[5_000]})` около 10 раз); `a11y.spec.ts:282`, `lead.spec.ts:434`, `ssr.spec.ts:104`; `networkidle` 8 раз | Критерии 1 и 6: медленные и флейки-тесты, числа без смысла | `e2e/helpers/timeouts.ts` (`SEED_WARMUP_MS`…), обёртка `eventually()`, ждать признак готовности, а не тишину сети | S |
-| 8 | `expect(await x.textContent())` вместо web-first-ассертов | `e2e/landing.spec.ts:51,55`, `seo.spec.ts:81,541`, `texts.spec.ts` (5 мест) | Нет авто-ретрая, текст не нормализуется (критерии 6–7) | `await expect(loc).toHaveText(/…/)` / `not.toHaveText` | S |
-| 9 | Лишние и последовательные SSR-запросы | `app/me/page.tsx:10-16` (профиль запрашивается и выбрасывается), `app/ua/page.tsx:74-75`, `app/listings/[id]/page.tsx:64-65` | Лишние round-trip увеличивают TTFB на каждой странице | Убрать лишний вызов, независимые запросы — через `Promise.all` | S |
-| 10 | Кнопки управления фото видны только по hover, подписи через `title` | `components/local/PhotoUploadBlock.tsx:133,147` | Клавиатурный пользователь попадает на невидимые кнопки, удаление без подтверждения | `sm:group-focus-within:opacity-100`, `aria-label`, `ConfirmDialog` | S |
+| 1 | There is no Page Object in e2e: 0 classes, locators right in the tests | `e2e/` (90 files) | The main remark of the interview (criteria 1, 2, 4). A layout change = editing dozens of specs | `e2e/pages/` with `BasePage` (`goto`, `expectLoaded`, `header`) plus 5–6 pages (Login, Register, Calculator, Catalog, ListingForm, Lead) and the components Header, Modal, RegisterForm. Do not do it for the whole set | M→L |
+| 2 | Registration and cookie consent are copied across the specs: `input[type="password"]).nth(1)` occurs 13 times | `e2e/register.spec.ts:29`, `e2e/negative.spec.ts:40` and others | Copy-paste and a fragile index instead of the field's label | `getByLabel('Підтвердіть пароль')` inside `RegisterForm`. Cookie consent — a fixture with `{ auto: true }` | M |
+| 3 | The sitemap check downloads all API pages and iterates over the id range | `e2e/seo.spec.ts:176-215` | At 100K+ records it is thousands of requests and a huge `Set` (criterion 3) | Check a sample: the last N and one pending record from the seed | M |
+| 4 | "My ads" shows only the first page, `next` is ignored | `api/local.ts:85`, `app/me/local-listings/page.tsx:82` | A seller with more ads than `PAGE_SIZE` silently does not see part of their own | Parameter `page` and the common hook from item 6 | S |
+| 5 | The calculator result does not get focus and is not announced to the screen reader | `app/calculator/page.tsx:281` | On mobile the result stays below the screen, the screen reader is silent | `ref` + `tabIndex={-1}` + `focus()`/`scrollIntoView`, `aria-busy` during the calculation | S |
+| 6 | The "list + load more" logic is duplicated in three pages | `app/me/favorites/page.tsx:26-50`, `saved-searches/page.tsx:46-56`, `messages/page.tsx:64-82` | Three copies of the same code, the edits diverge | A hook `usePaginatedList<T>(fetchPage)` in `lib/` | M |
+| 7 | Magic timeouts, `waitForTimeout` and `networkidle` in e2e | `e2e/landing.spec.ts` (`toPass({timeout: 90_000, intervals:[5_000]})` about 10 times); `a11y.spec.ts:282`, `lead.spec.ts:434`, `ssr.spec.ts:104`; `networkidle` 8 times | Criteria 1 and 6: slow and flaky tests, numbers without meaning | `e2e/helpers/timeouts.ts` (`SEED_WARMUP_MS`…), a wrapper `eventually()`, wait for a sign of readiness, not for network silence | S |
+| 8 | `expect(await x.textContent())` instead of web-first assertions | `e2e/landing.spec.ts:51,55`, `seo.spec.ts:81,541`, `texts.spec.ts` (5 places) | No auto-retry, the text is not normalized (criteria 6–7) | `await expect(loc).toHaveText(/…/)` / `not.toHaveText` | S |
+| 9 | Extra and sequential SSR requests | `app/me/page.tsx:10-16` (the profile is requested and thrown away), `app/ua/page.tsx:74-75`, `app/listings/[id]/page.tsx:64-65` | Extra round trips increase TTFB on every page | Remove the extra call, run independent requests through `Promise.all` | S |
+| 10 | The photo management buttons are visible only on hover, labels via `title` | `components/local/PhotoUploadBlock.tsx:133,147` | A keyboard user reaches invisible buttons, deletion without confirmation | `sm:group-focus-within:opacity-100`, `aria-label`, `ConfirmDialog` | S |
 
-### Быстрые улучшения (S)
-- Skip-link «Перейти до змісту» и `id="main"` — `app/layout.tsx:56`.
-- Чат: `role="log" aria-live="polite"`, `scrollIntoView` с учётом `prefers-reduced-motion` — `app/me/messages/page.tsx:154,309`.
-- Кнопка отправки объявления заблокирована без объяснения причины — `components/local/LocalListingForm.tsx:643`.
-- `reportError` вместо пустых `catch` — `components/content/CalculatorFaq.tsx:18`, `components/layout/Header.tsx:29`, `components/local/LocalListingFilters.tsx:90,101`.
-- `HeartButton`: `aria-pressed`, зона касания 44 px — `components/favorites/HeartButton.tsx:67,70`.
-- `MobileNav`: возвращать фокус на бургер при Esc — `components/layout/MobileNav.tsx:52`.
-- Таймеры без cleanup — `components/local/SaveSearchButton.tsx:59`, `CityAutocomplete.tsx:156`.
-- Общие `PLACEHOLDER_IMAGE` и `formatPrice` вместо копий и `toLocaleString('uk-UA')` (больше 10 мест) — `lib/format.ts`.
-- Именованные константы вместо чисел (`86400000`, `15000`, `10000`) и понятные имена вместо `l/c/v`.
-- Один хелпер разбора денег вместо трёх в e2e; `[\u00a0\u202f ]` вместо невидимых пробелов внутри регэкса — `e2e/calculator-config.spec.ts:277`.
+### Quick improvements (S)
+- Skip-link «Перейти до змісту» and `id="main"` — `app/layout.tsx:56`.
+- Chat: `role="log" aria-live="polite"`, `scrollIntoView` taking `prefers-reduced-motion` into account — `app/me/messages/page.tsx:154,309`.
+- The button for submitting an ad is blocked without explaining the reason — `components/local/LocalListingForm.tsx:643`.
+- `reportError` instead of empty `catch` — `components/content/CalculatorFaq.tsx:18`, `components/layout/Header.tsx:29`, `components/local/LocalListingFilters.tsx:90,101`.
+- `HeartButton`: `aria-pressed`, a 44 px touch zone — `components/favorites/HeartButton.tsx:67,70`.
+- `MobileNav`: return focus to the burger on Esc — `components/layout/MobileNav.tsx:52`.
+- Timers without cleanup — `components/local/SaveSearchButton.tsx:59`, `CityAutocomplete.tsx:156`.
+- Common `PLACEHOLDER_IMAGE` and `formatPrice` instead of copies and `toLocaleString('uk-UA')` (more than 10 places) — `lib/format.ts`.
+- Named constants instead of numbers (`86400000`, `15000`, `10000`) and clear names instead of `l/c/v`.
+- One helper for parsing money instead of three in e2e; `[\u00a0\u202f ]` instead of invisible spaces inside the regex — `e2e/calculator-config.spec.ts:277`.
 
-### Крупные рефакторинги (M/L)
-- Калькулятор: загружать справочники на сервере, сейчас цепочка HTML→JS→fetch — `app/calculator/page.tsx:297-307` (M).
-- Разбить страницы на 350–460 строк (`me/local-listings`, `me/messages`, `calculator`) на компоненты, строки списков обернуть в `memo` (M).
-- `LocalListingDetail` целиком клиентский ради галереи: сделать серверный каркас и клиентские «островки» (M).
-- Проверять доступ к `/me/*` на сервере (`proxy.ts`/layout), а не через redirect в `useEffect` (M).
-- `error.tsx` для сегментов `app/me/` и `app/ua/`, `useTransition` у фильтров (M). `loading.tsx` для `/ua` не добавлять: убран намеренно (10.2).
-- Слой запросов с кэшем (TanStack Query или SWR) для кабинета (L).
-- TS-типы генерировать из `openapi.yaml`, критичные ответы проверять в рантайме (zod) (L).
-- e2e: `test.step` в длинных сценариях, `expect.soft` в циклах, параллельный read-only проект вместо `workers: 1` (M).
+### Large refactorings (M/L)
+- Calculator: load the reference data on the server, now a chain HTML→JS→fetch — `app/calculator/page.tsx:297-307` (M).
+- Split pages of 350–460 lines (`me/local-listings`, `me/messages`, `calculator`) into components, wrap list rows in `memo` (M).
+- `LocalListingDetail` is entirely client-side for the sake of the gallery: make a server frame and client "islands" (M).
+- Check access to `/me/*` on the server (`proxy.ts`/layout), not through a redirect in `useEffect` (M).
+- `error.tsx` for the segments `app/me/` and `app/ua/`, `useTransition` for the filters (M). Do not add `loading.tsx` for `/ua`: removed on purpose (10.2).
+- A request layer with a cache (TanStack Query or SWR) for the cabinet (L).
+- Generate TS types from `openapi.yaml`, check critical responses at runtime (zod) (L).
+- e2e: `test.step` in long scenarios, `expect.soft` in loops, a parallel read-only project instead of `workers: 1` (M).
 
 ---
 
-## Группа 2. Backend (Django / DRF, без `cars/`)
+## Group 2. Backend (Django / DRF, without `cars/`)
 
-### Топ-10
+### Top-10
 
-| # | Находка | Где | Почему важно | Как исправить | Усилие |
+| # | Finding | Where | Why it matters | How to fix | Effort |
 |---|---|---|---|---|---|
-| 1 | Расчёт стоимости продублирован в двух местах | `pricing/views.py:152-260` (`_calculate`), `landings/services.py:105-160` | Деньги: суммы на лендинге и в калькуляторе могут разойтись | `pricing/services.py: run_calculation(params, calc_date)`, оба места вызывают его | M |
-| 2 | Сортировка каталога TOP → bump → дата не покрыта индексом | `local_listings/filters.py:162-180`, индексы — `models.py:328-337` | Самый горячий эндпоинт. На 1M строк — сортировка всех ACTIVE на каждый запрос | Хранимые `is_top`/`rank_at` и составной индекс, или TOP отдельным маленьким запросом | M |
-| 3 | `icontains` по make/model/description без trigram | `local_listings/filters.py:111-131` | `LIKE '%x%'` — это seq scan; на 1M строк поиск занимает секунды | `TrigramExtension` + `GinIndex(opclasses=['gin_trgm_ops'])`; для description — FTS или убрать из поиска | M |
-| 4 | Фильтр и сортировка по цене идут через вычисляемую `price_uah`, хотя индексированный `price_usd` уже есть | `local_listings/filters.py:91-151`, `models.py:246` | Индекс по цене не используется: полный перебор и сортировка | Перевести границы в USD один раз и фильтровать по `price_usd` | M |
-| 5 | Создание платежа собирается во view, рядом дубль | `local_listings/views.py:778-860`, `payments/views.py:81-110` | Деньги в двух местах; новая услуга = правка двух view | `payments.services.start_checkout(...)` (обязательно ревью security-reviewer) | M |
-| 6 | Эффекты оплаты — цепочки `if purpose == …` | `payments/services.py:88,99,173,236` | Новая платная услуга требует правок в 4–5 местах (нарушение OCP) | Реестр `PaymentEffect` с `apply`/`revert` по purpose | L |
-| 7 | `anonymize_user` вручную обходит 10 приложений | `users/services.py:294-400` | Новое приложение с ПДн легко забыть, это юридический риск | Реестр `register_anonymizer` в `AppConfig.ready()` и тест «у каждой модели с FK на user есть обработчик» | M |
-| 8 | Машина состояний объявления живёт в `serializer.update` (~120 строк) | `local_listings/serializers.py:487-600` | Serializer отвечает и за формат, и за бизнес-правила; правила дублируются в services | `local_listings/services.apply_owner_update(...)`, таблица переходов — одна константа | L |
-| 9 | Для тестов не задан быстрый `PASSWORD_HASHERS` | `core/settings.py` (блок `if _TESTING:`), `tests/factories.py:30` | `make_*` вызывается 939 раз, и каждый вызов — PBKDF2: самый дешёвый способ ускорить CI и мутации | `PASSWORD_HASHERS = ['django.contrib.auth.hashers.MD5PasswordHasher']` в `if _TESTING:` | S |
-| 10 | `check_saved_searches` — O(поиски × объявления) в одной задаче, предикат `Coalesce` не индексируется | `saved_searches/tasks.py:32-111` | При 10–50K подписок задача не уложится в 900 с, и уведомления потеряются | Предикат через `Q(...) \| Q(...)` с индексом, fan-out `.delay(ss_id)`, ранний выход | M–L |
+| 1 | The cost calculation is duplicated in two places | `pricing/views.py:152-260` (`_calculate`), `landings/services.py:105-160` | Money: the sums on a landing and in the calculator can diverge | `pricing/services.py: run_calculation(params, calc_date)`, both places call it | M |
+| 2 | The catalog sorting TOP → bump → date is not covered by an index | `local_listings/filters.py:162-180`, indexes — `models.py:328-337` | The hottest endpoint. At 1M rows — sorting all ACTIVE on every request | Stored `is_top`/`rank_at` and a composite index, or TOP as a separate small query | M |
+| 3 | `icontains` on make/model/description without trigram | `local_listings/filters.py:111-131` | `LIKE '%x%'` is a seq scan; at 1M rows the search takes seconds | `TrigramExtension` + `GinIndex(opclasses=['gin_trgm_ops'])`; for description — FTS or remove it from the search | M |
+| 4 | The filter and sorting by price go through the computed `price_uah`, although the indexed `price_usd` already exists | `local_listings/filters.py:91-151`, `models.py:246` | The price index is not used: a full scan and sorting | Convert the bounds to USD once and filter by `price_usd` | M |
+| 5 | The creation of a payment is assembled in a view, a duplicate next to it | `local_listings/views.py:778-860`, `payments/views.py:81-110` | Money in two places; a new service = editing two views | `payments.services.start_checkout(...)` (security-reviewer review is mandatory) | M |
+| 6 | The effects of payment are chains of `if purpose == …` | `payments/services.py:88,99,173,236` | A new paid service requires edits in 4–5 places (OCP violation) | A registry `PaymentEffect` with `apply`/`revert` by purpose | L |
+| 7 | `anonymize_user` manually walks through 10 apps | `users/services.py:294-400` | A new app with personal data is easy to forget; this is a legal risk | A registry `register_anonymizer` in `AppConfig.ready()` and a test "each model with an FK to user has a handler" | M |
+| 8 | The state machine of an ad lives in `serializer.update` (~120 lines) | `local_listings/serializers.py:487-600` | The serializer is responsible for both the format and the business rules; the rules are duplicated in services | `local_listings/services.apply_owner_update(...)`, the transition table — one constant | L |
+| 9 | No fast `PASSWORD_HASHERS` is set for tests | `core/settings.py` (block `if _TESTING:`), `tests/factories.py:30` | `make_*` is called 939 times, and each call is PBKDF2: the cheapest way to speed up CI and mutations | `PASSWORD_HASHERS = ['django.contrib.auth.hashers.MD5PasswordHasher']` in `if _TESTING:` | S |
+| 10 | `check_saved_searches` — O(searches × ads) in one task, the `Coalesce` predicate is not indexed | `saved_searches/tasks.py:32-111` | At 10–50K subscriptions the task will not fit in 900 s, and notifications will be lost | The predicate via `Q(...) \| Q(...)` with an index, fan-out `.delay(ss_id)`, early exit | M–L |
 
-### Быстрые улучшения (S)
-- Индексы: `Notification(user, -created_at)` и удалить одиночные `is_read`/`type`; `Message(conversation, -created_at)` + частичный индекс по непрочитанным; `Deal(seller, status)`.
-- `LocalListingAdmin`: `show_full_result_count = False`, `list_select_related`, префиксные `search_fields`.
-- `search_fields=['=vin', '^make', '^model']` в `listings/views.py:59,105` и `vehicles/views.py:38`.
-- `.iterator(chunk_size=500)` + `.only(...)` и пакетный `update` в `local_listings/tasks.py:36-110`.
-- Антиспам-режим скопирован в 3 места с дефолтом `'soft'` (`local_listings/serializers.py:405,580`, `messaging/services.py:189`) — сделать один `antispam.check_text`, дефолт держать только в settings.
-- Миксин локализованного троттлинга (`core/throttles.py`) вместо копий в `local_listings/views.py:188,652,691`, `reports/views.py:20`.
-- `calculate_landed_cost` мутирует входной `rates` (`pricing/calculator.py` ~296-300) — возвращать новый snapshot.
-- Роли `CustomUser.Role.*` вместо строк `'dealer'`/`'buyer'` в `users/services.py`.
-- Тесты: `assertIn(..., (401, 403))` заменить одним кодом (`tests/test_authz_matrix.py:741`); `assertTrue(results)` + `.get('results', [])` заменить на `assertEqual(len(...), 1)` (`local_listings/tests.py:117`); 13 вызовов `create_user(password='pass')` в `telegram_bot/tests.py` перевести на `make_user`.
-- Лимиты троттлинга в тестах брать из settings, а не `range(21)` (`leads/tests_api.py:452`).
+### Quick improvements (S)
+- Indexes: `Notification(user, -created_at)` and remove the single `is_read`/`type`; `Message(conversation, -created_at)` + a partial index on unread; `Deal(seller, status)`.
+- `LocalListingAdmin`: `show_full_result_count = False`, `list_select_related`, prefix `search_fields`.
+- `search_fields=['=vin', '^make', '^model']` in `listings/views.py:59,105` and `vehicles/views.py:38`.
+- `.iterator(chunk_size=500)` + `.only(...)` and a batch `update` in `local_listings/tasks.py:36-110`.
+- The anti-spam mode is copied into 3 places with the default `'soft'` (`local_listings/serializers.py:405,580`, `messaging/services.py:189`) — make one `antispam.check_text`, keep the default only in settings.
+- A mixin of localized throttling (`core/throttles.py`) instead of copies in `local_listings/views.py:188,652,691`, `reports/views.py:20`.
+- `calculate_landed_cost` mutates the input `rates` (`pricing/calculator.py` ~296-300) — return a new snapshot.
+- Roles `CustomUser.Role.*` instead of strings `'dealer'`/`'buyer'` in `users/services.py`.
+- Tests: replace `assertIn(..., (401, 403))` with one code (`tests/test_authz_matrix.py:741`); replace `assertTrue(results)` + `.get('results', [])` with `assertEqual(len(...), 1)` (`local_listings/tests.py:117`); move 13 calls of `create_user(password='pass')` in `telegram_bot/tests.py` to `make_user`.
+- Throttling limits in tests should be taken from settings, not `range(21)` (`leads/tests_api.py:452`).
 
-### Крупные рефакторинги (M/L)
-- Сервисный слой `local_listings` — самое толстое приложение (views 890, serializers 655 строк): загрузка фото (`views.py:492-556`), публичный профиль продавца, переходы статусов (L).
-- Каналы уведомлений: интерфейс `Channel` (InApp/Telegram/Email). `_notify_owner` (`local_listings/services.py:394-431`) обходит `notify()` и держит тексты в коде (M).
-- Логин-view как оркестратор политик (`users/views.py:97-157`): вынести в `attempt_login() -> LoginOutcome` (M, security-review).
-- Пагинация каталога: кэшировать `COUNT(*)` и ограничить глубокий OFFSET, или перейти на `CursorPagination` (M).
-- В списке каталога убрать подзапросы продавца, оставить только `deals_count`; счётчики денормализовать (`local_listings/views.py:84-126`) (M).
-- `record_metric` — горячая строка: `INSERT … ON CONFLICT DO UPDATE` или Redis `INCR` (M).
-- Тесты: `setUp` → `setUpTestData` (250 против 36), общий хелпер `assert_flat_queries` для N+1 на ~8 списках (сейчас `assertNumQueries` встречается 13 раз), локальные `_make_listing/_make_region` перенести в `tests/factories.py` (M).
-- `time.sleep(1)` в гоночном тесте → `threading.Barrier`/`pg_locks` (`local_listings/tests_photo_races.py:125`) (M).
+### Large refactorings (M/L)
+- The service layer of `local_listings` — the thickest app (views 890, serializers 655 lines): photo upload (`views.py:492-556`), the public profile of the seller, status transitions (L).
+- Notification channels: an interface `Channel` (InApp/Telegram/Email). `_notify_owner` (`local_listings/services.py:394-431`) bypasses `notify()` and keeps the texts in the code (M).
+- The login view as an orchestrator of policies (`users/views.py:97-157`): move into `attempt_login() -> LoginOutcome` (M, security-review).
+- Catalog pagination: cache `COUNT(*)` and limit the deep OFFSET, or switch to `CursorPagination` (M).
+- In the catalog list remove the seller's subqueries, keep only `deals_count`; denormalize the counters (`local_listings/views.py:84-126`) (M).
+- `record_metric` — a hot line: `INSERT … ON CONFLICT DO UPDATE` or Redis `INCR` (M).
+- Tests: `setUp` → `setUpTestData` (250 against 36), a common helper `assert_flat_queries` for N+1 on ~8 lists (now `assertNumQueries` occurs 13 times), move the local `_make_listing/_make_region` into `tests/factories.py` (M).
+- `time.sleep(1)` in the racing test → `threading.Barrier`/`pg_locks` (`local_listings/tests_photo_races.py:125`) (M).
 
-### Что уже хорошо
-N+1 в основных списках закрыт: каталог, диалоги, избранное, лиды, платежи; есть образец guard-теста `local_listings/tests.py:1405-1436`. Ставки не захардкожены, `float` в деньгах нет. Платёжный провайдер и интеграции сделаны адаптерами и реестром. Правила тестов почти везде соблюдены: 0 локальных `_make_user`, 0 `if results:`, есть матрица прав `tests/test_authz_matrix.py` и сетевой предохранитель.
+### What is already good
+N+1 in the main lists is closed: the catalog, dialogs, favorites, leads, payments; there is a sample guard test `local_listings/tests.py:1405-1436`. The rates are not hardcoded, there is no `float` in money. The payment provider and integrations are done as adapters and a registry. The testing rules are almost everywhere observed: 0 local `_make_user`, 0 `if results:`, there is a rights matrix `tests/test_authz_matrix.py` and a network safeguard.
 
 ---
 
-## Критерии с собеседования → этот репозиторий
+## Interview criteria → this repository
 
-| # | Критерий | Что нашли в AUTOforYOU | Что сделать |
+| # | Criterion | What we found in AUTOforYOU | What to do |
 |---|---|---|---|
-| 1 | ООП: разделение классов и методов, без магических чисел и однобуквенных имён | **e2e:** 0 классов, 87 inline-функций в спеках (`money`, `digits`, `register`…); `timeout: 90_000` около 10 раз, `44`, `3500`; имена `n/d/m/y/x/u`. **Backend:** бизнес-логика во view и serializer (платёж, переходы статусов, загрузка фото, логин); `timedelta(hours=1)`, лимиты в коде; `r`/`c` в тестах. **FE:** `86400000`, `15000`, `l/c/v` | `helpers/timeouts.ts`, `helpers/format.ts`; сервисы `start_checkout`, `run_calculation`, `apply_owner_update`; `<app>/constants.py` |
-| 2 | Думать глобально: переиспользование (элемент страницы на другой странице), но с балансом | Header, Modal и RegisterForm копируются по e2e-спекам; cookie-consent — в десятках `beforeEach`. Backend: расчёт в двух местах, `if purpose` вместо реестра, `anonymize_user` знает 10 приложений. FE: три копии load-more | Компоненты Header/Modal/RegisterForm для e2e и фикстура `auto`. **Баланс:** не делать POM на все 90 файлов — достаточно 5–6 страниц и 3–4 компонентов. Реестры `PaymentEffect`/anonymizer |
-| 3 | Эффективность на 100K / 1M записей; переписать избыточные проверки | e2e: `seo.spec.ts:176-215` выкачивает весь API; 101 `.first()` по спискам опирается на порядок seed. Backend: сортировка и поиск каталога без индексов, `price_uah` вместо `price_usd`, `check_saved_searches`, `COUNT(*)` + OFFSET, Celery без `.iterator()` | Проверять выборку, а не всё множество; брать конкретный `[E2E]`-объект по id. Индексы, trigram и chunking — см. backend-топ п. 2–4 и 10 |
-| 4 | Page Object: наследование, где объявлены локаторы, какими методами искать | POM нет. Локаторы inline в тестах. Методы поиска при этом хорошие: `getByRole` 700, `getByLabel` 268, `getByTestId` 292, XPath почти нет. Слабые места: `.nth(1)` у пароля, `.text-2xl`, `locator('..')`, индекс колонки таблицы | `BasePage` → наследники; локаторы как `readonly` поля в конструкторе; приоритет `getByRole` > `getByLabel` > `getByTestId` > CSS |
-| 5 | Организация тестов по документации Playwright | Сильная сторона: projects + setup-проект, `storageState` по ролям, `grep` по `@smoke`/`@mobile`, `forbidOnly`, защита от прода. Слабо: 0 `test.step`, теги строкой в названии вместо `{ tag }`, смесь языков в названиях, почти нет teardown, `workers: 1`, 158 skip/fixme | `test.step` в длинных сценариях, `{ tag: '@smoke' }`, одна конвенция названий, отчёт о skipped в CI, параллельный read-only проект |
-| 6 | Правильные ассерты и фикстуры Playwright | В основном web-first (`toHaveCount` 231, `expect.poll` 23). Но: `expect(await textContent())` (около 12 мест), `toBeTruthy` 17 раз, `waitForTimeout` 3 раза вне хелпера, `networkidle` 8 раз, 0 `expect.soft`, фикстура `asRole` почти мёртвая, нет фикстур `buyerPage`/`sellerPage` | `toHaveText`/`toContainText`, `expect.soft` в циклах, фикстуры по ролям и `auto`-фикстура consent |
-| 7 | Сравнение значений: строки в тесте и в приложении (пробелы, регистр, локаль, валюта) | Плюс: знание uk-UA (NBSP/NNBSP в `calculator-config.spec.ts:277`, `Intl.DateTimeFormat` в calc-audit). Минусы: невидимые символы прямо в исходнике регэкса; `digits()` ломается на копейках; `toContainText('$300')` сломается на `$1 000`; дата собирается руками `${d}.${m}.${y}`; `toHaveText` нормализует пробелы, а `innerText()` — нет, и в наборе встречаются оба подхода | Один `helpers/format.ts` на `Intl.NumberFormat('uk-UA', …)`, как в приложении; явные `\u00a0`; regex с `/i` для регистра. Важно понимать, где Playwright нормализует текст, а где нет |
-| 8 | Codegen допустим, но его локаторы нужно пересмотреть | `test-1.spec.ts` уже вычищен (имя оставлено по решению владельца). Остатки в стиле codegen: `.nth(0..3)` по шагам с точными копиями текста, `.nth(1)` колонки «РАЗОМ», `.text-2xl`, `'Пригон авто з США'` 14 раз | `toHaveText([...])` массивом, `data-testid="total"` или метод `CalcBreakdown.rowValue(label)`, тексты интерфейса — в константы |
+| 1 | OOP: separation of classes and methods, without magic numbers and one-letter names | **e2e:** 0 classes, 87 inline functions in the specs (`money`, `digits`, `register`…); `timeout: 90_000` about 10 times, `44`, `3500`; names `n/d/m/y/x/u`. **Backend:** business logic in the view and the serializer (payment, status transitions, photo upload, login); `timedelta(hours=1)`, limits in the code; `r`/`c` in tests. **FE:** `86400000`, `15000`, `l/c/v` | `helpers/timeouts.ts`, `helpers/format.ts`; services `start_checkout`, `run_calculation`, `apply_owner_update`; `<app>/constants.py` |
+| 2 | Think globally: reuse (an element of one page on another page), but with balance | Header, Modal and RegisterForm are copied across the e2e specs; cookie consent — in dozens of `beforeEach`. Backend: the calculation in two places, `if purpose` instead of a registry, `anonymize_user` knows 10 apps. FE: three copies of load-more | Components Header/Modal/RegisterForm for e2e and the `auto` fixture. **Balance:** do not make a POM for all 90 files — 5–6 pages and 3–4 components are enough. Registries `PaymentEffect`/anonymizer |
+| 3 | Efficiency at 100K / 1M records; rewrite redundant checks | e2e: `seo.spec.ts:176-215` downloads the whole API; 101 `.first()` on lists rely on the order of the seed. Backend: catalog sorting and search without indexes, `price_uah` instead of `price_usd`, `check_saved_searches`, `COUNT(*)` + OFFSET, Celery without `.iterator()` | Check a sample, not the whole set; take a specific `[E2E]` object by id. Indexes, trigram and chunking — see the backend top items 2–4 and 10 |
+| 4 | Page Object: inheritance, where the locators are declared, which methods are used to find | There is no POM. Locators are inline in the tests. At the same time the search methods are good: `getByRole` 700, `getByLabel` 268, `getByTestId` 292, almost no XPath. Weak spots: `.nth(1)` for the password, `.text-2xl`, `locator('..')`, the table column index | `BasePage` → heirs; locators as `readonly` fields in the constructor; priority `getByRole` > `getByLabel` > `getByTestId` > CSS |
+| 5 | Organization of tests by the Playwright documentation | A strong side: projects + setup project, `storageState` by roles, `grep` by `@smoke`/`@mobile`, `forbidOnly`, protection from production. Weak: 0 `test.step`, tags as a string in the name instead of `{ tag }`, a mix of languages in the names, almost no teardown, `workers: 1`, 158 skip/fixme | `test.step` in long scenarios, `{ tag: '@smoke' }`, one naming convention, a report on skipped in CI, a parallel read-only project |
+| 6 | Correct assertions and fixtures of Playwright | Mostly web-first (`toHaveCount` 231, `expect.poll` 23). But: `expect(await textContent())` (about 12 places), `toBeTruthy` 17 times, `waitForTimeout` 3 times outside the helper, `networkidle` 8 times, 0 `expect.soft`, the `asRole` fixture is almost dead, no fixtures `buyerPage`/`sellerPage` | `toHaveText`/`toContainText`, `expect.soft` in loops, fixtures by roles and the `auto` consent fixture |
+| 7 | Comparison of values: strings in the test and in the app (spaces, case, locale, currency) | Plus: knowledge of uk-UA (NBSP/NNBSP in `calculator-config.spec.ts:277`, `Intl.DateTimeFormat` in calc-audit). Minuses: invisible characters right in the source of the regex; `digits()` breaks on kopecks; `toContainText('$300')` will break on `$1 000`; the date is assembled by hand `${d}.${m}.${y}`; `toHaveText` normalizes spaces, while `innerText()` does not, and both approaches occur in the set | One `helpers/format.ts` on `Intl.NumberFormat('uk-UA', …)`, as in the app; explicit `\u00a0`; regex with `/i` for case. It is important to understand where Playwright normalizes the text and where it does not |
+| 8 | Codegen is allowed, but its locators must be reviewed | `test-1.spec.ts` is already cleaned (the name is kept by the owner's decision). Remnants in the codegen style: `.nth(0..3)` by steps with exact copies of the text, `.nth(1)` of the column «РАЗОМ», `.text-2xl`, `'Пригон авто з США'` 14 times | `toHaveText([...])` with an array, `data-testid="total"` or the method `CalcBreakdown.rowValue(label)`, interface texts — into constants |
 
 ---
 
-## Что здесь стоит понять
-- **«Тонкий view — толстый сервис» и «реестр вместо if/elif»** закрывают большую часть backend-замечаний про ООП и расширяемость.
-- **Масштаб определяют план запроса и индексы, а не N+1.** N+1 в проекте уже ловят тестами; следующий шаг — смотреть, может ли `ORDER BY`/`WHERE` использовать индекс (`EXPLAIN`).
-- **Page Object — это про место, где живут локаторы.** Локаторы у проекта уже хорошие (`getByRole`); не хватает структуры вокруг них.
+## What to understand here
+- **«Thin view — thick service» and «a registry instead of if/elif»** close most of the backend remarks about OOP and extensibility.
+- **Scale is determined by the query plan and the indexes, not by N+1.** N+1 is already caught by tests in the project; the next step is to look whether `ORDER BY`/`WHERE` can use an index (`EXPLAIN`).
+- **Page Object is about where the locators live.** The project's locators are already good (`getByRole`); what is missing is the structure around them.
