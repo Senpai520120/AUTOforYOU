@@ -4,7 +4,8 @@
 
 Mobile emulation with Lighthouse's default throttling, each run in a new browser profile (the cookie banner is
 shown, as to a first-time visitor). Needs Node and Chrome. Exit code 1 if a limit is exceeded or a page or a
-value could not be measured.
+value could not be measured. A run in which Lighthouse failed to record the trace is repeated, and the report
+lists every repeat.
 """
 import argparse
 import json
@@ -23,6 +24,12 @@ PACKAGE = 'lighthouse@13.9.1'
 # http, an upgraded request ends in NO_FCP.
 CHROME_FLAGS = '--headless=new --no-sandbox --disable-features=HttpsUpgrades'
 RUN_TIMEOUT_SECONDS = 180
+# Failures of the tool itself, not of the page: for these codes Lighthouse says "Something went wrong with recording
+# the trace over your page load. Please run Lighthouse again" (badTraceRecording in core/lib/lh-error.js of the pinned
+# version). NO_FCP is not one of them: it says that the page painted nothing.
+TRACE_ERRORS = ('NO_TRACING_STARTED', 'NO_RESOURCE_REQUEST', 'NO_NAVSTART', 'NO_DCL')
+# Per page, shared by its runs.
+EXTRA_ATTEMPTS = 2
 # The address of one listing card is not known in advance: this entry of "pages" takes it from the sitemap.
 LISTING = '{listing}'
 LISTING_PATH = re.compile(r'/local/(\d+)')
@@ -78,9 +85,22 @@ def report_problem(url, report):
     return None
 
 
+def run_repeating(url, output, run, label, page_repeats):
+    """One run, repeated after a trace error while the page has attempts left; each repeat is added to the list."""
+    while True:
+        report = run(url, output)
+        code = report.get('runtimeError', {}).get('code')
+        if code not in TRACE_ERRORS or len(page_repeats) == EXTRA_ATTEMPTS:
+            return report
+        page_repeats.append(f'{label}: {code}, repeated')
+
+
 def measure(base, pages, runs, report_dir, get=fetch, run=run_lighthouse):
-    """Returns ({page: {metric: [value of each run]}}, what went wrong). A redirect counts as not 200."""
-    results, problems = {}, []
+    """Returns ({page: {metric: [value of each run]}}, what went wrong, repeated runs).
+
+    A redirect counts as not 200.
+    """
+    results, problems, repeats = {}, [], []
     for page in pages:
         url = urljoin(base, page)
         status = get(url)[0]
@@ -88,19 +108,22 @@ def measure(base, pages, runs, report_dir, get=fetch, run=run_lighthouse):
             problems.append(f'{page}: answered {status}, not measured')
             continue
         name = page.strip('/').replace('/', '-') or 'home'
+        page_repeats = []
         for number in range(1, runs + 1):
+            label = f'{page}, run {number}'
             try:
-                report = run(url, Path(report_dir) / f'{name}-{number}')
+                report = run_repeating(url, Path(report_dir) / f'{name}-{number}', run, label, page_repeats)
             except (RuntimeError, subprocess.TimeoutExpired, ValueError) as error:
-                problems.append(f'{page}, run {number}: {error}')
+                problems.append(f'{label}: {error}')
                 continue
             problem = report_problem(url, report)
             if problem:
-                problems.append(f'{page}, run {number}: {problem}')
+                problems.append(f'{label}: {problem}')
                 continue
             for metric, value in values_of(report).items():
                 results.setdefault(page, {}).setdefault(metric, []).append(value)
-    return results, problems
+        repeats.extend(page_repeats)
+    return results, problems, repeats
 
 
 def compare(limits, pages, runs, results):
@@ -147,11 +170,13 @@ def main(argv=None):
     listing = listing_path(args.base) if LISTING in budget['pages'] else None
     # Not found: the placeholder stays and fails like any other page that does not answer.
     pages = [listing or page if page == LISTING else page for page in budget['pages']]
-    results, problems = measure(args.base, pages, budget['runs'], report_dir)
+    results, problems, repeats = measure(args.base, pages, budget['runs'], report_dir)
     rows, failures = compare(budget['limits'], pages, budget['runs'], results)
 
     failures = problems + failures
     text = table(rows) + '\n\n' + ('\n'.join(failures) or 'all pages are within the budget') + '\n'
+    if repeats:
+        text += '\nrepeated, Lighthouse failed to record the trace:\n' + '\n'.join(repeats) + '\n'
     (report_dir / 'lighthouse.md').write_text(text, encoding='utf-8')
     print(text)
     return 1 if failures else 0

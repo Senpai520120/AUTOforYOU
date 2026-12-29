@@ -1,12 +1,12 @@
 {
-  "about": "Page speed limits, checked by scripts/lighthouse_budget.py in .github/workflows/page-speed.yml. Mobile emulation with Lighthouse's default throttling; a limit is compared with the median of the runs. A shared runner is noisy, so the time limits are wide and the script size is the strict one. 'first_guess' marks a value that is not measured yet: set it from the first CI run and drop the mark.",
+  "about": "Page speed limits, checked by scripts/lighthouse_budget.py in .github/workflows/page-speed.yml. Mobile emulation with Lighthouse's default throttling; a limit is compared with the median of the runs. A shared runner is noisy, so the time limits are wide and the script size is the strict one.",
   "runs": 3,
   "pages": ["/", "/calculator", "/ua", "/prigon/e2e-toyota-camry", "{listing}", "/login"],
   "limits": {
     "lcp_ms": {"max": 2500},
     "cls": {"max": 0.1},
-    "tbt_ms": {"max": 300, "first_guess": true},
-    "script_kib": {"max": 400, "first_guess": true},
+    "tbt_ms": {"max": 300},
+    "script_kib": {"max": 290},
     "accessibility": {"min": 95}
   }
 }
