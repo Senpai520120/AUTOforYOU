@@ -1043,6 +1043,22 @@ class TermTimingTests(TestCase):
             expire_listings()
         self.assertEqual(self.codes(), ['listing_expired'])
 
+    def test_a_run_overlapping_the_previous_one_does_not_notify_twice(self):
+        for hours in (1, 2):
+            approved(self.owner, expires_at=self.midnight + timedelta(hours=hours))
+        real = __import__('notifications.services', fromlist=['notify']).notify
+        overlaps = []
+
+        def notify_while_the_next_run_starts(*args, **kwargs):
+            if not overlaps:
+                overlaps.append(True)
+                expire_listings()
+            return real(*args, **kwargs)
+
+        with self.at(hours=3), mock.patch('notifications.services.notify', notify_while_the_next_run_starts):
+            expire_listings()
+        self.assertEqual(self.codes(), ['listing_expired', 'listing_expired'])
+
     def test_beat_runs_both_often_enough(self):
         schedule = settings.CELERY_BEAT_SCHEDULE
         self.assertEqual(schedule['expire-listings-daily']['schedule'].minute, {7, 22, 37, 52})
