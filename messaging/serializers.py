@@ -21,6 +21,13 @@ class ParticipantSerializer(serializers.Serializer):
     role = serializers.CharField(required=False, help_text='master, seller, dealer or user; direct dialogs only')
 
 
+def _counterpart(conversation, viewer_id):
+    """Whom the viewer talks to. For anybody but the first writer it is the first writer, not a colleague."""
+    others = [p for p in conversation.participants.all() if p.pk != viewer_id]
+    first_writer = next((p for p in others if p.pk == conversation.initiator_id), None)
+    return first_writer or next(iter(others), None)
+
+
 def _participant(conversation, person, user_id):
     name, role = identity(conversation, person)
     if conversation.direct_key:
@@ -97,8 +104,7 @@ class ConversationSubjectMixin:
 
     def get_subject_url(self, obj):
         if obj.direct_key:
-            user_id = self.context['request'].user.pk
-            other = next((p for p in obj.participants.all() if p.pk != user_id), None)
+            other = _counterpart(obj, self.context['request'].user.pk)
             return public_page(obj, other) if other else ''
         if obj.local_listing_id:
             return f'/local/{obj.local_listing_id}'
@@ -130,7 +136,7 @@ class ConversationListSerializer(ConversationSubjectMixin, serializers.ModelSeri
     def get_other_participant(self, obj):
         # From prefetched participants, without a query for each dialog (06-Q6).
         user = self._user()
-        other = next((p for p in obj.participants.all() if p.pk != user.pk), None)
+        other = _counterpart(obj, user.pk)
         return _participant(obj, other, user.pk) if other else None
 
     @extend_schema_field(serializers.CharField())

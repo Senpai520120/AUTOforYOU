@@ -6,8 +6,6 @@ One place that says which emails a user may opt out of with the one-click link a
 """
 from dataclasses import dataclass
 
-NOT_UNSUBSCRIBABLE_NOTE = 'Від таких листів не можна відписатися'
-
 
 @dataclass(frozen=True)
 class EmailKind:

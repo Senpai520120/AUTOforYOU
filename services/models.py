@@ -10,8 +10,8 @@ from django.utils import timezone
 
 from core.uploads import SanitizedImageField, UuidUploadTo, private_media_storage
 
-# A request without a date that fell through may be reviewed this long after the master accepted it.
-REVIEW_WITHOUT_DATE_AFTER = timedelta(days=1)
+# A job that fell through without a date, or by the client's word only, waits this long after the acceptance.
+REVIEW_AFTER_ACCEPTANCE = timedelta(days=1)
 MAX_PHOTOS = 12
 MAX_REQUEST_PHOTOS = 5
 MAX_WORK_CARDS = 10
@@ -399,16 +399,20 @@ class ServiceRequest(models.Model):
     def can_be_reviewed(self) -> bool:
         """A finished job, or an accepted one that fell through after its day had come.
 
-        A master must not escape a bad review by declining what he had accepted.
+        A master must not escape a bad review by declining what he had accepted. The client's word alone that
+        the work was not done counts only some time after the acceptance, whatever date was asked for.
         """
         if self.status == RequestStatus.DONE:
             return True
         fell_through = self.status == RequestStatus.DECLINED or self.client_outcome == ClientOutcome.NOT_DONE
         if not fell_through or self.accepted_at is None:
             return False
-        if self.desired_date is None:  # else a rival could ask, be accepted and leave a bad review in a minute
-            return self.accepted_at <= timezone.now() - REVIEW_WITHOUT_DATE_AFTER
-        return self.desired_date <= timezone.localdate()
+        if self.desired_date is not None and self.desired_date > timezone.localdate():
+            return False
+        if self.status == RequestStatus.DECLINED and self.desired_date is not None:
+            return True
+        # Else a rival could ask, be accepted and leave a bad review in a minute.
+        return self.accepted_at <= timezone.now() - REVIEW_AFTER_ACCEPTANCE
 
 
 _SCORE = [MinValueValidator(1), MaxValueValidator(5)]
