@@ -3,6 +3,7 @@
 from datetime import timedelta
 from unittest import mock
 
+from django.contrib.auth.models import Permission
 from django.core import mail
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError
@@ -951,3 +952,59 @@ class AuthMatrixTests(APITestCase):
         self.assertEqual(auth_client(make_user()).delete(detail(listing.pk)).status_code, 404)  # not visible to them
         active = approved(make_user())
         self.assertEqual(auth_client(make_user()).delete(detail(active.pk)).status_code, 403)
+
+
+class AdminUnblockActionTests(TestCase):
+    """L1: a moderator lifts a block made from a report in the admin."""
+
+    URL = '/admin/local_listings/locallisting/'
+
+    def setUp(self):
+        self.owner = make_user()
+        self.moderator = make_moderator()
+        self.client.force_login(self.moderator)
+
+    def blocked(self, source=BlockedSource.REPORT, owner=None):
+        listing = approved(owner or self.owner)
+        block_listing(listing, make_moderator(), 'x', source)
+        return listing
+
+    def unblock(self, *listings):
+        data = {'action': 'unblock', '_selected_action': [listing.pk for listing in listings]}
+        response = self.client.post(self.URL, data, follow=True)
+        self.assertEqual(response.status_code, 200)
+        for listing in listings:
+            listing.refresh_from_db()
+
+    def test_report_block_is_lifted_and_audited(self):
+        listing = self.blocked()
+        self.unblock(listing)
+        self.assertEqual(listing.status, S.ACTIVE)
+        entry = AuditLog.objects.get(action=AuditAction.LISTING_UNBLOCK)
+        self.assertEqual(entry.actor, self.moderator)
+
+    def test_block_by_the_owners_ban_stays(self):
+        listing = self.blocked(BlockedSource.USER_BAN)
+        self.unblock(listing)
+        self.assertEqual(listing.status, S.BLOCKED)
+
+    def test_report_block_of_a_banned_owner_stays(self):
+        listing = self.blocked()
+        self.owner.is_banned = True
+        self.owner.save(update_fields=['is_banned'])
+        self.unblock(listing)
+        self.assertEqual(listing.status, S.BLOCKED)
+
+    def test_own_listing_is_left_to_another_moderator(self):
+        listing = self.blocked(owner=self.moderator)
+        self.unblock(listing)
+        self.assertEqual(listing.status, S.BLOCKED)
+
+    def test_staff_without_the_moderation_permission_cannot(self):
+        listing = self.blocked()
+        clerk = make_staff()
+        clerk.user_permissions.set(Permission.objects.filter(
+            codename__in=['view_locallisting', 'change_locallisting']))
+        self.client.force_login(clerk)
+        self.unblock(listing)
+        self.assertEqual(listing.status, S.BLOCKED)
