@@ -13,6 +13,7 @@ Sending is asynchronous (Celery `send_email_task`, timeout `EMAIL_TIMEOUT`). SMT
 `IntegrationHealth`; the recipient address and secrets do not get into the log or the journal.
 """
 import logging
+import smtplib
 
 from django.conf import settings
 from django.core.mail import EmailMessage, get_connection
@@ -42,6 +43,20 @@ EMAIL_UNAVAILABLE_DETAIL = 'Відправка листів тимчасово �
 
 class EmailDeliveryError(OSError):
     """A sending failure (network, SMTP). OSError: Celery `ResilientTask` retries such tasks."""
+
+
+class EmailRecipientRefused(EmailDeliveryError):
+    """The server refused this very address for good (a mistyped mailbox, say): not an outage of our mail."""
+
+
+# Replies to RCPT that are about the address. 5.7.x among them is policy (relaying, authentication): our side.
+BAD_ADDRESS_CODES = (501, 550, 551, 553)
+
+
+def _is_recipient_refusal(exc) -> bool:
+    if not isinstance(exc, smtplib.SMTPRecipientsRefused) or not exc.recipients:
+        return False
+    return all(code in BAD_ADDRESS_CODES and b'5.7.' not in reply for code, reply in exc.recipients.values())
 
 
 class EmailRejected(Exception):
@@ -165,7 +180,8 @@ def deliver_email(to, subject, body, headers=None) -> str:
         record_error('email', EmailDeliveryError(safe))
         logger.warning('Email: sending error (%s)', type(exc).__name__)
         if isinstance(exc, OSError):
-            raise EmailDeliveryError(safe) from None
+            error = EmailRecipientRefused if _is_recipient_refusal(exc) else EmailDeliveryError
+            raise error(safe) from None
         raise EmailRejected(safe) from None
     record_success('email')
     return 'real'

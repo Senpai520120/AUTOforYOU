@@ -25,6 +25,8 @@ REDIS_TIMEOUT_SECONDS = 5
 # A queue hovering around the limit is one problem: it is over only below this share of the limit.
 QUEUE_RECOVERY_SHARE = 0.8
 BACKUP_MISSING_SINCE_KEY = 'core:watchdog:backup_missing_since'
+# The pairs the calculator reads, as stored (pricing.calculator.select_rates and pick_eur_to_uah).
+USED_RATE_PAIRS = (('USD', 'UAH'), ('EUR', 'UAH'), ('USD', 'EUR'))
 PROBLEM_CODES = ('dir_missing', 'mark_missing', 'stale', 'unavailable', 'too_long', 'delayed', 'rate_stale', 'check_failed')
 
 
@@ -103,14 +105,24 @@ def check_exchange_rates() -> Problem | None:
     """Prices are still shown with an old rate, so nobody notices that the daily download stopped."""
     from pricing.models import ExchangeRate
 
-    newest = ExchangeRate.objects.filter(from_currency__in=('USD', 'EUR')).values('from_currency', 'to_currency').annotate(newest=Max('date'))
-    dates = [row['newest'] for row in newest.order_by()]
-    if not dates:
+    if not ExchangeRate.objects.exists():
         return None  # an empty table is reported by launch_check
+    today = timezone.localdate()
+    # A rate dated ahead is not applied yet, so it does not make the pair fresh.
+    rows = ExchangeRate.objects.filter(date__lte=today).values('from_currency', 'to_currency').annotate(
+        newest=Max('date')).order_by()
+    newest = {(row['from_currency'], row['to_currency']): row['newest'] for row in rows}
     max_days = settings.EXCHANGE_RATE_MAX_AGE_DAYS
-    if (timezone.localdate() - min(dates)).days <= max_days:
+    outdated = []
+    for pair in USED_RATE_PAIRS:
+        date = newest.get(pair)
+        if date is None:
+            outdated.append(f'{"/".join(pair)} (немає)')
+        elif (today - date).days > max_days:
+            outdated.append(f'{"/".join(pair)} (останній {date:%d.%m.%Y})')
+    if not outdated:
         return None
-    return Problem('rate_stale', f'курс валют не оновлювався понад {max_days} дн. (останній {min(dates):%d.%m.%Y}).')
+    return Problem('rate_stale', f'курс валют не оновлювався понад {max_days} дн.: {", ".join(outdated)}.')
 
 
 CHECKS = {'backup': check_backup, 'queue': check_queue, 'rates': check_exchange_rates}

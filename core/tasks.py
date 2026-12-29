@@ -160,27 +160,31 @@ def send_owner_alert_task(key: str, text: str, subject: str, cooldown_seconds: i
 @shared_task(ignore_result=True)
 def alert_failed_task_growth():
     """Alert to the owner if >= threshold of permanently failed tasks accumulated within the window (9.55),
-    or at least one of a periodic task or a critical letter.
+    or at least one of a periodic task or a critical letter. A letter refused because of its own address waits
+    for the threshold.
 
     Window and threshold - FAILED_TASK_ALERT_WINDOW_MINUTES / _THRESHOLD. The same set of tasks is not sent
     more
     often than once per FAILED_TASK_ALERT_COOLDOWN_MINUTES (cache). Without a configured channel the task only
     writes a warning.
     """
+    from integrations.email import EmailRecipientRefused
     from task_ledger.models import FailedTask
 
     window = int(settings.FAILED_TASK_ALERT_WINDOW_MINUTES)
     since = timezone.now() - timedelta(minutes=window)
     rows = FailedTask.objects.filter(failed_at__gte=since)
     total = rows.count()
-    if total < int(settings.FAILED_TASK_ALERT_THRESHOLD) and not rows.filter(
-            task_name__in=_alert_at_once_names()).exists():
+    by_threshold = total >= int(settings.FAILED_TASK_ALERT_THRESHOLD)
+    urgent = rows.filter(task_name__in=_alert_at_once_names()).exclude(
+        task_name__in=CRITICAL_LETTER_TASKS, exception_class=EmailRecipientRefused.__name__)
+    if not by_threshold and not urgent.exists():
         return
     per_task = list(rows.values_list('task_name').annotate(n=Count('id')).order_by('-n', 'task_name')[:ALERT_MAX_NAMES])
-    # Key: names of all failed tasks (not only the top 10) and the order of magnitude of the counter:
-    # growth from 5 to 500 gives a new alert.
+    # Key: names of all failed tasks (not only the top 10), the order of magnitude of the counter (growth from 5
+    # to 500 gives a new alert) and the reason: an early urgent alert must not swallow the threshold one.
     all_names = sorted(rows.order_by('task_name').values_list('task_name', flat=True).distinct())
-    names_key = hashlib.sha256(f"{'|'.join(all_names)}#{len(str(total))}".encode()).hexdigest()[:16]
+    names_key = hashlib.sha256(f"{'|'.join(all_names)}#{len(str(total))}#{by_threshold}".encode()).hexdigest()[:16]
     cache_key = f'core:failed_task_alert:{names_key}'
     cooldown = int(settings.FAILED_TASK_ALERT_COOLDOWN_MINUTES) * 60
     try:
