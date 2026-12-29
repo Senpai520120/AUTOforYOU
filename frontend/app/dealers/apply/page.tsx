@@ -135,7 +135,7 @@ function ApplyForm({ previous, onSent }: {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-5 bg-card rounded-2xl shadow-sm border border-border p-6">
+      <form method="post" onSubmit={handleSubmit} className="space-y-5 bg-card rounded-2xl shadow-sm border border-border p-6">
         <div>
           <label htmlFor="company_name" className="block text-sm font-medium text-foreground mb-1">Назва компанії *</label>
           <input

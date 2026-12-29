@@ -73,7 +73,7 @@ function ConfirmForm() {
             <Link href="/login" className="text-link hover:underline text-sm">Увійти</Link>
           </div>
         ) : (
-          <form onSubmit={submit} className="space-y-4">
+          <form method="post" onSubmit={submit} className="space-y-4">
             <div>
               <label htmlFor="new-password" className="block text-sm font-medium text-foreground mb-1">Новий пароль</label>
               <PasswordInput id="new-password" name="password" required autoComplete="new-password"

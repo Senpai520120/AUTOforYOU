@@ -109,7 +109,7 @@ export default function ReportButton(props: Props) {
                 </Button>
               </div>
             ) : (
-              <form onSubmit={handleSubmit} className="space-y-4">
+              <form method="post" onSubmit={handleSubmit} className="space-y-4">
                 <div>
                   <Label htmlFor={reasonId} className="mb-1.5">Причина</Label>
                   <select

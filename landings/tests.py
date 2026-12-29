@@ -672,6 +672,13 @@ class SeedCommandTests(SeededCase):
         camry = ModelLandingPage.objects.get(slug='toyota-camry')
         self.assertEqual((camry.intro, camry.auction_price_usd), ('Правка власника', Decimal('1')))
 
+    def test_default_list_has_fifteen_models_with_both_bmw(self):
+        self.run_seed()
+        self.assertEqual(ModelLandingPage.objects.count(), 15)
+        self.assertEqual(
+            list(ModelLandingPage.objects.filter(make='BMW').order_by('slug').values_list('slug', 'model')),
+            [('bmw-x3', 'X3'), ('bmw-x5', 'X5')])
+
     def test_file_keys_are_whitelisted(self):
         path = Path(self.tmp.name) / 'm.json'
         path.write_text(json.dumps({'models': [

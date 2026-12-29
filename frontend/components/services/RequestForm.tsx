@@ -70,7 +70,7 @@ export default function RequestForm({ proId, offers }: { proId: number; offers: 
   };
 
   return (
-    <form onSubmit={submit} className="space-y-3" data-testid="service-request-form">
+    <form method="post" onSubmit={submit} className="space-y-3" data-testid="service-request-form">
       <label className="block">
         <span className={FIELD_LABEL_CLASS}>Послуга</span>
         <select name="category" required className={FIELD_CLASS}>

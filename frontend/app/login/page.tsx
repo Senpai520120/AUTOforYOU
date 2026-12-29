@@ -96,7 +96,7 @@ function LoginForm() {
         {(ssoOn || hasSocialSignIn(config)) && (
           <p className="my-4 flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">або email і пароль</p>
         )}
-        <form onSubmit={submit} className="space-y-4">
+        <form method="post" onSubmit={submit} className="space-y-4">
           <div>
             <label htmlFor={emailId} className="block text-sm font-medium text-foreground mb-1">Email</label>
             <input id={emailId} name="email" type="email" autoComplete="email" inputMode="email" required

@@ -52,7 +52,7 @@ def public_site_url() -> str:
     """`SITE_URL` if Meta can reach it (https, not this machine), else ''."""
     url = site_url()
     parts = urlsplit(url)
-    if parts.scheme != 'https' or parts.hostname in (None, 'localhost', '127.0.0.1', '0.0.0.0'):
+    if parts.scheme != 'https' or parts.hostname in (None, 'localhost', '127.0.0.1', '0.0.0.0'):  # noqa: S104 - a host name to compare with, nothing listens on it
         return ''
     return url
 

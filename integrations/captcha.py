@@ -46,7 +46,7 @@ logger = logging.getLogger(__name__)
 TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
 TURNSTILE_TIMEOUT = 5
 HONEYPOT_FIELD = 'website'
-FORM_TOKEN_SALT = 'integrations.captcha.form'
+FORM_TOKEN_SALT = 'integrations.captcha.form'  # noqa: S105 - a signing salt is not secret, the key is SECRET_KEY
 NONCE_CACHE_PREFIX = 'captcha:nonce:'
 FAILURE_MESSAGE = 'Не вдалося пройти перевірку. Спробуйте ще раз.'
 

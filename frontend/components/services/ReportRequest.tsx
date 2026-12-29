@@ -35,7 +35,7 @@ export default function ReportRequest({ requestId, reported }: { requestId: numb
   };
 
   return (
-    <form onSubmit={submit} className="flex flex-wrap items-center gap-2">
+    <form method="post" onSubmit={submit} className="flex flex-wrap items-center gap-2">
       <select name="reason" aria-label="Причина скарги" className={`${FIELD_CLASS} !w-auto`}>
         {REPORT_REASONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select>

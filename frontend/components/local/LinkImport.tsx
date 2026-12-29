@@ -75,7 +75,7 @@ export default function LinkImport({ onRead }: { onRead: (ad: ImportedAd) => voi
         Уже виклали авто у своєму Telegram-каналі чи на своєму сайті? Дайте посилання, і ми заповнимо оголошення: дані,
         опис і фото. Ви все перевірите перед відправленням.
       </p>
-      <form aria-labelledby="link-import-title" className="space-y-4" onSubmit={event => { event.preventDefault(); void read(); }}>
+      <form method="post" aria-labelledby="link-import-title" className="space-y-4" onSubmit={event => { event.preventDefault(); void read(); }}>
         <div className="space-y-1">
           <label htmlFor="link-import-url" className="block text-sm font-medium text-foreground">Посилання на ваше оголошення</label>
           <Input id="link-import-url" type="text" inputMode="url" required={!text.trim()} maxLength={1000} autoComplete="off"

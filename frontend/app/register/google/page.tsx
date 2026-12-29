@@ -61,7 +61,7 @@ export default function GoogleSignupPage() {
         <h1 className="text-2xl font-medium text-foreground mb-6">Реєстрація через Google</h1>
         {unavailable && <p role="alert" className="text-destructive text-sm">{unavailable}</p>}
         {email && (
-          <form onSubmit={submit} className="space-y-4">
+          <form method="post" onSubmit={submit} className="space-y-4">
             <div>
               <Label htmlFor={`${id}-name`} className="mb-1">Ім&apos;я</Label>
               <Input id={`${id}-name`} autoComplete="given-name" maxLength={150} value={firstName}

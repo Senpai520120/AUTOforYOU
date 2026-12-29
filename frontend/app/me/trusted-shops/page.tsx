@@ -80,7 +80,7 @@ export default function TrustedShopsPage() {
       {actionError && <p role="alert" className="mb-4 text-sm text-destructive bg-destructive/10 border border-destructive/40 rounded-lg px-3 py-2">{actionError}</p>}
 
       {showForm && (
-        <form onSubmit={create} className="bg-card border border-link/40 rounded-xl p-5 mb-5 space-y-3">
+        <form method="post" onSubmit={create} className="bg-card border border-link/40 rounded-xl p-5 mb-5 space-y-3">
           <h2 className="font-medium text-foreground">Новий партнер</h2>
           <input required aria-label="Назва" placeholder="Назва" className="w-full min-h-11 border border-input rounded px-3 py-2 text-base md:text-sm"
             value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />

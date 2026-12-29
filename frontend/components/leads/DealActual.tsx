@@ -65,7 +65,7 @@ export default function DealActual({ lead, deal, busy, act }: LeadToolProps & { 
   return (
     <div className="space-y-4 text-sm">
       {deal.editable && (
-        <form onSubmit={(e) => {
+        <form method="post" onSubmit={(e) => {
           e.preventDefault();
           const lines = Object.fromEntries(Object.entries(amounts).map(([key, value]) => [key, value || null]));
           void act(() => brokerLeadsApi.saveActual(lead.id, { ...lines, comment: comment.trim() }));

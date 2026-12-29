@@ -82,7 +82,7 @@ function FeedForm({ feed, busy, onSave }: {
   );
 
   return (
-    <form className="space-y-3" onSubmit={event => { event.preventDefault(); onSave(url.trim(), submitNew); }}>
+    <form method="post" className="space-y-3" onSubmit={event => { event.preventDefault(); onSave(url.trim(), submitNew); }}>
       <div className="space-y-1">
         <label htmlFor="feed-url" className="block text-sm font-medium text-foreground">Адреса файлу CSV</label>
         <Input id="feed-url" type="url" required maxLength={1000} pattern="https://.*" autoComplete="off" spellCheck={false}

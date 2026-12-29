@@ -52,7 +52,7 @@ export default function WorkCardsEditor({ works, busy, onAdd, onDelete, onMove }
         confirmLabel="Видалити роботу" onCancel={() => setRemoving(null)}
         onConfirm={() => { if (removing !== null) onDelete(removing); setRemoving(null); }} />
       {works.length < MAX_WORK_CARDS && (
-        <form key={formKey.key} onSubmit={submit} className="space-y-2" data-testid="work-form">
+        <form method="post" key={formKey.key} onSubmit={submit} className="space-y-2" data-testid="work-form">
           <label className="block">
             <span className={FIELD_LABEL_CLASS}>Фото «до»</span>
             <input name="before" type="file" accept={ACCEPT} required className="text-sm" />

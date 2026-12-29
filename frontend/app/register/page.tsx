@@ -150,7 +150,7 @@ function RegisterForm() {
         {hasSocialSignIn(config) && (
           <p className="my-4 flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">або заповніть форму</p>
         )}
-        <form ref={formRef} onSubmit={submit} className="space-y-4">
+        <form method="post" ref={formRef} onSubmit={submit} className="space-y-4">
           <AccountTypeFields value={account} errors={fieldErrors}
             onChange={next => { setAccount(next); setFieldErrors(fe => ({ ...fe, account_types: '', import_regions: '' })); }} />
           {[

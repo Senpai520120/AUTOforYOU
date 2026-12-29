@@ -35,6 +35,25 @@ test.describe('Login (23-P1)', () => {
   });
 });
 
+test.describe('Login before the page\'s JavaScript has loaded', () => {
+  test.use({ storageState: GUEST, javaScriptEnabled: false });
+
+  // The browser then sends the form itself: with GET the e-mail and password would be in the URL,
+  // the history and the server logs.
+  test('submitting the form does not put the e-mail or password into the URL', async ({ page, loginPage }) => {
+    await loginPage.goto();
+    await loginPage.email.fill('seller@e2e.test');
+    await loginPage.password.fill(e2ePassword());
+
+    const sent = page.waitForRequest((r) => r.isNavigationRequest());
+    await loginPage.submitButton.click();
+    const request = await sent;
+
+    expect(request.method()).toBe('POST');
+    expect(new URL(request.url()).search).toBe('');
+  });
+});
+
 test.describe('Logout (23-P3)', () => {
   // Own login, not the storageState of seller: logout revokes refresh on the server,
   // and the shared state of other tests would break.

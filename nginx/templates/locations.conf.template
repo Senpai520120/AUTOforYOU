@@ -124,4 +124,7 @@ location / {
     error_page 429 /429.html;
     error_page 502 503 504 =503 /50x.html;
     include /etc/nginx/generated/security-headers.conf;
+    # Pages only: Django sends its own on /api/ and /admin/. "allow-popups" keeps a popup that a page
+    # opens (a sign-in or payment provider) able to answer it.
+    add_header Cross-Origin-Opener-Policy "same-origin-allow-popups" always;
 }

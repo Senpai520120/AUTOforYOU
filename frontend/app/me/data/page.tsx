@@ -109,7 +109,7 @@ export default function MyDataPage() {
             </button>
           </div>
         ) : (
-          <form onSubmit={remove} className="space-y-4">
+          <form method="post" onSubmit={remove} className="space-y-4">
             <p className="text-sm text-muted-foreground">
               Оголошення одразу знімаються з публікації, усі пристрої виходять з акаунта. Протягом
               періоду скасування видалення можна скасувати. Після нього ім&apos;я, телефон і email

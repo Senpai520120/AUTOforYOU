@@ -2,7 +2,14 @@
 
 ## 2026-12-29 — pre-launch checks in CI, branch `readiness-checks`
 - `.github/workflows/readiness.yml` (weekly, manually, on PRs that change it): Schemathesis, ZAP baseline, k6, Trivy, broken links. Every job raises the e2e stack with `scripts/readiness-stack.sh` (CI only).
-- Not run yet: the first run on GitHub will show the real findings and whether the k6 and Schemathesis limits fit a shared runner.
+- The first runs found: 26 vulnerable packages in the images (package managers removed), a 500 on a service offer without a category, and a race of imports in a fresh worker that left it answering 500 (`core/wsgi.py` now loads everything before the first request).
+
+## 2026-12-29 — gaps before the launch, branch `launch-gaps`
+- Model page drafts for BMW X3 and X5 (15 in the list, all unpublished, no prices).
+- Tests for the change of year in Kyiv time and for the subject and body of every kind of letter; no bug found.
+- ruff checks the security rules (S); the findings in the product code were false positives and are marked.
+- PWA: `app/manifest.ts` and generated icons, no service worker. `tsc`, eslint and the build pass; `favicon.ico` stays.
+- OWASP ZAP findings: every form except the search ones has `method="post"` (guard `core/tests_frontend_forms.py`, also in pre-push), no `X-Powered-By`, `Cross-Origin-Opener-Policy` on the pages. Left to CI e2e: the manifest and header specs behind nginx.
 
 ## 2026-12-27 — documents brought in line with the code state, chronology, branch `after-launch-ideas`
 - README, CLAUDE.md, test documents, DEMO, the bug list and the frontend README are checked against the code. `ARCHITECTURE.md` is marked as history, `docs/DEPLOY_EC2_CHECKLIST.md` — the server no longer exists.

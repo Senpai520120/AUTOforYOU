@@ -70,7 +70,7 @@ export function EmailChangeSection({ email }: { email: string }) {
           Щоб змінити email, спочатку задайте пароль: «Забули пароль?» на сторінці входу.
         </p>
       ) : (
-        <form onSubmit={submit} className="space-y-4">
+        <form method="post" onSubmit={submit} className="space-y-4">
           <div>
             <Label htmlFor="new-email" className="mb-1">Новий email</Label>
             <Input id="new-email" type="email" required autoComplete="email" value={newEmail}

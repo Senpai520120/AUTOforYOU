@@ -22,8 +22,27 @@ for (const [path, expectedStatus] of PAGES) {
     expect(h['referrer-policy']).toBe('strict-origin-when-cross-origin');
     expect(h['permissions-policy']).toContain('camera=()');
     expect(h['server']).not.toMatch(/\d/); // server_tokens off: no version number
+    expect(h['x-powered-by']).toBeUndefined();
+    expect(h['cross-origin-opener-policy']).toBe('same-origin-allow-popups');
   });
 }
+
+test('the app manifest and its icons are served, and the CSP allows them', async ({ request }) => {
+  const home = await request.get('/');
+  // No manifest-src or separate rule for icons: both fall back to the site's own origin.
+  expect(home.headers()['content-security-policy']).toContain("default-src 'self'");
+  expect(home.headers()['content-security-policy']).not.toContain('manifest-src');
+
+  const res = await request.get('/manifest.webmanifest');
+  expect(res.status()).toBe(200);
+  const manifest = await res.json();
+  expect(manifest).toMatchObject({ short_name: 'AUTOforYOU', start_url: '/', display: 'standalone' });
+  for (const src of [...manifest.icons.map((icon: { src: string }) => icon.src), '/apple-icon']) {
+    const icon = await request.get(src);
+    expect(icon.status(), src).toBe(200);
+    expect(icon.headers()['content-type'], src).toBe('image/png');
+  }
+});
 
 test('7.1 /password-reset keeps Referrer-Policy: no-referrer from Next (1.7)', async ({ request }) => {
   const res = await request.get('/password-reset/confirm', { maxRedirects: 0 });
@@ -34,6 +53,8 @@ test('7.1 /api, /static and /media also with nosniff, without duplicate headers'
   const api = await request.get('/api/v1/auth/csrf/');
   expect(api.headers()['x-content-type-options']).toBe('nosniff');
   expect(api.headers()['x-frame-options']).toBe('DENY');
+  // Django's own value, once: a repeated header would arrive as "a, b".
+  expect(api.headers()['cross-origin-opener-policy']).toBe('same-origin');
 
   const media = await request.get('/media/e2e-no-such-file.jpg');
   expect(media.status()).toBe(404);

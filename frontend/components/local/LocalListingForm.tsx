@@ -424,7 +424,7 @@ export default function LocalListingForm({ initial, listingId, importedPhotos }:
   };
 
   return (
-    <form ref={formRef} onSubmit={handleSubmit} onInput={clearEditedError} onFocus={trackStep} className="space-y-6 max-w-2xl">
+    <form method="post" ref={formRef} onSubmit={handleSubmit} onInput={clearEditedError} onFocus={trackStep} className="space-y-6 max-w-2xl">
       {!isEdit && <FormSteps steps={steps} current={step} />}
 
       {/* VIN prefill */}

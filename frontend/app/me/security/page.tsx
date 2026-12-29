@@ -73,7 +73,7 @@ export default function SecurityPage() {
 
       <section className="bg-card border border-border rounded-2xl p-6 mb-6">
         <h2 className="text-lg font-medium text-foreground mb-4">Зміна пароля</h2>
-        <form ref={formRef} onSubmit={submit} className="space-y-4">
+        <form method="post" ref={formRef} onSubmit={submit} className="space-y-4">
           <div>
             <label htmlFor="old-password" className="block text-sm font-medium text-foreground mb-1">Поточний пароль</label>
             <input id="old-password" type="password" required autoComplete="current-password" className={input}

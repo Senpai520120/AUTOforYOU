@@ -852,6 +852,7 @@ test.describe('metrics of agent traffic (12.6), without a browser', () => {
     expect(isPageView('GET', '/calculator', 'empty')).toBe(false);
     expect(isPageView('HEAD', '/calculator', null)).toBe(false);
     expect(isPageView('GET', '/calculator/opengraph-image', null)).toBe(false);
+    for (const icon of ['/icon', '/icon1', '/apple-icon']) expect(isPageView('GET', icon, null)).toBe(false);
   });
 
   test('a counter failure does not throw an exception and is logged once', async () => {

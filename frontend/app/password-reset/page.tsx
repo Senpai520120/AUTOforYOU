@@ -45,7 +45,7 @@ export default function PasswordResetRequestPage() {
             <p className="text-muted-foreground text-sm mb-6">
               Вкажіть email акаунту — ми надішлемо посилання для встановлення нового пароля.
             </p>
-            <form onSubmit={submit} className="space-y-4">
+            <form method="post" onSubmit={submit} className="space-y-4">
               <div>
                 <label htmlFor="reset-email" className="block text-sm font-medium text-foreground mb-1">Email</label>
                 <input id="reset-email" type="email" autoComplete="email" inputMode="email" required className="w-full border border-input rounded-lg px-3 py-2 text-base"

@@ -87,7 +87,7 @@ function ImportForm() {
       </div>
       <Button type="button" variant="outline" onClick={downloadTemplate} disabled={busy}>Завантажити шаблон CSV</Button>
 
-      <form
+      <form method="post"
         className="space-y-3"
         onSubmit={event => {
           event.preventDefault();
@@ -124,7 +124,7 @@ function ImportForm() {
             </Button>
           )}
           {!created && result.ok > 0 && file && (
-            <form
+            <form method="post"
               className="space-y-3"
               onSubmit={event => {
                 event.preventDefault();

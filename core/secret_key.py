@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 MIN_PROD_KEY_LENGTH = 50
 # Markers of placeholder keys from .env templates (same logic as in deploy.sh).
 PLACEHOLDER_MARKERS = ('REPLACE', 'local-docker-dev', 'django-insecure', 'not-for-production', 'e2e-only', 'your-')
-SAFE_DEBUG_HOSTS = {'localhost', '127.0.0.1', '0.0.0.0', 'backend', 'testserver'}
+SAFE_DEBUG_HOSTS = {'localhost', '127.0.0.1', '0.0.0.0', 'backend', 'testserver'}  # noqa: S104 - a host name to compare with, nothing listens on it
 GENERATE_HINT = (
     'Generate one: python -c "from django.core.management.utils import get_random_secret_key; '
     'print(get_random_secret_key())"'

@@ -108,7 +108,7 @@ export default function DealerPageForm({ initial }: { initial: MyDealerPage }) {
         </div>
       )}
 
-      <form onSubmit={save} className="space-y-3 rounded-xl border border-border bg-card p-4">
+      <form method="post" onSubmit={save} className="space-y-3 rounded-xl border border-border bg-card p-4">
         <label className="block">
           <span className={FIELD_LABEL_CLASS}>Назва салону</span>
           <input value={form.name} maxLength={100} className={FIELD_CLASS} onChange={e => set('name', e.target.value)} />
