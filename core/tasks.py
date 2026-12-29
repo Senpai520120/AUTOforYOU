@@ -121,6 +121,32 @@ def send_owner_alert(text: str, subject: str) -> bool:
     return _send_failed_task_alert(text, subject, sync=True)
 
 
+def send_owner_alert_once(key: str, text: str, subject: str, cooldown_seconds: int) -> bool:
+    """One owner alert per key and pause. Does not raise; an undelivered alert gives the key back."""
+    try:
+        if not cache.add(key, 1, timeout=cooldown_seconds):
+            return False
+    except Exception:  # Redis unavailable: better to repeat the alert than to stay silent
+        logger.warning('owner_alert: cache unavailable, no deduplication')
+    try:
+        delivered = send_owner_alert(text, subject)
+    except Exception as exc:
+        logger.warning('owner_alert: not sent (%s)', type(exc).__name__)
+        delivered = False
+    if not delivered:
+        try:
+            cache.delete(key)
+        except Exception:
+            logger.warning('owner_alert: cache unavailable')
+    return delivered
+
+
+@shared_task(ignore_result=True)
+def send_owner_alert_task(key: str, text: str, subject: str, cooldown_seconds: int):
+    """For web requests: the visitor must not wait for Telegram and SMTP."""
+    send_owner_alert_once(key, text, subject, cooldown_seconds)
+
+
 @shared_task(ignore_result=True)
 def alert_failed_task_growth():
     """Alert to the owner if >= threshold of permanently failed tasks accumulated within the window (9.55).
