@@ -1058,11 +1058,13 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'local_listings.tasks.warn_expiring_listings',
         'schedule': _crontab(hour=9, minute=15),
     },
-    # A term ending before the morning run would otherwise get no «ends today» reminder
-    'warn-early-expiring-listings-nightly': {
+    # The last-day reminder of terms that end before the morning run; nobody is written to at night.
+    # expire_seconds: after midnight «tomorrow» would be another day.
+    'warn-early-expiring-listings-evening': {
         'task': 'local_listings.tasks.warn_expiring_listings',
-        'schedule': _crontab(hour=0, minute=1),
-        'kwargs': {'early_terms_only': True},
+        'schedule': _crontab(hour=19, minute=0),
+        'kwargs': {'evening': True},
+        'options': {'expire_seconds': 14400},
     },
     # 9.22: takes the feeds whose daily time has come, a few at a time; nothing while DEALER_FEED_ENABLED=false
     'dealer-feeds-due': {

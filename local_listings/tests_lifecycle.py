@@ -1024,17 +1024,40 @@ class TermTimingTests(TestCase):
     def codes(self):
         return list(Notification.objects.filter(user=self.owner).values_list('type', flat=True))
 
-    def test_night_run_reminds_only_about_the_terms_of_the_first_hours(self):
-        early = approved(self.owner, expires_at=self.midnight + timedelta(hours=3))
-        later = approved(self.owner, expires_at=self.midnight + timedelta(hours=15))
+    def test_evening_run_reminds_only_about_the_first_hours_of_tomorrow(self):
+        tonight = approved(self.owner, expires_at=self.midnight + timedelta(hours=23))
+        early = approved(self.owner, expires_at=self.midnight + timedelta(days=1, hours=3))
+        later = approved(self.owner, expires_at=self.midnight + timedelta(days=1, hours=15))
         soon = approved(self.owner, expires_at=self.midnight + timedelta(days=2))
-        with self.at(minutes=1):
-            warn_expiring_listings(early_terms_only=True)
-        for listing in (early, later, soon):
+        with self.at(hours=19):
+            warn_expiring_listings(evening=True)
+        for listing in (tonight, early, later, soon):
             listing.refresh_from_db()
         self.assertEqual(
-            [early.expiry_final_warned, later.expiry_final_warned, soon.expiry_warned], [True, False, False])
-        self.assertEqual(self.codes(), ['listing_expires_today'])
+            [tonight.expiry_final_warned, early.expiry_final_warned, later.expiry_final_warned, soon.expiry_warned],
+            [False, True, False, False])
+        self.assertEqual(self.codes(), ['listing_expires_tomorrow'])
+        note = Notification.objects.get(user=self.owner)
+        self.assertIn('завтра зранку', note.title)
+        self.assertEqual([letter.subject for letter in mail.outbox], [note.title])
+
+    def test_morning_run_does_not_repeat_the_evening_reminder(self):
+        approved(self.owner, expires_at=self.midnight + timedelta(days=1, hours=9, minutes=25))
+        with self.at(hours=19):
+            warn_expiring_listings(evening=True)
+        with self.at(days=1, hours=9, minutes=15):
+            warn_expiring_listings()
+        self.assertEqual(self.codes(), ['listing_expires_tomorrow'])
+
+    def test_term_prolonged_between_the_runs_gets_no_second_reminder(self):
+        listing = approved(self.owner, expires_at=self.midnight + timedelta(days=1, hours=3))
+        with self.at(hours=19):
+            warn_expiring_listings(evening=True)
+        with self.at(hours=20):
+            renew_listing_free(listing, self.owner)
+        with self.at(days=1, hours=9, minutes=15):
+            warn_expiring_listings()
+        self.assertEqual(self.codes(), ['listing_expires_tomorrow'])
 
     def test_repeated_runs_expire_and_notify_once(self):
         approved(self.owner, expires_at=self.midnight + timedelta(hours=3))
@@ -1063,5 +1086,5 @@ class TermTimingTests(TestCase):
         schedule = settings.CELERY_BEAT_SCHEDULE
         self.assertEqual(schedule['expire-listings-daily']['schedule'].minute, {7, 22, 37, 52})
         self.assertEqual(len(schedule['expire-listings-daily']['schedule'].hour), 24)
-        night = schedule['warn-early-expiring-listings-nightly']
-        self.assertEqual((night['schedule'].hour, night['kwargs']), ({0}, {'early_terms_only': True}))
+        evening = schedule['warn-early-expiring-listings-evening']
+        self.assertEqual((evening['schedule'].hour, evening['kwargs']), ({19}, {'evening': True}))
