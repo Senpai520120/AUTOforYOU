@@ -25,6 +25,7 @@ from .services import (
     BLOCK_REASON_REQUIRED,
     UNBLOCK_REASON_REQUIRED,
     AccountDeletionError,
+    PrivilegedApplicantError,
     anonymize_user,
     approve_application,
     assign_role,
@@ -512,8 +513,15 @@ class TrustedShopAdmin(admin.ModelAdmin):
 @admin.action(permissions=['change'], description='Схвалити вибрані заявки')
 def _approve(modeladmin, request, queryset):
     pending = queryset.filter(status=DealerApplication.Status.PENDING)
-    count = sum(approve_application(app, request.user) for app in pending)
+    count, refused = 0, []
+    for app in pending:
+        try:
+            count += approve_application(app, request.user)
+        except PrivilegedApplicantError as error:
+            refused.append(str(error))
     modeladmin.message_user(request, f'Схвалено заявок: {count}.', messages.SUCCESS)
+    if refused:
+        modeladmin.message_user(request, ' '.join(refused), messages.ERROR)
 
 
 @admin.action(permissions=['change'], description='Відхилити вибрані заявки (з причиною)')

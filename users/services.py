@@ -35,6 +35,10 @@ class DuplicatePendingError(Exception):
     pass
 
 
+class PrivilegedApplicantError(Exception):
+    """The applicant holds a role: approval would replace it, or add dealer rights to it unnoticed."""
+
+
 def apply_for_dealer(user, company_name, full_name, contact_phone, documents=''):
     """
     Creates a pending application. Raises DuplicatePendingError if a pending one exists.
@@ -81,7 +85,10 @@ def _decide(application, status, admin_user, reason='') -> bool:
 
 @transaction.atomic
 def approve_application(application, admin_user) -> bool:
-    """Make the applicant a verified dealer. False when the application is already decided."""
+    """Make the applicant a verified dealer. False when the application is already decided.
+
+    Raises PrivilegedApplicantError for a broker, moderator or admin; nothing is changed then.
+    """
     from local_listings.dealer_limits import drop_old_terms
 
     from .new_account import lock_users
@@ -91,7 +98,10 @@ def approve_application(application, admin_user) -> bool:
 
     user = application.user
     lock_users(user.pk)
-    user.refresh_from_db(fields=['is_verified_dealer', 'is_partner_dealer'])
+    user.refresh_from_db(fields=['role', 'is_verified_dealer', 'is_partner_dealer'])
+    if user.role in ROLE_GROUPS:
+        raise PrivilegedApplicantError(
+            f'Заявка №{application.pk}: заявник має роль «{user.get_role_display()}», спершу зніміть роль.')
     if not user.is_verified_dealer:
         drop_old_terms(user, admin_user)
     user.is_verified_dealer = True
