@@ -15,13 +15,12 @@ from .serializers import ShipmentListSerializer, ShipmentSerializer
 
 def _visible_to(user):
     """
-    Контейнери, які користувач має право бачити.
+    Containers the user is allowed to see.
 
-    Раніше обидві в'ю були без permission_classes, тобто AllowAny за дефолтом
-    з settings, а ShipmentSerializer вкладає VehicleSerializer з полем vin —
-    номери кузовів віддавалися анониму. При цьому в моделі є M2M watchers і
-    приватна MyShipmentsView з фільтром по ньому: контроль доступу задумувався,
-    але публічна в'ю його ігнорувала.
+    Earlier both views had no permission_classes, i.e. AllowAny by the default from settings,
+    and ShipmentSerializer nests VehicleSerializer with the vin field - the body numbers were given
+    to anonymous users. The model has an M2M watchers field and a private MyShipmentsView with a
+    filter on it: access control was intended, but the public view ignored it.
     """
     if user.is_admin_role:
         return Shipment.objects.all()
@@ -72,13 +71,13 @@ class ShipmentDetailView(generics.RetrieveAPIView):
         'або співробітник з правом перегляду подій трекінгу в адмінці. Чужим — 404.'
     ),
     responses={(200, 'image/*'): OpenApiTypes.BINARY},
-    # Сесія Django (адмінка) у схемі не описується: інакше конфлікт імен cookieAuth.
+    # The Django session (admin) is not described in the schema: otherwise there is a cookieAuth name conflict.
     auth=[{'jwtAuth': []}, {'cookieAuth': []}],
 )
 class TrackingEventPhotoView(APIView):
     permission_classes = [permissions.IsAuthenticated]
-    # JWT першим: для аноніма 401 з WWW-Authenticate. Сесія Django — для мініатюр в адмінці
-    # (тільки GET, тож CSRF не потрібен).
+    # JWT first: for an anonymous user 401 with WWW-Authenticate. The Django session is for the thumbnails
+    # in the admin (GET only, so no CSRF is needed).
     authentication_classes = [CookieJWTAuthentication, SessionAuthentication]
 
     def get(self, request, pk, event_id):

@@ -9,14 +9,14 @@ from .us_states import US_STATES
 
 
 class CalculateInputSerializer(serializers.Serializer):
-    # 10.17: понятные сообщения по-украински; ценa и год обязательны, пустое поле - не 0
+    # 10.17: clear messages in Ukrainian; price and year are required, an empty field is not 0
     auction_price_usd = serializers.DecimalField(
         max_digits=10, decimal_places=2, min_value=Decimal('0'),
         error_messages={'required': 'Вкажіть ціну аукціону ($).', 'null': 'Вкажіть ціну аукціону ($).',
                         'invalid': 'Ціна аукціону має бути числом.',
                         'min_value': "Ціна аукціону не може бути від'ємною."},
     )
-    # Для электромобиля объём не нужен (пусто = 0); для остальных проверяет validate()
+    # Electric cars do not need a volume (empty = 0); for the others validate() checks it
     engine_cc = serializers.IntegerField(
         min_value=0, max_value=10000, required=False, allow_null=True,
         error_messages={'invalid': "Об'єм двигуна має бути цілим числом (см³).",
@@ -37,13 +37,14 @@ class CalculateInputSerializer(serializers.Serializer):
         error_messages={'required': 'Вкажіть рік випуску.', 'null': 'Вкажіть рік випуску.',
                         'invalid': 'Рік випуску має бути числом.', 'min_value': 'Вкажіть коректний рік випуску.'},
     )
-    # Ёмкость батареи в кВт·ч (2.5, 02-Q3): обязательна и > 0 для electric, для остальных не нужна
+    # Battery capacity in kWh (2.5, 02-Q3): required and > 0 for electric, not needed for the others
     battery_capacity_kwh = serializers.DecimalField(
         max_digits=5, decimal_places=1, min_value=Decimal('0'), max_value=Decimal('300'),
         required=False, allow_null=True,
     )
     auction = serializers.ChoiceField(choices=['copart', 'iaai'], default='copart')
-    # Тип участника / оплаты / титула (тиер buyer fee). Не передано - дефолт из pricing.inputs.FORM_DEFAULTS (02-C11).
+    # Member / payment / title type (buyer fee tier). Not passed - the default from
+    # pricing.inputs.FORM_DEFAULTS (02-C11).
     member_type = serializers.ChoiceField(choices=['public', 'licensed', 'broker'], required=False)
     payment_type = serializers.ChoiceField(choices=['secured', 'unsecured'], required=False)
     title_type = serializers.ChoiceField(choices=['clean', 'salvage', 'any'], required=False)
@@ -52,9 +53,9 @@ class CalculateInputSerializer(serializers.Serializer):
     us_state = serializers.ChoiceField(
         choices=US_STATES, required=False, error_messages={'invalid_choice': 'Оберіть штат зі списку.'})
     us_port = serializers.CharField(max_length=50, default='houston')
-    # Порт ЕС - данные (02-C4): наличие маршрута проверяет select_rates (нет активного фрахта/доставки - 422).
+    # EU port - data (02-C4): select_rates checks that the route exists (no active freight/delivery - 422).
     eu_port = serializers.CharField(max_length=20, default='klaipeda')
-    # Доставка по Украине (2.7): id из /rates/ ua_delivery_rates; не указано - «уточнюється менеджером».
+    # Delivery in Ukraine (2.7): id from /rates/ ua_delivery_rates; not given - «уточнюється менеджером».
     ua_delivery_rate = serializers.IntegerField(required=False, allow_null=True, min_value=1)
     # Repair (9.60): an admin range by id (from /rates/) or the visitor's own bounds; never a part of the total.
     repair_rate = serializers.IntegerField(required=False, allow_null=True, min_value=1)
@@ -70,8 +71,9 @@ class CalculateInputSerializer(serializers.Serializer):
                         'min_value': "Сума ремонту не може бути від'ємною.",
                         'max_digits': 'Сума ремонту завелика.', 'max_whole_digits': 'Сума ремонту завелика.'},
     )
-    # Дата оформления таможни (YYYY-MM-DD). По ней берётся курс НБУ.
-    # Если не указана - сегодня. Курс берётся последний не позже этой даты; курса «из будущего» нет (02-Q5).
+    # Customs clearance date (YYYY-MM-DD). The NBU rate is taken by it.
+    # If not given - today. The latest rate not later than this date is taken;
+    # there is no rate «from the future» (02-Q5).
     calculation_date = serializers.DateField(required=False, allow_null=True, default=None)
 
     def validate_vehicle_year(self, value):
@@ -81,13 +83,14 @@ class CalculateInputSerializer(serializers.Serializer):
         return value
 
     def validate_calculation_date(self, value):
-        # 2.17 (E10): будущие (ещё не вступившие) тарифы гостю не показываем. Нижней границы нет.
+        # 2.17 (E10): future (not yet valid) tariffs are not shown to a guest. There is no lower bound.
         if value is not None and value > timezone.localdate():
             raise serializers.ValidationError('Дата не може бути в майбутньому')
         return value
 
     def validate(self, attrs):
-        # Акциз электромобиля считается по батарее (calculator.EV_FUEL_TYPES), остальных - по объёму двигателя.
+        # The excise of an electric car is calculated by the battery (calculator.EV_FUEL_TYPES),
+        # the others by engine volume.
         is_ev = attrs['fuel_type'] in EV_FUEL_TYPES
         attrs['engine_cc'] = attrs.get('engine_cc') or 0
         if not is_ev and attrs['engine_cc'] < 1:

@@ -1,4 +1,5 @@
-"""Задача 2.6: справочники формы из API (Q11), демо по данным, честные ошибки, лимит и очистка расчётов."""
+"""Task 2.6: form reference data from the API (Q11), demo by data, honest errors, limit and cleanup of
+calculations."""
 import json
 from datetime import timedelta
 from decimal import Decimal as D
@@ -81,7 +82,7 @@ class SeededCase(CleanCacheTestCase):
         pricing_cache.invalidate_all()
 
 
-# ─── /rates/ по Q11 (23-D47) ─────────────────────────────────────────────────
+# ─── /rates/ per Q11 (23-D47) ─────────────────────────────────────────────────
 
 class RatesAccessTests(SeededCase):
     def test_anonymous_gets_options_without_sums(self):
@@ -121,7 +122,7 @@ class RatesAccessTests(SeededCase):
         self.assertTrue(set(GRID_KEYS) <= set(resp.json()))
 
     def test_moderator_without_grid(self):
-        resp = client_for(make_moderator()).get(RATES_URL)  # is_staff=True, но pricing.* модератору не положено
+        resp = client_for(make_moderator()).get(RATES_URL)  # is_staff=True, but the moderator must not have pricing.*
         self.assertEqual(resp.status_code, 200)
         self.assertFalse(set(GRID_KEYS) & set(resp.json()))
 
@@ -149,7 +150,7 @@ class RatesAccessTests(SeededCase):
         self.assertEqual(opts['auctions'], [])
 
 
-# ─── Порт ЕС - данные (02-C4) ────────────────────────────────────────────────
+# ─── EU port - data (02-C4) ────────────────────────────────────────────────
 
 class EuPortFromDataTests(SeededCase):
     def add_rotterdam(self):
@@ -176,7 +177,7 @@ class EuPortFromDataTests(SeededCase):
         self.assertEqual(self.calc(eu_port='atlantis').status_code, 422)
 
 
-# ─── is_demo / applied_rates / тексты ────────────────────────────────────────
+# ─── is_demo / applied_rates / texts ────────────────────────────────────────
 
 class DemoFlagTests(SeededCase):
     def test_seed_is_demo(self):
@@ -230,7 +231,7 @@ class DemoFlagTests(SeededCase):
         self.assertEqual(set(ExchangeRate.objects.values_list('source', flat=True)), {'demo'})
 
 
-# ─── Ошибки (02-S1, 422 по Q11) ──────────────────────────────────────────────
+# ─── Errors (02-S1, 422 per Q11) ──────────────────────────────────────────────
 
 class ErrorTests(SeededCase):
     def test_500_hides_exception(self):
@@ -262,7 +263,7 @@ class ErrorTests(SeededCase):
             self.assertEqual(self.calc().status_code, 429)
 
 
-# ─── Очистка анонимных расчётов (02-S2) ──────────────────────────────────────
+# ─── Cleanup of anonymous calculations (02-S2) ──────────────────────────────
 
 class PurgeTests(SeededCase):
     def make_calc(self, days_old, user=None):
@@ -323,7 +324,7 @@ class PurgeTests(SeededCase):
         hook.assert_not_called()
 
 
-# ─── Хук счётчика (шаг 13) ───────────────────────────────────────────────────
+# ─── Counter hook (step 13) ───────────────────────────────────────────────────
 
 class HookTests(SeededCase):
     def test_hook_once_on_success_anonymous(self):
@@ -358,18 +359,18 @@ class HookTests(SeededCase):
         from pricing.hooks import on_calculation_saved
         with patch('metrics.services.record_metric', side_effect=RuntimeError('x')), \
                 self.assertLogs('pricing.hooks', level='WARNING'):
-            on_calculation_saved(object())  # сбой записи счётчика - без падения
+            on_calculation_saved(object())  # a counter write failure - no crash
         with patch('metrics.services.record_metric', side_effect=RuntimeError('x')), \
                 self.assertLogs('pricing.hooks', level='WARNING'), self.captureOnCommitCallbacks(execute=True):
             self.assertEqual(self.calc().status_code, 201)
 
 
-# ─── Админка (шаг 6) ─────────────────────────────────────────────────────────
+# ─── Admin (step 6) ─────────────────────────────────────────────────────────
 
 class AdminVerifyTests(SeededCase):
     @cache_invalidation_immediate
     def test_mark_verified_action_and_cache(self):
-        self.assertTrue(client_for().get(RATES_URL).json()['is_demo'])  # прогрели кэш
+        self.assertTrue(client_for().get(RATES_URL).json()['is_demo'])  # warm up the cache
         request = RequestFactory().post('/')
         request.user = make_staff(superuser=True)
         request.session = {}

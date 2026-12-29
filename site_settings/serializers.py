@@ -13,7 +13,7 @@ from .models import SiteSettings
 
 
 def carvertical_partner_url() -> str:
-    """Партнёрская ссылка carVertical из .env. Пусто, плейсхолдер или не https - пустая строка (ссылки нет)."""
+    """The carVertical partner link from .env. Empty, a placeholder or not https - an empty string (no link)."""
     url = str(getattr(settings, 'CARVERTICAL_PARTNER_URL', '') or '').strip()
     if is_placeholder(url):
         return ''
@@ -23,7 +23,8 @@ def carvertical_partner_url() -> str:
 
 _BOT_USERNAME_RE = re.compile(r'^[A-Za-z0-9_]{5,32}$')
 
-# Задача 6.4: лимиты и имя бота для текстов фронта. Значения из окружения, не из модели и не из кэша.
+# Task 6.4: limits and the bot name for the frontend texts. The values come from the environment,
+# not from the model or the cache.
 PUBLIC_CONFIG_FIELDS = (
     'local_listing_max_active', 'local_listing_expiry_days', 'local_listing_max_photos',
     'local_listing_photo_max_size_mb', 'telegram_bot_username',
@@ -31,13 +32,13 @@ PUBLIC_CONFIG_FIELDS = (
 
 
 def telegram_bot_username() -> str:
-    """Публичное имя бота без @; пусто, если не задано или не похоже на username Telegram."""
+    """The public bot name without @; empty if not set or if it does not look like a Telegram username."""
     name = str(getattr(settings, 'TELEGRAM_BOT_USERNAME', '') or '').strip().lstrip('@')
     return name if _BOT_USERNAME_RE.match(name) else ''
 
 
 def public_config() -> dict:
-    """Не секретные настройки из окружения (лимиты объявлений, имя бота). Токенов и ключей здесь нет."""
+    """Non-secret settings from the environment (ad limits, bot name). There are no tokens or keys here."""
     return {
         'local_listing_max_active': int(settings.LOCAL_LISTING_MAX_ACTIVE),
         'local_listing_expiry_days': int(settings.LOCAL_LISTING_EXPIRY_DAYS),
@@ -50,14 +51,14 @@ def public_config() -> dict:
 
 
 class PublicSiteSettingsSerializer(serializers.ModelSerializer):
-    """Белый список публичных полей. 6.7 добавит сюда read-only поле (c2c_enabled) не из модели."""
+    """A whitelist of public fields. 6.7 will add a read-only field (c2c_enabled) here, not from the model."""
 
     owner_configured = serializers.BooleanField(read_only=True)
     announcement_text = serializers.CharField(source='current_announcement', read_only=True)
-    # Единственный источник текста согласия партнёру: его же leads.services сохраняет в заявку.
+    # The only source of the partner consent text: leads.services saves the same one into the lead.
     partner_consent_text = serializers.SerializerMethodField()
 
-    # Флаги модулей (задача 2.8): только чтение, источник правды - .env, не модель.
+    # Module flags (task 2.8): read-only, the source of truth is .env, not the model.
     lots_enabled = serializers.SerializerMethodField()
     b2b_enabled = serializers.SerializerMethodField()
     dealers_enabled = serializers.SerializerMethodField()
@@ -73,14 +74,14 @@ class PublicSiteSettingsSerializer(serializers.ModelSerializer):
     mvs_registry_enabled = serializers.SerializerMethodField()
     dealer_feed_enabled = serializers.SerializerMethodField()
     link_import_enabled = serializers.SerializerMethodField()
-    # Задача 6.7: флаги раздела C2C и платежей (из окружения через core.c2c, не из модели).
+    # Task 6.7: flags of the C2C section and payments (from the environment via core.c2c, not from the model).
     c2c_enabled = serializers.SerializerMethodField()
     c2c_public_posting_enabled = serializers.SerializerMethodField()
     payments_enabled = serializers.SerializerMethodField()
-    # Задача 3.2a: партнёрская ссылка carVertical из .env; пусто - фронт ссылку не показывает.
+    # Task 3.2a: the carVertical partner link from .env; empty - the frontend does not show the link.
     carvertical_partner_url = serializers.SerializerMethodField()
 
-    # Задача 3.5: публичные ID аналитики (только непустые). Секретов нет.
+    # Task 3.5: public analytics IDs (non-empty only). There are no secrets.
     analytics = serializers.SerializerMethodField()
 
     local_listing_max_active = serializers.SerializerMethodField()

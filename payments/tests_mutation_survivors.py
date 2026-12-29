@@ -1,8 +1,8 @@
-"""payments: тесты против выживших мутантов cosmic-ray (scripts/mutation.sh payments).
+"""payments: tests against cosmic-ray survivors (scripts/mutation.sh payments).
 
-services: эффект тарифа (срок продления/ТОП от правильной базы, только нужное поле, реактивация
-только истёкшего), применение только завершённой оплаты, откат при ошибке.
-providers: матрица режимов LiqPay (LIQPAY_MODE x ключи x LIQPAY_SANDBOX), засчитывание статуса sandbox.
+services: the tariff effect (extension term / TOP from the correct base, only the needed field,
+reactivation of only an expired one), applying only a completed payment, rollback on error.
+providers: the LiqPay mode matrix (LIQPAY_MODE x keys x LIQPAY_SANDBOX), counting the sandbox status.
 """
 from datetime import datetime, timedelta
 from datetime import timezone as dt_timezone
@@ -147,13 +147,13 @@ NO_KEYS = dict(LIQPAY_PUBLIC_KEY='', LIQPAY_PRIVATE_KEY='')
 
 
 class LiqPayModeMatrixTests(SimpleTestCase):
-    """(LIQPAY_MODE, ключи, LIQPAY_SANDBOX) -> (режим, налаштовано, valid)."""
+    """(LIQPAY_MODE, keys, LIQPAY_SANDBOX) -> (mode, configured, valid)."""
     CASES = [
         ('auto', REAL_KEYS, False, MODE_REAL, True, True),
         ('auto', SANDBOX_KEYS, True, MODE_DEMO, True, True),
         ('auto', NO_KEYS, False, MODE_OFF, False, True),
         ('real', REAL_KEYS, False, MODE_REAL, True, True),
-        ('real', SANDBOX_KEYS, False, MODE_REAL, False, True),  # боевой режим с sandbox-ключом
+        ('real', SANDBOX_KEYS, False, MODE_REAL, False, True),  # live mode with a sandbox key
         ('real', NO_KEYS, False, MODE_REAL, False, True),
         ('sandbox', SANDBOX_KEYS, False, MODE_DEMO, True, True),
         ('sandbox', NO_KEYS, False, MODE_DEMO, False, True),

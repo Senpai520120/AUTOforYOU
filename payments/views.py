@@ -25,30 +25,32 @@ from .services import apply_provider_answer, build_liqpay_urls, legacy_price_for
 logger = logging.getLogger(__name__)
 
 CALLBACK_NOT_CONFIGURED_DETAIL = 'Оплата не налаштована'
-INVALID_BODY = {'detail': 'invalid'}  # не раскрывает причину отказа (подпись, формат) и order_id
+INVALID_BODY = {'detail': 'invalid'}  # does not reveal the reason for refusal (signature, format) or order_id
 
 
 @extend_schema(
     tags=['payments'],
-    summary='Создать LiqPay checkout (старый, закрыт флагом)',
+    summary='Create LiqPay checkout (old, closed by a flag)',
     description=(
-        'Старый общий checkout. Закрыт `PAYMENTS_LEGACY_CHECKOUT_ENABLED=false` (404). При включённом флаге: '
-        'листинг только свой, цена и валюта определяются сервером по `purpose` (сейчас цен нет, ответ 400), '
-        '`amount`, `currency`, `server_url`, `result_url` из запроса игнорируются.\n\n'
-        'Режим задаёт `LIQPAY_MODE` (auto/real/sandbox/off); без ключей ответ 503.'
+        'Old shared checkout. Closed by `PAYMENTS_LEGACY_CHECKOUT_ENABLED=false` (404). When the flag is on: '
+        'only own listing; price and currency are set by the server from `purpose` (there are no prices now,'
+        ' answer 400), '
+        '`amount`, `currency`, `server_url`, `result_url` from the request are ignored.\n\n'
+        'The mode is set by `LIQPAY_MODE` (auto/real/sandbox/off); without keys the answer is 503.'
     ),
     responses={
-        200: OpenApiResponse(description='checkout_url и form_data для HTML-формы'),
-        400: OpenApiResponse(description='Ошибка валидации или purpose без серверной цены'),
-        404: OpenApiResponse(description='Checkout закрыт флагом, листинг не найден или чужой'),
-        503: OpenApiResponse(description='Оплата не налаштована или выключена (LIQPAY_MODE)'),
+        200: OpenApiResponse(description='checkout_url and form_data for the HTML form'),
+        400: OpenApiResponse(description='Validation error or a purpose without a server price'),
+        404: OpenApiResponse(description='Checkout closed by a flag, listing not found or belongs to another user'),
+        503: OpenApiResponse(description='Payment is not configured or is off (LIQPAY_MODE)'),
     },
 )
 class LiqPayCheckoutView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-        # F2: старый checkout (сумма от клиента) закрыт флагом; Payment не создаётся. 6.7: PAYMENTS_ENABLED тоже закрывает.
+        # F2: the old checkout (amount from the client) is closed by a flag; no Payment is created.
+        # 6.7: PAYMENTS_ENABLED also closes it.
         if not settings.PAYMENTS_LEGACY_CHECKOUT_ENABLED or not payments_enabled():
             raise Http404
         serializer = LiqPayCheckoutSerializer(data=request.data)
@@ -56,7 +58,7 @@ class LiqPayCheckoutView(APIView):
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
         data = serializer.validated_data
 
-        # Листинг только свой; чужой и несуществующий неразличимы (404).
+        # Only own listing; someone else's and a non-existent one are indistinguishable (404).
         from listings.models import Listing
         listing = Listing.objects.filter(pk=data['listing_id'], seller=request.user).first()
         if listing is None:
@@ -107,22 +109,25 @@ class LiqPayCheckoutView(APIView):
     tags=['payments'],
     summary='LiqPay webhook (callback)',
     description=(
-        'Принимает POST-колбэк от LiqPay после оплаты.\n\n'
-        'Проверяет подпись (SHA1 от private_key + data + private_key, сравнение `hmac.compare_digest`).\n\n'
-        'Платёж блокируется на время обработки; `amount`, `currency`, `action` сверяются с заказом '
-        '(расхождение - `failed`). `completed` - конечный статус, эффект применяется один раз.\n\n'
-        '**csrf_exempt** — LiqPay не шлёт CSRF-токен, защита — подпись.'
+        'Accepts the POST callback from LiqPay after the payment.\n\n'
+        'Checks the signature (SHA1 of private_key + data + private_key,'
+        ' compared with `hmac.compare_digest`).\n\n'
+        'The payment is locked while processing; `amount`, `currency`, `action` are checked against the'
+        ' order '
+        '(a mismatch means `failed`). `completed` is a final status, the effect is applied once.\n\n'
+        '**csrf_exempt** — LiqPay does not send a CSRF token, protection is the signature.'
     ),
     responses={
-        200: OpenApiResponse(description='OK; неизвестный order_id -> {"ok": false}'),
-        400: OpenApiResponse(description='{"detail": "invalid"}: неверная подпись или данные'),
-        503: OpenApiResponse(description='Оплата не налаштована (нет ключа или LIQPAY_MODE=off)'),
+        200: OpenApiResponse(description='OK; unknown order_id -> {"ok": false}'),
+        400: OpenApiResponse(description='{"detail": "invalid"}: wrong signature or data'),
+        503: OpenApiResponse(description='Payment is not configured (no key or LIQPAY_MODE=off)'),
     },
 )
 class LiqPayCallbackView(APIView):
     authentication_classes = []
     permission_classes = []
-    # Callback защищён подписью. Anon-троттлинг (60/час по IP) теряет callback при всплеске: LiqPay шлёт с узкого набора IP.
+    # The callback is protected by the signature. Anon throttling (60/hour per IP) loses callbacks in a spike:
+    # LiqPay sends from a narrow set of IPs.
     throttle_classes = []
 
     def post(self, request):
@@ -131,8 +136,9 @@ class LiqPayCallbackView(APIView):
         data = request.POST.get('data') or request.data.get('data', '')
         signature = request.POST.get('signature') or request.data.get('signature', '')
 
-        # 6.7 (минимум от 06-S1): без настроенного провайдера подпись проверить нечем - 503 до любого обращения к БД.
-        # Callback флагами C2C_*/PAYMENTS_ENABLED не закрывается (Q17).
+        # 6.7 (minimum from 06-S1): without a configured provider there is nothing to check the signature with -
+        # 503 before any DB access.
+        # The callback is not closed by the C2C_*/PAYMENTS_ENABLED flags (Q17).
         provider = get_payment_provider()
         if not provider.is_configured():
             return Response({'detail': CALLBACK_NOT_CONFIGURED_DETAIL}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
@@ -145,7 +151,7 @@ class LiqPayCallbackView(APIView):
         except LiqPayNotConfigured:
             return Response({'detail': CALLBACK_NOT_CONFIGURED_DETAIL}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
         except LiqPaySignatureError as exc:
-            logger.warning('LiqPay callback: неверная подпись (%s): %s', type(exc).__name__, exc)
+            logger.warning('LiqPay callback: wrong signature (%s): %s', type(exc).__name__, exc)
             return Response(INVALID_BODY, status=status.HTTP_400_BAD_REQUEST)
         except Exception as exc:
             logger.error('LiqPay callback decode error (%s): %s', type(exc).__name__, exc)
@@ -156,10 +162,10 @@ class LiqPayCallbackView(APIView):
 
         order_id = str(decoded.get('order_id', ''))
         with transaction.atomic():
-            # F3: строка платежа заблокирована до конца обработки, параллельный callback ждёт её.
+            # F3: the payment row is locked until processing ends; a parallel callback waits for it.
             payment = Payment.objects.select_for_update().filter(order_id=order_id).first()
             if payment is None:
-                logger.warning('LiqPay callback: платёж не найден')
+                logger.warning('LiqPay callback: payment not found')
                 return Response({'ok': False})
             return Response({'ok': True, 'status': apply_provider_answer(provider, payment, decoded)})
 
@@ -185,7 +191,7 @@ class PaymentConfigView(APIView):
 
 @extend_schema(
     tags=['payments'],
-    summary='Статус власного платежу',
+    summary='Status of the own payment',
     description='Тільки автор платежу (чужий - 404, анонім - 401). При PAYMENTS_ENABLED=false - 404.',
     responses={
         200: OpenApiResponse(description='status, purpose, amount, currency, tariff, local_listing_id, applied'),

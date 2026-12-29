@@ -25,9 +25,9 @@ class SetupMixin(TestCase):
     def setUp(self):
         self.buyer = make_user('buyer@test.com')
         self.seller = make_user('seller@test.com')
-        # Признак администратора — is_staff. Раньше здесь стояло role='admin':
-        # тест проходил, но проверял привилегию, которую пользователь мог
-        # назначить себе сам.
+        # Admin flag is is_staff. It used to be role='admin' here:
+        # the test passed, but it checked a privilege that the user
+        # could grant to themselves.
         self.admin = make_user('admin@test.com', role='admin', is_staff=True)
         self.region = Region.objects.create(name='Київська', slug='kyivska')
         self.city = City.objects.create(name='Київ', slug='kyiv', region=self.region)
@@ -38,7 +38,7 @@ class SetupMixin(TestCase):
         self.client.force_authenticate(user=user)
 
 
-# ── Сервіс ──────────────────────────────────────────────────────────────────
+# ── Service ──────────────────────────────────────────────────────────────────
 
 
 class TestGetOrCreateConversation(SetupMixin):
@@ -209,7 +209,7 @@ class TestUnreadCountAPI(SetupMixin):
 
 
 class TestNoEmailLeak(SetupMixin):
-    """Задача 1.9 (06-S5): email и его локальная часть не уходят в ответы и уведомления."""
+    """Task 1.9 (06-S5): the email and its local part do not go into responses or notifications."""
 
     def setUp(self):
         super().setUp()
@@ -281,7 +281,7 @@ class TestStartImportedConversationGating(SetupMixin):
         self.assertEqual(Conversation.objects.count(), 0)
 
 
-# ── Задача 4.7 ──────────────────────────────────────────────────────────────
+# ── Task 4.7 ──────────────────────────────────────────────────────────────
 
 PHONE_TEXT = 'Дзвоніть +380501234567'
 
@@ -429,7 +429,7 @@ class TestMessagesPagination47(SetupMixin):
 class TestConversationRace47(SetupMixin):
 
     def test_integrity_error_returns_existing(self):
-        """Второй параллельный запрос: первая проверка «диалога нет», create падает на уникальности."""
+        """Second parallel request: the first check "no dialog" passes, create fails on uniqueness."""
         from unittest.mock import MagicMock
         conv, _, _ = get_or_create_conversation(self.buyer, 'local', self.listing.pk, 'Привіт!')
         real_filter = Conversation.objects.filter
@@ -475,7 +475,7 @@ class TestClosedAndReadMarks47(SetupMixin):
 
 
 class TestReviewFixes47(SetupMixin):
-    """Ревью 4.7: входящие для брокеров (E3), закрытые диалоги (E5), notify удалённому."""
+    """Review 4.7: incoming messages for brokers (E3), closed dialogs (E5), notify the remote side."""
 
     def _import_dialog(self):
         lot = make_listing(make_vehicle(), make_dealer())
@@ -499,7 +499,7 @@ class TestReviewFixes47(SetupMixin):
         broker3 = make_broker()
         self.auth(broker3)
         item = next(c for c in self.client.get('/api/v1/messages/conversations/').data['results'] if c['id'] == conv.pk)
-        self.assertEqual(item['unread_count'], 1)  # только сообщение покупателя
+        self.assertEqual(item['unread_count'], 1)  # only the buyer's message
         self.client.get(f'/api/v1/messages/conversations/{conv.pk}/')
         item = next(c for c in self.client.get('/api/v1/messages/conversations/').data['results'] if c['id'] == conv.pk)
         self.assertEqual(item['unread_count'], 0)
@@ -528,7 +528,7 @@ class TestReviewFixes47(SetupMixin):
         from notifications.models import Notification
         from notifications.services import notify
         User = self.seller.__class__
-        User.objects.filter(pk=self.seller.pk).update(deleted_at=timezone.now())  # is_active остаётся True
+        User.objects.filter(pk=self.seller.pk).update(deleted_at=timezone.now())  # is_active stays True
         with self.captureOnCommitCallbacks(execute=False) as callbacks:
             notify(self.seller.pk, 'deal_confirmed', {'listing': 'X'})
         self.assertFalse(Notification.objects.filter(user=self.seller).exists())

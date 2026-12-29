@@ -7,4 +7,4 @@ class TaskLedgerConfig(AppConfig):
     verbose_name = 'Невдалі завдання'
 
     def ready(self):
-        from . import signals  # noqa: F401  подключает обработчик task_failure
+        from . import signals  # noqa: F401  connects the task_failure handler

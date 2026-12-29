@@ -1,4 +1,5 @@
-"""Решение владельца 2026-11-20: гибрид (HEV) — по формуле ДВС, ставка по объёму (пп. 215.3.5-1 ПКУ)."""
+"""Owner's decision of 2026-11-20: a hybrid (HEV) - by the ICE formula, the rate by volume
+(subpara. 215.3.5-1 of the Tax Code, PKU)."""
 from datetime import date
 from decimal import Decimal as D
 
@@ -19,7 +20,7 @@ class HybridExciseByVolumeTests(SeededCase):
 
     def test_hybrid_2500_uses_5_per_100cc(self):
         data = self._calc(2500)
-        age = date.today().year - 2018 - 1  # PAYLOAD: 2018 г. → К вік
+        age = date.today().year - 2018 - 1  # PAYLOAD: 2018 → age
         self.assertEqual(D(data['applied_rates']['excise_eur_per_100cc']), D('5'))
         self.assertEqual(D(data['breakdown']['excise_eur']), D('5') * D('25') * age)
 
@@ -31,7 +32,7 @@ class HybridExciseByVolumeTests(SeededCase):
 
 
 class HybridSplitMigrationTests(SeededCase):
-    """Старая БД: одна строка hybrid 0..∞ по 5 → делится; правленая админом остаётся."""
+    """Old DB: one hybrid row 0..∞ at 5 → split; a row edited by the admin stays."""
 
     def _split(self):
         import importlib

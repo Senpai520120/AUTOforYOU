@@ -19,7 +19,7 @@ from .services import record_metric
 )
 class MetricEventView(APIView):
     permission_classes = [permissions.AllowAny]
-    authentication_classes = []  # без сессии и CSRF; пользователь не определяется
+    authentication_classes = []  # no session and no CSRF; the user is not identified
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = 'metrics_event'
 

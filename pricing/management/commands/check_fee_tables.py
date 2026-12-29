@@ -1,8 +1,10 @@
-"""Сверка действующих сборов аукционов в БД с CSV из репозитория (9.51, шаг b). Только чтение, без сети.
+"""Check the active auction fees in the DB against the CSV from the repository (9.51, step b).
+Read-only, no network.
 
-Код 1 - есть расхождение. Раз в квартал: открыть публичные страницы Copart и IAA (адреса в CSV, колонка
-source_url), обновить CSV, прогнать эту команду, применить `seed_auction_fees --update`.
-Запуск: python manage.py check_fee_tables [--date YYYY-MM-DD]
+Exit code 1 - there is a mismatch. Once a quarter: open the public Copart and IAA pages
+(addresses in the CSV, column source_url), update the CSV, run this command,
+apply `seed_auction_fees --update`.
+Run: python manage.py check_fee_tables [--date YYYY-MM-DD]
 """
 from datetime import date
 
@@ -17,7 +19,7 @@ class Command(BaseCommand):
     help = 'Сравнить действующие сборы аукционов в БД с pricing/data/*.csv (расхождение = код 1)'
 
     def add_arguments(self, parser):
-        parser.add_argument('--date', help='Дата, на которую сверять (по умолчанию сегодня), YYYY-MM-DD')
+        parser.add_argument('--date', help='Date to check against (default today), YYYY-MM-DD')
 
     def handle(self, *args, **options):
         on_date = date.fromisoformat(options['date']) if options['date'] else timezone.localdate()
@@ -27,14 +29,14 @@ class Command(BaseCommand):
 
         oldest = min(r['checked_at'] for r in (*tier_rows, *fixed_rows))
         age = (on_date - oldest).days
-        self.stdout.write(f'CSV: тиров {len(tier_rows)}, фикс. сборов {len(fixed_rows)}; '
-                          f'самая старая сверка с источником: {oldest} ({age} дн.).')
+        self.stdout.write(f'CSV: tiers{len(tier_rows)}, fixed fees{len(fixed_rows)}; '
+                          f'oldest check against the source:{oldest} ({age} days).')
         if age > FEES_STALE_DAYS:
             self.stdout.write(self.style.WARNING(
-                f'CSV сверен с сайтами аукционов больше {FEES_STALE_DAYS} дней назад: пора перечитать страницы.'))
+                f'The CSV was checked against the auction sites more than{FEES_STALE_DAYS} days ago: time to re-read the pages.'))
         if not found:
-            self.stdout.write(self.style.SUCCESS('БД совпадает с CSV.'))
+            self.stdout.write(self.style.SUCCESS('DB matches the CSV.'))
             return
         for d in found:
             self.stdout.write(self.style.ERROR(str(d)))
-        raise CommandError(f'Расхождений: {len(found)}. Применить CSV: python manage.py seed_auction_fees --update')
+        raise CommandError(f'Mismatches:{len(found)}. Apply the CSV: python manage.py seed_auction_fees --update')

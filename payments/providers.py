@@ -1,14 +1,17 @@
-"""Платёжный провайдер как адаптер (задача 3.4b, 06-C2).
+"""Payment provider as an adapter (task 3.4b, 06-C2).
 
-`PaymentProvider` - интерфейс, `LiqPayProvider` - реализация поверх протокола из `liqpay_client.py`
-(подпись и формат не менялись). Режим - `LIQPAY_MODE`:
-- auto: ключи заданы и не плейсхолдеры -> режим по `LIQPAY_SANDBOX` (по умолчанию real: LIQPAY_SANDBOX=false); иначе «не налаштовано»;
-- sandbox: тестовые ключи кабинета LiqPay, реальные деньги не списываются (`sandbox=1`);
-- real: боевой режим (`sandbox=0`);
-- off: оплата выключена.
+`PaymentProvider` is the interface, `LiqPayProvider` is the implementation on top of the protocol
+from `liqpay_client.py` (the signature and format did not change). The mode is `LIQPAY_MODE`:
+- auto: keys are set and are not placeholders -> mode by `LIQPAY_SANDBOX`
+  (default real: LIQPAY_SANDBOX=false); otherwise «не налаштовано»;
+- sandbox: test keys of the LiqPay cabinet, no real money is charged (`sandbox=1`);
+- real: live mode (`sandbox=0`);
+- off: payment is disabled.
 
-Адаптер НЕ читает `PAYMENTS_ENABLED` (создание оплат закрывают views через core.c2c.payments_enabled, 6.7).
-Отказ callback при пустом ключе/режиме off (503) делает view до `decode_callback` (6.7, минимум от 06-S1).
+The adapter does NOT read `PAYMENTS_ENABLED` (creating payments is closed by the views
+via core.c2c.payments_enabled, 6.7).
+The callback refusal with an empty key or mode off (503) is done by the view before
+`decode_callback` (6.7, minimum from 06-S1).
 """
 import logging
 
@@ -35,16 +38,16 @@ from .liqpay_client import LiqPayClient, LiqPayNotConfigured
 
 logger = logging.getLogger(__name__)
 
-SANDBOX_KEY_PREFIX = 'sandbox_'   # так начинаются тестовые ключи кабинета LiqPay
+SANDBOX_KEY_PREFIX = 'sandbox_'   # this is how the LiqPay cabinet's test keys start
 PAYMENT_UNAVAILABLE_DETAIL = 'Оплата тимчасово недоступна'
 
 
 class PaymentNotConfigured(Exception):
-    """Checkout запрошен у провайдера, который не налаштовано (вызывающий код обязан проверить is_configured)."""
+    """Checkout requested from a provider that is not configured (the caller must check is_configured)."""
 
 
 class PaymentProvider(BaseProvider):
-    """Интерфейс платёжного провайдера."""
+    """Payment provider interface."""
 
     @property
     def is_sandbox(self) -> bool:
@@ -69,7 +72,7 @@ class LiqPayProvider(PaymentProvider):
     env_vars = ('LIQPAY_PUBLIC_KEY', 'LIQPAY_PRIVATE_KEY', 'LIQPAY_SANDBOX')
     checklist_anchor = '2.6'
 
-    # ── ключи и режим ────────────────────────────────────────────────────────
+    # ── keys and mode ────────────────────────────────────────────────────────
     @staticmethod
     def _public_key() -> str:
         return str(getattr(settings, 'LIQPAY_PUBLIC_KEY', '') or '')
@@ -115,7 +118,7 @@ class LiqPayProvider(PaymentProvider):
 
     @property
     def is_sandbox(self) -> bool:
-        """True в режиме sandbox. Для не налаштованого провайдера - True (безопасная сторона)."""
+        """True in sandbox mode. For a provider that is not configured - True (the safe side)."""
         res = self.resolution()
         return not (res.configured and res.mode == MODE_REAL)
 
@@ -126,12 +129,13 @@ class LiqPayProvider(PaymentProvider):
             st.mode_display = MODE_SANDBOX
             if not self._public_key().startswith(SANDBOX_KEY_PREFIX):
                 st.notes.append('Увага: режим sandbox, але LIQPAY_PUBLIC_KEY схожий на бойовий ключ')
-        # Два независимых уровня: режим провайдера и открытость платных услуг (PAYMENTS_ENABLED, задача 4.1).
+        # Two independent levels: the provider mode and whether paid services are open
+        # (PAYMENTS_ENABLED, task 4.1).
         enabled = payments_enabled()
         st.notes.append(f'Платежі: {"увімкнено" if enabled else "вимкнено"} (PAYMENTS_ENABLED)')
         return st
 
-    # ── протокол ─────────────────────────────────────────────────────────────
+    # ── protocol ─────────────────────────────────────────────────────────────
     def _client(self, sandbox: bool | None = None) -> LiqPayClient:
         return LiqPayClient(
             public_key=self._public_key(), private_key=self._private_key(),
@@ -147,8 +151,8 @@ class LiqPayProvider(PaymentProvider):
         )
 
     def decode_callback(self, data: str, signature: str) -> dict:
-        # 503 до БД делает view; здесь вторая линия защиты (F1): режим off/невалидный/без ключей - исключение.
-        # Подпись сравнивается через hmac.compare_digest (06-S10).
+        # The view answers 503 before the DB; this is the second line of defence (F1):
+        # mode off, invalid or no keys - an exception. The signature is compared via hmac.compare_digest (06-S10).
         if not self.is_configured():
             raise LiqPayNotConfigured(self.resolution().reason)
         return self._client().decode_callback(data, signature)
@@ -159,23 +163,24 @@ class LiqPayProvider(PaymentProvider):
         return self._client().fetch_status(order_id)
 
     def map_status(self, provider_status: str) -> str:
-        # F6: «sandbox» - тестовая оплата; засчитывается только в реально выбранном режиме sandbox
-        # (resolution: LIQPAY_MODE=sandbox или auto + LIQPAY_SANDBOX=true), в боевом режиме - нет.
+        # F6: «sandbox» - a test payment; counted only in the sandbox mode that is really selected
+        # (resolution: LIQPAY_MODE=sandbox or auto + LIQPAY_SANDBOX=true), not in the live mode.
         if provider_status == 'sandbox':
             res = self.resolution()
             if not (res.configured and res.mode == MODE_DEMO):
-                logger.warning('LiqPay: статус sandbox вне режима sandbox - оплата не засчитана')
+                logger.warning('LiqPay: sandbox status outside sandbox mode - payment not counted')
                 return 'failed'
         return LiqPayClient.map_status(provider_status)
 
 
 def get_payment_provider() -> PaymentProvider:
-    """Фабрика платёжного провайдера (сейчас единственный - LiqPay)."""
+    """Payment provider factory (currently the only one is LiqPay)."""
     return LiqPayProvider()
 
 
 def unavailable_response() -> Response:
-    """503 для checkout, когда провайдер не налаштовано или выключен. Текст читает PromoteModal из `detail`."""
+    """503 for checkout when the provider is not configured or is off. The text is read by PromoteModal from
+`detail`."""
     return Response(
         {'detail': PAYMENT_UNAVAILABLE_DETAIL, 'configured': False},
         status=http_status.HTTP_503_SERVICE_UNAVAILABLE,

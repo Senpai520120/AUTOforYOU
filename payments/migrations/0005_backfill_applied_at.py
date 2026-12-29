@@ -1,7 +1,8 @@
-"""Задача 1.15 (F3): уже завершённые платежи считаются применёнными, иначе повторный callback применил бы их снова.
+"""Task 1.15 (F3): payments already completed count as applied, otherwise a repeated callback would apply them
+again.
 
-Поле updated_at у Payment есть (auto_now): момент последней смены статуса на completed берём из него.
-Обратная операция - noop: данные не удаляются, поле уберёт откат 0004.
+Payment has the updated_at field (auto_now): the moment the status last changed to completed is taken from it.
+The reverse operation is a noop: no data is deleted, the rollback of 0004 removes the field.
 """
 from django.db import migrations
 from django.db.models import F

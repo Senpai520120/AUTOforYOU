@@ -1,6 +1,7 @@
-"""Задача 2.18: «clean» в справочнике формы и реальные buyer fee Copart из pricing/data/*.csv.
+"""Task 2.18: «clean» in the form reference data and the real Copart buyer fees from pricing/data/*.csv.
 
-Ожидаемые суммы читаются из CSV тем же загрузчиком, что и сидер (pricing.fee_tables), а не вписываются руками.
+The expected sums are read from the CSV by the same loader as the seeder (pricing.fee_tables),
+not typed in by hand.
 """
 from decimal import Decimal as D
 
@@ -34,7 +35,8 @@ def _csv_fixed(fee_type, title, auction='copart') -> D:
 
 
 def _clean_boundary_price() -> str:
-    """Нижняя граница второго диапазона clean/public/secured: цена ровно на стыке двух тиров."""
+    """The lower bound of the second clean/public/secured range: the price is exactly at the junction of two
+tiers."""
     rows = sorted((r for r in fee_tables.load_tier_rows()
                    if (r['auction'], r['member_type'], r['payment_type'], r['title_type'])
                    == ('copart', 'public', 'secured', 'clean')), key=lambda r: r['bid_min'])
@@ -69,7 +71,7 @@ class TitleTypesOptionsTests(SeededCase):
 
 
 class CopartControlPricesTests(SeededCase):
-    """Три контрольные цены (public, secured, clean): buyer fee калькулятора == строка CSV."""
+    """Three control prices (public, secured, clean): the calculator's buyer fee == the CSV row."""
 
     def _check(self, price):
         b = self.calc(member_type='public', payment_type='secured', title_type='clean',

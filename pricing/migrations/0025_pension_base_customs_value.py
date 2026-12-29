@@ -1,10 +1,12 @@
 """The pension levy is taken from the customs value (owner's approval of 2026-12-26).
 
-Item 13 of the Order approved by Resolution No. 1740 (https://zakon.rada.gov.ua/laws/show/1740-98-п): the value of
+Item 13 of the Order approved by Resolution No. 1740 (https://zakon.rada.gov.ua/laws/show/1740-98-п): the
+value of
 the car by its documents, but not below the customs value. VAT is left out:
 https://hsc.gov.ua/2026/01/01/pensijnij-zbir-pri-pershij-reyestratsiyi-legkovogo-avtomobilya-v-ukrayini-u-2026-rotsi/
 
-Only an open rule nobody confirmed and nobody moved to another base is replaced: it is closed and a copy with the
+Only an open rule nobody confirmed and nobody moved to another base is replaced: it is closed and a copy with
+the
 new base starts today. Saved calculations are frozen snapshots.
 """
 from datetime import timedelta

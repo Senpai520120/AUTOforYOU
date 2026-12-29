@@ -1,15 +1,15 @@
 """
 LiqPay API client — Python 3.12+.
 
-Реализует протокол LiqPay v3:
+Implements the LiqPay v3 protocol:
   data      = base64(json(params))
   signature = base64(sha1(private_key + data + private_key))
 
-Официальный SDK (liqpay/sdk-python) — Python 2 only, поэтому реализуем
-протокол напрямую. Логика идентична SDK (~20 строк).
+The official SDK (liqpay/sdk-python) is Python 2 only, so the protocol
+is implemented directly. The logic is identical to the SDK (~20 lines).
 
-Низкоуровневый протокол. Во вью клиент напрямую не используется: см. `payments/providers.py`
-(режимы `LIQPAY_MODE`, статус «не налаштовано»).
+Low-level protocol. The views do not use the client directly: see `payments/providers.py`
+(`LIQPAY_MODE` modes, status «не налаштовано»).
 """
 import base64
 import hashlib
@@ -31,7 +31,7 @@ class LiqPaySignatureError(Exception):
 
 
 class LiqPayNotConfigured(Exception):
-    """Ключ пустой или плейсхолдер: подпись с таким ключом подделывается кем угодно (F1, 1.15)."""
+    """The key is empty or a placeholder: anyone can forge a signature made with such a key (F1, 1.15)."""
 
 
 class LiqPayClient:
@@ -49,7 +49,7 @@ class LiqPayClient:
             sandbox=getattr(django_settings, 'LIQPAY_SANDBOX', False),
         )
 
-    # ── Подпись ───────────────────────────────────────────────────────────────
+    # ── Signature ───────────────────────────────────────────────────────────────
 
     def _sign(self, data: str) -> str:
         raw = self.private_key + data + self.private_key
@@ -58,7 +58,7 @@ class LiqPayClient:
     def _encode_params(self, params: dict) -> str:
         return base64.b64encode(json.dumps(params, ensure_ascii=False).encode('utf-8')).decode('utf-8')
 
-    # ── Создание чекаута ──────────────────────────────────────────────────────
+    # ── Creating checkout ──────────────────────────────────────────────────────
 
     def create_checkout(
         self,
@@ -70,9 +70,9 @@ class LiqPayClient:
         server_url: str = '',
     ) -> dict:
         """
-        Возвращает dict с полями:
-          checkout_url  — ссылка для редиректа покупателя
-          form_data     — {data, signature} для HTML-формы
+        Returns a dict with fields:
+          checkout_url  — link to redirect the buyer to
+          form_data     — {data, signature} for the HTML form
         """
         params = {
             'version': 3,
@@ -115,13 +115,14 @@ class LiqPayClient:
             raise ValueError('LiqPay status answer is not an object')
         return answer
 
-    # ── Декодирование колбэка ─────────────────────────────────────────────────
+    # ── Decoding the callback ─────────────────────────────────────────────────
 
     def decode_callback(self, data: str, signature: str) -> dict:
         """
-        Проверяет подпись колбэка LiqPay и возвращает распакованные данные.
-        Поднимает LiqPaySignatureError при несовпадении подписи и LiqPayNotConfigured при пустом/плейсхолдерном
-        приватном ключе (подпись пустым ключом = base64(sha1(data)) доступна любому).
+        Checks the LiqPay callback signature and returns the unpacked data.
+        Raises LiqPaySignatureError if the signature does not match, and LiqPayNotConfigured
+        if the private key is empty or a placeholder
+        (a signature with an empty key = base64(sha1(data)) is available to anyone).
         """
         if is_placeholder(self.private_key):
             raise LiqPayNotConfigured('LIQPAY_PRIVATE_KEY не задан.')
@@ -132,13 +133,13 @@ class LiqPayClient:
             )
         return json.loads(base64.b64decode(data).decode('utf-8'))
 
-    # ── Маппинг статусов LiqPay → внутренний ─────────────────────────────────
+    # ── Mapping LiqPay statuses → internal ─────────────────────────────────
 
     @staticmethod
     def map_status(liqpay_status: str) -> str:
         _MAP = {
             'success': 'completed',
-            'sandbox': 'completed',  # засчитывается только при LIQPAY_SANDBOX=true: см. LiqPayProvider.map_status
+            'sandbox': 'completed',  # counted only when LIQPAY_SANDBOX=true: see LiqPayProvider.map_status
             'wait_accept': 'pending',
             'processing': 'pending',
             'failure': 'failed',

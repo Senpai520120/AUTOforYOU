@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 @admin.register(FailedTask)
 class FailedTaskAdmin(admin.ModelAdmin):
-    """Только просмотр, только admin-роль; действие «повторить» (9.35) - ещё и по праву retry_failedtask."""
+    """Read-only, admin role only; the «retry» action (9.35) also needs the retry_failedtask permission."""
     list_display = ('failed_at', 'task_name', 'exception_class', 'retries', 'queue', 'retried_at')
     list_filter = ('task_name', 'failed_at', ('retried_at', admin.EmptyFieldListFilter))
     search_fields = ('task_name',)

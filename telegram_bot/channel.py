@@ -1,11 +1,13 @@
 """Publishing to the Telegram channel (task 5.2): the only place that decides what goes where.
 
 Callers (admin actions, signals, `approve_listing` for C2C in 5.3) use `request_publish`; it records
-a `ChannelPost` and queues `tasks.publish_to_channel` after commit. A published post follows the object (5.2b):
+a `ChannelPost` and queues `tasks.publish_to_channel` after commit. A published post follows the object
+(5.2b):
 `sync_lot_post` / `on_object_changed` (sold -> «ПРОДАНО» or delete, gone at the source or hidden -> delete,
 price -> edit; lots changed with `QuerySet.update()` are synced by `ListingQuerySet`, 11.9),
 `request_delete` (object deleted, admin),
-`request_publish(force=True)` (delete the old post, publish again). Bot API calls go through `provider.py` (3.4).
+`request_publish(force=True)` (delete the old post, publish again). Bot API calls go through `provider.py`
+(3.4).
 One service for both kinds of objects: lots (`listings.Listing`) and C2C ads (`local_listings.LocalListing`).
 
 Safety rules (07-S1, 07-S2):

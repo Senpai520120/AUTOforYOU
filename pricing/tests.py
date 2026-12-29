@@ -1,10 +1,10 @@
 """
-Юнит-тесты для pricing/calculator.py.
+Unit tests for pricing/calculator.py.
 
-Тестируем чистые функции calculate_landed_cost и calc_auction_fees без БД.
-Ставки растаможки актуальны на янв–июнь 2026.
-Источник: ставки растаможки Украины; финал подтверждает таможенный брокер.
-Сетки аукционных сборов — baseline (сверить с тарифом брокера).
+We test the pure functions calculate_landed_cost and calc_auction_fees without the DB.
+The customs rates are valid for Jan–June 2026.
+Source: Ukrainian customs rates; the customs broker confirms the final figure.
+Auction fee grids are a baseline (check against the broker's tariff).
 """
 from decimal import ROUND_HALF_UP, Decimal
 from types import SimpleNamespace
@@ -53,7 +53,7 @@ def _make_rates(
     pension_fund_rate=D('0.03'),
     auction_fee_breakdown=None,
 ) -> RateSnapshot:
-    """Тестовый снимок ставок. По умолчанию — реальные ставки бензин ≤3000 cc."""
+    """Test rates snapshot. By default - the real petrol ≤3000 cc rates."""
     if auction_fee_breakdown is None:
         auction_fee_breakdown = _make_fee_breakdown(buyer_fee=D('0'))
     return RateSnapshot(
@@ -72,7 +72,7 @@ def _make_rates(
     )
 
 
-# Вспомогательные объекты для тестов calc_auction_fees (без DB)
+# Helper objects for the calc_auction_fees tests (no DB)
 def _tier(fee_flat=None, fee_percent=None):
     t = SimpleNamespace()
     t.fee_flat = Decimal(str(fee_flat)) if fee_flat is not None else None
@@ -88,7 +88,7 @@ def _fixed(fee_type, amount):
 
 
 # ---------------------------------------------------------------------------
-# Формула age_coeff
+# age_coeff formula
 # ---------------------------------------------------------------------------
 
 class TestCalcAgeCoeff(SimpleTestCase):
@@ -102,7 +102,7 @@ class TestCalcAgeCoeff(SimpleTestCase):
         self.assertEqual(calc_age_coeff(2027, 2026), D('1'))
 
     def test_age_20_capped_to_15(self):
-        # Авто 2006 года в 2026 = 20 лет → потолок 15
+        # A 2006 car in 2026 = 20 years → the cap of 15
         self.assertEqual(calc_age_coeff(2006, 2026), D('15'))
 
     def test_age_exactly_15(self):
@@ -113,11 +113,11 @@ class TestCalcAgeCoeff(SimpleTestCase):
 
 
 # ---------------------------------------------------------------------------
-# Акциз — ключевые тест-кейсы из спецификации
+# Excise - key test cases from the specification
 # ---------------------------------------------------------------------------
 
 class TestExcisePetrol2000cc8years(SimpleTestCase):
-    """Бензин 2000 см³, возраст 8 лет: акциз = 50 × 2.0 × 8 = 800 EUR."""
+    """Petrol 2000 cm³, age 8 years: excise = 50 × 2.0 × 8 = 800 EUR."""
 
     def test_excise_eur(self):
         inputs = LandedCostInputs(
@@ -137,7 +137,7 @@ class TestExcisePetrol2000cc8years(SimpleTestCase):
 
 
 class TestExciseDiesel2000cc7years(SimpleTestCase):
-    """Дизель 2000 см³, возраст 7 лет: акциз = 75 × 2.0 × 7 = 1050 EUR."""
+    """Diesel 2000 cm³, age 7 years: excise = 75 × 2.0 × 7 = 1050 EUR."""
 
     def test_excise_eur(self):
         inputs = LandedCostInputs(
@@ -159,14 +159,14 @@ class TestExciseDiesel2000cc7years(SimpleTestCase):
 
 class TestExciseEV60kwh(SimpleTestCase):
     """
-    EV, таможенная стоимость 30 000 EUR (USD≈EUR при usd_to_eur=1.0),
-    батарея 60 кВт·ч:
-      акциз = 60 EUR, пошлина = 0, НДС = (30000+0+60)×0.20 = 6012,
-      итог растаможки = 6072 EUR.
+    EV, customs value 30 000 EUR (USD≈EUR at usd_to_eur=1.0),
+    battery 60 kWh:
+      excise = 60 EUR, duty = 0, VAT = (30000+0+60)×0.20 = 6012,
+      customs total = 6072 EUR.
     """
 
     def setUp(self):
-        # usd_to_eur=1 и us_land=ocean=0 → customs_value_usd = auction_price = 30000
+        # usd_to_eur=1 and us_land=ocean=0 → customs_value_usd = auction_price = 30000
         self.inputs = LandedCostInputs(
             auction_price_usd=D('30000.00'),
             engine_cc=0,
@@ -176,23 +176,23 @@ class TestExciseEV60kwh(SimpleTestCase):
             battery_capacity_kwh=60,
         )
         self.rates = RateSnapshot(
-            auction_fee=_make_fee_breakdown(),  # fee=0 для чистой проверки акциза
+            auction_fee=_make_fee_breakdown(),  # fee=0 for a clean excise check
             us_land_cost_usd=D('0'),
             ocean_freight_usd=D('0'),
             eu_to_ua_cost_usd=D('0'),
-            usd_to_uah=D('1.00'),   # 1:1 чтобы проверять EUR-значения напрямую
+            usd_to_uah=D('1.00'),   # 1:1 to check the EUR values directly
             usd_to_eur=D('1.00'),
             excise_eur_per_100cc=D('0'),
             ev_excise_eur_per_kwh=D('1.00'),
             age_coefficient=D('3'),
-            duty_rate=D('0'),       # EV: пошлина 0%
-            vat_rate=D('0.20'),     # с 01.01.2026 EV платит НДС 20%
+            duty_rate=D('0'),       # EV: duty 0%
+            vat_rate=D('0.20'),     # from 01.01.2026 EV pays VAT 20%
             pension_fund_rate=D('0'),
         )
 
     def test_excise_eur(self):
         result = calculate_landed_cost(self.inputs, self.rates)
-        self.assertEqual(result.excise_eur, D('60.00'))   # 1 EUR/кВт·ч × 60
+        self.assertEqual(result.excise_eur, D('60.00'))   # 1 EUR/kWh × 60
 
     def test_duty_is_zero(self):
         result = calculate_landed_cost(self.inputs, self.rates)
@@ -206,12 +206,12 @@ class TestExciseEV60kwh(SimpleTestCase):
 
     def test_customs_total_without_pension(self):
         result = calculate_landed_cost(self.inputs, self.rates)
-        # excise+duty+vat = 60+0+6012 = 6072 (пенсионный 0 в тестовом снимке)
+        # excise+duty+vat = 60+0+6012 = 6072 (pension levy 0 in the test snapshot)
         self.assertEqual(result.excise_uah + result.duty_uah + result.vat_uah, D('6072.00'))
 
 
 class TestUSOriginDuty10Percent(SimpleTestCase):
-    """US-origin бензин: льгота EUR.1 не применяется, пошлина 10%."""
+    """US-origin petrol: the EUR.1 preference does not apply, duty 10%."""
 
     def test_duty_10_percent(self):
         inputs = LandedCostInputs(
@@ -228,11 +228,11 @@ class TestUSOriginDuty10Percent(SimpleTestCase):
 
 
 # ---------------------------------------------------------------------------
-# Старые тесты — Toyota Camry 2019, обновлены под реальные ставки
+# Old tests - Toyota Camry 2019, updated for the real rates
 # ---------------------------------------------------------------------------
 
 class TestCalculateLandedCostPetrol(SimpleTestCase):
-    """Toyota Camry 2019, бензин 2500 cc, $10 000, calc_year=2026 → age=7."""
+    """Toyota Camry 2019, petrol 2500 cc, $10 000, calc_year=2026 → age=7."""
 
     def setUp(self):
         self.inputs = LandedCostInputs(
@@ -243,7 +243,7 @@ class TestCalculateLandedCostPetrol(SimpleTestCase):
             calculation_year=2026,
         )
         # age=7; excise = 5.00 × 25 × 7 = 875 EUR
-        # buyer_fee = 10% от 10000 = 1000
+        # buyer_fee = 10% of 10000 = 1000
         self.rates = _make_rates(
             excise_eur_per_100cc=D('5.00'),
             age_coefficient=D('7'),
@@ -316,7 +316,7 @@ class TestCalculateLandedCostPetrol(SimpleTestCase):
 
 
 class TestCalculateLandedCostElectric(SimpleTestCase):
-    """Tesla Model 3, электро, 75 кВт·ч, $25 000."""
+    """Tesla Model 3, electric, 75 kWh, $25 000."""
 
     def test_electric_excise_per_kwh(self):
         inputs = LandedCostInputs(
@@ -334,7 +334,7 @@ class TestCalculateLandedCostElectric(SimpleTestCase):
             duty_rate=D('0'),
         )
         result = calculate_landed_cost(inputs, rates)
-        self.assertEqual(result.excise_eur, D('75.00'))   # 1 EUR × 75 кВт·ч
+        self.assertEqual(result.excise_eur, D('75.00'))   # 1 EUR × 75 kWh
 
     def test_electric_duty_is_zero(self):
         inputs = LandedCostInputs(
@@ -355,7 +355,7 @@ class TestCalculateLandedCostElectric(SimpleTestCase):
         self.assertEqual(result.duty_usd, D('0.00'))
 
     def test_electric_vat_20_percent(self):
-        """С 01.01.2026 льгота по НДС для EV отменена — EV платит 20%."""
+        """From 01.01.2026 the VAT preference for EV is cancelled - EV pays 20%."""
         inputs = LandedCostInputs(
             auction_price_usd=D('25000.00'),
             engine_cc=0,
@@ -394,7 +394,7 @@ class TestPHEV(SimpleTestCase):
 
 
 class TestCalculateLandedCostDecimalPrecision(SimpleTestCase):
-    """Проверяем, что нет float — только Decimal."""
+    """We check that there is no float - only Decimal."""
 
     def test_all_monetary_fields_are_decimal(self):
         inputs = LandedCostInputs(
@@ -440,14 +440,14 @@ class TestZeroPriceEdgeCase(SimpleTestCase):
 
 
 # ---------------------------------------------------------------------------
-# Тесты calc_auction_fees — аукционные сетки Copart / IAAI
-# baseline — сверить с офиц. сеткой и тарифом брокера
+# Tests of calc_auction_fees — Copart / IAAI auction grids
+# baseline — check against the official grid and the broker's tariff
 # ---------------------------------------------------------------------------
 
 class TestCopartPublicSalvageFlat(SimpleTestCase):
     """
-    Copart, public, salvage, secured, ставка $3200.
-    По baseline-сетке тиер $3000–3499 → fee_flat=$385.
+    Copart, public, salvage, secured, bid $3200.
+    By the baseline grid the tier $3000–3499 → fee_flat=$385.
     + gate salvage $95 + environmental $10 + virtual_bid $99 → total $589.
     """
 
@@ -482,7 +482,7 @@ class TestCopartPublicSalvageFlat(SimpleTestCase):
 
 class TestCopartLicensedPercent(SimpleTestCase):
     """
-    Copart licensed/broker, ставка $8000 → 6% = $480.
+    Copart licensed/broker, bid $8000 → 6% = $480.
     """
 
     def test_buyer_fee_6pct(self):
@@ -510,7 +510,7 @@ class TestCopartPublicUpperTier(SimpleTestCase):
 
 class TestIAAIPercentTier(SimpleTestCase):
     """
-    IAAI licensed тиры по ставке:
+    IAAI licensed tiers by bid:
     $5000-$7499 → 8%;  $7500+ → 10%.
     """
 
@@ -522,14 +522,14 @@ class TestIAAIPercentTier(SimpleTestCase):
         ]
 
     def test_iaai_8pct_tier_bid_6000(self):
-        """$6000 попадает в тир 8% → buyer_fee = 480."""
+        """$6000 falls in the 8% tier → buyer_fee = 480."""
         tier = _tier(fee_percent='0.0800')
         result = calc_auction_fees(D('6000'), tier, self._fixed_fees())
         self.assertEqual(result.buyer_fee, D('480.00'))
         self.assertEqual(result.total, D('480.00') + D('95.00') + D('15.00') + D('75.00'))
 
     def test_iaai_10pct_tier_bid_12000(self):
-        """$12000 попадает в тир $7500+ → 10% → buyer_fee = 1200."""
+        """$12000 falls in the $7500+ tier → 10% → buyer_fee = 1200."""
         tier = _tier(fee_percent='0.1000')
         result = calc_auction_fees(D('12000'), tier, self._fixed_fees())
         self.assertEqual(result.buyer_fee, D('1200.00'))
@@ -538,9 +538,9 @@ class TestIAAIPercentTier(SimpleTestCase):
 
 class TestAuctionFeeBoundary(CleanCacheTestCase):
     """
-    Выбор тира на границах диапазона через pricing.calculator.lookup_tier.
-    Тиры создаются в setUpTestData (не seed). Если lookup_tier сравнивает
-    границу неверно (>= вместо >), соответствующий тест краснеет.
+    Choice of the tier at the range boundaries via pricing.calculator.lookup_tier.
+    The tiers are created in setUpTestData (not seed). If lookup_tier compares
+    the boundary wrongly (>= instead of >), the corresponding test turns red.
     """
 
     @classmethod
@@ -548,7 +548,7 @@ class TestAuctionFeeBoundary(CleanCacheTestCase):
         from datetime import date
 
         from pricing.models import AuctionFeeTier
-        AuctionFeeTier.objects.all().delete()  # изоляция от возможных seed-строк
+        AuctionFeeTier.objects.all().delete()  # isolation from possible seed rows
         common = dict(
             auction='copart', member_type='broker', payment_type='secured',
             title_type='any', valid_from=date(2000, 1, 1),
@@ -567,41 +567,41 @@ class TestAuctionFeeBoundary(CleanCacheTestCase):
                            date.today())
 
     def test_bid_equal_min_selects_tier(self):
-        """bid == bid_min -> попадает в этот тир (bid_min включительно)."""
+        """bid == bid_min -> falls in this tier (bid_min inclusive)."""
         self.assertEqual(self._lookup('2000.00'), self.tier_high)
         self.assertEqual(self._lookup('1000.00'), self.tier_low)
 
     def test_bid_equal_max_selects_tier(self):
-        """bid == bid_max -> всё ещё этот тир (bid_max включительно)."""
+        """bid == bid_max -> still this tier (bid_max inclusive)."""
         self.assertEqual(self._lookup('1999.99'), self.tier_low)
         self.assertEqual(self._lookup('2999.99'), self.tier_high)
 
     def test_bid_above_max_selects_next_tier(self):
-        """bid_max + 0.01 -> следующий тир; выше последнего тира тира нет."""
+        """bid_max + 0.01 -> the next tier; above the last tier there is no tier."""
         self.assertEqual(self._lookup('2000.00'), self.tier_high)
         self.assertIsNone(self._lookup('3000.00'))
 
     def test_bid_below_min_selects_previous_tier(self):
-        """bid_min - 0.01 -> предыдущий тир; ниже первого тира тира нет."""
+        """bid_min - 0.01 -> the previous tier; below the first tier there is no tier."""
         self.assertEqual(self._lookup('1999.99'), self.tier_low)
         self.assertIsNone(self._lookup('999.99'))
 
     def test_selected_tier_fee_applied(self):
-        """Выбранный на границе тир реально определяет сбор."""
+        """The tier chosen at the boundary really determines the fee."""
         tier = self._lookup('1999.99')
         self.assertEqual(calc_auction_fees(D('1999.99'), tier, []).buyer_fee, D('100.00'))
         tier = self._lookup('2000.00')
         self.assertEqual(calc_auction_fees(D('2000.00'), tier, []).buyer_fee, D('200.00'))
 
     def test_percent_fee_round_half_up(self):
-        """1000.50 * 0.0100 = 10.005 -> 10.01 (HALF_EVEN дал бы 10.00)."""
+        """1000.50 * 0.0100 = 10.005 -> 10.01 (HALF_EVEN would give 10.00)."""
         tier = _tier(fee_percent='0.0100')
         result = calc_auction_fees(D('1000.50'), tier, [])
         self.assertEqual(result.buyer_fee, D('10.01'))
 
 
 class TestAuctionFeeBreakdownAllDecimal(SimpleTestCase):
-    """Все поля AuctionFeeBreakdown — Decimal."""
+    """All AuctionFeeBreakdown fields are Decimal."""
 
     def test_all_decimal(self):
         tier = _tier(fee_flat='385.00')
@@ -613,7 +613,7 @@ class TestAuctionFeeBreakdownAllDecimal(SimpleTestCase):
 
 
 class TestAuctionFeeNoFixedFees(SimpleTestCase):
-    """Нет фиксированных сборов → gate/env/vb = 0."""
+    """No fixed fees → gate/env/vb = 0."""
 
     def test_no_fixed(self):
         tier = _tier(fee_flat='235.00')
@@ -626,7 +626,7 @@ class TestAuctionFeeNoFixedFees(SimpleTestCase):
 
 class TestIAAITierBoundaryDB(CleanCacheTestCase):
     """
-    Границы IAAI-тиров из реальных seed-данных.
+    IAAI tier boundaries from the real seed data.
     $5000-$7499 → 8%;  $7500+ → 10%.
     """
 
@@ -667,7 +667,7 @@ class TestIAAITierBoundaryDB(CleanCacheTestCase):
 
 
 class TestCalculateInputSerializerDefaults(SimpleTestCase):
-    """Сериализатор должен использовать broker+secured по умолчанию."""
+    """The serializer must use broker+secured by default."""
 
     def _valid_data(self):
         return {
@@ -685,7 +685,7 @@ class TestCalculateInputSerializerDefaults(SimpleTestCase):
         from pricing.serializers import CalculateInputSerializer
         s = CalculateInputSerializer(data=self._valid_data())
         self.assertTrue(s.is_valid(), s.errors)
-        self.assertNotIn('member_type', s.validated_data)  # 02-C11: дефолт - FORM_DEFAULTS во view
+        self.assertNotIn('member_type', s.validated_data)  # 02-C11: default - FORM_DEFAULTS in the view
         from pricing.inputs import FORM_DEFAULTS
         self.assertEqual(FORM_DEFAULTS['member_type'], 'broker')
 
@@ -700,9 +700,9 @@ class TestCalculateInputSerializerDefaults(SimpleTestCase):
 
 class TestLandedCostE2ECopartBroker(CleanCacheTestCase):
     """
-    Интеграционный тест полной формулы «под ключ».
-    Сценарий: Copart broker salvage secured $5000 petrol 2.0L 2018.
-    Все данные из seed_rates + seed_auction_fees.
+    Integration test of the full turnkey formula.
+    Scenario: Copart broker salvage secured $5000 petrol 2.0L 2018.
+    All data from seed_rates + seed_auction_fees.
     """
 
     @classmethod
@@ -830,10 +830,10 @@ class TestLandedCostE2ECopartBroker(CleanCacheTestCase):
             self.assertGreater(val, D('0'), f'{field_name} должен быть > 0')
 
 
-# ── Кэш справочников + инвалидация ───────────────────────────────────────────
+# ── Reference cache + invalidation ───────────────────────────────────────────
 
 class TestPricingCacheInvalidation(CleanCacheTestCase):
-    """Изменение ставки в БД → кэш сброшен → следующий запрос берёт новое значение."""
+    """A rate change in the DB → the cache is reset → the next request takes the new value."""
 
     @cache_invalidation_immediate
     def test_save_exchange_rate_invalidates_cache(self):
@@ -846,10 +846,10 @@ class TestPricingCacheInvalidation(CleanCacheTestCase):
             from_currency='USD', to_currency='UAH',
             rate=D('40.00'), date='2026-01-01',
         )
-        get_exchange_rates()  # заполнить кэш
+        get_exchange_rates()  # fill the cache
         self.assertIsNotNone(cache.get(KEYS['exchange']))
 
-        # Изменяем ставку — сигнал должен сбросить кэш
+        # We change a rate — the signal must reset the cache
         rate.rate = D('41.50')
         rate.save()
 
@@ -885,7 +885,7 @@ class TestPricingCacheInvalidation(CleanCacheTestCase):
         rate.rate = D('42.00')
         rate.save()  # invalidate
 
-        # Следующий get_exchange_rates() должен переcчитать из БД
+        # The next get_exchange_rates() must re-read from the DB
         rates = get_exchange_rates()
         match = next(
             (r for r in rates if r.from_currency == 'USD' and r.to_currency == 'UAH' and str(r.date) == '2026-02-01'),
@@ -914,17 +914,17 @@ class TestPricingCacheInvalidation(CleanCacheTestCase):
         self.assertIsNone(cache.get(KEYS['tiers']))
 
 
-# ── Celery-задача: fetch_nbu_rates_task ───────────────────────────────────────
+# ── Celery task: fetch_nbu_rates_task ───────────────────────────────────────
 
 class TestFetchNbuRatesTask(CleanCacheTestCase):
     """
-    fetch_nbu_rates_task должна:
-    1) Сохранить курсы в ExchangeRate (USD/UAH, EUR/UAH, USD/EUR).
-    2) Сбросить кэш pricing:exchange_rates после записи.
+    fetch_nbu_rates_task must:
+    1) Save the rates to ExchangeRate (USD/UAH, EUR/UAH, USD/EUR).
+    2) Reset the pricing:exchange_rates cache after the write.
     """
 
     def _nbu_side_effect(self, url, *args, **kwargs):
-        """Возвращает фиктивный ответ НБУ в зависимости от valcode в URL."""
+        """Returns a fake NBU answer depending on the valcode in the URL."""
         from unittest.mock import MagicMock
         if 'valcode=USD' in url:
             body = b'[{"r030":840,"txt":"Dollar USA","rate":41.5,"cc":"USD","exchangedate":"23.06.2026"}]'
@@ -947,14 +947,14 @@ class TestFetchNbuRatesTask(CleanCacheTestCase):
         from pricing.models import ExchangeRate
         from pricing.tasks import fetch_nbu_rates_task
 
-        # Прогреваем кэш
+        # Warm up the cache
         get_exchange_rates()
         self.assertIsNotNone(cache.get(KEYS['exchange']))
 
         with patch('pricing.rates_provider.urlopen', side_effect=self._nbu_side_effect):
             result = fetch_nbu_rates_task()
 
-        # Курсы сохранены
+        # Rates saved
         usd = ExchangeRate.objects.filter(from_currency='USD', to_currency='UAH').first()
         eur = ExchangeRate.objects.filter(from_currency='EUR', to_currency='UAH').first()
         self.assertIsNotNone(usd)
@@ -962,14 +962,14 @@ class TestFetchNbuRatesTask(CleanCacheTestCase):
         self.assertEqual(usd.rate, D('41.5'))
         self.assertEqual(eur.rate, D('45.0'))
 
-        # Кросс-курс сохранён
+        # Cross rate saved
         cross = ExchangeRate.objects.filter(from_currency='USD', to_currency='EUR').first()
         self.assertIsNotNone(cross)
 
-        # Кэш сброшен
+        # Cache reset
         self.assertIsNone(cache.get(KEYS['exchange']))
 
-        # Задача вернула список
+        # The task returned a list
         self.assertIsInstance(result, list)
         self.assertTrue(any('USD/UAH' in r for r in result))
 
@@ -986,13 +986,13 @@ class TestFetchNbuRatesTask(CleanCacheTestCase):
                 fetch_nbu_rates_task()
 
 
-# ── 23-D3: кэш тарифов не переживает класс с seed ────────────────────────────
+# ── 23-D3: the tariff cache does not survive a class with seed ────────────────
 
 class TestNoStaleTiersAfterSeededClass(CleanCacheTestCase):
     """
-    Тарифов в БД нет → lookup_tier возвращает None, а API расчёта отвечает
-    «нет тарифов» (422), даже если кэш был «отравлен» объектами удалённых
-    seed-строк (так выглядит состояние после класса с seed в setUpClass).
+    There are no tariffs in the DB → lookup_tier returns None, and the calculation API answers
+    «нет тарифов» (422), even if the cache was "poisoned" with objects of deleted
+    seed rows (this is how the state looks after a class with seed in setUpClass).
     """
 
     @classmethod
@@ -1002,13 +1002,13 @@ class TestNoStaleTiersAfterSeededClass(CleanCacheTestCase):
         from django.core.cache import cache
 
         from pricing.cache import KEYS
-        # Имитируем хвост предыдущего класса: в кэше лежит живой на вид тир.
+        # We simulate the tail of the previous class: a tier that looks alive lies in the cache.
         cache.set(KEYS['tiers'], [SimpleNamespace(
             auction='iaai', member_type='broker', payment_type='secured',
             title_type='any', bid_min=D('0'), bid_max=None,
             valid_from=date(2000, 1, 1), valid_to=None,
         )])
-        super().setUpClass()  # базовый класс обязан сбросить кэш
+        super().setUpClass()  # the base class must reset the cache
 
     def test_no_stale_tiers_after_seeded_class(self):
         from datetime import date
@@ -1040,7 +1040,7 @@ class TestNoStaleTiersAfterSeededClass(CleanCacheTestCase):
 
 
 class TestSeedStartupSafety(CleanCacheTestCase):
-    """1.18 (E1, E2): сид на старте контейнера не затирает и не воскрешает реальные данные."""
+    """1.18 (E1, E2): the seed at container start does not overwrite or revive real data."""
 
     TABLES = None
 
@@ -1112,7 +1112,7 @@ class TestSeedStartupSafety(CleanCacheTestCase):
         UsLandRoute.objects.create(auction_location='general', us_port='houston', cost_usd=D('555'),
                                    valid_from=date.today())
         before['UsLandRoute'] += 1
-        self._seed()  # раньше: MultipleObjectsReturned
+        self._seed()  # before: MultipleObjectsReturned
         self.assertEqual(self._counts(), before)
 
     def test_e2_deleted_placeholder_not_resurrected(self):
@@ -1187,7 +1187,7 @@ class TestSeedStartupSafety(CleanCacheTestCase):
         self.assertEqual(UsLandRoute.objects.count(), n)
 
     def test_e2_partial_table_not_topped_up(self):
-        """Таблица не пуста (админ оставил одну запись) - досева нет."""
+        """The table is not empty (the admin left one record) - no seeding."""
         from .models import UsLandRoute
         self._seed()
         UsLandRoute.objects.exclude(auction_location='general', us_port='houston').delete()
@@ -1207,7 +1207,7 @@ class TestSeedStartupSafety(CleanCacheTestCase):
 
 
 class TestAuctionFeeTierOverlap(CleanCacheTestCase):
-    """2.17 (E9): clean() отклоняет пересечение диапазонов bid_min..bid_max (границы включительные)."""
+    """2.17 (E9): clean() rejects an overlap of the bid_min..bid_max ranges (inclusive boundaries)."""
 
     MSG = 'Діапазон перетинається з існуючим тиром'
 
@@ -1241,7 +1241,7 @@ class TestAuctionFeeTierOverlap(CleanCacheTestCase):
             self._tier('900', None).full_clean()
 
     def test_shared_boundary_value_rejected(self):
-        # границы включительные: 0-999.99 и 999.99-... делят ставку 999.99
+        # boundaries inclusive: 0-999.99 and 999.99-... share the rate 999.99
         from django.core.exceptions import ValidationError
         with self.assertRaisesMessage(ValidationError, self.MSG):
             self._tier('999.99', None).full_clean()
@@ -1287,9 +1287,9 @@ class TestAuctionFeeTierOverlap(CleanCacheTestCase):
         from pricing.apps import check_auction_fee_tier_overlaps
         from pricing.models import AuctionFeeTier
         self.assertEqual(check_auction_fee_tier_overlaps(databases=['default']), [])
-        bad = AuctionFeeTier.objects.create(  # в обход clean()
+        bad = AuctionFeeTier.objects.create(  # bypassing clean()
             bid_min=D('500'), bid_max=D('800'), fee_flat=D('1'), valid_from=date(2025, 1, 1), **self.key)
-        self.assertEqual(check_auction_fee_tier_overlaps(), [])  # обычный `check` (без --database) в БД не ходит
+        self.assertEqual(check_auction_fee_tier_overlaps(), [])  # a plain `check` (without --database) does not touch the DB
         found = check_auction_fee_tier_overlaps(databases=['default'])
         self.assertEqual([w.id for w in found], ['pricing.W001'])
         self.assertIn(f'id={bad.pk}', found[0].msg)
@@ -1297,7 +1297,7 @@ class TestAuctionFeeTierOverlap(CleanCacheTestCase):
 
 
 class TestCalculationDateNotInFuture(CleanCacheTestCase):
-    """2.17 (E10): будущая calculation_date - 400, ставок в ответе нет."""
+    """2.17 (E10): a future calculation_date - 400, there are no rates in the answer."""
 
     URL = '/api/v1/pricing/calculate/'
 

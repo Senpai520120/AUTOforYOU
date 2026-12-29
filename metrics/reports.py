@@ -1,8 +1,10 @@
-"""Еженедельный отчёт о воронке для владельца (9.50). Только счётчики, без ПДн.
+"""Weekly funnel report for the owner (9.50). Counters only, no personal data.
 
-Визиты и расчёты - из DailyMetric. Заявки - из Lead, как в «Воронке» 2.15 (спам не исключается).
-Депозит и выкуп - события журнала за период: заявка могла прийти раньше, поэтому это не когорта.
-Пороги сюда не входят: репозиторий публичный.
+Visits and calculations come from DailyMetric. Leads come from Lead, as in «Воронке» 2.15
+(spam is not excluded).
+Deposit and buyout are journal events for the period: a lead could have arrived earlier,
+so this is not a cohort.
+Thresholds are not kept here: the repository is public.
 """
 import logging
 import re
@@ -44,7 +46,7 @@ EMAIL_SUBJECT = 'AUTOforYOU: воронка за період'
 
 
 def report_period(days: int, today: date | None = None) -> tuple[date, date]:
-    """Последние days полных дней, вчера включительно (даты по TIME_ZONE)."""
+    """The last `days` full days, yesterday included (dates by TIME_ZONE)."""
     end = (today or timezone.localdate()) - timedelta(days=1)
     return end - timedelta(days=days - 1), end
 
@@ -55,7 +57,7 @@ def _metric_total(key: str, start: date, end: date) -> int:
 
 
 def unanswered_lead_queryset():
-    """Заявки, на которые брокер не ответил. Повторы (10.13) не считаются: отвечают на первую.
+    """Leads the broker has not answered. Repeats (10.13) are not counted: they are answered by the first one.
     A repeat sent after the first answer counts: the client is waiting again."""
     return Lead.objects.filter(
         Q(duplicate_of__isnull=True) | Q(created_at__gt=F('duplicate_of__first_response_at')),
@@ -64,10 +66,12 @@ def unanswered_lead_queryset():
 
 
 def unanswered_leads(now=None):
-    """Заявки без ответа брокера: first_response_at пусто, статус «нова» (10.6). Одно определение для алерта и отчёта.
+    """Leads without a broker answer: first_response_at empty, status «нова» (10.6).
+One definition for the alert and the report.
 
-    Возвращает (warn_ids, critical_ids): id заявок старше LEAD_UNANSWERED_WARN_HOURS (включая границу) и старше
-    LEAD_UNANSWERED_CRITICAL_HOURS. Вторые входят в первые.
+    Returns (warn_ids, critical_ids): ids of leads older than LEAD_UNANSWERED_WARN_HOURS
+    (boundary included) and older than LEAD_UNANSWERED_CRITICAL_HOURS.
+    The second ones are part of the first.
     """
     now = now or timezone.now()
     base = unanswered_lead_queryset()
@@ -136,14 +140,14 @@ def _duration(seconds: float | None) -> str:
 
 
 def _source_label(raw: str) -> str:
-    # clean_attribution пропускает цифры: номер телефона из utm_source не должен попасть в отчёт.
+    # clean_attribution lets digits through: a phone number from utm_source must not get into the report.
     if LONG_DIGITS_RE.search(raw):
         return HIDDEN_SOURCE
     return ' '.join(raw.split())[:SOURCE_MAX_LEN]
 
 
 def render_report(data: dict) -> str:
-    """Простой текст без разметки: utm_source приходит из URL и не должен разбираться как HTML в Telegram."""
+    """Plain text without markup: utm_source comes from the URL and must not be parsed as HTML in Telegram."""
     visits = data['landing_visits'] + data['calculator_visits']
     lines = [
         f"Воронка AUTOforYOU, {data['start']:%d.%m.%Y} – {data['end']:%d.%m.%Y}",
@@ -194,7 +198,7 @@ def build_report(days: int = 7, today: date | None = None) -> str:
 
 
 def dispatch_report(text: str) -> list[str]:
-    """Ставит отправку в очередь по настроенным каналам и возвращает их имена. Каналы не зависят друг от друга."""
+    """Queues sending to the configured channels and returns their names. Channels do not depend on each other."""
     from integrations.email import send_email
 
     from .tasks import send_funnel_report_telegram
@@ -205,10 +209,10 @@ def dispatch_report(text: str) -> list[str]:
         if result.get('queued'):
             channels.append('email')
         else:
-            logger.warning('funnel_report: письмо не поставлено в очередь')
+            logger.warning('funnel_report: email was not queued')
     if settings.FUNNEL_REPORT_CHAT_ID:
         send_funnel_report_telegram.delay(text)
         channels.append('telegram')
     if not channels:
-        logger.warning('funnel_report: нет доступного канала')
+        logger.warning('funnel_report: no channel available')
     return channels

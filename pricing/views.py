@@ -61,7 +61,8 @@ from .services import (
 
 logger = logging.getLogger(__name__)
 
-# Подписи значений, которые есть в choices моделей; порты и локации - данные, подпись из значения.
+# Labels of values that are in the model choices; ports and locations are data, the label comes from the
+# value.
 FORM_LABELS = {
     'auction': dict(AuctionFeeTier.Auction.choices),
     'member_type': {'public': 'Приватна особа', 'licensed': 'Ліцензований дилер', 'broker': 'Брокер'},
@@ -76,35 +77,35 @@ NO_STATE_TARIFF = ('Для цього штату ще немає тарифу д
 
 
 def _sees_full_grid(user) -> bool:
-    """Q11: полная тарифная сетка и технические имена тарифов - только админ (staff-роль) и broker.
+    """Q11: the full tariff grid and the technical tariff names - only admin (staff role) and broker.
 
-    Голый is_staff не годится: его получает и модератор, а граница модератора - никаких pricing.*.
+    A bare is_staff is not enough: a moderator gets it too, and the moderator boundary is no pricing.* at all.
     """
     return bool(user and user.is_authenticated and (user.is_superuser or user.is_broker or user.is_admin_role))
 
 
 @extend_schema(
     tags=['pricing'],
-    summary='Калькулятор стоимости «под ключ»',
+    summary='Calculator of the «под ключ» cost',
     description=(
-        'Рассчитывает полную стоимость автомобиля в Украине: '
-        'аукционный сбор (buyer fee + gate + environmental + virtual bid), '
-        'логистика США, морской фрахт, доставка ЕС→UA, растаможка.\n\n'
-        '**Важно**: результат всегда `is_estimate: true`. '
-        'Ставки аукционных сборов — baseline (сверить с тарифом брокера). '
-        'Ставки акциза и пенсионного сбора — требуют проверки по законодательству.'
+        'Calculates the full cost of a car in Ukraine: '
+        'auction fee (buyer fee + gate + environmental + virtual bid), '
+        'US logistics, ocean freight, EU→UA delivery, customs clearance.\n\n'
+        '**Important**: the result is always `is_estimate: true`. '
+        'Auction fee rates are a baseline (check against the broker tariff). '
+        'Excise and pension levy rates need to be checked against the legislation.'
     ),
     request=CalculateInputSerializer,
     responses={
-        201: OpenApiResponse(description='Расчёт выполнен, снимок сохранён'),
-        400: OpenApiResponse(description='Ошибка валидации входных данных'),
-        422: OpenApiResponse(description='Нет активных тарифов: `not_configured` (+ `missing` для staff/broker)'),
-        429: OpenApiResponse(description='Превышен лимит расчётов (scope `calculator`)'),
-        500: OpenApiResponse(description='`{"error": "internal_error"}` без деталей'),
+        201: OpenApiResponse(description='Calculation done, snapshot saved'),
+        400: OpenApiResponse(description='Input validation error'),
+        422: OpenApiResponse(description='No active tariffs: `not_configured` (+ `missing` for staff/broker)'),
+        429: OpenApiResponse(description='Calculation limit exceeded (scope `calculator`)'),
+        500: OpenApiResponse(description='`{"error": "internal_error"}` without details'),
     },
     examples=[
         OpenApiExample(
-            'Toyota Camry 2019 бензин 2500cc $10 000 (broker/secured/salvage)',
+            'Toyota Camry 2019 petrol 2500cc $10 000 (broker/secured/salvage)',
             value={
                 'auction_price_usd': '10000.00',
                 'engine_cc': 2500,
@@ -121,7 +122,7 @@ def _sees_full_grid(user) -> bool:
             request_only=True,
         ),
         OpenApiExample(
-            'Tesla Model 3 2022 электро $25 000',
+            'Tesla Model 3 2022 electric $25 000',
             value={
                 'auction_price_usd': '25000.00',
                 'engine_cc': 1,
@@ -148,17 +149,18 @@ class CalculateView(APIView):
         return self._respond(request, request.data, save=True)
 
     @extend_schema(
-        summary='Расчёт по ссылке (без сохранения)',
-        description='Та же расчётная цепочка и тот же лимит `calculator`, что у POST; параметры - в строке запроса. '
-                    'Ничего не сохраняет, `calculation_id` нет. Ответ `is_estimate: true`, `X-Robots-Tag: noindex`.',
+        summary='Calculation by link (without saving)',
+        description='The same calculation chain and the same `calculator` limit as for POST; parameters are in the query string. '
+                    'Saves nothing, there is no `calculation_id`. The answer is `is_estimate: true`,'
+                    ' `X-Robots-Tag: noindex`.',
         parameters=[CalculateInputSerializer],
         request=None,
         examples=[],
         responses={
-            200: OpenApiResponse(description='Расчёт выполнен, ничего не сохранено'),
-            400: OpenApiResponse(description='Ошибка валидации входных данных'),
-            422: OpenApiResponse(description='Нет активных тарифов'),
-            429: OpenApiResponse(description='Превышен лимит расчётов (scope `calculator`)'),
+            200: OpenApiResponse(description='Calculation done, nothing saved'),
+            400: OpenApiResponse(description='Input validation error'),
+            422: OpenApiResponse(description='No active tariffs'),
+            429: OpenApiResponse(description='Calculation limit exceeded (scope `calculator`)'),
         },
     )
     def get(self, request):
@@ -173,7 +175,8 @@ class CalculateView(APIView):
         try:
             return self._calculate(request, serializer.validated_data, save=save)
         except Exception:
-            # 02-S1: текст исключения и тело запроса - только в лог (без ПДн), клиенту - код ошибки.
+            # 02-S1: the exception text and the request body go only to the log (no personal data);
+            # the client gets an error code.
             logger.exception('calculate failed')
             return Response(INTERNAL_ERROR, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
@@ -188,10 +191,11 @@ class CalculateView(APIView):
         for key, value in FORM_DEFAULTS.items():
             params[key] = data.get(key) or value
 
-        # Подбор тарифов - чистая функция калькулятора (02-Q6); view только загружает каталог.
+        # Tariff selection is a pure calculator function (02-Q6); the view only loads the catalogue.
         selected = select_rates(pricing_cache.get_catalog(), params, calc_date)
         if data.get('ua_delivery_rate') is not None and selected.ua_delivery is None:
-            # 2.7: несуществующая, недействующая или не с этого порта ЕС ставка - ошибка поля, а не тихий pending.
+            # 2.7: a rate that does not exist, is not valid or is not from this EU port - a field error, not a silent
+            # pending.
             return Response({'ua_delivery_rate': ['Доставка до цього міста зараз недоступна. Оберіть інше.']},
                             status=status.HTTP_400_BAD_REQUEST)
         if data.get('repair_rate') is not None and selected.repair is None:
@@ -209,13 +213,13 @@ class CalculateView(APIView):
 
         body = {
             'is_estimate': True,
-            # 2.6: демо - есть непроверенная применённая ставка или курс из сида; баннер только по нему.
+            # 2.6: demo - there is an unchecked applied rate or a rate from the seed; the banner shows only by it.
             'is_demo': result.is_demo,
-            # Q5: пока брокер не подтвердил правило - интерфейс показывает «орієнтовний розрахунок».
+            # Q5: until the broker confirms the rule the interface shows «орієнтовний розрахунок».
             'rules_confirmed': bool(selected.rule.confirmed_by_broker),
             'rates_validity_date': calc_date.isoformat(),
             'rates_updated_on': result.rates_updated_on,
-            # 9.51: «ставки аукціону станом на <дата>»; fees_stale - сверка старше 90 дней
+            # 9.51: «ставки аукціону станом на <дата>»; fees_stale - the check is older than 90 days
             **result.freshness,
             'exclusions': texts.exclusions,
             'exchange_rate_date': selected.usd_to_uah.date.isoformat(),
@@ -241,7 +245,7 @@ class CalculateView(APIView):
             total_uah=result.breakdown.total_uah,
             is_estimate=True,
         )
-        # Счётчик расчётов (шаг 13): только после фиксации транзакции и только на 201.
+        # Calculation counter (step 13): only after the transaction is committed and only on 201.
         transaction.on_commit(lambda: on_calculation_saved(calc))
         return Response(
             {'calculation_id': calc.pk, 'calculation_token': calculation_token(calc), **body},  # a guest sends the token back with the lead
@@ -366,9 +370,10 @@ class SharedCalculationView(APIView):
 
 @extend_schema(
     tags=['pricing'],
-    summary='Таблица «двигатель × год» для /calculator',
-    description='Цифры считает калькулятор по действующим ставкам; цена на аукционе и оси - из настроек калькулятора. '
-                '`table: null`, пока цена не задана или нет ставок.',
+    summary='Table «engine × year» for /calculator',
+    description='The figures are calculated by the calculator from the active rates; the auction price and axes come'
+                ' from the calculator settings. '
+                '`table: null` while the price is not set or there are no rates.',
     responses={200: inline_serializer('PriceTableResponse', {'table': drf_serializers.DictField(allow_null=True)})},
 )
 class PriceTableView(APIView):
@@ -409,7 +414,8 @@ def calculator_price_table(today) -> dict | None:
 
 
 def _missing_response(request, missing):
-    """422: гостю - без имён моделей и параметров тарифов (Q11), staff/broker - список недостающего."""
+    """422: for a guest - without model names and tariff parameters (Q11), staff/broker - the list of what is
+missing."""
     body = {'error': 'not_configured', 'missing_count': len(missing)}
     if _sees_full_grid(request.user):
         body['missing'] = missing
@@ -443,15 +449,15 @@ _PUBLIC_FIELDS = {
 
 @extend_schema(
     tags=['pricing'],
-    summary='Справочники калькулятора (и тарифы для staff/broker)',
+    summary='Calculator reference data (and tariffs for staff/broker)',
     description=(
-        'Всем: `options` (значения формы из активных тарифов, без сумм) и `is_demo` (Q11). '
-        'staff и broker дополнительно получают полную тарифную сетку на сегодня.'
+        'For everyone: `options` (form values from the active tariffs, without amounts) and `is_demo` (Q11). '
+        'staff and broker additionally get the full tariff grid for today.'
     ),
     responses={
         200: OpenApiResponse(
             response=inline_serializer(name='ActiveRatesResponse', fields={**_PUBLIC_FIELDS, **_GRID_FIELDS}),
-            description='Ключи сетки (auction_fee_tiers и др.) - только для staff и broker.',
+            description='Grid keys (auction_fee_tiers etc.) - only for staff and broker.',
         ),
     },
 )
@@ -464,7 +470,8 @@ class ActiveRatesView(PageDataMixin, APIView):
         texts = pricing_cache.get_calculator_settings()
         body = {
             'options': build_form_options(catalog, today, FORM_DEFAULTS, FORM_LABELS),
-            # 2.7 (Q6, Q11): города и названия услуг без сумм; суммы - в расчёте и в сетке staff/broker.
+            # 2.7 (Q6, Q11): cities and service names without amounts; amounts - in the calculation and in the
+            # staff/broker grid.
             **public_extra_options(catalog, today),
             'is_demo': catalog_is_demo(catalog, today),
             'demo_banner': {'title': texts.demo_banner_title, 'text': texts.demo_banner_text},
@@ -475,7 +482,7 @@ class ActiveRatesView(PageDataMixin, APIView):
 
 
 def _active_on(qs, on_date=None):
-    """ORM-фильтр «действует на дату»."""
+    """ORM filter: valid on the date."""
     on_date = on_date or timezone.localdate()
     return qs.filter(valid_from__lte=on_date).filter(Q(valid_to__isnull=True) | Q(valid_to__gte=on_date))
 
@@ -518,7 +525,7 @@ def _full_grid(today) -> dict:
         'repair_cost_ranges': list(
             active(RepairCostRange.objects.all()).values('id', 'damage_type', 'min_usd', 'max_usd', 'is_verified')
         ),
-        # 2.7: с суммами - вместо публичного списка без сумм
+        # 2.7: with amounts - instead of the public list without amounts
         'ua_delivery_rates': list(
             active(UaDeliveryRate.objects.all()).values('id', 'destination', 'eu_port', 'cost_usd',
                                                         'quote_on_request', 'is_verified')

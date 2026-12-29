@@ -1,4 +1,4 @@
-"""Задача 3.4a: курс НБУ через провайдера (ExchangeRateProvider), источник курса и давность (02-C8, 02-Q13)."""
+"""Task 3.4a: NBU rate via the provider (ExchangeRateProvider), rate source and staleness (02-C8, 02-Q13)."""
 import http.client
 from datetime import date, timedelta
 from decimal import Decimal as D
@@ -134,7 +134,7 @@ class NbuFetchTests(CleanCacheTestCase):
 class ModeTests(CleanCacheTestCase):
 
     def test_mode_selects_provider_class(self):
-        self.assertIsInstance(get_rate_provider(), NbuRateProvider)  # auto = real, ключ не нужен
+        self.assertIsInstance(get_rate_provider(), NbuRateProvider)  # auto = real, no key needed
         with override_settings(NBU_MODE='demo'):
             self.assertIsInstance(get_rate_provider(), DemoRateProvider)
         with override_settings(NBU_MODE='off'):
@@ -146,7 +146,7 @@ class ModeTests(CleanCacheTestCase):
         ExchangeRate.objects.create(from_currency='USD', to_currency='UAH', date=today, rate=D('40'), source='nbu')
         with override_settings(NBU_MODE='demo'):
             updated = fetch_and_save_rates()
-        self.assertEqual(updated, ['USD/EUR = 0.92'])  # A12: настоящий USD/UAH не тронут и не заявлен «оновлено»
+        self.assertEqual(updated, ['USD/EUR = 0.92'])  # A12: the real USD/UAH is not touched and not declared «оновлено»
         usd = ExchangeRate.objects.get(from_currency='USD', to_currency='UAH', date=today)
         self.assertEqual((usd.rate, usd.source), (D('40'), 'nbu'))
         eur = ExchangeRate.objects.get(from_currency='USD', to_currency='EUR', date=today)
@@ -187,7 +187,7 @@ class SeedAndCalculatorTests(SeededCase):
         for model in TARIFFS:
             model.objects.update(is_verified=True)
         pricing_cache.invalidate_all()
-        self.assertTrue(self.calc().json()['is_demo'])  # курс всё ещё демо
+        self.assertTrue(self.calc().json()['is_demo'])  # the rate is still demo
         with patch_nbu(nbu_ok):
             fetch_nbu_rates_task()
         body = self.calc().json()
@@ -271,7 +271,7 @@ class RefreshButtonPermissionTests(CleanCacheTestCase):
 
 
 class ReviewFixesTests(CleanCacheTestCase):
-    """Аудит 2026-10-25, раздел A: A7, A10, A11, A12."""
+    """Audit 2026-10-25, section A: A7, A10, A11, A12."""
 
     def test_manual_rate_not_overwritten_by_nbu(self):  # A7
         from pricing.nbu import fetch_and_save_rates
@@ -281,7 +281,7 @@ class ReviewFixesTests(CleanCacheTestCase):
             updated = fetch_and_save_rates(today)
         row = ExchangeRate.objects.get(from_currency='USD', to_currency='UAH', date=today)
         self.assertEqual((row.rate, row.source), (D('40'), 'manual'))
-        self.assertNotIn('USD/UAH = 41.5', updated)  # A12: ручную строку не «оновлено»
+        self.assertNotIn('USD/UAH = 41.5', updated)  # A12: a manual row is not «оновлено»
         self.assertEqual(len(updated), 2)
 
     def test_unchanged_rate_is_not_reported_as_updated(self):  # A12
@@ -339,7 +339,7 @@ class RateStaleTests(SeededCase):
 
 
 class ExchangeRateInfoUnitTests(SimpleTestCase):
-    """A13: чистая функция калькулятора, без БД."""
+    """A13: a pure calculator function, no DB."""
 
     def rate(self, day, source='nbu'):
         return SimpleNamespace(date=day, source=source)

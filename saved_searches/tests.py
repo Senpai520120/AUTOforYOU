@@ -1,4 +1,4 @@
-"""Задача 10.22: проверка filters при сохранении, устойчивая и без потерь рассылка сохранённых поисков."""
+"""Task 10.22: filters are checked on save; the saved-search mailing is resilient and lossless."""
 import datetime
 import logging
 from unittest.mock import patch
@@ -104,7 +104,7 @@ class SavedSearchDigestTests(TestCase):
             user=self.user, name='S', filters=filters or {}, notify=True, last_notified_at=self.t0)
 
     def _listing(self, published_at, **kw):
-        """Активное объявление, опубликованное (moderated_at) в published_at; created_at - давно."""
+        """An active ad published (moderated_at) in published_at; created_at - long ago."""
         listing = make_local_listing(self.seller, **kw)
         LocalListing.objects.filter(pk=listing.pk).update(
             moderated_at=published_at, created_at=self.t0 - datetime.timedelta(days=30))
@@ -114,7 +114,7 @@ class SavedSearchDigestTests(TestCase):
         return Notification.objects.filter(user=self.user, type=Notification.Type.SAVED_SEARCH_MATCH)
 
     def test_selects_by_moderation_date_not_created_at(self):
-        """Старое по created_at, но одобренное сейчас - попадает в рассылку."""
+        """Old by created_at, but approved now - gets into the mailing."""
         self._search()
         self._listing(timezone.now() - datetime.timedelta(hours=1))
         check_saved_searches()
@@ -148,7 +148,7 @@ class SavedSearchDigestTests(TestCase):
         self.assertIn('email', django_admin.site.get_model_admin(SavedSearch).get_readonly_fields(None))
 
     def test_listing_approved_before_cursor_not_sent(self):
-        """Создано после курсора, но одобрено до него - не берётся (отбор не по created_at)."""
+        """Created after the cursor, but approved before it - not taken (the selection is not by created_at)."""
         self._search()
         listing = make_local_listing(self.seller)
         LocalListing.objects.filter(pk=listing.pk).update(moderated_at=self.t0 - datetime.timedelta(hours=1))
@@ -252,13 +252,13 @@ class SavedSearchDigestTests(TestCase):
         for i in range(13):
             self._listing(base + datetime.timedelta(minutes=i))
         check_saved_searches()
-        # 10 отдельных + одно «і ще 3»
+        # 10 separate + one «і ще 3»
         self.assertEqual(self._notifs().count(), 11)
         more = self._notifs().get(text='і ще 3 нових оголошень')
         self.assertEqual(more.link, '/ua')
         ss.refresh_from_db()
         self.assertEqual(ss.last_notified_at, base + datetime.timedelta(minutes=12))
-        # Повторный запуск ничего не добавляет
+        # A repeated run adds nothing
         check_saved_searches()
         self.assertEqual(self._notifs().count(), 11)
 

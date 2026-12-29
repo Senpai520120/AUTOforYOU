@@ -1,9 +1,9 @@
 """
-Миграция: заменяем старую AuctionFeeTier (min_price_usd/fee_pct)
-на новую с member_type/payment_type/title_type/fee_flat/fee_percent
-и создаём AuctionFixedFee.
+Migration: replaces the old AuctionFeeTier (min_price_usd/fee_pct)
+with a new one having member_type/payment_type/title_type/fee_flat/fee_percent,
+and creates AuctionFixedFee.
 
-Данные старых тиров удаляем — они будут пересозданы командой seed_auction_fees.
+The old tier data is deleted - it will be recreated by the seed_auction_fees command.
 """
 from django.db import migrations, models
 
@@ -15,12 +15,12 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        # 1. Удаляем старую модель AuctionFeeTier целиком
+        # 1. Delete the old AuctionFeeTier model entirely
         migrations.DeleteModel(
             name='AuctionFeeTier',
         ),
 
-        # 2. Создаём новую AuctionFeeTier с расширенной сеткой
+        # 2. Create the new AuctionFeeTier with an extended grid
         migrations.CreateModel(
             name='AuctionFeeTier',
             fields=[
@@ -64,7 +64,7 @@ class Migration(migrations.Migration):
             },
         ),
 
-        # 3. Создаём AuctionFixedFee
+        # 3. Create AuctionFixedFee
         migrations.CreateModel(
             name='AuctionFixedFee',
             fields=[

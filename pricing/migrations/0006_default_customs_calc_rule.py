@@ -1,8 +1,9 @@
-"""Правило растаможки по умолчанию (2.5, Q5): воспроизводит прежние формулы калькулятора.
+"""Default customs rule (2.5, Q5): reproduces the previous calculator formulas.
 
-valid_from = 2000-01-01, а не дата миграции: иначе расчёты на более раннюю дату (calculation_date)
-получили бы 422 «нет правила», хотя раньше считались. Значения подтверждает брокер (LAUNCH_CHECKLIST).
-Только создание записи, если правил ещё нет; существующие данные не меняются.
+valid_from = 2000-01-01, not the migration date: otherwise calculations for an earlier date
+(calculation_date) would get 422 "no rule", although they were calculated before. The broker
+confirms the values (LAUNCH_CHECKLIST).
+Only creates the record if there are no rules yet; existing data is not changed.
 """
 from datetime import date
 

@@ -63,7 +63,8 @@ def not_about_oneself(action):
 @admin.action(permissions=['change'], description='Сховати оголошення + закрити скаргу')
 @not_about_oneself
 def hide_listing(modeladmin, request, queryset):
-    """Блокування оголошення за скаргою (з причиною, 4.5b): владелец получает причину, автор жалобы - итог."""
+    """Blocking an ad following a complaint (with a reason, 4.5b): the owner gets the reason,
+the complaint's author gets the outcome."""
     reason, response = ask_reason(
         modeladmin, request, queryset, title='Приховування оголошення за скаргою',
         prompt='Вкажіть причину (її побачить власник оголошення)', required_error=BLOCK_REASON_REQUIRED,
@@ -115,7 +116,7 @@ def hide_listing(modeladmin, request, queryset):
 @admin.action(permissions=['change'], description='Заблокувати користувача + закрити скаргу (з причиною)')
 @not_about_oneself
 def ban_reported_user(modeladmin, request, queryset):
-    """Блокування через users.services.block_user (UserBlock, журнал, сесії, оголошення → hidden)."""
+    """Blocking via users.services.block_user (UserBlock, journal, sessions, ads → hidden)."""
     if not request.user.has_perm('local_listings.moderate_locallisting'):
         # block_user does not check rights itself, so the action does (4.5b)
         modeladmin.message_user(request, 'Немає права блокувати користувачів.', messages.ERROR)
@@ -141,7 +142,7 @@ def ban_reported_user(modeladmin, request, queryset):
                     outcome = block_or_prolong(
                         target, request.user, data['reason'], request=request, expires_at=data['expires_at'])
                 except ValidationError:
-                    results['skipped'] += 1  # співробітника або себе не блокуємо; скарга лишається відкритою
+                    results['skipped'] += 1  # we do not block an employee or ourselves; the complaint stays open
                     continue
             close_user_reports(target, request.user, Report.Decision.BLOCKED, request=request)
             # A complaint about the ad: a no-op when blocking the ads has answered it already.

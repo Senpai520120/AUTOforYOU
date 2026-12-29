@@ -1,11 +1,11 @@
-"""Выжившие мутанты cosmic-ray -> внешние issues SonarQube (generic issue format).
+"""Surviving cosmic-ray mutants -> external SonarQube issues (generic issue format).
 
-У SonarQube нет плагина мутаций для Python, поэтому каждый выживший мутант становится
-issue на мутированной строке: правило `external_cosmic-ray:survived-mutant`.
+SonarQube has no mutation plugin for Python, so each surviving mutant becomes
+an issue on the mutated line: rule `external_cosmic-ray:survived-mutant`.
 
     python scripts/mutation_to_sonar.py .mutation/*.sqlite -o .mutation/sonar-issues.json
 
-Сканеру: -Dsonar.externalIssuesReportPaths=.mutation/sonar-issues.json (см. scripts/sonar.sh).
+For the scanner: -Dsonar.externalIssuesReportPaths=.mutation/sonar-issues.json (see scripts/sonar.sh).
 """
 import argparse
 import json
@@ -33,7 +33,7 @@ SURVIVORS_SQL = (
 
 
 def _changed_line(diff: str) -> str:
-    """Строка после мутации из unified diff (первая добавленная)."""
+    """The line after the mutation from the unified diff (the first added one)."""
     for line in (diff or '').splitlines():
         if line.startswith('+') and not line.startswith('+++'):
             return line[1:].strip()
@@ -75,12 +75,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     missing = [str(p) for p in args.sessions if not p.is_file()]
     if missing:
-        print(f'Нет файлов сессий: {", ".join(missing)}', file=sys.stderr)
+        print(f'No session files:{", ".join(missing)}', file=sys.stderr)
         return 2
     report = build_report(args.sessions)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding='utf-8')
-    print(f'{len(report["issues"])} выживших мутантов -> {args.output}')
+    print(f'{len(report["issues"])} surviving mutants ->{args.output}')
     return 0
 
 
