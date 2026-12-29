@@ -239,7 +239,7 @@ class ConversationDetailView(MessagingErrorsMixin, PageDataMixin, APIView):
 
 
 @extend_schema(
-    parameters=[OpenApiParameter('thumb', OpenApiTypes.BOOL, description='1 - мініатюра')],
+    parameters=[OpenApiParameter('thumb', OpenApiTypes.BOOL, description='1 - thumbnail')],
     responses={(200, 'image/*'): OpenApiTypes.BINARY},
     auth=[{'jwtAuth': []}, {'cookieAuth': []}],
 )

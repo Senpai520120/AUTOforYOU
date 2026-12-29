@@ -6,7 +6,7 @@ from telegram_bot.provider import get_telegram_provider, telegram_real_ready
 
 
 class Command(BaseCommand):
-    help = 'Устанавливает меню команд бота (описания берутся из админки: «Тексти Telegram-бота», ключи cmd_*).'
+    help = 'Sets the bot command menu (descriptions come from the admin: «Тексти Telegram-бота», keys cmd_*).'
 
     def handle(self, *args, **options):
         if not telegram_real_ready():

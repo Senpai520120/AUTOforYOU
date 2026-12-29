@@ -17,7 +17,7 @@ from core.test_runner import ExternalNetworkBlocked
 
 class _Probe:
     def test_runs_in_worker_and_blocks_external_connection(self):
-        self.assertIsNotNone(multiprocessing.parent_process(), 'тест выполняется не в воркере --parallel')
+        self.assertIsNotNone(multiprocessing.parent_process(), 'the test is not running in a --parallel worker')
         with self.assertRaises(ExternalNetworkBlocked):
             socket.create_connection(('example.com', 80), timeout=1)
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)

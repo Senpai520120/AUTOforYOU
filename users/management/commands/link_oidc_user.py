@@ -15,7 +15,7 @@ from users.models import OidcIdentity
 
 
 class Command(BaseCommand):
-    help = 'Связывает пользователя с учёткой Keycloak: <email>=<sub>. --replace меняет уже существующую связь.'
+    help = 'Links a user to the Keycloak account: <email>=<sub>. --replace changes an already existing link.'
 
     def add_arguments(self, parser):
         parser.add_argument('pair', help='<email>=<sub>')

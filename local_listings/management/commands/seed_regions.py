@@ -125,12 +125,12 @@ _REGIONS = [
 
 
 class Command(BaseCommand):
-    help = 'Засіває довідник областей і міст України (розширений ~300+ міст — неповний КАТОТТГ, для повного потрібен офіційний CSV)'
+    help = 'Fills the directory of regions and cities of Ukraine (300+ cities; all of them need the official KATOTTG CSV)'
 
     def add_arguments(self, parser):
-        parser.add_argument('--clear', action='store_true', help='Видалити існуючі дані перед засівом')
+        parser.add_argument('--clear', action='store_true', help='Delete the existing data first')
         parser.add_argument('--force', action='store_true',
-                            help='Досіяти відсутні області/міста і в непорожньому довіднику')
+                            help='Add the missing regions and cities to a directory that is not empty too')
 
     def handle(self, *args, **options):
         if options['clear']:
@@ -141,7 +141,7 @@ class Command(BaseCommand):
         # 1.18 (E2): at container start the reference data is seeded only when empty; what the admin deleted does
         # not come back.
         if not options['force'] and Region.objects.exists():
-            self.stdout.write('Регіони: пропущено, довідник не порожній (--force щоб досіяти).')
+            self.stdout.write('Regions: skipped, the directory is not empty (--force adds the missing ones).')
             return
 
         regions_created = 0
@@ -176,8 +176,8 @@ class Command(BaseCommand):
         fill_coordinates(City)
         self.stdout.write(
             self.style.SUCCESS(
-                f'Done: {regions_created} new regions, {cities_created} нових міст. '
-                f'Всього: {Region.objects.count()} regions, {City.objects.count()} міст.\n'
-                f'# розширений перелік ~300+ міст — неповний КАТОТТГ, для повного потрібен офіційний CSV Мінцифри'
+                f'Done: {regions_created} new regions, {cities_created} new cities. '
+                f'Total: {Region.objects.count()} regions, {City.objects.count()} cities.\n'
+                f'# 300+ cities; all of them need the official KATOTTG CSV'
             )
         )

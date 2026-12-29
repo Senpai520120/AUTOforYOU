@@ -21,7 +21,7 @@ PREFIX = 'tg_'
 
 
 class Command(BaseCommand):
-    help = 'Заявки по Telegram-каналам (utm_source=tg_<канал>) и активные объявления канала, только счётчики'
+    help = 'Leads from Telegram channels (utm_source=tg_<channel>) and active listings of the channel, counters only'
 
     def add_arguments(self, parser):
         parser.add_argument('--days', type=int, default=14, help='Window in days (default 14)')

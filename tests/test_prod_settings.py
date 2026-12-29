@@ -53,7 +53,7 @@ class DjangoStartupTests(SimpleTestCase):
         r = _django_start(ALLOWED_HOSTS='example.com',
                           SECRET_KEY='local-docker-dev-secret-key-REPLACE-BEFORE-PRODUCTION-aUTOforYOU2026')
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn('заглушку', r.stderr)
+        self.assertIn('template placeholder', r.stderr)
 
     def test_long_real_key_in_prod_starts(self):
         r = _django_start(ALLOWED_HOSTS='example.com', SECRET_KEY=LONG_KEY)
@@ -102,7 +102,7 @@ class DjangoStartupTests(SimpleTestCase):
     def test_debug_hosts_refuse_wildcard_and_ip(self):
         for hosts in (['*'], ['203.0.113.5']):
             with self.subTest(hosts=hosts):
-                with self.assertRaisesMessage(ImproperlyConfigured, 'DEBUG=true при публичном хосте'):
+                with self.assertRaisesMessage(ImproperlyConfigured, 'DEBUG=true with a public host'):
                     check_debug_hosts({}, debug=True, allowed_hosts=hosts)
 
     def test_debug_without_key_generates_persistent_dev_key(self):
@@ -132,7 +132,7 @@ class SecretKeyFunctionTests(SimpleTestCase):
         self.assertNotEqual(a, b)
 
     def test_short_prod_key_rejected(self):
-        with self.assertRaisesMessage(ImproperlyConfigured, 'короче 50'):
+        with self.assertRaisesMessage(ImproperlyConfigured, 'shorter than 50'):
             resolve_secret_key({'SECRET_KEY': 'x' * 49}, debug=False, testing=False, base_dir='.')
 
     def test_unwritable_dir_falls_back_to_memory_key(self):
@@ -143,7 +143,7 @@ class SecretKeyFunctionTests(SimpleTestCase):
 
     def test_example_placeholders_rejected(self):
         for key in ('e2e-only-secret-key-not-for-production-0123456789abcdef', 'your-django-secret-key-here' * 3):
-            with self.assertRaisesMessage(ImproperlyConfigured, 'заглушку'):
+            with self.assertRaisesMessage(ImproperlyConfigured, 'template placeholder'):
                 resolve_secret_key({'SECRET_KEY': key}, debug=False, testing=False, base_dir='.')
 
     def test_cors_origin_counts_as_public_host(self):
@@ -390,6 +390,6 @@ class BeatScheduleTests(SimpleTestCase):
 
 
 class DeployCheckTests(SimpleTestCase):
-    @unittest.skip('ждёт задачу 7.1: build_security_settings (HSTS, SSL-редирект) ещё нет - 23-D106')
+    @unittest.skip('waits for task 7.1: build_security_settings (HSTS, SSL redirect) is not there yet - 23-D106')
     def test_check_deploy_clean(self):
         pass

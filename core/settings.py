@@ -40,7 +40,7 @@ elif _TESTING:
     ALLOWED_HOSTS = ['testserver', 'localhost', '127.0.0.1']
 else:
     # 01-Q9: without ALLOWED_HOSTS production would answer 400 to every request - better not to start.
-    raise ImproperlyConfigured('ALLOWED_HOSTS не задан. Укажите домен сайта в .env: ALLOWED_HOSTS=домен,www.домен')
+    raise ImproperlyConfigured('ALLOWED_HOSTS is not set. Set the site domain in .env: ALLOWED_HOSTS=domain,www.domain')
 
 # ─── SECRET_KEY and DEBUG (task 7.2, 01-S10, 01-C8) ────────────────────────────
 from core.secret_key import check_debug_hosts, resolve_secret_key  # noqa: E402
@@ -262,7 +262,7 @@ AUTH_COOKIE_SECURE = os.environ.get(
 AUTH_COOKIE_SAMESITE = os.environ.get('AUTH_COOKIE_SAMESITE', 'Lax')
 if AUTH_COOKIE_SAMESITE not in ('Lax', 'Strict'):
     # None would disable CSRF protection at the browser level (and cookies without Secure are dropped).
-    raise ImproperlyConfigured('AUTH_COOKIE_SAMESITE: допустимо только Lax или Strict.')
+    raise ImproperlyConfigured('AUTH_COOKIE_SAMESITE: only Lax or Strict is allowed.')
 AUTH_COOKIE_DOMAIN = os.environ.get('AUTH_COOKIE_DOMAIN', '') or None  # empty = host-only
 # The refresh cookie is sent only to the auth endpoints (refresh and logout).
 AUTH_COOKIE_REFRESH_PATH = '/api/v1/auth/'
@@ -382,12 +382,12 @@ OIDC_POST_LOGOUT_REDIRECT_URI = os.environ.get('OIDC_POST_LOGOUT_REDIRECT_URI', 
 # false: no account with this email - refusal (consents are written only at registration).
 OIDC_CREATE_USERS = os.environ.get('OIDC_CREATE_USERS', 'false').strip().lower() in _TRUE
 if OIDC_CREATE_USERS:
-    raise ImproperlyConfigured('OIDC_CREATE_USERS=true не реализовано: нужен экран согласий (отдельная задача).')
+    raise ImproperlyConfigured('OIDC_CREATE_USERS=true is not implemented: a consent screen is needed (separate task).')
 if OIDC_ENABLED:
     _oidc_missing = [name for name in ('OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'OIDC_BROWSER_URL', 'OIDC_REDIRECT_URI')
                      if not globals()[name]]
     if _oidc_missing:
-        raise ImproperlyConfigured(f'OIDC_ENABLED=true, но не заданы: {", ".join(_oidc_missing)}')
+        raise ImproperlyConfigured(f'OIDC_ENABLED=true, but not set: {", ".join(_oidc_missing)}')
 
 # ─── Sign-in through Google and Telegram (9.68) ──────────────────────────────
 # Off by default: the routes answer 404 and the site shows no button.
@@ -405,7 +405,7 @@ for _flag_name, _required in (
 ):
     _missing = [name for name in _required if not globals()[name]]
     if globals()[_flag_name] and _missing:
-        raise ImproperlyConfigured(f'{_flag_name}=true, но не заданы: {", ".join(_missing)}')
+        raise ImproperlyConfigured(f'{_flag_name}=true, but not set: {", ".join(_missing)}')
 
 # ─── DRF ──────────────────────────────────────────────────────────────────────
 REST_FRAMEWORK = {
@@ -576,29 +576,29 @@ SPECTACULAR_SETTINGS = {
     'ENUM_GENERATE_CHOICE_DESCRIPTION': False,
     'TITLE': 'AUTOforYOU API',
     'DESCRIPTION': (
-        'Маркетплейс для автоперекупщиков: импорт битых авто с аукционов США '
-        '(Copart/IAAI), калькулятор стоимости «под ключ» в Украину, каталог объявлений.\n\n'
-        '**Аутентификация**: `POST /api/v1/auth/token/` ставит httpOnly-cookie `access` и `refresh`. '
-        'Для браузера: cookie `access` + заголовок `X-CSRFToken` на небезопасных методах '
-        '(токен — из cookie `csrftoken`, её ставит `GET /api/v1/auth/csrf/`). '
-        'Для API-клиентов: заголовок `Authorization: Bearer <access>`, CSRF не нужен.\n\n'
-        '⚠ **Тестовые тарифы** — все расчёты демонстрационные до подключения реальных ставок.'
+        'Marketplace for car resellers: import of damaged cars from US auctions (Copart/IAAI), a calculator of the '
+        'full price in Ukraine, a catalogue of ads.\n\n'
+        '**Authentication**: `POST /api/v1/auth/token/` sets the httpOnly cookies `access` and `refresh`. '
+        'In a browser: the `access` cookie and the `X-CSRFToken` header for unsafe methods '
+        '(the token is in the `csrftoken` cookie, set by `GET /api/v1/auth/csrf/`). '
+        'For API clients: the `Authorization: Bearer <access>` header, no CSRF.\n\n'
+        '⚠ **Test tariffs**: every calculation is a demonstration until the real rates are entered.'
     ),
     'VERSION': '2.0.0',
     'SERVE_INCLUDE_SCHEMA': False,
     'COMPONENT_SPLIT_REQUEST': True,
     'TAGS': [
-        {'name': 'auth', 'description': 'Регистрация и JWT-аутентификация'},
-        {'name': 'me', 'description': 'Личный кабинет (история расчётов, партнёры, контейнеры)'},
-        {'name': 'vehicles', 'description': 'Каталог автомобилей + VIN-отчёты'},
-        {'name': 'pricing', 'description': 'Калькулятор стоимости «под ключ» и тарифы'},
-        {'name': 'listings', 'description': 'Объявления маркетплейса'},
-        {'name': 'shipments', 'description': 'Логистика контейнеров'},
-        {'name': 'b2b', 'description': 'B2B-доска опта (только верифицированные дилеры)'},
-        {'name': 'payments', 'description': 'Платёжный шлюз LiqPay (checkout + webhook)'},
-        {'name': 'lots', 'description': 'Импорт лотов аукционов (только admin)'},
-        {'name': 'local', 'description': 'C2C: місцеві оголошення від користувачів (Авто в Україні)'},
-        {'name': 'legacy', 'description': 'Устаревшие эндпоинты'},
+        {'name': 'auth', 'description': 'Registration and JWT authentication'},
+        {'name': 'me', 'description': 'Account (saved calculations, partners, containers)'},
+        {'name': 'vehicles', 'description': 'Vehicle catalogue and VIN reports'},
+        {'name': 'pricing', 'description': 'Full import cost calculator and tariffs'},
+        {'name': 'listings', 'description': 'Marketplace listings'},
+        {'name': 'shipments', 'description': 'Container logistics'},
+        {'name': 'b2b', 'description': 'B2B wholesale board (verified dealers only)'},
+        {'name': 'payments', 'description': 'LiqPay payments (checkout and webhook)'},
+        {'name': 'lots', 'description': 'Import of auction lots (admin only)'},
+        {'name': 'local', 'description': 'C2C: ads of private sellers in Ukraine'},
+        {'name': 'legacy', 'description': 'Deprecated endpoints'},
     ],
 }
 
@@ -1448,12 +1448,12 @@ if globals().get('USE_S3') and globals().get('AWS_S3_CUSTOM_DOMAIN'):
     if not PRIVATE_S3_BUCKET_NAME and not _TESTING:
         import logging as _logging
         _logging.getLogger('core.settings').warning(
-            'S3_CUSTOM_DOMAIN раздаёт весь bucket публично, а приватные фото трекинга лежат в нём же '
-            '(private/). Задайте PRIVATE_S3_BUCKET_NAME (bucket без публичного домена) или закройте '
-            '/private/* правилом CDN.')
+            'S3_CUSTOM_DOMAIN serves the whole bucket publicly, and the private tracking photos are in the same '
+            'bucket (private/). Set PRIVATE_S3_BUCKET_NAME (a bucket without a public domain) or close '
+            '/private/* with a CDN rule.')
 
 if not DEBUG and not _TESTING and SITE_URL.startswith(('http://localhost', 'http://127.0.0.1')):
     import logging as _logging
     _logging.getLogger('core.settings').warning(
-        'SITE_URL указывает на localhost при DEBUG=false: ссылки в письмах будут вести на localhost. '
-        'Задайте SITE_URL=https://домен в .env.')
+        'SITE_URL points to localhost with DEBUG=false: links in emails will lead to localhost. '
+        'Set SITE_URL=https://domain in .env.')

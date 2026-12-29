@@ -223,7 +223,7 @@ class PublicIdTests(TestCase):
 class PublicIdConcurrencyTests(TransactionTestCase):
     def test_parallel_unique(self):
         if connection.vendor == 'sqlite':
-            self.skipTest('SQLite: нет построчных блокировок; проверяется в CI на PostgreSQL')
+            self.skipTest('SQLite: no row-level locks; checked in CI on PostgreSQL')
         set_partner()
         errors = []
 

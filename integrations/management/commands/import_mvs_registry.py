@@ -15,15 +15,15 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         if not module_enabled('mvs_registry'):
-            raise CommandError('MVS_REGISTRY_ENABLED=false: імпорт вимкнено.')
+            raise CommandError('MVS_REGISTRY_ENABLED=false: import is disabled.')
         try:
             batches = run_import(options['years'], options['force'])
         except MvsImportError as exc:
             raise CommandError(str(exc)) from exc
         if not batches:
-            self.stdout.write('Нових файлів немає.')
+            self.stdout.write('No new files.')
         for batch in batches:
             self.stdout.write(
                 f'{batch.source_year}: read {batch.rows_read}, saved {batch.rows_stored}, '
-                f'skipped {batch.rows_skipped}, зіпсованих {batch.rows_bad}, дані по {batch.slice_date}'
+                f'skipped {batch.rows_skipped}, corrupted {batch.rows_bad}, data for {batch.slice_date}'
             )

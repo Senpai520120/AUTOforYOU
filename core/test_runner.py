@@ -35,7 +35,7 @@ def _check_address(address):
     if host in _allowed_hosts():
         return
     raise ExternalNetworkBlocked(
-        f'Внешний сетевой запрос в тесте: {host}:{port}. Замокайте провайдер'
+        f'External network request in a test: {host}:{port}. Mock the provider'
     )
 
 

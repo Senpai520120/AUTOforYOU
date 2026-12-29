@@ -38,13 +38,13 @@ class _DryRun(Exception):
 
 
 class Command(BaseCommand):
-    help = 'Імпорт населених пунктів КАТОТТГ з CSV (див. docstring модуля: формат колонок).'
+    help = 'Import KATOTTG localities from CSV (see module docstring: column format).'
 
     def add_arguments(self, parser):
         parser.add_argument('--file', default='', help='Path to the CSV; by default KATOTTG_FILE from .env')
-        parser.add_argument('--dry-run', action='store_true', help='Лише план, нічого не записувати')
+        parser.add_argument('--dry-run', action='store_true', help='Plan only, write nothing')
         parser.add_argument('--deactivate-missing', action='store_true',
-                            help='Позначити відсутні у файлі пункти is_active=False (крім тих, що мають оголошення)')
+                            help='Mark localities missing from the file is_active=False (except those with listings)')
 
     def handle(self, *args, **options):
         path = options['file'] or getattr(settings, 'KATOTTG_FILE', '')
@@ -62,7 +62,7 @@ class Command(BaseCommand):
                 if options['dry_run']:
                     raise _DryRun
         except _DryRun:
-            self.stdout.write('DRY-RUN: нічого не записано.')
+            self.stdout.write('DRY-RUN: nothing written.')
         self._report(stats, kept_with_listings, options['dry_run'])
 
     # ─── reading ──────────────────────────────────────────────────────────────────
@@ -72,24 +72,24 @@ class Command(BaseCommand):
                 reader = csv.DictReader(fh)
                 missing = [c for c in REQUIRED if c not in (reader.fieldnames or [])]
                 if missing:
-                    raise CommandError(f'У файлі немає колонок: {", ".join(missing)}')
+                    raise CommandError(f'The file has no columns: {", ".join(missing)}')
                 rows = []
                 for n, row in enumerate(reader, start=2):
                     row = {k: (v or '').strip() for k, v in row.items() if k}
                     if not row['katottg'] or not row['name'] or not row['region_name']:
-                        raise CommandError(f'Row {n}: порожні katottg, name або region_name')
+                        raise CommandError(f'Row {n}: empty katottg, name or region_name')
                     limit = Region._meta.get_field('name').max_length
                     if len(row['region_name']) > limit:
-                        raise CommandError(f'Row {n}: region_name is longer than {limit} символів')
+                        raise CommandError(f'Row {n}: region_name is longer than {limit} characters')
                     rows.append(row)
         except FileNotFoundError as exc:
             raise CommandError(f'File not found: {path}') from exc
         except UnicodeDecodeError as exc:
-            raise CommandError(f'File {path} не в кодуванні UTF-8 (збережіть CSV як UTF-8): {exc.reason}') from exc
+            raise CommandError(f'File {path} is not in UTF-8 encoding (save the CSV as UTF-8): {exc.reason}') from exc
         codes = Counter(r['katottg'] for r in rows)
         dup = [c for c, k in codes.items() if k > 1]
         if dup:
-            raise CommandError(f'Повторені коди katottg: {", ".join(dup[:5])}')
+            raise CommandError(f'Duplicate katottg codes: {", ".join(dup[:5])}')
         return rows
 
     # ─── regions ──────────────────────────────────────────────────────────────────
@@ -170,11 +170,11 @@ class Command(BaseCommand):
         return with_listings
 
     def _report(self, stats, kept, dry_run):
-        prefix = 'План' if dry_run else 'Готово'
+        prefix = 'Plan' if dry_run else 'Done'
         self.stdout.write(self.style.SUCCESS(
-            f'{prefix}: new regions {stats["regions_created"]}, зіставлено {stats["regions_matched"]}; '
-            f'пунктів нових {stats["cities_created"]}, updated {stats["cities_updated"]}, '
-            f'без змін {stats["cities_unchanged"]}, deactivated {stats["cities_deactivated"]}.'
+            f'{prefix}: new regions {stats["regions_created"]}, matched {stats["regions_matched"]}; '
+            f'new localities {stats["cities_created"]}, updated {stats["cities_updated"]}, '
+            f'without changes {stats["cities_unchanged"]}, deactivated {stats["cities_deactivated"]}.'
         ))
         for c in kept:
-            self.stdout.write(f'  Лишено активним (є оголошення): #{c.pk} {c.name} ({c.region.name})')
+            self.stdout.write(f'  Kept active (has listings): #{c.pk} {c.name} ({c.region.name})')

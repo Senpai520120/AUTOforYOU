@@ -16,7 +16,7 @@ from pricing.calculator import FEES_STALE_DAYS
 
 
 class Command(BaseCommand):
-    help = 'Сравнить действующие сборы аукционов в БД с pricing/data/*.csv (расхождение = код 1)'
+    help = 'Compare the current auction fees in the DB with pricing/data/*.csv (a mismatch = exit code 1)'
 
     def add_arguments(self, parser):
         parser.add_argument('--date', help='Date to check against (default today), YYYY-MM-DD')

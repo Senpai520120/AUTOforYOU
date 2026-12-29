@@ -16,4 +16,4 @@ def on_calculation_saved(calculation) -> None:
         from metrics.services import record_metric
         record_metric(MetricKey.CALCULATION)
     except Exception:
-        logger.warning('pricing.hooks: не вдалося записати лічильник розрахунків', exc_info=True)
+        logger.warning('pricing.hooks: failed to write the calculations counter', exc_info=True)

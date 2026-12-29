@@ -42,11 +42,11 @@ class ListingRegistryView(_RegistryView):
     permission_classes = [permissions.AllowAny]
 
     @extend_schema(
-        tags=['local'], summary='Чи є авто оголошення у відкритому реєстрі МВС',
-        description='Без VIN і без дат операцій; якщо продавець приховав VIN - лише `verdict` '
-                    '(matches, differs, not_found). `available: false` - в оголошенні немає VIN або реєстр ще не '
-                    'завантажено. 404 - модуль вимкнено чи оголошення недоступне.',
-        responses={200: OpenApiResponse(description='Зведення по реєстру')},
+        tags=['local'], summary='Whether the car in the listing is in the open MVS registry',
+        description='No VIN and no operation dates; if the seller hid the VIN - only `verdict` '
+                    '(matches, differs, not_found). `available: false` - the listing has no VIN '
+                    'or the registry is not yet loaded. 404 - module disabled or listing unavailable.',
+        responses={200: OpenApiResponse(description='Registry summary')},
     )
     def get(self, request, pk):
         listing = self.get_listing(pk, public=True)
@@ -63,9 +63,9 @@ class ListingRegistryOperationsView(_RegistryView):
     throttle_scope = 'mvs_registry_operations'
 
     @extend_schema(
-        tags=['local'], summary='Усі операції реєстру по авто мого оголошення',
-        description='Власнику й модератору: VIN і дати операцій. Чужим - 404, анониму - 401.',
-        responses={200: OpenApiResponse(description='VIN і список операцій')},
+        tags=['local'], summary='All registry operations for the car in my listing',
+        description='For the owner and moderator: VIN and operation dates. For others - 404, for anonymous - 401.',
+        responses={200: OpenApiResponse(description='VIN and list of operations')},
     )
     def get(self, request, pk):
         listing = self.get_listing(pk, public=False)

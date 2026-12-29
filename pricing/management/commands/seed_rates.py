@@ -83,8 +83,8 @@ def fill_uk_names() -> int:
 
 
 class Command(BaseCommand):
-    help = ('Создаёт начальные тарифы (плейсхолдеры) в пустых справочниках. '
-            '--force: досоздать недостающие записи. Проверьте ставки растаможки!')
+    help = ('Creates starter tariffs (placeholders) in empty directories. '
+            '--force: create the missing records. Check the customs rates!')
 
     def add_arguments(self, parser):
         parser.add_argument('--force', action='store_true',

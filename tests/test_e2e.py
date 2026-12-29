@@ -83,7 +83,7 @@ class TestRegisterLoginProfileFlow(APITestCase):
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED, resp.data)
 
         user = User.objects.get(email=_REG_DATA['email'])
-        self.assertIsNotNone(user.agreed_to_terms_at, 'agreed_to_terms_at должен быть записан')
+        self.assertIsNotNone(user.agreed_to_terms_at, 'agreed_to_terms_at must be recorded')
 
         # Step 2: getting the JWT
         resp = self.client.post(TOKEN_URL, {
@@ -164,7 +164,7 @@ class TestCalculatorAPIE2E(CleanCacheTestCase):
             'customs_total_uah', 'total_usd', 'total_uah',
         ]
         for f in required:
-            self.assertIn(f, bd, f'Поле {f!r} отсутствует в breakdown')
+            self.assertIn(f, bd, f'Field {f!r} is missing in breakdown')
 
     def test_total_usd_equals_sum_of_usd_components(self):
         resp = self._calc()
@@ -180,13 +180,13 @@ class TestCalculatorAPIE2E(CleanCacheTestCase):
             + Decimal(bd['duty_usd'])
         )
         self.assertEqual(Decimal(bd['total_usd']), computed,
-                         'total_usd должен равняться сумме компонентов')
+                         'total_usd must equal the sum of the components')
 
     def test_is_estimate_always_true(self):
         resp = self._calc()
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
         self.assertTrue(resp.data.get('is_estimate'),
-                        'is_estimate должен быть True для демо-тарифов')
+                        'is_estimate must be True for demo tariffs')
 
     def test_known_auction_fee_copart_broker_5000(self):
         resp = self._calc()
@@ -312,13 +312,13 @@ class TestLiqPayPaymentFlow(TestCase):
     def test_valid_callback_promotes_listing(self):
         self._callback(self._checkout())
         self.listing.refresh_from_db()
-        self.assertIsNotNone(self.listing.promoted_until, 'ТОП должен быть применён после успешной оплаты')
+        self.assertIsNotNone(self.listing.promoted_until, 'TOP must be applied after a successful payment')
 
     # ── Invalid callback ───────────────────────────────────────────────────
 
     def test_invalid_signature_rejected_with_400(self):
         resp = self._callback(self._checkout(), key='WRONG_PRIVATE_KEY')
-        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST, 'Невірний підпис має давати 400')
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST, 'An invalid signature must return 400')
 
     def test_invalid_signature_does_not_change_payment_status(self):
         order_id = self._checkout()
@@ -390,7 +390,7 @@ class TestDealerApplicationFlowE2E(TestCase):
         approve_application(app, self.admin)
 
         self.applicant.refresh_from_db()
-        self.assertTrue(self.applicant.is_verified_dealer, 'is_verified_dealer должен стать True')
+        self.assertTrue(self.applicant.is_verified_dealer, 'is_verified_dealer must become True')
         self.assertEqual(self.applicant.role, 'dealer')
 
         # 4. After approval — access exists (the new token reflects the changes)

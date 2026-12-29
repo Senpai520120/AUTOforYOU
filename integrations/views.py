@@ -44,7 +44,7 @@ class VinReportsFlagMixin:
 
 @extend_schema(
     tags=['vehicles'],
-    summary='VIN-отчёт',
+    summary='VIN report',
     description=(
         'Returns an aggregated report by VIN: accident history, auctions, UA registries.\n\n'
         '**Important**: data is cached in the DB. If provider keys are missing, '
@@ -113,7 +113,7 @@ class VinReportView(VinReportsFlagMixin, APIView):
     ),
     responses={
         200: OpenApiResponse(description='Technical data from NHTSA vPIC'),
-        400: OpenApiResponse(description='Некорректный VIN'),
+        400: OpenApiResponse(description='Invalid VIN'),
         503: OpenApiResponse(description='NHTSA unavailable or VIN_DECODE_MODE=off'),
     },
 )
@@ -147,12 +147,12 @@ def _car_of(request) -> tuple[str, str, int] | None:
 
 @extend_schema(
     tags=['vehicles'],
-    summary='Відкликання моделі у США (NHTSA)',
+    summary='Recalls of a model in the US (NHTSA)',
     description=(
-        'Кампанії відкликання NHTSA за маркою, моделлю та роком (без VIN і без персональних даних).\n\n'
-        'Відповідь стосується моделі, а не конкретного авто. Якщо NHTSA недоступний або режим '
-        '`NHTSA_RECALLS_MODE=off` - `200` з порожнім списком (блок на сайті ховається). '
-        'Успішна відповідь кешується на добу.'
+        'NHTSA recall campaigns by make, model and year (no VIN and no personal data).\n\n'
+        'The response concerns the model, not a specific car. If NHTSA is unavailable or the mode '
+        '`NHTSA_RECALLS_MODE=off` - `200` with an empty list (the block on the site is hidden). '
+        'A successful response is cached for one day.'
     ),
     parameters=[
         OpenApiParameter('make', OpenApiTypes.STR, location=OpenApiParameter.QUERY, required=True),
@@ -160,8 +160,8 @@ def _car_of(request) -> tuple[str, str, int] | None:
         OpenApiParameter('year', OpenApiTypes.INT, location=OpenApiParameter.QUERY, required=True),
     ],
     responses={
-        200: OpenApiResponse(description='`count` і `results`: campaign, component, summary, report_date, url'),
-        400: OpenApiResponse(description='Не вказано або некоректно вказано make/model/year'),
+        200: OpenApiResponse(description='`count` and `results`: campaign, component, summary, report_date, url'),
+        400: OpenApiResponse(description='make/model/year not specified or invalid'),
     },
 )
 class RecallsView(APIView):
@@ -178,10 +178,11 @@ class RecallsView(APIView):
 
 @extend_schema(
     tags=['vehicles'],
-    summary='Оцінка краш-тестів моделі у США (NHTSA)',
+    summary='Crash test rating of a model in the US (NHTSA)',
     description=(
-        'Зірки NHTSA (1-5) за маркою, моделлю та роком: `rating` з полями overall, front, side, rollover, tested, url '
-        'або `null`, якщо модель не оцінювали. `pending: true` - відповідь ще завантажується, запитайте за кілька секунд.'
+        'NHTSA stars (1-5) by make, model and year: `rating` with the fields overall, front, side, '
+        'rollover, tested, url or `null` if the model was not rated. '
+        '`pending: true` - the response is still loading, ask again in a few seconds.'
     ),
     parameters=[
         OpenApiParameter('make', OpenApiTypes.STR, location=OpenApiParameter.QUERY, required=True),
@@ -189,8 +190,8 @@ class RecallsView(APIView):
         OpenApiParameter('year', OpenApiTypes.INT, location=OpenApiParameter.QUERY, required=True),
     ],
     responses={
-        200: OpenApiResponse(description='`rating` і `pending`'),
-        400: OpenApiResponse(description='Не вказано або некоректно вказано make/model/year'),
+        200: OpenApiResponse(description='`rating` and `pending`'),
+        400: OpenApiResponse(description='make/model/year not specified or invalid'),
     },
 )
 class SafetyRatingView(APIView):
@@ -207,22 +208,22 @@ class SafetyRatingView(APIView):
 
 @extend_schema(
     tags=['vehicles'],
-    summary='Перевірка по реєстрах України (Opendatabot)',
+    summary='Check against Ukrainian registries (Opendatabot)',
     description=(
-        'Повертає дані з українських реєстрів: власники, пробіг, обтяження (арешти/застави).\n\n'
-        'Результат кешується — повторний запрос по тому ж VIN/номеру не звертається до API.\n\n'
-        '**Без ключа** (`OPENDATABOT_API_KEY` не задано): `demo: true`, безпечний fallback.\n\n'
-        '**З ключем**: реальні дані з Opendatabot.'
+        'Returns data from Ukrainian registries: owners, mileage, encumbrances (liens/pledges).\n\n'
+        'The result is cached — a repeated request for the same VIN/number does not call the API.\n\n'
+        '**Without a key** (`OPENDATABOT_API_KEY` not set): `demo: true`, safe fallback.\n\n'
+        '**With a key**: real data from Opendatabot.'
     ),
     parameters=[
         OpenApiParameter('vin', OpenApiTypes.STR, location=OpenApiParameter.PATH,
-                         description='VIN (17 символів) або `_` при пошуку за номером'),
+                         description='VIN (17 characters) or `_` when searching by number'),
         OpenApiParameter('plate', OpenApiTypes.STR, location=OpenApiParameter.QUERY,
                          description='Plate number (for example AA1234BB). If given, the search is by plate number.'),
     ],
     responses={
-        200: OpenApiResponse(description='Звіт реєстру (реальний або демо)'),
-        400: OpenApiResponse(description='Некоректний VIN або не вказано ані VIN, ані номер'),
+        200: OpenApiResponse(description='Registry report (real or demo)'),
+        400: OpenApiResponse(description='Invalid VIN or neither VIN nor number provided'),
     },
 )
 class RegistryReportView(VinReportsFlagMixin, APIView):
@@ -286,21 +287,21 @@ class RegistryReportView(VinReportsFlagMixin, APIView):
 
 @extend_schema(
     tags=['lots'],
-    summary='Імпорт лоту аукціону',
+    summary='Auction lot import',
     description=(
-        'Тільки для адміністраторів.\n\n'
-        '**source=manual** (за замовчуванням): `lot_data` з полями лоту. '
-        'Помилки повертаються по полях у `field_errors`.\n\n'
-        '**source=apify**: імпорт за посиланням не налаштовано (503), джерело аукціонів не обрано.\n\n'
-        'Повторний імпорт того ж VIN не створює друге оголошення. Фото аукціонів не зберігаються.'
+        'Administrators only.\n\n'
+        '**source=manual** (default): `lot_data` with the lot fields. '
+        'Errors are returned per field in `field_errors`.\n\n'
+        '**source=apify**: import by link is not configured (503), the auction source is not selected.\n\n'
+        'Re-importing the same VIN does not create a second listing. Auction photos are not stored.'
     ),
     request=LotImportRequestSerializer,
     responses={
-        201: OpenApiResponse(description='Лот створено'),
-        200: OpenApiResponse(description='Оголошення з таким VIN вже існувало'),
-        400: OpenApiResponse(description='Помилка валідації'),
-        403: OpenApiResponse(description='Тільки адміністратори'),
-        503: OpenApiResponse(description='Джерело не налаштоване або вимкнене'),
+        201: OpenApiResponse(description='Lot created'),
+        200: OpenApiResponse(description='A listing with this VIN already existed'),
+        400: OpenApiResponse(description='Validation error'),
+        403: OpenApiResponse(description='Administrators only'),
+        503: OpenApiResponse(description='Source not configured or disabled'),
     },
 )
 class LotImportView(APIView):
@@ -328,7 +329,7 @@ class LotImportView(APIView):
         try:
             vehicle, listing, created = import_lot(lot_data, seller=request.user)
         except ValueError as exc:
-            logger.warning('Імпорт лоту відхилено: %s', type(exc).__name__)
+            logger.warning('Lot import rejected: %s', type(exc).__name__)
             return Response({'error': 'Не вдалося імпортувати лот. Перевірте дані.'}, status=status.HTTP_400_BAD_REQUEST)
         record_success('lots')
 

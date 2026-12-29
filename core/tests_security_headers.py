@@ -123,7 +123,7 @@ class BuildSecuritySettingsTests(SimpleTestCase):
     def test_hsts_max_age_zero_is_allowed_negative_fails(self):
         cfg = build_security_settings({'TLS_MODE': 'letsencrypt', 'HSTS_MAX_AGE': '0'})
         self.assertEqual(cfg['SECURE_HSTS_SECONDS'], 0)
-        with self.assertRaisesMessage(ValueError, 'не может быть отрицательным'):
+        with self.assertRaisesMessage(ValueError, 'cannot be negative'):
             build_security_settings({'TLS_MODE': 'letsencrypt', 'HSTS_MAX_AGE': '-1'})
 
     def test_empty_flag_value_falls_back_to_default(self):

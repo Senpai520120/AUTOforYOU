@@ -47,4 +47,4 @@ def send_funnel_report_telegram(self, text: str):
         raise self.retry(exc=ConnectionError('TelegramRetryAfter'),
                          countdown=min(int(retry_after) + 1, RETRY_AFTER_MAX_COUNTDOWN))
     if not result.ok:
-        raise RuntimeError(f'Telegram відхилив звіт: {result.reason}')
+        raise RuntimeError(f'Telegram rejected the report: {result.reason}')

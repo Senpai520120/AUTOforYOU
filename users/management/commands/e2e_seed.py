@@ -61,7 +61,7 @@ def require_e2e_allowed():
 
 
 class Command(BaseCommand):
-    help = 'Создаёт тестовые данные для e2e (только E2E_SEED_ALLOWED=true, пароль из E2E_PASSWORD).'
+    help = 'Creates test data for e2e (only E2E_SEED_ALLOWED=true, password from E2E_PASSWORD).'
 
     def handle(self, *args, **options):
         require_e2e_allowed()

@@ -20,7 +20,7 @@ from local_listings.photo_hash import photo_hash
 
 
 class Command(BaseCommand):
-    help = 'Створити мініатюри (і за бажанням зменшити оригінали) для фото оголошень.'
+    help = 'Create thumbnails (and optionally shrink originals) for listing photos.'
 
     def add_arguments(self, parser):
         parser.add_argument('--dry-run', action='store_true')
@@ -58,10 +58,10 @@ class Command(BaseCommand):
                     stats['skipped'] += 1
             except (OSError, ImageUploadError) as exc:
                 broken.append(f'#{img.pk} {img.image.name}: {exc}')
-        prefix = 'План' if opts['dry_run'] else 'Готово'
+        prefix = 'Plan' if opts['dry_run'] else 'Done'
         self.stdout.write(self.style.SUCCESS(
-            f'{prefix}: мініатюр {stats["thumbs"]}, зменшено оригіналів {stats["resized"]}, '
-            f'вже з мініатюрою {stats["skipped"]}, damaged {len(broken)}.'
+            f'{prefix}: thumbnails {stats["thumbs"]}, originals shrunk {stats["resized"]}, '
+            f'already with a thumbnail {stats["skipped"]}, damaged {len(broken)}.'
         ))
         for line in broken:
             self.stdout.write(f'  Damaged (not deleted): {line}')

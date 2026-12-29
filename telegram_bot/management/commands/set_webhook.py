@@ -8,8 +8,8 @@ from telegram_bot.webhook_setup import WebhookConfigError, build_webhook_config,
 
 class Command(BaseCommand):
     help = (
-        'Устанавливает Telegram webhook (для прод. деплоя). Адрес по умолчанию: SITE_URL + /api/v1/telegram/webhook/. '
-        'Требует TELEGRAM_WEBHOOK_SECRET. Снять webhook: manage.py unset_webhook.'
+        'Sets the Telegram webhook (for prod deployment). Default address: SITE_URL + /api/v1/telegram/webhook/. '
+        'Requires TELEGRAM_WEBHOOK_SECRET. To remove the webhook: manage.py unset_webhook.'
     )
 
     def add_arguments(self, parser):

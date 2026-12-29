@@ -28,20 +28,20 @@ def normalize(apps, schema_editor):
     for bad, good in STATUS_REMAP.items():
         count = Listing.objects.filter(status=bad).update(status=good)
         if count:
-            logger.warning('listings: status %r -> %r, записей: %d', bad, good, count)
+            logger.warning('listings: status %r -> %r, records: %d', bad, good, count)
 
     # Everything else unknown goes to the model default, otherwise the migration would fail.
     rest = Listing.objects.exclude(status__in=VALID_STATUS).update(status='in_transit')
     if rest:
-        logger.warning('listings: неизвестный status -> in_transit, записей: %d', rest)
+        logger.warning('listings: unknown status -> in_transit, records: %d', rest)
 
     ch = Listing.objects.exclude(channel__in=VALID_CHANNEL).update(channel='retail')
     if ch:
-        logger.warning('listings: неизвестный channel -> retail, записей: %d', ch)
+        logger.warning('listings: unknown channel -> retail, records: %d', ch)
 
     cur = Listing.objects.exclude(currency__in=VALID_CURRENCY).update(currency='USD')
     if cur:
-        logger.warning('listings: неизвестная currency -> USD, записей: %d', cur)
+        logger.warning('listings: unknown currency -> USD, records: %d', cur)
 
 
 class Migration(migrations.Migration):

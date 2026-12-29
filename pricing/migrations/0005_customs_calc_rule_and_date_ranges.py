@@ -17,7 +17,7 @@ def check_ranges(apps, schema_editor):
         if ids:
             bad.append(f'{name}: {ids}')
     if bad:
-        raise RuntimeError('Тарифы с датой «по» раньше даты «с» (исправьте в админке): ' + '; '.join(bad))
+        raise RuntimeError('Tariffs with an end date earlier than the start date (fix in the admin): ' + '; '.join(bad))
 
 
 class Migration(migrations.Migration):

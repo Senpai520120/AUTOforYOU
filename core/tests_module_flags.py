@@ -118,7 +118,7 @@ class TestFrozenRoutes(TestCase):
             with self.subTest(path=path):
                 self.assertTrue(
                     frozen_module_for(path) == 'lots' or any(m in path for m in VIN_ROUTE_MARKERS),
-                    f'{path}: не классифицирован',
+                    f'{path}: not classified',
                 )
 
     def test_vin_decode_not_frozen(self):

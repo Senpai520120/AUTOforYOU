@@ -827,7 +827,7 @@ class TestLandedCostE2ECopartBroker(CleanCacheTestCase):
         breakdown, _ = self._build()
         for field_name in ('excise_uah', 'duty_uah', 'vat_uah', 'pension_fund_uah', 'total_uah'):
             val = getattr(breakdown, field_name)
-            self.assertGreater(val, D('0'), f'{field_name} должен быть > 0')
+            self.assertGreater(val, D('0'), f'{field_name} must be > 0')
 
 
 # ── Reference cache + invalidation ───────────────────────────────────────────
@@ -853,7 +853,7 @@ class TestPricingCacheInvalidation(CleanCacheTestCase):
         rate.rate = D('41.50')
         rate.save()
 
-        self.assertIsNone(cache.get(KEYS['exchange']), 'Кэш не сброшен после save()')
+        self.assertIsNone(cache.get(KEYS['exchange']), 'Cache was not reset after save()')
 
     @cache_invalidation_immediate
     def test_delete_exchange_rate_invalidates_cache(self):
@@ -870,7 +870,7 @@ class TestPricingCacheInvalidation(CleanCacheTestCase):
         self.assertIsNotNone(cache.get(KEYS['exchange']))
 
         rate.delete()
-        self.assertIsNone(cache.get(KEYS['exchange']), 'Кэш не сброшен после delete()')
+        self.assertIsNone(cache.get(KEYS['exchange']), 'Cache was not reset after delete()')
 
     @cache_invalidation_immediate
     def test_cache_repopulates_after_invalidation(self):

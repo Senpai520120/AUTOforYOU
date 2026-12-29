@@ -5,8 +5,8 @@ from integrations.models import RegistryReport
 
 class Command(BaseCommand):
     help = (
-        'Удаляет кэшированные RegistryReport с полем error в payload (в них мог оказаться API-ключ). '
-        'По умолчанию dry-run: только печатает количество. Удаление — с флагом --confirm.'
+        'Deletes cached RegistryReport records with the error field in the payload (it could contain an API key). '
+        'By default dry-run: it only prints the count. Deletion requires the --confirm flag.'
     )
 
     def add_arguments(self, parser):

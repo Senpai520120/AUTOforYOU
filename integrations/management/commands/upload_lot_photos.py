@@ -36,7 +36,7 @@ from vehicles.models import VehicleImage
 
 
 class Command(BaseCommand):
-    help = 'Скачивает фото лотов из source_url и сохраняет в хранилище (S3 или local).'
+    help = 'Downloads lot photos from source_url and saves them to storage (S3 or local).'
 
     def add_arguments(self, parser):
         parser.add_argument('--limit', type=int, default=0, help='Maximum photos per run (0=all)')
@@ -45,7 +45,7 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         from core.modules import module_enabled
         if not module_enabled('lots'):
-            raise CommandError('Модуль лотів заморожено (LOTS_ENABLED=false). Перенесення фото вимкнено.')
+            raise CommandError('The lots module is frozen (LOTS_ENABLED=false). Photo transfer is disabled.')
         allowed_hosts = list(getattr(settings, 'LOT_PHOTO_ALLOWED_HOSTS', []) or [])
         if not allowed_hosts:
             self.stdout.write(self.style.WARNING(
@@ -54,7 +54,7 @@ class Command(BaseCommand):
             return
 
         use_s3 = getattr(settings, 'USE_S3', False)
-        storage_label = 'S3' if use_s3 else 'локальная папка media/'
+        storage_label = 'S3' if use_s3 else 'local folder media/'
 
         qs = VehicleImage.objects.filter(source_url__gt='', image='').order_by('id')
         limit = options['limit']

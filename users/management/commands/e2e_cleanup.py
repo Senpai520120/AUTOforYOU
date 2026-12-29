@@ -19,7 +19,7 @@ from users.management.commands.e2e_seed import (
 
 
 class Command(BaseCommand):
-    help = 'Удаляет пользователей @e2e.test и записи с префиксом [E2E] (только E2E_SEED_ALLOWED=true).'
+    help = 'Deletes users @e2e.test and records with the [E2E] prefix (only E2E_SEED_ALLOWED=true).'
 
     def handle(self, *args, **options):
         require_e2e_allowed()

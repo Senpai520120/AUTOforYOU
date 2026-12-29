@@ -393,7 +393,7 @@ class DealerPendingUniqueTests(CleanCacheTestCase):
 class DealerPendingConcurrencyTests(TransactionTestCase):
     """D8: real concurrency — PostgreSQL only (SQLite does not give concurrent writes)."""
 
-    @unittest.skipUnless(connection.vendor == 'postgresql', 'нужен PostgreSQL')
+    @unittest.skipUnless(connection.vendor == 'postgresql', 'needs PostgreSQL')
     def test_parallel_applications_give_one_pending(self):
         user = make_user('race@test.com')
         barrier = threading.Barrier(2)

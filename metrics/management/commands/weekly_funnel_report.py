@@ -4,7 +4,7 @@ from metrics.reports import build_report, dispatch_report
 
 
 class Command(BaseCommand):
-    help = 'Отчёт о воронке за последние полные дни: только счётчики, без ПДн (9.50).'
+    help = 'Funnel report for the last full days: counters only, no personal data (9.50).'
 
     def add_arguments(self, parser):
         parser.add_argument('--days', type=int, default=7, help='How many full days, including yesterday')

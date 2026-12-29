@@ -239,7 +239,7 @@ class TestRegenerateCommand(APITestCase):
         out = self.run_cmd()
         img.refresh_from_db()
         self.assertEqual(img.thumbnail.name, first)
-        self.assertIn('мініатюр 0', out)
+        self.assertIn('thumbnails 0', out)
 
     def test_resize_originals_replaces_and_deletes_old(self):
         img = self.old_photo()

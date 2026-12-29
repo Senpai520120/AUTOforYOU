@@ -25,7 +25,7 @@ MAX_RESPONSE_BYTES = 1_000_000
 
 
 def _reject_constant(name):
-    raise ValueError(f'недопустимая константа JSON: {name}')
+    raise ValueError(f'invalid JSON constant: {name}')
 
 
 class RatesUnavailable(Exception):

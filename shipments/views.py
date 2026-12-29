@@ -30,8 +30,8 @@ def _visible_to(user):
 @extend_schema_view(
     get=extend_schema(
         tags=['shipments'],
-        summary='Список контейнерів',
-        description='Повертає контейнери, які відстежує поточний користувач. Адміністратор бачить усі.',
+        summary='List of containers',
+        description='Returns the containers the current user tracks. An administrator sees all.',
     ),
 )
 class ShipmentListView(generics.ListAPIView):
@@ -51,8 +51,8 @@ class ShipmentListView(generics.ListAPIView):
 @extend_schema_view(
     get=extend_schema(
         tags=['shipments'],
-        summary='Деталі контейнера + історія подій',
-        description='Доступно лише тим, хто відстежує контейнер, і адміністраторам.',
+        summary='Container details + event history',
+        description='Available only to those who track the container, and to administrators.',
     ),
 )
 class ShipmentDetailView(generics.RetrieveAPIView):
@@ -65,10 +65,10 @@ class ShipmentDetailView(generics.RetrieveAPIView):
 
 @extend_schema(
     tags=['shipments'],
-    summary='Фото події трекінгу (приватне)',
+    summary='Photo of a tracking event (private)',
     description=(
-        'Файл фото з приватного сховища. Доступ: хто відстежує контейнер, адміністратор, '
-        'або співробітник з правом перегляду подій трекінгу в адмінці. Чужим — 404.'
+        'File photo from private storage. Access: who tracks the container, an administrator, '
+        'or a staff member with the right to view tracking events in the admin. For others - 404.'
     ),
     responses={(200, 'image/*'): OpenApiTypes.BINARY},
     # The Django session (admin) is not described in the schema: otherwise there is a cookieAuth name conflict.

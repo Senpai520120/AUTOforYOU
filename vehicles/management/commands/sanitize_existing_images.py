@@ -34,7 +34,7 @@ def _targets():
 
 
 class Command(BaseCommand):
-    help = 'Очищает уже загруженные фото от EXIF и переименовывает в uuid (по умолчанию dry-run).'
+    help = 'Cleans already uploaded photos of EXIF and renames them to uuid (dry-run by default).'
 
     def add_arguments(self, parser):
         parser.add_argument('--apply', action='store_true', help='Apply the changes (without the flag — only the plan).')

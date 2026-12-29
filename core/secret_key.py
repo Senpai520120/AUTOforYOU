@@ -18,7 +18,7 @@ MIN_PROD_KEY_LENGTH = 50
 PLACEHOLDER_MARKERS = ('REPLACE', 'local-docker-dev', 'django-insecure', 'not-for-production', 'e2e-only', 'your-')
 SAFE_DEBUG_HOSTS = {'localhost', '127.0.0.1', '0.0.0.0', 'backend', 'testserver'}
 GENERATE_HINT = (
-    'Сгенерировать: python -c "from django.core.management.utils import get_random_secret_key; '
+    'Generate one: python -c "from django.core.management.utils import get_random_secret_key; '
     'print(get_random_secret_key())"'
 )
 
@@ -58,11 +58,11 @@ def resolve_secret_key(env: Mapping, *, debug: bool, testing: bool, base_dir) ->
     if not key:
         if debug:
             return _dev_key(env, base_dir)
-        raise ImproperlyConfigured(f'SECRET_KEY не задан. На проде SECRET_KEY обязателен. {GENERATE_HINT}')
+        raise ImproperlyConfigured(f'SECRET_KEY is not set. In production SECRET_KEY is required. {GENERATE_HINT}')
     if not debug and not testing:
         if len(key) < MIN_PROD_KEY_LENGTH or any(m.lower() in key.lower() for m in PLACEHOLDER_MARKERS):
             raise ImproperlyConfigured(
-                f'SECRET_KEY похож на заглушку из шаблона или короче {MIN_PROD_KEY_LENGTH} символов. '
+                f'SECRET_KEY looks like a template placeholder or is shorter than {MIN_PROD_KEY_LENGTH} characters. '
                 f'{GENERATE_HINT}'
             )
     return key
@@ -90,7 +90,7 @@ def check_debug_hosts(env: Mapping, *, debug: bool, allowed_hosts) -> None:
     public = sorted(h for h in hosts if h and h.lstrip('.') not in SAFE_DEBUG_HOSTS)
     if public:
         raise ImproperlyConfigured(
-            f'DEBUG=true при публичном хосте ({", ".join(public)}): на сервере это '
-            'отключает защиту (HTTPS-заголовки, безопасные cookie) и показывает трассировки. '
-            'Поставьте DEBUG=false в .env.'
+            f'DEBUG=true with a public host ({", ".join(public)}): on the server this '
+            'disables protection (HTTPS headers, secure cookies) and shows tracebacks. '
+            'Set DEBUG=false in .env.'
         )

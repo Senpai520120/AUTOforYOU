@@ -21,7 +21,7 @@ def _csv_buyer_fee(price, member='public', payment='secured', title='clean', auc
     rows = [r for r in fee_tables.load_tier_rows()
             if (r['auction'], r['member_type'], r['payment_type'], r['title_type']) == (auction, member, payment, title)
             and r['bid_min'] <= price and (r['bid_max'] is None or price <= r['bid_max'])]
-    assert len(rows) == 1, f'в CSV для цены {price} найдено {len(rows)} строк'
+    assert len(rows) == 1, f'in CSV for price {price} found {len(rows)} rows'
     row = rows[0]
     fee = row['fee_flat'] if row['fee_flat'] is not None else price * row['fee_percent']
     return fee.quantize(CENT)

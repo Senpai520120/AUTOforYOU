@@ -268,7 +268,7 @@ class DemoTelegramProvider(TelegramProvider):
         return self._record_change(chat_id, message_id, f'[delete #{message_id}]')
 
     def bot(self):
-        raise RuntimeError('В демо-режиме aiogram.Bot не создаётся (TELEGRAM_MODE=demo)')
+        raise RuntimeError('In demo mode aiogram.Bot is not created (TELEGRAM_MODE=demo)')
 
 
 class DisabledTelegramProvider(TelegramProvider):
@@ -295,7 +295,7 @@ class DisabledTelegramProvider(TelegramProvider):
         return self._skip()
 
     def bot(self):
-        raise RuntimeError('Telegram не налаштовано: бот недоступен')
+        raise RuntimeError('Telegram is not configured: the bot is unavailable')
 
 
 def get_telegram_provider() -> TelegramProvider:

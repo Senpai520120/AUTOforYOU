@@ -25,7 +25,7 @@ User = get_user_model()
 
 
 class Command(BaseCommand):
-    help = 'Импортирует лот аукциона в Vehicle + Listing.'
+    help = 'Imports an auction lot into Vehicle + Listing.'
 
     def add_arguments(self, parser):
         parser.add_argument('--json', dest='json_str', help='JSON string with the lot data')
@@ -37,9 +37,9 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         if not module_enabled('lots'):
-            raise CommandError('Модуль лотів заморожено (LOTS_ENABLED=false). Імпорт вимкнено.')
+            raise CommandError('The lots module is frozen (LOTS_ENABLED=false). Import is disabled.')
         if resolve_mode('lots', False, needs_credentials=False).mode == MODE_OFF:
-            raise CommandError('Імпорт лотів вимкнено (LOTS_MODE).')
+            raise CommandError('Lot import is disabled (LOTS_MODE).')
         seller = self._resolve_seller(options['seller_email'])
 
         lot_data = ManualLotProvider().fetch_lot(self._load_json(options))
@@ -48,7 +48,7 @@ class Command(BaseCommand):
 
         vehicle, listing, created = import_lot(lot_data, seller=seller)
 
-        action = 'Создан' if created else 'Обновлён'
+        action = 'Created' if created else 'Updated'
         self.stdout.write(self.style.SUCCESS(
             f'{action}: Vehicle #{vehicle.id} ({vehicle.vin}), '
             f'Listing #{listing.id} [{listing.status}]'
@@ -83,7 +83,7 @@ class Command(BaseCommand):
     def _resolve_seller(self, email: str | None):
         email = email or settings.LOTS_IMPORT_SELLER_EMAIL
         if not email:
-            raise CommandError('Вкажіть --seller-email або LOTS_IMPORT_SELLER_EMAIL у .env.')
+            raise CommandError('Specify --seller-email or LOTS_IMPORT_SELLER_EMAIL in .env.')
         try:
             return User.objects.get(email=email)
         except User.DoesNotExist:

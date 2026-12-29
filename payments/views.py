@@ -172,8 +172,8 @@ class LiqPayCallbackView(APIView):
 
 @extend_schema(
     tags=['payments'],
-    summary='Публічна конфігурація оплати',
-    description='Без секретів: `enabled` (PAYMENTS_ENABLED), `configured` (провайдер налаштовано), `sandbox` (LIQPAY_SANDBOX).',
+    summary='Public payment configuration',
+    description='No secrets: `enabled` (PAYMENTS_ENABLED), `configured` (provider configured), `sandbox` (LIQPAY_SANDBOX).',
     responses={200: OpenApiResponse(description='{"enabled": bool, "configured": bool, "sandbox": bool}')},
 )
 class PaymentConfigView(APIView):
@@ -192,10 +192,10 @@ class PaymentConfigView(APIView):
 @extend_schema(
     tags=['payments'],
     summary='Status of the own payment',
-    description='Тільки автор платежу (чужий - 404, анонім - 401). При PAYMENTS_ENABLED=false - 404.',
+    description='Only the payment author (others get 404, anonymous 401). With PAYMENTS_ENABLED=false - 404.',
     responses={
         200: OpenApiResponse(description='status, purpose, amount, currency, tariff, local_listing_id, applied'),
-        404: OpenApiResponse(description='Немає платежу, чужий платіж або платежі вимкнені'),
+        404: OpenApiResponse(description='No payment, a payment of another user, or payments disabled'),
     },
 )
 class PaymentStatusView(APIView):
@@ -233,12 +233,12 @@ def _own_history(user):
 
 @extend_schema(
     tags=['payments'],
-    summary='Історія власних платежів',
+    summary='History of own payments',
     description=(
-        'Тільки платежі автора, нові зверху, з пагінацією. У відповіді немає полів LiqPay, email і ключів. '
-        'Анонім - 401. При PAYMENTS_ENABLED=false - 404 (як і решта платіжних ендпоінтів).'
+        'Only payments of the author, newest first, paginated. The response has no LiqPay fields, email or keys. '
+        'Anonymous - 401. With PAYMENTS_ENABLED=false - 404 (like the other payment endpoints).'
     ),
-    responses={200: PaymentHistorySerializer(many=True), 404: OpenApiResponse(description='Платежі вимкнені')},
+    responses={200: PaymentHistorySerializer(many=True), 404: OpenApiResponse(description='Payments disabled')},
 )
 class PaymentHistoryView(APIView):
     permission_classes = [IsAuthenticated]

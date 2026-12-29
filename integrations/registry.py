@@ -41,7 +41,7 @@ _REGISTRY: dict = {}
 
 def register_provider(key, title, status_fn, env_vars=(), checklist_anchor=''):
     if key in _REGISTRY:
-        raise ImproperlyConfigured(f'Провайдер интеграций «{key}» уже зарегистрирован.')
+        raise ImproperlyConfigured(f'Integration provider «{key}» is already registered.')
     _REGISTRY[key] = RegisteredProvider(key, title, status_fn, tuple(env_vars), checklist_anchor)
 
 

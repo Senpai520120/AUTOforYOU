@@ -1048,7 +1048,7 @@ class AuthzMatrixTests(CleanCacheTestCase):
         resp = self._call(case, self._client(who))
         self.assertEqual(resp.status_code, expected, f'{case.cid} as {who}: {self._body(resp)[:300]!r}')
         if case.state and check_state:
-            self.assertEqual(case.state(self.ctx), before, f'{case.cid} as {who}: данные владельца изменились')
+            self.assertEqual(case.state(self.ctx), before, f'{case.cid} as {who}: the data of the owner changed')
         return resp
 
     # ---- checks ----------------------------------------------------------------
@@ -1061,15 +1061,15 @@ class AuthzMatrixTests(CleanCacheTestCase):
             if case.forbid:
                 body = self._body(resp).decode()
                 for marker in case.forbid(self.ctx):
-                    self.assertNotIn(marker, body, f'{case.cid}: в ответе постороннему чужие данные')
+                    self.assertNotIn(marker, body, f'{case.cid}: a stranger gets the data of others')
             if case.ids:
                 self.assertEqual(self._ids_in(resp), set(),
-                                 f'{case.cid}: посторонний не должен видеть в списке ничего')
+                                 f'{case.cid}: a stranger must see nothing in the list')
 
     def check_owner(self, case):
         resp = self._run_owner(case)
         if case.ids and resp.status_code < 400:
-            self.assertTrue(case.ids(self.ctx) <= self._ids_in(resp), f'{case.cid}: владелец не видит свои объекты')
+            self.assertTrue(case.ids(self.ctx) <= self._ids_in(resp), f'{case.cid}: the owner does not see their own objects')
 
     def _run_owner(self, case):
         resp = self._call(case, self._client(case.owner))
@@ -1088,15 +1088,15 @@ class AuthzMatrixTests(CleanCacheTestCase):
         token = VersionedRefreshToken.for_user(self.ctx.u[case.owner]).access_token
         client.cookies[settings.AUTH_COOKIE_ACCESS_NAME] = str(token)
         resp = self._call(case, client)
-        self.assertEqual(resp.status_code, 403, f'{case.cid}: без CSRF-заголовка {self._body(resp)[:200]!r}')
-        self.assertIn('CSRF', str(resp.json().get('detail', '')), f'{case.cid}: 403 не от CSRF-проверки')
+        self.assertEqual(resp.status_code, 403, f'{case.cid}: without the CSRF header {self._body(resp)[:200]!r}')
+        self.assertIn('CSRF', str(resp.json().get('detail', '')), f'{case.cid}: 403 is not from the CSRF check')
         if case.state:
             self.assertEqual(case.state(self.ctx), before)
         # positive control: the same client with a valid token passes CSRF (the owner's code)
         client.cookies['csrftoken'] = 'a' * 64
         client.credentials(HTTP_X_CSRFTOKEN='a' * 64)
         ok = self._call(case, client)
-        self.assertEqual(ok.status_code, case.owner_code, f'{case.cid}: с X-CSRFToken {self._body(ok)[:200]!r}')
+        self.assertEqual(ok.status_code, case.owner_code, f'{case.cid}: with X-CSRFToken {self._body(ok)[:200]!r}')
 
 
 def _install(cls, case):
@@ -1119,12 +1119,12 @@ class AuthzMatrixCompletenessTests(CleanCacheTestCase):
 
     def test_every_private_endpoint_is_in_matrix(self):
         problems, _ = authz_gaps(get_resolver().url_patterns)
-        self.assertEqual(problems, [], 'Матрица прав неполная (tests/test_authz_matrix.py): добавьте Case')
+        self.assertEqual(problems, [], 'The matrix of rights is incomplete (tests/test_authz_matrix.py): add a Case')
 
     def test_matrix_has_no_stale_rows(self):
         _, seen = authz_gaps(get_resolver().url_patterns)
-        self.assertEqual(sorted(MATRIX_NAMES - seen), [], 'Строки матрицы без эндпоинта (переименован/удалён?)')
-        self.assertEqual(sorted(set(PUBLIC) - seen), [], 'В белом списке публичных есть несуществующие URL')
+        self.assertEqual(sorted(MATRIX_NAMES - seen), [], 'Matrix rows without an endpoint (renamed or removed?)')
+        self.assertEqual(sorted(set(PUBLIC) - seen), [], 'The list of public URLs has ones that do not exist')
 
     def test_matrix_and_public_do_not_overlap(self):
         self.assertEqual(sorted(MATRIX_NAMES & set(PUBLIC)), [])
@@ -1241,10 +1241,10 @@ class InfraExposureTests(CleanCacheTestCase):
                 mappings.extend(re.findall(r'"([^"]*)"', stripped))
             else:
                 in_ports = False
-        self.assertTrue(mappings, 'в docker-compose.yml не найдено ни одного проброса портов')
+        self.assertTrue(mappings, 'no port mapping found in docker-compose.yml')
         public = [m for m in mappings if not m.startswith('127.0.0.1:')]
         self.assertEqual(public, ['${NGINX_PORT:-80}:80', '${NGINX_HTTPS_PORT:-443}:443'],
-                         'наружу должен смотреть только nginx (80 и 443, задача 7.1)')
+                         'only nginx may face outside (80 and 443, task 7.1)')
 
 
     def test_every_process_that_works_with_photos_has_the_media_volumes(self):

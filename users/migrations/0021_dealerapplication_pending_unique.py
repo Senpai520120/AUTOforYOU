@@ -17,10 +17,10 @@ def check_pending_duplicates(apps, schema_editor):
     if duplicates:
         lines = [f'  user_id={user_id}: заявки id={ids}' for user_id, ids in sorted(duplicates.items())]
         raise RuntimeError(
-            'Миграция users.0021 остановлена: у пользователей несколько заявок дилера в статусе '
-            'pending. Автоматически не сливаются, ничего не удалено и не изменено. Разрешите вручную '
-            'в админке «Заявки дилеров»: переведите лишние pending-заявки (id указаны ниже) '
-            'в статус rejected и повторите migrate:\n' + '\n'.join(lines)
+            'Migration users.0021 stopped: some users have several dealer applications in status '
+            'pending. They are not merged automatically; nothing is deleted or changed. Fix it manually '
+            'in the admin «Заявки дилеров»: set the extra pending applications (ids are listed below) '
+            'to status rejected and run migrate again:\n' + '\n'.join(lines)
         )
 
 

@@ -38,8 +38,8 @@ class TestTestEnvironmentIsolation(SimpleTestCase):
         """Safeguard: an external host -> a clear exception, no connection."""
         with self.assertRaises(ExternalNetworkBlocked) as ctx:
             socket.create_connection(('example.com', 80), timeout=1)
-        self.assertIn('Внешний сетевой запрос в тесте: example.com:80', str(ctx.exception))
-        self.assertIn('Замокайте провайдер', str(ctx.exception))
+        self.assertIn('External network request in a test: example.com:80', str(ctx.exception))
+        self.assertIn('Mock the provider', str(ctx.exception))
 
     def test_outbound_socket_connect_blocked(self):
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)

@@ -181,15 +181,15 @@ class BackendTemplatesTests(SimpleTestCase):
 
     def test_env_example_has_every_variable_read_by_code(self):
         missing = sorted(self.code_names - template_keys(ENV_EXAMPLE))
-        self.assertEqual(missing, [], f'Нет в .env.example (добавьте строку `# KEY=` с пояснением): {missing}')
+        self.assertEqual(missing, [], f'No entry in .env.example (add a line `# KEY=` with a comment): {missing}')
 
     def test_env_docker_example_has_every_variable_read_by_code(self):
         missing = sorted(self.code_names - template_keys(ENV_DOCKER) - set(DOCKER_TEMPLATE_EXCLUDED))
-        self.assertEqual(missing, [], f'Нет в .env.docker.example: {missing}')
+        self.assertEqual(missing, [], f'Not in .env.docker.example: {missing}')
 
     def test_exclusions_are_not_stale(self):
         stale = sorted(set(SHELL_EXCLUDED) - set(self.names))
-        self.assertEqual(stale, [], f'Исключение больше не встречается в коде, удалите его: {stale}')
+        self.assertEqual(stale, [], f'The exception no longer occurs in the code, remove it: {stale}')
         stale_docker = sorted(set(DOCKER_TEMPLATE_EXCLUDED) - set(self.names))
         self.assertEqual(stale_docker, [])
 
@@ -223,20 +223,20 @@ class BackendTemplatesTests(SimpleTestCase):
     def test_required_launch_vars_are_in_checklist(self):
         text = _read(CHECKLIST)
         missing = sorted(n for n in launch.required_var_names() if n not in text)
-        self.assertEqual(missing, [], f'Обязательные переменные без описания в LAUNCH_CHECKLIST: {missing}')
+        self.assertEqual(missing, [], f'Required variables without a description in LAUNCH_CHECKLIST: {missing}')
 
     def test_all_template_variables_are_in_checklist_or_documented_by_group(self):
         # Each variable of the production template must be mentioned in the checklist (tables of section 2).
         text = _read(CHECKLIST)
         missing = sorted(n for n in template_keys(ENV_EXAMPLE) if n not in text)
-        self.assertEqual(missing, [], f'Переменные из .env.example, которых нет в docs/LAUNCH_CHECKLIST.md: {missing}')
+        self.assertEqual(missing, [], f'Variables from .env.example that are missing in docs/LAUNCH_CHECKLIST.md: {missing}')
 
 
 class FrontendTemplateTests(SimpleTestCase):
     def test_frontend_example_has_every_process_env(self):
         names = set(scan_frontend_names()) - set(FRONTEND_EXCLUDED)
         missing = sorted(names - template_keys(FRONTEND_ENV))
-        self.assertEqual(missing, [], f'Нет во frontend/.env.example: {missing}')
+        self.assertEqual(missing, [], f'Not in frontend/.env.example: {missing}')
 
     def test_frontend_exclusions_not_stale(self):
         stale = sorted(set(FRONTEND_EXCLUDED) - set(scan_frontend_names()))
@@ -262,7 +262,7 @@ class TemplateValuesTests(SimpleTestCase):
             if self.PUBLIC_TEST_VALUE.match(value):
                 continue
             for label, pattern in self.SECRET_LIKE:
-                self.assertIsNone(pattern.search(value), f'{path.name}: {match.group(2)} похоже на секрет ({label})')
+                self.assertIsNone(pattern.search(value), f'{path.name}: {match.group(2)} looks like a secret ({label})')
 
     def test_templates_have_no_secret_like_values(self):
         for path in (ENV_EXAMPLE, ENV_DOCKER, FRONTEND_ENV):
@@ -282,7 +282,7 @@ class TemplateValuesTests(SimpleTestCase):
         values = template_values(ENV_EXAMPLE)
         for name, expected in launch.PROD_TEMPLATE_VALUES.items():
             with self.subTest(name=name):
-                self.assertIn(name, values, f'{name} должен быть заданной (не закомментированной) строкой в .env.example')
+                self.assertIn(name, values, f'{name} must be a set (not commented out) line in .env.example')
                 self.assertEqual(values[name], expected)
 
     def test_prod_template_turnstile_secret_present_and_empty(self):
@@ -323,7 +323,7 @@ class ChecklistDocumentTests(SimpleTestCase):
         self.assertGreater(len(paths), 10)  # the regex really finds something
         missing = [p for p in paths if p not in self.LOCAL_ONLY and not (ROOT / p).exists() and not (
             p in self.GENERATED and (ROOT / self.GENERATED[p]).exists())]
-        self.assertEqual(missing, [], f'В docs/LAUNCH_CHECKLIST.md пути к несуществующим файлам: {missing}')
+        self.assertEqual(missing, [], f'Paths to non-existent files in docs/LAUNCH_CHECKLIST.md: {missing}')
 
     def test_path_regex_catches_a_deleted_file_reference(self):
         found = self.PATH_RE.findall('см. `scripts/deleted-long-ago.sh` и `.env.example`')

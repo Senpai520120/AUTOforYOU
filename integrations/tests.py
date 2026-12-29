@@ -36,7 +36,7 @@ class TestOpendatabotProviderNoKey(SimpleTestCase):
         try:
             provider.get_vehicle_info(vin='1HGBH41JXMN109186')
         except Exception as exc:
-            self.fail(f'Provider без ключа бросил исключение: {exc}')
+            self.fail(f'Provider without a key raised an exception: {exc}')
 
     def test_no_key_plate_also_returns_demo(self):
         provider = RealOpendatabotProvider(api_key='')
@@ -989,7 +989,7 @@ class RegistryTests(TestCase):
         self.assertEqual(opendatabot.env_states['OPENDATABOT_API_KEY'], 'задано')
 
     def test_duplicate_registration_raises(self):
-        with self.assertRaisesMessage(ImproperlyConfigured, 'уже зарегистрирован'):
+        with self.assertRaisesMessage(ImproperlyConfigured, 'is already registered'):
             registry.register_provider('nbu', 'Дубль', lambda: None)
 
     def test_broken_status_fn_does_not_break_registry(self):
@@ -1062,7 +1062,7 @@ class NetworkGuardNotSwallowedTests(TestCase):
 
     def test_blocked_network_propagates_and_health_untouched(self):
         adapter = _DemoAdapter()
-        with self.assertRaisesMessage(ExternalNetworkBlocked, 'Внешний сетевой запрос в тесте'):
+        with self.assertRaisesMessage(ExternalNetworkBlocked, 'External network request in a test'):
             adapter.call(httpx.get, 'http://example.com/')
         self.assertEqual(IntegrationHealth.objects.count(), 0)
 

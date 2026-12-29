@@ -674,7 +674,7 @@ class TelegramTokenDisabledInTestsTest(SimpleTestCase):
         from django.conf import settings
         self.assertEqual(
             settings.TELEGRAM_BOT_TOKEN, '',
-            'В тестах TELEGRAM_BOT_TOKEN должен быть пустым — см. core/settings.py',
+            'In tests TELEGRAM_BOT_TOKEN must be empty — see core/settings.py',
         )
 
 
@@ -767,7 +767,7 @@ class BotLinkConflictTest(BotRuntimeTestCase):
         self.assertIn('застаріло', self.replies()[0])
 
 
-@skipUnless(connection.vendor == 'postgresql', 'гонка проверяется только на PostgreSQL (select_for_update)')
+@skipUnless(connection.vendor == 'postgresql', 'race condition is checked only on PostgreSQL (select_for_update)')
 class BotLinkRaceTest(TransactionTestCase):
     """F9: two parallel updates with one token link exactly one Telegram."""
 
@@ -1633,4 +1633,4 @@ class BotNoClosedSectionLinksTest(BotRuntimeTestCase):
         from .text_registry import REGISTRY
         for key, definition in REGISTRY.items():
             for path in self.CLOSED_PATHS:
-                self.assertNotIn(path, definition.default, f'{key} ведёт на {path}')
+                self.assertNotIn(path, definition.default, f'{key} leads to {path}')

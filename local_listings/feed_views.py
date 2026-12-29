@@ -99,12 +99,12 @@ class _FeedView(APIView):
 
 
 class MyFeedView(_FeedView):
-    @extend_schema(tags=['local'], summary='Мій файл для оновлення оголошень і останні оновлення',
+    @extend_schema(tags=['local'], summary='My file for updating listings and latest updates',
                    responses=MyFeedSerializer)
     def get(self, request):
         return self.answer(request)
 
-    @extend_schema(tags=['local'], summary='Додати або змінити адресу файлу', request=FeedInputSerializer,
+    @extend_schema(tags=['local'], summary='Add or change the file address', request=FeedInputSerializer,
                    responses=MyFeedSerializer)
     def put(self, request):
         serializer = FeedInputSerializer(data=request.data)

@@ -55,7 +55,7 @@ class _LinkImportView(APIView):
 class LinkImportView(_LinkImportView):
     throttle_scope = 'link_import'
 
-    @extend_schema(tags=['local'], summary='Прочитати своє оголошення за посиланням або з тексту (нічого не зберігає)',
+    @extend_schema(tags=['local'], summary='Read your listing by link or from text (saves nothing)',
                    request=LinkImportInputSerializer, responses=LinkImportResultSerializer)
     def post(self, request):
         serializer = LinkImportInputSerializer(data=request.data)

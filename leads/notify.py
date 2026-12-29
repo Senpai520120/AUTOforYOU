@@ -297,10 +297,10 @@ def alert_owner_undelivered(leads: list[Lead]) -> bool:
     try:
         delivered = _send_failed_task_alert(build_owner_undelivered_text(leads), OWNER_UNDELIVERED_SUBJECT, sync=True)
     except Exception as exc:
-        logger.warning('lead.undelivered lead_ids=%s: алерт владельцу не відправлено (%s)', ids, type(exc).__name__)
+        logger.warning('lead.undelivered lead_ids=%s: alert to the owner not sent (%s)', ids, type(exc).__name__)
         return False
     if not delivered:
-        logger.warning('lead.undelivered lead_ids=%s: алерт владельцу не дійшов, буде повтор', ids)
+        logger.warning('lead.undelivered lead_ids=%s: alert to the owner was not delivered, will retry', ids)
     return delivered
 
 
@@ -328,7 +328,7 @@ window (not per lead).
     try:
         delivered = _send_failed_task_alert(text, OWNER_BACKUP_SUBJECT, sync=True)
     except Exception as exc:
-        logger.warning('lead.backup lead_id=%s: алерт владельцу не відправлено (%s)', lead.pk, type(exc).__name__)
+        logger.warning('lead.backup lead_id=%s: alert to the owner not sent (%s)', lead.pk, type(exc).__name__)
         delivered = False
     if not delivered:
         try:

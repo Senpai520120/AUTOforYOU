@@ -275,8 +275,8 @@ class TestCommands(CleanCacheTestCase):
         unknown.refresh_from_db()
         self.assertEqual((known.make, known.model), ('Volkswagen', 'Golf'))
         self.assertIsNone(unknown.make_ref)
-        self.assertIn('Не розпізнано: «Zaz» «Lanos»', report)
-        self.assertIn('Схожі написання: «Zaz», «zaz »', report)
+        self.assertIn('Not recognized: «Zaz» «Lanos»', report)
+        self.assertIn('Similar spellings: «Zaz», «zaz »', report)
         self.assertIn('Linked listings: 0', self.run_command('link_listings_to_catalog'))
 
     def test_data_migration_merges_spellings(self):

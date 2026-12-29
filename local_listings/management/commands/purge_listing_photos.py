@@ -12,11 +12,11 @@ from local_listings.services import listings_due_for_photo_purge, photo_purge_da
 
 
 class Command(BaseCommand):
-    help = 'Видалити фото відхилених/проданих оголошень (за замовчуванням dry-run).'
+    help = 'Delete photos of rejected/sold listings (dry-run by default).'
 
     def add_arguments(self, parser):
-        parser.add_argument('--apply', action='store_true', help='Справді видалити (без нього лише підрахунок).')
-        parser.add_argument('--dry-run', action='store_true', help='Лише підрахунок (типова поведінка).')
+        parser.add_argument('--apply', action='store_true', help='Really delete (without it, only counts).')
+        parser.add_argument('--dry-run', action='store_true', help='Count only (default behavior).')
 
     def handle(self, *args, **opts):
         apply = opts['apply'] and not opts['dry_run']

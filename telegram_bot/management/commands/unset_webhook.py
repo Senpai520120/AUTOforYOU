@@ -7,9 +7,9 @@ from telegram_bot.provider import get_telegram_provider, telegram_real_ready
 
 class Command(BaseCommand):
     help = (
-        'Снимает Telegram webhook, оставленный предыдущим ботом.\n'
-        'Используйте перед запуском run_bot (polling), '
-        'если старый бот работал в webhook-режиме.'
+        'Removes the Telegram webhook left by the previous bot.\n'
+        'Use it before starting run_bot (polling) '
+        'if the old bot was running in webhook mode.'
     )
 
     def add_arguments(self, parser):

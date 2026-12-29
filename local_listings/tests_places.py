@@ -68,7 +68,7 @@ class TestImport(APITestCase):
         # a constant (a reference read, one transaction), not a query for each of the 12 file rows
         self.assertLessEqual(len(ctx), 20)
         self.assertEqual(list(City.objects.order_by('pk').values_list('pk', 'slug', 'katottg')), before)
-        self.assertIn('пунктів нових 0', out)
+        self.assertIn('new localities 0', out)
 
     def test_same_name_villages_get_distinct_slugs(self):
         run_import()
@@ -121,7 +121,7 @@ class TestImport(APITestCase):
         from django.core.management.base import CommandError
         header = 'katottg,name,category,region_katottg,region_name\n'
         path = self._csv(header + 'UA01,Вінниця,M,UA00,Вінницька область\n', 'cp1251')
-        with self.assertRaisesMessage(CommandError, 'не в кодуванні UTF-8'):
+        with self.assertRaisesMessage(CommandError, 'is not in UTF-8 encoding'):
             call_command('import_katottg', '--file', path, stdout=StringIO())
 
     def test_too_long_region_name_is_error_with_line(self):

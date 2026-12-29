@@ -21,10 +21,10 @@ def lowercase_emails(apps, schema_editor):
             for key, rows in sorted(duplicates.items())
         ]
         raise RuntimeError(
-            'Миграция users.0020 остановлена: найдены аккаунты, email которых отличается только '
-            'регистром. Автоматически не сливаются, ничего не удалено и не изменено. Разрешите вручную '
-            'в админке: смените email одного из аккаунтов в каждой группе (id указаны ниже) '
-            'и повторите migrate:\n' + '\n'.join(lines)
+            'Migration users.0020 stopped: accounts were found whose email differs only '
+            'by case. They are not merged automatically; nothing is deleted or changed. Fix it manually '
+            'in the admin: change the email of one of the accounts in each group (ids are listed below) '
+            'and run migrate again:\n' + '\n'.join(lines)
         )
     for pk, email in User.objects.exclude(email=Lower('email')).values_list('pk', 'email'):
         User.objects.filter(pk=pk).update(email=email.lower())

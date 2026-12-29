@@ -18,7 +18,7 @@ from pricing.tasks import NBU_RETRYABLE
 
 
 class Command(BaseCommand):
-    help = 'Получить курсы USD/UAH и EUR/UAH из API НБУ и сохранить в ExchangeRate'
+    help = 'Get USD/UAH and EUR/UAH rates from the NBU API and save them to ExchangeRate'
 
     def add_arguments(self, parser):
         parser.add_argument(

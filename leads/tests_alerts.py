@@ -100,7 +100,7 @@ class OwnerUndeliveredTests(CleanCacheTestCase):
         with self.assertLogs('leads.notify', level='WARNING') as logs:
             tg, mail = self.run_resend(tg=mock.Mock(ok=False), mail={'queued': False})
         self.assertEqual(tg.call_count, 1)
-        self.assertIn('буде повтор', logs.output[0])
+        self.assertIn('will retry', logs.output[0])
         tg, _ = self.run_resend()
         self.assertEqual(tg.call_count, 1)
 

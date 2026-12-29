@@ -99,7 +99,7 @@ def _read_credits(photos_dir: Path) -> dict:
 
 
 class Command(BaseCommand):
-    help = 'Создаёт 20 демо-объявлений [DEMO] с фото (только DEMO_SEED_ALLOWED=true).'
+    help = 'Creates 20 demo listings [DEMO] with photos (only DEMO_SEED_ALLOWED=true).'
 
     def add_arguments(self, parser):
         parser.add_argument('--photos-dir', required=True, help='Photo folder: <slug>-1.jpg, <slug>-2.jpg')

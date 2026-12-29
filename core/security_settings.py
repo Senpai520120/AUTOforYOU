@@ -27,9 +27,9 @@ def _hsts_max_age(env: Mapping) -> int:
     try:
         value = int(raw)
     except ValueError as exc:
-        raise ValueError(f'HSTS_MAX_AGE должен быть целым числом, получено {raw!r}') from exc
+        raise ValueError(f'HSTS_MAX_AGE must be an integer, got {raw!r}') from exc
     if value < 0:
-        raise ValueError('HSTS_MAX_AGE не может быть отрицательным')
+        raise ValueError('HSTS_MAX_AGE cannot be negative')
     return value
 
 
@@ -53,7 +53,7 @@ def build_security_settings(
 
     mode = str(env.get('TLS_MODE', '')).strip().lower()
     if mode and mode not in TLS_MODES:
-        raise ValueError(f'TLS_MODE={mode!r} не поддерживается, допустимо: {", ".join(TLS_MODES)}')
+        raise ValueError(f'TLS_MODE={mode!r} is not supported, allowed: {", ".join(TLS_MODES)}')
 
     # selfsigned/letsencrypt modes: the HTTP->HTTPS redirect is done by nginx, external: by the load balancer.
     # Django does NOT redirect in them: SSR Next goes to http://backend:8000 without X-Forwarded-Proto and
@@ -68,7 +68,7 @@ def build_security_settings(
 
     if (tls_front or ssl_redirect) and not auth_cookie_secure:
         # A flag of a stand without TLS (.env.e2e) must not get to production with HTTPS.
-        raise ImproperlyConfigured('AUTH_COOKIE_SECURE=false допустим только при TLS_MODE=off.')
+        raise ImproperlyConfigured('AUTH_COOKIE_SECURE=false is allowed only when TLS_MODE=off.')
 
     return {
         'SECURE_SSL_REDIRECT': ssl_redirect,

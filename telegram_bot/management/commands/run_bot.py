@@ -23,9 +23,9 @@ async def _install_commands(bot) -> None:
 
 class Command(BaseCommand):
     help = (
-        'Запускает Telegram-бота.\n'
-        'Требует TELEGRAM_BOT_TOKEN в .env.\n'
-        'Без токена завершается с сообщением; сайт продолжает работать.'
+        'Starts the Telegram bot.\n'
+        'Requires TELEGRAM_BOT_TOKEN in .env.\n'
+        'Without a token it exits with a message; the site keeps working.'
     )
 
     def handle(self, *args, **options):

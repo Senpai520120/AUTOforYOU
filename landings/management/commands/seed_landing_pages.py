@@ -29,11 +29,11 @@ def draft_texts(title: str) -> dict:
 
 
 class Command(BaseCommand):
-    help = 'Створити чернетки сторінок моделей з landing_models.json (без публікації та без цін).'
+    help = 'Create page drafts for models from landing_models.json (no publishing and no prices).'
 
     def add_arguments(self, parser):
         parser.add_argument('--file', default=str(DEFAULT_FILE))
-        parser.add_argument('--dry-run', action='store_true', help='Нічого не писати, лише показати план.')
+        parser.add_argument('--dry-run', action='store_true', help='Write nothing, only show the plan.')
 
     def handle(self, *args, **options):
         try:
@@ -50,7 +50,7 @@ class Command(BaseCommand):
                         skipped += 1
                         continue
                     title = f'{item["make"]} {item["model"]}'
-                    self.stdout.write(f'{"[dry-run] " if dry else ""}create: {slug} ({title}), чекає на ціну')
+                    self.stdout.write(f'{"[dry-run] " if dry else ""}create: {slug} ({title}), waiting for a price')
                     fields = {k: item[k] for k in ALLOWED_KEYS if k in item}
                     fields.setdefault('sort_order', order * 10)
                     page = ModelLandingPage(slug=slug, is_published=False, **fields, **draft_texts(title))
@@ -62,5 +62,5 @@ class Command(BaseCommand):
                         page.save()
                     created += 1
         except KeyError as exc:
-            raise CommandError(f'У записі списку немає ключа {exc}')
-        self.stdout.write(f'Created: {created}, already existed: {skipped}. Усі чернетки чекають на ціни та публікацію.')
+            raise CommandError(f'The list entry has no key {exc}')
+        self.stdout.write(f'Created: {created}, already existed: {skipped}. All drafts wait for prices and publication.')

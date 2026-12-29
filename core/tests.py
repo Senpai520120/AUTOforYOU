@@ -49,8 +49,8 @@ class TestPermissionAudit(TestCase):
                 missing.append(f'{cls.__module__}.{cls.__qualname__}')
         self.assertEqual(
             sorted(set(missing)), [],
-            'У view нет явных permission_classes (иначе действует дефолт IsAuthenticated, '
-            'а намерение не задокументировано). Укажите AllowAny/IsAuthenticated явно.',
+            'The view has no explicit permission_classes (otherwise the default IsAuthenticated applies, '
+            'and the intent is not documented). Set AllowAny/IsAuthenticated explicitly.',
         )
 
 

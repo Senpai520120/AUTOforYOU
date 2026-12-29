@@ -285,17 +285,18 @@ class CalculationShareView(APIView):
 
     @extend_schema(
         tags=['pricing'],
-        summary='Створити посилання на розрахунок',
-        description='Власник розрахунку або гість з `calculation_token`. Повторний виклик повертає той самий токен. '
-                    '`expires_on` - дата, з якої посилання гостя не відкривається; null для розрахунку користувача.',
+        summary='Create a link to a calculation',
+        description='The calculation owner or a guest with `calculation_token`. A repeated call returns the same token. '
+                    '`expires_on` - the date from which the guest link does not open; '
+                    'null for a user calculation.',
         request=ShareAccessSerializer,
         responses={
             200: inline_serializer('CalculationShareResponse', {
                 'share_token': drf_serializers.CharField(),
                 'expires_on': drf_serializers.DateField(allow_null=True),
             }),
-            401: OpenApiResponse(description='Без сесії: чужий, відсутній або прострочений розрахунок'),
-            404: OpenApiResponse(description='З сесією: чужий, відсутній або прострочений розрахунок'),
+            401: OpenApiResponse(description='Without a session: a calculation of another user, missing or expired'),
+            404: OpenApiResponse(description='With a session: a calculation of another user, missing or expired'),
         },
     )
     @transaction.atomic
@@ -314,12 +315,12 @@ class CalculationShareView(APIView):
 
     @extend_schema(
         tags=['pricing'],
-        summary='Відкликати посилання на розрахунок',
+        summary='Revoke the calculation link',
         request=ShareAccessSerializer,
         responses={
-            204: OpenApiResponse(description='Посилання більше не працює'),
-            401: OpenApiResponse(description='Без сесії: чужий або відсутній розрахунок'),
-            404: OpenApiResponse(description='З сесією: чужий або відсутній розрахунок'),
+            204: OpenApiResponse(description='The link no longer works'),
+            401: OpenApiResponse(description='Without a session: a calculation of another user or a missing one'),
+            404: OpenApiResponse(description='With a session: a calculation of another user or a missing one'),
         },
     )
     @transaction.atomic
@@ -332,14 +333,14 @@ class CalculationShareView(APIView):
 
 @extend_schema(
     tags=['pricing'],
-    summary='Розрахунок за посиланням (збережений знімок)',
-    description='Публічний. Показує лише зафіксований знімок, нічого не перераховує. Токен передається в тілі, '
-                'щоб не потрапляти в адреси й логи. Власний ліміт (scope `shared_calculation`).',
+    summary='Calculation by link (saved snapshot)',
+    description='Public. Shows only the saved snapshot, recalculates nothing. The token is passed in the body '
+                'so that it does not get into addresses and logs. Its own limit (scope `shared_calculation`).',
     request=SharedLookupSerializer,
     responses={
-        200: OpenApiResponse(description='Знімок розрахунку: дати, ставки у відсотках, авто, деталізація'),
-        404: OpenApiResponse(description='Посилання відкликане чи прострочене, розрахунок видалений або токен невірний'),
-        429: OpenApiResponse(description='Перевищено ліміт переглядів'),
+        200: OpenApiResponse(description='Calculation snapshot: dates, rates in percent, car, details'),
+        404: OpenApiResponse(description='The link is revoked or expired, the calculation is deleted, or the token is invalid'),
+        429: OpenApiResponse(description='View limit exceeded'),
     },
 )
 class SharedCalculationView(APIView):

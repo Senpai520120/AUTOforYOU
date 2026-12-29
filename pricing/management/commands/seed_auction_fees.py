@@ -27,7 +27,7 @@ TODAY = date(2026, 1, 1)   # baseline date; update before deploy
 
 
 class Command(BaseCommand):
-    help = 'Создаёт baseline-сетки buyer fee Copart/IAAI (сверить с тарифом брокера!)'
+    help = 'Creates baseline Copart/IAAI buyer fee grids (check against the broker tariff!)'
 
     def add_arguments(self, parser):
         parser.add_argument(
