@@ -1,5 +1,9 @@
 # PROGRESS.md — Live progress log
 
+## 2026-12-29 — 10.39 Lighthouse budget, branch `lighthouse-budget`
+- `.github/workflows/page-speed.yml`: mobile Lighthouse 13.9.1 over six pages of the e2e stack, median of 3 runs, limits in `load/lighthouse-budget.json`. It is a workflow of its own, so a frontend change does not start the jobs of `readiness.yml`.
+- Tested without a browser (`tests/test_lighthouse_budget.py`); the first run in CI is pending. After it set the TBT and script size limits (`first_guess`) from the table. Risk: in 6.8 `/` measured 2.56 s locally against the 2.5 s limit.
+
 ## 2026-12-29 — 10.38 upgrade of an older database, branch `migration-upgrade-test`
 - Job `migrations` in `readiness.yml`: the code of PR 93 (2026-11-29) fills a database, the current migrations run over it, `scripts/check_upgrade.py` compares every row. Passed locally on SQLite (1522 rows), the first PostgreSQL run is pending.
 
