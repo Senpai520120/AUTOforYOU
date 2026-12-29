@@ -66,7 +66,7 @@ export default function BookingCalendarPage() {
         <p className="text-sm text-muted-foreground">Відкривати вільний час можна після публікації профілю.</p>
       )}
       {published && (
-        <form onSubmit={add} className="flex flex-wrap items-end gap-2" data-testid="slot-form">
+        <form method="post" onSubmit={add} className="flex flex-wrap items-end gap-2" data-testid="slot-form">
           <label className="block">
             <span className={FIELD_LABEL_CLASS}>Вільний час (за Києвом)</span>
             <input name="starts_at" type="datetime-local" required className={FIELD_CLASS} />

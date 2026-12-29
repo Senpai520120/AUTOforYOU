@@ -120,7 +120,7 @@ export default function FeedbackForm() {
   });
 
   return (
-    <form ref={formRef} onSubmit={submit} noValidate data-testid="feedback-form"
+    <form method="post" ref={formRef} onSubmit={submit} noValidate data-testid="feedback-form"
       className="space-y-5 rounded-xl border bg-card p-5 text-card-foreground shadow-sm sm:p-6">
       <div>
         <Label htmlFor="feedback-name" className="mb-1.5">Ім&apos;я (необов&apos;язково)</Label>

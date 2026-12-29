@@ -67,7 +67,7 @@ export default function OpenRequestForm({ car }: { car?: LocalListing }) {
   };
 
   return (
-    <form onSubmit={submit} className="space-y-3" data-testid="open-request-form">
+    <form method="post" onSubmit={submit} className="space-y-3" data-testid="open-request-form">
       <label className="block">
         <span className={FIELD_LABEL_CLASS}>Послуга</span>
         <select name="category" required key={categories.length}

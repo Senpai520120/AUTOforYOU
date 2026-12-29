@@ -91,7 +91,7 @@ function ProfileForm({ user, onSaved }: { user: User; onSaved: () => Promise<voi
           Email: <span className="font-medium text-foreground">{user.email}</span>{' '}
           <Link href="/me/security" className="text-link underline underline-offset-4">Змінити</Link>
         </p>
-        <form onSubmit={submit} noValidate className="space-y-4">
+        <form method="post" onSubmit={submit} noValidate className="space-y-4">
           <div>
             <label htmlFor="first-name" className="block text-sm font-medium text-foreground mb-1">Ім&apos;я</label>
             <input id="first-name" maxLength={150} autoComplete="given-name" className={input}

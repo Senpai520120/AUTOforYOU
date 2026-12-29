@@ -34,7 +34,7 @@ export default function OfferForm({ requestId, onSent }: { requestId: number; on
   };
 
   return (
-    <form onSubmit={submit} className="space-y-3" data-testid="offer-form">
+    <form method="post" onSubmit={submit} className="space-y-3" data-testid="offer-form">
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block">
           <span className={FIELD_LABEL_CLASS}>Ваша ціна, грн</span>

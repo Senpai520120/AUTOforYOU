@@ -95,7 +95,7 @@ export default function DirectMessageButton({ target, name, ownerId }: Props) {
       {!open && alert}
       {open && (
         <Modal title={`Написати: ${name}`} onClose={close}>
-          <form onSubmit={send} className="space-y-3">
+          <form method="post" onSubmit={send} className="space-y-3">
             {notVerified && <EmailNotVerified />}
             {alert}
             <ScamWarningBanner />

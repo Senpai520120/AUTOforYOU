@@ -211,7 +211,7 @@ function ChooseDialog({ requestId, offer, onClose, onChosen }: {
 
   return (
     <Modal title={`Обрати: ${offer.master.display_name}`} onClose={onClose}>
-      <form onSubmit={submit} className="space-y-3">
+      <form method="post" onSubmit={submit} className="space-y-3">
         <div>
           <label htmlFor={phoneId} className={FIELD_LABEL_CLASS}>Ваш телефон</label>
           <PhoneInput id={phoneId} name="contact_phone" required autoFocus defaultValue={user?.phone ?? ''} />

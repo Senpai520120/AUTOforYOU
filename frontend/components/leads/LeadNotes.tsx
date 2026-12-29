@@ -12,7 +12,7 @@ export default function LeadNotes({ lead, busy, act }: LeadToolProps) {
 
   return (
     <div className="text-sm">
-      <form onSubmit={async (e) => {
+      <form method="post" onSubmit={async (e) => {
         e.preventDefault();
         if (await act(() => brokerLeadsApi.addNote(lead.id, text.trim()))) setText('');
       }}>
