@@ -53,7 +53,7 @@ class LiqPayClient:
 
     def _sign(self, data: str) -> str:
         raw = self.private_key + data + self.private_key
-        return base64.b64encode(hashlib.sha1(raw.encode('utf-8')).digest()).decode('utf-8')
+        return base64.b64encode(hashlib.sha1(raw.encode('utf-8')).digest()).decode('utf-8')  # noqa: S324 - the LiqPay signature is defined as SHA-1
 
     def _encode_params(self, params: dict) -> str:
         return base64.b64encode(json.dumps(params, ensure_ascii=False).encode('utf-8')).decode('utf-8')

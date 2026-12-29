@@ -101,7 +101,7 @@ class Finding:
     text: str
 
 
-LOCAL_HOSTS = ('localhost', '127.0.0.1', '0.0.0.0', 'backend')
+LOCAL_HOSTS = ('localhost', '127.0.0.1', '0.0.0.0', 'backend')  # noqa: S104 - a host name to compare with, nothing listens on it
 
 
 def _value(name: str, source: str) -> str:

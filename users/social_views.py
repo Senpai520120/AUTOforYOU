@@ -45,9 +45,9 @@ COOKIE_MAX_AGE = 600
 CABINET_PAGE = '/me/security'
 SIGNUP_PAGE = '/register/google'
 
-NO_PASSWORD_DETAIL = 'Спочатку задайте пароль: «Забули пароль?» на сторінці входу.'
+NO_PASSWORD_DETAIL = 'Спочатку задайте пароль: «Забули пароль?» на сторінці входу.'  # noqa: S105 - a message to the user, not a password
 EMAIL_NOT_VERIFIED_DETAIL = 'Спочатку підтвердіть email за посиланням із листа.'
-WRONG_PASSWORD_DETAIL = 'Невірний пароль.'
+WRONG_PASSWORD_DETAIL = 'Невірний пароль.'  # noqa: S105 - a message to the user, not a password
 SIGNUP_EXPIRED_DETAIL = 'Час на реєстрацію минув. Почніть ще раз кнопкою «Увійти через Google».'
 EMAIL_TAKEN_DETAIL = 'Акаунт із цією адресою вже є. Увійдіть паролем і підключіть Google у кабінеті, розділ «Безпека».'
 

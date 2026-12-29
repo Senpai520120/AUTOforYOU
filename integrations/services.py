@@ -82,7 +82,7 @@ RECALLS_DOWN_TTL = 60
 
 def _model_cache_key(prefix: str, make: str, model: str, year: int) -> str:
     raw = '|'.join((make.casefold(), model.casefold(), str(year)))
-    return f'{prefix}:' + hashlib.sha1(raw.encode('utf-8')).hexdigest()
+    return f'{prefix}:' + hashlib.sha1(raw.encode('utf-8'), usedforsecurity=False).hexdigest()
 
 
 def get_recalls(make: str, model: str, year: int) -> dict:

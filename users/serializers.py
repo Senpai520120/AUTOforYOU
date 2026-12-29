@@ -295,7 +295,7 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
 
 
 class PasswordChangeSerializer(serializers.Serializer):
-    WRONG_OLD_PASSWORD = 'Поточний пароль невірний.'
+    WRONG_OLD_PASSWORD = 'Поточний пароль невірний.'  # noqa: S105 - a message to the user, not a password
 
     old_password = serializers.CharField(write_only=True, max_length=128)
     new_password = serializers.CharField(write_only=True, max_length=128)
@@ -321,7 +321,7 @@ class EmailChangeSerializer(serializers.Serializer):
     password = serializers.CharField(write_only=True, max_length=128, trim_whitespace=False)
     new_email = serializers.EmailField(max_length=254)
 
-    WRONG_PASSWORD = 'Невірний пароль.'
+    WRONG_PASSWORD = 'Невірний пароль.'  # noqa: S105 - a message to the user, not a password
 
     def validate_password(self, value):
         if not self.context['request'].user.check_password(value):

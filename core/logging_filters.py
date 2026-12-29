@@ -10,7 +10,7 @@ import re
 
 MASK = '***'
 
-_SECRET_NAMES = r'(?:token|key|signature|password|secret|code|apikey|api_key|access|refresh|uid|sessionid|csrftoken|jwt)'
+_SECRET_NAMES = r'(?:token|key|signature|password|secret|code|apikey|api_key|access|refresh|uid|sessionid|csrftoken|jwt)'  # noqa: S105 - names of fields to mask, not a secret
 # Personal names in JSON ("first_name": "...") - only in JSON keys, not in text.
 _NAME_KEYS = r'(?:first_name|last_name|full_name|name|phone|email|contact_phone|contact_handle)'
 

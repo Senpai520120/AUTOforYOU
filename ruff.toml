@@ -11,9 +11,18 @@ extend-exclude = [
 ]
 
 [lint]
-# E,F — basic errors (pyflakes/pycodestyle); I — import sorting
-select = ["E", "F", "I"]
+# E,F — basic errors (pyflakes/pycodestyle); I — import sorting; S — security (bandit)
+select = ["E", "F", "I", "S"]
 
 # RUF012 does not fit the Django style (Meta classes, DRF attributes)
 # E501 — line length, not critical
 ignore = ["E501"]
+
+[lint.per-file-ignores]
+# Tests: assert, made-up passwords and hosts, fixed hashes and seeds, subprocesses of this interpreter,
+# hand-written SQL.
+"**/tests*.py" = ["S101", "S104", "S105", "S106", "S107", "S311", "S324", "S603", "S607", "S608"]
+"**/test_*.py" = ["S101", "S104", "S105", "S106", "S107", "S311", "S324", "S603", "S607", "S608"]
+"**/tests/**" = ["S101", "S104", "S105", "S106", "S107", "S311", "S324", "S603", "S607", "S608"]
+# The developer's lint hook runs git and ruff with fixed argument lists, no shell.
+".claude/hooks/*" = ["S603", "S607"]

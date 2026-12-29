@@ -32,9 +32,9 @@ logger = logging.getLogger(__name__)
 class RemovalReason(models.TextChoices):
     """Why every external sign-in was removed at once; the letter to the owner says it."""
 
-    PASSWORD_RESET = 'password_reset'
-    PASSWORD_CHANGE = 'password_change'
-    PASSWORD_BY_SUPPORT = 'password_by_support'
+    PASSWORD_RESET = 'password_reset'  # noqa: S105 - a reason code, not a password
+    PASSWORD_CHANGE = 'password_change'  # noqa: S105 - a reason code, not a password
+    PASSWORD_BY_SUPPORT = 'password_by_support'  # noqa: S105 - a reason code, not a password
     NEW_RIGHTS = 'new_rights'
 
 
