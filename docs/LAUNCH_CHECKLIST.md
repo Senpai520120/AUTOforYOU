@@ -1,5 +1,7 @@
 # AUTOforYOU launch checklist
 
+> The overall picture (what is checked, what is missing, in what order): `docs/READINESS_PLAN.md`.
+>
 > For the site owner. Here is everything you fill in yourself before launch (brief §2):
 > server and domain, keys and addresses in the `.env` file, external accounts, tables in the admin, texts and company details, questions for the lawyer and the accountant.
 > Nothing needs programming. Tick the items off as you go.
@@ -811,6 +813,7 @@ Legal norms and figures are not hard-coded in the code. The answers of the lawye
 - [ ] **Privacy policy, terms, rules, refund, cookies** — the legal proofreading. After the proofreading — the mark «проверено юристом» (“checked by the lawyer”) and the dates (section 5.1). *Where to get:* the lawyer. *Check:* the site has no banner «Шаблон — потребує перевірки юристом» (“Template — needs checking by the lawyer”).
 - [ ] **Policy: the list of collected data** — add «заявка брокеру: имя, телефон, способ связи, параметры расчёта» (“lead to the broker: name, phone, contact method, calculation parameters”) (task 2.1, 11-S3); the mention that the actions of moderators and administrators are recorded and kept for the stated period (task 1.13); the line about own counters without personal data (tasks 8.7, 8.8); the retention period of the record of phone displays `CONTACT_VIEW_RETENTION_DAYS` and **the wording and retention period of the guests' IP hash** (task 4.5); the list of recipients (Google, Meta, TikTok «якщо підключено» (“if connected”), task 3.5).
 - [ ] **The offer contract** (including the section on paid services) — **a condition for enabling `PAYMENTS_ENABLED`** [PAYMENTS] (task 4.1, ANSWERS steps 5 and 7).
+- [ ] **Law No. 4903-IX on digital platforms** (from 2027-01-01) **[WAVE-2]**, answer needed before C2C opens (ROADMAP, question 15): does it apply to the listings section? Money for the car never passes through the site and a deal stores no price, but there is a "deal done" mark. The accountant may answer too. Until the answer, the listings section stays closed.
 - [ ] **18+:** confirm the wording «Мені виповнилося 18 років» (“I am over 18”) and the age threshold itself (there is no norm in the code; the owner's/lawyer's decision); define the retention period of the consent records (task 1.14).
 - [ ] **Rules on prohibited content** — the wording of the items «Що забороняється» (“What is forbidden”) and the checkbox text [`ПРОВЕРИТЬ С ЮРИСТОМ`] (task 8.5) **[WAVE-2]**; the legal norms are not hard-coded in the code.
 - [ ] **Retention periods of logs and personal data:** the retention period of personal data (`data_retention_years`, now `[X] років` (“[X] years”)), the audit log of actions (`AUDIT_LOG_RETENTION_DAYS`, Q3.6), the log of phone displays (`CONTACT_VIEW_RETENTION_DAYS`), consent records (1.14), copies of backups outside the server (7.4).
@@ -863,6 +866,7 @@ Perform in order on the production server after all the sections above. Then: `d
 
 ### 7.1. Site and security
 - [ ] `https://your-domain/` opens, the browser shows a padlock, without certificate warnings.
+- [ ] **Real phones (task 10.40):** on an iPhone (Safari) and an Android phone (Chrome), and in the built-in browsers of Telegram and Instagram: calculator, request, phone field, menu, photos.
 - [ ] `http://your-domain/` redirects to `https://` by itself.
 - [ ] `docker compose ps` — all services are running (`db`, `redis`, `backend`, `frontend`, `nginx`, `celery_worker`, `celery_beat`, with the bot — `bot`, `backup`), the database is in status healthy.
 - [ ] `docker compose exec backend python manage.py check --deploy` — no warnings (or only the agreed ones).

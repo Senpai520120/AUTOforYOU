@@ -231,6 +231,7 @@ by the engine formula, the thresholds of the pension fee — for 2026 and 2027. 
 |---|---|---|
 | Language of the repository | Mixed or one | English everywhere; the site texts for visitors stay Ukrainian |
 | Which model does what | The main session may write small fixes itself, or only orchestrates | Opus only orchestrates, Sonnet writes all code, Haiku searches and runs the checks |
+| Pre-launch checks and listings | Run the checks locally or on GitHub; open listings with the first wave or later | Checks run on GitHub; listings stay closed until the lawyer's answer |
 
 ---
 
