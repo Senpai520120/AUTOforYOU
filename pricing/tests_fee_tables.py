@@ -6,6 +6,7 @@ not from the CSV itself.
 from datetime import date, timedelta
 from decimal import Decimal as D
 from io import StringIO
+from itertools import product
 from types import SimpleNamespace
 
 from django.core.exceptions import ValidationError
@@ -360,3 +361,32 @@ class UpdateWithFutureDateTests(CleanCacheTestCase):
         fee_tables.apply_csv(rows, [])
         self.assertEqual(fee_tables.compare_with_db(date(2030, 3, 31), rows, []), [])
         self.assertEqual(fee_tables.compare_with_db(self.NEW, rows, []), [])
+
+
+class FormCombinationsTests(SeededCase):
+    """K2: the form is told which choices have a fee tier, so it can offer no other."""
+
+    def test_offered_combinations_are_exactly_the_calculable_ones(self):
+        options = self.client.get('/api/v1/pricing/rates/').json()['options']
+        offered = {tuple(c.values()) for c in options['combinations']}
+        axes = [[o['value'] for o in options[name]]
+                for name in ('auctions', 'member_types', 'payment_types', 'title_types')]
+        tiers = list(AuctionFeeTier.objects.all())
+        calculable = {
+            (auction, member, payment, title) for auction, member, payment, title in product(*axes)
+            if lookup_tier(tiers, auction, D('5000'), member, payment, title, date.today())
+        }
+        self.assertEqual(offered, calculable)
+        self.assertEqual((len(offered), len(list(product(*axes)))), (23, 36))
+
+
+class SeedBaselineBordersTests(SeededCase):
+    """K6: a bid with cents never falls between two baseline tiers."""
+
+    def test_every_tier_starts_a_cent_after_the_previous_one_ends(self):
+        for key in AuctionFeeTier.objects.values_list('auction', 'member_type', 'payment_type', 'title_type').distinct():
+            tiers = list(AuctionFeeTier.objects.filter(
+                auction=key[0], member_type=key[1], payment_type=key[2], title_type=key[3]).order_by('bid_min'))
+            with self.subTest(key=key):
+                self.assertEqual([t.bid_max + D('0.01') for t in tiers[:-1]], [t.bid_min for t in tiers[1:]])
+                self.assertIsNone(tiers[-1].bid_max)

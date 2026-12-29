@@ -785,11 +785,23 @@ def region_for_state(catalog: RateCatalog, state: str, us_port: str, on_date) ->
     return region if has_route else None
 
 
+def _tier_combinations(tiers, title_values: list) -> list:
+    """The auction / member / payment / title choices lookup_tier has a rate for; an «any» tier serves every title."""
+    combinations = {
+        (t.auction, t.member_type, t.payment_type, title)
+        for t in tiers for title in (title_values if t.title_type == 'any' else [t.title_type])
+    }
+    keys = ('auction', 'member_type', 'payment_type', 'title_type')
+    return [dict(zip(keys, values)) for values in sorted(combinations)]
+
+
 def build_form_options(catalog: RateCatalog, on_date, defaults: dict, labels: dict = None) -> dict:
     """Calculator form reference data without amounts (Q11): only values from active tariffs.
 
     us_ports[].eu_ports - EU ports that have freight from this US port and delivery to UA from there;
     auction_locations[].us_ports - US ports that have a land route.
+    combinations - the only auction/member_type/payment_type/title_type sets that have a fee tier; the separate
+    lists beside it are not a free choice of each.
     """
     labels = labels or {}
     tiers = [t for t in catalog.auction_fee_tiers if is_active(t, on_date)]
@@ -832,6 +844,7 @@ def build_form_options(catalog: RateCatalog, on_date, defaults: dict, labels: di
         'member_types': member_types,
         'payment_types': payment_types,
         'title_types': title_types,
+        'combinations': _tier_combinations(tiers, [option['value'] for option in title_types]),
         'defaults': {'member_type': member_default, 'payment_type': payment_default, 'title_type': title_default},
     }
     has_rates = all(pick_exchange_rate(catalog.exchange_rates, 'USD', cur, on_date) for cur in ('UAH', 'EUR'))
