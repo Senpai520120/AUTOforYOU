@@ -185,9 +185,10 @@ class TextTests(SimpleTestCase):
         fields = lead_notify._GUEST_FIELDS
         for length, kept in ((0, 0), (40, 0), (41, 20), (100, 50)):
             raw = dict.fromkeys(fields, '') | {fields[0]: 'x' * length}
-            with self.subTest(length=length), patch('leads.notify.raw_context', return_value=raw), patch('leads.notify.duplicate_note', return_value=''), \
+            with self.subTest(length=length), patch('leads.notify.raw_context', return_value=raw), patch('leads.notify.duplicate_note', return_value=''), patch('leads.notify.client_wishes', return_value=[]), \
                     patch('leads.notify.TELEGRAM_LIMIT', max(length - 1, 0)):
-                self.assertEqual(lead_notify.render_new_lead_text(None, '{%s}' % fields[0]), 'x' * kept)
+                self.assertEqual(
+                    lead_notify.render_new_lead_text(SimpleNamespace(city=''), '{%s}' % fields[0]), 'x' * kept)
 
     def test_number_of_a_character(self):
         for code, errors in (('0', 1), ('1', 0), ('65', 0), ('x41', 0), ('xD7FF', 0), ('xD800', 1), ('xDFFF', 1), ('xE000', 0), ('x10FFFF', 0), ('x110000', 1), ('xZZ', 1)):
