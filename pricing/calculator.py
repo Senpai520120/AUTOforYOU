@@ -107,6 +107,9 @@ class RateSnapshot:
     # Actual rate dates (02-Q5, 02-Q10): not later than the calculation date
     usd_to_uah_date: str = ''
     usd_to_eur_date: str = ''
+    # The quoted EUR/UAH rate for the excise (None: the cross of the two USD rates stands in)
+    eur_to_uah: Decimal | None = None
+    eur_to_uah_date: str = ''
     # Customs rule used for the calculation (2.5, Q5): id and field values
     rule: dict = field(default_factory=dict)
     # Calculation date for choosing the bracket inside calculate_landed_cost
@@ -260,7 +263,8 @@ def calculate_landed_cost(inputs: LandedCostInputs, rates: RateSnapshot, pension
     else:
         excise_eur = (_d(rates.excise_eur_per_100cc) * _d(engine_cc) / Decimal('100') * _d(rates.age_coefficient)).quantize(TWO_PLACES, ROUND_HALF_UP)
 
-    eur_to_uah = _d(rates.usd_to_uah) / _d(rates.usd_to_eur)
+    eur_to_uah = (_d(rates.eur_to_uah) if rates.eur_to_uah is not None
+                  else _d(rates.usd_to_uah) / _d(rates.usd_to_eur))
     excise_uah = (excise_eur * eur_to_uah).quantize(TWO_PLACES, ROUND_HALF_UP)
 
     # 4. Duty: EV = 0%; US-origin ICE = 10% (EUR.1 preference does not apply to the US)
@@ -355,15 +359,15 @@ def build_rate_snapshot_from_db(
     excise_rate,
     vehicle_year: int,
     calculation_year: int,
-    pension_rate=None,
     rates_date: str = '',
     meta: dict = None,
     rule=None,
     on_date=None,
+    eur_to_uah_rate=None,
 ) -> RateSnapshot:
     """Builds a RateSnapshot from Django model objects (or stubs with the same attributes).
 
-    pension_rate=None: the bracket is chosen by calculate_landed_cost per the rule (2.5).
+    The pension rate is not set here: calculate_landed_cost chooses the bracket per the rule (2.5).
     """
     rule = rule or DEFAULT_RULE
     ev_kwh = excise_rate.ev_excise_eur_per_kwh
@@ -380,19 +384,12 @@ def build_rate_snapshot_from_db(
                                        rule.age_offset_years),
         duty_rate=_d(excise_rate.duty_rate),
         vat_rate=_d(excise_rate.vat_rate),
-        pension_fund_rate=_d(pension_rate.rate) if pension_rate is not None else ZERO,
         rates_date=rates_date,
-        meta=meta or {
-            'us_land_route_id': us_land_route.pk,
-            'ocean_freight_id': ocean_freight.pk,
-            'eu_to_ua_id': eu_to_ua.pk,
-            'usd_to_uah_rate_id': usd_to_uah_rate.pk,
-            'usd_to_eur_rate_id': usd_to_eur_rate.pk,
-            'excise_rate_id': excise_rate.pk,
-            **({'pension_bracket_id': pension_rate.pk} if pension_rate is not None else {}),
-        },
+        meta=meta or {},
         usd_to_uah_date=_iso(getattr(usd_to_uah_rate, 'date', '')),
         usd_to_eur_date=_iso(getattr(usd_to_eur_rate, 'date', '')),
+        eur_to_uah=_d(eur_to_uah_rate.rate) if eur_to_uah_rate is not None else None,
+        eur_to_uah_date=_iso(getattr(eur_to_uah_rate, 'date', '')),
         rule=rule_to_dict(rule),
         rates_on_date=on_date,
     )
@@ -411,6 +408,7 @@ def rate_snapshot_to_dict(rates: RateSnapshot) -> dict:
         'eu_to_ua_cost_usd': str(rates.eu_to_ua_cost_usd),
         'usd_to_uah': str(rates.usd_to_uah),
         'usd_to_eur': str(rates.usd_to_eur),
+        'eur_to_uah': str(rates.eur_to_uah) if rates.eur_to_uah is not None else None,
         'excise_eur_per_100cc': str(rates.excise_eur_per_100cc),
         'ev_excise_eur_per_kwh': str(rates.ev_excise_eur_per_kwh),
         'age_coefficient': str(rates.age_coefficient),
@@ -420,6 +418,7 @@ def rate_snapshot_to_dict(rates: RateSnapshot) -> dict:
         'rates_date': rates.rates_date,
         'usd_to_uah_date': rates.usd_to_uah_date,
         'usd_to_eur_date': rates.usd_to_eur_date,
+        'eur_to_uah_date': rates.eur_to_uah_date,
         'rule': rates.rule,
         'meta': rates.meta,
         'ua_delivery_cost_usd': str(rates.ua_delivery_cost_usd) if rates.ua_delivery_cost_usd is not None else None,
@@ -552,6 +551,19 @@ def pick_exchange_rate(rates, from_currency, to_currency, on_date):
     return max(candidates, key=lambda r: (r.date, r.pk or 0)) if candidates else None
 
 
+def pick_eur_to_uah(rates, usd_to_eur, on_date):
+    """The EUR/UAH rate as quoted: excise is set in euros and owed at that rate, not through the dollar.
+
+    None (the cross is used) when the quoted rate is older than the cross or is a seed rate beside a real one.
+    """
+    direct = pick_exchange_rate(rates, 'EUR', 'UAH', on_date)
+    if direct is None or usd_to_eur is None or direct.date < usd_to_eur.date:
+        return None
+    if getattr(direct, 'source', 'demo') == 'demo' and getattr(usd_to_eur, 'source', 'demo') != 'demo':
+        return None
+    return direct
+
+
 def pick_pension_bracket(brackets, base_uah, on_date):
     """Bracket: min <= base <= max; on a shared boundary - the upper bracket, then the most recent (02-Q2)."""
     base_uah = _d(base_uah)
@@ -589,6 +601,7 @@ class SelectedRates:
     eu_to_ua: object = None
     usd_to_uah: object = None
     usd_to_eur: object = None
+    eur_to_uah: object = None           # None - the cross of the two USD rates
     excise: object = None
     rule: object = None
     pension_brackets: list = field(default_factory=list)
@@ -645,6 +658,7 @@ kept)."""
     sel.eu_to_ua = pick_active(catalog.eu_to_ua, on_date, lambda r: r.eu_port == eu_port)
     sel.usd_to_uah = pick_exchange_rate(catalog.exchange_rates, 'USD', 'UAH', on_date)
     sel.usd_to_eur = pick_exchange_rate(catalog.exchange_rates, 'USD', 'EUR', on_date)
+    sel.eur_to_uah = pick_eur_to_uah(catalog.exchange_rates, sel.usd_to_eur, on_date)
     # A diesel hybrid pays the diesel excise: the «hybrid»/«phev» rows hold the petrol base.
     if fuel_type in HYBRID_FUEL_TYPES and params.get('hybrid_engine') == 'diesel':
         fuel_type = 'diesel'
