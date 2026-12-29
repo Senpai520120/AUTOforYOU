@@ -633,6 +633,23 @@ def unblock_listing(listing: LocalListing, by, request=None) -> LocalListing:
     return listing
 
 
+def _lock_listings_for_ban(user_id: int) -> list[int]:
+    """Lock every ad a ban is going to touch, its own and those of its open deals, in ascending pk order.
+
+    Two people with offers to each other may be banned at once: each ban locking its own ads first would deadlock.
+    """
+    from deals.models import Deal
+
+    deal_listings = Deal.objects.filter(
+        Q(seller_id=user_id) | Q(buyer_id=user_id), status=Deal.Status.PROPOSED,
+    ).values('listing_id')
+    return list(LocalListing.objects.select_for_update().filter(
+        Q(owner_id=user_id, status__in=[LocalListing.Status.ACTIVE, LocalListing.Status.PENDING])
+        | Q(pk__in=deal_listings),
+    ).order_by('pk').values_list('pk', flat=True))
+
+
+@transaction.atomic
 def block_listings_of_user(user, by, reason: str, request=None) -> int:
     """User ban: his active and pending listings -> blocked (source=user_ban). Returns the number.
 
@@ -640,6 +657,7 @@ def block_listings_of_user(user, by, reason: str, request=None) -> int:
     """
     from deals.services import cancel_deals_of
 
+    _lock_listings_for_ban(user.pk)
     count = 0
     for listing in LocalListing.objects.filter(
         owner=user, status__in=[LocalListing.Status.ACTIVE, LocalListing.Status.PENDING],

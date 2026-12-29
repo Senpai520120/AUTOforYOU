@@ -1,9 +1,11 @@
 """A blocked or leaving account: no confirmation with such a seller, open proposals are cancelled."""
 from datetime import timedelta
+from unittest import mock
 
 from django.test import TestCase
 from django.utils import timezone
 
+from local_listings import services
 from local_listings.models import LocalListing
 from messaging.models import Conversation
 from notifications.models import Notification
@@ -35,6 +37,35 @@ class ConfirmNeedsAnActiveSellerTests(TestCase):
                     confirm_deal(deal, buyer)
                 deal.refresh_from_db()
                 self.assertEqual(deal.status, Deal.Status.PROPOSED)
+
+
+class ProposeNeedsAnActiveBuyerTests(TestCase):
+    def test_refused_for_every_way_of_being_inactive(self):
+        for field, value in (('is_active', False), ('is_banned', True),
+                             ('deletion_scheduled_at', timezone.now()), ('deleted_at', timezone.now())):
+            with self.subTest(field=field):
+                seller, buyer = make_user(), make_user()
+                type(buyer).objects.filter(pk=buyer.pk).update(**{field: value})
+                with self.assertRaisesMessage(ValueError, 'Покупець зараз недоступний'):
+                    _proposed(seller, buyer)
+                self.assertFalse(Deal.objects.filter(buyer=buyer).exists())
+
+
+class BanLocksAdsFirstTests(TestCase):
+    def test_own_ads_and_ads_of_open_deals_are_locked_before_any_block(self):
+        person, other = make_user(), make_user()
+        buying = _proposed(other, person)
+        selling = _proposed(person, other)
+        pending = make_local_listing(person, status=LocalListing.Status.PENDING)
+        make_local_listing(person, status=LocalListing.Status.HIDDEN)
+        make_local_listing(other)
+        calls = []
+        lock = services._lock_listings_for_ban
+        with mock.patch.object(services, '_lock_listings_for_ban',
+                               side_effect=lambda pk: calls.append(lock(pk))), \
+                mock.patch.object(services, 'block_listing', side_effect=lambda *a, **k: calls.append('block')):
+            services.block_listings_of_user(person, make_staff(), 'порушення правил')
+        self.assertEqual(calls, [sorted([buying.listing_id, selling.listing_id, pending.pk]), 'block', 'block'])
 
 
 class CancelledWithTheAccountTests(TestCase):
