@@ -22,6 +22,8 @@ export interface User {
   is_admin_role: boolean;
   created_at: string;
   telegram_id: number | null;
+  /** false — the account was made through Google and has no password yet. */
+  has_password?: boolean;
   /** 4.10: the phone is confirmed by one's own contact in Telegram (without it, posting listings is closed). */
   phone_verified?: boolean;
   verified_phone?: string | null;
