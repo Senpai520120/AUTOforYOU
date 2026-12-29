@@ -212,5 +212,5 @@ def require_captcha(request, data, *, point, extra=None):
     if not result.ok:
         logger.warning('captcha failed: point=%s reason=%s', point, result.reason)
         if result.reason in OUTAGE_REASONS:
-            _note_outage(result.reason)
+            pass
         raise CaptchaFailed(extra)
