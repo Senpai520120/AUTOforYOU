@@ -1,0 +1,228 @@
+# Pre-launch checks against the e2e stack on a throwaway runner: API fuzzing, a passive security scan,
+# a load smoke, image vulnerabilities and broken links. Slow, so weekly, manually and on PRs that change
+# these checks themselves. Every job raises its own stack through scripts/readiness-stack.sh.
+name: Readiness checks
+
+on:
+  schedule:
+    - cron: "0 4 * * 1"   # Monday 04:00 UTC
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/readiness.yml"
+      - "scripts/readiness-stack.sh"
+      - "scripts/check_links.py"
+      - "tests/test_check_links.py"
+      - "load/**"
+      - ".zap/**"
+      - ".trivyignore"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: readiness-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  api-fuzz:
+    name: API fuzzing (Schemathesis)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # Only server errors fail the job. A fixed seed makes a failure repeatable.
+      ST_OPTIONS: >-
+        --url http://localhost --checks not_a_server_error --phases examples,coverage,fuzzing
+        --max-examples 25 --max-time 300 --seed 20261229 --workers 2 --request-timeout 30 --no-color
+        --report junit
+      # Not fuzzed: addresses that call outside services (NHTSA, the registries, a dealer's own site, sign-in
+      # providers) and modules that are off on the stand and only answer 404.
+      ST_EXCLUDE: >-
+        ^/api/v1/(auth/(external|oidc)|b2b|dealers|listings|lots|shipments|telegram|instagram)/|^/api/v1/vehicles/\{vin\}/(decode|report|registry)/|^/api/v1/local/(vin-prefill|import/link|my-feed/run)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install Schemathesis
+        run: pip install schemathesis==4.36.5
+      - name: Start the stack
+        id: stack
+        run: ./scripts/readiness-stack.sh up
+      - name: Fuzz as a guest
+        run: |
+          mkdir -p readiness-report/guest
+          # shellcheck disable=SC2086  # the options are a list of words
+          st run openapi.yaml $ST_OPTIONS --exclude-path-regex "$ST_EXCLUDE" \
+            --report-dir readiness-report/guest 2>&1 | tee readiness-report/guest.log
+      - name: Fuzz as a signed-in buyer
+        if: ${{ !cancelled() && steps.stack.outcome == 'success' }}
+        run: |
+          mkdir -p readiness-report/buyer
+          ./scripts/readiness-stack.sh flush
+          jar="$RUNNER_TEMP/cookies.txt"
+          curl -sS --fail-with-body -c "$jar" -o /dev/null -H 'Content-Type: application/json' \
+            -d "{\"email\":\"buyer@e2e.test\",\"password\":\"${E2E_PASSWORD}\"}" http://localhost/api/v1/auth/token/
+          token=$(awk '$6 == "access" { print $7 }' "$jar")
+          test -n "$token"
+          echo "::add-mask::$token"
+          # Without the calls that end the session or change the password: everything after them would be a 401.
+          # shellcheck disable=SC2086
+          st run openapi.yaml $ST_OPTIONS --header "Authorization: Bearer $token" \
+            --exclude-path-regex "$ST_EXCLUDE|^/api/v1/auth/(token|password-change|me/sessions)" \
+            --report-dir readiness-report/buyer 2>&1 | tee readiness-report/buyer.log
+      - name: Summary
+        if: always()
+        run: |
+          ./scripts/readiness-stack.sh summary "API fuzzing, guest" readiness-report/guest.log
+          ./scripts/readiness-stack.sh summary "API fuzzing, signed-in buyer" readiness-report/buyer.log
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: readiness-api-fuzz
+          path: readiness-report/
+          retention-days: 14
+      - name: Stack logs on failure
+        if: failure()
+        run: ./scripts/readiness-stack.sh logs
+
+  zap:
+    name: Passive security scan (ZAP baseline)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start the stack
+        run: ./scripts/readiness-stack.sh up
+      # -I: warnings do not fail the job, FAIL rules of .zap/rules.tsv do.
+      - name: ZAP baseline
+        run: |
+          mkdir -p readiness-report
+          cp .zap/rules.tsv readiness-report/
+          chmod 777 readiness-report   # the image runs as its own user
+          docker run --rm --network host -v "$PWD/readiness-report:/zap/wrk:rw" zaproxy/zap-stable:2.17.1 \
+            zap-baseline.py -t http://localhost -c rules.tsv -m 3 -I \
+            -r zap.html -w zap.md -J zap.json 2>&1 | tee readiness-report/zap.log
+      - name: Summary
+        if: always()
+        run: ./scripts/readiness-stack.sh summary "ZAP baseline" readiness-report/zap.log 60
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: readiness-zap
+          path: readiness-report/
+          retention-days: 14
+      - name: Stack logs on failure
+        if: failure()
+        run: ./scripts/readiness-stack.sh logs
+
+  load:
+    name: Load smoke (k6)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start the stack
+        run: ./scripts/readiness-stack.sh up
+      - name: k6
+        run: |
+          mkdir -p readiness-report
+          docker run --rm --network host -v "$PWD/load:/load:ro" grafana/k6:2.4.0 \
+            run --quiet --no-color --no-usage-report --summary-mode=full /load/smoke.js 2>&1 |
+            tee readiness-report/k6.log
+      - name: Summary
+        if: always()
+        run: ./scripts/readiness-stack.sh summary "Load smoke" readiness-report/k6.log 60
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: readiness-load
+          path: readiness-report/
+          retention-days: 14
+      - name: Stack logs on failure
+        if: failure()
+        run: ./scripts/readiness-stack.sh logs
+
+  images:
+    name: Image vulnerabilities (Trivy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the images
+        run: ./scripts/readiness-stack.sh build
+      # The scanner gets an archive of each image, not the Docker socket.
+      - name: Trivy
+        run: |
+          mkdir -p readiness-report "$RUNNER_TEMP/images" "$RUNNER_TEMP/trivy-cache"
+          failed=0
+          for name in backend frontend; do
+            docker save -o "$RUNNER_TEMP/images/$name.tar" "autoforyou-$name:local"
+            docker run --rm -v "$RUNNER_TEMP/images:/images:ro" -v "$RUNNER_TEMP/trivy-cache:/root/.cache/trivy" \
+              -v "$PWD/.trivyignore:/work/.trivyignore:ro" aquasec/trivy:0.77.0 \
+              image --input "/images/$name.tar" --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+              --ignorefile /work/.trivyignore --exit-code 1 --timeout 15m --no-progress 2>&1 |
+              tee "readiness-report/trivy-$name.log" || failed=1
+          done
+          exit "$failed"
+      - name: Summary
+        if: always()
+        run: |
+          ./scripts/readiness-stack.sh summary "Trivy, backend image" readiness-report/trivy-backend.log 60
+          ./scripts/readiness-stack.sh summary "Trivy, frontend image" readiness-report/trivy-frontend.log 60
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: readiness-images
+          path: readiness-report/
+          retention-days: 14
+
+  links:
+    name: Broken links
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Start the stack
+        run: ./scripts/readiness-stack.sh up
+      - name: Crawl the site
+        run: |
+          mkdir -p readiness-report
+          python scripts/check_links.py http://localhost --report readiness-report/links.md
+      - name: Summary
+        if: always()
+        run: ./scripts/readiness-stack.sh summary "Broken links" readiness-report/links.md 60
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: readiness-links
+          path: readiness-report/
+          retention-days: 14
+      - name: Stack logs on failure
+        if: failure()
+        run: ./scripts/readiness-stack.sh logs

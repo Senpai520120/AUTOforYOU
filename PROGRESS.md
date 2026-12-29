@@ -1,5 +1,9 @@
 # PROGRESS.md — Live progress log
 
+## 2026-12-29 — pre-launch checks in CI, branch `readiness-checks`
+- `.github/workflows/readiness.yml` (weekly, manually, on PRs that change it): Schemathesis, ZAP baseline, k6, Trivy, broken links. Every job raises the e2e stack with `scripts/readiness-stack.sh` (CI only).
+- Not run yet: the first run on GitHub will show the real findings and whether the k6 and Schemathesis limits fit a shared runner.
+
 ## 2026-12-27 — documents brought in line with the code state, chronology, branch `after-launch-ideas`
 - README, CLAUDE.md, test documents, DEMO, the bug list and the frontend README are checked against the code. `ARCHITECTURE.md` is marked as history, `docs/DEPLOY_EC2_CHECKLIST.md` — the server no longer exists.
 - `docs/HISTORY.md` — chronology: what was proposed, what was chosen, why. A new decision is added there as a line.
