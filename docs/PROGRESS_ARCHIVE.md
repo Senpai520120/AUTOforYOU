@@ -1225,9 +1225,9 @@ GET  /api/list/
 
 **Step A — Check the user and the password:**
 1. pgAdmin → Login/Group Roles → find `autoforyou`
-2. Properties → Definition → Password: make sure the password = `autopass123`
+2. Properties → Definition → Password: make sure the password = `<removed>`
    If it does not match — change it or update `POSTGRES_PASSWORD` + `DATABASE_URL` in `.env`
-3. If the user does not exist — create it: `CREATE USER autoforyou WITH PASSWORD 'autopass123';`
+3. If the user does not exist — create it: `CREATE USER autoforyou WITH PASSWORD '<removed>';`
 
 **Step B — Check the database:**
 1. Databases → find `db_autoforyou`
@@ -1261,7 +1261,7 @@ docker compose exec backend python manage.py shell -c "from django.db import con
 | Port         | 5432                                |
 | Database     | **autoforyou**                      |
 | User         | **postgres**                        |
-| Password     | autopass123                         |
+| Password     | <removed>                         |
 | Engine       | PostgreSQL 18 (Windows)             |
 
 ### What was the confusion
@@ -1269,12 +1269,12 @@ docker compose exec backend python manage.py shell -c "from django.db import con
 - `.env` pointed to `db_autoforyou` — such a database does NOT exist
 - The user `autoforyou` does NOT exist in Windows Postgres
 - The real database with 56 tables: **autoforyou**, accessible through the superuser `postgres`
-- The passwords were stored correctly (`autopass123`), but for a user that does not exist
+- The passwords were stored correctly (`<removed>`), but for a user that does not exist
 
 ### What was done
 
 1. Diagnosis: iterating over user/db combinations — found the database `autoforyou` (56 tables), user=postgres
-2. `.env` updated: `DATABASE_URL=postgresql://postgres:autopass123@host.docker.internal:5432/autoforyou`
+2. `.env` updated: `DATABASE_URL=postgresql://postgres:<removed>@host.docker.internal:5432/autoforyou`
 3. `seed_regions` — seeded 25 oblasts + 310 cities
 4. `docker compose up -d` — the whole stack started, all containers Up
 
@@ -1294,7 +1294,7 @@ Host:     localhost
 Port:     5432
 Database: autoforyou
 User:     postgres
-Password: autopass123
+Password: <removed>
 ```
 
 ---
