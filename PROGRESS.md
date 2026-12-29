@@ -1,5 +1,10 @@
 # PROGRESS.md — Live progress log
 
+## 2026-12-29 — limits and logs at the edge, branch `fix-edge-limits`
+- nginx: `/api/` as a whole is limited per address (30r/s, burst 150, 100 in flight), 429 in JSON; LiqPay and Telegram deliveries are not counted, the e2e stack raises the rate.
+- The nginx error log no longer gets the visitor's IP and query string for refusals and missing files.
+- LAUNCH_CHECKLIST: with Cloudflare, close 80/443 in the hoster's firewall. `nginx -t` and the echo test run only in CI.
+
 ## 2026-12-29 — 10.38 upgrade of an older database, branch `migration-upgrade-test`
 - Job `migrations` in `readiness.yml`: the code of PR 93 (2026-11-29) fills a database, the current migrations run over it, `scripts/check_upgrade.py` compares every row. Passed locally on SQLite (1522 rows), the first PostgreSQL run is pending.
 
