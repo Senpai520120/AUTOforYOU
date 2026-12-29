@@ -15,7 +15,7 @@ export const metadata: Metadata = buildMetadata({
 export const dynamic = 'force-dynamic';
 
 export default async function CookiesPage() {
-  const s = await getSiteSettings(0);
+  const s = await getSiteSettings();
   const ga4 = !!s?.analytics?.ga4_id;
   const cf = !!s?.analytics?.cloudflare_token;
   return (

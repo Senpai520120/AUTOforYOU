@@ -29,7 +29,7 @@ from .calculator import (
     select_rates,
 )
 from .hooks import on_calculation_saved
-from .inputs import FORM_DEFAULTS, inputs_snapshot
+from .inputs import FORM_DEFAULTS, ROUTE_DEFAULTS, inputs_snapshot
 from .models import (
     AuctionFeeTier,
     AuctionFixedFee,
@@ -67,6 +67,7 @@ FORM_LABELS = {
     'auction': dict(AuctionFeeTier.Auction.choices),
     'member_type': {'public': 'Приватна особа', 'licensed': 'Ліцензований дилер', 'broker': 'Брокер'},
     'payment_type': {'secured': 'Забезпечена', 'unsecured': 'Незабезпечена'},
+    'auction_location': {'general': 'Загальний тариф (решта США)'},  # until the owner names it in the admin
     'title_type': {'clean': 'Чистий (clean)', 'salvage': 'Salvage / Rebuildable', 'any': 'Будь-який'},
     'fuel_type': {'petrol': 'Бензин', 'diesel': 'Дизель', 'electric': 'Електро', 'hybrid': 'Гібрид',
                   'phev': 'Гібрид (PHEV)'},
@@ -470,7 +471,7 @@ class ActiveRatesView(PageDataMixin, APIView):
         catalog = pricing_cache.get_catalog()
         texts = pricing_cache.get_calculator_settings()
         body = {
-            'options': build_form_options(catalog, today, FORM_DEFAULTS, FORM_LABELS),
+            'options': build_form_options(catalog, today, {**FORM_DEFAULTS, **ROUTE_DEFAULTS}, FORM_LABELS),
             # 2.7 (Q6, Q11): cities and service names without amounts; amounts - in the calculation and in the
             # staff/broker grid.
             **public_extra_options(catalog, today),

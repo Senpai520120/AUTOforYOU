@@ -764,9 +764,9 @@ def _uk_names(*pairs) -> dict:
     return names
 
 
-def _opt_uk(value, names: dict) -> dict:
+def _opt_uk(value, names: dict, labels: dict = None) -> dict:
     """An option with the Ukrainian name from the reference; no translation - the old name from the code."""
-    option = _opt(value)
+    option = _opt(value, labels)
     option['label'] = names.get(value.lower()) or option['label']
     return option
 
@@ -823,7 +823,7 @@ def build_form_options(catalog: RateCatalog, on_date, defaults: dict, labels: di
     title_types, title_default = choice('title_type')
     options = {
         'auctions': [_opt(v, labels.get('auction')) for v in _uniq(t.auction for t in tiers)],
-        'auction_locations': [{**_opt_uk(loc, loc_names), 'us_ports': sorted(ports)} for loc, ports in sorted(us_by_loc.items())],
+        'auction_locations': [{**_opt_uk(loc, loc_names, labels.get('auction_location')), 'us_ports': sorted(ports)} for loc, ports in sorted(us_by_loc.items())],
         'us_ports': [{**_opt_uk(p, us_names), 'eu_ports': sorted(eu_by_us[p])} for p in us_ports],
         'eu_ports': [_opt_uk(p, eu_names) for p in _uniq(e for p in us_ports for e in eu_by_us[p])],
         'fuel_types': [{**_opt(v, labels.get('fuel_type')), 'requires_battery': v in EV_FUEL_TYPES}
@@ -832,7 +832,11 @@ def build_form_options(catalog: RateCatalog, on_date, defaults: dict, labels: di
         'member_types': member_types,
         'payment_types': payment_types,
         'title_types': title_types,
-        'defaults': {'member_type': member_default, 'payment_type': payment_default, 'title_type': title_default},
+        'defaults': {
+            'member_type': member_default, 'payment_type': payment_default, 'title_type': title_default,
+            # The form starts from these where an active route offers them.
+            **{key: defaults.get(key) for key in ('auction_location', 'us_port', 'eu_port')},
+        },
     }
     has_rates = all(pick_exchange_rate(catalog.exchange_rates, 'USD', cur, on_date) for cur in ('UAH', 'EUR'))
     regions = _state_regions(catalog)

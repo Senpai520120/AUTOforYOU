@@ -100,6 +100,13 @@ describe('site settings', () => {
     expect(await getDemoNote()).toBeNull();
     api({ '/api/v1/local/tariffs/': { body: [{ id: 1 }] }, ...settings({ a: 1 }) });
     expect(await getPromotionTariffs()).toEqual([{ id: 1 }]);
+    api({});
+    expect(await getPromotionTariffs()).toBeNull();
+    for (const reply of [DOWN, { status: 500, body: {} }]) {
+      api({ '/api/v1/local/tariffs/': reply });
+      expect(await getPromotionTariffs()).toBeUndefined();
+    }
+    api(settings({ a: 1 }));
     expect(await getSiteConfig()).toEqual({ a: 1 });
   });
 });
@@ -213,7 +220,6 @@ describe('pages of models', () => {
     const fetch = api({ [`${L}/`]: { body: { intro: 'i', results: [{ slug: 'a' }, { slug: 'b' }] } }, [`${L}/selections/`]: { body: { results: [{ slug: 's' }] } } });
     expect(await l.getLandingHub(7)).toEqual({ intro: 'i', results: [{ slug: 'a' }, { slug: 'b' }] });
     expect(fetch.mock.calls[0][1]).toMatchObject({ next: { revalidate: 7 }, headers: {} });
-    expect(await l.getLandingSlugs()).toEqual(['a', 'b']);
     expect(await l.getSelections(8)).toEqual([{ slug: 's' }]);
     expect(fetch.mock.calls.at(-1)![1]).toMatchObject({ next: { revalidate: 8 }, headers: {} });
     expect(await l.hasLandings()).toBe(true);
@@ -221,8 +227,8 @@ describe('pages of models', () => {
     expect(await l.hasLandings()).toBe(false);
     for (const reply of [DOWN, { status: 500, body: { results: [1] } }]) {
       api({ [`${L}/`]: reply, [`${L}/selections/`]: reply });
-      expect([await l.getLandingHub(), await l.getLandingList(), await l.getLandingSlugs(), await l.getSelections(), await l.hasLandings()])
-        .toEqual([null, null, null, [], false]);
+      expect([await l.getLandingHub(), await l.getLandingList(), await l.getSelections(), await l.hasLandings()])
+        .toEqual([null, null, [], false]);
     }
   });
 

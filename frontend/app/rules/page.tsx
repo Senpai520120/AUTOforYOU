@@ -3,6 +3,7 @@ import { buildMetadata } from '@/lib/seo';
 import Link from 'next/link';
 import LegalPage, { EmailOrMissing } from '@/components/legal/LegalPage';
 import { getSiteSettings, supportContact } from '@/lib/site-settings';
+import { pluralUk } from '@/lib/plural';
 
 export const metadata: Metadata = buildMetadata({
   title: 'Правила розміщення оголошень',
@@ -13,18 +14,8 @@ export const metadata: Metadata = buildMetadata({
 
 export const dynamic = 'force-dynamic';
 
-/** 1 day, 2–4 days, 5+ days (taking 11–14 into account). */
-function daysWord(n: number): string {
-  const m100 = n % 100;
-  const m10 = n % 10;
-  if (m100 >= 11 && m100 <= 14) return 'днів';
-  if (m10 === 1) return 'день';
-  if (m10 >= 2 && m10 <= 4) return 'дні';
-  return 'днів';
-}
-
 export default async function RulesPage() {
-  const s = await getSiteSettings(0);
+  const s = await getSiteSettings();
   const maxActive = s ? s.local_listing_max_active : null;
   const expiryDays = s ? s.local_listing_expiry_days : null;
   return (
@@ -111,7 +102,7 @@ export default async function RulesPage() {
         <section>
           <h2 className="text-xl font-medium text-foreground mb-3">7. Термін дії оголошення</h2>
           <p>
-            {expiryDays !== null ? `Оголошення діє ${expiryDays} ${daysWord(expiryDays)} з моменту схвалення модератором. ` : 'Оголошення діє обмежений термін з моменту схвалення модератором. '}
+            {expiryDays !== null ? `Оголошення діє ${expiryDays} ${pluralUk(expiryDays, { one: 'день', few: 'дні', many: 'днів' })} з моменту схвалення модератором. ` : 'Оголошення діє обмежений термін з моменту схвалення модератором. '}
             Після закінчення терміну оголошення автоматично знімається з публікації.{' '}
             {s?.payments_enabled === true
               ? 'Продовження доступне через особистий кабінет.'

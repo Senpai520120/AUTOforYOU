@@ -164,7 +164,7 @@ class CalculateApiFeesTests(SeededCase):
         self.assertEqual(body['fees_checked_on'], '2026-11-06')
         self.assertFalse(body['fees_stale'])
         self.assertEqual(body['exclusions'], ['Ремонт автомобіля', 'Сертифікація та постановка на облік',
-                                              'Доставка по Україні', 'Комісія брокера'])
+                                              'Доставка по Україні', 'Комісія брокера', 'Страхування'])
 
     def test_checked_date_is_saved_in_snapshot(self):
         from pricing.models import Calculation

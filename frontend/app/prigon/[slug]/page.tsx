@@ -74,7 +74,7 @@ export default async function LandingPage({ params }: Params) {
   const faq = p.faq ?? [];
   const similar = similarLandings(landingList, p.slug, p.make);
   return (
-    <div className="max-w-3xl mx-auto pb-20 md:pb-0 space-y-8">
+    <div className="max-w-3xl mx-auto space-y-8">
       <JsonLd data={[breadcrumbLd(crumbs), faqLd(faq), landingCarLd(p)].filter((d) => d !== null)} />
       <Breadcrumbs crumbs={crumbs} />
       <header>

@@ -37,7 +37,7 @@ export const metadata: Metadata = {
     default: 'AUTOforYOU — авто з США під ключ',
     template: '%s | AUTOforYOU',
   },
-  description: 'Пригон авто з аукціонів США в Україну під ключ: доставка, розмитнення і калькулятор повної вартості.',
+  description: 'Пригон авто з аукціонів США в Україну під ключ: доставка, розмитнення і калькулятор орієнтовної вартості.',
   openGraph: {
     siteName: 'AUTOforYOU',
     type: 'website',
