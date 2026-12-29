@@ -11,7 +11,7 @@ import { DEMO_NOTE_FALLBACK } from '@/lib/site-config';
 
 const PENDING = 'уточнюється менеджером';
 
-// Лендінг показує цілі суми (як і раніше), формат — спільний з калькулятором (lib/format.ts).
+// The landing shows whole sums (as before); the format is shared with the calculator (lib/format.ts).
 const usd = (value: string) => formatUsd(value, 0);
 const uah = (value: string) => formatUah(value, 0);
 
@@ -42,7 +42,7 @@ interface Props {
   demoNote: string | null;
 }
 
-/** Лише відображення: усі суми та ставки прийшли з API, фронт нічого не рахує. */
+/** Display only: all sums and rates come from the API, the front end calculates nothing. */
 export default function LandingCalc({ calculation: c, termText, includedText, demoNote }: Props) {
   const b = c.breakdown;
   const r = c.applied_rates;

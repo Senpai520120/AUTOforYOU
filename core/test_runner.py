@@ -1,8 +1,8 @@
-"""Тест-раннер с сетевым предохранителем (задача 0.2).
+"""Test runner with a network fuse (task 0.2).
 
-На время тестов запрещены исходящие соединения, кроме localhost и хоста БД
-из DATABASES['default']['HOST']. Тест, который случайно ушёл во внешний API,
-падает с понятной ошибкой вместо тихого платного запроса.
+During tests outgoing connections are forbidden, except localhost and the DB host
+from DATABASES['default']['HOST']. A test that accidentally went to an external API
+fails with a clear error instead of a silent paid request.
 """
 import socket
 import sys
@@ -14,7 +14,7 @@ _LOCAL_HOSTS = frozenset({'localhost', '127.0.0.1', '::1', '0.0.0.0'})
 
 
 class ExternalNetworkBlocked(RuntimeError):
-    """Тест попытался открыть соединение с внешним хостом."""
+    """A test tried to open a connection to an external host."""
 
 
 def _allowed_hosts():
@@ -26,7 +26,7 @@ def _allowed_hosts():
 
 
 def _check_address(address):
-    # AF_UNIX и прочие не-кортежные адреса — локальные, пропускаем.
+    # AF_UNIX and other non-tuple addresses are local - we skip them.
     if not isinstance(address, tuple) or len(address) < 2:
         return
     host, port = address[0], address[1]
@@ -35,7 +35,7 @@ def _check_address(address):
     if host in _allowed_hosts():
         return
     raise ExternalNetworkBlocked(
-        f'Внешний сетевой запрос в тесте: {host}:{port}. Замокайте провайдер'
+        f'External network request in a test: {host}:{port}. Mock the provider'
     )
 
 
@@ -43,11 +43,11 @@ _ORIGINALS: dict = {}
 
 
 def install_network_guard() -> None:
-    """Ставит предохранитель на socket. Идемпотентно: повторный вызов ничего не меняет.
+    """Installs the fuse on socket. Idempotent: a repeated call changes nothing.
 
-    Вызывается и в основном процессе (setup_test_environment), и в каждом воркере `--parallel`
-    (ParallelTestSuite.process_setup). При fork воркер наследует патч родителя, при spawn/forkserver
-    (Windows, macOS) воркер стартует «чистым» - без явной установки предохранителя там его бы не было.
+    Called both in the main process (setup_test_environment) and in each `--parallel` worker
+    (ParallelTestSuite.process_setup). With fork the worker inherits the parent's patch; with spawn/forkserver
+    (Windows, macOS) the worker starts clean - without an explicit install there it would have no fuse.
     """
     if _ORIGINALS:
         return
@@ -71,7 +71,7 @@ def install_network_guard() -> None:
         return orig_connect_ex(sock, address)
 
     def guarded_sendto(sock, data, *args):
-        # sendto(data, address) или sendto(data, flags, address): адрес - последний аргумент.
+        # sendto(data, address) or sendto(data, flags, address): the address is the last argument.
         if args:
             _check_address(args[-1])
         return orig_sendto(sock, data, *args)
@@ -93,12 +93,13 @@ def remove_network_guard() -> None:
 
 
 def _guard_process_setup(*args):
-    """Хук воркера `--parallel` (Django вызывает его в spawn/forkserver до django.setup()). Функция модульная: picklable."""
+    """Hook of a `--parallel` worker (Django calls it in spawn/forkserver before django.setup()). Module-level,
+picklable."""
     install_network_guard()
 
 
 class GuardedParallelTestSuite(ParallelTestSuite):
-    """Параллельный набор: в каждом воркере ставится сетевой предохранитель (задача 9.47)."""
+    """Parallel suite: a network fuse is installed in each worker (task 9.47)."""
     process_setup = _guard_process_setup
 
 
@@ -109,14 +110,14 @@ def _update_event_type_getter():
 
 
 def clear_aiogram_update_cache():
-    """Сбросить кэш Update.event_type (23-D4). В aiogram >= 3.34 кэша нет — no-op."""
+    """Reset the Update.event_type cache (23-D4). In aiogram >= 3.34 there is no cache - no-op."""
     clear = getattr(_update_event_type_getter(), 'cache_clear', None)
     if clear is not None:
         clear()
 
 
 def aiogram_update_cache_size():
-    """Размер кэша Update.event_type; 0, если версия aiogram его не кэширует."""
+    """Size of the Update.event_type cache; 0 if the aiogram version does not cache it."""
     info = getattr(_update_event_type_getter(), 'cache_info', None)
     return info().currsize if info is not None else 0
 
@@ -130,8 +131,8 @@ class IsolatedDiscoverRunner(DiscoverRunner):
 
     def teardown_test_environment(self, **kwargs):
         remove_network_guard()
-        # Ловушка aiogram (23-D4): кэш Update.event_type после прогона
-        # приводит к segfault 139 в CI. Чистим для всех тестов.
+        # aiogram trap (23-D4): the cache of Update.event_type after a run
+        # leads to segfault 139 in CI. We clear it for all tests.
         if 'aiogram.types' in sys.modules:
             clear_aiogram_update_cache()
         super().teardown_test_environment(**kwargs)

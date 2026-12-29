@@ -49,7 +49,7 @@ export default function PromoteModal({ listingId, listingTitle, defaultType, onC
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState('');
   const [loadError, setLoadError] = useState<unknown>(null);
-  // null - конфіг ще вантажиться; помилка/404 = платежі вимкнено.
+  // null — the config is still loading; an error or 404 = payments disabled.
   const [config, setConfig] = useState<PaymentsConfig | null>(null);
 
   const loadTariffs = useCallback(() => {
@@ -72,6 +72,13 @@ export default function PromoteModal({ listingId, listingTitle, defaultType, onC
   useEffect(() => {
     loadTariffs();
   }, [loadTariffs]);
+
+  // «Back» from the payment page may restore this page as it was left, with the button still busy.
+  useEffect(() => {
+    const onShow = (event: PageTransitionEvent) => { if (event.persisted) setPaying(false); };
+    window.addEventListener('pageshow', onShow);
+    return () => window.removeEventListener('pageshow', onShow);
+  }, []);
 
   async function handlePay() {
     if (!selected) return;
@@ -96,7 +103,7 @@ export default function PromoteModal({ listingId, listingTitle, defaultType, onC
         <div>
           <p className="text-sm text-muted-foreground mb-4 truncate">{listingTitle}</p>
 
-          {/* Sandbox notice: лише коли сервер каже sandbox */}
+          {/* Sandbox notice: only when the server says sandbox */}
           {config?.sandbox && (
             <div data-testid="sandbox-banner" className="bg-warning/15 border border-warning rounded-lg px-3 py-2 text-xs text-foreground mb-4">
               <strong>Тестовий режим (SANDBOX).</strong> Реальні гроші не списуються.

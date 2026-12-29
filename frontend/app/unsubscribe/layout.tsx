@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 
-// Посилання з листа несе токен: не індексуємо, Referer не віддаємо (токен не має потрапити на сторонні сайти).
+// The link from the email carries the token: do not index it, do not pass Referer (the token must not reach
+// third-party sites).
 export const metadata: Metadata = {
   title: 'Відписка від листів',
   robots: { index: false, follow: false },

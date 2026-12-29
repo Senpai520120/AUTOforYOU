@@ -11,19 +11,22 @@ import type { CatalogCity } from '@/lib/services';
 import { listingSlug } from '@/lib/utils';
 import { hubPath, type HubAddress } from '@/lib/hubs';
 
-// Залежить від прапорців з API: без цього збірка запекла б значення на момент build.
+// Depends on flags from the API: without this the build would bake in the values as of build time.
 export const dynamic = 'force-dynamic';
 
-/** Захисний потолок кількості URL (ліміт протоколу — 50 000). Змінна SITEMAP_MAX_URLS у .env. */
+/**
+ * A protective cap on the number of URLs (protocol limit — 50 000). The SITEMAP_MAX_URLS variable in .env.
+ */
 function maxUrls(): number {
   const n = Number(process.env.SITEMAP_MAX_URLS);
   return Number.isInteger(n) && n > 0 ? n : 45000;
 }
 
 /**
- * Усі сторінки списку: йдемо по page=N, поки є `next`. Збій API логуємо й віддаємо те,
- * що вже зібрано (порожній результат при помилці не підміняємо мовчки — 11-Q12).
- * Успішні відповіді кешуються fetch'ем; відповідь з помилкою Next не кешує.
+ * All list pages: go through page=N while there is a `next`. On an API failure we log it and return
+ * what has already been collected (we do not silently replace the result with an empty one on error —
+ * 11-Q12).
+ * Successful responses are cached by fetch; a response with an error is not cached by Next.
  */
 async function fetchAll<T>(path: string, limit: number): Promise<T[]> {
   const sep = path.includes('?') ? '&' : '?';
@@ -86,12 +89,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.6,
   }));
 
-  // Статичні сторінки. /calculator навмисно немає: він noindex (11-Q5).
+  // Static pages. /calculator is deliberately absent: it is noindex (11-Q5).
   const staticRoutes: MetadataRoute.Sitemap = [
     { url: absoluteUrl('/'), changeFrequency: 'daily', priority: 1 },
     ...(c2c ? [{ url: absoluteUrl('/ua'), changeFrequency: 'hourly' as const, priority: 0.9 }] : []),
     ...(c2c ? [{ url: absoluteUrl('/sell'), changeFrequency: 'monthly' as const, priority: 0.6 }] : []),
-    // Юридичні документи мають бути публічно доступними та індексованими
+    // Legal documents must be publicly accessible and indexed
     { url: absoluteUrl('/terms'), changeFrequency: 'yearly', priority: 0.3 },
     { url: absoluteUrl('/rules'), changeFrequency: 'yearly', priority: 0.3 },
     { url: absoluteUrl('/refund'), changeFrequency: 'yearly', priority: 0.3 },
@@ -104,7 +107,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...(prices.length ? [{ url: absoluteUrl('/prices'), changeFrequency: 'monthly' as const, priority: 0.5 }] : []),
     ...(cases.length ? [{ url: absoluteUrl('/cases'), changeFrequency: 'monthly' as const, priority: 0.5 }] : []),
     ...(posts.length ? [{ url: absoluteUrl('/blog'), changeFrequency: 'weekly' as const, priority: 0.5 }] : []),
-    // Сторінки моделей (2.16): лише опубліковані з розрахунком; збій API = порожній список, sitemap не падає.
+    // Model pages (2.16): only published ones with a calculation; an API failure = empty list, the sitemap does
+    // not fail.
     ...(landings && landings.length ? [{ url: absoluteUrl('/prigon'), changeFrequency: 'weekly' as const, priority: 0.6 }] : []),
     ...(lotsOn ? [{ url: absoluteUrl('/listings'), changeFrequency: 'daily' as const, priority: 0.9 }] : []),
     ...serviceRoutes,
@@ -112,7 +116,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   let room = Math.max(0, limit - staticRoutes.length - hubRoutes.length - dealerRoutes.length - blogRoutes.length);
 
-  // Лоти: тільки при увімкненому LOTS_ENABLED; URL — канонічний slug (11-Q2).
+  // Lots: only with LOTS_ENABLED on; URL — the canonical slug (11-Q2).
   let lotRoutes: MetadataRoute.Sitemap = [];
   if (lotsOn) {
     const [inStock, inTransit] = await Promise.all([
@@ -128,7 +132,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     room -= lotRoutes.length;
   }
 
-  // Активні місцеві оголошення (публічний ендпоінт віддає тільки їх); C2C вимкнено — не запитуємо.
+  // Active local listings (the public endpoint returns only them); C2C is off — we do not query.
   let localRoutes: MetadataRoute.Sitemap = [];
   if (c2c) {
     const local = await fetchAll<LocalListing>('/api/v1/local/listings/', room);

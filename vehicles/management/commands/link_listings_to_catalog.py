@@ -13,7 +13,7 @@ class Command(BaseCommand):
     help = __doc__
 
     def add_arguments(self, parser):
-        parser.add_argument('--dry-run', action='store_true', help='Лише звіт, без змін')
+        parser.add_argument('--dry-run', action='store_true', help='Report only, no changes')
 
     def handle(self, *args, **options):
         linked, unknown, updated = 0, Counter(), []
@@ -34,10 +34,10 @@ class Command(BaseCommand):
                     LocalListing.objects.filter(pk=pk).update(**values)
                     updated.append(pk)
         refresh_search_keys(LocalListing.objects.filter(pk__in=updated))
-        note = ' (dry-run, нічого не записано)' if options['dry_run'] else ''
-        self.stdout.write(f'Зв\'язано оголошень: {linked}{note}')
+        note = ' (dry-run, nothing written)' if options['dry_run'] else ''
+        self.stdout.write(f'Linked listings: {linked}{note}')
         for (make_text, model_text), count in sorted(unknown.items()):
-            self.stdout.write(f'Не розпізнано: «{make_text}» «{model_text}» - {count}')
+            self.stdout.write(f'Not recognized: «{make_text}» «{model_text}» - {count}')
         self._report_spellings()
 
     def _report_spellings(self):
@@ -47,4 +47,4 @@ class Command(BaseCommand):
             spellings.setdefault(normalize_key(make_text), []).append(make_text)
         for variants in spellings.values():
             if len(variants) > 1:
-                self.stdout.write('Схожі написання: ' + ', '.join(f'«{v}»' for v in variants))
+                self.stdout.write('Similar spellings: ' + ', '.join(f'«{v}»' for v in variants))

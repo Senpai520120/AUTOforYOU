@@ -14,17 +14,17 @@ async function sellerActiveListingId(seller: APIRequestContext): Promise<number>
   return found.id;
 }
 
-test.describe('Безпека переписки (9.6)', () => {
+test.describe('Message safety (9.6)', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
-  test('успіх: під телефоном є порада', async ({ page, api }) => {
+  test('success: there is a tip under the phone', async ({ page, api }) => {
     await page.goto(`/local/${await sellerActiveListingId(await api('seller'))}`);
     await expect(page.getByTestId('phone-safety-note')).toHaveCount(0);
     await page.getByRole('button', { name: 'Показати телефон' }).click();
     await expect(page.getByTestId('phone-safety-note')).toContainText('Не переказуйте гроші');
   });
 
-  test('обхід: продавець просить передоплату посиланням з розміткою — читач попереджений, HTML не виконується', async ({ page, api }) => {
+  test('bypass: seller asks for prepayment via a link with markup — the reader is warned, HTML is not executed', async ({ page, api }) => {
     const seller = await api('seller');
     const buyer = await api('buyer');
     const started = await buyer.post('/api/v1/messages/start/', {

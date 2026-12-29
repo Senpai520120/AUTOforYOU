@@ -2,13 +2,13 @@ import { apiGet } from '@/api/client';
 import type { SiteSettings } from '@/lib/types';
 
 /**
- * Спільний клієнтський запит публічних налаштувань (задача 10.16).
- * CookieBanner, AnalyticsLoader, PartnerVinLink, useSiteConfig, форма заявки й запасний контакт
- * раніше робили по запиту кожен. Тепер одна спільна обіцянка на сторінку.
+ * Shared client request for the public settings (task 10.16).
+ * CookieBanner, AnalyticsLoader, PartnerVinLink, useSiteConfig, the request form and the fallback contact
+ * each used to make a request. Now there is one shared promise per page.
  *
- * - Успіх живе TTL_MS (налаштування змінюються рідко, а довга SPA-сесія не має застрягти на старому).
- * - Помилка не кешується: наступний виклик пробує знову.
- * - `force: true` — свіжий запит (кнопка «Спробувати ще раз»).
+ * - Success lives for TTL_MS (settings change rarely, and a long SPA session must not stay on an old one).
+ * - An error is not cached: the next call tries again.
+ * - `force: true` — a fresh request (the «Спробувати ще раз» button).
  */
 const TTL_MS = 60_000;
 

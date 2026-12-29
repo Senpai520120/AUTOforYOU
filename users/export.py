@@ -1,9 +1,9 @@
-"""Выгрузка «Мої дані» (задача 1.8): все данные пользователя одним JSON.
+"""Export "My data" (task 1.8): all the user's data in one JSON.
 
-Только записи самого пользователя. Контрагенты (собеседник, вторая сторона сделки,
-автор отзыва, тот, на кого жалоба) - только отображаемым именем, без email и телефона.
-Служебные поля брокера/модератора и сырые ответы платёжного сервиса не выгружаются.
-Новая модель с данными пользователя - новый раздел здесь (список сверяется с политикой, 1.12).
+Only the records of the user themself. Counterparties (the correspondent, the other side of a deal,
+the author of a review, the one a complaint is about) — only by display name, without email and phone.
+Service fields of the broker/moderator and raw responses of the payment service are not exported.
+A new model with user data — a new section here (the list is checked against the policy, 1.12).
 """
 from django.utils import timezone
 
@@ -47,7 +47,7 @@ def _profile(user):
         'created_at': user.created_at,
         'agreed_to_terms_at': user.agreed_to_terms_at,
         'deletion_scheduled_at': user.deletion_scheduled_at,
-        # Источник первого визита (2.14) - пользователю его собственный.
+        # Source of the first visit (2.14) — to the user, their own.
         'first_touch_utm': user.first_touch_utm,
         'first_touch_referrer': user.first_touch_referrer,
         'first_touch_entry_url': user.first_touch_entry_url,

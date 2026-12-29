@@ -20,7 +20,7 @@ const FAILURES: [string, (route: Route) => Promise<void>][] = [
   ['немає мережі', (route) => route.abort()],
 ];
 
-test.describe('збій перевірки входу', () => {
+test.describe('login check failure', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
   for (const [name, fail] of FAILURES) {
@@ -37,7 +37,7 @@ test.describe('збій перевірки входу', () => {
     });
   }
 
-  test('access протух, а оновлення сесії відповіло 503: це не вихід', async ({ page }) => {
+  test('the access token expired, and the session refresh answered 503: this is not a logout', async ({ page }) => {
     await page.route(PROFILE, answer(401));
     await page.route(REFRESH, answer(503));
     await page.goto(PRIVATE_PAGE);
@@ -45,7 +45,7 @@ test.describe('збій перевірки входу', () => {
     await expect(page).toHaveURL(new RegExp(`${PRIVATE_PAGE}$`));
   });
 
-  test('повернулась мережа: перевірка повторюється сама', async ({ page }) => {
+  test('the network is back: the check repeats itself', async ({ page }) => {
     await page.route(PROFILE, answer(503));
     await page.goto(PRIVATE_PAGE);
     await expect(notice(page)).toBeVisible();
@@ -54,7 +54,7 @@ test.describe('збій перевірки входу', () => {
     await expect(title(page)).toBeVisible();
   });
 
-  test('сесії справді немає: вхід з поверненням на ту саму сторінку', async ({ page, context }) => {
+  test('there is truly no session: login with a return to the same page', async ({ page, context }) => {
     // The server refuses the refresh and drops the cookies, the hint among them. The real session is not touched.
     await page.route(PROFILE, answer(401));
     await page.route(REFRESH, async (route) => {

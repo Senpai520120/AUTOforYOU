@@ -33,8 +33,9 @@ export function patchNotificationSettings(data: {
 }
 
 /**
- * Відписка за підписаним посиланням з листа (4.9). Без сесії: cookie не шлемо, CSRF не потрібен,
- * Referer не передається (токен у шляху). Будь-яка помилка - ApiError (400 «Недійсне посилання»).
+ * Unsubscribe via the signed link from the email (4.9). No session: cookies are not sent, CSRF is
+ * not needed, Referer is not passed (the token is in the path). Any error — ApiError (400 «Недійсне
+ * посилання»).
  */
 export function unsubscribeByToken(token: string, action: 'unsubscribe' | 'resubscribe' = 'unsubscribe') {
   return unsubscribeRequest(token, {
@@ -44,7 +45,7 @@ export function unsubscribeByToken(token: string, action: 'unsubscribe' | 'resub
   });
 }
 
-/** Що саме вимикає посилання; стан не змінює. */
+/** What exactly the link turns off; it does not change the state. */
 export function getUnsubscribeState(token: string) {
   return unsubscribeRequest(token, {});
 }

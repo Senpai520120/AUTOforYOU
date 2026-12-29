@@ -1,7 +1,7 @@
-"""LiqPayClient: тесты против выживших мутантов cosmic-ray (scripts/mutation.sh liqpay).
+"""LiqPayClient: tests against cosmic-ray survivors (scripts/mutation.sh liqpay).
 
-Главное: по умолчанию НЕ sandbox (иначе прод принимал бы тестовые оплаты), версия API 3,
-кириллица в описании уходит UTF-8 как есть (подпись считается по этим байтам).
+Main points: by default NOT sandbox (otherwise prod would accept test payments), API version 3,
+Cyrillic in the description goes as UTF-8 as is (the signature is computed over these bytes).
 """
 import base64
 import json

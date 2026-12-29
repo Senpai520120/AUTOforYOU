@@ -18,7 +18,7 @@ from .validators import normalize_plate, validate_auction_url, validate_plate, v
 
 
 def price_to_usd(price, currency, rates=None, on_date=None):
-    """Сумма в USD по последнему курсу не позже on_date (прямой X->USD или обратный USD->X); нет курса - None."""
+    """Sum in USD at the latest rate not later than on_date (direct X->USD or reverse USD->X); no rate — None."""
     from decimal import ROUND_HALF_UP, Decimal
 
     from pricing.cache import get_exchange_rates
@@ -43,7 +43,7 @@ def price_to_usd(price, currency, rates=None, on_date=None):
 class Region(models.Model):
     name = models.CharField(max_length=100, unique=True, verbose_name='Область')
     slug = models.SlugField(max_length=100, unique=True)
-    # 8.2: код КАТОТТГ (null - запись из seed_regions до импорта реестра).
+    # 8.2: KATOTTG code (null — a record from seed_regions before the registry import).
     katottg = models.CharField(max_length=32, unique=True, null=True, blank=True, verbose_name='Код КАТОТТГ')
     is_active = models.BooleanField(default=True, verbose_name='Доступна для вибору')
 
@@ -57,15 +57,15 @@ class Region(models.Model):
 
 
 class City(models.Model):
-    """Населений пункт (8.2): місто, селище, село з реєстру КАТОТТГ або з seed_regions (до імпорту).
+    """Locality (8.2): city, township, village from the KATOTTG registry or from seed_regions (before the import).
 
-    ``id`` не змінюється при імпорті: оголошення посилаються на пункт з PROTECT.
+    ``id`` does not change on import: listings reference the locality with PROTECT.
     """
     region = models.ForeignKey(Region, on_delete=models.CASCADE, related_name='cities', verbose_name='Область')
     name = models.CharField(max_length=100, verbose_name='Місто')
     slug = models.SlugField(max_length=100)
     katottg = models.CharField(max_length=32, unique=True, null=True, blank=True, verbose_name='Код КАТОТТГ')
-    # Код виду пункту з файлу джерела (місто, селище, село...) - значення не хардкодяться.
+    # Kind code of the locality from the source file (city, township, village...) — values are not hard-coded.
     category = models.CharField(max_length=16, blank=True, verbose_name='Вид пункту')
     district_name = models.CharField(max_length=100, blank=True, verbose_name='Район')
     hromada_name = models.CharField(max_length=150, blank=True, verbose_name='Громада')
@@ -109,7 +109,7 @@ class City(models.Model):
         return f'{self.name} ({self.region.name})'
 
 
-# ─── Тарифи просування ────────────────────────────────────────────────────────
+# ─── Promotion tariffs ───────────────────────────────────────────────────────
 
 class TariffPeriodClash(ValidationError):
     """Another admin saved an overlapping period after this one was validated."""
@@ -134,7 +134,7 @@ class PromotionTariff(models.Model):
     type = models.CharField(max_length=20, choices=TariffType.choices, verbose_name='Тип')
     price = models.DecimalField(
         max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))],
-        verbose_name='Ціна')  # підігнати під реальні ціни
+        verbose_name='Ціна')  # adjust to the real prices
     currency = models.CharField(
         max_length=3, choices=[('UAH', 'UAH'), ('USD', 'USD'), ('EUR', 'EUR')], default='UAH', verbose_name='Валюта')
     duration_days = models.PositiveIntegerField(default=30, verbose_name='Днів дії')
@@ -210,7 +210,7 @@ class PromotionTariff(models.Model):
             raise TariffPeriodClash(clash)
 
 
-# ─── Пакети дилера (9.19) ─────────────────────────────────────────────────────
+# ─── Dealer packages (9.19) ──────────────────────────────────────────────────
 
 class DealerPlanQuerySet(models.QuerySet):
     def on_sale(self, day=None):
@@ -292,9 +292,10 @@ class DealerSubscription(models.Model):
         return f'{self.plan_name} - #{self.user_id}'
 
 
-# ─── Оголошення ───────────────────────────────────────────────────────────────
+# ─── Listings ────────────────────────────────────────────────────────────────
 
-# Имя канала Telegram без @ (9.57): латиница, цифры, _; 5-32 символа, первая - буква. Из него строится ссылка t.me.
+# Telegram channel name without @ (9.57): Latin letters, digits, _; 5-32 characters, the first a letter. The
+# t.me link is built from it.
 TELEGRAM_CHANNEL_RE = r'^[A-Za-z][A-Za-z0-9_]{4,31}\Z'
 validate_telegram_channel = RegexValidator(
     TELEGRAM_CHANNEL_RE,
@@ -303,7 +304,7 @@ validate_telegram_channel = RegexValidator(
 
 
 class BlockedSource(models.TextChoices):
-    """4.3a (G1.3): кто заблокировал объявление; от источника зависит, кто и когда может снять блокировку."""
+    """4.3a (G1.3): who blocked the listing; the source determines who can lift the block and when."""
     MODERATOR = 'moderator', 'Модератор'
     REPORT = 'report', 'Скарга'
     USER_BAN = 'user_ban', 'Блокування користувача'
@@ -315,7 +316,10 @@ class SoldChannel(models.TextChoices):
 
 
 class SoldWhereOption(models.Model):
-    """4.3a (G4.3): вариант опроса «Де продали?»; правится в админке, удаление использованного запрещено (PROTECT)."""
+    """
+    4.3a (G4.3): an option of the «Де продали?» poll; edited in the admin, deleting a used one is
+    forbidden (PROTECT).
+"""
     code = models.SlugField(max_length=50, unique=True, verbose_name='Код')
     title = models.CharField(max_length=100, verbose_name='Підпис')
     sort_order = models.PositiveSmallIntegerField(default=0, verbose_name='Порядок')
@@ -426,7 +430,8 @@ class LocalListing(models.Model):
         EXPIRED = 'expired', 'Закінчилося'
         SOLD = 'sold', 'Продано'
         HIDDEN = 'hidden', 'Приховане'
-        # 4.3a: blocked - блокировка модератором/баном (снимает только модератор), deleted - мягкое удаление владельцем.
+        # 4.3a: blocked — blocked by a moderator/ban (only a moderator lifts it); deleted — soft deletion by the
+        # owner.
         BLOCKED = 'blocked', 'Заблоковано'
         DELETED = 'deleted', 'Видалено'
 
@@ -502,8 +507,8 @@ class LocalListing(models.Model):
     currency = models.CharField(
         max_length=3, choices=Currency.choices, default=Currency.UAH, verbose_name='Валюта'
     )
-    # 6.7 (05-Q3): цена в USD по курсу на момент сохранения - единая шкала для фильтра и сортировки.
-    # Пусто, если курса нет (такое объявление не попадает в фильтр по цене). На лету курс не применяется.
+    # 6.7 (05-Q3): the price in USD at the rate at the time of saving — one scale for the filter and sorting.
+    # Empty if there is no rate (such a listing is not in the price filter). The rate is not applied on the fly.
     price_usd = models.DecimalField(
         max_digits=14, decimal_places=2, null=True, blank=True, editable=False, db_index=True,
         verbose_name='Ціна, USD (за курсом на момент збереження)',
@@ -523,9 +528,9 @@ class LocalListing(models.Model):
     # 9.22: the seller's own stock number from a CSV file, so that the same row is not imported twice.
     external_id = models.CharField(
         max_length=64, blank=True, default='', db_default='', editable=False, verbose_name='Номер у файлі продавця')
-    # Телефон — не повертається в публічному списку (захист контактів — C2C-промт 6)
+    # The phone is not returned in the public list (contact protection — C2C prompt 6)
     contact_phone = models.CharField(max_length=20, blank=True, verbose_name='Телефон')
-    # ── Модерація ──
+    # ── Moderation ──
     rejection_reason = models.TextField(blank=True, verbose_name='Причина відхилення')
     moderated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -544,46 +549,48 @@ class LocalListing(models.Model):
     # 9.4: many complaints arrived, but the ad was not hidden (paid for, or too few of them count): a person decides.
     autohide_deferred_at = models.DateTimeField(
         null=True, blank=True, editable=False, verbose_name='Поріг скарг досягнуто без приховування')
-    # ── Згода з правилами розміщення ──
+    # ── Consent to the posting rules ──
     agreed_to_rules = models.BooleanField(default=False, verbose_name='Погодився з правилами')
-    # 8.5 (N6.1): продавец подтвердил «авто не в розыске, не в залоге, документы есть» - время для спора.
+    # 8.5 (N6.1): the seller confirmed «the car is not wanted, not pledged, documents are present» — the time
+    # for a dispute.
     legal_confirmed = models.BooleanField(default=False, verbose_name='Підтверджено: не в розшуку/заставі')
     legal_confirmed_at = models.DateTimeField(null=True, blank=True, verbose_name='Коли підтверджено')
     agreed_to_rules_at = models.DateTimeField(null=True, blank=True, verbose_name='Дата згоди')
-    # ── Термін дії ──
+    # ── Validity period ──
     expires_at = models.DateTimeField(null=True, blank=True, db_index=True, verbose_name='Дійсне до')
     expiry_warned = models.BooleanField(default=False, verbose_name='Попередження надіслано')
-    # 4.3a (G2.4): отдельный флаг напоминания «сегодня заканчивается».
+    # 4.3a (G2.4): a separate reminder flag «ends today».
     expiry_final_warned = models.BooleanField(default=False, verbose_name='Нагадування в день завершення надіслано')
-    # 4.3a (Q9): сколько раз владелец продлил бесплатно (статистика; лимит - LISTING_FREE_RENEWALS).
+    # 4.3a (Q9): how many times the owner renewed for free (statistics; the limit is LISTING_FREE_RENEWALS).
     free_renewals_used = models.PositiveIntegerField(default=0, verbose_name='Безкоштовних продовжень')
-    # ── Блокування (4.3a, G1.3) ──
+    # ── Blocking (4.3a, G1.3) ──
     blocked_reason = models.CharField(max_length=500, blank=True, verbose_name='Причина блокування')
     blocked_at = models.DateTimeField(null=True, blank=True, verbose_name='Заблоковано')
     blocked_source = models.CharField(
         max_length=20, choices=BlockedSource.choices, blank=True, verbose_name='Джерело блокування')
     status_before_block = models.CharField(max_length=20, blank=True, verbose_name='Статус до блокування')
-    # ── Продано (4.3a, F6/G4.3) ──
+    # ── Sold (4.3a, F6/G4.3) ──
     sold_at = models.DateTimeField(null=True, blank=True, verbose_name='Продано')
     sold_channel = models.CharField(max_length=20, choices=SoldChannel.choices, blank=True, verbose_name='Де продано')
     sold_where = models.ForeignKey(
         SoldWhereOption, on_delete=models.PROTECT, null=True, blank=True, related_name='listings',
         verbose_name='Опитування "Де продали?"',
     )
-    # ── Платне просування ──
+    # ── Paid promotion ──
     promoted_until = models.DateTimeField(null=True, blank=True, db_index=True, verbose_name='ТОП до')
     bumped_at = models.DateTimeField(null=True, blank=True, verbose_name='Піднято')
-    # ── Антиспам ──
+    # ── Anti-spam ──
     has_contact_in_text = models.BooleanField(default=False, db_index=True, verbose_name='Контакт у тексті (антиспам)')
 
-    # 9.57: канал Telegram, откуда staff внёс объявление (пилот каналов). Публично показывается бейдж «від @канал».
+    # 9.57: the Telegram channel from which staff entered the listing (channel pilot). A «від @канал» badge is
+    # shown publicly.
     source_channel = models.CharField(
         max_length=32, blank=True, validators=[validate_telegram_channel], verbose_name='Канал-джерело (@username)',
         help_text='Без @ і посилань. Лише для оголошень, внесених вручну за письмовою згодою каналу; '
                   "це ім'я каналу, а не особистий акаунт людини.",
     )
 
-    # Источник визита на момент подачи (2.14): не меняется при редактировании, в API не отдаётся.
+    # Visit source at the time of submission (2.14): not changed on editing, not returned by the API.
     utm = models.JSONField('UTM', default=dict, blank=True, editable=False)
     referrer = models.CharField('Реферер', max_length=500, blank=True, editable=False)
     entry_page_url = models.CharField('Сторінка входу', max_length=500, blank=True, editable=False)
@@ -636,7 +643,7 @@ class LocalListing(models.Model):
         return self.status == self.Status.PENDING and getattr(self, '_loaded_status', None) != self.Status.PENDING
 
     def clean_fields(self, exclude=None):
-        # Админ вводит «@name»: нормализуем до проверки формата.
+        # The admin enters «@name»: we normalize it before checking the format.
         self.source_channel = (self.source_channel or '').strip().removeprefix('@')
         self._copy_catalog_names()
         self.vin = (self.vin or '').strip().upper()
@@ -672,8 +679,8 @@ class LocalListing(models.Model):
             self.model = self.model_ref.name
 
     def save(self, *args, **kwargs):
-        # 4.3a (20-G2): срок идёт от одобрения (approve_listing); сразу ставится только объявлению, внесённому
-        # как active (staff/seed), - иначе оно не имело бы срока вовсе.
+        # 4.3a (20-G2): the term runs from approval (approve_listing); it is set at once only for a listing entered
+        # as active (staff/seed) — otherwise it would have no term at all.
         if not self.pk and self.expires_at is None and self.status == self.Status.ACTIVE:
             days = getattr(settings, 'LOCAL_LISTING_EXPIRY_DAYS', 60)
             self.expires_at = timezone.now() + timedelta(days=days)
@@ -755,7 +762,8 @@ class ListingStatusChange(models.Model):
 
 
 class ListingPriceHistory(models.Model):
-    """8.6 (D5.1): история цены с первого дня (потом не восстановить). Только запись; витрина - 9.7.
+    """8.6 (D5.1): price history from the first day (it cannot be restored later). Write only; the showcase is
+9.7.
 
     Every price the owner types is kept; only rows with `published_at` were ever shown to visitors.
     """
@@ -797,10 +805,10 @@ class ListingDailyStat(models.Model):
 
 
 class ContactView(models.Model):
-    """Факт показа телефона (4.5a, 05-S6). Ни номера, ни user-agent, ни IP в открытом виде.
+    """A phone view (4.5a, 05-S6). Neither the number, nor the user agent, nor the IP in plain form.
 
-    Гость: user=None, is_guest=True, ip_hash - HMAC-SHA256(PHONE_LOG_IP_SALT, ip). Хранится
-    CONTACT_VIEW_RETENTION_DAYS дней (cleanup_contact_views).
+    Guest: user=None, is_guest=True, ip_hash - HMAC-SHA256(PHONE_LOG_IP_SALT, ip). Kept for
+    CONTACT_VIEW_RETENTION_DAYS days (cleanup_contact_views).
     """
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True, blank=True,
@@ -831,12 +839,12 @@ class LocalListingImage(models.Model):
     listing = models.ForeignKey(
         LocalListing, on_delete=models.CASCADE, related_name='images', verbose_name='Оголошення'
     )
-    # Тип по содержимому, без EXIF, uuid-имя (задача 1.10, core/uploads.py).
+    # Type by content, no EXIF, uuid name (task 1.10, core/uploads.py).
     image = SanitizedImageField(
         upload_to=UuidUploadTo('local_listings'), max_size_setting='LOCAL_LISTING_PHOTO_MAX_SIZE_MB',
         null=True, blank=True, verbose_name='Фото',
     )
-    # 8.4: миниатюра для списков (null - фото до 8.4, см. regenerate_listing_photos).
+    # 8.4: thumbnail for lists (null — photos before 8.4, see regenerate_listing_photos).
     thumbnail = SanitizedImageField(
         upload_to=UuidUploadTo('local_listings/thumbs'), max_size_setting='LOCAL_LISTING_PHOTO_MAX_SIZE_MB',
         null=True, blank=True, verbose_name='Мініатюра',
@@ -1076,7 +1084,7 @@ class DealerContactView(models.Model):
         return f'#{self.user_id} → автосалон #{self.page_id}'
 
 
-# ─── Файл дилера за адресою (9.22) ───────────────────────────────────────────
+# ─── Dealer's file for an address (9.22) ─────────────────────────────────────
 
 class DealerFeed(models.Model):
     """The dealer's own CSV file the ads are kept in step with (local_listings/dealer_feed.py).

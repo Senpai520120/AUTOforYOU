@@ -1,121 +1,121 @@
-# План по итогам мозговых штурмов (2026-12-21)
+# Plan based on the results of the brainstorms (2026-12-21)
 
-Что решили штурмы, что сделано, что делать дальше и что не делать. Находки `2026-12-review-brainstorm.md` перепроверены по коду, часть рекомендаций отклонена (раздел 3). Статусы прошлых разборов — `42_REVIEW_STATUS_2026-12-15.md`, номера задач — `ROADMAP.md`.
+What the brainstorms decided, what is done, what to do next and what not to do. The findings of `2026-12-review-brainstorm.md` were re-checked against the code, part of the recommendations was rejected (section 3). The statuses of the past reviews — `42_REVIEW_STATUS_2026-12-15.md`, the task numbers — `ROADMAP.md`.
 
-Размер: **S** — до 2 часов, **M** — до дня, **L** — несколько дней. 🔒 — нужен `security-reviewer`.
+Size: **S** — up to 2 hours, **M** — up to a day, **L** — several days. 🔒 — needs `security-reviewer`.
 
-## 1. К чему пришли штурмы
+## 1. What the brainstorms came to
 
-| Штурм | Главный вывод | Состояние |
+| Brainstorm | Main conclusion | State |
 |---|---|---|
-| Обзор проекта, 2026-11-11 (этап 10) | Ядро сильное, до запуска нужны доверие, заявки и устойчивость | на 2026-12-15 сделано 25 из 30 |
-| Ревью кода, 2026-11-16 | Гонки, деньги, Celery | на 2026-12-15 сделано 27 из 41, хвосты в 10.31 |
-| Аудит фронтенда, 2026-11 | Формат дат и чисел, автозаполнение, доступность | сделан 1 из 18, остаток в 10.33 |
-| Сайт и главная, 2026-11-28 (этап 13) | Сайт не показывает свои возможности | код в PR #109, он конфликтует с `main` |
-| Код и e2e, 2026-12-21 | Сервисный слой, единый расчёт, структура e2e, поиск при росте данных | партия 1 в PR #157 |
+| Project overview, 2026-11-11 (stage 10) | The core is strong; before the launch trust, requests and resilience are needed | as of 2026-12-15, 25 of 30 done |
+| Code review, 2026-11-16 | Races, money, Celery | as of 2026-12-15, 27 of 41 done, tails in 10.31 |
+| Frontend audit, 2026-11 | Date and number format, autofill, accessibility | 1 of 18 done, the rest in 10.33 |
+| Site and home page, 2026-11-28 (stage 13) | The site does not show its own features | code in PR #109, it conflicts with `main` |
+| Code and e2e, 2026-12-21 | Service layer, a single calculation, e2e structure, search as data grows | batch 1 in PR #157 |
 
-Общее у всех штурмов: **запуск держат не рефакторинги, а внешние условия** (сервер, домен, ключи, ставки брокера). Второе узкое место — готовый код, который не слит.
+What all brainstorms have in common: **the launch is held not by refactorings but by external conditions** (server, domain, keys, the broker's rates). The second bottleneck is ready code that is not merged.
 
-## 2. Что сделано в партии 1 (PR #157)
+## 2. What is done in batch 1 (PR #157)
 
-- **Backend:** быстрый hasher в тестах; индексы для уведомлений, сообщений и сделок; админка объявлений без лишнего `COUNT(*)`; строгая проверка в тесте телефона; тест, что в бою остаётся PBKDF2.
-- **Frontend:** skip-link; кнопки фото видны с клавиатуры; фокус на результате калькулятора; `aria-pressed` и зона 44 px у «сердечка»; возврат фокуса в мобильном меню; чат озвучивает новые сообщения.
-- **Эффект:** backend-проверки в CI заняли 4–5 минут вместо 13–17 на предыдущих прогонах.
+- **Backend:** a fast hasher in tests; indexes for notifications, messages and deals; the admin of ads without an extra `COUNT(*)`; a strict check in the phone test; a test that PBKDF2 remains in production.
+- **Frontend:** skip-link; the photo buttons are visible from the keyboard; focus on the calculator result; `aria-pressed` and a 44 px zone on the «heart»; return of focus in the mobile menu; the chat announces new messages.
+- **Effect:** the backend checks in CI took 4–5 minutes instead of 13–17 in the previous runs.
 
-## 3. Что лишнее или неверное
+## 3. What is superfluous or wrong
 
-| Рекомендация | Почему не делаем |
+| Recommendation | Why we do not do it |
 |---|---|
-| `loading.tsx` для `/ua` | **Вредно.** Файл убрали намеренно (10.2): с ним каталог приходит в скрытом блоке. Индикацию загрузки делать через `useTransition` в фильтрах |
-| Фильтровать по готовому `price_usd` | **Неверно в таком виде.** Поле хранит курс на день сохранения, а каталог считает по свежему. Сначала нужен пересчёт (10.27), потом замена |
-| Убрать SSR-запрос профиля в `/me` | На нём держатся три e2e-проверки серверной авторизации. Менять вместе с переводом кабинета на SSR |
-| `Promise.all` в `listings/[id]` и `local/[id]` | Порядок намеренный: сначала флаг модуля; без cookie лишнего запроса нет |
-| Реестр `PaymentEffect` | Работающее назначение платежа одно. Абстракция нужна, когда появится второе |
-| Общий `start_checkout` для двух view | Старый checkout всегда отвечает отказом: цен для него нет. Его лучше удалить (решение владельца, 9.39) |
-| Реестр анонимизации | Тот же риск закрывает один тест (B4) |
-| Интерфейс каналов уведомлений | Уже входит в 9.20 |
-| Упростить проверку sitemap до выборки | Стенд маленький, а полная сверка ловит пропуски. На 100K записей проверка не запускается |
-| Page Object на все 90 файлов | Достаточно 3–5 страниц и компонентов (F5) |
-| Массово `setUp` → `setUpTestData` | После ускорения hasher выигрыш небольшой. Менять, когда файл и так правится |
-| TanStack Query, zod, `memo` на списках | Списки по 20 строк, проблемы нет |
-| `CursorPagination`, счётчики в профиле, Redis для метрик, отдельная задача на каждый поиск | Преждевременно: сначала трафик и замер |
+| `loading.tsx` for `/ua` | **Harmful.** The file was removed on purpose (10.2): with it the catalog arrives in a hidden block. Make the loading indication through `useTransition` in the filters |
+| Filter by the ready `price_usd` | **Wrong in this form.** The field stores the rate of the day of saving, and the catalog counts by the fresh one. First a recalculation is needed (10.27), then the replacement |
+| Remove the SSR request of the profile in `/me` | Three e2e checks of server-side authorization rely on it. Change together with moving the cabinet to SSR |
+| `Promise.all` in `listings/[id]` and `local/[id]` | The order is deliberate: first the module flag; without a cookie there is no extra request |
+| Registry `PaymentEffect` | The working purpose of a payment is one. An abstraction is needed when a second one appears |
+| Common `start_checkout` for two views | The old checkout always answers with a refusal: it has no prices. It is better to delete it (owner's decision, 9.39) |
+| Anonymization registry | The same risk is closed by one test (B4) |
+| Interface of notification channels | Already included in 9.20 |
+| Simplify the sitemap check to a sample | The stand is small, and the full comparison catches gaps. At 100K records the check does not run |
+| Page Object for all 90 files | 3–5 pages and components are enough (F5) |
+| Mass `setUp` → `setUpTestData` | After the hasher speed-up the gain is small. Change when the file is being edited anyway |
+| TanStack Query, zod, `memo` on lists | Lists of 20 rows, no problem |
+| `CursorPagination`, counters in the profile, Redis for metrics, a separate task for each search | Premature: first traffic and measurement |
 
-## 4. Порядок работы
+## 4. Order of work
 
-### Шаг 0. Закрыть начатое
+### Step 0. Close what is started
 
-| PR | Состояние | Что сделать |
+| PR | State | What to do |
 |---|---|---|
-| #157 партия 1 | идёт E2E | слить по зелёному CI |
-| #150 пост C2C в канале (5.3b) | зелёный | вернуть `PROGRESS.md`: переписан весь файл (1513 строк), смысловых правок около 10; затем слить |
-| #151 быстрые проверки pre-push | зелёный | слить |
-| #149 описание 9.63 | зелёный | слить |
-| #152 отзывные кампании NHTSA (9.61) | падает backend | найти причину, исправить, слить |
-| #109 этап 13 | конфликт, 50 файлов | не сливать целиком: переносить по одной задаче свежими PR |
+| #157 batch 1 | e2e in progress | merge on green CI |
+| #150 post C2C to the channel (5.3b) | green | restore `PROGRESS.md`: the whole file was rewritten (1513 lines), meaningful edits about 10; then merge |
+| #151 quick checks pre-push | green | merge |
+| #149 description 9.63 | green | merge |
+| #152 recall campaigns NHTSA (9.61) | backend fails | find the cause, fix, merge |
+| #109 stage 13 | conflict, 50 files | do not merge as a whole: carry over one task at a time with fresh PRs |
 
-Ещё два красных места:
-- **Нестабильный e2e** `city-search.spec.ts:97` (mobile-chrome): кнопка «Більше фільтрів» не появляется. Уронил PR с одной документацией.
-- **Недельные мутационные тесты** красные для платежей, callback и сделок: выживших 15,5% и 28,2% (платежи и callback) при пороге 15%.
+Two more red spots:
+- **Unstable e2e** `city-search.spec.ts:97` (mobile-chrome): the button «Більше фільтрів» does not appear. It broke a PR with documentation only.
+- **Weekly mutation tests** are red for payments, callback and deals: survivors 15.5% and 28.2% (payments and callback) with the threshold of 15%.
 
 ### Backend
 
-| № | Задача | Размер | Зачем | Связь |
+| № | Task | Size | Why | Link |
 |---|---|---|---|---|
-| **B1** | Уведомление «і ще N» ведёт на `/local?…`, это 404. Нужно `/ua?…`; тест сейчас закрепляет ошибку | S | видимая ошибка | `saved_searches/tasks.py` |
-| **B2** | Единый `run_calculation` для калькулятора и лендингов; `calculate_landed_cost` не меняет входной снимок | M | деньги: одна цепочка в двух местах, набор полей снимка уже отличается | 10.31 |
-| **B3** 🔒 | Добить тесты платежей, callback и сделок до порога | M | страховка перед B5 | `mutation/` |
-| **B4** 🔒 | Тест: каждая модель со ссылкой на пользователя учтена в `anonymize_user` или в явном списке исключений | S | новое приложение с ПДн не забудут | `users/services.py` |
-| **B5** 🔒 | Хвосты безопасности: чужой расчёт в заявке по id, 403 вместо 404, дубли `pending`-платежей. Создание платежа вынести из view в сервис | M | права и деньги | 10.31 |
-| **B6** | Один `antispam`-хелпер вместо копий, константы, роли через `Role`, `create_user` → фабрики | S | меньше дублей | — |
-| **B7** | Поиск каталога: пересчёт цены, `pg_trgm`, индекс под сортировку. Начать с `EXPLAIN ANALYZE` на 100K строк | M–L | скорость при росте | 9.11, 10.27, после 8.1 |
-| **B8** | Переходы статусов объявления — из serializer в сервис | L | одно место для правил | вместе с 9.5 |
+| **B1** | The notification «і ще N» leads to `/local?…`, this is 404. It must be `/ua?…`; the test now fixes the error | S | a visible error | `saved_searches/tasks.py` |
+| **B2** | A single `run_calculation` for the calculator and landings; `calculate_landed_cost` does not change the input snapshot | M | money: one chain in two places, the set of snapshot fields already differs | 10.31 |
+| **B3** 🔒 | Finish the tests of payments, callback and deals up to the threshold | M | insurance before B5 | `mutation/` |
+| **B4** 🔒 | Test: each model with a link to the user is counted in `anonymize_user` or in an explicit exclusion list | S | a new app with personal data will not be forgotten | `users/services.py` |
+| **B5** 🔒 | Security tails: someone else's calculation in a request by id, 403 instead of 404, duplicate `pending` payments. Move the creation of a payment from the view into a service | M | rights and money | 10.31 |
+| **B6** | One `antispam` helper instead of copies, constants, roles through `Role`, `create_user` → factories | S | fewer duplicates | — |
+| **B7** | Catalog search: price recalculation, `pg_trgm`, an index for sorting. Start with `EXPLAIN ANALYZE` on 100K rows | M–L | speed as data grows | 9.11, 10.27, after 8.1 |
+| **B8** | Status transitions of an ad — from the serializer into a service | L | one place for the rules | together with 9.5 |
 
 ### Frontend
 
-| № | Задача | Размер | Зачем | Связь |
+| № | Task | Size | Why | Link |
 |---|---|---|---|---|
-| **F1** | Ссылки «До оголошень» на странице продавца ведут на `/local`, это 404 | S | видимая ошибка, один PR с B1 | `app/sellers/[id]/page.tsx` |
-| **F2** | «Мои объявления»: видны только первые 20. Хук `usePaginatedList` для этой страницы, избранного, поисков и диалогов | M | продавец не видит часть архива | `api/local.ts` |
-| **F3** | Починить нестабильный `city-search` | S | CI снова можно верить | шаг 0 |
-| **F4** | Формы: объяснять, почему «Надіслати» неактивна; отмена удаления фото; таймеры; `autocomplete`; общий `formatDate` | M | удобство и доступность | 10.33, 10.36 |
-| **F5** | Структура e2e: фикстура cookie-consent, `RegisterPage`, `LoginPage`, `CalculatorPage`, компонент шапки, общие форматы и таймауты | M | критерии собеседования 1, 2, 4, 6, 7 | `e2e/` |
-| **F6** | Этап 13 из PR #109 по частям: 13.1 → 13.2 → 13.4 → 13.5 → … | S каждая | главная показывает сервис | 13.x |
-| **F7** | Справочники калькулятора с сервера | M | быстрее первый экран | 12.2 |
-| **F8** | Делить большие страницы (`local-listings`, `messages`) | M | по мере правок, не отдельной задачей | — |
+| **F1** | The links «До оголошень» on the seller's page lead to `/local`, this is 404 | S | a visible error, one PR with B1 | `app/sellers/[id]/page.tsx` |
+| **F2** | «Мої оголошення»: only the first 20 are visible. The hook `usePaginatedList` for this page, favorites, searches and dialogs | M | the seller does not see part of the archive | `api/local.ts` |
+| **F3** | Fix the unstable `city-search` | S | CI can be trusted again | step 0 |
+| **F4** | Forms: explain why «Надіслати» is inactive; cancel photo deletion; timers; `autocomplete`; a common `formatDate` | M | convenience and accessibility | 10.33, 10.36 |
+| **F5** | Structure of e2e: a cookie-consent fixture, `RegisterPage`, `LoginPage`, `CalculatorPage`, the header component, common formats and timeouts | M | interview criteria 1, 2, 4, 6, 7 | `e2e/` |
+| **F6** | Stage 13 from PR #109 in parts: 13.1 → 13.2 → 13.4 → 13.5 → … | S each | the home page shows the service | 13.x |
+| **F7** | Calculator reference data from the server | M | faster first screen | 12.2 |
+| **F8** | Split large pages (`local-listings`, `messages`) | M | as edits come, not as a separate task | — |
 
-### Состояние на 2026-12-22
+### State as of 2026-12-22
 
-- **Готово:** F1–F3, F5 (кроме `RegisterPage` — упражнение владельца), F7, B1–B6, B8.
-- **F6:** из PR #109 перенесено всё, кроме 13.10 (в нём её нет, ждёт реквизитов владельца).
-- **F4:** сделаны причина у неактивной кнопки подачи, отмена удаления фото, `formatDate` и автозаполнение (10.33). Остальная доводка форм — 10.36.
-- **B7** ждёт 8.1. **F8** — попутно, отдельной задачи нет.
+- **Done:** F1–F3, F5 (except `RegisterPage` — the owner's exercise), F7, B1–B6, B8.
+- **F6:** everything from PR #109 was carried over except 13.10 (it is not in it, waits for the owner's details).
+- **F4:** done — the reason for the inactive submit button, cancelling photo deletion, `formatDate` and autofill (10.33). The rest of the form finishing — 10.36.
+- **B7** waits for 8.1. **F8** — on the side, there is no separate task.
 
-### Очередь
+### Queue
 
-1. Шаг 0 и F3.
+1. Step 0 and F3.
 2. B1 + F1.
 3. F2.
 4. B2.
-5. B3 → B5, параллельно B4.
+5. B3 → B5, in parallel with B4.
 6. F5.
-7. F4 и F6.
-8. B7 после 8.1; B6, B8, F7, F8 — попутно.
+7. F4 and F6.
+8. B7 after 8.1; B6, B8, F7, F8 — on the side.
 
-## 5. Как выполнять каждую задачу
+## 5. How to do each task
 
-1. **Понять.** Одной фразой: что сломано, для кого, как проверить. Проверить, что так не сделано намеренно: комментарий рядом, `git log`, `ROADMAP.md`. Четыре рекомендации этого штурма отпали именно на этом шаге.
-2. **Одна задача — одна ветка от свежего `main` — один PR.** Рефакторинг и новое поведение в разных PR. Открытых PR не больше двух.
-3. **Сначала тест.** Для ошибки — тест, который падает сейчас. Для рефакторинга — тесты, которые фиксируют текущее поведение (для B2 — суммы до копейки).
-4. **Самое простое решение.**
-   - View принимает запрос и отвечает, serializer проверяет формат, сервис решает, модель хранит.
-   - Дубль выносим на третьем повторе. Исключение — деньги и права: там сразу.
-   - Абстракция нужна, когда есть второй реальный случай.
-   - Числа со смыслом — именованные константы или настройки, тарифы — в БД, деньги — `Decimal`.
-5. **Скорость — только по замеру.** `EXPLAIN ANALYZE` до и после на 100K строк. На списки — проверка числа запросов.
-6. **Миграции обратимы.** Сначала добавить, потом перейти на новое, удалять отдельным PR.
-7. **Проверить.** Тесты приложения → мутация (сломать код, увидеть красный тест, вернуть) → линтеры → страница в браузере, если менялся интерфейс.
-8. **Ревью.** Прочитать свой diff целиком. Платежи, права и личные данные — `security-reviewer` до слияния.
-9. **Слить по зелёному CI.** Красный нестабильный тест чинить, а не перезапускать до удачи.
-10. **Закрыть.** Отметка в `ROADMAP.md`, решения и причины в `PROGRESS.md`.
+1. **Understand.** In one phrase: what is broken, for whom, how to check. Check that it was not done on purpose: a comment next to it, `git log`, `ROADMAP.md`. Four recommendations of this brainstorm fell away exactly at this step.
+2. **One task — one branch from a fresh `main` — one PR.** Refactoring and new behavior in different PRs. No more than two open PRs.
+3. **Test first.** For an error — a test that fails now. For a refactoring — tests that fix the current behavior (for B2 — the sums to the cent).
+4. **The simplest solution.**
+   - The view accepts the request and answers, the serializer checks the format, the service decides, the model stores.
+   - Move a duplicate out on the third repetition. The exception is money and rights: there — right away.
+   - An abstraction is needed when there is a second real case.
+   - Numbers with meaning — named constants or settings, tariffs — in the DB, money — `Decimal`.
+5. **Speed — only by measurement.** `EXPLAIN ANALYZE` before and after on 100K rows. For lists — a check of the number of queries.
+6. **Migrations are reversible.** First add, then switch to the new, delete in a separate PR.
+7. **Check.** Tests of the app → mutation (break the code, see a red test, revert) → linters → the page in the browser, if the interface changed.
+8. **Review.** Read your own diff in full. Payments, rights and personal data — `security-reviewer` before the merge.
+9. **Merge on green CI.** Fix a red unstable test, do not restart it until it passes.
+10. **Close.** A mark in `ROADMAP.md`, decisions and reasons in `PROGRESS.md`.
 
-**Готово**, когда поведение проверено, тест падает на сломанном коде, CI зелёный, PR слит, статус в `ROADMAP.md` обновлён.
+**Done** when the behavior is verified, the test fails on the broken code, CI is green, the PR is merged, the status in `ROADMAP.md` is updated.

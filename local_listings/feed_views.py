@@ -99,12 +99,12 @@ class _FeedView(APIView):
 
 
 class MyFeedView(_FeedView):
-    @extend_schema(tags=['local'], summary='Мій файл для оновлення оголошень і останні оновлення',
+    @extend_schema(tags=['local'], summary='My file for updating listings and latest updates',
                    responses=MyFeedSerializer)
     def get(self, request):
         return self.answer(request)
 
-    @extend_schema(tags=['local'], summary='Додати або змінити адресу файлу', request=FeedInputSerializer,
+    @extend_schema(tags=['local'], summary='Add or change the file address', request=FeedInputSerializer,
                    responses=MyFeedSerializer)
     def put(self, request):
         serializer = FeedInputSerializer(data=request.data)
@@ -113,7 +113,7 @@ class MyFeedView(_FeedView):
             request.user, serializer.validated_data['url'], serializer.validated_data['submit_new'], request)
         return self.answer(request)
 
-    @extend_schema(tags=['local'], summary='Прибрати файл (оголошення залишаються)', responses={204: None, 409: OpenApiResponse(description=SWITCHED_OFF)})
+    @extend_schema(tags=['local'], summary='Remove the file (the ads stay)', responses={204: None, 409: OpenApiResponse(description=SWITCHED_OFF)})
     def delete(self, request):
         try:
             deleted = dealer_feed.delete_feed(request.user, request)
@@ -128,7 +128,7 @@ class MyFeedRunView(_FeedView):
     throttle_classes = [UserRateThrottle, ScopedRateThrottle]
     throttle_scope = 'listing_feed_run'
 
-    @extend_schema(tags=['local'], summary='Оновити оголошення з файлу зараз', request=None,
+    @extend_schema(tags=['local'], summary='Update the ads from the file now', request=None,
                    responses={202: MyFeedSerializer})
     def post(self, request):
         feed = DealerFeed.objects.filter(user=request.user).first()

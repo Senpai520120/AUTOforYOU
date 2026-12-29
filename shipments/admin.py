@@ -9,7 +9,7 @@ from .services import apply_event_status
 
 
 class _ProtectedPhotoLink:
-    """Значение для шаблона ClearableFileInput: ссылка на защищённый URL вместо storage.url."""
+    """The value for the ClearableFileInput template: a link to the protected URL instead of storage.url."""
 
     def __init__(self, fieldfile):
         self.url = fieldfile.instance.get_photo_url()
@@ -20,7 +20,7 @@ class _ProtectedPhotoLink:
 
 
 class ProtectedPhotoInput(forms.ClearableFileInput):
-    # Фото трекинга лежат в приватном хранилище: ссылка ведёт на /api/v1/shipments/…/photo/.
+    # Tracking photos are in private storage: the link leads to /api/v1/shipments/…/photo/.
     def format_value(self, value):
         if self.is_initial(value) and getattr(value, 'instance', None) is not None:
             return _ProtectedPhotoLink(value)

@@ -1,7 +1,7 @@
-"""Тесты manage.py launch_check (задача 7.7a): на каждую проверку - «плохое» и «хорошее» значение.
+"""Tests of manage.py launch_check (task 7.7a): a "bad" and a "good" value for each check.
 
-Команда только читает: запись в БД проверяется через CaptureQueriesContext (все запросы - SELECT).
-Значения секретов здесь явно фиктивные (`test-only-...`).
+The command only reads: a DB write is checked via CaptureQueriesContext (all queries are SELECT).
+The secret values here are explicitly fictitious (`test-only-...`).
 """
 import os
 import time
@@ -68,7 +68,7 @@ class LaunchCheckTestCase(CleanCacheTestCase):
     def setUpTestData(cls):
         call_command('seed_rates', verbosity=0, stdout=StringIO())
         call_command('seed_auction_fees', '--clear', verbosity=0, stdout=StringIO())
-        # Singleton может уже существовать (data-миграция): обновляем, а не создаём.
+        # The singleton may already exist (data migration): we update it, not create it.
         SiteSettings.objects.update_or_create(pk=1, defaults=dict(
             owner_legal_form='fop', owner_legal_name='ФОП Тестовий', owner_code='1234567890',
             owner_address='м. Київ, вул. Тестова, 1', support_email='support@shop.example.test',
@@ -81,7 +81,7 @@ class LaunchCheckTestCase(CleanCacheTestCase):
         make_moderator()
 
     def run_check(self, *, env=None, args=(), **overrides):
-        """Запускает команду; возвращает (код, вывод). CommandError с returncode 1 = код возврата 1."""
+        """Runs the command; returns (code, output). CommandError with returncode 1 = exit code 1."""
         out = StringIO()
         with mock.patch.dict(os.environ, {**GOOD_ENV, **(env or {})}), \
                 override_settings(**{**GOOD_SETTINGS, **overrides}):
@@ -152,7 +152,7 @@ class RequiredVarsTests(LaunchCheckTestCase):
                     if source == launch.ENV:
                         code, out = self.run_check(env={name: ''})
                     elif name == 'SECRET_KEY':
-                        continue  # Django не даёт задать пустой SECRET_KEY даже в override_settings; слабый - ниже
+                        continue  # Django does not allow an empty SECRET_KEY even in override_settings; a weak one - below
                     else:
                         empty = [] if name in ('ALLOWED_HOSTS', 'CORS_ALLOWED_ORIGINS', 'CSRF_TRUSTED_ORIGINS') else ''
                         code, out = self.run_check(**{name: empty})
@@ -250,7 +250,8 @@ class FlagsTests(LaunchCheckTestCase):
         self.assertFails(code, out, 'PAYMENTS_ENABLED=true: платежі на ВОЛНІ-1 мають бути вимкнені')
 
     def test_payments_enabled_in_debug_is_warning_only_for_flag(self):
-        # Тарифы из seed не подтверждены - ошибку даёт именно это, не флаг (см. TariffsTests).
+        # Tariffs from the seed are not confirmed - the error comes from exactly this, not from the flag (see
+        # TariffsTests).
         AuctionFeeTier.objects.update(is_verified=True)
         from pricing import models as pm
         for model in (pm.AuctionFixedFee, pm.UsLandRoute, pm.OceanFreightRate, pm.EuToUaDeliveryRate,
@@ -272,7 +273,7 @@ class FlagsTests(LaunchCheckTestCase):
         self.assertNotIn('PAYMENTS_LEGACY_CHECKOUT_ENABLED', out)
 
     def test_sandbox_with_enabled_payments_in_prod_warns(self):
-        # PAYMENTS_ENABLED=true в проде само даёт ошибку; нас интересует именно предупреждение про sandbox.
+        # PAYMENTS_ENABLED=true in production itself gives an error; we are interested in exactly the sandbox warning.
         _, out = self.run_check(PAYMENTS_ENABLED=True, LIQPAY_SANDBOX=True)
         self.assertIn('LIQPAY_SANDBOX=true при увімкнених платежах', out)
 
@@ -485,7 +486,8 @@ class TariffsTests(LaunchCheckTestCase):
         self.assertFails(code, out, 'немає активних записів «аукціонні збори»')
 
     def test_expired_tariff_counts_as_missing(self):
-        # Сетки из CSV действуют с даты сверки: сдвигаем начало, чтобы valid_to не оказался раньше valid_from.
+        # Grids from the CSV are valid from the reconciliation date: we shift the start so that valid_to is not
+        # earlier than valid_from.
         AuctionFeeTier.objects.update(valid_from=date.today() - timedelta(days=60),
                                       valid_to=date.today() - timedelta(days=1))
         code, out = self.run_check()
@@ -510,7 +512,8 @@ class TariffsTests(LaunchCheckTestCase):
 
     def test_unconfirmed_tariffs_are_error_when_payments_enabled(self):
         AuctionFeeTier.objects.update(is_verified=False)
-        # DEBUG=true: сам флаг PAYMENTS_ENABLED тогда только предупреждение, ошибку даёт именно неподтверждённый тариф.
+        # DEBUG=true: the PAYMENTS_ENABLED flag itself is then only a warning; the error comes from the unconfirmed
+        # tariff.
         code, out = self.run_check(PAYMENTS_ENABLED=True, DEBUG=True)
         self.assertFails(code, out, '[ПОМИЛКА] Тарифи не підтверджені')
 
@@ -821,7 +824,7 @@ class SiteContentTests(LaunchCheckTestCase):
 
 
 class BackupRecipientCheckTests(LaunchCheckTestCase):
-    """10.19: запасной chat_id заявок - предупреждение, не ошибка."""
+    """10.19: a fallback chat_id for leads is a warning, not an error."""
 
     def test_backup_not_set_is_warning_not_error(self):
         code, out = self.run_check()

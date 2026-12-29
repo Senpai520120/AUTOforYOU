@@ -22,8 +22,9 @@ from .serializers import FavoriteSerializer, FavoriteTargetSerializer, is_import
 
 
 def _require_lots_for(listing_type):
-    """Избранное по лотам при LOTS_ENABLED=false - 404 (задача 2.8); по C2C ('local') при выключенном
-    разделе и в засеве - 404 (задача 6.7)."""
+    """Favourites for lots when LOTS_ENABLED=false - 404 (task 2.8); for C2C ('local') when the section is
+disabled
+    or in seeding - 404 (task 6.7)."""
     if listing_type == 'local':
         if not c2c_public_posting_enabled():
             raise Http404

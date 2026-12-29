@@ -1,4 +1,4 @@
-"""Общие базовые классы тестов (задача 0.2, 13-Q13)."""
+"""Common base test classes (task 0.2, 13-Q13)."""
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 
@@ -6,15 +6,15 @@ from core import switches
 
 
 class CleanCacheTestCase(TestCase):
-    """TestCase, который не оставляет и не наследует состояние кэша.
+    """TestCase that neither leaves nor inherits cache state.
 
-    Откат транзакции TestCase не трогает LocMem-кэш: объекты удалённых
-    seed-строк (например, тарифы аукционных сборов) переживают класс и
-    «воскресают» в следующем. Кэш чистится на входе в класс, перед каждым
-    тестом и на выходе из класса.
+    Rolling back a TestCase transaction does not touch the LocMem cache: the objects of deleted
+    seed rows (e.g. auction fee tariffs) survive the class and "come back to life" in the next one. The cache
+    is cleared on
+    entering the class, before each test, and on leaving the class.
 
-    Сидировать данные нужно в setUpTestData, а не в setUpClass + call_command.
-    Если переопределяете setUp / setUpClass / tearDownClass — вызывайте super().
+    Seed data must go into setUpTestData, not into setUpClass + call_command.
+    If you override setUp / setUpClass / tearDownClass — call super().
     """
 
     @classmethod

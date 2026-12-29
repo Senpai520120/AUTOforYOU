@@ -21,11 +21,11 @@ async function firstListingUrl(page: Page): Promise<string> {
   return `/local/${(await resp.json()).results[0].id}`;
 }
 
-test.describe('натиск до завантаження профілю', () => {
-  test.describe('покупець', () => {
+test.describe('click before the profile loads', () => {
+  test.describe('buyer', () => {
     test.use({ storageState: storageStatePath('buyer') });
 
-    test('сердечко додає в обране, а не веде на вхід', async ({ page }) => {
+    test('the heart adds to favorites, does not lead to login', async ({ page }) => {
       // The answers are mocked: the buyer's real favorites belong to other specs running in parallel.
       await page.route('**/api/v1/favorites/status/**', (route) => route.fulfill({ json: { is_favorite: false } }));
       await page.route('**/api/v1/favorites/', (route) => route.fulfill({ status: 201, json: {} }));
@@ -54,7 +54,7 @@ test.describe('натиск до завантаження профілю', () =>
     }
   });
 
-  test('гість: сердечко веде на вхід', async ({ page }) => {
+  test('guest: the heart leads to login', async ({ page }) => {
     await page.goto(await firstListingUrl(page));
     await page.getByRole('button', { name: 'Додати в обране' }).first().click();
     await expect(page).toHaveURL(/\/login/);

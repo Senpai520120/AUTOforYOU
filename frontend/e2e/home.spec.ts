@@ -1,16 +1,16 @@
 /**
- * E2E: головна сторінка.
+ * E2E: home page.
  *
- * Блок «Свіжі авто» прибрано разом із заморозкою каталогу лотів (задача 2.8).
+ * The block «Свіжі авто» was removed together with the freezing of the lot catalog (task 2.8).
  */
 import { test, expect, storageStatePath } from './fixtures';
 
-test.describe('Головна сторінка @smoke', () => {
+test.describe('Home page @smoke', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
   });
 
-  test('hero веде в калькулятор', async ({ page }) => {
+  test('hero leads to the calculator', async ({ page }) => {
     await expect(page.getByRole('heading', { name: 'Пригон авто з США під ключ в Україну' })).toBeVisible();
 
     const form = page.getByTestId('hero-import-form');
@@ -24,7 +24,7 @@ test.describe('Головна сторінка @smoke', () => {
     await expect(page.locator('#engine_cc')).toHaveValue('2000');
   });
 
-  test('13.16: порожня чи нечислова ціна не відправляє форму', async ({ page }) => {
+  test('13.16: an empty or non-numeric price does not submit the form', async ({ page }) => {
     const price = page.getByTestId('hero-import-form').getByLabel('Ціна лоту, $');
     const submit = page.getByRole('button', { name: 'Порахувати вартість' });
     await submit.click();
@@ -36,7 +36,7 @@ test.describe('Головна сторінка @smoke', () => {
     await expect(page).toHaveURL(/\/$/);
   });
 
-  test('13.16: вкладка «Купити в Україні» є лише з каталогом і веде на /ua', async ({ page, request }) => {
+  test('13.16: the tab «Купити в Україні» exists only with the catalog and leads to /ua', async ({ page, request }) => {
     const { c2c_enabled } = await (await request.get('/api/v1/site-settings/')).json();
     const tab = page.getByRole('tab', { name: 'Купити в Україні' });
     await expect(tab).toHaveCount(c2c_enabled ? 1 : 0);
@@ -50,19 +50,19 @@ test.describe('Головна сторінка @smoke', () => {
     await expect(page).toHaveURL(/\/ua\?make=Skoda/);
   });
 
-  test('13.4: відстеження контейнера обіцяємо лише при ввімкненому модулі доставки', async ({ page, request }) => {
+  test('13.4: container tracking is promised only when the delivery module is enabled', async ({ page, request }) => {
     const { shipments_enabled: on } = await (await request.get('/api/v1/site-settings/')).json();
     await expect(page.getByText('Акциз, мито, ПДВ і пенсійний збір.')).toBeVisible();
     await expect(page.getByText('Контейнер відстежується в особистому кабінеті.')).toHaveCount(on ? 1 : 0);
   });
 
-  test('13.3: картка «Імпорт» веде на сторінку, що відкривається', async ({ page, request }) => {
+  test('13.3: the «Імпорт» card leads to a page that opens', async ({ page, request }) => {
     const href = await page.getByRole('link', { name: /^Імпорт з аукціонів США/ }).getAttribute('href');
     expect(['/prigon', '/how-it-works', '#how-heading']).toContain(href);
     expect((await request.get(`/${href}`.replace('//', '/'))).status()).toBe(200);
   });
 
-  test('13.12: у шапці одне посилання на калькулятор, «Реєстрація» — звичайне посилання', async ({ page }) => {
+  test('13.12: one link to the calculator in the header, «Реєстрація» is a regular link', async ({ page }) => {
     await page.goto('/login');
     const header = page.getByRole('banner');
     await expect(header.locator('a[href="/calculator"]:visible')).toHaveText('Калькулятор');
@@ -71,7 +71,7 @@ test.describe('Головна сторінка @smoke', () => {
     await expect(register).not.toHaveClass(/bg-accent/);
   });
 
-  test('13.12: аноним без меню акаунта; пункти шапки відповідають прапорцям', async ({ page, request, header }) => {
+  test('13.12: anonymous user without the account menu; header items match the flags', async ({ page, request, header }) => {
     const s = await (await request.get('/api/v1/site-settings/')).json();
     const nav = page.getByRole('navigation', { name: 'Розділи сайту' });
     await expect(header.accountButton).toHaveCount(0);
@@ -80,7 +80,7 @@ test.describe('Головна сторінка @smoke', () => {
     await expect(nav.getByRole('link', { name: 'Заявки' })).toHaveCount(0);
   });
 
-  test('блок напрямків розводить імпорт і локальний каталог', async ({ page, request }) => {
+  test('the block of directions separates import and the local catalog', async ({ page, request }) => {
     const s = await (await request.get('/api/v1/site-settings/')).json();
     const section = page.getByRole('region', { name: s.services_enabled ? 'З чого почати' : 'Два напрямки' });
     await expect(section).toBeVisible();
@@ -93,7 +93,7 @@ test.describe('Головна сторінка @smoke', () => {
     await expect(section.getByRole('link', { name: /Авто в Україні/ })).toHaveAttribute('href', '/ua');
   });
 
-  test('9.75: майстри на головній є лише з каталогом майстрів, заявка — лише зі стрічкою', async ({ page, request }) => {
+  test('9.75: masters on the home page only with the masters catalog, the request only with the feed', async ({ page, request }) => {
     const s = await (await request.get('/api/v1/site-settings/')).json();
     const card = page.getByTestId('home-masters');
     await expect(card).toHaveCount(s.services_enabled ? 1 : 0);
@@ -107,7 +107,7 @@ test.describe('Головна сторінка @smoke', () => {
     await publish.click({ trial: true });
   });
 
-  test('«Як це працює» містить чотири етапи по порядку', async ({ page }) => {
+  test('«Як це працює» contains four stages in order', async ({ page }) => {
     const steps = page.getByRole('region', { name: 'Пригон авто з аукціонів США: як це працює' }).getByRole('listitem');
     await expect(steps).toHaveCount(4);
 
@@ -117,14 +117,14 @@ test.describe('Головна сторінка @smoke', () => {
     await expect(steps.nth(3)).toContainText('Розмитнення');
   });
 
-  test('13.7: з кроків є посилання на сторінку процесу', async ({ page }) => {
+  test('13.7: the steps have links to the process page', async ({ page }) => {
     // e2e_seed publishes the steps, so the page exists.
     await page.getByTestId('home-steps-link').click();
     await expect(page).toHaveURL(/\/how-it-works$/);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   });
 
-  test('13.7: опис за замовчуванням називає послугу, а не маркетплейс', async ({ page }) => {
+  test('13.7: the default description names the service, not a marketplace', async ({ page }) => {
     // Pages without their own description (here the 404 page) take it from the root layout.
     await page.goto('/no-such-page');
     const description = page.locator('meta[name="description"]');
@@ -132,11 +132,11 @@ test.describe('Головна сторінка @smoke', () => {
     await expect(description).not.toHaveAttribute('content', /маркетплейс/i);
   });
 
-  test('блок вартості перелічує статті без зайвої кнопки калькулятора', async ({ page }) => {
+  test('the cost block lists the items without an extra calculator button', async ({ page }) => {
     const section = page.getByRole('region', { name: 'Скільки коштує пригон і розмитнення авто з США' });
     await expect(section).toBeVisible();
 
-    // Ключові статті названі без цифр ставок і портів (6.4, 08-C3): цифри — тільки в калькуляторі.
+    // Key articles are named without rate and port figures (6.4, 08-C3): figures only in the calculator.
     await expect(section).toContainText('Мито та ПДВ');
     await expect(section).not.toContainText('10%');
     await expect(section).not.toContainText('20%');
@@ -147,7 +147,7 @@ test.describe('Головна сторінка @smoke', () => {
     await expect(page.getByRole('main').getByRole('button', { name: 'Порахувати вартість' })).toHaveCount(1);
   });
 
-  test('13.13: колонки футера — лише з посиланнями; клік по Telegram рахується', async ({ page, request }) => {
+  test('13.13: footer columns — only with links; a click on Telegram is counted', async ({ page, request }) => {
     const s = await (await request.get('/api/v1/site-settings/')).json();
     const footer = page.getByRole('contentinfo');
     const buyers = footer.getByRole('navigation', { name: 'Покупцям' });
@@ -163,19 +163,19 @@ test.describe('Головна сторінка @smoke', () => {
     await metric;
   });
 
-  test('футер описує обидва напрямки, а не тільки США', async ({ page }) => {
+  test('the footer describes both directions, not only the USA', async ({ page }) => {
     const footer = page.getByRole('contentinfo');
     await expect(footer).toContainText('Авто в Україні');
-    // Раніше тут стояло «маркетплейс авто з США» — і на сторінці локальних
-    // оголошень це виглядало як чужий футер.
+    // Previously here stood «маркетплейс авто з США» — and on the local listings page this looked like someone
+    // else's footer.
     await expect(footer).not.toContainText('маркетплейс авто з США');
   });
 });
 
-test.describe('13.19: тизер кабінету, гість', () => {
+test.describe('13.19: cabinet teaser, guest', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test('гостю — реєстрація, без запиту чужих розрахунків', async ({ page }) => {
+  test('guest sees registration, without a request for other people\'s calculations', async ({ page }) => {
     const calls: string[] = [];
     page.on('request', r => { if (r.url().includes('/me/calculations/')) calls.push(r.url()); });
     await page.goto('/');
@@ -186,10 +186,10 @@ test.describe('13.19: тизер кабінету, гість', () => {
   });
 });
 
-test.describe('13.19: тизер кабінету, покупець', () => {
+test.describe('13.19: cabinet teaser, buyer', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
-  test('вошедшому — «Продовжити» і посилання на його розрахунки', async ({ page }) => {
+  test('logged-in user sees «Продовжити» and a link to their calculations', async ({ page }) => {
     await page.goto('/');
     const teaser = page.getByTestId('home-cabinet-teaser');
     await expect(teaser.getByRole('heading', { name: 'Продовжити' })).toBeVisible();
@@ -198,7 +198,7 @@ test.describe('13.19: тизер кабінету, покупець', () => {
 });
 
 test.describe('13.22: Viber', () => {
-  test('посилання є лише при заповненому полі; клік шле viber_click', async ({ page, request }) => {
+  test('the link is shown only when the field is filled; a click sends viber_click', async ({ page, request }) => {
     const s = await (await request.get('/api/v1/site-settings/')).json();
     await page.goto('/');
     const link = page.getByRole('contentinfo').getByTestId('viber-link');
@@ -211,8 +211,8 @@ test.describe('13.22: Viber', () => {
   });
 });
 
-test.describe('13.17: цифри та приклад розрахунку', () => {
-  test('приклад є лише з опублікованою моделлю, суми ті самі, що на її сторінці', async ({ page, request }) => {
+test.describe('13.17: figures and a calculation example', () => {
+  test('the example is shown only with a published model, the sums are the same as on its page', async ({ page, request }) => {
     const { results } = await (await request.get('/api/v1/landings/')).json();
     await page.goto('/');
     const example = page.getByTestId('home-calc-example');
@@ -226,8 +226,8 @@ test.describe('13.17: цифри та приклад розрахунку', () =
   });
 });
 
-test.describe('13.27: FAQ та умови біля форми', () => {
-  test('блоки є лише з даними з адмінки', async ({ page, request }) => {
+test.describe('13.27: FAQ and terms next to the form', () => {
+  test('blocks appear only with data from the admin', async ({ page, request }) => {
     const s = await (await request.get('/api/v1/site-settings/')).json();
     const { faq } = await (await request.get('/api/v1/content/how-it-works/')).json();
     await page.goto('/');

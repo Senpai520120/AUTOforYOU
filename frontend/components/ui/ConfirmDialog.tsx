@@ -15,7 +15,7 @@ interface Props {
   onCancel: () => void;
 }
 
-/** Підтвердження замість window.confirm. Фокус — на «Скасувати» (Esc/фокус-пастка — в Modal). */
+/** Confirmation instead of window.confirm. Focus is on «Скасувати» (Esc and the focus trap are in Modal). */
 export default function ConfirmDialog({
   open, title, message, confirmLabel = 'Видалити', cancelLabel = 'Скасувати', busy, onConfirm, onCancel,
 }: Props) {

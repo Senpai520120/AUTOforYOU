@@ -1,12 +1,12 @@
 """
-Management-команда: обновляет ExchangeRate из API НБУ (бесплатно, без ключа).
+Management command: updates ExchangeRate from the NBU API (free, no key).
 
-Источник: https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange
-Поддерживает параметр --date YYYYMMDD для получения курса на конкретную дату.
-Без параметра — текущий курс (сегодняшняя дата по НБУ).
+Source: https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange
+Supports the --date YYYYMMDD parameter to get the rate for a specific date.
+Without the parameter - the current rate (today's date per NBU).
 
-Для растаможки важно: таможенная стоимость пересчитывается по курсу НБУ
-на ДАТУ ОФОРМЛЕНИЯ (не «сегодня»), поэтому команда принимает дату явно.
+For customs it matters: the customs value is recalculated at the NBU rate
+on the CLEARANCE DATE (not "today"), so the command takes the date explicitly.
 """
 from datetime import date
 
@@ -18,13 +18,13 @@ from pricing.tasks import NBU_RETRYABLE
 
 
 class Command(BaseCommand):
-    help = 'Получить курсы USD/UAH и EUR/UAH из API НБУ и сохранить в ExchangeRate'
+    help = 'Get USD/UAH and EUR/UAH rates from the NBU API and save them to ExchangeRate'
 
     def add_arguments(self, parser):
         parser.add_argument(
             '--date',
             metavar='YYYYMMDD',
-            help='Дата курса в формате YYYYMMDD (по умолчанию: сегодня)',
+            help='Rate date in YYYYMMDD format (default: today)',
         )
 
     def handle(self, *args, **options):
@@ -33,18 +33,18 @@ class Command(BaseCommand):
             try:
                 rate_date = date(int(raw_date[:4]), int(raw_date[4:6]), int(raw_date[6:8]))
             except (ValueError, IndexError):
-                raise CommandError(f'Неверный формат даты: {raw_date!r}. Ожидается YYYYMMDD.')
+                raise CommandError(f'Invalid date format: {raw_date!r}. Expected YYYYMMDD.')
         else:
             rate_date = timezone.localdate()
 
         try:
             updated = refresh_rates(rate_date)
         except NBU_RETRYABLE as exc:
-            raise CommandError(f'Ошибка запроса к НБУ: {type(exc).__name__}')
+            raise CommandError(f'NBU request error: {type(exc).__name__}')
 
         if updated:
             for item in updated:
-                self.stdout.write(self.style.SUCCESS(f'Обновлён: {item} на {rate_date}'))
-            self.stdout.write(f'Готово. Обновлено: {", ".join(updated)}')
+                self.stdout.write(self.style.SUCCESS(f'Updated: {item} on {rate_date}'))
+            self.stdout.write(f'Done. Updated: {", ".join(updated)}')
         else:
-            self.stdout.write(self.style.WARNING('Ни один курс не обновлён.'))
+            self.stdout.write(self.style.WARNING('No rate was updated.'))

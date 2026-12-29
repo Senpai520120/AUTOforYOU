@@ -1,187 +1,186 @@
-# AUTOforYOU — Конвенции проекта
+# AUTOforYOU — Project conventions
 
-## Стек
-Python 3.12, Django 6.x, DRF, SimpleJWT, Pillow, PostgreSQL (sqlite3 в dev), CORS Headers.
+## Stack
+Python 3.12, Django 6.x, DRF, SimpleJWT, Pillow, PostgreSQL (sqlite3 in dev), CORS Headers.
 
-## Структура приложений
-| App        | Ответственность                                      |
+## App structure
+| App        | Responsibility                                      |
 |------------|------------------------------------------------------|
-| `users`    | CustomUser, JWT-аутентификация                       |
-| `vehicles` | Модель Vehicle (каноническая), VehicleImage          |
-| `pricing`  | Тарифные справочники, сервис калькулятора, Calculation|
-| `listings` | Listing (объявление на маркетплейсе)                 |
-| `cars`     | Устаревший Car/CarImage (legacy, оставлен временно)  |
-| `local_listings` | Объявления частников по Украине                |
-| `shipments`  | Отслеживание доставки/контейнеров                    |
-| `integrations` | Внешние API (реестры, уведомления), троттлинг      |
-| `payments`   | Платежи (LiqPay)                                     |
-| `telegram_bot` | Telegram-бот и каналы                              |
-| `instagram` | Автопостинг объявлений частников в Instagram (5.6), по умолчанию выключен |
-| `messaging`  | Диалоги покупатель–продавец                          |
-| `notifications` | Уведомления пользователю                          |
-| `favorites`  | Избранное                                            |
-| `site_settings` | Реквизиты владельца ПДн, контакты, юр. документы (singleton) |
-| `saved_searches` | Сохранённые поиски                               |
-| `reports`    | Жалобы на объявления                                 |
-| `deals`      | Сделки                                               |
-| `task_ledger` | Учёт упавших Celery-задач (`FailedTask`), только просмотр в админке |
-| `content` | Тексты «Як працює пригон» и FAQ (`ImportStep`, `FaqItem`), правятся в админке |
-| `landings` | SEO-страницы «Пригон [модель] з США»: `ModelLandingPage`, расчёт через калькулятор (`landings/services.py`), публикация только с расчётом |
-| `metrics` | Щоденні лічильники без ПДн (`DailyMetric`, `record_metric`) |
-| `audit` | Журнал аудита |
-| `leads` | Заявки на пригон (`public_id`, статусы, антиспам, атрибуция) |
-| `feedback` | Обращения из формы «Контакты» (`ContactMessage`, ПДн: читаются только в админке) |
-| `services` | Каталог мастеров (`ProProfile`, модерация, раскрытие телефона), флаг `SERVICES_ENABLED` |
+| `users`    | CustomUser, JWT authentication                       |
+| `vehicles` | Vehicle model (canonical), VehicleImage          |
+| `pricing`  | Tariff reference data, calculator service, Calculation|
+| `listings` | Listing (ad on the marketplace)                 |
+| `cars`     | Legacy Car/CarImage (legacy, kept temporarily)  |
+| `local_listings` | Ads from private sellers in Ukraine                |
+| `shipments`  | Delivery/container tracking                    |
+| `integrations` | External APIs (registries, notifications), throttling      |
+| `payments`   | Payments (LiqPay)                                     |
+| `telegram_bot` | Telegram bot and channels                              |
+| `instagram` | Auto-posting of private sellers' ads to Instagram (5.6), disabled by default |
+| `messaging`  | Buyer–seller dialogs                          |
+| `notifications` | Notifications to the user                          |
+| `favorites`  | Favorites                                            |
+| `site_settings` | Personal data owner details, contacts, legal documents (singleton) |
+| `saved_searches` | Saved searches                               |
+| `reports`    | Reports on ads                                 |
+| `deals`      | Deals                                               |
+| `task_ledger` | Record of failed Celery tasks (`FailedTask`), read-only in the admin |
+| `content` | Texts «Як працює пригон» and FAQ (`ImportStep`, `FaqItem`), edited in the admin |
+| `landings` | SEO pages «Пригон [модель] з США»: `ModelLandingPage`, calculation via the calculator (`landings/services.py`), publication only with a calculation |
+| `metrics` | Daily counters without personal data (`DailyMetric`, `record_metric`) |
+| `audit` | Audit log |
+| `leads` | Import requests (`public_id`, statuses, anti-spam, attribution) |
+| `feedback` | Messages from the "Contacts" form (`ContactMessage`, personal data: read only in the admin) |
+| `services` | Catalog of masters (`ProProfile`, moderation, phone disclosure), flag `SERVICES_ENABLED` |
 
-`core` — проект (настройки, celery); в `INSTALLED_APPS` только ради management-команд (`monitoring_test`), моделей нет. Базовый класс сетевых задач с повторами — `core.tasks.ResilientTask` (`base=ResilientTask`).
+`core` — the project (settings, celery); in `INSTALLED_APPS` only for the sake of management commands (`monitoring_test`), no models. The base class for network tasks with retries — `core.tasks.ResilientTask` (`base=ResilientTask`).
 
-## Принципы
+## Principles
 
-### 1. Сервисный слой
-Бизнес-логика — в `pricing/calculator.py`, не во views и не в models.
-Калькулятор — чистая детерминированная функция без обращений к БД.
+### 1. Service layer
+Business logic — in `pricing/calculator.py`, not in views and not in models.
+The calculator is a pure deterministic function with no DB access.
 
-### 2. Деньги
-- Только `Decimal`, никогда `float`.
-- Каждая сумма знает свою валюту (поле `currency` рядом с `amount`).
-- Курс валют фиксируется снимком на момент расчёта.
+### 2. Money
+- Only `Decimal`, never `float`.
+- Every amount knows its currency (a `currency` field next to `amount`).
+- The exchange rate is fixed as a snapshot at the moment of calculation.
 
-### 3. Тарифы — это данные
-Все ставки хранятся в редактируемых моделях админки с полями `valid_from`/`valid_to`.
-Никакого хардкода ставок во views или в calculator.py.
-Каждый `Calculation` хранит замороженный JSON-снимок входов и применённых ставок.
+### 3. Tariffs are data
+All rates are stored in editable admin models with `valid_from`/`valid_to` fields.
+No hardcoded rates in views or in calculator.py.
+Each `Calculation` stores a frozen JSON snapshot of the inputs and the applied rates.
 
-### 4. Кастомная модель User
-`AUTH_USER_MODEL = 'users.CustomUser'`. Всегда использовать `settings.AUTH_USER_MODEL` в ForeignKey.
+### 4. Custom User model
+`AUTH_USER_MODEL = 'users.CustomUser'`. Always use `settings.AUTH_USER_MODEL` in ForeignKey.
 
-### 5. Всегда рабочее состояние
-Каждый коммит рабочий: миграции созданы, тесты затронутого приложения зелёные. Что и когда запускать — «Проверка после кода».
+### 5. Always a working state
+Every commit works: migrations are created, the tests of the affected app are green. What to run and when — "Post-code check".
 
-### 6. Инкрементальные коммиты
-Понятные сообщения после каждого логического шага.
+### 6. Incremental commits
+Clear commit messages after each logical step.
 
-## Самостоятельность и результат
-Решение владельца 2026-12-22: в этом проекте агент работает сам, без одобрения плана и промежуточных шагов.
-- Ориентир — конечный результат для пользователя сайта, а не буква запроса. До кода сформулируй, что должно работать в конце и чем это проверить; для задач из `docs/tasks/` это разделы «Цель» и проверки.
-- Развилку с разумным вариантом по умолчанию решай сам, выбор и причину укажи в отчёте.
-- Остановись и спроси, если: данные удаляются или меняются необратимо; нужен ключ, цена, юридический текст; вопрос отмечен как решение владельца; ослабляются права доступа, платежи или защита ПДн; тесты красные после двух попыток.
-- Чистый код: повторяй соседние паттерны и переиспользуй готовое; имена говорят о смысле; функция делает одно дело; без мёртвого кода, дублей и абстракций «на будущее»; комментарий объясняет «почему». Попутный рефакторинг чужого кода — отдельной задачей.
-- Перед «готово» сверь diff с каждым пунктом цели и приведи доказательство: команду и её итог. Что не проверено — так и напиши.
+## Autonomy and results
+Owner's decision 2026-12-22: in this project the agent works on its own, without approval of the plan and intermediate steps.
+- The benchmark is the end result for the site's user, not the letter of the request. Before the code, state what should work at the end and how to check it; for tasks from `docs/tasks/` these are the "Goal" and checks sections.
+- For a fork with a reasonable default option, decide yourself and state the choice and the reason in the report.
+- Stop and ask if: data is deleted or changed irreversibly; a key, a price, or legal text is needed; the question is marked as an owner's decision; access rights, payments or personal data protection are being weakened; tests are red after two attempts.
+- Clean code: repeat neighbouring patterns and reuse what exists; names say what they mean; a function does one thing; no dead code, duplicates or abstractions "for the future"; a comment explains "why". Incidental refactoring of someone else's code — as a separate task.
+- Before "done", check the diff against each point of the goal and provide evidence: the command and its result. What is not verified — say so.
 
-## Проверка после кода
-Проверяй то, что изменил, и один раз. Повтор без изменений в коде ничего нового не покажет.
+## Post-code check
+Check what you changed, and once. Repeating without changes in the code shows nothing new.
 
-| Что изменено | До коммита | Один раз в конце задачи |
+| What changed | Before commit | Once at the end of the task |
 |---|---|---|
-| Документация, инструкции агентов | ничего | ничего |
-| Backend | тесты затронутого приложения | полный `scripts/test-backend.sh`; менялся API — ещё `openapi.yaml` |
-| Frontend | `npx tsc --noEmit` | `npm run build` и Playwright-спеки изменённых экранов |
-| CI, Docker, скрипты | сам изменённый скрипт или шаг, если его можно запустить | остальное проверит CI |
+| Documentation, agent instructions | nothing | nothing |
+| Backend | tests of the affected app | full `scripts/test-backend.sh`; if the API changed — also `openapi.yaml` |
+| Frontend | `npx tsc --noEmit` | `npm run build` and Playwright specs of the changed screens |
+| CI, Docker, scripts | the changed script or step itself, if it can be run | the rest will be checked by CI |
 
-- Порядок в конце: сверка diff с целью → `security-reviewer`, если он нужен → исправления → полный прогон. Не наоборот, иначе прогон придётся повторять.
-- После исправления перезапусти упавший тест и тесты его приложения. Полный прогон повторяй, только если правка затронула общий код (`core/`, модели, настройки).
-- ruff, eslint, `check`, миграции и tsc запускают хуки коммита и пуша: вручную их не повторяй. Хуков нет (облачная сессия) — запусти один раз перед push.
-- `runserver` поднимай, только если менялись настройки, маршруты или запуск и тесты это не покрывают.
-- Нет среды для проверки (Docker, `.venv`) — одна попытка, затем запиши в отчёт, что осталось на CI.
+- Order at the end: check the diff against the goal → `security-reviewer`, if it is needed → fixes → full run. Not the other way round, otherwise the run would have to be repeated.
+- After a fix, rerun the failed test and the tests of its app. Repeat the full run only if the fix touched shared code (`core/`, models, settings).
+- ruff, eslint, `check`, migrations and tsc are run by the commit and push hooks: do not repeat them manually. There are no hooks (cloud session) — run them once before push.
+- Start `runserver` only if settings, routes or startup changed and the tests do not cover it.
+- No environment for checking (Docker, `.venv`) — one attempt, then write in the report what is left for CI.
 
-## Роли и права
-- `role` — только метка. Регистрация всегда даёт `buyer`, поле `role` в запросе игнорируется.
-- `dealer` — только `is_verified_dealer=True` (ставит `approve_application`, не админка вручную).
-- `broker`, `moderator`, `admin` назначает только администратор (действия «Призначити…» в админке пользователей).
-- `is_staff` — только доступ в Django Admin. Модерация — `user.has_perm('local_listings.moderate_locallisting')` (группы «Модератори», «Адміністратори»).
-- Хелперы и классы: `users/permissions.py` (`IsBroker`, `IsBrokerOrAdmin`, `IsModerator`, `IsAdminRole`), `user.is_broker/is_moderator/is_admin_role`.
-- `DEFAULT_PERMISSION_CLASSES = IsAuthenticated`: у публичного view — явный `AllowAny`. Тест-аудит: `core/tests.py`.
-- SSO (Keycloak, `OIDC_ENABLED`): `users/oidc.py` + `users/oidc_views.py`, связь `OidcIdentity` (sub). Привязка по email — только при `email_verified`, привилегированные — только `link_oidc_user`, пользователей не создаёт. Dev: `docker-compose.sso.yml` после стека Users & Roles (README, «Вхід через SSO»).
+## Roles and rights
+- `role` — only a label. Registration always gives `buyer`; the `role` field in the request is ignored.
+- `dealer` — only `is_verified_dealer=True` (set by `approve_application`, not manually in the admin).
+- `broker`, `moderator`, `admin` are assigned only by the administrator (actions «Призначити…» in the user admin).
+- `is_staff` — only access to Django Admin. Moderation — `user.has_perm('local_listings.moderate_locallisting')` (groups «Модератори», «Адміністратори»).
+- Helpers and classes: `users/permissions.py` (`IsBroker`, `IsBrokerOrAdmin`, `IsModerator`, `IsAdminRole`), `user.is_broker/is_moderator/is_admin_role`.
+- `DEFAULT_PERMISSION_CLASSES = IsAuthenticated`: a public view has an explicit `AllowAny`. Test audit: `core/tests.py`.
+- SSO (Keycloak, `OIDC_ENABLED`): `users/oidc.py` + `users/oidc_views.py`, link `OidcIdentity` (sub). Binding by email — only with `email_verified`, privileged users — only via `link_oidc_user`, does not create users. Dev: `docker-compose.sso.yml` after the Users & Roles stack (README, "Sign-in via SSO").
 
-## Именование
-- Модели: CamelCase, в единственном числе (`Vehicle`, `Listing`, `Calculation`).
+## Naming
+- Models: CamelCase, singular (`Vehicle`, `Listing`, `Calculation`).
 - URL: kebab-case (`/api/v1/vehicles/`, `/api/v1/pricing/calculate/`).
-- Поля денег: `{name}_usd` / `{name}_uah` / `{name}_eur` — суффикс валюты.
+- Money fields: `{name}_usd` / `{name}_uah` / `{name}_eur` — currency suffix.
 
-## Важно: украинская растаможка
-Ставки акциза и пенсионного сбора хранятся в БД (модели `CustomsExciseRate`, `PensionFundBracket`)
-с дефолтными placeholder-значениями. Они помечены `# ПРОВЕРИТЬ по действующему законодательству`.
-Результат калькулятора всегда возвращает флаг `is_estimate: true`.
-## Тестирование — правила
-- Backend-тесты: `scripts/test-backend.ps1` / `.sh` или `DATABASE_URL= REDIS_URL= .venv/Scripts/python.exe manage.py test`. Окружение — только `.venv/`.
-- Ни один тест не ходит в сеть: провайдеры мокаются, предохранитель `core/test_runner.py` роняет тест при внешнем соединении. Новый ключ провайдера — сразу в блок обнуления `if _TESTING:` в `core/settings.py`.
-- Данные для тестов — из `tests/factories.py`. Новые локальные `_make_user` не заводить.
-- Тесты, читающие тарифы через кэш, наследуются от `tests.base.CleanCacheTestCase`, seed — в `setUpTestData`.
-- Один ожидаемый код ответа в ассерте. Никаких `assertIn(status, (200, 400))` и `if results:` перед проверкой. `assertRaisesMessage` вместо `assertRaises(msg=)`.
-- Каждый новый/исправленный тест проверяется мутацией: сломать код — тест красный — откатить.
-- На каждый эндпоинт с личными данными — тесты 401 (аноним) и 403/404 (чужой), бриф §3.
-- Для функций без UI — Django-тесты с моками внешних API (бриф §5 п. 3).
-- Мутации (cosmic-ray): `bash scripts/mutation.sh <конфиг>`, конфиги - `mutation/*.toml` (калькулятор, security_settings, LiqPay-клиент и колбэк, платежи, доступ/блокировка входа, SSO, сделки, антиспам, права подачи). `MUTATION_WORKERS=N` - параллельно (копии вне репо), в CI - `mutation.yml` раз в неделю. Тесты против выживших - `tests_mutation_survivors.py`/`tests_*_mutation.py` рядом с модулем. Пустые и парные мутанты отсеивает `scripts/mutation_skip_noise.py`; оставшийся эквивалентный (вторая линия защиты) перечислить в PR; переписать строку - только если это проще и не трогает деньги/права.
-- SonarQube локально (контейнер `sonarqube`, :9000): `SONAR_TOKEN=… bash scripts/sonar.sh`, выжившие мутанты - через `scripts/mutation_to_sonar.py`.
-- Хуки pre-commit/pre-push стоят (`requirements-dev.txt`, `.pre-commit-config.yaml`, `scripts/hooks/`): ruff, check, миграции, LF, eslint, tsc.
-- Агенты не используют `--no-verify`: упал хук — чинить причину.
+## Important: Ukrainian customs clearance
+Excise and pension contribution rates are stored in the DB (models `CustomsExciseRate`, `PensionFundBracket`)
+with default placeholder values. They are marked `# CHECK against the current legislation`.
+The calculator result always returns the flag `is_estimate: true`.
+## Testing — rules
+- Backend tests: `scripts/test-backend.ps1` / `.sh` or `DATABASE_URL= REDIS_URL= .venv/Scripts/python.exe manage.py test`. The environment is only `.venv/`.
+- No test goes to the network: providers are mocked, the safeguard `core/test_runner.py` fails a test on any external connection. A new provider key — immediately into the zeroing block `if _TESTING:` in `core/settings.py`.
+- Test data — from `tests/factories.py`. Do not create new local `_make_user` helpers.
+- Tests that read tariffs through the cache inherit from `tests.base.CleanCacheTestCase`, the seed — in `setUpTestData`.
+- One expected response code per assert. No `assertIn(status, (200, 400))` and no `if results:` before a check. `assertRaisesMessage` instead of `assertRaises(msg=)`.
+- Each new/fixed test is checked by mutation: break the code — the test is red — revert.
+- For each endpoint with personal data — tests for 401 (anonymous) and 403/404 (someone else's), brief §3.
+- For functions without UI — Django tests with mocks of external APIs (brief §5 item 3).
+- Mutations (cosmic-ray): `bash scripts/mutation.sh <config>`, configs — `mutation/*.toml` (calculator, security_settings, LiqPay client and callback, payments, access/login blocking, SSO, deals, anti-spam, submission rights). `MUTATION_WORKERS=N` — in parallel (copies outside the repo), in CI — `mutation.yml` weekly. Tests against survivors — `tests_mutation_survivors.py`/`tests_*_mutation.py` next to the module. Empty and paired mutants are filtered by `scripts/mutation_skip_noise.py`; the remaining equivalent one (second line of defence) — list it in the PR; rewrite the line only if it is simpler and does not touch money/rights.
+- SonarQube locally (container `sonarqube`, :9000): `SONAR_TOKEN=… bash scripts/sonar.sh`, surviving mutants — via `scripts/mutation_to_sonar.py`.
+- pre-commit/pre-push hooks are installed (`requirements-dev.txt`, `.pre-commit-config.yaml`, `scripts/hooks/`): ruff, check, migrations, LF, eslint, tsc.
+- Agents do not use `--no-verify`: if a hook fails, fix the cause.
 
-## E2E (Playwright) — правила
-- Прогон — одной командой из корня (в т.ч. из git worktree): `bash scripts/e2e-run.sh [спеки и флаги Playwright]` (PowerShell: `scripts\e2e-run.ps1`). Скрипт сам останавливает dev-стек (проект `autoforyou`, без `-v`), поднимает e2e-стек, делает FLUSHALL и seed, берёт `.env.e2e`/`node_modules` из основной копии и всегда убирает за собой. Шаги ниже вручную не повторять.
-- Запускать только из `frontend/`.
-- Стек: `docker compose -p autoforyou-e2e --env-file .env.e2e -f docker-compose.yml -f docker-compose.e2e.yml up -d --build` (env из `.env.e2e`, боевой `.env` не подхватывается; шаблон `.env.e2e.example`), затем `docker compose -p autoforyou-e2e exec -T redis redis-cli FLUSHALL` (сброс троттлинга), затем `... exec -T backend python manage.py e2e_seed`. Сайт — `http://localhost` (nginx), не `:3000`. Dev-стек занимает те же порты 80 — перед прогоном его остановить.
-- Постоянное разрешение владельца (2026-10-13), спрашивать не нужно: для e2e — `docker compose down` dev-стека **без `-v`**, подъём e2e-стека, после прогона `bash scripts/e2e-cleanup.sh` (снимает e2e-стек с томами и чистит висячие/устаревшие образы — обязательно после каждого прогона, иначе диск заполняется) и `docker compose up -d --scale bot=0` dev-стека обратно. Весь цикл одной командой — `bash scripts/e2e-run.sh <спек>`. Тома dev-стека (`-v`) не трогать никогда.
-- Импорт `test` — из `e2e/fixtures`. Роли — через `storageState` (`e2e/.auth/<role>.json`). Новые пользователи — только `…@e2e.test`, тестовые записи — с префиксом `[E2E]`.
-- Негативные проверки — через отсутствие сетевого запроса (`helpers/network.ts`) и `validity.*`, а не мгновенное «элемента нет». Ошибки сверять по тексту, не по CSS-классу.
-- `fill()` на `input[type=number]` с нечисловым значением кидает исключение — печатать с клавиатуры.
-- Мобильные тесты — `@mobile`, кросс-браузерные — `@smoke`. Незаработавшее — `test.fixme('<ID> → <задача>')`, не молча зелёный тест.
-- Для новых и изменяемых тестов (старые специально не переписывать):
-  - Локатор — как видит человек: `getByRole` с именем, `getByLabel`, `getByText`; не подходит — `getByTestId`; CSS — в последнюю очередь.
-  - `.first()`/`.last()`/`.nth()` не ставить, чтобы убрать «найдено несколько элементов»: уточнить локатор (`exact: true`, поиск внутри блока).
-  - Проверка ждёт сама: `await expect(locator).toHaveText(…)`, а не `expect(await locator.innerText())`; нет готовой — `expect.poll`.
-  - Повторяющиеся локаторы и шаги — в `e2e/pages` (страница, шапка) или `e2e/helpers` (действия, данные).
-  - Числу со смыслом — имя: общие таймауты в `helpers/timeouts.ts`, остальные — константа с причиной рядом с тестом.
-- `frontend/e2e/test-1.spec.ts` не переименовывать (решение владельца).
+## E2E (Playwright) — rules
+- The run is one command from the root (including from a git worktree): `bash scripts/e2e-run.sh [specs and Playwright flags]` (PowerShell: `scripts\e2e-run.ps1`). The script itself stops the dev stack (project `autoforyou`, without `-v`), brings up the e2e stack, does FLUSHALL and seed, takes `.env.e2e`/`node_modules` from the main copy, and always cleans up after itself. Do not repeat the steps below manually.
+- Run only from `frontend/`.
+- Stack: `docker compose -p autoforyou-e2e --env-file .env.e2e -f docker-compose.yml -f docker-compose.e2e.yml up -d --build` (env from `.env.e2e`; the production `.env` is not picked up; template `.env.e2e.example`), then `docker compose -p autoforyou-e2e exec -T redis redis-cli FLUSHALL` (resetting throttling), then `... exec -T backend python manage.py e2e_seed`. The site — `http://localhost` (nginx), not `:3000`. The dev stack occupies the same port 80 — stop it before the run.
+- The owner's standing permission (2026-10-13), no need to ask: for e2e — `docker compose down` of the dev stack **without `-v`**, bring up the e2e stack, after the run `bash scripts/e2e-cleanup.sh` (removes the e2e stack with its volumes and cleans dangling/outdated images — mandatory after every run, otherwise the disk fills up) and `docker compose up -d --scale bot=0` for the dev stack back. The whole cycle in one command — `bash scripts/e2e-run.sh <spec>`. The dev stack volumes (`-v`) are never to be touched.
+- Import `test` — from `e2e/fixtures`. Roles — via `storageState` (`e2e/.auth/<role>.json`). New users — only `…@e2e.test`, test records — with the prefix `[E2E]`.
+- Negative checks — via the absence of a network request (`helpers/network.ts`) and `validity.*`, not an instant "element is absent". Compare errors by text, not by CSS class.
+- `fill()` on `input[type=number]` with a non-numeric value throws an exception — type from the keyboard.
+- Mobile tests — `@mobile`, cross-browser — `@smoke`. A test that does not work — `test.fixme('<ID> → <task>')`, not a silently green test.
+- For new and changed tests (old ones are deliberately not rewritten):
+  - The locator — as a person sees it: `getByRole` with a name, `getByLabel`, `getByText`; if unsuitable — `getByTestId`; CSS — as a last resort.
+  - Do not use `.first()`/`.last()`/`.nth()` to get rid of "multiple elements found": refine the locator (`exact: true`, search within a block).
+  - The check waits by itself: `await expect(locator).toHaveText(…)`, not `expect(await locator.innerText())`; if there is no ready one — `expect.poll`.
+  - Repeated locators and steps — in `e2e/pages` (page, header) or `e2e/helpers` (actions, data).
+  - A number with meaning — a name: shared timeouts in `helpers/timeouts.ts`, the others — a constant with the reason next to the test.
+- `frontend/e2e/test-1.spec.ts` is not to be renamed (owner's decision).
 
-## Известные ловушки
-- `openapi.yaml` генерировать только против PostgreSQL (`DATABASE_URL=postgresql://… python manage.py spectacular --file openapi.yaml`): на SQLite другие границы int, и CI падает.
-- Next пререндерит страницы при `npm run build`, где backend недоступен. Для страниц с данными — `export const dynamic = 'force-dynamic'`.
-- TextChoices выносить на уровень модуля: тело `class Meta` не видит вложенные классы модели.
-- Тесты с настоящими aiogram `Update` — `addCleanup(Update.event_type.fget.cache_clear)`, иначе segfault 139 в CI после «OK». Страховка — в `core/test_runner.py`.
-- Локальный `.env` — docker-шаблон с хостами `db`/`redis`, поэтому тесты вне Docker — с пустыми `DATABASE_URL` и `REDIS_URL`.
-- `*.sh` — только LF (`.gitattributes`). CRLF ломает backend-контейнер на Windows.
-- Разделы и функции включаются флагами из `core/modules.py`, по умолчанию все выключены. `LINK_IMPORT_ENABLED` (объявление по ссылке, 9.46) не включать до ответа юриста.
-- Скачивание по чужому адресу — только через `core/safe_download.py` (защита от обращения к внутренней сети, лимиты).
-- `main` технически не защищён (приватный репозиторий на бесплатном тарифе): push туда пройдёт, поэтому только через PR.
-- `docs/HISTORY.md` — какие были варианты, что решили и почему. Принято новое решение владельца — добавь туда строку.
-- `ARCHITECTURE.md`, `AUDIT.md`, `docs/audit/`, `docs/archive/` — история, не описание текущего кода.
-- `main` в Actions может быть красным из-за deploy-джобы без SSH-секретов (12-Q2), при этом проверки зелёные — не путать.
-- `cars/` — legacy, не трогать без решения владельца.
+## Known pitfalls
+- Generate `openapi.yaml` only against PostgreSQL (`DATABASE_URL=postgresql://… python manage.py spectacular --file openapi.yaml`): on SQLite the int boundaries differ, and CI fails.
+- Next pre-renders pages during `npm run build`, when the backend is unavailable. For pages with data — `export const dynamic = 'force-dynamic'`.
+- Move TextChoices to module level: the body of `class Meta` does not see the model's nested classes.
+- Tests with real aiogram `Update` — `addCleanup(Update.event_type.fget.cache_clear)`, otherwise segfault 139 in CI after "OK". The safety net is in `core/test_runner.py`.
+- The local `.env` is a docker template with the hosts `db`/`redis`, so tests outside Docker — with empty `DATABASE_URL` and `REDIS_URL`.
+- `*.sh` — LF only (`.gitattributes`). CRLF breaks the backend container on Windows.
+- Sections and features are switched on by flags from `core/modules.py`, all disabled by default. `LINK_IMPORT_ENABLED` (ad by link, 9.46) must not be enabled until the lawyer's answer.
+- Downloading from an external address — only via `core/safe_download.py` (protection against access to the internal network, limits).
+- `main` is technically not protected (a private repository on the free plan): a push there would go through, so only via PR.
+- `docs/HISTORY.md` — which options there were, what was decided and why. When a new owner's decision is accepted — add a line there.
+- `ARCHITECTURE.md`, `AUDIT.md`, `docs/audit/`, `docs/archive/` — history, not a description of the current code.
+- `main` in Actions may be red because of the deploy job without SSH secrets (12-Q2), while the checks are green — do not confuse them.
+- `cars/` — legacy, do not touch without the owner's decision.
 
-## Этап 11 (ТЗ 2026-11-21)
-Каталог пригона США/Европа, парсеры и проверка актуальности, публикация в канал, подписки сайт+бот, редизайн — `docs/SPEC_IMPORT_CATALOG_2026-11.md`, задачи 11.1–11.15 в `ROADMAP.md`, исследование дизайн-ресурсов — `docs/design/research/`. Парсеры не начинать до 11.1 (решение владельца и юриста по источникам: ToS Copart/IAAI, права на фото).
+## Stage 11 (spec 2026-11-21)
+Catalog of import from the USA/Europe, parsers and freshness checks, publication to the channel, site+bot subscriptions, redesign — `docs/SPEC_IMPORT_CATALOG_2026-11.md`, tasks 11.1–11.15 in `ROADMAP.md`, research on design resources — `docs/design/research/`. Do not start the parsers before 11.1 (owner's and lawyer's decision on the sources: Copart/IAAI ToS, photo rights).
 
-## Этап 12 (AEO, 2026-11-22)
-Видимость для поисковиков и ИИ-агентов — задачи 12.1–12.6 в `ROADMAP.md`. Главное правило: структурированные данные (JSON-LD, `llms.txt`) — без ПДн (продавец, телефон, ЄДРПОУ, VIN только если он публичный). Политика для ИИ-ботов в `robots.ts` (12.3) и судьба Swagger `/api/docs/` (12.5) — решения владельца, без них не менять.
+## Stage 12 (AEO, 2026-11-22)
+Visibility for search engines and AI agents — tasks 12.1–12.6 in `ROADMAP.md`. The main rule: structured data (JSON-LD, `llms.txt`) — without personal data (seller, phone, EDRPOU code, VIN only if it is public). The policy for AI bots in `robots.ts` (12.3) and the fate of Swagger `/api/docs/` (12.5) — owner's decisions, do not change them without these.
 
-## Определение «готово»
-См. `docs/BRIEF.md` §5.
+## Definition of "done"
+See `docs/BRIEF.md` §5.
 
-## Агенты и модели
-Агенты лежат в .claude/agents/. Основная сессия планирует и принимает решения; агентам отдаёт то, что делится на самостоятельные куски:
-- code-scout (Haiku) — широкий поиск по многим файлам, получить путь:строки. Точечный поиск основная сессия делает сама. Не читать файлы целиком в основной сессии.
-- test-runner (Haiku) — полный прогон, сборка, Playwright. Тесты одного приложения с `| tail -40` основная сессия запускает сама. Длинный вывод в основной контекст не тянуть.
-- implementer (Sonnet) — выполнение обычной задачи из docs/tasks/.
-- security-reviewer (Opus) — обязательная проверка после задач этапа 1, задачи 4.1 и любых правок
-  платежей, прав доступа и личных данных. Замечания «критично» и «важно» исправить до закрытия задачи.
-- task-writer (Sonnet) — создание и правка файлов задач.
-- parity-auditor (Sonnet) — сверка с эталоном `docs/MARKETPLACE_STANDARD.md`; первичная сверка закрыта (отчёты в docs/audit/), вызывать только по явной просьбе.
+## Agents and models
+Agents are in .claude/agents/. The main session plans and makes decisions; it hands to agents what splits into independent pieces:
+- code-scout (Haiku) — broad search across many files, to get path:lines. Pointwise search the main session does itself. Do not read whole files in the main session.
+- test-runner (Haiku) — full run, build, Playwright. Tests of one app with `| tail -40` the main session runs itself. Do not pull long output into the main context.
+- implementer (Sonnet) — carrying out a regular task from docs/tasks/.
+- security-reviewer (Opus) — mandatory check after stage-1 tasks, task 4.1 and any changes to payments, access rights or personal data. "Critical" and "important" findings are fixed before the task is closed.
+- task-writer (Sonnet) — creating and editing task files.
+- parity-auditor (Sonnet) — comparison with the standard `docs/MARKETPLACE_STANDARD.md`; the initial comparison is closed (reports in docs/audit/), call only on explicit request.
 
-Модели (решение владельца 2026-12-11, заменяет 2026-11-16):
-- Opus (актуальная версия) — оркестратор (основная сессия): планирует, принимает решения, проверяет результат агентов.
-- Sonnet — код: implementer, task-writer.
-- Haiku — всё остальное: поиск (code-scout), прогоны и сборки (test-runner).
-- По ситуации можно взять другую модель под конкретную задачу (например, Opus для security-reviewer или сложного куска), если это оправдано; мелкие правки в 1–2 строки основная сессия делает сама.
+Models (owner's decision 2026-12-29, replaces 2026-12-11):
+- Opus 5.6 — only the orchestrator (main session): plans, makes decisions, hands out the work, checks the results. It does not write code and does not run broad searches itself.
+- Sonnet 5.6 — all code: implementer, task-writer.
+- Haiku — search and research (code-scout, web search), runs and builds (test-runner).
+- Exception: security-reviewer stays on Opus, it checks and changes nothing.
 
-## Экономия токенов
-- Одна сессия — одна задача. После задачи: коммит → /clear.
-- Объём проверок — таблица «Проверка после кода»; полный прогон — через test-runner.
-- Не перечитывай файлы, уже прочитанные в сессии. Читай фрагменты, а не файлы целиком.
-- Не делай работу за агента заново в основной сессии.
-## Интерфейс
-- Перед новым экраном посмотри, как ту же задачу решили 2–3 успешных сайта. Бери приём, а не внешний вид, тексты или картинки; решает удобство пользователя.
-- У разделов меню всегда видимый текст. Только значком можно показывать избранное, сообщения, профиль и поиск.
+## Token economy
+- One session — one task. After the task: commit → /clear.
+- The volume of checks — the "Post-code check" table; the full run — via test-runner.
+- Do not re-read files already read in the session. Read fragments, not whole files.
+- Do not redo an agent's work again in the main session.
+## Interface
+- Before a new screen, look at how the same task was solved by 2–3 successful sites. Take the technique, not the look, texts or pictures; user convenience decides.
+- Menu sections always have visible text. Only an icon may be used for favorites, messages, profile and search.
 
-## Инструменты агента
-- **Context7** (MCP, `.mcp.json`): для кода с внешними библиотеками (Django, DRF, React, Celery и т.д.; для Next.js — `frontend/AGENTS.md`, а Context7 — если нет `node_modules`) сначала подтягивай актуальную документацию через context7, с учётом версии из `requirements.txt` / `frontend/package.json`.
-- **Modern Web Guidance** (скилл `.claude/skills/modern-web-guidance`): обязателен для задач по HTML/CSS/клиентскому JS во `frontend/`. Если навыка нет (облачная сессия) — сообщи об этом и опирайся на `docs/design/DESIGN_SYSTEM.md`. Не применять к backend (Django, SQL, Docker, CI).
+## Agent tools
+- **Context7** (MCP, `.mcp.json`): for code with external libraries (Django, DRF, React, Celery, etc.; for Next.js — `frontend/AGENTS.md`, and Context7 — if there is no `node_modules`) first pull up-to-date documentation via context7, taking into account the version from `requirements.txt` / `frontend/package.json`.
+- **Modern Web Guidance** (skill `.claude/skills/modern-web-guidance`): mandatory for tasks on HTML/CSS/client-side JS in `frontend/`. If the skill is absent (cloud session) — report it and rely on `docs/design/DESIGN_SYSTEM.md`. Do not apply to the backend (Django, SQL, Docker, CI).

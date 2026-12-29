@@ -1,4 +1,4 @@
-"""System checks интеграций (задача 3.1). Не обращаются к БД."""
+"""System checks of integrations (task 3.1). They do not touch the DB."""
 from django.conf import settings
 from django.core.checks import Error, Warning, register
 

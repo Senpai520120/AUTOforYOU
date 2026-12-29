@@ -116,8 +116,9 @@ function Operations({ listingId }: { listingId: number }) {
 }
 
 /**
- * Задача 9.62: що відкритий реєстр МВС знає про авто з оголошення. Публічно - без VIN і без дат операцій.
- * Немає VIN, реєстр не завантажено або помилка API — блоку немає.
+ * Task 9.62: what the open MVS registry knows about the car from the listing. Public — without VIN and
+ * without
+ * operation dates. No VIN, the registry not loaded, or an API error — no block.
  */
 export default function MvsRegistryBlock({ listingId }: { listingId: number }) {
   const { user, loading } = useAuth();

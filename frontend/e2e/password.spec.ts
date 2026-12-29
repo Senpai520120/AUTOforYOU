@@ -1,8 +1,9 @@
 /**
- * E2E: скидання і зміна пароля, вихід на всіх пристроях (задача 1.7, 23-P10, 23-P11).
+ * E2E: password reset and change, logout on all devices (task 1.7, 23-P10, 23-P11).
  *
- * Листи перехоплює Mailpit e2e-стека (HTTP API на MAILPIT_URL, за замовчуванням http://localhost:8025).
- * У стеку немає ключів Turnstile, тож діє honeypot (форм-токен з /auth/config/).
+ * Letters are intercepted by the Mailpit of the e2e stack (HTTP API at MAILPIT_URL, by default
+ * http://localhost:8025).
+ * The e2e stack has no Turnstile keys, so the honeypot applies (form token from /auth/config/).
  */
 import type { APIRequestContext, Browser, Page, Route } from '@playwright/test';
 import { test, expect, answerCookieBanner } from './fixtures';
@@ -22,7 +23,7 @@ async function mailCount(request: APIRequestContext, to: string): Promise<number
   return ((await resp.json()) as { messages_count: number }).messages_count;
 }
 
-/** Чекає лист для адреси й повертає параметри посилання зі скидання пароля. */
+/** Waits for the letter for the address and returns the parameters of the password reset link. */
 async function resetLink(request: APIRequestContext, to: string): Promise<string> {
   let id = '';
   await expect.poll(async () => {
@@ -56,8 +57,8 @@ async function fillNewPassword(page: Page, password: string) {
   await page.getByRole('button', { name: 'Змінити пароль' }).click();
 }
 
-test.describe('Скидання пароля (23-P10)', () => {
-  test('успіх: «Забули пароль?» → email → лист → посилання → новий пароль → вхід', async ({ page, request, uniqueEmail }) => {
+test.describe('Password reset (23-P10)', () => {
+  test('success: «Забули пароль?» → email → letter → link → new password → login', async ({ page, request, uniqueEmail }) => {
     test.setTimeout(120_000);
     const password = e2ePassword();
     await registerViaApi(request, uniqueEmail, password);
@@ -67,7 +68,7 @@ test.describe('Скидання пароля (23-P10)', () => {
     await expect(page).toHaveURL(/\/password-reset$/);
     await page.getByLabel('Email').fill(uniqueEmail);
     const submit = page.getByRole('button', { name: 'Надіслати посилання' });
-    await expect(submit).toBeEnabled(); // honeypot-токен дозріває ~3 с
+    await expect(submit).toBeEnabled(); // the honeypot token matures in ~3 s
     await submit.click();
     await expect(page.getByTestId('reset-sent')).toContainText('Якщо акаунт із такою адресою існує');
 
@@ -76,7 +77,7 @@ test.describe('Скидання пароля (23-P10)', () => {
     await fillNewPassword(page, NEW_PASSWORD);
     await expect(page.getByTestId('reset-done')).toBeVisible();
 
-    // Старий пароль більше не діє, новий — діє.
+    // The old password no longer works, the new one does.
     await uiLogin(page, uniqueEmail, password);
     await expect(page.getByText('Невірний email або пароль')).toBeVisible();
     await page.locator('input[type="password"]').fill(NEW_PASSWORD);
@@ -84,18 +85,19 @@ test.describe('Скидання пароля (23-P10)', () => {
     await expect(page).toHaveURL(/\/me$/);
   });
 
-  test('відповідь однакова для чужого email; листа немає', async ({ page, request, uniqueEmail }) => {
+  test('the response is the same for a foreign email; there is no letter', async ({ page, request, uniqueEmail }) => {
     await page.goto('/password-reset');
-    await page.getByLabel('Email').fill(uniqueEmail); // акаунта з цією адресою немає
+    await page.getByLabel('Email').fill(uniqueEmail); // there is no account with this address
     const submit = page.getByRole('button', { name: 'Надіслати посилання' });
     await expect(submit).toBeEnabled();
     await submit.click();
     await expect(page.getByTestId('reset-sent')).toContainText('Якщо акаунт із такою адресою існує');
-    // Листа для неіснуючого акаунта немає (позитивний контроль із листом — у тесті обходу капчі).
+    // There is no letter for a non-existent account (the positive control with a letter is in the captcha bypass
+    // test).
     expect(await mailCount(request, uniqueEmail)).toBe(0);
   });
 
-  test('помилка/обхід: повторне відкриття того ж посилання і зіпсований токен — зрозумілий текст, пароль не змінюється', async ({ page, request, uniqueEmail }) => {
+  test('error/bypass: reopening the same link and a corrupted token show a clear text, the password does not change', async ({ page, request, uniqueEmail }) => {
     test.setTimeout(120_000);
     const password = e2ePassword();
     await registerViaApi(request, uniqueEmail, password);
@@ -107,21 +109,21 @@ test.describe('Скидання пароля (23-P10)', () => {
     await expect(page.getByTestId('reset-sent')).toBeVisible();
     const link = await resetLink(request, uniqueEmail);
 
-    // Зіпсований токен.
+    // A corrupted token.
     await page.goto(`${link}x`);
     await fillNewPassword(page, THIRD_PASSWORD);
     await expect(page.getByTestId('form-error')).toContainText('Посилання недійсне або термін його дії минув.');
 
-    // Слабкий пароль з чинним токеном: текст помилки валідатора, токен лишається чинним.
+    // A weak password with a valid token: validator error text, the token stays valid.
     await page.goto(link);
-    // Токен прибрано з адреси після завантаження; заголовок Referrer-Policy стоїть.
+    // The token is removed from the address after loading; the Referrer-Policy header is set.
     await expect(page).toHaveURL(/\/password-reset\/confirm$/);
     expect(page.url()).not.toContain('token');
     await fillNewPassword(page, '12345678');
     await expect(page.getByTestId('form-error')).toBeVisible();
     await expect(page.getByTestId('reset-done')).toHaveCount(0);
 
-    // Успішна зміна, потім повторне відкриття того ж посилання.
+    // A successful change, then reopening the same link.
     await page.goto(link);
     await fillNewPassword(page, NEW_PASSWORD);
     await expect(page.getByTestId('reset-done')).toBeVisible();
@@ -129,7 +131,7 @@ test.describe('Скидання пароля (23-P10)', () => {
     await fillNewPassword(page, THIRD_PASSWORD);
     await expect(page.getByTestId('form-error')).toContainText('Посилання недійсне або термін його дії минув.');
 
-    // Пароль лишився NEW_PASSWORD, а не THIRD_PASSWORD.
+    // The password is still NEW_PASSWORD, not THIRD_PASSWORD.
     await uiLogin(page, uniqueEmail, THIRD_PASSWORD);
     await expect(page.getByText('Невірний email або пароль')).toBeVisible();
     await page.locator('input[type="password"]').fill(NEW_PASSWORD);
@@ -137,14 +139,14 @@ test.describe('Скидання пароля (23-P10)', () => {
     await expect(page).toHaveURL(/\/me$/);
   });
 
-  test('Referrer-Policy: no-referrer на сторінках скидання', async ({ request }) => {
+  test('Referrer-Policy: no-referrer on the reset pages', async ({ request }) => {
     for (const path of ['/password-reset', '/password-reset/confirm']) {
       const resp = await request.get(path);
       expect(resp.headers()['referrer-policy'], path).toBe('no-referrer');
     }
   });
 
-  test('сторінка confirm без параметрів: повідомлення, запиту немає', async ({ page }) => {
+  test('the confirm page without parameters: a message, no request', async ({ page }) => {
     await expectNoRequest(
       page,
       (r) => r.url().includes('/password-reset/confirm/'),
@@ -155,7 +157,7 @@ test.describe('Скидання пароля (23-P10)', () => {
     );
   });
 
-  test('капча: віджет видно; без токена кнопка неактивна і запит не йде', async ({ page, uniqueEmail }) => {
+  test('captcha: the widget is visible; without a token the button is disabled and no request is sent', async ({ page, uniqueEmail }) => {
     await page.route('**/api/v1/auth/config/', (route: Route) =>
       route.fulfill({
         json: {
@@ -164,7 +166,7 @@ test.describe('Скидання пароля (23-P10)', () => {
         },
         headers: { 'Cache-Control': 'no-store' },
       }));
-    // Скрипт Turnstile, що ніколи не віддає токен.
+    // The Turnstile script that never returns a token.
     await page.route('**/challenges.cloudflare.com/**', (route) =>
       route.fulfill({
         contentType: 'application/javascript',
@@ -182,7 +184,7 @@ test.describe('Скидання пароля (23-P10)', () => {
     );
   });
 
-  test('обхід капчі: прямий POST без токена → 400 captcha_failed, листа немає', async ({ request, uniqueEmail }) => {
+  test('captcha bypass: a direct POST without a token → 400 captcha_failed, no letter', async ({ request, uniqueEmail }) => {
     const password = e2ePassword();
     await registerViaApi(request, uniqueEmail, password);
     const denied = await request.post('/api/v1/auth/password-reset/', { data: { email: uniqueEmail } });
@@ -194,19 +196,19 @@ test.describe('Скидання пароля (23-P10)', () => {
     });
     expect(ok.status()).toBe(200);
     await resetLink(request, uniqueEmail);
-    expect(await mailCount(request, uniqueEmail)).toBe(1); // лист один — від другого запиту
+    expect(await mailCount(request, uniqueEmail)).toBe(1); // one letter - from the second request
   });
 
-  test.fixme('P10-turnstile: з тестовим ключем Turnstile віджет проходить, лист приходить → потрібен вихід у мережу до challenges.cloudflare.com (тестові ключі 1x000…AA/1x000…AA секрет)', async () => {});
+  test.fixme('P10-turnstile: Turnstile test key passes the widget, letter arrives → needs challenges.cloudflare.com access', async () => {});
 });
 
-test.describe('Зміна пароля і сесії (23-P11)', () => {
-  test('успіх: зміна в /me/security, інший пристрій виходить, вхід з новим паролем', async ({ page, browser, request, uniqueEmail }) => {
+test.describe('Password change and sessions (23-P11)', () => {
+  test('success: change in /me/security, the other device is logged out, login with the new password', async ({ page, browser, request, uniqueEmail }) => {
     test.setTimeout(120_000);
     const password = e2ePassword();
     await registerViaApi(request, uniqueEmail, password);
 
-    // Другий пристрій входить першим: його сесія має бути відкликана зміною пароля.
+    // The second device logs in first: its session must be revoked by the password change.
     const second = await newContextPage(browser);
     try {
       await uiLogin(second.page, uniqueEmail, password);
@@ -223,25 +225,25 @@ test.describe('Зміна пароля і сесії (23-P11)', () => {
       await page.getByRole('button', { name: 'Змінити пароль' }).click();
       await expect(page.getByRole('status')).toContainText('Пароль змінено, інші пристрої вийшли з акаунту');
 
-      // Поточний пристрій лишається в системі (нова пара cookie).
+      // The current device stays in the system (new cookie pair).
       await page.goto('/me');
       await expect(page).toHaveURL(/\/me$/);
       await expect(page.getByText(uniqueEmail).first()).toBeVisible();
 
-      // Другий пристрій викинуто на /login.
+      // The second device is thrown out to /login.
       await second.page.goto('/me');
       await expect(second.page).toHaveURL(/\/login/);
     } finally {
       await second.context.close();
     }
 
-    // Вхід новим паролем.
+    // Login with the new password.
     await page.context().clearCookies();
     await uiLogin(page, uniqueEmail, NEW_PASSWORD);
     await expect(page).toHaveURL(/\/me$/);
   });
 
-  test('помилка: неправильний поточний пароль — текст помилки, пароль не змінюється', async ({ page, request, uniqueEmail }) => {
+  test('error: wrong current password - error text, the password does not change', async ({ page, request, uniqueEmail }) => {
     test.setTimeout(90_000);
     const password = e2ePassword();
     await registerViaApi(request, uniqueEmail, password);
@@ -257,11 +259,11 @@ test.describe('Зміна пароля і сесії (23-P11)', () => {
     await expect(page.getByText('Пароль змінено, інші пристрої вийшли з акаунту')).toHaveCount(0);
 
     await page.context().clearCookies();
-    await uiLogin(page, uniqueEmail, password); // старий пароль досі чинний
+    await uiLogin(page, uniqueEmail, password); // the old password is still valid
     await expect(page).toHaveURL(/\/me$/);
   });
 
-  test('«Вийти на всіх пристроях»: поточний і інший пристрій на /login', async ({ page, browser, request, uniqueEmail }) => {
+  test('«Вийти на всіх пристроях»: the current and the other device go to /login', async ({ page, browser, request, uniqueEmail }) => {
     test.setTimeout(120_000);
     const password = e2ePassword();
     await registerViaApi(request, uniqueEmail, password);
@@ -285,7 +287,7 @@ test.describe('Зміна пароля і сесії (23-P11)', () => {
     }
   });
 
-  test('гість на /me/security перенаправляється на /login', async ({ page }) => {
+  test('a guest on /me/security is redirected to /login', async ({ page }) => {
     await page.goto('/me/security');
     await expect(page).toHaveURL(/\/login\?next=%2Fme%2Fsecurity/);
   });

@@ -1,14 +1,14 @@
 /**
- * CSRF-токен для небезпечних запитів (задача 1.4).
+ * CSRF token for unsafe requests (task 1.4).
  *
- * JWT лежить у httpOnly-cookie, тому бекенд перевіряє CSRF на POST/PUT/PATCH/DELETE:
- * значення cookie `csrftoken` (не httpOnly) треба повернути в заголовку X-CSRFToken.
- * Cookie щоразу читається заново: після входу бекенд її оновлює (rotate_token).
+ * The JWT lies in an httpOnly cookie, so the backend checks CSRF on POST/PUT/PATCH/DELETE:
+ * the value of the non-httpOnly `csrftoken` cookie must be returned in the X-CSRFToken header.
+ * The cookie is read anew each time: after sign-in the backend updates it (rotate_token).
  */
 import { API_URL as API } from '@/lib/config';
 const CSRF_COOKIE = 'csrftoken';
 
-/** Значення не-httpOnly cookie за назвою (httpOnly JS не бачить узагалі). */
+/** The value of a non-httpOnly cookie by name (httpOnly is not visible to JS at all). */
 export function readCookie(cookieName: string): string | null {
   if (typeof document === 'undefined') return null;
   for (const part of document.cookie.split(';')) {
@@ -24,7 +24,9 @@ export function readCsrfCookie(): string | null {
 
 let pending: Promise<string | null> | null = null;
 
-/** Токен з cookie; якщо cookie ще немає — один запит GET /auth/csrf/ на всі паралельні виклики. */
+/**
+ * The token from the cookie; if there is no cookie yet — one GET /auth/csrf/ request for all parallel calls.
+ */
 export async function getCsrfToken(): Promise<string | null> {
   const existing = readCsrfCookie();
   if (existing) return existing;

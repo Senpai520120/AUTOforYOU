@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Тесты deploy.sh и scripts/server-setup.sh (задача 7.5). Без Docker, сети и root: docker, curl, uname, git и т.п. - заглушки в PATH.
-# Запуск: ./scripts/tests/test_deploy.sh   Код возврата 0 = все проверки прошли.
-# shellcheck disable=SC2015,SC2016  # A && B || C в проверках намеренно; одинарные кавычки - тексты заглушек
+# Tests of deploy.sh and scripts/server-setup.sh (task 7.5). No Docker, network or root: stubs in PATH.
+# Run: ./scripts/tests/test_deploy.sh   Exit code 0 = all checks passed.
+# shellcheck disable=SC2015,SC2016  # A && B || C in checks is intentional; single quotes are stub texts
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -11,11 +11,11 @@ fails=0
 
 ok() { echo "ok   - $1"; }
 bad() { echo "FAIL - $1"; fails=$((fails + 1)); }
-check() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1 (ожидалось: $2 | получено: $3)"; fi; }
-contains() { if grep -qF -- "$3" <<< "$2"; then ok "$1"; else bad "$1 (нет '$3' в: $(head -c 300 <<< "$2"))"; fi; }
-lacks() { if grep -qF -- "$3" <<< "$2"; then bad "$1 (не ожидалось '$3')"; else ok "$1"; fi; }
+check() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1 (expected: $2 | got: $3)"; fi; }
+contains() { if grep -qF -- "$3" <<< "$2"; then ok "$1"; else bad "$1 (no '$3' in: $(head -c 300 <<< "$2"))"; fi; }
+lacks() { if grep -qF -- "$3" <<< "$2"; then bad "$1 (did not expect '$3')"; else ok "$1"; fi; }
 
-# ── Заглушки ─────────────────────────────────────────────────────────────────
+# ── Stubs ────────────────────────────────────────────────────────────────────
 BIN="$TMP/bin"
 STATE="$TMP/state"
 mkdir -p "$BIN" "$STATE"
@@ -80,7 +80,7 @@ exit 0
 MOCK
 chmod +x "$BIN"/*
 
-# Каталог "проекта": копия deploy.sh + заглушки скриптов, которые он вызывает.
+# "Project" directory: a copy of deploy.sh + stub scripts that it calls.
 new_project() {
     P=$(mktemp -d -p "$TMP")
     mkdir -p "$P/scripts" "$P/nginx" "$P/frontend"
@@ -95,7 +95,7 @@ new_project() {
 STUB_LOG="$TMP/docker.log"
 export STUB_LOG STUB_STATE="$STATE"
 
-# Корректный .env; аргументы вида KEY=VALUE дописываются ниже и переопределяют (последняя строка побеждает).
+# A correct .env; KEY=VALUE arguments are appended below and override (the last line wins).
 mkenv() {
     {
         cat <<'ENV'
@@ -115,10 +115,10 @@ ENV
     } > "$P/.env"
 }
 
-# run_deploy [аргументы deploy.sh]: в $OUT вывод (stdout+stderr), в $RC код. Окружение чистое, как у cron/ssh.
+# run_deploy [deploy.sh arguments]: output (stdout+stderr) goes to $OUT, code to $RC. Clean env, as cron/ssh.
 run_deploy() {
     set +e
-    # shellcheck disable=SC2086  # STUB_ENV - несколько присваиваний через пробел
+    # shellcheck disable=SC2086  # STUB_ENV - several assignments separated by spaces
     OUT=$(cd "$P" && env -i PATH="$BIN:/usr/bin:/bin" HOME="$TMP" STUB_LOG="$STUB_LOG" STUB_STATE="$STATE" \
         DEPLOY_SMOKE_RETRIES=2 DEPLOY_SMOKE_SLEEP=0 ${STUB_ENV:-} bash ./deploy.sh "$@" 2>&1)
     RC=$?
@@ -126,178 +126,178 @@ run_deploy() {
 }
 docker_log() { cat "$STUB_LOG"; }
 
-# ── 1. Проверки конфигурации ─────────────────────────────────────────────────
+# ── 1. Configuration checks ──────────────────────────────────────────────────
 new_project
 run_deploy
-[ "$RC" -ne 0 ] && ok "нет .env: код != 0" || bad "нет .env: ожидался код != 0"
-contains "нет .env: сообщение" "$OUT" ".env не найден"
+[ "$RC" -ne 0 ] && ok "no .env: code != 0" || bad "no .env: expected code != 0"
+contains "no .env: message" "$OUT" ".env not found"
 
 new_project; mkenv "SECRET_KEY=REPLACE-with-real-key"
 run_deploy
-[ "$RC" -ne 0 ] && ok "SECRET_KEY с REPLACE: код != 0" || bad "SECRET_KEY с REPLACE: ожидался код != 0"
-contains "SECRET_KEY с REPLACE: сообщение о заглушке" "$OUT" "placeholder"
+[ "$RC" -ne 0 ] && ok "SECRET_KEY with REPLACE: code != 0" || bad "SECRET_KEY with REPLACE: expected code != 0"
+contains "SECRET_KEY with REPLACE: placeholder message" "$OUT" "placeholder"
 
 new_project; mkenv "DEBUG=true"
 run_deploy
-[ "$RC" -ne 0 ] && ok "DEBUG=true: код != 0" || bad "DEBUG=true: ожидался код != 0"
-contains "DEBUG=true: сообщение" "$OUT" "DEBUG is enabled"
+[ "$RC" -ne 0 ] && ok "DEBUG=true: code != 0" || bad "DEBUG=true: expected code != 0"
+contains "DEBUG=true: message" "$OUT" "DEBUG is enabled"
 
 new_project; mkenv "SITE_URL=http://shop.example.test"
 run_deploy
-[ "$RC" -ne 0 ] && ok "SITE_URL http при TLS_MODE=letsencrypt: код != 0" || bad "SITE_URL http при letsencrypt: ожидался код != 0"
-contains "SITE_URL http: сообщение про https" "$OUT" "https://"
+[ "$RC" -ne 0 ] && ok "SITE_URL http with TLS_MODE=letsencrypt: code != 0" || bad "SITE_URL http with letsencrypt: expected code != 0"
+contains "SITE_URL http: message about https" "$OUT" "https://"
 
 new_project; mkenv "ALLOWED_HOSTS=other.example.test"
 run_deploy
-[ "$RC" -ne 0 ] && ok "ALLOWED_HOSTS без DOMAIN: код != 0" || bad "ALLOWED_HOSTS без DOMAIN: ожидался код != 0"
-contains "ALLOWED_HOSTS без DOMAIN: сообщение" "$OUT" "ALLOWED_HOSTS"
+[ "$RC" -ne 0 ] && ok "ALLOWED_HOSTS without DOMAIN: code != 0" || bad "ALLOWED_HOSTS without DOMAIN: expected code != 0"
+contains "ALLOWED_HOSTS without DOMAIN: message" "$OUT" "ALLOWED_HOSTS"
 
 new_project; mkenv "ALLOWED_HOSTS=.example.test"
 run_deploy
-check "ALLOWED_HOSTS=.example.test покрывает shop.example.test (как в Django): код 0" "0" "$RC"
+check "ALLOWED_HOSTS=.example.test covers shop.example.test (as in Django): code 0" "0" "$RC"
 
 new_project; mkenv "ALLOWED_HOSTS=.other.test"
 run_deploy
-[ "$RC" -ne 0 ] && ok "ALLOWED_HOSTS=.other.test не покрывает домен: код != 0" || bad ".other.test: ожидался код != 0"
+[ "$RC" -ne 0 ] && ok "ALLOWED_HOSTS=.other.test does not cover the domain: code != 0" || bad ".other.test: expected code != 0"
 
 new_project; mkenv "ALLOWED_HOSTS=shop.example.test,*"
 run_deploy
-[ "$RC" -ne 0 ] && ok "'*' в ALLOWED_HOSTS: код != 0" || bad "'*' в ALLOWED_HOSTS: ожидался код != 0"
-contains "'*' в ALLOWED_HOSTS: сообщение" "$OUT" "содержит '*'"
+[ "$RC" -ne 0 ] && ok "'*' in ALLOWED_HOSTS: code != 0" || bad "'*' in ALLOWED_HOSTS: expected code != 0"
+contains "'*' in ALLOWED_HOSTS: message" "$OUT" "contains '*'"
 
-# Прочие проверки значений
+# Other value checks
 new_project; mkenv "CORS_ALLOW_ALL_ORIGINS=true"
 run_deploy
-[ "$RC" -ne 0 ] && ok "CORS_ALLOW_ALL_ORIGINS=true: код != 0" || bad "CORS_ALLOW_ALL_ORIGINS=true: ожидался код != 0"
-contains "CORS_ALLOW_ALL_ORIGINS: сообщение" "$OUT" "CORS_ALLOW_ALL_ORIGINS"
+[ "$RC" -ne 0 ] && ok "CORS_ALLOW_ALL_ORIGINS=true: code != 0" || bad "CORS_ALLOW_ALL_ORIGINS=true: expected code != 0"
+contains "CORS_ALLOW_ALL_ORIGINS: message" "$OUT" "CORS_ALLOW_ALL_ORIGINS"
 
 new_project; mkenv "POSTGRES_PASSWORD=changeme"
 run_deploy
-[ "$RC" -ne 0 ] && ok "слабый POSTGRES_PASSWORD: код != 0" || bad "слабый POSTGRES_PASSWORD: ожидался код != 0"
-contains "слабый POSTGRES_PASSWORD: сообщение" "$OUT" "POSTGRES_PASSWORD"
+[ "$RC" -ne 0 ] && ok "weak POSTGRES_PASSWORD: code != 0" || bad "weak POSTGRES_PASSWORD: expected code != 0"
+contains "weak POSTGRES_PASSWORD: message" "$OUT" "POSTGRES_PASSWORD"
 
 new_project; mkenv "DATABASE_URL=postgres://autoforyou:<POSTGRES_PASSWORD>@db:5432/autoforyou"
 run_deploy
-[ "$RC" -ne 0 ] && ok "заглушка <...> в DATABASE_URL: код != 0" || bad "заглушка в DATABASE_URL: ожидался код != 0"
-contains "заглушка в DATABASE_URL: сообщение" "$OUT" "заглушку"
+[ "$RC" -ne 0 ] && ok "<...> placeholder in DATABASE_URL: code != 0" || bad "placeholder in DATABASE_URL: expected code != 0"
+contains "placeholder in DATABASE_URL: message" "$OUT" "placeholder"
 
 new_project; mkenv "DATABASE_URL=postgres://u:test-only-pg-pass@host.docker.internal:5432/x"
 run_deploy
-[ "$RC" -ne 0 ] && ok "host.docker.internal в DATABASE_URL: код != 0" || bad "host.docker.internal: ожидался код != 0"
-contains "host.docker.internal: сообщение" "$OUT" "host.docker.internal"
+[ "$RC" -ne 0 ] && ok "host.docker.internal in DATABASE_URL: code != 0" || bad "host.docker.internal: expected code != 0"
+contains "host.docker.internal: message" "$OUT" "host.docker.internal"
 
-# ── Формат .env: неоднозначные строки отвергаются, значения нормализуются ──
+# ── .env format: ambiguous lines are rejected, values are normalized ──────────
 for bad_line in "DEBUG = true" "DEBUG: true" "export DEBUG=true"; do
     new_project; mkenv "$bad_line"
     run_deploy
-    [ "$RC" -ne 0 ] && ok "строка '$bad_line': код != 0" || bad "строка '$bad_line': ожидался код != 0"
-    contains "строка '$bad_line': указан номер строки" "$OUT" "строка 12"
+    [ "$RC" -ne 0 ] && ok "line '$bad_line': code != 0" || bad "line '$bad_line': expected code != 0"
+    contains "line '$bad_line': the line number is given" "$OUT" "line 12"
 done
 new_project; mkenv 'DEBUG="True"'
 run_deploy
-[ "$RC" -ne 0 ] && ok 'DEBUG="True" в кавычках распознан как включённый: код != 0' || bad 'DEBUG="True": ожидался код != 0'
+[ "$RC" -ne 0 ] && ok 'DEBUG="True" in quotes is recognized as enabled: code != 0' || bad 'DEBUG="True": expected code != 0'
 new_project; mkenv "DEBUG='true'"
 run_deploy
-[ "$RC" -ne 0 ] && ok "DEBUG='true' в кавычках: код != 0" || bad "DEBUG='true': ожидался код != 0"
+[ "$RC" -ne 0 ] && ok "DEBUG='true' in quotes: code != 0" || bad "DEBUG='true': expected code != 0"
 new_project; mkenv "DEBUG=true"
 sed -i 's/$/\r/' "$P/.env"
 run_deploy
-[ "$RC" -ne 0 ] && ok "CRLF в .env: DEBUG=true распознан: код != 0" || bad "CRLF: DEBUG=true не распознан"
+[ "$RC" -ne 0 ] && ok "CRLF in .env: DEBUG=true recognized: code != 0" || bad "CRLF: DEBUG=true not recognized"
 new_project; mkenv
 sed -i 's/$/\r/' "$P/.env"
 run_deploy
-check "CRLF в .env не ломает остальные значения: код 0" "0" "$RC"
-# DEBUG=false в окружении shell не должен маскировать DEBUG=true из файла
+check "CRLF in .env does not break other values: code 0" "0" "$RC"
+# DEBUG=false in the shell environment must not mask DEBUG=true from the file
 new_project; mkenv "DEBUG=true"
 STUB_ENV="DEBUG=false" run_deploy
-[ "$RC" -ne 0 ] && ok "DEBUG=false в shell не маскирует DEBUG=true в файле" || bad "DEBUG из shell замаскировал файл"
+[ "$RC" -ne 0 ] && ok "DEBUG=false in shell does not mask DEBUG=true in the file" || bad "DEBUG from shell masked the file"
 new_project; mkenv "TLS_MODE=off" "SITE_URL=http://localhost" "DOMAIN=localhost" "ALLOWED_HOSTS=localhost"
 STUB_ENV="TLS_MODE=letsencrypt" run_deploy
-check "TLS_MODE из shell не подменяет файл (off в файле): код 0" "0" "$RC"
+check "TLS_MODE from shell does not replace the file (off in file): code 0" "0" "$RC"
 for key in BASH_ENV ENV LD_PRELOAD LD_LIBRARY_PATH PATH IFS PS4 SHELLOPTS BASHOPTS DOCKER_HOST DOCKER_CONFIG GIT_DIR GIT_SSH_COMMAND; do
     new_project; mkenv "$key=/tmp/x"
     run_deploy
-    [ "$RC" -ne 0 ] && ok "опасный ключ $key в .env: код != 0" || bad "опасный ключ $key: ожидался код != 0"
-    contains "опасный ключ $key: сообщение" "$OUT" "запрещена"
+    [ "$RC" -ne 0 ] && ok "dangerous key $key in .env: code != 0" || bad "dangerous key $key: expected code != 0"
+    contains "dangerous key $key: message" "$OUT" "not allowed"
 done
 
 new_project; mkenv "DOMAIN="
 run_deploy
-[ "$RC" -ne 0 ] && ok "пустой DOMAIN: код != 0" || bad "пустой DOMAIN: ожидался код != 0"
-contains "пустой DOMAIN: сообщение" "$OUT" "DOMAIN не задан"
+[ "$RC" -ne 0 ] && ok "empty DOMAIN: code != 0" || bad "empty DOMAIN: expected code != 0"
+contains "empty DOMAIN: message" "$OUT" "DOMAIN is not set"
 
 new_project; mkenv "TLS_MODE=off" "SITE_URL=http://localhost" "DOMAIN=localhost" "ALLOWED_HOSTS=localhost"
 run_deploy
-check "TLS_MODE=off с http SITE_URL допустим: код 0" "0" "$RC"
+check "TLS_MODE=off with http SITE_URL is allowed: code 0" "0" "$RC"
 
-# ── 2. .env читается как данные, а не исполняется ────────────────────────────
+# ── 2. .env is read as data, not executed ────────────────────────────────────
 new_project; mkenv "SECRET_KEY=abc#def\$(touch $P/PWNED)(x)<y>zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz" "B2B_ENABLED=\"false\""
 run_deploy
-check "значения с \$(...), #, <> не исполняются: код 0" "0" "$RC"
-[ ! -e "$P/PWNED" ] && ok "команда из значения .env не выполнена" || bad "команда из .env выполнена!"
+check "values with \$(...), #, <> are not executed: code 0" "0" "$RC"
+[ ! -e "$P/PWNED" ] && ok "command from a .env value not executed" || bad "command from .env executed!"
 
 new_project; mkenv "DEPLOY_X=1"
 mv "$P/.env" "$P/custom.env"
 STUB_ENV="DEPLOY_ENV_FILE=custom.env" run_deploy
-check "DEPLOY_ENV_FILE=custom.env: код 0" "0" "$RC"
-contains "DEPLOY_ENV_FILE передаётся в docker compose --env-file" "$(docker_log)" "--env-file custom.env"
+check "DEPLOY_ENV_FILE=custom.env: code 0" "0" "$RC"
+contains "DEPLOY_ENV_FILE is passed to docker compose --env-file" "$(docker_log)" "--env-file custom.env"
 
-# ── 3. Архитектура ───────────────────────────────────────────────────────────
+# ── 3. Architecture ──────────────────────────────────────────────────────────
 for pair in "x86_64:linux/amd64" "aarch64:linux/arm64" "arm64:linux/arm64"; do
     arch=${pair%%:*}; plat=${pair##*:}
     new_project; mkenv
     STUB_ENV="STUB_ARCH=$arch STUB_NO_DUMMY=1" run_deploy
-    check "uname -m=$arch: код 0" "0" "$RC"
-    contains "uname -m=$arch: платформа $plat у docker" "$(docker_log)" "platform=$plat"
-    lacks "uname -m=$arch: нет предупреждений" "$OUT" "ПРЕДУПРЕЖДЕНИЕ"
+    check "uname -m=$arch: code 0" "0" "$RC"
+    contains "uname -m=$arch: platform $plat at docker" "$(docker_log)" "platform=$plat"
+    lacks "uname -m=$arch: no warnings" "$OUT" "WARNING"
 done
 new_project; mkenv
 STUB_ENV="STUB_ARCH=riscv64" run_deploy
-[ "$RC" -ne 0 ] && ok "uname -m=riscv64: код != 0" || bad "riscv64: ожидался код != 0"
-contains "riscv64: сообщение" "$OUT" "не поддерживается"
+[ "$RC" -ne 0 ] && ok "riscv64: code != 0" || bad "riscv64: expected code != 0"
+contains "riscv64: message" "$OUT" "is not supported"
 
-# ── 4. Успешный деплой, теги, бэкап, флаги ───────────────────────────────────
+# ── 4. Successful deploy, tags, backup, flags ────────────────────────────────
 new_project; mkenv
 mkdir -p "$P/.deploy"; echo a1a1a1a > "$P/.deploy/current_tag"
 STUB_ENV="STUB_DB_RUNNING=1" run_deploy --build
-check "деплой: код 0" "0" "$RC"
-check "деплой: current_tag = новый sha" "b2b2b2b" "$(cat "$P/.deploy/current_tag")"
-check "деплой: previous_tag = прежний current_tag" "a1a1a1a" "$(cat "$P/.deploy/previous_tag")"
-contains "деплой: бэкап вызван" "$(docker_log)" "backup.sh --now"
-contains "деплой: путь к дампу напечатан" "$OUT" "autoforyou_2026-01-01_0330.dump"
+check "deploy: code 0" "0" "$RC"
+check "deploy: current_tag = new sha" "b2b2b2b" "$(cat "$P/.deploy/current_tag")"
+check "deploy: previous_tag = previous current_tag" "a1a1a1a" "$(cat "$P/.deploy/previous_tag")"
+contains "deploy: backup called" "$(docker_log)" "backup.sh --now"
+contains "deploy: dump path printed" "$OUT" "autoforyou_2026-01-01_0330.dump"
 b_line=$(docker_log | grep -n ' build$' | head -1 | cut -d: -f1)
 u_line=$(docker_log | grep -n ' up -d --wait' | head -1 | cut -d: -f1)
-if [ -n "$b_line" ] && [ -n "$u_line" ] && [ "$b_line" -lt "$u_line" ]; then ok "деплой: --build собирает образы до up (без гонки с pull)"; else bad "деплой: нет compose build перед up (build=$b_line up=$u_line)"; fi
+if [ -n "$b_line" ] && [ -n "$u_line" ] && [ "$b_line" -lt "$u_line" ]; then ok "deploy: --build builds images before up (no race with pull)"; else bad "deploy: no compose build before up (build=$b_line up=$u_line)"; fi
 s_line=$(docker_log | grep -n ' stop celery_worker celery_beat$' | head -1 | cut -d: -f1)
-if [ -n "$s_line" ] && [ "$s_line" -lt "$u_line" ]; then ok "деплой: worker и beat остановлены до up"; else bad "деплой: worker и beat не остановлены до up (stop=$s_line up=$u_line)"; fi
-if docker_log | grep -qE ' up -d$'; then ok "деплой: остальные сервисы (bot, backup) запущены без --wait"; else bad "деплой: нет запуска остальных сервисов"; fi
-contains "деплой: старый тег backend удалён" "$(docker_log)" "image rm autoforyou-backend:9f9f9f9"
-contains "деплой: старый тег frontend удалён" "$(docker_log)" "image rm autoforyou-frontend:9f9f9f9"
-lacks "деплой: текущий тег не удаляется" "$(docker_log)" "image rm autoforyou-backend:b2b2b2b"
-lacks "деплой: предыдущий тег (для отката) не удаляется" "$(docker_log)" "image rm autoforyou-backend:a1a1a1a"
-lacks "деплой: тег :local не удаляется" "$(docker_log)" "image rm autoforyou-backend:local"
-lacks "деплой: чужие образы не трогаются" "$(docker_log)" "image rm other-app"
-contains "деплой: ждём healthy" "$(docker_log)" "--wait"
-contains "деплой: smoke ходит на /healthz" "$(docker_log)" "/healthz"
-contains "деплой: smoke через --resolve на 127.0.0.1" "$(docker_log)" "--resolve shop.example.test:443:127.0.0.1"
-lacks "деплой без --pull не делает git pull" "$(docker_log)" "git pull"
-if docker_log | grep -q -- '--no-deps --force-recreate .*nginx'; then ok "деплой: nginx пересоздан с новыми шаблонами"; else bad "деплой: nginx не пересоздан"; fi
+if [ -n "$s_line" ] && [ "$s_line" -lt "$u_line" ]; then ok "deploy: worker and beat stopped before up"; else bad "deploy: worker and beat not stopped before up (stop=$s_line up=$u_line)"; fi
+if docker_log | grep -qE ' up -d$'; then ok "deploy: other services (bot, backup) started without --wait"; else bad "deploy: no start of other services"; fi
+contains "deploy: old backend tag removed" "$(docker_log)" "image rm autoforyou-backend:9f9f9f9"
+contains "deploy: old frontend tag removed" "$(docker_log)" "image rm autoforyou-frontend:9f9f9f9"
+lacks "deploy: current tag is not removed" "$(docker_log)" "image rm autoforyou-backend:b2b2b2b"
+lacks "deploy: previous tag (for rollback) is not removed" "$(docker_log)" "image rm autoforyou-backend:a1a1a1a"
+lacks "deploy: tag :local is not removed" "$(docker_log)" "image rm autoforyou-backend:local"
+lacks "deploy: foreign images are not touched" "$(docker_log)" "image rm other-app"
+contains "deploy: waits for healthy services" "$(docker_log)" "--wait"
+contains "deploy: smoke goes to /healthz" "$(docker_log)" "/healthz"
+contains "deploy: smoke via --resolve on 127.0.0.1" "$(docker_log)" "--resolve shop.example.test:443:127.0.0.1"
+lacks "deploy without --pull does not run git pull" "$(docker_log)" "git pull"
+if docker_log | grep -q -- '--no-deps --force-recreate .*nginx'; then ok "deploy: nginx recreated with new templates"; else bad "deploy: nginx not recreated"; fi
 
 new_project; mkenv
 mkdir -p "$P/.deploy"; echo a1a1a1a > "$P/.deploy/current_tag"
 STUB_ENV="STUB_NGINX_FAIL=1" run_deploy --build
-[ "$RC" -ne 0 ] && ok "nginx не пересоздан: код != 0" || bad "nginx не пересоздан: ожидался код != 0"
-contains "nginx не пересоздан: автоматический откат" "$OUT" "автоматический откат"
+[ "$RC" -ne 0 ] && ok "nginx not recreated: code != 0" || bad "nginx not recreated: expected code != 0"
+contains "nginx not recreated: automatic rollback" "$OUT" "automatic rollback"
 
 new_project; mkenv
 STUB_ENV="STUB_DB_RUNNING=0" run_deploy
-check "первый деплой (БД нет): код 0" "0" "$RC"
-lacks "первый деплой: бэкап не вызывается" "$(docker_log)" "backup.sh"
+check "first deploy (no DB): code 0" "0" "$RC"
+lacks "first deploy: backup is not called" "$(docker_log)" "backup.sh"
 
 new_project; mkenv
 STUB_ENV="STUB_DB_RUNNING=1" run_deploy --skip-backup
-lacks "--skip-backup: бэкап не вызывается" "$(docker_log)" "backup.sh"
-contains "--skip-backup: предупреждение" "$OUT" "бэкап пропущен"
+lacks "--skip-backup: backup is not called" "$(docker_log)" "backup.sh"
+contains "--skip-backup: warning" "$OUT" "backup skipped"
 
 new_project; mkenv
 run_deploy --pull
@@ -305,134 +305,134 @@ contains "--pull: git pull --ff-only" "$(docker_log)" "git pull --ff-only"
 
 new_project; mkenv "B2B_ENABLED=true"
 run_deploy
-check "замороженный флаг true: деплой идёт (код 0)" "0" "$RC"
-contains "замороженный флаг true: предупреждение" "$OUT" "B2B_ENABLED=true"
+check "frozen flag true: deploy goes on (code 0)" "0" "$RC"
+contains "frozen flag true: warning" "$OUT" "B2B_ENABLED=true"
 
 new_project; mkenv "CLOUDFLARE_PROXY=true"
 run_deploy
-contains "CLOUDFLARE_PROXY=true: вызван update-cloudflare-ips.sh" "$(docker_log)" "update-cloudflare-ips.sh"
+contains "CLOUDFLARE_PROXY=true: update-cloudflare-ips.sh called" "$(docker_log)" "update-cloudflare-ips.sh"
 new_project; mkenv "CLOUDFLARE_PROXY=false"
 run_deploy
-lacks "CLOUDFLARE_PROXY=false: update-cloudflare-ips.sh не вызывается" "$(docker_log)" "update-cloudflare-ips.sh"
+lacks "CLOUDFLARE_PROXY=false: update-cloudflare-ips.sh not called" "$(docker_log)" "update-cloudflare-ips.sh"
 
-# ── 4a. EXPECTED_SHA, проверка файлов состояния, curl -k ─────────────────────
+# ── 4a. EXPECTED_SHA, state file check, curl -k ──────────────────────────────
 FULL=cccccccccccccccccccccccccccccccccccccccc
 new_project; mkenv
 STUB_ENV="EXPECTED_SHA=$FULL STUB_FULL_SHA=$FULL" run_deploy --pull
-check "EXPECTED_SHA совпал с HEAD: код 0" "0" "$RC"
+check "EXPECTED_SHA matched HEAD: code 0" "0" "$RC"
 new_project; mkenv
 STUB_ENV="EXPECTED_SHA=$FULL STUB_FULL_SHA=dddddddddddddddddddddddddddddddddddddddd" run_deploy --pull
-[ "$RC" -ne 0 ] && ok "EXPECTED_SHA не совпал с HEAD: код != 0" || bad "EXPECTED_SHA не совпал: ожидался код != 0"
-contains "EXPECTED_SHA: сообщение" "$OUT" "не тот коммит"
-lacks "EXPECTED_SHA: до запуска стека дело не дошло" "$(docker_log)" " up -d"
+[ "$RC" -ne 0 ] && ok "EXPECTED_SHA did not match HEAD: code != 0" || bad "EXPECTED_SHA did not match: expected code != 0"
+contains "EXPECTED_SHA: message" "$OUT" "not at the commit"
+lacks "EXPECTED_SHA: the stack was not started" "$(docker_log)" " up -d"
 new_project; mkenv
 STUB_ENV="EXPECTED_SHA=abc" run_deploy --pull
-[ "$RC" -ne 0 ] && ok "EXPECTED_SHA не 40 hex: код != 0" || bad "EXPECTED_SHA короткий: ожидался код != 0"
+[ "$RC" -ne 0 ] && ok "EXPECTED_SHA is not 40 hex: code != 0" || bad "short EXPECTED_SHA: expected code != 0"
 new_project; mkenv
 STUB_ENV="EXPECTED_SHA=abc STUB_FULL_SHA=abc" run_deploy --pull
-[ "$RC" -ne 0 ] && ok "EXPECTED_SHA не 40 hex (даже если равен HEAD): код != 0" || bad "EXPECTED_SHA=abc=HEAD: ожидался код != 0"
-contains "EXPECTED_SHA формат: сообщение" "$OUT" "40 hex"
+[ "$RC" -ne 0 ] && ok "EXPECTED_SHA not 40 hex (even if equal to HEAD): code != 0" || bad "EXPECTED_SHA=abc=HEAD: expected code != 0"
+contains "EXPECTED_SHA format: message" "$OUT" "40 hex"
 
 new_project; mkenv
 mkdir -p "$P/.deploy"; echo 'a1a1a1a; touch PWNED' > "$P/.deploy/current_tag"
 run_deploy
-[ "$RC" -ne 0 ] && ok "повреждённый .deploy/current_tag: код != 0" || bad "повреждённый тег: ожидался код != 0"
-contains "повреждённый тег: сообщение" "$OUT" "повреждён"
+[ "$RC" -ne 0 ] && ok "corrupted .deploy/current_tag: code != 0" || bad "corrupted tag: expected code != 0"
+contains "corrupted tag: message" "$OUT" "is corrupted"
 
 new_project; mkenv
 run_deploy
-check "каталог .deploy создан с правами 700" "700" "$(stat -c %a "$P/.deploy")"
+check ".deploy directory created with mode 700" "700" "$(stat -c %a "$P/.deploy")"
 
 new_project; mkenv "TLS_MODE=selfsigned"
 run_deploy
-contains "selfsigned: curl с -k" "$(docker_log)" "curl -s -k"
+contains "selfsigned: curl with -k" "$(docker_log)" "curl -s -k"
 new_project; mkenv "TLS_MODE=letsencrypt"
 STUB_ENV="STUB_NO_DUMMY=1" run_deploy
-lacks "letsencrypt с настоящим сертификатом: curl без -k" "$(docker_log)" "curl -s -k"
+lacks "letsencrypt with a real certificate: curl without -k" "$(docker_log)" "curl -s -k"
 new_project; mkenv "TLS_MODE=letsencrypt"
 run_deploy
-contains "letsencrypt с временным сертификатом: curl с -k" "$(docker_log)" "curl -s -k"
+contains "letsencrypt with a temporary certificate: curl with -k" "$(docker_log)" "curl -s -k"
 new_project; mkenv "TLS_MODE=off" "SITE_URL=http://localhost" "DOMAIN=localhost" "ALLOWED_HOSTS=localhost"
 run_deploy
-lacks "TLS_MODE=off: curl без -k" "$(docker_log)" "curl -s -k"
+lacks "TLS_MODE=off: curl without -k" "$(docker_log)" "curl -s -k"
 
-# ── 5. Откат ─────────────────────────────────────────────────────────────────
+# ── 5. Rollback ──────────────────────────────────────────────────────────────
 new_project; mkenv
 mkdir -p "$P/.deploy"; echo a1a1a1a > "$P/.deploy/current_tag"
 STUB_ENV="STUB_SMOKE_BAD_TAG=b2b2b2b" run_deploy --skip-backup
-[ "$RC" -ne 0 ] && ok "провал smoke: код != 0" || bad "провал smoke: ожидался код != 0"
-check "провал smoke: поднят предыдущий тег" "a1a1a1a" "$(cat "$STATE/last_up_tag")"
-check "провал smoke: current_tag не изменился" "a1a1a1a" "$(cat "$P/.deploy/current_tag")"
-contains "провал smoke: сообщено про миграции БД" "$OUT" "миграции БД автоматически НЕ откатываются"
-contains "провал smoke: сообщено про restore.sh" "$OUT" "restore.sh"
+[ "$RC" -ne 0 ] && ok "smoke failure: code != 0" || bad "smoke failure: expected code != 0"
+check "smoke failure: previous tag brought up" "a1a1a1a" "$(cat "$STATE/last_up_tag")"
+check "smoke failure: current_tag unchanged" "a1a1a1a" "$(cat "$P/.deploy/current_tag")"
+contains "smoke failure: DB migrations message" "$OUT" "DB migrations are NOT rolled back automatically"
+contains "smoke failure: restore.sh message" "$OUT" "restore.sh"
 
 new_project; mkenv
 mkdir -p "$P/.deploy"; echo a1a1a1a > "$P/.deploy/current_tag"
 STUB_ENV="STUB_UP_FAIL_TAG=b2b2b2b" run_deploy --skip-backup
-[ "$RC" -ne 0 ] && ok "провал up --wait: код != 0" || bad "провал up --wait: ожидался код != 0"
-check "провал up --wait: поднят предыдущий тег" "a1a1a1a" "$(cat "$STATE/last_up_tag")"
-check "провал up --wait: current_tag не изменился" "a1a1a1a" "$(cat "$P/.deploy/current_tag")"
-[ ! -e "$P/.deploy/previous_tag" ] && ok "провал up --wait: previous_tag не записан" || bad "провал up --wait: previous_tag записан"
+[ "$RC" -ne 0 ] && ok "up --wait failure: code != 0" || bad "up --wait failure: expected code != 0"
+check "up --wait failure: previous tag brought up" "a1a1a1a" "$(cat "$STATE/last_up_tag")"
+check "up --wait failure: current_tag unchanged" "a1a1a1a" "$(cat "$P/.deploy/current_tag")"
+[ ! -e "$P/.deploy/previous_tag" ] && ok "up --wait failure: previous_tag not written" || bad "up --wait failure: previous_tag written"
 
-# Упавший деплой не затирает настоящий предыдущий тег (ревью 2026-11-16 п. 13)
+# A failed deploy does not overwrite the real previous tag (review 2026-11-16, item 13)
 for fail_env in "STUB_SMOKE_BAD_TAG=b2b2b2b" "STUB_UP_FAIL_TAG=b2b2b2b"; do
     new_project; mkenv
     mkdir -p "$P/.deploy"; echo a1a1a1a > "$P/.deploy/current_tag"; echo 9f9f9f9 > "$P/.deploy/previous_tag"
     STUB_ENV="$fail_env" run_deploy --skip-backup
-    [ "$RC" -ne 0 ] && ok "$fail_env: код != 0" || bad "$fail_env: ожидался код != 0"
-    check "$fail_env: previous_tag не изменился" "9f9f9f9" "$(cat "$P/.deploy/previous_tag")"
-    check "$fail_env: current_tag не изменился" "a1a1a1a" "$(cat "$P/.deploy/current_tag")"
-    lacks "$fail_env: образы предыдущего тега не удалены" "$(docker_log)" "image rm"
+    [ "$RC" -ne 0 ] && ok "$fail_env: code != 0" || bad "$fail_env: expected code != 0"
+    check "$fail_env: previous_tag unchanged" "9f9f9f9" "$(cat "$P/.deploy/previous_tag")"
+    check "$fail_env: current_tag unchanged" "a1a1a1a" "$(cat "$P/.deploy/current_tag")"
+    lacks "$fail_env: images of the previous tag are not deleted" "$(docker_log)" "image rm"
 done
 
-# ── 5a. Параллельный деплой блокируется (flock) ──────────────────────────────
+# ── 5a. Parallel deploy is blocked (flock) ───────────────────────────────────
 new_project; mkenv
 mkdir -p "$P/.deploy"
 flock "$P/.deploy/lock" sleep 4 &
 LOCK_PID=$!
 sleep 1
 run_deploy
-wait "$LOCK_PID" 2> /dev/null || true   # flock держит блокировку, пока не выйдет sleep
-[ "$RC" -ne 0 ] && ok "деплой при занятой блокировке: код != 0" || bad "деплой при занятой блокировке: ожидался код != 0"
-contains "деплой при занятой блокировке: сообщение" "$OUT" "деплой уже идёт"
-lacks "деплой при занятой блокировке: стек не тронут" "$(docker_log)" " up -d"
+wait "$LOCK_PID" 2> /dev/null || true   # flock holds the lock until sleep exits
+[ "$RC" -ne 0 ] && ok "deploy with the lock held: code != 0" || bad "deploy with the lock held: expected code != 0"
+contains "deploy with the lock held: message" "$OUT" "deploy is already running"
+lacks "deploy with the lock held: stack not touched" "$(docker_log)" " up -d"
 run_deploy
-check "после снятия блокировки деплой проходит" "0" "$RC"
+check "after the lock is released the deploy passes" "0" "$RC"
 
 new_project; mkenv
 STUB_ENV="STUB_SMOKE_BAD_TAG=b2b2b2b" run_deploy --skip-backup
-[ "$RC" -ne 0 ] && ok "первый деплой с провалом smoke: код != 0" || bad "ожидался код != 0"
-contains "первый деплой с провалом: откатываться некуда" "$OUT" "откатываться некуда"
+[ "$RC" -ne 0 ] && ok "first deploy with smoke failure: code != 0" || bad "expected code != 0"
+contains "first deploy with failure: nowhere to roll back" "$OUT" "nowhere to roll back"
 
 new_project; mkenv
 run_deploy --rollback
-[ "$RC" -ne 0 ] && ok "--rollback без previous_tag: код != 0" || bad "--rollback без previous_tag: ожидался код != 0"
-contains "--rollback без previous_tag: понятная ошибка" "$OUT" "нет .deploy/previous_tag"
+[ "$RC" -ne 0 ] && ok "--rollback without previous_tag: code != 0" || bad "--rollback without previous_tag: expected code != 0"
+contains "--rollback without previous_tag: clear error" "$OUT" "no .deploy/previous_tag"
 
 new_project; mkenv
 mkdir -p "$P/.deploy"; echo a1a1a1a > "$P/.deploy/previous_tag"; echo b2b2b2b > "$P/.deploy/current_tag"
 run_deploy --rollback
-check "--rollback: код 0" "0" "$RC"
-check "--rollback: поднят previous_tag" "a1a1a1a" "$(cat "$STATE/last_up_tag")"
-check "--rollback: теги поменялись местами (current)" "a1a1a1a" "$(cat "$P/.deploy/current_tag")"
-check "--rollback: теги поменялись местами (previous)" "b2b2b2b" "$(cat "$P/.deploy/previous_tag")"
-lacks "--rollback не делает бэкап и git pull" "$(docker_log)" "backup.sh"
+check "--rollback: code 0" "0" "$RC"
+check "--rollback: previous_tag brought up" "a1a1a1a" "$(cat "$STATE/last_up_tag")"
+check "--rollback: tags swapped (current)" "a1a1a1a" "$(cat "$P/.deploy/current_tag")"
+check "--rollback: tags swapped (previous)" "b2b2b2b" "$(cat "$P/.deploy/previous_tag")"
+lacks "--rollback does not make a backup or git pull" "$(docker_log)" "backup.sh"
 
 new_project; mkenv
 mkdir -p "$P/.deploy"; echo a1a1a1a > "$P/.deploy/previous_tag"
 STUB_ENV="STUB_NO_IMAGES=1" run_deploy --rollback
-[ "$RC" -ne 0 ] && ok "--rollback без локальных образов: код != 0" || bad "ожидался код != 0"
-contains "--rollback без образов: сообщение" "$OUT" "образы с тегом"
+[ "$RC" -ne 0 ] && ok "--rollback without local images: code != 0" || bad "expected code != 0"
+contains "--rollback without images: message" "$OUT" "images with tag"
 
 new_project; mkenv
 run_deploy --help
-check "--help: код 0" "0" "$RC"
+check "--help: code 0" "0" "$RC"
 new_project; mkenv
 run_deploy --bogus
-[ "$RC" -ne 0 ] && ok "неизвестный аргумент: код != 0" || bad "неизвестный аргумент: ожидался код != 0"
+[ "$RC" -ne 0 ] && ok "unknown argument: code != 0" || bad "unknown argument: expected code != 0"
 
-# ── 6. server-setup.sh: повторный запуск не создаёт второй swap ──────────────
-# Заглушки root-команд; состояние swap и сгенерированные файлы лежат в песочнице.
+# ── 6. server-setup.sh: a repeated run does not create a second swap ─────────
+# Stubs of root commands; swap state and generated files live in the sandbox.
 SS="$TMP/ss"
 mkdir -p "$SS/bin" "$SS/etc/sysctl.d" "$SS/etc/fstab.d"
 : > "$SS/fstab"
@@ -440,7 +440,7 @@ SS_LOG="$SS/calls.log"
 for cmd in apt-get apt install curl gpg ufw systemctl sysctl useradd usermod chmod chown dpkg mkswap fallocate dd getent id install; do
     printf '#!/bin/sh\necho "%s $*" >> "%s"\nexit 0\n' "$cmd" "$SS_LOG" > "$SS/bin/$cmd"
 done
-# id -u должен вернуть 0 (root), getent group docker - успех, пользователя deploy "нет" при первом запуске.
+# id -u must return 0 (root), getent group docker - success, user deploy is absent on the first run.
 printf '#!/bin/sh\n[ "$1" = "-u" ] && { echo "${STUB_UID:-0}"; exit 0; }\nexit 1\n' > "$SS/bin/id"
 printf '#!/bin/sh\nfor p in $STUB_SSHD_PORTS; do echo "port $p"; done\necho "addressfamily any"\n' > "$SS/bin/sshd"
 printf '#!/bin/sh\necho "swapon $*" >> "%s"\n[ -f "%s/swap_on" ] && echo "/swapfile file 2G 0B -2"\nexit 0\n' "$SS_LOG" "$SS" > "$SS/bin/swapon"
@@ -455,31 +455,31 @@ run_setup() {
 }
 STUB_SSHD_PORTS="2222 22"; export STUB_SSHD_PORTS
 run_setup
-check "server-setup (1-й запуск): код 0" "0" "$SS_RC"
+check "server-setup (1st run): code 0" "0" "$SS_RC"
 allow_line=$(grep -n '^ufw allow 2222/tcp' "$SS_LOG" | head -n 1 | cut -d: -f1 || true)
 enable_line=$(grep -n '^ufw --force enable' "$SS_LOG" | head -n 1 | cut -d: -f1 || true)
-if [ -n "$allow_line" ] && [ -n "$enable_line" ] && [ "$allow_line" -lt "$enable_line" ]; then ok "ufw: порт SSH из sshd -T (2222) разрешён до enable"; else bad "ufw: allow 2222 не раньше enable ($allow_line/$enable_line)"; fi
-check "ufw: второй порт sshd (22) тоже разрешён" "1" "$(grep -c '^ufw allow 22/tcp' "$SS_LOG" || true)"
-check "ufw: allow 80 и 443 есть" "2" "$(grep -cE '^ufw allow (80|443)/tcp' "$SS_LOG" || true)"
-check "server-setup: swap создан один раз" "1" "$(grep -c '^mkswap ' "$SS_LOG" || true)"
+if [ -n "$allow_line" ] && [ -n "$enable_line" ] && [ "$allow_line" -lt "$enable_line" ]; then ok "ufw: SSH port from sshd -T (2222) allowed before enable"; else bad "ufw: allow 2222 not before enable ($allow_line/$enable_line)"; fi
+check "ufw: second sshd port (22) also allowed" "1" "$(grep -c '^ufw allow 22/tcp' "$SS_LOG" || true)"
+check "ufw: allow 80 and 443 present" "2" "$(grep -cE '^ufw allow (80|443)/tcp' "$SS_LOG" || true)"
+check "server-setup: swap created once" "1" "$(grep -c '^mkswap ' "$SS_LOG" || true)"
 touch "$SS/swap_on"
 run_setup
-check "server-setup (повтор, swap уже включён): код 0" "0" "$SS_RC"
-check "server-setup: повтор не создаёт второй swap" "1" "$(grep -c '^mkswap ' "$SS_LOG" || true)"
-contains "server-setup: swap уже есть - сообщение" "$SS_OUT" "swap уже настроен"
-check "server-setup: vm.swappiness записан в sysctl-файл" "1" "$(grep -c '^vm.swappiness' "$SS/etc/sysctl.d/99-autoforyou.conf" || true)"
-check "server-setup: запись swap в fstab не дублируется" "1" "$(grep -c "$SS/swapfile" "$SS/fstab" || true)"
-# sshd ничего не вернул: запасной порт 22
+check "server-setup (repeat, swap already on): code 0" "0" "$SS_RC"
+check "server-setup: repeat does not create a second swap" "1" "$(grep -c '^mkswap ' "$SS_LOG" || true)"
+contains "server-setup: swap already exists - message" "$SS_OUT" "swap is already configured"
+check "server-setup: vm.swappiness written to the sysctl file" "1" "$(grep -c '^vm.swappiness' "$SS/etc/sysctl.d/99-autoforyou.conf" || true)"
+check "server-setup: swap entry in fstab is not duplicated" "1" "$(grep -c "$SS/swapfile" "$SS/fstab" || true)"
+# sshd returned nothing: fallback port 22
 : > "$SS_LOG"; rm -f "$SS/swap_on"
 STUB_SSHD_PORTS="" run_setup
-check "ufw: sshd -T пуст - запасной порт 22" "1" "$(grep -c '^ufw allow 22/tcp' "$SS_LOG" || true)"
-# SSH_PORT вне диапазона - отказ до любых изменений ufw
+check "ufw: sshd -T empty - fallback port 22" "1" "$(grep -c '^ufw allow 22/tcp' "$SS_LOG" || true)"
+# SSH_PORT out of range - refusal before any ufw changes
 : > "$SS_LOG"
 SS_OUT=$(env -i PATH="$SS/bin:/usr/bin:/bin" SS_ROOT="$SS" SWAP_FILE="$SS/swapfile" FSTAB_FILE="$SS/fstab" SYSCTL_FILE="$SS/etc/sysctl.d/99-autoforyou.conf" SERVER_SETUP_SKIP_APT=1 STUB_SSHD_PORTS="2222" SSH_PORT=70000 bash "$ROOT/scripts/server-setup.sh" 2>&1 || true)
-contains "SSH_PORT вне 1-65535: отказ" "$SS_OUT" "1-65535"
-check "SSH_PORT вне диапазона: ufw не тронут" "0" "$(grep -c '^ufw ' "$SS_LOG" || true)"
+contains "SSH_PORT out of 1-65535: refusal" "$SS_OUT" "1-65535"
+check "SSH_PORT out of range: ufw not touched" "0" "$(grep -c '^ufw ' "$SS_LOG" || true)"
 SS_OUT=$(env -i PATH="$SS/bin:/usr/bin:/bin" STUB_UID=1000 bash "$ROOT/scripts/server-setup.sh" 2>&1 || true)
-contains "server-setup не от root: отказ" "$SS_OUT" "root"
+contains "server-setup not as root: refusal" "$SS_OUT" "root"
 
 echo
-if [ "$fails" -eq 0 ]; then echo "Все проверки прошли."; else echo "Провалено проверок: $fails"; exit 1; fi
+if [ "$fails" -eq 0 ]; then echo "All checks passed."; else echo "Failed checks: $fails"; exit 1; fi

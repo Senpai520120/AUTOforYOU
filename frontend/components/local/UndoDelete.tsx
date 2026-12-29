@@ -2,7 +2,8 @@
 import { useEffect, useRef } from 'react';
 
 /**
- * «Фото видалено» + «Повернути». The status region stays in the page, so a screen reader announces the change;
+ * «Фото видалено» + «Повернути». The status region stays on the page, so a screen reader announces the
+ * change;
  * focus moves to the undo button because the pressed delete button is gone.
  */
 export default function UndoDelete({ itemKey, onUndo }: { itemKey: number | null; onUndo: () => void }) {

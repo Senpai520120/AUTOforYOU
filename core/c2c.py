@@ -1,15 +1,18 @@
-"""Флаги раздела «Оголошення по Україні» и платежей (задача 6.7). Единственная точка чтения.
+"""Flags of the section «Оголошення по Україні» (listings across Ukraine) and of payments (task 6.7).
+The only read point.
 
-Нигде больше `settings.C2C_ENABLED`, `settings.C2C_PUBLIC_POSTING_ENABLED` и `settings.PAYMENTS_ENABLED`
-напрямую не читаются. Верхняя граница - переменные окружения,
-их смена требует перезапуска backend; администратор может приостановить раздел из админки (9.36, core/switches.py).
+Nowhere else are `settings.C2C_ENABLED`, `settings.C2C_PUBLIC_POSTING_ENABLED` and `settings.PAYMENTS_ENABLED`
+read directly. The upper bound is the environment variables; changing them requires a backend restart.
+The administrator can pause the section from the admin (9.36, core/switches.py).
 
-Матрица:
-- C2C_ENABLED=false: раздел закрыт целиком (404 от middleware), подача невозможна ни у кого, кроме Django Admin;
-- C2C_ENABLED=true, C2C_PUBLIC_POSTING_ENABLED=false: режим «засев» - каталог, карточка и телефон авторизованному
-  открыты, подача только у staff/admin, переписка/сделки/сохранённые поиски/избранное и жалобы по C2C/promote закрыты;
-- оба true: ВОЛНА-2.
-PAYMENTS_ENABLED закрывает только создание оплат и от C2C-флагов не зависит.
+Matrix:
+- C2C_ENABLED=false: the section is closed entirely (404 from middleware), posting is impossible for everyone
+  except Django Admin;
+- C2C_ENABLED=true, C2C_PUBLIC_POSTING_ENABLED=false: "seeding" mode - the catalogue, the card and the phone
+  are open to authenticated users, posting only for staff/admin; messages/deals/saved searches/favourites
+  and complaints about C2C/promote are closed;
+- both true: WAVE-2.
+PAYMENTS_ENABLED closes only the creation of payments and does not depend on the C2C flags.
 """
 from core.switches import allowed_by_environment, is_on
 
@@ -26,17 +29,18 @@ def c2c_enabled() -> bool:
 
 
 def c2c_public_posting_enabled() -> bool:
-    """Подача открыта обычным пользователям. При выключенном разделе значения не имеет (всё закрыто)."""
+    """Posting is open to ordinary users. When the section is disabled the value does not matter
+(everything is closed)."""
     return c2c_enabled() and is_on('C2C_PUBLIC_POSTING_ENABLED')
 
 
 def c2c_seeding_mode() -> bool:
-    """Раздел виден, но подача закрыта («засев»)."""
+    """The section is visible, but posting is closed ("seeding")."""
     return c2c_enabled() and not c2c_public_posting_enabled()
 
 
 def payments_enabled() -> bool:
-    """Открыто ли создание оплат (promote, checkout). Callback LiqPay этим флагом не закрывается."""
+    """Whether payment creation (promote, checkout) is open. The LiqPay callback is not closed by this flag."""
     return is_on('PAYMENTS_ENABLED')
 
 

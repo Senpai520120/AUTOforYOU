@@ -62,10 +62,10 @@ BOT_NAME = 'afy_test_bot'
 
 
 class TelegramLinkApiTest(TestCase):
-    """POST link-token: выдача ссылки, честный статус «не налаштовано», аннулирование прежних токенов (5.4)."""
+    """POST link-token: issuing a link, honest status «не налаштовано», invalidating previous tokens (5.4)."""
 
     def setUp(self):
-        cache.clear()  # счётчики throttle живут в кэше
+        cache.clear()  # throttle counters live in the cache
         self.user = User.objects.create_user(email='api@test.com', password='pass')
         self.client = APIClient()
 
@@ -146,7 +146,7 @@ class TelegramLinkApiTest(TestCase):
 
 
 class TelegramUnlinkApiTest(TestCase):
-    """23-D91: DELETE telegram/link/ - только вошедший, только свою привязку."""
+    """23-D91: DELETE telegram/link/ - only the logged-in user, only their own link."""
     URL = '/api/v1/telegram/link/'
 
     def test_anonymous_401(self):
@@ -194,12 +194,12 @@ class TelegramUnlinkApiTest(TestCase):
         self.assertTrue(token.used)
 
 
-# ─── Рантайм бота: апдейт → webhook → диспетчер → хендлер ────────────────────
+# ─── Bot runtime: update → webhook → dispatcher → handler ────────────────────
 #
-# Хендлеры прогоняются по настоящему пути: POST на webhook, Dispatcher aiogram,
-# фильтры команд, middleware. Подменён только выход в Telegram API — Bot.__call__,
-# через который проходит любой метод (SendMessage и т.д.). Отправленные методы
-# складываются в список и проверяются.
+# Handlers run through the real path: a POST to the webhook, the aiogram Dispatcher,
+# command filters, middleware. Only the exit to the Telegram API is replaced — Bot.__call__,
+# through which any method passes (SendMessage etc.). Sent methods
+# are collected in a list and checked.
 
 BOT_TOKEN = '123456:TEST-TOKEN'
 WEBHOOK_SECRET = 'test-secret'
@@ -229,18 +229,18 @@ def _press(data: str, update_id: int, from_id: int, chat_type: str) -> str:
 
 
 class TelegramUpdateTestCase(TestCase):
-    """База для тестов, которые разбирают настоящий `Update` или ходят в webhook (23-D4).
+    """Base for tests that parse a real `Update` or go to the webhook (23-D4).
 
-    В aiogram Update.event_type - @property поверх @lru_cache: разобранные Update живут в кэше
-    класса до конца процесса, и на сборке Python в GitHub Actions это segfault (exit 139)
-    после 'OK'. Кэш чистится после каждого теста; страховка проверяет, что он пуст.
-    Кэш Django (дедупликация update_id) чистится перед тестом: в locmem он живёт весь прогон.
+    In aiogram, Update.event_type is a @property on top of @lru_cache: parsed Updates live in the class cache
+    until the process ends, and on Python builds in GitHub Actions this is a segfault (exit 139)
+    after 'OK'. The cache is cleared after each test; the safeguard checks that it is empty.
+    The Django cache (update_id deduplication) is cleared before the test: in locmem it lives the whole run.
     """
 
     def setUp(self):
         super().setUp()
         cache.clear()
-        # Cleanup идут в обратном порядке: проверка выполнится после cache_clear.
+        # Cleanups run in reverse order: the check runs after cache_clear.
         self.addCleanup(self._assert_update_cache_empty)
         self.addCleanup(clear_aiogram_update_cache)
 
@@ -264,8 +264,8 @@ class BotRuntimeTestCase(TelegramUpdateTestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-        # Очистка кэша Update (segfault 139) - в базовом классе TelegramUpdateTestCase,
-        # вторая страховка - core.test_runner.IsolatedDiscoverRunner.
+        # Clearing the Update cache (segfault 139) is in the base class TelegramUpdateTestCase,
+        # the second safeguard is core.test_runner.IsolatedDiscoverRunner.
 
     def send(self, text: str, update_id: int = 1, from_id: int = TG_USER_ID, chat_type: str = 'private'):
         return self._post_update(_update(text, update_id, from_id, chat_type))
@@ -319,9 +319,9 @@ class BotCommandsTest(BotRuntimeTestCase):
 
     def test_consecutive_updates_are_all_processed(self):
         """
-        Регрессия: вью собирало Dispatcher на каждый запрос и подключало к нему
-        один и тот же модульный роутер. Первый апдейт проходил, второй падал
-        с RuntimeError 'Router is already attached'.
+        Regression: the view assembled a Dispatcher on each request and attached
+        the same module-level router to it. The first update passed, the second failed
+        with RuntimeError 'Router is already attached'.
         """
         self.assertEqual(self.send('/help', update_id=1).status_code, 200)
         self.assertEqual(self.send('/unlink', update_id=2).status_code, 200)
@@ -384,8 +384,8 @@ class BotLatestTest(BotRuntimeTestCase):
     def test_at_most_five_newest(self):
         from listings.models import Listing
         created = [self._listing(f'1HGCM82633A00010{i}') for i in range(7)]
-        # Разводим время создания явно: подряд созданные записи могут получить
-        # одинаковый created_at, и порядок между ними не определён.
+        # We set the creation time explicitly: records created one after another may get
+        # the same created_at, and the order between them is undefined.
         base = timezone.now()
         for i, lst in enumerate(created):
             Listing.objects.filter(pk=lst.pk).update(created_at=base + timedelta(minutes=i))
@@ -395,10 +395,10 @@ class BotLatestTest(BotRuntimeTestCase):
 
 class BotAccountLinkTest(BotRuntimeTestCase):
     """
-    /start link_<uuid> — deep-link из личного кабинета.
+    /start link_<uuid> — deep link from the personal account.
 
-    Заменяет прежний TelegramLinkFlowTest: тот не вызывал хендлер вообще,
-    а сам присваивал telegram_id и проверял собственное присваивание.
+    Replaces the former TelegramLinkFlowTest: that one did not call the handler at all,
+    and only assigned telegram_id itself and checked its own assignment.
     """
 
     def setUp(self):
@@ -419,7 +419,7 @@ class BotAccountLinkTest(BotRuntimeTestCase):
         token.refresh_from_db()
         self.assertEqual(self.user.telegram_id, TG_USER_ID)
         self.assertTrue(token.used)
-        _question, reply, ask = self.replies()  # 4.10: после привязки бот просит поделиться контактом
+        _question, reply, ask = self.replies()  # 4.10: after linking, the bot asks to share the contact
         self.assertIn('успішно', reply)
         self.assertIn('Поділитися контактом', ask)
 
@@ -444,7 +444,7 @@ class BotAccountLinkTest(BotRuntimeTestCase):
                 self.assertFalse(token.used)
 
     def test_relink_to_other_telegram_resets_phone_and_hides_listing_phone(self):
-        # 10.23: подтверждение телефона относилось к чату A; после перепривязки на B оно недействительно
+        # 10.23: phone confirmation related to chat A; after relinking to B it is invalid
         from local_listings.models import LocalListing
         from tests.factories import auth_client, make_local_listing
         User.objects.filter(pk=self.user.pk).update(
@@ -465,7 +465,7 @@ class BotAccountLinkTest(BotRuntimeTestCase):
         self.assertEqual(LocalListing.objects.get(pk=listing.pk).contact_phone, '+380671234567')
 
     def test_first_link_keeps_existing_verified_phone_untouched(self):
-        # первая привязка (telegram_id был пуст): ничего не сбрасываем
+        # first link (telegram_id was empty): we reset nothing
         User.objects.filter(pk=self.user.pk).update(verified_phone='+380671234567', phone_verified_at=timezone.now())
         token = self._token()
         self.confirm_link(token)
@@ -566,7 +566,7 @@ class RunBotCommandTest(TestCase):
         with self.settings(TELEGRAM_BOT_TOKEN=''), patch('asyncio.run') as run:
             call_command('run_bot', stderr=err)
         run.assert_not_called()
-        self.assertIn('TELEGRAM_BOT_TOKEN не задан', err.getvalue())
+        self.assertIn('TELEGRAM_BOT_TOKEN is not set', err.getvalue())
 
     @override_settings(C2C_ENABLED=False, LOTS_ENABLED=False)
     def test_polling_uses_shared_dispatcher(self):
@@ -618,19 +618,19 @@ class SendNotificationTaskTest(TestCase):
         with self.settings(TELEGRAM_BOT_TOKEN='123456:ABCdef'):
             with patch.object(Bot, 'send_message', new_callable=AsyncMock) as send:
                 result = send_notification(self.user.pk, 'Hello')
-        # Корутина реально ожидается (раньше asyncio.run был замокан и давал RuntimeWarning).
+        # The coroutine is actually awaited (previously asyncio.run was mocked and gave a RuntimeWarning).
         send.assert_awaited_once()
         self.assertEqual(send.await_args.kwargs['chat_id'], 123456789)
         self.assertTrue(result['sent'])
 
 
-# ─── Webhook: секрет обязателен ───────────────────────────────────────────────
+# ─── Webhook: secret is required ───────────────────────────────────────────────
 
 class TelegramWebhookSecretTest(TelegramUpdateTestCase):
     """
-    Раньше при пустом TELEGRAM_WEBHOOK_SECRET проверка пропускалась целиком:
-    кто угодно мог прислать произвольный Update, и он обрабатывался роутером
-    бота как настоящее сообщение из Telegram.
+    Previously, with an empty TELEGRAM_WEBHOOK_SECRET the check was skipped entirely:
+    anyone could send an arbitrary Update, and it was processed by the bot's router
+    as a real message from Telegram.
     """
 
     URL = '/api/v1/telegram/webhook/'
@@ -662,26 +662,26 @@ class TelegramWebhookSecretTest(TelegramUpdateTestCase):
 
 class TelegramTokenDisabledInTestsTest(SimpleTestCase):
     """
-    Страховка от возврата к старому поведению.
+    Safeguard against returning to the old behavior.
 
-    Публикация лота в канал (publish_to_channel), а в тестах
-    CELERY_TASK_ALWAYS_EAGER=True — задача выполняется синхронно. С реальным
-    токеном это были настоящие аутентифицированные запросы в api.telegram.org:
-    прогон listings занимал 22.5 с вместо 4.5 с.
+    Publishing a lot to the channel (publish_to_channel), and in tests
+    CELERY_TASK_ALWAYS_EAGER=True — the task runs synchronously. With a real
+    token these were real authenticated requests to api.telegram.org:
+    the listings run took 22.5 s instead of 4.5 s.
     """
 
     def test_token_is_empty_under_test_runner(self):
         from django.conf import settings
         self.assertEqual(
             settings.TELEGRAM_BOT_TOKEN, '',
-            'В тестах TELEGRAM_BOT_TOKEN должен быть пустым — см. core/settings.py',
+            'In tests TELEGRAM_BOT_TOKEN must be empty — see core/settings.py',
         )
 
 
-# ─── 5.1: экранирование, привязка, webhook, режимы ───────────────────────────
+# ─── 5.1: escaping, linking, webhook, modes ───────────────────────────
 
 class BotEscapingTest(BotRuntimeTestCase):
-    """07-S3: данные из БД показываются буквально и не ломают отправку."""
+    """07-S3: data from the DB is shown literally and does not break sending."""
 
     def test_latest_escapes_make_and_does_not_fail(self):
         from tests.factories import make_listing, make_user, make_vehicle
@@ -694,7 +694,7 @@ class BotEscapingTest(BotRuntimeTestCase):
 
 
 class BotLinkConflictTest(BotRuntimeTestCase):
-    """07-Q1, 07-S4: занятый Telegram и одноразовость токена."""
+    """07-Q1, 07-S4: a busy Telegram and the one-time nature of the token."""
 
     def setUp(self):
         super().setUp()
@@ -724,7 +724,7 @@ class BotLinkConflictTest(BotRuntimeTestCase):
         self.assertEqual(answer, reply)
 
     def test_integrity_error_is_reported_as_taken(self):
-        """Гонка: проверка занятости прошла, а уникальный индекс сработал при записи."""
+        """Race: the busy check passed, and the unique index fired on write."""
         from django.db import IntegrityError
 
         from users.models import CustomUser
@@ -743,7 +743,7 @@ class BotLinkConflictTest(BotRuntimeTestCase):
         self.user.save(update_fields=['telegram_id'])
         token = self._token()
         self.assertEqual(self.send(f'/start link_{token.raw_token}').status_code, 200)
-        reply, _ask = self.replies()  # 4.10: + просьба поделиться контактом
+        reply, _ask = self.replies()  # 4.10: + request to share the contact
         self.assertIn('уже прив\'язано до вашого акаунту', reply)
 
     def test_second_update_with_same_token_gets_expired(self):
@@ -751,10 +751,10 @@ class BotLinkConflictTest(BotRuntimeTestCase):
         self.confirm_link(token)
         self.confirm_link(token, from_id=TG_USER_ID + 1)
         self.assertIn('успішно', self.replies()[0])
-        self.assertIn('застаріло', self.replies()[2])  # [1] - просьба поделиться контактом (4.10)
+        self.assertIn('застаріло', self.replies()[2])  # [1] - request to share the contact (4.10)
 
     def test_token_redeemed_in_parallel_does_not_link(self):
-        """Хендлер прочитал токен валидным, но параллельный апдейт успел его погасить: привязки нет."""
+        """The handler read the token as valid, but a parallel update managed to revoke it: no link."""
         token = self._token()
 
         def valid_but_redeemed_meanwhile(obj):
@@ -767,9 +767,9 @@ class BotLinkConflictTest(BotRuntimeTestCase):
         self.assertIn('застаріло', self.replies()[0])
 
 
-@skipUnless(connection.vendor == 'postgresql', 'гонка проверяется только на PostgreSQL (select_for_update)')
+@skipUnless(connection.vendor == 'postgresql', 'race condition is checked only on PostgreSQL (select_for_update)')
 class BotLinkRaceTest(TransactionTestCase):
-    """F9: два параллельных апдейта с одним токеном привязывают ровно один Telegram."""
+    """F9: two parallel updates with one token link exactly one Telegram."""
 
     def test_parallel_redeem_links_exactly_one(self):
         import threading
@@ -808,7 +808,7 @@ class BotLinkRaceTest(TransactionTestCase):
 
 
 class WebhookReliabilityTest(BotRuntimeTestCase):
-    """07-Q6, 23-D100: коды ответа, дедупликация, исключения хендлеров."""
+    """07-Q6, 23-D100: response codes, deduplication, handler exceptions."""
 
     def _raw(self, body, secret=WEBHOOK_SECRET):
         with self.settings(TELEGRAM_BOT_TOKEN=BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET=WEBHOOK_SECRET):
@@ -907,7 +907,7 @@ class RunBotModesTest(TestCase):
         delete_webhook.assert_not_called()
         start_polling.assert_not_called()
         set_my_commands.assert_awaited_once()
-        self.assertIn(f'Webhook установлен: {self.URL_OK}', out.getvalue())
+        self.assertIn(f'Webhook installed: {self.URL_OK}', out.getvalue())
 
     def test_webhook_mode_without_secret_fails_and_does_not_touch_webhook(self):
         with self._cfg(TELEGRAM_WEBHOOK_SECRET=''), patch.object(Bot, 'set_webhook') as set_webhook:
@@ -941,7 +941,7 @@ class RunBotModesTest(TestCase):
         set_webhook.assert_not_called()
 
 
-# ─── Тексты бота в админке (5.4) ─────────────────────────────────────────────
+# ─── Bot texts in the admin (5.4) ─────────────────────────────────────────────
 
 class BotTextRegistryTest(TestCase):
     def test_data_migration_filled_every_registry_key(self):
@@ -1012,7 +1012,7 @@ class BotTextRuntimeTest(BotRuntimeTestCase):
         BotText.objects.update_or_create(key=key, defaults={'text': text})
 
     def test_edit_applies_without_restart(self):
-        self.send('/start', update_id=1)  # прогревает кэш
+        self.send('/start', update_id=1)  # warms up the cache
         self._set('start', 'Новий <b>привіт</b>')
         self.send('/start', update_id=2)
         self.assertTrue(self.replies()[-1].startswith('Новий <b>привіт</b>\n'), self.replies()[-1])
@@ -1093,7 +1093,7 @@ class BotTextAdminTest(TestCase):
 
     def test_valid_save_updates_and_invalidates_cache(self):
         from .texts import get_text
-        self.assertIn('AUTOforYOU', get_text('start'))  # кэш прогрет
+        self.assertIn('AUTOforYOU', get_text('start'))  # cache warmed up
         r = self.client.post(self._change_url('start'), {'text': 'Інший <b>текст</b>'})
         self.assertEqual(r.status_code, 302)
         self.assertEqual(get_text('start'), 'Інший <b>текст</b>')
@@ -1138,7 +1138,7 @@ class TelegramLinkTokenAdminTest(TestCase):
         self.assertEqual(self.client.get(reverse('admin:telegram_bot_telegramlinktoken_add')).status_code, 403)
 
 
-# ─── /unlink, меню команд, ссылка привязки ───────────────────────────────────
+# ─── /unlink, command menu, link URL ───────────────────────────────────
 
 class BotUnlinkCommandTest(BotRuntimeTestCase):
     def test_linked_user_unlinked_and_tokens_revoked(self):
@@ -1165,7 +1165,7 @@ class BotUnlinkCommandTest(BotRuntimeTestCase):
         self.assertEqual(self.replies(), [REGISTRY['unlink_not_linked'].default])
 
     def test_second_link_token_makes_first_stale(self):
-        """23-D93: после выдачи нового токена привязка по старому - «посилання застаріло»."""
+        """23-D93: after issuing a new token, linking by the old one gives «посилання застаріло»."""
         from tests.factories import make_user
         cache.clear()
         user = make_user()
@@ -1306,7 +1306,7 @@ class UnsetWebhookCommandTest(TestCase):
         self._run('--drop-pending').assert_awaited_once_with(drop_pending_updates=True)
 
 
-# ─── send_notification: заблокированный бот ──────────────────────────────────
+# ─── send_notification: blocked bot ──────────────────────────────────
 
 class SendNotificationBlockedTest(TestCase):
     def setUp(self):
@@ -1343,7 +1343,7 @@ class SendNotificationBlockedTest(TestCase):
 
 
 class SendNotificationRetryTest(TestCase):
-    """F10 (5.5): сетевой сбой и flood control повторяются, окончательная неудача попадает в FailedTask."""
+    """F10 (5.5): a network failure and flood control are retried; the final failure goes to FailedTask."""
 
     TG_ID = 777123456
 
@@ -1397,7 +1397,7 @@ class SendNotificationRetryTest(TestCase):
         exc = TelegramNetworkError(method=SendMessage(chat_id=self.TG_ID, text='приватний текст'),
                                    message=f'boom {self.TG_ID} приватний текст')
         with patch('task_ledger.signals.capture_message'):
-            result = self._apply(exc, retries=3)  # RESILIENT_TASK_MAX_RETRIES=3: последняя попытка
+            result = self._apply(exc, retries=3)  # RESILIENT_TASK_MAX_RETRIES=3: last attempt
         self.assertTrue(result.failed())
         rec = FailedTask.objects.get()
         self.assertEqual((rec.task_name, rec.exception_class),
@@ -1447,7 +1447,7 @@ class SendNotificationRetryTest(TestCase):
         with patch('task_ledger.signals.capture_message'), self.assertLogs('', 'DEBUG') as logs:
             self._apply(exc, retries=3)
         out = '\n'.join(logs.output)
-        self.assertIn('flood control', out)  # логи реально собраны
+        self.assertIn('flood control', out)  # logs actually collected
         self.assertNotIn(str(self.TG_ID), out)
         self.assertNotIn('приватний', out)
 
@@ -1476,7 +1476,7 @@ class SendNotificationRetryTest(TestCase):
         retry.assert_not_called()
 
 
-# ─── Посты канала берут тексты из BotText ────────────────────────────────────
+# ─── Channel posts take texts from BotText ────────────────────────────────────
 
 class ChannelTextsFromBotTextTest(TestCase):
     def test_express_prefix_button_and_card_from_bottext(self):
@@ -1505,7 +1505,7 @@ class ChannelTextsFromBotTextTest(TestCase):
         self.assertEqual(kw['buttons'][0]['text'], 'Відкрити')
 
 
-# ─── Ревью 5.4: атрибуты, служебные конструкции, сущности, длины ──────────────
+# ─── Review 5.4: attributes, service constructs, entities, lengths ──────────────
 
 class BotTextHardenedValidationTest(TestCase):
     def _errors(self, text, key='start'):
@@ -1562,7 +1562,7 @@ class UnlinkRaceAndUsernameTest(TestCase):
         from .models import unlink_telegram
         user = make_user(telegram_id=2002)
         token = TelegramLinkToken.issue(user=user, expires_at=timezone.now() + timedelta(minutes=10))
-        self.assertFalse(unlink_telegram(user.pk, only_telegram_id=1001))  # старый id, привязка уже новая
+        self.assertFalse(unlink_telegram(user.pk, only_telegram_id=1001))  # old id, the link is already new
         user.refresh_from_db()
         token.refresh_from_db()
         self.assertEqual(user.telegram_id, 2002)
@@ -1599,7 +1599,7 @@ class MigrationDefaultsFrozenTest(SimpleTestCase):
 
 
 class BotNoClosedSectionLinksTest(BotRuntimeTestCase):
-    """10.29: при выключенных флагах бот не ведёт на закрытые разделы сайта."""
+    """10.29: with the flags off, the bot does not lead to closed sections of the site."""
 
     CLOSED_PATHS = ('/ua', '/local', '/listings', '/b2b', '/dealers', '/vin-check')
 
@@ -1633,4 +1633,4 @@ class BotNoClosedSectionLinksTest(BotRuntimeTestCase):
         from .text_registry import REGISTRY
         for key, definition in REGISTRY.items():
             for path in self.CLOSED_PATHS:
-                self.assertNotIn(path, definition.default, f'{key} ведёт на {path}')
+                self.assertNotIn(path, definition.default, f'{key} leads to {path}')

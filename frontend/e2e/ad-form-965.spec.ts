@@ -26,10 +26,10 @@ async function createListing(seller: APIRequestContext, extra: Record<string, un
   return (await created.json()).id;
 }
 
-test.describe('Форма оголошення (9.65)', () => {
+test.describe('Listing form (9.65)', () => {
   test.use({ storageState: storageStatePath('seller') });
 
-  test('обʼєм у літрах: точне значення не переписується, 1,6 стає 1600', async ({ page, api }) => {
+  test('volume in liters: exact value is not rewritten, 1,6 becomes 1600', async ({ page, api }) => {
     const seller = await api('seller');
     const id = await createListing(seller, { engine_cc: EXACT_CC });
     const stored = async () => (await (await seller.get(`/api/v1/local/listings/${id}/`)).json()).engine_cc;
@@ -54,7 +54,7 @@ test.describe('Форма оголошення (9.65)', () => {
     expect((await seller.delete(`/api/v1/local/listings/${id}/`)).status()).toBe(204);
   });
 
-  test('пригін з Кореї і двері: позначка, фільтр, скидання', async ({ browser, page, api }) => {
+  test('Korea-shipped car and doors: flag, filter, reset', async ({ browser, page, api }) => {
     const seller = await api('seller');
     const id = await createListing(seller, { import_origin: 'korea', doors: 5 });
     await addPhoto(seller, id);

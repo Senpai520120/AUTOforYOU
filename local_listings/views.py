@@ -124,15 +124,15 @@ from .throttles import (
 
 def _seller_stats_annotations():
     """
-    Рейтинг і кількість підтверджених угод продавця — одним запитом.
+    The seller's rating and the number of confirmed deals — in one query.
 
-    Раніше серіалізатор рахував це на кожне оголошення окремо: каталог з 20
-    позицій давав 23 запити, з них 20 однакових COUNT по deals_deal. У кабінеті
-    було гірше — LocalListingOwnerSerializer додає ще середню оцінку та
-    лічильник угод, тобто по три запити на позицію.
+    Before, the serializer counted this separately for each listing: a catalog of 20
+    items made 23 queries, 20 of them identical COUNTs over deals_deal. In the cabinet
+    it was worse — LocalListingOwnerSerializer adds the average rating and the
+    deal counter too, i.e. three queries per item.
 
-    Підзапити, а не Count по зворотному зв'язку: рахувати треба угоди власника
-    оголошення, а не самого оголошення.
+    Subqueries, not a Count over the reverse relation: the deals of the listing's
+    owner must be counted, not those of the listing itself.
     """
     from deals.models import Deal, Review
 
@@ -152,7 +152,7 @@ def _seller_stats_annotations():
         .annotate(avg=Avg('rating'))
         .values('avg')[:1]
     )
-    # 8.6: число активных объявлений продавца - подзапросом, без N+1
+    # 8.6: the number of the seller's active listings — as a subquery, without N+1
     active_count = (
         published_ads()
         .filter(owner=OuterRef('owner'))
@@ -168,7 +168,10 @@ def _seller_stats_annotations():
 
 
 def base_queryset(include_deleted=False):
-    """Базовая выборка; мягко удалённые (05-S5) исключены, кроме запроса модератора (include_deleted)."""
+    """
+    The base selection; soft-deleted ones (05-S5) are excluded, except for a moderator's query
+    (include_deleted).
+"""
     qs = LocalListing.objects if include_deleted else LocalListing.objects.exclude(status=LocalListing.Status.DELETED)
     return (
         qs
@@ -188,30 +191,30 @@ class IsOwnerOrAdmin(permissions.BasePermission):
 @extend_schema_view(
     get=extend_schema(
         tags=['local'],
-        summary='Авто в Україні — список активних оголошень',
+        summary='Cars in Ukraine — list of active listings',
         parameters=[
             OpenApiParameter('make_id', OpenApiTypes.STR,
-                             description='Марки з довідника (/local/makes/): номер або кілька через кому'),
-            OpenApiParameter('model_id', OpenApiTypes.INT, description='Модель з довідника'),
-            OpenApiParameter('make', OpenApiTypes.STR, description='Марка текстом або синонімом (старі посилання)'),
+                             description='Makes from the directory (/local/makes/): a number or several separated by commas'),
+            OpenApiParameter('model_id', OpenApiTypes.INT, description='Model from the directory'),
+            OpenApiParameter('make', OpenApiTypes.STR, description='Make as text or a synonym (old links)'),
             OpenApiParameter('model', OpenApiTypes.STR),
             OpenApiParameter('year_min', OpenApiTypes.INT),
             OpenApiParameter('year_max', OpenApiTypes.INT),
             OpenApiParameter('price_min', OpenApiTypes.NUMBER,
-                             description='Мінімальна ціна у валюті price_currency'),
+                             description='Minimum price in the currency of price_currency'),
             OpenApiParameter('price_max', OpenApiTypes.NUMBER,
-                             description='Максимальна ціна у валюті price_currency'),
+                             description='Maximum price in the currency of price_currency'),
             OpenApiParameter('price_currency', OpenApiTypes.STR, enum=['UAH', 'USD', 'EUR'],
-                             description='Валюта price_min/price_max (UAH за замовчуванням); '
-                                         'ціни порівнюються в гривні за останнім курсом'),
+                             description='Currency of price_min/price_max (UAH by default); '
+                                         'prices are compared in hryvnias at the latest rate'),
             OpenApiParameter('fuel_type', OpenApiTypes.STR, enum=LocalListing.FuelType.values),
             OpenApiParameter('transmission', OpenApiTypes.STR, enum=LocalListing.Transmission.values),
             OpenApiParameter('body_type', OpenApiTypes.STR, enum=LocalListing.BodyType.values),
             OpenApiParameter('region', OpenApiTypes.INT),
             OpenApiParameter('city', OpenApiTypes.INT),
             OpenApiParameter('mileage_max', OpenApiTypes.INT),
-            OpenApiParameter('engine_cc_min', OpenApiTypes.INT, description="Об'єм двигуна від, куб.см"),
-            OpenApiParameter('engine_cc_max', OpenApiTypes.INT, description="Об'єм двигуна до, куб.см"),
+            OpenApiParameter('engine_cc_min', OpenApiTypes.INT, description="Engine volume from, cc"),
+            OpenApiParameter('engine_cc_max', OpenApiTypes.INT, description="Engine volume to, cc"),
             OpenApiParameter('with_photos', OpenApiTypes.STR, enum=['true']),
             OpenApiParameter('seller_type', OpenApiTypes.STR, enum=LocalListing.SellerType.values),
             OpenApiParameter('drive_type', OpenApiTypes.STR, enum=LocalListing.DriveType.values),
@@ -221,29 +224,29 @@ class IsOwnerOrAdmin(permissions.BasePermission):
             OpenApiParameter('doors', OpenApiTypes.INT, enum=DOOR_COUNTS),
             OpenApiParameter('import_origin', OpenApiTypes.STR, enum=ImportOrigin.values),
             OpenApiParameter('imported_from_usa', OpenApiTypes.STR, enum=['true', 'false'],
-                             description='Старий параметр: те саме, що import_origin=usa'),
+                             description='Old parameter: same as import_origin=usa'),
             OpenApiParameter('was_taxi', OpenApiTypes.STR, enum=['true', 'false']),
             OpenApiParameter('exchange', OpenApiTypes.STR, enum=['true', 'false']),
-            OpenApiParameter('engine_power_min', OpenApiTypes.INT, description='Потужність від, к.с.'),
-            OpenApiParameter('engine_power_max', OpenApiTypes.INT, description='Потужність до, к.с.'),
+            OpenApiParameter('engine_power_min', OpenApiTypes.INT, description='Power from, hp'),
+            OpenApiParameter('engine_power_max', OpenApiTypes.INT, description='Power to, hp'),
             OpenApiParameter('search', OpenApiTypes.STR),
             OpenApiParameter('ids', OpenApiTypes.STR,
-                             description='Лише ці оголошення: номери через кому, враховуються перші 12'),
+                             description='Only these listings: numbers separated by commas, the first 12 are taken into account'),
             OpenApiParameter('ordering', OpenApiTypes.STR, enum=list(CATALOG_ORDERINGS),
-                             description='-created_at (за замовчуванням) | created_at | price | -price | year | -year '
+                             description='-created_at (default) | created_at | price | -price | year | -year '
                                          '| mileage_km | -mileage_km'),
         ],
     ),
     post=extend_schema(
         tags=['local'],
-        summary='Подати місцеве оголошення (авторизований)',
-        description='Нове оголошення отримує статус pending і проходить модерацію.',
+        summary='Submit a local listing (authenticated)',
+        description='A new listing gets the pending status and goes through moderation.',
     ),
 )
 class LocalListingListCreateView(generics.ListCreateAPIView):
-    # права по методу в get_permissions: GET - AllowAny, POST - IsAuthenticated
+    # rights by method in get_permissions: GET — AllowAny, POST — IsAuthenticated
     filter_backends = [LocalListingFilter]
-    # 8.5: общие anon/user + лимит подачи (час и сутки), действует только на POST
+    # 8.5: the common anon/user + submission limit (hour and day), applies only to POST
     throttle_classes = [InternalSsrAnonRateThrottle, InternalSsrUserRateThrottle, *SUBMIT_THROTTLES]
 
     def check_throttles(self, request):
@@ -282,9 +285,9 @@ class LocalListingListCreateView(generics.ListCreateAPIView):
 
 
 @extend_schema_view(
-    get=extend_schema(tags=['local'], summary='Деталі місцевого оголошення'),
-    patch=extend_schema(tags=['local'], summary='Редагувати своє оголошення'),
-    delete=extend_schema(tags=['local'], summary='Видалити своє оголошення'),
+    get=extend_schema(tags=['local'], summary='Details of a local listing'),
+    patch=extend_schema(tags=['local'], summary='Edit your listing'),
+    delete=extend_schema(tags=['local'], summary='Delete your listing'),
 )
 class LocalListingDetailView(generics.RetrieveUpdateDestroyAPIView):
     http_method_names = ['get', 'patch', 'delete', 'head', 'options']
@@ -306,17 +309,18 @@ class LocalListingDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     def get_queryset(self):
         """
-        Не-ACTIVE оголошення бачать тільки власник і staff.
+        Non-ACTIVE listings are seen only by the owner and staff.
 
-        Раніше фільтра не було зовсім: pending, rejected і hidden віддавалися
-        анониму по прямому посиланню з HTTP 200. Через це адмін-екшен
-        hide_listing (reports/admin.py) фактично нічого не приховував.
+        Before, there was no filter at all: pending, rejected and hidden were served
+        to anonymous users by direct link with HTTP 200. Because of this the admin action
+        hide_listing (reports/admin.py) effectively hid nothing.
 
-        Власнику свої оголошення потрібні в будь-якому статусі — інакше він
-        не зможе відредагувати те, що відхилила модерація.
+        The owner needs their own listings in any status — otherwise they could not
+        edit what moderation rejected.
         """
         user = self.request.user
-        # sold публичен (страница «Продано», F6); blocked/deleted/pending и т.д. - только владельцу, а deleted - только staff
+        # sold is public («Продано» page, F6); blocked/deleted/pending etc. — only to the owner, and deleted — only
+        # to staff
         public = Q(status=LocalListing.Status.SOLD) | Q(pk__in=published_ads().values('pk'))
         if not user.is_authenticated:
             return base_queryset().filter(public)
@@ -337,14 +341,15 @@ class LocalListingDetailView(generics.RetrieveUpdateDestroyAPIView):
             check_not_blocked(obj, request.user)
 
     def perform_destroy(self, instance):
-        # 05-S5: DELETE - мягкое удаление; сделки, отзывы, жалобы, диалоги и платежи остаются
+        # 05-S5: DELETE is a soft deletion; deals, reviews, complaints, dialogs and payments stay
         soft_delete_listing(instance, actor=self.request.user)
 
 
-# 9.12: statuses shown in the cabinet under «Архів»; the rest is the current list.
+# 9.12: statuses shown in the cabinet under «Архів» (archive); the rest is the current list.
 ARCHIVE_STATUSES = (LocalListing.Status.SOLD, LocalListing.Status.EXPIRED, LocalListing.Status.DELETED)
 
-# 9.14: tabs of «Мої оголошення». «current» is everything outside the archive; a blocked ad sits with the rejected
+# 9.14: tabs of «Мої оголошення» (my listings). «current» is everything outside the archive; a blocked ad
+# sits with the rejected
 # ones, since both wait for the owner to deal with a moderator's decision.
 MY_SECTIONS = {
     'current': tuple(s for s in LocalListing.Status if s not in ARCHIVE_STATUSES),
@@ -359,13 +364,13 @@ MY_SECTIONS = {
 
 @extend_schema(
     tags=['local'],
-    summary='Мої оголошення (усі статуси)',
-    description='Повертає всі оголошення поточного авторизованого користувача, включаючи pending та rejected. '
-                'Видалені показуються лише в розділі archive.',
+    summary='My listings (all statuses)',
+    description='Returns all listings of the current authenticated user, including pending and rejected. '
+                'Deleted ones are shown only in the archive section.',
     parameters=[OpenApiParameter('section', OpenApiTypes.STR, enum=list(MY_SECTIONS),
-                                 description='Вкладка кабінету. current - без проданих і завершених; rejected - '
-                                             'відхилені та заблоковані; archive - продані, завершені та видалені. '
-                                             'Відповідь містить counts - кількість оголошень по вкладках')],
+                                 description='Account tab. current - without sold and finished; rejected - '
+                                             'rejected and blocked; archive - sold, finished and deleted. '
+                                             'The response contains counts - number of listings per tab')],
 )
 class MyListingsView(generics.ListAPIView):
     serializer_class = LocalListingOwnerSerializer
@@ -375,7 +380,7 @@ class MyListingsView(generics.ListAPIView):
         section = self.request.query_params.get('section')
         if section is not None and section not in MY_SECTIONS:
             raise serializers.ValidationError({'section': f'Можливі значення: {", ".join(MY_SECTIONS)}.'})
-        # deleted не показываются нигде, кроме архива владельца
+        # deleted are not shown anywhere except the owner's archive
         queryset = base_queryset(include_deleted=section == 'archive').filter(owner=self.request.user)
         if section:
             queryset = queryset.filter(status__in=MY_SECTIONS[section])
@@ -391,9 +396,9 @@ class MyListingsView(generics.ListAPIView):
 
 @extend_schema(
     tags=['local'],
-    summary='Моє оголошення (для редагування)',
-    description='Оголошення власника в будь-якому статусі разом із його телефоном (10-Q1). '
-                'Чужим - 404, анониму - 401. Модератор бачить будь-яке.',
+    summary='My listing (for editing)',
+    description='The listing of the owner in any status, together with the phone (10-Q1). '
+                'For others - 404, for anonymous - 401. A moderator sees any.',
 )
 class MyListingDetailView(generics.RetrieveAPIView):
     serializer_class = LocalListingOwnerSerializer
@@ -408,9 +413,9 @@ class MyListingDetailView(generics.RetrieveAPIView):
 
 @extend_schema(
     tags=['local'],
-    summary='Статистика мого оголошення',
-    description='Перегляди, покази телефону, нові діалоги та додавання в обране по днях (Київ). '
-                'Хто саме дивився, не повідомляється. Чужим - 404, анониму - 401.',
+    summary='Statistics of my listing',
+    description='Views, phone reveals, new dialogs and favorites additions by day (Kyiv). '
+                'Who viewed is not reported. For others - 404, for anonymous - 401.',
     responses=ListingStatsSerializer,
 )
 class MyListingStatsView(MyListingDetailView):
@@ -440,9 +445,10 @@ class LocalConfigSerializer(serializers.Serializer):
 
 @extend_schema(
     tags=['local'],
-    summary='Ліміти форми оголошення',
-    description='Ліміти фото й оголошень з налаштувань сервера (фронт не хардкодить). posting_open - чи може '
-                'поточний користувач подавати оголошення (флаг C2C_PUBLIC_POSTING_ENABLED або staff).',
+    summary='Listing form limits',
+    description='Photo and listing limits from server settings (the frontend does not hardcode them). '
+                'posting_open - whether the current user can submit listings '
+                '(C2C_PUBLIC_POSTING_ENABLED flag or staff).',
     responses=LocalConfigSerializer,
 )
 class LocalConfigView(PageDataMixin, APIView):
@@ -462,7 +468,7 @@ class LocalConfigView(PageDataMixin, APIView):
             'sale_notice': settings.LOCAL_LISTING_SALE_NOTICE,  # 10.35
             'description_max': int(settings.LOCAL_LISTING_DESCRIPTION_MAX),  # 8.5
             'posting_open': posting_allowed(request.user),
-            # 8.2: лимиты поиска населённого пункта - фронт их не хардкодит.
+            # 8.2: locality search limits — the front end does not hard-code them.
             'city_search_min_chars': int(settings.CITY_SEARCH_MIN_CHARS),
             'city_search_limit': int(settings.CITY_SEARCH_LIMIT),
         })
@@ -471,19 +477,20 @@ class LocalConfigView(PageDataMixin, APIView):
 @extend_schema_view(
     get=extend_schema(
         tags=['local'],
-        summary='VIN-автозаповнення (NHTSA vPIC)',
-        description='Безкоштовно, без ключа. Повертає make/model/year/engine_cc/fuel_type з кешу або NHTSA; '
-                    'make_id/model_id - якщо марку й модель знайдено в довіднику.',
+        summary='VIN auto-fill (NHTSA vPIC)',
+        description='Free, no key. Returns make/model/year/engine_cc/fuel_type from cache or NHTSA; '
+                    'make_id/model_id - if the make and model are found in the directory.',
     ),
 )
 class VinPrefillView(APIView):
     permission_classes = [permissions.AllowAny]
-    # Тот же лимит, что у /vehicles/<vin>/decode/: оба ходят в NHTSA.
+    # The same limit as /vehicles/<vin>/decode/: both call NHTSA.
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = 'expensive'
 
     def get(self, request, vin: str):
-        # Помощник формы подачи: пока подача закрыта (6.7), недоступен (аноним в открытом режиме - как раньше).
+        # The submission form helper: while submission is closed (6.7), it is unavailable (an anonymous user in open
+        # mode — as before).
         if not posting_allowed(request.user):
             if not request.user.is_authenticated:
                 raise NotAuthenticated()
@@ -508,13 +515,13 @@ class CatalogListView(PageDataMixin, generics.ListAPIView):
         return response
 
 
-@extend_schema(tags=['local'], summary='Марки з довідника')
+@extend_schema(tags=['local'], summary='Makes from the directory')
 class MakeListView(CatalogListView):
     serializer_class = VehicleMakeSerializer
     queryset = VehicleMake.objects.filter(is_active=True).prefetch_related('aliases')
 
 
-@extend_schema(tags=['local'], summary='Моделі марки')
+@extend_schema(tags=['local'], summary='Models of a make')
 class ModelListView(CatalogListView):
     serializer_class = VehicleModelSerializer
 
@@ -536,9 +543,9 @@ class PublicHubView(APIView):
 
 class LocalHubView(PublicHubView):
     @extend_schema(
-        tags=['local'], summary='Сторінка марки, моделі або марки в місті: цифри та сусідні сторінки',
-        description='make і model - slug або інше написання з довідника; region і city - slug області та пункту. '
-                    'У відповіді канонічні slug. 404 - такої марки, моделі чи пункту немає.',
+        tags=['local'], summary='Page of a make, a model or a make in a city: numbers and neighboring pages',
+        description='make and model - slug or another spelling from the directory; region and city - slug of the region '
+                    'and locality. The response has canonical slugs. 404 - no such make, model or locality.',
         parameters=[HubQuerySerializer], responses=HubSerializer,
     )
     def get(self, request):
@@ -562,14 +569,14 @@ class LocalHubView(PublicHubView):
 
 class LocalHubListView(PublicHubView):
     @extend_schema(
-        tags=['local'], summary='Сторінки каталогу, яким вистачає оголошень для індексації (sitemap)',
+        tags=['local'], summary='Catalog pages that have enough listings for indexing (sitemap)',
         responses=HubListSerializer,
     )
     def get(self, request):
         return self.cached_response(HubListSerializer({'results': indexable_hubs()}).data)
 
 
-@extend_schema(tags=['local'], summary='Список областей України')
+@extend_schema(tags=['local'], summary='List of Ukrainian regions')
 class RegionListView(PageDataMixin, generics.ListAPIView):
     queryset = Region.objects.all()
     serializer_class = RegionSerializer
@@ -587,15 +594,15 @@ def _int_param(request, name):
 
 
 @extend_schema(
-    tags=['local'], summary='Пошук населеного пункту',
+    tags=['local'], summary='Locality search',
     parameters=[
-        OpenApiParameter('q', OpenApiTypes.STR, description='Частина назви (не коротше CITY_SEARCH_MIN_CHARS)'),
+        OpenApiParameter('q', OpenApiTypes.STR, description='Part of the name (not shorter than CITY_SEARCH_MIN_CHARS)'),
         OpenApiParameter('region', OpenApiTypes.INT, required=False),
         OpenApiParameter('limit', OpenApiTypes.INT, required=False),
     ],
 )
 class CitySearchView(generics.ListAPIView):
-    """GET /api/v1/local/cities/?q=&region=&limit= - автодополнение населённого пункта (8.2)."""
+    """GET /api/v1/local/cities/?q=&region=&limit= — autocomplete of a locality (8.2)."""
     serializer_class = CitySearchSerializer
     permission_classes = [permissions.AllowAny]
     pagination_class = None
@@ -610,10 +617,10 @@ class CitySearchView(generics.ListAPIView):
         )
 
 
-@extend_schema(tags=['local'], summary='Міста за областю',
+@extend_schema(tags=['local'], summary='Cities by region',
                parameters=[OpenApiParameter('q', OpenApiTypes.STR, required=False)])
 class CityListView(PageDataMixin, generics.ListAPIView):
-    """Без q - только крупные города области (быстрый список); с q - поиск по области (8.2)."""
+    """Without q — only the major cities of the region (quick list); with q — a search within the region (8.2)."""
     serializer_class = CitySerializer
     permission_classes = [permissions.AllowAny]
     pagination_class = None
@@ -626,17 +633,17 @@ class CityListView(PageDataMixin, generics.ListAPIView):
         return City.objects.filter(region_id=region_id, is_major=True, is_active=True).select_related('region')
 
 
-# ─── Фото оголошень ───────────────────────────────────────────────────────────
+# ─── Listing photos ──────────────────────────────────────────────────────────
 
 @extend_schema(
     tags=['local'],
-    summary='Завантажити фото до оголошення (multipart)',
-    description='Завантажити одне або кілька фото. Перше фото стає головним, якщо головного ще немає.',
+    summary='Upload photos to a listing (multipart)',
+    description='Upload one or several photos. The first photo becomes the main one if there is no main one yet.',
 )
 class LocalListingImageUploadView(APIView):
     permission_classes = [permissions.IsAuthenticated, CanPostLocalListing]
     parser_classes = [MultiPartParser, FormParser]
-    # Каждый запрос декодирует и пересохраняет картинки (задача 1.10): отдельный лимит.
+    # Each request decodes and re-saves the images (task 1.10): a separate limit.
     throttle_classes = [UserRateThrottle, ListingPhotoThrottle]
     throttle_scope = 'uploads'
 
@@ -649,7 +656,7 @@ class LocalListingImageUploadView(APIView):
         # Cheap refusal before decoding; the authoritative check is repeated in add_photos under the row lock.
         check_photo_limit(listing.images.count(), len(files))
 
-        # Сначала проверяются все файлы: всё или ничего.
+        # All files are checked first: all or nothing.
         errors, prepared = [], []
         for f in files:
             try:
@@ -668,7 +675,7 @@ class LocalListingImageUploadView(APIView):
 
 @extend_schema(
     tags=['local'],
-    summary='Видалити або призначити головним фото оголошення',
+    summary='Delete or make main a listing photo',
 )
 class LocalListingImageDetailView(APIView):
     permission_classes = [permissions.IsAuthenticated, CanPostLocalListing]
@@ -681,7 +688,8 @@ class LocalListingImageDetailView(APIView):
     @transaction.atomic
     def delete(self, request, pk, img_id):
         listing, img = self._get(pk, img_id, request.user)
-        # 8.4: не опускать число фото ниже минимума (главное можно сначала заменить загрузкой нового).
+        # 8.4: do not drop the number of photos below the minimum (the main one can be replaced by uploading a new
+        # one first).
         need = min_photos()
         if need and listing.images.count() - 1 < need:
             return Response(
@@ -690,25 +698,25 @@ class LocalListingImageDetailView(APIView):
             )
         was_primary = img.is_primary
         img.delete()
-        # якщо видалили головне — зробити наступне головним
+        # if the main one was deleted — make the next one the main one
         if was_primary:
             arrange_photos(list(listing.images.all()))
-        remoderate_photos(listing, request.user)  # B2: удаление фото тоже меняет опубликованное
+        remoderate_photos(listing, request.user)  # B2: deleting a photo also changes what is published
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @transaction.atomic
     def patch(self, request, pk, img_id):
-        """Призначити фото головним (is_primary=true). Знімає прапор з решти."""
+        """Make the photo the main one (is_primary=true). Clears the flag on the others."""
         listing, img = self._get(pk, img_id, request.user)
-        if not img.is_primary:  # смена главного фото = изменение витрины (B2)
+        if not img.is_primary:  # changing the main photo = changing the showcase (B2)
             arrange_photos([img, *(other for other in listing.images.all() if other.pk != img.pk)])
             remoderate_photos(listing, request.user)
         return Response(LocalListingImageSerializer(img).data)
 
 
 @extend_schema(
-    tags=['local'], summary='Змінити порядок фото оголошення',
-    description='Повний список id фото оголошення у новому порядку. Перше фото стає головним.',
+    tags=['local'], summary='Change the order of listing photos',
+    description='Full list of listing photo ids in the new order. The first photo becomes the main one.',
     request=PhotoOrderSerializer, responses=LocalListingImageSerializer(many=True),
 )
 class LocalListingImageOrderView(APIView):
@@ -722,7 +730,7 @@ class LocalListingImageOrderView(APIView):
 
 
 @extend_schema(
-    tags=['local'], summary='Повернути фото на 90° за годинниковою стрілкою',
+    tags=['local'], summary='Rotate the photo 90° clockwise',
     request=None, responses=LocalListingImageSerializer,
 )
 class LocalListingImageRotateView(APIView):
@@ -735,7 +743,7 @@ class LocalListingImageRotateView(APIView):
         return Response(LocalListingImageSerializer(rotate_photo(pk, request.user, img_id)).data)
 
 
-# ─── Контакт (захист телефону) ───────────────────────────────────────────────
+# ─── Contact (phone protection) ──────────────────────────────────────────────
 
 class _ContactPhoneSerializer(serializers.Serializer):
     contact_phone = serializers.CharField(allow_null=True)
@@ -747,12 +755,14 @@ class _GuestContactSerializer(serializers.Serializer):
 
 
 class LocalListingContactView(APIView):
-    """Телефон продавця (4.5a, F3.2, 05-S6).
+    """Seller's phone (4.5a, F3.2, 05-S6).
 
-    GET - авторизованому: ліміти ``contact`` (година) і ``contact_daily`` (доба).
-    POST - гостю після капчі: порядок перевірок throttle → honeypot → капча → active → журнал і номер;
-    будь-яка відмова до останнього кроку номер не розкриває і журнал не пише.
-    Номер віддається лише active-оголошенню (інакше 404, без запису). Кожен показ - у ``ContactView``.
+    GET — for authenticated users: limits ``contact`` (hour) and ``contact_daily`` (day).
+    POST — for a guest after the captcha: the order of checks throttle → honeypot → captcha → active → log
+    and number;
+    any refusal before the last step reveals no number and writes no log.
+    The number is returned only for an active listing (otherwise 404, without a record). Each view — in
+    ``ContactView``.
     """
     guest_throttle = None
 
@@ -766,60 +776,61 @@ class LocalListingContactView(APIView):
         if user is not None and user.is_authenticated:
             self.throttle_scope = 'contact'
             return [ScopedRateThrottle(), ContactDailyThrottle()]
-        # Гість: загальний anon (ключ - HMAC IP) проти перебору капчі; добовий ліміт показів - у post().
+        # Guest: the common anon limit (key — HMAC IP) against captcha brute force; the daily view limit is in post().
         return [GuestAnonThrottle()]
 
     def check_throttles(self, request):
         enforce_throttles(self.get_throttles(), request, self)
 
     def _active_listing(self, pk):
-        # Тільки ACTIVE: pending/sold/hidden/expired/rejected - 404 (телефон не віддається до модерації).
+        # ACTIVE only: pending/sold/hidden/expired/rejected — 404 (the phone is not returned before moderation).
         return get_object_or_404(published_ads(), pk=pk)
 
     def _reveal(self, listing, **who):
         record_contact_view(listing, **who)
-        phone = effective_contact_phone(listing)  # 10.23: только подтверждённый номер владельца
+        phone = effective_contact_phone(listing)  # 10.23: only the owner's confirmed number
         if phone:
             record_metric(MetricKey.PHONE_VIEW)
         return Response({'contact_phone': phone or None})
 
-    @extend_schema(tags=['local'], summary='Телефон продавця (авторизованому)', responses=_ContactPhoneSerializer)
+    @extend_schema(tags=['local'], summary='Phone of the seller (for authenticated users)', responses=_ContactPhoneSerializer)
     def get(self, request, pk):
         return self._reveal(self._active_listing(pk), user=request.user)
 
-    @extend_schema(tags=['local'], summary='Телефон продавця гостю після капчі', request=_GuestContactSerializer,
+    @extend_schema(tags=['local'], summary='Seller phone for a guest after captcha', request=_GuestContactSerializer,
                    responses=_ContactPhoneSerializer)
     def post(self, request, pk):
         if request.user.is_authenticated:
             return self.get(request, pk)
         if not settings.PHONE_LOG_IP_SALT:
-            # Без солі не порахувати ні ліміт, ні журнал гостя: показ закритий, номер не віддається.
+            # Without the salt neither the guest's limit nor the log can be computed: viewing is closed, the number is
+            # not returned.
             return Response(
                 {'detail': 'Показ телефону гостям тимчасово недоступний. Увійдіть, щоб побачити номер.'},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
         if isinstance(get_captcha_verifier(), DisabledVerifier):
-            # CAPTCHA_PROVIDER=off: гостю без перевірки номер не віддаємо (ревью 4.5a).
+            # CAPTCHA_PROVIDER=off: we do not return the number to a guest without a check (review 4.5a).
             return Response(
                 {'detail': 'Показ телефону гостям тимчасово недоступний. Увійдіть, щоб побачити номер.'},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
         throttle = GuestContactThrottle()
-        if not throttle.allow_request(request, self):  # слот займається атомарно
+        if not throttle.allow_request(request, self):  # the slot is taken atomically
             raise throttled_error(throttle)
         try:
             require_captcha(request, request.data, point='guest_phone')
             listing = self._active_listing(pk)
         except Exception:
-            throttle.release()  # показу не було - слот повертається
+            throttle.release()  # the view did not happen — the slot is returned
             raise
         return self._reveal(listing, ip_hash=ip_hash(throttle.get_ident(request)))
 
 
 @extend_schema(
-    tags=['local'], summary='Зарахувати перегляд оголошення', request=None,
+    tags=['local'], summary='Count a view of the listing', request=None,
     responses={204: None},
-    description='Завжди 204: чи зараховано перегляд, не повідомляється.',
+    description='Always 204: whether the view was counted is not reported.',
 )
 class ListingViewEvent(APIView):
     """8.8: called by the listing page after it is mounted, so server rendering is not a view."""
@@ -834,7 +845,7 @@ class ListingViewEvent(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-# ─── Сторінка продавця (8.6, D3.1/J2.1) ──────────────────────────────────────
+# ─── Seller page (8.6, D3.1/J2.1) ────────────────────────────────────────────
 
 
 
@@ -844,9 +855,10 @@ class _ImportEstimateSerializer(serializers.Serializer):
 
 
 @extend_schema(
-    tags=['local'], summary='Орієнтовна вартість пригону схожого авто',
-    description='Лише для активного оголошення. Ціна аналога - з адмінки; немає її або ставок - `estimate: null` '
-                'і `reason` (no_analog, insufficient_data, no_rates). Завжди `is_estimate: true`.',
+    tags=['local'], summary='Approximate import cost of a similar car',
+    description='Only for an active listing. The analog price comes from the admin; if it is missing or there are no rates - '
+                '`estimate: null` and `reason` (no_analog, insufficient_data, no_rates). '
+                'Always `is_estimate: true`.',
     responses={200: _ImportEstimateSerializer},
 )
 class ListingImportEstimateView(APIView):
@@ -862,20 +874,21 @@ class ListingImportEstimateView(APIView):
         return Response(listing_import_estimate(listing))
 
 
-@extend_schema(tags=['local'], summary='Публічна сторінка продавця', responses=None)
+@extend_schema(tags=['local'], summary='Public seller page', responses=None)
 class SellerPublicView(APIView):
-    """GET /api/v1/local/sellers/<id>/ - имя (public_display_name), «на сайті з», дилер, счётчики, отзывы, объявления.
+    """GET /api/v1/local/sellers/<id>/ — name (public_display_name), «на сайті з» (on the site since), dealer,
+counters, reviews, listings.
 
-    404: нет такого, неактивный/удалённый пользователь, нет ни одного активного объявления и отзыва.
-    Email, телефон и фамилия целиком не отдаются.
+    404: no such user, an inactive/deleted user, no active listing and no review.
+    Email, phone and the full surname are not returned.
     """
     permission_classes = [permissions.AllowAny]
 
     def get(self, request, pk):
         from .serializers import member_since
 
-        # Один и тот же 404 для всех причин (нет, неактивен, удалён, без публичных данных): перебором id
-        # нельзя узнать, какие аккаунты живые (ревью 8.6).
+        # The same 404 for all reasons (absent, inactive, deleted, without public data): by enumerating ids
+        # one cannot tell which accounts are alive (review 8.6).
         user = (
             get_user_model().objects.filter(pk=pk, is_active=True, deleted_at__isnull=True)
             .select_related('dealer_page').first()
@@ -903,11 +916,11 @@ class SellerPublicView(APIView):
         })
 
 
-# ─── Тарифи просування ────────────────────────────────────────────────────────
+# ─── Promotion tariffs ───────────────────────────────────────────────────────
 
 PROMOTE_ONLY_ACTIVE = {'detail': 'Просування доступне лише для активних оголошень'}
 
-@extend_schema(tags=['local'], summary='Тарифи просування оголошень')
+@extend_schema(tags=['local'], summary='Listing promotion tariffs')
 class PromotionTariffListView(generics.ListAPIView):
     serializer_class = PromotionTariffSerializer
     permission_classes = [permissions.AllowAny]
@@ -919,20 +932,21 @@ class PromotionTariffListView(generics.ListAPIView):
 
 @extend_schema(
     tags=['local'],
-    summary='Замовити просування оголошення (LiqPay SANDBOX)',
+    summary='Order promotion of a listing (LiqPay SANDBOX)',
     description=(
-        'Тільки власник оголошення (чуже - 404). ТОП/підняття - лише для активних (400 інакше); платного продовження немає. Body: `{"tariff": "<code>"}`. '
-        'Повертає LiqPay checkout_url і form_data. '
-        'Оплата в ТЕСТОВОМУ режимі (LIQPAY_SANDBOX=true).'
+        'Only the listing owner (others get 404). TOP/boost - only for active listings (otherwise 400); '
+        'there is no paid extension. Body: `{"tariff": "<code>"}`. '
+        'Returns LiqPay checkout_url and form_data. '
+        'Payment in TEST mode (LIQPAY_SANDBOX=true).'
     ),
 )
 class LocalListingPromoteView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request, pk):
-        if not payments_enabled():  # 6.7: платные услуги закрыты, платёж не создаётся
+        if not payments_enabled():  # 6.7: paid services are closed, no payment is created
             raise Http404
-        # Чужое и несуществующее объявление неразличимы (404): не раскрываем существование.
+        # A foreign and a non-existent listing look the same (404): we do not reveal existence.
         listing = get_object_or_404(LocalListing, pk=pk, owner=request.user)
 
         tariff_code = request.data.get('tariff') if isinstance(request.data, dict) else None
@@ -941,10 +955,10 @@ class LocalListingPromoteView(APIView):
 
         tariff = get_object_or_404(PromotionTariff.objects.on_sale(), code=tariff_code)
         if tariff.type == PromotionTariff.TariffType.RENEW:
-            raise Http404  # Q9: продление бесплатное; платного тарифа нет, даже если его включили в админке
+            raise Http404  # Q9: renewal is free; there is no paid tariff, even if it was enabled in the admin
 
-        # 05-Q5 / B10: TOP и BUMP - только для опубликованного; Payment не создаётся для pending/hidden/sold/... .
-        # Платного продления нет (Q9): тариф RENEW деактивирован миграцией, выше он даёт 404.
+        # 05-Q5 / B10: TOP and BUMP — only for published listings; no Payment is created for pending/hidden/sold/... .
+        # There is no paid renewal (Q9): the RENEW tariff is deactivated by a migration, above it gives 404.
         expired = listing.expires_at is not None and listing.expires_at <= timezone.now()
         if listing.status != LocalListing.Status.ACTIVE or expired:
             return Response(PROMOTE_ONLY_ACTIVE, status=status.HTTP_400_BAD_REQUEST)
@@ -986,16 +1000,17 @@ class LocalListingPromoteView(APIView):
         )
 
 
-# ─── Продление и опрос «Де продали?» (4.3a) ───────────────────────────────────
+# ─── Renewal and the «Де продали?» poll (4.3a) ───────────────────────────────
 
 @extend_schema(
     tags=['local'],
-    summary='Безкоштовно продовжити оголошення',
+    summary='Renew the listing for free',
     description=(
-        'Тільки власник (чуже - 404). Дозволено для завершених (`expired`, «Відновити») та для активних/прихованих, '
-        'у яких до кінця строку не більше порога нагадування. Ліміт - `LISTING_FREE_RENEWALS` (0 = без ліміту): '
-        'вичерпано - 400. Заблоковане модератором - 403. Завершене знову займає місце в ліміті активних (немає '
-        'місця - 400), а якщо його VIN уже є в іншому активному оголошенні, повертається на модерацію (`pending`).'
+        'Only the owner (others get 404). Allowed for finished (`expired`, «Відновити») and for active/hidden '
+        'ones whose remaining term is within the reminder threshold. '
+        'Limit - `LISTING_FREE_RENEWALS` (0 = no limit): used up - 400. Blocked by a moderator - 403. '
+        'A finished listing takes a slot in the active limit again (no slot - 400), '
+        'and if its VIN is already in another active listing, it returns to moderation (`pending`).'
     ),
     request=None,
     responses=LocalListingOwnerSerializer,
@@ -1004,7 +1019,7 @@ class LocalListingRenewView(APIView):
     permission_classes = [permissions.IsAuthenticated, CanPostLocalListing]
 
     def post(self, request, pk):
-        # чужое, несуществующее и мягко удалённое неразличимы (404)
+        # a foreign, non-existent and soft-deleted one look the same (404)
         listing = get_object_or_404(base_queryset(), pk=pk, owner=request.user)
         try:
             renew_listing_free(listing, actor=request.user)
@@ -1014,7 +1029,7 @@ class LocalListingRenewView(APIView):
         return Response(LocalListingOwnerSerializer(listing, context={'request': request}).data)
 
 
-@extend_schema(tags=['local'], summary='Варіанти опитування «Де продали?»')
+@extend_schema(tags=['local'], summary='Options for the «Де продали?» poll')
 class SoldWhereOptionListView(generics.ListAPIView):
     serializer_class = SoldWhereOptionSerializer
     permission_classes = [permissions.AllowAny]

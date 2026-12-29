@@ -16,7 +16,7 @@ import { signInErrorText } from '@/lib/social-login';
 import { TOO_MANY_ATTEMPTS } from '@/lib/errors';
 
 export default function LoginPage() {
-  // useSearchParams без Suspense ламає пререндер сторінки під час build.
+  // useSearchParams without Suspense breaks the page prerender during build.
   return (
     <Suspense fallback={null}>
       <LoginForm />
@@ -24,7 +24,8 @@ export default function LoginPage() {
   );
 }
 
-// Відмова входу через SSO: бекенд повертає на /login?sso_error=<код> без подробиць (users/oidc_views.py).
+// Login refused via SSO: the backend redirects to /login?sso_error=<code> without details
+// (users/oidc_views.py).
 const SSO_ERRORS: Record<string, string> = {
   no_account: 'Акаунта з цим email ще немає. Спочатку зареєструйтеся з цим email, потім входьте через SSO.',
   not_allowed: 'Вхід через SSO для цього акаунта недоступний. Увійдіть паролем або зверніться до підтримки.',
@@ -39,7 +40,7 @@ function LoginForm() {
   const passwordId = useId();
   const router = useRouter();
   const params = useSearchParams();
-  // Повернення тільки на шлях цього сайту (08-S7, 10-S7).
+  // Return only to a path of this site (08-S7, 10-S7).
   const next = safeNext(params.get('next'));
   const ssoErrorCode = params.get('sso_error');
   const ssoError = ssoErrorCode ? (SSO_ERRORS[ssoErrorCode] ?? SSO_ERRORS.failed) : '';
@@ -52,7 +53,7 @@ function LoginForm() {
   const { config, error: configError, retry: retryConfig } = useAuthConfig();
   const ssoOn = Boolean(config?.oidc_enabled && config.oidc_start_url);
   const captcha = useCaptchaState();
-  // Капча: одразу при CAPTCHA_ON_LOGIN, інакше після відповіді сервера captcha_required.
+  // Captcha: right away with CAPTCHA_ON_LOGIN, otherwise after the server response captcha_required.
   const [captchaRequired, setCaptchaRequired] = useState(false);
   // Settings that did not load do not hide a check the server has asked for.
   const showCaptcha = config
@@ -70,7 +71,7 @@ function LoginForm() {
       setError((err as Error).message);
     } finally {
       setLoading(false);
-      if (showCaptcha || captchaRequired) captcha.bump(); // токен одноразовий
+      if (showCaptcha || captchaRequired) captcha.bump(); // token is one-time
     }
   };
 

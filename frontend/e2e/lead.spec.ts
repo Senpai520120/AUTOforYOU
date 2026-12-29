@@ -1,6 +1,6 @@
 /**
- * E2E: заявка брокеру (задача 2.3, 23-P15): форма після розрахунку, лот, джерело, /me/leads.
- * У e2e-стеку немає ключів Turnstile, тож діє honeypot-капча (кнопка активна через ~3 с).
+ * E2E: lead to the broker (task 2.3, 23-P15): the form after a calculation, lot, source, /me/leads.
+ * The e2e stack has no Turnstile keys, so the honeypot captcha applies (the button is active after ~3 s).
  */
 import type { Page, Request } from '@playwright/test';
 import { test, expect, storageStatePath } from './fixtures';
@@ -35,8 +35,8 @@ async function submitAndWait(page: Page) {
   return { resp, body: req.postDataJSON() as Record<string, unknown> };
 }
 
-test.describe('Гість', () => {
-  test('розрахунок -> заявка -> екран успіху, 201', async ({ page }) => {
+test.describe('Guest', () => {
+  test('calculation -> lead -> success screen, 201', async ({ page }) => {
     await calculate(page);
     await expect(page.getByText('Сума орієнтовна')).toBeVisible();
     const form = page.getByTestId('lead-form');
@@ -53,12 +53,12 @@ test.describe('Гість', () => {
     expect(body.calculation_token).toMatch(/^[\w-]{20,}$/);
     await expect(page.getByTestId('lead-success')).toContainText(/Заявку №AFY-\d{4}-\d+ отримано/);
     await expect(page.getByTestId('lead-form')).toHaveCount(0);
-    // Новий розрахунок прибирає результат.
+    // A new calculation clears the result.
     await page.getByRole('button', { name: 'Новий розрахунок' }).click();
     await expect(page.getByTestId('lead-success')).toHaveCount(0);
   });
 
-  test('Q4: немає WhatsApp, email з поганим форматом -> помилка біля поля, запиту немає', async ({ page }) => {
+  test('Q4: no WhatsApp, email in a bad format -> error next to the field, no request', async ({ page }) => {
     await calculate(page);
     const form = page.getByTestId('lead-form');
     await expect(form.getByLabel('WhatsApp')).toHaveCount(0);
@@ -71,7 +71,7 @@ test.describe('Гість', () => {
       await submitBtn(page).click({ position: { x: 20, y: 2 } });
     });
     await expect(form.getByText('Вкажіть коректний email.')).toBeVisible();
-    await expect(form.getByLabel(/^Email/)).toBeFocused(); // 10.12: фокус на першому полі з помилкою
+    await expect(form.getByLabel(/^Email/)).toBeFocused(); // 10.12: focus on the first field with an error
 
     // 10.36: the error goes away on the fix, comes back only after the field loses focus.
     const email = form.getByLabel(/^Email/);
@@ -84,7 +84,7 @@ test.describe('Гість', () => {
     await expect(error).toBeVisible();
   });
 
-  test('бюджет і місто: заявка приймається, показано код AFY', async ({ page }) => {
+  test('budget and city: the lead is accepted, AFY code is shown', async ({ page }) => {
     await calculate(page);
     const form = page.getByTestId('lead-form');
     await form.getByRole('button', { name: /Додати деталі/ }).click();
@@ -98,7 +98,7 @@ test.describe('Гість', () => {
     await expect(page.getByTestId('lead-success')).toContainText('AFY-');
   });
 
-  test('10.12: заявка йде лише з кроком 1 (без бюджету, міста, коментаря, email)', async ({ page }) => {
+  test('10.12: the lead is sent only with step 1 (no budget, city, comment, email)', async ({ page }) => {
     await calculate(page);
     const form = page.getByTestId('lead-form');
     await expect(form.getByRole('button', { name: /Додати деталі/ })).toHaveAttribute('aria-expanded', 'false');
@@ -110,7 +110,7 @@ test.describe('Гість', () => {
     await expect(page.getByTestId('lead-success')).toContainText('AFY-');
   });
 
-  test('10.12: кнопка біля підсумку веде до форми й ставить фокус, нічого не надсилає', async ({ page }) => {
+  test('10.12: the button near the summary leads to the form and sets focus, sends nothing', async ({ page }) => {
     await calculate(page);
     await expectNoRequest(page, LEADS_URL, async () => {
       await page.getByTestId('calc-result').getByRole('button', { name: 'Залишити заявку' }).click();
@@ -118,7 +118,7 @@ test.describe('Гість', () => {
     });
   });
 
-  test('10.12: помилка -> фокус на першому полі з помилкою, aria-invalid', async ({ page }) => {
+  test('10.12: error -> focus on the first field with an error, aria-invalid', async ({ page }) => {
     await calculate(page);
     const form = page.getByTestId('lead-form');
     await form.getByLabel(/передачу моїх контактних даних партнеру/).check();
@@ -132,7 +132,7 @@ test.describe('Гість', () => {
     await expect(form.getByLabel('Телефон')).toBeFocused();
   });
 
-  test('10.12: кнопка неактивна без згоди партнеру - видимий текст причини', async ({ page }) => {
+  test('10.12: the button is disabled without partner consent - visible reason text', async ({ page }) => {
     await calculate(page);
     const form = page.getByTestId('lead-form');
     await expect(submitBtn(page)).toBeDisabled();
@@ -140,7 +140,7 @@ test.describe('Гість', () => {
     await expect(submitBtn(page)).toHaveAttribute('aria-describedby', 'lead-submit-hint');
   });
 
-  test('без згоди запит не йде, підказка біля чекбокса', async ({ page }) => {
+  test('without consent the request is not sent, hint next to the checkbox', async ({ page }) => {
     await calculate(page);
     await fillLead(page, { name: '[E2E] Без згоди', phone: '0671234567', consent: false });
     await expectNoRequest(page, LEADS_URL, async () => {
@@ -149,23 +149,23 @@ test.describe('Гість', () => {
     await expect(page.getByText('Потрібна згода на обробку персональних даних.')).toBeVisible();
   });
 
-  test('без згоди на передачу партнеру кнопка неактивна', async ({ page }) => {
+  test('without consent to pass to the partner the button is disabled', async ({ page }) => {
     await calculate(page);
     await fillLead(page, { name: '[E2E] X', phone: '0671234567' });
-    // Капча готова: кнопка активна, поки всі згоди стоять.
+    // Captcha ready: the button is active while all consents are checked.
     await expect(submitBtn(page)).toBeEnabled();
     await page.getByTestId('lead-form').getByLabel(/передачу моїх контактних даних партнеру/).uncheck();
     await expect(submitBtn(page)).toBeDisabled();
   });
 
-  test('текст згоди партнеру на екрані дослівно збігається з відповіддю site-settings', async ({ page, request }) => {
+  test('the partner consent text on the screen matches the site-settings response word for word', async ({ page, request }) => {
     const settings = await (await request.get('/api/v1/site-settings/')).json();
     expect(settings.partner_consent_text).toContain(settings.partner_name);
     await calculate(page);
     await expect(page.getByTestId('partner-consent-text')).toHaveText(settings.partner_consent_text);
   });
 
-  test('порожній телефон: запиту немає, validity.valueMissing', async ({ page }) => {
+  test('empty phone: no request, validity.valueMissing', async ({ page }) => {
     await calculate(page);
     await fillLead(page, { name: '[E2E] Без телефону' });
     const phone = page.getByTestId('lead-form').getByLabel('Телефон');
@@ -177,7 +177,7 @@ test.describe('Гість', () => {
     await expect(page.getByText('Вкажіть телефон.')).toBeVisible();
   });
 
-  test('телефон 12345 -> підказка під полем, запиту немає', async ({ page }) => {
+  test('phone 12345 -> hint under the field, no request', async ({ page }) => {
     await calculate(page);
     await fillLead(page, { name: '[E2E] Телефон', phone: '12345' });
     await expectNoRequest(page, LEADS_URL,
@@ -186,7 +186,7 @@ test.describe('Гість', () => {
     await expect(page.getByTestId('lead-form')).toBeVisible();
   });
 
-  test('номер іншої країни: заявка йде з кодом цієї країни', async ({ page }) => {
+  test('a number from another country: the lead is sent with that country code', async ({ page }) => {
     await calculate(page);
     await fillLead(page, { name: '[E2E] Польський номер', phone: '+48 512 345 678' });
     await expect(page.getByText('Номер підходить')).toBeVisible();
@@ -205,7 +205,7 @@ test.describe('Гість', () => {
     await expect(page.getByText('Забагато заявок')).toBeVisible();
   });
 
-  test('500 -> загальне повідомлення без сирого JSON', async ({ page }) => {
+  test('500 -> generic message without raw JSON', async ({ page }) => {
     await page.route('**/api/v1/leads/', (r) => r.request().method() === 'POST'
       ? r.fulfill({ status: 500, body: 'oops' })
       : r.fallback());
@@ -215,7 +215,7 @@ test.describe('Гість', () => {
     await expect(page.getByText('Не вдалося надіслати заявку')).toBeVisible();
   });
 
-  test('конфіг капчі не завантажився: пояснення і повтор, а не вічне очікування', async ({ page }) => {
+  test('captcha config did not load: explanation and retry, not endless waiting', async ({ page }) => {
     let fail = true;
     await page.route('**/api/v1/auth/config/', (r) => (fail ? r.fulfill({ status: 429, json: { detail: 'throttled' } }) : r.fallback()));
     await calculate(page);
@@ -232,7 +232,7 @@ test.describe('Гість', () => {
     // The site of the e2e stack has no Turnstile key, so its CSP does not let the script in.
     test.use({ bypassCSP: true });
 
-    test('Q2: Turnstile увімкнено, віджет не завантажився -> кнопка неактивна, «Спробувати ще раз» допомагає', async ({ page }) => {
+    test('Q2: Turnstile is on, widget did not load -> button disabled, «Спробувати ще раз» helps', async ({ page }) => {
       await page.route('**/api/v1/auth/config/', async (r) => {
         const real = await (await r.fetch()).json();
         await r.fulfill({ json: { ...real, captcha: { ...real.captcha, provider: 'turnstile', site_key: 'e2e-key' } } });
@@ -257,7 +257,7 @@ test.describe('Гість', () => {
     });
   });
 
-  test('Н-33: після 400 captcha_failed токен оновлюється', async ({ page }) => {
+  test('Н-33: after 400 captcha_failed the token is refreshed', async ({ page }) => {
     let configCalls = 0;
     const tokens: unknown[] = [];
     await page.route('**/api/v1/auth/config/', async (r) => { configCalls += 1; await r.fallback(); });
@@ -283,7 +283,7 @@ test.describe('Гість', () => {
     expect(tokens[1]).not.toBe(tokens[0]);
   });
 
-  test('регрес 09-Q7: протухлий токен у cookie, гість лишається на /calculator і бачить успіх', async ({ page, context, baseURL }) => {
+  test('regression 09-Q7: stale token in cookie, guest stays on /calculator and sees success', async ({ page, context, baseURL }) => {
     await context.addCookies([
       { name: 'access', value: 'expired.invalid.token', url: baseURL! },
       { name: 'refresh', value: 'expired.invalid.token', url: baseURL! },
@@ -300,19 +300,19 @@ test.describe('Гість', () => {
     expect(new URL(page.url()).pathname).toBe('/calculator');
   });
 
-  test('обхід: /me/leads для гостя веде на /login', async ({ page }) => {
+  test('bypass: /me/leads for a guest leads to /login', async ({ page }) => {
     await page.goto('/me/leads');
     await expect(page).toHaveURL(/\/login/);
   });
 });
 
-/** UTM пишеться в sessionStorage після гідратації: без очікування наступний goto може піти раніше. */
+/** UTM is written to sessionStorage after hydration: without waiting, the next goto could go earlier. */
 async function waitForAttribution(page: Page, text: string) {
   await expect.poll(() => page.evaluate(() => window.sessionStorage.getItem('afy:attribution') ?? '')).toContain(text);
 }
 
-test.describe('Джерело заявки (Н-26)', () => {
-  test('UTM зберігаються в sessionStorage, не в cookie, і йдуть у тілі запиту', async ({ page, context }) => {
+test.describe('Lead source (Н-26)', () => {
+  test('UTM is stored in sessionStorage, not in a cookie, and is sent in the request body', async ({ page, context }) => {
     await page.goto('/calculator?utm_source=tiktok&utm_campaign=test');
     await waitForAttribution(page, 'tiktok');
     await page.goto('/ua');
@@ -328,7 +328,7 @@ test.describe('Джерело заявки (Н-26)', () => {
     expect(JSON.stringify(cookies)).not.toContain('tiktok');
   });
 
-  test('нова кампанія замінює стару; звичайний перехід не стирає', async ({ page }) => {
+  test('a new campaign replaces the old one; a normal navigation does not erase it', async ({ page }) => {
     await page.goto('/calculator?utm_source=tiktok&utm_campaign=a');
     await waitForAttribution(page, 'tiktok');
     await page.goto('/calculator?utm_source=instagram');
@@ -340,7 +340,7 @@ test.describe('Джерело заявки (Н-26)', () => {
     expect(body.utm).toEqual({ source: 'instagram' });
   });
 
-  test('UTM з недопустимими символами відкидаються, кирилиця проходить', async ({ page }) => {
+  test('UTM with invalid characters is dropped, Cyrillic passes', async ({ page }) => {
     await page.goto('/calculator?utm_source=%3Cscript%3E&utm_campaign=%D0%B2%D0%B5%D1%81%D0%BD%D0%B0_1');
     await fillCalcForm(page);
     await page.getByRole('button', { name: 'Розрахувати' }).click();
@@ -349,7 +349,7 @@ test.describe('Джерело заявки (Н-26)', () => {
     expect(body.utm).toEqual({ campaign: 'весна_1' });
   });
 
-  test('page_url без query, реферер власного сайту ігнорується, зовнішній зберігається як origin', async ({ page, baseURL }) => {
+  test('page_url without query, referrer of our own site is ignored, external one is stored as origin', async ({ page, baseURL }) => {
     await page.goto('/calculator?utm_source=x&token=secret', { referer: `${baseURL}/ua` });
     await fillCalcForm(page);
     await page.getByRole('button', { name: 'Розрахувати' }).click();
@@ -360,7 +360,7 @@ test.describe('Джерело заявки (Н-26)', () => {
     expect(JSON.stringify(body)).not.toContain('secret');
   });
 
-  test('зовнішній реферер потрапляє в тіло як origin', async ({ page }) => {
+  test('external referrer goes into the body as origin', async ({ page }) => {
     await page.goto('/calculator', { referer: 'https://www.google.com/search?q=secret' });
     await fillCalcForm(page);
     await page.getByRole('button', { name: 'Розрахувати' }).click();
@@ -369,7 +369,7 @@ test.describe('Джерело заявки (Н-26)', () => {
     expect(body.referrer).toBe('https://www.google.com');
   });
 
-  test('sessionStorage недоступний: сторінка працює, заявка без utm, 201', async ({ page }) => {
+  test('sessionStorage unavailable: the page works, the lead without utm, 201', async ({ page }) => {
     await page.addInitScript(() => {
       Object.defineProperty(window, 'sessionStorage', {
         get() { throw new DOMException('denied', 'SecurityError'); },
@@ -388,8 +388,8 @@ test.describe('Джерело заявки (Н-26)', () => {
   });
 });
 
-test.describe('Лот', () => {
-  test.fixme('2.8 → модуль заморожено до 2.9/2.10/2.11/3.3: кнопка «Залишити заявку» -> форма з listing_id -> успіх', async ({ page, request }) => {
+test.describe('Lot', () => {
+  test.fixme('2.8 → module frozen until 2.9/2.10/2.11/3.3: button «Залишити заявку» -> form with listing_id -> success', async ({ page, request }) => {
     const list = await (await request.get('/api/v1/listings/?search=RAV4')).json();
     const item = (list.results as { id: number; vehicle_detail: { model: string } }[])
       .find((l) => l.vehicle_detail.model.includes('[E2E] RAV4 retail'));
@@ -404,10 +404,10 @@ test.describe('Лот', () => {
   });
 });
 
-test.describe('Покупець', () => {
+test.describe('Buyer', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
-  test('поля передзаповнені з профілю; заявка видна в /me/leads зі статусом «Нова»', async ({ page, api }) => {
+  test('fields are prefilled from the profile; the lead is visible in /me/leads with status «Нова»', async ({ page, api }) => {
     const buyer = await api('buyer');
     const profile = await (await buyer.get('/api/v1/auth/profile/')).json();
     await calculate(page);
@@ -434,7 +434,7 @@ test.describe('Покупець', () => {
     expect(shown).toContain(`$${lead.total_usd_full}/`);
   });
 
-  test('Q2: заповнений honeypot -> 201, запису немає (/leads/mine/ до і після)', async ({ page, api }) => {
+  test('Q2: filled honeypot -> 201, no record (/leads/mine/ before and after)', async ({ page, api }) => {
     const buyer = await api('buyer');
     const count = async () => (await (await buyer.get('/api/v1/leads/mine/')).json()).count as number;
     const before = await count();
@@ -451,29 +451,29 @@ test.describe('Покупець', () => {
     expect(await count()).toBe(before);
   });
 
-  test('помилка завантаження /me/leads — повідомлення, а не порожній список', async ({ page }) => {
+  test('error loading /me/leads — a message, not an empty list', async ({ page }) => {
     await page.route('**/api/v1/leads/mine/**', (r) => r.fulfill({ status: 500, body: 'x' }));
     await page.goto('/me/leads');
     await expect(page.getByText('Не вдалося завантажити заявки')).toBeVisible();
     await expect(page.getByText('Заявок ще немає')).toHaveCount(0);
   });
 
-  test('порожній стан /me/leads', async ({ page }) => {
+  test('empty state of /me/leads', async ({ page }) => {
     await page.route('**/api/v1/leads/mine/**', (r) => r.fulfill({ json: { count: 0, next: null, previous: null, results: [] } }));
     await page.goto('/me/leads');
     await expect(page.getByText('Заявок ще немає')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Порахувати вартість' })).toBeVisible();
   });
 
-  test('меню кабінету має «Мої заявки на пригон»', async ({ page }) => {
+  test('account menu has «Мої заявки на пригон»', async ({ page }) => {
     await page.goto('/me');
     await page.getByRole('main').locator('a[href="/me/leads"]').click();
     await expect(page).toHaveURL(/\/me\/leads/);
   });
 });
 
-test.describe('Партнер не налаштований', () => {
-  test('порожній partner_name: лише повідомлення, без полів і без «Спробувати ще раз»', async ({ page }) => {
+test.describe('Partner not configured', () => {
+  test('empty partner_name: only a message, no fields and no «Спробувати ще раз»', async ({ page }) => {
     await page.route('**/api/v1/site-settings/', async (r) => {
       const real = await (await r.fetch()).json();
       await r.fulfill({ json: { ...real, partner_name: '', partner_consent_text: '' } });
@@ -486,8 +486,8 @@ test.describe('Партнер не налаштований', () => {
   });
 });
 
-test.describe('Форма заявки на мобільному @mobile', () => {
-  test('10.12: шрифт полів не менший за 16px (без зуму iOS), autocomplete і inputmode', async ({ page }) => {
+test.describe('Lead form on mobile @mobile', () => {
+  test('10.12: field font not smaller than 16px (no iOS zoom), autocomplete and inputmode', async ({ page }) => {
     await calculate(page);
     const form = page.getByTestId('lead-form');
     await form.getByRole('button', { name: /Додати деталі/ }).click();
@@ -501,10 +501,10 @@ test.describe('Форма заявки на мобільному @mobile', () =>
   });
 });
 
-test.describe('13.15: заявка з головної', () => {
+test.describe('13.15: lead from the home page', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test('успіх: якір з hero веде до форми, заявка source=home без розрахунку', async ({ page }) => {
+  test('success: the anchor from the hero leads to the form, lead source=home without a calculation', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('link', { name: 'Підібрати авто з менеджером' }).click();
     await expect(page).toHaveURL(/#home-lead$/);
@@ -522,7 +522,7 @@ test.describe('13.15: заявка з головної', () => {
     await expect(page.getByTestId('lead-success')).toBeVisible();
   });
 
-  test('обхід: порожній телефон не шле запит', async ({ page }) => {
+  test('bypass: an empty phone does not send a request', async ({ page }) => {
     await page.goto('/');
     const form = page.getByTestId('home-lead').getByTestId('lead-form');
     await form.getByLabel("Ім'я *").fill('[E2E] Без телефону');
@@ -534,7 +534,7 @@ test.describe('13.15: заявка з головної', () => {
     });
   });
 
-  test('@mobile панель «Залишити заявку» є на головній, але не на калькуляторі', async ({ page }) => {
+  test('@mobile the «Залишити заявку» panel is on the home page, but not on the calculator', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto('/');
     const bar = page.getByTestId('mobile-action-bar');

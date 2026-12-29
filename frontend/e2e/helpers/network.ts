@@ -1,12 +1,11 @@
 import { expect, type Page, type Request } from '@playwright/test';
 
 /**
- * Перевіряє, що під час `action()` і ще `ms` мс після нього НЕ було жодного
- * запиту, що задовольняє `match`.
+ * Checks that during `action()` and for another `ms` ms after it there was NO request that matches `match`.
  *
- * Підписка на `page.on('request')` робиться ДО action(), тому запит не можна
- * пропустити. Миттєва перевірка «результату немає» хибно-зелена: відповідь
- * приходить асинхронно, тож потрібне вікно очікування.
+ * The subscription to `page.on('request')` is made BEFORE action(), so the request cannot be missed.
+ * An instant check of "no result" gives a false green: the response arrives asynchronously, so a waiting
+ * window is needed.
  */
 export async function expectNoRequest(
   page: Page,
@@ -21,8 +20,8 @@ export async function expectNoRequest(
   page.on('request', listener);
   try {
     await action();
-    // Єдине дозволене місце для waitForTimeout: тут чекаємо саме на ВІДСУТНІСТЬ
-    // події, тож немає умови, яку можна було б дочекатися через expect/waitFor.
+    // The only permitted place for waitForTimeout: here we wait exactly for the ABSENCE of an event,
+    // so there is no condition that could be waited for via expect/waitFor.
     await page.waitForTimeout(ms);
   } finally {
     page.off('request', listener);

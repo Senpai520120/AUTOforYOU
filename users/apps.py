@@ -18,7 +18,7 @@ class UsersConfig(AppConfig):
 
 
 def check_lockout_cache(app_configs, **kwargs):
-    """Без общего кэша (Redis) блокировка входа считается в каждом воркере отдельно."""
+    """Without a shared cache (Redis) the login lock is counted separately in each worker."""
     from django.conf import settings
     from django.core.cache import caches
     from django.core.cache.backends.locmem import LocMemCache
@@ -33,7 +33,7 @@ def check_lockout_cache(app_configs, **kwargs):
 
 
 def check_captcha_provider(app_configs, **kwargs):
-    """CAPTCHA_PROVIDER=off допустим только при DEBUG=True и в тестах (задача 1.6)."""
+    """CAPTCHA_PROVIDER=off is allowed only with DEBUG=True and in tests (task 1.6)."""
     from django.conf import settings
 
     if settings.DEBUG or settings.IS_TESTING:

@@ -7,7 +7,8 @@ import { ABOUT_LABEL, HOME_LABEL } from '@/lib/labels';
 import { buildMetadata } from '@/lib/seo';
 import { breadcrumbLd } from '@/lib/jsonld';
 
-// Дані з API: без force-dynamic Next пререндерить сторінку під час build, коли backend недоступний.
+// Data from the API: without force-dynamic Next prerenders the page during build, when the backend is
+// unavailable.
 export const dynamic = 'force-dynamic';
 
 export async function generateMetadata(): Promise<Metadata> {

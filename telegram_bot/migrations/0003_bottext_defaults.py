@@ -1,7 +1,7 @@
 from django.db import migrations
 
-# Дефолтные тексты на момент миграции: копия, а не импорт живого реестра (позднейшие правки
-# реестра не должны менять уже выполненную миграцию).
+# Default texts at migration time: a copy, not an import of the live registry (later edits to the registry
+# must not change an already applied migration).
 DEFAULTS = {
     'start': "Ласкаво просимо до AUTOforYOU! 🚗\n\n/help — список команд\n/latest — останні оголошення\n/unlink — відв'язати акаунт\n\nЩоб отримувати сповіщення — прив'яжіть акаунт у особистому кабінеті.",
     'start_other_payload': "Ласкаво просимо до AUTOforYOU!\nДля прив'язки акаунту скористайтесь кнопкою в особистому кабінеті.",
@@ -31,7 +31,7 @@ DEFAULTS = {
 
 
 def fill_defaults(apps, schema_editor):
-    """Заливает дефолтные тексты; уже существующие (отредактированные) не трогает."""
+    """Inserts the default texts; does not touch the ones that already exist (edited)."""
     BotText = apps.get_model('telegram_bot', 'BotText')
     for key, text in DEFAULTS.items():
         BotText.objects.get_or_create(key=key, defaults={'text': text})
@@ -39,5 +39,5 @@ def fill_defaults(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [('telegram_bot', '0002_bottext')]
-    # Откат ничего не удаляет: отредактированные владельцем тексты не теряем (схему снимет 0002).
+    # Rollback deletes nothing: texts edited by the owner are not lost (the schema is removed by 0002).
     operations = [migrations.RunPython(fill_defaults, migrations.RunPython.noop)]

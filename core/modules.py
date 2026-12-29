@@ -1,17 +1,18 @@
-"""Флаги включения замороженных модулей (задача 2.8). Единственная точка чтения: module_enabled().
+"""Flags for enabling frozen modules (task 2.8). The only read point: module_enabled().
 
-Верхняя граница - переменные окружения (`LOTS_ENABLED` и др.): по умолчанию все модули выключены, смена значения
-требует перезапуска backend. Из админки включённый модуль можно только приостановить (9.36, core/switches.py).
+The upper bound is environment variables (`LOTS_ENABLED` etc.): by default all modules are off; changing a
+value
+requires a backend restart. From the admin an enabled module can only be paused (9.36, core/switches.py).
 """
 from core.switches import is_on
 
-# имя модуля -> имя настройки в core/settings.py
+# module name -> name of the setting in core/settings.py
 MODULE_FLAGS = {
     'lots': 'LOTS_ENABLED',
     'b2b': 'B2B_ENABLED',
     'dealers': 'DEALERS_ENABLED',
     'shipments': 'SHIPMENTS_ENABLED',
-    'vin_reports': 'VIN_REPORTS_ENABLED',  # 3.2a: carVertical-отчёт и реестры Opendatabot
+    'vin_reports': 'VIN_REPORTS_ENABLED',  # 3.2a: carVertical report and Opendatabot registries
     'buy_vs_import': 'BUY_VS_IMPORT_ENABLED',  # 4.12: import estimate on a private ad
     'mvs_registry': 'MVS_REGISTRY_ENABLED',  # 9.62: registrations by the open MVS register
     'dealer_feed': 'DEALER_FEED_ENABLED',  # 9.22: ads of a dealer kept in step with a file on the dealer's site
@@ -29,7 +30,7 @@ MODULE_REQUIRES = {'service_feed': 'services', 'service_feed_photos': 'service_f
 
 
 def module_enabled(name: str) -> bool:
-    """True, если модуль включён. Неизвестное имя - KeyError (опечатка не должна открывать модуль)."""
+    """True if the module is enabled. An unknown name raises KeyError (a typo must not open a module)."""
     required = MODULE_REQUIRES.get(name)
     if required and not module_enabled(required):
         return False

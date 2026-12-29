@@ -22,7 +22,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title: TITLE,
     description: 'Моделі авто, які популярно пригонять з США, і орієнтовна вартість пригону під ключ для кожної.',
     path: '/prigon',
-    // Порожній список або збій API не індексуються.
+    // An empty list or an API failure is not indexed.
     noindex: !list || list.length === 0,
   });
 }

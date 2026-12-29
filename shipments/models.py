@@ -89,7 +89,7 @@ class TrackingEvent(models.Model):
         max_length=20, choices=Shipment.Status.choices, verbose_name='Статус'
     )
     note = models.TextField(blank=True, verbose_name='Комментарий')
-    # Приватное хранилище (вне /media/): отдаёт только TrackingEventPhotoView с проверкой прав.
+    # Private storage (outside /media/): served only by TrackingEventPhotoView with a permission check.
     photo = SanitizedImageField(
         upload_to=UuidUploadTo('tracking_photos'), storage=private_media_storage,
         null=True, blank=True, verbose_name='Фото',
@@ -105,7 +105,7 @@ class TrackingEvent(models.Model):
         return f'{self.shipment.container_no} → {self.get_status_display()} ({self.created_at:%Y-%m-%d})'
 
     def get_photo_url(self):
-        """Защищённый URL фото (прямого /media/ у фото трекинга нет)."""
+        """The protected photo URL (tracking photos have no direct /media/ URL)."""
         if not self.photo or not self.pk:
             return None
         return reverse('tracking-event-photo', kwargs={'pk': self.shipment_id, 'event_id': self.pk})

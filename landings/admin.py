@@ -51,7 +51,7 @@ class ModelLandingPageAdmin(AdminOnlyMixin, admin.ModelAdmin):
     def calculation_total(self, obj):
         calc = build_landing_calculation(obj)
         if calc is None:
-            # Опублікована сторінка без розрахунку на сайті не показується (404) - це видно одразу.
+            # A published page with no calculation on the site is not shown (404) — this is visible at once.
             return 'немає розрахунку' + (' (сторінка прихована)' if obj.is_published else '')
         return f'${calc.get("total_usd_full") or calc["total_usd"]} / {calc["total_uah"]} грн'
 

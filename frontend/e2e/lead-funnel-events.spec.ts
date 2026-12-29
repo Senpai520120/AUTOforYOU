@@ -1,6 +1,6 @@
 /**
- * E2E: події воронки без ПДн (задача 10.15): lead_form_start - рівно один за перший ввід,
- * lead_submit_error - при відповіді 500 на відправку заявки.
+ * E2E: funnel events without PII (task 10.15): lead_form_start - exactly one for the first input,
+ * lead_submit_error - on a 500 response to the lead submission.
  */
 import type { Page, Request } from '@playwright/test';
 import { test, expect } from './fixtures';
@@ -17,8 +17,8 @@ async function openForm(page: Page) {
   await expect(page.getByRole('heading', { name: 'Залишити заявку брокеру' })).toBeVisible();
 }
 
-test.describe('Події воронки заявки', () => {
-  test('перший ввід шле рівно один lead_form_start, наступний - ні', async ({ page }) => {
+test.describe('Lead funnel events', () => {
+  test('the first input sends exactly one lead_form_start, the next ones send none', async ({ page }) => {
     await openForm(page);
     const starts: Request[] = [];
     page.on('request', (r) => { if (isMetric('lead_form_start')(r)) starts.push(r); });
@@ -31,7 +31,7 @@ test.describe('Події воронки заявки', () => {
     expect(starts).toHaveLength(1);
   });
 
-  test('відповідь 500 на відправку шле lead_submit_error', async ({ page }) => {
+  test('a 500 response to the submission sends lead_submit_error', async ({ page }) => {
     await openForm(page);
     await page.route('**/api/v1/leads/', (route) =>
       route.request().method() === 'POST'

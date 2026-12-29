@@ -13,7 +13,7 @@ import { buildMetadata } from '@/lib/seo';
 import { DEALER_PAGE_LABEL, SELLER_NOT_FOUND, VERIFIED_DEALER_LABEL, memberSinceLabel } from '@/lib/labels';
 import type { SellerProfile } from '@/lib/types';
 
-// Дані продавця змінюються з кожним оголошенням; під час збірки бекенд недоступний.
+// Seller data changes with every listing; during build the backend is unavailable.
 export const dynamic = 'force-dynamic';
 
 type Params = Promise<{ id: string }>;
@@ -40,10 +40,10 @@ function pageNumber(raw: string | string[] | undefined): number {
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { id } = await params;
-  // Поки власник не вирішив інакше — сторінки продавців не індексуються (8.6).
+  // Until the owner decides otherwise, seller pages are not indexed (8.6).
   const data = (await isC2CEnabled()) ? await loadSeller(id, 1) : { kind: 'not-found' as const };
   const title = data.kind === 'ok' ? `Продавець ${data.seller.display_name}` : SELLER_NOT_FOUND;
-  // У canonical — лише id з відповіді сервера, не сирий сегмент URL.
+  // In the canonical — only the id from the server response, not the raw URL segment.
   const path = data.kind === 'ok' ? `/sellers/${data.seller.id}` : '/ua';
   return buildMetadata({ title, description: `${title}: оголошення та відгуки на AUTOforYOU`, path, noindex: true });
 }
@@ -53,7 +53,7 @@ export default async function SellerPage({ params, searchParams }: { params: Par
   const { id } = await params;
   let page = pageNumber((await searchParams).page);
   let data = await loadSeller(id, page);
-  // ?page= більше за кількість сторінок: DRF віддає 404 — показуємо першу сторінку, а не «не знайдено».
+  // ?page= beyond the number of pages: DRF returns 404 — we show the first page, not "not found".
   if (data.kind === 'not-found' && page > 1) {
     page = 1;
     data = await loadSeller(id, 1);

@@ -1,4 +1,4 @@
-"""Снимает самозваную роль admin: без is_superuser она прав не давала и не должна числиться."""
+"""Removes the self-appointed admin role: without is_superuser it gave no rights and must not be listed."""
 from django.db import migrations
 
 

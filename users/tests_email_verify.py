@@ -1,4 +1,4 @@
-"""Подтверждение email и ограничения до него (задача 1.6)."""
+"""Email confirmation and the restrictions before it (task 1.6)."""
 import re
 from datetime import datetime, timedelta
 from unittest import mock
@@ -389,7 +389,7 @@ class TestCaptchaProviderSystemCheck(CleanCacheTestCase):
 
 @override_settings(SITE_URL='https://site.test')
 class RegisterEmailSentFlagTests(CleanCacheTestCase):
-    """A8: ответ 201 сообщает, настроена ли почта; для занятого email ответ тот же."""
+    """A8: the 201 response reports whether mail is configured; for a busy email the response is the same."""
 
     def test_email_sent_true_when_mail_configured(self):
         resp = APIClient().post(REGISTER_URL, REG, format='json')
@@ -405,7 +405,7 @@ class RegisterEmailSentFlagTests(CleanCacheTestCase):
 
     def _new_and_taken_responses(self):
         new = APIClient().post(REGISTER_URL, REG, format='json')
-        cache.clear()  # лимиты регистрации не мешают второму запросу
+        cache.clear()  # registration limits do not get in the way of a second request
         taken = APIClient().post(REGISTER_URL, REG, format='json')
         self.assertEqual(new.status_code, status.HTTP_201_CREATED)
         self.assertEqual(taken.status_code, status.HTTP_201_CREATED)
@@ -413,7 +413,7 @@ class RegisterEmailSentFlagTests(CleanCacheTestCase):
 
     def test_taken_email_response_is_identical_when_mail_configured(self):
         new, taken = self._new_and_taken_responses()
-        self.assertEqual(new, taken)  # в ответе нет id и других различающихся полей
+        self.assertEqual(new, taken)  # the response has no id and other differing fields
         self.assertIs(new['email_sent'], True)
 
     @override_settings(EMAIL_MODE='auto', EMAIL_BACKEND='django.core.mail.backends.console.EmailBackend')

@@ -1,7 +1,7 @@
-"""Чернетки текстів «Як працює пригон» і FAQ (задача 2.13).
+"""Draft texts of «Як працює пригон» and FAQ (task 2.13).
 
-Усі записи неактивні. Терміни й умови - позначка [ПЕРЕВІРИТИ З БРОКЕРОМ: ...]; власник замінює її
-реальним текстом в адмінці й вмикає запис. Чисел і строків у коді немає.
+All records are inactive. Terms and conditions carry the marker [ПЕРЕВІРИТИ З БРОКЕРОМ: ...]; the owner
+replaces it with the real text in the admin and enables the record. The code has no numbers or deadlines.
 """
 from django.db import migrations
 

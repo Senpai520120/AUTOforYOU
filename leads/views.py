@@ -70,7 +70,7 @@ REPLAY_HEADER = 'Idempotent-Replay'
 
 
 def _idempotency_key(request):
-    """UUID из заголовка Idempotency-Key; отсутствует или невалиден - None (заявка создаётся как обычно)."""
+    """UUID from the Idempotency-Key header; missing or invalid — None (the lead is created as usual)."""
     raw = request.headers.get(IDEMPOTENCY_HEADER)
     if not raw:
         return None
@@ -88,7 +88,7 @@ def _replay_response(lead):
 
 
 def _fake_public_id():
-    """Правдоподобный следующий номер: счётчик года + 1, без инкремента и записи."""
+    """A plausible next number: the year counter + 1, without incrementing or writing."""
     year = timezone.now().year
     last = LeadCounter.objects.filter(year=year).values_list('last_number', flat=True).first() or 0
     return f'AFY-{year}-{last + 1:04d}'
@@ -96,24 +96,27 @@ def _fake_public_id():
 
 @extend_schema(
     tags=['leads'],
-    summary='Заявка брокеру',
-    description='Гость или вошедший пользователь. Порядок: throttle, honeypot (заполнен: тихий 201 без записи), '
-                '503 при пустом partner_name, поиск по Idempotency-Key (до капчи), капча (400 captcha_failed), поля. '
-                'Тот же ключ и телефон: 200 с первой заявкой и заголовком Idempotent-Replay, без новой записи. '
-                'Тот же ключ и другой телефон: 409 без данных. Тот же телефон в окне '
-                'LEAD_DUPLICATE_WINDOW_MINUTES: новая заявка с пометкой «повтор» (в ответе не видна). '
-                'ПДн в ответе не возвращаются.',
+    summary='Lead to the broker',
+    description='Guest or logged-in user. Order: throttle, honeypot (filled: silent 201 without a record), '
+                '503 when partner_name is empty, lookup by Idempotency-Key (before the captcha), captcha '
+                    '(400 captcha_failed), fields. '
+                'Same key and phone: 200 with the first lead and the Idempotent-Replay header, without a '
+                    'new record. '
+                'Same key and another phone: 409 without data. The same phone within '
+                'LEAD_DUPLICATE_WINDOW_MINUTES: a new lead with the mark «повтор» (not visible in the '
+                    'response). '
+                'Personal data is not returned in the response.',
     parameters=[OpenApiParameter(
         name='Idempotency-Key', type=OpenApiTypes.UUID, location=OpenApiParameter.HEADER, required=False,
-        description='UUID одной отправки формы. Невалидный заголовок игнорируется.')],
+        description='UUID of one form submission. An invalid header is ignored.')],
     request=LeadCreateSerializer,
     responses={
-        200: OpenApiResponse(response=LeadCreatedSerializer, description='Повтор отправки: первая заявка'),
+        200: OpenApiResponse(response=LeadCreatedSerializer, description='Repeat submission: the first lead'),
         201: LeadCreatedSerializer,
-        409: OpenApiResponse(description='Ключ уже использован с другими данными'),
-        400: OpenApiResponse(description='Ошибка полей или captcha_failed'),
-        429: OpenApiResponse(description='Лимит заявок'),
-        503: OpenApiResponse(description='Партнер не налаштований'),
+        409: OpenApiResponse(description='The key is already used with other data'),
+        400: OpenApiResponse(description='Field error or captcha_failed'),
+        429: OpenApiResponse(description='Lead limit'),
+        503: OpenApiResponse(description='Partner not configured'),
     },
 )
 class LeadCreateView(APIView):
@@ -122,7 +125,7 @@ class LeadCreateView(APIView):
     throttle_scope = 'lead'
 
     def post(self, request):
-        # Throttle уже отработал в initial(). Дальше: honeypot -> 503 -> капча -> поля -> создание.
+        # The throttle has already run in initial(). Next: honeypot -> 503 -> captcha -> fields -> creation.
         data = request.data
         if not isinstance(data, Mapping):
             raise ValidationError({'non_field_errors': ['Очікується JSON-обʼєкт.']})
@@ -136,11 +139,11 @@ class LeadCreateView(APIView):
             return Response(PARTNER_NOT_CONFIGURED, status=status.HTTP_503_SERVICE_UNAVAILABLE)
         key = _idempotency_key(request)
         if key is not None:
-            # До капчи: токен одноразовый, у повторной отправки он уже использован.
+            # Before the captcha: the token is one-time; on a repeat submission it is already used.
             try:
                 phone = normalize_phone(data.get('phone'))
             except DjangoValidationError:
-                phone = None  # обычная валидация ниже вернёт 400
+                phone = None  # the regular validation below returns 400
             if phone:
                 try:
                     replay = find_replay(key, phone)
@@ -151,7 +154,8 @@ class LeadCreateView(APIView):
         try:
             require_captcha(request, data, point='lead')
         except cache_errors() as exc:
-            # Капча (одноразовый nonce в кэше) без Redis не проверяется; fail-open для неё НЕ делаем (10.16).
+            # The captcha (a one-time nonce in the cache) is not checked without Redis; we do NOT make it fail-open
+            # (10.16).
             logger.warning('lead.captcha_cache_down (%s)', type(exc).__name__)
             _alert_once()
             return Response(CACHE_DOWN, status=status.HTTP_503_SERVICE_UNAVAILABLE)
@@ -169,7 +173,7 @@ class LeadCreateView(APIView):
         except AccountGone:
             raise session_ended() from None
         except IntegrityError:
-            # Гонка: параллельный запрос с тем же ключом успел раньше (уникальный индекс). Не наш случай - 500.
+            # Race: a parallel request with the same key got there first (unique index). Not our case — 500.
             if key is None:
                 raise
             try:
@@ -183,8 +187,8 @@ class LeadCreateView(APIView):
 
 
 @extend_schema(
-    tags=['leads'], summary='Що показувати у формах: лист і згода на розсилку',
-    description='email_available: пошта налаштована. marketing_consent_text порожній: прапорця розсилки немає.',
+    tags=['leads'], summary='What to show in forms: email and mailing consent',
+    description='email_available: email is configured. marketing_consent_text is empty: there is no mailing checkbox.',
     responses=EmailOptionsSerializer,
 )
 class EmailOptionsView(PageDataMixin, APIView):
@@ -198,14 +202,15 @@ class EmailOptionsView(PageDataMixin, APIView):
 
 
 @extend_schema(
-    tags=['leads'], summary='Надіслати собі розрахунок',
-    description='Гість або вошедший. Шаблон листа фіксований, від клієнта лише адреса. Розрахунок гостя '
-                'потребує calculation_token, чужий розрахунок - 404. Капча та ліміти за IP і за адресою.',
+    tags=['leads'], summary='Send the calculation to yourself',
+    description='Guest or logged-in user. The letter template is fixed; the client sends only the address. '
+                'A guest needs calculation_token; a calculation of another user gets 404. '
+                'Captcha and limits by IP and by address.',
     request=SendCalculationSerializer,
-    responses={204: None, 400: OpenApiResponse(description='Ошибка полей или captcha_failed'),
-               404: OpenApiResponse(description='Розрахунок не знайдено'),
-               429: OpenApiResponse(description='Лимит писем'),
-               503: OpenApiResponse(description='Пошта не налаштована')},
+    responses={204: None, 400: OpenApiResponse(description='Field error or captcha_failed'),
+               404: OpenApiResponse(description='Calculation not found'),
+               429: OpenApiResponse(description='Mail limit'),
+               503: OpenApiResponse(description='Email not configured')},
 )
 class SendCalculationView(APIView):
     permission_classes = [permissions.AllowAny]
@@ -228,7 +233,7 @@ class SendCalculationView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-@extend_schema(tags=['leads'], summary='Мои заявки', responses=LeadMineSerializer(many=True))
+@extend_schema(tags=['leads'], summary='My leads', responses=LeadMineSerializer(many=True))
 class MyLeadsView(generics.ListAPIView):
     permission_classes = [permissions.IsAuthenticated]
     serializer_class = LeadMineSerializer
@@ -237,7 +242,7 @@ class MyLeadsView(generics.ListAPIView):
         return Lead.objects.filter(user=self.request.user).order_by('-created_at', '-pk')
 
 
-# ---- Кабинет брокера (задача 2.4). Видят все заявки: broker и admin; moderator/buyer/dealer - 403. ----
+# ---- Broker cabinet (task 2.4). Visible to: broker and admin; moderator/buyer/dealer - 403. ----
 
 MAX_FILTER_LEN = 100
 TAKEN_BY_OTHER = 'Заявку вже взяв інший брокер'
@@ -263,21 +268,23 @@ def _broker_queryset():
 
 
 _BROKER_ERRORS = {
-    401: OpenApiResponse(description='Не авторизован'),
-    403: OpenApiResponse(description='Не broker и не admin'),
-    404: OpenApiResponse(description='Заявку не знайдено'),
+    401: OpenApiResponse(description='Not authenticated'),
+    403: OpenApiResponse(description='Not broker and not admin'),
+    404: OpenApiResponse(description='Lead not found'),
 }
 
 
 @extend_schema(
     tags=['broker'],
-    summary='Заявки (кабинет брокера)',
-    description='Только broker и admin. Фильтры по whitelist: status, source, assigned_to=me|none, '
-                'reminder=today (открытое напоминание на сегодня или раньше, по Киеву), utm_source '
-                '(точное совпадение, до 100 символов), search (имя или телефон), ordering=created_at|-created_at. '
-                'Неизвестное значение фильтра или слишком длинное значение дают 400. '
-                'В ответе new_count - число новых заявок, median_response_minutes - медиана минут до первой '
-                'смены статуса человеком по заявкам за 30 дней (null, если таких нет).',
+    summary='Leads (broker cabinet)',
+    description='Only broker and admin. Filters by whitelist: status, source, assigned_to=me|none, '
+                'reminder=today (an open reminder for today or earlier, Kyiv time), utm_source '
+                '(exact match, up to 100 characters), search (name or phone), '
+                    'ordering=created_at|-created_at. '
+                'An unknown filter value or a too-long value gives 400. '
+                'The response has new_count — the number of new leads, median_response_minutes — the '
+                    'median minutes to the first '
+                'status change by a person for leads over the last 30 days (null if there are none).',
     responses={200: BrokerLeadListSerializer(many=True), 401: _BROKER_ERRORS[401], 403: _BROKER_ERRORS[403]},
 )
 class BrokerLeadListView(generics.ListAPIView):
@@ -358,16 +365,16 @@ class _BrokerLeadMixin:
         return Response(BrokerLeadDetailSerializer(lead, context={'request': self.request}).data)
 
 
-@extend_schema(tags=['broker'], summary='Картка заявки (кабинет брокера)',
+@extend_schema(tags=['broker'], summary='Lead card (broker cabinet)',
                responses={200: BrokerLeadDetailSerializer, **_BROKER_ERRORS})
 class BrokerLeadDetailView(_BrokerLeadMixin, APIView):
     def get(self, request, pk):
         return self.detail(self.get_lead(pk))
 
 
-@extend_schema(tags=['broker'], summary='Змінити статус заявки', request=StatusChangeSerializer,
-               responses={200: BrokerLeadDetailSerializer, 400: OpenApiResponse(description='Недопустимий перехід'),
-                          409: OpenApiResponse(description='Заявку вже взяв інший брокер'), **_BROKER_ERRORS})
+@extend_schema(tags=['broker'], summary='Change the lead status', request=StatusChangeSerializer,
+               responses={200: BrokerLeadDetailSerializer, 400: OpenApiResponse(description='Invalid transition'),
+                          409: OpenApiResponse(description='Lead already taken by another broker'), **_BROKER_ERRORS})
 class BrokerLeadStatusView(_BrokerLeadMixin, APIView):
     def post(self, request, pk):
         lead = self.get_lead(pk)
@@ -383,9 +390,9 @@ class BrokerLeadStatusView(_BrokerLeadMixin, APIView):
         return self.detail(lead)
 
 
-@extend_schema(tags=['broker'], summary='Взяти заявку в роботу', request=None,
-               responses={200: BrokerLeadDetailSerializer, 400: OpenApiResponse(description='Заявку закрито'),
-                          409: OpenApiResponse(description='Заявку вже взяв інший брокер'), **_BROKER_ERRORS})
+@extend_schema(tags=['broker'], summary='Take the lead into work', request=None,
+               responses={200: BrokerLeadDetailSerializer, 400: OpenApiResponse(description='Lead closed'),
+                          409: OpenApiResponse(description='Lead already taken by another broker'), **_BROKER_ERRORS})
 class BrokerLeadTakeView(_BrokerLeadMixin, APIView):
     def post(self, request, pk):
         lead = self.get_lead(pk)
@@ -398,10 +405,10 @@ class BrokerLeadTakeView(_BrokerLeadMixin, APIView):
         return self.detail(lead)
 
 
-@extend_schema(tags=['broker'], summary='Статус партнера (вручну, окремо від статусу заявки)',
+@extend_schema(tags=['broker'], summary='Partner status (manually, separate from the lead status)',
                request=PartnerStatusSerializer,
-               responses={200: BrokerLeadDetailSerializer, 400: OpenApiResponse(description='Невідомий статус'),
-                          409: OpenApiResponse(description='Заявку вже взяв інший брокер'), **_BROKER_ERRORS})
+               responses={200: BrokerLeadDetailSerializer, 400: OpenApiResponse(description='Unknown status'),
+                          409: OpenApiResponse(description='Lead already taken by another broker'), **_BROKER_ERRORS})
 class BrokerLeadPartnerStatusView(_BrokerLeadMixin, APIView):
     def post(self, request, pk):
         lead = self.get_lead(pk)
@@ -415,10 +422,10 @@ class BrokerLeadPartnerStatusView(_BrokerLeadMixin, APIView):
         return self.detail(lead)
 
 
-@extend_schema(tags=['broker'], summary='Кваліфікація заявки (чотири відповіді так/ні)',
+@extend_schema(tags=['broker'], summary='Lead qualification (four yes/no answers)',
                request=QualificationSerializer,
                responses={200: BrokerLeadDetailSerializer,
-                          409: OpenApiResponse(description='Заявку вже взяв інший брокер'), **_BROKER_ERRORS})
+                          409: OpenApiResponse(description='Lead already taken by another broker'), **_BROKER_ERRORS})
 class BrokerLeadQualificationView(_BrokerLeadMixin, APIView):
     def post(self, request, pk):
         lead = self.get_lead(pk)
@@ -438,16 +445,16 @@ class _BrokerWriteView(_BrokerLeadMixin, APIView):
 
 
 _CRM_ERRORS = {
-    409: OpenApiResponse(description='Заявку вже взяв інший брокер'),
-    429: OpenApiResponse(description='Забагато змін'),
+    409: OpenApiResponse(description='Lead already taken by another broker'),
+    429: OpenApiResponse(description='Too many changes'),
     **_BROKER_ERRORS,
 }
 
 
-@extend_schema(tags=['broker'], summary='Додати нотатку (бачать лише брокери та адміністратори)',
+@extend_schema(tags=['broker'], summary='Add a note (visible only to brokers and administrators)',
                request=NoteCreateSerializer,
-               responses={201: BrokerLeadDetailSerializer, 400: OpenApiResponse(description='Порожньо або задовго'),
-                          409: OpenApiResponse(description='Дані клієнта стерто'),
+               responses={201: BrokerLeadDetailSerializer, 400: OpenApiResponse(description='Empty or too long'),
+                          409: OpenApiResponse(description='Client data erased'),
                           429: _CRM_ERRORS[429], **_BROKER_ERRORS})
 class BrokerLeadNoteView(_BrokerWriteView):
     def post(self, request, pk):
@@ -464,11 +471,11 @@ class BrokerLeadNoteView(_BrokerWriteView):
 
 
 class BrokerLeadReminderView(_BrokerWriteView):
-    @extend_schema(tags=['broker'], summary='Поставити або перенести нагадування «зателефонувати»',
+    @extend_schema(tags=['broker'], summary='Set or move the «зателефонувати» reminder',
                    request=ReminderSetSerializer,
-                   responses={200: BrokerLeadDetailSerializer, 400: OpenApiResponse(description='Невірний час'),
+                   responses={200: BrokerLeadDetailSerializer, 400: OpenApiResponse(description='Invalid time'),
                               **_CRM_ERRORS,
-                              409: OpenApiResponse(description='Заявку взяв інший брокер або дані клієнта стерто')})
+                              409: OpenApiResponse(description='Lead taken by another broker or client data erased')})
     def put(self, request, pk):
         lead = self.get_lead(pk)
         serializer = ReminderSetSerializer(data=request.data)
@@ -482,7 +489,7 @@ class BrokerLeadReminderView(_BrokerWriteView):
             return Response({'detail': ERASED}, status=status.HTTP_409_CONFLICT)
         return self.detail(lead)
 
-    @extend_schema(tags=['broker'], summary='Скасувати нагадування',
+    @extend_schema(tags=['broker'], summary='Cancel the reminder',
                    responses={200: BrokerLeadDetailSerializer, **_CRM_ERRORS})
     def delete(self, request, pk):
         return self._close(request, pk, ReminderStatus.CANCELLED)
@@ -501,16 +508,16 @@ class BrokerLeadReminderView(_BrokerWriteView):
 class BrokerLeadReminderDoneView(BrokerLeadReminderView):
     http_method_names = ['post', 'options']
 
-    @extend_schema(tags=['broker'], summary='Нагадування виконано', request=None,
+    @extend_schema(tags=['broker'], summary='Reminder done', request=None,
                    responses={200: BrokerLeadDetailSerializer, **_CRM_ERRORS})
     def post(self, request, pk):
         return self._close(request, pk, ReminderStatus.DONE)
 
 
-@extend_schema(tags=['broker'], summary='Передати заявку іншому брокеру або зняти відповідального',
+@extend_schema(tags=['broker'], summary='Pass the lead to another broker or clear the responsible person',
                request=AssigneeSerializer,
                responses={200: BrokerLeadDetailSerializer,
-                          400: OpenApiResponse(description='Не активний брокер або заявку закрито'),
+                          400: OpenApiResponse(description='Not an active broker or lead closed'),
                           **_CRM_ERRORS})
 class BrokerLeadAssigneeView(_BrokerWriteView):
     def post(self, request, pk):
@@ -529,14 +536,14 @@ class BrokerLeadAssigneeView(_BrokerWriteView):
         return self.detail(lead)
 
 
-@extend_schema(tags=['broker'], summary='Фактичні витрати виданого авто (порівняння з розрахунком)',
-               description='Замінює запис цілком: пропущена стаття стає порожньою. Лише відповідальний брокер '
-                           'або адміністратор, лише для виданої заявки.',
+@extend_schema(tags=['broker'], summary='Actual costs of the sold car (compared with the calculation)',
+               description='Replaces the record entirely: a skipped item becomes empty. Only the responsible broker '
+                           'or an administrator, only for a sold lead.',
                request=DealActualSerializer,
                responses={200: BrokerLeadDetailSerializer,
-                          400: OpenApiResponse(description='Невірна сума, ПДн у коментарі або авто ще не видано'),
+                          400: OpenApiResponse(description='Invalid amount, personal data in the comment, or the car is not sold yet'),
                           **_CRM_ERRORS,
-                          409: OpenApiResponse(description='Заявка іншого брокера або дані клієнта стерто')})
+                          409: OpenApiResponse(description='Lead of another broker or client data erased')})
 class BrokerLeadActualView(_BrokerWriteView):
     def put(self, request, pk):
         lead = self.get_lead(pk)
@@ -554,7 +561,7 @@ class BrokerLeadActualView(_BrokerWriteView):
         return self.detail(lead)
 
 
-@extend_schema(tags=['broker'], summary='Активні брокери (кому передати заявку)',
+@extend_schema(tags=['broker'], summary='Active brokers (to whom the lead can be passed)',
                responses={200: BrokerRefSerializer(many=True), 401: _BROKER_ERRORS[401], 403: _BROKER_ERRORS[403]})
 class BrokerStaffListView(APIView):
     permission_classes = [IsBrokerOrAdmin]
@@ -565,12 +572,13 @@ class BrokerStaffListView(APIView):
 
 
 @extend_schema(
-    tags=['broker'], summary='CSV-експорт заявок (без персональних даних)',
-    description='Только broker и admin. Параметры: status, date_from, date_to (YYYY-MM-DD, по UTC, включительно). '
-                'Колонки без имени, телефона, email, комментария, referrer и URL. Каждая выгрузка пишется в аудит.',
-    responses={(200, 'text/csv'): OpenApiResponse(description='CSV-файл'),
-               400: OpenApiResponse(description='Неверный фильтр'),
-               401: _BROKER_ERRORS[401], 403: _BROKER_ERRORS[403], 429: OpenApiResponse(description='Лимит выгрузок')},
+    tags=['broker'], summary='CSV export of leads (no personal data)',
+    description='Only broker and admin. Parameters: status, date_from, date_to (YYYY-MM-DD, UTC, inclusive). '
+                'Columns without name, phone, email, comment, referrer and URL. Each export is written to '
+                    'the audit.',
+    responses={(200, 'text/csv'): OpenApiResponse(description='CSV file'),
+               400: OpenApiResponse(description='Invalid filter'),
+               401: _BROKER_ERRORS[401], 403: _BROKER_ERRORS[403], 429: OpenApiResponse(description='Export limit')},
 )
 class LeadExportView(APIView):
     permission_classes = [IsBrokerOrAdmin]

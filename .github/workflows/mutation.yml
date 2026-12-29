@@ -1,16 +1,16 @@
-# Мутационное тестирование (cosmic-ray) критичных модулей. Долго (калькулятор - часы),
-# поэтому не на каждом PR: раз в неделю, вручную (Actions -> Mutation testing -> Run) и на PR,
-# которые меняют саму настройку мутаций (тогда только быстрый модуль security).
-# Локально: bash scripts/mutation.sh <calculator|security|liqpay>.
+# Mutation testing (cosmic-ray) of critical modules. Slow (calculator - hours),
+# so not on every PR: weekly, manually (Actions -> Mutation testing -> Run) and on PRs
+# that change the mutation settings themselves (then only the fast security module).
+# Locally: bash scripts/mutation.sh <calculator|security|liqpay>.
 name: Mutation testing
 
 on:
   schedule:
-    - cron: "0 2 * * 0"   # воскресенье 02:00 UTC
+    - cron: "0 2 * * 0"   # Sunday 02:00 UTC
   workflow_dispatch:
     inputs:
       module:
-        description: "Модуль (all | calculator | security | liqpay | payments | access | deals | antispam | sso | callback | posting)"
+        description: "Module (all | calculator | security | liqpay | payments | access | deals | antispam | sso | callback | posting)"
         default: all
   pull_request:
     branches: [main]
@@ -38,10 +38,10 @@ jobs:
     env:
       LIQPAY_PUBLIC_KEY: dummy
       LIQPAY_PRIVATE_KEY: dummy
-      # Порог выживших мутантов, % (2026-11-26: calculator 11.6, security 0, liqpay 0).
-      # Поднимать планку - снижать число.
+      # Surviving mutants threshold, % (2026-11-26: calculator 11.6, security 0, liqpay 0).
+      # Raising the bar means lowering the number.
       MUTATION_MAX_SURVIVAL: "15"
-      # У раннера ubuntu-latest 4 vCPU: 4 воркера, каждый в своей копии репо.
+      # The ubuntu-latest runner has 4 vCPUs: 4 workers, each in its own copy of the repo.
       MUTATION_WORKERS: "4"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

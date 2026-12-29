@@ -1,19 +1,19 @@
 /**
- * Згода на використання сховища браузера.
+ * Consent to the use of browser storage.
  *
- * Вхід в акаунт живе в httpOnly-cookie access/refresh і cookie csrftoken (задача 1.4) —
- * вони строго необхідні, згоди не потребують. Сам вибір зберігається в localStorage.
- * Для ePrivacy/GDPR і ЗУ «Про захист персональних даних» cookie і localStorage
- * рівнозначні: згода потрібна для всього, що не є строго необхідним для роботи сервісу.
+ * The sign-in lives in the httpOnly cookies access/refresh and the csrftoken cookie (task 1.4) —
+ * they are strictly necessary, no consent is needed. The choice itself is stored in localStorage.
+ * For ePrivacy/GDPR and the Ukrainian law «Про захист персональних даних», cookies and localStorage
+ * are equivalent: consent is needed for everything that is not strictly necessary for the service to work.
  *
- * Аналітики на сайті зараз немає. Гейт написано заздалегідь, щоб при її
- * підключенні трекери фізично не могли стартувати без згоди користувача:
- * єдина дозволена точка запуску — hasAnalyticsConsent().
+ * There is no analytics on the site yet. The gate was written in advance so that when it is connected,
+ * trackers physically cannot start without the user's consent:
+ * the only permitted launch point is hasAnalyticsConsent().
  */
 
 export type ConsentLevel = 'necessary' | 'all';
 
-/** Збережений вибір. Старе значення-рядок читається як { level, version: null, ts: null }. */
+/** The saved choice. An old string value is read as { level, version: null, ts: null }. */
 export interface StoredConsent {
   level: ConsentLevel;
   version: string | null;
@@ -23,13 +23,16 @@ export interface StoredConsent {
 const STORAGE_KEY = 'cookie_consent';
 const CHANGE_EVENT = 'consent:change';
 const OPEN_EVENT = 'consent:open';
-/** Optional data kept only with «Прийняти всі» (lib/recently-viewed.ts). No imports here: consent.spec runs this file alone. */
+/**
+ * Optional data kept only with «Прийняти всі» (lib/recently-viewed.ts). No imports here: consent.spec runs
+ * this file alone.
+ */
 export const RECENTLY_VIEWED_KEY = 'recently_viewed_listings';
-/** Unfinished ad form (lib/listing-draft.ts): one key per account, kept only with «Прийняти всі». */
+/** An unfinished ad form (lib/listing-draft.ts): one key per account, kept only with «Прийняти всі». */
 export const LISTING_DRAFT_PREFIX = 'listing_draft:';
 
-// Поточна версія документів: її реєструє банер після отримання публічних налаштувань.
-// Так setConsent(level) без другого аргументу (CookieSettings) теж пише версію.
+// The current version of the documents: the banner registers it after receiving the public settings.
+// So setConsent(level) without a second argument (CookieSettings) also writes the version.
 let currentVersion = '';
 let currentReconsentRequired = false;
 
@@ -38,12 +41,13 @@ export function registerLegalVersion(version: string | null | undefined, reconse
   const changed = next !== currentVersion || reconsentRequired !== currentReconsentRequired;
   currentVersion = next;
   currentReconsentRequired = reconsentRequired;
-  // hasAnalyticsConsent() залежить від версії: підписники (завантажувач аналітики) мають перерахувати стан.
+  // hasAnalyticsConsent() depends on the version: the subscribers (the analytics loader) must recompute the
+  // state.
   if (changed && typeof window !== 'undefined') window.dispatchEvent(new Event(CHANGE_EVENT));
 }
 
-// localStorage кидает исключение в приватном режиме и при отключённом хранилище.
-// Отсутствие возможности сохранить выбор не должно ронять страницу.
+// localStorage throws an exception in private mode and when storage is disabled.
+// The inability to save the choice must not break the page.
 function safeRead(): string | null {
   try {
     return window.localStorage.getItem(STORAGE_KEY);
@@ -86,7 +90,7 @@ export function clearListingDrafts(keepUserId?: number): void {
 
 const isLevel = (v: unknown): v is ConsentLevel => v === 'all' || v === 'necessary';
 
-/** Безпечний розбір сирого значення; пошкоджене значення -> null (як при першому візиті). */
+/** Safe parsing of the raw value; a damaged value → null (as on the first visit). */
 export function parseConsent(raw: string | null): StoredConsent | null {
   if (raw === null) return null;
   if (isLevel(raw)) return { level: raw, version: null, ts: null };
@@ -106,7 +110,7 @@ export function parseConsent(raw: string | null): StoredConsent | null {
   return null;
 }
 
-/** Сирий рядок із сховища (примітив: стабільний знімок для useSyncExternalStore). */
+/** The raw string from the storage (a primitive: a stable snapshot for useSyncExternalStore). */
 export function getRawConsent(): string | null {
   if (typeof window === 'undefined') return null;
   return safeRead();
@@ -116,7 +120,7 @@ export function readConsent(): StoredConsent | null {
   return parseConsent(getRawConsent());
 }
 
-/** Поточний вибір користувача. null — вибір ще не зроблено. */
+/** The current choice of the user. null — no choice has been made yet. */
 export function getConsent(): ConsentLevel | null {
   return readConsent()?.level ?? null;
 }
@@ -133,8 +137,8 @@ export function setConsent(level: ConsentLevel, version: string | null = current
 }
 
 /**
- * Чи питати знову: тільки якщо версія змінилась І адмін вимагає повторної згоди.
- * Порожня поточна версія (не задана власником) ніколи не викликає повторного запиту.
+ * Whether to ask again: only if the version changed AND the admin requires re-consent.
+ * An empty current version (not set by the owner) never causes a repeated request.
  */
 export function shouldAskAgain(
   storedVersion: string | null,
@@ -144,7 +148,7 @@ export function shouldAskAgain(
   return reconsentRequired && !!currentVersion && storedVersion !== currentVersion;
 }
 
-/** Відкрити панель вибору cookie з будь-якої сторінки (кнопка в футері). */
+/** Open the cookie choice panel from any page (a button in the footer). */
 export function openConsentSettings(): void {
   if (typeof window === 'undefined') return;
   window.dispatchEvent(new Event(OPEN_EVENT));
@@ -156,7 +160,7 @@ export function subscribeConsentOpen(onOpen: () => void): () => void {
   return () => window.removeEventListener(OPEN_EVENT, onOpen);
 }
 
-/** Відкликання згоди — вимога ст. 11 ЗУ «Про захист персональних даних». */
+/** Withdrawal of consent — a requirement of article 11 of the Law «Про захист персональних даних». */
 export function clearConsent(): void {
   if (typeof window === 'undefined') return;
   safeWrite(null);
@@ -166,17 +170,17 @@ export function clearConsent(): void {
 }
 
 /**
- * Єдина точка, через яку дозволено запускати аналітику та будь-які трекери.
- * Поки повертає false завжди, доки користувач не обрав «Прийняти всі».
+ * The single point through which analytics and any trackers are allowed to start.
+ * It always returns false until the user has chosen «Прийняти всі».
  */
 export function hasAnalyticsConsent(): boolean {
   const stored = readConsent();
   if (stored?.level !== 'all') return false;
-  // Если по версии документов нужно спросить снова, прежняя «все» уже не действует.
+  // If by the version of the documents it is necessary to ask again, the former «all» no longer applies.
   return !shouldAskAgain(stored.version, currentVersion, currentReconsentRequired);
 }
 
-/** Підписка для useSyncExternalStore. Ловить і зміну в цій вкладці, і в сусідніх. */
+/** Subscription for useSyncExternalStore. Catches the change both in this tab and in neighbouring ones. */
 export function subscribeConsent(onChange: () => void): () => void {
   if (typeof window === 'undefined') return () => {};
   window.addEventListener(CHANGE_EVENT, onChange);

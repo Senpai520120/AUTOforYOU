@@ -6,11 +6,12 @@ from aiogram.types import TelegramObject
 
 class UserBindingMiddleware(BaseMiddleware):
     """
-    НЕ подключён к диспетчеру (5.4, 07-Q11): хендлеры не использовали результат, а SQL шёл на каждое
-    сообщение. /unlink ищет пользователя сам. Файл оставлен до решения владельца об удалении.
+    NOT connected to the dispatcher (5.4, 07-Q11): handlers did not use the result, and an SQL query ran for
+    every
+    message. /unlink looks up the user itself. The file is kept until the owner decides whether to delete it.
 
-    Ищет привязанного Django-пользователя по telegram_id и кладёт его в data.
-    Доступен в хендлерах как `telegram_user` и `is_linked`.
+    Looks up the linked Django user by telegram_id and puts it into data.
+    Available in handlers as `telegram_user` and `is_linked`.
     """
 
     async def __call__(

@@ -1,12 +1,14 @@
-"""Throttle, переживающий падение кэша (задача 10.16, E3).
+"""A throttle that survives a cache failure (task 10.16, E3).
 
-Решение оркестратора (допущение, владелец может поменять, см. LAUNCH_CHECKLIST «Redis»): при недоступном кэше
-лимит заявки и калькулятора ПРОПУСКАЕТ запрос (fail-open). Заявку по-прежнему защищают капча и идемпотентность
-(10.13), а отказ в приёме заявки из-за сбоя Redis стоил бы клиента. Остальные throttle (вход, телефоны) не
-затрагиваются и остаются строгими.
+Decision of the orchestrator (an assumption, the owner may change it, see LAUNCH_CHECKLIST "Redis"): when the
+cache is unavailable, the lead and calculator limit lets the request THROUGH (fail-open). The lead is still
+protected by captcha and idempotency (10.13), and refusing a lead because of a Redis failure would cost the
+client. Other throttles (login, phones) are not affected and stay strict.
 
-Сбой: ``logger.warning`` без ПДн и алерт владельцу через ``core.tasks._send_failed_task_alert``. Дедуп алерта -
-файл-маркер во временной папке (не Redis, он лежит): не чаще раза в ``ALERT_INTERVAL`` секунд на контейнер.
+Failure: ``logger.warning`` without personal data and an alert to the owner via
+``core.tasks._send_failed_task_alert``.
+Alert dedup - a marker file in the temp folder (not Redis, it is down): not more often than once every
+``ALERT_INTERVAL`` seconds per container.
 """
 import hmac
 import logging
@@ -25,7 +27,8 @@ ALERT_INTERVAL = 3600
 CACHE_ALERT_SUBJECT = 'AUTOforYOU: кеш (Redis) недоступний, ліміти запитів пропускаються'
 
 def cache_errors() -> tuple[type[BaseException], ...]:
-    """Ошибки недоступного кэша: сырые redis, builtin и django_redis.ConnectionInterrupted (его кидает DefaultClient)."""
+    """Errors of an unavailable cache: raw redis, builtin and django_redis.ConnectionInterrupted (DefaultClient
+raises it)."""
     errors: tuple[type[BaseException], ...] = (ConnectionError, TimeoutError)
     try:
         import redis
@@ -54,25 +57,26 @@ def _marker_path() -> Path:
 
 
 def _alert_once() -> None:
-    """Не чаще раза в ALERT_INTERVAL на контейнер: файл-маркер по mtime (Redis лежит, а память воркера у каждого своя)."""
+    """Not more often than once per ALERT_INTERVAL per container: a marker file by mtime (Redis is down,
+and each worker's memory is its own)."""
     marker = _marker_path()
     try:
         if marker.exists() and time.time() - marker.stat().st_mtime < ALERT_INTERVAL:
             return
         marker.touch()
     except OSError:
-        pass  # нет маркера - лучше лишний алерт, чем тишина
+        pass  # no marker - better an extra alert than silence
     threading.Thread(target=_notify_owner, daemon=True).start()
 
 
 class FailOpenScopedRateThrottle(ScopedRateThrottle):
-    """ScopedRateThrottle, который при сбое кэша пропускает запрос."""
+    """ScopedRateThrottle that lets the request through when the cache fails."""
 
     def allow_request(self, request, view):
         try:
             return super().allow_request(request, view)
         except cache_errors() as exc:
-            logger.warning('throttle %s: кеш недоступний (%s), запит пропущено', self.scope, type(exc).__name__)
+            logger.warning('throttle %s: cache unavailable (%s), request let through', self.scope, type(exc).__name__)
             _alert_once()
             return True
 

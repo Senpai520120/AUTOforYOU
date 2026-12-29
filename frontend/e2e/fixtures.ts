@@ -23,11 +23,11 @@ type Fixtures = {
   loginPage: LoginPage;
   calculatorPage: CalculatorPage;
   header: Header;
-  /** API-контекст з токеном ролі (Bearer — без cookie, тож CSRF не потрібен). */
+  /** API context with a role token (Bearer — no cookie, so CSRF is not needed). */
   api: (role: Role) => Promise<APIRequestContext>;
-  /** Унікальний email на тестовому домені. */
+  /** Unique email on the test domain. */
   uniqueEmail: string;
-  /** Шлях до storageState ролі: test.use({ storageState: storageStatePath('buyer') }). */
+  /** Path to the storageState of a role: test.use({ storageState: storageStatePath('buyer') }). */
   asRole: (role: Role) => string;
 };
 
@@ -51,7 +51,7 @@ export const test = base.extend<Options & Fixtures>({
     const contexts: APIRequestContext[] = [];
     await use(async (role) => {
       const state = JSON.parse(fs.readFileSync(storageStatePath(role), 'utf-8'));
-      // Значення httpOnly-cookie access — той самий JWT, що приймає заголовок Bearer.
+      // The value of the httpOnly access cookie — the same JWT that the Bearer header accepts.
       const access = (state.cookies ?? []).find((c: StoredCookie) => c.name === 'access')?.value;
       const ctx = await pwRequest.newContext({
         baseURL,

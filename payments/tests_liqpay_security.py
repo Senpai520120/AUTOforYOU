@@ -1,4 +1,5 @@
-"""Задача 1.15: закрытие находок аудита 2026-10-25 по LiqPay (F1-F6, F12, F14). Сеть не нужна, LiqPay не вызывается."""
+"""Task 1.15: closing the audit findings of 2026-10-25 for LiqPay (F1-F6, F12, F14).
+No network needed, LiqPay is not called."""
 import base64
 import hashlib
 import importlib.util
@@ -37,7 +38,7 @@ UNAVAILABLE = 'Оплата не налаштована'
 
 
 def signed(payment, status_='success', key=PRIV, **override):
-    """Подписанный callback LiqPay с полями, как у настоящего (amount/currency/action)."""
+    """A signed LiqPay callback with fields like a real one (amount/currency/action)."""
     payload = {'order_id': payment.order_id, 'status': status_, 'payment_id': 7, 'action': 'pay',
                'amount': str(payment.amount), 'currency': payment.currency}
     payload.update(override)
@@ -59,7 +60,7 @@ def make_payment(owner, listing, tariff, order_id='sec-1'):
         currency=tariff.currency, purpose=Payment.Purpose.LOCAL_LISTING_PROMOTE)
 
 
-class _Base(CleanCacheTestCase):  # кэш чистится: callback под anon-троттлингом, 60/час на весь прогон
+class _Base(CleanCacheTestCase):  # cache is cleared: the callback is under anon throttling, 60/hour for the whole run
     def setUp(self):
         super().setUp()
         self.owner = make_user()
@@ -184,7 +185,7 @@ class F2LegacyCheckoutTests(TestCase):
 
     @override_settings(PAYMENTS_LEGACY_CHECKOUT_ENABLED=True)
     def test_unknown_purpose_400(self):
-        # Даже если бы цена нашлась, неизвестный purpose отсекает сам сериализатор.
+        # Even if a price were found, the serializer itself rejects an unknown purpose.
         with mock.patch('payments.views.legacy_price_for', return_value=(Decimal('5.00'), 'UAH')):
             resp = self.client.post(CHECKOUT, self.body(self.own, purpose='steal_everything'), format='json')
         self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
@@ -400,7 +401,7 @@ class F3TransitionTests(_Base):
         self.assertIsNone(self.promoted_until())
 
     def test_deleted_tariff_checked_before_unlock_listing(self):
-        # Проверка «объявление/тариф удалены» идёт до unlock_listing: при False данные не меняются.
+        # The check for a deleted ad/tariff runs before unlock_listing: on False the data is not changed.
         from unittest.mock import patch
         self.payment.status = Payment.Status.COMPLETED
         self.payment.save()
@@ -418,7 +419,8 @@ class F3TransitionTests(_Base):
 
 @override_settings(**KEYS)
 class F3ConcurrentCallbackTests(TransactionTestCase):
-    """Два одновременных success: эффект применён один раз (на PostgreSQL; на sqlite - последовательный сценарий)."""
+    """Two simultaneous successes: the effect is applied once (on PostgreSQL; on sqlite - a sequential
+scenario)."""
 
     def setUp(self):
         self.owner = make_user()
@@ -439,7 +441,7 @@ class F3ConcurrentCallbackTests(TransactionTestCase):
                 t.start()
             for t in threads:
                 t.join()
-        else:  # sqlite: select_for_update не поддерживается, проверяем последовательный повтор
+        else:  # sqlite: select_for_update is not supported, so we check a sequential repeat
             for _ in range(2):
                 results.append(APIClient().post(CALLBACK, signed(self.payment), format='json').status_code)
         self.assertEqual(results, [status.HTTP_200_OK, status.HTTP_200_OK])
@@ -578,7 +580,7 @@ class F6SettingsDefaultTests(SimpleTestCase):
         with (
             mock.patch.dict(os.environ, clean, clear=True),
             mock.patch.object(sys, 'argv', ['manage.py', 'check']),
-            mock.patch('dotenv.load_dotenv'),  # локальный .env не должен влиять на проверку дефолтов
+            mock.patch('dotenv.load_dotenv'),  # a local .env must not affect the default checks
         ):
             spec.loader.exec_module(module)
         return module
@@ -594,7 +596,7 @@ class F6SettingsDefaultTests(SimpleTestCase):
         self.assertIs(module.PAYMENTS_LEGACY_CHECKOUT_ENABLED, True)
 
 
-# ─── F12 / ответы / F14 ──────────────────────────────────────────────────────
+# ─── F12 / replies / F14 ──────────────────────────────────────────────────────
 
 @override_settings(**KEYS)
 class ResponseAndSignatureTests(_Base):
@@ -627,7 +629,7 @@ class ResponseAndSignatureTests(_Base):
 
 
 class AppliedAtMigrationTests(TransactionTestCase):
-    """0005: платёж, бывший completed, получает applied_at = updated_at; остальные не затронуты."""
+    """0005: a payment that was completed gets applied_at = updated_at; the others are not affected."""
 
     def tearDown(self):
         # the tests roll the schema back to 0004/0005: return to the latest state for the following tests

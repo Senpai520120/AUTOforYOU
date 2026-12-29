@@ -85,7 +85,7 @@ export default function LocalListingForm({ initial, listingId, importedPhotos }:
   const [priceType, setPriceType] = useState(initial?.price_type ?? 'fixed');
   const [region, setRegion] = useState(String(initial?.region ?? ''));
   const [city, setCity] = useState(String(initial?.city ?? ''));
-  // 8.2: населений пункт обирається пошуком; область підставляється з обраного пункту.
+  // 8.2: the locality is chosen by search; the region is filled in from the selected locality.
   const [cityOption, setCityOption] = useState<CityOption | null>(
     initial?.city && initial.city_name
       ? {
@@ -98,7 +98,8 @@ export default function LocalListingForm({ initial, listingId, importedPhotos }:
   const [description, setDescription] = useState(initial?.description ?? '');
   const [contactPhone, setContactPhone] = useState(initial?.contact_phone ?? '');
   const [agreedToRules, setAgreedToRules] = useState(false);
-  // 8.5 (N6.1): окрема відмітка «не в розшуку, не в заставі, документи є» — без неї подача не відправляється.
+  // 8.5 (N6.1): a separate mark «не в розшуку, не в заставі, документи є» — without it the submission is not
+  // sent.
   const [legalConfirmed, setLegalConfirmed] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
@@ -134,7 +135,7 @@ export default function LocalListingForm({ initial, listingId, importedPhotos }:
   const photosRef = useRef<PhotoUploadHandle>(null);
   const [nothingChanged, setNothingChanged] = useState(false);
   const [focusTick, setFocusTick] = useState(0);
-  // Після відповіді сервера з помилками фокус іде на перше помилкове поле (як у LeadForm, 10.12).
+  // After the server response with errors, focus goes to the first erroneous field (as in LeadForm, 10.12).
   useEffect(() => {
     if (focusTick) focusFirstInvalid(formRef.current);
   }, [focusTick]);
@@ -243,7 +244,7 @@ export default function LocalListingForm({ initial, listingId, importedPhotos }:
       setFocusTick(t => t + 1);
       return;
     }
-    // 8.4: нове оголошення без мінімуму фото не відправляється (на модерації його не схвалять).
+    // 8.4: a new listing without the minimum number of photos is not submitted (moderation would not approve it).
     const photosMissing = !isEdit && config ? minPhotosError(config, pendingFiles.length) : null;
     if (photosMissing) {
       setErrors({});
@@ -276,12 +277,13 @@ export default function LocalListingForm({ initial, listingId, importedPhotos }:
       ...(customsCleared ? { customs_cleared: customsCleared === 'true' } : {}),
       ...(accident ? { accident: accident === 'true' } : {}),
     };
-    // 10.23: телефон підставляє сервер (підтверджений номер) — поле лише для читання, у запит не йде
+    // 10.23: the phone is filled in by the server (confirmed number): the field is read-only and is not sent in
+    // the request.
     if (!authUser?.phone_verified) payload.contact_phone = contactPhone;
     try {
       if (isEdit) {
         if (photosRef.current && !(await photosRef.current.flush())) return; // the reason is shown at the photos
-        // 10-Q3: лише змінені поля — незмінене не відправляє оголошення на повторну модерацію.
+        // 10-Q3: only changed fields — unchanged ones do not send the listing for moderation again.
         const changed = diffPayload(payload, initial ?? {});
         if (Object.keys(changed).length) await localApi.update(listingId, changed);
         else if (initial?.status === 'rejected') {
@@ -305,7 +307,7 @@ export default function LocalListingForm({ initial, listingId, importedPhotos }:
         setCreatedListingId(created.id);
         if (authUser && !importedPhotos) clearListingDraft(authUser.id);
         trackEvent('listing_submit', { source: 'listing' });
-        // 10-Q5: причина сервера (тип, розмір, ліміт) — на екрані успіху, поруч із назвою файлу.
+        // 10-Q5: the server's reason (type, size, limit) — on the success screen, next to the file name.
         if (pendingFiles.length > 0) await uploadPhotos(created.id, pendingFiles);
         setSubmitted(true);
         return;
@@ -331,7 +333,7 @@ export default function LocalListingForm({ initial, listingId, importedPhotos }:
   // 9.1: the server names only the seller's own ad with the same VIN
   const ownDuplicateId = /№(\d+)/.exec(errors.vin ?? '')?.[1];
 
-  // Чому кнопка неактивна (видимий текст, пов'язаний через aria-describedby, як у LeadForm).
+  // Why the button is inactive (visible text, linked via aria-describedby, as in LeadForm).
   const blockedReason = submitting ? ''
     : descriptionTooLong ? `Щоб надіслати, скоротіть опис до ${descriptionMax} символів.`
     : isEdit || (agreedToRules && legalConfirmed) ? ''
@@ -339,7 +341,7 @@ export default function LocalListingForm({ initial, listingId, importedPhotos }:
     : !agreedToRules ? 'Щоб надіслати, погодьтеся з правилами розміщення.'
     : 'Щоб надіслати, підтвердьте, що авто не в розшуку і не в заставі.';
 
-  const inputCls = 'w-full min-h-11 bg-card border border-input rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring';
+  const inputCls = 'w-full min-h-11 bg-card border border-input rounded-lg px-3 py-2 text-base md:text-sm focus:outline-none focus:ring-2 focus:ring-ring';
   const labelCls = 'block text-sm font-medium text-foreground mb-1';
   const errCls = 'text-xs text-destructive mt-1';
 
@@ -368,11 +370,11 @@ export default function LocalListingForm({ initial, listingId, importedPhotos }:
     );
   }
 
-  // Без списку областей форма не відправиться: показуємо помилку з повтором, а не порожній select.
+  // Without the list of regions the form will not submit: we show an error with a retry, not an empty select.
   if (regionsError) return <ErrorState error={regionsError} onRetry={loadRegions} />;
   if (makesError) return <ErrorState error={makesError} onRetry={retryMakes} />;
   if (!regionsLoaded || !config || !makes) return <LoadingState />;
-  // 4.10: нове оголошення — лише з підтвердженим телефоном (staff/адмін не блокуються, як і на сервері).
+  // 4.10: a new listing — only with a confirmed phone (staff/admin are not blocked, as on the server).
   if (!isEdit && (needPhone || (authUser && !authUser.phone_verified && !authUser.is_staff && !authUser.is_admin_role))) {
     return <PhoneVerifyTelegram onCheck={async () => { await refreshUser(); setNeedPhone(false); }} />;
   }
@@ -576,7 +578,8 @@ export default function LocalListingForm({ initial, listingId, importedPhotos }:
         ] as const).map(([name, label, value, set, dict]) => (
           <div key={name}>
             <label htmlFor={fid(name)} className={labelCls}>{label}{isEdit ? '' : ' *'}</label>
-            <select id={fid(name)} className={inputCls} value={value} onChange={e => set(e.target.value)} required={!isEdit}
+            <select id={fid(name)} className={inputCls} value={value} onChange={e => set(e.target.value)}
+              required={!isEdit || Boolean(initial?.[name])} // an old ad without it may stay so, but not lose it
               aria-invalid={!!errors[name]} aria-describedby={errors[name] ? fid(`err-${name}`) : undefined}>
               <option value="">Оберіть зі списку</option>
               {optionsOf(dict).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -749,7 +752,7 @@ export default function LocalListingForm({ initial, listingId, importedPhotos }:
           aria-describedby={[errors.description ? fid('err-description') : '', fid('desc-count')].filter(Boolean).join(' ')}
           placeholder="Розкажіть детальніше про автомобіль..."
         />
-        {/* 8.5: ліміт довжини з /local/config/ (description_max), лічильник «N / max» */}
+        {/* 8.5: the length limit from /local/config/ (description_max), a counter «N / max» */}
         {descriptionMax > 0 && (
           <p id={fid('desc-count')} data-testid="description-counter"
             className={`text-xs mt-1 text-right ${descriptionTooLong ? 'text-destructive font-medium' : 'text-muted-foreground'}`}>
@@ -780,12 +783,12 @@ export default function LocalListingForm({ initial, listingId, importedPhotos }:
           {phoneLocked ? (
             <>
               Номер з вашого підтвердженого Telegram. Щоб змінити його, надішліть боту команду /unlink і підтвердіть
-              новий номер у розділі <Link href="/me/telegram" className="text-link underline">«Telegram»</Link> кабінету.
+              новий номер у розділі <Link href="/me/telegram" target="_blank" rel="noopener" className="text-link underline">«Telegram»</Link> кабінету.
             </>
           ) : (
             <>
               Номер не підтверджено. Підтвердіть його через Telegram у розділі{' '}
-              <Link href="/me/telegram" className="text-link underline">«Telegram»</Link> кабінету —
+              <Link href="/me/telegram" target="_blank" rel="noopener" className="text-link underline">«Telegram»</Link> кабінету —
               тоді він підставиться автоматично.
             </>
           )}
@@ -832,7 +835,10 @@ export default function LocalListingForm({ initial, listingId, importedPhotos }:
         </div>
       )}
 
-      {/* 8.6: тип продавця визначає сервер (дилер — лише верифікований), вибору у формі немає. */}
+      {/*
+ * 8.6: the seller type is determined by the server (dealer — only a verified one); there is no choice in the
+ * form.
+ */}
       {authUser?.is_verified_dealer && (
         <p data-testid="posting-as-dealer" className="text-sm text-foreground bg-link/10 border border-link/30 rounded-lg px-3 py-2">
           ✓ {POSTING_AS_DEALER}

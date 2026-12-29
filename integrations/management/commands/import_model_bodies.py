@@ -35,7 +35,7 @@ class Command(BaseCommand):
     )
 
     def add_arguments(self, parser):
-        parser.add_argument('--add-models', action='store_true', help='Додати до довідника марки й моделі з реєстру')
+        parser.add_argument('--add-models', action='store_true', help='Add makes and models from the registry to the reference')
 
     def handle(self, *args, **options):
         path = None
@@ -43,7 +43,7 @@ class Command(BaseCommand):
             with make_client() as client:
                 resources = fetch_resources(client)
                 if not resources:
-                    raise CommandError('На data.gov.ua не знайдено жодного річного архіву.')
+                    raise CommandError('No annual archive found on data.gov.ua.')
                 with tempfile.NamedTemporaryFile(suffix='.zip', delete=False) as target:
                     path = target.name
                     _download_archive(client, resources[max(resources)][0], target)
@@ -51,11 +51,11 @@ class Command(BaseCommand):
             if options['add_models']:
                 found = catalogue({name: bodies.total() for name, bodies in counts.items()})
                 makes, models = add_catalogue(found, MAKE_ALIASES)
-                self.stdout.write(f'Нових марок: {makes}, моделей: {models}')
+                self.stdout.write(f'New makes: {makes}, models: {models}')
             updated = save_usual_bodies(counts)
         except (DownloadRejected, httpx.HTTPError, MvsImportError) as exc:
-            raise CommandError(f'Кузови не оновлено: {exc}') from exc
+            raise CommandError(f'Bodies not updated: {exc}') from exc
         finally:
             if path:
                 os.remove(path)
-        self.stdout.write(f'{max(resources)}: моделей з підказкою про кузов: {updated}')
+        self.stdout.write(f'{max(resources)}: models with a body-type hint: {updated}')

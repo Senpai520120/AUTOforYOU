@@ -1,5 +1,6 @@
 /**
- * Directory of masters (task 9.63). The e2e stack runs with SERVICES_ENABLED=true; e2e_seed creates the checked
+ * Directory of masters (task 9.63). The e2e stack runs with SERVICES_ENABLED=true; e2e_seed creates the
+ * checked
  * master "[E2E] Майстер" (user seller@e2e.test).
  */
 import { test, expect, answerCookieBanner, storageStatePath } from './fixtures';
@@ -10,10 +11,10 @@ const PHONE = '+380670000010';
 
 test.describe.configure({ mode: 'serial' });
 
-test.describe('Майстри: гість', () => {
+test.describe('Masters: guest', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test('знаходить майстра в категорії; телефону на сторінці немає і гість його не запитує', async ({ page }) => {
+  test('finds a master in a category; there is no phone on the page and the guest does not ask for it', async ({ page }) => {
     await page.goto('/services');
     await page.getByTestId('service-categories').getByRole('link', { name: 'Автоелектрик' }).click();
     await page.getByTestId('pro-card').filter({ hasText: MASTER }).click();
@@ -27,8 +28,8 @@ test.describe('Майстри: гість', () => {
   });
 });
 
-test.describe('Майстри: заявка', () => {
-  test('клієнт залишає заявку, майстер закриває її, клієнт залишає відгук', async ({ browser }) => {
+test.describe('Masters: request', () => {
+  test('the client leaves a request, the master closes it, the client leaves a review', async ({ browser }) => {
     const description = `[E2E] Не заводиться ${Date.now()}`;
     const client = await browser.newContext({ storageState: storageStatePath('buyer') });
     const master = await browser.newContext({ storageState: storageStatePath('seller') });
@@ -70,10 +71,10 @@ test.describe('Майстри: заявка', () => {
   });
 });
 
-test.describe('Майстри: збережені', () => {
+test.describe('Masters: saved', () => {
   const category = '/services/avtoelektryk';
 
-  test('гість натискає «Зберегти», входить і повертається на ту саму сторінку', async ({ browser }) => {
+  test('a guest presses «Зберегти», logs in and returns to the same page', async ({ browser }) => {
     const guest = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     await answerCookieBanner(guest);
     const page = await guest.newPage();
@@ -86,7 +87,7 @@ test.describe('Майстри: збережені', () => {
     await guest.close();
   });
 
-  test('клієнт зберігає майстра з клавіатури, бачить його в кабінеті та прибирає', async ({ browser }) => {
+  test('the client saves a master from the keyboard, sees it in the account and removes it', async ({ browser }) => {
     const client = await browser.newContext({ storageState: storageStatePath('buyer') });
     await answerCookieBanner(client);
     const page = await client.newPage();
@@ -119,10 +120,10 @@ test.describe('Майстри: збережені', () => {
   });
 });
 
-test.describe('Майстри: профіль', () => {
+test.describe('Masters: profile', () => {
   test.use({ storageState: storageStatePath('dealer') });
 
-  test('чернетка зберігається по кроках, без обовʼязкових полів на модерацію не відправити', async ({ page }) => {
+  test('a draft is saved step by step; without the required fields it cannot be sent for moderation', async ({ page }) => {
     await page.goto('/me/master');
     await page.getByRole('checkbox', { name: 'Малярні роботи' }).check();
     await page.getByRole('button', { name: 'Зберегти й далі' }).click();
@@ -136,12 +137,12 @@ test.describe('Майстри: профіль', () => {
   });
 });
 
-test.describe('Майстри: роботи «до/після»', () => {
+test.describe('Masters: work "before/after"', () => {
   test.use({ storageState: storageStatePath('dealer') });
   const PNG = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64');
 
-  test('майстер додає пару фото з описом і видаляє її', async ({ page }) => {
+  test('the master adds a pair of photos with a description and deletes it', async ({ page }) => {
     const config = await (await page.request.get('/api/v1/site-settings/')).json();
     test.skip(!config.service_works_enabled, 'SERVICE_WORKS_ENABLED is off');
     const text = `[E2E] Відновили бампер ${Date.now()}`;

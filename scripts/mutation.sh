@@ -1,26 +1,26 @@
 #!/usr/bin/env bash
-# Мутационное тестирование одного модуля (cosmic-ray). Конфиги - mutation/<name>.toml.
-#   bash scripts/mutation.sh security      # core/security_settings.py, ~10 мин
-#   bash scripts/mutation.sh liqpay        # payments/liqpay_client.py, ~15 мин
+# Mutation testing of one module (cosmic-ray). Configs - mutation/<name>.toml.
+#   bash scripts/mutation.sh security      # core/security_settings.py, ~10 min
+#   bash scripts/mutation.sh liqpay        # payments/liqpay_client.py, ~15 min
 #   MUTATION_WORKERS=6 bash scripts/mutation.sh calculator   # pricing/calculator.py
-# Переменные:
-#   MUTATION_WORKERS=N      - N параллельных воркеров, каждый в своей копии репо (git worktree
-#                             от HEAD: незакоммиченные правки туда не попадут). По умолчанию 1.
-#   MUTATION_MAX_SURVIVAL=P - упасть, если выживших больше P %.
-#   MUTATION_PORT_BASE=9800 - порты воркеров: база+1..база+N.
+# Variables:
+#   MUTATION_WORKERS=N      - N parallel workers, each in its own copy of the repo (git worktree
+#                             from HEAD: uncommitted edits do not get there). Default 1.
+#   MUTATION_MAX_SURVIVAL=P - fail if survivors are more than P %.
+#   MUTATION_PORT_BASE=9800 - worker ports: base+1..base+N.
 #
-# cosmic-ray правит исходник на месте и откатывает после каждого мутанта, поэтому модуль
-# должен быть без незакоммиченных правок, при обрыве он восстанавливается из git.
-# Эквивалентные мутанты (не меняют поведение) отсеивает scripts/mutation_skip_noise.py, остальные помечаются в коде
-# `# pragma: no mutate (почему)`.
-# Отчёт: .mutation/<name>.html. Окружение - как у тестов (CLAUDE.md).
+# cosmic-ray edits the source in place and reverts after each mutant, so the module
+# must have no uncommitted edits; if interrupted, it is restored from git.
+# Equivalent mutants (no behavior change) are filtered by scripts/mutation_skip_noise.py; the rest are
+# marked in code with `# pragma: no mutate (why)`.
+# Report: .mutation/<name>.html. Environment - as for the tests (CLAUDE.md).
 set -euo pipefail
 
-name="${1:?Укажите модуль: имя конфига из mutation/ (calculator, security, liqpay, payments, access, deals, antispam, sso, callback, posting)}"
+name="${1:?Specify the module: config name from mutation/ (calculator, security, liqpay, payments, access, deals, antispam, sso, callback, posting)}"
 cfg="mutation/${name}.toml"
-[ -f "$cfg" ] || { echo "Нет конфига $cfg" >&2; exit 2; }
+[ -f "$cfg" ] || { echo "No config $cfg" >&2; exit 2; }
 
-# module-path - строка или список: все пути в кавычках из этой строки.
+# module-path is a string or a list: all paths from this string are quoted.
 read -r -a modules <<< "$(grep '^module-path' "$cfg" | grep -o '"[^"]*"' | tr -d '"' | tr '\n' ' ')"
 out="${MUTATION_DIR:-.mutation}"
 db="${out}/${name}.sqlite"
@@ -28,19 +28,19 @@ workers="${MUTATION_WORKERS:-1}"
 mkdir -p "$out"
 
 if ! git diff --quiet -- "${modules[@]}" || ! git diff --cached --quiet -- "${modules[@]}"; then
-    echo "В ${modules[*]} есть незакоммиченные правки: cosmic-ray мутирует файл на месте. Закоммитьте их." >&2
+    echo "${modules[*]} has uncommitted edits: cosmic-ray mutates files in place. Commit them." >&2
     exit 2
 fi
 
 export DEBUG="${DEBUG:-true}" SECRET_KEY="${SECRET_KEY:-mutation-testing-not-secret}"
 export DATABASE_URL="" REDIS_URL="" TELEGRAM_BOT_TOKEN=""
-# Windows: Django печатает по-русски в cp1251, а cosmic-ray читает вывод теста как UTF-8 и
-# падает (мутант уходит в INCOMPETENT вместо KILLED).
+# Windows: Django prints in Russian in cp1251, while cosmic-ray reads the test output as UTF-8 and
+# fails (the mutant goes to INCOMPETENT instead of KILLED).
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
 
 worker_pids=()
-# Копии воркеров - вне проекта: тесты, сканирующие репозиторий (test_bot_constructed_only_in_provider,
-# шаблоны .env), иначе находят в них «лишние» файлы и роняют baseline.
+# Worker copies are outside the project: repo-scanning tests (test_bot_constructed_only_in_provider,
+# .env templates) would otherwise find "extra" files there and break the baseline.
 wdir="$(mktemp -d "${TMPDIR:-/tmp}/afy-mutation-XXXXXX")"
 cleanup() {
     for pid in "${worker_pids[@]:-}"; do [ -n "$pid" ] && kill "$pid" 2>/dev/null || true; done
@@ -53,12 +53,12 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# test-command с абсолютным путём к текущему python: на Windows Popen("python") находит
-# системный интерпретатор, а не .venv.
+# test-command with an absolute path to the current python: on Windows Popen("python") finds
+# the system interpreter, not .venv.
 py="$(python -c 'import sys; print(sys.executable.replace(chr(92), "/"))')"
 run_cfg="${out}/${name}.toml"
 sed "s|\"python manage.py|\"${py} manage.py|" "$cfg" > "$run_cfg"
-# baseline (тесты на немутированном коде) - всегда локально, в этой папке.
+# baseline (tests on unmutated code) - always local, in this folder.
 base_cfg="${out}/${name}.base.toml"
 cp "$run_cfg" "$base_cfg"
 
@@ -90,9 +90,9 @@ cosmic-ray exec "$run_cfg" "$db"
 python scripts/mutation_skip_noise.py --after "$db"
 
 cr-html "$db" > "${out}/${name}.html"
-echo "HTML-отчёт: ${out}/${name}.html"
+echo "HTML report: ${out}/${name}.html"
 
-# cr-rate считает отфильтрованные (SKIPPED) мутанты выжившими, поэтому процент - свой.
+# cr-rate counts filtered (SKIPPED) mutants as survivors, so this percentage is computed separately.
 python - "$db" "${MUTATION_MAX_SURVIVAL:-}" <<'EOF'
 import sqlite3, sys
 
@@ -104,14 +104,14 @@ killed, survived = counts.get('KILLED', 0), counts.get('SURVIVED', 0)
 incompetent, skipped = counts.get('INCOMPETENT', 0), counts.get('SKIPPED', 0)
 tested = killed + survived + incompetent
 rate = 100 * survived / tested if tested else 0.0
-print(f'убито {killed}, выжило {survived}, incompetent {incompetent}, пропущено {skipped}; '
-      f'выживших {rate:.1f}% из {tested}')
+print(f'killed {killed}, survived {survived}, incompetent {incompetent}, skipped {skipped}; '
+      f'survivors {rate:.1f}% of {tested}')
 for path, row, op in con.execute(
         "SELECT s.module_path, s.start_pos_row, s.operator_name FROM mutation_specs s "
         "JOIN work_results w ON w.job_id = s.job_id WHERE w.test_outcome = 'SURVIVED' ORDER BY 2"):
-    print(f'  выжил: {path}:{row} {op}')
+    print(f'  survivor: {path}:{row} {op}')
 if incompetent:
-    sys.exit(f'{incompetent} мутантов INCOMPETENT: тест не запустился, разберите вывод в отчёте.')
+    sys.exit(f'{incompetent} mutants INCOMPETENT: the test did not run, see the report.')
 if limit and rate > float(limit):
-    sys.exit(f'Выживших {rate:.1f}% > порога {limit}%.')
+    sys.exit(f'Survivors {rate:.1f}% > threshold {limit}%.')
 EOF

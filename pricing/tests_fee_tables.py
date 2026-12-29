@@ -1,6 +1,7 @@
-"""Сетки сборов аукционов из публичных страниц (задача 9.51): сбор по цене, title handling, CSV, сверка, давность.
+"""Auction fee grids from public pages (task 9.51): fee by price, title handling, CSV, check, staleness.
 
-Суммы в проверках взяты из страниц Copart/IAA (см. pricing/data/*.csv, колонка source_url), а не из самого CSV.
+The sums in the checks are taken from the Copart/IAA pages (see pricing/data/*.csv, column source_url),
+not from the CSV itself.
 """
 from datetime import date, timedelta
 from decimal import Decimal as D
@@ -86,7 +87,8 @@ class TitleHandlingPureTests(SimpleTestCase):
         self.assertEqual((result.title_handling_fee, result.total), (D('0'), D('300.00')))
 
     def test_old_breakdown_dict_without_new_key_is_still_readable(self):
-        """Расчёт, сохранённый до 9.51, не знает title handling: поле читается как 0, остальные не меняются."""
+        """A calculation saved before 9.51 does not know title handling: the field is read as 0, the others do not
+change."""
         old = {k: v for k, v in LandedCostBreakdown.__dataclass_fields__.items()}
         self.assertEqual(old['auction_fee_title_handling_usd'].default, D('0'))
 
@@ -104,7 +106,7 @@ class FreshnessPureTests(SimpleTestCase):
         self.assertEqual(fees_freshness(None, date(2026, 11, 6)), {'fees_checked_on': None, 'fees_stale': False})
 
 
-# ─── Значения из CSV против страниц аукционов ────────────────────────────────
+# ─── CSV values against the auction pages ───────────────────────────────────
 
 class SeededFeeValuesTests(SeededCase):
     def _tier(self, auction, member, pay, title, bid):
@@ -192,7 +194,7 @@ class CalculateApiFeesTests(SeededCase):
         self.assertEqual(PAYLOAD['member_type'], 'broker')
 
 
-# ─── check_fee_tables и seed --update ────────────────────────────────────────
+# ─── check_fee_tables and seed --update ─────────────────────────────────────
 
 class CheckFeeTablesTests(SeededCase):
     def run_cmd(self, *args):
@@ -207,7 +209,7 @@ class CheckFeeTablesTests(SeededCase):
     def test_fresh_seed_matches_csv(self):
         code, out = self.run_cmd()
         self.assertEqual(code, 0, out)
-        self.assertIn('БД совпадает с CSV', out)
+        self.assertIn('DB matches the CSV', out)
 
     def test_changed_amount_is_a_difference(self):
         tier = AuctionFeeTier.objects.get(auction='copart', member_type='public', payment_type='secured',
@@ -240,10 +242,11 @@ class CheckFeeTablesTests(SeededCase):
     def test_old_csv_check_date_warns(self):
         code, out = self.run_cmd('--date', (date.today() + timedelta(days=120)).isoformat())
         self.assertEqual(code, 0, out)
-        self.assertIn('пора перечитать страницы', out)
+        self.assertIn('time to re-read the pages', out)
 
     def test_command_reads_nothing_from_network(self):
-        # Предохранитель core/test_runner.py роняет тест при внешнем соединении; здесь просто нет записи в БД.
+        # The core/test_runner.py safeguard fails a test on an external connection; here there is simply no write to
+        # the DB.
         before = AuctionFeeTier.objects.count()
         self.run_cmd()
         self.assertEqual(AuctionFeeTier.objects.count(), before)
@@ -251,7 +254,7 @@ class CheckFeeTablesTests(SeededCase):
 
 class SeedUpdateTests(CleanCacheTestCase):
     def _old_baseline(self):
-        """Состояние до 9.51: старые baseline-ставки (gate IAA $95, virtual bid Copart $99 без диапазона)."""
+        """The state before 9.51: the old baseline rates (IAA gate $95, Copart virtual bid $99 without a range)."""
         AuctionFixedFee.objects.create(auction='iaai', fee_type='gate', title_type='any', amount=D('95'),
                                        valid_from=date(2026, 1, 1))
         AuctionFixedFee.objects.create(auction='copart', fee_type='virtual_bid', title_type='any', amount=D('99'),
@@ -264,7 +267,7 @@ class SeedUpdateTests(CleanCacheTestCase):
         self._old_baseline()
         call_command('seed_auction_fees', '--update', verbosity=0, stdout=StringIO())
         old_gate = AuctionFixedFee.objects.get(auction='iaai', fee_type='gate', amount=D('95'))
-        self.assertEqual(old_gate.valid_to, date(2026, 9, 30))  # день до 01.10.2026
+        self.assertEqual(old_gate.valid_to, date(2026, 9, 30))  # the day before 01.10.2026
         self.assertEqual(AuctionFixedFee.objects.get(auction='iaai', fee_type='gate', valid_to__isnull=True).amount,
                          D('105.00'))
         self.assertEqual(AuctionFeeTier.objects.get(bid_max=D('399'), fee_flat=D('75')).valid_to, date(2026, 11, 5))

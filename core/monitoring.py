@@ -1,11 +1,12 @@
-"""Мониторинг ошибок через протокол Sentry (задача 7.6, 12-S13).
+"""Error monitoring via the Sentry protocol (task 7.6, 12-S13).
 
-Адаптер: пустой SENTRY_DSN - мониторинг выключен, sentry_sdk даже не импортируется; невалидный DSN
-пишет предупреждение и не роняет процесс. Подходит sentry.io и self-hosted GlitchTip (одна переменная).
+Adapter: an empty SENTRY_DSN - monitoring is off, sentry_sdk is not even imported; an invalid DSN
+writes a warning and does not crash the process. Works with sentry.io and self-hosted GlitchTip (one
+variable).
 
-ПДн не уходят: send_default_pii=False, before_send/before_breadcrumb прогоняют текст через
-core.logging_filters.scrub (7.2), выбрасывают cookies, тело запроса, заголовки авторизации и query,
-у пользователя остаётся только id.
+No personal data leaves: send_default_pii=False, before_send/before_breadcrumb pass the text through
+core.logging_filters.scrub (7.2), drop cookies, request body, authorization headers and query;
+the user is left with the id only.
 """
 import logging
 import os
@@ -20,7 +21,7 @@ _SENSITIVE_HEADERS = {
     'authorization', 'cookie', 'x-csrftoken', 'set-cookie', 'proxy-authorization', 'referer',
     'x-forwarded-for', 'x-real-ip', 'x-api-key',
 }
-# Query после пути в любой строке события (repr запроса, URL в крошках и спанах): ?q=Иван+Петренко и т.п.
+# Query after the path in any event line (request repr, URLs in breadcrumbs and spans): ?q=John+Smith etc.
 _QUERY_RE = re.compile(r'(/[^\s\'"?#<>]*)\?[^\s\'"<>]*')
 
 _OUTGOING_RE = re.compile(r'(https?://[^\s/?#\'"]*)[^\s\'"]*')
@@ -65,7 +66,7 @@ def _clean_request(request: dict) -> dict:
 
 def _clean_frames(stacktrace):
     for frame in (stacktrace or {}).get('frames') or []:
-        frame.pop('vars', None)  # локальные переменные кадров: там бывают email и пароли
+        frame.pop('vars', None)  # local frame variables: they may contain emails and passwords
         if frame.get('context_line'):
             frame['context_line'] = scrub(frame['context_line'])
         for key in ('pre_context', 'post_context'):
@@ -94,7 +95,7 @@ def before_send(event, hint=None):
             logentry['formatted'] = scrub(logentry['formatted'])
         logentry['params'] = _scrub_value(logentry.get('params') or [])
     if isinstance(event.get('extra'), dict):
-        event['extra'].pop('request', None)  # LoggingIntegration кладёт repr WSGIRequest с query
+        event['extra'].pop('request', None)  # LoggingIntegration puts the WSGIRequest repr with the query
     for key in ('extra', 'tags', 'contexts'):
         if event.get(key):
             event[key] = _scrub_value(event[key])
@@ -144,17 +145,17 @@ def _truthy(value) -> bool:
 
 
 def init_monitoring(component: str, env=None) -> bool:
-    """Включает мониторинг в процессе (web / celery / bot). Повторный вызов - no-op."""
+    """Enables monitoring in the process (web / celery / bot). A repeated call is a no-op."""
     global _enabled
     if env is None:
         if _is_testing():
-            return False  # тесты не поднимают настоящий SDK, даже если SENTRY_DSN есть в .env
+            return False  # tests do not start the real SDK, even if SENTRY_DSN is in .env
         env = os.environ
     if _enabled:
         return True
     dsn = env.get('SENTRY_DSN', '').strip()
     if not dsn:
-        logger.info('мониторинг ошибок выключен (SENTRY_DSN не задан)')
+        logger.info('error monitoring disabled (SENTRY_DSN not set)')
         return False
     try:
         import sentry_sdk
@@ -172,27 +173,27 @@ def init_monitoring(component: str, env=None) -> bool:
             max_request_body_size='never',
             include_local_variables=False,
             before_send=before_send,
-            # Транзакции (при SENTRY_TRACES_SAMPLE_RATE>0) мимо before_send не проходят - тот же фильтр.
+            # Transactions (with SENTRY_TRACES_SAMPLE_RATE>0) do not bypass before_send - the same filter.
             before_send_transaction=before_send,
             before_breadcrumb=before_breadcrumb,
             integrations=[
                 DjangoIntegration(),
                 CeleryIntegration(),
-                # ERROR и logger.exception - события, WARNING и выше - только хлебные крошки.
+                # ERROR and logger.exception are events; WARNING and above are breadcrumbs only.
                 LoggingIntegration(level=logging.WARNING, event_level=logging.ERROR),
             ],
         )
         sentry_sdk.set_tag('component', component)
-    except Exception as exc:  # BadDsn и прочее: сайт работает без мониторинга
-        logger.warning('мониторинг ошибок не включён: %s', type(exc).__name__)
+    except Exception as exc:  # BadDsn and others: the site works without monitoring
+        logger.warning('error monitoring not enabled: %s', type(exc).__name__)
         return False
     _enabled = True
-    logger.info('мониторинг ошибок включён (component=%s)', component)
+    logger.info('error monitoring enabled (component=%s)', component)
     return True
 
 
 def capture_message(message: str, level: str = 'error', extra: dict | None = None) -> bool:
-    """Отправить событие. При выключенном мониторинге - no-op, возвращает False."""
+    """Send an event. When monitoring is off - no-op, returns False."""
     if not _enabled:
         return False
     import sentry_sdk

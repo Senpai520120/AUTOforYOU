@@ -1,4 +1,4 @@
-"""Сигнал «Celery жив» внешнему сервису-сторожу (задача 9.55)."""
+"""The "Celery is alive" signal to the external watchdog service (task 9.55)."""
 from unittest import mock
 
 import httpx

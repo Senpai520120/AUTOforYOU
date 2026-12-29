@@ -17,7 +17,7 @@ class NotificationListView(APIView):
 
     @extend_schema(responses=NotificationSerializer(many=True))
     def get(self, request):
-        # 06-C7: пагинация вместо среза [:50].
+        # 06-C7: pagination instead of the [:50] slice.
         paginator = PageNumberPagination()
         page = paginator.paginate_queryset(Notification.objects.filter(user=request.user), request, view=self)
         return paginator.get_paginated_response(NotificationSerializer(page, many=True).data)
@@ -41,7 +41,7 @@ class MarkReadView(APIView):
         responses=inline_serializer('MarkReadResult', {'marked': serializers.IntegerField()}),
     )
     def post(self, request):
-        """Body: {id: <int>} or {all: true}. Ответ {"marked": <число отмеченных>} (06-Q8, E7)."""
+        """Body: {id: <int>} or {all: true}. Response {"marked": <number of marked>} (06-Q8, E7)."""
         sr = MarkReadSerializer(data=request.data)
         if not sr.is_valid():
             return Response(sr.errors, status=status.HTTP_400_BAD_REQUEST)

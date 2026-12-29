@@ -1,4 +1,4 @@
-"""Проверка общих фабрик (задача 0.6)."""
+"""Check of the common factories (task 0.6)."""
 from django.test import TestCase
 
 from local_listings.models import LocalListing

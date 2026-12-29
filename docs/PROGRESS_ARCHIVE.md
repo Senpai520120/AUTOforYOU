@@ -1,439 +1,439 @@
-# PROGRESS_ARCHIVE.md — история до 2026-10-12
+# PROGRESS_ARCHIVE.md — history up to 2026-10-12
 
-> Перенесено из `PROGRESS.md` 2026-10-13 без изменений. Актуальный журнал — `PROGRESS.md`, план — `ROADMAP.md`.
-> Упоминания EC2/AWS ниже устарели: целевой сервер — Hetzner CX23 (`docs/ANSWERS.md`).
+> Moved from `PROGRESS.md` on 2026-10-13 without changes. The current log is `PROGRESS.md`, the plan is `ROADMAP.md`.
+> The EC2/AWS mentions below are outdated: the target server is Hetzner CX23 (`docs/ANSWERS.md`).
 
-## Etap 0: Docker Compose EC2-ready + перенос даних (2026-07-23) — ЗАВЕРШЕНО
+## Stage 0: Docker Compose EC2-ready + data transfer (2026-07-23) — DONE
 
-### Що зроблено
-- **Дамп Windows-Postgres** (PG 18.3): `backups/win_dump.sql`, 180 KB, 56 таблиць, 5190 рядків.
-  Інструмент: `docker run postgres:18-alpine pg_dump` → stdout → файл.
-- **Сервіс db** розкоментовано та перенесено на `postgres:18-alpine` (відповідає версії Windows-PG).
-  Volume: `postgres_data:/var/lib/postgresql` (PG18 вимагає монтування без `/data`).
-- **Порт БД** прибрано назовні; залишено `127.0.0.1:5433:5432` — тільки для SSH-тунелю.
-- **depends_on** повернуто у всі 4 сервіси (backend, bot, celery_worker, celery_beat):
+### What was done
+- **Dump of Windows Postgres** (PG 18.3): `backups/win_dump.sql`, 180 KB, 56 tables, 5190 rows.
+  Tool: `docker run postgres:18-alpine pg_dump` → stdout → file.
+- **The db service** uncommented and moved to `postgres:18-alpine` (matches the Windows PG version).
+  Volume: `postgres_data:/var/lib/postgresql` (PG18 requires mounting without `/data`).
+- **DB port** removed from external access; `127.0.0.1:5433:5432` kept — only for the SSH tunnel.
+- **depends_on** restored in all 4 services (backend, bot, celery_worker, celery_beat):
   `db: service_healthy` + `redis: service_started`.
-- **DATABASE_URL** переключено на `db:5432` (Docker-мережа, НЕ host.docker.internal).
-- **COMPOSE_PROJECT_NAME=autoforyou** зафіксовано в `.env` та `.env.example`.
-- **NEXT_PUBLIC_SITE_URL** додано як build-arg у `Dockerfile.frontend`.
-- **`.gitignore`** виправлено (кінець файлу був пошкоджений — UTF-16 артефакти).
-- **`.env.example`** повністю переписано під шаблон для EC2-деплою.
+- **DATABASE_URL** switched to `db:5432` (Docker network, NOT host.docker.internal).
+- **COMPOSE_PROJECT_NAME=autoforyou** fixed in `.env` and `.env.example`.
+- **NEXT_PUBLIC_SITE_URL** added as a build arg in `Dockerfile.frontend`.
+- **`.gitignore`** fixed (the end of the file was damaged — UTF-16 artifacts).
+- **`.env.example`** fully rewritten as a template for EC2 deployment.
 
-### Дані до/після переносу
-| Таблиця            | Windows (до) | Docker (після) |
-|--------------------|:------------:|:--------------:|
-| local_listings     | 0            | 0              |
-| regions            | 25           | 25             |
-| cities             | 310          | 310            |
-| users              | 6            | 6              |
-| vehicles           | 2            | 2              |
-| calculations       | 2            | 2              |
-| payments           | 0            | 0              |
+### Data before/after the transfer
+| Table              | Windows (before) | Docker (after) |
+|--------------------|:----------------:|:--------------:|
+| local_listings     | 0                | 0              |
+| regions            | 25               | 25             |
+| cities             | 310              | 310            |
+| users              | 6                | 6              |
+| vehicles           | 2                | 2              |
+| calculations       | 2                | 2              |
+| payments           | 0                | 0              |
 
-### Перевірка
-- `docker compose config` — валідний, db присутній, порт БД не назовні ✅
-- `docker compose ps` — всі 8 сервісів running/healthy ✅
+### Checks
+- `docker compose config` — valid, db present, the DB port not exposed ✅
+- `docker compose ps` — all 8 services running/healthy ✅
 - `http://localhost` → HTTP 200 ✅
-- `http://localhost/api/v1/listings/` → 4 оголошення ✅
-- `manage.py migrate` — "No migrations to apply" (схема актуальна) ✅
-- Назовні відкрито тільки порт 80 (nginx) ✅
+- `http://localhost/api/v1/listings/` → 4 ads ✅
+- `manage.py migrate` — "No migrations to apply" (the schema is up to date) ✅
+- Only port 80 (nginx) is open to the outside ✅
 
-### Стан після
-Windows-Postgres залишається незачепленою. Резервна копія: `backups/win_dump.sql`.
-Проект повністю переведено на Docker-Postgres. Готово до деплою на EC2.
-
----
-
-## Фікс 404 на сторінці оголошення (2026-07-05) — ЗАВЕРШЕНО
-
-### Причина
-Next.js SSR при серверному рендері запитує бекенд напряму по Docker-мережі (`http://backend:8000/...`).
-Django відхиляв ці запити з помилкою `DisallowedHost` (HTTP 400) — бо `backend` не був у `ALLOWED_HOSTS`.
-Браузерні запити через nginx давали 200 (nginx проставляв `Host: localhost`), тому API-тести в браузері виглядали ОК.
-Next.js SSR отримував 400, повертав `null`, викликав `notFound()` → сторінка показувала 404.
-
-### Фікс
-- `.env`: `ALLOWED_HOSTS=localhost,127.0.0.1,backend` (додано `backend`)
-- `.env.docker.example`: те саме (щоб при наступному деплої не повторилось)
-- `docker compose up -d --no-deps backend` — перезапущено контейнер з новим env (дані НЕ зачеплені)
-
-### Перевірка після фіксу
-- `fetch('http://backend:8000/api/v1/local/listings/1/')` з frontend-контейнера → **HTTP 200** ✅
-- Оголошення id=1 (active, make=weqw, city=Лубни) відкривається ✅
-- Всі 7 сервісів Docker-стеку running/healthy ✅
-
-### Стан бази даних
-- LocalListing: 1 (active) — дані власника збережені, нічого не видалялось
-- Регіони: 25, Міст: 96 (до дозасіву seed_regions з новим переліком ~310 міст)
-- Наступний крок: `docker compose exec backend python manage.py seed_regions` — дозасіяти міста
-
-### Наступний крок
-Деплой на Railway + перенесення даних SQLite→Postgres (якщо є локальна SQLite-база з dev-даними).
+### State after
+The Windows Postgres is untouched. Backup: `backups/win_dump.sql`.
+The project is fully moved to Docker Postgres. Ready for EC2 deployment.
 
 ---
 
-## Безкоштовна підготовка до запуску (2026-07-05) — ЗАВЕРШЕНО
+## Fix for the 404 on the ad page (2026-07-05) — DONE
 
-### A1 — Регіони
-- [x] seed_regions розширено: 25 областей + місто Київ, ~300+ міст (більші та середні)
-- [x] Виправлено помилку: Рівне перенесено до Рівненської обл. (раніше помилково у Волинській)
-- [x] Ідемпотентно: повторний запуск не плодить дублів (get_or_create)
-- [!] Неповний КАТОТТГ: для повного переліку потрібен офіційний CSV Мінцифри
+### Cause
+During server-side rendering, Next.js requests the backend directly over the Docker network (`http://backend:8000/...`).
+Django rejected these requests with a `DisallowedHost` error (HTTP 400), because `backend` was not in `ALLOWED_HOSTS`.
+Browser requests through nginx returned 200 (nginx set `Host: localhost`), so the API tests in the browser looked fine.
+Next.js SSR got 400, returned `null`, called `notFound()`, and the page showed 404.
+
+### Fix
+- `.env`: `ALLOWED_HOSTS=localhost,127.0.0.1,backend` (added `backend`)
+- `.env.docker.example`: the same (so it does not repeat at the next deployment)
+- `docker compose up -d --no-deps backend` — the container restarted with the new env (data NOT touched)
+
+### Check after the fix
+- `fetch('http://backend:8000/api/v1/local/listings/1/')` from the frontend container → **HTTP 200** ✅
+- Ad id=1 (active, make=weqw, city=Lubny) opens ✅
+- All 7 Docker stack services running/healthy ✅
+
+### Database state
+- LocalListing: 1 (active) — the owner's data is kept, nothing was deleted
+- Regions: 25, cities: 96 (before the re-seed with seed_regions and the new list of ~310 cities)
+- Next step: `docker compose exec backend python manage.py seed_regions` — add the missing cities
+
+### Next step
+Deployment to Railway and the transfer of data SQLite→Postgres (if there is a local SQLite database with dev data).
+
+---
+
+## Free preparation for launch (2026-07-05) — DONE
+
+### A1 — Regions
+- [x] seed_regions expanded: 25 oblasts + the city of Kyiv, ~300+ cities (larger and medium ones)
+- [x] Fixed a mistake: Rivne moved to Rivne oblast (before it was wrongly in Volyn oblast)
+- [x] Idempotent: a repeated run does not create duplicates (get_or_create)
+- [!] Incomplete KATOTTH: a full list needs the official CSV from the Ministry of Digital Transformation
 
 ### A2 — SECRET_KEY
-- [x] На проді (DEBUG=False) без SECRET_KEY в env → ImproperlyConfigured (зрозуміла помилка)
-- [x] Для dev — залишено insecure-fallback (локальна розробка не сломана)
-- [x] .env.example оновлено: команда генерації SECRET_KEY
+- [x] In production (DEBUG=False) without SECRET_KEY in the env → ImproperlyConfigured (a clear error)
+- [x] For dev — the insecure fallback is kept (local development is not broken)
+- [x] .env.example updated: the command to generate SECRET_KEY
 
 ### A3 — DEBUG/ALLOWED_HOSTS
-- [x] DEBUG з env, дефолт false (прод безпечний за замовчуванням)
-- [x] ALLOWED_HOSTS=[] без env на проді → Django DisallowedHost (зрозуміла помилка, не мовчання)
-- [x] Локальний запуск (DEBUG=true) — не сломано
+- [x] DEBUG from env, default false (production is safe by default)
+- [x] ALLOWED_HOSTS=[] without env in production → Django DisallowedHost (a clear error, not silence)
+- [x] Local start (DEBUG=true) — not broken
 
 ### A4 — Email
-- [x] Dev: console backend (листи у консоль, SMTP не потрібен)
-- [x] Прод: EMAIL_HOST/PORT/TLS/USER/PASSWORD читаються з env — вписати SMTP-провайдер
-- [x] .env.example і .env.docker.example оновлено з коментарем «вписати SMTP-провайдер на проді»
+- [x] Dev: console backend (letters go to the console, no SMTP needed)
+- [x] Production: EMAIL_HOST/PORT/TLS/USER/PASSWORD are read from env — the SMTP provider is to be entered
+- [x] .env.example and .env.docker.example updated with the comment «вписати SMTP-провайдер на проді» (enter the SMTP provider in production)
 
 ### A5 — Swagger
-- [x] Додано @extend_schema_field до SerializerMethodField у local_listings/serializers.py: get_owner_name (CharField), get_seller_has_badge (BooleanField), get_seller_avg_rating (FloatField), get_seller_deal_count (IntegerField)
-- [x] Додано @extend_schema_field у listings/serializers.py: get_is_express_active (BooleanField)
-- [x] Додано @extend_schema_field у shipments/serializers.py: get_vehicle_count (IntegerField), get_next_statuses (ListField)
-- [x] ENUM_NAME_OVERRIDES розширено: LocalListingFuelTypeEnum, CustomsExciseFuelTypeEnum, LocalListingStatusEnum, DealStatusEnum, PromotionTariffTypeEnum, ReportStatusEnum, PaymentStatusEnum, DealerApplicationStatusEnum, NotificationTypeEnum, UserRoleEnum
-- [x] ENUM_GENERATE_CHOICE_DESCRIPTION=False додано до SPECTACULAR_SETTINGS
-- [!] Залишилось 5 попереджень (не критично, не помилки):
-  - 1x fuel_type collision (FuelType94dEnum) — складно вирішити через нетривіальні хеші drf-spectacular
-  - 3x status collision (Status4ef/StatusC94/Status7fcEnum) — аналогічно, потребує @extend_schema на views
-  - 1x operationId collision на /api/v1/messages/conversations/ — потребує рефакторингу URL або @extend_schema(operation_id=...)
-  - Всі warnings не є помилками, схема генерується успішно
+- [x] Added @extend_schema_field to SerializerMethodField in local_listings/serializers.py: get_owner_name (CharField), get_seller_has_badge (BooleanField), get_seller_avg_rating (FloatField), get_seller_deal_count (IntegerField)
+- [x] Added @extend_schema_field in listings/serializers.py: get_is_express_active (BooleanField)
+- [x] Added @extend_schema_field in shipments/serializers.py: get_vehicle_count (IntegerField), get_next_statuses (ListField)
+- [x] ENUM_NAME_OVERRIDES expanded: LocalListingFuelTypeEnum, CustomsExciseFuelTypeEnum, LocalListingStatusEnum, DealStatusEnum, PromotionTariffTypeEnum, ReportStatusEnum, PaymentStatusEnum, DealerApplicationStatusEnum, NotificationTypeEnum, UserRoleEnum
+- [x] ENUM_GENERATE_CHOICE_DESCRIPTION=False added to SPECTACULAR_SETTINGS
+- [!] 5 warnings remain (not critical, not errors):
+  - 1x fuel_type collision (FuelType94dEnum) — hard to solve because of the non-trivial hashes of drf-spectacular
+  - 3x status collision (Status4ef/StatusC94/Status7fcEnum) — the same, needs @extend_schema on the views
+  - 1x operationId collision on /api/v1/messages/conversations/ — needs a URL refactor or @extend_schema(operation_id=...)
+  - All warnings are not errors; the schema is generated successfully
 
-### A6 — Тести та Telegram-бот
-- [x] 365 тестів — OK (DATABASE_URL="" REDIS_URL="" TELEGRAM_BOT_TOKEN="" python manage.py test)
-- [!] Примітка для тестів: .env для Docker містить DATABASE_URL та REDIS_URL з docker-hostname. Для локального запуску тестів треба скидати через env: DATABASE_URL="" REDIS_URL="" TELEGRAM_BOT_TOKEN="" python manage.py test
-- [x] Telegram-бот налаштовано: токен задано в .env (TELEGRAM_BOT_TOKEN)
-- [x] Канал знайдено і доступний: @AUTO_F_Y (канал AUTO_FOR_YOU)
-- [x] Бот: @AUTO_F_Y_bot (AUTO_FOR_YOU), ID 8785926220
-- [x] Webhook очищено (deleteWebhook: ok — старих вебхуків не було)
-- [x] Бот готовий до polling: python manage.py run_bot
-- [x] В Docker — окремий сервіс `bot` у docker-compose.yml (вже є)
+### A6 — Tests and the Telegram bot
+- [x] 365 tests — OK (DATABASE_URL="" REDIS_URL="" TELEGRAM_BOT_TOKEN="" python manage.py test)
+- [!] Note for tests: the .env for Docker contains DATABASE_URL and REDIS_URL with Docker hostnames. For a local test run, reset them through env: DATABASE_URL="" REDIS_URL="" TELEGRAM_BOT_TOKEN="" python manage.py test
+- [x] Telegram bot configured: the token is set in .env (TELEGRAM_BOT_TOKEN)
+- [x] Channel found and available: @AUTO_F_Y (channel AUTO_FOR_YOU)
+- [x] Bot: @AUTO_F_Y_bot (AUTO_FOR_YOU), ID 8785926220
+- [x] Webhook cleared (deleteWebhook: ok — there were no old webhooks)
+- [x] Bot ready for polling: python manage.py run_bot
+- [x] In Docker — a separate `bot` service in docker-compose.yml (already there)
 
 ---
 
-## C2C-промт 1 — Місцеві оголошення (завершено 2026-07-01)
+## C2C prompt 1 — Local listings (completed 2026-07-01)
 
 ### Backend
-- [x] Новий Django-додаток `local_listings` (Region, City, LocalListing, LocalListingImage)
-- [x] 25 областей + 96 міст, management-команда `seed_regions` (# неповний КАТОТТГ)
-- [x] DRF-ендпоінти: CRUD /api/v1/local/listings/, /vin-prefill/<vin>/, /regions/, /cities/
-- [x] Ліміт активних оголошень: LOCAL_LISTING_MAX_ACTIVE (env, дефолт 10)
-- [x] contact_phone відсутній у публічному списку (захист — C2C-промт 6)
-- [x] Фільтри: make, model, year range, price range, fuel, transmission, body_type, region, city, mileage_max, search, ordering
-- [x] Індекси БД: status, make, year, price, region, fuel_type
-- [x] VIN-prefill: GET /api/v1/local/vin-prefill/<vin>/ — NHTSA vPIC (бесплатно, без ключа), кеш VinReport
-- [x] Статуси: draft/active (C2C-1), pending/rejected/expired/sold/hidden (заглушки — C2C-2/5)
-- [x] 18 нових тестів, **217 тестів всього — OK**
+- [x] New Django app `local_listings` (Region, City, LocalListing, LocalListingImage)
+- [x] 25 oblasts + 96 cities, management command `seed_regions` (# incomplete KATOTTH)
+- [x] DRF endpoints: CRUD /api/v1/local/listings/, /vin-prefill/<vin>/, /regions/, /cities/
+- [x] Limit of active ads: LOCAL_LISTING_MAX_ACTIVE (env, default 10)
+- [x] contact_phone is absent from the public list (protection — C2C prompt 6)
+- [x] Filters: make, model, year range, price range, fuel, transmission, body_type, region, city, mileage_max, search, ordering
+- [x] DB indexes: status, make, year, price, region, fuel_type
+- [x] VIN prefill: GET /api/v1/local/vin-prefill/<vin>/ — NHTSA vPIC (free, no key), VinReport cache
+- [x] Statuses: draft/active (C2C-1), pending/rejected/expired/sold/hidden (placeholders — C2C-2/5)
+- [x] 18 new tests, **217 tests in total — OK**
 
 ### Frontend
-- [x] `/ua` — Каталог Україна: список з фільтрами (панель критеріїв), карточки, пусте стан
-- [x] `/local/new` — форма подачі (авторизований): VIN-поле + кнопка «Заповнити за VIN», виладушки область→місто
-- [x] `/local/[id]` — деталь: галерея, характеристики, кнопка «Показати телефон» (заглушка — C2C-6)
-- [x] `/local/[id]/edit` — редагування свого оголошення
-- [x] Header: навігація розділена «Пригін/аукціон» (існуючий) / «Каталог Україна» (новий)
-- [x] api/local.ts, types.ts, компоненти LocalListingCard/Filters/Form
-- [x] **22 Next.js роути, 0 TS-помилок, npm run build OK**
+- [x] `/ua` — Catalogue Ukraine: list with filters (the criteria panel), cards, empty state
+- [x] `/local/new` — submission form (logged-in users): VIN field + the button «Заповнити за VIN» (Fill in by VIN), region→city dropdowns
+- [x] `/local/[id]` — details: gallery, characteristics, the button «Показати телефон» (Show phone) (placeholder — C2C-6)
+- [x] `/local/[id]/edit` — editing your own ad
+- [x] Header: navigation split into «Пригін/аукціон» (Import/auction) (existing) / «Каталог Україна» (Catalogue Ukraine) (new)
+- [x] api/local.ts, types.ts, components LocalListingCard/Filters/Form
+- [x] **22 Next.js routes, 0 TS errors, npm run build OK**
 
-### Архітектурне рішення
-- `LocalListing` — окремий Django-додаток, НЕ розширення `listings.Listing`
-- Існуючий імпортний каталог (Listing + Vehicle) не зачеплений
+### Architecture decision
+- `LocalListing` — a separate Django app, NOT an extension of `listings.Listing`
+- The existing import catalogue (Listing + Vehicle) is not touched
 
 ---
 
-## C2C-промт 2 — Модерація місцевих оголошень (завершено 2026-07-01)
+## C2C prompt 2 — Moderation of local listings (completed 2026-07-01)
 
 ### Backend
-- [x] Нові поля `LocalListing`: `rejection_reason`, `moderated_by` FK, `moderated_at`, `agreed_to_rules` (bool), `agreed_to_rules_at`
-- [x] Міграція `0002_moderation_fields`
-- [x] `local_listings/services.py`: `approve_listing()` → active + email + Telegram; `reject_listing()` → rejected + причина + сповіщення
-- [x] Серіалізатор: новий запис → `status=pending`; `agreed_to_rules=True` — обов'язково; `rejection_reason` прихований від чужих
-- [x] Ремодерація: суттєва правка `active` → `pending`; будь-яка правка `rejected` → `pending`; суттєві поля: `{make, model, year, price, description}`
-- [x] `GET /api/v1/local/my-listings/` — усі оголошення власника (всі статуси, пагінація)
-- [x] `PendingLocalListingProxy` — окрема секція «Черга модерації» в Django Admin
-- [x] Дії адміна: «Одобрити» (bulk, без форми) та «Відхилити з причиною» (intermediate TemplateResponse + POST confirm)
-- [x] Email + Telegram сповіщення власнику через `integrations.tasks.send_notification`
-- [x] **233 тести всього — OK**
+- [x] New fields of `LocalListing`: `rejection_reason`, `moderated_by` FK, `moderated_at`, `agreed_to_rules` (bool), `agreed_to_rules_at`
+- [x] Migration `0002_moderation_fields`
+- [x] `local_listings/services.py`: `approve_listing()` → active + email + Telegram; `reject_listing()` → rejected + reason + notification
+- [x] Serializer: a new record → `status=pending`; `agreed_to_rules=True` — required; `rejection_reason` is hidden from other people
+- [x] Re-moderation: a material edit of `active` → `pending`; any edit of `rejected` → `pending`; material fields: `{make, model, year, price, description}`
+- [x] `GET /api/v1/local/my-listings/` — all ads of the owner (all statuses, pagination)
+- [x] `PendingLocalListingProxy` — a separate section «Черга модерації» (moderation queue) in the Django Admin
+- [x] Admin actions: «Одобрити» (Approve) (bulk, without a form) and «Відхилити з причиною» (Reject with reason) (intermediate TemplateResponse + POST confirm)
+- [x] Email + Telegram notifications to the owner through `integrations.tasks.send_notification`
+- [x] **233 tests in total — OK**
 
 ### Frontend
-- [x] `/me/local-listings` — «Мої оголошення»: статус-бейджі (active/pending/rejected/hidden/sold/expired/draft)
-- [x] Причина відхилення: виводиться власнику у вигляді червоного блоку
-- [x] Кнопки дій залежно від статусу: «Редагувати і надіслати знову» (rejected), «Редагувати» (active/pending/hidden), «Видалити»
-- [x] Форма `/local/new`: чекбокс «Погоджуюсь з правилами» (required), після submit → екран «На модерації» замість redirect
-- [x] `/me` — додано пункт «Мої оголошення» у меню кабінету
-- [x] **23 Next.js роути, 0 TS-помилок, npm run build OK**
+- [x] `/me/local-listings` — «Мої оголошення» (My ads): status badges (active/pending/rejected/hidden/sold/expired/draft)
+- [x] Rejection reason: shown to the owner in a red block
+- [x] Action buttons depending on the status: «Редагувати і надіслати знову» (Edit and resend) (rejected), «Редагувати» (Edit) (active/pending/hidden), «Видалити» (Delete)
+- [x] Form `/local/new`: checkbox «Погоджуюсь з правилами» (I agree to the rules) (required); after submit → the screen «На модерації» (Under moderation) instead of a redirect
+- [x] `/me` — added the item «Мої оголошення» (My ads) in the cabinet menu
+- [x] **23 Next.js routes, 0 TS errors, npm run build OK**
 
-### Архітектурне рішення
-- Proxy-модель `PendingLocalListingProxy` → окрема адмін-секція без дублювання реєстрації моделі
-- `TemplateResponse` + POST `confirm` — intermediate форма для причини відхилення (без окремого view)
-- `agreed_to_rules_at = timezone.now()` — патерн з промту 13 (`agreed_to_terms_at`)
+### Architecture decision
+- Proxy model `PendingLocalListingProxy` → a separate admin section without duplicating the model registration
+- `TemplateResponse` + POST `confirm` — an intermediate form for the rejection reason (without a separate view)
+- `agreed_to_rules_at = timezone.now()` — the pattern from prompt 13 (`agreed_to_terms_at`)
 
 ---
 
-## C2C-промт 3 — Повідомлення (завершено 2026-07-02)
+## C2C prompt 3 — Messages (completed 2026-07-02)
 
 ### Backend
-- [x] `messaging` Django-додаток: Conversation + Message моделі
-- [x] Один діалог на пару (ініціатор, оголошення) — UniqueConstraint
-- [x] Місцеве: покупець ↔ автор; імпортне: покупець ↔ перший адмін (всі адміни бачать)
-- [x] Заборона писати самому собі по своєму оголошенню
-- [x] `mark_as_read` при відкритті діалогу
-- [x] `unread_count_for_user` для бейджа
-- [x] Сповіщення через `send_notification.delay` при кожному новому повідомленні
-- [x] Anti-spam throttle scope `messages` 30/год + заглушка фільтра посилань (`# C2C-промт 6`)
-- [x] 5 ендпоінтів: start, list, detail, post, unread-count
-- [x] ConversationAdmin + MessageInline в Django Admin
-- [x] **23 тести всього для messaging — OK; 256 тестів по всьому проекту — OK**
+- [x] `messaging` Django app: Conversation + Message models
+- [x] One dialogue per pair (initiator, ad) — UniqueConstraint
+- [x] Local: buyer ↔ author; imported: buyer ↔ the first admin (all admins see it)
+- [x] Ban on writing to yourself about your own ad
+- [x] `mark_as_read` when a dialogue is opened
+- [x] `unread_count_for_user` for the badge
+- [x] Notifications through `send_notification.delay` for each new message
+- [x] Anti-spam throttle, scope `messages` 30/hour + a stub of the link filter (`# C2C prompt 6`)
+- [x] 5 endpoints: start, list, detail, post, unread-count
+- [x] ConversationAdmin + MessageInline in the Django Admin
+- [x] **23 tests in total for messaging — OK; 256 tests across the whole project — OK**
 
 ### Frontend
 - [x] `api/messages.ts`: getConversations, getConversation, sendMessage, startConversation, getUnreadCount
 - [x] `lib/types.ts`: ConversationSummary, ConversationDetail, ChatMessage, MessageParticipant
-- [x] `app/me/messages/` — split-pane месенджер: список діалогів + тред + поле вводу
-- [x] Polling 15 с на активний тред, polling 30 с на бейдж (без WebSocket)
-- [x] `WriteSellerButton.tsx` — модальне вікно для першого повідомлення → redirect до треду
-- [x] «Написати продавцю» на сторінці місцевого оголошення (не власник, active)
-- [x] «Написати менеджеру» на сторінці імпортного оголошення
-- [x] Бейдж непрочитаних у Header (іконка чату з лічильником)
-- [x] «Повідомлення» у меню кабінету `/me`
-- [x] **24 Next.js роути, 0 TS-помилок, npm run build OK**
+- [x] `app/me/messages/` — split-pane messenger: list of dialogues + thread + input field
+- [x] Polling every 15 s for the active thread, polling every 30 s for the badge (no WebSocket)
+- [x] `WriteSellerButton.tsx` — a modal window for the first message → redirect to the thread
+- [x] «Написати продавцю» (Write to the seller) on the local ad page (not the owner, active)
+- [x] «Написати менеджеру» (Write to the manager) on the imported ad page
+- [x] Unread badge in the Header (chat icon with a counter)
+- [x] «Повідомлення» (Messages) in the cabinet menu `/me`
+- [x] **24 Next.js routes, 0 TS errors, npm run build OK**
 
 ---
 
-## C2C-промт 4 — Обране + центр сповіщень + збережені пошуки (завершено 2026-07-02)
+## C2C prompt 4 — Favourites + notification centre + saved searches (completed 2026-07-02)
 
 ### Backend
-- [x] `notifications` app: Notification(user, type, title, text, link, is_read, created_at) — 5 типів
+- [x] `notifications` app: Notification(user, type, title, text, link, is_read, created_at) — 5 types
 - [x] `notifications/services.py`: `create_notification()`, `unread_count()`
-- [x] 3 ендпоінти: GET /api/v1/notifications/, POST mark-read, GET unread-count
+- [x] 3 endpoints: GET /api/v1/notifications/, POST mark-read, GET unread-count
 - [x] `favorites` app: Favorite(user, local_listing nullable, imported_listing nullable) + UniqueConstraint
 - [x] GET/POST/DELETE /api/v1/favorites/ + GET /api/v1/favorites/status/
 - [x] `saved_searches` app: SavedSearch(user, name, filters JSON, notify, last_notified_at)
 - [x] CRUD /api/v1/saved-searches/ + <id>/
-- [x] Celery task `check_saved_searches` щодня о 10:00: нові оголошення → Notification + send_notification. Ідемпотентно через last_notified_at
-- [x] messaging/services.py → також створює NEW_MESSAGE Notification для отримувача
-- [x] local_listings/services.py → approve/reject також створює LISTING_APPROVED/REJECTED Notification
-- [x] **28 нових тестів; 284 тести всього — OK**
+- [x] Celery task `check_saved_searches` daily at 10:00: new ads → Notification + send_notification. Idempotent through last_notified_at
+- [x] messaging/services.py → also creates a NEW_MESSAGE Notification for the recipient
+- [x] local_listings/services.py → approve/reject also create LISTING_APPROVED/REJECTED Notification
+- [x] **28 new tests; 284 tests in total — OK**
 
 ### Frontend
 - [x] `api/notifications.ts`, `api/favorites.ts`, `api/saved-searches.ts`
-- [x] `app/me/notifications/` — центр сповіщень (list, mark-read, mark-all, icons per type)
-- [x] `app/me/favorites/` — список обраного з кнопкою «Прибрати»
-- [x] `app/me/saved-searches/` — список збережених пошуків, toggle notify, delete, «Відкрити пошук»
-- [x] `HeartButton.tsx` — серце на картках/деталях (local + imported), polling статусу
-- [x] `SaveSearchButton.tsx` — «Зберегти пошук» на /ua (видно тільки при активних фільтрах)
-- [x] Header: колокольчик сповіщень + бейдж (polling 30с) поряд з іконкою чату
-- [x] **27 Next.js роутів, 0 TS-помилок, npm run build OK**
+- [x] `app/me/notifications/` — notification centre (list, mark-read, mark-all, icons per type)
+- [x] `app/me/favorites/` — list of favourites with the button «Прибрати» (Remove)
+- [x] `app/me/saved-searches/` — list of saved searches, toggle notify, delete, «Відкрити пошук» (Open search)
+- [x] `HeartButton.tsx` — heart on cards/details (local + imported), status polling
+- [x] `SaveSearchButton.tsx` — «Зберегти пошук» (Save search) on /ua (visible only when filters are active)
+- [x] Header: bell of notifications + badge (polling every 30 s) next to the chat icon
+- [x] **27 Next.js routes, 0 TS errors, npm run build OK**
 
-### Допущення (C2C-4)
-- Saved searches перевіряються щодня о 10:00 Kyiv time (Celery beat, EAGER у dev/тестах)
-- Сповіщення зберігаються останні 50 (лімітовано в API); архівація/пагінація — майбутня ітерація
-- HeartButton для авторизованих: не-авторизований → redirect to /login
+### Assumptions (C2C-4)
+- Saved searches are checked daily at 10:00 Kyiv time (Celery beat, EAGER in dev/tests)
+- The last 50 notifications are stored (limited in the API); archiving/pagination — a future iteration
+- HeartButton for logged-in users: a non-logged-in user → redirect to /login
 
 ---
 
-## C2C-Extra — Фото LocalListing (завершено 2026-07-02)
+## C2C-Extra — LocalListing photos (completed 2026-07-02)
 
 ### Backend
-- [x] `POST /api/v1/local/listings/<pk>/images/` — завантаження одного/кількох фото (multipart)
-- [x] `DELETE /api/v1/local/listings/<pk>/images/<img_id>/` — видалення; авто-просування наступного в головне
-- [x] `PATCH /api/v1/local/listings/<pk>/images/<img_id>/` — призначити головним (знімає з решти)
-- [x] Валідація: jpg/png/webp, ≤8 МБ, ≤15 фото; env-overridable (`LOCAL_LISTING_MAX_PHOTOS`, `LOCAL_LISTING_PHOTO_MAX_SIZE_MB`)
-- [x] Перше фото авто-primary якщо жодного немає
-- [x] Тільки власник або адмін; чужий → 403
-- [x] 14 нових тестів (upload/delete/set-primary/limit/type/403); **298 тестів всього — OK**
+- [x] `POST /api/v1/local/listings/<pk>/images/` — upload of one/several photos (multipart)
+- [x] `DELETE /api/v1/local/listings/<pk>/images/<img_id>/` — deletion; the next one is automatically promoted to the main photo
+- [x] `PATCH /api/v1/local/listings/<pk>/images/<img_id>/` — assign as the main one (removes it from the others)
+- [x] Validation: jpg/png/webp, ≤8 MB, ≤15 photos; overridable through env (`LOCAL_LISTING_MAX_PHOTOS`, `LOCAL_LISTING_PHOTO_MAX_SIZE_MB`)
+- [x] The first photo becomes primary automatically if there is none
+- [x] Only the owner or an admin; someone else's → 403
+- [x] 14 new tests (upload/delete/set-primary/limit/type/403); **298 tests in total — OK**
 
 ### Frontend
-- [x] `api/client.ts`: `apiUpload()` — multipart POST без Content-Type header (дозволяє браузеру встановити boundary)
+- [x] `api/client.ts`: `apiUpload()` — multipart POST without a Content-Type header (lets the browser set the boundary)
 - [x] `api/local.ts`: `uploadImages()`, `deleteImage()`, `setPrimaryImage()`
-- [x] `PhotoUploadBlock.tsx` — блок для edit mode: сітка превью, hover-кнопки «Гол.» / «✕», авто-рефреш
-- [x] `CreateModePhotoPicker` (inline в LocalListingForm) — буферує файли до submit, превью з blob URL
-- [x] `LocalListingForm.tsx` — edit mode: `<PhotoUploadBlock>` з існуючими фото; create mode: `<CreateModePhotoPicker>`, фото завантажуються після create
-- [x] **27 Next.js роутів, 0 TS-помилок, npm run build OK**
+- [x] `PhotoUploadBlock.tsx` — a block for edit mode: grid of previews, hover buttons «Гол.» (Main) / «✕», automatic refresh
+- [x] `CreateModePhotoPicker` (inline in LocalListingForm) — buffers files until submit, previews from a blob URL
+- [x] `LocalListingForm.tsx` — edit mode: `<PhotoUploadBlock>` with the existing photos; create mode: `<CreateModePhotoPicker>`, photos are uploaded after create
+- [x] **27 Next.js routes, 0 TS errors, npm run build OK**
 
 ---
 
-## C2C-промт 5 — Lifecycle + платне просування (завершено 2026-07-02)
+## C2C prompt 5 — Lifecycle + paid promotion (completed 2026-07-02)
 
 ### Backend
-- [x] `LocalListing`: `expires_at` (created_at + 30 дн., `LOCAL_LISTING_EXPIRY_DAYS`), `expiry_warned`, `promoted_until`, `bumped_at`
-- [x] `PromotionTariff(code, name, type[renew/bump/top], price, currency, duration_days)` — редагується в адмінці
-- [x] Data migration: 4 seed-тарифи (заглушки ціни; підігнати перед продом)
-- [x] Celery beat: `warn_expiring_listings` (за 3 дні, один раз) о 9:15 + `expire_listings` (авто-зняття) о 9:20
+- [x] `LocalListing`: `expires_at` (created_at + 30 days, `LOCAL_LISTING_EXPIRY_DAYS`), `expiry_warned`, `promoted_until`, `bumped_at`
+- [x] `PromotionTariff(code, name, type[renew/bump/top], price, currency, duration_days)` — edited in the admin
+- [x] Data migration: 4 seed tariffs (placeholder prices; adjust before production)
+- [x] Celery beat: `warn_expiring_listings` (3 days before, once) at 9:15 + `expire_listings` (automatic removal) at 9:20
 - [x] `Payment`: +`local_listing` FK, +`tariff` FK, +`LOCAL_LISTING_PROMOTE` purpose
-- [x] `POST /api/v1/local/listings/<pk>/promote/` → Payment + LiqPay checkout (тільки власник)
-- [x] `GET /api/v1/local/tariffs/` — список активних тарифів
-- [x] LiqPay callback: застосовує ефект тарифу (renew→extends expires_at, top→promoted_until, bump→bumped_at); idempotent
-- [x] Сортування /ua: TOP (promoted_until > now) → bumped_at → created_at; фільтри не зламані
-- [x] 16 нових тестів; **314 тестів всього — OK**
+- [x] `POST /api/v1/local/listings/<pk>/promote/` → Payment + LiqPay checkout (owner only)
+- [x] `GET /api/v1/local/tariffs/` — list of active tariffs
+- [x] LiqPay callback: applies the tariff effect (renew→extends expires_at, top→promoted_until, bump→bumped_at); idempotent
+- [x] Sorting on /ua: TOP (promoted_until > now) → bumped_at → created_at; filters are not broken
+- [x] 16 new tests; **314 tests in total — OK**
 
 ### Frontend
 - [x] `types.ts`: `expires_at`, `expiry_warned`, `promoted_until`, `bumped_at`, `PromotionTariff`, `PromoteCheckout`
 - [x] `api/local.ts`: `tariffs()`, `promote()`
-- [x] `LocalListingCard`: ТОП-бейдж (золота рамка + мітка «ТОП»)
-- [x] `PromoteModal`: вибір тарифу → redirect на LiqPay checkout; **sandbox-попередження** жирним
-- [x] `/me/local-listings`: термін дії, ⚠️ за 3 дні, кнопки «Продовжити» (expired/expiring) / «Підняти» / «ТОП»
-- [x] **27 Next.js роутів, 0 TS-помилок, npm run build OK**
+- [x] `LocalListingCard`: TOP badge (gold frame + label «ТОП»)
+- [x] `PromoteModal`: choice of a tariff → redirect to the LiqPay checkout; a **sandbox warning** in bold
+- [x] `/me/local-listings`: validity period, ⚠️ for 3 days, buttons «Продовжити» (Extend) (expired/expiring) / «Підняти» (Bump) / «ТОП»
+- [x] **27 Next.js routes, 0 TS errors, npm run build OK**
 
-### Архітектурне рішення
-- Тарифи в БД (не хардкод) — ціни змінюються без деплою
-- `_apply_local_listing_promote()` у `payments/views.py` — логіка callback у одному місці
-- Idempotency: повторний COMPLETED-колбек ігнорується (Payment вже COMPLETED)
-- **SANDBOX**: `LIQPAY_SANDBOX=true` за замовчуванням. LiqPay не достукається до localhost — повноцінний тест тільки на публічному URL
+### Architecture decision
+- Tariffs in the DB (not hard-coded) — prices change without a deployment
+- `_apply_local_listing_promote()` in `payments/views.py` — the callback logic in one place
+- Idempotency: a repeated COMPLETED callback is ignored (the Payment is already COMPLETED)
+- **SANDBOX**: `LIQPAY_SANDBOX=true` by default. LiqPay cannot reach localhost — a full test is only possible on a public URL
 
 ---
 
-## C2C-промт 6 — Захист контактів + антиспам + скарги + баны (завершено 2026-07-03)
+## C2C prompt 6 — Protection of contacts + anti-spam + reports + bans (completed 2026-07-03)
 
 ### Backend
-- [x] `CustomUser`: `is_banned` + `is_email_verified` (мітка; повноцінна email-верифікація — окремо)
-- [x] `LocalListing`: `has_contact_in_text` (BooleanField, db_index) — прапор антиспаму
-- [x] `local_listings/antispam.py`: `detect_contacts(text)` — детект телефону, URL, месенджерів
-  - **Що вважається контактом**: `+380...` / `0XX-XXX-XX-XX`, `http(s)://`, `www.`, `.com/.ua/.net` TLD, `telegram/viber/whatsapp + @username/link`
-  - **НЕ спрацьовує** на: рік (4 цифри), пробіг (ціле без телефонного формату), ціну, об'єм двигуна
-- [x] Режим антиспаму: `ANTISPAM_MODE=soft` (дефолт env) — прапор без блокування; `hard` — ValidationError; `off` — вимкнено
-- [x] Оголошення з контактом у тексті → `has_contact_in_text=True` (лишається pending на модерацію)
-- [x] Повідомлення з контактом → попередження в відповіді (`warning` ключ), повідомлення надсилається
-- [x] `GET /api/v1/local/listings/<id>/contact/` — телефон тільки авторизованому (rate-limit 20/год, scope `contact`)
-- [x] `contact_phone` ЗАВЖДИ `null` у публічному detail та list (тільки через /contact/)
+- [x] `CustomUser`: `is_banned` + `is_email_verified` (a mark; full email verification — separately)
+- [x] `LocalListing`: `has_contact_in_text` (BooleanField, db_index) — an anti-spam flag
+- [x] `local_listings/antispam.py`: `detect_contacts(text)` — detects a phone, a URL, messengers
+  - **What counts as a contact**: `+380...` / `0XX-XXX-XX-XX`, `http(s)://`, `www.`, `.com/.ua/.net` TLDs, `telegram/viber/whatsapp + @username/link`
+  - **Does NOT trigger on**: a year (4 digits), mileage (an integer without a phone format), a price, the engine volume
+- [x] Anti-spam mode: `ANTISPAM_MODE=soft` (env default) — a flag without blocking; `hard` — ValidationError; `off` — disabled
+- [x] Ad with a contact in the text → `has_contact_in_text=True` (stays pending for moderation)
+- [x] Message with a contact → a warning in the response (`warning` key), the message is sent
+- [x] `GET /api/v1/local/listings/<id>/contact/` — the phone only for an authorised user (rate limit 20/hour, scope `contact`)
+- [x] `contact_phone` is ALWAYS `null` in the public detail and list (only through /contact/)
 - [x] `reports` app: `Report(reporter, listing?, reported_user?, reason, comment, status[new|reviewed|dismissed])`
-- [x] `POST /api/v1/reports/` — авторизований; один активний звіт на (reporter, об'єкт)
-- [x] Django Admin: черга скарг — дії «Сховати оголошення», «Забанити користувача», «Відхилити»
-- [x] Ban: `is_banned=True` + `is_active=False` + активні оголошення → `hidden`; забанений не може увійти
+- [x] `POST /api/v1/reports/` — authorised; one active report per (reporter, object)
+- [x] Django Admin: the queue of reports — actions «Сховати оголошення» (Hide ad), «Забанити користувача» (Ban user), «Відхилити» (Reject)
+- [x] Ban: `is_banned=True` + `is_active=False` + active ads → `hidden`; a banned user cannot log in
 - [x] Users Admin: `ban_users` / `unban_users` bulk actions
-- [x] Throttle scope `contact`: 20/год (env `THROTTLE_CONTACT_RATE`)
-- [x] **334 тести всього — OK**
+- [x] Throttle scope `contact`: 20/hour (env `THROTTLE_CONTACT_RATE`)
+- [x] **334 tests in total — OK**
 
 ### Frontend
-- [x] `api/local.ts`: `getContact(id)` — GET /contact/ ендпоінт
+- [x] `api/local.ts`: `getContact(id)` — the GET /contact/ endpoint
 - [x] `api/reports.ts`: `reportsApi.create()`
 - [x] `lib/types.ts`: `ReportReason`, `ReportPayload`
-- [x] `LocalListingDetail.tsx`: «Показати телефон» → клік → GET /contact/ (авторизованому показує номер; анониму → /login)
-- [x] `ReportButton.tsx` — модальне вікно з вибором причини і коментарем; z'являється для не-власників
-- [x] **0 TS-помилок, npm run build OK**
+- [x] `LocalListingDetail.tsx`: «Показати телефон» (Show phone) → click → GET /contact/ (an authorised user sees the number; an anonymous one → /login)
+- [x] `ReportButton.tsx` — a modal window with a choice of reason and a comment; shown to non-owners
+- [x] **0 TS errors, npm run build OK**
 
-### Архітектурне рішення
-- Контакт НЕ повертається в жодному серіалізаторі (list/detail/owner) — тільки через окремий /contact/ ендпоінт
-- Rate-limit на /contact/ захищає від масового витягу телефонів скриптом
-- Антиспам «м'який»: підозріле оголошення не блокується, а іде на модерацію з прапором `has_contact_in_text` — рішення за адміном
-- Бан реалізований через Django's `is_active=False` (JWT автоматично відхиляє неактивних)
+### Architecture decision
+- The contact is NOT returned in any serializer (list/detail/owner) — only through the separate /contact/ endpoint
+- The rate limit on /contact/ protects against mass extraction of phones by a script
+- The anti-spam is «soft»: a suspicious ad is not blocked but goes to moderation with the flag `has_contact_in_text` — the admin decides
+- The ban is implemented through Django's `is_active=False` (JWT rejects inactive users automatically)
 
 ---
 
-## C2C-промт 7 — Угоди + відгуки + рейтинги + юридичні доповнення (завершено 2026-07-03)
+## C2C prompt 7 — Deals + reviews + ratings + legal additions (completed 2026-07-03)
 
 ### Backend
-- [x] `deals` Django-додаток: `Deal(listing FK, seller FK, buyer FK, status[proposed|confirmed|cancelled], confirmed_at)`
-- [x] UniqueConstraint `(listing, buyer)` — один запит покупця на одне оголошення
-- [x] `Review(deal OneToOne, author FK, target FK, rating 1-5, text)` — тільки після підтвердженої угоди; `clean()`: автор = покупець по угоді
+- [x] `deals` Django app: `Deal(listing FK, seller FK, buyer FK, status[proposed|confirmed|cancelled], confirmed_at)`
+- [x] UniqueConstraint `(listing, buyer)` — one buyer request per ad
+- [x] `Review(deal OneToOne, author FK, target FK, rating 1-5, text)` — only after a confirmed deal; `clean()`: the author = the buyer of the deal
 - [x] `deals/services.py`:
-  - `propose_deal(listing, seller, buyer_id)` — перевірка власника, покупець має бути учасником діалогу, без дублів; нотифікація `deal_proposed`
-  - `confirm_deal(deal, buyer)` — тільки покупець, перехід у `confirmed`, оголошення → `sold`; нотифікація `deal_confirmed`
-  - `cancel_deal(deal, user)` — будь-яка сторона, лише з `proposed`; нотифікація `deal_cancelled`
-  - `create_review(deal, author, rating, text)` — тільки покупець, угода `confirmed`, один відгук; нотифікація `review_received`
+  - `propose_deal(listing, seller, buyer_id)` — checks the owner, the buyer must be a participant of the dialogue, no duplicates; notification `deal_proposed`
+  - `confirm_deal(deal, buyer)` — only the buyer, the transition to `confirmed`, the ad → `sold`; notification `deal_confirmed`
+  - `cancel_deal(deal, user)` — either side, only from `proposed`; notification `deal_cancelled`
+  - `create_review(deal, author, rating, text)` — only the buyer, the deal `confirmed`, one review; notification `review_received`
   - `seller_rating(seller_id)` → `{confirmed_deal_count, review_count, avg_rating, has_badge, badge_threshold}`
-- [x] 6 ендпоінтів `/api/v1/deals/`: list+create, confirm, cancel, review, seller-rating, listing-buyers
-- [x] `notifications/models.py`: 4 нові типи — `deal_proposed`, `deal_confirmed`, `deal_cancelled`, `review_received`
-- [x] `SELLER_BADGE_THRESHOLD = 3` (env, дефолт 3) — бейдж «✓ Перевірений продавець» після ≥3 підтверджених угод
+- [x] 6 endpoints `/api/v1/deals/`: list+create, confirm, cancel, review, seller-rating, listing-buyers
+- [x] `notifications/models.py`: 4 new types — `deal_proposed`, `deal_confirmed`, `deal_cancelled`, `review_received`
+- [x] `SELLER_BADGE_THRESHOLD = 3` (env, default 3) — the badge «✓ Перевірений продавець» (Verified seller) after ≥3 confirmed deals
 - [x] `LocalListingListSerializer`: `seller_has_badge` (SerializerMethodField)
 - [x] `LocalListingDetailSerializer`: `seller_avg_rating`, `seller_deal_count` (SerializerMethodFields)
-- [x] Міграція `deals/0001_initial`, `notifications/0002_deal_types`
-- [x] **31 новий тест; 365 тестів всього — OK**
+- [x] Migrations `deals/0001_initial`, `notifications/0002_deal_types`
+- [x] **31 new tests; 365 tests in total — OK**
 
 ### Frontend
 - [x] `api/deals.ts`: list, propose, confirm, cancel, review, sellerRating, listingBuyers
-- [x] `lib/types.ts`: `DealStatus`, `DealUser`, `DealListing`, `DealReview`, `Deal`, `ReviewPayload`, `SellerRating`; нові типи нотифікацій
-- [x] `app/me/deals/page.tsx` — «Угоди та відгуки»: угоди як покупець (confirm/cancel/зірковий відгук) + як продавець (cancel). `DealCard` з умовними кнопками
-- [x] `app/me/local-listings/page.tsx`: «✅ Позначити проданим» (active) → модальне вікно → вибір покупця з діалогів → `propose_deal`
-- [x] `app/local/[id]/LocalListingDetail.tsx`: бейдж «✓ Перевірений продавець» + зірки + рейтинг продавця в синій панелі
-- [x] `app/rules/page.tsx` — Правила розміщення: 8 розділів, бурштинове попередження «Шаблон — потребує перевірки юристом», C2C-застереження (платформа — посередник, не сторона угоди)
-- [x] `components/layout/Footer.tsx`: посилання `/rules` між /terms і /privacy
-- [x] `components/local/LocalListingForm.tsx`: checkbox «Погоджуюсь з правилами» → справжнє посилання `/rules`
-- [x] `app/me/page.tsx`: «🤝 Угоди та відгуки» в меню кабінету
-- [x] **0 TS-помилок, npm run build OK**
+- [x] `lib/types.ts`: `DealStatus`, `DealUser`, `DealListing`, `DealReview`, `Deal`, `ReviewPayload`, `SellerRating`; new notification types
+- [x] `app/me/deals/page.tsx` — «Угоди та відгуки» (Deals and reviews): deals as a buyer (confirm/cancel/star review) + as a seller (cancel). `DealCard` with conditional buttons
+- [x] `app/me/local-listings/page.tsx`: «✅ Позначити проданим» (Mark as sold) (active) → modal window → choice of the buyer from the dialogues → `propose_deal`
+- [x] `app/local/[id]/LocalListingDetail.tsx`: the badge «✓ Перевірений продавець» + stars + the seller's rating in the blue panel
+- [x] `app/rules/page.tsx` — Ad placement rules: 8 sections, an amber warning «Шаблон — потребує перевірки юристом» (Template — needs a lawyer's review), the C2C disclaimer (the platform is an intermediary, not a party to the deal)
+- [x] `components/layout/Footer.tsx`: link `/rules` between /terms and /privacy
+- [x] `components/local/LocalListingForm.tsx`: checkbox «Погоджуюсь з правилами» → a real link to `/rules`
+- [x] `app/me/page.tsx`: «🤝 Угоди та відгуки» in the cabinet menu
+- [x] **0 TS errors, npm run build OK**
 
-### Архітектурне рішення
-- Anti-nakrutka: відгук прив'язаний до `Deal` OneToOne + `buyer_id == author.pk` → неможливо залишити відгук самому собі або без реальної угоди
-- Бейдж `seller_has_badge` — обчислюється в серіалізаторі через SQL COUNT (≥threshold confirmed deals) без кешу — актуально в реальному часі
-- Бейдж `SELLER_BADGE_THRESHOLD` — env-переопределяємо без деплою
-- Всі юридичні тексти `robots: {index: false}` і позначені «Шаблон — потребує перевірки юристом»
-- C2C-застереження: «Платформа є посередником, а не стороною угоди» — у `/rules` розділ 6 та `/terms`
+### Architecture decision
+- Anti-fraud (anti-nakrutka, i.e. fake reviews): a review is bound to a `Deal` OneToOne + `buyer_id == author.pk` → it is impossible to leave a review for yourself or without a real deal
+- The badge `seller_has_badge` — computed in the serializer through an SQL COUNT (≥threshold confirmed deals) without a cache — up to date in real time
+- The badge `SELLER_BADGE_THRESHOLD` — overridable through env without a deployment
+- All legal texts have `robots: {index: false}` and are marked «Шаблон — потребує перевірки юристом» (Template — needs a lawyer's review)
+- The C2C disclaimer: «Платформа є посередником, а не стороною угоди» (The platform is an intermediary, not a party to the deal) — in `/rules` section 6 and `/terms`
 
 ---
 
-## Дальше (C2C-черга)
+## Next (C2C queue)
 
-| # | Промт | Що робити |
+| # | Prompt | What to do |
 |---|-------|-----------|
-| ~~C2C-3~~ | ~~Повідомлення~~ | ~~Non-realtime чат~~ ✓ |
-| ~~C2C-4~~ | ~~Обране + сповіщення~~ | ✓ |
-| ~~C2C-5~~ | ~~Lifecycle + просування~~ | ✓ (SANDBOX) |
-| ~~C2C-6~~ | ~~Захист контактів + антиспам~~ | ✓ |
-| ~~C2C-7~~ | ~~Рейтинги/відгуки + юридичні доповнення~~ | ✓ ЗАВЕРШЕНО |
+| ~~C2C-3~~ | ~~Messages~~ | ~~Non-realtime chat~~ ✓ |
+| ~~C2C-4~~ | ~~Favourites + notifications~~ | ✓ |
+| ~~C2C-5~~ | ~~Lifecycle + promotion~~ | ✓ (SANDBOX) |
+| ~~C2C-6~~ | ~~Protection of contacts + anti-spam~~ | ✓ |
+| ~~C2C-7~~ | ~~Ratings/reviews + legal additions~~ | ✓ DONE |
 
-**C2C-блок 1–7 повністю завершено. Далі — деплой на Railway.**
+**C2C blocks 1–7 are fully completed. Next — deployment to Railway.**
 
 ---
 
-## Промт 15 — Docker Compose: повний стек (завершено 2026-07-03)
+## Prompt 15 — Docker Compose: full stack (completed 2026-07-03)
 
-### Що створено
+### What was created
 - [x] `Dockerfile.backend` — multi-stage (python:3.12-slim): builder → runtime; gunicorn 26.0.0
 - [x] `Dockerfile.frontend` — multi-stage (node:20-alpine): deps → builder → runtime; `npm start`
-- [x] `.dockerignore` — виключає venv, __pycache__, .env, media, db.sqlite3, frontend/ з бекенд-контексту
-- [x] `frontend/.dockerignore` — виключає node_modules, .next, .env.local з фронтенд-контексту
-- [x] `docker-compose.yml` — 7 сервісів: db, redis, backend, frontend, bot, celery_worker, celery_beat, nginx
-- [x] `nginx/nginx.conf` — reverse proxy: `/api`, `/admin` → backend:8000; `/static/`, `/media/` → volumes; `/` → frontend:3000. Місце для SSL (коментар)
+- [x] `.dockerignore` — excludes venv, __pycache__, .env, media, db.sqlite3, frontend/ from the backend context
+- [x] `frontend/.dockerignore` — excludes node_modules, .next, .env.local from the frontend context
+- [x] `docker-compose.yml` — 7 services: db, redis, backend, frontend, bot, celery_worker, celery_beat, nginx
+- [x] `nginx/nginx.conf` — reverse proxy: `/api`, `/admin` → backend:8000; `/static/`, `/media/` → volumes; `/` → frontend:3000. A place for SSL (a comment)
 - [x] `docker/entrypoint.sh` — backend startup: migrate → collectstatic → gunicorn
-- [x] `docker/bot_entrypoint.sh` — перевіряє TELEGRAM_BOT_TOKEN; без токену → exit 0 (без restart-loop)
-- [x] `.env.docker.example` — робочі дефолти (сайт піднімається без ручного редагування)
-- [x] `core/settings.py`: додано `STATIC_ROOT` + виправлено `STATIC_URL='/static/'`
-- [x] SSR-fix: `INTERNAL_API_URL` в 3 серверних компонентах (`local/[id]/page.tsx`, `listings/[id]/page.tsx`, `sitemap.ts`) — SSR-запити через Docker-мережу `http://backend:8000`
+- [x] `docker/bot_entrypoint.sh` — checks TELEGRAM_BOT_TOKEN; without a token → exit 0 (no restart loop)
+- [x] `.env.docker.example` — working defaults (the site starts without manual editing)
+- [x] `core/settings.py`: added `STATIC_ROOT` + fixed `STATIC_URL='/static/'`
+- [x] SSR fix: `INTERNAL_API_URL` in 3 server components (`local/[id]/page.tsx`, `listings/[id]/page.tsx`, `sitemap.ts`) — SSR requests go through the Docker network `http://backend:8000`
 - [x] `requirements.txt`: `gunicorn==26.0.0`
 
-### Перевірка (результат)
-- [x] `docker compose build` — обидва образи зібрані без помилок
-- [x] `docker compose up -d` — 7 сервісів запущені
-- [x] `http://localhost/` → **200** (фронтенд через nginx) ✅
+### Check (result)
+- [x] `docker compose build` — both images built without errors
+- [x] `docker compose up -d` — 7 services started
+- [x] `http://localhost/` → **200** (frontend through nginx) ✅
 - [x] `http://localhost/api/v1/local/listings/` → **200** (DRF API) ✅
 - [x] `http://localhost/admin/` → **302** (Django admin → login) ✅
-- [x] Bot: exit 0 без TELEGRAM_BOT_TOKEN (не перезапускається) ✅
-- [x] Звичайна розробка (runserver / npm run dev) — не зачеплена ✅
+- [x] Bot: exit 0 without TELEGRAM_BOT_TOKEN (does not restart) ✅
+- [x] Normal development (runserver / npm run dev) — not affected ✅
 
-### Архітектурне рішення
-- `NEXT_PUBLIC_API_URL=http://localhost` — бекується у клієнтський JS (браузер → nginx → backend)
-- `INTERNAL_API_URL=http://backend:8000` — runtime env для SSR (Next.js сервер → backend напряму по Docker-мережі)
-- Бот: `restart: on-failure` — не перезапускується при exit 0; при крашу (exit non-0) — перезапускується
-- Спільні Docker-volumes: `static` і `media` між backend і nginx
+### Architecture decision
+- `NEXT_PUBLIC_API_URL=http://localhost` — baked into the client-side JS (browser → nginx → backend)
+- `INTERNAL_API_URL=http://backend:8000` — runtime env for SSR (Next.js server → backend directly over the Docker network)
+- Bot: `restart: on-failure` — not restarted on exit 0; restarted on a crash (non-zero exit)
+- Shared Docker volumes: `static` and `media` between backend and nginx
 
 ---
 
-## Фікс 502 Bad Gateway (2026-07-04)
+## Fix for 502 Bad Gateway (2026-07-04)
 
-### Причина 502
-nginx стартував одразу після запуску контейнера backend — але gunicorn слухає порт 8000
-лише ПІСЛЯ того, як відпрацюють `migrate` + `collectstatic`. На свіжій БД це займає 20-60 секунд.
-Поки gunicorn не піднявся, nginx повертав `502 Bad Gateway` на всі запити.
+### Cause of the 502
+nginx started right after the backend container started — but gunicorn listens on port 8000
+only AFTER `migrate` + `collectstatic` have run. On a fresh DB this takes 20-60 seconds.
+While gunicorn was not up, nginx returned `502 Bad Gateway` for all requests.
 
-Друга проблема: `celery_worker` і `celery_beat` використовували `memory://` брокер замість Redis,
-бо Django-налаштування обирають `memory://` при `DEBUG=true` (налаштування `core/settings.py`).
+The second problem: `celery_worker` and `celery_beat` used the `memory://` broker instead of Redis,
+because the Django settings choose `memory://` when `DEBUG=true` (the settings of `core/settings.py`).
 
-### Що виправлено (`docker-compose.yml`)
-- [x] Додано `healthcheck` до сервісу `backend` — Python socket-перевірка порту 8000:
+### What was fixed (`docker-compose.yml`)
+- [x] Added `healthcheck` to the `backend` service — a Python socket check of port 8000:
   `python -c "import socket; s=socket.create_connection(('localhost',8000),2); s.close()"`
-- [x] `nginx` тепер залежить від `backend: condition: service_healthy` — стартує лише після
-  того, як gunicorn реально слухає порт (не просто "контейнер запущений")
-- [x] `celery_worker` і `celery_beat` отримали `environment: DEBUG=false` — примусово
-  використовують Redis-брокер (`redis://redis:6379/0`) незалежно від `.env`
+- [x] `nginx` now depends on `backend: condition: service_healthy` — it starts only after
+  gunicorn is really listening on the port (not just "the container is running")
+- [x] `celery_worker` and `celery_beat` got `environment: DEBUG=false` — forces the use of the Redis broker
+  (`redis://redis:6379/0`) regardless of `.env`
 
-### Перевірка після фіксу
-- [x] `docker compose down && docker compose up -d` — nginx чекає `backend: Healthy` перед стартом ✅
+### Check after the fix
+- [x] `docker compose down && docker compose up -d` — nginx waits for `backend: Healthy` before starting ✅
 - [x] `http://localhost/` → **200** ✅
 - [x] `http://localhost/admin/` → **302** ✅
 - [x] `http://localhost/api/v1/local/listings/` → **200** ✅
@@ -441,362 +441,362 @@ nginx стартував одразу після запуску контейне
 
 ---
 
-## Дальше (очередь задач до продакшена)
+## Next (task queue before production)
 
-| # | Блокер | Что делать |
+| # | Blocker | What to do |
 |---|--------|------------|
-| 1 | ~~Ставки растаможки~~ | ✅ Снят — акциз/мито/НДС/ПФ актуальны на янв–июнь 2026 |
-| 2 | ~~Тарифы Copart/IAAI~~ | Baseline готов (seed_auction_fees, 50 тиров). ⚠ Калибровать под реальный тариф брокера |
-| 3 | **Тарифы фрахта** | UsLandRoute, OceanFreight, EuToUa — реальные котировки от брокера |
-| 4 | ~~Живой курс НБУ~~ | ✅ Снят — `fetch_nbu_rates --date YYYYMMDD` обновляет ExchangeRate из bank.gov.ua |
-| 5 | **Платные API для истории** | Carfax/BidFax (история ДТП и торгов) — договоры. ~~Opendatabot~~ — ✅ реализован |
-| 6 | ~~**Верификация дилеров**~~ | ✅ Снят — DealerApplication + apply/approve/reject + B2B гейтинг |
-| 7 | ~~Платёжный шлюз~~ | ✅ Снят — LiqPay sandbox готов; для продакшена: LIQPAY_SANDBOX=false + реальные ключи |
-| 8 | **Прожиточный минимум 2026** | Проверить `LIVING_WAGE_UAH` в `seed_rates.py` на дату деплоя |
-| 9 | ~~**S3 + PostgreSQL**~~ | ✅ Снят — dj-database-url + django-storages, включаются env-переменными |
-| 10 | **Apify-токен** | Подключить реальный актор Copart/IAAI для `ApifyLotProvider` |
-| 11 | ~~**Безопасность**~~ | ✅ Снят — промт 8: throttling, JWT blacklist, security headers |
-| 12 | ~~**Кэш и производительность**~~ | ✅ Снят — промт 9: Redis/кэш тарифов, индексы, N+1 |
-| 13 | ~~**Celery — фоновые задачи**~~ | ✅ Снят — промт 10: Celery+beat, fetch_nbu_rates_task (daily, cache invalidate), import_lot_task, send_notification stub |
-| 14 | ~~**Telegram-уведомления**~~ | ✅ Снят — промт 11: telegram_bot, deep-link привязка, send_notification, автопостинг |
-| 15 | ~~**Фронтенд: продакшн-полировка, SEO**~~ | ✅ Снят — промт 12: SEO, OG-карточки, sitemap, 404/error, скелетоны, DemoBanner-флаг |
-| 16 | ~~**Юридические страницы**~~ | ✅ Снят — промт 13: /terms, /privacy, /cookies + cookie-баннер + consent |
-| 17 | ~~**QA E2E-тесты**~~ | ✅ Снят — промт 14: 38 E2E-тестов + Playwright + PRODUCTION_ROADMAP.md |
-| ~~18~~ | ~~**DevOps: Docker Compose**~~ | ✅ Знятий — docker-compose.yml, Dockerfile.backend/frontend, nginx, entrypoint. Сайт на http://localhost |
-| **19** | **Деплой на Railway** | Переиспользує Dockerfile'и. railway.toml + env → push → prod |
+| 1 | ~~Customs clearance rates~~ | ✅ Closed — excise/customs duty/VAT/`ПФ` (pension fund) are current for Jan–Jun 2026 |
+| 2 | ~~Copart/IAAI tariffs~~ | Baseline is ready (seed_auction_fees, 50 tiers). ⚠ Calibrate to the broker's real tariff |
+| 3 | **Freight tariffs** | UsLandRoute, OceanFreight, EuToUa — real quotes from the broker |
+| 4 | ~~Live NBU rate~~ | ✅ Closed — `fetch_nbu_rates --date YYYYMMDD` updates ExchangeRate from bank.gov.ua |
+| 5 | **Paid APIs for history** | Carfax/BidFax (accident and auction history) — contracts. ~~Opendatabot~~ — ✅ implemented |
+| 6 | ~~**Dealer verification**~~ | ✅ Closed — DealerApplication + apply/approve/reject + B2B gating |
+| 7 | ~~Payment gateway~~ | ✅ Closed — LiqPay sandbox is ready; for production: LIQPAY_SANDBOX=false + real keys |
+| 8 | **Subsistence minimum 2026** | Check `LIVING_WAGE_UAH` in `seed_rates.py` on the deployment date |
+| 9 | ~~**S3 + PostgreSQL**~~ | ✅ Closed — dj-database-url + django-storages, enabled through env variables |
+| 10 | **Apify token** | Connect the real Copart/IAAI actor for `ApifyLotProvider` |
+| 11 | ~~**Security**~~ | ✅ Closed — prompt 8: throttling, JWT blacklist, security headers |
+| 12 | ~~**Cache and performance**~~ | ✅ Closed — prompt 9: Redis/tariff cache, indexes, N+1 |
+| 13 | ~~**Celery — background tasks**~~ | ✅ Closed — prompt 10: Celery+beat, fetch_nbu_rates_task (daily, cache invalidate), import_lot_task, send_notification stub |
+| 14 | ~~**Telegram notifications**~~ | ✅ Closed — prompt 11: telegram_bot, deep-link binding, send_notification, auto-posting |
+| 15 | ~~**Frontend: production polish, SEO**~~ | ✅ Closed — prompt 12: SEO, OG cards, sitemap, 404/error, skeletons, DemoBanner flag |
+| 16 | ~~**Legal pages**~~ | ✅ Closed — prompt 13: /terms, /privacy, /cookies + cookie banner + consent |
+| 17 | ~~**QA E2E tests**~~ | ✅ Closed — prompt 14: 38 E2E tests + Playwright + PRODUCTION_ROADMAP.md |
+| ~~18~~ | ~~**DevOps: Docker Compose**~~ | ✅ Closed — docker-compose.yml, Dockerfile.backend/frontend, nginx, entrypoint. The site at http://localhost |
+| **19** | **Deployment to Railway** | Reuses the Dockerfiles. railway.toml + env → push → prod |
 
 ---
 
-## Промт 14 — QA E2E-тесты (завершено 2026-06-24)
+## Prompt 14 — QA E2E tests (completed 2026-06-24)
 
-### Backend E2E (tests/test_e2e.py — 38 тестов)
-- [x] **Auth chain**: регистрация (с consent) → JWT → профиль → agreed_to_terms_at записан
-- [x] Без токена → 401; неверный пароль → 401; без consent → 400
-- [x] **Калькулятор API**: POST /api/v1/pricing/calculate/ → 201 → все поля breakdown; total_usd = сумма компонентов; is_estimate=true; known auction_fee=$504; customs_value=$6800; сохраняется в Calculation
-- [x] **LiqPay checkout**: создаёт Payment(pending), возвращает checkout_url; duplicate order_id → 400; без auth → 401
-- [x] **LiqPay callback валидный**: статус → completed, listing → in_stock
-- [x] **LiqPay callback невалидная подпись**: 400, статус остаётся pending, listing не трогается
-- [x] **LiqPay идемпотентность**: двойной callback → payment не задваивается, listing = in_stock ровно один раз
-- [x] **B2B гейтинг**: anon → 401/403; buyer → 403 /b2b/board/ и 404 wholesale detail; dealer → 200; admin → 200; каталог anon — wholesale не виден
-- [x] **Dealer flow**: apply → 403 перед одобрением → approve → is_verified_dealer=True → 200 на B2B
-- [x] **Throttle**: ScopedRateThrottle deny → 429; anon → 401 (не throttle)
-- [x] `LiqPayClient.from_settings()` исправлен: читает из Django settings (override_settings работает в тестах)
+### Backend E2E (tests/test_e2e.py — 38 tests)
+- [x] **Auth chain**: registration (with consent) → JWT → profile → agreed_to_terms_at recorded
+- [x] Without a token → 401; wrong password → 401; without consent → 400
+- [x] **Calculator API**: POST /api/v1/pricing/calculate/ → 201 → all breakdown fields; total_usd = sum of components; is_estimate=true; known auction_fee=$504; customs_value=$6800; saved in Calculation
+- [x] **LiqPay checkout**: creates Payment(pending), returns checkout_url; duplicate order_id → 400; without auth → 401
+- [x] **Valid LiqPay callback**: status → completed, listing → in_stock
+- [x] **LiqPay callback with an invalid signature**: 400, the status stays pending, the listing is not touched
+- [x] **LiqPay idempotency**: a double callback → the payment is not doubled, listing = in_stock exactly once
+- [x] **B2B gating**: anon → 401/403; buyer → 403 /b2b/board/ and 404 wholesale detail; dealer → 200; admin → 200; anonymous catalogue — wholesale is not visible
+- [x] **Dealer flow**: apply → 403 before approval → approve → is_verified_dealer=True → 200 on B2B
+- [x] **Throttle**: ScopedRateThrottle deny → 429; anon → 401 (not throttle)
+- [x] `LiqPayClient.from_settings()` fixed: reads from Django settings (override_settings works in tests)
 
 ### Frontend E2E (Playwright)
-- [x] `@playwright/test` установлен как devDependency
+- [x] `@playwright/test` installed as a devDependency
 - [x] `playwright.config.ts` — baseURL localhost:3000, chromium
-- [x] `e2e/catalog.spec.ts`: каталог загружается; demo-banner; калькулятор form; 404-страница
-- [x] `e2e/register.spec.ts`: чекбокс consent есть, required, ссылки /terms /privacy; footer-ссылки
+- [x] `e2e/catalog.spec.ts`: the catalogue loads; demo banner; calculator form; 404 page
+- [x] `e2e/register.spec.ts`: the consent checkbox is present, required, links /terms /privacy; footer links
 - [x] `package.json`: scripts `test:e2e`, `test:e2e:ui`
 
-### Документация
-- [x] `docs/PRODUCTION_ROADMAP.md` — простым языком для владельца:
-  - Таблица «что проверяется автоматически»
-  - Пошаговая инструкция ручной проверки LiqPay sandbox (ключи, ngrok, тестовая карта 4242...)
-  - Финальный чеклист «GO LIVE» (12 пунктов)
-  - Что дальше: промт 15 (DevOps)
+### Documentation
+- [x] `docs/PRODUCTION_ROADMAP.md` — in plain language for the owner:
+  - Table «what is checked automatically»
+  - Step-by-step manual check of the LiqPay sandbox (keys, ngrok, test card 4242...)
+  - Final checklist «GO LIVE» (12 items)
+  - What's next: prompt 15 (DevOps)
 
-### Итог
-- [x] 199 backend-тестов OK (`python manage.py test`)
-- [x] 38 новых E2E-тестов
-- [x] TypeScript 0 ошибок (`npx tsc --noEmit`)
+### Result
+- [x] 199 backend tests OK (`python manage.py test`)
+- [x] 38 new E2E tests
+- [x] TypeScript 0 errors (`npx tsc --noEmit`)
 
 ---
 
-## Промт 13 — Юридические страницы (завершено 2026-06-24)
+## Prompt 13 — Legal pages (completed 2026-06-24)
 
-### Бэкенд
-- [x] `CustomUser.agreed_to_terms_at` (DateTimeField, null=True, blank=True) + миграция 0006
-- [x] `RegisterSerializer`: новое поле `agreed_to_terms` (bool, write_only); валидация — 400 если False/отсутствует; при success `agreed_to_terms_at = timezone.now()`
-- [x] Тесты (4): без поля → 400; False → 400; True → 201; `agreed_to_terms_at` устанавливается
+### Backend
+- [x] `CustomUser.agreed_to_terms_at` (DateTimeField, null=True, blank=True) + migration 0006
+- [x] `RegisterSerializer`: new field `agreed_to_terms` (bool, write_only); validation — 400 if False/missing; on success `agreed_to_terms_at = timezone.now()`
+- [x] Tests (4): without the field → 400; False → 400; True → 201; `agreed_to_terms_at` is set
 
-### Frontend — страницы
-- [x] `/terms` — «Умови використання» (шаблон, 7 разделов, предупреждение «перевірки юристом»)
-- [x] `/privacy` — «Політика конфіденційності» (шаблон, 8 разделов, ЛЗПД ссылка)
-- [x] `/cookies` — «Політика щодо файлів cookie» (шаблон, таблица cookie, 4 раздела)
-- [x] Все три: `robots: { index: false }`, начинаются с янтарного баннера «Шаблон — потребує перевірки юристом»
+### Frontend — pages
+- [x] `/terms` — «Умови використання» (Terms of use) (template, 7 sections, warning «перевірки юристом» (lawyer's review))
+- [x] `/privacy` — «Політика конфіденційності» (Privacy policy) (template, 8 sections, a link to the personal data law)
+- [x] `/cookies` — «Політика щодо файлів cookie» (Cookie policy) (template, a cookie table, 4 sections)
+- [x] All three: `robots: { index: false }`, each starts with an amber banner «Шаблон — потребує перевірки юристом» (Template — needs a lawyer's review)
 
-### Frontend — cookie-баннер
-- [x] `CookieBanner.tsx` — клиентский компонент; показывается при первом визите
-- [x] Две кнопки: «Лише необхідні» и «Прийняти всі» → запись в `localStorage('cookie_consent')`
-- [x] После выбора баннер скрывается; при повторном визите — не появляется
-- [x] Добавлен в `app/layout.tsx` (работает на всех страницах)
+### Frontend — cookie banner
+- [x] `CookieBanner.tsx` — a client component; shown on the first visit
+- [x] Two buttons: «Лише необхідні» (Only necessary) and «Прийняти всі» (Accept all) → a record in `localStorage('cookie_consent')`
+- [x] After the choice the banner hides; on a repeat visit it does not appear
+- [x] Added to `app/layout.tsx` (works on all pages)
 
 ### Frontend — Footer
-- [x] Добавлены ссылки: «Умови використання», «Конфіденційність», «Cookie» с `<Link>` (Next.js)
-- [x] `<nav aria-label="Юридичні документи">` для семантики
+- [x] Links added: «Умови використання» (Terms of use), «Конфіденційність» (Privacy), «Cookie» with `<Link>` (Next.js)
+- [x] `<nav aria-label="Юридичні документи">` (Legal documents) for semantics
 
-### Frontend — форма регистрации
-- [x] Чекбокс «Погоджуюсь з Умовами використання та Політикою конфіденційності» (required)
-- [x] Ссылки /terms и /privacy открываются в новой вкладке (`target="_blank"`)
-- [x] Фронтенд-валидация: кнопка submit недоступна только по HTML required; сообщение об ошибке на уровне JS
-- [x] `agreed_to_terms: true` включается в тело запроса к API
+### Frontend — registration form
+- [x] Checkbox «Погоджуюсь з Умовами використання та Політикою конфіденційності» (I agree to the Terms of use and the Privacy policy) (required)
+- [x] The links /terms and /privacy open in a new tab (`target="_blank"`)
+- [x] Frontend validation: the submit button is unavailable only through the HTML required attribute; the error message is at the JS level
+- [x] `agreed_to_terms: true` is included in the body of the API request
 
 ### Build
-- [x] `npx tsc --noEmit` — 0 ошибок
-- [x] `python manage.py test` — 161 тест OK
+- [x] `npx tsc --noEmit` — 0 errors
+- [x] `python manage.py test` — 161 tests OK
 
 ---
 
-## Промт 12 — Frontend SEO + продакшн-полировка (завершено 2026-06-24)
+## Prompt 12 — Frontend SEO + production polish (completed 2026-06-24)
 
-### SEO — мета и шеринг
+### SEO — meta and sharing
 - [x] `layout.tsx`: `metadataBase`, title template `%s | AUTOforYOU`, OpenGraph defaults, Twitter card
-- [x] `listings/[id]/page.tsx` → Server Component: `generateMetadata` с OG-тегами
-  (og:title, og:description, og:image = фото авто, og:url canonical)
-  → красивая превью-карточка при шеринге ссылки в Telegram
-- [x] Metadata на всех страницах: каталог, главная, калькулятор, кабинет, login, register
-- [x] Slug URL листингов: `/listings/42-toyota-camry-2020` (parseInt-совместим с `/listings/42`)
-- [x] Canonical URL на базе `NEXT_PUBLIC_SITE_URL`
+- [x] `listings/[id]/page.tsx` → Server Component: `generateMetadata` with OG tags
+  (og:title, og:description, og:image = a photo of the car, og:url canonical)
+  → a nice preview card when the link is shared in Telegram
+- [x] Metadata on all pages: catalogue, home, calculator, cabinet, login, register
+- [x] Slug URL for listings: `/listings/42-toyota-camry-2020` (parseInt-compatible with `/listings/42`)
+- [x] Canonical URL based on `NEXT_PUBLIC_SITE_URL`
 
-### Sitemap и robots
-- [x] `app/sitemap.ts` — динамический: статические маршруты + активные листинги с бэкенда (revalidate 1h)
+### Sitemap and robots
+- [x] `app/sitemap.ts` — dynamic: static routes + active listings from the backend (revalidate 1h)
 - [x] `app/robots.ts` — Allow `/`, `/listings`, `/calculator`; Disallow `/me/`, `/b2b/`, `/admin/`, `/api/`
 
-### Состояния загрузки и ошибок
-- [x] `app/not-found.tsx` — кастомная 404 с брендингом и ссылкой на каталог
-- [x] `app/error.tsx` + `app/global-error.tsx` — «Щось пішло не так» + кнопка «Повторити»
+### Loading and error states
+- [x] `app/not-found.tsx` — a custom 404 with branding and a link to the catalogue
+- [x] `app/error.tsx` + `app/global-error.tsx` — «Щось пішло не так» (Something went wrong) + the button «Повторити» (Retry)
 - [x] `components/ui/Skeleton.tsx` + `ListingCardSkeleton` + `ListingsGridSkeleton`
 - [x] `app/listings/loading.tsx`, `app/listings/[id]/loading.tsx`, `app/me/loading.tsx`
-- [x] ListingsGrid: скелетон вместо спиннера; кнопка «Спробувати ще раз» при ошибке API
-- [x] Пустое состояние с иконкой 🚗 и подсказкой «Спробуйте змінити фільтри»
+- [x] ListingsGrid: a skeleton instead of a spinner; the button «Спробувати ще раз» (Try again) on an API error
+- [x] Empty state with a 🚗 icon and the hint «Спробуйте змінити фільтри» (Try changing the filters)
 
-### Изображения и производительность
-- [x] ListingCard + ListingDetail: `image || source_url` с SVG-плейсхолдером (нет эмодзи в alt)
-- [x] `next.config.ts`: паттерны для AWS S3, Cloudflare R2, Copart/IAAI CDN, CloudFront
-- [x] `VehicleImage.source_url` добавлен в TypeScript-типы
-- [x] `sizes`, `priority` на главном фото; `fill` + `object-cover` на всех карточках
+### Images and performance
+- [x] ListingCard + ListingDetail: `image || source_url` with an SVG placeholder (no emoji in alt)
+- [x] `next.config.ts`: patterns for AWS S3, Cloudflare R2, Copart/IAAI CDN, CloudFront
+- [x] `VehicleImage.source_url` added to the TypeScript types
+- [x] `sizes`, `priority` on the main photo; `fill` + `object-cover` on all cards
 
 ### DemoBanner
-- [x] `NEXT_PUBLIC_DEMO_MODE=false` скрывает баннер на проде (реальные тарифы)
-- [x] По умолчанию включён (`=true`). `is_estimate` в ответе API остаётся всегда.
+- [x] `NEXT_PUBLIC_DEMO_MODE=false` hides the banner in production (real tariffs)
+- [x] Enabled by default (`=true`). `is_estimate` in the API response always stays.
 
-### Доступность и адаптив
-- [x] `focus:ring` на всех интерактивных элементах (кнопки, ссылки, тумбнейлы)
-- [x] `aria-label`, `role=alert`, `role=group`, `<nav aria-label>`, `<article>` в ListingCard
-- [x] `aria-hidden` на декоративных иконках; SVG-плейсхолдер вместо эмодзи
-- [x] Пагинация в `<nav>`, семантические заголовки `<h1>`/`<h2>`
+### Accessibility and adaptive layout
+- [x] `focus:ring` on all interactive elements (buttons, links, thumbnails)
+- [x] `aria-label`, `role=alert`, `role=group`, `<nav aria-label>`, `<article>` in ListingCard
+- [x] `aria-hidden` on decorative icons; an SVG placeholder instead of an emoji
+- [x] Pagination in `<nav>`, semantic headings `<h1>`/`<h2>`
 
 ### Build
-- [x] `npm run build` — 16 роутов, 0 ошибок TypeScript
-- [x] `python manage.py test` — 157 тестов OK
+- [x] `npm run build` — 16 routes, 0 TypeScript errors
+- [x] `python manage.py test` — 157 tests OK
 
 ---
 
-## Промт 11 — Telegram-бот (завершено 2026-06-24)
+## Prompt 11 — Telegram bot (completed 2026-06-24)
 
 ### App telegram_bot
-- [x] `aiogram==3.29.0` добавлен в requirements.txt
-- [x] Django-приложение `telegram_bot` (отдельный процесс, включается `TELEGRAM_BOT_TOKEN`)
+- [x] `aiogram==3.29.0` added to requirements.txt
+- [x] Django app `telegram_bot` (a separate process, enabled by `TELEGRAM_BOT_TOKEN`)
 
-### Привязка аккаунта (deep-link)
-- [x] `CustomUser.telegram_id` (BigIntegerField, nullable, unique) + миграция 0005
-- [x] `TelegramLinkToken(token UUID, user FK, expires_at, used)` + миграция 0001
-- [x] `GET /api/v1/telegram/link-token/` — JWT-защищённый, генерирует токен и deep-link (30 мин)
-- [x] `/start link_<uuid>` → записывает `telegram_id`, помечает токен `used=True`
-- [x] Просроченный / уже использованный → вежливый отказ
+### Account binding (deep link)
+- [x] `CustomUser.telegram_id` (BigIntegerField, nullable, unique) + migration 0005
+- [x] `TelegramLinkToken(token UUID, user FK, expires_at, used)` + migration 0001
+- [x] `GET /api/v1/telegram/link-token/` — JWT-protected, generates the token and the deep link (30 min)
+- [x] `/start link_<uuid>` → records `telegram_id`, marks the token `used=True`
+- [x] Expired / already used → a polite refusal
 
 ### Middleware
-- [x] `UserBindingMiddleware`: по `telegram_id` → Django User в `data['telegram_user']` + `is_linked`
+- [x] `UserBindingMiddleware`: by `telegram_id` → the Django User in `data['telegram_user']` + `is_linked`
 
-### Команды бота (v1)
-- [x] `/start` (с deeplink и без)
+### Bot commands (v1)
+- [x] `/start` (with a deep link and without)
 - [x] `/help`
-- [x] `/latest` — 3–5 свежих retail-листингов (in_stock/in_transit) с фото/ценой/ссылкой
+- [x] `/latest` — 3–5 fresh retail ads (in_stock/in_transit) with photo/price/link
 
-### Уведомления
-- [x] `integrations.tasks.send_notification` реализован через `aiogram Bot.send_message`
-- [x] Без токена / не привязан → `{sent: False}` (no-op)
-- [x] Поддержка inline-кнопок (параметр `buttons=[{text, url}]`)
+### Notifications
+- [x] `integrations.tasks.send_notification` implemented through `aiogram Bot.send_message`
+- [x] Without a token / not linked → `{sent: False}` (no-op)
+- [x] Support for inline buttons (parameter `buttons=[{text, url}]`)
 
-### Автопостинг в канал
-- [x] `telegram_bot.tasks.post_listing_to_channel` (Celery-задача)
-- [x] Retail-листинг → `TELEGRAM_CHANNEL_ID`; `is_express_buyout` → `TELEGRAM_B2B_CHANNEL_ID`
-- [x] Throttling: пауза 3 с между постами, ретрай на `TelegramRetryAfter`
-- [x] Сигнал `post_save(Listing, created=True)` → `.delay()` задачи
+### Auto-posting to the channel
+- [x] `telegram_bot.tasks.post_listing_to_channel` (Celery task)
+- [x] Retail ad → `TELEGRAM_CHANNEL_ID`; `is_express_buyout` → `TELEGRAM_B2B_CHANNEL_ID`
+- [x] Throttling: a 3-second pause between posts, retry on `TelegramRetryAfter`
+- [x] Signal `post_save(Listing, created=True)` → `.delay()` of the task
 
-### Webhook (прод)
-- [x] `POST /api/v1/telegram/webhook/` с проверкой `X-Telegram-Bot-Api-Secret-Token`
-- [x] `python manage.py set_webhook <url>` — установить webhook; `--delete` — удалить
-- [x] В dev — polling (`python manage.py run_bot`)
+### Webhook (production)
+- [x] `POST /api/v1/telegram/webhook/` with a check of `X-Telegram-Bot-Api-Secret-Token`
+- [x] `python manage.py set_webhook <url>` — set the webhook; `--delete` — remove it
+- [x] In dev — polling (`python manage.py run_bot`)
 
 ### Management commands
-- [x] `python manage.py run_bot` — polling; без токена — понятное сообщение, сайт не ломается
-- [x] `python manage.py set_webhook <url>` — установить/удалить webhook для прод
+- [x] `python manage.py run_bot` — polling; without a token — a clear message, the site does not break
+- [x] `python manage.py set_webhook <url>` — set/remove the webhook for production
 
-### Тесты (20 новых, 157 всего)
+### Tests (20 new, 157 in total)
 - [x] `TelegramLinkToken`: valid / expired / used
-- [x] Link-token API: 401 без auth, 200 с токеном
-- [x] Link flow: токен помечается used, telegram_id записывается
-- [x] `send_notification`: нет токена → no-op; не привязан → no-op; привязан → отправка (мок)
-- [x] `post_listing_to_channel`: нет токена / листинг не найден / нет channel_id → no-op
-- [x] Сигнал: retail → delay() вызван; wholesale+express → delay() вызван; обычный wholesale → нет; update → нет
+- [x] Link-token API: 401 without auth, 200 with a token
+- [x] Link flow: the token is marked used, telegram_id is recorded
+- [x] `send_notification`: no token → no-op; not linked → no-op; linked → sending (mock)
+- [x] `post_listing_to_channel`: no token / ad not found / no channel_id → no-op
+- [x] Signal: retail → delay() called; wholesale+express → delay() called; ordinary wholesale → not; update → not
 
 ---
 
-## Промт 2 — Сетки аукционных сборов Copart/IAAI (завершено 2026-06-20)
+## Prompt 2 — Copart/IAAI auction fee grids (completed 2026-06-20)
 
-### Модели
+### Models
 - [x] `AuctionFeeTier` v2: auction/member_type/payment_type/title_type/bid_min/bid_max/fee_flat/fee_percent
-  + `clean()` validation: ровно одно из fee_flat/fee_percent
+  + `clean()` validation: exactly one of fee_flat/fee_percent
 - [x] `AuctionFixedFee`: auction/fee_type(gate|environmental|virtual_bid)/title_type/amount
-- [x] Миграция 0004: DeleteModel старой + CreateModel обеих новых
+- [x] Migration 0004: DeleteModel of the old one + CreateModel of both new ones
 
-### Калькулятор
+### Calculator
 - [x] `AuctionFeeBreakdown` dataclass (buyer_fee/gate/environmental/virtual_bid/total)
-- [x] `calc_auction_fees(bid, tier, fixed_fees)` — чистая функция в calculator.py
-- [x] `RateSnapshot.auction_fee: AuctionFeeBreakdown` (замена старого AuctionFeeRateSnapshot)
-- [x] `LandedCostBreakdown`: auction_fee_usd (total) + 4 sub-компонента
-- [x] `_lookup_tier()`: точный title_type → fallback 'any'
-- [x] `_lookup_fixed_fees()`: gate по title_type + env + virtual_bid
+- [x] `calc_auction_fees(bid, tier, fixed_fees)` — a pure function in calculator.py
+- [x] `RateSnapshot.auction_fee: AuctionFeeBreakdown` (replaces the old AuctionFeeRateSnapshot)
+- [x] `LandedCostBreakdown`: auction_fee_usd (total) + 4 sub-components
+- [x] `_lookup_tier()`: an exact title_type → fallback 'any'
+- [x] `_lookup_fixed_fees()`: gate by title_type + env + virtual_bid
 
 ### Seed
-- [x] `seed_auction_fees`: 50 тиров Copart/IAAI + 7 фиксированных сборов
-  - Copart public/salvage/secured: 11 flat тиров $0-$499→$75 .. $5000+→10%
+- [x] `seed_auction_fees`: 50 Copart/IAAI tiers + 7 fixed fees
+  - Copart public/salvage/secured: 11 flat tiers $0-$499→$75 .. $5000+→10%
   - Copart licensed+broker/secured: flat $100 min + 6%; unsecured: 8%
-  - IAAI licensed+broker/secured: flat до $4999 + 8%/$7500+10%
+  - IAAI licensed+broker/secured: flat up to $4999 + 8%/$7500+10%
   - Fixed: gate clean $79/salvage $95, env $10, vb $99 (Copart); gate $95, env $15, vb $75 (IAAI)
-  - Все строки: `# baseline — сверить с офиц. сеткой и тарифом брокера`
-- [x] `seed_rates.py`: удалены старые тиры, ссылка на `seed_auction_fees`
+  - All lines: `# baseline — сверить с офиц. сеткой и тарифом брокера` (# baseline — check against the official grid and the broker's tariff)
+- [x] `seed_rates.py`: old tiers removed, a link to `seed_auction_fees`
 
-### Админка
-- [x] `AuctionFeeTierAdmin`: list_filter по auction/member_type/payment_type/title_type
-- [x] `AuctionFixedFeeAdmin`: list_filter по auction/fee_type/title_type
+### Admin
+- [x] `AuctionFeeTierAdmin`: list_filter by auction/member_type/payment_type/title_type
+- [x] `AuctionFixedFeeAdmin`: list_filter by auction/fee_type/title_type
 
-### Тесты (14 новых в промте 2)
+### Tests (14 new in prompt 2)
 - [x] Copart public $3200 salvage → buyer_fee=385, gate=95, env=10, vb=99, total=589
 - [x] Copart licensed $8000 → 6% = 480
-- [x] Copart public $7500 $5000+ тир → 10% = 750
+- [x] Copart public $7500 $5000+ tier → 10% = 750
 - [x] IAAI licensed $12000 → 8% = 960 + fixed fees
-- [x] Граничные значения bid_min / bid_max / округление %
-- [x] Нет фиксированных сборов → gate/env/vb = 0
-- [x] Все поля AuctionFeeBreakdown — Decimal
+- [x] Boundary values bid_min / bid_max / rounding of %
+- [x] No fixed fees → gate/env/vb = 0
+- [x] All fields of AuctionFeeBreakdown — Decimal
 
 ---
 
-## Промт 3 — Landed-cost E2E + фиксы ревью (завершено 2026-06-20)
+## Prompt 3 — Landed-cost E2E + review fixes (completed 2026-06-20)
 
-### Fix 1 — IAAI тир 10% для ставок ≥$7500
-- [x] Исправлен `TestIAAIPercentTier`: $12000 теперь тестируется с fee_percent=0.1000 → $1200 (было 0.0800→$960)
-- [x] Добавлен тест IAAI 8% тир: $6000 → buyer_fee=$480
-- [x] Добавлен `TestIAAITierBoundaryDB` (Django TestCase с реальной БД):
+### Fix 1 — IAAI 10% tier for bids ≥$7500
+- [x] Fixed `TestIAAIPercentTier`: $12000 is now tested with fee_percent=0.1000 → $1200 (it was 0.0800→$960)
+- [x] Added an IAAI 8% tier test: $6000 → buyer_fee=$480
+- [x] Added `TestIAAITierBoundaryDB` (a Django TestCase with the real DB):
   - $7499 → tier.fee_percent == 0.0800
   - $7500 → tier.fee_percent == 0.1000
   - $12000 calc → buyer_fee=$1200
 
-### Fix 2 — AUCTION_DEFAULT_MEMBER_TYPE в settings
-- [x] `AUCTION_DEFAULT_MEMBER_TYPE = 'broker'` добавлен в `core/settings.py` (env-переопределяем)
+### Fix 2 — AUCTION_DEFAULT_MEMBER_TYPE in settings
+- [x] `AUCTION_DEFAULT_MEMBER_TYPE = 'broker'` added to `core/settings.py` (overridable through env)
 - [x] `pricing/views.py`: `DEFAULT_MEMBER_TYPE = getattr(settings, 'AUCTION_DEFAULT_MEMBER_TYPE', 'broker')`
-- [x] `TestCalculateInputSerializerDefaults`: дефолты member_type='broker', payment_type='secured'
+- [x] `TestCalculateInputSerializerDefaults`: defaults member_type='broker', payment_type='secured'
 
-### E2E интеграционный тест
-- [x] `TestLandedCostE2ECopartBroker` — полный сценарий Copart broker/salvage/secured $5000 petrol 2.0L 2018:
+### Integration E2E test
+- [x] `TestLandedCostE2ECopartBroker` — the full scenario Copart broker/salvage/secured $5000 petrol 2.0L 2018:
   - auction_fee_buyer=$300 (6%), total auction_fee=$504 (buyer+gate$95+env$10+vb$99)
   - customs_value_usd=$6800, duty_usd=$680
   - excise_eur=800 (5.0 EUR/100cc × 20 × age_coeff=8)
-  - total_usd=$8334 (все 6 компонентов)
-  - total_uah > total_usd×rate (акциз+НДС+пенсионный сверху)
-  - is_estimate=True, rates_date непустой
-- [x] Все тесты зелёные: 58 тестов OK
+  - total_usd=$8334 (all 6 components)
+  - total_uah > total_usd×rate (excise+VAT+pension fee on top)
+  - is_estimate=True, rates_date non-empty
+- [x] All tests green: 58 tests OK
 
 ---
 
-## Промт 9 — Кэш и производительность (завершено 2026-06-23)
+## Prompt 9 — Cache and performance (completed 2026-06-23)
 
-### Кэш-бэкенд
-- [x] `django-redis==5.4.0` добавлен в requirements.txt
-- [x] `CACHES`: `REDIS_URL` задан → django-redis; не задан → LocMemCache (dev без Redis)
-- [x] `.env.example`: `REDIS_URL` плейсхолдером с объяснением
+### Cache backend
+- [x] `django-redis==5.4.0` added to requirements.txt
+- [x] `CACHES`: `REDIS_URL` set → django-redis; not set → LocMemCache (dev without Redis)
+- [x] `.env.example`: `REDIS_URL` as a placeholder with an explanation
 
-### Кэширование тарифных справочников (с инвалидацией)
-- [x] `pricing/cache.py`: 8 геттеров (AuctionFeeTier, AuctionFixedFee, UsLandRoute, OceanFreight, EuToUa, ExchangeRate, CustomsExcise, PensionBracket) — TTL 24ч
-- [x] `pricing/signals.py`: `post_save` + `post_delete` на все 8 моделей → `cache.delete(key)`
-- [x] `pricing/apps.py`: `ready()` регистрирует сигналы
-- [x] `pricing/views.py`: `CalculateView` использует in-memory фильтрацию по кэшу — 0 запросов к БД на cache hit (было 8+)
-- [x] Инвалидация мгновенная: правка ставки в админке → следующий расчёт сразу использует новую
+### Caching of tariff reference data (with invalidation)
+- [x] `pricing/cache.py`: 8 getters (AuctionFeeTier, AuctionFixedFee, UsLandRoute, OceanFreight, EuToUa, ExchangeRate, CustomsExcise, PensionBracket) — TTL 24 h
+- [x] `pricing/signals.py`: `post_save` + `post_delete` on all 8 models → `cache.delete(key)`
+- [x] `pricing/apps.py`: `ready()` registers the signals
+- [x] `pricing/views.py`: `CalculateView` uses in-memory filtering over the cache — 0 DB queries on a cache hit (it was 8+)
+- [x] Instant invalidation: editing a rate in the admin → the next calculation uses the new value at once
 
-### DB-индексы
-- [x] `Listing`: индексы на `status`, `channel`, составной `(channel, status)`, `price` → миграция 0005
-- [x] `Vehicle`: индекс на `fuel_type` → миграция 0003 (VIN уже уникальный = индекс)
+### DB indexes
+- [x] `Listing`: indexes on `status`, `channel`, composite `(channel, status)`, `price` → migration 0005
+- [x] `Vehicle`: index on `fuel_type` → migration 0003 (VIN is already unique = an index)
 
-### Устранение N+1
-- [x] `ShipmentListSerializer.get_vehicle_count`: заменён `obj.vehicles.count()` (N DB-хитов) → prefetch cache (`len` из `_prefetched_objects_cache`)
-- [x] Листинги: `select_related('vehicle','seller') + prefetch_related('vehicle__images')` уже было — подтверждено тестом
-- [x] **Доказательство**: `assertNumQueries(3)` для каталога — 3 запроса для любого числа листингов (COUNT + JOIN + prefetch_images), не растёт при 5 или 15 объектах
+### Removing N+1
+- [x] `ShipmentListSerializer.get_vehicle_count`: `obj.vehicles.count()` (N DB hits) replaced → prefetch cache (`len` from `_prefetched_objects_cache`)
+- [x] Listings: `select_related('vehicle','seller') + prefetch_related('vehicle__images')` was already there — confirmed by a test
+- [x] **Proof**: `assertNumQueries(3)` for the catalogue — 3 queries for any number of listings (COUNT + JOIN + prefetch_images), does not grow with 5 or 15 objects
 
-### Тесты (10 новых, 133 всего)
-- [x] Кэш тарифов: save → invalidate; delete → invalidate; переcчитывает из БД с новым значением
-- [x] `TestListingListQueryCount`: 5 листингов = 3 запроса; 15 листингов = 3 запроса (N+1 отсутствует)
+### Tests (10 new, 133 in total)
+- [x] Tariff cache: save → invalidate; delete → invalidate; recalculates from the DB with the new value
+- [x] `TestListingListQueryCount`: 5 listings = 3 queries; 15 listings = 3 queries (no N+1)
 
 ---
 
-## Промт 8 — Безопасность (завершено 2026-06-23)
+## Prompt 8 — Security (completed 2026-06-23)
 
-### Throttling (защита платных API)
-- [x] DRF `AnonRateThrottle` (60/hr) + `UserRateThrottle` (300/hr) — дефолты, env-overridable
-- [x] `ScopedRateThrottle` scope `expensive` (10/hr) на `/registry/` и `/decode/`
-- [x] `/vehicles/<vin>/registry/` — только `IsAuthenticated` (Opendatabot платный)
-- [x] Кэш RegistryReport проверяется ДО внешнего вызова (подтверждено в views.py)
-- [x] Тесты: анон → 401/403; throttle deny → 429
+### Throttling (protection of paid APIs)
+- [x] DRF `AnonRateThrottle` (60/hr) + `UserRateThrottle` (300/hr) — defaults, overridable through env
+- [x] `ScopedRateThrottle` scope `expensive` (10/hr) on `/registry/` and `/decode/`
+- [x] `/vehicles/<vin>/registry/` — `IsAuthenticated` only (Opendatabot is paid)
+- [x] The RegistryReport cache is checked BEFORE the external call (confirmed in views.py)
+- [x] Tests: anon → 401/403; throttle deny → 429
 
 ### CORS / ALLOWED_HOSTS
-- [x] `CORS_ALLOW_ALL_ORIGINS = DEBUG` (dev только)
-- [x] `CORS_ALLOWED_ORIGINS` env-overridable: `CORS_ALLOWED_ORIGINS=https://yourdomain.com,...`
-- [x] `ALLOWED_HOSTS` из env; при DEBUG=True → `['*']`; prod без env → `[]`
+- [x] `CORS_ALLOW_ALL_ORIGINS = DEBUG` (dev only)
+- [x] `CORS_ALLOWED_ORIGINS` overridable through env: `CORS_ALLOWED_ORIGINS=https://yourdomain.com,...`
+- [x] `ALLOWED_HOSTS` from env; with DEBUG=True → `['*']`; production without env → `[]`
 
 ### JWT
-- [x] Access: 15 мин (было 1 час), Refresh: 7 дней (было 30)
-- [x] `rest_framework_simplejwt.token_blacklist` добавлен в INSTALLED_APPS + миграция
+- [x] Access: 15 min (was 1 hour), Refresh: 7 days (was 30)
+- [x] `rest_framework_simplejwt.token_blacklist` added to INSTALLED_APPS + migration
 - [x] `BLACKLIST_AFTER_ROTATION = True`
-- [x] `POST /api/v1/auth/token/logout/` — кладёт refresh в blacklist
-- [x] Тест: отозванный refresh → 401 при попытке обновить access
+- [x] `POST /api/v1/auth/token/logout/` — puts the refresh into the blacklist
+- [x] Test: a revoked refresh → 401 when trying to renew the access
 
-### Security-заголовки (только при DEBUG=False)
+### Security headers (only when DEBUG=False)
 - [x] `SECURE_SSL_REDIRECT`, `SECURE_HSTS_SECONDS=31536000`, `SECURE_HSTS_INCLUDE_SUBDOMAINS`
 - [x] `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE`, `SECURE_PROXY_SSL_HEADER`
 - [x] `X_FRAME_OPTIONS = 'DENY'`, `SECURE_CONTENT_TYPE_NOSNIFF`
-- [x] В dev (DEBUG=True) — все выключены, localhost работает по HTTP
+- [x] In dev (DEBUG=True) — all disabled, localhost works over HTTP
 
-### Аудит
-- [x] `python manage.py check --deploy` — 0 ошибок, 13 warnings (2 безопасности: SECRET_KEY и ALLOWED_HOSTS — оба устраняются env-переменными перед продом)
-- [x] `.gitignore` проверен: `.env`, `*.sqlite3`, `backups/`, `*.log` не в git. В git только `.env.example`
-- [x] LiqPay callback: подпись SHA1 проверяется в `decode_callback()`. Идемпотентный guard добавлен — повторный COMPLETED-колбэк пропускается, листинг не разблокируется дважды
+### Audit
+- [x] `python manage.py check --deploy` — 0 errors, 13 warnings (2 security ones: SECRET_KEY and ALLOWED_HOSTS — both are fixed with env variables before production)
+- [x] `.gitignore` checked: `.env`, `*.sqlite3`, `backups/`, `*.log` are not in git. Only `.env.example` is in git
+- [x] LiqPay callback: the SHA1 signature is checked in `decode_callback()`. An idempotency guard added — a repeated COMPLETED callback is skipped, the listing is not unlocked twice
 
-### Тесты (10 новых, 127 всего)
-- [x] Анон на registry → 401; auth → 200
-- [x] ScopedRateThrottle deny → 429 (registry и decode)
-- [x] Logout → ok; blacklisted refresh → 401 на /token/refresh/; logout без auth → 401; logout без refresh → 400
+### Tests (10 new, 127 in total)
+- [x] Anon on registry → 401; authorised → 200
+- [x] ScopedRateThrottle deny → 429 (registry and decode)
+- [x] Logout → ok; blacklisted refresh → 401 on /token/refresh/; logout without auth → 401; logout without refresh → 400
 
 ---
 
-## Промт 7 — PostgreSQL + S3 + разделение настроек (завершено 2026-06-22)
+## Prompt 7 — PostgreSQL + S3 + separation of settings (completed 2026-06-22)
 
-### Безопасность данных
-- [x] git push (4 коммита отправлены на GitHub до начала работы)
-- [x] Резервная копия БД: `backups/db_20260622.sqlite3` + `backups/data_20260622.json`
-- [x] `.gitignore` дополнен: `backups/`, `*.env` — никогда не попадут в git
+### Data security
+- [x] git push (4 commits sent to GitHub before the work started)
+- [x] DB backup: `backups/db_20260622.sqlite3` + `backups/data_20260622.json`
+- [x] `.gitignore` extended: `backups/`, `*.env` — they will never get into git
 
-### Настройки через env (core/settings.py переписан)
-- [x] `SECRET_KEY` — из env; старый insecure-ключ остаётся только если ключ не задан (dev fallback)
-- [x] `DEBUG` — `False` по умолчанию; для dev: `DEBUG=true` в `.env`
-- [x] `ALLOWED_HOSTS` — из env; при `DEBUG=true` → `['*']`
-- [x] `CORS_ALLOW_ALL_ORIGINS` — только при `DEBUG=True` (prod: явный список)
+### Settings through env (core/settings.py rewritten)
+- [x] `SECRET_KEY` — from env; the old insecure key remains only if the key is not set (dev fallback)
+- [x] `DEBUG` — `False` by default; for dev: `DEBUG=true` in `.env`
+- [x] `ALLOWED_HOSTS` — from env; with `DEBUG=true` → `['*']`
+- [x] `CORS_ALLOW_ALL_ORIGINS` — only with `DEBUG=True` (production: an explicit list)
 
-### База данных (dj-database-url)
-- [x] `DATABASE_URL` не задан → SQLite (dev, без настройки, локальная разработка не сломана)
-- [x] `DATABASE_URL=postgres://...` → PostgreSQL (любой провайдер: Railway, Heroku, VPS)
-- [x] `conn_max_age=600` — connection pooling для Postgres
+### Database (dj-database-url)
+- [x] `DATABASE_URL` not set → SQLite (dev, no setup needed, local development is not broken)
+- [x] `DATABASE_URL=postgres://...` → PostgreSQL (any provider: Railway, Heroku, VPS)
+- [x] `conn_max_age=600` — connection pooling for Postgres
 
-### S3-хранилище (django-storages + boto3)
-- [x] S3-переменные (`S3_BUCKET_NAME`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`) не заданы → `media/` локально
-- [x] S3-переменные заданы → `DEFAULT_FILE_STORAGE = S3Boto3Storage`
-- [x] `S3_ENDPOINT_URL` — поддержка Cloudflare R2 / MinIO (S3-совместимые)
-- [x] `AWS_DEFAULT_ACL = 'private'` + подписанные URL
+### S3 storage (django-storages + boto3)
+- [x] S3 variables (`S3_BUCKET_NAME`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`) not set → `media/` locally
+- [x] S3 variables set → `DEFAULT_FILE_STORAGE = S3Boto3Storage`
+- [x] `S3_ENDPOINT_URL` — support for Cloudflare R2 / MinIO (S3-compatible)
+- [x] `AWS_DEFAULT_ACL = 'private'` + signed URLs
 
 ### Management command upload_lot_photos
-- [x] Скачивает фото из `VehicleImage.source_url` → сохраняет в хранилище (S3 или media/)
-- [x] `--dry-run` — показать список без скачивания
-- [x] `--limit N` — обработать первые N фото
+- [x] Downloads photos from `VehicleImage.source_url` → saves them to the storage (S3 or media/)
+- [x] `--dry-run` — show the list without downloading
+- [x] `--limit N` — process the first N photos
 
 ### requirements.txt
 - [x] `dj-database-url==2.3.0`
@@ -804,335 +804,334 @@ nginx стартував одразу після запуску контейне
 - [x] `boto3==1.38.38`
 
 ### .env.example
-- [x] Полный шаблон: SECRET_KEY, DEBUG, ALLOWED_HOSTS, DATABASE_URL, S3_*, LiqPay, интеграции, Email
+- [x] Full template: SECRET_KEY, DEBUG, ALLOWED_HOSTS, DATABASE_URL, S3_*, LiqPay, integrations, Email
 
 ### DEPLOY_NOTES.md
-- [x] Пошаговая инструкция простым языком (без жаргона): бэкап, Postgres, S3, откат
+- [x] Step-by-step instructions in plain language (no jargon): backup, Postgres, S3, rollback
 
-### Тесты
-- [x] 119 тестов зелёные на SQLite (без DATABASE_URL и S3-переменных)
-- [x] `python manage.py check` — 0 ошибок
+### Tests
+- [x] 119 tests green on SQLite (without DATABASE_URL and S3 variables)
+- [x] `python manage.py check` — 0 errors
 
 ---
 
-## Промт 6 — Импорт лотов аукционов (завершено 2026-06-22)
+## Prompt 6 — Import of auction lots (completed 2026-06-22)
 
-### AuctionLotProvider (за интерфейсом)
-- [x] ABC `AuctionLotProvider.fetch_lot(lot_url_or_data)` → нормализованный dict лота
-- [x] `_normalize_lot()` — приведение полей: VIN→upper, auction/fuel_type → choices, final_bid→Decimal
-- [x] `ManualLotProvider` — нормализует переданный dict, без внешних зависимостей, рабочий MVP
-- [x] `ApifyLotProvider` — заглушка под Apify-актор; без APIFY_TOKEN → demo=True, не падает
-- [x] Фабрика `get_lot_provider()` — читает `APIFY_TOKEN` из settings
-- [x] `APIFY_TOKEN` в settings.py (env) + плейсхолдер в .env.example
+### AuctionLotProvider (behind an interface)
+- [x] ABC `AuctionLotProvider.fetch_lot(lot_url_or_data)` → a normalised lot dict
+- [x] `_normalize_lot()` — normalising fields: VIN→upper, auction/fuel_type → choices, final_bid→Decimal
+- [x] `ManualLotProvider` — normalises the passed dict, no external dependencies, a working MVP
+- [x] `ApifyLotProvider` — a stub for the Apify actor; without APIFY_TOKEN → demo=True, does not crash
+- [x] Factory `get_lot_provider()` — reads `APIFY_TOKEN` from settings
+- [x] `APIFY_TOKEN` in settings.py (env) + a placeholder in .env.example
 
-### Маппинг лот → доменные модели (integrations/importer.py)
-- [x] `import_lot(lot_data, seller)` — возвращает `(Vehicle, Listing, created)`
-- [x] `Vehicle.update_or_create(vin=...)` — идемпотентно, upsert
-- [x] `VehicleImage.get_or_create(vehicle, source_url)` — URL фото, is_primary для первого
-- [x] `vehicles.VehicleImage`: добавлен `source_url` CharField, `image` стал nullable (миграция 0002)
-- [x] `# фото в S3 — промт 7` — пометки в коде
-- [x] `Listing.get_or_create(vehicle, status=in_transit)` — retail, цена из final_bid
-- [x] Повторный импорт того же VIN: Vehicle обновляется, Listing — обновляется цена, дублей нет
+### Mapping of a lot → domain models (integrations/importer.py)
+- [x] `import_lot(lot_data, seller)` — returns `(Vehicle, Listing, created)`
+- [x] `Vehicle.update_or_create(vin=...)` — idempotent, upsert
+- [x] `VehicleImage.get_or_create(vehicle, source_url)` — the photo URL, is_primary for the first one
+- [x] `vehicles.VehicleImage`: added the `source_url` CharField, `image` became nullable (migration 0002)
+- [x] `# фото в S3 — промт 7` (photos in S3 — prompt 7) — marks in the code
+- [x] `Listing.get_or_create(vehicle, status=in_transit)` — retail, price from final_bid
+- [x] Repeated import of the same VIN: the Vehicle is updated, the Listing — the price is updated, no duplicates
 
-### Эндпоинт + команда
+### Endpoint + command
 - [x] POST /api/v1/lots/import/ (IsAdminUser)
-- [x] `LotImportRequestSerializer`: source=manual/apify, lot_data или lot_url
-- [x] Возвращает 201 при создании, 200 при обновлении, 400 при ошибке провайдера/VIN
+- [x] `LotImportRequestSerializer`: source=manual/apify, lot_data or lot_url
+- [x] Returns 201 on creation, 200 on update, 400 on a provider or VIN error
 - [x] Management command `import_lot` — `--json`, `--file`, `--source apify --url`, `--seller-email`
-- [x] ⚠ Импорт по расписанию — Celery (промт 10)
+- [x] ⚠ Scheduled import — Celery (prompt 10)
 
-### Тесты (22 новых, 119 всего)
-- [x] ManualLotProvider: valid → нормализованный dict, missing VIN → error, short VIN → error, not dict → error
+### Tests (22 new, 119 in total)
+- [x] ManualLotProvider: valid → normalised dict, missing VIN → error, short VIN → error, not dict → error
 - [x] ManualLotProvider: vin uppercased, unknown auction → 'other', photos preserved
-- [x] ApifyLotProvider: без токена → demo=True, не бросает
-- [x] import_lot: создаёт Vehicle/Listing, сохраняет photo URLs, первое фото is_primary=True
-- [x] import_lot: повтор → 1 Vehicle, 1 Listing, created=False
-- [x] import_lot: error в lot_data → ValueError
+- [x] ApifyLotProvider: without a token → demo=True, does not raise
+- [x] import_lot: creates Vehicle/Listing, keeps photo URLs, the first photo is_primary=True
+- [x] import_lot: repeat → 1 Vehicle, 1 Listing, created=False
+- [x] import_lot: error in lot_data → ValueError
 - [x] POST /api/v1/lots/import/: admin→201, non-admin→403, unauth→401, bad VIN→400, repeat→200
-- [x] POST с apify без токена: не 500
+- [x] POST with apify without a token: not 500
 
-### Следующий шаг (промт 7)
-PostgreSQL + разделение настроек + S3 (перекладывание фото)
+### Next step (prompt 7)
+PostgreSQL + separation of settings + S3 (moving the photos)
 
 ---
 
-## Промт 5 — Opendatabot: реальный реестр авто UA (завершено 2026-06-22)
+## Prompt 5 — Opendatabot: the real register of UA cars (completed 2026-06-22)
 
-### Закрытые пробелы гейтинга (ревью промта 4)
-- [x] B2B board 403 неверифицированным — уже был закрыт (IsVerifiedDealerOrAdmin + тест)
-- [x] GET /api/v1/listings/<id>/ wholesale → 404 для неверифицированных (queryset фильтр уже был)
-- [x] Добавлен тест `TestWholesaleListingDetailGating` (5 кейсов): anon/buyer→404, dealer/admin→200, retail→доступен всем
+### Closed gaps of gating (review of prompt 4)
+- [x] B2B board 403 for unverified users — already closed (IsVerifiedDealerOrAdmin + test)
+- [x] GET /api/v1/listings/<id>/ wholesale → 404 for unverified users (the queryset filter was already there)
+- [x] Added the test `TestWholesaleListingDetailGating` (5 cases): anon/buyer→404, dealer/admin→200, retail — available to everyone
 
-### RegistryReport (кэш UA реестров)
-- [x] Модель `RegistryReport`: vin (nullable), plate (nullable), provider, payload (JSONField), demo, created_at
-- [x] Миграция 0002_registryreport
-- [x] `RegistryReportAdmin` в admin.py
+### RegistryReport (cache of UA registers)
+- [x] Model `RegistryReport`: vin (nullable), plate (nullable), provider, payload (JSONField), demo, created_at
+- [x] Migration 0002_registryreport
+- [x] `RegistryReportAdmin` in admin.py
 
 ### RealOpendatabotProvider
-- [x] Реализован `RealOpendatabotProvider(OpendatabotProvider)` — httpx-клиент
-- [x] Без ключа (`OPENDATABOT_API_KEY=''`) → demo=True, no 500, понятный fallback
-- [x] С ключом → GET `_ODB_VIN_URL` или `_ODB_NUMBER_URL` (см. комментарий: сверить с актуальной документацией Opendatabot)
-- [x] Парсинг ответа: vin, plate, brand, model, year, color, fuel, engine_volume, stolen, restrictions, owners, odometer, raw
-- [x] Ошибка HTTP → dict с `error`, не исключение, не 500
-- [x] Фабрика `get_opendatabot_provider()` — возвращает `RealOpendatabotProvider` (с ключом или без)
-- [x] `StubOpendatabotProvider` сохранён для совместимости с legacy `/report/`
+- [x] `RealOpendatabotProvider(OpendatabotProvider)` implemented — an httpx client
+- [x] Without a key (`OPENDATABOT_API_KEY=''`) → demo=True, no 500, a clear fallback
+- [x] With a key → GET `_ODB_VIN_URL` or `_ODB_NUMBER_URL` (see the comment: check against the current Opendatabot documentation)
+- [x] Parsing of the response: vin, plate, brand, model, year, color, fuel, engine_volume, stolen, restrictions, owners, odometer, raw
+- [x] HTTP error → a dict with `error`, not an exception, not 500
+- [x] Factory `get_opendatabot_provider()` — returns `RealOpendatabotProvider` (with or without a key)
+- [x] `StubOpendatabotProvider` kept for compatibility with the legacy `/report/`
 
-### Эндпоинт
-- [x] GET /api/v1/vehicles/<vin>/registry/ → отчёт через RealOpendatabotProvider + кэш RegistryReport
-- [x] `?plate=` — поиск по госномеру (vin в пути = `_`)
-- [x] Кэш: повторный запрос по тому же VIN/номеру — из БД, без HTTP-запроса
-- [x] OPENDATABOT_API_KEY в settings.py (env) + плейсхолдер в .env.example
+### Endpoint
+- [x] GET /api/v1/vehicles/<vin>/registry/ → a report through RealOpendatabotProvider + the RegistryReport cache
+- [x] `?plate=` — search by the state plate number (vin in the path = `_`)
+- [x] Cache: a repeated request for the same VIN/number — from the DB, without an HTTP request
+- [x] OPENDATABOT_API_KEY in settings.py (env) + a placeholder in .env.example
 
-### Тесты (20 новых, 97 всего)
-- [x] Без ключа → demo=True, не падает (VIN и plate)
-- [x] С ключом (замокан httpx): успешный VIN → парсинг всех полей
-- [x] С ключом: plate-запрос → plate в ответе
-- [x] HTTP-ошибка → dict с error, без исключения
-- [x] VIN в запросе приводится к UPPER
-- [x] Повторный запрос по VIN → провайдер вызван 1 раз (кэш)
-- [x] Второй запрос → cached=True
-- [x] Невалидный VIN (< 17 символов) → 400
-- [x] `_` без ?plate= → 400
-- [x] ?plate=AA1234BB → провайдер вызван с plate, vin=None
-- [x] Сохранение в RegistryReport после первого запроса
+### Tests (20 new, 97 in total)
+- [x] Without a key → demo=True, does not fall (VIN and plate)
+- [x] With a key (httpx mocked): a successful VIN → parsing of all fields
+- [x] With a key: a plate request → plate in the response
+- [x] HTTP error → a dict with error, without an exception
+- [x] The VIN in the request is converted to UPPER
+- [x] A repeated request by VIN → the provider called once (cache)
+- [x] The second request → cached=True
+- [x] An invalid VIN (< 17 characters) → 400
+- [x] `_` without ?plate= → 400
+- [x] ?plate=AA1234BB → the provider called with the plate, vin=None
+- [x] Saving to RegistryReport after the first request
 
 ---
+## Prompt 4 — Dealer verification (completed 2026-06-20)
 
-## Промт 4 — Верификация дилеров (завершено 2026-06-20)
-
-### Модель и сервис
+### Model and service
 - [x] `DealerApplication`: user/company_name/full_name/contact_phone/documents/status(pending|approved|rejected)/reviewed_by/review_notes/created_at/reviewed_at
-- [x] `users/services.py`: `apply_for_dealer` (DuplicatePendingError на pending), `approve_application` (is_verified_dealer=True+role=dealer+email), `reject_application` (review_notes+email)
-- [x] Email-уведомление: `EMAIL_BACKEND=console` в dev, env-переопределяемо; пометка «позже Telegram (промт 11)»
+- [x] `users/services.py`: `apply_for_dealer` (DuplicatePendingError on pending), `approve_application` (is_verified_dealer=True+role=dealer+email), `reject_application` (review_notes+email)
+- [x] Email notification: `EMAIL_BACKEND=console` in dev, overridable through env; a note «позже Telegram (промт 11)» (later Telegram — prompt 11)
 
 ### API
-- [x] POST /api/v1/dealers/apply/ — создаёт pending; 409 при наличии pending
-- [x] GET /api/v1/dealers/application/ — статус собственной заявки (404 если нет)
-- [x] `dealer_urlpatterns` в `users/urls.py`, подключены в `core/urls.py` под `/api/v1/dealers/`
+- [x] POST /api/v1/dealers/apply/ — creates pending; 409 if there is a pending one
+- [x] GET /api/v1/dealers/application/ — status of your own application (404 if none)
+- [x] `dealer_urlpatterns` in `users/urls.py`, included in `core/urls.py` under `/api/v1/dealers/`
 
-### Админка
-- [x] `DealerApplicationAdmin`: list_filter по status, actions «Одобрить» / «Отклонить»
-- [x] При одобрении: `approve_application` → is_verified_dealer=True, role=dealer, email
-- [x] При отклонении: `reject_application` → review_notes сохраняются
+### Admin
+- [x] `DealerApplicationAdmin`: list_filter by status, actions «Одобрить» (Approve) / «Отклонить» (Reject)
+- [x] On approval: `approve_application` → is_verified_dealer=True, role=dealer, email
+- [x] On rejection: `reject_application` → review_notes are saved
 
-### B2B гейтинг
-- [x] `IsVerifiedDealerOrAdmin` (listings/permissions.py) — DRF permission, перепроверен
-- [x] /api/v1/b2b/board/ → 403 для неверифицированных, 401 для неавторизованных
-- [x] `ListingListView`: verified dealers видят wholesale + retail; остальные только retail
+### B2B gating
+- [x] `IsVerifiedDealerOrAdmin` (listings/permissions.py) — a DRF permission, re-checked
+- [x] /api/v1/b2b/board/ → 403 for unverified users, 401 for anonymous ones
+- [x] `ListingListView`: verified dealers see wholesale + retail; others only retail
 
 ### Frontend
-- [x] `/dealers/apply` — форма заявки (company_name, full_name, contact_phone, documents)
-- [x] `api/dealers.ts` — API клиент (apply, getApplication)
-- [x] `lib/types.ts` — тип `DealerApplication`
-- [x] B2B-страница: CTA «Подати заявку на B2B» → /dealers/apply для неверифицированных
-- [x] Header: меню «B2B» для дилеров/admin; «B2B-доступ» (CTA) для авторизованных без верификации
+- [x] `/dealers/apply` — application form (company_name, full_name, contact_phone, documents)
+- [x] `api/dealers.ts` — API client (apply, getApplication)
+- [x] `lib/types.ts` — type `DealerApplication`
+- [x] B2B page: CTA «Подати заявку на B2B» (Apply for B2B) → /dealers/apply for unverified users
+- [x] Header: menu «B2B» for dealers/admin; «B2B-доступ» (B2B access) (CTA) for logged-in users without verification
 
-### Тесты (19 новых)
-- [x] Сервис: create pending, DuplicatePendingError, allow after rejection, approve→is_verified_dealer, reviewed_by/at, reject saves notes
+### Tests (19 new)
+- [x] Service: create pending, DuplicatePendingError, allow after rejection, approve→is_verified_dealer, reviewed_by/at, reject saves notes
 - [x] API: 201 apply, 409 duplicate, 401 unauth, 400 missing fields, 404 no application, 200 status
-- [x] B2B гейтинг: 401 unauth, 403 regular user, 200 verified dealer, 200 admin
-- [x] Wholesale фильтр: anon/buyer не видит wholesale, dealer видит; 77 тестов OK
+- [x] B2B gating: 401 unauth, 403 regular user, 200 verified dealer, 200 admin
+- [x] Wholesale filter: anon/buyer do not see wholesale, dealer does; 77 tests OK
 
-### Следующий шаг (промт 6)
-Импорт лотов с аукционов, наполнение каталога «в пути»
+### Next step (prompt 6)
+Import of auction lots, filling the catalogue «в пути» (in transit)
 
 ---
 
-## Фаза 3 — Реальные источники данных (завершено 2026-06-20)
+## Phase 3 — Real data sources (completed 2026-06-20)
 
-### VIN-декод NHTSA vPIC
-- [x] `NHTSAVinDecodeProvider` в `integrations/providers.py` — httpx, без ключа
-- [x] Поля NHTSA → Vehicle: Make/Model/ModelYear/DisplacementCC/FuelTypePrimary/BodyClass
-- [x] Кэш в VinReport(provider='nhtsa_vpic', demo=False)
-- [x] GET /api/v1/vehicles/<vin>/decode/ — реальные данные из NHTSA
-- [x] StubVinProvider (история ДТП) не тронут — остаётся на /report/
+### VIN decoding NHTSA vPIC
+- [x] `NHTSAVinDecodeProvider` in `integrations/providers.py` — httpx, no key
+- [x] NHTSA fields → Vehicle: Make/Model/ModelYear/DisplacementCC/FuelTypePrimary/BodyClass
+- [x] Cache in VinReport(provider='nhtsa_vpic', demo=False)
+- [x] GET /api/v1/vehicles/<vin>/decode/ — real data from NHTSA
+- [x] StubVinProvider (accident history) is not touched — it stays on /report/
 
-### Платёжный шлюз LiqPay
-- [x] `payments` app: модель Payment (order_id, amount, currency, status, listing FK, purpose)
-- [x] `LiqPayClient`: create_checkout (URL + form_data) + decode_callback (проверка подписи SHA1)
+### LiqPay payment gateway
+- [x] `payments` app: model Payment (order_id, amount, currency, status, listing FK, purpose)
+- [x] `LiqPayClient`: create_checkout (URL + form_data) + decode_callback (SHA1 signature check)
 - [x] POST /api/v1/payments/liqpay/checkout/ (auth required) → checkout_url
 - [x] POST /api/v1/payments/liqpay/callback/ (csrf_exempt, signature check) → pending→completed/failed
-- [x] unlock_listing() при completed — разблокирует листинг
+- [x] unlock_listing() on completed — unlocks the listing
 - [x] Env: LIQPAY_PUBLIC_KEY, LIQPAY_PRIVATE_KEY, LIQPAY_SANDBOX=true (dev default)
-- [x] .env.example с плейсхолдерами
-- [x] Примечание: официальный SDK (liqpay/sdk-python) Python 2 only; протокол реализован напрямую
+- [x] .env.example with placeholders
+- [x] Note: the official SDK (liqpay/sdk-python) is Python 2 only; the protocol is implemented directly
 
-### Возрастной коэффициент — потолок 15
-- [x] `calc_age_coeff()`: `min(15, max(1, год_расчёта − год_выпуска))`
-- [x] Тест: авто 20 лет (2006→2026) → коэффициент = 15 (не 20)
-- [x] 3 новых теста: cap boundary, exactly 15, below cap
+### Age coefficient — the cap of 15
+- [x] `calc_age_coeff()`: `min(15, max(1, год_расчёта − год_выпуска))` (year of calculation − year of manufacture)
+- [x] Test: a car 20 years old (2006→2026) → coefficient = 15 (not 20)
+- [x] 3 new tests: cap boundary, exactly 15, below the cap
 
-### Курс НБУ (бесплатно, без ключа)
+### NBU rate (free, no key)
 - [x] Management command `fetch_nbu_rates [--date YYYYMMDD]`
-- [x] Источник: bank.gov.ua/NBUStatService/v1/statdirectory/exchange?valcode=USD/EUR&date=YYYYMMDD
-- [x] USD/UAH + EUR/UAH → кросс-курс USD/EUR
-- [x] Upserts в ExchangeRate с date-specific записями
-- [x] Calculator view: ExchangeRate по calc_date (fallback к latest)
-- [x] Добавлен опциональный `calculation_date` в CalculateInputSerializer
-- [x] В ответе калькулятора: `exchange_rate_date` — дата использованного курса
+- [x] Source: bank.gov.ua/NBUStatService/v1/statdirectory/exchange?valcode=USD/EUR&date=YYYYMMDD
+- [x] USD/UAH + EUR/UAH → cross rate USD/EUR
+- [x] Upserts into ExchangeRate with date-specific records
+- [x] Calculator view: ExchangeRate by calc_date (fallback to latest)
+- [x] Added an optional `calculation_date` to CalculateInputSerializer
+- [x] In the calculator response: `exchange_rate_date` — the date of the rate used
 
 ---
 
-## Пост-Фаза 2 — Реальные ставки растаможки (завершено 2026-06-18)
+## Post-phase 2 — Real customs rates (completed 2026-06-18)
 
-### Ставки растаможки Украины, актуальны на янв–июнь 2026
-- [x] Акциз ДВС: бензин ≤3000 cc = 50 EUR/л, >3000 cc = 100 EUR/л; дизель ≤3500 cc = 75, >3500 cc = 150
-- [x] Акциз EV/PHEV: 1 EUR × ёмкость батареи кВт·ч (фиксированная ставка)
-- [x] Пошлина: EV/PHEV = 0%; все ДВС из США = 10% (льгота EUR.1 не применяется для US-origin)
-- [x] НДС 20% для всех авто, включая EV (льгота EV отменена с 01.01.2026)
-- [x] PHEV добавлен как отдельный тип топлива (как EV; уточнить у брокера)
-- [x] Hybrid (HEV) = как бензин (уточнить у брокера)
-- [x] Пенсионный сбор: пороги 165×/290× прожиточного минимума (3028 грн — ПРОВЕРИТЬ)
-- [x] age_coefficient = max(1, год − год_выпуска) — вынесен в calc_age_coeff() с комментарием брокера
-- [x] Миграция 0003_excise_rate_real_values: удалены age_bracket поля, добавлены engine_cc_min/max, ev_excise_eur_per_kwh
-- [x] 25 тестов зелёные (добавлены: petrol 2000cc/8y, diesel 2000cc/7y, EV 60кВт, US-origin duty, PHEV, age_coeff)
-- [x] В ответе калькулятора добавлен rates_validity_date
-- [x] Swagger-пример обновлён, warning обновлён
+### Customs rates of Ukraine, current for Jan–Jun 2026
+- [x] Excise on ICE (internal combustion engine): petrol ≤3000 cc = 50 EUR/l, >3000 cc = 100 EUR/l; diesel ≤3500 cc = 75, >3500 cc = 150
+- [x] Excise on EV/PHEV: 1 EUR × battery capacity in kWh (fixed rate)
+- [x] Customs duty: EV/PHEV = 0%; all ICE cars from the USA = 10% (EUR.1 relief does not apply to US-origin)
+- [x] VAT 20% for all cars, including EV (the EV relief was cancelled from 01.01.2026)
+- [x] PHEV added as a separate fuel type (like EV; to be clarified with the broker)
+- [x] Hybrid (HEV) = like petrol (to be clarified with the broker)
+- [x] Pension fee: thresholds 165×/290× the subsistence minimum (3028 UAH — CHECK)
+- [x] age_coefficient = max(1, year − year of manufacture) — moved to calc_age_coeff() with the broker's comment
+- [x] Migration 0003_excise_rate_real_values: age_bracket fields removed, engine_cc_min/max, ev_excise_eur_per_kwh added
+- [x] 25 tests green (added: petrol 2000cc/8y, diesel 2000cc/7y, EV 60 kWh, US-origin duty, PHEV, age_coeff)
+- [x] rates_validity_date added to the calculator response
+- [x] Swagger example updated, warning updated
 
 ---
 
-## ФАЗА 1 — Backend (завершена)
+## PHASE 1 — Backend (completed)
 
-### ШАГ 0 — Подготовка
-- [x] Прочитан весь существующий код (settings, models, views, admin, urls)
-- [x] Установлен djangorestframework-simplejwt 5.5.1
-- [x] Созданы CLAUDE.md, ARCHITECTURE.md, PROGRESS.md
-- [x] Удалена старая db.sqlite3 (чистая миграция)
+### STEP 0 — Preparation
+- [x] Read all the existing code (settings, models, views, admin, urls)
+- [x] Installed djangorestframework-simplejwt 5.5.1
+- [x] Created CLAUDE.md, ARCHITECTURE.md, PROGRESS.md
+- [x] Deleted the old db.sqlite3 (a clean migration)
 
-### ШАГ 1 — CustomUser + JWT
+### STEP 1 — CustomUser + JWT
 - [x] App `users`: CustomUser(email, role: buyer/dealer/admin, is_verified_dealer, phone)
-- [x] JWT через SimpleJWT: /api/v1/auth/register/, /token/, /token/refresh/, /profile/
-- [x] Кастомная UserAdmin с fieldsets
+- [x] JWT through SimpleJWT: /api/v1/auth/register/, /token/, /token/refresh/, /profile/
+- [x] Custom UserAdmin with fieldsets
 - [x] AUTH_USER_MODEL = 'users.CustomUser'
 
-### ШАГ 2 — Vehicle
+### STEP 2 — Vehicle
 - [x] App `vehicles`: Vehicle(vin, make, model, year, engine_cc, fuel_type, mileage_km, damage_type, source_auction, lot_number)
-- [x] VehicleImage с полем is_primary
+- [x] VehicleImage with the is_primary field
 - [x] GET /api/v1/vehicles/, /api/v1/vehicles/<id>/
 
-### ШАГ 3 — Тарифные справочники
+### STEP 3 — Tariff reference data
 - [x] AuctionFeeTier, UsLandRoute, OceanFreightRate, EuToUaDeliveryRate
 - [x] ExchangeRate (USD/UAH, USD/EUR)
-- [x] CustomsExciseRate (акциз × коэфф. возраста; пошлина 10%; НДС 20%)
-- [x] PensionFundBracket (прогрессивная шкала)
-- [x] Все модели редактируемы в Admin с valid_from/valid_to
+- [x] CustomsExciseRate (excise × age coefficient; duty 10%; VAT 20%)
+- [x] PensionFundBracket (progressive scale)
+- [x] All models are editable in the Admin with valid_from/valid_to
 - [x] management command `seed_rates`
 
-### ШАГ 4 — Сервис калькулятора
-- [x] `pricing/calculator.py`: чистая функция без обращений к БД
-- [x] Все деньги — Decimal, никакого float
-- [x] RateSnapshot — неизменяемый снимок ставок
-- [x] Флаг is_estimate=True на каждом результате
-- [x] 12 юнит-тестов (SimpleTestCase), все зелёные
+### STEP 4 — Calculator service
+- [x] `pricing/calculator.py`: a pure function without DB access
+- [x] All money — Decimal, no float
+- [x] RateSnapshot — an immutable snapshot of the rates
+- [x] The flag is_estimate=True on every result
+- [x] 12 unit tests (SimpleTestCase), all green
 
-### ШАГ 5 — Calculation + эндпоинт
-- [x] Модель Calculation: inputs_snapshot, rates_snapshot, breakdown (JSON), total_usd, total_uah
+### STEP 5 — Calculation + endpoint
+- [x] Model Calculation: inputs_snapshot, rates_snapshot, breakdown (JSON), total_usd, total_uah
 - [x] POST /api/v1/pricing/calculate/
 - [x] GET /api/v1/pricing/rates/
 
-### ШАГ 6 — Listing + каталог
-- [x] Модель Listing: FK Vehicle, seller, price, channel (retail/wholesale), status, is_express_buyout
-- [x] GET /api/v1/listings/ (фильтры: status, fuel_type, max_price, search)
+### STEP 6 — Listing + catalogue
+- [x] Model Listing: FK Vehicle, seller, price, channel (retail/wholesale), status, is_express_buyout
+- [x] GET /api/v1/listings/ (filters: status, fuel_type, max_price, search)
 - [x] GET /api/v1/listings/<id>/
 - [x] POST /api/v1/listings/create/
 
-### ШАГ 7 — Swagger / OpenAPI
-- [x] drf-spectacular, схема на /api/schema/, UI на /api/docs/
-- [x] ENUM_NAME_OVERRIDES для статусов
-- [x] 21 задокументированный эндпоинт
+### STEP 7 — Swagger / OpenAPI
+- [x] drf-spectacular, schema at /api/schema/, UI at /api/docs/
+- [x] ENUM_NAME_OVERRIDES for statuses
+- [x] 21 documented endpoints
 
 ---
 
-## ФАЗА 2 — Backend A1-A4 + Frontend B1-B5 (завершена)
+## PHASE 2 — Backend A1-A4 + Frontend B1-B5 (completed)
 
-### A1 — Shipments (контейнеры)
-- [x] App `shipments`: Shipment (container_no, vessel, 7 статусов, M2M vehicles + watchers)
-- [x] State machine: VALID_TRANSITIONS dict, метод advance_status() создаёт TrackingEvent
-- [x] TrackingEvent (статус, нотатка, фото)
-- [x] ShipmentAdmin: inline события, автосоздание события при смене статуса, превью фото
+### A1 — Shipments (containers)
+- [x] App `shipments`: Shipment (container_no, vessel, 7 statuses, M2M vehicles + watchers)
+- [x] State machine: VALID_TRANSITIONS dict, the method advance_status() creates a TrackingEvent
+- [x] TrackingEvent (status, note, photo)
+- [x] ShipmentAdmin: inline events, an automatic event when the status changes, photo preview
 - [x] GET /api/v1/shipments/, GET /api/v1/shipments/<id>/
-- [x] GET /api/v1/auth/me/shipments/ (только наблюдаемые текущим юзером)
+- [x] GET /api/v1/auth/me/shipments/ (only those the current user is watching)
 
-### A2 — Особистий кабінет (cabinet)
-- [x] TrustedShop (owner, name, type: сервіс/маляр/запчастини/інше, contacts, rating 1-5, notes)
+### A2 — Personal cabinet
+- [x] TrustedShop (owner, name, type: service/painter/spare parts/other, contacts, rating 1-5, notes)
 - [x] CRUD /api/v1/auth/me/trusted-shops/ + /me/trusted-shops/<id>/
-- [x] GET /api/v1/auth/me/calculations/ (история расчётов авторизованного юзера)
-- [x] GET /api/v1/auth/profile/ (профиль с ролью и is_verified_dealer)
+- [x] GET /api/v1/auth/me/calculations/ (the calculation history of the logged-in user)
+- [x] GET /api/v1/auth/profile/ (profile with the role and is_verified_dealer)
 
-### A3 — B2B-доска
-- [x] Листинги: is_wholesale property (channel == 'wholesale'), is_express_buyout (bool + срок)
-- [x] GET /api/v1/b2b/board/ — только wholesale, только верифицированным дилерам/админам
+### A3 — B2B board
+- [x] Listings: is_wholesale property (channel == 'wholesale'), is_express_buyout (bool + term)
+- [x] GET /api/v1/b2b/board/ — only wholesale, only to verified dealers/admins
 - [x] IsVerifiedDealerOrAdmin permission class
-- [x] Сортировка: срочный выкуп первым (-is_express_buyout)
+- [x] Sorting: express buyout first (-is_express_buyout)
 
-### A4 — VIN-интеграции (заглушки)
-- [x] App `integrations`: ABC-провайдеры VinProvider, AuctionHistoryProvider, OpendatabotProvider
-- [x] StubVinProvider: демо-данные Toyota Camry, флаг demo=True
-- [x] VinReport — кэш в БД (unique_together: vin + provider)
-- [x] GET /api/v1/vehicles/<vin>/report/ — проверяет кэш, агрегирует от провайдеров
+### A4 — VIN integrations (stubs)
+- [x] App `integrations`: ABC providers VinProvider, AuctionHistoryProvider, OpendatabotProvider
+- [x] StubVinProvider: demo data for Toyota Camry, flag demo=True
+- [x] VinReport — a DB cache (unique_together: vin + provider)
+- [x] GET /api/v1/vehicles/<vin>/report/ — checks the cache, aggregates from the providers
 
 ### B1 — Next.js scaffold
 - [x] Next.js 16 App Router, TypeScript, Tailwind CSS
-- [x] `lib/types.ts` — все интерфейсы (User, Vehicle, Listing, Calculation, Shipment, TrustedShop...)
-- [x] `lib/auth-context.tsx` — AuthProvider, useAuth(), localStorage JWT, auto-refresh
-- [x] `api/client.ts` — apiFetch с инжектом Bearer, retry на 401, редирект на /login
+- [x] `lib/types.ts` — all interfaces (User, Vehicle, Listing, Calculation, Shipment, TrustedShop...)
+- [x] `lib/auth-context.tsx` — AuthProvider, useAuth(), JWT in localStorage, auto-refresh
+- [x] `api/client.ts` — apiFetch with Bearer injection, retry on 401, redirect to /login
 - [x] `api/listings.ts`, `api/pricing.ts`, `api/me.ts`
-- [x] Header (навигация, B2B только для дилеров), Footer (⚠ предупреждение о тестовых тарифах)
-- [x] DemoBanner — обязательный компонент на всех страницах с ценами
+- [x] Header (navigation, B2B only for dealers), Footer (⚠ warning about test tariffs)
+- [x] DemoBanner — a mandatory component on all pages with prices
 
-### B2 — Каталог объявлений
-- [x] `/listings` — каталог с фильтрами (статус, тип топлива, макс. цена, поиск)
-- [x] ListingCard (фото, бейдж статуса, бейдж срочного выкупа, объём/пробег/топливо, цена)
+### B2 — Ad catalogue
+- [x] `/listings` — catalogue with filters (status, fuel type, max price, search)
+- [x] ListingCard (photo, status badge, express buyout badge, volume/mileage/fuel, price)
 - [x] ListingFilters (URL params, Suspense)
-- [x] `/listings/[id]` — детальная страница, галерея фото, спецификации, ссылка на калькулятор
+- [x] `/listings/[id]` — details page, photo gallery, specifications, link to the calculator
 
-### B3 — Калькулятор
-- [x] `/calculator` — форма (аукцион, цена, объём, топливо, год, порты)
-- [x] DemoBanner обязателен (⚠ Тестові тарифи — розрахунок демонстраційний)
-- [x] CalcBreakdown — таблица разбивки USD + UAH по каждой статье
-- [x] Prefill из URL params (?price=&engine_cc=&fuel_type=&year=) при переходе из листинга
-- [x] Suspense-обёртка для useSearchParams (фикс build-ошибки)
+### B3 — Calculator
+- [x] `/calculator` — form (auction, price, volume, fuel, year, ports)
+- [x] DemoBanner is mandatory (⚠ `Тестові` `тарифи` — `розрахунок` `демонстраційний`) (Test tariffs — the calculation is a demonstration)
+- [x] CalcBreakdown — a table of the USD + UAH breakdown for each item
+- [x] Prefill from URL params (?price=&engine_cc=&fuel_type=&year=) when coming from a listing
+- [x] Suspense wrapper for useSearchParams (a fix for a build error)
 
-### B4 — Особистий кабінет (frontend)
-- [x] `/me` — дашборд: аватар-инициал, email, роль, бейдж "✓ Верифіковано"
-- [x] `/me/calculations` — история расчётов (дата, total_usd, total_uah, разбивка)
-- [x] `/me/trusted-shops` — полный CRUD партнёров (СТО, маляры, запчасти)
-- [x] `/me/shipments` — наблюдаемые контейнеры, прогресс-бар 7 шагов
+### B4 — Personal cabinet (frontend)
+- [x] `/me` — dashboard: avatar with initial, email, role, badge «✓ Верифіковано» (Verified)
+- [x] `/me/calculations` — calculation history (date, total_usd, total_uah, breakdown)
+- [x] `/me/trusted-shops` — full CRUD of partners (service stations, painters, spare parts)
+- [x] `/me/shipments` — watched containers, a 7-step progress bar
 
-### B5 — B2B-доска (frontend)
-- [x] `/b2b` — гейтинг по роли (is_verified_dealer || role === 'admin')
-- [x] Экран "Доступ обмежено" для не-дилеров
-- [x] Срочный выкуп — отдельная секция с ⚡ выше обычных лотов
+### B5 — B2B board (frontend)
+- [x] `/b2b` — gating by role (is_verified_dealer || role === 'admin')
+- [x] Screen «Доступ обмежено» (Access restricted) for non-dealers
+- [x] Express buyout — a separate section with ⚡ above the regular lots
 
 ---
 
-## Конфигурация / инфраструктура
+## Configuration / infrastructure
 - [x] `frontend/.env.local`: NEXT_PUBLIC_API_URL=http://localhost:8000
-- [x] `frontend/next.config.ts`: remotePatterns для localhost:8000/media/**
-- [x] `requirements.txt`: все зависимости зафиксированы
-- [x] Production build: `npm run build` — 12 роутов, 0 ошибок
+- [x] `frontend/next.config.ts`: remotePatterns for localhost:8000/media/**
+- [x] `requirements.txt`: all dependencies pinned
+- [x] Production build: `npm run build` — 12 routes, 0 errors
 
 ---
 
-## Допущения (бизнес-дефолты)
-1. **Таможенная стоимость**: auction_price + us_land + ocean_freight (без EU→UA)
-2. **Курс валют**: ExchangeRate для даты оформления; fallback — последняя запись
-3. **Пенсионный сбор**: применяется при каждом расчёте (считаем первой регистрацией)
-4. **Акциз для электро**: 1 EUR × кВт·ч (ставки из БД) — ⚠ ПРОВЕРИТЬ по законодательству
-5. **Ставки акциза в seed_rates**: актуальны янв–июнь 2026 — проверить у брокера на дату деплоя
-6. **Пенсионный сбор в seed_rates**: 3% / 4% / 5% по шкале — ⚠ ПРОВЕРИТЬ
-7. **VIN-декод**: NHTSA vPIC — реальные технические данные (demo=false). История ДТП — заглушка.
-8. **SQLite в dev**: PostgreSQL — продакшн
-9. **LiqPay**: sandbox=true по умолчанию в dev. Для продакшена: LIQPAY_SANDBOX=false.
+## Assumptions (business defaults)
+1. **Customs value**: auction_price + us_land + ocean_freight (without EU→UA)
+2. **Exchange rate**: ExchangeRate for the date of registration; fallback — the last record
+3. **Pension fee**: applied in every calculation (we assume the first registration)
+4. **Excise for electric cars**: 1 EUR × kWh (rates from the DB) — ⚠ CHECK against the legislation
+5. **Excise rates in seed_rates**: current for Jan–Jun 2026 — check with the broker on the deployment date
+6. **Pension fee in seed_rates**: 3% / 4% / 5% by scale — ⚠ CHECK
+7. **VIN decoding**: NHTSA vPIC — real technical data (demo=false). Accident history — a stub.
+8. **SQLite in dev**: PostgreSQL — production
+9. **LiqPay**: sandbox=true by default in dev. For production: LIQPAY_SANDBOX=false.
 
-## Известные ограничения
-- Swagger: одно предупреждение об enum-коллизии (CarStatusEnum), 0 ошибок
-- Ставки — плейсхолдеры, все расчёты помечены is_estimate=true и DemoBanner
-- VIN-репорт — демо-данные, demo=true в ответе и в кэше
+## Known limitations
+- Swagger: one warning about an enum collision (CarStatusEnum), 0 errors
+- Rates — placeholders, all calculations are marked is_estimate=true and DemoBanner
+- VIN report — demo data, demo=true in the response and in the cache
 
 ---
 
-## URL-карта (итог, 21 эндпоинт)
+## URL map (summary, 21 endpoints)
 
 ```
 # Auth
@@ -1164,7 +1163,7 @@ GET  /api/v1/listings/
 GET  /api/v1/listings/<id>/
 POST /api/v1/listings/create/
 
-# B2B (верифіковані дилери)
+# B2B (verified dealers)
 GET  /api/v1/b2b/board/
 
 # Shipments
@@ -1182,68 +1181,68 @@ GET  /api/list/
 
 ---
 
-## Frontend роути (12)
+## Frontend routes (12)
 
 ```
-/               — головна (hero + 3 фічі)
-/listings       — каталог з фільтрами
-/listings/[id]  — деталі + галерея
-/calculator     — калькулятор «під ключ»
-/login          — вхід
-/register       — реєстрація
-/me             — кабінет
-/me/calculations — історія розрахунків
-/me/trusted-shops — партнери (CRUD)
-/me/shipments   — контейнери + прогрес-бар
-/b2b            — B2B-дошка (тільки дилери)
+/               — home (hero + 3 features)
+/listings       — catalogue with filters
+/listings/[id]  — details + gallery
+/calculator     — the "turnkey" calculator
+/login          — login
+/register       — registration
+/me             — cabinet
+/me/calculations — calculation history
+/me/trusted-shops — partners (CRUD)
+/me/shipments   — containers + progress bar
+/b2b            — B2B board (dealers only)
 /_not-found     — 404
 ```
 
 ---
 
-## Bug: UnicodeDecodeError при подключении к БД (2026-07-07) — ДИАГНОСТИКА ЗАВЕРШЕНА
+## Bug: UnicodeDecodeError when connecting to the DB (2026-07-07) — DIAGNOSIS DONE
 
-### Причина (двойная)
+### Cause (double)
 
-1. **.env — UTF-8 BOM + битые комментарии на кириллице**
-   Файл начинался с BOM `\xef\xbb\xbf` и содержал Cyrillic-комментарии в двойной/некорректной кодировке.
-   `load_dotenv(..., encoding='utf-8')` падал, не дойдя до KEY=VALUE строк.
-   **ИСПРАВЛЕНО**: файл перезаписан как чистый UTF-8 без BOM, все комментарии — латиница/English.
+1. **.env — UTF-8 BOM + broken comments in Cyrillic**
+   The file started with the BOM `\xef\xbb\xbf` and contained Cyrillic comments in a double/incorrect encoding.
+   `load_dotenv(..., encoding='utf-8')` failed before it reached the KEY=VALUE lines.
+   **FIXED**: the file was rewritten as clean UTF-8 without BOM, all comments are in Latin script/English.
 
 2. **Windows PostgreSQL 16.14 — Russian locale (CP1251 error messages)**
-   После чистки .env выяснилось, что реальная ошибка — **password authentication failed for user "autoforyou"**,
-   но Windows Postgres отдаёт сообщение об ошибке в кодировке CP1251 (Russian locale, `lc_messages`).
-   psycopg2 пытается декодировать его как UTF-8, падает на байте `0xc2` в позиции 83 — это
-   первый байт кириллицы "В" (из слова "ВАЖНО") в CP1251, за которым идёт `0xc0` (не валидный
+   After cleaning .env it turned out that the real error was **password authentication failed for user "autoforyou"**,
+   but Windows Postgres returns the error message in CP1251 (Russian locale, `lc_messages`).
+   psycopg2 tries to decode it as UTF-8 and fails on byte `0xc2` at position 83 — this is
+   the first byte of the Cyrillic letter «В» (from the word «ВАЖНО» (IMPORTANT)) in CP1251, followed by `0xc0` (not a valid
    UTF-8 continuation byte).
-   Настоящая ошибка сервера (декодирована вручную): `FATAL: пользователь "autoforyou" не прошёл проверку подлинности (по паролю)`.
+   The real server error (decoded by hand): `FATAL: пользователь "autoforyou" не прошёл проверку подлинности (по паролю)` (user "autoforyou" failed password authentication).
 
-### Статус подключения
+### Connection status
 
-**DB НЕ OK** — auth failure. psycopg2 не может подключиться.
+**DB NOT OK** — auth failure. psycopg2 cannot connect.
 
-### Что нужно сделать владельцу в pgAdmin
+### What the owner needs to do in pgAdmin
 
-**Шаг A — Проверить пользователя и пароль:**
-1. pgAdmin → Login/Group Roles → найти `autoforyou`
-2. Properties → Definition → Password: убедиться, что пароль = `autopass123`
-   Если не совпадает — изменить или обновить `POSTGRES_PASSWORD` + `DATABASE_URL` в `.env`
-3. Если пользователя нет — создать: `CREATE USER autoforyou WITH PASSWORD 'autopass123';`
+**Step A — Check the user and the password:**
+1. pgAdmin → Login/Group Roles → find `autoforyou`
+2. Properties → Definition → Password: make sure the password = `<removed>`
+   If it does not match — change it or update `POSTGRES_PASSWORD` + `DATABASE_URL` in `.env`
+3. If the user does not exist — create it: `CREATE USER autoforyou WITH PASSWORD '<removed>';`
 
-**Шаг B — Проверить базу данных:**
-1. Databases → найти `db_autoforyou`
-2. Если нет — создать: `CREATE DATABASE db_autoforyou OWNER autoforyou ENCODING 'UTF8';`
-3. Если есть — убедиться, что owner = `autoforyou` или у него CONNECT privilege
+**Step B — Check the database:**
+1. Databases → find `db_autoforyou`
+2. If it does not exist — create it: `CREATE DATABASE db_autoforyou OWNER autoforyou ENCODING 'UTF8';`
+3. If it exists — make sure the owner = `autoforyou` or the user has the CONNECT privilege
 
-**Шаг C (опционально, устранить CP1251 навсегда):**
-В `postgresql.conf` добавить/изменить:
+**Step C (optional, to remove CP1251 for good):**
+In `postgresql.conf` add/change:
 ```
 lc_messages = 'en_US.UTF-8'
 ```
-Или если нет en_US.UTF-8 locale: `lc_messages = 'C'`
-Затем перезапустить PostgreSQL сервис на Windows.
+Or, if there is no en_US.UTF-8 locale: `lc_messages = 'C'`
+Then restart the PostgreSQL service on Windows.
 
-**Шаг D — После исправления перезапустить backend:**
+**Step D — After the fix, restart the backend:**
 ```
 docker compose up -d --force-recreate backend
 docker compose exec backend python manage.py shell -c "from django.db import connection; connection.ensure_connection(); print('DB OK')"
@@ -1251,88 +1250,88 @@ docker compose exec backend python manage.py shell -c "from django.db import con
 
 ---
 
-## Перенос БД на Windows-Postgres — ЗАВЕРШЕНО (2026-07-07)
+## DB transfer to Windows Postgres — DONE (2026-07-07)
 
-### Финальные параметры подключения к БД
+### Final connection parameters to the DB
 
-| Параметр     | Значение                            |
+| Parameter    | Value                               |
 |--------------|-------------------------------------|
-| Host         | host.docker.internal (из Docker)    |
-| Host (DBeaver/pgAdmin) | localhost                  |
+| Host         | host.docker.internal (from Docker)  |
+| Host (DBeaver/pgAdmin) | localhost                 |
 | Port         | 5432                                |
 | Database     | **autoforyou**                      |
 | User         | **postgres**                        |
-| Password     | autopass123                         |
+| Password     | <removed>                         |
 | Engine       | PostgreSQL 18 (Windows)             |
 
-### Что было путаницей
+### What was the confusion
 
-- `.env` ссылался на `db_autoforyou` — такой базы НЕ существует
-- Пользователь `autoforyou` — НЕ существует в Windows-Postgres
-- Реальная база с 56 таблицами: **autoforyou**, доступная через суперпользователя `postgres`
-- Passwords хранились верно (`autopass123`), но у несуществующего пользователя
+- `.env` pointed to `db_autoforyou` — such a database does NOT exist
+- The user `autoforyou` does NOT exist in Windows Postgres
+- The real database with 56 tables: **autoforyou**, accessible through the superuser `postgres`
+- The passwords were stored correctly (`<removed>`), but for a user that does not exist
 
-### Что сделано
+### What was done
 
-1. Диагностика: перебор комбинаций user/db — найдена база `autoforyou` (56 таблиц), user=postgres
-2. `.env` обновлён: `DATABASE_URL=postgresql://postgres:autopass123@host.docker.internal:5432/autoforyou`
-3. `seed_regions` — засіяно 25 областей + 310 міст
-4. `docker compose up -d` — весь стек запущен, все контейнеры Up
+1. Diagnosis: iterating over user/db combinations — found the database `autoforyou` (56 tables), user=postgres
+2. `.env` updated: `DATABASE_URL=postgresql://postgres:<removed>@host.docker.internal:5432/autoforyou`
+3. `seed_regions` — seeded 25 oblasts + 310 cities
+4. `docker compose up -d` — the whole stack started, all containers Up
 
-### Статус
+### Status
 
-- **DB OK** — подключение работает
-- Миграций не применяли (0 unapplied) — все 56 таблиц уже были в базе
-- listings: 0 (данных пользователей нет, БД чистая)
-- regions: 25 (засіяно seed_regions)
+- **DB OK** — the connection works
+- Migrations were not applied (0 unapplied) — all 56 tables were already in the database
+- listings: 0 (no user data, the DB is clean)
+- regions: 25 (seeded with seed_regions)
 - http://localhost → 200 OK
 - http://localhost/api/v1/listings/ → 200 OK
 
-### Креды для DBeaver / pgAdmin
+### Credentials for DBeaver / pgAdmin
 
 ```
 Host:     localhost
 Port:     5432
 Database: autoforyou
 User:     postgres
-Password: autopass123
+Password: <removed>
 ```
 
 ---
 
-## QA — Полное тестирование (2026-07-07) — ЗАВЕРШЕНО
+## QA — full testing (2026-07-07) — DONE
 
-### Итог: 22 PASS, 2 FAIL → исправлено → **299 тестов зелёные**
+### Result: 22 PASS, 2 FAIL → fixed → **299 tests green**
 
-| Блок | Статус |
+| Block | Status |
 |------|--------|
-| Инфраструктура (Docker, DB, nginx) | PASS |
-| Автотесты backend (299 тестов) | PASS (было 17 ошибок → исправлено) |
-| Frontend build (0 TS-ошибок, 29 страниц) | PASS |
-| Auth (регистрация/логин/refresh/logout/бан) | PASS |
-| Калькулятор (is_estimate, breakdown) | PASS |
-| Listings create/search (сигнал не крашит) | PASS |
+| Infrastructure (Docker, DB, nginx) | PASS |
+| Backend auto-tests (299 tests) | PASS (was 17 errors → fixed) |
+| Frontend build (0 TS errors, 29 pages) | PASS |
+| Auth (registration/login/refresh/logout/ban) | PASS |
+| Calculator (is_estimate, breakdown) | PASS |
+| Listings create/search (the signal does not crash) | PASS |
 | Messenger, Favorites, B2B gating | PASS |
-| Local listings, регионы | PASS |
-| Все 23 фронт-роута → 200 | PASS |
-| Безопасность (SECRET_KEY не в git, JWT, throttle) | PASS |
-| Media файлы (volume nginx) | PASS |
+| Local listings, regions | PASS |
+| All 23 frontend routes → 200 | PASS |
+| Security (SECRET_KEY not in git, JWT, throttle) | PASS |
+| Media files (nginx volume) | PASS |
 | Telegram binding /me/telegram | PASS |
 
-### Критические баги — исправлено
+### Critical bugs — fixed
 
-**БАГ 1 — Listing creation → 500** (`telegram_bot/tasks.py`)
-Сигнал `post_listing_to_channel` не перехватывал `TelegramBadRequest` при `SITE_URL=http://localhost`.
-Исправление: добавлен `except Exception` с `logger.warning` вместо краша. Теперь ошибка
-Telegram логируется, листинг создаётся успешно.
+**BUG 1 — Listing creation → 500** (`telegram_bot/tasks.py`)
+The signal `post_listing_to_channel` did not catch `TelegramBadRequest` when `SITE_URL=http://localhost`.
+Fix: added `except Exception` with `logger.warning` instead of a crash. Now the Telegram
+error is logged, and the listing is created successfully.
 
-**БАГ 2 — Калькулятор → "Відсутні активні тарифи"** (`docker/entrypoint.sh`)
-Тарифы не сидировались при fresh deploy.
-Исправление: `entrypoint.sh` теперь вызывает `seed_regions`, `seed_rates`, `seed_auction_fees`
-автоматически при каждом старте (команды идемпотентны).
+**BUG 2 — Calculator → «Відсутні активні тарифи» (No active tariffs) (`docker/entrypoint.sh`)**
+The tariffs were not seeded on a fresh deploy.
+Fix: `entrypoint.sh` now calls `seed_regions`, `seed_rates`, `seed_auction_fees`
+automatically on every start (the commands are idempotent).
 
-### Не тестируется без ключей/публичного URL
-- LiqPay webhook (нужен публичный HTTPS-адрес)
-- VIN decode (нужен `APIFY_TOKEN`)
-- Реальный автопост в Telegram (нужен `SITE_URL` с валидным HTTPS)
-- Email-верификация (нужен SMTP)
+### Not tested without keys/a public URL
+- LiqPay webhook (needs a public HTTPS address)
+- VIN decode (needs `APIFY_TOKEN`)
+- Real auto-posting to Telegram (needs `SITE_URL` with a valid HTTPS)
+- Email verification (needs SMTP)

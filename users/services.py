@@ -1,10 +1,10 @@
 """
-Сервис заявок дилеров.
+Dealer application service.
 
-Бизнес-правила:
-- Нельзя подать новую заявку при наличии pending.
-- Одобрение: user.is_verified_dealer=True, role='dealer'.
-- Решение по заявке: письмо (dev: console backend), уведомление на сайте и в Telegram.
+Business rules:
+- You cannot submit a new application while one is pending.
+- Approval: user.is_verified_dealer=True, role='dealer'.
+- The decision on an application: email (dev: console backend), a notification on the site and in Telegram.
 """
 import logging
 import re
@@ -37,16 +37,16 @@ class DuplicatePendingError(Exception):
 
 def apply_for_dealer(user, company_name, full_name, contact_phone, documents=''):
     """
-    Создаёт pending-заявку. Raises DuplicatePendingError при наличии pending.
+    Creates a pending application. Raises DuplicatePendingError if a pending one exists.
 
-    Метка времени согласия ставится здесь: заявку без согласия принимать
-    нельзя, а сериализатор не пропустит её без agreed_to_processing=True.
+    The consent timestamp is set here: an application without consent must not be accepted,
+    and the serializer will not pass it without agreed_to_processing=True.
     """
     duplicate = DuplicatePendingError('У вас уже є заявка на розгляді.')
     if DealerApplication.objects.filter(user=user, status=DealerApplication.Status.PENDING).exists():
         raise duplicate
     try:
-        # IntegrityError ловим снаружи atomic: внутри него транзакция на Postgres уже сломана.
+        # IntegrityError is caught outside atomic: inside it the transaction on Postgres is already broken.
         with transaction.atomic():
             application = DealerApplication.objects.create(
                 user=user,
@@ -60,7 +60,7 @@ def apply_for_dealer(user, company_name, full_name, contact_phone, documents='')
             record_consents(
                 user, [ConsentDocument.DEALER_PROCESSING, ConsentDocument.AGE_18], ConsentMethod.DEALER_FORM,
             )
-    except IntegrityError as exc:  # гонка двух POST: частичный UniqueConstraint (D8)
+    except IntegrityError as exc:  # race of two POSTs: partial UniqueConstraint (D8)
         raise duplicate from exc
     return application
 
@@ -127,11 +127,11 @@ def _notify(user, *, approved, reason=''):
                ('Заявку дилера схвалено', 'Тепер ви перевірений дилер.') if approved else
                ('Заявку дилера відхилено', f'Причина: {reason}\nВиправте дані й подайте заявку ще раз.')))
     to = user.email
-    # После фиксации транзакции: откат одобрения не должен оставлять отправленное письмо.
-    transaction.on_commit(lambda: send_email(to, subject, body))  # не бросает
+    # After the commit: a rollback of the approval must not leave a sent email.
+    transaction.on_commit(lambda: send_email(to, subject, body))  # does not raise
 
 
-# ─── Сессии и бан ────────────────────────────────────────────────────────────
+# ─── Sessions and ban ────────────────────────────────────────────────────────────
 
 def _lock_account(pk):
     """The account row for a change of its non-key fields.
@@ -143,12 +143,12 @@ def _lock_account(pk):
 
 
 def revoke_all_sessions(user):
-    """Отзывает все сессии пользователя (задача 1.7).
+    """Revokes all user sessions (task 1.7).
 
-    session_version += 1 гасит живые access и любой refresh старой версии (в т.ч. ротируемый
-    параллельно: refresh берёт ту же блокировку строки пользователя, см. users/jwt.py).
-    Все refresh дополнительно уходят в blacklist. Работает и для неактивного пользователя
-    (бан, анонимизация 1.8). Версия на переданном объекте обновляется.
+    session_version += 1 kills live access tokens and any refresh of the old version (incl. one rotated
+    in parallel: refresh takes the same user row lock, see users/jwt.py).
+    All refreshes are additionally put into the blacklist. Works also for an inactive user
+    (ban, anonymization 1.8). The version on the passed object is updated.
     """
     from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 
@@ -171,9 +171,10 @@ UNBLOCK_REASON_REQUIRED = "Причину розблокування вказа�
 
 
 def _hide_listings_of(user, actor, reason, request=None):
-    """Блокирует объявления заблокированного пользователя (4.3a, G1.3): blocked с источником user_ban.
+    """Blocks the listings of a blocked user (4.3a, G1.3): blocked with the source user_ban.
 
-    Единая точка; права актёра уже проверены в block_user. Возвращает число заблокированных объявлений.
+    A single point; the actor's rights are already checked in block_user. Returns the number of blocked
+    listings.
     """
     from local_listings.services import block_listings_of_user
     return block_listings_of_user(user, actor, reason, request=request)
@@ -224,13 +225,13 @@ def _mail_block_ended(user) -> None:
 
 
 def block_user(target, actor, reason, request=None, expires_at=None):
-    """Блокировка (1.13): UserBlock + is_banned/is_active, отзыв сессий, скрытие объявлений, журнал.
+    """Block (1.13): UserBlock + is_banned/is_active, revocation of sessions, hiding of listings, journal.
 
-    Возвращает UserBlock или None, если пользователь уже заблокирован. Staff, суперпользователя
-    и самого себя блокировать нельзя (сначала снять роль). Причина обязательна.
+    Returns UserBlock, or None if the user is already blocked. Staff, a superuser
+    and oneself cannot be blocked (first remove the role). The reason is mandatory.
     ``expires_at`` (9.5): when the block ends by itself; None - permanent.
-    Договорённость с 1.8: обезличивание не удаляет UserBlock и строку пользователя, а хеширует
-    email для защиты от повторной регистрации (реализация хеша - в 1.8).
+    Agreement with 1.8: anonymization does not delete UserBlock and the user row, but hashes
+    the email to protect against re-registration (the hash implementation - in 1.8).
     """
     from django.core.exceptions import ValidationError
 
@@ -276,10 +277,11 @@ def block_user(target, actor, reason, request=None, expires_at=None):
 
 
 def unblock_user(target, actor, reason, request=None):
-    """Разблокировка (1.13): закрывает активный UserBlock, снимает флаги, пишет журнал.
+    """Unblock (1.13): closes the active UserBlock, clears the flags, writes the journal.
 
-    Возвращает True, если пользователь был заблокирован. Объявления, заблокированные банированием
-    (source=user_ban), возвращаются со статусом до блокировки; остальные блокировки остаются. is_active возвращается только заблокированным (is_banned).
+    Returns True if the user was blocked. Listings blocked by the ban (source=user_ban) are returned
+    with their status from before the block; other blocks remain. is_active is restored only for
+    users blocked as banned (is_banned).
     """
     from django.core.exceptions import ValidationError
 
@@ -311,10 +313,10 @@ def _end_block(locked, block, actor, reason, request=None) -> None:
         block.save(update_fields=['unblocked_at', 'unblocked_by', 'unblock_reason'])
     before = {'is_banned': locked.is_banned, 'is_active': locked.is_active}
     locked.is_banned = False
-    # Обезличенный (1.8) аккаунт остаётся неактивным, как и отключённый ещё до блокировки.
+    # An anonymized (1.8) account stays inactive, as does a disabled one even before the block.
     locked.is_active = locked.deleted_at is None and (block is None or block.was_active is not False)
     locked.save(update_fields=['is_banned', 'is_active'])
-    # 4.3a: возвращаются только объявления, заблокированные самим баном; ручные блокировки модератора остаются.
+    # 4.3a: only the listings blocked by the ban itself are returned; manual blocks by a moderator remain.
     restored = unblock_listings_of_user(locked, actor, request=request)
     log_action(
         actor, AuditAction.USER_UNBLOCK, locked, reason=reason, request=request, before=before,
@@ -421,13 +423,13 @@ def keep_disabled_after_block(target, actor, request=None) -> bool:
     return True
 
 
-# ─── Удаление аккаунта и обезличивание (задача 1.8, Q3) ───────────────────────
+# ─── Account deletion and anonymization (task 1.8, Q3) ───────────────────────
 
 logger = logging.getLogger(__name__)
 
 
 class AccountDeletionError(Exception):
-    """Аккаунт нельзя поставить на удаление или обезличить (суперпользователь, уже удалён)."""
+    """The account cannot be scheduled for deletion or anonymized (a superuser, already deleted)."""
 
 
 def deletion_grace_days() -> int:
@@ -436,7 +438,7 @@ def deletion_grace_days() -> int:
 
 
 def deletion_due_at(user, grace_days=None):
-    """Когда истекает период отмены (None - удаление не запрошено)."""
+    """When the cancellation period ends (None — deletion is not requested)."""
     if user.deletion_scheduled_at is None:
         return None
     days = deletion_grace_days() if grace_days is None else grace_days
@@ -455,9 +457,9 @@ def _hide_active_listings(user):
 
 
 def schedule_account_deletion(user):
-    """Запрос удаления: начало периода отмены, объявления сняты, все сессии отозваны, письмо.
+    """Deletion request: the start of the cancellation period, listings removed, all sessions revoked, email.
 
-    Повторный запрос не сдвигает дату. Возвращает дату окончательного удаления.
+    A repeated request does not move the date. Returns the final deletion date.
     """
     if user.is_superuser:
         raise AccountDeletionError('Акаунт суперкористувача видаляється вручну.')
@@ -485,7 +487,7 @@ def schedule_account_deletion(user):
 
 
 def cancel_account_deletion(user) -> bool:
-    """Отмена в период отмены. Снятые объявления остаются снятыми. False - отменять нечего."""
+    """Cancellation during the cancellation period. False — nothing to cancel."""
     updated = get_user_model().objects.filter(
         pk=user.pk, deletion_scheduled_at__isnull=False, deleted_at__isnull=True,
     ).update(deletion_scheduled_at=None)
@@ -500,8 +502,8 @@ def _delete_files(names):
     for name in names:
         try:
             default_storage.delete(name)
-        except Exception as exc:  # файл уже удалён/хранилище недоступно - строку БД это не возвращает
-            logger.warning('anonymize: файл фото не удалён: %s', type(exc).__name__)
+        except Exception as exc:  # the file is already deleted/storage unavailable - the DB row does not return it
+            logger.warning('anonymize: photo file not deleted: %s', type(exc).__name__)
 
 
 def forget_email_in_admin_history(user, email):
@@ -523,14 +525,14 @@ def forget_email_in_admin_history(user, email):
 
 
 def anonymize_user(user, *, due_before=None) -> bool:
-    """Обезличивание аккаунта: один сервис для Celery-задачи и админки (06-S11).
+    """Account anonymization: one service for the Celery task and the admin (06-S11).
 
-    Строки, на которые ссылаются другие люди (сделки, отзывы, переписка, жалобы, платежи),
-    не удаляются - вторая сторона видит «Користувач видалений» (deleted_at, users/display.py).
-    ConsentRecord не удаляется: user обнуляется явным UPDATE в обход неизменяемого менеджера.
-    due_before (Celery-задача): обезличить, только если удаление всё ещё запрошено не позже этой
-    даты - иначе пользователь успел отменить его, пока задача шла по списку.
-    Возвращает False, если аккаунт уже обезличен или удаление отменено.
+    Rows that other people refer to (deals, reviews, correspondence, complaints, payments)
+    are not deleted — the other party sees «Користувач видалений» (deleted_at, users/display.py).
+    ConsentRecord is not deleted: user is set to NULL by an explicit UPDATE bypassing the immutable manager.
+    due_before (Celery task): anonymize only if the deletion is still requested no later than this
+    date — otherwise the user managed to cancel it while the task was going through the list.
+    Returns False if the account is already anonymized or the deletion is cancelled.
     """
     from favorites import privacy as favorites_privacy
     from feedback import privacy as feedback_privacy
@@ -591,19 +593,19 @@ def anonymize_user(user, *, due_before=None) -> bool:
         files = local_listings_privacy.erase_ads(locked)
         pricing_privacy.erase_user_data(locked)
         shipments_privacy.erase_user_data(locked)
-        # Журнал согласий неизменяем для ConsentRecord.objects; запись остаётся доказательством.
+        # The consent journal is immutable for ConsentRecord.objects; the record remains as proof.
         models.QuerySet(model=ConsentRecord).filter(user=locked).update(user=None)
 
         was_broker = locked.role == CustomUser.Role.BROKER
         locked.groups.clear()
         locked.user_permissions.clear()
-        # Случайный адрес: предсказуемый deleted-<pk>@… можно было занять регистрацией и сорвать
-        # обезличивание (unique email).
+        # A random address: a predictable deleted-<pk>@… could have been taken by registration and broken
+        # the anonymization (unique email).
         locked.email = f'deleted-{uuid.uuid4().hex}@deleted.invalid'
         locked.first_name = locked.last_name = locked.phone = ''
         locked.account_types = default_account_types()
         locked.import_regions = []
-        locked.verified_phone = None  # 4.10: номер освобождается, подтверждение снимается
+        locked.verified_phone = None  # 4.10: the number is freed, the confirmation is removed
         locked.phone_verified_at = None
         if locked.telegram_id:
             integrations_privacy.erase_chat_messages(locked.telegram_id)
@@ -621,8 +623,8 @@ def anonymize_user(user, *, due_before=None) -> bool:
         locked.last_login = None
         locked.set_unusable_password()
         locked.deleted_at = timezone.now()
-        locked.save()  # set_unusable_password выше: CustomUser.save сам отзывает сессии (D1)
-        if was_broker:  # как при снятии роли: импортные диалоги передаются другому брокеру/админу
+        locked.save()  # set_unusable_password above: CustomUser.save revokes sessions itself (D1)
+        if was_broker:  # as when a role is removed: import dialogs are passed to another broker/admin
             _release_import_conversations(locked)
 
         transaction.on_commit(lambda: _delete_files(files))
@@ -632,7 +634,7 @@ def anonymize_user(user, *, due_before=None) -> bool:
     return True
 
 
-# ─── Назначение ролей (только админка) ───────────────────────────────────────
+# ─── Assigning roles (admin only) ───────────────────────────────────────
 
 ROLE_GROUPS = {
     CustomUser.Role.BROKER: 'Брокери',
@@ -642,7 +644,7 @@ ROLE_GROUPS = {
 
 
 def _audit(actor, user, action, role, request=None):
-    # Журнал аудита (1.13): та же транзакция, что и смена роли (assign_role/revoke_role - atomic).
+    # Audit log (1.13): the same transaction as the role change (assign_role/revoke_role - atomic).
     from audit.models import AuditAction
     from audit.services import log_action
 
@@ -653,8 +655,8 @@ def _audit(actor, user, action, role, request=None):
 @transaction.atomic
 def assign_role(user, role, actor=None, request=None) -> bool:
     """
-    Назначает broker/moderator: role + группа + is_staff (доступ в админку).
-    Идемпотентно. Возвращает True, если что-то изменилось.
+    Assigns broker/moderator: role + group + is_staff (access to the admin).
+    Idempotent. Returns True if anything changed.
     """
     from django.contrib.auth.models import Group
 
@@ -666,7 +668,7 @@ def assign_role(user, role, actor=None, request=None) -> bool:
     )
     if not changed:
         return False
-    # роли взаимоисключающие: снимаем группы прочих ролей (брокер -> модератор и т.п.)
+    # roles are mutually exclusive: we remove the groups of other roles (broker -> moderator, etc.)
     user.groups.remove(*other_groups)
     user.role = role
     user.is_staff = True
@@ -695,9 +697,9 @@ def _end_access_without_the_new_rights(user, actor, request):
 @transaction.atomic
 def revoke_role(user, role, actor=None, request=None) -> bool:
     """
-    Снимает broker/moderator: роль возвращается к dealer (если верифицирован)
-    или buyer, группа убирается, is_staff снимается (кроме суперпользователя
-    и случая, когда есть другая роль-группа). Идемпотентно.
+    Removes broker/moderator: the role returns to dealer (if verified)
+    or buyer, the group is removed, is_staff is removed (except for a superuser
+    and the case where there is another role-group). Idempotent.
     """
     from django.contrib.auth.models import Group
 
@@ -717,7 +719,7 @@ def revoke_role(user, role, actor=None, request=None) -> bool:
 
 
 def _release_import_conversations(user):
-    """Бывший брокер больше не участник импортных диалогов: передаём новому брокеру/админу."""
+    """A former broker is no longer a participant of import dialogs: we pass them to a new broker/admin."""
     from messaging.models import Conversation
     from messaging.services import import_dialog_recipient
 

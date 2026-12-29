@@ -19,13 +19,14 @@ CACHE_DOWN = {'detail': 'Тимчасово недоступно, спробуй
 
 
 @extend_schema(
-    tags=['feedback'], summary='Форма зворотного зв\'язку',
-    description='Гість або вошедший. Порядок: throttle, honeypot (заповнений: тихий 204 без запису), капча '
-                '(400 captcha_failed), поля. Відповідь без даних; прочитати звернення через API не можна.',
+    tags=['feedback'], summary='Feedback form',
+    description='Guest or logged-in user. Order: throttle, honeypot (filled in: silent 204 without a record), captcha '
+                '(400 captcha_failed), fields. The response has no data; '
+                'the submission cannot be read through the API.',
     request=ContactMessageCreateSerializer,
-    responses={204: None, 400: OpenApiResponse(description='Ошибка полей или captcha_failed'),
-               429: OpenApiResponse(description='Лимит обращений'),
-               503: OpenApiResponse(description='Кэш недоступен, капчу не проверить')},
+    responses={204: None, 400: OpenApiResponse(description='Field error or captcha_failed'),
+               429: OpenApiResponse(description='Request limit'),
+               503: OpenApiResponse(description='Cache unavailable, captcha cannot be checked')},
 )
 class ContactMessageCreateView(APIView):
     permission_classes = [permissions.AllowAny]

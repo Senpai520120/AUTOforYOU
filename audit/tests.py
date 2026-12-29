@@ -1,4 +1,4 @@
-"""Журнал аудита (1.13): запись, неизменяемость, срок хранения, доступ только admin."""
+"""Audit log (1.13): recording, immutability, retention period, admin-only access."""
 from datetime import timedelta
 
 from django.db import transaction
@@ -31,7 +31,7 @@ class TestLogAction(TestCase):
         self.assertEqual(row.target_repr, f'customuser#{target.pk}')
         self.assertEqual(row.before, {'is_banned': False})
         self.assertEqual(row.after, {'is_banned': True})
-        self.assertEqual(row.ip_hash, '')  # вне запроса
+        self.assertEqual(row.ip_hash, '')  # outside a request
 
     def test_request_ip_is_hashed_not_stored(self):
         from django.test import RequestFactory

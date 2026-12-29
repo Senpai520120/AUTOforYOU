@@ -8,11 +8,12 @@ export interface User {
   first_name: string;
   last_name: string;
   phone: string;
-  // role — мітка, а не привілей. Нова реєстрація завжди 'buyer'; broker, moderator
-  // і admin призначає лише адмін. Права перевіряються по is_admin_role і is_verified_dealer (is_staff — лише доступ в адмінку).
+  // role is a label, not a privilege. A new registration is always 'buyer'; broker, moderator
+  // and admin are assigned only by the admin. Rights are checked by is_admin_role and is_verified_dealer
+  // (is_staff is only for admin access).
   role: 'buyer' | 'dealer' | 'broker' | 'moderator' | 'admin';
   is_verified_dealer: boolean;
-  /** Ким себе називає сам користувач; приватні дані профілю, прав не дають. */
+  /** Who the user calls themselves; private profile data, grants no rights. */
   account_types?: AccountType[];
   import_regions?: ImportRegion[];
   has_master_profile?: boolean;
@@ -21,10 +22,10 @@ export interface User {
   is_admin_role: boolean;
   created_at: string;
   telegram_id: number | null;
-  /** 4.10: телефон підтверджено власним контактом у Telegram (без нього подача оголошень закрита). */
+  /** 4.10: the phone is confirmed by one's own contact in Telegram (without it, posting listings is closed). */
   phone_verified?: boolean;
   verified_phone?: string | null;
-  // Період скасування видалення (1.8): дата остаточного видалення або null.
+  // Cancellation period (1.8): the date of final deletion, or null.
   deletion_scheduled_for: string | null;
 }
 
@@ -91,7 +92,7 @@ export interface LocalCatalogResponse<T> extends PaginatedResponse<T> {
 export interface CalcBreakdown {
   auction_price_usd: string;
   auction_fee_usd: string;
-  // 9.51: окремий збір IAA за оформлення титулу; у старих розрахунках поля немає
+  // 9.51: a separate auction fee for the title processing; old calculations do not have this field
   auction_fee_title_handling_usd?: string;
   us_land_usd: string;
   ocean_freight_usd: string;
@@ -107,10 +108,10 @@ export interface CalcBreakdown {
   customs_total_uah: string;
   total_usd: string;
   total_uah: string;
-  // 10.1: повна сума з акцизом, ПДВ і пенсійним збором; у старих розрахунків немає
+  // 10.1: the full sum with excise, VAT and the pension fee; old calculations do not have it
   total_usd_full?: string;
   is_estimate: boolean;
-  // 2.7: після розмитнення; null / pending — «уточнюється менеджером»
+  // 2.7: after customs clearance; null / pending — «уточнюється менеджером»
   ua_delivery_usd: string | null;
   ua_delivery_pending: boolean;
   broker_services: { title: string; amount_usd: string }[];
@@ -131,25 +132,29 @@ export interface RepairRange {
 
 export interface CalcResult {
   calculation_id: number;
-  /** Підтверджує, що розрахунок отримав саме цей відвідувач; повертається разом із заявкою. */
+  /**
+   * Confirms that the calculation was received by exactly this visitor; it is returned together with the
+   * request.
+   */
   calculation_token: string;
   is_estimate: boolean;
-  // Q5: правило розмитнення звірено з брокером; поки false — «Орієнтовний розрахунок».
+  // Q5: the customs clearance rule is checked with the broker; while false — «Орієнтовний розрахунок».
   rules_confirmed: boolean;
   rates_validity_date: string;
   rates_updated_on: string | null;
-  // 9.51: коли аукціонні збори звірено із сайтом аукціону (null — дати немає); stale — понад 90 днів
+  // 9.51: when the auction fees were checked against the auction site (null — no date); stale — over 90 days
   fees_checked_on?: string | null;
   fees_stale?: boolean;
   exclusions?: string[];
   exchange_rate_date: string;
   usd_to_uah: string;
   warning: string;
-  // 2.6: демо — є неперевірена застосована ставка або курс із сиду; лише тоді показується демо-банер.
+  // 2.6: demo — there is an unverified applied rate or a rate from the seed; only then the demo banner is
+  // shown.
   is_demo: boolean;
   estimate_note: string;
   demo_banner: DemoBannerTexts;
-  // Ставки рядком Decimal ("0.1000"), для підписів «Мито 10%».
+  // Rates as a Decimal string ("0.1000"), for the labels «Мито 10%».
   applied_rates: AppliedRates & {
     excise_eur_per_100cc?: string;
     ev_excise_eur_per_kwh?: string;
@@ -203,7 +208,7 @@ export interface CalcOption {
 
 export type FuelOption = CalcOption & { requires_battery: boolean };
 
-// GET /api/v1/pricing/rates/ (2.6, Q11): довідники форми з активних тарифів, без сум.
+// GET /api/v1/pricing/rates/ (2.6, Q11): the form reference data from active rates, without sums.
 export interface CalcOptions {
   auctions: CalcOption[];
   auction_locations: (CalcOption & { us_ports: string[] })[];
@@ -219,7 +224,7 @@ export interface CalcOptions {
   is_configured: boolean;
 }
 
-// 2.7 (Q11): гостям — без сум; суми приходять у розрахунку.
+// 2.7 (Q11): for guests — without sums; the sums come in the calculation.
 export interface UaDeliveryOption {
   id: number;
   destination: string;
@@ -295,7 +300,7 @@ export interface DealerApplication {
   reviewed_at: string | null;
 }
 
-// ─── C2C: місцеві оголошення ─────────────────────────────────────────────────
+// ─── C2C: local listings ─────────────────────────────────────────────────
 
 export interface Region {
   id: number;
@@ -312,7 +317,7 @@ export interface City {
   district_name?: string;
 }
 
-/** 8.2: підказка пошуку населеного пункту (GET /local/cities/). */
+/** 8.2: a hint for the locality search (GET /local/cities/). */
 export interface CityOption {
   id: number;
   name: string;
@@ -334,13 +339,13 @@ export type LocalSellerType = 'private' | 'dealer';
 export interface LocalListingImage {
   id: number;
   image: string | null;
-  /** 8.4: мініатюра для карток (null — фото до 8.4). */
+  /** 8.4: a thumbnail for cards (null — no photo until 8.4). */
   thumbnail?: string | null;
   source_url: string;
   is_primary: boolean;
 }
 
-/** Ліміти форми оголошення з сервера: GET /api/v1/local/config/ (задача 4.2). */
+/** The limits of the listing form from the server: GET /api/v1/local/config/ (task 4.2). */
 export interface LocalConfig {
   max_photos: number;
   photo_max_size_mb: number;
@@ -351,11 +356,11 @@ export interface LocalConfig {
   mileage_max?: number;
   /** 10.35: the lawyer's text about the tax on a sale; '' — nothing to show. */
   sale_notice?: string;
-  /** 8.5: максимальна довжина опису. */
+  /** 8.5: the maximum length of the description. */
   description_max?: number;
-  /** 8.4: мінімум фото для схвалення (0 — без мінімуму). */
+  /** 8.4: the minimum number of photos for approval (0 — no minimum). */
   min_photos?: number;
-  /** 8.2: ліміти пошуку населеного пункту (старий бекенд може не віддавати). */
+  /** 8.2: the limits of the locality search (an old backend may not return them). */
   city_search_min_chars?: number;
   city_search_limit?: number;
 }
@@ -411,7 +416,7 @@ export interface LocalListing {
   published_at?: string;
   price: string;
   currency: LocalCurrency;
-  /** 10.24: сума в USD за курсом на момент збереження; null — курсу не було. */
+  /** 10.24: the sum in USD at the rate at the time of saving; null — there was no rate. */
   price_usd?: string | null;
   price_type: LocalPriceType;
   /** 9.7: a recent cut below every earlier price of the ad. */
@@ -429,20 +434,20 @@ export interface LocalListing {
   status: LocalStatus;
   seller_type: LocalSellerType;
   owner_name: string;
-  /** true только для владельца (есть в детали объявления) */
+  /** true only for the owner (present in the listing details). */
   is_owner?: boolean;
   contact_phone: string | null;
   rejection_reason: string | null;
-  /** 4.3: причина блокування — лише власнику й модератору. */
+  /** 4.3: the reason for the block — only for the owner and the moderator. */
   blocked_reason?: string | null;
-  /** 4.3: дата продажу і ознака noindex для сторінки «Продано» (після LOCAL_LISTING_SOLD_NOINDEX_DAYS). */
+  /** 4.3: the sale date and the noindex flag for the «Продано» page (after LOCAL_LISTING_SOLD_NOINDEX_DAYS). */
   sold_at?: string | null;
   sold_channel?: '' | 'on_site' | 'off_site';
   sold_noindex?: boolean;
-  /** 4.3: лише в кабінеті власника — чи показувати «Продовжити»/«Відновити». */
+  /** 4.3: only in the owner's cabinet — whether to show «Продовжити» / «Відновити». */
   can_renew?: boolean;
   images: LocalListingImage[];
-  /** 8.4: лише в кабінеті власника. */
+  /** 8.4: only in the owner's cabinet. */
   photos_count?: number;
   expires_at: string | null;
   expiry_warned: boolean;
@@ -451,13 +456,13 @@ export interface LocalListing {
   seller_has_badge: boolean;
   /** 9.19: «Партнер AUTOforYOU», a mark of cooperation. */
   seller_is_partner: boolean;
-  /** 9.57: канал Telegram, звідки staff вніс оголошення (без @); порожньо - немає. */
+  /** 9.57: the Telegram channel from which staff entered the listing (without @); empty — none. */
   source_channel?: string;
   seller_avg_rating?: number | null;
   seller_deal_count?: number;
-  /** 8.6: лише в деталі оголошення — блок продавця. */
+  /** 8.6: only in the listing details — the seller block. */
   seller_id?: number;
-  /** 8.6: «YYYY-MM» — місяць реєстрації продавця. */
+  /** 8.6: «YYYY-MM» — the seller's registration month. */
   seller_member_since?: string | null;
   seller_active_listings_count?: number;
   /** The public page of the dealer who owns the ad (9.21); null when there is none. */
@@ -466,7 +471,7 @@ export interface LocalListing {
   updated_at: string;
 }
 
-/** 4.3: варіант опитування «Де продали?» (редагується в адмінці). */
+/** 4.3: a variant of the «Де продали?» survey (edited in the admin). */
 export interface SoldWhereOption {
   id: number;
   code: string;
@@ -482,18 +487,18 @@ export interface PromotionTariff {
   currency: string;
   duration_days: number;
   description: string;
-  /** 4.1: ціна ще не підтверджена власником (орієнтовна). */
+  /** 4.1: the price is not yet confirmed by the owner (indicative). */
   is_demo?: boolean;
 }
 
-/** GET /api/v1/payments/config/ (без секретів). */
+/** GET /api/v1/payments/config/ (without secrets). */
 export interface PaymentsConfig {
   enabled: boolean;
   configured: boolean;
   sandbox: boolean;
 }
 
-/** GET /api/v1/payments/<order_id>/ (лише автор платежу). */
+/** GET /api/v1/payments/<order_id>/ (only the payment's author). */
 export interface PaymentStatus {
   status: string;
   purpose: string;
@@ -556,13 +561,13 @@ export interface LocalListingFilters {
 
 // ─── Messaging ───────────────────────────────────────────────────────────────
 
-/** 9.71: `direct` — листування без оголошення, з публічної сторінки майстра чи продавця. */
+/** 9.71: `direct` — correspondence without a listing, from the public page of a master or a seller. */
 export type ConversationKind = 'ad' | 'direct';
 
 export interface MessageParticipant {
-  /** Лише в діалогах про оголошення: в особистих id акаунта не віддається (9.71). */
+  /** Only in dialogs about a listing: personal ones do not return the account id (9.71). */
   id?: number;
-  /** is_me і role — лише в особистих діалогах; role порожня в видаленого акаунта. */
+  /** is_me and role — only in personal dialogs; role is empty for a deleted account. */
   is_me?: boolean;
   display_name: string;
   role?: 'master' | 'seller' | 'dealer' | 'user' | '';
@@ -584,7 +589,7 @@ export interface PhotoLimits {
 
 export interface ChatMessage {
   id: number;
-  /** У діалогах про оголошення; в особистих замість нього is_me. */
+  /** In dialogs about a listing; in personal ones is_me is used instead. */
   sender?: number;
   is_me?: boolean;
   sender_name: string;
@@ -618,7 +623,7 @@ export interface ConversationBlockState {
 export interface ConversationDetail {
   id: number;
   kind: ConversationKind;
-  /** Скільки повідомлень ще можна надіслати до першої відповіді; null — обмеження немає. */
+  /** How many messages can still be sent before the first reply; null — no limit. */
   messages_left: number | null;
   subject_title: string;
   subject_url: string;
@@ -627,7 +632,7 @@ export interface ConversationDetail {
   /** 9.14: the reader's own block only; the other side's block is not disclosed. */
   block: ConversationBlockState;
   photo_limits: PhotoLimits;
-  /** Є раніші повідомлення: підвантажити через ?before=<id першого> (4.7). */
+  /** There are earlier messages: load more via ?before=<id of the first> (4.7). */
   has_earlier: boolean;
   created_at: string;
   last_message_at: string;
@@ -721,9 +726,9 @@ export interface SavedSearch {
   filters: Record<string, string>;
   /** Name of the city in the filters, «» without one. */
   city_name?: string;
-  /** false — пошук призупинено. */
+  /** false — the search is paused. */
   notify: boolean;
-  /** Листи про нові збіги. */
+  /** Emails about new matches. */
   email: boolean;
   frequency: SavedSearchFrequency;
   last_notified_at: string | null;
@@ -829,7 +834,7 @@ export interface ReviewPayload {
 
 export type OwnerLegalForm = 'fop' | 'tov' | 'other' | '';
 
-/** Публічні налаштування сайту (GET /api/v1/site-settings/). */
+/** Public site settings (GET /api/v1/site-settings/). */
 export interface SiteSettings {
   owner_legal_form: OwnerLegalForm;
   owner_legal_name: string;
@@ -849,16 +854,16 @@ export interface SiteSettings {
   partner_legal_name: string;
   /** 13.27: lawyer's wording next to the home form; empty = hidden. */
   partner_service_note: string;
-  /** Довіра (задача 10.8): порожньо = не показувати. */
+  /** Trust (task 10.8): empty = do not show. */
   about_text: string;
   lead_response_hours: number | null;
   lead_next_steps: string;
-  /** Поради «Як перевірити авто» (задача 10.29): по одній у рядку; порожньо = блок прихований. */
+  /** Tips «Як перевірити авто» (task 10.29): one per line; empty = the block is hidden. */
   listing_check_tips: string;
   listing_moderation_hours: number | null;
   /** 13.18: threshold of the home page feed; null = no feed. */
   home_listings_min: number | null;
-  /** Готовий текст згоди партнеру (єдине джерело — бекенд; порожній, якщо партнера немає). */
+  /** The ready text of the partner consent (the single source is the backend; empty if there is no partner). */
   partner_consent_text: string;
   data_retention_years: number | null;
   log_retention_days: number;
@@ -868,7 +873,7 @@ export interface SiteSettings {
   legal_docs_version: string;
   legal_docs_reconsent_required: boolean;
   owner_configured: boolean;
-  /** Флаги модулів (задача 2.8): джерело правди — .env бекенда, лише читання. */
+  /** Module flags (task 2.8): the source of truth is the backend .env, read-only. */
   lots_enabled: boolean;
   b2b_enabled: boolean;
   dealers_enabled: boolean;
@@ -882,36 +887,39 @@ export interface SiteSettings {
   direct_messages_enabled: boolean;
   buy_vs_import_enabled: boolean;
   mvs_registry_enabled: boolean;
-  /** 9.22: оголошення дилера оновлюються з CSV-файлу за його адресою. */
+  /** 9.22: the dealer's listings are updated from a CSV file at their address. */
   dealer_feed_enabled: boolean;
-  /** 9.46: форма заповнюється з власного допису або сторінки дилера. */
+  /** 9.46: the form is filled from one's own post or the dealer's page. */
   link_import_enabled: boolean;
-  /** Розділ «Оголошення по Україні» і платежі (задача 6.7): джерело правди — .env бекенда. */
+  /** The «Оголошення по Україні» section and payments (task 6.7): the source of truth is the backend .env. */
   c2c_enabled: boolean;
-  /** false = «засів»: оголошення вносить staff, підача/переписка/угоди закриті. */
+  /** false = «seed»: listings are entered by staff; posting, messages and deals are closed. */
   c2c_public_posting_enabled: boolean;
   payments_enabled: boolean;
-  /** Партнерське посилання carVertical (3.2a); порожній рядок — посилання немає. */
+  /** The partner link carVertical (3.2a); an empty string — there is no link. */
   carvertical_partner_url: string;
-  /** Публічні ID аналітики (3.5): лише непорожні. GA4 — після згоди, Cloudflare WA — без cookie. */
+  /**
+   * The public IDs of analytics (3.5): only non-empty ones. GA4 — after consent; Cloudflare WA — without a
+   * cookie.
+   */
   analytics?: { ga4_id?: string; cloudflare_token?: string };
-  /** Публічна конфігурація (задача 6.4): лімити оголошень і ім'я бота з .env бекенда. */
+  /** Public configuration (task 6.4): the listing limits and the bot name from the backend .env. */
   local_listing_max_active: number;
   local_listing_expiry_days: number;
   local_listing_max_photos: number;
   local_listing_photo_max_size_mb: number;
-  /** Ім'я бота без @; порожній рядок — бот не налаштований. */
+  /** The bot name without @; an empty string — the bot is not configured. */
   telegram_bot_username: string;
-  /** 8.6: текст банера «не вносьте передоплату»; порожній рядок — банер приховано. */
+  /** 8.6: the text of the banner «не вносьте передоплату»; an empty string — the banner is hidden. */
   prepayment_warning_text?: string;
   /** 9.6: advice under a revealed phone; empty = not shown. */
   phone_safety_note?: string;
 }
 
-/** 8.6: публічна сторінка продавця (GET /api/v1/local/sellers/<id>/). */
+/** 8.6: the public seller page (GET /api/v1/local/sellers/<id>/). */
 export interface SellerReview {
   rating: number;
-  /** Порожній, якщо відгук містить контакти (сервер не показує неперевірений текст). */
+  /** Empty if the review contains contacts (the server does not show unverified text). */
   text: string;
   created_at: string;
   author_name: string;
@@ -993,7 +1001,7 @@ export interface ImportEstimateResponse {
   reason: string | null;
 }
 
-// Заявки брокеру (задача 2.3)
+// Broker requests (task 2.3)
 export type LeadStatus =
   | 'new' | 'in_progress' | 'contract' | 'car_bought' | 'in_transit'
   | 'customs' | 'delivered' | 'rejected' | 'spam';
@@ -1024,14 +1032,17 @@ export interface LeadCreate {
   page_url?: string;
   consent: boolean;
   partner_consent: boolean;
-  // Окрема згода на розсилку (10.14); надсилається лише коли є її текст.
+  // A separate consent to mailing (10.14); it is sent only when its text exists.
   marketing_consent?: boolean;
-  // Антиспам (задача 1.6): токен капчі і приховане поле honeypot.
+  // Anti-spam (task 1.6): the captcha token and the honeypot hidden field.
   captcha_token?: string;
   website?: string;
 }
 
-/** Що показувати у формах (10.14): чи працює пошта і текст згоди на розсилку (порожній: прапорця немає). */
+/**
+ * What to show in the forms (10.14): whether mail works and the text of the mailing consent (empty: no
+ * checkbox).
+ */
 export interface LeadEmailOptions {
   email_available: boolean;
   marketing_consent_text: string;
@@ -1058,12 +1069,12 @@ export interface Lead {
   created_at: string;
 }
 
-// Кабінет брокера (задача 2.4)
+// The broker's cabinet (task 2.4)
 export type LeadQualification = 'unrated' | 'hot' | 'cold';
 export type LeadQuestionKey = 'q_budget_ok' | 'q_term_ok' | 'q_knows_repair' | 'q_ready_deposit';
 export type LeadPartnerStatus = '' | 'no_answer' | 'thinking' | 'deposit' | 'bought' | 'rejected';
 
-// email приходить лише для себе й адміна; для інших — тільки відображуване ім’я.
+// email is returned only for oneself and the admin; for others — only the display name.
 export interface BrokerStaffRef {
   id: number;
   name: string;
@@ -1083,10 +1094,10 @@ export interface BrokerLeadRow {
   partner_status_display: string;
   qualification: LeadQualification;
   qualification_display: string;
-  /** public_id першої заявки, якщо це повтор (10.13); інакше null. */
+  /** The public_id of the first request, if this is a repeat (10.13); otherwise null. */
   duplicate_of: string | null;
   total_usd: string | null;
-  /** Повна сума з розмитненням (10.1); для старих заявок = total_usd. */
+  /** The full sum with customs clearance (10.1); for old requests = total_usd. */
   total_usd_full: string | null;
   total_uah: string | null;
   source: LeadSource;
@@ -1196,7 +1207,7 @@ export interface BrokerLeadList extends PaginatedResponse<BrokerLeadRow> {
   median_response_minutes: number | null;
 }
 
-/** Сторінки довіри (задача 2.13): GET /api/v1/content/how-it-works/ і /faq/. Усе — звичайний текст. */
+/** Trust pages (task 2.13): GET /api/v1/content/how-it-works/ and /faq/. Everything is plain text. */
 export interface ImportStepItem {
   title: string;
   description: string;
@@ -1284,7 +1295,7 @@ export interface PriceTableData {
   diesel_rows?: PriceTableRow[];
 }
 
-// Сторінки моделей «Пригон з США» (задача 2.16). Суми — рядки Decimal, фронт нічого не рахує.
+// Model pages «Пригон з США» (task 2.16). The sums are Decimal strings; the front end calculates nothing.
 export interface LandingListItem {
   slug: string;
   make: string;
@@ -1369,7 +1380,7 @@ export interface LandingDetail {
   price_table?: PriceTableData;
 }
 
-/** Рядок GET /api/v1/payments/mine/ (власні платежі; без полів LiqPay). */
+/** A row of GET /api/v1/payments/mine/ (own payments; without the LiqPay fields). */
 export interface PaymentHistoryItem {
   order_id: string;
   created_at: string;
@@ -1392,7 +1403,7 @@ export interface PaymentReceipt extends PaymentHistoryItem {
   paid_at: string | null;
 }
 
-/** Відповідь /api/v1/notifications/unsubscribe/<token>/ (без персональних даних). */
+/** The response of /api/v1/notifications/unsubscribe/<token>/ (without personal data). */
 export interface UnsubscribeState {
   kind: string;
   topic: string;
@@ -1403,7 +1414,7 @@ export type ContactMessageTopic = 'import' | 'listing' | 'site' | 'personal_data
 
 export interface ContactMessageCreate {
   name?: string;
-  /** Email або телефон +380…; номер без коду сервер нормалізує сам. */
+  /** Email or phone +380…; a number without the code is normalized by the server itself. */
   reply_to: string;
   topic: ContactMessageTopic;
   text: string;

@@ -3,10 +3,10 @@ import { SITE_NAME, absoluteUrl } from '@/lib/site';
 
 export const DESCRIPTION_MAX = 160;
 
-// Той самий alt, що в app/opengraph-image.tsx.
+// The same alt as in app/opengraph-image.tsx.
 export const BRAND_IMAGE_ALT = 'AUTOforYOU - авто з США під ключ';
 
-/** Обрізає опис до 160 символів по межі слова, з «…». */
+/** Trims the description to 160 characters at a word boundary, with «…». */
 export function truncateDescription(text: string, max = DESCRIPTION_MAX): string {
   const clean = text.replace(/\s+/g, ' ').trim();
   if (clean.length <= max) return clean;
@@ -16,32 +16,33 @@ export function truncateDescription(text: string, max = DESCRIPTION_MAX): string
 }
 
 export interface SeoInput {
-  /** Заголовок без суфікса: template з layout.tsx додасть « | AUTOforYOU» один раз. */
+  /** The heading without the suffix: the template from layout.tsx adds « | AUTOforYOU» once. */
   title: string;
-  /** true — заголовок «як є», без template (головна). */
+  /** true — the heading «as is», without the template (home). */
   absoluteTitle?: boolean;
   description: string;
-  /** Канонічний шлях без query ('/ua', '/local/5'). */
+  /** The canonical path without query ('/ua', '/local/5'). */
   path: string;
-  /** Абсолютна адреса картинки; без неї підставляється бренд-картинка `/opengraph-image`. */
+  /** The absolute address of the image; without it the brand image `/opengraph-image` is substituted. */
   image?: string;
   /**
-   * Сегмент має власний файл opengraph-image (головна, калькулятор, лот, оголошення): Next додасть
-   * його сам. Без цього прапорця додається бренд-картинка: openGraph сторінки не успадковує
-   * файлову картинку кореневого сегмента (пастка Next), і /privacy, /ua лишалися б без og:image.
+   * The segment has its own opengraph-image file (home, calculator, lot, listing): Next adds
+   * it itself. Without this flag the brand image is added: the page's openGraph does not inherit the file
+   * image
+   * of the root segment (a Next trap), and /privacy, /ua would remain without og:image.
    */
   ownImage?: boolean;
-  /** noindex; follow лишається true, якщо followLinks не вимкнено. */
+  /** noindex; follow stays true, unless followLinks is disabled. */
   noindex?: boolean;
   followLinks?: boolean;
 }
 
 /**
- * Єдина збірка метаданих сторінки (задача 6.3).
+ * The single assembly of the page metadata (task 6.3).
  *
- * Ловушка Next: `openGraph` сторінки ЦІЛКОМ замінює `openGraph` з layout.tsx
- * (об'єкти не зливаються по полях), тож siteName/locale/type додаємо тут щоразу.
- * Сторінки не пишуть openGraph/twitter вручну.
+ * The Next trap: the page's `openGraph` FULLY replaces `openGraph` from layout.tsx
+ * (the objects do not merge by fields), so siteName/locale/type are added here each time.
+ * Pages do not write openGraph/twitter by hand.
  */
 export function buildMetadata(input: SeoInput): Metadata {
   const brandImage = { url: absoluteUrl('/opengraph-image'), width: 1200, height: 630, alt: BRAND_IMAGE_ALT };
@@ -76,7 +77,7 @@ export function buildMetadata(input: SeoInput): Metadata {
   };
 }
 
-/** Чи є у query будь-який фільтр, крім `page` (такі сторінки не індексуються). */
+/** Whether the query has any filter besides `page` (such pages are not indexed). */
 export function hasFilters(params: Record<string, string | string[] | undefined>): boolean {
   return Object.entries(params).some(([key, raw]) => {
     if (key === 'page') return false;

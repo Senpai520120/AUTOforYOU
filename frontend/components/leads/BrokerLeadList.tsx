@@ -5,8 +5,10 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ApiError } from '@/api/client';
 import { brokerLeadsApi } from '@/api/leads';
 import { LEAD_STATUS_LABELS } from '@/lib/labels';
+import { getErrorMessage } from '@/lib/errors';
 import { formatDateTime, formatDuration, formatUsd } from '@/lib/format';
 import { pluralUk } from '@/lib/plural';
+import { saveFile } from '@/lib/save-file';
 import type { BrokerLeadList as BrokerLeadListData, LeadStatus } from '@/lib/types';
 import CabinetBackLink from '@/components/ui/CabinetBackLink';
 import EmptyState from '@/components/ui/EmptyState';
@@ -32,7 +34,7 @@ export default function BrokerLeadList() {
   const sp = useSearchParams();
   const status = sp.get('status') ?? '';
   const utmSource = sp.get('utm_source') ?? '';
-  // Пошук (ім’я, телефон) — персональні дані: тримаємо лише в стані, не в URL сторінки.
+  // Search (name, phone) is personal data: it is kept only in state, not in the page URL.
   const assigned = sp.get('assigned_to') ?? '';
   const reminder = sp.get('reminder') ?? '';
   const page = Math.max(1, Number(sp.get('page') ?? '1') || 1);
@@ -44,6 +46,20 @@ export default function BrokerLeadList() {
   const [fetching, setFetching] = useState(true);
   const [forbidden, setForbidden] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
+
+  const exportCsv = async () => {
+    setExporting(true);
+    setExportError('');
+    try {
+      saveFile(await brokerLeadsApi.exportCsv(status), `leads-${new Date().toISOString().slice(0, 10)}.csv`);
+    } catch (e) {
+      setExportError(getErrorMessage(e));
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const setParams = (patch: Record<string, string>) => {
     const next = new URLSearchParams(sp.toString());
@@ -141,11 +157,12 @@ export default function BrokerLeadList() {
         <button type="submit" className="bg-primary hover:bg-primary/90 text-primary-foreground min-h-11 px-4 py-1.5 rounded-lg text-sm font-medium">
           Знайти
         </button>
-        <a href={brokerLeadsApi.exportUrl(status)}
+        <button type="button" onClick={() => void exportCsv()} disabled={exporting}
           className="inline-flex min-h-11 items-center border border-link text-link hover:bg-link/10 px-4 py-1.5 rounded-lg text-sm font-medium">
           Завантажити CSV
-        </a>
+        </button>
       </form>
+      {exportError && <p role="alert" className="mb-4 text-sm text-destructive">{exportError}</p>}
 
       {fetching ? (
         <ListSkeleton />

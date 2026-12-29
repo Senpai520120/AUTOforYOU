@@ -1,7 +1,9 @@
-"""pricing/calculator.py: демо-флаги, справочники формы и доставка по Украине (scripts/mutation.sh calculator).
+"""pricing/calculator.py: demo flags, form reference data and delivery in Ukraine
+(scripts/mutation.sh calculator).
 
-Тесты против выживших мутантов: демо-баннер включается только непроверенной ставкой или курсом из сида,
-форма «настроена» только при всех справочниках, выбор доставки - по точному id и порту ЕС.
+Tests against cosmic-ray survivors: the demo banner turns on only for an unchecked rate or a rate
+from the seed, the form is configured only with all reference data, delivery is chosen by the exact
+id and the EU port.
 """
 from datetime import date, datetime
 from datetime import timezone as dt_timezone

@@ -1,9 +1,9 @@
-"""Каркас адаптеров внешних провайдеров (задача 3.1).
+"""Skeleton of the adapters of external providers (task 3.1).
 
-Общие правила:
-- один переключатель на провайдера: `<КЛЮЧ>_MODE=auto|real|demo|off` в `.env`;
-- плейсхолдеры (`your_*`, `changeme`, пусто) считаются «не налаштовано»;
-- в статус, лог и `IntegrationHealth.last_error` секреты не попадают, только имена переменных.
+General rules:
+- one switch per provider: `<KEY>_MODE=auto|real|demo|off` in `.env`;
+- placeholders (`your_*`, `changeme`, empty) count as "not configured";
+- secrets do not get into the status, the log or `IntegrationHealth.last_error`, only variable names.
 """
 import logging
 import re
@@ -26,11 +26,11 @@ MODE_REAL = 'real'
 MODE_DEMO = 'demo'
 MODE_OFF = 'off'
 MODES = (MODE_AUTO, MODE_REAL, MODE_DEMO, MODE_OFF)
-# У LiqPay демо-режим называется sandbox (тестовые ключи кабинета), значения demo там нет.
+# LiqPay calls its demo mode "sandbox" (test keys of the cabinet); there is no "demo" value there.
 MODE_SANDBOX = 'sandbox'
 LIQPAY_MODES = (MODE_AUTO, MODE_REAL, MODE_SANDBOX, MODE_OFF)
 
-# Сетевые сбои, на которых допустим повтор (03-C9). Остальные исключения адаптер не глотает.
+# Network failures where a retry is allowed (03-C9). Other exceptions the adapter does not swallow.
 RETRYABLE_EXCEPTIONS = (httpx.TransportError, urllib.error.URLError, OSError)
 
 LAST_ERROR_MAX_LEN = 500
@@ -45,18 +45,18 @@ _PLACEHOLDER_RE = re.compile(
 
 
 def http_timeout() -> int:
-    """Единый таймаут HTTP-вызовов провайдеров, секунды (`INTEGRATIONS_HTTP_TIMEOUT`)."""
+    """Common timeout of HTTP calls to providers, seconds (`INTEGRATIONS_HTTP_TIMEOUT`)."""
     return int(getattr(settings, 'INTEGRATIONS_HTTP_TIMEOUT', 10))
 
 
 def is_placeholder(value) -> bool:
-    """True для пустого значения и заглушек из шаблонов `.env` (03-C1)."""
+    """True for an empty value and for the placeholders from `.env` templates (03-C1)."""
     text = str(value or '').strip()
     return not text or bool(_PLACEHOLDER_RE.match(text))
 
 
 def env_state(name: str) -> str:
-    """Состояние переменной настроек без значения: задано / не задано / плейсхолдер."""
+    """State of a settings variable without its value: set / not set / placeholder."""
     raw = str(getattr(settings, name, '') or '').strip()
     if not raw:
         return ENV_UNSET
@@ -75,7 +75,7 @@ def configured_mode(key: str) -> str:
     return str(getattr(settings, mode_setting_name(key), MODE_AUTO) or MODE_AUTO).strip().lower()
 
 
-# ─── Маскировка секретов ─────────────────────────────────────────────────────
+# ─── Masking of secrets ──────────────────────────────────────────────────────
 
 _SECRET_QS_RE = re.compile(r"(?i)(api[_-]?key|access_token|token|key|secret|password)=[^&\s'\"]+")
 _TELEGRAM_TOKEN_RE = re.compile(r'(?<!\d)\d{6,}:[A-Za-z0-9_-]{30,}')
@@ -108,7 +108,7 @@ def _secret_values():
 
 
 def mask_secrets(text) -> str:
-    """Убирает из текста query-строки URL, `apikey=...` и значения секретных настроек."""
+    """Removes from the text URL query strings, `apikey=...` and the values of secret settings."""
     result = _URL_QUERY_RE.sub(r'\1', str(text))
     result = _TELEGRAM_TOKEN_RE.sub('***', result)
     result = _DSN_RE.sub(r'\1***@', result)
@@ -120,7 +120,7 @@ def mask_secrets(text) -> str:
     return result
 
 
-# ─── Статус и выбор режима ───────────────────────────────────────────────────
+# ─── Status and mode choice ──────────────────────────────────────────────────
 
 @dataclass
 class ProviderStatus:
@@ -129,17 +129,17 @@ class ProviderStatus:
     mode: str = MODE_OFF                  # real / demo / off
     configured: bool = False
     reason: str = ''
-    env_vars: tuple = ()                  # только имена переменных
-    env_states: dict = field(default_factory=dict)   # имя -> задано / не задано / плейсхолдер
-    notes: list = field(default_factory=list)        # дополнительные строки статуса
+    env_vars: tuple = ()                  # only variable names
+    env_states: dict = field(default_factory=dict)   # name -> set / not set / placeholder
+    notes: list = field(default_factory=list)        # additional status lines
     checklist_anchor: str = ''
     last_success_at: datetime | None = None
     last_error_at: datetime | None = None
     last_error: str = ''
     mode_setting: str = ''
     mode_setting_valid: bool = True
-    mode_display: str = ''                # подпись режима, если она не совпадает с real/demo/off (LiqPay: sandbox)
-    skipped_count: int = 0                # сколько раз операция пропущена из-за «не налаштовано»
+    mode_display: str = ''                # mode label, if it does not match real/demo/off (LiqPay: sandbox)
+    skipped_count: int = 0                # how many times the operation was skipped because "not configured"
 
     @property
     def mode_label(self) -> str:
@@ -176,9 +176,10 @@ def _missing_text(env_vars) -> str:
 
 
 def resolve_mode(key, has_credentials, needs_credentials=True, env_vars=()) -> ModeResolution:
-    """Единое правило выбора реализации по `<КЛЮЧ>_MODE`.
+    """A single rule for choosing the implementation by `<KEY>_MODE`.
 
-    auto: ключ есть (и не плейсхолдер) -> real, иначе off; без ключей (НБУ, NHTSA) auto = real.
+    auto: the key is there (and not a placeholder) -> real, otherwise off; without keys (NBU, NHTSA) auto =
+    real.
     """
     setting = mode_setting_name(key)
     value = configured_mode(key)
@@ -208,13 +209,13 @@ def resolve_mode(key, has_credentials, needs_credentials=True, env_vars=()) -> M
 
 
 class BaseProvider:
-    """Базовый адаптер. Real- и demo-реализации наследуют его.
+    """Base adapter. Real and demo implementations inherit from it.
 
-    Подкласс задаёт `key`, `title`, `env_vars` и переопределяет `has_credentials()`.
+    A subclass sets `key`, `title`, `env_vars` and overrides `has_credentials()`.
     """
     key = ''
     title = ''
-    env_vars: tuple = ()          # переменные ключей/настроек (для статуса и причины)
+    env_vars: tuple = ()          # key/setting variables (for the status and the reason)
     needs_credentials = True
     checklist_anchor = ''
 
@@ -245,12 +246,12 @@ class BaseProvider:
             mode_setting_valid=res.valid,
         )
 
-    # --- форма ответа ---------------------------------------------------
+    # --- response form ---------------------------------------------------
     def wrap_response(self, data: dict | None = None) -> dict:
-        """Ответ адаптера всегда содержит `configured` и `demo`."""
+        """The adapter's answer always contains `configured` and `demo`."""
         res = self.resolution()
         if res.mode in (MODE_OFF,) or not res.configured:
-            # off или real без ключа: никаких фейковых полей данных.
+            # off or real without a key: no fake data fields at all.
             return {'configured': False, 'demo': False, 'reason': res.reason}
         payload = dict(data or {})
         payload['configured'] = True
@@ -258,10 +259,11 @@ class BaseProvider:
         return payload
 
     def call(self, func, *args, **kwargs):
-        """Вызов внешнего API с учётом здоровья.
+        """A call to an external API taking the health into account.
 
-        Узкие сетевые сбои -> запись в IntegrationHealth и ответ-ошибка. Сетевой предохранитель
-        тестов (`ExternalNetworkBlocked`) и прочие исключения не глотаются (03-Q12).
+        Narrow network failures -> a record in IntegrationHealth and an error answer. The network fuse of the
+        tests
+        (`ExternalNetworkBlocked`) and other exceptions are not swallowed (03-Q12).
         """
         try:
             result = func(*args, **kwargs)
@@ -277,7 +279,7 @@ class BaseProvider:
         return result
 
 
-# ─── Журнал здоровья ─────────────────────────────────────────────────────────
+# ─── Health log ─────────────────────────────────────────────────────────────
 
 def record_success(key: str) -> None:
     from .models import IntegrationHealth
@@ -287,22 +289,22 @@ def record_success(key: str) -> None:
                 provider_key=key, defaults={'last_success_at': timezone.now()},
             )
     except DatabaseError:
-        logger.warning('Integration %s: не удалось записать успех в журнал', key)
+        logger.warning('Integration %s: could not write success to the log', key)
 
 
 def record_skip(key: str) -> None:
-    """Считает пропуск из-за «не налаштовано»: админ видит число на странице статуса."""
+    """Counts a skip because of "not configured": the admin sees the number on the status page."""
     from .models import IntegrationHealth
     try:
         with transaction.atomic():
             row, _ = IntegrationHealth.objects.get_or_create(provider_key=key)
             IntegrationHealth.objects.filter(pk=row.pk).update(skipped_count=F('skipped_count') + 1)
     except DatabaseError:
-        logger.warning('Integration %s: не удалось записать пропуск в журнал', key)
+        logger.warning('Integration %s: could not write the skip to the log', key)
 
 
 def record_error(key: str, exc: BaseException) -> None:
-    """Пишет ошибку провайдера в журнал и лог. Секреты и query-строки отрезаются."""
+    """Writes the provider's error into the log and the journal. Secrets and query strings are cut off."""
     from .models import IntegrationHealth
     if isinstance(exc, ExternalNetworkBlocked):
         return
@@ -315,4 +317,4 @@ def record_error(key: str, exc: BaseException) -> None:
                 last_error_at=timezone.now(), last_error=text, error_count=F('error_count') + 1,
             )
     except DatabaseError:
-        logger.warning('Integration %s: не удалось записать ошибку в журнал', key)
+        logger.warning('Integration %s: could not write the error to the log', key)

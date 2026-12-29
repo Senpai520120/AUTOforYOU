@@ -1,9 +1,9 @@
 import { API_URL } from '@/lib/config';
 /**
- * Мінімальний звіт про помилку фронтенду в моніторинг (задача 7.6, 08-Q17).
+ * Minimal report about a frontend error to monitoring (task 7.6, 08-Q17).
  *
- * Йде на бекенд (`/api/v1/monitoring/client-errors/`), той пересилає в Sentry/GlitchTip:
- * DSN у клієнтський JS не потрапляє. Стек і дані користувача не надсилаються, шлях — без query.
+ * It goes to the backend (`/api/v1/monitoring/client-errors/`), which forwards it to Sentry/GlitchTip:
+ * the DSN does not get into the client JS. The stack and user data are not sent; the path is without query.
  */
 const ENDPOINT = '/api/v1/monitoring/client-errors/';
 
@@ -28,9 +28,9 @@ export function reportError(error: { message?: string; digest?: string }) {
   if (typeof window === 'undefined') return;
   const api = API_URL;
   const body = JSON.stringify(buildReport(error, window.location.pathname));
-  // keepalive: звіт іде, навіть якщо користувач одразу перейде на іншу сторінку.
-  // Мережеву помилку fetch повертає як rejected promise, а не синхронний throw,
-  // тому достатньо .catch: звіт про помилку не повинен сам ламати сторінку.
+  // keepalive: the report goes out even if the user immediately navigates to another page.
+  // A network error of fetch comes back as a rejected promise, not a synchronous throw,
+  // so .catch is enough: an error report must not break the page itself.
   void fetch(`${api}${ENDPOINT}`, {
     method: 'POST',
     body,

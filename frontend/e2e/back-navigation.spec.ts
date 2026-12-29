@@ -60,7 +60,7 @@ async function backTwiceReturnsToTheSamePlace(page: Page, id: number) {
   await expect.poll(async () => Math.abs((await scrollY(page)) - place)).toBeLessThan(SCROLL_TOLERANCE_PX);
 }
 
-test.describe('9.67: повернення назад', () => {
+test.describe('9.67: back navigation', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
   test.beforeEach(async ({ request }) => {
@@ -68,15 +68,15 @@ test.describe('9.67: повернення назад', () => {
     test.skip(!(s.c2c_enabled && s.c2c_public_posting_enabled), 'Переписка відкрита лише в повному режимі C2C');
   });
 
-  test('двічі «назад» з діалогу: оголошення, потім те саме місце списку з фільтрами', async ({ page, api }) => {
+  test('two "back" from the dialog: the listing, then the same place in the list with filters', async ({ page, api }) => {
     await backTwiceReturnsToTheSamePlace(page, await sellerActiveListingId(await api('seller')));
   });
 
-  test('двічі «назад» з діалогу на телефоні @mobile', async ({ page, api }) => {
+  test('two "back" from the dialog on a phone @mobile', async ({ page, api }) => {
     await backTwiceReturnsToTheSamePlace(page, await sellerActiveListingId(await api('seller')));
   });
 
-  test('діалог на телефоні — крок історії, «← Назад» не плодить копій @mobile', async ({ page }) => {
+  test('dialog on a phone is a history step, "← Назад" does not make copies @mobile', async ({ page }) => {
     const list = /\/me\/messages$/;
     const back = page.getByRole('button', { name: '← Назад' });
     await page.goto('/ua');

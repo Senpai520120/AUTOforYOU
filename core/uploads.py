@@ -1,19 +1,20 @@
-"""Безопасная загрузка изображений (задача 1.10).
+"""Safe image upload (task 1.10).
 
-Один слой для всех точек, где в проект попадают картинки: API фото C2C, админка,
+One layer for all points where pictures enter the project: the API of C2C photos, the admin,
 `Shipment.advance_status(photo=...)`, `upload_lot_photos`, `e2e_seed`.
 
-- `sanitize_image()` — тип по содержимому (Pillow, а не `content_type` клиента и не
-  расширение), лимит байт и пикселей, `exif_transpose`, пересохранение без
-  EXIF/XMP/GPS/ICC, имя `uuid4().hex` + расширение реального формата.
-- `SanitizedImageField` — `ImageField`, у которого каждый новый файл проходит
-  `sanitize_image()` при сохранении (`FieldFile.save`, его зовёт и `pre_save`,
-  и прямой `instance.image.save(...)`). Уже сохранённые значения не трогаются.
-- `validate_image_upload` — валидатор поля: админка показывает ошибку поля, а не 500.
-- `private_media_storage` / `private_file_response` — приватное хранилище
-  (фото трекинга) и отдача через `X-Accel-Redirect`/`FileResponse`/подписанный URL.
+- `sanitize_image()` — type by content (Pillow, not the client's `content_type` nor the extension), byte and
+  pixel limits, `exif_transpose`, re-saving without EXIF/XMP/GPS/ICC, name `uuid4().hex` + the extension
+  of the real format.
+- `SanitizedImageField` — `ImageField` where each new file passes `sanitize_image()` on save
+  (`FieldFile.save`,
+  called both by `pre_save` and by a direct `instance.image.save(...)`). Already stored values are not
+  touched.
+- `validate_image_upload` — the field validator: the admin shows a field error, not a 500.
+- `private_media_storage` / `private_file_response` — the private storage (tracking photos) and delivery via
+  `X-Accel-Redirect` / `FileResponse` / a signed URL.
 
-`core` — не приложение (см. ARCHITECTURE.md), это обычный модуль.
+`core` is not an application (see ARCHITECTURE.md), it is an ordinary module.
 """
 import io
 import os
@@ -33,9 +34,9 @@ from django.http import FileResponse, Http404, HttpResponse, HttpResponseRedirec
 from django.utils.deconstruct import deconstructible
 from PIL import Image, ImageFile, ImageOps, UnidentifiedImageError
 
-# Форматы, которые сервис умеет пересохранить. Настройка может только сузить список.
+# Formats the service can re-save. The setting can only narrow the list.
 SUPPORTED_FORMATS = {'JPEG': 'jpg', 'PNG': 'png', 'WEBP': 'webp'}
-# Должен совпадать с internal-location в nginx/templates/locations.conf.template.
+# Must match the internal location in nginx/templates/locations.conf.template.
 X_ACCEL_PREFIX = '/protected-media/'
 SANITIZED_NAME_RE = re.compile(r'^[0-9a-f]{32}\.(jpg|png|webp)$')
 
@@ -44,13 +45,13 @@ def _max_pixels():
     return int(getattr(settings, 'UPLOAD_IMAGE_MAX_PIXELS', 25_000_000))
 
 
-# Глобальный предохранитель Pillow (decompression bomb) — один раз при импорте, не на каждый вызов:
-# > MAX — предупреждение (у нас — отказ), > 2×MAX — ошибка уже в Image.open.
+# The global Pillow guard (decompression bomb) - once at import, not on every call:
+# > MAX - a warning (for us a refusal), > 2×MAX - an error already in Image.open.
 Image.MAX_IMAGE_PIXELS = _max_pixels()
 
 
 class ImageUploadError(ValueError):
-    """Файл не прошёл проверку. Текст — для пользователя, без внутренних путей."""
+    """The file failed the check. The text is for the user, without internal paths."""
 
 
 def _mb_to_bytes(mb):
@@ -62,7 +63,7 @@ def default_max_bytes():
 
 
 def max_bytes_from_setting(setting_name=None):
-    """Лимит из именованной настройки (например LOCAL_LISTING_PHOTO_MAX_SIZE_MB), иначе общий."""
+    """The limit from a named setting (for example LOCAL_LISTING_PHOTO_MAX_SIZE_MB), otherwise the general one."""
     if setting_name:
         value = getattr(settings, setting_name, None)
         if value:
@@ -113,14 +114,15 @@ def _target_mode(img, fmt):
 
 def sanitize_image(file, *, max_bytes=None, subdir='', enforce_size=True, max_side=None, quarter_turn=False,
                    as_jpeg=False):
-    """Проверить и пересохранить картинку. Возвращает ContentFile с безопасным именем.
+    """Check and re-save the picture. Returns a ContentFile with a safe name.
 
-    max_bytes=None — общий лимит UPLOAD_IMAGE_MAX_SIZE_MB; enforce_size=False — без лимита
-    байт (только для уже лежащих файлов в sanitize_existing_images). Лимит пикселей действует всегда.
-    max_side (8.4) — уменьшить до этой максимальной стороны после exif_transpose, без увеличения
-    маленьких и с сохранением пропорций; None — без ресайза (трекинг, лоты, админка).
+    max_bytes=None — the general limit UPLOAD_IMAGE_MAX_SIZE_MB; enforce_size=False — no byte limit
+    (only for files already lying in sanitize_existing_images). The pixel limit always applies.
+    max_side (8.4) — reduce to this maximum side after exif_transpose, without enlarging small ones
+    and keeping the proportions; None — no resize (tracking, lots, admin).
     quarter_turn turns the picture 90 degrees clockwise (after exif_transpose).
-    as_jpeg stores any format as JPEG, transparent parts on white: a small PNG can grow many times when re-encoded.
+    as_jpeg stores any format as JPEG, transparent parts on white: a small PNG can grow many times when
+    re-encoded.
     """
     if enforce_size and max_bytes is None:
         max_bytes = default_max_bytes()
@@ -131,7 +133,7 @@ def sanitize_image(file, *, max_bytes=None, subdir='', enforce_size=True, max_si
     bad_type = f'Файл не є зображенням допустимого формату ({_allowed_human(formats)}).'
 
     with _decoding, warnings.catch_warnings():
-        # DecompressionBombWarning (> MAX_IMAGE_PIXELS) — тоже отказ, а не предупреждение.
+        # DecompressionBombWarning (> MAX_IMAGE_PIXELS) - also a refusal, not a warning.
         warnings.simplefilter('error', Image.DecompressionBombWarning)
         try:
             with Image.open(io.BytesIO(data), formats=formats) as probe:
@@ -155,16 +157,16 @@ def sanitize_image(file, *, max_bytes=None, subdir='', enforce_size=True, max_si
         if max_side and not quarter_turn:
             img.draft(None, (max_side, max_side))  # JPEG only: decoded at 1/2, 1/4 or 1/8, never below max_side
         try:
-            img.load()  # обрезанный файл падает здесь, verify() его не ловит
+            img.load()  # a truncated file fails here, verify() does not catch it
             img = ImageOps.exif_transpose(img)
             if quarter_turn:
                 img = img.transpose(Image.Transpose.ROTATE_270)  # Pillow counts counter-clockwise
             mode = _target_mode(img, fmt)
             if img.mode != mode:
                 img = img.convert(mode)
-            # exif_transpose/convert вернули новый объект Image (не *ImageFile: нет applist, text,
-            # хвоста файла). Метаданные живут только в info — очищаем; save() ниже вызывается
-            # без exif=/icc_profile=/pnginfo=/xmp=, а Pillow берёт их из info (PNG icc, JPEG/WEBP xmp).
+            # exif_transpose/convert returned a new Image object (not *ImageFile: no applist, text, file tail).
+            # The metadata lives only in info - we clear it; save() below is called without
+            # exif=/icc_profile=/pnginfo=/xmp=, and Pillow takes them from info (PNG icc, JPEG/WEBP xmp).
             clean = img if not isinstance(img, ImageFile.ImageFile) else img.copy()
             clean.info = {}
             if max_side:
@@ -184,7 +186,7 @@ _decoding = threading.Lock()
 
 
 def _shrink(img, max_side):
-    """На месте: максимальная сторона не больше max_side, без увеличения (Image.thumbnail)."""
+    """In place: the maximum side not larger than max_side, no enlarging (Image.thumbnail)."""
     if max(img.size) > int(max_side):
         img.thumbnail((int(max_side), int(max_side)), Image.Resampling.LANCZOS)
 
@@ -214,11 +216,12 @@ def _to_content(img, fmt, subdir=''):
 
 
 def make_thumbnail(file, *, max_side, subdir=''):
-    """Миниатюра для списков (8.4): тот же формат, без EXIF, uuid-имя в subdir.
+    """Thumbnail for lists (8.4): the same format, without EXIF, a uuid name in a subdir.
 
-    ``file`` — уже очищенный sanitize_image ContentFile или сохранённый файл поля. Повторно картинка
-    проходит те же проверки (тип, пиксели, анимация) через sanitize_image без лимита байт, затем
-    уменьшается до max_side. Ошибка — ImageUploadError, как у sanitize_image.
+    ``file`` — an already cleaned sanitize_image ContentFile or a stored field file. The picture is checked
+    again
+    (type, pixels, animation) via sanitize_image without a byte limit, then reduced to max_side.
+    The error is ImageUploadError, as in sanitize_image.
     """
     if hasattr(file, 'seek'):
         file.seek(0)
@@ -232,11 +235,12 @@ def _too_many_pixels(max_pixels):
     return f'Зображення завелике за роздільністю: максимум {max_pixels:,} пікселів.'.replace(',', ' ')
 
 
-# ─── Поле модели ──────────────────────────────────────────────────────────────
+# ─── Model field ──────────────────────────────────────────────────────────────
 
 @deconstructible
 class UuidUploadTo:
-    """upload_to: подпапка + uuid-имя. Расширение — только из разрешённых (имя уже очищено)."""
+    """upload_to: a subfolder + uuid name. The extension - only from the allowed ones (the name is already
+cleaned)."""
 
     def __init__(self, subdir):
         self.subdir = subdir.strip('/')
@@ -253,8 +257,8 @@ class UuidUploadTo:
 
 class SanitizedImageFieldFile(ImageFieldFile):
     def save(self, name, content, save=True):
-        # Сюда приходят и FileField.pre_save (админка, objects.create, advance_status),
-        # и прямой instance.image.save(...) (upload_lot_photos, e2e_seed).
+        # Both FileField.pre_save (admin, objects.create, advance_status) and a direct
+        # instance.image.save(...) (upload_lot_photos, e2e_seed) come here.
         if not getattr(content, 'afy_sanitized', False):
             content = sanitize_image(content, max_bytes=max_bytes_from_setting(self.field.max_size_setting))
         super().save(content.name, content, save=save)
@@ -263,12 +267,13 @@ class SanitizedImageFieldFile(ImageFieldFile):
 
 
 class SanitizedImageField(ImageField):
-    """ImageField, который пропускает каждый новый файл через sanitize_image()."""
+    """ImageField that passes each new file through sanitize_image()."""
 
     attr_class = SanitizedImageFieldFile
 
     def __init__(self, *args, max_size_setting=None, **kwargs):
-        # Имя настройки с лимитом в МБ (например LOCAL_LISTING_PHOTO_MAX_SIZE_MB); пусто — общий.
+        # Name of the setting with the limit in MB (for example LOCAL_LISTING_PHOTO_MAX_SIZE_MB); empty - the general
+        # one.
         self.max_size_setting = max_size_setting
         super().__init__(*args, **kwargs)
 
@@ -285,7 +290,7 @@ class SanitizedImageField(ImageField):
 
 
 def validate_image_upload(file, max_size_setting=None):
-    """Валидатор формы/поля на том же сервисе. Ничего не сохраняет."""
+    """Form/field validator on the same service. Saves nothing."""
     if not file or getattr(file, 'afy_sanitized', False):
         return
     try:
@@ -300,11 +305,11 @@ def validate_image_upload(file, max_size_setting=None):
                 pass
 
 
-# ─── Приватное хранилище ──────────────────────────────────────────────────────
+# ─── Private storage ──────────────────────────────────────────────────────────
 
 class PrivateMediaStorage(FileSystemStorage):
-    """Файлы вне MEDIA_ROOT; путь читается из PRIVATE_MEDIA_ROOT при каждом обращении
-    (override_settings в тестах работает). url() — internal-путь nginx, снаружи он 404."""
+    """Files outside MEDIA_ROOT; the path is read from PRIVATE_MEDIA_ROOT on every access
+    (override_settings works in tests). url() is the internal nginx path; from outside it is a 404."""
 
     def __init__(self):
         super().__init__(base_url=X_ACCEL_PREFIX)
@@ -322,15 +327,15 @@ class PrivateMediaStorage(FileSystemStorage):
 
 
 def private_media_storage():
-    """Callable для storage= (миграции не зависят от окружения)."""
+    """Callable for storage= (migrations do not depend on the environment)."""
     if getattr(settings, 'USE_S3', False):
         from storages.backends.s3boto3 import S3Boto3Storage
 
-        # Тот же приватный bucket, отдельный префикс, только подписанные URL.
-        # custom_domain=None: публичный CDN-домен (S3_CUSTOM_DOMAIN) не должен давать неподписанные ссылки.
+        # The same private bucket, a separate prefix, only signed URLs.
+        # custom_domain=None: the public CDN domain (S3_CUSTOM_DOMAIN) must not give unsigned links.
         extra = {}
         if getattr(settings, 'PRIVATE_S3_BUCKET_NAME', ''):
-            extra['bucket_name'] = settings.PRIVATE_S3_BUCKET_NAME  # отдельный bucket без публичного домена
+            extra['bucket_name'] = settings.PRIVATE_S3_BUCKET_NAME  # a separate bucket without a public domain
         return S3Boto3Storage(**extra, location='private', default_acl='private', querystring_auth=True, custom_domain=None,
                               querystring_expire=int(getattr(settings, 'PRIVATE_MEDIA_URL_EXPIRE', 300)),
                               file_overwrite=False)
@@ -338,17 +343,17 @@ def private_media_storage():
 
 
 def private_file_response(fieldfile):
-    """Ответ с приватным файлом. Права проверяет вызывающий view."""
+    """Response with a private file. The permissions are checked by the calling view."""
     storage = fieldfile.storage
     name = fieldfile.name
     if not isinstance(storage, FileSystemStorage):
-        return HttpResponseRedirect(storage.url(name))  # подписанный URL S3 с коротким сроком
+        return HttpResponseRedirect(storage.url(name))  # signed S3 URL with a short lifetime
     if not storage.exists(name):
         raise Http404
     ext = os.path.splitext(name)[1].lower().lstrip('.')
     content_type = {'jpg': 'image/jpeg', 'png': 'image/png', 'webp': 'image/webp'}.get(ext)
     if content_type is None:
-        # Файлы до sanitize_existing_images: не отдаём как inline-контент неизвестного типа.
+        # Files before sanitize_existing_images: we do not serve them as inline content of an unknown type.
         content_type = 'application/octet-stream'
     if getattr(settings, 'PRIVATE_MEDIA_USE_X_ACCEL', False):
         response = HttpResponse(content_type=content_type)

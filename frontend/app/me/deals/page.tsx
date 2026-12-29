@@ -40,7 +40,7 @@ interface DealCardProps {
   onSubmitReview: (id: number) => void;
 }
 
-// На рівні модуля: інакше компонент перемонтовується на кожен рендер і поле відгуку втрачає фокус.
+// At module level: otherwise the component remounts on each render and the review field loses focus.
 function DealCard({ deal, role, review, submitting, onConfirm, onCancel, onRating, onText, onSubmitReview }: DealCardProps) {
   const badge = STATUS_BADGE[deal.status];
   const isBuyer = role === 'buyer';
@@ -107,7 +107,7 @@ function DealCard({ deal, role, review, submitting, onConfirm, onCancel, onRatin
             aria-label="Відгук про продавця"
             placeholder="Напишіть відгук (необов'язково)..."
             rows={2}
-            className="w-full border border-border rounded-lg px-3 py-2 text-sm resize-none"
+            className="w-full border border-border rounded-lg px-3 py-2 text-base md:text-sm resize-none"
             value={review?.text || ''}
             onChange={e => onText(deal.id, e.target.value)}
           />
@@ -145,7 +145,7 @@ export default function MyDealsPage() {
     if (user) load();
   }, [user, load]);
 
-  // Тихе оновлення після дії: збій тут не підміняє список порожнім станом.
+  // Silent refresh after an action: a failure here does not replace the list with an empty state.
   const refresh = () => list.refresh().catch(e => setError(getErrorMessage(e)));
 
   const handleConfirm = (dealId: number) => once(async () => {

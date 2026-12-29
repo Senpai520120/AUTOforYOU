@@ -1,6 +1,6 @@
 /**
- * E2E UX каталогу /ua на десктопі: додаткові фільтри за кнопкою (закон Хіка),
- * сортування поруч із результатами застосовується одразу (закон Якоба).
+ * E2E UX of the catalog /ua on desktop: additional filters behind a button (Hick's law),
+ * sorting next to the results is applied immediately (Jakob's law).
  */
 import { test, expect } from './fixtures';
 
@@ -15,13 +15,13 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   await ctx.dispose();
 });
 
-test.describe('Каталог /ua: UX фільтрів і сортування', () => {
+test.describe('Catalog /ua: filter and sort UX', () => {
   test.beforeEach(async ({ page }) => {
     test.skip(!flags.c2c_enabled, 'C2C вимкнено (E2E_C2C=off)');
     await page.setViewportSize({ width: 1280, height: 900 });
   });
 
-  test('додаткові фільтри згорнуті, розкриваються кнопкою і автоматично за URL', async ({ page }) => {
+  test('additional filters collapsed, expanded by a button and automatically by URL', async ({ page }) => {
     await page.goto('/ua');
     const fuel = page.getByLabel('Тип палива', { exact: true });
     const more = page.getByRole('button', { name: 'Більше фільтрів', exact: true });
@@ -36,7 +36,7 @@ test.describe('Каталог /ua: UX фільтрів і сортування',
     await expect(page.getByLabel('Тип палива', { exact: true })).toBeVisible();
   });
 
-  test('картка — одне посилання на оголошення, клік по ціні теж відкриває його', async ({ page }) => {
+  test('card — one link to the listing, a click on the price also opens it', async ({ page }) => {
     await page.goto('/ua');
     const card = page.locator('article').filter({ has: page.locator('a[href^="/local/"]') }).first();
     // One link per card (no second link on the photo), named by the car.
@@ -49,7 +49,7 @@ test.describe('Каталог /ua: UX фільтрів і сортування',
     await expect(page).toHaveURL(new RegExp(`${href}$`));
   });
 
-  test('сортування застосовується одразу без «Застосувати»', async ({ page }) => {
+  test('sorting is applied immediately without «Застосувати»', async ({ page }) => {
     await page.goto('/ua');
     await page.getByLabel('Сортування', { exact: true }).selectOption('price');
     await expect(page).toHaveURL(/ordering=price/);

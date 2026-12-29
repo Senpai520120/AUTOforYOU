@@ -1,8 +1,8 @@
-"""Временная блокировка входа по аккаунту (01-S2).
+"""Temporary login lock per account (01-S2).
 
-Всё в django.cache, без БД. Ключ — sha256 нормализованного email, счётчик общий для всех IP.
-Работает одинаково для существующих и несуществующих адресов (нет перебора адресов).
-В лог попадают только хэш (префикс) и IP, никогда не email.
+All in django.cache, no DB. The key is sha256 of the normalized email; the counter is shared across all IPs.
+Works the same for existing and non-existing addresses (no address brute force).
+Only the hash (prefix) and the IP go into the log, never the email.
 """
 import hashlib
 import hmac
@@ -17,8 +17,8 @@ logger = logging.getLogger(__name__)
 
 
 def _digest(email):
-    # NFKC как у UsernameField админки: полноширинные варианты адреса дают один счётчик.
-    # HMAC с SECRET_KEY: хэш из лога/кэша не сопоставить со словарём адресов.
+    # NFKC as in the UsernameField of the admin: full-width variants of the address give one counter.
+    # HMAC with SECRET_KEY: the hash from the log/cache cannot be matched against a dictionary of addresses.
     normalized = unicodedata.normalize('NFKC', email or '').strip().casefold()
     return hmac.new(
         settings.SECRET_KEY.encode('utf-8'), normalized.encode('utf-8'), hashlib.sha256,
@@ -34,12 +34,12 @@ def _lock_key(email):
 
 
 def failure_count(email):
-    """Сколько неудачных входов в текущем окне (для порога капчи, задача 1.6)."""
+    """How many failed logins in the current window (for the captcha threshold, task 1.6)."""
     return cache.get(_fail_key(email), 0)
 
 
 def is_locked(email):
-    """Секунд до разблокировки или None, если аккаунт не заблокирован."""
+    """Seconds until unlock, or None if the account is not locked."""
     until = cache.get(_lock_key(email))
     if until is None:
         return None
@@ -48,18 +48,18 @@ def is_locked(email):
 
 
 def reserve_attempt(email, ip):
-    """Занять попытку входа ДО проверки пароля (иначе параллельные запросы обходят порог).
+    """Take a login attempt BEFORE the password check (otherwise parallel requests bypass the threshold).
 
-    Возвращает (count, retry_after). retry_after не None — попытка сверх лимита: аккаунт
-    заблокирован, пароль проверять нельзя. Успешный вход вызывает reset().
+    Returns (count, retry_after). retry_after not None — an attempt over the limit: the account
+    is locked, the password must not be checked. A successful login calls reset().
     """
     window = settings.LOGIN_FAILURE_WINDOW_MINUTES * 60
     key = _fail_key(email)
-    # add + incr: атомарно на Redis, без гонки «прочитал — записал».
+    # add + incr: atomic on Redis, without the race "read — write".
     cache.add(key, 0, timeout=window)
     try:
         count = cache.incr(key)
-    except ValueError:  # ключ истёк между add и incr
+    except ValueError:  # the key expired between add and incr
         cache.set(key, 1, timeout=window)
         count = 1
     if count <= settings.LOGIN_MAX_FAILURES:

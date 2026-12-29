@@ -39,20 +39,22 @@ CACHE_TTL = 300
 
 
 def _publishable(qs, *fields):
-    """Активні записи без чернеткової позначки: захист, якщо запис увімкнено в обхід clean() (save/update/shell)."""
+    """Active records without the draft marker: protection in case a record was enabled
+bypassing clean() (save/update/shell)."""
     return [o for o in qs.filter(is_active=True) if not has_draft_marker(*(getattr(o, f) for f in fields))]
 
 
 class _PublicView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
-    # Публічний кешований GET без ПДн. Throttle вимкнено: SSR Next ходить з однієї IP (підвал і сторінки
-    # на кожному рендері), навантаження тримає кеш (TTL нижче). Ліміту запитів на цих адресах ні в Django, ні в nginx немає.
+    # Public cached GET without personal data. Throttling is disabled: SSR of Next comes from one IP
+    # (footer and pages on every render), the cache carries the load (TTL below). There is no request
+    # limit for these addresses in Django or nginx.
     throttle_classes = []
 
 
 class HowItWorksView(_PublicView):
-    """GET /api/v1/content/how-it-works/ - активні етапи й FAQ; published=false, якщо етапів немає."""
+    """GET /api/v1/content/how-it-works/ - active stages and FAQ; published=false if there are no stages."""
 
     def get(self, request):
         data = cache.get(HOW_IT_WORKS_CACHE_KEY)
@@ -65,7 +67,7 @@ class HowItWorksView(_PublicView):
 
 
 class FaqView(_PublicView):
-    """GET /api/v1/content/faq/?place=calculator - FAQ з прапорцем show_on_calculator."""
+    """GET /api/v1/content/faq/?place=calculator - FAQ with the show_on_calculator flag."""
 
     def get(self, request):
         place = request.query_params.get('place', '')

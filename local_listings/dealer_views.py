@@ -107,7 +107,7 @@ class DealerListView(generics.ListAPIView):
 class DealerPublicView(APIView):
     permission_classes = [permissions.AllowAny]
 
-    @extend_schema(tags=['local'], summary='Публічна сторінка автосалону', responses=PublicDealerSerializer)
+    @extend_schema(tags=['local'], summary='Public dealership page', responses=PublicDealerSerializer)
     def get(self, request, slug):
         page = get_object_or_404(_public_pages(), slug=slug)
         listings = published_ads(base_queryset()).filter(owner=page.user).order_by(
@@ -325,7 +325,7 @@ class MyDealerLimitSerializer(serializers.Serializer):
 
 
 class MyDealerLimitView(_CabinetView):
-    @extend_schema(tags=['local'], summary='Ліміт оголошень і пакет дилера', responses=MyDealerLimitSerializer)
+    @extend_schema(tags=['local'], summary='Listing limit and dealer package', responses=MyDealerLimitSerializer)
     def get(self, request):
         user = request.user
         current, package = live_subscription(user), None

@@ -1,9 +1,9 @@
 """
-Сервис импорта лота в доменные модели.
+Domain service for importing a lot.
 
-Принимает проверенный dict (providers.normalize_lot) и создаёт/обновляет Vehicle (по VIN) и Listing.
-Повторный импорт того же VIN не плодит дублей ни при каком статусе объявления.
-Ссылки на фото сохраняются только для источника с разрешёнными фото (LotSource.photos_allowed).
+Accepts a checked dict (providers.normalize_lot) and creates/updates Vehicle (by VIN) and Listing.
+A repeated import of the same VIN creates no duplicates under any listing status.
+Photo links are stored only for a source with allowed photos (LotSource.photos_allowed).
 """
 from django.db import transaction
 
@@ -27,7 +27,7 @@ def import_lot(lot_data: dict, seller, photo_source=None, new_vehicle: bool = Fa
         (vehicle, listing, listing_created: bool)
 
     Raises:
-        ValueError: если lot_data содержит поле 'error' или в нём нет цены.
+        ValueError: if lot_data contains the field 'error' or has no price.
     """
     if lot_data.get('error'):
         raise ValueError(lot_data['error'])

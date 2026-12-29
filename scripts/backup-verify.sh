@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Проверка, что бэкап восстанавливается (задача 7.4). Рабочая БД НЕ затрагивается: дамп разворачивается во
-# временный контейнер Postgres без томов (tmpfs) в отдельной docker-сети; после проверки всё удаляется.
-#   ./scripts/backup-verify.sh                  последний autoforyou_*.dump из BACKUP_DIR
-#   ./scripts/backup-verify.sh --file <путь>    конкретный дамп (*.dump)
-#   ./scripts/backup-verify.sh --from-remote    последний зашифрованный дамп из BACKUP_S3_BUCKET (нужен BACKUP_ENCRYPTION_PASSPHRASE)
-# Проверки: pg_restore, manage.py migrate --check, счётчики ключевых таблиц. При успехе пишет BACKUP_DIR/.last_verify.
-# Выполнять раз в месяц, результат записывать в журнал. Нестандартный compose (CI): COMPOSE_CMD="...".
+# Checks that the backup restores (task 7.4). The working DB is NOT touched: the dump is unpacked
+# into a temporary Postgres container without volumes (tmpfs) in a separate docker network, then removed.
+#   ./scripts/backup-verify.sh                  latest autoforyou_*.dump from BACKUP_DIR
+#   ./scripts/backup-verify.sh --file <path>    a specific dump (*.dump)
+#   ./scripts/backup-verify.sh --from-remote    latest encrypted dump from BACKUP_S3_BUCKET (needs passphrase)
+# Checks: pg_restore, manage.py migrate --check, key table counts. On success writes BACKUP_DIR/.last_verify.
+# Run once a month and record the result in the journal. Non-standard compose (CI): COMPOSE_CMD="...".
 set -euo pipefail
 export MSYS_NO_PATHCONV=1   # Git Bash on Windows must not rewrite paths inside the container
 
 usage() {
-    echo "Использование: $0 [--file <файл.dump> | --from-remote]" >&2
+    echo "Usage: $0 [--file <file.dump> | --from-remote]" >&2
     exit 2
 }
 
@@ -25,12 +25,12 @@ while [ "$#" -gt 0 ]; do
 done
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-# shellcheck source=/dev/null  # scripts/lib-image-tag.sh: CI запускает shellcheck без -x
+# shellcheck source=/dev/null  # scripts/lib-image-tag.sh: CI runs shellcheck without -x
 . scripts/lib-image-tag.sh
 read -r -a DC <<< "${COMPOSE_CMD:-docker compose}"
 ENV_FILE="${ENV_FILE:-.env}"
 
-env_value() {  # значение из переменной окружения или из env-файла (без eval)
+env_value() {  # value from an environment variable or from the env file (without eval)
     local name="$1" default="$2" v
     v="${!name:-}"
     if [ -z "$v" ] && [ -f "$ENV_FILE" ]; then
@@ -40,26 +40,26 @@ env_value() {  # значение из переменной окружения �
 }
 
 backup_dir=$(env_value BACKUP_DIR ./backups)
-# Каталог создаёт контейнер backup (root, права 700): с хоста читать его нужно от root (sudo) или владельца.
+# The directory is created by the backup container (root, mode 700): read it as root (sudo) or the owner.
 if [ ! -d "$backup_dir" ] || [ ! -r "$backup_dir" ] || [ ! -x "$backup_dir" ]; then
-    echo "ОШИБКА: каталог бэкапов не найден или недоступен: $backup_dir (создан контейнером от root с правами 700: запустите через sudo)" >&2
+    echo "ERROR: backup directory not found or unavailable: $backup_dir (created as root, mode 700: use sudo)" >&2
     exit 2
 fi
 
 case "$mode" in
     latest)
         file=$(find "$backup_dir" -maxdepth 1 -name 'autoforyou_*.dump' | sort | tail -n 1)
-        [ -n "$file" ] || { echo "ОШИБКА: в $backup_dir нет ни одного autoforyou_*.dump. Сначала ./scripts/backup.sh --now" >&2; exit 2; }
+        [ -n "$file" ] || { echo "ERROR: no autoforyou_*.dump in $backup_dir. Run ./scripts/backup.sh --now first" >&2; exit 2; }
         ;;
     file)
-        if [ ! -f "$file" ] || [ ! -r "$file" ]; then echo "ОШИБКА: файл не найден: $file" >&2; exit 2; fi
-        case "$file" in *.dump) ;; *) echo "ОШИБКА: ожидается *.dump (для .gpg используйте --from-remote)" >&2; exit 2 ;; esac
+        if [ ! -f "$file" ] || [ ! -r "$file" ]; then echo "ERROR: file not found: $file" >&2; exit 2; fi
+        case "$file" in *.dump) ;; *) echo "ERROR: *.dump expected (for .gpg use --from-remote)" >&2; exit 2 ;; esac
         ;;
 esac
-if [ "$mode" = remote ]; then source_desc="хранилище BACKUP_S3_BUCKET (последний .dump.gpg)"; else source_desc="$file"; fi
+if [ "$mode" = remote ]; then source_desc="storage BACKUP_S3_BUCKET (latest .dump.gpg)"; else source_desc="$file"; fi
 
 pg_image="${VERIFY_PG_IMAGE:-$(sed -n 's/^[[:space:]]*image:[[:space:]]*\(postgres:[^[:space:]]*\).*/\1/p' docker-compose.yml | head -n 1)}"
-[ -n "$pg_image" ] || { echo "ОШИБКА: не удалось определить образ postgres из docker-compose.yml (задайте VERIFY_PG_IMAGE)" >&2; exit 2; }
+[ -n "$pg_image" ] || { echo "ERROR: could not determine the postgres image from docker-compose.yml (set VERIFY_PG_IMAGE)" >&2; exit 2; }
 
 project=$("${DC[@]}" config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["name"])')
 suffix="$(date +%s)-$$"
@@ -68,10 +68,10 @@ cname="afy-verify-db-$suffix"
 verify_pw=$(head -c 24 /dev/urandom | base64 | tr -d '/+=
 ')
 
-# Образ backend (собран compose'ом): нужен для migrate --check. Запускается голым docker run, без env_file и боевых секретов.
+# Backend image (built by compose) for migrate --check. Bare docker run: no env_file, no prod secrets.
 backend_image=$("${DC[@]}" config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["services"]["backend"].get("image",""))')
 [ -n "$backend_image" ] || backend_image="${project}-backend"
-docker image inspect "$backend_image" > /dev/null 2>&1     || { echo "ОШИБКА: образ $backend_image не найден. Соберите: docker compose build backend" >&2; exit 2; }
+docker image inspect "$backend_image" > /dev/null 2>&1     || { echo "ERROR: image $backend_image not found. Build: docker compose build backend" >&2; exit 2; }
 
 cleanup() {
     docker rm -f -v "$cname" > /dev/null 2>&1 || true
@@ -79,30 +79,30 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-# Отдельная внутренняя сеть (без выхода наружу и без рабочих сервисов): временная БД не видит db/redis стека.
+# A separate internal network (no outside access, no working services): the temporary DB cannot see db/redis.
 docker network create --internal "$net" > /dev/null
 
-echo "Проверка восстановления из: $source_desc (временная БД $pg_image, рабочая БД не затрагивается)"
+echo "Verifying restore from: $source_desc (temporary DB $pg_image, working DB not touched)"
 docker run -d --name "$cname" --network "$net" --network-alias afy-verify-db --tmpfs /var/lib/postgresql     -e POSTGRES_PASSWORD="$verify_pw" -e POSTGRES_DB=verify "$pg_image" > /dev/null
 ready=0
 for _ in $(seq 1 60); do
     if docker exec "$cname" psql -U postgres -d verify -Atc 'select 1' > /dev/null 2>&1; then ready=1; break; fi
     sleep 1
 done
-[ "$ready" -eq 1 ] || { echo "ОШИБКА: временный Postgres не стартовал" >&2; exit 1; }
+[ "$ready" -eq 1 ] || { echo "ERROR: temporary Postgres did not start" >&2; exit 1; }
 
-echo "== pg_restore во временную БД"
+echo "== pg_restore into the temporary DB"
 if [ "$mode" = remote ]; then
     "${DC[@]}" run --rm -T backup /usr/local/bin/fetch-remote.sh | docker exec -i "$cname" pg_restore -U postgres -d verify --no-owner --no-acl --exit-on-error
 else
     docker exec -i "$cname" pg_restore -U postgres -d verify --no-owner --no-acl --exit-on-error < "$file"
 fi
 
-echo "== manage.py migrate --check на восстановленной базе"
+echo "== manage.py migrate --check on the restored database"
 docker run --rm --network "$net" --entrypoint python     -e "DATABASE_URL=postgres://postgres:${verify_pw}@afy-verify-db:5432/verify"     -e "SECRET_KEY=verify-only-$(head -c 40 /dev/urandom | base64 | tr -d '/+=
 ')"     -e DEBUG=false -e ALLOWED_HOSTS=localhost -e REDIS_URL=     "$backend_image" manage.py migrate --check
 
-echo "== Счётчики ключевых таблиц (только имена и числа)"
+echo "== Counts of key tables (names and numbers only)"
 counts=$(docker exec "$cname" psql -U postgres -d verify -At -F ' : ' -c "
     select table_name, (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I.%I', table_schema, table_name), false, true, '')))[1]::text
     from information_schema.tables
@@ -110,11 +110,11 @@ counts=$(docker exec "$cname" psql -U postgres -d verify -At -F ' : ' -c "
       and (table_name = 'users_customuser' or table_name like 'local\_listings\_%' or table_name like 'pricing\_%')
     order by 1")
 echo "$counts"
-echo "$counts" | grep -q '^users_customuser : ' || { echo "ОШИБКА: в восстановленной базе нет таблицы users_customuser" >&2; exit 1; }
+echo "$counts" | grep -q '^users_customuser : ' || { echo "ERROR: restored database has no users_customuser table" >&2; exit 1; }
 
 umask 077
 if printf '%s ok source=%s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$([ "$mode" = remote ] && echo remote || basename "$file")" > "$backup_dir/.last_verify"; then
-    echo "Проверка пройдена. Метка записана: $backup_dir/.last_verify"
+    echo "Check passed. Marker written: $backup_dir/.last_verify"
 else
-    echo "Проверка пройдена, но метку $backup_dir/.last_verify записать не удалось (нужны права на каталог)" >&2
+    echo "Check passed, but the marker $backup_dir/.last_verify could not be written (needs directory write access)" >&2
 fi

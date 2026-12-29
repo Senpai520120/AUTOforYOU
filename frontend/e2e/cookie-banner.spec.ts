@@ -1,5 +1,5 @@
 /**
- * E2E: банер згоди на cookie (23-P7). Банер тут НЕ придушується.
+ * E2E: cookie consent banner (23-P7). The banner is NOT suppressed here.
  */
 import { test, expect } from './fixtures';
 
@@ -7,15 +7,15 @@ test.use({ cookieBanner: true, storageState: { cookies: [], origins: [] } });
 
 const BANNER = 'Налаштування файлів cookie';
 
-/** Рівень з localStorage: значення тепер JSON {level, version, ts} (задача 1.14). */
+/** Level from localStorage: the value is now JSON {level, version, ts} (task 1.14). */
 const storedLevel = (page: import('@playwright/test').Page) =>
   page.evaluate(() => {
     const raw = localStorage.getItem('cookie_consent');
     return raw === null ? null : (JSON.parse(raw) as { level: string }).level;
   });
 
-test.describe('Банер cookie (23-P7)', () => {
-  test('перший візит: банер видно', async ({ page }) => {
+test.describe('Cookie banner (23-P7)', () => {
+  test('first visit: banner visible', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('dialog', { name: BANNER })).toBeVisible();
   });
@@ -32,8 +32,8 @@ test.describe('Банер cookie (23-P7)', () => {
       expect(await storedLevel(page)).toBe(stored);
 
       await page.reload();
-      // Банер не рендериться до гідратації, тому «банера немає» одразу після reload
-      // нічого не доводить. Спершу дочікуємось гідратованого стану на /cookies.
+      // The banner is not rendered before hydration, so "no banner" right after reload
+      // proves nothing. First wait for the hydrated state on /cookies.
       await page.goto('/cookies');
       await expect(page.locator('strong', { hasText: label })).toBeVisible();
       await expect(page.getByRole('dialog', { name: BANNER })).toHaveCount(0);
@@ -41,7 +41,7 @@ test.describe('Банер cookie (23-P7)', () => {
     });
   }
 
-  test('/cookies: поточний вибір відображається і змінюється', async ({ page }) => {
+  test('/cookies: the current choice is shown and can be changed', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('dialog', { name: BANNER }).getByRole('button', { name: 'Лише необхідні' }).click();
 
@@ -53,7 +53,7 @@ test.describe('Банер cookie (23-P7)', () => {
     expect(await storedLevel(page)).toBe('all');
   });
 
-  test('/cookies: «Відкликати згоду» повертає банер і скидає вибір', async ({ page }) => {
+  test('/cookies: «Відкликати згоду» returns the banner and resets the choice', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('dialog', { name: BANNER }).getByRole('button', { name: 'Прийняти всі' }).click();
 
@@ -66,13 +66,13 @@ test.describe('Банер cookie (23-P7)', () => {
     expect(await page.evaluate(() => localStorage.getItem('cookie_consent'))).toBeNull();
   });
 
-  test('до згоди немає запитів до сторонніх доменів (крім зображень)', async ({ page, baseURL }) => {
+  test('before consent there are no requests to third-party domains (except images)', async ({ page, baseURL }) => {
     const siteHost = new URL(baseURL!).hostname;
     const isThirdParty = (r: { url(): string; resourceType(): string }) => {
       if (r.resourceType() === 'image') return false;
       const u = new URL(r.url());
       if (u.protocol === 'data:' || u.protocol === 'blob:') return false;
-      // Порівнюємо хост без порту: API може стояти на іншому порту того ж хоста.
+      // We compare the host without the port: the API may be on another port of the same host.
       return u.hostname !== siteHost;
     };
 
@@ -90,12 +90,14 @@ test.describe('Банер cookie (23-P7)', () => {
   });
 });
 
-// Задача 6.8: банер не залежить від відповіді site-settings. Вклад банера в LCP перевіряється Lighthouse
-// (PROGRESS, 6.8): без throttling у Playwright кандидат LCP у банері не відтворюється, тож автотест був би порожнім.
-test.describe('Банер cookie: без site-settings (6.8)', () => {
+// Task 6.8: the banner does not depend on the site-settings response. The banner's contribution to LCP is
+// checked by Lighthouse
+// (PROGRESS, 6.8): without throttling in Playwright the LCP candidate in the banner is not reproduced,
+// so the autotest would be empty.
+test.describe('Cookie banner: without site-settings (6.8)', () => {
   test.use({ viewport: { width: 375, height: 812 } });
 
-  test('недоступний site-settings: банер усе одно показується й працює', async ({ page }) => {
+  test('site-settings unavailable: banner is still shown and works', async ({ page }) => {
     await page.route('**/api/v1/site-settings/', (route) => route.abort());
     await page.goto('/calculator');
     const banner = page.getByRole('dialog', { name: BANNER });

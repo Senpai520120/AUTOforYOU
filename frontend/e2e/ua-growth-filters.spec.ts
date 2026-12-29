@@ -5,10 +5,10 @@
 import { test, expect } from './fixtures';
 import { catalogIds } from './helpers/catalog';
 
-test.describe('Фільтри каталогу (9.8)', () => {
+test.describe('Catalog filters (9.8)', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test('успіх: фільтри й дві марки потрапляють в URL, лишаються після перезавантаження і скидаються', async ({ page, request }) => {
+  test('success: filters and two brands get into the URL, stay after reload and are reset', async ({ page, request }) => {
     const toyota = (await catalogIds(request, 'Toyota', 'Camry')).make_id;
     const skoda = (await catalogIds(request, 'Skoda', 'Fabia')).make_id;
     await page.goto('/ua');
@@ -49,7 +49,7 @@ test.describe('Фільтри каталогу (9.8)', () => {
     await expect(make).toHaveValue('');
   });
 
-  test('обхід: некоректне значення в посиланні — підказка і скидання', async ({ page }) => {
+  test('bypass: an invalid value in the link - a hint and a reset', async ({ page }) => {
     await page.goto('/ua?seller_type=shop');
     await expect(page.getByTestId('ua-filter-error')).toContainText('Некоректні параметри фільтра');
     await page.getByTestId('ua-filter-error').getByRole('link', { name: 'Скинути фільтри' }).click();

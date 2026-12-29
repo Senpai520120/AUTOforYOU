@@ -1,4 +1,7 @@
-"""CSV-выгрузка заявок для сверки с партнёром. Без ПДн: имя, телефон, email, комментарий, referrer и URL не выводятся."""
+"""
+    CSV export of leads for reconciliation with the partner. No personal data: name, phone, email,
+    comment, referrer and URL are not output.
+"""
 import csv
 import logging
 from collections.abc import Iterator
@@ -18,7 +21,7 @@ _DANGEROUS = ('=', '+', '-', '@', '\t', '\r')
 
 
 def csv_safe(value) -> str:
-    """Защита от CSV-инъекции: ячейка, начинающаяся с = + - @ (или tab/CR), получает префикс '."""
+    """Protection against CSV injection: a cell starting with = + - @ (or tab/CR) gets a ' prefix."""
     text = '' if value is None else str(value)
     return "'" + text if text.lstrip().startswith(_DANGEROUS) or text.startswith(_DANGEROUS) else text
 
@@ -61,7 +64,7 @@ def parse_day(raw: str) -> date:
 
 
 def filter_leads(status: str = '', date_from: date | None = None, date_to: date | None = None):
-    """Период включает обе границы (по UTC)."""
+    """The period includes both bounds (in UTC)."""
     qs = Lead.objects.all()
     if status:
         qs = qs.filter(status=status)
@@ -73,7 +76,7 @@ def filter_leads(status: str = '', date_from: date | None = None, date_to: date 
 
 
 def csv_response(queryset, *, user, channel: str, filters: dict) -> StreamingHttpResponse:
-    """Потоковый ответ + запись аудита (кто, когда, фильтр, число строк)."""
+    """Streaming response + audit record (who, when, filter, row count)."""
     count = queryset.count()
     LeadExportLog.objects.create(
         user=user if getattr(user, 'is_authenticated', False) else None,

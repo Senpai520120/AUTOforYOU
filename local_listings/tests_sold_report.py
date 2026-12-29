@@ -1,4 +1,7 @@
-"""Task 9.12: the admin aggregate «Де продали?» counts sold ads by the seller's answer, without personal data."""
+"""
+    Task 9.12: the admin aggregate «Де продали?» counts sold ads by the seller's answer, without personal
+    data.
+"""
 
 from datetime import datetime, timedelta
 

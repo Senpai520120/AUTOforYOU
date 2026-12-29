@@ -1,7 +1,7 @@
-# Вход через SSO (Keycloak + AD, задача SSO-1) - ТОЛЬКО для разработки.
+# SSO sign-in (Keycloak + AD, task SSO-1) — FOR DEVELOPMENT ONLY.
 #   docker compose -f docker-compose.yml -f docker-compose.sso.yml up -d --build
-# Раньше нужно поднять стек Users & Roles (D:\Django-application-e2e, ветка feature/active-directory):
-# он создаёт сеть sso-shared, где Keycloak доступен как `keycloak`. Секрет client - OIDC_CLIENT_SECRET в .env.
+# First start the Users & Roles stack (D:\Django-application-e2e, branch feature/active-directory):
+# it creates the sso-shared network, where Keycloak is reachable as `keycloak`. Client secret - OIDC_CLIENT_SECRET in .env.
 services:
   backend:
     networks:
@@ -10,8 +10,8 @@ services:
     environment:
       OIDC_ENABLED: "true"
       OIDC_CLIENT_ID: autoforyou
-      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:?задайте OIDC_CLIENT_SECRET в .env (dev-значение - в README)}
-      # Браузер ходит на localhost:8080, backend - на keycloak:8080; iss в токенах всегда localhost (KC_HOSTNAME).
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:?set OIDC_CLIENT_SECRET in .env (dev value - in README)}
+      # The browser goes to localhost:8080, the backend - to keycloak:8080; iss in tokens is always localhost (KC_HOSTNAME).
       OIDC_BROWSER_URL: http://localhost:8080/realms/myapp
       OIDC_BACKEND_URL: http://keycloak:8080/realms/myapp
       OIDC_ISSUER: http://localhost:8080/realms/myapp

@@ -1,6 +1,6 @@
 from django.db import migrations
 
-# УВАГА: підігнати ціни під реальні перед запуском у продакшені
+# WARNING: adjust the prices to the real ones before running in production
 TARIFFS = [
     # (code, name, type, price, currency, duration_days, description)
     ('renew_30', 'Продовження на 30 днів', 'renew', '49.00', 'UAH', 30,

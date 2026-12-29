@@ -4,16 +4,16 @@
  */
 import { test, expect, storageStatePath } from './fixtures';
 
-test.describe('Ліміт оголошень і пакет дилера', () => {
+test.describe('Listing limit and dealer package', () => {
   test.beforeEach(async ({ request }) => {
     const flags = await (await request.get('/api/v1/site-settings/')).json();
     test.skip(!flags.c2c_enabled, 'C2C вимкнено на цьому стеку');
   });
 
-  test.describe('дилер', () => {
+  test.describe('dealer', () => {
     test.use({ storageState: storageStatePath('dealer') });
 
-    test('бачить ліміт, пакет і куди залишити заявку @mobile', async ({ page }) => {
+    test('sees the limit, the package and where to leave a request @mobile', async ({ page }) => {
       await page.goto('/me/local-listings');
       const limit = page.getByRole('region', { name: 'Ліміт оголошень' });
       await expect(limit).toContainText(/Активних: \d+ з \d+/);
@@ -24,7 +24,7 @@ test.describe('Ліміт оголошень і пакет дилера', () => 
       )).toBeLessThanOrEqual(0);
     });
 
-    test('партнер бачить «Без обмежень» без пропозиції пакета', async ({ page }) => {
+    test('partner sees "No limits" without a package offer', async ({ page }) => {
       await page.route('**/api/v1/local/my-dealer-limit/', route => route.fulfill({
         json: { active: 12, limit: null, is_partner: true, package: null, plans: [] },
       }));
@@ -35,7 +35,7 @@ test.describe('Ліміт оголошень і пакет дилера', () => 
       await expect(limit.getByRole('link', { name: 'Залишити заявку' })).toHaveCount(0);
     });
 
-    test('надсилає всі готові чернетки й показує відмови', async ({ page }) => {
+    test('sends all ready drafts and shows the refusals', async ({ page }) => {
       await page.route('**/api/v1/local/drafts/submit/', route => route.fulfill({
         json: {
           rows: [
@@ -52,10 +52,10 @@ test.describe('Ліміт оголошень і пакет дилера', () => 
     });
   });
 
-  test.describe('не дилер', () => {
+  test.describe('not a dealer', () => {
     test.use({ storageState: storageStatePath('buyer') });
 
-    test('не бачить ліміту дилера', async ({ page }) => {
+    test('does not see the dealer limit', async ({ page }) => {
       await page.goto('/me/local-listings');
       await expect(page.getByRole('heading', { level: 1, name: 'Мої оголошення' })).toBeVisible();
       await expect(page.getByRole('region', { name: 'Ліміт оголошень' })).toHaveCount(0);

@@ -1,7 +1,8 @@
-"""Расчёт «під ключ» для SEO-страницы модели (задача 2.16).
+"""Turnkey calculation for the SEO page of a model (task 2.16).
 
-Формул здесь нет: подбор ставок - pricing.calculator.select_rates, расчёт - pricing.services.run_calculation.
-Модуль ничего не пишет в БД (ни Calculation, ни страницу).
+No formulas here: rate selection is pricing.calculator.select_rates, the calculation is
+pricing.services.run_calculation.
+The module writes nothing to the DB (neither Calculation nor the page).
 """
 import logging
 import uuid
@@ -39,9 +40,9 @@ from .models import (
 
 logger = logging.getLogger(__name__)
 
-CACHE_TTL = 600  # 10 минут; правка тарифов или страницы сбрасывает кэш сразу (версия + updated_at в ключе)
-CALC_SCHEMA = 'v2'  # 10.1: версия формы расчёта в кэше; менять при добавлении полей
-VERSION_KEY = 'landings:version'  # тот же ключ, что KEYS['landings_version'] в pricing.cache
+CACHE_TTL = 600  # 10 minutes; editing tariffs or the page drops the cache at once (version + updated_at in the key)
+CALC_SCHEMA = 'v2'  # 10.1: version of the calculation form in the cache; change it when fields are added
+VERSION_KEY = 'landings:version'  # the same key as KEYS['landings_version'] in pricing.cache
 
 
 def _cache_version() -> str:
@@ -85,13 +86,13 @@ def _cache_set(key: str, value) -> None:
 
 
 def cached_calculation(page: ModelLandingPage) -> dict | None:
-    """build_landing_calculation с кэшем. Ключ: версия каталога, страница, updated_at, дата расчёта."""
+    """build_landing_calculation with cache. Key: catalog version, page, updated_at, calculation date."""
     key = f'landings:calc:{CALC_SCHEMA}:{_cache_version()}:{page.pk}:{page.updated_at.timestamp()}:{timezone.localdate()}'
     hit = _cache_get(key)
     if hit is not None:
         return hit['calc']
     calc = build_landing_calculation(page)
-    _cache_set(key, {'calc': calc})  # None (нет расчёта) тоже кэшируется
+    _cache_set(key, {'calc': calc})  # None (no calculation) is cached too
     return calc
 
 
@@ -122,7 +123,7 @@ def _build_price_table(page: ModelLandingPage, today: date) -> dict | None:
 
 
 def _inputs(page: ModelLandingPage) -> dict | None:
-    """Входы расчёта из полей страницы; None - не хватает обязательного."""
+    """Calculation inputs from the page fields; None — a required one is missing."""
     is_ev = page.fuel_type in EV_FUEL_TYPES
     if (page.auction_price_usd is None or not page.fuel_type or page.calc_year is None
             or not (page.auction_location and page.us_port and page.eu_port)):
@@ -154,9 +155,10 @@ def _inputs_snapshot(page: ModelLandingPage, inputs: dict, calc_date: date) -> d
 
 
 def build_landing_calculation(page: ModelLandingPage, *, now=None) -> dict | None:
-    """Полный расчёт по входам страницы или None (входы неполны / нет активных ставок).
+    """Full calculation from the page inputs, or None (inputs incomplete / no active rates).
 
-    Деньги - строками Decimal. `rates_snapshot` - только для снимка заявки, в публичный API не отдаётся.
+    Money as Decimal strings. `rates_snapshot` is only for the lead snapshot, it is not returned by the
+    public API.
     """
     inputs = _inputs(page)
     if inputs is None:
@@ -166,7 +168,7 @@ def build_landing_calculation(page: ModelLandingPage, *, now=None) -> dict | Non
     if selected.missing:
         return None
 
-    # Город доставки по Украине на странице не выбран: ua_delivery остаётся «уточнюється менеджером».
+    # No Ukrainian delivery city is chosen on the page: ua_delivery stays «уточнюється менеджером».
     try:
         result = run_calculation(selected, inputs, calc_date)
     except MissingRate:
@@ -200,7 +202,10 @@ def can_publish(page: ModelLandingPage) -> bool:
 
 
 def unique_text_length(page: ModelLandingPage) -> int:
-    """Длина уникального текста: вступ + опис + «що входить у ціну» (после strip). Заголовки, meta и FAQ не считаются."""
+    """
+    Length of the unique text: intro + description + "what is included in the price" (after strip).
+    Headings, meta and FAQ are not counted.
+"""
     return sum(len((getattr(page, f) or '').strip()) for f in ('intro', 'description', 'included_text'))
 
 
@@ -210,7 +215,7 @@ def text_length_error(page: ModelLandingPage) -> str | None:
 
 
 def thin_published_pages() -> list[ModelLandingPage]:
-    """Опубликованные страницы с текстом короче порога (для launch_check)."""
+    """Published pages with text shorter than the threshold (for launch_check)."""
     minimum = LandingSettings.get_solo().min_text_chars
     return [p for p in published_pages() if unique_text_length(p) < minimum]
 
@@ -220,7 +225,7 @@ def published_pages():
 
 
 def get_published_page(slug: str) -> tuple[ModelLandingPage, dict] | None:
-    """Опубликованная страница и её расчёт. Нет страницы, черновик или расчёт не получается - None."""
+    """Published page and its calculation. No page, a draft, or no calculation — None."""
     page = published_pages().filter(slug=slug).first()
     if page is None or page.has_draft_marker():
         return None
@@ -289,7 +294,7 @@ def available_selections() -> list[tuple[LandingSelection, list]]:
 
 
 def lead_calculation_snapshot(page: ModelLandingPage, calc: dict) -> dict:
-    """Снимок для Lead.calculation_snapshot: форма та же, что у build_calculation_snapshot."""
+    """Snapshot for Lead.calculation_snapshot: same shape as build_calculation_snapshot."""
     return {
         'landing_slug': page.slug,
         'created_at': timezone.now().isoformat(),
@@ -305,7 +310,7 @@ def lead_calculation_snapshot(page: ModelLandingPage, calc: dict) -> dict:
 
 
 def publication_warning() -> str | None:
-    """Предупреждение админке: опубликовано больше рекомендованного. Публикацию не блокирует."""
+    """Warning to the admin: more pages published than recommended. Does not block publication."""
     limit = LandingSettings.get_solo().max_published
     count = published_pages().count()
     if count > limit:

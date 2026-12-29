@@ -2,9 +2,9 @@
 import { useEffect, useRef } from 'react';
 
 /**
- * setInterval, який стоїть на паузі, поки вкладка прихована
- * (document.visibilityState !== 'visible'), і робить негайний виклик
- * при поверненні на вкладку. Перший виклик при монтуванні — на боці споживача.
+ * setInterval that is paused while the tab is hidden
+ * (document.visibilityState !== 'visible'), and makes an immediate call
+ * when the tab is returned to. The first call on mount is on the consumer's side.
  */
 export function useVisibleInterval(callback: () => void, ms: number, enabled = true) {
   const cbRef = useRef(callback);

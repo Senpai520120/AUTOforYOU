@@ -1,4 +1,4 @@
-# Режимы selfsigned и letsencrypt: :80 отдаёт только ACME-challenge и 301 на https.
+# selfsigned and letsencrypt modes: :80 serves only the ACME challenge and a 301 to https.
 server {
     listen 80 default_server;
     server_name ${SERVER_NAMES};
@@ -7,8 +7,8 @@ server {
         root /var/www/certbot;
     }
 
-    # Живость по http (healthcheck контейнера, задача 7.3): без редиректа; для Django запрос "https".
-    # proxy-common.conf не подключаем: он ставит X-Forwarded-Proto из $forwarded_proto (здесь нужен https).
+    # Liveness over http (container healthcheck, task 7.3): no redirect; for Django the request is "https".
+    # proxy-common.conf is not included: it sets X-Forwarded-Proto from $forwarded_proto (https is needed).
     location = /healthz {
         limit_req zone=health burst=10 nodelay;
         limit_req_status 429;
@@ -30,13 +30,13 @@ server {
     }
 }
 
-# Внутренний хост docker-сети (INTERNAL_MEDIA_URL, фото для OG-картинок, задача 6.3b):
-# только /media/ по http, без редиректа. Остальное снаружи с этим Host недоступно.
+# Internal docker-network host (INTERNAL_MEDIA_URL, photos for OG images, task 6.3b):
+# only /media/ over http, no redirect. Everything else is unavailable from outside with this Host.
 server {
     listen 80;
     server_name ${INTERNAL_HOST};
 
-    # Только loopback и частные сети docker; снаружи (публичный IP) - 403.
+    # Only loopback and docker private networks; from outside (public IP) - 403.
     allow 127.0.0.1;
     allow 10.0.0.0/8;
     allow 172.16.0.0/12;

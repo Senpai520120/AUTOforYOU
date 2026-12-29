@@ -1,4 +1,4 @@
-"""Бизнес-логика заявок: создание, смена статуса, номер AFY-ГГГГ-NNNN, квалификация, журнал в группу."""
+"""Lead business logic: creation, status change, number AFY-YYYY-NNNN, qualification, journal to the group."""
 import calendar
 import html
 import logging
@@ -57,7 +57,7 @@ ALLOWED_TRANSITIONS: dict[str, set[str]] = {
     LeadStatus.SPAM: set(),
 }
 
-# Поля, которые принимаются из data (остальное сервис выставляет сам).
+# Fields accepted from data (the service sets the rest itself).
 _DATA_FIELDS = (
     'name', 'email', 'contact_method', 'contact_handle', 'comment', 'landing_slug',
     'budget_usd', 'needed_when', 'city', 'vehicle_label',
@@ -73,11 +73,11 @@ class InvalidTransition(Exception):
 
 
 class AlreadyTaken(Exception):
-    """Заявку уже взял другой брокер (API отвечает 409)."""
+    """Another broker has already taken the lead (the API answers 409)."""
 
 
 class PartnerNotConfigured(Exception):
-    """SiteSettings.partner_name пуст: заявки не принимаются (API отвечает 503)."""
+    """SiteSettings.partner_name is empty: leads are not accepted (the API answers 503)."""
 
 
 class PartnerChanged(Exception):
@@ -89,17 +89,20 @@ class AccountGone(Exception):
 
 
 class KeyConflict(Exception):
-    """Ключ идемпотентности уже занят заявкой с другим телефоном (API отвечает 409, без данных чужой заявки)."""
+    """
+    The idempotency key is already taken by a lead with another phone (the API answers 409, without the
+    data of the other lead).
+"""
 
 
 def notify_new_lead(lead_id: int) -> None:
-    """Личное уведомление брокеру (2.2). Без ПДн в логе."""
+    """Personal notification to the broker (2.2). No personal data in the log."""
     from .tasks import notify_broker_new_lead
     notify_broker_new_lead.delay(lead_id)
 
 
 def notify_journal(lead_id: int) -> None:
-    """Журнал в группу с партнёром (2.15): отдельная отправка, не влияет на уведомление брокеру."""
+    """Journal to the partner group (2.15): a separate send, it does not affect the broker notification."""
     from .tasks import send_journal_task
     send_journal_task.delay(lead_id)
 
@@ -124,7 +127,7 @@ def notify_client_status(user_id: int, public_id: str, status: str) -> None:
 
 
 def record_metric(event: str) -> None:
-    """Серверные счётчики (8.7): 'lead_created' -> metrics.lead. Не падает, без ПДн."""
+    """Server counters (8.7): 'lead_created' -> metrics.lead. Does not fail, no personal data."""
     if event == 'lead_created':
         metrics_services.record_metric(MetricKey.LEAD)
     else:
@@ -132,9 +135,11 @@ def record_metric(event: str) -> None:
 
 
 def _after_commit(lead_id: int, is_duplicate: bool = False) -> None:
-    # Сбой уведомления не должен ронять создание заявки; в лог только lead_id.
-    # Повтор (10.13): брокеру уведомление с пометкой и партнёру запись журнала с пометкой (это передача ПДн,
-    # согласие записано как у обычной заявки), но воронку (метрику lead_created) он не раздувает.
+    # A notification failure must not break lead creation; only lead_id goes into the log.
+    # Repeat (10.13): the broker gets the notice with a mark and the partner gets a journal entry with a mark
+    # (this is a transfer
+    # of personal data; consent is recorded as for an ordinary lead), but it does not inflate the funnel (the
+    # lead_created metric).
     hooks = [(notify_new_lead, (lead_id,)), (notify_journal, (lead_id,))]
     if not is_duplicate:
         hooks.append((record_metric, ('lead_created',)))
@@ -155,14 +160,14 @@ def _next_public_id(year: int) -> str:
 
 
 def add_months(dt: datetime, months: int) -> datetime:
-    """dt + months месяцев; если такого дня нет (31 августа + 6), берётся последний день месяца."""
+    """dt + months; if that day does not exist (31 August + 6), the last day of the month is taken."""
     index = dt.month - 1 + months
     year, month = dt.year + index // 12, index % 12 + 1
     return dt.replace(year=year, month=month, day=min(dt.day, calendar.monthrange(year, month)[1]))
 
 
 def lead_total_usd_full(lead) -> str | None:
-    """Полная сумма «з розмитненням» из снимка (10.1); для старых снимков — прежний total_usd."""
+    """Full sum «з розмитненням» from the snapshot (10.1); for old snapshots — the previous total_usd."""
     full = (lead.calculation_snapshot or {}).get('total_usd_full')
     if full:
         return str(full)
@@ -186,8 +191,8 @@ def build_calculation_snapshot(calculation) -> dict:
 
 
 def find_replay(key, phone: str) -> Lead | None:
-    """Заявка с этим ключом идемпотентности (точный повтор отправки) или None.
-    Ключ занят другим телефоном: KeyConflict (данные найденной заявки не раскрываются)."""
+    """Lead with this idempotency key (an exact resend) or None.
+    The key is taken by another phone: KeyConflict (the data of the found lead is not revealed)."""
     lead = Lead.objects.filter(idempotency_key=key).first()
     if lead is None:
         return None
@@ -204,10 +209,11 @@ def _lock_phone(phone: str) -> None:
 
 
 def find_phone_duplicate(phone: str, now=None) -> Lead | None:
-    """Корневая заявка окна LEAD_DUPLICATE_WINDOW_MINUTES с тем же нормализованным телефоном или None.
+    """Root lead of the LEAD_DUPLICATE_WINDOW_MINUTES window with the same normalized phone, or None.
     Closed requests and repeats of a closed root do not count: nobody would answer such a repeat.
-    Окно 0 выключает проверку. Граница: заявка ровно N минут назад уже вне окна. Если самая ранняя заявка
-    окна сама повтор, берётся её корень (цепочка не растёт)."""
+    Window 0 turns the check off. Boundary: a lead exactly N minutes ago is already outside the window. If
+    the earliest lead
+    of the window is itself a repeat, its root is taken (the chain does not grow)."""
     window = int(getattr(settings, 'LEAD_DUPLICATE_WINDOW_MINUTES', 0) or 0)
     if window <= 0 or not phone:
         return None
@@ -240,10 +246,10 @@ def lead_source(requested, *, calculation, listing, landing, local_listing):
 
 def create_lead(*, user, data: dict, calculation=None, listing=None, landing=None, local_listing=None,
                 idempotency_key=None, consent_method=ConsentMethod.LEAD_FORM, expected_partner=None) -> Lead:
-    """Создаёт заявку. data уже провалидирован сериализатором; телефон и атрибуция
-    нормализуются повторно (идемпотентно). Бросает PartnerNotConfigured при пустом partner_name.
-    idempotency_key (UUID) сохраняется; тот же телефон в окне даёт заявку-повтор (duplicate_of).
-    Гонку по ключу ловит вызывающий (IntegrityError на уникальном индексе)."""
+    """Creates a lead. data is already validated by the serializer; the phone and attribution
+    are normalized again (idempotently). Raises PartnerNotConfigured when partner_name is empty.
+    idempotency_key (UUID) is saved; the same phone within the window gives a repeat lead (duplicate_of).
+    The race on the key is caught by the caller (IntegrityError on the unique index)."""
     if calculation is not None and calculation.user_id is not None and (
             user is None or not getattr(user, 'is_authenticated', False) or calculation.user_id != user.pk):
         raise ValueError('Розрахунок належить іншому користувачу')
@@ -262,7 +268,7 @@ def create_lead(*, user, data: dict, calculation=None, listing=None, landing=Non
         data.get('source'), calculation=calculation, listing=listing, landing=landing, local_listing=local_listing,
     ) or LeadSource.LANDING
     if listing is not None:
-        # С лотом подпись формирует сервер: клиентскому значению не доверяем.
+        # With a lot, the server builds the signature: the client's value is not trusted.
         vehicle = listing.vehicle
         fields['vehicle_label'] = f'{vehicle.make} {vehicle.model}'.strip()[:150]
 
@@ -273,7 +279,8 @@ def create_lead(*, user, data: dict, calculation=None, listing=None, landing=Non
     total_usd = calculation.total_usd if calculation else None
     total_uah = calculation.total_uah if calculation else None
     if landing is not None:
-        # landing = (страница, расчёт): суммы считает сервер по входам страницы, клиентским не доверяем.
+        # landing = (page, calculation): the server computes the amounts from the page inputs; client values are not
+        # trusted.
         page, calc = landing
         snapshot = lead_calculation_snapshot(page, calc)
         total_usd, total_uah = Decimal(calc['total_usd']), Decimal(calc['total_uah'])
@@ -284,7 +291,7 @@ def create_lead(*, user, data: dict, calculation=None, listing=None, landing=Non
     journal_cfg = LeadJournalSettings.get_solo()
     budget = fields.get('budget_usd')
     if budget is not None:
-        # Автоматический ответ на вопрос о бюджете; брокер может поправить вручную.
+        # Automatic answer to the budget question; the broker can correct it by hand.
         fields['q_budget_ok'] = Decimal(str(budget)) >= journal_cfg.hot_budget_usd
     phone = normalize_phone(data.get('phone'))
     with transaction.atomic():
@@ -314,7 +321,7 @@ def create_lead(*, user, data: dict, calculation=None, listing=None, landing=Non
             **fields,
         )
         LeadStatusChange.objects.create(lead=lead, from_status='', to_status=LeadStatus.NEW, changed_by=user)
-        # Журнал згод (1.14): ті ж документи, що знімок на Lead; контакти не копіюються.
+        # Consent log (1.14): the same documents as the snapshot on Lead; contacts are not copied.
         documents = [ConsentDocument.LEAD_PROCESSING, ConsentDocument.PARTNER_TRANSFER]
         # The mailing consent is separate and only counts with an address to mail to and a published text (10.14).
         # A repeat gets no letter, so its address would get no unsubscribe link. An address that has opted out stays
@@ -358,7 +365,7 @@ def _lock_live_account(user_id) -> None:
 
 
 def change_status(lead: Lead, new_status: str, *, by, note: str = '', force: bool = False) -> Lead:
-    """Меняет статус и пишет журнал. force — переоткрытие (только admin, решает вызывающий)."""
+    """Changes the status and writes the journal. force — reopening (admin only, the caller decides)."""
     if new_status not in LeadStatus.values:
         raise InvalidTransition(f'Невідомий статус: {new_status}')
     with transaction.atomic():
@@ -396,13 +403,19 @@ def change_status(lead: Lead, new_status: str, *, by, note: str = '', force: boo
 
 
 def allowed_transitions(status: str) -> list[str]:
-    """Допустимые переходы из статуса в порядке LeadStatus (для кабинета, без дублирования на фронте)."""
+    """
+    Allowed transitions from a status, in LeadStatus order (for the cabinet, without duplication on the
+    front end).
+"""
     allowed = ALLOWED_TRANSITIONS.get(status, set())
     return [s for s in LeadStatus.values if s in allowed]
 
 
 def take_lead(lead: Lead, by) -> Lead:
-    """«Взяти в роботу»: назначает by и переводит new -> in_progress. Повтор своим - идемпотентен."""
+    """
+    «Взяти в роботу» (take into work): assigns `by` and moves new -> in_progress. A repeat by the same
+    user is idempotent.
+"""
     with transaction.atomic():
         lock_accounts(by.pk)
         locked = Lead.objects.select_for_update().get(pk=lead.pk)
@@ -458,8 +471,8 @@ def _move_reminder(locked: Lead, user) -> None:
 
 
 def broker_change_status(lead: Lead, new_status: str, *, by, note: str = '', is_admin: bool = False) -> Lead:
-    """Смена статуса из кабинета: чужую заявку (assigned_to другой) меняет только admin.
-    Переход из new автоматически назначает заявку на by (как take). force не принимается."""
+    """Status change from the cabinet: a lead assigned to someone else is changed only by admin.
+    A move from new assigns the lead to `by` automatically (like take). force is not accepted."""
     with transaction.atomic():
         lock_accounts(by.pk)
         locked = Lead.objects.select_for_update().get(pk=lead.pk)
@@ -475,7 +488,10 @@ def broker_change_status(lead: Lead, new_status: str, *, by, note: str = '', is_
 
 
 def set_partner_status(lead: Lead, value: str, *, by, is_admin: bool = False) -> Lead:
-    """Статус партнёра вручную; каждое изменение пишется в журнал (статус заявки не меняется)."""
+    """
+    The partner status is set by hand; each change is written to the journal (the lead status does not
+    change).
+"""
     with transaction.atomic():
         lock_accounts(by.pk)
         locked = Lead.objects.select_for_update().get(pk=lead.pk)
@@ -498,7 +514,10 @@ Q_FIELDS = ('q_budget_ok', 'q_term_ok', 'q_knows_repair', 'q_ready_deposit')
 
 
 def compute_qualification(lead: Lead, cfg: LeadJournalSettings | None = None) -> str:
-    """hot: «так» не меньше hot_min_score из четырёх; cold: ответили на все, но меньше; иначе unrated."""
+    """
+    hot: «так» answers are at least hot_min_score out of four; cold: all answered, but fewer; otherwise
+    unrated.
+"""
     cfg = cfg or LeadJournalSettings.get_solo()
     answers = [getattr(lead, f) for f in Q_FIELDS]
     if any(a is None for a in answers):
@@ -507,8 +526,9 @@ def compute_qualification(lead: Lead, cfg: LeadJournalSettings | None = None) ->
 
 
 def qualify_lead(lead: Lead, answers: dict, *, by, is_admin: bool = False) -> Lead:
-    """Записывает ответы (ключи Q_FIELDS; None очищает) и пересчитывает qualification по порогам из админки.
-    Если на бюджет не ответили, а он известен - ответ считается автоматически."""
+    """Records the answers (keys Q_FIELDS; None clears them) and recalculates qualification by the admin
+thresholds.
+    If the budget question was not answered but the budget is known, the answer is computed automatically."""
     unknown = set(answers) - set(Q_FIELDS)
     if unknown:
         raise ValueError(f'Невідомі поля: {sorted(unknown)}')
@@ -528,14 +548,18 @@ def qualify_lead(lead: Lead, answers: dict, *, by, is_admin: bool = False) -> Le
     return lead
 
 
-# Телефоноподобно: 7+ цифр, между которыми только пробел/дефис/скобки/точка, но не «Mazda 3 2019» (цифры в разных словах).
+# Phone-like: 7+ digits separated only by spaces/hyphens/brackets/dots, but not «Mazda 3 2019» (digits in
+# different words).
 _PHONE_LIKE = re.compile(r'\+?\d(?:[ \-().]?\d){6,}')
 _LINK_MARKERS = ('/', 'http', 't.me', 'www.')
 NOT_SET = 'не вказано'
 
 
 def _journal_safe(value: str) -> str:
-    """Свободный текст в группу: 7+ цифр подряд (с разделителями), @, e-mail, ссылки и ники -> «не вказано»."""
+    """
+    Free text to the group: 7+ digits in a row (with separators), @, e-mail, links and nicknames -> «не
+    вказано».
+"""
     value = (value or '').strip()
     low = value.lower()
     if not value or '@' in value or any(m in low for m in _LINK_MARKERS) or _PHONE_LIKE.search(value):
@@ -544,7 +568,7 @@ def _journal_safe(value: str) -> str:
 
 
 def _journal_car(lead: Lead) -> str:
-    """Марка/модель только из лота или расчёта, но не из клиентского vehicle_label."""
+    """Make/model only from the lot or the calculation, not from the client's vehicle_label."""
     if lead.listing_id:
         vehicle = lead.listing.vehicle
         return _journal_safe(f'{vehicle.make} {vehicle.model}')
@@ -557,8 +581,8 @@ def _journal_car(lead: Lead) -> str:
 
 
 def journal_text(lead: Lead) -> str:
-    """Текст для группы с партнёром по белому списку: AFY-ID, авто, бюджет, город, время UTC.
-    Имя, телефон, email, комментарий и ссылки сюда не попадают никогда."""
+    """Text for the partner group from an allowlist: AFY-ID, car, budget, city, UTC time.
+    Name, phone, email, comment and links never go here."""
     from . import notify
     budget = f'${notify._money(lead.budget_usd)}' if lead.budget_usd is not None else NOT_SET
     when = lead.created_at.astimezone(UTC).strftime('%Y-%m-%d %H:%M')
@@ -585,11 +609,11 @@ def _save_journal_message(lead_id: int, message_id: int) -> None:
 
 
 def send_journal_message(lead_id: int) -> str:
-    """Шлёт запись в LEAD_JOURNAL_CHAT_ID и сохраняет journal_message_id.
-    Возврат: sent / already_sent / in_progress / disabled / not_found / failed (failed - повторить) /
-    unsaved (доставлено, но id не записан: следующий запуск допишет его из кэша, второго сообщения не будет).
-    Отправка идёт вне транзакции: перед ней атомарно ставится метка journal_sending_at.
-    Исключения не пробрасываются, в лог идут только lead_id и класс ошибки."""
+    """Sends the entry to LEAD_JOURNAL_CHAT_ID and saves journal_message_id.
+    Returns: sent / already_sent / in_progress / disabled / not_found / failed (failed - retry) /
+    unsaved (delivered, but the id is not saved: the next run will add it from the cache; no second message).
+    The send runs outside the transaction: the journal_sending_at mark is set atomically before it.
+    Exceptions are not propagated; only lead_id and the error class go into the log."""
     from telegram_bot import sender
     from telegram_bot.provider import telegram_configured
 
@@ -630,16 +654,16 @@ def send_journal_message(lead_id: int) -> str:
     return 'sent'
 
 
-# ─── Обезличивание при удалении аккаунта (1.8) ─────────────────────────────────
+# ─── Anonymization on account deletion (1.8) ─────────────────────────────────
 
 def erase_leads(queryset) -> int:
-    """Стирает контакты в заявках, отвязывает их от аккаунта и ставит отметку anonymized_at.
+    """Erases contacts in leads, unlinks them from the account and sets the anonymized_at mark.
 
-    Не трогает то, что нужно для сверки с партнёром и доказательства согласий (2.15):
+    Does not touch what is needed for partner reconciliation and proof of consent (2.15):
     public_id, partner_name/partner_status, journal_message_id, attribution_until,
-    calculation_snapshot, UTM, журналы статусов (кроме текста заметок) и экспорта, ConsentRecord.
-    Referrer and page addresses stay: core.attribution stores them without query and fragment already.
-    Возвращает число заявок.
+    calculation_snapshot, UTM, status journals (except the text of notes) and exports, ConsentRecord.
+    Referrer and page addresses stay: core.attribution already stores them without query and fragment.
+    Returns the number of leads.
     """
     from users.display import DELETED_NAME
 

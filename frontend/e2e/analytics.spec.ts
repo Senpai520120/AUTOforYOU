@@ -1,11 +1,13 @@
 /**
- * E2E: аналітика GA4 і Cloudflare Web Analytics (задача 3.5, 🔒).
+ * E2E: GA4 analytics and Cloudflare Web Analytics (task 3.5, 🔒).
  *
- * ID у e2e-стеку не задані, тому публічні налаштування підміняються через page.route (поле analytics),
- * а скрипти провайдерів — заглушками: у мережу тести не ходять. Набір ID на клієнті, а CSP стенду
- * зібрана без доменів аналітики (вони додаються лише за заданих ID у .env) і не пустила б заглушки,
- * тому CSP вимкнено. Домени в CSP за наявності ID перевіряє крок CI «nginx -t for every TLS_MODE».
- * Тестові ID навмисно не схожі на справжні ключі (gitleaks).
+ * IDs are not set in the e2e stack, so the public settings are replaced via page.route (analytics field),
+ * and the provider scripts are stubs: the tests do not go out to the network. The IDs set on the client,
+ * and the stand's CSP, which is built without analytics domains (they are added only when IDs are set in
+ * .env),
+ * would not let the stubs in, so CSP is disabled. Domains in CSP when IDs are present are checked by the CI
+ * step
+ * "nginx -t for every TLS_MODE". Test IDs are deliberately not like real keys (gitleaks).
  */
 import type { Page, Request } from '@playwright/test';
 import { test, expect } from './fixtures';
@@ -55,8 +57,8 @@ async function calculate(page: Page) {
   await expect(page.getByRole('heading', { name: 'Залишити заявку брокеру' })).toBeVisible();
 }
 
-test.describe('GA4: тільки після згоди', () => {
-  test('до вибору і після «Лише необхідні» запитів і скриптів GA немає', async ({ page }) => {
+test.describe('GA4: only after consent', () => {
+  test('before the choice and after «Лише необхідні» there are no GA requests or scripts', async ({ page }) => {
     await mockProviders(page, { analytics: { ga4_id: GA_ID } });
     await expectNoRequest(page, isGa, async () => {
       await page.goto('/');
@@ -69,7 +71,7 @@ test.describe('GA4: тільки після згоди', () => {
     expect(await page.evaluate(() => typeof (window as unknown as { gtag?: unknown }).gtag)).toBe('undefined');
   });
 
-  test('«Прийняти всі»: скрипт запитано, подія generate_lead із source без ПДн', async ({ page }) => {
+  test('«Прийняти всі»: script requested, generate_lead event with source without personal data', async ({ page }) => {
     await mockProviders(page, { analytics: { ga4_id: GA_ID } });
     await page.goto('/');
     const scriptReq = page.waitForRequest((r) => r.url().includes('googletagmanager.com/gtag/js'));
@@ -96,7 +98,7 @@ test.describe('GA4: тільки після згоди', () => {
     for (const secret of ['Аналітика', '067', '765', 'analytics@e2e.test']) expect(layer).not.toContain(secret);
   });
 
-  test('відкликання згоди на /cookies: cookie _ga видалено, відправка вимкнена, події не йдуть', async ({ page }) => {
+  test('consent revoked on /cookies: _ga cookie deleted, sending off, no events are sent', async ({ page }) => {
     await mockProviders(page, { analytics: { ga4_id: GA_ID } });
     await page.goto('/');
     await choose(page, 'Прийняти всі');
@@ -108,7 +110,7 @@ test.describe('GA4: тільки після згоди', () => {
     await page.getByRole('button', { name: 'Відкликати згоду' }).click();
 
     await expect(gaScripts(page)).toHaveCount(0);
-    // Consent Mode: GA повідомлено, що зберігання заборонено.
+    // Consent Mode: GA is told that storage is forbidden.
     expect(await dataLayer(page)).toContain('"analytics_storage":"denied"');
     expect(await page.evaluate(() => document.cookie)).not.toMatch(/_ga/);
     expect(await page.evaluate((id) => (window as unknown as Record<string, unknown>)[`ga-disable-${id}`], GA_ID)).toBe(true);
@@ -118,7 +120,7 @@ test.describe('GA4: тільки після згоди', () => {
     await expect(gaScripts(page)).toHaveCount(0);
   });
 
-  test('стара згода «all» при новій версії документів і reconsent: GA не стартує (гонка запитів)', async ({ page }) => {
+  test('old consent "all" with a new version of the documents and reconsent: GA does not start (request race)', async ({ page }) => {
     await mockProviders(page, {
       analytics: { ga4_id: GA_ID },
       settings: { legal_docs_version: 'new', legal_docs_reconsent_required: true },
@@ -132,7 +134,7 @@ test.describe('GA4: тільки після згоди', () => {
     await expect(gaScripts(page)).toHaveCount(0);
   });
 
-  test('адреса в GA без query: page_location і page_referrer не містять «?» і токенів', async ({ page }) => {
+  test('address in GA without query: page_location and page_referrer contain no "?" and no tokens', async ({ page }) => {
     await mockProviders(page, { analytics: { ga4_id: GA_ID } });
     await page.goto('/');
     await choose(page, 'Прийняти всі');
@@ -150,7 +152,7 @@ test.describe('GA4: тільки після згоди', () => {
     expect(layer).toContain('"page_view"');
   });
 
-  test('/verify-email: токен прибрано з адреси й не потрапляє в GA', async ({ page }) => {
+  test('/verify-email: token removed from the address and does not reach GA', async ({ page }) => {
     await mockProviders(page, { analytics: { ga4_id: GA_ID } });
     await page.goto('/');
     await choose(page, 'Прийняти всі');
@@ -160,7 +162,7 @@ test.describe('GA4: тільки після згоди', () => {
     expect(await dataLayer(page)).not.toContain('SECRETTOK');
   });
 
-  test('перемикання «Прийняти всі» → «Лише необхідні» на /cookies вивантажує GA', async ({ page }) => {
+  test('switching «Прийняти всі» → «Лише необхідні» on /cookies unloads GA', async ({ page }) => {
     await mockProviders(page, { analytics: { ga4_id: GA_ID } });
     await page.goto('/');
     await choose(page, 'Прийняти всі');
@@ -172,13 +174,13 @@ test.describe('GA4: тільки після згоди', () => {
     await expect(gaScripts(page)).toHaveCount(0);
     expect(await page.evaluate(() => document.cookie)).not.toMatch(/_ga/);
     expect(await page.evaluate((id) => (window as unknown as Record<string, unknown>)[`ga-disable-${id}`], GA_ID)).toBe(true);
-    // Повторна згода в тій самій вкладці: вимірювання повертається без перезавантаження.
+    // Repeated consent in the same tab: measurement resumes without a reload.
     await page.getByRole('button', { name: 'Прийняти всі' }).click();
     expect(await page.evaluate((id) => (window as unknown as Record<string, unknown>)[`ga-disable-${id}`], GA_ID)).toBe(false);
     expect(await dataLayer(page)).toContain('"analytics_storage":"granted"');
   });
 
-  test('пошкоджене cookie_consent = «не вибрано», GA не стартує', async ({ page }) => {
+  test('corrupted cookie_consent = "not selected", GA does not start', async ({ page }) => {
     await mockProviders(page, { analytics: { ga4_id: GA_ID } });
     await page.addInitScript(() => window.localStorage.setItem('cookie_consent', '{"level":"all"'));
     await expectNoRequest(page, isGa, async () => {
@@ -188,7 +190,7 @@ test.describe('GA4: тільки після згоди', () => {
     await expect(gaScripts(page)).toHaveCount(0);
   });
 
-  test('усі ID порожні + «Прийняти всі»: нічого не завантажується, помилок у консолі немає', async ({ page }) => {
+  test('all IDs empty + «Прийняти всі»: nothing is loaded, no errors in console', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -202,7 +204,7 @@ test.describe('GA4: тільки після згоди', () => {
     expect(errors.filter((e) => !/Failed to load resource/.test(e))).toEqual([]);
   });
 
-  test('ID недопустимого формату: провайдер вимкнено, нічого не вставлено', async ({ page }) => {
+  test('invalid ID format: provider disabled, nothing inserted', async ({ page }) => {
     await mockProviders(page, { analytics: { ga4_id: 'G-"><script>', cloudflare_token: 'bad token"' } });
     await expectNoRequest(page, (r) => isGa(r) || isCf(r), async () => {
       await page.goto('/');
@@ -212,7 +214,7 @@ test.describe('GA4: тільки після згоди', () => {
     await expect(page.locator('script[data-afy-analytics]')).toHaveCount(0);
   });
 
-  test('скрипт GA заблоковано: калькулятор і заявка працюють', async ({ page }) => {
+  test('GA script blocked: calculator and lead form work', async ({ page }) => {
     const pageErrors: string[] = [];
     page.on('pageerror', (e) => pageErrors.push(e.message));
     await mockProviders(page, { analytics: { ga4_id: GA_ID }, blockScripts: true });
@@ -224,8 +226,8 @@ test.describe('GA4: тільки після згоди', () => {
   });
 });
 
-test.describe('Cloudflare Web Analytics: без cookie й без згоди', () => {
-  test('скрипт вантажиться до вибору, завантажувач сам cookie не ставить, GA не чіпає', async ({ page, context }) => {
+test.describe('Cloudflare Web Analytics: no cookie and no consent', () => {
+  test('script loads before the choice, the loader sets no cookie itself, GA is not touched', async ({ page, context }) => {
     await mockProviders(page, { analytics: { cloudflare_token: CF_TOKEN } });
     const cfReq = page.waitForRequest((r) => r.url().includes('static.cloudflareinsights.com/beacon.min.js'));
     await expectNoRequest(page, isGa, async () => {
@@ -238,7 +240,7 @@ test.describe('Cloudflare Web Analytics: без cookie й без згоди', ()
     expect(names.filter((n) => n.startsWith('_ga') || n.startsWith('__cf'))).toEqual([]);
   });
 
-  test('токен порожній: запитів до Cloudflare немає', async ({ page }) => {
+  test('empty token: no requests to Cloudflare', async ({ page }) => {
     await mockProviders(page, { analytics: { ga4_id: GA_ID } });
     await expectNoRequest(page, isCf, async () => {
       await page.goto('/');

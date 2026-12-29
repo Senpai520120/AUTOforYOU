@@ -1,4 +1,4 @@
-"""Устойчивость API (задача 10.16, E3): NUL-байт в query -> 400, throttle переживает падение кэша."""
+"""API resilience (task 10.16, E3): NUL byte in query -> 400, throttle survives a cache failure."""
 import os
 import tempfile
 import time
@@ -43,7 +43,7 @@ class NulByteQueryTests(TestCase):
         self.assertEqual(self.get('/api/v1/site-settings/?x=abc').status_code, 200)
 
     def test_literal_percent_zero_zero_text_is_not_nul(self):
-        # %2500 - это литерал «%00» после декодирования, не NUL; но подстрока '%00' в сыром виде не встречается.
+        # %2500 is the literal "%00" after decoding, not NUL; but the substring '%00' does not occur in raw form.
         self.assertEqual(self.get('/api/v1/site-settings/?x=%2500').status_code, 200)
 
 
@@ -83,7 +83,7 @@ REDIS_DOWN = (redis.exceptions.ConnectionError('down'), ConnectionError('down'),
 
 
 class ThrottleBrokenCacheMixin:
-    """Подменяет кэш throttle (не весь cache проекта: капча и идемпотентность живут отдельно)."""
+    """Replaces the throttle cache (not the whole project cache: captcha and idempotency live separately)."""
 
     def break_throttle_cache(self, exc):
         patcher = mock.patch.object(SimpleRateThrottle, 'cache', broken_cache(exc))

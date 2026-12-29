@@ -1,4 +1,7 @@
-/** Параметри фільтра каталогу /ua, що рахуються у лічильнику (без `page` і `ordering` — це не відбір). */
+/**
+ * Parameters of the /ua catalog filter that are counted in the counter (without `page` and `ordering` — they
+ * are not a selection).
+ */
 export const COUNTED_FILTER_KEYS = [
   'make_id', 'model_id', 'make', 'model', 'year_min', 'year_max', 'price_min', 'price_max',
   'fuel_type', 'transmission', 'body_type', 'region', 'city',
@@ -10,7 +13,7 @@ export const COUNTED_FILTER_KEYS = [
 /** Radiuses of «city + N km» in km, the same list as the backend's (9.8). Not counted: without a city it selects nothing. */
 export const RADIUS_OPTIONS_KM = ['25', '50', '100', '200'] as const;
 
-/** Кількість непорожніх параметрів фільтра. `get` — `sp.get` або читання з searchParams сторінки. */
+/** The number of non-empty filter parameters. `get` — `sp.get`, or reading from the page's searchParams. */
 export function countActiveFilters(get: (key: string) => string | string[] | null | undefined): number {
   return COUNTED_FILTER_KEYS.filter((k) => {
     const raw = get(k);

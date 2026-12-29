@@ -1,155 +1,154 @@
-# RUNBOOK: упало — что делать
+# RUNBOOK: something broke — what to do
 
-Для одного человека на сервере, без опыта администрирования. Все команды выполняются из папки проекта на VPS.
-Команды сверены со скриптами и `docker-compose.yml`, но на настоящем сервере ещё не прогонялись: при первых учениях (конец файла) исправить здесь то, что отличается.
+For one person running the server, with no system administration experience. All commands are run from the project folder on the VPS.
+The commands were checked against the scripts and `docker-compose.yml`, but they have not yet been run on a real server: during the first drills (end of the file), fix here whatever differs.
 
-## Перед любым действием
+## Before any action
 
 ```bash
-docker compose --profile letsencrypt ps        # кто запущен (без профиля certbot не виден)
-docker compose logs --tail 100 <сервис>        # db, redis, backend, frontend, nginx, bot, celery_worker, celery_beat, backup, certbot
-df -h                                          # место на диске
-./scripts/check-memory.sh                      # память контейнеров
+docker compose --profile letsencrypt ps        # who is running (without the profile certbot is not visible)
+docker compose logs --tail 100 <service>       # db, redis, backend, frontend, nginx, bot, celery_worker, celery_beat, backup, certbot
+df -h                                          # disk space
+./scripts/check-memory.sh                      # container memory
 ```
 
-**Никогда не выполнять `docker compose down -v`: `-v` удаляет том с базой данных.**
+**Never run `docker compose down -v`: `-v` deletes the database volume.**
 
-Перед ручными `docker compose up …` взять тег рабочих образов, иначе Compose будет искать образ `:local`:
+Before manual `docker compose up …`, take the tag of the working images, otherwise Compose will look for the `:local` image:
 
 ```bash
 export IMAGE_TAG=$(cat .deploy/current_tag)
 ```
 
-Откат кода: `./deploy.sh --rollback` поднимает образы прошлого деплоя. Данные БД он не откатывает.
+Code rollback: `./deploy.sh --rollback` brings up the images of the previous deploy. It does not roll back the database data.
 
-Ограничение отката: задачи новой версии, оставшиеся в очереди Redis, прежний worker с незнакомыми именем или
-аргументами не выполнит и потеряет. После отката проверьте в логах `celery_worker` ошибки unregistered/TypeError.
+Rollback limitation: tasks of the new version that are still in the Redis queue, and the old worker with unknown names or arguments, will not run them and will lose them. After a rollback, check the `celery_worker` logs for unregistered/TypeError errors.
 
-После деплоя выполнить `docker compose exec backend python manage.py repeat_lead_erasure`: дочищает заявки, которые прежний worker стёр во время деплоя (повторный запуск безвреден).
+After a deploy, run `docker compose exec backend python manage.py repeat_lead_erasure`: it finishes erasing the leads that the old worker erased during the deploy (running it again is harmless).
 
-## Первые 15 минут (Перші 15 хвилин)
+## First 15 minutes
 
-Порядок при любой аварии. Сначала посмотреть и записать, потом чинить.
+The order for any incident. First look and write down, then fix.
 
-1. **0–2 мин. Что именно сломано.** `curl -I https://ваш-домен/healthz`, `docker compose --profile letsencrypt ps`. Записать время и симптом.
-2. **2–5 мин. Сохранить следы.** Логи контейнеров ротируются, поэтому сначала копия. В ней есть персональные данные: не коммитить и никуда не пересылать.
+1. **0–2 min. What exactly is broken.** `curl -I https://your-domain/healthz`, `docker compose --profile letsencrypt ps`. Record the time and the symptom.
+2. **2–5 min. Save the traces.** Container logs rotate, so make a copy first. It contains personal data: do not commit it or send it anywhere.
 
    ```bash
    (umask 077; docker compose logs --no-color --timestamps > ~/incident-$(date +%F-%H%M).log)
    ```
-3. **5–7 мин. Это утечка или взлом?** Чужие входы, незнакомые процессы или пользователи, изменённые файлы, секрет в публичном месте, данные у постороннего → сразу в раздел «Утечка персональных данных».
-4. **7–12 мин. Восстановить работу.** Только что был деплой → `./deploy.sh --rollback`. Иначе найти симптом в разделах 1–8. Перед действиями с БД: `./scripts/backup.sh --now`.
-5. **12–15 мин. Предупредить и записать.** Если заявки могли не дойти — сказать брокеру и после восстановления проверить их в админке. Записать, что сделано и помогло ли.
+3. **5–7 min. Is this a leak or a break-in?** Foreign logins, unknown processes or users, changed files, a secret in a public place, data in the hands of an outsider → go straight to the section "Personal data leak".
+4. **7–12 min. Restore the service.** Just deployed → `./deploy.sh --rollback`. Otherwise find the symptom in sections 1–8. Before any action on the database: `./scripts/backup.sh --now`.
+5. **12–15 min. Warn and record.** If leads may not have reached the broker, tell the broker and, after recovery, check them in the admin. Record what was done and whether it helped.
 
-## Утечка персональных данных
+## Personal data leak
 
-Что это: данные пользователей (заявки, аккаунты, переписка, документы из `private_media`, бэкапы) получил или мог получить посторонний. Подозрение обрабатывать так же, как факт.
+What it is: data of users (leads, accounts, correspondence, documents from `private_media`, backups) was obtained, or may have been obtained, by an outsider. Treat a suspicion the same way as a fact.
 
-1. **Зафиксировать.** Дата и время обнаружения, кто обнаружил, что увидел. От этого момента юрист отсчитывает сроки.
-2. **Сохранить доказательства.** Копия логов (команда выше), `./scripts/backup.sh --now`. Ничего не удалять, `docker compose down` не выполнять.
-3. **Остановить утечку** — по источнику:
-   - уязвимость сайта: `docker compose stop nginx` (сайт закрыт целиком), при необходимости ещё `docker compose stop bot celery_worker celery_beat`;
-   - чужой аккаунт сотрудника: админка → пользователи → снять «активный», сменить пароль;
-   - доступ к серверу: убрать лишние ключи из `~/.ssh/authorized_keys`, проверить пользователей и `docker compose ps`;
-   - секрет попал в git, чат или лог: перевыпустить (шаг 4). Удаление из файла или истории не помогает, секрет считается раскрытым.
-4. **Перевыпустить ключи**, начиная с раскрытого; при доступе к серверу — все. Новые значения — в `.env` и менеджер паролей.
-   - `SECRET_KEY` (все пользователи выйдут из аккаунтов);
-   - `POSTGRES_PASSWORD`: сначала в самой базе — `docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -c "\password"'`, затем в `.env` (`POSTGRES_PASSWORD` и `DATABASE_URL`);
-   - `REDIS_PASSWORD` и `REDIS_URL`; `INTERNAL_SSR_KEY`; `PHONE_LOG_IP_SALT` (обнулит статистику аномалий);
-   - в кабинетах сервисов: `TELEGRAM_BOT_TOKEN` (BotFather), `TELEGRAM_WEBHOOK_SECRET`, `EMAIL_HOST_PASSWORD`, ключи S3/R2 (`BACKUP_S3_*` и хранилища фото), `LIQPAY_PRIVATE_KEY`, `TURNSTILE_SECRET_KEY`, `OPENDATABOT_API_KEY`, `APIFY_TOKEN`, `CARVERTICAL_API_KEY`, `OIDC_CLIENT_SECRET`, `SENTRY_DSN`, адреса сторожа (`*_HEARTBEAT_URL`);
-   - `BACKUP_ENCRYPTION_PASSPHRASE`: старую не выбрасывать, без неё прежние копии не расшифровать;
-   - SSH-ключи и `SSH_KEY` в GitHub, пароли VPS, Cloudflare, регистратора, GitHub.
+1. **Record it.** Date and time of discovery, who discovered it, what they saw. The lawyer counts the deadlines from this moment.
+2. **Preserve the evidence.** A copy of the logs (command above), `./scripts/backup.sh --now`. Delete nothing, do not run `docker compose down`.
+3. **Stop the leak** — by its source:
+   - a site vulnerability: `docker compose stop nginx` (the site is closed entirely), and if needed also `docker compose stop bot celery_worker celery_beat`;
+   - a foreign employee account: admin → users → clear «активный» (active), change the password;
+   - access to the server: remove extra keys from `~/.ssh/authorized_keys`, check the users and `docker compose ps`;
+   - a secret got into git, a chat or a log: reissue it (step 4). Deleting it from the file or from the history does not help; the secret is considered exposed.
+4. **Reissue the keys**, starting with the exposed one; if the server was accessed — all of them. New values go into `.env` and the password manager.
+   - `SECRET_KEY` (all users will be logged out of their accounts);
+   - `POSTGRES_PASSWORD`: first in the database itself — `docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -c "\password"'`, then in `.env` (`POSTGRES_PASSWORD` and `DATABASE_URL`);
+   - `REDIS_PASSWORD` and `REDIS_URL`; `INTERNAL_SSR_KEY`; `PHONE_LOG_IP_SALT` (this resets the anomaly statistics);
+   - in the service dashboards: `TELEGRAM_BOT_TOKEN` (BotFather), `TELEGRAM_WEBHOOK_SECRET`, `EMAIL_HOST_PASSWORD`, S3/R2 keys (`BACKUP_S3_*` and the photo storage), `LIQPAY_PRIVATE_KEY`, `TURNSTILE_SECRET_KEY`, `OPENDATABOT_API_KEY`, `APIFY_TOKEN`, `CARVERTICAL_API_KEY`, `OIDC_CLIENT_SECRET`, `SENTRY_DSN`, the watchdog addresses (`*_HEARTBEAT_URL`);
+   - `BACKUP_ENCRYPTION_PASSPHRASE`: do not throw away the old one, the earlier copies cannot be decrypted without it;
+   - SSH keys and `SSH_KEY` in GitHub, VPS passwords, Cloudflare, the registrar, GitHub.
 
-   Применить: `docker compose up -d` (пересоздаст контейнеры с изменённым `.env`).
-5. **Оценить объём.** Какие данные, скольких людей, за какой период, откуда это известно: админка → журнал аудита, логи nginx и backend, журналы хостинга и Cloudflare.
-6. **Уведомить.** ⚠ **ВОПРОС ЮРИСТУ, до запуска:** кого уведомлять (Уповноважений ВРУ з прав людини, киберполиция, сами люди, регуляторы ЕС), в какие сроки и в какой форме. Пока ответа нет — связаться с юристом в день обнаружения. Ответ вписать сюда.
-7. **Вернуть работу и разобрать.** Закрыть причину, поднять сервисы (`docker compose up -d`), проверить вход и заявку, записать: что случилось, что затронуто, что сделано, что меняем.
+   Apply: `docker compose up -d` (recreates the containers with the changed `.env`).
+5. **Estimate the scope.** Which data, how many people, over what period, how it is known: admin → audit log, nginx and backend logs, hosting and Cloudflare logs.
+6. **Notify.** ⚠ **QUESTION FOR THE LAWYER, before launch:** whom to notify (the Ukrainian Parliament Commissioner for Human Rights, the cyberpolice, the people themselves, EU regulators), within what deadlines and in what form. While there is no answer, contact the lawyer on the day of discovery. Enter the answer here.
+7. **Restore the service and investigate.** Close the cause, bring the services up (`docker compose up -d`), check the login and a lead, and record: what happened, what is affected, what was done, what we are changing.
 
-## 1. Сайт не открывается
+## 1. The site does not open
 
-- **Проверка:** `curl -I https://ваш-домен/healthz`. Ошибка Cloudflare 52x означает, что Cloudflare работает, а сервер не отвечает.
-- **Действие:** `docker compose up -d nginx`. Если нет связи по SSH — перезагрузка из консоли Hetzner.
-- **Откат:** если сломалось после деплоя — `./deploy.sh --rollback`.
+- **Check:** `curl -I https://your-domain/healthz`. A Cloudflare error 52x means Cloudflare is working, but the server is not responding.
+- **Action:** `docker compose up -d nginx`. If there is no SSH connection — reboot from the Hetzner console.
+- **Rollback:** if it broke after a deploy — `./deploy.sh --rollback`.
 
-## 2. Backend отвечает 502
+## 2. Backend returns 502
 
-- **Проверка:** `docker compose logs --tail 100 backend nginx`. Подозрение на нехватку памяти — `./scripts/check-memory.sh`.
-- **Действие:** `docker compose restart backend`.
-- **Откат:** `./deploy.sh --rollback`. Если новая миграция уже применена — `./scripts/restore.sh backups/<дамп до деплоя>.dump`.
+- **Check:** `docker compose logs --tail 100 backend nginx`. If you suspect a lack of memory — `./scripts/check-memory.sh`.
+- **Action:** `docker compose restart backend`.
+- **Rollback:** `./deploy.sh --rollback`. If a new migration has already been applied — `./scripts/restore.sh backups/<dump from before the deploy>.dump`.
 
-## 3. База данных
+## 3. Database
 
-- **Проверка:** `/healthz` отвечает 503; `docker compose exec db pg_isready`.
-- **Действие:** `docker compose restart db`.
-- **Откат:** `./scripts/restore.sh backups/<файл>.dump` (сначала сам делает страховочный дамп). Копия вне сервера: `.dump.gpg` из R2, порядок — `DEPLOY_NOTES.md`.
+- **Check:** `/healthz` returns 503; `docker compose exec db pg_isready`.
+- **Action:** `docker compose restart db`.
+- **Rollback:** `./scripts/restore.sh backups/<file>.dump` (it first makes a safety dump by itself). An off-server copy: `.dump.gpg` from R2, order — `DEPLOY_NOTES.md`.
 
-### Медленные запросы
+### Slow queries
 
-Ошибки запросов база пишет без текста запроса и строки `DETAIL` (в них бывают данные людей); сам запрос ищите в логе `backend` или в Sentry.
+The database writes query errors without the query text and without the `DETAIL` line (they can contain people's data); find the query itself in the `backend` log or in Sentry.
 
-По умолчанию лог выключен: значения (имя, телефон, email) подставлены прямо в текст запроса и попадут в лог. Значения bind-параметров не логируются, но эту подстановку настройка убрать не может. Включать только на время разбора:
+By default the log is off: values (name, phone, email) are substituted directly into the query text and would get into the log. Bind parameter values are not logged, but this setting cannot remove that substitution. Enable it only for the time of the analysis:
 
-1. В `.env`: `POSTGRES_SLOW_QUERY_MS=1000` (порог в мс), затем `docker compose up -d --no-deps db` (база перезапустится, сайт на несколько секунд ответит 503).
+1. In `.env`: `POSTGRES_SLOW_QUERY_MS=1000` (threshold in ms), then `docker compose up -d --no-deps db` (the database restarts, the site responds with 503 for a few seconds).
 2. `docker compose logs db | grep 'duration:'`.
-3. Вернуть `-1` и повторить команду из п. 1. Записи удаляются вместе с пересозданным контейнером; выписки с данными людей не сохранять.
+3. Set it back to `-1` and repeat the command from step 1. The records are deleted together with the recreated container; do not keep extracts with people's data.
 
-## 4. Redis или Celery: заявки не приходят брокеру, сторож прислал оповещение
+## 4. Redis or Celery: leads do not reach the broker, the watchdog sent an alert
 
-`/healthz` проверяет только БД и Redis, поэтому при мёртвом Celery сайт выглядит здоровым. Об этом сообщает сервис-сторож (`CELERY_HEARTBEAT_URL`).
+`/healthz` checks only the database and Redis, so with dead Celery the site looks healthy. This is reported by the watchdog service (`CELERY_HEARTBEAT_URL`).
 
-- **Проверка:**
+- **Check:**
   - `docker compose exec celery_worker celery -A core inspect ping`
-  - `docker compose exec redis redis-cli LLEN celery` (очередь; пароль контейнер берёт сам из `REDISCLI_AUTH` в docker-compose.yml, в командной строке его нет)
-  - админка → «Невдалі завдання»
-- **Действие:** `docker compose restart celery_worker celery_beat`.
-- **Что с заявками:** они лежат в БД и досылаются автоматически (`resend-undelivered-leads`), вручную — «повторно» в админке.
-- **Алерт «ростуть невдалі завдання»** (`FAILED_TASK_ALERT_*`): приходит раз в 10 минут проверки, если за окно упало не меньше порога задач; тот же набор задач повторно не шлётся 6 часов. В сообщении — имена задач и счётчик. Смотреть: админка → «Невдалі завдання», затем `docker compose logs --tail 200 celery_worker`. Чинить причину, затем админка → «Невдалі завдання» → действие «Повторити вибрані завдання» (право `task_ledger.retry_failedtask` + роль admin; только безопасные задачи из `task_ledger/retry.py` без скрытых аргументов, один раз на запись, пишется в журнал аудита). Остальные повторять вручную по их описанию; алерт сам не прекращается, пока записи в окне, это нормально. Лучше задать оба канала (Telegram и email): письмо ставится в очередь, и если оно упадёт, повторный алерт придёт только после паузы.
-- **Алерт «заявка не доставлена брокеру» / «заявки без відповіді»** (`FAILED_TASK_ALERT_*`): первый — номер заявки и ссылка, Telegram и email брокеру не сработали после всех попыток: проверить `TELEGRAM_BROKER_CHAT_ID`/адрес брокера в админке «Налаштування сповіщень», связаться с брокером напрямую, в админке — «повторно». Второй (раз в час, не чаще раза в 6 часов для того же набора) — число заявок без ответа дольше 2 и 24 часов и ссылка на список: позвонить брокеру; пороги — `LEAD_UNANSWERED_*`.
+  - `docker compose exec redis redis-cli LLEN celery` (the queue; the container takes the password itself from `REDISCLI_AUTH` in docker-compose.yml, it is not on the command line)
+  - admin → «Невдалі завдання» (Failed tasks)
+- **Action:** `docker compose restart celery_worker celery_beat`.
+- **What about the leads:** they are in the database and are resent automatically (`resend-undelivered-leads`); manually — «повторно» (retry) in the admin.
+- **Alert «ростуть невдалі завдання» (failed tasks are growing)** (`FAILED_TASK_ALERT_*`): it arrives every 10 minutes of checking, if at least the threshold number of tasks failed within the window; the same set of tasks is not sent again for 6 hours. The message contains the task names and the counter. Look at: admin → «Невдалі завдання» (Failed tasks), then `docker compose logs --tail 200 celery_worker`. Fix the cause, then admin → «Невдалі завдання» (Failed tasks) → action «Повторити вибрані завдання» (Retry selected tasks) (permission `task_ledger.retry_failedtask` + the admin role; only the safe tasks from `task_ledger/retry.py` without hidden arguments, once per record, written to the audit log). Repeat the others manually according to their description; the alert does not stop by itself while there are records in the window, this is normal. It is better to set up both channels (Telegram and email): the email is put in the queue, and if it fails, the repeated alert will come only after a pause.
+- **Alert «заявка не доставлена брокеру» (lead not delivered to the broker) / «заявки без відповіді» (leads without a reply)** (`FAILED_TASK_ALERT_*`): the first — the lead number and a link; Telegram and email to the broker failed after all attempts: check `TELEGRAM_BROKER_CHAT_ID` / the broker's address in admin «Налаштування сповіщень» (Notification settings), contact the broker directly, in the admin — «повторно» (retry). The second (once an hour, not more often than once per 6 hours for the same set) — the number of leads without a reply for longer than 2 and 24 hours, and a link to the list: call the broker; the thresholds — `LEAD_UNANSWERED_*`.
 
-### Внутренний сторож (сообщения «AUTOforYOU: сторож виявив проблему», 9.34)
+### Internal watchdog (messages «AUTOforYOU: сторож виявив проблему» (watchdog detected a problem), 9.34)
 
-- **Бэкап** (метки нет, старая, каталог недоступен): раздел 8. Метка для сторожа лежит в томе `backup_status`: `docker compose exec celery_worker ls -l /backup_status`.
-- **Очередь Celery длинная или запаздывает:** `docker compose logs --tail 200 celery_worker`, затем проверки из этого раздела.
-- **Чего сторож не видит:** он сам стоит в той же очереди, поэтому при зависшем worker не запускается и молчит. Это ловит только uptime-монитор на `"beat": "ok"` (или `CELERY_HEARTBEAT_URL`).
-- **`/healthz` отдаёт `"beat": "stale"`:** не работает beat, worker или Redis: `docker compose restart celery_worker celery_beat`. `"unknown"` — не читается кэш (Redis).
-- Пока проблема не ушла, напоминание приходит раз в сутки (`WATCHDOG_REMIND_HOURS`).
-- **Заявка в статусе `sending`:** «Повторити» в «Невдалі завдання» её не отправит, хотя запись будет отмечена как поставленная в очередь. Её подхватывает досыл `resend-undelivered-leads`, пока остались попытки.
+- **Backup** (no marker, old, directory unavailable): section 8. The watchdog marker lies in the `backup_status` volume: `docker compose exec celery_worker ls -l /backup_status`.
+- **The Celery queue is long or lagging:** `docker compose logs --tail 200 celery_worker`, then the checks from this section.
+- **What the watchdog does not see:** it itself stands in the same queue, so with a hung worker it does not run and stays silent. Only the uptime monitor on `"beat": "ok"` (or `CELERY_HEARTBEAT_URL`) catches this.
+- **`/healthz` returns `"beat": "stale"`:** beat, worker or Redis is not working: `docker compose restart celery_worker celery_beat`. `"unknown"` — the cache (Redis) is not readable.
+- While the problem persists, a reminder arrives once a day (`WATCHDOG_REMIND_HOURS`).
+- **A lead in the `sending` status:** «Повторити» (Retry) in «Невдалі завдання» (Failed tasks) will not send it, although the record will be marked as queued. It is picked up by the resend `resend-undelivered-leads`, while attempts remain.
 
-## 5. Бот молчит
+## 5. The bot is silent
 
-- **Проверка:** `docker compose ps bot`. При режиме webhook контейнер в состоянии Exit 0 — это норма.
-- **Действие:** `docker compose restart bot`; при webhook — `docker compose exec backend python manage.py set_webhook`. Токен отозван — новый токен в `.env`, затем `docker compose up -d bot backend celery_worker`.
-- **Что с заявками:** брокеру их шлёт worker, при сбое Telegram — резервное письмо (2.12).
+- **Check:** `docker compose ps bot`. In webhook mode the container being in state Exit 0 is normal.
+- **Action:** `docker compose restart bot`; in webhook mode — `docker compose exec backend python manage.py set_webhook`. Token revoked — a new token into `.env`, then `docker compose up -d bot backend celery_worker`.
+- **What about the leads:** the worker sends them to the broker; if Telegram fails, a backup email is sent (2.12).
 
-## 6. Кончился диск
+## 6. The disk is full
 
-- **Алерт:** задача `core.tasks.alert_disk_usage` раз в 30 минут шлёт в Telegram/email (`FAILED_TASK_ALERT_*`) сообщение, когда диск заполнен на `DISK_ALERT_THRESHOLD_PERCENT` (85%) и больше; повтор не чаще раза в `DISK_ALERT_COOLDOWN_MINUTES` (360).
-- **Проверка:** `df -h`, `docker system df`, `du -sh backups`.
-- **Действие:** `docker image prune` (теги текущего и прошлого деплоя не удалять: они нужны для отката), `journalctl --vacuum-size=200M`.
-- **Затем:** `docker compose restart db backend`.
+- **Alert:** the task `core.tasks.alert_disk_usage` every 30 minutes sends a message to Telegram/email (`FAILED_TASK_ALERT_*`) when the disk is filled to `DISK_ALERT_THRESHOLD_PERCENT` (85%) or more; a repeat no more often than once per `DISK_ALERT_COOLDOWN_MINUTES` (360).
+- **Check:** `df -h`, `docker system df`, `du -sh backups`.
+- **Action:** `docker image prune` (do not delete the tags of the current and previous deploy: they are needed for rollback), `journalctl --vacuum-size=200M`.
+- **Then:** `docker compose restart db backend`.
 
-## 7. Сертификат HTTPS
+## 7. HTTPS certificate
 
-Сторож сообщил, что пропал пинг проверки сертификата, — значит `./scripts/check-tls.sh` из cron не прошёл (или cron не работает): запустить его вручную, он назовёт причину.
+The watchdog reported that the certificate check ping is missing — this means `./scripts/check-tls.sh` from cron failed (or cron does not work): run it manually, it will name the cause.
 
-- **Проверка:** `echo | openssl s_client -connect ваш-домен:443 2>/dev/null | openssl x509 -noout -dates`; `docker compose --profile letsencrypt logs --tail 100 certbot`.
-- **Действие:** порт 80 должен быть открыт, затем:
+- **Check:** `echo | openssl s_client -connect your-domain:443 2>/dev/null | openssl x509 -noout -dates`; `docker compose --profile letsencrypt logs --tail 100 certbot`.
+- **Action:** port 80 must be open, then:
   - `docker compose --profile letsencrypt run --rm --entrypoint certbot certbot renew --webroot -w /var/www/certbot`
   - `docker compose exec nginx nginx -s reload`
-- **Если не помогло:** `./scripts/init-letsencrypt.sh` (сначала с `LETSENCRYPT_STAGING=true`).
+- **If it did not help:** `./scripts/init-letsencrypt.sh` (first with `LETSENCRYPT_STAGING=true`).
 
-## 8. Сторож сообщил, что не было бэкапа
+## 8. The watchdog reported that there was no backup
 
-- **Проверка:** `docker compose logs --tail 100 backup`, `ls -l backups/.last_success`.
-- **Действие:** контейнер сам догоняет пропущенное окно после старта и повторяет сбой через 30 минут (`docker/backup/loop.sh`). Вручную: `./scripts/backup.sh --now`; проверка копии — `./scripts/backup-verify.sh`.
+- **Check:** `docker compose logs --tail 100 backup`, `ls -l backups/.last_success`.
+- **Action:** the container itself catches up the missed window after start and retries the failure after 30 minutes (`docker/backup/loop.sh`). Manually: `./scripts/backup.sh --now`; checking the copy — `./scripts/backup-verify.sh`.
 
-## Если вас нет
+## If you are not available
 
-Все доступы — в менеджере паролей: VPS, Cloudflare, регистратор домена, BotFather, R2, GitHub, пароль шифрования бэкапов. Экстренный доступ — у доверенного человека. **Без пароля шифрования копии в R2 не восстановить.**
+All access is in the password manager: VPS, Cloudflare, the domain registrar, BotFather, R2, GitHub, the backup encryption password. Emergency access is held by a trusted person. **Without the backup encryption password the copy in R2 cannot be restored.**
 
-## Учения (после деплоя, затем раз в квартал)
+## Drills (after a deploy, then once a quarter)
 
-1. `docker compose stop celery_worker` → пришло оповещение сторожа → `docker compose start celery_worker`.
-2. `docker compose stop backend` → пришло оповещение uptime-монитора → `docker compose start backend`.
-3. `./scripts/backup-verify.sh --from-remote` проходит на настоящем R2.
-4. Команды этого файла совпали с реальностью; расхождения исправлены здесь.
+1. `docker compose stop celery_worker` → the watchdog alert arrives → `docker compose start celery_worker`.
+2. `docker compose stop backend` → the uptime monitor alert arrives → `docker compose start backend`.
+3. `./scripts/backup-verify.sh --from-remote` passes on the real R2.
+4. The commands of this file match reality; discrepancies are fixed here.

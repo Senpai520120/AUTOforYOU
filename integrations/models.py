@@ -89,7 +89,7 @@ class RegistryOutcome(models.TextChoices):
 
 
 class RegistryReport(models.Model):
-    """Кэш отчётов из украинских реестров (Opendatabot и будущих провайдеров)."""
+    """Cache of reports from Ukrainian registries (Opendatabot and future providers)."""
     vin = models.CharField(max_length=17, blank=True, null=True, verbose_name='VIN')
     plate = models.CharField(max_length=20, blank=True, null=True, verbose_name='Госномер')
     provider = models.CharField(max_length=50, verbose_name='Провайдер')
@@ -109,7 +109,7 @@ class RegistryReport(models.Model):
 
 
 class VinReport(models.Model):
-    """Кэш VIN-отчётов — не повторяем запрос к провайдеру по тому же VIN."""
+    """VIN report cache - we do not repeat the request to the provider for the same VIN."""
     vin = models.CharField(max_length=17, verbose_name='VIN')
     provider = models.CharField(max_length=50, verbose_name='Провайдер')
     report_data = models.JSONField(verbose_name='Дані звіту')
@@ -191,9 +191,10 @@ class MvsRegistration(models.Model):
 
 
 class IntegrationHealth(models.Model):
-    """Журнал здоровья внешнего провайдера: последний успех и последняя ошибка (задача 3.1).
+    """Health log of an external provider: the last success and the last error (task 3.1).
 
-    Без него админ не увидит сбои: логи он не читает. Текст ошибки хранится без секретов.
+    Without it the admin would not see failures: they do not read the logs. The error text is stored without
+    secrets.
     """
     provider_key = models.CharField(max_length=50, unique=True, verbose_name='Ключ провайдера')
     last_success_at = models.DateTimeField(null=True, blank=True, verbose_name='Останній успіх')
@@ -212,10 +213,10 @@ class IntegrationHealth(models.Model):
 
 
 class OutboxMessage(models.Model):
-    """Что демо-режим отправил бы вместо реального сервиса (письма, Telegram) - задача 3.4a.
+    """What the demo mode would send instead of the real service (emails, Telegram) - task 3.4a.
 
-    Нужна, чтобы владелец и e2e видели уведомления без SMTP и бота. Пишется только в demo-режиме,
-    хранятся последние `DEMO_OUTBOX_KEEP` записей. В админке только чтение.
+    Needed so that the owner and e2e see notifications without SMTP and the bot. Written only in demo mode;
+    the last `DEMO_OUTBOX_KEEP` records are kept. Read-only in the admin.
     """
     PROVIDER_CHOICES = [('email', 'Пошта'), ('telegram', 'Telegram')]
 
@@ -235,7 +236,7 @@ class OutboxMessage(models.Model):
 
 
 def write_outbox(provider: str, recipient: str = '', subject: str = '', body: str = '') -> 'OutboxMessage':
-    """Записывает демо-отправку и обрезает таблицу до `DEMO_OUTBOX_KEEP` последних записей."""
+    """Records a demo send and trims the table to the last `DEMO_OUTBOX_KEEP` records."""
     from django.conf import settings
 
     row = OutboxMessage.objects.create(

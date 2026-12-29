@@ -1,6 +1,7 @@
 from django.db import migrations
 
-# Только номер заявки: тема попадает в логи и превью почтовых клиентов, имени клиента там быть не должно.
+# Only the lead number: the subject goes into logs and mail-client previews, the client's name must not be
+# there.
 DEFAULT_SUBJECT = 'Нова заявка {id}'
 DEFAULT_BODY = (
     'Нова заявка {id}\n\n'
@@ -19,7 +20,7 @@ DEFAULT_BODY = (
 def set_defaults(apps, schema_editor):
     Settings = apps.get_model('leads', 'LeadNotificationSettings')
     obj, _ = Settings.objects.get_or_create(pk=1)
-    # Правки владельца не перезаписываем: только пустые поля.
+    # The owner's edits are not overwritten: only empty fields.
     if not obj.email_subject_template:
         obj.email_subject_template = DEFAULT_SUBJECT
     if not obj.email_body_template:

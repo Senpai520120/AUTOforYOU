@@ -1,4 +1,7 @@
-"""Подача C2C-объявлений и флаги (задача 6.7): CanPostLocalListing, матрица флагов x ролей, цена в одной валюте."""
+"""
+    C2C listing submission and flags (task 6.7): CanPostLocalListing, the matrix of flags x roles, price
+    in one currency.
+"""
 import io
 from decimal import Decimal
 
@@ -48,7 +51,7 @@ class _Roles(TestCase):
 
 
 class TestPostingMatrix(_Roles):
-    """C2C_ENABLED x C2C_PUBLIC_POSTING_ENABLED x роль (аноним, buyer, staff, роль admin)."""
+    """C2C_ENABLED x C2C_PUBLIC_POSTING_ENABLED x role (anonymous, buyer, staff, admin role)."""
 
     def test_create_when_posting_closed(self):
         with override_settings(**CLOSED):
@@ -91,7 +94,7 @@ class TestPostingMatrix(_Roles):
         with override_settings(**CLOSED):
             self.assertEqual(auth_client(self.buyer).patch(url, {'description': 'x'}, format='json').status_code, 403)
             self.assertEqual(auth_client(self.buyer).delete(url).status_code, 403)
-            own = make_local_listing(self.staff)  # правка чужого - отдельное право moderate_locallisting, не про подачу
+            own = make_local_listing(self.staff)  # editing someone else's — a separate moderate_locallisting right, not about submission
             resp = auth_client(self.staff).patch(f'{LIST_URL}{own.pk}/', {'description': 'new'}, format='json')
             self.assertEqual(resp.status_code, status.HTTP_200_OK)
 
@@ -123,7 +126,7 @@ class TestPostingMatrix(_Roles):
             self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
             self.assertEqual(resp.json(), {'detail': POSTING_CLOSED_DETAIL})
         with override_settings(**OPEN):
-            self.assertEqual(APIClient().get(url).status_code, 400)  # короткий VIN: логика view, без сети
+            self.assertEqual(APIClient().get(url).status_code, 400)  # short VIN: the view logic, no network
 
 
 class TestContact(_Roles):
@@ -144,12 +147,15 @@ class TestContact(_Roles):
 
 
 class TestEveryWriteEndpointHasPostingPermission(TestCase):
-    """Новый write-эндпоинт без CanPostLocalListing валит тест. Не-write и promote перечислены явно."""
+    """
+    A new write endpoint without CanPostLocalListing fails the test. Non-write ones and promote are listed
+    explicitly.
+"""
 
     NOT_POSTING = {
         'local-listing-contact', 'local-listing-promote', 'local-my-listings', 'local-tariffs',
-        'local-my-listing-detail', 'local-config',  # только чтение (4.2)
-        'local-sold-where-options',  # только чтение (4.3a)
+        'local-my-listing-detail', 'local-config',  # read only (4.2)
+        'local-sold-where-options',  # read only (4.3a)
         'local-makes', 'local-models',  # catalogue, read only (8.1)
         'local-hub', 'local-hubs',  # search landing pages, read only (9.9)
         'local-listing-view',  # anonymous view counter (8.8)
@@ -161,7 +167,7 @@ class TestEveryWriteEndpointHasPostingPermission(TestCase):
         'local-my-dealer-limit',  # GET only (9.19)
         'local-import-template',  # GET only, a verified dealer's file template (9.22)
         'local-listing-import-estimate',  # GET only (4.12)
-        'local-regions', 'local-cities', 'local-city-search', 'local-seller', 'local-vin-prefill',  # vin-prefill проверяет posting_allowed внутри get()
+        'local-regions', 'local-cities', 'local-city-search', 'local-seller', 'local-vin-prefill',  # vin-prefill checks posting_allowed inside get()
     }
     WRITE_VIEWS = {
         'local-listing-list': 'post', 'local-listing-detail': 'patch', 'local-listing-images': 'post',
@@ -196,7 +202,10 @@ class TestEveryWriteEndpointHasPostingPermission(TestCase):
 
 
 class TestPricesInOneCurrency(TestCase):
-    """05-Q3: фильтр и сортировка по цене - по сумме в USD (курс на момент сохранения), без конвертации на лету."""
+    """
+    05-Q3: the price filter and sorting — by the USD sum (rate at the time of saving), without on-the-fly
+    conversion.
+"""
 
     @classmethod
     def setUpTestData(cls):
@@ -258,7 +267,7 @@ class TestPricesInOneCurrency(TestCase):
 
 
 class TestNumericFilterValidation(TestCase):
-    """05-Q4: нечисловые price_*/year_* - 400 (раньше молча пропускались или давали 500)."""
+    """05-Q4: non-numeric price_*/year_* — 400 (before, they were silently skipped or gave 500)."""
 
     def test_non_numeric_values_give_400_with_field_name(self):
         for param in ('price_min', 'price_max', 'year_min', 'year_max'):
@@ -269,7 +278,7 @@ class TestNumericFilterValidation(TestCase):
                     self.assertIn(param, resp.json())
 
     def test_out_of_range_values_give_400(self):
-        """Завеликі числа - 400, а не DataError (numeric overflow) на PostgreSQL."""
+        """Too-large numbers — 400, not a DataError (numeric overflow) on PostgreSQL."""
         for param, bad in (('price_min', '1e999999'), ('price_max', '1' + '0' * 30),
                            ('year_min', '9' * 30), ('year_max', '-1000000')):
             with self.subTest(param=param, bad=bad):

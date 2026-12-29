@@ -6,11 +6,13 @@ import type { HowItWorksData } from '@/lib/types';
 import { HOW_IT_WORKS_LABEL } from '@/lib/labels';
 
 /**
- * «Як рахуємо» під калькулятором (9.54): що входить у розрахунок і звідки ставки.
- * Без цифр і обіцянок: суми, дата ставок і перелік «що не входить» приходять з API разом із результатом.
+ * «How we count» under the calculator (9.54): what is included in the calculation and where the rates come
+ * from.
+ * No figures or promises: the sums, the date of the rates and the list «що не входить» come from the API
+ * with the result.
  */
 export default function CalculatorHowWeCount() {
-  // Посилання на «Як працює пригон» лише коли розділ опубліковано; збій API = без посилання.
+  // Link to «Як працює пригон» only when the section is published; an API failure = no link.
   const [howItWorksOn, setHowItWorksOn] = useState(false);
   useEffect(() => {
     let alive = true;

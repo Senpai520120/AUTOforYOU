@@ -26,8 +26,8 @@ function formatDate(iso: string | null): string {
 }
 
 /**
- * Задача 9.61: кампанії відкликання NHTSA за маркою/моделлю/роком (не за VIN).
- * Немає даних, помилка API або вимкнений провайдер — блоку немає, сторінка рендериться як завжди.
+ * Task 9.61: NHTSA recall campaigns by make/model/year (not by VIN).
+ * No data, an API error or a disabled provider — no block, the page renders as usual.
  */
 export default function RecallsBlock({ make, model, year }: { make: string; model: string; year: number }) {
   const [data, setData] = useState<RecallsResponse | null>(null);

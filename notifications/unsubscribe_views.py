@@ -88,8 +88,8 @@ class UnsubscribeView(APIView):
             super().check_throttles(request)
 
     @extend_schema(
-        summary='Опис посилання відписки (стан не змінює)',
-        responses={200: ResultSerializer, 400: OpenApiResponse(description='Недійсне посилання')},
+        summary='Description of the unsubscribe link (does not change the state)',
+        responses={200: ResultSerializer, 400: OpenApiResponse(description='Invalid link')},
     )
     def get(self, request, token):
         subscription = self._resolved
@@ -98,9 +98,9 @@ class UnsubscribeView(APIView):
         return Response(_state(subscription, subscription.is_unsubscribed()))
 
     @extend_schema(
-        summary='Відписатися від виду листів (або повернути підписку)',
+        summary='Unsubscribe from a type of emails (or restore the subscription)',
         request=inline_serializer('UnsubscribeAction', {'action': serializers.CharField(required=False)}),
-        responses={200: ResultSerializer, 400: OpenApiResponse(description='Недійсне посилання')},
+        responses={200: ResultSerializer, 400: OpenApiResponse(description='Invalid link')},
     )
     def post(self, request, token):
         subscription = self._resolved

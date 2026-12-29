@@ -15,13 +15,12 @@ from .serializers import ShipmentListSerializer, ShipmentSerializer
 
 def _visible_to(user):
     """
-    Контейнери, які користувач має право бачити.
+    Containers the user is allowed to see.
 
-    Раніше обидві в'ю були без permission_classes, тобто AllowAny за дефолтом
-    з settings, а ShipmentSerializer вкладає VehicleSerializer з полем vin —
-    номери кузовів віддавалися анониму. При цьому в моделі є M2M watchers і
-    приватна MyShipmentsView з фільтром по ньому: контроль доступу задумувався,
-    але публічна в'ю його ігнорувала.
+    Earlier both views had no permission_classes, i.e. AllowAny by the default from settings,
+    and ShipmentSerializer nests VehicleSerializer with the vin field - the body numbers were given
+    to anonymous users. The model has an M2M watchers field and a private MyShipmentsView with a
+    filter on it: access control was intended, but the public view ignored it.
     """
     if user.is_admin_role:
         return Shipment.objects.all()
@@ -31,8 +30,8 @@ def _visible_to(user):
 @extend_schema_view(
     get=extend_schema(
         tags=['shipments'],
-        summary='Список контейнерів',
-        description='Повертає контейнери, які відстежує поточний користувач. Адміністратор бачить усі.',
+        summary='List of containers',
+        description='Returns the containers the current user tracks. An administrator sees all.',
     ),
 )
 class ShipmentListView(generics.ListAPIView):
@@ -52,8 +51,8 @@ class ShipmentListView(generics.ListAPIView):
 @extend_schema_view(
     get=extend_schema(
         tags=['shipments'],
-        summary='Деталі контейнера + історія подій',
-        description='Доступно лише тим, хто відстежує контейнер, і адміністраторам.',
+        summary='Container details + event history',
+        description='Available only to those who track the container, and to administrators.',
     ),
 )
 class ShipmentDetailView(generics.RetrieveAPIView):
@@ -66,19 +65,19 @@ class ShipmentDetailView(generics.RetrieveAPIView):
 
 @extend_schema(
     tags=['shipments'],
-    summary='Фото події трекінгу (приватне)',
+    summary='Photo of a tracking event (private)',
     description=(
-        'Файл фото з приватного сховища. Доступ: хто відстежує контейнер, адміністратор, '
-        'або співробітник з правом перегляду подій трекінгу в адмінці. Чужим — 404.'
+        'File photo from private storage. Access: who tracks the container, an administrator, '
+        'or a staff member with the right to view tracking events in the admin. For others - 404.'
     ),
     responses={(200, 'image/*'): OpenApiTypes.BINARY},
-    # Сесія Django (адмінка) у схемі не описується: інакше конфлікт імен cookieAuth.
+    # The Django session (admin) is not described in the schema: otherwise there is a cookieAuth name conflict.
     auth=[{'jwtAuth': []}, {'cookieAuth': []}],
 )
 class TrackingEventPhotoView(APIView):
     permission_classes = [permissions.IsAuthenticated]
-    # JWT першим: для аноніма 401 з WWW-Authenticate. Сесія Django — для мініатюр в адмінці
-    # (тільки GET, тож CSRF не потрібен).
+    # JWT first: for an anonymous user 401 with WWW-Authenticate. The Django session is for the thumbnails
+    # in the admin (GET only, so no CSRF is needed).
     authentication_classes = [CookieJWTAuthentication, SessionAuthentication]
 
     def get(self, request, pk, event_id):

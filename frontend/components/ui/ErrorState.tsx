@@ -8,7 +8,7 @@ interface Props {
   onRetry?: () => void;
 }
 
-/** Помилка завантаження з кнопкою повтору. */
+/** Loading error with a retry button. */
 export default function ErrorState({ error, onRetry }: Props) {
   return (
     <div role="alert" className="rounded-xl border border-destructive/40 bg-destructive/5 p-8 text-center">

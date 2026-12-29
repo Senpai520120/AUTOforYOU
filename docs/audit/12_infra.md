@@ -1,189 +1,189 @@
-# Аудит: Пакет 12 «Инфраструктура»
+# Audit: Package 12 «Infrastructure»
 
-Дата: 2026-09-25. Ветка `finish-site`. Код не менялся, контейнеры не запускались.
-Реальные `.env` / `frontend/.env.local` не читались, проверено только их отслеживание в git.
+Date: 2026-09-25. Branch `finish-site`. The code was not changed, the containers were not started.
+The real `.env` / `frontend/.env.local` were not read, only their tracking in git was checked.
 
-## Состав
+## Composition
 
-| Файл | Строк | Назначение |
+| File | Lines | Purpose |
 |---|---|---|
-| `Dockerfile` | 6 | Node-образ из корня (`node server.js`). В корне нет ни `package.json`, ни `server.js`, так что файл мёртвый |
-| `Dockerfile.backend` | 33 | Django: двухстадийная сборка на python:3.12-slim. Используется для сервисов backend, bot, celery_worker и celery_beat |
-| `Dockerfile.frontend` | 34 | Next.js: три стадии (deps, build, runtime) на node:20-alpine, запуск через `npm start` |
-| `docker-compose.yml` | 145 | 8 сервисов: db (postgres:18), redis, backend, frontend, bot, celery_worker, celery_beat, nginx. Других compose-файлов нет |
+| `Dockerfile` | 6 | Node image from the root (`node server.js`). The root has neither `package.json` nor `server.js`, so the file is dead |
+| `Dockerfile.backend` | 33 | Django: two-stage build on python:3.12-slim. Used for the services backend, bot, celery_worker and celery_beat |
+| `Dockerfile.frontend` | 34 | Next.js: three stages (deps, build, runtime) on node:20-alpine, started through `npm start` |
+| `docker-compose.yml` | 145 | 8 services: db (postgres:18), redis, backend, frontend, bot, celery_worker, celery_beat, nginx. There are no other compose files |
 | `docker/entrypoint.sh` | 33 | migrate → seed_* → collectstatic → gunicorn |
-| `docker/bot_entrypoint.sh` | 8 | `run_bot`, либо exit 0, если токена нет |
-| `nginx/nginx.conf` | 62 | Прокси `/api` и `/admin` на backend, `/` на frontend, отдача `/static` и `/media`. Только порт 80 |
-| `deploy.sh` | 75 | Pre-flight проверки переменных, затем `docker compose up -d` |
-| `.github/workflows/ci-cd.yml` | 192 | Джобы: backend, frontend, e2e (стек в Docker + Playwright) и deploy (SSH на AWS EC2) |
-| `.env.example` | 73 | Шаблон для прода |
-| `.env.docker.example` | 93 | Шаблон для локального Docker-стека |
-| `requirements.txt` | 25 | 19 закреплённых top-level зависимостей |
-| `frontend/package.json` | 33 | Next 16.2.9, React 19.2.4; devDependencies указаны с `^` (есть lock-файл) |
-| `ruff.toml` | 19 | Правила E, F, I; E501 выключен |
-| `.gitignore` | 53 | Корневой |
-| `frontend/.gitignore` | 47 | Фронтенд |
-| `.dockerignore` | 20 | Контекст backend |
-| `frontend/.dockerignore` | 8 | Контекст frontend |
-| `DEPLOY_NOTES.md` | 266 | Только сверка |
+| `docker/bot_entrypoint.sh` | 8 | `run_bot`, or exit 0 if there is no token |
+| `nginx/nginx.conf` | 62 | Proxy `/api` and `/admin` to the backend, `/` to the frontend, serving `/static` and `/media`. Only port 80 |
+| `deploy.sh` | 75 | Pre-flight checks of variables, then `docker compose up -d` |
+| `.github/workflows/ci-cd.yml` | 192 | Jobs: backend, frontend, e2e (stack in Docker + Playwright) and deploy (SSH to AWS EC2) |
+| `.env.example` | 73 | Template for production |
+| `.env.docker.example` | 93 | Template for the local Docker stack |
+| `requirements.txt` | 25 | 19 pinned top-level dependencies |
+| `frontend/package.json` | 33 | Next 16.2.9, React 19.2.4; devDependencies are specified with `^` (there is a lock file) |
+| `ruff.toml` | 19 | Rules E, F, I; E501 is disabled |
+| `.gitignore` | 53 | Root |
+| `frontend/.gitignore` | 47 | Frontend |
+| `.dockerignore` | 20 | Context of the backend |
+| `frontend/.dockerignore` | 8 | Context of the frontend |
+| `DEPLOY_NOTES.md` | 266 | Only a cross-check |
 
-Моделей и эндпоинтов в пакете нет. Смежные файлы, прочитанные точечно: `core/settings.py` (секции безопасности, Celery, S3), `core/__init__.py`, `frontend/next.config.ts`.
+There are no models and no endpoints in the package. Related files read point by point: `core/settings.py` (security sections, Celery, S3), `core/__init__.py`, `frontend/next.config.ts`.
 
-**Проверка через `git ls-files`.** Файлы `.env`, `frontend/.env.local`, `db.sqlite3`, `dump.sql`, `backups/`, `pgdata/`, `media/` в git не попадают, их игнорируют `.gitignore:14,15,30-41` и `frontend/.gitignore:34`. Поиск по истории (`git log --all --diff-filter=A`) тоже ничего не нашёл. Локально эти файлы есть (`pgdata/` 51 МБ, `dump.sql` 352 КБ, `backups/*.sqlite3`, `backups/win_dump.sql`), но они игнорируются.
-**Однако в git отслеживается `.claude/settings.local.json`, хотя `.claude/` стоит в `.gitignore:44`, и в нём лежит реальный токен Telegram-бота (12-S1). Репозиторий публичный: `gh repo view` показывает `PUBLIC`.**
+**Check through `git ls-files`.** The files `.env`, `frontend/.env.local`, `db.sqlite3`, `dump.sql`, `backups/`, `pgdata/`, `media/` do not get into git; they are ignored by `.gitignore:14,15,30-41` and `frontend/.gitignore:34`. A search of the history (`git log --all --diff-filter=A`) also found nothing. Locally these files exist (`pgdata/` 51 MB, `dump.sql` 352 KB, `backups/*.sqlite3`, `backups/win_dump.sql`), but they are ignored.
+**However, git tracks `.claude/settings.local.json`, although `.claude/` is in `.gitignore:44`, and it contains a real Telegram bot token (12-S1). The repository is public: `gh repo view` shows `PUBLIC`.**
 
-## Функции
+## Functions
 
-| Функция | Состояние | Файл:строки | Комментарий |
+| Function | State | File:lines | Comment |
 |---|---|---|---|
-| Сборка backend-образа | готово | `Dockerfile.backend:1-33` | Multi-stage, но образ работает от root, а в `COPY . .` попадает лишнее (12-S4) |
-| Сборка frontend-образа | частично | `Dockerfile.frontend:1-34` | Работает. Внутри root, в runtime попадают все `node_modules` вместе с dev-зависимостями, `NEXT_PUBLIC_DEMO_MODE` не пробрасывается |
-| Корневой `Dockerfile` | сломано | `Dockerfile:1-7` | Ссылается на несуществующие в корне `package.json` и `server.js` |
-| Compose: Postgres | готово | `docker-compose.yml:4-23` | Порт открыт только на `127.0.0.1:5433`, пароль обязателен (`:?`), есть healthcheck |
-| Compose: Redis | частично | `docker-compose.yml:26-28` | Наружу не открыт. Нет healthcheck, volume и пароля (сеть внутренняя) |
-| Compose: Celery worker + beat | готово | `docker-compose.yml:85-124` | Есть. beat работает с DatabaseScheduler. У обоих нет healthcheck и зависимости от миграций |
-| Compose: bot | готово | `docker-compose.yml:70-82`, `docker/bot_entrypoint.sh:1-8` | Без токена корректно завершается с exit 0 |
-| Gunicorn | частично | `docker/entrypoint.sh:28-33` | sync-воркеры, timeout 120, нет `--max-requests` и `--graceful-timeout` |
-| Запуск стека на Windows-машине | сломано | `docker/entrypoint.sh` (CRLF), нет `.gitattributes` | backend в цикле рестартов (12-Q14) |
-| Миграции и сиды при старте | готово | `docker/entrypoint.sh:5-22` | Ошибки сидов теперь видны в логе |
-| Статика и медиа | частично | `nginx/nginx.conf:16-27`, `docker-compose.yml:43-44,133-134` | Раздаются. Медиа публичные, без `nosniff` |
-| HTTPS / TLS | отсутствует | `nginx/nginx.conf:54-61` | Только закомментированная заготовка |
-| HSTS / CSP / защитные заголовки | частично | `core/settings.py:419-431` | Выставляются только ответами Django (`/api`, `/admin`). Для страниц Next.js их нет, CSP нет нигде |
-| Лимит размера загрузки | готово | `nginx/nginx.conf:13` | 20M |
-| Healthchecks | частично | `docker-compose.yml:17-22,46-51` | Есть только у db и backend, причём у backend это TCP-проверка |
-| Бэкапы Postgres | отсутствует | — | Нет ни скрипта, ни расписания, ни ротации, ни проверки восстановления |
-| Мониторинг ошибок (Sentry и т.п.) | отсутствует | `requirements.txt` | sentry-sdk нет, `LOGGING` в settings не настроен |
-| Логирование без ПДн | частично | `docker/entrypoint.sh:32`, nginx по умолчанию | Access-логи пишут полный URL с query-строкой и IP. Ротации логов нет |
-| deploy.sh (под любой VPS) | сломано | `deploy.sh:8-19,72` | Не читает `.env`, поэтому без `export` всегда падает. Имя контейнера захардкожено |
-| CI: backend (ruff, check, makemigrations --check, migrate, test, openapi) | готово | `ci-cd.yml:11-77` | Postgres 16, тогда как в compose 18 |
-| CI: frontend (lint, tsc, build) | готово | `ci-cd.yml:80-103` | — |
-| CI: e2e (полный стек в Docker + Playwright) | готово | `ci-cd.yml:106-175` | — |
-| CI: обязательность | готово | GitHub branch protection | `required_status_checks`: Backend checks, Frontend checks, E2E tests |
-| CI: deploy | сломано | `ci-cd.yml:178-192` | На main падает при каждом push: `dial tcp ***: i/o timeout` (5 последних запусков красные) |
-| Шаблоны `.env*.example` | частично | `.env.example`, `.env.docker.example` | Не хватает ряда переменных (12-C1). Нет `frontend/.env.example` |
-| Закреплённые версии | частично | `requirements.txt:1-25`, `package.json:17-32` | Top-level закреплены, транзитивные нет. Docker-образы на плавающих тегах |
-| Два venv в корне | сломано | `venv/`, `.venv/` | В `venv/` нет celery, django_redis и gunicorn. `core/__init__.py:1` импортирует celery, поэтому любой `manage.py` из `venv/` падает |
-| DEPLOY_NOTES.md | устарел | `DEPLOY_NOTES.md:7-20,52,146-171,227-233` | Описывает SQLite, бэкап через dumpdata и «119 тестов», бота из терминала. Про Docker, deploy.sh и HTTPS там ничего нет |
+| Building the backend image | done | `Dockerfile.backend:1-33` | Multi-stage, but the image runs as root, and `COPY . .` picks up extra things (12-S4) |
+| Building the frontend image | partly | `Dockerfile.frontend:1-34` | Works. Inside it is root, the runtime gets all `node_modules` together with dev dependencies, `NEXT_PUBLIC_DEMO_MODE` is not passed through |
+| Root `Dockerfile` | broken | `Dockerfile:1-7` | Refers to `package.json` and `server.js` that do not exist in the root |
+| Compose: Postgres | done | `docker-compose.yml:4-23` | The port is open only on `127.0.0.1:5433`, the password is mandatory (`:?`), there is a healthcheck |
+| Compose: Redis | partly | `docker-compose.yml:26-28` | Not exposed outside. No healthcheck, volume or password (the network is internal) |
+| Compose: Celery worker + beat | done | `docker-compose.yml:85-124` | Present. beat works with DatabaseScheduler. Neither has a healthcheck nor a dependency on migrations |
+| Compose: bot | done | `docker-compose.yml:70-82`, `docker/bot_entrypoint.sh:1-8` | Without a token it correctly exits with exit 0 |
+| Gunicorn | partly | `docker/entrypoint.sh:28-33` | sync workers, timeout 120, no `--max-requests` and `--graceful-timeout` |
+| Starting the stack on a Windows machine | broken | `docker/entrypoint.sh` (CRLF), no `.gitattributes` | backend in a restart loop (12-Q14) |
+| Migrations and seeds at start | done | `docker/entrypoint.sh:5-22` | Seed errors are now visible in the log |
+| Static files and media | partly | `nginx/nginx.conf:16-27`, `docker-compose.yml:43-44,133-134` | Served. Media is public, without `nosniff` |
+| HTTPS / TLS | missing | `nginx/nginx.conf:54-61` | Only a commented-out draft |
+| HSTS / CSP / security headers | partly | `core/settings.py:419-431` | Set only by Django responses (`/api`, `/admin`). For the Next.js pages they are absent, there is no CSP anywhere |
+| Upload size limit | done | `nginx/nginx.conf:13` | 20M |
+| Healthchecks | partly | `docker-compose.yml:17-22,46-51` | Only db and backend have them, and for backend it is a TCP check |
+| Postgres backups | missing | — | There is no script, no schedule, no rotation, no restore check |
+| Error monitoring (Sentry etc.) | missing | `requirements.txt` | There is no sentry-sdk, `LOGGING` in settings is not configured |
+| Logging without personal data | partly | `docker/entrypoint.sh:32`, nginx by default | Access logs write the full URL with the query string and the IP. There is no log rotation |
+| deploy.sh (for any VPS) | broken | `deploy.sh:8-19,72` | Does not read `.env`, so without `export` it always fails. The container name is hardcoded |
+| CI: backend (ruff, check, makemigrations --check, migrate, test, openapi) | done | `ci-cd.yml:11-77` | Postgres 16, while compose has 18 |
+| CI: frontend (lint, tsc, build) | done | `ci-cd.yml:80-103` | — |
+| CI: e2e (full stack in Docker + Playwright) | done | `ci-cd.yml:106-175` | — |
+| CI: required checks | done | GitHub branch protection | `required_status_checks`: Backend checks, Frontend checks, E2E tests |
+| CI: deploy | broken | `ci-cd.yml:178-192` | On main it fails on every push: `dial tcp ***: i/o timeout` (the last 5 runs are red) |
+| Templates `.env*.example` | partly | `.env.example`, `.env.docker.example` | A number of variables are missing (12-C1). There is no `frontend/.env.example` |
+| Pinned versions | partly | `requirements.txt:1-25`, `package.json:17-32` | Top-level are pinned, transitive are not. Docker images on floating tags |
+| Two venvs in the root | broken | `venv/`, `.venv/` | `venv/` has no celery, django_redis and gunicorn. `core/__init__.py:1` imports celery, so any `manage.py` from `venv/` fails |
+| DEPLOY_NOTES.md | outdated | `DEPLOY_NOTES.md:7-20,52,146-171,227-233` | Describes SQLite, backup via dumpdata and «119 тестов» (119 tests), the bot from the terminal. Nothing about Docker, deploy.sh and HTTPS |
 
-## Сверка с BRIEF.md
+## Check against BRIEF.md
 
-| Пункт брифа | Статус | Комментарий |
+| Brief item | Status | Comment |
 |---|---|---|
-| §3 «секреты только в `.env`» | **противоречит** | Токен бота лежит в отслеживаемом `.claude/settings.local.json:58` (12-S1). Остальные секреты только в env: `core/settings.py:22-31,301-302,328-343`, `deploy.sh:17-43` |
-| §3 HTTPS | **не хватает** | В nginx только порт 80 (`nginx/nginx.conf:10`), TLS закомментирован (12-S2) |
-| §3 HSTS, CSP и безопасные заголовки | **частично** | HSTS, X-Frame и nosniff отдаёт только Django. CSP нет, заголовков на страницах Next.js нет (12-S3) |
-| §3 порт БД не наружу | совпадает | `docker-compose.yml:8` открывает `127.0.0.1:5433`. У Redis портов нет (`:26-28`) |
-| §3 бэкапы Postgres | **не хватает** | Ничего нет (12-S6) |
-| §3 логирование без личных данных | **частично** | Нет `LOGGING` и фильтров, access-логи пишутся с query-строкой и без ротации (12-S8) |
-| §3 защита от перебора по IP | **противоречит (инфра-часть)** | IP клиента для DRF-throttling подменяется через `X-Forwarded-For` (12-S9) |
-| §2 «всё настраивается без правки кода» | **частично** | Домен в `nginx.conf:11`, дефолты `autoforyou.ua` в settings, часть env-переменных не описана в шаблонах (12-C1..C4) |
-| §2 «владелец заполняет .env и запускает `docker compose up`» | **частично** | Без TLS, бэкапов и с неработающим `deploy.sh` этого недостаточно для прода |
-| §4 этап 7: деплой-сценарий под любой VPS | **противоречит** | Деплой привязан к AWS EC2 и к `/opt/autoforyou/redeploy.sh`, которого нет в репо (`ci-cd.yml:179,192`). `deploy.sh` сломан (12-Q1) |
-| §4 этап 7: домен + HTTPS, бэкапы, мониторинг ошибок | **не хватает** | 12-S2, 12-S6, 12-S13 |
-| §4 этап 0: стабильная тестовая среда | **противоречит** | Два venv, в `venv/` тесты падают (12-Q8) |
-| §5 тесты зелёные, build | совпадает | Обязательные проверки CI зелёные, красный только deploy |
-| `docs/LAUNCH_CHECKLIST.md` | **не хватает** | Файла нет (`ls docs/` показывает 00_AUDIT, BACKEND_TESTS, BRIEF, DEMO, PRODUCTION_ROADMAP, TEST_CASES, audit) |
+| §3 «secrets only in `.env`» | **contradicts** | The bot token lies in the tracked `.claude/settings.local.json:58` (12-S1). Other secrets are only in env: `core/settings.py:22-31,301-302,328-343`, `deploy.sh:17-43` |
+| §3 HTTPS | **missing** | Only port 80 in nginx (`nginx/nginx.conf:10`), TLS is commented out (12-S2) |
+| §3 HSTS, CSP and secure headers | **partly** | HSTS, X-Frame and nosniff are given only by Django. There is no CSP, there are no headers on the Next.js pages (12-S3) |
+| §3 DB port not outside | matches | `docker-compose.yml:8` opens `127.0.0.1:5433`. Redis has no ports (`:26-28`) |
+| §3 Postgres backups | **missing** | There is nothing (12-S6) |
+| §3 logging without personal data | **partly** | There is no `LOGGING` and no filters, access logs are written with the query string and without rotation (12-S8) |
+| §3 protection against brute force by IP | **contradicts (infrastructure part)** | The client IP for DRF throttling is substituted via `X-Forwarded-For` (12-S9) |
+| §2 «everything is configured without code change» | **partly** | The domain in `nginx.conf:11`, defaults `autoforyou.ua` in settings, some env variables are not described in the templates (12-C1..C4) |
+| §2 «the owner fills in `.env` and runs `docker compose up`» | **partly** | Without TLS, backups and with a non-working `deploy.sh` this is not enough for production |
+| §4 stage 7: deployment scenario for any VPS | **contradicts** | The deployment is tied to AWS EC2 and to `/opt/autoforyou/redeploy.sh`, which is absent from the repo (`ci-cd.yml:179,192`). `deploy.sh` is broken (12-Q1) |
+| §4 stage 7: domain + HTTPS, backups, error monitoring | **missing** | 12-S2, 12-S6, 12-S13 |
+| §4 stage 0: stable test environment | **contradicts** | Two venvs, in `venv/` tests fail (12-Q8) |
+| §5 tests green, build | matches | The mandatory CI checks are green, only deploy is red |
+| `docs/LAUNCH_CHECKLIST.md` | **missing** | The file does not exist (`ls docs/` shows 00_AUDIT, BACKEND_TESTS, BRIEF, DEMO, PRODUCTION_ROADMAP, TEST_CASES, audit) |
 
-## Безопасность и личные данные
+## Security and personal data
 
-| ID | Уровень | Проблема | Файл:строка | Как исправить |
+| ID | Level | Problem | File:line | How to fix |
 |---|---|---|---|---|
-| 12-S1 | **критично** | В публичном репозитории лежит реальный токен Telegram-бота `<ID бота>:<токен скрыт>***` в строке разрешения Bash. Файл отслеживается вопреки `.gitignore:44`, в истории с коммитов `8904842` и `a47169c` | `.claude/settings.local.json:58` | Отозвать токен в @BotFather и выпустить новый, выполнить `git rm --cached .claude/settings.local.json`. По желанию вычистить историю (filter-repo) |
-| 12-S2 | **критично** | HTTPS нет: nginx слушает только `:80`, TLS закомментирован. При `DEBUG=false` в Django по умолчанию `SECURE_SSL_REDIRECT=true`, и `/api` с `/admin` редиректят на несуществующий https. За внешним TLS-балансировщиком будет бесконечный редирект, потому что nginx перезаписывает `X-Forwarded-Proto $scheme` на `http` | `nginx/nginx.conf:10,35,54-61`; `core/settings.py:423,429` | Сервер на 443 с сертификатами Let's Encrypt (certbot или контейнер acme), редирект 80→443, сертификаты в volume |
-| 12-S3 | важно | На HTML-страницах Next.js нет HSTS, CSP, X-Frame-Options, nosniff, Referrer-Policy и Permissions-Policy: nginx ничего не добавляет, в `next.config.ts` нет `headers()`. CSP нет нигде | `nginx/nginx.conf:9-62`; `frontend/next.config.ts:12-36`; `core/settings.py:424-431` | `add_header ... always` в server-блоке nginx, CSP через nginx или middleware Next |
-| 12-S4 | важно | Строка `COPY . .` запекает в backend-образ `.claude/` (с токеном), `pgdata/` (51 МБ данных Postgres), `dump.sql` (дамп БД), `test-results/`, `.pytest_cache/`, если сборка идёт в рабочей копии разработчика: `.dockerignore` их не исключает | `Dockerfile.backend:25`; `.dockerignore:1-20` | Добавить в `.dockerignore` `.claude/ pgdata/ dump.sql *.sql test-results/ .pytest_cache/ .ruff_cache/ htmlcov/ .env.*` |
-| 12-S5 | важно | Все контейнеры работают от root: нет `USER` ни в одном Dockerfile | `Dockerfile.backend:13-33`; `Dockerfile.frontend:24-34` | Создать непривилегированного пользователя (`useradd app` / `USER node`), выдать права на `/app/media` и `/app/staticfiles` |
-| 12-S6 | важно | Бэкапов Postgres нет: ни `pg_dump`-скрипта, ни сервиса или cron в compose, ни ротации, ни проверки восстановления. DEPLOY_NOTES описывает только копирование `db.sqlite3` и `dumpdata` | `docker-compose.yml:4-23`; `DEPLOY_NOTES.md:7-20,146-149` | Сервис или cron с `pg_dump -Fc`, ротация (7 дневных и 4 недельных), копия вне сервера, скрипт `restore` и ежемесячный тестовый restore |
-| 12-S7 | желательно | `/media/` раздаётся всем без проверки доступа и без `X-Content-Type-Options: nosniff`, включая `tracking_photos/` (фото отслеживания доставки клиента) | `nginx/nginx.conf:24-27`; `shipments/models.py:87` | `add_header X-Content-Type-Options nosniff`. Приватные файлы отдавать через X-Accel-Redirect после проверки прав |
-| 12-S8 | важно | Логи с ПДн и без ротации. Access-лог gunicorn и лог nginx по умолчанию пишут полный URL с query-строкой и IP, а в query могут оказаться email, телефон или токены. В Django нет `LOGGING`, в compose нет `logging:` (json-file растёт без ограничений) | `docker/entrypoint.sh:32`; `nginx/nginx.conf` (нет `log_format`); `docker-compose.yml` (нет `logging`) | Свой `log_format` без `$args`, `logging: {driver: json-file, options: {max-size: 10m, max-file: "5"}}`, `LOGGING` с фильтром ПДн |
-| 12-S9 | важно | Throttling обходится подменой IP. nginx дописывает `X-Forwarded-For` (`$proxy_add_x_forwarded_for`), а в DRF не задан `NUM_PROXIES`, поэтому идентификатором служит вся клиентская строка XFF. Её можно менять в каждом запросе | `nginx/nginx.conf:34,45`; `core/settings.py:219-240` (нет `NUM_PROXIES`) | `'NUM_PROXIES': 1` в `REST_FRAMEWORK`, в nginx `proxy_set_header X-Forwarded-For $remote_addr` (или real_ip за балансировщиком) |
-| 12-S10 | желательно | В nginx нет `limit_req` на `/api/v1/auth/` и `/admin/login`, `server_tokens` не выключен | `nginx/nginx.conf:30-39` | `limit_req_zone` и `limit_req` для auth, `server_tokens off` |
-| 12-S11 | желательно | В CI нет `permissions:` (у GITHUB_TOKEN права по умолчанию), actions закреплены тегами, а не SHA, `pip install ruff` без версии, нет `pip-audit`/`npm audit`, нет Dependabot | `.github/workflows/ci-cd.yml:1-9,39,49,185` | `permissions: contents: read`, закрепить ruff, добавить джобу аудита зависимостей и `dependabot.yml` |
-| 12-S12 | желательно | Redis без пароля. Наружу он не открыт, но любой контейнер в сети имеет полный доступ | `docker-compose.yml:26-28` | `--requirepass ${REDIS_PASSWORD}` и пароль в `REDIS_URL` |
-| 12-S13 | важно | Мониторинга ошибок нет: нет sentry-sdk или аналога, алертов тоже нет. Бриф, этап 7 | `requirements.txt:1-25`; `core/settings.py` (нет `LOGGING`/`SENTRY_DSN`) | `sentry-sdk` (или GlitchTip, бесплатно) через `SENTRY_DSN` из `.env`, `send_default_pii=False` |
+| 12-S1 | **critical** | The public repository contains a real Telegram bot token `<ID бота>:<токен скрыт>***` in a Bash permission line. The file is tracked despite `.gitignore:44`, in the history from commits `8904842` and `a47169c` | `.claude/settings.local.json:58` | Revoke the token in @BotFather and issue a new one, run `git rm --cached .claude/settings.local.json`. Optionally clean the history (filter-repo) |
+| 12-S2 | **critical** | No HTTPS: nginx listens only on `:80`, TLS is commented out. With `DEBUG=false` Django by default has `SECURE_SSL_REDIRECT=true`, and `/api` and `/admin` redirect to a non-existent https. Behind an external TLS balancer there will be an endless redirect, because nginx overwrites `X-Forwarded-Proto $scheme` with `http` | `nginx/nginx.conf:10,35,54-61`; `core/settings.py:423,429` | A server on 443 with Let's Encrypt certificates (certbot or an acme container), redirect 80→443, certificates in a volume |
+| 12-S3 | important | There is no HSTS, CSP, X-Frame-Options, nosniff, Referrer-Policy and Permissions-Policy on the Next.js HTML pages: nginx adds nothing, `next.config.ts` has no `headers()`. There is no CSP anywhere | `nginx/nginx.conf:9-62`; `frontend/next.config.ts:12-36`; `core/settings.py:424-431` | `add_header ... always` in the nginx server block, CSP via nginx or a Next middleware |
+| 12-S4 | important | The line `COPY . .` bakes into the backend image `.claude/` (with the token), `pgdata/` (51 MB of Postgres data), `dump.sql` (a DB dump), `test-results/`, `.pytest_cache/`, if the build runs in the developer's working copy: `.dockerignore` does not exclude them | `Dockerfile.backend:25`; `.dockerignore:1-20` | Add to `.dockerignore` `.claude/ pgdata/ dump.sql *.sql test-results/ .pytest_cache/ .ruff_cache/ htmlcov/ .env.*` |
+| 12-S5 | important | All containers run as root: there is no `USER` in any Dockerfile | `Dockerfile.backend:13-33`; `Dockerfile.frontend:24-34` | Create an unprivileged user (`useradd app` / `USER node`), give rights to `/app/media` and `/app/staticfiles` |
+| 12-S6 | important | There are no Postgres backups: no `pg_dump` script, no service or cron in compose, no rotation, no restore check. DEPLOY_NOTES describes only copying `db.sqlite3` and `dumpdata` | `docker-compose.yml:4-23`; `DEPLOY_NOTES.md:7-20,146-149` | A service or cron with `pg_dump -Fc`, rotation (7 daily and 4 weekly), a copy outside the server, a `restore` script and a monthly test restore |
+| 12-S7 | desirable | `/media/` is served to everyone without an access check and without `X-Content-Type-Options: nosniff`, including `tracking_photos/` (the photos of the client's delivery tracking) | `nginx/nginx.conf:24-27`; `shipments/models.py:87` | `add_header X-Content-Type-Options nosniff`. Serve private files through X-Accel-Redirect after the rights check |
+| 12-S8 | important | Logs with personal data and without rotation. The gunicorn access log and the nginx log by default write the full URL with the query string and the IP, and the query may contain an email, a phone or tokens. Django has no `LOGGING`, compose has no `logging:` (json-file grows without limits) | `docker/entrypoint.sh:32`; `nginx/nginx.conf` (no `log_format`); `docker-compose.yml` (no `logging`) | Own `log_format` without `$args`, `logging: {driver: json-file, options: {max-size: 10m, max-file: "5"}}`, `LOGGING` with a personal-data filter |
+| 12-S9 | important | Throttling is bypassed by substituting the IP. nginx appends `X-Forwarded-For` (`$proxy_add_x_forwarded_for`), and DRF has no `NUM_PROXIES`, so the identifier is the whole client string of XFF. It can be changed in every request | `nginx/nginx.conf:34,45`; `core/settings.py:219-240` (no `NUM_PROXIES`) | `'NUM_PROXIES': 1` in `REST_FRAMEWORK`, in nginx `proxy_set_header X-Forwarded-For $remote_addr` (or real_ip behind a balancer) |
+| 12-S10 | desirable | nginx has no `limit_req` on `/api/v1/auth/` and `/admin/login`, `server_tokens` is not disabled | `nginx/nginx.conf:30-39` | `limit_req_zone` and `limit_req` for auth, `server_tokens off` |
+| 12-S11 | desirable | CI has no `permissions:` (the GITHUB_TOKEN has default rights), actions are pinned by tags, not by SHA, `pip install ruff` without a version, no `pip-audit`/`npm audit`, no Dependabot | `.github/workflows/ci-cd.yml:1-9,39,49,185` | `permissions: contents: read`, pin ruff, add a job of dependency audit and `dependabot.yml` |
+| 12-S12 | desirable | Redis without a password. It is not exposed outside, but any container in the network has full access | `docker-compose.yml:26-28` | `--requirepass ${REDIS_PASSWORD}` and the password in `REDIS_URL` |
+| 12-S13 | important | There is no error monitoring: no sentry-sdk or an analogue, no alerts either. Brief, stage 7 | `requirements.txt:1-25`; `core/settings.py` (no `LOGGING`/`SENTRY_DSN`) | `sentry-sdk` (or GlitchTip, free) via `SENTRY_DSN` from `.env`, `send_default_pii=False` |
 
-## Готовность к конфигурации
+## Readiness for configuration
 
-| ID | Что захардкожено / заглушка / TODO / placeholder / demo-данные | Файл:строка | Куда вынести |
+| ID | What is hardcoded / stub / TODO / placeholder / demo data | File:line | Where to move |
 |---|---|---|---|
-| 12-C1 | Переменные, которые код читает, но которых нет ни в одном `.env*.example`: `ANTISPAM_MODE`, `AUCTION_DEFAULT_MEMBER_TYPE`, `LOCAL_LISTING_EXPIRY_DAYS`, `LOCAL_LISTING_MAX_PHOTOS`, `LOCAL_LISTING_PHOTO_MAX_SIZE_MB`, `SELLER_BADGE_THRESHOLD`, `THROTTLE_ANON_RATE`, `THROTTLE_USER_RATE`, `THROTTLE_CONTACT_RATE`, `THROTTLE_EXPENSIVE_RATE`, `THROTTLE_MESSAGES_RATE`. Кроме того, `S3_REGION` нет в `.env.docker.example` | `core/settings.py:312` и др.; `.env.example`; `.env.docker.example` | Описать в обоих шаблонах и в `docs/LAUNCH_CHECKLIST.md` |
-| 12-C2 | `NEXT_PUBLIC_DEMO_MODE` используется во фронтенде (`components/ui/DemoBanner.tsx`), но его нет в шаблонах и он не передаётся как build-arg, поэтому в Docker демо-баннер включить нельзя | `Dockerfile.frontend:15-19`; `docker-compose.yml:59-62` | `ARG`/`ENV` в Dockerfile.frontend, `args:` в compose, строка в `.env*.example` |
-| 12-C3 | Домен `server_name localhost` и пути к сертификатам захардкожены в nginx | `nginx/nginx.conf:11,57-58` | Шаблон `/etc/nginx/templates/*.conf.template` (envsubst) с `DOMAIN` из `.env` |
-| 12-C4 | Деплой привязан к AWS EC2 и внешнему скрипту `/opt/autoforyou/redeploy.sh`, которого нет в репо | `.github/workflows/ci-cd.yml:179,192` | Скрипт redeploy положить в репо, джобу включать через `vars.DEPLOY_ENABLED` / `workflow_dispatch` |
-| 12-C5 | Дефолтный домен `https://autoforyou.ua` для `SITE_URL` и `noreply@autoforyou.ua` для `DEFAULT_FROM_EMAIL` | `core/settings.py:344,414`; `.env.example:62` | Оставить только в `.env`, дефолт пустой или `localhost` |
-| 12-C6 | `MEDIA_URL` для S3 собирается по шаблону `*.s3.<region>.amazonaws.com` даже при заданном `S3_ENDPOINT_URL` (R2). Ссылки на R2 будут неверными (в работе не проверено) | `core/settings.py:187-191` | Env `MEDIA_URL`/`AWS_S3_CUSTOM_DOMAIN` или вычисление из endpoint |
-| 12-C7 | Имя контейнера `autoforyou-backend-1` захардкожено, а в `.env.docker.example` нет `COMPOSE_PROJECT_NAME` | `deploy.sh:72`; `.env.docker.example` | `docker compose ps -q backend` плюс `COMPOSE_PROJECT_NAME` в шаблоне |
-| 12-C8 | Dev-значения `POSTGRES_PASSWORD=autoforyou_dev_pass` и SECRET_KEY с `REPLACE` в Docker-шаблоне. Это допустимо, `deploy.sh:23-38` их отсекает | `.env.docker.example:10-11,18` | Оставить как есть |
-| 12-C9 | Нет `frontend/.env.example`. Переменные фронтенда (`NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_SITE_URL`, `INTERNAL_API_URL`, `NEXT_PUBLIC_DEMO_MODE`, `E2E_BASE_URL`) для запуска без Docker нигде не описаны | `frontend/` | Создать `frontend/.env.example` |
-| 12-C10 | Параметры gunicorn `--timeout 120` и `client_max_body_size 20M` не синхронизированы с `LOCAL_LISTING_PHOTO_MAX_SIZE_MB` | `docker/entrypoint.sh:31`; `nginx/nginx.conf:13` | `GUNICORN_TIMEOUT` в env, лимит nginx через шаблон |
+| 12-C1 | Variables that the code reads but that are in none of the `.env*.example`: `ANTISPAM_MODE`, `AUCTION_DEFAULT_MEMBER_TYPE`, `LOCAL_LISTING_EXPIRY_DAYS`, `LOCAL_LISTING_MAX_PHOTOS`, `LOCAL_LISTING_PHOTO_MAX_SIZE_MB`, `SELLER_BADGE_THRESHOLD`, `THROTTLE_ANON_RATE`, `THROTTLE_USER_RATE`, `THROTTLE_CONTACT_RATE`, `THROTTLE_EXPENSIVE_RATE`, `THROTTLE_MESSAGES_RATE`. In addition, `S3_REGION` is not in `.env.docker.example` | `core/settings.py:312` etc.; `.env.example`; `.env.docker.example` | Describe in both templates and in `docs/LAUNCH_CHECKLIST.md` |
+| 12-C2 | `NEXT_PUBLIC_DEMO_MODE` is used in the frontend (`components/ui/DemoBanner.tsx`), but it is not in the templates and is not passed as a build arg, so in Docker the demo banner cannot be enabled | `Dockerfile.frontend:15-19`; `docker-compose.yml:59-62` | `ARG`/`ENV` in Dockerfile.frontend, `args:` in compose, a line in `.env*.example` |
+| 12-C3 | The domain `server_name localhost` and the certificate paths are hardcoded in nginx | `nginx/nginx.conf:11,57-58` | A template `/etc/nginx/templates/*.conf.template` (envsubst) with `DOMAIN` from `.env` |
+| 12-C4 | Deployment is tied to AWS EC2 and to the external script `/opt/autoforyou/redeploy.sh`, which is absent from the repo | `.github/workflows/ci-cd.yml:179,192` | Put the redeploy script in the repo, enable the job via `vars.DEPLOY_ENABLED` / `workflow_dispatch` |
+| 12-C5 | The default domain `https://autoforyou.ua` for `SITE_URL` and `noreply@autoforyou.ua` for `DEFAULT_FROM_EMAIL` | `core/settings.py:344,414`; `.env.example:62` | Leave only in `.env`, the default is empty or `localhost` |
+| 12-C6 | `MEDIA_URL` for S3 is built by the template `*.s3.<region>.amazonaws.com` even when `S3_ENDPOINT_URL` (R2) is set. Links to R2 will be wrong (not verified in operation) | `core/settings.py:187-191` | Env `MEDIA_URL`/`AWS_S3_CUSTOM_DOMAIN` or calculation from the endpoint |
+| 12-C7 | The container name `autoforyou-backend-1` is hardcoded, and `.env.docker.example` has no `COMPOSE_PROJECT_NAME` | `deploy.sh:72`; `.env.docker.example` | `docker compose ps -q backend` plus `COMPOSE_PROJECT_NAME` in the template |
+| 12-C8 | Dev values `POSTGRES_PASSWORD=autoforyou_dev_pass` and SECRET_KEY with `REPLACE` in the Docker template. This is acceptable, `deploy.sh:23-38` cuts them off | `.env.docker.example:10-11,18` | Leave as is |
+| 12-C9 | There is no `frontend/.env.example`. The frontend variables (`NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_SITE_URL`, `INTERNAL_API_URL`, `NEXT_PUBLIC_DEMO_MODE`, `E2E_BASE_URL`) are not described anywhere for running without Docker | `frontend/` | Create `frontend/.env.example` |
+| 12-C10 | The gunicorn parameters `--timeout 120` and `client_max_body_size 20M` are not synchronised with `LOCAL_LISTING_PHOTO_MAX_SIZE_MB` | `docker/entrypoint.sh:31`; `nginx/nginx.conf:13` | `GUNICORN_TIMEOUT` in env, the nginx limit via the template |
 
-## Качество кода
+## Code quality
 
-| ID | Уровень | Проблема | Файл:строка |
+| ID | Level | Problem | File:line |
 |---|---|---|---|
-| 12-Q1 | важно | `deploy.sh` проверяет переменные shell-окружения, но `.env` не загружает (нет `set -a; . ./.env`), поэтому скрипт падает с «SECRET_KEY is not set». Кроме того: нет `git pull`, нет бэкапа перед деплоем, нет отката | `deploy.sh:8-19,63-75` |
-| 12-Q2 | важно | Джоба deploy красная на каждом push в main: 5 из 5 последних запусков `failure`, в run 36000769006 `dial tcp ***: i/o timeout`. Main постоянно выглядит красным, реальные падения не видно | `.github/workflows/ci-cd.yml:178-192` |
-| 12-Q3 | желательно | Корневой `Dockerfile` мёртвый и сломанный (в корне нет `package.json` и `server.js`). `docker build .` собирает не то, что ожидается | `Dockerfile:1-7` |
-| 12-Q4 | важно | Healthchecks неполные: у redis, frontend, nginx, celery_worker, celery_beat и bot их нет. У backend проверяется только TCP-порт, без HTTP и без БД. nginx ждёт frontend только по `service_started`. Эндпоинта `/healthz` нет | `docker-compose.yml:26-28,46-51,55-67,85-140` |
-| 12-Q5 | желательно | celery_worker и celery_beat не ждут миграций (зависят от db, а не от backend), так что beat с DatabaseScheduler может стартовать раньше таблиц. `collectstatic --clear` и `migrate` выполняются в entrypoint при каждом старте, что создаёт гонку при масштабировании | `docker-compose.yml:94-98,119-123`; `docker/entrypoint.sh:5,25` |
-| 12-Q6 | желательно | Gunicorn: нет `--max-requests`/`--max-requests-jitter`, `--graceful-timeout` и `--worker-tmp-dir /dev/shm`. Access-лог пишется без собственного формата | `docker/entrypoint.sh:28-33` |
-| 12-Q7 | желательно | В runtime-образ frontend копируются все `node_modules` вместе с dev-зависимостями. PID 1 — это `npm start` (плохо пробрасывает SIGTERM). `output: 'standalone'` не используется | `Dockerfile.frontend:28-34`; `frontend/next.config.ts:12` |
-| 12-Q8 | важно | В корне два виртуальных окружения. `venv/` создан из `.venv` (`venv/pyvenv.cfg`), в нём есть django и aiogram, но нет celery, django_redis, gunicorn и kombu. `core/__init__.py:1` импортирует celery, поэтому `manage.py test` через `venv/` падает. Какой интерпретатор выбран в PyCharm, не проверено (`.idea/misc.xml`: «Python 3.12 (AUTOforYOU)») | `venv/`, `.venv/`, `core/__init__.py:1` |
-| 12-Q9 | желательно | Расхождение версий: Postgres 16 в CI против 18 в compose. Плавающие теги `nginx:alpine` и `redis:7-alpine`. Транзитивные Python-зависимости (botocore, kombu, redis и др.) не закреплены, lock-файла или хешей нет | `ci-cd.yml:16`; `docker-compose.yml:5,27,128`; `requirements.txt` |
-| 12-Q10 | желательно | Redis без volume и `maxmemory`, кэш и брокер Celery делят одну БД `/0` | `docker-compose.yml:26-28`; `.env.example:29` |
-| 12-Q11 | важно | `DEPLOY_NOTES.md` устарел и расходится с реальным деплоем. Описаны SQLite, «откат на SQLite», бэкап через `dumpdata`, «119 тестов» и запуск бота в терминале. Про `docker compose`, `deploy.sh`, HTTPS и Celery ничего нет | `DEPLOY_NOTES.md:7-20,38-53,144-171,224-233` |
-| 12-Q12 | желательно | nginx: `Connection 'upgrade'` задаётся для всех запросов к frontend (ломает keepalive, комментарий про HMR). `gzip_static on` без предсжатых файлов, обычного `gzip` для text/js/css нет | `nginx/nginx.conf:20,48-51` |
-| 12-Q14 | важно | На Windows backend-контейнер уходит в цикл рестартов с ошибкой `exec /app/docker/entrypoint.sh: no such file or directory` (проверено основным агентом через `docker compose up -d --build`). Причина: `core.autocrlf=true`, `.gitattributes` в репозитории нет, `git ls-files --eol docker/entrypoint.sh` показывает `i/lf w/crlf`. В рабочей копии `docker/entrypoint.sh` и `deploy.sh` с CRLF, `bot_entrypoint.sh` с LF. Из-за этого свежую сборку стека локально с Windows не поднять, и e2e против неё не запускались | `docker/entrypoint.sh`; `deploy.sh`; `Dockerfile.backend:31` (нет `.gitattributes`) |
-| 12-Q13 | желательно | `.gitignore` не мешает отслеживать ранее добавленные файлы: `.claude/settings.local.json` остаётся в индексе (см. 12-S1) | `.gitignore:43-44` |
+| 12-Q1 | important | `deploy.sh` checks shell environment variables, but does not load `.env` (there is no `set -a; . ./.env`), so the script fails with «SECRET_KEY is not set». In addition: no `git pull`, no backup before deployment, no rollback | `deploy.sh:8-19,63-75` |
+| 12-Q2 | important | The deploy job is red on every push to main: 5 of the last 5 runs are `failure`, in run 36000769006 `dial tcp ***: i/o timeout`. Main constantly looks red, the real failures are not visible | `.github/workflows/ci-cd.yml:178-192` |
+| 12-Q3 | desirable | The root `Dockerfile` is dead and broken (there is no `package.json` and `server.js` in the root). `docker build .` builds not what is expected | `Dockerfile:1-7` |
+| 12-Q4 | important | Healthchecks are incomplete: redis, frontend, nginx, celery_worker, celery_beat and bot have none. backend checks only the TCP port, without HTTP and without the DB. nginx waits for frontend only by `service_started`. There is no `/healthz` endpoint | `docker-compose.yml:26-28,46-51,55-67,85-140` |
+| 12-Q5 | desirable | celery_worker and celery_beat do not wait for migrations (they depend on db, not on backend), so beat with DatabaseScheduler may start before the tables. `collectstatic --clear` and `migrate` run in the entrypoint at every start, which creates a race on scaling | `docker-compose.yml:94-98,119-123`; `docker/entrypoint.sh:5,25` |
+| 12-Q6 | desirable | Gunicorn: no `--max-requests`/`--max-requests-jitter`, `--graceful-timeout` and `--worker-tmp-dir /dev/shm`. The access log is written without its own format | `docker/entrypoint.sh:28-33` |
+| 12-Q7 | desirable | All `node_modules` together with dev dependencies are copied into the frontend runtime image. PID 1 is `npm start` (it passes SIGTERM badly). `output: 'standalone'` is not used | `Dockerfile.frontend:28-34`; `frontend/next.config.ts:12` |
+| 12-Q8 | important | There are two virtual environments in the root. `venv/` was created from `.venv` (`venv/pyvenv.cfg`), it has django and aiogram, but no celery, django_redis, gunicorn and kombu. `core/__init__.py:1` imports celery, so `manage.py test` via `venv/` fails. Which interpreter is selected in PyCharm is not verified (`.idea/misc.xml`: «Python 3.12 (AUTOforYOU)») | `venv/`, `.venv/`, `core/__init__.py:1` |
+| 12-Q9 | desirable | Version mismatch: Postgres 16 in CI against 18 in compose. Floating tags `nginx:alpine` and `redis:7-alpine`. Transitive Python dependencies (botocore, kombu, redis etc.) are not pinned, there is no lock file or hashes | `ci-cd.yml:16`; `docker-compose.yml:5,27,128`; `requirements.txt` |
+| 12-Q10 | desirable | Redis without a volume and `maxmemory`, the cache and the Celery broker share one DB `/0` | `docker-compose.yml:26-28`; `.env.example:29` |
+| 12-Q11 | important | `DEPLOY_NOTES.md` is outdated and diverges from the real deployment. It describes SQLite, «откат на SQLite» (rollback to SQLite), backup via `dumpdata`, «119 тестов» and running the bot in the terminal. Nothing about `docker compose`, `deploy.sh`, HTTPS and Celery | `DEPLOY_NOTES.md:7-20,38-53,144-171,224-233` |
+| 12-Q12 | desirable | nginx: `Connection 'upgrade'` is set for all requests to the frontend (it breaks keepalive, comment about HMR). `gzip_static on` without pre-compressed files, there is no regular `gzip` for text/js/css | `nginx/nginx.conf:20,48-51` |
+| 12-Q14 | important | On Windows the backend container goes into a restart loop with the error `exec /app/docker/entrypoint.sh: no such file or directory` (checked by the main agent via `docker compose up -d --build`). Cause: `core.autocrlf=true`, there is no `.gitattributes` in the repository, `git ls-files --eol docker/entrypoint.sh` shows `i/lf w/crlf`. In the working copy `docker/entrypoint.sh` and `deploy.sh` have CRLF, `bot_entrypoint.sh` has LF. Because of this a fresh build of the stack cannot be started locally from Windows, and e2e was not run against it | `docker/entrypoint.sh`; `deploy.sh`; `Dockerfile.backend:31` (no `.gitattributes`) |
+| 12-Q13 | desirable | `.gitignore` does not stop tracking files that were added earlier: `.claude/settings.local.json` stays in the index (see 12-S1) | `.gitignore:43-44` |
 
-## Тесты
+## Tests
 
-- Автотестов для инфраструктуры нет. Косвенно её проверяет CI: джоба e2e поднимает весь стек `docker compose up -d --build` с `DEBUG=false` и прогоняет Playwright (`ci-cd.yml:106-175`), джоба backend проверяет миграции и актуальность openapi (`ci-cd.yml:53-77`). Эти три проверки обязательны в branch protection.
-- Не покрыто:
-  - поведение настроек безопасности в проде (HSTS, SSL-redirect, `SECURE_PROXY_SSL_HEADER`): `_TESTING` отключает их в тестах (`core/settings.py:418-419`);
+- There are no automatic tests for the infrastructure. Indirectly CI checks it: the e2e job brings up the whole stack with `docker compose up -d --build` with `DEBUG=false` and runs Playwright (`ci-cd.yml:106-175`), the backend job checks migrations and the actuality of openapi (`ci-cd.yml:53-77`). These three checks are mandatory in branch protection.
+- Not covered:
+  - the behaviour of security settings in production (HSTS, SSL-redirect, `SECURE_PROXY_SSL_HEADER`): `_TESTING` turns them off in tests (`core/settings.py:418-419`);
   - `deploy.sh`;
-  - бэкап и восстановление;
-  - определение IP за прокси;
-  - заголовки nginx.
-- Нужны Django-тесты:
-  - `override_settings(DEBUG=False, ...)`: наличие HSTS, `nosniff` и `X-Frame-Options` в ответе API;
-  - при `X-Forwarded-Proto: https` нет редиректа;
-  - throttling не обходится подменой `X-Forwarded-For` (после `NUM_PROXIES`);
-  - `/healthz` отвечает 200 и проверяет БД.
-- Нужны CI и shell-проверки:
+  - backup and restore;
+  - detection of the IP behind a proxy;
+  - nginx headers.
+- Django tests needed:
+  - `override_settings(DEBUG=False, ...)`: presence of HSTS, `nosniff` and `X-Frame-Options` in the API response;
+  - with `X-Forwarded-Proto: https` there is no redirect;
+  - throttling is not bypassed by substituting `X-Forwarded-For` (after `NUM_PROXIES`);
+  - `/healthz` answers 200 and checks the DB.
+- CI and shell checks needed:
   - `shellcheck deploy.sh docker/*.sh`;
   - `docker compose config --quiet`;
-  - `hadolint` для Dockerfile;
-  - job «backup → restore в чистый Postgres → `manage.py check`»;
-  - `gitleaks`/`trufflehog` на секреты (поймал бы 12-S1);
-  - проверка, что в `*.sh` нет CRLF (12-Q14); исправление: `.gitattributes` с `*.sh text eol=lf` или `sed -i 's/\r$//'` в Dockerfile.
-- Нужны Playwright-сценарии (e2e-стек):
-  - главная и страница объявления отдают заголовки `Strict-Transport-Security` (на TLS-стенде), `Content-Security-Policy`, `X-Content-Type-Options`;
-  - `http://` редиректит на `https://`;
-  - загрузка фото больше 20 МБ даёт понятную ошибку, а не 413 без текста;
-  - `/media/` недоступен для приватных файлов.
+  - `hadolint` for the Dockerfiles;
+  - a job «backup → restore into a clean Postgres → `manage.py check`»;
+  - `gitleaks`/`trufflehog` for secrets (would catch 12-S1);
+  - a check that there is no CRLF in `*.sh` (12-Q14); fix: `.gitattributes` with `*.sh text eol=lf` or `sed -i 's/\r$//'` in the Dockerfile.
+- Playwright scenarios needed (e2e stack):
+  - the home page and the ad page return the headers `Strict-Transport-Security` (on a TLS stand), `Content-Security-Policy`, `X-Content-Type-Options`;
+  - `http://` redirects to `https://`;
+  - uploading a photo larger than 20 MB gives a clear error, not a 413 without text;
+  - `/media/` is unavailable for private files.
 
-## Итог (≤15 строк)
+## Summary (≤15 lines)
 
-Готовность пакета около 55%. Compose-стек поднимается целиком, включая Celery worker и beat и бота. БД и Redis наружу не открыты, CI из трёх обязательных джоб зелёный, e2e гоняется на полном стеке с `DEBUG=false`. Top-level зависимости закреплены, `.env`, дампы и `pgdata` в git не попадали.
-Критично:
-- **12-S1**: в публичном репо лежит реальный токен Telegram-бота (`.claude/settings.local.json:58`). Нужно срочно отозвать его в BotFather;
-- **12-S2**: HTTPS нет, nginx только на `:80`, а Django при `DEBUG=false` редиректит на https, так что прод-сценарий не работает.
+Readiness of the package is about 55%. The compose stack starts entirely, including the Celery worker, beat and the bot. The DB and Redis are not exposed outside, the CI of the three mandatory jobs is green, e2e runs on the full stack with `DEBUG=false`. The top-level dependencies are pinned, `.env`, dumps and `pgdata` did not get into git.
+Critical:
+- **12-S1**: the public repo contains a real Telegram bot token (`.claude/settings.local.json:58`). It must be revoked in BotFather urgently;
+- **12-S2**: there is no HTTPS, nginx only on `:80`, and Django with `DEBUG=false` redirects to https, so the production scenario does not work.
 
-Важно:
-- 12-S3: нет CSP и заголовков на страницах Next;
-- 12-S4: `.dockerignore` пропускает в образ `.claude`, `pgdata`, `dump.sql`;
-- 12-S5: контейнеры работают от root;
-- 12-S6: бэкапов Postgres нет вовсе;
-- 12-S8: логи с query-строкой и без ротации;
-- 12-S9: throttling обходится подменой XFF;
-- 12-S13: нет Sentry;
-- 12-Q1: `deploy.sh` не читает `.env`;
-- 12-Q2: deploy-джоба красная на каждом push в main;
-- 12-Q4: неполные healthchecks;
-- 12-Q8: в `venv/` нет celery, тесты там падают;
-- 12-Q14: CRLF в `entrypoint.sh` и нет `.gitattributes`, поэтому backend на Windows уходит в цикл рестартов;
-- 12-Q11: DEPLOY_NOTES устарел (SQLite, dumpdata);
-- 12-C1, 12-C2: часть env-переменных не описана в шаблонах, `NEXT_PUBLIC_DEMO_MODE` не пробрасывается в Docker.
+Important:
+- 12-S3: no CSP and no headers on the Next pages;
+- 12-S4: `.dockerignore` lets `.claude`, `pgdata`, `dump.sql` into the image;
+- 12-S5: the containers run as root;
+- 12-S6: there are no Postgres backups at all;
+- 12-S8: logs with the query string and without rotation;
+- 12-S9: throttling is bypassed by substituting XFF;
+- 12-S13: no Sentry;
+- 12-Q1: `deploy.sh` does not read `.env`;
+- 12-Q2: the deploy job is red on every push to main;
+- 12-Q4: incomplete healthchecks;
+- 12-Q8: `venv/` has no celery, tests fail there;
+- 12-Q14: CRLF in `entrypoint.sh` and no `.gitattributes`, so the backend on Windows goes into a restart loop;
+- 12-Q11: DEPLOY_NOTES is outdated (SQLite, dumpdata);
+- 12-C1, 12-C2: some env variables are not described in the templates, `NEXT_PUBLIC_DEMO_MODE` is not passed through to Docker.
 
-Этап 7 брифа (любой VPS, HTTPS, бэкапы, мониторинг, LAUNCH_CHECKLIST.md) по инфраструктуре не выполнен.
+Stage 7 of the brief (any VPS, HTTPS, backups, monitoring, LAUNCH_CHECKLIST.md) is not done as far as infrastructure is concerned.

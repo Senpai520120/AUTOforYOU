@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import BrokerLeadList from '@/components/leads/BrokerLeadList';
 import Spinner from '@/components/ui/Spinner';
 
-// Дані заявок приватні й залежать від сесії: сторінку не можна пререндерити.
+// Lead data is private and depends on the session: the page cannot be prerendered.
 export const dynamic = 'force-dynamic';
 
 export default function BrokerLeadsPage() {

@@ -1,6 +1,7 @@
 /**
- * E2E: захист від дубля заявки (задача 10.13): один POST при подвійному кліку, той самий Idempotency-Key
- * при повторі після обриву, 409 для чужого ключа, ключ не згоряє при невалідній формі.
+ * E2E: protection against a duplicate lead (task 10.13): one POST on a double click, the same Idempotency-Key
+ * on a retry after a dropped connection, 409 for a foreign key, the key is not burned when the form is
+ * invalid.
  */
 import type { Page, Request } from '@playwright/test';
 import { test, expect } from './fixtures';
@@ -25,11 +26,11 @@ async function fillLead(page: Page, phone: string) {
 }
 
 const submitBtn = (page: Page) => page.getByTestId('lead-form').getByRole('button', { name: 'Надіслати' });
-// Унікальний телефон на прогон: інакше повтор у вікні 60 хв створив би заявку-повтор.
+// A unique phone per run: otherwise a retry within 60 min would create a duplicate lead.
 const uniquePhone = () => `+3805${String(Date.now()).slice(-8)}`;
 
-test.describe('Захист від дубля заявки', () => {
-  test('подвійний клік і Enter двічі дають один POST і один екран успіху', async ({ page }) => {
+test.describe('Protection against a duplicate lead', () => {
+  test('double click and Enter twice give one POST and one success screen', async ({ page }) => {
     await calculate(page);
     await fillLead(page, uniquePhone());
     const posts: Request[] = [];
@@ -41,7 +42,7 @@ test.describe('Захист від дубля заявки', () => {
     expect(posts[0].headers()['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/);
   });
 
-  test('повтор після обриву йде з тим самим Idempotency-Key, заявка одна', async ({ page }) => {
+  test('a retry after a dropped connection uses the same Idempotency-Key, one lead', async ({ page }) => {
     await calculate(page);
     await fillLead(page, uniquePhone());
     const keys: (string | undefined)[] = [];
@@ -66,7 +67,7 @@ test.describe('Захист від дубля заявки', () => {
     expect(keys[1]).toBe(keys[0]);
   });
 
-  test('виправлена після обриву заявка йде з новим Idempotency-Key', async ({ page }) => {
+  test('a lead fixed after a dropped connection is sent with a new Idempotency-Key', async ({ page }) => {
     await calculate(page);
     await fillLead(page, uniquePhone());
     const keys: (string | undefined)[] = [];
@@ -86,7 +87,7 @@ test.describe('Захист від дубля заявки', () => {
     expect(keys[1]).not.toBe(keys[0]);
   });
 
-  test('той самий ключ з іншим телефоном дає 409 без номера чужої заявки', async ({ page, request }) => {
+  test('the same key with another phone gives 409, without the number of another lead', async ({ page, request }) => {
     await calculate(page);
     const phone = uniquePhone();
     await fillLead(page, phone);
@@ -109,7 +110,7 @@ test.describe('Захист від дубля заявки', () => {
     expect(text).not.toContain(phone);
   });
 
-  test('після «Новий розрахунок» ключ інший', async ({ page }) => {
+  test('after «Новий розрахунок» the key is different', async ({ page }) => {
     await calculate(page);
     await fillLead(page, uniquePhone());
     const [first] = await Promise.all([page.waitForRequest(LEADS_URL), submitBtn(page).click()]);
@@ -121,7 +122,7 @@ test.describe('Захист від дубля заявки', () => {
     expect(second.headers()['idempotency-key']).not.toBe(first.headers()['idempotency-key']);
   });
 
-  test('порожній телефон: запит не йде', async ({ page }) => {
+  test('empty phone: no request is sent', async ({ page }) => {
     await calculate(page);
     await fillLead(page, '');
     await expectNoRequest(page, LEADS_URL, async () => {

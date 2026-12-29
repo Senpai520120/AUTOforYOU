@@ -13,9 +13,9 @@ import {
   subscribeConsentOpen,
 } from '@/lib/consent';
 
-// 'unknown' — на сервері та під час гідратації вибір ще не прочитано.
-// Банер не рендериться, доки стан невідомий: інакше він блимав би у тих,
-// хто вже зробив вибір. Знімок — сирий рядок (примітив), розбір — нижче.
+// 'unknown' — on the server and during hydration the choice is not read yet.
+// The banner is not rendered while the state is unknown: otherwise it would blink for those
+// who have already made a choice. The snapshot is a raw string (a primitive); parsing is below.
 type Snapshot = string | null | 'unknown';
 
 const getServerSnapshot = (): Snapshot => 'unknown';
@@ -29,8 +29,8 @@ export default function CookieBanner() {
   const [hasGa4, setHasGa4] = useState(false);
   const [hasCf, setHasCf] = useState(false);
 
-  // Публічні налаштування: версія документів і прапор повторної згоди. Недоступне API
-  // (або помилка) -> без версії, банер поводиться як раніше.
+  // Public settings: the document version and the re-consent flag. If the API is unavailable
+  // or fails → no version, and the banner behaves as before.
   useEffect(() => {
     let alive = true;
     fetchSiteSettings()
@@ -53,7 +53,8 @@ export default function CookieBanner() {
   const ask = stored === null || shouldAskAgain(stored.version, legal.version, legal.reconsent);
   const visible = raw !== 'unknown' && (ask || forceOpen);
 
-  // 6.6: висота банера в --cookie-banner-h, щоб нижня мобільна панель стояла над ним; 0 — коли банера немає.
+  // 6.6: the banner height goes into --cookie-banner-h, so the bottom mobile panel stands above it; 0 — when
+  // there is no banner.
   const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const docEl = document.documentElement;
@@ -85,7 +86,7 @@ export default function CookieBanner() {
       role="dialog"
       aria-label="Налаштування файлів cookie"
       data-on-dark
-      className="fixed bottom-0 inset-x-0 z-50 bg-footer text-header-foreground px-4 py-4 shadow-lg"
+      className="fixed bottom-0 inset-x-0 z-[45] bg-footer text-header-foreground px-4 py-4 shadow-lg"
     >
       <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-start sm:items-center gap-4">
         <p className="text-xs sm:text-sm flex-1">

@@ -1,328 +1,323 @@
-# Ответы владельца на docs/QUESTIONS.md
+# Owner's answers to docs/QUESTIONS.md
 
-> Решения владельца. Claude Code применяет их в задачах как окончательные.
-> Всё, что касается реальных цен, ставок и ключей, остаётся настраиваемым (админка или .env)
-> и уходит в LAUNCH_CHECKLIST.md. Код для этого должен быть готов полностью.
+> Owner's decisions. Claude Code applies them in tasks as final.
+> Everything about real prices, rates and keys stays configurable (admin or .env)
+> and goes into LAUNCH_CHECKLIST.md. The code for this must be fully ready.
 
-**Q1. Токен в репозитории.** Владелец отзывает токен в BotFather вручную. В задаче 1.1:
-убрать `.claude/settings.local.json` из индекса, добавить его и все локальные настройки в `.gitignore`,
-добавить pre-commit-проверку секретов (gitleaks или detect-secrets) и такую же проверку в CI.
-Историю git не переписывать.
+**Q1. Token in the repository.** The owner revokes the token in BotFather manually. In task 1.1:
+remove `.claude/settings.local.json` from the index, add it and all local settings to `.gitignore`,
+add a pre-commit secret check (gitleaks or detect-secrets) and the same check in CI.
+Do not rewrite the git history.
 
-**Q2. Защита регистрации от ботов.** Cloudflare Turnstile через адаптер + honeypot-поле всегда.
-Без ключа `TURNSTILE_SECRET_KEY` работает только honeypot, сайт не падает. Та же защита — на входе
-после 3 неудачных попыток, на сбросе пароля, на форме заявки брокеру и на показе телефона для гостей.
+**Q2. Bot protection for registration.** Cloudflare Turnstile via an adapter + honeypot field, always.
+Without the `TURNSTILE_SECRET_KEY` key only the honeypot works; the site does not break. The same protection applies at login
+after 3 failed attempts, on password reset, on the broker lead form and on showing the phone number to guests.
 
-**Q3. Удаление аккаунта.** Как на больших площадках — обезличивание:
-- объявления снимаются с публикации и переходят в архив, личные данные очищаются;
-- переписка остаётся у собеседника с подписью «Користувач видалений»;
-- сделки и платежи сохраняются обезличенными (бухгалтерия и налоги), срок хранения задаётся настройкой;
-- email и телефон освобождаются для повторной регистрации;
-- аккаунт удаляется после подтверждения паролем и 14 дней «периода отмены» (настройка).
+**Q3. Account deletion.** As on large marketplaces — depersonalization:
+- listings are unpublished and moved to the archive, personal data is cleared;
+- correspondence stays with the counterparty, labelled «Користувач видалений» (User deleted);
+- deals and payments are kept depersonalized (accounting and taxes), the retention period is a setting;
+- email and phone are freed for re-registration;
+- the account is deleted after confirmation with the password and a 14-day "cancellation period" (setting).
 
-**Q4. Заявка брокеру от гостя.** Да, гость может оставить заявку: имя, телефон (+380, валидация),
-удобный способ связи (звонок / Telegram / Viber), согласие на обработку данных, антиспам.
-Заявка доступна со страницы калькулятора и со страницы лота. К ней прикрепляется снимок расчёта
-и источник (UTM, реферер, страница).
+**Q4. Lead to the broker from a guest.** Yes, a guest can leave a lead: name, phone (+380, validation),
+preferred contact method (call / Telegram / Viber), consent to data processing, anti-spam.
+The lead is available from the calculator page and from the lot page. A snapshot of the calculation
+and the source (UTM, referrer, page) are attached to it.
 
-**Q5. Таможенные платежи.** Формулы по действующему законодательству Украины, все ставки и коэффициенты
-в админке с датой действия. Итоговые значения владелец сверяет с брокером перед запуском
-(пункт LAUNCH_CHECKLIST). Пока не подтверждено — показывается пометка «орієнтовний розрахунок».
+**Q5. Customs payments.** Formulas per current Ukrainian legislation; all rates and coefficients
+are in the admin with an effective date. The owner checks the final values with the broker before launch
+(LAUNCH_CHECKLIST item). Until this is confirmed, the note «орієнтовний розрахунок» (approximate calculation) is shown.
 
-**Q6. Доставка по Украине и услуги брокера.** Таблица в админке: город → стоимость или «уточнюйте».
-Услуга брокера — фиксированная сумма или процент (переключатель в админке). Значения заполняет
-владелец в конце.
+**Q6. Delivery within Ukraine and broker services.** A table in the admin: city → cost or «уточнюйте» (ask for price). The broker service is a fixed amount or a percentage (switch in the admin). The owner fills in the values at the end.
 
-**Q7. Legacy /api/calculate/.** Да, выключить флагом (вариант А), `cars/` не трогать.
+**Q7. Legacy /api/calculate/.** Yes, disable it with a flag (option A); do not touch `cars/`.
 
-**Q8. Фото Copart/IAAI.** По умолчанию не показывать (режим `off`). Режимы: `off` / `partner`
-(фото, загруженные брокером) / `auction` (включается только после письменного подтверждения прав).
-Для каталога без фото — аккуратная заглушка.
+**Q8. Copart/IAAI photos.** By default not shown (mode `off`). Modes: `off` / `partner`
+(photos uploaded by the broker) / `auction` (enabled only after written confirmation of the rights).
+For a catalog without photos — a neat placeholder.
 
-**Q9. Срок объявления.** 30 дней с момента одобрения модератором (настройка). Бесплатное продление
-в один клик, напоминания за 3 дня и в день окончания (email + Telegram), потом архив с восстановлением.
-Лимит бесплатных активных объявлений для частника — настройка.
+**Q9. Listing term.** 30 days from approval by the moderator (setting). Free renewal
+in one click, reminders 3 days before the end and on the last day (email + Telegram), then archive with restore.
+The limit of free active listings for a private seller is a setting.
 
-**Q10. Роль модератора.** Да, отдельная роль `moderator`: очередь модерации, жалобы, блокировки.
-Без доступа к платежам, настройкам сайта и заявкам брокера. Все действия — в журнал аудита.
+**Q10. Moderator role.** Yes, a separate `moderator` role: moderation queue, reports, blocks.
+No access to payments, site settings or broker leads. All actions go to the audit log.
 
-**Q11. Тарифная сетка брокера.** Вариант по умолчанию: гостям — только результат расчёта и справочники
-без сумм, полная сетка — `staff` и `broker`.
+**Q11. Broker rate grid.** Default option: guests get only the calculation result and reference data
+without amounts; the full grid is for `staff` and `broker`.
 
-**Q12. Существующие пользователи.** Считать подтвердившими email (сейчас это тестовые аккаунты).
+**Q12. Existing users.** Treat their email as confirmed (currently these are test accounts).
 
-**Q13. listing_unlock и listing_vip.** Сейчас не нужны. Эндпоинты остаются выключенными флагом,
-задачи — в разделе ROADMAP «После запуска».
+**Q13. listing_unlock and listing_vip.** Not needed now. The endpoints stay disabled by a flag;
+the tasks are in the ROADMAP section "After launch".
 
-**Q14 (новый из 4.1): цены listing_unlock / listing_vip.** См. Q13 — отложено.
+**Q14 (new from 4.1): prices listing_unlock / listing_vip.** See Q13 — postponed.
 
-**Удалить локальный venv/ (из 0.1).** Да, можно удалить. Рабочее окружение — `.venv/`.
+**Delete the local venv/ (from 0.1).** Yes, it can be deleted. The working environment is `.venv/`.
 
-**Корневой Dockerfile (12-Q3).** Если он нигде не используется (compose, CI, deploy.sh) — удалить.
+**Root Dockerfile (12-Q3).** If it is not used anywhere (compose, CI, deploy.sh) — delete it.
 
-**Docker-стек после аудита.** `docker compose down` — разрешено.
-## Решения по сверке с эталоном (шаги 1–3)
+**Docker stack after the audit.** `docker compose down` — allowed.
+## Decisions from the comparison with the reference (steps 1–3)
 
-**Проданные объявления (F6, задача 4.3).** Страница «Продано» остаётся в индексе: контакты скрыты,
-блок похожих объявлений и ссылка «Пригнати схоже зі США» на калькулятор. Через N дней (настройка
-в админке, по умолчанию 90) — noindex. Изменить задачу 4.3 соответственно.
+**Sold listings (F6, task 4.3).** The «Продано» (Sold) page stays in the index: contacts are hidden,
+a block of similar listings and the link «Пригнати схоже зі США» (Import similar from the USA) to the calculator. After N days (setting
+in the admin, default 90) — noindex. Change task 4.3 accordingly.
 
-**Телефон для гостей (F3.2).** Решено в Q2: гость видит телефон после Turnstile/honeypot, с лимитом
-показов в сутки (настройка). Текущий 401 для гостей — исправить (задачи 1.6 / 4.5).
+**Phone for guests (F3.2).** Decided in Q2: a guest sees the phone after Turnstile/honeypot, with a limit
+of views per day (setting). The current 401 for guests — fix it (tasks 1.6 / 4.5).
 
-**Поиск и индексы (05-Q12, Н-14).** Разделить: Н-14a — индексы БД под все фильтры и сортировки —
-приоритет Запуск. Н-14b — полнотекстовый поиск, trigram, опечатки — Рост.
+**Search and indexes (05-Q12, Н-14).** Split: Н-14a — DB indexes for all filters and sorts —
+priority Launch. Н-14b — full-text search, trigram, typos — Growth.
 
-**SEO и превью ссылок.** OpenGraph/Twitter-превью с картинкой для объявлений, лотов и калькулятора
-(F5.2 и аналоги) — Запуск: основной трафик из TikTok, Instagram, Telegram. SEO-страницы по маркам
-и городам (E4.1, F5.1, F5.3) — Рост, этап 8, после Н-1 и Н-2.
+**SEO and link previews.** OpenGraph/Twitter previews with an image for listings, lots and the calculator
+(F5.2 and similar) — Launch: the main traffic comes from TikTok, Instagram, Telegram. SEO pages by make
+and city (E4.1, F5.1, F5.3) — Growth, stage 8, after Н-1 and Н-2.
 
-**Язык интерфейса.** LANGUAGE_CODE и все сообщения валидации — украинский (закон о гос. языке).
-Задача 6.4 (или новая) — приоритет Запуск.
-## Решения по сверке с эталоном (шаг 4)
+**Interface language.** LANGUAGE_CODE and all validation messages — Ukrainian (state language law).
+Task 6.4 (or a new one) — priority Launch.
+## Decisions from the comparison with the reference (step 4)
 
-**Блокировка модератором (G1.3).** Отдельный статус `blocked` (модератор/бан), отличный от `hidden`
-(скрыл владелец). Владелец возвращает в active только своё `hidden`. `blocked` снимает только
-модератор, с записью в журнал аудита. Исправить в задаче 4.3 ДО её выполнения. Приоритет — Запуск.
+**Moderator block (G1.3).** A separate status `blocked` (moderator/ban), different from `hidden`
+(hidden by the owner). The owner returns only their own `hidden` to active. `blocked` is lifted only
+by a moderator, with an entry in the audit log. Fix it in task 4.3 BEFORE it is done. Priority — Launch.
 
-**Продления (Q9).** Бесплатные продления без ограничения количества, продление — вручную раз в срок
-жизни. Настройка `LISTING_FREE_RENEWALS`, 0 = без лимита (по умолчанию 0). Пороги напоминаний
-(за N дней и в день окончания) — настройки в админке, не хардкод.
+**Renewals (Q9).** Free renewals without a limit on their number; renewal is manual once per lifetime
+period. Setting `LISTING_FREE_RENEWALS`, 0 = no limit (default 0). Reminder thresholds
+(N days before and on the last day) are admin settings, not hardcoded.
 
-**Кабинет продавца.** Кнопка «Приховати», отметка «Продано поза сайтом» с опросом «де продали»,
-отписка одной ссылкой из письма, страница /me/payments с историей платежей — приоритет Запуск.
+**Seller cabinet.** A «Приховати» (Hide) button, a «Продано поза сайтом» (Sold off-site) mark with a survey «where did you sell»,
+unsubscribe with one link from the email, and a /me/payments page with payment history — priority Launch.
 
-**Статистика.** Сбор событий (просмотры, показы телефона, избранное, сообщения по дням) — Запуск,
-с первого дня работы сайта. Графики и отчёты продавцу — Рост.
-## Решения по сверке с эталоном (шаг 5)
+**Statistics.** Event collection (views, phone reveals, favourites, messages by day) — Launch,
+from the first day the site works. Charts and reports for the seller — Growth.
+## Decisions from the comparison with the reference (step 5)
 
-**Платежи на запуске выключены.** Глобальный флаг `PAYMENTS_ENABLED` (по умолчанию false): все платные
-услуги скрыты в интерфейсе, эндпоинты оплаты отвечают 404/403, размещение и продление бесплатные.
-Код платежей всё равно доводится до готовности (4.1, 3.4) и покрывается тестами в sandbox-режиме.
-Включение — после ответа бухгалтера по фискализации и подтверждения цен владельцем.
+**Payments are off at launch.** Global flag `PAYMENTS_ENABLED` (default false): all paid
+services are hidden in the interface, payment endpoints answer 404/403, listing and renewal are free.
+The payment code is still brought to readiness (4.1, 3.4) and covered by tests in sandbox mode.
+Enabling — after the accountant answers about fiscalization and the owner confirms the prices.
 
-**Флаг «цены подтверждены» (Н-20).** Боевая оплата невозможна, пока владелец не отметил тарифы
-как подтверждённые в админке. Демо-цены из миграции — только для sandbox.
+**Flag "prices confirmed" (Н-20).** Live payment is impossible until the owner marks the rates
+as confirmed in the admin. Demo prices from the migration are for sandbox only.
 
-**Тариф RENEW.** Деактивировать (продление бесплатное по Q9) — до выполнения 4.3.
+**RENEW tariff.** Deactivate it (renewal is free per Q9) — before task 4.3 is done.
 
-**Фискализация (I4).** Приоритет Рост. В коде — только точка расширения (адаптер ПРРО, выключен).
-В LAUNCH_CHECKLIST — раздел «Вопросы бухгалтеру»: группа ФОП и КВЕДы; нужен ли ПРРО при оплате
-через LiqPay; программный ПРРО или фискализация LiqPay; оформление дохода от брокера за заявки.
+**Fiscalization (I4).** Priority Growth. In the code — only an extension point (PRRO adapter, disabled).
+In LAUNCH_CHECKLIST — a section "Questions for the accountant": FOP group and KVEDs; whether PRRO is needed when paying
+through LiqPay; a programmatic PRRO or fiscalization via LiqPay; how the income from broker leads is recorded.
 
-**Тарифы valid_from/valid_to (05-C2)** — в Н-20, приоритет Рост.
-**Дилеры.** На старте — ручное ведение. Н-22…Н-25 — Рост.
-## Решения по сверке с эталоном (шаг 6)
+**Tariffs valid_from/valid_to (05-C2)** — in Н-20, priority Growth.
+**Dealers.** At the start — manual management. Н-22…Н-25 — Growth.
+## Decisions from the comparison with the reference (step 6)
 
-**Источник заявки (Н-26) — Запуск.** UTM (source, medium, campaign, content), реферер, страница входа
-и страница заявки сохраняются в Lead (2.1, 2.2, 2.3). Поле first_response_at — Запуск.
+**Lead source (Н-26) — Launch.** UTM (source, medium, campaign, content), referrer, entry page
+and lead page are saved in Lead (2.1, 2.2, 2.3). The field first_response_at — Launch.
 
-**Email в заявке.** Необязательное поле. Телефон обязателен. На email — копия расчёта и статусы.
+**Email in a lead.** An optional field. The phone is mandatory. A copy of the calculation and the statuses go to the email.
 
-**Надёжность уведомлений брокеру (Н-28) — Запуск.** Письма — асинхронно через Celery, с EMAIL_TIMEOUT.
-Резервный email брокеру, если Telegram не настроен или упал. Периодический досыл неотправленных заявок.
+**Reliability of broker notifications (Н-28) — Launch.** Emails are sent asynchronously via Celery, with EMAIL_TIMEOUT.
+A backup email to the broker if Telegram is not configured or has failed. Periodic resend of unsent leads.
 
-**Статусы заявки.** Полный список этапов закладывается в модель сразу (2.4): новая, в работе, договор,
-авто куплено, в пути, растаможка, выдано, отказ. Расширенная CRM (Н-27: назначение, напоминания,
-контроль скорости ответа) — Рост.
+**Lead statuses.** The full list of stages is put into the model right away (2.4): new, in progress, contract, car bought, in transit, customs clearance, issued, refused. Extended CRM (Н-27: assignment, reminders,
+response-speed control) — Growth.
 
-**Страницы доверия (Н-30).** «Як працює пригон» и FAQ — Запуск. Черновики текстов на украинском
-пишет Claude, с пометками [ПРОВЕРИТЬ С БРОКЕРОМ] у сроков и цифр. Тексты хранятся в админке.
-Кейсы — Рост.
+**Trust pages (Н-30).** «Як працює пригон» (How the import works) and FAQ — Launch. Drafts of the texts in Ukrainian
+are written by Claude, with the markers [CHECK WITH BROKER] on deadlines and figures. The texts are stored in the admin.
+Case studies — Growth.
 
-**Рост:** Н-29 (ссылка на расчёт, PDF), Н-31 (единый слой уведомлений, каналы, тихие часы),
-уведомление о снижении цены в избранном.
+**Growth:** Н-29 (link to a calculation, PDF), Н-31 (unified notification layer, channels, quiet hours),
+a price-drop notification for favourites.
 
-**Общее правило для вопросов про брокера** (K1.2, K4.2, K6.3 и аналогичные): параметр делается
-настройкой в админке с разумным значением по умолчанию и попадает в LAUNCH_CHECKLIST.
-## Решения по сверке с эталоном (шаг 7)
+**General rule for broker questions** (K1.2, K4.2, K6.3 and similar): the parameter is made
+an admin setting with a reasonable default value and goes into LAUNCH_CHECKLIST.
+## Decisions from the comparison with the reference (step 7)
 
-**Реквизиты ФОП/ТОВ** — поля SiteSettings (1.12), заполняет владелец; до заполнения — видимые
-заглушки, пункт LAUNCH_CHECKLIST.
+**FOP/TOV details** — SiteSettings fields (1.12), filled in by the owner; until they are filled — visible
+placeholders, a LAUNCH_CHECKLIST item.
 
-**Сроки хранения (настройки в админке):** логи с IP — 90 дней; персональные данные — пока аккаунт
-активен, затем процедура Q3; платёжные документы — по ответу бухгалтера (вопрос в LAUNCH_CHECKLIST).
+**Retention periods (admin settings):** logs with IP — 90 days; personal data — while the account
+is active, then the Q3 procedure; payment documents — per the accountant's answer (question in LAUNCH_CHECKLIST).
 
-**ANTISPAM_MODE:** prod — hard, dev — soft. Значение по умолчанию в prod-шаблоне .env — hard.
+**ANTISPAM_MODE:** prod — hard, dev — soft. The default value in the prod .env template is hard.
 
-**18+:** обязательный чекбокс «Мені виповнилося 18 років» при регистрации; версия текста и дата
-фиксируются (Н-32). Подтверждение юристом — пункт LAUNCH_CHECKLIST.
+**18+:** a mandatory checkbox «Мені виповнилося 18 років» (I am 18 or older) at registration; the text version and date
+are recorded (Н-32). Confirmation by a lawyer — a LAUNCH_CHECKLIST item.
 
-**Оферта:** правила и политика конфиденциальности — к запуску. Раздел оферты о платных услугах —
-обязательное условие включения PAYMENTS_ENABLED.
+**Offer (public offer):** rules and privacy policy — before launch. The section of the offer on paid services is
+a mandatory condition for enabling PAYMENTS_ENABLED.
 
-**Запрещённый контент (Н-36):** пункт правил (черновик на украинском пишет Claude, пометка
-[ПРОВЕРИТЬ С ЮРИСТОМ]) + обязательный чекбокс при подаче: «Авто не в розшуку, не в заставі,
-документи в наявності». Автопроверка через Opendatabot — Рост.
+**Prohibited content (Н-36):** a rules item (draft in Ukrainian written by Claude, marked
+[CHECK WITH LAWYER]) + a mandatory checkbox on submission: «Авто не в розшуку, не в заставі,
+документи в наявності» (The car is not wanted, not pledged, documents are available). Automatic check via Opendatabot — Growth.
 
-**Повторное согласие:** требуется только при изменении категорий данных, целей обработки, получателей
-данных или сроков хранения. Остальные правки — новая версия без повторного согласия, с уведомлением.
-У версии документа в админке флаг «потребує повторної згоди».
+**Repeated consent:** required only when the categories of data, the processing purposes, the recipients
+of data or the retention periods change. Other edits are a new version without repeated consent, with a notification.
+The document version in the admin has the flag «потребує повторної згоди» (requires repeated consent).
 
-**Капча (Q2):** обязательна на регистрации, сбросе пароля, заявке брокеру, показе телефона гостю
-и входе после 3 неудачных попыток (Н-33). Задачу 4.5 исправить: гость видит телефон после капчи.
+**CAPTCHA (Q2):** mandatory at registration, password reset, the broker lead, showing the phone to a guest
+and login after 3 failed attempts (Н-33). Fix task 4.5: a guest sees the phone after the CAPTCHA.
 
-**Секреты (Q1):** gitleaks и в pre-commit, и в CI (задача 1.1).
-## Решения по сверке с эталоном (шаг 8)
+**Secrets (Q1):** gitleaks both in pre-commit and in CI (task 1.1).
+## Decisions from the comparison with the reference (step 8)
 
-**Источник визита (Н-37) — Запуск.** UTM, реферер и страница входа сохраняются при регистрации,
-подаче объявления и заявке. Хранение в sessionStorage до отправки формы — без согласия на cookie
-(собственные данные, третьим лицам не передаются). Одна строка об этом — в политике конфиденциальности.
+**Visit source (Н-37) — Launch.** UTM, referrer and entry page are saved at registration,
+listing submission and the lead. Storage in sessionStorage until the form is sent — without cookie consent
+(own data, not passed to third parties). One line about this — in the privacy policy.
 
-**Аналитика.** Собственные дневные счётчики (визиты калькулятора, расчёты, заявки, регистрации,
-объявления, показы телефона) — Запуск, без согласия, без персональных данных.
-GA4 — адаптер, Запуск, включается только после согласия на cookie, ID в .env.
-Пиксели Meta и TikTok — адаптеры готовы к запуску, по умолчанию выключены (ID в .env позже).
-Plausible — не нужен.
+**Analytics.** Own daily counters (calculator visits, calculations, leads, registrations,
+listings, phone reveals) — Launch, without consent, without personal data.
+GA4 — an adapter, Launch, enabled only after cookie consent, ID in .env.
+Meta and TikTok pixels — adapters ready for launch, disabled by default (ID in .env later).
+Plausible — not needed.
 
-**OG-картинки** для главной, калькулятора, лотов и объявлений — Запуск (6.3).
-Замер Lighthouse на мобильном — в финальной проверке 7.7 (Запуск); бюджет производительности в CI — Рост.
+**OG images** for the home page, calculator, lots and listings — Launch (6.3).
+A Lighthouse measurement on mobile — in the final check 7.7 (Launch); a performance budget in CI — Growth.
 
-**Реестр интеграций (3.1)** — расширяемый: адаптер регистрирует себя сам; капча, мониторинг,
-хранилище, аналитика, пиксели тоже видны в статусе интеграций.
-
-**Роли на старте:** владелец — admin + moderator, брокер — broker.
-
-**2026-12-22, решение владельца:** роль `broker` — только своим сотрудникам: она видит и меняет комиссию.
-Партнёрам — кабинет и бот. Если роль понадобится партнёрам, сначала закрыть им доступ к комиссии.
-
-**Рост:** дашборд владельца (Н-41, кроме счётчиков), CSV-экспорт (Н-42, станет Запуск вместе
-с платежами), рекламные лендинги (Н-39), блог и баннеры (Н-40).
-## Решения по сверке с эталоном (шаг 9)
-
-**Порядок:** 0.1 первой; бэкапы (7.4), мониторинг (7.6), /healthz и healthchecks (7.3) — до открытия
-регистрации.
-
-**PAYMENTS_ENABLED** — внести в 4.1 и Н-20 (см. решения шага 5).
-
-**Запуск:** Н-44 (учёт упавших Celery-задач, мёртвая очередь, оповещение), Н-46 (нижняя панель
-«Подзвонити / Написати» на мобильной карточке), мобильные проекты Playwright (iPhone и Android)
-в задаче 0.4, правки 7.7, 4.3, 7.1, 6.5, 6.2 из отчёта 39.
-
-**Внешний uptime-мониторинг** (бесплатный сервис, проверка /healthz, оповещение в Telegram) — пункт
-LAUNCH_CHECKLIST. Н-43 (внутренний сторож) — Рост.
-
-**Рост:** Н-45 (реестр feature-флагов), Н-47 (форма обратной связи), Н-48 (дизайн-система).
-Контакты и Telegram-ссылка в футере — Запуск.
-## Порядок открытия сайта (решение после шага 10)
-
-Все три направления остаются и доводятся до конца. Сайт открывается двумя волнами.
-
-**[ВОЛНА-1] Пригон.** Калькулятор, заявка брокеру, кабинет брокера, уведомления брокеру с резервом,
-страницы доверия (как работает пригон, FAQ), каталог лотов, безопасность аккаунтов (этап 1),
-юридический минимум (правила, политика, согласия, 18+, реквизиты), украинский язык, UTM и счётчики,
-OG-превью, мобильная версия, деплой, бэкапы, мониторинг, healthchecks.
-Раздел объявлений по Украине скрыт флагом (или страница «скоро»).
-
-**[ВОЛНА-2] Объявления по Украине.** Справочники марок и населённых пунктов, подача, фото, модерация,
-антифрод, поиск и фильтры, карточка, кабинет продавца, сделки, переписка, Telegram-канал.
-Включается флагом после готовности, на работающем сайте.
-
-**[РОСТ]** — после открытия, по приоритету.
-
-На шаге 14: каждой задаче — метка [ВОЛНА-1], [ВОЛНА-2] или [РОСТ]. Задачи, от которых зависит
-ВОЛНА-1, — тоже ВОЛНА-1. Отдельно — критический путь ВОЛНЫ-1 и её оценка в сессиях.
-## Решения перед шагом 14
-
-**Подпись удалённого пользователя** — «Користувач видалений» везде (1.8, 1.9 и др.).
-**Н-12b (SEO по маркам и городам)** — этап 9 «Рост».
-**8.8** — прямой атомарный UPDATE подтверждён; буфер через Celery — Рост. Н-17a привести в соответствие.
-**Услуга брокера (2.7)** — по умолчанию фиксированная сумма; режим «процент» считается от цены покупки
-авто на аукционе. Режим и значение — в админке, подтверждение брокером — LAUNCH_CHECKLIST.
-**IP гостя (4.5)** — хранить HMAC-хэш с солью из .env, не сам IP.
-**Опрос «Де продали?» (4.3)** — «На AUTOforYOU», «На іншому сайті», «Знайомим / офлайн»,
-«Передумав продавати», «Не хочу відповідати». Варианты редактируются в админке.
-**9.40 (DatabaseScheduler)** — уже в core/settings.py:368; если работает — отметить выполненной.
-## Решения после шага 14
-
-**Q15.** Журнал аудита (1.13) — ВОЛНА-2.
-**Q16.** B2B-доска (2.9) и страница проверки VIN (3.2b) — перенести в ВОЛНУ-2. Обновить ROADMAP:
-метки, критический путь, оценку ВОЛНЫ-1.
-**Q17.** Callback LiqPay принимается при любом значении флагов (с обязательной проверкой подписи);
-флаги закрывают только создание новых оплат.
-## Сверка с бизнес-планом (решения владельца)
-
-**Принцип.** Безопасность из аудита (этап 0, критичные и важные находки этапа 1, 1.10, 4.1) остаётся
-обязательной. Объём и порядок — по бизнес-плану (docs/BUSINESS_PLAN.md).
-
-**ВОЛНА-1 = MVP этапа 0 бизнес-плана.** Состав:
-- безопасность и аккаунты (этапы 0–1), сброс пароля, подтверждение email;
-- калькулятор (корректность, пометка «орієнтовно», дата ставок, тарифы в админке);
-- заявка на пригон с атрибуцией (см. ниже) + уведомление брокеру + кабинет брокера;
-- 30 SEO-страниц «Пригон [модель] з США — ціна під ключ» по списку моделей ниши (список — в админке),
-  с готовым расчётом и формой заявки. Справочник всех марок для них не нужен;
-- платежи выключены (PAYMENTS_ENABLED=false), общий чекаут закрыт, cars/ выключен флагом;
-- VIN-заглушка (StubVinProvider) никогда не показывается на проде: только декодер NHTSA;
-- юридические страницы, согласия, 18+, реквизиты, дисклеймер «услугу пригона оказывает партнёр»;
-- UTM и счётчики, OG-превью, мобильная версия, страницы «Як працює пригон» и FAQ;
-- деплой на Hetzner CX23 (или CAX11) с настройками под 4 ГБ: GUNICORN_WORKERS=2, Next.js standalone,
-  Celery --concurrency=2; бэкапы pg_dump → Cloudflare R2; Sentry; /healthz; UptimeRobot.
-
-**Объявления по Украине на ВОЛНЕ-1 — режим «засев».** Раздел публичный (просмотр, поиск, карточка,
-показ телефона по правилам Q2), но размещать могут только staff/admin — владелец вносит объявления
-продавцов вручную с их согласия. Самостоятельная подача пользователями — ВОЛНА-2.
-Флаг: C2C_PUBLIC_POSTING_ENABLED=false (вместе с 6.7: раздел виден, подача закрыта).
-
-**ВОЛНА-2 — открытие подачи объявлений и ниша «американцы»:**
-- вход/подтверждение телефона через Telegram-бота («Поділитися контактом»), обязателен для подачи;
-  SMS — адаптер, выключен (Рост);
-- поле «Пригнано зі США», VIN обязателен для бейджа, ссылка на историю аукциона;
-- блок на карточке «Купити готове vs пригнати схоже» с расчётом калькулятора (F7);
-- модерация, антифрод, остальное из текущей ВОЛНЫ-2.
-
-**ЗАМОРОЖЕНО** (код остаётся, роуты 404 по флагу, нет в навигации и sitemap):
-каталог лотов /listings с импортом Apify, B2B-доска, дилеры, shipments (трекинг контейнеров),
-VIN-отчёты (вместо них — партнёрская ссылка carVertical, адрес в .env).
-Критичные находки в замороженных модулях закрываются флагом; полные исправления — при разморозке.
-
-**Заявка на пригон — атрибуция (раздел 6 бизнес-плана):**
-- ID заявки вида AFY-2026-0001 (последовательный, уникальный), показывается клиенту после отправки
-  как промокод «Назвіть менеджеру код AFY-…»;
-- поля: телефон (обяз.), имя, марка/модель или класс, бюджет під ключ, коли потрібне авто, місто,
-  email (необяз.); автоматически: UTM, страница, снимок расчёта;
-- обязательный чекбокс согласия на передачу контактов партнёру (название партнёра — в админке);
-- журнал: каждая заявка с ID и временем уходит в Telegram-группу с партнёром (запись = доказательство)
-  и хранится в БД без возможности удаления брокером; CSV-экспорт журнала — ВОЛНА-1;
-- квалификация (горячая/холодная по 4 критериям раздела 6) — поле в кабинете брокера;
-- статусы для ежемесячной сверки: не дозвонились / думає / депозит / куплено / відмова
-  (в дополнение к этапам из решений шага 6).
-
-**Тарифы продвижения** — цены из раздела 5 бизнес-плана как значения по умолчанию в админке
-(поднятие 25, ТОП 7 дн 79, ТОП 30 дн 199, продление 0 для частных / 29 для площадок).
-Новые типы (виділення кольором, пакет «Швидкий продаж», гарантія, «Перевірений американець») — Рост,
-вместе с включением платежей. Промокоды на бесплатное продвижение — Рост.
-
-**Не код (LAUNCH_CHECKLIST, действия владельца):** договор с партнёром по разделу 6 БП, ФОП 3 группы
-(КВЕДы 63.12, 73.11 — подтвердить у бухгалтера), домен, Hetzner, Cloudflare (DNS, SSL, R2),
-Search Console, засев 30 объявлений, стоп-критерий 9-го месяца.## Решения после промта 02
-
-Закрывают открытые вопросы сверки с бизнес-планом (`docs/audit/40_BUSINESS_PLAN_SYNC.md` §8, `ROADMAP.md`).
-
-1. **Засев — лёгкий вариант.** Staff вносит объявления через админку Django. Задачи 4.2, 4.5a, 8.4 — в ВОЛНУ-2. Раздел объявлений в ВОЛНЕ-1 публичный (просмотр, поиск, карточка), телефон — только авторизованным.
-2. **Срок публикации объявления** — 60 дней (настройка в админке), продление бесплатное. Это заменяет Q9 (30 дней) и закрывает 05-Q6.
-3. **`VIN_REPORTS_ENABLED`** подтверждён, по умолчанию `false`.
-4. **4.1** использует тот же `PAYMENTS_ENABLED`, что вводит 6.7.
-5. **Два поля:** `status` и `partner_status`.
-6. **В Telegram-группу с партнёром** — только AFY-ID, марка/модель, бюджет, город, время. Без имени и телефона. Контакты брокер получает в личном уведомлении и в кабинете.
-7. **Лимиты Brevo/Sentry/R2** — пункт LAUNCH_CHECKLIST «проверить при регистрации». Сервер: CX23 основной, CAX11 запасной; в 7.3 — сборка образов под amd64 и arm64.
-8. **6.7:** если превысит 2 сессии, разделить на 6.7a/6.7b.
-## Решения по обзору 2026-11-11 (этап 10)
-
-**10.1 (2026-11-19).** Итог в USD («РАЗОМ») — полная сумма с акцизом, ПДВ и пенсионным сбором по курсу снимка расчёта (того же, что у `total_uah`). Старое значение (без таможенных платежей) остаётся в снимке под прежним именем `total_usd`; новое поле — `total_usd_full`. Задача: `docs/tasks/10.1-total-usd-full.md`.
-
-**Решения владельца 2026-11-20.**
-- Подтверждены: пороги алертов «без ответа» 2 ч / 24 ч (10.6); окно дублей заявок 60 мин (10.13); минимум уникального текста лендинга 600 символов (10.10); тексты `title`/`h1`/`description` главной (10.9).
-- При сбое Redis throttle заявки и калькулятора — fail-open; капча — 503 и запасной контакт (10.16).
-- Брокеру в Telegram, письме и списке заявок — полная сумма с растаможкой `{total_usd_full}` (коммит `7545dfa`).
-- Фото объявлений `rejected` и `sold` удаляются через `LOCAL_LISTING_PHOTO_PURGE_DAYS` (30) дней; `hidden`/`expired` не трогаются (восстановимы); статуса `archived` нет.
-- Неиспользуемый `nginx/nginx.conf` удалён (10.21, коммит `0a076e6`).
-- Владелец сам заполнит в админке: блок «Довіра», советы «як перевірити авто», срок модерации, запасной chat_id брокера.
-- Акциз гибрида: по пп. 215.3.5-1 ПКУ (tax.gov.ua) гибриды 8703 40/50/60/70 считаются по формуле ДВС (база по типу ДВС × об'єм/1000 × К вік); бензиновый ≤3000 — 50 € база (5 €/100 см³), >3000 — 100 € (10 €/100 см³). В сиде исправлено (миграция `pricing/0013`). Открытые вопросы брокеру (дизельный гибрид, PHEV) — `docs/LAUNCH_CHECKLIST.md`, раздел 4.1.
-
-## Тестовый стек и боевой .env
-e2e-стек не должен читать боевой .env. В docker-compose — отдельный файл окружения для e2e
-(например docker-compose.e2e.yml с env_file: .env.e2e, шаблон .env.e2e.example без ключей).
-Сделать в задаче 7.3 (или раньше, если задача сама поднимает e2e-стек). Сброс троттлинга
-(redis FLUSHALL) — шаг перед прогоном e2e в документации тестов.
-
-**2026-10-13:** выполняется в задаче 0.6 (перенесено из 7.3 после разбора плана). В 7.3 — только не сломать override.
+**Integration registry (3.1)** — extensible: an adapter registers itself; CAPTCHA, monitoring,
+storage, analytics and pixels are also visible in the integration status.
+
+**Roles at the start:** owner — admin + moderator, broker — broker.
+
+**2026-12-22, owner's decision:** the `broker` role — only for its own employees: it sees and changes the commission.
+Partners get a cabinet and the bot. If the role is needed by partners, first close their access to the commission.
+
+**Growth:** owner dashboard (Н-41, except counters), CSV export (Н-42, becomes Launch together
+with payments), advertising landing pages (Н-39), blog and banners (Н-40).
+## Decisions from the comparison with the reference (step 9)
+
+**Order:** 0.1 first; backups (7.4), monitoring (7.6), /healthz and healthchecks (7.3) — before registration opens.
+
+**PAYMENTS_ENABLED** — include in 4.1 and Н-20 (see the decisions of step 5).
+
+**Launch:** Н-44 (accounting of failed Celery tasks, dead queue, alerting), Н-46 (bottom bar
+«Подзвонити / Написати» (Call / Write) on the mobile card), mobile Playwright projects (iPhone and Android)
+in task 0.4, fixes 7.7, 4.3, 7.1, 6.5, 6.2 from report 39.
+
+**External uptime monitoring** (a free service, a check of /healthz, an alert in Telegram) — an item of
+LAUNCH_CHECKLIST. Н-43 (internal watchdog) — Growth.
+
+**Growth:** Н-45 (feature flag registry), Н-47 (feedback form), Н-48 (design system).
+Contacts and the Telegram link in the footer — Launch.
+## Site opening order (decision after step 10)
+
+All three directions stay and are brought to completion. The site opens in two waves.
+
+**[WAVE-1] Import from the USA.** Calculator, broker lead, broker cabinet, broker notifications with a backup,
+trust pages (how the import works, FAQ), lot catalog, account security (stage 1),
+minimum legal requirements (rules, policy, consents, 18+, details), Ukrainian language, UTM and counters,
+OG previews, mobile version, deployment, backups, monitoring, healthchecks.
+The section of listings in Ukraine is hidden by a flag (or a "coming soon" page).
+
+**[WAVE-2] Listings in Ukraine.** Directories of makes and localities, submission, photos, moderation,
+anti-fraud, search and filters, card, seller cabinet, deals, correspondence, Telegram channel.
+Enabled by a flag after readiness, on the working site.
+**[GROWTH]** — after the opening, by priority.
+
+At step 14: each task gets a label [WAVE-1], [WAVE-2] or [GROWTH]. Tasks that WAVE-1 depends on
+are also WAVE-1. Separately — the critical path of WAVE-1 and its estimate in sessions.
+## Decisions before step 14
+
+**Signature of a deleted user** — «Користувач видалений» (User deleted) everywhere (1.8, 1.9 and others).
+**Н-12b (SEO by make and city)** — stage 9 Growth.
+**8.8** — a direct atomic UPDATE is confirmed; a buffer via Celery — Growth. Bring Н-17a into line.
+**Broker service (2.7)** — by default a fixed amount; the "percent" mode is calculated from the car's purchase price
+at auction. The mode and value are in the admin; confirmation by the broker — LAUNCH_CHECKLIST.
+**Guest's IP (4.5)** — store an HMAC hash with a salt from .env, not the IP itself.
+**Survey «Де продали?» (Where did you sell?) (4.3)** — «На AUTOforYOU», «На іншому сайті» (On another site), «Знайомим / офлайн» (Friends / offline),
+«Передумав продавати» (Changed my mind), «Не хочу відповідати» (Do not want to answer). The options are edited in the admin.
+**9.40 (DatabaseScheduler)** — already in core/settings.py:368; if it works — mark it done.
+## Decisions after step 14
+
+**Q15.** The audit log (1.13) — WAVE-2.
+**Q16.** The B2B board (2.9) and the VIN check page (3.2b) — move to WAVE-2. Update ROADMAP:
+labels, critical path, the WAVE-1 estimate.
+**Q17.** The LiqPay callback is accepted at any value of the flags (with a mandatory signature check);
+the flags close only the creation of new payments.
+## Reconciliation with the business plan (owner's decisions)
+
+**Principle.** Security from the audit (stage 0, critical and important findings of stage 1, 1.10, 4.1) remains
+mandatory. Scope and order — per the business plan (docs/BUSINESS_PLAN.md).
+
+**WAVE-1 = MVP of stage 0 of the business plan.** Composition:
+- security and accounts (stages 0–1), password reset, email confirmation;
+- calculator (correctness, the «орієнтовно» (approximate) mark, rate date, tariffs in the admin);
+- import lead with attribution (see below) + notification to the broker + broker cabinet;
+- 30 SEO pages «Пригон [модель] з США — ціна під ключ» (Import [model] from the USA — turnkey price) for the niche's list of models (the list is in the admin),
+  with a ready calculation and a lead form. A directory of all makes is not needed for them;
+- payments are off (PAYMENTS_ENABLED=false), the general checkout is closed, cars/ is disabled by a flag;
+- the VIN stub (StubVinProvider) is never shown in production: only the NHTSA decoder;
+- legal pages, consents, 18+, details, the disclaimer "the import service is provided by a partner";
+- UTM and counters, OG previews, mobile version, the pages «Як працює пригон» (How the import works) and FAQ;
+- deployment on Hetzner CX23 (or CAX11) with settings for 4 GB: GUNICORN_WORKERS=2, Next.js standalone,
+  Celery --concurrency=2; backups pg_dump → Cloudflare R2; Sentry; /healthz; UptimeRobot.
+
+**Listings in Ukraine in WAVE-1 — "seeding" mode.** The section is public (viewing, search, card,
+phone reveal under the Q2 rules), but only staff/admin can post — the owner enters the listings
+of sellers manually with their consent. Self-service submission by users — WAVE-2.
+Flag: C2C_PUBLIC_POSTING_ENABLED=false (together with 6.7: the section is visible, submission is closed).
+
+**WAVE-2 — opening listing submission and the "Americans" niche:**
+- login / phone confirmation via the Telegram bot («Поділитися контактом» (Share contact)), mandatory for submission;
+  SMS — an adapter, disabled (Growth);
+- the field «Пригнано зі США» (Imported from the USA), VIN is mandatory for the badge, a link to the auction history;
+- a block on the card «Купити готове vs пригнати схоже» (Buy ready vs import similar) with the calculator result (F7);
+- moderation, anti-fraud, the rest from the current WAVE-2.
+
+**FROZEN** (the code stays, routes return 404 by flag, not in navigation or sitemap):
+the lot catalog /listings with the Apify import, the B2B board, dealers, shipments (container tracking),
+VIN reports (instead of them — the partner link carVertical, the address in .env).
+Critical findings in frozen modules are closed by the flag; full fixes — when unfrozen.
+
+**Import lead — attribution (section 6 of the business plan):**
+- lead ID of the form AFY-2026-0001 (sequential, unique), shown to the client after sending
+  as a promo code «Назвіть менеджеру код AFY-…» (Give the manager the code AFY-…);
+- fields: phone (required), name, make/model or class, budget «під ключ» (turnkey), when the car is needed, city,
+  email (optional); automatic: UTM, page, calculation snapshot;
+- a mandatory checkbox of consent to pass contacts to the partner (the partner's name is in the admin);
+- journal: each lead with its ID and time goes to the Telegram group with the partner (the record is the proof)
+  and is stored in the DB without the possibility of deletion by the broker; CSV export of the journal — WAVE-1;
+- qualification (hot/cold by the 4 criteria of section 6) — a field in the broker cabinet;
+- statuses for the monthly reconciliation: not reached «не дозвонились», thinking «думає», deposit «депозит», bought «куплено», refused «відмова»
+  (in addition to the stages from the decisions of step 6).
+
+**Promotion tariffs** — the prices from section 5 of the business plan as default values in the admin
+(bump 25, TOP 7 days 79, TOP 30 days 199, renewal 0 for private sellers / 29 for platforms).
+New types (colour highlighting «виділення кольором», package «Швидкий продаж» (Quick sale), guarantee, «Перевірений американець» (Verified American)) — Growth,
+together with enabling payments. Promo codes for free promotion — Growth.
+
+**Not code (LAUNCH_CHECKLIST, owner's actions):** a contract with the partner under section 6 of the BP, FOP 3rd group
+(KVEDs 63.12, 73.11 — confirm with the accountant), domain, Hetzner, Cloudflare (DNS, SSL, R2),
+Search Console, seeding of 30 listings, the stop criterion for the 9th month.## Decisions after prompt 02
+
+They close the open questions of the reconciliation with the business plan (`docs/audit/40_BUSINESS_PLAN_SYNC.md` §8, `ROADMAP.md`).
+
+1. **Seeding — the light variant.** Staff enter listings through the Django admin. Tasks 4.2, 4.5a, 8.4 — in WAVE-2. The listings section in WAVE-1 is public (viewing, search, card), the phone — only for logged-in users.
+2. **Listing term** — 60 days (setting in the admin), renewal free. This replaces Q9 (30 days) and closes 05-Q6.
+3. **`VIN_REPORTS_ENABLED`** confirmed, default `false`.
+4. **4.1** uses the same `PAYMENTS_ENABLED` that 6.7 introduces.
+5. **Two fields:** `status` and `partner_status`.
+6. **To the Telegram group with the partner** — only the AFY-ID, make/model, budget, city, time. Without name and phone. The broker gets the contacts in a personal notification and in the cabinet.
+7. **Limits of Brevo/Sentry/R2** — a LAUNCH_CHECKLIST item "check at registration". Server: CX23 main, CAX11 backup; in 7.3 — building images for amd64 and arm64.
+8. **6.7:** if it exceeds 2 sessions, split it into 6.7a/6.7b.
+## Decisions from the review of 2026-11-11 (stage 10)
+
+**10.1 (2026-11-19).** The total in USD («РАЗОМ» (TOTAL)) — the full amount with excise, VAT and the pension fee at the rate of the calculation snapshot (the same as for `total_uah`). The old value (without customs payments) stays in the snapshot under the old name `total_usd`; the new field is `total_usd_full`. Task: `docs/tasks/10.1-total-usd-full.md`.
+
+**The owner's decisions of 2026-11-20.**
+- Confirmed: the thresholds of the "no response" alerts 2 h / 24 h (10.6); the lead duplicate window 60 min (10.13); the minimum unique landing text length 600 characters (10.10); the texts of `title`/`h1`/`description` of the home page (10.9).
+- On a Redis throttle failure the lead and the calculator are fail-open; the CAPTCHA — 503 and a backup contact (10.16).
+- To the broker in Telegram, the email and the lead list — the full amount with customs `{total_usd_full}` (commit `7545dfa`).
+- Photos of listings with `rejected` and `sold` are deleted after `LOCAL_LISTING_PHOTO_PURGE_DAYS` (30) days; `hidden`/`expired` are not touched (restorable); there is no `archived` status.
+- The unused `nginx/nginx.conf` is deleted (10.21, commit `0a076e6`).
+- The owner will fill in the admin personally: the «Довіра» (Trust) block, tips «як перевірити авто» (how to check a car), the moderation term, the backup broker chat_id.
+- Hybrid excise: under items 215.3.5-1 of the PKU (Tax Code of Ukraine, tax.gov.ua) hybrids 8703 40/50/60/70 are calculated by the ICE formula (base per ICE type × volume/1000 × age coefficient K); petrol ≤3000 — base €50 (€5 per 100 cm³), >3000 — €100 (€10 per 100 cm³). Corrected in the seed (migration `pricing/0013`). Open questions for the broker (diesel hybrid, PHEV) — `docs/LAUNCH_CHECKLIST.md`, section 4.1.
+
+## Test stack and the live .env
+The e2e stack must not read the live .env. In docker-compose — a separate environment file for e2e
+(for example docker-compose.e2e.yml with env_file: .env.e2e, template .env.e2e.example without keys).
+Do it in task 7.3 (or earlier, if the task itself brings up the e2e stack). Resetting the throttling
+(redis FLUSHALL) — a step before an e2e run in the test documentation.
+
+**2026-10-13:** done in task 0.6 (moved from 7.3 after the plan review). In 7.3 — only do not break the override.

@@ -6,17 +6,17 @@ import { formatNumber } from '@/lib/format';
 export const alt = 'Авто з США - AUTOforYOU';
 export const size = OG_SIZE;
 export const contentType = OG_CONTENT_TYPE;
-// Не довше, ніж сама сторінка лота.
+// Not longer than the lot page itself.
 export const revalidate = 60;
 
 /**
- * Режим фото лота (Q8): тут тільки `off` - картка без фото Copart/IAAI.
- * Режими `partner`/`auction` потребують `shareable_images` (задача 2.11), у коді його поки немає.
+ * Lot photo mode (Q8): only `off` here — a card without Copart/IAAI photos.
+ * The `partner`/`auction` modes require `shareable_images` (task 2.11); the code does not have it yet.
  */
 export default async function Image({ params }: { params: Promise<{ id: string }> }) {
   const { id: rawId } = await params;
   if (!/^\d+(-|$)/.test(rawId)) return notFoundResponse();
-  // Модуль лотів вимкнено: нічого не розкриваємо (так само, як сторінка).
+  // Lot module disabled: we reveal nothing (same as the page).
   if (!(await isModuleEnabled('lots'))) return notFoundResponse();
 
   const res = await fetchPublicJson<Listing>(`/api/v1/listings/${parseInt(rawId, 10)}/`);

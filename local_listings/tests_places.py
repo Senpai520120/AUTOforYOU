@@ -1,6 +1,7 @@
-"""Задача 8.2: КАТОТТГ-поля, нормализация, импорт, поиск населённого пункта, проверка is_active.
+"""Task 8.2: KATOTTG fields, normalization, import, locality search, is_active check.
 
-Данные - синтетическая фикстура local_listings/fixtures/katottg_sample.csv (реальный реестр в репо не кладётся).
+The data is a synthetic fixture local_listings/fixtures/katottg_sample.csv (the real registry is not put
+into the repo).
 """
 from io import StringIO
 from pathlib import Path
@@ -42,7 +43,7 @@ class TestNormalize(APITestCase):
 class TestImport(APITestCase):
     def setUp(self):
         self.vin_region = Region.objects.create(name='Вінницька область', slug='vinnytska')
-        # город из seed_regions до импорта: без кода
+        # a city from seed_regions before the import: no code
         self.legacy = City.objects.create(region=self.vin_region, name='Вінниця', slug='vinnytsia', is_major=True)
         self.listing = make_local_listing(make_user(), region=self.vin_region, city=self.legacy)
 
@@ -64,10 +65,10 @@ class TestImport(APITestCase):
         before = list(City.objects.order_by('pk').values_list('pk', 'slug', 'katottg'))
         with CaptureQueriesContext(connection) as ctx:
             out = run_import()
-        # константа (чтения справочника, транзакция), а не запрос на каждую из 12 строк файла
+        # a constant (a reference read, one transaction), not a query for each of the 12 file rows
         self.assertLessEqual(len(ctx), 20)
         self.assertEqual(list(City.objects.order_by('pk').values_list('pk', 'slug', 'katottg')), before)
-        self.assertIn('пунктів нових 0', out)
+        self.assertIn('new localities 0', out)
 
     def test_same_name_villages_get_distinct_slugs(self):
         run_import()
@@ -105,7 +106,7 @@ class TestImport(APITestCase):
 
     def test_missing_file_is_clear_error(self):
         from django.core.management.base import CommandError
-        with self.assertRaisesMessage(CommandError, 'Файл не знайдено'):
+        with self.assertRaisesMessage(CommandError, 'File not found'):
             call_command('import_katottg', '--file', 'nope.csv', stdout=StringIO())
 
     def _csv(self, content, encoding):
@@ -120,14 +121,14 @@ class TestImport(APITestCase):
         from django.core.management.base import CommandError
         header = 'katottg,name,category,region_katottg,region_name\n'
         path = self._csv(header + 'UA01,Вінниця,M,UA00,Вінницька область\n', 'cp1251')
-        with self.assertRaisesMessage(CommandError, 'не в кодуванні UTF-8'):
+        with self.assertRaisesMessage(CommandError, 'is not in UTF-8 encoding'):
             call_command('import_katottg', '--file', path, stdout=StringIO())
 
     def test_too_long_region_name_is_error_with_line(self):
         from django.core.management.base import CommandError
         header = 'katottg,name,category,region_katottg,region_name\n'
         path = self._csv(header + f'UA01,Вінниця,M,UA00,{"О" * 101}\n', 'utf-8')
-        with self.assertRaisesMessage(CommandError, 'Рядок 2: region_name довший за 100'):
+        with self.assertRaisesMessage(CommandError, 'Row 2: region_name is longer than 100'):
             call_command('import_katottg', '--file', path, stdout=StringIO())
         self.assertFalse(Region.objects.filter(katottg='UA00').exists())
 
@@ -164,9 +165,9 @@ class TestCitySearch(APITestCase):
 
     def test_prefix_before_substring_and_major_first(self):
         names = [c['label'] for c in self.search(q='іванів').json()]
-        self.assertEqual(len(names), 4)  # три «Іванівка» и «Нова Іванівка» - все совпадения по началу слова
+        self.assertEqual(len(names), 4)  # three «Іванівка» and «Нова Іванівка» — all match by the start of a word
         kam = self.search(q='кам').json()
-        self.assertEqual(kam[0]['region_name'], 'Дніпропетровська область')  # крупный город выше села
+        self.assertEqual(kam[0]['region_name'], 'Дніпропетровська область')  # a major city ranks above a village
 
     def test_word_start_ranks_above_inner_substring(self):
         City.objects.create(region=Region.objects.get(name='Вінницька область'), name='Заіванівське', slug='zaiv')

@@ -20,13 +20,14 @@ import { ICON_STROKE } from '@/lib/utils';
 const PLACEHOLDER_SVG =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='280' viewBox='0 0 400 280'%3E%3Crect width='400' height='280' fill='%23e2e8f0'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' font-size='14' fill='%23475569'%3EФото відсутнє%3C/text%3E%3C/svg%3E";
 
-/** priority — перше зображення сторінки: вантажиться одразу, без lazy (LCP). */
+/** priority — the first image of the page: loaded immediately, without lazy (LCP). */
 export default function LocalListingCard({ listing, priority = false }: { listing: LocalListing; priority?: boolean }) {
   const primary = listing.images.find((i) => i.is_primary) ?? listing.images[0];
-  // 8.4: у списку — мініатюра; оригінал лише на сторінці оголошення.
+  // 8.4: in the list — a thumbnail; the original only on the listing page.
   const original = primary?.thumbnail || primary?.image || primary?.source_url || PLACEHOLDER_SVG;
-  // 10.3: заглушка через state. Пряма заміна currentTarget.src скидалась ре-рендером React → цикл запитів.
-  // Зберігаємо саме адресу, що впала: при зміні фото (інший src) заглушка скидається.
+  // 10.3: placeholder via state. A direct replacement of currentTarget.src was reset by a React re-render →
+  // request loop.
+  // We store exactly the address that failed: when the photo changes (different src) the placeholder resets.
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const imgSrc = failedSrc === original ? PLACEHOLDER_SVG : original;
 
@@ -88,7 +89,7 @@ export default function LocalListingCard({ listing, priority = false }: { listin
             <span className="text-2xl font-medium tabular-nums text-foreground">
               {price} {listing.currency}
             </span>
-            {/* 10.24: орієнтир у $ за курсом на момент збереження; для USD не дублюємо. */}
+            {/* 10.24: a reference in $ at the rate at the time of saving; for USD we do not duplicate. */}
             {listing.currency !== 'USD' && listing.price_usd && (
               <span data-testid="price-usd" className="text-sm tabular-nums text-muted-foreground">
                 ≈ {formatUsd(listing.price_usd, 0)}

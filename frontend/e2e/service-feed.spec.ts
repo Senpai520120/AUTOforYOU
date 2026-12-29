@@ -1,5 +1,6 @@
 /**
- * Feed of requests to all masters (task 9.70). The e2e stack runs with SERVICE_FEED_ENABLED=true; the master is
+ * Feed of requests to all masters (task 9.70). The e2e stack runs with SERVICE_FEED_ENABLED=true; the master
+ * is
  * the seeded "[E2E] Майстер" (seller@e2e.test), the client is buyer@e2e.test.
  */
 import { test, expect, storageStatePath } from './fixtures';
@@ -15,7 +16,7 @@ test.beforeEach(async ({ request }) => {
   test.skip(!config.service_feed_enabled, 'SERVICE_FEED_ENABLED is off');
 });
 
-test('клієнт публікує заявку, майстер називає ціну, клієнт обирає і підтверджує виконання', async ({ browser }) => {
+test('the client posts a request, the master names a price, the client chooses and confirms completion', async ({ browser }) => {
   const description = `[E2E] Гасне панель ${Date.now()}`;
   const client = await browser.newContext({ storageState: storageStatePath('buyer') });
   const master = await browser.newContext({ storageState: storageStatePath('seller') });
@@ -86,16 +87,16 @@ test('клієнт публікує заявку, майстер називає 
   await master.close();
 });
 
-test.describe('гість', () => {
+test.describe('guest', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test('сторінка заявки веде на вхід', async ({ page }) => {
+  test('the request page leads to login', async ({ page }) => {
     await page.goto('/services/request');
     await expect(page).toHaveURL(/\/login/);
     await expect(page.getByTestId('service-request-notice')).toContainText('опублікувати заявку для майстрів');
   });
 
-  test('порожній результат пропонує опублікувати заявку', async ({ page }) => {
+  test('an empty result offers to post a request', async ({ page }) => {
     // No seeded master takes jobs for one hryvnia.
     await page.goto(`/services/${CATEGORY}?max_price=1`);
     await expect(page.getByText('Майстрів за цими умовами поки немає')).toBeVisible();

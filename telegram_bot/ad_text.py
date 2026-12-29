@@ -1,6 +1,8 @@
-"""An ad written in one message (9.87): «Skoda Octavia 2016, дизель 2.0, автомат, 185 тис. км, 12500$» -> form answers.
+"""An ad written in one message (9.87): «Skoda Octavia 2016, дизель 2.0, автомат, 185 тис. км, 12500$» -> form
+answers.
 
-Plain rules, no outside service: the text of a seller goes nowhere. What is not said or can be read in two ways is left
+Plain rules, no outside service: the text of a seller goes nowhere. What is not said or can be read in two
+ways is left
 out, and the form asks about it. Ukrainian and Russian words are read, as sellers write both.
 """
 import re
@@ -163,7 +165,8 @@ WORDS: dict[str, dict] = {
         P.NEGOTIABLE: r'торг\w*|можливий торг|возможен торг',
     },
 }
-# «Газ/бензин» is a car on gas, «автомат DSG» is a robot, «мікрогібрид, бензин» is a hybrid: the first one wins.
+# «Газ/бензин» is a car on gas, «автомат DSG» is a robot, «мікрогібрид, бензин» is a hybrid: the first one
+# wins.
 SAME = {'fuel_type': [{F.GAS, F.PETROL}, {F.HYBRID, F.PETROL}, {F.HYBRID, F.DIESEL}],
         'transmission': [{T.ROBOT, T.AUTO}, {T.CVT, T.AUTO}]}
 WORD_RULES = {

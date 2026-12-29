@@ -1,9 +1,10 @@
-"""users/oidc.py: тесты против выживших мутантов cosmic-ray (scripts/mutation.sh sso).
+"""users/oidc.py: tests against surviving cosmic-ray mutants (scripts/mutation.sh sso).
 
-Главное: email считается подтверждённым только при email_verified именно True (не 1 и не "true"),
-чужой azp отсекается при любом значении, ответ token endpoint принимается только с HTTP 200,
-state/nonce/PKCE - по 32 случайных байта. Проверка неоднозначного email (users[:2], len > 1) -
-вторая линия: в БД уникальность Lower('email'), мутанты там эквивалентны.
+The main thing: the email is considered confirmed only when email_verified is exactly True (not 1 and not
+"true"),
+a foreign azp is cut off at any value, the token endpoint response is accepted only with HTTP 200,
+state/nonce/PKCE — 32 random bytes each. The check of the ambiguous email (users[:2], len > 1) —
+the second line: the DB has uniqueness Lower('email'), the mutants there are equivalent.
 """
 from unittest import mock
 
@@ -22,7 +23,7 @@ class AuthRequestEntropyTests(SimpleTestCase):
         _, flow = oidc.build_auth_request('/me')
         for name in ('state', 'nonce', 'code_verifier'):
             with self.subTest(name=name):
-                self.assertEqual(len(flow[name]), 43)  # base64url без padding от 32 байт
+                self.assertEqual(len(flow[name]), 43)  # base64url without padding from 32 bytes
 
 
 @mock.patch('users.oidc.httpx.post')
@@ -123,5 +124,5 @@ class MarkSignedInTests(CleanCacheTestCase):
         user = self._user(True)
         with mock.patch.object(type(user), 'save') as save:
             oidc.mark_signed_in(user, {'email': 'pat@corp.example.test', 'email_verified': True})
-        # update_last_login сохраняет last_login; флаг email повторно не пишется.
+        # update_last_login saves last_login; the email flag is not written again.
         self.assertEqual(save.call_args_list, [mock.call(update_fields=['last_login'])])

@@ -1,20 +1,23 @@
 /**
- * E2E: подача оголошення лише з підтвердженим телефоном (задача 4.10).
- * Стек e2e: C2C_ENABLED=true, подача відкрита, PHONE_VERIFICATION_REQUIRED=true (за замовчуванням).
- * Бот на e2e-стеку не налаштований: видачу посилання і профіль після «перевірити» підміняє page.route;
- * справжній шлях через бота (свій/чужий контакт) перевіряють Django-тести telegram_bot/tests_phone.py.
- * dealer — без підтвердженого телефону (не staff, тож крок показується), seller — з підтвердженим (e2e_seed).
+ * E2E: listing submission only with a confirmed phone (task 4.10).
+ * E2E stack: C2C_ENABLED=true, submission open, PHONE_VERIFICATION_REQUIRED=true (default).
+ * The bot is not configured on the e2e stack: issuing the link and the profile after "verify" are substituted
+ * by page.route;
+ * the real path through the bot (own/foreign contact) is checked by the Django tests
+ * telegram_bot/tests_phone.py.
+ * dealer - without a confirmed phone (not staff, so the step is shown), seller - with a confirmed one
+ * (e2e_seed).
  */
 import { test, expect, storageStatePath } from './fixtures';
 import { catalogIds } from './helpers/catalog';
 import { LISTING_SPECS } from './helpers/listing-form';
 
-test.describe('Підтвердження телефону (4.10)', () => {
+test.describe('Phone confirmation (4.10)', () => {
 
-  test.describe('без підтвердження', () => {
+  test.describe('without confirmation', () => {
     test.use({ storageState: storageStatePath('dealer') });
 
-    test('форма подачі закрита кроком «Підтвердіть телефон»; після підтвердження форма відкривається', async ({ page }) => {
+    test('the submission form is closed with the step «Підтвердіть телефон»; after confirmation the form opens', async ({ page }) => {
       let verified = false;
       await page.route('**/api/v1/telegram/link-token/', (route) => route.fulfill({
         status: 200, contentType: 'application/json',
@@ -34,12 +37,12 @@ test.describe('Підтвердження телефону (4.10)', () => {
       await expect(page.getByRole('link', { name: 'Відкрити бота в Telegram' }))
         .toHaveAttribute('href', /^https:\/\/t\.me\/.+\?start=/);
 
-      verified = true; // «бот прийняв власний контакт»
+      verified = true; // "the bot accepted the user's own contact"
       await page.getByRole('button', { name: /Я поділився контактом/ }).click();
       await expect(page.getByLabel('Марка')).toBeVisible();
     });
 
-    test('обхід: без підтвердження «перевірити» лишає крок, а прямий POST → 403 phone_not_verified', async ({ page, api }) => {
+    test('bypass: without confirmation «перевірити» leaves the step, and a direct POST → 403 phone_not_verified', async ({ page, api }) => {
       await page.route('**/api/v1/telegram/link-token/', (route) => route.fulfill({
         status: 200, contentType: 'application/json',
         body: JSON.stringify({ configured: true, link: 'https://t.me/afy_test_bot?start=link_x', bot_username: 'afy_test_bot' }),
@@ -77,16 +80,16 @@ test.describe('Підтвердження телефону (4.10)', () => {
       await expect(page.getByRole('link', { name: 'Відкрити бота в Telegram' })).toBeVisible();
     });
 
-    test('кабінет Telegram показує «Телефон не підтверджено»', async ({ page }) => {
+    test('the Telegram account shows «Телефон не підтверджено»', async ({ page }) => {
       await page.goto('/me/telegram');
       await expect(page.getByTestId('phone-status')).toContainText('Телефон не підтверджено');
     });
   });
 
-  test.describe('з підтвердженням', () => {
+  test.describe('with confirmation', () => {
     test.use({ storageState: storageStatePath('seller') });
 
-    test('продавець з підтвердженим телефоном одразу бачить форму і статус у кабінеті', async ({ page }) => {
+    test('a seller with a confirmed phone sees the form and the status in the account right away', async ({ page }) => {
       await page.goto('/local/new');
       await expect(page.getByLabel('Марка')).toBeVisible();
       await expect(page.getByRole('heading', { name: 'Підтвердіть телефон' })).toHaveCount(0);

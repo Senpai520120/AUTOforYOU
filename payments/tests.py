@@ -1,4 +1,5 @@
-"""Callback LiqPay: тексти помилок, адаптер провайдера, режим у checkout. Безпека платежів (1.15) - tests_liqpay_security."""
+"""LiqPay callback: error texts, provider adapter, mode at checkout. Payment security (1.15) -
+tests_liqpay_security."""
 from decimal import Decimal
 
 from django.test import override_settings
@@ -10,7 +11,7 @@ from tests.factories import auth_client, make_local_listing, make_user
 
 
 class TestCallbackErrorTexts(APITestCase):
-    """Клиенту (LiqPay/атакующему) не уходит текст исключения, тип и детали - в лог."""
+    """The exception text, type and details do not go to the client (LiqPay/attacker) - they go to the log."""
 
     @override_settings(LIQPAY_PUBLIC_KEY='test_pub', LIQPAY_PRIVATE_KEY='test_priv')
     def test_bad_signature_has_generic_text(self):
@@ -28,7 +29,7 @@ class TestCallbackErrorTexts(APITestCase):
         self.assertIn('LiqPaySignatureError', logs.output[0])
 
 
-# ─── Адаптер LiqPay (задача 3.4b) ─────────────────────────────────────────────
+# ─── LiqPay adapter (task 3.4b) ─────────────────────────────────────────────
 
 import base64  # noqa: E402
 import json  # noqa: E402
@@ -45,12 +46,12 @@ UNAVAILABLE = 'Оплата тимчасово недоступна'
 
 
 def _sent_params(resp):
-    """Параметры, подписанные в checkout (поле data в форме)."""
+    """Parameters signed at checkout (the data field in the form)."""
     return json.loads(base64.b64decode(resp.data['form_data']['data']))
 
 
 class PromoteCheckoutModeTests(APITestCase):
-    """Режим LiqPay в подписанных параметрах checkout (promote: единственный рабочий вход после 1.15)."""
+    """LiqPay mode in the signed checkout parameters (promote: the only working entry after 1.15)."""
 
     def setUp(self):
         owner = make_user()

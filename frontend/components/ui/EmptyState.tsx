@@ -10,7 +10,7 @@ interface Props {
   isPage?: boolean;
 }
 
-/** Порожній стан: заголовок, підказка, необов'язкова дія. Помилку завантаження ним не показувати. */
+/** Empty state: heading, hint, optional action. Do not use it to show a loading error. */
 export default function EmptyState({ title, hint, icon, action, isPage }: Props) {
   const Title = isPage ? 'h1' : 'p';
   const cls = 'mt-3 inline-flex min-h-11 items-center text-sm font-medium text-link underline underline-offset-4 hover:text-link/80';

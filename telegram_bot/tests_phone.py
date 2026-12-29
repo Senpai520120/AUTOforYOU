@@ -1,4 +1,4 @@
-"""Задача 4.10 (часть 1): подтверждение телефона собственным контактом Telegram. Сеть не используется."""
+"""Task 4.10 (part 1): phone confirmation with one's own Telegram contact. No network is used."""
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -101,7 +101,7 @@ class TestContactVerifier(TestCase):
 
     def test_deleted_user_not_verified(self):
         from django.utils import timezone
-        CustomUser.objects.filter(pk=self.user.pk).update(deleted_at=timezone.now())  # is_active остаётся True
+        CustomUser.objects.filter(pk=self.user.pk).update(deleted_at=timezone.now())  # is_active remains True
         self.assertEqual(self.confirm(), NOT_LINKED)
 
     def test_banned_user_not_verified(self):  # 10.32

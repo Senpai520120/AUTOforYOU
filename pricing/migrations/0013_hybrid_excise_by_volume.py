@@ -2,8 +2,10 @@ from decimal import Decimal
 
 from django.db import migrations
 
-# Решение владельца 2026-11-20, пп. 215.3.5-1 ПКУ: гибрид считается по формуле ДВС, ставка зависит от объёма.
-# Меняем только нетронутую строку сида (hybrid, 0..∞, 5 EUR/100cc, без valid_to): правки админа не затираем.
+# Owner's decision of 2026-11-20, subpara. 215.3.5-1 of the Tax Code (PKU): a hybrid is calculated
+# by the ICE formula, the rate depends on the volume.
+# Only the untouched seed row (hybrid, 0..∞, 5 EUR/100cc, without valid_to) is changed:
+# the admin's edits are not overwritten.
 
 
 def split_hybrid(apps, schema_editor):

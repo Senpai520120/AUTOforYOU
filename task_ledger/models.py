@@ -2,9 +2,9 @@ from django.db import models
 
 
 class FailedTask(models.Model):
-    """Окончательно упавшая Celery-задача (после всех повторов), задача 8.9.
+    """A Celery task that finally failed (after all retries), task 8.9.
 
-    Аргументы - только в безопасном виде (sanitize.safe_repr): без email, телефонов и текстов сообщений.
+    Arguments - only in a safe form (sanitize.safe_repr): without email, phone numbers and message texts.
     """
     task_name = models.CharField('Завдання', max_length=200)
     task_id = models.CharField('ID завдання', max_length=64, blank=True)

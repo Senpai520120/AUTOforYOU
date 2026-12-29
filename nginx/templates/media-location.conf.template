@@ -1,4 +1,4 @@
-# /media/ (задача 1.10, 12-S7): nosniff и CSP sandbox, не-картинки - вложением.
+# /media/ (task 1.10, 12-S7): nosniff and CSP sandbox, non-images as attachments.
 location /media/ {
     alias /media/;
     expires 7d;
@@ -6,7 +6,7 @@ location /media/ {
     include /etc/nginx/generated/security-headers-media.conf;
 }
 
-# Фото трекинга до sanitize_existing_images лежали тут публично - больше не отдаём (задача 1.10).
+# Tracking photos used to be public here before sanitize_existing_images - no longer served (task 1.10).
 location /media/tracking_photos/ {
     include /etc/nginx/generated/security-headers.conf;
     return 404;

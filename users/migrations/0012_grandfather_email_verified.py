@@ -1,4 +1,5 @@
-"""Q12: существующие аккаунты считаются подтвердившими email (иначе у них пропадут функции)."""
+"""Q12: existing accounts are considered to have confirmed their email (otherwise they would lose
+functions)."""
 from django.db import migrations
 
 

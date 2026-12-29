@@ -20,15 +20,15 @@ import { getSiteSections } from '@/lib/sections.server';
 import { SITE_URL } from '@/lib/config';
 
 // IBM Plex Sans (OFL): variable font with full Cyrillic (incl. Ukrainian ґ є і ї) and tabular figures.
-// next/font picks a size-adjusted fallback, so swapping does not shift layout.
+// next/font picks a size-adjusted fallback, so swapping does not shift the layout.
 const plexSans = IBM_Plex_Sans({
   subsets: ['latin', 'cyrillic', 'cyrillic-ext'],
   display: 'swap',
   variable: '--font-plex-sans',
 });
 
-// Шапка/меню залежать від прапорців C2C (задача 6.7): рендер на кожен запит,
-// інакше під час збірки (backend недоступний) запечеться «розділ закрито».
+// Header/menu depend on C2C flags (task 6.7): rendered on each request,
+// otherwise during build (backend unavailable) "section closed" would be baked in.
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
@@ -70,7 +70,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             {children}
           </main>
           <Footer />
-          <LeadActionBar telegramUrl={telegramBotUrl(settings) || telegramChannelUrl(settings)} />
+          <LeadActionBar telegramUrl={telegramBotUrl(settings) || telegramChannelUrl(settings)}
+            leadsOpen={!settings || Boolean(settings.partner_consent_text?.trim())} />
           <CookieBanner />
           <AnalyticsLoader />
           </C2CProvider>

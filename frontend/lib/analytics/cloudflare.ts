@@ -4,8 +4,8 @@ const TOKEN_RE = /^[A-Za-z0-9]{16,64}$/;
 const SCRIPT_ATTR = 'data-afy-analytics';
 
 /**
- * Cloudflare Web Analytics: без cookie й без localStorage, окремих подій не шле
- * (лише перегляди сторінок), тож згоди не потребує.
+ * Cloudflare Web Analytics: no cookies and no localStorage, sends no separate events
+ * (only page views), so it does not need consent.
  */
 export const cloudflare: AnalyticsProvider = {
   key: 'cloudflare_analytics',
@@ -29,6 +29,6 @@ export const cloudflare: AnalyticsProvider = {
   },
 
   track() {
-    // Подій немає: лише автоматичні перегляди сторінок.
+    // No events: only automatic page views.
   },
 };

@@ -7,10 +7,10 @@ const EXACT_CC = '1598';
 const VOLUME_HOME = 'Об’єм двигуна, л';
 const VOLUME_CALC = "Об'єм двигуна, л";
 
-test.describe('Об’єм двигуна і результат в адресі', () => {
+test.describe('Engine volume and result in the address', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test('з головної — одразу результат, перезавантаження його зберігає', async ({ page }) => {
+  test('from the home page - the result at once, a reload keeps it', async ({ page }) => {
     await page.goto('/');
     const form = page.getByTestId('hero-import-form');
     await form.getByLabel('Ціна лоту, $').fill('8500');
@@ -28,7 +28,7 @@ test.describe('Об’єм двигуна і результат в адресі'
     await expect(page.getByLabel(VOLUME_CALC, { exact: true })).toHaveValue('1600');
   });
 
-  test('точний об’єм із посилання лишається окремим пунктом', async ({ page }) => {
+  test('the exact volume from the link stays as a separate item', async ({ page }) => {
     await page.goto(`/calculator?engine_cc=${EXACT_CC}`);
     const volume = page.getByLabel(VOLUME_CALC, { exact: true });
     await expect(volume).toHaveValue(EXACT_CC);
@@ -37,7 +37,7 @@ test.describe('Об’єм двигуна і результат в адресі'
 });
 
 test.describe('«← Назад»', () => {
-  test('прямий вхід — на сторінку з крихт, після переходу — туди, звідки прийшли', async ({ page }) => {
+  test('a direct login - to the page from the breadcrumbs, after navigation - back to where they came from', async ({ page }) => {
     await page.goto('/contacts');
     const back = page.getByRole('main').getByRole('link', { name: 'Назад' });
     await expect(back).toHaveAttribute('href', '/');
@@ -50,10 +50,10 @@ test.describe('«← Назад»', () => {
   });
 });
 
-test.describe('Пароль', () => {
+test.describe('Password', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test('кнопка показує і ховає введене', async ({ page }) => {
+  test('the button shows and hides the entered text', async ({ page }) => {
     await page.goto('/login');
     const password = page.getByLabel('Пароль', { exact: true });
     const toggle = page.getByRole('button', { name: 'Показати пароль' });
@@ -67,8 +67,8 @@ test.describe('Пароль', () => {
   });
 });
 
-test.describe('Головна: марки у «Купити в Україні»', () => {
-  test('марка з чипа потрапляє в пошук', async ({ page, request }) => {
+test.describe('Home: brands in «Купити в Україні»', () => {
+  test('a brand from the chip goes into the search', async ({ page, request }) => {
     const { c2c_enabled } = await (await request.get('/api/v1/site-settings/')).json();
     test.skip(!c2c_enabled, 'Каталог вимкнений');
     await page.goto('/');
@@ -87,10 +87,10 @@ test.describe('Головна: марки у «Купити в Україні»'
   });
 });
 
-test.describe('Лічильник заявок у стрічці майстра', () => {
+test.describe('Counter of leads in the master feed', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
-  test('плитка показує «9+» і називає число словами', async ({ page, request }) => {
+  test('the tile shows «9+» and names the number in words', async ({ page, request }) => {
     const s = await (await request.get('/api/v1/site-settings/')).json();
     test.skip(!s.service_feed_enabled, 'Стрічка заявок вимкнена');
     await page.route('**/api/v1/auth/profile/', async route => {
@@ -106,10 +106,10 @@ test.describe('Лічильник заявок у стрічці майстра'
   });
 });
 
-test.describe('Вхід, лот і назви', () => {
+test.describe('Login, lot and names', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test('гість зі «Стати дилером» бачить, навіщо вхід @smoke', async ({ page, request }) => {
+  test('a guest with «Стати дилером» sees why login is needed @smoke', async ({ page, request }) => {
     const s = await (await request.get('/api/v1/site-settings/')).json();
     test.skip(!s.dealers_enabled, 'розділ дилерів вимкнено');
     await page.goto('/dealers/apply');
@@ -117,7 +117,7 @@ test.describe('Вхід, лот і назви', () => {
     await expect(page.getByTestId('dealer-apply-notice')).toContainText('подати заявку на статус дилера');
   });
 
-  test('сторінка лота: шлях до каталогу лотів, без порожніх полів', async ({ page, request }) => {
+  test('lot page: the way to the lot catalog, without empty fields', async ({ page, request }) => {
     const s = await (await request.get('/api/v1/site-settings/')).json();
     test.skip(!s.lots_enabled, 'лоти вимкнено');
     const lots = (await (await request.get('/api/v1/listings/')).json()).results;
@@ -130,10 +130,10 @@ test.describe('Вхід, лот і назви', () => {
   });
 });
 
-test.describe('Кабінет: шлях назад і без глухих кутів', () => {
+test.describe('Account: the way back and no dead ends', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
-  test('налаштування сповіщень ведуть назад до сповіщень @smoke', async ({ page }) => {
+  test('notification settings lead back to notifications @smoke', async ({ page }) => {
     await page.goto('/me/notifications/settings');
     await page.getByRole('main').getByRole('link', { name: '← Сповіщення' }).click();
     await expect(page).toHaveURL(/\/me\/notifications$/);

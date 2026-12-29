@@ -1,4 +1,5 @@
-"""Middleware проекта: ModuleFlagMiddleware (заморозка модулей, задача 2.8) и C2CFlagMiddleware (раздел C2C, 6.7)."""
+"""Project middleware: ModuleFlagMiddleware (freezing modules, task 2.8) and C2CFlagMiddleware (C2C section,
+6.7)."""
 import re
 
 from django.http import JsonResponse
@@ -6,12 +7,12 @@ from django.http import JsonResponse
 from core.c2c import c2c_enabled, c2c_in_environment, c2c_public_posting_enabled
 from core.modules import module_enabled
 
-# (regex пути, модуль). Порядок не важен: срабатывает первое совпадение.
-# Это единственный список замороженных префиксов; тест core/tests_module_flags.py сверяет его с urlconf.
+# (path regex, module). Order does not matter: the first match wins.
+# This is the only list of frozen prefixes; core/tests_module_flags.py checks it against the urlconf.
 FROZEN_ROUTES = (
     (re.compile(r'^/api/v1/listings/'), 'lots'),
     (re.compile(r'^/api/v1/lots/'), 'lots'),
-    # Только список и карточка по pk. VIN-эндпоинты (decode, report, registry) модулю лотов не принадлежат.
+    # Only the list and the card by pk. VIN endpoints (decode, report, registry) do not belong to the lots module.
     (re.compile(r'^/api/v1/vehicles/(\d+/)?$'), 'lots'),
     (re.compile(r'^/api/v1/b2b/'), 'b2b'),
     (re.compile(r'^/api/v1/dealers/'), 'dealers'),
@@ -36,10 +37,10 @@ def frozen_module_for(path: str):
 
 
 class NulByteQueryMiddleware:
-    """NUL-байт в query-параметре -> 400 (задача 10.16, E3).
+    """NUL byte in a query parameter -> 400 (task 10.16, E3).
 
-    PostgreSQL не принимает \\x00 в строках (ValueError/DataError -> 500) в любом фильтре публичного GET.
-    Одно общее место вместо проверки в каждом view; SQLite NUL не отвергает, поэтому проверка на уровне кода.
+    PostgreSQL does not accept \\x00 in strings (ValueError/DataError -> 500) in any filter of a public GET.
+    One common place instead of a check in every view; SQLite does not reject NUL, so the check is in code.
     """
 
     def __init__(self, get_response):
@@ -53,9 +54,11 @@ class NulByteQueryMiddleware:
 
 
 class ModuleFlagMiddleware:
-    """Выключенный модуль отвечает 404 на любой метод и любому пользователю (включая staff).
+    """A disabled module answers 404 to any method and to any user (including staff).
 
-    Стоит до аутентификации; в БД не ходит, кроме редкого чтения пауз (core/switches.py). Админка Django (/admin/) не затрагивается.
+    It sits before authentication and does not touch the DB, except for rare reads of pauses
+    (core/switches.py).
+    The Django admin (/admin/) is not affected.
     """
 
     def __init__(self, get_response):
@@ -68,15 +71,16 @@ class ModuleFlagMiddleware:
         return self.get_response(request)
 
 
-# ─── Раздел «Оголошення по Україні» (задача 6.7) ──────────────────────────────
-# Единственные списки C2C-префиксов; тест core/tests_c2c_flag.py сверяет их с urlconf.
+# ─── Section «Оголошення по Україні» (task 6.7) ───
+# The only lists of C2C prefixes; core/tests_c2c_flag.py checks them against the urlconf.
 C2C_PREFIXES = (
     '/api/v1/local/',
     '/api/v1/deals/',
     '/api/v1/messages/',
     '/api/v1/payments/',
 )
-# Дополнительно закрыто в режиме «засев» (C2C включён, подача для всех закрыта): их фичи чинятся на ВОЛНЕ-2.
+# Additionally closed in "seeding" mode (C2C on, posting closed to everyone): their features are fixed in
+# WAVE-2.
 C2C_SEEDING_CLOSED_PREFIXES = (
     '/api/v1/messages/',
     '/api/v1/deals/',
@@ -84,12 +88,12 @@ C2C_SEEDING_CLOSED_PREFIXES = (
 C2C_SEEDING_CLOSED_PATTERNS = (
     re.compile(r'^/api/v1/local/listings/[^/]+/promote/?$'),
 )
-# Внутри C2C-префиксов, но не закрывается ни флагом, ни режимом (Q17): callback LiqPay всегда принимается,
-# подпись проверяет view; закрывается только создание оплат.
+# Inside the C2C prefixes but not closed by any flag or mode (Q17): the LiqPay callback is always accepted;
+# the signature is checked by the view; only the creation of payments is closed.
 C2C_OPEN_PATHS = (
     '/api/v1/payments/liqpay/callback/',
 )
-# Смешанные API: лоты и C2C в одних эндпоинтах, закрываются в сервисе по типу связи, а не префиксом.
+# Mixed APIs: lots and C2C on the same endpoints; closed in the service by link type, not by prefix.
 MIXED_API_PREFIXES = (
     '/api/v1/favorites/',
     '/api/v1/reports/',
@@ -100,12 +104,12 @@ _MULTI_SLASH = re.compile(r'/{2,}')
 
 
 def _normalize(path: str) -> str:
-    """Нижний регистр и схлопнутые слэши: обход вида `/API/v1//local/` не должен проскочить мимо префикса."""
+    """Lower case and collapsed slashes: a bypass such as `/API/v1//local/` must not slip past the prefix."""
     return _MULTI_SLASH.sub('/', path).lower()
 
 
 def _under(path: str, prefix: str) -> bool:
-    """Путь внутри префикса; сам префикс без завершающего слэша тоже считается."""
+    """A path inside the prefix; the prefix itself without a trailing slash also counts."""
     return path.startswith(prefix) or path + '/' == prefix
 
 
@@ -132,7 +136,7 @@ def _own_payments_path(path: str) -> bool:
 
 
 def c2c_closed_reason(path: str):
-    """'section' (раздел выключен), 'seeding' (режим «засев») или None, если C2C-флаги путь не закрывают."""
+    """'section' (section disabled), 'seeding' (seeding mode) or None if the C2C flags do not close the path."""
     path = _normalize(path)
     if not any(_under(path, p) for p in C2C_PREFIXES):  # first: other paths do not look the flags up
         return None
@@ -149,26 +153,28 @@ def c2c_closed_reason(path: str):
 
 
 class C2CFlagMiddleware:
-    """Раздел C2C: выключенный раздел или режим «засев» отвечают 404 на любой метод любому пользователю (и staff).
+    """C2C section: a disabled section or "seeding" mode answers 404 to any method for any user (and staff).
 
-    Стоит после CommonMiddleware и до аутентификации; БД - только редкое чтение пауз (core/switches.py). Админка Django (/admin/) не затрагивается.
+    Sits after CommonMiddleware and before authentication; the DB is touched only for rare reads of pauses
+    (core/switches.py). The Django admin (/admin/) is not affected.
 
-    Что закрыто чем (C2C_ENABLED=false / C2C_ENABLED=true и C2C_PUBLIC_POSTING_ENABLED=false «засев»):
+    What is closed by what (C2C_ENABLED=false / C2C_ENABLED=true and C2C_PUBLIC_POSTING_ENABLED=false
+    "seeding"):
 
-    | Эндпоинт                                  | Закрыто middleware                 | В сервисе / permission            | Не затрагивается |
-    |-------------------------------------------|------------------------------------|-----------------------------------|------------------|
-    | /api/v1/local/* (каталог, карточка, ...)  | C2C off                            | -                                 | в засеве открыто |
-    | /api/v1/local/listings/<id>/promote/      | C2C off и засев                    | PAYMENTS_ENABLED (404)            | -                |
-    | /api/v1/local/* write (подача, фото, VIN) | C2C off                            | CanPostLocalListing (403, засев)  | -                |
-    | /api/v1/messages/*, deals/*               | C2C off и засев                    | -                                 | -                |
-    | messages/direct|settings|conversations|…  | открыты при SERVICES_ENABLED и DIRECT_MESSAGES_ENABLED (9.71): только личные диалоги |
-    | /api/v1/payments/liqpay/checkout/         | C2C off                            | PAYMENTS_ENABLED (404)            | -                |
-    | /api/v1/payments/liqpay/callback/         | никогда (C2C_OPEN_PATHS, Q17)      | подпись, 503 без ключа/режим off  | всегда открыт    |
-    | /api/v1/favorites/* (listing_type=local)  | -                                  | favorites.views: 404 C2C off/засев | лоты работают    |
-    | /api/v1/saved-searches/* (kind=local)     | -                                  | saved_searches.kinds: 404         | kind=lot (LOTS)  |
-    | /api/v1/reports/ (жалоба на C2C)          | -                                  | reports.serializers: 404          | лоты работают    |
-    | Celery: check_saved_searches, warn_expiring_listings, expire_listings | -      | ранний возврат                    | -                |
-    | pricing, listings, shipments, users, leads, site-settings, admin/       | -    | -                                 | да               |
+    | Endpoint | Closed by middleware | In service / permission | Not affected |
+    |---|---|---|---|
+    | /api/v1/local/* (catalogue, card, ...) | C2C off | - | open in seeding |
+    | /api/v1/local/listings/<id>/promote/ | C2C off and seeding | PAYMENTS_ENABLED (404) | - |
+    | /api/v1/local/* write (posting, photos, VIN) | C2C off | CanPostLocalListing (403, seeding) | - |
+    | /api/v1/messages/*, deals/* | C2C off and seeding | - | - |
+    | messages/direct, settings, conversations, ... | - | DIRECT_MESSAGES_ENABLED (9.71) | personal only |
+    | /api/v1/payments/liqpay/checkout/ | C2C off | PAYMENTS_ENABLED (404) | - |
+    | /api/v1/payments/liqpay/callback/ | never (C2C_OPEN_PATHS, Q17) | 503 without key | always open |
+    | /api/v1/favorites/* (listing_type=local) | - | favorites.views: 404 when C2C off / seeding | lots work |
+    | /api/v1/saved-searches/* (kind=local) | - | saved_searches.kinds: 404 | kind=lot (LOTS) |
+    | /api/v1/reports/ (complaint about C2C) | - | reports.serializers: 404 | lots work |
+    | Celery: check_saved_searches, warn_expiring_listings, expire_listings | - | early return | - |
+    | pricing, listings, shipments, users, leads, site-settings, admin/ | - | - | yes |
     """
 
     def __init__(self, get_response):

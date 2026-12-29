@@ -1,4 +1,4 @@
-# Общая конфигурация gitleaks для pre-commit и CI.
+# Shared gitleaks configuration for pre-commit and CI.
 title = "AUTOforYOU gitleaks"
 
 [extend]
@@ -12,24 +12,24 @@ keywords = [":aa"]
 
 [[rules]]
 id = "apikey-query-value"
-description = "apikey= с непустым значением"
+description = "apikey= with a non-empty value"
 regex = '''(?i)api[_-]?key=[A-Za-z0-9_\-]{8,}'''
 keywords = ["apikey", "api_key", "api-key"]
 
 [allowlist]
-description = "Фиктивные значения из тестов и документации (по значению, не по путям)"
+description = "Dummy values from tests and docs (by value, not by paths)"
 regexes = [
   '''SECRET123''',
-  # Фиктивный новый пароль в тестах смены пароля (tests/test_authz_matrix.py)
+  # Dummy new password in password change tests (tests/test_authz_matrix.py)
   '''N3w-Str0ng-Pass-77''',
-  # Фиктивный пароль в тестах регистрации и удаления аккаунта (tests/test_attribution.py, users/tests_account_data.py)
+  # Dummy password in registration and account deletion tests (tests/test_attribution.py, users/tests_account_data.py)
   '''Strong-Pass-9182''',
-  # Фиктивные токен Telegram и пароль БД в тестах маскировки секретов (integrations/tests.py, задача 3.1)
+  # Dummy Telegram token and DB password in secret masking tests (integrations/tests.py, task 3.1)
   '''tok-12345-abc''',
   '''dbpass-Secret9''',
-  # Фиктивный ключ в тесте маскировки ошибки НБУ (pricing/tests_rates_provider.py, задача 3.4a)
+  # Dummy key in the NBU error masking test (pricing/tests_rates_provider.py, task 3.4a)
   '''sekret-key-777''',
-  # Плейсхолдеры шаблонов .env*.example и документации: KEY=your_...
+  # Placeholders of .env*.example templates and docs: KEY=your_...
   '''(?i)api[_-]?key=your_[a-z0-9_]*''',
 ]
 stopwords = ["secret123", "test_key"]

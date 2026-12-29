@@ -2,7 +2,10 @@ import { ChevronDown } from 'lucide-react';
 import type { FaqEntry } from '@/lib/jsonld';
 import { ICON_STROKE } from '@/lib/utils';
 
-/** «Поширені запитання» про модель: нативні <details> (шукаються через «Знайти на сторінці»). Немає питань — немає блоку. */
+/**
+ * «Поширені запитання» about the model: native <details> (searchable via «Знайти на сторінці»). No questions
+ * — no block.
+ */
 export default function ModelFaq({ items }: { items: FaqEntry[] }) {
   if (!items.length) return null;
   return (

@@ -1,11 +1,13 @@
-// Розбір помилок калькулятора (2.6, 09-Q6): жодного сирого JSON на сторінці.
+// Parsing of calculator errors (2.6, 09-Q6): no raw JSON on the page.
 import { ApiError } from '@/api/client';
 
 export interface CalcErrorView {
   fieldErrors: Record<string, string>;
   message: string;
   details: string[];
-  /** Показати запасний контакт: лише 422 «не налаштовано» і збої мережі/5xx (не валідація, не 429). */
+  /**
+   * Show a fallback contact: only for 422 «не налаштовано» and network/5xx failures (not validation, not 429).
+   */
   showContact?: boolean;
 }
 
@@ -14,7 +16,7 @@ const TOO_MANY = 'Забагато розрахунків, спробуйте з
 const GENERIC = 'Не вдалося виконати розрахунок. Спробуйте пізніше.';
 const INVALID = 'Перевірте поля форми.';
 
-// Технічні назви тарифів → людська мова (бачать лише staff/broker, яким сервер віддає `missing`).
+// Technical tariff names → human language (only staff/broker see them, the server returns `missing` to them).
 const MODEL_LABELS: [string, string][] = [
   ['AuctionFeeTier', 'збір аукціону'],
   ['UsLandRoute', 'доставка по США'],
@@ -58,7 +60,7 @@ export function describeCalcError(err: unknown): CalcErrorView {
   return { fieldErrors: {}, message: GENERIC, details: [], showContact: true };
 }
 
-// "0.1000" → "10", "0.0500" → "5", "0.125" → "12.5" — без parseFloat-округлення.
+// "0.1000" → "10", "0.0500" → "5", "0.125" → "12.5" — without parseFloat rounding.
 export function percentFromDecimal(value: string | undefined): string {
   if (!value || !/^\d+(\.\d+)?$/.test(value)) return '—';
   const [int, frac = ''] = value.split('.');

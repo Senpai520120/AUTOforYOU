@@ -319,7 +319,8 @@ class DealsAPITest(TestCase):
 
 
 class DealsOutsiderAPITest(TestCase):
-    """23-D10 (13-S3): посторонний не меняет и не видит чужую сделку (общая матрица - tests/test_authz_matrix.py)."""
+    """23-D10 (13-S3): an outsider does not change or see someone else's deal (the common matrix -
+tests/test_authz_matrix.py)."""
 
     def setUp(self):
         self.seller = make_user('d_seller@example.com')
@@ -354,12 +355,12 @@ class DealsOutsiderAPITest(TestCase):
         self.assertEqual(resp.data, [])
 
     def test_unknown_deal_404_same_as_foreign(self):
-        # Чужая и несуществующая сделки неразличимы: pk перебором не разведать.
+        # A stranger's and a non-existent deal are indistinguishable: the pk cannot be discovered by enumeration.
         self.assertEqual(self.client.post('/api/v1/deals/999999/confirm/').status_code, 404)
 
 
 class ListingBuyersAPITest(TestCase):
-    """Задача 1.9 (13-S1): покупатели объявления без ПДн."""
+    """Task 1.9 (13-S1): buyers of a listing without personal data."""
 
     def setUp(self):
         self.owner = make_user('owner@example.com')
@@ -410,7 +411,7 @@ class ListingBuyersAPITest(TestCase):
 
 
 class DealsNoEmailLeakTest(TestCase):
-    """Задача 1.9 (06-S5): email контрагента не раскрывается в сделках, отзывах, уведомлениях."""
+    """Task 1.9 (06-S5): the counterparty's email is not disclosed in deals, reviews, notifications."""
 
     def setUp(self):
         self.seller = make_user('seller.secret@example.com')
@@ -458,7 +459,7 @@ class DealsNoEmailLeakTest(TestCase):
 
 
 class SellerRatingAccessTest(TestCase):
-    """Задача 1.9 (06-S12): рейтинг только у продавцов с публичными объявлениями."""
+    """Task 1.9 (06-S12): rating only for sellers with public listings."""
 
     def test_seller_with_active_listing_200(self):
         seller = make_user()

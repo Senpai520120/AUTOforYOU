@@ -1,4 +1,4 @@
-/** Шлях публічної сторінки продавця (задача 8.6); id — лише ціле число. */
+/** Path of the public seller page (task 8.6); id — integer only. */
 export function sellerPath(id: number | string, page?: number): string {
   const n = Number(id);
   const query = page && page > 1 ? `?page=${page}` : '';

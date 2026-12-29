@@ -1,7 +1,8 @@
 /**
- * E2E: закриті сторінки (23-P2).
- * Захист: серверний редірект proxy.ts за cookie has_session (6.2) + клієнтський useRequireAuth (1.4).
- * Повний набір маршрутів proxy — e2e/states.spec.ts (PROXY_PATHS); тут — без заморожених /b2b, /dealers/apply.
+ * E2E: closed pages (23-P2).
+ * Protection: server redirect of proxy.ts by the has_session cookie (6.2) + client-side useRequireAuth (1.4).
+ * The full set of proxy routes - e2e/states.spec.ts (PROXY_PATHS); here - without the frozen /b2b,
+ * /dealers/apply.
  */
 import { test, expect, storageStatePath } from './fixtures';
 
@@ -10,11 +11,11 @@ const PRIVATE_PATHS = [
   '/me/favorites',
   '/me/local-listings',
   '/me/messages',
-  // '/b2b', '/dealers/apply' — модули заморожены (2.8): страницы отвечают 404, а не редиректом на /login.
+  // '/b2b', '/dealers/apply' - modules frozen (2.8): the pages respond 404, not a redirect to /login.
   '/local/new',
 ];
 
-test.describe('Гість на закритих сторінках', () => {
+test.describe('Guest on closed pages', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
   for (const path of PRIVATE_PATHS) {
@@ -25,15 +26,15 @@ test.describe('Гість на закритих сторінках', () => {
     });
   }
 
-  test('08-S7: після входу повертає на сторінку з ?next=', async ({ page, loginPage }) => {
+  test('08-S7: after login returns to the page with ?next=', async ({ page, loginPage }) => {
     await page.goto('/me/favorites');
     await expect(page).toHaveURL(/\/login\?next=%2Fme%2Ffavorites/);
-    await page.waitForLoadState('networkidle'); // форма має гідратуватися до кліку
+    await page.waitForLoadState('networkidle'); // the form must be hydrated before the click
     await loginPage.login('buyer@e2e.test');
     await expect(page).toHaveURL(/\/me\/favorites$/);
   });
 
-  test('10-S7: зовнішній next ігнорується', async ({ page, baseURL, loginPage }) => {
+  test('10-S7: an external next is ignored', async ({ page, baseURL, loginPage }) => {
     await page.goto('/login?next=https://evil.example/');
     await page.waitForLoadState('networkidle');
     await loginPage.login('buyer@e2e.test');
@@ -41,21 +42,21 @@ test.describe('Гість на закритих сторінках', () => {
     expect(new URL(page.url()).origin).toBe(new URL(baseURL!).origin);
   });
 
-  test('08-S7: серверний редірект без JS (proxy.ts за cookie has_session)', async ({ request }) => {
+  test('08-S7: server redirect without JS (proxy.ts by the has_session cookie)', async ({ request }) => {
     const resp = await request.get('/me', { maxRedirects: 0 });
     expect(resp.status()).toBe(307);
     expect(resp.headers()['location']).toBe('/login?next=%2Fme');
   });
 });
 
-test.describe('buyer на закритих сторінках', () => {
+test.describe('buyer on closed pages', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
   for (const path of PRIVATE_PATHS) {
     test(`${path} відкривається без редіректу`, async ({ page, header }) => {
       await page.goto(path);
-      // Редірект на /login відбувається в useEffect після завантаження профілю, тож спершу
-      // дочікуємось авторизованого стану шапки, інакше перевірка URL хибно-зелена.
+      // The redirect to /login happens in useEffect after the profile loads, so first
+      // wait for the authorized state of the header, otherwise the URL check is falsely green.
       await expect(header.accountButton).toBeVisible();
       await expect(page).toHaveURL(new RegExp(`${path}$`));
     });

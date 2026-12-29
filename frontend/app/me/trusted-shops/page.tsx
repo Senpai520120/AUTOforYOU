@@ -82,21 +82,21 @@ export default function TrustedShopsPage() {
       {showForm && (
         <form onSubmit={create} className="bg-card border border-link/40 rounded-xl p-5 mb-5 space-y-3">
           <h2 className="font-medium text-foreground">Новий партнер</h2>
-          <input required aria-label="Назва" placeholder="Назва" className="w-full border border-input rounded px-3 py-2 text-sm"
+          <input required aria-label="Назва" placeholder="Назва" className="w-full min-h-11 border border-input rounded px-3 py-2 text-base md:text-sm"
             value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
           <div className="grid grid-cols-2 gap-3">
-            <select aria-label="Тип" className="border border-input rounded px-3 py-2 text-sm"
+            <select aria-label="Тип" className="min-h-11 border border-input rounded px-3 py-2 text-base md:text-sm"
               value={form.type} onChange={e => setForm(f => ({ ...f, type: e.target.value }))}>
               {Object.entries(TYPE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
-            <select aria-label="Рейтинг" className="border border-input rounded px-3 py-2 text-sm"
+            <select aria-label="Рейтинг" className="min-h-11 border border-input rounded px-3 py-2 text-base md:text-sm"
               value={form.rating} onChange={e => setForm(f => ({ ...f, rating: Number(e.target.value) }))}>
               {[5, 4, 3, 2, 1].map(r => <option key={r} value={r}>{'★'.repeat(r)}</option>)}
             </select>
           </div>
-          <textarea aria-label="Контакти" placeholder="Контакти" className="w-full border border-input rounded px-3 py-2 text-sm"
+          <textarea aria-label="Контакти" placeholder="Контакти" className="w-full min-h-11 border border-input rounded px-3 py-2 text-base md:text-sm"
             value={form.contacts} onChange={e => setForm(f => ({ ...f, contacts: e.target.value }))} />
-          <textarea aria-label="Нотатки" placeholder="Нотатки" className="w-full border border-input rounded px-3 py-2 text-sm"
+          <textarea aria-label="Нотатки" placeholder="Нотатки" className="w-full min-h-11 border border-input rounded px-3 py-2 text-base md:text-sm"
             value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} />
           <button type="submit" disabled={saving} className="disabled:opacity-50 bg-accent hover:bg-accent/90 text-accent-foreground font-medium px-6 py-2 rounded-lg text-sm">
             Зберегти

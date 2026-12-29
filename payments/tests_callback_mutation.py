@@ -1,8 +1,9 @@
-"""LiqPay callback (payments/views.py): тесты против выживших мутантов cosmic-ray (scripts/mutation.sh callback).
+"""LiqPay callback (payments/views.py): tests against cosmic-ray survivors (scripts/mutation.sh callback).
 
-Сверка подписанного callback с заказом - строго по равенству: валюта/action «меньше» или «больше»
-по алфавиту, сумма больше заказа - отказ (FAILED). Возврат в чужой валюте не переводит платёж в REVERSED.
-Ответ LiqPay всегда {"ok": true, ...}; неожиданная ошибка декодирования - 400, а не 500.
+The signed callback is checked against the order strictly by equality: currency/action
+"less" or "greater" alphabetically, or an amount above the order, is a refusal (FAILED).
+A refund in another currency does not move the payment to REVERSED.
+The LiqPay answer is always {"ok": true, ...}; an unexpected decoding error is 400, not 500.
 """
 from unittest import mock
 

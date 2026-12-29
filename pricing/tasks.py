@@ -16,18 +16,19 @@ NBU_RETRYABLE = (*RETRYABLE_EXCEPTIONS, RatesUnavailable)
 
 @shared_task(
     bind=True,
-    # Сеть (URLError, таймаут, RemoteDisconnected, OSError) и RatesUnavailable (пустой ответ, не-JSON, 02-Q13).
+    # Network (URLError, timeout, RemoteDisconnected, OSError) and RatesUnavailable
+    # (empty answer, non-JSON, 02-Q13).
     autoretry_for=NBU_RETRYABLE,
     retry_kwargs={'max_retries': 3, 'countdown': 60},
     name='pricing.tasks.fetch_nbu_rates_task',
 )
 def fetch_nbu_rates_task(self):
-    """Получить курсы НБУ и сбросить кэш курсов валют."""
+    """Get NBU rates and reset the currency rate cache."""
     try:
         updated = refresh_rates()
     except NBU_RETRYABLE as exc:
         logger.error('NBU fetch failed: %s', type(exc).__name__)
-        raise  # celery autoretry_for поймает и повторит
+        raise  # celery autoretry_for will catch and retry
 
     logger.info('NBU rates updated: %s', ', '.join(updated) if updated else 'none')
     return updated
@@ -58,14 +59,15 @@ def check_auction_fees(self):
         send_owner_alert(fee_watch.difference_text(compared, differences), FEE_ALERT_SUBJECT)
 
 
-# Пакетная задача: глобальный лимит 120/180 с (CELERY_TASK_SOFT_TIME_LIMIT) мал для большого объёма, поэтому свой лимит.
+# Batch task: the global limit 120/180 s (CELERY_TASK_SOFT_TIME_LIMIT) is too small for large volumes,
+# so it gets its own limit.
 @shared_task(name='pricing.tasks.purge_anonymous_calculations', soft_time_limit=900, time_limit=960)
 def purge_anonymous_calculations():
-    """Удаляет анонимные расчёты старше ANON_CALCULATION_TTL_DAYS (02-S2).
+    """Deletes anonymous calculations older than ANON_CALCULATION_TTL_DAYS (02-S2).
 
-    Не трогает расчёты пользователей и те, на которые ссылается заявка (Lead) или объявление (Listing).
-    Счётчик расчётов (pricing.hooks, 8.7) пишется при создании и от таблицы Calculation не зависит:
-    очистка его не читает и не уменьшает.
+    Does not touch users' calculations or those referenced by a lead (Lead) or an ad (Listing).
+    The calculation counter (pricing.hooks, 8.7) is written at creation and does not depend on the
+    Calculation table: the cleanup neither reads nor decreases it.
     """
     from django.conf import settings
 

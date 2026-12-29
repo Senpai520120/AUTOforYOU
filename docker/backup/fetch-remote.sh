@@ -1,17 +1,17 @@
 #!/bin/sh
-# Скачивает из хранилища последний зашифрованный дамп, расшифровывает и пишет дамп в stdout (задача 7.4).
-# Всё остальное (логи, ошибки) - в stderr. Нужны BACKUP_S3_* и BACKUP_ENCRYPTION_PASSPHRASE.
-# Использование: fetch-remote.sh [ИМЯ_ФАЙЛА.dump.gpg]   (без аргумента - самый свежий)
+# Downloads the latest encrypted dump from storage, decrypts it and writes the dump to stdout (task 7.4).
+# Everything else (logs, errors) goes to stderr. Needs BACKUP_S3_* and BACKUP_ENCRYPTION_PASSPHRASE.
+# Usage: fetch-remote.sh [FILE_NAME.dump.gpg]   (no argument - the latest)
 set -eu
 umask 077
 
-err() { printf '%s [fetch-remote] ОШИБКА: %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >&2; }
+err() { printf '%s [fetch-remote] ERROR: %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >&2; }
 info() { printf '%s [fetch-remote] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >&2; }
 
 for v in BACKUP_S3_BUCKET BACKUP_S3_ACCESS_KEY_ID BACKUP_S3_SECRET_ACCESS_KEY BACKUP_ENCRYPTION_PASSPHRASE; do
     eval "val=\${$v:-}"
     if [ -z "$val" ]; then
-        err "не задано $v: копия вне сервера не настроена"
+        err "$v is not set: off-server copy is not configured"
         exit 2
     fi
 done
@@ -39,26 +39,26 @@ trap 'rm -rf "$work"' EXIT
 
 key="${1:-}"
 if [ -z "$key" ]; then
-    listing=$(aws_s3 ls "$remote_base") || { err "не удалось получить список файлов в хранилище"; exit 1; }
+    listing=$(aws_s3 ls "$remote_base") || { err "could not list files in storage"; exit 1; }
     key=$(printf '%s\n' "$listing" | awk '{print $NF}' | grep -E '^autoforyou_[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{4}\.dump\.gpg$' | sort | tail -n 1 || true)
     if [ -z "$key" ]; then
-        err "в хранилище нет ни одного autoforyou_*.dump.gpg"
+        err "storage has no autoforyou_*.dump.gpg files at all"
         exit 1
     fi
 fi
 case "$key" in
     autoforyou_*.dump.gpg) ;;
-    *) err "имя файла должно быть autoforyou_*.dump.gpg"; exit 2 ;;
+    *) err "file name must be autoforyou_*.dump.gpg"; exit 2 ;;
 esac
-case "$key" in */* | *..*) err "недопустимое имя файла"; exit 2 ;; esac
+case "$key" in */* | *..*) err "invalid file name"; exit 2 ;; esac
 
-info "скачиваю $key"
-aws_s3 cp --only-show-errors "${remote_base}${key}" "$work/enc" || { err "скачивание $key не удалось"; exit 1; }
+info "downloading $key"
+aws_s3 cp --only-show-errors "${remote_base}${key}" "$work/enc" || { err "download of $key failed"; exit 1; }
 printf '%s' "$BACKUP_ENCRYPTION_PASSPHRASE" > "$work/pass"
 if ! gpg --batch --quiet --no-symkey-cache --pinentry-mode loopback --passphrase-file "$work/pass" --decrypt -o "$work/dump" "$work/enc"; then
-    err "расшифровка не удалась: неверный BACKUP_ENCRYPTION_PASSPHRASE или файл повреждён"
+    err "decryption failed: wrong BACKUP_ENCRYPTION_PASSPHRASE or the file is corrupted"
     exit 1
 fi
-pg_restore --list "$work/dump" > /dev/null || { err "расшифрованный файл не является дампом Postgres"; exit 1; }
-info "расшифровано и проверено: $key"
+pg_restore --list "$work/dump" > /dev/null || { err "decrypted file is not a Postgres dump"; exit 1; }
+info "decrypted and verified: $key"
 cat "$work/dump"

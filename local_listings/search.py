@@ -1,9 +1,10 @@
 """Text search of the catalog (9.11).
 
-PostgreSQL: every word of the query must be found in the ad, in one of these places:
-make, model and city (`LocalListing.search_key`, trigram GIN index), a make/model alias of the catalogue,
+PostgreSQL: every word of the query must be found in the listing, in one of these places:
+make, model and city (`LocalListing.search_key`, trigram GIN index), a make/model alias from the catalog,
 the description (full text, GIN index), or a structured field the word names («дизель», «2.5», «2018»).
-Typos are matched only when asked for (`similar=True`), without the description. Other databases keep the plain substring search.
+Typos are matched only when requested (`similar=True`), and not in the description. Other databases keep
+the plain substring search.
 
 `search_key` holds no VIN, phone or seller data.
 """

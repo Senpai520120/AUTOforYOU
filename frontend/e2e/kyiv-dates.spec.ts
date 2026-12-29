@@ -1,12 +1,13 @@
 /**
- * E2E: дати показуються за київським часом, де б не був відвідувач (10.33). Відповідь API замокана: потрібен час,
- * коли в Києві вже наступна доба.
+ * E2E: dates are shown in Kyiv time, wherever the visitor is (10.33). The API response is mocked: we need a
+ * time
+ * when it is already the next day in Kyiv.
  */
 import { test, expect, storageStatePath } from './fixtures';
 
 test.use({ storageState: storageStatePath('buyer'), timezoneId: 'America/New_York' });
 
-test('розрахунок о 01:30 за Києвом має київську дату і час у браузері з Нью-Йорка', async ({ page }) => {
+test('calculation at 01:30 Kyiv time has the Kyiv date and time in a browser in New York', async ({ page }) => {
   await page.route(/\/api\/v1\/auth\/me\/calculations\//, (route) => route.fulfill({ json: {
     count: 1, next: null, previous: null,
     results: [{

@@ -1,4 +1,4 @@
-"""Ошибки переписки (4.7): view переводит их в коды ответа, а не 500/403 «нет доступа»."""
+"""Messaging errors (4.7): the view maps them to response codes, not to 500/403 «нет доступа» (no access)."""
 
 
 class ConversationRefused(ValueError):
@@ -14,7 +14,7 @@ class ListingUnavailable(LookupError):
 
 
 class ContactsInTextError(ValueError):
-    """ANTISPAM_MODE=hard: в тексте контакты. Ответ 400 {"text": [...]} (06-Q1)."""
+    """ANTISPAM_MODE=hard: the text contains contacts. Response 400 {"text": [...]} (06-Q1)."""
 
     message = 'Повідомлення містить контактні дані (телефон, посилання, месенджер). Видаліть їх.'
 
@@ -23,11 +23,11 @@ class ContactsInTextError(ValueError):
 
 
 class ConversationClosed(PermissionError):
-    """Объявление продано или снято: ответ в диалог закрыт (E5). Ответ 403 «Діалог закрито»."""
+    """The listing is sold or removed: replies to the dialog are closed (E5). Response 403 «Діалог закрито»."""
 
 
 class RecipientDeleted(ValueError):
-    """Собеседник удалил аккаунт (Q3). Ответ 400 «Користувач видалений»."""
+    """The interlocutor deleted the account (Q3). Response 400 «Користувач видалений»."""
 
 
 class MessagingBlocked(PermissionError):

@@ -139,7 +139,7 @@ REGISTRY: dict[str, TextDef] = {
         'Перейдіть за посиланням у Telegram для прив\'язки акаунту. Діє {minutes} хвилин.',
         ('minutes',),
     ),
-    # Напоминания о сроке объявления (Q9). Рассылку делает 4.3, здесь только тексты.
+    # Reminders about the listing period (Q9). The sending is done by 4.3; here only the texts.
     'listing_expiring': TextDef(
         HTML, 'Напоминание: объявление скоро снимется',
         '⏳ Оголошення «{title}» буде знято з публікації через {days} дн. '

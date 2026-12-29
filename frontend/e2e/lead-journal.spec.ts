@@ -1,6 +1,6 @@
 /**
- * E2E: журнал заявок і атрибуція (задача 2.15): код AFY, згода партнера, кваліфікація,
- * статус партнера, CSV без ПДн, заборона видалення, доступ до CSV за ролями.
+ * E2E: lead journal and attribution (task 2.15): AFY code, partner consent, qualification,
+ * partner status, CSV without PII, deletion forbidden, CSV access by role.
  */
 import fs from 'fs';
 import type { Page } from '@playwright/test';
@@ -18,8 +18,8 @@ async function startForm(page: Page) {
   return page.getByTestId('lead-form');
 }
 
-test.describe('Гість і брокер', () => {
-  test('без згоди партнера кнопка заблокована; із згодою показано код, брокер кваліфікує і качає CSV', async ({ page, browser }) => {
+test.describe('Guest and broker', () => {
+  test('no partner consent: button blocked; with consent the code is shown, broker qualifies and downloads CSV', async ({ page, browser }) => {
     const form = await startForm(page);
     await form.getByLabel("Ім'я").fill(NAME);
     await form.getByLabel('Телефон').fill('067 123 45 67');
@@ -59,7 +59,7 @@ test.describe('Гість і брокер', () => {
     await broker.goto('/broker/leads');
     const [download] = await Promise.all([
       broker.waitForEvent('download'),
-      broker.getByRole('link', { name: 'Завантажити CSV' }).click(),
+      broker.getByRole('button', { name: 'Завантажити CSV' }).click(),
     ]);
     expect(download.suggestedFilename()).toMatch(/^leads-.*\.csv$/);
     const text = fs.readFileSync((await download.path())!, 'utf-8');
@@ -70,8 +70,8 @@ test.describe('Гість і брокер', () => {
   });
 });
 
-test.describe('Обхід і права', () => {
-  test('брокер не може видалити заявку через API (405)', async ({ api }) => {
+test.describe('Bypass and rights', () => {
+  test('the broker cannot delete a lead via the API (405)', async ({ api }) => {
     const broker = await api('broker');
     const list = await broker.get('/api/v1/broker/leads/');
     expect(list.status()).toBe(200);
@@ -81,7 +81,7 @@ test.describe('Обхід і права', () => {
     expect(resp.status()).toBe(405);
   });
 
-  test('CSV: клієнт без ролі отримує 403, анонім 401, брокер 200', async ({ api, request }) => {
+  test('CSV: a client without the role gets 403, anonymous 401, broker 200', async ({ api, request }) => {
     const path = '/api/v1/broker/leads/export.csv';
     expect((await request.get(path)).status()).toBe(401);
     expect((await (await api('buyer')).get(path)).status()).toBe(403);

@@ -1,7 +1,7 @@
-"""Единая точка записи журнала аудита (1.13).
+"""Single write point of the audit log (1.13).
 
-log_action пишет в текущей транзакции и ошибки не глотает: вызывающий оборачивает
-действие и запись в transaction.atomic, сбой записи откатывает действие.
+log_action writes within the current transaction and does not swallow errors: the caller wraps
+the action and the write in transaction.atomic, so a write failure rolls back the action.
 """
 import hashlib
 import hmac
@@ -15,7 +15,7 @@ def _ip_hash(request) -> str:
     if request is None:
         return ''
     from rest_framework.throttling import BaseThrottle
-    # get_ident учитывает NUM_PROXIES (тот же IP, что у троттлинга); в журнал - только HMAC.
+    # get_ident takes NUM_PROXIES into account (same IP as throttling); only HMAC goes into the log.
     ip = BaseThrottle().get_ident(request) or ''
     if not ip:
         return ''
@@ -23,7 +23,7 @@ def _ip_hash(request) -> str:
 
 
 def target_label(target) -> tuple[str, str, str]:
-    """(target_type, target_id, target_repr) без ПДн: `customuser#45`, `locallisting#123`."""
+    """(target_type, target_id, target_repr) without personal data: `customuser#45`, `locallisting#123`."""
     if target is None:
         return '', '', ''
     meta = target._meta

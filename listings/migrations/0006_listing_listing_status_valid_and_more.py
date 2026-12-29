@@ -10,38 +10,38 @@ VALID_STATUS = ['in_transit', 'in_stock', 'sold']
 VALID_CHANNEL = ['retail', 'wholesale']
 VALID_CURRENCY = ['USD', 'UAH', 'EUR']
 
-# Значения, которые уже встречались в базе, и то, чем их заменить.
-# 'active' семантически ближе всего к 'in_stock': объявление показывалось
-# в каталоге как доступное.
+# Values that already occur in the DB, and what to replace them with.
+# 'active' is semantically closest to 'in_stock': the listing was shown
+# in the catalog as available.
 STATUS_REMAP = {'active': 'in_stock'}
 
 
 def normalize(apps, schema_editor):
     """
-    Приводит записи в соответствие с choices до наложения ограничения.
+    Brings the records in line with choices before the constraint is applied.
 
-    Без этого шага AddConstraint упадёт на существующих данных: в базе
-    лежал status='active', которого нет среди вариантов.
+    Without this step AddConstraint fails on existing data: the DB
+    held status='active', which is not among the choices.
     """
     Listing = apps.get_model('listings', 'Listing')
 
     for bad, good in STATUS_REMAP.items():
         count = Listing.objects.filter(status=bad).update(status=good)
         if count:
-            logger.warning('listings: status %r -> %r, записей: %d', bad, good, count)
+            logger.warning('listings: status %r -> %r, records: %d', bad, good, count)
 
-    # Всё остальное неизвестное — в дефолт модели, иначе миграция не пройдёт.
+    # Everything else unknown goes to the model default, otherwise the migration would fail.
     rest = Listing.objects.exclude(status__in=VALID_STATUS).update(status='in_transit')
     if rest:
-        logger.warning('listings: неизвестный status -> in_transit, записей: %d', rest)
+        logger.warning('listings: unknown status -> in_transit, records: %d', rest)
 
     ch = Listing.objects.exclude(channel__in=VALID_CHANNEL).update(channel='retail')
     if ch:
-        logger.warning('listings: неизвестный channel -> retail, записей: %d', ch)
+        logger.warning('listings: unknown channel -> retail, records: %d', ch)
 
     cur = Listing.objects.exclude(currency__in=VALID_CURRENCY).update(currency='USD')
     if cur:
-        logger.warning('listings: неизвестная currency -> USD, записей: %d', cur)
+        logger.warning('listings: unknown currency -> USD, records: %d', cur)
 
 
 class Migration(migrations.Migration):
@@ -54,7 +54,7 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        # Порядок важен: сначала чистим данные, потом накладываем ограничение.
+        # Order matters: first clean the data, then apply the constraint.
         migrations.RunPython(normalize, migrations.RunPython.noop),
         migrations.AddConstraint(
             model_name='listing',

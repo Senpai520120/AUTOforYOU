@@ -1,4 +1,5 @@
-"""Задача 1.17 (D1-D8): отзыв сессий при смене пароля вне API, регистр email, лимиты, права в админке."""
+"""Task 1.17 (D1-D8): revocation of sessions on password change outside the API, email case, limits, rights in
+the admin."""
 import importlib
 import threading
 import unittest
@@ -54,7 +55,7 @@ def _bearer(access):
 
 
 class SessionRevokeOutsideApiTests(CleanCacheTestCase):
-    """D1: смена пароля через админку и changepassword отзывает сессии."""
+    """D1: a password change via the admin and changepassword revokes sessions."""
 
     def setUp(self):
         super().setUp()
@@ -103,7 +104,7 @@ class SessionRevokeOutsideApiTests(CleanCacheTestCase):
             before = user.session_version
             user.set_password(NEW_PASSWORD)
             user.save(**save_kwargs)
-            user.save()  # повторное сохранение сдвиг не повторяет
+            user.save()  # repeated save does not repeat the shift
             user.refresh_from_db()
             self.assertEqual(user.session_version, before + 1)
 
@@ -117,14 +118,14 @@ class SessionRevokeOutsideApiTests(CleanCacheTestCase):
     # PBKDF2 first (upgrade target), legacy SHA1 second; the test settings default to a fast MD5 hasher.
     @override_settings(PASSWORD_HASHERS=['django.contrib.auth.hashers.PBKDF2PasswordHasher', 'django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher'])
     def test_hash_upgrade_on_login_does_not_revoke_sessions(self):
-        # пароль не менялся, пересчитывается только хэш (устаревший алгоритм) - чужие сессии живут
+        # the password did not change, only the hash is recomputed (an outdated algorithm) — others' sessions live
         with override_settings(PASSWORD_HASHERS=['django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher']):
             legacy = make_user('legacy@test.com')
         self.assertTrue(legacy.password.startswith('pbkdf2_sha1$'))
         resp = self.api.post(TOKEN_URL, {'email': 'legacy@test.com', 'password': TEST_PASSWORD}, format='json')
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         legacy.refresh_from_db()
-        self.assertTrue(legacy.password.startswith('pbkdf2_sha256$'))  # апгрейд был
+        self.assertTrue(legacy.password.startswith('pbkdf2_sha256$'))  # the upgrade happened
         self.assertEqual(legacy.session_version, 0)
 
     def test_new_user_does_not_shift(self):
@@ -133,7 +134,7 @@ class SessionRevokeOutsideApiTests(CleanCacheTestCase):
 
 @override_settings(CAPTCHA_PROVIDER='off')
 class EmailCaseTests(CleanCacheTestCase):
-    """D2: один аккаунт на адрес независимо от регистра."""
+    """D2: one account per address regardless of case."""
 
     def test_login_is_case_insensitive(self):
         user = make_user('john.doe@test.com')
@@ -168,7 +169,7 @@ class EmailCaseTests(CleanCacheTestCase):
     def test_db_rejects_duplicate_by_lower_email(self):
         make_user('john.doe@test.com')
         with self.assertRaises(IntegrityError), transaction.atomic():
-            # bulk_create обходит save(): проверяем именно constraint в БД
+            # bulk_create bypasses save(): we check precisely the constraint in the DB
             User.objects.bulk_create([User(email='JOHN.DOE@test.com', password='x')])
 
     @override_settings(SITE_URL='https://site.test')
@@ -184,7 +185,7 @@ class EmailCaseTests(CleanCacheTestCase):
 
 
 class EmailMigrationTests(CleanCacheTestCase):
-    """D2: миграция данных останавливается на дублях и выводит список, иначе приводит к нижнему регистру."""
+    """D2: the data migration stops on duplicates and outputs the list, otherwise it lowercases."""
 
     def _migration(self):
         return importlib.import_module('users.migrations.0020_email_lowercase_unique')
@@ -198,7 +199,7 @@ class EmailMigrationTests(CleanCacheTestCase):
         fake_apps.get_model.return_value = fake_user
         with self.assertRaisesMessage(RuntimeError, 'dup@test.com: id=1 (Dup@test.com), id=2 (dup@test.com)'):
             self._migration().lowercase_emails(fake_apps, None)
-        fake_user.objects.filter.assert_not_called()  # ничего не сливали и не меняли
+        fake_user.objects.filter.assert_not_called()  # nothing was merged or changed
 
     def test_without_duplicates_lowercases_rows(self):
         user = make_user('a@test.com')
@@ -249,7 +250,7 @@ class RegisterValidationTests(CleanCacheTestCase):
 
 @override_settings(CAPTCHA_PROVIDER='off', SITE_URL='https://site.test')
 class EmailMailLimitTests(CleanCacheTestCase):
-    """D4: лимит писем на один адрес, ответ нейтральный (не 429)."""
+    """D4: a limit on emails per address, a neutral response (not 429)."""
 
     def _reset(self, email, ip):
         return APIClient(REMOTE_ADDR=ip).post(RESET_URL, {'email': email}, format='json')
@@ -272,7 +273,7 @@ class EmailMailLimitTests(CleanCacheTestCase):
         self.assertEqual(len(mail.outbox), 4)
 
     def test_unknown_address_consumes_slots_too(self):
-        # слот занимается и для несуществующего адреса: по поведению аккаунт не отличить
+        # the slot is taken also for a non-existing address: by behavior the account cannot be told apart
         for i in range(1, 4):
             self._reset('ghost@test.com', f'10.0.2.{i}')
         make_user('ghost@test.com')
@@ -298,7 +299,7 @@ class EmailMailLimitTests(CleanCacheTestCase):
 
 
 class AdminPrivilegeFieldsTests(CleanCacheTestCase):
-    """D6: staff без superuser не правит права."""
+    """D6: staff without superuser do not edit rights."""
 
     def setUp(self):
         super().setUp()
@@ -332,7 +333,7 @@ class AdminPrivilegeFieldsTests(CleanCacheTestCase):
         resp = self._post(is_superuser='on', is_staff='on', groups=[group.pk])
         self.assertEqual(resp.status_code, status.HTTP_302_FOUND)
         self.target.refresh_from_db()
-        self.assertEqual(self.target.first_name, 'Ivan')  # форма сохранилась, права - нет
+        self.assertEqual(self.target.first_name, 'Ivan')  # the form was saved, the rights — not
         self.assertFalse(self.target.is_superuser)
         self.assertFalse(self.target.is_staff)
         self.assertEqual(self.target.groups.count(), 0)
@@ -368,7 +369,7 @@ class DealerPendingUniqueTests(CleanCacheTestCase):
         self.assertEqual(DealerApplication.objects.filter(user=user).count(), 2)
 
     def test_service_maps_integrity_error_to_duplicate_error(self):
-        # проверка exists() прошла (гонка), вставку отклонил constraint
+        # the exists() check passed (race), the insert was rejected by the constraint
         user = make_user()
         DealerApplication.objects.create(user=user, company_name='A', full_name='B', contact_phone='1')
         with mock.patch('users.services.DealerApplication.objects.filter') as flt:
@@ -390,9 +391,9 @@ class DealerPendingUniqueTests(CleanCacheTestCase):
 
 
 class DealerPendingConcurrencyTests(TransactionTestCase):
-    """D8: настоящая параллельность - только PostgreSQL (SQLite не даёт конкурентной записи)."""
+    """D8: real concurrency — PostgreSQL only (SQLite does not give concurrent writes)."""
 
-    @unittest.skipUnless(connection.vendor == 'postgresql', 'нужен PostgreSQL')
+    @unittest.skipUnless(connection.vendor == 'postgresql', 'needs PostgreSQL')
     def test_parallel_applications_give_one_pending(self):
         user = make_user('race@test.com')
         barrier = threading.Barrier(2)
@@ -418,7 +419,7 @@ class DealerPendingConcurrencyTests(TransactionTestCase):
 
 
 class PendingMigrationCheckTests(CleanCacheTestCase):
-    """D8: миграция 0021 останавливается на дублях pending и не сливает их."""
+    """D8: migration 0021 stops on pending duplicates and does not merge them."""
 
     def _fake_apps(self, rows):
         model = mock.Mock()
@@ -444,7 +445,7 @@ class PendingMigrationCheckTests(CleanCacheTestCase):
 
 
 class AdminStaffProtectionTests(CleanCacheTestCase):
-    """Staff с change_customuser не правит других сотрудников и superuser."""
+    """Staff with change_customuser does not edit other staff or superusers."""
 
     def setUp(self):
         super().setUp()
@@ -519,7 +520,7 @@ class UnusablePasswordAndAsyncCheckTests(CleanCacheTestCase):
             legacy = make_user('legacy@test.com')
         self.assertTrue(async_to_sync(legacy.acheck_password)(TEST_PASSWORD))
         legacy.refresh_from_db()
-        self.assertTrue(legacy.password.startswith('pbkdf2_sha256$'))  # апгрейд был
+        self.assertTrue(legacy.password.startswith('pbkdf2_sha256$'))  # the upgrade happened
         self.assertEqual(legacy.session_version, 0)
 
 
@@ -530,7 +531,7 @@ class SeparateCountersTests(CleanCacheTestCase):
         for i in range(1, 4):
             APIClient(REMOTE_ADDR=f'10.0.5.{i}').post(
                 REGISTER_URL, {**_REG, 'email': 'john.doe@test.com'}, format='json')
-        self.assertEqual(len(mail.outbox), 3)  # письма «вже є акаунт»
+        self.assertEqual(len(mail.outbox), 3)  # the emails "an account already exists"
         mail.outbox.clear()
         resp = APIClient(REMOTE_ADDR='10.0.5.9').post(RESET_URL, {'email': 'john.doe@test.com'}, format='json')
         self.assertEqual(resp.status_code, status.HTTP_200_OK)

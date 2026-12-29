@@ -1,4 +1,4 @@
-"""Сброс и смена пароля, отзыв всех сессий (задача 1.7)."""
+"""Reset and change of password, revocation of all sessions (task 1.7)."""
 import re
 from datetime import timedelta
 from unittest import mock
@@ -46,7 +46,7 @@ def _bearer(access):
 
 
 def _session(user):
-    """(refresh, access) пользователя с текущей версией сессий."""
+    """(refresh, access) of the user with the current session version."""
     refresh = VersionedRefreshToken.for_user(user)
     return str(refresh), str(refresh.access_token)
 
@@ -276,13 +276,13 @@ class TestPasswordChange(PasswordTestCase):
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password(NEW_PASSWORD))
-        # старые refresh в blacklist, старые access отклоняются сразу
+        # old refresh tokens go to the blacklist, old access tokens are rejected at once
         for old in (refresh, other_refresh):
             self.assertEqual(self.client.post(REFRESH_URL, {'refresh': old}, format='json').status_code,
                              status.HTTP_401_UNAUTHORIZED)
         for old in (access, other_access):
             self.assertEqual(_bearer(old).get(PROFILE_URL).status_code, status.HTTP_401_UNAUTHORIZED)
-        # текущему устройству выдана новая пара
+        # a new pair is issued to the current device
         new_access = resp.cookies['access'].value
         self.assertEqual(_bearer(new_access).get(PROFILE_URL).status_code, status.HTTP_200_OK)
         new_refresh = resp.cookies['refresh'].value
@@ -319,7 +319,7 @@ class TestLogoutAll(PasswordTestCase):
                              status.HTTP_401_UNAUTHORIZED)
         for old in (access1, access2):
             self.assertEqual(_bearer(old).get(PROFILE_URL).status_code, status.HTTP_401_UNAUTHORIZED)
-        # чужая сессия цела
+        # the other session is intact
         self.assertEqual(_bearer(other_access).get(PROFILE_URL).status_code, status.HTTP_200_OK)
         self.assertEqual(self.client.post(REFRESH_URL, {'refresh': other_refresh}, format='json').status_code,
                          status.HTTP_200_OK)
@@ -343,7 +343,7 @@ class TestRevokeService(PasswordTestCase):
         RefreshToken.for_user(user)
         RefreshToken.for_user(other)
         revoke_all_sessions(user)
-        revoke_all_sessions(user)  # идемпотентно
+        revoke_all_sessions(user)  # idempotent
         self.assertEqual(BlacklistedToken.objects.filter(token__user=user).count(), 2)
         self.assertEqual(BlacklistedToken.objects.filter(token__user=other).count(), 0)
         user.refresh_from_db()
@@ -362,7 +362,7 @@ class TestRevokeService(PasswordTestCase):
     def test_legacy_token_without_sv_is_version_zero(self):
         from .services import revoke_all_sessions
         user = make_user('owner@test.com')
-        legacy = str(RefreshToken.for_user(user).access_token)  # выдан до 1.7: без claim sv
+        legacy = str(RefreshToken.for_user(user).access_token)  # issued before 1.7: without the sv claim
         self.assertEqual(_bearer(legacy).get(PROFILE_URL).status_code, status.HTTP_200_OK)
         revoke_all_sessions(user)
         self.assertEqual(_bearer(legacy).get(PROFILE_URL).status_code, status.HTTP_401_UNAUTHORIZED)
@@ -386,7 +386,7 @@ class TestRevokeService(PasswordTestCase):
 class TestBanAdminAction(PasswordTestCase):
 
     def _run(self, action, users):
-        # 1.13: действие требует причину (промежуточная форма); здесь причина уже введена.
+        # 1.13: the action requires a reason (intermediate form); here the reason is already entered.
         request = RequestFactory().post('/admin/users/customuser/', {'apply': '1', 'reason': 'Спам'})
         request.user = make_staff(superuser=True)
         request._messages = mock.Mock()
@@ -408,7 +408,7 @@ class TestBanAdminAction(PasswordTestCase):
     def test_ban_skips_superuser_and_unban_restores_only_banned(self):
         from .admin import ban_users, unban_users
         boss = make_staff('boss@test.com', superuser=True)
-        inactive = make_user('inactive@test.com', is_active=False)  # не забанен сервисом
+        inactive = make_user('inactive@test.com', is_active=False)  # not banned by the service
         victim = make_user('victim@test.com')
         self._run(ban_users, [boss, victim])
         boss.refresh_from_db()
@@ -416,7 +416,7 @@ class TestBanAdminAction(PasswordTestCase):
         self._run(unban_users, [inactive, victim])
         inactive.refresh_from_db()
         victim.refresh_from_db()
-        self.assertFalse(inactive.is_active)  # разбан не включает «чужих» неактивных
+        self.assertFalse(inactive.is_active)  # unban does not include "others'" inactive ones
         self.assertFalse(victim.is_banned)
         self.assertTrue(victim.is_active)
 
@@ -505,11 +505,11 @@ class TestSessionVersion(PasswordTestCase):
     def test_refresh_with_pre_revoke_version_is_401_without_blacklist(self):
         user = make_user('owner@test.com')
         refresh, _ = _session(user)
-        User.objects.filter(pk=user.pk).update(session_version=1)  # версия выросла, blacklist пуст
+        User.objects.filter(pk=user.pk).update(session_version=1)  # the version grew, the blacklist is empty
         self.assertFalse(BlacklistedToken.objects.exists())
         resp = self.client.post(REFRESH_URL, {'refresh': refresh}, format='json')
         self.assertEqual(resp.status_code, status.HTTP_401_UNAUTHORIZED)
-        self.assertEqual(OutstandingToken.objects.count(), 1)  # новый refresh не выдан
+        self.assertEqual(OutstandingToken.objects.count(), 1)  # no new refresh issued
 
     def test_login_and_refresh_carry_current_version(self):
         from .services import revoke_all_sessions

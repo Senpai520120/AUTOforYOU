@@ -1,11 +1,11 @@
 import { SITE_URL } from '@/lib/config';
 
-// Адреса сайту живе в lib/config.ts (задача 6.4); тут лишається для сумісності імпортів.
+// The site address lives in lib/config.ts (task 6.4); it remains here for import compatibility.
 export { SITE_URL };
 
 export const SITE_NAME = 'AUTOforYOU';
 
-/** Абсолютна адреса за шляхом сайту ('/ua' → 'https://…/ua'). */
+/** The absolute address for a path of the site ('/ua' → 'https://…/ua'). */
 export function absoluteUrl(path: string): string {
   return `${SITE_URL}${path.startsWith('/') ? path : `/${path}`}`;
 }

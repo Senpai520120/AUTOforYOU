@@ -1,6 +1,7 @@
 /**
- * E2E: price history and the "ціну знижено" badge (task 9.7).
- * The e2e stack runs with C2C_ENABLED=true. Only approved prices are public, so every price is approved in turn.
+ * E2E: price history and the "price reduced" badge (task 9.7).
+ * The e2e stack runs with C2C_ENABLED=true. Only approved prices are public, so every price is approved in
+ * turn.
  * The rules of the badge itself are covered by local_listings/tests_price_history.py.
  */
 import type { Page } from '@playwright/test';
@@ -11,10 +12,10 @@ import { publishedWithPrices, reprice } from './helpers/priced-listing';
 /** The badge of the opened ad: cards of similar ads on the same page have badges of their own. */
 const ownBadge = (page: Page) => page.getByTestId('price-drop').and(page.locator(':not(article *)'));
 
-test.describe('Історія ціни (9.7)', () => {
+test.describe('Price history (9.7)', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
-  test('успіх: після зниження є бейдж у картці й на сторінці та історія цін', async ({ browser, page, api }) => {
+  test('success: after a reduction there is a badge on the card and on the page, and the price history', async ({ browser, page, api }) => {
     test.slow(); // several moderator logins
     // The badge needs a drop of at least 3%.
     const id = await publishedWithPrices(browser, await api('seller'), ['431000', '411000']);
@@ -31,7 +32,7 @@ test.describe('Історія ціни (9.7)', () => {
     await expect(page.locator('article', { has: page.locator(`a[href="/local/${id}"]`) }).getByTestId('price-drop')).toBeVisible();
   });
 
-  test('обхід: ціна, змінена до схвалення, не стає знижкою', async ({ browser, page, api }) => {
+  test('bypass: a price changed before approval does not become a discount', async ({ browser, page, api }) => {
     const seller = await api('seller');
     const id = await publishedWithPrices(browser, seller, ['461000']);
     await reprice(seller, id, '475000'); // waits for the moderator and is never approved
@@ -44,7 +45,7 @@ test.describe('Історія ціни (9.7)', () => {
     await expect(ownBadge(page)).toHaveCount(0);
   });
 
-  test('обхід: підняв і повернув ціну — це не знижка', async ({ browser, page, api }) => {
+  test('bypass: raised and then returned the price — this is not a discount', async ({ browser, page, api }) => {
     test.slow();
     const id = await publishedWithPrices(browser, await api('seller'), ['441000', '452000', '441000']);
     await page.goto(`/local/${id}`);

@@ -3,7 +3,7 @@ import { C2CGate } from '@/components/c2c/gates';
 
 export const dynamic = 'force-dynamic';
 
-// Приватні форми не індексуються незалежно від стану прапорців C2C.
+// Private forms are not indexed, regardless of the C2C flag state.
 export const metadata: Metadata = {
   title: 'Редагування оголошення',
   robots: { index: false, follow: false },

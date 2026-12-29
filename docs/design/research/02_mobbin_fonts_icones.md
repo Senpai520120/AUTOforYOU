@@ -1,110 +1,109 @@
-# Ресурсы для редизайна: Mobbin, Fonts.com, Icônes
+# Resources for the redesign: Mobbin, Fonts.com, Icônes
 
-Дата исследования: 2026-11-21. Источники читались через WebFetch; где страница не открылась, это отмечено.
-Код проекта не менялся.
+Research date: 2026-11-21. Sources were read via WebFetch; where a page did not open, this is marked.
+The project code was not changed.
 
 ## 1. Mobbin (https://mobbin.com)
 
-**Что это.** Библиотека реальных экранов, потоков (flows) и UI-паттернов из мобильных и веб-приложений и сайтов.
-По данным главной страницы: более 600 000 экранов, сервис работает с 2018 года, новые материалы добавляются еженедельно.
-Источник: https://mobbin.com
+**What it is.** A library of real screens, flows and UI patterns from mobile and web apps and sites.
+According to the home page: more than 600,000 screens, the service has worked since 2018, new material is added weekly.
+Source: https://mobbin.com
 
-**Бесплатно или платно.** Есть бесплатный аккаунт с ограниченным доступом. Полный доступ платный.
-Тарифы по странице: Free, Pro (полная библиотека, поиск, потоки, анимации, MCP для одного пользователя),
-Team (совместная работа, REST API), Enterprise (безопасность, администрирование, поддержка).
-Цены на странице не видны: https://mobbin.com/pricing вернул HTTP 403, поэтому цены не проверены.
+**Free or paid.** There is a free account with limited access. Full access is paid.
+Tariffs according to the page: Free, Pro (the full library, search, flows, animations, MCP for one user),
+Team (joint work, REST API), Enterprise (security, administration, support).
+Prices are not visible on the page: https://mobbin.com/pricing returned HTTP 403, so the prices were not checked.
 
-**Лицензия.** На главной странице явных условий лицензии нет. Сказано только, что примеры можно сохранять в коллекции
-и копировать в Figma на подходящих тарифах, а в отчётах рекомендуется указывать ссылки на источники.
-Перед коммерческим использованием паттернов нужно читать условия (Terms) на сайте: этого я не делал.
+**Licence.** The home page has no explicit licence terms. It only says that examples can be saved to collections
+and copied into Figma on suitable tariffs, and reports are recommended to cite the sources.
+Before commercial use of the patterns, the Terms on the site must be read: I did not do this.
 
-**Чем полезен для AUTOforYOU.** Это подсказки по структуре, а не готовый дизайн. Что смотреть:
-- **Каталог / листинг автомобилей:** сетка карточек, фото-первый вид, переключение вид сетка/список.
-- **Фильтры:** боковая панель или шторка на мобильном, чипы активных фильтров, диапазоны цены и года.
-- **Карточка объявления:** галерея, ключевые характеристики в одном блоке, цена с валютой, CTA «Написати продавцю».
-- **Онбординг и формы:** пошаговая подача объявления, прогресс-бар, пустые состояния.
-- **Калькулятор / оформление заявки:** понятная разбивка стоимости (как у e-commerce чекаута).
-- **Подписки и пейволлы:** если появятся платные тарифы для дилеров.
-- **Навигация и хедер:** поиск сверху, быстрые фильтры, иконки разделов.
+**How it is useful for AUTOforYOU.** These are hints about structure, not a ready design. What to look at:
+- **Catalogue / listing of cars:** a grid of cards, a photo-first view, switching between grid and list view.
+- **Filters:** a side panel or a sheet on mobile, chips of active filters, ranges of price and year.
+- **Listing card:** a gallery, key characteristics in one block, price with currency, the CTA «Написати продавцю» (Write to the seller).
+- **Onboarding and forms:** a step-by-step listing submission, a progress bar, empty states.
+- **Calculator / lead submission:** a clear breakdown of cost (as in an e-commerce checkout).
+- **Subscriptions and paywalls:** if paid tariffs for dealers appear.
+- **Navigation and header:** search at the top, quick filters, section icons.
 
-**Риски и ограничения.** Платный доступ к полной библиотеке; бесплатный уровень ограничен.
-Лицензия на скопированные паттерны не ясна, поэтому брать можно идеи и структуру, а не картинки и тексты.
+**Risks and limitations.** Paid access to the full library; the free level is limited.
+The licence for copied patterns is unclear, so take the ideas and the structure, not the images and texts.
 
 ## 2. Fonts.com (https://www.fonts.com)
 
-**Что это сейчас.** Сайт больше не продаёт шрифты напрямую. С 28 марта 2024 года шрифты перенесены на
-MyFonts.com и в подписку Monotype Fonts. Страница fonts.com перенаправляет туда по смыслу.
-Источник: https://www.fonts.com (контент читался через WebFetch).
+**What it is now.** The site no longer sells fonts directly. Since 28 March 2024 the fonts have been moved to
+MyFonts.com and to the Monotype Fonts subscription. The fonts.com page redirects there in meaning.
+Source: https://www.fonts.com (the content was read via WebFetch).
 
-**Бесплатно или платно.** Платно. Бесплатных шрифтов на сайте не описано; упомянут бесплатный доступ для агентств
-с правом прототипирования, условия не раскрыты.
+**Free or paid.** Paid. Free fonts are not described on the site; free access for agencies with the right to prototyping is mentioned, the conditions are not disclosed.
 
-**Лицензирование веб-шрифтов.** На странице сказано только про «гибкие варианты лицензирования» для сайтов,
-приложений и рекламы. Цены, лимиты по просмотрам и доменам там не указаны. Уточнять нужно на MyFonts / Monotype.
+**Licensing of web fonts.** The page only says about "flexible licensing options" for websites,
+apps and advertising. Prices, limits on page views and domains are not given there. Clarify on MyFonts / Monotype.
 
-**Кириллица.** На странице информации нет. Для нашего проекта это критично, поэтому проверять перед покупкой
-по конкретному шрифту на MyFonts (фильтр «Cyrillic» / список поддерживаемых языков).
+**Cyrillic.** The page has no information. For our project this is critical, so check before buying
+for a specific font on MyFonts (the "Cyrillic" filter / the list of supported languages).
 
-**Сравнение с бесплатной альтернативой (Google Fonts + `next/font`).**
-- Google Fonts бесплатны под SIL Open Font License, включая коммерческое использование и самохостинг.
-- Многие шрифты имеют субсет `cyrillic`. В Next.js это `next/font/google` с `subsets: ['latin', 'cyrillic']`:
-  шрифт скачивается на этапе сборки и отдаётся со своего домена, без запроса к Google в браузере пользователя.
-- Для веб-проекта Google Fonts закрывает почти все потребности; платный Monotype даёт только узнаваемость бренда
-  и редкие гарнитуры.
+**Comparison with the free alternative (Google Fonts + `next/font`).**
+- Google Fonts are free under the SIL Open Font License, including commercial use and self-hosting.
+- Many fonts have a `cyrillic` subset. In Next.js this is `next/font/google` with `subsets: ['latin', 'cyrillic']`:
+  the font is downloaded at build time and served from its own domain, without a request to Google in the user's browser.
+- For a web project Google Fonts covers almost all needs; the paid Monotype gives only brand recognition
+  and rare typefaces.
 
-Кандидаты с кириллицей для проверки на fonts.google.com (по моим знаниям, не проверено в этом исследовании):
-Inter, Manrope, Onest, Golos Text, PT Sans, Unbounded (для заголовков).
+Candidates with Cyrillic to check on fonts.google.com (from my knowledge, not verified in this research):
+Inter, Manrope, Onest, Golos Text, PT Sans, Unbounded (for headings).
 
-**Чем полезен.** Только если нужна платная гарнитура с подтверждённой кириллицей. Для редизайна достаточно Google Fonts.
+**How it is useful.** Only if a paid typeface with confirmed Cyrillic is needed. For the redesign Google Fonts is enough.
 
 ## 3. Icônes (https://icones.js.org)
 
-**Что это.** Поисковик иконок на базе Iconify (автор Anthony Fu, исходники: https://github.com/antfu/icones, лицензия MIT).
-Позволяет искать иконки по всем наборам Iconify, смотреть их, копировать код и скачивать SVG.
+**What it is.** An icon search engine based on Iconify (author Anthony Fu, sources: https://github.com/antfu/icones, licence MIT).
+It allows searching for icons across all Iconify sets, viewing them, copying the code and downloading SVG.
 
-**Что удалось проверить.** Главная страница icones.js.org в WebFetch отдала только заголовок (контент не загрузился).
-Поэтому сведения взяты из репозитория GitHub и страницы коллекции Lucide (https://icones.js.org/collection/lucide),
-которая тоже вернула лишь заголовок. Количество наборов и иконок на сайте не подтверждено.
+**What could be checked.** The home page icones.js.org in WebFetch returned only the heading (the content did not load).
+Therefore the information is taken from the GitHub repository and the page of the Lucide collection (https://icones.js.org/collection/lucide),
+which also returned only the heading. The number of sets and icons on the site is not confirmed.
 
-**Бесплатно.** Да, сам инструмент бесплатный и открытый (MIT).
+**Free.** Yes, the tool itself is free and open (MIT).
 
-**Наборы иконок и их лицензии (проверено по источникам, где указано):**
-- **Lucide:** лицензия ISC, бесплатно для коммерческого использования; более 1600 (README) / 2000+ (сайт) иконок.
-  Форк Feather Icons. Источник: https://github.com/lucide-icons/lucide
-- **Tabler, Phosphor, Material Symbols:** по моим знаниям, MIT (Tabler, Phosphor) и Apache 2.0 (Material Symbols).
-  Здесь не проверено, перед использованием смотреть лицензию конкретного набора на iconify.design.
+**Icon sets and their licences (checked against the sources where indicated):**
+- **Lucide:** ISC licence, free for commercial use; more than 1600 (README) / 2000+ (site) icons.
+  A fork of Feather Icons. Source: https://github.com/lucide-icons/lucide
+- **Tabler, Phosphor, Material Symbols:** from my knowledge, MIT (Tabler, Phosphor) and Apache 2.0 (Material Symbols).
+  Not verified here; before use check the licence of the specific set on iconify.design.
 
-**Как подключать (проверено по https://github.com/unplugin/unplugin-icons):**
-- Установка: `npm i -D unplugin-icons @iconify-json/lucide`. Пакет MIT.
-- Импорт: `~icons/lucide/home`. Плагин в Vite/webpack; у Next.js с Turbopack (по умолчанию в Next 16) настройка другая,
-  проверять отдельно.
-- Варианты для нашего стека:
-  1. **`lucide-react` (проще всего):** `npm i lucide-react`, `import { Car } from 'lucide-react'`. Tree-shaking, без плагинов.
-  2. **`@iconify/react`:** доступ ко всем наборам по имени `<Icon icon="lucide:car" />`, но иконки подгружаются данными.
-  3. **Копирование SVG с icones:** подходит для одной-двух иконок, но не масштабируется.
+**How to connect (checked against https://github.com/unplugin/unplugin-icons):**
+- Installation: `npm i -D unplugin-icons @iconify-json/lucide`. The package is MIT.
+- Import: `~icons/lucide/home`. The plugin is for Vite/webpack; for Next.js with Turbopack (default in Next 16) the setup is different,
+  check separately.
+- Options for our stack:
+  1. **`lucide-react` (simplest):** `npm i lucide-react`, `import { Car } from 'lucide-react'`. Tree-shaking, no plugins.
+  2. **`@iconify/react`:** access to all sets by name `<Icon icon="lucide:car" />`, but the icons are loaded as data.
+  3. **Copying SVG from icones:** suitable for one or two icons, but does not scale.
 
-## 4. Как встроить в стек (Next.js 16, React, Tailwind 4, TypeScript)
+## 4. How to embed it into the stack (Next.js 16, React, Tailwind 4, TypeScript)
 
-- **Шрифты:** `next/font/google` в `app/layout.tsx` с `subsets: ['latin', 'cyrillic']`, переменная `--font-sans`,
-  подключение в Tailwind 4 через `@theme` (`--font-sans: var(--font-...)`). Один шрифт для текста, при необходимости второй для заголовков.
-- **Иконки:** `lucide-react` для всего UI; один размер и толщина линии (`strokeWidth`) на весь сайт.
-- **Паттерны:** Mobbin используется как справочник. Переносим структуру (карточка, фильтры, форма), а стили и
-  тексты пишем сами. Экраны копировать в код или макеты не нужно.
-- **Проверка:** после подключения шрифта проверить кириллицу на странице (`npm run build`, затем визуально в браузере).
+- **Fonts:** `next/font/google` in `app/layout.tsx` with `subsets: ['latin', 'cyrillic']`, the variable `--font-sans`,
+  connection in Tailwind 4 via `@theme` (`--font-sans: var(--font-...)`). One font for text, if needed a second one for headings.
+- **Icons:** `lucide-react` for the whole UI; one size and line thickness (`strokeWidth`) for the whole site.
+- **Patterns:** Mobbin is used as a reference. We transfer the structure (card, filters, form), and write the styles and
+  texts ourselves. Screens do not need to be copied into code or mock-ups.
+- **Check:** after connecting the font, check the Cyrillic on the page (`npm run build`, then visually in the browser).
 
-## 5. Риски и ограничения
+## 5. Risks and limitations
 
-- Mobbin: платный полный доступ, цены не проверены (403), условия использования паттернов нужно читать самому.
-- Fonts.com: сайт переехал на MyFonts/Monotype, цены и лицензия веб-шрифтов не раскрыты, кириллица не подтверждена.
-- Icônes: главная страница в WebFetch не загрузилась, список наборов взят из других источников.
-- Лицензии: Lucide (ISC), unplugin-icons (MIT); лицензии других наборов проверять отдельно.
-- Google Fonts и Lucide бесплатны, но для коммерческого проекта всё равно сохранить ссылку и текст лицензии в `docs/`.
+- Mobbin: paid full access, prices not checked (403), the terms of use of the patterns must be read by yourself.
+- Fonts.com: the site moved to MyFonts/Monotype, the prices and the licence of web fonts are not disclosed, Cyrillic is not confirmed.
+- Icônes: the home page did not load in WebFetch, the list of sets was taken from other sources.
+- Licences: Lucide (ISC), unplugin-icons (MIT); the licences of other sets are to be checked separately.
+- Google Fonts and Lucide are free, but for a commercial project it is still necessary to keep the link and the licence text in `docs/`.
 
-## Рекомендация
+## Recommendation
 
-1. Шрифты: Google Fonts через `next/font/google` с `cyrillic`. Monotype не покупать без явной нужды.
-2. Иконки: `lucide-react` (ISC, простая интеграция, одинаковый стиль).
-3. Структура страниц: смотреть на Mobbin (каталог, фильтры, карточка, формы) на бесплатном уровне; платную подписку
-   брать только при необходимости регулярного поиска паттернов.
-4. Перед внедрением сверить Cyrillic-поддержку выбранного шрифта на fonts.google.com и лицензии наборов.
-5. Ссылки на источники: см. разделы выше; всё, что не удалось проверить, помечено.
+1. Fonts: Google Fonts via `next/font/google` with `cyrillic`. Do not buy Monotype without a clear need.
+2. Icons: `lucide-react` (ISC, simple integration, one style).
+3. Page structure: look at Mobbin (catalogue, filters, card, forms) on the free level; take the paid subscription
+   only if regular search for patterns is needed.
+4. Before implementation, check the Cyrillic support of the chosen font on fonts.google.com and the licences of the sets.
+5. Links to the sources: see the sections above; everything that could not be checked is marked.

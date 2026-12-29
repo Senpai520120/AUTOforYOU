@@ -7,8 +7,9 @@ TARIFF_MODELS = ('AuctionFeeTier', 'AuctionFixedFee', 'CustomsExciseRate', 'EuTo
 
 
 def check_ranges(apps, schema_editor):
-    """Перед CheckConstraint: записи с valid_to < valid_from не исправляются молча (это решение владельца),
-    миграция останавливается со списком id - поправьте даты в админке и запустите migrate снова."""
+    """Before the CheckConstraint: records with valid_to < valid_from are not fixed silently (this is the
+    owner's decision); the migration stops with a list of ids - fix the dates in the admin and run migrate
+    again."""
     bad = []
     for name in TARIFF_MODELS:
         model = apps.get_model('pricing', name)
@@ -16,7 +17,7 @@ def check_ranges(apps, schema_editor):
         if ids:
             bad.append(f'{name}: {ids}')
     if bad:
-        raise RuntimeError('Тарифы с датой «по» раньше даты «с» (исправьте в админке): ' + '; '.join(bad))
+        raise RuntimeError('Tariffs with an end date earlier than the start date (fix in the admin): ' + '; '.join(bad))
 
 
 class Migration(migrations.Migration):

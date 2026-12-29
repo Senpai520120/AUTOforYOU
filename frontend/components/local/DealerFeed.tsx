@@ -126,7 +126,7 @@ export default function DealerFeed() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [removing, setRemoving] = useState(false);
-  // The id of the newest run when «Оновити зараз» was pressed; undefined - nothing is awaited.
+  // The id of the newest run when «Оновити зараз» was pressed; undefined — nothing is awaited.
   const [awaited, setAwaited] = useState<number | null | undefined>(undefined);
 
   useEffect(() => {

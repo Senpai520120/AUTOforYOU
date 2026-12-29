@@ -31,12 +31,12 @@ def _raise_if_duplicate(text: str, **pair) -> None:
 
 
 class ReportCreateSerializer(serializers.ModelSerializer):
-    """Жалоба на объявление (4.13, B8/B9).
+    """Complaint about an ad (4.13, B8/B9).
 
-    B9: принимается только ACTIVE-объявление; несуществующее и недоступное (pending, hidden, rejected, ...)
-    дают один и тот же 404 «Оголошення не знайдено.» - по ответу не узнать, есть ли скрытое объявление.
-    ``reported_user`` от клиента не принимается: нарушитель - владелец объявления (админка берёт его из
-    ``listing.owner``), жалоба на произвольного пользователя без объявления невозможна.
+    B9: only an ACTIVE ad is accepted; a non-existent or unavailable one (pending, hidden, rejected, ...)
+    gives the same 404 «Оголошення не знайдено.» - the answer does not reveal whether a hidden ad exists.
+    ``reported_user`` from the client is not accepted: the violator is the owner of the ad (the admin takes
+    it from ``listing.owner``), a complaint about an arbitrary user without an ad is impossible.
     """
     listing = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
     comment = serializers.CharField(required=False, allow_blank=True, default='')
@@ -54,7 +54,8 @@ class ReportCreateSerializer(serializers.ModelSerializer):
         return _checked_comment(value)
 
     def validate_listing(self, value):
-        # 6.7: жалоба на C2C-объявление закрыта при выключенном разделе и в засеве (404, как у middleware).
+        # 6.7: a complaint about a C2C ad is closed when the section is off and in the seed (404, as in the
+        # middleware).
         if not c2c_public_posting_enabled():
             raise Http404
         listing = published_ads().filter(pk=value).first()

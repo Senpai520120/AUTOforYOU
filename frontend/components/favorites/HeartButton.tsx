@@ -17,8 +17,8 @@ export default function HeartButton({ listingType, listingId, size = 'md' }: Pro
   const { user } = useAuth();
   const signedIn = useSignedInAction({ returnHere: true });
   const touchedKey = useRef(''); // the heart was clicked: a late status answer must not overwrite the result
-  // Статус прив’язаний до (тип, id): при зміні оголошення або виході з акаунта
-  // старе значення не показується (isFav = false), без setState в ефекті.
+  // The status is bound to (type, id): when the listing changes or the account logs out,
+  // the old value is not shown (isFav = false), without setState in an effect.
   const key = `${listingType}:${listingId}`;
   const [fav, setFav] = useState<{ key: string; value: boolean } | null>(null);
   const isFav = Boolean(user) && fav?.key === key && fav.value;
@@ -33,7 +33,7 @@ export default function HeartButton({ listingType, listingId, size = 'md' }: Pro
     getFavoriteStatus(listingType, listingId)
       .then(d => { if (!cancelled && touchedKey.current !== key) setFav({ key, value: d.is_favorite }); })
       .catch(() => {
-        // Початковий статус не критичний: сердечко лишається незаповненим, дія покаже помилку.
+        // The initial status is not critical: the heart stays empty, and the action will show an error.
       });
     return () => { cancelled = true; };
   }, [user, listingType, listingId, key]);

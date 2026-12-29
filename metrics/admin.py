@@ -20,7 +20,7 @@ from .models import DailyMetric
 
 @admin.register(DailyMetric)
 class DailyMetricAdmin(admin.ModelAdmin):
-    """Только просмотр, только admin-роль и superuser. Дашборд владельца - dashboard_view."""
+    """Read-only, admin role and superuser only. The owner's dashboard is dashboard_view."""
     list_display = ('date', 'key', 'value')
     list_filter = ('key', 'date')
     date_hierarchy = 'date'

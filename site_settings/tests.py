@@ -114,7 +114,7 @@ class PublicApiTests(CleanCacheTestCase):
         self.assertNotIn('updated_at', r.json())
 
     def test_not_throttled_for_regular_visitor(self):
-        # Баннер cookie дёргает endpoint на каждой загрузке страницы: анонимный лимит не должен срабатывать.
+        # The cookie banner calls the endpoint on every page load: the anonymous limit must not trigger.
         client = APIClient()
         codes = {client.get(URL).status_code for _ in range(80)}
         self.assertEqual(codes, {200})
@@ -158,14 +158,14 @@ class PublicApiTests(CleanCacheTestCase):
                          PARTNER_CONSENT_TEMPLATE.format(partner='Партнер Тест'))
 
     def test_cache_invalidated_after_direct_save(self):
-        self.assertEqual(APIClient().get(URL).json()['phone'], '')  # прогрев кэша
+        self.assertEqual(APIClient().get(URL).json()['phone'], '')  # warm up the cache
         s = SiteSettings.load()
         s.phone = '+380501234567'
         s.save()
         self.assertEqual(APIClient().get(URL).json()['phone'], '+380501234567')
 
     def test_cache_invalidated_after_admin_change(self):
-        self.assertEqual(APIClient().get(URL).json()['phone'], '')  # прогрев кэша
+        self.assertEqual(APIClient().get(URL).json()['phone'], '')  # warm up the cache
         staff = make_staff(superuser=True)
         self.client.force_login(staff)
         form = {f: '' for f in ('owner_legal_form', 'owner_legal_name', 'owner_code', 'owner_address',
@@ -210,7 +210,7 @@ class CarverticalPartnerUrlTests(CleanCacheTestCase):
 
 
 class PublicConfigTests(CleanCacheTestCase):
-    """Задача 6.4: лимиты объявлений и имя бота для текстов фронта; без секретов, не залипают в кэше."""
+    """Task 6.4: ad limits and the bot name for the frontend texts; no secrets, they do not stick in the cache."""
 
     def _get(self):
         r = APIClient().get(URL)
@@ -264,7 +264,7 @@ class PublicConfigTests(CleanCacheTestCase):
 
 
 class PublicAnalyticsTests(CleanCacheTestCase):
-    """Задача 3.5: публичный объект analytics содержит только непустые валидные ID."""
+    """Task 3.5: the public analytics object contains only non-empty valid IDs."""
 
     def _analytics(self):
         return APIClient().get(URL).json()['analytics']

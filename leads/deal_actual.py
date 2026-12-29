@@ -47,7 +47,7 @@ def _money(value) -> Decimal | None:
 
 
 def plan_of(lead: Lead) -> tuple[dict, Decimal | None]:
-    """(amount per line, total «під ключ») of the frozen calculation; None where it has no figure."""
+    """(amount per line, total "turnkey") of the frozen calculation; None where it has no figure."""
     breakdown = (lead.calculation_snapshot or {}).get('breakdown') or {}
     plan = dict.fromkeys(LINES)
     if not breakdown:
@@ -82,7 +82,7 @@ def compare(lead: Lead, record: DealActual | None) -> dict:
     actual = {field: getattr(record, field) if record else None for field in LINES}
     filled = [x for x in actual.values() if x is not None]
     actual_total = sum(filled, ZERO) if filled else None
-    # «Інше» never has a plan; any other fact without one (a service still pending) would look like overspending.
+    # "Other" never has a plan; any other fact without one (a service still pending) would look like overspending.
     complete = bool(filled) and all(
         (actual[field] is None) == (plan[field] is None) for field in LINES if field != 'other_usd')
     total = _deviation(planned_total, actual_total)

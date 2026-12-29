@@ -1,4 +1,7 @@
-"""local_listings/permissions.py: is_staff_or_admin без атрибута is_admin_role (scripts/mutation.sh posting)."""
+"""
+    local_listings/permissions.py: is_staff_or_admin without the is_admin_role attribute
+    (scripts/mutation.sh posting).
+"""
 from types import SimpleNamespace
 
 from django.test import SimpleTestCase, override_settings

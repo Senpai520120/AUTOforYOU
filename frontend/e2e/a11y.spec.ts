@@ -1,8 +1,8 @@
 /**
- * E2E: доступність і швидкість клієнта (задача 6.5; 23-P47).
- * axe (WCAG 2.0 A/AA): 0 порушень serious/critical; клавіатура, модалка, видимий фокус, alt,
- * пауза опитування на прихованій вкладці, відсутність втрати фокусу в /me/deals.
- * Сторінки з C2C-даними пропускаються, якщо розділ вимкнено або немає даних e2e_seed.
+ * E2E: client accessibility and speed (task 6.5; 23-P47).
+ * axe (WCAG 2.0 A/AA): 0 serious/critical violations; keyboard, modal, visible focus, alt,
+ * polling pause on a hidden tab, no loss of focus in /me/deals.
+ * Pages with C2C data are skipped if the section is disabled or there is no e2e_seed data.
  */
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
@@ -41,7 +41,7 @@ async function serious(page: Page) {
     .map(v => `${v.id} [${v.impact}]: ${v.nodes.slice(0, 3).map(n => n.target.join(' ')).join(' | ')}`);
 }
 
-// Серверний кеш до e2e_seed: перезавантаження, доки з'явиться основний вміст.
+// Server cache until e2e_seed: reload until the main content appears.
 async function openReady(page: Page, path: string, ready: () => Promise<void>) {
   await expect(async () => {
     await page.goto(path);
@@ -51,8 +51,8 @@ async function openReady(page: Page, path: string, ready: () => Promise<void>) {
 
 const h1 = (page: Page) => page.getByRole('heading', { level: 1 }).first();
 
-// Одна таблиця публічних сторінок (10.28): sitemap + навігація + форми входу + 404.
-// Слаг лендингу — з e2e_seed. Сторінка з `needs` пропускається, якщо потрібних даних/прапорця немає.
+// One table of public pages (10.28): sitemap + navigation + login forms + 404.
+// Landing slug comes from e2e_seed. A page with `needs` is skipped if the required data/flag is missing.
 const PUBLIC_PAGES: { name: string; path: string | (() => string | null); needs?: () => string | null }[] = [
   { name: '/', path: '/' },
   { name: '/calculator', path: '/calculator' },
@@ -60,7 +60,7 @@ const PUBLIC_PAGES: { name: string; path: string | (() => string | null); needs?
   { name: '/prigon', path: '/prigon' },
   { name: '/prigon/e2e-toyota-camry', path: '/prigon/e2e-toyota-camry' },
   { name: '/about', path: '/about' },
-  // Юридичні сторінки (контраст перевіряється тут же).
+  // Legal pages (contrast is checked here too).
   { name: '/privacy', path: '/privacy' },
   { name: '/terms', path: '/terms' },
   { name: '/rules', path: '/rules' },
@@ -81,7 +81,7 @@ const PUBLIC_PAGES: { name: string; path: string | (() => string | null); needs?
 ];
 const resolvePath = (p: (typeof PUBLIC_PAGES)[number]) => (typeof p.path === 'function' ? p.path() : p.path);
 
-test.describe('23-P47: axe, гість', () => {
+test.describe('23-P47: axe, guest', () => {
   test.use({ storageState: GUEST });
   PUBLIC_PAGES.forEach(entry => {
     test(`${entry.name}: немає порушень serious/critical`, async ({ page }) => {
@@ -92,7 +92,7 @@ test.describe('23-P47: axe, гість', () => {
       expect(await serious(page), path).toEqual([]);
     });
   });
-  test('мобільний: /login, /register, /calculator, /ua, /privacy @mobile', async ({ page }) => {
+  test('mobile: /login, /register, /calculator, /ua, /privacy @mobile', async ({ page }) => {
     for (const path of ['/login', '/register', '/calculator', '/ua', '/privacy']) {
       await openReady(page, path, () => expect(h1(page)).toBeVisible({ timeout: 3000 }));
       expect(await serious(page), path).toEqual([]);
@@ -103,37 +103,37 @@ test.describe('23-P47: axe, гість', () => {
 test.describe('23-P47: axe, buyer', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
-  test('/me: немає порушень serious/critical', async ({ page }) => {
+  test('/me: no serious/critical violations', async ({ page }) => {
     await page.goto('/me');
     await expect(h1(page)).toBeVisible();
     expect(await serious(page)).toEqual([]);
   });
 
-  test('/local/new: немає порушень serious/critical', async ({ page }) => {
+  test('/local/new: no serious/critical violations', async ({ page }) => {
     test.skip(!postingOpen(), 'Подача відкрита лише в повному режимі C2C');
     await page.goto('/local/new');
     await expect(page.getByLabel('Марка')).toBeVisible();
     expect(await serious(page)).toEqual([]);
   });
 
-  test('мобільний: /me @mobile', async ({ page }) => {
+  test('mobile: /me @mobile', async ({ page }) => {
     await page.goto('/me');
     await expect(h1(page)).toBeVisible();
     expect(await serious(page)).toEqual([]);
   });
 });
 
-test.describe('23-P47: форма входу з клавіатури', () => {
+test.describe('23-P47: login form from the keyboard', () => {
   test.use({ storageState: GUEST });
 
-  test('Tab/ввід/Enter, неправильний пароль → role=alert, label↔input', async ({ page }) => {
+  test('Tab/input/Enter, wrong password → role=alert, label↔input', async ({ page }) => {
     await page.goto('/login');
     const email = page.getByLabel('Email');
     const password = page.getByLabel('Пароль', { exact: true });
     await expect(email).toBeVisible();
     await expect(password).toBeVisible();
 
-    // Гідратація може скинути введене — повторюємо, доки значення тримається.
+    // Hydration may reset typed input, so repeat until the value sticks.
     await expect(async () => {
       await email.focus();
       await page.keyboard.press('Control+A');
@@ -149,10 +149,10 @@ test.describe('23-P47: форма входу з клавіатури', () => {
   });
 });
 
-test.describe('Модальне вікно (Modal)', () => {
+test.describe('Modal dialog (Modal)', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
-  test('«Поскаржитися»: фокус всередині, Tab не виходить, Esc закриває, фокус повертається', async ({ page }) => {
+  test('«Поскаржитися»: focus stays inside, Tab does not leave, Esc closes, focus returns', async ({ page }) => {
     test.skip(listingId === null, 'в каталозі немає оголошень (запустіть e2e_seed)');
     test.skip(!postingOpen(), 'Кнопка скарги є лише в повному режимі C2C');
     await page.goto(`/local/${listingId}`);
@@ -176,7 +176,7 @@ test.describe('Модальне вікно (Modal)', () => {
     await expect(trigger).toBeFocused();
   });
 
-  test('«Поскаржитися»: клік по підкладці закриває вікно', async ({ page }) => {
+  test('«Поскаржитися»: click on the backdrop closes the dialog', async ({ page }) => {
     test.skip(listingId === null, 'в каталозі немає оголошень (запустіть e2e_seed)');
     test.skip(!postingOpen(), 'Кнопка скарги є лише в повному режимі C2C');
     await page.goto(`/local/${listingId}`);
@@ -188,7 +188,7 @@ test.describe('Модальне вікно (Modal)', () => {
   });
 });
 
-test.describe('Видимий фокус і alt', () => {
+test.describe('Visible focus and alt', () => {
   test.use({ storageState: GUEST });
 
   for (const path of ['/login', '/ua']) {
@@ -208,7 +208,7 @@ test.describe('Видимий фокус і alt', () => {
     });
   }
 
-  test('/ua: у зображень каталогу змістовний alt, перше не lazy', async ({ page }) => {
+  test('/ua: catalog images have meaningful alt, the first one is not lazy', async ({ page }) => {
     test.skip(listingId === null, 'в каталозі немає оголошень (запустіть e2e_seed)');
     await openReady(page, '/ua', () => expect(page.locator('article img').first()).toBeVisible({ timeout: 3000 }));
     const imgs = page.locator('article img');
@@ -224,10 +224,10 @@ test.describe('Видимий фокус і alt', () => {
   });
 });
 
-test.describe('Форма оголошення: фото', () => {
+test.describe('Listing form: photos', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
-  test('імя файлу не потрапляє в alt; додати й видалити 3 фото — без помилок у консолі', async ({ page }) => {
+  test('file name does not get into alt; add and remove 3 photos — no errors in console', async ({ page }) => {
     test.skip(!postingOpen(), 'Подача відкрита лише в повному режимі C2C');
     const errors: string[] = [];
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
@@ -256,10 +256,10 @@ test.describe('Форма оголошення: фото', () => {
   });
 });
 
-test.describe('Опитування на прихованій вкладці', () => {
+test.describe('Polling on a hidden tab', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
-  test('/me: hidden → жодного unread-count за 60 с; visible → запит одразу', async ({ page }) => {
+  test('/me: hidden → no unread-count request for 60 s; visible → request right away', async ({ page }) => {
     await page.clock.install();
     let unread = 0;
     page.on('request', r => { if (r.url().includes('/unread-count/')) unread++; });
@@ -276,7 +276,7 @@ test.describe('Опитування на прихованій вкладці', (
     unread = 0;
     await page.clock.fastForward(30_000);
     await page.clock.fastForward(30_000);
-    await page.waitForTimeout(500); // шанс небажаному запиту дійти до page.on('request')
+    await page.waitForTimeout(500); // chance for an unwanted request to reach page.on('request')
     expect(unread).toBe(0);
 
     await setVisibility('visible');
@@ -284,10 +284,10 @@ test.describe('Опитування на прихованій вкладці', (
   });
 });
 
-test.describe('/me/deals: фокус у полі відгуку', () => {
+test.describe('/me/deals: focus in the review field', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
-  test('введення 20 символів не губить фокус', async ({ page, api }) => {
+  test('typing 20 characters does not lose focus', async ({ page, api }) => {
     test.skip(!postingOpen(), 'Угоди доступні лише в повному режимі C2C');
     const profile = await (await (await api('buyer')).get('/api/v1/auth/profile/')).json();
     const deal = {
@@ -315,10 +315,10 @@ test.describe('/me/deals: фокус у полі відгуку', () => {
   });
 });
 
-test.describe('13.12: мобільне меню @mobile', () => {
+test.describe('13.12: mobile menu @mobile', () => {
   test.use({ storageState: GUEST });
 
-  test('axe без порушень, фокус у меню, Esc повертає його на бургер', async ({ page, header }) => {
+  test('axe without violations, focus in the menu, Esc returns it to the burger', async ({ page, header }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto('/');
     await header.openMenu();

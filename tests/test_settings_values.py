@@ -131,7 +131,7 @@ class WrongValueTests(SimpleTestCase):
             full = dict.fromkeys(keys, 'x')
             self.assertIs(load(**{flag: 'true'}, **full)[flag], True)
             for key in keys:
-                with self.subTest(flag=flag, key=key), self.assertRaisesMessage(ImproperlyConfigured, f'не заданы: {key}'):
+                with self.subTest(flag=flag, key=key), self.assertRaisesMessage(ImproperlyConfigured, f'not set: {key}'):
                     load(**{flag: 'true'}, **{**full, key: ''})
 
     def test_addresses_of_the_sign_in_server(self):

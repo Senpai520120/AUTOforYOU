@@ -17,10 +17,10 @@ logger = logging.getLogger(__name__)
 BOT_PROFILE_LIMITS = {'bot_description': 512, 'bot_about': 120}  # Bot API: setMyDescription, setMyShortDescription
 ALLOWED_TAGS = ('b', 'i', 'u', 's', 'a', 'code', 'pre')
 CACHE_PREFIX = 'bottext:'
-CACHE_TTL = 300  # страховка для нескольких процессов; основной сброс - сигналы post_save/post_delete
+CACHE_TTL = 300  # safeguard for several processes; the main reset is the post_save/post_delete signals
 
 
-# ─── Валидация ───────────────────────────────────────────────────────────────
+# ─── Validation ───────────────────────────────────────────────────────────────
 
 _HREF_RE = re.compile(r'^https://[^\s{}"<>]+$')
 _LANG_RE = re.compile(r'^language-[A-Za-z0-9_+-]{1,32}$')
@@ -28,15 +28,16 @@ _ENTITIES = ('lt', 'gt', 'amp', 'quot')
 
 
 class _TagChecker(HTMLParser):
-    """Проверка Telegram-HTML: теги из белого списка, парные, без голых `<`, `>`, `&`.
+    """Telegram HTML check: tags from the whitelist, paired, without bare `<`, `>`, `&`.
 
-    Атрибуты: у `a` только `href` с литеральным https-адресом (без плейсхолдеров: адрес из данных
-    пользователя - фишинг), у `pre`/`code` только `class="language-..."`. Комментарии, DOCTYPE,
-    PI, CDATA и неподдерживаемые сущности запрещены.
+    Attributes: `a` only `href` with a literal https address (no placeholders: an address from user data is
+    phishing),
+    `pre`/`code` only `class="language-..."`. Comments, DOCTYPE,
+    PI, CDATA and unsupported entities are forbidden.
     """
 
     def __init__(self):
-        super().__init__(convert_charrefs=False)  # иначе `&amp;` и голый `&` неразличимы
+        super().__init__(convert_charrefs=False)  # otherwise `&amp;` and a bare `&` are indistinguishable
         self.stack: list[str] = []
         self.errors: list[str] = []
 
@@ -102,7 +103,7 @@ class _TagChecker(HTMLParser):
 
 
 def validate_text(key: str, text: str) -> list[str]:
-    """Список понятных ошибок; пустой - текст допустим."""
+    """List of understandable errors; an empty one - the text is allowed."""
     definition = REGISTRY.get(key)
     if definition is None:
         return [f'неизвестный ключ «{key}»']
@@ -143,10 +144,10 @@ def validate_text(key: str, text: str) -> list[str]:
     return list(dict.fromkeys(errors))
 
 
-# ─── Получение текста ────────────────────────────────────────────────────────
+# ─── Getting text ────────────────────────────────────────────────────────────
 
 def _stored(key: str) -> str | None:
-    """Текст из кэша или БД; None, если в БД ключа нет (отсутствие не кэшируем)."""
+    """Text from the cache or DB; None if the key is not in the DB (absence is not cached)."""
     cache_key = CACHE_PREFIX + key
     cached = cache.get(cache_key)
     if cached is not None:
@@ -171,29 +172,29 @@ def _render(template: str, definition: TextDef, ctx: dict) -> str:
 
 
 def get_text(key: str, **ctx) -> str:
-    """Готовый текст по ключу. Значения `ctx` экранируются для html-текстов.
+    """Ready text by key. `ctx` values are escaped for html texts.
 
-    Нет ключа в БД или сохранённый текст не рендерится (старый шаблон, лишний плейсхолдер) ->
-    дефолт из реестра и предупреждение в лог; бот не падает.
+    No key in the DB, or the saved text does not render (old template, extra placeholder) ->
+    default from the registry and a warning in the log; the bot does not crash.
     """
-    definition = REGISTRY[key]  # неизвестный ключ - ошибка программиста
+    definition = REGISTRY[key]  # unknown key - a programmer error
     template = None
     try:
         template = _stored(key)
-    except Exception as exc:  # noqa: BLE001 - недоступная БД/кэш не должны ронять бота
-        logger.warning('bottext %s: хранилище недоступно (%s), используется дефолт', key, type(exc).__name__)
+    except Exception as exc:  # noqa: BLE001 - an unavailable DB/cache must not bring down the bot
+        logger.warning('bottext %s: storage unavailable (%s), using default', key, type(exc).__name__)
     if template is None:
-        logger.warning('bottext %s: нет в БД, используется дефолт', key)
+        logger.warning('bottext %s: not in DB, using default', key)
         template = definition.default
     try:
         return _render(template, definition, ctx)
     except (KeyError, IndexError, ValueError, AttributeError):
-        logger.warning('bottext %s: текст из БД не подходит к плейсхолдерам, используется дефолт', key)
+        logger.warning('bottext %s: text from DB does not fit the placeholders, using default', key)
         return _render(definition.default, definition, ctx)
 
 
 async def aget_text(key: str, **ctx) -> str:
-    """Для async-хендлеров: чтение БД/кэша идёт в потоке."""
+    """For async handlers: the DB/cache read runs in a thread."""
     from asgiref.sync import sync_to_async
 
     return await sync_to_async(get_text)(key, **ctx)

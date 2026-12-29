@@ -12,7 +12,7 @@ import { PASSWORD_MIN_LENGTH, useFieldValidation } from '@/lib/field-validity';
 import { TOO_MANY_ATTEMPTS } from '@/lib/errors';
 
 export default function PasswordResetConfirmPage() {
-  // useSearchParams без Suspense ламає пререндер сторінки під час build.
+  // useSearchParams without Suspense breaks the page prerender during build.
   return (
     <Suspense fallback={null}>
       <ConfirmForm />
@@ -22,7 +22,7 @@ export default function PasswordResetConfirmPage() {
 
 function ConfirmForm() {
   const params = useSearchParams();
-  // uid/token читаємо один раз і прибираємо з адреси: токен не лишається в історії та Referer.
+  // uid/token are read once and removed from the address: the token does not stay in history and Referer.
   const [{ uid, token }] = useState(() => ({ uid: params.get('uid'), token: params.get('token') }));
   useEffect(() => {
     window.history.replaceState(null, '', '/password-reset/confirm');

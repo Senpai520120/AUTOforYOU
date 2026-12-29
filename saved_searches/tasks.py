@@ -15,8 +15,9 @@ from .models import SavedSearchFrequency as Frequency
 logger = logging.getLogger(__name__)
 
 
-# ResilientTask (8.9): повторы при сетевых ошибках, окончательная неудача - в FailedTask и мониторинг.
-# Пакетная задача: глобальный лимит 120/180 с (CELERY_TASK_SOFT_TIME_LIMIT) мал для большого объёма, поэтому свой лимит.
+# ResilientTask (8.9): retries on network errors, final failure - to FailedTask and monitoring.
+# Batch task: the global limit 120/180 s (CELERY_TASK_SOFT_TIME_LIMIT) is too small for large volumes,
+# so it gets its own limit.
 @shared_task(name='saved_searches.tasks.check_saved_searches', base=ResilientTask, soft_time_limit=900, time_limit=960)
 def check_saved_searches():
     """
@@ -35,7 +36,8 @@ def check_instant_saved_searches():
 
 
 def _check_local(frequency):
-    # 6.7: сохранённые поиски закрыты и при выключенном разделе, и в «засеве» (middleware закрывает saved-searches/).
+    # 6.7: saved searches are closed both when the section is off and in the «seed» (the middleware closes
+    # saved-searches/).
     if not c2c_public_posting_enabled():
         return {'skipped': 'c2c_disabled'}
     from django.utils import timezone
@@ -47,17 +49,17 @@ def _check_local(frequency):
 
     ads = SavedSearch.objects.to_alert(SavedSearch.Kind.LOCAL).of_frequency(frequency)
     for ss_id in list(ads.values_list('pk', flat=True)):
-        # Сбой одного поиска (в т.ч. битые filters) не обрывает остальные; его транзакция откатана.
+        # A failure of one search (incl. broken filters) does not stop the others; its transaction is rolled back.
         try:
             if _process_search(ss_id, now):
                 processed += 1
         except SoftTimeLimitExceeded:
-            # Мягкий лимит Celery не глотаем: задача должна завершиться (и уйти в ResilientTask/FailedTask).
+            # We do not swallow the Celery soft limit: the task must end (and go to ResilientTask/FailedTask).
             raise
         except Exception:
-            logger.exception('check_saved_searches: сбой обработки поиска id=%s', ss_id)
+            logger.exception('check_saved_searches: search processing failed id=%s', ss_id)
 
-    logger.info('check_saved_searches: оброблено %d saved searches', processed)
+    logger.info('check_saved_searches: processed %d saved searches', processed)
     return {'processed': processed}
 
 
@@ -113,11 +115,11 @@ def purge_old_lot_alerts():
 
 
 def _matching_listings(ss):
-    """Нові активні оголошення за збереженим пошуком, з датою публікації (модерації).
+    """New active ads for a saved search, with the publication (moderation) date.
 
-    Дата публікації - moderated_at, без нього created_at. Повторне схвалення її оновлює, тому вже надіслані цьому
-    пошуку оголошення (``sent_listings``) виключаються.
-    Битий filters у старому записі - ValidationError (викликач пропускає запис).
+    The publication date is moderated_at, without it created_at. A repeated approval updates it, so the ads
+    already sent for this search (``sent_listings``) are excluded.
+    Broken filters in an old record - ValidationError (the caller skips the record).
     """
     from django.db.models.functions import Coalesce
 
@@ -157,12 +159,13 @@ def _recent(stamps, now) -> list[str]:
 
 
 def _process_search(ss_id, now) -> bool:
-    """Один поиск в одной транзакции: уведомления и last_notified_at фиксируются вместе.
+    """One search in one transaction: the notifications and last_notified_at are committed together.
 
-    При повторе задачи (acks_late) после успешного коммита last_notified_at уже сдвинут - дублей нет;
-    после отката - не создано ни уведомлений, ни сдвига, повтор безопасен.
-    Без потерь: окремо сповіщаємо перші SAVED_SEARCH_MAX_ITEMS (за зростанням дати публікації), решту - одним
-    сповіщенням «і ще N» з посиланням на каталог; курсор = дата публікації найновішого врахованого оголошення.
+    On a task retry (acks_late) after a successful commit last_notified_at is already shifted - no duplicates;
+    after a rollback - no notifications and no shift were created, so a retry is safe.
+    Without losses: we notify separately the first SAVED_SEARCH_MAX_ITEMS (by ascending publication date),
+    and the rest in one notification «і ще N» with a link to the catalogue; the cursor is the publication
+    date of the newest counted ad.
     """
     from urllib.parse import urlencode
 
@@ -178,14 +181,14 @@ def _process_search(ss_id, now) -> bool:
     from .telegram_ads import ads_message
 
     with transaction.atomic():
-        # Блокировка строки: параллельный запуск ждёт и увидит уже сдвинутый last_notified_at.
+        # Row lock: a parallel run waits and sees the already shifted last_notified_at.
         ss = SavedSearch.objects.to_alert(SavedSearch.Kind.LOCAL).select_for_update(of=('self',)).filter(pk=ss_id).first()
         if ss is None:
             return False
         try:
             qs, params = _matching_listings(ss)
         except ValidationError:
-            logger.warning('check_saved_searches: пропущено поиск id=%s - некорректные filters', ss_id)
+            logger.warning('check_saved_searches: search id=%s skipped - invalid filters', ss_id)
             return False
 
         latest = qs.aggregate(m=Max('published_at'))['m']
@@ -194,7 +197,7 @@ def _process_search(ss_id, now) -> bool:
         instant = ss.effective_frequency == Frequency.INSTANT
         if instant and _limit_reached(ss.user_id, now):
             return False  # the cursor stays: these ads go into a later message
-        # Фиксируем верхнюю границу: объявления, опубликованные во время обработки, уйдут в следующий запуск.
+        # We fix the upper boundary: ads published during processing go to the next run.
         qs = qs.filter(published_at__lte=latest).order_by('published_at', 'pk')
         ids = list(qs.values_list('pk', flat=True))
         total = len(ids)
@@ -220,7 +223,7 @@ def _process_search(ss_id, now) -> bool:
         ss.save(update_fields=['last_notified_at', 'alerted_at'])
         ss.sent_listings.add(*ids)  # the ones counted in «і ще N» too
 
-        # Внешняя отправка (Telegram) - только после коммита, чтобы откат не оставил «призрачное» сообщение.
+        # External sending (Telegram) - only after the commit, so that a rollback does not leave a «ghost» message.
         text, buttons = ads_message(ss.name, listings, total, params)
         only_ad = ids[0] if total == 1 else None
         if ss.email:
@@ -236,4 +239,4 @@ def _send_summary(user_id, message, buttons, listing_id):
         send_notification.delay(
             user_id, message, buttons=buttons, group=SAVED_SEARCHES, listing_id=listing_id)
     except Exception:
-        logger.exception('check_saved_searches: не удалось поставить Telegram-сводку user=%s', user_id)
+        logger.exception('check_saved_searches: failed to queue the Telegram summary user=%s', user_id)

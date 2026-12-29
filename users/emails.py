@@ -1,7 +1,8 @@
-"""Письма пользователю (задача 1.6). Тексты - в users/templates/users/email/*.txt.
+"""Emails to the user (task 1.6). Texts are in users/templates/users/email/*.txt.
 
-Отправитель - settings.DEFAULT_FROM_EMAIL. Ошибка отправки логируется и не валит вызывающего.
-Доставка - через адаптер почты `integrations.email.send_email` (3.4a): режим `EMAIL_MODE`, очередь Celery.
+The sender is settings.DEFAULT_FROM_EMAIL. A sending error is logged and does not fail the caller.
+Delivery goes through the mail adapter `integrations.email.send_email` (3.4a): the `EMAIL_MODE` mode, the
+Celery queue.
 """
 import logging
 
@@ -29,19 +30,20 @@ def build_verification_url(user):
 
 def _send(user, subject, template, context, kind, to=None, direct=False):
     if not site_url():
-        logger.warning('SITE_URL не задан: письмо %s не отправлено', kind)
+        logger.warning('SITE_URL is not set: email %s not sent', kind)
         return False
     body = render_to_string(template, context)
-    # Адрес и ссылки в лог не попадают. Почта не настроена или очередь недоступна - вызывающий не падает.
+    # The address and links do not go into the log. If mail is not configured or the queue is unavailable, the
+    # caller does not fail.
     result = send_email(to or user.email, subject, body, sync=direct, raise_errors=direct)
     if not result['queued']:
-        logger.warning('Письмо %s не поставлено в очередь (configured=%s)', kind, result['configured'])
+        logger.warning('Email %s not queued (configured=%s)', kind, result['configured'])
     return result['queued']
 
 
 def send_verification_email(user):
     if not site_url():
-        logger.warning('SITE_URL не задан: письмо verify_email не отправлено')
+        logger.warning('SITE_URL is not set: verify_email email not sent')
         return False
     return _send(
         user, 'AUTOforYOU: підтвердіть email', 'users/email/verify_email.txt',
@@ -58,7 +60,7 @@ def build_password_reset_url(user):
 
 def send_password_reset_email(user, direct=False):
     if not site_url():
-        logger.warning('SITE_URL не задан: письмо password_reset не отправлено')
+        logger.warning('SITE_URL is not set: password_reset email not sent')
         return False
     return _send(
         user, 'AUTOforYOU: скидання пароля', 'users/email/password_reset.txt',
@@ -76,7 +78,7 @@ def send_already_registered_email(user):
 
 
 def send_account_deletion_scheduled_email(user, due_at):
-    """Задача 1.8: письмо о запросе удаления со ссылкой на отмену (раздел «Мої дані»)."""
+    """Task 1.8: email about a deletion request with a link to cancel (the "My data" section)."""
     return _send(
         user, 'AUTOforYOU: видалення акаунту заплановано', 'users/email/account_deletion_scheduled.txt',
         {'due_date': timezone.localtime(due_at).strftime('%d.%m.%Y'), 'cancel_url': f'{site_url()}/me/data'},
@@ -85,7 +87,7 @@ def send_account_deletion_scheduled_email(user, due_at):
 
 
 def send_account_deleted_email(email):
-    """Задача 1.8: письмо после обезличивания. Адрес передаётся отдельно - в аккаунте его уже нет."""
+    """Task 1.8: email after anonymization. The address is passed separately — the account no longer has it."""
     return _send(None, 'AUTOforYOU: акаунт видалено', 'users/email/account_deleted.txt', {}, 'account_deleted', to=email)
 
 

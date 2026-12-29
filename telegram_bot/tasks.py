@@ -213,7 +213,8 @@ def delete_channel_post(self, post_id: int, chat_id: str, message_id: int, reaso
 def update_channel_post(self, post_id: int) -> dict:
     """Re-render a posted post from the current object: price, «ПРОДАНО» mark, back on sale.
 
-    An object that no longer fits that chat (lot became wholesale, C2C ad not active) is deleted, never edited.
+    An object that no longer fits that chat (lot became wholesale, C2C ad not active) is deleted, never
+    edited.
     """
     from telegram_bot import channel
     from telegram_bot.models import ChannelPost

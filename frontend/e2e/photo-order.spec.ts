@@ -14,10 +14,10 @@ const WARNING = /поверне оголошення на модерацію/;
 
 type Img = { id: number; image: string; is_primary: boolean };
 
-test.describe('Фото: порядок і поворот (9.2) @mobile', () => {
+test.describe('Photos: order and rotation (9.2) @mobile', () => {
   test.use({ storageState: storageStatePath('seller'), viewport: PHONE });
 
-  test('перемістити з клавіатури та обернути: порядок і файл зберігаються', async ({ page, api, browser }) => {
+  test('move with the keyboard and rotate: order and file are kept', async ({ page, api, browser }) => {
     const seller = await api('seller');
     const cities = await (await seller.get('/api/v1/local/cities/?q=вінниц')).json();
     const created = await seller.post('/api/v1/local/listings/', {

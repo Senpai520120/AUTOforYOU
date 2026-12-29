@@ -1,4 +1,5 @@
-"""Вход через Keycloak (SSO-1). Сети нет: RSA-ключ генерируется здесь, token endpoint и JWKS мокаются."""
+"""Login via Keycloak (SSO-1). No network: the RSA key is generated here, the token endpoint and JWKS are
+mocked."""
 import time
 from datetime import timedelta
 from unittest import mock
@@ -67,7 +68,7 @@ class OidcTestCase(CleanCacheTestCase):
         return response, flow
 
     def sign_in(self, *, state=None, token=None, **claims):
-        """start -> Keycloak (id_token с nonce этого входа) -> callback."""
+        """start -> Keycloak (id_token with the nonce of this login) -> callback."""
         _, flow = self.start()
         token = token or make_id_token(flow['nonce'], **claims)
         self.token_post.return_value = mock.Mock(status_code=200, json=mock.Mock(return_value={'id_token': token}))
@@ -117,7 +118,7 @@ class StartTests(OidcTestCase):
         self.assertEqual(cookie['max-age'], 600)
 
     def test_code_challenge_is_base64url_sha256_without_padding(self):
-        # RFC 7636, приложение B.
+        # RFC 7636, appendix B.
         self.assertEqual(oidc._code_challenge('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk'),
                          'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM')
 
@@ -192,7 +193,7 @@ class CallbackSuccessTests(OidcTestCase):
         self.assertTrue(user.is_email_verified)
 
     def test_unverified_local_email_with_password_is_refused(self):
-        # Аккаунт мог зарегистрировать паролем чужой человек: владелец адреса в него не попадает.
+        # An account could be registered with a password by a stranger: the owner of the address does not get into it.
         user = make_user(ALICE, verified=False)
         self.assertRefused(self.sign_in(), 'not_allowed')
         self.assertFalse(OidcIdentity.objects.exists())
@@ -201,7 +202,7 @@ class CallbackSuccessTests(OidcTestCase):
 
     def test_too_many_attempts_redirect_to_login(self):
         make_user(ALICE)
-        # scope login - только у callback: start не тратит попытку входа.
+        # scope login — only for callback: start does not spend an attempt.
         with mock.patch.dict(SimpleRateThrottle.THROTTLE_RATES, {'login': '1/min'}):
             self.assertSignedIn(self.sign_in())
             response = self.sign_in()
@@ -269,7 +270,7 @@ class CallbackRefusalTests(OidcTestCase):
         self.assertFalse(OidcIdentity.objects.filter(sub=SUB).exists())
 
     def test_concurrent_link_of_sub_is_refused(self):
-        # Два первых входа одновременно: связь уже создал другой запрос.
+        # Two first logins at the same time: the link was already created by another request.
         make_user(ALICE)
         with mock.patch.object(OidcIdentity.objects, 'create', side_effect=IntegrityError):
             self.assertRefused(self.sign_in(), 'not_allowed')
@@ -315,7 +316,7 @@ class CallbackForgeryTests(OidcTestCase):
         self.assertForgeryRefused(self.sign_in(state='forged-state'))
 
     def test_no_flow_cookie_gives_nothing(self):
-        # Публичный эндпоинт: без cookie от start ничего не выдаёт и в Keycloak не ходит.
+        # Public endpoint: without the cookie from start it issues nothing and does not go to Keycloak.
         response = self.client.get(CALLBACK, {'code': 'c', 'state': 's'})
         self.assertForgeryRefused(response)
         self.token_post.assert_not_called()
@@ -335,7 +336,7 @@ class CallbackForgeryTests(OidcTestCase):
         self.token_post.assert_not_called()
 
     def test_foreign_audience(self):
-        # Без azp: отказ должен дать именно проверка audience.
+        # Without azp: the refusal must come precisely from the audience check.
         self.assertForgeryRefused(self.sign_in(aud='another-client', azp=DROP))
 
     def test_foreign_azp(self):
@@ -463,16 +464,16 @@ class LinkCommandTests(CleanCacheTestCase):
         self.assertFalse(OidcIdentity.objects.filter(user=bob).exists())
 
     def test_same_email_in_two_cases_cannot_exist(self):
-        # 1.17 (D2): дубль по регистру невозможен (email в нижнем регистре + UniqueConstraint(Lower)),
-        # поэтому ветка «Несколько пользователей» остаётся лишь защитой от старых данных.
+        # 1.17 (D2): a duplicate by case is impossible (email in lower case + UniqueConstraint(Lower)),
+        # so the branch "Several users" remains only as protection against old data.
         make_user(ALICE)
         with self.assertRaises(IntegrityError), transaction.atomic():
             make_user(ALICE.upper())
 
     def test_bad_format_and_unknown_user(self):
-        with self.assertRaisesMessage(CommandError, 'Формат'):
+        with self.assertRaisesMessage(CommandError, 'Format'):
             call_command('link_oidc_user', 'no-separator', stdout=mock.Mock())
-        with self.assertRaisesMessage(CommandError, 'Нет пользователя'):
+        with self.assertRaisesMessage(CommandError, 'No user'):
             call_command('link_oidc_user', f'nobody@example.test={SUB}', stdout=mock.Mock())
 
 

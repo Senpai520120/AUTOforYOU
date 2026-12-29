@@ -46,7 +46,7 @@ STATUS_CHANGED_TEXT = 'Статус оголошення щойно змінив
 
 
 class ListingActionError(Exception):
-    """Действие над объявлением недопустимо: ``detail`` - текст для пользователя, ``status_code`` - 400/403.
+    """The action on the listing is not allowed: ``detail`` — text for the user, ``status_code`` — 400/403.
 
     ``field`` - the request field the text belongs to (used by the edit serializer).
     """
@@ -102,7 +102,8 @@ def change_status(listing: LocalListing, target: str, trigger: str, *, actor=Non
             _check(current, target, trigger)
         listing.status = target
         if save is None:
-            result = listing.save(update_fields=['status', *update_fields])
+            # updated_at tells when a rejected or sold ad was closed: its photos are deleted N days after that.
+            result = listing.save(update_fields={'status', 'updated_at', *update_fields})
         else:
             result = save()
         if current != target:

@@ -1,8 +1,8 @@
 /**
- * E2E: рекламні сторінки /l/<slug> (задача 9.30).
+ * E2E: advertising pages /l/<slug> (task 9.30).
  *
- * Дані: e2e_seed створює `e2e-ad` (зі зв'язком з `e2e-toyota-camry`), `e2e-ad-no-price` і чернетку
- * `e2e-ad-draft`. Суму беремо з публічного API: фронт нічого не рахує.
+ * Data: e2e_seed creates `e2e-ad` (linked to `e2e-toyota-camry`), `e2e-ad-no-price` and the draft
+ * `e2e-ad-draft`. The sum is taken from the public API: the frontend calculates nothing.
  */
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
@@ -20,7 +20,7 @@ async function openAd(page: Page, path: string) {
   }).toPass(PAGE_CACHE);
 }
 
-test('заявка з реклами зберігає джерело та utm; сторінка noindex', async ({ page, request }) => {
+test('lead from an ad keeps the source and utm; the page is noindex', async ({ page, request }) => {
   test.setTimeout(150_000);
   await openAd(page, '/l/e2e-ad?utm_source=meta&utm_campaign=e2e');
   const { price } = await (await request.get(`${API}/api/v1/landings/ad/e2e-ad/`)).json();
@@ -46,14 +46,14 @@ test('заявка з реклами зберігає джерело та utm; �
   expect((await posted.response())?.status()).toBe(201);
 });
 
-test('без зв’язку з моделлю ціни немає', async ({ page }) => {
+test('without a link to a price model there is no price', async ({ page }) => {
   test.setTimeout(150_000);
   await openAd(page, '/l/e2e-ad-no-price');
   await expect(page.getByTestId('lead-form')).toBeVisible();
   await expect(page.getByTestId('ad-price')).toHaveCount(0);
 });
 
-test('чернетка й невідомий slug — 404; сторінки немає в sitemap', async ({ request }) => {
+test('draft and unknown slug — 404; the page is not in the sitemap', async ({ request }) => {
   for (const slug of ['e2e-ad-draft', 'e2e-ad-unknown']) {
     expect((await request.get(`/l/${slug}`)).status()).toBe(404);
   }

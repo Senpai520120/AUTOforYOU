@@ -1,9 +1,10 @@
-"""Сводка готовности к запуску (задача 7.7a). Только чтение: в БД ничего не пишет, во внешние сервисы не ходит.
+"""Launch readiness summary (task 7.7a). Read-only: writes nothing to the DB, makes no calls to external
+services.
 
     docker compose exec backend python manage.py launch_check
 
-Код возврата 0 - обязательное заполнено (предупреждения допустимы), 1 - есть ошибки.
-Значения секретов не печатаются. Режим ВОЛНЫ-2 (`--wave 2`) - задача 7.7b.
+Exit code 0 - required settings are filled in (warnings are allowed), 1 - there are errors.
+Secret values are not printed. WAVE-2 mode (`--wave 2`) is task 7.7b.
 """
 from django.core.management.base import BaseCommand, CommandError
 
@@ -26,7 +27,7 @@ class Command(BaseCommand):
         parser.add_argument('--seed-threshold', type=int, default=None,
                             help='Поріг «засіву»: мінімум активних оголошень при C2C_ENABLED=true '
                                  '(за замовчуванням змінна C2C_SEED_THRESHOLD).')
-        parser.add_argument('--quiet-ok', action='store_true', help='Не друкувати рядки OK.')
+        parser.add_argument('--quiet-ok', action='store_true', help='Do not print OK lines.')
 
     def handle(self, *args, **options):
         if options['wave'] != 1:
@@ -43,7 +44,7 @@ class Command(BaseCommand):
             self.stdout.write(styles[finding.level](f'[{LABELS[finding.level]}] {finding.text}'))
         errors = sum(1 for f in findings if f.level == launch.ERROR)
         warnings = sum(1 for f in findings if f.level == launch.WARNING)
-        self.stdout.write(f'Підсумок: помилок {errors}, попереджень {warnings}.')
+        self.stdout.write(f'Підсумок: помилок {errors}, warnings {warnings}.')
         if errors:
-            raise CommandError('Сайт НЕ готовий до запуску: виправте помилки вище.', returncode=1)
-        self.stdout.write(self.style.SUCCESS('Обов\'язкове для запуску заповнено.'))
+            raise CommandError('The site is NOT ready for launch: fix the errors above.', returncode=1)
+        self.stdout.write(self.style.SUCCESS('All settings required for launch are filled in.'))

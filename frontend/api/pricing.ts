@@ -15,15 +15,15 @@ export interface CalcInputs {
   member_type?: string;
   payment_type?: string;
   title_type?: string;
-  // Доставка по Україні (2.7): id з /rates/ ua_delivery_rates; без нього — «уточнюється менеджером»
+  // Delivery across Ukraine (2.7): id from /rates/ ua_delivery_rates; without it — «уточнюється менеджером»
   ua_delivery_rate?: number;
-  // Ремонт (9.60): id з /rates/ repair_cost_ranges або власні межі в USD
+  // Repair (9.60): id from /rates/ repair_cost_ranges or own limits in USD
   repair_rate?: number;
   repair_min_usd?: string;
   repair_max_usd?: string;
-  // Двигун гібрида (hybrid/phev): petrol (типово) або diesel
+  // Hybrid engine (hybrid/phev): petrol (default) or diesel
   hybrid_engine?: string;
-  // Ємність батареї, кВт·год (2.5): лише для electric, рядок як у полі форми (напр. "75.5")
+  // Battery capacity, kWh (2.5): only for electric; a string as in the form field (e.g. "75.5")
   battery_capacity_kwh?: string;
 }
 

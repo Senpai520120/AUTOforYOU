@@ -104,10 +104,10 @@ class BlockForm(ReasonForm):
 
 
 def ask_reason(modeladmin, request, queryset, *, title, prompt, required_error):
-    """Промежуточная страница причины для действия админки (1.13).
+    """Intermediate page with the reason for an admin action (1.13).
 
-    Возвращает (reason, None), когда причина введена, иначе (None, TemplateResponse с формой).
-    Пустая причина - форма снова с ошибкой, действие ничего не делает.
+    Returns (reason, None) when the reason is entered, otherwise (None, TemplateResponse with the form).
+    An empty reason - the form again with an error; the action does nothing.
     """
     data, response = ask_form(
         modeladmin, request, queryset, ReasonForm, title=title, prompt=prompt, required_error=required_error)
@@ -163,7 +163,7 @@ def ban_users(modeladmin, request, queryset):
             results[block_or_prolong(
                 user, request.user, data['reason'], request=request, expires_at=data['expires_at'])] += 1
         except ValidationError:
-            results['skipped'] += 1  # staff, суперкористувач або сам себе
+            results['skipped'] += 1  # staff, superuser or oneself
     modeladmin.message_user(
         request,
         f'Заблоковано: {results["blocked"]}. Пропущено (співробітники або ви самі): {results["skipped"]}.'
@@ -243,8 +243,8 @@ class CustomUserAdmin(UserAdmin):
         ban_users, change_ban_term, keep_disabled, unban_users, 'assign_broker', 'revoke_broker', 'assign_moderator', 'revoke_moderator',
         'anonymize', 'reset_phone_verification', 'assign_partner', 'revoke_partner', 'end_dealer_plans',
     ]
-    # role и is_verified_dealer меняются только actions/сервисом, не формой.
-    # is_banned - только через actions/block_user (UserBlock, журнал, отзыв сессий, скрытие объявлений).
+    # role and is_verified_dealer change only via actions/the service, not via the form.
+    # is_banned - only via actions/block_user (UserBlock, journal, session revocation, hiding of listings).
     readonly_fields = ('role', 'is_verified_dealer', 'is_partner_dealer', 'is_banned', 'block_history', 'deletion_scheduled_at', 'deleted_at',
                        'verified_phone', 'phone_verified_at', 'account_types', 'import_regions')
 
@@ -253,7 +253,8 @@ class CustomUserAdmin(UserAdmin):
 
     def _can_see_attribution(self, request):
         user = request.user
-        # Только право: доступ можно отозвать и у admin-роли (группа «Адміністратори» получает его в миграции).
+        # Only the right: access can be revoked even from the admin role (the «Адміністратори» group gets it in the
+        # migration).
         return bool(user.is_active and user.has_perm('users.view_attribution'))
 
     def get_fieldsets(self, request, obj=None):
@@ -261,29 +262,30 @@ class CustomUserAdmin(UserAdmin):
         if obj is not None and self.has_change_permission(request, obj):
             fieldsets = (*fieldsets, (None, {'fields': ('seen_state',)}))
         if obj is not None and self._can_see_attribution(request):
-            # Источник визита (2.14): только чтение и только admin; модератор и брокер его не видят.
+            # Source of visit (2.14): read-only and admin only; a moderator and a broker do not see it.
             fieldsets = (*fieldsets, ('Джерело візиту', {'fields': self.ATTRIBUTION_FIELDS, 'classes': ('collapse',)}))
         return fieldsets
 
     def get_readonly_fields(self, request, obj=None):
         fields = list(super().get_readonly_fields(request, obj))
         if not request.user.is_superuser:
-            # D6 (1.17): права правит только superuser; иначе staff с change_customuser повышает себя.
+            # D6 (1.17): only a superuser edits rights; otherwise staff with change_customuser would promote themselves.
             fields += [f for f in self.PRIVILEGE_FIELDS if f not in fields]
         if self._can_see_attribution(request):
             fields += [f for f in self.ATTRIBUTION_FIELDS if f not in fields]
         return fields
 
     def has_change_permission(self, request, obj=None):
-        # Сотрудников (и superuser) правит только superuser: иначе staff с change_customuser меняет
-        # им пароль/email и захватывает аккаунт. user_change_password проверяет этот метод.
+        # Staff (and superuser) are edited only by a superuser: otherwise staff with change_customuser changes
+        # their password/email and takes over the account. user_change_password checks this method.
         if obj is not None and obj.is_staff and not request.user.is_superuser:
             return False
         return super().has_change_permission(request, obj)
 
     @admin.display(description='Історія блокувань')
     def block_history(self, obj):
-        # Только чтение (1.13): причина видна лишь staff в админке. Не inline - формсет ломал бы POST формы.
+        # Read-only (1.13): the reason is visible only to staff in the admin. Not inline - the formset would break the
+        # form POST.
         blocks = list(UserBlock.objects.filter(user=obj).select_related('blocked_by', 'unblocked_by')) if obj else []
         if not blocks:
             return '—'
@@ -304,8 +306,8 @@ class CustomUserAdmin(UserAdmin):
         )
 
     def has_delete_permission(self, request, obj=None):
-        # Удаление каскадом стёрло бы сделки, переписку и отзывы второй стороны (06-S11):
-        # вместо него - действие «Анонімізувати» (тот же сервис, что у API).
+        # A cascade deletion would wipe the deals, correspondence and reviews of the other party (06-S11):
+        # instead — the action «Анонімізувати» (the same service as the API).
         return False
 
     @admin.action(permissions=['change'], description='Анонімізувати (видалити акаунт)')
@@ -371,12 +373,13 @@ class CustomUserAdmin(UserAdmin):
                 drop_email_changes(obj, by_owner=by_owner)
                 if not by_owner:
                     self.message_user(request, SUPPORT_EMAIL_CHANGE_NOTE, messages.WARNING)
-            # Отключение аккаунта вручную (is_active) тоже обрывает все сессии (01-S12).
+            # Manual account disabling (is_active) also cuts all sessions (01-S12).
             elif change and 'is_active' in form.changed_data and not obj.is_active:
                 revoke_all_sessions(obj)
 
     def _role_action(self, request, queryset, func, role, text, level):
-        # Роли назначает только superuser: view-only staff с чужим правом actions не получает.
+        # Roles are assigned only by a superuser: view-only staff with someone else's actions permission does not get
+        # them.
         if not request.user.is_superuser:
             self.message_user(request, 'Ролі призначає лише суперкористувач.', messages.ERROR)
             return
@@ -385,7 +388,7 @@ class CustomUserAdmin(UserAdmin):
 
     @admin.action(permissions=['change'], description='Скинути підтвердження телефону')
     def reset_phone_verification(self, request, queryset):
-        # 4.10: поддержка освобождает номер (например, «номер уже подтверждён на другом аккаунте»).
+        # 4.10: support frees the number (e.g. "the number is already confirmed on another account").
         n = queryset.exclude(phone_verified_at=None).update(verified_phone=None, phone_verified_at=None)
         self.message_user(request, f'Підтвердження телефону скинуто: {n}.', messages.SUCCESS)
 
@@ -520,8 +523,8 @@ class DealerApplicationAdmin(admin.ModelAdmin):
     list_filter = ('status',)
     search_fields = ('user__email', 'company_name', 'full_name')
     raw_id_fields = ('user', 'reviewed_by')
-    # status меняется только actions через сервис: правка в форме обходила бы
-    # approve_application (is_verified_dealer, role, письмо) - 01-Q2.
+    # status changes only through actions via the service: an edit in the form would bypass
+    # approve_application (is_verified_dealer, role, email) - 01-Q2.
     # review_notes: the applicant reads it, so it is written only together with a rejection.
     readonly_fields = ('status', 'review_notes', 'agreed_to_processing_at', 'created_at', 'reviewed_at', 'reviewed_by')
     actions = [_approve, _reject]
@@ -535,7 +538,7 @@ class DealerApplicationAdmin(admin.ModelAdmin):
     )
 
 
-# --- Вход в админку: тот же счётчик по аккаунту, что и на API (01-S16) ---
+# --- Entering the admin: the same counter per account as on the API (01-S16) ---
 
 from django import forms  # noqa: E402
 from django.contrib.admin.forms import AdminAuthenticationForm  # noqa: E402
@@ -546,7 +549,7 @@ from . import lockout  # noqa: E402
 
 class LockoutAdminAuthenticationForm(AdminAuthenticationForm):
     def clean(self):
-        # cleaned_data: UsernameField уже привёл адрес к NFKC, как при проверке пароля.
+        # cleaned_data: UsernameField has already brought the address to NFKC, as in the password check.
         email = (self.cleaned_data.get('username') or '').strip()
         if email:
             retry_after = lockout.is_locked(email)
@@ -568,7 +571,7 @@ admin.site.login_form = LockoutAdminAuthenticationForm
 
 @admin.register(ConsentRecord)
 class ConsentRecordAdmin(admin.ModelAdmin):
-    """Журнал згод: лише читання, лише admin/superuser (Q10). Moderator/broker не бачать."""
+    """Consent journal: read only, admin/superuser only (Q10). Moderator and broker do not see it."""
     list_display = ('given_at', 'document', 'doc_version', 'method', 'user', 'lead', 'partner_name')
     list_filter = ('document', 'doc_version', 'method', 'given_at')
     search_fields = ('user__email',)

@@ -191,7 +191,7 @@ export default function SavedSearchesPage() {
                 <select
                   value={item.notify ? item.frequency : 'off'}
                   onChange={(e) => void changeAlerts(item, e.target.value)}
-                  className="rounded-lg border border-input bg-card px-2 py-1 text-sm text-foreground"
+                  className="rounded-lg border border-input bg-card px-2 py-1 text-base md:text-sm text-foreground"
                 >
                   <option value="instant">Одразу</option>
                   <option value="daily">Раз на день</option>

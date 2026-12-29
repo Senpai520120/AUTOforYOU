@@ -1,256 +1,263 @@
-# Хронология проекта AUTOforYOU
+# AUTOforYOU project timeline
 
-С чего начали, какие были варианты, что выбрали и почему. Составлено 2026-12-27 по журналам (`PROGRESS.md`,
-`docs/PROGRESS_ARCHIVE.md`), решениям (`docs/ANSWERS.md`, `ROADMAP.md`), разборам (`docs/audit/`) и списку pull request.
+How it started, what options there were, what was chosen and why. Compiled 2026-12-27 from the logs (`PROGRESS.md`,
+`docs/PROGRESS_ARCHIVE.md`), decisions (`docs/ANSWERS.md`, `ROADMAP.md`), reviews (`docs/audit/`) and the list of pull requests.
 
-- Причина указана только там, где она была записана. Если в источниках её нет, так и написано: «причина не записана».
-- Условия с партнёром и цены здесь не повторяются: они в `docs/BUSINESS_PLAN.md`.
-- Это история. Как сайт устроен сейчас — `README.md` и `CLAUDE.md`, что осталось сделать — `ROADMAP.md`.
+- The reason is given only where it was recorded. If the sources do not contain it, it says so: «причина не записана» (reason not recorded).
+- The terms with the partner and the prices are not repeated here: they are in `docs/BUSINESS_PLAN.md`.
+- This is history. How the site is built now — `README.md` and `CLAUDE.md`; what is left to do — `ROADMAP.md`.
 
-## Коротко
+## In brief
 
-| Когда | Что происходило |
+| When | What happened |
 |---|---|
-| Июнь 2026 | Первая версия: калькулятор, каталог, кабинет, бот, оплата в тестовом режиме |
-| Июль | Раздел частных объявлений, переписка, сделки, запуск всего сайта в Docker |
-| Сентябрь | Первый аудит, исправление дыр в безопасности, тесты начали запускаться автоматически |
-| Октябрь | Бриф, бизнес-план, дорожная карта. Решено открываться двумя волнами. Безопасность, заявки, интеграции |
-| Ноябрь | Код первой волны готов, пробный сервер в AWS, большой обзор, новый дизайн |
-| Декабрь | Объявления, сделки, публикация в канал, мастера, дилеры, рабочее место брокера, растаможка по официальным данным |
+| June 2026 | First version: calculator, catalog, cabinet, bot, payment in test mode |
+| July | Section for private ads, messaging, deals, launch of the whole site in Docker |
+| September | First audit, fixing security holes, tests started running automatically |
+| October | Brief, business plan, roadmap. Decided to open in two waves. Security, leads, integrations |
+| November | Code of the first wave is ready, a trial server in AWS, a large review, new design |
+| December | Ads, deals, publishing to the channel, service pros, dealers, broker workplace, customs clearance based on official data |
 
 ---
 
-## 1. Июнь: первая версия
+## 1. June: first version
 
-**17 июня.** Начало. За день сделаны основа на Django (пользователи, автомобили, тарифы, калькулятор, объявления) и первый
-сайт на Next.js: каталог, калькулятор, кабинет, доска для дилеров.
+**June 17.** Start. In one day the basis was made in Django (users, cars, tariffs, calculator, ads) and the first
+site in Next.js: catalog, calculator, cabinet, dealer board.
 
-Правила, которые заложили сразу и которые действуют до сих пор:
+Rules that were laid down right away and still apply:
 
-| Решение | Почему |
+| Decision | Why |
 |---|---|
-| Калькулятор — отдельная функция, которая сама не обращается к базе | Её легко проверить: одинаковые данные всегда дают одинаковый итог |
-| Деньги только в `Decimal` | Обычные дробные числа теряют копейки при округлении |
-| Ставки хранятся в админке с датами действия | Цены и налоги меняются, для этого не нужен программист |
-| В каждом расчёте сохраняется снимок ставок и курса | Старый расчёт не изменится, когда поменяются тарифы |
-| Результат всегда помечен «орієнтовно» | Точную сумму подтверждает брокер |
+| The calculator is a separate function that does not access the database itself | It is easy to test: identical data always gives an identical result |
+| Money only in `Decimal` | Ordinary fractional numbers lose cents when rounded |
+| Rates are stored in the admin with validity dates | Prices and taxes change, and a programmer is not needed for that |
+| Each calculation stores a snapshot of the rates and the exchange rate | An old calculation will not change when the tariffs change |
+| The result is always marked "approximate" | The broker confirms the exact amount |
 
-**18–24 июня.** Наращивание по очереди («промты» 2–14):
+**June 18–24.** Build-up in turns ("prompts" 2–14):
 
-- настоящие ставки растаможки, курс НБУ и расшифровка VIN через NHTSA: оба источника бесплатные и без ключа;
-- сетки сборов Copart и IAAI, проверка дилеров, реестр Opendatabot, оплата LiqPay в тестовом режиме;
-- импорт лотов: рабочий ручной способ, а платный Apify оставлен заготовкой;
-- PostgreSQL, хранение файлов в S3, ограничение частоты запросов, кэш, фоновые задачи, Telegram-бот;
-- поисковая оптимизация, юридические страницы-шаблоны, первые сквозные тесты.
+- real customs rates, the NBU exchange rate and VIN decoding through NHTSA: both sources are free and need no key;
+- fee grids of Copart and IAAI, dealer checks, the Opendatabot registry, LiqPay payment in test mode;
+- lot import: a working manual method, while the paid Apify was left as a placeholder;
+- PostgreSQL, file storage in S3, request rate limiting, cache, background tasks, Telegram bot;
+- search engine optimization, legal template pages, first end-to-end tests.
 
-## 2. Июль: объявления частников и Docker
+## 2. July: private ads and Docker
 
-**1–3 июля.** Добавлен раздел «Авто в Україні»: объявления, модерация, переписка, избранное, сохранённые поиски,
-продвижение, жалобы, сделки и отзывы.
+**July 1–3.** The section «Авто в Україні» (Cars in Ukraine) was added: ads, moderation, messaging, favorites, saved searches,
+promotion, reports, deals and reviews.
 
-| Вопрос | Что выбрали | Почему |
+| Question | What was chosen | Why |
 |---|---|---|
-| Расширить импортный каталог или сделать отдельный раздел | Отдельное приложение `local_listings` | Не затронуть работающий каталог импорта |
-| Где показывать телефон продавца | Только отдельным запросом с ограничением частоты | Чтобы номера нельзя было собрать программой |
-| Блокировать ли подозрительное объявление сразу | Нет, пометить и отдать модератору | Решение остаётся за человеком |
-| Кто может оставить отзыв | Только участник настоящей сделки, один раз | Защита от накрутки |
-| Цены продвижения | В базе, а не в коде | Меняются без выкладки сайта |
+| Extend the import catalog or make a separate section | A separate application `local_listings` | Do not affect the working import catalog |
+| Where to show the seller's phone | Only by a separate request with a rate limit | So that numbers cannot be collected by a program |
+| Block a suspicious ad immediately | No, mark it and hand it to a moderator | The decision remains with a person |
+| Who can leave a review | Only a participant of a real deal, once | Protection against review inflation |
+| Promotion prices | In the database, not in the code | They change without a site release |
 
-**3–23 июля.** Весь сайт собран в Docker, база перенесена на PostgreSQL. Исправлены ошибки 502 и 404, полный осмотр нашёл
-две критические ошибки.
+**July 3–23.** The whole site was assembled in Docker, the database was moved to PostgreSQL. Errors 502 and 404 were fixed; a full review found
+two critical errors.
 
-## 3. Сентябрь: аудит и первые серьёзные исправления
+## 3. September: audit and first serious fixes
 
-**3 сентября.** Проведён аудит (`AUDIT.md`). Главное, что он показал:
+**September 3.** An audit was carried out (`AUDIT.md`). The main things it showed:
 
-- любой человек мог зарегистрироваться администратором, указав роль в запросе;
-- чужой сайт мог обращаться к нашему от имени вошедшего пользователя;
-- скрытые объявления читались без входа;
-- тесты в автоматической проверке не запускались вообще, а часть тестов не могла упасть;
-- каталог приходил поисковику пустым.
+- anyone could register as an administrator by specifying a role in the request;
+- a foreign site could make requests to ours on behalf of a logged-in user;
+- hidden ads could be read without logging in;
+- the tests were not run at all in the automatic check, and some tests could not fail;
+- the catalog reached the search engine empty.
 
-**8–10 сентября.** Всё это исправлено (PR 12–35). Тогда же установлено правило: код попадает в `main` через pull request.
+**September 8–10.** All of this was fixed (PRs 12–35). At the same time the rule was established: code gets into `main` through a pull request.
 
-Старый калькулятор `cars/` расходился с настоящим на 25 %. Варианты: удалить, исправить или не трогать. **Решили не
-трогать**, позже он закрыт флагом и посетителям не виден.
+The old calculator `cars/` differed from the real one by 25%. Options: delete it, fix it or leave it alone. **They decided to leave it alone**;
+later it was closed by a flag and is not visible to visitors.
 
-## 4. Октябрь: бриф, бизнес-план и порядок запуска
+## 4. October: brief, business plan and launch order
 
-### 4.1. Как выбирали, что делать первым
+### 4.1. How we chose what to do first
 
-Составлены бриф, эталон хорошего маркетплейса и сверка с ним, 17 вопросов владельцу и бизнес-план.
+The brief, a standard of a good marketplace and a comparison with it, 17 questions to the owner and the business plan were drafted.
 
-**Главное решение: открываться двумя волнами.** Все направления остаются, но не одновременно.
+**Main decision: open in two waves.** All directions stay, but not at the same time.
 
-| Волна | Что входит | Состояние кода |
+| Wave | What it includes | State of the code |
 |---|---|---|
-| 1. Пригон | Калькулятор, заявка, кабинет брокера, SEO-страницы моделей, доверие, юридический минимум | Закрыта 2026-11-03 |
-| 2. Объявления | Самостоятельная подача, поиск, модерация, сделки, канал | Готова, включается флагами |
-| Заморожено | Каталог лотов, доска для дилеров, отслеживание контейнеров, VIN-отчёты | Код сохранён, закрыт флагами |
+| 1. Import | Calculator, lead, broker cabinet, SEO pages of models, trust, legal minimum | Closed 2026-11-03 |
+| 2. Ads | Self-service posting, search, moderation, deals, channel | Ready, enabled by flags |
+| Frozen | Lot catalog, dealer board, container tracking, VIN reports | Code kept, closed by flags |
 
-Причина порядка: заявка на пригон — единственный источник дохода по бизнес-плану, поэтому заявки подняли раньше остального.
-На случай нехватки времени описан «план Б» с минимальным составом. Он не понадобился.
+Reason for the order: a lead for import is the only source of income according to the business plan, so leads were brought up earlier than the rest.
+For the case of lack of time, a "plan B" with a minimal set was described. It was not needed.
 
-### 4.2. Решения владельца по вопросам
+### 4.2. Owner's decisions on questions
 
-| Вопрос | Что рассматривали | Решение |
+| Question | What was considered | Decision |
 |---|---|---|
-| Защита от ботов | Несколько бесплатных сервисов | Cloudflare Turnstile и скрытое поле-ловушка. Без ключа работает только ловушка, сайт не падает |
-| Удаление аккаунта | Стереть всё или обезличить | Обезличить: переписка остаётся у собеседника, сделки сохраняются без имени, 14 дней на отмену |
-| Кто может оставить заявку | Только вошедший или любой | Любой, с телефоном и согласием |
-| Фото лотов аукционов | Показывать с подписью источника или нет | По умолчанию не показывать: аккуратная заглушка. Режим меняется настройкой, когда будут права |
-| Срок объявления | 30 дней → 60 дней | 60 дней, продление бесплатное |
-| Кто модерирует | Только админ или отдельная роль | Отдельная роль модератора без доступа к платежам и заявкам |
-| Сетка тарифов брокера | Открыть или закрыть | Гости видят только итог расчёта |
-| Платежи на старте | Включить или нет | Выключены до ответа бухгалтера и подтверждения цен |
-| Телефон продавца для гостя | Только после входа или после капчи | После капчи с дневным лимитом. На первой волне — только вошедшим |
-| Первые объявления | Общая форма или внесение вручную | «Засев»: сотрудник вносит их через админку с согласия продавцов |
-| Что видит партнёр в общей группе | Заявку целиком или часть | Только номер, модель, бюджет, город и время. Имя и телефон — лично брокеру |
-| Номер заявки | — | Вид `AFY-2026-0001`, он же промокод для клиента |
-| Язык сайта | — | Украинский, по закону о государственном языке |
-| Счётчики посещений | Plausible, GA4, свои | Свои счётчики без личных данных; GA4 только после согласия; Plausible не нужен |
+| Protection against bots | Several free services | Cloudflare Turnstile and a hidden trap field. Without a key only the trap works, the site does not crash |
+| Account deletion | Erase everything or anonymize | Anonymize: correspondence stays with the counterpart, deals are kept without the name, 14 days to cancel |
+| Who can leave a lead | Only a logged-in user or anyone | Anyone, with a phone and consent |
+| Photos of auction lots | Show with a source caption or not | By default do not show: a neat placeholder. The mode is changed by a setting when there are rights |
+| Ad lifetime | 30 days → 60 days | 60 days, extension is free |
+| Who moderates | Only the admin or a separate role | A separate moderator role with no access to payments and leads |
+| Broker's tariff grid | Open or close | Guests see only the result of the calculation |
+| Payments at launch | Enable or not | Disabled until the accountant's answer and confirmation of prices |
+| Seller's phone for a guest | Only after login or after CAPTCHA | After CAPTCHA with a daily limit. In the first wave — only for logged-in users |
+| First ads | A general form or manual entry | "Seeding": an employee enters them through the admin with the sellers' consent |
+| What the partner sees in the common group | The whole lead or a part | Only the number, model, budget, city and time. Name and phone — personally to the broker |
+| Lead number | — | Format `AFY-2026-0001`, which is also the promo code for the client |
+| Site language | — | Ukrainian, under the law on the state language |
+| Visit counters | Plausible, GA4, own | Own counters without personal data; GA4 only after consent; Plausible is not needed |
 
-### 4.3. Что сделано
+### 4.3. What was done
 
-- **Этап 0.** Тесты перестали зависеть от интернета и от личных ключей, появился отдельный стенд для проверок в браузере.
-- **Безопасность.** Вход через защищённые cookie вместо хранения ключа в браузере, подтверждение почты, защита от подбора
-  пароля, сброс пароля, роли, журнал согласий, выгрузка и удаление личных данных.
-- **Пригон.** Заявки, уведомление брокеру с запасным каналом, его кабинет, страницы моделей «Пригон [модель] з США».
-- **Внешние сервисы.** У каждого есть настоящий режим, тестовый режим и честное состояние «не настроено».
-- **25 октября** проведён аудит безопасности: 78 находок, 4 критичные. **Решено** закрыть срочные до запуска (задачи
-  1.15–1.18, 2.17, 5.5), это сделано к 3 ноября.
-- **28 октября** добавлен единый вход Keycloak (SSO). Аккаунт не создаётся автоматически, привязка только при подтверждённой
-  почте: иначе чужой мог бы получить доступ через заранее созданный аккаунт.
+- **Stage 0.** Tests stopped depending on the internet and on personal keys; a separate stand for browser checks appeared.
+- **Security.** Login through protected cookies instead of storing the key in the browser, email confirmation, protection against password guessing,
+  password reset, roles, a log of consents, export and deletion of personal data.
+- **Import.** Leads, a notification to the broker with a backup channel, the broker's cabinet, the model pages «Пригон [модель] з США» (import [model] from USA).
+- **External services.** Each has a real mode, a test mode and an honest "not configured" state.
+- **October 25** a security audit was carried out: 78 findings, 4 critical. **It was decided** to close the urgent ones before launch (tasks
+  1.15–1.18, 2.17, 5.5); this was done by November 3.
+- **October 28** single sign-on Keycloak (SSO) was added. The account is not created automatically, linking only with a confirmed
+  email: otherwise a stranger could get access through a pre-created account.
 
-## 5. Ноябрь: первая волна готова, сервер, обзор, новый дизайн
+## 5. November: first wave ready, server, review, new design
 
-**3 ноября.** Код первой волны закрыт. Инструмент Entire удалён из проекта по решению владельца.
+**November 3.** The code of the first wave was closed. The Entire tool was removed from the project by the owner's decision.
 
-**6–9 ноября.** Подача объявлений: форма, фото, города, подтверждение телефона через Telegram, лимиты, доверие к продавцу.
-Подтверждение телефона: SMS или Telegram. **Выбрали Telegram**, SMS оставлен выключенной заготовкой на будущее.
+**November 6–9.** Ad posting: form, photos, cities, phone confirmation through Telegram, limits, seller trust.
+Phone confirmation: SMS or Telegram. **Telegram was chosen**, SMS was left as a disabled placeholder for the future.
 
-**11 ноября. Большой обзор:** 74 находки сведены в 30 задач (этап 10). Самое важное: итог калькулятора в долларах был занижен,
-потому что не включал таможенные платежи. **Решение владельца 19 ноября:** показывать полную сумму; старое значение остаётся
-в снимке расчёта. Брокер тоже видит полную сумму.
+**November 11. Large review:** 74 findings were consolidated into 30 tasks (stage 10). The most important: the calculator's total in dollars was understated,
+because it did not include customs payments. **Owner's decision of November 19:** show the full amount; the old value remains
+in the calculation snapshot. The broker also sees the full amount.
 
-**16–17 ноября. Сервер.**
+**November 16–17. Server.**
 
-| Вариант | Решение |
+| Option | Decision |
 |---|---|
-| Hetzner CX23 | Выбран для боевого сайта по бизнес-плану |
-| AWS EC2 на бесплатных кредитах | Поднят временно, чтобы проверить выкладку, копии базы, откат и нагрузку |
+| Hetzner CX23 | Chosen for the production site according to the business plan |
+| AWS EC2 on free credits | Raised temporarily to test the deployment, database copies, rollback and load |
 
-Проверка прошла, при ней найдены и исправлены несколько ошибок выкладки. 17 ноября сервер удалён. Сейчас сайт работает только
-на компьютере владельца.
+The check passed; during it several deployment errors were found and fixed. On November 17 the server was deleted. Now the site works only
+on the owner's computer.
 
-**20 ноября.** Подтверждены сроки напоминаний брокеру (2 и 24 часа), окно повторных заявок (60 минут), удаление фото проданных
-и отклонённых объявлений через 30 дней. Акциз гибридов исправлен по Налоговому кодексу.
+**November 20.** The timing of reminders to the broker (2 and 24 hours), the window for repeated leads (60 minutes), and deletion of photos of sold
+and rejected ads after 30 days were confirmed. The excise tax on hybrids was corrected according to the Tax Code.
 
-**21 ноября. Дизайн.** Введена общая дизайн-система на компонентах shadcn/ui. Владелец **выбрал палитру «Графіт і лайм»**. Тёмная тема
-подготовлена, но не включена: сначала нужно было перевести все страницы на общие цвета.
+**November 21. Design.** A common design system on shadcn/ui components was introduced. The owner **chose the palette «Графіт і лайм»** (graphite and lime). The dark theme was
+prepared but not enabled: first all pages had to be switched to the common colors.
 
-**21–22 ноября. Каталог лотов США и Европы** (этап 11). Предлагалось: официальный фид, доступ через брокера, ручной ввод,
-чтение страниц аукционов. **Решено не начинать автоматический сбор**, пока владелец и юрист не ответят про правила аукционов и
-права на фото. Вопрос открыт (11.1).
+**November 21–22. Catalog of US and European lots** (stage 11). Options were proposed: an official feed, access through a broker, manual entry,
+reading auction pages. **It was decided not to start automatic collection** until the owner and the lawyer answer about the auction rules and
+the rights to photos. The question is open (11.1).
 
-**26–28 ноября.** Началось мутационное тестирование: код нарочно портится, и тесты должны это заметить. Разбор главной страницы
-показал, что сайт не рассказывает о своих возможностях; появился этап 13. Его правило — сначала счётчики, потом изменения.
+**November 26–28.** Mutation testing started: the code is deliberately broken, and the tests must notice it. An analysis of the main page
+showed that the site does not tell about its capabilities; stage 13 appeared. Its rule — first counters, then changes.
 
-**Видимость репозитория** менялась несколько раз: открыт 6 ноября → закрыт 10 ноября → снова открыт 26 ноября → **закрыт
-25 декабря** по решению владельца, потому что в документах есть условия с брокером.
+**Repository visibility** was changed several times: opened November 6 → closed November 10 → opened again November 26 → **closed
+December 25** by the owner's decision, because the documents contain terms with the broker.
 
-## 6. Декабрь: сайт целиком
+## 6. December: the whole site
 
-### 6.1. До 19 декабря
+### 6.1. Until December 19
 
-- Жизненный цикл объявления, поиск и фильтры, жалобы, сделки без гонок, оплата LiqPay, отписка от писем одной ссылкой.
-- Публикация в Telegram-канал. Пост следит за объявлением: меняет цену, получает пометку «ПРОДАНО», исчезает при снятии.
-- Блок отзывных кампаний NHTSA на странице авто.
-- **15 декабря** прошлые разборы сверены с кодом, изучены новые сервисы-конкуренты.
+- Ad lifecycle, search and filters, reports, deals without races, LiqPay payment, unsubscribing from emails with one link.
+- Publishing to the Telegram channel. The post follows the ad: it changes the price, gets the mark «ПРОДАНО» (SOLD), disappears when the ad is removed.
+- A block of NHTSA recall campaigns on the car page.
+- **December 15** previous reviews were checked against the code, new competing services were studied.
 
-### 6.2. 21 декабря: штурмы и отказ от лишнего
+### 6.2. December 21: brainstorms and rejecting the superfluous
 
-Шесть независимых проверок дали длинный список советов. Их перепроверили по коду, и часть **отклонили**:
+Six independent checks gave a long list of advice. It was re-checked against the code, and some of it was **rejected**:
 
-| Предлагали | Почему отказались |
+| Proposed | Why rejected |
 |---|---|
-| Экран загрузки для каталога | Вредно: страница приходила бы поисковику скрытой |
-| Фильтровать по сохранённой цене в долларах | Курс в ней старый. Сначала сделан ежедневный пересчёт |
-| Описать все тестовые страницы классами | Достаточно нескольких самых частых |
-| Новые библиотеки для запросов и проверки данных | Списки короткие, проблемы нет |
-| Сложные оптимизации под большой трафик | Преждевременно: сначала посетители и замеры |
+| A loading screen for the catalog | Harmful: the page would reach the search engine hidden |
+| Filter by the saved price in dollars | The rate in it is old. First a daily recalculation was made |
+| Describe all test pages with classes | A few of the most frequent are enough |
+| New libraries for requests and data validation | The lists are short, there is no problem |
+| Complex optimizations for large traffic | Premature: first visitors and measurements |
 
-Вывод штурмов: запуск держат не переделки кода, а внешние условия — сервер, домен, ключи и ставки брокера.
+Conclusion of the brainstorms: the launch is held up not by code rework, but by external conditions — the server, the domain, keys and the broker's rates.
 
-**22 декабря.** Владелец решил, что агент работает сам и не ждёт одобрения каждого шага. Спрашивать нужно о деньгах, ключах,
-юридических текстах и необратимых действиях.
+**December 22.** The owner decided that the agent works on its own and does not wait for approval of each step. Ask about money, keys,
+legal texts and irreversible actions.
 
-### 6.3. 22–25 декабря: возможности
+### 6.3. December 22–25: capabilities
 
-| Тема | Решение |
+| Topic | Decision |
 |---|---|
-| Мастера и услуги | Каталог мастеров с модерацией, запись на время, работы «до и после», лента заявок клиентов |
-| Отклики мастеров | Сначала не больше 5 на заявку. 24 декабря лимит **отменён**: клиент сортирует отклики, уведомления не чаще раза в час |
-| Дилеры | Партнёры без лимита и платный пакет, который администратор выдаёт вручную. Страница автосалона |
-| Загрузка объявлений дилером | Из файла CSV и по адресу файла. Файл, потерявший больше половины машин, целиком не применяется |
-| Проверка дилера | Владелец хочет BankID или Дію. Подключить пока нельзя: нужно юридическое лицо. Проверяет администратор |
-| Комиссия партнёра | Видит только администратор. Роль брокера дают только своим сотрудникам |
-| Вход через Google и Telegram | Сделан, выключен. Вход через бота убран после проверки безопасности |
-| Личные сообщения | Можно писать мастеру или продавцу без объявления, но только тем, у кого есть открытая страница |
-| Instagram | Автопубликация готова, выключена до ключей Meta и текста согласия |
-| Реестр МВС | История регистраций по VIN из открытых данных; часть видят все, полный список — владелец и модератор |
-| Ремонт в калькуляторе | Показывается отдельно и в итог не входит |
-| Страницы для ИИ-поиска | `llms.txt` и правила для роботов готовы, включает владелец |
+| Service pros and services | A catalog of pros with moderation, booking by time, "before and after" works, a feed of client requests |
+| Responses from pros | At first no more than 5 per request. On December 24 the limit was **cancelled**: the client sorts the responses, notifications no more than once an hour |
+| Dealers | Partners without a limit and a paid package that the administrator grants manually. A car dealership page |
+| Uploading ads by a dealer | From a CSV file and by a file address. A file that lost more than half of the cars is not applied as a whole |
+| Dealer verification | The owner wants BankID or Diia. Cannot be connected yet: a legal entity is needed. The administrator checks |
+| Partner's commission | Visible only to the administrator. The broker role is given only to the company's own employees |
+| Login through Google and Telegram | Made, disabled. Login through the bot was removed after a security check |
+| Private messages | You can write to a pro or a seller without an ad, but only to those who have an open page |
+| Instagram | Auto-publishing is ready, disabled until the Meta keys and the consent text |
+| MVS registry | Registration history by VIN from open data; part is visible to all, the full list — to the owner and the moderator |
+| Repair in the calculator | Shown separately and not included in the total |
+| Pages for AI search | `llms.txt` and the rules for robots are ready, the owner enables them |
 
-**24 декабря. Растаможка сверена с официальными источниками.** Возраст авто теперь считается на год меньше, гибриды с зарядкой —
-по формуле двигателя, пороги пенсионного сбора — на 2026 и 2027 годы. Вопросы брокеру остались в `docs/LAUNCH_CHECKLIST.md`.
+**December 24. Customs clearance checked against official sources.** The age of a car is now counted one year less, hybrids with charging —
+by the engine formula, the thresholds of the pension fee — for 2026 and 2027. Questions for the broker remain in `docs/LAUNCH_CHECKLIST.md`.
 
-**25 декабря.**
+**December 25.**
 
-- Бот получил меню по ролям, поиск авто и подачу объявления одним сообщением. Непонятное бот не угадывает, а спрашивает.
-- Поле телефона с кодом страны, одно правило номера для сайта и бота.
-- Разбор платежей: способ получить услугу бесплатно или дважды не найден, но исправлены двойные заказы и возвраты.
-- Привязка Telegram: раньше чужую ссылку можно было подсунуть. Теперь бот показывает почту аккаунта и спрашивает согласие.
-- Полная проверка кода, исправления и чистка (PR 203–207).
+- The bot got a menu by role, car search and ad posting in one message. The bot does not guess what it does not understand, it asks.
+- A phone field with a country code, one rule for the number for the site and the bot.
+- Analysis of payments: a way to get the service for free or twice was not found, but double orders and refunds were fixed.
+- Telegram linking: before, someone else's link could be substituted. Now the bot shows the account's email and asks for consent.
+- A full code check, fixes and cleanup (PRs 203–207).
 
-### 6.4. 26–27 декабря
+### 6.4. December 26–27
 
-| Тема | Варианты | Что выбрали |
+| Topic | Options | What was chosen |
 |---|---|---|
-| Пенсионный сбор | Считать от полной стоимости или от таможенной | От таможенной, расчёт исправлен |
-| Обновление сборов аукционов | Автоматически брать с сайтов аукционов или сверять с независимым источником | Еженедельная сверка с сервисом и предупреждение о расхождении. Ставки сама она не меняет |
-| Перенос своего объявления по ссылке (9.46) и файл дилера (9.22) | Две страницы или одна | Одна страница. По ссылке заполняется форма, ничего не публикуется само. Выключено до ответа юриста |
-| Политика и правила сайта | Скопировать чужие или взять за основу | Взять за основу и написать под свой сервис. Черновики ждут юриста |
-| Кнопка «Обране» | — | Отвечает сразу, удалённое можно вернуть |
-| Объявление для всего сайта | — | Полоса сверху, текст меняется в админке |
-| Мутационное тестирование | Linux на том же компьютере или копии в Windows | Копии в Windows: Linux лежит на том же диске и занял бы больше места |
+| Pension fee | Count from the full cost or from the customs value | From the customs value, the calculation was fixed |
+| Updating auction fees | Automatically take from the auction sites or check against an independent source | A weekly check with a service and a warning about a discrepancy. The rates are not changed by it |
+| Moving one's own ad by a link (9.46) and the dealer file (9.22) | Two pages or one | One page. The link fills in the form, nothing is published automatically. Disabled until the lawyer's answer |
+| Policy and site rules | Copy someone else's or use as a basis | Use as a basis and write for our own service. Drafts await the lawyer |
+| The «Обране» (Favorites) button | — | Responds immediately, a deleted item can be restored |
+| An announcement for the whole site | — | A bar at the top, the text is changed in the admin |
+| Mutation testing | Linux on the same computer or copies in Windows | Copies in Windows: Linux is on the same disk and would take more space |
+
+### 6.5. December 29
+
+| Topic | Options | What was chosen |
+|---|---|---|
+| Language of the repository | Mixed or one | English everywhere; the site texts for visitors stay Ukrainian |
+| Which model does what | The main session may write small fixes itself, or only orchestrates | Opus only orchestrates, Sonnet writes all code, Haiku searches and runs the checks |
 
 ---
 
-## 7. От чего отказались или что отложили
+## 7. What was rejected or postponed
 
-| Что | Состояние | Почему |
+| What | State | Why |
 |---|---|---|
-| Автоматический сбор лотов с аукционов | Ждёт решения | Правила аукционов и права на фото |
-| Отслеживание контейнеров, VIN-отчёты | Заморожено | Не нужно для первого дохода |
-| Подтверждение телефона по SMS | Заготовка | Telegram решает ту же задачу |
-| Теневая блокировка | Не делалась | Человеку о ней не сообщают; решает владелец |
-| Водяной знак на фото | Не делался | Решает владелец |
-| Фискальные чеки (ПРРО) | Точка подключения есть | Нужен ответ бухгалтера |
-| Корея как направление | Не начато | Только вместе с решением по источникам лотов |
-| Тёмная тема | Не включена | Не была первоочередной |
+| Automatic collection of lots from auctions | Awaiting decision | Auction rules and rights to photos |
+| Container tracking, VIN reports | Frozen | Not needed for the first income |
+| Phone confirmation by SMS | Placeholder | Telegram solves the same task |
+| Shadow blocking | Not done | The person is not told about it; the owner decides |
+| Watermark on photos | Not done | The owner decides |
+| Fiscal receipts (PRRO) | Connection point exists | Needs the accountant's answer |
+| Korea as a direction | Not started | Only together with a decision on lot sources |
+| Dark theme | Not enabled | It was not a priority |
 
-## 8. Какие решения ждут владельца
+## 8. Which decisions await the owner
 
-- реквизиты, домен, сервер, ключи и цены;
-- тарифы и доставка от брокера;
-- ответ юриста по черновикам документов и по объявлению из ссылки;
-- ответ бухгалтера по платежам;
-- источники лотов и права на фото (11.1).
+- company details, domain, server, keys and prices;
+- the broker's tariffs and delivery;
+- the lawyer's answer on the drafts of documents and on the ad from a link;
+- the accountant's answer on payments;
+- lot sources and rights to photos (11.1).
 
-Полный порядок — `docs/LAUNCH_CHECKLIST.md`.
+The full order — `docs/LAUNCH_CHECKLIST.md`.
 
-## 9. Как вести дальше
+## 9. How to keep it going
 
-Новая строка добавляется, когда **принято решение**: дата, какие были варианты, что выбрали и почему. Что именно сделано в коде,
-пишется в `PROGRESS.md`.
+A new line is added when a **decision is made**: date, what the options were, what was chosen and why. What exactly was done in the code
+is written in `PROGRESS.md`.

@@ -1,8 +1,10 @@
-"""users/lockout.py и users/permissions.py: тесты против выживших мутантов (scripts/mutation.sh access).
+"""users/lockout.py and users/permissions.py: tests against surviving mutants (scripts/mutation.sh access).
 
-lockout: окно и длительность блокировки берутся из настроек в секундах, остаток считается от
-текущего времени, истёкший ключ между add и incr не ломает счёт. permissions: каждый класс
-пропускает только свою роль (IsBroker/IsModerator сейчас не подключены к view - тем более нужны тесты).
+lockout: the window and the lock duration are taken from the settings in seconds, the remainder is computed
+from the
+current time, a key that expired between add and incr does not break the count. permissions: each class
+passes only its own role (IsBroker/IsModerator are not connected to views right now — all the more they need
+tests).
 """
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch

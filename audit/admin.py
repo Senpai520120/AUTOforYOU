@@ -9,7 +9,8 @@ MONEY_TARGETS = ('leads.leadcommission', 'leads.commissionterms')
 
 
 def can_read_audit(request) -> bool:
-    # Только admin-роль (с is_staff) или superuser (C7.2). Модератор журнал не видит, даже свои записи.
+    # Only the admin role (with is_staff) or superuser (C7.2). A moderator cannot see the log, even their own
+    # records.
     user = request.user
     return bool(user.is_active and user.is_staff and getattr(user, 'is_admin_role', False))
 

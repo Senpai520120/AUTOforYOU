@@ -25,7 +25,7 @@ def _read(path: Path) -> list[tuple]:
     if path.suffix.lower() != '.json':
         reader = csv.DictReader(text.splitlines())
         if not {'make', 'model'} <= set(reader.fieldnames or ()):
-            raise CommandError('CSV: потрібні колонки make, model.')
+            raise CommandError('CSV: columns make and model are required.')
         return [(r['make'], _split(r.get('make_aliases')), r['model'], _split(r.get('model_aliases'))) for r in reader]
     rows = []
     for item in json.loads(text):
@@ -38,16 +38,16 @@ class Command(BaseCommand):
     help = __doc__
 
     def add_arguments(self, parser):
-        parser.add_argument('--file', default=settings.VEHICLE_CATALOG_FILE, help='csv або json')
-        parser.add_argument('--dry-run', action='store_true', help='Лише порахувати, нічого не записувати')
+        parser.add_argument('--file', default=settings.VEHICLE_CATALOG_FILE, help='csv or json')
+        parser.add_argument('--dry-run', action='store_true', help='Only count, write nothing')
 
     def handle(self, *args, **options):
         if not options['file']:
-            raise CommandError('Вкажіть --file або VEHICLE_CATALOG_FILE.')
+            raise CommandError('Specify --file or VEHICLE_CATALOG_FILE.')
         try:
             rows = _read(Path(options['file']))
         except (OSError, ValueError, KeyError, TypeError) as err:
-            raise CommandError(f'Не вдалося прочитати файл: {err}') from err
+            raise CommandError(f'Could not read the file: {err}') from err
         with transaction.atomic():
             before = VehicleMake.objects.count(), VehicleModel.objects.count()
             for make_name, make_aliases, model_name, model_aliases in rows:
@@ -63,5 +63,5 @@ class Command(BaseCommand):
             makes = VehicleMake.objects.count() - before[0]
             models = VehicleModel.objects.count() - before[1]
             transaction.set_rollback(options['dry_run'])
-        note = ' (dry-run, нічого не записано)' if options['dry_run'] else ''
-        self.stdout.write(f'Нових марок: {makes}, моделей: {models}{note}')
+        note = ' (dry-run, nothing written)' if options['dry_run'] else ''
+        self.stdout.write(f'New makes: {makes}, models: {models}{note}')

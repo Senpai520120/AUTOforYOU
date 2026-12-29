@@ -26,7 +26,7 @@ async function expectSheetOnly(page: Page) {
   await expect(page.locator('form:visible, button:visible, input:visible')).toHaveCount(0);
 }
 
-test('гість зберігає розрахунок у PDF: один аркуш A4 без меню, кнопок і форм', async ({ page, calculatorPage }) => {
+test('guest saves a calculation to PDF: one A4 sheet without menu, buttons and forms', async ({ page, calculatorPage }) => {
   await page.addInitScript(() => {
     window.print = () => { document.body.dataset.printed = 'yes'; };
   });
@@ -65,7 +65,7 @@ test('гість зберігає розрахунок у PDF: один арку
   expect(await pdfPages(page)).toBe(1);
 });
 
-test('відкликане чи хибне посилання не пропонує PDF', async ({ page }) => {
+test('a revoked or false link does not offer PDF', async ({ page }) => {
   await page.goto('/shared-calculation#no-such-token');
   await expect(page.getByText('Розрахунок не знайдено')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Зберегти як PDF' })).toHaveCount(0);

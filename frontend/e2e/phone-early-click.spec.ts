@@ -1,12 +1,13 @@
 /**
- * E2E: «Показати телефон» до завантаження профілю. Раніше покупця приймали за гостя: капча з'являлася на мить,
- * а натиск губився.
+ * E2E: «Показати телефон» before the profile has loaded. Previously the buyer was taken for a guest: the
+ * captcha
+ * appeared for a moment, and the click was lost.
  */
 import { test, expect, storageStatePath } from './fixtures';
 
 test.use({ storageState: storageStatePath('buyer') });
 
-test('натиск до завантаження профілю показує номер без капчі', async ({ page, request }) => {
+test('a click before the profile loads shows the number without a captcha', async ({ page, request }) => {
   const { results } = await (await request.get('/api/v1/local/listings/?make=Skoda')).json();
   const { id } = results[0];
   let releaseProfile = () => {};

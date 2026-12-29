@@ -4,8 +4,8 @@ import { Button } from '@/components/shadcn/button';
 export const LANDING_FORM_ID = 'landing-lead';
 
 /**
- * Липка панель з кнопкою «Залишити заявку» (лише мобільні, скрита з md).
- * Прокручує до форми й ставить фокус на перше поле. Панель нижче cookie-плашки (z-40 проти z-50).
+ * Sticky panel with the button «Залишити заявку» (mobile only, hidden from md).
+ * It scrolls to the form and focuses the first field. The panel is below the cookie notice (z-40 vs z-50).
  */
 export default function LandingMobileBar() {
   const open = () => {

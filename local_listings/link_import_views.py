@@ -55,7 +55,7 @@ class _LinkImportView(APIView):
 class LinkImportView(_LinkImportView):
     throttle_scope = 'link_import'
 
-    @extend_schema(tags=['local'], summary='Прочитати своє оголошення за посиланням або з тексту (нічого не зберігає)',
+    @extend_schema(tags=['local'], summary='Read your listing by link or from text (saves nothing)',
                    request=LinkImportInputSerializer, responses=LinkImportResultSerializer)
     def post(self, request):
         serializer = LinkImportInputSerializer(data=request.data)
@@ -67,7 +67,7 @@ class LinkImportView(_LinkImportView):
 class LinkImportPhotoView(_LinkImportView):
     throttle_scope = 'link_import_photo'
 
-    @extend_schema(tags=['local'], summary='Фото з прочитаного оголошення (JPEG)', request=LinkImportPhotoSerializer,
+    @extend_schema(tags=['local'], summary='A photo from the ad that was read (JPEG)', request=LinkImportPhotoSerializer,
                    responses={(200, 'image/jpeg'): OpenApiTypes.BINARY})
     def post(self, request):
         serializer = LinkImportPhotoSerializer(data=request.data)

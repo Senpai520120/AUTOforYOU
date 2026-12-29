@@ -1,18 +1,24 @@
-"""Права подачи C2C-объявлений (задача 6.7).
+"""Permissions for C2C listing submission (task 6.7).
 
-`CanPostLocalListing`: пока `C2C_PUBLIC_POSTING_ENABLED=false` («засев»), подавать может только staff/admin
-(`is_staff` или роль admin); остальным 403 «Подача оголошень поки закрита». Выключенный раздел целиком
-закрывает middleware (404). Ставится ПОСЛЕ IsAuthenticated: аноним получает 401 от него, а не 403 отсюда.
+`CanPostLocalListing`: while `C2C_PUBLIC_POSTING_ENABLED=false` («засев», i.e. seeding), only staff/admin
+can submit
+(`is_staff` or the admin role); others get 403 «Подача оголошень поки закрита». A disabled section as a
+whole is closed
+by the middleware (404). It is placed AFTER IsAuthenticated: an anonymous user gets 401 from it, not 403
+from here.
 
-Write-эндпоинты подачи (Grep по local_listings/urls.py), на всех стоит этот класс (тест local_listings/tests_posting.py):
-- POST  listings/                         LocalListingListCreateView   - создание объявления
-- PATCH/DELETE listings/<pk>/             LocalListingDetailView       - правка и удаление
-- POST  listings/<pk>/images/             LocalListingImageUploadView  - загрузка фото
-- PATCH/DELETE listings/<pk>/images/<id>/ LocalListingImageDetailView  - главное фото, удаление фото
-- GET   vin-prefill/<vin>/                VinPrefillView               - помощник формы подачи (ходит в NHTSA);
-                                         публичный (AllowAny), поэтому проверка `posting_allowed` внутри get()
-Не затрагиваются: чтение каталога и карточки, contact, my-listings (и my-listings/<pk>/), config, tariffs, regions, cities;
-promote закрыт отдельно (middleware в засеве, PAYMENTS_ENABLED).
+Write endpoints of submission (Grep in local_listings/urls.py), all have this class (test
+local_listings/tests_posting.py):
+- POST  listings/                         LocalListingListCreateView   - create a listing
+- PATCH/DELETE listings/<pk>/             LocalListingDetailView       - edit and delete
+- POST  listings/<pk>/images/             LocalListingImageUploadView  - upload photos
+- PATCH/DELETE listings/<pk>/images/<id>/ LocalListingImageDetailView  - main photo, delete a photo
+- GET   vin-prefill/<vin>/                VinPrefillView               - helper of the submission form
+(calls NHTSA);
+                                         public (AllowAny), so the `posting_allowed` check is inside get()
+Not affected: reading the catalog and cards, contact, my-listings (and my-listings/<pk>/), config,
+tariffs, regions, cities;
+promote is closed separately (the middleware in seeding, PAYMENTS_ENABLED).
 """
 from rest_framework.permissions import SAFE_METHODS, BasePermission
 
@@ -26,7 +32,7 @@ def is_staff_or_admin(user) -> bool:
 
 
 def posting_allowed(user) -> bool:
-    """Подача открыта всем или пользователь - staff/admin."""
+    """Submission is open to everyone, or the user is staff/admin."""
     return c2c_public_posting_enabled() or is_staff_or_admin(user)
 
 
@@ -37,10 +43,12 @@ PHONE_NOT_VERIFIED = {
 
 
 class PhoneVerifiedForPosting(BasePermission):
-    """4.10: подача нового объявления - только с телефоном, подтверждённым контактом в Telegram.
+    """4.10: a new listing can be submitted only with a phone confirmed by a contact in Telegram.
 
-    Admin/суперпользователь (засев) не блокируются; модератор и брокер с is_staff - блокируются (10.23). Выключается PHONE_VERIFICATION_REQUIRED=false. Ставить вместе с
-    IsAuthenticated: код ответа анониму задаёт он.
+    Admin/superuser (seeding) are not blocked; a moderator and a broker with is_staff are blocked (10.23).
+    Turned off by
+    PHONE_VERIFICATION_REQUIRED=false. Put it together with IsAuthenticated: it is IsAuthenticated that
+    sets the response code for an anonymous user.
     """
     message = PHONE_NOT_VERIFIED
 

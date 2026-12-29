@@ -1,4 +1,4 @@
-"""Алерт о заполнении диска (10.20): порог, дедупликация, пустые каналы, состав текста."""
+"""Disk alert (10.20): threshold, deduplication, empty channels, text content."""
 from collections import namedtuple
 from unittest import mock
 
@@ -55,7 +55,7 @@ class DiskAlertTests(CleanCacheTestCase):
         with self.assertLogs('core.tasks', level='WARNING') as logs:
             tg = self.run_task(90)
         self.assertEqual(tg.call_count, 0)
-        self.assertIn('канал алерта не настроен', logs.output[0])
+        self.assertIn('the alert channel is not configured', logs.output[0])
 
     def test_disk_error_does_not_crash(self):
         with mock.patch(DISK, side_effect=FileNotFoundError('/x')), mock.patch(TG) as tg, \
@@ -80,11 +80,11 @@ class DiskAlertTests(CleanCacheTestCase):
         with override_settings(FAILED_TASK_ALERT_CHAT_ID='', FAILED_TASK_ALERT_EMAIL=''), \
                 self.assertLogs('core.tasks', level='WARNING'):
             self.run_task(90)
-        # канал включили позже: алерт уходит сразу, а не после паузы
+        # the channel was enabled later: the alert goes out at once, not after the pause
         self.assertEqual(self.run_task(90).call_count, 1)
 
     def test_used_percent_ignores_ext4_reserve(self):
-        # total=100, used=80, free=10 (10 ГБ резерв root): реально занято 80/90 = 89% >= 85
+        # total=100, used=80, free=10 (10 GB root reserve): really used 80/90 = 89% >= 85
         with mock.patch(DISK, return_value=Usage(100 * GB, 80 * GB, 10 * GB)), \
                 mock.patch(TG, return_value=mock.Mock(ok=True)) as tg:
             alert_disk_usage()

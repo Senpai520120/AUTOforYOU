@@ -1,9 +1,9 @@
-"""Группы ролей и их права (задача 1.2, Q10).
+"""Role groups and their rights (task 1.2, Q10).
 
-Брокери: просмотр pricing.Calculation (права на Lead появятся в 2.1/2.4).
-Модератори и Адміністратори: local_listings.moderate_locallisting + view/change объявления (для админки).
-Граница модератора: никаких payments.*, pricing.*, SiteSettings, Lead.
-Email/ID пользователей здесь не фиксируются: роли назначаются в админке.
+Brokers: view pricing.Calculation (rights to Lead will appear in 2.1/2.4).
+Moderators and Administrators: local_listings.moderate_locallisting + view/change of listings (for the admin).
+The moderator boundary: no payments.*, pricing.*, SiteSettings, Lead.
+User emails/IDs are not fixed here: roles are assigned in the admin.
 """
 from django.db import migrations
 
@@ -13,15 +13,15 @@ ADMINS = 'Адміністратори'
 
 
 def _ensure_permissions(apps):
-    # Права создаются сигналом post_migrate, а он при чистой БД срабатывает
-    # после всех миграций. Создаём нужные сами.
+    # Permissions are created by the post_migrate signal, and on a clean DB it fires
+    # after all migrations. We create the needed ones ourselves.
     from django.contrib.auth.management import create_permissions
     for label in ('local_listings', 'pricing'):
         try:
             config = apps.get_app_config(label)
         except LookupError:
             continue
-        config.models_module = True  # create_permissions пропускает конфиги без models_module
+        config.models_module = True  # create_permissions skips configs without models_module
         create_permissions(config, verbosity=0, apps=apps)
 
 
@@ -30,8 +30,8 @@ def create_groups(apps, schema_editor):
     Permission = apps.get_model('auth', 'Permission')
     _ensure_permissions(apps)
 
-    # Для работы в админке (очередь модерации, actions) нужны view/change объявления;
-    # фото - только просмотр (inline). Тарифы, платежи, пользователи не выдаются.
+    # For work in the admin (moderation queue, actions) the view/change of listings are needed;
+    # photos - view only (inline). Tariffs, payments, users are not granted.
     moderate = Permission.objects.filter(
         content_type__app_label='local_listings',
         codename__in=[

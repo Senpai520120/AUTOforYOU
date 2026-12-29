@@ -1,26 +1,27 @@
 """
 Management command: upload_lot_photos
 
-Переносит фото лотов из внешних URL (VehicleImage.source_url) в основное хранилище
-(S3 или локально), заполняя поле VehicleImage.image.
+Moves lot photos from external URLs (VehicleImage.source_url) to the main storage
+(S3 or local), filling the field VehicleImage.image.
 
-Запускать ТОЛЬКО при наличии настроенного хранилища.
-При USE_S3=False фото сохраняются в media/ локально (только для тестов).
+Run ONLY when a storage is configured.
+With USE_S3=False the photos are saved to media/ locally (only for tests).
 
-Использование:
-  python manage.py upload_lot_photos              # все фото без image
-  python manage.py upload_lot_photos --limit 50   # первые 50
-  python manage.py upload_lot_photos --dry-run     # показать что будет, не скачивать
+Usage:
+  python manage.py upload_lot_photos              # all photos without image
+  python manage.py upload_lot_photos --limit 50   # the first 50
+  python manage.py upload_lot_photos --dry-run     # show what would be done, do not download
 
-Безопасность (задача 1.10, 03-S5): качаем только с хостов из LOT_PHOTO_ALLOWED_HOSTS
-(и редиректы — тоже только туда, не больше 3), потоково с обрывом после лимита байт
-UPLOAD_IMAGE_MAX_SIZE_MB; тип — по содержимому, EXIF снимается, имя — uuid (core/uploads.py).
-Только https; хост (и после редиректа) не должен резолвиться в private/loopback/link-local/
-reserved/multicast; общий дедлайн на фото. Сами проверки - core/safe_download.py.
-Пустой LOT_PHOTO_ALLOWED_HOSTS — команда ничего не качает.
+Security (task 1.10, 03-S5): we download only from the hosts in LOT_PHOTO_ALLOWED_HOSTS
+(and redirects - also only there, no more than 3), streaming with a cut-off after the byte limit
+UPLOAD_IMAGE_MAX_SIZE_MB; the type is determined by content, EXIF is removed, the name is a uuid
+(core/uploads.py).
+Only https; the host (and the host after a redirect) must not resolve to private/loopback/link-local/
+reserved/multicast; one common deadline per photo. The checks themselves are in core/safe_download.py.
+An empty LOT_PHOTO_ALLOWED_HOSTS - the command downloads nothing.
 
-⚠ S3-перенос фото — промт 7. Для продакшена задать S3_BUCKET_NAME, AWS_ACCESS_KEY_ID,
-  AWS_SECRET_ACCESS_KEY (и S3_REGION) в .env.
+⚠ S3 transfer of photos is prompt 7. For production set S3_BUCKET_NAME, AWS_ACCESS_KEY_ID,
+  AWS_SECRET_ACCESS_KEY (and S3_REGION) in .env.
 """
 
 import io
@@ -35,25 +36,25 @@ from vehicles.models import VehicleImage
 
 
 class Command(BaseCommand):
-    help = 'Скачивает фото лотов из source_url и сохраняет в хранилище (S3 или local).'
+    help = 'Downloads lot photos from source_url and saves them to storage (S3 or local).'
 
     def add_arguments(self, parser):
-        parser.add_argument('--limit', type=int, default=0, help='Максимум фото за один запуск (0=все)')
-        parser.add_argument('--dry-run', action='store_true', help='Показать список без скачивания')
+        parser.add_argument('--limit', type=int, default=0, help='Maximum photos per run (0=all)')
+        parser.add_argument('--dry-run', action='store_true', help='Show the list without downloading')
 
     def handle(self, *args, **options):
         from core.modules import module_enabled
         if not module_enabled('lots'):
-            raise CommandError('Модуль лотів заморожено (LOTS_ENABLED=false). Перенесення фото вимкнено.')
+            raise CommandError('The lots module is frozen (LOTS_ENABLED=false). Photo transfer is disabled.')
         allowed_hosts = list(getattr(settings, 'LOT_PHOTO_ALLOWED_HOSTS', []) or [])
         if not allowed_hosts:
             self.stdout.write(self.style.WARNING(
-                'Перенос фото лотов не настроено: LOT_PHOTO_ALLOWED_HOSTS пустой. Ничего не скачано.'
+                'Lot photo transfer is not configured: LOT_PHOTO_ALLOWED_HOSTS is empty. Nothing was downloaded.'
             ))
             return
 
         use_s3 = getattr(settings, 'USE_S3', False)
-        storage_label = 'S3' if use_s3 else 'локальная папка media/'
+        storage_label = 'S3' if use_s3 else 'local folder media/'
 
         qs = VehicleImage.objects.filter(source_url__gt='', image='').order_by('id')
         limit = options['limit']
@@ -62,10 +63,10 @@ class Command(BaseCommand):
 
         total = qs.count()
         if total == 0:
-            self.stdout.write(self.style.SUCCESS('Нет фото для переноса.'))
+            self.stdout.write(self.style.SUCCESS('No photos to transfer.'))
             return
 
-        self.stdout.write(f'Найдено {total} фото для переноса → {storage_label}')
+        self.stdout.write(f'Found {total} photos to transfer → {storage_label}')
 
         if options['dry_run']:
             for img in qs:
@@ -88,4 +89,4 @@ class Command(BaseCommand):
                     self.stdout.write(self.style.WARNING(f'  ✗ #{img.pk} {img.source_url}: {exc}'))
 
         style = self.style.SUCCESS if fail == 0 else self.style.WARNING
-        self.stdout.write(style(f'Готово: {ok} успешно, {fail} ошибок.'))
+        self.stdout.write(style(f'Done: {ok} succeeded, {fail} errors.'))

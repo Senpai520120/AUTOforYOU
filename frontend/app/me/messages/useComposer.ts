@@ -4,7 +4,7 @@ import { isEmailNotVerified } from '@/lib/email-verify';
 import { ApiError, getErrorMessage, tooManyMessagesText } from '@/lib/errors';
 import type { ChatMessage } from '@/lib/types';
 
-/** 4.7: зрозумілий текст помилки відправки; 400 з полем text — під полем вводу. */
+/** 4.7: a clear text for a send error; a 400 with the text field — under the input field. */
 function sendErrorText(err: unknown): { field?: string; general?: string } {
   if (err instanceof ApiError) {
     if (err.status === 429) return { general: tooManyMessagesText(err.data) };
@@ -61,7 +61,7 @@ export function useComposer(setError: (message: string) => void) {
     } catch (err) {
       if (isEmailNotVerified(err)) setNotVerified(true);
       else {
-        // Текст у полі не очищаємо: користувач виправляє і надсилає знову.
+        // The text in the field is not cleared: the user corrects it and sends again.
         const { field, general } = sendErrorText(err);
         if (!here()) setError(`Повідомлення в попередньому діалозі не надіслано. ${field || general}`);
         else {

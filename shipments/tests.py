@@ -1,9 +1,9 @@
 """
-Тести доступу до контейнерів.
+Tests of access to containers.
 
-Раніше обидві публічні в'ю були без permission_classes і віддавали анониму
-список контейнерів разом з VIN автомобілів усередині. Тестів на них не було
-взагалі — жоден прогін цього не ловив.
+Earlier both public views had no permission_classes and gave anonymous users
+the list of containers together with the VINs of the cars inside. There were no tests
+for them at all - no run caught this.
 """
 import io
 import os
@@ -30,7 +30,7 @@ class TestShipmentAccess(APITestCase):
     def setUp(self):
         self.watcher = make_user('watcher@test.com')
         self.stranger = make_user('stranger_ship@test.com')
-        self.staff = make_staff('staff_ship@test.com')  # is_staff без роли admin
+        self.staff = make_staff('staff_ship@test.com')  # is_staff without the admin role
         self.admin = make_admin_role('admin_ship@test.com')
 
         self.vehicle = Vehicle.objects.create(
@@ -44,7 +44,7 @@ class TestShipmentAccess(APITestCase):
     def _detail_url(self):
         return f'{LIST_URL}{self.shipment.pk}/'
 
-    # ── Аноним ────────────────────────────────────────────────────────────────
+    # ── Anonymous ─────────────────────────────────────────────────────────────
 
     def test_anonymous_cannot_list(self):
         self.assertEqual(self.client.get(LIST_URL).status_code, status.HTTP_401_UNAUTHORIZED)
@@ -52,7 +52,7 @@ class TestShipmentAccess(APITestCase):
     def test_anonymous_cannot_read_detail(self):
         self.assertEqual(self.client.get(self._detail_url()).status_code, status.HTTP_401_UNAUTHORIZED)
 
-    # ── Сторонній авторизований ───────────────────────────────────────────────
+    # ── Third-party authenticated user ───────────────────────────────────────
 
     def test_stranger_sees_empty_list(self):
         self.client.force_authenticate(user=self.stranger)
@@ -64,7 +64,7 @@ class TestShipmentAccess(APITestCase):
         self.client.force_authenticate(user=self.stranger)
         self.assertEqual(self.client.get(self._detail_url()).status_code, status.HTTP_404_NOT_FOUND)
 
-    # ── Той, хто відстежує ────────────────────────────────────────────────────
+    # ── The one who tracks ────────────────────────────────────────────────────
 
     def test_watcher_sees_own_shipment(self):
         self.client.force_authenticate(user=self.watcher)
@@ -80,8 +80,8 @@ class TestShipmentAccess(APITestCase):
     # ── VIN ───────────────────────────────────────────────────────────────────
 
     def test_vin_not_exposed_to_stranger(self):
-        # Ключова перевірка: саме через VIN у вкладеному VehicleSerializer
-        # публічний ендпоінт і був проблемою.
+        # The key check: the public endpoint was the problem exactly through the VIN
+        # in the nested VehicleSerializer.
         self.client.force_authenticate(user=self.stranger)
         resp = self.client.get(self._detail_url())
         self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND)
@@ -92,7 +92,7 @@ class TestShipmentAccess(APITestCase):
         resp = self.client.get(self._detail_url())
         self.assertIn('1HGBH41JXMN109186', str(resp.data))
 
-    # ── Адміністратор ─────────────────────────────────────────────────────────
+    # ── Administrator ─────────────────────────────────────────────────────────
 
     def test_admin_sees_all_shipments(self):
         self.client.force_authenticate(user=self.admin)
@@ -104,12 +104,12 @@ class TestShipmentAccess(APITestCase):
         self.assertEqual(self.client.get(self._detail_url()).status_code, status.HTTP_200_OK)
 
     def test_bare_is_staff_sees_nothing(self):
-        # is_staff без роли admin — только доступ в Django Admin.
+        # is_staff without the admin role - only access to the Django Admin.
         self.client.force_authenticate(user=self.staff)
         self.assertEqual(self.client.get(LIST_URL).data['count'], 0)
         self.assertEqual(self.client.get(self._detail_url()).status_code, status.HTTP_404_NOT_FOUND)
 
-    # ── broker / moderator с is_staff=True: чужие контейнеры не видят ─────────
+    # ── broker / moderator with is_staff=True: they do not see other people's containers ─────────
 
     def test_broker_sees_empty_list(self):
         self.client.force_authenticate(user=make_broker())
@@ -135,7 +135,7 @@ class TestShipmentAccess(APITestCase):
         self.assertEqual(self.client.get(self._detail_url()).status_code, status.HTTP_404_NOT_FOUND)
 
 
-# ─── Фото трекинга: очистка и приватность (задача 1.10, 23-D55, 04-S4, 12-S7) ──
+# ─── Tracking photos: cleanup and privacy (task 1.10, 23-D55, 04-S4, 12-S7) ──
 
 PHOTO_NAME = r'^tracking_photos/[0-9a-f]{32}\.jpg$'
 
@@ -172,7 +172,7 @@ class TestTrackingPhotoSanitized(APITestCase):
 
 
 class TestTrackingEventAdminUpload(APITestCase):
-    """Точка 4: inline в Shipment и отдельная форма TrackingEvent."""
+    """Point 4: inline in Shipment and a separate TrackingEvent form."""
 
     def setUp(self):
         use_temp_media(self)
@@ -215,7 +215,7 @@ class TestTrackingEventAdminUpload(APITestCase):
         change = self.client.get(f'/admin/shipments/trackingevent/{event.pk}/change/')
         self.assertContains(change, f'href="{protected}"')
         self.assertNotContains(change, '/protected-media/')
-        # Миниатюра в админке грузится сессией Django.
+        # The thumbnail in the admin is loaded with the Django session.
         self.assertEqual(self.client.get(protected).status_code, status.HTTP_200_OK)
 
 

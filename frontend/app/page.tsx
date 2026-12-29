@@ -35,12 +35,12 @@ import RouteSteps from '@/components/content/RouteSteps';
 import type { FuelOption, LandingListItem } from '@/lib/types';
 
 /**
- * Рендер на кожен запит, а не на етапі збірки.
+ * Rendered on each request, not at build time.
  *
- * Без цього Next пререндерив головну під час `npm run build` всередині
- * білд-контейнера, де backend:8000 недоступний. Обидва запити падали в
- * catch, і в HTML запікалися порожні фолбэки: ні свіжих лотів, ні курсу.
- * Дані самі кешуються на рівні fetch, тож зайвого навантаження немає.
+ * Without this Next prerendered the home page during `npm run build` inside
+ * the build container, where backend:8000 is unavailable. Both requests failed into the
+ * catch, and empty fallbacks were baked into the HTML: no fresh lots, no rate.
+ * The data itself is cached at the fetch level, so there is no extra load.
  */
 export const dynamic = 'force-dynamic';
 
@@ -209,7 +209,7 @@ export default async function Home() {
 
       <NumbersStrip numbers={numbers} />
 
-      {/* Напрямки — прибирає плутанину між імпортом і локальним каталогом */}
+      {/* Directions — removes the confusion between import and the local catalog */}
       <section aria-labelledby="directions-heading">
         <h2 id="directions-heading" className={H2}>
           {/* With masters there are more cards than directions, so the heading does not count them. */}
@@ -259,7 +259,7 @@ export default async function Home() {
         </div>
       </section>
 
-      {/* Як це працює: маршрутна лінія (signature) */}
+      {/* How it works: route line (signature) */}
       <section aria-labelledby="how-heading">
         <h2 id="how-heading" className={H2}>
           Пригон авто з аукціонів США: як це працює
@@ -273,10 +273,10 @@ export default async function Home() {
         )}
       </section>
 
-      {/* Окрема секція зі своїм заголовком, поза «Як це працює». null/порожній список — блоку немає */}
+      {/* A separate section with its own heading, outside «Як це працює». null/empty list — no block */}
       <PopularModels models={landings} limit={POPULAR_LANDINGS_LIMIT} showAll metric="home_cta_models" />
 
-      {/* Що входить у розрахунок */}
+      {/* What is included in the calculation */}
       <section aria-labelledby="cost-heading" data-on-dark
         className="grid gap-8 rounded-xl bg-header px-6 py-10 text-header-foreground lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16 lg:px-10">
         <div>
@@ -317,7 +317,7 @@ export default async function Home() {
 
       <FaqBlock items={faq} testId="home-faq" />
 
-      {/* Для партнерів: one contact card (the dealer module is frozen). */}
+      {/* For partners: one contact card (the dealer module is frozen). */}
       {showPartners && (
         <section aria-labelledby="partners-heading" data-testid="home-partners">
           <h2 id="partners-heading" className={H2}>

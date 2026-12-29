@@ -1,4 +1,4 @@
-"""4.10: тексты бота для подтверждения телефона контактом. Обратимо: откат удаляет только неизменённые."""
+"""4.10: bot texts for phone confirmation with a contact. Reversible: rollback deletes only unchanged ones."""
 from django.db import migrations
 
 DEFAULTS = {

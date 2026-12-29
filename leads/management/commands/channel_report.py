@@ -1,9 +1,12 @@
-"""Отчёт пилота Telegram-каналов (9.57, M12): заявки по каналам за окно и активные объявления канала.
+"""Report of the Telegram channels pilot (9.57, M12): leads by channel for the window and the channel's
+active listings.
 
-Источник - существующая атрибуция заявок (2.14, `Lead.utm`): метка `utm_source=tg_<канал>` из ссылок для
-подписчиков. Выводятся только счётчики, без имён, телефонов и текстов. Визиты с канала в базе не хранятся
-(они в аналитике): порог «менее 50 визитов за 14 дней» владелец смотрит там.
-Запуск: python manage.py channel_report [--days 14]
+Source — the existing lead attribution (2.14, `Lead.utm`): the mark `utm_source=tg_<channel>` from the
+links for
+subscribers. Only counters are output, no names, phones or texts. Visits from the channel are not stored
+in the DB
+(they are in analytics): the threshold "fewer than 50 visits in 14 days" is checked there by the owner.
+Run: python manage.py channel_report [--days 14]
 """
 from datetime import timedelta
 
@@ -18,10 +21,10 @@ PREFIX = 'tg_'
 
 
 class Command(BaseCommand):
-    help = 'Заявки по Telegram-каналам (utm_source=tg_<канал>) и активные объявления канала, только счётчики'
+    help = 'Leads from Telegram channels (utm_source=tg_<channel>) and active listings of the channel, counters only'
 
     def add_arguments(self, parser):
-        parser.add_argument('--days', type=int, default=14, help='Окно в днях (по умолчанию 14)')
+        parser.add_argument('--days', type=int, default=14, help='Window in days (default 14)')
 
     def handle(self, *args, **options):
         days = max(1, options['days'])
@@ -39,11 +42,11 @@ class Command(BaseCommand):
             channel = str(row['utm__source'])[len(PREFIX):].lower()
             leads[channel] = leads.get(channel, 0) + row['n']
 
-        self.stdout.write(f'Отчёт по каналам за {days} дн.: заявки по utm_source=tg_<канал>, активные объявления канала.')
+        self.stdout.write(f'Channel report for {days} days: leads by utm_source=tg_<channel>, active listings of the channel.')
         channels = sorted(set(listings) | set(leads))
         if not channels:
-            self.stdout.write('Нет ни объявлений с каналом, ни заявок с метками tg_*.')
+            self.stdout.write('No listings with a channel and no leads with tg_* tags.')
             return
         for channel in channels:
-            self.stdout.write(f'@{channel}: заявок {leads.get(channel, 0)}, активных объявлений {listings.get(channel, 0)}')
-        self.stdout.write('Визиты с канала смотрите в аналитике (UTM); в базе их нет.')
+            self.stdout.write(f'@{channel}: leads {leads.get(channel, 0)}, active listings {listings.get(channel, 0)}')
+        self.stdout.write('Channel visits are in analytics (UTM); they are not in the DB.')

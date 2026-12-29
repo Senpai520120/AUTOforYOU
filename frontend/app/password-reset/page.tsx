@@ -26,7 +26,7 @@ export default function PasswordResetRequestPage() {
       else setError(apiErrorText(err, 'Сервіс тимчасово недоступний. Спробуйте пізніше.'));
     } finally {
       setLoading(false);
-      captcha.bump(); // токен капчі одноразовий
+      captcha.bump(); // captcha token is one-time
     }
   };
 

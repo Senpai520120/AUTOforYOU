@@ -1,23 +1,23 @@
 # Frontend AUTOforYOU
 
-Next.js 16 (App Router), React 19, Tailwind. Весь проект и его запуск описаны в [README](../README.md), правила — в
-[CLAUDE.md](../CLAUDE.md) и [AGENTS.md](AGENTS.md), внешний вид — в [DESIGN_SYSTEM](../docs/design/DESIGN_SYSTEM.md).
+Next.js 16 (App Router), React 19, Tailwind. The whole project and how to run it are described in the [README](../README.md); the rules are in
+[CLAUDE.md](../CLAUDE.md) and [AGENTS.md](AGENTS.md); the look and feel is in [DESIGN_SYSTEM](../docs/design/DESIGN_SYSTEM.md).
 
-Сайт открывается через nginx: `docker compose up -d` в корне, затем http://localhost (не `:3000`).
+The site opens through nginx: `docker compose up -d` in the root, then http://localhost (not `:3000`).
 
-| Команда (из `frontend/`) | Что делает |
+| Command (from `frontend/`) | What it does |
 |---|---|
-| `npm ci` | Установить зависимости |
-| `npx tsc --noEmit` | Проверить типы |
+| `npm ci` | Install dependencies |
+| `npx tsc --noEmit` | Check types |
 | `npm run lint` | ESLint |
-| `npm run build` | Боевая сборка |
-| `npm run storybook` | Каталог компонентов на :6006 |
+| `npm run build` | Production build |
+| `npm run storybook` | Component catalog on :6006 |
 
-E2E-тесты запускаются из корня: `bash scripts/e2e-run.sh <спек>`, подробнее — [TEST_CASES](../docs/TEST_CASES.md).
+E2E tests are run from the root: `bash scripts/e2e-run.sh <spec>`; details — [TEST_CASES](../docs/TEST_CASES.md).
 
-| Папка | Что внутри |
+| Folder | What is inside |
 |---|---|
-| `app/` | Страницы |
-| `components/` | Компоненты |
-| `lib/` | Запросы к API, форматы, общие правила |
-| `e2e/` | Тесты Playwright |
+| `app/` | Pages |
+| `components/` | Components |
+| `lib/` | API requests, formats, shared rules |
+| `e2e/` | Playwright tests |

@@ -62,7 +62,7 @@ class TestReportCreate(APITestCase):
         self.assertIn('listing', r.json())
 
     def test_reported_user_from_client_is_ignored(self):
-        """B9: нарушитель - владелец объявления; чужой id в reported_user ни на что не влияет."""
+        """B9: the violator is the owner of the ad; a foreign id in reported_user has no effect."""
         stranger = make_user()
         r = self.post(self.listing.pk, reported_user=stranger.pk)
         self.assertEqual(r.status_code, 201)
@@ -79,7 +79,7 @@ class TestReportCreate(APITestCase):
         self.assertFalse(Report.objects.exists())
 
     def test_hidden_and_missing_listing_give_identical_404(self):
-        """B9: по ответу не узнать, есть ли скрытое объявление."""
+        """B9: the answer does not reveal whether a hidden ad exists."""
         missing = self.post(999999)
         self.assertEqual(missing.status_code, 404)
         self.assertEqual(missing.json(), {'detail': 'Оголошення не знайдено.'})
@@ -119,7 +119,8 @@ class TestReportCreate(APITestCase):
 
 
 class TestReportAdminActionsAudit(CleanCacheTestCase):
-    """1.13: действия по жалобам пишут журнал с автором; без права change действий нет."""
+    """1.13: actions on complaints are written to the journal with the author; without the change permission there
+are no actions."""
     URL = '/admin/reports/report/'
 
     def setUp(self):
@@ -137,7 +138,7 @@ class TestReportAdminActionsAudit(CleanCacheTestCase):
         resp = self._post(self.admin, 'hide_listing', apply='1', reason='Підозра на шахрайство')
         self.assertEqual(resp.status_code, 302)
         self.listing.refresh_from_db()
-        self.assertEqual(self.listing.status, LocalListing.Status.BLOCKED)  # 4.3a: блокировка по жалобе
+        self.assertEqual(self.listing.status, LocalListing.Status.BLOCKED)  # 4.3a: blocking by complaint
         hide = AuditLog.objects.get(action=AuditAction.LISTING_BLOCK)
         self.assertEqual(hide.actor, self.admin)
         self.assertEqual(hide.target_id, str(self.listing.pk))

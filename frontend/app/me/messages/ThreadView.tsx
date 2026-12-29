@@ -30,7 +30,7 @@ export default function ThreadView({
   const { blockButtonRef } = block;
   const other = active.participants.find(p => (p.is_me === undefined ? p.id !== userId : !p.is_me));
   const otherName = other?.display_name ?? 'Співрозмовник';
-  // Першому автору особистого діалогу до відповіді: лише текст, кілька повідомлень.
+  // To the first author of a private dialog before the reply: text only, several messages.
   const waiting = active.messages_left ?? null;
 
   return (
@@ -55,7 +55,7 @@ export default function ThreadView({
         logRef={logRef}
       />
 
-      {/* 8.6: банер передоплати над полем вводу — там, де обидва співрозмовники приватні особи. */}
+      {/* 8.6: prepayment banner above the input field — where both interlocutors are private persons. */}
       {(active.kind === 'direct' || active.subject_url?.startsWith('/local/')) && (
         <ScamWarningBanner className="mx-5 mt-3" />
       )}

@@ -1,12 +1,12 @@
 import { serverGet } from '@/lib/server-api';
 import { getSiteSettings } from '@/lib/site-settings';
 
-/** Публічні налаштування та ліміти (задача 6.4). null — API недоступне. */
+/** Public settings and limits (task 6.4). null — API unavailable. */
 export async function getSiteConfig(revalidate = 60) {
   return getSiteSettings(revalidate);
 }
 
-/** Платна послуга просування з GET /api/v1/local/tariffs/ (без розділу — null). */
+/** The paid promotion service from GET /api/v1/local/tariffs/ (without the section — null). */
 export interface PromotionTariff {
   id: number;
   code: string;

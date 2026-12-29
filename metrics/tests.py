@@ -1,4 +1,5 @@
-"""Задача 8.7: дневные счётчики без ПДн (DailyMetric, record_metric, публичный эндпоинт, хуки, админка)."""
+"""Task 8.7: daily counters without personal data (DailyMetric, record_metric, public endpoint, hooks,
+admin)."""
 from datetime import UTC, date, datetime
 from unittest import mock
 
@@ -58,7 +59,7 @@ class RecordMetricTests(TestCase):
         self.assertEqual(DailyMetric.objects.filter(key='lead').count(), 2)
 
     def test_day_uses_kyiv_midnight_boundary(self):
-        # 22:30 UTC 31 декабря = 00:30 1 января по Киеву (зима, UTC+2)
+        # 22:30 UTC on 31 December = 00:30 on 1 January in Kyiv (winter, UTC+2)
         moment = datetime(2026, 12, 31, 22, 30, tzinfo=UTC)
         with mock.patch('django.utils.timezone.now', return_value=moment):
             self.record(MetricKey.LEAD)

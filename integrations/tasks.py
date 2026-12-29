@@ -10,10 +10,11 @@ from integrations.base import RETRYABLE_EXCEPTIONS
 
 logger = logging.getLogger(__name__)
 
-# ─── Письма (задача 3.4a) ────────────────────────────────────────────────────
+# ─── Emails (task 3.4a) ───────────────────────────────────────────────────────
 
-# Паузы 60, 120, 240, 480, 900, 900 с (до ~45 мин): минутный сбой SMTP не должен терять письмо.
-# Значения - в settings (EMAIL_RETRY_BACKOFF, EMAIL_RETRY_BACKOFF_MAX, EMAIL_MAX_RETRIES), здесь читаются при импорте.
+# Pauses 60, 120, 240, 480, 900, 900 s (up to ~45 min): a one-minute SMTP failure must not lose the email.
+# The values are in settings (EMAIL_RETRY_BACKOFF, EMAIL_RETRY_BACKOFF_MAX, EMAIL_MAX_RETRIES), read here at
+# import.
 EMAIL_RETRY_BACKOFF = settings.EMAIL_RETRY_BACKOFF
 EMAIL_RETRY_BACKOFF_MAX = settings.EMAIL_RETRY_BACKOFF_MAX
 EMAIL_MAX_RETRIES = settings.EMAIL_MAX_RETRIES
@@ -29,11 +30,12 @@ EMAIL_SENT_MARK_SECONDS = 24 * 3600
     bind=True,
 )
 def send_email_task(self, to, subject, body, headers=None):
-    """Асинхронная отправка письма через адаптер почты (Н-28).
+    """Asynchronous sending of an email via the email adapter (N-28).
 
-    Сбой SMTP повторяется базой ResilientTask; окончательная неудача попадает в FailedTask (8.9).
-    Аргументы (адрес, текст, заголовки со ссылкой отписки) в учёте упавших задач сводятся к длине/размеру.
-    `headers` необязателен: сообщения, поставленные в очередь до 4.9, приходят без него.
+    A SMTP failure is retried by the ResilientTask base; the final failure gets into FailedTask (8.9).
+    Arguments (address, text, headers with the unsubscribe link) in the failed-task accounting are reduced to
+    length/size.
+    `headers` is optional: messages queued before 4.9 arrive without it.
     """
     from integrations.email import deliver_email
 
@@ -54,7 +56,7 @@ def send_email_task(self, to, subject, body, headers=None):
     return mode
 
 
-# ─── Источники лотов (11.4) ──────────────────────────────────────────────────
+# ─── Lot sources (11.4) ──────────────────────────────────────────────────────
 
 
 @shared_task(ignore_result=True, name='integrations.tasks.schedule_lot_sync')
@@ -79,7 +81,7 @@ def sync_lot_source(source_id, kind):
     sync_source(source_id, kind)
 
 
-# ─── Импорт одного лота ──────────────────────────────────────────────────────
+# ─── Import of one lot ───────────────────────────────────────────────────────
 
 
 @shared_task(
@@ -90,13 +92,13 @@ def sync_lot_source(source_id, kind):
 )
 def import_lot_task(self, lot_data: dict, seller_id: int):
     """
-    Импортирует один нормализованный лот в Vehicle + Listing.
+    Imports one normalised lot into Vehicle + Listing.
 
-    Идемпотентен: повторный вызов с тем же VIN обновляет Vehicle, не плодит дублей.
+    Idempotent: a repeated call with the same VIN updates Vehicle and does not create duplicates.
 
     Args:
-        lot_data: нормализованный dict от AuctionLotProvider.
-        seller_id: PK пользователя — владельца листинга.
+        lot_data: the normalised dict from AuctionLotProvider.
+        seller_id: the PK of the user - the owner of the listing.
     """
     from django.contrib.auth import get_user_model
 
@@ -106,7 +108,7 @@ def import_lot_task(self, lot_data: dict, seller_id: int):
     try:
         seller = User.objects.get(pk=seller_id)
     except User.DoesNotExist:
-        logger.error('import_lot_task: seller pk=%s не найден', seller_id)
+        logger.error('import_lot_task: seller pk=%s not found', seller_id)
         return {'error': f'seller {seller_id} not found'}
 
     vehicle, listing, created = import_lot(lot_data, seller)
@@ -117,9 +119,10 @@ def import_lot_task(self, lot_data: dict, seller_id: int):
     return {'vehicle_id': vehicle.pk, 'listing_id': listing.pk, 'created': created}
 
 
-# ─── Уведомления (реализация промта 11) ──────────────────────────────────────
+# ─── Notifications (implementation of prompt 11) ─────────────────────────────
 
-# Паузы повторов уведомлений: 60, 120, 240 с (как у писем, 3.4a); пауза flood control ограничена 10 минутами.
+# Pauses of notification retries: 60, 120, 240 s (as for emails, 3.4a); the flood-control pause is limited to
+# 10 minutes.
 TELEGRAM_RETRY_BACKOFF = 60
 TELEGRAM_RETRY_BACKOFF_MAX = 900
 RETRY_AFTER_MAX_COUNTDOWN = 600
@@ -135,17 +138,21 @@ RETRY_AFTER_MAX_COUNTDOWN = 600
 )
 def send_notification(self, user_id: int, text: str, buttons=None, group=None, listing_id=None, kind=''):
     """
-    Отправляет Telegram-уведомление привязанному пользователю через адаптер `telegram_bot.provider`.
-    Telegram не налаштовано -> {'sent': False, 'reason': 'not_configured'}; пропуск виден в статусе интеграций.
+    Sends a Telegram notification to the linked user via the adapter `telegram_bot.provider`.
+    Telegram not configured -> {'sent': False, 'reason': 'not_configured'}; the skip is visible in the
+    integration status.
 
-    Сетевой сбой (провайдер превращает TelegramNetworkError в ConnectionError) повторяется базой ResilientTask
-    с растущей паузой; TelegramRetryAfter - `self.retry(countdown=retry_after)`. После исчерпания повторов
-    задача падает, а сигнал task_failure пишет FailedTask (8.9). Аргументы (текст) в учёте сводятся к длине.
+    A network failure (the provider turns TelegramNetworkError into ConnectionError) is retried by the
+    ResilientTask
+    base with a growing pause; TelegramRetryAfter - `self.retry(countdown=retry_after)`. After the retries are
+    exhausted the task fails, and the task_failure signal writes FailedTask (8.9). Arguments (text) are
+    reduced to
+    length in the accounting.
 
     Args:
-        user_id: PK CustomUser.
-        text: текст сообщения.
-        buttons: список dict {text, url} для inline-кнопок (необязательно).
+        user_id: PK of CustomUser.
+        text: message text.
+        buttons: list of dicts {text, url} for inline buttons (optional).
         group: notification group (9.20): its switch and the quiet hours apply. None - sent at once.
         listing_id: the message is about this ad being in the catalog; a held one is dropped once it is not.
         kind: the notification type, when a held message has one more condition (notifications/deferred.py).
@@ -159,21 +166,21 @@ def send_notification(self, user_id: int, text: str, buttons=None, group=None, l
 
     provider = get_telegram_provider()
     if not provider.is_configured():
-        # Явный отказ вместо «тихого» пропуска: счётчик пропусков покажет это в статусе (3.4b).
+        # An explicit refusal instead of a "silent" skip: the skip counter will show it in the status (3.4b).
         record_skip('telegram')
-        logger.info('send_notification: Telegram не налаштовано, пропуск')
+        logger.info('send_notification: Telegram not configured, skipping')
         return {'sent': False, 'reason': NOT_CONFIGURED}
 
     User = get_user_model()
     try:
         user = User.objects.get(pk=user_id)
     except User.DoesNotExist:
-        logger.error('send_notification: user pk=%s не найден', user_id)
+        logger.error('send_notification: user pk=%s not found', user_id)
         return {'sent': False, 'reason': 'user not found'}
 
     telegram_id = getattr(user, 'telegram_id', None)
     if not telegram_id:
-        logger.info('send_notification: user pk=%s не привязан к Telegram, пропуск', user_id)
+        logger.info('send_notification: user pk=%s not linked to Telegram, skipping', user_id)
         return {'sent': False, 'reason': 'not linked'}
 
     if group:
@@ -186,7 +193,7 @@ def send_notification(self, user_id: int, text: str, buttons=None, group=None, l
             preferences.log_delivery(user_id, preferences.TELEGRAM, DeliveryLog.Status.DEFERRED, group)
             return {'sent': False, 'reason': 'deferred'}
 
-    # В лог идёт только pk пользователя, telegram_id не пишем (03-S4 / 07-S9).
+    # Only the user's pk goes into the log; telegram_id is not written (03-S4 / 07-S9).
     from aiogram.exceptions import TelegramRetryAfter
 
     from integrations.base import record_error
@@ -195,12 +202,13 @@ def send_notification(self, user_id: int, text: str, buttons=None, group=None, l
     try:
         result = provider.send_message(telegram_id, text, buttons=buttons)
     except TelegramRetryAfter as exc:
-        # Только пауза: в тексте исключения бывает chat_id (telegram_id), а у MaxRetriesExceededError - args (текст).
+        # Only the pause: the exception text may contain chat_id (telegram_id), and MaxRetriesExceededError has args
+        # (the text).
         retry_after = exc.retry_after
     if retry_after is not None:
-        # Вне блока except: у нового исключения нет __context__ с исходным TelegramRetryAfter.
+        # Outside the except block: a new exception has no __context__ with the original TelegramRetryAfter.
         record_error('telegram', RuntimeError('TelegramRetryAfter'))
-        logger.warning('send_notification: user pk=%s flood control, повтор через %ss', user_id, retry_after)
+        logger.warning('send_notification: user pk=%s flood control, retry in %ss', user_id, retry_after)
         flood = ConnectionError('TelegramRetryAfter')
         flood.retry_after = retry_after  # a direct caller (lot alerts) has to wait this long too
         if self.request.retries >= self.max_retries:
@@ -212,12 +220,12 @@ def send_notification(self, user_id: int, text: str, buttons=None, group=None, l
         DeliveryLog.Status.SENT if result.ok else DeliveryLog.Status.FAILED, group or '')
     if not result.ok:
         if result.reason == 'TelegramForbiddenError':
-            # Пользователь заблокировал бота: привязка мертва, дальше слать некуда (5.4, 07-Q13).
+            # The user blocked the bot: the binding is dead, there is nowhere to send further (5.4, 07-Q13).
             from telegram_bot.models import unlink_telegram
             unlink_telegram(user.pk, only_telegram_id=telegram_id)
-            logger.info('send_notification: user pk=%s заблокировал бота, Telegram отвязан', user_id)
+            logger.info('send_notification: user pk=%s blocked the bot, Telegram unlinked', user_id)
             return {'sent': False, 'reason': 'blocked'}
-        # Прочие ошибки API (в т.ч. TelegramBadRequest) не повторяются: привязка не трогается.
+        # Other API errors (including TelegramBadRequest) are not retried: the binding is not touched.
         return {'sent': False, 'reason': result.reason}
     return {'sent': True}
 

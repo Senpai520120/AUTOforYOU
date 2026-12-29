@@ -1,4 +1,5 @@
-"""Алерт о росте упавших Celery-задач (задача 9.55, остаток): порог, окно, дедупликация, состав текста."""
+"""Alert about growth of failed Celery tasks (task 9.55, remainder): threshold, window, deduplication,
+text."""
 from datetime import timedelta
 from unittest import mock
 
@@ -62,7 +63,7 @@ class FailedTaskAlertTests(CleanCacheTestCase):
     def test_tenfold_growth_with_same_tasks_alerts_again(self):
         fail('leads.tasks.notify', 3)
         self.run_task()
-        fail('leads.tasks.notify', 7)  # 3 -> 10: другой порядок величины
+        fail('leads.tasks.notify', 7)  # 3 -> 10: a different order of magnitude
         self.assertEqual(self.run_task().call_count, 1)
 
     def test_more_than_ten_task_names_are_truncated_but_all_count_for_key(self):
@@ -102,7 +103,7 @@ class FailedTaskAlertTests(CleanCacheTestCase):
                 self.assertLogs('core.tasks', level='WARNING') as logs:
             alert_failed_task_growth()
         self.assertEqual((tg.call_count, mail.call_count), (0, 0))
-        self.assertIn('канал алерта не настроен', logs.output[0])
+        self.assertIn('the alert channel is not configured', logs.output[0])
 
     def test_email_channel(self):
         fail(count=3)
@@ -127,7 +128,7 @@ class FailedTaskAlertTests(CleanCacheTestCase):
                 self.assertLogs('core.tasks', level='WARNING') as logs:
             alert_failed_task_growth()
         self.assertNotIn('-100777', logs.output[0])
-        self.assertEqual(self.run_task().call_count, 1)  # ключ дедупликации снят: следующий запуск шлёт снова
+        self.assertEqual(self.run_task().call_count, 1)  # the deduplication key is cleared: the next run sends again
 
     def test_rejected_by_telegram_allows_retry(self):
         fail(count=3)

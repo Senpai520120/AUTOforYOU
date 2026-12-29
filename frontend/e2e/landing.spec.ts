@@ -1,10 +1,12 @@
 /**
- * E2E: сторінки моделей «Пригон з США» (задача 2.16b).
+ * E2E: "Import from the USA" model pages (task 2.16b).
  *
- * Дані: e2e_seed створює опубліковану `e2e-toyota-camry` (розрахунок за ставками з seed_rates) і чернетку
- * `e2e-draft`. SSR і sitemap кешуються fetch'ем (LANDING_REVALIDATE_SECONDS), а сторінки могли відкрити
- * до e2e_seed, тому перші перевірки обгорнуті в toPass з перезавантаженням. Суми беремо з публічного API
- * і порівнюємо з тим, що показано: фронт нічого не рахує.
+ * Data: e2e_seed creates the published `e2e-toyota-camry` (calculation by rates from seed_rates) and the
+ * draft `e2e-draft`.
+ * SSR and sitemap are cached by fetch (LANDING_REVALIDATE_SECONDS), and the pages could have been opened
+ * before
+ * e2e_seed, so the first checks are wrapped in toPass with a reload. The sums are taken from the public API
+ * and compared with what is shown: the frontend calculates nothing.
  */
 import type { Page, Request } from '@playwright/test';
 import { test, expect } from './fixtures';
@@ -35,7 +37,7 @@ async function fillLead(page: Page, name: string, consent = true) {
   await form.getByLabel(/передачу моїх контактних даних партнеру/).check();
 }
 
-test('головна показує ту саму суму «під ключ», що й сторінка моделі', async ({ page, request }) => {
+test('home page shows the same turnkey total as the model page', async ({ page, request }) => {
   const { calculation } = await (await request.get(`${API}/api/v1/landings/${SLUG}/`)).json();
   const row = page.getByTestId('hero-estimates').getByRole('link', { name: /Toyota Camry/ });
   await expect(async () => {
@@ -47,19 +49,20 @@ test('головна показує ту саму суму «під ключ», 
   expect((await row.textContent())?.replace(/\s/g, '')).toContain(`$${usd}${uah}грн`);
 });
 
-test.describe('Сторінка моделі', () => {
-  test('успіх: H1, підсумок = API, «орієнтовний», дата ставок, термін, SEO, sitemap, форма передзаповнена', async ({ page, request }) => {
+test.describe('Model page', () => {
+  test('success: H1, total = API, "approximate", date of rates, term, SEO, sitemap, form pre-filled', async ({ page, request }) => {
     test.setTimeout(150_000);
     await openLanding(page);
     const api = await (await request.get(`${API}/api/v1/landings/${SLUG}/`)).json();
 
     await expect(page.getByTestId('landing-h1')).toHaveText('Пригон [E2E] Toyota Camry з США — ціна під ключ');
-    // 9.51: перелік «що не входить» — той самий, що в API (текст правиться в адмінці)
+    // 9.51: the list of «not included» is the same as in the API (the text is edited in the admin)
     expect(api.calculation.exclusions.length).toBeGreaterThan(0);
     await expect(page.getByTestId('calc-exclusions')).toContainText(api.calculation.exclusions[0]);
     expect(digits(await page.getByTestId('landing-total-usd').textContent()))
       .toBe(Math.round(Number(api.calculation.total_usd_full)));
-    // 10.1: «РАЗОМ» включає акциз, ПДВ і пенсійний збір, тож строго більше суми без митних платежів
+    // 10.1: «РАЗОМ» includes excise, VAT and the pension fee, so it is strictly more than the sum without
+    // customs payments
     expect(Number(api.calculation.total_usd_full)).toBeGreaterThan(Number(api.calculation.total_usd));
     expect(digits(await page.getByTestId('landing-total-uah').textContent()))
       .toBe(Math.round(Number(api.calculation.total_uah)));
@@ -76,20 +79,21 @@ test.describe('Сторінка моделі', () => {
     await expect(page.getByTestId('landing-calc-link')).toHaveAttribute('href', /^\/calculator\?.*engine_cc=2000/);
     await expect(page.getByRole('navigation', { name: 'Корисні посилання' }).getByRole('link', { name: 'Як працює пригон' })).toHaveAttribute('href', '/how-it-works');
 
-    // SEO: canonical, OG, robots не noindex.
+    // SEO: canonical, OG, robots are not noindex.
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', new RegExp(`/prigon/${SLUG}$`));
     await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', /Пригон \[E2E\] Toyota Camry з США/);
     await expect(page.locator('meta[property="og:image"]')).toHaveCount(1);
-    // Кореневий layout завжди віддає robots «index, follow»; перевіряємо, що noindex немає.
+    // The root layout always gives robots "index, follow"; we check that there is no noindex.
     expect(await page.locator('meta[name="robots"]').getAttribute('content')).not.toContain('noindex');
     expect(await page.content()).not.toContain('ПЕРЕВІРИТИ');
 
-    // Форма передзаповнена маркою/моделлю й бюджетом з розрахунку; липкої панелі на десктопі немає.
+    // The form is pre-filled with make/model and budget from the calculation; there is no sticky panel on
+    // desktop.
     await expect(page.getByTestId('lead-vehicle')).toContainText('[E2E] Toyota Camry');
     await expect(page.getByLabel(/Бюджет/)).toHaveValue(String(Math.round(Number(api.calculation.total_usd_full))));
     await expect(page.getByTestId('landing-mobile-bar')).toBeHidden();
 
-    // Sitemap: сторінка є, чернетки немає.
+    // Sitemap: the page is there, the draft is not.
     await expect(async () => {
       const xml = await (await request.get('/sitemap.xml')).text();
       expect(xml).toContain(`/prigon/${SLUG}`);
@@ -97,12 +101,12 @@ test.describe('Сторінка моделі', () => {
     }).toPass({ timeout: 60_000, intervals: [5_000] });
   });
 
-  test('заявка: 201, source=landing, код AFY; підміна сум у запиті не змінює снимок', async ({ page, request, api }) => {
+  test('request: 201, source=landing, code AFY; substitution of sums in the request does not change the snapshot', async ({ page, request, api }) => {
     test.setTimeout(150_000);
     await openLanding(page);
     const landing = await (await request.get(`${API}/api/v1/landings/${SLUG}/`)).json();
     const name = `[E2E] Лендінг ${Date.now()}`;
-    // Клієнт «підміняє» суми й снимок: сервер має їх ігнорувати.
+    // The client "substitutes" the sums and the snapshot: the server must ignore them.
     await page.route((u) => u.pathname.endsWith('/api/v1/leads/'), async (route) => {
       if (route.request().method() !== 'POST') return route.continue();
       const body = route.request().postDataJSON();
@@ -128,7 +132,7 @@ test.describe('Сторінка моделі', () => {
     expect(detail.calculation_snapshot.total_usd_full).toBe(landing.calculation.total_usd_full);
   });
 
-  test('без згоди на обробку ПДн запит не йде', async ({ page }) => {
+  test('without consent to personal data processing the request is not sent', async ({ page }) => {
     test.setTimeout(150_000);
     await openLanding(page);
     await fillLead(page, '[E2E] Без згоди', false);
@@ -138,7 +142,7 @@ test.describe('Сторінка моделі', () => {
     await expect(page.getByText('Потрібна згода на обробку персональних даних.')).toBeVisible();
   });
 
-  test('обхід: чернетка й неіснуюча сторінка - 404, у sitemap їх немає', async ({ page, request }) => {
+  test('bypass: draft and non-existent page — 404, they are not in the sitemap', async ({ page, request }) => {
     for (const slug of ['e2e-draft', 'no-such-model']) {
       const res = await page.goto(`/prigon/${slug}`);
       expect(res?.status()).toBe(404);
@@ -149,7 +153,7 @@ test.describe('Сторінка моделі', () => {
     expect(xml).not.toContain('e2e-draft');
   });
 
-  test('індекс /prigon: ціна «від» = ціні на сторінці моделі, дата ставок, вступ з адмінки', async ({ page, request }) => {
+  test('index /prigon: the "from" price = the price on the model page, date of rates, intro from the admin', async ({ page, request }) => {
     test.setTimeout(150_000);
     const api = await (await request.get(`${API}/api/v1/landings/${SLUG}/`)).json();
     await expect(async () => {
@@ -165,7 +169,7 @@ test.describe('Сторінка моделі', () => {
     await expect(card).toContainText(`ставки від ${d}.${m}.${y}`);
   });
 
-  test('індекс /prigon: опубліковані моделі є, чернетки немає', async ({ page }) => {
+  test('index /prigon: published models are there, drafts are not', async ({ page }) => {
     test.setTimeout(150_000);
     await expect(async () => {
       await page.goto('/prigon');
@@ -175,7 +179,7 @@ test.describe('Сторінка моделі', () => {
     await expect(page.getByTestId('landing-index')).not.toContainText('Чернетка');
   });
 
-  test('«Як працює пригон»: блок популярних моделей веде на сторінку моделі', async ({ page }) => {
+  test('"How import works": the block of popular models leads to the model page', async ({ page }) => {
     test.setTimeout(150_000);
     await expect(async () => {
       await page.goto('/how-it-works');
@@ -185,7 +189,7 @@ test.describe('Сторінка моделі', () => {
     await expect(page).toHaveURL(new RegExp(`/prigon/${SLUG}$`));
   });
 
-  test('перехід у калькулятор: ціна передзаповнена; сміття в параметрі не ламає сторінку', async ({ page, request }) => {
+  test('transition to the calculator: price is pre-filled; garbage in the parameter does not break the page', async ({ page, request }) => {
     test.setTimeout(150_000);
     await openLanding(page);
     const api = await (await request.get(`${API}/api/v1/landings/${SLUG}/`)).json();
@@ -195,13 +199,14 @@ test.describe('Сторінка моделі', () => {
     for (const junk of ['abc', '-5', '0', '99999999999', '<script>']) {
       const res = await page.goto(`/calculator?auction_price_usd=${encodeURIComponent(junk)}`);
       expect(res?.status()).toBe(200);
-      await expect(page.locator('#auction_price_usd')).toHaveValue('');  // 10.17: порожнє поле, а не чуже значення
+      await expect(page.locator('#auction_price_usd')).toHaveValue('');  // 10.17: an empty field, not someone else's value
     }
   });
 
-  // Задача 10.9: ссылки на лендинги (шапка, подвал, главная), крошки, «Схожі моделі».
-  // Серверный кеш fetch (LANDING_REVALIDATE_SECONDS) мог запомнить пустой список до e2e_seed: toPass с перезагрузкой.
-  test('шапка: «Ціни за моделями» веде на /prigon @smoke', async ({ page }) => {
+  // Task 10.9: links to landings (header, footer, home page), breadcrumbs, «Схожі моделі».
+  // The fetch server cache (LANDING_REVALIDATE_SECONDS) could have remembered an empty list before e2e_seed:
+  // toPass with reload.
+  test('header: «Ціни за моделями» leads to /prigon @smoke', async ({ page }) => {
     test.setTimeout(150_000);
     await expect(async () => {
       await page.goto('/calculator');
@@ -212,7 +217,7 @@ test.describe('Сторінка моделі', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Пригон авто з США' })).toBeVisible();
   });
 
-  test('підвал: «Пригон авто з США» веде на /prigon @smoke', async ({ page }) => {
+  test('footer: «Пригон авто з США» leads to /prigon @smoke', async ({ page }) => {
     test.setTimeout(150_000);
     await expect(async () => {
       await page.goto('/calculator');
@@ -222,7 +227,7 @@ test.describe('Сторінка моделі', () => {
     await expect(page).toHaveURL(/\/prigon$/);
   });
 
-  test('головна: «Популярні моделі» з [E2E] Toyota Camry, без чернетки, веде на сторінку моделі @smoke', async ({ page }) => {
+  test('home page: «Популярні моделі» with [E2E] Toyota Camry, without the draft, leads to the model page @smoke', async ({ page }) => {
     test.setTimeout(150_000);
     await expect(async () => {
       await page.goto('/');
@@ -236,7 +241,7 @@ test.describe('Сторінка моделі', () => {
     await expect(page).toHaveURL(new RegExp(`/prigon/${SLUG}$`));
   });
 
-  test('сторінка моделі: видимі крихти збігаються з BreadcrumbList, остання без посилання @smoke', async ({ page }) => {
+  test('model page: visible breadcrumbs match BreadcrumbList, the last one has no link @smoke', async ({ page }) => {
     test.setTimeout(150_000);
     await openLanding(page);
     const nav = page.getByRole('navigation', { name: 'Хлібні крихти' });
@@ -258,9 +263,9 @@ test.describe('Сторінка моделі', () => {
     expect(html).toEqual(names);
   });
 
-  test('сторінка моделі: «Схожі моделі» з іншою моделлю, без поточної, не довші ліміту (6) @smoke', async ({ page }) => {
+  test('model page: «Схожі моделі» with another model, without the current one, no longer than the limit (6) @smoke', async ({ page }) => {
     test.setTimeout(150_000);
-    // e2e_seed публікує два [E2E]-лендинги однієї марки: Toyota Camry (поточний) і Honda Accord.
+    // e2e_seed publishes two [E2E] landings of one make: Toyota Camry (current) and Honda Accord.
     await expect(async () => {
       await page.goto(URL);
       await expect(page.getByTestId('similar-models')).toBeVisible(ONE_LOOK);
@@ -272,7 +277,7 @@ test.describe('Сторінка моделі', () => {
     expect(await block.getByTestId('popular-model').count()).toBeLessThanOrEqual(6);
   });
 
-  test('10.10: «Коротко про модель» і FAQ на Camry; FAQPage JSON-LD збігається з питаннями', async ({ page }) => {
+  test('10.10: «Коротко про модель» and FAQ on Camry; FAQPage JSON-LD matches the questions', async ({ page }) => {
     test.setTimeout(150_000);
     await openLanding(page);
     const facts = page.getByTestId('model-facts');
@@ -294,7 +299,7 @@ test.describe('Сторінка моделі', () => {
     expect(block.mainEntity[0].acceptedAnswer.text).toBe('[E2E] Перша відповідь.');
   });
 
-  test('10.10: без FAQ і без покоління (Honda Accord) блоку FAQ і FAQPage немає', async ({ page }) => {
+  test('10.10: without FAQ and without generation (Honda Accord) there is no FAQ block and no FAQPage', async ({ page }) => {
     test.setTimeout(150_000);
     await expect(async () => {
       await page.goto('/prigon/e2e-honda-accord');
@@ -308,13 +313,13 @@ test.describe('Сторінка моделі', () => {
     expect(types).not.toContain('FAQPage');
   });
 
-  test.fixme('LAND-2 → пункт «Пригон» і блок «Популярні моделі» приховані при порожньому довіднику (потрібен стек без опублікованих лендингів)', async () => {});
+  test.fixme('LAND-2 → «Пригон» and «Популярні моделі» hidden when the directory is empty (needs a stack without landings)', async () => {});
 
-  test.fixme('LAND-1 → SSR-запит Next не перехоплюється page.route: чесну помилку при недоступному API перевірити на стеку без backend', async () => {});
+  test.fixme('LAND-1 → Next SSR request is not intercepted by page.route: check the error with the API down (no backend)', async () => {});
 });
 
-test.describe('Сторінка моделі на мобільному @mobile', () => {
-  test('липка панель «Залишити заявку» видима й веде до форми', async ({ page }) => {
+test.describe('model page on mobile @mobile', () => {
+  test('sticky panel «Залишити заявку» is visible and leads to the form', async ({ page }) => {
     test.setTimeout(150_000);
     await openLanding(page);
     const bar = page.getByTestId('landing-mobile-bar');
@@ -324,7 +329,7 @@ test.describe('Сторінка моделі на мобільному @mobile',
     await expect(page.getByLabel("Ім'я")).toBeFocused();
   });
 
-  test('бургер-меню: «Ціни за моделями» веде на /prigon', async ({ page }) => {
+  test('burger menu: «Ціни за моделями» leads to /prigon', async ({ page }) => {
     test.setTimeout(150_000);
     await expect(async () => {
       await page.goto('/calculator');

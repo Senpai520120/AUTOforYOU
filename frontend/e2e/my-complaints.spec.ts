@@ -1,13 +1,13 @@
 /**
- * E2E: «Мої скарги» (ROADMAP 9.40) і причина «Підозра на розшук або заставу» (9.28).
- * Дані — e2e_seed: active «[E2E] Skoda Octavia» продавця seller; скаржиться dealer.
+ * E2E: «Мої скарги» (ROADMAP 9.40) and the reason «Підозра на розшук або заставу» (9.28).
+ * Data - e2e_seed: active «[E2E] Skoda Octavia» of the seller seller; the dealer complains.
  */
 import { test, expect, storageStatePath } from './fixtures';
 
-test.describe('Мої скарги (9.40)', () => {
+test.describe('«Мої скарги» (9.40)', () => {
   test.use({ storageState: storageStatePath('dealer') });
 
-  test('скарга з причиною про розшук зʼявляється в кабінеті як нова', async ({ page, api }) => {
+  test('a complaint with the reason about a wanted vehicle appears in the account as new', async ({ page, api }) => {
     const seller = await api('seller');
     const body = await (await seller.get('/api/v1/local/my-listings/')).json();
     const items: { id: number; description: string }[] = Array.isArray(body) ? body : body.results;

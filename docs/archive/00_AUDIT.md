@@ -1,110 +1,109 @@
-# Промт 00 — Полный аудит репозитория и генерация задач
+# Prompt 00 — Full repository audit and generation of tasks
 
-> Как запускать: новая сессия Claude Code в корне репозитория, режим планирования выключен
-> (Claude должен создавать файлы в docs/, но **не менять код**). Вставить текст ниже целиком.
-> Если сессия прервалась или закончился лимит: `/clear` → «Продолжи docs/archive/prompts/00_AUDIT.md
-> с первого незавершённого пункта в docs/audit/STATUS.md».
+> How to run: a new Claude Code session in the repository root, planning mode off
+> (Claude must create files in docs/, but **not change the code**). Paste the text below in full.
+> If the session was interrupted or the limit ran out: `/clear` → "Continue docs/archive/prompts/00_AUDIT.md
+> from the first unfinished item in docs/audit/STATUS.md".
 
 ---
 
-Прочитай `docs/BRIEF.md` и `CLAUDE.md`. Это главные документы проекта.
+Read `docs/BRIEF.md` and `CLAUDE.md`. These are the main documents of the project.
 
-## Задача
+## Task
 
-Провести полный детальный аудит репозитория AUTOforYOU и по его итогам составить ROADMAP.md
-и файлы задач. **Код проекта не менять.** Разрешено создавать и редактировать файлы только в
-`docs/audit/`, `docs/tasks/`, а также `ROADMAP.md` и `docs/LAUNCH_CHECKLIST.md`.
-Можно запускать тесты и сборку, чтобы узнать текущее состояние, но не исправлять их.
+Carry out a full detailed audit of the AUTOforYOU repository and, based on its results, compose ROADMAP.md
+and the task files. **Do not change the project code.** It is allowed to create and edit files only in
+`docs/audit/`, `docs/tasks/`, and also `ROADMAP.md` and `docs/LAUNCH_CHECKLIST.md`.
+You may run tests and the build to find out the current state, but do not fix them.
 
-## Как беречь контекст (обязательно)
+## How to save context (mandatory)
 
-- Работай **пакетами**. Каждый пакет выполняет **отдельный субагент**: он полностью читает все файлы
-  своего пакета (кроме миграций — у них только список и назначение) и пишет отчёт в файл.
-- В основной контекст субагент возвращает **только раздел «Итог» (не больше 15 строк)**.
-  Детали остаются в файле.
-- После каждого пакета обнови `docs/audit/STATUS.md`: пакет, статус (готово/в процессе), файл отчёта,
-  дата. Это точка восстановления после `/clear`.
-- Не читай в основном контексте то, что уже разобрал субагент. Для сводки используй файлы отчётов.
+- Work in **packages**. Each package is handled by a **separate subagent**: it fully reads all files
+  of its package (except migrations — for them only the list and the purpose) and writes a report to a file.
+- To the main context the subagent returns **only the section "Summary" (no more than 15 lines)**.
+  The details stay in the file.
+- After each package, update `docs/audit/STATUS.md`: the package, status (done/in progress), the report file,
+  the date. This is the recovery point after `/clear`.
+- Do not read in the main context what a subagent has already analysed. For the summary use the report files.
 
-## Фаза A — карта репозитория
+## Phase A — repository map
 
-Создай `docs/audit/00_MAP.md`: дерево каталогов, назначение каждого модуля, число строк,
-связи между модулями (кто кого импортирует, какие модели ссылаются друг на друга),
-все URL бэкенда и все роуты фронтенда. Создай `docs/audit/STATUS.md` со списком пакетов ниже.
+Create `docs/audit/00_MAP.md`: the directory tree, the purpose of each module, the number of lines,
+links between modules (who imports whom, which models refer to each other),
+all backend URLs and all frontend routes. Create `docs/audit/STATUS.md` with the list of packages below.
 
-## Фаза B — аудит по пакетам
+## Phase B — audit by packages
 
-| № | Пакет | Что входит |
+| № | Package | What is included |
 |---|---|---|
-| 01 | Аккаунты и ядро | `users/`, `core/` (settings, urls, celery) |
-| 02 | Калькулятор | `pricing/` |
-| 03 | Интеграции | `integrations/` |
-| 04 | Пригон | `listings/`, `vehicles/`, `cars/`, `shipments/` |
-| 05 | Объявления UA | `local_listings/`, `favorites/`, `saved_searches/`, `reports/` |
-| 06 | Сделки и общение | `deals/`, `messaging/`, `notifications/`, `payments/` |
-| 07 | Telegram-бот | `telegram_bot/` |
-| 08 | Фронтенд: аккаунт и каркас | `frontend/app/{login,register,me,layout.tsx,page.tsx,error*,not-found.tsx}`, `components/{layout,ui}`, `lib/`, `api/client.ts`, `api/me.ts` |
-| 09 | Фронтенд: пригон | `app/{calculator,listings,b2b,dealers}`, `components/{calculator,listings}`, соответствующие `api/*.ts` |
-| 10 | Фронтенд: объявления и общение | `app/{ua,local}`, `components/{local,favorites,messaging,reports}`, соответствующие `api/*.ts` |
-| 11 | Фронтенд: юридическое и SEO | `app/{privacy,terms,rules,refund,cookies}`, `robots.ts`, `sitemap.ts`, `lib/consent.ts`, метаданные |
-| 12 | Инфраструктура | `docker/`, `nginx/`, `Dockerfile*`, `docker-compose.yml`, `deploy.sh`, `.github/workflows/`, `.env*.example`, `requirements.txt`, `package.json` |
-| 13 | Тесты | все `tests.py`, `tests/`, `frontend/e2e/`, `playwright.config.ts` — что покрыто и что нет |
+| 01 | Accounts and core | `users/`, `core/` (settings, urls, celery) |
+| 02 | Calculator | `pricing/` |
+| 03 | Integrations | `integrations/` |
+| 04 | Import from the USA («пригон») | `listings/`, `vehicles/`, `cars/`, `shipments/` |
+| 05 | Listings UA | `local_listings/`, `favorites/`, `saved_searches/`, `reports/` |
+| 06 | Deals and communication | `deals/`, `messaging/`, `notifications/`, `payments/` |
+| 07 | Telegram bot | `telegram_bot/` |
+| 08 | Frontend: account and frame | `frontend/app/{login,register,me,layout.tsx,page.tsx,error*,not-found.tsx}`, `components/{layout,ui}`, `lib/`, `api/client.ts`, `api/me.ts` |
+| 09 | Frontend: import | `app/{calculator,listings,b2b,dealers}`, `components/{calculator,listings}`, the corresponding `api/*.ts` |
+| 10 | Frontend: listings and communication | `app/{ua,local}`, `components/{local,favorites,messaging,reports}`, the corresponding `api/*.ts` |
+| 11 | Frontend: legal and SEO | `app/{privacy,terms,rules,refund,cookies}`, `robots.ts`, `sitemap.ts`, `lib/consent.ts`, metadata |
+| 12 | Infrastructure | `docker/`, `nginx/`, `Dockerfile*`, `docker-compose.yml`, `deploy.sh`, `.github/workflows/`, `.env*.example`, `requirements.txt`, `package.json` |
+| 13 | Tests | all `tests.py`, `tests/`, `frontend/e2e/`, `playwright.config.ts` — what is covered and what is not |
 
-Отчёт каждого пакета — `docs/audit/<№>_<название>.md` по шаблону:
+The report of each package — `docs/audit/<№>_<name>.md` by the template:
 
 ```
-# Аудит: <пакет>
-## Состав
-Файлы, модели, эндпоинты/страницы (с путями).
-## Функции
-Таблица: функция | состояние (готово / частично / заглушка / сломано / отсутствует) | файл:строки | комментарий.
-## Сверка с BRIEF.md
-Совпадает / противоречит / не хватает — по пунктам брифа.
-## Безопасность и личные данные
-Конкретные проблемы с файлом и строкой, уровень: критично / важно / желательно.
-## Готовность к конфигурации
-Всё хардкодное (цены, ставки, ключи, контакты, URL, тексты), что должно уйти в .env или админку.
-Все заглушки, TODO, placeholder, demo-данные.
-## Качество кода
-Дублирование, ошибки, мёртвый код, N+1-запросы, отсутствующие индексы, обработка ошибок.
-## Тесты
-Что покрыто, что нет, какие Playwright-сценарии нужны.
-## Итог (≤15 строк)
-Главное для сводки.
+# Audit: <package>
+## Composition
+Files, models, endpoints/pages (with paths).
+## Functions
+Table: function | state (done / partial / stub / broken / missing) | file:lines | comment.
+## Check against BRIEF.md
+Matches / contradicts / missing — by the points of the brief.
+## Security and personal data
+Concrete problems with file and line, level: critical / important / desirable.
+## Readiness for configuration
+Everything hard-coded (prices, rates, keys, contacts, URLs, texts) that must go to .env or the admin.
+All stubs, TODO, placeholder, demo data.
+## Code quality
+Duplication, errors, dead code, N+1 queries, missing indexes, error handling.
+## Tests
+What is covered, what is not, which Playwright scenarios are needed.
+## Summary (≤15 lines)
+The main points for the summary.
 ```
 
-## Фаза C — сквозные проверки (по отчётам + точечно по коду)
+## Phase C — cross-cutting checks (by the reports + spot checks in the code)
 
-- `docs/audit/20_SCENARIOS.md` — пройди по коду сценарии от начала до конца и отметь, где каждый рвётся:
-  регистрация → подтверждение email → вход → сброс пароля → удаление аккаунта;
-  калькулятор → заявка → уведомление брокеру → работа брокера со статусом;
-  подача объявления → модерация → публикация → поиск → показ телефона → переписка → сделка → продвижение с оплатой;
-  дилер: заявка → верификация → B2B-доска;
-  контейнер: создание → смена статусов → уведомления клиенту;
-  бот: команды, уведомления, публикация в канал.
-- `docs/audit/21_SECURITY.md` — сводка по разделу 3 брифа: что выполнено, что нет, с файлами.
-- `docs/audit/22_CONFIG.md` — полный список того, что владелец должен будет заполнить
-  (переменные `.env`, модели в админке, внешние аккаунты). Это черновик `LAUNCH_CHECKLIST.md`.
-- `docs/audit/23_TESTS.md` — карта покрытия и список недостающих Playwright- и Django-тестов.
+- `docs/audit/20_SCENARIOS.md` — go through the code of the scenarios from start to finish and mark where each one breaks:
+  registration → email confirmation → sign-in → password reset → account deletion;
+  calculator → request → notification to the broker → the broker's work with the status;
+  posting a listing → moderation → publication → search → showing the phone → correspondence → deal → promotion with payment;
+  dealer: request → verification → B2B board;
+  container: creation → status changes → notifications to the client;
+  bot: commands, notifications, publication to the channel.
+- `docs/audit/21_SECURITY.md` — summary by section 3 of the brief: what is done, what is not, with files.
+- `docs/audit/22_CONFIG.md` — the full list of what the owner will have to fill in
+  (`.env` variables, models in the admin, external accounts). This is a draft of `LAUNCH_CHECKLIST.md`.
+- `docs/audit/23_TESTS.md` — the coverage map and the list of missing Playwright and Django tests.
 
-Запусти `python manage.py test` и `npm run build` (и e2e, если среда позволяет) и запиши фактический
-результат. Ничего не исправляй.
+Run `python manage.py test` and `npm run build` (and e2e, if the environment allows it) and record the actual
+result. Fix nothing.
 
-## Фаза D — план и задачи
+## Phase D — plan and tasks
 
-1. `docs/AUDIT_SUMMARY.md` — общая картина (1–2 страницы): процент готовности по направлениям,
-   топ-15 критичных проблем, противоречия брифу.
-2. `ROADMAP.md` — этапы 0–7 из брифа, в каждом задачи размером 1–3 сессии, с чек-боксами,
-   номерами и зависимостями. Порядок внутри этапа: сначала то, от чего зависит остальное.
-3. Для **каждой** задачи — файл `docs/tasks/<этап>.<номер>-<название>.md` строго по шаблону
-   из раздела 7 брифа. Каждая задача ссылается на конкретные файлы и строки из аудита.
-   Каждая находка «критично» и «важно» из отчётов должна попасть в какую-то задачу — в конце проверь
-   это и выведи таблицу «находка → задача».
-4. `docs/LAUNCH_CHECKLIST.md` — из `22_CONFIG.md`: что заполняет владелец, где взять, как проверить.
-5. `docs/QUESTIONS.md` — только вопросы, без ответа на которые нельзя начать задачи этапов 0–7.
-   Вопросы про реальные цены и ключи сюда не включать — они в LAUNCH_CHECKLIST.
+1. `docs/AUDIT_SUMMARY.md` — the general picture (1–2 pages): the percentage of readiness by areas, the top 15 critical problems, contradictions with the brief.
+2. `ROADMAP.md` — stages 0–7 from the brief, in each of them tasks of 1–3 sessions in size, with checkboxes,
+   numbers and dependencies. The order inside a stage: first what the rest depends on.
+3. For **each** task — a file `docs/tasks/<stage>.<number>-<name>.md` strictly by the template
+   from section 7 of the brief. Each task refers to concrete files and lines from the audit.
+   Each finding critical and important from the reports must get into some task — at the end check
+   this and output a table «находка → задача» (finding → task).
+4. `docs/LAUNCH_CHECKLIST.md` — from `22_CONFIG.md`: what the owner fills in, where to get it, how to check it.
+5. `docs/QUESTIONS.md` — only questions without answers to which the tasks of stages 0–7 cannot be started.
+   Do not include questions about real prices and keys here — they are in LAUNCH_CHECKLIST.
 
-## В конце
+## At the end
 
-Выведи короткий отчёт: сколько пакетов разобрано, сколько задач создано по этапам, 5 самых
-критичных проблем, вопросы из QUESTIONS.md. Остановись и жди моей команды. Ни одну задачу не начинай.
+Output a short report: how many packages were analysed, how many tasks were created by stage, the 5 most
+critical problems, the questions from QUESTIONS.md. Stop and wait for my command. Do not start any task.

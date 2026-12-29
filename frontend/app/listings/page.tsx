@@ -10,7 +10,7 @@ import type { Listing, PaginatedResponse } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
-/** Canonical — базовий шлях без query; сторінки з фільтрами не індексуються (задача 6.3). */
+/** Canonical — base path without query; pages with filters are not indexed (task 6.3). */
 export async function generateMetadata({
   searchParams,
 }: {
@@ -21,14 +21,15 @@ export async function generateMetadata({
     title: LOTS_LABEL,
     description:
       'Каталог автомобілів з аукціонів США Copart та IAAI. Фільтри за статусом, типом палива, ціною. В наявності та в дорозі.',
-    // Рішення 6.3a: canonical каталогу завжди /listings (без query); сторінки пагінації індексуються, з фільтрами — noindex.
-    // Сторінка поза діапазоном показує першу (fetchPaginated) — canonical /listings це покриває.
+    // Decision 6.3a: the catalog canonical is always /listings (without query); pagination pages are indexed,
+    // with filters — noindex.
+    // A page beyond the range shows the first one (fetchPaginated) — the canonical /listings covers it.
     path: '/listings',
     noindex: hasFilters(params),
   });
 }
 
-/** Має збігатися з ListingFilterSerializer (listings/serializers.py) плюс ordering з DRF. */
+/** Must match ListingFilterSerializer (listings/serializers.py) plus ordering from DRF. */
 const LISTING_FILTERS = [
   'status', 'fuel_type', 'min_price', 'max_price', 'currency', 'make', 'model', 'year_min', 'year_max',
   'source_auction', 'damage', 'search', 'ordering', 'page',

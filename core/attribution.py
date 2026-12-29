@@ -1,10 +1,11 @@
-"""Очистка источника визита (UTM, реферер, страница входа) - одна функция на все точки (задача 2.14).
+"""Cleaning of the visit source (UTM, referrer, entry page) - one function for all points (task 2.14).
 
-Используют заявка брокеру (2.1), регистрация и подача объявления. Никогда не бросает исключений:
-мусор в атрибуции не мешает отправке формы, он просто отбрасывается.
-- UTM: только ключи source/medium/campaign/content, значения [буквы, цифры, _ . -] до 100 символов.
-- referrer: только http/https и только origin (без пути, query и fragment - там бывают токены и ПДн).
-- страницы: только путь своего сайта, без query и fragment.
+Used by the broker lead (2.1), registration and listing submission. Never raises exceptions:
+garbage in the attribution does not block sending the form, it is simply discarded.
+- UTM: only the keys source/medium/campaign/content; values [letters, digits, _ . -] up to 100 characters.
+- referrer: only http/https and only the origin (no path, query or fragment - tokens and personal data may be
+  there).
+- pages: only the path of our own site, without query and fragment.
 """
 import re
 from urllib.parse import urlsplit
@@ -14,7 +15,7 @@ UTM_MAX_LEN = 100
 URL_MAX_LEN = 500
 
 _UTM_VALUE = re.compile(r'^[\w.\-]{1,100}$')
-# Управляющие символы (в т.ч. \x00): PostgreSQL не сохраняет NUL в текст - регистрация упала бы с 500.
+# Control characters (incl. \x00): PostgreSQL does not store NUL in text - registration would fail with 500.
 _CONTROL = re.compile(r'[\x00-\x1f\x7f]')
 
 
@@ -41,7 +42,7 @@ def _clean_referrer(value) -> str:
         return ''
     if parts.scheme not in ('http', 'https') or not host:
         return ''
-    # Только хост и порт: логин и пароль из https://user:pass@host не сохраняются.
+    # Only host and port: login and password from https://user:pass@host are not stored.
     return f'{parts.scheme}://{host}{f":{port}" if port else ""}'[:URL_MAX_LEN]
 
 
@@ -72,9 +73,9 @@ def _clean_page(value) -> str:
 
 
 def clean_attribution(data) -> dict:
-    """Тихо нормализует поля источника; никогда не бросает исключений.
+    """Quietly normalises the source fields; never raises exceptions.
 
-    Возвращает ровно ключи utm, referrer, entry_page_url, page_url.
+    Returns exactly the keys utm, referrer, entry_page_url, page_url.
     """
     if not isinstance(data, dict):
         data = {}

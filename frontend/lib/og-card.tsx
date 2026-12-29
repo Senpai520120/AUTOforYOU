@@ -5,27 +5,28 @@ import { SITE_NAME } from '@/lib/site';
 import { INTERNAL_API_URL, internalHeaders } from '@/lib/config.server';
 
 /**
- * Генерація OG-картинок (задача 6.3b).
+ * Generation of OG images (task 6.3b).
  *
- * Шрифт - локальний файл у репозиторії (frontend/assets, Noto Sans, SIL OFL 1.1),
- * з мережі в рантаймі нічого не вантажимо. Кирилиця, включно з Ї Є І Ґ, є в шрифті.
- * Картинка будується лише з публічних полів (марка, модель, рік, ціна): ні телефону, ні контактів.
+ * The font is a local file in the repository (frontend/assets, Noto Sans, SIL OFL 1.1),
+ * nothing is loaded from the network at runtime. Cyrillic, including Ї Є І Ґ, is in the font.
+ * The image is built only from public fields (make, model, year, price): no phone, no contacts.
  */
 export const OG_SIZE = { width: 1200, height: 630 } as const;
 export const OG_CONTENT_TYPE = 'image/png';
 
-/** Службовий заголовок X-OG-Variant: бренд-заглушка / картка з даними / картка з фото (для тестів). */
+/** Service header X-OG-Variant: brand stub / card with data / card with photo (for tests). */
 export type OgVariant = 'brand' | 'item' | 'photo';
 
-// Не довше, ніж живе сама сторінка (revalidate <= 60 с).
+// Not longer than the page itself lives (revalidate <= 60 s).
 export const ITEM_CACHE = 'public, max-age=60, s-maxage=60';
 
 const apiUrl = INTERNAL_API_URL;
 
-// Окрема змінна: /media/ у проді віддає nginx (том media), а не Django (там лише при DEBUG).
+// A separate variable: /media/ in production is served by nginx (the media volume), not by Django (there only
+// with DEBUG).
 const mediaUrl = process.env.INTERNAL_MEDIA_URL ?? 'http://nginx';
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
-// Лише фото оголошень: інші файли /media/ (трекінг, вкладення) у превью не потрапляють.
+// Only listing photos: other /media/ files (tracking, attachments) do not get into the preview.
 const PHOTO_PREFIX = '/media/local_listings/';
 
 const NAVY = '#0b1f3a';
@@ -42,7 +43,10 @@ async function fonts() {
   ];
 }
 
-/** Рендеримо у буфер одразу, щоб помилку генерації можна було перехопити (fallback), а не віддати обірваний потік. */
+/**
+ * We render into a buffer right away, so that a generation error can be caught (fallback) rather than sending
+ * a broken stream.
+ */
 async function render(element: React.ReactElement, cacheControl: string, variant: OgVariant): Promise<Response> {
   const img = new ImageResponse(element, { ...OG_SIZE, fonts: await fonts() });
   const body = await img.arrayBuffer();
@@ -67,7 +71,7 @@ function Brand() {
   return <div style={{ display: 'flex', fontSize: 40, fontWeight: 700, letterSpacing: 1 }}>{SITE_NAME}</div>;
 }
 
-/** Бренд-картинка без жодних цифр: головна, калькулятор, fallback при збої. */
+/** The brand image without any digits: home, calculator, fallback on failure. */
 export async function brandCard(
   tagline = 'Авто з США під ключ',
   sub = 'Калькулятор вартості, доставка, розмитнення, оголошення по Україні',
@@ -89,10 +93,10 @@ export async function brandCard(
 
 export interface ItemCardData {
   title: string;
-  /** Уже відформатована ціна з валютою об'єкта, без перерахунку за курсом. */
+  /** An already formatted price in the object's currency, without recalculation at the rate. */
   price: string;
   label: string;
-  /** data:-URL фото (лише для місцевих оголошень). */
+  /** data: URL of a photo (only for local listings). */
   photo?: string | null;
 }
 
@@ -102,7 +106,7 @@ function titleSize(title: string): number {
   return 52;
 }
 
-/** Картка лота/оголошення: марка, модель, рік, ціна; з фото або без. */
+/** The card of a lot/listing: make, model, year, price; with a photo or without. */
 export async function itemCard({ title, price, label, photo }: ItemCardData): Promise<Response> {
   return render(
     <div style={{ ...PAGE_STYLE, padding: 0, flexDirection: 'row' }}>
@@ -128,8 +132,10 @@ export async function itemCard({ title, price, label, photo }: ItemCardData): Pr
 }
 
 /**
- * Фото оголошення як data-URL. Тягнемо тільки з INTERNAL_MEDIA_URL (хост фіксований: SSRF неможливий),
- * лише шлях /media/local_listings/, без редіректів, з таймаутом; jpeg/png до 4 МБ. Інше - без фото.
+ * The photo of a listing as a data URL. Fetched only from INTERNAL_MEDIA_URL (the host is fixed: SSRF is
+ * impossible),
+ * only the path /media/local_listings/, without redirects, with a timeout; jpeg/png up to 4 MB. Otherwise —
+ * no photo.
  */
 export async function loadMediaPhoto(rawUrl: string | null | undefined): Promise<string | null> {
   if (!rawUrl) return null;
@@ -144,7 +150,7 @@ export async function loadMediaPhoto(rawUrl: string | null | undefined): Promise
     if (!res.ok) return null;
     const type = (res.headers.get('content-type') ?? '').split(';')[0].trim();
     if (type !== 'image/jpeg' && type !== 'image/png') return null;
-    // Великий файл відхиляємо до читання тіла.
+    // We reject a large file before reading the body.
     if (Number(res.headers.get('content-length') ?? 0) > MAX_PHOTO_BYTES) return null;
     const buf = await res.arrayBuffer();
     if (buf.byteLength === 0 || buf.byteLength > MAX_PHOTO_BYTES) return null;
@@ -156,7 +162,7 @@ export async function loadMediaPhoto(rawUrl: string | null | undefined): Promise
 
 export const notFoundResponse = () => new Response(null, { status: 404 });
 
-/** 'missing' - 404 API, 'error' - збій/мережа, 'ok' - дані. */
+/** 'missing' — API 404, 'error' — failure/network, 'ok' — data. */
 export async function fetchPublicJson<T>(
   path: string,
   revalidate = 60,

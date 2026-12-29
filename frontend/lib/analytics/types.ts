@@ -1,32 +1,32 @@
 /**
- * Адаптери веб-аналітики (задача 3.5).
+ * Web analytics adapters (task 3.5).
  *
- * Провайдер додається однією реалізацією цього інтерфейсу й записом у `PROVIDERS` (index.ts);
- * пікселі Meta/TikTok заплановані в «Рост» (9.29) і підключаються так само.
+ * A provider is added by one implementation of this interface and an entry in `PROVIDERS` (index.ts);
+ * the Meta/TikTok pixels are planned for the «Рост» (Growth) stage (9.29) and are connected the same way.
  */
 
-/** Публічні ID з /api/v1/site-settings/ (поле analytics). Порожній об'єкт = аналітики немає. */
+/** Public IDs from /api/v1/site-settings/ (the analytics field). An empty object = no analytics. */
 export interface PublicAnalytics {
   ga4_id?: string;
   cloudflare_token?: string;
 }
 
-/** Параметри події: лише категорії. Жодних імен, телефонів, email, id заявок і текстів. */
+/** Event parameters: categories only. No names, phones, emails, request ids or texts. */
 export type EventParams = { source?: 'calculator' | 'listing' | 'landing' | 'register' | 'home' | 'local_listing' | 'ad_landing' };
 
 export interface AnalyticsProvider {
   readonly key: string;
-  /** true — вмикається лише після «Прийняти всі»; false — працює без cookie й без згоди. */
+  /** true — switched on only after «Прийняти всі»; false — works without cookies and without consent. */
   readonly requiresConsent: boolean;
-  /** Ключ у PublicAnalytics, звідки береться ID. */
+  /** The key in PublicAnalytics from which the ID is taken. */
   readonly settingKey: keyof PublicAnalytics;
-  /** Перевірка формату ID: невалідний ID = провайдер вимкнено, нічого не вставляється. */
+  /** ID format check: an invalid ID = the provider is disabled, nothing is inserted. */
   isValidId(id: string): boolean;
   load(id: string): void;
-  /** Прибрати скрипт, вимкнути відправку, видалити cookie провайдера. */
+  /** Remove the script, turn off sending, delete the provider's cookies. */
   unload(): void;
-  /** Надіслати подію. Викликається лише коли провайдер завантажений. */
+  /** Send an event. Called only when the provider is loaded. */
   track(event: string, params: EventParams): void;
-  /** Перегляд сторінки при зміні маршруту (SPA). Необов'язковий. */
+  /** A page view on a route change (SPA). Optional. */
   pageView?(): void;
 }

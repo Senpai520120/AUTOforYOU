@@ -11,16 +11,16 @@ async function sellerAdId(seller: APIRequestContext): Promise<number> {
   return body.results[0].id;
 }
 
-test.describe('Статистика оголошення', () => {
+test.describe('Listing statistics', () => {
   test.beforeEach(async ({ request }) => {
     const flags = await (await request.get('/api/v1/site-settings/')).json();
     test.skip(!flags.c2c_enabled, 'C2C вимкнено на цьому стеку');
   });
 
-  test.describe('продавець', () => {
+  test.describe('seller', () => {
     test.use({ storageState: storageStatePath('seller') });
 
-    test('успіх: з кабінету на сторінку з цифрами, періоди перемикаються @mobile', async ({ page, api }) => {
+    test('success: from the account to the page with numbers, periods switch @mobile', async ({ page, api }) => {
       const id = await sellerAdId(await api('seller'));
       await page.goto('/me/local-listings');
       // By address: several cards carry the same link text.
@@ -36,10 +36,10 @@ test.describe('Статистика оголошення', () => {
     });
   });
 
-  test.describe('чужий', () => {
+  test.describe('other user', () => {
     test.use({ storageState: storageStatePath('buyer') });
 
-    test('обхід: інший користувач не бачить цифр', async ({ page, api }) => {
+    test('bypass: another user does not see the numbers', async ({ page, api }) => {
       const id = await sellerAdId(await api('seller'));
       await page.goto(`/me/local-listings/${id}/stats`);
       await expect(page.getByRole('alert').filter({ hasText: 'Не знайдено' })).toBeVisible();
@@ -47,7 +47,7 @@ test.describe('Статистика оголошення', () => {
     });
   });
 
-  test('обхід: гостя відправляють на вхід', async ({ page, api }) => {
+  test('bypass: the guest is sent to login', async ({ page, api }) => {
     const id = await sellerAdId(await api('seller'));
     await page.goto(`/me/local-listings/${id}/stats`);
     await expect(page).toHaveURL(/\/login\?next=/);

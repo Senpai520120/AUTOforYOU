@@ -1,17 +1,17 @@
 #!/bin/sh
-# Подключается (source) скриптами, которые зовут docker compose с хоста, ПОСЛЕ cd в корень проекта.
-# Только POSIX sh: подключается и из bash, и из /bin/sh-скриптов (init-letsencrypt.sh; на Ubuntu sh = dash).
-# deploy.sh собирает образы с тегом IMAGE_TAG=<git sha> и пишет его в .deploy/current_tag;
-# без IMAGE_TAG docker-compose.yml берёт ${IMAGE_TAG:-local} -> образ :local не найден / собирается лишний.
+# Included (sourced) by scripts that call docker compose from the host, AFTER cd into the project root.
+# POSIX sh only: included from both bash and /bin/sh scripts (init-letsencrypt.sh; on Ubuntu sh = dash).
+# deploy.sh builds images with tag IMAGE_TAG=<git sha> and writes it to .deploy/current_tag;
+# without IMAGE_TAG docker-compose.yml takes ${IMAGE_TAG:-local} -> image :local not found / extra build.
 #
-# Общее с deploy.sh: каталог состояния STATE_DIR и проверка тега is_image_tag.
-# Автоподстановка IMAGE_TAG: если он не задан и есть непустой $STATE_DIR/current_tag - берём тег оттуда.
-# Не подставляем, если задан COMPOSE_CMD (нестандартный/чужой compose-проект, например e2e: у него свои образы,
-# а .deploy относится к боевому стеку) и если deploy.sh попросил только функции (IMAGE_TAG_LIB_NO_AUTO=1).
+# Shared with deploy.sh: the state directory STATE_DIR and the tag check is_image_tag.
+# Auto-filling IMAGE_TAG: if it is not set and a non-empty $STATE_DIR/current_tag exists - take the tag.
+# Not filled in if COMPOSE_CMD is set (a foreign compose project, e.g. e2e: its own images,
+# .deploy is the production stack's) and if deploy.sh asked only for functions (IMAGE_TAG_LIB_NO_AUTO=1).
 STATE_DIR="${STATE_DIR:-.deploy}"
 
-# Тег попадает в команды docker: только git sha или 'local'.
-is_image_tag() { # $1 = тег
+# The tag goes into docker commands: only a git sha or 'local'.
+is_image_tag() { # $1 = tag
     printf '%s\n' "$1" | grep -Eqx '[0-9a-f]{7,40}|local'
 }
 
@@ -21,7 +21,7 @@ if [ -z "${IMAGE_TAG:-}" ] && [ -z "${COMPOSE_CMD:-}" ] && [ -z "${IMAGE_TAG_LIB
         IMAGE_TAG="$_image_tag"
         export IMAGE_TAG
     else
-        echo "ПРЕДУПРЕЖДЕНИЕ: $STATE_DIR/current_tag повреждён, IMAGE_TAG не выставлен" >&2
+        echo "WARNING: $STATE_DIR/current_tag is corrupted, IMAGE_TAG is not set" >&2
     fi
     unset _image_tag
 fi

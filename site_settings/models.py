@@ -32,9 +32,9 @@ viber_url_validator = RegexValidator(
 
 
 class SiteSettings(models.Model):
-    """Singleton (pk=1): реквізити власника ПДн, контакти, юридичні документи."""
+    """Singleton (pk=1): personal data owner's details, contacts, legal documents."""
 
-    # Власник ПДн
+    # Personal data owner
     owner_legal_form = models.CharField(
         'Правова форма', max_length=10, choices=OwnerLegalForm.choices, blank=True, default='',
         help_text='ФОП / ТОВ / інше — з виписки ЄДР.',
@@ -51,20 +51,20 @@ class SiteSettings(models.Model):
         'Адреса', blank=True, default='', help_text='Юридична адреса з виписки ЄДР.',
     )
 
-    # Контакти
+    # Contacts
     support_email = models.EmailField('Email підтримки', blank=True, default='')
     privacy_email = models.EmailField(
         'Email для звернень щодо ПДн', blank=True, default='',
         help_text='Сюди суб\'єкти ПДн надсилають запити (доступ, видалення).',
     )
     phone = models.CharField('Телефон', max_length=32, blank=True, default='')
-    # 8.6 (C8.1): баннер «не вносите предоплату»; пусто - баннер скрыт. ПРОВЕРИТЬ формулировку.
+    # 8.6 (C8.1): the banner «не вносите предоплату»; empty - the banner is hidden. CHECK the wording.
     prepayment_warning_text = models.TextField(
         'Текст банера «не вносьте передоплату»', blank=True,
         default='Не переказуйте передоплату чи «завдаток» продавцю, не побачивши авто та документи. '
                 'Шахраї часто просять гроші наперед.',
     )
-    # 9.6: advice to the reader of a chat message and next to a revealed phone. ПРОВЕРИТЬ формулювання.
+    # 9.6: advice to the reader of a chat message and next to a revealed phone. CHECK the wording.
     suspicious_phrases = models.TextField(
         'Підозрілі фрази в листуванні: по одній у рядку', blank=True,
         default='передоплат\nпредоплат\nзавдаток\nзавдатк\nзадаток\nаванс\nпереказ на карт\nскиньте на карт\n'
@@ -108,7 +108,7 @@ class SiteSettings(models.Model):
         'Показувати банер до (включно)', null=True, blank=True, help_text='Порожньо — поки не приберете текст.',
     )
 
-    # Партнер
+    # Partner
     partner_name = models.CharField(
         'Назва партнера', max_length=255, blank=True, default='',
         help_text='Заповнити після підписання договору. Поки порожньо — згода на передачу даних партнеру неактивна.',
@@ -124,7 +124,7 @@ class SiteSettings(models.Model):
         help_text='Текст погоджує юрист. Порожньо — блок біля форми на головній прихований.',
     )
 
-    # ПДн і документи
+    # Personal data and documents
     data_retention_years = models.PositiveSmallIntegerField(
         'Строк зберігання платіжних документів, років', null=True, blank=True,
         validators=[MinValueValidator(1)],
@@ -152,7 +152,7 @@ class SiteSettings(models.Model):
         help_text='Тільки якщо змінились категорії даних, цілі, отримувачі або строки зберігання.',
     )
 
-    # 10.8: довіра. Порожньо = нічого не показується.
+    # 10.8: trust. Empty = nothing is shown.
     about_text = models.TextField(
         'Текст сторінки "Про нас"', blank=True, default='',
         help_text='Звичайний текст, абзаци розділяйте порожнім рядком, HTML не підтримується. '
@@ -167,13 +167,13 @@ class SiteSettings(models.Model):
         'Що далі після заявки: по одному кроку в рядку', blank=True, default='',
         help_text='Показується на екрані після відправки заявки (до 6 кроків). Порожньо - блок прихований.',
     )
-    # 10.29: поради «як перевірити авто» на картці оголошення C2C.
+    # 10.29: tips «як перевірити авто» on the C2C ad card.
     listing_check_tips = models.TextField(
         'Поради «Як перевірити авто перед купівлею»: по одній пораді в рядку', blank=True, default='',
         help_text='Показуються на картці оголошення в розділі «Оголошення по Україні» (до 10 порад). '
                   'Порожньо - блок прихований. Тексти вносить власник.',
     )
-    # 10.25: строк модерації оголошення C2C. Порожньо - строк не показується.
+    # 10.25: the moderation term of a C2C ad. Empty - the term is not shown.
     listing_moderation_hours = models.PositiveSmallIntegerField(
         'Орієнтовний строк модерації оголошення, годин', null=True, blank=True,
         validators=[MinValueValidator(1)],
@@ -189,7 +189,7 @@ class SiteSettings(models.Model):
                   'оголошень. Порожньо — стрічки немає.',
     )
 
-    # 4.3a (Q9, F6): настройки жизненного цикла объявлений. Пусто - значение по умолчанию из .env
+    # 4.3a (Q9, F6): ad lifecycle settings. Empty - the default value from .env
     # (LOCAL_LISTING_EXPIRY_WARN_DAYS, LISTING_EXPIRY_REMIND_ON_DAY, LOCAL_LISTING_SOLD_NOINDEX_DAYS).
     listing_expiry_warn_days = models.PositiveSmallIntegerField(
         'За скільки днів нагадувати про кінець строку оголошення', null=True, blank=True,

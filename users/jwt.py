@@ -1,7 +1,7 @@
-"""JWT с версией сессий (задача 1.7).
+"""JWT with the session version (task 1.7).
 
-Claim `sv` = CustomUser.session_version на момент выдачи. Несовпадение с текущей версией
-пользователя - токен отозван (смена пароля, logout-all, бан). Токены без `sv` - версия 0.
+The `sv` claim = CustomUser.session_version at the time of issue. A mismatch with the current version
+of the user — the token is revoked (password change, logout-all, ban). Tokens without `sv` — version 0.
 """
 from django.contrib.auth import get_user_model
 from django.db import transaction
@@ -26,7 +26,7 @@ def token_session_version(token):
 
 
 class VersionedRefreshToken(RefreshToken):
-    """Единая точка выдачи: access наследует claim `sv` от refresh."""
+    """The single point of issue: access inherits the `sv` claim from refresh."""
 
     @classmethod
     def for_user(cls, user):
@@ -65,31 +65,31 @@ class TokenObtainPairSerializer(jwt_serializers.TokenObtainPairSerializer):
         try:
             return super().validate(attrs)
         except AuthenticationFailed:
-            # Заблокированный (1.13) с ВЕРНЫМ паролем видит понятный текст без причины.
-            # С неверным паролем ответ общий: факт блокировки не раскрывается перебором.
-            # Ровно один дополнительный хеш в КАЖДОЙ ветке отказа: по времени ответа заблокированный
-            # не отличается от обычного или несуществующего email (ревью 1.13).
+            # A blocked user (1.13) with the CORRECT password sees a clear text without the reason.
+            # With a wrong password the answer is general: the fact of blocking is not revealed by brute force.
+            # Exactly one additional hash in EACH refusal branch: by response time a blocked user
+            # does not differ from an ordinary or non-existent email (review 1.13).
             password = attrs.get('password', '')
             user = by_email.first()
             if user is not None and user.is_banned:
                 if user.check_password(password):
                     raise AuthenticationFailed(blocked_message(user), code='account_blocked')
             else:
-                User().set_password(password)  # фиктивный хеш той же стоимости
+                User().set_password(password)  # a dummy hash of the same cost
             raise
 
 
 class TokenRefreshSerializer(jwt_serializers.TokenRefreshSerializer):
-    """Refresh старой версии отклоняется ДО выдачи нового токена.
+    """A refresh of an old version is rejected BEFORE a new token is issued.
 
-    Проверка и ротация идут под блокировкой строки пользователя; revoke_all_sessions берёт ту же
-    блокировку, поэтому параллельная ротация не оставит живого refresh после отзыва.
+    The check and rotation go under the user row lock; revoke_all_sessions takes the same
+    lock, so a parallel rotation will not leave a live refresh after revocation.
     """
     token_class = VersionedRefreshToken
 
     def validate(self, attrs):
         with transaction.atomic():
-            refresh = self.token_class(attrs['refresh'])  # подпись, срок, blacklist
+            refresh = self.token_class(attrs['refresh'])  # signature, expiry, blacklist
             user = (
                 get_user_model().objects.select_for_update()
                 .filter(pk=refresh.get(api_settings.USER_ID_CLAIM)).first()

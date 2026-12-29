@@ -1,30 +1,29 @@
-# Terraform: временный сервер AUTOforYOU (AWS EC2)
+# Terraform: temporary AUTOforYOU server (AWS EC2)
 
-> Сейчас ничего не создано: сервер удалён 2026-11-17. Боевой сервер планируется на Hetzner (`docs/LAUNCH_CHECKLIST.md`).
+> Nothing is created right now: the server was deleted on 2026-11-17. The production server is planned on Hetzner (`docs/LAUNCH_CHECKLIST.md`).
 
-## Что создаётся
-- EC2 `m7i-flex.large`, Ubuntu 24.04 (свежий AMI Canonical), root gp3 40 ГБ, шифрование, IMDSv2.
-- Security group `autoforyou-web-tf` (VPC по умолчанию): 80/443 отовсюду, 22 только с `ssh_cidr`.
-- Elastic IP, привязанный к инстансу.
-- Key pair `autoforyou-ec2` должен уже существовать в AWS (Terraform его не создаёт).
-- Docker, деплой и секреты в Terraform не входят (никакого user_data).
+## What gets created
+- EC2 `m7i-flex.large`, Ubuntu 24.04 (fresh Canonical AMI), root gp3 40 GB, encryption, IMDSv2.
+- Security group `autoforyou-web-tf` (default VPC): 80/443 from anywhere, 22 only from `ssh_cidr`.
+- Elastic IP attached to the instance.
+- Key pair `autoforyou-ec2` must already exist in AWS (Terraform does not create it).
+- Docker, deployment and secrets are not part of Terraform (no user_data).
 
-## Команды
+## Commands
 ```
 cd infra/terraform
-copy terraform.tfvars.example terraform.tfvars   # впишите свой ssh_cidr
+copy terraform.tfvars.example terraform.tfvars   # enter your own ssh_cidr
 terraform init
 terraform plan
 terraform apply
 terraform destroy
 ```
-Свой IP: `curl https://checkip.amazonaws.com` (в tfvars — `1.2.3.4/32`).
+Your IP: `curl https://checkip.amazonaws.com` (in tfvars — `1.2.3.4/32`).
 
 ## State
-State локальный (`terraform.tfstate`), в git не попадает. В нём только IP и id, потерять не страшно,
-но без него `destroy` придётся делать руками в консоли/CLI. `.terraform.lock.hcl` коммитится.
+State is local (`terraform.tfstate`), not in git. It holds only the IP and ids, so losing it is not a disaster, but without it `destroy` would have to be done by hand in the console/CLI. `.terraform.lock.hcl` is committed.
 
-## После apply
-Идти по `docs/DEPLOY_EC2_CHECKLIST.md`. `.env` лежит в `C:\Users\kirit\.ssh\autoforyou-ec2.env`:
-поправьте в нём `DOMAIN`, `SITE_URL`, `ALLOWED_HOSTS` под новый адрес из output `sslip_domain`.
-После `destroy` и нового `apply` IP будет другим, значит, и sslip-домен тоже.
+## After apply
+Follow `docs/DEPLOY_EC2_CHECKLIST.md`. The `.env` is located at `C:\Users\kirit\.ssh\autoforyou-ec2.env`:
+update `DOMAIN`, `SITE_URL`, `ALLOWED_HOSTS` in it to the new address from the output `sslip_domain`.
+After `destroy` and a new `apply` the IP will be different, so the sslip domain will be too.

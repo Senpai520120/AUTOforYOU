@@ -85,7 +85,7 @@ def _rejected_field(exc) -> str | None:
     if isinstance(exc, DirectContentError):
         return exc.field
     if isinstance(exc, ContactsInTextError):
-        return 'text'  # 06-Q1: ошибка содержимого - 400 у поля text, а не 500/403
+        return 'text'  # 06-Q1: bad content - 400 on the text field, not 500/403
     if isinstance(exc, ImageUploadError):
         return 'images'
     return None
@@ -144,12 +144,12 @@ class ConversationPagination(PageNumberPagination):
     page_size = settings.REST_FRAMEWORK['PAGE_SIZE']
 
 
-class ConversationListView(APIView):
+class ConversationListView(PageDataMixin, APIView):
     permission_classes = [IsAuthenticated]
 
     @extend_schema(responses=ConversationListSerializer(many=True))
     def get(self, request):
-        """Фиксированное число запросов независимо от числа диалогов (06-Q6, E4)."""
+        """A fixed number of requests regardless of the number of dialogs (06-Q6, E4)."""
         user = request.user
         visible = Conversation.objects.filter(_access_q(user)).values('pk')
         last_text = (
@@ -182,20 +182,20 @@ class ConversationDetailView(MessagingErrorsMixin, PageDataMixin, APIView):
     throttle_scope = 'messages_reply'
 
     def get_permissions(self):
-        # Читать переписку можно и без подтверждения, писать - нет.
+        # Reading the conversation is allowed without confirmation, writing is not.
         if self.request.method == 'POST':
             return [IsAuthenticated(), IsEmailVerified()]
         return super().get_permissions()
 
     def get_throttles(self):
-        # 06-S6: ответы в диалоге - свой лимит messages_reply поверх общих anon/user.
+        # 06-S6: replies in a dialog have their own messages_reply limit on top of the shared anon/user limits.
         throttles = super().get_throttles()
         if self.request.method == 'POST':
             throttles += [ScopedRateThrottle(), MessagePhotoUploadThrottle(), MessagePhotoDailyThrottle()]
         return throttles
 
     @extend_schema(
-        parameters=[OpenApiParameter('before', OpenApiTypes.INT, description='id сообщения: порция более ранних')],
+        parameters=[OpenApiParameter('before', OpenApiTypes.INT, description='message id: a batch of earlier ones')],
         responses=ConversationDetailSerializer,
     )
     def get(self, request, pk):
@@ -239,7 +239,7 @@ class ConversationDetailView(MessagingErrorsMixin, PageDataMixin, APIView):
 
 
 @extend_schema(
-    parameters=[OpenApiParameter('thumb', OpenApiTypes.BOOL, description='1 - мініатюра')],
+    parameters=[OpenApiParameter('thumb', OpenApiTypes.BOOL, description='1 - thumbnail')],
     responses={(200, 'image/*'): OpenApiTypes.BINARY},
     auth=[{'jwtAuth': []}, {'cookieAuth': []}],
 )

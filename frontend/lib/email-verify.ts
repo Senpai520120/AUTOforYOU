@@ -1,15 +1,16 @@
 import { apiPost, ApiError } from '@/api/client';
 import { TOO_MANY_ATTEMPTS } from '@/lib/errors';
 
-/** 403 з кодом email_not_verified: дія потребує підтвердженого email (задача 1.6). */
+/** 403 with the code email_not_verified: the action requires a confirmed email (task 1.6). */
 export function isEmailNotVerified(err: unknown): boolean {
   return err instanceof ApiError && err.status === 403
     && (err.data as { code?: string } | null)?.code === 'email_not_verified';
 }
 
 /**
- * Текст помилки повторної відправки листа. 503 — пошта не налаштована (задача 3.4a): показуємо `detail`
- * з відповіді («Відправка листів тимчасово не налаштована…»), а не загальну помилку.
+ * The text of the error of a repeated sending of the letter. 503 — mail is not configured (task 3.4a): we
+ * show the `detail`
+ * from the response («Відправка листів тимчасово не налаштована…»), not the general error.
  */
 export function resendErrorText(err: unknown): string {
   if (err instanceof ApiError) {

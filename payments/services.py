@@ -1,4 +1,5 @@
-"""Сервисы платежей (задача 1.15): URL для LiqPay только из SITE_URL и однократное применение эффекта оплаты."""
+"""Payment services (task 1.15): LiqPay URLs only from SITE_URL and a single application of the payment
+effect."""
 import logging
 import time
 import uuid
@@ -27,9 +28,11 @@ RESULT_PATH = '/me/local-listings'
 
 
 def build_liqpay_urls(order_id: str) -> dict:
-    """`server_url` и `result_url` для checkout. Только из settings.SITE_URL, значения клиента не принимаются (F5).
+    """`server_url` and `result_url` for checkout. Only from settings.SITE_URL, client values are not accepted
+(F5).
 
-    `result_url` leads to the cabinet with `?payment=<order_id>`, where the payment status notice is shown (4.1).
+    `result_url` leads to the cabinet with `?payment=<order_id>`, where the payment status notice is shown
+    (4.1).
     """
     base = site_url()
     query = urlencode({'payment': order_id})
@@ -37,10 +40,11 @@ def build_liqpay_urls(order_id: str) -> dict:
 
 
 def legacy_price_for(purpose: str):
-    """Серверна ціна (amount, currency) для purpose старого checkout, або None.
+    """Server price (amount, currency) for the purpose of the old checkout, or None.
 
-    Зараз цін немає (Q13/Q14: listing_unlock і listing_vip не потрібні), тому будь-який purpose відхиляється 400.
-    Ціна, коли з'явиться, береться з БД (тарифи в адмінці), а не з константи.
+    There are no prices now (Q13/Q14: listing_unlock and listing_vip are not needed),
+    so any purpose is rejected with 400.
+    A price, when it appears, is taken from the DB (tariffs in the admin), not from a constant.
     """
     return None
 
@@ -214,8 +218,8 @@ def _apply_renew(listing, snapshot: dict, days: int, now) -> None:
     listing.expiry_final_warned = False
     update = ['expires_at', 'expiry_warned', 'expiry_final_warned']
     target = listing.status
-    # B1: expired -> active только для одобренного и не правившегося после модерации (правка даёт pending
-    # и moderated_at=None); остальным продлевается лишь срок
+    # B1: expired -> active only for an approved ad that was not edited after moderation (an edit gives pending
+    # and moderated_at=None); for the others only the term is extended
     if listing.status == LocalListing.Status.EXPIRED and listing.moderated_at is not None:
         target = LocalListing.Status.ACTIVE
     change_status(listing, target, Trigger.PAYMENT_RENEW, update_fields=update)
@@ -256,18 +260,20 @@ TARIFF_EFFECTS = {
 
 
 def _promote_targets_present(payment) -> bool:
-    """Для оплаты просмотра есть и объявление, и тариф. Не promote - True. Проверка до любых изменений данных."""
+    """For a view payment there is both an ad and a tariff. Not promote - True. Checked before any data
+changes."""
     if payment.purpose != payment.Purpose.LOCAL_LISTING_PROMOTE:
         return True
     if not payment.local_listing or not payment.tariff:
-        logger.error('Payment %s (%s): объявление или тариф удалены до применения эффекта, нужна ручная обработка',
+        logger.error('Payment %s (%s): the ad or the tariff was deleted before the effect was applied, manual handling is needed',
                      payment.pk, payment.order_id)
         return False
     return True
 
 
 def _apply_local_listing_promote(payment):
-    """Застосувати ефект тарифу після успішної оплати просування. False - не застосовано (потрібна ручна обробка)."""
+    """Apply the tariff effect after a successful promotion payment. False - not applied (manual handling is
+needed)."""
     if payment.purpose != payment.Purpose.LOCAL_LISTING_PROMOTE:
         return True
     if not _promote_targets_present(payment):
@@ -281,17 +287,18 @@ def _apply_local_listing_promote(payment):
     tariff_type, days = payment.bought_terms()
     now = timezone.now()
 
-    # 05-Q5 / B1: статус проверяется на момент применения. Объявление могли скрыть, продать, заблокировать или удалить
-    # после оплаты: эффект не применяется, платёж остаётся COMPLETED без applied_at для ручного разбора.
+    # 05-Q5 / B1: the status is checked at the moment of application. The ad could have been hidden, sold,
+    # blocked or deleted after the payment: the effect is not applied, the payment stays COMPLETED
+    # without applied_at for manual review.
     renew = tariff_type == PromotionTariff.TariffType.RENEW
     applicable = (
         {LocalListing.Status.ACTIVE, LocalListing.Status.EXPIRED} if renew
         else {LocalListing.Status.ACTIVE}
     )
     if not renew and listing.expires_at is not None and listing.expires_at <= now:
-        applicable = set()  # истёкшее не продвигается, даже пока cron не перевёл его в expired
+        applicable = set()  # an expired ad is not promoted, even while cron has not yet moved it to expired
     if listing.status not in applicable:
-        logger.warning('Payment %s (%s): тариф %s не применён, объявление %s в статусе %s, нужна ручная обработка',
+        logger.warning('Payment %s (%s): tariff %s not applied, ad %s is in status %s, manual handling is needed',
                        payment.pk, payment.order_id, payment.tariff.code, listing.pk, listing.status)
         return False
     if listing.status == LocalListing.Status.EXPIRED and listing.owner.is_banned:
@@ -311,20 +318,21 @@ def _apply_local_listing_promote(payment):
 
 @transaction.atomic
 def apply_payment_effect(payment) -> bool:
-    """Применить эффект оплаченного платежа ровно один раз (F3).
+    """Apply the effect of a paid payment exactly once (F3).
 
-    Строка платежа блокируется `select_for_update`, повторный вызов видит `applied_at` и ничего не делает.
-    Возвращает True, если эффект применён сейчас.
+    The payment row is locked with `select_for_update`; a repeated call sees `applied_at` and does nothing.
+    Returns True if the effect was applied now.
     """
-    # of=('self',): в PostgreSQL FOR UPDATE нельзя применить к nullable-стороне LEFT JOIN (listing/local_listing/tariff),
-    # блокируем только строку платежа; связанные объекты подтягиваются тем же запросом без блокировки.
+    # of=('self',): in PostgreSQL FOR UPDATE cannot be applied to the nullable side of a LEFT JOIN
+    # (listing/local_listing/tariff), so only the payment row is locked; related objects are fetched
+    # in the same query without a lock.
     locked = Payment.objects.select_for_update(of=('self',)).select_related(
         'listing', 'local_listing', 'tariff').get(pk=payment.pk)
     if locked.status != Payment.Status.COMPLETED or locked.applied_at is not None:
         return False
-    # Проверка ДО unlock_listing: при False ничего не изменено.
+    # Check BEFORE unlock_listing: on False nothing is changed.
     if not _promote_targets_present(locked):
-        return False  # applied_at не ставим: платёж виден в админке как COMPLETED без applied_at
+        return False  # applied_at is not set: the payment shows in the admin as COMPLETED without applied_at
     if locked.purpose == Payment.Purpose.LOCAL_LISTING_PROMOTE:
         try:
             ensure_tariff_payable(locked.tariff, locked.tariff_confirmed)
@@ -340,7 +348,7 @@ def apply_payment_effect(payment) -> bool:
             return False
     locked.unlock_listing()
     if not _apply_local_listing_promote(locked):
-        return False  # applied_at не ставим: платёж виден в админке как COMPLETED без applied_at
+        return False  # applied_at is not set: the payment shows in the admin as COMPLETED without applied_at
     locked.applied_at = timezone.now()
     locked.save(update_fields=['applied_at', 'effect_snapshot', 'updated_at'])
     payment.applied_at = locked.applied_at
@@ -414,7 +422,7 @@ def revert_payment_effect(payment) -> bool:
 
 
 def _callback_matches(payment, decoded) -> bool:
-    """F4: action, currency и amount из подписанного callback совпадают с Payment."""
+    """F4: action, currency and amount from the signed callback match the Payment."""
     if decoded.get('action') != 'pay' or decoded.get('currency') != payment.currency:
         return False
     try:
@@ -432,22 +440,23 @@ def apply_provider_answer(provider, payment, decoded) -> str:
     liqpay_status = str(decoded.get('status', ''))
     new_status = provider.map_status(liqpay_status)
 
-    # F3: COMPLETED - конечный статус (допустим только возврат), REVERSED - конечный.
-    # Откат эффекта при возврате - задача 4.1.
+    # F3: COMPLETED is a final status (only a refund is allowed), REVERSED is final.
+    # Rolling back the effect on a refund - task 4.1.
     if payment.status == S.REVERSED or (payment.status == S.COMPLETED and new_status != S.REVERSED):
-        logger.info('LiqPay callback: платёж %s уже %s, статус %s проигнорирован',
+        logger.info('LiqPay callback: payment %s is already %s, status %s ignored',
                     payment.pk, payment.status, new_status)
         return payment.status
 
     if new_status == S.REVERSED:
-        # Возврат (в том числе раньше, чем пришёл сам платёж: поздний success услугу уже не включит). По документации LiqPay (callback): status=reversed ("Платіж повернений"),
-        # action остаётся типом исходной операции (pay), amount может отличаться от суммы заказа при частичном
-        # возврате, сумма возврата - в refund_amount. Поэтому action/amount тут не сверяем и COMPLETED
-        # в FAILED не переводим; сверяем только валюту и ведём журнал.
+        # Refund (including one that came before the payment itself: a late success will not unlock the
+        # service). Per the LiqPay docs (callback): status=reversed ("Платіж повернений"), action stays
+        # the type of the original operation (pay), amount may differ from the order sum on a partial
+        # refund; the refund sum is in refund_amount. So action/amount are not checked here, and COMPLETED
+        # is not moved to FAILED; only the currency is checked and the journal is kept.
         if decoded.get('currency') != payment.currency:
-            logger.warning('LiqPay callback: возврат платежа %s - валюта не совпала, проигнорирован', payment.pk)
+            logger.warning('LiqPay callback: refund of payment %s - currency does not match, ignored', payment.pk)
             return payment.status
-        logger.error('LiqPay: возврат платежа %s: amount=%s refund_amount=%s (оплачено %s %s), эффект откатывается',
+        logger.error('LiqPay: refund of payment %s: amount=%s refund_amount=%s (paid %s %s), the effect is rolled back',
                        payment.pk, decoded.get('amount'), decoded.get('refund_amount'),
                        payment.amount, payment.currency)
         raw = dict(decoded)
@@ -477,7 +486,7 @@ def apply_provider_answer(provider, payment, decoded) -> str:
         return payment.status
 
     if not _callback_matches(payment, decoded):
-        logger.warning('LiqPay callback: платёж %s - action/amount/currency не совпали с заказом', payment.pk)
+        logger.warning('LiqPay callback: payment %s - action/amount/currency do not match the order', payment.pk)
         reported = payment.is_not_applied
         money_taken = new_status == S.COMPLETED or liqpay_status in HELD_STATUSES
         payment.liqpay_raw = {**decoded, 'afy_note': PAID_OTHERWISE} if money_taken else decoded

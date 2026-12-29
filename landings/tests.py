@@ -1,4 +1,7 @@
-"""Страницы моделей «Пригон з США» (задача 2.16a): расчёт, публикация, API, seed, заявка с landing_slug."""
+"""
+    Pages of the models «Пригон з США» (task 2.16a): calculation, publication, API, seed, lead with
+    landing_slug.
+"""
 import io
 import json
 import tempfile
@@ -64,7 +67,7 @@ class SeededCase(CleanCacheTestCase):
         call_command('seed_auction_fees', '--clear', verbosity=0)
 
     def expire_rates(self):
-        """Все морские ставки закончились вчера: активных нет."""
+        """All sea rates ended yesterday: none is active."""
         yesterday = timezone.localdate() - timedelta(days=1)
         OceanFreightRate.objects.update(valid_from=yesterday - timedelta(days=30), valid_to=yesterday)
         invalidate_all()
@@ -86,7 +89,7 @@ class CalculationServiceTests(SeededCase):
     def test_matches_direct_calculator_call(self):
         page = make_page()
         calc = build_landing_calculation(page)
-        # Эталон: тот же подбор ставок и чистая функция напрямую.
+        # Reference: the same rate selection and the pure function directly.
         today = timezone.localdate()
         inputs = {'auction_price_usd': Decimal('5000'), 'engine_cc': 2000, 'fuel_type': 'petrol',
                   'vehicle_year': 2018, 'auction': 'copart', 'auction_location': 'general', 'us_port': 'houston',
@@ -266,7 +269,7 @@ class TextThresholdTests(SeededCase):
             page.full_clean()
 
     def test_already_published_short_page_is_not_touched(self):
-        page = make_page(is_published=True)  # короткий текст, опубликована до появления порога
+        page = make_page(is_published=True)  # short text, published before the threshold appeared
         page.sort_order = 5
         page.full_clean()
         page.save()
@@ -295,7 +298,10 @@ class LandingApiTests(SeededCase):
         self.client = APIClient()
 
     def test_stale_cached_calc_without_total_usd_full_does_not_crash(self):
-        """10.1: dict из кэша старой схемы (без поля) не роняет список и деталку."""
+        """
+    10.1: a dict from the cache of the old schema (without the field) does not break the list and the
+    detail view.
+"""
         page = make_page(is_published=True)
         old = build_landing_calculation(page)
         del old['total_usd_full']
@@ -392,7 +398,7 @@ class LandingApiTests(SeededCase):
 
     def test_published_without_calculation_is_404_and_not_in_list(self):
         page = make_page(is_published=True)
-        ModelLandingPage.objects.filter(pk=page.pk).update(auction_price_usd=None)  # в обход clean()
+        ModelLandingPage.objects.filter(pk=page.pk).update(auction_price_usd=None)  # bypassing clean()
         bump_cache_version()
         self.assertEqual(self.client.get(detail_url(page.slug)).status_code, 404)
         self.assertEqual(self.client.get(LIST_URL).json()['results'], [])
@@ -504,7 +510,7 @@ class CacheTests(SeededCase):
     def test_save_without_updated_at_still_resets_cache(self):
         first = self.get().json()['calculation']['total_usd']
         self.page.auction_price_usd = Decimal('9000')
-        self.page.save(update_fields=['auction_price_usd'])  # updated_at в БД не меняется: сбрасывает сигнал
+        self.page.save(update_fields=['auction_price_usd'])  # updated_at in the DB is not changed: it does not trigger the signal
         self.assertNotEqual(self.get().json()['calculation']['total_usd'], first)
 
     def test_page_delete_resets_cache(self):

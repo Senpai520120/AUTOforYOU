@@ -8,7 +8,7 @@ from .models import Shipment, TrackingEvent
 
 class TrackingEventSerializer(serializers.ModelSerializer):
     status_display = serializers.CharField(source='get_status_display', read_only=True)
-    # Защищённый URL (права проверяет TrackingEventPhotoView), не прямой /media/ (задача 1.10).
+    # A protected URL (TrackingEventPhotoView checks the rights), not a direct /media/ one (task 1.10).
     photo = serializers.SerializerMethodField()
 
     class Meta:
@@ -40,7 +40,7 @@ class ShipmentSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.IntegerField())
     def get_vehicle_count(self, obj):
-        # vehicles prefetched — используем кэш prefetch_related
+        # vehicles are prefetched - we use the prefetch_related cache
         if hasattr(obj, '_prefetched_objects_cache') and 'vehicles' in obj._prefetched_objects_cache:
             return len(obj._prefetched_objects_cache['vehicles'])
         return obj.vehicles.count()

@@ -1,5 +1,5 @@
 /**
- * E2E: the «Розмитнення: двигун × рік» table (12.2) - in the server HTML, the same figures as the API.
+ * E2E: the «Розмитнення: двигун × рік» table (12.2) — in the server HTML, with the same figures as the API.
  */
 import { test, expect } from './fixtures';
 
@@ -13,7 +13,7 @@ interface Table {
 
 const digits = (text: string) => text.replace(/\D/g, '');
 
-test('таблиця є в HTML без JS і показує ті самі цифри, що API', async ({ browser, request }) => {
+test('table is in the HTML without JS and shows the same figures as the API', async ({ browser, request }) => {
   const response = await request.get('/api/v1/pricing/price-table/');
   expect(response.status()).toBe(200);
   const { table } = await response.json() as { table: Table };
@@ -29,13 +29,13 @@ test('таблиця є в HTML без JS і показує ті самі циф
   await context.close();
 });
 
-test('сторінка моделі показує таблицю лише для свого палива', async ({ page }) => {
+test('the model page shows the table only for its fuel type', async ({ page }) => {
   await page.goto('/prigon/e2e-toyota-camry');
   await expect(page.getByRole('table', { name: 'Розмитнення, бензин' })).toBeVisible();
   await expect(page.getByRole('table', { name: 'Розмитнення, дизель' })).toHaveCount(0);
 });
 
-test('@mobile таблиця прокручується у своєму блоці, сторінка не ширшає', async ({ page }) => {
+test('@mobile table scrolls within its own block, the page does not widen', async ({ page }) => {
   await page.goto('/calculator');
   await expect(page.getByRole('region', { name: 'Розмитнення, бензин' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);

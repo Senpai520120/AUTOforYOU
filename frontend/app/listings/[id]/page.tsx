@@ -21,7 +21,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const id = parseInt(rawId, 10);
   if (isNaN(id)) return { title: 'Оголошення не знайдено' };
 
-  // Модуль лотів вимкнено: метадані не розкривають дані лота.
+  // Lot module disabled: the metadata does not reveal lot data.
   if (!(await isModuleEnabled('lots'))) return { title: 'Оголошення не знайдено' };
   const listing = await getListing(id).catch(() => null);
   if (!listing) return { title: 'Оголошення не знайдено' };
@@ -30,8 +30,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const title = `${v.year} ${v.make} ${v.model} — ${formatNumber(listing.price)} ${listing.currency}`;
   const description = `${v.make} ${v.model} ${v.year}, ${(v.engine_cc / 1000).toFixed(1)}л, ${v.fuel_type === 'petrol' ? 'бензин' : v.fuel_type === 'diesel' ? 'дизель' : v.fuel_type}. Купити авто з США: аукціон ${v.source_auction.toUpperCase()}, доставка під ключ в Україну.`;
 
-  // Єдиний канонічний URL — slug-формат (11-Q2). og:image дає opengraph-image.tsx (генерована картка
-  // без фото Copart/IAAI: режим фото Q8 = off; partner/auction потребують shareable_images з 2.11).
+  // Single canonical URL — slug format (11-Q2). og:image is provided by opengraph-image.tsx (a generated card
+  // without Copart/IAAI photos: photo mode Q8 = off; partner/auction require shareable_images from 2.11).
   return buildMetadata({
     title,
     description,
@@ -46,12 +46,12 @@ export default async function ListingDetailPage({ params }: Props) {
   const id = parseInt(rawId, 10);
   if (isNaN(id)) notFound();
 
-  // Модуль заморожено — 404, а не редірект (layout робить те саме, але рендериться паралельно).
+  // Module frozen — 404, not a redirect (the layout does the same but renders in parallel).
   await requireModule('lots');
   const listing = await getListing(id);
   if (!listing) notFound();
 
-  // Неканонічні адреси (/listings/42, /listings/42-мусор) → 308 на slug-URL.
+  // Non-canonical addresses (/listings/42, /listings/42-junk) → 308 to the slug URL.
   const canonical = listingSlug(listing);
   if (rawId !== canonical) permanentRedirect(`/listings/${canonical}`);
 

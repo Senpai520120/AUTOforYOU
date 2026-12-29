@@ -1,6 +1,6 @@
 #!/bin/bash
-# Backend-тесты через .venv. Обнуляем DATABASE_URL/REDIS_URL: локальный .env — docker-шаблон
-# с хостами db/redis, а core/settings.py его подгружает (load_dotenv).
+# Backend tests via .venv. We empty DATABASE_URL/REDIS_URL: the local .env is a docker template
+# with hosts db/redis, and core/settings.py loads it (load_dotenv).
 set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 if [ -x "$ROOT/.venv/Scripts/python.exe" ]; then
@@ -8,7 +8,7 @@ if [ -x "$ROOT/.venv/Scripts/python.exe" ]; then
 elif [ -x "$ROOT/.venv/bin/python" ]; then
     PYTHON="$ROOT/.venv/bin/python"
 else
-    echo "Не найден .venv в $ROOT. Создайте: python -m venv .venv && .venv/bin/pip install -r requirements.txt" >&2
+    echo ".venv not found in $ROOT. Create it: python -m venv .venv && .venv/bin/pip install -r requirements.txt" >&2
     exit 1
 fi
 cd "$ROOT"

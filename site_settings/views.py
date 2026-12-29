@@ -16,8 +16,8 @@ CACHE_TTL = 300
 class SiteSettingsView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
-    # Публичный, кэшируемый (5 мин) GET без ПДн. Его дёргает баннер cookie на каждой загрузке
-    # страницы; общий anon-лимит (60/час на IP) съедался бы им и ломал остальные запросы.
+    # A public, cached (5 min) GET without personal data. The cookie banner calls it on every page load;
+    # it would eat the shared anon limit (60/hour per IP) and break the other requests.
     throttle_classes = []
 
     def get(self, request):
@@ -25,7 +25,8 @@ class SiteSettingsView(APIView):
         if data is None:
             data = dict(PublicSiteSettingsSerializer(SiteSettings.load()).data)
             cache.set(PUBLIC_CACHE_KEY, data, CACHE_TTL)
-        # Флаги здесь не кэшируем: у пауз из админки свой короткий кэш (core/switches.py), залипать дольше им нельзя.
+        # Flags are not cached here: the pauses from the admin have their own short cache (core/switches.py),
+        # they must not stick longer.
         data = {**data, **{f'{name}_enabled': module_enabled(name) for name in MODULE_FLAGS}}
         data['c2c_enabled'] = c2c_enabled()
         data['c2c_public_posting_enabled'] = c2c_public_posting_enabled()

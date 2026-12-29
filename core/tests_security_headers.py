@@ -1,4 +1,4 @@
-"""Заголовки безопасности и HTTPS-настройки (задача 7.1, 23-D103, 23-D104, 01-S18, 12-S2)."""
+"""Security headers and HTTPS settings (task 7.1, 23-D103, 23-D104, 01-S18, 12-S2)."""
 from django.core.checks import run_checks
 from django.core.exceptions import ImproperlyConfigured
 from django.test import SimpleTestCase, TestCase, override_settings
@@ -38,16 +38,16 @@ class SecurityHeadersResponseTests(TestCase):
 
 
 class SsrRequestTests(TestCase):
-    """SSR Next ходит в http://backend:8000 без X-Forwarded-Proto: 301 на https://backend быть не должно."""
+    """Next SSR goes to http://backend:8000 without X-Forwarded-Proto: there must be no 301 to https://backend."""
 
     def test_letsencrypt_mode_ssr_request_is_not_redirected(self):
         prod = build_security_settings({'TLS_MODE': 'letsencrypt'})
         with override_settings(DEBUG=False, **prod):
-            resp = self.client.get(CSRF_URL)  # http, без X-Forwarded-Proto
+            resp = self.client.get(CSRF_URL)  # http, without X-Forwarded-Proto
         self.assertEqual(resp.status_code, 204)
 
     def test_legacy_empty_mode_still_redirects(self):
-        # TLS_MODE не задан в старом прод-.env: прежнее поведение (редирект и HSTS) сохраняется.
+        # TLS_MODE is not set in an old production .env: the previous behaviour (redirect and HSTS) is kept.
         prod = build_security_settings({})
         with override_settings(DEBUG=False, **prod):
             resp = self.client.get(CSRF_URL)
@@ -65,7 +65,7 @@ class BuildSecuritySettingsTests(SimpleTestCase):
         self.assertEqual(cfg['SECURE_HSTS_SECONDS'], 0)
 
     def test_letsencrypt_enables_hsts_but_not_django_redirect(self):
-        # Редирект делает nginx; Django-редирект ломает SSR Next (http://backend:8000 без XFP).
+        # The redirect is done by nginx; a Django redirect breaks Next SSR (http://backend:8000 without XFP).
         cfg = build_security_settings({'TLS_MODE': 'letsencrypt'})
         self.assertIs(cfg['SECURE_SSL_REDIRECT'], False)
         self.assertEqual(cfg['SECURE_HSTS_SECONDS'], 31_536_000)
@@ -119,15 +119,15 @@ class BuildSecuritySettingsTests(SimpleTestCase):
         with self.assertRaisesMessage(ValueError, 'HSTS_MAX_AGE'):
             build_security_settings({'TLS_MODE': 'letsencrypt', 'HSTS_MAX_AGE': 'год'})
 
-    # Тесты ниже добавлены по выжившим мутантам cosmic-ray (scripts/mutation.sh security).
+    # The tests below were added for cosmic-ray survivors (scripts/mutation.sh security).
     def test_hsts_max_age_zero_is_allowed_negative_fails(self):
         cfg = build_security_settings({'TLS_MODE': 'letsencrypt', 'HSTS_MAX_AGE': '0'})
         self.assertEqual(cfg['SECURE_HSTS_SECONDS'], 0)
-        with self.assertRaisesMessage(ValueError, 'не может быть отрицательным'):
+        with self.assertRaisesMessage(ValueError, 'cannot be negative'):
             build_security_settings({'TLS_MODE': 'letsencrypt', 'HSTS_MAX_AGE': '-1'})
 
     def test_empty_flag_value_falls_back_to_default(self):
-        # SECURE_SSL_REDIRECT= (пустая строка в .env) = не задан, а не «false».
+        # SECURE_SSL_REDIRECT= (an empty string in .env) = not set, not "false".
         cfg = build_security_settings({'SECURE_SSL_REDIRECT': ''})
         self.assertIs(cfg['SECURE_SSL_REDIRECT'], True)
 
@@ -166,12 +166,12 @@ class CsrfOriginsTests(SimpleTestCase):
         self.assertEqual(csrf_origins_from_site('example.com', '', 'selfsigned'), ['https://example.com'])
 
     def test_site_url_host_before_localhost_alphabetically_is_kept(self):
-        # Сравнение с 'localhost' - строгое равенство, а не по алфавиту.
+        # Comparison with 'localhost' is strict equality, not alphabetical.
         self.assertEqual(csrf_origins_from_site('', 'https://example.com', ''), ['https://example.com'])
 
 
 class CheckDeployTests(SimpleTestCase):
-    """manage.py check --deploy на прод-настройках не даёт предупреждений о HSTS/SSL/cookie."""
+    """manage.py check --deploy on the production settings gives no warnings about HSTS/SSL/cookie."""
 
     def test_no_tls_warnings(self):
         prod = build_security_settings({'TLS_MODE': 'letsencrypt'})
@@ -180,7 +180,7 @@ class CheckDeployTests(SimpleTestCase):
         self.assertEqual(ids & {'security.W004', 'security.W008', 'security.W012', 'security.W016'}, set())
 
     def test_off_mode_reports_warnings(self):
-        # Мутация-страховка: тест выше не пустой, проверка реально видит отсутствие HSTS/редиректа.
+        # Mutation guard: the test above is not empty; the check really sees the absence of HSTS/redirect.
         with override_settings(DEBUG=False, SECURE_SSL_REDIRECT=False, SECURE_HSTS_SECONDS=0):
             ids = {m.id for m in run_checks(tags=['security'], include_deployment_checks=True)}
         self.assertTrue({'security.W004', 'security.W008'} <= ids)
@@ -192,7 +192,7 @@ class _Throttle(SimpleRateThrottle):
 
 
 class ClientIpRegressionTests(SimpleTestCase):
-    """1.5: при NUM_PROXIES=1 два клиента за nginx - два разных счётчика (XFF = $remote_addr)."""
+    """1.5: with NUM_PROXIES=1 two clients behind nginx are two different counters (XFF = $remote_addr)."""
 
     def _ident(self, xff):
         rest = {'NUM_PROXIES': 1}

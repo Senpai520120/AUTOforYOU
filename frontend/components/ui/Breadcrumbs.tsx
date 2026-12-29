@@ -3,9 +3,9 @@ import BackLink from '@/components/ui/BackLink';
 import type { Crumb } from '@/lib/jsonld';
 
 /**
- * Видимі хлібні крихти (задача 10.9). Приймає той самий масив {name, path}, що й breadcrumbLd,
- * тож HTML і JSON-LD не розходяться. Остання крихта — поточна сторінка: без посилання, aria-current.
- * Роздільник декоративний (aria-hidden).
+ * Visible breadcrumbs (task 10.9). It accepts the same array {name, path} as breadcrumbLd,
+ * so the HTML and the JSON-LD do not diverge. The last crumb is the current page: no link, aria-current.
+ * The separator is decorative (aria-hidden).
  */
 export default function Breadcrumbs({ crumbs }: { crumbs: Crumb[] }) {
   const items = crumbs.filter((c) => c.name);

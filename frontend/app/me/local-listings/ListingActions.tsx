@@ -63,7 +63,7 @@ export default function ListingActions({ listing: l, payments, busy, onRun, onSo
         </Link>
       )}
 
-      {/* 4.3 (Q9): продовження безкоштовне, одним кліком; can_renew рахує бекенд */}
+      {/* 4.3 (Q9): renewal is free, one click; can_renew is computed by the backend */}
       {l.can_renew && (
         <button
           onClick={() => onRun(l, () => localApi.renew(l.id), renewedNotice)}

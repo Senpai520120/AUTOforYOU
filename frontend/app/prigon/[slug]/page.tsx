@@ -21,8 +21,9 @@ import ModelFaq from '@/components/landing/ModelFaq';
 import { budgetFrom } from '@/lib/format';
 import PriceTable from '@/components/calculator/PriceTable';
 
-// Дані з API: без force-dynamic Next пререндерить сторінку під час build, коли backend недоступний.
-// Кеш запиту — LANDING_REVALIDATE_SECONDS (lib/landings.ts).
+// Data from the API: without force-dynamic Next prerenders the page during build, when the backend is
+// unavailable.
+// The request cache — LANDING_REVALIDATE_SECONDS (lib/landings.ts).
 export const dynamic = 'force-dynamic';
 
 type Params = { params: Promise<{ slug: string }> };
@@ -31,7 +32,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params;
   const result = await getLanding(slug);
   const path = `/prigon/${slug}`;
-  // Немає сторінки або збій API: метадані без даних і noindex (сама сторінка — 404 або помилка).
+  // No page or API failure: metadata without data and noindex (the page itself — 404 or an error).
   if (result.status !== 'ok') {
     return buildMetadata({
       title: LANDING_INDEX_LABEL,
@@ -68,7 +69,7 @@ export default async function LandingPage({ params }: Params) {
     { name: HOME_LABEL, path: '/' }, { name: LANDING_INDEX_LABEL, path: '/prigon' },
     { name: label, path: `/prigon/${p.slug}` },
   ];
-  // null (API недоступне) — просто без блоку.
+  // null (API unavailable) — just no block.
   const [landingList, howItWorksOn, demoNote] = await Promise.all([getLandingList(), isHowItWorksPublished(), getDemoNote()]);
   const faq = p.faq ?? [];
   const similar = similarLandings(landingList, p.slug, p.make);
@@ -87,7 +88,7 @@ export default async function LandingPage({ params }: Params) {
 
       {p.price_table && <PriceTable table={p.price_table} demoNote={demoNote} />}
 
-      {/* На мобільних є липка панель (LandingMobileBar), тут кнопка для десктопа. */}
+      {/* On mobile there is a sticky bar (LandingMobileBar); here is the button for desktop. */}
       <LeadCta className="hidden md:inline-flex" />
 
       {p.description && <p className="text-sm text-muted-foreground whitespace-pre-line">{p.description}</p>}

@@ -9,12 +9,12 @@ export type { EventName } from './events';
 
 const PROVIDERS: AnalyticsProvider[] = [ga4, cloudflare];
 
-// ключ провайдера -> ID, з яким він зараз завантажений
+// provider key -> the ID with which it is currently loaded
 const loaded = new Map<string, string>();
 
 /**
- * Привести завантажені провайдери у відповідність до ID з налаштувань і поточної згоди.
- * Викликається на кожну зміну згоди та після отримання налаштувань. Ідемпотентна.
+ * Bring the loaded providers into line with the IDs from the settings and the current consent.
+ * Called on each change of consent and after the settings are received. Idempotent.
  */
 export function syncProviders(analytics: PublicAnalytics | null | undefined): void {
   if (typeof window === 'undefined') return;
@@ -34,12 +34,12 @@ export function syncProviders(analytics: PublicAnalytics | null | undefined): vo
         loaded.set(p.key, id);
       }
     } catch {
-      // Аналітика не повинна ламати сайт.
+      // Analytics must not break the site.
     }
   }
 }
 
-/** Перегляд сторінки при зміні маршруту: адреса без query. Без згоди нічого не робить. */
+/** A page view on a route change: the address without query. Without consent it does nothing. */
 export function trackPageView(): void {
   if (typeof window === 'undefined' || !hasAnalyticsConsent()) return;
   for (const p of PROVIDERS) {
@@ -53,8 +53,8 @@ export function trackPageView(): void {
 }
 
 /**
- * Єдина точка відправки подій. Без згоди нічого не робить і не накопичує чергу.
- * Параметри фільтруються: проходить лише категорія `source` зі списку.
+ * The single point for sending events. Without consent it does nothing and does not accumulate a queue.
+ * Parameters are filtered: only the `source` category from the list passes.
  */
 export function trackEvent(name: EventName, params?: unknown): void {
   if (typeof window === 'undefined' || !hasAnalyticsConsent()) return;

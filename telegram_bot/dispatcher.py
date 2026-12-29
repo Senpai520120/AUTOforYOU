@@ -14,12 +14,12 @@ from telegram_bot.search_handlers import router as searches_router
 @lru_cache(maxsize=1)
 def get_dispatcher() -> Dispatcher:
     """
-    Один диспетчер на процесс — для polling и для webhook.
+    One dispatcher per process - for polling and for webhook.
 
-    Роутер из handlers.py — модульный объект, а aiogram позволяет подключить
-    роутер только к одному родителю. Раньше webhook-вью собирало новый
-    Dispatcher на каждый запрос: первый апдейт проходил, каждый следующий
-    падал с RuntimeError 'Router is already attached' и отдавал 500.
+    The router from handlers.py is a module-level object, and aiogram lets a router
+    be attached to only one parent. Previously the webhook view built a new
+    Dispatcher on each request: the first update passed, every next one
+    failed with RuntimeError 'Router is already attached' and returned 500.
     """
     dp = Dispatcher()
     dp.include_router(prigon_router)  # first: while a request is open it takes the text and the contact

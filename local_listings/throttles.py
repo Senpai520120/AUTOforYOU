@@ -1,14 +1,17 @@
-"""Лимиты показа телефона (задача 4.5a, 05-S6, F3.2, Н-33).
+"""Phone-view limits (task 4.5a, 05-S6, F3.2, Н-33).
 
-- ``ContactDailyThrottle`` - суточный лимит на аккаунт вдобавок к почасовому ``contact``.
-- ``GuestContactThrottle`` - суточный лимит показов гостю. Ключ кэша - HMAC-SHA256(PHONE_LOG_IP_SALT, ip),
-  поэтому IP нет ни в Redis, ни в БД, ни в логах. IP берётся как в остальных лимитах DRF
-  (``get_ident`` с ``NUM_PROXIES``): подмена X-Forwarded-For при верном NUM_PROXIES лимит не обходит.
-  Слот резервируется атомарно (``cache.add`` + ``incr``) до показа и возвращается (``release``), если
-  показ не состоялся (капча, 404): параллельные запросы не проходят «одним слотом» (ревью 4.5a),
-  а отказ капчи лимит гостя не расходует. Окно фиксированное: сутки от первого показа.
-- ``GuestAnonThrottle`` - общий лимит анонимных запросов к этому эндпоинту (перебор капчи) по тому же
-  хэшу, а не по IP в открытом виде.
+- ``ContactDailyThrottle`` - a daily limit per account, in addition to the hourly ``contact``.
+- ``GuestContactThrottle`` - a daily limit of views for a guest. The cache key is
+HMAC-SHA256(PHONE_LOG_IP_SALT, ip),
+  so the IP is in neither Redis, nor the DB, nor the logs. The IP is taken as in the other DRF limits
+  (``get_ident`` with ``NUM_PROXIES``): spoofing X-Forwarded-For does not bypass the limit when
+  NUM_PROXIES is correct.
+  The slot is reserved atomically (``cache.add`` + ``incr``) before the view and returned (``release``) if
+  the view did not happen (captcha, 404): parallel requests do not pass on «one slot» (review 4.5a),
+  and a captcha refusal does not spend the guest's limit. The window is fixed: a day from the first view.
+- ``GuestAnonThrottle`` - the common limit of anonymous requests to this endpoint (captcha brute force) by
+the same
+  hash, not by the IP in plain form.
 """
 import hashlib
 import hmac
@@ -23,7 +26,7 @@ DAILY_LIMIT_MESSAGE = 'Ліміт переглядів телефонів на �
 
 
 def ip_hash(ip: str) -> str:
-    """64 hex-символа; пустая соль - пустая строка (гостевой показ тогда закрыт, 503)."""
+    """64 hex characters; an empty salt is an empty string (guest viewing is then closed, 503)."""
     salt = settings.PHONE_LOG_IP_SALT
     if not salt or not ip:
         return ''
@@ -31,7 +34,7 @@ def ip_hash(ip: str) -> str:
 
 
 def throttled_error(throttle) -> Throttled:
-    """429 с текстом лимита без английского «Expected available in…»; Retry-After остаётся."""
+    """429 with the limit text without the English «Expected available in…»; Retry-After stays."""
     message = getattr(throttle, 'message', None)
     if message is None:
         return Throttled(wait=throttle.wait())
@@ -48,7 +51,10 @@ def enforce_throttles(throttles, request, view=None) -> None:
 
 
 class _ListingCreateThrottle(UserRateThrottle):
-    """8.5 (B7.2): только POST создания объявления; GET каталога и staff (засев) не ограничиваются."""
+    """
+    8.5 (B7.2): only the POST that creates a listing; GET of the catalog and staff (seeding) are not
+    limited.
+"""
     message = 'Забагато нових оголошень. Спробуйте пізніше'
     dealer_scope = None  # rate of a package holder; None - no limit of this kind
 
@@ -108,7 +114,10 @@ class ContactDailyThrottle(UserRateThrottle):
 
 
 class GuestAnonThrottle(AnonRateThrottle):
-    """anon-лимит гостевого POST /contact/ с ключом по HMAC IP (без соли эндпоинт отвечает 503 раньше)."""
+    """
+    anon limit of the guest POST /contact/ with the key by HMAC IP (without the salt the endpoint answers
+    503 earlier).
+"""
 
     def get_cache_key(self, request, view):
         if request.user and request.user.is_authenticated:
@@ -132,7 +141,7 @@ class GuestContactThrottle(SimpleRateThrottle):
         return self.cache_format % {'scope': self.scope, 'ident': digest}
 
     def allow_request(self, request, view):
-        """Атомарно занять слот; True - можно показывать. Не показали - вызвать ``release()``."""
+        """Atomically take the slot; True — the view can be shown. If not shown, call ``release()``."""
         self.key = None
         if self.rate is None:
             return True
@@ -142,7 +151,7 @@ class GuestContactThrottle(SimpleRateThrottle):
         self.cache.add(key, 0, timeout=self.duration)
         try:
             count = self.cache.incr(key)
-        except ValueError:  # ключ истёк между add и incr
+        except ValueError:  # the key expired between add and incr
             self.cache.set(key, 1, timeout=self.duration)
             count = 1
         if count > self.num_requests:
@@ -152,7 +161,7 @@ class GuestContactThrottle(SimpleRateThrottle):
         return True
 
     def release(self):
-        """Вернуть слот, если показ не состоялся (отказ капчи, 404)."""
+        """Return the slot if the view did not happen (captcha refusal, 404)."""
         if self.key is not None:
             self._safe_decr(self.key)
             self.key = None

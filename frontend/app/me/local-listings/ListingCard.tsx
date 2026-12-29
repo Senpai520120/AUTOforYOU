@@ -57,7 +57,7 @@ export default function ListingCard({ minPhotos, ...actions }: ListingActionsPro
             {' · '}{formatNumber(l.mileage_km)} км
           </p>
 
-          {/* Термін дії */}
+          {/* Validity period */}
           {l.expires_at && l.status === 'active' && daysLeft !== null && (
             <p className={`mt-1 flex items-center gap-1 text-xs ${expiringSoon ? 'text-foreground font-medium' : 'text-muted-foreground'}`}>
               {expiringSoon && <TriangleAlert className="size-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />}
@@ -69,7 +69,7 @@ export default function ListingCard({ minPhotos, ...actions }: ListingActionsPro
             <p className="mt-1 text-xs text-destructive">Термін дії закінчився. Продовжте оголошення безкоштовно.</p>
           )}
 
-          {/* 4.3 (G1.3): блокування модератором — причина, без «Показати знову» і «Продовжити» */}
+          {/* 4.3 (G1.3): blocked by a moderator — the reason; without «Показати знову» and «Продовжити» */}
           {l.status === 'blocked' && (
             <div data-testid="blocked-notice" className="mt-2 bg-destructive/10 border border-destructive/40 rounded-lg p-3 text-sm text-destructive">
               <strong>Заблоковано модератором.</strong>
@@ -77,7 +77,7 @@ export default function ListingCard({ minPhotos, ...actions }: ListingActionsPro
             </div>
           )}
 
-          {/* Причина відхилення */}
+          {/* Rejection reason */}
           {l.status === 'rejected' && l.rejection_reason && (
             <div className="mt-2 bg-destructive/10 border border-destructive/40 rounded-lg p-3 text-sm text-destructive">
               <strong>Причина відхилення:</strong> {l.rejection_reason}

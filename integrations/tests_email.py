@@ -1,4 +1,4 @@
-"""Задача 3.4a: почтовый адаптер - режимы, асинхронная отправка, ошибки без утечек, письма проекта через него."""
+"""Task 3.4a: mail adapter — modes, async sending, errors without leaks, project emails go through it."""
 import smtplib
 from unittest import mock
 
@@ -380,7 +380,7 @@ class SenderAndDemoLeakTests(CleanCacheTestCase):
         for needle in ('token=', 'uid=', 'secret.person@mail.test', 'password-reset/confirm'):
             self.assertNotIn(needle, shown)
         stored = OutboxMessage.objects.get().body
-        self.assertIn('password-reset/confirm', stored)  # адрес страницы виден, но без uid/token (A6)
+        self.assertIn('password-reset/confirm', stored)  # the page address is visible, but without uid/token (A6)
         self.assertNotIn('token=', stored)
         self.assertNotIn('uid=', stored)
 
@@ -411,7 +411,7 @@ class SenderAndDemoLeakTests(CleanCacheTestCase):
         from drf_spectacular.generators import SchemaGenerator
         schema = SchemaGenerator().get_schema(request=None, public=True)
         post = schema['paths']['/api/v1/pricing/calculate/']['post']
-        self.assertEqual(post['summary'], 'Калькулятор стоимости «под ключ»')  # декоратор не повис на функции
+        self.assertEqual(post['summary'], 'Calculator of the «под ключ» cost')  # the decorator did not hang on the function
 
 
 class ResetTaskDirectDeliveryTests(CleanCacheTestCase):
@@ -440,7 +440,7 @@ class ResetTaskDirectDeliveryTests(CleanCacheTestCase):
 
 
 class ReviewFixesTests(CleanCacheTestCase):
-    """Аудит 2026-10-25, раздел A: A2, A3, A9, A14."""
+    """Audit 2026-10-25, section A: A2, A3, A9, A14."""
 
     @override_settings(EMAIL_MODE='real', EMAIL_BACKEND=SMTP, EMAIL_HOST='', DEFAULT_FROM_EMAIL='noreply@real-domain.ua')
     def test_real_mode_smtp_without_host_not_configured(self):  # A2
@@ -507,7 +507,7 @@ class ReviewFixesTests(CleanCacheTestCase):
         self.assertIn('https://site.test/reset', stored)
 
     @override_settings(EMAIL_MODE='demo', SITE_URL='http://localhost')
-    def test_demo_outbox_has_no_real_verification_or_reset_tokens(self):  # A6 на настоящих ссылках
+    def test_demo_outbox_has_no_real_verification_or_reset_tokens(self):  # A6 on real links
         from users.emails import (
             build_password_reset_url,
             build_verification_url,

@@ -1,6 +1,6 @@
 /**
- * E2E: журнал згод (1.14) - «Налаштування cookie» у футері, JSON-вибір з версією,
- * сумісність зі старим значенням, повторна згода за версією, обхід 18+.
+ * E2E: consent log (1.14) — "Cookie settings" in the footer, JSON choice with version,
+ * compatibility with the old value, repeated consent by version, 18+ bypass.
  */
 import { test, expect } from './fixtures';
 import type { Page } from '@playwright/test';
@@ -15,7 +15,7 @@ test.use({ cookieBanner: true, storageState: { cookies: [], origins: [] } });
 const BANNER = 'Налаштування файлів cookie';
 const SETTINGS_URL = '**/api/v1/site-settings/';
 
-// Банер читає публічні налаштування з браузера, тому їх можна підмінити через page.route.
+// The banner reads public settings from the browser, so they can be replaced via page.route.
 const mockSettings = (page: Page, version: string, reconsent: boolean) =>
   page.route(SETTINGS_URL, async (route) => {
     const resp = await route.fetch();
@@ -28,14 +28,14 @@ const mockSettings = (page: Page, version: string, reconsent: boolean) =>
 
 const rawConsent = (page: Page) => page.evaluate(() => localStorage.getItem('cookie_consent'));
 
-// Функція серіалізується в браузер, тому замикань немає: дані передаються аргументом.
+// The function is serialized into the browser, so there are no closures: data is passed as an argument.
 const seedConsent = (page: Page, level: string, version: string) =>
   page.addInitScript(
     (v) => localStorage.setItem('cookie_consent', JSON.stringify({ ...v, ts: '2026-01-01T00:00:00Z' })),
     { level, version },
   );
 
-test.describe('Налаштування cookie у футері (1.14)', () => {
+test.describe('Cookie settings in the footer (1.14)', () => {
   for (const path of ['/', '/calculator', '/privacy']) {
     test(`кнопка у футері ${path}: відкриває панель, вибір зберігається як JSON з version`, async ({ page }) => {
       await mockSettings(page, '2026-10-01', false);
@@ -57,7 +57,7 @@ test.describe('Налаштування cookie у футері (1.14)', () => {
     });
   }
 
-  test('панель закривається без зміни вибору', async ({ page }) => {
+  test('the panel closes without changing the choice', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('cookie_consent', 'necessary'));
     await page.goto('/');
     await page.getByRole('contentinfo').getByRole('button', { name: 'Налаштування cookie' }).click();
@@ -68,8 +68,8 @@ test.describe('Налаштування cookie у футері (1.14)', () => {
   });
 });
 
-test.describe('Сумісність і повторна згода (1.14)', () => {
-  test('старе значення "all": банер не з’являється, вибір не втрачено', async ({ page }) => {
+test.describe('Compatibility and repeated consent (1.14)', () => {
+  test('old value "all": banner does not appear, the choice is not lost', async ({ page }) => {
     await mockSettings(page, '2026-10-01', false);
     await page.addInitScript(() => localStorage.setItem('cookie_consent', 'all'));
     const settingsLoaded = page.waitForResponse(SETTINGS_URL);
@@ -80,14 +80,14 @@ test.describe('Сумісність і повторна згода (1.14)', () =
     expect(await rawConsent(page)).toBe('all');
   });
 
-  test('нова версія + reconsent_required=true: банер з’являється знову', async ({ page }) => {
+  test('new version + reconsent_required=true: banner appears again', async ({ page }) => {
     await mockSettings(page, 'v2', true);
     await seedConsent(page, 'all', 'v1');
     await page.goto('/');
     await expect(page.getByRole('dialog', { name: BANNER })).toBeVisible();
   });
 
-  test('нова версія + reconsent_required=false: вибір лишається', async ({ page }) => {
+  test('new version + reconsent_required=false: choice remains', async ({ page }) => {
     await mockSettings(page, 'v2', false);
     await seedConsent(page, 'all', 'v1');
     const settingsLoaded = page.waitForResponse(SETTINGS_URL);
@@ -97,7 +97,7 @@ test.describe('Сумісність і повторна згода (1.14)', () =
     await expect(page.getByRole('dialog', { name: BANNER })).toHaveCount(0);
   });
 
-  test('та сама версія + reconsent_required=true: банера немає', async ({ page }) => {
+  test('same version + reconsent_required=true: no banner', async ({ page }) => {
     await mockSettings(page, 'v1', true);
     await seedConsent(page, 'necessary', 'v1');
     const settingsLoaded = page.waitForResponse(SETTINGS_URL);
@@ -107,14 +107,14 @@ test.describe('Сумісність і повторна згода (1.14)', () =
     await expect(page.getByRole('dialog', { name: BANNER })).toHaveCount(0);
   });
 
-  test('пошкоджений JSON: сторінка працює, банер як при першому візиті', async ({ page }) => {
+  test('corrupted JSON: page works, banner as on the first visit', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('cookie_consent', '{broken'));
     await page.goto('/');
     await expect(page.getByRole('dialog', { name: BANNER })).toBeVisible();
     await expect(page.getByRole('contentinfo')).toBeVisible();
   });
 
-  test('API налаштувань недоступне (500): банер працює без версії', async ({ page }) => {
+  test('settings API unavailable (500): banner works without version', async ({ page }) => {
     await page.route(SETTINGS_URL, (route) => route.fulfill({ status: 500, body: 'err' }));
     await page.goto('/');
     const banner = page.getByRole('dialog', { name: BANNER });
@@ -127,12 +127,12 @@ test.describe('Сумісність і повторна згода (1.14)', () =
   });
 });
 
-test.describe('Обхід 18+ (1.14)', () => {
+test.describe('18+ bypass (1.14)', () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('cookie_consent', 'necessary'));
   });
 
-  test('форма реєстрації без 18+ не відправляється', async ({ page, uniqueEmail }) => {
+  test('registration form without 18+ is not submitted', async ({ page, uniqueEmail }) => {
     await page.goto('/register');
     await page.fill('input[type="email"]', uniqueEmail);
     await page.locator('input[type="password"]').first().fill('StrongPass123!');
@@ -145,7 +145,7 @@ test.describe('Обхід 18+ (1.14)', () => {
     });
   });
 
-  test('прямий POST без confirmed_age_18 -> 400 з помилкою поля', async ({ request, uniqueEmail }) => {
+  test('direct POST without confirmed_age_18 → 400 with field error', async ({ request, uniqueEmail }) => {
     const resp = await request.post('/api/v1/auth/register/', {
       data: {
         email: uniqueEmail, password: 'StrongPass123!', password2: 'StrongPass123!',
@@ -154,7 +154,7 @@ test.describe('Обхід 18+ (1.14)', () => {
     });
     expect(resp.status()).toBe(400);
     expect(Object.keys(await resp.json())).toContain('confirmed_age_18');
-    // Акаунт не створено: вхід цим email не проходить (401).
+    // The account is not created: login with this email does not pass (401).
     const login = await request.post('/api/v1/auth/token/', {
       data: { email: uniqueEmail, password: 'StrongPass123!' },
     });
@@ -162,10 +162,10 @@ test.describe('Обхід 18+ (1.14)', () => {
   });
 });
 
-test.describe('hasAnalyticsConsent і версія документів (1.14, без браузера)', () => {
-  // Playwright в CI (Node 20) не вміє імпортувати ESM-модуль lib/consent.ts, тому
-  // транспілюємо справжній вихідний файл у CommonJS і виконуємо його тут: тест
-  // перевіряє реальний код, а не копію логіки.
+test.describe('hasAnalyticsConsent and document version (1.14, without browser)', () => {
+  // Playwright in CI (Node 20) cannot import the ESM module lib/consent.ts, so we transpile the real source
+  // file
+  // to CommonJS and run it here: the test checks the real code, not a copy of the logic.
   type ConsentModule = {
     registerLegalVersion: (v: string | null | undefined, reconsent?: boolean) => void;
     hasAnalyticsConsent: () => boolean;
@@ -179,7 +179,7 @@ test.describe('hasAnalyticsConsent і версія документів (1.14, �
     new Function('module', 'exports', outputText)(mod, mod.exports);
     return mod.exports as unknown as ConsentModule;
   };
-  // consent.ts не залежить від React: підставляємо мінімальний window з localStorage.
+  // consent.ts does not depend on React: we substitute a minimal window with localStorage.
   const setup = (raw: string | null) => {
     const store = new Map<string, string>();
     if (raw !== null) store.set('cookie_consent', raw);
@@ -196,29 +196,29 @@ test.describe('hasAnalyticsConsent і версія документів (1.14, �
   };
   const json = (level: string, version: string | null) => JSON.stringify({ level, version, ts: null });
 
-  test('"all" діє, коли версія та сама або повторна згода не потрібна', () => {
+  test('"all" applies when the version is the same or reconsent is not required', () => {
     const c = loadConsent();
     setup(json('all', 'v1'));
     c.registerLegalVersion('v2', false);
     expect(c.hasAnalyticsConsent()).toBe(true);
     c.registerLegalVersion('v1', true);
     expect(c.hasAnalyticsConsent()).toBe(true);
-    setup('all'); // старе значення без версії
+    setup('all'); // old value without version
     c.registerLegalVersion('', true);
     expect(c.hasAnalyticsConsent()).toBe(true);
   });
 
-  test('"all" не діє, коли версія змінилась і потрібна повторна згода', () => {
+  test('"all" does not apply when the version changed and reconsent is required', () => {
     const c = loadConsent();
     setup(json('all', 'v1'));
     c.registerLegalVersion('v2', true);
     expect(c.hasAnalyticsConsent()).toBe(false);
-    setup('all'); // без версії теж питаємо знову
+    setup('all'); // without version too, we ask again
     c.registerLegalVersion('v2', true);
     expect(c.hasAnalyticsConsent()).toBe(false);
   });
 
-  test('"necessary", порожнє й пошкоджене значення: false', () => {
+  test('"necessary", empty and corrupted value: false', () => {
     const c = loadConsent();
     c.registerLegalVersion('v1', false);
     for (const raw of [json('necessary', 'v1'), null, '{broken']) {

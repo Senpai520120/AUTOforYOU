@@ -1,14 +1,15 @@
-"""Права групп «Модератори»/«Адміністратори» на прокси очереди модерации (задача 1.11).
+"""Group permissions of «Модератори»/«Адміністратори» on the moderation queue proxy (task 1.11).
 
-Миграция 0010 выдала права на local_listings.locallisting, но у прокси-модели
-PendingLocalListingProxy (раздел «Черга модерації» в админке) свои content type и права,
-поэтому модератор получал 403. Выдаём view/change (без add/delete).
+Migration 0010 granted rights on local_listings.locallisting, but the proxy model
+PendingLocalListingProxy (the "Moderation queue" section in the admin) has its own content type and
+permissions,
+so the moderator got 403. We grant view/change (without add/delete).
 """
 from django.db import migrations
 
 MODERATORS = 'Модератори'
 ADMINS = 'Адміністратори'
-VERBOSE = 'Оголошення на модерації'   # verbose_name прокси; имена прав - как у Django
+VERBOSE = 'Оголошення на модерації'   # verbose_name of the proxy; permission names are as in Django
 PERMS = {
     'view_pendinglocallistingproxy': f'Can view {VERBOSE}',
     'change_pendinglocallistingproxy': f'Can change {VERBOSE}',

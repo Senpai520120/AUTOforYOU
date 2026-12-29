@@ -1,7 +1,8 @@
 import leads.models
 from django.db import migrations, models
 
-# Дефолтный текст из 0010: с именем, телефоном и email клиента. Заменяем только его (правки владельца не трогаем).
+# The default text from 0010: with the client's name, phone and email. We replace only that one (the owner's
+# edits are not touched).
 OLD_BODY = (
     'Нова заявка {id}\n\n'
     'Імʼя: {name}\n'
@@ -28,7 +29,7 @@ NEW_BODY = (
 def pii_free_default(apps, schema_editor):
     Settings = apps.get_model('leads', 'LeadNotificationSettings')
     for row in Settings.objects.filter(pk=1):
-        # Админка могла сохранить переводы строк как CRLF: сравниваем без них.
+        # The admin could save line breaks as CRLF: compare without them.
         if row.email_body_template.replace('\r\n', '\n') == OLD_BODY:
             Settings.objects.filter(pk=row.pk).update(email_body_template=NEW_BODY)
 

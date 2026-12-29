@@ -1,4 +1,4 @@
-"""10.8: поля блока «Довіра» (about_text, lead_response_hours, lead_next_steps) в публичном API."""
+"""10.8: fields of the «Довіра» block (about_text, lead_response_hours, lead_next_steps) in the public API."""
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from rest_framework.test import APIClient
@@ -51,7 +51,7 @@ class TrustFieldsApiTests(CleanCacheTestCase):
         self.assertEqual(SiteSettings.load().about_text, '')
 
     def test_cache_invalidated_after_about_text_save(self):
-        self.assertEqual(APIClient().get(URL).json()['about_text'], '')  # прогрев кэша
+        self.assertEqual(APIClient().get(URL).json()['about_text'], '')  # warm up the cache
         self.assertIsNotNone(cache.get(PUBLIC_CACHE_KEY))
         s = SiteSettings.load()
         s.about_text = 'Новий текст'
@@ -68,7 +68,7 @@ class TrustFieldsApiTests(CleanCacheTestCase):
 
 
 class ListingCheckTipsApiTests(CleanCacheTestCase):
-    """10.29: советы «як перевірити авто» - текст владельца, публичное только чтение."""
+    """10.29: the «як перевірити авто» tips - the owner's text, public read-only."""
 
     def test_empty_by_default(self):
         self.assertEqual(APIClient().get(URL).json()['listing_check_tips'], '')
@@ -88,7 +88,7 @@ class ListingCheckTipsApiTests(CleanCacheTestCase):
 
 
 class ListingModerationHoursApiTests(CleanCacheTestCase):
-    """10.25: срок модерации - необязательное поле владельца; пусто = срок не показывается."""
+    """10.25: the moderation term - an optional owner field; empty = the term is not shown."""
 
     def test_empty_by_default(self):
         self.assertIsNone(APIClient().get(URL).json()['listing_moderation_hours'])

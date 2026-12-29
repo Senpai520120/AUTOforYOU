@@ -1,10 +1,12 @@
-"""Сетки сборов аукционов из публичных страниц (9.51): чтение CSV, посев/обновление БД и сверка БД с CSV.
+"""Auction fee grids from public pages (9.51): reading CSV, seeding/updating the DB and checking the DB
+against CSV.
 
-CSV лежат в `pricing/data/` и содержат ТОЛЬКО ставки, снятые с публичных страниц Copart и IAA
-(`source_url` и `checked_at` в каждой строке). Ставки без публичного источника (брокер, IAA licensed,
-IAA environmental) остаются baseline в `seed_auction_fees` и в сверку не попадают.
+The CSVs are in `pricing/data/` and contain ONLY rates taken from public Copart and IAA pages
+(`source_url` and `checked_at` in each row). Rates without a public source (broker, IAA licensed,
+IAA environmental) stay baseline in `seed_auction_fees` and are not part of the check.
 
-Модуль не ходит в сеть: CSV обновляет человек, раз в квартал, читая страницы (docs/LAUNCH_CHECKLIST.md).
+The module does not access the network: a person updates the CSV once a quarter by reading the
+pages (docs/LAUNCH_CHECKLIST.md).
 """
 import csv
 from dataclasses import dataclass
@@ -49,13 +51,15 @@ def load_fixed_rows(path: Path = FIXED_CSV) -> list[dict]:
         } for r in csv.DictReader(fh)]
 
 
-# Поля-значения: по ним строка БД считается «той же», что строка CSV (valid_from и дата сверки не сравниваются).
+# Value fields: by them a DB row counts as «the same» as a CSV row
+# (valid_from and the check date are not compared).
 TIER_KEY = ('auction', 'member_type', 'payment_type', 'title_type', 'bid_min')
 TIER_VALUES = ('bid_max', 'fee_flat', 'fee_percent')
 FIXED_KEY = ('auction', 'fee_type', 'title_type', 'bid_min')
 FIXED_VALUES = ('bid_max', 'amount')
 
-# Группа = всё, что CSV обещает описать целиком: лишняя действующая запись группы - расхождение.
+# A group is everything the CSV promises to describe in full: an extra active record in the group is a
+# mismatch.
 TIER_GROUP = ('auction', 'member_type', 'payment_type')
 FIXED_GROUP = ('auction', 'fee_type')
 
@@ -72,7 +76,7 @@ def _sig(obj_or_row, key_fields, value_fields):
 
 @dataclass
 class Discrepancy:
-    kind: str       # 'missing' (в CSV есть, в БД нет / другое значение) | 'extra' (в БД действует, в CSV нет)
+    kind: str       # 'missing' (in CSV, not in DB / other value) | 'extra' (active in DB, not in CSV)
     model: str
     text: str
 
@@ -97,7 +101,7 @@ def _compare(model, model_name, rows, key_fields, value_fields, group_fields, on
 
 
 def compare_with_db(on_date: date | None = None, tier_rows=None, fixed_rows=None) -> list[Discrepancy]:
-    """Только чтение: действующие на дату записи БД против CSV. Пусто - всё совпало."""
+    """Read-only: active DB records on the date against the CSV. Empty - everything matches."""
     on_date = on_date or timezone.localdate()
     tier_rows = load_tier_rows() if tier_rows is None else tier_rows
     fixed_rows = load_fixed_rows() if fixed_rows is None else fixed_rows
@@ -108,10 +112,11 @@ def compare_with_db(on_date: date | None = None, tier_rows=None, fixed_rows=None
 
 
 def _close_and_create(model, rows, key_fields, value_fields, group_fields, create_fields):
-    """Для каждой группы CSV: действующие записи, не совпавшие с CSV, закрываются датой «по», недостающие создаются.
+    """For each CSV group: active records that do not match the CSV are closed with the end date «по»,
+    missing ones are created.
 
-    Ничего не удаляется: старые ставки остаются в истории (valid_to), старые расчёты читают снимок.
-    Возвращает (закрыто, создано).
+    Nothing is deleted: old rates stay in history (valid_to), old calculations read the snapshot.
+    Returns (closed, created).
     """
     closed = created = 0
     by_group: dict[tuple, list[dict]] = {}
@@ -146,7 +151,7 @@ FIXED_CREATE = (*FIXED_KEY, *FIXED_VALUES, 'source_url', 'checked_at', 'valid_fr
 
 @transaction.atomic
 def apply_csv(tier_rows=None, fixed_rows=None) -> dict:
-    """Приводит БД к CSV (режим `seed_auction_fees --update`). Совпавшие записи не трогает."""
+    """Brings the DB to the CSV (the `seed_auction_fees --update` mode). Matching records are not touched."""
     tier_rows = load_tier_rows() if tier_rows is None else tier_rows
     fixed_rows = load_fixed_rows() if fixed_rows is None else fixed_rows
     tc, tn = _close_and_create(AuctionFeeTier, tier_rows, TIER_KEY, TIER_VALUES, TIER_GROUP, TIER_CREATE)

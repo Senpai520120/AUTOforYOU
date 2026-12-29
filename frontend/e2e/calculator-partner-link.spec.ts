@@ -1,16 +1,17 @@
 /**
- * E2E: партнерське посилання carVertical у калькуляторі (задача 3.2a).
- * Адреса приходить з публічного /api/v1/site-settings/ (CARVERTICAL_PARTNER_URL у .env бекенда),
- * тому відповідь API підміняється в браузері: стек e2e тримає змінну порожньою, як прод до реєстрації в програмі.
+ * E2E: carVertical partner link in the calculator (task 3.2a).
+ * The address comes from the public /api/v1/site-settings/ (CARVERTICAL_PARTNER_URL in the backend .env),
+ * so the API response is replaced in the browser: the e2e stack keeps the variable empty, like prod before
+ * registration in the program.
  */
 import { test, expect } from './fixtures';
 
 const SETTINGS = '**/api/v1/site-settings/';
 
-test.describe('Калькулятор: партнерське посилання carVertical @smoke', () => {
+test.describe('Calculator: carVertical partner link @smoke', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test('є посилання з rel=sponsored і позначкою, коли URL заданий', async ({ page }) => {
+  test('there is a link with rel=sponsored and a mark when the URL is set', async ({ page }) => {
     await page.route(SETTINGS, async (route) => {
       const resp = await route.fetch();
       const body = await resp.json();
@@ -25,7 +26,7 @@ test.describe('Калькулятор: партнерське посилання
     await expect(page.getByTestId('partner-vin-link')).toContainText('партнерське посилання');
   });
 
-  test('порожній URL: блоку немає, сторінка без помилок', async ({ page }) => {
+  test('empty URL: no block, page without errors', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.route(SETTINGS, async (route) => {
@@ -41,7 +42,7 @@ test.describe('Калькулятор: партнерське посилання
     expect(errors).toEqual([]);
   });
 
-  test('не https (javascript:) не виводиться', async ({ page }) => {
+  test('not https (javascript:) is not output', async ({ page }) => {
     await page.route(SETTINGS, async (route) => {
       const resp = await route.fetch();
       const body = await resp.json();

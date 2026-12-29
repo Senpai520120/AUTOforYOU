@@ -2,7 +2,7 @@
 import { openConsentSettings } from '@/lib/consent';
 import { COOKIE_SETTINGS_LABEL } from '@/lib/labels';
 
-/** Кнопка в футері: відкриває панель вибору cookie поверх сторінки, без переходу. */
+/** A button in the footer: opens the cookie choice panel over the page, without navigation. */
 export default function CookieSettingsLink() {
   return (
     <button

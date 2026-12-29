@@ -11,8 +11,8 @@ import { ICON_STROKE } from '@/lib/utils';
 
 /**
  * «Поділитися» (9.10): one button. It opens the system share sheet; where there is none, a menu of its own
- * with Telegram, Viber and the link to copy.
- * The address is built from the ad id, so nothing from the visitor's own URL or session gets shared.
+ * with Telegram, Viber and a link to copy. The address is built from the ad id, so nothing from the visitor's
+ * own URL or session gets shared.
  */
 export default function ShareListing({ listingId, title }: { listingId: number; title: string }) {
   const [open, setOpen] = useState(false);

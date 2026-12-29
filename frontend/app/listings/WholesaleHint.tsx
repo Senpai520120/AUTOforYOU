@@ -4,16 +4,16 @@ import { useAuth } from '@/lib/auth-context';
 import { ACCOUNT_MENU_LABELS } from '@/lib/labels';
 
 /**
- * Раніше каталог вантажився на клієнті разом з JWT, і дилер бачив тут ще й
- * оптові лоти: ListingListView віддає їх тим, у кого is_verified_dealer.
+ * It used to load the catalog on the client together with the JWT, so a dealer also saw
+ * wholesale lots here: ListingListView returns them to those with is_verified_dealer.
  *
- * Каталог рендериться на сервері анонімно і кешується (serverGet), тому
- * для всіх однаковий (роздріб), а оптові лоти лишаються там, де для них
- * і є окремий розділ — /b2b. Авторизований SSR з cookie `access`
- * (serverGetAuthed, задача 1.4) для каталогу не використовується: він
- * вимкнув би кеш сторінки для всіх.
+ * The catalog is rendered on the server anonymously and cached (serverGet), so
+ * it is the same for everyone (retail), and wholesale lots stay where they have
+ * their own section — /b2b. Authorized SSR with the `access` cookie
+ * (serverGetAuthed, task 1.4) is not used for the catalog: it would
+ * turn off the page cache for everyone.
  *
- * Підказка показується тільки тим, хто має до неї доступ.
+ * The hint is shown only to those who have access to it.
  */
 export default function WholesaleHint() {
   const { user } = useAuth();

@@ -1,4 +1,5 @@
-"""PAYMENTS_ENABLED и callback LiqPay (задача 6.7, Q17): создание оплат закрыто флагом, callback открыт, подпись обязательна."""
+"""PAYMENTS_ENABLED and the LiqPay callback (task 6.7, Q17): creating payments is closed by the flag,
+the callback is open, the signature is required."""
 import base64
 import hashlib
 import json
@@ -53,7 +54,7 @@ class TestCreationClosedByFlag(APITestCase):
 
     @override_settings(PAYMENTS_ENABLED=True, PAYMENTS_LEGACY_CHECKOUT_ENABLED=False)
     def test_flag_on_legacy_checkout_still_404_without_its_own_flag(self):
-        # 1.15 (F2): PAYMENTS_ENABLED=true не открывает старый checkout, нужен PAYMENTS_LEGACY_CHECKOUT_ENABLED.
+        # 1.15 (F2): PAYMENTS_ENABLED=true does not open the old checkout; PAYMENTS_LEGACY_CHECKOUT_ENABLED is needed.
         resp = self.client.post(CHECKOUT, {'order_id': 'o-2', 'amount': '10.00', 'currency': 'USD'}, format='json')
         self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND)
         self.assertFalse(Payment.objects.exists())
@@ -70,7 +71,7 @@ class TestCreationClosedByFlag(APITestCase):
 
 @override_settings(PAYMENTS_ENABLED=False, **SECTION_OFF)
 class TestCallbackAlwaysOpenButSigned(APITestCase):
-    """Все флаги выключены: callback не 404, подпись решает."""
+    """All flags off: the callback is not 404, the signature decides."""
 
     def setUp(self):
         self.payment = Payment.objects.create(
@@ -97,7 +98,8 @@ class TestCallbackAlwaysOpenButSigned(APITestCase):
 
     @override_settings(LIQPAY_PUBLIC_KEY='', LIQPAY_PRIVATE_KEY='')
     def test_no_key_503_without_db_queries(self):
-        # Подпись с пустым ключом подделывается кем угодно: без ключа платёж не трогаем и в БД не ходим.
+        # A signature with an empty key can be forged by anyone: without a key we do not touch the payment
+        # and do not query the DB.
         body = _signed('cb-1', key='')
         with self.assertNumQueries(0):
             resp = APIClient().post(CALLBACK, body, format='json')

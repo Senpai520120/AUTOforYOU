@@ -1,4 +1,4 @@
-"""Задача 10.23 (F1, F4): телефон объявления = подтверждённый номер владельца; /unlink сбрасывает подтверждение."""
+"""Task 10.23 (F1, F4): the listing phone = the owner's confirmed number; /unlink resets the confirmation."""
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -69,7 +69,8 @@ class TestVerifiedPhoneOnListing(APITestCase):
         self.assertFalse(LocalListing.objects.exists())
 
     def test_create_serializer_rejects_unverified_with_hint(self):
-        # Страховка за правом 4.10: даже если право отключить, сериализатор не примет номер без подтверждения.
+        # A safeguard behind the 4.10 right: even if the right is turned off, the serializer does not accept a
+        # number without confirmation.
         from rest_framework.test import APIRequestFactory
 
         from .serializers import LocalListingCreateSerializer
@@ -86,7 +87,8 @@ class TestVerifiedPhoneOnListing(APITestCase):
         self.assertEqual(LocalListing.objects.get(owner=admin).contact_phone, OTHER)
 
     def test_moderator_staff_not_exempt_in_serializer(self):
-        # is_staff модератора не даёт права публиковать непроверенный номер (сериализатор, без права 4.10)
+        # A moderator's is_staff does not give the right to publish an unverified number (serializer, without the
+        # 4.10 right)
         from rest_framework.test import APIRequestFactory
 
         from .serializers import LocalListingCreateSerializer
@@ -126,7 +128,7 @@ class TestVerifiedPhoneOnListing(APITestCase):
         self.assertEqual(listing.contact_phone, VERIFIED)
 
     def test_edit_to_pending_without_verified_phone_is_400(self):
-        user = make_user()  # подтверждение снято (/unlink)
+        user = make_user()  # confirmation removed (/unlink)
         listing = make_local_listing(user, status=LocalListing.Status.REJECTED, contact_phone=OTHER)
         resp = auth_client(user).patch(f'{self.LIST_URL}{listing.pk}/', {'description': 'Виправлено'}, format='json')
         self.assertEqual(resp.status_code, 400)
@@ -170,7 +172,7 @@ class TestPhoneShownOnlyIfConfirmed(APITestCase):
         resp = self.contact(listing, make_user())
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.json(), {'contact_phone': VERIFIED})
-        self.assertEqual(ContactView.objects.filter(listing=listing).count(), 1)  # журнал показов сохранён
+        self.assertEqual(ContactView.objects.filter(listing=listing).count(), 1)  # the view log is kept
 
     def test_unconfirmed_owner_phone_hidden(self):
         listing = make_local_listing(make_user(), contact_phone=OTHER)
@@ -233,7 +235,7 @@ class TestUnlinkResetsPhone(APITestCase):
         resp = auth_client(make_user()).get(f'/api/v1/local/listings/{self.listing.pk}/contact/')
         self.assertEqual(resp.json(), {'contact_phone': None})
         self.listing.refresh_from_db()
-        self.assertEqual(self.listing.contact_phone, VERIFIED)  # данные не удалены
+        self.assertEqual(self.listing.contact_phone, VERIFIED)  # data not deleted
         self.assertEqual(self.listing.status, LocalListing.Status.ACTIVE)
 
     def test_site_unlink_resets_verification(self):

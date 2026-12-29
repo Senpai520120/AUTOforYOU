@@ -1,19 +1,20 @@
 import type { Preview } from '@storybook/nextjs-vite';
-// Токени дизайн-системи (11.13) і Tailwind: той самий файл, що й у застосунку.
+// Design system tokens (11.13) and Tailwind: the same file as in the app.
 import '../app/globals.css';
 import { installFakeFetch } from '../stories/fixtures/site';
 
-// Жодних запитів до API: fetch підмінено до першого рендеру (форми та AuthProvider ходять в API з ефектів).
+// No requests to the API: fetch is replaced before the first render (forms and AuthProvider call the API from
+// effects).
 installFakeFetch();
 
-// Шрифт: next/font/google (Manrope) у Storybook вимагав би мережі при збірці, тому тут його немає.
-// --font-sans у globals.css падає на ui-sans-serif/system-ui. Метрики тексту трохи інші, ніж на сайті.
+// Font: next/font/google (Manrope) would require the network during Storybook build, so it is not used here.
+// --font-sans in globals.css falls back to ui-sans-serif/system-ui. Text metrics differ a bit from the site.
 
 const preview: Preview = {
   parameters: {
     layout: 'centered',
     controls: { matchers: { color: /(background|color)$/i, date: /Date$/i } },
-    // a11y: порушення роблять тест-прогін Storybook червоним (не ігноруються мовчки).
+    // a11y: violations make the Storybook test run red (they are not silently ignored).
     a11y: { test: 'error' },
     nextjs: { appDirectory: true },
   },

@@ -45,8 +45,9 @@ function focusFirstErrorField(errors: Record<string, string>) {
   if (first) document.getElementById(first)?.focus();
 }
 
-// Нативний <select>: e2e та мобільні браузери працюють з ним краще, ніж з Radix-списком; вигляд — як у shadcn Input.
-const selectCls = 'min-h-11 w-full rounded-md border border-input bg-card px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive';
+// Native <select>: e2e and mobile browsers work with it better than with the Radix list; look — like shadcn
+// Input.
+const selectCls = 'min-h-11 w-full rounded-md border border-input bg-card px-3 py-2 text-base md:text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive';
 const labelCls = 'mb-1.5 text-sm font-medium text-foreground';
 const hintCls = 'text-xs text-muted-foreground mt-1.5';
 
@@ -113,7 +114,7 @@ function CalculatorForm({ data }: { data: CalcRatesResponse }) {
   const stateOptions: CalcOption[] = [{ value: '', label: 'Не знаю штат — оберу локацію' }, ...(o.us_states ?? [])];
   const fieldErrors = Object.keys(clientErrors).length ? clientErrors : (error?.fieldErrors ?? {});
 
-  // Місто доступне, якщо ставка з будь-якого порту ЄС або саме з обраного.
+  // The city is available if the rate exists from any EU port or from the selected one.
   const cities = data.ua_delivery_rates.filter(c => !c.eu_port || c.eu_port === form.eu_port);
   const cityOptions: CalcOption[] = [
     { value: '', label: 'Не обрано — уточнити в менеджера' },
@@ -271,9 +272,9 @@ function CalculatorForm({ data }: { data: CalcRatesResponse }) {
             ))}
         </div>
 
-        {/* 09-C5: параметри тарифу аукціону — видно, з якими значеннями рахується збір */}
+        {/* 09-C5: auction tariff parameters — visible, so the user sees which values the fee is calculated with */}
         <details className="text-sm">
-          <summary className="cursor-pointer font-medium text-muted-foreground hover:text-foreground">Параметри збору аукціону</summary>
+          <summary className="cursor-pointer py-3 font-medium text-muted-foreground hover:text-foreground">Параметри збору аукціону</summary>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-3">
             <Select id="member_type" label="Тип учасника" value={form.member_type ?? ''} options={o.member_types}
               onChange={v => set('member_type', v)} errors={fieldErrors} />

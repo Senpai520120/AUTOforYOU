@@ -1,4 +1,7 @@
-"""Решение владельца 2026-11-20: брокер видит полную сумму {total_usd_full}, фолбэк на total_usd."""
+"""
+    Owner's decision 2026-11-20: the broker sees the full sum {total_usd_full}, with a fallback to
+    total_usd.
+"""
 import importlib
 from decimal import Decimal
 

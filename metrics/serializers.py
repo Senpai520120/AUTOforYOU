@@ -16,7 +16,7 @@ AGENT_KEYS = (MetricKey.AI_BOT_VISIT, MetricKey.AI_REFERRAL)
 
 
 class MetricEventSerializer(serializers.Serializer):
-    """Whitelist: только клиентские ключи, лишние поля отклоняются."""
+    """Whitelist: only client keys; extra fields are rejected."""
     key = serializers.ChoiceField(choices=[k.value for k in PUBLIC_KEYS])
 
     def to_internal_value(self, data):

@@ -79,7 +79,7 @@ def listing_for_photos(pk, user, *, lock=False) -> LocalListing:
     listing = get_object_or_404(queryset, pk=pk)
     check_not_blocked(listing, user)
     if listing.status == LocalListing.Status.SOLD and not is_moderator:
-        # публичная страница «Продано»: фото не меняются (иначе подмена после одобрения)
+        # the public «Продано» page: photos do not change (otherwise they could be swapped after approval)
         raise ValidationError({'detail': 'Фото проданого оголошення не змінюються.'})
     return listing
 
@@ -101,9 +101,10 @@ def check_photo_limit(current: int, adding: int) -> None:
 def prepare_photo(file, *, quarter_turn=False) -> tuple:
     """(cleaned image, thumbnail) or ``ImageUploadError``.
 
-    Тип — по содержимому (content_type и расширение клиента игнорируются), EXIF снимается,
-    имя — uuid (задача 1.10); 8.4: ресайз и миниатюра.
-    Always JPEG: the social card (frontend/lib/og-card.tsx) cannot draw WebP, and a photo in PNG is several times larger.
+    Type — by content (the client's content_type and extension are ignored), EXIF is stripped,
+    the name is a uuid (task 1.10); 8.4: resize and thumbnail.
+    Always JPEG: the social card (frontend/lib/og-card.tsx) cannot draw WebP, and a photo in PNG is
+    several times larger.
     """
     content = sanitize_image(file, max_bytes=max_bytes_from_setting('LOCAL_LISTING_PHOTO_MAX_SIZE_MB'),
                              max_side=int(settings.LOCAL_LISTING_PHOTO_MAX_SIDE),
@@ -124,7 +125,7 @@ def add_photos(pk, user, prepared) -> list[LocalListingImage]:
             for i, (content, thumb) in enumerate(prepared):
                 img = LocalListingImage(listing=listing, image=content, thumbnail=thumb,
                                         is_primary=not has_primary and i == 0)
-                created.append(img)  # до save(): файл пишется в pre_save, строка может не записаться
+                created.append(img)  # before save(): the file is written in pre_save, the row may not be saved
                 img.save()
             remoderate_photos(listing, user)
     except Exception:
@@ -134,7 +135,7 @@ def add_photos(pk, user, prepared) -> list[LocalListingImage]:
 
 
 def delete_written_files(images) -> None:
-    # Строки откатились — файлы, уже записанные в хранилище, не должны остаться сиротами.
+    # The rows were rolled back — files already written to the storage must not stay orphaned.
     for img in images:
         for f in (img.image, img.thumbnail):
             if f and f._committed:

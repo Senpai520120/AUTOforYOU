@@ -22,16 +22,16 @@ async function open(page: Page) {
   return page.getByRole('region', { name: 'Одне авто за посиланням' });
 }
 
-test.describe('Оголошення за посиланням', () => {
+test.describe('Listing by link', () => {
   test.beforeEach(async ({ request }) => {
     const flags = await (await request.get('/api/v1/site-settings/')).json();
     test.skip(!flags.c2c_enabled || !flags.link_import_enabled, 'C2C або LINK_IMPORT_ENABLED вимкнено на цьому стеку');
   });
 
-  test.describe('дилер', () => {
+  test.describe('dealer', () => {
     test.use({ storageState: storageStatePath('dealer') });
 
-    test('дає посилання і отримує заповнену форму з фото @mobile', async ({ page }) => {
+    test('gives a link and gets the filled form with photos @mobile', async ({ page }) => {
       await page.route('**/api/v1/auth/profile/', async route => {
         const answer = await route.fetch();
         return route.fulfill({ response: answer, json: { ...await answer.json(), phone_verified: true, verified_phone: '+380501234567' } });
@@ -72,7 +72,7 @@ test.describe('Оголошення за посиланням', () => {
       await expect(page.getByLabel('Посилання на ваше оголошення')).toHaveValue('');
     });
 
-    test('бачить причину відмови і може вставити текст', async ({ page }) => {
+    test('sees the reason for refusal and can paste the text', async ({ page }) => {
       const reason = 'Ця соцмережа не дозволяє сайтам читати дописи.';
       await page.route(READ_API, route => route.fulfill({ status: 400, json: { url: [reason] } }));
       const block = await open(page);
@@ -91,10 +91,10 @@ test.describe('Оголошення за посиланням', () => {
     });
   });
 
-  test.describe('не дилер', () => {
+  test.describe('not a dealer', () => {
     test.use({ storageState: storageStatePath('buyer') });
 
-    test('не має блоку, а сервер відмовляє', async ({ page }) => {
+    test('has no block, and the server refuses', async ({ page }) => {
       await page.goto('/me/local-listings/import');
       await expect(page.getByText('Завантаження доступне перевіреним дилерам')).toBeVisible();
       await expect(page.getByLabel('Посилання на ваше оголошення')).toHaveCount(0);

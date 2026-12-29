@@ -21,10 +21,10 @@ function gate() {
   return { opened, open: () => open() };
 }
 
-test.describe('заявка під розрахунком', () => {
+test.describe('lead under the calculation', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test('новий розрахунок не стирає почату заявку, а після надісланої відкриває форму знову', async ({ page, calculatorPage }) => {
+  test('a new calculation does not erase a started lead, and after a sent one the form opens again', async ({ page, calculatorPage }) => {
     const sent: { calculation_id: number }[] = [];
     await page.route('**/api/v1/leads/', (route) => {
       if (route.request().method() !== 'POST') return route.fallback();
@@ -59,7 +59,7 @@ test.describe('заявка під розрахунком', () => {
     await expect(page.getByTestId('lead-success')).toHaveCount(0);
   });
 
-  test('каталог лотів: вихід із незміненого поля не скидає сторінку, «Назад» повертає пошук у поле', async ({ page, request }) => {
+  test('lot catalog: leaving an unchanged field does not reset the page, «Назад» returns the search to the field', async ({ page, request }) => {
     const { lots_enabled } = await (await request.get('/api/v1/site-settings/')).json();
     test.skip(!lots_enabled, 'LOTS_ENABLED is off');
     await page.goto('/listings?search=BMW&page=1');
@@ -95,10 +95,10 @@ async function fillRequired(page: Page) {
   await page.getByRole('checkbox', { name: /не в розшуку/ }).check();
 }
 
-test.describe('форма оголошення', () => {
+test.describe('listing form', () => {
   test.use({ storageState: storageStatePath('seller') });
 
-  test('без фото і при відмові сервера фокус іде на повідомлення, після подачі — на заголовок', async ({ page }) => {
+  test('without photos and when the server fails the focus goes to the message, after submission - to the heading', async ({ page }) => {
     let answer: { body: unknown; status: number } = { body: { detail: 'Ліміт оголошень вичерпано.' }, status: 400 };
     await page.route('**/api/v1/local/listings/', (route) => (
       route.request().method() === 'POST' ? json(route, answer.body, answer.status) : route.fallback()));
@@ -123,10 +123,10 @@ test.describe('форма оголошення', () => {
   });
 });
 
-test.describe('форма оголошення: телефон підтверджують посередині', () => {
+test.describe('listing form: the phone is confirmed in the middle', () => {
   test.use({ storageState: storageStatePath('seller') });
 
-  test('вибрані фото лишаються після екрана підтвердження', async ({ page }) => {
+  test('selected photos stay after the confirmation screen', async ({ page }) => {
     await page.route('**/api/v1/local/listings/', (route) => (route.request().method() === 'POST'
       ? json(route, { code: 'phone_not_verified', detail: 'Підтвердьте телефон.' }, 403) : route.fallback()));
     await fillRequired(page);
@@ -143,10 +143,10 @@ test.describe('форма оголошення: телефон підтверд�
   });
 });
 
-test.describe('стрічка майстра', () => {
+test.describe('master feed', () => {
   test.use({ storageState: storageStatePath('seller') });
 
-  test('відгук на одну заявку не стирає початий відгук на іншу', async ({ page }) => {
+  test('a review for one request does not erase a started review for another', async ({ page }) => {
     const item = (id: number, offer: unknown = null) => ({
       id, category: 1, category_name: `[E2E] Послуга ${id}`, city: 1, city_name: 'Київ', car_make: '', car_model: '',
       car_year: null, description: 'Опис', visit: 'any', budget_uah: null, status: 'open', photos: [], created_at: NOW,
@@ -174,7 +174,7 @@ test.describe('стрічка майстра', () => {
   });
 });
 
-test.describe('повідомлення', () => {
+test.describe('messages', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
   const message = (id: number, text = `Рядок ${id}`) => ({
@@ -206,7 +206,7 @@ test.describe('повідомлення', () => {
   const field = (page: Page) => page.getByRole('textbox', { name: 'Повідомлення' });
   const send = (page: Page) => page.getByRole('button', { name: 'Надіслати', exact: true });
 
-  test('дописане під час відправки лишається, текст іншого діалогу теж', async ({ page }) => {
+  test('text added during sending stays, the text of another dialog too', async ({ page }) => {
     let wait = gate();
     await openChat(page, async (route) => { await wait.opened; await json(route, message(500, 'Перше'), 201); });
     await field(page).fill('Перше');
@@ -228,7 +228,7 @@ test.describe('повідомлення', () => {
     await expect(field(page)).toHaveValue('Для іншої людини');
   });
 
-  test('надіслане під час фонового опитування не зникає', async ({ page }) => {
+  test('a message sent during background polling does not disappear', async ({ page }) => {
     await page.clock.install();
     await openChat(page, (route) => json(route,
       { ...message(500, 'Щойно надіслане'), is_me: true, created_at: new Date(Date.parse(NOW) + 60_000).toISOString() }, 201));
@@ -254,7 +254,7 @@ test.describe('повідомлення', () => {
     await expect(page.getByText('Щойно надіслане', { exact: true })).toHaveCount(2);
   });
 
-  test('відмова для залишеного діалогу названа, а не показана як помилка відкритого', async ({ page }) => {
+  test('a refusal for a left dialog is named, not shown as an error of an open one', async ({ page }) => {
     const wait = gate();
     await openChat(page, async (route) => { await wait.opened; await json(route, { text: ['Не можна'] }, 400); });
     await field(page).fill('Текст');
@@ -300,7 +300,7 @@ test.describe('повідомлення', () => {
     });
   }
 
-  test('раніші повідомлення не прокручують діалог униз, непрочитані названі словом', async ({ page }) => {
+  test('earlier messages do not scroll the dialog down, unread ones are named by a word', async ({ page }) => {
     await openChat(page, (route) => json(route, {}, 500));
     await expect(page.getByRole('button', { name: /Людина 902 непрочитаних: 3/ })).toBeVisible();
     await page.getByRole('button', { name: 'Завантажити раніші' }).click();
@@ -310,7 +310,7 @@ test.describe('повідомлення', () => {
     await expect(page.getByText('Рядок 80', { exact: true })).not.toBeInViewport();
   });
 
-  test('випадково закрите вікно «Написати продавцю» зберігає текст; скарга й сердечко не гублять фокус', async ({ page, api }) => {
+  test('an accidentally closed window «Написати продавцю» keeps the text; complaint and heart do not lose focus', async ({ page, api }) => {
     const mine = await (await (await api('seller')).get('/api/v1/local/my-listings/')).json();
     const { id } = (mine.results as { id: number; description: string }[])
       .find((l) => l.description.startsWith('[E2E] Skoda Octavia'))!;
@@ -341,10 +341,10 @@ test.describe('повідомлення', () => {
   });
 });
 
-test.describe('видалення', () => {
+test.describe('deletion', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
-  test('подвійний клік видаляє пошук одним запитом, фокус лишається на сторінці', async ({ page }) => {
+  test('a double click deletes a search with one request, focus stays on the page', async ({ page }) => {
     const wait = gate();
     let deletes = 0;
     await page.route('**/api/v1/saved-searches/**', async (route) => {

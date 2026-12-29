@@ -15,7 +15,8 @@ import CabinetBackLink from '@/components/ui/CabinetBackLink';
 
 export default function MyLeadsPage() {
   const { user, loading } = useRequireAuth();
-  // Каталог лотів закритий флагом LOTS_ENABLED: без нього посилання на /listings веде на 404 (задача 10.29).
+  // The lot catalog is closed by the LOTS_ENABLED flag: without it the link to /listings leads to 404 (task
+  // 10.29).
   const lotsOpen = useSiteConfig()?.lots_enabled === true;
   const list = usePaginatedList<Lead>(leadsApi.mine);
   const { items, busy, error, load } = list;

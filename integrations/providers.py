@@ -1,12 +1,12 @@
 """
-Интерфейсы и стабы внешних интеграций.
+Interfaces and stubs of external integrations.
 
-Реальные провайдеры подключаются через переменные окружения (API-ключи).
-До получения ключей все провайдеры возвращают демо-данные с флагом demo=True.
+Real providers are connected via environment variables (API keys).
+Until the keys are obtained, all providers return demo data with the flag demo=True.
 
-NHTSAVinDecodeProvider — реальный бесплатный декодер NHTSA vPIC (без ключа).
-AuctionHistoryProvider — заглушка BidFax/Carfax (платный, ключ не подключён).
-ManualLotProvider — проверка вручную введённого лота; сетевых источников аукционов нет (11.1).
+NHTSAVinDecodeProvider — the real free NHTSA vPIC decoder (no key).
+AuctionHistoryProvider — a stub for BidFax/Carfax (paid, key not connected).
+ManualLotProvider — checks a lot entered manually; there are no network sources of auctions (11.1).
 """
 import logging
 from abc import ABC, abstractmethod
@@ -18,24 +18,24 @@ from .models import RegistryOutcome
 
 logger = logging.getLogger(__name__)
 
-# Общий текст ошибки для пользователя: ни ключей, ни URL, ни текста исключения.
+# Common error text for the user: no keys, no URLs, no exception text.
 PROVIDER_ERROR_CODE = 'service_unavailable'
 PROVIDER_ERROR_MESSAGE = 'Сервіс тимчасово недоступний. Спробуйте пізніше.'
 REGISTRY_ERROR_MESSAGE = 'Сервіс реєстрів тимчасово недоступний. Спробуйте пізніше.'
 
 
-# ─── VIN-провайдер ───────────────────────────────────────────────────────────
+# ─── VIN provider ─────────────────────────────────────────────────────────────
 
 class VinProvider(ABC):
     @abstractmethod
     def get_report(self, vin: str) -> dict:
-        """Возвращает dict с полем demo: bool и данными отчёта."""
+        """Returns a dict with the field demo: bool and the report data."""
 
 
 class StubVinProvider(VinProvider):
     """
-    Демо-провайдер VIN-отчётов.
-    Возвращает фиктивные данные. demo=True обязателен — UI покажет метку «Демо-данные».
+    Demo provider of VIN reports.
+    Returns fictitious data. demo=True is mandatory - the UI shows the "Demo data" label.
     """
 
     def get_report(self, vin: str) -> dict:
@@ -63,7 +63,7 @@ class StubVinProvider(VinProvider):
 
 
 
-# ─── NHTSA vPIC — реальный VIN-декодер (бесплатно, без ключа) ───────────────
+# ─── NHTSA vPIC - the real VIN decoder (free, no key) ───────────────────────
 
 _NHTSA_URL = 'https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValuesExtended/{vin}?format=json'
 
@@ -87,16 +87,16 @@ def _int(val):
 
 
 def nhtsa_error_ok(error_code) -> bool:
-    """ErrorCode NHTSA: '0' - без ошибок; '1,8' и т.п. - есть проблемы (03-Q9)."""
+    """ErrorCode of NHTSA: '0' - no errors; '1,8' etc. - there are problems (03-Q9)."""
     codes = [c.strip() for c in str(error_code or '').split(',') if c.strip()]
     return bool(codes) and all(c == '0' for c in codes)
 
 
 class NHTSAVinDecodeProvider(BaseProvider):
-    """Декодер VIN через NHTSA vPIC (бесплатно, без ключа). Режим - `VIN_DECODE_MODE`.
+    """VIN decoding via NHTSA vPIC (free, no key). Mode - `VIN_DECODE_MODE`.
 
-    `decode()` сам ничего не глотает: сетевые и HTTP-сбои обрабатывает вызывающий
-    (`integrations.services.decode_vin`), который отдаёт пользователю общий текст.
+    `decode()` itself does not swallow anything: network and HTTP failures are handled by the caller
+    (`integrations.services.decode_vin`), which gives the user a general text.
     """
     key = 'vin_decode'
     title = 'VIN-декодер (NHTSA)'
@@ -112,7 +112,8 @@ class NHTSAVinDecodeProvider(BaseProvider):
     def decode(self, vin: str) -> dict:
         import httpx
 
-        # vin уже прошёл валидатор; quote - второй рубеж: сегмент пути не выходит за свои границы.
+        # vin has already passed the validator; quote is the second line of defence: a path segment does not go beyond
+        # its bounds.
         url = _NHTSA_URL.format(vin=quote(vin.upper(), safe=''))
         resp = httpx.get(url, timeout=http_timeout())
         resp.raise_for_status()
@@ -265,12 +266,12 @@ class NHTSASafetyProvider(BaseProvider):
         return {}
 
 
-# ─── История торгов (BidFax) ─────────────────────────────────────────────────
+# ─── Bid history (BidFax) ─────────────────────────────────────────────────────
 
 class AuctionHistoryProvider(ABC):
     @abstractmethod
     def get_history(self, vin: str) -> dict:
-        """История лотов на аукционах."""
+        """Lot history at auctions."""
 
 
 class StubAuctionHistoryProvider(AuctionHistoryProvider):
@@ -292,10 +293,10 @@ class StubAuctionHistoryProvider(AuctionHistoryProvider):
         }
 
 
-# ─── Opendatabot (UA реестры) ─────────────────────────────────────────────────
+# ─── Opendatabot (UA registries) ─────────────────────────────────────────────
 
-# ВАЖНО: сверить эндпоинты с актуальной документацией Opendatabot (opendatabot.ua/doc)
-# до активации в продакшене. URL-шаблоны установлены на основе публичной документации v1.
+# IMPORTANT: check the endpoints against the current Opendatabot documentation (opendatabot.ua/doc)
+# before activation in production. The URL templates are based on the public v1 documentation.
 _ODB_VIN_URL = 'https://api.opendatabot.ua/v1/vehicle/vin/{vin}'
 _ODB_NUMBER_URL = 'https://api.opendatabot.ua/v1/vehicle/number/{number}'
 
@@ -312,7 +313,7 @@ class RegistryRequestFailed(Exception):
 class OpendatabotProvider(ABC):
     @abstractmethod
     def get_vehicle_info(self, vin: str = None, plate: str = None) -> dict:
-        """Данные из реестров Украины (угон, ограничения, история регистраций)."""
+        """Data from Ukrainian registries (theft, restrictions, registration history)."""
 
 
 class StubOpendatabotProvider(OpendatabotProvider):
@@ -331,13 +332,13 @@ class StubOpendatabotProvider(OpendatabotProvider):
 
 class RealOpendatabotProvider(OpendatabotProvider):
     """
-    Реальный клиент Opendatabot API (httpx).
+    Real client of the Opendatabot API (httpx).
 
-    Если OPENDATABOT_API_KEY не задан — возвращает демо-ответ (demo=True),
-    не бросает исключение и не кидает 500.
+    If OPENDATABOT_API_KEY is not set, it returns a demo answer (demo=True),
+    does not raise an exception and does not cause a 500.
 
-    Документация: https://opendatabot.ua/doc
-    Сверить _ODB_VIN_URL / _ODB_NUMBER_URL с актуальными эндпоинтами.
+    Documentation: https://opendatabot.ua/doc
+    Check _ODB_VIN_URL / _ODB_NUMBER_URL against the current endpoints.
     """
 
     def __init__(self, api_key: str = ''):
@@ -363,8 +364,8 @@ class RealOpendatabotProvider(OpendatabotProvider):
             else:
                 return {'demo': True, 'provider': 'opendatabot', 'error': 'Не передано ні VIN, ні номер.'}
 
-            # Ключ в query: передача заголовком в документации
-            # https://opendatabot.ua/doc не подтверждена. URL с ключом наружу не отдаём (см. mask_secrets).
+            # The key goes in the query: passing it in a header is not confirmed by the documentation
+            # https://opendatabot.ua/doc. A URL with the key is never returned outside (see mask_secrets).
             resp = httpx.get(url, params={'apikey': self._api_key}, timeout=10.0)
             resp.raise_for_status()
             body = resp.json()
@@ -451,20 +452,20 @@ class RealOpendatabotProvider(OpendatabotProvider):
         return items
 
 
-# ─── Фабрика — выбирает реального или stub-провайдера ────────────────────────
+# ─── Factory - chooses the real or the stub provider ────────────────────────
 
 VIN_REPORT_NOT_CONFIGURED_MESSAGE = 'Звіт за VIN не налаштовано'
 
 
 class UnconfiguredVinProvider(VinProvider):
-    """Боевой ответ без провайдера отчётов: никаких фейковых полей (make, model, accidents)."""
+    """A production answer without a report provider: no fake fields (make, model, accidents)."""
 
     def get_report(self, vin: str) -> dict:
         return {'configured': False, 'demo': False, 'message': VIN_REPORT_NOT_CONFIGURED_MESSAGE}
 
 
 def demo_vin_report_allowed() -> bool:
-    """Фейковый StubVinProvider допустим только в dev (DEBUG) или при явном VIN_REPORT_MODE=demo."""
+    """A fake StubVinProvider is allowed only in dev (DEBUG) or with an explicit VIN_REPORT_MODE=demo."""
     from django.conf import settings
 
     from .base import MODE_DEMO, configured_mode
@@ -482,7 +483,7 @@ def get_auction_history_provider() -> AuctionHistoryProvider:
 
 
 class UnconfiguredOpendatabotProvider(OpendatabotProvider):
-    """OPENDATABOT_MODE=off: платный вызов не делается, ответ без данных."""
+    """OPENDATABOT_MODE=off: no paid call is made, the answer has no data."""
 
     def get_vehicle_info(self, vin: str = None, plate: str = None) -> dict:
         return {'configured': False, 'demo': False, 'provider': 'opendatabot',
@@ -501,7 +502,7 @@ def get_opendatabot_provider() -> OpendatabotProvider:
     return RealOpendatabotProvider(api_key='')  # demo mode, safe without key
 
 
-# ─── Лоты аукционов ──────────────────────────────────────────────────────────
+# ─── Auction lots ────────────────────────────────────────────────────────────
 
 # URL import stays off until the owner picks a licensed source (11.1); no scraper lives here.
 LOT_URL_IMPORT_UNAVAILABLE = 'Імпорт за посиланням не налаштовано: джерело аукціонів ще не обрано.'
@@ -525,7 +526,7 @@ def normalize_lot(raw: dict) -> dict:
 
 
 class ManualLotProvider:
-    """Нормализует вручную переданные данные лота (dict). Нет внешних зависимостей."""
+    """Normalises manually entered lot data (dict). No external dependencies."""
 
     def fetch_lot(self, lot_data) -> dict:
         if not isinstance(lot_data, dict):

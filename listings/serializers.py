@@ -49,13 +49,13 @@ class ListingCreateSerializer(serializers.ModelSerializer):
         if value is None:
             return value
         user = self.context['request'].user
-        # Чужой расчёт нельзя привязать (IDOR по PK); админ может привязать любой.
+        # A foreign calculation cannot be linked (IDOR by PK); an admin may link any.
         if value.user_id != user.pk and not user.is_admin_role:
             raise serializers.ValidationError('Розрахунок не знайдено.')
         return value
 
     def validate_is_express_buyout(self, value):
-        # Срочный выкуп уходит в B2B-канал Telegram - только админ.
+        # An urgent buyout goes to the B2B Telegram channel — admin only.
         if value and not self.context['request'].user.is_admin_role:
             raise serializers.ValidationError('Термінний викуп може позначити лише адміністратор.')
         return value
@@ -65,7 +65,7 @@ class ListingCreateSerializer(serializers.ModelSerializer):
         if Listing.objects.filter(vehicle=attrs['vehicle'], channel=channel).exists():
             raise serializers.ValidationError('Оголошення для цього авто в цьому каналі вже існує.')
         user = self.context['request'].user
-        # Retail-оголошення на авто з оптовим розкрило б його VIN через visible_vehicles.
+        # A retail listing for a car with a wholesale one would reveal its VIN via visible_vehicles.
         if (
             channel == Listing.Channel.RETAIL
             and not user.is_admin_role
@@ -80,13 +80,13 @@ class ListingCreateSerializer(serializers.ModelSerializer):
 
 
 class ListingFilterSerializer(serializers.Serializer):
-    """Query-параметры каталога и B2B-доски (задача 2.8, 04-Q1/04-Q8)."""
+    """Query parameters of the catalog and the B2B board (task 2.8, 04-Q1/04-Q8)."""
 
     status = serializers.ChoiceField(choices=Listing.ListingStatus.choices, required=False)
     channel = serializers.ChoiceField(choices=Listing.Channel.choices, required=False)
     currency = serializers.ChoiceField(choices=Listing.Currency.choices, required=False)
     fuel_type = serializers.ChoiceField(choices=Vehicle.FuelType.choices, required=False)
-    # max_digits=12, decimal_places=2 - те же границы, что у Listing.price.
+    # max_digits=12, decimal_places=2 — the same bounds as Listing.price.
     max_price = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=0, required=False)
     min_price = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=0, required=False)
     make = serializers.CharField(max_length=50, required=False)

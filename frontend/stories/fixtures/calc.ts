@@ -1,6 +1,6 @@
 import type { CalcResult } from '@/lib/types';
 
-/** Фейковий результат калькулятора (числа вигадані, не тарифи). */
+/** A fake calculator result (the numbers are invented, not rates). */
 export const fakeCalcResult: CalcResult = {
   calculation_id: 1,
   calculation_token: 'story-token',

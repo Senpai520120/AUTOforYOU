@@ -12,14 +12,15 @@ from .services import record_metric
 
 @extend_schema(
     tags=['metrics'],
-    summary='Клієнтська подія-лічильник',
-    description='Лише calculator_visit, landing_visit і mobile_bar_click. Без ПДн, IP і user-agent не зберігаються. 204 без тіла.',
+    summary='Client-side counter event',
+    description='Only calculator_visit, landing_visit and mobile_bar_click. No personal data; IP and user-agent are not '
+        'stored. 204 with no body.',
     request=MetricEventSerializer,
     responses={204: None, 400: None, 429: None},
 )
 class MetricEventView(APIView):
     permission_classes = [permissions.AllowAny]
-    authentication_classes = []  # без сессии и CSRF; пользователь не определяется
+    authentication_classes = []  # no session and no CSRF; the user is not identified
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = 'metrics_event'
 

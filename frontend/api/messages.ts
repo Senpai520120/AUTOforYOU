@@ -8,12 +8,12 @@ import type {
   StartConversationResult,
 } from '@/lib/types';
 
-/** Список діалогів посторінково (4.7). */
+/** List of conversations, page by page (4.7). */
 export function getConversations(page = 1) {
   return apiGet<PaginatedResponse<ConversationSummary>>(`/api/v1/messages/conversations/?page=${page}`);
 }
 
-/** Останні MESSAGES_PAGE_SIZE повідомлень; `before` — id, раніше якого підвантажити порцію. */
+/** The latest MESSAGES_PAGE_SIZE messages; `before` — the id before which the next portion is loaded. */
 export function getConversation(id: number, before?: number) {
   const q = before ? `?before=${before}` : '';
   return apiGet<ConversationDetail>(`/api/v1/messages/conversations/${id}/${q}`);
@@ -47,10 +47,10 @@ export function startConversation(
   });
 }
 
-/** Публічна сторінка, власнику якої пишуть: профіль майстра або сторінка продавця (9.71). */
+/** Public page whose owner is written to: a master's profile or a seller's page (9.71). */
 export type DirectTarget = { master: number } | { seller: number };
 
-/** Діалог, який уже є з власником сторінки; 404 — написати неможливо. */
+/** A conversation that already exists with the page owner; 404 — writing is not possible. */
 export function getDirectConversation(target: DirectTarget) {
   const query = new URLSearchParams(Object.entries(target).map(([key, id]) => [key, String(id)]));
   return apiGet<{ conversation_id: number | null }>(`/api/v1/messages/direct/?${query}`);

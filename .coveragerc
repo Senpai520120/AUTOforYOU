@@ -1,6 +1,6 @@
-# Покрытие backend-тестов. CI: coverage run manage.py test && coverage report.
-# Порог fail_under - чуть ниже замера при введении (2026-11-26: 97.5%). Только поднимать (не опускать
-# ради зелёного CI: упал - значит новый код пришёл без тестов).
+# Backend test coverage. CI: coverage run manage.py test && coverage report.
+# fail_under: a bit below the value measured at intro (2026-11-26: 97.5%). Only raise it (do not lower
+# just to get a green CI: if it fails, new code arrived without tests).
 [run]
 source = .
 branch = false

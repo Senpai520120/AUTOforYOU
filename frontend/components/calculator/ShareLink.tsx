@@ -28,7 +28,7 @@ export default function ShareLink({ calculationId, calculationToken, initialShar
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
-  // Адреса показується, коли буфер обміну недоступний (http) або заборонений: її копіюють вручну.
+  // The address is shown when the clipboard is unavailable (http) or forbidden: it is copied manually.
   const [shownUrl, setShownUrl] = useState('');
 
   const run = async (action: () => Promise<void>, failure: string) => {

@@ -1,6 +1,6 @@
 /**
  * «Ви переглядали» (9.10): ids of private ads, newest first, kept only in this browser and only after
- * «Прийняти всі» (until a lawyer decides otherwise). The caller checks the consent; lib/consent.ts erases.
+ * «Прийняти всі» (until a lawyer decides otherwise). The caller checks the consent; lib/consent.ts erases it.
  * Every call survives a blocked or broken storage (private mode): the block is then simply empty.
  */
 import { RECENTLY_VIEWED_KEY as KEY } from '@/lib/consent';

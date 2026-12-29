@@ -1,21 +1,21 @@
 """
-Management command: sanitize_existing_images (задача 1.10)
+Management command: sanitize_existing_images (task 1.10)
 
-Прогоняет уже загруженные фото через core.uploads.sanitize_image: новое uuid-имя,
-без EXIF/GPS. Фото трекинга заодно переезжают из публичного media/ в приватное
-хранилище (PRIVATE_MEDIA_ROOT). Модели: LocalListingImage.image, VehicleImage.image,
-TrackingEvent.photo. Legacy Car.image не трогается.
+Runs photos already uploaded through core.uploads.sanitize_image: a new uuid name,
+without EXIF/GPS. Tracking photos also move from the public media/ to the private
+storage (PRIVATE_MEDIA_ROOT). Models: LocalListingImage.image, VehicleImage.image,
+TrackingEvent.photo. The legacy Car.image is not touched.
 
-По умолчанию — только план (dry-run), ничего не меняется:
+By default — only the plan (dry-run), nothing changes:
   python manage.py sanitize_existing_images
-Выполнить:
+To execute:
   python manage.py sanitize_existing_images --apply
-Битые/не-изображения только попадают в отчёт; удалить их файл и очистить поле:
+Broken/non-images only go into the report; delete their file and clear the field:
   python manage.py sanitize_existing_images --apply --delete-invalid
 
-Старый файл удаляется только после успешного сохранения нового и обновления строки.
-Отсутствующий файл — в отчёт, без падения. Лимит байт не применяется (файлы уже
-лежат), лимит пикселей — да.
+The old file is deleted only after the new one is saved successfully and the row is updated.
+A missing file — into the report, without a crash. The byte limit is not applied (the files already
+lie there), the pixel limit is.
 """
 from django.core.files.storage import default_storage
 from django.core.management.base import BaseCommand
@@ -34,27 +34,27 @@ def _targets():
 
 
 class Command(BaseCommand):
-    help = 'Очищает уже загруженные фото от EXIF и переименовывает в uuid (по умолчанию dry-run).'
+    help = 'Cleans already uploaded photos of EXIF and renames them to uuid (dry-run by default).'
 
     def add_arguments(self, parser):
-        parser.add_argument('--apply', action='store_true', help='Выполнить изменения (без флага — только план).')
-        parser.add_argument('--dry-run', action='store_true', help='Только план (поведение по умолчанию).')
+        parser.add_argument('--apply', action='store_true', help='Apply the changes (without the flag — only the plan).')
+        parser.add_argument('--dry-run', action='store_true', help='Only the plan (default behavior).')
         parser.add_argument('--delete-invalid', action='store_true',
-                            help='С --apply: удалить файлы, которые не являются допустимым изображением.')
+                            help='With --apply: delete files that are not a valid image.')
 
     def handle(self, *args, **options):
         apply = options['apply'] and not options['dry_run']
         delete_invalid = apply and options['delete_invalid']
         if not apply:
-            self.stdout.write('Режим dry-run: ничего не меняется. Для выполнения: --apply.')
+            self.stdout.write('Dry-run mode: nothing changes. To execute: --apply.')
 
         totals = {'clean': 0, 'done': 0, 'missing': 0, 'invalid': 0, 'deleted': 0}
         for model, field_name in _targets():
             self._process_model(model, field_name, apply, delete_invalid, totals)
 
         self.stdout.write(self.style.SUCCESS(
-            f"Итого: обработано {totals['done']}, уже чистых {totals['clean']}, "
-            f"нет файла {totals['missing']}, битых {totals['invalid']} (удалено {totals['deleted']})."
+            f"Total processed: {totals['done']}, already clean {totals['clean']}, "
+            f"no file {totals['missing']}, broken {totals['invalid']} (deleted {totals['deleted']})."
         ))
 
     def _process_model(self, model, field_name, apply, delete_invalid, totals):
@@ -68,7 +68,7 @@ class Command(BaseCommand):
             source = self._locate(name, target)
             if source is None:
                 totals['missing'] += 1
-                self.stdout.write(self.style.WARNING(f'  [нет файла] {label} #{obj.pk}: {name}'))
+                self.stdout.write(self.style.WARNING(f'  [no file] {label} #{obj.pk}: {name}'))
                 continue
             basename = name.rsplit('/', 1)[-1]
             if source is target and SANITIZED_NAME_RE.match(basename):
@@ -79,7 +79,7 @@ class Command(BaseCommand):
                     content = sanitize_image(fh, enforce_size=False)
             except ImageUploadError as exc:
                 totals['invalid'] += 1
-                self.stdout.write(self.style.WARNING(f'  [битый] {label} #{obj.pk}: {name} — {exc}'))
+                self.stdout.write(self.style.WARNING(f'  [broken] {label} #{obj.pk}: {name} — {exc}'))
                 if delete_invalid:
                     source.delete(name)
                     model.objects.filter(pk=obj.pk).update(**{field_name: ''})
@@ -88,12 +88,12 @@ class Command(BaseCommand):
 
             if not apply:
                 totals['done'] += 1
-                self.stdout.write(f'  [план] {label} #{obj.pk}: {name} → очистка EXIF, uuid-имя')
+                self.stdout.write(f'  [plan] {label} #{obj.pk}: {name} → EXIF cleanup, uuid name')
                 continue
 
             new_name = target.save(field.generate_filename(obj, content.name), content)
             model.objects.filter(pk=obj.pk).update(**{field_name: new_name})
-            # Старый файл — только после того, как новый сохранён и строка обновлена.
+            # The old file — only after the new one is saved and the row is updated.
             if not (source is target and new_name == name):
                 source.delete(name)
             totals['done'] += 1
@@ -103,7 +103,7 @@ class Command(BaseCommand):
     def _locate(name, target):
         if target.exists(name):
             return target
-        # Фото трекинга до 1.10 лежали в публичном media/: переносим в приватное хранилище.
+        # Photos of tracking before 1.10 were in the public media/: move them to the private storage.
         if target is not default_storage and default_storage.exists(name):
             return default_storage
         return None

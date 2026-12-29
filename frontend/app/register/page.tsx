@@ -26,7 +26,7 @@ import {
 const FIELD_KEYS = ['first_name', 'email', 'phone', 'password', 'password2', 'account_types', 'import_regions'] as const;
 
 export default function RegisterPage() {
-  // useSearchParams без Suspense ламає пререндер сторінки під час build.
+  // useSearchParams without Suspense breaks the page prerender during build.
   return (
     <Suspense fallback={null}>
       <RegisterForm />
@@ -52,7 +52,7 @@ function RegisterForm() {
   const formRef = useRef<HTMLFormElement>(null);
   const [loading, setLoading] = useState(false);
 
-  // Після відповіді сервера з помилками полів фокус іде на перше помилкове (як у LeadForm, 10.12).
+  // After the server response with field errors, focus goes to the first erroneous one (as in LeadForm, 10.12).
   useEffect(() => {
     if (focusTick) focusFirstInvalid(formRef.current);
   }, [focusTick]);
@@ -91,7 +91,7 @@ function RegisterForm() {
     }
     setLoading(true); setError(''); setFieldErrors({});
     try {
-      // Джерело візиту (2.14) — лише з sessionStorage; порожнє не надсилається.
+      // Visit source (2.14) — only from sessionStorage; an empty one is not sent.
       const attribution = getAttribution();
       const resp = await apiFetch<{ email_sent?: boolean }>('/api/v1/auth/register/', {
         method: 'POST',
@@ -100,7 +100,7 @@ function RegisterForm() {
           ...(Object.keys(attribution).length ? { attribution } : {}),
         }),
       });
-      setEmailSent(resp?.email_sent !== false); // A8: false — пошта не налаштована
+      setEmailSent(resp?.email_sent !== false); // A8: false — mail is not configured
       setRegisteredEmail(form.email);
       trackEvent('sign_up', { source: 'register' });
     } catch (err: unknown) {
@@ -110,7 +110,7 @@ function RegisterForm() {
       if (Object.keys(fe).length) setFocusTick(t => t + 1);
     } finally {
       setLoading(false);
-      captcha.bump(); // токен одноразовий: новий після кожної відповіді сервера
+      captcha.bump(); // token is one-time: a new one after each server response
     }
   };
 

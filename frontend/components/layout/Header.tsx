@@ -13,7 +13,8 @@ import type { SiteSections } from '@/lib/sections';
 export default function Header({ sections }: { sections: SiteSections }) {
   const { user, logout } = useAuth();
   const c2c = useC2C();
-  // Переписка закрита (C2C вимкнено або «засів», і немає діалогів із майстрами) — опитування unread-count немає.
+  // Messaging is closed (C2C disabled or seed mode, and there are no dialogs with masters) — no unread-count
+  // polling.
   const chatOpen = c2c.social || sections.flags.directMasters;
   const [msgUnread, setMsgUnread] = useState(0);
   const [notifUnread, setNotifUnread] = useState(0);
@@ -29,7 +30,7 @@ export default function Header({ sections }: { sections: SiteSections }) {
     loadCounts();
   }, [user, chatOpen, loadCounts]);
 
-  // Опит кожні 30 с; на прихованій вкладці пауза, при поверненні — одразу.
+  // Poll every 30 s; paused on a hidden tab, immediately on return.
   useVisibleInterval(loadCounts, 30000, !!user);
 
   const feedUnseen = useFeedUnseen(

@@ -208,15 +208,15 @@ export const localApi = {
   remove: (id: number) =>
     apiDelete(`/api/v1/local/listings/${id}/`),
 
-  /** 4.3: безкоштовне продовження/відновлення; повертає оновлене оголошення власника. */
+  /** 4.3: free renewal/restore; returns the updated listing of the owner. */
   renew: (id: number) =>
     apiPost<LocalListing>(`/api/v1/local/listings/${id}/renew/`, {}),
 
-  /** 4.3: «Приховати» / «Показати знову». */
+  /** 4.3: buttons «Приховати» / «Показати знову». */
   setStatus: (id: number, status: 'hidden' | 'active') =>
     apiPatch<LocalListing>(`/api/v1/local/listings/${id}/`, { status }),
 
-  /** 4.3: «Продано поза сайтом»; опитування (sold_where) необов'язкове. */
+  /** 4.3: «Продано поза сайтом»; the survey (sold_where) is optional. */
   markSold: (id: number, soldWhere?: number | null) =>
     apiPatch<LocalListing>(`/api/v1/local/listings/${id}/`, {
       status: 'sold',
@@ -237,7 +237,7 @@ export const localApi = {
   cities: (regionId: number) =>
     apiGet<City[]>(`/api/v1/local/regions/${regionId}/cities/`),
 
-  /** 8.2: пошук населеного пункту (автодоповнення); ліміти — з config(). */
+  /** 8.2: search of a locality (autocomplete); limits come from config(). */
   searchCities: (params: { q: string; region?: number; limit?: number }, signal?: AbortSignal) => {
     const qs = new URLSearchParams({ q: params.q });
     if (params.region) qs.set('region', String(params.region));
@@ -248,7 +248,7 @@ export const localApi = {
   vinPrefill: (vin: string) =>
     apiGet<VinPrefillResult>(`/api/v1/local/vin-prefill/${vin}/`),
 
-  /** Своє оголошення з телефоном - для редагування (10-Q1). Чуже - 404. */
+  /** Own listing with phone — for editing (10-Q1). Someone else's — 404. */
   ownerDetail: (id: number) =>
     apiGet<LocalListing>(`/api/v1/local/my-listings/${id}/`),
 
@@ -295,7 +295,7 @@ export const localApi = {
   getContact: (listingId: number) =>
     apiGet<{ contact_phone: string | null }>(`/api/v1/local/listings/${listingId}/contact/`),
 
-  /** 4.5a: гість отримує номер після капчі (captcha_token + honeypot-поле website). */
+  /** 4.5a: a guest gets the number after the captcha (captcha_token + honeypot field website). */
   getContactAsGuest: (listingId: number, captcha: { captcha_token?: string; website: string }) =>
     apiPost<{ contact_phone: string | null }>(`/api/v1/local/listings/${listingId}/contact/`, captcha),
 };

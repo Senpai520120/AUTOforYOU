@@ -1,4 +1,4 @@
-"""Агрегаты «Воронка за місяць». Только счётчики, без ПДн."""
+"""Aggregates «Воронка за місяць». Counters only, no personal data."""
 import re
 from datetime import datetime
 
@@ -13,7 +13,7 @@ _MONTH = re.compile(r'^(\d{4})-(\d{2})$')
 
 
 def parse_month(raw: str | None) -> tuple[int, int]:
-    """?month=ГГГГ-ММ; при неверном значении - текущий месяц (TIME_ZONE)."""
+    """?month=YYYY-MM; if the value is invalid — the current month (TIME_ZONE)."""
     match = _MONTH.match((raw or '').strip())
     if match:
         year, month = int(match.group(1)), int(match.group(2))
@@ -31,7 +31,7 @@ def month_bounds(year: int, month: int) -> tuple[datetime, datetime]:
 
 
 def source_counts(qs) -> list[tuple[str, int]]:
-    """Заявки по utm_source, сначала самые частые. Без метки - «пряме»."""
+    """Leads by utm_source, most frequent first. Without a tag — «пряме»."""
     by_source: dict[str, int] = {}
     for row in qs.values('utm__source').annotate(n=Count('pk')):
         value = row['utm__source']
