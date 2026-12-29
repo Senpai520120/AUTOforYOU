@@ -1,5 +1,9 @@
 # PROGRESS.md — Live progress log
 
+## 2026-12-29 — fixes in masters, messages and notifications (V1-V9), branch `fix-services`
+- Daily limits of feed notices also count Telegram-only masters; merging makes rewrites saved searches; reviews, personal blocks, data export, lot price, complaints about reviews and the funnel label are fixed.
+- Migrations: `listings` 0013 (validator only), `notifications` 0028 (help text only).
+
 ## 2026-12-29 — 10.38 upgrade of an older database, branch `migration-upgrade-test`
 - Job `migrations` in `readiness.yml`: the code of PR 93 (2026-11-29) fills a database, the current migrations run over it, `scripts/check_upgrade.py` compares every row. Passed locally on SQLite (1522 rows), the first PostgreSQL run is pending.
 
