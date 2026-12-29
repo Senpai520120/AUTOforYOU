@@ -18,7 +18,7 @@ from notifications.models import Notification
 from notifications.services import create_notification
 
 from .models import ContactMethod, Lead, LeadNotificationSettings
-from .services import lead_total_usd_full
+from .services import _journal_safe, lead_total_usd_full
 
 logger = logging.getLogger(__name__)
 
@@ -116,6 +116,19 @@ def duplicate_note(lead: Lead) -> str:
     return f'🔁 Повтор заявки {lead.duplicate_of.public_id}'
 
 
+def client_wishes(lead: Lead, city: str) -> list[str]:
+    """Budget, wanted time and city, only what the client gave. Not placeholders: the template in the admin
+    predates them."""
+    lines = []
+    if lead.budget_usd is not None:
+        lines.append(f'💵 Бюджет: ${_money(lead.budget_usd)}')
+    if lead.needed_when:
+        lines.append(f'🗓 Коли потрібне авто: {lead.get_needed_when_display()}')
+    if city:
+        lines.append(f'📍 Місто: {city}')
+    return lines
+
+
 def render_new_lead_text(lead: Lead, template: str) -> str:
     """Substitutes the escaped values. Fields are truncated BEFORE escaping, until the text fits the limit.
     An unknown placeholder gives an empty string. MessageTooLong if it does not fit even without the
@@ -124,9 +137,10 @@ def render_new_lead_text(lead: Lead, template: str) -> str:
     raw = raw_context(lead)
     note = duplicate_note(lead)
     prefix = html.escape(note) + chr(10) if note else ''
+    suffix = ''.join(chr(10) + html.escape(line) for line in client_wishes(lead, lead.city))
     caps = {k: 10 ** 6 for k in _GUEST_FIELDS}
     while True:
-        text = prefix + _render(template, raw, caps)
+        text = prefix + _render(template, raw, caps) + suffix
         if tg_len(text) <= TELEGRAM_LIMIT:
             return text
         # Cut the fields in turn: the comment and the source first.
@@ -165,12 +179,12 @@ SUBJECT_MAX = 200
 _LINE_BREAKS = re.compile(r'[\r\n\x0b\x0c\x1c-\x1e\x85\u2028\u2029]+')
 
 
-def broker_emails() -> list[str]:
+def broker_emails(cfg: LeadNotificationSettings | None = None) -> list[str]:
     """
     Addresses from the settings (one per line), otherwise BROKER_NOTIFY_EMAIL from .env. Invalid ones are
     dropped.
 """
-    raw = LeadNotificationSettings.get_solo().broker_emails
+    raw = (cfg or LeadNotificationSettings.get_solo()).broker_emails
     if raw.strip():
         candidates = raw.splitlines()
     else:
@@ -229,6 +243,10 @@ html.escape.
     body_tpl = cfg.email_body_template if cfg.email_body_template.strip() else FALLBACK_EMAIL_BODY
     subject = _LINE_BREAKS.sub(' ', subject_tpl.format_map(raw)).strip()
     body = body_tpl.format_map(raw)
+    # The city is free text: in the mail it must not carry a phone number or an address (9.56).
+    wishes = client_wishes(lead, _journal_safe(lead.city) if lead.city else '')
+    if wishes:
+        body = body.rstrip(chr(10)) + chr(10) * 2 + chr(10).join(wishes) + chr(10)
     note = duplicate_note(lead)
     if note:
         subject = f'{note}: {subject}'
@@ -335,6 +353,49 @@ window (not per lead).
             cache.delete(BACKUP_ALERT_KEY)
         except Exception:
             logger.warning('lead.backup: cache unavailable')
+    return delivered
+
+
+OWNER_CHANNEL_SUBJECT = 'AUTOforYOU: канал заявок не працює'
+OWNER_CHANNEL_PROBLEMS = {
+    'telegram_failed': 'Telegram не прийняв заявку {id}, брокер отримав лише лист. Перевірте токен бота й chat_id.',
+    'no_channel': 'заявку {id} не надіслано нікуди: і Telegram, і email не налаштовані або вимкнені.',
+}
+
+
+def alert_owner_lead_channel(lead: Lead, problem: str) -> bool:
+    """One alert per problem and pause, not per lead. No personal data: only public_id. Does not raise."""
+    from core.tasks import send_owner_alert_once  # import inside: no cycles
+
+    text = (f'⚠ AUTOforYOU: {OWNER_CHANNEL_PROBLEMS[problem].format(id=lead.public_id)}\n'
+            f'Список в адмінці: {unanswered_list_url()}')
+    return send_owner_alert_once(f'leads:channel_alert:{problem}', text, OWNER_CHANNEL_SUBJECT,
+                                 int(settings.LEAD_UNANSWERED_ALERT_COOLDOWN_MINUTES) * 60)
+
+
+BROKER_REMINDER_SUBJECT = 'AUTOforYOU: заявки без відповіді'
+
+
+def remind_broker_unanswered(leads: list[Lead]) -> bool:
+    """One combined reminder on the channel of the lead notice: Telegram (main chat, then the backup), else
+    the mail. Only request codes and cabinet links. Does not raise; False: not delivered."""
+    from integrations.email import send_email
+    from telegram_bot import sender
+    from telegram_bot.provider import telegram_configured
+
+    lines = [f'⏰ Заявки без відповіді понад {settings.LEAD_UNANSWERED_WARN_HOURS} год:']
+    lines += [f'{lead.public_id}: {cabinet_url(lead)}' for lead in leads]
+    text = '\n'.join(lines)
+    if LeadNotificationSettings.get_solo().telegram_enabled and telegram_configured():
+        for chat_id in filter(None, (broker_chat_id(), backup_chat_id())):
+            try:
+                if sender.send_message(chat_id, text, parse_mode=None, demo_body='unanswered leads').ok:
+                    return True
+            except Exception as exc:  # the exception text may contain chat_id
+                logger.warning('lead.reminder: Telegram not delivered (%s)', type(exc).__name__)
+    delivered = False
+    for address in broker_emails():
+        delivered |= bool(send_email(address, BROKER_REMINDER_SUBJECT, text, sync=True).get('queued'))
     return delivered
 
 

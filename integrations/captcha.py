@@ -12,8 +12,8 @@ The honeypot field ``website`` is ALWAYS checked (except ``off``); Turnstile is 
 
 All points use only ``require_captcha(request, data, *, point)``. The refusal body:
 ``{"code": "captcha_failed", "captcha_token": ["..."]}`` (for login also ``captcha_required: true``).
-The log gets ``point`` and the reason (missing | invalid | network | honeypot | reuse), but not the token or
-the secret.
+The log gets ``point`` and the reason (missing | invalid | network | config | honeypot | reuse), but not the token
+or the secret. A series of network or config failures alerts the owner: real visitors are being refused.
 
 The Q2 register of points (the source of truth for 1.5, 1.7, 2.1, 2.3, 4.5):
 
@@ -45,6 +45,19 @@ logger = logging.getLogger(__name__)
 
 TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
 TURNSTILE_TIMEOUT = 5
+TURNSTILE_TOKEN_MAX_LENGTH = 2048  # the limit Cloudflare documents for a token
+# Error codes of siteverify that are about our keys or Cloudflare itself, not about the visitor's token.
+TURNSTILE_CONFIG_ERRORS = {'missing-input-secret', 'invalid-input-secret'}
+TURNSTILE_SERVICE_ERRORS = {'internal-error'}
+# This many such failures within the window are an outage, not a blip.
+OUTAGE_REASONS = ('network', 'config')
+OUTAGE_THRESHOLD = 3
+OUTAGE_WINDOW_SECONDS = 600
+OUTAGE_COUNT_KEY = 'captcha:outage_count'
+OUTAGE_ALERT_KEY = 'captcha:outage_alert'
+OUTAGE_SUBJECT = 'AUTOforYOU: капча не працює, заявки відхиляються'
+OUTAGE_TEXT = ('⚠ AUTOforYOU: перевірка Turnstile кілька разів поспіль не спрацювала ({reason}). Заявки, реєстрація й '
+               'інші форми відхиляються. Перевірте ключі TURNSTILE_* і доступ до challenges.cloudflare.com.')
 HONEYPOT_FIELD = 'website'
 FORM_TOKEN_SALT = 'integrations.captcha.form'  # noqa: S105 - a signing salt is not secret, the key is SECRET_KEY
 NONCE_CACHE_PREFIX = 'captcha:nonce:'
@@ -53,7 +66,7 @@ FAILURE_MESSAGE = 'Не вдалося пройти перевірку. Спро
 
 class CaptchaResult(NamedTuple):
     ok: bool
-    reason: str = ''  # missing | invalid | network
+    reason: str = ''  # missing | invalid | network | config
 
 
 def issue_form_token(ip=''):
@@ -107,6 +120,9 @@ class TurnstileVerifier(CaptchaVerifier):
     def check(self, token, ip):
         if not token or not isinstance(token, str):
             return CaptchaResult(False, 'missing')
+        # Not a token the widget could have issued: refuse here, so that junk never looks like our outage.
+        if len(token) > TURNSTILE_TOKEN_MAX_LENGTH or not token.isascii():
+            return CaptchaResult(False, 'invalid')
         payload = {'secret': self._secret, 'response': token}
         if ip and '/' not in ip:  # an IPv6 visitor is known by the network, and the field takes only an address
             payload['remoteip'] = ip
@@ -118,7 +134,30 @@ class TurnstileVerifier(CaptchaVerifier):
             return CaptchaResult(False, 'network')
         if isinstance(body, dict) and body.get('success') is True:
             return CaptchaResult(True)
+        codes = set(body.get('error-codes') or []) if isinstance(body, dict) else set()
+        if codes & TURNSTILE_CONFIG_ERRORS:
+            return CaptchaResult(False, 'config')
+        if not isinstance(body, dict) or codes & TURNSTILE_SERVICE_ERRORS:
+            return CaptchaResult(False, 'network')
         return CaptchaResult(False, 'invalid')
+
+
+def _note_outage(reason: str) -> None:
+    """Counts the failure and queues one owner alert per pause. Never changes the refusal itself."""
+    from core.tasks import send_owner_alert_task
+
+    try:
+        cache.add(OUTAGE_COUNT_KEY, 0, OUTAGE_WINDOW_SECONDS)
+        if cache.incr(OUTAGE_COUNT_KEY) < OUTAGE_THRESHOLD:
+            return
+        # A second key so that a flood of requests queues one task, not one per request.
+        if not cache.add(f'{OUTAGE_ALERT_KEY}:queued', 1, OUTAGE_WINDOW_SECONDS):
+            return
+        send_owner_alert_task.delay(
+            OUTAGE_ALERT_KEY, OUTAGE_TEXT.format(reason=reason), OUTAGE_SUBJECT,
+            settings.FAILED_TASK_ALERT_COOLDOWN_MINUTES * 60)
+    except Exception as exc:
+        logger.warning('captcha outage alert not queued (%s)', type(exc).__name__)
 
 
 def get_captcha_verifier() -> CaptchaVerifier:
@@ -176,4 +215,6 @@ def require_captcha(request, data, *, point, extra=None):
     result = verifier.check(getter('captcha_token'), ip)
     if not result.ok:
         logger.warning('captcha failed: point=%s reason=%s', point, result.reason)
+        if result.reason in OUTAGE_REASONS:
+            _note_outage(result.reason)
         raise CaptchaFailed(extra)

@@ -104,6 +104,7 @@ POSTGRES_PASSWORD=test-only-pg-pass
 DATABASE_URL=postgres://autoforyou:test-only-pg-pass@db:5432/autoforyou
 REDIS_PASSWORD=Strong0RedisXyz
 DEBUG=false
+NUM_PROXIES=1
 DOMAIN=shop.example.test
 ALLOWED_HOSTS=shop.example.test,localhost
 SITE_URL=https://shop.example.test
@@ -191,8 +192,12 @@ for bad_line in "DEBUG = true" "DEBUG: true" "export DEBUG=true"; do
     new_project; mkenv "$bad_line"
     run_deploy
     [ "$RC" -ne 0 ] && ok "line '$bad_line': code != 0" || bad "line '$bad_line': expected code != 0"
-    contains "line '$bad_line': the line number is given" "$OUT" "line 12"
+    contains "line '$bad_line': the line number is given" "$OUT" "line 13"
 done
+new_project; mkenv 'NUM_PROXIES=0'
+run_deploy
+[ "$RC" -ne 0 ] && ok "NUM_PROXIES=0 is refused: code != 0" || bad "NUM_PROXIES=0: expected code != 0"
+contains "NUM_PROXIES=0: message" "$OUT" "needs NUM_PROXIES=1"
 new_project; mkenv 'DEBUG="True"'
 run_deploy
 [ "$RC" -ne 0 ] && ok 'DEBUG="True" in quotes is recognized as enabled: code != 0' || bad 'DEBUG="True": expected code != 0'

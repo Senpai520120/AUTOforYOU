@@ -97,7 +97,7 @@ jobs:
           DOMAIN: example.com
           SITE_URL: https://example.com
           TLS_MODE: letsencrypt
-          NUM_PROXIES: "0"
+          NUM_PROXIES: "1"
           REDIS_URL: redis://localhost:6379/0
           TURNSTILE_SITE_KEY: ci-deploy-check-site-key
           TURNSTILE_SECRET_KEY: ci-deploy-check-secret-key
