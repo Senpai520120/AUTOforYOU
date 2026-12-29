@@ -1,164 +1,164 @@
-# Аудит: 03 «Интеграции» (`integrations/`)
+# Audit: 03 «Интеграции» (`integrations/`)
 
-Ветка `finish-site` @ `d4cbfab`. Тесты не запускались (прогоны ведутся отдельно в STATUS.md). Одна проверка поведения httpx выполнена локально интерпретатором `.venv` без сети (см. 03-S1).
+Branch `finish-site` @ `d4cbfab`. Tests were not run (test runs are tracked separately in STATUS.md). One check of httpx behaviour was done locally with the `.venv` interpreter, without network (see 03-S1).
 
-## Состав
+## Composition
 
-| Файл | Строк | Назначение |
+| File | Lines | Purpose |
 |---|---|---|
-| `integrations/providers.py` | 374 | Интерфейсы (ABC) и реализации: VIN-отчёт (stub), NHTSA vPIC, история торгов (stub BidFax), Opendatabot (stub + real), лоты (Manual + Apify), фабрики `get_*_provider` |
-| `integrations/views.py` | 241 | 4 API-вью: VIN-отчёт, VIN-декод NHTSA, реестр UA (Opendatabot), импорт лота |
+| `integrations/providers.py` | 374 | Interfaces (ABC) and implementations: VIN report (stub), NHTSA vPIC, auction history (BidFax stub), Opendatabot (stub + real), lots (Manual + Apify), factories `get_*_provider` |
+| `integrations/views.py` | 241 | 4 API views: VIN report, VIN decode NHTSA, UA registry (Opendatabot), lot import |
 | `integrations/tasks.py` | 104 | Celery: `import_lot_task`, `send_notification` (Telegram) |
-| `integrations/importer.py` | 77 | Сервис `import_lot`: upsert Vehicle + VehicleImage + Listing |
-| `integrations/models.py` | 40 | `RegistryReport`, `VinReport` (кэш ответов провайдеров) |
-| `integrations/admin.py` | 19 | Админка кэшей (только чтение) |
+| `integrations/importer.py` | 77 | Service `import_lot`: upsert Vehicle + VehicleImage + Listing |
+| `integrations/models.py` | 40 | `RegistryReport`, `VinReport` (cache of provider responses) |
+| `integrations/admin.py` | 19 | Admin of the caches (read only) |
 | `integrations/serializers.py` | 21 | `LotImportRequestSerializer` |
-| `integrations/tests.py` | 590 | 46 тестов |
-| `integrations/management/commands/import_lot.py` | 111 | CLI-импорт лота (manual/apify) |
-| `integrations/management/commands/upload_lot_photos.py` | 74 | Перекачка фото лотов из `source_url` в хранилище |
+| `integrations/tests.py` | 590 | 46 tests |
+| `integrations/management/commands/import_lot.py` | 111 | CLI lot import (manual/apify) |
+| `integrations/management/commands/upload_lot_photos.py` | 74 | Re-download of lot photos from `source_url` into storage |
 | `integrations/apps.py` | 5 | AppConfig |
-| `migrations/0001_initial.py` | 31 | Создание `VinReport` |
-| `migrations/0002_registryreport.py` | 28 | Создание `RegistryReport` |
+| `migrations/0001_initial.py` | 31 | Creation of `VinReport` |
+| `migrations/0002_registryreport.py` | 28 | Creation of `RegistryReport` |
 
-**Модели:** `RegistryReport` (`integrations/models.py:4`): vin, plate, provider, payload JSON, demo, created_at, без индексов и уникальности. `VinReport` (`integrations/models.py:24`): vin, provider, report_data JSON, demo, `unique_together (vin, provider)` (`:35`).
+**Models:** `RegistryReport` (`integrations/models.py:4`): vin, plate, provider, payload JSON, demo, created_at, without indexes and uniqueness. `VinReport` (`integrations/models.py:24`): vin, provider, report_data JSON, demo, `unique_together (vin, provider)` (`:35`).
 
-**Эндпоинты** (`core/urls.py:15-18`):
-| Путь | Вью | Доступ | Throttle |
+**Endpoints** (`core/urls.py:15-18`):
+| Path | View | Access | Throttle |
 |---|---|---|---|
 | `GET /api/v1/vehicles/<vin>/report/` | `VinReportView` (`views.py:34`) | IsAuthenticated | `expensive` |
-| `GET /api/v1/vehicles/<vin>/decode/` | `VinDecodeView` (`views.py:91`) | AllowAny (по умолчанию, `core/settings.py:222`) | `expensive` |
+| `GET /api/v1/vehicles/<vin>/decode/` | `VinDecodeView` (`views.py:91`) | AllowAny (default, `core/settings.py:222`) | `expensive` |
 | `GET /api/v1/vehicles/<vin>/registry/?plate=` | `RegistryReportView` (`views.py:140`) | IsAuthenticated | `expensive` |
-| `POST /api/v1/lots/import/` | `LotImportView` (`views.py:206`) | IsAdminUser | нет |
+| `POST /api/v1/lots/import/` | `LotImportView` (`views.py:206`) | IsAdminUser | none |
 
-Фронтенд ни один из этих четырёх эндпоинтов не вызывает (grep по `frontend/` — совпадений нет). Реально используется только `NHTSAVinDecodeProvider` через `local_listings/views.py:217` (`/api/v1/local/vin-prefill/<vin>/`, `frontend/api/local.ts:46`) и `send_notification` из `deals/services.py:16`, `local_listings/services.py:75`, `local_listings/tasks.py:10,47`, `messaging/services.py:127`, `saved_searches/tasks.py:48`.
+The frontend does not call any of these four endpoints (grep over `frontend/` — no matches). In practice only `NHTSAVinDecodeProvider` is used, via `local_listings/views.py:217` (`/api/v1/local/vin-prefill/<vin>/`, `frontend/api/local.ts:46`), and `send_notification` from `deals/services.py:16`, `local_listings/services.py:75`, `local_listings/tasks.py:10,47`, `messaging/services.py:127`, `saved_searches/tasks.py:48`.
 
-## Функции
+## Functions
 
-| Функция | Состояние | файл:строки | Комментарий |
+| Function | State | file:lines | Comment |
 |---|---|---|---|
-| VIN-декод NHTSA vPIC | готово | `providers.py:70-117`, `views.py:91-117` | Реальный бесплатный API, таймаут 10 с, кэш в `VinReport`. Нет demo-реализации и логов ошибок |
-| VIN-отчёт (ДТП, пробег, владельцы — carVertical и т.п.) | заглушка | `providers.py:23-50`, `:244-245` | Фабрика всегда возвращает `StubVinProvider`; реального клиента carVertical нет вообще |
-| История торгов (BidFax) | заглушка | `providers.py:128-144`, `:248-249` | Только stub, реализации нет |
-| Реестры UA (Opendatabot) | частично | `providers.py:175-239`, `views.py:140-183` | Real-клиент есть, URL не сверены с документацией (`:149-152`), ключ утекает в ответ (03-S1), ошибки кэшируются навечно (03-Q1) |
-| Агрегированный VIN-отчёт | заглушка | `views.py:44-73` | Всегда `demo: True`, кэш с жёстким `provider='stub'` (`:50`, `:71`); данные Opendatabot в него идут без их флага/ошибки |
-| Импорт лота вручную (API/CLI) | готово | `providers.py:313-322`, `views.py:209-241`, `commands/import_lot.py` | Работает; нормализация может бросить исключение (03-Q3) |
-| Импорт лота через Apify | заглушка | `providers.py:325-366` | ID актора захардкожен `YOUR_ACTOR_ID` (`:351`); без токена возвращает ответ без VIN → вводящая в заблуждение 400 «VIN обязателен» (03-Q6) |
-| Сервис `import_lot` | частично | `importer.py:16-77` | Дубли Listing при смене статуса (03-Q2), нет `transaction.atomic`, цена = ставка аукциона |
-| Celery `import_lot_task` | мёртвый код | `tasks.py:10-42` | Нигде не вызывается, в `CELERY_BEAT_SCHEDULE` нет |
-| Celery `send_notification` (Telegram) | готово | `tasks.py:47-104` | Без токена тихо пропускает; autoretry фактически не срабатывает (03-Q5); лог с telegram_id (03-S4) |
-| Перенос фото лотов в хранилище | частично | `commands/upload_lot_photos.py` | Нет лимита размера, проверки типа, удаления EXIF (03-S5); права на фото — issue #11 |
-| Статус интеграций в админке | отсутствует | `admin.py:6-19` | В админке только кэши отчётов; модели/страницы «провайдер → настроен/demo/ошибка» нет |
-| Переключатель demo/real одной переменной | отсутствует | `providers.py:244-257`, `:369-374` | Режим определяется только наличием ключа; явной `*_PROVIDER=demo|real` нет |
+| VIN decode NHTSA vPIC | done | `providers.py:70-117`, `views.py:91-117` | Real free API, timeout 10 s, cache in `VinReport`. No demo implementation and no error logs |
+| VIN report (accidents, mileage, owners — carVertical etc.) | stub | `providers.py:23-50`, `:244-245` | The factory always returns `StubVinProvider`; there is no real carVertical client at all |
+| Auction history (BidFax) | stub | `providers.py:128-144`, `:248-249` | Stub only, no implementation |
+| UA registries (Opendatabot) | partial | `providers.py:175-239`, `views.py:140-183` | A real client exists, URLs not checked against the documentation (`:149-152`), the key leaks into the response (03-S1), errors are cached forever (03-Q1) |
+| Aggregated VIN report | stub | `views.py:44-73` | Always `demo: True`, cache with a hard-coded `provider='stub'` (`:50`, `:71`); Opendatabot data goes into it without its flag/error |
+| Manual lot import (API/CLI) | done | `providers.py:313-322`, `views.py:209-241`, `commands/import_lot.py` | Works; normalization may raise an exception (03-Q3) |
+| Lot import via Apify | stub | `providers.py:325-366` | Actor ID hard-coded as `YOUR_ACTOR_ID` (`:351`); without a token it returns a response without VIN → misleading 400 «VIN обязателен» [VIN is required] (03-Q6) |
+| Service `import_lot` | partial | `importer.py:16-77` | Duplicate Listing when the status changes (03-Q2), no `transaction.atomic`, price = auction bid |
+| Celery `import_lot_task` | dead code | `tasks.py:10-42` | Called nowhere, not in `CELERY_BEAT_SCHEDULE` |
+| Celery `send_notification` (Telegram) | done | `tasks.py:47-104` | Without a token it silently skips; autoretry in practice does not fire (03-Q5); log with telegram_id (03-S4) |
+| Moving lot photos to storage | partial | `commands/upload_lot_photos.py` | No size limit, no type check, no EXIF removal (03-S5); photo rights — issue #11 |
+| Integration status in admin | missing | `admin.py:6-19` | Admin shows only report caches; no model/page «provider → configured/demo/error» |
+| Demo/real switch with one variable | missing | `providers.py:244-257`, `:369-374` | The mode is determined only by the presence of a key; there is no explicit `*_PROVIDER=demo|real` |
 
-### Сводная таблица провайдеров (бриф, раздел 2)
+### Summary table of providers (brief, section 2)
 
-| Провайдер | Где | Интерфейс | Real | Demo/sandbox | Переключатель `.env` | Без ключа | Статус в админке | Таймаут/ретраи/ошибки | Кэш | Тесты |
+| Provider | Where | Interface | Real | Demo/sandbox | `.env` switch | Without key | Status in admin | Timeout/retries/errors | Cache | Tests |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Курс НБУ | `pricing/nbu.py:14-68`, `pricing/tasks.py:23` | нет | да (urllib, `nbu.py:35`, timeout 10) | нет | нет (ключ не нужен) | н/п; при сбое бросает URLError, задача логирует | нет (только таблица `ExchangeRate`) | таймаут есть, ретраи — не проверено | таблица `ExchangeRate` по дате | не проверено (пакет 02) |
-| VIN / NHTSA | `integrations/providers.py:70` | нет (класс без ABC) | да | нет | нет (ключ не нужен) | н/п; ошибка → `{'error': str(exc)}` | нет | таймаут 10 с, ретраев нет, логов нет | `VinReport` без TTL | через `local_listings/tests.py` (vin-prefill); в `integrations/tests.py` только throttle (`:509`) |
-| carVertical (VIN-история) | `integrations/providers.py:17-50` | да (`VinProvider`) | **нет** | да (stub, `demo: True`) | нет, фабрика жёстко stub (`:244`) | отдаёт фейк «Toyota Camry salvage» для любого VIN с `demo: True` | нет | н/п | `VinReport(provider='stub')` навсегда | только 401/доступ (`tests.py:570-590`) |
-| BidFax (история торгов) | `integrations/providers.py:122-144` | да | **нет** | да (stub) | нет (`:248`) | фейк-лот с `demo: True` | нет | н/п | в составе VIN-отчёта | нет |
-| Opendatabot | `integrations/providers.py:155-239` | да | да (httpx) | да (stub `:161` — мёртвый; demo-ветка внутри real `:190`) | `OPENDATABOT_API_KEY` (`core/settings.py:328`) — наличие ключа | `demo: True`, не падает | нет | таймаут 10 с, ретраев нет, логов нет, ключ в тексте ошибки (03-S1) | `RegistryReport` без TTL, ошибки тоже кэшируются | 16 тестов (`tests.py:32-240`, `:471-509`) |
-| Лоты Copart/IAAI (Apify) | `integrations/providers.py:304-374` | да (`AuctionLotProvider`) | каркас (актор `YOUR_ACTOR_ID`) | Manual-провайдер (не demo, а рабочий ручной ввод) | `APIFY_TOKEN` (`core/settings.py:331`) — наличие ключа | `demo: True` без VIN → 400 «VIN обязателен» | нет | таймаут 60 с, ретраев нет | нет | 2 теста без токена (`tests.py:315-330`, `:452`) |
-| LiqPay | `payments/liqpay_client.py:27-40` | нет (один класс) | да | sandbox `LIQPAY_SANDBOX` (`core/settings.py:303`, по умолчанию `true`) | `LIQPAY_SANDBOX` | не проверено (проверки пустых ключей в `from_settings` нет) | не проверено | не аудировалось | н/п | не аудировалось (пакет payments) |
-| SMTP | `core/settings.py:335-344` | да (EMAIL_BACKEND Django) | smtp-backend | console-backend (по умолчанию) | `EMAIL_BACKEND` | письма в консоль; `send_mail(..., fail_silently=True)` (`users/services.py:74`, `local_listings/services.py:62`) — ошибки глотаются | нет | не проверено | н/п | не аудировалось |
-| Telegram | `integrations/tasks.py:47-104`, `telegram_bot/` | нет | aiogram | нет (без токена — «пропуск») | `TELEGRAM_BOT_TOKEN` (`core/settings.py:399`) | тихо пропускает (`tasks.py:68-71`) | нет | autoretry на OSError/ConnectionError (`tasks.py:50`) | н/п | `telegram_bot/tests.py:342-363` (4 теста) |
+| NBU rate | `pricing/nbu.py:14-68`, `pricing/tasks.py:23` | no | yes (urllib, `nbu.py:35`, timeout 10) | no | no (no key needed) | n/a; on failure raises URLError, task logs it | no (only table `ExchangeRate`) | timeout present, retries — not checked | table `ExchangeRate` by date | not checked (package 02) |
+| VIN / NHTSA | `integrations/providers.py:70` | no (class without ABC) | yes | no | no (no key needed) | n/a; error → `{'error': str(exc)}` | no | timeout 10 s, no retries, no logs | `VinReport` without TTL | via `local_listings/tests.py` (vin-prefill); `integrations/tests.py` only throttle (`:509`) |
+| carVertical (VIN history) | `integrations/providers.py:17-50` | yes (`VinProvider`) | **no** | yes (stub, `demo: True`) | no, factory hard-wired to stub (`:244`) | returns fake «Toyota Camry salvage» for any VIN with `demo: True` | no | n/a | `VinReport(provider='stub')` forever | only 401/access (`tests.py:570-590`) |
+| BidFax (auction history) | `integrations/providers.py:122-144` | yes | **no** | yes (stub) | no (`:248`) | fake lot with `demo: True` | no | n/a | as part of the VIN report | no |
+| Opendatabot | `integrations/providers.py:155-239` | yes | yes (httpx) | yes (stub `:161` — dead; demo branch inside real `:190`) | `OPENDATABOT_API_KEY` (`core/settings.py:328`) — presence of the key | `demo: True`, does not crash | no | timeout 10 s, no retries, no logs, key in error text (03-S1) | `RegistryReport` without TTL, errors are cached too | 16 tests (`tests.py:32-240`, `:471-509`) |
+| Copart/IAAI lots (Apify) | `integrations/providers.py:304-374` | yes (`AuctionLotProvider`) | skeleton (actor `YOUR_ACTOR_ID`) | Manual provider (not demo, a working manual input) | `APIFY_TOKEN` (`core/settings.py:331`) — presence of the key | `demo: True` without VIN → 400 «VIN обязателен» | no | timeout 60 s, no retries | no | 2 tests without token (`tests.py:315-330`, `:452`) |
+| LiqPay | `payments/liqpay_client.py:27-40` | no (one class) | yes | sandbox `LIQPAY_SANDBOX` (`core/settings.py:303`, default `true`) | `LIQPAY_SANDBOX` | not checked (no check for empty keys in `from_settings`) | not checked | not audited | n/a | not audited (payments package) |
+| SMTP | `core/settings.py:335-344` | yes (Django EMAIL_BACKEND) | smtp-backend | console-backend (default) | `EMAIL_BACKEND` | letters go to the console; `send_mail(..., fail_silently=True)` (`users/services.py:74`, `local_listings/services.py:62`) — errors are swallowed | no | not checked | n/a | not audited |
+| Telegram | `integrations/tasks.py:47-104`, `telegram_bot/` | no | aiogram | no (without token — «пропуск» [skip]) | `TELEGRAM_BOT_TOKEN` (`core/settings.py:399`) | silently skips (`tasks.py:68-71`) | no | autoretry on OSError/ConnectionError (`tasks.py:50`) | n/a | `telegram_bot/tests.py:342-363` (4 tests) |
 
-## Сверка с BRIEF.md
+## Check against BRIEF.md
 
-| Пункт брифа | Оценка | Детали |
+| Brief item | Assessment | Details |
 |---|---|---|
-| §2 «Внешние API — через адаптеры: интерфейс + real + demo» | противоречит частично | ABC-интерфейсы есть для VIN, BidFax, Opendatabot, лотов (`providers.py:17,122,155,304`). У NHTSA, НБУ, LiqPay, Telegram интерфейса нет. Real-реализации carVertical и BidFax нет совсем; Apify — каркас с плейсхолдером |
-| §2 «Переключение — одна переменная в `.env`» | не хватает | Нет явных `VIN_PROVIDER` / `LOTS_PROVIDER` / `INTEGRATIONS_DEMO`. Для Opendatabot/Apify режим = «ключ задан»; для VIN/BidFax переключить нельзя (фабрики жёстко stub) |
-| §2 «Если ключа нет — не падает» | совпадает | Opendatabot, Apify, Telegram без ключа не падают (тесты `tests.py:32-50`, `:315-330`) |
-| §2 «Не показывает фейк как реальное» | частично | Демо помечено `demo: True`, но: (а) `.env.example` содержит непустые плейсхолдеры `OPENDATABOT_API_KEY=your_opendatabot_api_key`, `APIFY_TOKEN=your_apify_token` → включается real-режим с ошибками вместо честного «не настроено» (03-C1); (б) VIN-отчёт отдаёт правдоподобные фейковые make/model/ДТП для любого VIN (`providers.py:34-47`) — UI для него нет, но API публичен для любого залогиненного |
-| §2 «Админ видит статус интеграции» | не хватает | Нет ничего. `admin.py` показывает только кэши |
-| §2 «Единый список для владельца (LAUNCH_CHECKLIST)» | не хватает | `docs/LAUNCH_CHECKLIST.md` отсутствует; `APIFY_ACTOR_ID` требует правки кода |
-| §2 «Тестовые данные помечены и пометки исчезают сами» | частично | Для Opendatabot флаг зависит от ключа, но кэш `RegistryReport` не инвалидируется → после ввода ключа старые demo-ответы остаются навсегда (03-Q1) |
-| §3 «Секреты только в `.env`, логирование без личных данных» | противоречит | Ключ Opendatabot попадает в JSON-ответ и БД (03-S1); telegram_id в info-логах (03-S4) |
-| §3 «Загрузки: тип, размер, EXIF» | противоречит | `upload_lot_photos` ничего из этого не делает (03-S5) |
-| §4 этап 3 «Адаптеры + demo + статус для всех провайдеров» | не хватает | См. сводную таблицу: из 8 провайдеров полный набор нет ни у одного |
-| §6 «Никаких молчаливых заглушек» | противоречит | `import_lot_task` — мёртвый код; `StubOpendatabotProvider` не используется (`providers.py:161`); `send_notification` при отсутствии токена молча возвращает `sent: False` без статуса для админа |
+| §2 «External APIs — via adapters: interface + real + demo» | partly contradicts | ABC interfaces exist for VIN, BidFax, Opendatabot, lots (`providers.py:17,122,155,304`). NHTSA, NBU, LiqPay, Telegram have no interface. A real implementation of carVertical and BidFax does not exist at all; Apify is a skeleton with a placeholder |
+| §2 «Switching — one variable in `.env`» | not enough | No explicit `VIN_PROVIDER` / `LOTS_PROVIDER` / `INTEGRATIONS_DEMO`. For Opendatabot/Apify the mode = «key is set»; for VIN/BidFax it cannot be switched (factories are hard-wired to stub) |
+| §2 «If there is no key — does not crash» | matches | Opendatabot, Apify, Telegram without a key do not crash (tests `tests.py:32-50`, `:315-330`) |
+| §2 «Does not show a fake as real» | partly | Demo is marked `demo: True`, but: (a) `.env.example` contains non-empty placeholders `OPENDATABOT_API_KEY=your_opendatabot_api_key`, `APIFY_TOKEN=your_apify_token`, which switches on real mode with errors instead of an honest «not configured» (03-C1); (b) the VIN report returns plausible fake make/model/accidents for any VIN (`providers.py:34-47`) — there is no UI for it, but the API is public to any logged-in user |
+| §2 «Admin sees the integration status» | not enough | Nothing. `admin.py` shows only caches |
+| §2 «Single list for the owner (LAUNCH_CHECKLIST)» | not enough | `docs/LAUNCH_CHECKLIST.md` is missing; `APIFY_ACTOR_ID` requires a code change |
+| §2 «Test data is marked and the marks disappear by themselves» | partly | For Opendatabot the flag depends on the key, but the `RegistryReport` cache is not invalidated → after the key is entered, old demo responses stay forever (03-Q1) |
+| §3 «Secrets only in `.env`, logging without personal data» | contradicts | The Opendatabot key gets into the JSON response and the DB (03-S1); telegram_id in info logs (03-S4) |
+| §3 «Uploads: type, size, EXIF» | contradicts | `upload_lot_photos` does none of this (03-S5) |
+| §4 stage 3 «Adapters + demo + status for all providers» | not enough | See the summary table: none of the 8 providers has the full set |
+| §6 «No silent stubs» | contradicts | `import_lot_task` is dead code; `StubOpendatabotProvider` is not used (`providers.py:161`); `send_notification` without a token silently returns `sent: False` with no status for the admin |
 
-## Безопасность и личные данные
+## Security and personal data
 
-| ID | Уровень | Проблема | файл:строка | Как исправить |
+| ID | Level | Problem | file:line | How to fix |
 |---|---|---|---|---|
-| 03-S1 | критично | API-ключ Opendatabot передаётся в query (`params={'apikey': ...}`). При HTTP-ошибке `str(exc)` от httpx содержит полный URL с `?apikey=<КЛЮЧ>` (проверено: `"Client error '401 Unauthorized' for url '...?apikey=SECRET123'"`). Этот текст возвращается любому залогиненному пользователю в поле `error` и сохраняется в `RegistryReport.payload` (видно в админке и отдаётся из кэша всем) | `providers.py:209`, `:212-219`; `views.py:173-183` | Возвращать общий текст ошибки, детали — в лог с маскировкой; ключ передавать в заголовке, если API позволяет |
-| 03-S2 | важно | Поле `raw` (полный ответ Opendatabot) и `owners` отдаются любому залогиненному пользователю и хранятся бессрочно. Если там есть данные владельцев — это персональные данные третьих лиц (формат ответа не проверен) | `providers.py:236-238`; `views.py:183` | Отдавать только белый список полей, `raw` не отдавать; TTL/очистка кэша |
-| 03-S3 | важно | VIN/номер валидируются только по длине. Django декодирует `%3F`/`%23` в path-параметре, значение подставляется в URL внешнего API через `.format()` без экранирования → можно менять путь/query запроса к Opendatabot/NHTSA; plate длиннее 20 символов упадёт на Postgres (500) | `views.py:45-47`, `:96-101`, `:146-158`; `providers.py:80`, `:203-205` | Regex `^[A-HJ-NPR-Z0-9]{17}$` для VIN, `^[A-ZА-ЯІЇЄ0-9]{4,10}$` для номера; `httpx.URL` с экранированием |
-| 03-S4 | желательно | В info-лог пишутся `telegram_id` и user pk (идентификатор человека) | `tasks.py:103` | Логировать только pk или ничего |
-| 03-S5 | важно | `upload_lot_photos` скачивает по любому `source_url` с `follow_redirects=True`, без лимита размера (весь ответ в память), без проверки, что это изображение (расширение по Content-Type, иначе `.jpg`), без удаления EXIF; права на фото — issue #11 | `commands/upload_lot_photos.py:59-71` | Стримить с лимитом, проверять через Pillow, пересохранять без EXIF, whitelist доменов |
-| 03-S6 | желательно | `VinDecodeView` открыт анонимам (AllowAny по умолчанию) и возвращает текст исключения httpx; внутренних секретов нет, но раскрываются детали | `views.py:91-117`; `providers.py:85-86` | Общий текст ошибки + лог |
-| 03-S7 | желательно | `VinReportView` отдаёт залогиненному пользователю правдоподобный фейковый отчёт (ДТП, salvage, 2 владельца) по любому VIN; флаг `demo: True` есть, но риск показа как реального при подключении UI | `providers.py:29-50`, `views.py:59-69` | При отсутствии провайдера отдавать `{'configured': false}`, без фейковых полей |
+| 03-S1 | критично | The Opendatabot API key is passed in the query (`params={'apikey': ...}`). On an HTTP error `str(exc)` from httpx contains the full URL with `?apikey=<KEY>` (verified: `"Client error '401 Unauthorized' for url '...?apikey=SECRET123'"`). This text is returned to any logged-in user in the `error` field and is saved in `RegistryReport.payload` (visible in admin and served from the cache to everyone) | `providers.py:209`, `:212-219`; `views.py:173-183` | Return a generic error text, details — to the log with masking; pass the key in a header, if the API allows it |
+| 03-S2 | важно | The `raw` field (full Opendatabot response) and `owners` are given to any logged-in user and stored indefinitely. If they contain owner data — it is personal data of third parties (the response format is not verified) | `providers.py:236-238`; `views.py:183` | Return only a whitelist of fields, do not return `raw`; TTL/cache cleanup |
+| 03-S3 | важно | VIN/number is validated only by length. Django decodes `%3F`/`%23` in the path parameter, and the value is substituted into the external API URL via `.format()` without escaping → the path/query of the request to Opendatabot/NHTSA can be changed; a plate longer than 20 characters fails on Postgres (500) | `views.py:45-47`, `:96-101`, `:146-158`; `providers.py:80`, `:203-205` | Regex `^[A-HJ-NPR-Z0-9]{17}$` for VIN, `^[A-ZА-ЯІЇЄ0-9]{4,10}$` for the number [Cyrillic letters kept as in the original pattern]; `httpx.URL` with escaping |
+| 03-S4 | желательно | `telegram_id` and user pk (identifier of a person) are written to the info log | `tasks.py:103` | Log only the pk or nothing |
+| 03-S5 | важно | `upload_lot_photos` downloads from any `source_url` with `follow_redirects=True`, without a size limit (the whole response into memory), without checking that it is an image (extension from Content-Type, otherwise `.jpg`), without removing EXIF; photo rights — issue #11 | `commands/upload_lot_photos.py:59-71` | Stream with a limit, check via Pillow, re-save without EXIF, whitelist domains |
+| 03-S6 | желательно | `VinDecodeView` is open to anonymous users (AllowAny by default) and returns the text of the httpx exception; there are no internal secrets, but details are exposed | `views.py:91-117`; `providers.py:85-86` | Generic error text + log |
+| 03-S7 | желательно | `VinReportView` gives a logged-in user a plausible fake report (accidents, salvage, 2 owners) for any VIN; the `demo: True` flag exists, but there is a risk of showing it as real once the UI is connected | `providers.py:29-50`, `views.py:59-69` | If the provider is absent, return `{'configured': false}`, without fake fields |
 
-## Готовность к конфигурации
+## Readiness for configuration
 
-| ID | Что захардкожено / заглушка / placeholder | файл:строка | Куда вынести |
+| ID | What is hard-coded / stub / placeholder | file:line | Where to move it |
 |---|---|---|---|
-| 03-C1 | `.env.example` содержит непустые плейсхолдеры `OPENDATABOT_API_KEY=your_opendatabot_api_key`, `APIFY_TOKEN=your_apify_token` (также `LIQPAY_*`). Копия `.env.example` → `.env` включает real-режим с заведомо неверным ключом | `.env.example` (раздел External APIs / LiqPay) | Оставить пустыми или закомментировать; фабрики должны считать плейсхолдер «не настроено» |
-| 03-C2 | ID актора Apify `YOUR_ACTOR_ID` прямо в коде | `providers.py:351` | `.env`: `APIFY_ACTOR_ID` |
-| 03-C3 | Базовые URL провайдеров (NHTSA, Opendatabot) в коде; Opendatabot помечен «сверить» | `providers.py:56`, `:149-152` | `.env` (необязательно) + сверка с документацией |
-| 03-C4 | Фабрики VIN и BidFax жёстко возвращают stub, переключения нет | `providers.py:244-249` | `.env`: `VIN_REPORT_PROVIDER=demo|carvertical`, `AUCTION_HISTORY_PROVIDER=demo|bidfax` |
-| 03-C5 | Нет единого «режима интеграции» и статуса: нет модели/страницы админки `IntegrationStatus` (провайдер, настроен, режим, последняя ошибка, время последнего успеха) | `admin.py:1-19` | Модель админки или страница-дашборд, читающая settings + журнал ошибок |
-| 03-C6 | TTL кэша отчётов отсутствует (навсегда) | `views.py:50`, `:103`, `:165-167` | `.env`/админка: `VIN_REPORT_CACHE_DAYS`, `REGISTRY_CACHE_DAYS` |
-| 03-C7 | Демо-строки ответов (`'Toyota'`, `'Copart Dallas'`, `sale_price_usd: 8500`) и тексты уведомлений на смеси RU/UA | `providers.py:34-49`, `:136-141`, `:171`, `:196` | Убрать фейковые поля; тексты — в i18n |
-| 03-C8 | Дефолты импорта `year=2000`, `make='Unknown'`, `fuel_type='petrol'` — выдуманные данные попадают в каталог как реальные | `providers.py:281-283`, `:293`; `importer.py:38-42` | Требовать поля или помечать лот как неполный |
-| 03-C9 | Таймауты (10 с, 60 с, 15 с) захардкожены | `providers.py:82`, `:209`, `:358`; `upload_lot_photos.py:59` | `.env` (желательно) |
-| 03-C10 | Отправитель письма `'noreply@autoforyou.ua'` захардкожен вместо `DEFAULT_FROM_EMAIL` (вне пакета, отмечено) | `users/services.py:74`, `local_listings/services.py:62` | `settings.DEFAULT_FROM_EMAIL` |
+| 03-C1 | `.env.example` contains non-empty placeholders `OPENDATABOT_API_KEY=your_opendatabot_api_key`, `APIFY_TOKEN=your_apify_token` (also `LIQPAY_*`). Copying `.env.example` → `.env` enables real mode with a knowingly wrong key | `.env.example` (section External APIs / LiqPay) | Leave empty or comment out; factories should treat a placeholder as «not configured» |
+| 03-C2 | Apify actor ID `YOUR_ACTOR_ID` directly in the code | `providers.py:351` | `.env`: `APIFY_ACTOR_ID` |
+| 03-C3 | Base URLs of providers (NHTSA, Opendatabot) in the code; Opendatabot is marked «check» | `providers.py:56`, `:149-152` | `.env` (optional) + check against the documentation |
+| 03-C4 | Factories for VIN and BidFax hard-wire stub, no switch | `providers.py:244-249` | `.env`: `VIN_REPORT_PROVIDER=demo|carvertical`, `AUCTION_HISTORY_PROVIDER=demo|bidfax` |
+| 03-C5 | No single «integration mode» and status: no admin model/page `IntegrationStatus` (provider, configured, mode, last error, time of last success) | `admin.py:1-19` | An admin model or dashboard page reading settings + error log |
+| 03-C6 | No TTL for the report cache (forever) | `views.py:50`, `:103`, `:165-167` | `.env`/admin: `VIN_REPORT_CACHE_DAYS`, `REGISTRY_CACHE_DAYS` |
+| 03-C7 | Demo response strings (`'Toyota'`, `'Copart Dallas'`, `sale_price_usd: 8500`) and notification texts in a mix of RU/UA | `providers.py:34-49`, `:136-141`, `:171`, `:196` | Remove fake fields; texts — into i18n |
+| 03-C8 | Import defaults `year=2000`, `make='Unknown'`, `fuel_type='petrol'` — invented data gets into the catalog as real | `providers.py:281-283`, `:293`; `importer.py:38-42` | Require the fields or mark the lot as incomplete |
+| 03-C9 | Timeouts (10 s, 60 s, 15 s) are hard-coded | `providers.py:82`, `:209`, `:358`; `upload_lot_photos.py:59` | `.env` (desirable) |
+| 03-C10 | The sender of the letter `'noreply@autoforyou.ua'` is hard-coded instead of `DEFAULT_FROM_EMAIL` (outside the package, noted) | `users/services.py:74`, `local_listings/services.py:62` | `settings.DEFAULT_FROM_EMAIL` |
 
-## Качество кода
+## Code quality
 
-| ID | Уровень | Проблема | файл:строка |
+| ID | Level | Problem | file:line |
 |---|---|---|---|
-| 03-Q1 | важно | `RegistryReportView` сохраняет в кэш любой ответ, включая `error` и `demo: True`, и отдаёт его всегда (`.first()` без TTL). Один сетевой сбой или запрос до ввода ключа «замораживает» ответ по этому VIN/номеру навсегда; после ввода ключа пометка «демо» сама не исчезнет | `views.py:163-181` |
-| 03-Q2 | важно | `import_lot` ищет Listing по `(vehicle, status=IN_TRANSIT)`: если объявление сменило статус (активно/продано), повторный импорт создаёт второе объявление на тот же Vehicle | `importer.py:62-70` |
-| 03-Q3 | важно | `_normalize_lot` заявлен как «не кидает исключений», но `int(raw.get('year'))`, `int(engine_cc)`, `int(mileage_km)` бросают ValueError на нечисловом значении → необработанная 500 в `LotImportView` (исключение до `try`) | `providers.py:293-297`; `views.py:218` |
-| 03-Q4 | важно | `VinReportView`: кэш по жёсткому `provider='stub'`; данные Opendatabot (в т.ч. реальные при наличии ключа) вшиваются в отчёт с общим `demo: True`, ошибка Opendatabot теряется; `RegistryReport` при этом не пишется — повторные платные вызовы при разных VIN | `views.py:50-71` |
-| 03-Q5 | важно | `autoretry_for=(OSError, ConnectionError)`: исключения httpx не наследуют OSError (проверено: `issubclass(httpx.ConnectError, OSError) == False`); для aiogram сетевые ошибки в основном тоже не OSError (не проверено полностью) → ретраи фактически не работают. В самих провайдерах ретраев нет | `tasks.py:12`, `:50` |
-| 03-Q6 | важно | Apify без токена возвращает `demo: True, vin: None` без `error` → `LotImportView` отвечает 400 «VIN обязателен», а не «Apify не настроен»; тест принимает любой из 200/201/400 | `providers.py:338-344`; `views.py:223-229`; `tests.py:452-463` |
-| 03-Q7 | желательно | Мёртвый код: `import_lot_task` нигде не вызывается; `StubOpendatabotProvider` не используется (обе ветки фабрики создают Real); `get_lot_provider` имеет две одинаковые ветки | `tasks.py:10-42`; `providers.py:161-172`, `:252-257`, `:369-374` |
-| 03-Q8 | желательно | Race condition: `VinDecodeView` делает `create()` при `unique_together` → IntegrityError (500) при параллельных запросах; соседний `VinPrefillView` использует `get_or_create` — логика кэша NHTSA продублирована в двух местах | `views.py:103-115`; `local_listings/views.py:213-227` |
-| 03-Q9 | желательно | NHTSA на невалидный VIN отвечает 200 с `ErrorCode`, `make=None` — условие `'error' not in data` пропускает, «пустой» ответ кэшируется навсегда | `views.py:109-115`; `providers.py:115-116` |
-| 03-Q10 | желательно | `RegistryReport` без индексов по `vin`/`plate` и без уникальности → дубли при гонке, full scan на кэш-поиске | `models.py:4-21` |
-| 03-Q11 | желательно | `import_lot` без `transaction.atomic`: частично созданные Vehicle/фото при ошибке на Listing | `importer.py:35-77` |
-| 03-Q12 | желательно | Провайдеры ничего не логируют (`except Exception` → dict); админ не узнает о сбоях. Широкие `except Exception` | `providers.py:85`, `:212`, `:365` |
-| 03-Q13 | желательно | Цена объявления = `final_bid` аукциона в USD, при 0 — объявление с ценой 0 | `importer.py:60-75` |
-| 03-Q14 | желательно | `send_notification` в `integrations`, хотя это Telegram — дублирует ответственность `telegram_bot/`; `asyncio.run` + новый `Bot` на каждое сообщение | `tasks.py:47-104` |
-| 03-Q15 | желательно | `LotImportView` без throttle; `import_lot` CLI берёт «первого суперюзера» как продавца по умолчанию | `views.py:206-207`; `commands/import_lot.py:101-111` |
+| 03-Q1 | важно | `RegistryReportView` saves to the cache any response, including `error` and `demo: True`, and always returns it (`.first()` without TTL). One network failure or a request before the key is entered «freezes» the response for this VIN/number forever; after the key is entered, the «demo» mark does not disappear by itself | `views.py:163-181` |
+| 03-Q2 | важно | `import_lot` looks up Listing by `(vehicle, status=IN_TRANSIT)`: if the listing has changed status (active/sold), a repeated import creates a second listing for the same Vehicle | `importer.py:62-70` |
+| 03-Q3 | важно | `_normalize_lot` is declared as «does not raise exceptions», but `int(raw.get('year'))`, `int(engine_cc)`, `int(mileage_km)` raise ValueError on a non-numeric value → unhandled 500 in `LotImportView` (the exception is outside `try`) | `providers.py:293-297`; `views.py:218` |
+| 03-Q4 | важно | `VinReportView`: cache by hard-coded `provider='stub'`; Opendatabot data (including real data when a key is present) is embedded in the report with a common `demo: True`, the Opendatabot error is lost; `RegistryReport` is not written in this case — repeated paid calls for different VINs | `views.py:50-71` |
+| 03-Q5 | важно | `autoretry_for=(OSError, ConnectionError)`: httpx exceptions do not inherit from OSError (verified: `issubclass(httpx.ConnectError, OSError) == False`); for aiogram network errors are mostly not OSError either (not fully verified) → retries in practice do not work. The providers themselves have no retries | `tasks.py:12`, `:50` |
+| 03-Q6 | важно | Apify without a token returns `demo: True, vin: None` without `error` → `LotImportView` answers 400 «VIN обязателен» [VIN is required], not «Apify не настроен» [Apify is not configured]; the test accepts any of 200/201/400 | `providers.py:338-344`; `views.py:223-229`; `tests.py:452-463` |
+| 03-Q7 | желательно | Dead code: `import_lot_task` is called nowhere; `StubOpendatabotProvider` is not used (both branches of the factory create Real); `get_lot_provider` has two identical branches | `tasks.py:10-42`; `providers.py:161-172`, `:252-257`, `:369-374` |
+| 03-Q8 | желательно | Race condition: `VinDecodeView` does `create()` with `unique_together` → IntegrityError (500) on parallel requests; the neighbouring `VinPrefillView` uses `get_or_create` — the NHTSA cache logic is duplicated in two places | `views.py:103-115`; `local_listings/views.py:213-227` |
+| 03-Q9 | желательно | For an invalid VIN NHTSA answers 200 with `ErrorCode`, `make=None` — the condition `'error' not in data` lets it through, and the «empty» response is cached forever | `views.py:109-115`; `providers.py:115-116` |
+| 03-Q10 | желательно | `RegistryReport` has no indexes on `vin`/`plate` and no uniqueness → duplicates on a race, full scan on cache lookup | `models.py:4-21` |
+| 03-Q11 | желательно | `import_lot` without `transaction.atomic`: partly created Vehicle/photos remain if the Listing fails | `importer.py:35-77` |
+| 03-Q12 | желательно | Providers log nothing (`except Exception` → dict); the admin does not learn about failures. Broad `except Exception` | `providers.py:85`, `:212`, `:365` |
+| 03-Q13 | желательно | Listing price = auction `final_bid` in USD; when 0 — a listing with price 0 | `importer.py:60-75` |
+| 03-Q14 | желательно | `send_notification` is in `integrations`, although it is Telegram — duplicates the responsibility of `telegram_bot/`; `asyncio.run` + a new `Bot` for each message | `tasks.py:47-104` |
+| 03-Q15 | желательно | `LotImportView` has no throttle; the `import_lot` CLI takes «the first superuser» as the seller by default | `views.py:206-207`; `commands/import_lot.py:101-111` |
 
-## Тесты
+## Tests
 
-**Покрыто** (`integrations/tests.py`, 46 тестов):
-- Opendatabot провайдер без ключа/с ключом, mock httpx (8 тестов, `:32-127`);
-- эндпоинт реестра: поля, кэш, повторный запрос, 400, поиск по номеру, запись в БД (8, `:130-240`);
-- ManualLotProvider (7, `:271-312`), Apify без токена (2, `:315-330`);
-- сервис `import_lot` (7, `:333-395`), эндпоинт импорта: admin/403/401/400/повтор/apify (6, `:398-463`);
-- auth реестра (2, `:471-491`), throttle 429 (2, `:494-518`), идемпотентность Celery-задачи (2, `:521-567`), доступ к VIN-отчёту (3, `:570-590`).
-- Вне пакета: `send_notification` — `telegram_bot/tests.py:342-363`; NHTSA через vin-prefill — `local_listings/tests.py`.
+**Covered** (`integrations/tests.py`, 46 tests):
+- Opendatabot provider without key/with key, mock httpx (8 tests, `:32-127`);
+- registry endpoint: fields, cache, repeated request, 400, search by number, DB record (8, `:130-240`);
+- ManualLotProvider (7, `:271-312`), Apify without token (2, `:315-330`);
+- service `import_lot` (7, `:333-395`), import endpoint: admin/403/401/400/repeat/apify (6, `:398-463`);
+- registry auth (2, `:471-491`), throttle 429 (2, `:494-518`), idempotency of the Celery task (2, `:521-567`), access to the VIN report (3, `:570-590`).
+- Outside the package: `send_notification` — `telegram_bot/tests.py:342-363`; NHTSA via vin-prefill — `local_listings/tests.py`.
 
-**Не покрыто:**
-- `NHTSAVinDecodeProvider` и `VinDecodeView` напрямую (разбор ответа, ошибка сети, кэширование, невалидный VIN с ErrorCode);
-- содержимое `VinReportView` (флаг demo, отсутствие фейка при «не настроено»);
-- утечка ключа в сообщении об ошибке (03-S1) — нужен тест «error не содержит apikey»;
-- «ошибка не кэшируется» / TTL (03-Q1);
-- нечисловые year/mileage в лоте (03-Q3); повторный импорт после смены статуса Listing (03-Q2);
-- ApifyLotProvider с токеном (mock httpx), пустой результат, ошибка;
-- `upload_lot_photos`, `import_lot` management-команды — тестов нет;
-- ретраи Celery;
-- статус интеграций в админке (функции нет).
+**Not covered:**
+- `NHTSAVinDecodeProvider` and `VinDecodeView` directly (parsing the response, network error, caching, invalid VIN with ErrorCode);
+- content of `VinReportView` (demo flag, no fake when «not configured»);
+- key leak in the error message (03-S1) — a test «error does not contain apikey» is needed;
+- «error is not cached» / TTL (03-Q1);
+- non-numeric year/mileage in a lot (03-Q3); repeated import after a Listing status change (03-Q2);
+- ApifyLotProvider with a token (mock httpx), empty result, error;
+- `upload_lot_photos`, `import_lot` management commands — no tests;
+- Celery retries;
+- integration status in admin (no such function).
 
-**Нужные сценарии:**
-- Django: для каждого провайдера — «ключ пуст → `configured: false`, без фейковых полей», «плейсхолдер из .env.example → не настроено», «real с mock → `demo: false`», «сетевая ошибка → понятный текст, секрет не утёк, не кэшировано», «переключатель .env меняет реализацию»; админ-страница статуса интеграций (200 для admin, 403 для остальных).
-- Playwright (после появления UI): VIN-отчёт в demo-режиме показывает баннер «Демо / не настроено»; ошибка провайдера показывает понятное сообщение; админ видит статус интеграций; попытка анонима открыть `/report/` и `/registry/` → 401.
+**Required scenarios:**
+- Django: for each provider — «key empty → `configured: false`, without fake fields», «placeholder from .env.example → not configured», «real with mock → `demo: false`», «network error → clear text, secret not leaked, not cached», «the .env switch changes the implementation»; admin page of integration status (200 for admin, 403 for others).
+- Playwright (after the UI appears): VIN report in demo mode shows a banner «Демо / не настроено» [Demo / not configured]; a provider error shows a clear message; admin sees the integration status; an anonymous attempt to open `/report/` and `/registry/` → 401.
 
-## Итог (≤15 строк)
+## Summary (≤15 lines)
 
-Готовность пакета ~40%. Каркас адаптеров (ABC + stub/real) есть для 4 провайдеров, Opendatabot и NHTSA реально работают, без ключей сайт не падает, 46 тестов.
-Но требование брифа §2 не выполнено ни для одного из 8 провайдеров: нет real carVertical/BidFax, Apify — каркас с `YOUR_ACTOR_ID`, нет переключателя одной переменной `.env`, нет статуса интеграций в админке, нет LAUNCH_CHECKLIST.
-Критично: **03-S1** — ключ Opendatabot утекает в JSON-ответ пользователю и в кэш БД через текст исключения httpx (проверено).
-Важно: 03-S2 (сырые данные реестра и владельцы отдаются всем залогиненным), 03-S3 (VIN/номер без regex → изменение URL внешнего API), 03-S5 (upload_lot_photos без лимита/типа/EXIF), 03-Q1 (ошибки и demo-ответы кэшируются навсегда), 03-Q2 (дубли Listing при повторном импорте), 03-Q3 (500 на нечисловом year), 03-Q4 (VIN-отчёт смешивает реальные и stub-данные), 03-Q5 (autoretry не ловит ошибки httpx), 03-Q6 (Apify без токена даёт ложную ошибку), 03-C1 (плейсхолдеры в .env.example включают real-режим).
-Фронтенд не использует `/report/`, `/registry/`, `/decode/`, `/lots/import/`; реально используются только NHTSA (vin-prefill) и `send_notification`.
-НБУ (`pricing/nbu.py`), LiqPay (`payments/liqpay_client.py`), SMTP (`core/settings.py:335`), Telegram (`telegram_bot/`) реализованы вне пакета без общего интерфейса и статуса.
+Readiness of the package ~40%. The adapter framework (ABC + stub/real) exists for 4 providers, Opendatabot and NHTSA really work, without keys the site does not crash, 46 tests.
+But the brief §2 requirement is not met for any of the 8 providers: there is no real carVertical/BidFax, Apify is a skeleton with `YOUR_ACTOR_ID`, there is no one-variable `.env` switch, no integration status in admin, no LAUNCH_CHECKLIST.
+Critical: **03-S1** — the Opendatabot key leaks into the JSON response to the user and into the DB cache via the httpx exception text (verified).
+Important: 03-S2 (raw registry data and owners are given to all logged-in users), 03-S3 (VIN/number without regex → changing the external API URL), 03-S5 (upload_lot_photos without limit/type/EXIF), 03-Q1 (errors and demo responses are cached forever), 03-Q2 (duplicate Listing on repeated import), 03-Q3 (500 on a non-numeric year), 03-Q4 (VIN report mixes real and stub data), 03-Q5 (autoretry does not catch httpx errors), 03-Q6 (Apify without a token gives a false error), 03-C1 (placeholders in .env.example enable real mode).
+The frontend does not use `/report/`, `/registry/`, `/decode/`, `/lots/import/`; only NHTSA (vin-prefill) and `send_notification` are actually used.
+NBU (`pricing/nbu.py`), LiqPay (`payments/liqpay_client.py`), SMTP (`core/settings.py:335`), Telegram (`telegram_bot/`) are implemented outside the package, without a common interface and status.
 
-Счётчик (S+Q): критично 1 / важно 9 / желательно 12; плюс 10 конфигурационных находок 03-C1…C10.
+Count (S+Q): критично 1 / важно 9 / желательно 12; plus 10 configuration findings 03-C1…C10.
