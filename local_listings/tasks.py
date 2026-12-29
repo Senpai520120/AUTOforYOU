@@ -13,6 +13,8 @@ from core.tasks import ResilientTask
 logger = logging.getLogger(__name__)
 
 PRICE_USD_BATCH_SIZE = 500
+# The night run reminds about terms that end before the morning run has a chance to (see the beat schedule).
+NIGHT_RUN_COVERS = timedelta(hours=9, minutes=30)
 
 
 # Batch task: the global limit of 120/180 s (CELERY_TASK_SOFT_TIME_LIMIT) is too small for a large volume,
@@ -50,7 +52,7 @@ def run_dealer_feed(feed_id, trigger='daily'):
 
 
 @shared_task(soft_time_limit=900, time_limit=960)
-def warn_expiring_listings():
+def warn_expiring_listings(early_terms_only=False):
     """Reminders about the term (Q9, G2.4): N days before and on the day of expiry, once each (idempotent).
 
     N and «напоминать в день окончания» (remind on the expiry day) are site settings (admin), defaults
@@ -62,6 +64,7 @@ def warn_expiring_listings():
     a mail failure does not cause repeated notifications. A failure on one listing is logged without
     personal data
     and does not stop the others.
+    ``early_terms_only`` is the night run: only «ends today» for the terms of the first hours of the day.
     """
     if not c2c_enabled():  # 6.7: section is off — no DB access, no mail
         return {'skipped': 'c2c_disabled'}
@@ -74,7 +77,7 @@ def warn_expiring_listings():
 
     now = timezone.now()
     today_start = timezone.localtime(now).replace(hour=0, minute=0, second=0, microsecond=0)
-    today_end = today_start + timedelta(days=1)
+    today_end = today_start + (NIGHT_RUN_COVERS if early_terms_only else timedelta(days=1))
     active = LocalListing.objects.filter(
         status=LocalListing.Status.ACTIVE, expires_at__gt=now,
     ).select_related('owner')
@@ -109,7 +112,7 @@ def warn_expiring_listings():
             if _send(listing, 'listing_expires_today', ('expiry_final_warned', 'expiry_warned')):
                 counts['final'] += 1
 
-    warn_days = expiry_warn_days()
+    warn_days = 0 if early_terms_only else expiry_warn_days()
     if warn_days > 0:
         for listing in active.filter(expires_at__lte=now + timedelta(days=warn_days), expiry_warned=False):
             if _send(listing, 'listing_expiring', ('expiry_warned',)):

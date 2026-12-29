@@ -3,6 +3,7 @@
 from datetime import timedelta
 from unittest import mock
 
+from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.core import mail
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
@@ -1008,3 +1009,43 @@ class AdminUnblockActionTests(TestCase):
         self.client.force_login(clerk)
         self.unblock(listing)
         self.assertEqual(listing.status, S.BLOCKED)
+
+
+class TermTimingTests(TestCase):
+    """L6: the term is honoured within minutes, and terms of the early hours are still reminded about."""
+
+    def setUp(self):
+        self.owner = make_user()
+        self.midnight = timezone.localtime(timezone.now()).replace(hour=0, minute=0, second=0, microsecond=0)
+
+    def at(self, **delta):
+        return mock.patch('django.utils.timezone.now', return_value=self.midnight + timedelta(**delta))
+
+    def codes(self):
+        return list(Notification.objects.filter(user=self.owner).values_list('type', flat=True))
+
+    def test_night_run_reminds_only_about_the_terms_of_the_first_hours(self):
+        early = approved(self.owner, expires_at=self.midnight + timedelta(hours=3))
+        later = approved(self.owner, expires_at=self.midnight + timedelta(hours=15))
+        soon = approved(self.owner, expires_at=self.midnight + timedelta(days=2))
+        with self.at(minutes=1):
+            warn_expiring_listings(early_terms_only=True)
+        for listing in (early, later, soon):
+            listing.refresh_from_db()
+        self.assertEqual(
+            [early.expiry_final_warned, later.expiry_final_warned, soon.expiry_warned], [True, False, False])
+        self.assertEqual(self.codes(), ['listing_expires_today'])
+
+    def test_repeated_runs_expire_and_notify_once(self):
+        approved(self.owner, expires_at=self.midnight + timedelta(hours=3))
+        with self.at(hours=3, minutes=7):
+            expire_listings()
+            expire_listings()
+        self.assertEqual(self.codes(), ['listing_expired'])
+
+    def test_beat_runs_both_often_enough(self):
+        schedule = settings.CELERY_BEAT_SCHEDULE
+        self.assertEqual(schedule['expire-listings-daily']['schedule'].minute, {7, 22, 37, 52})
+        self.assertEqual(len(schedule['expire-listings-daily']['schedule'].hour), 24)
+        night = schedule['warn-early-expiring-listings-nightly']
+        self.assertEqual((night['schedule'].hour, night['kwargs']), ({0}, {'early_terms_only': True}))
