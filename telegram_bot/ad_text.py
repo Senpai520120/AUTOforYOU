@@ -264,7 +264,7 @@ def _other(match, before: re.Pattern, after: re.Pattern | None = None) -> bool:
                 or after and after.match(match.string, match.end()))
 
 
-def _amount(match) -> str:
+def amount(match) -> str:
     raw = match['number']
     grouped = re.fullmatch(KILOGROUP, raw) is not None
     number = float(re.sub(r'\D', '', raw) if grouped else raw.replace(',', '.'))
@@ -272,7 +272,7 @@ def _amount(match) -> str:
     return f'{number:.2f}'.removesuffix('.00')
 
 
-def _currency(match) -> str | None:
+def currency_of(match) -> str | None:
     return next((code for code in CURRENCIES if match.groupdict().get(code)), None)
 
 
@@ -284,8 +284,8 @@ def _only(values):
 
 def _price(text: _Text) -> dict:
     labelled = text.take(LABELLED_PRICE)
-    amounts = [(_amount(m), _currency(m)) for m in labelled]
-    others = [(_amount(m), _currency(m)) for rule in (SIGN_FIRST, PRICE)
+    amounts = [(amount(m), currency_of(m)) for m in labelled]
+    others = [(amount(m), currency_of(m)) for rule in (SIGN_FIRST, PRICE)
               for m in text.take(rule, lambda m: not _other(m, PART_OF_PRICE, PART_OF_PRICE_AFTER))]
     amounts = amounts[:1] or [pair for pair in others if pair[1] == others[0][1]]  # «12500$ / 560 000 грн» is one price
     price = _only(amount for amount, _ in amounts)
@@ -296,7 +296,7 @@ def _price(text: _Text) -> dict:
 
 def _mileage(text: _Text, priced: bool) -> dict:
     def kilometres(match, short: bool = False) -> int:
-        number = float(_amount(match))
+        number = float(amount(match))
         if short and number < SHORT_MILEAGE and not match['thousands']:
             number *= 1000
         return round(number * KM_IN_MILE if match.groupdict().get('miles') else number)
