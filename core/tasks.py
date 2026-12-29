@@ -163,7 +163,7 @@ def alert_failed_task_growth():
 def _build_disk_alert(used_percent: float, free_gb: float, threshold: int) -> str:
     """Disk alert text: only percentages and free GB, without paths, names or personal data."""
     return (f'⚠ AUTOforYOU: диск заповнено на {used_percent:.0f}% (поріг {threshold}%), '
-            f'вільно {free_gb:.1f} ГБ.\nЩо робити: docs/RUNBOOK.md, розділ «Закінчився диск».')
+            f'вільно {free_gb:.1f} ГБ.\nЩо робити: docs/RUNBOOK.md, розділ «The disk is full».')
 
 
 @shared_task(ignore_result=True)
@@ -222,7 +222,7 @@ def _report_watchdog(name: str, problem: watchdog.Problem | None) -> None:
             return
     except Exception:  # Redis is down: a repeated alert is better than silence
         logger.warning('watchdog: cache unavailable, no deduplication')
-    text = f'⚠ AUTOforYOU: {problem.text}\nЩо робити: docs/RUNBOOK.md, розділ «Внутрішній сторож».'
+    text = f'⚠ AUTOforYOU: {problem.text}\nЩо робити: docs/RUNBOOK.md, розділ «Internal watchdog».'
     if not _send_failed_task_alert(text, WATCHDOG_ALERT_SUBJECT, sync=True):
         try:
             cache.delete(key)  # not delivered anywhere: the next run tries again
