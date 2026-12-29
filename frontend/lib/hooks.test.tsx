@@ -15,7 +15,7 @@ import { useIsPublishedMaster } from './use-is-published-master';
 import { useSingleFlight } from './use-single-flight';
 import { useFeedUnseen } from './useFeedUnseen';
 import { usePaginatedList } from './usePaginatedList';
-import { PHONE_BLOCK_ID, usePhoneReveal } from './usePhoneReveal';
+import { NO_PHONE_TEXT, PHONE_BLOCK_ID, usePhoneReveal } from './usePhoneReveal';
 import { useVisibleInterval } from './useVisibleInterval';
 
 let visibility: DocumentVisibilityState = 'visible';
@@ -204,7 +204,7 @@ describe('the phone of a seller', () => {
   type Props = { guest: boolean; wait: boolean };
   const mount = (p: Props) => renderHook(({ guest, wait }: Props) => usePhoneReveal(5, guest, wait), p);
   const scroll = vi.fn();
-  beforeEach(() => { scroll.mockClear(); HTMLElement.prototype.scrollIntoView = scroll; document.body.innerHTML = `<div id="${PHONE_BLOCK_ID}"></div>`; });
+  beforeEach(() => { scroll.mockClear(); trackEvent.mockClear(); HTMLElement.prototype.scrollIntoView = scroll; document.body.innerHTML = `<div id="${PHONE_BLOCK_ID}"></div>`; });
 
   it('a person gets it with one request', async () => {
     const answer = later<Reply>();
@@ -228,7 +228,11 @@ describe('the phone of a seller', () => {
     expect(scroll).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' });
     reply = { body: { contact_phone: '' } };
     await act(() => h.current().reveal());
-    expect(h.current()).toMatchObject({ phone: 'Номер не вказано', error: '' });
+    expect(h.current()).toMatchObject({ phone: null, error: NO_PHONE_TEXT, loading: false });
+    expect(trackEvent).not.toHaveBeenCalled();
+    reply = { body: { contact_phone: '+380671234567' } };
+    await act(() => h.current().reveal());
+    expect(h.current()).toMatchObject({ phone: '+380671234567', error: '' });
   });
   it('a guest passes the check first', async () => {
     const fetch = mockFetch(() => ({ body: {} }));
