@@ -198,6 +198,10 @@ new_project; mkenv 'NUM_PROXIES=0'
 run_deploy
 [ "$RC" -ne 0 ] && ok "NUM_PROXIES=0 is refused: code != 0" || bad "NUM_PROXIES=0: expected code != 0"
 contains "NUM_PROXIES=0: message" "$OUT" "needs NUM_PROXIES=1"
+new_project; mkenv 'NUM_PROXIES=0'
+STUB_ENV="NUM_PROXIES=1" run_deploy
+[ "$RC" -ne 0 ] && ok "NUM_PROXIES from the shell does not override the file: code != 0" || bad "shell NUM_PROXIES=1 over file 0: expected code != 0"
+contains "NUM_PROXIES from the shell: message" "$OUT" "needs NUM_PROXIES=1"
 new_project; mkenv 'DEBUG="True"'
 run_deploy
 [ "$RC" -ne 0 ] && ok 'DEBUG="True" in quotes is recognized as enabled: code != 0' || bad 'DEBUG="True": expected code != 0'

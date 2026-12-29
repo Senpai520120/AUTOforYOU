@@ -80,7 +80,7 @@ flock -n 9 || die "deploy is already running (lock $STATE_DIR/lock). Wait for it
 # `KEY = value`, `KEY: value`, `export KEY=value` are read differently by Compose: errors with line number.
 # Quotes and CRLF are stripped as in Compose. Variables already in the environment are not overwritten,
 # EXCEPT check keys (SECURITY_KEYS): their values come only from the file, never from the shell.
-SECURITY_KEYS=(DEBUG CORS_ALLOW_ALL_ORIGINS ALLOWED_HOSTS TLS_MODE SITE_URL DOMAIN SECRET_KEY)
+SECURITY_KEYS=(DEBUG CORS_ALLOW_ALL_ORIGINS ALLOWED_HOSTS TLS_MODE SITE_URL DOMAIN SECRET_KEY NUM_PROXIES)
 # Variables that change the behavior of the shell, the loader or Docker/git do not belong in .env.
 is_dangerous_key() {
     case "$1" in
