@@ -44,11 +44,12 @@ GOOD_SETTINGS = dict(
     VIN_REPORTS_ENABLED=False, LEGACY_CARS_API_ENABLED=False,
     CAPTCHA_PROVIDER='turnstile', TURNSTILE_SECRET_KEY='test-only-turnstile-secret',
     TURNSTILE_SITE_KEY='test-only-site-key',
-    LOT_PHOTO_ALLOWED_HOSTS=[], CARVERTICAL_PARTNER_URL='https://partner.example.test/ref',
+    NUM_PROXIES_COUNT=1, LOT_PHOTO_ALLOWED_HOSTS=[], CARVERTICAL_PARTNER_URL='https://partner.example.test/ref',
     TELEGRAM_BROKER_CHAT_ID='', BROKER_NOTIFY_EMAIL='',
     FAILED_TASK_ALERT_CHAT_ID='', FAILED_TASK_ALERT_EMAIL='owner@shop.example.test',
 )
 GOOD_ENV = dict(
+    ADMIN_ALLOWED_IPS='203.0.113.7',
     DOMAIN='shop.example.test', DATABASE_URL=f'postgresql://app:{PASSWORD}@db:5432/app',
     POSTGRES_PASSWORD=PASSWORD, REDIS_URL='redis://:test-only-redis@redis:6379/0', REDIS_PASSWORD='test-only-redis',
     SENTRY_DSN='https://test-only-key@sentry.example.test/1',
@@ -626,6 +627,23 @@ class RolesTests(LaunchCheckTestCase):
     def test_site_key_without_secret_is_error(self):
         code, out = self.run_check(TURNSTILE_SECRET_KEY='')
         self.assertFails(code, out, 'TURNSTILE_SECRET_KEY не задано, а другий ключ Turnstile є')
+
+
+class ProxyAccessTests(LaunchCheckTestCase):
+    def test_any_other_proxy_count_is_error(self):
+        for count in (0, 2):
+            with self.subTest(count=count):
+                code, out = self.run_check(NUM_PROXIES_COUNT=count)
+                self.assertFails(code, out, f'NUM_PROXIES={count}')
+
+    def test_open_admin_is_error(self):
+        code, out = self.run_check(env={'ADMIN_ALLOWED_IPS': ''})
+        self.assertFails(code, out, 'ADMIN_ALLOWED_IPS порожній')
+
+    def test_development_is_not_asked(self):
+        _code, out = self.run_check(DEBUG=True, NUM_PROXIES_COUNT=0, env={'ADMIN_ALLOWED_IPS': ''})
+        self.assertNotIn('NUM_PROXIES', out)
+        self.assertNotIn('ADMIN_ALLOWED_IPS', out)
 
 
 class LeadNotificationTests(LaunchCheckTestCase):

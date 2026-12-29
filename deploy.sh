@@ -189,6 +189,12 @@ preflight() {
         die "CORS_ALLOW_ALL_ORIGINS is enabled. Set it to false and list real origins in CORS_ALLOWED_ORIGINS."
     fi
 
+    # Django takes the client address from X-Forwarded-For by this count; with nginx as the only hop it is 1.
+    # Anything else puts all visitors under one per-IP limit or lets them forge the address.
+    if [ "${NUM_PROXIES:-}" != 1 ]; then
+        die "NUM_PROXIES='${NUM_PROXIES:-}', but the site behind nginx (also with Cloudflare) needs NUM_PROXIES=1."
+    fi
+
     case "${TLS_MODE:-}" in
         off | external | selfsigned | letsencrypt) ;;
         *) die "TLS_MODE='${TLS_MODE:-}' is not supported (off, external, selfsigned, letsencrypt)." ;;

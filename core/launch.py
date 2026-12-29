@@ -245,6 +245,27 @@ def check_flags() -> list:
     return findings
 
 
+def check_proxy_access() -> list:
+    """What depends on the proxy in front of Django: the client address for limits and who may open /admin/."""
+    if settings.DEBUG:
+        return []
+    findings = []
+    proxies = getattr(settings, 'NUM_PROXIES_COUNT', 0)
+    if proxies != 1:
+        findings.append(Finding(ERROR, f'NUM_PROXIES={proxies}: за nginx із docker-compose (і з Cloudflare перед ним) '
+                                       'має бути 1, інакше всі відвідувачі ділять один ліміт за IP або IP підроблюється; '
+                                       'задайте NUM_PROXIES=1 у .env'))
+    else:
+        findings.append(Finding(OK, 'NUM_PROXIES=1'))
+    if not _value('ADMIN_ALLOWED_IPS', ENV).strip(' ,'):
+        findings.append(Finding(ERROR, 'ADMIN_ALLOWED_IPS порожній: /admin/ відкрита всьому інтернету без другого '
+                                       'фактора; впишіть у .env свою статичну IP або адресу VPN (через кому) і виконайте '
+                                       'docker compose up -d'))
+    else:
+        findings.append(Finding(OK, 'ADMIN_ALLOWED_IPS: задано'))
+    return findings
+
+
 def check_captcha() -> list:
     findings = []
     provider = str(getattr(settings, 'CAPTCHA_PROVIDER', '') or '').strip().lower()
@@ -620,7 +641,7 @@ def run_checks(wave: int = 1, seed_threshold: int | None = None) -> list:
         raise ValueError('режим 2 - задача 7.7b')
     findings = []
     for check in (
-        check_required_vars, check_ssr_access, check_flags, check_captcha, check_phone_log_salt, check_internal_ssr_key, check_integrations,
+        check_required_vars, check_ssr_access, check_proxy_access, check_flags, check_captcha, check_phone_log_salt, check_internal_ssr_key, check_integrations,
         check_carvertical_url, check_site_settings, check_tariffs, check_roles, check_lead_notifications, check_owner_alerts,
         check_photo_mode,
         check_backup_mark, check_metrics_and_tasks, check_landing_content,
