@@ -1,141 +1,141 @@
-# Дизайн-система AUTOforYOU (задача 11.13)
+# AUTOforYOU design system (task 11.13)
 
-Источники: `docs/SPEC_IMPORT_CATALOG_2026-11.md` (модуль H), `docs/design/research/01_*.md`, `02_*.md`. Гайды modern-web-guidance: `.mwg/` (color, dark-mode, typography, visually-stable-font-fallbacks, icons).
+Sources: `docs/SPEC_IMPORT_CATALOG_2026-11.md` (module H), `docs/design/research/01_*.md`, `02_*.md`. modern-web-guidance guides: `.mwg/` (color, dark-mode, typography, visually-stable-font-fallbacks, icons).
 
-## Токены
+## Tokens
 
-Файл `frontend/app/globals.css`: формат shadcn, цвета в OKLCH, `:root` (светлая тема) и `.dark`, маппинг в Tailwind через `@theme inline`. Токены задаём вручную (без GUI tweakcn), контраст проверен расчётом (см. ниже).
+File `frontend/app/globals.css`: shadcn format, colours in OKLCH, `:root` (light theme) and `.dark`, mapping to Tailwind via `@theme inline`. Tokens are set manually (without the tweakcn GUI); the contrast is checked by calculation (see below).
 
-| Токен | Значение (light) | Роль |
+| Token | Value (light) | Role |
 |---|---|---|
-| `--background` / `--foreground` | #F4F5F7 / #111418 | фон страницы, основной текст |
-| `--card`, `--popover` | #FFFFFF (текст #111418) | поверхности |
-| `--primary` / `--primary-foreground` | #111418 (графит) / #FFFFFF | основные кнопки |
-| `--secondary`, `--muted` | #F3F4F6 | вторичные поверхности |
-| `--muted-foreground` | #4B5563 | вторичный текст |
-| `--accent` / `--accent-foreground` | #C6F432 (лайм) / #111418 | главные CTA, бейджи ТОП; ТОЛЬКО заливка |
-| `--link` | #3F6212 (тёмно-оливковый) | ссылки в тексте (`text-link`), фирменные иконки |
-| `--destructive` | `oklch(0.505 0.19 27.5)` (#b91c1c) | ошибки, удаление |
-| `--success`, `--warning` (+`-foreground`) | green-700 / amber-400 | статусы (всегда вместе с иконкой или текстом, WCAG 1.4.1) |
-| `--border` | #E5E7EB | декоративные границы (карточки, разделители): порога 3:1 нет |
-| `--input` | #6B7280 | граница полей формы (порог 3:1) |
-| `--ring` | #3F6212 | фокус |
-| `--header`, `--header-foreground` | #111418 / #FFFFFF | шапка (тёмная в обеих темах) |
-| `--footer`, `--footer-foreground`, `--footer-muted` | #111418 / #D1D5DB / #A8B0BA | подвал |
-| `--radius` | `0.625rem` | базовый радиус; `sm/md/lg/xl` считаются от него |
+| `--background` / `--foreground` | #F4F5F7 / #111418 | page background, main text |
+| `--card`, `--popover` | #FFFFFF (text #111418) | surfaces |
+| `--primary` / `--primary-foreground` | #111418 (graphite) / #FFFFFF | main buttons |
+| `--secondary`, `--muted` | #F3F4F6 | secondary surfaces |
+| `--muted-foreground` | #4B5563 | secondary text |
+| `--accent` / `--accent-foreground` | #C6F432 (lime) / #111418 | main CTAs, TOP badges; FILL ONLY |
+| `--link` | #3F6212 (dark olive) | links in text (`text-link`), brand icons |
+| `--destructive` | `oklch(0.505 0.19 27.5)` (#b91c1c) | errors, deletion |
+| `--success`, `--warning` (+`-foreground`) | green-700 / amber-400 | statuses (always together with an icon or text, WCAG 1.4.1) |
+| `--border` | #E5E7EB | decorative borders (cards, dividers): no 3:1 threshold |
+| `--input` | #6B7280 | border of form fields (3:1 threshold) |
+| `--ring` | #3F6212 | focus |
+| `--header`, `--header-foreground` | #111418 / #FFFFFF | header (dark in both themes) |
+| `--footer`, `--footer-foreground`, `--footer-muted` | #111418 / #D1D5DB / #A8B0BA | footer |
+| `--radius` | `0.625rem` | base radius; `sm/md/lg/xl` are calculated from it |
 
-Тёмная тема: токены `.dark` (фон #111418, карточки #1B1F25, текст #F4F5F7, primary — лайм с графитовым текстом, синего нет) определены, но НЕ включены (нет ни класса `dark` на `<html>`, ни `prefers-color-scheme`). На `:root` явно `color-scheme: light`. Решение 11.14 (2026-11-21): тёмная тема НЕ включается (см. раздел «Тёмная тема: решение 11.14»).
+Dark theme: the `.dark` tokens (background #111418, cards #1B1F25, text #F4F5F7, primary — lime with graphite text, no blue) are defined, but NOT enabled (there is neither the `dark` class on `<html>` nor `prefers-color-scheme`). On `:root` `color-scheme: light` is set explicitly. Decision 11.14 (2026-11-21): the dark theme is NOT enabled (see the section "Dark theme: decision 11.14").
 
-Старые переменные (`--bg`, `--surface`, `--text`, `--muted`, `--danger`, `--primary-dark`) удалены; использований в коде (`var(--…)`, CSS-модули, arbitrary values) не было, страницы на хардкод-классах `slate-*`/`blue-*` переводит 11.14.
+The old variables (`--bg`, `--surface`, `--text`, `--muted`, `--danger`, `--primary-dark`) were removed; there were no uses in the code (`var(--…)`, CSS modules, arbitrary values); the pages on hard-coded `slate-*`/`blue-*` classes are converted by 11.14.
 
-## Контраст
+## Contrast
 
-Расчёт: OKLCH -> linear sRGB -> относительная яркость WCAG 2.x; скрипт читает токены прямо из `globals.css`. Пороги: текст 4.5:1 (1.4.3), границы полей и фокус 3:1 (1.4.11). Не прошедших пар нет. Палитра «Графіт і лайм» пересчитана 2026-11-21; непрошедших пар нет.
+Calculation: OKLCH -> linear sRGB -> relative luminance per WCAG 2.x; the script reads the tokens directly from `globals.css`. Thresholds: text 4.5:1 (1.4.3), field borders and focus 3:1 (1.4.11). There are no failing pairs. The palette «Графіт і лайм» was recalculated on 2026-11-21; there are no failing pairs.
 
-| Тема | Пара | Токены | Контраст | Порог | Результат |
+| Theme | Pair | Tokens | Contrast | Threshold | Result |
 |---|---|---|---|---|---|
-| light | Основний текст | `foreground` / `background` | 16.93 | 4.5 | OK |
-| light | Текст у картці | `card-foreground` / `card` | 18.46 | 4.5 | OK |
-| light | Вторинний текст (muted) на фоні | `muted-foreground` / `background` | 6.93 | 4.5 | OK |
-| light | Вторинний текст на muted | `muted-foreground` / `muted` | 6.87 | 4.5 | OK |
-| light | Вторинний текст на картці | `muted-foreground` / `card` | 7.56 | 4.5 | OK |
-| light | Primary: текст кнопки | `primary-foreground` / `primary` | 18.46 | 4.5 | OK |
-| light | Secondary: текст | `secondary-foreground` / `secondary` | 16.78 | 4.5 | OK |
-| light | Accent (лайм): текст | `accent-foreground` / `accent` | 14.39 | 4.5 | OK |
-| light | Destructive: текст | `destructive-foreground` / `destructive` | 6.48 | 4.5 | OK |
-| light | Success: текст | `success-foreground` / `success` | 5.02 | 4.5 | OK |
-| light | Warning: текст | `warning-foreground` / `warning` | 11.06 | 4.5 | OK |
-| light | Помилка (destructive) як текст на фоні | `destructive` / `background` | 5.94 | 4.5 | OK |
-| light | Помилка (destructive) як текст на картці | `destructive` / `card` | 6.48 | 4.5 | OK |
-| light | Success як текст на фоні | `success` / `background` | 4.60 | 4.5 | OK |
-| light | Посилання (link) на фоні | `link` / `background` | 6.48 | 4.5 | OK |
-| light | Посилання (link) на картці | `link` / `card` | 7.07 | 4.5 | OK |
-| light | Шапка: текст | `header-foreground` / `header` | 18.46 | 4.5 | OK |
-| light | Шапка: лайм (логотип, hover, каталог) | `accent` / `header` | 14.39 | 4.5 | OK |
-| light | Шапка: фокус (світла обводка) | `header-foreground` / `header` | 18.46 | 3 | OK |
-| light | Підвал: текст | `footer-foreground` / `footer` | 12.54 | 4.5 | OK |
-| light | Підвал: приглушений текст | `footer-muted` / `footer` | 8.43 | 4.5 | OK |
-| light | Підвал: фокус (світла обводка) | `header-foreground` / `footer` | 18.46 | 3 | OK |
-| light | Межа поля (input) на фоні | `input` / `background` | 4.43 | 3 | OK |
-| light | Межа поля (input) на картці | `input` / `card` | 4.83 | 3 | OK |
-| light | Фокус (ring) на фоні | `ring` / `background` | 6.48 | 3 | OK |
-| light | Фокус (ring) на картці | `ring` / `card` | 7.07 | 3 | OK |
-| light | Primary (кнопка) на фоні — межа елемента | `primary` / `background` | 16.93 | 3 | OK |
-| light | Лайм (accent) як заливка на шапці — межа елемента | `accent` / `header` | 14.39 | 3 | OK |
-| light | Декоративна межа (border) на фоні | `border` / `background` | 1.13 | — | — |
-| dark | Основний текст | `foreground` / `background` | 16.93 | 4.5 | OK |
-| dark | Текст у картці | `card-foreground` / `card` | 15.16 | 4.5 | OK |
-| dark | Вторинний текст (muted) на фоні | `muted-foreground` / `background` | 8.43 | 4.5 | OK |
-| dark | Вторинний текст на muted | `muted-foreground` / `muted` | 6.49 | 4.5 | OK |
-| dark | Вторинний текст на картці | `muted-foreground` / `card` | 7.55 | 4.5 | OK |
-| dark | Primary: текст кнопки | `primary-foreground` / `primary` | 14.39 | 4.5 | OK |
-| dark | Secondary: текст | `secondary-foreground` / `secondary` | 13.03 | 4.5 | OK |
-| dark | Accent (лайм): текст | `accent-foreground` / `accent` | 14.39 | 4.5 | OK |
-| dark | Destructive: текст | `destructive-foreground` / `destructive` | 6.68 | 4.5 | OK |
-| dark | Success: текст | `success-foreground` / `success` | 8.55 | 4.5 | OK |
-| dark | Warning: текст | `warning-foreground` / `warning` | 11.06 | 4.5 | OK |
-| dark | Помилка (destructive) як текст на фоні | `destructive` / `background` | 6.68 | 4.5 | OK |
-| dark | Помилка (destructive) як текст на картці | `destructive` / `card` | 5.99 | 4.5 | OK |
-| dark | Success як текст на фоні | `success` / `background` | 10.58 | 4.5 | OK |
-| dark | Посилання (link) на фоні | `link` / `background` | 14.39 | 4.5 | OK |
-| dark | Посилання (link) на картці | `link` / `card` | 12.89 | 4.5 | OK |
-| dark | Шапка: текст | `header-foreground` / `header` | 18.46 | 4.5 | OK |
-| dark | Шапка: лайм (логотип, hover, каталог) | `accent` / `header` | 14.39 | 4.5 | OK |
-| dark | Шапка: фокус (світла обводка) | `header-foreground` / `header` | 18.46 | 3 | OK |
-| dark | Підвал: текст | `footer-foreground` / `footer` | 12.54 | 4.5 | OK |
-| dark | Підвал: приглушений текст | `footer-muted` / `footer` | 8.43 | 4.5 | OK |
-| dark | Підвал: фокус (світла обводка) | `header-foreground` / `footer` | 18.46 | 3 | OK |
-| dark | Межа поля (input) на фоні | `input` / `background` | 4.94 | 3 | OK |
-| dark | Межа поля (input) на картці | `input` / `card` | 4.42 | 3 | OK |
-| dark | Фокус (ring) на фоні | `ring` / `background` | 14.39 | 3 | OK |
-| dark | Фокус (ring) на картці | `ring` / `card` | 12.89 | 3 | OK |
-| dark | Primary (кнопка) на фоні — межа елемента | `primary` / `background` | 14.39 | 3 | OK |
-| dark | Лайм (accent) як заливка на шапці — межа елемента | `accent` / `header` | 14.39 | 3 | OK |
-| dark | Декоративна межа (border) на фоні | `border` / `background` | 1.39 | — | — |
+| light | Main text | `foreground` / `background` | 16.93 | 4.5 | OK |
+| light | Text on a card | `card-foreground` / `card` | 18.46 | 4.5 | OK |
+| light | Secondary text (muted) on background | `muted-foreground` / `background` | 6.93 | 4.5 | OK |
+| light | Secondary text on muted | `muted-foreground` / `muted` | 6.87 | 4.5 | OK |
+| light | Secondary text on card | `muted-foreground` / `card` | 7.56 | 4.5 | OK |
+| light | Primary: button text | `primary-foreground` / `primary` | 18.46 | 4.5 | OK |
+| light | Secondary: text | `secondary-foreground` / `secondary` | 16.78 | 4.5 | OK |
+| light | Accent (lime): text | `accent-foreground` / `accent` | 14.39 | 4.5 | OK |
+| light | Destructive: text | `destructive-foreground` / `destructive` | 6.48 | 4.5 | OK |
+| light | Success: text | `success-foreground` / `success` | 5.02 | 4.5 | OK |
+| light | Warning: text | `warning-foreground` / `warning` | 11.06 | 4.5 | OK |
+| light | Error (destructive) as text on background | `destructive` / `background` | 5.94 | 4.5 | OK |
+| light | Error (destructive) as text on card | `destructive` / `card` | 6.48 | 4.5 | OK |
+| light | Success as text on background | `success` / `background` | 4.60 | 4.5 | OK |
+| light | Link on background | `link` / `background` | 6.48 | 4.5 | OK |
+| light | Link on card | `link` / `card` | 7.07 | 4.5 | OK |
+| light | Header: text | `header-foreground` / `header` | 18.46 | 4.5 | OK |
+| light | Header: lime (logo, hover, catalogue) | `accent` / `header` | 14.39 | 4.5 | OK |
+| light | Header: focus (light outline) | `header-foreground` / `header` | 18.46 | 3 | OK |
+| light | Footer: text | `footer-foreground` / `footer` | 12.54 | 4.5 | OK |
+| light | Footer: muted text | `footer-muted` / `footer` | 8.43 | 4.5 | OK |
+| light | Footer: focus (light outline) | `header-foreground` / `footer` | 18.46 | 3 | OK |
+| light | Field border (input) on background | `input` / `background` | 4.43 | 3 | OK |
+| light | Field border (input) on card | `input` / `card` | 4.83 | 3 | OK |
+| light | Focus (ring) on background | `ring` / `background` | 6.48 | 3 | OK |
+| light | Focus (ring) on card | `ring` / `card` | 7.07 | 3 | OK |
+| light | Primary (button) on background — element border | `primary` / `background` | 16.93 | 3 | OK |
+| light | Lime (accent) as fill on header — element border | `accent` / `header` | 14.39 | 3 | OK |
+| light | Decorative border (border) on background | `border` / `background` | 1.13 | — | — |
+| dark | Main text | `foreground` / `background` | 16.93 | 4.5 | OK |
+| dark | Text on a card | `card-foreground` / `card` | 15.16 | 4.5 | OK |
+| dark | Secondary text (muted) on background | `muted-foreground` / `background` | 8.43 | 4.5 | OK |
+| dark | Secondary text on muted | `muted-foreground` / `muted` | 6.49 | 4.5 | OK |
+| dark | Secondary text on card | `muted-foreground` / `card` | 7.55 | 4.5 | OK |
+| dark | Primary: button text | `primary-foreground` / `primary` | 14.39 | 4.5 | OK |
+| dark | Secondary: text | `secondary-foreground` / `secondary` | 13.03 | 4.5 | OK |
+| dark | Accent (lime): text | `accent-foreground` / `accent` | 14.39 | 4.5 | OK |
+| dark | Destructive: text | `destructive-foreground` / `destructive` | 6.68 | 4.5 | OK |
+| dark | Success: text | `success-foreground` / `success` | 8.55 | 4.5 | OK |
+| dark | Warning: text | `warning-foreground` / `warning` | 11.06 | 4.5 | OK |
+| dark | Error (destructive) as text on background | `destructive` / `background` | 6.68 | 4.5 | OK |
+| dark | Error (destructive) as text on card | `destructive` / `card` | 5.99 | 4.5 | OK |
+| dark | Success as text on background | `success` / `background` | 10.58 | 4.5 | OK |
+| dark | Link on background | `link` / `background` | 14.39 | 4.5 | OK |
+| dark | Link on card | `link` / `card` | 12.89 | 4.5 | OK |
+| dark | Header: text | `header-foreground` / `header` | 18.46 | 4.5 | OK |
+| dark | Header: lime (logo, hover, catalogue) | `accent` / `header` | 14.39 | 4.5 | OK |
+| dark | Header: focus (light outline) | `header-foreground` / `header` | 18.46 | 3 | OK |
+| dark | Footer: text | `footer-foreground` / `footer` | 12.54 | 4.5 | OK |
+| dark | Footer: muted text | `footer-muted` / `footer` | 8.43 | 4.5 | OK |
+| dark | Footer: focus (light outline) | `header-foreground` / `footer` | 18.46 | 3 | OK |
+| dark | Field border (input) on background | `input` / `background` | 4.94 | 3 | OK |
+| dark | Field border (input) on card | `input` / `card` | 4.42 | 3 | OK |
+| dark | Focus (ring) on background | `ring` / `background` | 14.39 | 3 | OK |
+| dark | Focus (ring) on card | `ring` / `card` | 12.89 | 3 | OK |
+| dark | Primary (button) on background — element border | `primary` / `background` | 14.39 | 3 | OK |
+| dark | Lime (accent) as fill on header — element border | `accent` / `header` | 14.39 | 3 | OK |
+| dark | Decorative border (border) on background | `border` / `background` | 1.39 | — | — |
 
-Строка «Декоративная граница» не имеет порога: `--border` (1.18:1) используется только для карточек и разделителей, не для полей. У полей формы граница `--input`.
+The "Decorative border" row has no threshold: `--border` (1.18:1) is used only for cards and dividers, not for fields. The border of form fields is `--input`.
 
-## Шрифт
+## Font
 
-Manrope (Google Fonts, OFL) через `next/font/google` в `frontend/app/layout.tsx`: `subsets: ['latin','cyrillic']`, `display: 'swap'`, переменная `--font-manrope`, в `@theme inline` она становится `--font-sans` (первым в стеке, затем системные). `adjustFontFallback` не отключён (по умолчанию включён): Next генерирует fallback с `size-adjust`, поэтому подмена шрифта без сдвига вёрстки (CLS). `font-size-adjust: from-font` не добавлялся: он дублировал бы `size-adjust`. Размеры шрифта — в rem, `line-height` без единиц.
+Manrope (Google Fonts, OFL) via `next/font/google` in `frontend/app/layout.tsx`: `subsets: ['latin','cyrillic']`, `display: 'swap'`, the variable `--font-manrope`; in `@theme inline` it becomes `--font-sans` (first in the stack, then the system ones). `adjustFontFallback` is not disabled (it is enabled by default): Next generates a fallback with `size-adjust`, so the font swap happens without a layout shift (CLS). `font-size-adjust: from-font` was not added: it would duplicate `size-adjust`. Font sizes are in rem, `line-height` without units.
 
-## Иконки
+## Icons
 
-`lucide-react` (ISC), `iconLibrary: lucide` в `components.json`. Одна толщина линии: `ICON_STROKE = 2` из `frontend/lib/utils.ts`, передавать как `strokeWidth={ICON_STROKE}`. Размер — `size-5` (в строке) или `size-6` (кнопка меню), `aria-hidden="true"` на декоративных. Иконка-кнопка обязана иметь `aria-label`. Контраст иконок >= 3:1 (токены выше).
+`lucide-react` (ISC), `iconLibrary: lucide` in `components.json`. One line thickness: `ICON_STROKE = 2` from `frontend/lib/utils.ts`, passed as `strokeWidth={ICON_STROKE}`. Size — `size-5` (in a row) or `size-6` (menu button), `aria-hidden="true"` on decorative ones. An icon button must have an `aria-label`. Icon contrast >= 3:1 (the tokens above).
 
-## Правила использования компонентов
+## Rules for using components
 
-- Новые и переписываемые элементы формы, кнопки, карточки, вкладки, sheet, skeleton, badge, separator — из `@/components/shadcn/*` (button, card, input, label, textarea, select, badge, separator, sheet, skeleton, tabs). Добавление: `npx shadcn@latest add <имя> --yes` из `frontend/`; алиас `ui` указывает на `@/components/shadcn`, НЕ на `components/ui`.
-- Свои компоненты в `frontend/components/ui/` (PascalCase: `Badge`, `Skeleton`, `Modal`, `ConfirmDialog`, `FlashMessage`, `CookieBanner`…) остаются, пока 11.14 не заменит их по месту. Файлы shadcn (lowercase) и свои (PascalCase) в одной папке не уживаются на Windows, поэтому папки разные.
-- Ссылки в тексте — `text-link` (оливковый), не `text-primary` (графит неотличим от текста); кнопки — `Button`.
-- Цвета только токенами (`bg-primary`, `text-muted-foreground`, `border-input`), не `slate-*`/`blue-*`/hex.
-- Правки сгенерированных файлов shadcn (сознательные): высоты `min-h-*` вместо `h-*` (текст не обрезается при увеличенных интервалах, WCAG 1.4.12; кнопки и поля по умолчанию 44 px), сплошной фокус `ring-2 ring-ring` вместо полупрозрачного `ring-ring/50` (иначе < 3:1). При повторном `add` с перезаписью эти правки возвращать.
-- Фокус: глобальное правило в `globals.css` (`outline: 2px solid var(--ring)`, поведение 10.28), для shadcn-компонентов — собственный `ring`. На тёмных блоках (шапка, подвал) атрибут `data-on-dark` переключает обводку на светлую. `@media (forced-colors: active)`: обводка `Highlight`.
-- Тёмная тема: отложена (решение 11.14); при правках проверять оба набора токенов.
+- New and rewritten form elements, buttons, cards, tabs, sheet, skeleton, badge, separator — from `@/components/shadcn/*` (button, card, input, label, textarea, select, badge, separator, sheet, skeleton, tabs). To add: `npx shadcn@latest add <name> --yes` from `frontend/`; the alias `ui` points to `@/components/shadcn`, NOT to `components/ui`.
+- Our own components in `frontend/components/ui/` (PascalCase: `Badge`, `Skeleton`, `Modal`, `ConfirmDialog`, `FlashMessage`, `CookieBanner`…) remain until 11.14 replaces them in place. shadcn files (lowercase) and our own (PascalCase) do not coexist in one folder on Windows, so the folders are different.
+- Links in text — `text-link` (olive), not `text-primary` (graphite is indistinguishable from text); buttons — `Button`.
+- Colours only via tokens (`bg-primary`, `text-muted-foreground`, `border-input`), not `slate-*`/`blue-*`/hex.
+- Deliberate edits to generated shadcn files: heights `min-h-*` instead of `h-*` (text is not cut off with increased spacing, WCAG 1.4.12; buttons and fields are 44 px by default), a solid focus `ring-2 ring-ring` instead of the semi-transparent `ring-ring/50` (otherwise < 3:1). On a repeated `add` with overwrite these edits must be restored.
+- Focus: a global rule in `globals.css` (`outline: 2px solid var(--ring)`, behaviour 10.28); for shadcn components — their own `ring`. On dark blocks (header, footer) the attribute `data-on-dark` switches the outline to a light one. `@media (forced-colors: active)`: the outline is `Highlight`.
+- Dark theme: postponed (decision 11.14); when editing, check both sets of tokens.
 
 ## Storybook (11.15)
 
-- Запуск (из `frontend/`): `npm run storybook` (http://localhost:6006), сборка — `npm run build-storybook` (выход `storybook-static/`, в git не попадает; в CI собирается шагом «Build Storybook»).
-- Фреймворк `@storybook/nextjs-vite`, аддоны a11y и docs. Конфиг — `frontend/.storybook/`. Токены берутся из `app/globals.css`.
-- Stories лежат рядом с компонентами (`*.stories.tsx`); данные — `frontend/stories/fixtures/` (фейковые, без ПДн). Запросы к API подменены в `preview.ts`, сети нет.
-- Шрифт Manrope в Storybook не грузится (next/font), используется системный fallback из `--font-sans`.
-- Кэш Vite — `frontend/node_modules/.cache/storybook-vite` (диск D).
-- Новый компонент в `components/shadcn` — добавлять рядом `<name>.stories.tsx`.
-- Визуальные снимки страниц: `e2e/visual.spec.ts`, инструкция по съёмке базы в шапке файла и в PROGRESS.
+- Launch (from `frontend/`): `npm run storybook` (http://localhost:6006); build — `npm run build-storybook` (output `storybook-static/`, not committed to git; in CI it is built by the step "Build Storybook").
+- Framework `@storybook/nextjs-vite`, addons a11y and docs. Config — `frontend/.storybook/`. Tokens are taken from `app/globals.css`.
+- Stories sit next to the components (`*.stories.tsx`); data — `frontend/stories/fixtures/` (fake, without personal data). API requests are replaced in `preview.ts`, there is no network.
+- The Manrope font is not loaded in Storybook (next/font); the system fallback from `--font-sans` is used.
+- The Vite cache — `frontend/node_modules/.cache/storybook-vite` (disk D).
+- A new component in `components/shadcn` — add a `<name>.stories.tsx` next to it.
+- Visual snapshots of pages: `e2e/visual.spec.ts`, the instruction for shooting the base is in the file header and in PROGRESS.
 
-## Лицензии
+## Licences
 
 - shadcn/ui — MIT: https://github.com/shadcn-ui/ui/blob/main/LICENSE.md
 - lucide — ISC: https://lucide.dev/license
 - Manrope — SIL OFL 1.1: https://github.com/sharanda/manrope/blob/master/OFL.txt (https://fonts.google.com/specimen/Manrope/license)
-- Radix UI (зависимость shadcn) — MIT; tw-animate-css — MIT; class-variance-authority — Apache-2.0; clsx — MIT; tailwind-merge — MIT.
+- Radix UI (a dependency of shadcn) — MIT; tw-animate-css — MIT; class-variance-authority — Apache-2.0; clsx — MIT; tailwind-merge — MIT.
 
-## Тёмная тема: решение 11.14
+## Dark theme: decision 11.14
 
-Не включаем. На токены переведены главная, `/prigon`, калькулятор, каталог `/ua`, карточка объявления `/local/[id]`, форма заявки и общие `components/ui/*`. Остальной сайт ещё на хардкоде `slate/blue/gray` (в части файлов и `red/green/amber`): с классом `dark` он стал бы смесью светлых и тёмных блоков, а контраст `.dark` для этих страниц не проверен. Токены `.dark` и их контраст посчитаны (таблица выше), включать после перевода остатка и axe-прогона в тёмной теме.
+We do not enable it. The home page, `/prigon`, the calculator, the catalogue `/ua`, the listing card `/local/[id]`, the lead form and the common `components/ui/*` are already moved to tokens. The rest of the site is still on hard-coded `slate/blue/gray` (in some files also `red/green/amber`): with the `dark` class it would become a mix of light and dark blocks, and the contrast of `.dark` for these pages has not been checked. The `.dark` tokens and their contrast are calculated (the table above); enable it after the rest is moved and an axe run in the dark theme is done.
 
-**Обновление 2026-11-21 (11.16):** остаток переведён на токены, хардкод-цветов в `app/` и `components/` нет (кроме историй Storybook). Препятствие «смесь светлых и тёмных блоков» снято; перед включением — axe-прогон всех страниц с классом `dark` и проверка пузыря своего сообщения в `/me/messages` (в `.dark` primary — лайм). Звёзды рейтинга — `text-foreground` ★/☆ (форма, а не только цвет). Исторический список остатка на момент 11.14 (53 файла): `app/{about,b2b,cookies,dealers/apply,error,how-it-works,not-found,login,register,password-reset,password-reset/confirm,privacy,refund,rules,terms,verify-email}`, `app/listings/{ListingsGrid,WholesaleHint,loading,page}`, `app/local/new`, `app/local/[id]/edit`, `app/me/*` (MeDashboard, calculations, data, deals, favorites, leads, loading, local-listings, messages, notifications, profile, saved-searches, security, shipments, telegram, trusted-shops), `app/sellers/[id]`, `components/{PhoneVerifyTelegram,c2c/ComingSoon,content/FaqBlock,legal/LegalPage}`, `components/leads/{AccessDenied,BrokerLeadCard,BrokerLeadList,LeadStatusBadge}`, `components/listings/{ListingCard,ListingDetail,ListingFilters}`, `components/local/{LocalListingForm,PhotoUploadBlock,PromoteModal}`.
+**Update 2026-11-21 (11.16):** the remainder is moved to tokens; there are no hard-coded colours in `app/` and `components/` (except Storybook stories). The obstacle "a mix of light and dark blocks" is removed; before enabling — an axe run of all pages with the `dark` class and a check of the bubble of your own message in `/me/messages` (in `.dark` primary is lime). Rating stars — `text-foreground` ★/☆ (a form, not only colour). The historical list of the remainder at the moment of 11.14 (53 files): `app/{about,b2b,cookies,dealers/apply,error,how-it-works,not-found,login,register,password-reset,password-reset/confirm,privacy,refund,rules,terms,verify-email}`, `app/listings/{ListingsGrid,WholesaleHint,loading,page}`, `app/local/new`, `app/local/[id]/edit`, `app/me/*` (MeDashboard, calculations, data, deals, favorites, leads, loading, local-listings, messages, notifications, profile, saved-searches, security, shipments, telegram, trusted-shops), `app/sellers/[id]`, `components/{PhoneVerifyTelegram,c2c/ComingSoon,content/FaqBlock,legal/LegalPage}`, `components/leads/{AccessDenied,BrokerLeadCard,BrokerLeadList,LeadStatusBadge}`, `components/listings/{ListingCard,ListingDetail,ListingFilters}`, `components/local/{LocalListingForm,PhotoUploadBlock,PromoteModal}`.
 
-## Палітра Графіт і лайм (2026-11-21, рішення власника)
+## Graphite and lime palette (2026-11-21, owner's decision)
 
-Замінила синьо-бурштинову палітру. Графіт (#111418) — шапка, підвал, основні кнопки (`primary`); лайм (#C6F432) — лише ЗАЛИВКА: головні CTA і бейджі ТОП з графітовим текстом (14.39). Лайм НЕ можна ставити кольором тексту чи іконки на світлому фоні (1.18:1); на графітовій шапці лайм-текст дозволений (14.39). Ссылки в тексте и фирменные иконки — оливковый `--link` (#3F6212; 6.48 на фоне, 7.07 на белом); фокус — `--ring` того же цвета, на тёмных блоках (`data-on-dark`) — белая обводка (10.36+ на графите). Шапка и hero главной — плоский графит (градиент `header → primary` убран). Страницы на хардкоде `blue-*` (остаток 11.14) переведены на токены в той же задаче 11.16.
+It replaced the blue-amber palette. Graphite (#111418) — header, footer, main buttons (`primary`); lime (#C6F432) — FILL ONLY: main CTAs and TOP badges with graphite text (14.39). Lime must NOT be used as text or icon colour on a light background (1.18:1); on the graphite header lime text is allowed (14.39). Links in text and brand icons — olive `--link` (#3F6212; 6.48 on background, 7.07 on white); focus — `--ring` of the same colour, on dark blocks (`data-on-dark`) — a white outline (10.36+ on graphite). The header and the hero of the home page — flat graphite (the gradient `header → primary` was removed). Pages on hard-coded `blue-*` (the remainder of 11.14) were moved to tokens in the same task 11.16.

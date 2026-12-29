@@ -1,12 +1,14 @@
 /**
- * E2E: флаги раздела «Оголошення по Україні» (задача 6.7).
+ * E2E: flags of the section «Оголошення по Україні» (task 6.7).
  *
- * Стек Playwright поднимается с одним набором env, а серверные запросы Next нельзя подменить через
- * page.route. Поэтому режим читается из GET /api/v1/site-settings/, а блоки чужих режимов пропускаются
- * через test.skip с причиной. Стек по умолчанию - ВОЛНА-2 (.env.e2e.example: оба флага и платежи on),
- * чтобы работали спеки подачи, переписки, сделок и избранного. Режимы off и засев в этом файле
- * прогоняются на отдельном стеке (см. .env.e2e.example); бэкенд-сторону обоих режимов покрывают
- * Django-тесты (core/tests_c2c_flag.py, local_listings/tests_posting.py).
+ * The Playwright stack starts with one set of env, and server requests of Next cannot be replaced via
+ * page.route. So the mode is read from GET /api/v1/site-settings/, and blocks of other modes are skipped via
+ * test.skip with a reason. The default stack is WAVE-2 (.env.e2e.example: both flags and payments on), so
+ * that
+ * the specs of posting, messaging, deals and favorites work. The modes off and seeding in this file are run
+ * on
+ * a separate stack (see .env.e2e.example); the backend side of both modes is covered by Django tests
+ * (core/tests_c2c_flag.py, local_listings/tests_posting.py).
  */
 import { test, expect, storageStatePath } from './fixtures';
 import { expectNoRequest } from './helpers/network';
@@ -37,34 +39,34 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   await ctx.dispose();
 });
 
-test.describe('site-settings: флаги C2C', () => {
-  test('ответ содержит три булевых флага @smoke', async ({ request }) => {
+test.describe('site-settings: C2C flags', () => {
+  test('response contains three boolean flags @smoke', async ({ request }) => {
     const body = await (await request.get('/api/v1/site-settings/')).json();
     for (const key of ['c2c_enabled', 'c2c_public_posting_enabled', 'payments_enabled']) {
       expect(typeof body[key], key).toBe('boolean');
     }
   });
 
-  test('callback LiqPay флагами не закрыт (не 404)', async ({ request }) => {
+  test('LiqPay callback is not closed by the flags (not 404)', async ({ request }) => {
     const res = await request.post('/api/v1/payments/liqpay/callback/', { data: { data: 'x', signature: 'bad' } });
     expect(res.status()).not.toBe(404);
   });
 });
 
-test.describe('Раздел выключен (C2C off)', () => {
+test.describe('Section disabled (C2C off)', () => {
   test.beforeEach(() => {
     test.skip(mode !== 'off', `стек в режиме "${mode}", блок только для C2C_ENABLED=false`);
   });
   test.use({ storageState: GUEST });
 
-  test('шапка и главная без пунктов C2C @smoke', async ({ page }) => {
+  test('header and home page without C2C items @smoke', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('button', { name: 'Порахувати вартість' })).toBeVisible();
     await expect(page.getByRole('banner').locator('a[href="/ua"]')).toHaveCount(0);
     await expect(page.locator('main a[href="/ua"]')).toHaveCount(0);
   });
 
-  test('13.8: картка «незабаром» веде в Telegram; без Telegram картки немає', async ({ page }) => {
+  test('13.8: the "soon" card leads to Telegram; without Telegram there is no card', async ({ page }) => {
     const s = await (await page.request.get('/api/v1/site-settings/')).json();
     const href = s.telegram_channel_url || (s.telegram_bot_username && `https://t.me/${s.telegram_bot_username}`);
     await page.goto('/');
@@ -91,7 +93,7 @@ test.describe('Раздел выключен (C2C off)', () => {
     });
   }
 
-  test('13.9: /sell не веде на закриту форму', async ({ page }) => {
+  test('13.9: /sell does not lead to a closed form', async ({ page }) => {
     await page.goto('/sell');
     await expect(page.getByText('Подача оголошень скоро відкриється')).toBeVisible();
     await expect(page.locator('main a[href="/local/new"]')).toHaveCount(0);
@@ -99,7 +101,7 @@ test.describe('Раздел выключен (C2C off)', () => {
     expect(await (await page.request.get('/sitemap.xml')).text()).not.toContain('/sell<');
   });
 
-  test('sitemap без /ua и /local/, robots закрывает /ua', async ({ request }) => {
+  test('sitemap without /ua and /local/, robots closes /ua', async ({ request }) => {
     const sitemap = await (await request.get('/sitemap.xml')).text();
     expect(sitemap).not.toContain('/ua');
     expect(sitemap).not.toContain('/local/');
@@ -108,20 +110,20 @@ test.describe('Раздел выключен (C2C off)', () => {
     expect(robots).toContain('Disallow: /local/');
   });
 
-  test('API закрыт: local, messages, payments → 404', async ({ request }) => {
+  test('API closed: local, messages, payments → 404', async ({ request }) => {
     expect((await request.get('/api/v1/local/listings/')).status()).toBe(404);
     expect((await request.get('/api/v1/messages/conversations/')).status()).toBe(404);
     expect((await request.post('/api/v1/payments/liqpay/checkout/', { data: {} })).status()).toBe(404);
   });
 
-  test('калькулятор работает', async ({ page }) => {
+  test('calculator works', async ({ page }) => {
     const resp = await page.goto('/calculator');
     expect(resp?.status()).toBe(200);
   });
 
   test.describe('375 px', () => {
     test.use({ viewport: { width: 375, height: 800 } });
-    test('страница «Скоро» без горизонтального скролла @mobile', async ({ page }) => {
+    test('"Coming soon" page without horizontal scroll @mobile', async ({ page }) => {
       await page.goto('/ua');
       await expect(page.getByRole('heading', { name: SOON })).toBeVisible();
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -130,15 +132,15 @@ test.describe('Раздел выключен (C2C off)', () => {
   });
 });
 
-test.describe('Засев (C2C on, подача закрыта)', () => {
+test.describe('Seed (C2C on, posting closed)', () => {
   test.beforeEach(() => {
     test.skip(mode !== 'seeding', `стек в режиме "${mode}", блок только для C2C_ENABLED=true + C2C_PUBLIC_POSTING_ENABLED=false`);
   });
 
-  test.describe('гость', () => {
+  test.describe('guest', () => {
     test.use({ storageState: GUEST });
 
-    test('/ua: каталог виден, кнопок «Подати оголошення» и «Зберегти пошук» нет @smoke', async ({ page }) => {
+    test('/ua: catalog visible, buttons «Подати оголошення» and «Зберегти пошук» absent @smoke', async ({ page }) => {
       await page.goto('/ua?make=Skoda');
       await expect(page.getByRole('heading', { name: 'Авто в Україні' })).toBeVisible();
       await expect(page.getByRole('link', { name: /Подати оголошення/ })).toHaveCount(0);
@@ -146,10 +148,10 @@ test.describe('Засев (C2C on, подача закрыта)', () => {
       await expect(page.getByRole('banner').locator('a[href="/ua"]')).toBeVisible();
     });
 
-    test('карточка: гость видит «Показати телефон», кнопок связи нет', async ({ page }) => {
+    test('card: guest sees «Показати телефон», no contact buttons', async ({ page }) => {
       test.skip(listingId === null, 'в каталоге нет объявлений (запустите e2e_seed)');
       await page.goto(`/local/${listingId}`);
-      // 4.5a: гість бачить «Показати телефон» (капча), номера в розмітці немає.
+      // 4.5a: a guest sees «Показати телефон» (captcha), there is no number in the markup.
       await expect(page.getByRole('button', { name: 'Показати телефон' })).toBeVisible();
       for (const name of [/Написати/, /Запропонувати угоду/, /Поскаржитися/]) {
         await expect(page.getByRole('button', { name })).toHaveCount(0);
@@ -157,16 +159,16 @@ test.describe('Засев (C2C on, подача закрыта)', () => {
       }
     });
 
-    test('/local/new → редирект на вход', async ({ page }) => {
+    test('/local/new → redirect to login', async ({ page }) => {
       await page.goto('/local/new');
       await expect(page).toHaveURL(/\/login/);
     });
 
-    test('sitemap содержит /ua', async ({ request }) => {
+    test('sitemap contains /ua', async ({ request }) => {
       expect(await (await request.get('/sitemap.xml')).text()).toContain('/ua');
     });
 
-    test('нечисловая цена → понятная ошибка, а не падение', async ({ page }) => {
+    test('non-numeric price → clear error, not a crash', async ({ page }) => {
       const resp = await page.goto('/ua?price_min=abc');
       expect(resp?.status()).toBe(200);
       await expect(page.getByTestId('ua-filter-error')).toContainText('Некоректні параметри фільтра');
@@ -176,14 +178,14 @@ test.describe('Засев (C2C on, подача закрыта)', () => {
   test.describe('buyer', () => {
     test.use({ storageState: storageStatePath('buyer') });
 
-    test('/local/new → «Подача оголошень скоро відкриється» со ссылкой в каталог', async ({ page }) => {
+    test('/local/new → «Подача оголошень скоро відкриється» with a link to the catalog', async ({ page }) => {
       await page.goto('/local/new');
       await expect(page.getByRole('heading', { name: POSTING_SOON })).toBeVisible();
       await expect(page.getByRole('link', { name: 'Перейти до каталогу' })).toHaveAttribute('href', '/ua');
       await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow');
     });
 
-    test('иконки чата нет, опрос messages/unread-count не выполняется', async ({ page }) => {
+    test('no chat icon, polling of messages/unread-count is not performed', async ({ page }) => {
       await expectNoRequest(
         page,
         (r) => r.url().includes('/api/v1/messages/unread-count/'),
@@ -197,7 +199,7 @@ test.describe('Засев (C2C on, подача закрыта)', () => {
       await expect(page.locator('main a[href="/me/saved-searches"]')).toHaveCount(0);
     });
 
-    test('API: подача 403, оплата 404, переписка 404', async ({ api }) => {
+    test('API: posting 403, payment 404, correspondence 404', async ({ api }) => {
       const buyer = await api('buyer');
       const post = await buyer.post('/api/v1/local/listings/', { data: {} });
       expect(post.status()).toBe(403);
@@ -206,7 +208,7 @@ test.describe('Засев (C2C on, подача закрыта)', () => {
       expect((await buyer.get('/api/v1/messages/conversations/')).status()).toBe(404);
     });
 
-    test('загрузка фото от buyer → 403', async ({ api }) => {
+    test('photo upload from buyer → 403', async ({ api }) => {
       test.skip(listingId === null, 'в каталоге нет объявлений');
       const buyer = await api('buyer');
       const res = await buyer.post(`/api/v1/local/listings/${listingId}/images/`, {
@@ -215,7 +217,7 @@ test.describe('Засев (C2C on, подача закрыта)', () => {
       expect(res.status()).toBe(403);
     });
 
-    test('авторизованный видит кнопку «Показати телефон»', async ({ page }) => {
+    test('logged-in user sees the «Показати телефон» button', async ({ page }) => {
       test.skip(listingId === null, 'в каталоге нет объявлений');
       await page.goto(`/local/${listingId}`);
       await expect(page.getByRole('button', { name: 'Показати телефон' })).toBeVisible();
@@ -223,23 +225,23 @@ test.describe('Засев (C2C on, подача закрыта)', () => {
   });
 });
 
-test.describe('Полный режим (ВОЛНА-2: оба флага on)', () => {
+test.describe('Full mode (WAVE-2: both flags on)', () => {
   test.beforeEach(() => {
     test.skip(mode !== 'full', `стек в режиме "${mode}", блок только для обоих флагов on`);
   });
   test.use({ storageState: GUEST });
 
-  test('в шапке есть «Авто в Україні», /ua показывает «Подати оголошення» @smoke', async ({ page }) => {
+  test('header has «Авто в Україні», /ua shows «Подати оголошення» @smoke', async ({ page }) => {
     await page.goto('/ua');
     await expect(page.getByRole('banner').getByRole('link', { name: 'Авто в Україні' })).toHaveAttribute('href', '/ua');
     await expect(page.getByRole('link', { name: /Подати оголошення/ })).toBeVisible();
   });
 
-  test('sitemap содержит /ua', async ({ request }) => {
+  test('sitemap contains /ua', async ({ request }) => {
     expect(await (await request.get('/sitemap.xml')).text()).toContain('/ua');
   });
 
-  test('карточка: гость видит «Показати телефон»', async ({ page }) => {
+  test('card: guest sees «Показати телефон»', async ({ page }) => {
     test.skip(listingId === null, 'в каталоге нет объявлений');
     await page.goto(`/local/${listingId}`);
     await expect(page.getByRole('button', { name: 'Показати телефон' })).toBeVisible();

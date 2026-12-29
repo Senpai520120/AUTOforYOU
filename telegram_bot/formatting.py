@@ -1,14 +1,14 @@
-"""Тексты Telegram-сообщений с экранированием (задача 5.1, 07-S3).
+"""Telegram message texts with escaping (task 5.1, 07-S3).
 
-Единственная точка, где значения из БД и от пользователя попадают в HTML-разметку
-(`parse_mode='HTML'`). Хендлеры и задача публикации в канал строят текст только здесь.
-Шаблоны из админки (`BotText`, 5.4) подставляют значения через `esc()` (см. `texts.get_text`).
+The only place where values from the DB and from users get into HTML markup
+(`parse_mode='HTML'`). Handlers and the channel publishing task build text only here.
+Templates from the admin (`BotText`, 5.4) insert values via `esc()` (see `texts.get_text`).
 """
 from html import escape
 
 
 def esc(value) -> str:
-    """Экранирует `<`, `>`, `&` и кавычки: значение показывается буквально, разметку не меняет."""
+    """Escapes `<`, `>`, `&` and quotes: the value is shown literally and does not change the markup."""
     return escape(str(value), quote=True)
 
 
@@ -25,11 +25,11 @@ def split_text(text: str, limit: int) -> list[str]:
 
 
 def listing_card_html(title_parts, price, currency, status=None, *, prefix='', url=None) -> str:
-    """Карточка объявления: в боте (есть `status`) или в канале (есть `url`).
+    """Listing card: in the bot (has `status`) or in the channel (has `url`).
 
-    Шаблоны берутся из `BotText` (`latest_item`, `channel_listing`), значения подставляются
-    экранированными. `prefix` - готовая доверенная разметка (плашка «терміновий викуп» из `BotText`),
-    пользовательские данные сюда не передавать.
+    Templates come from `BotText` (`latest_item`, `channel_listing`); values are inserted escaped.
+    `prefix` is ready trusted markup (the «терміновий викуп» badge from `BotText`);
+    do not pass user data here.
     """
     from telegram_bot.texts import get_text
 

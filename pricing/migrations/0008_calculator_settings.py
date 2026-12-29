@@ -1,4 +1,4 @@
-"""Тексты калькулятора по умолчанию (2.6, 02-C1, 09-C6): одна запись pk=1, дальше правятся в админке."""
+"""Default calculator texts (2.6, 02-C1, 09-C6): one record pk=1, edited further in the admin."""
 from django.db import migrations
 
 from pricing.models import (

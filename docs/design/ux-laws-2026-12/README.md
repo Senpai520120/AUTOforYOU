@@ -1,28 +1,28 @@
-# Аудит по законам UX, 2026-12
+# UX law audit, 2026-12
 
-Четвёрка законов — [Laws of UX](https://lawsofux.com): **Якоба**, **Фиттса**, **Хика**, **Миллера**.
-Инструменты: скиллы `frontend-design` и `web-design-guidelines` (проверка и происхождение — `.claude/skills/THIRD_PARTY_SKILLS.md`), `modern-web-guidance` для HTML/CSS/JS.
-Дизайн-система «Графіт і лайм» не менялась: только существующие токены, shadcn и lucide.
+The four laws — [Laws of UX](https://lawsofux.com): **Jakob's**, **Fitts's**, **Hick's**, **Miller's**.
+Tools: the skills `frontend-design` and `web-design-guidelines` (checks and origin — `.claude/skills/THIRD_PARTY_SKILLS.md`), `modern-web-guidance` for HTML/CSS/JS.
+The «Графіт і лайм» design system was not changed: only the existing tokens, shadcn and lucide.
 
-## Что нашли
+## What we found
 
-| Страница | Закон | Проблема | Решение |
+| Page | Law | Problem | Solution |
 |---|---|---|---|
-| `/ua` каталог | Хик | 14 полей фильтра видны сразу, результаты уходят за первый экран | 8 основных полей + «Більше фільтрів (N)»; раскрыто сразу, если доп. фильтр есть в URL |
-| `/ua` каталог | Якоб | Сортировка спрятана в форме фильтров и работает только после «Застосувати»; на OLX и AUTO.RIA она стоит над выдачей и срабатывает сразу | `Сортування` рядом с «Знайдено: N», меняет URL сразу, сбрасывает `page` |
-| `/calculator` | Миллер | 11–12 статей сплошным списком, итог только внизу | 4 группы (`th scope="rowgroup"`): аукцион, доставка, растаможка, после растаможки; итог дублируется сводкой над таблицей |
-| `/me` кабинет | Хик + Миллер | 13–14 плиток в одну колонку, emoji вместо иконок системы | Секции «Купівля / Продаж / Акаунт» (у брокера ещё «Робота»), две колонки, lucide-иконки |
-| `/local/[id]` карточка | Фиттс | — | Уже хорошо: на мобильном есть нижняя панель «Подзвонити / Написати» в зоне большого пальца, цели ≥ 44 px. Не меняли |
-| Главная | Якоб | — | Привычная шапка (логотип слева, вход справа), одна главная кнопка в hero. Не меняли |
+| `/ua` catalogue | Hick | 14 filter fields are visible at once, the results go beyond the first screen | 8 main fields + «Більше фільтрів (N)» (More filters (N)); opened at once if an extra filter is in the URL |
+| `/ua` catalogue | Jakob | Sorting is hidden in the filter form and works only after «Застосувати» (Apply); on OLX and AUTO.RIA it stands above the results and works at once | `Сортування` next to «Знайдено: N» (Found: N), changes the URL at once, resets `page` |
+| `/calculator` | Miller | 11–12 items in one continuous list, the total only at the bottom | 4 groups (`th scope="rowgroup"`): auction, delivery, customs clearance, after customs clearance; the total is duplicated by a summary above the table |
+| `/me` cabinet | Hick + Miller | 13–14 tiles in one column, emoji instead of the system icons | Sections «Купівля / Продаж / Акаунт» (Buying / Selling / Account) (for a broker also «Робота» (Work)), two columns, lucide icons |
+| `/local/[id]` card | Fitts | — | Already good: on mobile there is a bottom bar «Подзвонити / Написати» (Call / Write) within thumb reach, targets ≥ 44 px. Not changed |
+| Home page | Jakob | — | A familiar header (logo on the left, login on the right), one main button in the hero. Not changed |
 
-## До / после
+## Before / after
 
-| | До | После |
+| | Before | After |
 |---|---|---|
-| Каталог, десктоп | ![](before-ua-desktop.jpg) | ![](after-ua-desktop.png) |
-| Каталог, доп. фильтры | — | ![](after-ua-more-open.png) |
-| Каталог, мобильный | ![](before-ua-mobile.jpg) | ![](after-ua-mobile.png) |
-| Калькулятор | ![](before-calc-breakdown.jpg) | ![](after-calc-breakdown.png) |
-| Кабинет `/me` | 14 плиток одной колонкой с emoji (снимка нет: на dev-стеке нет тестового входа) | ![](after-me.png) |
+| Catalogue, desktop | ![](before-ua-desktop.jpg) | ![](after-ua-desktop.png) |
+| Catalogue, extra filters | — | ![](after-ua-more-open.png) |
+| Catalogue, mobile | ![](before-ua-mobile.jpg) | ![](after-ua-mobile.png) |
+| Calculator | ![](before-calc-breakdown.jpg) | ![](after-calc-breakdown.png) |
+| Cabinet `/me` | 14 tiles in one column with emoji (no snapshot: the dev stack has no test login) | ![](after-me.png) |
 
-«До» сняты на dev-стеке (`main`, демо-данные), «после» — на e2e-стеке (данные `[E2E]`), поэтому карточки в выдаче отличаются.
+The "before" shots were taken on the dev stack (`main`, demo data), the "after" shots — on the e2e stack (`[E2E]` data), so the cards in the results differ.

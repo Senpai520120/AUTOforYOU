@@ -3,8 +3,8 @@ import { ApiError } from '@/api/client';
 import { apiErrorText } from '@/lib/captcha';
 
 /**
- * Розкладає 400-відповідь DRF по полях форми (10.28): помилки з ключами `fields` повертаються
- * окремо (їх показують біля поля), решта (капча, detail, non_field_errors) — одним текстом.
+ * Splits a DRF 400 response by form fields (10.28): errors with `fields` keys are returned
+ * separately (shown next to the field), the rest (captcha, detail, non_field_errors) — as one text.
  */
 export function splitFieldErrors(
   err: unknown,
@@ -33,8 +33,10 @@ export function splitFieldErrors(
 export const keepFieldFocus = (e: MouseEvent) => e.preventDefault();
 
 /**
- * Фокус на перше поле з aria-invalid="true" усередині форми (підхід LeadForm, 10.12). Without such a field - on the
- * message of the whole form marked with `data-form-error` and `tabIndex={-1}`: in a long form it may be off the screen.
+ * Focus on the first field with aria-invalid="true" inside the form (the LeadForm approach, 10.12). Without
+ * such a field — on the
+ * message of the whole form, marked with `data-form-error` and `tabIndex={-1}`: in a long form it may be off
+ * the screen.
  */
 export function focusFirstInvalid(form: HTMLFormElement | null) {
   const el = form?.querySelector<HTMLElement>('[aria-invalid="true"]')

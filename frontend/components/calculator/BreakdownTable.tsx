@@ -94,7 +94,7 @@ export default function BreakdownTable({ breakdown: b, rates: r }: { breakdown: 
       </tbody>
       <tbody>
         <GroupHead title="Після розмитнення" />
-        {/* 2.7: після розмитнення; немає тарифу — «уточнюється менеджером», у підсумок не входить */}
+        {/* 2.7: after customs clearance; no rate — «уточнюється менеджером», not included in the total */}
         {b.ua_delivery_pending || b.ua_delivery_usd == null
           ? <PendingRow label="Доставка по Україні" />
           : <Row label="Доставка по Україні" usd={b.ua_delivery_usd} />}

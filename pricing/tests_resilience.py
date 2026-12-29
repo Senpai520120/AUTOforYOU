@@ -1,4 +1,4 @@
-"""Калькулятор при недоступном Redis (задача 10.16): throttle пропускает, расчёт отвечает."""
+"""The calculator with Redis unavailable (task 10.16): throttle lets through, the calculation answers."""
 from core.tests_api_resilience import REDIS_DOWN, ThrottleBrokenCacheMixin
 from pricing.tests_config import SeededCase
 

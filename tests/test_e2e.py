@@ -1,10 +1,10 @@
 """
-Сквозные интеграционные тесты — критичные пути «конец в конец».
-Все сценарии идут через реальный HTTP API (APIClient) и реальную БД
-(БД теста: SQLite локально, PostgreSQL в CI).
-Точечные проверки (B2B-гейтинг, wholesale, согласие, 409, registry 401/429)
-живут в тестах своих приложений: users, listings, integrations.
-Запуск: python manage.py test tests.test_e2e
+End-to-end integration tests — the critical "start to finish" paths.
+All scenarios go through the real HTTP API (APIClient) and the real DB
+(the test DB: SQLite locally, PostgreSQL in CI).
+Point checks (B2B gating, wholesale, consent, 409, registry 401/429)
+live in the tests of their applications: users, listings, integrations.
+Run: python manage.py test tests.test_e2e
 """
 import base64
 import hashlib
@@ -25,7 +25,7 @@ from users.services import apply_for_dealer, approve_application
 
 User = get_user_model()
 
-# ── URL-константы ──────────────────────────────────────────────────────────────
+# ── URL constants ──────────────────────────────────────────────────────────────
 
 REGISTER_URL = '/api/v1/auth/register/'
 TOKEN_URL    = '/api/v1/auth/token/'
@@ -37,7 +37,7 @@ B2B_URL      = '/api/v1/b2b/board/'
 LISTINGS_URL = '/api/v1/listings/'
 APPLY_URL    = '/api/v1/dealers/apply/'
 
-# ── Вспомогательные функции ────────────────────────────────────────────────────
+# ── Helper functions ────────────────────────────────────────────────────────────
 
 _REG_DATA = {
     'email': 'e2e_main@test.com',
@@ -71,30 +71,30 @@ def _build_callback(order_id: str, liqpay_status: str, private_key: str, public_
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# 1. Регистрация → логин (JWT) → профиль
+# 1. Registration → login (JWT) → profile
 # ══════════════════════════════════════════════════════════════════════════════
 
 class TestRegisterLoginProfileFlow(APITestCase):
-    """Полная цепочка аутентификации: регистрация → токен → профиль."""
+    """Full authentication chain: registration → token → profile."""
 
     def test_full_auth_chain(self):
-        # Шаг 1: регистрация с согласием
+        # Step 1: registration with consent
         resp = self.client.post(REGISTER_URL, _REG_DATA, format='json')
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED, resp.data)
 
         user = User.objects.get(email=_REG_DATA['email'])
-        self.assertIsNotNone(user.agreed_to_terms_at, 'agreed_to_terms_at должен быть записан')
+        self.assertIsNotNone(user.agreed_to_terms_at, 'agreed_to_terms_at must be recorded')
 
-        # Шаг 2: получение JWT
+        # Step 2: getting the JWT
         resp = self.client.post(TOKEN_URL, {
             'email': _REG_DATA['email'],
             'password': _REG_DATA['password'],
         }, format='json')
         self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.data)
-        self.assertEqual(resp.data, {'ok': True})  # токены только в httpOnly-cookie (1.4)
+        self.assertEqual(resp.data, {'ok': True})  # tokens only in httpOnly cookie (1.4)
         self.assertIn('access', resp.cookies)
 
-        # Шаг 3: запрос профиля по cookie
+        # Step 3: profile request by cookie
         resp = self.client.get(PROFILE_URL)
         self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.data)
         self.assertEqual(resp.data['email'], _REG_DATA['email'])
@@ -113,14 +113,14 @@ class TestRegisterLoginProfileFlow(APITestCase):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# 2. Калькулятор: полный landed-cost через API (реальные seed-тарифы)
+# 2. Calculator: full landed cost via the API (real seed tariffs)
 # ══════════════════════════════════════════════════════════════════════════════
 
 class TestCalculatorAPIE2E(CleanCacheTestCase):
     """
-    POST /api/v1/pricing/calculate/ с реальными seed-тарифами.
-    Сценарий: Copart broker, бензин 2.0L 2018, $5 000.
-    Ожидаем: auction_fee=$535, customs_value=$6800, is_estimate=true.
+    POST /api/v1/pricing/calculate/ with real seed tariffs.
+    Scenario: Copart broker, petrol 2.0L 2018, $5 000.
+    Expected: auction_fee=$535, customs_value=$6800, is_estimate=true.
     """
 
     @classmethod
@@ -164,7 +164,7 @@ class TestCalculatorAPIE2E(CleanCacheTestCase):
             'customs_total_uah', 'total_usd', 'total_uah',
         ]
         for f in required:
-            self.assertIn(f, bd, f'Поле {f!r} отсутствует в breakdown')
+            self.assertIn(f, bd, f'Field {f!r} is missing in breakdown')
 
     def test_total_usd_equals_sum_of_usd_components(self):
         resp = self._calc()
@@ -180,13 +180,13 @@ class TestCalculatorAPIE2E(CleanCacheTestCase):
             + Decimal(bd['duty_usd'])
         )
         self.assertEqual(Decimal(bd['total_usd']), computed,
-                         'total_usd должен равняться сумме компонентов')
+                         'total_usd must equal the sum of the components')
 
     def test_is_estimate_always_true(self):
         resp = self._calc()
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
         self.assertTrue(resp.data.get('is_estimate'),
-                        'is_estimate должен быть True для демо-тарифов')
+                        'is_estimate must be True for demo tariffs')
 
     def test_known_auction_fee_copart_broker_5000(self):
         resp = self._calc()
@@ -211,11 +211,11 @@ class TestCalculatorAPIE2E(CleanCacheTestCase):
         from datetime import date
         resp = self._calc()
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
-        # Дата курса — ISO YYYY-MM-DD (date.fromisoformat падает на другом формате).
+        # The rate date - ISO YYYY-MM-DD (date.fromisoformat fails on another format).
         rate_date = resp.data['exchange_rate_date']
         self.assertRegex(rate_date, r'^\d{4}-\d{2}-\d{2}$')
         date.fromisoformat(rate_date)
-        # Дата тарифов, зафиксированная в замороженном снимке расчёта (в БД, не в ответе).
+        # The tariff date fixed in the frozen calculation snapshot (in the DB, not in the response).
         from pricing.models import Calculation
         rates_date = Calculation.objects.get(pk=resp.data['calculation_id']).rates_snapshot['rates_date']
         self.assertRegex(rates_date, r'^\d{4}-\d{2}-\d{2}$')
@@ -236,8 +236,8 @@ class TestCalculatorAPIE2E(CleanCacheTestCase):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# 3. LiqPay: checkout → valid callback → listing разблокирован;
-#    invalid sig → отклонён; duplicate → идемпотентен
+# 3. LiqPay: checkout → valid callback → listing unlocked;
+#    invalid sig → rejected; duplicate → idempotent
 # ══════════════════════════════════════════════════════════════════════════════
 
 _TEST_PUB = 'test-only-public-key'
@@ -254,9 +254,9 @@ _LIQPAY_ENV = {
 @override_settings(**_LIQPAY_ENV)
 class TestLiqPayPaymentFlow(TestCase):
     """
-    E2E платёжного цикла (после 1.15 единственный рабочий вход - promote, цена с сервера):
+    E2E of the payment cycle (after 1.15 the only working entry is promote, price from the server):
     promote → simulate callback → verify outcome.
-    Подпись формируется теми же алгоритмами, что и LiqPayClient.
+    The signature is formed by the same algorithms as LiqPayClient.
     """
 
     def setUp(self):
@@ -272,7 +272,7 @@ class TestLiqPayPaymentFlow(TestCase):
         self.anon = APIClient()
 
     def _checkout(self):
-        """Promote; order_id генерирует сервер. Возвращает order_id."""
+        """Promote; order_id is generated by the server. Returns order_id."""
         resp = self.owner_client.post(
             f'/api/v1/local/listings/{self.listing.pk}/promote/', {'tariff': self.tariff.code}, format='json')
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED, resp.data)
@@ -300,7 +300,7 @@ class TestLiqPayPaymentFlow(TestCase):
                               {'tariff': self.tariff.code}, format='json')
         self.assertEqual(resp.status_code, status.HTTP_401_UNAUTHORIZED)
 
-    # ── Callback валидный ─────────────────────────────────────────────────────
+    # ── Valid callback ─────────────────────────────────────────────────────
 
     def test_valid_callback_completes_payment(self):
         order_id = self._checkout()
@@ -312,13 +312,13 @@ class TestLiqPayPaymentFlow(TestCase):
     def test_valid_callback_promotes_listing(self):
         self._callback(self._checkout())
         self.listing.refresh_from_db()
-        self.assertIsNotNone(self.listing.promoted_until, 'ТОП должен быть применён после успешной оплаты')
+        self.assertIsNotNone(self.listing.promoted_until, 'TOP must be applied after a successful payment')
 
-    # ── Callback невалидный ───────────────────────────────────────────────────
+    # ── Invalid callback ───────────────────────────────────────────────────
 
     def test_invalid_signature_rejected_with_400(self):
         resp = self._callback(self._checkout(), key='WRONG_PRIVATE_KEY')
-        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST, 'Невірний підпис має давати 400')
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST, 'An invalid signature must return 400')
 
     def test_invalid_signature_does_not_change_payment_status(self):
         order_id = self._checkout()
@@ -330,7 +330,7 @@ class TestLiqPayPaymentFlow(TestCase):
         self.listing.refresh_from_db()
         self.assertIsNone(self.listing.promoted_until)
 
-    # ── Идемпотентность ───────────────────────────────────────────────────────
+    # ── Idempotency ───────────────────────────────────────────────────────
 
     def test_duplicate_valid_callback_idempotent(self):
         order_id = self._checkout()
@@ -359,11 +359,11 @@ class TestLiqPayPaymentFlow(TestCase):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# 4. Дилерская заявка → одобрение → is_verified_dealer → доступ к опту
+# 4. Dealer application → approval → is_verified_dealer → access to wholesale
 # ══════════════════════════════════════════════════════════════════════════════
 
 class TestDealerApplicationFlowE2E(TestCase):
-    """Полный цикл: подача заявки → admin одобряет → дилер получает B2B-доступ."""
+    """Full cycle: application submitted → admin approves → dealer gets B2B access."""
 
     def setUp(self):
         self.applicant = make_user('dealer_e2e@test.com')
@@ -374,11 +374,11 @@ class TestDealerApplicationFlowE2E(TestCase):
         )
 
     def test_full_dealer_verification_flow(self):
-        # 1. Подача заявки через сервис
+        # 1. Submitting the application via the service
         app = apply_for_dealer(self.applicant, 'ТОВ Тест', 'Іван Тест', '+380991234567')
         self.assertEqual(app.status, DealerApplication.Status.PENDING)
 
-        # 2. До одобрения — нет доступа к B2B
+        # 2. Before approval — no access to B2B
         client_before = auth_client(self.applicant)
         self.assertEqual(client_before.get(B2B_URL).status_code, status.HTTP_403_FORBIDDEN)
         self.assertEqual(
@@ -386,14 +386,14 @@ class TestDealerApplicationFlowE2E(TestCase):
             status.HTTP_404_NOT_FOUND,
         )
 
-        # 3. Администратор одобряет
+        # 3. The administrator approves
         approve_application(app, self.admin)
 
         self.applicant.refresh_from_db()
-        self.assertTrue(self.applicant.is_verified_dealer, 'is_verified_dealer должен стать True')
+        self.assertTrue(self.applicant.is_verified_dealer, 'is_verified_dealer must become True')
         self.assertEqual(self.applicant.role, 'dealer')
 
-        # 4. После одобрения — доступ есть (новый токен отражает изменения)
+        # 4. After approval — access exists (the new token reflects the changes)
         client_after = auth_client(self.applicant)
         self.assertEqual(client_after.get(B2B_URL).status_code, status.HTTP_200_OK)
         self.assertEqual(

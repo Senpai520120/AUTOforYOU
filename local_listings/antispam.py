@@ -43,7 +43,8 @@ _URL_RE = re.compile(
     re.IGNORECASE,
 )
 
-# 8.5 (05-Q20): ключевое слово - целым словом: «tg» внутри слова и «ватсапп»/«телеграмний» не срабатывают.
+# 8.5 (05-Q20): a keyword is matched as a whole word: «tg» inside a word and «ватсапп»/«телеграмний» do not
+# trigger.
 _MESSENGER_RE = re.compile(
     r'(?<!\w)(?:telegram|телеграм|tg|viber|вайбер|whatsapp|ватсап|signal|сигнал|вацап)(?!\w)'
     r'[\s:\-]+(?:@|https?:|[a-z][a-z0-9_]{3,}|\+?\d{6,})',
@@ -55,7 +56,7 @@ _NICK_RE = re.compile(r'(?<![\w.])@[a-z][a-z0-9_]{4,}', re.IGNORECASE)
 # tried again and the search is quadratic (messaging.safety runs it over 50 messages on each read).
 _EMAIL_RE = re.compile(r'(?<![\w.+\-])[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+', re.IGNORECASE)
 
-# Подписи типов для сообщений об ошибке (украинский интерфейс).
+# Type labels for error messages (Ukrainian interface).
 CONTACT_LABELS = {'phone': 'телефон', 'email': 'email', 'url': 'посилання', 'messenger': 'месенджер'}
 
 
@@ -84,7 +85,7 @@ def detect_contacts(text: str) -> list:
         found.append('phone')
     if _EMAIL_RE.search(text):
         found.append('email')
-    # email не считается ещё и ссылкой (домен адреса похож на url)
+    # an email is not also counted as a link (the address domain looks like a url)
     if _URL_RE.search(_EMAIL_RE.sub(' ', text)):
         found.append('url')
     if _MESSENGER_RE.search(text) or _NICK_RE.search(text) or _TME_RE.search(text):

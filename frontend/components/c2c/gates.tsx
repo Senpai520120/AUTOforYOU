@@ -6,10 +6,10 @@ import { serverGetAuthed } from '@/lib/server-api';
 import type { User } from '@/lib/types';
 
 /**
- * Рівень доступу до сторінки:
- * - section: потрібен C2C_ENABLED (каталог, картка);
- * - social: C2C_ENABLED + відкрита подача (переписка, угоди, збережені пошуки);
- * - posting: те саме, але закрите повідомлення «Подача оголошень скоро відкриється» (+ гість → /login).
+ * Access level to the page:
+ * - section: requires C2C_ENABLED (catalog, card);
+ * - social: C2C_ENABLED + posting open (messages, deals, saved searches);
+ * - posting: the same, but with the closed message «Подача оголошень скоро відкриється» (+ guest → /login).
  */
 export type C2CLevel = 'section' | 'social' | 'posting';
 
@@ -20,19 +20,20 @@ async function isOpen(level: C2CLevel) {
   return { open: f.postingEnabled, variant: level === 'posting' ? ('posting' as const) : ('section' as const), flags: f };
 }
 
-/** noindex для закритого розділу; відкритий — метадані сторінки без змін. */
+/** noindex for a closed section; an open one — the page metadata unchanged. */
 export async function c2cMetadata(level: C2CLevel): Promise<Metadata> {
   const { open } = await isOpen(level);
   return open ? {} : { robots: { index: false, follow: false } };
 }
 
-/** loginNext — якщо задано, гість при закритій подачі іде на вхід (а не бачить заглушку). */
+/** loginNext — if set, a guest with closed posting goes to sign-in (rather than seeing the stub). */
 export async function C2CGate({
   level, children, loginNext,
 }: { level: C2CLevel; children: React.ReactNode; loginNext?: string }) {
   const { open, variant, flags } = await isOpen(level);
   if (open) return children;
-  // Розділ вимкнено: заглушку показує батьківський layout /local, тут не дублюємо редірект.
+  // The section is disabled: the stub is shown by the parent layout /local, the redirect is not duplicated
+  // here.
   if (flags.enabled && loginNext) {
     const user = await serverGetAuthed<User>('/api/v1/auth/profile/');
     if (!user) redirect(`/login?next=${encodeURIComponent(loginNext)}`);

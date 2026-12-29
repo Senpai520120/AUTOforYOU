@@ -54,10 +54,11 @@ class LotDataSerializer(serializers.Serializer):
 
 class LotImportRequestSerializer(serializers.Serializer):
     """
-    Тело POST /api/v1/lots/import/.
+    Body of POST /api/v1/lots/import/.
 
-    source='manual' (default) → lot_data обязателен.
-    source='apify'            → импорт по ссылке: сейчас не настроен (источник аукционов не выбран, 11.1).
+    source='manual' (default) → lot_data is required.
+    source='apify'            → import by link: currently not configured (the auction source is not chosen,
+    11.1).
     """
     source = serializers.ChoiceField(choices=['manual', 'apify'], default='manual')
     lot_data = serializers.DictField(required=False, help_text='JSON лота для ручного импорта')

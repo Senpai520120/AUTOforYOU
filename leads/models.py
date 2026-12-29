@@ -23,7 +23,7 @@ class LeadStatus(models.TextChoices):
 
 
 class PartnerStatus(models.TextChoices):
-    """Статус со слов партнёра; брокер вносит вручную, не смешивать с LeadStatus."""
+    """Status as told by the partner; the broker enters it by hand, do not mix it with LeadStatus."""
     NO_ANSWER = 'no_answer', 'Не додзвонились'
     THINKING = 'thinking', 'Думає'
     DEPOSIT = 'deposit', 'Депозит'
@@ -86,7 +86,7 @@ class NotifyStatus(models.TextChoices):
 
 
 def validate_template(value: str) -> None:
-    """Плейсхолдеры - только простые имена: без атрибутов, индексов, !r и :формата."""
+    """Placeholders — plain names only: no attributes, indexes, !r or :format."""
     try:
         parsed = list(string.Formatter().parse(value))
     except ValueError:
@@ -99,7 +99,7 @@ def validate_template(value: str) -> None:
 
 
 def validate_email_lines(value: str) -> None:
-    """Адреса брокера: по одному в строке, каждый - корректный email."""
+    """Broker addresses: one per line, each a valid email."""
     for line in value.splitlines():
         line = line.strip()
         if line:
@@ -110,7 +110,7 @@ def validate_email_lines(value: str) -> None:
 
 
 class LeadNotificationSettings(models.Model):
-    """Singleton (pk=1): кому и что слать брокеру о новой заявке."""
+    """Singleton (pk=1): who gets the notice about a new lead and what it says."""
     telegram_enabled = models.BooleanField('Сповіщати в Telegram', default=True)
     telegram_chat_id = models.CharField(
         'Telegram chat_id', max_length=64, blank=True,
@@ -171,7 +171,7 @@ class LeadNotificationSettings(models.Model):
 
 
 class LeadJournalSettings(models.Model):
-    """Singleton (pk=1): пороги квалификации и окно атрибуции - данные, не константы кода."""
+    """Singleton (pk=1): qualification thresholds and attribution window — data, not code constants."""
     hot_min_score = models.PositiveSmallIntegerField(
         'Мінімум «так» для гарячої заявки', default=3, validators=[MinValueValidator(1), MaxValueValidator(4)],
         help_text='З чотирьох питань квалифікації.')
@@ -210,7 +210,7 @@ def _actual_amount(label: str):
 
 
 class LeadCounter(models.Model):
-    """Счётчик номеров заявок по году (читается под select_for_update)."""
+    """Counter of lead numbers per year (read under select_for_update)."""
     year = models.PositiveIntegerField(primary_key=True)
     last_number = models.PositiveIntegerField(default=0)
 
@@ -284,7 +284,7 @@ class Lead(models.Model):
 
     journal_message_id = models.BigIntegerField('ID повідомлення в журналі', null=True, blank=True, editable=False)
     journal_sent_at = models.DateTimeField('Надіслано в журнал', null=True, blank=True, editable=False)
-    journal_sending_at = models.DateTimeField(null=True, blank=True, editable=False)  # захват отправки
+    journal_sending_at = models.DateTimeField(null=True, blank=True, editable=False)  # lock on sending
 
     consent_at = models.DateTimeField('Згода на обробку ПДн')
     partner_name = models.CharField('Партнер (знімок)', max_length=255)
@@ -305,7 +305,8 @@ class Lead(models.Model):
     last_notify_attempt_at = models.DateTimeField('Остання спроба сповіщення', null=True, blank=True)
     undelivered_alerted_at = models.DateTimeField('Адмінів попереджено', null=True, blank=True, editable=False)
 
-    # 10.13: защита от дубля. Ключ от клиента (одна отправка формы); повтор того же телефона в окне ссылается на первую заявку.
+    # 10.13: duplicate protection. The client's key (one form submission); a repeat of the same phone within the
+    # window refers to the first lead.
     idempotency_key = models.UUIDField('Ключ ідемпотентності', null=True, blank=True, unique=True, editable=False)
     duplicate_of = models.ForeignKey(
         'self', null=True, blank=True, on_delete=models.SET_NULL, related_name='duplicates',
@@ -371,7 +372,7 @@ class LeadStatusChange(models.Model):
 
 
 class AppendOnlyQuerySet(models.QuerySet):
-    """Журнал только дополняется: массовые update/delete запрещены (каскады идут через Collector)."""
+    """The journal is append-only: mass update/delete are forbidden (cascades go through the Collector)."""
 
     def update(self, **kwargs):
         raise ValidationError('Журнал не змінюється.')
@@ -384,7 +385,7 @@ class AppendOnlyQuerySet(models.QuerySet):
 
 
 class LeadPartnerStatusChange(models.Model):
-    """Журнал partner_status: кто, когда, откуда, куда. Только дополняется."""
+    """partner_status journal: who, when, from where, to where. Append-only."""
     lead = models.ForeignKey(Lead, on_delete=models.CASCADE, related_name='partner_status_changes')
     from_status = models.CharField(max_length=16, blank=True)
     to_status = models.CharField(max_length=16, blank=True)
@@ -454,7 +455,7 @@ class ReminderStatus(models.TextChoices):
 
 
 class LeadReminder(models.Model):
-    """«Зателефонувати» at a set time. Holds no text, so that its notice cannot carry personal data."""
+    """«Call back» at a set time. Holds no text, so its notice cannot carry personal data."""
     lead = models.ForeignKey(Lead, on_delete=models.CASCADE, related_name='reminders')
     author = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+',
@@ -486,7 +487,7 @@ class LeadReminder(models.Model):
 
 
 class LeadExportLog(models.Model):
-    """Аудит выгрузок CSV: кто, когда, с каким фильтром, сколько строк. Без ПДн."""
+    """CSV export audit: who, when, with which filter, how many rows. No personal data."""
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+',
     )

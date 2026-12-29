@@ -1,5 +1,6 @@
-// 9.51: «ставки станом на <дата>» і «що не входить» — спільні для калькулятора й сторінок «Пригон ... з США».
-// Лише відображення: дата, ознака давності й пункти приходять з API (тексти правляться в адмінці).
+// 9.51: «rates as of <date>» and «not included» are shared by the calculator and the «Пригон … з США» pages.
+// Display only: the date, the staleness flag and the points come from the API (the texts are edited in the
+// admin).
 import { formatIsoDay } from '@/lib/format';
 
 interface FeesProps {
@@ -7,7 +8,10 @@ interface FeesProps {
   stale?: boolean;
 }
 
-/** Дата звірки аукціонних ставок із сайтом аукціону; червона позначка, якщо звірці понад 90 днів. */
+/**
+ * Date of the reconciliation of auction rates with the auction site; a red mark if the reconciliation is over
+ * 90 days old.
+ */
 export function FeesFreshness({ checkedOn, stale }: FeesProps) {
   if (!checkedOn) return null;
   if (stale) {
@@ -26,7 +30,9 @@ export function FeesFreshness({ checkedOn, stale }: FeesProps) {
   );
 }
 
-/** Що не входить у розрахунок (ремонт, сертифікація, доставка по Україні, комісія брокера). */
+/**
+ * What is not included in the calculation (repair, certification, delivery across Ukraine, the broker's fee).
+ */
 export function ExclusionsList({ items }: { items?: string[] }) {
   if (!items || items.length === 0) return null;
   return (

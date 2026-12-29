@@ -1,15 +1,16 @@
 'use client';
 /**
- * Нижня панель дій на мобільній картці (задача 6.6).
+ * Bottom action bar on the mobile card (task 6.6).
  *
- * - Лише `< md`; закріплена внизу з урахуванням `env(safe-area-inset-bottom)`.
- * - Поки видно банер cookie, стоїть над ним (`--cookie-banner-h` пише CookieBanner).
- * - Ховається, поки фокус у полі вводу (екранна клавіатура); нижче за модалки (z-40 < z-50).
- * - Сама додає сторінці нижній відступ (spacer), щоб останній блок не ховався під нею.
- * - Клік рахується у внутрішніх лічильниках без ПДн (`mobile_bar_click`, 8.7) і, лише зі згодою,
- *   в аналітиці (3.5) — тільки по кнопках самої панелі (`countBarClick` в їхньому onClick);
- *   помилка відправки на дію не впливає. Діалоги в панелі не рендеряться: «Написати» відкриває
- *   той самий діалог на сторінці (інакше модалка опинилась би всередині fixed-панелі).
+ * - Only `< md`; fixed at the bottom, with allowance for `env(safe-area-inset-bottom)`.
+ * - While the cookie banner is visible, it stands above it (`--cookie-banner-h` is written by CookieBanner).
+ * - Hidden while the focus is in an input field (on-screen keyboard); below the modals (z-40 < z-50).
+ * - It adds a bottom spacer to the page itself, so the last block does not hide under it.
+ * - A click is counted in internal counters without personal data (`mobile_bar_click`, 8.7) and, only with
+ * consent,
+ *   in analytics (3.5) — only on the buttons of the panel itself (`countBarClick` in their onClick);
+ *   a failed send for the action does not affect it. Dialogs are not rendered in the panel: «Написати» opens
+ *   the same dialog on the page (otherwise the modal would end up inside the fixed panel).
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import { trackEvent } from '@/lib/analytics';
@@ -17,7 +18,7 @@ import { sendMetric } from '@/lib/metrics';
 
 export interface MobileAction {
   key: string;
-  /** Готовий елемент (посилання, кнопка або компонент з власним діалогом). */
+  /** A ready element (a link, a button, or a component with its own dialog). */
   node: ReactNode;
 }
 
@@ -34,7 +35,7 @@ function useTyping(): boolean {
       const el = document.activeElement;
       setTyping(!!el && el instanceof Element && el.matches(TEXT_INPUT));
     };
-    const onOut = () => window.setTimeout(update, 0); // activeElement оновлюється після focusout
+    const onOut = () => window.setTimeout(update, 0); // activeElement is updated after focusout
     document.addEventListener('focusin', update);
     document.addEventListener('focusout', onOut);
     return () => {
@@ -72,7 +73,7 @@ export default function MobileActionBar({ actions, label = 'Дії з оголо
       >
         <div className="mx-auto flex max-w-5xl gap-2">
           {actions.map((a) => (
-            // Кнопки з чужих компонентів (WriteSellerButton) теж не нижчі за 44 px.
+            // Buttons from other components (WriteSellerButton) are also not less than 44 px.
             <div key={a.key} className="min-w-0 flex-1 [&>a]:min-h-11 [&>button]:min-h-11">{a.node}</div>
           ))}
         </div>

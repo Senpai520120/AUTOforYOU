@@ -1,8 +1,8 @@
-"""Единая точка записи счётчиков (8.7).
+"""Single write point for counters (8.7).
 
-Принимает только ключ и количество: никаких user, IP и иных идентификаторов.
-Запись идёт после фиксации транзакции (откатившаяся операция не засчитывается),
-любая ошибка логируется без данных и не пробрасывается в бизнес-операцию.
+Accepts only a key and a count: no user, IP or other identifiers.
+The write happens after the transaction is committed (a rolled-back operation is not counted),
+any error is logged without data and is not propagated to the business operation.
 """
 import logging
 
@@ -26,14 +26,14 @@ def _increment(key: str, amount: int, day) -> None:
                     DailyMetric.objects.filter(date=day, key=key).update(value=F('value') + amount)
                 return
             except IntegrityError:
-                continue  # гонка за создание строки: повторяем, строка уже есть
+                continue  # race on row creation: retry, the row already exists
         logger.warning('metrics.record_failed key=%s reason=integrity', key)
     except Exception:
         logger.warning('metrics.record_failed key=%s', key, exc_info=True)
 
 
 def record_metric(key, amount: int = 1, day=None) -> None:
-    """Увеличивает счётчик key за день (по умолчанию - сегодня по TIME_ZONE, Europe/Kyiv). Не бросает."""
+    """Increments the counter `key` for a day (by default today in TIME_ZONE, Europe/Kyiv). Does not raise."""
     try:
         key = str(key)
         if key not in MetricKey.values:

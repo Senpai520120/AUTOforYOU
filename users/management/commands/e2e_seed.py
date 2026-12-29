@@ -1,8 +1,8 @@
-"""Сид тестовых данных для e2e (задача 0.4).
+"""Seed of test data for e2e (task 0.4).
 
-Работает только при E2E_SEED_ALLOWED=true и заданном E2E_PASSWORD.
-Идемпотентна: всё создаётся через get_or_create по email / заголовку / VIN.
-Все записи помечены: пользователи на @e2e.test, объявления с префиксом [E2E].
+Works only when E2E_SEED_ALLOWED=true and E2E_PASSWORD is set.
+Idempotent: everything is created via get_or_create by email / title / VIN.
+All records are marked: users at @e2e.test, listings with the prefix [E2E].
 """
 import os
 from datetime import date
@@ -19,7 +19,8 @@ from django.utils import timezone
 from users.services import assign_role
 
 E2E_DOMAIN = '@e2e.test'
-# SSO-1: учётка ad_alice из Active Directory стека Users & Roles (не @e2e.test - см. _sso_user).
+# SSO-1: the ad_alice account from the Active Directory of the Users & Roles stack (not @e2e.test — see
+# _sso_user).
 SSO_E2E_EMAIL = 'ad_alice@corp.example.test'
 E2E_PREFIX = '[E2E]'
 E2E_VIN_PREFIX = 'E2E'
@@ -52,30 +53,30 @@ FIXTURE_PHOTOS = ('car-1.jpg', 'car-2.jpg')
 
 
 def require_e2e_allowed():
-    """Предохранитель: команды e2e не должны работать на проде."""
+    """Safeguard: e2e commands must not work on production."""
     if os.environ.get('E2E_SEED_ALLOWED', '').strip().lower() != 'true':
         raise CommandError(
-            'E2E_SEED_ALLOWED не равно true: команда разрешена только для тестового стека.'
+            'E2E_SEED_ALLOWED is not true: the command is allowed only for the test stack.'
         )
 
 
 class Command(BaseCommand):
-    help = 'Создаёт тестовые данные для e2e (только E2E_SEED_ALLOWED=true, пароль из E2E_PASSWORD).'
+    help = 'Creates test data for e2e (only E2E_SEED_ALLOWED=true, password from E2E_PASSWORD).'
 
     def handle(self, *args, **options):
         require_e2e_allowed()
         password = os.environ.get('E2E_PASSWORD', '')
         if not password:
-            raise CommandError('E2E_PASSWORD пуст: пароль по умолчанию не предусмотрен.')
+            raise CommandError('E2E_PASSWORD is empty: there is no default password.')
 
         self.created = {}
         self.existing = {}
 
-        # Справочники для расчёта и форм (идемпотентные команды).
+        # Reference data for calculation and forms (idempotent commands).
         with open(os.devnull, 'w') as sink:
             for name in ('seed_regions', 'seed_rates', 'seed_auction_fees'):
                 call_command(name, stdout=sink)
-            # 2.18: на стенде со старыми тирами (без clean) привести сетки к CSV; на свежем стенде - no-op.
+            # 2.18: on a stand with old tiers (without clean) bring the grids to the CSV; on a fresh stand — no-op.
             call_command('seed_auction_fees', '--update', stdout=sink)
 
         with transaction.atomic():
@@ -103,7 +104,7 @@ class Command(BaseCommand):
             self._blog()
             self._sso_user()
 
-        self.stdout.write('E2E seed: сводка (создано / уже было)')
+        self.stdout.write('E2E seed: summary (created / already existed)')
         for key in sorted(set(self.created) | set(self.existing)):
             self.stdout.write(f'  {key}: {self.created.get(key, 0)} / {self.existing.get(key, 0)}')
 
@@ -114,7 +115,8 @@ class Command(BaseCommand):
     def _users(self, password):
         User = get_user_model()
         spec = {
-            # 4.10: buyer и seller подают объявления в e2e - телефон подтверждён; dealer - нет (e2e/phone-verify.spec.ts)
+            # 4.10: buyer and seller submit listings in e2e — the phone is confirmed; dealer — not
+            # (e2e/phone-verify.spec.ts)
             'buyer': {'role': 'buyer', 'verified_phone': '+380670000002', 'phone_verified_at': timezone.now()},
             'seller': {'role': 'buyer', 'verified_phone': '+380670000001', 'phone_verified_at': timezone.now()},
             'dealer': {'role': 'dealer', 'is_verified_dealer': True},
@@ -124,7 +126,7 @@ class Command(BaseCommand):
             'broker': {'role': 'broker', 'is_staff': True},
             # 4.8: approves ads in the admin (e2e/helpers/moderation.ts)
             'moderator': {},
-            # самозваная роль admin без is_staff и без верификации: регресс 09-S2
+            # a self-appointed admin role without is_staff and without verification: regression 09-S2
             'fakeadmin': {'role': 'admin'},
         }
         result = {}
@@ -175,10 +177,10 @@ class Command(BaseCommand):
                 Conversation.objects.filter(initiator=user, direct_key__isnull=False).delete()
 
     def _sso_user(self):
-        """Пользователь для сценария @sso (frontend/e2e/sso.spec.ts), только при OIDC_ENABLED.
+        """User for the @sso scenario (frontend/e2e/sso.spec.ts), only when OIDC_ENABLED.
 
-        Исключение из правила `@e2e.test`: email обязан совпасть с учёткой ad_alice в AD, иначе SSO
-        его не найдёт. Пароля нет (вход только через Keycloak); e2e_cleanup его не трогает.
+        An exception to the `@e2e.test` rule: the email must match the ad_alice account in AD, otherwise SSO
+        will not find it. No password (login only via Keycloak); e2e_cleanup does not touch it.
         """
         if not settings.OIDC_ENABLED:
             return
@@ -195,7 +197,7 @@ class Command(BaseCommand):
         try:
             return path.read_bytes()
         except OSError:
-            self.stderr.write(f'Фото {path} не найдено, объявление создаётся без фото.')
+            self.stderr.write(f'Photo {path} not found, the listing is created without a photo.')
             return None
 
     def _local_listings(self, seller, dealer):
@@ -204,17 +206,17 @@ class Command(BaseCommand):
         region = Region.objects.order_by('id').first()
         city = City.objects.filter(region=region).order_by('id').first() if region else None
         if not city:
-            raise CommandError('Нет регионов/городов: seed_regions не отработал.')
+            raise CommandError('No regions/cities: seed_regions did not run.')
         private, dealer_type = LocalListing.SellerType.PRIVATE, LocalListing.SellerType.DEALER
         spec = (
             (seller, 'Skoda', 'Octavia', LocalListing.Status.ACTIVE, FIXTURE_PHOTOS[0], dealer_type),
             (seller, 'Toyota', 'Camry', LocalListing.Status.PENDING, FIXTURE_PHOTOS[1], private),
-            # 8.6: активне оголошення верифікованого дилера — бейдж «Перевірений дилер» (e2e/c2c-seller-trust.spec.ts)
+            # 8.6: an active listing of a verified dealer — the badge «Перевірений дилер» (e2e/c2c-seller-trust.spec.ts)
             (dealer, 'Ford', 'Focus', LocalListing.Status.ACTIVE, FIXTURE_PHOTOS[0], dealer_type),
         )
         for owner, make, model, status, photo, seller_type in spec:
-            # Заголовка у LocalListing нет: маркер [E2E] кладём в описание,
-            # по нему же get_or_create и cleanup.
+            # LocalListing has no title: the [E2E] marker goes into the description,
+            # get_or_create and cleanup use it too.
             marker = f'{E2E_PREFIX} {make} {model} ({status})'
             listing, created = LocalListing.objects.get_or_create(
                 owner=owner, description=marker,
@@ -227,9 +229,9 @@ class Command(BaseCommand):
                     'agreed_to_rules': True,
                     # 8.3: e2e/c2c-listing-fields.spec.ts
                     'drive_type': 'front', 'color': 'black', 'customs_cleared': True, 'accident': False,
-                    # 4.5a: номер для e2e/c2c-phone.spec.ts (показ вошедшему и гостю после капчи)
+                    # 4.5a: a number for e2e/c2c-phone.spec.ts (shown to the logged-in user and to a guest after a captcha)
                     'contact_phone': '+380671112233',
-                    # 9.57: бейдж «від @канал» на карточке (e2e/channel-badge.spec.ts)
+                    # 9.57: the badge «від @канал» on the card (e2e/channel-badge.spec.ts)
                     'source_channel': 'afy_e2e_channel' if owner == seller and status == LocalListing.Status.ACTIVE else '',
                 },
             )
@@ -259,8 +261,8 @@ class Command(BaseCommand):
                 img.image.save(f'e2e-{FIXTURE_PHOTOS[1]}', ContentFile(data), save=True)
         self._note('local_listings', created)
 
-        # 10.24: активне оголошення в гривнях - картка показує «≈ $» (e2e/catalog-mobile.spec.ts).
-        # price_usd (editable=False) ставимо явно: курсу в e2e-стеку может не быть.
+        # 10.24: an active listing in hryvnias - the card shows «≈ $» (e2e/catalog-mobile.spec.ts).
+        # price_usd (editable=False) is set explicitly: there may be no rate on the e2e stack.
         marker = f'{E2E_PREFIX} Renault Duster UAH (active)'
         uah, created = LocalListing.objects.get_or_create(
             owner=seller, description=marker,
@@ -312,7 +314,7 @@ class Command(BaseCommand):
         region = Region.objects.order_by('id').first()
         city = City.objects.filter(region=region).order_by('id').first() if region else None
         if not city:
-            raise CommandError('Нет регионов/городов: seed_regions не отработал.')
+            raise CommandError('No regions/cities: seed_regions did not run.')
         now = timezone.now()
         Status = LocalListing.Status
         spec = (
@@ -448,7 +450,7 @@ class Command(BaseCommand):
         shipment.vehicles.add(vehicle)
         shipment.watchers.add(buyer)
         self._note('shipments', created)
-        # Событие с фото (задача 1.10): проверка приватной отдачи на реальном файле.
+        # Event with a photo (task 1.10): the private delivery check on a real file.
         from shipments.models import TrackingEvent
 
         if not TrackingEvent.objects.filter(shipment=shipment).exclude(photo='').exclude(photo=None).exists():
@@ -472,7 +474,8 @@ class Command(BaseCommand):
         self._note('conversations', created)
 
     def _leads(self, buyer):
-        """Заявки для кабинета брокера (2.4): клиент buyer с UTM tiktok и заявка с вредным utm_campaign."""
+        """Requests for the broker cabinet (2.4): a buyer client with UTM tiktok and a request with a harmful
+utm_campaign."""
         from unittest import mock
 
         from leads.models import Lead
@@ -493,10 +496,10 @@ class Command(BaseCommand):
                         'contact_method': 'telegram' if handle else 'phone', 'contact_handle': handle,
                         'comment': '<img src=x onerror=window.__xss=2>' if 'XSS' in name else '',
                         'vehicle_label': f'{E2E_PREFIX} Toyota RAV4'}
-                # Без уведомлений брокеру: сид не должен слать в Telegram.
+                # Without notifications to the broker: the seed must not send to Telegram.
                 with mock.patch('leads.services.transaction.on_commit'):
                     lead = create_lead(user=user, data=data)
-                # Вредное значение кладём напрямую: clean_attribution его бы отсёк, а тест проверяет экранирование.
+                # The harmful value is put directly: clean_attribution would reject it, and the test checks escaping.
                 Lead.objects.filter(pk=lead.pk).update(utm=utm)
             self._note('leads', created)
         self._delivered_lead()
@@ -526,7 +529,7 @@ class Command(BaseCommand):
         self._note('leads', created)
 
     def _ua_delivery_and_broker(self):
-        """Демо-строки для calculator-ua-delivery.spec.ts (2.7): только e2e, не проверены (is_demo)."""
+        """Demo rows for calculator-ua-delivery.spec.ts (2.7): only e2e, not verified (is_demo)."""
         from datetime import date
         from decimal import Decimal
 
@@ -572,7 +575,7 @@ class Command(BaseCommand):
             self._note('us_state_region', created)
 
     def _content(self):
-        """Активные записи для trust-pages.spec.ts (2.13); чернетки из миграции остаются неактивными."""
+        """Active records for trust-pages.spec.ts (2.13); the drafts from the migration remain inactive."""
         from content.models import FaqItem, ImportStep
 
         for order, title in enumerate(('[E2E] Етап перший', '[E2E] Етап другий', '[E2E] Етап третій'), start=1):
@@ -631,9 +634,10 @@ class Command(BaseCommand):
             self._note('blog_post', created)
 
     def _landings(self):
-        """Страницы моделей для landing.spec.ts (2.16): опубликованная с расчётом и черновик без цены.
+        """Model pages for landing.spec.ts (2.16): a published one with a calculation and a draft without a price.
 
-        Расчёт берётся из ставок, которые засеяли seed_rates / seed_auction_fees выше: цифр здесь нет.
+        The calculation is taken from the rates that seed_rates / seed_auction_fees seeded above: no figures
+        here.
         """
         from decimal import Decimal
 
@@ -650,8 +654,8 @@ class Command(BaseCommand):
         from pricing import cache as pricing_cache
         from pricing.models import AnalogPriceEstimate, CalculatorSettings
 
-        # Сигналы тарифов сбрасывают кэш только on_commit, а мы внутри transaction.atomic: каталог, закэшированный
-        # раньше (до доставки по Украине и сборов брокера), был бы устаревшим и расчёт не получился бы.
+        # Tariff signals reset the cache only on_commit, and we are inside transaction.atomic: the catalog, cached
+        # earlier (before the delivery to Ukraine and broker fees), would be stale and the calculation would fail.
         cache.delete_many(list(pricing_cache.KEYS.values()))
 
         inputs = {
@@ -660,7 +664,7 @@ class Command(BaseCommand):
             'us_port': 'houston', 'eu_port': 'klaipeda',
         }
         texts = {
-            # Достатньо для порога LandingSettings.min_text_chars (10.10): повтор тестової фрази, не контент.
+            # Enough for the LandingSettings.min_text_chars threshold (10.10): a repeat of a test phrase, not content.
             'intro': f'{E2E_PREFIX} Вступ сторінки моделі. ' + 'Тестовий текст для перевірки порога. ' * 20,
             'included_text': f'{E2E_PREFIX} Аукціонний збір, доставка, розмитнення.',
             'typical_term_text': f'{E2E_PREFIX} 2-3 місяці',
@@ -673,7 +677,7 @@ class Command(BaseCommand):
             page.is_published = True
             page.generation = f'{E2E_PREFIX} XV70'
             page.save()
-        # FAQ только у Camry: у Accord блока нет (проверка «пусто не рендерится»), неактивный вопрос не показывается.
+        # FAQ only for Camry: Accord has no block (check "empty does not render"), an inactive question is not shown.
         for order, (question, answer, active) in enumerate((
             (f'{E2E_PREFIX} Перше питання?', f'{E2E_PREFIX} Перша відповідь.', True),
             (f'{E2E_PREFIX} Друге питання?', f'{E2E_PREFIX} Друга відповідь.', True),
@@ -682,7 +686,7 @@ class Command(BaseCommand):
             _, faq_created = LandingFaqItem.objects.get_or_create(
                 page=page, question=question, defaults={'answer': answer, 'order': order, 'is_active': active})
             self._note('landing_faq', faq_created)
-        # Второй опубликованный лендинг той же марки: нужен для блока «Схожі моделі» (задача 10.9).
+        # A second published landing of the same brand: needed for the "Similar models" block (task 10.9).
         similar, created = ModelLandingPage.objects.get_or_create(
             slug='e2e-honda-accord',
             defaults={'make': E2E_PREFIX, 'model': 'Honda Accord', 'sort_order': 9992, **inputs, **texts})
@@ -739,7 +743,7 @@ class Command(BaseCommand):
         self._note('pro_profiles', created)
 
     def _site_settings(self):
-        """Реквизиты и документы для legal.spec.ts (синглтон pk=1)."""
+        """Details and documents for legal.spec.ts (singleton pk=1)."""
         from site_settings.models import SiteSettings
 
         obj = SiteSettings.load()

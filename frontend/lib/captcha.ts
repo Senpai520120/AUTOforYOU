@@ -1,9 +1,9 @@
 'use client';
 /**
- * Конфігурація капчі та спільний стан форми (задача 1.6, Н-33).
+ * Captcha configuration and the shared form state (task 1.6, Н-33).
  *
- * Конфіг береться з GET /api/v1/auth/config/ під час роботи, не при збірці:
- * зміна ключа Turnstile не потребує перезбірки Next.
+ * The config is taken from GET /api/v1/auth/config/ at run time, not at build:
+ * changing the Turnstile key does not need a Next rebuild.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiGet, ApiError } from '@/api/client';
@@ -13,22 +13,22 @@ export interface CaptchaConfig {
   site_key: string;
   login_after_failures: number;
   on_login: boolean;
-  /** Лише для provider=honeypot: підписаний токен форми (шлеться як captcha_token). */
+  /** Only for provider=honeypot: the signed form token (sent as captcha_token). */
   form_token?: string;
 }
 
 export interface AuthConfig {
   captcha: CaptchaConfig;
   email_verification_required: boolean;
-  /** Вхід через SSO (Keycloak, задача SSO-1); старий бекенд поля не віддає → кнопки немає. */
+  /** Sign-in via SSO (Keycloak, task SSO-1); an old backend does not return the field → no button. */
   oidc_enabled?: boolean;
   oidc_start_url?: string | null;
-  /** Вхід через Google і Telegram (9.68); null — вимкнено. */
+  /** Sign-in via Google and Telegram (9.68); null — disabled. */
   google_login_url?: string | null;
   telegram_login_url?: string | null;
 }
 
-/** config === null — ще вантажиться; error — конфіг не отримано. */
+/** config === null — still loading; error — the config was not received. */
 export function useAuthConfig(): { config: AuthConfig | null; error: boolean; retry: () => void } {
   const [config, setConfig] = useState<AuthConfig | null>(null);
   const [error, setError] = useState(false);
@@ -45,8 +45,8 @@ export function useAuthConfig(): { config: AuthConfig | null; error: boolean; re
 }
 
 /**
- * Стан капчі форми. `token === null` — відправляти не можна (кнопка неактивна);
- * '' — капча вимкнена (provider=off). `bump()` викликають після КОЖНОЇ відповіді сервера.
+ * The captcha state of the form. `token === null` — cannot submit (the button is inactive);
+ * '' — the captcha is off (provider=off). `bump()` is called after EACH server response.
  */
 export function useCaptchaState() {
   const [token, setToken] = useState<string | null>(null);
@@ -64,7 +64,7 @@ export function useCaptchaState() {
   );
 }
 
-/** Текст помилки з відповіді API без службових полів. */
+/** Error text from the API response, without service fields. */
 export function apiErrorText(err: unknown, fallback: string): string {
   if (!(err instanceof ApiError)) return fallback;
   const data = err.data as Record<string, unknown> | null;

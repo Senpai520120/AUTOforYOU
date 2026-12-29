@@ -1,60 +1,57 @@
 ---
-description: Выполнить следующую задачу ROADMAP целиком — план, код, тесты, ревью безопасности, коммит
-argument-hint: "[номер задачи, например 0.3 — необязательно]"
+description: Carry out the next ROADMAP task in full — plan, code, tests, security review, commit
+argument-hint: "[task number, e.g. 0.3 — optional]"
 ---
 
-Выполни одну задачу из ROADMAP.md от начала до конца. Владелец не участвует, пока не сработает одно из
-условий остановки ниже.
+Carry out one task from ROADMAP.md from start to finish. The owner does not take part until one of the stop conditions below is triggered.
 
-## 1. Какая задача
+## 1. Which task
 
-- Если указан номер — `$ARGUMENTS`, бери эту задачу.
-- Иначе: первая невыполненная задача ВОЛНЫ-1 в порядке критического пути из ROADMAP.md, у которой
-  выполнены все зависимости. Если ВОЛНА-1 закончена — ВОЛНА-2. Замороженные задачи не брать.
-- Файл задачи — `docs/tasks/<номер>-*.md`.
+- If a number is given — `$ARGUMENTS`, take that task.
+- Otherwise: the first unfinished task of WAVE-1 in the critical path order from ROADMAP.md whose dependencies are all done. If WAVE-1 is finished — WAVE-2. Do not take frozen tasks.
+- The task file is `docs/tasks/<number>-*.md`.
 
-## 2. План
+## 2. Plan
 
-Прочитай файл задачи и `docs/BRIEF.md` §5–§6. Покажи план в 5–10 строк (файлы, шаги, проверки) и сразу
-переходи к работе, не дожидаясь ответа.
+Read the task file and `docs/BRIEF.md` §5–§6. Show the plan in 5–10 lines (files, steps, checks) and move on
+to work immediately, without waiting for a reply.
 
-## 3. Условия остановки (спроси владельца и жди)
+## 3. Stop conditions (ask the owner and wait)
 
-- нужно удалить файлы или менять то, что задача явно запрещает («Не трогать»). Небольшие правки вне раздела
-  «Файлы», без которых цель не достичь, делай сам и перечисли в отчёте;
-- миграция удаляет или необратимо меняет данные;
-- нужен ключ, цена, юридический текст или решение, которого нет в `docs/ANSWERS.md`;
-- задача явно не укладывается в 2 сессии — предложи деление на a/b;
-- тесты красные после двух попыток исправить.
+- you need to delete files or change what the task explicitly forbids ("Do not touch"). Small changes outside the "Files" section,
+  without which the goal cannot be reached, you make yourself and list in the report;
+- a migration deletes or irreversibly changes data;
+- a key, a price, legal text or a decision is needed that is not in `docs/ANSWERS.md`;
+- the task clearly does not fit into 2 sessions — propose splitting it into a/b;
+- tests are red after two attempts to fix them.
 
-## 4. Работа
+## 4. Work
 
-- Код по задаче — агент `implementer` (Sonnet), основная сессия проверяет результат. Широкий поиск — `code-scout`, полный прогон, сборка и Playwright — `test-runner` (Haiku). Другую модель — по ситуации (CLAUDE.md, «Агенты и модели»).
-- Во время работы — тесты только затронутого приложения: `bash scripts/test-backend.sh <app> 2>&1 | tail -40`.
+- Code for the task — the `implementer` agent (Sonnet); the main session checks the result. Broad search — `code-scout`; full run, build and Playwright — `test-runner` (Haiku). Another model — as the situation requires (CLAUDE.md, "Agents and models").
+- During work — tests only of the affected app: `bash scripts/test-backend.sh <app> 2>&1 | tail -40`.
 
-## 5. Проверка — в этом порядке, каждый шаг один раз
+## 5. Check — in this order, each step once
 
-1. Сверь diff с каждым пунктом «Цели» задачи и с правилами чистого кода (CLAUDE.md, «Самостоятельность и
-   результат»). Правь то, что влияет на результат или понятность, а не вкусовое.
-2. Ревью безопасности — для задач этапа 1, задачи 4.1 и любых изменений аутентификации, прав доступа, платежей,
-   загрузок и персональных данных: агент `security-reviewer`, исправь все замечания «критично» и «важно».
-3. Финальный прогон через `test-runner` — по таблице CLAUDE.md, «Проверка после кода»: только то, что касается
-   изменённого. После исправлений повторяй упавшее, а не всё подряд.
-4. E2E разрешён без вопроса (постоянное разрешение владельца): `bash scripts/e2e-run.sh <спеки>`. Скрипт сам
-   останавливает dev-стек без `-v`, поднимает e2e-стек, чистит его после прогона (даже упавшего) и возвращает
-   dev-стек. Docker недоступен или стек не поднимается — запиши в отчёт, не трать попытки.
+1. Check the diff against each point of the task's "Goal" and against the clean-code rules (CLAUDE.md, "Autonomy and
+   results"). Fix what affects the result or clarity, not matters of taste.
+2. Security review — for stage-1 tasks, task 4.1 and any changes to authentication, access rights, payments,
+   uploads and personal data: the `security-reviewer` agent; fix all "critical" and "important" findings.
+3. Final run via `test-runner` — per the CLAUDE.md table, "Post-code check": only what concerns the changed parts. After fixes, rerun what failed, not everything.
+4. E2E is allowed without asking (the owner's standing permission): `bash scripts/e2e-run.sh <specs>`. The script itself
+   stops the dev stack without `-v`, brings up the e2e stack, cleans it up after the run (even if it failed) and brings back
+   the dev stack. Docker is unavailable or the stack does not start — write it in the report, do not spend attempts.
 
-## 6. Завершение
+## 6. Completion
 
-1. Обнови `ROADMAP.md` (галочка), `PROGRESS.md`, при необходимости `docs/LAUNCH_CHECKLIST.md`.
-2. Запиши в колонку «Факт» строки задачи в `ROADMAP.md` фактическое число сессий: сколько сессий
-   ушло на задачу, включая эту (если задача шла не с первой попытки, посмотри `git log` и `PROGRESS.md`).
-   Если факт больше оценки «Сесс.», добавь в `PROGRESS.md` одну строку — почему.
-3. Проверь, что в изменениях нет `.env`, `settings.local.json`, ключей и токенов.
-4. Коммит: `git add -A` и `git commit -m "задача X.Y: <коротко>"`.
-   Если тесты красные — не коммить, остановись с отчётом.
-5. Push после коммита (постоянное разрешение владельца, 2026-10-19): `git push origin HEAD`
-   (если у ветки нет upstream — `git push -u origin HEAD`). Только текущую рабочую ветку: в `main`
-   напрямую не пушить, `--force` не использовать. Если push не прошёл — не чинить, записать в отчёт.
-6. Отчёт владельцу — не больше 10 строк: что сделано, результат тестов и push, что нужно от владельца,
-   следующая задача. Последняя строка всегда: «Дальше: /clear, затем /next».
+1. Update `ROADMAP.md` (tick), `PROGRESS.md`, and if needed `docs/LAUNCH_CHECKLIST.md`.
+2. In the "Actual" column of the task's row in `ROADMAP.md`, record the actual number of sessions: how many sessions
+   the task took, including this one (if the task did not go on the first attempt, check `git log` and `PROGRESS.md`).
+   If the actual exceeds the "Sess." estimate, add one line to `PROGRESS.md` explaining why.
+3. Check that the changes contain no `.env`, `settings.local.json`, keys or tokens.
+4. Commit: `git add -A` and `git commit -m "task X.Y: <short>"`.
+   If tests are red — do not commit, stop with a report.
+5. Push after the commit (the owner's standing permission, 2026-10-19): `git push origin HEAD`
+   (if the branch has no upstream — `git push -u origin HEAD`). Only the current working branch: do not push to `main`
+   directly, do not use `--force`. If the push fails — do not fix it, write it in the report.
+6. Report to the owner — no more than 10 lines: what was done, test results and push, what is needed from the owner,
+   the next task. The last line is always: "Next: /clear, then /next".

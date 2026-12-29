@@ -1,7 +1,7 @@
 import { API_URL } from '@/lib/config';
 /**
- * Клієнтські лічильники без ПДн (задача 8.7): POST /api/v1/metrics/event/ з одним полем key.
- * Без cookie і ідентифікаторів, fire-and-forget: помилки глушаться, на UX не впливають.
+ * Client counters without personal data (task 8.7): POST /api/v1/metrics/event/ with one field, key.
+ * No cookie and no identifiers, fire-and-forget: errors are swallowed, they do not affect the UX.
  */
 const ENDPOINT = '/api/v1/metrics/event/';
 
@@ -21,18 +21,18 @@ export function sendMetric(key: ClientMetricKey): void {
       credentials: 'omit',
     }).catch(() => undefined);
   } catch {
-    // лічильник не повинен ламати сторінку
+    // the counter must not break the page
   }
 }
 
-/** Один раз за вкладку (sessionStorage, без cookie). */
+/** Once per tab (sessionStorage, no cookie). */
 function trackVisitOnce(key: ClientMetricKey): void {
   const flag = `metric_${key}`;
   try {
     if (window.sessionStorage.getItem(flag)) return;
     window.sessionStorage.setItem(flag, '1');
   } catch {
-    // sessionStorage недоступний (приватний режим): рахуємо візит без прапора
+    // sessionStorage unavailable (private mode): we count the visit without the flag
   }
   sendMetric(key);
 }

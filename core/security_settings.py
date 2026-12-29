@@ -1,7 +1,7 @@
-"""Заголовки безопасности и HTTPS-настройки Django (задача 7.1, 12-S2, 01-S18).
+"""Security headers and HTTPS settings for Django (task 7.1, 12-S2, 01-S18).
 
-Чистая функция без обращений к os.environ и django.conf: settings.py передаёт ей окружение,
-тесты - словарь. Режим TLS_MODE тот же, что в nginx (nginx/docker-entrypoint.d).
+A pure function without access to os.environ and django.conf: settings.py passes it the environment,
+tests pass a dict. The TLS_MODE is the same as in nginx (nginx/docker-entrypoint.d).
 """
 from collections.abc import Mapping
 
@@ -27,48 +27,48 @@ def _hsts_max_age(env: Mapping) -> int:
     try:
         value = int(raw)
     except ValueError as exc:
-        raise ValueError(f'HSTS_MAX_AGE должен быть целым числом, получено {raw!r}') from exc
+        raise ValueError(f'HSTS_MAX_AGE must be an integer, got {raw!r}') from exc
     if value < 0:
-        raise ValueError('HSTS_MAX_AGE не может быть отрицательным')
+        raise ValueError('HSTS_MAX_AGE cannot be negative')
     return value
 
 
 def build_security_settings(
     env: Mapping,
-    *,  # pragma: no mutate (`*` -> `/` эквивалентен: флаги всегда передаются по имени)
+    *,  # pragma: no mutate (`*` -> `/` is equivalent: flags are always passed by name)
     debug: bool = False,
     testing: bool = False,
     auth_cookie_secure: bool = True,
 ) -> dict:
-    """Настройки заголовков безопасности по окружению.
+    """Security header settings by environment.
 
-    В dev и в тест-раннере возвращает пустой словарь: там всё идёт по HTTP.
-    TLS_MODE пустой = прежнее поведение (редирект включён, если не выключен явно);
-    при DEBUG=false без TLS_MODE ничего не отключается молча.
-    Явный SECURE_SSL_REDIRECT в окружении важнее режима (обратная совместимость с CI).
-    HSTS preload и includeSubDomains - только по флагам, по умолчанию выключены (01-S18).
+    In dev and in the test runner it returns an empty dict: everything there goes over HTTP.
+    An empty TLS_MODE = the previous behaviour (redirect on unless explicitly turned off);
+    with DEBUG=false and no TLS_MODE nothing is disabled silently.
+    An explicit SECURE_SSL_REDIRECT in the environment overrides the mode (CI compatibility).
+    HSTS preload and includeSubDomains - only by flags, disabled by default (01-S18).
     """
     if debug or testing:
         return {}
 
     mode = str(env.get('TLS_MODE', '')).strip().lower()
     if mode and mode not in TLS_MODES:
-        raise ValueError(f'TLS_MODE={mode!r} не поддерживается, допустимо: {", ".join(TLS_MODES)}')
+        raise ValueError(f'TLS_MODE={mode!r} is not supported, allowed: {", ".join(TLS_MODES)}')
 
-    # Режимы selfsigned/letsencrypt: HTTP->HTTPS редирект делает nginx, external: балансировщик.
-    # Django в них НЕ редиректит: SSR Next ходит в http://backend:8000 без X-Forwarded-Proto и
-    # получил бы 301 на https://backend:8000 (страницы остались бы без данных). Пустой режим =
-    # прежнее поведение (старый .env без TLS_MODE): редирект включён, если не выключен явно.
+    # selfsigned/letsencrypt modes: the HTTP->HTTPS redirect is done by nginx, external: by the load balancer.
+    # Django does NOT redirect in them: SSR Next goes to http://backend:8000 without X-Forwarded-Proto and
+    # would get a 301 to https://backend:8000 (pages would have no data). An empty mode = the previous
+    # behaviour (old .env without TLS_MODE): the redirect is on unless explicitly turned off.
     redirect_default = not mode
     ssl_redirect = _flag(env, 'SECURE_SSL_REDIRECT', redirect_default)
     tls_front = mode in ('selfsigned', 'letsencrypt', 'external')
-    # HSTS в Django дублирует nginx (тот скрывает заголовок апстрима и ставит свой): нужен для
-    # check --deploy и прямого доступа к backend по https.
+    # HSTS in Django duplicates nginx (which hides the upstream header and sets its own): it is needed for
+    # check --deploy and for direct access to the backend over https.
     hsts_seconds = _hsts_max_age(env) if (tls_front or (not mode and ssl_redirect)) else 0
 
     if (tls_front or ssl_redirect) and not auth_cookie_secure:
-        # Флаг стенда без TLS (.env.e2e) не должен попасть на прод с HTTPS.
-        raise ImproperlyConfigured('AUTH_COOKIE_SECURE=false допустим только при TLS_MODE=off.')
+        # A flag of a stand without TLS (.env.e2e) must not get to production with HTTPS.
+        raise ImproperlyConfigured('AUTH_COOKIE_SECURE=false is allowed only when TLS_MODE=off.')
 
     return {
         'SECURE_SSL_REDIRECT': ssl_redirect,
@@ -81,15 +81,15 @@ def build_security_settings(
         'X_FRAME_OPTIONS': 'DENY',
         'SECURE_CONTENT_TYPE_NOSNIFF': True,
         'SECURE_REFERRER_POLICY': 'strict-origin-when-cross-origin',
-        # Редирект делает nginx/балансировщик: check --deploy не должен требовать его в Django.
+        # The redirect is done by nginx / the load balancer: check --deploy must not require it in Django.
         'SILENCED_SYSTEM_CHECKS': ['security.W008'] if (tls_front and not ssl_redirect) else [],
     }
 
 
 def csrf_origins_from_site(domain: str, site_url: str, tls_mode: str) -> list[str]:
-    """CSRF_TRUSTED_ORIGINS из DOMAIN/SITE_URL, если список не задан явно.
+    """CSRF_TRUSTED_ORIGINS from DOMAIN/SITE_URL if the list is not set explicitly.
 
-    Схема: https для всех режимов, кроме off (там http). Пустой DOMAIN - берём хост из SITE_URL.
+    Scheme: https for all modes except off (there http). An empty DOMAIN - take the host from SITE_URL.
     """
     from urllib.parse import urlsplit
 

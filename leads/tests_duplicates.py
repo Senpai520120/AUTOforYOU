@@ -1,4 +1,7 @@
-"""Защита от дубля заявки (10.13): Idempotency-Key, повтор по телефону в окне, гонка, метки и счётчик «без ответа»."""
+"""
+    Duplicate lead protection (10.13): Idempotency-Key, a repeat by phone within the window, the race,
+    marks and the «без ответа» counter.
+"""
 import uuid
 from datetime import timedelta
 from unittest import mock

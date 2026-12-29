@@ -1,10 +1,13 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-/* Палітра «Графіт і лайм» (2026-11-21). Лайм — лише заливка, не колір тексту на світлому. Тёмная тема не включена (решение 11.14). */
+/*
+ * "Graphite and lime" palette (2026-11-21). Lime is only a fill, not a text color on light backgrounds. Dark
+ * theme is not enabled (decision 11.14).
+ */
 @custom-variant dark (&:is(.dark *));
 
-/* Токены в формате shadcn (OKLCH). Контраст пар — docs/design/DESIGN_SYSTEM.md. */
+/* Tokens in the shadcn format (OKLCH). The contrast of pairs — docs/design/DESIGN_SYSTEM.md. */
 :root {
   color-scheme: light;
   --radius: 0.625rem;
@@ -137,7 +140,7 @@
     overflow-wrap: break-word;
   }
 
-  /* Видимий фокус клавіатури (WCAG 2.4.7, задача 10.28): контрастна обводка через --ring. */
+  /* Visible keyboard focus (WCAG 2.4.7, task 10.28): a contrasting outline via --ring. */
   a:focus-visible,
   button:focus-visible,
   input:focus-visible,
@@ -149,7 +152,7 @@
     outline-offset: 2px;
   }
 
-  /* Шапка й підвал — завжди темні: ring на них не видна (графіт), обводка світла. */
+  /* The header and footer are always dark: the ring is not visible on them (graphite), the outline is light. */
   [data-on-dark] a:focus-visible,
   [data-on-dark] button:focus-visible,
   [data-on-dark] [tabindex]:not([tabindex="-1"]):focus-visible {
@@ -167,7 +170,7 @@ textarea[aria-invalid="true"] {
   border-color: var(--destructive);
 }
 
-/* Windows High Contrast: системні кольори замість токенів, обводка не зникає. */
+/* Windows High Contrast: system colors instead of tokens, the outline does not disappear. */
 @media (forced-colors: active) {
   a:focus-visible,
   button:focus-visible,

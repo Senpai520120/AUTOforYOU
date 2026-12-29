@@ -1,8 +1,9 @@
-"""Точки расширения калькулятора (2.6, шаг 13).
+"""Calculator extension points (2.6, step 13).
 
-Счётчик расчётов пишется в момент создания, а не по таблице Calculation: очистка анонимных расчётов
-(pricing.tasks.purge_anonymous_calculations) статистику не уменьшает. Хранилище и record_metric - metrics (8.7);
-сбой записи расчёт не ломает. ПДн и IP не передаются.
+The calculation counter is written at creation time, not from the Calculation table: cleaning
+anonymous calculations (pricing.tasks.purge_anonymous_calculations) does not reduce the statistics.
+Storage and record_metric are in metrics (8.7); a failed write does not break the calculation.
+No personal data or IP is passed.
 """
 import logging
 
@@ -15,4 +16,4 @@ def on_calculation_saved(calculation) -> None:
         from metrics.services import record_metric
         record_metric(MetricKey.CALCULATION)
     except Exception:
-        logger.warning('pricing.hooks: не вдалося записати лічильник розрахунків', exc_info=True)
+        logger.warning('pricing.hooks: failed to write the calculations counter', exc_info=True)

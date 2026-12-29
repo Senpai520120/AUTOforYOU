@@ -1,5 +1,5 @@
 """
-Тесты верификации дилеров: DealerApplication, B2B-гейтинг, wholesale-фильтрация.
+Tests of dealer verification: DealerApplication, B2B gating, wholesale filtering.
 """
 from unittest import mock
 
@@ -49,7 +49,7 @@ _APPLY_DATA = {
 }
 
 
-# ── Менеджер и строковые представления моделей ────────────────────────────────
+# ── Manager and string representations of models ────────────────────────────────
 
 class TestUserModel(APITestCase):
     def test_create_user_without_email_raises(self):
@@ -68,7 +68,7 @@ class TestUserModel(APITestCase):
     # The test settings use MD5 for speed; the production hasher is checked here.
     @override_settings(PASSWORD_HASHERS=['django.contrib.auth.hashers.PBKDF2PasswordHasher'])
     def test_password_is_stored_hashed(self):
-        # Бриф §3, пункт 7: стандартное хеширование Django, пароль в БД не лежит открытым текстом.
+        # Brief §3, item 7: standard Django hashing, the password is not stored in plain text in the DB.
         user = make_user('hash@test.com')
         stored = User.objects.values_list('password', flat=True).get(pk=user.pk)
         self.assertNotIn(TEST_PASSWORD, stored)
@@ -81,7 +81,7 @@ class TestUserModel(APITestCase):
         self.assertIn(_APPLY_DATA['company_name'], str(app))
 
 
-# ── Сервисный слой ────────────────────────────────────────────────────────────
+# ── Service layer ────────────────────────────────────────────────────────────
 
 class TestDealerApplicationService(APITestCase):
 
@@ -147,7 +147,7 @@ class TestDealerApplicationService(APITestCase):
         self.assertFalse(self.user.is_verified_dealer)
 
 
-# ── API эндпоинты ─────────────────────────────────────────────────────────────
+# ── API endpoints ─────────────────────────────────────────────────────────────
 
 class TestDealerApplyAPI(APITestCase):
 
@@ -197,7 +197,7 @@ class TestDealerApplicationStatusAPI(APITestCase):
         self.assertEqual(resp.data['status'], 'pending')
 
 
-# ── B2B гейтинг ──────────────────────────────────────────────────────────────
+# ── B2B gating ──────────────────────────────────────────────────────────────
 
 class TestB2BGating(APITestCase):
 
@@ -226,7 +226,7 @@ class TestB2BGating(APITestCase):
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
 
 
-# ── Wholesale-фильтрация в каталоге ──────────────────────────────────────────
+# ── Wholesale filtering in the catalog ──────────────────────────────────────────
 
 class TestWholesaleCatalogFilter(APITestCase):
 
@@ -285,12 +285,12 @@ class TestJWTLogout(APITestCase):
     def test_logout_blacklists_refresh(self):
         self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.access}')
         self.client.post(LOGOUT_URL, {'refresh': self.refresh_str}, format='json')
-        # Отозванный refresh не позволяет получить новый access
+        # A revoked refresh does not allow getting a new access token
         resp = self.client.post(TOKEN_REFRESH_URL, {'refresh': self.refresh_str}, format='json')
         self.assertEqual(resp.status_code, status.HTTP_401_UNAUTHORIZED)
 
     def test_logout_without_access_still_revokes(self):
-        # Задача 1.3: logout — AllowAny, чтобы выйти можно было и с протухшим access.
+        # Task 1.3: logout — AllowAny, so one can log out even with an expired access.
         resp = self.client.post(LOGOUT_URL, {'refresh': self.refresh_str}, format='json')
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         resp = self.client.post(TOKEN_REFRESH_URL, {'refresh': self.refresh_str}, format='json')
@@ -302,7 +302,7 @@ class TestJWTLogout(APITestCase):
         self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
 
 
-# ── Реєстрація: згода з умовами ──────────────────────────────────────────────
+# ── Registration: consent to the terms ──────────────────────────────────────────
 
 REGISTER_URL = '/api/v1/auth/register/'
 
@@ -336,7 +336,7 @@ class TestRegistrationConsent(APITestCase):
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
 
 
-# ── Эскалация привилегий через поле role ──────────────────────────────────────
+# ── Privilege escalation via the role field ──────────────────────────────────────
 
 PROFILE_URL = '/api/v1/auth/profile/'
 B2B_URL = '/api/v1/b2b/board/'
@@ -344,17 +344,16 @@ B2B_URL = '/api/v1/b2b/board/'
 
 class TestRoleIsNotSelfAssignable(APITestCase):
     """
-    role пользователь указывает сам при регистрации, поэтому она не должна
-    давать привилегий. Раньше значение 'admin' открывало B2B-доску и чтение
-    чужих переписок по импортным листингам.
+    The role is set by the user at registration, so it must not grant privileges. Previously the value 'admin'
+    opened the B2B board and reading other people's correspondence on import listings.
     """
 
     def setUp(self):
         super().setUp()
-        cache.clear()  # throttle register (5/hour) копится в LocMem-кэше между тестами
+        cache.clear()  # throttle register (5/hour) accumulates in the LocMem cache between tests
 
     def test_register_ignores_role_admin(self):
-        # Решение 1.2: поле role в запросе молча игнорируется (не 400): пользователь всегда buyer.
+        # Decision 1.2: the role field in the request is silently ignored (not 400): the user is always a buyer.
         resp = self.client.post(
             REGISTER_URL,
             {**_REG_BASE, 'role': 'admin', 'agreed_to_terms': True, 'confirmed_age_18': True},
@@ -367,7 +366,7 @@ class TestRoleIsNotSelfAssignable(APITestCase):
         self.assertFalse(user.is_superuser)
 
     def test_register_ignores_role_dealer(self):
-        # Раньше самовыбор dealer был разрешён; теперь dealer ставит только approve_application.
+        # Previously a self-selected dealer was allowed; now only approve_application sets dealer.
         resp = self.client.post(
             REGISTER_URL,
             {**_REG_BASE, 'role': 'dealer', 'agreed_to_terms': True, 'confirmed_age_18': True},
@@ -408,8 +407,8 @@ class TestRoleIsNotSelfAssignable(APITestCase):
         self.assertEqual(user.role, 'buyer')
 
     def test_role_admin_without_is_staff_has_no_b2b_access(self):
-        # Роль выставлена напрямую в БД — эмулируем состояние, которое
-        # раньше можно было получить через API.
+        # The role is set directly in the DB — we emulate a state that
+        # could previously be obtained via the API.
         user = make_user('fakeadmin@test.com', role='admin')
         self.assertFalse(user.is_staff)
         self.client.force_authenticate(user=user)
@@ -426,9 +425,9 @@ class TestRoleIsNotSelfAssignable(APITestCase):
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
 
     def test_profile_exposes_is_staff(self):
-        # Фронт показывает админские разделы по тому же признаку, по которому
-        # их проверяет бэкенд. Раньше is_staff в профиль не отдавался, и шапка
-        # ориентировалась на role — пользователь видел ссылку на B2B и получал 403.
+        # The front end shows admin sections by the same flag by which
+        # the backend checks them. Previously is_staff was not returned in the profile, and the header
+        # relied on role — the user saw the B2B link and got 403.
         self.client.force_authenticate(user=make_staff('staffflag@test.com', superuser=True))
         resp = self.client.get(PROFILE_URL)
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
@@ -468,13 +467,13 @@ class TestRoleIsNotSelfAssignable(APITestCase):
         self.assertFalse(user.is_staff)
 
 
-# ── Согласие на обработку ПД в заявке дилера ──────────────────────────────────
+# ── Consent to personal data processing in the dealer application ──────────────────────────────────
 
 class TestDealerApplicationConsent(APITestCase):
 
     def test_apply_without_consent_returns_400(self):
-        # Чекбокс на фронте согласие показывал, но прямой POST в API проходил
-        # мимо него — согласие нигде не фиксировалось и доказать его было нельзя.
+        # The checkbox on the front end showed consent, but a direct POST to the API passed
+        # by it — consent was not recorded anywhere and could not be proven.
         self.client.force_authenticate(user=make_user('noconsent@test.com'))
         payload = {k: v for k, v in _APPLY_DATA.items() if k != 'agreed_to_processing'}
 
@@ -501,12 +500,12 @@ class TestDealerApplicationConsent(APITestCase):
 
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
         application = DealerApplication.objects.get()
-        # Метка времени, а не булев флаг: доказывать нужно и момент тоже.
+        # A timestamp, not a boolean flag: one must prove the moment too.
         self.assertIsNotNone(application.agreed_to_processing_at)
         self.assertIsNotNone(resp.data['agreed_to_processing_at'])
 
 
-# ── Роли и права (задача 1.2) ─────────────────────────────────────────────────
+# ── Roles and rights (task 1.2) ─────────────────────────────────────────────────
 
 CONVERSATIONS_URL = '/api/v1/messages/conversations/'
 LOCAL_DETAIL = '/api/v1/local/listings/{}/'
@@ -517,7 +516,7 @@ class TestRoleHelpers(TestCase):
         broker = make_user(role='broker')
         moderator = make_user(role='moderator')
         admin = make_admin_role()
-        superuser = make_staff(superuser=True)  # role остаётся buyer
+        superuser = make_staff(superuser=True)  # role remains buyer
         buyer = make_user()
         self.assertTrue(broker.is_broker)
         self.assertFalse(broker.is_admin_role)
@@ -533,12 +532,12 @@ class TestRoleHelpers(TestCase):
         admin = make_admin_role()
         make_user(role='moderator')
         make_user(role='dealer')
-        make_staff()  # is_staff без роли
+        make_staff()  # is_staff without a role
         self.assertEqual(set(User.objects.brokers_and_admins()), {broker, admin})
 
 
 class TestImportedConversationsVisibility(TestCase):
-    """06-S9: импортные диалоги видят только broker и admin."""
+    """06-S9: import dialogs are seen only by broker and admin."""
 
     def setUp(self):
         from messaging.services import get_or_create_conversation
@@ -557,7 +556,7 @@ class TestImportedConversationsVisibility(TestCase):
     def _ids(self, user):
         resp = auth_client(user).get(CONVERSATIONS_URL)
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
-        return [c['id'] for c in resp.data['results']]  # 4.7: список пагинирован
+        return [c['id'] for c in resp.data['results']]  # 4.7: the list is paginated
 
     def test_broker_sees_imported_conversation(self):
         self.assertEqual(self._ids(self.broker), [self.conv.pk])
@@ -600,12 +599,12 @@ class TestImportedConversationNotifications(TestCase):
         from messaging.services import get_or_create_conversation
         broker = make_broker()
         admin = make_admin_role()
-        make_staff()  # is_staff без роли
+        make_staff()  # is_staff without a role
         make_moderator()
         make_dealer()
         buyer = make_user()
         listing = make_listing(make_vehicle(), make_user())
-        # 4.7: Telegram уходит после коммита (transaction.on_commit).
+        # 4.7: Telegram goes after the commit (transaction.on_commit).
         with mock.patch('integrations.tasks.send_notification') as task, self.captureOnCommitCallbacks(execute=True):
             get_or_create_conversation(buyer, 'imported', listing.pk, 'Привіт')
         recipients = [c.args[0] for c in task.delay.call_args_list]
@@ -639,7 +638,7 @@ class TestDealerApplicationAdmin(TestCase):
         model_admin = dj_admin.site._registry[DealerApplication]
         self.assertIn('status', model_admin.readonly_fields)
         self.assertIn('agreed_to_processing_at', model_admin.readonly_fields)
-        # POST формы со status=approved статус не меняет
+        # POST of the form with status=approved does not change the status
         url = f'/admin/users/dealerapplication/{self.app.pk}/change/'
         self.client.post(url, {
             'user': self.user.pk, 'company_name': 'ТОВ Авто', 'full_name': 'Іван',
@@ -653,7 +652,7 @@ class TestDealerApplicationAdmin(TestCase):
         self.assertFalse(self.user.is_verified_dealer)
 
     def test_approve_action_sets_dealer(self):
-        with self.captureOnCommitCallbacks(execute=True):  # письмо уходит после коммита (3.4a)
+        with self.captureOnCommitCallbacks(execute=True):  # the email goes after the commit (3.4a)
             resp = self.client.post('/admin/users/dealerapplication/', {
                 'action': '_approve', '_selected_action': [self.app.pk],
             })
@@ -729,7 +728,7 @@ class TestAssignRoleActions(TestCase):
         self.assertTrue(user.is_staff)
         self.assertEqual(list(user.groups.values_list('name', flat=True)), ['Модератори'])
         self.assertTrue(user.has_perm('local_listings.moderate_locallisting'))
-        # повторный запуск идемпотентен
+        # repeated run is idempotent
         self._run('assign_moderator', user)
         self.assertEqual(user.groups.count(), 1)
         self.assertEqual(user.role, 'moderator')
@@ -825,9 +824,9 @@ class TestModerationRequiresPermission(TestCase):
 
 
 class TestModeratorBoundaries(TestCase):
-    """Q10: модератор не видит платежи, тарифы, Calculation, пользователей и чужие импортные диалоги.
+    """Q10: a moderator does not see payments, tariffs, Calculation, users and others' import dialogs.
 
-    SiteSettings (1.12): модератор и брокер не открывают настройки сайта. Lead (2.1) ещё не существует.
+    SiteSettings (1.12): a moderator and a broker do not open site settings. Lead (2.1) does not exist yet.
     """
 
     def setUp(self):
@@ -885,7 +884,7 @@ class TestModeratorBoundaries(TestCase):
 
 
 class TestSellerTypeDealer(TestCase):
-    """05-Q22: seller_type=dealer только для верифицированного дилера."""
+    """05-Q22: seller_type=dealer only for a verified dealer."""
 
     def _payload(self):
         region, city = make_region_city()
@@ -897,7 +896,8 @@ class TestSellerTypeDealer(TestCase):
         )
 
     def test_unverified_user_dealer_claim_is_ignored(self):
-        # 8.6 (D1.1): тип продавца определяет сервер - заявка «дилер» не 400, а объявление private
+        # 8.6 (D1.1): the server determines the seller type - an application "dealer" gives not 400 but a private
+        # listing
         resp = auth_client(make_user()).post('/api/v1/local/listings/', self._payload(), format='json')
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
         self.assertEqual(resp.data['seller_type'], 'private')
@@ -907,10 +907,10 @@ class TestSellerTypeDealer(TestCase):
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
 
 
-# ── Ревью безопасности 1.2 ────────────────────────────────────────────────────
+# ── Security review of 1.2 ────────────────────────────────────────────────────
 
 class TestBareAdminRoleGivesNothing(TestCase):
-    """role='admin' без is_staff/is_superuser прав не даёт (самозваный admin)."""
+    """role='admin' without is_staff/is_superuser gives no rights (a self-appointed admin)."""
 
     def setUp(self):
         self.fake = make_user(role='admin')
@@ -985,7 +985,7 @@ class TestRoleAdminHardening(TestCase):
         resp = self.client.post('/admin/users/customuser/', {
             'action': 'assign_broker', '_selected_action': [target.pk],
         })
-        # 1.13: все действия требуют change - формы действий нет, POST просто показывает список.
+        # 1.13: all actions require change - there is no action form, a POST just shows the list.
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         self.assertNotContains(resp, 'name="action"')
         target.refresh_from_db()
@@ -1004,7 +1004,7 @@ class TestRoleAdminHardening(TestCase):
         self.assertEqual(list(user.groups.values_list('name', flat=True)), ['Модератори'])
 
     def test_ban_skips_staff_and_superusers(self):
-        # 1.13: сотрудников и суперпользователя не блокируют (сначала снять роль).
+        # 1.13: staff and superusers are not blocked (first remove the role).
         from users.admin import ban_users
         request = mock.MagicMock()
         request.POST = {'apply': '1', 'reason': 'Спам'}
@@ -1031,7 +1031,7 @@ class TestRoleAdminHardening(TestCase):
             'region': listing.region_id, 'city': listing.city_id,
             'images-TOTAL_FORMS': 0, 'images-INITIAL_FORMS': 0, 'seen_state': seen_state,
         })
-        # форма сохранилась (302), но owner/status из POST проигнорированы
+        # the form was saved (302), but owner/status from the POST were ignored
         self.assertEqual(resp.status_code, status.HTTP_302_FOUND)
         listing.refresh_from_db()
         self.assertEqual(listing.year, 2020)
@@ -1056,7 +1056,7 @@ class TestDemoteBareAdminMigration(TestCase):
         )
 
 
-# ─── Задача 1.3: JWT в httpOnly-cookie + CSRF ────────────────────────────────
+# ─── Task 1.3: JWT in httpOnly cookie + CSRF ────────────────────────────────
 
 REFRESH_URL = TOKEN_REFRESH_URL
 CSRF_URL = '/api/v1/auth/csrf/'
@@ -1074,7 +1074,7 @@ def _expired_access(user):
 
 
 def _load_settings(env):
-    """Отдельная копия core/settings.py с подменённым окружением (Django-настройки не трогает)."""
+    """A separate copy of core/settings.py with a substituted environment (does not touch the Django settings)."""
     import importlib.util
     import os
 
@@ -1109,7 +1109,7 @@ class CookieAuthTests(CleanCacheTestCase):
         self.assertEqual(resp.status_code, status.HTTP_204_NO_CONTENT)
         return {'HTTP_X_CSRFTOKEN': self.client.cookies['csrftoken'].value}
 
-    # 23-D20 (часть 1)
+    # 23-D20 (part 1)
     def test_login_sets_httponly_cookies(self):
         resp = self._login()
         access, refresh = resp.cookies['access'], resp.cookies['refresh']
@@ -1138,7 +1138,7 @@ class CookieAuthTests(CleanCacheTestCase):
         resp = self._login()
         self.assertEqual(resp.cookies['access']['secure'], '')
 
-    # Метка сессии для фронта (1.4): читается JS, токена не содержит.
+    # Session mark for the front end (1.4): read by JS, contains no token.
     def test_login_sets_readable_session_hint(self):
         resp = self._login()
         hint = resp.cookies['has_session']
@@ -1152,7 +1152,7 @@ class CookieAuthTests(CleanCacheTestCase):
         self.assertEqual(resp.status_code, status.HTTP_401_UNAUTHORIZED)
         self.assertEqual(resp.cookies['has_session']['max-age'], 0)
 
-    # 23-D20 (часть 2): с задачи 1.4 токены только в cookie, в теле их нет.
+    # 23-D20 (part 2): from task 1.4 tokens only in cookies, not in the body.
     def test_token_body_has_no_tokens(self):
         resp = self._login()
         self.assertEqual(resp.data, {'ok': True})
@@ -1172,7 +1172,7 @@ class CookieAuthTests(CleanCacheTestCase):
 
     def test_cookie_auth_get_profile(self):
         self._login()
-        self.client.credentials()  # только cookie, без Bearer
+        self.client.credentials()  # only cookie, without Bearer
         resp = self.client.get(PROFILE_URL)
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         self.assertEqual(resp.data['email'], self.user.email)
@@ -1195,7 +1195,7 @@ class CookieAuthTests(CleanCacheTestCase):
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED, resp.data)
 
     def test_bearer_invalid_still_401(self):
-        # Явный API-клиент с плохим токеном — 401, как в SimpleJWT.
+        # An explicit API client with a bad token — 401, as in SimpleJWT.
         self.client.credentials(HTTP_AUTHORIZATION='Bearer garbage')
         resp = self.client.get('/api/v1/pricing/rates/')
         self.assertEqual(resp.status_code, status.HTTP_401_UNAUTHORIZED)
@@ -1207,7 +1207,7 @@ class CookieAuthTests(CleanCacheTestCase):
         self.assertIn('Bearer', resp['WWW-Authenticate'])
 
     def test_forged_signature_cookie_on_protected_is_401(self):
-        # C4: токен с валидным payload, но подписанный чужим ключом, не принимается (PyJWT 2.15).
+        # C4: a token with a valid payload but signed with someone else's key is not accepted (PyJWT 2.15).
         import jwt
         from rest_framework_simplejwt.tokens import AccessToken
         payload = dict(AccessToken.for_user(self.user).payload)
@@ -1248,7 +1248,7 @@ class CookieAuthTests(CleanCacheTestCase):
         self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_refresh_from_body_without_csrf_ok(self):
-        # Bearer-клиенты шлют refresh в теле без X-CSRFToken.
+        # Bearer clients send the refresh in the body without X-CSRFToken.
         refresh = RefreshToken.for_user(self.user)
         resp = APIClient(enforce_csrf_checks=True).post(REFRESH_URL, {'refresh': str(refresh)}, format='json')
         self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.data)
@@ -1307,7 +1307,7 @@ class CookieAuthTests(CleanCacheTestCase):
         self.assertEqual(module.SIMPLE_JWT['REFRESH_TOKEN_LIFETIME'], timedelta(days=14))
 
     def test_open_cors_disables_credentials(self):
-        # Ревью 1.3: «все origin» + credentials = любой сайт читает данные по cookie.
+        # Review 1.3: "all origins" + credentials = any site reads data via the cookie.
         self.assertTrue(_load_settings({'CORS_ALLOW_ALL_ORIGINS': 'false'}).CORS_ALLOW_CREDENTIALS)
         self.assertFalse(_load_settings({'CORS_ALLOW_ALL_ORIGINS': 'true'}).CORS_ALLOW_CREDENTIALS)
 
@@ -1316,7 +1316,7 @@ class CookieAuthTests(CleanCacheTestCase):
         with self.assertRaisesMessage(ImproperlyConfigured, 'AUTH_COOKIE_SAMESITE'):
             _load_settings({'AUTH_COOKIE_SAMESITE': 'None'})
 
-    # Ревью 1.3: login-CSRF через кросс-сайтовую HTML-форму.
+    # Review 1.3: login CSRF via a cross-site HTML form.
     def test_login_form_encoded_rejected(self):
         resp = self.client.post(TOKEN_URL, {'email': self.user.email, 'password': TEST_PASSWORD})
         self.assertEqual(resp.status_code, status.HTTP_415_UNSUPPORTED_MEDIA_TYPE)
@@ -1333,7 +1333,7 @@ class CookieAuthTests(CleanCacheTestCase):
         self.assertNotEqual(resp.cookies['csrftoken'].value, before)
 
     def test_cookie_post_on_allowany_without_csrf_forbidden(self):
-        # Действие от имени вошедшего (расчёт попадёт в его историю) — только с CSRF.
+        # An action on behalf of the logged-in user (the calculation will land in their history) — only with CSRF.
         self._login()
         resp = self.client.post('/api/v1/pricing/calculate/', {}, format='json')
         self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
@@ -1353,8 +1353,8 @@ class CookieAuthTests(CleanCacheTestCase):
         resp = APIClient().post(REFRESH_URL, {'refresh': str(refresh)}, format='json')
         self.assertEqual(resp.status_code, status.HTTP_401_UNAUTHORIZED)
 
-    # Регрессия: эндпоинт без DRF-аутентификации cookie и CSRF не трогают.
-    # Ключи нужны: без них callback отвечает 503 раньше проверки полей (6.7).
+    # Regression: an endpoint without DRF cookie authentication does not touch the cookie and CSRF.
+    # The keys are needed: without them the callback answers 503 before the field check (6.7).
     @override_settings(LIQPAY_PUBLIC_KEY='test_pub', LIQPAY_PRIVATE_KEY='test_priv')
     def test_liqpay_callback_ignores_cookie_and_csrf(self):
         self._login()
@@ -1364,7 +1364,7 @@ class CookieAuthTests(CleanCacheTestCase):
 
 
 class CookieAuthAllowAnyTests(CleanCacheTestCase):
-    """09-Q7: протухшая cookie не ломает AllowAny-эндпоинты."""
+    """09-Q7: an expired cookie does not break AllowAny endpoints."""
 
     @classmethod
     def setUpTestData(cls):
@@ -1385,7 +1385,7 @@ class CookieAuthAllowAnyTests(CleanCacheTestCase):
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED, getattr(resp, 'data', None))
 
 
-# ── Журнал согласий (задача 1.14) ─────────────────────────────────────────────
+# ── Consent journal (task 1.14) ─────────────────────────────────────────────
 
 class TestConsentLogRegistration(APITestCase):
     PAYLOAD = {**_REG_BASE, 'agreed_to_terms': True, 'confirmed_age_18': True}
@@ -1572,7 +1572,7 @@ class TestConsentRecordUserDeletion(TestCase):
 
 
 class PublicDisplayNameTest(TestCase):
-    """Задача 1.9: публичное имя никогда не производится от email или телефона."""
+    """Task 1.9: the public name is never derived from an email or a phone."""
 
     def _user(self, **kw):
         from tests.factories import make_user
@@ -1610,7 +1610,7 @@ class PublicDisplayNameTest(TestCase):
         self.assertEqual(public_display_name(None), 'Користувач видалений')
 
 
-# ── Задача 6.4: мова повідомлень (LANGUAGE_CODE = 'uk') ───────────────────────
+# ── Task 6.4: message language (LANGUAGE_CODE = 'uk') ───────────────────────
 
 _RU_LETTERS = '[ыэъё]'
 
@@ -1646,7 +1646,7 @@ class UkrainianMessagesTests(CleanCacheTestCase):
         self.assertEqual(str(resp.data['detail']), 'Метод "PUT" не дозволений.')
 
 
-# ─── Блокировки и журнал (1.13) ──────────────────────────────────────────────
+# ─── Blocks and journal (1.13) ──────────────────────────────────────────────
 
 @override_settings(CAPTCHA_PROVIDER='off', CAPTCHA_ON_LOGIN=False)
 class TestUserBlock(CleanCacheTestCase):
@@ -1740,9 +1740,9 @@ class TestUserBlock(CleanCacheTestCase):
         self.assertEqual(block.unblock_reason, 'Помилка модератора')
         self.assertFalse(self.victim.is_banned)
         self.assertTrue(self.victim.is_active)
-        self.assertEqual(listing.status, 'active')  # 4.3a: блокировка бана снимается вместе с баном
+        self.assertEqual(listing.status, 'active')  # 4.3a: the ban block is lifted together with the ban
         self.assertEqual(AuditLog.objects.get(action=AuditAction.USER_UNBLOCK).reason, 'Помилка модератора')
-        # история сохраняется, новая блокировка возможна
+        # history is kept, a new block is possible
         self.assertIsNotNone(self._block('Знову'))
         self.assertEqual(self.victim.blocks.count(), 2)
 
@@ -1813,7 +1813,7 @@ class TestUserBlockBackfillMigration(TestCase):
         banned = make_user(is_banned=True, is_active=False)
         make_user()
         mig.backfill(apps, None)
-        mig.backfill(apps, None)  # повторный запуск не дублирует
+        mig.backfill(apps, None)  # a repeated run does not duplicate
         block = UserBlock.objects.get()
         self.assertEqual(block.user, banned)
         self.assertEqual(block.reason, 'Заблоковано до впровадження журналу')
@@ -1874,7 +1874,7 @@ class TestBlockAdminAction(CleanCacheTestCase):
 
 @override_settings(CAPTCHA_PROVIDER='off', CAPTCHA_ON_LOGIN=False)
 class TestBlockedLoginTiming(CleanCacheTestCase):
-    """Ревью 1.13: неудачный вход хеширует пароль одинаковое число раз для любого email."""
+    """Review 1.13: a failed login hashes the password the same number of times for any email."""
 
     def _hashes(self, email):
         from django.contrib.auth.hashers import PBKDF2PasswordHasher

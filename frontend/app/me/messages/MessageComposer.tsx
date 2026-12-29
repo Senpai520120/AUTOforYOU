@@ -44,7 +44,7 @@ export default function MessageComposer({
           aria-invalid={!!fieldError}
           disabled={waiting === 0}
           rows={2}
-          className="w-full border border-border rounded-xl px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-ring"
+          className="w-full border border-border rounded-xl px-3 py-2 text-base md:text-sm resize-none focus:outline-none focus:ring-2 focus:ring-ring"
         />
         {fieldError && <p role="alert" className="text-xs text-destructive mt-1">{fieldError}</p>}
       </div>

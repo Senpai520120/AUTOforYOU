@@ -1,7 +1,7 @@
 /**
- * E2E: джерело візиту first-touch при реєстрації (задача 2.14, Н-37).
- * UTM живуть у sessionStorage (без cookie), уходять у тілі POST реєстрації; у власній
- * вивантаженні «Мої дані» користувач бачить своє джерело.
+ * E2E: first-touch visit source at registration (task 2.14, Н-37).
+ * UTMs live in sessionStorage (no cookie) and are sent in the body of the registration POST; in their own
+ * "My data" export the user sees their own source.
  */
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
@@ -36,10 +36,10 @@ async function myExport(page: Page, email: string, password: string) {
   return (await resp.json()) as { profile: { first_touch_utm: Record<string, string> } };
 }
 
-test('успіх: UTM з калькулятора доходить до реєстрації, лежить у sessionStorage, не в cookie', async ({ page, uniqueEmail }) => {
+test('success: UTM from the calculator reaches registration, is kept in sessionStorage, not in a cookie', async ({ page, uniqueEmail }) => {
   const password = e2ePassword();
   await page.goto('/calculator?utm_source=tiktok&utm_campaign=test');
-  // UTM пишеться після гідратації: чекаємо, а не читаємо одразу після goto.
+  // UTM is written after hydration: wait, do not read it right after goto.
   await expect.poll(() => page.evaluate(() => window.sessionStorage.getItem('afy:attribution') ?? '')).toContain('tiktok');
   await page.goto('/register');
   await fillRegister(page, uniqueEmail, password);
@@ -51,7 +51,7 @@ test('успіх: UTM з калькулятора доходить до реєс
   expect(data.profile.first_touch_utm.source).toBe('tiktok');
 });
 
-test('обхід: сміття і довгий рядок у sessionStorage — реєстрація проходить, джерело порожнє', async ({ page, uniqueEmail }) => {
+test('bypass: garbage and a long string in sessionStorage — registration passes, source is empty', async ({ page, uniqueEmail }) => {
   const password = e2ePassword();
   await page.goto('/register');
   await page.evaluate(() => window.sessionStorage.setItem('afy:attribution', JSON.stringify({
@@ -63,11 +63,11 @@ test('обхід: сміття і довгий рядок у sessionStorage — 
   expect(data.profile.first_touch_utm).toEqual({});
 });
 
-test('без UTM: attribution не надсилається, реєстрація працює', async ({ page, uniqueEmail }) => {
+test('no UTM: attribution is not sent, registration works', async ({ page, uniqueEmail }) => {
   const password = e2ePassword();
   await page.goto('/register');
-  // AttributionCapture пише запис після гідратації (layout динамічний, 6.7): спершу чекаємо запис,
-  // інакше видалення може статися раніше й capture запише entry_page_url знову.
+  // AttributionCapture writes the record after hydration (layout is dynamic, 6.7): first wait for the record,
+  // otherwise the deletion may happen earlier and capture writes entry_page_url again.
   await expect
     .poll(() => page.evaluate(() => window.sessionStorage.getItem('afy:attribution')))
     .not.toBeNull();

@@ -1,27 +1,27 @@
-# Основной шаблон nginx (задача 7.1). Рендерится скриптом docker-entrypoint.d/15-afy-nginx-setup.sh
-# (envsubst по белому списку переменных) в /etc/nginx/conf.d/default.conf. Ни домена, ни email здесь нет.
-# Серверные блоки подключаются по TLS_MODE через generated/active-servers.conf.
+# Main nginx template (task 7.1). Rendered by the script docker-entrypoint.d/15-afy-nginx-setup.sh
+# (envsubst with a whitelist of variables) into /etc/nginx/conf.d/default.conf. No domain or email here.
+# Server blocks are included by TLS_MODE via generated/active-servers.conf.
 
 server_tokens off;
 proxy_headers_hash_bucket_size 128;
 client_max_body_size ${NGINX_MAX_BODY_SIZE};
 
-# Сжатие (12-Q12): статика сжимается на лету, gzip_static убран (предсжатых файлов нет).
+# Compression (12-Q12): static files are compressed on the fly, gzip_static removed (no pre-compressed files).
 gzip on;
 gzip_vary on;
 gzip_min_length 1024;
 gzip_types text/plain text/css application/javascript text/javascript application/json image/svg+xml;
 
-# Вход/регистрация (12-S10): ${NGINX_AUTH_RATE} с IP. Грубая сетка поверх лимитов Django.
+# Login/registration (12-S10): ${NGINX_AUTH_RATE} per IP. A coarse grid on top of the Django limits.
 limit_req_zone $visitor zone=auth:10m rate=${NGINX_AUTH_RATE};
-# Логин админки: ключ только для /admin/login/, у остальных путей пустой ключ = без лимита.
+# Admin login: the key is only for /admin/login/, other paths have an empty key = no limit.
 map $uri $admin_login_key {
     ~^/admin/login/$  $visitor;
     default           "";
 }
 limit_req_zone $admin_login_key zone=admin_login:10m rate=${NGINX_AUTH_RATE};
 
-# /healthz (задача 7.3): 30 запросов в минуту с IP; loopback (healthcheck контейнера) без лимита - пустой ключ.
+# /healthz (task 7.3): 30 requests per minute per IP; loopback (container healthcheck) has no limit.
 map $remote_addr $health_key {
     127.0.0.1  "";
     ::1        "";
@@ -37,8 +37,8 @@ map $remote_addr $visitor {
     default                          $binary_remote_addr;
 }
 
-# Страницы сайта (12.4): SSR Next не ограничен в backend (ключ X-Internal-SSR-Key), поэтому лимит на входе в nginx.
-# ${NGINX_PAGES_RATE} с IP; статика и картинки Next (ключ пустой) не считаются. Burst - в location /.
+# Site pages (12.4): SSR Next is not limited in the backend (X-Internal-SSR-Key), so the limit is at nginx.
+# ${NGINX_PAGES_RATE} per IP; Next static files and images (empty key) are not counted. Burst - in location /.
 # Only real files are free: a page address may end in anything (/listings/1.css is rendered like /listings/1).
 map $uri $page_client {
     ~^/_next/static/          "";
@@ -67,29 +67,29 @@ limit_req_zone $pages_key zone=pages:10m rate=${NGINX_PAGES_RATE};
 limit_req_zone $prefetch_key zone=prefetch:10m rate=${NGINX_PAGES_RATE};
 limit_req_zone $image_key zone=images:10m rate=${NGINX_PAGES_RATE};
 
-# Connection: upgrade только при наличии заголовка Upgrade (12-Q12).
+# Connection: upgrade only when the Upgrade header is present (12-Q12).
 map $http_upgrade $connection_upgrade {
     default  upgrade;
     ""       "";
 }
 
-# Referrer-Policy: значение апстрима (Next ставит no-referrer на /password-reset, задача 1.7)
-# важнее общего; без значения - строгий вариант по умолчанию. Заголовок апстрима скрывается.
+# Referrer-Policy: the upstream value (Next sets no-referrer on /password-reset, task 1.7)
+# takes precedence over the common one; without a value, the strict default applies. Header hidden.
 map $upstream_http_referrer_policy $referrer_policy_value {
     default  $upstream_http_referrer_policy;
     ""       "strict-origin-when-cross-origin";
 }
 
-# /media/ (задача 1.10, 12-S7): всё, что не картинка, отдаётся только как вложение,
-# браузер не отрисует загруженный HTML/SVG на нашем домене.
+# /media/ (task 1.10, 12-S7): everything that is not an image is served only as an attachment,
+# so the browser does not render uploaded HTML/SVG on our domain.
 map $uri $media_disposition {
     ~*\.(jpe?g|png|webp)$  "";
     default                 "attachment";
 }
 
-# Access-лог без ПДн (задача 7.2, 12-S8): путь без query ($uri, не $request_uri/$args),
-# последний октет IPv4 (и хвост IPv6) обнулён. Считается после real_ip (Cloudflare), то есть
-# анонимизируется IP клиента. Срок хранения логов с IP - LOG_RETENTION_DAYS (90).
+# Access log without personal data (task 7.2, 12-S8): path without query ($uri, not $request_uri/$args),
+# the last IPv4 octet (and the IPv6 tail) is zeroed. Computed after real_ip (Cloudflare), i.e.
+# the client IP is anonymized. Retention of logs with IPs: LOG_RETENTION_DAYS (90).
 map $remote_addr $remote_addr_anon {
     ~(?P<ip>\d+\.\d+\.\d+)\.\d+    $ip.0;
     ~(?P<ip>[^:]+:[^:]+:[^:]+):     $ip::;
@@ -105,13 +105,13 @@ log_format main_anon '$remote_addr_anon - [$time_local] "$request_method $uri_lo
                      '$status $body_bytes_sent $request_time';
 access_log /var/log/nginx/access.log main_anon;
 
-# Docker DNS: адрес backend/frontend резолвится при каждом запросе (TTL 10 с), а не один раз при старте nginx.
-# Иначе после пересоздания контейнера (новый IP) nginx шлёт на старый адрес и весь /api/ отдаёт 503.
-# proxy_pass с переменной (set $..._upstream) без URI-части передаёт исходный $request_uri без изменений.
+# Docker DNS: the backend/frontend address is resolved on every request (TTL 10 s), not once at nginx start.
+# Otherwise after the container is recreated (new IP) nginx sends to the old address and /api/ returns 503.
+# proxy_pass with a variable (set $..._upstream) and no URI part passes $request_uri unchanged.
 resolver 127.0.0.11 valid=10s ipv6=off;
 resolver_timeout 5s;
 
-# Сгенерировано скриптом: real_ip (Cloudflare), карты X-Forwarded-Proto и HSTS.
+# Generated by the script: real_ip (Cloudflare), X-Forwarded-Proto maps and HSTS.
 include /etc/nginx/generated/real-ip.conf;
 include /etc/nginx/generated/proto-map.conf;
 include /etc/nginx/generated/hsts-map.conf;

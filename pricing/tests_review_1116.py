@@ -1,4 +1,4 @@
-"""Правки ревью 2026-11-16: on_commit-инвалидация кэша, курс > 0, engine_cc для ДВС."""
+"""Review fixes of 2026-11-16: on_commit cache invalidation, rate > 0, engine_cc for ICE."""
 from decimal import Decimal as D
 
 from django.core.cache import cache
@@ -23,7 +23,7 @@ class CacheInvalidateOnCommitTests(SeededCase):
         self._warm()
         with self.captureOnCommitCallbacks(execute=False) as callbacks:
             pricing_cache.invalidate('exchange')
-            self.assertIsNotNone(cache.get(pricing_cache.KEYS['exchange']))  # до коммита ключ жив
+            self.assertIsNotNone(cache.get(pricing_cache.KEYS['exchange']))  # the key is alive until the commit
         self.assertEqual(len(callbacks), 1)
         callbacks[0]()
         self.assertIsNone(cache.get(pricing_cache.KEYS['exchange']))
@@ -85,7 +85,7 @@ class EngineCcByFuelTests(SeededCase):
 
 
 class CalculatorUxValidationTests(SeededCase):
-    """10.17: пустые обязательные поля - 400 с украинским сообщением; ЭВ без объёма допустим."""
+    """10.17: empty required fields - 400 with a Ukrainian message; EV without a volume is allowed."""
 
     def _calc_without(self, key, **extra):
         payload = {**PAYLOAD_NO_CC, **extra}
@@ -118,7 +118,7 @@ class CalculatorUxValidationTests(SeededCase):
 
 
 class PlaceNamesUkTests(SeededCase):
-    """10.17: українські назви портів і локацій в /rates/ з фолбеком на назву з коду."""
+    """10.17: Ukrainian names of ports and locations in /rates/ with a fallback to the name from the code."""
 
     def _options(self):
         return self.client.get(RATES_URL).json()['options']

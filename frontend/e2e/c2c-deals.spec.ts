@@ -1,9 +1,11 @@
 /**
- * E2E: правила угод (задача 4.6; 23-P38).
+ * E2E: deal rules (task 4.6; 23-P38).
  *
- * Дані — e2e_seed `_lifecycle_listings`: активні «[E2E] Lifecycle LcDealOk / LcDealCancel / LcDealRace» користувача
- * `lifecycle` (продавець) з діалогом із `buyer`; кожне оголошення споживає один сценарій. Сторонній — `dealer`.
- * Стек e2e збирається наново на кожен прогін (scripts/e2e-cleanup.sh).
+ * Data — e2e_seed `_lifecycle_listings`: active "[E2E] Lifecycle LcDealOk / LcDealCancel / LcDealRace" of
+ * user
+ * `lifecycle` (seller) with a dialog with `buyer`; each listing is used by one scenario. Third party —
+ * `dealer`.
+ * The e2e stack is built anew on each run (scripts/e2e-cleanup.sh).
  */
 import type { APIRequestContext, Page } from '@playwright/test';
 import { test, expect, storageStatePath, answerCookieBanner } from './fixtures';
@@ -29,7 +31,7 @@ async function dealFor(buyer: APIRequestContext, model: string): Promise<DealRow
 const card = (page: Page, model: string) =>
   page.locator('div.rounded-xl', { has: page.getByRole('link', { name: new RegExp(`Lifecycle ${model} `) }) });
 
-/** Продавець у кабінеті обирає єдиного покупця в модалці «Позначити проданим». */
+/** In the seller's cabinet, the seller picks the only buyer in the «Позначити проданим» dialog. */
 async function proposeViaUi(page: Page, model: string) {
   await page.goto('/me/local-listings');
   await card(page, model).getByRole('button', { name: /Позначити проданим/ }).click();
@@ -38,13 +40,13 @@ async function proposeViaUi(page: Page, model: string) {
   await expect(page.getByText('Пропозицію угоди надіслано покупцю!')).toBeVisible();
 }
 
-test.describe('Угоди: правила переходів (4.6)', () => {
+test.describe('Deals: transition rules (4.6)', () => {
   test.beforeEach(async ({ request }) => {
     const flags = await (await request.get('/api/v1/site-settings/')).json();
     test.skip(!flags.c2c_enabled, 'C2C вимкнено на цьому стеку');
   });
 
-  test('успіх: пропозиція -> підтвердження -> «Продано» -> відгук 5★ оновлює рейтинг', async ({ browser, api }) => {
+  test('success: offer → confirmation → «Продано» → 5★ review updates the rating', async ({ browser, api }) => {
     const sellerCtx = await browser.newContext({ storageState: storageStatePath('lifecycle') });
     const buyerCtx = await browser.newContext({ storageState: storageStatePath('buyer') });
     await answerCookieBanner(sellerCtx);
@@ -74,7 +76,7 @@ test.describe('Угоди: правила переходів (4.6)', () => {
     await buyerCtx.close();
   });
 
-  test('обхід: відмова покупця -> «Скасовано» в обох, повторне пропонування проходить, сторонній не підтвердить', async ({ browser, api }) => {
+  test('bypass: buyer refuses → «Скасовано» on both, repeated offer passes, a third party cannot confirm', async ({ browser, api }) => {
     const sellerCtx = await browser.newContext({ storageState: storageStatePath('lifecycle') });
     const buyerCtx = await browser.newContext({ storageState: storageStatePath('buyer') });
     await answerCookieBanner(sellerCtx);
@@ -106,7 +108,7 @@ test.describe('Угоди: правила переходів (4.6)', () => {
     await buyerCtx.close();
   });
 
-  test('помилка: підтвердження вже скасованої угоди показує текст сервера, повторне через API -> 400', async ({ browser, api }) => {
+  test('error: confirming an already cancelled deal shows the server text, repeated via API → 400', async ({ browser, api }) => {
     const sellerApi = await api('lifecycle');
     const buyerApi = await api('buyer');
     const id = await listingId(sellerApi, 'LcDealRace');

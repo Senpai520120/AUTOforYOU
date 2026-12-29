@@ -1,6 +1,7 @@
 import { C2CGate, c2cMetadata } from '@/components/c2c/gates';
 
-// Прапорець C2C приходить з API: рендер на кожен запит (інакше під час збірки запечеться «закрито»).
+// The C2C flag comes from the API: rendered on each request (otherwise "closed" would be baked in during
+// build).
 export const dynamic = 'force-dynamic';
 
 export async function generateMetadata() {

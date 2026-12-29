@@ -28,7 +28,7 @@ TARIFF_MODELS = (AuctionFeeTier, AuctionFixedFee, UsLandRoute, OceanFreightRate,
 
 
 def unverified_active_count(today=None) -> int:
-    """Сколько действующих тарифов ещё не проверено владельцем (пока > 0 - сайт показывает демо-баннер)."""
+    """How many active tariffs are not yet checked by the owner (while > 0 the site shows a demo banner)."""
     today = today or timezone.localdate()
     total = 0
     for model in TARIFF_MODELS:
@@ -37,7 +37,7 @@ def unverified_active_count(today=None) -> int:
 
 
 class TariffAdmin(admin.ModelAdmin):
-    """Общее для тарифов (2.6): отметка «Перевірено власником» прямо в списке и action."""
+    """Shared for tariffs (2.6): the «Перевірено власником» mark right in the list and the action."""
     actions = ['mark_verified']
     list_editable = ('is_verified',)
 
@@ -47,7 +47,7 @@ class TariffAdmin(admin.ModelAdmin):
     @admin.action(permissions=['change'], description='Позначити перевіреними')
     def mark_verified(self, request, queryset):
         updated = queryset.update(is_verified=True)
-        pricing_cache.invalidate_all()  # update() не шлёт post_save - кэш сбрасываем явно
+        pricing_cache.invalidate_all()  # update() does not send post_save - we clear the cache explicitly
         self.message_user(request, f'Позначено перевіреними: {updated}.', messages.SUCCESS)
 
     def changelist_view(self, request, extra_context=None):
@@ -103,7 +103,7 @@ class ExchangeRateAdmin(admin.ModelAdmin):
     date_hierarchy = 'date'
 
     def save_model(self, request, obj, form, change):
-        # Правка курса вручную закрепляет его: автозагрузка НБУ ручной курс не перезаписывает.
+        # A manual rate edit pins it: the NBU auto-load does not overwrite a manual rate.
         if change and 'rate' in form.changed_data:
             obj.source = RateSource.MANUAL
         super().save_model(request, obj, form, change)
@@ -126,14 +126,15 @@ class PensionFundBracketAdmin(TariffAdmin):
 
 @admin.register(CustomsCalcRule)
 class CustomsCalcRuleAdmin(TariffAdmin):
-    """Правило розмитнення (2.5, Q5): значення підтверджує митний брокер; поки не звірено - «орієнтовно»."""
+    """Customs clearance rule (2.5, Q5): the values are confirmed by the customs broker; until checked -
+«орієнтовно»."""
     list_display = ('valid_from', 'valid_to', 'pension_bracket_base', 'pension_rate_base',
                     'customs_value_includes_eu_to_ua', 'customs_value_includes_auction_fees', 'confirmed_by_broker',
                     'confirmed_at', 'is_verified')
     list_filter = ('confirmed_by_broker',)
 
     def get_readonly_fields(self, request, obj=None):
-        # «Звірено з брокером» снимает пометку «орієнтовний розрахунок» - ставит только admin-роль.
+        # «Звірено з брокером» removes the «орієнтовний розрахунок» mark - only the admin role can set it.
         fields = list(super().get_readonly_fields(request, obj))
         if not request.user.is_admin_role:
             fields += ['confirmed_by_broker', 'confirmed_at']
@@ -157,7 +158,7 @@ class AnalogPriceEstimateAdmin(TariffAdmin):
 
 @admin.register(Calculation)
 class CalculationAdmin(admin.ModelAdmin):
-    """Снимок расчёта - только просмотр (02-S4): суммы, входы и ставки не редактируются."""
+    """Calculation snapshot - read-only (02-S4): amounts, inputs and rates are not edited."""
     list_display = ('pk', 'user', 'total_usd', 'total_uah', 'is_estimate', 'created_at')
     list_filter = ('is_estimate',)
     readonly_fields = ('user', 'inputs_snapshot', 'rates_snapshot', 'breakdown', 'total_usd', 'total_uah',
@@ -171,11 +172,11 @@ class CalculationAdmin(admin.ModelAdmin):
         return False
 
     def has_delete_permission(self, request, obj=None):
-        return bool(request.user.is_superuser)  # снимок - история расчётов, удаляет только superuser
+        return bool(request.user.is_superuser)  # snapshot - calculation history, only superuser deletes it
 
 
 class ActiveNowFilter(admin.SimpleListFilter):
-    """«Діють зараз» (2.7): valid_from <= сьогодні и valid_to пусто или >= сьогодні."""
+    """«Діють зараз» (2.7): valid_from <= today and valid_to empty or >= today."""
     title = 'Діють зараз'
     parameter_name = 'active_now'
 
@@ -194,7 +195,7 @@ class ActiveNowFilter(admin.SimpleListFilter):
 
 @admin.register(UaDeliveryRate)
 class UaDeliveryRateAdmin(TariffAdmin):
-    """Доставка по Україні (2.7, Q6): сума або «Уточнюйте»; заповнює власник."""
+    """Delivery in Ukraine (2.7, Q6): an amount or «Уточнюйте»; filled in by the owner."""
     list_display = ('destination', 'eu_port', 'cost_usd', 'quote_on_request', 'sort_order',
                     'valid_from', 'valid_to', 'is_verified')
     list_filter = (ActiveNowFilter, 'quote_on_request')
@@ -203,7 +204,7 @@ class UaDeliveryRateAdmin(TariffAdmin):
 
 @admin.register(BrokerServiceFee)
 class BrokerServiceFeeAdmin(TariffAdmin):
-    """Послуги брокера (2.7, Q6): фіксована сума (за замовчуванням) або % від ціни авто на аукціоні."""
+    """Broker services (2.7, Q6): a fixed amount (by default) or % of the car's auction price."""
     list_display = ('title', 'fee_mode', 'amount_usd', 'percent', 'sort_order', 'valid_from', 'valid_to',
                     'is_verified')
     list_filter = (ActiveNowFilter, 'fee_mode')
@@ -220,7 +221,7 @@ class RepairCostRangeAdmin(TariffAdmin):
 
 @admin.register(CalculatorSettings)
 class CalculatorSettingsAdmin(admin.ModelAdmin):
-    """Тексты калькулятора (2.6): одна запись, создаёт data-миграция."""
+    """Calculator texts (2.6): one record, created by a data migration."""
     list_display = ('__str__',)
 
     def has_add_permission(self, request):

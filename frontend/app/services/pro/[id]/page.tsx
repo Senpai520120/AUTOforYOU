@@ -48,7 +48,7 @@ export default async function ProPage({ params }: Props) {
     { name: HOME_LABEL, path: '/' }, { name: SERVICES_LABEL, path: '/services' },
     { name: pro.display_name, path: `/services/pro/${pro.id}` },
   ];
-  // Structured data never names a person, only a company (СТО).
+  // Structured data never names a person, only a company (car service).
   const ldCrumbs = pro.kind === 'sto' ? crumbs : [...crumbs.slice(0, 2), { ...crumbs[2], name: 'Майстер' }];
   const facts = [
     pro.kind && PRO_KIND_LABELS[pro.kind], [pro.city_name, pro.region_name].filter(Boolean).join(', '),

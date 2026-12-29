@@ -12,11 +12,11 @@ class PricingConfig(AppConfig):
 
 @register(Tags.database)
 def check_auction_fee_tier_overlaps(app_configs=None, databases=None, **kwargs):
-    """2.17 (E9): перечисляет уже существующие пересекающиеся тиры buyer fee (только вывод).
+    """2.17 (E9): lists the already existing overlapping buyer fee tiers (output only).
 
-    Запуск: `python manage.py check --database default`. Данные не меняет.
+    Run: `python manage.py check --database default`. Does not change data.
     """
-    if not databases:  # как встроенные database-проверки Django: только при `check --database`
+    if not databases:  # like Django's built-in database checks: only with `check --database`
         return []
     from .models import AuctionFeeTier, tiers_overlap
     warnings = []
@@ -30,7 +30,7 @@ def _tier_overlap_warnings(AuctionFeeTier, tiers_overlap, alias):
 
     try:
         tiers = list(AuctionFeeTier.objects.using(alias).order_by('auction', 'member_type', 'payment_type', 'title_type', 'bid_min', 'pk'))
-    except DatabaseError:  # таблицы ещё нет (до migrate)
+    except DatabaseError:  # the table does not exist yet (before migrate)
         return []
     warnings = []
     for i, a in enumerate(tiers):

@@ -1,260 +1,260 @@
-# Тест-кейсы E2E
+# E2E test cases
 
-Разбор всех автотестов Playwright: что проверяется, к какому типу относится, и чего не покрыто.
+A review of all Playwright autotests: what is checked, which type each belongs to, and what is not covered.
 
-На 2026-12-27 — около 870 тестов в 152 файлах `frontend/e2e/*.spec.ts`. Подробно разобраны первые файлы, у остальных назначение написано в самих тестах.
+As of 2026-12-27 — about 870 tests in 152 files `frontend/e2e/*.spec.ts`. The first files are described in detail; for the rest, the purpose is written in the tests themselves.
 
-Backend-тесты (Django) сюда не входят — они разобраны в [`BACKEND_TESTS.md`](BACKEND_TESTS.md).
+Backend tests (Django) are not included here — they are described in [`BACKEND_TESTS.md`](BACKEND_TESTS.md).
 
 ---
 
-## Как запускать
+## How to run
 
-Одной командой из корня репозитория:
+With one command from the repository root:
 
 ```powershell
-scripts\e2e-run.ps1 lead.spec.ts        # Windows; без аргументов — все тесты
+scripts\e2e-run.ps1 lead.spec.ts        # Windows; without arguments — all tests
 ```
 
 ```bash
 bash scripts/e2e-run.sh lead.spec.ts    # Git Bash, Linux
 ```
 
-Скрипт сам останавливает dev-стек (данные остаются), поднимает отдельный e2e-стек, сбрасывает лимиты, создаёт данные, запускает тесты и убирает за собой. Не меняйте файлы проекта, пока собираются образы.
+The script itself stops the dev stack (data stays), starts a separate e2e stack, resets the limits, creates the data, runs the tests and cleans up after itself. Do not change the project files while the images are being built.
 
-Команды ниже — для уже поднятого стека и **только из `frontend/`**.
+The commands below are for an already running stack and **only from `frontend/`**.
 
-Запуск из корня репозитория не сработает: там нет ни `node_modules`, ни конфига, и `npx` подтянет из реестра другую версию Playwright. Раннер и библиотека окажутся разными экземплярами, и прогон упадёт с `Playwright Test did not expect test.describe() to be called here`. Признак ошибки — пути вида `frontend\e2e\catalog.spec.ts` в выводе вместо `catalog.spec.ts:16:7`.
+Running from the repository root will not work: there is neither `node_modules` nor a config, and `npx` will pull another version of Playwright from the registry. The runner and the library will be different instances, and the run will fail with `Playwright Test did not expect test.describe() to be called here`. A sign of the error is paths like `frontend\e2e\catalog.spec.ts` in the output instead of `catalog.spec.ts:16:7`.
 
-| Команда | Что делает |
+| Command | What it does |
 |---|---|
-| `npx playwright test` | Полный прогон |
-| `npm run test:e2e:ui` | UI-режим: дерево тестов, watch, trace на лету |
-| `npm run test:e2e:headed` | С видимым браузером |
-| `npm run test:e2e:debug` | Инспектор с пошаговым выполнением и Pick locator |
-| `npm run test:e2e:report` | Открыть HTML-отчёт последнего прогона |
-| `npm run test:e2e:codegen` | Запись действий в код |
-| `npx playwright test -g "текст"` | Только тесты, чьё имя содержит текст |
-| `npx playwright show-trace <путь к trace.zip>` | Trace Viewer: таймлайн, DOM на каждом шаге, сеть, консоль |
+| `npx playwright test` | Full run |
+| `npm run test:e2e:ui` | UI mode: test tree, watch, trace on the fly |
+| `npm run test:e2e:headed` | With a visible browser |
+| `npm run test:e2e:debug` | Inspector with step-by-step execution and Pick locator |
+| `npm run test:e2e:report` | Open the HTML report of the last run |
+| `npm run test:e2e:codegen` | Record actions into code |
+| `npx playwright test -g "text"` | Only tests whose name contains the text |
+| `npx playwright show-trace <path to trace.zip>` | Trace Viewer: timeline, DOM at each step, network, console |
 
-Видео, trace и скриншот пишутся **только для упавших** тестов — `retain-on-failure` в конфиге. У зелёных артефактов нет.
-
----
-
-## E2E: роли, фикстуры, `@e2e.test`, `@smoke`/`@mobile`, `fixme` (задачи 0.4 и 0.5)
-
-Отдельный стек: env — только из `.env.e2e`, боевой `.env` в контейнеры не попадает (override `docker-compose.e2e.yml`, `!override` заменяет `env_file` у `backend`, `bot`, `celery_worker`, `celery_beat`; `--env-file .env.e2e` подменяет и подстановку `${VAR}` в `docker-compose.yml`).
-
-Файл `.env.e2e` создаётся один раз из `.env.e2e.example`: он не коммитится, ключей в него не вписывать, нужен только `E2E_PASSWORD`. Подъём стека, `FLUSHALL`, `e2e_seed` и уборку делает `scripts/e2e-run.sh`.
-
-- **Нет `.env.e2e`** — Compose останавливается с «couldn't find env file … .env.e2e»; запасного `.env` нет. Лечение: `cp .env.e2e.example .env.e2e`.
-- **Ловушка 429.** Логин и расчёт калькулятора ограничены троттлингом в Redis. Несколько прогонов подряд на одном стеке упираются в 429. Свежий стек или `redis-cli FLUSHALL` на e2e-стеке (проект `autoforyou-e2e`, не боевой Redis!) — и всё зелёное.
-- **Проверка изоляции:** положить в боевой `.env` непустой `TELEGRAM_BOT_TOKEN`, поднять стек с override, `docker compose -p autoforyou-e2e exec -T backend printenv TELEGRAM_BOT_TOKEN` — пусто (то же для `bot`, `celery_worker`). Если убрать `!override`, в контейнеры попадают ключи только из боевого `.env` (например `COMPOSE_PROJECT_NAME`). CI-джоба `e2e` делает эту проверку сама с фиктивным токеном.
-
-- **Проекты:** `setup` (ждёт `/` и `/api/v1/pricing/rates/` до 200, до 180 с; логинит 4 роли), `chromium` (всё, кроме `@mobile`), `mobile-chrome` (Pixel 7) и `mobile-safari` (iPhone 13) — только `@mobile`, `firefox` — только `@smoke`.
-- **Роли:** `buyer`, `seller`, `dealer`, `staff` (`<role>@e2e.test`, пароль из `E2E_PASSWORD`). `storageState` пишется в `frontend/e2e/.auth/<role>.json` (в `.gitignore`).
-- **Фикстуры** (`e2e/fixtures.ts`): `api(role)` — API-контекст с токеном; `uniqueEmail` — `e2e-<ts>-<worker>@e2e.test`; `asRole(role)` — путь к storageState. В спеке: `test.use({ storageState: storageStatePath('buyer') })`.
-- **Теги:** `@smoke` в названии describe — публичные проверки (идут и в firefox); `@mobile` — мобильные сценарии.
-- **Регистрация** в тестах — только на `@e2e.test`; чистка: `manage.py e2e_cleanup`.
-
-Ручные проверки обхода:
-1. Неверный пароль: `$env:E2E_PASSWORD="wrong"; npx playwright test --project=setup` — `вхід buyer` падает с сообщением «неправильний E2E_PASSWORD або не виконано e2e_seed».
-2. Белый список: `$env:E2E_BASE_URL="https://example.com"; npx playwright test --list` — ошибка «не в білому списку»; с `E2E_ALLOW_REMOTE=1` конфиг загружается (только для `@smoke`).
+Video, trace and screenshot are written **only for failed** tests — `retain-on-failure` in the config. Green runs have no artifacts.
 
 ---
 
-## Сценарии задачи 0.5 (авторизованные, кабинет, cookie, мобильные)
+## E2E: roles, fixtures, `@e2e.test`, `@smoke`/`@mobile`, `fixme` (tasks 0.4 and 0.5)
 
-Данные — из `e2e_seed`, пароль — из `E2E_PASSWORD`. Банер cookie во всех спеках, кроме `cookie-banner.spec.ts`, подавляется через `addInitScript`.
+A separate stack: env only from `.env.e2e`, the production `.env` does not get into the containers (override `docker-compose.e2e.yml`, `!override` replaces `env_file` for `backend`, `bot`, `celery_worker`, `celery_beat`; `--env-file .env.e2e` also substitutes `${VAR}` in `docker-compose.yml`).
 
-| Файл | Сценарии (успех / ошибка или обход) |
+The file `.env.e2e` is created once from `.env.e2e.example`: it is not committed, keys are not to be entered into it, only `E2E_PASSWORD` is needed. Starting the stack, `FLUSHALL`, `e2e_seed` and cleanup are done by `scripts/e2e-run.sh`.
+
+- **No `.env.e2e`** — Compose stops with "couldn't find env file … .env.e2e"; there is no fallback `.env`. Fix: `cp .env.e2e.example .env.e2e`.
+- **The 429 trap.** Login and the calculator calculation are limited by throttling in Redis. Several runs in a row on one stack hit 429. A fresh stack or `redis-cli FLUSHALL` on the e2e stack (project `autoforyou-e2e`, not the production Redis!) — and everything is green again.
+- **Isolation check:** put a non-empty `TELEGRAM_BOT_TOKEN` into the production `.env`, start the stack with the override, `docker compose -p autoforyou-e2e exec -T backend printenv TELEGRAM_BOT_TOKEN` — empty (the same for `bot`, `celery_worker`). If `!override` is removed, only the keys from the production `.env` get into the containers (for example `COMPOSE_PROJECT_NAME`). The CI job `e2e` does this check itself with a fake token.
+
+- **Projects:** `setup` (waits for `/` and `/api/v1/pricing/rates/` to return 200, up to 180 s; logs in 4 roles), `chromium` (everything except `@mobile`), `mobile-chrome` (Pixel 7) and `mobile-safari` (iPhone 13) — only `@mobile`, `firefox` — only `@smoke`.
+- **Roles:** `buyer`, `seller`, `dealer`, `staff` (`<role>@e2e.test`, password from `E2E_PASSWORD`). `storageState` is written to `frontend/e2e/.auth/<role>.json` (in `.gitignore`).
+- **Fixtures** (`e2e/fixtures.ts`): `api(role)` — API context with a token; `uniqueEmail` — `e2e-<ts>-<worker>@e2e.test`; `asRole(role)` — path to storageState. In a spec: `test.use({ storageState: storageStatePath('buyer') })`.
+- **Tags:** `@smoke` in the describe name — public checks (they also run in firefox); `@mobile` — mobile scenarios.
+- **Registration** in tests — only on `@e2e.test`; cleanup: `manage.py e2e_cleanup`.
+
+Manual checks of bypass:
+1. Wrong password: `$env:E2E_PASSWORD="wrong"; npx playwright test --project=setup` — `login buyer` fails with the message «неправильний E2E_PASSWORD або не виконано e2e_seed» (wrong E2E_PASSWORD or e2e_seed not run).
+2. Allow list: `$env:E2E_BASE_URL="https://example.com"; npx playwright test --list` — error «не в білому списку» (not on the allow list); with `E2E_ALLOW_REMOTE=1` the config loads (only for `@smoke`).
+
+---
+
+## Scenarios of task 0.5 (authorized, cabinet, cookie, mobile)
+
+Data — from `e2e_seed`, password — from `E2E_PASSWORD`. The cookie banner in all specs except `cookie-banner.spec.ts` is suppressed through `addInitScript`.
+
+| File | Scenarios (success / error or bypass) |
 |---|---|
-| `auth.spec.ts` | 23-P1: верный пароль → `/me`, «Вийти», email; неверный → «Невірний email або пароль», `/login`, токенов нет. 23-P3: после «Вийти» `/me` → `/login`, токенов нет |
-| `private-pages.spec.ts` | 23-P2: гость на 7 закрытых страницах → `/login`; buyer открывает те же без редиректа (сперва ждём «Вийти» в шапке, иначе проверка URL ложно-зелёная) |
-| `cabinet.spec.ts` | 23-P5: seller видит активное и pending `[E2E]`; buyer видит диалог и контейнер; `/me/favorites`, `/deals`, `/notifications` без `pageerror` |
-| `register-flow.spec.ts` | 23-P6: регистрация → `/login?registered=1` → вход → `/me`; дубль `buyer@e2e.test` → текст сверяется с телом ответа сервера |
-| `cookie-banner.spec.ts` | 23-P7: банер на первом визите; «Лише необхідні»/«Прийняти всі» запоминаются (проверка после reload — на `/cookies`, потому что банер не рендерится до гидратации); смена выбора; «Відкликати згоду» возвращает банер; до согласия нет сторонних запросов (сравнивается хост без порта, изображения исключены) |
-| `mobile.spec.ts` (`@mobile`) | `/`, `/listings`, `/ua`, `/calculator` с h1; расчёт; вход buyer → `/me`; неверный пароль → сообщение |
+| `auth.spec.ts` | 23-P1: correct password → `/me`, «Вийти» (Log out), email; wrong → «Невірний email або пароль» (wrong email or password), `/login`, no tokens. 23-P3: after «Вийти» `/me` → `/login`, no tokens |
+| `private-pages.spec.ts` | 23-P2: a guest on 7 closed pages → `/login`; buyer opens the same without redirect (first wait for «Вийти» in the header, otherwise the URL check is falsely green) |
+| `cabinet.spec.ts` | 23-P5: seller sees the active and pending `[E2E]`; buyer sees the dialog and the container; `/me/favorites`, `/deals`, `/notifications` without `pageerror` |
+| `register-flow.spec.ts` | 23-P6: registration → `/login?registered=1` → login → `/me`; duplicate `buyer@e2e.test` → the text is checked against the body of the server response |
+| `cookie-banner.spec.ts` | 23-P7: banner on the first visit; «Лише необхідні» (Only necessary) / «Прийняти всі» (Accept all) are remembered (check after reload — on `/cookies`, because the banner is not rendered before hydration); changing the choice; «Відкликати згоду» (Withdraw consent) brings the banner back; before consent there are no third-party requests (host compared without port, images excluded) |
+| `mobile.spec.ts` (`@mobile`) | `/`, `/listings`, `/ua`, `/calculator` with h1; calculation; buyer login → `/me`; wrong password → message |
 
-## C2C: сценарий 3 и 23-P28…P40 (задача 4.8)
+## C2C: scenario 3 and 23-P28…P40 (task 4.8)
 
-Один режим стека: `C2C_ENABLED=true`, `C2C_PUBLIC_POSTING_ENABLED=true`, `PAYMENTS_ENABLED=true` (значения `.env.e2e.example`). Запуск только C2C из корня: `bash scripts/e2e-run.sh c2c-`.
+One stack mode: `C2C_ENABLED=true`, `C2C_PUBLIC_POSTING_ENABLED=true`, `PAYMENTS_ENABLED=true` (values from `.env.e2e.example`). Running only C2C from the root: `bash scripts/e2e-run.sh c2c-`.
 
-Сквозной прогон - `c2c-full-cycle.spec.ts`: свежее объявление проходит все шаги, шаги зависят друг от друга (serial).
+End-to-end run — `c2c-full-cycle.spec.ts`: a fresh ad passes all steps, the steps depend on each other (serial).
 
-| Шаг сценария 3 | Сквозной тест | Отдельные проверки функции |
+| Step of scenario 3 | End-to-end test | Separate checks of the function |
 |---|---|---|
-| Подача с фото, «На модерації», чужой видит 404 | да | P28, P31, P32: `c2c-listing-form`, `c2c-submission-limits`, `c2c-listing-fields`; чужой pending: `c2c-lifecycle` |
-| Одобрение модератором (админка, `moderator@e2e.test`) | да | Django: `local_listings` |
-| Поиск в `/ua` по марке и цене, миниатюра в карточке | да | P33, P35: `c2c-search-favorites` |
-| Избранное | да | P34: `c2c-search-favorites` |
-| Телефон | да, покупатель | P30, гость и капча: `c2c-phone` |
-| Переписка, непрочитанное | да | P37, P39: `c2c-messaging` |
-| Сделка, «Продано», отзыв, рейтинг | да | P38: `c2c-deals` |
-| ТОП: оплата, callback, место в каталоге; чужая сумма не даёт ТОП | да, второе объявление | P40: `c2c-promotion` |
-| Продление, «Продано поза сайтом», `blocked` | нет | P29: `c2c-lifecycle` |
-| Жалобы | нет | P36: `c2c-reports` |
-| Гость: «Написати» → `/login` | да | избранное и сохранение поиска: `c2c-search-favorites` |
+| Posting with a photo, «На модерації» (On moderation), a stranger sees 404 | yes | P28, P31, P32: `c2c-listing-form`, `c2c-submission-limits`, `c2c-listing-fields`; a stranger's pending: `c2c-lifecycle` |
+| Approval by the moderator (admin, `moderator@e2e.test`) | yes | Django: `local_listings` |
+| Search in `/ua` by make and price, thumbnail in the card | yes | P33, P35: `c2c-search-favorites` |
+| Favorites | yes | P34: `c2c-search-favorites` |
+| Phone | yes, buyer | P30, guest and CAPTCHA: `c2c-phone` |
+| Messaging, unread | yes | P37, P39: `c2c-messaging` |
+| Deal, «Продано» (Sold), review, rating | yes | P38: `c2c-deals` |
+| TOP: payment, callback, place in the catalog; someone else's amount does not give TOP | yes, second ad | P40: `c2c-promotion` |
+| Renewal, «Продано поза сайтом» (Sold off site), `blocked` | no | P29: `c2c-lifecycle` |
+| Reports | no | P36: `c2c-reports` |
+| Guest: «Написати» (Write) → `/login` | yes | favorites and saving a search: `c2c-search-favorites` |
 
-Телефон (375 и 390 px, `@mobile`) - `c2c-mobile.spec.ts`: фильтры, карточка, переписка, форма с фото, кабинет продавца. Рядом: `mobile.spec.ts`, `mobile-action-bar.spec.ts`, `catalog-mobile.spec.ts`.
+Phone (375 and 390 px, `@mobile`) - `c2c-mobile.spec.ts`: filters, card, messaging, form with photos, seller cabinet. Nearby: `mobile.spec.ts`, `mobile-action-bar.spec.ts`, `catalog-mobile.spec.ts`.
 
-Не покрыто этим режимом: `PAYMENTS_ENABLED=false` (проверка есть в `c2c-promotion`, на обычном стеке пропускается) и закрытая подача (`C2C_PUBLIC_POSTING_ENABLED=false`), нужны отдельные стеки.
+Not covered by this mode: `PAYMENTS_ENABLED=false` (there is a check in `c2c-promotion`, skipped on the normal stack) and closed posting (`C2C_PUBLIC_POSTING_ENABLED=false`); separate stacks are needed.
 
-### Тесты `test.fixme` (отложенные)
+### `test.fixme` tests (deferred)
 
-Список меняется, поэтому смотрите его в коде: `grep -rn "test.fixme" frontend/e2e`. В имени каждого указано, чего он ждёт. Основные причины:
+The list changes, so look at it in the code: `grep -rn "test.fixme" frontend/e2e`. The name of each one says what it is waiting for. The main reasons:
 
-- раздел закрыт флагом (задача 2.8);
-- нужен отдельный стек: `ANTISPAM_MODE=hard`, Mailpit, пустые настройки сайта;
-- в `e2e_seed` нет нужного пользователя;
-- базовые снимки экрана снимаются только на Linux.
+- the section is closed by a flag (task 2.8);
+- a separate stack is needed: `ANTISPAM_MODE=hard`, Mailpit, empty site settings;
+- there is no needed user in `e2e_seed`;
+- the baseline screenshots are taken only on Linux.
 
 ---
 
-## Тесты используют собственный seed, а не данные админки
+## Tests use their own seed, not the admin data
 
-Числа в тестах (комиссия Copart broker $5000 salvage = $504, customs value $6800 и т.п.) привязаны к placeholder-значениям, которые создают команды `seed_rates` и `seed_auction_fees` (`pricing/management/commands/`) внутри самого теста (`setUpTestData`). Тест работает на пустой тестовой БД, поэтому:
+The numbers in the tests (Copart broker fee $5000 salvage = $504, customs value $6800, etc.) are tied to placeholder values that are created by the commands `seed_rates` and `seed_auction_fees` (`pricing/management/commands/`) inside the test itself (`setUpTestData`). The test runs on an empty test DB, therefore:
 
-- правка тарифов в админке (боевая или dev-БД) тесты **не ломает** — тестовая БД с ними не пересекается;
-- правка **seed-команд** (значения ставок в `seed_rates`, `seed_auction_fees`) тесты **ломает**: ожидаемые цифры в `pricing/tests.py` и `tests/test_e2e.py::TestCalculatorAPIE2E` надо менять вместе с seed;
-- тесты, которым нужен нестандартный тариф, создают строки сами (`TestAuctionFeeBoundary`), а не опираются на seed.
+- editing the tariffs in the admin (production or dev DB) does **not** break the tests — the test DB does not overlap with them;
+- editing the **seed commands** (rate values in `seed_rates`, `seed_auction_fees`) **does** break the tests: the expected figures in `pricing/tests.py` and `tests/test_e2e.py::TestCalculatorAPIE2E` must be changed together with the seed;
+- tests that need a non-standard tariff create the rows themselves (`TestAuctionFeeBoundary`), instead of relying on the seed.
 
-E2E (Playwright) берёт данные из `e2e_seed`, а не из админки — см. раздел про роли выше.
+E2E (Playwright) takes data from `e2e_seed`, not from the admin — see the section on roles above.
 
-## Изоляция
+## Isolation
 
-Backend-тесты не зависят от `.env`, не ходят в сеть и не делят кэш между классами: ключи провайдеров обнуляются, внешние соединения роняют тест, кэш чистится (задача 0.2). Подробности — в разделе «Изоляция» файла [`BACKEND_TESTS.md`](BACKEND_TESTS.md). Данные для тестов создаются фабриками `tests/factories.py` (задача 0.6).
+Backend tests do not depend on `.env`, do not go to the network and do not share the cache between classes: provider keys are reset, external connections fail the test, the cache is cleared (task 0.2). Details — in the "Isolation" section of [`BACKEND_TESTS.md`](BACKEND_TESTS.md). Test data is created by the factories in `tests/factories.py` (task 0.6).
 
 ---
 
-## Сводка первых файлов
+## Summary of the first files
 
-Ниже — первые 6 файлов, с которых начинались тесты. Число тестов в них могло измениться.
+Below are the first 6 files with which the tests started. The number of tests in them may have changed.
 
-| Файл | Тестов | О чём |
+| File | Tests | About |
 |---|---|---|
-| `home.spec.ts` | 5 | Главная страница |
-| `test-1.spec.ts` | 5 | Шапка сайта |
-| `catalog.spec.ts` | 5 | Каталог импорта и калькулятор |
-| `register.spec.ts` | 5 | Регистрация и согласие с условиями |
-| `negative.spec.ts` | 9 | Валидация форм |
-| `ssr.spec.ts` | 4 | Серверный рендер и sitemap |
+| `home.spec.ts` | 5 | Home page |
+| `test-1.spec.ts` | 5 | Site header |
+| `catalog.spec.ts` | 5 | Import catalog and calculator |
+| `register.spec.ts` | 5 | Registration and agreement to the terms |
+| `negative.spec.ts` | 9 | Form validation |
+| `ssr.spec.ts` | 4 | Server rendering and sitemap |
 
 ---
 
 ## Happy path
 
-### Главная страница — `home.spec.ts`
+### Home page — `home.spec.ts`
 
-| Тест | Что проверяет |
+| Test | What it checks |
 |---|---|
-| hero веде в калькулятор і в каталог | Заголовок виден, кнопка ведёт на `/calculator` |
-| блок «Два напрямки» розводить імпорт і локальний каталог | Две ссылки указывают на `/listings` и `/ua` |
-| «Як це працює» містить чотири етапи по порядку | Ровно 4 шага, каждый на своём месте |
-| блок вартості перелічує статті і веде в калькулятор | Названы мито 10%, ПДВ 20%, пенсійний збір; кнопка открывает калькулятор |
-| футер описує обидва напрямки | Есть «Оголошення по Україні», нет «маркетплейс авто з США» |
+| hero links to the calculator and the catalog | The heading is visible, the button leads to `/calculator` |
+| block «Два напрямки» (Two directions) separates import and the local catalog | Two links point to `/listings` and `/ua` |
+| «Як це працює» (How it works) contains four stages in order | Exactly 4 steps, each in its place |
+| cost block lists the items and leads to the calculator | The 10% duty, 20% VAT and the pension fee are named; the button opens the calculator |
+| footer describes both directions | «Оголошення по Україні» (Ads in Ukraine) is present, «маркетплейс авто з США» (car marketplace from the USA) is absent |
 
-### Шапка — `test-1.spec.ts`
+### Header — `test-1.spec.ts`
 
-| Тест | Что проверяет |
+| Test | What it checks |
 |---|---|
-| логотип веде на головну | С `/calculator` клик по лого возвращает на `/` |
-| навігація веде на три основні розділи | `href` у «Пригін/аукціон», «Авто в Україні», «Калькулятор» |
-| гостю показані вхід і реєстрація | Ссылки на `/login` и `/register` |
-| перехід у каталог України через шапку | Клик приводит на `/ua`, заголовок на месте |
+| logo leads to the home page | From `/calculator` a click on the logo returns to `/` |
+| navigation leads to three main sections | `href` of «Пригін/аукціон» (Import/auction), «Авто в Україні» (Cars in Ukraine), «Калькулятор» (Calculator) |
+| a guest sees login and registration | Links to `/login` and `/register` |
+| transition to the Ukrainian catalog through the header | A click leads to `/ua`, the heading is in place |
 
-### Каталог и калькулятор — `catalog.spec.ts`
+### Catalog and calculator — `catalog.spec.ts`
 
-| Тест | Что проверяет |
+| Test | What it checks |
 |---|---|
-| сторінка каталогу відповідає 200 і рендерить заголовок | Статус ответа и `h1` |
-| форма містить підписані поля і демо-банер | Поля находятся **по подписи** (`getByLabel`), баннер виден |
-| розрахунок повертає повну деталізацію вартості | Заполнение формы → все статьи разбивки → итог не прочерк |
+| the catalog page responds 200 and renders the heading | The response status and `h1` |
+| the form contains labeled fields and the demo banner | Fields are found **by label** (`getByLabel`), the banner is visible |
+| the calculation returns the full cost breakdown | Filling in the form → all breakdown items → the total is not a dash |
 
-### Регистрация — `register.spec.ts`
+### Registration — `register.spec.ts`
 
-| Тест | Что проверяет |
+| Test | What it checks |
 |---|---|
-| форма містить поля і чекбокс згоди | Поле email и чекбокс, чекбокс снят по умолчанию |
-| посилання «Умовами використання» відкриває сторінку умов | Реальный переход в новую вкладку, URL и заголовок |
-| посилання «Політикою конфіденційності» відкриває сторінку політики | То же для `/privacy` |
-| футер містить посилання на юридичні документи | Четыре ссылки внутри `contentinfo` |
+| the form contains fields and the consent checkbox | The email field and the checkbox; the checkbox is unchecked by default |
+| the link «Умовами використання» (Terms of use) opens the terms page | A real transition to a new tab, the URL and the heading |
+| the link «Політикою конфіденційності» (Privacy policy) opens the policy page | The same for `/privacy` |
+| the footer contains links to legal documents | Four links inside `contentinfo` |
 
-### Серверный рендер — `ssr.spec.ts`
+### Server rendering — `ssr.spec.ts`
 
-Все четыре гоняются с **выключенным JavaScript** — это то, что видит поисковый робот без выполнения скриптов.
+All four run with **JavaScript disabled** — this is what a search robot sees without executing scripts.
 
-| Тест | Что проверяет |
+| Test | What it checks |
 |---|---|
-| каталог України віддає вміст без JavaScript | Заголовок, содержимое каталога, отсутствие скелетона |
-| каталог імпорту віддає вміст без JavaScript | То же для `/listings` |
-| головна віддає блоки без JavaScript | Hero и обе секции в HTML |
-| sitemap містить каталог України | `/ua`, `/listings`, `/refund` в `sitemap.xml` |
+| the Ukrainian catalog serves content without JavaScript | Heading, catalog content, absence of a skeleton |
+| the import catalog serves content without JavaScript | The same for `/listings` |
+| the home page serves blocks without JavaScript | Hero and both sections in the HTML |
+| sitemap contains the Ukrainian catalog | `/ua`, `/listings`, `/refund` in `sitemap.xml` |
 
 ---
 
 ## Negative path
 
-Этой части ТЗ уделяет отдельное внимание — и не зря: до недавнего времени негативных кейсов в проекте почти не было, suite проверял только счастливый путь.
+This part of the spec gets special attention — and not in vain: until recently there were almost no negative cases in the project, the suite checked only the happy path.
 
-### Регистрация — `negative.spec.ts`
+### Registration — `negative.spec.ts`
 
-| Тест | Некорректный ввод | Ожидаемая реакция | Чем подтверждается |
+| Test | Incorrect input | Expected reaction | What confirms it |
 |---|---|---|---|
-| невалідний email блокується браузером | `не-email` | Форма не отправляется | `validity.typeMismatch === true` |
-| паролі, що не збігаються | Разные пароли | Ошибка от сервера | Текст «Паролі не збігаються» виден |
-| повторна реєстрація на той самий email | Второй раз тот же email | Отказ | Видимый текст совпадает с текстом из ответа API (`waitForResponse`) |
-| надто простий пароль | `12345678` | Отказ валидатора Django | Видимый текст совпадает с текстом из ответа API (`waitForResponse`) |
+| an invalid email is blocked by the browser | `не-email` | The form is not submitted | `validity.typeMismatch === true` |
+| passwords that do not match | Different passwords | An error from the server | The text «Паролі не збігаються» (Passwords do not match) is visible |
+| repeat registration with the same email | The same email a second time | Refusal | The visible text matches the text from the API response (`waitForResponse`) |
+| a password that is too simple | `12345678` | Refusal by the Django validator | The visible text matches the text from the API response (`waitForResponse`) |
 
-### Калькулятор — `negative.spec.ts`
+### Calculator — `negative.spec.ts`
 
-| Тест | Некорректный ввод | Чем подтверждается |
+| Test | Incorrect input | What confirms it |
 |---|---|---|
-Во всех кейсах: за 2 с нет `POST /pricing/calculate/` (`expectNoRequest` из `helpers/network.ts`) и нет заголовка результата.
+In all cases: within 2 s there is no `POST /pricing/calculate/` (`expectNoRequest` from `helpers/network.ts`) and no result heading.
 
-| Тест | Некорректный ввод | Чем подтверждается |
+| Test | Incorrect input | What confirms it |
 |---|---|---|
-| відʼємна ціна | `-5000` | `validity.rangeUnderflow === true` |
-| нечислова ціна | Буквы с клавиатуры | Поле осталось пустым, `validity.valueMissing === true` |
-| обʼєм двигуна понад ліміт | `99999` при `max=10000` | `validity.rangeOverflow === true` |
-| рік випуску раніше 1990 | `1200` при `min=1990` | `validity.rangeUnderflow === true` |
-| порожня форма | Все поля пустые | `valueMissing` у цены; у объёма и года значение «0» (находка: страница превращает пустое поле в 0) |
+| negative price | `-5000` | `validity.rangeUnderflow === true` |
+| non-numeric price | Letters typed on the keyboard | The field stayed empty, `validity.valueMissing === true` |
+| engine volume above the limit | `99999` with `max=10000` | `validity.rangeOverflow === true` |
+| model year before 1990 | `1200` with `min=1990` | `validity.rangeUnderflow === true` |
+| empty form | All fields empty | `valueMissing` for the price; the volume and year have the value "0" (finding: the page turns an empty field into 0) |
 
-### Прочие негативные
+### Other negative
 
-| Тест | Файл | Что проверяет |
+| Test | File | What it checks |
 |---|---|---|
-| без згоди форма не відправляється | `register.spec.ts` | Уникальный email; защита 1: `valueMissing` у чекбокса и за 2 с нет `POST /auth/register/`; защита 2: после снятия `required` страница показывает «Необхідно погодитися з Умовами…» и запроса по-прежнему нет |
-| невідомий маршрут повертає 404 | `catalog.spec.ts` | Статус 404 и страница «Сторінку не знайдено» |
-| гостю не показані розділи кабінету | `test-1.spec.ts` | Нет уведомлений, сообщений и кнопки «Вийти» |
+| without consent the form is not submitted | `register.spec.ts` | Unique email; defense 1: `valueMissing` on the checkbox and within 2 s there is no `POST /auth/register/`; defense 2: after removing `required`, the page shows «Необхідно погодитися з Умовами…» (You must agree to the Terms…) and there is still no request |
+| an unknown route returns 404 | `catalog.spec.ts` | Status 404 and the page «Сторінку не знайдено» (Page not found) |
+| cabinet sections are not shown to a guest | `test-1.spec.ts` | No notifications, messages or «Вийти» button |
 
-### Проверка отсутствия элемента
+### Checking the absence of an element
 
-| Тест | Файл | Что проверяет |
+| Test | File | What it checks |
 |---|---|---|
-| демо-банер на каталозі не показується | `catalog.spec.ts` | `DemoBanner` рендерится только на `/calculator` |
+| the demo banner is not shown on the catalog | `catalog.spec.ts` | `DemoBanner` renders only on `/calculator` |
 
 ---
 
-## Как отличить настоящий тест от фальшиво-зелёного
+## How to tell a real test from a falsely green one
 
-Правило простое: **зелёный прогон ничего не доказывает**. Доказывает только то, что тест краснеет, когда проверяемое поведение ломается.
+The rule is simple: **a green run proves nothing**. Only the fact that the test turns red when the checked behavior breaks proves anything.
 
-В этом проекте фальшиво-зелёные тесты уже были — три из девяти. Полезно помнить, как они выглядели.
+In this project there were already falsely green tests — three out of nine. It is useful to remember what they looked like.
 
-**1. Локатор объявлен и не проверен**
+**1. A locator is declared and not checked**
 
 ```ts
 test('demo banner is visible on catalog page', async ({ page }) => {
   await page.goto('/listings');
-  const banner = page.locator('[role="alert"]');   // объявлен
-  await expect(page.locator('main')).toBeVisible(); // а проверяется main
+  const banner = page.locator('[role="alert"]');   // declared
+  await expect(page.locator('main')).toBeVisible(); // but main is checked
 });
 ```
 
-Тест зелёный всегда. Причём `DemoBanner` на `/listings` не рендерится вообще — проверять там было нечего.
+The test is always green. Moreover, `DemoBanner` is not rendered on `/listings` at all — there was nothing to check there.
 
-**2. Действие обёрнуто в условие**
+**2. An action wrapped in a condition**
 
 ```ts
 const submitBtn = page.locator('button[type="submit"]');
@@ -264,40 +264,40 @@ if (await submitBtn.count() > 0) {
 }
 ```
 
-Исчезнет кнопка — тест останется зелёным. Плюс `waitForTimeout` вместо ожидания результата: три секунды на пустом месте.
+If the button disappears, the test stays green. Plus `waitForTimeout` instead of waiting for the result: three seconds on an empty spot.
 
-**3. Бессмысленный ассерт**
+**3. A meaningless assertion**
 
 ```ts
 await expect(page.locator('text=500')).not.toBeVisible();
 ```
 
-Страница ошибки Django и Next так не выглядит. Проверка не сработает никогда.
+The Django and Next error page does not look like this. The check will never fire.
 
-### Приём: проверка мутацией
+### Technique: checking by mutation
 
-Перед тем как считать тест готовым — сломать проверяемое поведение и убедиться, что тест покраснел.
+Before considering a test ready — break the checked behavior and make sure the test turns red.
 
-Так проверялись тесты калькулятора: из формы удалили **один** `htmlFor`, пересобрали контейнер, прогнали. Покраснели ровно два теста из пяти — те, что зависят от этого поля. Три остальных остались зелёными. После этого разметку восстановили.
+This is how the calculator tests were checked: **one** `htmlFor` was removed from the form, the container was rebuilt, the run was done. Exactly two tests out of five turned red — those that depend on this field. The other three stayed green. After that the markup was restored.
 
-Так же проверялись тесты SSR: каталоги откатили к клиентской версии — покраснели ровно два теста серверного рендера, домашняя и sitemap не затронуты.
+The SSR tests were checked the same way: the catalogs were rolled back to the client version — exactly two server rendering tests turned red, the home page and the sitemap were not affected.
 
-### Приём: подтверждать причину, а не только следствие
+### Technique: confirm the cause, not only the consequence
 
-Негативный тест, который проверяет только отсутствие результата, останется зелёным и тогда, когда форма сломалась целиком и не отправляется вообще.
+A negative test that checks only the absence of a result stays green even when the form is broken as a whole and is not submitted at all.
 
 ```ts
-await expect(page.getByRole('heading', { name: RESULT })).toHaveCount(0);   // следствие
-expect(await price.evaluate((el: HTMLInputElement) => el.validity.rangeUnderflow)).toBe(true);  // причина
+await expect(page.getByRole('heading', { name: RESULT })).toHaveCount(0);   // consequence
+expect(await price.evaluate((el: HTMLInputElement) => el.validity.rangeUnderflow)).toBe(true);  // cause
 ```
 
 ---
 
-## Чего не покрыто и почему
+## What is not covered and why
 
-| Что | Почему |
+| What | Why |
 |---|---|
-| Настоящая оплата LiqPay | Нужны реальные ключи и публичный HTTPS-адрес для ответа LiqPay |
-| Настоящие письма и Telegram | В e2e-стеке ключей нет, отправка проверяется Django-тестами с подменой |
-| Внешний вид страниц | Базовые снимки экрана ещё не сняты (`visual.spec.ts`) |
-| Закрытые разделы | Открываются флагами из `core/modules.py`; на e2e-стеке часть выключена |
+| Real LiqPay payment | Needs real keys and a public HTTPS address for the LiqPay response |
+| Real emails and Telegram | The e2e stack has no keys; sending is checked by Django tests with a substitute |
+| Appearance of the pages | Baseline screenshots have not been taken yet (`visual.spec.ts`) |
+| Closed sections | Opened by flags from `core/modules.py`; on the e2e stack some are off |

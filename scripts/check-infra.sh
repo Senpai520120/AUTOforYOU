@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Все проверки инфраструктуры одной командой: то же, что джоба infra-lint и шаг nginx -t в CI.
-# Запуск: ./scripts/check-infra.sh [раздел ...]   без аргументов - все разделы.
-# Разделы: lf shellcheck compose nginx shell-tests cloudflare
-# Нужен Docker (кроме lf; shellcheck - если нет локального). На Windows (Git Bash) shell-тесты
-# идут в ubuntu:24.04: NTFS не хранит права файлов, и test_deploy.sh там ложно падает.
-# Код возврата 0 = все выбранные разделы прошли.
-# shellcheck disable=SC2317,SC2329  # функции check_* вызываются по имени раздела ("check_${s//-/_}")
+# All infrastructure checks in one command: the same as the infra-lint job and the nginx -t step in CI.
+# Run: ./scripts/check-infra.sh [section ...]   no arguments - all sections.
+# Sections: lf shellcheck compose nginx shell-tests cloudflare
+# Needs Docker (except lf; shellcheck - if there is no local one). On Windows (Git Bash) shell tests
+# run in ubuntu:24.04: NTFS does not store file permissions, and test_deploy.sh falsely fails there.
+# Exit code 0 = all selected sections passed.
+# shellcheck disable=SC2317,SC2329  # check_* functions are called by section name ("check_${s//-/_}")
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$ROOT" || exit 1
-export MSYS_NO_PATHCONV=1   # Git Bash не переписывает пути внутри контейнеров
+export MSYS_NO_PATHCONV=1   # Git Bash does not rewrite paths inside containers
 NGINX_IMAGE=nginx:1.31-alpine
 SHELLCHECK_IMAGE=koalaman/shellcheck:v0.9.0
 LINUX_IMAGE=ubuntu:24.04
@@ -18,23 +18,23 @@ ALL_SECTIONS="lf shellcheck compose nginx shell-tests cloudflare"
 
 hostpath() { if command -v cygpath > /dev/null; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
 is_windows() { case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) return 0;; *) return 1;; esac; }
-need_docker() { docker info > /dev/null 2>&1 || { echo "Docker недоступен: запустите Docker Desktop" >&2; return 1; }; }
+need_docker() { docker info > /dev/null 2>&1 || { echo "Docker is unavailable: start Docker Desktop" >&2; return 1; }; }
 
 check_lf() {
     local bad=0
     git ls-files --eol -- '*.sh' | awk '$1 != "i/lf" {print; bad=1} END {exit bad}' || bad=1
-    # -U: grep в Git Bash иначе срезает \r и CRLF не видит.
-    if git ls-files -z '*.sh' | xargs -0 grep -lIU $'\r'; then echo "CRLF в *.sh" >&2; bad=1; fi
-    # Запускаемые скрипты - с битом исполнения в git: с Windows он теряется, на Linux «Permission denied»
-    # (2026-11-16: init-letsencrypt.sh, update-cloudflare-ips.sh, tests/test_image_tag.sh). lib-*.sh подключаются через source.
+    # -U: grep in Git Bash otherwise strips \r and does not see CRLF.
+    if git ls-files -z '*.sh' | xargs -0 grep -lIU $'\r'; then echo "CRLF in *.sh" >&2; bad=1; fi
+    # Runnable scripts must have the execute bit in git: on Windows it is lost ("Permission denied" on Linux)
+    # (2026-11-16: init-letsencrypt.sh, update-cloudflare-ips.sh, tests/test_image_tag.sh). lib-*.sh: source.
     local noexec
     noexec=$(git ls-files -s -- 'scripts/*.sh' 'scripts/tests/*.sh' deploy.sh | awk '$1 != "100755" && $4 !~ /\/lib-[^\/]*\.sh$/ {print $4}')
-    if [ -n "$noexec" ]; then echo "без бита исполнения (git update-index --chmod=+x):" >&2; echo "$noexec" >&2; bad=1; fi
+    if [ -n "$noexec" ]; then echo "without execute bit (git update-index --chmod=+x):" >&2; echo "$noexec" >&2; bad=1; fi
     return "$bad"
 }
 
 check_shellcheck() {
-    # SC1007 исключён: `DATABASE_URL= REDIS_URL= cmd` в scripts/test-backend.sh - намеренное обнуление переменных.
+    # SC1007 is excluded: `DATABASE_URL= REDIS_URL= cmd` in scripts/test-backend.sh clears them on purpose.
     local files=(deploy.sh docker/*.sh docker/backup/*.sh scripts/*.sh scripts/tests/*.sh)
     if command -v shellcheck > /dev/null; then
         shellcheck -e SC1007 "${files[@]}"
@@ -46,10 +46,10 @@ check_shellcheck() {
 
 check_compose() {
     need_docker || return 1
-    # docker-compose.yml требует .env и .env.e2e (required: true). Существующие файлы не трогаем,
-    # недостающие создаём на время проверки и удаляем.
+    # docker-compose.yml requires .env and .env.e2e (required: true). Existing files are not touched,
+    # missing ones are created for the check and removed afterwards.
     local made_env=0 made_e2e=0 rc=0 empty
-    # Пустой env-файл вместо /dev/null: docker compose на Windows не понимает /dev/null.
+    # An empty env file instead of /dev/null: docker compose on Windows does not understand /dev/null.
     empty=$(mktemp)
     [ -f .env ] || { : > .env; made_env=1; }
     [ -f .env.e2e ] || { cp .env.e2e.example .env.e2e; made_e2e=1; }
@@ -64,8 +64,8 @@ check_compose() {
     return "$rc"
 }
 
-# nginx из шаблонов: setup-скрипт и команда после него. Аргументы - переменные окружения, последний - команда.
-# Вывод (предупреждения setup-скрипта) показывается только при ошибке.
+# nginx from templates: the setup script and the command after it. Last argument is the command.
+# Output (setup script warnings) is shown only on error.
 nginx_run() {
     local envs=() cmd out rc
     while [ $# -gt 1 ]; do envs+=(-e "$1"); shift; done
@@ -73,7 +73,7 @@ nginx_run() {
     out=$(docker run --rm --add-host backend:127.0.0.1 --add-host frontend:127.0.0.1 \
         -v "$(hostpath "$ROOT/nginx"):/nginx-src:ro" -e DOMAIN=ci.example.test "${envs[@]}" \
         "$NGINX_IMAGE" sh -c ". /nginx-src/docker-entrypoint.d/15-afy-nginx-setup.sh && $cmd" 2>&1); rc=$?
-    [ "$rc" = 0 ] || printf '%s\n' "$out" | grep -v 'ВНИМАНИЕ' | tail -5 >&2
+    [ "$rc" = 0 ] || printf '%s\n' "$out" | grep -v 'WARNING' | tail -5 >&2
     return "$rc"
 }
 
@@ -83,30 +83,30 @@ check_nginx() {
     for mode in off external selfsigned letsencrypt; do
         nginx_run TLS_MODE="$mode" TRUSTED_PROXY_IPS=10.0.0.0/8 'nginx -t' || { echo "nginx -t: TLS_MODE=$mode" >&2; bad=1; }
     done
-    # CAPTCHA_PROVIDER=turnstile: домен Turnstile сам попадает в CSP (иначе капча не загрузится).
+    # CAPTCHA_PROVIDER=turnstile: the Turnstile domain gets into the CSP by itself (else the captcha fails).
     nginx_run TLS_MODE=off CAPTCHA_PROVIDER=turnstile 'grep -rq challenges.cloudflare.com /etc/nginx/' \
-        || { echo "Turnstile не попал в CSP" >&2; bad=1; }
-    # Аналитика (3.5): домены GA4 и Cloudflare WA - в CSP только при заданных ID и только корректных.
+        || { echo "Turnstile is not in CSP" >&2; bad=1; }
+    # Analytics (3.5): GA4 and Cloudflare WA domains are in the CSP only when IDs are set and correct.
     nginx_run TLS_MODE=off GA4_MEASUREMENT_ID=G-TEST000000 CLOUDFLARE_ANALYTICS_TOKEN=CFTEST0000000000 \
         'nginx -t && grep -rq www.googletagmanager.com /etc/nginx/ && grep -rq static.cloudflareinsights.com /etc/nginx/' \
-        || { echo "GA4/Cloudflare WA не попали в CSP" >&2; bad=1; }
+        || { echo "GA4/Cloudflare WA are not in CSP" >&2; bad=1; }
     nginx_run TLS_MODE=off '! grep -rqE "googletagmanager|google-analytics|cloudflareinsights" /etc/nginx/' \
-        || { echo "домены аналитики в CSP без ID" >&2; bad=1; }
+        || { echo "analytics domains in CSP without IDs" >&2; bad=1; }
     nginx_run TLS_MODE=off 'GA4_MEASUREMENT_ID=G-"><script>' '! grep -rqE "googletagmanager|google-analytics" /etc/nginx/' \
-        || { echo "некорректный GA4_MEASUREMENT_ID попал в CSP" >&2; bad=1; }
-    # Cloudflare без файла диапазонов: nginx обязан не стартовать.
+        || { echo "invalid GA4_MEASUREMENT_ID got into CSP" >&2; bad=1; }
+    # Cloudflare without a range file: nginx must fail to start.
     if nginx_run CLOUDFLARE_PROXY=true 'true' 2> /dev/null; then
-        echo "CLOUDFLARE_PROXY=true без файла диапазонов должен падать" >&2; bad=1
+        echo "CLOUDFLARE_PROXY=true without a range file must fail" >&2; bad=1
     fi
     return "$bad"
 }
 
-# Запускает тест, показывает только провалы (весь вывод - если тест упал без строк FAIL).
+# Runs a test and shows only failures (the whole output if the test failed without FAIL lines).
 run_quiet() {
     local out rc
     out=$("$@" 2>&1); rc=$?
     if [ "$rc" != 0 ]; then
-        grep -E '^FAIL|Провалено' <<< "$out" || tail -20 <<< "$out"
+        grep -E '^FAIL|Failed' <<< "$out" || tail -20 <<< "$out"
     fi
     return "$rc"
 }
@@ -122,7 +122,7 @@ check_shell_tests() {
             run_quiet "scripts/tests/$t.sh" || bad=1
         fi
     done
-    # Отдельно и всегда на хосте: нужен openssl (в ubuntu:24.04 его нет, в Git Bash есть), права файлов не важны.
+    # Separately and always on the host: needs openssl (ubuntu:24.04 has none, Git Bash has it).
     echo "-- test_check_tls"
     run_quiet scripts/tests/test_check_tls.sh || bad=1
     return "$bad"
@@ -137,15 +137,15 @@ sections=("$@")
 [ ${#sections[@]} -gt 0 ] || read -r -a sections <<< "$ALL_SECTIONS"
 results=() failed=0
 for s in "${sections[@]}"; do
-    case " $ALL_SECTIONS " in *" $s "*) ;; *) echo "Неизвестный раздел: $s (есть: $ALL_SECTIONS)" >&2; exit 2;; esac
+    case " $ALL_SECTIONS " in *" $s "*) ;; *) echo "Unknown section: $s (available: $ALL_SECTIONS)" >&2; exit 2;; esac
     echo "=== $s"
     start=$SECONDS
     if "check_${s//-/_}"; then
-        results+=("ok   $s ($((SECONDS - start)) с)")
+        results+=("ok   $s ($((SECONDS - start)) s)")
     else
-        results+=("FAIL $s ($((SECONDS - start)) с)"); failed=1
+        results+=("FAIL $s ($((SECONDS - start)) s)"); failed=1
     fi
 done
-echo "=== Итог"
+echo "=== Summary"
 printf '%s\n' "${results[@]}"
 exit "$failed"

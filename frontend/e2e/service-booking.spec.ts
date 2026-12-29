@@ -1,5 +1,6 @@
 /**
- * Booking calendar (task 9.74). The e2e stack runs with SERVICE_BOOKING_ENABLED=true; the master is the seeded
+ * Booking calendar (task 9.74). The e2e stack runs with SERVICE_BOOKING_ENABLED=true; the master is the
+ * seeded
  * "[E2E] Майстер" (seller@e2e.test), the client is buyer@e2e.test and becomes eligible by opening the phone.
  */
 import { test, expect, storageStatePath } from './fixtures';
@@ -11,7 +12,7 @@ test.beforeEach(async ({ request }) => {
   test.skip(!config.service_booking_enabled, 'SERVICE_BOOKING_ENABLED is off');
 });
 
-test('клієнт пропонує вільний час, майстер підтверджує', async ({ browser }) => {
+test('the client proposes a free time, the master confirms', async ({ browser }) => {
   const client = await browser.newContext({ storageState: storageStatePath('buyer') });
   const master = await browser.newContext({ storageState: storageStatePath('seller') });
   const desk = await master.newPage();

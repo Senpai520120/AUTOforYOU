@@ -1,6 +1,7 @@
 """Search of the private ads in the bot: any message is a query, as in the search line of the site.
 
-«BMW X5 від 2016 до 20000 $» -> the parameters of the site catalogue, so the same query can be saved for alerts.
+«BMW X5 від 2016 до 20000 $» -> the parameters of the site catalogue, so the same query can be saved for
+alerts.
 """
 import re
 
@@ -40,8 +41,9 @@ class SearchButton(CallbackData, prefix='sr'):
 
 
 def parse_query(text: str) -> dict:
-    """Catalogue parameters of a typed query. «від/до» with a year is about the year, with «км» - the mileage, with another
-    number - the price (dollars unless said otherwise); everything else goes to the text search."""
+    """Catalogue parameters of a typed query. «від/до» with a year is about the year, with «км» - the mileage,
+    with another number - the price (dollars unless said otherwise); everything else goes to the text
+    search."""
     filters: dict[str, str] = {}
 
     def take(match) -> str:

@@ -1,4 +1,7 @@
-"""Журнал заявок и атрибуция (2.15): журнал в группу, квалификация, partner_status, окно атрибуции, CSV, воронка."""
+"""
+    Lead journal and attribution (2.15): group journal, qualification, partner_status, attribution window,
+    CSV, funnel.
+"""
 import csv
 import io
 from datetime import UTC, datetime, timedelta
@@ -6,6 +9,7 @@ from decimal import Decimal
 from unittest import mock
 
 from django.contrib.auth.models import Group
+from django.core.exceptions import ValidationError
 from django.db import OperationalError
 from django.test import Client, override_settings
 from django.urls import reverse
@@ -143,7 +147,7 @@ class JournalMessageTests(Base):
         with mock.patch(SEND) as send:
             self.assertEqual(send_journal_message(lead.pk), 'in_progress')
         send.assert_not_called()
-        # Застрявшая метка (сбой воркера) снимается через несколько минут.
+        # A stuck mark (worker failure) is cleared after a few minutes.
         Lead.objects.filter(pk=lead.pk).update(journal_sending_at=timezone.now() - timedelta(minutes=6))
         with mock.patch(SEND, return_value=SendResult(ok=True, message_id=5)):
             self.assertEqual(send_journal_message(lead.pk), 'sent')
@@ -292,10 +296,10 @@ class PartnerStatusJournalTests(Base):
         lead = make_lead()
         set_partner_status(lead, 'thinking', by=self.broker)
         row = LeadPartnerStatusChange.objects.get(lead=lead)
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValidationError):
             row.delete()
         row.to_status = 'bought'
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValidationError):
             row.save()
         row.refresh_from_db()
         self.assertEqual(row.to_status, 'thinking')
@@ -583,7 +587,7 @@ class AdminSecurityTests(Base):
         c.force_login(self.broker)
         post = {'action': 'export_csv', '_selected_action': [lead.pk]}
         with mock.patch.dict(SimpleRateThrottle.THROTTLE_RATES, {'lead_export': '2/hour'}):
-            self.bc.get(EXPORT)  # API-запрос занимает общий счётчик
+            self.bc.get(EXPORT)  # the API request takes the shared counter
             codes = [c.post(url, post).status_code for _ in range(2)]
         self.assertEqual(codes, [200, 302])
         log = LeadExportLog.objects.get(channel='admin')
@@ -599,19 +603,19 @@ class AdminSecurityTests(Base):
             req.user = user
             self.assertEqual(ma.has_change_permission(req), expected)
             self.assertFalse(ma.has_delete_permission(req))
-            self.assertFalse(ma.has_add_permission(req))  # singleton уже создан
+            self.assertFalse(ma.has_add_permission(req))  # singleton already created
 
     def test_export_log_is_append_only(self):
         log = LeadExportLog.objects.create(channel='api', row_count=1)
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValidationError):
             log.delete()
         log.row_count = 5
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValidationError):
             log.save()
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValidationError):
             LeadExportLog.objects.all().delete()
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValidationError):
             LeadExportLog.objects.all().update(row_count=9)
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValidationError):
             LeadPartnerStatusChange.objects.all().update(to_status='x')
         self.assertEqual(LeadExportLog.objects.get().row_count, 1)

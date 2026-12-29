@@ -38,7 +38,7 @@ from .validators import (
     clean_attribution,
 )
 
-# Чужой и несуществующий объект неразличимы: нет утечки существования.
+# A foreign and a non-existent object look the same: no leak of existence.
 _INVALID_CALCULATION = 'Розрахунок не знайдено.'
 _INVALID_LISTING = 'Лот не знайдено.'
 _INVALID_LOCAL_LISTING = 'Оголошення не знайдено.'
@@ -64,7 +64,7 @@ class LeadCreateSerializer(serializers.Serializer):
     needed_when = serializers.ChoiceField(choices=NeededWhen.choices, required=False, allow_blank=True)
     city = serializers.CharField(max_length=100, required=False, allow_blank=True)
     vehicle_label = serializers.CharField(max_length=150, required=False, allow_blank=True)
-    # Атрибуция нормализуется тихо (clean_attribution): 400 из-за неё невозможен.
+    # Attribution is normalized silently (clean_attribution): it cannot cause a 400.
     utm = serializers.JSONField(required=False, write_only=True)
     referrer = serializers.JSONField(required=False, write_only=True)
     entry_page_url = serializers.JSONField(required=False, write_only=True)
@@ -72,7 +72,7 @@ class LeadCreateSerializer(serializers.Serializer):
     consent = serializers.BooleanField()
     partner_consent = serializers.BooleanField()
     marketing_consent = serializers.BooleanField(required=False, default=False)
-    # Honeypot и капчу обрабатывает view; поля здесь только для схемы.
+    # The view handles the honeypot and the captcha; the fields here are only for the schema.
     website = serializers.CharField(required=False, allow_blank=True, write_only=True)
     captcha_token = serializers.CharField(required=False, allow_blank=True, write_only=True)
 
@@ -179,7 +179,7 @@ class LeadCreateSerializer(serializers.Serializer):
 
 
 class LeadCreatedSerializer(serializers.ModelSerializer):
-    """Ответ на создание: без ПДн."""
+    """Response to creation: no personal data."""
 
     class Meta:
         model = Lead
@@ -205,7 +205,7 @@ class LeadMineSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
-        # Служебный spam клиенту не показываем: для него это отказ.
+        # The internal spam flag is not shown to the client: for them it is a refusal.
         shown = client_status(data['status'])
         if shown != data['status']:
             data['status'] = shown
@@ -214,7 +214,7 @@ class LeadMineSerializer(serializers.ModelSerializer):
 
 
 def staff_ref(user, request) -> dict | None:
-    """Сотрудник для кабинета: отображаемое имя; email только себе и admin-роли."""
+    """Employee for the cabinet: display name; email only for themselves and the admin role."""
     if user is None:
         return None
     ref = {'id': user.pk, 'name': f'{user.first_name} {user.last_name}'.strip() or f'Брокер #{user.pk}'}
@@ -456,7 +456,7 @@ class PartnerStatusSerializer(serializers.Serializer):
 
 
 class QualificationSerializer(serializers.Serializer):
-    """Частичное обновление: переданные ключи записываются (null очищает), остальные не трогаются."""
+    """Partial update: the keys sent are written (null clears them), the others are not touched."""
     q_budget_ok = serializers.BooleanField(allow_null=True, required=False)
     q_term_ok = serializers.BooleanField(allow_null=True, required=False)
     q_knows_repair = serializers.BooleanField(allow_null=True, required=False)

@@ -1,4 +1,4 @@
-"""Тесты модели прав (задача 1.2): аудит views, дефолт IsAuthenticated, публичные эндпоинты."""
+"""Tests of the permission model (task 1.2): audit of views, default IsAuthenticated, public endpoints."""
 from django.conf import settings
 from django.core.management import call_command
 from django.test import TestCase, override_settings
@@ -10,9 +10,8 @@ from rest_framework.views import APIView
 
 from tests.base import CleanCacheTestCase
 
-# Views, которым явные права не нужны: служебные OpenAPI-views задают
-# SERVE_PERMISSIONS в самих классах drf_spectacular. Новые записи - только
-# с обоснованием.
+# Views that need no explicit permissions: the service OpenAPI views set SERVE_PERMISSIONS
+# in the drf_spectacular classes themselves. New entries - only with a justification.
 AUDIT_WHITELIST_MODULES = ('drf_spectacular.',)
 
 
@@ -31,7 +30,7 @@ def _declares_permissions(callback):
         return True
     for klass in cls.__mro__:
         if klass.__module__.startswith('rest_framework.'):
-            break  # дошли до базовых классов DRF: дефолт из settings
+            break  # reached the DRF base classes: the default from settings
         if 'permission_classes' in klass.__dict__ or 'get_permissions' in klass.__dict__:
             return True
     return False
@@ -50,8 +49,8 @@ class TestPermissionAudit(TestCase):
                 missing.append(f'{cls.__module__}.{cls.__qualname__}')
         self.assertEqual(
             sorted(set(missing)), [],
-            'У view нет явных permission_classes (иначе действует дефолт IsAuthenticated, '
-            'а намерение не задокументировано). Укажите AllowAny/IsAuthenticated явно.',
+            'The view has no explicit permission_classes (otherwise the default IsAuthenticated applies, '
+            'and the intent is not documented). Set AllowAny/IsAuthenticated explicitly.',
         )
 
 
@@ -71,7 +70,7 @@ class TestDefaultPermission(TestCase):
 
 
 class TestPublicEndpointsStayPublic(CleanCacheTestCase):
-    """Регрессия: после дефолта IsAuthenticated публичные эндпоинты по-прежнему доступны анониму."""
+    """Regression: after the IsAuthenticated default, public endpoints are still available to anonymous users."""
 
     @classmethod
     def setUpTestData(cls):
@@ -105,7 +104,7 @@ class TestPublicEndpointsStayPublic(CleanCacheTestCase):
 
 
 class TestLegacyCarsApiFlag(TestCase):
-    """Q7, 23-D56: legacy /api/calculate/ и /api/list/ подключаются только при LEGACY_CARS_API_ENABLED."""
+    """Q7, 23-D56: legacy /api/calculate/ and /api/list/ are connected only with LEGACY_CARS_API_ENABLED."""
 
     URLS = ('/api/calculate/', '/api/list/')
 
@@ -144,7 +143,7 @@ class TestLegacyCarsApiFlag(TestCase):
 
 
 class TestingFlagTests(TestCase):
-    """D5 (1.17): тестовым считается только `manage.py test` / `python -m django test`."""
+    """D5 (1.17): only `manage.py test` / `python -m django test` counts as a test run."""
 
     def test_flag_is_true_for_test_runs(self):
         from core.settings import _is_test_run
@@ -165,7 +164,7 @@ class TestingFlagTests(TestCase):
 
 
 class NetworkGuardTests(TestCase):
-    """D9 (1.17): предохранитель ловит connect_ex и UDP sendto, не только connect."""
+    """D9 (1.17): the fuse catches connect_ex and UDP sendto, not only connect."""
 
     def _sock(self, kind):
         import socket

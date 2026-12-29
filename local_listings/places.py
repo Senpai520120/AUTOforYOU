@@ -1,7 +1,7 @@
-"""Нормализация названий населённых пунктов для поиска и сопоставления (задача 8.2, A3.1/A3.2).
+"""Normalization of locality names for search and matching (task 8.2, A3.1/A3.2).
 
-Пользователь печатает «Кам'янське», в реестре «Кам’янське» — это одно имя. Нормализация: нижний регистр,
-единый апостроф, единый дефис, схлопнутые пробелы. Результат хранится в ``City.search_name``.
+A user types «Кам'янське», the registry has «Кам’янське» — it is one name. Normalization: lower case,
+a single apostrophe, a single hyphen, collapsed spaces. The result is stored in ``City.search_name``.
 """
 import re
 
@@ -37,9 +37,10 @@ def normalize_place_name(value: str) -> str:
 
 
 def search_cities(q: str, region_id=None, limit=None):
-    """Поиск пункта (8.2): сначала начало слова, затем вхождение; внутри - крупные выше, потом по имени.
+    """Locality search (8.2): first the start of a word, then a substring; within it — major ones higher, then
+by name.
 
-    Короче CITY_SEARCH_MIN_CHARS - пусто. Только is_active. Не больше CITY_SEARCH_LIMIT.
+    Shorter than CITY_SEARCH_MIN_CHARS — empty. Only is_active. No more than CITY_SEARCH_LIMIT.
     """
     from .models import City
 

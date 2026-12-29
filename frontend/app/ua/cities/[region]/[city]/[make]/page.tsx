@@ -1,7 +1,7 @@
 import HubPage, { hubMetadata } from '@/components/local/HubPage';
 import type { SearchParams } from '@/lib/server-api';
 
-// Дані з API: під час збірки backend недоступний. Запити самі кешуються на рівні fetch.
+// Data from the API: during build the backend is unavailable. The requests are cached at the fetch level.
 export const dynamic = 'force-dynamic';
 
 type Props = { params: Promise<{ region: string; city: string; make: string }>; searchParams: Promise<SearchParams> };

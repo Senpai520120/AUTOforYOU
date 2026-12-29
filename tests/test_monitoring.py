@@ -1,6 +1,6 @@
-"""Мониторинг ошибок (задача 7.6): адаптер, фильтр ПДн событий, эндпоинт client-errors.
+"""Error monitoring (task 7.6): adapter, PII event filter, client-errors endpoint.
 
-sentry_sdk.init замокан, сети нет.
+sentry_sdk.init is mocked, no network.
 """
 import json
 import logging
@@ -111,8 +111,8 @@ class BeforeSendTests(CleanCacheTestCase):
         for leaked in ('Ivan', 'Petrenko', 'WAUZZZ1', 'Olena', '9.9.9.9'):
             self.assertNotIn(leaked, out)
         self.assertIn('/api/y/', out)
-        self.assertNotIn('request', result['extra'])  # repr запроса не уходит вовсе
-        self.assertEqual(set(result['request']['headers']), set())  # Referer и XFF выброшены
+        self.assertNotIn('request', result['extra'])  # repr of the request does not go out at all
+        self.assertEqual(set(result['request']['headers']), set())  # Referer and XFF are dropped
 
     def test_transaction_spans_scrubbed(self):
         event = {'type': 'transaction', 'transaction': '/api/x/?q=Ivan',
@@ -175,7 +175,7 @@ class ClientErrorEndpointTests(MonitoringStateMixin, CleanCacheTestCase):
 
     def test_body_over_4kb_rejected(self):
         with mock.patch('core.monitoring_views.capture_message') as cap:
-            resp = self._post({'message': 'x', 'junk': 'y' * 5000})  # лишнее поле сериализатор бы пропустил
+            resp = self._post({'message': 'x', 'junk': 'y' * 5000})  # the extra field the serializer would pass
         self.assertEqual(resp.status_code, 400)
         cap.assert_not_called()
 
@@ -192,7 +192,7 @@ class ClientErrorEndpointTests(MonitoringStateMixin, CleanCacheTestCase):
         from rest_framework.exceptions import ParseError
 
         from core.monitoring_views import _SizeLimitedJSONParser
-        request = mock.Mock(META={})  # без Content-Length (chunked)
+        request = mock.Mock(META={})  # without Content-Length (chunked)
         with self.assertRaisesMessage(ParseError, 'завелике'):
             _SizeLimitedJSONParser().parse(io.BytesIO(b'{"message": "' + b'y' * 5000 + b'"}'), None,
                                            {'request': request})
@@ -204,7 +204,8 @@ class ClientErrorEndpointTests(MonitoringStateMixin, CleanCacheTestCase):
         self.assertEqual(self.client.get(URL).status_code, 405)
 
     def test_works_without_csrf_with_session_cookie(self):
-        # Эндпоинт не читает сессию: живая cookie без X-CSRFToken не превращает отчёт в 403.
+        # The endpoint does not read the session: a live cookie without X-CSRFToken does not turn the report into a
+        # 403.
         from django.conf import settings
         from rest_framework_simplejwt.tokens import RefreshToken
 
@@ -228,7 +229,7 @@ class MonitoringTestCommandTests(MonitoringStateMixin, CleanCacheTestCase):
         out = StringIO()
         with mock.patch.dict('os.environ', {'SENTRY_DSN': ''}):
             call_command('monitoring_test', stdout=out)
-        self.assertIn('выключен', out.getvalue())
+        self.assertIn('is disabled', out.getvalue())
 
     @override_settings(IS_TESTING=False)
     def test_enabled_sends_event(self):
@@ -238,7 +239,7 @@ class MonitoringTestCommandTests(MonitoringStateMixin, CleanCacheTestCase):
                 mock.patch('sentry_sdk.flush'):
             call_command('monitoring_test', stdout=out)
         cap.assert_called_once()
-        self.assertIn('отправлено', out.getvalue())
+        self.assertIn('Test event sent', out.getvalue())
 
 
 class TestingGuardTests(MonitoringStateMixin, CleanCacheTestCase):
@@ -261,8 +262,8 @@ class CeleryAndLoggingIntegrationTests(MonitoringStateMixin, CleanCacheTestCase)
         init.assert_called_once_with('celery')
 
     def test_error_logs_are_events_warnings_breadcrumbs(self):
-        # Публичный контракт: ERROR -> событие, WARNING -> breadcrumb. Приватные
-        # _handler/_breadcrumb_handler в sentry-sdk 3 убраны, поэтому проверяем аргументы.
+        # Public contract: ERROR -> event, WARNING -> breadcrumb. Private
+        # _handler/_breadcrumb_handler were removed in sentry-sdk 3, so we check the arguments.
         with (
             mock.patch('sentry_sdk.init') as init,
             mock.patch('sentry_sdk.set_tag'),

@@ -1,6 +1,7 @@
 /**
- * E2E: Enter, яким IME підтверджує набране слово, не надсилає повідомлення (10.33). API замокано: потрібна лише
- * поведінка поля вводу.
+ * E2E: Enter with which the IME confirms the typed word does not send a message (10.33). The API is mocked:
+ * only the
+ * behavior of the input field is needed.
  */
 import type { Page, Request } from '@playwright/test';
 import { test, expect, storageStatePath } from './fixtures';
@@ -29,10 +30,10 @@ async function openChat(page: Page) {
   return box;
 }
 
-test.describe('Enter у переписці', () => {
+test.describe('Enter in correspondence', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
-  test('успіх: звичайний Enter надсилає повідомлення', async ({ page }) => {
+  test('success: a regular Enter sends the message', async ({ page }) => {
     const box = await openChat(page);
     const sent = page.waitForRequest(isSend);
     await box.press('Enter');

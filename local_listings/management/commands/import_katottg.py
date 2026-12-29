@@ -1,18 +1,22 @@
-"""Импорт населённых пунктов из CSV нормализованного формата (задача 8.2, A3.1).
+"""Import of localities from a CSV in the normalized format (task 8.2, A3.1).
 
-Формат (UTF-8, первая строка - заголовок, разделитель - запятая):
+Format (UTF-8, first line — header, separator — comma):
 
     katottg,name,category,region_katottg,region_name,district_name,hromada_name,is_major
     UA05020030010063720,Вінниця,M,UA05000000000010236,Вінницька область,Вінницький,Вінницька,1
 
-- ``katottg`` - код пункта (уникален), ``category`` - код вида из источника (M, T, C, X ...; не проверяется);
-- ``region_*`` - область пункта; ``is_major`` - 1/0, необязательная колонка (крупный город для быстрого списка).
+- ``katottg`` - locality code (unique), ``category`` - kind code from the source (M, T, C, X ...; not
+checked);
+- ``region_*`` - the locality's region; ``is_major`` - 1/0, an optional column (a big city for the quick
+list).
 
-Сопоставление: по ``katottg``; запись без кода (из ``seed_regions``) - по (область, нормализованное имя),
-поэтому ``City.id`` и ссылки объявлений сохраняются, ничего не удаляется. Повторный импорт идемпотентен.
-``--dry-run`` печатает план и откатывает транзакцию. ``--deactivate-missing`` помечает ``is_active=False``
-пункты, которых нет в файле, кроме тех, на которые ссылаются объявления (они остаются и попадают в отчёт).
-Реальный файл реестра в репозиторий не кладётся: путь - аргумент или ``KATOTTG_FILE`` в ``.env``.
+Matching: by ``katottg``; a record without a code (from ``seed_regions``) - by (region, normalized name),
+so ``City.id`` and listing references are kept, nothing is deleted. A repeated import is idempotent.
+``--dry-run`` prints the plan and rolls back the transaction. ``--deactivate-missing`` marks
+``is_active=False``
+localities that are not in the file, except those referenced by listings (they stay and go into the report).
+The real registry file is not put into the repository: the path is an argument or ``KATOTTG_FILE`` in
+``.env``.
 """
 import csv
 from collections import Counter
@@ -34,18 +38,18 @@ class _DryRun(Exception):
 
 
 class Command(BaseCommand):
-    help = 'Імпорт населених пунктів КАТОТТГ з CSV (див. docstring модуля: формат колонок).'
+    help = 'Import KATOTTG localities from CSV (see module docstring: column format).'
 
     def add_arguments(self, parser):
-        parser.add_argument('--file', default='', help='Шлях до CSV; за замовчуванням KATOTTG_FILE з .env')
-        parser.add_argument('--dry-run', action='store_true', help='Лише план, нічого не записувати')
+        parser.add_argument('--file', default='', help='Path to the CSV; by default KATOTTG_FILE from .env')
+        parser.add_argument('--dry-run', action='store_true', help='Plan only, write nothing')
         parser.add_argument('--deactivate-missing', action='store_true',
-                            help='Позначити відсутні у файлі пункти is_active=False (крім тих, що мають оголошення)')
+                            help='Mark localities missing from the file is_active=False (except those with listings)')
 
     def handle(self, *args, **options):
         path = options['file'] or getattr(settings, 'KATOTTG_FILE', '')
         if not path:
-            raise CommandError('Не вказано файл: --file або KATOTTG_FILE у .env')
+            raise CommandError('File not specified: --file or KATOTTG_FILE in .env')
         rows = self._read(path)
         stats = Counter()
         kept_with_listings = []
@@ -58,37 +62,37 @@ class Command(BaseCommand):
                 if options['dry_run']:
                     raise _DryRun
         except _DryRun:
-            self.stdout.write('DRY-RUN: нічого не записано.')
+            self.stdout.write('DRY-RUN: nothing written.')
         self._report(stats, kept_with_listings, options['dry_run'])
 
-    # ─── читання ──────────────────────────────────────────────────────────────
+    # ─── reading ──────────────────────────────────────────────────────────────────
     def _read(self, path):
         try:
             with open(path, encoding='utf-8-sig', newline='') as fh:
                 reader = csv.DictReader(fh)
                 missing = [c for c in REQUIRED if c not in (reader.fieldnames or [])]
                 if missing:
-                    raise CommandError(f'У файлі немає колонок: {", ".join(missing)}')
+                    raise CommandError(f'The file has no columns: {", ".join(missing)}')
                 rows = []
                 for n, row in enumerate(reader, start=2):
                     row = {k: (v or '').strip() for k, v in row.items() if k}
                     if not row['katottg'] or not row['name'] or not row['region_name']:
-                        raise CommandError(f'Рядок {n}: порожні katottg, name або region_name')
+                        raise CommandError(f'Row {n}: empty katottg, name or region_name')
                     limit = Region._meta.get_field('name').max_length
                     if len(row['region_name']) > limit:
-                        raise CommandError(f'Рядок {n}: region_name довший за {limit} символів')
+                        raise CommandError(f'Row {n}: region_name is longer than {limit} characters')
                     rows.append(row)
         except FileNotFoundError as exc:
-            raise CommandError(f'Файл не знайдено: {path}') from exc
+            raise CommandError(f'File not found: {path}') from exc
         except UnicodeDecodeError as exc:
-            raise CommandError(f'Файл {path} не в кодуванні UTF-8 (збережіть CSV як UTF-8): {exc.reason}') from exc
+            raise CommandError(f'File {path} is not in UTF-8 encoding (save the CSV as UTF-8): {exc.reason}') from exc
         codes = Counter(r['katottg'] for r in rows)
         dup = [c for c, k in codes.items() if k > 1]
         if dup:
-            raise CommandError(f'Повторені коди katottg: {", ".join(dup[:5])}')
+            raise CommandError(f'Duplicate katottg codes: {", ".join(dup[:5])}')
         return rows
 
-    # ─── області ──────────────────────────────────────────────────────────────
+    # ─── regions ──────────────────────────────────────────────────────────────────
     def _import_regions(self, rows, stats):
         by_code = {r.katottg: r for r in Region.objects.exclude(katottg=None)}
         by_name = {normalize_place_name(r.name): r for r in Region.objects.filter(katottg=None)}
@@ -110,7 +114,7 @@ class Command(BaseCommand):
             result[code] = region
         return result
 
-    # ─── пункти ───────────────────────────────────────────────────────────────
+    # ─── localities ───────────────────────────────────────────────────────────────
     def _import_cities(self, rows, regions, stats):
         by_code = {c.katottg: c for c in City.objects.exclude(katottg=None)}
         legacy = {}
@@ -166,11 +170,11 @@ class Command(BaseCommand):
         return with_listings
 
     def _report(self, stats, kept, dry_run):
-        prefix = 'План' if dry_run else 'Готово'
+        prefix = 'Plan' if dry_run else 'Done'
         self.stdout.write(self.style.SUCCESS(
-            f'{prefix}: областей нових {stats["regions_created"]}, зіставлено {stats["regions_matched"]}; '
-            f'пунктів нових {stats["cities_created"]}, оновлено {stats["cities_updated"]}, '
-            f'без змін {stats["cities_unchanged"]}, деактивовано {stats["cities_deactivated"]}.'
+            f'{prefix}: new regions {stats["regions_created"]}, matched {stats["regions_matched"]}; '
+            f'new localities {stats["cities_created"]}, updated {stats["cities_updated"]}, '
+            f'without changes {stats["cities_unchanged"]}, deactivated {stats["cities_deactivated"]}.'
         ))
         for c in kept:
-            self.stdout.write(f'  Лишено активним (є оголошення): #{c.pk} {c.name} ({c.region.name})')
+            self.stdout.write(f'  Kept active (has listings): #{c.pk} {c.name} ({c.region.name})')

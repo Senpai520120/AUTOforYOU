@@ -18,11 +18,11 @@ class DirectAudience(models.TextChoices):
 
 class Conversation(models.Model):
     """
-    Один діалог на пару (initiator, listing).
-    Для місцевих оголошень: покупець ↔ автор.
-    Для імпортних: покупець ↔ адмін (всі адміни бачать через queryset).
-    Унікальність пари забезпечена UniqueConstraint; NULL != NULL в SQL,
-    тому (user, NULL) може повторюватись для різних типів оголошень.
+    One dialog per pair (initiator, listing).
+    For local listings: buyer ↔ author.
+    For imported ones: buyer ↔ admin (all admins see it via the queryset).
+    Pair uniqueness is ensured by a UniqueConstraint; NULL != NULL in SQL,
+    so (user, NULL) may repeat for different listing types.
     """
     initiator = models.ForeignKey(
         settings.AUTH_USER_MODEL,

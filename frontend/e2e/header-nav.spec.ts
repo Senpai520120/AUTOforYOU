@@ -36,7 +36,7 @@ for (const { who, storageState } of VISITORS) {
         if (who === 'покупець') await expect(header.accountButton).toBeVisible();
         else await expect(header.root.getByRole('link', { name: 'Реєстрація' })).toBeVisible();
         await expectLabelledOneRow(page);
-        // What does not fit at 1024 px moves into «Ще» with its text.
+        // What does not fit at 1024 px moves into «Ще» together with its text.
         const nav = page.getByRole('navigation', { name: 'Розділи сайту' });
         await expect(nav.getByRole('link', { name: 'Калькулятор' })).toBeVisible({ visible: width >= 1280 });
         await expect(async () => {

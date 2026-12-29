@@ -7,12 +7,12 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# Минимальные права по умолчанию (аудит C11). Шире - только у джобы, которой это нужно.
+# Minimal permissions by default (audit C11). Wider - only for the job that needs it.
 permissions:
   contents: read
 
 jobs:
-  # ─── Секреты: gitleaks по рабочему дереву (история не сканируется, см. задачу 1.1) ───
+  # ─── Secrets: gitleaks on the working tree (history is not scanned, see task 1.1) ───
   secrets-scan:
     name: Secrets scan (gitleaks)
     runs-on: ubuntu-latest
@@ -21,7 +21,7 @@ jobs:
         with:
           persist-credentials: false
       - name: gitleaks dir (working tree)
-        # TODO владельцу: закрепить образ по digest (zricethezav/gitleaks:v8.21.2@sha256:...).
+        # TODO for the owner: pin the image by digest (zricethezav/gitleaks:v8.21.2@sha256:...).
         run: |
           docker run --rm -v "$PWD:/repo" -w /repo zricethezav/gitleaks:v8.21.2             dir . --config .gitleaks.toml --redact --verbose
 
@@ -40,7 +40,7 @@ jobs:
           advanced-security: false
           online-audits: false
 
-  # ─── Backend: линтер + системные проверки + миграции + тесты ───
+  # ─── Backend: linter + system checks + migrations + tests ───
   backend:
     name: Backend checks
     runs-on: ubuntu-latest
@@ -64,9 +64,9 @@ jobs:
       DATABASE_URL: postgres://autoforyou:autoforyou_ci@localhost:5432/autoforyou
       LIQPAY_PUBLIC_KEY: dummy
       LIQPAY_PRIVATE_KEY: dummy
-      # Пустой токен обязателен: публикация в канал (publish_to_channel)
-      # в тестах выполняется синхронно (CELERY_TASK_ALWAYS_EAGER=True).
-      # С реальным токеном тесты стучались бы в api.telegram.org.
+      # An empty token is required: channel publishing (publish_to_channel)
+      # runs synchronously in tests (CELERY_TASK_ALWAYS_EAGER=True).
+      # With a real token the tests would hit api.telegram.org.
       TELEGRAM_BOT_TOKEN: ""
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -85,10 +85,10 @@ jobs:
           ruff check .
       - name: Django system check
         run: python manage.py check
-      # Прод-подобное окружение: DEBUG=false, TLS как на сервере (letsencrypt).
-      # Предупреждение = падение. Осознанно заглушённые проверки - SILENCED_SYSTEM_CHECKS
-      # в core/settings.py с объяснением. Redis здесь не нужен: проверка смотрит только
-      # на тип кэша, без подключения. Ключи Turnstile - фиктивные, не тестовые Cloudflare.
+      # Production-like environment: DEBUG=false, TLS as on the server (letsencrypt).
+      # A warning = failure. Deliberately silenced checks - SILENCED_SYSTEM_CHECKS
+      # in core/settings.py with an explanation. Redis is not needed here: the check looks only
+      # at the cache type, without connecting. Turnstile keys are dummy, not Cloudflare test keys.
       - name: Django deploy check (prod-like settings)
         env:
           DEBUG: "false"
@@ -106,7 +106,7 @@ jobs:
         run: python manage.py makemigrations --check --dry-run
       - name: Run migrations
         run: python manage.py migrate --no-input
-      # Порог покрытия - fail_under в .coveragerc.
+      # Coverage threshold - fail_under in .coveragerc.
       - name: Run tests with coverage
         run: |
           pip install coverage==7.16.0
@@ -114,26 +114,26 @@ jobs:
       - name: Coverage threshold
         run: coverage report
 
-      # openapi.yaml отставал от кода: описывал 13 путей из 60 и версию 1.0.0
-      # вместо 2.0.0. Проверка не даёт схеме разъехаться снова.
+      # openapi.yaml lagged behind the code: it described 13 paths out of 60 and version 1.0.0
+      # instead of 2.0.0. The check keeps the schema from drifting again.
       #
-      # Важно: схема зависит от СУБД. drf-spectacular берёт границы числовых
-      # полей из бэкенда БД, и на SQLite IntegerField выходит 64-битным
-      # (maximum: 9223372036854775807), а на PostgreSQL — int32 (2147483647),
-      # PositiveSmallIntegerField — int16 (32767). Поэтому файл генерируется
-      # против PostgreSQL, как в проде. Локально:
+      # Important: the schema depends on the DBMS. drf-spectacular takes numeric field bounds
+      # from the DB backend, and on SQLite IntegerField comes out as 64-bit
+      # (maximum: 9223372036854775807), and on PostgreSQL — int32 (2147483647),
+      # PositiveSmallIntegerField — int16 (32767). So the file is generated
+      # against PostgreSQL, as in production. Locally:
       #   DATABASE_URL=postgresql://... python manage.py spectacular --file openapi.yaml
       - name: OpenAPI schema is up to date
         run: |
           python manage.py spectacular --file /tmp/openapi.generated.yaml
           if ! diff -q openapi.yaml /tmp/openapi.generated.yaml > /dev/null; then
-            echo "::error::openapi.yaml устарел. Сгенерируйте против PostgreSQL: DATABASE_URL=postgresql://... python manage.py spectacular --file openapi.yaml"
+            echo "::error::openapi.yaml is outdated. Generate it against PostgreSQL: DATABASE_URL=postgresql://... python manage.py spectacular --file openapi.yaml"
             diff openapi.yaml /tmp/openapi.generated.yaml | head -40
             exit 1
           fi
-          echo "openapi.yaml актуален"
+          echo "openapi.yaml is up to date"
 
-  # ─── Frontend: линтер + типы + сборка ───
+  # ─── Frontend: linter + types + build ───
   frontend:
     name: Frontend checks
     runs-on: ubuntu-latest
@@ -163,11 +163,11 @@ jobs:
         env:
           NEXT_PUBLIC_API_URL: http://localhost
           NEXT_PUBLIC_SITE_URL: http://localhost
-      # 11.15: только сборка Storybook (локально ~10 с), без публикации
+      # 11.15: Storybook build only (~10 s locally), without publishing
       - name: Build Storybook
         run: npm run build-storybook
 
-  # ─── Инфраструктура (7.4, 7.5): shellcheck, LF, compose config, тесты deploy.sh и backup.sh на заглушках ───
+  # ─── Infrastructure (7.4, 7.5): shellcheck, LF, compose config, deploy.sh and backup.sh tests on stubs ───
   infra-lint:
     name: Infra lint
     runs-on: ubuntu-latest
@@ -175,7 +175,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Все проверки - разделы scripts/check-infra.sh (локально: ./scripts/check-infra.sh без аргументов).
+      # All checks are sections of scripts/check-infra.sh (locally: ./scripts/check-infra.sh without arguments).
       - name: shellcheck
         run: ./scripts/check-infra.sh shellcheck
       - name: Only LF in shell scripts
@@ -187,7 +187,7 @@ jobs:
       - name: CLOUDFLARE_PROXY echo test (7.1)
         run: ./scripts/check-infra.sh cloudflare
 
-  # ─── Аудит зависимостей (C5). Блокирующая (1.16): в needs деплоя ───
+  # ─── Dependency audit (C5). Blocking (1.16): in the deploy needs ───
   dependency-audit:
     name: Dependency audit
     runs-on: ubuntu-latest
@@ -202,8 +202,8 @@ jobs:
       - name: pip-audit
         run: |
           pip install pip-audit==2.10.1
-          # CVE-2026-137940 (Pillow ImageMath): исправления ещё нет, ImageMath в проекте не используется.
-          # Убрать --ignore-vuln, когда выйдет Pillow новее 13.0.0 с исправлением.
+          # CVE-2026-137940 (Pillow ImageMath): no fix yet, ImageMath is not used in the project.
+          # Remove --ignore-vuln when a Pillow newer than 13.0.0 with the fix is released.
           pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -213,12 +213,12 @@ jobs:
         working-directory: frontend
         run: npm audit --omit=dev --audit-level=high
 
-  # ─── E2E: Playwright против полного стека в Docker ───
+  # ─── E2E: Playwright against the full stack in Docker ───
   e2e:
     name: E2E tests
     runs-on: ubuntu-latest
     env:
-      # Стек читает только .env.e2e (override), боевой .env не подхватывается.
+      # The stack reads only .env.e2e (override); the production .env is not picked up.
       DC: docker compose -p autoforyou-e2e --env-file .env.e2e -f docker-compose.yml -f docker-compose.e2e.yml
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -233,30 +233,30 @@ jobs:
             echo "POSTGRES_PASSWORD=ci_$(head -c 12 /dev/urandom | base64 | tr -d '\n/+=')"
             echo "REDIS_PASSWORD=ci_$(head -c 18 /dev/urandom | base64 | tr -d '\n/+=')"
           } >> .env.e2e
-          # Пароль Redis (7.3, C9): REDIS_URL пересобираем под сгенерированный, как DATABASE_URL.
+          # Redis password (7.3, C9): we rebuild REDIS_URL with the generated one, like DATABASE_URL.
           R_PASS=$(grep '^REDIS_PASSWORD=' .env.e2e | tail -1 | cut -d= -f2)
           echo "REDIS_URL=redis://:${R_PASS}@redis:6379/0" >> .env.e2e
-          # DATABASE_URL из шаблона содержит пароль по умолчанию — пересобираем
-          # его под сгенерированный.
+          # DATABASE_URL from the template contains the default password — we rebuild it
+          # with the generated one.
           PG_PASS=$(grep '^POSTGRES_PASSWORD=' .env.e2e | tail -1 | cut -d= -f2)
           echo "DATABASE_URL=postgres://autoforyou:${PG_PASS}@db:5432/autoforyou" >> .env.e2e
           echo "POSTGRES_USER=autoforyou" >> .env.e2e
           echo "POSTGRES_DB=autoforyou" >> .env.e2e
-          # Стек поднимается с DEBUG=false — как в проде. TLS здесь нет: TLS_MODE=off
-          # (nginx только :80, Django без SSL-редиректа и HSTS; задача 7.1).
+          # The stack starts with DEBUG=false, as in production. No TLS here: TLS_MODE=off
+          # (nginx only :80, Django without SSL redirect and HSTS; task 7.1).
           echo "TLS_MODE=off" >> .env.e2e
           # No TLS until the last stage, and port 443 is sometimes taken on the runner: let Docker pick a free one.
           echo "NGINX_HTTPS_PORT=0" >> .env.e2e
-          # Только для тестового стека: разрешение e2e_seed и случайный пароль
-          # тестовых пользователей (маскируем в логах).
+          # Test stack only: permission for e2e_seed and a random password
+          # for test users (masked in the logs).
           E2E_PASS="e2e_$(head -c 18 /dev/urandom | base64 | tr -d '[:space:]/+=')"
           echo "::add-mask::${E2E_PASS}"
           echo "E2E_SEED_ALLOWED=true" >> .env.e2e
           echo "E2E_PASSWORD=${E2E_PASS}" >> .env.e2e
           echo "E2E_PASSWORD=${E2E_PASS}" >> "$GITHUB_ENV"
-          # Тестовый ключ LiqPay из шаблона (только e2e, не секрет): Playwright подписывает им callback.
+          # LiqPay test key from the template (e2e only, not a secret): Playwright signs the callback with it.
           echo "E2E_LIQPAY_PRIVATE_KEY=$(grep '^LIQPAY_PRIVATE_KEY=' .env.e2e | tail -1 | cut -d= -f2-)" >> "$GITHUB_ENV"
-          echo "==== .env.e2e (без значений) ===="
+          echo "==== .env.e2e (no values) ===="
           cut -d= -f1 .env.e2e | grep -v '^#' | grep -v '^$' | sort -u
 
       - name: Fake production .env (override must ignore it)
@@ -267,7 +267,7 @@ jobs:
 
       - name: Compose config fails without secrets (C9, C13, 6.4)
         run: |
-          # Положительный контроль: с четырьмя переменными конфиг валиден (иначе отказы ниже могли быть по другой причине).
+          # Positive control: with the four variables the config is valid (otherwise the failures below could be for another reason).
           POSTGRES_PASSWORD=x REDIS_PASSWORD=x NEXT_PUBLIC_API_URL=http://x NEXT_PUBLIC_SITE_URL=http://x docker compose --env-file /dev/null config -q
           if POSTGRES_PASSWORD= REDIS_PASSWORD=x NEXT_PUBLIC_API_URL=http://x NEXT_PUBLIC_SITE_URL=http://x docker compose --env-file /dev/null config -q 2>/dev/null; then
             echo "empty POSTGRES_PASSWORD must fail docker compose config" >&2; exit 1
@@ -281,17 +281,17 @@ jobs:
 
       - name: Backend image has no secrets or dumps (C6, 7.3)
         run: |
-          # Приманки: без них проверка зелёная и тогда, когда .dockerignore пуст (файлов просто нет в рабочей копии CI).
-          # .env и .env.e2e уже созданы шагами выше.
+          # Decoys: without them the check is green even when .dockerignore is empty (the files are just absent from the CI working copy).
+          # .env and .env.e2e were already created by the steps above.
           touch dump.sql .dev_secret_key .coverage
           mkdir -p pgdata private_media .claude
           touch private_media/x pgdata/x .claude/x
           docker build -f Dockerfile.backend -t afy-backend-check .
           test "$(docker run --rm afy-backend-check id -u)" = "10001"
           docker run --rm afy-backend-check sh -c 'test ! -e /app/dump.sql && test ! -e /app/pgdata && test ! -e /app/private_media && test ! -e /app/.env && test ! -e /app/.env.e2e && test ! -e /app/.claude && test ! -e /app/.coverage && test ! -e /app/.dev_secret_key'
-          # Положительный контроль: тома и /tmp для app доступны на запись.
+          # Positive control: the volumes and /tmp for app are writable.
           docker run --rm afy-backend-check sh -c 'touch /app/media/x && touch /app/staticfiles/x && touch /tmp/x'
-          # Код образа только для чтения: при RCE процесс app не должен переписать исходники. Проверяем весь /app.
+          # Image code is read-only: on RCE the app process must not rewrite the sources. We check all of /app.
           writable=$(docker run --rm afy-backend-check sh -c 'find /app -path /app/media -prune -o -path /app/staticfiles -prune -o -writable -print')
           if [ -n "$writable" ]; then
             echo "app can write inside /app:" >&2; echo "$writable" >&2; exit 1
@@ -299,8 +299,8 @@ jobs:
           rm -rf dump.sql .dev_secret_key .coverage pgdata private_media .claude
 
       - name: Start the stack (deploy.sh, 7.5)
-        # Стек поднимает сам deploy.sh: проверки .env, сборка с тегом, up --wait, smoke /healthz и /.
-        # Бэкап пропущен (БД ещё нет). Файлы, имя проекта и env - стандартными переменными Compose и DEPLOY_ENV_FILE.
+        # The stack is brought up by deploy.sh itself: .env checks, build with a tag, up --wait, smoke /healthz and /.
+        # Backup skipped (no DB yet). Files, project name and env - via the standard Compose variables and DEPLOY_ENV_FILE.
         run: ./deploy.sh --build --skip-backup
         env:
           DEPLOY_ENV_FILE: .env.e2e
@@ -311,7 +311,7 @@ jobs:
         run: |
           test "$($DC exec -T backend id -u)" = "10001"
           test "$($DC exec -T frontend id -u)" != "0"
-          # Без пароля: именно AuthenticationError (NOAUTH). Любое другое исключение (сеть, опечатка) - провал.
+          # Without a password: exactly AuthenticationError (NOAUTH). Any other exception (network, typo) - failure.
           $DC exec -T backend python -c "
           import sys, redis
           try:
@@ -320,7 +320,7 @@ jobs:
               sys.exit(0)
           sys.exit(1)
           "
-          # Положительный контроль: с паролем из REDIS_URL ping проходит (иначе проверка выше могла бы пройти по другой причине).
+          # Positive control: with the password from REDIS_URL the ping passes (otherwise the check above could pass for another reason).
           $DC exec -T backend python -c "
           import os, sys, redis
           sys.exit(0 if redis.Redis.from_url(os.environ['REDIS_URL']).ping() is True else 1)
@@ -348,13 +348,13 @@ jobs:
 
       - name: Seed e2e data
         run: |
-          # Сброс троттлинга (429 на логин/расчёт) — только на e2e-стеке.
+          # Throttle reset (429 on login/calculation) — only on the e2e stack.
           $DC exec -T redis redis-cli FLUSHALL
           $DC exec -T backend python manage.py e2e_seed
-          # Подвал кэширует публичные настройки на 300 с. «Wait for the site» выше
-          # отрисовал страницу до сида, и в кэше frontend остались пустые реквизиты.
-          # Пересоздаём контейнер frontend (кэш fetch лежит в его файловой системе
-          # и в памяти) и перезапускаем nginx, чтобы он взял новый адрес апстрима.
+          # The footer caches public settings for 300 s. «Wait for the site» above
+          # rendered the page before the seed, and empty details stayed in the frontend cache.
+          # We recreate the frontend container (the fetch cache lives in its filesystem
+          # and in memory) and restart nginx so it picks up the new upstream address.
           $DC up -d --force-recreate --no-deps frontend
           $DC restart nginx
           for i in $(seq 1 30); do
@@ -377,7 +377,7 @@ jobs:
             echo "BACKUP_S3_SECRET_ACCESS_KEY=testtesttest"
             echo "BACKUP_ENCRYPTION_PASSPHRASE=${BKP_PASS}"
           } >> .env.e2e
-          # Эмуляция S3 (moto) в сети стека. MinIO не используем: его образы больше не публикуются в Docker Hub.
+          # S3 emulation (moto) on the stack network. We do not use MinIO: its images are no longer published to Docker Hub.
           docker run -d --name afy-s3mock --network autoforyou-e2e_default --network-alias s3mock python:3.12-slim             sh -c "pip install -q 'moto[server]' && moto_server -H 0.0.0.0 -p 9000"
           for i in $(seq 1 90); do
             if $DC run --rm -T --no-deps --entrypoint sh backup -c 'wget -S -q -O /dev/null http://s3mock:9000/ 2>&1 | grep -q HTTP'; then break; fi
@@ -387,14 +387,14 @@ jobs:
 
           $DC exec -T backend python manage.py shell -c "from django.contrib.auth import get_user_model as g; g().objects.create_user(email='backup-check@e2e.test', password='x-Backup-check-1')"
           ./scripts/backup.sh --now
-          # Файлы бэкапа создаёт контейнер (root, 600): чтобы читать их на runner, отдаём каталог пользователю. Контейнер пишет в такой каталог благодаря DAC_OVERRIDE; на сервере скрипты запускают через sudo.
+          # The container creates backup files (root, 600); we give the folder to the runner user. Writes via DAC_OVERRIDE; on the server scripts use sudo.
           sudo chown -R "$(id -u):$(id -g)" backups
           dump=$(ls -1 backups/autoforyou_*.dump | tail -n 1)
           test -n "$dump"
           $DC exec -T backend python manage.py shell -c "from django.contrib.auth import get_user_model as g; g().objects.filter(email='backup-check@e2e.test').delete()"
           ./scripts/restore.sh "$dump" --yes
           test "$($DC exec -T backend python manage.py shell -c "from django.contrib.auth import get_user_model as g; print(g().objects.filter(email='backup-check@e2e.test').count())" | tail -n 1 | tr -d '[:space:]')" = "1"
-          # Проверка на временной БД (рабочая не затрагивается) и из «облака»; чужая passphrase - отказ, метка не обновляется.
+          # Check on a temporary DB (the working one is not touched) and from the «cloud»; a foreign passphrase - refusal, the marker is not updated.
           ./scripts/backup-verify.sh --file "$dump"
           rm -f backups/.last_verify
           ./scripts/backup-verify.sh --from-remote
@@ -402,13 +402,13 @@ jobs:
           rm -f backups/.last_verify
           sed -i 's/^BACKUP_ENCRYPTION_PASSPHRASE=.*/BACKUP_ENCRYPTION_PASSPHRASE=wrong-passphrase/' .env.e2e
           if ./scripts/backup-verify.sh --from-remote 2> verify_err.log; then echo "wrong passphrase must fail" >&2; exit 1; fi
-          grep -q "расшифровка не удалась" verify_err.log   # причина отказа - именно расшифровка, а не сеть или bucket
+          grep -q "decryption failed" verify_err.log   # the cause of refusal is decryption, not network or bucket
           test ! -e backups/.last_verify
-          # Пароль шифрования не задан при заданном bucket: код != 0, в лог попадает «шифрование не настроено».
+          # Encryption password not set while the bucket is set: exit code != 0, «encryption is not configured» goes to the log.
           sed -i 's/^BACKUP_ENCRYPTION_PASSPHRASE=.*/BACKUP_ENCRYPTION_PASSPHRASE=/' .env.e2e
           if ./scripts/backup.sh --now 2> err.log; then echo "no passphrase must fail" >&2; exit 1; fi
-          grep -q "шифрование не настроено" err.log
-          # Healthcheck: свежая метка = healthy; метка старше 26 часов = unhealthy.
+          grep -q "encryption is not configured" err.log
+          # Healthcheck: fresh marker = healthy; marker older than 26 hours = unhealthy.
           $DC run --rm -T --no-deps --entrypoint sh backup -c 'touch /backups/.last_success && /usr/local/bin/healthcheck.sh'
           if $DC run --rm -T --no-deps --entrypoint sh backup -c 'touch -t 202001010000 /backups/.last_success && /usr/local/bin/healthcheck.sh'; then
             echo "stale marker must be unhealthy" >&2; exit 1
@@ -439,14 +439,14 @@ jobs:
 
       - name: Resilience pages (7.1)
         run: |
-          # Frontend остановлен: оформленная страница 503, без внешних хостов.
+          # Frontend stopped: a styled 503 page, without external hosts.
           $DC stop frontend
           code=$(curl -s -o /tmp/50x.html -w '%{http_code}' http://localhost/)
           test "$code" = "503"
           grep -q "Сервіс тимчасово недоступний" /tmp/50x.html
           if grep -Eq 'https?://' /tmp/50x.html; then echo "50x page has external links" >&2; exit 1; fi
           $DC start frontend
-          # Backend остановлен: для /api/ JSON, не HTML-страница.
+          # Backend stopped: for /api/ JSON, not an HTML page.
           $DC stop backend
           code=$(curl -s -o /tmp/api503.json -w '%{http_code}' http://localhost/api/v1/auth/csrf/)
           test "$code" = "503"
@@ -467,7 +467,7 @@ jobs:
 
       - name: Admin IP allow-list (C10, 7.1)
         run: |
-          # Без ADMIN_ALLOWED_IPS /admin/ открыт (302 на логин), с чужим списком - 403.
+          # Without ADMIN_ALLOWED_IPS /admin/ is open (302 to login), with a foreign list - 403.
           code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost/admin/)
           test "$code" != "403"
           sed -i '/^ADMIN_ALLOWED_IPS=/d' .env.e2e && echo "ADMIN_ALLOWED_IPS=203.0.113.1" >> .env.e2e
@@ -478,10 +478,10 @@ jobs:
             sleep 2
           done
           test "$code" = "403"
-          # Подделка XFF адрес не подменяет: nginx смотрит на адрес соединения.
+          # A forged XFF does not change the address: nginx looks at the connection address.
           code=$(curl -s -o /dev/null -w '%{http_code}' -H 'X-Forwarded-For: 203.0.113.1' http://localhost/admin/)
           test "$code" = "403"
-          # Публичные страницы список не затрагивает.
+          # The list does not affect public pages.
           code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost/)
           test "$code" = "200"
           sed -i '/^ADMIN_ALLOWED_IPS=/d' .env.e2e
@@ -491,9 +491,9 @@ jobs:
         working-directory: frontend
         run: |
           cd ..
-          # AUTH_COOKIE_SECURE=false (стенд без TLS) несовместим с TLS_MODE != off: backend не стартует.
-          # NEXT_PUBLIC_* вшиваються при збірці: для https-стенду фронт перезбираємо з https-адресами,
-          # інакше браузер іде на http://localhost (mixed content + CSP connect-src 'self').
+          # AUTH_COOKIE_SECURE=false (stand without TLS) is incompatible with TLS_MODE != off: backend does not start.
+          # NEXT_PUBLIC_* are baked in at build time: for an https stand the frontend is rebuilt with https addresses,
+          # otherwise the browser goes to http://localhost (mixed content + CSP connect-src 'self').
           # This stand needs the real port 443. The runner's outbound-proxy sometimes holds 127.0.0.2:443,
           # so bind to 127.0.0.1 only: 0.0.0.0:443 would conflict with it. If it is still taken, the log shows by whom.
           sudo ss -ltnp 'sport = :443' || true
@@ -527,8 +527,8 @@ jobs:
         if: failure()
         run: $DC logs --tail 200
 
-  # ─── Deploy: после зелёных проверок на push в main (если DEPLOY_ENABLED=true) или вручную ───
-  # Без переменной DEPLOY_ENABLED джоба пропускается (skipped), main остаётся зелёным.
+  # ─── Deploy: after green checks on push to main (if DEPLOY_ENABLED=true) or manually ───
+  # Without the DEPLOY_ENABLED variable the job is skipped, main stays green.
   deploy:
     name: Deploy
     runs-on: ubuntu-latest
@@ -552,14 +552,14 @@ jobs:
             if [ -z "${!name}" ]; then missing="$missing $name"; fi
           done
           if [ -n "$missing" ]; then
-            echo "::error::Деплой остановлен: не заданы:$missing. Secrets: SSH_HOST, SSH_USER, SSH_KEY, SSH_HOST_FINGERPRINT (строка вида SHA256:..., взять на самом сервере: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub), SSH_PORT (необязательно); Variables: DEPLOY_PATH. Без отпечатка сервера подключаться вслепую запрещено (аудит C11)."
+            echo "::error::Deploy stopped: not set:$missing. Secrets: SSH_HOST, SSH_USER, SSH_KEY, SSH_HOST_FINGERPRINT (a string like SHA256:..., get it on the server itself: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub), SSH_PORT (optional); Variables: DEPLOY_PATH. Connecting blind without the server fingerprint is forbidden (audit C11)."
             exit 1
           fi
       - name: Deploy via SSH
         uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
         env:
           DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
-          # Коммит, прошедший проверки: deploy.sh откажется деплоить любой другой HEAD после git pull.
+          # A commit that passed the checks: deploy.sh refuses to deploy any other HEAD after git pull.
           EXPECTED_SHA: ${{ github.sha }}
         with:
           host: ${{ secrets.SSH_HOST }}

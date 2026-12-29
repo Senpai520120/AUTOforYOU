@@ -1,15 +1,15 @@
-"""Настройки хранилищ медиа и статики (задача 7.2, 01-C1, 12-C6).
+"""Media and static storage settings (task 7.2, 01-C1, 12-C6).
 
-Чистая функция без Django: settings.py делает `globals().update(build_storage_settings(...))`,
-тесты вызывают её с любым набором переменных.
+A pure function without Django: settings.py does `globals().update(build_storage_settings(...))`,
+tests call it with any set of variables.
 
-- Без S3-переменных: оба хранилища локальные (dev и сервер без S3).
-- S3_BUCKET_NAME + AWS_ACCESS_KEY_ID + AWS_SECRET_ACCESS_KEY: медиа в S3/R2 (`STORAGES['default']`),
-  статика остаётся локальной (её раздаёт nginx из volume).
-- MEDIA_URL: CDN-домен (S3_CUSTOM_DOMAIN / AWS_S3_CUSTOM_DOMAIN) → для R2/MinIO (S3_ENDPOINT_URL)
-  ссылку даёт storage.url() (подписанные URL) → шаблон amazonaws только для AWS без endpoint.
-- AWS без S3_ENDPOINT_URL: региональный AWS_S3_ENDPOINT_URL + virtual addressing, иначе подписанные
-  URL идут на глобальный хост и бакет вне us-east-1 отвечает 400 (region is wrong).
+- Without S3 variables: both storages are local (dev and a server without S3).
+- S3_BUCKET_NAME + AWS_ACCESS_KEY_ID + AWS_SECRET_ACCESS_KEY: media in S3/R2 (`STORAGES['default']`),
+  static files stay local (nginx serves them from the volume).
+- MEDIA_URL: CDN domain (S3_CUSTOM_DOMAIN / AWS_S3_CUSTOM_DOMAIN) → for R2/MinIO (S3_ENDPOINT_URL)
+  the link is given by storage.url() (signed URLs) → the amazonaws template only for AWS without an endpoint.
+- AWS without S3_ENDPOINT_URL: regional AWS_S3_ENDPOINT_URL + virtual addressing, otherwise signed
+  URLs go to the global host and a bucket outside us-east-1 answers 400 (region is wrong).
 """
 import os
 import re
@@ -29,7 +29,7 @@ def build_storage_settings(env: Mapping, base_dir) -> dict:
 
     result = {
         'USE_S3': use_s3,
-        # MEDIA_ROOT задан всегда: локальные файлы (e2e, sanitize_existing_images) и при S3.
+        # MEDIA_ROOT is always set: local files (e2e, sanitize_existing_images) and with S3 as well.
         'MEDIA_ROOT': os.path.join(base_dir, 'media'),
         'STATIC_URL': '/static/',
         'STATIC_ROOT': os.path.join(base_dir, 'staticfiles'),
@@ -55,24 +55,24 @@ def build_storage_settings(env: Mapping, base_dir) -> dict:
         'AWS_S3_REGION_NAME': region,
         'AWS_S3_FILE_OVERWRITE': False,
         'AWS_DEFAULT_ACL': 'private',
-        'AWS_QUERYSTRING_AUTH': True,          # подписанные URL (приватный bucket)
+        'AWS_QUERYSTRING_AUTH': True,          # signed URLs (private bucket)
         'AWS_S3_SIGNATURE_VERSION': 's3v4',
     })
     if endpoint:
         result['AWS_S3_ENDPOINT_URL'] = endpoint  # Cloudflare R2 / MinIO
     else:
-        # AWS: без регионального endpoint подписанные URL уходят на глобальный хост и новый бакет
-        # вне us-east-1 отвечает 400 AuthorizationQueryParametersError. Для custom domain на AWS
-        # это тоже безопасно: домен влияет только на ссылки, endpoint нужен загрузкам/подписи.
+        # AWS: without a regional endpoint signed URLs go to the global host, and a bucket outside us-east-1
+        # answers 400 AuthorizationQueryParametersError. For a custom domain on AWS this is also safe:
+        # the domain affects only the links, the endpoint is needed for uploads and signing.
         result['AWS_S3_ENDPOINT_URL'] = f'https://s3.{region}.amazonaws.com'
         result['AWS_S3_ADDRESSING_STYLE'] = 'virtual'
     if custom_domain:
-        # Публичный домен bucket'а (CDN, R2 custom domain): ссылки без подписи.
+        # Public domain of the bucket (CDN, R2 custom domain): links without a signature.
         result['AWS_S3_CUSTOM_DOMAIN'] = custom_domain
         result['AWS_QUERYSTRING_AUTH'] = False
         result['MEDIA_URL'] = f'https://{custom_domain}/'
     elif endpoint:
-        # R2/MinIO без публичного домена: URL строит storage.url() (подписанный), не шаблон amazonaws.
+        # R2/MinIO without a public domain: the URL is built by storage.url() (signed), not by the amazonaws template.
         result['MEDIA_URL'] = '/media/'
     else:
         result['MEDIA_URL'] = f'https://{bucket}.s3.{region}.amazonaws.com/'

@@ -4,7 +4,7 @@ import FaqBlock from '@/components/content/FaqBlock';
 import { API_URL } from '@/lib/config';
 import type { FaqEntry } from '@/lib/types';
 
-/** FAQ під калькулятором: порожньо або збій API — блок не показується (задача 2.13). */
+/** FAQ under the calculator: empty or an API failure — the block is not shown (task 2.13). */
 export default function CalculatorFaq() {
   const [items, setItems] = useState<FaqEntry[]>([]);
 

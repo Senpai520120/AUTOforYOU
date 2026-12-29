@@ -1,6 +1,7 @@
 /**
- * E2E: бейдж «від @канал» (задача 9.57): картка каталогу /ua і сторінка оголошення.
- * Дані: e2e_seed кладе в активне [E2E]-оголошення source_channel=afy_e2e_channel. Режим стека (C2C) читається з API.
+ * E2E: badge "from @channel" (task 9.57): catalog card /ua and listing page.
+ * Data: e2e_seed puts source_channel=afy_e2e_channel into the active [E2E] listing. The stack mode (C2C) is
+ * read from the API.
  */
 import { test, expect } from './fixtures';
 
@@ -21,12 +22,12 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   await ctx.dispose();
 });
 
-test.describe('Бейдж «від @канал»', () => {
+test.describe('Badge "from @channel"', () => {
   test.beforeEach(async () => {
     test.skip(!c2c || !listingId, 'розділ оголошень вимкнено або немає seed-оголошення з каналом');
   });
 
-  test('каталог: у картки є бейдж-посилання на t.me з rel nofollow noopener', async ({ page }) => {
+  test('catalog: the card has a badge link to t.me with rel nofollow noopener', async ({ page }) => {
     await page.goto('/ua');
     const badge = page.getByTestId('channel-badge').first();
     await expect(badge).toBeVisible();
@@ -37,7 +38,7 @@ test.describe('Бейдж «від @канал»', () => {
     expect(rel.split(/\s+/)).toEqual(expect.arrayContaining(['nofollow', 'noopener']));
   });
 
-  test('сторінка оголошення: той самий бейдж, телефону продавця немає', async ({ page }) => {
+  test('listing page: the same badge, the seller\'s phone is absent', async ({ page }) => {
     await page.goto(`/local/${listingId}`);
     const badge = page.getByTestId('channel-badge');
     await expect(badge).toBeVisible();
@@ -46,15 +47,16 @@ test.describe('Бейдж «від @канал»', () => {
   });
 });
 
-// Сторінка /local/[id] і каталог /ua рендеряться на сервері Next: page.route відповідь API там не підміняє.
-// Тому некоректні імена перевіряються на чистій функції, з якої будується посилання бейджа.
-test.describe('Бейдж «від @канал»: побудова посилання без браузера', () => {
-  test('коректні імена дають лише https://t.me/<ім\'я>', async () => {
+// The /local/[id] page and the /ua catalog are rendered on the Next server: page.route does not replace the
+// API response there.
+// So invalid names are checked on the pure function from which the badge link is built.
+test.describe('Badge "from @channel": building the link without a browser', () => {
+  test('valid names give only https://t.me/<name>', async () => {
     const { channelUrl } = await import('../lib/channel');
     for (const ok of ['afy_news', 'A1b2c', 'a'.repeat(32)]) expect(channelUrl(ok)).toBe(`https://t.me/${ok}`);
   });
 
-  test('порожні й некоректні значення не дають посилання', async () => {
+  test('empty and invalid values give no link', async () => {
     const { channelUrl } = await import('../lib/channel');
     const bad = ['', null, undefined, 'abcd', 'a'.repeat(33), '1abcde', 'javascript:alert(1)', 'evil.com/phish',
       '"><script>alert(1)</script>', 'https://t.me/abcde', '//evil.com', '@afy_news', 'afy news', 'afy_news\n',

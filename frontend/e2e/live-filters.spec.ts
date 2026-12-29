@@ -16,14 +16,14 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   await ctx.dispose();
 });
 
-test.describe('Живі фільтри /ua (9.8)', () => {
+test.describe('Live filters /ua (9.8)', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
   test.beforeEach(async ({ page }) => {
     test.skip(!flags.c2c_enabled, 'C2C вимкнено (E2E_C2C=off)');
     await page.setViewportSize({ width: 1280, height: 900 });
   });
 
-  test('успіх: набір тексту — один запит після паузи, фокус на місці; вибір — одразу і крок в історії', async ({ page }) => {
+  test('success: typing - one request after a pause, focus stays in place; a choice - immediately and a history step', async ({ page }) => {
     await page.goto('/ua');
     const searched: string[] = [];
     page.on('request', (r) => {
@@ -47,7 +47,7 @@ test.describe('Живі фільтри /ua (9.8)', () => {
     await expect(page.getByLabel('Розмитнення')).toHaveValue('');
   });
 
-  test('успіх: набране під час повільної відповіді не губиться, видача приглушена', async ({ page }) => {
+  test('success: text typed during a slow response is not lost, results are dimmed', async ({ page }) => {
     await page.goto('/ua');
     await page.route((url) => url.pathname === '/ua' && url.searchParams.has('search'), async (route) => {
       await new Promise((done) => setTimeout(done, SLOW_ANSWER_MS));
@@ -62,7 +62,7 @@ test.describe('Живі фільтри /ua (9.8)', () => {
     await expect(page.locator('[data-pending]')).toHaveCount(0);
   });
 
-  test('обхід: незакінчене число не відправляється само', async ({ page }) => {
+  test('bypass: an unfinished number is not sent by itself', async ({ page }) => {
     await page.goto('/ua');
     await expectNoRequest(
       page,
@@ -78,7 +78,7 @@ test.describe('Живі фільтри /ua (9.8)', () => {
 /** Longer than the pause of typing, so the second half of the word is typed while the first is still asked. */
 const SLOW_ANSWER_MS = 2000;
 
-test.describe('Пагінація кабінету: «Показати ще» (9.40)', () => {
+test.describe('Account list pagination: «Показати ще» (9.40)', () => {
   test.use({ storageState: storageStatePath('buyer') });
   test.beforeEach(async () => {
     test.skip(!(flags.c2c_enabled && flags.c2c_public_posting_enabled), 'C2C-соціалка вимкнена');
@@ -90,7 +90,7 @@ test.describe('Пагінація кабінету: «Показати ще» (9
     status: 'cancelled', created_at: '2026-01-01T00:00:00Z', confirmed_at: null, review: null,
   });
 
-  test('успіх і помилка: друга сторінка додається, збій не прибирає показане', async ({ page, api }) => {
+  test('success and error: the second page is appended, a failure does not remove what is shown', async ({ page, api }) => {
     const profile = await (await (await api('buyer')).get('/api/v1/auth/profile/')).json();
     const row = (id: number) => ({ ...deal(id), buyer: { id: profile.id, display_name: '[E2E] Покупець' } });
     let broken = true;

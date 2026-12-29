@@ -1,216 +1,216 @@
-# Эталон: что должно быть у зрелой автоплощадки (уровень AUTO.RIA / OLX Авто)
+# Standard: what a mature auto marketplace must have (level of AUTO.RIA / OLX Auto)
 
-> Справочник для сверки. Это не требование сделать всё сразу: у каждого пункта при сверке
-> определяется приоритет — «до запуска» (Запуск), «после запуска» (Рост) или «не нужно» (с причиной).
-> Номер пункта (например, B7) используется в отчётах и задачах.
-> Везде действует принцип брифа: цены, ставки, лимиты, тексты и ключи — в админке или .env.
+> A reference for comparison. This is not a requirement to do everything at once: for each item, the comparison
+> sets a priority — "before launch" (Launch), "after launch" (Growth) or "not needed" (with a reason).
+> The item number (for example, B7) is used in reports and tasks.
+> The principle of the brief applies everywhere: prices, rates, limits, texts and keys — in the admin or .env.
 
 ---
 
-## A. Справочники и данные
+## A. Reference data
 
-- A1. Справочник марок → моделей → поколений → модификаций (с годами выпуска). Импорт из открытого
-  источника + редактирование в админке. Синонимы и нормализация («VW» = «Volkswagen»).
-- A2. Справочники: тип кузова, топливо, КПП, привод, цвет, состояние, объём двигателя, мощность.
-  Единые для C2C, каталога пригона и бота.
-- A3. Регионы и города Украины (по КАТОТТГ), автодополнение, у каждого объявления — город.
-- A4. Валюты: USD, UAH, EUR. Хранится валюта продавца, показ в выбранной валюте по курсу НБУ
-  с датой курса. Сортировка по цене учитывает пересчёт.
-- A5. Формат и валидация: телефон +380, VIN (17 символов, контрольная сумма для североамериканских),
-  госномер Украины, пробег (км/мили для пригона), год (не больше текущего + 1).
+- A1. Directory of makes → models → generations → modifications (with production years). Import from an open
+  source + editing in the admin. Synonyms and normalization ("VW" = "Volkswagen").
+- A2. Directories: body type, fuel, gearbox, drive, colour, condition, engine volume, power.
+  Shared by C2C, the import catalog and the bot.
+- A3. Regions and cities of Ukraine (by KATOTTG), autocomplete, each listing has a city.
+- A4. Currencies: USD, UAH, EUR. The seller's currency is stored, display in the chosen currency at the NBU rate
+  with the rate date. Sorting by price takes the conversion into account.
+- A5. Format and validation: phone +380, VIN (17 characters, a check sum for North American ones),
+  Ukrainian licence plate, mileage (km/miles for the import), year (not more than the current + 1).
 
-## B. Подача объявления
+## B. Submitting a listing
 
-- B1. Пошаговая форма (мастер) с автосохранением черновика и возвратом к нему.
-- B2. Автозаполнение по VIN или госномеру (через адаптер Opendatabot/NHTSA, без ключа — ручной ввод).
-- B3. Поля: марка/модель/поколение, год, пробег, кузов, двигатель, КПП, привод, цвет, город, цена, валюта,
-  торг, обмен, растаможен/нет, после ДТП, был ли в такси, количество владельцев, пригнан из (США/Европа),
-  VIN (скрытие части от публики — настройка), госномер (частичное скрытие).
-- B4. Фото: мин/макс количество (настройка), drag-n-drop сортировка, выбор обложки, поворот,
-  сжатие и WebP на сервере, несколько размеров превью, удаление EXIF, водяной знак (настройка),
-  проверка дублей по перцептивному хешу, проверка реального типа файла.
-- B5. Описание: лимит символов, фильтр телефонов/ссылок/email в тексте (контакты — только через поля),
-  фильтр мата и стоп-слов (список в админке).
-- B6. Предпросмотр перед публикацией. Понятные ошибки валидации на украинском.
-- B7. Лимиты: бесплатные активные объявления для частника, лимит подачи в сутки, один VIN — одно
-  активное объявление.
+- B1. A step-by-step form (wizard) with draft autosave and return to it.
+- B2. Autofill by VIN or licence plate (via an adapter Opendatabot/NHTSA, without a key — manual entry).
+- B3. Fields: make/model/generation, year, mileage, body, engine, gearbox, drive, colour, city, price, currency,
+  bargaining, exchange, customs-cleared yes/no, after an accident, was it a taxi, number of owners, imported from (USA/Europe),
+  VIN (hiding part of it from the public — setting), licence plate (partial hiding).
+- B4. Photos: min/max number (setting), drag-and-drop sorting, choice of cover, rotation,
+  compression and WebP on the server, several preview sizes, EXIF removal, watermark (setting),
+  duplicate check by perceptual hash, check of the real file type.
+- B5. Description: character limit, filter of phone numbers/links/emails in the text (contacts — only through the fields),
+  filter of profanity and stop words (list in the admin).
+- B6. Preview before publication. Clear validation errors in Ukrainian.
+- B7. Limits: free active listings for a private seller, a submission limit per day, one VIN — one
+  active listing.
 
-## C. Модерация и антифрод
+## C. Moderation and anti-fraud
 
-- C1. Очередь модерации с фильтрами, приоритетом платных, счётчиком ожидания.
-- C2. Автопроверки до модератора: стоп-слова, дубль VIN, дубль фото, цена сильно ниже рынка для модели,
-  новый аккаунт + дорогая машина, контакты в тексте. Результат — флаги-подсказки модератору.
-- C3. Отклонение с причиной из шаблонов (редактируются в админке) + уведомление автору с причиной.
-- C4. Повторная модерация при изменении существенных полей (цена ±X%, фото, VIN, марка/модель).
-- C5. Жалобы пользователей с причинами. Порог автоскрытия (настройка), разбор модератором.
-- C6. Блокировка пользователя: полная, временная и «теневой бан». Причина, срок, журнал.
-- C7. Журнал аудита всех действий модераторов и админов (кто, что, когда, до/после).
-- C8. Предупреждения о мошенничестве: баннер «не вносите предоплату», подсветка подозрительных
-  фраз в переписке (карта, «доставка через службу», внешние ссылки).
+- C1. Moderation queue with filters, priority for paid ones, a waiting-time counter.
+- C2. Automatic checks before the moderator: stop words, duplicate VIN, duplicate photo, price far below the market for the model,
+  new account + expensive car, contacts in the text. The result — hint flags for the moderator.
+- C3. Rejection with a reason from templates (edited in the admin) + a notification to the author with the reason.
+- C4. Repeated moderation when essential fields change (price ±X%, photos, VIN, make/model).
+- C5. User reports with reasons. An auto-hide threshold (setting), review by a moderator.
+- C6. Blocking a user: full, temporary and "shadow ban". Reason, term, log.
+- C7. Audit log of all actions of moderators and admins (who, what, when, before/after).
+- C8. Fraud warnings: a banner "do not make a prepayment", highlighting of suspicious
+  phrases in correspondence (card, "delivery via a service", external links).
 
-## D. Доверие и профиль продавца
+## D. Trust and seller profile
 
-- D1. Тип продавца: частное лицо / дилер / автосалон. Бейдж у объявления.
-- D2. Верификация: телефон (SMS или звонок через адаптер, без ключа — выключено), email,
-  дилер — по ЕДРПОУ/ИНН через Opendatabot (адаптер) + ручное подтверждение.
-- D3. Публичный профиль продавца: дата регистрации, число активных объявлений, «на сайте с…»,
-  страница автосалона с логотипом, адресом, графиком работы.
-- D4. «Перевірений VIN» — бейдж, если VIN сверен с реестром (адаптер).
-- D5. История цены на объявлении (снижения видны покупателю).
-- D6. Отзывы о продавце — пункт «Рост», если не нужен к запуску.
+- D1. Seller type: private person / dealer / car showroom. A badge on the listing.
+- D2. Verification: phone (SMS or call via an adapter, without a key — off), email,
+  dealer — by EDRPOU/INN via Opendatabot (adapter) + manual confirmation.
+- D3. Public seller profile: registration date, number of active listings, "on the site since…",
+  showroom page with a logo, address, working hours.
+- D4. «Перевірений VIN» (Verified VIN) — a badge if the VIN is checked against the registry (adapter).
+- D5. Price history on the listing (price reductions are visible to the buyer).
+- D6. Reviews of the seller — "Growth" item, if not needed for launch.
 
-## E. Поиск и каталог
+## E. Search and catalog
 
-- E1. Фильтры: все поля из B3, диапазоны (цена, год, пробег, объём), мультивыбор марок и моделей,
-  город + радиус или регион, «только с фото», «только проверенный VIN», тип продавца, растаможен.
-- E2. Сортировки: дата, цена ↑↓, год, пробег. Платные поднятия учитываются по понятным правилам.
-- E3. Счётчик результатов, мгновенное обновление, фильтры в URL (ссылкой можно поделиться).
-- E4. SEO-страницы: `/used/<марка>/<модель>/<город>/` с уникальными title/description/H1,
-  canonical, пагинация без дублей, пустые страницы — `noindex`.
-- E5. Полнотекстовый поиск (PostgreSQL FTS) с морфологией и опечатками (trigram).
-- E6. Пустой результат — подсказки («расширьте фильтр», похожие объявления).
-- E7. Сохранённый поиск + уведомления о новых объявлениях (email/Telegram, частота — выбор пользователя).
-- E8. Недавно просмотренные, похожие объявления на карточке.
-- E9. Производительность: индексы под все фильтры, пагинация по курсору или с лимитом, кеш счётчиков.
+- E1. Filters: all fields from B3, ranges (price, year, mileage, volume), multi-select of makes and models,
+  city + radius or region, "only with photos", "only verified VIN", seller type, customs-cleared.
+- E2. Sorting: date, price ↑↓, year, mileage. Paid boosts are taken into account by clear rules.
+- E3. Result counter, instant update, filters in the URL (can be shared as a link).
+- E4. SEO pages: `/used/<make>/<model>/<city>/` with unique title/description/H1,
+  canonical, pagination without duplicates, empty pages — `noindex`.
+- E5. Full-text search (PostgreSQL FTS) with morphology and typos (trigram).
+- E6. Empty result — hints ("widen the filter", similar listings).
+- E7. Saved search + notifications about new listings (email/Telegram, frequency chosen by the user).
+- E8. Recently viewed, similar listings on the card.
+- E9. Performance: indexes for all filters, cursor pagination or with a limit, cache of counters.
 
-## F. Карточка объявления
+## F. Listing card
 
-- F1. Галерея: свайп на мобильном, зум, полноэкранный режим, ленивая загрузка.
-- F2. Характеристики таблицей, город, дата публикации и обновления, число просмотров.
-- F3. Телефон — по клику, для гостей через антибот-проверку, лимит показов в сутки,
-  журнал показов (для статистики продавца и защиты от парсинга). Кнопки «Позвонить», Telegram, Viber.
-- F4. Написать продавцу (внутренняя переписка), в избранное, поделиться, пожаловаться.
-- F5. Разметка schema.org (Vehicle/Offer), OpenGraph и Twitter Card с автогенерируемой картинкой-превью
-  (фото + марка + цена): ссылки красиво выглядят в Telegram, Instagram, TikTok, Viber.
-- F6. Проданное/архивное объявление: страница остаётся (SEO), с пометкой и похожими вариантами,
-  контакты скрыты.
-- F7. Блок «Пригнать похожее из США» — ссылка на калькулятор с подставленной моделью
-  (связь C2C и пригона).
+- F1. Gallery: swipe on mobile, zoom, full-screen mode, lazy loading.
+- F2. Characteristics in a table, city, date of publication and update, number of views.
+- F3. Phone — on click, for guests through an anti-bot check, a limit of views per day,
+  a log of views (for the seller's statistics and protection against scraping). Buttons "Call", Telegram, Viber.
+- F4. Write to the seller (internal correspondence), to favourites, share, report.
+- F5. schema.org markup (Vehicle/Offer), OpenGraph and Twitter Card with an auto-generated preview image
+  (photo + make + price): links look good in Telegram, Instagram, TikTok, Viber.
+- F6. A sold/archived listing: the page stays (SEO), with a mark and similar options,
+  contacts hidden.
+- F7. Block "Import a similar car from the USA" — a link to the calculator with the model filled in
+  (link between C2C and the import).
 
-## G. Жизненный цикл объявления
+## G. Listing life cycle
 
-- G1. Статусы: черновик → на модерации → активно → истекает → архив / продано / отклонено / заблокировано.
-- G2. Срок жизни, продление, напоминания (см. ANSWERS Q9).
-- G3. «Продано» с опросом, где продали (статистика для владельца площадки).
-- G4. Редактирование, снятие, восстановление из архива, удаление.
-- G5. Статистика продавцу: просмотры, показы телефона, добавления в избранное, сообщения — по дням.
+- G1. Statuses: draft → on moderation → active → expiring → archive / sold / rejected / blocked.
+- G2. Lifetime, renewal, reminders (see ANSWERS Q9).
+- G3. "Sold" with a survey, where it was sold (statistics for the owner of the platform).
+- G4. Editing, removal, restore from the archive, deletion.
+- G5. Statistics for the seller: views, phone reveals, additions to favourites, messages — by day.
 
-## H. Личный кабинет
+## H. Personal cabinet
 
-- H1. Мои объявления (по статусам) со статистикой и быстрыми действиями.
-- H2. Избранное (с уведомлением о снижении цены), сохранённые поиски, недавно просмотренные.
-- H3. Сообщения: список диалогов, непрочитанные, привязка к объявлению, вложения-фото, блокировка собеседника.
-- H4. Уведомления: центр уведомлений + настройки по каналам (сайт/email/Telegram) и типам, отписка
-  одной ссылкой из письма.
-- H5. Профиль и безопасность: смена пароля, email, телефона, активные сессии с выходом везде,
-  привязка Telegram, выгрузка данных, удаление аккаунта.
-- H6. Платежи: история, статусы, чеки/квитанции для скачивания.
-- H7. Мои расчёты и заявки на пригон со статусами.
+- H1. My listings (by status) with statistics and quick actions.
+- H2. Favourites (with a price-drop notification), saved searches, recently viewed.
+- H3. Messages: list of dialogues, unread, link to a listing, photo attachments, blocking the interlocutor.
+- H4. Notifications: a notification centre + settings by channel (site/email/Telegram) and type, unsubscribe
+  with one link from the email.
+- H5. Profile and security: change of password, email, phone, active sessions with logout everywhere,
+  Telegram link, data export, account deletion.
+- H6. Payments: history, statuses, receipts for download.
+- H7. My calculations and import leads with statuses.
 
-## I. Монетизация (код готов, цены — в админке)
+## I. Monetisation (code is ready, prices — in the admin)
 
-- I1. Услуги продвижения: поднятие, ТОП на N дней, выделение цветом, VIP-блок на главной.
-  Тарифы, сроки, валидность (valid_from/valid_to) — в админке.
-- I2. Пакеты и подписка для дилеров: лимит объявлений, скидка на продвижение (пункт «Рост» — если не к запуску).
-- I3. Оплата через LiqPay: сумма только с сервера, идемпотентный callback, проверка подписи,
-  sandbox-режим, возврат, повторная попытка оплаты, письмо-квитанция.
-- I4. **Фискализация.** Проверить у бухгалтера, нужен ли ФОП/ТОВ ПРРО и фискальный чек при оплате
-  картой через интернет. Если нужен — адаптер к ПРРО-сервису (Checkbox и аналоги) с выключателем.
-  Вопрос владельцу — в LAUNCH_CHECKLIST.
-- I5. Промокоды и бесплатное продвижение для первых пользователей (инструмент привлечения, в админке).
+- I1. Promotion services: raising, TOP for N days, colour highlighting, a VIP block on the home page.
+  Tariffs, terms, validity (valid_from/valid_to) — in the admin.
+- I2. Packages and subscription for dealers: a limit of listings, a discount on promotion (item "Growth" — if not needed for launch).
+- I3. Payment via LiqPay: the amount only from the server, an idempotent callback, signature check,
+  sandbox mode, refund, retry of payment, receipt email.
+- I4. **Fiscalization.** Check with the accountant whether a FOP/TOV PRRO and a fiscal receipt are needed when paying
+  by card over the internet. If needed — an adapter to a PRRO service (Checkbox and similar) with a switch.
+  The question for the owner — in LAUNCH_CHECKLIST.
+- I5. Promo codes and free promotion for the first users (an acquisition tool, in the admin).
 
-## J. Дилеры и B2B
+## J. Dealers and B2B
 
-- J1. Заявка на статус дилера → проверка → роль dealer.
-- J2. Страница автосалона, все его объявления.
-- J3. Массовая загрузка объявлений: CSV/XML-фид по ссылке с расписанием, отчёт об ошибках импорта
-  (пункт «Рост», если не к запуску).
-- J4. B2B-доска лотов пригона для верифицированных дилеров.
+- J1. Application for dealer status → check → the dealer role.
+- J2. A showroom page, all its listings.
+- J3. Mass upload of listings: a CSV/XML feed by link with a schedule, an import error report
+  (item "Growth", if not needed for launch).
+- J4. A B2B board of import lots for verified dealers.
 
-## K. Пригон и брокер
+## K. Import and broker
 
-- K1. Калькулятор: пошаговая разбивка (аукцион, сборы аукциона, доставка по США, порт, море,
-  растаможка по статьям, доставка по Украине, услуги брокера), дата курса и тарифов,
-  пометка «орієнтовно».
-- K2. Сохранение расчёта, постоянная ссылка на расчёт, отправка себе на email/Telegram, PDF-версия
-  (пункт «Рост», если не к запуску).
-- K3. Заявка (ANSWERS Q4) с прикреплённым расчётом и источником (UTM).
-- K4. Кабинет брокера — мини-CRM: список заявок, статусы (новая → в работе → договор → авто куплено →
-  в пути → растаможка → выдано / отказ), комментарии, назначение ответственного, напоминания,
-  отметка времени первого ответа, поиск дублей по телефону.
-- K5. Уведомление брокеру: Telegram мгновенно + резервный email. Если Telegram недоступен — повтор
-  из очереди, заявка не теряется.
-- K6. Клиент видит статус своей заявки и трекинг контейнера в кабинете (и по ссылке без входа — настройка).
-- K7. Страницы доверия для пригона: «Як працює пригон», этапы и сроки, FAQ, реальные кейсы брокера
-  (фото и цифры добавляет владелец в админке).
+- K1. Calculator: a step-by-step breakdown (auction, auction fees, delivery within the USA, port, sea,
+  customs clearance by articles, delivery within Ukraine, broker services), date of the rate and tariffs,
+  the mark «орієнтовно» (approximate).
+- K2. Saving a calculation, a permanent link to the calculation, sending it to yourself by email/Telegram, PDF version
+  (item "Growth", if not needed for launch).
+- K3. A lead (ANSWERS Q4) with the attached calculation and the source (UTM).
+- K4. Broker cabinet — a mini CRM: list of leads, statuses (new → in progress → contract → car bought →
+  in transit → customs clearance → issued / refused), comments, assignment of a responsible person, reminders,
+  a timestamp of the first response, search for duplicates by phone.
+- K5. Notification to the broker: Telegram instantly + a backup email. If Telegram is unavailable — a retry
+  from the queue; the lead is not lost.
+- K6. The client sees the status of their lead and the container tracking in the cabinet (and by link without login — setting).
+- K7. Trust pages for the import: «Як працює пригон» (How the import works), stages and terms, FAQ, real broker cases
+  (photos and figures are added by the owner in the admin).
 
-## L. Уведомления и коммуникации
+## L. Notifications and communications
 
-- L1. Шаблоны писем и Telegram-сообщений в админке, на украинском, с переменными.
-- L2. Очередь отправки с повторами, журнал доставки, защита от дублей.
-- L3. Транзакционные письма: подтверждение email, сброс пароля, модерация (одобрено/отклонено),
-  истечение срока, новое сообщение, новое по сохранённому поиску, снижение цены в избранном,
-  оплата, статус заявки.
-- L4. Привязка Telegram к аккаунту (deep link с одноразовым кодом), команды бота, отвязка.
-- L5. Настройка тихих часов и частоты дайджестов (пункт «Рост», если не к запуску).
+- L1. Templates of emails and Telegram messages in the admin, in Ukrainian, with variables.
+- L2. Sending queue with retries, delivery log, protection against duplicates.
+- L3. Transactional emails: email confirmation, password reset, moderation (approved/rejected),
+  expiry, new message, new by a saved search, price drop in favourites,
+  payment, lead status.
+- L4. Linking Telegram to an account (a deep link with a one-time code), bot commands, unlinking.
+- L5. Setting of quiet hours and digest frequency (item "Growth", if not needed for launch).
 
-## M. Защита платформы
+## M. Platform protection
 
-- M1. Rate limit на все чувствительные эндпоинты (вход, регистрация, телефон, сообщения, заявки, поиск).
-- M2. Защита от парсинга: телефоны только по клику, лимиты, отсутствие контактов в HTML и API-списках.
-- M3. Антиспам в переписке: лимиты новых диалогов для новых аккаунтов, фильтр ссылок.
-- M4. Логи с IP хранятся ограниченный срок (настройка), без паролей, токенов и полных телефонов.
-- M5. Секреты: сканирование в pre-commit и CI.
+- M1. Rate limit on all sensitive endpoints (login, registration, phone, messages, leads, search).
+- M2. Protection against scraping: phones only on click, limits, no contacts in the HTML and API lists.
+- M3. Anti-spam in correspondence: limits on new dialogues for new accounts, a link filter.
+- M4. Logs with IP are kept for a limited period (setting), without passwords, tokens and full phone numbers.
+- M5. Secrets: scanning in pre-commit and CI.
 
-## N. Юридическое (Украина)
+## N. Legal (Ukraine)
 
-- N1. Интерфейс по умолчанию на **украинском** (закон о государственном языке). Другие языки —
-  только дополнительно.
-- N2. Реквизиты ФОП/ТОВ, контакты и адрес в футере и в оферте (закон об электронной коммерции).
-- N3. Оферта, правила размещения, политика конфиденциальности, cookie, возвраты — тексты в админке,
-  с версией и датой. При изменении — повторное согласие, если меняется суть.
-- N4. Согласия фиксируются: версия документа, дата, способ. Возможность отозвать согласие на cookie
-  и маркетинг в интерфейсе.
-- N5. Возраст 18+ при регистрации.
-- N6. Запрещённый контент в правилах (авто без документов, в розыске, в залоге — по возможности
-  проверка через адаптер Opendatabot/МВС).
+- N1. The default interface is in **Ukrainian** (state language law). Other languages —
+  only as an addition.
+- N2. Details of FOP/TOV, contacts and address in the footer and in the offer (the e-commerce law).
+- N3. Offer, rules of posting, privacy policy, cookies, refunds — texts in the admin,
+  with a version and date. On change — repeated consent, if the substance changes.
+- N4. Consents are recorded: document version, date, method. The possibility to withdraw consent to cookies
+  and marketing in the interface.
+- N5. Age 18+ at registration.
+- N6. Prohibited content in the rules (cars without documents, wanted, pledged — where possible
+  a check via an adapter Opendatabot/MVS (Ministry of Internal Affairs)).
 
-## O. SEO, маркетинг и аналитика
+## O. SEO, marketing and analytics
 
-- O1. Динамический sitemap (объявления, SEO-страницы, статьи), robots, canonical, hreflang при
-  нескольких языках, 301 для изменённых URL.
-- O2. Сохранение UTM и источника при регистрации, заявке, подаче объявления — чтобы понимать,
-  какой ролик в TikTok/Instagram приводит заявки.
-- O3. Пиксели Meta и TikTok, GA4 или Plausible — через адаптеры, включаются только после согласия
-  на cookie, ID в .env.
-- O4. Лендинги под рекламу (пригон конкретных моделей) с быстрым калькулятором и формой заявки.
-- O5. Блог/статьи (пункт «Рост») — управление в админке.
-- O6. Core Web Vitals: LCP < 2.5 с на мобильном, оптимизация изображений, шрифтов, кеш.
+- O1. Dynamic sitemap (listings, SEO pages, articles), robots, canonical, hreflang for
+  several languages, 301 for changed URLs.
+- O2. Saving UTM and the source at registration, lead, listing submission — to understand
+  which TikTok/Instagram video brings leads.
+- O3. Meta and TikTok pixels, GA4 or Plausible — through adapters, enabled only after consent
+  to cookies, IDs in .env.
+- O4. Landing pages for ads (import of specific models) with a quick calculator and a lead form.
+- O5. Blog/articles (item "Growth") — managed in the admin.
+- O6. Core Web Vitals: LCP < 2.5 s on mobile, optimisation of images, fonts, cache.
 
-## P. Админка и управление
+## P. Admin and management
 
-- P1. Дашборд владельца: новые пользователи, объявления, заявки, конверсия расчёт → заявка,
-  выручка, очередь модерации — по дням.
-- P2. Управление справочниками, тарифами, шаблонами, текстами страниц, баннерами, FAQ — без кода.
-- P3. Роли и права: admin, moderator, broker, dealer, user — принцип минимальных прав.
-- P4. Экспорт данных (CSV) для заявок и платежей.
-- P5. Статус интеграций: какие адаптеры включены, последний успешный вызов, ошибки.
+- P1. Owner's dashboard: new users, listings, leads, conversion calculation → lead,
+  revenue, moderation queue — by day.
+- P2. Management of directories, tariffs, templates, page texts, banners, FAQ — without code.
+- P3. Roles and rights: admin, moderator, broker, dealer, user — the principle of minimum rights.
+- P4. Data export (CSV) for leads and payments.
+- P5. Status of integrations: which adapters are enabled, the last successful call, errors.
 
-## Q. Надёжность и эксплуатация
+## Q. Reliability and operation
 
-- Q1. Бэкапы БД **и медиафайлов**, проверенное восстановление (скрипт + инструкция).
-- Q2. Мониторинг ошибок (адаптер), uptime-проверка /healthz, алерт владельцу в Telegram.
-- Q3. Фоновые задачи с повторами и мёртвой очередью. Периодические задачи: курс НБУ, истечение
-  объявлений, напоминания, очистка старых логов.
-- Q4. Feature-флаги в админке для всех необязательных модулей.
-- Q5. Миграции без простоя, откат деплоя одной командой.
+- Q1. Backups of the DB **and media files**, tested restore (script + instructions).
+- Q2. Error monitoring (adapter), uptime check of /healthz, an alert to the owner in Telegram.
+- Q3. Background tasks with retries and a dead queue. Periodic tasks: NBU rate, expiry
+  of listings, reminders, cleaning of old logs.
+- Q4. Feature flags in the admin for all optional modules.
+- Q5. Migrations without downtime, deployment rollback with one command.
 
-## R. UX и мобильная версия
+## R. UX and mobile version
 
-- R1. Mobile-first: основной трафик придёт из TikTok и Instagram на телефонах.
-- R2. Бургер-меню, нижняя панель быстрых действий на карточке (позвонить / написать).
-- R3. Состояния загрузки, пустые состояния, ошибки (отличать «нет данных» от «ошибка сервера»),
-  страница 404/500 с навигацией.
-- R4. Доступность: контраст, фокус, подписи к полям, alt у фото.
-- R5. Единая дизайн-система: цвета, отступы, кнопки, формы.
-- R6. Контакты поддержки и форма обратной связи на каждой странице (футер).
+- R1. Mobile-first: the main traffic will come from TikTok and Instagram on phones.
+- R2. Burger menu, a bottom bar of quick actions on the card (call / write).
+- R3. Loading states, empty states, errors (distinguish "no data" from "server error"),
+  a 404/500 page with navigation.
+- R4. Accessibility: contrast, focus, field labels, alt for photos.
+- R5. A single design system: colours, spacing, buttons, forms.
+- R6. Support contacts and a feedback form on every page (footer).

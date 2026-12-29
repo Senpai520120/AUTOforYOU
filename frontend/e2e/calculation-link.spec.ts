@@ -5,7 +5,7 @@ import { test, expect } from './fixtures';
 
 test.use({ storageState: { cookies: [], origins: [] }, permissions: ['clipboard-read', 'clipboard-write'] });
 
-test('гість ділиться розрахунком, відкриває його в чистому браузері й відкликає', async ({ page, browser, calculatorPage }) => {
+test('guest shares a calculation, opens it in a clean browser and revokes it', async ({ page, browser, calculatorPage }) => {
   await calculatorPage.goto();
   await calculatorPage.calculate();
   const total = await page.getByTestId('calc-total-usd').innerText();
@@ -31,13 +31,13 @@ test('гість ділиться розрахунком, відкриває й�
 });
 
 // The email letter still carries the calculator address with the inputs (10.14).
-test('посилання з вхідними даними одразу показує розрахунок', async ({ page }) => {
+test('a link with input data immediately shows the calculation', async ({ page }) => {
   await page.goto('/calculator?auction_price_usd=5000&engine_cc=2000&fuel_type=petrol&vehicle_year=2019&show=1');
   await expect(page.getByTestId('calc-result')).toBeVisible();
   await expect(page.getByLabel('Ціна аукціону ($)')).toHaveValue('5000');
 });
 
-test('протухлий access: власник однаково отримує посилання після поновлення сесії', async ({ page, loginPage, header, calculatorPage }) => {
+test('expired access: the owner still gets the link after the session is renewed', async ({ page, loginPage, header, calculatorPage }) => {
   await loginPage.goto();
   await loginPage.login('seller@e2e.test');
   await expect(page).toHaveURL(/\/me$/);

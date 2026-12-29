@@ -4,7 +4,7 @@ import type { LocalConfig } from '@/lib/types';
 import { checkPhotos, photoHint } from './photo-limits';
 import UndoDelete from './UndoDelete';
 
-/** Превью файлу: URL створюється один раз на файл і звільняється при видаленні/розмонтуванні. */
+/** Preview of a file: the URL is created once per file and released on delete/unmount. */
 function FileThumb({ file, alt }: { file: File; alt: string }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {

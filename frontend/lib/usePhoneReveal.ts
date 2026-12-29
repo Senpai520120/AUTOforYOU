@@ -1,9 +1,10 @@
 'use client';
 /**
- * Показ телефону продавця — один стан для блоку на сторінці і нижньої панелі (задачі 4.5a, 6.6).
+ * Show the seller's phone — one state for the block on the page and the bottom panel (tasks 4.5a, 6.6).
  *
- * Вхід: GET /contact/ одразу. Гість: `reveal()` лише розгортає капчу в блоці на сторінці
- * (GuestPhoneReveal), друга капча і обхід перевірки неможливі — номер приходить тільки через `onGuestPhone`.
+ * Entry: GET /contact/ at once. A guest: `reveal()` only expands the captcha in the block on the page
+ * (GuestPhoneReveal); a second captcha and bypassing the check are impossible — the number comes only
+ * through `onGuestPhone`.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '@/api/client';
@@ -13,6 +14,8 @@ import { apiErrorText, isCaptchaFailed } from '@/lib/captcha';
 
 const GENERIC_ERROR = 'Не вдалося завантажити номер. Спробуйте ще раз.';
 export const PHONE_BLOCK_ID = 'phone-block';
+
+export const NO_PHONE_TEXT = 'Продавець не вказав номер телефону.';
 
 export function phoneErrorText(err: unknown): string {
   if (isCaptchaFailed(err)) return 'Не вдалося пройти перевірку. Спробуйте ще раз.';
@@ -27,7 +30,7 @@ export function usePhoneReveal(listingId: number, isGuest: boolean, authLoading:
   const [error, setError] = useState('');
   const [guestOpen, setGuestOpen] = useState(false);
   const waitingForAuth = useRef(false); // clicked before we know whether the visitor is signed in
-  const inFlight = useRef(false); // подвійний тап до перерисовки не шле другий запит
+  const inFlight = useRef(false); // a double tap before the re-render does not send a second request
 
   const onGuestPhone = useCallback((value: string) => {
     setPhone(value);
@@ -42,7 +45,7 @@ export function usePhoneReveal(listingId: number, isGuest: boolean, authLoading:
     }
     if (isGuest) {
       setGuestOpen(true);
-      // Капча — у блоці на сторінці: показуємо його, а не малюємо другу.
+      // The captcha is in the block on the page: we show it, we do not draw a second one.
       document.getElementById(PHONE_BLOCK_ID)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
@@ -51,11 +54,15 @@ export function usePhoneReveal(listingId: number, isGuest: boolean, authLoading:
     setError('');
     try {
       const data = await localApi.getContact(listingId);
-      setPhone(data.contact_phone || 'Номер не вказано');
+      if (!data.contact_phone) {
+        setError(NO_PHONE_TEXT);
+        return;
+      }
+      setPhone(data.contact_phone);
       trackEvent('phone_reveal', { source: 'listing' });
     } catch (err) {
-      setError(phoneErrorText(err)); // 429 — текст добового ліміту з сервера
-      // помилку видно в блоці на сторінці: прокручуємо до нього (натиск міг бути з панелі)
+      setError(phoneErrorText(err)); // 429 — the daily limit text from the server
+      // the error is visible in the block on the page: we scroll to it (the press could have come from the panel)
       document.getElementById(PHONE_BLOCK_ID)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     } finally {
       inFlight.current = false;

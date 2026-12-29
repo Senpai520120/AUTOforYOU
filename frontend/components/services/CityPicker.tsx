@@ -1,7 +1,9 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { servicesApi } from '@/api/services';
 import { FIELD_CLASS, FIELD_LABEL_CLASS } from '@/components/local/field-classes';
+
+const SEARCH_DELAY_MS = 300;
 
 type City = { id: number; name: string; district_name: string };
 
@@ -18,19 +20,25 @@ export default function CityPicker({ initialRegion = null, city, cityName, onCha
   const [region, setRegion] = useState<number | null>(initialRegion);
   const [query, setQuery] = useState('');
   const [cities, setCities] = useState<City[]>([]);
-  const [failed, setFailed] = useState(false);
+  const [regionsFailed, setRegionsFailed] = useState(false);
+  const [citiesFailed, setCitiesFailed] = useState(false);
 
-  useEffect(() => {
-    servicesApi.regions().then(setRegions).catch(() => setFailed(true));
+  const loadRegions = useCallback(() => {
+    servicesApi.regions()
+      .then(list => { setRegions(list); setRegionsFailed(false); })
+      .catch(() => setRegionsFailed(true));
   }, []);
+  useEffect(() => { loadRegions(); }, [loadRegions]);
 
   useEffect(() => {
     if (!region) return;
     let alive = true;
-    servicesApi.cities(region, query.trim())
-      .then(list => { if (alive) setCities(list); })
-      .catch(() => { if (alive) setFailed(true); });
-    return () => { alive = false; };
+    const load = () => servicesApi.cities(region, query.trim())
+      .then(list => { if (alive) { setCities(list); setCitiesFailed(false); } })
+      .catch(() => { if (alive) setCitiesFailed(true); });
+    // One request per pause in typing: a request per letter runs into the request limit.
+    const timer = setTimeout(load, query ? SEARCH_DELAY_MS : 0);
+    return () => { alive = false; clearTimeout(timer); };
   }, [region, query]);
 
   // The chosen city may be outside the current search result: keep it selectable.
@@ -68,7 +76,13 @@ export default function CityPicker({ initialRegion = null, city, cityName, onCha
           </label>
         </>
       )}
-      {failed && <p role="alert" className="text-sm text-destructive">Не вдалося завантажити список міст.</p>}
+      {regionsFailed && (
+        <p role="alert" className="text-sm text-destructive">
+          Не вдалося завантажити список областей.{' '}
+          <button type="button" onClick={loadRegions} className="min-h-11 underline">Спробувати ще раз</button>
+        </p>
+      )}
+      {citiesFailed && <p role="alert" className="text-sm text-destructive">Не вдалося завантажити список міст.</p>}
     </>
   );
 }

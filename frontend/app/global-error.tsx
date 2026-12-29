@@ -2,7 +2,7 @@
 import { useEffect } from 'react';
 import { reportError } from '@/lib/reportError';
 
-// global-error замінює кореневий layout, тож globals.css тут немає: стилі inline (08-Q17).
+// global-error replaces the root layout, so globals.css is not here: styles are inline (08-Q17).
 const S = {
   body: {
     margin: 0, minHeight: '100vh', display: 'flex', flexDirection: 'column' as const, alignItems: 'center',

@@ -16,9 +16,9 @@ import { ICON_STROKE } from '@/lib/utils';
 
 interface Props {
   target: DirectTarget;
-  /** Публічне ім'я власника сторінки. */
+  /** Public name of the page owner. */
   name: string;
-  /** Id власника, коли він відомий сторінці: собі не пишуть. */
+  /** Id of the owner when the page knows it: one does not write to oneself. */
   ownerId?: number;
 }
 
@@ -30,7 +30,7 @@ function errorText(err: unknown): string {
   return err.status < 500 && typeof data?.detail === 'string' ? data.detail : getErrorMessage(err);
 }
 
-/** «Написати» на публічній сторінці (9.71): наявний діалог відкривається, новий починається з вікна. */
+/** «Написати» on the public page (9.71): an existing dialog opens; a new one starts from the window. */
 export default function DirectMessageButton({ target, name, ownerId }: Props) {
   const signedIn = useSignedInAction({ returnHere: true });
   const router = useRouter();

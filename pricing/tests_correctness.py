@@ -1,6 +1,7 @@
-"""Корректность расчёта (задача 2.5): чистый подбор тарифов, периоды, курс, EV/PHEV, правило растаможки.
+"""Calculation correctness (task 2.5): pure tariff selection, periods, rate, EV/PHEV, customs rule.
 
-23-D40, 23-D42...23-D46. Сид-тарифы - seed_rates + seed_auction_fees; ставки законодательства не проверяются (Q5).
+23-D40, 23-D42...23-D46. Seed tariffs - seed_rates + seed_auction_fees; the legislative rates are not checked
+(Q5).
 """
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP
@@ -61,17 +62,18 @@ class SeededCase(CleanCacheTestCase):
     def setUpTestData(cls):
         call_command('seed_rates', verbosity=0)
         call_command('seed_auction_fees', '--clear', verbosity=0)
-        # Дата сида - из БД, а не TODAY: прогон может пересечь полночь (Europe/Kyiv) между импортом и сидом.
+        # The seed date comes from the DB, not TODAY: the run may cross midnight (Europe/Kyiv) between import and
+        # seed.
         cls.seed_date = UsLandRoute.objects.latest('valid_from').valid_from
 
     def calc(self, as_staff=False, **extra):
         client = APIClient()
-        if as_staff:  # 2.6: список недостающих тарифов в 422 видят только staff/broker
+        if as_staff:  # 2.6: only staff/broker see the list of missing tariffs in 422
             client.force_authenticate(make_staff(superuser=True))
         return client.post(CALC_URL, {**PAYLOAD, **extra}, format='json')
 
 
-# ─── Чистый подбор без БД ────────────────────────────────────────────────────
+# ─── Pure selection without DB ───────────────────────────────────────────────
 
 class SelectRatesPureTests(SimpleTestCase):
     def _catalog(self, **kw):
@@ -156,7 +158,7 @@ class SelectRatesPureTests(SimpleTestCase):
         self.assertEqual(calc_age_coeff(1990, 2026, max_coeff=20), D('20'))
 
 
-# ─── Периоды тарифов ─────────────────────────────────────────────────────────
+# ─── Tariff periods ─────────────────────────────────────────────────────────
 
 class VehicleYearLimitTests(SimpleTestCase):
     def _errors(self, year):
@@ -183,9 +185,9 @@ class DateRangeValidationTests(CleanCacheTestCase):
         self._route(date(2026, 1, 1), date(2026, 1, 31)).save()
         with self.assertRaisesMessage(ValidationError, 'перетинається'):
             self._route(date(2026, 1, 15)).full_clean()
-        self._route(date(2026, 2, 1)).full_clean()  # не пересекается
+        self._route(date(2026, 2, 1)).full_clean()  # does not overlap
         UsLandRoute(auction_location='other', us_port='savannah', cost_usd=D('1'),
-                    valid_from=date(2026, 1, 15)).full_clean()  # другой ключ
+                    valid_from=date(2026, 1, 15)).full_clean()  # another key
 
     def test_open_ended_overlap_rejected(self):
         self._route(date(2026, 1, 1)).save()
@@ -199,17 +201,17 @@ class DateRangeValidationTests(CleanCacheTestCase):
 
     def test_rule_single_per_date(self):
         with self.assertRaisesMessage(ValidationError, 'перетинається'):
-            CustomsCalcRule(valid_from=date(2026, 1, 1)).full_clean()  # дефолтное правило с 2000 года открыто
+            CustomsCalcRule(valid_from=date(2026, 1, 1)).full_clean()  # the default rule is open since 2000
 
 
 class OverlapLatestAppliedTests(SeededCase):
     @cache_invalidation_immediate
     def test_two_active_routes_latest_applied(self):
         base = self.calc().json()['breakdown']
-        # более старая запись того же маршрута не побеждает, более свежая (или та же дата, больший pk) - да
+        # an older record of the same route does not win; a newer one (or the same date, larger pk) does
         UsLandRoute.objects.bulk_create([UsLandRoute(auction_location='general', us_port='houston',
                                                      cost_usd=D('1111'), valid_from=self.seed_date - timedelta(days=30))])
-        invalidate_all()  # bulk_create не шлёт post_save
+        invalidate_all()  # bulk_create does not send post_save
         self.assertEqual(self.calc().json()['breakdown']['us_land_usd'], base['us_land_usd'])
         UsLandRoute.objects.bulk_create([UsLandRoute(auction_location='general', us_port='houston',
                                                      cost_usd=D('9999'), valid_from=self.seed_date)])
@@ -241,7 +243,7 @@ class OverlapLatestAppliedTests(SeededCase):
         self.assertEqual(saved.breakdown['total_usd_full'], b['total_usd_full'])
 
 
-# ─── Курс по дате ────────────────────────────────────────────────────────────
+# ─── Rate by date ────────────────────────────────────────────────────────────
 
 class ExchangeRateDateTests(SeededCase):
     def setUp(self):
@@ -250,7 +252,7 @@ class ExchangeRateDateTests(SeededCase):
         for day, uah in ((10, '40.00'), (20, '45.00')):
             ExchangeRate.objects.create(from_currency='USD', to_currency='UAH', rate=D(uah), date=date(2026, 1, day))
             ExchangeRate.objects.create(from_currency='USD', to_currency='EUR', rate=D('0.9'), date=date(2026, 1, day))
-        # тарифы сида начинаются сегодня; для расчёта «в прошлом» продлеваем их назад
+        # the seed tariffs start today; for a calculation «in the past» we extend them backwards
         for model in (UsLandRoute, OceanFreightRate, EuToUaDeliveryRate, CustomsExciseRate, PensionFundBracket):
             model.objects.update(valid_from=date(2025, 1, 1))
         from pricing.models import AuctionFeeTier
@@ -277,7 +279,7 @@ class ExchangeRateDateTests(SeededCase):
         self.assertIn('ExchangeRate USD→UAH', resp.json()['missing'])
 
 
-# ─── Правило растаможки ──────────────────────────────────────────────────────
+# ─── Customs rule ──────────────────────────────────────────────────────
 
 class CustomsRuleTests(SeededCase):
     def _rule(self):
@@ -289,7 +291,7 @@ class CustomsRuleTests(SeededCase):
         body = resp.json()
         self.assertIs(body['rules_confirmed'], False)
         self.assertIs(body['is_estimate'], True)
-        self.assertEqual(body['breakdown']['customs_value_usd'], '6800.00')  # как в tests/test_e2e.py
+        self.assertEqual(body['breakdown']['customs_value_usd'], '6800.00')  # as in tests/test_e2e.py
         calc = Calculation.objects.get(pk=body['calculation_id'])
         rule = calc.rates_snapshot['rule']
         self.assertEqual((rule['id'], rule['confirmed_by_broker'], rule['confirmed_at']), (self._rule().pk, False, None))
@@ -323,9 +325,9 @@ class CustomsRuleTests(SeededCase):
         base = D(self.calc().json()['breakdown']['excise_eur'])
         rule = self._rule()
         rule.age_offset_years = 0
-        rule.save()  # сигнал инвалидирует кэш
+        rule.save()  # the signal invalidates the cache
         new = D(self.calc().json()['breakdown']['excise_eur'])
-        # возраст 7 -> 8: акциз пропорционален коэффициенту
+        # age 7 -> 8: the excise is proportional to the coefficient
         self.assertEqual((new / base).quantize(D('0.001')), (D(8) / D(7)).quantize(D('0.001')))
 
     @cache_invalidation_immediate
@@ -342,7 +344,7 @@ class CustomsRuleTests(SeededCase):
             rule.save()
             got = D(self.calc().json()['breakdown']['pension_fund_uah'])
             self.assertEqual(got, (base_uah * D('0.03')).quantize(D('0.01'), ROUND_HALF_UP), rate_base)
-        # выбор брекета по полной стоимости: цена ниже первого порога, а полная - выше
+        # bracket choice by the full value: the price is below the first threshold, and the full one is above
         rule.pension_bracket_base = PENSION_BASE_TOTAL
         rule.pension_rate_base = PENSION_BASE_TOTAL
         rule.save()
@@ -434,9 +436,10 @@ class CustomsRuleTests(SeededCase):
             self.assertEqual(getattr(model_rule, f), getattr(DefaultRule(), f), f)
 
 
-# ─── 2.19: правило розмитнення готово к обоим ответам брокера ────────────────
+# ─── 2.19: the customs rule is ready for both answers of the broker ────────────────
 
-# Эталонные лоты проверки владельца 2026-11-08 (Copart 63561446 и 67506716). Цена лота на акциз не влияет.
+# Reference lots of the owner's check of 2026-11-08 (Copart 63561446 and 67506716).
+# The lot price does not affect the excise.
 REFERENCE_LOTS = (
     ('GMC Acadia 2015', {'vehicle_year': 2015, 'engine_cc': 3564, 'auction_price_usd': '2400'}),
     ('Ford Fusion 2013', {'vehicle_year': 2013, 'engine_cc': 2488, 'auction_price_usd': '7600'}),
@@ -444,7 +447,7 @@ REFERENCE_LOTS = (
 
 
 class BrokerRuleReadinessTests(SeededCase):
-    """Возраст авто (offset 0/1) и сборы аукциона в таможенной стоимости - значения из CustomsCalcRule."""
+    """Car age (offset 0/1) and auction fees in the customs value - values from CustomsCalcRule."""
 
     def _set_rule(self, **fields):
         CustomsCalcRule.objects.filter(pk=CustomsCalcRule.objects.get().pk).update(**fields)
@@ -476,7 +479,7 @@ class BrokerRuleReadinessTests(SeededCase):
                     self.assertIs(body['is_estimate'], True)
                     self.assertIs(body['rules_confirmed'], False)
                     by_offset[offset] = (D(body['breakdown']['excise_eur']), rate)
-                # один год зсуву = ставка × об'єм/100 (коэффициенты внутри диапазона 1..15)
+                # one year shift = rate × volume/100 (coefficients within the range 1..15)
                 rate = by_offset[0][1]
                 one_year = (rate * D(lot['engine_cc']) / D(100)).quantize(D('0.01'), ROUND_HALF_UP)
                 self.assertEqual(by_offset[0][0] - by_offset[1][0], one_year)
@@ -501,7 +504,7 @@ class BrokerRuleReadinessTests(SeededCase):
         self.assertEqual(D(new['duty_usd']), (D(new['customs_value_usd']) * D(snap['duty_rate'])).quantize(
             D('0.01'), ROUND_HALF_UP))
         self.assertGreater(D(new['vat_uah']), D(base['vat_uah']))
-        # логистика (total_usd без налогов) от флага не меняется: сборы в ней уже были
+        # logistics (total_usd without taxes) does not change with the flag: the fees were already in it
         self.assertEqual(D(new['total_usd']) - D(new['duty_usd']), D(base['total_usd']) - D(base['duty_usd']))
         self.assertIs(snap['rule']['customs_value_includes_auction_fees'], True)
         self.assertIs(body['is_estimate'], True)
@@ -557,7 +560,7 @@ class EvTests(SeededCase):
         self.assertIsNone(calc.inputs_snapshot['battery_capacity_kwh'])
 
 
-# ─── Снимок, ответ, админка ──────────────────────────────────────────────────
+# ─── Snapshot, answer, admin ──────────────────────────────────────────────────
 
 class SnapshotAndAdminTests(SeededCase):
     def test_inputs_snapshot_types(self):
@@ -593,12 +596,14 @@ class SnapshotAndAdminTests(SeededCase):
 
 
 class CalculationDateViaViewTests(SeededCase):
-    """2.17 (E10): прошлая дата без курса на неё - обычные правила расчёта, будущая - 400 из сериализатора."""
+    """2.17 (E10): a past date with no rate for it - the usual calculation rules; a future one - 400 from the
+serializer."""
 
     def test_yesterday_passes_date_validation_then_normal_rules(self):
         from django.utils import timezone
         resp = self.calc(calculation_date=(timezone.localdate() - timedelta(days=1)).isoformat())
-        # сид-тарифы действуют с сегодняшней даты: на вчера тарифов нет - штатный 422, а не 400 от даты
+        # the seed tariffs are valid from today: for yesterday there are no tariffs - the standard 422, not a 400 from
+        # the date
         self.assertEqual(resp.status_code, 422, resp.content)
         self.assertEqual(resp.json()['error'], 'not_configured')
 

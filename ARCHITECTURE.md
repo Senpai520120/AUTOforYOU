@@ -1,115 +1,115 @@
-# AUTOforYOU — Архитектура (журнал решений, июль 2026)
+# AUTOforYOU — Architecture (decision log, July 2026)
 
-> **Это история, а не описание сайта сегодня.** Записи сделаны в начале проекта, многое с тех пор изменилось.
-> Как устроено сейчас: приложения и правила — `CLAUDE.md`, запуск и возможности — `README.md`, адреса API —
-> `openapi.yaml`, разделы и флаги — `core/modules.py`, что мешает запуску — `docs/LAUNCH_CHECKLIST.md`,
-> что сделано — `ROADMAP.md` и `PROGRESS.md`.
+> **This is history, not a description of the site today.** The entries were made at the start of the project; much has changed since then.
+> How it works now: applications and rules — `CLAUDE.md`, launch and features — `README.md`, API addresses —
+> `openapi.yaml`, sections and flags — `core/modules.py`, what blocks the launch — `docs/LAUNCH_CHECKLIST.md`,
+> what is done — `ROADMAP.md` and `PROGRESS.md`.
 
-## Безкоштовна підготовка до запуску (2026-07-05)
+## Free preparation for launch (2026-07-05)
 
-### Зміни безпеки та конфігурації
+### Security and configuration changes
 
-| Компонент | Що змінено |
+| Component | What was changed |
 |---|---|
-| `core/settings.py` — SECRET_KEY | На проді (DEBUG=False) без SECRET_KEY → `ImproperlyConfigured`; dev-fallback збережений |
-| `core/settings.py` — Email | Додано EMAIL_HOST/PORT/USE_TLS/HOST_USER/HOST_PASSWORD з env; дефолт — console backend |
-| `core/settings.py` — SPECTACULAR | ENUM_NAME_OVERRIDES розширено для 10+ enum-типів; ENUM_GENERATE_CHOICE_DESCRIPTION=False |
-| `.env.example` | Команда генерації SECRET_KEY; секція Email з SMTP-коментарем |
-| `.env.docker.example` | SMTP-коментар в Email-секції |
+| `core/settings.py` — SECRET_KEY | In production (DEBUG=False) without SECRET_KEY → `ImproperlyConfigured`; the dev fallback is kept |
+| `core/settings.py` — Email | Added EMAIL_HOST/PORT/USE_TLS/HOST_USER/HOST_PASSWORD from env; default — console backend |
+| `core/settings.py` — SPECTACULAR | ENUM_NAME_OVERRIDES extended for 10+ enum types; ENUM_GENERATE_CHOICE_DESCRIPTION=False |
+| `.env.example` | Command to generate SECRET_KEY; Email section with an SMTP comment |
+| `.env.docker.example` | SMTP comment in the Email section |
 
-### Регіони (seed_regions)
+### Regions (seed_regions)
 
-Команда `python manage.py seed_regions` розширена: 25 областей + місто Київ + ~300+ міст.
+The command `python manage.py seed_regions` was extended: 25 regions + the city of Kyiv + ~300+ cities.
 
-Виправлена помилка: Рівне переміщено з Волинської → Рівненська область.
+A bug was fixed: Rivne was moved from Volyn region → Rivne region.
 
-Для повного КАТОТТГ потрібен офіційний CSV Мінцифри.
+The full KATOTTG needs the official CSV from the Ministry of Digital Transformation.
 
 ### Swagger/OpenAPI warnings
 
-Після правок `@extend_schema_field` залишилось 5 non-critical warnings:
-- enum collision для fuel_type (3 різних набори значень: Vehicle 4, LocalListing 5+gas, CustomsExcise 5+phev)
-- 3x status collision (складно вирішити без @extend_schema на views)
-- 1x operationId collision на /messages/conversations/ — однакова назва для GET list і GET detail
+After the fixes of `@extend_schema_field`, 5 non-critical warnings remain:
+- enum collision for fuel_type (3 different sets of values: Vehicle 4, LocalListing 5+gas, CustomsExcise 5+phev)
+- 3x status collision (hard to resolve without @extend_schema on views)
+- 1x operationId collision on /messages/conversations/ — the same name for GET list and GET detail
 
-### Telegram-бот — СКОНФІГУРОВАНИЙ (2026-07-05)
+### Telegram bot — CONFIGURED (2026-07-05)
 
-| Параметр | Значення |
+| Parameter | Value |
 |---|---|
-| Бот | @AUTO_F_Y_bot (AUTO_FOR_YOU) |
-| Канал | @AUTO_F_Y |
-| Токен | задано в .env (TELEGRAM_BOT_TOKEN) |
-| Webhook | очищено (deleteWebhook OK) |
-| Запуск | `python manage.py run_bot` (polling) |
-| Docker | окремий сервіс `bot` в docker-compose.yml |
+| Bot | @AUTO_F_Y_bot (AUTO_FOR_YOU) |
+| Channel | @AUTO_F_Y |
+| Token | set in .env (TELEGRAM_BOT_TOKEN) |
+| Webhook | cleared (deleteWebhook OK) |
+| Start | `python manage.py run_bot` (polling) |
+| Docker | a separate service `bot` in docker-compose.yml |
 
-Бот перевірений через Telegram API: `getMe` → @AUTO_F_Y_bot; `getChat @AUTO_F_Y` → канал доступний.
+The bot was checked via the Telegram API: `getMe` → @AUTO_F_Y_bot; `getChat @AUTO_F_Y` → the channel is available.
 
-### Примітка для тестів (локальна розробка)
+### Note for tests (local development)
 
-.env містить docker-hostname для DATABASE_URL та REDIS_URL. Для локального запуску тестів:
+.env contains a docker hostname for DATABASE_URL and REDIS_URL. For running tests locally:
 ```
 DATABASE_URL="" REDIS_URL="" TELEGRAM_BOT_TOKEN="" python manage.py test
 ```
-Результат: **365 тестів — OK**
+Result: **365 tests — OK**
 
 ---
 
-## Docker Compose — повний стек (промт 15)
+## Docker Compose — full stack (prompt 15)
 
-### Сервіси (`docker-compose.yml`)
-| Сервіс | Образ | Роль |
+### Services (`docker-compose.yml`)
+| Service | Image | Role |
 |---|---|---|
 | `db` | postgres:16-alpine | PostgreSQL + health-check |
-| `redis` | redis:7-alpine | Кеш + брокер Celery |
-| `backend` | Dockerfile.backend | Gunicorn + міграції + collectstatic |
+| `redis` | redis:7-alpine | Cache + Celery broker |
+| `backend` | Dockerfile.backend | Gunicorn + migrations + collectstatic |
 | `frontend` | Dockerfile.frontend | Next.js production (`npm start`) |
-| `bot` | Dockerfile.backend | Telegram polling (exit 0 без токену) |
+| `bot` | Dockerfile.backend | Telegram polling (exit 0 without a token) |
 | `celery_worker` | Dockerfile.backend | Celery worker |
 | `celery_beat` | Dockerfile.backend | Celery beat (DatabaseScheduler) |
-| `nginx` | nginx:alpine | Reverse proxy, порт 80 на хості |
+| `nginx` | nginx:alpine | Reverse proxy, port 80 on the host |
 
-### Маршрутизація nginx
+### nginx routing
 - `/static/` → Docker volume `static` (collectstatic output)
-- `/media/` → Docker volume `media` (user uploads), `X-Content-Type-Options: nosniff`, не-картинки — `Content-Disposition: attachment`; `/media/tracking_photos/` — 404
-- `/protected-media/` → `internal`, Docker volume `private_media`; только через `X-Accel-Redirect` из Django после проверки прав (задача 1.10)
+- `/media/` → Docker volume `media` (user uploads), `X-Content-Type-Options: nosniff`, non-images — `Content-Disposition: attachment`; `/media/tracking_photos/` — 404
+- `/protected-media/` → `internal`, Docker volume `private_media`; only via `X-Accel-Redirect` from Django after the rights check (task 1.10)
 - `/api/*`, `/admin/*` → `backend:8000` (Gunicorn)
 - `/` → `frontend:3000` (Next.js)
 
-### SSR та мережа Docker
-- Браузерний JS: `NEXT_PUBLIC_API_URL=http://localhost` (baked at build, через nginx)
+### SSR and the Docker network
+- Browser JS: `NEXT_PUBLIC_API_URL=http://localhost` (baked at build, via nginx)
 - Next.js SSR: `INTERNAL_API_URL=http://backend:8000` (runtime, Docker internal network)
-- Три серверні компоненти оновлені: `local/[id]/page.tsx`, `listings/[id]/page.tsx`, `sitemap.ts`
+- Three server components updated: `local/[id]/page.tsx`, `listings/[id]/page.tsx`, `sitemap.ts`
 
-### Запуск
+### Launch
 ```bash
-cp .env.docker.example .env          # або залиш дефолти
-docker compose up --build            # перший запуск (довго — збирає образи)
-# Сайт: http://localhost
+cp .env.docker.example .env          # or keep the defaults
+docker compose up --build            # first run (slow — builds the images)
+# Site: http://localhost
 # API:  http://localhost/api/v1/
 # Admin: http://localhost/admin/
-docker compose down                  # зупинити (дані в volumes зберігаються)
-docker compose down -v               # зупинити + видалити дані БД
+docker compose down                  # stop (data in volumes is kept)
+docker compose down -v               # stop + delete the DB data
 ```
 
-### Обмеження локального Docker
-- Бот без `TELEGRAM_BOT_TOKEN`: exit 0, не рестартує, решта стеку працює
-- LiqPay sandbox: потребує публічного URL для webhook (ngrok у dev)
-- SSL: TLS задається через `TLS_MODE` у `.env`, конфіг збирається з `nginx/templates/`
+### Limitations of local Docker
+- Bot without `TELEGRAM_BOT_TOKEN`: exit 0, does not restart, the rest of the stack works
+- LiqPay sandbox: needs a public URL for the webhook (ngrok in dev)
+- SSL: TLS is set via `TLS_MODE` in `.env`; the config is built from `nginx/templates/`
 
 ---
 
-## ✅ C2C-блок ЗАВЕРШЕНО (C2C-промт 1–7)
+## ✅ C2C block DONE (C2C prompts 1–7)
 
-C2C-функціонал повністю реалізований. Блокери перед запуском:
-1. **Юридична перевірка** — `/rules`, `/terms`, `/privacy`, `/cookies` позначені «Шаблон». Потрібен юрист.
-2. **Реальні ціни тарифів** — `PromotionTariff` у БД містить плейсхолдери. Встановити перед продом.
-3. **Реальні тарифи логістики** — `UsLandRoute`, `OceanFreight`, `EuToUa` — котировки від брокера.
-4. **Платні API-ключі** — Carfax/BidFax (ДТП/торги), Apify (import лотів), реальні ключі LiqPay.
+C2C functionality is fully implemented. Blockers before launch:
+1. **Legal review** — `/rules`, `/terms`, `/privacy`, `/cookies` are marked «Шаблон» (template). A lawyer is needed.
+2. **Real tariff prices** — `PromotionTariff` in the DB contains placeholders. Set them before production.
+3. **Real logistics tariffs** — `UsLandRoute`, `OceanFreight`, `EuToUa` — quotes from the broker.
+4. **Paid API keys** — Carfax/BidFax (accidents/auctions), Apify (lot import), real LiqPay keys.
 
 ---
 
-## Угоди + відгуки + рейтинги продавця (C2C-промт 7)
+## Deals + reviews + seller ratings (C2C prompt 7)
 
 ### deals app
 
@@ -129,25 +129,25 @@ author FK(CustomUser, related_name='reviews_written')
 target FK(CustomUser, related_name='reviews_received')
 rating PositiveSmallIntegerField (1–5)
 text TextField (blank=True)
-clean(): author_id == deal.buyer_id (анти-накрутка)
+clean(): author_id == deal.buyer_id (anti-inflation)
 ```
 
-### Сервіси (deals/services.py)
-- `propose_deal(listing, seller, buyer_id)` — власник оголошення пропонує угоду; покупець має бути учасником хоча б одного діалогу по оголошенню; нотифікація `deal_proposed`.
-- `confirm_deal(deal, buyer)` — тільки покупець; `status → confirmed`, `listing.status → sold`, `confirmed_at = now()`; нотифікація `deal_confirmed`.
-- `cancel_deal(deal, user)` — будь-яка сторона; тільки з `proposed`; нотифікація `deal_cancelled`.
-- `create_review(deal, author, rating, text)` — тільки покупець; `deal.status == confirmed`; один відгук (`OneToOneField`); нотифікація `review_received`.
+### Services (deals/services.py)
+- `propose_deal(listing, seller, buyer_id)` — the owner of the ad proposes a deal; the buyer must be a participant of at least one dialog about the ad; notification `deal_proposed`.
+- `confirm_deal(deal, buyer)` — only the buyer; `status → confirmed`, `listing.status → sold`, `confirmed_at = now()`; notification `deal_confirmed`.
+- `cancel_deal(deal, user)` — either party; only from `proposed`; notification `deal_cancelled`.
+- `create_review(deal, author, rating, text)` — only the buyer; `deal.status == confirmed`; one review (`OneToOneField`); notification `review_received`.
 - `seller_rating(seller_id)` → `{confirmed_deal_count, review_count, avg_rating, has_badge, badge_threshold}`.
 
-### Бейдж «✓ Перевірений продавець»
+### Badge «✓ Verified seller»
 - `SELLER_BADGE_THRESHOLD = 3` (env, `core/settings.py`).
 - `seller_has_badge`: `Deal.objects.filter(seller=owner, status='confirmed').count() >= threshold`.
-- Обчислюється в серіалізаторі при кожному запиті (без кешу — актуальне значення).
-- Показується в `LocalListingCard` і `LocalListingDetail` (синя панель продавця).
+- Computed in the serializer on each request (no cache — the value is current).
+- Shown in `LocalListingCard` and `LocalListingDetail` (the seller's blue panel).
 
-### Ендпоінти `/api/v1/deals/`
+### Endpoints `/api/v1/deals/`
 ```
-GET/POST  /api/v1/deals/                        # мої угоди / propose
+GET/POST  /api/v1/deals/                        # my deals / propose
 POST      /api/v1/deals/<id>/confirm/           # buyer confirms
 POST      /api/v1/deals/<id>/cancel/            # either party cancels
 POST      /api/v1/deals/<id>/review/            # buyer leaves review
@@ -155,125 +155,125 @@ GET       /api/v1/deals/seller-rating/<user_id>/ # public seller rating
 GET       /api/v1/deals/listing-buyers/<listing_id>/ # seller: who to propose to
 ```
 
-### Юридичні сторінки
-- `/rules` — Правила розміщення (8 розділів). Розділ 6 = C2C-застереження: «Платформа є посередником, а не стороною угоди».
-- Усі юридичні тексти позначені «Шаблон — потребує перевірки юристом» і `robots: {index: false}`.
-- Footer: `/rules` між `/terms` і `/privacy`.
-- `LocalListingForm.tsx`: checkbox погодження → справжнє посилання `/rules`.
+### Legal pages
+- `/rules` — Listing rules (8 sections). Section 6 = C2C disclaimers: «Платформа є посередником, а не стороною угоди» (the platform is an intermediary, not a party to the deal).
+- All legal texts are marked «Шаблон — потребує перевірки юристом» (template — needs a lawyer's review) and `robots: {index: false}`.
+- Footer: `/rules` between `/terms` and `/privacy`.
+- `LocalListingForm.tsx`: the agreement checkbox → a real link to `/rules`.
 
 ---
 
-## Захист контактів / Скарги / Баны / Антиспам (C2C-промт 6)
+## Protection of contacts / Complaints / Bans / Anti-spam (C2C prompt 6)
 
-### Захист контактів
-- `contact_phone` НЕ повертається в жодному публічному серіалізаторі (list, detail, owner — завжди `null`).
-- `GET /api/v1/local/listings/<id>/contact/` — єдиний спосіб отримати телефон; тільки авторизований.
-- Rate-limit scope `contact`: 20/год (env `THROTTLE_CONTACT_RATE`). Захищає від скриптового збору.
-- Frontend: кнопка «Показати телефон» → GET /contact/ → показує номер або веде на /login для аноніма.
+### Contact protection
+- `contact_phone` is NOT returned in any public serializer (list, detail, owner — always `null`).
+- `GET /api/v1/local/listings/<id>/contact/` — the only way to get the phone; authorized users only.
+- Rate-limit scope `contact`: 20/hour (env `THROTTLE_CONTACT_RATE`). It protects against scripted collection.
+- Frontend: button «Показати телефон» (show phone) → GET /contact/ → shows the number, or leads to /login for anonymous users.
 
-### Антиспам (`local_listings/antispam.py`)
-- `detect_contacts(text)` → список типів: `phone`, `url`, `messenger`. Порожній список = чисто.
-- **Що є контактом**: `+380...` / `0XX-XXX-XX-XX` (UA-формат), `http(s)://` / `www.` / домен із TLD, `telegram/viber/whatsapp + @username`.
-- **НЕ спрацьовує** на: рік (4 цифри), пробіг/ціна/об'єм без телефонного шаблону.
-- Режим (env `ANTISPAM_MODE`, дефолт `soft`):
-  - `soft` — оголошення позначається прапором `has_contact_in_text=True` (залишається pending, іде на перевірку); у повідомленнях — відповідь містить `warning`, але повідомлення надсилається.
-  - `hard` — ValidationError при створенні оголошення; повідомлення не надсилається.
-  - `off` — детекція вимкнена.
+### Anti-spam (`local_listings/antispam.py`)
+- `detect_contacts(text)` → list of types: `phone`, `url`, `messenger`. An empty list = clean.
+- **What counts as a contact**: `+380...` / `0XX-XXX-XX-XX` (UA format), `http(s)://` / `www.` / a domain with a TLD, `telegram/viber/whatsapp + @username`.
+- **Does NOT trigger on**: a year (4 digits), mileage/price/volume without a phone pattern.
+- Mode (env `ANTISPAM_MODE`, default `soft`):
+  - `soft` — the ad is marked with the flag `has_contact_in_text=True` (stays pending, goes to review); in messages — the reply contains `warning`, but the message is sent.
+  - `hard` — ValidationError on ad creation; the message is not sent.
+  - `off` — detection is disabled.
 
 ### reports app
 - `Report(reporter FK, listing nullable FK, reported_user nullable FK, reason, comment, status[new|reviewed|dismissed])`.
-- Унікальна активна скарга: один `reporter` — одна `new`-скарга на кожен об'єкт.
-- `POST /api/v1/reports/` — тільки авторизований. Валідація: тільки listing АБО reported_user, не обидва.
-- Django Admin (`ReportAdmin`): фільтр за status/reason, три дії:
-  - **«Сховати оголошення»** → `listing.status = hidden` + скарга `reviewed`.
-  - **«Забанити користувача»** → `is_banned=True`, `is_active=False`, активні оголошення → `hidden` + скарга `reviewed`.
-  - **«Відхилити»** → скарга `dismissed`.
+- Unique active complaint: one `reporter` — one `new` complaint per object.
+- `POST /api/v1/reports/` — authorized users only. Validation: only listing OR reported_user, not both.
+- Django Admin (`ReportAdmin`): filter by status/reason, three actions:
+  - **«Сховати оголошення»** (hide the ad) → `listing.status = hidden` + complaint `reviewed`.
+  - **«Забанити користувача»** (ban the user) → `is_banned=True`, `is_active=False`, active ads → `hidden` + complaint `reviewed`.
+  - **«Відхилити»** (reject) → complaint `dismissed`.
 
-### Бан користувача
-- `CustomUser.is_banned` (bool) + `is_active=False` при бані. Django/JWT автоматично відхиляє неактивних.
+### User ban
+- `CustomUser.is_banned` (bool) + `is_active=False` on ban. Django/JWT automatically rejects inactive users.
 - Users Admin: bulk actions `ban_users` / `unban_users`.
-- При бані: всі `active`/`pending` оголошення → `hidden`.
-- `CustomUser.is_email_verified` — заготовка для email-верифікації; повноцінна реалізація — окремо.
+- On ban: all `active`/`pending` ads → `hidden`.
+- `CustomUser.is_email_verified` — a placeholder for email verification; the full implementation — separately.
 
 ---
 
-## Favorites / Notifications / Saved Searches (C2C-промт 4)
+## Favorites / Notifications / Saved Searches (C2C prompt 4)
 
 ### favorites app
-- `Favorite(user, local_listing nullable FK, imported_listing nullable FK, created_at)`. UniqueConstraint на (user, local_listing) та (user, imported_listing).
+- `Favorite(user, local_listing nullable FK, imported_listing nullable FK, created_at)`. UniqueConstraint on (user, local_listing) and (user, imported_listing).
 - API: GET/POST/DELETE `/api/v1/favorites/` + GET `/api/v1/favorites/status/`
-- Frontend: `HeartButton` на деталях local/imported оголошень. Список у `/me/favorites`.
+- Frontend: `HeartButton` on the details of local/imported ads. The list is at `/me/favorites`.
 
 ### notifications app
 - `Notification(user, type, title, text, link, is_read, created_at)`.
-- Типи: `new_message`, `listing_approved`, `listing_rejected`, `listing_expiring` (заглушка C2C-5), `saved_search_match`.
-- `create_notification(user_id, type, title, text, link)` — сервісна функція; викликається з messaging та local_listings.
+- Types: `new_message`, `listing_approved`, `listing_rejected`, `listing_expiring` (placeholder C2C-5), `saved_search_match`.
+- `create_notification(user_id, type, title, text, link)` — a service function; called from messaging and local_listings.
 - API: GET `/api/v1/notifications/`, POST `mark-read/`, GET `unread-count/`
-- Frontend: колокольчик у Header з бейджем (polling 30с). Сторінка `/me/notifications`.
+- Frontend: bell in the Header with a badge (polling every 30 s). Page `/me/notifications`.
 
 ### saved_searches app
 - `SavedSearch(user, name, filters JSON, notify bool, last_notified_at, created_at)`.
 - API CRUD: `/api/v1/saved-searches/` + `<id>/`
-- Celery beat task `check_saved_searches` щодня о 10:00: для кожного SavedSearch(notify=True) знаходить LocalListing.created_at > last_notified_at → `create_notification()` + `send_notification.delay()`. Ідемпотентно — оновлює last_notified_at після обробки.
-- Frontend: `SaveSearchButton` на `/ua` (видима тільки при активних URL-фільтрах). Список у `/me/saved-searches`.
+- Celery beat task `check_saved_searches` daily at 10:00: for each SavedSearch(notify=True) it finds LocalListing.created_at > last_notified_at → `create_notification()` + `send_notification.delay()`. Idempotent — it updates last_notified_at after processing.
+- Frontend: `SaveSearchButton` on `/ua` (visible only with active URL filters). The list is at `/me/saved-searches`.
 
 ---
 
-## Messaging — non-realtime месенджер (C2C-промт 3)
+## Messaging — non-realtime messenger (C2C prompt 3)
 
-### Моделі
-- `Conversation`: initiator FK, local_listing FK (nullable), imported_listing FK (nullable), participants M2M, last_message_at, created_at. UniqueConstraint на (initiator, local_listing) та (initiator, imported_listing).
+### Models
+- `Conversation`: initiator FK, local_listing FK (nullable), imported_listing FK (nullable), participants M2M, last_message_at, created_at. UniqueConstraint on (initiator, local_listing) and (initiator, imported_listing).
 - `Message`: conversation FK, sender FK, text, created_at, read_at (nullable).
 
-### Бізнес-логіка (messaging/services.py)
-- `get_or_create_conversation(initiator, listing_type, listing_id, first_text)` — один діалог на пару (покупець, оголошення); повторний start відкриває той самий.
-- Місцеве оголошення → participants: покупець + автор. Заборона писати самому собі.
-- Імпортне оголошення → participants: покупець + перший admin. Всі адміни бачать через queryset.
-- `mark_as_read(user, conv)` — позначає вхідні прочитаними при відкритті.
-- `unread_count_for_user(user)` — для бейджа.
-- `_add_message` → `_notify_recipients`: тригерить `send_notification.delay` для всіх отримувачів.
-- `# Anti-spam (phone/link filter) — повноцінно C2C-промт 6` — заглушка в коді.
+### Business logic (messaging/services.py)
+- `get_or_create_conversation(initiator, listing_type, listing_id, first_text)` — one dialog per pair (buyer, ad); a repeated start opens the same one.
+- Local ad → participants: buyer + author. Writing to yourself is forbidden.
+- Imported ad → participants: buyer + the first admin. All admins see it via the queryset.
+- `mark_as_read(user, conv)` — marks incoming messages as read when the dialog is opened.
+- `unread_count_for_user(user)` — for the badge.
+- `_add_message` → `_notify_recipients`: triggers `send_notification.delay` for all recipients.
+- `# Anti-spam (phone/link filter) — full implementation in C2C prompt 6` — a placeholder in the code.
 
-### Ендпоінти (messaging/urls.py → /api/v1/messages/)
+### Endpoints (messaging/urls.py → /api/v1/messages/)
 ```
-POST /api/v1/messages/start/                   # почати/відкрити діалог
-GET  /api/v1/messages/conversations/           # мої діалоги
-GET  /api/v1/messages/conversations/<id>/      # читати + позначити прочитаними
-POST /api/v1/messages/conversations/<id>/      # надіслати повідомлення
-GET  /api/v1/messages/unread-count/            # бейдж
+POST /api/v1/messages/start/                   # start/open a dialog
+GET  /api/v1/messages/conversations/           # my dialogs
+GET  /api/v1/messages/conversations/<id>/      # read + mark as read
+POST /api/v1/messages/conversations/<id>/      # send a message
+GET  /api/v1/messages/unread-count/            # badge
 ```
-Throttle scope `messages`: 30/год (env `THROTTLE_MESSAGES_RATE`).
+Throttle scope `messages`: 30/hour (env `THROTTLE_MESSAGES_RATE`).
 
-### Фронтенд
-- `app/me/messages/` — split-pane месенджер: список діалогів (зліва) + тред + поле вводу (справа). Polling 15 с, без WebSocket.
-- `components/messaging/WriteSellerButton.tsx` — модальне вікно з першим повідомленням → redirect до треду.
-- Кнопка «Написати продавцю» на `/local/[id]` (не власник, статус active).
-- Кнопка «Написати менеджеру» на `/listings/[id]` (імпортне оголошення).
-- Бейдж непрочитаних у Header (polling 30 с).
+### Frontend
+- `app/me/messages/` — split-pane messenger: list of dialogs (left) + thread + input field (right). Polling every 15 s, no WebSocket.
+- `components/messaging/WriteSellerButton.tsx` — a modal with the first message → redirect to the thread.
+- Button «Написати продавцю» (write to the seller) on `/local/[id]` (not the owner, status active).
+- Button «Написати менеджеру» (write to the manager) on `/listings/[id]` (imported ad).
+- Unread badge in the Header (polling every 30 s).
 
-### Real-time — можлива 2-я ітерація
-WebSocket/SSE — не реалізовано. Поточна версія non-realtime: нові повідомлення з'являються при відкритті/оновленні діалогу або через polling.
+### Real-time — a possible 2nd iteration
+WebSocket/SSE — not implemented. The current non-realtime version: new messages appear when the dialog is opened/refreshed or via polling.
 
 ---
 
-## C2C-модуль (C2C-промт 1)
+## C2C module (C2C prompt 1)
 
-### Рішення: LocalListing — окремий додаток, не розширення Listing
+### Decision: LocalListing — a separate app, not an extension of Listing
 
-Існуючий `listings.Listing` = імпортний каталог (авто з США, Copart/IAAI). Він залишається без змін.
-`local_listings.LocalListing` = місцеві оголошення від користувачів (стиль Auto.ria). Це **окремий Django-додаток** зі своїми моделями, серіалізаторами, URLs та фільтрами.
+The existing `listings.Listing` = the import catalog (cars from the USA, Copart/IAAI). It stays unchanged.
+`local_listings.LocalListing` = local ads from users (Auto.ria style). This is a **separate Django app** with its own models, serializers, URLs and filters.
 
-**Чому окремий додаток:** різна природа даних (імпорт vs. C2C), різна логіка статусів, різні ендпоінти, майбутня модерація/монетизація не перетинаються з імпортним каталогом.
+**Why a separate app:** the data is of a different nature (import vs. C2C), with different status logic and different endpoints; future moderation/monetization does not intersect with the import catalog.
 
-### Моделі C2C
+### C2C models
 
-#### local_listings.Region / City (справочник)
+#### local_listings.Region / City (reference)
 ```
 Region: name (unique), slug
 City:   region FK, name, slug  # unique_together (region, slug)
 ```
-- Засівається командою `seed_regions` (25 областей + 96 міст КАТОТТГ-lite)
-- # Неповний довідник: дозасіяти повним КАТОТТГ
+- Seeded by the command `seed_regions` (25 regions + 96 cities, KATOTTG-lite)
+- # Incomplete reference: fill the rest from the full KATOTTG
 
 #### local_listings.LocalListing
 ```
@@ -286,200 +286,200 @@ price (Decimal), currency (UAH/USD/EUR), price_type (fixed/negotiable)
 region FK, city FK
 description (text), status, seller_type, contact_phone (private!)
 status: draft/active/pending*/rejected*/expired*/sold/hidden
-        * TODO: C2C-промт 2 (модерація), C2C-промт 5 (строк дії)
-contact_phone — НЕ входить до публічного списку; детальний захист — C2C-промт 6
+        * TODO: C2C prompt 2 (moderation), C2C prompt 5 (validity period)
+contact_phone — NOT part of the public list; detailed protection — C2C prompt 6
 ```
-- Індекси БД: status, make, year, price, region, fuel_type
+- DB indexes: status, make, year, price, region, fuel_type
 
 #### local_listings.LocalListingImage
 ```
 listing FK, image (ImageField, nullable), source_url, is_primary
 ```
 
-### URL-простір C2C (v1)
+### C2C URL space (v1)
 ```
-GET/POST  /api/v1/local/listings/              # список активних / створити
-GET       /api/v1/local/listings/<id>/         # деталь
-PATCH     /api/v1/local/listings/<id>/         # редагувати (тільки власник)
-DELETE    /api/v1/local/listings/<id>/         # видалити (тільки власник)
-GET       /api/v1/local/vin-prefill/<vin>/     # NHTSA vPIC автозаповнення (безкоштовно)
-GET       /api/v1/local/regions/               # список областей
-GET       /api/v1/local/regions/<id>/cities/   # міста за областю
+GET/POST  /api/v1/local/listings/              # list of active / create
+GET       /api/v1/local/listings/<id>/         # detail
+PATCH     /api/v1/local/listings/<id>/         # edit (owner only)
+DELETE    /api/v1/local/listings/<id>/         # delete (owner only)
+GET       /api/v1/local/vin-prefill/<vin>/     # NHTSA vPIC autofill (free)
+GET       /api/v1/local/regions/               # list of regions
+GET       /api/v1/local/regions/<id>/cities/   # cities by region
 ```
 
-### Фільтри LocalListing
+### LocalListing filters
 make, model, year_min/max, price_min/max, fuel_type, transmission, body_type,
 region, city, mileage_max, search (make/model/description), ordering (-created_at/created_at/price/-price)
 
-### Ліміт оголошень
-`LOCAL_LISTING_MAX_ACTIVE` (env, дефолт 10) — перевіряється при POST. Повний антиспам — C2C-промт 6.
+### Ad limit
+`LOCAL_LISTING_MAX_ACTIVE` (env, default 10) — checked on POST. Full anti-spam — C2C prompt 6.
 
-### Модерація (C2C-промт 2) — готово
+### Moderation (C2C prompt 2) — done
 
-**Статус-машина**: `pending` → `active` (approve) або `rejected` (reject + причина).
-Власник може знімати (`hidden`) або позначати проданим (`sold`).
+**Status machine**: `pending` → `active` (approve) or `rejected` (reject + reason).
+The owner can withdraw (`hidden`) or mark as sold (`sold`).
 
-**Ремодерація**: суттєва правка `active` → повертає в `pending`.
-Суттєві поля: `{make, model, year, price, description}`.
-Будь-яка правка `rejected` → повертає в `pending` (власник виправив).
+**Re-moderation**: a substantial edit of an `active` ad → returns it to `pending`.
+Substantial fields: `{make, model, year, price, description}`.
+Any edit of a `rejected` ad → returns it to `pending` (the owner fixed it).
 
-**Згода з правилами**: `agreed_to_rules` + `agreed_to_rules_at`. Без згоди → 400.
-Текст правил — заглушка, повна версія у C2C-промті 7.
+**Agreement to the rules**: `agreed_to_rules` + `agreed_to_rules_at`. Without agreement → 400.
+The text of the rules is a placeholder; the full version is in C2C prompt 7.
 
-**Сервіс** (`local_listings/services.py`):
+**Service** (`local_listings/services.py`):
 - `approve_listing(listing, admin)` → active + email + Telegram
-- `reject_listing(listing, admin, reason)` → rejected + збереження причини + email + Telegram
+- `reject_listing(listing, admin, reason)` → rejected + saving the reason + email + Telegram
 
 **Admin**:
-- `PendingLocalListingProxy` → окрема секція «Черга модерації» (тільки pending, sorted by created_at)
-- Дія «Одобрити» (масова, без форми)
-- Дія «Відхилити» → проміжна HTML-форма з полем причини відхилення
+- `PendingLocalListingProxy` → a separate section «Черга модерації» (moderation queue) (only pending, sorted by created_at)
+- Action «Одобрить» (approve) — mass, no form
+- Action «Відхилити» (reject) → an intermediate HTML form with a rejection-reason field
 
-**API**: `GET /api/v1/local/my-listings/` — всі оголошення власника (всі статуси).
-`rejection_reason` видно тільки власнику та адміну.
+**API**: `GET /api/v1/local/my-listings/` — all ads of the owner (all statuses).
+`rejection_reason` is visible only to the owner and the admin.
 
-### Що далі (наступні C2C-промти)
-- C2C-промт 3: повідомлення між покупцем і продавцем
-- C2C-промт 4: верифікація дилерів (LocalListing.seller_type=dealer)
-- C2C-промт 5: строк дії оголошення (expired), продовження
-- C2C-промт 6: захист контактів (телефон тільки авторизованим, антиспам)
-- C2C-промт 7: юридичні правила розміщення (замінити заглушку agreed_to_rules)
+### What's next (next C2C prompts)
+- C2C prompt 3: messages between buyer and seller
+- C2C prompt 4: dealer verification (LocalListing.seller_type=dealer)
+- C2C prompt 5: ad validity period (expired), renewal
+- C2C prompt 6: contact protection (phone only for authorized users, anti-spam)
+- C2C prompt 7: legal rules of posting (replace the agreed_to_rules placeholder)
 
 ---
 
-## QA и E2E-тесты (промт 14)
-- **Backend E2E** (`tests/test_e2e.py`, 38 тестов): критичные пути целиком через APIClient.
-  - Auth chain: регистрация (с consent) → JWT → профиль
-  - Калькулятор: полный landed-cost (Copart broker $5 000, все статьи, total = сумма, is_estimate=true)
-  - LiqPay: checkout → valid callback → listing unlocked; invalid sig → 400, listing intact; duplicate → idempotent
-  - B2B гейтинг: anon/buyer → 403/404; verified dealer/admin → 200
-  - Dealer flow: apply → admin approves → is_verified_dealer=True → wholesale доступен
-  - Throttle: `ScopedRateThrottle` deny → 429 для /registry/
+## QA and E2E tests (prompt 14)
+- **Backend E2E** (`tests/test_e2e.py`, 38 tests): critical paths end to end via APIClient.
+  - Auth chain: registration (with consent) → JWT → profile
+  - Calculator: full landed cost (Copart broker $5,000, all items, total = sum, is_estimate=true)
+  - LiqPay: checkout → valid callback → listing unlocked; invalid signature → 400, listing intact; duplicate → idempotent
+  - B2B gating: anon/buyer → 403/404; verified dealer/admin → 200
+  - Dealer flow: apply → admin approves → is_verified_dealer=True → wholesale available
+  - Throttle: `ScopedRateThrottle` deny → 429 for /registry/
 - **Frontend E2E** (`frontend/e2e/`, Playwright `@playwright/test`):
-  - `catalog.spec.ts`: каталог → калькулятор → 404-страница
-  - `register.spec.ts`: чекбокс consent присутствует, required, ссылки /terms и /privacy, footer-ссылки
-  - Требует: `npx playwright install chromium` + работающий фронт (`npm run dev`) + бэкенд (`runserver`)
-  - Запуск: `npm run test:e2e` (из `frontend/`)
-- **Итог**: 199 backend-тестов OK; TypeScript 0 ошибок
-- **Блокер перед продом**: живая проверка LiqPay в sandbox на публичном URL (см. `docs/archive/PRODUCTION_ROADMAP.md`)
+  - `catalog.spec.ts`: catalog → calculator → 404 page
+  - `register.spec.ts`: consent checkbox present, required, links /terms and /privacy, footer links
+  - Requires: `npx playwright install chromium` + a running frontend (`npm run dev`) + backend (`runserver`)
+  - Run: `npm run test:e2e` (from `frontend/`)
+- **Result**: 199 backend tests OK; TypeScript 0 errors
+- **Blocker before production**: live check of LiqPay in the sandbox on a public URL (see `docs/archive/PRODUCTION_ROADMAP.md`)
 
-## Юридические страницы (промт 13)
-- **Шаблоны**: `/terms`, `/privacy`, `/cookies` — три отдельные Next.js Server Component страницы на украинском языке. Каждая начинается с янтарного баннера «Шаблон — потребує перевірки юристом». **Перед продакшеном: юридическая проверка обязательна.**
-- **Согласие с условиями**: `CustomUser.agreed_to_terms_at` (DateTimeField, null=True). `RegisterSerializer` принимает `agreed_to_terms: bool`; при False/отсутствии → 400; при True → устанавливает `agreed_to_terms_at = timezone.now()` в `create()`. Дата согласия фиксируется в БД.
-- **Cookie-баннер**: `CookieBanner.tsx` — клиентский компонент, появляется при первом визите (localStorage). Две опции: «Лише необхідні» / «Прийняти всі». Состояние сохраняется 1 год в `localStorage('cookie_consent')`.
-- **Footer**: юридические ссылки через Next.js `<Link>` в `<nav aria-label="Юридичні документи">`.
-- **Форма регистрации**: обязательный чекбокс с двумя ссылками (/terms, /privacy, `target="_blank"`); `agreed_to_terms: true` передаётся на бэкенд.
-- **Robots**: все три страницы — `robots: { index: false }` (не индексируются до юридической проверки).
+## Legal pages (prompt 13)
+- **Templates**: `/terms`, `/privacy`, `/cookies` — three separate Next.js Server Component pages in Ukrainian. Each starts with an amber banner «Шаблон — потребує перевірки юристом» (template — needs lawyer review). **Before production: legal review is mandatory.**
+- **Consent to the terms**: `CustomUser.agreed_to_terms_at` (DateTimeField, null=True). `RegisterSerializer` accepts `agreed_to_terms: bool`; if False/missing → 400; if True → sets `agreed_to_terms_at = timezone.now()` in `create()`. The consent date is recorded in the DB.
+- **Cookie banner**: `CookieBanner.tsx` — a client component, shown on the first visit (localStorage). Two options: «Лише необхідні» (only necessary) / «Прийняти всі» (accept all). The state is saved for 1 year in `localStorage('cookie_consent')`.
+- **Footer**: legal links via Next.js `<Link>` in `<nav aria-label="Юридичні документи">`.
+- **Registration form**: a mandatory checkbox with two links (/terms, /privacy, `target="_blank"`); `agreed_to_terms: true` is sent to the backend.
+- **Robots**: all three pages — `robots: { index: false }` (not indexed until the legal review).
 
-## Frontend SEO + полировка (промт 12)
-- **Метаданные**: `metadataBase` + title template в layout. `generateMetadata` на странице листинга — Server Component с OG-тегами (title/description/og:image/canonical). Остальные страницы: статические `metadata` экспорты или route-level layouts.
-- **Telegram-шеринг**: листинг, опубликованный ботом → при вставке URL в Telegram-чат показывается превью: фото авто + название + цена.
-- **Slug URL**: `/listings/42-toyota-camry-2020` — человекочитаемый, `parseInt()` возвращает ID.
-- **Sitemap**: `app/sitemap.ts` — динамический (статика + активные листинги, revalidate 1h).
-- **Robots**: Allow публичные страницы; Disallow кабинет/B2B/API/admin.
-- **404/Error**: кастомные `not-found.tsx`, `error.tsx`, `global-error.tsx` с кнопкой «Повторити».
-- **Скелетоны**: `Skeleton.tsx`, `loading.tsx` для каталога/карточки/кабинета — нет «мигания» при загрузке.
-- **DemoBanner**: показывается по `is_demo` из API (2.6): пока среди тарифов есть непроверенные (`is_verified=False`) или курс `demo`. Флага сборки больше нет.
-- **Изображения**: `source_url` (лот-импорт) как fallback к `image`. SVG-плейсхолдер. `sizes`, `priority`.
-- **a11y**: `focus:ring`, `aria-*`, `role=alert`, семантические теги.
+## Frontend SEO + polish (prompt 12)
+- **Metadata**: `metadataBase` + title template in the layout. `generateMetadata` on the listing page — a Server Component with OG tags (title/description/og:image/canonical). Other pages: static `metadata` exports or route-level layouts.
+- **Telegram sharing**: a listing published by the bot → when the URL is pasted into a Telegram chat, a preview is shown: a photo of the car + name + price.
+- **Slug URL**: `/listings/42-toyota-camry-2020` — human-readable; `parseInt()` returns the ID.
+- **Sitemap**: `app/sitemap.ts` — dynamic (static pages + active listings, revalidate 1h).
+- **Robots**: Allow public pages; Disallow cabinet/B2B/API/admin.
+- **404/Error**: custom `not-found.tsx`, `error.tsx`, `global-error.tsx` with a «Повторити» (retry) button.
+- **Skeletons**: `Skeleton.tsx`, `loading.tsx` for the catalog/card/cabinet — no «flicker» during loading.
+- **DemoBanner**: shown by `is_demo` from the API (2.6): while there are unverified tariffs (`is_verified=False`) or a `demo` rate. There is no build flag anymore.
+- **Images**: `source_url` (lot import) as a fallback for `image`. SVG placeholder. `sizes`, `priority`.
+- **a11y**: `focus:ring`, `aria-*`, `role=alert`, semantic tags.
 
-## Telegram-бот (промт 11)
-- **Отдельный процесс**: `python manage.py run_bot` — polling-режим (dev/prod без SSL).
-  Прод: `set_webhook https://yourdomain.com/api/v1/telegram/webhook/` → webhook через Django.
-- **Включается токеном**: без `TELEGRAM_BOT_TOKEN` — бот не стартует; сайт и API не затронуты.
-- **Привязка аккаунта**: `GET /api/v1/telegram/link-token/` → JWT-защищённый эндпоинт генерирует
-  `TelegramLinkToken` (UUID, 30 мин, одноразовый) и deep-link `t.me/<bot>?start=link_<uuid>`.
-  `/start link_<uuid>` в боте записывает `CustomUser.telegram_id`, помечает токен `used=True`.
-- **Middleware** (`UserBindingMiddleware`): по `telegram_id` находит Django-пользователя,
-  кладёт в `data['telegram_user']` / `data['is_linked']`; без привязки — только `/start`, `/help`.
-- **Команды**: `/start` (меню кнопками, + deeplink), `/help`, `/prigon`, `/latest`, `/find` (поиск авто), `/sell`, `/myads`, `/searches`, `/master` (раздел мастера), `/unlink`. Закрытые разделы не показываются.
-- **Уведомления** (`integrations.tasks.send_notification`): отправляет привязанному пользователю
-  через `Bot.send_message`; не привязан / нет токена → no-op.
-  Триггеры: смена статуса Shipment, одобрение/отклонение заявки дилера.
-- **Публикация в канал** (задача 5.2, `telegram_bot/channel.py` + `tasks.publish_to_channel`): только
-  по действию в админке (право `telegram_bot.publish_channelpost`) или автопостом по флагу
-  `ChannelPublishingSettings.autopost_listings` (по умолчанию выключен, импорт не публикуется).
-  Retail → `TELEGRAM_CHANNEL_ID`; wholesale со срочным выкупом и срочный выкуп → **только**
-  `TELEGRAM_B2B_CHANNEL_ID` (пусто — пропуск, в публичный канал никогда). Каждая публикация — `ChannelPost`
-  с `message_id`; ограничение скорости — Celery `rate_limit` (`TELEGRAM_CHANNEL_RATE_LIMIT`, на воркер).
-- **Webhook**: `POST /api/v1/telegram/webhook/` проверяет `X-Telegram-Bot-Api-Secret-Token`.
-- **Docker-compose**: отдельный контейнер `bot:` (промт 15, docker-compose).
+## Telegram bot (prompt 11)
+- **Separate process**: `python manage.py run_bot` — polling mode (dev/prod without SSL).
+  Prod: `set_webhook https://yourdomain.com/api/v1/telegram/webhook/` → webhook through Django.
+- **Enabled by a token**: without `TELEGRAM_BOT_TOKEN` the bot does not start; the site and API are not affected.
+- **Account linking**: `GET /api/v1/telegram/link-token/` → a JWT-protected endpoint generates
+  `TelegramLinkToken` (UUID, 30 min, one-time) and a deep link `t.me/<bot>?start=link_<uuid>`.
+  `/start link_<uuid>` in the bot writes `CustomUser.telegram_id` and marks the token `used=True`.
+- **Middleware** (`UserBindingMiddleware`): finds the Django user by `telegram_id` and puts it into `data['telegram_user']` / `data['is_linked']`;
+  without linking — only `/start`, `/help`.
+- **Commands**: `/start` (button menu, + deeplink), `/help`, `/prigon`, `/latest`, `/find` (car search), `/sell`, `/myads`, `/searches`, `/master` (masters section), `/unlink`. Closed sections are not shown.
+- **Notifications** (`integrations.tasks.send_notification`): sends via `Bot.send_message`
+  to the linked user; not linked / no token → no-op.
+  Triggers: a change of Shipment status, approval/rejection of a dealer application.
+- **Channel publishing** (task 5.2, `telegram_bot/channel.py` + `tasks.publish_to_channel`): only
+  by an admin action (right `telegram_bot.publish_channelpost`) or auto-posting by the flag
+  `ChannelPublishingSettings.autopost_listings` (off by default; imports are not published).
+  Retail → `TELEGRAM_CHANNEL_ID`; wholesale with urgent buyout, and urgent buyout → **only**
+  `TELEGRAM_B2B_CHANNEL_ID` (empty — skip, never to the public channel). Each publication is a `ChannelPost`
+  with `message_id`; speed limit — Celery `rate_limit` (`TELEGRAM_CHANNEL_RATE_LIMIT`, per worker).
+- **Webhook**: `POST /api/v1/telegram/webhook/` checks `X-Telegram-Bot-Api-Secret-Token`.
+- **Docker Compose**: a separate container `bot:` (prompt 15, docker-compose).
 - **Env**: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_CHANNEL_ID`,
-  `TELEGRAM_B2B_CHANNEL_ID` (опц.), `TELEGRAM_WEBHOOK_SECRET` (прод), `SITE_URL`.
+  `TELEGRAM_B2B_CHANNEL_ID` (optional), `TELEGRAM_WEBHOOK_SECRET` (prod), `SITE_URL`.
 
-## Celery — фоновые задачи (промт 10)
-- **Брокер**: `REDIS_URL` → Redis; нет `REDIS_URL` ИЛИ `DEBUG=True` → `CELERY_TASK_ALWAYS_EAGER=True` (синхронный режим, воркер не нужен — dev и тесты работают без Redis).
-- **Расписание**: `django-celery-beat` с `DatabaseScheduler`; расписание хранится в БД, правится из админки.
-- **Задачи**:
-  - `pricing.tasks.fetch_nbu_rates_task` — ежедневно в 09:00 (Kyiv), ретрай ×3 при `URLError`. **После записи явно сбрасывает кэш `pricing:exchange_rates`** (промт 9).
-  - `integrations.tasks.import_lot_task` — импорт одного лота через Apify; идемпотентен по VIN; ретрай ×3 при сетевых ошибках.
-  - `integrations.tasks.send_notification` — заглушка Telegram (реализация — промт 11).
-- **Prod-команды**: `celery -A core worker -l info` + `celery -A core beat -l info --scheduler django_celery_beat.schedulers:DatabaseScheduler`.
-- **Flower** (опционально, dev): `pip install flower && celery -A core flower`.
+## Celery — background tasks (prompt 10)
+- **Broker**: `REDIS_URL` → Redis; no `REDIS_URL` OR `DEBUG=True` → `CELERY_TASK_ALWAYS_EAGER=True` (synchronous mode, no worker needed — dev and tests work without Redis).
+- **Schedule**: `django-celery-beat` with `DatabaseScheduler`; the schedule is stored in the DB and edited from admin.
+- **Tasks**:
+  - `pricing.tasks.fetch_nbu_rates_task` — daily at 09:00 (Kyiv), retry ×3 on `URLError`. **After writing, it explicitly resets the cache `pricing:exchange_rates`** (prompt 9).
+  - `integrations.tasks.import_lot_task` — import of one lot via Apify; idempotent by VIN; retry ×3 on network errors.
+  - `integrations.tasks.send_notification` — a Telegram placeholder (implementation — prompt 11).
+- **Prod commands**: `celery -A core worker -l info` + `celery -A core beat -l info --scheduler django_celery_beat.schedulers:DatabaseScheduler`.
+- **Flower** (optional, dev): `pip install flower && celery -A core flower`.
 
-## Кэш и производительность (промт 9)
-- **Кэш-бэкенд**: `REDIS_URL` → django-redis; не задан → LocMemCache (dev без Redis).
-- **Тарифные справочники кэшируются**: AuctionFeeTier, AuctionFixedFee, логистика, ExchangeRate, акциз, пенсионный сбор — TTL 24ч. `CalculateView` делает 0 DB-запросов на cache hit (было 8+).
-- **Автоматическая инвалидация**: `post_save`/`post_delete` на каждой модели сбрасывает соответствующий ключ. Правка ставки в админке → следующий расчёт берёт новое значение без перезапуска.
-- **DB-индексы**: Listing — `(status)`, `(channel)`, `(channel, status)`, `(price)`; Vehicle — `(fuel_type)`. VIN уже уникальный.
-- **N+1 устранён**: ShipmentListSerializer.vehicle_count использует prefetch cache. Каталог листингов = 3 DB-запроса независимо от числа объектов (доказано `assertNumQueries`).
+## Cache and performance (prompt 9)
+- **Cache backend**: `REDIS_URL` → django-redis; not set → LocMemCache (dev without Redis).
+- **Tariff reference data is cached**: AuctionFeeTier, AuctionFixedFee, logistics, ExchangeRate, excise, pension fee — TTL 24 h. `CalculateView` makes 0 DB queries on a cache hit (was 8+).
+- **Automatic invalidation**: `post_save`/`post_delete` on each model resets the corresponding key. Editing a rate in admin → the next calculation takes the new value without a restart.
+- **DB indexes**: Listing — `(status)`, `(channel)`, `(channel, status)`, `(price)`; Vehicle — `(fuel_type)`. VIN is already unique.
+- **N+1 removed**: ShipmentListSerializer.vehicle_count uses the prefetch cache. The listing catalog = 3 DB queries regardless of the number of objects (proven by `assertNumQueries`).
 
-## Безопасность (промт 8)
-- **Throttling**: `AnonRateThrottle` 60/hr + `UserRateThrottle` 300/hr глобально. Дорогие платные эндпоинты (`/registry/`, `/decode/`) — отдельный `ScopedRateThrottle` scope `expensive` 10/hr. Лимиты env-overridable (`THROTTLE_ANON_RATE`, `THROTTLE_USER_RATE`, `THROTTLE_EXPENSIVE_RATE`).
-- **Auth на /registry/**: только авторизованные пользователи (Opendatabot платный).
-- **JWT**: access 15 мин, refresh 7 дней, blacklist при ротации. Logout-эндпоинт: `POST /api/v1/auth/token/logout/`.
-- **Security-заголовки**: HSTS, SSL redirect, secure cookies, X-Frame-Options=DENY, NOSNIFF — только при `DEBUG=False` (в dev localhost без https не ломается).
-- **CORS**: перед продом задать `CORS_ALLOWED_ORIGINS=https://yourdomain.com,...` в env.
-- **ALLOWED_HOSTS**: перед продом задать `ALLOWED_HOSTS=yourdomain.com,...` в env.
+## Security (prompt 8)
+- **Throttling**: `AnonRateThrottle` 60/hr + `UserRateThrottle` 300/hr globally. Expensive paid endpoints (`/registry/`, `/decode/`) — a separate `ScopedRateThrottle` scope `expensive` 10/hr. Limits are overridable by env (`THROTTLE_ANON_RATE`, `THROTTLE_USER_RATE`, `THROTTLE_EXPENSIVE_RATE`).
+- **Auth on /registry/**: authorized users only (Opendatabot is paid).
+- **JWT**: access 15 min, refresh 7 days, blacklist on rotation. Logout endpoint: `POST /api/v1/auth/token/logout/`.
+- **Security headers**: HSTS, SSL redirect, secure cookies, X-Frame-Options=DENY, NOSNIFF — only with `DEBUG=False` (in dev, localhost without https does not break).
+- **CORS**: before production set `CORS_ALLOWED_ORIGINS=https://yourdomain.com,...` in env.
+- **ALLOWED_HOSTS**: before production set `ALLOWED_HOSTS=yourdomain.com,...` in env.
 
-## Инфраструктура (промт 7)
-- **БД**: `DATABASE_URL` не задан → SQLite (dev, без настройки). Задан → PostgreSQL (prod).
-- **Медиа/S3**: S3-переменные не заданы → `media/` локально (dev). Заданы → AWS S3 / Cloudflare R2.
-- **Загрузка изображений (задача 1.10)**: `core/uploads.py` — обычный модуль (`core` не в `INSTALLED_APPS`, в приложение не превращаем): `sanitize_image` (тип по содержимому, лимиты байт/пикселей, `exif_transpose`, пересохранение без EXIF/XMP/ICC, uuid-имя), поле `SanitizedImageField` (`LocalListingImage.image`, `VehicleImage.image`, `TrackingEvent.photo`; очистка в `FieldFile.save`, поэтому покрыты и `pre_save`, и прямой `instance.image.save()`), валидатор поля для админки, приватное хранилище `private_media_storage` (`PRIVATE_MEDIA_ROOT`, при S3 — префикс `private/` с подписанными URL). Management-команда `sanitize_existing_images` — в `vehicles/management/commands/`. Фото трекинга отдаёт только `GET /api/v1/shipments/<pk>/events/<event_id>/photo/` (watcher, admin-роль или право `shipments.view_trackingevent`).
-- **Пакеты**: `dj-database-url`, `django-storages[s3]`, `boto3` добавлены в requirements.txt.
-- **Документация**: `DEPLOY_NOTES.md` — пошаговая инструкция для продакшен-деплоя.
+## Infrastructure (prompt 7)
+- **DB**: `DATABASE_URL` not set → SQLite (dev, no setup). Set → PostgreSQL (prod).
+- **Media/S3**: S3 variables not set → `media/` locally (dev). Set → AWS S3 / Cloudflare R2.
+- **Image upload (task 1.10)**: `core/uploads.py` — a regular module (`core` is not in `INSTALLED_APPS`; we do not turn it into an app): `sanitize_image` (type by content, byte/pixel limits, `exif_transpose`, re-saving without EXIF/XMP/ICC, uuid name), the field `SanitizedImageField` (`LocalListingImage.image`, `VehicleImage.image`, `TrackingEvent.photo`; cleaning in `FieldFile.save`, so both `pre_save` and a direct `instance.image.save()` are covered), a field validator for admin, private storage `private_media_storage` (`PRIVATE_MEDIA_ROOT`; with S3 — prefix `private/` with signed URLs). Management command `sanitize_existing_images` — in `vehicles/management/commands/`. Tracking photos are served only by `GET /api/v1/shipments/<pk>/events/<event_id>/photo/` (watcher, admin role or the right `shipments.view_trackingevent`).
+- **Packages**: `dj-database-url`, `django-storages[s3]`, `boto3` added to requirements.txt.
+- **Documentation**: `DEPLOY_NOTES.md` — step-by-step instructions for the production deploy.
 
-## ⛔ ЗАПУСК ЗАБЛОКИРОВАН ДО (финальный список, стан на 2026-07-03):
-1. ~~**Реальные ставки растаможки**~~ — ✅ СНЯТ (акциз, пошлина, НДС, пенсионный сбор актуальны на янв–июнь 2026; финал у брокера)
-2. **Baseline-сетки Copart/IAAI** — ✅ BASELINE ГОТОВО (seed_auction_fees, 50 тиров).
-   ✅ E2E формула верифицирована: Copart broker $5000 petrol 2.0L 2018 → total_usd=$8334, excise=800 EUR.
-   ✅ Граничные тиры IAAI ($7499→8%, $7500→10%) — протестированы в TestIAAITierBoundaryDB.
-   ✅ AUCTION_DEFAULT_MEMBER_TYPE=broker выведен в settings.py (env-переопределение).
-   ⚠ Требует калибровки под реальный тариф брокера — не снят полностью.
-   **Тарифы фрахта** — UsLandRoute, OceanFreight, EuToUa — реальные котировки от брокера
-3. ~~**VIN-декод (технические данные)**~~ — ✅ СНЯТ (NHTSA vPIC, бесплатно, без ключа, GET /api/v1/vehicles/<vin>/decode/)
-   ⚠ История ДТП остаётся заглушкой — нужен Carfax/BidFax (платный, /report/)
-4. **Реальные API-ключи для истории** — BidFax (история торгов), Carfax/CarVertical (ДТП) — нужен договор
-   ~~Opendatabot~~ — ✅ СНЯТ (реальный с OPENDATABOT_API_KEY / demo-режим без ключа, GET /api/v1/vehicles/<vin>/registry/)
-5. ~~**Верификация дилеров**~~ — ✅ СНЯТ (DealerApplication + approve/reject actions + B2B гейтинг)
-6. ~~**Платёжный шлюз**~~ — ✅ СНЯТ после теста sandbox (LiqPay: checkout + webhook, /api/v1/payments/)
-   ⚠ Для продакшена: заменить LIQPAY_SANDBOX=false и вставить реальные ключи
-7. ~~**Курс НБУ**~~ — ✅ СНЯТ (management command fetch_nbu_rates, бесплатно, без ключа)
+## ⛔ LAUNCH BLOCKED UNTIL (final list, status as of 2026-07-03):
+1. ~~**Real customs rates**~~ — ✅ CLOSED (excise, duty, VAT, pension fee are current for January–June 2026; final — with the broker)
+2. **Baseline grids Copart/IAAI** — ✅ BASELINE DONE (seed_auction_fees, 50 tiers).
+   ✅ E2E formula verified: Copart broker $5000 petrol 2.0L 2018 → total_usd=$8334, excise=800 EUR.
+   ✅ IAAI boundary tiers ($7499→8%, $7500→10%) — tested in TestIAAITierBoundaryDB.
+   ✅ AUCTION_DEFAULT_MEMBER_TYPE=broker set in settings.py (env override).
+   ⚠ Needs calibration to the real broker tariff — not fully removed.
+   **Freight tariffs** — UsLandRoute, OceanFreight, EuToUa — real quotes from the broker
+3. ~~**VIN decode (technical data)**~~ — ✅ CLOSED (NHTSA vPIC, free, no key, GET /api/v1/vehicles/<vin>/decode/)
+   ⚠ The accident history remains a placeholder — Carfax/BidFax needed (paid, /report/)
+4. **Real API keys for history** — BidFax (auction history), Carfax/CarVertical (accidents) — a contract is needed
+   ~~Opendatabot~~ — ✅ CLOSED (real one with OPENDATABOT_API_KEY / demo mode without a key, GET /api/v1/vehicles/<vin>/registry/)
+5. ~~**Dealer verification**~~ — ✅ CLOSED (DealerApplication + approve/reject actions + B2B gating)
+6. ~~**Payment gateway**~~ — ✅ CLOSED after the sandbox test (LiqPay: checkout + webhook, /api/v1/payments/)
+   ⚠ For production: set LIQPAY_SANDBOX=false and insert the real keys
+7. ~~**NBU rate**~~ — ✅ CLOSED (management command fetch_nbu_rates, free, no key)
 
 ---
 
-## Фаза 1 — ЗАВЕРШЕНА ✓
-CustomUser, Vehicle, Listing, Calculation, справочники тарифов,
-калькулятор «под ключ», Swagger
+## Phase 1 — DONE ✓
+CustomUser, Vehicle, Listing, Calculation, tariff reference data,
+turnkey calculator, Swagger
 
-## Фаза 2 — ТЕКУЩАЯ СЕССИЯ
+## Phase 2 — CURRENT SESSION
 
 ### A. Backend
-- A1. Shipment + TrackingEvent (логистика контейнеров)
-- A2. Личный кабинет байера (история расчётов, TrustedShop, мои контейнеры)
-- A3. B2B закрытый клуб (wholesale-гейтинг, доска, is_express_buyout)
-- A4. Интеграции-стабы (VinProvider, AuctionHistoryProvider, OpendatabotProvider)
+- A1. Shipment + TrackingEvent (container logistics)
+- A2. Buyer's personal cabinet (calculation history, TrustedShop, my containers)
+- A3. Closed B2B club (wholesale gating, board, is_express_buyout)
+- A4. Integration stubs (VinProvider, AuctionHistoryProvider, OpendatabotProvider)
 
 ### B. Frontend (Next.js)
-- B1. Каркас + JWT API-клиент + layout
-- B2. Каталог листингов + страница авто
-- B3. Калькулятор (с обязательным demo-баннером)
-- B4. Личный кабинет
-- B5. B2B-доска
+- B1. Skeleton + JWT API client + layout
+- B2. Listing catalog + car page
+- B3. Calculator (with the mandatory demo banner)
+- B4. Personal cabinet
+- B5. B2B board
 
 ---
 
-## URL-пространство (v1) — полная карта
+## URL space (v1) — full map
 
 ```
 # Auth
@@ -491,12 +491,12 @@ GET  /api/v1/auth/profile/
 # Vehicles
 GET  /api/v1/vehicles/
 GET  /api/v1/vehicles/<id>/
-GET  /api/v1/vehicles/<vin>/report/    ← A4 (заглушка: Carfax/BidFax)
-GET  /api/v1/vehicles/<vin>/decode/    ← РЕАЛЬНЫЙ (NHTSA vPIC, без ключа)
-GET  /api/v1/vehicles/<vin>/registry/ ← РЕАЛЬНЫЙ (Opendatabot UA реестры; ?plate= для поиска по номеру)
+GET  /api/v1/vehicles/<vin>/report/    ← A4 (stub: Carfax/BidFax)
+GET  /api/v1/vehicles/<vin>/decode/    ← REAL (NHTSA vPIC, no key)
+GET  /api/v1/vehicles/<vin>/registry/ ← REAL (Opendatabot UA registries; ?plate= to search by plate number)
 
-# Lots import                          ← промт 6 (Manual — рабочий MVP; Apify — заглушка до токена)
-POST /api/v1/lots/import/             ← только admin (ManualLotProvider / ApifyLotProvider)
+# Lots import                          ← prompt 6 (Manual — working MVP; Apify — stub until a token)
+POST /api/v1/lots/import/             ← admin only (ManualLotProvider / ApifyLotProvider)
 
 # Pricing
 POST /api/v1/pricing/calculate/
@@ -521,8 +521,8 @@ GET/PUT/DELETE      /api/v1/me/trusted-shops/<id>/
 GET  /api/v1/b2b/board/
 
 # Payments (LiqPay)
-POST /api/v1/payments/liqpay/checkout/ ← создать платёж (auth required)
-POST /api/v1/payments/liqpay/callback/ ← webhook от LiqPay (csrf_exempt, signature check)
+POST /api/v1/payments/liqpay/checkout/ ← create a payment (auth required)
+POST /api/v1/payments/liqpay/callback/ ← webhook from LiqPay (csrf_exempt, signature check)
 
 # Docs
 GET  /api/schema/
@@ -532,7 +532,7 @@ GET  /api/redoc/
 
 ---
 
-## Новые модели Фазы 2
+## New models of Phase 2
 
 ### shipments.Shipment
 ```
@@ -541,7 +541,7 @@ arrival_port_eu (klaipeda/gdansk), eta, status (state-machine),
 vehicles M2M Vehicle, created_at
 ```
 
-Статусы: at_us_warehouse → loading → in_ocean →
+Statuses: at_us_warehouse → loading → in_ocean →
           at_eu_port → on_truck_to_ua → cleared → delivered
 
 ### shipments.TrackingEvent
@@ -556,23 +556,23 @@ type (service/painter/parts/other),
 contacts, rating (1-5), notes, created_at
 ```
 
-### integrations.VinReport (кэш)
+### integrations.VinReport (cache)
 ```
 id, vin, provider, report_data (JSONField), demo (bool), created_at
 ```
 
-### integrations.RegistryReport (кэш UA реестров)
+### integrations.RegistryReport (cache of UA registries)
 ```
 id, vin (nullable), plate (nullable), provider ('opendatabot'), payload (JSONField), demo (bool), created_at
 ```
 
-### vehicles.VehicleImage — новые поля (промт 6)
+### vehicles.VehicleImage — new fields (prompt 6)
 ```
-source_url (CharField, blank) — URL внешнего фото до переноса в S3 (промт 7)
-image — теперь nullable (blank/null)
+source_url (CharField, blank) — URL of the external photo until it is moved to S3 (prompt 7)
+image — now nullable (blank/null)
 ```
 
-### listings.Listing — новые поля
+### listings.Listing — new fields
 ```
 is_express_buyout (bool, default False)
 express_buyout_until (DateTimeField, null)
@@ -580,7 +580,7 @@ express_buyout_until (DateTimeField, null)
 
 ---
 
-## Структура frontend/
+## frontend/ structure
 ```
 frontend/
 ├── src/
@@ -588,19 +588,19 @@ frontend/
 │   │   ├── layout.tsx          # Root layout (header/footer)
 │   │   ├── page.tsx            # Home → redirect to /listings
 │   │   ├── listings/
-│   │   │   ├── page.tsx        # Каталог
-│   │   │   └── [id]/page.tsx   # Детали авто
+│   │   │   ├── page.tsx        # Catalog
+│   │   │   └── [id]/page.tsx   # Car details
 │   │   ├── calculator/
-│   │   │   └── page.tsx        # Калькулятор + demo-баннер
+│   │   │   └── page.tsx        # Calculator + demo banner
 │   │   ├── login/page.tsx
 │   │   ├── register/page.tsx
 │   │   ├── me/
-│   │   │   ├── page.tsx        # Личный кабинет
+│   │   │   ├── page.tsx        # Personal cabinet
 │   │   │   ├── calculations/page.tsx
 │   │   │   ├── trusted-shops/page.tsx
 │   │   │   └── shipments/page.tsx
-│   │   └── b2b/page.tsx        # B2B-доска (dealer only)
-│   ├── api/                    # API-клиент
+│   │   └── b2b/page.tsx        # B2B board (dealer only)
+│   ├── api/                    # API client
 │   │   ├── client.ts           # JWT fetch wrapper + refresh
 │   │   ├── auth.ts
 │   │   ├── listings.ts
@@ -622,7 +622,7 @@ frontend/
 └── next.config.ts
 ```
 
-## Слои
+## Layers
 ```
 Next.js Pages → api/ client (JWT) → Django DRF API
                                           ↓

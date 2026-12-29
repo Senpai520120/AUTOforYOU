@@ -41,7 +41,7 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
   const [pending, startTransition] = useTransition();
   const baseId = useId();
   const fid = (k: string) => `${baseId}-${k}`;
-  // 10.24: на вузькому екрані фільтри згорнуті; на ≥768px блок завжди видно (md:block).
+  // 10.24: on a narrow screen the filters are collapsed; on ≥768px the block is always visible (md:block).
   const [open, setOpen] = useState(false);
   const activeCount = countActiveFilters((k) => sp.get(k));
   const panelId = `${baseId}-panel`;
@@ -49,7 +49,7 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
   const [regions, setRegions] = useState<Region[]>([]);
   const [regionsError, setRegionsError] = useState<unknown>(null);
   const [config, setConfig] = useState<LocalConfig | null>(null);
-  // 8.2: місто — пошуком у межах області; у URL лишається id.
+  // 8.2: the city is searched within the region; the URL keeps the id.
   const [cityOption, setCityOption] = useState<CityOption | null>(null);
 
   const [form, setForm] = useState(() => formFromUrl(sp));
@@ -101,7 +101,8 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
     localApi.config().then(setConfig).catch(() => setConfig(null));
   }, []);
 
-  // Посилання з ?city=<id>: підпис беремо зі швидкого списку області (великі міста), інакше — нейтральний.
+  // The ?city=<id> link: the label is taken from the quick list of the region (big cities), otherwise a neutral
+  // one.
   useEffect(() => {
     const { city: initialCity, region: initialRegion } = urlCity;
     if (!initialCity || !initialRegion) return;

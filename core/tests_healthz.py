@@ -1,4 +1,4 @@
-"""GET /healthz (задача 7.3, 23-D105): живость для healthcheck контейнеров и uptime-монитора."""
+"""GET /healthz (task 7.3, 23-D105): liveness for container healthchecks and the uptime monitor."""
 import time
 from unittest import mock
 

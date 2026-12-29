@@ -1,4 +1,4 @@
-"""10.19: запасной получатель заявок (второй chat_id)."""
+"""10.19: backup lead recipient (second chat_id)."""
 from unittest import mock
 
 from django.contrib.auth.models import Permission
@@ -122,7 +122,7 @@ class BackupRecipientTests(NotifyBase):
 
 @override_settings(TELEGRAM_BOT_TOKEN='123456:ABCdef', TELEGRAM_BROKER_CHAT_ID='', CELERY_TASK_ALWAYS_EAGER=False)
 class BackupWithCeleryRetryTests(NotifyBase):
-    """Не eager: запасной получает сообщение только когда основной окончательно исчерпал повторы."""
+    """Not eager: the backup gets the message only when the main one has finally exhausted its retries."""
     RETRY = 'leads.tasks.notify_broker_new_lead.retry'
 
     def setUp(self):

@@ -6,7 +6,10 @@ import type { LocalListing, SoldWhereOption } from '@/lib/types';
 
 interface Buyer { id: number; display_name: string; }
 interface SoldModalState { listing: LocalListing; buyers: Buyer[]; loading: boolean; }
-/** Опитування «Де продали?»: options === null — варіанти ще вантажаться; помилка завантаження не блокує продаж. */
+/**
+ * «Де продали?» survey: options === null — the options are still loading; a loading error does not block the
+ * sale.
+ */
 interface OffSiteState { listing: LocalListing; options: SoldWhereOption[] | null; busy: boolean; error: string; }
 
 interface SoldFlowEvents {
@@ -58,7 +61,7 @@ export function useSoldFlow({ onProposed, onSoldOffSite }: SoldFlowEvents) {
     setOffSite({ listing: l, options: null, busy: false, error: '' });
     localApi.soldWhereOptions()
       .then(options => setOffSite(prev => (prev && prev.listing.id === l.id ? { ...prev, options } : prev)))
-      // Опитування необов'язкове: без списку можна лише «Пропустити».
+      // The survey is optional: without the list only «Пропустити» is possible.
       .catch(() => setOffSite(prev => (prev && prev.listing.id === l.id ? { ...prev, options: [] } : prev)));
   }
 

@@ -1,4 +1,5 @@
-"""Флаг E2E_RELAX_THROTTLES (задача 9.58): работает только при E2E_SEED_ALLOWED=true, на проде launch_check ругается."""
+"""The E2E_RELAX_THROTTLES flag (task 9.58): works only with E2E_SEED_ALLOWED=true; on production launch_check
+complains."""
 from pathlib import Path
 
 from django.conf import settings
@@ -71,7 +72,7 @@ class RelaxRatesTests(SimpleTestCase):
 
 
 class SettingsWiringTests(SimpleTestCase):
-    """Подключение флага в core/settings.py: настоящая загрузка settings в отдельном процессе."""
+    """Connecting the flag in core/settings.py: a real loading of settings in a separate process."""
 
     def lead_rate(self, **env):
         import os

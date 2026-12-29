@@ -84,7 +84,7 @@ export interface ProCardData {
   /** Jobs confirmed by clients. */
   jobs_done_count: number;
   last_job_done_on: string | null;
-  /** Чи показувати «Написати»: прапорець увімкнено і майстер приймає особисті повідомлення. */
+  /** Whether to show «Написати»: the flag is on and the master accepts personal messages. */
   accepts_messages: boolean;
 }
 

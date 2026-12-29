@@ -1,7 +1,7 @@
-"""Удаляет тестовые данные e2e (задача 0.4).
+"""Deletes e2e test data (task 0.4).
 
-Трогает ТОЛЬКО пользователей @e2e.test (и каскадно их данные) и записи
-с префиксом [E2E] / E2E. Работает только при E2E_SEED_ALLOWED=true.
+Touches ONLY users @e2e.test (and their data by cascade) and records
+with the prefix [E2E] / E2E. Works only when E2E_SEED_ALLOWED=true.
 """
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
@@ -19,7 +19,7 @@ from users.management.commands.e2e_seed import (
 
 
 class Command(BaseCommand):
-    help = 'Удаляет пользователей @e2e.test и записи с префиксом [E2E] (только E2E_SEED_ALLOWED=true).'
+    help = 'Deletes users @e2e.test and records with the [E2E] prefix (only E2E_SEED_ALLOWED=true).'
 
     def handle(self, *args, **options):
         require_e2e_allowed()
@@ -65,7 +65,7 @@ class Command(BaseCommand):
                 (OpenRequest, Q(author_id__in=user_ids)),
                 (ServiceRequest, Q(author_id__in=user_ids) | Q(master__user_id__in=user_ids)),
                 (User, Q(pk__in=user_ids)),
-                # Демо-тарифы калькулятора из e2e_seed (2.7): иначе держат демо-баннер на стенде
+                # Demo calculator tariffs from e2e_seed (2.7): otherwise they keep the demo banner on the stand
                 (UaDeliveryRate, Q(destination__startswith=E2E_PREFIX)),
                 (BrokerServiceFee, Q(title__startswith=E2E_PREFIX)),
                 (RepairCostRange, Q(damage_type__startswith=E2E_PREFIX)),
@@ -81,6 +81,6 @@ class Command(BaseCommand):
                 model.objects.filter(pk__in=pks).delete()
                 counts[model._meta.label] = len(pks)
 
-        self.stdout.write('E2E cleanup: удалено')
+        self.stdout.write('E2E cleanup: deleted')
         for label, n in counts.items():
             self.stdout.write(f'  {label}: {n}')

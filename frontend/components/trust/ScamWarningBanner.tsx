@@ -6,9 +6,9 @@ import { useSiteConfig } from '@/lib/use-site-config';
 import { SAFE_DEAL_RULES_LABEL } from '@/lib/labels';
 
 /**
- * Банер «не вносьте передоплату» (задача 8.6). Текст — SiteSettings.prepayment_warning_text
- * (правиться в адмінці); порожній текст або недоступне API — банер не показується.
- * Не закривається і не вимагає позначки.
+ * Banner «не вносьте передоплату» (task 8.6). The text is SiteSettings.prepayment_warning_text
+ * (edited in the admin); an empty text or an unavailable API — the banner is not shown.
+ * It cannot be dismissed and does not require a mark.
  */
 export default function ScamWarningBanner({ className = '' }: { className?: string }) {
   const config = useSiteConfig();

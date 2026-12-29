@@ -7,7 +7,7 @@ export const authFile = (role: Role) => path.join(__dirname, '.auth', `${role}.j
 
 setup.setTimeout(240_000);
 
-setup('стек готовий', async ({ request, baseURL }) => {
+setup('stack is ready', async ({ request, baseURL }) => {
   const urls = ['/', '/api/v1/pricing/rates/'];
   const deadline = Date.now() + 180_000;
   let last = '';
@@ -37,8 +37,8 @@ for (const role of ROLES) {
     if (!password) {
       throw new Error('E2E_PASSWORD не задано: експортуйте той самий пароль, з яким виконано e2e_seed.');
     }
-    // page.request ділить cookie з контекстом браузера: httpOnly access/refresh з відповіді
-    // потрапляють у storageState (задача 1.4 — токенів у тілі й у localStorage більше немає).
+    // page.request shares cookies with the browser context: httpOnly access/refresh from the response
+    // end up in storageState (task 1.4: there are no tokens in the body or in localStorage anymore).
     const resp = await page.request.post('/api/v1/auth/token/', {
       data: { email: `${role}@e2e.test`, password },
     });

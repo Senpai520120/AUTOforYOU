@@ -10,8 +10,8 @@ from .serializers import CarSerializer
 
 @extend_schema(
     tags=['legacy'],
-    summary='[УСТАРЕЛО] Калькулятор растаможки',
-    description='Устаревший эндпоинт. Используйте POST /api/v1/pricing/calculate/ вместо него.',
+    summary='[DEPRECATED] Customs calculator',
+    description='Deprecated endpoint. Use POST /api/v1/pricing/calculate/ instead.',
     deprecated=True,
     responses={200: inline_serializer(
         name='LegacyCalcResponse',
@@ -54,7 +54,7 @@ class CustomsCalculatorView(APIView):
             return Response({"error": "Переданы некорректные параметры"}, status=400)
 
 
-@extend_schema(tags=['legacy'], summary='[УСТАРЕЛО] Список Car', deprecated=True)
+@extend_schema(tags=['legacy'], summary='[DEPRECATED] Car list', deprecated=True)
 class CarListView(generics.ListAPIView):
     serializer_class = CarSerializer
 

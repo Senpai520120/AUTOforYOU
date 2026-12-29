@@ -1,12 +1,13 @@
-"""Готовность к запуску: единое место правды для `manage.py launch_check` и теста полноты шаблонов (задача 7.7a).
+"""Launch readiness: the single source of truth for `manage.py launch_check` and the template completeness
+test (task 7.7a).
 
-- `REQUIRED_VARS` - обязательные для прода переменные (группа -> список). Их использует и `launch_check`, и
-  тест `core/tests_env_templates.py` (каждая есть в `.env.example` и в `docs/LAUNCH_CHECKLIST.md`).
-- `PROD_TEMPLATE_VALUES` / `DEV_TEMPLATE_VALUES` - значения, которые должны стоять в шаблонах `.env`.
-- `run_checks(wave, ...)` - только чтение: ни одной записи в БД и ни одного сетевого вызова.
-  Секреты не печатаются: только «задано / не задано».
+- `REQUIRED_VARS` - variables required for production (group -> list). Used by both `launch_check` and
+  the test `core/tests_env_templates.py` (each one is in `.env.example` and in `docs/LAUNCH_CHECKLIST.md`).
+- `PROD_TEMPLATE_VALUES` / `DEV_TEMPLATE_VALUES` - values that must be set in the `.env` templates.
+- `run_checks(wave, ...)` - read-only: not a single DB write and not a single network call.
+  Secrets are not printed: only "set / not set".
 
-Режим `wave=1` (ВОЛНА-1) - единственный в 7.7a; режим ВОЛНЫ-2 - задача 7.7b.
+Mode `wave=1` (WAVE-1) is the only one in 7.7a; the WAVE-2 mode is task 7.7b.
 """
 import os
 from dataclasses import dataclass
@@ -27,12 +28,12 @@ WARNING = 'warning'
 OK = 'ok'
 INFO = 'info'
 
-# Источник значения: 'settings' - Django settings (в тестах подменяется override_settings),
-# 'env' - os.environ (переменные, которые Django-settings не хранит: читают nginx, backup, Sentry).
+# Source of the value: 'settings' - Django settings (replaced by override_settings in tests),
+# 'env' - os.environ (variables that Django settings do not store: read by nginx, backup, Sentry).
 SETTINGS = 'settings'
 ENV = 'env'
 
-# Обязательные для прода: группа -> [(имя, источник, что это)]. Пустое значение или заглушка = ошибка.
+# Required for production: group -> [(name, source, what it is)]. An empty value or a placeholder = error.
 REQUIRED_VARS = {
     'Django і безпека': [
         ('SECRET_KEY', SETTINGS, 'секретний ключ Django (не коротше 50 символів, без заглушок)'),
@@ -71,26 +72,26 @@ REQUIRED_VARS = {
     ],
 }
 
-# Значення за замовчуванням у шаблонах .env (перевіряє тест полноты шаблонів).
+# Default values in .env templates (checked by the template completeness test).
 PROD_TEMPLATE_VALUES = dict(
     ANTISPAM_MODE='hard', PAYMENTS_ENABLED='false', C2C_ENABLED='false', C2C_PUBLIC_POSTING_ENABLED='false',
     DEBUG='false', TURNSTILE_SECRET_KEY='', LIQPAY_SANDBOX='false', PAYMENTS_LEGACY_CHECKOUT_ENABLED='false',
 )
 DEV_TEMPLATE_VALUES = dict(ANTISPAM_MODE='soft', C2C_ENABLED='true', PAYMENTS_ENABLED='false')
 
-# Замороженные на ВОЛНЕ-1 модули: флаг settings -> имя переменной (2.8, 3.2a, Q7).
+# Modules frozen in WAVE-1: settings flag -> variable name (2.8, 3.2a, Q7).
 FROZEN_MODULE_FLAGS = (
     'LOTS_ENABLED', 'B2B_ENABLED', 'DEALERS_ENABLED', 'SHIPMENTS_ENABLED', 'VIN_REPORTS_ENABLED',
     'LEGACY_CARS_API_ENABLED',
 )
 
-# Метка свежего бэкапа старше этого - предупреждение (healthcheck сервиса backup использует те же 26 часов).
+# A fresh backup marker older than this is a warning (the backup service healthcheck uses the same 26 hours).
 BACKUP_STALE_HOURS = 26
-# Метрики 8.7 без записей дольше этого - предупреждение, что запись счётчиков не работает.
+# Metrics 8.7 with no records for longer than this is a warning that writing the counters does not work.
 METRICS_STALE_DAYS = 3
 
-# Интеграции, «вимкнено» которых допустимо на запуске (аналитика выключена до заведения ID; платежи и
-# замороженные модули - по своим флагам). Остальные не настроенные - предупреждение.
+# Integrations that may be "off" at launch (analytics is off until its IDs are set; payments and frozen
+# modules follow their own flags). Other unconfigured ones are warnings.
 OPTIONAL_PROVIDERS = {'ga4', 'cloudflare_analytics'}
 
 
@@ -129,7 +130,7 @@ def _flag(name: str) -> bool:
     return bool(getattr(settings, name, False))
 
 
-# ─── Проверки ────────────────────────────────────────────────────────────────
+# ─── Checks ──────────────────────────────────────────────────────────────────
 
 def check_required_vars() -> list:
     findings = []
@@ -147,7 +148,7 @@ def check_required_vars() -> list:
                     findings.append(Finding(ERROR, f'{name}: потрібна адреса https://домен ({group})'))
                     continue
             if name == 'BACKUP_HEARTBEAT_URL' and _is_filled(name, value):
-                # Адреса може містити секретний токен у шляху: у вивід - лише хост.
+                # The address may contain a secret token in the path: only the host goes into the output.
                 parsed = urlparse(value)
                 if parsed.scheme != 'https' or not parsed.hostname:
                     findings.append(Finding(ERROR, f'{name}: потрібна адреса https://... ({group})'))
@@ -182,7 +183,7 @@ def check_ssr_access() -> list:
 
 
 def check_flags() -> list:
-    """Флаги ВОЛНЫ-1: платежи и публичная подача закрыты, замороженные модули выключены, антиспам жёсткий."""
+    """WAVE-1 flags: payments and public posting are closed, frozen modules are off, anti-spam is strict."""
     findings = []
     prod = not settings.DEBUG
     if settings.DEBUG:
@@ -196,7 +197,7 @@ def check_flags() -> list:
     if c2c_in_environment():
         findings.append(Finding(INFO, 'C2C_ENABLED=true: розділ видно (режим «засів»)'))
         if not getattr(settings, 'PHONE_VERIFICATION_REQUIRED', True):
-            # 10.23 (F1): без подтверждения телефона в объявление можно записать чужой номер
+            # 10.23 (F1): without phone confirmation a foreign number can be written into a listing
             level = ERROR if prod else WARNING
             findings.append(Finding(level, 'PHONE_VERIFICATION_REQUIRED=false при C2C_ENABLED=true: у оголошенні можна '
                                            'вказати чужий номер (знахідка F1, задача 10.23); верніть true'))
@@ -261,10 +262,11 @@ def check_captcha() -> list:
 
 
 def check_phone_log_salt() -> list:
-    """4.5a (Н-33): соль HMAC для IP гостя. Без неё гостю 503; равная SECRET_KEY - ротация ключа ломает журнал.
+    """4.5a (N-33): HMAC salt for a guest's IP. Without it a guest gets 503. The salt must not equal
+SECRET_KEY: rotating the key would break the log.
 
-    Режим ВОЛНЫ-1: пустая соль при открытом разделе - предупреждение (гостям просто нет телефона, утечки нет);
-    ошибкой для ВОЛНЫ-2 её делает 7.7b.
+    WAVE-1 mode: an empty salt with the section open is a warning (guests just get no phone, no leak);
+    task 7.7b makes it an error for WAVE-2.
     """
     salt = str(getattr(settings, 'PHONE_LOG_IP_SALT', '') or '')
     if salt and salt == settings.SECRET_KEY:
@@ -305,7 +307,7 @@ def check_internal_ssr_key() -> list:
 
 
 def check_integrations() -> list:
-    """Статусы интеграций из реестра 3.1 (без БД и без сети)."""
+    """Integration statuses from the registry 3.1 (no DB and no network)."""
     from integrations.registry import get_statuses
 
     findings = []
@@ -337,7 +339,7 @@ def check_site_settings() -> list:
     from site_settings.models import SiteSettings
 
     findings = []
-    obj = SiteSettings.objects.filter(pk=1).first()  # load() создаёт запись - здесь нельзя
+    obj = SiteSettings.objects.filter(pk=1).first()  # load() creates a record - not here
     if obj is None:
         return [Finding(ERROR, 'Налаштування сайту (адмінка) ще не створені: реквізити, контакти, партнер, документи')]
     missing = [label for label, value in (
@@ -377,7 +379,7 @@ def _active(qs, today):
 
 
 def check_tariffs() -> list:
-    """Активные тарифы есть (ошибка, если нет); неподтверждённые - предупреждение, при PAYMENTS_ENABLED - ошибка.
+    """Active tariffs exist (error if none); unconfirmed ones are a warning, and with PAYMENTS_ENABLED an error.
 
     Pricing tariffs use their own flags (`is_verified`, `CustomsCalcRule.confirmed_by_broker`);
     promotion tariffs use `payments.services.unconfirmed_tariffs()` (task 4.1).
@@ -508,7 +510,8 @@ def check_photo_mode() -> list:
 
 
 def check_backup_mark(now: datetime | None = None) -> list:
-    """Метка `.last_success` лежит в BACKUP_DIR на хосте; из контейнера backend её обычно не видно."""
+    """The `.last_success` marker lives in BACKUP_DIR on the host;
+the backend container usually cannot see it."""
     directory = os.environ.get('BACKUP_DIR', '').strip()
     mark = Path(directory) / '.last_success' if directory else None
     if mark is None or not mark.is_file():
@@ -539,7 +542,8 @@ def check_metrics_and_tasks() -> list:
 
 
 def check_seeding(threshold: int | None) -> list:
-    """При C2C_ENABLED=true: достаточно ли объявлений в разделе. Порог - аргумент или C2C_SEED_THRESHOLD."""
+    """With C2C_ENABLED=true: are there enough listings in the section.
+The threshold is an argument or C2C_SEED_THRESHOLD."""
     if not c2c_in_environment():
         return []
     from local_listings.models import LocalListing
@@ -587,7 +591,7 @@ def check_site_content() -> list:
 
 
 def run_checks(wave: int = 1, seed_threshold: int | None = None) -> list:
-    """Все проверки режима ВОЛНЫ-1. Только чтение."""
+    """All checks of WAVE-1 mode. Read only."""
     if wave != 1:
         raise ValueError('режим 2 - задача 7.7b')
     findings = []

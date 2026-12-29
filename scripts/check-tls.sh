@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Срок TLS-сертификата сайта (задача 10.20): ./scripts/check-tls.sh
-# Открывает соединение с DOMAIN и проверяет цепочку, имя и остаток срока. Коды: 0 - в норме,
-# 1 - сертификат истекает/не проходит проверку или сторож не ответил, 2 - ошибка настройки.
-# Оповещение - «мёртвая рука», как у бэкапа: TLS_HEARTBEAT_URL пингуется только при успехе, и сервис-сторож
-# сам сообщает, что пинг пропал. Запускать из cron раз в сутки (docs/RUNBOOK.md, раздел 7).
-# Переменные берутся из окружения, иначе из ENV_FILE (по умолчанию .env): DOMAIN, TLS_MODE, TLS_ALERT_DAYS,
-# TLS_CHECK_CONNECT (адрес:порт вместо DOMAIN:443 - проверить свой сервер за прокси), TLS_HEARTBEAT_URL.
+# TLS certificate expiry of the site (task 10.20): ./scripts/check-tls.sh
+# Opens a connection to DOMAIN, checks the chain, name and remaining validity. Codes: 0 - normal,
+# 1 - the certificate expires or fails the check, or the watchdog did not respond; 2 - configuration error.
+# Alerting is a "dead man's switch", like the backup one: TLS_HEARTBEAT_URL is pinged only on success,
+# and the watchdog itself reports a missing ping. Run from cron daily (docs/RUNBOOK.md, section 7).
+# Variables: from the environment, else from ENV_FILE (default .env): DOMAIN, TLS_MODE, TLS_ALERT_DAYS,
+# TLS_CHECK_CONNECT (address:port instead of DOMAIN:443, e.g. behind a proxy), TLS_HEARTBEAT_URL.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 env_file="${ENV_FILE:-.env}"
 
-# Одна строка из env-файла без его выполнения; кавычки и CR снимаются.
-setting() { # $1 = имя, $2 = значение из окружения
+# One line from the env file, without executing it; quotes and CR are stripped.
+setting() { # $1 = name, $2 = value from the environment
     if [ -n "$2" ] || [ ! -r "$env_file" ]; then
         printf '%s' "$2"
     else
@@ -25,42 +25,42 @@ tls_mode=$(setting TLS_MODE "${TLS_MODE:-}")
 days=$(setting TLS_ALERT_DAYS "${TLS_ALERT_DAYS:-}")
 connect=$(setting TLS_CHECK_CONNECT "${TLS_CHECK_CONNECT:-}")
 url=$(setting TLS_HEARTBEAT_URL "${TLS_HEARTBEAT_URL:-}")
-# 14: Let's Encrypt продлевает раньше, значит до этого порога доходит только сломанное продление.
+# 14: Let's Encrypt renews earlier, so only a broken renewal reaches this threshold.
 days="${days:-14}"
 
 if [ "$tls_mode" = "off" ]; then
-    echo "TLS_MODE=off: проверять нечего."
+    echo "TLS_MODE=off: nothing to check."
     exit 0
 fi
 if [ -z "$domain" ] || [ "$domain" = "localhost" ]; then
-    echo "ОШИБКА: DOMAIN не задан (в $env_file)." >&2
+    echo "ERROR: DOMAIN is not set (in $env_file)." >&2
     exit 2
 fi
 if ! [[ "$days" =~ ^[1-9][0-9]*$ ]]; then
-    echo "ОШИБКА: TLS_ALERT_DAYS должен быть целым числом больше 0, получено: $days" >&2
+    echo "ERROR: TLS_ALERT_DAYS must be an integer greater than 0, got: $days" >&2
     exit 2
 fi
 connect="${connect:-$domain:443}"
 
 if ! session=$(timeout 30 openssl s_client -connect "$connect" -servername "$domain" \
         -verify_hostname "$domain" -verify_return_error < /dev/null 2> /dev/null); then
-    echo "ПРОБЛЕМА: TLS к $domain ($connect) не установлен или сертификат не прошёл проверку (цепочка, имя, срок)." >&2
+    echo "PROBLEM: TLS for $domain ($connect) is not installed or the certificate failed the check." >&2
     exit 1
 fi
 if ! end=$(openssl x509 -noout -enddate <<< "$session" 2> /dev/null); then
-    echo "ПРОБЛЕМА: $connect не отдал сертификат." >&2
+    echo "PROBLEM: $connect did not present a certificate." >&2
     exit 1
 fi
 if ! openssl x509 -noout -checkend $((days * 86400)) <<< "$session" > /dev/null; then
-    echo "ПРОБЛЕМА: сертификат $domain истекает меньше чем через $days дн. (${end#notAfter=})." >&2
+    echo "PROBLEM: certificate $domain expires in less than $days days. (${end#notAfter=})." >&2
     exit 1
 fi
-echo "Сертификат $domain в порядке, действует до ${end#notAfter=}."
+echo "Certificate $domain is fine, valid until ${end#notAfter=}."
 
 if [ -z "$url" ]; then
-    echo "ПРЕДУПРЕЖДЕНИЕ: TLS_HEARTBEAT_URL не задан - об истечении сертификата никто не сообщит."
+    echo "WARNING: TLS_HEARTBEAT_URL is not set - nobody will be told about certificate expiry."
 elif ! curl -fs -m 10 --retry 2 -o /dev/null "$url"; then
     # The URL is secret: never print it.
-    echo "ПРОБЛЕМА: сервис-сторож сертификата не ответил." >&2
+    echo "PROBLEM: the TLS watchdog service did not respond." >&2
     exit 1
 fi

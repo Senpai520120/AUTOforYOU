@@ -15,16 +15,16 @@ const ROWS = [
 ];
 const ANSWER = { total: 2, ok: 1, unknown_columns: ['salon'], rows: ROWS };
 
-test.describe('Завантаження оголошень з CSV', () => {
+test.describe('Upload listings from CSV', () => {
   test.beforeEach(async ({ request }) => {
     const flags = await (await request.get('/api/v1/site-settings/')).json();
     test.skip(!flags.c2c_enabled, 'C2C вимкнено на цьому стеку');
   });
 
-  test.describe('дилер', () => {
+  test.describe('dealer', () => {
     test.use({ storageState: storageStatePath('dealer') });
 
-    test('перевіряє файл і створює чернетки @mobile', async ({ page }) => {
+    test('checks the file and creates drafts @mobile', async ({ page }) => {
       await page.route('**/api/v1/local/import/check/', route => route.fulfill({ json: ANSWER }));
       await page.route('**/api/v1/local/import/', route => route.fulfill({
         json: { ...ANSWER, rows: [{ ...ROWS[0], listing_id: 1 }, ROWS[1]] },
@@ -55,7 +55,7 @@ test.describe('Завантаження оголошень з CSV', () => {
         .toHaveAttribute('href', '/me/local-listings?tab=draft');
     });
 
-    test('без підтвердженого телефону файл не приймається', async ({ page }) => {
+    test('without a confirmed phone the file is not accepted', async ({ page }) => {
       await page.goto('/me/local-listings/import');
       await page.getByLabel('Файл CSV').setInputFiles(CSV);
       await page.getByRole('button', { name: 'Перевірити' }).click();
@@ -64,10 +64,10 @@ test.describe('Завантаження оголошень з CSV', () => {
     });
   });
 
-  test.describe('не дилер', () => {
+  test.describe('not a dealer', () => {
     test.use({ storageState: storageStatePath('buyer') });
 
-    test('не бачить кнопки, а пряме посилання не дає форми', async ({ page }) => {
+    test('does not see the button, and the direct link does not give a form', async ({ page }) => {
       await page.goto('/me/local-listings');
       await expect(page.getByRole('heading', { level: 1, name: 'Мої оголошення' })).toBeVisible();
       await expect(page.getByRole('link', { name: 'Перенести оголошення' })).toHaveCount(0);

@@ -1,11 +1,11 @@
 """
-Кэш тарифных справочников.
+Cache of the tariff reference tables.
 
-Редко меняющиеся таблицы (AuctionFeeTier, ExchangeRate, …) кэшируются
-целиком. Расчёт делает in-memory фильтрацию — 0 запросов к БД на cache hit.
+Rarely changing tables (AuctionFeeTier, ExchangeRate, …) are cached
+as a whole. The calculation does in-memory filtering - 0 DB queries on a cache hit.
 
-Инвалидация — через post_save/post_delete сигналы (pricing/signals.py).
-Изменил ставку в админке → следующий расчёт сразу использует новую.
+Invalidation - via post_save/post_delete signals (pricing/signals.py).
+A rate changed in the admin → the next calculation uses the new one right away.
 """
 import logging
 import uuid
@@ -19,17 +19,17 @@ logger = logging.getLogger(__name__)
 
 def _ttl() -> int:
     """
-    LocMemCache живёт в памяти одного процесса, и сигналы инвалидации из
-    соседнего воркера туда не долетают. При GUNICORN_WORKERS=3 правка ставки
-    в админке обновляла кэш только того воркера, который обработал запрос, —
-    два остальных сутки отдавали старые тарифы, ничем себя не выдавая.
+    LocMemCache lives in the memory of one process, and invalidation signals from
+    a neighbouring worker do not reach it. With GUNICORN_WORKERS=3 a rate edit
+    in the admin refreshed the cache only of the worker that handled the request -
+    the other two served old tariffs for a day, without showing it.
 
-    Короткий TTL — единственная страховка, пока кэш не общий.
+    A short TTL is the only safeguard while the cache is not shared.
     """
     backend = settings.CACHES.get('default', {}).get('BACKEND', '')
     if 'locmem' in backend.lower():
         return 30
-    return 60 * 60 * 24  # 24 ч — тарифы меняются редко
+    return 60 * 60 * 24  # 24 h - tariffs change rarely
 
 KEYS = {
     'tiers':    'pricing:auction_fee_tiers',
@@ -46,7 +46,8 @@ KEYS = {
     'broker_fees': 'pricing:broker_service_fees',
     'us_states': 'pricing:us_state_regions',
     'repair': 'pricing:repair_cost_ranges',
-    # Версия кэша расчётов страниц моделей (landings): любая правка тарифов сбрасывает её вместе с тарифами.
+    # Version of the cache of model page calculations (landings): any tariff edit resets it together with the
+    # tariffs.
     'landings_version': 'landings:version',
     # The same for the import estimates of private ads (listing_estimate).
     'estimate_version': 'pricing:listing_estimate_version',
@@ -57,8 +58,8 @@ def _load(key, loader):
     try:
         result = cache.get(key)
     except Exception:
-        # Redis недоступен — считаем из БД. Расчёт не должен падать из-за кэша.
-        logger.warning('pricing.cache: чтение %s не удалось, читаем из БД', key, exc_info=True)
+        # Redis is unavailable - we calculate from the DB. A calculation must not fail because of the cache.
+        logger.warning('pricing.cache: reading %s failed, reading from the DB', key, exc_info=True)
         return loader()
 
     if result is None:
@@ -66,7 +67,7 @@ def _load(key, loader):
         try:
             cache.set(key, result, _ttl())
         except Exception:
-            logger.warning('pricing.cache: запись %s не удалась', key, exc_info=True)
+            logger.warning('pricing.cache: writing %s failed', key, exc_info=True)
     return result
 
 
@@ -136,13 +137,13 @@ def get_repair_cost_ranges():
 
 
 def get_calculator_settings():
-    """Тексты калькулятора (2.6); запись pk=1 создаёт data-миграция, load() - страховка."""
+    """Calculator texts (2.6); the record pk=1 is created by a data migration, load() is a safeguard."""
     from .models import CalculatorSettings
     return _load(KEYS['settings'], CalculatorSettings.load)
 
 
 def get_catalog():
-    """Все справочники для чистого select_rates (pricing/calculator.py)."""
+    """All reference tables for the pure select_rates (pricing/calculator.py)."""
     from .calculator import RateCatalog
     return RateCatalog(
         auction_fee_tiers=get_auction_fee_tiers(), auction_fixed_fees=get_auction_fixed_fees(),
@@ -167,26 +168,25 @@ def cached_price_table(today, build) -> dict | None:
 
 
 def _delete_on_commit(keys: list, label: str) -> None:
-    """Удаление ключей после коммита: иначе параллельный запрос между delete и commit
-    перечитает старые тарифы и закэширует их на сутки. Вне транзакции on_commit срабатывает сразу."""
+    """Keys are deleted after the commit: otherwise a parallel request between delete and commit
+    would re-read the old tariffs and cache them for a day. Outside a transaction on_commit fires at once."""
     def _delete():
         try:
             cache.delete_many(keys)
         except Exception:
-            logger.warning('pricing.cache: инвалидация %s не удалась', label, exc_info=True)
+            logger.warning('pricing.cache: invalidating %s failed', label, exc_info=True)
 
     transaction.on_commit(_delete)
 
 
 def invalidate(key_name: str):
     """
-    Инвалидация не должна ронять вызывающий код.
+    Invalidation must not break the calling code.
 
-    seed_rates падал с ConnectionError, если .env указывал на redis:6379, а
-    команду запускали вне Docker: сигнал post_save дергал cache.delete(),
-    и django-redis пробрасывал исключение наружу. В docker/entrypoint.sh это
-    было замаскировано `|| true` — то есть при недоступном Redis сиды тихо
-    не применялись, и никто об этом не узнавал.
+    seed_rates failed with ConnectionError when .env pointed to redis:6379 and the command ran
+    outside Docker: the post_save signal called cache.delete(), and django-redis propagated the
+    exception. In docker/entrypoint.sh this was masked by `|| true` - so with Redis unavailable
+    the seeds were silently not applied, and nobody found out.
     """
     _delete_on_commit([KEYS[key_name], KEYS['landings_version'], KEYS['estimate_version']], key_name)
 

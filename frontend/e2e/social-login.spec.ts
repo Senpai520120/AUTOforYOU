@@ -38,7 +38,7 @@ for (const path of ['/login', '/register']) {
   });
 }
 
-test('/login пояснює відмову зовнішнього входу', async ({ page }) => {
+test('/login explains the refusal of external login', async ({ page }) => {
   await page.goto('/login?auth_error=not_allowed&provider=google');
   await expect(page.getByRole('alert').filter({ hasText: 'Увійти через Google у цей акаунт не можна' }))
     .toBeVisible();
@@ -46,7 +46,7 @@ test('/login пояснює відмову зовнішнього входу', a
   await expect(page.getByRole('alert').filter({ hasText: 'Акаунта з цим Telegram ще немає' })).toBeVisible();
 });
 
-test('/register/google без підтвердження від Google не показує форму', async ({ page }) => {
+test('/register/google without confirmation from Google does not show the form', async ({ page }) => {
   await page.route('**/api/v1/auth/external/google/signup/', route => route.fulfill({
     status: 400, json: { detail: 'Час на реєстрацію минув.' },
   }));

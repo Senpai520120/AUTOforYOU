@@ -1,6 +1,6 @@
 /**
- * E2E 10.24: каталог /ua на мобільному — згорнуті фільтри зі лічильником, «≈ $» на картці,
- * порожній результат зі скиданням і посиланням на калькулятор.
+ * E2E 10.24: catalog /ua on mobile — collapsed filters with a counter, "≈ $" on the card,
+ * empty result with a reset and a link to the calculator.
  */
 import { test, expect } from './fixtures';
 
@@ -15,13 +15,13 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   await ctx.dispose();
 });
 
-test.describe('Каталог /ua на мобільному @mobile', () => {
+test.describe('Catalog /ua on mobile @mobile', () => {
   test.beforeEach(async ({ page }) => {
     test.skip(!flags.c2c_enabled, 'C2C вимкнено (E2E_C2C=off)');
     await page.setViewportSize({ width: 375, height: 812 });
   });
 
-  test('фільтри згорнуті, лічильник після застосування, розкриття працює', async ({ page }) => {
+  test('filters collapsed, counter after applying, expanding works', async ({ page }) => {
     await page.goto('/ua');
     const toggle = page.getByRole('button', { name: 'Фільтри', exact: true });
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -36,7 +36,7 @@ test.describe('Каталог /ua на мобільному @mobile', () => {
     await expect(page.getByRole('button', { name: 'Фільтри (1)' })).toHaveAttribute('aria-expanded', 'false');
   });
 
-  test('картка оголошення в UAH показує «≈ $»', async ({ page }) => {
+  test('listing card in UAH shows "≈ $"', async ({ page }) => {
     await page.goto('/ua?make=Renault&model=Duster');
     const card = page.locator('article').filter({ hasText: 'Renault Duster' }).first();
     await expect(card).toBeVisible();
@@ -44,7 +44,7 @@ test.describe('Каталог /ua на мобільному @mobile', () => {
     await expect(card.getByText(/≈ \$/)).toBeVisible();
   });
 
-  test('порожній результат: кнопка скидання і посилання на калькулятор', async ({ page }) => {
+  test('empty result: reset button and link to the calculator', async ({ page }) => {
     await page.goto('/ua?make=ZzNoSuchMake');
     await expect(page.getByText('За вашими фільтрами нічого не знайдено')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Порахувати пригон з США' })).toHaveAttribute('href', '/calculator');

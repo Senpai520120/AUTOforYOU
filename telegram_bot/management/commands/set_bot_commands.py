@@ -6,13 +6,13 @@ from telegram_bot.provider import get_telegram_provider, telegram_real_ready
 
 
 class Command(BaseCommand):
-    help = 'Устанавливает меню команд бота (описания берутся из админки: «Тексти Telegram-бота», ключи cmd_*).'
+    help = 'Sets the bot command menu (descriptions come from the admin: «Тексти Telegram-бота», keys cmd_*).'
 
     def handle(self, *args, **options):
         if not telegram_real_ready():
-            raise CommandError('TELEGRAM_BOT_TOKEN не задан. Добавьте его в .env и повторите.')
+            raise CommandError('TELEGRAM_BOT_TOKEN is not set. Add it to .env and retry.')
         async_to_sync(self._run)()
-        self.stdout.write(self.style.SUCCESS('Меню команд установлено: ' + ', '.join('/' + c for c in BOT_COMMANDS)))
+        self.stdout.write(self.style.SUCCESS('Command menu installed: ' + ', '.join('/' + c for c in BOT_COMMANDS)))
 
     @staticmethod
     async def _run() -> None:

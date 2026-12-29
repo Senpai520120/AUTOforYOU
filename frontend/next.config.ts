@@ -9,22 +9,22 @@ const apiProtocol = apiUrl.protocol.replace(':', '') as 'http' | 'https';
 const apiHostname = apiUrl.hostname;
 const apiPort = apiUrl.port; // empty string when default (80/443)
 
-// NEXT_PUBLIC_IMAGE_HOSTS — хости через кому, задаються на етапі збірки. Широких шаблонів
-// (*.amazonaws.com, *.cloudfront.net) і хостів аукціонів за замовчуванням немає.
+// NEXT_PUBLIC_IMAGE_HOSTS — hosts separated by commas, set at build time. Wide patterns
+// (*.amazonaws.com, *.cloudfront.net) and auction hosts are not included by default.
 const imageHosts = (process.env.NEXT_PUBLIC_IMAGE_HOSTS ?? '')
   .split(',')
   .map((h) => h.trim().toLowerCase())
   .filter((h) => /^[a-z0-9.-]+$/.test(h) && !h.startsWith('*'));
 
 const nextConfig: NextConfig = {
-  // Мінімальний runtime-образ без dev-залежностей і node_modules (задача 7.3, Dockerfile.frontend).
+  // Minimal runtime image without dev dependencies and node_modules (task 7.3, Dockerfile.frontend).
   output: 'standalone',
   async redirects() {
     // 9.37: one page holds the contacts and the form.
     return [{ source: '/contact', destination: '/contacts', permanent: true }];
   },
   async headers() {
-    // Токен скидання пароля не має потрапляти в Referer при переході зі сторінки (задача 1.7).
+    // The password reset token must not get into the Referer when navigating from the page (task 1.7).
     return [
       {
         source: '/password-reset/:path*',
@@ -50,7 +50,7 @@ const nextConfig: NextConfig = {
         ...(apiPort ? { port: apiPort } : {}),
         pathname: '/media/**',
       },
-      // Хости сховища фото (R2/S3 custom domain), тільки https і конкретні хости (задача 7.2, 08-C8, 08-S10)
+      // Storage hosts for photos (R2/S3 custom domain), only https and specific hosts (task 7.2, 08-C8, 08-S10)
       ...imageHosts.map((hostname) => ({ protocol: 'https' as const, hostname })),
     ],
   },

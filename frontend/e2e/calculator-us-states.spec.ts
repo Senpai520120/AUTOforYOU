@@ -27,7 +27,7 @@ async function usLand(page: Page, state: string): Promise<string> {
   return (await response.json()).breakdown.us_land_usd;
 }
 
-test('NJ і MN дають різну доставку, регіон визначається за штатом', async ({ page }) => {
+test('NJ and MN give different delivery, the region is determined by state', async ({ page }) => {
   await openForm(page);
   const east = await usLand(page, 'NJ');
   await expect(page.getByTestId('us-state-region')).toContainText('[E2E] Схід');
@@ -36,7 +36,7 @@ test('NJ і MN дають різну доставку, регіон визнач
   expect(Number(east)).not.toBe(Number(midwest));
 });
 
-test('штат без тарифу: повідомлення, запит розрахунку не надсилається', async ({ page }) => {
+test('state without a tariff: message, calculation request is not sent', async ({ page }) => {
   await openForm(page);
   await page.locator('#us_state').selectOption('TX');
   await expect(page.getByTestId('us-state-no-tariff')).toBeVisible();

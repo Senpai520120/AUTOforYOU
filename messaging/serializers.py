@@ -128,7 +128,7 @@ class ConversationListSerializer(ConversationSubjectMixin, serializers.ModelSeri
 
     @extend_schema_field(ParticipantSerializer(allow_null=True))
     def get_other_participant(self, obj):
-        # Из prefetch participants, без запроса на каждый диалог (06-Q6).
+        # From prefetched participants, without a query for each dialog (06-Q6).
         user = self._user()
         other = next((p for p in obj.participants.all() if p.pk != user.pk), None)
         return _participant(obj, other, user.pk) if other else None
@@ -200,7 +200,7 @@ class ConversationDetailSerializer(ConversationSubjectMixin, serializers.ModelSe
 
     @extend_schema_field(MessageSerializer(many=True))
     def get_messages(self, obj):
-        # Порция последних MESSAGES_PAGE_SIZE сообщений (или более ранних по ?before=) - выбирает view.
+        # A batch of the last MESSAGES_PAGE_SIZE messages (or earlier ones by ?before=) — chosen by the view.
         request = self.context['request']
         context = {
             'request': request, 'conversation': obj,

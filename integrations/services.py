@@ -1,4 +1,4 @@
-"""Сервисы интеграций (задача 3.2a): единая точка NHTSA-декодирования VIN для всех view."""
+"""Services of integrations (task 3.2a): the single NHTSA VIN decoding point for all views."""
 import hashlib
 import logging
 import time
@@ -29,13 +29,13 @@ HTTP_UNAVAILABLE = 503
 
 
 def decode_vin(vin: str) -> tuple[dict, int]:
-    """Декодирует VIN через NHTSA: (тело ответа, HTTP-код). Вызывающий передаёт нормализованный VIN.
+    """Decodes a VIN via NHTSA: (response body, HTTP code). The caller passes a normalised VIN.
 
-    - невалидный VIN -> 400, сеть не трогаем;
+    - invalid VIN -> 400, the network is not touched;
     - VIN_DECODE_MODE=off -> 503 `configured: false`;
-    - кэш (VinReport) читается и пишется через get_or_create: два запроса одного VIN - одна запись;
-    - сбой сети/HTTP -> 503 с общим текстом (текст исключения наружу не идёт), в кэш не пишем;
-    - ErrorCode != 0 -> 200 `valid: false`, в кэш не пишем (03-Q9).
+    - the cache (VinReport) is read and written via get_or_create: two requests for one VIN - one record;
+    - network/HTTP failure -> 503 with a general text (the exception text does not go out), not cached;
+    - ErrorCode != 0 -> 200 `valid: false`, not cached (03-Q9).
     """
     if not is_valid_vin(vin):
         return {'error': 'invalid_vin', 'message': VIN_ERROR_MESSAGE}, HTTP_BAD_REQUEST
@@ -44,7 +44,7 @@ def decode_vin(vin: str) -> tuple[dict, int]:
     mode = provider.resolution().mode
     if mode == MODE_OFF:
         return provider.wrap_response(), HTTP_UNAVAILABLE
-    if mode == MODE_DEMO:  # без сети и без кэша: фейковые данные в БД не попадают
+    if mode == MODE_DEMO:  # without network and without cache: fake data does not get into the DB
         return {**provider.wrap_response(provider.demo_data(vin)), 'cached': False}, HTTP_OK
 
     cached = VinReport.objects.filter(
@@ -56,8 +56,8 @@ def decode_vin(vin: str) -> tuple[dict, int]:
     try:
         data = provider.call(provider.decode, vin)
     except (httpx.HTTPError, ValueError):
-        # HTTP 4xx/5xx и битый JSON: сбой провайдера, но не TransportError. provider.call уже записал
-        # ошибку в IntegrationHealth и перебросил исключение - здесь только общий ответ.
+        # HTTP 4xx/5xx and broken JSON: a provider failure, but not a TransportError. provider.call has already
+        # written the error to IntegrationHealth and re-raised the exception - here only the general answer.
         data = {'error': PROVIDER_ERROR_CODE}
     if data.get('error'):
         return {

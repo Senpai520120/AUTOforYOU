@@ -1,7 +1,8 @@
 /**
- * E2E: SEO (задача 6.3a): sitemap, robots, canonical, noindex, title юр. сторінок, редірект лота.
- * Блок «OG» (задача 6.3b): теги превью, картинки opengraph-image, закриті об-єкти.
- * Режим стека (C2C, LOTS) читається з /api/v1/site-settings/; блоки чужих режимів пропускаються з причиною.
+ * E2E: SEO (task 6.3a): sitemap, robots, canonical, noindex, title of legal pages, lot redirect.
+ * Block «OG» (task 6.3b): preview tags, opengraph-image pictures, closed objects.
+ * The mode of the stack (C2C, LOTS) is read from /api/v1/site-settings/; blocks of foreign modes are skipped
+ * with a reason.
  */
 import type { APIRequestContext } from '@playwright/test';
 import { test, expect } from './fixtures';
@@ -29,7 +30,7 @@ async function allPages(ctx: APIRequestContext, path: string): Promise<Item[]> {
 
 const sitemapPaths = (xml: string) =>
   [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => new URL(m[1]).pathname);
-// Формат как в lib/utils.ts::listingSlug.
+// Format as in lib/utils.ts::listingSlug.
 const slugOf = (l: Item) => {
   const v = l.vehicle_detail!;
   return `${l.id}-${`${v.make}-${v.model}-${v.year}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
@@ -53,7 +54,7 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   await ctx.dispose();
 });
 
-test.describe('SEO: метадані сторінок', () => {
+test.describe('SEO: page metadata', () => {
   test.use({ storageState: GUEST });
 
   for (const path of ['/', ...LEGAL]) {
@@ -71,7 +72,7 @@ test.describe('SEO: метадані сторінок', () => {
     });
   }
 
-  test('головна: title, h1 і description містять «пригон» (10.9) @smoke', async ({ page }) => {
+  test('home: title, h1 and description contain «пригон» (10.9) @smoke', async ({ page }) => {
     await page.goto('/');
     expect((await page.title()).toLowerCase()).toContain('пригон');
     expect(((await page.locator('h1').first().textContent()) ?? '').toLowerCase()).toContain('пригон');
@@ -80,7 +81,7 @@ test.describe('SEO: метадані сторінок', () => {
     expect(desc.length).toBeLessThanOrEqual(160);
   });
 
-  test('/ua: canonical без query; з page - індексується, з фільтром - noindex', async ({ page }) => {
+  test('/ua: canonical without query; with page - indexed, with a filter - noindex', async ({ page }) => {
     test.skip(!c2c, 'C2C вимкнено: /ua віддає «Скоро»');
     await page.goto('/ua?page=2');
     expect(await canonicalPath(page)).toBe('/ua');
@@ -91,7 +92,7 @@ test.describe('SEO: метадані сторінок', () => {
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
   });
 
-  test('картка місцевого оголошення: canonical /local/<id>, title без подвійного суфікса', async ({ page }) => {
+  test('local listing card: canonical /local/<id>, title without a double suffix', async ({ page }) => {
     test.skip(!c2c || localIds.length === 0, 'C2C вимкнено або немає активних оголошень (e2e_seed)');
     const id = localIds[0];
     const resp = await page.goto(`/local/${id}`);
@@ -103,7 +104,7 @@ test.describe('SEO: метадані сторінок', () => {
     expect((desc ?? '').length).toBeLessThanOrEqual(160);
   });
 
-  test('картка лота: canonical = slug-URL', async ({ page }) => {
+  test('listing card of a lot: canonical = slug URL', async ({ page }) => {
     test.skip(!lots || lotSlugs.length === 0, 'LOTS_ENABLED=false (ВОЛНА-1) або лотів немає');
     const { slug } = lotSlugs[0];
     await page.goto(`/listings/${slug}`);
@@ -111,11 +112,12 @@ test.describe('SEO: метадані сторінок', () => {
   });
 });
 
-test.describe('SEO: noindex на закритих і приватних сторінках', () => {
+test.describe('SEO: noindex on closed and private pages', () => {
   test.use({ storageState: GUEST });
 
-  // /me і /local/new гостя редіректить proxy.ts на /login (теж noindex) - перевіряємо кінцеву сторінку.
-  // /b2b і /dealers/apply на ВОЛНІ-1 - 404, а Next додає noindex і до 404.
+  // /me and /local/new of a guest are redirected by proxy.ts to /login (also noindex) - we check the final
+  // page.
+  // /b2b and /dealers/apply on WAVE-1 - 404, and Next adds noindex to 404 as well.
   for (const path of ['/me', '/login', '/register', '/b2b', '/local/new', '/dealers/apply', '/calculator']) {
     test(`${path}: meta robots містить noindex`, async ({ page }) => {
       await page.goto(path);
@@ -123,14 +125,14 @@ test.describe('SEO: noindex на закритих і приватних стор
     });
   }
 
-  test('/calculator: noindex, але OG-теги збережено', async ({ page }) => {
+  test('/calculator: noindex, but OG tags are kept', async ({ page }) => {
     await page.goto('/calculator');
     await expect(page.locator('meta[property="og:title"]')).toHaveCount(1);
     await expect(page.locator('meta[property="og:site_name"]')).toHaveAttribute('content', 'AUTOforYOU');
     await expect(page.locator('meta[property="og:locale"]')).toHaveAttribute('content', 'uk_UA');
   });
 
-  test('pending-оголошення: 404 для гостя', async ({ api, page }) => {
+  test('pending listing: 404 for a guest', async ({ api, page }) => {
     test.skip(!c2c, 'C2C вимкнено');
     const seller = await api('seller');
     const mine = await (await seller.get('/api/v1/local/my-listings/')).json();
@@ -142,7 +144,7 @@ test.describe('SEO: noindex на закритих і приватних стор
 });
 
 test.describe('SEO: sitemap.xml', () => {
-  test('статичні сторінки є, приватні й /calculator відсутні, порівняння по точному шляху', async ({ request }) => {
+  test('static pages are present, private ones and /calculator are absent, comparison by exact path', async ({ request }) => {
     const res = await request.get('/sitemap.xml');
     expect(res.status()).toBe(200);
     const paths = sitemapPaths(await res.text());
@@ -152,12 +154,12 @@ test.describe('SEO: sitemap.xml', () => {
     }
   });
 
-  test('/ua є точним елементом <loc> при увімкненому C2C', async ({ request }) => {
+  test('/ua is an exact <loc> element when C2C is on', async ({ request }) => {
     test.skip(!c2c, 'C2C вимкнено: /ua у sitemap не включається');
     expect(sitemapPaths(await (await request.get('/sitemap.xml')).text())).toContain('/ua');
   });
 
-  test('усі активні місцеві оголошення (усі сторінки API) є в sitemap, pending - немає', async ({ request, api }) => {
+  test('all active local listings (all API pages) are in the sitemap, pending - not', async ({ request, api }) => {
     test.skip(!c2c, 'C2C вимкнено: оголошень у sitemap немає');
     // The sitemap caches the catalog for 600 s (app/sitemap.ts), and c2c-lifecycle.spec flips the
     // statuses of the `lifecycle` user's listings on purpose, so those are left out of the comparison.
@@ -191,7 +193,7 @@ test.describe('SEO: sitemap.xml', () => {
     }
   });
 
-  test('лоти у sitemap мають slug-URL; при LOTS_ENABLED=false /listings немає', async ({ request }) => {
+  test('lots in the sitemap have slug URLs; with LOTS_ENABLED=false there is no /listings', async ({ request }) => {
     const paths = sitemapPaths(await (await request.get('/sitemap.xml')).text());
     if (!lots) {
       expect(paths.filter((u) => u.startsWith('/listings'))).toEqual([]);
@@ -204,14 +206,14 @@ test.describe('SEO: sitemap.xml', () => {
 });
 
 test.describe('SEO: robots.txt', () => {
-  test('закриває приватні розділи, але не /media/', async ({ request }) => {
+  test('closes private sections, but not /media/', async ({ request }) => {
     const res = await request.get('/robots.txt');
     expect(res.status()).toBe(200);
     const lines = (await res.text()).split(/\r?\n/);
     for (const rule of ['/me$', '/me/', '/b2b$', '/b2b/', '/dealers/apply', '/local/new', '/local/*/edit', '/login', '/register', '/admin/', '/api/']) {
       expect(lines, rule).toContain(`Disallow: ${rule}`);
     }
-    // Голе `/me` закрило б за префіксом /media/ (фото оголошень).
+    // A bare `/me` would block /media/ (listing photos) by prefix.
     expect(lines).not.toContain('Disallow: /me');
     expect(lines.filter((l) => l.startsWith('Disallow: /media'))).toEqual([]);
     expect(lines).not.toContain('Disallow: /calculator');
@@ -219,8 +221,8 @@ test.describe('SEO: robots.txt', () => {
   });
 });
 
-test.describe('SEO: канонічна адреса лота (308)', () => {
-  test('/listings/<id> і /listings/<id>-мусор → 308 на slug-URL', async ({ request }) => {
+test.describe('SEO: canonical address of a lot (308)', () => {
+  test('/listings/<id> and /listings/<id>-garbage → 308 to the slug URL', async ({ request }) => {
     test.skip(!lots || lotSlugs.length === 0, 'LOTS_ENABLED=false (ВОЛНА-1) або лотів немає');
     const { id, slug } = lotSlugs[0];
     for (const raw of [`${id}`, `${id}-wrong-tail`]) {
@@ -231,7 +233,7 @@ test.describe('SEO: канонічна адреса лота (308)', () => {
     expect((await request.get(`/listings/${slug}`, { maxRedirects: 0 })).status()).toBe(200);
   });
 
-  test('при LOTS_ENABLED=false /listings/<id> → 404, а не редірект', async ({ request }) => {
+  test('with LOTS_ENABLED=false /listings/<id> → 404, not a redirect', async ({ request }) => {
     test.skip(lots, 'LOTS_ENABLED=true');
     const res = await request.get('/listings/1-toyota-camry-2020', { maxRedirects: 0 });
     expect(res.status()).toBe(404);
@@ -239,10 +241,11 @@ test.describe('SEO: канонічна адреса лота (308)', () => {
 });
 
 // ---------------------------------------------------------------------------------------------
-// OG (задача 6.3b): теги превью і картинки. Картинку тягнемо за path з og:image на baseURL стека:
-// SITE_URL у збірці може бути бойовим доменом, якого з тест-середовища не видно.
+// OG (task 6.3b): preview tags and pictures. The picture is fetched by path from og:image at the stand's
+// baseURL:
+// SITE_URL in the build may be the production domain, which is not visible from the test environment.
 // ---------------------------------------------------------------------------------------------
-test.describe('OG: теги і картинки превью', () => {
+test.describe('OG: preview tags and pictures', () => {
   test.use({ storageState: GUEST });
 
   type Pg = import('@playwright/test').Page;
@@ -258,7 +261,7 @@ test.describe('OG: теги і картинки превью', () => {
     expect((desc ?? '').length).toBeLessThanOrEqual(160);
     expect(await meta(page, 'property="og:url"')).toBe(canonical);
     expect(canonical).not.toContain('?');
-    // Не втрачені при перевизначенні openGraph сторінкою (пастка злиття з layout).
+    // Not lost when openGraph is overridden by the page (a merge trap with the layout).
     expect(await meta(page, 'property="og:site_name"')).toBe('AUTOforYOU');
     expect(await meta(page, 'property="og:locale"')).toBe('uk_UA');
     expect(await meta(page, 'property="og:image:alt"')).toBeTruthy();
@@ -272,7 +275,8 @@ test.describe('OG: теги і картинки превью', () => {
     expect(img.status(), image).toBe(200);
     expect(img.headers()['content-type']).toBe('image/png');
     expect((await img.body()).length).toBeGreaterThan(1000);
-    // Бренд-картинку (/, /calculator, юр. сторінки) від картки з даними відрізняє службовий заголовок.
+    // The brand picture (/, /calculator, legal pages) is told apart from the card with data by the service
+    // header.
     const expectedVariant = /^\/(local|listings)\/[^/]+/.test(path) ? undefined : 'brand';
     if (expectedVariant) expect(img.headers()['x-og-variant'], path).toBe(expectedVariant);
     else expect(['item', 'photo'], path).toContain(img.headers()['x-og-variant']);
@@ -285,48 +289,49 @@ test.describe('OG: теги і картинки превью', () => {
     });
   }
 
-  test('/ua: OG-набір; з фільтром og:url лишається /ua', async ({ page, request }) => {
+  test('/ua: OG set; with a filter og:url stays /ua', async ({ page, request }) => {
     test.skip(!c2c, 'C2C вимкнено: /ua віддає «Скоро»');
     await expectFullPreview(page, request, '/ua');
     await page.goto('/ua?fuel_type=diesel');
     expect(new URL((await meta(page, 'property="og:url"'))!).pathname).toBe('/ua');
   });
 
-  test('/listings: OG-набір; з фільтром og:url = /listings', async ({ page, request }) => {
+  test('/listings: OG set; with a filter og:url = /listings', async ({ page, request }) => {
     test.skip(!lots, 'LOTS_ENABLED=false (ВОЛНА-1): /listings віддає 404');
     await expectFullPreview(page, request, '/listings');
     await page.goto('/listings?make=bmw');
     expect(new URL((await meta(page, 'property="og:url"'))!).pathname).toBe('/listings');
   });
 
-  test('/calculator: одночасно noindex і OG-картинка', async ({ page }) => {
+  test('/calculator: both noindex and an OG picture', async ({ page }) => {
     await page.goto('/calculator');
     await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute('content', /noindex/);
     await expect(page.locator('meta[property="og:image"]')).toHaveCount(1);
   });
 
-  test('місцеве оголошення: повний OG-набір, картка 200 image/png', async ({ page, request }) => {
+  test('local listing: full OG set, card 200 image/png', async ({ page, request }) => {
     test.skip(!c2c || localIds.length === 0, 'C2C вимкнено або немає активних оголошень (e2e_seed)');
     await expectFullPreview(page, request, `/local/${localIds[0]}`);
   });
 
-  test('лот: повний OG-набір; режим фото off - в og:image немає фото Copart/IAAI і зовнішніх хостів', async ({ page, request }) => {
+  test('lot: full OG set; photos mode off - there are no Copart/IAAI photos and external hosts in og:image', async ({ page, request }) => {
     test.skip(!lots || lotSlugs.length === 0, 'LOTS_ENABLED=false (ВОЛНА-1) або лотів немає');
     const image = await expectFullPreview(page, request, `/listings/${lotSlugs[0].slug}`);
-    // og:image - генерована картка цього ж сайту, а не фото аукціону.
+    // og:image is a generated card of this same site, not an auction photo.
     expect(new URL(image).pathname).toMatch(/^\/listings\/[^/]+\/opengraph-image/);
     for (const host of ['copart', 'iaai']) expect(image.toLowerCase()).not.toContain(host);
     expect(await page.content()).not.toMatch(/<meta[^>]+(og:image|twitter:image)[^>]+(copart|iaai)/i);
   });
 
-  test('неіснуюче або некоректне оголошення: картинка 404', async ({ request }) => {
+  test('non-existent or invalid listing: picture 404', async ({ request }) => {
     test.skip(!c2c, 'C2C вимкнено: покриває тест нижче');
     expect((await request.get('/local/99999999/opengraph-image')).status()).toBe(404);
     expect((await request.get('/local/abc/opengraph-image')).status()).toBe(404);
   });
 
-  test('/local: картинка існуючого активного оголошення - 200 при C2C, 404 при вимкненому розділі', async ({ api, request }) => {
-    // Існуючий id беремо з API (або з кабінету продавця, якщо розділ закрито), щоб 404 не міг бути просто «немає запису».
+  test('/local: picture of an existing active listing - 200 with C2C, 404 when the section is off', async ({ api, request }) => {
+    // The existing id is taken from the API (or from the seller's account, if the section is closed), so that a
+    // 404 cannot be just "no record".
     let id = localIds[0];
     if (!c2c) {
       const mine = await (await (await api('seller')).get('/api/v1/local/my-listings/')).json();
@@ -337,10 +342,10 @@ test.describe('OG: теги і картинки превью', () => {
     expect(res.status()).toBe(c2c ? 200 : 404);
   });
 
-  test('/listings: картинка існуючого лота - 200 при LOTS_ENABLED, 404 при вимкненому модулі', async ({ api, request }) => {
+  test('/listings: picture of an existing lot - 200 with LOTS_ENABLED, 404 when the module is off', async ({ api, request }) => {
     let slug: string | undefined = lotSlugs[0]?.slug;
     if (!lots) {
-      // Лотів у публічному API при вимкненому модулі немає: беремо id напряму з кабінету персоналу.
+      // There are no lots in the public API when the module is off: we take the id directly from the staff account.
       const res = await (await api('staff')).get('/api/v1/listings/?page=1');
       const first = res.status() === 200 ? ((await res.json()).results ?? [])[0] : undefined;
       slug = first ? slugOf(first) : undefined;
@@ -351,7 +356,7 @@ test.describe('OG: теги і картинки превью', () => {
     if (lots) expect(res.headers()['x-og-variant']).toBe('item');
   });
 
-  test('pending/приховане оголошення: 404 на сторінку і на картинку, у HTML немає og з даними', async ({ api, request }) => {
+  test('pending/hidden listing: 404 for the page and the picture, no og with data in the HTML', async ({ api, request }) => {
     test.skip(!c2c, 'C2C вимкнено');
     const seller = await api('seller');
     const mine = await (await seller.get('/api/v1/local/my-listings/')).json();
@@ -365,27 +370,29 @@ test.describe('OG: теги і картинки превью', () => {
     }
   });
 
-  test('картка активного оголошення віддається як image/png (кирилиця - пікселі вручну)', async ({ api, request }) => {
+  test('card of an active listing is served as image/png (Cyrillic - pixels checked manually)', async ({ api, request }) => {
     test.skip(!c2c || localIds.length === 0, 'C2C вимкнено або немає активних оголошень');
     const seller = await api('seller');
     const mine = await (await seller.get('/api/v1/local/my-listings/')).json();
     const active = (mine.results ?? mine).find((l: { status: string }) => l.status === 'active');
     test.skip(!active, 'немає активного оголошення продавця');
-    // Фікстури з «ЇЄІҐ» у e2e_seed поки немає: перевіряємо код і тип, вигляд літер - вручну (LAUNCH_CHECKLIST).
+    // There is no fixture with «ЇЄІҐ» in e2e_seed yet: we check the code and type, the look of the letters -
+    // manually (LAUNCH_CHECKLIST).
     const res = await request.get(`/local/${active.id}/opengraph-image`);
     expect(res.status()).toBe(200);
     expect(res.headers()['content-type']).toBe('image/png');
-    // У seed у активного оголошення є фото (e2e_seed кладе FIXTURE_PHOTOS); якщо файл не знайдено, seed створює без фото.
+    // The seed has a photo for the active listing (e2e_seed puts FIXTURE_PHOTOS); if the file is not found, the
+    // seed creates it without a photo.
     expect(['photo', 'item']).toContain(res.headers()['x-og-variant']);
   });
 });
 
-// ─── JSON-LD і текст /calculator (задача 9.54) ───────────────────────────────
+// ─── JSON-LD and the text of /calculator (task 9.54) ───────────────────────────────
 
 type Ld = Record<string, unknown>;
 const ldBlocks = async (page: import('@playwright/test').Page): Promise<Ld[]> =>
   (await page.locator('script[type="application/ld+json"]').allTextContents()).map((t) => JSON.parse(t) as Ld);
-/** Жодного порожнього значення (рядка, null, порожнього об'єкта) у розмітці. */
+/** Not a single empty value (string, null, empty object) in the markup. */
 const noEmpty = (v: unknown): boolean => {
   if (v === null || v === undefined || v === '') return false;
   if (Array.isArray(v)) return v.every(noEmpty);
@@ -397,7 +404,7 @@ const crumbs = (b: Ld) => (b.itemListElement as { position: number; name: string
 test.describe('SEO: JSON-LD (9.54)', () => {
   test.use({ storageState: GUEST });
 
-  test('головна: Organization, WebSite і FAQ, контакти збігаються з налаштуваннями сайту, порожніх значень немає', async ({ page, request }) => {
+  test('home: Organization, WebSite and FAQ, contacts match the site settings, no empty values', async ({ page, request }) => {
     const s = await (await request.get('/api/v1/site-settings/')).json();
     await page.goto('/');
     const blocks = await ldBlocks(page);
@@ -414,7 +421,8 @@ test.describe('SEO: JSON-LD (9.54)', () => {
     expect(org.name).toBe('AUTOforYOU');
     expect(site.name).toBe('AUTOforYOU');
     expect(new URL(org.url as string).pathname).toBe('/');
-    // Контакти - лише з налаштувань: є в API - є в розмітці, немає - ключа теж немає.
+    // Contacts - only from the settings: present in the API - present in the markup, absent - the key is absent
+    // too.
     const email = s.support_email || s.privacy_email;
     if (s.phone) expect(org.telephone).toBe(s.phone); else expect(org).not.toHaveProperty('telephone');
     if (email) expect(org.email).toBe(email); else expect(org).not.toHaveProperty('email');
@@ -423,7 +431,7 @@ test.describe('SEO: JSON-LD (9.54)', () => {
     if (s.owner_code) expect(JSON.stringify(blocks)).not.toContain(s.owner_code);
   });
 
-  test('головна без хлібних крихт, внутрішні сторінки без Organization', async ({ page }) => {
+  test('home without breadcrumbs, internal pages without Organization', async ({ page }) => {
     await page.goto('/');
     expect((await ldBlocks(page)).some((b) => b['@type'] === 'BreadcrumbList')).toBe(false);
     await page.goto('/prigon');
@@ -450,7 +458,7 @@ test.describe('SEO: JSON-LD (9.54)', () => {
     });
   }
 
-  test('сторінка моделі: крихти Головна → Пригон → модель', async ({ page, request }) => {
+  test('model page: breadcrumbs Home → Prigon → model', async ({ page, request }) => {
     const list = await (await request.get('/api/v1/landings/')).json();
     const slug = (list.results ?? list)[0]?.slug as string | undefined;
     test.skip(!slug, 'у стеку немає опублікованих сторінок моделей');
@@ -461,7 +469,7 @@ test.describe('SEO: JSON-LD (9.54)', () => {
     expect(crumbs(b)[2].name.length).toBeGreaterThan(0);
   });
 
-  test('CSP не блокує сторінки з розміткою: порушень script-src немає, розмітка читається', async ({ page }) => {
+  test('CSP does not block the pages with markup: no script-src violations, markup is readable', async ({ page }) => {
     await page.addInitScript(() => {
       (window as unknown as { __csp: string[] }).__csp = [];
       document.addEventListener('securitypolicyviolation', (e) =>
@@ -476,11 +484,11 @@ test.describe('SEO: JSON-LD (9.54)', () => {
   });
 });
 
-test.describe('JSON-LD: побудова розмітки без браузера (9.54)', () => {
+test.describe('JSON-LD: building the markup without a browser (9.54)', () => {
   const SITE = { name: 'AUTOforYOU', url: 'https://example.test' };
   const KEYS = ['@context', '@type', 'name', 'url'];
 
-  test('порожні й пробільні реквізити не виводяться', async () => {
+  test('empty and whitespace details are not output', async () => {
     const { buildOrganizationLd } = await import('../lib/jsonld-core');
     expect(Object.keys(buildOrganizationLd(SITE)).sort()).toEqual(KEYS);
     expect(Object.keys(buildOrganizationLd(SITE, { telephone: '   ', address: '\n', email: '', legalName: ' ' })).sort())
@@ -491,13 +499,13 @@ test.describe('JSON-LD: побудова розмітки без браузер�
       address: { '@type': 'PostalAddress', streetAddress: 'м. Київ, вул. Тестова, 1' } });
   });
 
-  test('sameAs лише з http(s)-адреси', async () => {
+  test('sameAs only from an http(s) address', async () => {
     const { buildOrganizationLd } = await import('../lib/jsonld-core');
     expect(buildOrganizationLd(SITE, { sameAs: 'javascript:alert(1)' })).not.toHaveProperty('sameAs');
     expect(buildOrganizationLd(SITE, { sameAs: 'https://t.me/afy' })).toHaveProperty('sameAs', ['https://t.me/afy']);
   });
 
-  test('текст із адмінки не закриває <script>: <, >, & і U+2028 екрановані, JSON повертається без змін', async () => {
+  test('text from the admin does not close <script>: <, >, & and U+2028 are escaped, JSON is returned unchanged', async () => {
     const { buildOrganizationLd, jsonLdString } = await import('../lib/jsonld-core');
     const evil = '</script><script>alert(1)</script> & x\u2028y\u2029z';
     const text = jsonLdString(buildOrganizationLd(SITE, { legalName: evil, address: evil }));
@@ -506,7 +514,7 @@ test.describe('JSON-LD: побудова розмітки без браузер�
     expect(JSON.parse(text).address.streetAddress).toBe(evil);
   });
 
-  test('крихти: порожня назва відкидається, позиції без пропусків, адреси абсолютні', async () => {
+  test('breadcrumbs: an empty name is dropped, positions without gaps, addresses are absolute', async () => {
     const { buildBreadcrumbLd } = await import('../lib/jsonld-core');
     const ld = buildBreadcrumbLd(SITE.url, [{ name: 'A', path: '/' }, { name: '  ', path: '/x' }, { name: 'B', path: '/b' }]);
     expect(ld.itemListElement).toEqual([
@@ -516,10 +524,10 @@ test.describe('JSON-LD: побудова розмітки без браузер�
   });
 });
 
-test.describe('SEO: /calculator - текст, canonical, noindex (9.54)', () => {
+test.describe('SEO: /calculator - text, canonical, noindex (9.54)', () => {
   test.use({ storageState: GUEST });
 
-  test('H1, блок «Як рахуємо» без цифр, посилання на /prigon і /how-it-works', async ({ page }) => {
+  test('H1, the block «Як рахуємо» without numbers, links to /prigon and /how-it-works', async ({ page }) => {
     await page.goto('/calculator');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Калькулятор вартості/);
     const block = page.getByTestId('calculator-how-we-count');
@@ -530,19 +538,19 @@ test.describe('SEO: /calculator - текст, canonical, noindex (9.54)', () => 
     await expect(block.getByRole('link', { name: 'Як працює пригон' })).toHaveAttribute('href', '/how-it-works');
   });
 
-  test('адреса з query: canonical на /calculator без query, noindex лишається', async ({ page }) => {
+  test('address with a query: canonical to /calculator without query, noindex stays', async ({ page }) => {
     await page.goto('/calculator?auction_price_usd=5000&year=2019&utm_source=tg');
     const href = (await page.locator('link[rel="canonical"]').getAttribute('href'))!;
     expect(new URL(href).pathname + new URL(href).search).toBe('/calculator');
     await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute('content', /noindex/);
   });
 
-  test('/calculator не в sitemap (noindex знімається лише після звірки ставок)', async ({ request }) => {
+  test('/calculator is not in the sitemap (noindex is removed only after checking the rates)', async ({ request }) => {
     const xml = await (await request.get('/sitemap.xml')).text();
     expect(sitemapPaths(xml)).not.toContain('/calculator');
   });
 
-  test('внутрішні посилання: /prigon → калькулятор, /how-it-works → /prigon', async ({ page }) => {
+  test('internal links: /prigon → calculator, /how-it-works → /prigon', async ({ page }) => {
     await page.goto('/prigon');
     await expect(page.getByTestId('prigon-link-calculator')).toHaveAttribute('href', '/calculator');
     await page.goto('/how-it-works');
@@ -553,11 +561,11 @@ test.describe('SEO: /calculator - текст, canonical, noindex (9.54)', () => 
 
 // ─── JSON-LD Car + Offer (task 12.1) ─────────────────────────────────────────
 
-test.describe('JSON-LD Car/Offer: побудова без браузера (12.1)', () => {
+test.describe('JSON-LD Car/Offer: building without a browser (12.1)', () => {
   const base = { url: 'https://example.test/x', make: 'Toyota', model: 'Camry', year: 2018, price: '9000.00', currency: 'USD' };
   const VIN = '1HGCM82633A004352';
 
-  test('Offer: ціна рядком без float, валюта, availability для кожного статусу', async () => {
+  test('Offer: price as a string without float, currency, availability for each status', async () => {
     const { buildVehicleOfferLd, availabilityForLot, availabilityForLocal } = await import('../lib/jsonld-core');
     const ld = buildVehicleOfferLd({ ...base, price: '12345.60', availability: 'InStock' })!;
     expect(ld['@type']).toBe('Car');
@@ -577,7 +585,7 @@ test.describe('JSON-LD Car/Offer: побудова без браузера (12.1
     expect((sold.offers as { availability: string }).availability).toBe('https://schema.org/OutOfStock');
   });
 
-  test('без розмітки: невідомий статус, нечислова ціна, чужа валюта', async () => {
+  test('no markup: unknown status, non-numeric price, foreign currency', async () => {
     const { buildVehicleOfferLd } = await import('../lib/jsonld-core');
     expect(buildVehicleOfferLd({ ...base, availability: null })).toBeNull();
     expect(buildVehicleOfferLd({ ...base, price: '1e3', availability: 'InStock' })).toBeNull();
@@ -585,7 +593,7 @@ test.describe('JSON-LD Car/Offer: побудова без браузера (12.1
     expect(buildVehicleOfferLd({ ...base, currency: 'XXX', availability: 'InStock' })).toBeNull();
   });
 
-  test('пробіг KMT, об\'єм двигуна, порожні значення відсутні', async () => {
+  test('mileage KMT, engine volume, empty values are absent', async () => {
     const { buildVehicleOfferLd } = await import('../lib/jsonld-core');
     const ld = buildVehicleOfferLd({ ...base, availability: 'InStock', mileageKm: 120000, engineCc: 1600,
       fuelType: ' ', images: ['', 'javascript:x', 'https://example.test/a.jpg'] })!;
@@ -599,7 +607,7 @@ test.describe('JSON-LD Car/Offer: побудова без браузера (12.1
     }
   });
 
-  test('VIN: лише валідні 17 символів (без I, O, Q), інакше ключа немає', async () => {
+  test('VIN: only valid 17 characters (without I, O, Q), otherwise there is no key', async () => {
     const { buildVehicleOfferLd } = await import('../lib/jsonld-core');
     const make = (vin?: string | null) => buildVehicleOfferLd({ ...base, availability: 'InStock', vin })!;
     expect(make(VIN)).toHaveProperty('vehicleIdentificationNumber', VIN);
@@ -608,14 +616,14 @@ test.describe('JSON-LD Car/Offer: побудова без браузера (12.1
     }
   });
 
-  test('лендинг: Offer з орієнтовною ціною лише коли її передано, без availability', async () => {
+  test('landing: Offer with an approximate price only when it is passed, without availability', async () => {
     const { buildCarLd } = await import('../lib/jsonld-core');
     const car = buildCarLd({ url: 'https://example.test/p', make: 'A', model: 'B', estimateUsd: '12345.00' });
     expect(car.offers).toMatchObject({ '@type': 'Offer', price: '12345.00', priceCurrency: 'USD' });
     expect(car.offers).not.toHaveProperty('availability');
   });
 
-  test('лендинг: Car без Offer і без ціни; рік лише коли діапазон = один рік', async () => {
+  test('landing: Car without Offer and without price; year only when the range is one year', async () => {
     const { buildCarLd } = await import('../lib/jsonld-core');
     const range = buildCarLd({ url: 'https://example.test/p', make: 'Tesla', model: 'Model 3', year: 2018, yearTo: 2022 });
     expect(range['@type']).toBe('Car');
@@ -626,7 +634,7 @@ test.describe('JSON-LD Car/Offer: побудова без браузера (12.1
       .toHaveProperty('vehicleModelDate', '2020');
   });
 
-  test('опис із </script> екранується', async () => {
+  test('description with </script> is escaped', async () => {
     const { buildVehicleOfferLd, jsonLdString } = await import('../lib/jsonld-core');
     const ld = buildVehicleOfferLd({ ...base, model: '</script><b>&', availability: 'InStock' })!;
     const text = jsonLdString(ld);
@@ -635,11 +643,11 @@ test.describe('JSON-LD Car/Offer: побудова без браузера (12.1
   });
 });
 
-test.describe('SEO: JSON-LD Car/Offer на сторінках (12.1)', () => {
+test.describe('SEO: JSON-LD Car/Offer on the pages (12.1)', () => {
   test.use({ storageState: GUEST });
   const cars = (b: Ld[]) => b.filter((x) => x['@type'] === 'Car');
 
-  test('/local/<id> активного: Car+Offer збігається з API, InStock, без VIN і ПДн', async ({ page, request }) => {
+  test('/local/<id> active: Car+Offer matches the API, InStock, without VIN and PII', async ({ page, request }) => {
     test.skip(!c2c || !localIds.length, 'C2C вимкнено або немає оголошень');
     const id = localIds[0];
     const api = await (await request.get(`/api/v1/local/listings/${id}/`)).json();
@@ -662,7 +670,7 @@ test.describe('SEO: JSON-LD Car/Offer на сторінках (12.1)', () => {
     expect(text).not.toMatch(/seller|telephone|owner/i);
   });
 
-  test('/local/<id>: pending і неіснуючий id - 404 без Car/Offer', async ({ page, api }) => {
+  test('/local/<id>: pending and non-existent id - 404 without Car/Offer', async ({ page, api }) => {
     test.skip(!c2c, 'C2C вимкнено');
     const seller = await api('seller');
     const body = await (await seller.get('/api/v1/local/my-listings/')).json();
@@ -677,7 +685,7 @@ test.describe('SEO: JSON-LD Car/Offer на сторінках (12.1)', () => {
     }
   });
 
-  test('/listings/<slug> retail: Car+Offer, VIN лише валідний і збігається з API, lot_number немає', async ({ page, request }) => {
+  test('/listings/<slug> retail: Car+Offer, VIN only valid and matching the API, no lot_number', async ({ page, request }) => {
     test.skip(!lots || !lotSlugs.length, 'модуль лотів вимкнено або немає лотів');
     const { id, slug } = lotSlugs[0];
     const api = await (await request.get(`/api/v1/listings/${id}/`)).json();
@@ -698,7 +706,7 @@ test.describe('SEO: JSON-LD Car/Offer на сторінках (12.1)', () => {
     expect(text).not.toMatch(/lot_number|seller/i);
   });
 
-  test('/listings/<id> wholesale-лот у гостя - 404 без Car/Offer', async ({ page, api }) => {
+  test('/listings/<id> wholesale lot for a guest - 404 without Car/Offer', async ({ page, api }) => {
     test.skip(!lots, 'модуль лотів вимкнено');
     const seller = await api('seller');
     const res = await seller.get('/api/v1/listings/?channel=wholesale');
@@ -711,7 +719,7 @@ test.describe('SEO: JSON-LD Car/Offer на сторінках (12.1)', () => {
     expect(cars(await ldBlocks(page))).toHaveLength(0);
   });
 
-  test('/prigon/<slug>: Car без Offer і ціни, наявність не заявлено', async ({ page, request }) => {
+  test('/prigon/<slug>: Car without Offer and price, availability is not declared', async ({ page, request }) => {
     const list = await (await request.get('/api/v1/landings/')).json();
     const slug = (list.results ?? list)[0]?.slug as string | undefined;
     test.skip(!slug, 'у стеку немає опублікованих сторінок моделей');
@@ -725,7 +733,7 @@ test.describe('SEO: JSON-LD Car/Offer на сторінках (12.1)', () => {
 });
 
 test.describe('SEO: /customs (13.21)', () => {
-  test('опублікована сторінка: без noindex, посилання на калькулятор, є в sitemap', async ({ page, request }) => {
+  test('published page: without noindex, with a link to the calculator, is in the sitemap', async ({ page, request }) => {
     test.setTimeout(90_000);
     await expect(async () => {
       expect((await page.goto('/customs'))?.status()).toBe(200);
@@ -736,15 +744,15 @@ test.describe('SEO: /customs (13.21)', () => {
     await expect(page.getByTestId('customs-link-calculator')).toHaveAttribute('href', '/calculator');
   });
 
-  test('API віддає лише відомі опубліковані сторінки', async ({ request }) => {
+  test('API returns only known published pages', async ({ request }) => {
     expect((await request.get('/api/v1/content/articles/no-such/')).status()).toBe(404);
   });
 });
 
-test.describe('Калькулятор за посиланням (12.2)', () => {
+test.describe('Calculator by link (12.2)', () => {
   const query = 'auction_price_usd=5000&fuel_type=petrol&engine_cc=2000&vehicle_year=2019';
 
-  test('GET віддає орієнтовний розрахунок без збереження й noindex', async ({ request }) => {
+  test('GET returns the approximate calculation without saving and noindex', async ({ request }) => {
     const res = await request.get(`/api/v1/pricing/calculate/?${query}`);
     expect(res.status()).toBe(200);
     expect(res.headers()['x-robots-tag']).toContain('noindex');
@@ -754,7 +762,7 @@ test.describe('Калькулятор за посиланням (12.2)', () => {
     expect((await (await request.get('/robots.txt')).text())).toContain('Allow: /api/v1/pricing/calculate/');
   });
 
-  test('таблиця «двигун × рік» є в HTML /calculator і сторінки моделі', async ({ request }) => {
+  test('table «двигун × рік» is in the HTML of /calculator and of the model page', async ({ request }) => {
     test.setTimeout(150_000);
     await expect(async () => {
       for (const path of ['/calculator', '/prigon/e2e-toyota-camry']) {
@@ -764,17 +772,17 @@ test.describe('Калькулятор за посиланням (12.2)', () => {
   });
 });
 
-test.describe('robots: політика для ІІ-ботів (12.3), без браузера', () => {
+test.describe('robots: policy for AI bots (12.3), without a browser', () => {
   const common = { allow: ['/'], disallow: ['/me/'] };
 
-  test('без налаштувань - лише правило *', async () => {
+  test('without settings - only the * rule', async () => {
     const { buildRobotsRules } = await import('../lib/robots-rules');
     for (const value of [undefined, '', 'yes']) {
       expect(buildRobotsRules(common, { search: value, training: value })).toEqual([{ userAgent: '*', ...common }]);
     }
   });
 
-  test('allow повторює закриті розділи, disallow закриває все; категорії незалежні', async () => {
+  test('allow repeats the closed sections, disallow closes everything; categories are independent', async () => {
     const { buildRobotsRules, SEARCH_AGENTS, TRAINING_AGENTS } = await import('../lib/robots-rules');
     const rules = buildRobotsRules(common, { search: 'allow', training: 'disallow' });
     expect(rules.slice(1)).toEqual([
@@ -785,7 +793,7 @@ test.describe('robots: політика для ІІ-ботів (12.3), без б
 });
 
 test.describe('SEO: /llms.txt (12.5)', () => {
-  test('опубліковані моделі й калькулятор є; чернетки, схеми API й ПДн немає', async ({ request }) => {
+  test('published models and the calculator are present; drafts, API schemas and PII are not', async ({ request }) => {
     test.setTimeout(90_000);
     await expect(async () => {
       const res = await request.get('/llms.txt');
@@ -801,7 +809,7 @@ test.describe('SEO: /llms.txt (12.5)', () => {
     expect(text).not.toContain('@e2e.test');
   });
 
-  test('без браузера: схема API лише коли публічна; порожні розділи не виводяться', async () => {
+  test('without a browser: the API schema only when public; empty sections are not output', async () => {
     const { buildLlmsTxt } = await import('../lib/llms');
     const base = {
       siteUrl: 'https://example.test/', apiUrl: 'https://example.test', landings: [], howItWorks: false,
@@ -815,8 +823,8 @@ test.describe('SEO: /llms.txt (12.5)', () => {
   });
 });
 
-test.describe('метрики агентного трафіку (12.6), без браузера', () => {
-  test('ШІ-боти за User-Agent, переходи за Referer чи utm_source, решта не рахується', async () => {
+test.describe('metrics of agent traffic (12.6), without a browser', () => {
+  test('AI bots by User-Agent, transitions by Referer or utm_source, the rest is not counted', async () => {
     const { agentSegment } = await import('../lib/agent-traffic');
     const browser = 'Mozilla/5.0 (Windows NT 10.0) Chrome/130';
     expect(agentSegment('Mozilla/5.0 (compatible; GPTBot/1.2)', '', '')).toBe('ai_bot_visit');
@@ -829,7 +837,7 @@ test.describe('метрики агентного трафіку (12.6), без �
     expect(agentSegment(browser, 'https://chatgpt.com.evil.test/', 'chatgpt.com.evil.test')).toBeNull();
   });
 
-  test('кожен агент із політики robots.txt рахується як ШІ-бот', async () => {
+  test('each agent from the robots.txt policy is counted as an AI bot', async () => {
     const { agentSegment } = await import('../lib/agent-traffic');
     const { SEARCH_AGENTS, TRAINING_AGENTS } = await import('../lib/robots-rules');
     for (const name of [...SEARCH_AGENTS, ...TRAINING_AGENTS]) {
@@ -837,7 +845,7 @@ test.describe('метрики агентного трафіку (12.6), без �
     }
   });
 
-  test('рахується лише запит HTML-сторінки', async () => {
+  test('only the HTML page request is counted', async () => {
     const { isPageView } = await import('../lib/agent-traffic');
     expect(isPageView('GET', '/calculator', null)).toBe(true);
     expect(isPageView('GET', '/calculator', 'document')).toBe(true);
@@ -846,7 +854,7 @@ test.describe('метрики агентного трафіку (12.6), без �
     expect(isPageView('GET', '/calculator/opengraph-image', null)).toBe(false);
   });
 
-  test('збій лічильника не кидає виняток і логується один раз', async () => {
+  test('a counter failure does not throw an exception and is logged once', async () => {
     const { sendAgentVisit } = await import('../lib/agent-counter');
     const { fetch: realFetch } = globalThis;
     const { warn: realWarn } = console;

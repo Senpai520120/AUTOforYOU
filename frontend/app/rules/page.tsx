@@ -13,7 +13,7 @@ export const metadata: Metadata = buildMetadata({
 
 export const dynamic = 'force-dynamic';
 
-/** 1 день, 2–4 дні, 5+ днів (з урахуванням 11–14). */
+/** 1 day, 2–4 days, 5+ days (taking 11–14 into account). */
 function daysWord(n: number): string {
   const m100 = n % 100;
   const m10 = n % 10;
@@ -52,7 +52,7 @@ export default async function RulesPage() {
         <section>
           <h2 id="forbidden" className="text-xl font-medium text-foreground mb-3">3. Що забороняється</h2>
           <ul className="list-disc list-inside space-y-1">
-            {/* 8.5 (N6.1): ПРОВЕРИТЬ С ЮРИСТОМ — чернетка формулювань */}
+            {/* 8.5 (N6.1): TO BE CHECKED WITH THE LAWYER — draft wording */}
             <li>Оголошення про автомобіль, що перебуває в розшуку.</li>
             <li>Оголошення про автомобіль у заставі або під арештом без згоди заставодержателя чи органу, що наклав арешт.</li>
             <li>Оголошення про автомобіль без документів, що підтверджують право продавця ним розпоряджатися.</li>

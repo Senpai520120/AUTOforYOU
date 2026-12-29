@@ -1,18 +1,19 @@
 'use client';
 /**
- * Телефон продавця гостю після капчі (задача 4.5a, F3.2/Q2).
+ * The seller's phone for a guest after the captcha (task 4.5a, F3.2/Q2).
  *
- * «Показати телефон» розгортає капчу (Turnstile або honeypot з /auth/config/), «Показати номер»
- * шле POST /contact/ з токеном. Відмови показуються текстом сервера: капча, добовий ліміт (429),
- * показ гостям вимкнено (503), оголошення недоступне (404). Номер у DOM з'являється лише після 200.
- * Стан «розгорнуто» керується ззовні (usePhoneReveal, 6.6): нижня панель відкриває цю ж капчу.
+ * «Показати телефон» expands the captcha (Turnstile or honeypot from /auth/config/), «Показати номер»
+ * sends POST /contact/ with the token. Refusals are shown with the server's text: captcha, daily limit (429),
+ * guest display disabled (503), listing unavailable (404). The number appears in the DOM only after a 200.
+ * The «expanded» state is controlled from outside (usePhoneReveal, 6.6): the bottom panel opens this same
+ * captcha.
  */
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Captcha from '@/components/ui/Captcha';
 import { localApi } from '@/api/local';
 import { useAuthConfig, useCaptchaState } from '@/lib/captcha';
-import { phoneErrorText } from '@/lib/usePhoneReveal';
+import { NO_PHONE_TEXT, phoneErrorText } from '@/lib/usePhoneReveal';
 import { CircleAlert, Phone } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
 import { ICON_STROKE } from '@/lib/utils';
@@ -41,7 +42,7 @@ function GuestCaptchaForm({ listingId, onPhone }: { listingId: number; onPhone: 
   const captcha = useCaptchaState();
   const boxRef = useRef<HTMLDivElement>(null);
 
-  // 10.25: нижня панель відкрила капчу — прокручуємо і ставимо фокус на блок (клавіатура і скрінрідер).
+  // 10.25: the bottom panel opened the captcha — we scroll to and focus the block (keyboard and screen reader).
   useEffect(() => {
     const el = boxRef.current;
     el?.scrollIntoView({ block: 'center' });
@@ -53,12 +54,13 @@ function GuestCaptchaForm({ listingId, onPhone }: { listingId: number; onPhone: 
     setError('');
     try {
       const data = await localApi.getContactAsGuest(listingId, captcha.payload());
-      onPhone(data.contact_phone || 'Номер не вказано');
+      if (data.contact_phone) onPhone(data.contact_phone);
+      else setError(NO_PHONE_TEXT);
     } catch (err) {
       setError(phoneErrorText(err));
     } finally {
       setLoading(false);
-      captcha.bump(); // токен одноразовий
+      captcha.bump(); // token is one-time
     }
   };
 

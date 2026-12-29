@@ -16,6 +16,7 @@ import LoadingState from '@/components/ui/LoadingState';
 import { useAuth } from '@/lib/auth-context';
 import { ApiError, firstDataMessage, getErrorMessage } from '@/lib/errors';
 import { focusOnMount } from '@/lib/focus';
+import { saveFile } from '@/lib/save-file';
 import { useSiteConfig } from '@/lib/use-site-config';
 import { useRequireAuth } from '@/lib/use-require-auth';
 
@@ -54,14 +55,7 @@ function ImportForm() {
 
   async function downloadTemplate() {
     await run(async () => {
-      const url = URL.createObjectURL(await localApi.importTemplate());
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'autoforyou-listings.csv';
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      saveFile(await localApi.importTemplate(), 'autoforyou-listings.csv');
     });
   }
 

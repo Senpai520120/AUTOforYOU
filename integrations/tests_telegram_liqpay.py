@@ -1,4 +1,4 @@
-"""Задача 3.4b: Telegram-адаптер (режимы, demo/Outbox, счётчик пропусков, health) и кнопки LiqPay/бота."""
+"""Task 3.4b: Telegram adapter (modes, demo/Outbox, skip counter, health) and LiqPay/bot buttons."""
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -21,7 +21,7 @@ from telegram_bot.provider import (
 from tests.base import CleanCacheTestCase
 from tests.factories import make_staff, make_user
 
-TOKEN = '123456:ABCdef'   # короткая заглушка в формате, который принимает aiogram
+TOKEN = '123456:ABCdef'   # a short stub in the format that aiogram accepts
 NO_TOKEN = {'TELEGRAM_BOT_TOKEN': ''}
 
 
@@ -157,7 +157,7 @@ class SendNotificationAdapterTests(CleanCacheTestCase):
     def test_network_error_propagates_for_retry_with_class_only(self):
         exc = TelegramNetworkError(method=mock.Mock(), message=f'https://api.telegram.org/bot{TOKEN}/x')
         with mock.patch('aiogram.Bot.send_message', new_callable=mock.AsyncMock, side_effect=exc):
-            # EAGER-режим: autoretry_for ретраит сетевую ошибку и в итоге пробрасывает её.
+            # EAGER mode: autoretry_for retries the network error and finally re-raises it.
             with self.assertRaises(ConnectionError) as cm:
                 send_notification(self.user.pk, 'Привіт')
         self.assertEqual(str(cm.exception), 'TelegramNetworkError')
@@ -320,7 +320,7 @@ class AdapterButtonsTests(CleanCacheTestCase):
             self.assertIn('/admin/login/', resp['Location'])
 
 
-# ─── Ревью безопасности 3.4b ──────────────────────────────────────────────────
+# ─── Security review 3.4b ────────────────────────────────────────────────────
 
 class DemoOutboxPrivacyTests(CleanCacheTestCase):
     def setUp(self):

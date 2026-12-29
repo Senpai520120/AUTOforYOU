@@ -1,7 +1,9 @@
 /**
- * E2E: ключові екрани C2C на телефоні (задача 4.8): без горизонтального скролу, головні кнопки у межах екрана і
- * натискаються. Проєкти mobile-chrome (Pixel 7) і mobile-safari (iPhone 13), ширини 375 і 390.
- * Нижню панель картки перевіряє mobile-action-bar.spec.ts, список і тред повідомлень та форму - mobile.spec.ts.
+ * E2E: key C2C screens on a phone (task 4.8): no horizontal scroll, main buttons within the screen and
+ * clickable.
+ * Projects mobile-chrome (Pixel 7) and mobile-safari (iPhone 13), widths 375 and 390.
+ * The bottom panel of the card is checked by mobile-action-bar.spec.ts, the list, message thread and form by
+ * mobile.spec.ts.
  */
 import path from 'path';
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
@@ -23,7 +25,7 @@ async function expectNoHorizontalScroll(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 }
 
-/** Кнопка на екрані, не вилазить за його ширину і не накрита (trial: перевірка без натискання). */
+/** A button on the screen, not beyond its width and not covered (trial: check without clicking). */
 async function expectUsable(page: Page, button: Locator) {
   await expect(button).toBeVisible();
   await button.click({ trial: true });
@@ -47,17 +49,17 @@ for (const width of [375, 390]) {
       await page.setViewportSize({ width, height: 812 });
     });
 
-    test.describe('покупець', () => {
+    test.describe('buyer', () => {
       test.use({ storageState: storageStatePath('buyer') });
 
-      test('/ua: розкриті фільтри вміщаються, «Показати» натискається', async ({ page }) => {
+      test('/ua: expanded filters fit, «Показати» can be clicked', async ({ page }) => {
         await page.goto('/ua');
         await openMobileFilters(page);
         await expectNoHorizontalScroll(page);
         await expectUsable(page, page.getByRole('button', { name: /^Показати/ }));
       });
 
-      test('картка оголошення: «Подзвонити» і «Написати»', async ({ page, api }) => {
+      test('listing card: «Подзвонити» and «Написати»', async ({ page, api }) => {
         await page.goto(`/local/${await seededListingId(await api('seller'))}`);
         const bar = page.getByRole('navigation', { name: 'Дії з оголошенням' });
         await expectUsable(page, bar.getByRole('button', { name: /Подзвонити/ }));
@@ -65,7 +67,7 @@ for (const width of [375, 390]) {
         await expectNoHorizontalScroll(page);
       });
 
-      test('/me/messages: відкрита розмова, поле і «Надіслати»', async ({ page }) => {
+      test('/me/messages: open conversation, field and «Надіслати»', async ({ page }) => {
         const conversations = await (await page.request.get('/api/v1/messages/conversations/')).json();
         await page.goto(`/me/messages?conv=${conversations.results[0].id}`);
         const field = page.getByRole('textbox', { name: 'Повідомлення' });
@@ -75,10 +77,10 @@ for (const width of [375, 390]) {
       });
     });
 
-    test.describe('продавець', () => {
+    test.describe('seller', () => {
       test.use({ storageState: storageStatePath('seller') });
 
-      test('/local/new: керування двома фото без hover, кнопка подачі', async ({ page }) => {
+      test('/local/new: managing two photos without hover, submit button', async ({ page }) => {
         await page.goto('/local/new');
         await expect(page.getByRole('heading', { name: 'Подати оголошення' })).toBeVisible();
         const photos = path.join(__dirname, 'fixtures');
@@ -95,7 +97,7 @@ for (const width of [375, 390]) {
         await expectNoHorizontalScroll(page);
       });
 
-      test('/me/local-listings: картки з кнопками вміщаються', async ({ page }) => {
+      test('/me/local-listings: cards with buttons fit', async ({ page }) => {
         await page.goto('/me/local-listings');
         await expectUsable(page, page.getByRole('button', { name: /Позначити проданим/ }).first());
         await expectNoHorizontalScroll(page);

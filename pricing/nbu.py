@@ -1,9 +1,9 @@
 """
-Загрузка курсов в ExchangeRate через провайдера (`pricing/rates_provider.py`, режим `NBU_MODE`).
-Используется management-командой, Celery-задачей и кнопкой в админке.
+Loads rates into ExchangeRate through the provider (`pricing/rates_provider.py`, mode `NBU_MODE`).
+Used by the management command, the Celery task and the button in the admin.
 
-Сетевой сбой (URLError) и пустой/нечитаемый ответ (RatesUnavailable) пробрасываются:
-вызывающий код решает, ретраиться или логировать. Ошибка пишется в IntegrationHealth.
+A network failure (URLError) and an empty/unreadable answer (RatesUnavailable) are propagated:
+the caller decides whether to retry or log. The error is written to IntegrationHealth.
 """
 import logging
 from datetime import date
@@ -25,13 +25,13 @@ logger = logging.getLogger(__name__)
 
 
 def _save(quote, rate_date: date) -> bool:
-    """Сохраняет курс; True, если строка создана или изменена. Ручной курс (manual) не затирается (A7)."""
+    """Saves the rate; True if the row was created or changed. A manual rate (manual) is not overwritten (A7)."""
     keys = dict(from_currency=quote.from_currency, to_currency=quote.to_currency, date=rate_date)
     row, created = ExchangeRate.objects.get_or_create(**keys, defaults={'rate': quote.rate, 'source': quote.source})
     if created:
         return True
     if quote.source == SOURCE_DEMO or row.source == RateSource.MANUAL:
-        # Демо и автозагрузка никогда не затирают настоящий (nbu) или введённый вручную курс на ту же дату.
+        # Demo and auto-load never overwrite a real (nbu) or manually entered rate for the same date.
         return False
     if row.rate == quote.rate and row.source == quote.source:
         return False
@@ -42,22 +42,22 @@ def _save(quote, rate_date: date) -> bool:
 
 def fetch_and_save_rates(rate_date: date | None = None) -> list[str]:
     """
-    Получает курсы у провайдера (НБУ или демо) и сохраняет с пометкой источника.
+    Gets the rates from the provider (NBU or demo) and saves them with the source mark.
 
-    Запись атомарна: при ошибке на любой валюте откатываются все (нет смеси дат).
+    The write is atomic: on an error for any currency all are rolled back (no mix of dates).
 
     Returns:
-        Список строк вида 'USD/UAH = 41.5' только для реально созданных или изменённых курсов;
-        пустой, если NBU_MODE=off или всё уже актуально.
+        A list of strings like 'USD/UAH = 41.5' only for the really created or changed rates;
+        empty if NBU_MODE=off or everything is already up to date.
 
     Raises:
-        URLError: сетевая ошибка. RatesUnavailable: пустой или нечитаемый ответ.
+        URLError: network error. RatesUnavailable: empty or unreadable answer.
     """
     if rate_date is None:
         rate_date = timezone.localdate()
     provider = get_rate_provider()
     if provider is None:
-        logger.info('NBU: загрузка курса пропущена (NBU_MODE выключает провайдера)')
+        logger.info('NBU: rate loading skipped (NBU_MODE turns the provider off)')
         return []
     try:
         quotes = provider.fetch(rate_date)
@@ -74,7 +74,7 @@ def fetch_and_save_rates(rate_date: date | None = None) -> list[str]:
 
 
 def refresh_rates(rate_date: date | None = None) -> list[str]:
-    """Загрузка курса + сброс кэша курсов: единая точка для задачи, команды и кнопки админки."""
+    """Rate loading + cache reset: a single point for the task, the command and the admin button."""
     updated = fetch_and_save_rates(rate_date)
     if updated:
         pricing_cache.invalidate('exchange')

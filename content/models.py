@@ -21,8 +21,8 @@ BLOG_POST_CACHE_KEY = 'content:blog:{slug}:{updated_at}'
 RATE_MARKERS = ('%', '€', '$')
 RATE_MARKER_ERROR = 'Приберіть цифри ставок (%, €, $): ставки показує лише калькулятор.'
 
-# Чернетки з міграції містять позначку «[ПЕРЕВІРИТИ З БРОКЕРОМ: ...]». Вмикати запис з нею не можна,
-# щоб чернетка не потрапила на сайт.
+# Draft texts from the migration contain the marker «[ПЕРЕВІРИТИ З БРОКЕРОМ: ...]». A record with it must
+# not be enabled, so that a draft does not get onto the site.
 DRAFT_MARKER = 'ПЕРЕВІРИТИ'
 DRAFT_MARKER_ERROR = 'Приберіть позначку «перевірити з брокером» перед публікацією'
 
@@ -32,7 +32,7 @@ def has_draft_marker(*texts: str) -> bool:
 
 
 class _PublishableText(models.Model):
-    """Запис, який не можна вмикати, поки в тексті лишається чернеткова позначка."""
+    """A record that must not be enabled while the draft marker remains in its text."""
 
     text_fields: tuple[str, ...] = ()
 
@@ -50,7 +50,7 @@ class _PublishableText(models.Model):
 
 
 class ImportStep(_PublishableText):
-    """Етап пригону для сторінки «Як працює пригон». Усі поля - текст, без чисел із коду."""
+    """Import stage for the page «Як працює пригон». All fields are text, no numbers from the code."""
 
     text_fields = ('title', 'description', 'duration')
 
@@ -68,7 +68,7 @@ class ImportStep(_PublishableText):
 
 
 class FaqItem(_PublishableText):
-    """Питання-відповідь для /how-it-works і (за прапорцем) для сторінки калькулятора."""
+    """Question and answer for /how-it-works and (behind a flag) for the calculator page."""
 
     text_fields = ('question', 'answer')
 

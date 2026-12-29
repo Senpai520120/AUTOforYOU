@@ -59,7 +59,7 @@ from .services import (
 from .stats import EVENT_FIELDS
 from .status import journal_created
 
-# ─── Тарифи просування ────────────────────────────────────────────────────────
+# ─── Promotion tariffs ───────────────────────────────────────────────────────
 
 # What the buyer pays and gets: the owner's confirmation covers exactly these.
 CONFIRMED_TARIFF_FIELDS = ('price', 'currency', 'type', 'duration_days')
@@ -280,7 +280,7 @@ SOLD_REPORT_DEFAULT_DAYS = 30
 
 @admin.register(SoldWhereOption)
 class SoldWhereOptionAdmin(admin.ModelAdmin):
-    """Варіанти опитування «Де продали?»: додавати, перейменовувати, вимикати; використаний варіант не видаляється."""
+    """Options of the «Де продали?» poll: add, rename, disable; a used option is not deleted."""
     list_display = ['title', 'code', 'sort_order', 'is_active']
     list_editable = ['sort_order', 'is_active']
     ordering = ['sort_order', 'pk']
@@ -304,7 +304,7 @@ class SoldWhereOptionAdmin(admin.ModelAdmin):
         })
 
 
-# ─── Регіони / Міста ──────────────────────────────────────────────────────────
+# ─── Regions / Cities ────────────────────────────────────────────────────────
 
 @admin.register(Region)
 class RegionAdmin(admin.ModelAdmin):
@@ -314,7 +314,7 @@ class RegionAdmin(admin.ModelAdmin):
     search_fields = ['name', 'katottg']
 
     def get_readonly_fields(self, request, obj=None):
-        # 8.2: код КАТОТТГ после импорта меняет только import_katottg
+        # 8.2: the KATOTTG code is changed after the import only by import_katottg
         return ['katottg'] if obj is not None and obj.katottg else []
 
 
@@ -338,7 +338,7 @@ class CityAdmin(admin.ModelAdmin):
         return ['katottg'] if obj is not None and obj.katottg else []
 
 
-# ─── Дії модерації ────────────────────────────────────────────────────────────
+# ─── Moderation actions ──────────────────────────────────────────────────────
 
 def _can_moderate(request):
     return request.user.has_perm('local_listings.moderate_locallisting')
@@ -448,7 +448,7 @@ class SeenVersionMixin:
 
 
 def approve_listings(modeladmin, request, queryset):
-    """Масово одобрити вибрані оголошення (тільки pending)."""
+    """Mass-approve the selected listings (pending only)."""
     if not _can_moderate(request):
         modeladmin.message_user(request, 'Немає права модерувати оголошення.', messages.ERROR)
         return
@@ -461,7 +461,7 @@ def approve_listings(modeladmin, request, queryset):
             continue
         try:
             approve_listing(listing, request.user, request=request, seen_versions=versions)
-        except ListingNotReadyError as exc:  # 8.4: мало фото - статус не меняется
+        except ListingNotReadyError as exc:  # 8.4: too few photos — the status does not change
             modeladmin.message_user(request, f'#{listing.pk}: {exc}', messages.ERROR)
             continue
         count += 1
@@ -474,7 +474,7 @@ approve_listings.short_description = 'Схвалити й опублікуват
 
 
 def reject_with_reason(modeladmin, request, queryset):
-    """Відхилити вибрані оголошення з вказанням причини — проміжна форма."""
+    """Reject the selected listings with a reason — an intermediate form."""
     if not _can_moderate(request):
         modeladmin.message_user(request, 'Немає права модерувати оголошення.', messages.ERROR)
         return None
@@ -511,10 +511,10 @@ def reject_with_reason(modeladmin, request, queryset):
 reject_with_reason.short_description = 'Відхилити (з причиною)'
 
 
-# ─── Список оголошень (усі) ───────────────────────────────────────────────────
+# ─── Listing list (all) ──────────────────────────────────────────────────────
 
 class EnoughPhotosFilter(admin.SimpleListFilter):
-    """8.4: «Достатньо фото» - число фото против LOCAL_LISTING_MIN_PHOTOS."""
+    """8.4: the «Достатньо фото» check — the number of photos against LOCAL_LISTING_MIN_PHOTOS."""
     title = 'Достатньо фото'
     parameter_name = 'enough_photos'
 
@@ -531,7 +531,7 @@ class EnoughPhotosFilter(admin.SimpleListFilter):
 
 
 class ListingPriceHistoryInline(admin.TabularInline):
-    """8.6: история цены - только чтение."""
+    """8.6: price history — read only."""
     model = ListingPriceHistory
     extra = 0
     fields = ['price', 'currency', 'changed_at', 'published_at']
@@ -571,7 +571,7 @@ class LocalListingAdmin(RegistryCheckMixin, SeenVersionMixin, admin.ModelAdmin):
     show_full_result_count = False  # skip the extra COUNT(*) over the whole table on the changelist
     readonly_fields = ['created_at', 'updated_at', 'moderated_at', 'agreed_to_rules_at', 'legal_confirmed', 'legal_confirmed_at',
                        'expiry_warned', 'expiry_final_warned', 'free_renewals_used', 'bumped_at',
-                       'seller_type',  # 8.6: тип продавца определяет сервер
+                       'seller_type',  # 8.6: the server determines the seller type
                        'blocked_reason', 'blocked_at', 'blocked_source', 'status_before_block', 'sold_at',
                        'status_journal']
 
@@ -599,10 +599,10 @@ class LocalListingAdmin(RegistryCheckMixin, SeenVersionMixin, admin.ModelAdmin):
             journal_created(obj, StatusTrigger.STAFF_CREATE, actor=request.user)
         if not change or {'price', 'currency', 'status'} & set(form.changed_data):  # status: may publish the price
             from .services import record_price_change
-            record_price_change(obj)  # 8.6: история цены и при правке в админке
+            record_price_change(obj)  # 8.6: price history is also recorded on edits in the admin
     inlines = [LocalListingImageInline, ListingPriceHistoryInline]
     raw_id_fields = ['owner', 'moderated_by']
-    # 8.2: десятки тысяч пунктов - поиск вместо списка
+    # 8.2: tens of thousands of items — search instead of a list
     autocomplete_fields = ['region', 'city', 'make_ref', 'model_ref']
     actions = [approve_listings, reject_with_reason, 'publish_to_telegram', 'republish_to_telegram',
                'remove_from_telegram']
@@ -705,8 +705,9 @@ class LocalListingAdmin(RegistryCheckMixin, SeenVersionMixin, admin.ModelAdmin):
         }),
     )
 
-    # Модератор (не superuser) змінює статус лише actions, а не формою: інакше через форму
-    # можна переписати власника, статус, відмітки модерації, телефон і тип продавця.
+    # A moderator (not superuser) changes the status only via actions, not via the form: otherwise through the
+    # form
+    # the owner, status, moderation marks, phone and seller type could be rewritten.
     _MODERATOR_READONLY = [
         'owner', 'status', 'moderated_by', 'moderated_at', 'promoted_until',
         'expires_at', 'seller_type', 'contact_phone', 'source_channel',
@@ -716,13 +717,14 @@ class LocalListingAdmin(RegistryCheckMixin, SeenVersionMixin, admin.ModelAdmin):
 
     def _can_see_attribution(self, request):
         user = request.user
-        # Только право: доступ можно отозвать и у admin-роли (группа «Адміністратори» получает его в миграции).
+        # Only the permission: access can be revoked even from the admin role («Адміністратори» group gets it in the
+        # migration).
         return bool(user.is_active and user.has_perm('users.view_attribution'))
 
     def get_fieldsets(self, request, obj=None):
         fieldsets = super().get_fieldsets(request, obj)
         if obj is not None and self._can_see_attribution(request):
-            # Источник визита на момент подачи (2.14): только admin, только чтение.
+            # Visit source at the time of submission (2.14): admin only, read only.
             fieldsets = (*fieldsets, ('Джерело візиту', {'fields': self.ATTRIBUTION_FIELDS, 'classes': ('collapse',)}))
         return fieldsets
 
@@ -734,8 +736,9 @@ class LocalListingAdmin(RegistryCheckMixin, SeenVersionMixin, admin.ModelAdmin):
 
     def get_readonly_fields(self, request, obj=None):
         fields = list(super().get_readonly_fields(request, obj))
-        # 05-Q14: статус существующего объявления формой не меняется (иначе обход approve/reject и аудита);
-        # при создании (засев staff) выбор статуса остаётся.
+        # 05-Q14: the status of an existing listing is not changed by the form (otherwise approve/reject and the
+        # audit are bypassed);
+        # on creation (staff seeding) the status choice stays.
         if obj is not None and 'status' not in fields:
             fields.append('status')
         if not request.user.is_superuser:
@@ -749,7 +752,7 @@ class LocalListingAdmin(RegistryCheckMixin, SeenVersionMixin, admin.ModelAdmin):
         return f'{obj.make} {obj.model} {obj.year}'
 
 
-# ─── Черга модерації (тільки pending) ────────────────────────────────────────
+# ─── Moderation queue (pending only) ─────────────────────────────────────────
 
 # Ads saved around LocalListing.save() have no pending_since.
 _WAITING_SINCE = Coalesce('pending_since', 'created_at')
@@ -971,14 +974,14 @@ class ModerationThresholdsAdmin(SingletonSettingsAdmin):
             )
 
 
-# ─── Перегляди телефонів (4.5a, 05-S6) ────────────────────────────────────────
+# ─── Phone views (4.5a, 05-S6) ───────────────────────────────────────────────
 
 @admin.register(ContactView)
 class ContactViewAdmin(admin.ModelAdmin):
-    """Журнал показів телефону: лише читання, лише модератор (право moderate_locallisting) або superuser.
+    """Log of phone views: read only, only a moderator (moderate_locallisting permission) or superuser.
 
-    Номера, user-agent і IP тут немає; у гостя - тільки хеш IP. Фільтр за користувачем/оголошенням -
-    з посилання сповіщення (?user__id__exact=…) або пошуком «=id».
+    No phone number, user agent or IP is here; for a guest only the IP hash. The filter by user/listing comes
+    from the notification link (?user__id__exact=…) or a search for «=id».
     """
     list_display = ['created_at', 'who', 'listing', 'views_per_day']
     list_filter = [('created_at', admin.DateFieldListFilter), 'is_guest']

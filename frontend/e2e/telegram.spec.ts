@@ -1,28 +1,28 @@
 /**
- * E2E: прив'язка Telegram на /me/telegram (задача 5.4, 23-P41).
+ * E2E: Telegram binding on /me/telegram (task 5.4, 23-P41).
  *
- * Бот у e2e-стеку не налаштований, тому «налаштований» стан емулюється через page.route на
- * POST /api/v1/telegram/link-token/. Фактичну прив'язку (/start link_...) і /unlink в боті
- * перевіряють Django-тести telegram_bot.
+ * The bot is not configured on the e2e stack, so the "configured" state is emulated via page.route on
+ * POST /api/v1/telegram/link-token/. The actual binding (/start link_...) and /unlink in the bot
+ * are checked by the Django tests telegram_bot.
  */
 import { test, expect, storageStatePath } from './fixtures';
 
 const ME_URL = '**/api/v1/auth/profile/';
 const LINK_TOKEN_URL = '**/api/v1/telegram/link-token/';
 
-test.describe('Гість', () => {
+test.describe('Guest', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test('обхід: гостя з /me/telegram перекидає на /login', async ({ page }) => {
+  test('bypass: a guest on /me/telegram is redirected to /login', async ({ page }) => {
     await page.goto('/me/telegram');
     await expect(page).toHaveURL(/\/login/);
   });
 });
 
-test.describe('Покупець без прив\'язки', () => {
+test.describe('Buyer without a binding', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
-  test('успіх: посилання веде на бота з імені у відповіді API', async ({ page }) => {
+  test('success: the link leads to the bot by the name from the API response', async ({ page }) => {
     await page.route(LINK_TOKEN_URL, (route) => {
       expect(route.request().method()).toBe('POST');
       return route.fulfill({
@@ -43,7 +43,7 @@ test.describe('Покупець без прив\'язки', () => {
     await expect(page.getByText(/Посилання діє до \d{2}:\d{2}/)).toBeVisible();
   });
 
-  test('помилка: бот не налаштований — повідомлення, посилання t.me немає', async ({ page }) => {
+  test('error: the bot is not configured - a message, there is no t.me link', async ({ page }) => {
     await page.route(LINK_TOKEN_URL, (route) =>
       route.fulfill({
         json: { configured: false, bot_username: null, token: null, expires_at: null, link: null, note: null },
@@ -52,11 +52,11 @@ test.describe('Покупець без прив\'язки', () => {
     await page.goto('/me/telegram');
     await page.getByRole('button', { name: 'Прив\'язати Telegram' }).click();
     await expect(page.getByText('Telegram-бот ще не налаштований')).toBeVisible();
-    // У футері є посилання на канал (t.me/e2e_channel із сиду) — перевіряємо саме посилання прив'язки.
+    // The footer has a link to the channel (t.me/e2e_channel from the seed) - we check exactly the binding link.
     await expect(page.locator('a[href*="t.me/"][href*="start=link_"]')).toHaveCount(0);
   });
 
-  test('помилка: 429 — зрозуміле повідомлення', async ({ page }) => {
+  test('error: 429 - a clear message', async ({ page }) => {
     await page.route(LINK_TOKEN_URL, (route) =>
       route.fulfill({ status: 429, json: { detail: 'Request was throttled.' } }),
     );
@@ -93,10 +93,10 @@ test.describe('Покупець без прив\'язки', () => {
   });
 });
 
-test.describe('Покупець із прив\'язаним Telegram', () => {
+test.describe('Buyer with a linked Telegram', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
-  test('P41-linked: відв\'язка просить пароль, з правильним Telegram відв\'язано', async ({ page }) => {
+  test('P41-linked: unlinking asks for a password, with the correct Telegram it is unlinked', async ({ page }) => {
     let linked = true;
     await page.route(ME_URL, async (route) => {
       const response = await route.fetch();
@@ -122,10 +122,10 @@ test.describe('Покупець із прив\'язаним Telegram', () => {
   });
 });
 
-test.describe('13.19: Telegram-блок на головній', () => {
+test.describe('13.19: Telegram block on the home page', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test('є лише з іменем бота; клік шле telegram_click', async ({ page, request }) => {
+  test('is only with the bot name; a click sends telegram_click', async ({ page, request }) => {
     const s = await (await request.get('/api/v1/site-settings/')).json();
     await page.goto('/');
     const block = page.getByTestId('home-telegram');

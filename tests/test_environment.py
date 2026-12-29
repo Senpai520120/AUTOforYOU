@@ -1,4 +1,4 @@
-"""Страховочные тесты изоляции (задача 0.2): 23-D1, 23-D2 и сетевой предохранитель."""
+"""Safety isolation tests (task 0.2): 23-D1, 23-D2 and the network safeguard."""
 import socket
 
 from django.conf import settings
@@ -11,7 +11,7 @@ from core.test_runner import ExternalNetworkBlocked
 class TestTestEnvironmentIsolation(SimpleTestCase):
 
     def test_provider_keys_empty_under_runner(self):
-        """23-D1: ключи внешних провайдеров обнулены независимо от .env."""
+        """23-D1: external provider keys are zeroed regardless of .env."""
         for name in (
             'OPENDATABOT_API_KEY', 'LIQPAY_PUBLIC_KEY',
             'LIQPAY_PRIVATE_KEY', 'EMAIL_HOST_USER', 'EMAIL_HOST_PASSWORD',
@@ -25,7 +25,7 @@ class TestTestEnvironmentIsolation(SimpleTestCase):
         )
 
     def test_cache_is_locmem_and_celery_eager(self):
-        """23-D2: кэш — LocMem, Celery — eager, даже при заданном REDIS_URL."""
+        """23-D2: cache — LocMem, Celery — eager, even when REDIS_URL is set."""
         from django.core.cache.backends.locmem import LocMemCache
         self.assertIsInstance(caches['default'], LocMemCache)
         self.assertIs(settings.CELERY_TASK_ALWAYS_EAGER, True)
@@ -35,11 +35,11 @@ class TestTestEnvironmentIsolation(SimpleTestCase):
         self.assertEqual(settings.TEST_RUNNER, 'core.test_runner.IsolatedDiscoverRunner')
 
     def test_outbound_connection_blocked(self):
-        """Предохранитель: внешний хост -> понятное исключение, соединения нет."""
+        """Safeguard: an external host -> a clear exception, no connection."""
         with self.assertRaises(ExternalNetworkBlocked) as ctx:
             socket.create_connection(('example.com', 80), timeout=1)
-        self.assertIn('Внешний сетевой запрос в тесте: example.com:80', str(ctx.exception))
-        self.assertIn('Замокайте провайдер', str(ctx.exception))
+        self.assertIn('External network request in a test: example.com:80', str(ctx.exception))
+        self.assertIn('Mock the provider', str(ctx.exception))
 
     def test_outbound_socket_connect_blocked(self):
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -48,10 +48,10 @@ class TestTestEnvironmentIsolation(SimpleTestCase):
             s.connect(('93.184.216.34', 80))
 
     def test_localhost_allowed(self):
-        """localhost не блокируется: закрытый порт -> ConnectionRefusedError."""
+        """localhost is not blocked: a closed port -> ConnectionRefusedError."""
         probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         probe.bind(('127.0.0.1', 0))
         port = probe.getsockname()[1]
-        probe.close()  # порт освобождён, слушателя нет
+        probe.close()  # port released, no listener
         with self.assertRaises(ConnectionRefusedError):
-            socket.create_connection(('127.0.0.1', port), timeout=10)  # Windows отказывает не мгновенно
+            socket.create_connection(('127.0.0.1', port), timeout=10)  # Windows refuses not instantly

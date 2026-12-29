@@ -1,6 +1,7 @@
-"""Задача 4.5a: показ телефона гостю после капчи, журнал ContactView, лимиты, аномалии, очистка, админка.
+"""Task 4.5a: showing the phone to a guest after the captcha, the ContactView log, limits, anomalies,
+cleanup, admin.
 
-Turnstile мокается (httpx.post), сеть не трогается. По умолчанию в тестах CAPTCHA_PROVIDER=off.
+Turnstile is mocked (httpx.post), no network. By default CAPTCHA_PROVIDER=off in tests.
 """
 import hashlib
 import hmac
@@ -29,7 +30,7 @@ TURNSTILE = dict(CAPTCHA_PROVIDER='turnstile', TURNSTILE_SECRET_KEY='sk', TURNST
 
 
 def _rates(**changes):
-    """DRF читает ставки один раз при импорте (SimpleRateThrottle.THROTTLE_RATES) - подменяем атрибут."""
+    """DRF reads the rates once at import (SimpleRateThrottle.THROTTLE_RATES) — we replace the attribute."""
     rates = dict(SimpleRateThrottle.THROTTLE_RATES)
     rates.update(changes)
     return mock.patch.object(SimpleRateThrottle, 'THROTTLE_RATES', rates)
@@ -165,7 +166,7 @@ class TestGuestPhone(ContactBase):
 
     @_rates(contact_guest='1/day')
     def test_parallel_requests_cannot_share_one_slot(self):
-        """Ревью 4.5a: два запроса прошли проверку раньше, чем любой показал номер - второму слота нет."""
+        """Review 4.5a: two requests passed the check before either showed the number — the second gets no slot."""
         request = mock.Mock(META={'REMOTE_ADDR': '203.0.113.9'}, user=mock.Mock(is_authenticated=False))
         first, second = GuestContactThrottle(), GuestContactThrottle()
         self.assertTrue(first.allow_request(request, None))
@@ -295,14 +296,14 @@ class TestContactAnomaly(ContactBase):
         with mock.patch('integrations.tasks.send_notification.delay') as telegram,                 self.captureOnCommitCallbacks(execute=True):
             for listing in self.listings:
                 self.assertEqual(client.get(self.url(listing)).status_code, status.HTTP_200_OK)
-        telegram.assert_not_called()  # только in-app, без Telegram
+        telegram.assert_not_called()  # in-app only, no Telegram
         note = self.anomalies(self.moderator).get()
         self.assertIn(f'#{buyer.pk}', note.text)
         self.assertIn('co…@example.com', note.text)
         self.assertNotIn('collector@', note.text)
         self.assertNotIn(PHONE, note.title + note.text)
         self.assertIn(f'user__id__exact={buyer.pk}', note.link)
-        self.assertFalse(self.anomalies(self.staff).exists())  # staff без права модерации
+        self.assertFalse(self.anomalies(self.staff).exists())  # staff without the moderation right
 
     def test_below_threshold_no_notification(self):
         client = auth_client(make_user())

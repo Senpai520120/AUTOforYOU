@@ -13,6 +13,7 @@ import { isEmailNotVerified } from '@/lib/email-verify';
 import { formatDateTime } from '@/lib/format';
 import { BOOKING_STATUS_LABELS, SLOT_DURATIONS, type MasterSlot } from '@/lib/services';
 import { useIsPublishedMaster } from '@/lib/use-is-published-master';
+import { useSingleFlight } from '@/lib/use-single-flight';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import CabinetBackLink from '@/components/ui/CabinetBackLink';
 import { ACCOUNT_MENU_LABELS } from '@/lib/labels';
@@ -26,6 +27,8 @@ export default function BookingCalendarPage() {
   const [notVerified, setNotVerified] = useState(false);
   const published = useIsPublishedMaster(!!user);
 
+  const single = useSingleFlight();
+
   const load = useCallback(() => {
     setError(null);
     servicesApi.bookingSlots().then(setSlots).catch(setError);
@@ -37,7 +40,7 @@ export default function BookingCalendarPage() {
 
   if (loading || !user) return <LoadingState />;
 
-  const act = async (action: () => Promise<unknown>) => {
+  const act = (action: () => Promise<unknown>) => single(async () => {
     setActionError('');
     try {
       await action();
@@ -46,7 +49,7 @@ export default function BookingCalendarPage() {
       if (isEmailNotVerified(e)) setNotVerified(true);
       else setActionError(apiErrorText(e, 'Не вдалося виконати дію.'));
     }
-  };
+  });
 
   const add = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();

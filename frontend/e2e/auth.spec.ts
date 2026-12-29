@@ -1,6 +1,6 @@
 /**
- * E2E: вхід і вихід (23-P1, 23-P3).
- * Пароль — тільки з E2E_PASSWORD (той самий, з яким виконано e2e_seed).
+ * E2E: login and logout (23-P1, 23-P3).
+ * The password is taken only from E2E_PASSWORD (the same one used when e2e_seed was run).
  */
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
@@ -8,22 +8,22 @@ import { e2ePassword } from './helpers/password';
 
 const GUEST = { cookies: [], origins: [] };
 
-test.describe('Вхід (23-P1)', () => {
+test.describe('Login (23-P1)', () => {
   test.use({ storageState: GUEST });
 
-  test('вірний пароль → /me, у шапці «Вийти» і email', async ({ page, loginPage, header }) => {
+  test('correct password → /me, «Вийти» and the email in the header', async ({ page, loginPage, header }) => {
     await loginPage.goto();
     await loginPage.login('seller@e2e.test');
 
     await expect(page).toHaveURL(/\/me$/);
     await expect(header.accountButton).toBeVisible();
     await expect(page.getByText('seller@e2e.test').first()).toBeVisible();
-    // Сесія — тільки httpOnly-cookie (задача 1.4).
+    // Session is only the httpOnly cookie (task 1.4).
     expect(await page.evaluate(() => localStorage.getItem('access'))).toBeNull();
     expect(await cookieNames(page)).toContain('access');
   });
 
-  test('невірний пароль → повідомлення, лишаємось на /login, токена немає', async ({ page, loginPage }) => {
+  test('wrong password → message, we stay on /login, no token', async ({ page, loginPage }) => {
     await loginPage.goto();
     const response = await loginPage.login('seller@e2e.test', `${e2ePassword()}-wrong`);
     expect(response.status()).toBe(401);
@@ -35,9 +35,9 @@ test.describe('Вхід (23-P1)', () => {
   });
 });
 
-test.describe('Вихід (23-P3)', () => {
-  // Власний вхід, а не storageState seller: вихід відкликає refresh на сервері,
-  // і спільний стан інших тестів зламався б.
+test.describe('Logout (23-P3)', () => {
+  // Own login, not the storageState of seller: logout revokes refresh on the server,
+  // and the shared state of other tests would break.
   test.use({ storageState: GUEST });
 
   test.beforeEach(async ({ page }) => {
@@ -47,7 +47,7 @@ test.describe('Вихід (23-P3)', () => {
     expect(login.status()).toBe(200);
   });
 
-  test('після «Вийти» /me веде на /login, cookie сесії видалено', async ({ page, header }) => {
+  test('after «Вийти» /me leads to /login, session cookie deleted', async ({ page, header }) => {
     await page.goto('/me');
     await expect(page.getByText('seller@e2e.test').first()).toBeVisible();
 
@@ -60,7 +60,7 @@ test.describe('Вихід (23-P3)', () => {
     await page.goto('/me');
     await expect(page).toHaveURL(/\/login/);
   });
-  // Відкликання refresh після виходу (08-S2) — e2e/auth-cookie.spec.ts, 23-P3.
+  // Refresh revocation after logout (08-S2) — e2e/auth-cookie.spec.ts, 23-P3.
 });
 
 async function cookieNames(page: Page): Promise<string[]> {

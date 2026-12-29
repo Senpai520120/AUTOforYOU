@@ -12,7 +12,8 @@ TOO_MANY_REPORTS = 'Забагато скарг, спробуйте пізніш
 
 
 class ReportCreateView(generics.CreateAPIView):
-    """Жалоба на объявление (4.13, B8): только вошедший с подтверждённым email, свой лимит ``reports``."""
+    """Complaint about an ad (4.13, B8): only a signed-in user with a confirmed email, its own ``reports``
+limit."""
     serializer_class = ReportCreateSerializer
     permission_classes = [permissions.IsAuthenticated, IsEmailVerified]
     throttle_classes = [UserRateThrottle, ScopedRateThrottle]
@@ -23,7 +24,7 @@ class ReportCreateView(generics.CreateAPIView):
             if not throttle.allow_request(request, self):
                 wait = throttle.wait()
                 if isinstance(throttle, ScopedRateThrottle):
-                    # Текст без английского «Expected available in…»; Retry-After остаётся.
+                    # Text without the English «Expected available in…»; Retry-After stays.
                     exc = Throttled(detail=TOO_MANY_REPORTS)
                     exc.wait = None if wait is None else max(1, int(wait))
                     raise exc

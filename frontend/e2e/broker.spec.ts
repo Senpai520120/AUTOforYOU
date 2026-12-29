@@ -1,6 +1,7 @@
 /**
- * E2E: кабінет брокера (задача 2.4, 23-P24). Дані з e2e_seed: заявка клієнта buyer з UTM tiktok
- * і гостьова заявка зі шкідливим utm_campaign. Тести йдуть послідовно: клієнт бачить статус після брокера.
+ * E2E: broker's cabinet (task 2.4, 23-P24). Data from e2e_seed: a client request from buyer with UTM tiktok
+ * and a guest request with a harmful utm_campaign. Tests run in sequence: the client sees the status after
+ * the broker.
  */
 import type { Page } from '@playwright/test';
 import { test, expect, storageStatePath } from './fixtures';
@@ -13,8 +14,8 @@ const XSS_LEAD = '[E2E] Гість XSS';
 
 const row = (page: Page, name: string) => page.getByTestId('broker-lead-item').filter({ hasText: name });
 
-// Список пагінований, а інші спеки створюють заявки: засіяну заявку шукаємо за унікальним іменем,
-// а не на першій сторінці.
+// The list is paginated, and other specs create requests: we look for the seeded request by its unique name,
+// not on the first page.
 async function searchLeads(page: Page, text: string) {
   await page.getByLabel('Ім’я або телефон').fill(text);
   await page.getByRole('button', { name: 'Знайти' }).click();
@@ -29,10 +30,10 @@ async function openXssLead(page: Page) {
   await expect(page).toHaveURL(/\/broker\/leads\/\d+/);
 }
 
-test.describe('Брокер', () => {
+test.describe('Broker', () => {
   test.use({ storageState: storageStatePath('broker') });
 
-  test('список: джерело tiktok, фільтр за джерелом, картка, «Взяти в роботу» і «Договір»', async ({ page }) => {
+  test('list: source tiktok, filter by source, card, «Взяти в роботу» and «Договір»', async ({ page }) => {
     await page.goto('/broker/leads');
     await expect(page.getByRole('heading', { name: 'Заявки', exact: true })).toBeVisible();
     await searchLeads(page, 'Клієнт брокера');
@@ -40,7 +41,7 @@ test.describe('Брокер', () => {
     await expect(row(page, CLIENT_LEAD).getByTestId('lead-utm-source')).toHaveText('tiktok');
     await expect(page.getByTestId('new-count')).toBeVisible();
 
-    // Фільтр за джерелом залишає цю заявку й прибирає інші.
+    // The source filter keeps this request and removes the others.
     await page.goto('/broker/leads?utm_source=tiktok');
     await searchLeads(page, 'Клієнт брокера');
     await expect(row(page, CLIENT_LEAD)).toBeVisible();
@@ -52,7 +53,7 @@ test.describe('Брокер', () => {
     await row(page, CLIENT_LEAD).getByRole('link').click();
     await expect(page.getByRole('heading', { name: /AFY-\d{4}-\d+/ })).toBeVisible();
     await expect(page.getByTestId('lead-status')).toHaveText('Нова');
-    // Джерело й спосіб зв’язку.
+    // Source and contact method.
     await expect(page.getByTestId('lead-source-block')).toContainText('Точка входу');
     await expect(page.getByTestId('utm-source')).toHaveText('tiktok');
     await expect(page.getByTestId('utm-campaign')).toHaveText('spring');
@@ -67,12 +68,12 @@ test.describe('Брокер', () => {
 
     await page.getByRole('button', { name: 'Договір', exact: true }).click();
     await expect(page.getByTestId('lead-status')).toHaveText('Договір');
-    // Журнал: створення + дві зміни.
+    // Log: creation + two changes.
     await expect(page.getByTestId('history-item')).toHaveCount(3);
     await expect(page.getByTestId('lead-history')).toContainText('Брокер #');
   });
 
-  test('помилка 400 при зміні статусу: зрозуміле повідомлення, статус не змінився', async ({ page }) => {
+  test('400 error when changing status: clear message, status did not change', async ({ page }) => {
     await openXssLead(page);
     await expect(page.getByTestId('lead-status')).toHaveText('Нова');
     await page.route('**/api/v1/broker/leads/*/status/', (route) =>
@@ -86,7 +87,7 @@ test.describe('Брокер', () => {
     await expect(page.getByTestId('lead-status')).toHaveText('Нова');
   });
 
-  test('«Спам» потребує підтвердження: «Скасувати» не шле запит', async ({ page }) => {
+  test('«Спам» requires confirmation: «Скасувати» does not send a request', async ({ page }) => {
     await openXssLead(page);
     await expectNoRequest(page, (r) => r.url().includes('/status/'), async () => {
       await page.getByRole('button', { name: 'Спам', exact: true }).click();
@@ -96,44 +97,44 @@ test.describe('Брокер', () => {
     await expect(page.getByTestId('lead-status')).toHaveText('Нова');
   });
 
-  test('сторінка за межами списку відкриває першу', async ({ page }) => {
+  test('a page beyond the list opens the first one', async ({ page }) => {
     await page.goto('/broker/leads?page=999');
     await expect(page).not.toHaveURL(/page=/);
     await expect(page.getByTestId('broker-lead-item').first()).toBeVisible();
   });
 
-  test('шкідливий utm_campaign показується текстом: без діалогів і виконання скрипта', async ({ page }) => {
+  test('harmful utm_campaign is shown as text: no dialogs and no script execution', async ({ page }) => {
     const dialogs: string[] = [];
     page.on('dialog', (d) => { dialogs.push(d.message()); void d.dismiss(); });
     await openXssLead(page);
     await expect(page.getByTestId('utm-campaign')).toHaveText('<script>window.__xss=1</script>');
     expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
     expect(dialogs).toHaveLength(0);
-    // <img onerror> у коментарі — теж текст: елемента немає, обробник не спрацював.
+    // <img onerror> in a comment is also text: there is no element, the handler did not fire.
     await expect(page.getByText('<img src=x onerror=window.__xss=2>')).toBeVisible();
     await expect(page.locator('img[src="x"]')).toHaveCount(0);
     expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
-    // Значення джерела не є посиланням.
+    // The source value is not a link.
     await expect(page.getByTestId('lead-source-block').getByRole('link')).toHaveCount(0);
   });
 
-  test('меню акаунта показує «Заявки клієнтів»', async ({ page, header }) => {
+  test('account menu shows «Заявки клієнтів»', async ({ page, header }) => {
     await page.goto('/me');
     const menu = await header.openAccountMenu();
     await expect(menu.getByRole('menuitem', { name: 'Заявки клієнтів' })).toHaveAttribute('href', '/broker/leads');
   });
 });
 
-test.describe('Клієнт (buyer)', () => {
+test.describe('Client (buyer)', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
-  test('бачить новий статус своєї заявки в /me/leads', async ({ page }) => {
+  test('sees the new status of their request in /me/leads', async ({ page }) => {
     await page.goto('/me/leads');
     const item = page.getByTestId('lead-item').filter({ hasText: 'Toyota RAV4' });
     await expect(item.first()).toContainText('Договір');
   });
 
-  test('меню без «Заявки клієнтів» і «Оптові лоти»; /broker/leads -> «Доступ обмежено», API 403', async ({ page, api, header }) => {
+  test('menu without «Заявки клієнтів» and «Оптові лоти»; /broker/leads → «Доступ обмежено», API 403', async ({ page, api, header }) => {
     await page.goto('/me');
     await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.getByText('Покупець', { exact: true })).toHaveCount(0);
@@ -156,7 +157,7 @@ test.describe('Клієнт (buyer)', () => {
   });
 });
 
-test.describe('Гість', () => {
+test.describe('Guest', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
   test('/broker/leads -> /login', async ({ page }) => {
@@ -165,12 +166,13 @@ test.describe('Гість', () => {
   });
 });
 
-test.describe('Мобільний @mobile', () => {
+test.describe('Mobile @mobile', () => {
   test.use({ storageState: storageStatePath('broker') });
 
-  test('/broker/leads на вузькому екрані без горизонтального скролу @mobile', async ({ page }) => {
+  test('/broker/leads on a narrow screen without horizontal scroll @mobile', async ({ page }) => {
     await page.goto('/broker/leads');
-    // Пагінація: інші спеки (lead, lead-duplicates, trust) створюють заявки і виштовхують засіяну з першої сторінки.
+    // Pagination: other specs (lead, lead-duplicates, trust) create requests and push the seeded one off the
+    // first page.
     await searchLeads(page, 'Клієнт брокера');
     await expect(row(page, CLIENT_LEAD)).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

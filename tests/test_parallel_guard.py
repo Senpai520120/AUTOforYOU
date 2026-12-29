@@ -1,8 +1,9 @@
-"""Сетевой предохранитель работает и в воркерах `--parallel` (задача 9.47).
+"""The network safeguard works in `--parallel` workers too (task 9.47).
 
-Воркеры в режиме spawn (Windows, macOS) стартуют без патча родителя. Тест запускает отдельный процесс
-`manage.py test tests.probe_parallel_guard --parallel 2` с принудительным spawn и проверяет, что зонд, выполняющийся
-именно в воркере, получил ExternalNetworkBlocked. Без хука `process_setup` в GuardedParallelTestSuite зонд краснеет.
+Workers in spawn mode (Windows, macOS) start without the parent's patch. The test runs a separate process
+`manage.py test tests.probe_parallel_guard --parallel 2` with forced spawn and checks that the probe, running
+in the worker, received ExternalNetworkBlocked. Without the `process_setup` hook in GuardedParallelTestSuite
+the probe turns red.
 """
 import os
 import subprocess

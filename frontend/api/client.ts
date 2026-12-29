@@ -1,25 +1,25 @@
 /**
- * Клієнтські запити до API (задача 1.4).
+ * Client requests to the API (task 1.4).
  *
- * - Сесія — тільки httpOnly-cookie `access`/`refresh`, JS токенів не бачить і не зберігає.
- * - Небезпечні методи шлють X-CSRFToken (lib/csrf.ts).
- * - Refresh — один проміс на всі паралельні 401 у вкладці (single-flight) і Web Lock
- *   між вкладками: інакше дві вкладки шлють той самий refresh, друга отримує 401
- *   і бекенд стирає cookie, щойно поставлені першій.
- * - 401 не редиректить: кидається ApiError зі status 401 і подія `auth:expired`
- *   (AuthContext скидає user). На /login ведуть тільки захищені сторінки (useRequireAuth).
+ * - The session is only httpOnly cookies `access`/`refresh`; JS does not see or store any tokens.
+ * - Unsafe methods send X-CSRFToken (lib/csrf.ts).
+ * - Refresh — one promise for all parallel 401s in a tab (single-flight) and a Web Lock
+ *   between tabs: otherwise two tabs send the same refresh, the second gets 401
+ *   and the backend clears the cookies that were just set for the first one.
+ * - 401 does not redirect: an ApiError with status 401 is thrown and the `auth:expired` event
+ *   fires (AuthContext resets user). Only protected pages lead to /login (useRequireAuth).
  */
 import { getCsrfToken } from '@/lib/csrf';
 import { hasSessionHint } from '@/lib/session-hint';
 
 import { API_URL as API } from '@/lib/config';
 const REFRESH_PATH = '/api/v1/auth/token/refresh/';
-// 401 від входу/виходу — відповідь по суті (невірний пароль, сесії вже немає), не протухший access.
+// 401 from login/logout is a real answer (wrong password, session already gone), not an expired access.
 const NO_REFRESH_PATHS = new Set(['/api/v1/auth/token/', REFRESH_PATH, '/api/v1/auth/token/logout/']);
 const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 export const AUTH_EXPIRED_EVENT = 'auth:expired';
-// Сесію оновлено: серверні компоненти, відрендерені з протухшим access, варто перерендерити.
+// Session refreshed: server components rendered with an expired access should be re-rendered.
 export const AUTH_REFRESHED_EVENT = 'auth:refreshed';
 
 export class ApiError extends Error {
@@ -37,7 +37,7 @@ export class ApiError extends Error {
 async function send(path: string, options: RequestInit): Promise<Response> {
   const method = (options.method ?? 'GET').toUpperCase();
   const headers = new Headers(options.headers);
-  // Content-Type тільки з тілом: на GET він викликав зайвий CORS-preflight (08-Q16).
+  // Content-Type only with a body: on GET it caused an extra CORS preflight (08-Q16).
   const hasJsonBody = options.body != null && !(options.body instanceof FormData);
   if (hasJsonBody && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   if (UNSAFE_METHODS.has(method)) {
@@ -47,13 +47,13 @@ async function send(path: string, options: RequestInit): Promise<Response> {
   return fetch(`${API}${path}`, { ...options, method, headers, credentials: 'include' });
 }
 
-// ok — сесію оновлено; expired — refresh відхилено (401), сесії немає;
-// error — 429/5xx/мережа: сесія, можливо, жива, з неї не викидаємо.
+// ok — session refreshed; expired — refresh rejected (401), no session;
+// error — 429/5xx/network: the session may still be alive, so we do not drop it.
 type RefreshResult = 'ok' | 'expired' | 'error';
 
 let refreshing: Promise<RefreshResult> | null = null;
-// Номер «покоління» сесії: росте після кожного успішного refresh. Якщо 401 прийшов
-// на запит, відправлений до останнього refresh, достатньо просто повторити запит.
+// Session "generation" number: grows after each successful refresh. If a 401 arrived
+// for a request sent before the last refresh, it is enough to just repeat the request.
 let sessionEpoch = 0;
 
 async function doRefresh(): Promise<RefreshResult> {
@@ -97,7 +97,7 @@ async function request(path: string, options: RequestInit = {}): Promise<Respons
   const res = await send(path, options);
   if (res.status !== 401 || NO_REFRESH_PATHS.has(path)) return res;
   if (epoch !== sessionEpoch) return send(path, options);
-  // Немає мітки сесії — гість: refresh-cookie теж немає, refresh марний.
+  // No session marker — a guest: there is no refresh cookie either, so refresh is pointless.
   if (!hasSessionHint()) {
     emit(AUTH_EXPIRED_EVENT);
     return res;
@@ -106,7 +106,7 @@ async function request(path: string, options: RequestInit = {}): Promise<Respons
   const result = await refreshSession();
   if (result === 'ok') return send(path, options);
   if (result === 'error') return res;
-  // Refresh відхилено. Один повтор: інша вкладка могла вже оновити cookie.
+  // Refresh rejected. One retry: another tab may already have updated the cookie.
   const retry = await send(path, options);
   if (retry.status === 401) emit(AUTH_EXPIRED_EVENT);
   return retry;
@@ -150,6 +150,6 @@ export function apiDelete<T = void>(path: string) {
 }
 
 export function apiUpload<T>(path: string, formData: FormData): Promise<T> {
-  // Content-Type з boundary браузер ставить сам — send() його не чіпає для FormData.
+  // The browser sets Content-Type with the boundary itself — send() does not touch it for FormData.
   return apiFetch<T>(path, { method: 'POST', body: formData });
 }

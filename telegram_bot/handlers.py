@@ -97,7 +97,7 @@ async def on_link_answer(query: CallbackQuery, callback_data: LinkButton) -> Non
     await show_with_contact(query, screen)
 
 
-# ─── Подтверждение телефона контактом (4.10) ─────────────────────────────────
+# ─── Phone confirmation with a contact (4.10) ─────────────────────────────────
 
 async def ask_contact(message: Message) -> None:
     kb = ReplyKeyboardMarkup(
@@ -129,7 +129,7 @@ async def on_contact(message: Message) -> None:
         'ok': 'phone_ok', 'not_own': 'phone_not_own', 'not_linked': 'phone_not_linked', 'taken': 'phone_taken',
         'bad_country': 'phone_country',
     }.get(result, 'phone_bad')
-    logger.info('phone verify via telegram: result=%s', result)  # без номера и id
+    logger.info('phone verify via telegram: result=%s', result)  # without number and id
     await message.answer(await aget_text(key), reply_markup=await sync_to_async(menu_keyboard)(), parse_mode='HTML')
     if result == 'ok':
         await show_screen(message, await sync_to_async(menu.home)(message.from_user.id))

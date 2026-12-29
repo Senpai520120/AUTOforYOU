@@ -1,4 +1,4 @@
-"""Сервис безопасной загрузки изображений core/uploads.py (задача 1.10, 13-S8)."""
+"""Secure image upload service core/uploads.py (task 1.10, 13-S8)."""
 import io
 import re
 import shutil
@@ -37,7 +37,7 @@ def upload(data, name='photo.jpg', content_type='image/jpeg'):
 
 
 def use_temp_media(testcase):
-    """MEDIA_ROOT/PRIVATE_MEDIA_ROOT во временные папки: тесты не засоряют media/."""
+    """MEDIA_ROOT/PRIVATE_MEDIA_ROOT go to temporary folders: tests do not clutter media/."""
     media, private = tempfile.mkdtemp(), tempfile.mkdtemp()
     for d in (media, private):
         testcase.addCleanup(shutil.rmtree, d, ignore_errors=True)
@@ -48,7 +48,7 @@ def use_temp_media(testcase):
 
 
 def admin_form_data(form, inline_admin_formsets=()):
-    """POST-данные change-формы админки из уже отрисованной страницы (форма + inline)."""
+    """POST data of the admin change form from the already rendered page (form + inline)."""
     data = {}
 
     def add(bf):
@@ -86,14 +86,14 @@ def reopen(content):
 class SanitizeImageTests(SimpleTestCase):
     def test_gps_exif_removed(self):
         src = image_bytes(gps=True)
-        self.assertIn(GPS_IFD, Image.open(io.BytesIO(src)).getexif())  # исходник с GPS
+        self.assertIn(GPS_IFD, Image.open(io.BytesIO(src)).getexif())  # source with GPS
         out = reopen(sanitize_image(upload(src)))
         self.assertEqual(dict(out.getexif()), {})
         self.assertNotIn(GPS_IFD, out.getexif())
         self.assertNotIn('exif', out.info)
 
     def test_png_icc_and_metadata_not_carried(self):
-        # PNG-плагин Pillow сам переносит icc_profile из исходника: новый кадр — только пиксели.
+        # The Pillow PNG plugin copies icc_profile from the source itself: the new frame has only pixels.
         icc = ImageCms.ImageCmsProfile(ImageCms.createProfile('sRGB')).tobytes()
         src = image_bytes('PNG', icc_profile=icc)
         self.assertIn('icc_profile', Image.open(io.BytesIO(src)).info)
@@ -101,7 +101,7 @@ class SanitizeImageTests(SimpleTestCase):
         self.assertNotIn('icc_profile', out.info)
 
     def test_orientation_applied(self):
-        # Orientation=6: повернуть на 90°, ширина и высота меняются местами.
+        # Orientation=6: rotate by 90°, width and height swap places.
         out = reopen(sanitize_image(upload(image_bytes(size=(60, 40), orientation=6))))
         self.assertEqual(out.size, (40, 60))
 
@@ -116,7 +116,7 @@ class SanitizeImageTests(SimpleTestCase):
         self.assertTrue(content.name.endswith('.webp'))
 
     def test_name_is_uuid_with_real_extension(self):
-        # PNG под именем .jpg: расширение — по реальному формату, исходное имя не сохраняется.
+        # PNG under a .jpg name: the extension is by the real format, the original name is not kept.
         content = sanitize_image(upload(image_bytes('PNG'), 'my-home-address.jpg'))
         self.assertRegex(content.name, UUID_NAME)
         self.assertTrue(content.name.endswith('.png'))
@@ -171,18 +171,18 @@ class SanitizeImageTests(SimpleTestCase):
             sanitize_image(upload(image_bytes(size=(40, 30))))  # 1200 > 1000
 
     def _pillow_limit(self, value):
-        # Глобальный предохранитель Pillow задаётся при импорте core.uploads — восстанавливаем.
+        # The global Pillow safeguard is set at import of core.uploads — restore it.
         self.addCleanup(setattr, Image, 'MAX_IMAGE_PIXELS', Image.MAX_IMAGE_PIXELS)
         Image.MAX_IMAGE_PIXELS = value
 
     def test_decompression_bomb_rejected(self):
-        # > 2 × MAX_IMAGE_PIXELS: Pillow падает уже на open(), до проверки настройки.
+        # > 2 × MAX_IMAGE_PIXELS: Pillow fails already at open(), before the setting is checked.
         self._pillow_limit(1000)
         with self.assertRaisesMessage(ImageUploadError, 'роздільністю'):
             sanitize_image(upload(image_bytes(size=(100, 100))))
 
     def test_pillow_warning_zone_rejected(self):
-        # Между MAX и 2×MAX Pillow только предупреждает — у нас это отказ.
+        # Between MAX and 2×MAX Pillow only warns — for us it is a refusal.
         self._pillow_limit(1000)
         with self.assertRaisesMessage(ImageUploadError, 'роздільністю'):
             sanitize_image(upload(image_bytes(size=(40, 30))))
@@ -192,7 +192,7 @@ class SanitizeImageTests(SimpleTestCase):
 
         self.assertEqual(Image.MAX_IMAGE_PIXELS, settings.UPLOAD_IMAGE_MAX_PIXELS)
 
-    # ─── Метаданные и хвосты не выживают ──────────────────────────────────────
+    # ─── Metadata and tails do not survive ──────────────────────────────────────
 
     def test_png_text_chunks_removed(self):
         from PIL import PngImagePlugin
@@ -270,5 +270,5 @@ class PrivateStorageTests(SimpleTestCase):
             storage = PrivateMediaStorage()
             name = storage.save('tracking_photos/a.jpg', io.BytesIO(b'x'))
             self.assertTrue(storage.path(name).startswith(self.tmp))
-            # URL — internal-location nginx, не /media/.
+            # URL — the nginx internal location, not /media/.
             self.assertTrue(storage.url(name).startswith('/protected-media/'))

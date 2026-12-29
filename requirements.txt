@@ -6,27 +6,27 @@ django-cors-headers==4.9.0
 Pillow==13.0.0
 psycopg2-binary==2.9.13
 PyJWT==2.15.1
-# RS256 для PyJWT: проверка подписи id_token Keycloak (SSO-1).
+# RS256 for PyJWT: verifying the Keycloak id_token signature (SSO-1).
 cryptography==51.0.1
 drf-spectacular==0.30.0
 httpx==0.29.0
 liqpay==1.0.1
-# Промт 7: PostgreSQL URL-парсер и S3-хранилище
+# Prompt 7: PostgreSQL URL parser and S3 storage
 dj-database-url==3.2.0
 django-storages[s3]==1.14.6
 boto3==1.45.1
-# Промт 9: Redis-кэш (включается через REDIS_URL; без него — LocMemCache)
+# Prompt 9: Redis cache (enabled via REDIS_URL; without it — LocMemCache)
 django-redis==7.0.0
-# Промт 10: Celery (брокер Redis, переиспользует REDIS_URL; без него — eager mode)
+# Prompt 10: Celery (Redis broker, reuses REDIS_URL; without it — eager mode)
 celery[redis]==5.7.0
-# kombu 5.7 требует redis-py>=6.1 (у нас 5.3.1 из django-redis) — воркер падает VersionMismatch (CI 2026-11-03)
+# kombu 5.7 requires redis-py>=6.1 (we have 5.3.1 from django-redis) — the worker fails with VersionMismatch (CI 2026-11-03)
 kombu==5.7.0
 django-celery-beat==2.9.0
-# flower==2.0.1  # опционально: мониторинг задач в dev (pip install flower вручную)
-# Промт 11: Telegram-бот (aiogram 3.x; без TELEGRAM_BOT_TOKEN бот не стартует, сайт работает)
+# flower==2.0.1  # optional: task monitoring in dev (install flower manually with pip)
+# Prompt 11: Telegram bot (aiogram 3.x; without TELEGRAM_BOT_TOKEN the bot does not start, the site works)
 aiogram==3.34.0
-# Промт 15: WSGI-сервер для Docker/production (runserver НЕ використовується у Docker)
+# Prompt 15: WSGI server for Docker/production (runserver is NOT used in Docker)
 gunicorn==27.0.1
 sentry-sdk[django,celery]==3.1.0
-# Тесты: manage.py test --parallel (задача 9.47): без tblib исключения из воркеров не передаются
+# Tests: manage.py test --parallel (task 9.47): without tblib, exceptions are not passed from workers
 tblib==3.2.2

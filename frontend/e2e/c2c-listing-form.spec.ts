@@ -1,7 +1,7 @@
 /**
- * E2E: форма оголошення частника (задача 4.2; 23-P28, 23-P31, 23-P32).
- * Стек e2e: C2C_ENABLED=true, C2C_PUBLIC_POSTING_ENABLED=true (.env.e2e). Дані — e2e_seed:
- * у seller є active «[E2E] Skoda Octavia (active)»; buyer — сторонній користувач.
+ * E2E: listing form of a private seller (task 4.2; 23-P28, 23-P31, 23-P32).
+ * E2E stack: C2C_ENABLED=true, C2C_PUBLIC_POSTING_ENABLED=true (.env.e2e). Data — e2e_seed:
+ * the seller has an active "[E2E] Skoda Octavia (active)"; buyer is a third-party user.
  */
 import path from 'path';
 import type { APIRequestContext, Page } from '@playwright/test';
@@ -29,21 +29,21 @@ async function fillRequired(page: Page) {
   await page.getByLabel('Пробіг, км').fill('90000');
   await fillSpecs(page);
   await page.getByLabel('Ціна').fill('12000');
-  // 8.2: населений пункт — пошуком, область підставляється сама
+  // 8.2: locality — by search, the region is filled in automatically
   await page.getByRole('combobox', { name: 'Населений пункт *' }).fill('Вінниц');
   await page.getByRole('option', { name: /^Вінниця/ }).click();
   await page.getByLabel('Опис').fill('[E2E] Звичайний опис без контактів');
-  // 10.23: у підтвердженого власника поле лише для читання (номер підставляє сервер)
+  // 10.23: for a confirmed owner the field is read-only (the server fills in the number)
   await fillContactPhone(page, '+380501112233');
-  // 8.5: дві відмітки — правила і «не в розшуку, не в заставі»
+  // 8.5: two checkboxes — the rules and «not wanted, not pledged»
   await page.getByRole('checkbox', { name: /правилами/ }).check();
   await page.getByRole('checkbox', { name: /не в розшуку/ }).check();
 }
 
-test.describe('Форма оголошення (4.2): продавець', () => {
+test.describe('Listing form (4.2): seller', () => {
   test.use({ storageState: storageStatePath('seller') });
 
-  test('успіх: подача з 2 фото → «надіслано на модерацію», у кабінеті «На модерації»', async ({ page }) => {
+  test('success: submission with 2 photos → "sent to moderation", «На модерації» in the cabinet', async ({ page }) => {
     await page.goto('/local/new');
     await fillRequired(page);
     await page.locator('input[type=file]').setInputFiles([
@@ -57,7 +57,7 @@ test.describe('Форма оголошення (4.2): продавець', () =>
     await expect(page.getByText('На модерації').first()).toBeVisible();
   });
 
-  test('обхід: .gif не приймається, запит завантаження не відправлено', async ({ page }) => {
+  test('bypass: .gif is not accepted, upload request not sent', async ({ page }) => {
     const uploads: string[] = [];
     page.on('request', r => { if (r.url().includes('/images/')) uploads.push(r.url()); });
     await page.goto('/local/new');
@@ -68,7 +68,7 @@ test.describe('Форма оголошення (4.2): продавець', () =>
     expect(uploads).toHaveLength(0);
   });
 
-  test('обхід: файл більший за ліміт з /local/config/ не приймається', async ({ page, request }) => {
+  test('bypass: file larger than the limit from /local/config/ is not accepted', async ({ page, request }) => {
     const config = await (await request.get('/api/v1/local/config/')).json();
     await page.goto('/local/new');
     const big = Buffer.alloc(Math.ceil(config.photo_max_size_mb * 1024 * 1024) + 1024, 0);
@@ -76,7 +76,7 @@ test.describe('Форма оголошення (4.2): продавець', () =>
     await expect(page.getByRole('alert').filter({ hasText: `більший за ${config.photo_max_size_mb} МБ` })).toBeVisible();
   });
 
-  test('10.23: телефон лише для читання — підтверджений номер і підказка про /unlink', async ({ page }) => {
+  test('10.23: phone is read-only — confirmed number and a hint about /unlink', async ({ page }) => {
     const listing = await sellerActiveListing(page.request);
     await page.goto(`/local/${listing.id}/edit`);
     const phone = page.getByLabel('Контактний телефон');
@@ -85,7 +85,7 @@ test.describe('Форма оголошення (4.2): продавець', () =>
     await expect(page.getByTestId('phone-hint')).toContainText('/unlink');
   });
 
-  test('обхід: PATCH з чужим номером ігнорується — у відповіді і для покупця підтверджений номер, статус «active»', async ({ api, browser }) => {
+  test('bypass: PATCH with someone else\'s number is ignored — response and buyer show it confirmed, status "active"', async ({ api, browser }) => {
     const seller = await api('seller');
     const listing = await sellerActiveListing(seller);
     const patched = await seller.patch(`/api/v1/local/listings/${listing.id}/`, { data: { contact_phone: '+380671234567' } });
@@ -102,14 +102,14 @@ test.describe('Форма оголошення (4.2): продавець', () =>
     await buyer.close();
   });
 
-  test.fixme('4.2 → окремий e2e-стек з ANTISPAM_MODE=hard: телефон в описі → помилка під «Опис», екрану успіху немає', async () => {});
-  test.fixme('4.2 → повторна скарга (23-P36): у модалці текст сервера, а не «Не вдалося подати скаргу»', async () => {});
+  test.fixme('4.2 → separate e2e stack, ANTISPAM_MODE=hard: phone in description → error under «Опис», no success screen', async () => {});
+  test.fixme('4.2 → repeated complaint (23-P36): the server text in the modal, not "Не вдалося подати скаргу"', async () => {});
 });
 
-test.describe('Форма оголошення (4.2): сторонній', () => {
+test.describe('Listing form (4.2): third party', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
-  test('обхід: покупець на /edit чужого оголошення бачить «не власник», полів немає', async ({ page, browser }) => {
+  test('bypass: buyer on /edit of someone else\'s listing sees "not the owner", no fields', async ({ page, browser }) => {
     const seller = await browser.newContext({ storageState: storageStatePath('seller') });
     const listing = await sellerActiveListing(seller.request);
     await seller.close();

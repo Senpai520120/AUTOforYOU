@@ -1,8 +1,8 @@
 'use client';
 import { Button } from '@/components/shadcn/button';
 /**
- * Кнопка «Залишити заявку» поруч з підсумком (10.12): не відправляє, а веде до форми заявки
- * (прокрутка + фокус на перше поле). Якщо форми на сторінці немає (екран успіху) - нічого не робить.
+ * The button «Залишити заявку» next to the summary (10.12): it does not submit, but leads to the request form
+ * (scroll + focus on the first field). If there is no form on the page (success screen), it does nothing.
  */
 export function scrollToLeadForm(): void {
   const form = document.querySelector<HTMLElement>('[data-testid="lead-form"]');

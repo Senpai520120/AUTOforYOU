@@ -1,37 +1,37 @@
 #!/usr/bin/env bash
-# e2e-run.sh - один прогон Playwright на e2e-стеке одной командой (задача 9.58).
+# e2e-run.sh - one Playwright run on the e2e stack with one command (task 9.58).
 #
-# Делает по порядку:
-#   1. сверяет ключи .env.e2e с .env.e2e.example (печатает только ИМЕНА недостающих ключей, не значения);
-#   2. останавливает dev-стек: `docker compose down` БЕЗ -v (тома dev-стека не трогаются никогда);
-#   3. поднимает e2e-стек (`up -d --build`) и ждёт, пока сервисы станут healthy;
-#   4. сбрасывает Redis (FLUSHALL) и засевает данные (`manage.py e2e_seed`);
-#   5. запускает Playwright из frontend/ с вашими аргументами; E2E_PASSWORD берётся из .env.e2e и не печатается;
-#   6. ВСЕГДА, даже после падения: `scripts/e2e-cleanup.sh` и `docker compose up -d --scale bot=0` (dev-стек обратно),
-#      при успехе удаляет frontend/playwright-report.
-# Из git worktree: dev-стек адресуется как проект autoforyou основной копии (её .env и тома), .env.e2e и
-# frontend/node_modules временно берутся оттуда же и убираются после прогона (E2E_DEV_DIR - другая папка dev-стека).
-# Код возврата = код Playwright (2 - не хватает ключей в .env.e2e, 1 - стек не поднялся).
+# It does the following in order:
+#   1. checks the keys of .env.e2e against .env.e2e.example (prints only the NAMES of missing keys);
+#   2. stops the dev stack: `docker compose down` WITHOUT -v (dev stack volumes are never touched);
+#   3. brings up the e2e stack (`up -d --build`) and waits until the services are healthy;
+#   4. flushes Redis (FLUSHALL) and seeds the data (`manage.py e2e_seed`);
+#   5. runs Playwright from frontend/ with your arguments; E2E_PASSWORD comes from .env.e2e, not printed;
+#   6. ALWAYS, even after a failure: `scripts/e2e-cleanup.sh` and `docker compose up -d --scale bot=0`
+#      (dev stack back); on success deletes frontend/playwright-report.
+# From a git worktree: the dev stack is addressed as project autoforyou of the main copy (its .env and
+# volumes); .env.e2e and frontend/node_modules are temporarily taken from there and removed after the run
+# (E2E_DEV_DIR - another dev stack folder). Exit code = Playwright exit code (2 - keys missing, 1 - no stack).
 #
-# Примеры:
-#   ./scripts/e2e-run.sh                                   # весь набор
+# Examples:
+#   ./scripts/e2e-run.sh                                   # the whole suite
 #   ./scripts/e2e-run.sh e2e/lead.spec.ts --project=chromium
 #   ./scripts/e2e-run.sh --grep @smoke
-# Один раз: cp .env.e2e.example .env.e2e (и впишите SECRET_KEY). Из PowerShell: scripts\e2e-run.ps1.
+# Once: cp .env.e2e.example .env.e2e (and fill in SECRET_KEY). From PowerShell: scripts\e2e-run.ps1.
 
 ENV_FILE=.env.e2e
 EXAMPLE_FILE=.env.e2e.example
 STACK=(docker compose -p autoforyou-e2e --env-file .env.e2e -f docker-compose.yml -f docker-compose.e2e.yml)
-# Dev-стек всегда адресуется явно: из git worktree имя проекта по умолчанию = имя папки worktree,
-# и `down`/`up` попали бы в чужой (пустой) проект с новыми томами вместо настоящего autoforyou.
+# The dev stack is always addressed explicitly: in a git worktree the default project name is the folder name,
+# and `down`/`up` would hit a foreign (empty) project with new volumes instead of the real autoforyou.
 DEV_PROJECT=autoforyou
 COPIED_ENV=0
 LINKED_NM=0
 
 log() { echo "[e2e-run] $*"; }
 
-# Корень основной копии репозитория (первая строка `git worktree list`): там .env dev-стека, .env.e2e и
-# frontend/node_modules. E2E_DEV_DIR переопределяет. Вне git - текущая папка.
+# Root of the main repository copy (first line of `git worktree list`): dev stack .env, .env.e2e and
+# frontend/node_modules are there. E2E_DEV_DIR overrides it. Outside git - the current folder.
 dev_dir() {
     if [ -n "${E2E_DEV_DIR:-}" ]; then echo "$E2E_DEV_DIR"; return; fi
     local d
@@ -39,10 +39,10 @@ dev_dir() {
     echo "${d:-$PWD}"
 }
 
-# same_dir <a> <b>: 0, если это одна и та же папка (пути из git и из bash пишутся по-разному).
+# same_dir <a> <b>: 0 if these are the same folder (paths from git and from bash are written differently).
 same_dir() { [ "$(cd "$1" 2> /dev/null && pwd -P)" = "$(cd "$2" 2> /dev/null && pwd -P)" ]; }
 
-# Windows (Git Bash): junction через cmd, без перевода аргументов MSYS (иначе /J станет путём).
+# Windows (Git Bash): junction via cmd, without MSYS argument conversion (else /J would become a path).
 link_dir() {
     if command -v cygpath > /dev/null 2>&1; then
         MSYS2_ARG_CONV_EXCL='*' cmd /c mklink /J "$(cygpath -w "$1")" "$(cygpath -w "$2")" > /dev/null
@@ -50,7 +50,7 @@ link_dir() {
         ln -s "$2" "$1"
     fi
 }
-# Удаляет только саму ссылку, не содержимое цели (rm -rf по junction в Git Bash стёр бы node_modules основной копии).
+# Removes only the link, not the target's contents (rm -rf on a junction would wipe the main node_modules).
 unlink_dir() {
     if command -v cygpath > /dev/null 2>&1; then
         MSYS2_ARG_CONV_EXCL='*' cmd /c rmdir "$(cygpath -w "$1")"
@@ -59,42 +59,42 @@ unlink_dir() {
     fi
 }
 
-# Запуск из git worktree: временно берём .env.e2e и frontend/node_modules из основной копии.
+# Running from a git worktree: temporarily take .env.e2e and frontend/node_modules from the main copy.
 borrow_from_dev() {
     same_dir "$DEV_DIR" . && return 0
     if [ ! -f "$ENV_FILE" ] && [ -f "$DEV_DIR/$ENV_FILE" ]; then
-        cp "$DEV_DIR/$ENV_FILE" "$ENV_FILE" && COPIED_ENV=1 && log "Взял $ENV_FILE из основной копии (удалю после прогона)"
+        cp "$DEV_DIR/$ENV_FILE" "$ENV_FILE" && COPIED_ENV=1 && log "Took $ENV_FILE from the main copy (will delete it)"
     fi
     if [ ! -e frontend/node_modules ] && [ -d "$DEV_DIR/frontend/node_modules" ]; then
         link_dir frontend/node_modules "$DEV_DIR/frontend/node_modules" && LINKED_NM=1 \
-            && log "Связал frontend/node_modules с основной копией (ссылку удалю после прогона)"
+            && log "Linked frontend/node_modules to the main copy (the link will be removed after the run)"
     fi
     return 0
 }
 
 return_borrowed() {
-    if [ "$LINKED_NM" = 1 ]; then unlink_dir frontend/node_modules || log "Не удалось удалить ссылку frontend/node_modules"; fi
+    if [ "$LINKED_NM" = 1 ]; then unlink_dir frontend/node_modules || log "Could not remove the node_modules link"; fi
     if [ "$COPIED_ENV" = 1 ]; then rm -f "$ENV_FILE"; fi
     return 0
 }
 
-# Имена ключей KEY=... (без комментариев и пустых строк), по одному в строке, без значений.
+# Key names KEY=... (without comments and empty lines), one per line, without values.
 env_keys() { sed -n 's/^[[:space:]]*\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' "$1" | sort -u; }
 
-# check_env_keys <env> <example>: 0 - все ключи шаблона есть; 2 - есть недостающие (печатаются только имена);
-# 1 - нет файла. Лишние ключи в .env.e2e не мешают. Значения нигде не выводятся.
+# check_env_keys <env> <example>: 0 - all template keys present; 2 - some are missing (only names printed);
+# 1 - no file. Extra keys in .env.e2e do not matter. Values are never printed.
 check_env_keys() {
     local env_file=$1 example=$2
-    [ -f "$example" ] || { echo "Нет шаблона $example" >&2; return 1; }
+    [ -f "$example" ] || { echo "No template $example" >&2; return 1; }
     if [ ! -f "$env_file" ]; then
-        echo "Нет файла $env_file. Создайте: cp $example $env_file (и впишите SECRET_KEY)" >&2
+        echo "No file $env_file. Create it: cp $example $env_file (and fill in SECRET_KEY)" >&2
         return 1
     fi
     local missing
     missing=$(comm -23 <(env_keys "$example") <(env_keys "$env_file") | paste -sd, - | sed 's/,/, /g')
     if [ -n "$missing" ]; then
-        echo "В $env_file нет ключей из $example: $missing" >&2
-        echo "Добавьте их строками KEY=значение из шаблона (значения по умолчанию - в $example)." >&2
+        echo "No keys from $example in $env_file: $missing" >&2
+        echo "Add them as KEY=value lines from the template (default values are in $example)." >&2
         return 2
     fi
     return 0
@@ -107,7 +107,7 @@ wait_healthy() {
             state=$(docker inspect -f '{{.State.Health.Status}}' "autoforyou-e2e-$svc-1" 2> /dev/null || echo missing)
             [ "$state" = healthy ] && break
             if [ "$SECONDS" -ge "$deadline" ]; then
-                log "Сервис $svc не стал healthy (состояние: $state)"
+                log "Service $svc did not become healthy (state: $state)"
                 return 1
             fi
             sleep 4
@@ -117,10 +117,10 @@ wait_healthy() {
 
 restore() {
     local rc=$?
-    log "Очистка e2e-стека и возврат dev-стека (без -v)"
-    bash scripts/e2e-cleanup.sh || log "e2e-cleanup.sh завершился с ошибкой (код $?)"
-    "${DEV[@]}" up -d --scale bot=0 || log "Не удалось поднять dev-стек: docker compose -p $DEV_PROJECT up -d --scale bot=0"
-    # Отчёт нужен только для разбора падения.
+    log "Cleaning up the e2e stack and returning the dev stack (without -v)"
+    bash scripts/e2e-cleanup.sh || log "e2e-cleanup.sh failed (code $?)"
+    "${DEV[@]}" up -d --scale bot=0 || log "Could not start the dev stack: docker compose -p $DEV_PROJECT up -d --scale bot=0"
+    # The report is needed only to analyze a failure.
     if [ "$rc" -eq 0 ]; then rm -rf frontend/playwright-report; fi
     return_borrowed
     exit "$rc"
@@ -135,20 +135,20 @@ main() {
     check_env_keys "$ENV_FILE" "$EXAMPLE_FILE" || exit $?
     trap restore EXIT
 
-    log "Останавливаю dev-стек (docker compose -p $DEV_PROJECT down, без -v)"
-    "${DEV[@]}" down || { log "Не удалось остановить dev-стек"; exit 1; }
-    log "Поднимаю e2e-стек"
-    "${STACK[@]}" up -d --build || { log "Не удалось поднять e2e-стек"; exit 1; }
+    log "Stopping the dev stack (docker compose -p $DEV_PROJECT down, without -v)"
+    "${DEV[@]}" down || { log "Could not stop the dev stack"; exit 1; }
+    log "Starting the e2e stack"
+    "${STACK[@]}" up -d --build || { log "Could not start the e2e stack"; exit 1; }
     wait_healthy || exit 1
 
-    log "FLUSHALL и e2e_seed"
-    "${STACK[@]}" exec -T redis redis-cli FLUSHALL > /dev/null || { log "FLUSHALL не выполнен"; exit 1; }
-    "${STACK[@]}" exec -T backend python manage.py e2e_seed > /dev/null || { log "e2e_seed не выполнен (код $?)"; "${STACK[@]}" ps -a; exit 1; }
+    log "FLUSHALL and e2e_seed"
+    "${STACK[@]}" exec -T redis redis-cli FLUSHALL > /dev/null || { log "FLUSHALL failed"; exit 1; }
+    "${STACK[@]}" exec -T backend python manage.py e2e_seed > /dev/null || { log "e2e_seed failed (code $?)"; "${STACK[@]}" ps -a; exit 1; }
 
-    # Как читает Compose: без \r (CRLF) и без обрамляющих кавычек.
+    # As Compose reads it: without \r (CRLF) and without enclosing quotes.
     E2E_PASSWORD=$(grep -E '^E2E_PASSWORD=' "$ENV_FILE" | tail -1 | cut -d= -f2- | tr -d '\r' | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\\(.*\\)'\$/\\1/")
     export E2E_PASSWORD
-    # Тестовые ключи LiqPay (только e2e): Playwright подписывает ими callback. Не печатаются.
+    # LiqPay test keys (e2e only): Playwright signs its callbacks with them. They are not printed.
     E2E_LIQPAY_PRIVATE_KEY=$(grep -E '^LIQPAY_PRIVATE_KEY=' "$ENV_FILE" | tail -1 | cut -d= -f2- | tr -d '\r' | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\\(.*\\)'\$/\\1/")
     E2E_LIQPAY_PUBLIC_KEY=$(grep -E '^LIQPAY_PUBLIC_KEY=' "$ENV_FILE" | tail -1 | cut -d= -f2- | tr -d '\r' | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\\(.*\\)'\$/\\1/")
     export E2E_LIQPAY_PRIVATE_KEY E2E_LIQPAY_PUBLIC_KEY

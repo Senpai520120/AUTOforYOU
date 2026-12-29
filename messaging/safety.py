@@ -30,8 +30,10 @@ _DOMAIN_RE = re.compile(
 )
 
 
-# Stricter than the patterns above: any name with a top-level domain, short links included. Cyrillic endings are
-# listed, so that «м.Київ» is not an address. The lookbehind starts a match only at the start of a word.
+# Stricter than the patterns above: any name with a top-level domain, short links included. Cyrillic endings
+# are
+# listed, so that «м.Київ» is not taken for an address. The lookbehind starts a match only at the start of a
+# word.
 _ANY_DOMAIN_RE = re.compile(
     r'(?<![\w\-])[\w\-]+\.(?:[a-z]{2,}|xn--[a-z0-9\-]+|укр|рф|бел|рус|ком|онлайн|сайт)(?!\w)')
 _IP_RE = re.compile(r'(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])')

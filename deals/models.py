@@ -19,7 +19,7 @@ class Deal(models.Model):
 
     listing = models.ForeignKey(
         'local_listings.LocalListing',
-        on_delete=models.PROTECT,  # 4.3a (05-S5): история сделок не стирается каскадом
+        on_delete=models.PROTECT,  # 4.3a (05-S5): deal history is not erased by cascade
         related_name='deals',
         verbose_name='Оголошення',
     )

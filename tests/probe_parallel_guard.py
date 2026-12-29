@@ -1,8 +1,11 @@
-"""Зонд для tests/test_parallel_guard.py (задача 9.47). Имя не начинается с test, поэтому обычный прогон его не собирает.
+"""Probe for tests/test_parallel_guard.py (task 9.47). The name does not start with test, so a regular run
+does not collect it.
 
-Запускается отдельным процессом: `manage.py test tests.probe_parallel_guard --parallel 2`. Два класса нужны, чтобы
-Django действительно разнёс тесты по воркерам. Каждый тест доказывает, что он идёт в воркере и что соединение с внешним
-хостом заблокировано предохранителем.
+Run as a separate process: `manage.py test tests.probe_parallel_guard --parallel 2`. Two classes are needed so
+that
+Django really spreads the tests across workers. Each test proves that it runs in a worker and that the
+connection
+to an external host is blocked by the safeguard.
 """
 import multiprocessing
 import socket
@@ -14,7 +17,7 @@ from core.test_runner import ExternalNetworkBlocked
 
 class _Probe:
     def test_runs_in_worker_and_blocks_external_connection(self):
-        self.assertIsNotNone(multiprocessing.parent_process(), 'тест выполняется не в воркере --parallel')
+        self.assertIsNotNone(multiprocessing.parent_process(), 'the test is not running in a --parallel worker')
         with self.assertRaises(ExternalNetworkBlocked):
             socket.create_connection(('example.com', 80), timeout=1)
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)

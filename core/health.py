@@ -1,7 +1,7 @@
-"""Проверка живости для healthcheck контейнеров и внешнего uptime-монитора (задача 7.3).
+"""Liveness check for container healthchecks and the external uptime monitor (task 7.3).
 
-Без аутентификации и троттлинга: монитор приходит каждую минуту, healthcheck - каждые несколько
-секунд. В ответе только статусы зависимостей: без версий, хостов и текста исключений.
+No authentication and no throttling: the monitor comes every minute, the healthcheck every few
+seconds. The response contains only dependency statuses: no versions, hosts or exception texts.
 """
 import logging
 import os
@@ -24,8 +24,8 @@ def _check_db() -> bool:
         with connection.cursor() as cursor:
             cursor.execute('SELECT 1')
             cursor.fetchone()
-    except Exception as exc:  # noqa: BLE001 - любая ошибка драйвера = БД недоступна; текст наружу не отдаём
-        logger.warning('healthz: БД не отвечает (%s)', type(exc).__name__)
+    except Exception as exc:  # noqa: BLE001 - any driver error = database unavailable; we do not return the text outside
+        logger.warning('healthz: database not responding (%s)', type(exc).__name__)
         return False
     return True
 
@@ -35,7 +35,7 @@ def _check_cache() -> bool:
         cache.set(_CACHE_KEY, '1', timeout=10)
         return cache.get(_CACHE_KEY) == '1'
     except Exception as exc:  # noqa: BLE001
-        logger.warning('healthz: кэш не отвечает (%s)', type(exc).__name__)
+        logger.warning('healthz: cache not responding (%s)', type(exc).__name__)
         return False
 
 
@@ -50,7 +50,7 @@ def _beat_state() -> str:
 @require_safe
 @never_cache
 def healthz(request):
-    """GET /healthz: 200, если БД отвечает на SELECT 1 и (при заданном REDIS_URL) отвечает кэш.
+    """GET /healthz: 200 if the database answers SELECT 1 and (when REDIS_URL is set) the cache answers.
 
     `beat` (9.34) does not change the status code: restarting the backend cannot revive Celery,
     an uptime monitor watches the field by keyword.

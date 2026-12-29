@@ -9,7 +9,7 @@ class Notification(models.Model):
         NEW_MESSAGE = 'new_message', 'Нове повідомлення'
         LISTING_APPROVED = 'listing_approved', 'Оголошення опубліковано'
         LISTING_REJECTED = 'listing_rejected', 'Оголошення відхилено'
-        LISTING_EXPIRING = 'listing_expiring', 'Оголошення скоро закінчується'  # stub, C2C-промт 5
+        LISTING_EXPIRING = 'listing_expiring', 'Оголошення скоро закінчується'  # stub, C2C prompt 5
         DEALER_PLAN_ENDING = 'dealer_plan_ending', 'Пакет дилера скоро закінчується'
         DEALER_PLAN_ENDED = 'dealer_plan_ended', 'Пакет дилера закінчився'
         DEALER_DECISION = 'dealer_decision', 'Рішення щодо заявки дилера'
@@ -68,7 +68,7 @@ class Notification(models.Model):
         verbose_name = 'Сповіщення'
         verbose_name_plural = 'Сповіщення'
         ordering = ['-created_at']
-        # Счётчик непрочитанных и список без полного скана (4.7, 06-Q13).
+        # Unread counter and list without a full scan (4.7, 06-Q13).
         indexes = [
             models.Index(fields=['user', 'is_read'], name='notif_user_is_read_idx'),
             models.Index(fields=['user', '-created_at'], name='notif_user_created_idx'),
@@ -79,7 +79,7 @@ class Notification(models.Model):
 
 
 class NotificationTemplate(models.Model):
-    """Текст уведомления, редактируемый в админке (4.7, 06-C5). Плейсхолдеры - в notifications/defaults.py."""
+    """Notification text, editable in the admin (4.7, 06-C5). Placeholders are in notifications/defaults.py."""
     code = models.CharField(max_length=30, choices=Notification.Type.choices, unique=True, verbose_name='Тип')
     title = models.CharField(max_length=255, verbose_name='Заголовок',
                              help_text='Плейсхолдери: {listing}, {sender}, {preview}, {rating}')

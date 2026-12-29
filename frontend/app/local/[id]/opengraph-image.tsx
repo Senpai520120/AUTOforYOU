@@ -10,13 +10,13 @@ import { PUBLIC_STATUSES } from '@/lib/local-status';
 export const alt = `${CATALOG_LABEL} - AUTOforYOU`;
 export const size = OG_SIZE;
 export const contentType = OG_CONTENT_TYPE;
-// Не довше, ніж сама сторінка оголошення.
+// Not longer than the listing page itself.
 export const revalidate = 60;
 
 export default async function Image({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^\d+$/.test(id)) return notFoundResponse();
-  // Розділ вимкнено - нічого не розкриваємо.
+  // Section disabled — we reveal nothing.
   if (!(await isC2CEnabled())) return notFoundResponse();
 
   const res = await fetchPublicJson<LocalListing>(`/api/v1/local/listings/${id}/`);

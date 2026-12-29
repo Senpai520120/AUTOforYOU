@@ -5,9 +5,9 @@ from core.modules import module_enabled
 
 def can_view_wholesale(user):
     """
-    Wholesale видят верифицированные дилеры и администраторы (role=admin+is_staff
-    или superuser). is_staff сам по себе прав не даёт: его имеют broker и moderator
-    ради доступа в Django Admin.
+    Wholesale is visible to verified dealers and administrators (role=admin+is_staff
+    or superuser). is_staff alone gives no rights: broker and moderator have it
+    only for access to the Django Admin.
     """
     return bool(
         user
@@ -22,7 +22,7 @@ def can_see_wholesale(user):
 
 
 class IsVerifiedDealerOrAdmin(BasePermission):
-    """Wholesale-контент видят только верифицированные дилеры и администраторы."""
+    """Wholesale content is visible only to verified dealers and administrators."""
     message = 'Доступ лише для верифікованих перекупників.'
 
     def has_permission(self, request, view):

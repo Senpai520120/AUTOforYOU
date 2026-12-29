@@ -4,8 +4,8 @@ export { C2C_CLOSED, type C2CFlags } from '@/lib/c2c-flags';
 import { C2C_CLOSED, type C2CFlags } from '@/lib/c2c-flags';
 
 /**
- * Прапорці з налаштувань сайту. Недоступність API = усе вимкнено (закрито за замовчуванням).
- * Короткий revalidate: ВОЛНА-2 вмикається змінною бекенда без пересборки фронта.
+ * Flags from the site settings. An API unavailable = everything is off (closed by default).
+ * A short revalidate: wave 2 is switched on by a backend variable, without rebuilding the front end.
  */
 export async function getC2CFlags(): Promise<C2CFlags> {
   const s = await getSiteSettings(30);

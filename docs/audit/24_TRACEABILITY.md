@@ -1,188 +1,188 @@
-# Трассировка: находка → задача
+# Traceability: finding → task
 
-Пояснение: колонку «Задача» заполнит основной агент в фазе D.
+Note: the column "Task" will be filled by the main agent in phase D.
 
-Источник: отчёты `docs/audit/01_*.md` … `13_*.md`. В реестр вошли все S- и Q-находки уровня «критично» и «важно», а также C-находки, которым отчёт явно присвоил уровень «важно» в разделе «Итог» (01-C1, 03-C1, 09-C1…C3, 12-C1, 12-C2). Этап брифа: 0 — тестовая среда; 1 — безопасность/аккаунты/ПДн/роли; 2 — калькулятор, заявка, лоты, контейнеры, B2B; 3 — адаптеры внешних API; 4 — C2C, сделки, переписка, платежи; 5 — Telegram-бот; 6 — UX/SEO/доступность/мобильная; 7 — деплой, HTTPS, бэкапы, мониторинг, CI. Колонка «Дубль с» перечисляет другие находки реестра про ту же проблему; группы — в конце файла.
+Source: reports `docs/audit/01_*.md` … `13_*.md`. The register includes all S- and Q-findings of the level «critical» and «important», as well as C-findings to which the report explicitly gave the level «important» in the section «Итог» (Summary) (01-C1, 03-C1, 09-C1…C3, 12-C1, 12-C2). Brief stage: 0 — test environment; 1 — security/accounts/personal data/roles; 2 — calculator, request, lots, containers, B2B; 3 — adapters of external APIs; 4 — C2C, deals, correspondence, payments; 5 — Telegram bot; 6 — UX/SEO/accessibility/mobile; 7 — deployment, HTTPS, backups, monitoring, CI. The column "Дубль с" (Duplicate of) lists other findings of the register about the same problem; the groups are at the end of the file.
 
-| ID | Уровень | Пакет | Кратко | Файл:строка | Этап | Дубль с | Задача |
+| ID | Level | Package | Summary | File:line | Stage | Duplicate of | Task |
 |---|---|---|---|---|---|---|---|
-| 12-Q8 | важно | 12 | Два venv, в venv/ нет celery: manage.py test падает | `venv/; .venv/; core/__init__.py:1` | 0 | — | 0.1 |
-| 12-Q14 | важно | 12 | CRLF в entrypoint.sh, нет .gitattributes: backend на Windows в цикле рестартов | `docker/entrypoint.sh; deploy.sh; Dockerfile.backend:31` | 0 | — | 0.1 |
-| 13-S9 | важно | 13 | Тесты без мока платного API: при ключе в .env будут реальные запросы | `integrations/tests.py:582-585,452-462; tests/test_e2e.py:555-567` | 0 | — | 0.2 |
-| 13-Q1 | важно | 13 | Фальшиво-зелёный e2e «без згоди форма не відправляється» | `frontend/e2e/register.spec.ts:22-34` | 0 | — | 0.3 |
-| 13-Q2 | важно | 13 | Фальшиво-зелёный e2e «порожня форма» калькулятора | `frontend/e2e/negative.spec.ts:136-143` | 0 | — | 0.3 |
-| 13-Q5 | важно | 13 | Фальшиво-зелёный test_phone_not_in_list_response | `local_listings/tests.py:112-119,847-850` | 0 | — | 0.3 |
-| 13-Q6 | важно | 13 | TestAuctionFeeBoundary не проверяет границы тиров | `pricing/tests.py:523-543` | 0 | — | 0.3 |
-| 13-Q13 | важно | 13 | Кэш тарифов переживает откат транзакции: скрытая зависимость от порядка | `pricing/tests.py:576-579,645-649; tests/test_e2e.py:157-161` | 0 | — | 0.2 |
-| 13-Q18 | важно | 13 | Нет авторизованных e2e, мобильного проекта, Firefox/WebKit | `frontend/playwright.config.ts:10-46` | 0 | — | 0.4, 0.5 |
-| 01-S1 | критично | 01 | JWT access/refresh (7 дней) в localStorage, нет httpOnly cookie | `frontend/lib/auth-context.tsx:60-61,88-89; users/urls.py:27-28; core/settings.py:220-222` | 1 | 08-S1, 08-S3, 09-S1, 10-S2, 11-S5 | 1.3 |
-| 01-S2 | критично | 01 | Нет лимита попыток входа по аккаунту и временной блокировки | `core/settings.py:214,229-235; users/urls.py:27` | 1 | — | 1.5 |
-| 05-S1 | критично | 05 | Тип фото только по content-type клиента: хранимый XSS через /media/ | `local_listings/views.py:251,292,303-307; nginx/nginx.conf:24-27` | 1 | 03-S5, 04-S4, 05-S2, 13-S8 | 1.10 |
-| 05-S2 | критично | 05 | EXIF/GPS не удаляется из фото объявлений | `local_listings/views.py:301-310` | 1 | 03-S5, 04-S4, 05-S1, 13-S8 | 1.10 |
-| 08-S1 | критично | 08 | access и refresh JWT в localStorage | `frontend/lib/auth-context.tsx:29-30,60-61,88-89; frontend/api/client.ts:4,13,22,71` | 1 | 01-S1, 08-S3, 09-S1, 10-S2, 11-S5 | 1.4 |
-| 08-Q1 | критично | 08 | Refresh не сохраняет ротированный токен и гоняется: выкидывает через 15–30 мин | `frontend/api/client.ts:3-15,31-38` | 1 | — | 1.4 |
-| 11-S1 | критично | 11 | Не указан владелец ПДн (название, ЄДРПОУ, адрес), issue #10 | `frontend/app/privacy/page.tsx:18-22; frontend/components/layout/Footer.tsx:9-10` | 1 | — | 1.12 |
-| 11-S2 | критично | 11 | Права на удаление/выгрузку заявлены в privacy, механизма нет | `frontend/app/privacy/page.tsx:67-78; users/urls.py:26-40` | 1 | 01-S6, 08-S6 | 1.8 |
-| 12-S1 | критично | 12 | Реальный токен Telegram-бота в публичном репозитории | `.claude/settings.local.json:58` | 1 | — | 1.1 |
-| 13-S1 | критично | 13 | listing-buyers отдаёт email/ФИО покупателей, тестов нет вовсе | `deals/views.py:91-107; deals/urls.py:18` | 1 | 06-S5, 10-S3 | 1.9 |
-| 01-S3 | важно | 01 | Нет сброса/смены пароля и отзыва всех сессий | `users/urls.py:25-36` | 1 | 08-S5 | 1.7 |
-| 01-S4 | важно | 01 | Email не подтверждается, is_email_verified не используется | `users/models.py:40-41; users/serializers.py:33-37` | 1 | 01-S5, 08-S4 | 1.6 |
-| 01-S5 | важно | 01 | Нет капчи/антибота на регистрации, входе, заявке дилера | `users/views.py:40-44; users/urls.py:27` | 1 | 01-S4, 08-S4 | 1.6 |
-| 01-S6 | важно | 01 | Нет удаления аккаунта и выгрузки данных | `—` | 1 | 08-S6, 11-S2 | 1.8 |
-| 01-S7 | важно | 01 | Нет роли broker | `users/models.py:25-28; core/settings.py:272` | 1 | 02-S6, 06-S9, 08-Q8 | 1.2 |
-| 01-S8 | важно | 01 | DEFAULT_PERMISSION_CLASSES = AllowAny глобально | `core/settings.py:223-225` | 1 | — | 1.2 |
-| 01-Q1 | важно | 01 | Нет очистки token_blacklist (flushexpiredtokens/clearsessions) | `core/settings.py:373-394` | 1 | — | 1.7 |
-| 01-Q2 | важно | 01 | Одобрение дилера через форму админки обходит сервис | `users/admin.py:88-99` | 1 | — | 1.2 |
-| 01-Q3 | важно | 01 | Роль выбирается при регистрации и декоративна: два источника истины о правах | `users/serializers.py:15-18; users/services.py:49-51; users/models.py:35-36` | 1 | 09-S2 | 1.2 |
-| 02-S6 | важно | 02 | Заявки некому видеть по роли: роли broker нет | `users/models.py:25-28` | 1 | 01-S7, 06-S9, 08-Q8 | 1.2, 2.4 |
-| 04-S4 | важно | 04 | Фото VehicleImage/TrackingEvent: нет EXIF-очистки, лимита, безопасных имён; tracking-фото публичны | `vehicles/models.py:42; shipments/models.py:87; nginx/nginx.conf:24` | 1 | 03-S5, 05-S1, 05-S2, 13-S8 | 1.10 |
-| 05-S3 | важно | 05 | owner_name раскрывает локальную часть email в публичном списке и SSR | `local_listings/serializers.py:92-95` | 1 | 10-S1 | 1.9 |
-| 06-S5 | важно | 06 | Email контрагента в сделках, чате, списке покупателей, уведомлениях | `deals/serializers.py:13-17; messaging/serializers.py:9-12; deals/views.py:101-104` | 1 | 10-S3, 13-S1 | 1.9 |
-| 06-S9 | важно | 06 | Все is_staff видят диалоги импортных лотов; роли broker нет | `messaging/views.py:62-65; messaging/services.py:157-161` | 1 | 01-S7, 02-S6, 08-Q8 | 1.2 |
-| 08-S2 | важно | 08 | Выход не отзывает refresh (token/logout не вызывается) | `frontend/lib/auth-context.tsx:28-33` | 1 | — | 1.4 |
-| 08-S3 | важно | 08 | Нет CSRF-инфраструктуры для cookie-аутентификации | `frontend/api/client.ts:23-27` | 1 | 01-S1, 08-S1, 09-S1, 10-S2, 11-S5 | 1.3 |
-| 08-S4 | важно | 08 | Регистрация без подтверждения email и без капчи | `frontend/app/register/page.tsx:24-28` | 1 | 01-S4, 01-S5 | 1.6 |
-| 08-S5 | важно | 08 | Нет UI сброса/смены пароля и выхода со всех устройств | `frontend/app/login/page.tsx:49-51; frontend/app/me/page.tsx:17-28` | 1 | 01-S3 | 1.7 |
-| 08-S6 | важно | 08 | Нет UI удаления аккаунта и выгрузки данных | `frontend/app/me/page.tsx:17-28` | 1 | 01-S6, 11-S2 | 1.8 |
-| 08-Q2 | важно | 08 | apiFetch при любом 401 редиректит на /login, в т.ч. гостя | `frontend/api/client.ts:22,31-38` | 1 | 09-Q7 | 1.4 |
-| 08-Q8 | важно | 08 | Нет роли broker и кабинета брокера со статусами заявок | `frontend/lib/types.ts:9; frontend/app/me/page.tsx:17-28,42` | 1 | 01-S7, 02-S6, 06-S9 | 2.4 |
-| 08-Q9 | важно | 08 | Нет редактирования профиля (имя, телефон), хотя API есть | `frontend/app/me/page.tsx` | 1 | — | 1.8 |
-| 09-S1 | важно | 09 | JWT в localStorage (фронт пригона) | `frontend/api/client.ts:4,13,22,71` | 1 | 01-S1, 08-S1, 08-S3, 10-S2, 11-S5 | 1.4 |
-| 09-Q7 | важно | 09 | Протухший токен выкидывает анонима из калькулятора на /login | `frontend/api/client.ts:31-38` | 1 | 08-Q2 | 1.4 |
-| 10-S1 | важно | 10 | owner_name с частью email попадает в SSR-HTML и каталог | `frontend/app/local/[id]/LocalListingDetail.tsx:145; local_listings/serializers.py:92-95` | 1 | 05-S3 | 1.9 |
-| 10-S2 | важно | 10 | Токены в localStorage для всех вызовов C2C-пакета | `frontend/api/client.ts:4,22,71` | 1 | 01-S1, 08-S1, 08-S3, 09-S1, 11-S5 | 1.4 |
-| 10-S3 | важно | 10 | listing-buyers отдаёт продавцу email покупателей | `frontend/api/deals.ts:23-26; deals/views.py:102` | 1 | 06-S5, 13-S1 | 1.9 |
-| 11-S3 | важно | 11 | Перечень собираемых данных в privacy не соответствует моделям | `frontend/app/privacy/page.tsx:26-33` | 1 | — | 1.12 |
-| 11-S4 | важно | 11 | Не названы третьи лица-получатели и трансграничная передача | `frontend/app/privacy/page.tsx:55-64` | 1 | — | 1.12 |
-| 11-S5 | важно | 11 | Cookie-страница закрепляет хранение JWT в localStorage | `frontend/app/cookies/page.tsx:87-110` | 1 | 01-S1, 08-S1, 08-S3, 09-S1, 10-S2 | 1.4 |
-| 11-S6 | важно | 11 | Нет срока хранения ПДн и права жалобы Омбудсмену | `frontend/app/privacy/page.tsx:85,67-78` | 1 | — | 1.12 |
-| 13-S2 | важно | 13 | me/calculations, me/shipments, me/trusted-shops, dealers/application без тестов 401/изоляции | `users/urls.py:32-35,40; users/views.py:63-111,147-151` | 1 | — | 1.11 |
-| 13-S3 | важно | 13 | confirm/cancel/review сделки посторонним через API не проверены | `deals/tests.py:236-321` | 1 | — | 1.11 |
-| 13-S4 | важно | 13 | mark-read чужого id, чужой saved-search, DELETE telegram/link без тестов 401/403 | `tests/test_favorites_notifications_saved_searches.py:99-112,236-240; telegram_bot/views.py:47-60` | 1 | — | 1.11 |
-| 13-S7 | важно | 13 | Нет тестов на требования §3 (cookie/CSRF, сброс пароля, лимит входа и т.д.) | `—` | 1 | — | 1.11 |
-| 13-S8 | важно | 13 | Нет тестов лимита размера, подмены содержимого, EXIF при загрузке фото | `local_listings/views.py:280-295; local_listings/tests.py:506-510` | 1 | 03-S5, 04-S4, 05-S1, 05-S2 | 1.10 |
-| 02-Q1 | критично | 02 | Нет заявки после расчёта, уведомления брокера и статусов | `frontend/components/calculator/CalcBreakdown.tsx:51-53` | 2 | 07-Q2, 09-Q1 | 2.1 |
-| 04-S1 | критично | 04 | listings/create открыт любому залогиненному: публикация на любой лот без модерации | `listings/views.py:84-86; listings/serializers.py:34-45` | 2 | 07-S1 | 2.8 |
-| 07-Q2 | критично | 07 | Заявок брокеру в Telegram нет: нет модели, роли, chat_id | `—` | 2 | 02-Q1, 09-Q1 | 2.2 |
-| 09-Q1 | критично | 09 | Нет заявки после расчёта: ни формы, ни эндпоинта, ни модели | `frontend/components/calculator/CalcBreakdown.tsx:14-56; frontend/api/pricing.ts:15-21` | 2 | 02-Q1, 07-Q2 | 2.1, 2.3 |
-| 09-Q2 | критично | 09 | Лоты с B2B-доски открываются 404 (SSR лота анонимный) | `frontend/components/listings/ListingCard.tsx:26; frontend/app/listings/[id]/page.tsx:14` | 2 | — | 2.9 |
-| 02-S1 | важно | 02 | Ответ 500 калькулятора отдаёт str(exc) клиенту | `pricing/views.py:279-280` | 2 | — | 2.6 |
-| 02-S2 | важно | 02 | Анонимный /calculate/ пишет Calculation без отдельного throttle и очистки | `pricing/views.py:144,328-336; core/settings.py:214,229-235` | 2 | — | 2.6 |
-| 02-Q2 | важно | 02 | Брекет пенсионного сбора выбирается по цене аукциона, не по базе | `pricing/views.py:239-251; pricing/calculator.py:213-214` | 2 | — | 2.5 |
-| 02-Q3 | важно | 02 | Акциз EV/PHEV всегда 0: нет battery_capacity_kwh | `pricing/serializers.py:19; pricing/calculator.py:189-190; frontend/app/calculator/page.tsx:71-74` | 2 | 09-Q4 | 2.5 |
-| 02-Q4 | важно | 02 | При перекрытии периодов тарифов побеждает старая/случайная запись, нет валидации | `pricing/views.py:180-200,76-87; pricing/models.py:6-11` | 2 | — | 2.5 |
-| 02-Q5 | важно | 02 | Фоллбэк курса берёт самый новый курс, а не предыдущий | `pricing/views.py:202-224` | 2 | — | 2.5 |
-| 02-Q6 | важно | 02 | Подбор тарифов во view, а не в сервисе (CLAUDE.md §1) | `pricing/views.py:160-251` | 2 | — | 2.5 |
-| 02-Q7 | важно | 02 | Таможенная стоимость без доставки до границы UA (юридически не проверено) | `pricing/calculator.py:182-183` | 2 | — | 2.5 |
-| 04-S2 | важно | 04 | /api/v1/vehicles/ публично отдаёт VIN wholesale- и контейнерных авто | `vehicles/views.py:11-23; vehicles/serializers.py:12-17` | 2 | 13-S5 | 2.8 |
-| 04-S3 | важно | 04 | Legacy /api/calculate/ публичен, хардкод-ставки, float, без is_estimate | `cars/views.py:26-54; core/urls.py:34` | 2 | — | 2.8 |
-| 04-Q1 | важно | 04 | max_price=abc роняет публичный каталог с 500 | `listings/views.py:29-33` | 2 | 05-Q4 | 2.8 |
-| 04-Q2 | важно | 04 | Нет уведомлений о статусе контейнера; админка обходит VALID_TRANSITIONS | `shipments/models.py:62-75; shipments/admin.py:26-33` | 2 | — | 2.10 |
-| 04-Q3 | важно | 04 | Истёкший срочный выкуп остаётся вверху B2B-доски | `listings/views.py:103; listings/serializers.py:26-31` | 2 | — | 2.9 |
-| 09-S2 | важно | 09 | B2B на клиенте проверяется по самовыбранной role, а не is_staff | `frontend/app/b2b/page.tsx:17` | 2 | 01-Q3 | 1.2 |
-| 09-S3 | важно | 09 | Фото Copart/IAAI проксируются и уходят в og:image без атрибуции (#11) | `frontend/components/listings/ListingCard.tsx:22; frontend/next.config.ts:31-33` | 2 | — | 2.11 |
-| 09-C1 | важно | 09 | Справочники калькулятора (аукционы, порты, локации, топливо) зашиты во фронт | `frontend/app/calculator/page.tsx:71-74,86-87,94-96,103-104,111-112` | 2 | — | 2.6 |
-| 09-C2 | важно | 09 | Подписи «Пошлина 10%», «НДС 20%» зашиты во фронт | `frontend/components/calculator/CalcBreakdown.tsx:35-36` | 2 | — | 2.6 |
-| 09-C3 | важно | 09 | Демо-баннер по build-флагу NEXT_PUBLIC_DEMO_MODE, не по данным | `frontend/components/ui/DemoBanner.tsx:4` | 2 | 12-C2 | 2.6 |
-| 09-Q3 | важно | 09 | «Порахувати вартість» подставляет розничную цену как цену аукциона в USD | `frontend/components/listings/ListingDetail.tsx:110; frontend/app/calculator/page.tsx:25` | 2 | — | 2.6 |
-| 09-Q4 | важно | 09 | Нет поля ёмкости батареи: акциз EV всегда 0 | `frontend/app/calculator/page.tsx:68-75; frontend/api/pricing.ts:4-13` | 2 | 02-Q3 | 2.5 |
-| 09-Q5 | важно | 09 | В разбивке нет доставки по UA, услуг брокера, дат курса и тарифов | `frontend/components/calculator/CalcBreakdown.tsx:29-37; frontend/lib/types.ts:84-89` | 2 | — | 2.7 |
-| 09-Q6 | важно | 09 | Ошибки калькулятора сырым JSON, 422 не превращается в «не настроено» | `frontend/app/calculator/page.tsx:45-48` | 2 | — | 2.6 |
-| 09-Q8 | важно | 09 | Заявка дилера читает err.detail вместо err.data: ошибки 409/полей не видны | `frontend/app/dealers/apply/page.tsx:64; frontend/api/client.ts:43` | 2 | 10-Q6 | 2.9 |
-| 09-Q10 | важно | 09 | B2B: ошибки 403/500 показываются как «лотов нет», нет пагинации и фильтров | `frontend/app/b2b/page.tsx:23,53,64-67` | 2 | 08-Q6, 10-Q7 | 2.9 |
-| 13-S5 | важно | 13 | Нет теста утечки VIN через /api/v1/vehicles/ | `vehicles/views.py:11-23; vehicles/tests.py:1-2` | 2 | 04-S2 | 2.8 |
-| 20-G1 | важно | 20 | О новой заявке дилера никто не уведомляется | `users/services.py:20-37`; `frontend/app/dealers/apply/page.tsx:35` | 2 | — | 2.9 |
-| 20-G3 | важно | 20 | Клиента к контейнеру привязывают только вручную, без уведомления | `shipments/admin.py:19` | 2 | 04-Q2 | 2.10 |
-| 03-S1 | критично | 03 | Ключ Opendatabot утекает в JSON-ответ и кэш БД через текст ошибки httpx | `integrations/providers.py:209,212-219; integrations/views.py:173-183` | 3 | — | 1.1 |
-| 03-S2 | важно | 03 | Сырой ответ реестра (raw, owners) отдаётся всем залогиненным и хранится бессрочно | `integrations/providers.py:236-238; integrations/views.py:183` | 3 | — | 3.2 |
-| 03-S3 | важно | 03 | VIN/номер без regex: можно менять URL запроса к внешнему API | `integrations/views.py:45-47,96-101,146-158; integrations/providers.py:80,203-205` | 3 | — | 3.2 |
-| 03-S5 | важно | 03 | upload_lot_photos: без лимита размера, проверки типа, удаления EXIF | `integrations/management/commands/upload_lot_photos.py:59-71` | 3 | 04-S4, 05-S1, 05-S2, 13-S8 | 1.10 |
-| 03-C1 | важно | 03 | Плейсхолдеры в .env.example включают real-режим с неверным ключом | `.env.example (External APIs / LiqPay)` | 3 | — | 3.1 |
-| 03-Q1 | важно | 03 | RegistryReport кэширует ошибки и demo-ответы навсегда | `integrations/views.py:163-181` | 3 | — | 3.2 |
-| 03-Q2 | важно | 03 | Повторный импорт лота создаёт второе объявление на тот же Vehicle | `integrations/importer.py:62-70` | 3 | — | 3.3 |
-| 03-Q3 | важно | 03 | Нечисловой year/engine/mileage в лоте даёт 500 | `integrations/providers.py:293-297; integrations/views.py:218` | 3 | — | 3.3 |
-| 03-Q4 | важно | 03 | VinReportView смешивает реальные данные Opendatabot со stub под demo:true | `integrations/views.py:50-71` | 3 | — | 3.2 |
-| 03-Q5 | важно | 03 | autoretry_for не ловит ошибки httpx: ретраи не работают | `integrations/tasks.py:12,50` | 3 | — | 3.2 |
-| 03-Q6 | важно | 03 | Apify без токена даёт 400 «VIN обязателен» вместо «не настроено» | `integrations/providers.py:338-344; integrations/views.py:223-229` | 3 | — | 3.3 |
-| 06-S1 | критично | 06 | При пустом LIQPAY_PRIVATE_KEY callback подделывается, платёж → completed | `payments/liqpay_client.py:44-46,98-103; core/settings.py:302` | 4 | — | 4.1 |
-| 06-S2 | критично | 06 | Checkout: сумма и чужой listing_id от клиента, оплата 0.01 меняет статус (#24) | `payments/serializers.py:24-26,41-48; payments/views.py:74-97` | 4 | 13-S6 | 4.1 |
-| 10-Q1 | критично | 10 | Редактирование объявления стирает телефон продавца | `frontend/app/local/[id]/edit/page.tsx:24; LocalListingForm.tsx:90,147` | 4 | — | 4.2 |
-| 05-S4 | важно | 05 | Обход модерации: правка expired + RENEW сразу делает объявление active | `local_listings/serializers.py:259-266; payments/views.py:33-38` | 4 | — | 4.3 |
-| 05-S5 | важно | 05 | Жёсткое удаление объявления каскадно стирает сделки, отзывы и жалобы | `local_listings/views.py:146-148; deals/models.py:12-15; reports/models.py:26-31` | 4 | — | 4.3 |
-| 05-S6 | важно | 05 | Показ телефона не журналируется, массовый сбор номеров не обнаружить | `local_listings/views.py:364-378; core/settings.py:238` | 4 | — | 4.5 |
-| 05-S7 | важно | 05 | Избранное раскрывает непубличные (pending/hidden) объявления | `favorites/views.py:31-38; favorites/serializers.py:25-67` | 4 | — | 4.4 |
-| 05-Q1 | важно | 05 | Сохранённый поиск теряет объявления, одобренные после запуска задачи | `saved_searches/tasks.py:27-31,43` | 4 | — | 4.4 |
-| 05-Q2 | важно | 05 | Кривой JSON фильтра сохранённого поиска роняет всю задачу рассылки | `saved_searches/serializers.py:6-10; saved_searches/tasks.py:60-88` | 4 | — | 4.4 |
-| 05-Q3 | важно | 05 | Фильтр и сортировка по цене сравнивают разные валюты | `local_listings/filters.py:41-50,88-94` | 4 | — | 4.4 |
-| 05-Q4 | важно | 05 | price_min=abc даёт 500 (ValidationError не ловится) | `local_listings/filters.py:41-50` | 4 | 04-Q1 | 4.4 |
-| 05-Q5 | важно | 05 | Промо можно оплатить для pending/hidden/sold объявления | `local_listings/views.py:405-417` | 4 | — | 4.3 |
-| 05-Q6 | важно | 05 | Продление истёкшего только платное, бесплатного нет (вопрос владельцу) | `local_listings/tasks.py:66; payments/views.py:33-38` | 4 | — | 4.3 |
-| 05-Q7 | важно | 05 | Владелец не может вернуть hidden-объявление в каталог | `local_listings/serializers.py:243-248` | 4 | — | 4.3 |
-| 05-Q8 | важно | 05 | Избранное: невалидный listing_id даёт 500, нет CHECK «ровно один FK» | `favorites/views.py:26-58,66-75; favorites/models.py:27-36` | 4 | — | 4.4 |
-| 05-Q9 | важно | 05 | Нет уведомлений о жалобах, новых pending и скрытии по жалобе | `reports/views.py:6-8; reports/admin.py:8-18` | 4 | — | 4.5 |
-| 05-Q10 | важно | 05 | Фронт определяет владельца по owner_name, API не отдаёт is_owner | `frontend/app/local/[id]/LocalListingDetail.tsx:38` | 4 | 10-Q2 | 4.2 |
-| 06-S3 | важно | 06 | Callback не сверяет amount/currency с Payment | `payments/views.py:154-179` | 4 | — | 4.1 |
-| 06-S4 | важно | 06 | Статус sandbox засчитывается как оплата в боевом режиме | `payments/liqpay_client.py:111` | 4 | — | 4.1 |
-| 06-S6 | важно | 06 | Нет спам-лимита на ответы в существующем диалоге | `messaging/views.py:35-36,100; core/settings.py:215,237` | 4 | — | 4.7 |
-| 06-S7 | важно | 06 | result_url/server_url задаёт клиент: открытый редирект, увод callback | `payments/serializers.py:33-34; payments/views.py:80-81` | 4 | — | 4.1 |
-| 06-S8 | важно | 06 | Callback без блокировки строки: повторное применение эффекта, reversed не откатывает | `payments/views.py:158-179` | 4 | — | 4.1 |
-| 06-Q1 | важно | 06 | ANTISPAM_MODE=hard: старт диалога падает с 500 | `messaging/services.py:116-117; messaging/views.py:41-49` | 4 | — | 4.7 |
-| 06-Q2 | важно | 06 | confirm_deal без блокировки: можно подтвердить две сделки по объявлению | `deals/services.py:64-80` | 4 | — | 4.6 |
-| 06-Q3 | важно | 06 | propose_deal не проверяет статус объявления (sold/hidden/expired) | `deals/services.py:31-45` | 4 | — | 4.6 |
-| 06-Q4 | важно | 06 | Нельзя повторно предложить сделку после отмены | `deals/services.py:44; deals/models.py:41-44` | 4 | — | 4.6 |
-| 06-Q5 | важно | 06 | Ошибки уведомлений глушатся except Exception: pass | `deals/services.py:13-19; messaging/services.py:171-177` | 4 | — | 4.7 |
-| 06-Q6 | важно | 06 | N+1 и загрузка всех сообщений в списке диалогов без пагинации | `messaging/serializers.py:63-77; messaging/views.py:69-72` | 4 | — | 4.7 |
-| 10-Q2 | важно | 10 | Владелец определяется по совпадению owner_name | `frontend/app/local/[id]/LocalListingDetail.tsx:38,181-202` | 4 | 05-Q10 | 4.2 |
-| 10-Q3 | важно | 10 | Любое сохранение активного объявления отправляет его на модерацию | `LocalListingForm.tsx:141-152` | 4 | — | 4.2 |
-| 10-Q4 | важно | 10 | Ошибки description, contact_phone, detail, 429 не показываются в форме | `LocalListingForm.tsx:168-177` | 4 | — | 4.2 |
-| 10-Q5 | важно | 10 | Ошибка загрузки фото после создания теряется за экраном успеха | `LocalListingForm.tsx:157-165,187-199` | 4 | — | 4.2 |
-| 10-Q6 | важно | 10 | ReportButton читает err.detail вместо err.data: причины отказа не видны | `ReportButton.tsx:46; frontend/api/client.ts:43` | 4 | 09-Q8 | 4.2 |
-| 10-Q8 | важно | 10 | Владелец не видит своё pending/hidden объявление, проданное даёт 404 | `frontend/app/local/[id]/page.tsx:10-18,40` | 4 | — | 4.3 |
-| 13-S6 | важно | 13 | Тесты закрепляют сумму checkout от клиента (#24) | `payments/tests.py:30-35; tests/test_e2e.py:291-298` | 4 | 06-S2 | 4.1 |
-| 07-S1 | критично | 07 | Любой Listing сразу публикуется в официальный канал без модерации | `telegram_bot/signals.py:5-13` | 5 | 04-S1 | 5.2 |
-| 05-Q11 | важно | 05 | C2C-объявления не публикуются в Telegram-канал | `telegram_bot/signals.py:5` | 5 | 07-Q3 | 5.3 |
-| 07-S2 | важно | 07 | Wholesale-лоты при пустом B2B-канале уходят в публичный канал | `telegram_bot/tasks.py:45-49` | 5 | — | 5.2 |
-| 07-S3 | важно | 07 | make/model без html.escape в HTML-сообщениях: 500 и подмена разметки | `telegram_bot/handlers.py:75,95-100; telegram_bot/tasks.py:58-63` | 5 | — | 5.1 |
-| 07-Q1 | важно | 07 | Занятый telegram_id: IntegrityError, webhook 500 и повторы апдейта | `telegram_bot/handlers.py:121-123; telegram_bot/views.py:99` | 5 | — | 5.1 |
-| 07-Q3 | важно | 07 | C2C-объявления не публикуются в канал | `telegram_bot/signals.py:5` | 5 | 05-Q11 | 5.3 |
-| 07-Q4 | важно | 07 | Нет message_id поста: нельзя удалить, обновить, защититься от дублей | `telegram_bot/signals.py:7-8; telegram_bot/tasks.py:79-98` | 5 | — | 5.2 |
-| 07-Q5 | важно | 07 | .delay() в post_save без on_commit; в eager-режиме sleep(3) в запросе | `telegram_bot/signals.py:13; telegram_bot/tasks.py:115` | 5 | — | 5.2 |
-| 07-Q6 | важно | 07 | Webhook синхронный, без дедупликации update_id; исключение даёт 500 и повторы | `telegram_bot/views.py:97-100` | 5 | — | 5.1 |
-| 20-G4 | важно | 20 | Polling-бот из compose снимает webhook при каждом рестарте | `telegram_bot/management/commands/run_bot.py:45`; `docker/bot_entrypoint.sh:8` | 5 | 12-S2 | 5.1 |
-| 08-Q4 | важно | 08 | Мобильная шапка без бургер-меню, навигация скрыта | `frontend/components/layout/Header.tsx:41,57-91` | 6 | — | 6.1 |
-| 08-Q5 | важно | 08 | Сообщения не адаптивны: список диалогов фиксированной ширины | `frontend/app/me/messages/page.tsx:143-145` | 6 | — | 6.1 |
-| 08-Q6 | важно | 08 | Ошибки API в кабинете маскируются под пустое состояние | `frontend/app/me/*/page.tsx (9 страниц)` | 6 | 09-Q10, 10-Q7 | 6.2 |
-| 08-Q7 | важно | 08 | Оптимистичные изменения при ошибке, create/delete без try/catch | `frontend/app/me/saved-searches/page.tsx:38-46 и др.` | 6 | — | 6.2 |
-| 10-Q7 | важно | 10 | Пустые и ошибочные состояния C2C молчат или рендерят null | `LocalListingForm.tsx:107; frontend/app/local/[id]/edit/page.tsx:24` | 6 | 08-Q6, 09-Q10 | 6.2 |
-| 11-Q1 | важно | 11 | Sitemap берёт только первую страницу каждого списка | `frontend/app/sitemap.ts:10-13,19` | 6 | — | 6.3 |
-| 11-Q2 | важно | 11 | URL лотов в sitemap не совпадают с canonical | `frontend/app/sitemap.ts:45; frontend/app/listings/[id]/page.tsx:43` | 6 | — | 6.3 |
-| 11-Q3 | важно | 11 | Двойной суффикс «\| AUTOforYOU» в title юр. страниц | `frontend/app/privacy/page.tsx:5; frontend/app/layout.tsx:14` | 6 | — | 6.3 |
-| 11-Q4 | важно | 11 | robots не закрывает /me, /b2b, /local/new; у них нет noindex | `frontend/app/robots.ts:10-11; frontend/app/layout.tsx:25-28` | 6 | — | 6.3 |
-| 12-S2 | критично | 12 | HTTPS нет: nginx только :80, Django редиректит на несуществующий https | `nginx/nginx.conf:10,35,54-61; core/settings.py:423,429` | 7 | — | 7.1 |
-| 01-S9 | важно | 01 | Нет CSP; HSTS в nginx закомментирован | `core/settings.py:418-431; nginx/nginx.conf:61` | 7 | 12-S3 | 7.1 |
-| 01-S10 | важно | 01 | DEBUG=true в проде отключает SECURE_* и включает известный SECRET_KEY | `core/settings.py:25-27,419; docker-compose.yml:36` | 7 | — | 7.2 |
-| 01-C1 | важно | 01 | S3 настроен удалёнными в Django 5.1 настройками, медиа в S3 не пойдут | `core/settings.py:174-191` | 7 | — | 7.2 |
-| 12-S3 | важно | 12 | На страницах Next нет HSTS, CSP и других security-заголовков | `nginx/nginx.conf:9-62; frontend/next.config.ts:12-36` | 7 | 01-S9 | 7.1 |
-| 12-S4 | важно | 12 | .dockerignore пропускает .claude, pgdata, dump.sql в образ | `Dockerfile.backend:25; .dockerignore:1-20` | 7 | — | 7.3 |
-| 12-S5 | важно | 12 | Все контейнеры работают от root | `Dockerfile.backend:13-33; Dockerfile.frontend:24-34` | 7 | — | 7.3 |
-| 12-S6 | важно | 12 | Бэкапов Postgres нет вообще | `docker-compose.yml:4-23; DEPLOY_NOTES.md:7-20,146-149` | 7 | — | 7.4 |
-| 12-S8 | важно | 12 | Access-логи с query-строкой (ПДн) и без ротации, нет LOGGING | `docker/entrypoint.sh:32; nginx/nginx.conf; docker-compose.yml` | 7 | — | 7.2 |
-| 12-S9 | важно | 12 | Throttling обходится подменой X-Forwarded-For (нет NUM_PROXIES) | `nginx/nginx.conf:34,45; core/settings.py:219-240` | 7 | — | 1.5 |
-| 12-S13 | важно | 12 | Нет мониторинга ошибок (Sentry/аналог) и алертов | `requirements.txt:1-25; core/settings.py` | 7 | — | 7.6 |
-| 12-C1 | важно | 12 | Часть env-переменных, читаемых кодом, не описана в .env*.example | `core/settings.py:312 и др.; .env.example; .env.docker.example` | 7 | — | 7.7 |
-| 12-C2 | важно | 12 | NEXT_PUBLIC_DEMO_MODE не пробрасывается в Docker-сборку фронта | `Dockerfile.frontend:15-19; docker-compose.yml:59-62` | 7 | 09-C3 | 2.6, 7.7 |
-| 12-Q1 | важно | 12 | deploy.sh не загружает .env, нет git pull, бэкапа, отката | `deploy.sh:8-19,63-75` | 7 | — | 7.5 |
-| 12-Q2 | важно | 12 | Deploy-джоба красная на каждом push в main | `.github/workflows/ci-cd.yml:178-192` | 7 | — | 7.5 |
-| 12-Q4 | важно | 12 | Неполные healthchecks, нет /healthz | `docker-compose.yml:26-28,46-51,55-67,85-140` | 7 | — | 7.3 |
-| 12-Q11 | важно | 12 | DEPLOY_NOTES.md устарел (SQLite, dumpdata) | `DEPLOY_NOTES.md:7-20,38-53,144-171,224-233` | 7 | — | 7.5 |
+| 12-Q8 | important | 12 | Two venvs, no celery in venv/: manage.py test fails | `venv/; .venv/; core/__init__.py:1` | 0 | — | 0.1 |
+| 12-Q14 | important | 12 | CRLF in entrypoint.sh, no .gitattributes: backend in a restart loop on Windows | `docker/entrypoint.sh; deploy.sh; Dockerfile.backend:31` | 0 | — | 0.1 |
+| 13-S9 | important | 13 | Tests without a mock of a paid API: with a key in .env there will be real requests | `integrations/tests.py:582-585,452-462; tests/test_e2e.py:555-567` | 0 | — | 0.2 |
+| 13-Q1 | important | 13 | Falsely green e2e "form is not sent without consent" | `frontend/e2e/register.spec.ts:22-34` | 0 | — | 0.3 |
+| 13-Q2 | important | 13 | Falsely green e2e "empty form" of the calculator | `frontend/e2e/negative.spec.ts:136-143` | 0 | — | 0.3 |
+| 13-Q5 | important | 13 | Falsely green test_phone_not_in_list_response | `local_listings/tests.py:112-119,847-850` | 0 | — | 0.3 |
+| 13-Q6 | important | 13 | TestAuctionFeeBoundary does not check the tier boundaries | `pricing/tests.py:523-543` | 0 | — | 0.3 |
+| 13-Q13 | important | 13 | The tariff cache survives a transaction rollback: a hidden dependency on order | `pricing/tests.py:576-579,645-649; tests/test_e2e.py:157-161` | 0 | — | 0.2 |
+| 13-Q18 | important | 13 | No authorised e2e, no mobile project, no Firefox/WebKit | `frontend/playwright.config.ts:10-46` | 0 | — | 0.4, 0.5 |
+| 01-S1 | critical | 01 | JWT access/refresh (7 days) in localStorage, no httpOnly cookie | `frontend/lib/auth-context.tsx:60-61,88-89; users/urls.py:27-28; core/settings.py:220-222` | 1 | 08-S1, 08-S3, 09-S1, 10-S2, 11-S5 | 1.3 |
+| 01-S2 | critical | 01 | No limit of login attempts per account and no temporary block | `core/settings.py:214,229-235; users/urls.py:27` | 1 | — | 1.5 |
+| 05-S1 | critical | 05 | Photo type only by the client's content-type: stored XSS via /media/ | `local_listings/views.py:251,292,303-307; nginx/nginx.conf:24-27` | 1 | 03-S5, 04-S4, 05-S2, 13-S8 | 1.10 |
+| 05-S2 | critical | 05 | EXIF/GPS is not removed from ad photos | `local_listings/views.py:301-310` | 1 | 03-S5, 04-S4, 05-S1, 13-S8 | 1.10 |
+| 08-S1 | critical | 08 | access and refresh JWT in localStorage | `frontend/lib/auth-context.tsx:29-30,60-61,88-89; frontend/api/client.ts:4,13,22,71` | 1 | 01-S1, 08-S3, 09-S1, 10-S2, 11-S5 | 1.4 |
+| 08-Q1 | critical | 08 | Refresh does not save the rotated token and races: logs out after 15–30 min | `frontend/api/client.ts:3-15,31-38` | 1 | — | 1.4 |
+| 11-S1 | critical | 11 | The owner of personal data is not named (name, EDRPOU code, address), issue #10 | `frontend/app/privacy/page.tsx:18-22; frontend/components/layout/Footer.tsx:9-10` | 1 | — | 1.12 |
+| 11-S2 | critical | 11 | Rights to deletion/export are declared in privacy, there is no mechanism | `frontend/app/privacy/page.tsx:67-78; users/urls.py:26-40` | 1 | 01-S6, 08-S6 | 1.8 |
+| 12-S1 | critical | 12 | Real Telegram bot token in the public repository | `.claude/settings.local.json:58` | 1 | — | 1.1 |
+| 13-S1 | critical | 13 | listing-buyers returns buyers' email/full name, no tests at all | `deals/views.py:91-107; deals/urls.py:18` | 1 | 06-S5, 10-S3 | 1.9 |
+| 01-S3 | important | 01 | No password reset/change and no revocation of all sessions | `users/urls.py:25-36` | 1 | 08-S5 | 1.7 |
+| 01-S4 | important | 01 | Email is not confirmed, is_email_verified is not used | `users/models.py:40-41; users/serializers.py:33-37` | 1 | 01-S5, 08-S4 | 1.6 |
+| 01-S5 | important | 01 | No CAPTCHA/anti-bot on registration, login, dealer application | `users/views.py:40-44; users/urls.py:27` | 1 | 01-S4, 08-S4 | 1.6 |
+| 01-S6 | important | 01 | No account deletion and data export | `—` | 1 | 08-S6, 11-S2 | 1.8 |
+| 01-S7 | important | 01 | No broker role | `users/models.py:25-28; core/settings.py:272` | 1 | 02-S6, 06-S9, 08-Q8 | 1.2 |
+| 01-S8 | important | 01 | DEFAULT_PERMISSION_CLASSES = AllowAny globally | `core/settings.py:223-225` | 1 | — | 1.2 |
+| 01-Q1 | important | 01 | No cleanup of token_blacklist (flushexpiredtokens/clearsessions) | `core/settings.py:373-394` | 1 | — | 1.7 |
+| 01-Q2 | important | 01 | Approving a dealer through the admin form bypasses the service | `users/admin.py:88-99` | 1 | — | 1.2 |
+| 01-Q3 | important | 01 | The role is chosen at registration and is decorative: two sources of truth about rights | `users/serializers.py:15-18; users/services.py:49-51; users/models.py:35-36` | 1 | 09-S2 | 1.2 |
+| 02-S6 | important | 02 | Requests cannot be seen by role: there is no broker role | `users/models.py:25-28` | 1 | 01-S7, 06-S9, 08-Q8 | 1.2, 2.4 |
+| 04-S4 | important | 04 | Photos of VehicleImage/TrackingEvent: no EXIF cleaning, no limit, no safe names; tracking photos are public | `vehicles/models.py:42; shipments/models.py:87; nginx/nginx.conf:24` | 1 | 03-S5, 05-S1, 05-S2, 13-S8 | 1.10 |
+| 05-S3 | important | 05 | owner_name reveals the local part of the email in the public list and in SSR | `local_listings/serializers.py:92-95` | 1 | 10-S1 | 1.9 |
+| 06-S5 | important | 06 | The counterparty's email in deals, chat, buyers' list, notifications | `deals/serializers.py:13-17; messaging/serializers.py:9-12; deals/views.py:101-104` | 1 | 10-S3, 13-S1 | 1.9 |
+| 06-S9 | important | 06 | Every is_staff sees dialogues on import lots; no broker role | `messaging/views.py:62-65; messaging/services.py:157-161` | 1 | 01-S7, 02-S6, 08-Q8 | 1.2 |
+| 08-S2 | important | 08 | Logout does not revoke the refresh (token/logout is not called) | `frontend/lib/auth-context.tsx:28-33` | 1 | — | 1.4 |
+| 08-S3 | important | 08 | No CSRF infrastructure for cookie authentication | `frontend/api/client.ts:23-27` | 1 | 01-S1, 08-S1, 09-S1, 10-S2, 11-S5 | 1.3 |
+| 08-S4 | important | 08 | Registration without email confirmation and without CAPTCHA | `frontend/app/register/page.tsx:24-28` | 1 | 01-S4, 01-S5 | 1.6 |
+| 08-S5 | important | 08 | No UI for password reset/change and logout from all devices | `frontend/app/login/page.tsx:49-51; frontend/app/me/page.tsx:17-28` | 1 | 01-S3 | 1.7 |
+| 08-S6 | important | 08 | No UI for account deletion and data export | `frontend/app/me/page.tsx:17-28` | 1 | 01-S6, 11-S2 | 1.8 |
+| 08-Q2 | important | 08 | apiFetch redirects to /login on any 401, including for a guest | `frontend/api/client.ts:22,31-38` | 1 | 09-Q7 | 1.4 |
+| 08-Q8 | important | 08 | No broker role and no broker cabinet with request statuses | `frontend/lib/types.ts:9; frontend/app/me/page.tsx:17-28,42` | 1 | 01-S7, 02-S6, 06-S9 | 2.4 |
+| 08-Q9 | important | 08 | No profile editing (name, phone), although the API exists | `frontend/app/me/page.tsx` | 1 | — | 1.8 |
+| 09-S1 | important | 09 | JWT in localStorage (import front end) | `frontend/api/client.ts:4,13,22,71` | 1 | 01-S1, 08-S1, 08-S3, 10-S2, 11-S5 | 1.4 |
+| 09-Q7 | important | 09 | An expired token throws a guest out of the calculator to /login | `frontend/api/client.ts:31-38` | 1 | 08-Q2 | 1.4 |
+| 10-S1 | important | 10 | owner_name with part of the email gets into SSR-HTML and the catalogue | `frontend/app/local/[id]/LocalListingDetail.tsx:145; local_listings/serializers.py:92-95` | 1 | 05-S3 | 1.9 |
+| 10-S2 | important | 10 | Tokens in localStorage for all calls of the C2C package | `frontend/api/client.ts:4,22,71` | 1 | 01-S1, 08-S1, 08-S3, 09-S1, 11-S5 | 1.4 |
+| 10-S3 | important | 10 | listing-buyers gives the seller the buyers' email | `frontend/api/deals.ts:23-26; deals/views.py:102` | 1 | 06-S5, 13-S1 | 1.9 |
+| 11-S3 | important | 11 | The list of collected data in privacy does not match the models | `frontend/app/privacy/page.tsx:26-33` | 1 | — | 1.12 |
+| 11-S4 | important | 11 | Third-party recipients and cross-border transfer are not named | `frontend/app/privacy/page.tsx:55-64` | 1 | — | 1.12 |
+| 11-S5 | important | 11 | The cookie page fixes storing JWT in localStorage | `frontend/app/cookies/page.tsx:87-110` | 1 | 01-S1, 08-S1, 08-S3, 09-S1, 10-S2 | 1.4 |
+| 11-S6 | important | 11 | No retention period for personal data and no right to complain to the Ombudsman | `frontend/app/privacy/page.tsx:85,67-78` | 1 | — | 1.12 |
+| 13-S2 | important | 13 | me/calculations, me/shipments, me/trusted-shops, dealers/application without 401/isolation tests | `users/urls.py:32-35,40; users/views.py:63-111,147-151` | 1 | — | 1.11 |
+| 13-S3 | important | 13 | confirm/cancel/review of deals by outsiders via the API are not checked | `deals/tests.py:236-321` | 1 | — | 1.11 |
+| 13-S4 | important | 13 | mark-read with someone else's id, someone else's saved search, DELETE telegram/link without 401/403 tests | `tests/test_favorites_notifications_saved_searches.py:99-112,236-240; telegram_bot/views.py:47-60` | 1 | — | 1.11 |
+| 13-S7 | important | 13 | No tests for the requirements of §3 (cookie/CSRF, password reset, login limit, etc.) | `—` | 1 | — | 1.11 |
+| 13-S8 | important | 13 | No tests for the size limit, content substitution, EXIF on photo upload | `local_listings/views.py:280-295; local_listings/tests.py:506-510` | 1 | 03-S5, 04-S4, 05-S1, 05-S2 | 1.10 |
+| 02-Q1 | critical | 02 | No request after the calculation, no broker notification and statuses | `frontend/components/calculator/CalcBreakdown.tsx:51-53` | 2 | 07-Q2, 09-Q1 | 2.1 |
+| 04-S1 | critical | 04 | listings/create is open to any logged-in user: publication of any lot without moderation | `listings/views.py:84-86; listings/serializers.py:34-45` | 2 | 07-S1 | 2.8 |
+| 07-Q2 | critical | 07 | There are no requests to the broker in Telegram: no model, role, chat_id | `—` | 2 | 02-Q1, 09-Q1 | 2.2 |
+| 09-Q1 | critical | 09 | No request after the calculation: neither a form, nor an endpoint, nor a model | `frontend/components/calculator/CalcBreakdown.tsx:14-56; frontend/api/pricing.ts:15-21` | 2 | 02-Q1, 07-Q2 | 2.1, 2.3 |
+| 09-Q2 | critical | 09 | Lots from the B2B board open as 404 (the lot's SSR is anonymous) | `frontend/components/listings/ListingCard.tsx:26; frontend/app/listings/[id]/page.tsx:14` | 2 | — | 2.9 |
+| 02-S1 | important | 02 | The 500 response of the calculator gives str(exc) to the client | `pricing/views.py:279-280` | 2 | — | 2.6 |
+| 02-S2 | important | 02 | Anonymous /calculate/ writes a Calculation without a separate throttle and cleanup | `pricing/views.py:144,328-336; core/settings.py:214,229-235` | 2 | — | 2.6 |
+| 02-Q2 | important | 02 | The pension contribution bracket is chosen by the auction price, not by the base | `pricing/views.py:239-251; pricing/calculator.py:213-214` | 2 | — | 2.5 |
+| 02-Q3 | important | 02 | EV/PHEV excise is always 0: no battery_capacity_kwh | `pricing/serializers.py:19; pricing/calculator.py:189-190; frontend/app/calculator/page.tsx:71-74` | 2 | 09-Q4 | 2.5 |
+| 02-Q4 | important | 02 | When tariff periods overlap, an old/random record wins, no validation | `pricing/views.py:180-200,76-87; pricing/models.py:6-11` | 2 | — | 2.5 |
+| 02-Q5 | important | 02 | The rate fallback takes the newest rate, not the previous one | `pricing/views.py:202-224` | 2 | — | 2.5 |
+| 02-Q6 | important | 02 | Tariff selection is in the view, not in the service (CLAUDE.md §1) | `pricing/views.py:160-251` | 2 | — | 2.5 |
+| 02-Q7 | important | 02 | Customs value without delivery to the UA border (not legally checked) | `pricing/calculator.py:182-183` | 2 | — | 2.5 |
+| 04-S2 | important | 04 | /api/v1/vehicles/ publicly returns the VIN of wholesale and container cars | `vehicles/views.py:11-23; vehicles/serializers.py:12-17` | 2 | 13-S5 | 2.8 |
+| 04-S3 | important | 04 | Legacy /api/calculate/ is public, hard-coded rates, float, without is_estimate | `cars/views.py:26-54; core/urls.py:34` | 2 | — | 2.8 |
+| 04-Q1 | important | 04 | max_price=abc takes down the public catalogue with 500 | `listings/views.py:29-33` | 2 | 05-Q4 | 2.8 |
+| 04-Q2 | important | 04 | No notifications about container status; the admin bypasses VALID_TRANSITIONS | `shipments/models.py:62-75; shipments/admin.py:26-33` | 2 | — | 2.10 |
+| 04-Q3 | important | 04 | An expired urgent buyout stays at the top of the B2B board | `listings/views.py:103; listings/serializers.py:26-31` | 2 | — | 2.9 |
+| 09-S2 | important | 09 | B2B on the client is checked by the self-chosen role, not by is_staff | `frontend/app/b2b/page.tsx:17` | 2 | 01-Q3 | 1.2 |
+| 09-S3 | important | 09 | Copart/IAAI photos are proxied and go to og:image without attribution (#11) | `frontend/components/listings/ListingCard.tsx:22; frontend/next.config.ts:31-33` | 2 | — | 2.11 |
+| 09-C1 | important | 09 | Calculator reference data (auctions, ports, locations, fuel) is hard-coded in the front end | `frontend/app/calculator/page.tsx:71-74,86-87,94-96,103-104,111-112` | 2 | — | 2.6 |
+| 09-C2 | important | 09 | Labels "Duty 10%", "VAT 20%" are hard-coded in the front end | `frontend/components/calculator/CalcBreakdown.tsx:35-36` | 2 | — | 2.6 |
+| 09-C3 | important | 09 | The demo banner is switched by the build flag NEXT_PUBLIC_DEMO_MODE, not by data | `frontend/components/ui/DemoBanner.tsx:4` | 2 | 12-C2 | 2.6 |
+| 09-Q3 | important | 09 | "Calculate cost" substitutes the retail price as the USD auction price | `frontend/components/listings/ListingDetail.tsx:110; frontend/app/calculator/page.tsx:25` | 2 | — | 2.6 |
+| 09-Q4 | important | 09 | No battery capacity field: EV excise is always 0 | `frontend/app/calculator/page.tsx:68-75; frontend/api/pricing.ts:4-13` | 2 | 02-Q3 | 2.5 |
+| 09-Q5 | important | 09 | The breakdown has no UA delivery, broker services, rate dates and tariffs | `frontend/components/calculator/CalcBreakdown.tsx:29-37; frontend/lib/types.ts:84-89` | 2 | — | 2.7 |
+| 09-Q6 | important | 09 | Calculator errors as raw JSON, 422 is not turned into "not configured" | `frontend/app/calculator/page.tsx:45-48` | 2 | — | 2.6 |
+| 09-Q8 | important | 09 | The dealer application reads err.detail instead of err.data: 409/field errors are not visible | `frontend/app/dealers/apply/page.tsx:64; frontend/api/client.ts:43` | 2 | 10-Q6 | 2.9 |
+| 09-Q10 | important | 09 | B2B: 403/500 errors are shown as "no lots", no pagination and filters | `frontend/app/b2b/page.tsx:23,53,64-67` | 2 | 08-Q6, 10-Q7 | 2.9 |
+| 13-S5 | important | 13 | No test for the VIN leak via /api/v1/vehicles/ | `vehicles/views.py:11-23; vehicles/tests.py:1-2` | 2 | 04-S2 | 2.8 |
+| 20-G1 | important | 20 | Nobody is notified about a new dealer application | `users/services.py:20-37`; `frontend/app/dealers/apply/page.tsx:35` | 2 | — | 2.9 |
+| 20-G3 | important | 20 | The client is linked to a container only manually, without notification | `shipments/admin.py:19` | 2 | 04-Q2 | 2.10 |
+| 03-S1 | critical | 03 | The Opendatabot key leaks into the JSON response and the DB cache via the httpx error text | `integrations/providers.py:209,212-219; integrations/views.py:173-183` | 3 | — | 1.1 |
+| 03-S2 | important | 03 | The raw registry response (raw, owners) is given to all logged-in users and stored indefinitely | `integrations/providers.py:236-238; integrations/views.py:183` | 3 | — | 3.2 |
+| 03-S3 | important | 03 | VIN/number without regex: the URL of the request to the external API can be changed | `integrations/views.py:45-47,96-101,146-158; integrations/providers.py:80,203-205` | 3 | — | 3.2 |
+| 03-S5 | important | 03 | upload_lot_photos: no size limit, no type check, no EXIF removal | `integrations/management/commands/upload_lot_photos.py:59-71` | 3 | 04-S4, 05-S1, 05-S2, 13-S8 | 1.10 |
+| 03-C1 | important | 03 | Placeholders in .env.example include the real mode with a wrong key | `.env.example (External APIs / LiqPay)` | 3 | — | 3.1 |
+| 03-Q1 | important | 03 | RegistryReport caches errors and demo responses forever | `integrations/views.py:163-181` | 3 | — | 3.2 |
+| 03-Q2 | important | 03 | A repeated import of a lot creates a second ad for the same Vehicle | `integrations/importer.py:62-70` | 3 | — | 3.3 |
+| 03-Q3 | important | 03 | A non-numeric year/engine/mileage in a lot gives 500 | `integrations/providers.py:293-297; integrations/views.py:218` | 3 | — | 3.3 |
+| 03-Q4 | important | 03 | VinReportView mixes real Opendatabot data with a stub under demo:true | `integrations/views.py:50-71` | 3 | — | 3.2 |
+| 03-Q5 | important | 03 | autoretry_for does not catch httpx errors: retries do not work | `integrations/tasks.py:12,50` | 3 | — | 3.2 |
+| 03-Q6 | important | 03 | Apify without a token gives 400 "VIN is required" instead of "not configured" | `integrations/providers.py:338-344; integrations/views.py:223-229` | 3 | — | 3.3 |
+| 06-S1 | critical | 06 | With an empty LIQPAY_PRIVATE_KEY the callback is forged, the payment → completed | `payments/liqpay_client.py:44-46,98-103; core/settings.py:302` | 4 | — | 4.1 |
+| 06-S2 | critical | 06 | Checkout: the sum and someone else's listing_id come from the client; a 0.01 payment changes the status (#24) | `payments/serializers.py:24-26,41-48; payments/views.py:74-97` | 4 | 13-S6 | 4.1 |
+| 10-Q1 | critical | 10 | Editing an ad erases the seller's phone | `frontend/app/local/[id]/edit/page.tsx:24; LocalListingForm.tsx:90,147` | 4 | — | 4.2 |
+| 05-S4 | important | 05 | Moderation bypass: editing an expired ad + RENEW makes the ad active at once | `local_listings/serializers.py:259-266; payments/views.py:33-38` | 4 | — | 4.3 |
+| 05-S5 | important | 05 | Hard deletion of an ad cascades to delete deals, reviews and reports | `local_listings/views.py:146-148; deals/models.py:12-15; reports/models.py:26-31` | 4 | — | 4.3 |
+| 05-S6 | important | 05 | Showing the phone is not logged, mass collection of numbers cannot be detected | `local_listings/views.py:364-378; core/settings.py:238` | 4 | — | 4.5 |
+| 05-S7 | important | 05 | Favourites reveal non-public (pending/hidden) ads | `favorites/views.py:31-38; favorites/serializers.py:25-67` | 4 | — | 4.4 |
+| 05-Q1 | important | 05 | A saved search loses ads approved after the task was launched | `saved_searches/tasks.py:27-31,43` | 4 | — | 4.4 |
+| 05-Q2 | important | 05 | Broken JSON of a saved search filter breaks the whole mailing task | `saved_searches/serializers.py:6-10; saved_searches/tasks.py:60-88` | 4 | — | 4.4 |
+| 05-Q3 | important | 05 | Filter and sorting by price compare different currencies | `local_listings/filters.py:41-50,88-94` | 4 | — | 4.4 |
+| 05-Q4 | important | 05 | price_min=abc gives 500 (ValidationError is not caught) | `local_listings/filters.py:41-50` | 4 | 04-Q1 | 4.4 |
+| 05-Q5 | important | 05 | A promotion can be paid for a pending/hidden/sold ad | `local_listings/views.py:405-417` | 4 | — | 4.3 |
+| 05-Q6 | important | 05 | Renewal of an expired ad is only paid, there is no free one (question to the owner) | `local_listings/tasks.py:66; payments/views.py:33-38` | 4 | — | 4.3 |
+| 05-Q7 | important | 05 | The owner cannot return a hidden ad to the catalogue | `local_listings/serializers.py:243-248` | 4 | — | 4.3 |
+| 05-Q8 | important | 05 | Favourites: an invalid listing_id gives 500, no CHECK "exactly one FK" | `favorites/views.py:26-58,66-75; favorites/models.py:27-36` | 4 | — | 4.4 |
+| 05-Q9 | important | 05 | No notifications about reports, new pending ads and hiding by report | `reports/views.py:6-8; reports/admin.py:8-18` | 4 | — | 4.5 |
+| 05-Q10 | important | 05 | The front end determines the owner by owner_name, the API does not return is_owner | `frontend/app/local/[id]/LocalListingDetail.tsx:38` | 4 | 10-Q2 | 4.2 |
+| 06-S3 | important | 06 | The callback does not check amount/currency against Payment | `payments/views.py:154-179` | 4 | — | 4.1 |
+| 06-S4 | important | 06 | Status sandbox is counted as a payment in production mode | `payments/liqpay_client.py:111` | 4 | — | 4.1 |
+| 06-S6 | important | 06 | No anti-spam limit on replies in an existing dialogue | `messaging/views.py:35-36,100; core/settings.py:215,237` | 4 | — | 4.7 |
+| 06-S7 | important | 06 | result_url/server_url are set by the client: open redirect, diversion of the callback | `payments/serializers.py:33-34; payments/views.py:80-81` | 4 | — | 4.1 |
+| 06-S8 | important | 06 | The callback has no row lock: the effect is applied repeatedly, reversed does not roll back | `payments/views.py:158-179` | 4 | — | 4.1 |
+| 06-Q1 | important | 06 | ANTISPAM_MODE=hard: starting a dialogue fails with 500 | `messaging/services.py:116-117; messaging/views.py:41-49` | 4 | — | 4.7 |
+| 06-Q2 | important | 06 | confirm_deal without a lock: two deals on one ad can be confirmed | `deals/services.py:64-80` | 4 | — | 4.6 |
+| 06-Q3 | important | 06 | propose_deal does not check the ad status (sold/hidden/expired) | `deals/services.py:31-45` | 4 | — | 4.6 |
+| 06-Q4 | important | 06 | A deal cannot be proposed again after cancellation | `deals/services.py:44; deals/models.py:41-44` | 4 | — | 4.6 |
+| 06-Q5 | important | 06 | Notification errors are swallowed by except Exception: pass | `deals/services.py:13-19; messaging/services.py:171-177` | 4 | — | 4.7 |
+| 06-Q6 | important | 06 | N+1 and loading of all messages in the dialogue list without pagination | `messaging/serializers.py:63-77; messaging/views.py:69-72` | 4 | — | 4.7 |
+| 10-Q2 | important | 10 | The owner is determined by the match of owner_name | `frontend/app/local/[id]/LocalListingDetail.tsx:38,181-202` | 4 | 05-Q10 | 4.2 |
+| 10-Q3 | important | 10 | Any saving of an active ad sends it to moderation | `LocalListingForm.tsx:141-152` | 4 | — | 4.2 |
+| 10-Q4 | important | 10 | Errors of description, contact_phone, detail, 429 are not shown in the form | `LocalListingForm.tsx:168-177` | 4 | — | 4.2 |
+| 10-Q5 | important | 10 | A photo upload error after creation is lost behind the success screen | `LocalListingForm.tsx:157-165,187-199` | 4 | — | 4.2 |
+| 10-Q6 | important | 10 | ReportButton reads err.detail instead of err.data: the reasons for refusal are not visible | `ReportButton.tsx:46; frontend/api/client.ts:43` | 4 | 09-Q8 | 4.2 |
+| 10-Q8 | important | 10 | The owner does not see their own pending/hidden ad, a sold one gives 404 | `frontend/app/local/[id]/page.tsx:10-18,40` | 4 | — | 4.3 |
+| 13-S6 | important | 13 | Tests fix the checkout sum from the client (#24) | `payments/tests.py:30-35; tests/test_e2e.py:291-298` | 4 | 06-S2 | 4.1 |
+| 07-S1 | critical | 07 | Any Listing is published at once to the official channel without moderation | `telegram_bot/signals.py:5-13` | 5 | 04-S1 | 5.2 |
+| 05-Q11 | important | 05 | C2C ads are not published to the Telegram channel | `telegram_bot/signals.py:5` | 5 | 07-Q3 | 5.3 |
+| 07-S2 | important | 07 | Wholesale lots go to the public channel when the B2B channel is empty | `telegram_bot/tasks.py:45-49` | 5 | — | 5.2 |
+| 07-S3 | important | 07 | make/model without html.escape in HTML messages: 500 and substitution of markup | `telegram_bot/handlers.py:75,95-100; telegram_bot/tasks.py:58-63` | 5 | — | 5.1 |
+| 07-Q1 | important | 07 | A busy telegram_id: IntegrityError, webhook 500 and update repeats | `telegram_bot/handlers.py:121-123; telegram_bot/views.py:99` | 5 | — | 5.1 |
+| 07-Q3 | important | 07 | C2C ads are not published to the channel | `telegram_bot/signals.py:5` | 5 | 05-Q11 | 5.3 |
+| 07-Q4 | important | 07 | No message_id of the post: it cannot be deleted, updated, protected from duplicates | `telegram_bot/signals.py:7-8; telegram_bot/tasks.py:79-98` | 5 | — | 5.2 |
+| 07-Q5 | important | 07 | .delay() in post_save without on_commit; in eager mode sleep(3) inside the request | `telegram_bot/signals.py:13; telegram_bot/tasks.py:115` | 5 | — | 5.2 |
+| 07-Q6 | important | 07 | The webhook is synchronous, without deduplication of update_id; an exception gives 500 and repeats | `telegram_bot/views.py:97-100` | 5 | — | 5.1 |
+| 20-G4 | important | 20 | The polling bot from compose removes the webhook at every restart | `telegram_bot/management/commands/run_bot.py:45`; `docker/bot_entrypoint.sh:8` | 5 | 12-S2 | 5.1 |
+| 08-Q4 | important | 08 | The mobile header has no burger menu, navigation is hidden | `frontend/components/layout/Header.tsx:41,57-91` | 6 | — | 6.1 |
+| 08-Q5 | important | 08 | Messages are not adaptive: the dialogue list has a fixed width | `frontend/app/me/messages/page.tsx:143-145` | 6 | — | 6.1 |
+| 08-Q6 | important | 08 | API errors in the cabinet are disguised as an empty state | `frontend/app/me/*/page.tsx (9 pages)` | 6 | 09-Q10, 10-Q7 | 6.2 |
+| 08-Q7 | important | 08 | Optimistic changes on error, create/delete without try/catch | `frontend/app/me/saved-searches/page.tsx:38-46 and others` | 6 | — | 6.2 |
+| 10-Q7 | important | 10 | C2C empty and error states are silent or render null | `LocalListingForm.tsx:107; frontend/app/local/[id]/edit/page.tsx:24` | 6 | 08-Q6, 09-Q10 | 6.2 |
+| 11-Q1 | important | 11 | The sitemap takes only the first page of each list | `frontend/app/sitemap.ts:10-13,19` | 6 | — | 6.3 |
+| 11-Q2 | important | 11 | Lot URLs in the sitemap do not match the canonical | `frontend/app/sitemap.ts:45; frontend/app/listings/[id]/page.tsx:43` | 6 | — | 6.3 |
+| 11-Q3 | important | 11 | Double suffix «\| AUTOforYOU» in the title of legal pages | `frontend/app/privacy/page.tsx:5; frontend/app/layout.tsx:14` | 6 | — | 6.3 |
+| 11-Q4 | important | 11 | robots does not close /me, /b2b, /local/new; they have no noindex | `frontend/app/robots.ts:10-11; frontend/app/layout.tsx:25-28` | 6 | — | 6.3 |
+| 12-S2 | critical | 12 | No HTTPS: nginx only on :80, Django redirects to a non-existent https | `nginx/nginx.conf:10,35,54-61; core/settings.py:423,429` | 7 | — | 7.1 |
+| 01-S9 | important | 01 | No CSP; HSTS in nginx is commented out | `core/settings.py:418-431; nginx/nginx.conf:61` | 7 | 12-S3 | 7.1 |
+| 01-S10 | important | 01 | DEBUG=true in production disables SECURE_* and enables the known SECRET_KEY | `core/settings.py:25-27,419; docker-compose.yml:36` | 7 | — | 7.2 |
+| 01-C1 | important | 01 | S3 is configured with settings removed in Django 5.1, media will not go to S3 | `core/settings.py:174-191` | 7 | — | 7.2 |
+| 12-S3 | important | 12 | Next pages have no HSTS, CSP and other security headers | `nginx/nginx.conf:9-62; frontend/next.config.ts:12-36` | 7 | 01-S9 | 7.1 |
+| 12-S4 | important | 12 | .dockerignore lets .claude, pgdata, dump.sql into the image | `Dockerfile.backend:25; .dockerignore:1-20` | 7 | — | 7.3 |
+| 12-S5 | important | 12 | All containers run as root | `Dockerfile.backend:13-33; Dockerfile.frontend:24-34` | 7 | — | 7.3 |
+| 12-S6 | important | 12 | There are no Postgres backups at all | `docker-compose.yml:4-23; DEPLOY_NOTES.md:7-20,146-149` | 7 | — | 7.4 |
+| 12-S8 | important | 12 | Access logs with a query string (personal data) and without rotation, no LOGGING | `docker/entrypoint.sh:32; nginx/nginx.conf; docker-compose.yml` | 7 | — | 7.2 |
+| 12-S9 | important | 12 | Throttling is bypassed by substituting X-Forwarded-For (no NUM_PROXIES) | `nginx/nginx.conf:34,45; core/settings.py:219-240` | 7 | — | 1.5 |
+| 12-S13 | important | 12 | No error monitoring (Sentry or similar) and no alerts | `requirements.txt:1-25; core/settings.py` | 7 | — | 7.6 |
+| 12-C1 | important | 12 | Part of the env variables read by the code is not described in .env*.example | `core/settings.py:312 and others; .env.example; .env.docker.example` | 7 | — | 7.7 |
+| 12-C2 | important | 12 | NEXT_PUBLIC_DEMO_MODE is not passed into the Docker build of the front end | `Dockerfile.frontend:15-19; docker-compose.yml:59-62` | 7 | 09-C3 | 2.6, 7.7 |
+| 12-Q1 | important | 12 | deploy.sh does not load .env, no git pull, no backup, no rollback | `deploy.sh:8-19,63-75` | 7 | — | 7.5 |
+| 12-Q2 | important | 12 | The deploy job is red on every push to main | `.github/workflows/ci-cd.yml:178-192` | 7 | — | 7.5 |
+| 12-Q4 | important | 12 | Incomplete healthchecks, no /healthz | `docker-compose.yml:26-28,46-51,55-67,85-140` | 7 | — | 7.3 |
+| 12-Q11 | important | 12 | DEPLOY_NOTES.md is outdated (SQLite, dumpdata) | `DEPLOY_NOTES.md:7-20,38-53,144-171,224-233` | 7 | — | 7.5 |
 
-## Итоговые счётчики
+## Summary counts
 
-Всего в реестре: **166** (критично 21, важно 145).
+Total in the register: **166** (critical 21, important 145).
 
-### По пакетам
+### By package
 
-| Пакет | Критично | Важно | Всего |
+| Package | Critical | Important | Total |
 |---|---|---|---|
 | 01 | 2 | 12 | 14 |
 | 02 | 1 | 9 | 10 |
@@ -197,11 +197,11 @@
 | 11 | 2 | 8 | 10 |
 | 12 | 2 | 15 | 17 |
 | 13 | 1 | 14 | 15 |
-| **Итого** | **21** | **145** | **166** |
+| **Total** | **21** | **145** | **166** |
 
-### По этапам брифа
+### By brief stages
 
-| Этап | Критично | Важно | Всего |
+| Stage | Critical | Important | Total |
 |---|---|---|---|
 | 0 | 0 | 9 | 9 |
 | 1 | 10 | 36 | 46 |
@@ -211,13 +211,13 @@
 | 5 | 1 | 8 | 9 |
 | 6 | 0 | 9 | 9 |
 | 7 | 1 | 16 | 17 |
-| **Итого** | **21** | **145** | **166** |
+| **Total** | **21** | **145** | **166** |
 
-### Находки «желательно» (в реестр не включены)
+### Findings «desirable» (not included in the register)
 
-Считались только S- и Q-находки с уровнем «желательно» в таблицах отчётов.
+Only the S- and Q-findings with the level «desirable» in the tables of the reports were counted.
 
-| Пакет | Желательно |
+| Package | Desirable |
 |---|---|
 | 01 | 16 |
 | 02 | 11 |
@@ -232,46 +232,46 @@
 | 11 | 10 |
 | 12 | 12 |
 | 13 | 16 |
-| **Итого** | **173** |
+| **Total** | **173** |
 
-Остальные C-находки (конфигурация) уровня в отчётах не имеют и в реестр не вошли. Оговорка: в отчёте 08 счётчик «важно 15» на 3 больше числа важных S/Q (12), то есть три C-находки 08-C* посчитаны как важные, но какие именно, отчёт не указывает (по «Итогу» это кандидаты из 08-C1…C5). В отчёте 09 счётчик «желательно 14» включает 09-C4…C6.
+The other C-findings (configuration) have no level in the reports and are not included in the register. Caveat: in the report 08 the counter «important» 15 is 3 more than the number of important S/Q (12), that is, three C-findings 08-C* were counted as important, but the report does not specify which ones (by the "Итог" these are candidates from 08-C1…C5). In the report 09 the counter «desirable» 14 includes 09-C4…C6.
 
-## Группы дублей
+## Duplicate groups
 
-- **G1. JWT в localStorage вместо httpOnly cookie (+CSRF, текст cookie-страницы):** 01-S1, 08-S1, 08-S3, 09-S1, 10-S2, 11-S5
-- **G2. Нет заявки брокеру после расчёта (главный сценарий):** 02-Q1, 07-Q2, 09-Q1
-- **G3. Нет роли broker:** 01-S7, 02-S6, 06-S9, 08-Q8 (связанные вне реестра: 06-C8)
-- **G4. Нет удаления аккаунта и выгрузки данных:** 01-S6, 08-S6, 11-S2 (связанные вне реестра: 06-S11)
-- **G5. Нет сброса/смены пароля и отзыва сессий:** 01-S3, 08-S5
-- **G6. Нет подтверждения email и капчи:** 01-S4, 01-S5, 08-S4
-- **G7. Загрузка фото: тип, размер, EXIF, имена:** 03-S5, 04-S4, 05-S1, 05-S2, 13-S8 (связанные вне реестра: 12-S7)
-- **G8. Email контрагентов / listing-buyers:** 06-S5, 10-S3, 13-S1 (связанные вне реестра: 08-S11)
-- **G9. owner_name раскрывает часть email:** 05-S3, 10-S1
-- **G10. Владелец C2C-объявления определяется на фронте по имени:** 05-Q10, 10-Q2 (связанные вне реестра: 10-S4)
-- **G11. Любой залогиненный создаёт Listing → публикация без модерации (сайт и канал):** 04-S1, 07-S1 (связанные вне реестра: 13-S12, 02-S5)
-- **G12. VIN всех авто через публичный /api/v1/vehicles/:** 04-S2, 13-S5
-- **G13. Акциз EV всегда 0 (нет ёмкости батареи):** 02-Q3, 09-Q4
-- **G14. Checkout: сумма от клиента (issue #24):** 06-S2, 13-S6 (связанные вне реестра: 06-C1)
-- **G15. C2C-объявления не публикуются в Telegram-канал:** 05-Q11, 07-Q3
-- **G16. Нет CSP и security-заголовков:** 01-S9, 12-S3 (связанные вне реестра: 08-S9)
-- **G17. Нечисловой фильтр цены → ValidationError → 500:** 04-Q1, 05-Q4
-- **G18. Фронт читает err.detail вместо err.data:** 09-Q8, 10-Q6
-- **G19. Любой 401 редиректит гостя на /login:** 08-Q2, 09-Q7
-- **G20. Ошибки API маскируются под пустое состояние:** 08-Q6, 09-Q10, 10-Q7
-- **G21. Демо-флаг — переменная сборки NEXT_PUBLIC_DEMO_MODE:** 09-C3, 12-C2 (связанные вне реестра: 02-C2, 02-C3, 08-C2, 11-C11)
-- **G22. Самовыбранная role используется как признак прав:** 01-Q3, 09-S2 (связанные вне реестра: 04-S6, 05-Q22)
+- **G1. JWT in localStorage instead of httpOnly cookie (+CSRF, text of the cookie page):** 01-S1, 08-S1, 08-S3, 09-S1, 10-S2, 11-S5
+- **G2. No request to the broker after the calculation (the main scenario):** 02-Q1, 07-Q2, 09-Q1
+- **G3. No broker role:** 01-S7, 02-S6, 06-S9, 08-Q8 (related outside the register: 06-C8)
+- **G4. No account deletion and data export:** 01-S6, 08-S6, 11-S2 (related outside the register: 06-S11)
+- **G5. No password reset/change and session revocation:** 01-S3, 08-S5
+- **G6. No email confirmation and CAPTCHA:** 01-S4, 01-S5, 08-S4
+- **G7. Photo upload: type, size, EXIF, names:** 03-S5, 04-S4, 05-S1, 05-S2, 13-S8 (related outside the register: 12-S7)
+- **G8. Counterparties' email / listing-buyers:** 06-S5, 10-S3, 13-S1 (related outside the register: 08-S11)
+- **G9. owner_name reveals part of the email:** 05-S3, 10-S1
+- **G10. The owner of a C2C ad is determined on the front end by name:** 05-Q10, 10-Q2 (related outside the register: 10-S4)
+- **G11. Any logged-in user creates a Listing → publication without moderation (site and channel):** 04-S1, 07-S1 (related outside the register: 13-S12, 02-S5)
+- **G12. VIN of all cars via the public /api/v1/vehicles/:** 04-S2, 13-S5
+- **G13. EV excise always 0 (no battery capacity):** 02-Q3, 09-Q4
+- **G14. Checkout: the sum from the client (issue #24):** 06-S2, 13-S6 (related outside the register: 06-C1)
+- **G15. C2C ads are not published to the Telegram channel:** 05-Q11, 07-Q3
+- **G16. No CSP and security headers:** 01-S9, 12-S3 (related outside the register: 08-S9)
+- **G17. Non-numeric price filter → ValidationError → 500:** 04-Q1, 05-Q4
+- **G18. The front end reads err.detail instead of err.data:** 09-Q8, 10-Q6
+- **G19. Any 401 redirects a guest to /login:** 08-Q2, 09-Q7
+- **G20. API errors disguised as an empty state:** 08-Q6, 09-Q10, 10-Q7
+- **G21. Demo flag — the build variable NEXT_PUBLIC_DEMO_MODE:** 09-C3, 12-C2 (related outside the register: 02-C2, 02-C3, 08-C2, 11-C11)
+- **G22. The self-chosen role is used as a sign of rights:** 01-Q3, 09-S2 (related outside the register: 04-S6, 05-Q22)
 
-Всего групп дублей: **22**.
+Total duplicate groups: **22**.
 
-## Желательные
+## Desirable
 
-Добавлено на шаге 11 (часть 2). Строки реестра выше не менялись. Сюда вошли все находки уровня «желательно» из отчётов 01–13 (173) и C-находки без уровня (109), всего 282. Подробное «суть – решение – куда» по каждой находке — в `docs/audit/31_LEFTOVERS.md`, раздел 6. Находка с двумя задачами указана в обеих строках; основное назначение — первое в 31_LEFTOVERS. Этап 9 — «После запуска»; «не делаем» — причина в одну фразу в 31_LEFTOVERS, 6.3–6.4.
+Added at step 11 (part 2). The rows of the register above were not changed. Here are all findings of the level «desirable» from the reports 01–13 (173) and C-findings without a level (109), in total 282. The detailed "essence – decision – where" for each finding is in `docs/audit/31_LEFTOVERS.md`, section 6. A finding with two tasks is listed in both rows; its main place is the first one in 31_LEFTOVERS. Stage 9 — "After launch"; "not doing" — the reason in one phrase in 31_LEFTOVERS, 6.3–6.4.
 
-Итог: в задачу — 255, этап 9 — 14, не делаем — 13.
+Result: into a task — 255, stage 9 — 14, not doing — 13.
 
-### В задачу X.Y
+### Into task X.Y
 
-| Задача | Находки |
+| Task | Findings |
 |---|---|
 | 0.2 | 13-Q10, 13-Q15, 13-C1, 13-C2 |
 | 0.3 | 13-Q3, 13-Q4, 13-Q7, 13-Q8, 13-Q9, 13-Q10 |
@@ -287,8 +287,8 @@
 | 1.7 | 01-S12, 01-Q4, 01-C6 |
 | 1.8 | 01-S17, 06-S11 |
 | 1.9 | 06-S12, 08-S11, 10-S4 |
-| 1.10b | 12-S7, сценарий 23-P53 |
-| 1.12 | 11-S7 (клиентская часть — Н-32), 11-S8, 08-C1, 11-C1, 11-C2, 11-C3, 11-C4, 11-C5 |
+| 1.10b | 12-S7, scenario 23-P53 |
+| 1.12 | 11-S7 (client part — Н-32), 11-S8, 08-C1, 11-C1, 11-C2, 11-C3, 11-C4, 11-C5 |
 | 2.2 | 07-C1, 07-C2, 07-C3 |
 | 2.5 | 02-S4, 02-Q9, 02-Q10, 02-Q14, 02-Q15, 13-Q14, 02-C6, 02-C7, 02-C14 |
 | 2.6 | 02-S3, 02-Q8, 09-S5, 09-Q11, 02-C1, 02-C2, 02-C3, 02-C4, 02-C5, 02-C11, 02-C13, 09-C5, 09-C6, 04-C2 |
@@ -306,7 +306,7 @@
 | 4.4 | 05-Q15, 05-Q21, 09-Q13, 09-Q16, 10-Q13, 10-Q14, 10-Q17, 10-C4, 10-C5, 10-C6, 05-C5 |
 | 4.5 | 05-S10, 05-Q16, 05-Q17, 05-Q18, 05-Q20, 13-S11, 05-C3 |
 | 4.6 | 06-Q8, 06-Q12 |
-| 4.7 | 06-Q7, 06-Q9, 06-Q11, 06-Q13, 06-C5, 06-C7, 06-C8 (зависимость 4.7 ← 1.2) |
+| 4.7 | 06-Q7, 06-Q9, 06-Q11, 06-Q13, 06-C5, 06-C7, 06-C8 (dependency 4.7 ← 1.2) |
 | 5.1 | 07-S4, 07-S8, 07-Q9, 07-C4 |
 | 5.2 | 07-Q7, 07-Q10, 07-Q14, 07-C6, 07-C7, 07-C8 |
 | 5.4 | 07-S5, 07-S6, 07-S7, 07-Q11, 07-Q12, 07-Q13, 08-C4 |
@@ -322,266 +322,266 @@
 | 7.6 | 08-Q17 |
 | 7.7 | 06-C10, 05-C6, 12-C9 |
 
-Примечание: вторичные назначения (например, 07-C1 в 5.4 вместе с 2.2, 03-S4 и 07-S9 в 7.2 вместе с 3.4) перечислены в 31_LEFTOVERS, раздел 6; в таблице выше счёт идёт по основному назначению. Дописаны строки в файлы задач 1.2, 1.3, 1.4, 1.7, 1.9, 2.5, 2.6, 2.8, 2.9, 2.11, 3.2, 4.1, 4.2, 4.4, 4.5, 4.7, 6.3, 6.4, 7.2, 7.7.
+Note: secondary assignments (for example 07-C1 in 5.4 together with 2.2, and 03-S4 and 07-S9 in 7.2 together with 3.4) are listed in 31_LEFTOVERS, section 6; the table above counts by the main assignment. Rows were added to the task files 1.2, 1.3, 1.4, 1.7, 1.9, 2.5, 2.6, 2.8, 2.9, 2.11, 3.2, 4.1, 4.2, 4.4, 4.5, 4.7, 6.3, 6.4, 7.2, 7.7.
 
-### Этап 9
+### Stage 9
 
-01-Q5, 02-Q11, 02-Q12, 04-Q7, 05-Q12 (Н-14: E5 и E9.1), 06-Q10, 08-Q15, 09-Q17, 11-Q7 (Н-12), 11-Q9 (Н-35), 11-Q10 (Н-35), 11-Q11 (с Н-32), 01-C5, 01-C11.
+01-Q5, 02-Q11, 02-Q12, 04-Q7, 05-Q12 (Н-14: E5 and E9.1), 06-Q10, 08-Q15, 09-Q17, 11-Q7 (Н-12), 11-Q9 (Н-35), 11-Q10 (Н-35), 11-Q11 (with Н-32), 01-C5, 01-C11.
 
-### Не делаем
+### Not doing
 
-01-Q6, 01-Q8, 04-Q10, 04-Q11, 06-Q16, 02-C9 и 02-C10 (значения вводит владелец в админке), 08-C6, 04-C6, 12-C8, 06-C4, 06-C6, 06-C9.
+01-Q6, 01-Q8, 04-Q10, 04-Q11, 06-Q16, 02-C9 and 02-C10 (values are entered by the owner in the admin), 08-C6, 04-C6, 12-C8, 06-C4, 06-C6, 06-C9.
 
-## Пункты эталона уровня «Запуск»
+## Benchmark items of the level «Launch»
 
-Добавлено на шаге 14. Сюда вошли все пункты эталона, у которых в отчётах `docs/audit/31_PARITY_A_B.md` … `39_PARITY_Q_R.md` в колонке «Приоритет» стоит «Запуск». Пакеты: E1 — A, B; E2 — C, D; E3 — E, F; E4 — G, H; E5 — I, J; E6 — K, L; E7 — M, N; E8 — O, P; E9 — Q, R. Номера новых задач Н-NN переведены через раздел 2 в `docs/audit/32_NEW_TASKS_INDEX.md`; решения по «Рост» взяты из `docs/ANSWERS.md`. Расхождения с общей таблицей Н-пунктов: F2.3, E9.1 и G5.x в отчётах помечены «Рост», поэтому в этот раздел не входят (их сбор с запуска ведут 8.8 и 4.4).
+Added at step 14. Here are all benchmark items whose "Priority" column reads «Launch» in the reports `docs/audit/31_PARITY_A_B.md` … `39_PARITY_Q_R.md`. Packages: E1 — A, B; E2 — C, D; E3 — E, F; E4 — G, H; E5 — I, J; E6 — K, L; E7 — M, N; E8 — O, P; E9 — Q, R. The numbers of the new tasks Н-NN are taken from section 2 in `docs/audit/32_NEW_TASKS_INDEX.md`; the decisions on "Growth" are taken from `docs/ANSWERS.md`. Discrepancies with the general table of Н-items: F2.3, E9.1 and G5.x are marked "Growth" in the reports, so they are not in this section (their collection from the launch is handled by 8.8 and 4.4).
 
-Счётчики: всего пунктов **207**; в задачах этапов 0–8 — **203**; ушло в этап 9 по ANSWERS (Рост) — **2** (I4, P4.3); со статусом «есть» (задача не нужна) — **2** (C5.1, C6.1). По пакетам: E1 — 19, E2 — 20, E3 — 15, E4 — 23, E5 — 18, E6 — 28, E7 — 26, E8 — 27, E9 — 31.
+Counts: total items **207**; in tasks of stages 0–8 — **203**; moved to stage 9 by ANSWERS (Growth) — **2** (I4, P4.3); with status "present" (no task needed) — **2** (C5.1, C6.1). By package: E1 — 19, E2 — 20, E3 — 15, E4 — 23, E5 — 18, E6 — 28, E7 — 26, E8 — 27, E9 — 31.
 
-| Пункт | Пакет | Статус | Задача |
+| Item | Package | Status | Task |
 |---|---|---|---|
-| A1.1 | E1 | нет | 8.1 |
-| A2.2 | E1 | нет | 8.3 |
-| A3.1 | E1 | частично | 8.2 |
-| A3.2 | E1 | нет | 8.2 |
-| A4.3 | E1 | уже в задаче | 4.4 |
-| A4.4 | E1 | уже в задаче | 3.4 |
-| A5.1 | E1 | частично | 4.2 |
-| A5.2 | E1 | уже в задаче | 3.2 |
-| A5.6 | E1 | частично | 4.2 |
-| B2.1 | E1 | частично | 3.2 |
-| B3.2 | E1 | нет | 8.3 |
-| B3.3 | E1 | нет | 8.3 |
-| B4.1 | E1 | частично | 4.2, 8.4 |
-| B4.3 | E1 | нет | 8.4 |
-| B4.4 | E1 | уже в задаче | 1.10 |
-| B5.1 | E1 | нет | 8.5 |
-| B5.2 | E1 | частично | 8.5 |
-| B6.2 | E1 | частично | 4.2, 6.4 |
-| B7.2 | E1 | нет | 8.5 |
-| C1.1 | E2 | частично | 1.2 |
-| C1.3 | E2 | частично | 4.5 |
-| C1.4 | E2 | уже в задаче | 2.8, 5.2 |
-| C2.1 | E2 | частично | 8.5 |
-| C3.3 | E2 | уже в задаче | 4.5 |
-| C4.1 | E2 | частично | 4.2, 4.3 |
-| C4.2 | E2 | уже в задаче | 4.3 |
-| C4.3 | E2 | уже в задаче | 4.3 |
-| C4.4 | E2 | нет | 4.2, 4.3 |
-| C5.1 | E2 | есть | —есть |
-| C5.2 | E2 | частично | 4.5, 1.2 |
-| C6.1 | E2 | есть | —есть |
-| C6.4 | E2 | нет | 1.13 |
-| C7.1 | E2 | нет | 1.13 |
-| C7.2 | E2 | нет | 1.13, 1.12 |
-| C8.1 | E2 | нет | 8.6 |
-| D1.1 | E2 | частично | 8.6 |
-| D2.1 | E2 | уже в задаче | 1.6 |
-| D2.4 | E2 | уже в задаче | 1.2 |
-| D3.1 | E2 | частично | 8.6, 1.9 |
-| E1.1 | E3 | частично | 4.4, 8.3 |
-| E1.8 | E3 | нет | 8.3 |
-| E2.1 | E3 | частично | 4.4, 8.3 |
-| E3.3 | E3 | уже в задаче | 4.4 |
-| E4.2 | E3 | частично | 6.3 |
-| E4.3 | E3 | частично | 6.3 |
-| E6.1 | E3 | частично | 8.3 |
-| E7.1 | E3 | уже в задаче | 4.4 |
-| E7.2 | E3 | частично | 4.4 |
-| F2.2 | E3 | нет | 8.3 |
-| F3.2 | E3 | нет | 1.6, 4.5 |
-| F3.3 | E3 | уже в задаче | 4.5 |
-| F5.2 | E3 | частично | 6.3 |
-| F6.1 | E3 | частично | 4.3 |
-| F6.2 | E3 | частично | 4.3 |
-| G1.3 | E4 | нет | 4.3 |
-| G1.4 | E4 | уже в задаче | 4.3 |
-| G2.1 | E4 | уже в задаче | 4.3 |
-| G2.2 | E4 | уже в задаче | 4.3 |
-| G2.3 | E4 | частично | 4.3, 4.7 |
-| G2.4 | E4 | нет | 4.3 |
-| G2.5 | E4 | нет | 4.3 |
-| G2.6 | E4 | частично | 4.3 |
-| G4.1 | E4 | уже в задаче | 4.2, 4.3 |
-| G4.2 | E4 | частично | 4.3 |
-| G4.3 | E4 | частично | 4.3 |
-| G4.4 | E4 | уже в задаче | 4.3 |
-| G4.5 | E4 | уже в задаче | 4.3 |
-| H1.2 | E4 | частично | 4.3 |
-| H2.3 | E4 | уже в задаче | 4.4 |
-| H4.3 | E4 | нет | 4.9 |
-| H5.1 | E4 | уже в задаче | 1.7 |
-| H5.3 | E4 | уже в задаче | 1.8 |
-| H5.6 | E4 | уже в задаче | 1.8 |
-| H5.7 | E4 | уже в задаче | 1.8 |
-| H6.1 | E4 | нет | 4.9 |
-| H6.2 | E4 | уже в задаче | 4.1 |
-| H7.2 | E4 | уже в задаче | 2.1, 2.3, 2.4 |
-| I1.6 | E5 | частично | 4.1 |
-| I1.7 | E5 | уже в задаче | 4.3, 4.1 |
-| I3.1 | E5 | уже в задаче | 4.1 |
-| I3.2 | E5 | уже в задаче | 4.1 |
-| I3.3 | E5 | уже в задаче | 4.1 |
-| I3.4 | E5 | уже в задаче | 4.1, 3.4 |
-| I3.5 | E5 | частично | 4.1 |
-| I3.8 | E5 | уже в задаче | 3.4, 4.1 |
-| I3.9 | E5 | частично | 7.7 |
-| I4 | E5 | нет | 9.17 (Рост по ANSWERS) |
-| J1.2 | E5 | уже в задаче | 1.2 |
-| J1.3 | E5 | уже в задаче | 2.9 |
-| J1.4 | E5 | уже в задаче | 1.2, 8.6 |
-| J1.5 | E5 | частично | 3.4 |
-| J1.6 | E5 | уже в задаче | 2.9 |
-| J2.1 | E5 | нет | 8.6 |
-| J4.1 | E5 | уже в задаче | 2.9 |
-| J4.2 | E5 | уже в задаче | 2.9, 1.4, 1.2 |
-| K1.4 | E6 | уже в задаче | 2.7 |
-| K1.5 | E6 | уже в задаче | 2.7 |
-| K1.6 | E6 | уже в задаче | 2.6, 2.3 |
-| K3.1 | E6 | уже в задаче | 2.1, 2.3 |
-| K3.2 | E6 | уже в задаче | 2.1 |
-| K3.3 | E6 | нет | 2.1, 2.2, 2.3, 2.4 |
-| K3.4 | E6 | уже в задаче | 2.1 |
-| K4.1 | E6 | уже в задаче | 2.4 |
-| K4.4 | E6 | уже в задаче | 2.4 |
-| K5.1 | E6 | уже в задаче | 2.2 |
-| K5.2 | E6 | нет | 2.12 |
-| K5.3 | E6 | частично | 2.12 |
-| K6.1 | E6 | частично | 2.3, 2.4 |
-| K6.2 | E6 | уже в задаче | 2.10 |
-| K6.4 | E6 | уже в задаче | 2.10 |
-| K6.5 | E6 | уже в задаче | 2.10 |
-| K7.1 | E6 | нет | 2.13 |
-| K7.2 | E6 | нет | 2.13 |
-| L1.3 | E6 | уже в задаче | 2.2, 4.7, 5.4 |
-| L2.1 | E6 | частично | 3.4, 2.12 |
-| L3.1 | E6 | уже в задаче | 1.6 |
-| L3.2 | E6 | уже в задаче | 1.7 |
-| L3.3 | E6 | уже в задаче | 4.5, 3.4 |
-| L3.4 | E6 | частично | 4.3 |
-| L3.6 | E6 | частично | 4.4 |
-| L4.1 | E6 | уже в задаче | 5.4 |
-| L4.2 | E6 | уже в задаче | 5.4 |
-| L4.3 | E6 | уже в задаче | 5.4 |
-| M1.1 | E7 | уже в задаче | 1.5 |
-| M1.2 | E7 | уже в задаче | 1.6, 1.7 |
-| M1.3 | E7 | частично | 4.5 |
-| M1.4 | E7 | частично | 4.7 |
-| M1.5 | E7 | частично | 2.1, 2.6 |
-| M1.6 | E7 | частично | 4.5 |
-| M2.2 | E7 | уже в задаче | 4.5 |
-| M2.3 | E7 | частично | 1.9, 2.8 |
-| M2.4 | E7 | частично | 4.2, 4.7 |
-| M3.2 | E7 | частично | 4.7 |
-| M4.1 | E7 | частично | 7.2, 1.12 |
-| M4.2 | E7 | уже в задаче | 7.2, 7.6, 1.1 |
-| M5.1 | E7 | частично | 1.1 |
-| M5.2 | E7 | уже в задаче | 1.1 |
-| M5.3 | E7 | уже в задаче | 1.1, 7.2 |
-| N1.1 | E7 | частично | 6.4 |
-| N1.2 | E7 | частично | 6.4 |
-| N2.1 | E7 | уже в задаче | 1.12 |
-| N2.2 | E7 | уже в задаче | 1.12 |
-| N3.2 | E7 | частично | 1.12 |
-| N4.1 | E7 | частично | 1.14 |
-| N4.2 | E7 | частично | 1.14 |
-| N4.3 | E7 | частично | 1.14 |
-| N4.4 | E7 | частично | 1.12, 0.5, 1.14 |
-| N5.1 | E7 | нет | 1.14 |
-| N6.1 | E7 | частично | 8.5 |
-| O1.1 | E8 | частично | 6.3 |
-| O1.2 | E8 | частично | 6.3 |
-| O1.3 | E8 | частично | 6.3 |
-| O1.5 | E8 | частично | 6.3 |
-| O1.6 | E8 | частично | 6.3 |
-| O2.1 | E8 | нет | 2.1, 2.2, 2.3, 2.4 |
-| O2.2 | E8 | нет | 2.14 |
-| O2.3 | E8 | нет | 2.14 |
-| O3.1 | E8 | частично | 1.14, 3.5 |
-| O3.2 | E8 | нет | 3.5 |
-| O3.4 | E8 | нет | 3.5, 1.12 |
-| O6.1 | E8 | нет | 6.5 |
-| O6.2 | E8 | частично | 8.4, 2.11, 6.5 |
-| O6.4 | E8 | частично | 7.1, 6.5 |
-| P1.2 | E8 | нет | 8.7, 2.6 |
-| P1.4 | E8 | частично | 8.7 |
-| P2.2 | E8 | уже в задаче | 2.2, 5.4 |
-| P2.3 | E8 | частично | 1.12, 2.13 |
-| P2.5 | E8 | уже в задаче | 2.13 |
-| P3.1 | E8 | частично | 1.2, 2.4 |
-| P3.2 | E8 | частично | 1.2, 1.11 |
-| P3.3 | E8 | частично | 1.2 |
-| P3.4 | E8 | уже в задаче | 1.13 |
-| P4.3 | E8 | нет | 9.33 (Рост по ANSWERS) |
-| P5.1 | E8 | уже в задаче | 3.1 |
-| P5.2 | E8 | уже в задаче | 3.1, 3.2, 3.3, 3.4, 7.7 |
-| P5.3 | E8 | частично | 3.1, 1.6, 7.6, 3.5 |
-| Q1.1 | E9 | уже в задаче | 7.4 |
-| Q1.2 | E9 | уже в задаче | 7.4 |
-| Q1.3 | E9 | уже в задаче | 7.4 |
-| Q1.4 | E9 | уже в задаче | 7.4 |
-| Q2.1 | E9 | уже в задаче | 7.6 |
-| Q2.2 | E9 | уже в задаче | 7.3 |
-| Q2.3 | E9 | частично | 7.6, 7.3, 7.7 |
-| Q2.4 | E9 | частично | 7.6, 2.12 |
-| Q2.5 | E9 | уже в задаче | 7.2 |
-| Q3.1 | E9 | частично | 2.12, 3.4, 8.9 |
-| Q3.2 | E9 | нет | 8.9 |
-| Q3.5 | E9 | частично | 4.3, 2.12 |
-| Q3.6 | E9 | частично | 1.7, 2.6, 4.5, 7.2, 1.13 |
-| Q3.7 | E9 | уже в задаче | 7.3 |
-| Q4.1 | E9 | нет | 4.1, 1.12, 6.4 |
-| Q5.2 | E9 | уже в задаче | 7.5 |
-| Q5.3 | E9 | уже в задаче | 0.1 |
-| Q5.4 | E9 | уже в задаче | 7.5 |
-| R1.1 | E9 | частично | 6.1 |
-| R1.2 | E9 | уже в задаче | 0.4, 6.1 |
-| R1.3 | E9 | нет | 7.7, 6.5 |
-| R2.1 | E9 | уже в задаче | 6.1 |
-| R2.2 | E9 | нет | 6.6 |
-| R3.1 | E9 | частично | 6.2 |
-| R3.2 | E9 | уже в задаче | 6.2 |
-| R3.4 | E9 | частично | 7.6, 7.1, 7.5 |
-| R4.1 | E9 | уже в задаче | 6.5 |
-| R4.2 | E9 | частично | 6.5 |
-| R4.3 | E9 | уже в задаче | 6.5 |
-| R4.4 | E9 | частично | 6.5 |
-| R6.1 | E9 | частично | 6.4, 1.12 |
+| A1.1 | E1 | missing | 8.1 |
+| A2.2 | E1 | missing | 8.3 |
+| A3.1 | E1 | partial | 8.2 |
+| A3.2 | E1 | missing | 8.2 |
+| A4.3 | E1 | already in task | 4.4 |
+| A4.4 | E1 | already in task | 3.4 |
+| A5.1 | E1 | partial | 4.2 |
+| A5.2 | E1 | already in task | 3.2 |
+| A5.6 | E1 | partial | 4.2 |
+| B2.1 | E1 | partial | 3.2 |
+| B3.2 | E1 | missing | 8.3 |
+| B3.3 | E1 | missing | 8.3 |
+| B4.1 | E1 | partial | 4.2, 8.4 |
+| B4.3 | E1 | missing | 8.4 |
+| B4.4 | E1 | already in task | 1.10 |
+| B5.1 | E1 | missing | 8.5 |
+| B5.2 | E1 | partial | 8.5 |
+| B6.2 | E1 | partial | 4.2, 6.4 |
+| B7.2 | E1 | missing | 8.5 |
+| C1.1 | E2 | partial | 1.2 |
+| C1.3 | E2 | partial | 4.5 |
+| C1.4 | E2 | already in task | 2.8, 5.2 |
+| C2.1 | E2 | partial | 8.5 |
+| C3.3 | E2 | already in task | 4.5 |
+| C4.1 | E2 | partial | 4.2, 4.3 |
+| C4.2 | E2 | already in task | 4.3 |
+| C4.3 | E2 | already in task | 4.3 |
+| C4.4 | E2 | missing | 4.2, 4.3 |
+| C5.1 | E2 | present | —present |
+| C5.2 | E2 | partial | 4.5, 1.2 |
+| C6.1 | E2 | present | —present |
+| C6.4 | E2 | missing | 1.13 |
+| C7.1 | E2 | missing | 1.13 |
+| C7.2 | E2 | missing | 1.13, 1.12 |
+| C8.1 | E2 | missing | 8.6 |
+| D1.1 | E2 | partial | 8.6 |
+| D2.1 | E2 | already in task | 1.6 |
+| D2.4 | E2 | already in task | 1.2 |
+| D3.1 | E2 | partial | 8.6, 1.9 |
+| E1.1 | E3 | partial | 4.4, 8.3 |
+| E1.8 | E3 | missing | 8.3 |
+| E2.1 | E3 | partial | 4.4, 8.3 |
+| E3.3 | E3 | already in task | 4.4 |
+| E4.2 | E3 | partial | 6.3 |
+| E4.3 | E3 | partial | 6.3 |
+| E6.1 | E3 | partial | 8.3 |
+| E7.1 | E3 | already in task | 4.4 |
+| E7.2 | E3 | partial | 4.4 |
+| F2.2 | E3 | missing | 8.3 |
+| F3.2 | E3 | missing | 1.6, 4.5 |
+| F3.3 | E3 | already in task | 4.5 |
+| F5.2 | E3 | partial | 6.3 |
+| F6.1 | E3 | partial | 4.3 |
+| F6.2 | E3 | partial | 4.3 |
+| G1.3 | E4 | missing | 4.3 |
+| G1.4 | E4 | already in task | 4.3 |
+| G2.1 | E4 | already in task | 4.3 |
+| G2.2 | E4 | already in task | 4.3 |
+| G2.3 | E4 | partial | 4.3, 4.7 |
+| G2.4 | E4 | missing | 4.3 |
+| G2.5 | E4 | missing | 4.3 |
+| G2.6 | E4 | partial | 4.3 |
+| G4.1 | E4 | already in task | 4.2, 4.3 |
+| G4.2 | E4 | partial | 4.3 |
+| G4.3 | E4 | partial | 4.3 |
+| G4.4 | E4 | already in task | 4.3 |
+| G4.5 | E4 | already in task | 4.3 |
+| H1.2 | E4 | partial | 4.3 |
+| H2.3 | E4 | already in task | 4.4 |
+| H4.3 | E4 | missing | 4.9 |
+| H5.1 | E4 | already in task | 1.7 |
+| H5.3 | E4 | already in task | 1.8 |
+| H5.6 | E4 | already in task | 1.8 |
+| H5.7 | E4 | already in task | 1.8 |
+| H6.1 | E4 | missing | 4.9 |
+| H6.2 | E4 | already in task | 4.1 |
+| H7.2 | E4 | already in task | 2.1, 2.3, 2.4 |
+| I1.6 | E5 | partial | 4.1 |
+| I1.7 | E5 | already in task | 4.3, 4.1 |
+| I3.1 | E5 | already in task | 4.1 |
+| I3.2 | E5 | already in task | 4.1 |
+| I3.3 | E5 | already in task | 4.1 |
+| I3.4 | E5 | already in task | 4.1, 3.4 |
+| I3.5 | E5 | partial | 4.1 |
+| I3.8 | E5 | already in task | 3.4, 4.1 |
+| I3.9 | E5 | partial | 7.7 |
+| I4 | E5 | missing | 9.17 (Growth per ANSWERS) |
+| J1.2 | E5 | already in task | 1.2 |
+| J1.3 | E5 | already in task | 2.9 |
+| J1.4 | E5 | already in task | 1.2, 8.6 |
+| J1.5 | E5 | partial | 3.4 |
+| J1.6 | E5 | already in task | 2.9 |
+| J2.1 | E5 | missing | 8.6 |
+| J4.1 | E5 | already in task | 2.9 |
+| J4.2 | E5 | already in task | 2.9, 1.4, 1.2 |
+| K1.4 | E6 | already in task | 2.7 |
+| K1.5 | E6 | already in task | 2.7 |
+| K1.6 | E6 | already in task | 2.6, 2.3 |
+| K3.1 | E6 | already in task | 2.1, 2.3 |
+| K3.2 | E6 | already in task | 2.1 |
+| K3.3 | E6 | missing | 2.1, 2.2, 2.3, 2.4 |
+| K3.4 | E6 | already in task | 2.1 |
+| K4.1 | E6 | already in task | 2.4 |
+| K4.4 | E6 | already in task | 2.4 |
+| K5.1 | E6 | already in task | 2.2 |
+| K5.2 | E6 | missing | 2.12 |
+| K5.3 | E6 | partial | 2.12 |
+| K6.1 | E6 | partial | 2.3, 2.4 |
+| K6.2 | E6 | already in task | 2.10 |
+| K6.4 | E6 | already in task | 2.10 |
+| K6.5 | E6 | already in task | 2.10 |
+| K7.1 | E6 | missing | 2.13 |
+| K7.2 | E6 | missing | 2.13 |
+| L1.3 | E6 | already in task | 2.2, 4.7, 5.4 |
+| L2.1 | E6 | partial | 3.4, 2.12 |
+| L3.1 | E6 | already in task | 1.6 |
+| L3.2 | E6 | already in task | 1.7 |
+| L3.3 | E6 | already in task | 4.5, 3.4 |
+| L3.4 | E6 | partial | 4.3 |
+| L3.6 | E6 | partial | 4.4 |
+| L4.1 | E6 | already in task | 5.4 |
+| L4.2 | E6 | already in task | 5.4 |
+| L4.3 | E6 | already in task | 5.4 |
+| M1.1 | E7 | already in task | 1.5 |
+| M1.2 | E7 | already in task | 1.6, 1.7 |
+| M1.3 | E7 | partial | 4.5 |
+| M1.4 | E7 | partial | 4.7 |
+| M1.5 | E7 | partial | 2.1, 2.6 |
+| M1.6 | E7 | partial | 4.5 |
+| M2.2 | E7 | already in task | 4.5 |
+| M2.3 | E7 | partial | 1.9, 2.8 |
+| M2.4 | E7 | partial | 4.2, 4.7 |
+| M3.2 | E7 | partial | 4.7 |
+| M4.1 | E7 | partial | 7.2, 1.12 |
+| M4.2 | E7 | already in task | 7.2, 7.6, 1.1 |
+| M5.1 | E7 | partial | 1.1 |
+| M5.2 | E7 | already in task | 1.1 |
+| M5.3 | E7 | already in task | 1.1, 7.2 |
+| N1.1 | E7 | partial | 6.4 |
+| N1.2 | E7 | partial | 6.4 |
+| N2.1 | E7 | already in task | 1.12 |
+| N2.2 | E7 | already in task | 1.12 |
+| N3.2 | E7 | partial | 1.12 |
+| N4.1 | E7 | partial | 1.14 |
+| N4.2 | E7 | partial | 1.14 |
+| N4.3 | E7 | partial | 1.14 |
+| N4.4 | E7 | partial | 1.12, 0.5, 1.14 |
+| N5.1 | E7 | missing | 1.14 |
+| N6.1 | E7 | partial | 8.5 |
+| O1.1 | E8 | partial | 6.3 |
+| O1.2 | E8 | partial | 6.3 |
+| O1.3 | E8 | partial | 6.3 |
+| O1.5 | E8 | partial | 6.3 |
+| O1.6 | E8 | partial | 6.3 |
+| O2.1 | E8 | missing | 2.1, 2.2, 2.3, 2.4 |
+| O2.2 | E8 | missing | 2.14 |
+| O2.3 | E8 | missing | 2.14 |
+| O3.1 | E8 | partial | 1.14, 3.5 |
+| O3.2 | E8 | missing | 3.5 |
+| O3.4 | E8 | missing | 3.5, 1.12 |
+| O6.1 | E8 | missing | 6.5 |
+| O6.2 | E8 | partial | 8.4, 2.11, 6.5 |
+| O6.4 | E8 | partial | 7.1, 6.5 |
+| P1.2 | E8 | missing | 8.7, 2.6 |
+| P1.4 | E8 | partial | 8.7 |
+| P2.2 | E8 | already in task | 2.2, 5.4 |
+| P2.3 | E8 | partial | 1.12, 2.13 |
+| P2.5 | E8 | already in task | 2.13 |
+| P3.1 | E8 | partial | 1.2, 2.4 |
+| P3.2 | E8 | partial | 1.2, 1.11 |
+| P3.3 | E8 | partial | 1.2 |
+| P3.4 | E8 | already in task | 1.13 |
+| P4.3 | E8 | missing | 9.33 (Growth per ANSWERS) |
+| P5.1 | E8 | already in task | 3.1 |
+| P5.2 | E8 | already in task | 3.1, 3.2, 3.3, 3.4, 7.7 |
+| P5.3 | E8 | partial | 3.1, 1.6, 7.6, 3.5 |
+| Q1.1 | E9 | already in task | 7.4 |
+| Q1.2 | E9 | already in task | 7.4 |
+| Q1.3 | E9 | already in task | 7.4 |
+| Q1.4 | E9 | already in task | 7.4 |
+| Q2.1 | E9 | already in task | 7.6 |
+| Q2.2 | E9 | already in task | 7.3 |
+| Q2.3 | E9 | partial | 7.6, 7.3, 7.7 |
+| Q2.4 | E9 | partial | 7.6, 2.12 |
+| Q2.5 | E9 | already in task | 7.2 |
+| Q3.1 | E9 | partial | 2.12, 3.4, 8.9 |
+| Q3.2 | E9 | missing | 8.9 |
+| Q3.5 | E9 | partial | 4.3, 2.12 |
+| Q3.6 | E9 | partial | 1.7, 2.6, 4.5, 7.2, 1.13 |
+| Q3.7 | E9 | already in task | 7.3 |
+| Q4.1 | E9 | missing | 4.1, 1.12, 6.4 |
+| Q5.2 | E9 | already in task | 7.5 |
+| Q5.3 | E9 | already in task | 0.1 |
+| Q5.4 | E9 | already in task | 7.5 |
+| R1.1 | E9 | partial | 6.1 |
+| R1.2 | E9 | already in task | 0.4, 6.1 |
+| R1.3 | E9 | missing | 7.7, 6.5 |
+| R2.1 | E9 | already in task | 6.1 |
+| R2.2 | E9 | missing | 6.6 |
+| R3.1 | E9 | partial | 6.2 |
+| R3.2 | E9 | already in task | 6.2 |
+| R3.4 | E9 | partial | 7.6, 7.1, 7.5 |
+| R4.1 | E9 | already in task | 6.5 |
+| R4.2 | E9 | partial | 6.5 |
+| R4.3 | E9 | already in task | 6.5 |
+| R4.4 | E9 | partial | 6.5 |
+| R6.1 | E9 | partial | 6.4, 1.12 |
 
-## Изменения после сверки с бизнес-планом (промт 02, шаг 2, 2026-10-12)
+## Changes after reconciliation with the business plan (prompt 02, step 2, 2026-10-12)
 
-Задачи в колонке «Задача» основной таблицы не переименовывались: файлы остались. Меняются метки волн. Критичные и важные находки заморозки закрыты флагом; полное исправление — при разморозке.
+Tasks in the column "Task" of the main table were not renamed: the files remained. The wave labels change. The critical and important findings of the freeze are closed by a flag; the full fix — when unfreezing.
 
-| Находка | Задача | Новый статус | Чем закрыта / почему не нужна в ВОЛНЕ-1 |
+| Finding | Task | New status | How it is closed / why it is not needed in WAVE-1 |
 |---|---|---|---|
-| 09-Q2, 04-Q3, 09-Q8, 09-Q10, 20-G1 | 2.9 | ЗАМОРОЖЕНО | B2B-доска и дилеры: 404 по `B2B_ENABLED`/`DEALERS_ENABLED` (задача 2.8), нет в навигации и sitemap |
-| 04-Q2, 20-G3 | 2.10 | ЗАМОРОЖЕНО | `SHIPMENTS_ENABLED=false`, `/me/shipments` убран (2.8) |
-| 09-S3 | 2.11 | ЗАМОРОЖЕНО | фото лотов в режиме `off`, лоты за `LOTS_ENABLED` (2.8) |
-| 03-Q2, 03-Q3, 03-Q6 | 3.3 | ЗАМОРОЖЕНО | импорт лотов выключен; 3.4a больше не зависит от 3.3 |
-| 03-S2, 03-S3, 03-Q1, 03-Q4, 03-Q5 | 3.2a | ВОЛНА-1 (сужена) | NHTSA + заглушка запрещена на проде; Opendatabot/real-carVertical в режиме off за флагом (03-S2, 03-Q1, 03-Q4 — в части реестра и отчётов закрыты флагом `VIN_REPORTS_ENABLED`, полностью — при разморозке; 03-S3 в части NHTSA и 03-Q5 (`autoretry_for`) делаются в 3.2a) |
-| 23-P25, 23-P26 | 3.2b | ЗАМОРОЖЕНО | `/vin-check` не строится |
-| 07-S1 | 5.2 → ВОЛНА-2 | сигнал канала выключен | сигнал публикации в канал не срабатывает при `LOTS_ENABLED=false` (2.8) |
-| 07-S2, 07-Q4, 07-Q5 | 5.2 → ВОЛНА-2 | перенесено | публикации в канал на ВОЛНЕ-1 нет; строится на C2C вместе с 5.3 |
-| 05-S6, 10-Q1, 05-Q10, 10-Q2, 10-Q3, 10-Q4, 10-Q5, 10-Q6 | 4.2, 4.5a | ВОЛНА-2 | засев (решение после промта 02): объявления вносит staff через админку, телефон в ВОЛНЕ-1 только авторизованным, гостю — 4.5a на ВОЛНЕ-2; 05-S6 в ВОЛНЕ-1 не возникает, пока телефон скрыт от гостей (6.7) |
-| 05-Q9 | 4.5b | ВОЛНА-2 | жалобы закрыты флагом (6.7) |
-| 06-S6, 06-Q1, 06-Q5, 06-Q6, 06-Q2, 06-Q3, 06-Q4, 05-S7, 05-Q1, 05-Q2, 05-Q8 | 4.4, 4.6, 4.7 | ВОЛНА-2, закрыты флагом | в засеве (6.7) переписка, сделки, избранное и сохранённые поиски закрыты 404 до `C2C_PUBLIC_POSTING_ENABLED=true` |
-| 05-Q3, 05-Q4 | 4.4 (минимум — 6.7) | ВОЛНА-1 в 6.7 | публичный поиск каталога: 400 на нечисловой фильтр, цена в одной валюте |
-| Н-46 (R2.2) | 6.6 | ВОЛНА-2 | на ВОЛНЕ-1 нет карточки лота; мобильная панель SEO-страниц — в 2.16 |
+| 09-Q2, 04-Q3, 09-Q8, 09-Q10, 20-G1 | 2.9 | FROZEN | B2B board and dealers: 404 via `B2B_ENABLED`/`DEALERS_ENABLED` (task 2.8), not in navigation and sitemap |
+| 04-Q2, 20-G3 | 2.10 | FROZEN | `SHIPMENTS_ENABLED=false`, `/me/shipments` removed (2.8) |
+| 09-S3 | 2.11 | FROZEN | lot photos in `off` mode, lots behind `LOTS_ENABLED` (2.8) |
+| 03-Q2, 03-Q3, 03-Q6 | 3.3 | FROZEN | lot import is off; 3.4a no longer depends on 3.3 |
+| 03-S2, 03-S3, 03-Q1, 03-Q4, 03-Q5 | 3.2a | WAVE-1 (narrowed) | NHTSA + stub forbidden on production; Opendatabot/real carVertical in `off` mode behind a flag (03-S2, 03-Q1, 03-Q4 — in part of the register and reports closed by the flag `VIN_REPORTS_ENABLED`, fully — when unfreezing; 03-S3 in the part for NHTSA and 03-Q5 (`autoretry_for`) are done in 3.2a) |
+| 23-P25, 23-P26 | 3.2b | FROZEN | `/vin-check` is not built |
+| 07-S1 | 5.2 → WAVE-2 | channel signal off | the signal of publication to the channel does not fire at `LOTS_ENABLED=false` (2.8) |
+| 07-S2, 07-Q4, 07-Q5 | 5.2 → WAVE-2 | moved | there is no publication to the channel in WAVE-1; it is built on C2C together with 5.3 |
+| 05-S6, 10-Q1, 05-Q10, 10-Q2, 10-Q3, 10-Q4, 10-Q5, 10-Q6 | 4.2, 4.5a | WAVE-2 | seeding (decision after prompt 02): ads are entered by staff via the admin, the phone in WAVE-1 only for authorised users, for a guest — 4.5a in WAVE-2; 05-S6 does not arise in WAVE-1 while the phone is hidden from guests (6.7) |
+| 05-Q9 | 4.5b | WAVE-2 | reports closed by the flag (6.7) |
+| 06-S6, 06-Q1, 06-Q5, 06-Q6, 06-Q2, 06-Q3, 06-Q4, 05-S7, 05-Q1, 05-Q2, 05-Q8 | 4.4, 4.6, 4.7 | WAVE-2, closed by flag | in the seeding (6.7) correspondence, deals, favourites and saved searches are closed with 404 until `C2C_PUBLIC_POSTING_ENABLED=true` |
+| 05-Q3, 05-Q4 | 4.4 (minimum — 6.7) | WAVE-1 in 6.7 | public catalogue search: 400 for a non-numeric filter, price in one currency |
+| Н-46 (R2.2) | 6.6 | WAVE-2 | in WAVE-1 there is no lot card; the mobile panel of SEO pages — in 2.16 |
 
-Пункты эталона «Запуск», привязанные к 2.9, 2.10, 2.11, 3.2b, 3.3, 5.2 и 6.6 (в разделе ниже), остаются привязанными к этим задачам: для замороженных они не требуются к запуску ВОЛНЫ-1.
+The benchmark items "Launch" linked to 2.9, 2.10, 2.11, 3.2b, 3.3, 5.2 and 6.6 (in the section below) remain linked to these tasks: for the frozen ones they are not required for the launch of WAVE-1.
 
-Новые задачи БП (находок аудита не закрывают): 2.15 (журнал заявок), 2.16 (SEO-страницы), 4.10, 4.11, 4.12.
+New BP tasks (they do not close audit findings): 2.15 (request log), 2.16 (SEO pages), 4.10, 4.11, 4.12.
 
-## Проверка скриптом (шаг 14, 2026-10-04)
+## Check by script (step 14, 2026-10-04)
 
-Команда: `PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe docs/audit/check_traceability.py .`
+Command: `PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe docs/audit/check_traceability.py .`
 
 ```
-Задач (файлы 0–8 + этап 9 в ROADMAP): 115
-Критичных/важных находок в отчётах 01–13: 161; строк в основной таблице: 169
-Пунктов эталона «Запуск» в 31–39: 204; строк в разделе трассировки: 207
-В трассировке сверх распознанных в отчётах (проверить вручную): J4.2, O3.2, Q3.2
-Ошибок: 0
+Tasks (files 0–8 + stage 9 in ROADMAP): 115
+Critical/important findings in reports 01–13: 161; rows in the main table: 169
+Benchmark items «Launch» in 31–39: 204; rows in the traceability section: 207
+Beyond those recognised in the reports (check manually): J4.2, O3.2, Q3.2
+Errors: 0
 ```
 
-204 против 207: в строках J4.2, O3.2, Q3.2 отчётов 35/38/39 текст содержит неэкранированный `|`, парсер их не распознаёт. Все три есть в таблице выше (J4.2 → 2.9, O3.2 → 3.5, Q3.2 → 8.9), приоритет «Запуск» сверен вручную. 169 строк основной таблицы против 161 распознанной находки: в реестре дополнительно сквозные находки 20-G* и C-находки уровня «важно».
+204 against 207: in the rows J4.2, O3.2, Q3.2 of reports 35/38/39 the text contains an unescaped `|`, the parser does not recognise them. All three are in the table above (J4.2 → 2.9, O3.2 → 3.5, Q3.2 → 8.9), the priority «Launch» was checked manually. 169 rows of the main table against 161 recognised findings: the register additionally contains cross-cutting findings 20-G* and C-findings of the level «important».

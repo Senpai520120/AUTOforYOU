@@ -1,12 +1,12 @@
 /**
- * E2E: юридичні сторінки та підвал показують реквізити з налаштувань сайту (задача 1.12).
- * Налаштування виставляє `manage.py e2e_seed` (E2E_SITE_SETTINGS).
+ * E2E: legal pages and the footer show the details from site settings (task 1.12).
+ * The settings are set by `manage.py e2e_seed` (E2E_SITE_SETTINGS).
  */
 import { test, expect } from './fixtures';
 
 const PAGES = ['/privacy', '/terms', '/refund', '/rules', '/cookies'] as const;
 
-test.describe('Юридичні сторінки з реквізитами', () => {
+test.describe('legal pages with details', () => {
   for (const path of PAGES) {
     test(`${path}: реквізити, email, дата; плашки «Шаблон» немає`, async ({ page }) => {
       const resp = await page.goto(path);
@@ -22,25 +22,25 @@ test.describe('Юридичні сторінки з реквізитами', () 
     });
   }
 
-  test('privacy: email для звернень, /me/data, омбудсман, партнер без вигадок', async ({ page }) => {
+  test('privacy: email for requests, /me/data, ombudsman, partner without invented facts', async ({ page }) => {
     await page.goto('/privacy');
     const main = page.locator('main');
 
     await expect(main.getByRole('link', { name: 'privacy@e2e.test' })).toBeVisible();
     await expect(main.getByRole('link', { name: 'Мої дані' })).toHaveAttribute('href', '/me/data');
     await expect(main.getByText('Уповноваженого Верховної Ради України з прав людини')).toBeVisible();
-    // partner_name задано в сіді (потрібен для заявок, задача 2.3): показується саме воно.
+    // partner_name is set in the seed (needed for leads, task 2.3): exactly this value is shown.
     await expect(page.getByTestId('privacy-partner')).toContainText('[E2E] Партнер');
     await expect(main.getByText(/переглянуті оголошення/i)).toHaveCount(0);
     await expect(main.getByText('Ім\'я й телефон клієнта в цю групу не передаються')).toBeVisible();
   });
 
-  test('terms: контактний email', async ({ page }) => {
+  test('terms: contact email', async ({ page }) => {
     await page.goto('/terms');
     await expect(page.locator('main').getByRole('link', { name: 'support@e2e.test' })).toBeVisible();
   });
 
-  test('підвал: реквізити, контакти, Telegram, 5 посилань і дисклеймер партнера', async ({ page }) => {
+  test('footer: details, contacts, Telegram, 5 links and the partner disclaimer', async ({ page }) => {
     await page.goto('/terms');
     const footer = page.locator('footer');
 
@@ -56,12 +56,12 @@ test.describe('Юридичні сторінки з реквізитами', () 
     for (const href of ['/terms', '/rules', '/refund', '/privacy', '/cookies']) {
       await expect(footer.locator(`a[href="${href}"]`)).toHaveCount(1);
     }
-    // 10.8: в дисклеймер подставляется имя партнёра из SiteSettings (partnerPhrase).
+    // 10.8: the partner name from SiteSettings (partnerPhrase) is substituted into the disclaimer.
     await expect(footer.getByText(/Послугу пригону надає партнер( .+)?, а не AUTOforYOU/)).toBeVisible();
   });
 
-  // Порожні налаштування: у e2e-сіді вони заповнені, а змінити їх з браузера немає як
-  // (серверний fetch Next не перехоплюється page.route; адмін-API для налаштувань немає).
-  // Порожній стан покриває Django-тест site_settings/tests.py і ручна перевірка.
-  test.fixme('порожні налаштування: «Реквізити власника ще не заповнені адміністратором» і плашка «Шаблон» → 1.12 (потрібен e2e-перемикач налаштувань)', async () => {});
+  // Empty settings: the e2e seed fills them, and there is no way to change them from the browser
+  // (the server-side fetch by Next is not intercepted by page.route; there is no admin API for settings).
+  // The empty state is covered by the Django test site_settings/tests.py and by a manual check.
+  test.fixme('empty settings: «Реквізити власника ще не заповнені адміністратором», «Шаблон» → 1.12 (needs e2e switch)', async () => {});
 });

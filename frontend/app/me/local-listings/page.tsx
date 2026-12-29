@@ -34,7 +34,7 @@ interface ModalState {
 
 export default function MyLocalListingsPage() {
   const { user, loading } = useRequireAuth();
-  // Платні послуги (просування) — лише при PAYMENTS_ENABLED; інакше кнопок немає.
+  // Paid services (promotion) — only with PAYMENTS_ENABLED; otherwise there are no buttons.
   const payments = useC2C().paymentsEnabled;
   // 9.14: the tab lives in the URL (?tab=), so a reload, a link and «back» keep it.
   const router = useRouter();
@@ -49,7 +49,7 @@ export default function MyLocalListingsPage() {
   }, [section]);
   const list = usePaginatedList<LocalListing>(fetchPage, user ? `my-listings:${user.id}:${section}` : undefined);
   const { items: listings, setItems: setListings, busy: fetching, error: loadError, load } = list;
-  // 8.4: мінімум фото з /local/config/ — для плашки «додайте фото»; помилка конфігу плашку просто ховає.
+  // 8.4: minimum photos from /local/config/ for the «add photos» notice; a config error just hides the notice.
   const [minPhotos, setMinPhotos] = useState(0);
   useEffect(() => {
     let alive = true;
@@ -91,7 +91,7 @@ export default function MyLocalListingsPage() {
     localApi.myListings(section).then(data => setCounts(data.counts)).catch(() => undefined);
   }
 
-  // 4.3: приховати / показати знову / безкоштовне продовження; оголошення в списку замінюється відповіддю API.
+  // 4.3: hide / show again / free renewal; the listing in the list is replaced with the API response.
   async function runAction(l: LocalListing, action: () => Promise<LocalListing>, message: string | ((updated: LocalListing) => string)) {
     setBusyId(l.id);
     setActionError(null);

@@ -1,13 +1,13 @@
 import { expect, test } from './fixtures';
 
 /**
- * Заголовки безпеки nginx (задача 7.1, 12-S3, 01-S9, C7).
- * HTTP-стенд (TLS_MODE=off): усі перевірки, крім TLS. TLS-стенд (TLS_MODE=selfsigned) запускається
- * з E2E_TLS_STAND=1 і E2E_BASE_URL=https://localhost, проєкт `tls` у playwright.config.ts.
+ * Security headers of nginx (task 7.1, 12-S3, 01-S9, C7).
+ * HTTP stand (TLS_MODE=off): all checks except TLS. TLS stand (TLS_MODE=selfsigned) is started
+ * with E2E_TLS_STAND=1 and E2E_BASE_URL=https://localhost, project `tls` in playwright.config.ts.
  */
 const TLS_STAND = process.env.E2E_TLS_STAND === '1';
 
-// /me для гостя - редирект 307 от proxy.ts: заголовки nginx должны быть и на нём.
+// /me for a guest - redirect 307 from proxy.ts: nginx headers must be there too.
 const PAGES: Array<[string, number]> = [['/', 200], ['/login', 200], ['/me', 307], ['/calculator', 200]];
 
 for (const [path, expectedStatus] of PAGES) {
@@ -21,16 +21,16 @@ for (const [path, expectedStatus] of PAGES) {
     expect(h['x-content-type-options']).toBe('nosniff');
     expect(h['referrer-policy']).toBe('strict-origin-when-cross-origin');
     expect(h['permissions-policy']).toContain('camera=()');
-    expect(h['server']).not.toMatch(/\d/); // server_tokens off: без номера версії
+    expect(h['server']).not.toMatch(/\d/); // server_tokens off: no version number
   });
 }
 
-test('7.1 /password-reset зберігає Referrer-Policy: no-referrer від Next (1.7)', async ({ request }) => {
+test('7.1 /password-reset keeps Referrer-Policy: no-referrer from Next (1.7)', async ({ request }) => {
   const res = await request.get('/password-reset/confirm', { maxRedirects: 0 });
   expect(res.headers()['referrer-policy']).toBe('no-referrer');
 });
 
-test('7.1 /api, /static і /media теж з nosniff, без дублів заголовків', async ({ request }) => {
+test('7.1 /api, /static and /media also with nosniff, without duplicate headers', async ({ request }) => {
   const api = await request.get('/api/v1/auth/csrf/');
   expect(api.headers()['x-content-type-options']).toBe('nosniff');
   expect(api.headers()['x-frame-options']).toBe('DENY');
@@ -45,13 +45,13 @@ test('7.1 /api, /static і /media теж з nosniff, без дублів заг�
   expect(stat.headers()['x-content-type-options']).toBe('nosniff');
 });
 
-test('7.1 HSTS не віддається по http', async ({ request }) => {
+test('7.1 HSTS is not served over http', async ({ request }) => {
   test.skip(TLS_STAND, 'на TLS-стенді HSTS обов’язковий (тест нижче)');
   const res = await request.get('/', { maxRedirects: 0 });
   expect(res.headers()['strict-transport-security']).toBeUndefined();
 });
 
-test('7.1 у консолі головної і калькулятора немає порушень CSP', async ({ page }) => {
+test('7.1 no CSP violations in the console of the home page and the calculator', async ({ page }) => {
   const violations: string[] = [];
   page.on('console', (msg) => {
     if (/Content Security Policy|Content-Security-Policy/i.test(msg.text())) violations.push(msg.text());
@@ -63,7 +63,7 @@ test('7.1 у консолі головної і калькулятора нем�
   expect(violations).toEqual([]);
 });
 
-test('7.1 /login не вбудовується в iframe чужого сайту (clickjacking, C7)', async ({ page, baseURL, browserName }) => {
+test('7.1 /login cannot be embedded in an iframe of a foreign site (clickjacking, C7)', async ({ page, baseURL, browserName }) => {
   test.skip(browserName !== 'chromium', 'URL заблокованого фрейму перевіряється лише в Chromium');
   await page.route('http://embed.example.test/', (route) =>
     route.fulfill({
@@ -78,7 +78,7 @@ test('7.1 /login не вбудовується в iframe чужого сайту
   expect(page.frames().some((f) => f.url().endsWith('/login'))).toBe(false);
 });
 
-test('7.1 запит більше NGINX_MAX_BODY_SIZE на /api/ -> 413 з JSON detail', async ({ request }) => {
+test('7.1 a request larger than NGINX_MAX_BODY_SIZE on /api/ -> 413 with JSON detail', async ({ request }) => {
   const res = await request.post('/api/v1/auth/token/', {
     headers: { 'content-type': 'application/octet-stream' },
     data: Buffer.alloc(25 * 1024 * 1024),
@@ -88,21 +88,22 @@ test('7.1 запит більше NGINX_MAX_BODY_SIZE на /api/ -> 413 з JSON 
   expect(typeof (await res.json()).detail).toBe('string');
 });
 
-// У e2e-стеку NGINX_AUTH_RATE=6000r/m (docker-compose.e2e.yml), боевий ліміт тут не діє.
-// Перевірено на відрендереному конфігу через `docker run nginx:alpine` (PROGRESS 7.1): 12-й запит -> 429 JSON.
-test.fixme('7.1-429: 12 швидких POST /api/v1/auth/token/ -> 429 JSON -> окремий стенд з бойовим NGINX_AUTH_RATE', async () => {});
+// On the e2e stack NGINX_AUTH_RATE=6000r/m (docker-compose.e2e.yml), the production limit does not apply
+// here.
+// Checked on the rendered config via `docker run nginx:alpine` (PROGRESS 7.1): the 12th request -> 429 JSON.
+test.fixme('7.1-429: 12 fast POST /api/v1/auth/token/ -> 429 JSON -> separate stand with production NGINX_AUTH_RATE', async () => {});
 
-test.describe('TLS-стенд (TLS_MODE=selfsigned)', () => {
+test.describe('TLS stand (TLS_MODE=selfsigned)', () => {
   test.skip(!TLS_STAND, 'потрібен E2E_TLS_STAND=1 і https-стенд');
 
-  test('7.1 https віддає HSTS без preload (за замовчуванням)', async ({ request }) => {
+  test('7.1 https serves HSTS without preload (by default)', async ({ request }) => {
     const res = await request.get('/', { maxRedirects: 0 });
     const hsts = res.headers()['strict-transport-security'];
     expect(hsts).toMatch(/^max-age=\d+$/);
     expect(hsts).not.toContain('preload');
   });
 
-  test('7.1 http://localhost/listings -> 301 на https', async ({ playwright }) => {
+  test('7.1 http://localhost/listings -> 301 to https', async ({ playwright }) => {
     const ctx = await playwright.request.newContext();
     const res = await ctx.get('http://localhost/listings', { maxRedirects: 0 });
     expect(res.status()).toBe(301);

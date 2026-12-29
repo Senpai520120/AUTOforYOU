@@ -1,4 +1,4 @@
-"""Очистка журнала аудита по сроку хранения (1.13)."""
+"""Purge the audit log by retention period (1.13)."""
 import logging
 from datetime import timedelta
 
@@ -10,7 +10,8 @@ from django.utils import timezone
 logger = logging.getLogger(__name__)
 
 
-# Пакетная задача: глобальный лимит 120/180 с (CELERY_TASK_SOFT_TIME_LIMIT) мал для большого объёма, поэтому свой лимит.
+# Batch task: the global limit of 120/180 s (CELERY_TASK_SOFT_TIME_LIMIT) is too small for a large
+# volume, so it has its own limit.
 @shared_task(name='audit.tasks.purge_audit_log', soft_time_limit=900, time_limit=960)
 def purge_audit_log() -> int:
     from local_listings.models import ListingStatusChange
@@ -20,10 +21,10 @@ def purge_audit_log() -> int:
 
     days = int(settings.AUDIT_LOG_RETENTION_DAYS or 0)
     if days <= 0:
-        return 0  # 0 = хранить без ограничения
+        return 0  # 0 = keep without limit
     cutoff = timezone.now() - timedelta(days=days)
     with transaction.atomic():
-        # _base_manager: менеджер objects запрещает delete() (журнал только на добавление).
+        # _base_manager: the objects manager forbids delete() (the log is append-only).
         deleted, _ = AuditLog._base_manager.filter(created_at__lt=cutoff).delete()
         # 9.5: the journal of ad statuses is an audit trail too and lives as long.
         moves, _ = ListingStatusChange.objects.filter(created_at__lt=cutoff).delete()

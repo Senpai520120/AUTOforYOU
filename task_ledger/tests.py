@@ -1,8 +1,8 @@
-"""Учёт упавших Celery-задач (задача 8.9).
+"""Accounting of failed Celery tasks (task 8.9).
 
-Ловушка eager-режима: при CELERY_TASK_EAGER_PROPAGATES=True исключение пробрасывается из apply(),
-но task_failure отправляется до проброса (проверено тестами ниже); apply() используется с
-throw=False, чтобы задача отработала как в воркере.
+The eager-mode trap: with CELERY_TASK_EAGER_PROPAGATES=True the exception is propagated from apply(),
+but task_failure is sent before the propagation (checked by the tests below); apply() is used with
+throw=False, so that the task runs as it does in the worker.
 """
 from datetime import timedelta
 from unittest import mock
@@ -58,8 +58,8 @@ class SignalTests(LedgerTestCase):
 
     @override_settings(RESILIENT_TASK_MAX_RETRIES=2)
     def test_last_retry_failure_creates_single_record(self):
-        # Eager-повторы в Celery 5 не эмулируют воркер (вложенный apply бросает Retry наружу), поэтому
-        # проверяем последнюю попытку напрямую: retries == max_retries -> окончательная неудача.
+        # Eager retries in Celery 5 do not emulate a worker (a nested apply raises Retry outwards), so
+        # we check the last attempt directly: retries == max_retries -> final failure.
         CALLS['n'] = 0
         result = flaky.apply(retries=2, throw=False)
         self.assertTrue(result.failed())
@@ -89,7 +89,7 @@ class SignalTests(LedgerTestCase):
         self.assertEqual(rec.kwargs['n'], '<int>')
 
     def test_secrets_without_spaces_masked_allowlisted_name_kept(self):
-        # 2.17 (E11): токен/IBAN/VIN без пробелов раньше хранились открыто.
+        # 2.17 (E11): a token/IBAN/VIN without spaces used to be stored openly.
         token, iban, vin = '123456:ABC-DEFghIJKlmNoPqRsTuVwXyz', 'UA213223130000026007233566001', '1HGCM82633A004352'
         boom.apply(args=(token,), kwargs={'token': token, 'iban': iban, 'vin': vin, 'lead_id': 77}, throw=False)
         rec = FailedTask.objects.get()
@@ -168,7 +168,8 @@ class SanitizeTests(CleanCacheTestCase):
         self.assertEqual(safe_repr(object()), '<object>')
 
     def test_allowlist_is_exactly_id_names(self):
-        # Расширение allowlist - осознанное решение: значения этих имён хранятся открыто (не ПДн).
+        # Extending the allowlist is a deliberate decision: the values of these names are stored openly (not personal
+        # data).
         self.assertEqual(SAFE_ARG_NAMES, {'lead_id', 'listing_id', 'user_id', 'seller_id', 'force'})
         self.assertEqual(safe_kwargs({'lead_id': 5, 'force': True, 'email': 'a@b.cc', 'chat_id': 12345}),
                          {'lead_id': 5, 'force': True, 'email': '<str:6>', 'chat_id': '<int>'})
@@ -181,7 +182,7 @@ class SanitizeTests(CleanCacheTestCase):
         self.assertEqual(safe_kwargs({'user_id': None, 'token': True}), {'user_id': None, 'token': True})
 
     def test_error_text_hides_secrets_and_pg_detail(self):
-        # Фиктивные секреты собираются на лету, чтобы gitleaks не видел их в исходнике.
+        # Fake secrets are assembled on the fly so that gitleaks does not see them in the source.
         bot = 'bot123456789:' + 'AAH' + 'x' * 32
         key = 'api' + 'key=' + 'k' * 12
         exc = ValueError(
@@ -207,12 +208,12 @@ class ResilientTaskTests(CleanCacheTestCase):
         self.assertEqual(flaky.autoretry_for, (OSError, ConnectionError))
 
     def test_other_tasks_not_affected_globally(self):
-        # 8.9 не меняет поведение чужих задач: acks_late только у ResilientTask.
+        # 8.9 does not change the behaviour of other tasks: acks_late only for ResilientTask.
         from core.celery import app
         from pricing.tasks import fetch_nbu_rates_task
         from users.tasks import flush_expired_tokens
         self.assertFalse(app.conf.task_acks_late)
-        self.assertFalse(flush_expired_tokens.acks_late)  # send_notification с 5.5 на ResilientTask
+        self.assertFalse(flush_expired_tokens.acks_late)  # send_notification moved to ResilientTask in 5.5
         self.assertFalse(fetch_nbu_rates_task.acks_late)
         self.assertTrue(flaky.acks_late)
 
@@ -250,7 +251,7 @@ class AdminTests(CleanCacheTestCase):
         self.assertNotContains(resp, 'ARGMARKER7')
 
     def test_detail_shows_only_safe_values(self):
-        # В карточке аргументы видны, но в них только безопасное представление (тексты - длиной).
+        # The arguments are visible in the card, but only in the safe representation (texts - by length).
         self.client.force_login(make_admin_role())
         resp = self.client.get(f'/admin/task_ledger/failedtask/{self.rec.pk}/change/')
         self.assertEqual(resp.status_code, 200)

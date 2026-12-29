@@ -1,9 +1,9 @@
 /**
- * E2E: профіль, вивантаження «Мої дані», видалення акаунта з періодом скасування (задача 1.8, 23-P13).
+ * E2E: profile, "My data" export, account deletion with a cancellation period (task 1.8, 23-P13).
  *
- * Окремий новий користувач на кожен тест (реєстрація через API, honeypot-капча e2e-стека).
- * Остаточне знеособлення після періоду скасування перевіряє Django-тест задачі
- * anonymize_due_accounts, не Playwright.
+ * A separate new user for each test (registration via API, honeypot captcha of the e2e stack).
+ * Final anonymization after the cancellation period is checked by the Django test of the
+ * anonymize_due_accounts task, not by Playwright.
  */
 import fs from 'fs';
 import type { Page } from '@playwright/test';
@@ -22,8 +22,8 @@ async function uiLogin(page: Page, email: string, password: string) {
   await expect(page).toHaveURL(/\/me$/);
 }
 
-test.describe('Профіль /me/profile', () => {
-  test('успіх: ім’я, прізвище й телефон зберігаються після перезавантаження', async ({ page, request, uniqueEmail }) => {
+test.describe('Profile /me/profile', () => {
+  test('success: first name, last name and phone are saved after reload', async ({ page, request, uniqueEmail }) => {
     const password = e2ePassword();
     await registerViaApi(request, uniqueEmail, password);
     await uiLogin(page, uniqueEmail, password);
@@ -42,7 +42,7 @@ test.describe('Профіль /me/profile', () => {
     await expect(page.getByLabel('Телефон')).toHaveValue('50 123 45 67');
   });
 
-  test('помилка: у телефоні не вистачає цифр — помилка поля, запиту немає', async ({ page, request, uniqueEmail }) => {
+  test('error: phone has too few digits — field error, no request', async ({ page, request, uniqueEmail }) => {
     const password = e2ePassword();
     await registerViaApi(request, uniqueEmail, password);
     await uiLogin(page, uniqueEmail, password);
@@ -58,8 +58,8 @@ test.describe('Профіль /me/profile', () => {
   });
 });
 
-test.describe('Мої дані /me/data', () => {
-  test('успіх: «Завантажити мої дані» віддає JSON зі своїм email', async ({ page, request, uniqueEmail }) => {
+test.describe('My data /me/data', () => {
+  test('success: «Завантажити мої дані» returns JSON with own email', async ({ page, request, uniqueEmail }) => {
     const password = e2ePassword();
     await registerViaApi(request, uniqueEmail, password);
     await uiLogin(page, uniqueEmail, password);
@@ -77,7 +77,7 @@ test.describe('Мої дані /me/data', () => {
     expect(data.consents.length).toBeGreaterThan(0);
   });
 
-  test('успіх: видалення з паролем → вихід, банер при повторному вході, скасування працює', async ({ page, request, uniqueEmail }) => {
+  test('success: deletion with password → logout, banner on next login, cancellation works', async ({ page, request, uniqueEmail }) => {
     test.setTimeout(90_000);
     const password = e2ePassword();
     await registerViaApi(request, uniqueEmail, password);
@@ -90,7 +90,7 @@ test.describe('Мої дані /me/data', () => {
 
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByTestId('flash-message')).toContainText('Видалення акаунта заплановано');
-    // Сесію відкликано: кабінет вимагає входу.
+    // Session revoked: the cabinet requires login.
     await page.goto('/me');
     await expect(page).toHaveURL(/\/login/);
 
@@ -107,7 +107,7 @@ test.describe('Мої дані /me/data', () => {
     await expect(page.getByTestId('deletion-banner')).toHaveCount(0);
   });
 
-  test('обхід: без пароля й підтвердження кнопка неактивна; невірний пароль — текст помилки, акаунт живий', async ({ page, request, uniqueEmail }) => {
+  test('bypass: without password and confirmation the button is disabled; wrong password — error text, account alive', async ({ page, request, uniqueEmail }) => {
     const password = e2ePassword();
     await registerViaApi(request, uniqueEmail, password);
     await uiLogin(page, uniqueEmail, password);
@@ -116,13 +116,13 @@ test.describe('Мої дані /me/data', () => {
     const button = page.getByRole('button', { name: 'Видалити акаунт' });
     await expect(button).toBeDisabled();
     await page.getByLabel('Пароль').fill('wrong-password-123');
-    await expect(button).toBeDisabled(); // без «Я розумію…»
+    await expect(button).toBeDisabled(); // without «Я розумію…»
     await page.getByLabel('Я розумію, що після періоду скасування дані не повернути').check();
     await expect(button).toBeEnabled();
     await button.click();
     await expect(page.getByTestId('delete-error')).toHaveText('Невірний пароль.');
 
-    // Акаунт не поставлено на видалення й сесія жива.
+    // Account is not scheduled for deletion and the session is alive.
     await page.goto('/me');
     await expect(page).toHaveURL(/\/me$/);
     await expect(page.getByTestId('deletion-banner')).toHaveCount(0);

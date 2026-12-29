@@ -1,14 +1,16 @@
-"""Отправка писем через адаптер (задача 3.4a, 01-C3, 01-C7, 03-C10, Н-28).
+"""Sending emails via the adapter (task 3.4a, 01-C3, 01-C7, 03-C10, N-28).
 
-`send_email(to, subject, body)` - единственная точка отправки писем проекта. Отправитель всегда
-`settings.DEFAULT_FROM_EMAIL`. Режим - `EMAIL_MODE`:
-- auto: real, если `EMAIL_BACKEND` - smtp и заданы `EMAIL_HOST` и `DEFAULT_FROM_EMAIL`; иначе «не налаштовано»;
-- real: письма уходят в настроенный бекенд (smtp, в тестах locmem); консольный бекенд = ошибка конфигурации;
-- demo: console + `OutboxMessage`, наружу ничего не уходит;
-- off: письма не отправляются.
+`send_email(to, subject, body)` - the single email sending point of the project. The sender is always
+`settings.DEFAULT_FROM_EMAIL`. The mode - `EMAIL_MODE`:
+- auto: real if `EMAIL_BACKEND` is smtp and `EMAIL_HOST` and `DEFAULT_FROM_EMAIL` are set; otherwise "not
+  configured";
+- real: emails go to the configured backend (smtp, locmem in tests); the console backend = a configuration
+  error;
+- demo: console + `OutboxMessage`, nothing goes outside;
+- off: emails are not sent.
 
-Отправка асинхронная (Celery `send_email_task`, таймаут `EMAIL_TIMEOUT`). Ошибки SMTP пишутся в
-`IntegrationHealth`; адрес получателя и секреты в лог и журнал не попадают.
+Sending is asynchronous (Celery `send_email_task`, timeout `EMAIL_TIMEOUT`). SMTP errors are written to
+`IntegrationHealth`; the recipient address and secrets do not get into the log or the journal.
 """
 import logging
 
@@ -39,11 +41,11 @@ EMAIL_UNAVAILABLE_DETAIL = 'Відправка листів тимчасово �
 
 
 class EmailDeliveryError(OSError):
-    """Сбой отправки (сеть, SMTP). OSError: Celery `ResilientTask` повторяет такие задачи."""
+    """A sending failure (network, SMTP). OSError: Celery `ResilientTask` retries such tasks."""
 
 
 class EmailRejected(Exception):
-    """Письмо не принято по не-сетевой причине (например, недопустимый заголовок). Не повторяется."""
+    """The email was not accepted for a non-network reason (for example, an invalid header). It is not retried."""
 
 
 def email_timeout() -> int:
@@ -51,7 +53,8 @@ def email_timeout() -> int:
 
 
 def _redact(text) -> str:
-    """Убирает адреса, телефоны и секреты: в журнал и лог не попадает получатель (03-S4, A14)."""
+    """Removes addresses, phones and secrets: the recipient does not get into the journal and the log (03-S4,
+A14)."""
     return scrub(mask_secrets(text))
 
 
@@ -67,7 +70,8 @@ class EmailProvider(BaseProvider):
 
     @staticmethod
     def _from_ok() -> bool:
-        """Отправитель задан, не заглушка и не служебный домен (localhost, example.*): с него письма не доставятся."""
+        """The sender is set, not a placeholder and not a service domain (localhost, example.*): emails from it are
+not delivered."""
         value = str(getattr(settings, 'DEFAULT_FROM_EMAIL', '') or '').strip()
         if is_placeholder(value):
             return False
@@ -77,12 +81,12 @@ class EmailProvider(BaseProvider):
         return not domain.endswith(('.localhost', '.example', '.local', '.invalid'))
 
     def _smtp_ok(self) -> bool:
-        """smtp-бекенд с заданным хостом (без хоста письма падают в воркере)."""
+        """smtp backend with a set host (without a host, emails fail in the worker)."""
         host_ok = not is_placeholder(getattr(settings, 'EMAIL_HOST', ''))
         return 'smtp' in self._backend().lower() and host_ok
 
     def _real_backend_ok(self) -> bool:
-        """Рабочий бекенд для real: smtp с хостом; locmem - только в тестах (IS_TESTING)."""
+        """The working backend for real: smtp with a host; locmem - only in tests (IS_TESTING)."""
         if self._smtp_ok():
             return True
         return self._backend() == LOCMEM_BACKEND and bool(getattr(settings, 'IS_TESTING', False))
@@ -116,33 +120,35 @@ def email_configured() -> bool:
 
 
 def _outbox_body(body) -> str:
-    """Тело письма для Outbox: query-строки ссылок (uid, token) и секреты заменены на `***`."""
+    """The email body for the Outbox: query strings of links (uid, token) and secrets are replaced with `***`."""
     return scrub(mask_secrets(body))
 
 
 def _deliver_demo(to, subject, body) -> None:
-    """Демо: адрес и тело - в OutboxMessage (админка superuser), но ссылки и токены замаскированы (A6).
+    """Demo: the address and the body go into OutboxMessage (admin superuser), but the links and tokens are masked
+(A6).
 
-    В stdout и лог - лишь тема. Рабочая ссылка сброса пароля не хранится нигде.
+    Only the subject goes to stdout and the log. A working password reset link is not stored anywhere.
     """
     from .models import write_outbox
 
     write_outbox('email', recipient=to, subject=subject, body=_outbox_body(body))
-    logger.info('Email (demo): «%s» записано в Outbox, адрес и тело в лог не выводятся', subject)
+    logger.info('Email (demo): «%s» written to Outbox; the address and the body are not written to the log', subject)
 
 
 def deliver_email(to, subject, body, headers=None) -> str:
-    """Синхронная доставка по текущему режиму. Возвращает 'real', 'demo' или 'skipped'.
+    """Synchronous delivery according to the current mode. Returns 'real', 'demo' or 'skipped'.
 
-    Ошибки не глотаются: пишутся в IntegrationHealth (без адреса) и пробрасываются в обезличенном виде,
-    чтобы Celery повторил задачу, а окончательная неудача попала в учёт упавших задач (8.9).
-    `headers` - необязательные заголовки письма (например `List-Unsubscribe`, 4.9); None для старых сообщений очереди.
+    Errors are not swallowed: they are written to IntegrationHealth (without the address) and re-raised in a
+    depersonalised form, so that Celery retries the task, and the final failure gets into the failed-task
+    accounting (8.9). `headers` - optional email headers (for example `List-Unsubscribe`, 4.9); None for old
+    queue messages.
     """
     res = EmailProvider().resolution()
     if not res.configured:
-        # A9: молчаливый пропуск = потерянное письмо; видно в статусе интеграций и в логе.
+        # A9: a silent skip = a lost email; it is visible in the integration status and in the log.
         record_error('email', EmailDeliveryError(f'письмо не отправлено: {res.reason}'))
-        logger.warning('Email не отправлен: %s', res.reason)
+        logger.warning('Email not sent: %s', res.reason)
         return 'skipped'
     if res.mode == MODE_DEMO:
         _deliver_demo(to, subject, body)
@@ -157,7 +163,7 @@ def deliver_email(to, subject, body, headers=None) -> str:
     except Exception as exc:
         safe = f'{type(exc).__name__}: {_redact(exc)}'
         record_error('email', EmailDeliveryError(safe))
-        logger.warning('Email: ошибка отправки (%s)', type(exc).__name__)
+        logger.warning('Email: sending error (%s)', type(exc).__name__)
         if isinstance(exc, OSError):
             raise EmailDeliveryError(safe) from None
         raise EmailRejected(safe) from None
@@ -166,13 +172,17 @@ def deliver_email(to, subject, body, headers=None) -> str:
 
 
 def send_email(to, subject, body, *, sync=False, raise_errors=False, headers=None) -> dict:
-    """Ставит письмо в очередь. Никогда не бросает исключение: бизнес-операция не падает из-за почты.
+    """Puts the email into the queue. Never raises an exception: a business operation does not fail because of
+mail.
 
-    Ответ: {'configured', 'queued', 'mode', 'reason'|'error'}. `configured: False` - письмо не поставлено,
-    вызывающий код может предложить резервный канал (2.12) или показать «не налаштовано».
-    `sync=True` - доставить сразу (кнопка «Надіслати тестовий лист»), ошибка вернётся в `error`.
-    `raise_errors=True` (вместе с sync) - для кода внутри воркера: ошибка пробрасывается, Celery повторит задачу.
-    `headers` - dict дополнительных заголовков письма; в очередь уходит только если задан (обратная совместимость).
+    Answer: {'configured', 'queued', 'mode', 'reason'|'error'}. `configured: False` - the email was not
+    queued,
+    the calling code may offer a fallback channel (2.12) or show "not configured".
+    `sync=True` - deliver at once (the «Надіслати тестовий лист» button), the error is returned in `error`.
+    `raise_errors=True` (together with sync) - for code inside the worker: the error is re-raised, Celery
+    retries.
+    `headers` - a dict of additional email headers; it goes into the queue only if set (backward
+    compatibility).
     """
     res = EmailProvider().resolution()
     if not res.configured:
@@ -192,6 +202,6 @@ def send_email(to, subject, body, *, sync=False, raise_errors=False, headers=Non
     except Exception as exc:
         if raise_errors:
             raise
-        logger.warning('Email: письмо не отправлено (%s)', type(exc).__name__)
+        logger.warning('Email: message not sent (%s)', type(exc).__name__)
         return {**result, 'queued': False, 'error': type(exc).__name__}
     return result

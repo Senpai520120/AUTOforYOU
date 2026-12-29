@@ -1,10 +1,11 @@
 import { C2CGate, c2cMetadata } from '@/components/c2c/gates';
 import { directMastersOpen, getSiteSettings } from '@/lib/site-settings';
 
-// Прапорець C2C приходить з API: рендер на кожен запит (інакше під час збірки запечеться «закрито»).
+// The C2C flag comes from the API: rendered on each request (otherwise "closed" would be baked in during
+// build).
 export const dynamic = 'force-dynamic';
 
-/** 9.71: діалоги з майстрами відкриті, навіть коли розділ оголошень чи подача закриті. */
+/** 9.71: dialogs with masters are open even when the listings section or posting is closed. */
 async function mastersOnly() {
   return directMastersOpen(await getSiteSettings(30));
 }

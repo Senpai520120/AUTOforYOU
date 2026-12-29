@@ -23,7 +23,9 @@ const CLS: Record<View, string> = {
   unknown: 'bg-muted text-foreground border-border',
 };
 
-/** Плашка статусу платежу після повернення з LiqPay (?payment=<order_id>); pending опитується кілька разів. */
+/**
+ * Payment status notice after the return from LiqPay (?payment=<order_id>); pending is polled several times.
+ */
 export default function PaymentStatusNotice({ orderId, onApplied }: { orderId: string; onApplied?: () => void }) {
   const [view, setView] = useState<View>('checking');
 
@@ -56,7 +58,8 @@ export default function PaymentStatusNotice({ orderId, onApplied }: { orderId: s
       alive = false;
       if (timer) clearTimeout(timer);
     };
-    // onApplied навмисно поза залежностями: перезапуск опитування від нової ідентичності колбека не потрібен.
+    // onApplied is deliberately outside the dependencies: restarting the polling from a new identity of the
+    // callback is not needed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderId]);
 

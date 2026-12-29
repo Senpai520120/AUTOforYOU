@@ -491,7 +491,8 @@ def _fill(user, draft: dict, found: ad_text.Read) -> None:
 
 
 def _correct(draft: dict, found: ad_text.Read) -> None:
-    """«ціна 12000» under the card, or several missing answers at once. The description is changed by its button."""
+    """«ціна 12000» under the card, or several missing answers at once. The description is changed by its
+button."""
     data = draft['data']
     if 'make_id' in found.data and found.data['make_id'] != data.get('make_id'):
         data.pop('model_id', None)

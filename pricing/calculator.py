@@ -1,12 +1,12 @@
 """
-Сервис расчёта стоимости автомобиля «под ключ» в Украине.
+Service that calculates the turnkey cost of a car in Ukraine.
 
-Чистая детерминированная функция без обращений к БД.
-Принимает входные данные и снимок ставок → возвращает полную детализацию.
+A pure deterministic function with no DB access.
+Takes input data and a rates snapshot → returns the full breakdown.
 
-ВАЖНО: Ставки акциза и пенсионного сбора зафиксированы в БД
-с плейсхолдер-значениями. Результат всегда is_estimate=True.
-Сетки аукционных сборов — baseline (сверить с тарифом брокера).
+IMPORTANT: The excise and pension levy rates are stored in the DB
+with placeholder values. The result is always is_estimate=True.
+Auction fee grids are a baseline (check against the broker's tariff).
 """
 from dataclasses import asdict, dataclass, field
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
@@ -21,28 +21,28 @@ def _d(value) -> Decimal:
     return Decimal(str(value))
 
 
-# ─── Аукционные сборы ────────────────────────────────────────────────────────
+# ─── Auction fees ────────────────────────────────────────────────────────────
 
 @dataclass
 class AuctionFeeBreakdown:
-    """Детализация buyer fee + фиксированных сборов аукциона."""
-    buyer_fee: Decimal    # тиерный сбор (flat или %)
+    """Breakdown of the buyer fee + fixed auction fees."""
+    buyer_fee: Decimal    # tier fee (flat or %)
     gate_fee: Decimal     # gate / service fee
     environmental_fee: Decimal
     virtual_bid_fee: Decimal
-    total: Decimal        # сумма всех сборов (в т.ч. title handling)
-    title_handling_fee: Decimal = ZERO  # 9.51: фикс. сбор за оформление титула (IAA $20), в total входит
+    total: Decimal        # sum of all fees (incl. title handling)
+    title_handling_fee: Decimal = ZERO  # 9.51: fixed fee for the title processing (IAA $20), included in total
 
 
 def calc_auction_fees(
     bid: Decimal,
-    tier,        # AuctionFeeTier (или объект с .fee_flat, .fee_percent)
-    fixed_fees,  # list[AuctionFixedFee] — уже отфильтрованные по auction + title_type
+    tier,        # AuctionFeeTier (or an object with .fee_flat, .fee_percent)
+    fixed_fees,  # list[AuctionFixedFee] — already filtered by auction + title_type
 ) -> AuctionFeeBreakdown:
     """
-    Рассчитывает полный аукционный сбор.
-    Чистая функция: принимает готовые объекты, не обращается к БД.
-    # baseline — сверить с офиц. сеткой и тарифом брокера
+    Calculates the full auction fee.
+    A pure function: takes ready objects, does not access the DB.
+    # baseline — check against the official grid and the broker's tariff
     """
     bid = _d(bid)
 
@@ -80,7 +80,7 @@ def calc_auction_fees(
     )
 
 
-# ─── Снимок ставок ───────────────────────────────────────────────────────────
+# ─── Rates snapshot ───────────────────────────────────────────────────────────
 
 @dataclass
 class RateSnapshot:
@@ -90,34 +90,35 @@ class RateSnapshot:
     eu_to_ua_cost_usd: Decimal
     usd_to_uah: Decimal
     usd_to_eur: Decimal
-    # Акциз ДВС: EUR за каждые 100 см³ (petrol/diesel/hybrid)
-    # Источник: ставки растаможки Украины, актуальны на янв–июнь 2026; финал подтверждает таможенный брокер
+    # ICE excise: EUR per each 100 cm³ (petrol/diesel/hybrid)
+    # Source: Ukrainian customs rates, valid for Jan–June 2026;
+    # the customs broker confirms the final figure
     excise_eur_per_100cc: Decimal
-    # Акциз EV/PHEV: EUR за кВт·ч ёмкости батареи
+    # EV/PHEV excise: EUR per kWh of battery capacity
     ev_excise_eur_per_kwh: Decimal
-    # Коэффициент возраста: min(15, max(1, год_расчёта − год_выпуска))
+    # Age coefficient: min(15, max(1, calculation year − production year))
     age_coefficient: Decimal
     duty_rate: Decimal
     vat_rate: Decimal
-    # Дата актуальности ставок (дата оформления таможни)
+    # Date the rates are valid for (customs clearance date)
     rates_date: str = ''
     pension_fund_rate: Decimal = ZERO
     meta: dict = field(default_factory=dict)
-    # Фактические даты курсов (02-Q5, 02-Q10): не позже даты расчёта
+    # Actual rate dates (02-Q5, 02-Q10): not later than the calculation date
     usd_to_uah_date: str = ''
     usd_to_eur_date: str = ''
-    # Правило растаможки, по которому считали (2.5, Q5): id и значения полей
+    # Customs rule used for the calculation (2.5, Q5): id and field values
     rule: dict = field(default_factory=dict)
-    # Дата расчёта для выбора брекета внутри calculate_landed_cost
+    # Calculation date for choosing the bracket inside calculate_landed_cost
     rates_on_date: object = None
-    # После растаможки (2.7): доставка по Украине (None = «уточнюється менеджером») и услуги брокера
+    # After customs (2.7): delivery in Ukraine (None = «уточнюється менеджером») and broker services
     ua_delivery_cost_usd: Decimal | None = None
     broker_services: list = field(default_factory=list)  # [{'title': str, 'amount_usd': Decimal, ...}]
     # Repair range (9.60): carried into the breakdown as is, no total includes it (None: not chosen)
     repair: dict | None = None
 
 
-# ─── Входные данные ───────────────────────────────────────────────────────────
+# ─── Input data ───────────────────────────────────────────────────────────
 
 @dataclass
 class LandedCostInputs:
@@ -126,29 +127,29 @@ class LandedCostInputs:
     fuel_type: str   # petrol / diesel / electric / hybrid / phev
     vehicle_year: int
     calculation_year: int
-    battery_capacity_kwh: Decimal = ZERO  # для EV — ёмкость батареи в кВт·ч (напр. 75.5)
+    battery_capacity_kwh: Decimal = ZERO  # for EV - battery capacity in kWh (e.g. 75.5)
 
 
-# ─── Детализация расчёта ──────────────────────────────────────────────────────
+# ─── Calculation breakdown ──────────────────────────────────────────────────
 
 RATE_FIELDS = ('pension_fund_rate', 'pension_bracket_id')
 
 
 @dataclass
 class LandedCostBreakdown:
-    # Статьи расходов в USD
+    # Cost items in USD
     auction_price_usd: Decimal
-    auction_fee_usd: Decimal          # итог аукционного сбора (buyer+gate+env+vb)
-    auction_fee_buyer_usd: Decimal    # только тиерный buyer fee
+    auction_fee_usd: Decimal          # total auction fee (buyer+gate+env+vb)
+    auction_fee_buyer_usd: Decimal    # tier buyer fee only
     auction_fee_gate_usd: Decimal
     auction_fee_environmental_usd: Decimal
     auction_fee_virtual_bid_usd: Decimal
     us_land_usd: Decimal
     ocean_freight_usd: Decimal
     eu_to_ua_usd: Decimal
-    # Таможенная стоимость (для расчёта пошлины)
+    # Customs value (for calculating the duty)
     customs_value_usd: Decimal
-    # Растаможка (в EUR→UAH)
+    # Customs clearance (in EUR→UAH)
     excise_eur: Decimal
     excise_uah: Decimal
     duty_usd: Decimal
@@ -157,19 +158,19 @@ class LandedCostBreakdown:
     vat_uah: Decimal
     pension_fund_uah: Decimal
     customs_total_uah: Decimal
-    # Итоги
+    # Totals
     total_usd: Decimal
     total_uah: Decimal
     is_estimate: bool = True
-    # 2.7: после растаможки, в таможенную стоимость не входят
+    # 2.7: after customs, not included in the customs value
     ua_delivery_usd: Decimal | None = None
     ua_delivery_pending: bool = True
     broker_services: list = field(default_factory=list)  # [{'title': str, 'amount_usd': Decimal}]
     broker_services_total_usd: Decimal = ZERO
     broker_services_pending: bool = True
-    # 9.51: у старых расчётов поля нет - читается как 0
+    # 9.51: old calculations have no field - it is read as 0
     auction_fee_title_handling_usd: Decimal = ZERO
-    # 10.1: полная сумма в USD (с акцизом, ПДВ и пенсионным сбором) = total_uah / usd_to_uah, курс из снимка
+    # 10.1: full sum in USD (with excise, VAT and pension levy) = total_uah / usd_to_uah, rate from the snapshot
     total_usd_full: Decimal = ZERO
     # The pension rate applied and its bracket (None: the rate came from the snapshot). They belong to the rates
     # snapshot, so `to_dict` leaves them out.
@@ -190,66 +191,70 @@ class LandedCostBreakdown:
         return {k: conv(v) for k, v in asdict(self).items() if k not in RATE_FIELDS}
 
 
-# ─── Возрастной коэффициент ───────────────────────────────────────────────────
+# ─── Age coefficient ───────────────────────────────────────────────────────
 
 def calc_age_coeff(vehicle_year: int, calculation_year: int, min_coeff: int = 1, max_coeff: int = 15,
                    offset_years: int = 0) -> Decimal:
     """
-    Коэффициент возраста = min(max_coeff, max(min_coeff, год_расчёта − год_выпуска − offset_years)).
+    Age coefficient = min(max_coeff, max(min_coeff, calculation year − production year − offset_years)).
 
-    Параметры - из правила растаможки (CustomsCalcRule, 02-C6); значения по умолчанию воспроизводят
-    год − год_выпуска. Калькулятор таможни считает (год − год_выпуска − 1): это offset_years=1 из правила.
+    Parameters come from the customs rule (CustomsCalcRule, 02-C6); the default values reproduce
+    year − production year. The customs calculator counts (year − production year − 1):
+    that is offset_years=1 from the rule.
     """
     return _d(min(max_coeff, max(min_coeff, calculation_year - vehicle_year - offset_years)))
 
 
-# ─── Основной расчёт «под ключ» ───────────────────────────────────────────────
+# ─── Main turnkey calculation ───────────────────────────────────────────────
 
 def calculate_landed_cost(inputs: LandedCostInputs, rates: RateSnapshot, pension_brackets=None,
                           rule=None) -> LandedCostBreakdown:
     """
-    Рассчитывает стоимость авто «под ключ» в Украине.
+    Calculates the turnkey cost of a car in Ukraine.
 
-    Формула:
-      1. Аукционный сбор = rates.auction_fee.total (buyer + gate + env + virtual_bid)
-      2. Таможенная стоимость = auction_price + us_land + ocean_freight
-         (+ eu_to_ua и + auction_fee - по флагам правила CustomsCalcRule, 02-Q7 и 2.19)
-      3. Акциз (EUR) = eur_per_100cc × (engine_cc / 100) × age_coeff
-         Для электромобиля: фиксированный EUR × ёмкость батареи кВт·ч; гибриды (и plug-in) - по формуле ДВС
-      4. Пошлина (USD) = customs_value_usd × duty_rate
-      5. НДС (UAH) = (customs_value_uah + duty_uah + excise_uah) × vat_rate
-      6. Пенсионный сбор = таможенная_стоимость_uah × pension_rate (база - из правила; электромобили освобождены)
-      7. Итого USD (total_usd, без акциза, ПДВ и пенсионного сбора) =
+    Formula:
+      1. Auction fee = rates.auction_fee.total (buyer + gate + env + virtual_bid)
+      2. Customs value = auction_price + us_land + ocean_freight
+         (+ eu_to_ua and + auction_fee - per the CustomsCalcRule flags, 02-Q7 and 2.19)
+      3. Excise (EUR) = eur_per_100cc × (engine_cc / 100) × age_coeff
+         For an electric car: fixed EUR × battery capacity kWh; hybrids (and plug-in) - by the ICE formula
+      4. Duty (USD) = customs_value_usd × duty_rate
+      5. VAT (UAH) = (customs_value_uah + duty_uah + excise_uah) × vat_rate
+      6. Pension levy = customs_value_uah × pension_rate
+         (base - from the rule; electric cars are exempt)
+      7. Total USD (total_usd, without excise, VAT and pension levy) =
          auction_price + auction_fee + us_land + ocean + eu_to_ua + duty_usd
-      8. Итого UAH = итого_USD × usd_to_uah + excise_uah + vat_uah + pension_uah
-      9. Полный итог USD (total_usd_full, 10.1) = итого_UAH / usd_to_uah - с акцизом, ПДВ и пенсионным
-         сбором, по курсу из того же снимка. Пошлина учтена один раз (внутри customs_total_uah).
+      8. Total UAH = total_USD × usd_to_uah + excise_uah + vat_uah + pension_uah
+      9. Full total USD (total_usd_full, 10.1) = total_UAH / usd_to_uah - with excise, VAT and
+         pension levy, at the rate from the same snapshot. The duty is counted once
+         (inside customs_total_uah).
 
-    pension_brackets и rule (2.5, Q5): брекет пенсионного сбора выбирается здесь по базе из правила
-    (rule.pension_bracket_base), ставка применяется к rule.pension_rate_base. Без брекетов -
-    берётся готовая rates.pension_fund_rate (прежнее поведение, юнит-тесты формулы).
-    Брекет не найден - MissingRate('PensionFundBracket').
+    pension_brackets and rule (2.5, Q5): the pension levy bracket is chosen here by the base
+    from the rule (rule.pension_bracket_base), the rate is applied to rule.pension_rate_base.
+    Without brackets - the ready rates.pension_fund_rate is used (previous behaviour, unit tests
+    of the formula).
+    Bracket not found - MissingRate('PensionFundBracket').
     """
     rule = rule or DEFAULT_RULE
     price = _d(inputs.auction_price_usd)
     engine_cc = inputs.engine_cc
     is_ev_type = inputs.fuel_type in EV_FUEL_TYPES
 
-    # 1. Аукционный сбор — уже рассчитан в RateSnapshot
+    # 1. Auction fee — already calculated in RateSnapshot
     auction_fee_total = _d(rates.auction_fee.total)
 
-    # 2. Таможенная стоимость (CIF до порта ЕС = auction + US land + ocean)
+    # 2. Customs value (CIF to the EU port = auction + US land + ocean)
     customs_value_usd = price + _d(rates.us_land_cost_usd) + _d(rates.ocean_freight_usd)
-    if rule.customs_value_includes_eu_to_ua:  # 02-Q7: по заключению брокера (CustomsCalcRule)
+    if rule.customs_value_includes_eu_to_ua:  # 02-Q7: per the broker's opinion (CustomsCalcRule)
         customs_value_usd += _d(rates.eu_to_ua_cost_usd)
-    if rule.customs_value_includes_auction_fees:  # 2.19: по заключению брокера (CustomsCalcRule)
+    if rule.customs_value_includes_auction_fees:  # 2.19: per the broker's opinion (CustomsCalcRule)
         customs_value_usd += auction_fee_total
     customs_value_usd = customs_value_usd.quantize(TWO_PLACES, ROUND_HALF_UP)
 
-    # 3. Акциз
-    # Источник: ставки растаможки Украины, актуальны на янв–июнь 2026; финал подтверждает таможенный брокер
-    # EV: фиксированная ставка EUR × ёмкость батареи кВт·ч
-    # ДВС (petrol/diesel/hybrid/phev): base_rate × (engine_cc/100) × age_coeff
+    # 3. Excise
+    # Source: Ukrainian customs rates, valid for Jan–June 2026; the customs broker confirms the final figure
+    # EV: fixed rate EUR × battery capacity kWh
+    # ICE (petrol/diesel/hybrid/phev): base_rate × (engine_cc/100) × age_coeff
     if is_ev_type:
         excise_eur = (_d(rates.ev_excise_eur_per_kwh) * _d(inputs.battery_capacity_kwh)).quantize(TWO_PLACES, ROUND_HALF_UP)
     else:
@@ -258,27 +263,27 @@ def calculate_landed_cost(inputs: LandedCostInputs, rates: RateSnapshot, pension
     eur_to_uah = _d(rates.usd_to_uah) / _d(rates.usd_to_eur)
     excise_uah = (excise_eur * eur_to_uah).quantize(TWO_PLACES, ROUND_HALF_UP)
 
-    # 4. Пошлина: EV = 0%; US-origin ДВС = 10% (льгота EUR.1 не применяется для США)
+    # 4. Duty: EV = 0%; US-origin ICE = 10% (EUR.1 preference does not apply to the US)
     duty_usd = (customs_value_usd * _d(rates.duty_rate)).quantize(TWO_PLACES, ROUND_HALF_UP)
     duty_uah = (duty_usd * _d(rates.usd_to_uah)).quantize(TWO_PLACES, ROUND_HALF_UP)
 
-    # 5. НДС 20% от (таможенная стоимость + пошлина + акциз) в UAH
-    # С 01.01.2026 льгота по НДС для EV отменена — все авто платят 20%
+    # 5. VAT 20% of (customs value + duty + excise) in UAH
+    # From 01.01.2026 the VAT preference for EV is cancelled - all cars pay 20%
     customs_value_uah = (customs_value_usd * _d(rates.usd_to_uah)).quantize(TWO_PLACES, ROUND_HALF_UP)
     vat_base_uah = customs_value_uah + duty_uah + excise_uah
     vat_uah = (vat_base_uah * _d(rates.vat_rate)).quantize(TWO_PLACES, ROUND_HALF_UP)
 
-    # 6. Итого USD (аукцион + логистика + пошлина)
+    # 6. Total USD (auction + logistics + duty)
     total_logistic_usd = (price + auction_fee_total + _d(rates.us_land_cost_usd) + _d(rates.ocean_freight_usd) + _d(rates.eu_to_ua_cost_usd)).quantize(TWO_PLACES, ROUND_HALF_UP)
-    # 2.7: доставка по Украине и услуги брокера - после растаможки, в таможенную базу не входят.
+    # 2.7: delivery in Ukraine and broker services come after customs and are not part of the customs base.
     ua_delivery_usd = _d(rates.ua_delivery_cost_usd) if rates.ua_delivery_cost_usd is not None else None
     broker_services = [{'title': x['title'], 'amount_usd': _d(x['amount_usd'])} for x in rates.broker_services]
     broker_total = sum((x['amount_usd'] for x in broker_services), ZERO)
     after_customs_usd = (ua_delivery_usd or ZERO) + broker_total
     total_usd = (total_logistic_usd + duty_usd + after_customs_usd).quantize(TWO_PLACES, ROUND_HALF_UP)
 
-    # 7. Пенсионный сбор от общей стоимости авто в UAH
-    # ПРОВЕРИТЬ по действующему законодательству Украины
+    # 7. Pension levy from the total car value in UAH
+    # CHECK against the current Ukrainian legislation
     pre_pension_uah = (total_logistic_usd * _d(rates.usd_to_uah) + excise_uah + duty_uah + vat_uah).quantize(TWO_PLACES, ROUND_HALF_UP)
     bases = {
         PENSION_BASE_AUCTION_PRICE: (price * _d(rates.usd_to_uah)).quantize(TWO_PLACES, ROUND_HALF_UP),
@@ -297,7 +302,7 @@ def calculate_landed_cost(inputs: LandedCostInputs, rates: RateSnapshot, pension
         pension_rate, pension_bracket_id = _d(bracket.rate), bracket.pk
     pension_fund_uah = (bases[rule.pension_rate_base] * pension_rate).quantize(TWO_PLACES, ROUND_HALF_UP)
 
-    # 8. Итого UAH
+    # 8. Total UAH
     customs_total_uah = excise_uah + duty_uah + vat_uah + pension_fund_uah
     total_uah = ((total_logistic_usd + after_customs_usd) * _d(rates.usd_to_uah)
                  + customs_total_uah).quantize(TWO_PLACES, ROUND_HALF_UP)
@@ -338,7 +343,7 @@ def calculate_landed_cost(inputs: LandedCostInputs, rates: RateSnapshot, pension
     )
 
 
-# ─── Сборка RateSnapshot из объектов Django-моделей ──────────────────────────
+# ─── Building RateSnapshot from Django model objects ──────────────────────────
 
 def build_rate_snapshot_from_db(
     auction_fee_breakdown: AuctionFeeBreakdown,
@@ -356,9 +361,9 @@ def build_rate_snapshot_from_db(
     rule=None,
     on_date=None,
 ) -> RateSnapshot:
-    """Собирает RateSnapshot из объектов моделей Django (или заглушек с теми же атрибутами).
+    """Builds a RateSnapshot from Django model objects (or stubs with the same attributes).
 
-    pension_rate=None: брекет выберет calculate_landed_cost по правилу (2.5).
+    pension_rate=None: the bracket is chosen by calculate_landed_cost per the rule (2.5).
     """
     rule = rule or DEFAULT_RULE
     ev_kwh = excise_rate.ev_excise_eur_per_kwh
@@ -425,13 +430,13 @@ def rate_snapshot_to_dict(rates: RateSnapshot) -> dict:
     }
 
 
-# ─── Правило растаможки и подбор тарифов (задача 2.5) ───────────────────────────
-# Без Django и ORM: на вход - списки объектов тарифов (из pricing/cache.py) или заглушки.
+# ─── Customs rule and tariff selection (task 2.5) ───────────────────────────
+# No Django and no ORM: the input is lists of tariff objects (from pricing/cache.py) or stubs.
 
-PENSION_BASE_AUCTION_PRICE = 'auction_price'          # цена аукциона × курс
-PENSION_BASE_CUSTOMS_VALUE = 'customs_value'          # таможенная стоимость, грн
-PENSION_BASE_CUSTOMS_WITH_TAXES = 'customs_value_with_taxes'  # таможенная + пошлина + акциз + НДС
-PENSION_BASE_TOTAL = 'total_before_pension'           # всё, кроме самого сбора (формула до 26.12.2026)
+PENSION_BASE_AUCTION_PRICE = 'auction_price'          # auction price × rate
+PENSION_BASE_CUSTOMS_VALUE = 'customs_value'          # customs value, UAH
+PENSION_BASE_CUSTOMS_WITH_TAXES = 'customs_value_with_taxes'  # customs + duty + excise + VAT
+PENSION_BASE_TOTAL = 'total_before_pension'           # everything except the fee itself (formula until 26.12.2026)
 
 EV_FUEL_TYPES = ('electric',)  # excise by battery capacity, not by engine volume
 HYBRID_FUEL_TYPES = ('hybrid', 'phev')  # taxed as the engine they have: petrol (default) or diesel
@@ -440,12 +445,12 @@ PENSION_EXEMPT_FUEL_TYPES = ('electric',)
 
 
 class MissingRate(Exception):
-    """Нет активной ставки/правила для расчёта (view отвечает 422)."""
+    """No active rate/rule for the calculation (the view answers 422)."""
 
 
 @dataclass
 class DefaultRule:
-    """Значения по умолчанию, те же, что у модели CustomsCalcRule."""
+    """Default values, the same as in the CustomsCalcRule model."""
     pk: object = None
     # Item 13 of Resolution No. 1740: the value by the documents, but not below the customs value.
     pension_bracket_base: str = PENSION_BASE_CUSTOMS_VALUE
@@ -485,7 +490,7 @@ def is_active(obj, on_date) -> bool:
 
 
 def _latest(items):
-    """Из нескольких подходящих записей побеждает самый поздний valid_from, при равенстве - больший pk (02-Q4)."""
+    """Of several matching records the latest valid_from wins; on a tie, the larger pk (02-Q4)."""
     items = list(items)
     if not items:
         return None
@@ -497,7 +502,7 @@ def pick_active(items, on_date, predicate=lambda o: True):
 
 
 def lookup_tier(tiers, auction, bid, member_type, payment_type, title_type, on_date):
-    """AuctionFeeTier: приоритет точного title_type, затем 'any' (смысл прежнего _lookup_tier)."""
+    """AuctionFeeTier: an exact title_type takes priority, then 'any' (the meaning of the former _lookup_tier)."""
     bid = _d(bid)
 
     def fits(t, title):
@@ -512,7 +517,7 @@ FIXED_FEE_TYPES = ('gate', 'environmental', 'virtual_bid', 'title_handling')
 
 
 def _fixed_fee_fits_bid(fee, bid) -> bool:
-    """Сбор без диапазона подходит всегда; со диапазоном - только если ставка известна и входит в него."""
+    """A fee without a range always fits; a fee with a range only if the bid is known and falls in it."""
     bid_min = getattr(fee, 'bid_min', None)
     bid_max = getattr(fee, 'bid_max', None)
     if bid_min is None and bid_max is None:
@@ -523,9 +528,9 @@ def _fixed_fee_fits_bid(fee, bid) -> bool:
 
 
 def lookup_fixed_fees(fees, auction, title_type, on_date, bid=None):
-    """Фиксированные сборы: по одному на тип; точный title_type важнее 'any'; сбор по цене - по диапазону bid.
+    """Fixed fees: one per type; an exact title_type beats 'any'; a price-based fee - by the bid range.
 
-    bid=None: сборы с диапазоном ставки не подходят (цена неизвестна). Побеждает самый свежий valid_from.
+    bid=None: fees with a bid range do not fit (the price is unknown). The most recent valid_from wins.
     """
     bid = _d(bid) if bid is not None else None
     result = []
@@ -541,14 +546,14 @@ def lookup_fixed_fees(fees, auction, title_type, on_date, bid=None):
 
 
 def pick_exchange_rate(rates, from_currency, to_currency, on_date):
-    """Курс с максимальной датой не позже on_date; курса «из будущего» нет (02-Q5)."""
+    """The rate with the latest date not later than on_date; there is no rate "from the future" (02-Q5)."""
     candidates = [r for r in rates if r.from_currency == from_currency and r.to_currency == to_currency
                   and r.date <= on_date]
     return max(candidates, key=lambda r: (r.date, r.pk or 0)) if candidates else None
 
 
 def pick_pension_bracket(brackets, base_uah, on_date):
-    """Брекет: min <= база <= max; на общей границе - верхний брекет, затем самый свежий (02-Q2)."""
+    """Bracket: min <= base <= max; on a shared boundary - the upper bracket, then the most recent (02-Q2)."""
     base_uah = _d(base_uah)
     candidates = [b for b in brackets
                   if (on_date is None or is_active(b, on_date))
@@ -588,7 +593,7 @@ class SelectedRates:
     rule: object = None
     pension_brackets: list = field(default_factory=list)
     missing: list = field(default_factory=list)
-    ua_delivery: object = None          # 2.7: None - не выбрано или нет тарифа (pending, не 422)
+    ua_delivery: object = None          # 2.7: None - not chosen or no tariff (pending, not 422)
     broker_fees: list = field(default_factory=list)
     repair: object = None               # 9.60: the admin row the visitor chose
 
@@ -599,7 +604,7 @@ class SelectedRates:
 
     @property
     def fees_checked_on(self):
-        """Старейшая дата сверки применённых сборов аукциона с источником. None - нет даты хотя бы у одного."""
+        """The oldest check date of the applied auction fees against their source. None - at least one has no date."""
         rows = [x for x in [self.tier, *self.fixed_fees] if x is not None]
         dates = [getattr(x, 'checked_at', None) for x in rows]
         if not dates or any(d is None for d in dates):
@@ -608,7 +613,7 @@ class SelectedRates:
 
     @property
     def rates_updated_on(self):
-        """Дата последнего обновления применённых ставок (максимум valid_from) - «Ставки оновлено».
+        """Date of the last update of the applied rates (max valid_from) - «Ставки оновлено».
 
         9.60: without the repair row, it changes no rate of the total.
         """
@@ -617,7 +622,8 @@ class SelectedRates:
 
 
 def select_rates(catalog: RateCatalog, params: dict, on_date) -> SelectedRates:
-    """Подбор тарифов на дату расчёта. Не найденное - в missing (формат view 422 сохраняется)."""
+    """Tariff selection for the calculation date. Not found items go to missing (the view's 422 format is
+kept)."""
     auction = params['auction']
     member_type = params['member_type']
     payment_type = params['payment_type']
@@ -642,14 +648,14 @@ def select_rates(catalog: RateCatalog, params: dict, on_date) -> SelectedRates:
     # A diesel hybrid pays the diesel excise: the «hybrid»/«phev» rows hold the petrol base.
     if fuel_type in HYBRID_FUEL_TYPES and params.get('hybrid_engine') == 'diesel':
         fuel_type = 'diesel'
-    # Акциз: из подходящих по объёму - с самым большим engine_cc_min, затем самый свежий.
+    # Excise: among those fitting the volume - the one with the largest engine_cc_min, then the most recent.
     excise = [r for r in catalog.excise_rates
               if is_active(r, on_date) and r.fuel_type == fuel_type and r.engine_cc_min <= engine_cc
               and (r.engine_cc_max is None or r.engine_cc_max >= engine_cc)]
     sel.excise = max(excise, key=lambda r: (r.engine_cc_min, r.valid_from, r.pk or 0)) if excise else None
     sel.rule = pick_active(catalog.customs_rules, on_date)
     sel.pension_brackets = [b for b in catalog.pension_brackets if is_active(b, on_date)]
-    # 2.7: необязательные - их отсутствие не 422, а «уточнюється менеджером».
+    # 2.7: optional - their absence is not 422 but «уточнюється менеджером».
     sel.ua_delivery = pick_ua_delivery(catalog.ua_delivery_rates, params.get('ua_delivery_rate'), eu_port, on_date)
     sel.repair = pick_repair_range(catalog.repair_cost_ranges, params.get('repair_rate'), on_date)
     sel.broker_fees = sorted((f for f in catalog.broker_service_fees if is_active(f, on_date)),
@@ -681,16 +687,16 @@ def select_rates(catalog: RateCatalog, params: dict, on_date) -> SelectedRates:
     return sel
 
 
-# ─── Справочники формы и демо-флаг (задача 2.6) ─────────────────────────────────
+# ─── Form reference data and demo flag (task 2.6) ───────────────────────────
 
 FEES_STALE_DAYS = 90
 
 
 def fees_freshness(checked_on, calc_date, max_days: int = FEES_STALE_DAYS) -> dict:
-    """«Ставки аукциона станом на <дата>» и признак давности (9.51, шаг d). Чистая функция.
+    """«Ставки аукциона станом на <дата>» and the staleness flag (9.51, step d). A pure function.
 
-    checked_on=None (дата сверки не заполнена) - ничего не утверждаем: без даты и без красной пометки,
-    о незаполненных датах предупреждает команда check_fee_tables.
+    checked_on=None (the check date is not filled in) - we claim nothing: no date and no red mark,
+    the check_fee_tables command warns about unfilled dates.
     """
     if checked_on is None:
         return {'fees_checked_on': None, 'fees_stale': False}
@@ -698,7 +704,7 @@ def fees_freshness(checked_on, calc_date, max_days: int = FEES_STALE_DAYS) -> di
 
 
 def selection_is_demo(sel: SelectedRates) -> bool:
-    """Демо, если хотя бы одна применённая ставка не проверена владельцем или курс из сида (02-C2)."""
+    """Demo, if at least one applied rate is not checked by the owner or the rate comes from the seed (02-C2)."""
     records = sel.applied + list(sel.pension_brackets)
     if any(not getattr(r, 'is_verified', False) for r in records):
         return True
@@ -706,10 +712,10 @@ def selection_is_demo(sel: SelectedRates) -> bool:
 
 
 def exchange_rate_info(usd_to_uah, usd_to_eur, calc_date, max_age_days: int) -> dict:
-    """Источник курса и предупреждение о давности (02-C8, 02-Q13, A11/A13). Чистая функция, без БД.
+    """Rate source and staleness warning (02-C8, 02-Q13, A11/A13). A pure function, no DB.
 
-    Принимает записи курсов (нужны `.date` и `.source`). Давность считается по самой старой из дат
-    USD/UAH и USD/EUR; источник `demo`, если демо хотя бы один из двух курсов.
+    Takes rate records (`.date` and `.source` are needed). Staleness is counted from the oldest
+    of the dates USD/UAH and USD/EUR; the source is `demo` if at least one of the two rates is demo.
     """
     rows = [r for r in (usd_to_uah, usd_to_eur) if r]
     sources = {getattr(r, 'source', 'demo') for r in rows}
@@ -727,7 +733,7 @@ def exchange_rate_info(usd_to_uah, usd_to_eur, calc_date, max_age_days: int) -> 
 
 
 def applied_rates(rates: RateSnapshot, fuel_type: str) -> dict:
-    """Ставки для подписей разбивки («Мито 0%»), Decimal строкой - без округления float."""
+    """Rates for the breakdown labels («Мито 0%»), Decimal as a string - without float rounding."""
     data = {
         'duty_rate': str(rates.duty_rate),
         'vat_rate': str(rates.vat_rate),
@@ -750,7 +756,7 @@ def _uniq(values) -> list:
 
 
 def _uk_names(*pairs) -> dict:
-    """{код в нижнем регистре: украинское название} из (код, name_uk); первое непустое побеждает."""
+    """{lowercase code: Ukrainian name} from (code, name_uk); the first non-empty one wins."""
     names = {}
     for code, name in pairs:
         if code and name and code.lower() not in names:
@@ -759,7 +765,7 @@ def _uk_names(*pairs) -> dict:
 
 
 def _opt_uk(value, names: dict) -> dict:
-    """Опция с украинским названием из справочника; нет перевода - прежнее имя из кода."""
+    """An option with the Ukrainian name from the reference; no translation - the old name from the code."""
     option = _opt(value)
     option['label'] = names.get(value.lower()) or option['label']
     return option
@@ -780,10 +786,10 @@ def region_for_state(catalog: RateCatalog, state: str, us_port: str, on_date) ->
 
 
 def build_form_options(catalog: RateCatalog, on_date, defaults: dict, labels: dict = None) -> dict:
-    """Справочники формы калькулятора без сумм (Q11): только значения из активных тарифов.
+    """Calculator form reference data without amounts (Q11): only values from active tariffs.
 
-    us_ports[].eu_ports - порты ЕС, куда из этого порта США есть фрахт и откуда есть доставка в UA;
-    auction_locations[].us_ports - порты США, куда есть сухопутный маршрут.
+    us_ports[].eu_ports - EU ports that have freight from this US port and delivery to UA from there;
+    auction_locations[].us_ports - US ports that have a land route.
     """
     labels = labels or {}
     tiers = [t for t in catalog.auction_fee_tiers if is_active(t, on_date)]
@@ -846,9 +852,10 @@ def build_form_options(catalog: RateCatalog, on_date, defaults: dict, labels: di
 
 
 def catalog_is_demo(catalog: RateCatalog, on_date) -> bool:
-    """/rates/: среди активных тарифов есть непроверенные или последний курс - из сида.
+    """/rates/: among the active tariffs there are unchecked ones, or the latest rate is from the seed.
 
-    9.60: repair ranges do not count, an unverified one marks only the calculations that use it (selection_is_demo).
+    9.60: repair ranges do not count, an unverified one marks only the calculations that use it
+    (selection_is_demo).
     """
     groups = (catalog.auction_fee_tiers, catalog.auction_fixed_fees, catalog.us_land_routes, catalog.ocean_freight,
               catalog.eu_to_ua, catalog.excise_rates, catalog.pension_brackets, catalog.customs_rules,
@@ -859,14 +866,14 @@ def catalog_is_demo(catalog: RateCatalog, on_date) -> bool:
     return any(getattr(r, 'source', 'demo') == 'demo' for r in latest if r)
 
 
-# ─── Доставка по Украине и услуги брокера (задача 2.7) ──────────────────────────
+# ─── Delivery in Ukraine and broker services (task 2.7) ─────────────────────
 
 def ua_delivery_available(rate, eu_port, on_date) -> bool:
     return is_active(rate, on_date) and (not rate.eu_port or rate.eu_port == eu_port)
 
 
 def pick_ua_delivery(rates, rate_id, eu_port, on_date):
-    """Выбранная посетителем ставка (по id), если она действует на дату и подходит к порту ЕС."""
+    """The rate chosen by the visitor (by id), if it is valid on the date and fits the EU port."""
     if rate_id is None:
         return None
     for rate in rates:
@@ -876,7 +883,7 @@ def pick_ua_delivery(rates, rate_id, eu_port, on_date):
 
 
 def ua_delivery_cost(rate):
-    """Сумма доставки или None («уточнюється менеджером»)."""
+    """Delivery amount or None («уточнюється менеджером»)."""
     if rate is None or rate.quote_on_request or rate.cost_usd is None:
         return None
     return _d(rate.cost_usd)
@@ -901,7 +908,8 @@ def repair_estimate(chosen, own_min_usd=None, own_max_usd=None) -> dict | None:
 
 
 def broker_services_for(fees, auction_price_usd) -> list:
-    """Суммы услуг брокера: fixed - сумма, percent - % от цены покупки на аукционе, вверх до цента (Q6, шаг 14)."""
+    """Broker service amounts: fixed - the amount, percent - % of the auction purchase price, rounded up to the
+cent (Q6, step 14)."""
     base = _d(auction_price_usd)
     result = []
     for fee in fees:
@@ -915,7 +923,7 @@ def broker_services_for(fees, auction_price_usd) -> list:
 
 
 def public_extra_options(catalog: RateCatalog, on_date) -> dict:
-    """/rates/ для гостей (Q11): города и названия услуг без сумм и процентов.
+    """/rates/ for guests (Q11): cities and service names without amounts and percentages.
 
     The USD/UAH rate is open NBU data, not a broker tariff: the home page shows it (13.17).
     """

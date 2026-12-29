@@ -1,9 +1,10 @@
 'use client';
 /**
- * Підтвердження телефону через Telegram (задача 4.10): одноразове посилання на бота → «Поділитися контактом».
+ * Phone confirmation via Telegram (task 4.10): a one-time link to the bot → «Поділитися контактом».
  *
- * Номер приймається лише власним контактом (перевіряє бот). Після відповіді бота користувач натискає
- * «Перевірити» — профіль перечитується, і батьківський компонент сам показує форму.
+ * The number is accepted only from one's own contact (the bot checks it). After the bot's reply the user
+ * presses
+ * «Перевірити» — the profile is re-read, and the parent component shows the form itself.
  */
 import { useState, type FormEvent } from 'react';
 import { passwordRefusal, telegramApi } from '@/api/telegram';

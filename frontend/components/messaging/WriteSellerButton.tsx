@@ -49,7 +49,7 @@ export default function WriteSellerButton({ listingType, listingId, label }: Pro
         setLoading(false);
         return;
       }
-      // 4.7: антиспам (400 {text}), ліміт 429, причина сервера; введений текст не губиться.
+      // 4.7: anti-spam (400 {text}), limit 429, the server's reason; the entered text is not lost.
       const data = e instanceof ApiError ? (e.data as { text?: string[]; detail?: string } | null) : null;
       if (e instanceof ApiError && e.status === 429) setError(tooManyMessagesText(e.data));
       else if (data?.text?.length) setError(data.text.join(' '));

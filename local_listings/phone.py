@@ -1,9 +1,13 @@
-"""10.23 (F1, F4): телефон объявления - подтверждённый номер владельца.
+"""10.23 (F1, F4): the listing phone is the owner's confirmed number.
 
-Подтверждённый номер (`CustomUser.verified_phone` + `phone_verified_at`, ставит бот 4.10) подставляется
-сервером; клиентское поле `contact_phone` для такого владельца игнорируется. Исключения: admin/суперпользователь («засев»)
-и режим `PHONE_VERIFICATION_REQUIRED=false` - там остаётся номер из запроса (прежнее поведение).
-Показ: подтверждение снято (`/unlink`, админка) - телефон в объявлениях скрывается, данные не удаляются.
+The confirmed number (`CustomUser.verified_phone` + `phone_verified_at`, set by the bot in 4.10) is
+substituted
+by the server; the client field `contact_phone` is ignored for such an owner. Exceptions: admin/superuser
+(«засев», seeding)
+and the mode `PHONE_VERIFICATION_REQUIRED=false` — there the number from the request stays (the former
+behavior).
+Display: the confirmation is removed (`/unlink`, admin) — the phone is hidden in the listings, the data is
+not deleted.
 """
 from django.conf import settings
 
@@ -14,16 +18,16 @@ PHONE_NEEDED = (
 
 
 def verified_phone(user) -> str:
-    """Подтверждённый номер владельца или пустая строка."""
+    """The owner's confirmed number, or an empty string."""
     if user is not None and user.phone_verified_at is not None and user.verified_phone:
         return user.verified_phone
     return ''
 
 
 def phone_exempt(user) -> bool:
-    """Подтверждение не требуется: флаг выключен или роль admin/суперпользователь (засев).
+    """Confirmation is not required: the flag is off or the role is admin/superuser (seeding).
 
-    Модератор и брокер с `is_staff` не исключены: непроверенный номер публиковать им нельзя.
+    A moderator and a broker with `is_staff` are not exempt: they may not publish an unverified number.
     """
     return (not settings.PHONE_VERIFICATION_REQUIRED) or bool(getattr(user, 'is_admin_role', False))
 
@@ -33,7 +37,7 @@ def can_publish(user) -> bool:
 
 
 def effective_contact_phone(listing) -> str:
-    """Телефон, который можно показывать по объявлению (контакт-эндпоинт, кабинет владельца)."""
+    """The phone that may be shown for a listing (contact endpoint, owner's cabinet)."""
     owner = listing.owner
     if phone_exempt(owner):
         return listing.contact_phone or ''

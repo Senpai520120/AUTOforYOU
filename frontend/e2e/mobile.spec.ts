@@ -1,6 +1,6 @@
 /**
- * E2E: мобільний smoke (mobile-chrome та mobile-safari, див. playwright.config.ts).
- * 23-P43 (навігація, повідомлення, відсутність горизонтального скролу) та 23-P44 (форми) — задача 6.1.
+ * E2E: mobile smoke (mobile-chrome and mobile-safari, see playwright.config.ts).
+ * 23-P43 (navigation, messages, no horizontal scroll) and 23-P44 (forms) - task 6.1.
  */
 import type { Page } from '@playwright/test';
 import { test, expect, storageStatePath } from './fixtures';
@@ -34,7 +34,7 @@ async function expectOneRowHeader(page: Page) {
 
 const postingOpen = () => flags.c2c_enabled && flags.c2c_public_posting_enabled;
 
-test.describe('Мобільний smoke @mobile', () => {
+test.describe('Mobile smoke @mobile', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
   for (const [path, heading] of [
@@ -49,7 +49,7 @@ test.describe('Мобільний smoke @mobile', () => {
     });
   }
 
-  test('розрахунок у калькуляторі проходить', async ({ page, calculatorPage }) => {
+  test('a calculation in the calculator passes', async ({ page, calculatorPage }) => {
     await calculatorPage.goto();
     await calculatorPage.price.fill('5000');
     await calculatorPage.engineCc.selectOption('2000');
@@ -62,7 +62,7 @@ test.describe('Мобільний smoke @mobile', () => {
     await expect(total).not.toContainText('—');
   });
 
-  test('вхід на мобільному → /me', async ({ page, loginPage }) => {
+  test('login on mobile → /me', async ({ page, loginPage }) => {
     await loginPage.goto();
     await loginPage.login('buyer@e2e.test');
 
@@ -70,7 +70,7 @@ test.describe('Мобільний smoke @mobile', () => {
     await expect(page.getByText('buyer@e2e.test').first()).toBeVisible();
   });
 
-  test('невірний пароль на мобільному → повідомлення, лишаємось на /login', async ({ page, loginPage }) => {
+  test('wrong password on mobile → a message, we stay on /login', async ({ page, loginPage }) => {
     await loginPage.goto();
     await loginPage.login('buyer@e2e.test', 'definitely-wrong-password');
 
@@ -78,7 +78,7 @@ test.describe('Мобільний smoke @mobile', () => {
     await expect(page).toHaveURL(/\/login/);
   });
 
-  test('08-Q4: бургер → «Авто в Україні» веде на сторінку, меню закривається', async ({ page, header }) => {
+  test('08-Q4: burger → «Авто в Україні» leads to the page, the menu closes', async ({ page, header }) => {
     test.skip(!flags.c2c_enabled, 'C2C вимкнено: пункту каталогу немає');
     await page.goto('/');
     const menu = await header.openMenu();
@@ -87,7 +87,7 @@ test.describe('Мобільний smoke @mobile', () => {
     await expect(header.burger).toHaveAttribute('aria-expanded', 'false');
   });
 
-  test('08-Q4: пункт «Авто в Україні» у бургері залежить від прапорця C2C', async ({ page, header }) => {
+  test('08-Q4: the «Авто в Україні» item in the burger depends on the C2C flag', async ({ page, header }) => {
     await page.goto('/');
     const menu = await header.openMenu();
     // One calculator entry, no duplicate.
@@ -97,7 +97,7 @@ test.describe('Мобільний smoke @mobile', () => {
     await expect(menu.getByRole('link', { name: 'Реєстрація' })).toBeVisible();
   });
 
-  test('10.18: бургер і пункти меню не менші за 44×44 px', async ({ page, header }) => {
+  test('10.18: the burger and menu items are not smaller than 44×44 px', async ({ page, header }) => {
     await page.goto('/');
     const burger = header.burger;
     const bb = await burger.boundingBox();
@@ -114,7 +114,7 @@ test.describe('Мобільний smoke @mobile', () => {
     }
   });
 
-  test('13.12: калькулятор — у бургері на 375 px', async ({ page, header }) => {
+  test('13.12: the calculator - in the burger at 375 px', async ({ page, header }) => {
     await page.goto('/login');
     const menu = await header.openMenu();
     await menu.getByRole('link', { name: 'Калькулятор' }).click();
@@ -134,7 +134,7 @@ test.describe('Мобільний smoke @mobile', () => {
     });
   }
 
-  test('08-Q4: Esc закриває меню, кнопка «Закрити» теж', async ({ page, header }) => {
+  test('08-Q4: Esc closes the menu, the «Закрити» button too', async ({ page, header }) => {
     await page.goto('/');
     await header.openMenu();
     const burger = header.burger;
@@ -146,7 +146,7 @@ test.describe('Мобільний smoke @mobile', () => {
     await expect(burger).toHaveAttribute('aria-expanded', 'false');
   });
 
-  // /listings не перевіряємо: на ВОЛНІ-1 лоти вимкнені (LOTS_ENABLED=false, задача 2.8) і віддають 404.
+  // /listings is not checked: in WAVE-1 lots are disabled (LOTS_ENABLED=false, task 2.8) and return 404.
   for (const path of ['/', '/calculator', '/login', '/register']) {
     test(`23-P43: ${path} на 375 px без горизонтального скролу`, async ({ page }) => {
       await page.setViewportSize(VIEWPORT);
@@ -156,14 +156,14 @@ test.describe('Мобільний smoke @mobile', () => {
     });
   }
 
-  test('23-P43: /ua на 375 px без горизонтального скролу (якщо C2C увімкнено)', async ({ page }) => {
+  test('23-P43: /ua at 375 px without horizontal scroll (if C2C is on)', async ({ page }) => {
     test.skip(!flags.c2c_enabled, 'C2C вимкнено (E2E_C2C=off)');
     await page.setViewportSize(VIEWPORT);
     await page.goto('/ua');
     await noHorizontalScroll(page);
   });
 
-  test('23-P44: калькулятор на 375 px — розрахунок, розбивка у власному контейнері', async ({ page, calculatorPage }) => {
+  test('23-P44: calculator at 375 px - the calculation, the breakdown in its own container', async ({ page, calculatorPage }) => {
     await page.setViewportSize(VIEWPORT);
     await calculatorPage.goto();
     await calculatorPage.price.fill('5000');
@@ -176,14 +176,14 @@ test.describe('Мобільний smoke @mobile', () => {
   });
 });
 
-test.describe('Мобільний кабінет buyer @mobile', () => {
+test.describe('Mobile buyer account @mobile', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize(VIEWPORT);
   });
 
-  test('23-P43: у меню є «Кабінет» і «Вийти», без горизонтального скролу', async ({ page, header }) => {
+  test('23-P43: the menu has «Кабінет» and «Вийти», without horizontal scroll', async ({ page, header }) => {
     await page.goto('/me');
     await expect(page.getByText('buyer@e2e.test').first()).toBeVisible();
     await noHorizontalScroll(page);
@@ -193,7 +193,7 @@ test.describe('Мобільний кабінет buyer @mobile', () => {
     await noHorizontalScroll(page);
   });
 
-  test('13.6: шапка покупця на 360 px в один рядок, непрочитані видно з бургера', async ({ page, header }) => {
+  test('13.6: buyer header at 360 px in one row, unread visible from the burger', async ({ page, header }) => {
     await page.route('**/api/v1/notifications/unread-count/', r => r.fulfill({ json: { unread_count: 3 } }));
     await page.setViewportSize({ width: 360, height: 812 });
     await page.goto('/ua');
@@ -205,7 +205,7 @@ test.describe('Мобільний кабінет buyer @mobile', () => {
     await expect(page).toHaveURL(/\/me\/notifications$/);
   });
 
-  test('23-P43: /me/messages — список, тред на всю ширину, «← Назад» повертає до списку', async ({ page }) => {
+  test('23-P43: /me/messages — list, thread full width, «← Назад» returns to the list', async ({ page }) => {
     test.skip(!postingOpen(), 'Переписка відкрита лише в повному режимі C2C');
     await page.goto('/me/messages');
     // The seeded Skoda conversation: other specs (c2c-deals) add more threads for buyer.
@@ -223,7 +223,7 @@ test.describe('Мобільний кабінет buyer @mobile', () => {
     await expect(page.getByRole('link', { name: 'Переглянути оголошення →' })).toBeHidden();
   });
 
-  test('23-P44: /local/new — кнопка видалення фото видна без hover і видаляє фото', async ({ page }) => {
+  test('23-P44: /local/new — the photo delete button is visible without hover and deletes the photo', async ({ page }) => {
     test.skip(!postingOpen(), 'Подача відкрита лише в повному режимі C2C');
     await page.goto('/local/new');
     await expect(page.getByRole('heading', { name: 'Подати оголошення' })).toBeVisible();
@@ -243,14 +243,14 @@ test.describe('Мобільний кабінет buyer @mobile', () => {
     await expect(del).toHaveCount(0);
   });
 
-  test('23-P44: /local/new — порожня форма не відправляється, поля в межах екрана', async ({ page }) => {
+  test('23-P44: /local/new — an empty form is not submitted, fields are within the screen', async ({ page }) => {
     test.skip(!postingOpen(), 'Подача відкрита лише в повному режимі C2C');
     await page.goto('/local/new');
     const make = page.getByPlaceholder('Toyota');
     await expect(make).toBeVisible();
     let posted = false;
     page.on('request', r => { if (r.method() === 'POST' && r.url().includes('/local/listings')) posted = true; });
-    // 8.5: кнопка активна лише з обома відмітками — ставимо їх, щоб перевірити саме порожні поля
+    // 8.5: the button is active only with both marks - we set them to check exactly the empty fields
     await page.getByRole('checkbox', { name: /правилами/ }).check();
     await page.getByRole('checkbox', { name: /не в розшуку/ }).check();
     await page.locator('form button[type="submit"]').click();

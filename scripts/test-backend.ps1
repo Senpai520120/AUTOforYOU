@@ -1,12 +1,12 @@
-# Backend-тесты через .venv. DATABASE_URL/REDIS_URL должны быть ПУСТЫМИ, а не отсутствовать:
-# локальный .env — docker-шаблон с хостами db/redis, а core/settings.py подгружает его через
-# load_dotenv(override=False) и подставит значения, если переменной в окружении нет.
-# `$env:X = ''` в PowerShell удаляет переменную, поэтому запускаем через ProcessStartInfo,
-# где пустое значение остаётся в окружении дочернего процесса.
+# Backend tests via .venv. DATABASE_URL/REDIS_URL must be EMPTY, not absent:
+# the local .env is a docker template with hosts db/redis, and core/settings.py loads it via
+# load_dotenv(override=False) and substitutes values if the variable is not in the environment.
+# `$env:X = ''` in PowerShell removes the variable, so we run through ProcessStartInfo,
+# where an empty value stays in the environment of the child process.
 $root = Resolve-Path (Join-Path $PSScriptRoot '..')
 $python = Join-Path $root '.venv\Scripts\python.exe'
 if (-not (Test-Path $python)) {
-    Write-Error "Не найден .venv ($python). Создайте: python -m venv .venv; .venv\Scripts\pip install -r requirements.txt"
+    Write-Error ".venv not found ($python). Create it: python -m venv .venv; .venv\Scripts\pip install -r requirements.txt"
     exit 1
 }
 

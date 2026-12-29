@@ -1,4 +1,4 @@
-"""Заявка при недоступном Redis (задача 10.16): throttle пропускает, заявка создаётся."""
+"""A lead when Redis is unavailable (task 10.16): the throttle lets it through, the lead is created."""
 from unittest import mock
 
 from django.test import override_settings
@@ -17,7 +17,7 @@ class LeadRedisDownTests(ThrottleBrokenCacheMixin, LeadApiBase):
             resp = self.post(calculation_id=make_calc().pk)
         self.assertEqual(resp.status_code, 201)
         self.assertEqual(Lead.objects.count(), 1)
-        self.assertIn('кеш недоступний', logs.output[0])
+        self.assertIn('cache unavailable', logs.output[0])
         self.assertNotIn('380671234567', logs.output[0])
         self.alert.assert_called_once_with()
 
@@ -40,7 +40,10 @@ class LeadRedisDownTests(ThrottleBrokenCacheMixin, LeadApiBase):
 
 
 class LeadCaptchaCacheDownTests(LeadApiBase):
-    """Капча без кэша НЕ fail-open: вместо 500 - 503 (на фронте это запасной контакт 10.7)."""
+    """
+    The captcha without cache is NOT fail-open: 503 instead of 500 (on the front end this is the backup
+    contact, 10.7).
+"""
 
     @override_settings(CAPTCHA_PROVIDER='honeypot', CAPTCHA_MIN_FILL_SECONDS=0)
     def test_captcha_without_cache_is_503_not_500(self):

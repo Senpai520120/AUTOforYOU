@@ -1,11 +1,11 @@
-"""JWT из заголовка Bearer или из httpOnly-cookie (задача 1.3).
+"""JWT from the Bearer header or from an httpOnly cookie (task 1.3).
 
-- Bearer — как раньше в SimpleJWT: невалидный токен → 401. CSRF не нужен:
-  браузер сам этот заголовок не добавляет.
-- Cookie access — небезопасные методы проходят CSRF-проверку, как в DRF
-  SessionAuthentication. Невалидная или протухшая cookie → аноним (09-Q7):
-  AllowAny-эндпоинты работают, защищённые отвечают 401 (authenticate_header
-  у базового класса — Bearer).
+- Bearer — as before in SimpleJWT: an invalid token → 401. CSRF is not needed:
+  the browser does not add this header itself.
+- Cookie access — unsafe methods pass the CSRF check, as in DRF
+  SessionAuthentication. An invalid or expired cookie → anonymous (09-Q7):
+  AllowAny endpoints work, protected ones answer 401 (authenticate_header
+  of the base class — Bearer).
 """
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -25,7 +25,7 @@ def session_ended() -> AuthenticationFailed:
 
 
 def enforce_csrf(request):
-    """Та же проверка, что в SessionAuthentication.enforce_csrf. Для GET/HEAD/OPTIONS — no-op."""
+    """The same check as SessionAuthentication.enforce_csrf. For GET/HEAD/OPTIONS — no-op."""
     check = CSRFCheck(lambda req: None)
     check.process_request(request)
     reason = check.process_view(request, None, (), {})
@@ -53,11 +53,11 @@ class CookieJWTAuthentication(JWTAuthentication):
         return user, validated
 
     def get_user(self, validated_token):
-        user = super().get_user(validated_token)  # is_active проверяет SimpleJWT
+        user = super().get_user(validated_token)  # is_active is checked by SimpleJWT
         if getattr(user, 'is_banned', False):
             raise AuthenticationFailed('Користувача заблоковано.', code='user_inactive')
-        # Отзыв всех сессий (1.7): версия в токене должна совпасть с текущей версией пользователя.
-        # Токен без claim `sv` (выдан до деплоя 1.7) считается версией 0.
+        # Revocation of all sessions (1.7): the version in the token must match the current version of the user.
+        # A token without the `sv` claim (issued before the 1.7 deployment) counts as version 0.
         if token_session_version(validated_token) != user.session_version or is_ended(validated_token, user):
             raise session_ended()
         return user
@@ -69,7 +69,7 @@ class CookieJWTAuthenticationScheme(OpenApiAuthenticationExtension):
     priority = 1
 
     def get_security_requirement(self, auto_schema):
-        # Bearer ИЛИ cookie — отдельные элементы списка (по умолчанию было бы «оба сразу»).
+        # Bearer OR cookie — separate list items (by default it would be "both at once").
         return [{name: []} for name in self.name]
 
     def get_security_definition(self, auto_schema):

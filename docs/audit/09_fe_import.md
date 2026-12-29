@@ -1,168 +1,168 @@
-# Аудит: Пакет 09 «Фронтенд: пригон»
+# Audit: Package 09 «Фронтенд: пригон» [Frontend: import from the USA]
 
-## Состав
+## Composition
 
-**Страницы (`frontend/app/`)**
+**Pages (`frontend/app/`)**
 
-| Файл | Строк | Страница / назначение |
+| File | Lines | Page / purpose |
 |---|---|---|
-| `app/calculator/layout.tsx` | 11 | metadata калькулятора, `robots: { index: false }` |
-| `app/calculator/page.tsx` | 141 | `/calculator`, клиентская форма расчёта (`'use client'`, `useSearchParams` в `Suspense`) |
-| `app/listings/page.tsx` | 52 | `/listings`, серверный рендер каталога лотов, `dynamic = 'force-dynamic'` |
-| `app/listings/ListingsGrid.tsx` | 71 | серверная сетка, пустое и ошибочное состояние, пагинация «Назад/Далі» |
-| `app/listings/WholesaleHint.tsx` | 30 | клиентская подсказка дилеру со ссылкой на B2B |
-| `app/listings/loading.tsx` | 12 | скелетон каталога |
-| `app/listings/[id]/page.tsx` | 74 | `/listings/<id>[-slug]`, SSR карточки лота + `generateMetadata` (OG/Twitter/canonical) |
-| `app/listings/[id]/loading.tsx` | 22 | скелетон карточки |
-| `app/b2b/page.tsx` | 95 | `/b2b`, B2B-доска (клиентский рендер) |
-| `app/dealers/apply/page.tsx` | 161 | `/dealers/apply`, заявка на статус дилера |
+| `app/calculator/layout.tsx` | 11 | calculator metadata, `robots: { index: false }` |
+| `app/calculator/page.tsx` | 141 | `/calculator`, client calculation form (`'use client'`, `useSearchParams` in `Suspense`) |
+| `app/listings/page.tsx` | 52 | `/listings`, server rendering of the lot catalog, `dynamic = 'force-dynamic'` |
+| `app/listings/ListingsGrid.tsx` | 71 | server grid, empty and error state, pagination «Назад/Далі» [Back/Next] |
+| `app/listings/WholesaleHint.tsx` | 30 | client hint for dealers with a link to B2B |
+| `app/listings/loading.tsx` | 12 | catalog skeleton |
+| `app/listings/[id]/page.tsx` | 74 | `/listings/<id>[-slug]`, SSR of the lot card + `generateMetadata` (OG/Twitter/canonical) |
+| `app/listings/[id]/loading.tsx` | 22 | card skeleton |
+| `app/b2b/page.tsx` | 95 | `/b2b`, B2B board (client rendering) |
+| `app/dealers/apply/page.tsx` | 161 | `/dealers/apply`, application for dealer status |
 
-**Компоненты**
+**Components**
 
-| Файл | Строк | Назначение |
+| File | Lines | Purpose |
 |---|---|---|
-| `components/calculator/CalcBreakdown.tsx` | 56 | таблица с разбивкой результата расчёта |
-| `components/listings/ListingCard.tsx` | 74 | карточка лота (каталог и B2B) |
-| `components/listings/ListingDetail.tsx` | 124 | карточка лота: галерея, характеристики, кнопки CTA |
-| `components/listings/ListingFilters.tsx` | 68 | фильтры каталога (статус, топливо, макс. цена, поиск) |
+| `components/calculator/CalcBreakdown.tsx` | 56 | table with the breakdown of the calculation result |
+| `components/listings/ListingCard.tsx` | 74 | lot card (catalog and B2B) |
+| `components/listings/ListingDetail.tsx` | 124 | lot card: gallery, specifications, CTA buttons |
+| `components/listings/ListingFilters.tsx` | 68 | catalog filters (status, fuel, max price, search) |
 
-**API-слой (`frontend/api/`)**
+**API layer (`frontend/api/`)**
 
-| Файл | Строк | Эндпоинты |
+| File | Lines | Endpoints |
 |---|---|---|
 | `api/pricing.ts` | 21 | `POST /api/v1/pricing/calculate/`, `GET /api/v1/auth/me/calculations/` |
 | `api/listings.ts` | 29 | `GET /api/v1/listings/`, `GET /api/v1/listings/<id>/`, `GET /api/v1/b2b/board/` |
 | `api/dealers.ts` | 19 | `POST /api/v1/dealers/apply/`, `GET /api/v1/dealers/application/` |
-| `api/client.ts` | 80 | общий fetch-клиент с JWT (используется всеми страницами выше) |
+| `api/client.ts` | 80 | common fetch client with JWT (used by all pages above) |
 
-Также используются: `lib/server-api.ts` (SSR-запросы анонимно), `components/ui/DemoBanner.tsx`, `lib/types.ts`. Моделей в пакете нет (только фронтенд).
+Also used: `lib/server-api.ts` (anonymous SSR requests), `components/ui/DemoBanner.tsx`, `lib/types.ts`. There are no models in the package (frontend only).
 
-## Функции
+## Functions
 
-| Функция | Состояние | Файл:строки | Комментарий |
+| Function | State | File:lines | Comment |
 |---|---|---|---|
-| Форма калькулятора | частично | `app/calculator/page.tsx:55-123` | 8 полей. Нет поля ёмкости батареи для электро, нет выбора member/payment/title type, нет доставки по Украине |
-| Предзаполнение из лота через query | частично | `app/calculator/page.tsx:22-29`, `components/listings/ListingDetail.tsx:110` | Цена лота (розничная, в валюте лота) подставляется как цена аукциона в USD, см. 09-Q3 |
-| Откуда цифры | готово | `api/pricing.ts:16-17` | Все суммы считает сервер `pricing/views.py:144`. Ставок растаможки на фронте нет, **но** подписи «Пошлина 10%», «НДС 20%» зашиты (09-C2), и списки портов/локаций тоже (09-C1) |
-| Демо-баннер / is_estimate | частично | `components/ui/DemoBanner.tsx:4`, `app/calculator/page.tsx:135`, `components/calculator/CalcBreakdown.tsx:18,51-53` | Баннер зависит от переменной сборки `NEXT_PUBLIC_DEMO_MODE`, а не от `is_estimate` или заполненности тарифов. `result.is_estimate` фронт не читает. `warning` выводится |
-| Разбивка результата | частично | `components/calculator/CalcBreakdown.tsx:14-56` | Нет строк: доставка по Украине, услуги брокера, сертификация/регистрация. Не показаны `rates_validity_date` и `exchange_rate_date` (сервер их отдаёт: `pricing/views.py:342-343`, в типе их нет: `lib/types.ts:84-89`). Интерфейс на русском |
-| Заявка после расчёта (имя, телефон, способ связи, параметры, согласие) | **отсутствует** | — | На фронте нет ни формы, ни CTA. Бэкенд-модели заявки тоже нет (поиск `class .*Lead` / `Inquiry` ничего не дал) |
-| Что клиент видит после отправки заявки | отсутствует | — | Нечего отправлять |
-| Ошибки калькулятора | частично | `app/calculator/page.tsx:45-48,122` | Пользователь видит сырой `JSON.stringify` ответа сервера, в том числе 422 «нет тарифов» |
-| Каталог лотов (SSR) | готово | `app/listings/page.tsx:27-52`, `lib/server-api.ts:55-63` | Белый список параметров, при ошибке API null → сообщение об ошибке |
-| Фильтры каталога | частично | `components/listings/ListingFilters.tsx:16-67` | Есть статус, топливо, макс. цена, поиск. Нет марки, года, пробега, сортировки (сервер `ordering` поддерживает: `app/listings/page.tsx:24`) |
-| Пагинация | частично | `app/listings/ListingsGrid.tsx:49-68` | Только «Назад/Далі», без номеров страниц |
-| Пустое и ошибочное состояние каталога | готово | `app/listings/ListingsGrid.tsx:18-35` | |
-| Карточка лота (SSR + SEO) | частично | `app/listings/[id]/page.tsx:27-74` | OG/Twitter/canonical есть. Нет JSON-LD. Canonical не совпадает со slug-URL из sitemap и карточек (09-Q14) |
-| Фото лотов Copart/IAAI (#11) | частично / юр. риск | `components/listings/ListingCard.tsx:22`, `components/listings/ListingDetail.tsx:20`, `app/listings/[id]/page.tsx:41`, `next.config.ts:31-33` | Фото подгружаются по `source_url` напрямую и проксируются через оптимизатор Next. Используются как og:image. Без атрибуции |
-| B2B-доска | частично | `app/b2b/page.tsx:11-95` | Сервер проверяет доступ правильно (`listings/permissions.py:14-18`). Клиент проверяет по `role === 'admin'` (09-S2). Нет пагинации, фильтров и обработки ошибок. Ссылки на лоты ведут на 404 (09-Q2) |
-| Подсказка дилеру в каталоге | готово | `app/listings/WholesaleHint.tsx:16-30` | |
-| Заявка дилера | частично | `app/dealers/apply/page.tsx:9-161` | Есть согласие (клиент + сервер). Ошибки сервера (409 «заявка уже есть», ошибки полей) до пользователя не доходят (09-Q8). Текущий статус заявки не проверяется |
-| Отслеживание контейнера у клиента | частично (вне пакета) | `app/me/shipments/page.tsx:31-34` | Есть только в кабинете `/me/shipments`. Публичного отслеживания по номеру контейнера/VIN нет. В этом fetch тоже нет `catch`. Подробно не аудировалось |
-| force-dynamic | готово | `app/listings/page.tsx:9` | Есть на `/listings`. `/calculator`, `/b2b`, `/dealers/apply` клиентские, `useSearchParams` обёрнут в `Suspense` (`app/calculator/page.tsx:136`, `app/listings/page.tsx:43`), поэтому ловушки пререндера не видно. `[id]` динамический маршрут. Сочетание `force-dynamic` и `next.revalidate: 60` в `serverGet` (`lib/server-api.ts:57`) — итоговое кэширование не проверено |
-| Мобильная вёрстка | частично | `app/calculator/page.tsx:56`, `components/calculator/CalcBreakdown.tsx:20` | Форма всегда в 2 колонки, у таблицы разбивки из 3 колонок нет `overflow-x`. Каталог и карточка адаптивные. В браузере не проверено |
+| Calculator form | partial | `app/calculator/page.tsx:55-123` | 8 fields. No battery capacity field for electric cars, no choice of member/payment/title type, no delivery within Ukraine |
+| Pre-filling from a lot via query | partial | `app/calculator/page.tsx:22-29`, `components/listings/ListingDetail.tsx:110` | The lot price (retail, in the lot's currency) is substituted as the auction price in USD, see 09-Q3 |
+| Where the figures come from | done | `api/pricing.ts:16-17` | All amounts are calculated by the server `pricing/views.py:144`. There are no customs rates on the frontend, **but** the labels «Пошлина 10%» [Duty 10%], «НДС 20%» [VAT 20%] are hard-coded (09-C2), and so are the lists of ports and locations (09-C1) |
+| Demo banner / is_estimate | partial | `components/ui/DemoBanner.tsx:4`, `app/calculator/page.tsx:135`, `components/calculator/CalcBreakdown.tsx:18,51-53` | The banner depends on the build variable `NEXT_PUBLIC_DEMO_MODE`, not on `is_estimate` or on whether the tariffs are filled in. The frontend does not read `result.is_estimate`. `warning` is displayed |
+| Breakdown of the result | partial | `components/calculator/CalcBreakdown.tsx:14-56` | No rows: delivery within Ukraine, broker services, certification/registration. `rates_validity_date` and `exchange_rate_date` are not shown (the server returns them: `pricing/views.py:342-343`, but they are not in the type: `lib/types.ts:84-89`). The interface is in Russian |
+| Application after the calculation (name, phone, contact method, parameters, consent) | **missing** | — | The frontend has neither a form nor a CTA. The backend has no application model either (search for `class .*Lead` / `Inquiry` found nothing) |
+| What the client sees after sending an application | missing | — | Nothing to send |
+| Calculator errors | partial | `app/calculator/page.tsx:45-48,122` | The user sees the raw `JSON.stringify` of the server response, including 422 «no tariffs» |
+| Lot catalog (SSR) | done | `app/listings/page.tsx:27-52`, `lib/server-api.ts:55-63` | Whitelist of parameters; on API error null → error message |
+| Catalog filters | partial | `components/listings/ListingFilters.tsx:16-67` | Status, fuel, max price, search are present. No make, year, mileage, sorting (the server supports `ordering`: `app/listings/page.tsx:24`) |
+| Pagination | partial | `app/listings/ListingsGrid.tsx:49-68` | Only «Назад/Далі» [Back/Next], no page numbers |
+| Empty and error state of the catalog | done | `app/listings/ListingsGrid.tsx:18-35` | |
+| Lot card (SSR + SEO) | partial | `app/listings/[id]/page.tsx:27-74` | OG/Twitter/canonical are present. No JSON-LD. Canonical does not match the slug URL from the sitemap and cards (09-Q14) |
+| Copart/IAAI lot photos (#11) | partial / legal risk | `components/listings/ListingCard.tsx:22`, `components/listings/ListingDetail.tsx:20`, `app/listings/[id]/page.tsx:41`, `next.config.ts:31-33` | Photos are loaded directly by `source_url` and proxied through the Next optimizer. Used as og:image. No attribution |
+| B2B board | partial | `app/b2b/page.tsx:11-95` | The server checks access correctly (`listings/permissions.py:14-18`). The client checks by `role === 'admin'` (09-S2). No pagination, filters or error handling. Links to lots lead to 404 (09-Q2) |
+| Hint for dealers in the catalog | done | `app/listings/WholesaleHint.tsx:16-30` | |
+| Dealer application | partial | `app/dealers/apply/page.tsx:9-161` | Consent exists (client + server). Server errors (409 «заявка уже есть» [an application already exists], field errors) do not reach the user (09-Q8). The current status of the application is not checked |
+| Container tracking for the client | partial (outside the package) | `app/me/shipments/page.tsx:31-34` | Only in the cabinet `/me/shipments`. There is no public tracking by container number/VIN. This fetch also has no `catch`. Not audited in detail |
+| force-dynamic | done | `app/listings/page.tsx:9` | Present on `/listings`. `/calculator`, `/b2b`, `/dealers/apply` are client pages, `useSearchParams` is wrapped in `Suspense` (`app/calculator/page.tsx:136`, `app/listings/page.tsx:43`), so prerender traps are not visible. `[id]` is a dynamic route. The combination of `force-dynamic` and `next.revalidate: 60` in `serverGet` (`lib/server-api.ts:57`) — the resulting caching is not checked |
+| Mobile layout | partial | `app/calculator/page.tsx:56`, `components/calculator/CalcBreakdown.tsx:20` | The form is always in 2 columns; the breakdown table with 3 columns has no `overflow-x`. The catalog and the card are responsive. Not checked in a browser |
 
-## Сверка с BRIEF.md
+## Check against BRIEF.md
 
-| Пункт брифа | Статус | Комментарий |
+| Brief item | Status | Comment |
 |---|---|---|
-| §1 Главный сценарий: расчёт → заявка (имя, телефон, способ связи, параметры) → брокер мгновенно | **противоречит** | Цепочка обрывается сразу после расчёта. Формы, эндпоинта и модели заявки нет (09-Q1) |
-| §1 Каталог лотов | совпадает частично | SSR, фильтры и SEO есть. Фильтров мало, есть вопросы по фото (#11) |
-| §1 Отслеживание контейнера | не хватает | Только список в кабинете, публичного трекинга нет |
-| §1 B2B-доска для верифицированных | совпадает частично | Сервер закрыт корректно. На клиенте неверная проверка роли, карточки лотов недоступны (09-S2, 09-Q2) |
-| §2 Тарифы в админке, без хардкода | противоречит частично | Суммы с сервера, но проценты пошлины/НДС и справочники портов/локаций/аукционов зашиты во фронт (09-C1, 09-C2). Эндпоинт `/api/v1/pricing/rates/` (`pricing/urls.py:7`) фронт не использует |
-| §2 Демо-пометки исчезают автоматически после заполнения | противоречит | Баннер управляется флагом сборки `NEXT_PUBLIC_DEMO_MODE` (`components/ui/DemoBanner.tsx:4`), а не данными (09-C3) |
-| §2 Честный статус «не настроено» | не хватает | Ответ 422 «Отсутствуют активные тарифы» показывается пользователю сырым JSON (09-Q6) |
-| §3 JWT не в localStorage | противоречит (известно) | `api/client.ts:4,13,22,71`. Из-за этого B2B/дилерский контент нельзя отрисовать на сервере (`app/listings/WholesaleHint.tsx:9-12`) |
-| §3 Согласие на обработку данных | совпадает для заявки дилера | `app/dealers/apply/page.tsx:127-143`, проверка есть и на сервере (`api/dealers.ts:9`). Для заявки после расчёта согласия нет, потому что нет самой заявки |
-| §3 Нет утечек через SSR-HTML | совпадает в целом | В RSC-payload карточки попадает весь `Listing`, в том числе `seller` (id) и `calculation` (id) (09-S4) |
-| §4 Этап 6: мобильная версия, пустые состояния, ошибки, SEO | частично | См. 09-Q10, 09-Q14, 09-Q15 |
-| §5 Playwright на функцию | частично | Калькулятор и каталог покрыты. B2B, заявка дилера и карточка лота не покрыты |
+| §1 Main scenario: calculation → application (name, phone, contact method, parameters) → broker instantly | **contradicts** | The chain breaks right after the calculation. There is no form, endpoint or application model (09-Q1) |
+| §1 Lot catalog | partly matches | SSR, filters and SEO exist. Few filters, questions about photos (#11) |
+| §1 Container tracking | not enough | Only a list in the cabinet, no public tracking |
+| §1 B2B board for verified dealers | partly matches | The server is closed correctly. On the client the role check is wrong, lot cards are unavailable (09-S2, 09-Q2) |
+| §2 Tariffs in admin, no hard-coding | partly contradicts | Amounts come from the server, but the duty/VAT percentages and the reference lists of ports/locations/auctions are built into the frontend (09-C1, 09-C2). The endpoint `/api/v1/pricing/rates/` (`pricing/urls.py:7`) is not used by the frontend |
+| §2 Demo marks disappear automatically after filling in | contradicts | The banner is controlled by the build flag `NEXT_PUBLIC_DEMO_MODE` (`components/ui/DemoBanner.tsx:4`), not by data (09-C3) |
+| §2 Honest «not configured» status | not enough | The 422 response «Отсутствуют активные тарифы» [No active tariffs] is shown to the user as raw JSON (09-Q6) |
+| §3 JWT not in localStorage | contradicts (known) | `api/client.ts:4,13,22,71`. Because of this the B2B/dealer content cannot be rendered on the server (`app/listings/WholesaleHint.tsx:9-12`) |
+| §3 Consent to data processing | matches for the dealer application | `app/dealers/apply/page.tsx:127-143`, the check exists also on the server (`api/dealers.ts:9`). For an application after the calculation there is no consent, because there is no application itself |
+| §3 No leaks through SSR HTML | matches in general | The RSC payload of the card contains the whole `Listing`, including `seller` (id) and `calculation` (id) (09-S4) |
+| §4 Stage 6: mobile version, empty states, errors, SEO | partly | See 09-Q10, 09-Q14, 09-Q15 |
+| §5 Playwright per function | partly | The calculator and the catalog are covered. B2B, the dealer application and the lot card are not covered |
 
-## Безопасность и личные данные
+## Security and personal data
 
-| ID | Уровень | Проблема | Файл:строка | Как исправить |
+| ID | Level | Problem | File:line | How to fix |
 |---|---|---|---|---|
-| 09-S1 | важно | JWT (access/refresh) в localStorage (известное нарушение §3 брифа) | `frontend/api/client.ts:4,13,22,71` | Перейти на httpOnly cookie + CSRF (этап 1), SSR сможет рендерить контент для дилеров |
-| 09-S2 | важно | Доступ к B2B на клиенте проверяется по `user.role === 'admin'`, а роль пользователь выбирает сам. Сервер проверяет `is_staff` правильно, поэтому утечки нет. Но staff без роли admin видит «Доступ обмежено», а «самозваный admin» видит пустую доску вместо 403 | `frontend/app/b2b/page.tsx:17` (ср. `listings/permissions.py:14-18`, `frontend/components/layout/Header.tsx:46-48`) | Заменить на `user.is_verified_dealer \|\| user.is_staff` |
-| 09-S3 | важно | Фото Copart/IAAI загружаются по `source_url`, проксируются и кэшируются оптимизатором Next и отдаются в og:image без атрибуции (issue #11) | `frontend/components/listings/ListingCard.tsx:22`, `frontend/components/listings/ListingDetail.tsx:20,52`, `frontend/app/listings/[id]/page.tsx:40-41`, `frontend/next.config.ts:31-33` | Решение владельца по #11. Флаг в админке/.env «показывать фото аукциона» и заглушка/атрибуция |
-| 09-S4 | желательно | Весь объект `Listing`, включая `seller` (id продавца) и `calculation` (id расчёта), сериализуется в RSC-payload SSR-страницы | `frontend/app/listings/[id]/page.tsx:73`, `listings/serializers.py:17-19` | Убрать `seller`/`calculation` из публичного сериализатора или передавать в клиентский компонент только нужные поля |
-| 09-S5 | желательно | Ошибка калькулятора выводится сырым `JSON.stringify(err.data)`. При 500 сервер кладёт в ответ текст исключения (`pricing/views.py:279-280`), и он попадает в UI | `frontend/app/calculator/page.tsx:47` | Сопоставлять коды ошибок с понятными сообщениями, текст 500 не показывать |
+| 09-S1 | important | JWT (access/refresh) in localStorage (a known violation of brief §3) | `frontend/api/client.ts:4,13,22,71` | Move to httpOnly cookies + CSRF (stage 1), SSR will be able to render content for dealers |
+| 09-S2 | important | Access to B2B on the client is checked by `user.role === 'admin'`, and the role is chosen by the user. The server checks `is_staff` correctly, so there is no leak. But staff without the admin role see «Доступ обмежено» [Access restricted], while a «self-proclaimed admin» sees an empty board instead of 403 | `frontend/app/b2b/page.tsx:17` (cf. `listings/permissions.py:14-18`, `frontend/components/layout/Header.tsx:46-48`) | Replace with `user.is_verified_dealer \|\| user.is_staff` |
+| 09-S3 | important | Copart/IAAI photos are loaded by `source_url`, proxied and cached by the Next optimizer, and given in og:image without attribution (issue #11) | `frontend/components/listings/ListingCard.tsx:22`, `frontend/components/listings/ListingDetail.tsx:20,52`, `frontend/app/listings/[id]/page.tsx:40-41`, `frontend/next.config.ts:31-33` | The owner's decision on #11. A flag in admin/.env «show auction photos» and a placeholder/attribution |
+| 09-S4 | desirable | The whole `Listing` object, including `seller` (seller id) and `calculation` (calculation id), is serialized into the RSC payload of the SSR page | `frontend/app/listings/[id]/page.tsx:73`, `listings/serializers.py:17-19` | Remove `seller`/`calculation` from the public serializer or pass only the needed fields to the client component |
+| 09-S5 | desirable | The calculator error is shown as raw `JSON.stringify(err.data)`. On 500 the server puts the exception text into the response (`pricing/views.py:279-280`), and it gets into the UI | `frontend/app/calculator/page.tsx:47` | Map error codes to clear messages, do not show the 500 text |
 
-## Готовность к конфигурации
+## Readiness for configuration
 
-| ID | Что захардкожено / заглушка | Файл:строка | Куда вынести |
+| ID | What is hard-coded / stub | File:line | Where to move it |
 |---|---|---|---|
-| 09-C1 | Справочники калькулятора: аукционы (copart/iaai), порты США (houston/baltimore/new_jersey), порты ЕС (klaipeda/gdansk), локации (general/california), типы топлива. Добавление маршрута в админке на фронте не появится | `frontend/app/calculator/page.tsx:71-74,86-87,94-96,103-104,111-112` | Отдавать активные значения из `GET /api/v1/pricing/rates/` (модели тарифов в админке) |
-| 09-C2 | Подписи «Пошлина 10%» и «НДС 20%» зашиты во фронт | `frontend/components/calculator/CalcBreakdown.tsx:35-36` | Брать ставки из `rates_snapshot` ответа (модели тарифов) |
-| 09-C3 | Демо-баннер управляется переменной сборки `NEXT_PUBLIC_DEMO_MODE` (по умолчанию включён) и не зависит от `is_estimate` и заполненности тарифов. Смена требует пересборки фронта | `frontend/components/ui/DemoBanner.tsx:4`, `frontend/components/calculator/CalcBreakdown.tsx:18` | Флаг «тарифы демо» в модели настроек в админке → поле в ответе API → баннер по `result.is_estimate`/флагу |
-| 09-C4 | Запасные URL: `https://autoforyou.ua` (canonical/OG) и `http://localhost:8000` | `frontend/app/listings/[id]/page.tsx:8-9`, `frontend/api/client.ts:1` | Только `.env` (`NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_API_URL`), без запасного значения в проде (ошибка сборки, если переменная не задана) |
-| 09-C5 | Значения формы по умолчанию ($10 000, 2000 см³, 2020, Copart, Houston, Klaipeda). Скрытые параметры `member_type`/`payment_type`/`title_type` берутся из серверных дефолтов, пользователь их не видит | `frontend/app/calculator/page.tsx:10-19`, `pricing/views.py:156-158` | Дефолты в модели настроек калькулятора. Скрытые параметры показать или явно подписать |
-| 09-C6 | Текст баннера («ставки … плейсхолдерами») и `warning` с датой «янв–чер 2026» зашиты в код | `frontend/components/ui/DemoBanner.tsx:16-18`, `pricing/views.py:344-348` | Тексты в модели настроек (админка) |
+| 09-C1 | Calculator reference lists: auctions (copart/iaai), US ports (houston/baltimore/new_jersey), EU ports (klaipeda/gdansk), locations (general/california), fuel types. A route added in admin will not appear on the frontend | `frontend/app/calculator/page.tsx:71-74,86-87,94-96,103-104,111-112` | Return active values from `GET /api/v1/pricing/rates/` (tariff models in admin) |
+| 09-C2 | The labels «Пошлина 10%» [Duty 10%] and «НДС 20%» [VAT 20%] are built into the frontend | `frontend/components/calculator/CalcBreakdown.tsx:35-36` | Take the rates from `rates_snapshot` of the response (tariff models) |
+| 09-C3 | The demo banner is controlled by the build variable `NEXT_PUBLIC_DEMO_MODE` (enabled by default) and does not depend on `is_estimate` or on whether tariffs are filled in. Changing it requires rebuilding the frontend | `frontend/components/ui/DemoBanner.tsx:4`, `frontend/components/calculator/CalcBreakdown.tsx:18` | A flag «demo tariffs» in the settings model in admin → a field in the API response → banner by `result.is_estimate`/the flag |
+| 09-C4 | Fallback URLs: `https://autoforyou.ua` (canonical/OG) and `http://localhost:8000` | `frontend/app/listings/[id]/page.tsx:8-9`, `frontend/api/client.ts:1` | Only `.env` (`NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_API_URL`), without a fallback value in production (build error if the variable is not set) |
+| 09-C5 | Default form values ($10 000, 2000 cm³, 2020, Copart, Houston, Klaipeda). Hidden parameters `member_type`/`payment_type`/`title_type` are taken from server defaults, the user does not see them | `frontend/app/calculator/page.tsx:10-19`, `pricing/views.py:156-158` | Defaults in the calculator settings model. Show the hidden parameters or label them explicitly |
+| 09-C6 | The banner text («ставки … плейсхолдерами» [rates … placeholders]) and the `warning` with the date «янв–чер 2026» [Jan–Jun 2026] are hard-coded | `frontend/components/ui/DemoBanner.tsx:16-18`, `pricing/views.py:344-348` | Texts in the settings model (admin) |
 
-## Качество кода
+## Code quality
 
-| ID | Уровень | Проблема | Файл:строка |
+| ID | Level | Problem | File:line |
 |---|---|---|---|
-| 09-Q1 | **критично** | Нет заявки после расчёта. У `CalcBreakdown` нет CTA, нет формы (имя, телефон, способ связи, согласие) и нет эндпоинта/модели заявки. Главный бизнес-сценарий брифа §1 не работает | `frontend/components/calculator/CalcBreakdown.tsx:14-56`, `frontend/api/pricing.ts:15-21` |
-| 09-Q2 | **критично** | Карточки на B2B-доске ведут на `/listings/<id>`, а SSR-страница лота запрашивает API анонимно. Сервер для анонима отдаёт только retail (`listings/views.py:76-77`), поэтому любой оптовый лот открывается как 404 | `frontend/components/listings/ListingCard.tsx:26`, `frontend/app/b2b/page.tsx:78,87`, `frontend/app/listings/[id]/page.tsx:14` |
-| 09-Q3 | важно | «Порахувати вартість» подставляет `listing.price` (розничная цена в `listing.currency`, возможно UAH/EUR) в поле «Ціна аукціону ($)». Результат завышен или посчитан не в той валюте | `frontend/components/listings/ListingDetail.tsx:110`, `frontend/app/calculator/page.tsx:25` |
-| 09-Q4 | важно | Для электро нет поля `battery_capacity_kwh`. Сервер берёт 0 (`pricing/serializers.py:19`, `pricing/views.py:320`), акциз = ставка × 0 (`pricing/calculator.py:190`), то есть для EV всегда 0 | `frontend/app/calculator/page.tsx:68-75`, `frontend/api/pricing.ts:4-13` |
-| 09-Q5 | важно | В разбивке нет доставки по Украине, услуг брокера, сертификации/регистрации. Не показаны дата курса и дата тарифов (`exchange_rate_date`, `rates_validity_date`), их нет и в типе | `frontend/components/calculator/CalcBreakdown.tsx:29-37`, `frontend/lib/types.ts:84-89` |
-| 09-Q6 | важно | Ошибки калькулятора: сырой JSON вместо понятного сообщения. 422 «нет активных тарифов» не превращается в «калькулятор ещё не настроен» | `frontend/app/calculator/page.tsx:45-48` |
-| 09-Q7 | важно | У анонимного пользователя с протухшим токеном в localStorage запрос к `AllowAny`-калькулятору получает 401 (JWT-аутентификация отклоняет невалидный токен). Клиент тогда делает редирект на `/login` и теряет форму. Логика видна из кода, в рантайме не проверено | `frontend/api/client.ts:31-38` |
-| 09-Q8 | важно | Заявка дилера читает `err.detail`, а клиент кладёт ответ сервера в `err.data`. Из-за этого 409 «уже есть pending-заявка» (`users/views.py:136-137`) и ошибки полей (телефон, URL) никогда не показываются, пользователь видит общее «Помилка» | `frontend/app/dealers/apply/page.tsx:64`, `frontend/api/client.ts:43` |
-| 09-Q9 | желательно | Страница заявки дилера не проверяет текущую заявку или статус: `dealersApi.getApplication` нигде не используется. Уже верифицированный дилер видит форму. Для анонима форма мелькает до редиректа (`loading=false`, `user=null`) | `frontend/api/dealers.ts:17-18`, `frontend/app/dealers/apply/page.tsx:24-28` |
-| 09-Q10 | важно | В B2B `b2bBoard().then().finally()` без `catch`: 403, 500 и сбой сети показываются как «Оптових лотів поки немає». Грузится только первая страница, нет пагинации и фильтров (API их поддерживает: `listings/views.py:100-107`) | `frontend/app/b2b/page.tsx:23,53,64-67` |
-| 09-Q11 | желательно | Язык интерфейса смешан: разбивка калькулятора и фильтры каталога на русском, остальной сайт на украинском | `frontend/components/calculator/CalcBreakdown.tsx:19-41`, `frontend/components/listings/ListingFilters.tsx:19-60` |
-| 09-Q12 | желательно | Фильтры: `<label>` без `htmlFor`/`id` (доступность). Неуправляемые `defaultValue` не синхронизируются при навигации назад. «Макс. цена ($)», но сервер сравнивает `price__lte` без учёта валюты (`listings/views.py:29-31`). Нет сортировки, марки, года | `frontend/components/listings/ListingFilters.tsx:19,32,46-52,56-63` |
-| 09-Q13 | желательно | Пагинация только «Назад/Далі». `Number(rawPage)` не проверяется на NaN | `frontend/app/listings/ListingsGrid.tsx:37-38,49-68` |
-| 09-Q14 | желательно | SEO: canonical `/listings/<id>`, а карточки и sitemap ведут на `/listings/<id>-make-model-year` (дубли). Нет JSON-LD (Vehicle/Offer). Нет 301 на канонический slug | `frontend/app/listings/[id]/page.tsx:43`, `frontend/app/sitemap.ts:45`, `frontend/components/listings/ListingCard.tsx:26` |
-| 09-Q15 | желательно | Мобильная вёрстка: форма калькулятора всегда `grid-cols-2`, у таблицы разбивки из 3 колонок нет `overflow-x-auto`. В браузере не проверено | `frontend/app/calculator/page.tsx:56`, `frontend/components/calculator/CalcBreakdown.tsx:20` |
-| 09-Q16 | желательно | Словари статусов и топлива продублированы в 4 местах. Любой неизвестный статус показывается как «Продано» | `frontend/components/listings/ListingCard.tsx:7-15`, `frontend/components/listings/ListingDetail.tsx:10-12,92`, `frontend/app/listings/[id]/page.tsx:38`, `frontend/components/listings/ListingFilters.tsx:25-43` |
-| 09-Q17 | желательно | Мёртвый код: `listingsApi.list`/`detail` и локальный `buildQuery` не используются после перехода на SSR. `pricingApi.myCalculations` в пакете не используется (где используется, не проверено) | `frontend/api/listings.ts:13-25` |
-| 09-Q18 | желательно | Клиентское отслеживание контейнера только в кабинете, в fetch нет `catch`. Публичного трекинга по номеру контейнера/VIN нет (вне пакета, для сводки) | `frontend/app/me/shipments/page.tsx:31-34` |
+| 09-Q1 | **critical** | No application after the calculation. `CalcBreakdown` has no CTA, no form (name, phone, contact method, consent) and no endpoint/application model. The main business scenario of brief §1 does not work | `frontend/components/calculator/CalcBreakdown.tsx:14-56`, `frontend/api/pricing.ts:15-21` |
+| 09-Q2 | **critical** | Cards on the B2B board lead to `/listings/<id>`, while the SSR page of the lot requests the API anonymously. For anonymous users the server returns only retail (`listings/views.py:76-77`), so any wholesale lot opens as 404 | `frontend/components/listings/ListingCard.tsx:26`, `frontend/app/b2b/page.tsx:78,87`, `frontend/app/listings/[id]/page.tsx:14` |
+| 09-Q3 | important | «Порахувати вартість» [Calculate the cost] substitutes `listing.price` (retail price in `listing.currency`, possibly UAH/EUR) into the field «Ціна аукціону ($)» [Auction price ($)]. The result is overstated or calculated in the wrong currency | `frontend/components/listings/ListingDetail.tsx:110`, `frontend/app/calculator/page.tsx:25` |
+| 09-Q4 | important | There is no field `battery_capacity_kwh` for electric cars. The server takes 0 (`pricing/serializers.py:19`, `pricing/views.py:320`), excise = rate × 0 (`pricing/calculator.py:190`), so for EVs it is always 0 | `frontend/app/calculator/page.tsx:68-75`, `frontend/api/pricing.ts:4-13` |
+| 09-Q5 | important | The breakdown has no delivery within Ukraine, no broker services, no certification/registration. The exchange-rate date and the tariff date (`exchange_rate_date`, `rates_validity_date`) are not shown, and they are not in the type either | `frontend/components/calculator/CalcBreakdown.tsx:29-37`, `frontend/lib/types.ts:84-89` |
+| 09-Q6 | important | Calculator errors: raw JSON instead of a clear message. The 422 «нет активных тарифов» [no active tariffs] is not turned into «калькулятор ещё не настроен» [the calculator is not configured yet] | `frontend/app/calculator/page.tsx:45-48` |
+| 09-Q7 | important | An anonymous user with an expired token in localStorage gets 401 on the `AllowAny` calculator request (JWT authentication rejects the invalid token). The client then redirects to `/login` and the form is lost. The logic is visible from the code; not checked at runtime | `frontend/api/client.ts:31-38` |
+| 09-Q8 | important | The dealer application reads `err.detail`, but the client puts the server response into `err.data`. Because of this the 409 «already has a pending application» (`users/views.py:136-137`) and field errors (phone, URL) are never shown, the user sees a generic «Помилка» [Error] |  `frontend/app/dealers/apply/page.tsx:64`, `frontend/api/client.ts:43` |
+| 09-Q9 | desirable | The dealer application page does not check the current application or status: `dealersApi.getApplication` is not used anywhere. An already verified dealer sees the form. For an anonymous user the form flashes before the redirect (`loading=false`, `user=null`) | `frontend/api/dealers.ts:17-18`, `frontend/app/dealers/apply/page.tsx:24-28` |
+| 09-Q10 | important | In B2B `b2bBoard().then().finally()` has no `catch`: 403, 500 and network failure are shown as «Оптових лотів поки немає» [No wholesale lots yet]. Only the first page is loaded, no pagination and filters (the API supports them: `listings/views.py:100-107`) | `frontend/app/b2b/page.tsx:23,53,64-67` |
+| 09-Q11 | desirable | The interface language is mixed: the calculator breakdown and the catalog filters are in Russian, the rest of the site is in Ukrainian | `frontend/components/calculator/CalcBreakdown.tsx:19-41`, `frontend/components/listings/ListingFilters.tsx:19-60` |
+| 09-Q12 | desirable | Filters: `<label>` without `htmlFor`/`id` (accessibility). Uncontrolled `defaultValue` values are not synchronised on back navigation. «Макс. цена ($)» [Max price ($)], but the server compares `price__lte` without regard to currency (`listings/views.py:29-31`). No sorting, make, year | `frontend/components/listings/ListingFilters.tsx:19,32,46-52,56-63` |
+| 09-Q13 | desirable | Pagination only «Назад/Далі» [Back/Next]. `Number(rawPage)` is not checked for NaN | `frontend/app/listings/ListingsGrid.tsx:37-38,49-68` |
+| 09-Q14 | desirable | SEO: canonical `/listings/<id>`, while cards and the sitemap lead to `/listings/<id>-make-model-year` (duplicates). No JSON-LD (Vehicle/Offer). No 301 to the canonical slug | `frontend/app/listings/[id]/page.tsx:43`, `frontend/app/sitemap.ts:45`, `frontend/components/listings/ListingCard.tsx:26` |
+| 09-Q15 | desirable | Mobile layout: the calculator form is always `grid-cols-2`; the breakdown table with 3 columns has no `overflow-x-auto`. Not checked in a browser | `frontend/app/calculator/page.tsx:56`, `frontend/components/calculator/CalcBreakdown.tsx:20` |
+| 09-Q16 | desirable | The dictionaries of statuses and fuel are duplicated in 4 places. Any unknown status is shown as «Продано» [Sold] | `frontend/components/listings/ListingCard.tsx:7-15`, `frontend/components/listings/ListingDetail.tsx:10-12,92`, `frontend/app/listings/[id]/page.tsx:38`, `frontend/components/listings/ListingFilters.tsx:25-43` |
+| 09-Q17 | desirable | Dead code: `listingsApi.list`/`detail` and the local `buildQuery` are not used after the move to SSR. `pricingApi.myCalculations` is not used in the package (where it is used is not checked) | `frontend/api/listings.ts:13-25` |
+| 09-Q18 | desirable | Client-side container tracking only in the cabinet, no `catch` in the fetch. No public tracking by container number/VIN (outside the package, for the summary) | `frontend/app/me/shipments/page.tsx:31-34` |
 
-## Тесты
+## Tests
 
-**Что покрыто (Playwright, `frontend/e2e/`):**
-- `catalog.spec.ts` (5 тестов): `/listings` отвечает 200, на каталоге нет демо-баннера, у формы калькулятора подписаны поля и есть баннер, расчёт выдаёт полную разбивку, 404.
-- `negative.spec.ts` (9 тестов, из них 5 про калькулятор): отрицательная и нечисловая цена, объём сверх лимита, год < 1990, пустая форма. Все проверки только на уровне HTML-валидации браузера.
-- `ssr.spec.ts` (4 теста): каталог импорта отдаёт содержимое без JS.
-- `home.spec.ts`, `test-1.spec.ts`: переходы в калькулятор и каталог.
+**What is covered (Playwright, `frontend/e2e/`):**
+- `catalog.spec.ts` (5 tests): `/listings` responds 200, no demo banner on the catalog, the calculator form fields are labelled and there is a banner, the calculation gives the full breakdown, 404.
+- `negative.spec.ts` (9 tests, of which 5 about the calculator): negative and non-numeric price, volume above the limit, year < 1990, empty form. All checks are only at the level of browser HTML validation.
+- `ssr.spec.ts` (4 tests): the import catalog returns content without JS.
+- `home.spec.ts`, `test-1.spec.ts`: transitions to the calculator and the catalog.
 
-**Django:** `listings/tests.py` (12 тестов, включая гейтинг B2B на detail-вьюхе), B2B/дилеры частично в `users/tests.py` и `tests/test_e2e.py` (число тестов именно по этим эндпоинтам не проверено).
+**Django:** `listings/tests.py` (12 tests, including B2B gating on the detail view), B2B/dealers partly in `users/tests.py` and `tests/test_e2e.py` (the number of tests specifically for these endpoints is not checked).
 
-**Не покрыто:** B2B-страница, заявка дилера, карточка лота и её metadata, фильтры и пагинация, ошибки калькулятора (422/500), мобильная вёрстка, заявка после расчёта (её нет).
+**Not covered:** the B2B page, the dealer application, the lot card and its metadata, filters and pagination, calculator errors (422/500), mobile layout, application after the calculation (it does not exist).
 
-**Нужные сценарии:**
-- Playwright: расчёт → форма заявки → успешная отправка → экран «заявку получено, брокер свяжется» (успех). Отправка без согласия и без телефона блокируется (ошибка).
-- Playwright: калькулятор при отсутствии тарифов (422) показывает понятное «не настроено», а не JSON.
-- Playwright: электромобиль с ёмкостью батареи → акциз ≠ 0.
-- Playwright: `/b2b` для гостя → редирект на `/login`. Для обычного пользователя → «Доступ обмежено». Для пользователя с `role=admin` без `is_staff` → «Доступ обмежено» (регресс 09-S2). Для верифицированного дилера → список, переход в лот не отдаёт 404 (09-Q2).
-- Playwright: `/dealers/apply` повторная подача → видно сообщение о 409. Невалидный URL документов → видна ошибка поля.
-- Playwright: `/listings` фильтр + пагинация сохраняют параметры. `/listings/<id>` содержит title/og:image/canonical, а canonical совпадает с URL из sitemap.
-- Playwright (viewport 375px): калькулятор и разбивка без горизонтального скролла.
-- Django: эндпоинт заявки (201, 400 без согласия, throttle, уведомление брокеру замокано), доступ к заявкам только брокеру/админу (401/403).
+**Required scenarios:**
+- Playwright: calculation → application form → successful submission → screen «заявку отримано, брокер зв'яжеться» [application received, the broker will contact you] (success). Sending without consent and without a phone is blocked (error).
+- Playwright: the calculator with no tariffs (422) shows a clear «не настроено» [not configured], not JSON.
+- Playwright: an electric car with battery capacity → excise ≠ 0.
+- Playwright: `/b2b` for a guest → redirect to `/login`. For a regular user → «Доступ обмежено» [Access restricted]. For a user with `role=admin` without `is_staff` → «Доступ обмежено» (regression 09-S2). For a verified dealer → the list; the transition to a lot does not give 404 (09-Q2).
+- Playwright: `/dealers/apply` repeated submission → the 409 message is visible. An invalid URL of documents → a field error is visible.
+- Playwright: `/listings` filter + pagination keep the parameters. `/listings/<id>` contains title/og:image/canonical, and the canonical matches the URL from the sitemap.
+- Playwright (viewport 375px): the calculator and the breakdown without horizontal scrolling.
+- Django: the application endpoint (201, 400 without consent, throttle, notification to the broker mocked), access to applications only for broker/admin (401/403).
 
-## Итог
+## Summary
 
-Готовность пакета около 55%. Каталог (SSR, пустые и ошибочные состояния, SEO-метаданные, force-dynamic) в целом готов. Калькулятор считает на сервере, демо-баннер есть. Главный сценарий брифа обрывается на расчёте.
+Readiness of the package about 55%. The catalog (SSR, empty and error states, SEO metadata, force-dynamic) is generally ready. The calculator counts on the server, the demo banner is present. The main scenario of the brief breaks at the calculation.
 
-Критично:
-- **09-Q1**: нет заявки после расчёта (ни формы, ни эндпоинта, ни модели).
-- **09-Q2**: лоты с B2B-доски открываются как 404, потому что SSR лота запрашивает API анонимно, а оптовые лоты видны только дилерам.
+Critical:
+- **09-Q1**: no application after the calculation (neither form, nor endpoint, nor model).
+- **09-Q2**: lots from the B2B board open as 404, because the lot's SSR requests the API anonymously, while wholesale lots are visible only to dealers.
 
-Важно:
-- **09-S2**: клиентская проверка B2B идёт по самовыбранной `role`, а не по `is_staff`.
-- **09-S3**: фото Copart/IAAI проксируются и уходят в og:image (#11).
-- **09-S1**: JWT в localStorage (известно).
-- **09-Q4**: акциз для электро всегда 0, так как нет поля батареи.
-- **09-Q3**: цена лота подставляется как цена аукциона в USD.
-- **09-Q8**: ошибки заявки дилера (409, ошибки полей) не показываются.
-- **09-Q6, 09-Q10**: сырой JSON и немые ошибки вместо честного «не настроено».
-- **09-C1, 09-C2, 09-C3**: справочники, проценты и демо-флаг зашиты во фронт или в переменную сборки.
-- **09-Q5**: нет доставки по Украине и услуг брокера в разбивке.
-- **09-Q7**: протухший токен выкидывает анонима из калькулятора на `/login`.
+Important:
+- **09-S2**: the client-side B2B check uses the self-chosen `role`, not `is_staff`.
+- **09-S3**: Copart/IAAI photos are proxied and go into og:image (#11).
+- **09-S1**: JWT in localStorage (known).
+- **09-Q4**: excise for electric cars is always 0, because there is no battery field.
+- **09-Q3**: the lot price is substituted as the auction price in USD.
+- **09-Q8**: dealer application errors (409, field errors) are not shown.
+- **09-Q6, 09-Q10**: raw JSON and silent errors instead of an honest «не настроено» [not configured].
+- **09-C1, 09-C2, 09-C3**: reference lists, percentages and the demo flag are built into the frontend or into the build variable.
+- **09-Q5**: no delivery within Ukraine and no broker services in the breakdown.
+- **09-Q7**: an expired token throws an anonymous user out of the calculator to `/login`.
 
-Счётчик находок: критично 2 / важно 13 / желательно 14 (всего 29).
+Count of findings: critical 2 / important 13 / desirable 14 (total 29).

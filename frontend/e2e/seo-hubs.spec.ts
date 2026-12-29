@@ -39,14 +39,14 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   await ctx.dispose();
 });
 
-test.describe('SEO: сторінки марки, моделі та міста', () => {
+test.describe('SEO: brand, model and city pages', () => {
   test.use({ storageState: GUEST });
 
   test.beforeEach(() => {
     test.skip(!c2c || !hub, 'C2C вимкнено або немає оголошень з маркою з довідника (e2e_seed)');
   });
 
-  test('марка: h1, canonical, текст із фактами, картки, noindex лише для «тонкої» сторінки @smoke', async ({ page }) => {
+  test('brand: h1, canonical, text with facts, cards, noindex only for the "thin" page @smoke', async ({ page }) => {
     const address = `/ua/cars/${hub!.make.slug}`;
     const resp = await page.goto(address);
     expect(resp?.status()).toBe(200);
@@ -58,12 +58,12 @@ test.describe('SEO: сторінки марки, моделі та міста', 
     await expect(robots).toHaveCount(hub!.indexable ? 0 : 1);
   });
 
-  test('фільтри в query не створюють нової адреси: canonical без query', async ({ page }) => {
+  test('filters in the query do not create a new address: canonical without query', async ({ page }) => {
     await page.goto(`/ua/cars/${hub!.make.slug}?fuel_type=diesel&utm_source=x`);
     expect(await canonicalPath(page)).toBe(`/ua/cars/${hub!.make.slug}`);
   });
 
-  test('JSON-LD: BreadcrumbList та ItemList оголошень, без даних продавця', async ({ page }) => {
+  test('JSON-LD: BreadcrumbList and ItemList of listings, without seller data', async ({ page }) => {
     await page.goto(`/ua/cars/${hub!.make.slug}`);
     const data = await jsonLd(page);
     const list = data.find((d) => d['@type'] === 'ItemList');
@@ -72,7 +72,7 @@ test.describe('SEO: сторінки марки, моделі та міста', 
     expect(JSON.stringify(data)).not.toMatch(/seller|telephone|vehicleIdentificationNumber|plate|\+380/i);
   });
 
-  test('модель і місто: відкриваються за посиланнями зі сторінки марки', async ({ page }) => {
+  test('model and city: open via links from the brand page', async ({ page }) => {
     const [model] = hub!.models;
     const [city] = hub!.cities;
     await page.goto(`/ua/cars/${hub!.make.slug}`);
@@ -87,7 +87,7 @@ test.describe('SEO: сторінки марки, моделі та міста', 
       .toHaveAttribute('href', /[?&]city=\d+/);
   });
 
-  test('інше написання веде на канонічну адресу (308), невідоме — 404', async ({ request }) => {
+  test('another spelling leads to the canonical address (308), unknown - 404', async ({ request }) => {
     const res = await request.get(`/ua/cars/${hub!.make.slug.toUpperCase()}`, { maxRedirects: 0 });
     expect(res.status()).toBe(308);
     expect(new URL(res.headers()['location'], 'http://x').pathname).toBe(`/ua/cars/${hub!.make.slug}`);
@@ -99,7 +99,7 @@ test.describe('SEO: сторінки марки, моделі та міста', 
     }
   });
 
-  test('з оголошення можна перейти на сторінку його марки', async ({ page }) => {
+  test('from a listing you can go to the page of its brand', async ({ page }) => {
     const ads: Ad[] = (await (await page.request.get('/api/v1/local/listings/')).json()).results;
     const ad = ads.find((a) => a.make_id !== null)!;
     await page.goto(`/local/${ad.id}`);
@@ -108,7 +108,7 @@ test.describe('SEO: сторінки марки, моделі та міста', 
     await expect(page.getByRole('heading', { level: 1 })).toContainText(hub!.make.name);
   });
 
-  test('OG-картка без фото оголошення', async ({ page, request }) => {
+  test('OG card without a listing photo', async ({ page, request }) => {
     await page.goto(`/ua/cars/${hub!.make.slug}`);
     const image = new URL((await page.locator('meta[property="og:image"]').getAttribute('content'))!);
     const res = await request.get(image.pathname + image.search);
@@ -116,7 +116,7 @@ test.describe('SEO: сторінки марки, моделі та міста', 
     expect(['item', 'brand']).toContain(res.headers()['x-og-variant']);
   });
 
-  test('sitemap: лише сторінки, яким вистачає оголошень', async ({ request }) => {
+  test('sitemap: only pages that have enough listings', async ({ request }) => {
     const { results } = await (await request.get('/api/v1/local/hubs/')).json();
     const xml = await (await request.get('/sitemap.xml')).text();
     // Both are cached for a while, so only the thin page of this spec and the form of the addresses are checked.
@@ -127,7 +127,7 @@ test.describe('SEO: сторінки марки, моделі та міста', 
     if (thin) expect(inMap).not.toContain(`/ua/cars/${hub!.make.slug}/${thin.slug}`);
   });
 
-  test('телефон: без горизонтального скролу @mobile', async ({ page }) => {
+  test('phone: no horizontal scroll @mobile', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`/ua/cars/${hub!.make.slug}`);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -135,8 +135,8 @@ test.describe('SEO: сторінки марки, моделі та міста', 
   });
 });
 
-test.describe('SEO: сторінки каталогу при вимкненому розділі', () => {
-  test('усі адреси — 404', async ({ request }) => {
+test.describe('SEO: catalog pages when the section is disabled', () => {
+  test('all addresses - 404', async ({ request }) => {
     test.skip(c2c, 'C2C увімкнено');
     for (const address of ['/ua/cars/toyota', '/ua/cars/toyota/camry', '/ua/cities/lvivska/lviv/toyota']) {
       expect((await request.get(address)).status(), address).toBe(404);

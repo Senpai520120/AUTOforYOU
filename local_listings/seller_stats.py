@@ -145,7 +145,10 @@ def build_tips(listing: LocalListing) -> list[dict]:
 
 
 def _public_review_text(text: str) -> str:
-    """Текст отзыва публичен с 8.6, но не модерируется: с контактами (телефон, email, ссылка) не показываем."""
+    """
+    The review text has been public since 8.6, but it is not moderated: we do not show it with contacts
+    (phone, email, link).
+"""
     return '' if detect_contacts(text or '') else (text or '')
 
 

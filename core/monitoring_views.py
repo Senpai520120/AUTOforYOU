@@ -1,7 +1,7 @@
-"""Приём ошибок фронтенда (задача 7.6, 08-Q17): error.tsx, global-error.tsx и SSR (instrumentation.ts).
+"""Receiving frontend errors (task 7.6, 08-Q17): error.tsx, global-error.tsx and SSR (instrumentation.ts).
 
-Без сессии и CSRF (ничего не меняет в БД), лимит client_errors на IP, тело до 4 КБ.
-Стек и данные пользователя не принимаются; текст проходит scrub, путь - без query.
+No session and no CSRF (it changes nothing in the DB), client_errors limit per IP, body up to 4 KB.
+The stack and user data are not accepted; the text goes through scrub, the path without query.
 """
 from django.conf import settings
 from drf_spectacular.utils import extend_schema
@@ -34,7 +34,7 @@ class _SizeLimitedJSONParser(JSONParser):
         try:
             length = int(request.META.get('CONTENT_LENGTH') or 0) if request is not None else 0
         except (TypeError, ValueError):
-            length = 0  # нечисловой заголовок: размер проверит чтение потока ниже
+            length = 0  # non-numeric header: the size is checked by reading the stream below
         if length > MAX_BODY_BYTES:
             from rest_framework.exceptions import ParseError
             raise ParseError('Тіло запиту завелике.')
@@ -59,14 +59,14 @@ def _is_ssr_request(request) -> bool:
 
 @extend_schema(
     tags=['monitoring'],
-    summary='Отчёт об ошибке фронтенда',
-    description='204 при валидных данных, даже если мониторинг выключен. Лимит client_errors на IP, тело до 4 КБ.',
+    summary='Frontend error report',
+    description='204 for valid data, even if monitoring is disabled. client_errors limit per IP, body up to 4 KB.',
     request=ClientErrorSerializer,
     responses={204: None, 400: None, 429: None},
 )
 class ClientErrorView(APIView):
     permission_classes = [permissions.AllowAny]
-    authentication_classes = []  # без cookie-сессии: CSRF не нужен, пользователь не определяется
+    authentication_classes = []  # no cookie session: no CSRF needed, the user is not identified
     parser_classes = [_SizeLimitedJSONParser]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = 'client_errors'
@@ -75,8 +75,8 @@ class ClientErrorView(APIView):
         serializer = ClientErrorSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        # frontend-ssr шлёт только Next изнутри сети (backend:8000, без nginx и X-Forwarded-For).
-        # Запрос через nginx (с XFF) выдать себя за SSR не может.
+        # frontend-ssr sends only from Next inside the network (backend:8000, without nginx and X-Forwarded-For).
+        # A request through nginx (with XFF) cannot pass itself off as SSR.
         component = data['component']
         if component == 'frontend-ssr' and not _is_ssr_request(request):
             component = 'frontend'

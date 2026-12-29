@@ -19,7 +19,7 @@ const STATUS_CLASS: Record<PaymentHistoryItem['status'], string> = {
   reversed: 'bg-muted text-muted-foreground',
 };
 
-// Один <table> без дубля розмітки: на вузькому екрані рядки стають картками, підписи - з data-label.
+// One <table> without duplicate markup: on a narrow screen rows become cards, labels come from data-label.
 const CELL = 'px-3 py-2 block md:table-cell before:content-[attr(data-label)] before:block before:text-xs '
   + 'before:text-muted-foreground md:before:hidden';
 
@@ -32,7 +32,8 @@ export default function MyPaymentsPage() {
   const [loadError, setLoadError] = useState<unknown>(null);
   const [repeat, setRepeat] = useState<{ listingId: number; title: string } | null>(null);
 
-  // Індикатор завантаження вмикає той, хто викликає (зміна сторінки, повтор): з ефекту setState синхронно не викликаємо.
+  // The loading indicator is turned on by the caller (page change, retry): we do not call setState
+  // synchronously from an effect.
   const load = useCallback(async (nextPage: number) => {
     try {
       // Not the config: the history stays open while payments are paused, money may have been taken.

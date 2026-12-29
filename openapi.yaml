@@ -3,18 +3,18 @@ info:
   title: AUTOforYOU API
   version: 2.0.0
   description: |-
-    Маркетплейс для автоперекупщиков: импорт битых авто с аукционов США (Copart/IAAI), калькулятор стоимости «под ключ» в Украину, каталог объявлений.
+    Marketplace for car resellers: import of damaged cars from US auctions (Copart/IAAI), a calculator of the full price in Ukraine, a catalogue of ads.
 
-    **Аутентификация**: `POST /api/v1/auth/token/` ставит httpOnly-cookie `access` и `refresh`. Для браузера: cookie `access` + заголовок `X-CSRFToken` на небезопасных методах (токен — из cookie `csrftoken`, её ставит `GET /api/v1/auth/csrf/`). Для API-клиентов: заголовок `Authorization: Bearer <access>`, CSRF не нужен.
+    **Authentication**: `POST /api/v1/auth/token/` sets the httpOnly cookies `access` and `refresh`. In a browser: the `access` cookie and the `X-CSRFToken` header for unsafe methods (the token is in the `csrftoken` cookie, set by `GET /api/v1/auth/csrf/`). For API clients: the `Authorization: Bearer <access>` header, no CSRF.
 
-    ⚠ **Тестовые тарифы** — все расчёты демонстрационные до подключения реальных ставок.
+    ⚠ **Test tariffs**: every calculation is a demonstration until the real rates are entered.
 paths:
   /api/v1/auth/config/:
     get:
       operationId: v1_auth_config_retrieve
-      description: Капча (провайдер, публичный ключ, пороги) и флаг обязательности
-        подтверждения email. Без секретов.
-      summary: Публичная конфигурация входа и регистрации
+      description: Captcha (provider, public key, thresholds) and the flag for mandatory
+        email confirmation. No secrets.
+      summary: Public configuration of login and registration
       tags:
       - auth
       security:
@@ -25,9 +25,9 @@ paths:
   /api/v1/auth/csrf/:
     get:
       operationId: v1_auth_csrf_retrieve
-      description: Ставит cookie `csrftoken` (не httpOnly). Фронт шлёт её значение
-        в заголовке `X-CSRFToken`.
-      summary: Выдать CSRF-cookie
+      description: Sets the `csrftoken` cookie (not httpOnly). The front end sends
+        its value in the `X-CSRFToken` header.
+      summary: Issue a CSRF cookie
       tags:
       - auth
       security:
@@ -202,7 +202,7 @@ paths:
   /api/v1/auth/me/calculations/:
     get:
       operationId: v1_auth_me_calculations_list
-      summary: История моих расчётов
+      summary: History of my calculations
       parameters:
       - name: page
         required: false
@@ -277,9 +277,9 @@ paths:
   /api/v1/auth/me/export/:
     get:
       operationId: v1_auth_me_export_retrieve
-      description: Только данные самого пользователя; контрагенты - отображаемым именем.
-        Лимит data_export.
-      summary: Выгрузка всех моих данных (JSON-файл)
+      description: Only the data of the user themself; counterparties — by display
+        name. Limit data_export.
+      summary: Export of all my data (JSON file)
       tags:
       - me
       security:
@@ -437,7 +437,7 @@ paths:
   /api/v1/auth/me/shipments/:
     get:
       operationId: v1_auth_me_shipments_list
-      summary: Мои отслеживаемые контейнеры
+      summary: My tracked containers
       parameters:
       - name: page
         required: false
@@ -460,7 +460,7 @@ paths:
   /api/v1/auth/me/trusted-shops/:
     get:
       operationId: v1_auth_me_trusted_shops_list
-      summary: Мои проверенные партнёры (СТО, маляры, запчасти)
+      summary: My verified partners (service stations, painters, parts)
       parameters:
       - name: page
         required: false
@@ -482,7 +482,7 @@ paths:
           description: ''
     post:
       operationId: v1_auth_me_trusted_shops_create
-      summary: Добавить партнёра
+      summary: Add a partner
       tags:
       - me
       requestBody:
@@ -510,7 +510,7 @@ paths:
   /api/v1/auth/me/trusted-shops/{id}/:
     get:
       operationId: v1_auth_me_trusted_shops_retrieve
-      summary: Детали партнёра
+      summary: Partner details
       parameters:
       - in: path
         name: id
@@ -531,7 +531,7 @@ paths:
           description: ''
     put:
       operationId: v1_auth_me_trusted_shops_update
-      summary: Обновить партнёра
+      summary: Update a partner
       parameters:
       - in: path
         name: id
@@ -564,7 +564,7 @@ paths:
           description: ''
     patch:
       operationId: v1_auth_me_trusted_shops_partial_update
-      summary: Частично обновить партнёра
+      summary: Partially update a partner
       parameters:
       - in: path
         name: id
@@ -596,7 +596,7 @@ paths:
           description: ''
     delete:
       operationId: v1_auth_me_trusted_shops_destroy
-      summary: Удалить партнёра
+      summary: Delete a partner
       parameters:
       - in: path
         name: id
@@ -614,9 +614,9 @@ paths:
   /api/v1/auth/oidc/callback/:
     get:
       operationId: v1_auth_oidc_callback_retrieve
-      description: Ставит httpOnly-cookie access/refresh и ведёт на next; при отказе
-        - на /login?sso_error=<код>.
-      summary: 'SSO: возврат из Keycloak'
+      description: Sets the httpOnly cookies access/refresh and leads to next; on
+        refusal — to /login?sso_error=<code>.
+      summary: 'SSO: return from Keycloak'
       tags:
       - auth
       security:
@@ -629,9 +629,9 @@ paths:
   /api/v1/auth/oidc/logout/:
     post:
       operationId: v1_auth_oidc_logout_create
-      description: Отзывает refresh, удаляет cookie и отдаёт `redirect_url` - адрес
-        выхода Keycloak. Нужен X-CSRFToken.
-      summary: 'SSO: выйти и из Keycloak'
+      description: Revokes the refresh, deletes cookies, returns `redirect_url` (Keycloak
+        logout URL). Needs X-CSRFToken.
+      summary: 'SSO: log out of Keycloak too'
       tags:
       - auth
       security:
@@ -650,7 +650,7 @@ paths:
   /api/v1/auth/oidc/start/:
     get:
       operationId: v1_auth_oidc_start_retrieve
-      summary: 'SSO: перейти на вход Keycloak'
+      summary: 'SSO: go to Keycloak login'
       tags:
       - auth
       security:
@@ -663,7 +663,8 @@ paths:
   /api/v1/auth/password-change/:
     post:
       operationId: v1_auth_password_change_create
-      summary: Сменить пароль (отзыв всех сессий, новая пара cookie текущему устройству)
+      summary: Change the password (revokes all sessions, a new cookie pair for the
+        current device)
       tags:
       - auth
       requestBody:
@@ -687,10 +688,10 @@ paths:
   /api/v1/auth/password-reset/:
     post:
       operationId: v1_auth_password_reset_create
-      description: 'Всегда 200 с одним текстом, существует аккаунт или нет. Порядок:
-        throttle password_reset -> honeypot -> капча (400 captcha_failed) -> только
-        затем поиск пользователя и письмо.'
-      summary: Запросить сброс пароля
+      description: 'Always 200 with one text, whether an account exists or not. Order:
+        throttle password_reset -> honeypot -> captcha (400 captcha_failed) -> only
+        then the user search and the email.'
+      summary: Request a password reset
       tags:
       - auth
       requestBody:
@@ -713,7 +714,7 @@ paths:
   /api/v1/auth/password-reset/confirm/:
     post:
       operationId: v1_auth_password_reset_confirm_create
-      summary: Задать новый пароль по ссылке из письма
+      summary: Set a new password via the link from the email
       tags:
       - auth
       requestBody:
@@ -736,7 +737,7 @@ paths:
       operationId: v1_auth_profile_retrieve
       description: Reading goes under `page_data`, everything else keeps the limits
         of the view.
-      summary: Получить профиль текущего пользователя
+      summary: Get the profile of the current user
       tags:
       - auth
       security:
@@ -753,7 +754,7 @@ paths:
       operationId: v1_auth_profile_update
       description: Reading goes under `page_data`, everything else keeps the limits
         of the view.
-      summary: Обновить профиль
+      summary: Update the profile
       tags:
       - auth
       requestBody:
@@ -781,7 +782,7 @@ paths:
       operationId: v1_auth_profile_partial_update
       description: Reading goes under `page_data`, everything else keeps the limits
         of the view.
-      summary: Частично обновить профиль
+      summary: Partially update the profile
       tags:
       - auth
       requestBody:
@@ -807,10 +808,11 @@ paths:
           description: ''
     delete:
       operationId: v1_auth_profile_destroy
-      description: 'Ставит аккаунт на удаление с периодом отмены (SiteSettings.account_deletion_grace_days):
-        объявления снимаются, все сессии отзываются, cookie удаляются. По истечении
-        периода данные обезличиваются задачей anonymize_due_accounts. Отмена - cancel-deletion/.'
-      summary: Запросить удаление аккаунта (подтверждение паролем)
+      description: 'Schedules the account for deletion with a cancellation period
+        (SiteSettings.account_deletion_grace_days): listings are removed, all sessions
+        are revoked, cookies are deleted. After the period expires, the data is anonymized
+        by the anonymize_due_accounts task. Cancel - cancel-deletion/.'
+      summary: Request account deletion (password confirmation)
       tags:
       - auth
       security:
@@ -832,9 +834,9 @@ paths:
   /api/v1/auth/profile/cancel-deletion/:
     post:
       operationId: v1_auth_profile_cancel_deletion_create
-      description: 'Снятые объявления остаются снятыми: владелец публикует их заново
-        сам.'
-      summary: Отменить удаление аккаунта (в период отмены)
+      description: 'The removed listings stay removed: the owner publishes them again
+        themselves.'
+      summary: Cancel the account deletion (during the cancellation period)
       tags:
       - auth
       security:
@@ -852,7 +854,7 @@ paths:
   /api/v1/auth/register/:
     post:
       operationId: v1_auth_register_create
-      summary: Регистрация нового пользователя
+      summary: Register a new user
       tags:
       - auth
       requestBody:
@@ -881,9 +883,9 @@ paths:
   /api/v1/auth/token/:
     post:
       operationId: v1_auth_token_create
-      description: Ставит httpOnly-cookie `access` и `refresh`. Токенов в теле нет
-        (AUTH_TOKENS_IN_BODY=False с задачи 1.4). Принимает только JSON.
-      summary: Получить JWT (login)
+      description: Sets the httpOnly cookies `access` and `refresh`. No tokens in
+        the body (AUTH_TOKENS_IN_BODY=False since task 1.4). Accepts only JSON.
+      summary: Get JWT (login)
       tags:
       - auth
       requestBody:
@@ -898,10 +900,10 @@ paths:
   /api/v1/auth/token/logout/:
     post:
       operationId: v1_auth_token_logout_create
-      description: refresh — из тела или из cookie. Работает и с протухшим access.
-        Если пользователь аутентифицирован, refresh должен принадлежать ему. Cookie
-        удаляются в любом случае.
-      summary: Выход из системы (отзыв refresh-токена)
+      description: refresh — from the body or from the cookie. Works even with an
+        expired access. If the user is authenticated, the refresh must belong to them.
+        Cookies are deleted in any case.
+      summary: Log out (revoke the refresh token)
       tags:
       - auth
       security:
@@ -916,7 +918,7 @@ paths:
   /api/v1/auth/token/logout-all/:
     post:
       operationId: v1_auth_token_logout_all_create
-      summary: Выйти на всех устройствах
+      summary: Log out on all devices
       tags:
       - auth
       security:
@@ -930,9 +932,10 @@ paths:
   /api/v1/auth/token/refresh/:
     post:
       operationId: v1_auth_token_refresh_create
-      description: refresh — из тела или из cookie (тогда нужен заголовок X-CSRFToken).
-        Старый refresh уходит в blacklist, новые токены ставятся в cookie.
-      summary: Обновить access-токен
+      description: refresh — from the body or from the cookie (then the X-CSRFToken
+        header is needed). The old refresh goes to the blacklist, new tokens are set
+        in the cookie.
+      summary: Refresh the access token
       tags:
       - auth
       requestBody:
@@ -951,7 +954,7 @@ paths:
   /api/v1/auth/verify-email/:
     post:
       operationId: v1_auth_verify_email_create
-      summary: Подтвердить email по ссылке из письма
+      summary: Confirm the email via the link from the email
       tags:
       - auth
       requestBody:
@@ -977,7 +980,7 @@ paths:
   /api/v1/auth/verify-email/resend/:
     post:
       operationId: v1_auth_verify_email_resend_create
-      summary: Отправить письмо подтверждения ещё раз
+      summary: Send the confirmation email again
       tags:
       - auth
       security:
@@ -993,9 +996,9 @@ paths:
   /api/v1/b2b/board/:
     get:
       operationId: v1_b2b_board_list
-      description: Только для верифицированных перекупщиков (is_verified_dealer=true).
-        Возвращает wholesale-листинги, срочные выкупы вверху.
-      summary: B2B-доска опта
+      description: Only for verified dealers (is_verified_dealer=true). Returns wholesale
+        listings, urgent buyouts on top.
+      summary: B2B wholesale board
       parameters:
       - name: ordering
         required: false
@@ -1024,13 +1027,14 @@ paths:
   /api/v1/broker/leads/:
     get:
       operationId: v1_broker_leads_list
-      description: 'Только broker и admin. Фильтры по whitelist: status, source, assigned_to=me|none,
-        reminder=today (открытое напоминание на сегодня или раньше, по Киеву), utm_source
-        (точное совпадение, до 100 символов), search (имя или телефон), ordering=created_at|-created_at.
-        Неизвестное значение фильтра или слишком длинное значение дают 400. В ответе
-        new_count - число новых заявок, median_response_minutes - медиана минут до
-        первой смены статуса человеком по заявкам за 30 дней (null, если таких нет).'
-      summary: Заявки (кабинет брокера)
+      description: 'Only broker and admin. Filters by whitelist: status, source, assigned_to=me|none,
+        reminder=today (an open reminder for today or earlier, Kyiv time), utm_source
+        (exact match, up to 100 characters), search (name or phone), ordering=created_at|-created_at.
+        An unknown filter value or a too-long value gives 400. The response has new_count
+        — the number of new leads, median_response_minutes — the median minutes to
+        the first status change by a person for leads over the last 30 days (null
+        if there are none).'
+      summary: Leads (broker cabinet)
       parameters:
       - name: page
         required: false
@@ -1057,13 +1061,13 @@ paths:
                 $ref: '#/components/schemas/PaginatedBrokerLeadListList'
           description: ''
         '401':
-          description: Не авторизован
+          description: Not authenticated
         '403':
-          description: Не broker и не admin
+          description: Not broker and not admin
   /api/v1/broker/leads/{id}/:
     get:
       operationId: v1_broker_leads_retrieve
-      summary: Картка заявки (кабинет брокера)
+      summary: Lead card (broker cabinet)
       parameters:
       - in: path
         name: id
@@ -1083,17 +1087,17 @@ paths:
                 $ref: '#/components/schemas/BrokerLeadDetail'
           description: ''
         '401':
-          description: Не авторизован
+          description: Not authenticated
         '403':
-          description: Не broker и не admin
+          description: Not broker and not admin
         '404':
-          description: Заявку не знайдено
+          description: Lead not found
   /api/v1/broker/leads/{id}/actual/:
     put:
       operationId: v1_broker_leads_actual_update
-      description: 'Замінює запис цілком: пропущена стаття стає порожньою. Лише відповідальний
-        брокер або адміністратор, лише для виданої заявки.'
-      summary: Фактичні витрати виданого авто (порівняння з розрахунком)
+      description: 'Replaces the record entirely: a skipped item becomes empty. Only
+        the responsible broker or an administrator, only for a sold lead.'
+      summary: Actual costs of the sold car (compared with the calculation)
       parameters:
       - in: path
         name: id
@@ -1124,21 +1128,22 @@ paths:
                 $ref: '#/components/schemas/BrokerLeadDetail'
           description: ''
         '400':
-          description: Невірна сума, ПДн у коментарі або авто ще не видано
+          description: Invalid amount, personal data in the comment, or the car is
+            not sold yet
         '409':
-          description: Заявка іншого брокера або дані клієнта стерто
+          description: Lead of another broker or client data erased
         '429':
-          description: Забагато змін
+          description: Too many changes
         '401':
-          description: Не авторизован
+          description: Not authenticated
         '403':
-          description: Не broker и не admin
+          description: Not broker and not admin
         '404':
-          description: Заявку не знайдено
+          description: Lead not found
   /api/v1/broker/leads/{id}/assignee/:
     post:
       operationId: v1_broker_leads_assignee_create
-      summary: Передати заявку іншому брокеру або зняти відповідального
+      summary: Pass the lead to another broker or clear the responsible person
       parameters:
       - in: path
         name: id
@@ -1170,21 +1175,21 @@ paths:
                 $ref: '#/components/schemas/BrokerLeadDetail'
           description: ''
         '400':
-          description: Не активний брокер або заявку закрито
+          description: Not an active broker or lead closed
         '409':
-          description: Заявку вже взяв інший брокер
+          description: Lead already taken by another broker
         '429':
-          description: Забагато змін
+          description: Too many changes
         '401':
-          description: Не авторизован
+          description: Not authenticated
         '403':
-          description: Не broker и не admin
+          description: Not broker and not admin
         '404':
-          description: Заявку не знайдено
+          description: Lead not found
   /api/v1/broker/leads/{id}/notes/:
     post:
       operationId: v1_broker_leads_notes_create
-      summary: Додати нотатку (бачать лише брокери та адміністратори)
+      summary: Add a note (visible only to brokers and administrators)
       parameters:
       - in: path
         name: id
@@ -1216,21 +1221,21 @@ paths:
                 $ref: '#/components/schemas/BrokerLeadDetail'
           description: ''
         '400':
-          description: Порожньо або задовго
+          description: Empty or too long
         '409':
-          description: Дані клієнта стерто
+          description: Client data erased
         '429':
-          description: Забагато змін
+          description: Too many changes
         '401':
-          description: Не авторизован
+          description: Not authenticated
         '403':
-          description: Не broker и не admin
+          description: Not broker and not admin
         '404':
-          description: Заявку не знайдено
+          description: Lead not found
   /api/v1/broker/leads/{id}/partner-status/:
     post:
       operationId: v1_broker_leads_partner_status_create
-      summary: Статус партнера (вручну, окремо від статусу заявки)
+      summary: Partner status (manually, separate from the lead status)
       parameters:
       - in: path
         name: id
@@ -1262,19 +1267,19 @@ paths:
                 $ref: '#/components/schemas/BrokerLeadDetail'
           description: ''
         '400':
-          description: Невідомий статус
+          description: Unknown status
         '409':
-          description: Заявку вже взяв інший брокер
+          description: Lead already taken by another broker
         '401':
-          description: Не авторизован
+          description: Not authenticated
         '403':
-          description: Не broker и не admin
+          description: Not broker and not admin
         '404':
-          description: Заявку не знайдено
+          description: Lead not found
   /api/v1/broker/leads/{id}/qualification/:
     post:
       operationId: v1_broker_leads_qualification_create
-      summary: Кваліфікація заявки (чотири відповіді так/ні)
+      summary: Lead qualification (four yes/no answers)
       parameters:
       - in: path
         name: id
@@ -1305,17 +1310,17 @@ paths:
                 $ref: '#/components/schemas/BrokerLeadDetail'
           description: ''
         '409':
-          description: Заявку вже взяв інший брокер
+          description: Lead already taken by another broker
         '401':
-          description: Не авторизован
+          description: Not authenticated
         '403':
-          description: Не broker и не admin
+          description: Not broker and not admin
         '404':
-          description: Заявку не знайдено
+          description: Lead not found
   /api/v1/broker/leads/{id}/reminder/:
     put:
       operationId: v1_broker_leads_reminder_update
-      summary: Поставити або перенести нагадування «зателефонувати»
+      summary: Set or move the «зателефонувати» reminder
       parameters:
       - in: path
         name: id
@@ -1347,20 +1352,20 @@ paths:
                 $ref: '#/components/schemas/BrokerLeadDetail'
           description: ''
         '400':
-          description: Невірний час
+          description: Invalid time
         '409':
-          description: Заявку взяв інший брокер або дані клієнта стерто
+          description: Lead taken by another broker or client data erased
         '429':
-          description: Забагато змін
+          description: Too many changes
         '401':
-          description: Не авторизован
+          description: Not authenticated
         '403':
-          description: Не broker и не admin
+          description: Not broker and not admin
         '404':
-          description: Заявку не знайдено
+          description: Lead not found
     delete:
       operationId: v1_broker_leads_reminder_destroy
-      summary: Скасувати нагадування
+      summary: Cancel the reminder
       parameters:
       - in: path
         name: id
@@ -1380,19 +1385,19 @@ paths:
                 $ref: '#/components/schemas/BrokerLeadDetail'
           description: ''
         '409':
-          description: Заявку вже взяв інший брокер
+          description: Lead already taken by another broker
         '429':
-          description: Забагато змін
+          description: Too many changes
         '401':
-          description: Не авторизован
+          description: Not authenticated
         '403':
-          description: Не broker и не admin
+          description: Not broker and not admin
         '404':
-          description: Заявку не знайдено
+          description: Lead not found
   /api/v1/broker/leads/{id}/reminder/done/:
     post:
       operationId: v1_broker_leads_reminder_done_create
-      summary: Нагадування виконано
+      summary: Reminder done
       parameters:
       - in: path
         name: id
@@ -1412,19 +1417,19 @@ paths:
                 $ref: '#/components/schemas/BrokerLeadDetail'
           description: ''
         '409':
-          description: Заявку вже взяв інший брокер
+          description: Lead already taken by another broker
         '429':
-          description: Забагато змін
+          description: Too many changes
         '401':
-          description: Не авторизован
+          description: Not authenticated
         '403':
-          description: Не broker и не admin
+          description: Not broker and not admin
         '404':
-          description: Заявку не знайдено
+          description: Lead not found
   /api/v1/broker/leads/{id}/status/:
     post:
       operationId: v1_broker_leads_status_create
-      summary: Змінити статус заявки
+      summary: Change the lead status
       parameters:
       - in: path
         name: id
@@ -1456,19 +1461,19 @@ paths:
                 $ref: '#/components/schemas/BrokerLeadDetail'
           description: ''
         '400':
-          description: Недопустимий перехід
+          description: Invalid transition
         '409':
-          description: Заявку вже взяв інший брокер
+          description: Lead already taken by another broker
         '401':
-          description: Не авторизован
+          description: Not authenticated
         '403':
-          description: Не broker и не admin
+          description: Not broker and not admin
         '404':
-          description: Заявку не знайдено
+          description: Lead not found
   /api/v1/broker/leads/{id}/take/:
     post:
       operationId: v1_broker_leads_take_create
-      summary: Взяти заявку в роботу
+      summary: Take the lead into work
       parameters:
       - in: path
         name: id
@@ -1488,22 +1493,22 @@ paths:
                 $ref: '#/components/schemas/BrokerLeadDetail'
           description: ''
         '400':
-          description: Заявку закрито
+          description: Lead closed
         '409':
-          description: Заявку вже взяв інший брокер
+          description: Lead already taken by another broker
         '401':
-          description: Не авторизован
+          description: Not authenticated
         '403':
-          description: Не broker и не admin
+          description: Not broker and not admin
         '404':
-          description: Заявку не знайдено
+          description: Lead not found
   /api/v1/broker/leads/export.csv:
     get:
       operationId: v1_broker_leads_export.csv_retrieve
-      description: 'Только broker и admin. Параметры: status, date_from, date_to (YYYY-MM-DD,
-        по UTC, включительно). Колонки без имени, телефона, email, комментария, referrer
-        и URL. Каждая выгрузка пишется в аудит.'
-      summary: CSV-експорт заявок (без персональних даних)
+      description: 'Only broker and admin. Parameters: status, date_from, date_to
+        (YYYY-MM-DD, UTC, inclusive). Columns without name, phone, email, comment,
+        referrer and URL. Each export is written to the audit.'
+      summary: CSV export of leads (no personal data)
       tags:
       - broker
       security:
@@ -1511,19 +1516,19 @@ paths:
       - cookieAuth: []
       responses:
         '200':
-          description: CSV-файл
+          description: CSV file
         '400':
-          description: Неверный фильтр
+          description: Invalid filter
         '401':
-          description: Не авторизован
+          description: Not authenticated
         '403':
-          description: Не broker и не admin
+          description: Not broker and not admin
         '429':
-          description: Лимит выгрузок
+          description: Export limit
   /api/v1/broker/staff/:
     get:
       operationId: v1_broker_staff_list
-      summary: Активні брокери (кому передати заявку)
+      summary: Active brokers (to whom the lead can be passed)
       tags:
       - broker
       security:
@@ -1539,9 +1544,9 @@ paths:
                   $ref: '#/components/schemas/BrokerRef'
           description: ''
         '401':
-          description: Не авторизован
+          description: Not authenticated
         '403':
-          description: Не broker и не admin
+          description: Not broker and not admin
   /api/v1/content/articles/{slug}/:
     get:
       operationId: v1_content_articles_retrieve
@@ -1603,7 +1608,8 @@ paths:
   /api/v1/content/faq/:
     get:
       operationId: v1_content_faq_retrieve
-      description: GET /api/v1/content/faq/?place=calculator - FAQ з прапорцем show_on_calculator.
+      description: GET /api/v1/content/faq/?place=calculator - FAQ with the show_on_calculator
+        flag.
       tags:
       - v1
       security:
@@ -1614,8 +1620,8 @@ paths:
   /api/v1/content/how-it-works/:
     get:
       operationId: v1_content_how_it_works_retrieve
-      description: GET /api/v1/content/how-it-works/ - активні етапи й FAQ; published=false,
-        якщо етапів немає.
+      description: GET /api/v1/content/how-it-works/ - active stages and FAQ; published=false
+        if there are no stages.
       tags:
       - v1
       security:
@@ -1637,8 +1643,8 @@ paths:
   /api/v1/dealers/application/:
     get:
       operationId: v1_dealers_application_retrieve
-      description: Возвращает последнюю заявку текущего пользователя (или 404).
-      summary: Статус собственной заявки
+      description: Returns the latest application of the current user (or 404).
+      summary: Status of my own application
       tags:
       - dealers
       security:
@@ -1650,9 +1656,9 @@ paths:
   /api/v1/dealers/apply/:
     post:
       operationId: v1_dealers_apply_create
-      description: Создаёт заявку со статусом pending. Повторная подача при наличии
-        pending-заявки возвращает 409.
-      summary: Подать заявку на статус дилера
+      description: Creates an application with the pending status. A repeated submission
+        while a pending application exists returns 409.
+      summary: Apply for dealer status
       tags:
       - dealers
       security:
@@ -1832,10 +1838,10 @@ paths:
   /api/v1/feedback/:
     post:
       operationId: v1_feedback_create
-      description: 'Гість або вошедший. Порядок: throttle, honeypot (заповнений: тихий
-        204 без запису), капча (400 captcha_failed), поля. Відповідь без даних; прочитати
-        звернення через API не можна.'
-      summary: Форма зворотного зв'язку
+      description: 'Guest or logged-in user. Order: throttle, honeypot (filled in:
+        silent 204 without a record), captcha (400 captcha_failed), fields. The response
+        has no data; the submission cannot be read through the API.'
+      summary: Feedback form
       tags:
       - feedback
       requestBody:
@@ -1858,19 +1864,19 @@ paths:
         '204':
           description: No response body
         '400':
-          description: Ошибка полей или captcha_failed
+          description: Field error or captcha_failed
         '429':
-          description: Лимит обращений
+          description: Request limit
         '503':
-          description: Кэш недоступен, капчу не проверить
+          description: Cache unavailable, captcha cannot be checked
   /api/v1/landings/:
     get:
       operationId: landings_list
-      description: 'Только страницы, у которых расчёт получается при активных ставках.
-        Поля: slug, make, model, total_usd, total_uah, is_estimate, is_demo, rates_valid_from,
-        is_home_example, updated_at; `intro` - вступный текст хаба из админки. Ничего
-        не пишет в БД.'
-      summary: Опубликованные страницы моделей
+      description: 'Only pages where the calculation works with active rates. Fields:
+        slug, make, model, total_usd, total_uah, is_estimate, is_demo, rates_valid_from,
+        is_home_example, updated_at; `intro` - the hub intro text from the admin.
+        Writes nothing to the DB.'
+      summary: Published model pages
       tags:
       - landings
       security:
@@ -1885,10 +1891,10 @@ paths:
   /api/v1/landings/{slug}/:
     get:
       operationId: landings_detail
-      description: 'Расчёт - чистая функция по ставкам из БД, `is_estimate: true`,
-        суммы - Decimal-строки. 404, если страница не опубликована или расчёт не получается.
-        Не создаёт Calculation.'
-      summary: Страница модели «Пригон з США» с расчётом
+      description: 'Calculation is a pure function of the DB rates, `is_estimate:
+        true`, amounts as Decimal strings. 404 if the page is not published or the
+        calculation fails. Does not create a Calculation.'
+      summary: Model page «Пригон з США» with calculation
       parameters:
       - in: path
         name: slug
@@ -1903,14 +1909,14 @@ paths:
         '200':
           description: No response body
         '404':
-          description: Нет страницы или расчёта
+          description: No page or calculation
   /api/v1/landings/ad/{slug}/:
     get:
       operationId: landings_ad_detail
-      description: 'Только опубликованные, черновик и неизвестный slug - 404. `price`
-        есть только при связи с опубликованной страницей модели, у которой получается
-        расчёт (`is_estimate: true`).'
-      summary: Рекламная страница /l/<slug>
+      description: 'Only published; a draft or unknown slug — 404. `price` is present
+        only when linked to a published model page whose calculation works (`is_estimate:
+        true`).'
+      summary: Ad landing page /l/<slug>
       parameters:
       - in: path
         name: slug
@@ -1925,13 +1931,13 @@ paths:
         '200':
           description: No response body
         '404':
-          description: Нет страницы
+          description: No page
   /api/v1/landings/selections/:
     get:
       operationId: landings_selections_list
-      description: Только опубликованные подборки, где сейчас достаточно моделей с
-        расчётом.
-      summary: Подборки моделей (бюджет, электро)
+      description: Only published collections where enough models currently have a
+        calculation.
+      summary: Model collections (budget, electric)
       tags:
       - landings
       security:
@@ -1946,7 +1952,7 @@ paths:
   /api/v1/landings/selections/{slug}/:
     get:
       operationId: landings_selections_detail
-      summary: Подборка с моделями
+      summary: Collection with models
       parameters:
       - in: path
         name: slug
@@ -1961,24 +1967,25 @@ paths:
         '200':
           description: No response body
         '404':
-          description: Нет подборки или мало моделей
+          description: No collection or too few models
   /api/v1/leads/:
     post:
       operationId: v1_leads_create
-      description: 'Гость или вошедший пользователь. Порядок: throttle, honeypot (заполнен:
-        тихий 201 без записи), 503 при пустом partner_name, поиск по Idempotency-Key
-        (до капчи), капча (400 captcha_failed), поля. Тот же ключ и телефон: 200 с
-        первой заявкой и заголовком Idempotent-Replay, без новой записи. Тот же ключ
-        и другой телефон: 409 без данных. Тот же телефон в окне LEAD_DUPLICATE_WINDOW_MINUTES:
-        новая заявка с пометкой «повтор» (в ответе не видна). ПДн в ответе не возвращаются.'
-      summary: Заявка брокеру
+      description: 'Guest or logged-in user. Order: throttle, honeypot (filled: silent
+        201 without a record), 503 when partner_name is empty, lookup by Idempotency-Key
+        (before the captcha), captcha (400 captcha_failed), fields. Same key and phone:
+        200 with the first lead and the Idempotent-Replay header, without a new record.
+        Same key and another phone: 409 without data. The same phone within LEAD_DUPLICATE_WINDOW_MINUTES:
+        a new lead with the mark «повтор» (not visible in the response). Personal
+        data is not returned in the response.'
+      summary: Lead to the broker
       parameters:
       - in: header
         name: Idempotency-Key
         schema:
           type: string
           format: uuid
-        description: UUID одной отправки формы. Невалидный заголовок игнорируется.
+        description: UUID of one form submission. An invalid header is ignored.
       tags:
       - leads
       requestBody:
@@ -2003,7 +2010,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/LeadCreated'
-          description: 'Повтор отправки: первая заявка'
+          description: 'Repeat submission: the first lead'
         '201':
           content:
             application/json:
@@ -2011,19 +2018,19 @@ paths:
                 $ref: '#/components/schemas/LeadCreated'
           description: ''
         '409':
-          description: Ключ уже использован с другими данными
+          description: The key is already used with other data
         '400':
-          description: Ошибка полей или captcha_failed
+          description: Field error or captcha_failed
         '429':
-          description: Лимит заявок
+          description: Lead limit
         '503':
-          description: Партнер не налаштований
+          description: Partner not configured
   /api/v1/leads/email-options/:
     get:
       operationId: v1_leads_email_options_retrieve
-      description: 'email_available: пошта налаштована. marketing_consent_text порожній:
-        прапорця розсилки немає.'
-      summary: 'Що показувати у формах: лист і згода на розсилку'
+      description: 'email_available: email is configured. marketing_consent_text is
+        empty: there is no mailing checkbox.'
+      summary: 'What to show in forms: email and mailing consent'
       tags:
       - leads
       security:
@@ -2040,7 +2047,7 @@ paths:
   /api/v1/leads/mine/:
     get:
       operationId: v1_leads_mine_list
-      summary: Мои заявки
+      summary: My leads
       parameters:
       - name: page
         required: false
@@ -2063,10 +2070,10 @@ paths:
   /api/v1/leads/send-calculation/:
     post:
       operationId: v1_leads_send_calculation_create
-      description: Гість або вошедший. Шаблон листа фіксований, від клієнта лише адреса.
-        Розрахунок гостя потребує calculation_token, чужий розрахунок - 404. Капча
-        та ліміти за IP і за адресою.
-      summary: Надіслати собі розрахунок
+      description: Guest or logged-in user. The letter template is fixed; the client
+        sends only the address. A guest needs calculation_token; a calculation of
+        another user gets 404. Captcha and limits by IP and by address.
+      summary: Send the calculation to yourself
       tags:
       - leads
       requestBody:
@@ -2089,18 +2096,18 @@ paths:
         '204':
           description: No response body
         '400':
-          description: Ошибка полей или captcha_failed
+          description: Field error or captcha_failed
         '404':
-          description: Розрахунок не знайдено
+          description: Calculation not found
         '429':
-          description: Лимит писем
+          description: Mail limit
         '503':
-          description: Пошта не налаштована
+          description: Email not configured
   /api/v1/listings/:
     get:
       operationId: v1_listings_list
-      description: Возвращает только retail-листинги. Wholesale скрыт.
-      summary: Каталог объявлений (розница)
+      description: Returns only retail listings. Wholesale is hidden.
+      summary: Listing catalog (retail)
       parameters:
       - in: query
         name: channel
@@ -2116,7 +2123,7 @@ paths:
         name: damage
         schema:
           type: string
-        description: Повреждение (часть текста)
+        description: Damage (part of the text)
       - in: query
         name: fuel_type
         schema:
@@ -2126,22 +2133,22 @@ paths:
         name: make
         schema:
           type: string
-        description: Марка (без учёта регистра)
+        description: Make (case-insensitive)
       - in: query
         name: max_price
         schema:
           type: number
-        description: Максимальная цена
+        description: Maximum price
       - in: query
         name: min_price
         schema:
           type: number
-        description: Минимальная цена
+        description: Minimum price
       - in: query
         name: model
         schema:
           type: string
-        description: Модель (часть названия)
+        description: Model (part of the name)
       - name: ordering
         required: false
         in: query
@@ -2158,7 +2165,7 @@ paths:
         name: search
         schema:
           type: string
-        description: Поиск по марке, модели, VIN
+        description: Search by make, model, VIN
       - in: query
         name: source_auction
         schema:
@@ -2173,12 +2180,12 @@ paths:
         name: year_max
         schema:
           type: integer
-        description: Год выпуска до
+        description: Year to
       - in: query
         name: year_min
         schema:
           type: integer
-        description: Год выпуска от
+        description: Year from
       tags:
       - listings
       security:
@@ -2195,7 +2202,7 @@ paths:
   /api/v1/listings/{id}/:
     get:
       operationId: v1_listings_retrieve
-      summary: Детали объявления
+      summary: Listing details
       parameters:
       - in: path
         name: id
@@ -2218,8 +2225,8 @@ paths:
   /api/v1/listings/create/:
     post:
       operationId: v1_listings_create_create
-      description: Только брокер и администратор.
-      summary: Создать объявление
+      description: Only broker and administrator.
+      summary: Create a listing
       tags:
       - listings
       requestBody:
@@ -2247,9 +2254,9 @@ paths:
   /api/v1/local/cities/:
     get:
       operationId: v1_local_cities_list
-      description: GET /api/v1/local/cities/?q=&region=&limit= - автодополнение населённого
-        пункта (8.2).
-      summary: Пошук населеного пункту
+      description: GET /api/v1/local/cities/?q=&region=&limit= — autocomplete of a
+        locality (8.2).
+      summary: Locality search
       parameters:
       - in: query
         name: limit
@@ -2259,7 +2266,7 @@ paths:
         name: q
         schema:
           type: string
-        description: Частина назви (не коротше CITY_SEARCH_MIN_CHARS)
+        description: Part of the name (not shorter than CITY_SEARCH_MIN_CHARS)
       - in: query
         name: region
         schema:
@@ -2282,10 +2289,10 @@ paths:
   /api/v1/local/config/:
     get:
       operationId: v1_local_config_retrieve
-      description: Ліміти фото й оголошень з налаштувань сервера (фронт не хардкодить).
-        posting_open - чи може поточний користувач подавати оголошення (флаг C2C_PUBLIC_POSTING_ENABLED
-        або staff).
-      summary: Ліміти форми оголошення
+      description: Photo and listing limits from server settings (the frontend does
+        not hardcode them). posting_open - whether the current user can submit listings
+        (C2C_PUBLIC_POSTING_ENABLED flag or staff).
+      summary: Listing form limits
       tags:
       - local
       security:
@@ -2327,7 +2334,7 @@ paths:
   /api/v1/local/dealers/{slug}/:
     get:
       operationId: v1_local_dealers_retrieve
-      summary: Публічна сторінка автосалону
+      summary: Public dealership page
       parameters:
       - in: path
         name: slug
@@ -2375,7 +2382,7 @@ paths:
       operationId: v1_local_drafts_submit_create
       description: Every row passes the submission rates inside, so the request itself
         has only the general one.
-      summary: Надіслати всі готові чернетки на модерацію (пачкою)
+      summary: Send all ready drafts for moderation (in a batch)
       tags:
       - local
       requestBody:
@@ -2402,10 +2409,11 @@ paths:
   /api/v1/local/hub/:
     get:
       operationId: v1_local_hub_retrieve
-      description: make і model - slug або інше написання з довідника; region і city
-        - slug області та пункту. У відповіді канонічні slug. 404 - такої марки, моделі
-        чи пункту немає.
-      summary: 'Сторінка марки, моделі або марки в місті: цифри та сусідні сторінки'
+      description: make and model - slug or another spelling from the directory; region
+        and city - slug of the region and locality. The response has canonical slugs.
+        404 - no such make, model or locality.
+      summary: 'Page of a make, a model or a make in a city: numbers and neighboring
+        pages'
       parameters:
       - in: query
         name: city
@@ -2450,7 +2458,7 @@ paths:
       operationId: v1_local_hubs_retrieve
       description: '9.9: figures of the search landing pages. No personal data; cached
         and throttled like the catalogue.'
-      summary: Сторінки каталогу, яким вистачає оголошень для індексації (sitemap)
+      summary: Catalog pages that have enough listings for indexing (sitemap)
       tags:
       - local
       security:
@@ -2467,7 +2475,7 @@ paths:
   /api/v1/local/import/:
     post:
       operationId: v1_local_import_create
-      summary: Створити чернетки з CSV (лише рядки без помилок)
+      summary: Create drafts from a CSV (only the rows without errors)
       tags:
       - local
       requestBody:
@@ -2492,7 +2500,7 @@ paths:
   /api/v1/local/import/check/:
     post:
       operationId: v1_local_import_check_create
-      summary: Перевірити CSV з оголошеннями (нічого не зберігає)
+      summary: Check the CSV with listings (saves nothing)
       tags:
       - local
       requestBody:
@@ -2517,7 +2525,7 @@ paths:
   /api/v1/local/import/link/:
     post:
       operationId: v1_local_import_link_create
-      summary: Прочитати своє оголошення за посиланням або з тексту (нічого не зберігає)
+      summary: Read your listing by link or from text (saves nothing)
       tags:
       - local
       requestBody:
@@ -2544,7 +2552,7 @@ paths:
   /api/v1/local/import/link/photo/:
     post:
       operationId: v1_local_import_link_photo_create
-      summary: Фото з прочитаного оголошення (JPEG)
+      summary: A photo from the ad that was read (JPEG)
       tags:
       - local
       requestBody:
@@ -2573,7 +2581,7 @@ paths:
   /api/v1/local/import/template/:
     get:
       operationId: v1_local_import_template_retrieve
-      summary: Шаблон CSV для завантаження оголошень
+      summary: CSV template for uploading ads
       tags:
       - local
       security:
@@ -2589,7 +2597,7 @@ paths:
   /api/v1/local/listings/:
     get:
       operationId: v1_local_listings_list
-      summary: Авто в Україні — список активних оголошень
+      summary: Cars in Ukraine — list of active listings
       parameters:
       - in: query
         name: accident
@@ -2661,22 +2669,22 @@ paths:
         name: engine_cc_max
         schema:
           type: integer
-        description: Об'єм двигуна до, куб.см
+        description: Engine volume to, cc
       - in: query
         name: engine_cc_min
         schema:
           type: integer
-        description: Об'єм двигуна від, куб.см
+        description: Engine volume from, cc
       - in: query
         name: engine_power_max
         schema:
           type: integer
-        description: Потужність до, к.с.
+        description: Power to, hp
       - in: query
         name: engine_power_min
         schema:
           type: integer
-        description: Потужність від, к.с.
+        description: Power from, hp
       - in: query
         name: exchange
         schema:
@@ -2698,7 +2706,8 @@ paths:
         name: ids
         schema:
           type: string
-        description: 'Лише ці оголошення: номери через кому, враховуються перші 12'
+        description: 'Only these listings: numbers separated by commas, the first
+          12 are taken into account'
       - in: query
         name: import_origin
         schema:
@@ -2714,17 +2723,18 @@ paths:
           enum:
           - 'false'
           - 'true'
-        description: 'Старий параметр: те саме, що import_origin=usa'
+        description: 'Old parameter: same as import_origin=usa'
       - in: query
         name: make
         schema:
           type: string
-        description: Марка текстом або синонімом (старі посилання)
+        description: Make as text or a synonym (old links)
       - in: query
         name: make_id
         schema:
           type: string
-        description: 'Марки з довідника (/local/makes/): номер або кілька через кому'
+        description: 'Makes from the directory (/local/makes/): a number or several
+          separated by commas'
       - in: query
         name: mileage_max
         schema:
@@ -2737,7 +2747,7 @@ paths:
         name: model_id
         schema:
           type: integer
-        description: Модель з довідника
+        description: Model from the directory
       - in: query
         name: ordering
         schema:
@@ -2751,8 +2761,8 @@ paths:
           - mileage_km
           - price
           - year
-        description: -created_at (за замовчуванням) | created_at | price | -price
-          | year | -year | mileage_km | -mileage_km
+        description: -created_at (default) | created_at | price | -price | year |
+          -year | mileage_km | -mileage_km
       - name: page
         required: false
         in: query
@@ -2767,18 +2777,18 @@ paths:
           - EUR
           - UAH
           - USD
-        description: Валюта price_min/price_max (UAH за замовчуванням); ціни порівнюються
-          в гривні за останнім курсом
+        description: Currency of price_min/price_max (UAH by default); prices are
+          compared in hryvnias at the latest rate
       - in: query
         name: price_max
         schema:
           type: number
-        description: Максимальна ціна у валюті price_currency
+        description: Maximum price in the currency of price_currency
       - in: query
         name: price_min
         schema:
           type: number
-        description: Мінімальна ціна у валюті price_currency
+        description: Minimum price in the currency of price_currency
       - in: query
         name: region
         schema:
@@ -2839,8 +2849,8 @@ paths:
           description: ''
     post:
       operationId: v1_local_listings_create
-      description: Нове оголошення отримує статус pending і проходить модерацію.
-      summary: Подати місцеве оголошення (авторизований)
+      description: A new listing gets the pending status and goes through moderation.
+      summary: Submit a local listing (authenticated)
       tags:
       - local
       requestBody:
@@ -2868,7 +2878,7 @@ paths:
   /api/v1/local/listings/{id}/:
     get:
       operationId: v1_local_listings_retrieve
-      summary: Деталі місцевого оголошення
+      summary: Details of a local listing
       parameters:
       - in: path
         name: id
@@ -2890,7 +2900,7 @@ paths:
           description: ''
     patch:
       operationId: v1_local_listings_partial_update
-      summary: Редагувати своє оголошення
+      summary: Edit your listing
       parameters:
       - in: path
         name: id
@@ -2922,7 +2932,7 @@ paths:
           description: ''
     delete:
       operationId: v1_local_listings_destroy
-      summary: Видалити своє оголошення
+      summary: Delete your listing
       parameters:
       - in: path
         name: id
@@ -2941,13 +2951,15 @@ paths:
     get:
       operationId: v1_local_listings_contact_retrieve
       description: |-
-        Телефон продавця (4.5a, F3.2, 05-S6).
+        Seller's phone (4.5a, F3.2, 05-S6).
 
-        GET - авторизованому: ліміти ``contact`` (година) і ``contact_daily`` (доба).
-        POST - гостю після капчі: порядок перевірок throttle → honeypot → капча → active → журнал і номер;
-        будь-яка відмова до останнього кроку номер не розкриває і журнал не пише.
-        Номер віддається лише active-оголошенню (інакше 404, без запису). Кожен показ - у ``ContactView``.
-      summary: Телефон продавця (авторизованому)
+        GET — for authenticated users: limits ``contact`` (hour) and ``contact_daily`` (day).
+        POST — for a guest after the captcha: the order of checks throttle → honeypot → captcha → active → log
+        and number;
+        any refusal before the last step reveals no number and writes no log.
+        The number is returned only for an active listing (otherwise 404, without a record). Each view — in
+        ``ContactView``.
+      summary: Phone of the seller (for authenticated users)
       parameters:
       - in: path
         name: id
@@ -2969,13 +2981,15 @@ paths:
     post:
       operationId: v1_local_listings_contact_create
       description: |-
-        Телефон продавця (4.5a, F3.2, 05-S6).
+        Seller's phone (4.5a, F3.2, 05-S6).
 
-        GET - авторизованому: ліміти ``contact`` (година) і ``contact_daily`` (доба).
-        POST - гостю після капчі: порядок перевірок throttle → honeypot → капча → active → журнал і номер;
-        будь-яка відмова до останнього кроку номер не розкриває і журнал не пише.
-        Номер віддається лише active-оголошенню (інакше 404, без запису). Кожен показ - у ``ContactView``.
-      summary: Телефон продавця гостю після капчі
+        GET — for authenticated users: limits ``contact`` (hour) and ``contact_daily`` (day).
+        POST — for a guest after the captcha: the order of checks throttle → honeypot → captcha → active → log
+        and number;
+        any refusal before the last step reveals no number and writes no log.
+        The number is returned only for an active listing (otherwise 404, without a record). Each view — in
+        ``ContactView``.
+      summary: Seller phone for a guest after captcha
       parameters:
       - in: path
         name: id
@@ -3009,9 +3023,9 @@ paths:
   /api/v1/local/listings/{id}/images/:
     post:
       operationId: v1_local_listings_images_create
-      description: Завантажити одне або кілька фото. Перше фото стає головним, якщо
-        головного ще немає.
-      summary: Завантажити фото до оголошення (multipart)
+      description: Upload one or several photos. The first photo becomes the main
+        one if there is no main one yet.
+      summary: Upload photos to a listing (multipart)
       parameters:
       - in: path
         name: id
@@ -3029,8 +3043,9 @@ paths:
   /api/v1/local/listings/{id}/images/{img_id}/:
     patch:
       operationId: v1_local_listings_images_partial_update
-      description: Призначити фото головним (is_primary=true). Знімає прапор з решти.
-      summary: Видалити або призначити головним фото оголошення
+      description: Make the photo the main one (is_primary=true). Clears the flag
+        on the others.
+      summary: Delete or make main a listing photo
       parameters:
       - in: path
         name: id
@@ -3052,7 +3067,7 @@ paths:
           description: No response body
     delete:
       operationId: v1_local_listings_images_destroy
-      summary: Видалити або призначити головним фото оголошення
+      summary: Delete or make main a listing photo
       parameters:
       - in: path
         name: id
@@ -3075,7 +3090,7 @@ paths:
   /api/v1/local/listings/{id}/images/{img_id}/rotate/:
     post:
       operationId: v1_local_listings_images_rotate_create
-      summary: Повернути фото на 90° за годинниковою стрілкою
+      summary: Rotate the photo 90° clockwise
       parameters:
       - in: path
         name: id
@@ -3102,9 +3117,9 @@ paths:
   /api/v1/local/listings/{id}/images/order/:
     put:
       operationId: v1_local_listings_images_order_update
-      description: Повний список id фото оголошення у новому порядку. Перше фото стає
-        головним.
-      summary: Змінити порядок фото оголошення
+      description: Full list of listing photo ids in the new order. The first photo
+        becomes the main one.
+      summary: Change the order of listing photos
       parameters:
       - in: path
         name: id
@@ -3140,10 +3155,10 @@ paths:
   /api/v1/local/listings/{id}/import-estimate/:
     get:
       operationId: v1_local_listings_import_estimate_retrieve
-      description: 'Лише для активного оголошення. Ціна аналога - з адмінки; немає
-        її або ставок - `estimate: null` і `reason` (no_analog, insufficient_data,
-        no_rates). Завжди `is_estimate: true`.'
-      summary: Орієнтовна вартість пригону схожого авто
+      description: 'Only for an active listing. The analog price comes from the admin;
+        if it is missing or there are no rates - `estimate: null` and `reason` (no_analog,
+        insufficient_data, no_rates). Always `is_estimate: true`.'
+      summary: Approximate import cost of a similar car
       parameters:
       - in: path
         name: id
@@ -3166,10 +3181,11 @@ paths:
   /api/v1/local/listings/{id}/promote/:
     post:
       operationId: v1_local_listings_promote_create
-      description: 'Тільки власник оголошення (чуже - 404). ТОП/підняття - лише для
-        активних (400 інакше); платного продовження немає. Body: `{"tariff": "<code>"}`.
-        Повертає LiqPay checkout_url і form_data. Оплата в ТЕСТОВОМУ режимі (LIQPAY_SANDBOX=true).'
-      summary: Замовити просування оголошення (LiqPay SANDBOX)
+      description: 'Only the listing owner (others get 404). TOP/boost - only for
+        active listings (otherwise 400); there is no paid extension. Body: `{"tariff":
+        "<code>"}`. Returns LiqPay checkout_url and form_data. Payment in TEST mode
+        (LIQPAY_SANDBOX=true).'
+      summary: Order promotion of a listing (LiqPay SANDBOX)
       parameters:
       - in: path
         name: id
@@ -3187,11 +3203,11 @@ paths:
   /api/v1/local/listings/{id}/registry/:
     get:
       operationId: v1_local_listings_registry_retrieve
-      description: 'Без VIN і без дат операцій; якщо продавець приховав VIN - лише
-        `verdict` (matches, differs, not_found). `available: false` - в оголошенні
-        немає VIN або реєстр ще не завантажено. 404 - модуль вимкнено чи оголошення
-        недоступне.'
-      summary: Чи є авто оголошення у відкритому реєстрі МВС
+      description: 'No VIN and no operation dates; if the seller hid the VIN - only
+        `verdict` (matches, differs, not_found). `available: false` - the listing
+        has no VIN or the registry is not yet loaded. 404 - module disabled or listing
+        unavailable.'
+      summary: Whether the car in the listing is in the open MVS registry
       parameters:
       - in: path
         name: id
@@ -3206,13 +3222,13 @@ paths:
       - {}
       responses:
         '200':
-          description: Зведення по реєстру
+          description: Registry summary
   /api/v1/local/listings/{id}/registry/operations/:
     get:
       operationId: v1_local_listings_registry_operations_retrieve
-      description: 'Власнику й модератору: VIN і дати операцій. Чужим - 404, анониму
-        - 401.'
-      summary: Усі операції реєстру по авто мого оголошення
+      description: 'For the owner and moderator: VIN and operation dates. For others
+        - 404, for anonymous - 401.'
+      summary: All registry operations for the car in my listing
       parameters:
       - in: path
         name: id
@@ -3226,17 +3242,17 @@ paths:
       - cookieAuth: []
       responses:
         '200':
-          description: VIN і список операцій
+          description: VIN and list of operations
   /api/v1/local/listings/{id}/renew/:
     post:
       operationId: v1_local_listings_renew_create
-      description: 'Тільки власник (чуже - 404). Дозволено для завершених (`expired`,
-        «Відновити») та для активних/прихованих, у яких до кінця строку не більше
-        порога нагадування. Ліміт - `LISTING_FREE_RENEWALS` (0 = без ліміту): вичерпано
-        - 400. Заблоковане модератором - 403. Завершене знову займає місце в ліміті
-        активних (немає місця - 400), а якщо його VIN уже є в іншому активному оголошенні,
-        повертається на модерацію (`pending`).'
-      summary: Безкоштовно продовжити оголошення
+      description: 'Only the owner (others get 404). Allowed for finished (`expired`,
+        «Відновити») and for active/hidden ones whose remaining term is within the
+        reminder threshold. Limit - `LISTING_FREE_RENEWALS` (0 = no limit): used up
+        - 400. Blocked by a moderator - 403. A finished listing takes a slot in the
+        active limit again (no slot - 400), and if its VIN is already in another active
+        listing, it returns to moderation (`pending`).'
+      summary: Renew the listing for free
       parameters:
       - in: path
         name: id
@@ -3258,7 +3274,7 @@ paths:
   /api/v1/local/listings/{id}/submit/:
     post:
       operationId: v1_local_listings_submit_create
-      summary: Надіслати чернетку на модерацію
+      summary: Send a draft for moderation
       parameters:
       - in: path
         name: id
@@ -3280,8 +3296,8 @@ paths:
   /api/v1/local/listings/{id}/view/:
     post:
       operationId: v1_local_listings_view_create
-      description: 'Завжди 204: чи зараховано перегляд, не повідомляється.'
-      summary: Зарахувати перегляд оголошення
+      description: 'Always 204: whether the view was counted is not reported.'
+      summary: Count a view of the listing
       parameters:
       - in: path
         name: id
@@ -3302,7 +3318,7 @@ paths:
       operationId: v1_local_makes_list
       description: 'Public catalogue lists: no personal data, cacheable for a short
         time.'
-      summary: Марки з довідника
+      summary: Makes from the directory
       tags:
       - local
       security:
@@ -3323,7 +3339,7 @@ paths:
       operationId: v1_local_makes_models_list
       description: 'Public catalogue lists: no personal data, cacheable for a short
         time.'
-      summary: Моделі марки
+      summary: Models of a make
       parameters:
       - in: path
         name: make_id
@@ -3348,7 +3364,7 @@ paths:
   /api/v1/local/my-dealer-limit/:
     get:
       operationId: v1_local_my_dealer_limit_retrieve
-      summary: Ліміт оголошень і пакет дилера
+      summary: Listing limit and dealer package
       tags:
       - local
       security:
@@ -3470,7 +3486,7 @@ paths:
   /api/v1/local/my-feed/:
     get:
       operationId: v1_local_my_feed_retrieve
-      summary: Мій файл для оновлення оголошень і останні оновлення
+      summary: My file for updating listings and latest updates
       tags:
       - local
       security:
@@ -3485,7 +3501,7 @@ paths:
           description: ''
     put:
       operationId: v1_local_my_feed_update
-      summary: Додати або змінити адресу файлу
+      summary: Add or change the file address
       tags:
       - local
       requestBody:
@@ -3512,7 +3528,7 @@ paths:
           description: ''
     delete:
       operationId: v1_local_my_feed_destroy
-      summary: Прибрати файл (оголошення залишаються)
+      summary: Remove the file (the ads stay)
       tags:
       - local
       security:
@@ -3526,7 +3542,7 @@ paths:
   /api/v1/local/my-feed/run/:
     post:
       operationId: v1_local_my_feed_run_create
-      summary: Оновити оголошення з файлу зараз
+      summary: Update the ads from the file now
       tags:
       - local
       security:
@@ -3542,9 +3558,9 @@ paths:
   /api/v1/local/my-listings/:
     get:
       operationId: v1_local_my_listings_list
-      description: Повертає всі оголошення поточного авторизованого користувача, включаючи
-        pending та rejected. Видалені показуються лише в розділі archive.
-      summary: Мої оголошення (усі статуси)
+      description: Returns all listings of the current authenticated user, including
+        pending and rejected. Deleted ones are shown only in the archive section.
+      summary: My listings (all statuses)
       parameters:
       - name: page
         required: false
@@ -3564,9 +3580,9 @@ paths:
           - hidden
           - pending
           - rejected
-        description: Вкладка кабінету. current - без проданих і завершених; rejected
-          - відхилені та заблоковані; archive - продані, завершені та видалені. Відповідь
-          містить counts - кількість оголошень по вкладках
+        description: Account tab. current - without sold and finished; rejected -
+          rejected and blocked; archive - sold, finished and deleted. The response
+          contains counts - number of listings per tab
       tags:
       - local
       security:
@@ -3582,9 +3598,9 @@ paths:
   /api/v1/local/my-listings/{id}/:
     get:
       operationId: v1_local_my_listings_retrieve
-      description: Оголошення власника в будь-якому статусі разом із його телефоном
-        (10-Q1). Чужим - 404, анониму - 401. Модератор бачить будь-яке.
-      summary: Моє оголошення (для редагування)
+      description: The listing of the owner in any status, together with the phone
+        (10-Q1). For others - 404, for anonymous - 401. A moderator sees any.
+      summary: My listing (for editing)
       parameters:
       - in: path
         name: id
@@ -3606,10 +3622,9 @@ paths:
   /api/v1/local/my-listings/{id}/stats/:
     get:
       operationId: v1_local_my_listings_stats_retrieve
-      description: Перегляди, покази телефону, нові діалоги та додавання в обране
-        по днях (Київ). Хто саме дивився, не повідомляється. Чужим - 404, анониму
-        - 401.
-      summary: Статистика мого оголошення
+      description: Views, phone reveals, new dialogs and favorites additions by day
+        (Kyiv). Who viewed is not reported. For others - 404, for anonymous - 401.
+      summary: Statistics of my listing
       parameters:
       - in: path
         name: id
@@ -3633,7 +3648,7 @@ paths:
       operationId: v1_local_regions_list
       description: Reading goes under `page_data`, everything else keeps the limits
         of the view.
-      summary: Список областей України
+      summary: List of Ukrainian regions
       tags:
       - local
       security:
@@ -3652,9 +3667,9 @@ paths:
   /api/v1/local/regions/{region_id}/cities/:
     get:
       operationId: v1_local_regions_cities_list
-      description: Без q - только крупные города области (быстрый список); с q - поиск
-        по области (8.2).
-      summary: Міста за областю
+      description: Without q — only the major cities of the region (quick list); with
+        q — a search within the region (8.2).
+      summary: Cities by region
       parameters:
       - in: query
         name: q
@@ -3684,11 +3699,12 @@ paths:
     get:
       operationId: v1_local_sellers_retrieve
       description: |-
-        GET /api/v1/local/sellers/<id>/ - имя (public_display_name), «на сайті з», дилер, счётчики, отзывы, объявления.
+        GET /api/v1/local/sellers/<id>/ — name (public_display_name), «на сайті з» (on the site since), dealer,
+        counters, reviews, listings.
 
-        404: нет такого, неактивный/удалённый пользователь, нет ни одного активного объявления и отзыва.
-        Email, телефон и фамилия целиком не отдаются.
-      summary: Публічна сторінка продавця
+            404: no such user, an inactive/deleted user, no active listing and no review.
+            Email, phone and the full surname are not returned.
+      summary: Public seller page
       parameters:
       - in: path
         name: id
@@ -3707,7 +3723,7 @@ paths:
   /api/v1/local/sold-where-options/:
     get:
       operationId: v1_local_sold_where_options_list
-      summary: Варіанти опитування «Де продали?»
+      summary: Options for the «Де продали?» poll
       tags:
       - local
       security:
@@ -3726,7 +3742,7 @@ paths:
   /api/v1/local/tariffs/:
     get:
       operationId: v1_local_tariffs_list
-      summary: Тарифи просування оголошень
+      summary: Listing promotion tariffs
       tags:
       - local
       security:
@@ -3745,9 +3761,10 @@ paths:
   /api/v1/local/vin-prefill/{vin}/:
     get:
       operationId: v1_local_vin_prefill_retrieve
-      description: Безкоштовно, без ключа. Повертає make/model/year/engine_cc/fuel_type
-        з кешу або NHTSA; make_id/model_id - якщо марку й модель знайдено в довіднику.
-      summary: VIN-автозаповнення (NHTSA vPIC)
+      description: Free, no key. Returns make/model/year/engine_cc/fuel_type from
+        cache or NHTSA; make_id/model_id - if the make and model are found in the
+        directory.
+      summary: VIN auto-fill (NHTSA vPIC)
       parameters:
       - in: path
         name: vin
@@ -3767,14 +3784,14 @@ paths:
     post:
       operationId: v1_lots_import_create
       description: |-
-        Тільки для адміністраторів.
+        Administrators only.
 
-        **source=manual** (за замовчуванням): `lot_data` з полями лоту. Помилки повертаються по полях у `field_errors`.
+        **source=manual** (default): `lot_data` with the lot fields. Errors are returned per field in `field_errors`.
 
-        **source=apify**: імпорт за посиланням не налаштовано (503), джерело аукціонів не обрано.
+        **source=apify**: import by link is not configured (503), the auction source is not selected.
 
-        Повторний імпорт того ж VIN не створює друге оголошення. Фото аукціонів не зберігаються.
-      summary: Імпорт лоту аукціону
+        Re-importing the same VIN does not create a second listing. Auction photos are not stored.
+      summary: Auction lot import
       tags:
       - lots
       requestBody:
@@ -3793,20 +3810,20 @@ paths:
       - cookieAuth: []
       responses:
         '201':
-          description: Лот створено
+          description: Lot created
         '200':
-          description: Оголошення з таким VIN вже існувало
+          description: A listing with this VIN already existed
         '400':
-          description: Помилка валідації
+          description: Validation error
         '403':
-          description: Тільки адміністратори
+          description: Administrators only
         '503':
-          description: Джерело не налаштоване або вимкнене
+          description: Source not configured or disabled
   /api/v1/messages/conversations/:
     get:
       operationId: v1_messages_conversations_list
-      description: Фиксированное число запросов независимо от числа диалогов (06-Q6,
-        E4).
+      description: A fixed number of requests regardless of the number of dialogs
+        (06-Q6, E4).
       tags:
       - v1
       security:
@@ -3831,7 +3848,7 @@ paths:
         name: before
         schema:
           type: integer
-        description: 'id сообщения: порция более ранних'
+        description: 'message id: a batch of earlier ones'
       - in: path
         name: id
         schema:
@@ -3983,7 +4000,7 @@ paths:
         name: thumb
         schema:
           type: boolean
-        description: 1 - мініатюра
+        description: 1 - thumbnail
       tags:
       - v1
       security:
@@ -4067,9 +4084,9 @@ paths:
   /api/v1/metrics/event/:
     post:
       operationId: v1_metrics_event_create
-      description: Лише calculator_visit, landing_visit і mobile_bar_click. Без ПДн,
-        IP і user-agent не зберігаються. 204 без тіла.
-      summary: Клієнтська подія-лічильник
+      description: Only calculator_visit, landing_visit and mobile_bar_click. No personal
+        data; IP and user-agent are not stored. 204 with no body.
+      summary: Client-side counter event
       tags:
       - metrics
       requestBody:
@@ -4096,9 +4113,9 @@ paths:
   /api/v1/monitoring/client-errors/:
     post:
       operationId: v1_monitoring_client_errors_create
-      description: 204 при валидных данных, даже если мониторинг выключен. Лимит client_errors
-        на IP, тело до 4 КБ.
-      summary: Отчёт об ошибке фронтенда
+      description: 204 for valid data, even if monitoring is disabled. client_errors
+        limit per IP, body up to 4 KB.
+      summary: Frontend error report
       tags:
       - monitoring
       requestBody:
@@ -4136,8 +4153,8 @@ paths:
   /api/v1/notifications/mark-read/:
     post:
       operationId: v1_notifications_mark_read_create
-      description: 'Body: {id: <int>} or {all: true}. Ответ {"marked": <число отмеченных>}
-        (06-Q8, E7).'
+      description: 'Body: {id: <int>} or {all: true}. Response {"marked": <number
+        of marked>} (06-Q8, E7).'
       tags:
       - v1
       requestBody:
@@ -4217,7 +4234,7 @@ paths:
   /api/v1/notifications/unsubscribe/{token}/:
     get:
       operationId: v1_notifications_unsubscribe_retrieve
-      summary: Опис посилання відписки (стан не змінює)
+      summary: Description of the unsubscribe link (does not change the state)
       parameters:
       - in: path
         name: token
@@ -4236,10 +4253,10 @@ paths:
                 $ref: '#/components/schemas/UnsubscribeState'
           description: ''
         '400':
-          description: Недійсне посилання
+          description: Invalid link
     post:
       operationId: v1_notifications_unsubscribe_create
-      summary: Відписатися від виду листів (або повернути підписку)
+      summary: Unsubscribe from a type of emails (or restore the subscription)
       parameters:
       - in: path
         name: token
@@ -4269,13 +4286,13 @@ paths:
                 $ref: '#/components/schemas/UnsubscribeState'
           description: ''
         '400':
-          description: Недійсне посилання
+          description: Invalid link
   /api/v1/payments/{order_id}/:
     get:
       operationId: v1_payments_retrieve
-      description: Тільки автор платежу (чужий - 404, анонім - 401). При PAYMENTS_ENABLED=false
+      description: Only the payment author (others get 404, anonymous 401). With PAYMENTS_ENABLED=false
         - 404.
-      summary: Статус власного платежу
+      summary: Status of the own payment
       parameters:
       - in: path
         name: order_id
@@ -4292,7 +4309,7 @@ paths:
           description: status, purpose, amount, currency, tariff, local_listing_id,
             applied
         '404':
-          description: Немає платежу, чужий платіж або платежі вимкнені
+          description: No payment, a payment of another user, or payments disabled
   /api/v1/payments/{order_id}/receipt/:
     get:
       operationId: v1_payments_receipt_retrieve
@@ -4319,9 +4336,9 @@ paths:
   /api/v1/payments/config/:
     get:
       operationId: v1_payments_config_retrieve
-      description: 'Без секретів: `enabled` (PAYMENTS_ENABLED), `configured` (провайдер
-        налаштовано), `sandbox` (LIQPAY_SANDBOX).'
-      summary: Публічна конфігурація оплати
+      description: 'No secrets: `enabled` (PAYMENTS_ENABLED), `configured` (provider
+        configured), `sandbox` (LIQPAY_SANDBOX).'
+      summary: Public payment configuration
       tags:
       - payments
       security:
@@ -4333,31 +4350,31 @@ paths:
     post:
       operationId: v1_payments_liqpay_callback_create
       description: |-
-        Принимает POST-колбэк от LiqPay после оплаты.
+        Accepts the POST callback from LiqPay after the payment.
 
-        Проверяет подпись (SHA1 от private_key + data + private_key, сравнение `hmac.compare_digest`).
+        Checks the signature (SHA1 of private_key + data + private_key, compared with `hmac.compare_digest`).
 
-        Платёж блокируется на время обработки; `amount`, `currency`, `action` сверяются с заказом (расхождение - `failed`). `completed` - конечный статус, эффект применяется один раз.
+        The payment is locked while processing; `amount`, `currency`, `action` are checked against the order (a mismatch means `failed`). `completed` is a final status, the effect is applied once.
 
-        **csrf_exempt** — LiqPay не шлёт CSRF-токен, защита — подпись.
+        **csrf_exempt** — LiqPay does not send a CSRF token, protection is the signature.
       summary: LiqPay webhook (callback)
       tags:
       - payments
       responses:
         '200':
-          description: 'OK; неизвестный order_id -> {"ok": false}'
+          description: 'OK; unknown order_id -> {"ok": false}'
         '400':
-          description: '{"detail": "invalid"}: неверная подпись или данные'
+          description: '{"detail": "invalid"}: wrong signature or data'
         '503':
-          description: Оплата не налаштована (нет ключа или LIQPAY_MODE=off)
+          description: Payment is not configured (no key or LIQPAY_MODE=off)
   /api/v1/payments/liqpay/checkout/:
     post:
       operationId: v1_payments_liqpay_checkout_create
       description: |-
-        Старый общий checkout. Закрыт `PAYMENTS_LEGACY_CHECKOUT_ENABLED=false` (404). При включённом флаге: листинг только свой, цена и валюта определяются сервером по `purpose` (сейчас цен нет, ответ 400), `amount`, `currency`, `server_url`, `result_url` из запроса игнорируются.
+        Old shared checkout. Closed by `PAYMENTS_LEGACY_CHECKOUT_ENABLED=false` (404). When the flag is on: only own listing; price and currency are set by the server from `purpose` (there are no prices now, answer 400), `amount`, `currency`, `server_url`, `result_url` from the request are ignored.
 
-        Режим задаёт `LIQPAY_MODE` (auto/real/sandbox/off); без ключей ответ 503.
-      summary: Создать LiqPay checkout (старый, закрыт флагом)
+        The mode is set by `LIQPAY_MODE` (auto/real/sandbox/off); without keys the answer is 503.
+      summary: Create LiqPay checkout (old, closed by a flag)
       tags:
       - payments
       security:
@@ -4365,20 +4382,21 @@ paths:
       - cookieAuth: []
       responses:
         '200':
-          description: checkout_url и form_data для HTML-формы
+          description: checkout_url and form_data for the HTML form
         '400':
-          description: Ошибка валидации или purpose без серверной цены
+          description: Validation error or a purpose without a server price
         '404':
-          description: Checkout закрыт флагом, листинг не найден или чужой
+          description: Checkout closed by a flag, listing not found or belongs to
+            another user
         '503':
-          description: Оплата не налаштована или выключена (LIQPAY_MODE)
+          description: Payment is not configured or is off (LIQPAY_MODE)
   /api/v1/payments/mine/:
     get:
       operationId: v1_payments_mine_list
-      description: Тільки платежі автора, нові зверху, з пагінацією. У відповіді немає
-        полів LiqPay, email і ключів. Анонім - 401. При PAYMENTS_ENABLED=false - 404
-        (як і решта платіжних ендпоінтів).
-      summary: Історія власних платежів
+      description: Only payments of the author, newest first, paginated. The response
+        has no LiqPay fields, email or keys. Anonymous - 401. With PAYMENTS_ENABLED=false
+        - 404 (like the other payment endpoints).
+      summary: History of own payments
       tags:
       - payments
       security:
@@ -4394,14 +4412,14 @@ paths:
                   $ref: '#/components/schemas/PaymentHistory'
           description: ''
         '404':
-          description: Платежі вимкнені
+          description: Payments disabled
   /api/v1/pricing/calculate/:
     get:
       operationId: v1_pricing_calculate_retrieve
-      description: 'Та же расчётная цепочка и тот же лимит `calculator`, что у POST;
-        параметры - в строке запроса. Ничего не сохраняет, `calculation_id` нет. Ответ
-        `is_estimate: true`, `X-Robots-Tag: noindex`.'
-      summary: Расчёт по ссылке (без сохранения)
+      description: 'The same calculation chain and the same `calculator` limit as
+        for POST; parameters are in the query string. Saves nothing, there is no `calculation_id`.
+        The answer is `is_estimate: true`, `X-Robots-Tag: noindex`.'
+      summary: Calculation by link (without saving)
       parameters:
       - in: query
         name: auction
@@ -4603,20 +4621,20 @@ paths:
       - {}
       responses:
         '200':
-          description: Расчёт выполнен, ничего не сохранено
+          description: Calculation done, nothing saved
         '400':
-          description: Ошибка валидации входных данных
+          description: Input validation error
         '422':
-          description: Нет активных тарифов
+          description: No active tariffs
         '429':
-          description: Превышен лимит расчётов (scope `calculator`)
+          description: Calculation limit exceeded (scope `calculator`)
     post:
       operationId: v1_pricing_calculate_create
       description: |-
-        Рассчитывает полную стоимость автомобиля в Украине: аукционный сбор (buyer fee + gate + environmental + virtual bid), логистика США, морской фрахт, доставка ЕС→UA, растаможка.
+        Calculates the full cost of a car in Ukraine: auction fee (buyer fee + gate + environmental + virtual bid), US logistics, ocean freight, EU→UA delivery, customs clearance.
 
-        **Важно**: результат всегда `is_estimate: true`. Ставки аукционных сборов — baseline (сверить с тарифом брокера). Ставки акциза и пенсионного сбора — требуют проверки по законодательству.
-      summary: Калькулятор стоимости «под ключ»
+        **Important**: the result is always `is_estimate: true`. Auction fee rates are a baseline (check against the broker tariff). Excise and pension levy rates need to be checked against the legislation.
+      summary: Calculator of the «под ключ» cost
       tags:
       - pricing
       requestBody:
@@ -4625,7 +4643,7 @@ paths:
             schema:
               $ref: '#/components/schemas/CalculateInputRequest'
             examples:
-              ToyotaCamry2019Бензин2500cc$10000(broker/secured/salvage):
+              ToyotaCamry2019Petrol2500cc$10000(broker/secured/salvage):
                 value:
                   auction_price_usd: '10000.00'
                   engine_cc: 2500
@@ -4638,8 +4656,8 @@ paths:
                   auction_location: general
                   us_port: houston
                   eu_port: klaipeda
-                summary: Toyota Camry 2019 бензин 2500cc $10 000 (broker/secured/salvage)
-              TeslaModel32022Электро$25000:
+                summary: Toyota Camry 2019 petrol 2500cc $10 000 (broker/secured/salvage)
+              TeslaModel32022Electric$25000:
                 value:
                   auction_price_usd: '25000.00'
                   engine_cc: 1
@@ -4652,7 +4670,7 @@ paths:
                   auction_location: california
                   us_port: houston
                   eu_port: gdansk
-                summary: Tesla Model 3 2022 электро $25 000
+                summary: Tesla Model 3 2022 electric $25 000
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/CalculateInputRequest'
@@ -4666,22 +4684,22 @@ paths:
       - {}
       responses:
         '201':
-          description: Расчёт выполнен, снимок сохранён
+          description: Calculation done, snapshot saved
         '400':
-          description: Ошибка валидации входных данных
+          description: Input validation error
         '422':
-          description: 'Нет активных тарифов: `not_configured` (+ `missing` для staff/broker)'
+          description: 'No active tariffs: `not_configured` (+ `missing` for staff/broker)'
         '429':
-          description: Превышен лимит расчётов (scope `calculator`)
+          description: Calculation limit exceeded (scope `calculator`)
         '500':
-          description: '`{"error": "internal_error"}` без деталей'
+          description: '`{"error": "internal_error"}` without details'
   /api/v1/pricing/calculations/{id}/share/:
     post:
       operationId: v1_pricing_calculations_share_create
-      description: Власник розрахунку або гість з `calculation_token`. Повторний виклик
-        повертає той самий токен. `expires_on` - дата, з якої посилання гостя не відкривається;
-        null для розрахунку користувача.
-      summary: Створити посилання на розрахунок
+      description: The calculation owner or a guest with `calculation_token`. A repeated
+        call returns the same token. `expires_on` - the date from which the guest
+        link does not open; null for a user calculation.
+      summary: Create a link to a calculation
       parameters:
       - in: path
         name: id
@@ -4713,12 +4731,14 @@ paths:
                 $ref: '#/components/schemas/CalculationShareResponse'
           description: ''
         '401':
-          description: 'Без сесії: чужий, відсутній або прострочений розрахунок'
+          description: 'Without a session: a calculation of another user, missing
+            or expired'
         '404':
-          description: 'З сесією: чужий, відсутній або прострочений розрахунок'
+          description: 'With a session: a calculation of another user, missing or
+            expired'
     delete:
       operationId: v1_pricing_calculations_share_destroy
-      summary: Відкликати посилання на розрахунок
+      summary: Revoke the calculation link
       parameters:
       - in: path
         name: id
@@ -4733,18 +4753,20 @@ paths:
       - {}
       responses:
         '204':
-          description: Посилання більше не працює
+          description: The link no longer works
         '401':
-          description: 'Без сесії: чужий або відсутній розрахунок'
+          description: 'Without a session: a calculation of another user or a missing
+            one'
         '404':
-          description: 'З сесією: чужий або відсутній розрахунок'
+          description: 'With a session: a calculation of another user or a missing
+            one'
   /api/v1/pricing/price-table/:
     get:
       operationId: v1_pricing_price_table_retrieve
-      description: 'Цифры считает калькулятор по действующим ставкам; цена на аукционе
-        и оси - из настроек калькулятора. `table: null`, пока цена не задана или нет
-        ставок.'
-      summary: Таблица «двигатель × год» для /calculator
+      description: 'The figures are calculated by the calculator from the active rates;
+        the auction price and axes come from the calculator settings. `table: null`
+        while the price is not set or there are no rates.'
+      summary: Table «engine × year» for /calculator
       tags:
       - pricing
       security:
@@ -4761,10 +4783,10 @@ paths:
   /api/v1/pricing/rates/:
     get:
       operationId: v1_pricing_rates_retrieve
-      description: 'Всем: `options` (значения формы из активных тарифов, без сумм)
-        и `is_demo` (Q11). staff и broker дополнительно получают полную тарифную сетку
-        на сегодня.'
-      summary: Справочники калькулятора (и тарифы для staff/broker)
+      description: 'For everyone: `options` (form values from the active tariffs,
+        without amounts) and `is_demo` (Q11). staff and broker additionally get the
+        full tariff grid for today.'
+      summary: Calculator reference data (and tariffs for staff/broker)
       tags:
       - pricing
       security:
@@ -4777,15 +4799,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ActiveRatesResponse'
-          description: Ключи сетки (auction_fee_tiers и др.) - только для staff и
-            broker.
+          description: Grid keys (auction_fee_tiers etc.) - only for staff and broker.
   /api/v1/pricing/shared/:
     post:
       operationId: v1_pricing_shared_create
-      description: Публічний. Показує лише зафіксований знімок, нічого не перераховує.
-        Токен передається в тілі, щоб не потрапляти в адреси й логи. Власний ліміт
-        (scope `shared_calculation`).
-      summary: Розрахунок за посиланням (збережений знімок)
+      description: Public. Shows only the saved snapshot, recalculates nothing. The
+        token is passed in the body so that it does not get into addresses and logs.
+        Its own limit (scope `shared_calculation`).
+      summary: Calculation by link (saved snapshot)
       tags:
       - pricing
       requestBody:
@@ -4804,17 +4825,18 @@ paths:
       - {}
       responses:
         '200':
-          description: 'Знімок розрахунку: дати, ставки у відсотках, авто, деталізація'
+          description: 'Calculation snapshot: dates, rates in percent, car, details'
         '404':
-          description: Посилання відкликане чи прострочене, розрахунок видалений або
-            токен невірний
+          description: The link is revoked or expired, the calculation is deleted,
+            or the token is invalid
         '429':
-          description: Перевищено ліміт переглядів
+          description: View limit exceeded
   /api/v1/reports/:
     post:
       operationId: v1_reports_create
-      description: 'Жалоба на объявление (4.13, B8): только вошедший с подтверждённым
-        email, свой лимит ``reports``.'
+      description: |-
+        Complaint about an ad (4.13, B8): only a signed-in user with a confirmed email, its own ``reports``
+        limit.
       tags:
       - v1
       requestBody:
@@ -6090,7 +6112,7 @@ paths:
       operationId: v1_services_regions_list
       description: Reading goes under `page_data`, everything else keeps the limits
         of the view.
-      summary: Список областей України
+      summary: List of Ukrainian regions
       tags:
       - local
       security:
@@ -6109,9 +6131,9 @@ paths:
   /api/v1/services/regions/{region_id}/cities/:
     get:
       operationId: v1_services_regions_cities_list
-      description: Без q - только крупные города области (быстрый список); с q - поиск
-        по области (8.2).
-      summary: Міста за областю
+      description: Without q — only the major cities of the region (quick list); with
+        q — a search within the region (8.2).
+      summary: Cities by region
       parameters:
       - in: query
         name: q
@@ -6466,9 +6488,9 @@ paths:
   /api/v1/shipments/:
     get:
       operationId: v1_shipments_list
-      description: Повертає контейнери, які відстежує поточний користувач. Адміністратор
-        бачить усі.
-      summary: Список контейнерів
+      description: Returns the containers the current user tracks. An administrator
+        sees all.
+      summary: List of containers
       parameters:
       - name: page
         required: false
@@ -6497,8 +6519,8 @@ paths:
   /api/v1/shipments/{id}/:
     get:
       operationId: v1_shipments_retrieve
-      description: Доступно лише тим, хто відстежує контейнер, і адміністраторам.
-      summary: Деталі контейнера + історія подій
+      description: Available only to those who track the container, and to administrators.
+      summary: Container details + event history
       parameters:
       - in: path
         name: id
@@ -6520,10 +6542,10 @@ paths:
   /api/v1/shipments/{id}/events/{event_id}/photo/:
     get:
       operationId: v1_shipments_events_photo_retrieve
-      description: 'Файл фото з приватного сховища. Доступ: хто відстежує контейнер,
-        адміністратор, або співробітник з правом перегляду подій трекінгу в адмінці.
-        Чужим — 404.'
-      summary: Фото події трекінгу (приватне)
+      description: 'File photo from private storage. Access: who tracks the container,
+        an administrator, or a staff member with the right to view tracking events
+        in the admin. For others - 404.'
+      summary: Photo of a tracking event (private)
       parameters:
       - in: path
         name: event_id
@@ -6563,7 +6585,7 @@ paths:
       operationId: v1_telegram_link_destroy
       description: |-
         DELETE /api/v1/telegram/link/
-        Відв'язує Telegram-акаунт від профілю поточного користувача и аннулирует его неиспользованные токены.
+        Unlinks the Telegram account from the current user's profile and invalidates its unused tokens.
         Needs `{"password": "..."}`: with the chat gone, a stolen session could link its own one as the first.
       tags:
       - v1
@@ -6578,11 +6600,12 @@ paths:
       operationId: v1_telegram_link_token_create
       description: |-
         POST /api/v1/telegram/link-token/
-        Выдаёт deep-link для привязки Telegram. Токен одноразовый, действует LINK_TTL_MINUTES;
-        выдача нового аннулирует прежние неиспользованные токены пользователя.
-        Бот не настроен (нет токена бота, TELEGRAM_BOT_USERNAME или режим не real) ->
-        `configured: false`, токен не создаётся.
-        Staff and an account that already has a Telegram send `{"password": "..."}`: without it or with a wrong one
+        Issues a deep link for linking Telegram. The token is one-time, valid for LINK_TTL_MINUTES;
+        issuing a new one invalidates the user's previous unused tokens.
+        The bot is not configured (no bot token, TELEGRAM_BOT_USERNAME, or mode not real) ->
+        `configured: false`, no token is created.
+        Staff and an account that already has a Telegram send `{"password": "..."}`: without it or with a wrong
+        one
         the answer is 400 `{"password": [...]}` and no token is issued.
       tags:
       - v1
@@ -6595,8 +6618,8 @@ paths:
   /api/v1/vehicles/:
     get:
       operationId: v1_vehicles_list
-      description: Поиск по make, model, vin.
-      summary: Список автомобилей
+      description: Search by make, model, vin.
+      summary: List of cars
       parameters:
       - name: page
         required: false
@@ -6626,7 +6649,7 @@ paths:
   /api/v1/vehicles/{id}/:
     get:
       operationId: v1_vehicles_retrieve
-      summary: Детали автомобиля
+      summary: Car details
       parameters:
       - in: path
         name: id
@@ -6650,14 +6673,14 @@ paths:
     get:
       operationId: v1_vehicles_decode_retrieve
       description: |-
-        Декодирует VIN через бесплатный API NHTSA vPIC (федеральная база США).
+        Decodes a VIN via the free NHTSA vPIC API (US federal database).
 
-        Возвращает технические характеристики: марку, модель, год, объём двигателя, тип топлива, тип кузова. Результат кэшируется — повторный запрос не обращается к NHTSA.
+        Returns technical specs: make, model, year, engine volume, fuel type, body type. The result is cached — a repeat request does not call NHTSA.
 
-        История ДТП и торги — отдельный эндпоинт `/report/` (заглушка, требует Carfax/BidFax).
+        Accident history and auctions — a separate endpoint `/report/` (stub, requires Carfax/BidFax).
 
-        `demo: false` — данные реальные из NHTSA.
-      summary: VIN-декод через NHTSA vPIC
+        `demo: false` — the data is real, from NHTSA.
+      summary: VIN decode via NHTSA vPIC
       parameters:
       - in: path
         name: vin
@@ -6672,34 +6695,35 @@ paths:
       - {}
       responses:
         '200':
-          description: Технические данные из NHTSA vPIC
+          description: Technical data from NHTSA vPIC
         '400':
-          description: Некорректный VIN
+          description: Invalid VIN
         '503':
-          description: NHTSA недоступен или VIN_DECODE_MODE=off
+          description: NHTSA unavailable or VIN_DECODE_MODE=off
   /api/v1/vehicles/{vin}/registry/:
     get:
       operationId: v1_vehicles_registry_retrieve
       description: |-
-        Повертає дані з українських реєстрів: власники, пробіг, обтяження (арешти/застави).
+        Returns data from Ukrainian registries: owners, mileage, encumbrances (liens/pledges).
 
-        Результат кешується — повторний запрос по тому ж VIN/номеру не звертається до API.
+        The result is cached — a repeated request for the same VIN/number does not call the API.
 
-        **Без ключа** (`OPENDATABOT_API_KEY` не задано): `demo: true`, безпечний fallback.
+        **Without a key** (`OPENDATABOT_API_KEY` not set): `demo: true`, safe fallback.
 
-        **З ключем**: реальні дані з Opendatabot.
-      summary: Перевірка по реєстрах України (Opendatabot)
+        **With a key**: real data from Opendatabot.
+      summary: Check against Ukrainian registries (Opendatabot)
       parameters:
       - in: query
         name: plate
         schema:
           type: string
-        description: Держномер (наприклад AA1234BB). Якщо вказано — пошук за номером.
+        description: Plate number (for example AA1234BB). If given, the search is
+          by plate number.
       - in: path
         name: vin
         schema:
           type: string
-        description: VIN (17 символів) або `_` при пошуку за номером
+        description: VIN (17 characters) or `_` when searching by number
         required: true
       tags:
       - vehicles
@@ -6708,17 +6732,17 @@ paths:
       - cookieAuth: []
       responses:
         '200':
-          description: Звіт реєстру (реальний або демо)
+          description: Registry report (real or demo)
         '400':
-          description: Некоректний VIN або не вказано ані VIN, ані номер
+          description: Invalid VIN or neither VIN nor number provided
   /api/v1/vehicles/{vin}/report/:
     get:
       operationId: v1_vehicles_report_retrieve
       description: |-
-        Возвращает агрегированный отчёт по VIN: история аварий, торги, реестры UA.
+        Returns an aggregated report by VIN: accident history, auctions, UA registries.
 
-        **Важно**: данные кэшируются в БД. При отсутствии ключей провайдера возвращаются демо-данные с полем `demo: true` и меткой «Демо-данные» в UI.
-      summary: VIN-отчёт
+        **Important**: data is cached in the DB. If provider keys are missing, demo data is returned with the field `demo: true` and the label «Демо-данные» in the UI.
+      summary: VIN report
       parameters:
       - in: path
         name: vin
@@ -6732,17 +6756,17 @@ paths:
       - cookieAuth: []
       responses:
         '200':
-          description: Отчёт (реальный или демо)
+          description: Report (real or demo)
         '400':
-          description: Некорректный VIN
+          description: Invalid VIN
   /api/v1/vehicles/recalls/:
     get:
       operationId: v1_vehicles_recalls_retrieve
       description: |-
-        Кампанії відкликання NHTSA за маркою, моделлю та роком (без VIN і без персональних даних).
+        NHTSA recall campaigns by make, model and year (no VIN and no personal data).
 
-        Відповідь стосується моделі, а не конкретного авто. Якщо NHTSA недоступний або режим `NHTSA_RECALLS_MODE=off` - `200` з порожнім списком (блок на сайті ховається). Успішна відповідь кешується на добу.
-      summary: Відкликання моделі у США (NHTSA)
+        The response concerns the model, not a specific car. If NHTSA is unavailable or the mode `NHTSA_RECALLS_MODE=off` - `200` with an empty list (the block on the site is hidden). A successful response is cached for one day.
+      summary: Recalls of a model in the US (NHTSA)
       parameters:
       - in: query
         name: make
@@ -6767,17 +6791,18 @@ paths:
       - {}
       responses:
         '200':
-          description: '`count` і `results`: campaign, component, summary, report_date,
+          description: '`count` and `results`: campaign, component, summary, report_date,
             url'
         '400':
-          description: Не вказано або некоректно вказано make/model/year
+          description: make/model/year not specified or invalid
   /api/v1/vehicles/safety-rating/:
     get:
       operationId: v1_vehicles_safety_rating_retrieve
-      description: 'Зірки NHTSA (1-5) за маркою, моделлю та роком: `rating` з полями
-        overall, front, side, rollover, tested, url або `null`, якщо модель не оцінювали.
-        `pending: true` - відповідь ще завантажується, запитайте за кілька секунд.'
-      summary: Оцінка краш-тестів моделі у США (NHTSA)
+      description: 'NHTSA stars (1-5) by make, model and year: `rating` with the fields
+        overall, front, side, rollover, tested, url or `null` if the model was not
+        rated. `pending: true` - the response is still loading, ask again in a few
+        seconds.'
+      summary: Crash test rating of a model in the US (NHTSA)
       parameters:
       - in: query
         name: make
@@ -6802,9 +6827,9 @@ paths:
       - {}
       responses:
         '200':
-          description: '`rating` і `pending`'
+          description: '`rating` and `pending`'
         '400':
-          description: Не вказано або некоректно вказано make/model/year
+          description: make/model/year not specified or invalid
 components:
   schemas:
     AccountDeletionScheduled:
@@ -7667,8 +7692,7 @@ components:
       - slug
     CitySearch:
       type: object
-      description: 'Подсказка автодополнения (8.2): без кодов КАТОТТГ и служебных
-        полей.'
+      description: 'Autocomplete hint (8.2): without KATOTTG codes and service fields.'
       properties:
         id:
           type: integer
@@ -8205,8 +8229,8 @@ components:
       type: string
     DealUser:
       type: object
-      description: 'Контрагент сделки: только id и публичное имя (без email и ФИО
-        целиком).'
+      description: 'Counterparty of a deal: only id and public name (no email and
+        no full name).'
       properties:
         id:
           type: integer
@@ -9140,7 +9164,7 @@ components:
       - phone
     LeadCreated:
       type: object
-      description: 'Ответ на создание: без ПДн.'
+      description: 'Response to creation: no personal data.'
       properties:
         public_id:
           type: string
@@ -9999,8 +10023,8 @@ components:
     LocalListingDetail:
       type: object
       description: |-
-        Деталь: телефон і причина відхилення повертаються авторизованим/власнику.
-        Повна реалізація захисту контактів — C2C-промт 6.
+        Detail: the phone and the rejection reason are returned to authenticated users/the owner.
+        The full implementation of contact protection — C2C prompt 6.
       properties:
         id:
           type: integer
@@ -10368,7 +10392,8 @@ components:
           title: Головне фото
     LocalListingList:
       type: object
-      description: Публічний список — тільки active, без телефону та причини відхилення.
+      description: The public list — only active, without the phone and the rejection
+        reason.
       properties:
         id:
           type: integer
@@ -10624,8 +10649,8 @@ components:
       - year
     LocalListingOwner:
       type: object
-      description: Серіалізатор для кабінету власника — бачить всі статуси та причину
-        відхилення.
+      description: Serializer for the owner's cabinet — sees all statuses and the
+        rejection reason.
       properties:
         id:
           type: integer
@@ -11133,10 +11158,11 @@ components:
     LotImportRequestRequest:
       type: object
       description: |-
-        Тело POST /api/v1/lots/import/.
+        Body of POST /api/v1/lots/import/.
 
-        source='manual' (default) → lot_data обязателен.
-        source='apify'            → импорт по ссылке: сейчас не настроен (источник аукционов не выбран, 11.1).
+        source='manual' (default) → lot_data is required.
+        source='apify'            → import by link: currently not configured (the auction source is not chosen,
+        11.1).
       properties:
         source:
           allOf:
@@ -11288,7 +11314,7 @@ components:
       - direct_messages
     MetricEventRequest:
       type: object
-      description: 'Whitelist: только клиентские ключи, лишние поля отклоняются.'
+      description: 'Whitelist: only client keys; extra fields are rejected.'
       properties:
         key:
           $ref: '#/components/schemas/KeyEnum'
@@ -12512,8 +12538,8 @@ components:
       - password
     PasswordResetConfirmRequest:
       type: object
-      description: 'uid и токен проверяются ПЕРВЫМИ: без валидной ссылки подробности
-        про пароль не раскрываем.'
+      description: 'uid and token are checked FIRST: without a valid link we do not
+        reveal details about the password.'
       properties:
         uid:
           type: string
@@ -13430,8 +13456,8 @@ components:
       type: string
     QualificationRequest:
       type: object
-      description: 'Частичное обновление: переданные ключи записываются (null очищает),
-        остальные не трогаются.'
+      description: 'Partial update: the keys sent are written (null clears them),
+        the others are not touched.'
       properties:
         q_budget_ok:
           type: boolean
@@ -13601,12 +13627,12 @@ components:
     ReportCreate:
       type: object
       description: |-
-        Жалоба на объявление (4.13, B8/B9).
+        Complaint about an ad (4.13, B8/B9).
 
-        B9: принимается только ACTIVE-объявление; несуществующее и недоступное (pending, hidden, rejected, ...)
-        дают один и тот же 404 «Оголошення не знайдено.» - по ответу не узнать, есть ли скрытое объявление.
-        ``reported_user`` от клиента не принимается: нарушитель - владелец объявления (админка берёт его из
-        ``listing.owner``), жалоба на произвольного пользователя без объявления невозможна.
+        B9: only an ACTIVE ad is accepted; a non-existent or unavailable one (pending, hidden, rejected, ...)
+        gives the same 404 «Оголошення не знайдено.» - the answer does not reveal whether a hidden ad exists.
+        ``reported_user`` from the client is not accepted: the violator is the owner of the ad (the admin takes
+        it from ``listing.owner``), a complaint about an arbitrary user without an ad is impossible.
       properties:
         id:
           type: integer
@@ -13630,12 +13656,12 @@ components:
     ReportCreateRequest:
       type: object
       description: |-
-        Жалоба на объявление (4.13, B8/B9).
+        Complaint about an ad (4.13, B8/B9).
 
-        B9: принимается только ACTIVE-объявление; несуществующее и недоступное (pending, hidden, rejected, ...)
-        дают один и тот же 404 «Оголошення не знайдено.» - по ответу не узнать, есть ли скрытое объявление.
-        ``reported_user`` от клиента не принимается: нарушитель - владелец объявления (админка берёт его из
-        ``listing.owner``), жалоба на произвольного пользователя без объявления невозможна.
+        B9: only an ACTIVE ad is accepted; a non-existent or unavailable one (pending, hidden, rejected, ...)
+        gives the same 404 «Оголошення не знайдено.» - the answer does not reveal whether a hidden ad exists.
+        ``reported_user`` from the client is not accepted: the violator is the owner of the ad (the admin takes
+        it from ``listing.owner``), a complaint about an arbitrary user without an ad is impossible.
       properties:
         listing:
           type: integer
@@ -14322,10 +14348,10 @@ components:
     TokenRefresh:
       type: object
       description: |-
-        Refresh старой версии отклоняется ДО выдачи нового токена.
+        A refresh of an old version is rejected BEFORE a new token is issued.
 
-        Проверка и ротация идут под блокировкой строки пользователя; revoke_all_sessions берёт ту же
-        блокировку, поэтому параллельная ротация не оставит живого refresh после отзыва.
+        The check and rotation go under the user row lock; revoke_all_sessions takes the same
+        lock, so a parallel rotation will not leave a live refresh after revocation.
       properties:
         refresh:
           type: string
@@ -14338,10 +14364,10 @@ components:
     TokenRefreshRequest:
       type: object
       description: |-
-        Refresh старой версии отклоняется ДО выдачи нового токена.
+        A refresh of an old version is rejected BEFORE a new token is issued.
 
-        Проверка и ротация идут под блокировкой строки пользователя; revoke_all_sessions берёт ту же
-        блокировку, поэтому параллельная ротация не оставит живого refresh после отзыва.
+        The check and rotation go under the user row lock; revoke_all_sessions takes the same
+        lock, so a parallel rotation will not leave a live refresh after revocation.
       properties:
         refresh:
           type: string
@@ -15046,24 +15072,24 @@ components:
       bearerFormat: JWT
 tags:
 - name: auth
-  description: Регистрация и JWT-аутентификация
+  description: Registration and JWT authentication
 - name: me
-  description: Личный кабинет (история расчётов, партнёры, контейнеры)
+  description: Account (saved calculations, partners, containers)
 - name: vehicles
-  description: Каталог автомобилей + VIN-отчёты
+  description: Vehicle catalogue and VIN reports
 - name: pricing
-  description: Калькулятор стоимости «под ключ» и тарифы
+  description: Full import cost calculator and tariffs
 - name: listings
-  description: Объявления маркетплейса
+  description: Marketplace listings
 - name: shipments
-  description: Логистика контейнеров
+  description: Container logistics
 - name: b2b
-  description: B2B-доска опта (только верифицированные дилеры)
+  description: B2B wholesale board (verified dealers only)
 - name: payments
-  description: Платёжный шлюз LiqPay (checkout + webhook)
+  description: LiqPay payments (checkout and webhook)
 - name: lots
-  description: Импорт лотов аукционов (только admin)
+  description: Import of auction lots (admin only)
 - name: local
-  description: 'C2C: місцеві оголошення від користувачів (Авто в Україні)'
+  description: 'C2C: ads of private sellers in Ukraine'
 - name: legacy
-  description: Устаревшие эндпоинты
+  description: Deprecated endpoints

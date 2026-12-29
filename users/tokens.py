@@ -1,7 +1,7 @@
-"""Токен подтверждения email (задача 1.6). Подход переиспользует 1.7 для сброса пароля.
+"""Email confirmation token (task 1.6). The approach reuses 1.7 for password reset.
 
-В подпись входят pk, email и is_email_verified: после подтверждения или смены адреса
-старая ссылка перестаёт работать (одноразовость без таблицы в БД).
+The signature includes pk, email and is_email_verified: after confirmation or an address change the
+old link stops working (one-time use without a table in the DB).
 """
 from django.conf import settings
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
@@ -16,7 +16,7 @@ class EmailVerificationTokenGenerator(PasswordResetTokenGenerator):
         return f'{user.pk}{user.email}{user.is_email_verified}{timestamp}'
 
     def check_token(self, user, token):
-        # Копия базовой проверки, но со своим сроком (базовая читает PASSWORD_RESET_TIMEOUT).
+        # A copy of the base check, but with its own lifetime (the base one reads PASSWORD_RESET_TIMEOUT).
         if not (user and token):
             return False
         try:

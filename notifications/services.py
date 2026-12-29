@@ -40,7 +40,7 @@ _PLACEHOLDER = re.compile(r'\{([^{}]*)\}')
 
 
 def _fill(template: str, context: dict) -> str:
-    """Подстановка только известных {ключей}; без format_map (атрибуты и индексы из админки не исполняются)."""
+    """Substitutes only known {keys}; no format_map (attributes and indexes from the admin are not executed)."""
     def sub(match):
         key = match.group(1)
         if key not in context:
@@ -50,7 +50,8 @@ def _fill(template: str, context: dict) -> str:
 
 
 def render_template(code: str, context: dict) -> tuple[str, str]:
-    """(title, text) из NotificationTemplate; пустой или битый шаблон - запасной текст и ERROR в лог."""
+    """(title, text) from NotificationTemplate; an empty or broken template means the fallback text and an ERROR
+in the log."""
     fallback = DEFAULT_TEMPLATES.get(code, ('Сповіщення', ''))
     tpl = NotificationTemplate.objects.filter(code=code).first()
     if tpl is not None and tpl.title.strip():
@@ -79,11 +80,12 @@ def notify(
     user_id: int, ntype: str, context: dict, link: str = '', *, telegram: bool = True,
     override: tuple[str, str] | None = None, listing_id: int | None = None,
 ) -> None:
-    """Единая отправка уведомления (4.7, 06-Q5/06-Q7).
+    """Single notification send (4.7, 06-Q5/06-Q7).
 
-    In-app - в текущей транзакции; Telegram - после коммита (transaction.on_commit), иначе при откате
-    действия сообщение уже ушло бы. Ошибки не роняют действие, но пишутся в лог (без текста и ПДн).
-    Неактивному или обезличенному получателю уведомление не создаётся (Q3, E5).
+    In-app - in the current transaction; Telegram - after the commit (transaction.on_commit),
+    otherwise a rollback of the action would already have sent the message.
+    Errors do not break the action, but are logged (without text or personal data).
+    No notification is created for an inactive or anonymized recipient (Q3, E5).
     """
     user = get_user_model().objects.filter(pk=user_id, is_active=True, deleted_at__isnull=True).only('pk').first()
     if user is None:

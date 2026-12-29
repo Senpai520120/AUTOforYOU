@@ -53,13 +53,13 @@ const links = files.flatMap(file => linksIn(fs.readFileSync(path.join(ROOT, file
 // A link from the page to itself (pagination, "back") is not a way in.
 const orphans = pages.filter(p => !links.some(l => l.file !== p && leadsTo(l.href, routeOf(p)))).map(routeOf);
 
-test.describe('13.11: сторінки без вхідних посилань', () => {
-  test('кожна сторінка має посилання або причину', () => {
+test.describe('13.11: pages without incoming links', () => {
+  test('every page has a link or a reason', () => {
     expect(pages.length).toBeGreaterThan(30);
     expect(orphans.filter(r => !(r in NO_LINK_ON_PURPOSE))).toEqual([]);
   });
 
-  test('у списку винятків немає зайвого', () => {
+  test('there is no extra one in the list of exceptions', () => {
     expect(Object.keys(NO_LINK_ON_PURPOSE).filter(r => !orphans.includes(r))).toEqual([]);
   });
 });
@@ -72,32 +72,32 @@ const closed: SectionContext = {
 const withFlags = (s: Parameters<typeof sectionFlags>[0]): SectionContext => ({ ...closed, flags: sectionFlags(s) });
 const shown = (paths: string[], c: SectionContext) => paths.filter(p => isSectionVisible(p, c));
 
-test.describe('13.11: умови показу розділів', () => {
-  test('API недоступне: закрито все, що має умову; сторінка без умови видна', () => {
+test.describe('13.11: conditions for showing sections', () => {
+  test('API unavailable: everything with a condition is closed; a page without a condition is visible', () => {
     expect(shown(['/ua', '/sell', '/listings', '/prigon', '/how-it-works', '/about', '/customs', '/prices', '/cases', '/blog', '/broker/leads', '/me/messages', '/me/payments'], closed)).toEqual([]);
     expect(isSectionVisible('/me/profile', closed)).toBe(true);
   });
 
   const social = ['/me/messages', '/me/saved-searches', '/me/local-listings', '/me/deals'];
-  test('«засів»: каталог видно, переписку й угоди — ні', () => {
+  test('in «засів» mode: the catalog is visible, correspondence and deals are not', () => {
     const seeding = withFlags({ c2c_enabled: true, c2c_public_posting_enabled: false });
     expect(shown(['/ua', '/sell', ...social], seeding)).toEqual(['/ua', '/sell']);
     expect(shown(social, withFlags({ c2c_enabled: true, c2c_public_posting_enabled: true }))).toEqual(social);
   });
 
-  test('без каталогу подача й оплата нічого не відкривають', () => {
+  test('without the catalog, submission and payment open nothing', () => {
     const c = withFlags({ c2c_enabled: false, c2c_public_posting_enabled: true, payments_enabled: true });
     expect(shown(['/ua', '/me/payments', ...social], c)).toEqual([]);
     expect(isSectionVisible('/me/payments', withFlags({ c2c_enabled: true, payments_enabled: true }))).toBe(true);
   });
 
-  test('лоти — за прапорцем, контентні сторінки — після публікації', () => {
+  test('lots - behind the flag, content pages - after publication', () => {
     expect(isSectionVisible('/listings', withFlags({ lots_enabled: true }))).toBe(true);
     const content = { ...closed, content: { landings: true, howItWorks: false, about: true, customs: true, prices: false, cases: false, blog: false } };
     expect(shown(['/prigon', '/how-it-works', '/how-it-works#faq-block-title', '/about', '/customs'], content)).toEqual(['/prigon', '/about', '/customs']);
   });
 
-  test('«Стати дилером» — за прапорцем і не для перевіреного дилера', () => {
+  test('«Стати дилером» - behind the flag and not for a verified dealer', () => {
     const on = withFlags({ dealers_enabled: true });
     expect(isSectionVisible('/dealers/apply', closed)).toBe(false);
     expect(isSectionVisible('/dealers/apply', on)).toBe(true);
@@ -105,7 +105,7 @@ test.describe('13.11: умови показу розділів', () => {
     expect(isSectionVisible('/dealers/apply', { ...on, user: { role: 'dealer', is_verified_dealer: true } })).toBe(false);
   });
 
-  test('13.14: оптові лоти — за прапорцем, лише перевіреному дилеру й адміну', () => {
+  test('13.14: wholesale lots - behind the flag, only for a verified dealer and admin', () => {
     const on = withFlags({ b2b_enabled: true });
     const seenBy = (c: SectionContext, user: SectionContext['user']) => isSectionVisible('/b2b', { ...c, user });
     const dealer = { role: 'dealer', is_verified_dealer: true } as const;
@@ -117,7 +117,7 @@ test.describe('13.11: умови показу розділів', () => {
     expect(seenBy(closed, dealer)).toBe(false);
   });
 
-  test('13.14: контейнери — за прапорцем; обране — коли є що зберігати', () => {
+  test('13.14: containers - behind the flag; favorites - when there is something to keep', () => {
     expect(isSectionVisible('/me/shipments', closed)).toBe(false);
     expect(isSectionVisible('/me/shipments', withFlags({ shipments_enabled: true }))).toBe(true);
     expect(isSectionVisible('/me/favorites', withFlags({ c2c_enabled: true }))).toBe(false);
@@ -125,7 +125,7 @@ test.describe('13.11: умови показу розділів', () => {
     expect(isSectionVisible('/me/favorites', withFlags({ lots_enabled: true }))).toBe(true);
   });
 
-  test('заявки бачать лише брокер і адмін', () => {
+  test('leads are seen only by broker and admin', () => {
     const as = (user: SectionContext['user']) => isSectionVisible('/broker/leads', { ...closed, user });
     expect(as({ role: 'broker' })).toBe(true);
     expect(as({ role: 'admin', is_admin_role: true })).toBe(true);

@@ -1,18 +1,20 @@
-"""Общая матрица прав 401/403/404 по всем эндпоинтам API (задача 1.11, бриф §3).
+"""Common matrix of 401/403/404 rights for all API endpoints (task 1.11, brief §3).
 
-Одна строка `Case` = один (url_name, метод). Для каждой строки генерируются отдельные
-тест-методы (откат БД между ними, фикстуры строятся один раз в setUpTestData):
+One `Case` row = one (url_name, method). Separate test methods are generated for each row (DB rollback between
+them,
+fixtures are built once in setUpTestData):
 
-- anon: аноним -> 401, данные не изменены;
-- other: посторонний пользователь -> код из строки (403/404; для «своих» эндпоинтов - 200
-  над СВОИМИ данными), данные владельца не изменены, чужих id/маркеров в ответе нет;
-- owner: владелец -> код из строки (и его id есть в списке);
-- role_<роль>: staff/broker/moderator/admin/dealer/unverified - код из `roles` строки;
-- csrf: тот же владелец с cookie-сессией и БЕЗ X-CSRFToken -> 403, данные не изменены.
+- anon: anonymous -> 401, data unchanged;
+- other: another user -> the code from the row (403/404; for "own" endpoints - 200
+  over THEIR OWN data), the owner's data unchanged, no foreign ids or markers in the response;
+- owner: the owner -> the code from the row (and their id is in the list);
+- role_<role>: staff/broker/moderator/admin/dealer/unverified - the code from the row's `roles`;
+- csrf: the same owner with a cookie session and WITHOUT X-CSRFToken -> 403, data unchanged.
 
-Тест полноты обходит `get_resolver()`: приватный view без строки в матрице (и не в белом списке
-публичных) роняет тест с именем URL. Строки «ждёт задачу N» помечены в `note`.
-Фабрики - tests/factories.py. Правила и таблица «требование §3 -> тест» - docs/BACKEND_TESTS.md.
+The completeness test walks `get_resolver()`: a private view without a row in the matrix (and not in the
+whitelist
+of public ones) fails the test with the URL name. Rows marked "waiting for task N" are flagged in `note`.
+Factories - tests/factories.py. Rules and the table "brief §3 -> test" - docs/BACKEND_TESTS.md.
 """
 import shutil
 import tempfile
@@ -90,10 +92,10 @@ from users.models import CustomUser, DealerApplication, EmailChangeRequest, Exte
 API = 'api/v1/'
 
 # --------------------------------------------------------------------------------------
-# Белый список публичных эндпоинтов (23-D34). Новая запись - только с обоснованием.
+# Whitelist of public endpoints (23-D34). A new entry only with a justification.
 # --------------------------------------------------------------------------------------
 PUBLIC = {
-    # вход/регистрация/сброс пароля: гость по определению (защита - капча, лимиты, lockout)
+    # login/registration/password reset: a guest by definition (protection - captcha, limits, lockout)
     'auth-register': 'регистрация',
     'auth-verify-email': 'ссылка из письма, токен в теле',
     'auth-config': 'публичная конфигурация без секретов',
@@ -106,7 +108,8 @@ PUBLIC = {
     'token-logout': 'выход идемпотентен, чужой refresh не отзывается (01-S13)',
     'auth-password-reset': 'запрос сброса, всегда одинаковый ответ',
     'auth-password-reset-confirm': 'токен из письма',
-    # SSO-1 (Keycloak): переходы браузера гостя; защита - state/nonce/PKCE в подписанной cookie, лимит login
+    # SSO-1 (Keycloak): browser redirects of a guest; protection - state/nonce/PKCE in a signed cookie, login
+    # limit
     'auth-oidc-start': 'начало входа через Keycloak, ничего не выдаёт',
     'auth-oidc-callback': 'возврат из Keycloak; без cookie start и верного id_token - отказ (users/tests_oidc.py)',
     'auth-oidc-logout': 'выход идемпотентен, только свои cookie',
@@ -114,7 +117,7 @@ PUBLIC = {
     'auth-external-start': 'start of a sign-in, gives nothing away',
     'auth-external-callback': 'refused without the signed flow cookie, state and a valid id_token',
     'auth-google-signup': 'only for the holder of the signed cookie set by the Google callback; CSRF, captcha, limit',
-    # публичный каталог и расчёт
+    # public catalog and calculation
     'vehicle-list': 'каталог',
     'vehicle-detail': 'каталог',
     'vin-decode': 'публичная расшифровка VIN',
@@ -172,20 +175,21 @@ PUBLIC = {
     'send-calculation': 'письмо с расчётом по фиксированному шаблону: капча, лимиты на IP и адрес, чужой расчёт 404 (10.14)',
     'monitoring-client-errors': 'отчёт об ошибке фронтенда: без сессии, только запись в мониторинг, лимит на IP (7.6)',
     'metrics-event': 'дневной счётчик без ПДн: whitelist двух ключей, без сессии, лимит (8.7)',
-    # не session/JWT, а подпись/секрет
+    # not session/JWT, but signature/secret
     'liqpay-callback': 'подпись LiqPay (SHA1), csrf_exempt',
     'unsubscribe': 'отписка одной ссылкой (4.9): без сессии и CSRF, доступ по подписанному токену, одинаковый 400 на любой сбой, лимит unsubscribe; GET состояния не меняет',
     'payments-config': 'публичная конфигурация оплаты (4.1a): enabled/configured/sandbox, без секретов',
     'telegram-webhook': 'секрет X-Telegram-Bot-Api-Secret-Token (plain View)',
-    # legacy 'calculator' и 'car-list' подключаются только при LEGACY_CARS_API_ENABLED (2.8, по умолчанию выключен)
+    # legacy 'calculator' and 'car-list' are connected only when LEGACY_CARS_API_ENABLED (2.8, disabled by
+    # default)
 }
 # Called by our own Next.js server with X-Internal-SSR-Key, never by a user (12.6, metrics/tests_agent_traffic.py).
 INTERNAL = {'metrics-agent'}
-# Публичные методы у смешанных view (остальные методы обязаны быть в матрице).
+# Public methods of mixed views (the other methods must be in the matrix).
 PUBLIC_METHODS = {
     'local-listing-list': {'get'},
     'local-listing-detail': {'get'},
-    # 4.5a: гость получает телефон ACTIVE-объявления после капчи и в пределах суточного лимита по хэшу IP
+    # 4.5a: a guest gets the phone of an ACTIVE listing after a captcha and within the daily limit by IP hash
     'local-listing-contact': {'post'},
 }
 HANDLER_METHODS = ('get', 'post', 'put', 'patch', 'delete')
@@ -195,17 +199,17 @@ HANDLER_METHODS = ('get', 'post', 'put', 'patch', 'delete')
 class Case:
     name: str                                   # url_name
     method: str                                 # get/post/put/patch/delete
-    kwargs: Callable[[Any], dict] = lambda c: {}    # noqa: E731 - kwargs для reverse
+    kwargs: Callable[[Any], dict] = lambda c: {}    # noqa: E731 - kwargs for reverse
     payload: Callable[[Any], Any] | dict | None = None
     fmt: str = 'json'
     query: str = ''
-    owner: str = 'a'                            # кто «владелец» (ключ ctx.u)
+    owner: str = 'a'                            # who is the "owner" (key ctx.u)
     owner_code: int = 200
-    other: int = 404                            # код для постороннего (ctx.u['b'])
-    roles: dict = field(default_factory=dict)   # роль -> код
-    state: Callable[[Any], Any] | None = None   # снимок данных владельца (не должен меняться)
-    ids: Callable[[Any], set] | None = None     # id объектов владельца в списке
-    forbid: Callable[[Any], list] | None = None  # маркеры владельца, которых нет в ответе постороннему
+    other: int = 404                            # code for an outsider (ctx.u['b'])
+    roles: dict = field(default_factory=dict)   # role -> code
+    state: Callable[[Any], Any] | None = None   # snapshot of owner data (must not change)
+    ids: Callable[[Any], set] | None = None     # ids of the owner's objects in the list
+    forbid: Callable[[Any], list] | None = None  # owner markers that are not in the response to an outsider
     variant: str = ''
     csrf: bool = True
     note: str = ''
@@ -216,7 +220,7 @@ class Case:
         return base.replace('-', '_')
 
 
-# ----------------------------- снимки состояния --------------------------------------
+# ----------------------------- state snapshots --------------------------------------
 def _vals(qs, *fields):
     return list(qs.order_by('pk').values_list('pk', *fields))
 
@@ -384,7 +388,7 @@ BROKER_ROLES = {'moderator': 403, 'staff': 403, 'dealer': 403, 'admin': 200}
 LEAD_URL = lambda c: {'pk': c.lead}  # noqa: E731
 
 MATRIX: list[Case] = [
-    # ---- аккаунт (1.3, 1.6, 1.7, 1.8) ------------------------------------------------
+    # ---- account (1.3, 1.6, 1.7, 1.8) ------------------------------------------------
     Case('auth-verify-email-resend', 'post', other=200, state=st_user,
          note='повторное письмо - только себе'),
     Case('token-logout-all', 'post', other=200, state=st_user,
@@ -404,12 +408,13 @@ MATRIX: list[Case] = [
     Case('me-export', 'get', other=200, forbid=lambda c: [c.u['a'].email, 'СТО Секрет', 'Іван'],
          note='выгрузка только своих данных'),
 
-    # ---- OpenAPI и документация (7.2, 01-S15): только admin-роль, API_DOCS_PUBLIC=true открывает всем
+    # ---- OpenAPI and documentation (7.2, 01-S15): admin role only; API_DOCS_PUBLIC=true opens it to everyone
     Case('schema', 'get', owner='admin', other=403, roles={'staff': 403, 'broker': 403, 'admin': 200}),
     Case('swagger-ui', 'get', owner='admin', other=403, roles={'staff': 403, 'admin': 200}),
     Case('redoc', 'get', owner='admin', other=403, roles={'staff': 403, 'admin': 200}),
 
-    # ---- смена email и список входов (9.15): чужая заявка и чужая сессия не видны и не меняются
+    # ---- change of email and list of logins (9.15): someone else's request and session are not visible or
+    # changed
     Case('me-email', 'get', other=200, forbid=lambda c: ['next.a@test.com']),
     Case('me-email', 'post', owner_code=400, other=400, state=st_account,
          payload={'password': 'wrong', 'new_email': 'taken.over@test.com'}, note='без пароля смены нет'),
@@ -426,7 +431,7 @@ MATRIX: list[Case] = [
     Case('me-identity-disconnect', 'post', kwargs=lambda c: {'provider': 'google'}, owner_code=204,
          state=st_identities, payload={'password': TEST_PASSWORD}),
 
-    # ---- личный кабинет (23-D6...D9) -------------------------------------------------
+    # ---- personal account (23-D6...D9) -------------------------------------------------
     Case('me-calculations', 'get', other=200, ids=_ids('calc')),
     Case('me-shipments', 'get', other=200, ids=_ids('shipment')),
     Case('me-trusted-shops', 'get', other=200, ids=_ids('shop')),
@@ -460,7 +465,7 @@ MATRIX: list[Case] = [
     Case('local-my-dealer-submit', 'post', owner='dealer', other=403, state=st_dealer_pages),
     Case('local-my-dealer-withdraw', 'post', owner='salon', other=403, state=st_dealer_pages),
 
-    # ---- сделки (23-D10, 13-S1) ------------------------------------------------------
+    # ---- deals (23-D10, 13-S1) ------------------------------------------------------
     Case('deal-list-create', 'get', other=200, ids=_ids('deal_proposed', 'deal_confirmed')),
     Case('deal-list-create', 'post', owner_code=201, other=404, state=st_deals,
          payload=lambda c: {'listing_id': c.listing_deal, 'buyer_id': c.u['c'].pk},
@@ -474,7 +479,7 @@ MATRIX: list[Case] = [
          roles={'broker': 404, 'moderator': 404, 'staff': 404, 'admin': 200},
          forbid=lambda c: [c.u['c'].email]),
 
-    # ---- сообщения (23-D11) ----------------------------------------------------------
+    # ---- messages (23-D11) ----------------------------------------------------------
     Case('msg-start', 'post', owner='c', owner_code=201, other=201, roles={'unverified': 403},
          payload=lambda c: {'listing_type': 'local', 'listing_id': c.listing_free, 'text': 'Доброго дня'},
          state=st_msgs),
@@ -501,7 +506,7 @@ MATRIX: list[Case] = [
     Case('msg-settings', 'get', other=200),
     Case('msg-settings', 'put', other=200, state=st_direct_choice, payload={'direct_messages': 'everyone'}),
 
-    # ---- уведомления, избранное, сохранённые поиски (23-D12, D13) --------------------
+    # ---- notifications, favorites, saved searches (23-D12, D13) --------------------
     Case('notifications-list', 'get', other=200, ids=_ids('notif')),
     Case('notifications-mark-read', 'post', other=200, state=st_notifs, payload=lambda c: {'id': c.notif},
          note='чужой id: ответ 200, но чужое is_read не меняется'),
@@ -539,21 +544,22 @@ MATRIX: list[Case] = [
          payload={'name': 'Чужое', 'filters': {'make': 'BMW'}}),
     Case('saved-searches-detail', 'delete', kwargs=lambda c: {'pk': c.search}, owner_code=204,
          state=st_searches),
-    # GET saved-searches/<pk>/ во view не реализован (405) - строки нет; появится метод - тест полноты потребует.
+    # GET saved-searches/<pk>/ is not implemented in the view (405) - no row; when a method appears, the
+    # completeness test will require it.
 
     # ---- Telegram (23-D91) -----------------------------------------------------------
     Case('telegram-link-token', 'post', other=200),
     Case('telegram-unlink', 'delete', other=400, state=st_user, payload={'password': TEST_PASSWORD},
          note='у постороннего Telegram не привязан: 400; привязка владельца цела'),
 
-    # ---- контейнеры (13-S2) ----------------------------------------------------------
+    # ---- containers (13-S2) ----------------------------------------------------------
     Case('shipment-list', 'get', other=200, ids=_ids('shipment'), roles={'admin': 200}),
     Case('shipment-detail', 'get', kwargs=lambda c: {'pk': c.shipment}, other=404,
          roles={'broker': 404, 'moderator': 404, 'staff': 404, 'admin': 200}),
     Case('tracking-event-photo', 'get', kwargs=lambda c: {'pk': c.shipment, 'event_id': c.event}, other=404,
          roles={'broker': 404, 'moderator': 404, 'staff': 404, 'admin': 200}, note='приватное фото (1.10)'),
 
-    # ---- объявления Украина (23-D14) -------------------------------------------------
+    # ---- listings Ukraine (23-D14) -------------------------------------------------
     Case('local-listing-list', 'post', owner_code=201, other=201, payload=LISTING_PAYLOAD,
          roles={'unverified': 403}, state=st_listings),
     Case('local-listing-detail', 'patch', kwargs=lambda c: {'pk': c.listing}, other=403, state=st_listings,
@@ -620,7 +626,7 @@ MATRIX: list[Case] = [
          roles={'broker': 404, 'staff': 404, 'moderator': 200},
          note='9.13: daily counters of the own ad; a moderator by the moderate permission'),
 
-    # ---- прочее ----------------------------------------------------------------------
+    # ---- other ----------------------------------------------------------------------
     Case('vin-report', 'get', kwargs=lambda c: {'vin': 'SHORT'}, owner_code=400, other=400, csrf=False,
          note='любой вошедший (дорогой внешний API; лимит expensive); короткий VIN - до вызова провайдера'),
     Case('vin-registry', 'get', kwargs=lambda c: {'vin': 'SHORT'}, owner_code=400, other=400, csrf=False,
@@ -656,7 +662,7 @@ MATRIX: list[Case] = [
     Case('b2b-board', 'get', owner='dealer', other=403,
          roles={'broker': 403, 'moderator': 403, 'staff': 403, 'admin': 200}),
 
-    # ---- заявки брокеру (2.1a, 2.4) --------------------------------------------------
+    # ---- requests to brokers (2.1a, 2.4) --------------------------------------------------
     # ---- directory of masters (9.63); `a` is both a master and a client of the master `c`
     Case('service-pro-contact', 'get', kwargs=lambda c: {'pk': c.pro_public}, other=200,
          note='any signed-in user, limited and logged'),
@@ -779,12 +785,12 @@ MATRIX_NAMES = {c.name for c in MATRIX}
 
 
 # --------------------------------------------------------------------------------------
-# Обход URL-конфига (тест полноты)
+# Walk over the URL config (completeness test)
 # --------------------------------------------------------------------------------------
 def iter_named_callbacks(patterns, prefix=''):
-    """(name, callback, route) для всех API-маршрутов (/api/...); name=None у безымянного маршрута
-    (его ловит authz_gaps как ошибку полноты). Django-админка сюда не входит:
-    у неё своя модель прав (AdminRolesTests ниже)."""
+    """(name, callback, route) for all API routes (/api/...); name=None for an unnamed route
+    (the authz_gaps check catches it as a completeness error). The Django admin is not included here:
+    it has its own permission model (AdminRolesTests below)."""
     for p in patterns:
         route = prefix + str(p.pattern)
         if isinstance(p, URLResolver):
@@ -809,7 +815,7 @@ def _handlers(cls):
 
 
 def authz_gaps(patterns, matrix=None):
-    """Список проблем полноты: имя URL + что не так. Пустой список = матрица полная."""
+    """List of completeness problems: the URL name + what is wrong. An empty list = the matrix is complete."""
     matrix = MATRIX if matrix is None else matrix
     by_name = {}
     for case in matrix:
@@ -855,7 +861,7 @@ urlpatterns = [path('api/fake-private/', _FakePrivateView.as_view(), name='fake-
 
 
 def reverse_any_namespace(name, kwargs):
-    """reverse() по имени без пространства (b2b:, dealers: и т.п.)."""
+    """reverse() by name without namespace (b2b:, dealers: etc.)."""
     for ns in ('', *get_resolver().namespace_dict):
         try:
             return reverse(f'{ns}:{name}' if ns else name, kwargs=kwargs)
@@ -869,7 +875,7 @@ def reverse_any_namespace(name, kwargs):
                    GOOGLE_LOGIN_ENABLED=True, GOOGLE_CLIENT_ID='test-client', GOOGLE_CLIENT_SECRET='test-secret',
                    MVS_REGISTRY_ENABLED=True)
 class AuthzMatrixTests(CleanCacheTestCase):
-    """Тесты генерируются ниже из MATRIX."""
+    """Tests are generated from MATRIX below."""
 
     @classmethod
     def setUpClass(cls):
@@ -905,7 +911,7 @@ class AuthzMatrixTests(CleanCacheTestCase):
             'salon': make_dealer('salon@test.com'),
         }
         a, c_user = u['a'], u['c']
-        # Владельцу поставлено удаление: чужой cancel-deletion не должен его сбросить (1.8).
+        # The owner has a deletion scheduled: someone else's cancel-deletion must not reset it (1.8).
         from django.utils import timezone
         CustomUser.objects.filter(pk=a.pk).update(deletion_scheduled_at=timezone.now())
         ns = SimpleNamespace(u=u)
@@ -1008,7 +1014,7 @@ class AuthzMatrixTests(CleanCacheTestCase):
         ns.booking_of_c = Booking.objects.create(slot=slot(master_c, 3), client=u['e']).pk
         cls.ctx = ns
 
-    # ---- вспомогательное ---------------------------------------------------------
+    # ---- helpers ---------------------------------------------------------
     def _url(self, case):
         url = reverse_any_namespace(case.name, case.kwargs(self.ctx))
         if case.query:
@@ -1037,15 +1043,15 @@ class AuthzMatrixTests(CleanCacheTestCase):
         return {r['id'] for r in rows}
 
     def _run(self, case, who, expected, check_state=True):
-        """Вызов от имени `who` с проверкой кода и неизменности данных владельца."""
+        """A call on behalf of `who` with a check of the code and that the owner's data is unchanged."""
         before = case.state(self.ctx) if case.state else None
         resp = self._call(case, self._client(who))
         self.assertEqual(resp.status_code, expected, f'{case.cid} as {who}: {self._body(resp)[:300]!r}')
         if case.state and check_state:
-            self.assertEqual(case.state(self.ctx), before, f'{case.cid} as {who}: данные владельца изменились')
+            self.assertEqual(case.state(self.ctx), before, f'{case.cid} as {who}: the data of the owner changed')
         return resp
 
-    # ---- проверки ----------------------------------------------------------------
+    # ---- checks ----------------------------------------------------------------
     def check_anon(self, case):
         self._run(case, None, 401)
 
@@ -1055,15 +1061,15 @@ class AuthzMatrixTests(CleanCacheTestCase):
             if case.forbid:
                 body = self._body(resp).decode()
                 for marker in case.forbid(self.ctx):
-                    self.assertNotIn(marker, body, f'{case.cid}: в ответе постороннему чужие данные')
+                    self.assertNotIn(marker, body, f'{case.cid}: a stranger gets the data of others')
             if case.ids:
                 self.assertEqual(self._ids_in(resp), set(),
-                                 f'{case.cid}: посторонний не должен видеть в списке ничего')
+                                 f'{case.cid}: a stranger must see nothing in the list')
 
     def check_owner(self, case):
         resp = self._run_owner(case)
         if case.ids and resp.status_code < 400:
-            self.assertTrue(case.ids(self.ctx) <= self._ids_in(resp), f'{case.cid}: владелец не видит свои объекты')
+            self.assertTrue(case.ids(self.ctx) <= self._ids_in(resp), f'{case.cid}: the owner does not see their own objects')
 
     def _run_owner(self, case):
         resp = self._call(case, self._client(case.owner))
@@ -1072,25 +1078,25 @@ class AuthzMatrixTests(CleanCacheTestCase):
 
     def check_role(self, case, role):
         code = case.roles[role]
-        # роль с правом (2xx) вправе менять данные; отказ (>=400) - нет
+        # a role with the permission (2xx) may change data; a refusal (>=400) may not
         self._run(case, role, code, check_state=code >= 400)
 
     def check_csrf(self, case):
-        """Cookie-сессия без X-CSRFToken на небезопасном методе -> 403, данные не тронуты."""
+        """A cookie session without X-CSRFToken on an unsafe method -> 403, data untouched."""
         before = case.state(self.ctx) if case.state else None
         client = APIClient(enforce_csrf_checks=True)
         token = VersionedRefreshToken.for_user(self.ctx.u[case.owner]).access_token
         client.cookies[settings.AUTH_COOKIE_ACCESS_NAME] = str(token)
         resp = self._call(case, client)
-        self.assertEqual(resp.status_code, 403, f'{case.cid}: без CSRF-заголовка {self._body(resp)[:200]!r}')
-        self.assertIn('CSRF', str(resp.json().get('detail', '')), f'{case.cid}: 403 не от CSRF-проверки')
+        self.assertEqual(resp.status_code, 403, f'{case.cid}: without the CSRF header {self._body(resp)[:200]!r}')
+        self.assertIn('CSRF', str(resp.json().get('detail', '')), f'{case.cid}: 403 is not from the CSRF check')
         if case.state:
             self.assertEqual(case.state(self.ctx), before)
-        # положительный контроль: тот же клиент с валидным токеном проходит CSRF (код владельца)
+        # positive control: the same client with a valid token passes CSRF (the owner's code)
         client.cookies['csrftoken'] = 'a' * 64
         client.credentials(HTTP_X_CSRFTOKEN='a' * 64)
         ok = self._call(case, client)
-        self.assertEqual(ok.status_code, case.owner_code, f'{case.cid}: с X-CSRFToken {self._body(ok)[:200]!r}')
+        self.assertEqual(ok.status_code, case.owner_code, f'{case.cid}: with X-CSRFToken {self._body(ok)[:200]!r}')
 
 
 def _install(cls, case):
@@ -1109,28 +1115,28 @@ for _case in MATRIX:
 
 
 class AuthzMatrixCompletenessTests(CleanCacheTestCase):
-    """Новый приватный эндпоинт без строки в матрице роняет тест с именем URL."""
+    """A new private endpoint without a row in the matrix fails the test with the URL name."""
 
     def test_every_private_endpoint_is_in_matrix(self):
         problems, _ = authz_gaps(get_resolver().url_patterns)
-        self.assertEqual(problems, [], 'Матрица прав неполная (tests/test_authz_matrix.py): добавьте Case')
+        self.assertEqual(problems, [], 'The matrix of rights is incomplete (tests/test_authz_matrix.py): add a Case')
 
     def test_matrix_has_no_stale_rows(self):
         _, seen = authz_gaps(get_resolver().url_patterns)
-        self.assertEqual(sorted(MATRIX_NAMES - seen), [], 'Строки матрицы без эндпоинта (переименован/удалён?)')
-        self.assertEqual(sorted(set(PUBLIC) - seen), [], 'В белом списке публичных есть несуществующие URL')
+        self.assertEqual(sorted(MATRIX_NAMES - seen), [], 'Matrix rows without an endpoint (renamed or removed?)')
+        self.assertEqual(sorted(set(PUBLIC) - seen), [], 'The list of public URLs has ones that do not exist')
 
     def test_matrix_and_public_do_not_overlap(self):
         self.assertEqual(sorted(MATRIX_NAMES & set(PUBLIC)), [])
 
     def test_detects_endpoint_missing_from_matrix(self):
-        """Мутационная проверка самого теста полноты: view из urlpatterns этого модуля без строки."""
+        """Mutation check of the completeness test itself: a view from this module's urlpatterns without a row."""
         problems, _ = authz_gaps(get_resolver('tests.test_authz_matrix').url_patterns)
         self.assertEqual(len(problems), 1, problems)
         self.assertIn('fake-private-endpoint', problems[0])
 
     def test_detects_unnamed_api_route(self):
-        """Мутация: безымянный маршрут под api/ - ошибка полноты, а не тихий пропуск."""
+        """Mutation: an unnamed route under api/ is a completeness error, not a silent skip."""
         problems, _ = authz_gaps([path('api/v1/unnamed-secret/', _FakePrivateView.as_view())])
         self.assertEqual(len(problems), 1, problems)
         self.assertIn('api/v1/unnamed-secret/', problems[0])
@@ -1145,7 +1151,8 @@ class AuthzMatrixCompletenessTests(CleanCacheTestCase):
 
 
 class PricingRatesAwaiting26Tests(CleanCacheTestCase):
-    """Ждёт задачу 2.6 (Q8): суммы ставок видят только staff/broker. Сейчас pricing-rates публичен."""
+    """Waits for task 2.6 (Q8): rate amounts are visible only to staff/broker. Right now pricing-rates is
+public."""
 
     @unittest.expectedFailure
     def test_rates_closed_to_anonymous(self):
@@ -1153,10 +1160,11 @@ class PricingRatesAwaiting26Tests(CleanCacheTestCase):
 
 
 class AdminRolesTests(CleanCacheTestCase):
-    """Django-админка по ролям (Q10): у админки своя модель прав (permissions групп), в матрицу API она не входит.
+    """Django admin by roles (Q10): the admin has its own permission model (group permissions); it is not part of
+the API matrix.
 
-    moderator: платежи, настройки сайта и заявки брокера - 403, очередь модерации - 200.
-    broker: заявки - 200, остальное из этого списка - 403. Обычный пользователь - редирект на вход.
+    moderator: payments, site settings and broker requests - 403, moderation queue - 200.
+    broker: requests - 200, the rest from this list - 403. A regular user - redirect to login.
     """
     PAGES = {
         'payments': 'admin:payments_payment_changelist',
@@ -1200,7 +1208,8 @@ class AdminRolesTests(CleanCacheTestCase):
                 self.assertEqual(self._status('moderator', page), code)
 
     def test_moderator_sees_pending_queue_section(self):
-        """Раздел «Черга модерації» (прокси) доступен модератору: права выдаёт users.0016."""
+        """The section «Черга модерації» (proxy) is available to the moderator: the rights are granted by
+users.0016."""
         self.client.force_login(self.users['moderator'])
         url = reverse('admin:local_listings_pendinglocallistingproxy_changelist')
         self.assertEqual(self.client.get(url).status_code, 200)
@@ -1213,7 +1222,7 @@ class AdminRolesTests(CleanCacheTestCase):
 
 
 class InfraExposureTests(CleanCacheTestCase):
-    """Бриф §3, пункт 33: порты БД и Redis не открыты наружу (в compose наружу смотрит только nginx)."""
+    """Brief §3, item 33: DB and Redis ports are not open to the outside (in compose only nginx faces outward)."""
 
     def test_only_nginx_publishes_public_port(self):
         import re
@@ -1232,14 +1241,26 @@ class InfraExposureTests(CleanCacheTestCase):
                 mappings.extend(re.findall(r'"([^"]*)"', stripped))
             else:
                 in_ports = False
-        self.assertTrue(mappings, 'в docker-compose.yml не найдено ни одного проброса портов')
+        self.assertTrue(mappings, 'no port mapping found in docker-compose.yml')
         public = [m for m in mappings if not m.startswith('127.0.0.1:')]
         self.assertEqual(public, ['${NGINX_PORT:-80}:80', '${NGINX_HTTPS_PORT:-443}:443'],
-                         'наружу должен смотреть только nginx (80 и 443, задача 7.1)')
+                         'only nginx may face outside (80 and 443, task 7.1)')
+
+
+    def test_every_process_that_works_with_photos_has_the_media_volumes(self):
+        from pathlib import Path
+
+        import yaml
+
+        services = yaml.safe_load((Path(settings.BASE_DIR) / 'docker-compose.yml').read_text(encoding='utf-8'))['services']
+        media, private = 'media:/app/media', 'private_media:/app/private_media'
+        for name, expected in (('backend', {media, private}), ('celery_worker', {media, private}), ('bot', {media})):
+            with self.subTest(service=name):
+                self.assertEqual({media, private} & set(services[name].get('volumes', [])), expected)
 
 
 class ErrorTextsNotLeakedTests(CleanCacheTestCase):
-    """Бриф §3, пункт 19: клиенту не уходит текст исключения (детали - в лог)."""
+    """Brief §3, item 19: the exception text does not go to the client (details go to the log)."""
 
     SECRET = 'SECRET-INTERNAL-DETAIL'
 
@@ -1271,7 +1292,8 @@ class ErrorTextsNotLeakedTests(CleanCacheTestCase):
 
 
 class TelegramWebhookSecretAuthzTests(CleanCacheTestCase):
-    """5.5 (F12): webhook без заголовка секрета (или с неверным) - отказ 403, апдейт в обработку не передаётся."""
+    """5.5 (F12): a webhook without the secret header (or with a wrong one) - refusal 403, the update is not
+passed to processing."""
 
     URL = '/api/v1/telegram/webhook/'
     SECRET = 'wh' + 'secret' * 3

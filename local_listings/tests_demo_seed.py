@@ -1,4 +1,4 @@
-"""seed_demo_listings: защита флагом, идемпотентность, --clear только для [DEMO]."""
+"""seed_demo_listings: flag protection, idempotency, --clear only for [DEMO]."""
 import tempfile
 from datetime import timedelta
 from io import StringIO
@@ -45,7 +45,7 @@ class DemoSeedTests(TestCase):
         self.assertEqual(LocalListing.objects.count(), 0)
 
     def test_creates_listings_with_photos(self):
-        self.assertEqual(self.run_cmd().strip(), f'создано: {len(DEMO_CARS)}, было: 0, фото: 4')
+        self.assertEqual(self.run_cmd().strip(), f'created: {len(DEMO_CARS)}, was: 0, photos: 4')
         listing = LocalListing.objects.get(make='Toyota', year=2019)
         self.assertTrue(listing.description.startswith(DEMO_PREFIX))
         self.assertIn('commons.wikimedia.org', listing.description)
@@ -61,7 +61,7 @@ class DemoSeedTests(TestCase):
     def test_repeat_does_not_duplicate(self):
         self.run_cmd()
         out = self.run_cmd()
-        self.assertEqual(out.strip(), f'создано: 0, было: {len(DEMO_CARS)}, фото: 0')
+        self.assertEqual(out.strip(), f'created: 0, was: {len(DEMO_CARS)}, photos: 0')
         self.assertEqual(LocalListing.objects.count(), len(DEMO_CARS))
         self.assertEqual(LocalListingImage.objects.count(), 4)
 
@@ -86,7 +86,7 @@ class DemoSeedTests(TestCase):
         self.run_cmd()
         self.assertEqual(len(list(Path(self.media).rglob('*.jpg'))), 8)
         with self.captureOnCommitCallbacks(execute=True):
-            self.assertEqual(self.run_cmd('--clear').strip(), f'удалено: {len(DEMO_CARS)}')
+            self.assertEqual(self.run_cmd('--clear').strip(), f'deleted: {len(DEMO_CARS)}')
         self.assertEqual(list(LocalListing.objects.values_list('pk', flat=True)), [other.pk])
         self.assertEqual(LocalListingImage.objects.count(), 0)
         self.assertEqual(list(Path(self.media).rglob('*.jpg')), [])

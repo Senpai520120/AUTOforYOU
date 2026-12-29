@@ -1,4 +1,4 @@
-"""scripts/mutation_to_sonar.py: выжившие мутанты cosmic-ray -> generic issues SonarQube."""
+"""scripts/mutation_to_sonar.py: surviving cosmic-ray mutants -> generic SonarQube issues."""
 import importlib.util
 import json
 import sqlite3

@@ -26,10 +26,10 @@ async function openLead(page: Page) {
 const overflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
-test.describe('Брокер: робота із заявкою @mobile', () => {
+test.describe('Broker: working with a request @mobile', () => {
   test.use({ storageState: storageStatePath('broker'), viewport: PHONE_VIEW });
 
-  test('взяти, нагадати, записати нотатку, знайти у фільтрах і зняти себе', async ({ page }) => {
+  test('take it, remind, write a note, find it in filters and unassign yourself', async ({ page }) => {
     await openLead(page);
     await page.getByRole('button', { name: 'Взяти в роботу' }).click();
     await expect(page.getByTestId('lead-assignments').getByRole('listitem')).not.toHaveCount(0);

@@ -77,14 +77,14 @@ class _ImportView(APIView):
 
 
 class ImportCheckView(_ImportView):
-    @extend_schema(tags=['local'], summary='Перевірити CSV з оголошеннями (нічого не зберігає)',
+    @extend_schema(tags=['local'], summary='Check the CSV with listings (saves nothing)',
                    request=ImportFileSerializer, responses=ImportResultSerializer)
     def post(self, request):
         return self.import_file(request, ImportFileSerializer, dry_run=True)
 
 
 class ImportCreateView(_ImportView):
-    @extend_schema(tags=['local'], summary='Створити чернетки з CSV (лише рядки без помилок)',
+    @extend_schema(tags=['local'], summary='Create drafts from a CSV (only the rows without errors)',
                    request=ImportCreateSerializer, responses=ImportResultSerializer)
     def post(self, request):
         return self.import_file(request, ImportCreateSerializer, dry_run=False)
@@ -93,7 +93,7 @@ class ImportCreateView(_ImportView):
 class ImportTemplateView(APIView):
     permission_classes = [permissions.IsAuthenticated, IsVerifiedDealer]
 
-    @extend_schema(tags=['local'], summary='Шаблон CSV для завантаження оголошень',
+    @extend_schema(tags=['local'], summary='CSV template for uploading ads',
                    responses={(200, 'text/csv'): OpenApiTypes.STR})
     def get(self, request):
         response = HttpResponse(template_csv(), content_type='text/csv; charset=utf-8')
@@ -108,7 +108,7 @@ class SubmitDraftView(APIView):
     def check_throttles(self, request):
         enforce_throttles(self.get_throttles(), request, self)
 
-    @extend_schema(tags=['local'], summary='Надіслати чернетку на модерацію', request=None,
+    @extend_schema(tags=['local'], summary='Send a draft for moderation', request=None,
                    responses=LocalListingOwnerSerializer)
     def post(self, request, pk):
         listing = submit_draft(request.user, pk)
@@ -137,7 +137,7 @@ class SubmitReadyDraftsView(APIView):
     permission_classes = [permissions.IsAuthenticated, IsVerifiedDealer, *SUBMIT_PERMISSIONS]
     throttle_classes = [UserRateThrottle]
 
-    @extend_schema(tags=['local'], summary='Надіслати всі готові чернетки на модерацію (пачкою)',
+    @extend_schema(tags=['local'], summary='Send all ready drafts for moderation (in a batch)',
                    request=SubmitReadySerializer, responses=SubmitReadyResultSerializer)
     def post(self, request):
         serializer = SubmitReadySerializer(data=request.data)

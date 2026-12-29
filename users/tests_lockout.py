@@ -1,4 +1,4 @@
-"""Защита входа от перебора (задача 1.5): блокировка по аккаунту, scoped throttle, XFF."""
+"""Protection of login against brute force (task 1.5): lock per account, scoped throttle, XFF."""
 import hashlib
 from unittest import mock
 
@@ -25,7 +25,7 @@ def _login(client, email, password, ip='10.0.0.1', **extra):
 
 
 def _rates(**rates):
-    # DRF читает THROTTLE_RATES при импорте класса, override_settings его не меняет.
+    # DRF reads THROTTLE_RATES at class import, override_settings does not change it.
     return mock.patch.dict(SimpleRateThrottle.THROTTLE_RATES, rates)
 
 
@@ -41,7 +41,7 @@ class TestAccountLockout(CleanCacheTestCase):
         self.client = APIClient()
 
     def _fail(self, email='lock@test.com', n=3):
-        # Разные IP: счётчик общий для всех адресов (иначе упрёмся в throttle по IP).
+        # Different IPs: the counter is shared across all addresses (otherwise we would hit the throttle by IP).
         return [_login(self.client, email, 'wrong', ip=f'10.0.0.{i + 1}') for i in range(n)]
 
     def test_lockout_after_n_failures(self):
@@ -90,7 +90,7 @@ class TestAccountLockout(CleanCacheTestCase):
 
     def test_unicode_variant_shares_counter(self):
         self._fail(n=2)
-        _login(self.client, 'ｌock@test.com', 'wrong', ip='10.0.0.7')  # полноширинная «l»
+        _login(self.client, 'ｌock@test.com', 'wrong', ip='10.0.0.7')  # full-width "l"
         resp = _login(self.client, 'lock@test.com', TEST_PASSWORD, ip='10.0.0.9')
         self.assertEqual(resp.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
 
@@ -140,8 +140,8 @@ class TestScopedThrottle(CleanCacheTestCase):
         self.assertEqual(codes, [401, 401, 429])
 
     def test_xff_spoofing_does_not_bypass_throttle(self):
-        # NUM_PROXIES из настроек не None: XFF не берётся целиком (иначе строку можно
-        # менять в каждом запросе). 0 — REMOTE_ADDR, 1 — последний элемент от nginx.
+        # NUM_PROXIES from the settings is not None: XFF is not taken whole (otherwise the string could be
+        # changed in every request). 0 — REMOTE_ADDR, 1 — the last element from nginx.
         self.assertIsNotNone(settings.REST_FRAMEWORK['NUM_PROXIES'])
         client = APIClient()
         with _rates(login='2/min'):

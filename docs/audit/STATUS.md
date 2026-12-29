@@ -1,86 +1,86 @@
-# Статус аудита (Промт 00)
+# Audit status (Prompt 00)
 
-Точка восстановления после `/clear`: продолжать с первого пункта со статусом не «готово».
-Код проекта не меняется. Пишутся только `docs/audit/`, `docs/tasks/`, `ROADMAP.md`, `docs/LAUNCH_CHECKLIST.md`
-(и итоговые `docs/archive/AUDIT_SUMMARY.md`, `docs/QUESTIONS.md`).
+Recovery point after `/clear`: continue from the first item whose status is not "done".
+The project code is not changed. Only `docs/audit/`, `docs/tasks/`, `ROADMAP.md`, `docs/LAUNCH_CHECKLIST.md` are written
+(and the final `docs/archive/AUDIT_SUMMARY.md`, `docs/QUESTIONS.md`).
 
-Ветка: `finish-site` @ `d4cbfab`. Старт: 2026-09-25.
+Branch: `finish-site` @ `d4cbfab`. Start: 2026-09-25.
 
-## Фаза A — карта
+## Phase A — map
 
-| Пункт | Статус | Файл | Дата |
+| Item | Status | File | Date |
 |---|---|---|---|
-| Карта репозитория | готово | [00_MAP.md](00_MAP.md) | 2026-09-25 |
+| Repository map | done | [00_MAP.md](00_MAP.md) | 2026-09-25 |
 
-## Фаза B — пакеты
+## Phase B — packages
 
-| № | Пакет | Статус | Файл отчёта | Дата |
+| № | Package | Status | Report file | Date |
 |---|---|---|---|---|
-| 01 | Аккаунты и ядро | готово (крит 2 / важ 12 / жел 16) | [01_accounts_core.md](01_accounts_core.md) | 2026-09-25 |
-| 02 | Калькулятор | готово (крит 1 / важ 9 / жел 11) | [02_pricing.md](02_pricing.md) | 2026-09-25 |
-| 03 | Интеграции | готово (крит 1 / важ 9 / жел 12) | [03_integrations.md](03_integrations.md) | 2026-09-25 |
-| 04 | Пригон | готово (крит 1 / важ 6 / жел 11) | [04_import.md](04_import.md) | 2026-09-25 |
-| 05 | Объявления UA | готово (крит 2 / важ 16 / жел 14) | [05_local_listings.md](05_local_listings.md) | 2026-09-25 |
-| 06 | Сделки и общение | готово (крит 2 / важ 13 / жел 14) | [06_deals_messaging.md](06_deals_messaging.md) | 2026-09-25 |
-| 07 | Telegram-бот | готово (крит 2 / важ 7 / жел 14) | [07_telegram_bot.md](07_telegram_bot.md) | 2026-09-25 |
-| 08 | Фронтенд: аккаунт и каркас | готово (крит 2 / важ 15 / жел 23) | [08_fe_account_shell.md](08_fe_account_shell.md) | 2026-09-25 |
-| 09 | Фронтенд: пригон | готово (крит 2 / важ 13 / жел 14) | [09_fe_import.md](09_fe_import.md) | 2026-09-25 |
-| 10 | Фронтенд: объявления и общение | готово (крит 1 / важ 10 / жел 14) | [10_fe_local_messaging.md](10_fe_local_messaging.md) | 2026-09-25 |
-| 11 | Фронтенд: юридическое и SEO | готово (крит 2 / важ 8 / жел 10) | [11_fe_legal_seo.md](11_fe_legal_seo.md) | 2026-09-25 |
-| 12 | Инфраструктура | готово (крит 2 / важ 13 / жел 12) | [12_infra.md](12_infra.md) | 2026-09-25 |
-| 13 | Тесты | готово (крит 1 / важ 14 / жел 16) | [13_tests.md](13_tests.md) | 2026-09-25 |
+| 01 | Accounts and core | done (critical 2 / important 12 / desirable 16) | [01_accounts_core.md](01_accounts_core.md) | 2026-09-25 |
+| 02 | Calculator | done (critical 1 / important 9 / desirable 11) | [02_pricing.md](02_pricing.md) | 2026-09-25 |
+| 03 | Integrations | done (critical 1 / important 9 / desirable 12) | [03_integrations.md](03_integrations.md) | 2026-09-25 |
+| 04 | Import | done (critical 1 / important 6 / desirable 11) | [04_import.md](04_import.md) | 2026-09-25 |
+| 05 | Ads UA | done (critical 2 / important 16 / desirable 14) | [05_local_listings.md](05_local_listings.md) | 2026-09-25 |
+| 06 | Deals and messaging | done (critical 2 / important 13 / desirable 14) | [06_deals_messaging.md](06_deals_messaging.md) | 2026-09-25 |
+| 07 | Telegram bot | done (critical 2 / important 7 / desirable 14) | [07_telegram_bot.md](07_telegram_bot.md) | 2026-09-25 |
+| 08 | Frontend: account and shell | done (critical 2 / important 15 / desirable 23) | [08_fe_account_shell.md](08_fe_account_shell.md) | 2026-09-25 |
+| 09 | Frontend: import | done (critical 2 / important 13 / desirable 14) | [09_fe_import.md](09_fe_import.md) | 2026-09-25 |
+| 10 | Frontend: ads and messaging | done (critical 1 / important 10 / desirable 14) | [10_fe_local_messaging.md](10_fe_local_messaging.md) | 2026-09-25 |
+| 11 | Frontend: legal and SEO | done (critical 2 / important 8 / desirable 10) | [11_fe_legal_seo.md](11_fe_legal_seo.md) | 2026-09-25 |
+| 12 | Infrastructure | done (critical 2 / important 13 / desirable 12) | [12_infra.md](12_infra.md) | 2026-09-25 |
+| 13 | Tests | done (critical 1 / important 14 / desirable 16) | [13_tests.md](13_tests.md) | 2026-09-25 |
 
-## Фактические прогоны
+## Actual runs
 
-| Проверка | Статус | Результат |
+| Check | Status | Result |
 |---|---|---|
-| `python manage.py test` | готово | `DATABASE_URL= REDIS_URL= .venv/Scripts/python.exe manage.py test` → **Ran 433 tests in 325.8s, OK**. Через `venv/` (второе окружение в корне) падает на импорте: `No module named 'celery'`. |
-| `npm run build` | готово | exit 0, Next 16.2.9, 27 страниц; `/sitemap.xml` пререндерится при сборке (revalidate 1h). |
-| `npx tsc --noEmit` | готово | exit 0, ошибок нет. |
-| Playwright e2e | не запущено | `docker compose up -d --build` → backend в цикле рестартов: `exec /app/docker/entrypoint.sh: no such file or directory`. Причина: `core.autocrlf=true`, нет `.gitattributes`, рабочая копия `docker/entrypoint.sh` и `deploy.sh` с CRLF (`git ls-files --eol` → `i/lf w/crlf`). На Windows стек из свежей сборки не поднимается; в CI (Linux) не воспроизводится. Код не правился по условию аудита. |
+| `python manage.py test` | done | `DATABASE_URL= REDIS_URL= .venv/Scripts/python.exe manage.py test` → **Ran 433 tests in 325.8s, OK**. Via `venv/` (second environment in the root) it fails on import: `No module named 'celery'`. |
+| `npm run build` | done | exit 0, Next 16.2.9, 27 pages; `/sitemap.xml` is pre-rendered at build (revalidate 1h). |
+| `npx tsc --noEmit` | done | exit 0, no errors. |
+| Playwright e2e | not run | `docker compose up -d --build` → backend in a restart loop: `exec /app/docker/entrypoint.sh: no such file or directory`. Cause: `core.autocrlf=true`, no `.gitattributes`, the working copies of `docker/entrypoint.sh` and `deploy.sh` have CRLF (`git ls-files --eol` → `i/lf w/crlf`). On Windows a stack from a fresh build does not come up; in CI (Linux) it is not reproduced. Code not changed, per the audit condition. |
 
-## Фаза C — сквозные проверки
+## Phase C — cross-cutting checks
 
-| Файл | Статус | Дата |
+| File | Status | Date |
 |---|---|---|
-| [20_SCENARIOS.md](20_SCENARIOS.md) | готово | 2026-09-26 |
-| [21_SECURITY.md](21_SECURITY.md) | готово | 2026-09-26 |
-| [22_CONFIG.md](22_CONFIG.md) | готово | 2026-09-26 |
-| [23_TESTS.md](23_TESTS.md) | готово | 2026-09-25 |
+| [20_SCENARIOS.md](20_SCENARIOS.md) | done | 2026-09-26 |
+| [21_SECURITY.md](21_SECURITY.md) | done | 2026-09-26 |
+| [22_CONFIG.md](22_CONFIG.md) | done | 2026-09-26 |
+| [23_TESTS.md](23_TESTS.md) | done | 2026-09-25 |
 
-## Фаза D — план и задачи
+## Phase D — plan and tasks
 
-| Файл | Статус | Дата |
+| File | Status | Date |
 |---|---|---|
-| [../AUDIT_SUMMARY.md](../archive/AUDIT_SUMMARY.md) | готово | 2026-09-26 |
-| [../../ROADMAP.md](../../ROADMAP.md) | готово (57 задач) | 2026-09-26 |
-| `docs/tasks/*.md` | готово: 57 файлов, шаблон брифа §7 соблюдён во всех | 2026-09-27 |
-| Таблица «находка → задача» ([24_TRACEABILITY.md](24_TRACEABILITY.md)) | готово: 169 находок, все назначены и упомянуты в файлах своих задач | 2026-09-26 |
-| [../LAUNCH_CHECKLIST.md](../LAUNCH_CHECKLIST.md) | готово (161 пункт) | 2026-09-26 |
-| [../QUESTIONS.md](../QUESTIONS.md) | готово (Q1–Q13) | 2026-09-26 |
+| [../AUDIT_SUMMARY.md](../archive/AUDIT_SUMMARY.md) | done | 2026-09-26 |
+| [../../ROADMAP.md](../../ROADMAP.md) | done (57 tasks) | 2026-09-26 |
+| `docs/tasks/*.md` | done: 57 files, brief template §7 followed in all of them | 2026-09-27 |
+| Table "finding → task" ([24_TRACEABILITY.md](24_TRACEABILITY.md)) | done: 169 findings, all assigned and mentioned in their task files | 2026-09-26 |
+| [../LAUNCH_CHECKLIST.md](../LAUNCH_CHECKLIST.md) | done (161 items) | 2026-09-26 |
+| [../QUESTIONS.md](../QUESTIONS.md) | done (Q1–Q13) | 2026-09-26 |
 
-## Промт 01 — сверка с эталоном
+## Prompt 01 — check against the reference
 
-| Шаг | Что | Статус | Файл | Дата |
+| Step | What | Status | File | Date |
 |---|---|---|---|---|
-| 1 | E1 (разделы A+B) | готово: 44 пункта (есть 4, частично 12, нет 24, в задаче 4); Запуск 19, Рост 21 | [31_PARITY_A_B.md](31_PARITY_A_B.md) | 2026-09-29 |
-| 2 | E2 (разделы C+D) | готово: 44 пункта (есть 4, частично 9, нет 25, в задаче 6); Запуск 20, Рост 23 | [32_PARITY_C_D.md](32_PARITY_C_D.md) | 2026-09-29 |
-| 3 | E3 (разделы E+F) | готово: 48 пунктов (есть 8, частично 15, нет 23, в задаче 2); Запуск 15, Рост 25 | [33_PARITY_E_F.md](33_PARITY_E_F.md) | 2026-09-29 |
-| 4 | E4 (разделы G+H) | готово: 53 пункта (есть 10, частично 11, нет 19, в задаче 13); Запуск 23, Рост 20 | [34_PARITY_G_H.md](34_PARITY_G_H.md) | 2026-09-29 |
-| 5 | E5 (разделы I+J) | готово: 37 пунктов (есть 5, частично 8, нет 12, в задаче 12); Запуск 18, Рост 14 | [35_PARITY_I_J.md](35_PARITY_I_J.md) | 2026-09-29 |
-| 6 | E6 (разделы K+L) | готово: 53 пункта (есть 1, частично 17, нет 16, в задаче 19); Запуск 28, Рост 24 | [36_PARITY_K_L.md](36_PARITY_K_L.md) | 2026-10-04 |
-| 7 | E7 (разделы M+N) | готово: 38 пунктов (есть 2, частично 22, нет 5, в задаче 9); Запуск 26, Рост 8, Не нужно 2 | [37_PARITY_M_N.md](37_PARITY_M_N.md) | 2026-10-04 |
-| 8 | E8 (разделы O+P) | готово: 40 пунктов (есть 2, частично 15, нет 17, в задаче 5, не нужно 1); Запуск 27, Рост 10, Не нужно 1 | [38_PARITY_O_P.md](38_PARITY_O_P.md) | 2026-10-04 |
-| 9 | E9 (разделы Q+R) | готово: 39 пунктов (есть 3, частично 13, нет 7, в задаче 16); Запуск 31, Рост 5; новые задачи Н-43…Н-48 | [39_PARITY_Q_R.md](39_PARITY_Q_R.md) | 2026-10-04 |
-| 10 | Фаза E: сводка | готово | [30_PARITY_SUMMARY.md](30_PARITY_SUMMARY.md) | 2026-10-04 |
-| 11 | Фаза F: хвосты аудита | готово: 282 желательные/C-находки разобраны (255 в задачи, 14 этап 9, 13 не делаем), 22 группы дублей, сверка CONFIG↔CHECKLIST | [31_LEFTOVERS.md](31_LEFTOVERS.md) | 2026-10-04 |
-| 12 | Фаза G: применение ANSWERS | готово: правки в задачах этапов 0–7, раздел «Изменения после ANSWERS», QUESTIONS Q1–Q14 закрыты; открытые мелочи — в отчёте шага | docs/tasks/, [../QUESTIONS.md](../QUESTIONS.md) | 2026-10-04 |
-| 13 | Фаза H: новые задачи | готово: 17 новых задач (1.13, 1.14, 2.12–2.14, 3.5, 4.9, 6.6, 8.1–8.9), 14 существующих дополнены, этап 9 — 40 строк в индексе | [32_NEW_TASKS_INDEX.md](32_NEW_TASKS_INDEX.md) | 2026-10-04 |
-| 14 | Фаза H: финальный ROADMAP, трассировка, чек-лист | готово: ROADMAP — 75 задач (79 позиций с a/b), 127 сессий, метки волн и [ЗАПУСК], критический путь; новая задача 6.7 (флаг C2C); 7.7 → 7.7a/7.7b; трассировка проверена скриптом (0 ошибок); LAUNCH_CHECKLIST перестроен по 7 группам (274 пункта); QUESTIONS Q15–Q17 | [../../ROADMAP.md](../../ROADMAP.md), [24_TRACEABILITY.md](24_TRACEABILITY.md), [check_traceability.py](check_traceability.py), [../LAUNCH_CHECKLIST.md](../LAUNCH_CHECKLIST.md), [../QUESTIONS.md](../QUESTIONS.md) | 2026-10-04 |
+| 1 | E1 (sections A+B) | done: 44 items (present 4, partial 12, absent 24, in a task 4); Launch 19, Growth 21 | [31_PARITY_A_B.md](31_PARITY_A_B.md) | 2026-09-29 |
+| 2 | E2 (sections C+D) | done: 44 items (present 4, partial 9, absent 25, in a task 6); Launch 20, Growth 23 | [32_PARITY_C_D.md](32_PARITY_C_D.md) | 2026-09-29 |
+| 3 | E3 (sections E+F) | done: 48 items (present 8, partial 15, absent 23, in a task 2); Launch 15, Growth 25 | [33_PARITY_E_F.md](33_PARITY_E_F.md) | 2026-09-29 |
+| 4 | E4 (sections G+H) | done: 53 items (present 10, partial 11, absent 19, in a task 13); Launch 23, Growth 20 | [34_PARITY_G_H.md](34_PARITY_G_H.md) | 2026-09-29 |
+| 5 | E5 (sections I+J) | done: 37 items (present 5, partial 8, absent 12, in a task 12); Launch 18, Growth 14 | [35_PARITY_I_J.md](35_PARITY_I_J.md) | 2026-09-29 |
+| 6 | E6 (sections K+L) | done: 53 items (present 1, partial 17, absent 16, in a task 19); Launch 28, Growth 24 | [36_PARITY_K_L.md](36_PARITY_K_L.md) | 2026-10-04 |
+| 7 | E7 (sections M+N) | done: 38 items (present 2, partial 22, absent 5, in a task 9); Launch 26, Growth 8, not needed 2 | [37_PARITY_M_N.md](37_PARITY_M_N.md) | 2026-10-04 |
+| 8 | E8 (sections O+P) | done: 40 items (present 2, partial 15, absent 17, in a task 5, not needed 1); Launch 27, Growth 10, not needed 1 | [38_PARITY_O_P.md](38_PARITY_O_P.md) | 2026-10-04 |
+| 9 | E9 (sections Q+R) | done: 39 items (present 3, partial 13, absent 7, in a task 16); Launch 31, Growth 5; new tasks Н-43…Н-48 | [39_PARITY_Q_R.md](39_PARITY_Q_R.md) | 2026-10-04 |
+| 10 | Phase E: summary | done | [30_PARITY_SUMMARY.md](30_PARITY_SUMMARY.md) | 2026-10-04 |
+| 11 | Phase F: audit leftovers | done: 282 desirable/C findings reviewed (255 to tasks, 14 to stage 9, 13 not done), 22 groups of duplicates, cross-check CONFIG↔CHECKLIST | [31_LEFTOVERS.md](31_LEFTOVERS.md) | 2026-10-04 |
+| 12 | Phase G: applying ANSWERS | done: fixes in the tasks of stages 0–7, section "Changes after ANSWERS", QUESTIONS Q1–Q14 closed; open minor items are in the step report | docs/tasks/, [../QUESTIONS.md](../QUESTIONS.md) | 2026-10-04 |
+| 13 | Phase H: new tasks | done: 17 new tasks (1.13, 1.14, 2.12–2.14, 3.5, 4.9, 6.6, 8.1–8.9), 14 existing ones supplemented, stage 9 — 40 rows in the index | [32_NEW_TASKS_INDEX.md](32_NEW_TASKS_INDEX.md) | 2026-10-04 |
+| 14 | Phase H: final ROADMAP, traceability, checklist | done: ROADMAP — 75 tasks (79 positions with a/b), 127 sessions, wave labels and [LAUNCH] markers, critical path; new task 6.7 (C2C flag); 7.7 → 7.7a/7.7b; traceability checked by script (0 errors); LAUNCH_CHECKLIST rebuilt by 7 groups (274 items); QUESTIONS Q15–Q17 | [../../ROADMAP.md](../../ROADMAP.md), [24_TRACEABILITY.md](24_TRACEABILITY.md), [check_traceability.py](check_traceability.py), [../LAUNCH_CHECKLIST.md](../LAUNCH_CHECKLIST.md), [../QUESTIONS.md](../QUESTIONS.md) | 2026-10-04 |
 
-## Промт 02 — сверка с бизнес-планом
+## Prompt 02 — check against the business plan
 
-| Шаг | Что | Статус | Файл | Дата |
+| Step | What | Status | File | Date |
 |---|---|---|---|---|
-| 1 | Таблица расхождений БП ↔ ROADMAP | готово: ВОЛНА-1 57 поз. / ≈93 сесс. (−12 уходит, +12 добавляется); заморожено 8 сесс.; новые 2.15, 2.16 (В1), 4.10–4.12 (В2), 9.41–9.46 (Рост); 6 открытых вопросов | [40_BUSINESS_PLAN_SYNC.md](40_BUSINESS_PLAN_SYNC.md) | 2026-10-12 |
-| 2 | Новые задачи, ROADMAP, LAUNCH_CHECKLIST, трассировка (Opus) | готово: ВОЛНА-1 54 поз. / 89 сесс., критический путь 19; ВОЛНА-2 26 / 43 (решения владельца после промта 02: лёгкий засев, 4.2/4.5a/8.4 в ВОЛНЕ-2); заморожено 5 / 8; всего 80 файлов, 85 поз., 140 сесс.; новые 2.15, 2.16, 4.10–4.12, Рост 9.41–9.46; `check_traceability.py` — 0 ошибок. Перепроверка (Opus): засев в 6.7 больше не открывает переписку/сделки/избранное/сохранённые поиски, 05-Q3/05-Q4 в 6.7; порядок 2.1→1.14 по согласию партнёра; 2.13↔2.16; 3.5 без пикселей; цепочка ВОЛНЫ-2 24; LAUNCH_CHECKLIST — описание волн и `C2C_ENABLED` | [../../ROADMAP.md](../../ROADMAP.md), [24_TRACEABILITY.md](24_TRACEABILITY.md), [../LAUNCH_CHECKLIST.md](../LAUNCH_CHECKLIST.md) | 2026-10-12 |
+| 1 | Discrepancy table BP ↔ ROADMAP | done: WAVE-1 57 items / ≈93 sessions (−12 leave, +12 added); frozen 8 sessions; new 2.15, 2.16 (W1), 4.10–4.12 (W2), 9.41–9.46 (Growth); 6 open questions | [40_BUSINESS_PLAN_SYNC.md](40_BUSINESS_PLAN_SYNC.md) | 2026-10-12 |
+| 2 | New tasks, ROADMAP, LAUNCH_CHECKLIST, traceability (Opus) | done: WAVE-1 54 items / 89 sessions, critical path 19; WAVE-2 26 / 43 (owner's decisions after prompt 02: light seeding, 4.2/4.5a/8.4 in WAVE-2); frozen 5 / 8; total 80 files, 85 items, 140 sessions; new 2.15, 2.16, 4.10–4.12, Growth 9.41–9.46; `check_traceability.py` — 0 errors. Re-check (Opus): seeding in 6.7 no longer opens correspondence/deals/favorites/saved searches, 05-Q3/05-Q4 in 6.7; order 2.1→1.14 by the partner's agreement; 2.13↔2.16; 3.5 without pixels; WAVE-2 chain 24; LAUNCH_CHECKLIST — description of the waves and `C2C_ENABLED` | [../../ROADMAP.md](../../ROADMAP.md), [24_TRACEABILITY.md](24_TRACEABILITY.md), [../LAUNCH_CHECKLIST.md](../LAUNCH_CHECKLIST.md) | 2026-10-12 |

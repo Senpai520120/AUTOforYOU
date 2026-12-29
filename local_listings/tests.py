@@ -71,11 +71,11 @@ def _listing_payload(region, city, **extra):
 
 
 def _make_listing(owner, region, city, status_val=LocalListing.Status.ACTIVE, **kw):
-    # Тонкая обёртка: в этом файле регион/город передаются позиционно, статус — status_val.
+    # A thin wrapper: in this file region/city are passed positionally, the status — status_val.
     return make_local_listing(owner, status=status_val, region=region, city=city, **kw)
 
 
-# ─── Тест: нова подача → pending ──────────────────────────────────────────────
+# ─── Test: new submission → pending ──────────────────────────────────────────
 
 class TestLocalListingCreate(APITestCase):
     def setUp(self):
@@ -109,8 +109,8 @@ class TestLocalListingCreate(APITestCase):
         self.assertEqual(r.status_code, 400)
 
     def test_phone_not_in_list_response(self):
-        # Публичный список показывает только ACTIVE: создаём такое объявление напрямую,
-        # иначе (pending через API) список пуст и проверка ничего не проверяет.
+        # The public list shows only ACTIVE: we create such a listing directly,
+        # otherwise (pending via the API) the list is empty and the check verifies nothing.
         _make_listing(self.user, self.region, self.city, status_val=LocalListing.Status.ACTIVE,
                       contact_phone='+380501234567')
         self.client.credentials()
@@ -122,7 +122,7 @@ class TestLocalListingCreate(APITestCase):
             self.assertNotIn('contact_phone', item)
 
 
-# ─── Тест: модерація (approve / reject) ───────────────────────────────────────
+# ─── Test: moderation (approve / reject) ─────────────────────────────────────
 
 class TestModerationService(APITestCase):
     def setUp(self):
@@ -161,8 +161,8 @@ class TestModerationService(APITestCase):
         self.assertEqual(r.data['rejection_reason'], 'Тест')
 
     def test_rejected_listing_hidden_from_stranger(self):
-        # Раніше стороннiй бачив саме оголошення, а маскувалася тільки причина
-        # відхилення. Тепер не-ACTIVE оголошення недоступне цілком.
+        # Before, an outsider saw the listing itself, and only the rejection reason was masked.
+        # Now a non-ACTIVE listing is fully unavailable.
         reject_listing(self.listing, self.admin, reason='Таємна причина')
         stranger = make_user('stranger@test.com')
         self.client = auth_client(stranger)
@@ -175,7 +175,7 @@ class TestModerationService(APITestCase):
         self.assertEqual(r.data['count'], 0)
 
 
-# ─── Тест: ремодерація при редагуванні ────────────────────────────────────────
+# ─── Test: re-moderation on editing ──────────────────────────────────────────
 
 class TestRemoderation(APITestCase):
     def setUp(self):
@@ -251,7 +251,7 @@ class TestRemoderation(APITestCase):
         self.assertEqual(self.listing.rejection_reason, '')
 
 
-# ─── Тест: ліміт оголошень ────────────────────────────────────────────────────
+# ─── Test: listing limit ─────────────────────────────────────────────────────
 
 class TestLocalListingLimit(APITestCase):
     def setUp(self):
@@ -291,7 +291,7 @@ class TestLocalListingLimit(APITestCase):
         self.assertEqual(r.status_code, 400)
 
 
-# ─── Тест: права власника ─────────────────────────────────────────────────────
+# ─── Test: owner rights ──────────────────────────────────────────────────────
 
 class TestLocalListingOwnership(APITestCase):
     def setUp(self):
@@ -338,7 +338,7 @@ class TestLocalListingOwnership(APITestCase):
         self.assertEqual(r.data['count'], 0)
 
 
-# ─── Тест: мої оголошення (кабінет) ──────────────────────────────────────────
+# ─── Test: my listings (cabinet) ─────────────────────────────────────────────
 
 class TestMyListings(APITestCase):
     def setUp(self):
@@ -371,7 +371,7 @@ class TestMyListings(APITestCase):
         self.assertEqual(r.data['count'], 0)
 
 
-# ─── Тест: фільтри ────────────────────────────────────────────────────────────
+# ─── Test: filters ───────────────────────────────────────────────────────────
 
 class TestLocalListingFilters(APITestCase):
     def setUp(self):
@@ -380,7 +380,7 @@ class TestLocalListingFilters(APITestCase):
         self.r2 = Region.objects.create(name='Одеська область', slug='odeska')
         self.c1 = City.objects.create(region=self.r1, name='Київ', slug='kyiv')
         self.c2 = City.objects.create(region=self.r2, name='Одеса', slug='odesa')
-        # 6.7 (05-Q3): цена в каталоге считается в USD по курсу на момент сохранения.
+        # 6.7 (05-Q3): the price in the catalog is computed in USD at the rate at the time of saving.
         cache.clear()
         self.addCleanup(cache.clear)
         ExchangeRate.objects.create(from_currency='UAH', to_currency='USD', rate=Decimal('0.025'), date=timezone.localdate())
@@ -418,7 +418,7 @@ class TestLocalListingFilters(APITestCase):
         self.assertNotIn(self.l1.pk, ids)
 
     def test_invalid_price_param_returns_400_with_key(self):
-        # 2.17 (B6): нечисловая/бесконечная цена на публичном каталоге - 400 с ключом параметра, не 500.
+        # 2.17 (B6): a non-numeric/infinite price in the public catalog — 400 with the parameter key, not 500.
         for name in ('price_min', 'price_max'):
             for bad in ('abc', '1e999', '--', 'NaN', 'Infinity', '-Infinity'):
                 with self.subTest(param=name, value=bad):
@@ -449,7 +449,7 @@ class TestLocalListingFilters(APITestCase):
         self.assertNotIn(hidden.pk, ids)
 
 
-# ─── Тест: VIN prefill ────────────────────────────────────────────────────────
+# ─── Test: VIN prefill ───────────────────────────────────────────────────────
 
 class TestVinPrefill(APITestCase):
     def test_vin_prefill_from_nhtsa(self):
@@ -498,7 +498,7 @@ class TestVinPrefill(APITestCase):
         self.assertEqual(r.status_code, 400)
 
 
-# ─── Тест: регіони ────────────────────────────────────────────────────────────
+# ─── Test: regions ───────────────────────────────────────────────────────────
 
 class TestRegionsAPI(APITestCase):
     def test_regions_list(self):
@@ -510,12 +510,12 @@ class TestRegionsAPI(APITestCase):
     def test_cities_by_region(self):
         region = Region.objects.create(name='Тест-регіон', slug='test-reg-api')
         City.objects.create(region=region, name='Тест-місто', slug='test-city-api', is_major=True)
-        City.objects.create(region=region, name='Тест-село', slug='test-village-api')  # 8.2: не в быстром списке
+        City.objects.create(region=region, name='Тест-село', slug='test-village-api')  # 8.2: not in the quick list
         r = self.client.get(f'/api/v1/local/regions/{region.pk}/cities/')
         self.assertEqual([c['name'] for c in r.data], ['Тест-місто'])
 
 
-# ─── Тест: фото оголошень ─────────────────────────────────────────────────────
+# ─── Test: listing photos ────────────────────────────────────────────────────
 
 
 def _make_image_file(name='photo.jpg', fmt='JPEG', size=(100, 100), content_type='image/jpeg'):
@@ -530,7 +530,7 @@ def _make_image_file(name='photo.jpg', fmt='JPEG', size=(100, 100), content_type
 class TestListingImageUpload(APITestCase):
     def setUp(self):
         self.media_root = use_temp_media(self)
-        cache.clear()  # счётчики throttle 'uploads' не переходят между тестами
+        cache.clear()  # throttle 'uploads' counters do not carry over between tests
         self.owner = make_user('owner@img.com')
         self.other = make_user('other@img.com')
         self.admin = make_staff('adm@img.com', superuser=True)
@@ -596,7 +596,7 @@ class TestListingImageUpload(APITestCase):
         r = self.client.post(self.url, {'images': _make_image_file()}, format='multipart')
         self.assertEqual(r.status_code, 201)
 
-    # ─── 23-D19: тип по содержимому, размер, EXIF, имя (задача 1.10) ──────────
+    # ─── 23-D19: type by content, size, EXIF, name (task 1.10) ───────────────────
 
     @override_settings(LOCAL_LISTING_PHOTO_MAX_SIZE_MB=1, UPLOAD_IMAGE_MAX_SIZE_MB=50)
     def test_file_over_c2c_limit_rejected(self):
@@ -649,7 +649,7 @@ class TestListingImageUpload(APITestCase):
         self.assertFalse(LocalListingImage.objects.filter(listing=self.listing).exists())
 
     def test_db_failure_leaves_no_orphan_files(self):
-        # Вторая строка падает уже после записи файла: строки откатываются, файлы удаляются.
+        # The second row fails only after the file is written: the rows are rolled back, the files are deleted.
         self._auth(self.owner)
         original = LocalListingImage.save
         calls = []
@@ -678,7 +678,7 @@ class TestListingImageUpload(APITestCase):
         self.assertEqual(r.status_code, 429)
 
     def test_existing_string_values_untouched(self):
-        # Уже сохранённые значения (строка-путь) поле не трогает.
+        # The field does not touch values already saved (a path string).
         img = LocalListingImage.objects.create(listing=self.listing, image='old/name.jpg')
         img.is_primary = True
         img.save()
@@ -687,7 +687,7 @@ class TestListingImageUpload(APITestCase):
 
 
 class TestLocalListingImageAdminUpload(APITestCase):
-    """Точка 2: inline фото в админке C2C — ошибка поля, а не 500; файл очищен."""
+    """Point 2: inline photo in the C2C admin — a field error, not 500; the file is cleaned."""
 
     def setUp(self):
         use_temp_media(self)
@@ -763,7 +763,7 @@ class TestListingImageDelete(APITestCase):
 
 
 class TestForeignListingImageViaOwnListing(APITestCase):
-    """23-D14: фото чужого объявления нельзя тронуть через pk СВОЕГО объявления (IDOR по img_id)."""
+    """23-D14: a photo of someone else's listing cannot be touched via the pk of YOUR listing (IDOR by img_id)."""
 
     def setUp(self):
         self.attacker = make_user('idor_attacker@img.com')
@@ -833,7 +833,7 @@ class TestListingImageSetPrimary(APITestCase):
         self.assertEqual(r.status_code, 404)
 
 
-# ─── Тести: термін дії та Celery-задачі ──────────────────────────────────────
+# ─── Tests: validity period and Celery tasks ─────────────────────────────────
 
 
 def _make_tariff(code='test_renew', ttype='renew', price='49.00', days=30):
@@ -846,7 +846,7 @@ def _make_tariff(code='test_renew', ttype='renew', price='49.00', days=30):
 
 class TestExpiresAt(APITestCase):
     def setUp(self):
-        cache.clear()  # счётчики троттлинга каталога от предыдущих классов (LocMem не откатывается)
+        cache.clear()  # catalog throttle counters from previous classes (LocMem is not rolled back)
         self.region = _make_region('exp-обл')
         self.city = _make_city(self.region, 'exp-місто')
         self.owner = make_user('exp@test.com')
@@ -910,7 +910,7 @@ class TestExpiryTasks(APITestCase):
         self.assertEqual(listing.status, LocalListing.Status.EXPIRED)
 
     def test_expire_skips_listing_renewed_after_selection(self):
-        """Владелец продлил объявление между выборкой и UPDATE: остаётся active, уведомления нет."""
+        """The owner renewed the listing between the selection and the UPDATE: it stays active, no notification."""
         from django.db.models.query import QuerySet
 
         from notifications.models import Notification
@@ -922,7 +922,7 @@ class TestExpiryTasks(APITestCase):
         pk = listing.pk
 
         def renew_then_update(qs, **kwargs):
-            # «Продление» происходит после того, как задача выбрала объявление.
+            # The «Продление» (renewal) happens after the task has selected the listing.
             original_update(LocalListing.objects.filter(pk=pk), expires_at=timezone.now() + timedelta(days=30))
             return original_update(qs, **kwargs)
 
@@ -947,7 +947,7 @@ class TestExpiryTasks(APITestCase):
         self.assertFalse(listing.expiry_warned)
 
 
-# ─── Тести: promote endpoint + callback ──────────────────────────────────────
+# ─── Tests: promote endpoint + callback ──────────────────────────────────────
 
 
 @override_settings(LIQPAY_PUBLIC_KEY='test_pub', LIQPAY_PRIVATE_KEY='test_priv')
@@ -1062,7 +1062,7 @@ class TestPromoteEndpoint(APITestCase):
         self.assertEqual(self._promote_with_status('active', top).status_code, 201)
 
     def test_promote_renew_is_closed_for_every_status_404(self):
-        # 4.3a (Q9): платного продления нет, даже если тариф RENEW включён в админке
+        # 4.3a (Q9): there is no paid renewal, even if the RENEW tariff is enabled in the admin
         for status_ in ('active', 'expired', 'sold', 'pending'):
             with self.subTest(status=status_):
                 self.assertEqual(self._promote_with_status(status_, _make_tariff()).status_code, 404)
@@ -1098,7 +1098,7 @@ class TestCallbackAppliesTariff(APITestCase):
         import json
 
         from django.conf import settings
-        private_key = settings.LIQPAY_PRIVATE_KEY  # 'test_priv' из override_settings класса
+        private_key = settings.LIQPAY_PRIVATE_KEY  # 'test_priv' from the class's override_settings
         payload = {
             'order_id': payment.order_id,
             'status': liqpay_status,
@@ -1152,7 +1152,7 @@ class TestCallbackAppliesTariff(APITestCase):
     def test_renew_revives_expired_listing(self):
         self.listing.status = LocalListing.Status.EXPIRED
         self.listing.expires_at = timezone.now() - timedelta(days=1)
-        self.listing.moderated_at = timezone.now() - timedelta(days=5)  # одобрено и не правилось (B1)
+        self.listing.moderated_at = timezone.now() - timedelta(days=5)  # approved and not edited (B1)
         self.listing.save(update_fields=['status', 'expires_at', 'moderated_at'])
         tariff = _make_tariff('cb_renew2', 'renew', '49.00', 30)
         payment = self._create_payment(tariff)
@@ -1162,7 +1162,7 @@ class TestCallbackAppliesTariff(APITestCase):
         self.assertEqual(self.listing.status, LocalListing.Status.ACTIVE)
 
     def test_edit_expired_then_renew_callback_does_not_publish(self):
-        # правка EXPIRED -> PENDING; оплаченный ранее RENEW не должен сделать непроверенное объявление ACTIVE
+        # edit EXPIRED -> PENDING; a previously paid RENEW must not make an unverified listing ACTIVE
         self.listing.status = LocalListing.Status.EXPIRED
         self.listing.save(update_fields=['status'])
         payment = self._create_payment(_make_tariff('cb_renew3', 'renew', '49.00', 30))
@@ -1196,7 +1196,7 @@ class TestCallbackAppliesTariff(APITestCase):
 
 class TestCatalogTopSorting(APITestCase):
     def setUp(self):
-        cache.clear()  # счётчики троттлинга каталога от предыдущих классов (LocMem не откатывается)
+        cache.clear()  # catalog throttle counters from previous classes (LocMem is not rolled back)
         self.region = _make_region('sort-обл')
         self.city = _make_city(self.region, 'sort-місто')
         self.owner = make_user('sort@test.com')
@@ -1219,11 +1219,11 @@ class TestCatalogTopSorting(APITestCase):
         self.assertLess(ids.index(top.id), ids.index(normal.id))
 
 
-# ─── C2C-6: Захист контактів ──────────────────────────────────────────────────
+# ─── C2C-6: Contact protection ───────────────────────────────────────────────
 
 class TestContactEndpoint(APITestCase):
     def setUp(self):
-        cache.clear()  # счётчики троттлинга каталога от предыдущих классов (LocMem не откатывается)
+        cache.clear()  # catalog throttle counters from previous classes (LocMem is not rolled back)
         self.owner = make_user('cowner@test.com')
         self.buyer = make_user('cbuyer@test.com')
         self.region = _make_region('Контакт-область')
@@ -1267,7 +1267,7 @@ class TestContactEndpoint(APITestCase):
         self.assertEqual(r.status_code, 404)
 
 
-# ─── C2C-6: Антиспам у оголошеннях ───────────────────────────────────────────
+# ─── C2C-6: Anti-spam in listings ────────────────────────────────────────────
 
 class TestAntispamListing(CleanCacheTestCase, APITestCase):
     def setUp(self):
@@ -1308,7 +1308,7 @@ class TestAntispamListing(CleanCacheTestCase, APITestCase):
         self.assertFalse(listing.has_contact_in_text)
 
 
-# ─── C2C-6: Бан користувача ───────────────────────────────────────────────────
+# ─── C2C-6: User ban ─────────────────────────────────────────────────────────
 
 class TestBannedUser(APITestCase):
     def setUp(self):
@@ -1345,13 +1345,13 @@ class TestBannedUser(APITestCase):
         self.assertEqual(r.status_code, 401)
 
 
-# ─── Видимість оголошень за статусом (деталь + контакт) ───────────────────────
+# ─── Listing visibility by status (detail + contact) ─────────────────────────
 
 class TestListingVisibilityByStatus(APITestCase):
     """
-    Три в'ю на одну сутність раніше мали три різних правила видимості:
-    список фільтрував ACTIVE, contact — ACTIVE+PENDING, а деталь не фільтрувала
-    зовсім. Через це адмін-екшен «сховати оголошення» нічого не ховав.
+    Three views of one entity used to have three different visibility rules:
+    the list filtered ACTIVE, contact — ACTIVE+PENDING, and the detail did not filter
+    at all. Because of this the admin action «сховати оголошення» (hide the listing) hid nothing.
     """
 
     def setUp(self):
@@ -1379,7 +1379,7 @@ class TestListingVisibilityByStatus(APITestCase):
         self.assertEqual(self._get_detail().status_code, 200)
 
     def test_hidden_listing_unavailable_to_stranger(self):
-        # Саме цей сценарій і має закривати адмін-екшен hide_listing.
+        # This very scenario is what the hide_listing admin action must cover.
         self._set_status(LocalListing.Status.HIDDEN)
         self.client = auth_client(self.stranger)
         self.assertEqual(self._get_detail().status_code, 404)
@@ -1397,7 +1397,7 @@ class TestListingVisibilityByStatus(APITestCase):
         self.assertEqual(self._get_detail().status_code, 200)
 
     def test_contact_not_exposed_before_moderation(self):
-        # Телефон не має віддаватися, доки оголошення не пройшло модерацію.
+        # The phone must not be returned until the listing has passed moderation.
         self._set_status(LocalListing.Status.PENDING)
         self.client = auth_client(self.stranger)
         r = self.client.get(f'/api/v1/local/listings/{self.listing.pk}/contact/')
@@ -1411,20 +1411,20 @@ class TestListingVisibilityByStatus(APITestCase):
         self.assertIn('contact_phone', r.data)
 
 
-# ─── N+1 в каталозі ───────────────────────────────────────────────────────────
+# ─── N+1 in the catalog ──────────────────────────────────────────────────────
 
 class TestCatalogQueryCount(APITestCase):
     """
-    Кількість запитів не має залежати від кількості оголошень.
+    The number of queries must not depend on the number of listings.
 
-    До правки серіалізатор рахував бейдж продавця окремим COUNT на кожну
-    позицію: каталог з 20 оголошень давав 23 запити, з них 20 однакових.
-    У кабінеті було гірше — там ще середня оцінка й лічильник угод, тобто
-    по три запити на позицію.
+    Before the fix the serializer counted the seller badge with a separate COUNT for each
+    item: a catalog of 20 listings made 23 queries, 20 of them identical.
+    In the cabinet it was worse — there was also the average rating and the deal counter, i.e.
+    three queries per item.
     """
 
     def setUp(self):
-        cache.clear()  # счётчики троттлинга каталога от предыдущих классов (LocMem не откатывается)
+        cache.clear()  # catalog throttle counters from previous classes (LocMem is not rolled back)
         self.owner = make_user('qc_owner@test.com')
         self.region = _make_region('QC-область')
         self.city = _make_city(self.region, 'QC-місто')
@@ -1432,8 +1432,8 @@ class TestCatalogQueryCount(APITestCase):
             _make_listing(self.owner, self.region, self.city, model=f'Model{i}')
 
     def test_catalog_query_count_is_flat(self):
-        # COUNT для пагінації + id сторінки + вибірка оголошень + prefetch зображень + prefetch історії цін.
-        # Статистика продавця приходить підзапитами всередині основної вибірки.
+        # COUNT for pagination + page ids + listing selection + image prefetch + price history prefetch.
+        # The seller's statistics come as subqueries inside the main selection.
         with self.assertNumQueries(5):
             resp = self.client.get('/api/v1/local/listings/')
             _ = resp.data
@@ -1442,7 +1442,7 @@ class TestCatalogQueryCount(APITestCase):
         self.assertEqual(resp.data['count'], 5)
 
     def test_catalog_does_not_scale_with_listings(self):
-        """Вчетверо більше оголошень — та сама кількість запитів."""
+        """Four times more listings — the same number of queries."""
         for i in range(15):
             _make_listing(self.owner, self.region, self.city, model=f'Extra{i}')
 
@@ -1464,8 +1464,8 @@ class TestCatalogQueryCount(APITestCase):
         self.assertEqual(len(set(ids)), 25)
 
     def test_my_listings_query_count_is_flat(self):
-        # Кабінет використовує LocalListingOwnerSerializer — там ще середня
-        # оцінка й лічильник угод, тобто найгірший випадок до правки.
+        # The cabinet uses LocalListingOwnerSerializer — it also has the average
+        # rating and the deal counter, i.e. the worst case before the fix.
         self.client = auth_client(self.owner)
 
         with self.assertNumQueries(7):  # +1: SiteSettings (reminder threshold for can_renew), +1: tab counters (9.14)
@@ -1475,7 +1475,7 @@ class TestCatalogQueryCount(APITestCase):
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
 
     def test_seller_stats_still_correct(self):
-        """Підзапити мають рахувати те саме, що й попередні окремі запити."""
+        """The subqueries must count the same as the previous separate queries."""
         from deals.models import Deal
 
         listing = LocalListing.objects.filter(owner=self.owner).first()
@@ -1491,12 +1491,12 @@ class TestCatalogQueryCount(APITestCase):
         resp = self.client.get(f'/api/v1/local/listings/{listing.pk}/')
 
         self.assertEqual(resp.data['seller_deal_count'], 3)
-        # SELLER_BADGE_THRESHOLD за замовчуванням 3
+        # SELLER_BADGE_THRESHOLD defaults to 3
         self.assertTrue(resp.data['seller_has_badge'])
 
 
 class TestOwnerNameAndIsOwner(APITestCase):
-    """Задача 1.9 (05-S3, 10-S1): owner_name без email, is_owner только владельцу."""
+    """Task 1.9 (05-S3, 10-S1): owner_name without email, is_owner only for the owner."""
 
     def setUp(self):
         self.region = _make_region('Імена область')
@@ -1532,7 +1532,7 @@ class TestOwnerNameAndIsOwner(APITestCase):
 
 
 class TestModerationAuditLog(APITestCase):
-    """1.13: модерация пишет журнал, повторная модерация не затирает прошлые записи."""
+    """1.13: moderation writes the journal; repeated moderation does not overwrite past records."""
 
     def setUp(self):
         self.moderator = make_moderator()
@@ -1564,14 +1564,14 @@ class TestModerationAuditLog(APITestCase):
 
 
 class TestModerationRaceWithBlock(APITestCase):
-    """Ревью 1.13: объявление, скрытое блокировкой после выборки, не становится active."""
+    """Review 1.13: a listing hidden by a block after the selection does not become active."""
 
     def test_stale_pending_not_approved_after_block(self):
         from audit.models import AuditAction, AuditLog
         from users.services import block_user
         owner = make_user()
         listing = make_local_listing(owner, status=LocalListing.Status.PENDING)
-        stale = LocalListing.objects.get(pk=listing.pk)  # выборка экшена до блокировки
+        stale = LocalListing.objects.get(pk=listing.pk)  # action selection before locking
         block_user(owner, None, 'Спам')
         with patch('local_listings.services._notify_owner') as notify:
             approve_listing(stale, make_moderator())
@@ -1591,7 +1591,7 @@ class TestModerationRaceWithBlock(APITestCase):
         self.assertEqual(listing.status, LocalListing.Status.PENDING)
 
 
-# ─── Задача 4.2: форма объявления ─────────────────────────────────────────────
+# ─── Task 4.2: listing form ──────────────────────────────────────────────────
 
 @override_settings(C2C_PUBLIC_POSTING_ENABLED=True)
 class TestListingForm42(APITestCase):
@@ -1731,7 +1731,7 @@ class TestLocalConfig42(APITestCase):
 
 @override_settings(C2C_PUBLIC_POSTING_ENABLED=True)
 class TestListingForm42Review(APITestCase):
-    """Ревью 4.2: права owner-эндпоинта, currency существенна, лимит для брокера."""
+    """Review 4.2: rights of the owner endpoint, currency is substantive, the limit for a broker."""
 
     def setUp(self):
         cache.clear()

@@ -1,38 +1,39 @@
 /**
- * E2E: каталог імпорту з США та калькулятор вартості «під ключ».
+ * E2E: import catalog from the USA and the turnkey cost calculator.
  *
- * Запуск:
- *   docker compose up -d          (з кореня репозиторію)
+ * Run:
+ *   docker compose up -d          (from the repository root)
  *   cd frontend && npx playwright test
  */
 import { test, expect } from './fixtures';
 import { fillCalcForm } from './helpers/calc-form';
 
-// Текст заголовка демо-банера. Навмисно не збігається з текстом у футері
-// («Тестові тарифи — всі розрахунки є демонстраційними»), інакше перевірка
-// відсутності банера ловила б футер і завжди була б хибною.
+// Text of the demo banner heading. Deliberately does not match the text in the footer
+// («Тестові тарифи — всі розрахунки є демонстраційними»), otherwise the check for the banner's absence
+// would catch the footer and always be false.
 const DEMO_BANNER = 'Тестові тарифи — розрахунок демонстраційний';
 
-test.describe('Каталог імпорту з США @smoke', () => {
-  test.fixme('2.8 → модуль заморожено до 2.9/2.10/2.11/3.3: сторінка каталогу відповідає 200 і рендерить заголовок', async ({ page }) => {
+test.describe('Import catalog from USA @smoke', () => {
+  test.fixme('2.8 → module frozen until 2.9/2.10/2.11/3.3: the catalog page responds 200 and renders the heading', async ({ page }) => {
     const resp = await page.goto('/listings');
     expect(resp?.status()).toBe(200);
     await expect(page).toHaveTitle(/AUTOforYOU/);
     await expect(page.getByRole('heading', { name: 'Лоти з аукціонів' })).toBeVisible();
   });
 
-  test.fixme('2.8 → модуль заморожено до 2.9/2.10/2.11/3.3: демо-банер на каталозі не показується', async ({ page }) => {
-    // DemoBanner рендериться тільки на /calculator і всередині CalcBreakdown.
-    // Раніше цей тест називався «demo banner is visible on catalog page»,
-    // оголошував локатор банера і не перевіряв його — був зеленим завжди.
+  test.fixme('2.8 → module frozen until 2.9/2.10/2.11/3.3: the demo banner is not shown on the catalog', async ({ page }) => {
+    // DemoBanner is rendered only on /calculator and inside CalcBreakdown.
+    // This test used to be called «demo banner is visible on catalog page», declared the banner locator and
+    // never
+    // checked it — it was always green.
     await page.goto('/listings');
     await expect(page.getByText(DEMO_BANNER)).toHaveCount(0);
   });
 });
 
-test.describe('Калькулятор вартості', () => {
-  // Банер — за is_demo з API (2.6): на сид-тарифах (неперевірених) він видно.
-  test('форма містить підписані поля і демо-банер', async ({ page }) => {
+test.describe('Cost calculator', () => {
+  // The banner is shown by is_demo from the API (2.6): on seed tariffs (unverified) it is visible.
+  test('form contains labeled fields and the demo banner', async ({ page }) => {
     await page.goto('/calculator');
     await expect(page).toHaveTitle(/AUTOforYOU/);
 
@@ -44,7 +45,7 @@ test.describe('Калькулятор вартості', () => {
     await expect(page.getByText(DEMO_BANNER).first()).toBeVisible();
   });
 
-  test('розрахунок повертає повну деталізацію вартості', async ({ page }) => {
+  test('calculation returns the full cost breakdown', async ({ page }) => {
     await page.goto('/calculator');
 
     await page.getByLabel('Ціна аукціону ($)', { exact: true }).fill('5000');
@@ -53,8 +54,8 @@ test.describe('Калькулятор вартості', () => {
     await fillCalcForm(page);
     await page.getByRole('button', { name: 'Розрахувати' }).click();
 
-    // Раніше тут стояв if (count > 0) навколо кліку і waitForTimeout(3000):
-    // тест був зеленим навіть якщо кнопки не існує, а розрахунок не відбувся.
+    // It used to have an if (count > 0) around the click and waitForTimeout(3000):
+    // the test was green even if the button did not exist and the calculation did not happen.
     await expect(
       page.getByRole('heading', { name: 'Деталізація вартості «під ключ»' }),
     ).toBeVisible();
@@ -69,26 +70,26 @@ test.describe('Калькулятор вартості', () => {
     ]) {
       await expect(page.getByRole('cell', { name: article, exact: true })).toBeVisible();
     }
-    // Відсоток пенсійного збору — з applied_rates відповіді (2.6), а не з коду.
+    // The percentage of the pension fee comes from applied_rates of the response (2.6), not from the code.
     await expect(page.getByRole('cell', { name: /^Пенсійний збір \d+(\.\d+)?%$/ })).toBeVisible();
 
-    // Підсумок має бути додатним числом, а не прочерком.
+    // The total must be a positive number, not a dash.
     const total = page.getByRole('row').filter({ hasText: 'РАЗОМ' });
     await expect(total).toBeVisible();
     await expect(total).not.toContainText('—');
   });
 });
 
-test.describe('Обробка помилок', () => {
-  test('невідомий маршрут повертає 404 і сторінку не знайдено', async ({ page }) => {
+test.describe('Error handling', () => {
+  test('unknown route returns 404 and a not-found page', async ({ page }) => {
     const resp = await page.goto('/this-page-does-not-exist-xyz');
     expect(resp?.status()).toBe(404);
     await expect(page.getByRole('heading', { name: 'Сторінку не знайдено' })).toBeVisible();
   });
 });
 
-test.describe('13.18: свіжі оголошення на головній', () => {
-  test('лише з C2C і від порогу; картки ведуть на оголошення, без [DEMO]', async ({ page, request }) => {
+test.describe('13.18: fresh listings on the home page', () => {
+  test('only from C2C and from the threshold; cards lead to listings, without [DEMO]', async ({ page, request }) => {
     const s = await (await request.get('/api/v1/site-settings/')).json();
     const list = s.c2c_enabled ? await (await request.get('/api/v1/local/listings/')).json() : { count: 0 };
     const shown = !!s.home_listings_min && list.count >= s.home_listings_min;

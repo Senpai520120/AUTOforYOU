@@ -1,9 +1,10 @@
-"""Запасные тексты уведомлений (4.7, 06-C5).
+"""Fallback notification texts (4.7, 06-C5).
 
-Начальные значения шаблонов NotificationTemplate (их же кладёт data-миграция) и запасной текст,
-если шаблон в админке пуст или содержит неизвестный плейсхолдер. Без email и ПДн (1.9).
-Плейсхолдеры: {listing} - «Марка Модель Рік», {sender} - публичное имя, {preview} - начало
-сообщения, {rating} - оценка отзыва.
+Initial values of the NotificationTemplate templates (the data migration writes the same ones)
+and a fallback text, used if the template in the admin is empty or contains an unknown placeholder.
+No email or personal data (1.9).
+Placeholders: {listing} - «Марка Модель Рік», {sender} - public name, {preview} - start of the
+message, {rating} - review rating.
 """
 
 DEFAULT_TEMPLATES = {
@@ -23,7 +24,7 @@ DEFAULT_TEMPLATES = {
     'deal_confirmed': ('Угоду підтверджено', 'Покупець підтвердив угоду за оголошенням {listing}.'),
     'deal_cancelled': ('Угоду скасовано', 'Учасник скасував угоду за оголошенням {listing}.'),
     'review_received': ('Новий відгук', 'Покупець залишив відгук {rating}★ про вас.'),
-    # 4.5a: модераторам; {who} - «Користувач #id (маска email)» або «Гість (хеш abcd1234…)», телефонів немає.
+    # 4.5a: to moderators; {who} - «Користувач #id (маска email)» or «Гість (хеш abcd1234…)», no phone numbers.
     'contact_anomaly': ('Масовий перегляд телефонів', '{who} переглянув телефони {count} оголошень за добу.'),
     # 4.5b (05-Q9): moderators get the queue/report notices; the owner gets the reason; the reporter gets no details.
     'moderation_pending': ('Нове оголошення на модерації', '{listing}: оголошення чекає перевірки в черзі модерації.'),
@@ -47,7 +48,7 @@ DEFAULT_TEMPLATES = {
         'Заявка {number}: {status}',
         'Стан вашої заявки на пригон змінився. Усі заявки — у «Мої заявки на пригон».',
     ),
-    # 4.3a (Q9): строк оголошення; {listing} - «Марка Модель Рік», {days} - скільки днів лишилось. Продовження безкоштовне.
+    # 4.3a (Q9): ad term; {listing} - «Марка Модель Рік», {days} - how many days are left. Renewal is free.
     'listing_expiring': (
         'Оголошення «{listing}» завершується через {days} дн.',
         'Продовжте безкоштовно в кабінеті одним кліком, щоб воно залишалось у каталозі.',

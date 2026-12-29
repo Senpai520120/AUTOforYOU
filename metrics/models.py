@@ -2,7 +2,7 @@ from django.db import models
 
 
 class MetricKey(models.TextChoices):
-    """Ключи счётчиков. Новый ключ - одной строкой (8.8 и этап 9 расширяют перечень)."""
+    """Counter keys. A new key is one line (8.8 and stage 9 extend the list)."""
     CALCULATOR_VISIT = 'calculator_visit', 'Візит калькулятора'
     LANDING_VISIT = 'landing_visit', 'Візит лендингу'
     CALCULATION = 'calculation', 'Розрахунок'
@@ -25,7 +25,7 @@ class MetricKey(models.TextChoices):
 
 
 class DailyMetric(models.Model):
-    """Счётчик по дню и ключу. Ни user, ни IP, ни URL, ни иных идентификаторов (бриф §3)."""
+    """Counter per day and key. No user, no IP, no URL, no other identifiers (brief §3)."""
     date = models.DateField('Дата', db_index=True)
     key = models.CharField('Ключ', max_length=40, choices=MetricKey.choices)
     value = models.BigIntegerField('Значення', default=0)

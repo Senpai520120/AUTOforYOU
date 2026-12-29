@@ -1,16 +1,16 @@
 /**
- * E2E (API): JWT у httpOnly-cookie + CSRF (задача 1.3, 23-D20, частина 23-P8).
- * Бекенд через request API; браузерні сценарії фронту — auth-cookie.spec.ts (задача 1.4).
+ * E2E (API): JWT in httpOnly cookie + CSRF (task 1.3, 23-D20, part of 23-P8).
+ * Backend via the request API; browser scenarios of the frontend are in auth-cookie.spec.ts (task 1.4).
  */
 import { test, expect } from './fixtures';
 import { e2ePassword } from './helpers/password';
 
 const GUEST = { cookies: [], origins: [] };
 
-test.describe('Cookie-аутентифікація API', () => {
+test.describe('Cookie authentication API', () => {
   test.use({ storageState: GUEST });
 
-  test('вхід ставить httpOnly-cookie access і refresh', async ({ request }) => {
+  test('login sets httpOnly cookies access and refresh', async ({ request }) => {
     const resp = await request.post('/api/v1/auth/token/', {
       data: { email: 'seller@e2e.test', password: e2ePassword() },
     });
@@ -28,7 +28,7 @@ test.describe('Cookie-аутентифікація API', () => {
     expect(profile.status()).toBe(200);
   });
 
-  test('обхід: POST з cookie без X-CSRFToken → 403', async ({ request }) => {
+  test('bypass: POST with cookie without X-CSRFToken → 403', async ({ request }) => {
     const login = await request.post('/api/v1/auth/token/', {
       data: { email: 'seller@e2e.test', password: e2ePassword() },
     });

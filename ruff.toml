@@ -1,8 +1,8 @@
-# Настройки ruff для Django-проекта
+# ruff settings for the Django project
 target-version = "py312"
 line-length = 120
 
-# Не проверять автогенерённые и служебные файлы
+# Do not check auto-generated and service files
 extend-exclude = [
     "*/migrations/*",
     "frontend",
@@ -11,9 +11,9 @@ extend-exclude = [
 ]
 
 [lint]
-# E,F — базовые ошибки (pyflakes/pycodestyle); I — сортировка импортов
+# E,F — basic errors (pyflakes/pycodestyle); I — import sorting
 select = ["E", "F", "I"]
 
-# RUF012 несовместимо со стилем Django (Meta-классы, DRF-атрибуты)
-# E501 — длина строк, не критично
+# RUF012 does not fit the Django style (Meta classes, DRF attributes)
+# E501 — line length, not critical
 ignore = ["E501"]

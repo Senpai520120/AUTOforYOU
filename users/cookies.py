@@ -1,12 +1,12 @@
-"""Единое место параметров auth-cookie (задача 1.3).
+"""The single place for auth cookie parameters (task 1.3).
 
-access уходит на весь сайт (Path=/), refresh — только на эндпоинты auth
-(refresh и logout), чтобы не светиться в каждом запросе. Следствие для 1.4:
-proxy.ts Next не видит refresh-cookie.
+access goes to the whole site (Path=/), refresh — only to the auth endpoints (refresh and logout),
+so it does not show up in every request. Consequence for 1.4: the Next proxy.ts does not see the refresh
+cookie.
 
-Метка сессии `has_session=1` (задача 1.4) — не httpOnly и без токена: фронт по ней
-понимает, есть ли смысл звать profile/refresh. Без неё гость на каждой загрузке
-страницы делал бы два лишних запроса под анонимный лимит.
+The session mark `has_session=1` (task 1.4) — not httpOnly and without a token: the front end uses it
+to understand whether it makes sense to call profile/refresh. Without it a guest would make two extra requests
+on every page load under the anonymous limit.
 """
 from django.conf import settings
 
@@ -55,7 +55,7 @@ def set_auth_cookies(response, access, refresh=None):
 
 
 def clear_auth_cookies(response):
-    # delete_cookie ставит Max-Age=0; path и domain должны совпасть с set_cookie.
+    # delete_cookie sets Max-Age=0; path and domain must match set_cookie.
     common = _common()
     response.delete_cookie(
         settings.AUTH_COOKIE_ACCESS_NAME, path='/',
@@ -78,7 +78,7 @@ def clear_auth_cookies(response):
 
 
 def set_sso_hint_cookie(response):
-    """Метка SSO-1: вход был через Keycloak. Без токена, не httpOnly - её читает фронт при выходе."""
+    """SSO-1 mark: the login was via Keycloak. No token, not httpOnly — the front end reads it on logout."""
     response.set_cookie(
         settings.AUTH_COOKIE_SSO_HINT_NAME, '1',
         max_age=_lifetime_seconds('REFRESH_TOKEN_LIFETIME'), path='/',

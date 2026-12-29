@@ -1,10 +1,11 @@
 /**
- * E2E: довіра (задача 10.8) - партнер і контакт біля форми, екран після заявки зі строком і кроками,
- * «Про нас», приховування посилань на порожні розділи.
+ * E2E: trust (task 10.8) - partner and contact next to the form, the screen after the lead with the term and
+ * steps,
+ * «About us», hiding links to empty sections.
  *
- * Клієнтські компоненти беруть налаштування з /api/v1/site-settings/ - їх підміняємо через page.route.
- * Серверний рендер (підвал, /about, /prigon) кешується на 60 с і page.route його не перехоплює,
- * тому там перевіряємо стан сиду, а порожній стан - Django-тестами та test.fixme.
+ * Client components take settings from /api/v1/site-settings/ - they are substituted via page.route.
+ * Server rendering (footer, /about, /prigon) is cached for 60 s and page.route does not intercept it,
+ * so there we check the seed state, and the empty state - by Django tests and test.fixme.
  */
 import type { Page, Request } from '@playwright/test';
 import { test, expect } from './fixtures';
@@ -45,8 +46,8 @@ async function submitLead(page: Page) {
   expect(resp.status()).toBe(201);
 }
 
-test.describe('Партнер і контакт біля форми', () => {
-  test('успіх: ім\'я партнера і телефон поруч із кнопкою', async ({ page }) => {
+test.describe('Partner and contact next to the form', () => {
+  test('success: the partner name and phone next to the button', async ({ page }) => {
     await patchSettings(page, { partner_name: '[E2E] Партнер', phone: '+380500000000' });
     await calculate(page);
     const info = page.getByTestId('lead-partner-info');
@@ -54,7 +55,7 @@ test.describe('Партнер і контакт біля форми', () => {
     await expect(info).toContainText('+380500000000');
   });
 
-  test('обхід: без партнера блоку немає, тупик «недоступні» на місці', async ({ page }) => {
+  test('bypass: without a partner there is no block, the dead end «недоступні» stays in place', async ({ page }) => {
     await patchSettings(page, { partner_name: '', partner_consent_text: '' });
     await calculate(page);
     await expect(page.getByText('Заявки онлайн тимчасово недоступні')).toBeVisible();
@@ -62,8 +63,8 @@ test.describe('Партнер і контакт біля форми', () => {
   });
 });
 
-test.describe('Екран після заявки', () => {
-  test('успіх: строк і кроки з налаштувань, HTML у кроці виводиться текстом', async ({ page }) => {
+test.describe('Screen after the lead', () => {
+  test('success: term and steps from the settings, HTML in a step is shown as text', async ({ page }) => {
     await patchSettings(page, {
       lead_response_hours: 4,
       lead_next_steps: '[E2E] Перший крок\n\n[E2E] <b>Другий</b> крок',
@@ -78,7 +79,7 @@ test.describe('Екран після заявки', () => {
     await expect(steps.nth(1)).toHaveText('[E2E] <b>Другий</b> крок');
   });
 
-  test('обхід: без строку й кроків їх немає, стара фраза лишається', async ({ page }) => {
+  test('bypass: without term and steps there are none, the old phrase remains', async ({ page }) => {
     await patchSettings(page, { lead_response_hours: null, lead_next_steps: '' });
     await calculate(page);
     await submitLead(page);
@@ -89,16 +90,16 @@ test.describe('Екран після заявки', () => {
   });
 });
 
-test.describe('Про нас', () => {
+test.describe('About us', () => {
   async function aboutText(request: import('@playwright/test').APIRequestContext): Promise<string> {
     const data = await (await request.get(`${API}/api/v1/site-settings/`)).json();
     return (data.about_text ?? '').trim();
   }
 
-  test('успіх: текст із сиду і посилання в підвалі', async ({ page, request }) => {
+  test('success: text from the seed and a link in the footer', async ({ page, request }) => {
     test.skip(!(await aboutText(request)), 'about_text порожній (стек без e2e_seed)');
     test.setTimeout(120_000);
-    // Сторінка й підвал кешуються на 60 с: якщо їх відкрили до сиду, перезавантажуємо.
+    // The page and the footer are cached for 60 s: if they were opened before the seed, we reload.
     await expect(async () => {
       await page.goto('/about');
       await expect(page.getByTestId('about-text')).toContainText('[E2E]', ONE_LOOK);
@@ -106,7 +107,7 @@ test.describe('Про нас', () => {
     await expect(page.locator('footer').getByRole('link', { name: 'Про нас' })).toBeVisible();
   });
 
-  test('обхід: порожній текст - 404 і немає посилання в підвалі', async ({ page, request }) => {
+  test('bypass: empty text - 404 and no link in the footer', async ({ page, request }) => {
     test.fixme(!!(await aboutText(request)), 'TRUST-1 → 10.8: порожній стан недосяжний на сидованому стеку (покрито Django-тестами)');
     const res = await page.goto('/about');
     expect(res?.status()).toBe(404);
@@ -114,13 +115,13 @@ test.describe('Про нас', () => {
   });
 });
 
-test.describe('Приховування посилань на порожній розділ', () => {
+test.describe('Hiding links to an empty section', () => {
   async function published(request: import('@playwright/test').APIRequestContext): Promise<boolean> {
     const data = await (await request.get(`${API}/api/v1/content/how-it-works/`)).json();
     return data.published === true;
   }
 
-  test('калькулятор: посилання «Як працює пригон» за станом API', async ({ page, request }) => {
+  test('calculator: the link «Як працює пригон» depends on the API state', async ({ page, request }) => {
     const on = await published(request);
     await page.goto('/calculator');
     const link = page.getByTestId('calc-link-how-it-works');
@@ -131,7 +132,7 @@ test.describe('Приховування посилань на порожній �
     }
   });
 
-  test('обхід: порожній розділ - /how-it-works усе ще 200 з how-it-works-empty', async ({ page, request }) => {
+  test('bypass: an empty section - /how-it-works still 200 with how-it-works-empty', async ({ page, request }) => {
     test.fixme(await published(request), 'TRUST-1 → 10.8: на сидованому стеку розділ опубліковано, порожній стан недосяжний');
     const res = await page.goto('/how-it-works');
     expect(res?.status()).toBe(200);

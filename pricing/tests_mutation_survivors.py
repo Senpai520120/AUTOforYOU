@@ -1,8 +1,8 @@
-"""Тесты против выживших мутантов cosmic-ray в pricing/calculator.py (scripts/mutation.sh calculator).
+"""Tests against cosmic-ray survivors in pricing/calculator.py (scripts/mutation.sh calculator).
 
-Каждый тест закрывает конкретную мутацию: границы `>=`/`<=` (тариф в последний день, брекет
-на верхней границе), выбор по равенству строк (порт, валюта), база пенсионного сбора.
-Чистые функции калькулятора, без БД.
+Each test closes a specific mutation: the boundaries `>=`/`<=` (a tariff on its last day, a bracket
+at the upper boundary), choice by string equality (port, currency), the pension levy base.
+Pure calculator functions, no DB.
 """
 from copy import deepcopy
 from dataclasses import replace
@@ -49,7 +49,7 @@ class TierBoundaryTests(SimpleTestCase):
         self.assertIs(lookup_tier([tier], 'copart', '1000', 'public', 'card', 'clean', ON), tier)
 
     def test_tier_of_other_auction_member_or_payment_is_ignored(self):
-        # Чужие значения и «меньше», и «больше» по алфавиту: ловит `==` -> `<=` и `>=`.
+        # Other values, both «less» and «greater» alphabetically: catches `==` -> `<=` and `>=`.
         def tier(pk, **kw):
             base = dict(auction='copart', member_type='public', payment_type='card', title_type='clean',
                         bid_min=D('0'), bid_max=None)
@@ -73,8 +73,8 @@ class PensionBracketTests(SimpleTestCase):
         self.assertIs(pick_pension_bracket([low, high], D('410000'), None), low)
 
     def test_bracket_is_chosen_by_auction_price_in_uah(self):
-        # Брекет по цене аукциона в UAH = 10000 × 41 = 410000 -> ставка 3%.
-        # Мутанты `price * курс` -> `+ - /` дают базу вне брекетов (MissingRate) или другой брекет.
+        # Bracket by the auction price in UAH = 10000 × 41 = 410000 -> rate 3%.
+        # Mutants `price * rate` -> `+ - /` give a base outside the brackets (MissingRate) or another bracket.
         inputs = LandedCostInputs(auction_price_usd=D('10000.00'), engine_cc=2000, fuel_type='petrol',
                                   vehicle_year=2018, calculation_year=2026)
         rates = _make_rates()
@@ -111,7 +111,7 @@ class ExchangeRateTests(SimpleTestCase):
         self.assertIs(pick_exchange_rate([usd_uah, *decoys], 'USD', 'UAH', ON), usd_uah)
 
     def test_stale_only_after_max_age(self):
-        rate = SimpleNamespace(date=date(2026, 5, 29), source='nbu')  # 3 дня до ON
+        rate = SimpleNamespace(date=date(2026, 5, 29), source='nbu')  # 3 days before ON
         fresh = exchange_rate_info(rate, rate, ON, max_age_days=3)
         self.assertIs(fresh['exchange_rate_stale'], False)
         self.assertIsNone(fresh['exchange_rate_warning'])
@@ -132,7 +132,7 @@ class SelectRatesTests(SimpleTestCase):
         self.assertIs(sel.excise, excise)
 
     def test_routes_match_ports_exactly(self):
-        # Ложные маршруты новее и с портами «до» и «после» по алфавиту: ловят `==` -> `<=`/`>=`.
+        # False routes are newer and have ports «before» and «after» alphabetically: catch `==` -> `<=`/`>=`.
         land = _r(1, auction_location='TX', us_port='Houston')
         ocean = _r(2, us_port='Houston', eu_port='Klaipeda')
         eu_ua = _r(3, eu_port='Klaipeda')

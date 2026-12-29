@@ -1,16 +1,16 @@
 /**
- * E2E: реєстрація до кінця (23-P6).
- * Задача 1.6: чекбокс «Мені виповнилося 18 років», капча (у e2e-стеку honeypot), замість
- * /login?registered=1 — екран «Перевірте пошту».
+ * E2E: registration to the end (23-P6).
+ * Task 1.6: the checkbox «Мені виповнилося 18 років», captcha (honeypot in the e2e stack), instead of
+ * /login?registered=1 - the screen «Перевірте пошту».
  */
 import { test, expect } from './fixtures';
 import { e2ePassword } from './helpers/password';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
-test.describe('Реєстрація до кінця (23-P6)', () => {
+test.describe('Registration to the end (23-P6)', () => {
 
-  test('реєстрація → «Перевірте пошту» → вхід → /me з цим email', async ({ page, uniqueEmail }) => {
+  test('registration → «Перевірте пошту» → login → /me with this email', async ({ page, uniqueEmail }) => {
     const password = e2ePassword();
     await page.goto('/register');
     await page.locator('input[type="email"]').fill(uniqueEmail);
@@ -32,7 +32,7 @@ test.describe('Реєстрація до кінця (23-P6)', () => {
     await expect(page.getByText(uniqueEmail).first()).toBeVisible();
   });
 
-  test('дубль email → той самий екран «Перевірте пошту», без розкриття (01-S11)', async ({ page }) => {
+  test('duplicate email → the same screen «Перевірте пошту», without revealing anything (01-S11)', async ({ page }) => {
     const password = e2ePassword();
     await page.goto('/register');
     await page.locator('input[type="email"]').fill('buyer@e2e.test');

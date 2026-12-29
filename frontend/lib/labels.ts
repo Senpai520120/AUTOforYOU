@@ -1,6 +1,6 @@
 import type { LeadStatus } from './types';
 
-/** Підписи статусів заявки для клієнта (шаг 6, задача 2.3). */
+/** Labels of the request statuses for the client (step 6, task 2.3). */
 export const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
   new: 'Нова',
   in_progress: 'У роботі',
@@ -17,12 +17,15 @@ export function leadStatusLabel(status: string, fallback = ''): string {
   return (LEAD_STATUS_LABELS as Record<string, string>)[status] || fallback || status;
 }
 
-/** Згоди (задача 1.14): тексти чекбокса 18+ і помилок, щоб не розмазувати по компонентах. */
+/**
+ * Consents (task 1.14): the texts of the 18+ checkbox and errors, so as not to scatter them across
+ * components.
+ */
 export const COOKIE_SETTINGS_LABEL = 'Налаштування cookie';
 export const AGE_18_LABEL = 'Мені виповнилося 18 років';
 export const AGE_18_REQUIRED = 'Підтвердіть, що вам виповнилося 18 років';
 
-/** Сторінки довіри (задача 2.13). */
+/** Trust pages (task 2.13). */
 export const CUSTOMS_LABEL = 'Розмитнення авто';
 export const SERVICES_LABEL = 'Майстри';
 export const PRICES_LABEL = 'Ціни на послуги';
@@ -33,15 +36,15 @@ export const FAQ_LABEL = 'Питання та відповіді';
 export const HOW_IT_WORKS_SOON = "Інформація скоро з'явиться";
 export const CALC_COST_LABEL = 'Розрахувати вартість';
 
-/** Назви сторінок для хлібних крихт (задача 9.54). */
+/** Page names for the breadcrumbs (task 9.54). */
 export const HOME_LABEL = 'Головна';
 export const CALCULATOR_LABEL = 'Калькулятор вартості';
 export const LANDING_INDEX_LABEL = 'Пригон авто з США';
 
-/** Єдині назви (задача 10.18): розділ каталогу. */
+/** Unified names (task 10.18): the catalog section. */
 export const CATALOG_LABEL = 'Авто в Україні';
 
-/** Підписи нижньої мобільної панелі картки (6.6): уточнюються при приймання в одному місці. */
+/** Labels of the bottom mobile panel of the card (6.6): they are clarified at acceptance, in one place. */
 export const MOBILE_BAR_LABELS = {
   call: 'Подзвонити',
   write: 'Написати',
@@ -49,7 +52,7 @@ export const MOBILE_BAR_LABELS = {
   lead: 'Залишити заявку',
 } as const;
 
-/** Довіра до продавця (задача 8.6). */
+/** Seller trust (task 8.6). */
 export const VERIFIED_DEALER_LABEL = 'Перевірений дилер';
 export const DEALER_PAGE_LABEL = 'Сторінка автосалону';
 export const DEALER_NOT_FOUND = 'Автосалон не знайдено';
@@ -63,7 +66,7 @@ const MONTHS_GENITIVE = [
   'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня',
 ];
 
-/** «2026-03» → «на сайті з березня 2026»; некоректне значення → ''. */
+/** «2026-03» → «на сайті з березня 2026»; an invalid value → ''. */
 export function memberSinceLabel(value: string | null | undefined): string {
   const m = /^(\d{4})-(\d{2})$/.exec(value ?? '');
   if (!m) return '';
@@ -201,7 +204,7 @@ export const IMPORT_STATUS_LABELS: Record<string, string> = {
   in_transit: 'В дорозі', in_stock: 'В наявності', sold: 'Продано',
 };
 
-/** The catalogue of auction lots; «Ціни за моделями» in the menu is the page of models. */
+/** The catalog of auction lots; «Ціни за моделями» in the menu is the page of models. */
 export const LOTS_LABEL = 'Лоти з аукціонів';
 
 export const LOT_FILTER_LABELS = {

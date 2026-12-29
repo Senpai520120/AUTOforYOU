@@ -1,4 +1,4 @@
-"""Безопасное представление аргументов задачи для FailedTask (8.9)."""
+"""Safe representation of the task arguments for FailedTask (8.9)."""
 import re
 import uuid
 
@@ -13,14 +13,14 @@ def _max_len() -> int:
     return int(getattr(settings, 'FAILED_TASK_ARG_MAX_LEN', 64))
 
 
-# 2.17 (E11): открыто хранятся только значения аргументов с этими именами (id объектов, флаги) -
-# оператору нужно понять, КАКУЮ запись обрабатывала упавшая задача. Всё остальное - маска.
-# Новое имя добавлять только если значение точно не ПДн (не email, телефон, токен, IBAN, VIN, текст).
+# 2.17 (E11): only the values of arguments with these names are stored openly (object ids, flags) -
+# the operator needs to understand WHICH record the failed task was processing. Everything else is masked.
+# Add a new name only if the value is definitely not personal data (not email, phone, token, IBAN, VIN, text).
 SAFE_ARG_NAMES = frozenset({'lead_id', 'listing_id', 'user_id', 'seller_id', 'force'})
 
 
 def mask(value) -> str:
-    """Маска по умолчанию: тип и размер, без содержимого."""
+    """The default mask: type and size, without content."""
     if isinstance(value, str):
         return f'<str:{len(value)}>'
     if isinstance(value, (int, float)):
@@ -33,8 +33,9 @@ def mask(value) -> str:
 
 
 def safe_repr(value):
-    """Значение из allowlist имён: int/bool/None/float - как есть; короткая строка без пробелов - после scrub;
-    длинная или с пробелами - только <str:длина>; прочее - тип и длина."""
+    """A value from the allowlist of names: int/bool/None/float - as is; a short string without spaces - after
+scrub;
+    a long one or one with spaces - only <str:length>; anything else - type and length."""
     if value is None or isinstance(value, (bool, int, float)):
         return value
     if isinstance(value, str):
@@ -45,7 +46,8 @@ def safe_repr(value):
 
 
 def _is_plain_id(value) -> bool:
-    """Для allowlist-имён открыто только число, строка из цифр или UUID; прочие строки (токены) - маска."""
+    """For allowlist names only a number, a string of digits or a UUID is shown openly; other strings (tokens) -
+masked."""
     if not isinstance(value, str):
         return True
     if value.isascii() and value.isdigit():
@@ -58,7 +60,7 @@ def _is_plain_id(value) -> bool:
 
 
 def _arg(name, value):
-    # None и bool хранятся открыто под ЛЮБЫМ именем: информации о данных пользователя они не несут.
+    # None and bool are stored openly under ANY name: they carry no information about the user's data.
     if value is None or isinstance(value, bool):
         return value
     if name in SAFE_ARG_NAMES and _is_plain_id(value):
@@ -67,7 +69,8 @@ def _arg(name, value):
 
 
 def safe_args(args, names=None) -> list:
-    """names - имена параметров задачи по порядку (из сигнатуры); позиционный аргумент без имени - маска."""
+    """names - the task parameter names in order (from the signature); a positional argument without a name -
+masked."""
     names = list(names or ())
     return [_arg(names[i] if i < len(names) else None, a) for i, a in enumerate(args or ())]
 
@@ -77,8 +80,8 @@ def safe_kwargs(kwargs) -> dict:
 
 
 def safe_error(exc) -> str:
-    from integrations.base import mask_secrets  # локально: integrations.base тянет модели/настройки
-    text = _DETAIL_RE.sub('', str(exc))  # PG: «DETAIL:  Key (vin)=(...) already exists» - значения полей
+    from integrations.base import mask_secrets  # locally: integrations.base pulls in models/settings
+    text = _DETAIL_RE.sub('', str(exc))  # PG: «DETAIL:  Key (vin)=(...) already exists» - field values
     text = scrub(mask_secrets(text))
     limit = 1000
     return text if len(text) <= limit else text[:limit] + '…'

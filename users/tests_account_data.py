@@ -1,4 +1,4 @@
-"""Профиль, выгрузка данных и удаление аккаунта (задача 1.8, 23-D29, 23-D30, 23-D36)."""
+"""Profile, data export and account deletion (task 1.8, 23-D29, 23-D30, 23-D36)."""
 import json
 import shutil
 import tempfile
@@ -100,7 +100,7 @@ class AccountTestCase(CleanCacheTestCase):
         self.addCleanup(override.disable)
 
 
-# ─── Профиль (PATCH, телефон) ────────────────────────────────────────────────
+# ─── Profile (PATCH, phone) ────────────────────────────────────────────────
 
 class ProfileEditTests(AccountTestCase):
     def setUp(self):
@@ -142,7 +142,7 @@ class ProfileEditTests(AccountTestCase):
         self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
 
 
-# ─── Запрос удаления и отмена ────────────────────────────────────────────────
+# ─── Deletion request and cancellation ────────────────────────────────────────────
 
 @override_settings(SITE_URL='https://site.test', CAPTCHA_PROVIDER='off')
 class AccountDeletionRequestTests(AccountTestCase):
@@ -186,7 +186,7 @@ class AccountDeletionRequestTests(AccountTestCase):
                          status.HTTP_401_UNAUTHORIZED)
         self.assertEqual(self.client.get(PROFILE_URL).status_code, status.HTTP_401_UNAUTHORIZED)
         self.assertEqual(resp.cookies['access']['max-age'], 0)
-        # данные пока на месте: это только период отмены
+        # the data is still in place: this is only the cancellation period
         self.assertEqual((self.user.email, self.user.phone, self.user.is_active), ('del@test.com', '+380501112233', True))
         self.assertIsNone(self.user.deleted_at)
         self.assertEqual(len(mail.outbox), 1)
@@ -260,7 +260,7 @@ class AccountDeletionRequestTests(AccountTestCase):
         self.assertIsNone(self.user.deletion_scheduled_at)
 
 
-# ─── Обезличивание (задача anonymize_due_accounts) ────────────────────────────
+# ─── Anonymization (task anonymize_due_accounts) ────────────────────────────
 
 # Links to the user that `anonymize_user` removes or unlinks.
 CLEARED_ON_DELETION = {
@@ -424,7 +424,7 @@ class AnonymizeTests(AccountTestCase):
         self.assertFalse(self.user.has_usable_password())
         self.assertIsNotNone(self.user.deleted_at)
         self.assertEqual(public_display_name(self.user), DELETED_NAME)
-        # сессии отозваны и сами по себе, не только через is_active=False
+        # sessions are revoked by themselves too, not only via is_active=False
         self.assertEqual(self.user.session_version, 1)
         self.assertTrue(BlacklistedToken.objects.filter(token__user=self.user).exists())
 
@@ -593,7 +593,7 @@ class AnonymizeTests(AccountTestCase):
         self.assertTrue(conv.participants.filter(pk=admin.pk).exists())
 
     def test_cancel_during_task_run_is_respected(self):
-        # Отмена после выборки задачи и до блокировки строки: обезличивать нельзя.
+        # A cancellation after the task selection and before the row lock: must not anonymize.
         self._schedule(days_ago=4)
         real = anonymize_user
 
@@ -619,7 +619,7 @@ class AnonymizeTests(AccountTestCase):
         self.assertFalse(anonymize_user(self.user))
 
 
-# ─── Выгрузка «Мої дані» ─────────────────────────────────────────────────────
+# ─── "My data" export ─────────────────────────────────────────────────────
 
 class DataExportTests(AccountTestCase):
     SECTIONS = {
@@ -717,7 +717,7 @@ class DataExportTests(AccountTestCase):
             self.assertEqual(self.client.get(EXPORT_URL).status_code, status.HTTP_429_TOO_MANY_REQUESTS)
 
 
-# ─── Админка ─────────────────────────────────────────────────────────────────
+# ─── Admin ─────────────────────────────────────────────────────────────────
 
 class AdminAnonymizeTests(AccountTestCase):
     def setUp(self):

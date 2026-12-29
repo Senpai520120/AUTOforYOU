@@ -2,18 +2,21 @@ import { apiGet } from './client';
 import { PaginatedResponse, PaymentHistoryItem, PaymentReceipt, PaymentsConfig, PaymentStatus } from '@/lib/types';
 
 export const paymentsApi = {
-  /** Публічний. Під префіксом C2C: при вимкненому C2C відповідь 404 - викликач трактує це як enabled:false. */
+  /**
+   * Public. Under the C2C prefix: when C2C is disabled the response is 404 — the caller treats it as
+   * enabled:false.
+   */
   getPaymentsConfig: () => apiGet<PaymentsConfig>('/api/v1/payments/config/'),
 
-  /** Статус власного платежу; чужий/неіснуючий - 404. */
+  /** Status of an own payment; someone else's or a nonexistent one — 404. */
   getPayment: (orderId: string) =>
     apiGet<PaymentStatus>(`/api/v1/payments/${encodeURIComponent(orderId)}/`),
 
-  /** 9.14: підтвердження власного оплаченого платежу; інакше 404. */
+  /** 9.14: confirmation of an own paid payment; otherwise 404. */
   getPaymentReceipt: (orderId: string) =>
     apiGet<PaymentReceipt>(`/api/v1/payments/${encodeURIComponent(orderId)}/receipt/`),
 
-  /** Історія власних платежів; при вимкнених платежах - 404. */
+  /** History of own payments; when payments are disabled — 404. */
   getMyPayments: (page = 1) =>
     apiGet<PaginatedResponse<PaymentHistoryItem>>(`/api/v1/payments/mine/?page=${page}`),
 };

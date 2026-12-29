@@ -24,13 +24,16 @@ export const dynamic = 'force-dynamic';
  * listing must not stay visible for a minute (10-Q18). Deduplicated per render for generateMetadata + page.
  */
 const getListing = cache(async (id: string): Promise<LocalListing | null> => {
-  // Не число — нічого не питаємо в API (як sellers/[id]).
+  // Not a number — we ask nothing from the API (like sellers/[id]).
   if (!/^\d{1,10}$/.test(id)) return null;
   const path = `/api/v1/local/listings/${id}/`;
   return (await serverGetAuthed<LocalListing>(path)) ?? (await serverFind<LocalListing>(path, 0));
 });
 
-/** F6: «Схожі оголошення» — активні того ж бренду, без поточного. Збій API = порожній блок. */
+/**
+ * F6: «Схожі оголошення» — active ones of the same brand, without the current one. An API failure = empty
+ * block.
+ */
 async function getSimilar(listing: LocalListing): Promise<LocalListing[]> {
   const qs = new URLSearchParams({ make: listing.make });
   const data = await serverGet<PaginatedResponse<LocalListing>>(`/api/v1/local/listings/?${qs}`, 60);
@@ -39,7 +42,7 @@ async function getSimilar(listing: LocalListing): Promise<LocalListing[]> {
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
-  // Розділ вимкнено або оголошення не публічне: метадані без даних. og:image дає opengraph-image.tsx.
+  // Section disabled or listing not public: metadata without data. og:image is provided by opengraph-image.tsx.
   if (!(await isC2CEnabled())) return { title: 'Оголошення не знайдено' };
   const listing = await getListing(id).catch(() => null);
   if (!listing) return { title: 'Оголошення не знайдено' };

@@ -1,4 +1,4 @@
-"""Флаги заморозки модулей (задача 2.8): middleware, избранное, сигнал, CLI, site-settings, фронт."""
+"""Module freezing flags (task 2.8): middleware, favourites, signal, CLI, site-settings, frontend."""
 import re
 from io import StringIO
 from pathlib import Path
@@ -20,14 +20,15 @@ ALL_OFF = dict(LOTS_ENABLED=False, B2B_ENABLED=False, DEALERS_ENABLED=False, SHI
                SERVICE_WORKS_ENABLED=False, SERVICE_BOOKING_ENABLED=False,
                DIRECT_MESSAGES_ENABLED=False)
 
-# Маршруты /api/v1/vehicles/<vin>/..., не принадлежащие модулю лотов: NHTSA-декодер, отчёты по VIN и отзывные кампании (9.61).
+# Routes /api/v1/vehicles/<vin>/... not belonging to the lots module: NHTSA decoder, VIN reports
+# and recall campaigns (9.61).
 VIN_ROUTE_MARKERS = ('/decode/', '/report/', '/registry/', '/recalls/', '/safety-rating/')
 
 CONVERTER_SAMPLES = {'int': '1', 'str': 'X', 'slug': 'x', 'uuid': '00000000-0000-0000-0000-000000000001'}
 
 
 def _routes(patterns=None, prefix=''):
-    """Все маршруты urlconf как строки '/api/v1/...' с подставленными значениями конвертеров."""
+    """All urlconf routes as strings '/api/v1/...' with the converter values substituted."""
     patterns = get_resolver().url_patterns if patterns is None else patterns
     for p in patterns:
         route = prefix + str(p.pattern)
@@ -37,7 +38,7 @@ def _routes(patterns=None, prefix=''):
             yield re.sub(r'<(?:(\w+):)?\w+>', lambda m: CONVERTER_SAMPLES.get(m.group(1) or 'str', 'x'), route)
 
 
-# Явный список из постановки 2.8: что должно замораживаться (значения конвертеров подставлены).
+# The explicit list from the 2.8 statement: what must be frozen (converter values substituted).
 EXPECTED_FROZEN_PATHS = {
     '/api/v1/listings/', '/api/v1/listings/1/', '/api/v1/listings/create/',
     '/api/v1/lots/import/',
@@ -82,7 +83,7 @@ class TestModuleHelper(TestCase):
             module_enabled('typo')
 
     def test_default_in_settings_is_false_without_env(self):
-        # Тестовый блок включает модули, но боевой дефолт - false: читаем из исходника settings.
+        # The test block enables the modules, but the production default is false: we read from the settings source.
         src = (Path(__file__).resolve().parent / 'settings.py').read_text(encoding='utf-8')
         for name in (*MODULE_FLAGS.values(), 'LEGACY_CARS_API_ENABLED'):
             self.assertRegex(src, rf"{name} = os\.environ\.get\('{name}', 'false'\)")
@@ -90,14 +91,15 @@ class TestModuleHelper(TestCase):
 
 @override_settings(**ALL_OFF)
 class TestFrozenRoutes(TestCase):
-    """Любой метод, любой пользователь (включая staff) - 404 от middleware."""
+    """Any method, any user (including staff) - 404 from middleware."""
 
     @classmethod
     def setUpTestData(cls):
         cls.users = {'anon': None, 'buyer': make_user(), 'staff': make_staff(superuser=True)}
 
     def test_frozen_paths_match_expected_list(self):
-        # Сверка с независимым списком: удалённая из FROZEN_ROUTES строка или новый маршрут без классификации краснят тест.
+        # Check against an independent list: a line removed from FROZEN_ROUTES or a new route without
+        # classification makes the test red.
         self.assertEqual(set(_frozen_paths()), EXPECTED_FROZEN_PATHS)
 
     def test_every_frozen_route_is_404_for_everyone_and_every_method(self):
@@ -109,18 +111,18 @@ class TestFrozenRoutes(TestCase):
                         self.assertEqual(getattr(client, method)(path).status_code, status.HTTP_404_NOT_FOUND)
 
     def test_no_unclassified_route_under_vehicles(self):
-        # Новый маршрут под /api/v1/vehicles/ должен либо замораживаться, либо быть явно VIN-эндпоинтом.
-        for r in _routes():
-            path = '/' + r
-            if path.startswith('/api/v1/vehicles/'):
-                with self.subTest(path=path):
-                    self.assertTrue(
-                        frozen_module_for(path) == 'lots' or any(m in path for m in VIN_ROUTE_MARKERS),
-                        f'{path}: не классифицирован',
-                    )
+        # A new route under /api/v1/vehicles/ must either be frozen or be explicitly a VIN endpoint.
+        paths = [path for path in ('/' + r for r in _routes()) if path.startswith('/api/v1/vehicles/')]
+        self.assertTrue(paths)
+        for path in paths:
+            with self.subTest(path=path):
+                self.assertTrue(
+                    frozen_module_for(path) == 'lots' or any(m in path for m in VIN_ROUTE_MARKERS),
+                    f'{path}: not classified',
+                )
 
     def test_vin_decode_not_frozen(self):
-        # Короткий VIN: view отвечает 400 без сети, главное - не 404 от middleware.
+        # Short VIN: the view answers 400 without network; the main thing is not a 404 from middleware.
         resp = APIClient().get('/api/v1/vehicles/SHORT/decode/')
         self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
 
@@ -134,7 +136,7 @@ class TestFrozenRoutes(TestCase):
 
 
 class TestEnabledRoutesPass(TestCase):
-    """При включённых флагах (тестовый дефолт) маршруты отвечают логикой view, а не 404 middleware."""
+    """With the flags on (test default) routes answer with the view logic, not a 404 from middleware."""
 
     def test_flat_routes_are_not_404(self):
         for path, expected in (
@@ -149,7 +151,7 @@ class TestEnabledRoutesPass(TestCase):
             with self.subTest(path=path):
                 method = APIClient().get
                 if path.endswith('/import/'):
-                    # POST без прав: 401; GET - 405 только после прав, поэтому проверяем POST.
+                    # POST without permissions: 401; GET is 405 only after the permissions, so we check POST.
                     expected = status.HTTP_401_UNAUTHORIZED
                     method = APIClient().post
                 self.assertEqual(method(path).status_code, expected)
@@ -241,7 +243,7 @@ class TestSiteSettingsFlags(TestCase):
                 self.assertIs(data[name], True)
 
     def test_flags_follow_settings_not_cache(self):
-        APIClient().get(self.URL)  # прогрев кэша при включённых флагах
+        APIClient().get(self.URL)  # cache warm-up with the flags on
         with override_settings(LOTS_ENABLED=False, B2B_ENABLED=False):
             data = APIClient().get(self.URL).json()
         self.assertIs(data['lots_enabled'], False)

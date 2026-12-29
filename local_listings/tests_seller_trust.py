@@ -1,4 +1,4 @@
-"""Задача 8.6 (часть 1, бэкенд): тип продавца с сервера, блок и страница продавца, история цены, баннер."""
+"""Task 8.6 (part 1, backend): seller type from the server, seller block and page, price history, banner."""
 from decimal import Decimal
 
 from django.db import connection
@@ -120,7 +120,7 @@ class TestSellerBlockAndPage(APITestCase):
         inactive = APIClient().get(f'/api/v1/local/sellers/{self.seller.pk}/')
         for resp in (empty, inactive):
             self.assertEqual(resp.status_code, 404)
-            self.assertEqual(resp.json(), missing.json())  # по телу не отличить причину
+            self.assertEqual(resp.json(), missing.json())  # the reason cannot be told apart by the body
 
     def test_review_with_contacts_is_hidden(self):
         buyer = make_user(first_name='Ірина')
@@ -159,7 +159,7 @@ class TestPriceHistory(CleanCacheTestCase, APITestCase):
         listing = LocalListing.objects.get()
         self.assertEqual(ListingPriceHistory.objects.filter(listing=listing).count(), 1)
         url = f'{URL}{listing.pk}/'
-        self.client.patch(url, {'price': '5000.00'}, format='json')  # та же цена другой строкой
+        self.client.patch(url, {'price': '5000.00'}, format='json')  # the same price in another string form
         self.assertEqual(ListingPriceHistory.objects.filter(listing=listing).count(), 1)
         self.client.patch(url, {'price': '4500'}, format='json')
         self.client.patch(url, {'currency': 'EUR'}, format='json')
@@ -171,7 +171,7 @@ class TestPriceHistory(CleanCacheTestCase, APITestCase):
 class TestPrepaymentBanner(APITestCase):
     def setUp(self):
         from django.core.cache import cache
-        cache.clear()  # публичные настройки кэшируются
+        cache.clear()  # public settings are cached
 
     def test_public_settings_expose_text(self):
         data = APIClient().get('/api/v1/site-settings/').json()
@@ -181,12 +181,12 @@ class TestPrepaymentBanner(APITestCase):
         from site_settings.models import SiteSettings
         obj = SiteSettings.load()
         obj.prepayment_warning_text = ''
-        obj.save()  # save() сбрасывает кэш публичных настроек
+        obj.save()  # save() resets the cache of the public settings
         self.assertEqual(APIClient().get('/api/v1/site-settings/').json()['prepayment_warning_text'], '')
 
 
 class TestDealerDataMigration(APITestCase):
-    """0015: «дилер» у неверифицированного владельца -> private, у верифицированного остаётся."""
+    """0015: «дилер» for an unverified owner -> private; for a verified one it stays."""
 
     def test_fix_self_declared_dealers(self):
         from importlib import import_module

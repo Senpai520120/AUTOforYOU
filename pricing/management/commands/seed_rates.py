@@ -1,17 +1,17 @@
 """
-Команда начального наполнения тарифных справочников.
+Command for the initial filling of the tariff reference tables.
 
-Ставки растаможки (акциз, пошлина, НДС, пенсионный сбор):
-  Сверены с калькулятором таможни и сервисным центром МВД 2026-12-24.
-  Финальный расчёт подтверждает таможенный брокер.
+Customs rates (excise, duty, VAT, pension levy):
+  Checked against the customs calculator and the Interior Ministry service centre on 2026-12-24.
+  The final calculation is confirmed by the customs broker.
 
-Ставки логистики (Copart/IAAI, фрахт) — ПЛЕЙСХОЛДЕРЫ, остаются блокерами.
-Запуск: python manage.py seed_rates [--force]
+Logistics rates (Copart/IAAI, freight) — PLACEHOLDERS, they remain blockers.
+Run: python manage.py seed_rates [--force]
 
-Безопасность старта контейнера (1.18, E1/E2): каждый справочник засевается только если его таблица
-пуста. Удалённые и закрытые админом записи не воскрешаются, дублей нет. Демо-курс - только при пустой
-ExchangeRate или NBU_MODE=demo. `--force` досоздаёт недостающие записи по ключу (без valid_from)
-и печатает, что создано.
+Container start safety (1.18, E1/E2): each reference table is seeded only if its table is
+empty. Records deleted or closed by the admin are not revived, no duplicates. The demo rate is
+only with an empty ExchangeRate or NBU_MODE=demo. `--force` creates the missing records by key
+(without valid_from) and prints what was created.
 """
 from datetime import date
 from decimal import Decimal
@@ -52,8 +52,8 @@ def pension_brackets_for(living_wage):
             (low, high, Decimal('0.0400')),
             (high, None, Decimal('0.0500'))]
 
-# 10.17: українські назви, які однозначні й загальновживані. Решта (напр. 'general') лишається без перекладу:
-# форма покаже назву з коду, переклад власник вносить в адмінці.
+# 10.17: Ukrainian names that are unambiguous and common. The rest (e.g. 'general') stays untranslated:
+# the form shows the name from the code, and the owner adds the translation in the admin.
 PORT_NAMES_UK = {
     'houston': "Х'юстон",
     'baltimore': 'Балтімор',
@@ -67,7 +67,7 @@ LOCATION_NAMES_UK = {'california': 'Каліфорнія', 'texas': 'Техас'
 
 
 def fill_uk_names() -> int:
-    """Заповнює ТІЛЬКИ порожні *_uk у наявних тарифах (ручні правки не чіпає). Ідемпотентна."""
+    """Fills ONLY the empty *_uk fields in existing tariffs (manual edits are not touched). Idempotent."""
     changed = 0
     for model, pairs in (
         (UsLandRoute, (('auction_location', 'auction_location_uk', LOCATION_NAMES_UK),
@@ -78,27 +78,28 @@ def fill_uk_names() -> int:
             for code, name in names.items():
                 changed += model.objects.filter(**{f'{src}__iexact': code, dst: ''}).update(**{dst: name})
     if changed:
-        pricing_cache.invalidate_all()  # update() не шле post_save
+        pricing_cache.invalidate_all()  # update() does not send post_save
     return changed
 
 
 class Command(BaseCommand):
-    help = ('Создаёт начальные тарифы (плейсхолдеры) в пустых справочниках. '
-            '--force: досоздать недостающие записи. Проверьте ставки растаможки!')
+    help = ('Creates starter tariffs (placeholders) in empty directories. '
+            '--force: create the missing records. Check the customs rates!')
 
     def add_arguments(self, parser):
         parser.add_argument('--force', action='store_true',
-                            help='Досоздать недостающие записи и в непустых справочниках')
+                            help='Create missing records also in non-empty reference tables')
 
     def _should_seed(self, model, force):
-        """Пустая таблица (или --force) - сеять; иначе пропуск с сообщением."""
+        """An empty table (or --force) - seed; otherwise skip with a message."""
         if force or not model.objects.exists():
             return True
-        self.stdout.write(f'  {model.__name__}: пропущено, справочник не пуст.')
+        self.stdout.write(f'  {model.__name__}: skipped, the table is not empty.')
         return False
 
     def _ensure(self, model, key, defaults):
-        """Создать запись, если для ключа нет ни одной (любой период). Не get_or_create: нет MultipleObjectsReturned."""
+        """Create a record if there is none for the key (any period). Not get_or_create: no
+MultipleObjectsReturned."""
         if model.objects.filter(**key).exists():
             return
         model.objects.create(**key, **defaults)
@@ -121,11 +122,11 @@ class Command(BaseCommand):
         self.created = {}
         today = timezone.localdate()
 
-        # --- Аукционные сборы ---
-        # Используй отдельную команду: python manage.py seed_auction_fees
-        # (детальные сетки Copart/IAAI с member_type/payment_type/title_type)
+        # --- Auction fees ---
+        # Use the separate command: python manage.py seed_auction_fees
+        # (detailed Copart/IAAI grids with member_type/payment_type/title_type)
 
-        # --- Сухопутная логистика США ---
+        # --- US land logistics ---
         routes = [
             ('general', 'houston', Decimal('500')),
             ('general', 'baltimore', Decimal('700')),
@@ -138,7 +139,7 @@ class Command(BaseCommand):
                 self._ensure(UsLandRoute, dict(auction_location=location, us_port=port),
                              dict(cost_usd=cost, valid_from=today))
 
-        # --- Морской фрахт ---
+        # --- Ocean freight ---
         ocean_routes = [
             ('houston', 'klaipeda', Decimal('1300')),
             ('houston', 'gdansk', Decimal('1250')),
@@ -152,17 +153,17 @@ class Command(BaseCommand):
                 self._ensure(OceanFreightRate, dict(us_port=us_port, eu_port=eu_port),
                              dict(cost_usd=cost, valid_from=today))
 
-        # --- Доставка ЕС → Украина ---
+        # --- EU → Ukraine delivery ---
         if self._should_seed(EuToUaDeliveryRate, force):
             for eu_port, cost in [('klaipeda', Decimal('350')), ('gdansk', Decimal('300'))]:
                 self._ensure(EuToUaDeliveryRate, dict(eu_port=eu_port),
                              dict(cost_usd=cost, valid_from=today))
 
-        fill_uk_names()  # 10.17: українські назви портів/локацій, лише порожні поля
+        fill_uk_names()  # 10.17: Ukrainian names of ports/locations, empty fields only
 
-        # --- Курсы валют: демо-курсы из DemoRateProvider с source='demo' (02-C8) ---
-        # E1: демо-курс не подменяет настоящий при рестарте контейнера. Только при пустой таблице,
-        # NBU_MODE=demo или --force; (from, to, date) уникален - существующий курс дня не трогаем.
+        # --- Exchange rates: demo rates from DemoRateProvider with source='demo' (02-C8) ---
+        # E1: a demo rate does not replace a real one on container restart. Only with an empty table,
+        # NBU_MODE=demo or --force; (from, to, date) is unique - an existing rate of the day is not touched.
         demo_mode = getattr(settings, 'NBU_MODE', 'auto') == 'demo'
         if force or demo_mode or not ExchangeRate.objects.exists():
             for quote in DemoRateProvider().fetch(today):
@@ -172,20 +173,20 @@ class Command(BaseCommand):
                     dict(rate=quote.rate, source=quote.source),
                 )
         else:
-            self.stdout.write('  ExchangeRate: демо-курс пропущено, курсы уже есть.')
+            self.stdout.write('  ExchangeRate: demo rate skipped, the rates are already there.')
 
-        # --- Ставки акциза ---
+        # --- Excise rates ---
         # Sources: https://cabinet.customs.gov.ua/autocalc, https://customs.gov.ua/mitne-oformlennia-avtomobilia
         # (checked 2026-12-24); a broker still confirms the final figure.
-        # Формула ДВС: акциз = eur_per_100cc × (engine_cc/100) × age_coeff (calculator.calc_age_coeff)
-        # Формула электро: акциз = ev_excise_eur_per_kwh × battery_kwh, пошлина 0%
+        # ICE formula: excise = eur_per_100cc × (engine_cc/100) × age_coeff (calculator.calc_age_coeff)
+        # Electric formula: excise = ev_excise_eur_per_kwh × battery_kwh, duty 0%
         #
-        # Бензин ≤3000 см³ → base 50 EUR/л = 5.0 EUR/100cc
-        # Бензин >3000 см³ → base 100 EUR/л = 10.0 EUR/100cc
-        # Дизель ≤3500 см³ → base 75 EUR/л = 7.5 EUR/100cc
-        # Дизель >3500 см³ → base 150 EUR/л = 15.0 EUR/100cc
-        # Гибриды, в том числе plug-in (8703 40-70): по формуле и типу ДВС, пошлина 10%. Строки hybrid/phev -
-        # бензиновая база; дизельный гибрид калькулятор считает по строкам diesel.
+        # Petrol ≤3000 cm³ → base 50 EUR/l = 5.0 EUR/100cc
+        # Petrol >3000 cm³ → base 100 EUR/l = 10.0 EUR/100cc
+        # Diesel ≤3500 cm³ → base 75 EUR/l = 7.5 EUR/100cc
+        # Diesel >3500 cm³ → base 150 EUR/l = 15.0 EUR/100cc
+        # Hybrids, including plug-in (8703 40-70): by the ICE formula and type, duty 10%.
+        # The hybrid/phev rows - petrol base; a diesel hybrid is calculated by the calculator from the diesel rows.
         excise_rates = [
             # (fuel_type, engine_cc_min, engine_cc_max, eur_per_100cc, ev_kwh, duty, vat)
             ('petrol',   0,    3000, '5.0000',  None,     '0.1000', '0.2000'),
@@ -195,8 +196,8 @@ class Command(BaseCommand):
             ('electric', 0,    None, '0.0000',  '1.0000', '0.0000', '0.2000'),
             ('phev',     0,    3000, '5.0000',  None,     '0.1000', '0.2000'),
             ('phev',     3001, None, '10.0000', None,     '0.1000', '0.2000'),
-            ('hybrid',   0,    3000, '5.0000',  None,     '0.1000', '0.2000'),  # пп. 215.3.5-1 ПКУ
-            ('hybrid',   3001, None, '10.0000', None,     '0.1000', '0.2000'),  # пп. 215.3.5-1 ПКУ
+            ('hybrid',   0,    3000, '5.0000',  None,     '0.1000', '0.2000'),  # subpara. 215.3.5-1 of the Tax Code (PKU)
+            ('hybrid',   3001, None, '10.0000', None,     '0.1000', '0.2000'),  # subpara. 215.3.5-1 of the Tax Code (PKU)
         ]
         if self._should_seed(CustomsExciseRate, force):
             for fuel, cc_min, cc_max, eur_per_100cc, ev_kwh, duty, vat in excise_rates:
@@ -212,21 +213,21 @@ class Command(BaseCommand):
                     ),
                 )
 
-        # --- Пенсионный сбор ---
-        # ≤165 прожиточных минимумов → 3%, до 290 → 4%, выше → 5% (electric cars are exempt in the calculator)
+        # --- Pension levy ---
+        # ≤165 subsistence minimums → 3%, up to 290 → 4%, above → 5% (electric cars are exempt in the calculator)
         if self._should_seed(PensionFundBracket, force):
             for year, start, end in pension_periods(today):
                 for min_v, max_v, rate in pension_brackets_for(LIVING_WAGES_UAH[year]):
                     self._ensure_bracket(min_v, max_v, rate, start, end)
 
-        # --- Правило растаможки (2.5, Q5): значения по умолчанию подтверждает брокер ---
+        # --- Customs rule (2.5, Q5): the default values are confirmed by the broker ---
         if not CustomsCalcRule.objects.exists():
             CustomsCalcRule.objects.create(valid_from=date(2000, 1, 1))
             self.created['CustomsCalcRule'] = 1
 
         summary = ', '.join(f'{k}: {v}' for k, v in self.created.items()) or 'ничего'
-        self.stdout.write(f'Тарифы: создано - {summary}.')
+        self.stdout.write(f'Tariffs: created - {summary}.')
         self.stdout.write(self.style.SUCCESS(
-            'Тарифы обработаны. Ставки растаможки сверены с официальными источниками 2026-12-24. '
-            'Логистика (Copart/IAAI, фрахт) — плейсхолдеры, требуют уточнения у владельца.'
+            'Tariffs processed. Customs rates checked against the official sources on 2026-12-24. '
+            'Logistics (Copart/IAAI, freight) — placeholders, the owner has to confirm them.'
         ))

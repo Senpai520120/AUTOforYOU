@@ -1,9 +1,9 @@
-"""Журнал аудита действий модераторов и администраторов (задача 1.13, Q10).
+"""Audit log of moderator and administrator actions (task 1.13, Q10).
 
-Только добавление: изменить или удалить запись нельзя ни через save()/delete(), ни через
-queryset.update()/delete() менеджера `objects`. Единственный путь удаления — purge_audit_log
-по сроку хранения (через `_base_manager`). ПДн (email, телефон, имя) в журнал не пишутся:
-пользователь — через FK и числовой снимок id, `target_repr` — вида `customuser#45`.
+Append-only: a record cannot be changed or deleted, neither via save()/delete() nor via
+queryset.update()/delete() of the `objects` manager. The only deletion path is purge_audit_log
+by retention period (via `_base_manager`). Personal data (email, phone, name) is not written to the log:
+the user is referenced via FK and a numeric id snapshot; `target_repr` looks like `customuser#45`.
 """
 from django.conf import settings
 from django.db import models
@@ -55,7 +55,7 @@ class AuditAction(models.TextChoices):
 
 
 class ImmutableAuditLog(Exception):
-    """Попытка изменить или удалить запись журнала аудита."""
+    """Attempt to change or delete an audit log record."""
 
 
 class AuditLogQuerySet(models.QuerySet):

@@ -80,7 +80,7 @@ export default function ReportButton(props: Props) {
       }
       setDone(true);
     } catch (err: unknown) {
-      // 10-Q6: причина відмови сервера з err.data (detail, non_field_errors, перше поле).
+      // 10-Q6: the server's refusal reason from err.data (detail, non_field_errors, the first field).
       const fromServer = err instanceof ApiError && err.status < 500 ? firstDataMessage(err.data) : null;
       setError(fromServer ?? (err instanceof ApiError ? getErrorMessage(err) : 'Не вдалося подати скаргу.'));
     } finally {

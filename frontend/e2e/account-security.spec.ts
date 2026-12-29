@@ -1,8 +1,9 @@
 /**
- * E2E: зміна email з подвійним підтвердженням і список сесій (ROADMAP 9.15).
+ * E2E: email change with double confirmation and session list (ROADMAP 9.15).
  *
- * Листи перехоплює Mailpit e2e-стека (як у password.spec.ts). Кожен тест реєструє свого користувача:
- * завершення сесій не має зачіпати спільні storageState ролей.
+ * Emails are intercepted by the Mailpit of the e2e stack (as in password.spec.ts). Each test registers its
+ * own
+ * user: ending sessions must not touch the shared storageState of the roles.
  */
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { test, expect, answerCookieBanner } from './fixtures';
@@ -58,8 +59,8 @@ async function requestChange(page: Page, newEmail: string, password: string) {
   return section;
 }
 
-test.describe('Зміна email (9.15)', () => {
-  test('успіх: запит → посилання з нової адреси → вхід за новою адресою', async ({ page, request, uniqueEmail }) => {
+test.describe('Email change (9.15)', () => {
+  test('success: request → link from the new address → login with the new address', async ({ page, request, uniqueEmail }) => {
     test.setTimeout(120_000);
     const password = e2ePassword();
     const newEmail = `new-${uniqueEmail}`;
@@ -77,13 +78,13 @@ test.describe('Зміна email (9.15)', () => {
 
     await page.goto('/me/security');
     await expect(page.getByText(`Зараз: ${newEmail}`)).toBeVisible();
-    // Посилання одноразове.
+    // The link is single-use.
     await page.goto(link);
     await page.getByRole('button', { name: 'Підтвердити email' }).click();
     await expect(page.getByText('Посилання недійсне або термін його дії минув.')).toBeVisible();
   });
 
-  test('обхід: після скасування зі старої адреси підтвердження не діє', async ({ page, request, uniqueEmail }) => {
+  test('bypass: after cancellation from the old address the confirmation does not work', async ({ page, request, uniqueEmail }) => {
     test.setTimeout(120_000);
     const password = e2ePassword();
     const newEmail = `new-${uniqueEmail}`;
@@ -100,7 +101,7 @@ test.describe('Зміна email (9.15)', () => {
     await expect(page.getByText('Посилання недійсне або термін його дії минув.')).toBeVisible();
   });
 
-  test('повернення: посилання зі старої адреси віддає акаунт і веде на новий пароль', async ({ page, browser, request, uniqueEmail }) => {
+  test('return: the link from the old address returns the account and leads to the new password', async ({ page, browser, request, uniqueEmail }) => {
     test.setTimeout(120_000);
     const password = e2ePassword();
     const newEmail = `new-${uniqueEmail}`;
@@ -111,7 +112,7 @@ test.describe('Зміна email (9.15)', () => {
     await page.getByRole('button', { name: 'Підтвердити email' }).click();
     await expect(page.getByRole('status')).toHaveText('Email змінено.');
 
-    // Власник старої адреси - на іншому пристрої без входу.
+    // The owner of the old address is on another device without logging in.
     const owner = await secondDevice(browser);
     try {
       const link = await emailChangeLink(request, uniqueEmail, 'undo');
@@ -119,7 +120,7 @@ test.describe('Зміна email (9.15)', () => {
       await owner.page.getByRole('button', { name: 'Повернути email' }).click();
       await expect(owner.page.getByRole('status')).toContainText('Email повернуто');
       await expect(owner.page.getByRole('link', { name: 'Задати новий пароль' })).toHaveAttribute('href', '/password-reset');
-      // Посилання одноразове.
+      // The link is single-use.
       await owner.page.goto(link);
       await owner.page.getByRole('button', { name: 'Повернути email' }).click();
       await expect(owner.page.getByText('Посилання недійсне або термін його дії минув.')).toBeVisible();
@@ -130,7 +131,7 @@ test.describe('Зміна email (9.15)', () => {
     await expect(page).toHaveURL(/\/login/);
   });
 
-  test('помилка: невірний пароль', async ({ page, request, uniqueEmail }) => {
+  test('error: wrong password', async ({ page, request, uniqueEmail }) => {
     const password = e2ePassword();
     await registerViaApi(request, uniqueEmail, password);
     await uiLogin(page, uniqueEmail, password);
@@ -139,8 +140,8 @@ test.describe('Зміна email (9.15)', () => {
   });
 });
 
-test.describe('Сесії (9.15)', () => {
-  test('інший пристрій видно в списку, після завершення він виходить', async ({ page, browser, request, uniqueEmail }) => {
+test.describe('Sessions (9.15)', () => {
+  test('another device is visible in the list, after ending it is logged out', async ({ page, browser, request, uniqueEmail }) => {
     test.setTimeout(120_000);
     const password = e2ePassword();
     await registerViaApi(request, uniqueEmail, password);
@@ -163,7 +164,7 @@ test.describe('Сесії (9.15)', () => {
     }
   });
 
-  test('«Завершити всі інші сесії» лишає цей пристрій', async ({ page, browser, request, uniqueEmail }) => {
+  test('«Завершити всі інші сесії» keeps this device', async ({ page, browser, request, uniqueEmail }) => {
     test.setTimeout(120_000);
     const password = e2ePassword();
     await registerViaApi(request, uniqueEmail, password);

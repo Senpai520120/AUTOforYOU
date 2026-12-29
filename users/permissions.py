@@ -1,16 +1,16 @@
 """
-Модель прав AUTOforYOU - единый источник истины.
+Permission model of AUTOforYOU - the single source of truth.
 
-- buyer: по умолчанию (регистрация роль не принимает).
-- dealer: только через одобрение заявки (approve_application), это
-  is_verified_dealer=True. B2B-доступ определяется флагом, не role.
-- broker, moderator, admin: назначает только администратор в админке
-  (действия «Призначити брокером/модератором»); сами не выбираются.
-- is_staff: ТОЛЬКО доступ в Django Admin, не право на бизнес-действия.
-- is_superuser: полный доступ.
-- Модерация объявлений: Django-permission local_listings.moderate_locallisting
-  (группы «Модератори» и «Адміністратори»), а не роль и не is_staff.
-- Импортные диалоги и заявки брокеру: broker и admin.
+- buyer: default (registration does not accept a role).
+- dealer: only via approval of an application (approve_application), which is
+  is_verified_dealer=True. B2B access is determined by the flag, not by role.
+- broker, moderator, admin: assigned only by the administrator in the admin
+  (actions «Призначити брокером/модератором»); they cannot select themselves.
+- is_staff: ONLY access to the Django Admin, not a right to business actions.
+- is_superuser: full access.
+- Listing moderation: the Django permission local_listings.moderate_locallisting
+  (groups «Модератори» and «Адміністратори»), not a role and not is_staff.
+- Import dialogs and requests to brokers: broker and admin.
 """
 from rest_framework.permissions import BasePermission
 
@@ -31,7 +31,7 @@ class IsBrokerOrAdmin(BasePermission):
 
 
 class IsModerator(BasePermission):
-    """role == moderator, admin или superuser."""
+    """role == moderator, admin or superuser."""
     def has_permission(self, request, view):
         u = request.user
         return _authed(request) and (u.is_moderator or u.is_admin_role)
@@ -49,10 +49,10 @@ class IsVerifiedDealer(BasePermission):
 
 
 class IsEmailVerified(BasePermission):
-    """Действия, рассылающие данные другим людям, - только с подтверждённым email (задача 1.6).
+    """Actions that send data to other people — only with a confirmed email (task 1.6).
 
-    Включается флагом EMAIL_VERIFICATION_REQUIRED. Ставить ВМЕСТЕ с IsAuthenticated:
-    аноним здесь получает отказ, а код ответа определяет IsAuthenticated.
+    Enabled by the EMAIL_VERIFICATION_REQUIRED flag. Set TOGETHER WITH IsAuthenticated:
+    an anonymous user gets a refusal here, and the response code is determined by IsAuthenticated.
     """
     code = 'email_not_verified'
     message = {'detail': 'Підтвердіть email, щоб виконати цю дію.', 'code': 'email_not_verified'}

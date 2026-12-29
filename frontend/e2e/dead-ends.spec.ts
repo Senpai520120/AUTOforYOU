@@ -1,6 +1,6 @@
 /**
- * E2E: тупики перед заявкою (задача 10.7): запасний контакт із SiteSettings і «Спробувати ще раз».
- * Збої підміняються через page.route; контакти беремо з відповіді, а не з хардкоду.
+ * E2E: dead ends before a request (task 10.7): fallback contact from SiteSettings and «Спробувати ще раз».
+ * Failures are replaced via page.route; contacts are taken from the response, not from hardcode.
  */
 import type { Page, Request } from '@playwright/test';
 import { test, expect } from './fixtures';
@@ -36,8 +36,8 @@ async function openLeadForm(page: Page) {
   await expect(page.getByRole('heading', { name: 'Залишити заявку брокеру' })).toBeVisible();
 }
 
-test.describe('Форма заявки без партнера', () => {
-  test('замість полів видно контакт', async ({ page }) => {
+test.describe('Request form without partner', () => {
+  test('contact is visible instead of the fields', async ({ page }) => {
     await patchSettings(page, { partner_name: '', partner_consent_text: '', phone: PHONE });
     await openLeadForm(page);
     await expect(page.getByText('Заявки онлайн тимчасово недоступні')).toBeVisible();
@@ -46,7 +46,7 @@ test.describe('Форма заявки без партнера', () => {
     await expect(page.getByLabel(/Згода на передачу контактів партнеру/)).toHaveCount(0);
   });
 
-  test('налаштування завантажились з другого разу: форма без перезавантаження', async ({ page }) => {
+  test('settings loaded on the second try: form without reload', async ({ page }) => {
     let calls = 0;
     let broken = true;
     await page.route(SETTINGS, async (r) => {
@@ -66,7 +66,7 @@ test.describe('Форма заявки без партнера', () => {
     await expect(form.getByLabel(/передачу моїх контактних даних партнеру/)).toBeEnabled();
   });
 
-  test('без контактів: чесний текст, жодних tel/mailto і кнопки, що не допоможе', async ({ page }) => {
+  test('no contacts: honest text, no tel/mailto and no button that would not help', async ({ page }) => {
     await patchSettings(page, { partner_name: '', partner_consent_text: '', ...NO_CONTACTS });
     await openLeadForm(page);
     const box = page.getByTestId('lead-unavailable');
@@ -76,14 +76,14 @@ test.describe('Форма заявки без партнера', () => {
     await expect(box.getByRole('button', { name: 'Спробувати ще раз' })).toHaveCount(0);
   });
 
-  test('налаштування не завантажились (503): той самий стан без контакту', async ({ page }) => {
+  test('settings not loaded (503): the same state without a contact', async ({ page }) => {
     await page.route(SETTINGS, (r) => r.fulfill({ status: 503, json: { detail: 'down' } }));
     await openLeadForm(page);
     await expect(page.getByTestId('fallback-no-contact')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Спробувати ще раз' })).toBeVisible();
   });
 
-  test('під час повтору кнопка заблокована і другого запиту немає', async ({ page }) => {
+  test('during retry the button is blocked and there is no second request', async ({ page }) => {
     let calls = 0;
     await page.route(SETTINGS, async (r) => {
       calls += 1;
@@ -91,8 +91,9 @@ test.describe('Форма заявки без партнера', () => {
       await r.fulfill({ status: 503, json: { detail: 'down' } });
     });
     await openLeadForm(page);
-    // На сторінці ще 4 компоненти (банер cookie, аналітика, carVertical, шапка) читають ті ж налаштування
-    // при монтуванні; рахуємо тільки запити, що з'явились ПІСЛЯ кліку на повтор.
+    // There are 4 more components on the page (cookie banner, analytics, carVertical, header) that read the same
+    // settings
+    // on mount; we count only the requests that appeared AFTER the click on retry.
     await page.waitForLoadState('networkidle');
     const afterLoad = calls;
     await page.getByRole('button', { name: 'Спробувати ще раз' }).click();
@@ -106,8 +107,8 @@ test.describe('Форма заявки без партнера', () => {
   });
 });
 
-test.describe('Один запит налаштувань (10.16)', () => {
-  test('/calculator: за завантаження рівно один запит site-settings', async ({ page }) => {
+test.describe('One settings request (10.16)', () => {
+  test('/calculator: exactly one site-settings request on load', async ({ page }) => {
     const hits: string[] = [];
     page.on('request', (r) => { if (isSettings(r)) hits.push(r.url()); });
     await page.goto('/calculator');
@@ -117,8 +118,8 @@ test.describe('Один запит налаштувань (10.16)', () => {
   });
 });
 
-test.describe('Калькулятор', () => {
-  test('довідник не завантажився: контакт, повтор показує форму', async ({ page }) => {
+test.describe('Calculator', () => {
+  test('reference data did not load: contact, retry shows the form', async ({ page }) => {
     let broken = true;
     await page.route(RATES, (r) => (broken ? r.abort() : r.continue()));
     await patchSettings(page, { phone: PHONE });
@@ -130,7 +131,7 @@ test.describe('Калькулятор', () => {
     await expect(page.getByRole('button', { name: 'Розрахувати' })).toBeVisible();
   });
 
-  test('не сконфігурований: контакт і кнопка, форми немає', async ({ page }) => {
+  test('not configured: contact and button, no form', async ({ page }) => {
     await unconfigured(page);
     await patchSettings(page, { phone: PHONE });
     await page.goto('/calculator');
@@ -140,7 +141,7 @@ test.describe('Калькулятор', () => {
     await expect(page.getByRole('button', { name: 'Розрахувати' })).toHaveCount(0);
   });
 
-  test('не сконфігурований і без контактів: чесний текст', async ({ page }) => {
+  test('not configured and no contacts: honest text', async ({ page }) => {
     await unconfigured(page);
     await patchSettings(page, NO_CONTACTS);
     await page.goto('/calculator');
@@ -148,7 +149,7 @@ test.describe('Калькулятор', () => {
     await expect(page.getByRole('button', { name: 'Спробувати ще раз' })).toBeVisible();
   });
 
-  test('валідація розрахунку (400): запасного контакту немає', async ({ page }) => {
+  test('calculation validation (400): no fallback contact', async ({ page }) => {
     await page.route('**/api/v1/pricing/calculate/', (r) =>
       r.fulfill({ status: 400, json: { auction_price_usd: ['Некоректна ціна.'] } }));
     await patchSettings(page, { phone: PHONE });
@@ -159,7 +160,7 @@ test.describe('Калькулятор', () => {
     await expect(page.getByTestId('fallback-contact')).toHaveCount(0);
   });
 
-  test('збій розрахунку (503): контакт під помилкою', async ({ page }) => {
+  test('calculation failure (503): contact under the error', async ({ page }) => {
     await page.route('**/api/v1/pricing/calculate/', (r) => r.fulfill({ status: 503, json: {} }));
     await patchSettings(page, { phone: PHONE });
     await page.goto('/calculator');

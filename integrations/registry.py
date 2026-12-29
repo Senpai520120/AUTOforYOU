@@ -1,9 +1,9 @@
-"""Расширяемый реестр провайдеров и их статусов (задача 3.1).
+"""Extensible registry of providers and their statuses (task 3.1).
 
-Адаптер регистрирует себя сам: `register_provider(key, title, status_fn, env_vars, checklist_anchor)`
-вызывается из `AppConfig.ready()` своего приложения. Базовые 8 ключей регистрируются здесь
-(`register_builtin_providers`). Пока провайдер не переведён на адаптер (3.2–3.4), статус
-считается по `settings`, без вызова внешнего API и без обращения к БД.
+An adapter registers itself: `register_provider(key, title, status_fn, env_vars, checklist_anchor)`
+is called from `AppConfig.ready()` of its own application. The base 8 keys are registered here
+(`register_builtin_providers`). Until a provider is moved to an adapter (3.2–3.4), its status
+is computed from `settings`, without calling an external API and without accessing the DB.
 """
 import logging
 from dataclasses import dataclass
@@ -41,12 +41,12 @@ _REGISTRY: dict = {}
 
 def register_provider(key, title, status_fn, env_vars=(), checklist_anchor=''):
     if key in _REGISTRY:
-        raise ImproperlyConfigured(f'Провайдер интеграций «{key}» уже зарегистрирован.')
+        raise ImproperlyConfigured(f'Integration provider «{key}» is already registered.')
     _REGISTRY[key] = RegisteredProvider(key, title, status_fn, tuple(env_vars), checklist_anchor)
 
 
 def unregister_provider(key):
-    """Для тестов и перерегистрации."""
+    """For tests and re-registration."""
     _REGISTRY.pop(key, None)
 
 
@@ -59,11 +59,11 @@ def get_providers() -> list:
 
 
 def build_status(provider: RegisteredProvider) -> ProviderStatus:
-    """Статус одного провайдера. Сбой статус-функции не ломает страницу."""
+    """Status of one provider. A failure of the status function does not break the page."""
     try:
         status = provider.status_fn()
-    except Exception as exc:  # noqa: BLE001 - страница статуса обязана открываться всегда
-        logger.warning('Статус провайдера %s не построен: %s', provider.key, type(exc).__name__)
+    except Exception as exc:  # noqa: BLE001 - the status page must always open
+        logger.warning('Status of provider %s not built: %s', provider.key, type(exc).__name__)
         return ProviderStatus(
             key=provider.key, title=provider.title, mode=MODE_OFF, configured=False,
             reason='Помилка перевірки статусу', env_vars=provider.env_vars,
@@ -78,7 +78,7 @@ def build_status(provider: RegisteredProvider) -> ProviderStatus:
 
 
 def get_statuses(with_health=True) -> list:
-    """Статусы всех зарегистрированных провайдеров. with_health=False не трогает БД (для checks)."""
+    """Statuses of all registered providers. with_health=False does not touch the DB (for checks)."""
     statuses = [build_status(p) for p in get_providers()]
     if with_health:
         from .models import IntegrationHealth
@@ -97,11 +97,12 @@ def attention_needed() -> bool:
     return any(s.needs_attention for s in get_statuses())
 
 
-# ─── Статус по настройкам (до перевода провайдеров на адаптеры) ──────────────
+# ─── Status by settings (until the providers are moved to adapters) ─────────
 
 def settings_status(key, title, credentials=(), extra_vars=(), needs_credentials=True,
                     checklist_anchor='', has_credentials=None, notes=()) -> ProviderStatus:
-    """Статус по `settings`: какие переменные нужны, заданы ли, не плейсхолдеры ли."""
+    """Status by `settings`: which variables are needed, whether they are set, and whether they are
+placeholders."""
     if has_credentials is None:
         has_credentials = bool(credentials) and all(env_state(n) == ENV_SET for n in credentials)
     res = resolve_mode(key, has_credentials, needs_credentials, env_vars=credentials)
@@ -129,7 +130,7 @@ FROZEN_REASON = 'Вимкнено (заморожено до розморозк�
 
 
 def _frozen_status(key, title) -> ProviderStatus:
-    """Платные VIN-провайдеры заморожены флагом: статус «вимкнено», а не «не налаштовано» (3.2a)."""
+    """Paid VIN providers are frozen by a flag: the status is "off", not "not configured" (3.2a)."""
     setting = mode_setting_name(key)
     return ProviderStatus(
         key=key, title=title, mode=MODE_OFF, configured=False, reason=FROZEN_REASON,

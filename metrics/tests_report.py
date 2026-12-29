@@ -1,4 +1,4 @@
-"""Отчёт о воронке владельцу (задача 9.50)."""
+"""Funnel report for the owner (task 9.50)."""
 from datetime import date, datetime, timedelta
 from io import StringIO
 from itertools import count
@@ -205,11 +205,11 @@ class RenderReportTests(TestCase):
 
     def test_phone_like_source_passes_attribution_filter_but_is_hidden(self):
         utm = clean_attribution({'utm': {'source': '380671112233'}})['utm']
-        self.assertEqual(utm['source'], '380671112233')  # фильтр атрибуции цифры пропускает, скрывает отчёт
+        self.assertEqual(utm['source'], '380671112233')  # the attribution filter lets digits through and hides the report
         self.assertEqual(reports._source_label(utm['source']), reports.HIDDEN_SOURCE)
         self.assertEqual(reports._source_label('tel380671112233'), reports.HIDDEN_SOURCE)
         self.assertEqual(reports._source_label('google-2026'), 'google-2026')
-        # Напрямую, не через БД: SQLite читает цифровую строку из JSON как число, PostgreSQL - как строку.
+        # Directly, not through the DB: SQLite reads a digit string from JSON as a number, PostgreSQL as a string.
         text = reports.render_report({**reports.collect_funnel(START, END), 'sources': [(utm['source'], 1)]})
         self.assertNotIn('380671112233', text)
         self.assertIn(f'{reports.HIDDEN_SOURCE}: 1', text)
@@ -322,7 +322,7 @@ class CommandTests(TestCase):
         out = StringIO()
         with mock.patch(COMMAND_DISPATCH, return_value=['telegram']):
             call_command('weekly_funnel_report', stdout=out)
-        self.assertIn('Поставлено в очередь: telegram', out.getvalue())
+        self.assertIn('Queued: telegram', out.getvalue())
 
     def test_no_channel_is_an_error(self):
         with mock.patch(COMMAND_DISPATCH, return_value=[]), \

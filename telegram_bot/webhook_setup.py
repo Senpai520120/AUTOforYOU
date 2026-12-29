@@ -1,4 +1,4 @@
-"""Установка webhook Telegram (задача 5.1). Общий код для `run_bot` и (в 5.4) `set_webhook`."""
+"""Setting the Telegram webhook (task 5.1). Shared code for `run_bot` and (in 5.4) `set_webhook`."""
 import re
 
 from django.conf import settings
@@ -6,18 +6,20 @@ from django.conf import settings
 from core.links import site_url
 
 WEBHOOK_PATH = '/api/v1/telegram/webhook/'
-# Допустимые символы секрета по документации Bot API: A-Z a-z 0-9 _ -, длина 1-256; требуем 32+ (стойкость).
+# Allowed secret characters per the Bot API documentation: A-Z a-z 0-9 _ -, length 1-256; we require 32+
+# (strength).
 _SECRET_RE = re.compile(r'^[A-Za-z0-9_-]{32,256}$')
 
 
 class WebhookConfigError(Exception):
-    """Для webhook не хватает настроек; текст говорит, что задать в .env."""
+    """The webhook is missing settings; the text says what to set in .env."""
 
 
 def build_webhook_config(url: str | None = None) -> tuple[str, str]:
-    """(url, secret) из settings или WebhookConfigError. Telegram принимает webhook только по HTTPS.
+    """(url, secret) from settings or WebhookConfigError. Telegram accepts a webhook only over HTTPS.
 
-    `url` - явный адрес (аргумент `set_webhook`); без него адрес = SITE_URL + WEBHOOK_PATH.
+    `url` - an explicit address (the argument of `set_webhook`); without it the address = SITE_URL +
+    WEBHOOK_PATH.
     """
     secret = str(getattr(settings, 'TELEGRAM_WEBHOOK_SECRET', '') or '').strip()
     if not secret:
@@ -39,7 +41,7 @@ def build_webhook_config(url: str | None = None) -> tuple[str, str]:
 
 
 async def install_webhook(bot, url: str, secret: str) -> str:
-    """Ставит webhook без сброса накопленных апдейтов, возвращает URL из getWebhookInfo."""
+    """Sets the webhook without resetting accumulated updates; returns the URL from getWebhookInfo."""
     await bot.set_webhook(url, secret_token=secret, drop_pending_updates=False)
     info = await bot.get_webhook_info()
     return info.url

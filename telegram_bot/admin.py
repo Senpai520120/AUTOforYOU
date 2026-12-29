@@ -12,7 +12,8 @@ from .text_registry import REGISTRY
 
 @admin.register(TelegramLinkToken)
 class TelegramLinkTokenAdmin(admin.ModelAdmin):
-    """Только просмотр: токен - одноразовый секрет привязки, в базе только его хэш, в админке не показывается."""
+    """Read-only: the token is a one-time binding secret, only its hash is in the DB, it is not shown in the
+admin."""
     list_display = ['user', 'expires_at', 'used', 'created_at']
     list_filter = ['used']
     fields = ['user', 'expires_at', 'used', 'created_at']
@@ -31,7 +32,7 @@ class BotTextForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        if 'key' not in self.fields:  # при изменении ключ только для чтения
+        if 'key' not in self.fields:  # when changing, the key is read-only
             return
         self.fields['key'] = forms.ChoiceField(
             label='Ключ', choices=[(k, f'{k} — {d.description}') for k, d in REGISTRY.items()],

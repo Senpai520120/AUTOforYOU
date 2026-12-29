@@ -1,13 +1,13 @@
 /**
- * Хелпери форми оголошення частника і мобільного каталогу (10.23, 10.24).
+ * Helpers for the private seller's listing form and the mobile catalog (10.23, 10.24).
  */
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 
-/** Підтверджений номер seller з e2e_seed (users/management/commands/e2e_seed.py, verified_phone). */
+/** Confirmed number of the seller from e2e_seed (users/management/commands/e2e_seed.py, verified_phone). */
 export const SELLER_VERIFIED_PHONE = '+380670000001';
 
-/** contact_phone сид-оголошень (e2e_seed, `_local_listings`). */
+/** contact_phone of the seed listings (e2e_seed, `_local_listings`). */
 export const SEED_LISTING_PHONE = '+380671112233';
 
 /** 8.3: the fields a listing POST cannot go without. */
@@ -22,8 +22,8 @@ export async function fillSpecs(page: Page) {
 }
 
 /**
- * 10.23: у користувача з підтвердженим телефоном поле «Контактний телефон» лише для читання
- * (номер підставляє сервер) — заповнюємо тільки якщо воно редаговане.
+ * 10.23: for a user with a confirmed phone the «Контактний телефон» field is read-only
+ * (the server fills in the number) — we fill it in only if it is editable.
  */
 export async function fillContactPhone(page: Page, phone: string) {
   const field = page.getByLabel('Контактний телефон');
@@ -32,8 +32,10 @@ export async function fillContactPhone(page: Page, phone: string) {
 }
 
 /**
- * 10.24: on a narrow screen the catalog filters are collapsed behind the «Фільтри (N)» button. Mobile viewports only.
- * The filters are streamed (Suspense), so wait for the button: `isVisible()` does not wait and used to skip this step.
+ * 10.24: on a narrow screen the catalog filters are collapsed behind the «Фільтри (N)» button. Mobile
+ * viewports only.
+ * The filters are streamed (Suspense), so wait for the button: `isVisible()` does not wait, and it used to
+ * skip this step.
  */
 export async function openMobileFilters(page: Page) {
   const toggle = page.getByRole('button', { name: /^Фільтри/ });

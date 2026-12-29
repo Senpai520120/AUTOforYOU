@@ -1,4 +1,4 @@
-"""4.7 (06-C5): начальные тексты уведомлений. Обратимо: откат удаляет только неизменённые шаблоны."""
+"""4.7 (06-C5): initial notification texts. Reversible: rollback deletes only unchanged templates."""
 from django.db import migrations
 
 TEMPLATES = {

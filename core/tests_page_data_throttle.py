@@ -21,6 +21,7 @@ GUEST_PAGE_DATA = (
 SIGNED_IN_PAGE_DATA = (
     '/api/v1/auth/profile/',
     '/api/v1/messages/unread-count/',
+    '/api/v1/messages/conversations/',
     '/api/v1/notifications/unread-count/',
 )
 

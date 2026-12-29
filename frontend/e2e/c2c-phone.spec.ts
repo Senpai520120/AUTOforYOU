@@ -1,9 +1,11 @@
 /**
- * E2E: телефон продавця (задача 4.5a, 23-P30, F3.2).
- * Стек e2e: C2C_ENABLED=true, капча — honeypot (TURNSTILE_* порожні), PHONE_LOG_IP_SALT задано в .env.e2e.
- * Дані — e2e_seed: active «[E2E] Skoda Octavia (active)» продавця seller з номером (поточний номер — з кабінету).
- * Реальний добовий ліміт гостя (429) і журнал в адмінці перевіряють Django-тести
- * (local_listings/tests_contact.py): на e2e-стеку ліміти зняті E2E_RELAX_THROTTLES, а ролі модератора немає.
+ * E2E: seller's phone (task 4.5a, 23-P30, F3.2).
+ * E2E stack: C2C_ENABLED=true, captcha — honeypot (TURNSTILE_* empty), PHONE_LOG_IP_SALT set in .env.e2e.
+ * Data — e2e_seed: active "[E2E] Skoda Octavia (active)" of seller with a number (the current number comes
+ * from the cabinet).
+ * The real daily guest limit (429) and the journal in the admin are checked by Django tests
+ * (local_listings/tests_contact.py): on the e2e stack the limits are lifted by E2E_RELAX_THROTTLES, and
+ * there is no moderator role.
  */
 import type { APIRequestContext, Page, Request, Response } from '@playwright/test';
 import { test, expect, storageStatePath } from './fixtures';
@@ -12,8 +14,9 @@ import { expectNoRequest } from './helpers/network';
 const GUEST = { cookies: [], origins: [] };
 
 /**
- * Саме оголошення з e2e_seed (маркер в описі): інші спеки повного прогону створюють свої «Skoda Octavia»,
- * а c2c-listing-form міняє номер цього оголошення — тому номер беремо поточний, з кабінету продавця.
+ * The listing itself from e2e_seed (marker in the description): other specs of a full run create their own
+ * «Skoda Octavia», and c2c-listing-form changes the number of this listing, so the current number is taken
+ * from the seller's cabinet.
  */
 async function seededListing(api: (role: 'seller') => Promise<APIRequestContext>): Promise<{ id: number; phone: string }> {
   const seller = await api('seller');
@@ -36,10 +39,10 @@ async function openGuestCaptcha(page: Page, id: number) {
   return page.getByRole('button', { name: 'Показати номер' });
 }
 
-test.describe('Телефон: вхід (4.5a)', () => {
+test.describe('Phone: login (4.5a)', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
-  test('успіх: покупець натискає «Показати телефон» — номер видно, посилання tel:', async ({ page, api }) => {
+  test('success: buyer clicks «Показати телефон» — number visible, tel: link', async ({ page, api }) => {
     const { id, phone: PHONE } = await seededListing(api);
     await page.goto(`/local/${id}`);
     await page.getByRole('button', { name: 'Показати телефон' }).click();
@@ -47,13 +50,13 @@ test.describe('Телефон: вхід (4.5a)', () => {
   });
 });
 
-test.describe('Телефон: гість після капчі (4.5a, F3.2)', () => {
+test.describe('Phone: guest after captcha (4.5a, F3.2)', () => {
   test.use({ storageState: GUEST });
 
-  test('успіх: гість проходить перевірку і бачить номер без входу', async ({ page, api }) => {
+  test('success: guest passes the check and sees the number without logging in', async ({ page, api }) => {
     const { id, phone: PHONE } = await seededListing(api);
     const reveal = await openGuestCaptcha(page, id);
-    // honeypot: кнопка активна лише після мінімального часу заповнення
+    // honeypot: the button is active only after a minimal fill time
     await expect(reveal).toBeEnabled({ timeout: 10_000 });
     const response = page.waitForResponse(guestContactResponse(id));
     await reveal.click();
@@ -61,7 +64,7 @@ test.describe('Телефон: гість після капчі (4.5a, F3.2)', (
     await expect(page.getByRole('link', { name: PHONE })).toHaveAttribute('href', `tel:${PHONE}`);
   });
 
-  test('обхід: номера немає в HTML сторінки і до перевірки запит не йде', async ({ page, api }) => {
+  test('bypass: no number in the page HTML, and no request goes out before the check', async ({ page, api }) => {
     const { id, phone: PHONE } = await seededListing(api);
     const html = await (await page.request.get(`/local/${id}`)).text();
     expect(html).not.toContain(PHONE);
@@ -69,17 +72,18 @@ test.describe('Телефон: гість після капчі (4.5a, F3.2)', (
 
     await expectNoRequest(page, isGuestContactPost(id), async () => {
       const reveal = await openGuestCaptcha(page, id);
-      await expect(reveal).toBeDisabled(); // токена капчі ще немає
+      await expect(reveal).toBeDisabled(); // no captcha token yet
     }, 1500);
     await expect(page.getByText(PHONE)).toHaveCount(0);
   });
 
-  test('обхід: заповнене honeypot-поле — помилка перевірки, номер не показано', async ({ page, api }) => {
+  test('bypass: filled honeypot field — check error, number not shown', async ({ page, api }) => {
     const { id, phone: PHONE } = await seededListing(api);
     const reveal = await openGuestCaptcha(page, id);
-    // Спершу капча готова (конфіг завантажено, поле honeypot змонтовано), інакше значення губиться при заміні поля.
+    // First the captcha is ready (config loaded, honeypot field mounted), otherwise the value is lost when the
+    // field is replaced.
     await expect(reveal).toBeEnabled({ timeout: 10_000 });
-    // Бот заповнює приховане поле; людина його не бачить.
+    // A bot fills the hidden field; a human does not see it.
     const honeypot = page.locator('input[name="website"]');
     await honeypot.fill('http://spam', { force: true });
     await expect(honeypot).toHaveValue('http://spam');
@@ -90,7 +94,7 @@ test.describe('Телефон: гість після капчі (4.5a, F3.2)', (
     await expect(page.getByText(PHONE)).toHaveCount(0);
   });
 
-  test('ліміт: 429 від сервера — текст про добовий ліміт, номер не показано', async ({ page, api }) => {
+  test('limit: 429 from the server — text about the daily limit, number not shown', async ({ page, api }) => {
     const { id, phone: PHONE } = await seededListing(api);
     await page.route(`**/api/v1/local/listings/${id}/contact/`, (route) => route.request().method() === 'POST'
       ? route.fulfill({

@@ -1,15 +1,16 @@
 /**
- * Джерело заявки (Н-26, Н-37): UTM, реферер і сторінка входу.
+ * Source of the request (Н-26, Н-37): UTM, referrer and entry page.
  *
- * - Тільки sessionStorage: без cookie й без згоди (власні дані, третім особам не передаються).
- * - Усі звернення до сховища в try/catch (приватний режим Safari, заборона сховища).
- * - «Перше дотик»: збережене не перезаписується звичайними переходами; свіжі utm_* в URL
- *   замінюють збережені utm. Реферер власного сайту ігнорується. URL — лише шлях без query.
- * - В API йдуть тільки непорожні значення.
+ * - Only sessionStorage: no cookies and no consent needed (own data, not passed to third parties).
+ * - All access to the storage is in try/catch (Safari private mode, storage blocked).
+ * - "First touch": the saved value is not overwritten by ordinary navigations; fresh utm_* in the URL
+ *   replace the saved utm. The referrer of the site itself is ignored. The URL — only the path, without
+ * query.
+ * - Only non-empty values go to the API.
  */
 const KEY = 'afy:attribution';
 const UTM_KEYS = ['source', 'medium', 'campaign', 'content'] as const;
-// Те саме правило, що в бекенді (leads/validators.py): літери, цифри, _ . -, до 100 символів.
+// The same rule as in the backend (leads/validators.py): letters, digits, _ . -, up to 100 characters.
 const UTM_VALUE = /^[\p{L}\p{N}_.-]{1,100}$/u;
 
 export interface Attribution {
@@ -33,7 +34,7 @@ function write(value: Attribution) {
   try {
     window.sessionStorage.setItem(KEY, JSON.stringify(value));
   } catch {
-    // сховище недоступне — форма працює без джерела
+    // storage unavailable — the form works without the source
   }
 }
 
@@ -58,7 +59,7 @@ function externalReferrer(): string {
   }
 }
 
-/** Викликається при кожному заході на сторінку; сам вирішує, що зберігати. */
+/** Called on each visit to a page; it decides itself what to store. */
 export function captureAttribution(): void {
   if (typeof window === 'undefined') return;
   const utm = freshUtm(window.location.search);

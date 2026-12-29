@@ -1,6 +1,6 @@
 /**
- * Healthcheck контейнера frontend (задача 7.3): живість процесу Next без звернення до backend.
- * Публічні сторінки навмисно не використовуються: їхній рендер залежить від API.
+ * Container healthcheck of the frontend (task 7.3): Next process liveness without calling the backend.
+ * Public pages are deliberately not used: their rendering depends on the API.
  */
 export const dynamic = 'force-dynamic';
 

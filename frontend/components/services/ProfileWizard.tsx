@@ -1,6 +1,7 @@
 'use client';
 /**
- * The master's profile, step by step. Every "Далі" saves the step as a draft; steps can be skipped and finished
+ * The master's profile, step by step. Every «Далі» saves the step as a draft; steps can be skipped and
+ * finished
  * later, only sending to moderation needs the fields listed in `missing`.
  */
 import Image from 'next/image';

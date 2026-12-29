@@ -1,17 +1,17 @@
-"""Проверка подключения мониторинга ошибок (задача 7.6): отправляет тестовое событие."""
+"""Check of the error monitoring connection (task 7.6): sends a test event."""
 from django.core.management.base import BaseCommand
 
 from core.monitoring import capture_message, init_monitoring
 
 
 class Command(BaseCommand):
-    help = 'Отправляет тестовое событие в мониторинг ошибок (SENTRY_DSN) и печатает, включён ли он.'
+    help = 'Sends a test event to error monitoring (SENTRY_DSN) and prints whether it is enabled.'
 
     def handle(self, *args, **options):
         if not init_monitoring('web'):
-            self.stdout.write('Мониторинг ошибок выключен: SENTRY_DSN не задан или недействителен.')
+            self.stdout.write('Error monitoring is disabled: SENTRY_DSN is not set or invalid.')
             return
-        capture_message('AUTOforYOU: тестовое событие monitoring_test', level='info', extra={'component': 'web'})
+        capture_message('AUTOforYOU: test event monitoring_test', level='info', extra={'component': 'web'})
         import sentry_sdk
         sentry_sdk.flush(timeout=10)
-        self.stdout.write(self.style.SUCCESS('Тестовое событие отправлено. Проверьте панель мониторинга.'))
+        self.stdout.write(self.style.SUCCESS('Test event sent. Check the monitoring dashboard.'))

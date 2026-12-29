@@ -1,4 +1,4 @@
-"""Задача 8.4: ресайз, миниатюры, минимум фото, удаление файлов, regenerate_listing_photos."""
+"""Task 8.4: resize, thumbnails, minimum photos, file deletion, regenerate_listing_photos."""
 import io
 import os
 from io import StringIO
@@ -51,7 +51,7 @@ class TestResizeService(APITestCase):
         self.assertEqual(Image.open(io.BytesIO(png.read())).mode, 'RGBA')
 
     def test_orientation_applied_before_resize(self):
-        # 6 = поворот на 90°: 2000x1000 после поворота - 1000x2000, max_side по высоте
+        # 6 = rotation by 90°: 2000x1000 after rotation is 1000x2000, max_side by height
         out = sanitize_image(io.BytesIO(image_bytes(size=(2000, 1000), orientation=6)), max_side=500)
         self.assertEqual(size_of(out.read()), (250, 500))
 
@@ -123,7 +123,7 @@ class TestUploadPipeline(APITestCase):
     def test_listing_cascade_removes_files_and_missing_file_ok(self):
         self.upload(image_bytes())
         img = LocalListingImage.objects.get()
-        os.remove(img.thumbnail.path)  # файл уже пропал - удаление не падает
+        os.remove(img.thumbnail.path)  # the file is already gone — the deletion does not fail
         with self.captureOnCommitCallbacks(execute=True):
             LocalListing.objects.filter(pk=self.listing.pk).delete()
         self.assertEqual(files_in(self.media), [])
@@ -214,7 +214,7 @@ class TestRegenerateCommand(APITestCase):
         self.listing = make_local_listing(make_user())
 
     def old_photo(self, size=(1600, 1200)):
-        # как фото до 8.4: оригинал без ресайза, без миниатюры
+        # like photos before 8.4: the original without resize, without a thumbnail
         content = sanitize_image(io.BytesIO(image_bytes(size=size)))
         return LocalListingImage.objects.create(listing=self.listing, image=content)
 
@@ -239,7 +239,7 @@ class TestRegenerateCommand(APITestCase):
         out = self.run_cmd()
         img.refresh_from_db()
         self.assertEqual(img.thumbnail.name, first)
-        self.assertIn('мініатюр 0', out)
+        self.assertIn('thumbnails 0', out)
 
     def test_resize_originals_replaces_and_deletes_old(self):
         img = self.old_photo()

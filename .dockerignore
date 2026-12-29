@@ -1,5 +1,5 @@
-# Контекст сборки backend-образа (задача 7.3, 12-S4, аудит C6). Всё, чего тут нет в списке
-# исключений, попадает в образ через `COPY . .`: дамп БД, секреты, данные Postgres, ПДн.
+# Build context of the backend image (task 7.3, 12-S4, audit C6). Everything not in the list
+# of exclusions ends up in the image via `COPY . .`: DB dumps, secrets, Postgres data, personal data.
 .git
 .github/
 .claude/
@@ -13,20 +13,20 @@ __pycache__
 *.pyc
 *.pyo
 *.pyd
-# Секреты и локальные окружения. Шаблоны *.example безвредны, но образу они не нужны.
+# Secrets and local environments. *.example templates are harmless but the image does not need them.
 .env
 .env.*
 .dev_secret_key
 db.sqlite3
 *.sqlite3
-# Дампы и данные БД, пользовательские файлы (ПДн)
+# DB dumps and data, user files (personal data)
 pgdata/
 *.sql
 dump.sql
 media/
 private_media/
 backups/
-# Артефакты тестов и кэши
+# Test artifacts and caches
 test-results/
 playwright-report/
 .pytest_cache/
@@ -36,14 +36,14 @@ htmlcov/
 .coverage
 .coverage.*
 *.log
-# Исходники, которым нечего делать в backend-образе
+# Sources that have no purpose in the backend image
 frontend/
 !frontend/e2e/fixtures/
 docs/
 tests/
 *.md
 openapi.yaml
-# Инфраструктура и служебные файлы разработчика: backend-образу не нужны
+# Infrastructure and developer tooling files: the backend image does not need them
 nginx/
 nginx;C
 scripts/

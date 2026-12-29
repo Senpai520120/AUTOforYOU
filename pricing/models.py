@@ -9,15 +9,16 @@ from .us_states import US_STATES
 
 
 class DateRangeModel(models.Model):
-    """Тариф с периодом действия (02-Q4).
+    """Tariff with a validity period (02-Q4).
 
-    valid_to >= valid_from проверяет и clean(), и CheckConstraint в БД. Периоды записей одного ключа
-    (overlap_key_fields) не пересекаются - проверка в clean() (админка). Если пересечение всё же
-    есть (данные в обход clean), калькулятор берёт запись с самым поздним valid_from.
+    valid_to >= valid_from is checked both by clean() and by the CheckConstraint in the DB. The periods of
+    records with the same key (overlap_key_fields) must not overlap - checked in clean() (admin). If an
+    overlap
+    still exists (data bypassing clean), the calculator takes the record with the latest valid_from.
     """
     valid_from = models.DateField(verbose_name='Діє з')
     valid_to = models.DateField(null=True, blank=True, verbose_name='Діє до')
-    # 2.6 (02-C2): пока среди применённых ставок есть непроверенные, сайт показывает демо-баннер.
+    # 2.6 (02-C2): while there are unchecked rates among the applied ones, the site shows a demo banner.
     is_verified = models.BooleanField(default=False, verbose_name='Перевірено власником')
 
     overlap_key_fields: tuple = ()
@@ -40,7 +41,7 @@ class DateRangeModel(models.Model):
         same_key = type(self)._default_manager.filter(
             **{f: getattr(self, f) for f in self.overlap_key_fields}
         ).exclude(pk=self.pk)
-        # Пересечение [from, to] и [other.from, other.to]; None = без конца.
+        # Overlap of [from, to] and [other.from, other.to]; None = no end.
         same_key = same_key.filter(models.Q(valid_to__isnull=True) | models.Q(valid_to__gte=self.valid_from))
         if self.valid_to is not None:
             same_key = same_key.filter(valid_from__lte=self.valid_to)
@@ -53,16 +54,16 @@ class DateRangeModel(models.Model):
 
 
 def _periods_overlap(a, b) -> bool:
-    """Периоды [valid_from, valid_to] пересекаются (valid_to=None - без конца)."""
+    """Periods [valid_from, valid_to] overlap (valid_to=None - no end)."""
     return ((b.valid_to is None or b.valid_to >= a.valid_from)
             and (a.valid_to is None or a.valid_to >= b.valid_from))
 
 
 def tiers_overlap(a, b) -> bool:
-    """Два тира одного ключа (аукцион/участник/оплата/титул) пересекаются и по периоду, и по ставке.
+    """Two tiers of the same key (auction/member/payment/title) overlap both by period and by rate.
 
-    Границы bid_min..bid_max ВКЛЮЧИТЕЛЬНЫЕ (как в calculator.lookup_tier: bid_min <= bid <= bid_max),
-    поэтому 0-999.99 и 1000-... смежные, а 0-1000 и 1000-... пересекаются. bid_max=None - без верхнего лимита.
+    The bounds bid_min..bid_max are INCLUSIVE (as in calculator.lookup_tier: bid_min <= bid <= bid_max),
+    so 0-999.99 and 1000-... are adjacent, while 0-1000 and 1000-... overlap. bid_max=None - no upper limit.
     """
     key = ('auction', 'member_type', 'payment_type', 'title_type')
     if any(getattr(a, f) != getattr(b, f) for f in key):
@@ -74,7 +75,7 @@ def tiers_overlap(a, b) -> bool:
 
 
 class AuctionSourceModel(models.Model):
-    """Происхождение ставок аукциона (9.51, шаг d): страница-источник и дата последней сверки с ней."""
+    """Origin of the auction rates (9.51, step d): the source page and the date of the last check against it."""
     source_url = models.URLField(
         'Джерело (сторінка тарифів)', max_length=300, blank=True,
         help_text='Публічна сторінка аукціону, з якої взято ставку. Порожньо - ставка не звірена із джерелом.',
@@ -90,8 +91,8 @@ class AuctionSourceModel(models.Model):
 
 class AuctionFeeTier(AuctionSourceModel, DateRangeModel):
     """
-    Тиерный buyer fee аукциона.
-    # baseline — сверить с офиц. сеткой и тарифом брокера
+    Auction tier buyer fee.
+    # baseline — check against the official grid and the broker's tariff
     """
     class Auction(models.TextChoices):
         COPART = 'copart', 'Copart'
@@ -117,7 +118,7 @@ class AuctionFeeTier(AuctionSourceModel, DateRangeModel):
     title_type = models.CharField(max_length=10, choices=TitleType.choices, default=TitleType.ANY, verbose_name='Тип титулу')
     bid_min = models.DecimalField(max_digits=10, decimal_places=2, verbose_name='Ставка від ($)')
     bid_max = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True, verbose_name='Ставка до ($, порожньо=без ліміту)')
-    # Ровно одно из двух:
+    # Exactly one of the two:
     fee_flat = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True, verbose_name='Фикс. сбор ($)')
     fee_percent = models.DecimalField(max_digits=6, decimal_places=4, null=True, blank=True, verbose_name='% від ставки (напр. 0.0600 = 6%)')
 
@@ -151,9 +152,10 @@ class AuctionFeeTier(AuctionSourceModel, DateRangeModel):
 
 
 def fixed_fees_overlap(a, b) -> bool:
-    """Два сбора одного ключа (аукцион/тип/титул) пересекаются и по периоду, и по диапазону ставки.
+    """Two fees of the same key (auction/type/title) overlap both by period and by bid range.
 
-    bid_min=None - сбор не зависит от цены (весь диапазон). Границы ВКЛЮЧИТЕЛЬНЫЕ, bid_max=None - без лимита.
+    bid_min=None - the fee does not depend on the price (the whole range). Boundaries INCLUSIVE,
+    bid_max=None - no limit.
     """
     if (a.auction, a.fee_type, a.title_type) != (b.auction, b.fee_type, b.title_type):
         return False
@@ -167,9 +169,9 @@ def fixed_fees_overlap(a, b) -> bool:
 
 class AuctionFixedFee(AuctionSourceModel, DateRangeModel):
     """
-    Сборы аукциона, не зависящие от тира buyer fee: gate, environmental, virtual bid, title handling.
-    Virtual bid у аукционов зависит от цены (9.51): тогда заданы bid_min/bid_max, иначе они пустые.
-    # baseline — сверить с офиц. сеткой и тарифом брокера
+    Auction fees that do not depend on the buyer fee tier: gate, environmental, virtual bid, title handling.
+    The virtual bid of auctions depends on the price (9.51): then bid_min/bid_max are set, otherwise empty.
+    # baseline — check against the official grid and the broker's tariff
     """
     class FeeType(models.TextChoices):
         GATE = 'gate', 'Gate / Service fee'
@@ -189,13 +191,14 @@ class AuctionFixedFee(AuctionSourceModel, DateRangeModel):
         verbose_name='Тип титулу (важливо для gate fee)',
     )
     amount = models.DecimalField(max_digits=8, decimal_places=2, verbose_name='Сумма ($)')
-    # Сбор по цене (virtual bid): диапазон финальной ставки, границы включительные, bid_max=None - без лимита.
-    # Обе границы пусты - сбор не зависит от цены. Границы с копейками (49.99), чтобы 399.50 не провалилось.
+    # Price-based fee (virtual bid): the range of the final bid, boundaries inclusive, bid_max=None - no limit.
+    # Both boundaries empty - the fee does not depend on the price. Boundaries with cents (49.99),
+    # so that 399.50 does not fall through.
     bid_min = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True, verbose_name='Ставка від ($)')
     bid_max = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True,
                                   verbose_name='Ставка до ($, порожньо=без ліміту)')
 
-    overlap_key_fields = None  # пересечение проверяет clean() сам: ключ + период + диапазон ставки
+    overlap_key_fields = None  # clean() checks the overlap itself: key + period + bid range
 
     class Meta(DateRangeModel.Meta):
         verbose_name = 'Фіксований збір аукціону'
@@ -229,7 +232,7 @@ class AuctionFixedFee(AuctionSourceModel, DateRangeModel):
 class UsLandRoute(DateRangeModel):
     auction_location = models.CharField(max_length=100, verbose_name='Локація аукціону')
     us_port = models.CharField(max_length=50, verbose_name='Порт США')
-    # 10.17: українські назви для форми калькулятора; порожньо - показується назва з коду.
+    # 10.17: Ukrainian names for the calculator form; empty - the name from the code is shown.
     auction_location_uk = models.CharField('Локація аукціону (укр.)', max_length=100, blank=True, default='')
     us_port_uk = models.CharField('Порт США (укр.)', max_length=100, blank=True, default='')
     cost_usd = models.DecimalField(max_digits=8, decimal_places=2, verbose_name='Вартість ($)')
@@ -266,10 +269,10 @@ class UsStateRegion(models.Model):
 
 
 class OceanFreightRate(DateRangeModel):
-    # Порт ЕС - данные (02-C4): новый порт добавляется маршрутом в админке, без правки кода.
+    # EU port - data (02-C4): a new port is added as a route in the admin, without code changes.
     us_port = models.CharField(max_length=50, verbose_name='Порт США')
     eu_port = models.CharField(max_length=20, verbose_name='Порт ЕС', help_text='Наприклад: klaipeda, gdansk')
-    # 10.17: українські назви портів для форми калькулятора; порожньо - назва з коду.
+    # 10.17: Ukrainian names of ports for the calculator form; empty - the name from the code.
     us_port_uk = models.CharField('Порт США (укр.)', max_length=100, blank=True, default='')
     eu_port_uk = models.CharField('Порт ЄС (укр.)', max_length=100, blank=True, default='')
     cost_usd = models.DecimalField(max_digits=8, decimal_places=2, verbose_name='Вартість ($)')
@@ -299,7 +302,8 @@ class EuToUaDeliveryRate(DateRangeModel):
 
 
 class UaDeliveryRate(DateRangeModel):
-    """Доставка по Украине до города/зоны (2.7, Q6): сумма или «уточнюйте» - тогда в расчёте «уточнюється менеджером»."""
+    """Delivery in Ukraine to a city/zone (2.7, Q6): an amount or «уточнюйте» - then the calculation shows
+«уточнюється менеджером»."""
     destination = models.CharField('Місто або зона', max_length=100)
     eu_port = models.CharField('Порт ЄС', max_length=20, blank=True,
                                help_text='Порожньо - з будь-якого порту ЄС.')
@@ -367,15 +371,16 @@ class RepairCostRange(DateRangeModel):
 
 
 class FeeMode(models.TextChoices):
-    """Режим услуги брокера (2.7, Q6): фиксированная сумма или процент от цены покупки на аукционе."""
+    """Broker service mode (2.7, Q6): a fixed amount or a % of the auction purchase price."""
     FIXED = 'fixed', 'Фіксована сума'
     PERCENT = 'percent', 'Відсоток від ціни на аукціоні'
 
 
 class BrokerServiceFee(DateRangeModel):
-    """Статья услуг брокера (2.7): «Послуги брокера», «Сертифікація», «Реєстрація»...
+    """Broker service item (2.7): «Послуги брокера», «Сертифікація», «Реєстрація»...
 
-    База процента всегда одна - цена покупки авто на аукционе (решение шага 14), не итог и не митна вартість.
+    The percentage base is always the same: the car's auction purchase price (step 14 decision),
+    not the total and not the customs value.
     """
     title = models.CharField('Назва', max_length=100)
     fee_mode = models.CharField('Режим', max_length=10, choices=FeeMode.choices, default=FeeMode.FIXED)
@@ -415,7 +420,7 @@ class BrokerServiceFee(DateRangeModel):
 
 
 class RateSource(models.TextChoices):
-    """Происхождение курса (2.6): курс `demo` из сида включает демо-баннер."""
+    """Origin of the rate (2.6): a `demo` rate from the seed turns on the demo banner."""
     NBU = 'nbu', 'НБУ'
     MANUAL = 'manual', 'Вручну'
     DEMO = 'demo', 'Демо (сид)'
@@ -450,14 +455,16 @@ class CustomsExciseRate(DateRangeModel):
         PHEV = 'phev', 'Гібрид (PHEV, plug-in)'
 
     fuel_type = models.CharField(max_length=10, choices=FuelType.choices, verbose_name='Тип пального')
-    # Диапазон объёма двигателя для разграничения ставок (напр. бензин ≤3000 vs >3000)
+    # Engine volume range to separate rates (e.g. petrol ≤3000 vs >3000)
     engine_cc_min = models.IntegerField(default=0, verbose_name='Об’єм від (см³)')
     engine_cc_max = models.IntegerField(null=True, blank=True, verbose_name='Об’єм до (см³, порожньо=без ліміту)')
-    # Ставка акциза для ДВС: EUR за каждые 100 см³ × (engine_cc/100) × age_coeff
-    # Источник: ставки растаможки Украины, актуальны на янв–июнь 2026; финал подтверждает таможенный брокер
+    # Excise rate for ICE: EUR per each 100 cm³ × (engine_cc/100) × age_coeff
+    # Source: Ukrainian customs rates, valid for Jan–June 2026;
+    # the customs broker confirms the final figure
     eur_per_100cc = models.DecimalField(max_digits=8, decimal_places=4, default=0, verbose_name='EUR за кожні 100 см³ (ДВЗ)')
-    # Ставка акциза для электромобиля: EUR за кВт·ч ёмкости батареи
-    # Источник: ставки растаможки Украины, актуальны на янв–июнь 2026; финал подтверждает таможенный брокер
+    # Excise rate for an electric car: EUR per kWh of battery capacity
+    # Source: Ukrainian customs rates, valid for Jan–June 2026;
+    # the customs broker confirms the final figure
     ev_excise_eur_per_kwh = models.DecimalField(
         max_digits=8, decimal_places=4, default='1.0000', null=True, blank=True,
         verbose_name='EUR за кВт·год (електро, порожньо=не застосовується)',
@@ -480,7 +487,7 @@ class PensionFundBracket(DateRangeModel):
     min_value_uah = models.DecimalField(max_digits=14, decimal_places=2, verbose_name='Вартість від (грн)')
     max_value_uah = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True,
                                         verbose_name='Вартість до (грн, порожньо=без ліміту)')
-    # ПРОВЕРИТЬ по действующему законодательству Украины
+    # CHECK against the current Ukrainian legislation
     rate = models.DecimalField(max_digits=5, decimal_places=4, verbose_name='Ставка пенсійного збору')
 
     overlap_key_fields = ('min_value_uah',)
@@ -495,7 +502,7 @@ class PensionFundBracket(DateRangeModel):
 
 
 class PensionBase(models.TextChoices):
-    """База для пенсионного сбора (Q5). Какая верна по закону - решает брокер в админке."""
+    """Base for the pension levy (Q5). The broker decides in the admin which one is correct under the law."""
     AUCTION_PRICE = 'auction_price', 'Ціна аукціону × курс'
     CUSTOMS_VALUE = 'customs_value', 'Митна вартість, грн'
     CUSTOMS_VALUE_WITH_TAXES = 'customs_value_with_taxes', 'Митна вартість + мито + акциз + ПДВ'
@@ -503,10 +510,10 @@ class PensionBase(models.TextChoices):
 
 
 class CustomsCalcRule(DateRangeModel):
-    """Правило растаможки (2.5, Q5): формулы, зависящие от законодательства, - данные, а не код.
+    """Customs rule (2.5, Q5): formulas that depend on legislation are data, not code.
 
-    # ПРОВЕРИТЬ по действующему законодательству: брокер подтверждает значения по умолчанию или меняет их
-    и ставит «Звірено з брокером».
+    # CHECK against the current legislation: the broker confirms the default values or changes them
+    and sets «Звірено з брокером».
     """
     pension_bracket_base = models.CharField(
         'База вибору брекету пенсійного збору', max_length=32, choices=PensionBase.choices,
@@ -548,7 +555,7 @@ class CustomsCalcRule(DateRangeModel):
                 'Решту значень підтверджує митний брокер.',
     )
 
-    overlap_key_fields = ()  # одно правило на дату
+    overlap_key_fields = ()  # one rule per date
 
     class Meta(DateRangeModel.Meta):
         verbose_name = 'Правило розмитнення'
@@ -574,7 +581,8 @@ DEFAULT_DEMO_BANNER_TEXT = (
     'Частина ставок ще не перевірена власником сайту. Не використовуйте ці цифри для реальних угод.'
 )
 DEFAULT_ESTIMATE_NOTE = 'Орієнтовний розрахунок.'
-# 9.51, шаг g: что не входит в расчёт. Один пункт - одна строка. Юридическую формулировку подтверждает владелец.
+# 9.51, step g: what is not included in the calculation. One item - one line.
+# The owner confirms the legal wording.
 DEFAULT_EXCLUSIONS_TEXT = (
     'Ремонт автомобіля\n'
     'Сертифікація та постановка на облік\n'
@@ -642,7 +650,7 @@ def parse_table_axis(value: str) -> list[int]:
 
 
 class CalculatorSettings(models.Model):
-    """Тексты калькулятора (2.6, 02-C1, 09-C6, Q5). Одна запись pk=1, редактируется в админке."""
+    """Calculator texts (2.6, 02-C1, 09-C6, Q5). One record pk=1, edited in the admin."""
     result_warning = models.TextField('Попередження під результатом', default=DEFAULT_RESULT_WARNING)
     demo_banner_title = models.CharField('Заголовок демо-банера', max_length=200, default=DEFAULT_DEMO_BANNER_TITLE)
     demo_banner_text = models.TextField('Текст демо-банера', default=DEFAULT_DEMO_BANNER_TEXT)
@@ -670,7 +678,7 @@ class CalculatorSettings(models.Model):
 
     @property
     def exclusions(self) -> list[str]:
-        """Пункты «що не входить» - непустые строки текста настройки."""
+        """The «що не входить» items are the non-empty lines of the setting's text."""
         return [line.strip() for line in self.exclusions_text.splitlines() if line.strip()]
 
     class Meta:

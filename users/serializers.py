@@ -25,7 +25,7 @@ from .models import (
 
 
 def _first_touch(raw) -> dict:
-    """Источник первого касания для CustomUser; ошибка очистки не мешает регистрации."""
+    """Source of the first touch for CustomUser; a cleanup error does not prevent registration."""
     from core.attribution import clean_attribution
     try:
         data = clean_attribution(raw)
@@ -60,7 +60,7 @@ def create_account(*, attribution=None, **fields):
             user, [ConsentDocument.TERMS, ConsentDocument.PRIVACY, ConsentDocument.AGE_18],
             ConsentMethod.REGISTER,
         )
-        record_metric(MetricKey.REGISTRATION)  # on_commit внутри: откат регистрации не считается
+        record_metric(MetricKey.REGISTRATION)  # on_commit inside: a rollback of the registration does not count
     return user
 
 
@@ -93,17 +93,17 @@ class RegisterSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True)
     password2 = serializers.CharField(write_only=True, label='Підтвердження пароля')
     agreed_to_terms = serializers.BooleanField(write_only=True)
-    # Подтверждение 18+ (Q-шаг 7): без него 400. Версия текста и дата - по механике Н-32.
+    # Confirmation of 18+ (Q-step 7): without it 400. The text version and date — per the mechanics of Н-32.
     confirmed_age_18 = serializers.BooleanField(write_only=True)
-    # Источник визита из sessionStorage (2.14): любой JSON; мусор тихо отбрасывается в create.
+    # Source of visit from sessionStorage (2.14): any JSON; garbage is silently discarded in create.
     attribution = serializers.JSONField(write_only=True, required=False, allow_null=True)
     account_types = _choice_list(AccountType.choices, write_only=True)
     import_regions = _choice_list(ImportRegion.choices, write_only=True)
-    # A8: только в ответе 201; false - почта не настроена (одинаково для нового и занятого email).
+    # A8: only in the 201 response; false — mail is not configured (the same for a new and a busy email).
     email_sent = serializers.BooleanField(read_only=True)
-    # Роль при регистрации не принимается: поле role в запросе молча игнорируется
-    # (DRF отбрасывает неизвестные ключи), пользователь всегда buyer.
-    # dealer ставит только approve_application; broker/moderator/admin - админка.
+    # The role is not accepted at registration: the role field in the request is silently ignored
+    # (DRF drops unknown keys), the user is always a buyer.
+    # dealer is set only by approve_application; broker/moderator/admin — by the admin.
 
     class Meta:
         model = CustomUser
@@ -111,11 +111,11 @@ class RegisterSerializer(serializers.ModelSerializer):
             'email', 'password', 'password2', 'first_name', 'last_name', 'phone', 'agreed_to_terms',
             'confirmed_age_18', 'attribution', 'email_sent', 'account_types', 'import_regions',
         )
-        # Уникальность email проверяет RegisterView (01-S11: дубль не раскрываем).
+        # Email uniqueness is checked by RegisterView (01-S11: a duplicate is not revealed).
         extra_kwargs = {'email': {'validators': []}}
 
     def validate_email(self, value):
-        return value.strip().lower()  # D2: один регистр во всех путях
+        return value.strip().lower()  # D2: one case in all paths
 
     def validate_phone(self, value):
         return normalize_phone(value) if value else ''  # D7: the phone is optional
@@ -123,7 +123,7 @@ class RegisterSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         if attrs['password'] != attrs.pop('password2'):
             raise serializers.ValidationError({'password': 'Паролі не збігаються.'})
-        # D3: UserAttributeSimilarityValidator сравнивает пароль с email и именем.
+        # D3: UserAttributeSimilarityValidator compares the password with the email and the name.
         candidate = CustomUser(
             email=attrs.get('email', ''), first_name=attrs.get('first_name', ''),
             last_name=attrs.get('last_name', ''),
@@ -142,9 +142,9 @@ class RegisterSerializer(serializers.ModelSerializer):
 
 class UserProfileSerializer(serializers.ModelSerializer):
     is_admin_role = serializers.BooleanField(read_only=True)
-    # Дата окончательного удаления в период отмены (1.8): баннер «Акаунт буде видалено <дата>».
+    # The final deletion date in the cancellation period (1.8): banner «Акаунт буде видалено <дата>».
     deletion_scheduled_for = serializers.SerializerMethodField()
-    # 4.10: признак для шага «Підтвердіть телефон» (сам номер - только владельцу, в своём профиле).
+    # 4.10: a flag for the step "Confirm the phone" (the number itself — only to the owner, in their own profile).
     phone_verified = serializers.SerializerMethodField()
     account_types = _choice_list(AccountType.choices)
     import_regions = _choice_list(ImportRegion.choices)
@@ -159,14 +159,14 @@ class UserProfileSerializer(serializers.ModelSerializer):
             'created_at', 'telegram_id', 'deletion_scheduled_for', 'phone_verified', 'verified_phone',
             'account_types', 'import_regions', 'has_master_profile',
         )
-        # role только для чтения: смена роли — не самообслуживание.
-        # Без этого PATCH /auth/profile/ {"role": "admin"} проходил и открывал
-        # B2B-доску и чужие переписки по импортным листингам.
+        # role is read-only: changing the role is not self-service.
+        # Without this PATCH /auth/profile/ {"role": "admin"} passed and opened
+        # the B2B board and other people's correspondence on import listings.
         #
-        # is_staff отдаётся, чтобы фронт мог показывать админские разделы по
-        # тому же признаку, по которому их проверяет бэкенд. Раньше шапка
-        # ориентировалась на role, и пользователь с role='admin' видел ссылку
-        # на B2B-доску, а в ответ получал 403.
+        # is_staff is returned so the front end can show admin sections by
+        # the same flag by which the backend checks them. Previously the header
+        # relied on role, and a user with role='admin' saw
+        # the link to the B2B board and got 403 in response.
         read_only_fields = (
             'id', 'email', 'role', 'is_verified_dealer', 'is_staff',
             'is_admin_role', 'is_email_verified', 'created_at', 'telegram_id', 'verified_phone',
@@ -219,9 +219,9 @@ class TrustedShopSerializer(serializers.ModelSerializer):
 
 
 class DealerApplicationCreateSerializer(serializers.ModelSerializer):
-    # Форма собирает ПІБ, телефон и ссылку на выписку ЄДР. Чекбокс на фронте
-    # согласие показывает, но доказать его не может — прямой POST в API
-    # проходил мимо. Теперь без согласия заявка не создаётся.
+    # The form collects full name, phone and a link to the EDR extract. The checkbox on the front end
+    # shows consent but cannot prove it — a direct POST to the API
+    # passed by. Now an application without consent is not created.
     agreed_to_processing = serializers.BooleanField(write_only=True)
     confirmed_age_18 = serializers.BooleanField(write_only=True)
 
@@ -236,8 +236,8 @@ class DealerApplicationCreateSerializer(serializers.ModelSerializer):
         return normalize_phone(value)
 
     def validate(self, attrs):
-        # pop, а не просто чтение: apply_for_dealer принимает **validated_data
-        # и лишний ключ уронил бы вызов.
+        # pop, not just a read: apply_for_dealer accepts **validated_data
+        # and an extra key would break the call.
         if not attrs.pop('agreed_to_processing'):
             raise serializers.ValidationError(
                 {'agreed_to_processing': 'Необхідна згода на обробку персональних даних.'}
@@ -268,7 +268,7 @@ class PasswordResetRequestSerializer(serializers.Serializer):
 
 
 class PasswordResetConfirmSerializer(serializers.Serializer):
-    """uid и токен проверяются ПЕРВЫМИ: без валидной ссылки подробности про пароль не раскрываем."""
+    """uid and token are checked FIRST: without a valid link we do not reveal details about the password."""
     INVALID_LINK = 'Посилання недійсне або термін його дії минув.'
 
     uid = serializers.CharField(max_length=64)

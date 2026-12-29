@@ -1,6 +1,7 @@
 /**
  * E2E: the extras of a private ad page (9.10): similar ads, share controls, full-screen gallery and
- * «recently viewed» (ids in localStorage only, and only after «Прийняти всі»). Data: e2e_seed `Lifecycle LcSimilar` and `LcSoldFresh`.
+ * «recently viewed» (ids in localStorage only, and only after «Прийняти всі»).
+ * Data: e2e_seed `Lifecycle LcSimilar` and `LcSoldFresh`.
  */
 import type { APIRequestContext, Page } from '@playwright/test';
 import { test, expect } from './fixtures';

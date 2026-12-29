@@ -1,4 +1,4 @@
-"""Тесты management-команд e2e_seed / e2e_cleanup (задача 0.4)."""
+"""Tests of the management commands e2e_seed / e2e_cleanup (task 0.4)."""
 import os
 import shutil
 import tempfile
@@ -20,7 +20,7 @@ from tests.factories import make_open_request
 
 User = get_user_model()
 
-# Значение только для тестов; в коде команд пароля по умолчанию нет.
+# A value for tests only; the command code has no default password.
 ENV_OK = {'E2E_SEED_ALLOWED': 'true', 'E2E_PASSWORD': 'unit-test-pass-1'}
 
 
@@ -42,7 +42,7 @@ def _counts():
     }
 
 
-class E2ESeedTests(CleanCacheTestCase):  # читает тарифы через кэш (CLAUDE.md, правила тестов)
+class E2ESeedTests(CleanCacheTestCase):  # reads tariffs via the cache (CLAUDE.md, test rules)
     def setUp(self):
         media = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, media, ignore_errors=True)
@@ -83,7 +83,7 @@ class E2ESeedTests(CleanCacheTestCase):  # читает тарифы через 
 
         # 4.3b: + lifecycle@e2e.test; 4.8: + moderator@e2e.test; 9.71: + six writer-*@e2e.test
         self.assertEqual(first['users'], 14)
-        self.assertEqual(first['local'], 20)  # 4.1: + Mazda promo; 4.6: + 3 LcDeal*; 4.3b: + 12 «[E2E] Lifecycle …»; was 4  # 8.6: + дилер; 10.24: + UAH-объявление
+        self.assertEqual(first['local'], 20)  # 4.1: +Mazda promo; 4.6: +3 LcDeal*; 4.3b: +12 "[E2E] Lifecycle …"; was 4 # 8.6: +dealer; 10.24: +UAH listing
         self.assertEqual(first['listings'], 2)
         self.assertEqual(first['shipments'], 1)
         self.assertEqual(first['conversations'], 4)  # 4.6: + 3 dialogs buyer-lifecycle
@@ -99,7 +99,7 @@ class E2ESeedTests(CleanCacheTestCase):  # читает тарифы через 
             self.assertTrue(user.check_password(ENV_OK['E2E_PASSWORD']))
             self.assertTrue(user.is_email_verified)
         self.assertTrue(User.objects.get(email='dealer@e2e.test').is_verified_dealer)
-        # 8.6: активное объявление верифицированного дилера — для бейджа «Перевірений дилер» в e2e
+        # 8.6: an active listing of a verified dealer — for the badge «Перевірений дилер» in e2e
         self.assertEqual(LocalListing.objects.get(owner__email='dealer@e2e.test').seller_type, 'dealer')
         self.assertTrue(User.objects.get(email='staff@e2e.test').is_staff)
         self.assertTrue(User.objects.get(email='moderator@e2e.test').has_perm('local_listings.moderate_locallisting'))
@@ -117,7 +117,7 @@ class E2ESeedTests(CleanCacheTestCase):  # читает тарифы через 
         )
         buyer = User.objects.get(email='buyer@e2e.test')
         self.assertEqual(Shipment.objects.get().watchers.get(), buyer)
-        # Страницы моделей (2.16): опубликована та, у которой считается расчёт; черновик остаётся черновиком.
+        # Model pages (2.16): the one for which the calculation is computed is published; the draft remains a draft.
         from landings.models import AdLandingPage, ModelLandingPage
         self.assertTrue(ModelLandingPage.objects.get(slug='e2e-toyota-camry').is_published)
         self.assertTrue(ModelLandingPage.objects.get(slug='e2e-honda-accord').is_published)
@@ -130,7 +130,7 @@ class E2ESeedTests(CleanCacheTestCase):  # читает тарифы через 
             dict(BlogPost.objects.values_list('slug', 'is_published')), {'e2e-article': True, 'e2e-draft': False})
 
     def test_sso_user_only_with_oidc_enabled(self):
-        # SSO-1: ad_alice - исключение из @e2e.test (email как в AD), без пароля.
+        # SSO-1: ad_alice - an exception to @e2e.test (email as in AD), without password.
         _run('e2e_seed', ENV_OK)
         self.assertFalse(User.objects.filter(email='ad_alice@corp.example.test').exists())
         with override_settings(OIDC_ENABLED=True):
@@ -172,7 +172,7 @@ class E2ESeedTests(CleanCacheTestCase):  # читает тарифы через 
         self.assertEqual(User.objects.count(), 15)  # 14 seeded and the real one
 
         out = _run('e2e_cleanup', ENV_OK)
-        self.assertIn('удалено', out)
+        self.assertIn('deleted', out)
         self.assertEqual(list(User.objects.values_list('email', flat=True)), ['real@example.com'])
         self.assertTrue(LocalListing.objects.filter(pk=real_listing.pk).exists())
         self.assertEqual(LocalListing.objects.count(), 1)
@@ -184,5 +184,5 @@ class E2ESeedTests(CleanCacheTestCase):  # читает тарифы через 
         self.assertEqual((AdLandingPage.objects.count(), ModelLandingPage.objects.count()), (0, 0))
         from content.models import BlogPost
         self.assertFalse(BlogPost.objects.exists())
-        # справочники остаются
+        # reference data remains
         self.assertTrue(Region.objects.filter(pk=region.pk).exists())

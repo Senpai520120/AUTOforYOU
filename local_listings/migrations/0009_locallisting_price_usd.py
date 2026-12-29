@@ -4,7 +4,10 @@ from django.db import migrations, models
 
 
 def backfill_price_usd(apps, schema_editor):
-    """Курс на дату миграции; без курса поле остаётся пустым (такие объявления вне фильтра по цене)."""
+    """
+    Rate on the migration date; without a rate the field stays empty (such listings are outside the price
+    filter).
+"""
     LocalListing = apps.get_model('local_listings', 'LocalListing')
     ExchangeRate = apps.get_model('pricing', 'ExchangeRate')
 

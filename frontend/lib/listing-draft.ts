@@ -1,7 +1,7 @@
 /**
  * Draft of a new ad (9.12): the unfinished form, kept only in this browser and only after «Прийняти всі»
  * (a convenience, not strictly necessary: the form works without it). One key per account; lib/consent.ts
- * erases. Every call survives a blocked or broken storage (private mode): there is then just no draft.
+ * erases it. Every call survives a blocked or broken storage (private mode): then there is simply no draft.
  */
 import { LISTING_DRAFT_PREFIX, hasAnalyticsConsent } from './consent';
 import { hasSessionHint } from './session-hint';

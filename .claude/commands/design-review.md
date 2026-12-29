@@ -1,68 +1,67 @@
 ---
-description: Мозговой штурм по макету или странице — 4 роли параллельно оценивают плюсы и минусы, затем сводка
-argument-hint: "[что смотрим: ссылка на артефакт claude.ai, путь к файлам макета или URL страницы]"
+description: Brainstorm on a mockup or page — 4 roles evaluate pros and cons in parallel, then a summary
+argument-hint: "[what we are looking at: a claude.ai artifact link, the path to mockup files, or the page URL]"
 ---
 
-Проведи дизайн-ревью «мозговой штурм» того, что указано в `$ARGUMENTS`. Если аргумент пустой — возьми
-последний макет или страницу, о которой шла речь в этой сессии; если такого нет — спроси одной строкой.
+Run a design review "brainstorm" of what is given in `$ARGUMENTS`. If the argument is empty — take the
+last mockup or page that was discussed in this session; if there is none — ask in one line.
 
-Цель: независимые оценки с разных ролей и честная сводка с решениями. Ревью ничего не меняет в коде и в
-макете: правки — только после ответа пользователя.
+Goal: independent assessments from different roles and an honest summary with decisions. The review changes nothing in the code or in
+the mockup: edits — only after the user's answer.
 
-## 1. Подготовить материал
+## 1. Prepare the material
 
-Агенты должны читать один и тот же материал, а не пересказ.
+The agents must read the same material, not a retelling.
 
-- **Артефакт claude.ai** (`claude.ai/artifact/...`): прочитай его файлы через Artifact `read` (для холста
-  Design — `project/canvas.json`, затем нужные `project/*.dc.html`). Передай агентам пути к сохранённым
-  файлам и одну строку о формате: `{{hole}}` — значения из скрипта внизу файла или из `data-props`.
-- **Локальные файлы** (`frontend/app/...`, `.dc.html`, `.html`): передай пути как есть.
-- **URL страницы** (dev-сервер, стенд): открой во встроенном браузере, сними `get_page_text` и скриншоты
-  десктопа и 375 px, сохрани их в scratchpad и передай пути.
+- **claude.ai artifact** (`claude.ai/artifact/...`): read its files via Artifact `read` (for a Design canvas —
+  `project/canvas.json`, then the needed `project/*.dc.html`). Pass the agents the paths to the saved
+  files and one line about the format: `{{hole}}` — values from the script at the bottom of the file or from `data-props`.
+- **Local files** (`frontend/app/...`, `.dc.html`, `.html`): pass the paths as they are.
+- **Page URL** (dev server, staging): open it in the built-in browser, take `get_page_text` and screenshots
+  of desktop and 375 px, save them in the scratchpad and pass the paths.
 
-Контекст для всех ролей (одним абзацем): AUTOforYOU — пригон авто из США/Европы «під ключ» через
-партнёра-брокера + каталог объявлений по Украине; деньги — заявки партнёру и платный «ТОП»; аудитория —
-Украина, часто с телефона; стек — Next.js 16, Tailwind 4, shadcn, токены в `frontend/app/globals.css`.
+Context for all roles (one paragraph): AUTOforYOU — import of cars from the USA/Europe "turnkey" via a
+partner broker + a catalog of ads in Ukraine; money — requests to the partner and the paid "TOP" placement; audience —
+Ukraine, often from a phone; stack — Next.js 16, Tailwind 4, shadcn, tokens in `frontend/app/globals.css`.
 
-## 2. Запустить 4 роли параллельно
+## 2. Run 4 roles in parallel
 
-Одним сообщением, четыре вызова Agent: `subagent_type: Explore`, `model: sonnet`, только чтение. Каждому:
-материал из шага 1, контекст, его роль и единый формат ответа.
+In one message, four Agent calls: `subagent_type: Explore`, `model: sonnet`, read-only. To each:
+the material from step 1, the context, its role and the single answer format.
 
-| Роль | Что оценивает |
+| Role | What it evaluates |
 |---|---|
-| **Покупатель** | Украинец 30–45 лет, авто до $20k, сомневается «пригон или Украина», боится обмана и скрытых платежей, с телефона. Понятно ли за 5 секунд, есть ли доверие, чего не хватает, чтобы оставить заявку или позвонить, что раздражает. |
-| **Конверсия и маркетинг** | Знает auto.ria, Carvana, cars.com, Bidcars. Иерархия CTA и путь к заявке, первый экран, отстройка, SEO-потенциал структуры, видимость монетизации (ТОП), не спорят ли направления США и Украина. |
-| **Доступность и производительность** | WCAG 2.2 AA (посчитать контраст ключевых пар цветов), семантика и клавиатура, фокус, цели касания ≥44 px, 375 px, кириллица, вес шрифтов, риски LCP/CLS, сложность переноса на токены и shadcn. |
-| **Адвокат дьявола и бренд** | Самые сильные аргументы ПРОТИВ: шаблонность, отличимость от конкурентов, уместность шрифта и палитры для авто-темы, есть ли эмоция «хочу эту машину», не «перекраска» ли старого. Плюс 2 альтернативных направления по 1–2 строки: настроение, цвет, шрифт, главный приём. |
+| **Buyer** | A Ukrainian aged 30–45, cars up to $20k, doubts "import or Ukraine", afraid of fraud and hidden payments, on a phone. Is it clear in 5 seconds, is there trust, what is missing to submit a request or call, what is irritating. |
+| **Conversion and marketing** | Knows auto.ria, Carvana, cars.com, Bidcars. Hierarchy of CTAs and the path to a request, first screen, differentiation, SEO potential of the structure, visibility of monetization (TOP), whether the US and Ukraine directions contradict each other. |
+| **Accessibility and performance** | WCAG 2.2 AA (calculate the contrast of key color pairs), semantics and keyboard, focus, touch targets ≥44 px, 375 px, Cyrillic, font weights, LCP/CLS risks, difficulty of moving to tokens and shadcn. |
+| **Devil's advocate and brand** | The strongest arguments AGAINST: template-like look, distinctiveness from competitors, suitability of font and palette for the car theme, is there the emotion "I want this car", not a "repaint" of the old one. Plus 2 alternative directions of 1–2 lines each: mood, color, font, main technique. |
 
-Формат ответа каждой роли (по-русски, до 250 слов, без пересказа макета):
-1. 3 главных плюса (адвокат дьявола — 2).
-2. 3–5 минусов, у каждого — конкретная правка: что изменить.
-3. Оценка 1–10 и вердикт одной фразой.
+Answer format of each role (in Russian, up to 250 words, without retelling the mockup):
+1. 3 main pros (devil's advocate — 2).
+2. 3–5 cons, each with a concrete fix: what to change.
+3. A score 1–10 and a verdict in one phrase.
 
-Запрет для всех ролей: не выдумывать цифры, отзывы и факты о партнёре — только «нужны реальные данные».
+Rule for all roles: do not invent figures, reviews or facts about the partner — only "real data needed".
 
-## 3. Свести результаты
+## 3. Summarize the results
 
-Дождись всех четырёх. Затем сам, без нового агента:
+Wait for all four. Then yourself, without a new agent:
 
-- **Сверь минусы с решениями владельца** в `docs/ANSWERS.md`, `docs/SPEC_*.md` и с тем, что уже сделано в
-  коде (`docs/design/DESIGN_SYSTEM.md`, `frontend/app/globals.css`). Минус, который противоречит решению
-  владельца, не выдавай за ошибку — отнеси в «Спорное». Минус, уже закрытый в коде, — в «Уже решено».
-- Ответ пользователю:
-  1. Таблица: роль | оценка | вердикт. Средняя оценка.
-  2. **Что все признали сильным** — 2–3 пункта.
-  3. **Где сошлись почти все** — главное; минус, названный двумя ролями и больше.
-  4. **Спорное** — что решает пользователь или владелец, с указанием, чьё это решение.
-  5. **Уже решено в коде** — если есть.
-  6. **Альтернативы** от адвоката дьявола — коротко.
-  7. **Моя рекомендация** — одна, с порядком действий.
-- В конце предложи следующий шаг одним вопросом: например, сделать следующую версию макета с
-  учётом штурма.
+- **Check the cons against the owner's decisions** in `docs/ANSWERS.md`, `docs/SPEC_*.md` and against what has already been done in
+  the code (`docs/design/DESIGN_SYSTEM.md`, `frontend/app/globals.css`). A con that contradicts an owner's decision is not presented as a mistake — put it under "Disputed". A con already closed in the code — under "Already resolved".
+- The answer to the user:
+  1. Table: role | score | verdict. The average score.
+  2. **What everyone recognized as strong** — 2–3 points.
+  3. **Where almost everyone agreed** — the main thing; a con named by two or more roles.
+  4. **Disputed** — what the user or the owner decides, with an indication whose decision it is.
+  5. **Already resolved in the code** — if any.
+  6. **Alternatives** from the devil's advocate — briefly.
+  7. **My recommendation** — one, with the order of actions.
+- At the end, offer the next step with one question: for example, make the next version of the mockup taking
+  the review into account.
 
-## 4. Не делать
+## 4. Do not do
 
-- Не править макет, код и файлы задач в рамках ревью.
-- Не показывать сырые ответы агентов целиком — только сводку; цитаты — по одной строке, если нужны.
-- Не запускать больше 4 ролей без просьбы пользователя: каждая роль — отдельный расход токенов.
+- Do not edit the mockup, the code or task files within the review.
+- Do not show the raw agent answers in full — only the summary; quotes — one line each, if needed.
+- Do not run more than 4 roles unless the user asks: each role is a separate token cost.

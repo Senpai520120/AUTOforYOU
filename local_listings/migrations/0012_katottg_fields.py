@@ -4,7 +4,7 @@ from django.db import migrations, models
 
 
 def fill_existing(apps, schema_editor):
-    """8.2: у существующих городов (seed_regions, ~300) - имя для поиска и признак «крупный»."""
+    """8.2: existing cities (seed_regions, ~300) — a search name and the «крупный» (major) flag."""
     from local_listings.places import normalize_place_name
 
     City = apps.get_model('local_listings', 'City')
@@ -17,7 +17,7 @@ def fill_existing(apps, schema_editor):
 
 
 def noop(apps, schema_editor):
-    pass  # откат схемы удаляет сами поля
+    pass  # schema rollback removes the fields themselves
 
 
 class Migration(migrations.Migration):

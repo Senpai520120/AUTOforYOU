@@ -7,7 +7,8 @@ from .services import cached_price_table
 
 DEFAULT_H1 = 'Пригон {title} з США — ціна під ключ'
 
-# В публичный ответ не попадают сетка ставок и id тарифов (rates_snapshot) - они остаются в снимке заявки.
+# The public response does not include the rate grid or tariff ids (rates_snapshot) — they stay in the lead
+# snapshot.
 CALCULATION_FIELDS = (
     'is_estimate', 'is_demo', 'rules_confirmed', 'rates_valid_from', 'rates_date', 'fees_checked_on', 'fees_stale', 'exclusions', 'currency', 'local_currency',
     'usd_to_uah', 'exchange_rate_date',
@@ -20,7 +21,7 @@ def landing_h1(page: ModelLandingPage) -> str:
 
 
 class LandingListSerializer(serializers.Serializer):
-    """Элемент списка: slug, марка, модель, итог, дата ставок, updated_at. calc - готовый расчёт страницы."""
+    """List item: slug, make, model, total, rates date, updated_at. calc is the ready calculation of the page."""
 
     def to_representation(self, pair):
         page, calc = pair
@@ -45,7 +46,7 @@ class LandingDetailSerializer(serializers.Serializer):
             'updated_at': serializers.DateTimeField().to_representation(page.updated_at),
             'calculation': {k: calc.get(k, calc['total_usd'] if k == 'total_usd_full' else None) for k in CALCULATION_FIELDS},
         }
-        # Пустое не отдаём: ключа нет.
+        # Empty values are not returned: the key is absent.
         if page.fuel_type:
             data['fuel_type'] = page.get_fuel_type_display()
         if page.engine_cc:

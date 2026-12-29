@@ -1,7 +1,7 @@
-"""Провайдеры курсов валют (задача 3.4a): НБУ и демо.
+"""Exchange rate providers (task 3.4a): NBU and demo.
 
-`ExchangeRateProvider.fetch(date) -> list[RateQuote]`. Режим - `NBU_MODE`: auto и real = НБУ (ключ не нужен),
-demo = фиксированные демо-курсы с `source='demo'`, off = загрузка выключена.
+`ExchangeRateProvider.fetch(date) -> list[RateQuote]`. Mode - `NBU_MODE`: auto and real = NBU
+(no key needed), demo = fixed demo rates with `source='demo'`, off = loading is disabled.
 """
 import json
 from abc import ABC, abstractmethod
@@ -25,11 +25,11 @@ MAX_RESPONSE_BYTES = 1_000_000
 
 
 def _reject_constant(name):
-    raise ValueError(f'недопустимая константа JSON: {name}')
+    raise ValueError(f'invalid JSON constant: {name}')
 
 
 class RatesUnavailable(Exception):
-    """Пустой или нечитаемый ответ источника курсов. Задача Celery такие сбои повторяет (02-Q13)."""
+    """An empty or unreadable answer from the rates source. The Celery task retries such failures (02-Q13)."""
 
 
 @dataclass(frozen=True)
@@ -43,11 +43,11 @@ class RateQuote:
 class ExchangeRateProvider(ABC):
     @abstractmethod
     def fetch(self, rate_date: date) -> list[RateQuote]:
-        """Курсы на дату. Пустой результат недопустим: источник бросает RatesUnavailable."""
+        """Rates for a date. An empty result is not allowed: the source raises RatesUnavailable."""
 
 
 class NbuRateProvider(ExchangeRateProvider, BaseProvider):
-    """Курс НБУ (бесплатно, без ключа). URL - `NBU_API_URL`, таймаут - общий таймаут провайдеров."""
+    """NBU rate (free, no key). URL - `NBU_API_URL`, timeout - the common provider timeout."""
     key = 'nbu'
     title = 'Курс НБУ'
     env_vars = ('NBU_API_URL',)
@@ -57,7 +57,7 @@ class NbuRateProvider(ExchangeRateProvider, BaseProvider):
     def _request(self, valcode: str, rate_date: date) -> list:
         query = urlencode({'valcode': valcode, 'date': rate_date.strftime('%Y%m%d')}) + '&json'
         url = f'{settings.NBU_API_URL.rstrip("/")}?{query}'
-        with urlopen(url, timeout=http_timeout()) as resp:  # noqa: S310 - URL из настроек владельца
+        with urlopen(url, timeout=http_timeout()) as resp:  # noqa: S310 - URL from the owner's settings
             raw = resp.read(MAX_RESPONSE_BYTES + 1)
         if len(raw) > MAX_RESPONSE_BYTES:
             raise RatesUnavailable(f'НБУ {valcode}: ответ слишком большой')
@@ -91,7 +91,7 @@ class NbuRateProvider(ExchangeRateProvider, BaseProvider):
 
 
 class DemoRateProvider(ExchangeRateProvider):
-    """Фиксированные демо-курсы. Всегда `source='demo'`: калькулятор показывает демо-пометку."""
+    """Fixed demo rates. Always `source='demo'`: the calculator shows the demo mark."""
 
     def fetch(self, rate_date: date) -> list[RateQuote]:
         return [
@@ -101,7 +101,7 @@ class DemoRateProvider(ExchangeRateProvider):
 
 
 def get_rate_provider() -> ExchangeRateProvider | None:
-    """Провайдер по `NBU_MODE`; None - загрузка выключена (off или недопустимое значение)."""
+    """Provider by `NBU_MODE`; None - loading is off (off or an invalid value)."""
     mode = NbuRateProvider().resolution().mode
     if mode == MODE_DEMO:
         return DemoRateProvider()

@@ -13,19 +13,19 @@ logger = logging.getLogger(__name__)
 
 
 async def _install_commands(bot) -> None:
-    """Меню команд при старте. Сбой (сеть, лимит) не должен останавливать бота: меню можно поставить позже."""
+    """Command menu at startup. A failure (network, limit) must not stop the bot: the menu can be set later."""
     try:
         await install_bot_commands(bot)
     except Exception as exc:  # noqa: BLE001
-        logger.warning('run_bot: не удалось установить меню команд (%s); повторите manage.py set_bot_commands',
+        logger.warning('run_bot: failed to set the command menu (%s); repeat manage.py set_bot_commands',
                        type(exc).__name__)
 
 
 class Command(BaseCommand):
     help = (
-        'Запускает Telegram-бота.\n'
-        'Требует TELEGRAM_BOT_TOKEN в .env.\n'
-        'Без токена завершается с сообщением; сайт продолжает работать.'
+        'Starts the Telegram bot.\n'
+        'Requires TELEGRAM_BOT_TOKEN in .env.\n'
+        'Without a token it exits with a message; the site keeps working.'
     )
 
     def handle(self, *args, **options):
@@ -33,38 +33,38 @@ class Command(BaseCommand):
             self.stderr.write(
                 self.style.ERROR(
                     '\n'
-                    '❌  TELEGRAM_BOT_TOKEN не задан.\n'
-                    '    Добавьте строку в .env:\n'
-                    '    TELEGRAM_BOT_TOKEN=<токен от @BotFather>\n'
+                    '❌  TELEGRAM_BOT_TOKEN is not set.\n'
+                    '    Add the line to .env:\n'
+                    '    TELEGRAM_BOT_TOKEN=<token from @BotFather>\n'
                     '\n'
-                    '    Сайт и API работают как обычно — бот просто не будет запущен.\n'
+                    '    The site and API work as usual — the bot simply will not be started.\n'
                 )
             )
             return
 
         mode = str(getattr(settings, 'TELEGRAM_UPDATES_MODE', 'polling') or 'polling').strip().lower()
         if mode not in ('polling', 'webhook'):
-            raise CommandError(f'TELEGRAM_UPDATES_MODE={mode!r}: допустимо polling или webhook.')
+            raise CommandError(f'TELEGRAM_UPDATES_MODE={mode!r}: polling or webhook is allowed.')
         if mode == 'webhook':
-            # Конфигурацию проверяем до сети: при ошибке webhook не трогаем.
+            # We check the configuration before the network: on error we do not touch the webhook.
             try:
                 url, secret = build_webhook_config()
             except WebhookConfigError as exc:
                 raise CommandError(str(exc)) from None
 
         from core.monitoring import init_monitoring
-        init_monitoring('bot')  # мониторинг ошибок (7.6); пустой SENTRY_DSN - выключен
+        init_monitoring('bot')  # error monitoring (7.6); empty SENTRY_DSN - disabled
         if mode == 'webhook':
             # Not asyncio.run: it reads the menu texts in a helper thread whose DB connection nobody closes.
             async_to_sync(self._run_webhook)(url, secret)
-            self.stdout.write(self.style.SUCCESS('Webhook установлен: ' + url))
+            self.stdout.write(self.style.SUCCESS('Webhook installed: ' + url))
             return
-        self.stdout.write(self.style.SUCCESS('🤖 Запуск Telegram-бота (polling)...'))
+        self.stdout.write(self.style.SUCCESS('🤖 Starting Telegram bot (polling)...'))
         asyncio.run(self._run())
 
     @staticmethod
     async def _run_webhook(url: str, secret: str) -> None:
-        # Без delete_webhook и без polling: рестарт контейнера webhook не снимает.
+        # Without delete_webhook and without polling: restarting the webhook container does not remove it.
         bot = get_telegram_provider().bot()
         try:
             await install_webhook(bot, url, secret)
@@ -78,8 +78,8 @@ class Command(BaseCommand):
 
         bot = get_telegram_provider().bot()
 
-        # Idempotent: снимаем webhook перед polling, чтобы не было конфликта, если
-        # предыдущий запуск был в webhook-режиме. Накопленные апдейты не выбрасываем (07-Q9).
+        # Idempotent: we remove the webhook before polling, to avoid a conflict if the previous run
+        # was in webhook mode. Accumulated updates are not discarded (07-Q9).
         await bot.delete_webhook(drop_pending_updates=False)
 
         await _install_commands(bot)

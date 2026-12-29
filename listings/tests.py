@@ -1,6 +1,6 @@
 """
-Тесты B2B-гейтинга на уровне detail-вьюхи листинга.
-Проверяет, что прямой доступ по ID к wholesale-листингу возвращает 404 для неверифицированных.
+B2B gating tests at the level of the listing detail view.
+Checks that direct access by ID to a wholesale listing returns 404 for non-verified users.
 """
 from django.db import IntegrityError, transaction
 from django.test import TestCase, override_settings
@@ -22,7 +22,10 @@ from vehicles.models import Vehicle
 
 
 class TestWholesaleListGating(APITestCase):
-    """Список /listings/: wholesale видят только дилер и admin; is_staff без роли не даёт."""
+    """
+    The /listings/ list: wholesale is visible only to a dealer and admin; is_staff without a role gives no
+    access.
+"""
 
     URL = '/api/v1/listings/'
 
@@ -75,8 +78,8 @@ class TestB2BBoardByRole(APITestCase):
 
 class TestWholesaleListingDetailGating(APITestCase):
     """
-    Прямой доступ по GET /api/v1/listings/<id>/ должен возвращать 404,
-    если листинг wholesale, а пользователь не верифицированный дилер/админ.
+    Direct access via GET /api/v1/listings/<id>/ must return 404
+    if the listing is wholesale and the user is not a verified dealer/admin.
     """
 
     def setUp(self):
@@ -133,25 +136,25 @@ class TestWholesaleListingDetailGating(APITestCase):
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
 
 
-# ── Измерение N+1: каталог листингов ─────────────────────────────────────────
+# ── Measuring N+1: listing catalog ───────────────────────────────────────────
 
 class TestListingListQueryCount(APITestCase):
     """
-    Проверяем, что список листингов не даёт N+1 запросов.
+    Checks that the listing list does not cause N+1 queries.
     select_related('vehicle', 'seller') + prefetch_related('vehicle__images')
-    должны уложить весь каталог в ≤ 4 запроса.
+    must fit the whole catalog into ≤ 4 queries.
     """
 
     def setUp(self):
         self.seller = make_user('seller_qc@test.com')
-        # Создаём 5 листингов с разными автомобилями
+        # Create 5 listings with different cars
         for i in range(5):
             v = make_vehicle(vin=f'QCVIN0000000{i:04d}')
             make_listing(v, self.seller, channel='retail')
 
     def test_listing_list_query_count(self):
-        # 3 запроса: COUNT (пагинация) + Listing JOIN Vehicle+Seller + prefetch VehicleImage
-        # JWT stateless — не даёт отдельного DB-запроса
+        # 3 queries: COUNT (pagination) + Listing JOIN Vehicle+Seller + prefetch VehicleImage
+        # JWT is stateless — it makes no separate DB query
         with self.assertNumQueries(3):
             resp = self.client.get('/api/v1/listings/')
             _ = resp.data
@@ -161,7 +164,7 @@ class TestListingListQueryCount(APITestCase):
         self.assertEqual(len(results), 5)
 
     def test_listing_list_scales_flat(self):
-        """15 листингов — всё равно ровно 3 запроса (нет N+1)."""
+        """15 listings — still exactly 3 queries (no N+1)."""
         for i in range(10):
             v = make_vehicle(vin=f'SCALEVIN{i:08d}')
             make_listing(v, self.seller, channel='retail')
@@ -174,14 +177,14 @@ class TestListingListQueryCount(APITestCase):
         self.assertGreaterEqual(len(results), 10)
 
 
-# ─── Ограничения на уровне БД ─────────────────────────────────────────────────
+# ─── DB-level constraints ─────────────────────────────────────────────────────
 
 class TestListingChoiceConstraints(TestCase):
     """
-    Django проверяет choices только при full_clean(). .save() и .update()
-    пишут что угодно — в базе уже лежал status='active', которого нет среди
-    вариантов, и карточка в каталоге показывала сырое значение вместо
-    перевода. Ограничения в БД закрывают все пути записи.
+    Django checks choices only in full_clean(). .save() and .update()
+    write anything — the DB already held status='active', which is not among the
+    choices, and the catalog card showed the raw value instead of the
+    translation. DB constraints close every write path.
     """
 
     def setUp(self):
@@ -206,8 +209,8 @@ class TestListingChoiceConstraints(TestCase):
                 self._create(status='active')
 
     def test_invalid_status_rejected_on_update(self):
-        # update() обходит и full_clean(), и сигналы — раньше это был
-        # самый простой способ записать что угодно.
+        # update() bypasses both full_clean() and signals — it used to be
+        # the simplest way to write anything.
         listing = self._create()
         with self.assertRaises(IntegrityError):
             with transaction.atomic():
@@ -224,7 +227,7 @@ class TestListingChoiceConstraints(TestCase):
                 self._create(currency='BTC')
 
 
-# ─── Создание объявлений и валидация фильтров (задача 2.8) ───────────────────
+# ─── Creating listings and validating filters (task 2.8) ─────────────────────
 
 def _make_calc(user=None):
     from pricing.models import Calculation
@@ -235,7 +238,7 @@ def _make_calc(user=None):
 
 
 class TestListingCreate(APITestCase):
-    """04-S1, 13-S12, 02-S5: создавать объявления могут только broker и admin."""
+    """04-S1, 13-S12, 02-S5: only broker and admin may create listings."""
 
     URL = '/api/v1/listings/create/'
 
@@ -327,7 +330,7 @@ class TestListingCreate(APITestCase):
 
 
 class TestCatalogFilterValidation(APITestCase):
-    """04-Q1, 04-Q8: неверные фильтры дают 400 с ошибкой поля, не 500 и не пустой список."""
+    """04-Q1, 04-Q8: invalid filters give 400 with the field error, not 500 and not an empty list."""
 
     def setUp(self):
         seller = make_user()
@@ -383,7 +386,7 @@ class TestCatalogFilterValidation(APITestCase):
 
 @override_settings(B2B_ENABLED=False)
 class TestWholesaleHiddenWhenB2BDisabled(APITestCase):
-    """B2B_ENABLED=false: оптовые объявления не отдаются никому, даже дилеру и admin."""
+    """B2B_ENABLED=false: wholesale listings are not served to anyone, not even to a dealer or admin."""
 
     def setUp(self):
         seller = make_user()

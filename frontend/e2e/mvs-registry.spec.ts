@@ -1,6 +1,7 @@
 /**
- * E2E: блок реєстрацій за відкритим реєстром МВС на картці оголошення (задача 9.62). Відповіді API підмінені,
- * тому реєстр не потрібен. Потрібні C2C_ENABLED і MVS_REGISTRY_ENABLED у стеку, інакше тести пропускаються.
+ * E2E: registry block from the open MVS registry on the listing card (task 9.62). API responses are mocked,
+ * so the registry is not needed. C2C_ENABLED and MVS_REGISTRY_ENABLED are needed in the stack, otherwise the
+ * tests are skipped.
  */
 import { test, expect } from './fixtures';
 
@@ -32,7 +33,7 @@ test.beforeEach(() => test.skip(!enabled || listingId === null, 'стек без
 
 const answer = (body: object) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
 
-test('покупець бачить зведення без дат і VIN @smoke', async ({ page }) => {
+test('buyer sees the summary without dates and VIN @smoke', async ({ page }) => {
   await page.route('**/registry/', (route) => route.fulfill(answer(SUMMARY)));
   await page.goto(`/local/${listingId}`);
   const block = page.getByTestId('mvs-registry');
@@ -45,7 +46,7 @@ test('покупець бачить зведення без дат і VIN @smoke
   await expect(block.getByRole('button', { name: 'Показати всі операції' })).toHaveCount(0);
 });
 
-test('VIN прихований продавцем - лише висновок', async ({ page }) => {
+test('VIN hidden by the seller - only the conclusion', async ({ page }) => {
   const { loaded_years, slice_date, source_url, license, license_url } = SUMMARY;
   await page.route('**/registry/', (route) => route.fulfill(answer(
     { available: true, can_see_operations: false, verdict: 'differs', loaded_years, slice_date, source_url, license, license_url })));
@@ -56,7 +57,7 @@ test('VIN прихований продавцем - лише висновок', 
   await expect(block.getByText(/Завантажені роки: 2023, 2026/)).toBeVisible();
 });
 
-test('власник відкриває список операцій', async ({ page }) => {
+test('owner opens the list of operations', async ({ page }) => {
   await page.route('**/registry/', (route) => route.fulfill(answer({ ...SUMMARY, can_see_operations: true })));
   await page.route('**/registry/operations/', (route) => route.fulfill(answer(OPERATIONS)));
   await page.goto(`/local/${listingId}`);
@@ -65,7 +66,7 @@ test('власник відкриває список операцій', async ({
   await expect(block.getByRole('row', { name: /315 SKODA, FABIA, 2015/ })).toBeVisible();
 });
 
-test('без VIN в оголошенні блоку немає', async ({ page }) => {
+test('without a VIN in the listing there is no block', async ({ page }) => {
   await page.route('**/registry/', (route) => route.fulfill(answer({ available: false })));
   const answered = page.waitForResponse('**/registry/');
   await page.goto(`/local/${listingId}`);

@@ -1,4 +1,4 @@
-"""Задача 2.7: доставка по Украине и услуги брокера после растаможки (Q6, Q11, решение шага 14)."""
+"""Task 2.7: delivery in Ukraine and broker services after customs (Q6, Q11, step 14 decision)."""
 import json
 from dataclasses import replace
 from datetime import timedelta
@@ -187,7 +187,7 @@ class RatesTests(SeededCase):
 
     @cache_invalidation_immediate
     def test_admin_change_invalidates_cache(self):
-        client_for().get(RATES_URL)  # прогрели кэш
+        client_for().get(RATES_URL)  # warm up the cache
         UaDeliveryRate.objects.create(destination='Одеса', cost_usd=D('400'), valid_from=TODAY)
         names = [r['destination'] for r in client_for().get(RATES_URL).json()['ua_delivery_rates']]
         self.assertIn('Одеса', names)

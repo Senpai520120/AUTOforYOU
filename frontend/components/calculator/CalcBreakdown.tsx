@@ -27,7 +27,7 @@ export default function CalcBreakdown({ result, listingId, vehicle, onNewCalcula
   // Kept with the id of its calculation: a new result must not print the link of the previous one.
   const [link, setLink] = useState<{ id: number; url: string | null } | null>(null);
   const b = result.breakdown;
-  // Q5: м'яка позначка — поки є демо-ставки або правило не звірене з брокером.
+  // Q5: soft mark — while there are demo rates or the rule is not yet checked with the broker.
   const showEstimateNote = result.is_demo || !result.rules_confirmed;
   return (
     <div className="bg-card text-card-foreground border border-border rounded-xl shadow-sm p-6 md:p-8 mt-6 print:mt-0 print:border-0 print:p-0 print:shadow-none"

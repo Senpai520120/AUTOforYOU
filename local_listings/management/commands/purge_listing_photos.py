@@ -1,10 +1,10 @@
-"""Удаление фото у уже закрытых объявлений (задача 10.30).
+"""Delete photos of already closed listings (task 10.30).
 
-    python manage.py purge_listing_photos            # dry-run: только подсчёт
-    python manage.py purge_listing_photos --apply    # удалить
+    python manage.py purge_listing_photos            # dry-run: counting only
+    python manage.py purge_listing_photos --apply    # delete
 
-Берутся объявления rejected/sold, закрытые больше LOCAL_LISTING_PHOTO_PURGE_DAYS дней назад.
-Выводит только числа, без данных пользователей. Повторный запуск ничего не находит.
+Takes listings rejected/sold that were closed more than LOCAL_LISTING_PHOTO_PURGE_DAYS days ago.
+Prints only numbers, no user data. A repeated run finds nothing.
 """
 from django.core.management.base import BaseCommand
 
@@ -12,11 +12,11 @@ from local_listings.services import listings_due_for_photo_purge, photo_purge_da
 
 
 class Command(BaseCommand):
-    help = 'Видалити фото відхилених/проданих оголошень (за замовчуванням dry-run).'
+    help = 'Delete photos of rejected/sold listings (dry-run by default).'
 
     def add_arguments(self, parser):
-        parser.add_argument('--apply', action='store_true', help='Справді видалити (без нього лише підрахунок).')
-        parser.add_argument('--dry-run', action='store_true', help='Лише підрахунок (типова поведінка).')
+        parser.add_argument('--apply', action='store_true', help='Really delete (without it, only counts).')
+        parser.add_argument('--dry-run', action='store_true', help='Count only (default behavior).')
 
     def handle(self, *args, **opts):
         apply = opts['apply'] and not opts['dry_run']
@@ -27,7 +27,7 @@ class Command(BaseCommand):
                 photos += purge_listing_photos(listing)
             else:
                 photos += listing.images.count()
-        prefix = 'Видалено' if apply else 'План (dry-run, додайте --apply)'
+        prefix = 'Deleted' if apply else 'Plan (dry-run, add --apply)'
         self.stdout.write(self.style.SUCCESS(
-            f'{prefix}: оголошень {listings}, фото {photos} (старше {photo_purge_days()} дн.).'
+            f'{prefix}: listings {listings}, photos {photos} (older than {photo_purge_days()} days).'
         ))

@@ -1,8 +1,8 @@
 'use client';
 /**
- * Запасний вихід, коли онлайн-шлях до заявки недоступний (задача 10.7):
- * контакти з SiteSettings (без хардкоду) і кнопка «Спробувати ще раз».
- * Без контактів — чесний текст без вигаданих номерів і обіцянок передзвону.
+ * A fallback exit when the online path to a request is unavailable (task 10.7):
+ * contacts from SiteSettings (no hard-coding) and a «Спробувати ще раз» button.
+ * Without contacts — an honest text without invented numbers and promises of a callback.
  */
 import { useEffect, useState } from 'react';
 import { fetchSiteSettings } from '@/lib/site-settings-client';
@@ -14,7 +14,7 @@ export const NO_CONTACT_TEXT = 'Зараз ми не можемо прийнят
 
 export interface ContactLink { key: string; label: string; href?: string }
 
-/** Непорожні контакти у порядку: телефон, менеджер, email, Telegram-бот, канал. */
+/** Non-empty contacts in order: phone, manager, email, Telegram bot, channel. */
 export function contactLinks(s: SiteSettings | null | undefined): ContactLink[] {
   if (!s) return [];
   const out: ContactLink[] = [];
@@ -31,7 +31,7 @@ export function contactLinks(s: SiteSettings | null | undefined): ContactLink[] 
   return out;
 }
 
-/** Завантажує публічні налаштування, коли active=true (одноразово на вхід у стан). */
+/** Loads the public settings when active=true (once per entry into the state). */
 export function useFallbackSettings(active: boolean): SiteSettings | null {
   const [settings, setSettings] = useState<SiteSettings | null>(null);
   useEffect(() => {
@@ -47,12 +47,15 @@ export function useFallbackSettings(active: boolean): SiteSettings | null {
 
 interface Props {
   settings: SiteSettings | null;
-  /** Без onRetry кнопки немає (напр. контакт під помилкою розрахунку). */
+  /** Without onRetry there is no button (e.g. a contact under a calculation error). */
   onRetry?: () => void;
   retrying?: boolean;
 }
 
-/** Лише контакти (без кнопки повтору і без тексту про недоступність); null, якщо контактів немає. */
+/**
+ * Only contacts (without the retry button and without the text about unavailability); null if there are no
+ * contacts.
+ */
 export function ContactList({ settings, title = "Зв'яжіться з нами напряму:" }: { settings: SiteSettings | null; title?: string }) {
   const links = contactLinks(settings);
   if (links.length === 0) return null;

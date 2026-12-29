@@ -6,7 +6,7 @@ import type { ChatMessage, ConversationBlockState, ConversationDetail, Conversat
 import { preview } from './conversation-text';
 import { useChatScroll } from './useChatScroll';
 
-/** Опитування дає останню порцію: раніше підвантажені повідомлення зберігаємо. */
+/** The poll gives the latest portion: previously loaded messages are kept. */
 function mergeLatest(prev: ChatMessage[], latest: ChatMessage[]): ChatMessage[] {
   if (!latest.length) return prev;
   const [firstId, lastId] = [latest[0].id, latest[latest.length - 1].id];
@@ -75,7 +75,7 @@ export function useThread({ activeId, user, setConversations, onOpen, setError }
     if (activeId && user) void openConversation(activeId);
   }, [activeId, user, openConversation]);
 
-  // poll active thread every 15s (пауза на прихованій вкладці, негайний запит при поверненні)
+  // poll active thread every 15s (paused on a hidden tab, immediate request when returning)
   const pollThread = useCallback(() => {
     if (!activeId) return;
     const thread = threadVersion.current;
@@ -94,7 +94,7 @@ export function useThread({ activeId, user, setConversations, onOpen, setError }
         })
       );
     }).catch(() => {
-      // Фоновий опитувальник: помилку не показуємо, наступний цикл повторить запит.
+      // Background poller: the error is not shown, the next cycle will repeat the request.
     });
   }, [activeId, setConversations]);
   useVisibleInterval(pollThread, 15000, !!activeId);

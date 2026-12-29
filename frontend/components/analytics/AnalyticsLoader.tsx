@@ -6,17 +6,17 @@ import { registerLegalVersion, subscribeConsent } from '@/lib/consent';
 import { syncProviders, trackPageView, type PublicAnalytics } from '@/lib/analytics';
 
 /**
- * Завантажувач аналітики (задача 3.5). Нічого не рендерить.
- * ID беруться з публічних налаштувань (бекенд, .env): зміна ID не потребує пересборки фронту.
- * GA4 стартує лише коли hasAnalyticsConsent() істинний; відкликання згоди прибирає скрипт і cookie.
- * Cloudflare Web Analytics працює без cookie й без згоди.
+ * Analytics loader (task 3.5). Renders nothing.
+ * IDs are taken from the public settings (backend, .env): changing an ID does not need a frontend rebuild.
+ * GA4 starts only when hasAnalyticsConsent() is true; revoking consent removes the script and the cookie.
+ * Cloudflare Web Analytics works without cookies and without consent.
  *
- * Скрипти вставляються через DOM, а не <Script>: next/script не вміє вивантажувати скрипт
- * після відкликання згоди.
+ * Scripts are inserted via the DOM, not <Script>: next/script cannot unload a script
+ * after consent is revoked.
  */
 export default function AnalyticsLoader() {
   const pathname = usePathname();
-  // Зміна маршруту = новий page_view (автоматичний вимкнено, бо несе адресу з query).
+  // A route change = a new page_view (automatic one is off, because it carries the address with the query).
   useEffect(() => { trackPageView(); }, [pathname]);
   useEffect(() => {
     let alive = true;
@@ -25,8 +25,10 @@ export default function AnalyticsLoader() {
     fetchSiteSettings()
       .then((s) => {
         if (!alive) return;
-        // Версія документів потрібна гейту згоди: старе «Прийняти всі» при новій версії не діє.
-        // Реєструємо ДО syncProviders, незалежно від того, який запит повернувся раніше (банер або цей).
+        // The version of the documents is needed by the consent gate: the old «Прийняти всі» does not apply to a new
+        // version.
+        // We register BEFORE syncProviders, regardless of which request returned first (the banner or this
+        // one).
         registerLegalVersion(
           typeof s?.legal_docs_version === 'string' ? s.legal_docs_version : '',
           s?.legal_docs_reconsent_required === true,
@@ -35,7 +37,7 @@ export default function AnalyticsLoader() {
         syncProviders(analytics);
       })
       .catch(() => {
-        // Налаштування недоступні = аналітики немає.
+        // Settings unavailable = no analytics.
       });
     return () => {
       alive = false;

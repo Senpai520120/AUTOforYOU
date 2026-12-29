@@ -1,78 +1,78 @@
-# Деплой на AWS EC2 — что сделать владельцу (2026-11-16)
+# Deploy to AWS EC2 — what the owner has to do (2026-11-16)
 
-> **Сервера сейчас нет.** EC2 удалён 2026-11-17, его адрес освобождён. Всё ниже про работающий стек, адреса и
-> бакеты — история того стенда. Для боевого сервера выбран Hetzner CX23: порядок — `docs/LAUNCH_CHECKLIST.md` и
-> `DEPLOY_NOTES.md`. Этот файл нужен, только если снова понадобится сервер в AWS.
+> **There is no server right now.** EC2 was deleted on 2026-11-17, and its address was released. Everything below about the running stack, addresses and
+> buckets is the history of that stand. For the production server the Hetzner CX23 was chosen: the order is in `docs/LAUNCH_CHECKLIST.md` and
+> `DEPLOY_NOTES.md`. This file is needed only if a server in AWS is required again.
 
-> **Исправление 2026-11-16.** Сервера для AUTOforYOU ещё нет. `3.72.4.226` был тестовым стендом другого проекта
-> (Users & Roles): его создал Terraform 13.11 и удалил `terraform destroy`. `.pem` к нему не было, вход шёл через EC2 Instance Connect.
-> Взлома не было. Хостинг ещё не выбран: по бизнес-плану основной вариант — Hetzner CX23 (`DEPLOY_NOTES.md`, `LAUNCH_CHECKLIST.md`),
-> EC2 — альтернатива. Разделы 1 и 3 ниже применимы только если выбран EC2; адрес и ключ — от нового сервера.
+> **Correction 2026-11-16.** There is no server for AUTOforYOU yet. `3.72.4.226` was a test stand of another project
+> (Users & Roles): it was created by Terraform 13.11 and deleted by `terraform destroy`. There was no `.pem` for it, the login went through EC2 Instance Connect.
+> There was no break-in. Hosting has not been chosen yet: according to the business plan the main option is Hetzner CX23 (`DEPLOY_NOTES.md`, `LAUNCH_CHECKLIST.md`),
+> EC2 is the alternative. Sections 1 and 3 below apply only if EC2 is chosen; the address and the key are from the new server.
 
-**Решение владельца 2026-11-16: EC2 на кредитах Free plan, сервер временный** — поднимается под задачи, которым нужен сервер,
-после них владелец его останавливает (stop). Пока остановлен, кредиты списываются только за диск и Elastic IP (~$8/мес).
-Сервер: `i-017e7dfd9fced32f5`, `m7i-flex.large` (2 vCPU, 8 ГБ), `eu-central-1`, Ubuntu 24.04, gp3 40 ГБ (шифрован), IMDSv2 hop 2.
-Elastic IP `63.180.126.91`. SG `sg-095c0abb3b8fd462c` (22 — только IP владельца, 80/443 — все). Ключ: `C:\Users\kirit\.ssh\autoforyou-ec2.pem`.
-Сменился домашний IP → обновить правило 22 в SG, иначе SSH не пустит.
+**Owner's decision 2026-11-16: EC2 on the Free plan credits, the server is temporary** — it is brought up for the tasks that need a server,
+after them the owner stops it (stop). While it is stopped, credits are charged only for the disk and the Elastic IP (~$8/month).
+Server: `i-017e7dfd9fced32f5`, `m7i-flex.large` (2 vCPU, 8 GB), `eu-central-1`, Ubuntu 24.04, gp3 40 GB (encrypted), IMDSv2 hop 2.
+Elastic IP `63.180.126.91`. SG `sg-095c0abb3b8fd462c` (22 — only the owner's IP, 80/443 — all). Key: `C:\Users\kirit\.ssh\autoforyou-ec2.pem`.
+If the home IP changes → update the rule for 22 in the SG, otherwise SSH will not let you in.
 
-> **Состояние на 2026-11-16 (блоки 0–7 `docs/archive/EC2_CREDITS_ROADMAP.md` выполнены).** Стек работает по `https://63-180-126-91.sslip.io` (Let's Encrypt)
-> (тег `3de025a`, `~deploy/autoforyou`, ветка `finish-site`). S3: бакеты `autoforyou-{media,private,backup}-piats1`,
-> IAM `autoforyou-app-s3` и `autoforyou-backup-s3`. Подробности и цифры — `PROGRESS.md`, раздел «EC2 за кредиты».
-> Осталось за владельцем: `createsuperuser` (пароль), свой `BACKUP_ENCRYPTION_PASSPHRASE` (сейчас сгенерирован на сервере),
-> Healthchecks.io и uptime-монитор, данные для `launch_check` (реквизиты, брокер), домен — для HTTPS (7.1) и автодеплоя.
-> SSH из Git Bash не читает `.pem` (CRLF) — использовать `C:\Windows\System32\OpenSSH\ssh.exe`.
-Полная инструкция — `DEPLOY_NOTES.md` и `docs/LAUNCH_CHECKLIST.md`. Здесь только шаги, которые может сделать только владелец
-(аккаунт AWS, домен, GitHub, пароли). Секреты никуда не пересылать: ни в чат, ни в git.
+> **State on 2026-11-16 (blocks 0–7 of `docs/archive/EC2_CREDITS_ROADMAP.md` completed).** The stack runs at `https://63-180-126-91.sslip.io` (Let's Encrypt)
+> (tag `3de025a`, `~deploy/autoforyou`, branch `finish-site`). S3: buckets `autoforyou-{media,private,backup}-piats1`,
+> IAM `autoforyou-app-s3` and `autoforyou-backup-s3`. Details and figures — `PROGRESS.md`, section "EC2 for credits".
+> Left for the owner: `createsuperuser` (password), their own `BACKUP_ENCRYPTION_PASSPHRASE` (now generated on the server),
+> Healthchecks.io and the uptime monitor, data for `launch_check` (company details, broker), the domain — for HTTPS (7.1) and auto-deploy.
+> SSH from Git Bash does not read `.pem` (CRLF) — use `C:\Windows\System32\OpenSSH\ssh.exe`.
+Full instructions — `DEPLOY_NOTES.md` and `docs/LAUNCH_CHECKLIST.md`. Here are only the steps that only the owner can do
+(the AWS account, the domain, GitHub, passwords). Do not send secrets anywhere: neither to the chat nor to git.
 
-## Блокеры перед слиянием PR #38 (10.4)
-- 10.2 (красный CI на `ssr.spec.ts`) — закрыт: CI на `5fb3c49` зелёный, включая E2E.
-- 10.3 (фото с адресом `http://backend:8000`) — исправлен 2026-11-16, ещё не закоммичен и не прогнан в CI.
+## Blockers before merging PR #38 (10.4)
+- 10.2 (red CI on `ssr.spec.ts`) — closed: CI on `5fb3c49` is green, including E2E.
+- 10.3 (photos with the address `http://backend:8000`) — fixed 2026-11-16, not yet committed and not run in CI.
 
-## 1. AWS-консоль
-- [ ] **AWS Budget** с оповещениями на почту — до создания инстанса (нужны права `budgets:*` у `claude-deploy`).
-- [ ] **Инстанс** создаёт Claude через AWS CLI: key pair (ключ в `C:\Users\kirit\.ssh\`), диск gp3 40 ГБ сразу
-      (минимум из `docs/tasks/7.5-deploy.md`), IMDSv2 (hop limit 2, если контейнеры ходят в S3 через роль инстанса).
-- [ ] **Elastic IP** → Associate с инстансом. Без него публичный IP меняется после stop/start, и DNS с сертификатом ломаются.
-- [ ] **Security Group** входящие: `22/tcp` — только «My IP»; `80/tcp` и `443/tcp` — `0.0.0.0/0` и `::/0`. Всё остальное закрыто
-      (Postgres и Redis наружу не публикуются).
-- [ ] **Бакеты S3** в `eu-central-1` (тот же регион — без платы за трафик между EC2 и S3):
-  - медиа: публичное чтение фото → `S3_BUCKET_NAME`, `S3_REGION=eu-central-1`;
-  - приватные файлы (документы) — отдельный бакет без публичного доступа → `PRIVATE_S3_BUCKET_NAME`;
-  - бэкапы — отдельный бакет, ключ только на запись в него → `BACKUP_S3_BUCKET`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY`;
-  - IAM-пользователь (или роль инстанса) с доступом только к этим бакетам → `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`.
-  - Хост бакета медиа (например `<bucket>.s3.eu-central-1.amazonaws.com`) — в `NEXT_PUBLIC_IMAGE_HOSTS` и `CSP_IMG_SRC_EXTRA` (`https://…`).
-- [ ] **`BACKUP_ENCRYPTION_PASSPHRASE`** — придумать длинный пароль и сохранить в менеджере паролей **вне сервера**.
-      Без него бэкап из облака не расшифровать.
+## 1. AWS console
+- [ ] **AWS Budget** with email alerts — before creating the instance (needs `budgets:*` rights for `claude-deploy`).
+- [ ] **Instance** is created by Claude through AWS CLI: key pair (key in `C:\Users\kirit\.ssh\`), gp3 disk 40 GB right away
+      (the minimum from `docs/tasks/7.5-deploy.md`), IMDSv2 (hop limit 2, if the containers access S3 through the instance role).
+- [ ] **Elastic IP** → Associate with the instance. Without it the public IP changes after stop/start, and the DNS and the certificate break.
+- [ ] **Security Group** inbound: `22/tcp` — only «My IP»; `80/tcp` and `443/tcp` — `0.0.0.0/0` and `::/0`. Everything else is closed
+      (Postgres and Redis are not published outside).
+- [ ] **S3 buckets** in `eu-central-1` (the same region — no traffic fee between EC2 and S3):
+  - media: public read of photos → `S3_BUCKET_NAME`, `S3_REGION=eu-central-1`;
+  - private files (documents) — a separate bucket without public access → `PRIVATE_S3_BUCKET_NAME`;
+  - backups — a separate bucket, the key only for writing to it → `BACKUP_S3_BUCKET`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY`;
+  - IAM user (or the instance role) with access only to these buckets → `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`.
+  - The host of the media bucket (for example `<bucket>.s3.eu-central-1.amazonaws.com`) — in `NEXT_PUBLIC_IMAGE_HOSTS` and `CSP_IMG_SRC_EXTRA` (`https://…`).
+- [ ] **`BACKUP_ENCRYPTION_PASSPHRASE`** — think up a long password and save it in the password manager **outside the server**.
+      Without it the backup from the cloud cannot be decrypted.
 
-## 2. Домен
-- [ ] Купить домен (если ещё нет) и создать **A-запись** `домен → Elastic IP` (и `www`, если нужен, тогда `DOMAIN_WWW=true`).
-      Без домена Let's Encrypt сертификат не выдаст. Проверка: `nslookup домен` показывает Elastic IP.
-- [ ] Email для уведомлений Let's Encrypt → `LETSENCRYPT_EMAIL`.
+## 2. Domain
+- [ ] Buy a domain (if you do not have one yet) and create an **A record** `domain → Elastic IP` (and `www`, if needed, then `DOMAIN_WWW=true`).
+      Without a domain Let's Encrypt will not issue a certificate. Check: `nslookup domain` shows the Elastic IP.
+- [ ] Email for Let's Encrypt notifications → `LETSENCRYPT_EMAIL`.
 
-## 3. Доступ для меня (Claude) к серверу
-- [ ] SSH-ключ создаётся вместе с новым инстансом и сохраняется в `C:\Users\kirit\.ssh\`. Чтобы Claude выполнял команды
-      на сервере, владелец разрешает в настройках правило вида `Bash(ssh -i <ключ> ubuntu@<Elastic IP> *)`.
-- [ ] Репозиторий приватный → серверу нужен **Deploy key** (GitHub → репозиторий → Settings → Deploy keys, только чтение).
-      Ключ создаётся на сервере (`ssh-keygen -t ed25519`), в GitHub — только его `.pub`.
+## 3. Access for me (Claude) to the server
+- [ ] The SSH key is created together with the new instance and saved in `C:\Users\kirit\.ssh\`. So that Claude can run commands
+      on the server, the owner allows in the settings a rule like `Bash(ssh -i <key> ubuntu@<Elastic IP> *)`.
+- [ ] The repository is private → the server needs a **Deploy key** (GitHub → repository → Settings → Deploy keys, read-only).
+      The key is created on the server (`ssh-keygen -t ed25519`), into GitHub goes only its `.pub`.
 
-## 4. GitHub (автодеплой, после слияния PR #38 в `main`)
-Settings → Environments → `production` (Deployment branches: только `main`). В environment:
-- [ ] Secrets: `SSH_HOST` (Elastic IP или домен), `SSH_USER` (`deploy`), `SSH_KEY` (приватный ключ **отдельной** пары только для CI),
-      `SSH_PORT` (`22`), `SSH_HOST_FINGERPRINT` — строка `SHA256:…` из `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` на сервере
-      (я выведу её после `server-setup.sh`).
-- [ ] Variables: `DEPLOY_ENABLED=true`, `DEPLOY_PATH` (например `/home/deploy/autoforyou`), `SITE_URL=https://домен`.
-- [ ] Слияние PR #38 в `main` — только по твоему явному «да».
+## 4. GitHub (auto-deploy, after merging PR #38 into `main`)
+Settings → Environments → `production` (Deployment branches: only `main`). In the environment:
+- [ ] Secrets: `SSH_HOST` (Elastic IP or domain), `SSH_USER` (`deploy`), `SSH_KEY` (the private key of a **separate** pair only for CI),
+      `SSH_PORT` (`22`), `SSH_HOST_FINGERPRINT` — the `SHA256:…` string from `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the server
+      (I will output it after `server-setup.sh`).
+- [ ] Variables: `DEPLOY_ENABLED=true`, `DEPLOY_PATH` (for example `/home/deploy/autoforyou`), `SITE_URL=https://domain`.
+- [ ] Merging PR #38 into `main` — only with your explicit "yes".
 
-## 5. Мониторинг (до открытия регистрации, можно после первого деплоя)
-- [ ] UptimeRobot на `https://домен/healthz` с оповещением в Telegram.
-- [ ] Healthchecks.io: две проверки → `CELERY_HEARTBEAT_URL` (5 мин) и `BACKUP_HEARTBEAT_URL` (1 день).
+## 5. Monitoring (before opening registration, can be after the first deploy)
+- [ ] UptimeRobot on `https://domain/healthz` with an alert in Telegram.
+- [ ] Healthchecks.io: two checks → `CELERY_HEARTBEAT_URL` (5 min) and `BACKUP_HEARTBEAT_URL` (1 day).
 
-## Что сделаю я, когда будет доступ
-1. `sudo ./scripts/server-setup.sh` (Docker, пользователь `deploy`, ufw 22/80/443, автообновления, swap), расширение диска.
-2. `git clone`, `.env` из `.env.example` по `docs/LAUNCH_CHECKLIST.md` (секреты сгенерирую на сервере, в чат не выведу),
-   первый деплой с `C2C_ENABLED=false`, `C2C_PUBLIC_POSTING_ENABLED=false`, `PAYMENTS_ENABLED=false`.
-3. `./deploy.sh --build` → `./scripts/init-letsencrypt.sh` → `createsuperuser` (пароль вводишь ты) → `backup.sh --now` → `launch_check`.
-4. Смоук: `/healthz`, `/`, `/calculator`, `/privacy`, `/terms` → 200; `/api/v1/local/listings/` → 404, `/ua` → «Скоро»; HTTPS с HSTS и CSP.
-5. Откат: второй деплой, затем `./deploy.sh --rollback` и обратно, проверка тега в `.deploy/previous_tag`.
-6. Остатки «на сервере»: 6.8 (замер LCP Lighthouse mobile), 9.55 (учения по `docs/RUNBOOK.md`), 9.54 (снять `noindex` с `/calculator`
-   только после сверки ставок с брокером).
+## What I will do when access is available
+1. `sudo ./scripts/server-setup.sh` (Docker, user `deploy`, ufw 22/80/443, auto-updates, swap), disk expansion.
+2. `git clone`, `.env` from `.env.example` per `docs/LAUNCH_CHECKLIST.md` (secrets I generate on the server, I will not output them to the chat),
+   the first deploy with `C2C_ENABLED=false`, `C2C_PUBLIC_POSTING_ENABLED=false`, `PAYMENTS_ENABLED=false`.
+3. `./deploy.sh --build` → `./scripts/init-letsencrypt.sh` → `createsuperuser` (you enter the password) → `backup.sh --now` → `launch_check`.
+4. Smoke test: `/healthz`, `/`, `/calculator`, `/privacy`, `/terms` → 200; `/api/v1/local/listings/` → 404, `/ua` → «Скоро» (Soon); HTTPS with HSTS and CSP.
+5. Rollback: a second deploy, then `./deploy.sh --rollback` and back, check the tag in `.deploy/previous_tag`.
+6. Leftovers "on the server": 6.8 (Lighthouse mobile LCP measurement), 9.55 (drills per `docs/RUNBOOK.md`), 9.54 (remove `noindex` from `/calculator`
+   only after checking the rates with the broker).

@@ -1,7 +1,7 @@
 'use client';
 import { isPlainEnter } from '@/lib/keyboard';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useId, useRef } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { IMPORT_FUEL_LABELS, IMPORT_STATUS_LABELS, LOT_FILTER_LABELS, optionsOf } from '@/lib/labels';
 import { FIELD_CLASS, FIELD_LABEL_CLASS } from '@/components/local/field-classes';
 import NumberInput from '@/components/forms/NumberInput';
@@ -9,7 +9,10 @@ import { normalizeNumber } from '@/lib/number-input';
 
 export default function ListingFilters() {
   const router = useRouter();
-  const params = useSearchParams();
+  const committed = useSearchParams();
+  // What was chosen but has not opened yet: on a slow network a second choice must not drop the first one.
+  const [chosen, setChosen] = useState({ from: committed, params: new URLSearchParams(committed.toString()) });
+  const params = chosen.from === committed ? chosen.params : committed;
   const baseId = useId();
   const fid = (k: string) => `${baseId}-${k}`;
 
@@ -19,8 +22,9 @@ export default function ListingFilters() {
     const p = new URLSearchParams(params.toString());
     if (value) p.set(key, value); else p.delete(key);
     p.delete('page');
+    setChosen({ from: committed, params: p });
     router.push(`/listings?${p.toString()}`);
-  }, [params, router]);
+  }, [params, committed, router]);
 
   // Not a key as on the price: Enter searches with the focus in the field.
   const search = params.get('search') ?? '';
@@ -61,6 +65,10 @@ export default function ListingFilters() {
           key={params.get('max_price') ?? ''} // «Back» and a reset change it from outside
           defaultValue={params.get('max_price') ?? ''}
           onBlur={e => { if (e.target.validity.valid) update('max_price', normalizeNumber(e.target.value)); }}
+          onKeyDown={e => {
+            const field = e.target as HTMLInputElement;
+            if (isPlainEnter(e) && field.validity.valid) update('max_price', normalizeNumber(field.value));
+          }}
         />
       </div>
       <div>

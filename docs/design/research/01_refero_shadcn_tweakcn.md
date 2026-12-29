@@ -1,105 +1,105 @@
-# Исследование: Refero, shadcn/ui, tweakcn — что взять для редизайна AUTOforYOU
+# Research: Refero, shadcn/ui, tweakcn — what to take for the AUTOforYOU redesign
 
-Дата исследования: 2026-11-21. Метод: скрапинг главных страниц через Firecrawl и WebFetch.
-Что проверено напрямую, помечено как «(проверено)». Остальное — из общих знаний о сервисе, помечено как «(по памяти, проверить)».
+Research date: 2026-11-21. Method: scraping of the main pages via Firecrawl and WebFetch.
+What was checked directly is marked as "(verified)". The rest is from general knowledge of the service and is marked as "(from memory, to check)".
 
-Источники:
+Sources:
 - Refero Styles: https://styles.refero.design/
-- shadcn/ui: https://ui.shadcn.com/ (установка: https://ui.shadcn.com/docs/installation)
-- tweakcn: https://tweakcn.com/ (тарифы: https://tweakcn.com/pricing — страница вернула только заголовок)
+- shadcn/ui: https://ui.shadcn.com/ (installation: https://ui.shadcn.com/docs/installation)
+- tweakcn: https://tweakcn.com/ (pricing: https://tweakcn.com/pricing — the page returned only the heading)
 
-Примечание: в запросе был адрес `ui.shdcn.com`, это опечатка, верный адрес — `ui.shadcn.com` (shadcn/ui).
+Note: the request contained the address `ui.shdcn.com`, which is a typo; the correct address is `ui.shadcn.com` (shadcn/ui).
 
 ---
 
 ## 1. Refero Styles (styles.refero.design)
 
-**Что это и как работает**
-- Галерея «стилей» реальных сайтов: 2000+ дизайн-систем известных продуктов (Linear, Stripe, Notion, Vercel и др.), у каждой — цвета, типографика, отступы, компоненты и файл `DESIGN.md` (проверено).
-- `DESIGN.md` — текстовое описание стиля, которое можно передать ИИ-инструменту (Cursor, Claude Code, Codex, v0, Lovable) (проверено).
-- Есть MCP-подключение «Connect to your AI», чтобы ИИ «видел» референсы (проверено).
-- Статус сервиса — Beta, новые стили добавляются еженедельно (проверено).
-- Цены и условия лицензии на странице не найдены (проверено: на главной их нет). Бесплатность — не подтверждена, уточнить на сайте.
+**What it is and how it works**
+- A gallery of "styles" of real sites: 2000+ design systems of known products (Linear, Stripe, Notion, Vercel and others), each with colours, typography, spacing, components and a `DESIGN.md` file (verified).
+- `DESIGN.md` — a text description of the style that can be passed to an AI tool (Cursor, Claude Code, Codex, v0, Lovable) (verified).
+- There is an MCP connection "Connect to your AI" so that an AI "sees" the references (verified).
+- The service status is Beta, new styles are added weekly (verified).
+- Prices and licence terms were not found on the page (verified: there are none on the home page). Being free is not confirmed; check on the site.
 
-**Чем полезен AUTOforYOU**
-- Референсы для шапки, главной, карточек объявлений, фильтров каталога, страницы авто, калькулятора, формы заявки. Например, смотреть страницы маркетплейсов и финтех-сервисов (Wise, Ramp, Mercury) на предмет структуры оплаты и цен.
-- Палитра и типографика: быстро понять, какой «характер» бренда нужен (доверие и спокойствие для пригона, а не «кричащие» цвета).
-- Мобильная версия: в галерее есть стили, но мобильные макеты надо смотреть отдельно.
+**How it is useful for AUTOforYOU**
+- References for the header, the home page, listing cards, catalogue filters, the car page, the calculator, the lead form. For example, look at the pages of marketplaces and fintech services (Wise, Ramp, Mercury) for the structure of payment and prices.
+- Palette and typography: quickly understand what "character" the brand needs (trust and calm for the import, not "shouting" colours).
+- Mobile version: the gallery has styles, but mobile layouts must be looked at separately.
 
-**Как встроить**
-- Не устанавливать ничего: это источник идей. Берём `DESIGN.md` выбранного стиля как бриф и переносим в наши токены (`:root` в `globals.css`, Tailwind 4 через `@theme`).
-- Работать так: выбрать 2–3 референса, сверить скриншоты с нашими экранами, затем описать направление в `docs/design/` и передать в задачу implementer.
+**How to embed it**
+- Do not install anything: it is a source of ideas. Take the `DESIGN.md` of the chosen style as a brief and transfer it into our tokens (`:root` in `globals.css`, Tailwind 4 via `@theme`).
+- Work this way: choose 2–3 references, compare the screenshots with our screens, then describe the direction in `docs/design/` and pass it to the implementer task.
 
-**Риски и ограничения**
-- Лицензия: `DESIGN.md` описывает чужой бренд. Копировать логотипы, фото, шрифты брендов нельзя. Переносить можно только общие принципы (сетка, отступы, структура).
-- Условия использования результатов не опубликованы в открытом виде, без проверки не использовать в коммерческом продукте напрямую.
-- Beta: состав и доступ могут меняться.
-- Тексты на галерее маркетинговые, по скриншотам трудно судить о качестве кода (кода нет, это описание).
+**Risks and limitations**
+- Licence: `DESIGN.md` describes someone else's brand. Copying the brands' logos, photos and fonts is not allowed. Only general principles can be transferred (grid, spacing, structure).
+- The terms of use of the results are not published openly; without checking, do not use them directly in a commercial product.
+- Beta: the composition and access may change.
+- The texts in the gallery are marketing; from the screenshots it is hard to judge the code quality (there is no code, it is a description).
 
 ---
 
 ## 2. shadcn/ui (ui.shadcn.com)
 
-**Что это и как работает**
-- Набор готовых React-компонентов (кнопка, диалог, таблица, карточка, форма, фильтры) на Radix UI и Tailwind CSS (проверено: сайт говорит «composable, accessible components»).
-- Ключевая идея: CLI копирует исходный код компонентов в ваш проект (`components/ui/`), а не подключает библиотеку из npm. Вы владеете кодом (проверено по концепции сайта, «code you can customize»).
-- Поддержка Next.js: есть шаблон `next` (проверено). Команда инициализации: `pnpm dlx shadcn@latest init -t next` (проверено, со вкладками npm/yarn/bun).
-- Команда добавления компонентов: `npx shadcn@latest add button card dialog` (по памяти, проверить в docs).
-- Лицензия: MIT (по памяти, проверить в репозитории GitHub). Бесплатно.
+**What it is and how it works**
+- A set of ready-made React components (button, dialog, table, card, form, filters) on Radix UI and Tailwind CSS (verified: the site says "composable, accessible components").
+- The key idea: the CLI copies the source code of the components into your project (`components/ui/`), instead of connecting a library from npm. You own the code (verified from the site's concept, "code you can customize").
+- Next.js support: there is a `next` template (verified). The init command: `pnpm dlx shadcn@latest init -t next` (verified, with tabs npm/yarn/bun).
+- The command to add components: `npx shadcn@latest add button card dialog` (from memory, check in the docs).
+- Licence: MIT (from memory, check in the GitHub repository). Free.
 
-**Чем полезен AUTOforYOU**
-- Готовая база для: шапка и меню (NavigationMenu, Sheet для мобильного меню), карточки объявлений (Card, Badge), фильтры каталога (Select, Slider, Checkbox, Tabs), калькулятор (Input, Slider, Tooltip, Table для разбивки стоимости), форма заявки (Form, Input, Textarea, Dialog), модалки подтверждения (AlertDialog).
-- Мобильная версия: Sheet (выезжающая панель) для фильтров и меню — типичный паттерн для маркетплейсов.
-- Единый стиль всех экранов вместо самописных кнопок и полей.
+**How it is useful for AUTOforYOU**
+- A ready base for: the header and menu (NavigationMenu, Sheet for the mobile menu), listing cards (Card, Badge), catalogue filters (Select, Slider, Checkbox, Tabs), the calculator (Input, Slider, Tooltip, Table for the cost breakdown), the lead form (Form, Input, Textarea, Dialog), confirmation modals (AlertDialog).
+- Mobile version: Sheet (a sliding panel) for filters and the menu — a typical pattern for marketplaces.
+- A single style of all screens instead of home-made buttons and fields.
 
-**Как встроить (на уровне идеи)**
-1. Во `frontend/` (Next 16, Tailwind 4) выполнить `npx shadcn@latest init` в существующем проекте. Для существующего проекта в docs есть раздел «Existing Project» с ручными шагами — им и пользоваться, потому что шаблон `next` создаёт новый проект.
-2. Установка компонентов по одному: `npx shadcn@latest add button card` и т.д. Файлы лягут в `frontend/components/ui/`.
-3. Перед установкой сверить, что CLI не перетирает наш `globals.css` и существующие компоненты (сделать git-коммит до запуска).
-4. Совместимость: shadcn давно поддерживает Tailwind 4 и CSS-переменные через `@theme inline`. Для Next 16 — проверить актуальную документацию через context7 (пока не делали).
-5. Тесты: компоненты-копии в проекте — наш код, его покрывает обычный линтер и Playwright (`@smoke` / `@mobile`).
+**How to embed it (at the level of the idea)**
+1. In `frontend/` (Next 16, Tailwind 4) run `npx shadcn@latest init` in the existing project. For an existing project the docs have a section "Existing Project" with manual steps — use it, because the `next` template creates a new project.
+2. Install the components one by one: `npx shadcn@latest add button card`, etc. The files will go into `frontend/components/ui/`.
+3. Before installing, check that the CLI does not overwrite our `globals.css` and the existing components (make a git commit before the run).
+4. Compatibility: shadcn has long supported Tailwind 4 and CSS variables via `@theme inline`. For Next 16 — check the current documentation via context7 (not done yet).
+5. Tests: the component copies in the project are our code; it is covered by the ordinary linter and Playwright (`@smoke` / `@mobile`).
 
-**Риски и ограничения**
-- Все компоненты «одинаковые» — без доработки сайт будет похож на любой shadcn-проект. Выигрыш — в скорости, не в уникальности.
-- Код компонентов становится нашим: обновления не придут автоматически, надо вручную обновлять через CLI.
-- Radix UI и зависимости добавляют вес бандла; следить за размером страниц.
-- Лицензия MIT: при копировании сохраняем уведомление (по памяти, проверить).
+**Risks and limitations**
+- All components are "the same" — without rework the site will look like any shadcn project. The gain is in speed, not in uniqueness.
+- The code of the components becomes ours: updates do not come automatically, they must be updated manually via the CLI.
+- Radix UI and the dependencies add to the bundle weight; watch the size of the pages.
+- The MIT licence: when copying, keep the notice (from memory, check).
 
 ---
 
 ## 3. tweakcn (tweakcn.com)
 
-**Что это и как работает**
-- Визуальный редактор тем для shadcn/ui: меняете цвета, радиусы, шрифты, тени в живом предпросмотре, затем экспортируете код (проверено).
-- Есть готовые пресеты (modern minimal, elegant luxury, neo brutalism, vintage paper, claude и др.) — проверено на главной.
-- Экспорт: Tailwind CSS-конфиг/CSS-переменные, поддерживаются Tailwind v4 и v3, форматы OKLCH и HSL (проверено).
-- Проверка контрастности (contrast checker) для WCAG — проверено.
-- ИИ-генерация темы по картинке или тексту помечена как «Pro» (проверено). Тарифы: страница `/pricing` вернула пустой заголовок, цены не проверены.
-- Открытый исходный код, на GitHub: `jnsahaj/tweakcn` (проверено, ссылка с главной). Главная пишет «No login required. Free to use. Open source.» (проверено).
+**What it is and how it works**
+- A visual theme editor for shadcn/ui: you change colours, radii, fonts, shadows in a live preview, then export the code (verified).
+- There are ready presets (modern minimal, elegant luxury, neo brutalism, vintage paper, claude and others) — verified on the home page.
+- Export: Tailwind CSS config/CSS variables, Tailwind v4 and v3 are supported, OKLCH and HSL formats (verified).
+- A contrast checker for WCAG — verified.
+- AI generation of a theme from a picture or text is marked as "Pro" (verified). Pricing: the `/pricing` page returned an empty heading, the prices are not checked.
+- Open source code, on GitHub: `jnsahaj/tweakcn` (verified, a link from the home page). The home page says "No login required. Free to use. Open source." (verified).
 
-**Чем полезен AUTOforYOU**
-- Быстро подобрать палитру и радиусы под бренд (спокойный, доверительный стиль для пригона), вместо подбора цветов вручную.
-- Проверка контраста: важно для продавцов и покупателей, особенно для текста цен и кнопок «Замовити».
-- Пресеты-референсы: посмотреть, как выглядит один и тот же компонент в разных стилях.
+**How it is useful for AUTOforYOU**
+- Quickly select a palette and radii for the brand (a calm, trustworthy style for the import), instead of selecting colours by hand.
+- A contrast check: important for sellers and buyers, especially for the text of prices and the buttons «Замовити» (Order).
+- Preset references: see how the same component looks in different styles.
 
-**Как встроить**
-1. Выбрать пресет на tweakcn, настроить цвета под наш фирменный цвет (Tailwind 4, OKLCH).
-2. Скопировать CSS-переменные (блоки `:root` и `.dark`) в `frontend/app/globals.css`. Старые переменные не удалять сразу: сначала сравнить с текущими, затем заменить.
-3. Проверить, что переменные используются в `@theme inline` (стандарт shadcn для Tailwind 4).
-4. Визуально проверить главную, каталог, карточку авто и мобильный вид (Playwright-скриншоты или ручная проверка в браузере).
+**How to embed it**
+1. Choose a preset on tweakcn, adjust the colours to our brand colour (Tailwind 4, OKLCH).
+2. Copy the CSS variables (the blocks `:root` and `.dark`) into `frontend/app/globals.css`. Do not delete the old variables at once: first compare them with the current ones, then replace.
+3. Check that the variables are used in `@theme inline` (the shadcn standard for Tailwind 4).
+4. Visually check the home page, the catalogue, the car card and the mobile view (Playwright screenshots or a manual check in the browser).
 
-**Риски и ограничения**
-- Пресеты тем — чужие палитры; некоторые могут совпадать с брендами (например, «twitter», «supabase», «claude» в названиях). Для своего бренда брать как основу и менять цвета.
-- Тарифы Pro не проверены: если понадобится AI-генерация, уточнить цену на странице `/pricing`.
-- Экспортируемый код — это только переменные и конфиг, не компоненты. Он не даёт готовых страниц.
-- Не копировать код из сторонних «community»-тем без проверки лицензии.
+**Risks and limitations**
+- Theme presets are someone else's palettes; some may coincide with brands (for example, "twitter", "supabase", "claude" in the names). For our brand, take them as a base and change the colours.
+- The Pro prices are not checked: if AI generation is needed, clarify the price on the `/pricing` page.
+- The exported code is only variables and config, not components. It does not give ready pages.
+- Do not copy code from third-party "community" themes without checking the licence.
 
 ---
 
-## Итог и рекомендация
+## Conclusion and recommendation
 
-1. **shadcn/ui — основа редизайна.** Бесплатный, MIT, Next.js/Tailwind 4 совместимы, компоненты копируются в проект. Начать с `init` в существующем `frontend/` и с компонентов Button, Card, Sheet, Select, Form.
-2. **tweakcn — подбор темы к shadcn.** Сделать палитру и проверить контраст до переноса в `globals.css`; это быстрее, чем подбирать цвета вручную.
-3. **Refero — только как источник идей** для структуры экранов (каталог, карточка авто, калькулятор), без копирования брендовых элементов и без уверенности в лицензии.
+1. **shadcn/ui — the basis of the redesign.** Free, MIT, Next.js/Tailwind 4 compatible, the components are copied into the project. Start with `init` in the existing `frontend/` and with the components Button, Card, Sheet, Select, Form.
+2. **tweakcn — choosing the theme for shadcn.** Make the palette and check the contrast before transferring it to `globals.css`; this is faster than selecting colours by hand.
+3. **Refero — only as a source of ideas** for the structure of screens (catalogue, car card, calculator), without copying brand elements and without confidence in the licence.
 
-Порядок: сначала tweakcn (выбрать тему), затем shadcn (компоненты и экраны), Refero — по ходу, для сверки структуры.
+Order: first tweakcn (choose the theme), then shadcn (components and screens), Refero — along the way, to compare the structure.

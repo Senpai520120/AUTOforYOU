@@ -1,12 +1,12 @@
 /**
- * E2E: реєстрація — обов'язкова згода з Умовами та Політикою конфіденційності.
+ * E2E: registration - mandatory consent to the Terms and the Privacy Policy.
  */
 import { test, expect } from './fixtures';
 import { expectNoRequest } from './helpers/network';
 
-test.describe("Реєстрація — згода з умовами", () => {
+test.describe("Registration — consent to the terms", () => {
 
-  test('форма містить поля і чекбокс згоди', async ({ page }) => {
+  test('the form contains the fields and the consent checkbox', async ({ page }) => {
     await page.goto('/register');
     await expect(page).toHaveTitle(/AUTOforYOU/);
 
@@ -15,10 +15,10 @@ test.describe("Реєстрація — згода з умовами", () => {
     await expect(page.getByLabel(/Погоджуюсь з/)).not.toBeChecked();
   });
 
-  test('без згоди форма не відправляється', async ({ page }, testInfo) => {
+  test('without consent the form is not submitted', async ({ page }, testInfo) => {
     await page.goto('/register');
 
-    // Унікальний email: інакше після першого прогону «зайнятий email» теж лишає на /register.
+    // Unique email: otherwise after the first run "email taken" also keeps the user on /register.
     await page.fill('input[type="email"]', `e2e-consent-${Date.now()}-${testInfo.workerIndex}@e2e.test`);
     await page.locator('input[type="password"]').first().fill('StrongPass123!');
     await page.locator('input[type="password"]').nth(1).fill('StrongPass123!');
@@ -30,7 +30,7 @@ test.describe("Реєстрація — згода з умовами", () => {
     const submit = page.getByRole('button', { name: 'Зареєструватися' });
     const pageError = page.getByText(/Необхідно погодитися з Умовами/);
 
-    // Захист 1: браузерний required. Сабміт заблокований, запиту немає.
+    // Protection 1: browser required. The submit is blocked, no request.
     await expectNoRequest(page, isRegisterPost, async () => {
       await submit.click();
     });
@@ -38,8 +38,8 @@ test.describe("Реєстрація — згода з умовами", () => {
     await expect(page).toHaveURL(/\/register/);
     await expect(pageError).toHaveCount(0);
 
-    // Захист 2: перевірка на самій сторінці. Знімаємо required — браузер пропускає
-    // сабміт, але сторінка має показати помилку й не слати запит.
+    // Protection 2: a check on the page itself. We remove required - the browser lets
+    // the submit through, but the page must show an error and not send a request.
     await consent.evaluate((el: HTMLInputElement) => el.removeAttribute('required'));
     await expectNoRequest(page, isRegisterPost, async () => {
       await submit.click();
@@ -48,12 +48,12 @@ test.describe("Реєстрація — згода з умовами", () => {
     await expect(page).toHaveURL(/\/register/);
   });
 
-  test('посилання «Умовами використання» відкриває сторінку умов', async ({ page, context }) => {
+  test('the link «Умовами використання» opens the terms page', async ({ page, context }) => {
     await page.goto('/register');
 
-    // Раніше тест називався «open correct pages», але нікуди не переходив —
-    // перевіряв лише видимість. До того ж локатор a[href="/terms"] збігався
-    // з двома елементами (текст згоди і футер) і падав на strict mode.
+    // Previously the test was called «open correct pages», but it did not navigate anywhere -
+    // it checked only visibility. Besides, the locator a[href="/terms"] matched
+    // two elements (consent text and footer) and failed on strict mode.
     const [popup] = await Promise.all([
       context.waitForEvent('page'),
       page.getByRole('link', { name: 'Умовами використання' }).click(),
@@ -64,7 +64,7 @@ test.describe("Реєстрація — згода з умовами", () => {
     await expect(popup.getByRole('heading', { name: 'Умови використання' })).toBeVisible();
   });
 
-  test('посилання «Політикою конфіденційності» відкриває сторінку політики', async ({ page, context }) => {
+  test('the link «Політикою конфіденційності» opens the privacy policy page', async ({ page, context }) => {
     await page.goto('/register');
 
     const [popup] = await Promise.all([
@@ -77,7 +77,7 @@ test.describe("Реєстрація — згода з умовами", () => {
     await expect(popup.getByRole('heading', { name: 'Політика конфіденційності' })).toBeVisible();
   });
 
-  test('футер містить посилання на юридичні документи', async ({ page }) => {
+  test('the footer contains links to the legal documents', async ({ page }) => {
     await page.goto('/');
 
     const footer = page.getByRole('contentinfo');
@@ -88,9 +88,9 @@ test.describe("Реєстрація — згода з умовами", () => {
   });
 });
 
-test.describe('Реєстрація: помилки сервера біля полів (10.28)', () => {
+test.describe('Registration: server errors next to the fields (10.28)', () => {
 
-  test('email зайнятий (400 по полю) → текст біля email, aria-invalid, фокус на полі', async ({ page, uniqueEmail }) => {
+  test('email taken (400 for the field) → text next to email, aria-invalid, focus on the field', async ({ page, uniqueEmail }) => {
     const message = 'Користувач з таким email вже існує.';
     await page.route('**/api/v1/auth/register/', route =>
       route.fulfill({ status: 400, json: { email: [message] } }));
@@ -110,7 +110,7 @@ test.describe('Реєстрація: помилки сервера біля по
     await expect(email).toBeFocused();
   });
 
-  test('autocomplete, inputmode і шрифт 16px у полях реєстрації та входу', async ({ page }) => {
+  test('autocomplete, inputmode and 16px font in the registration and login fields', async ({ page }) => {
     await page.goto('/register');
     await expect(page.getByLabel("Ім'я")).toHaveAttribute('autocomplete', 'given-name');
     await expect(page.getByLabel('Email')).toHaveAttribute('autocomplete', 'email');

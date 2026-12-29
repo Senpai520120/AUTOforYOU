@@ -1,6 +1,6 @@
 /**
- * E2E: адаптери НБУ і пошти (3.4a), LiqPay і Telegram (3.4b).
- * Сторінка статусу інтеграцій у Django Admin: /admin/integrations/status/.
+ * E2E: NBU and mail adapters (3.4a), LiqPay and Telegram (3.4b).
+ * The integration status page in the Django Admin: /admin/integrations/status/.
  */
 import { test, expect, storageStatePath } from './fixtures';
 import { fillCalcForm } from './helpers/calc-form';
@@ -15,10 +15,12 @@ const BUTTON_URLS = [
 ];
 const NOT_CONFIGURED = 'Відправка листів тимчасово не налаштована, зверніться до підтримки';
 
-test.describe('Адмінка: кнопки перевірки НБУ і пошти (3.4a)', () => {
-  // Потрібен суперкористувач адмінки з правом integrations.view_integrationhealth, а e2e_seed його не створює
-  // (staff@e2e.test — лише is_staff без прав). Знімати fixme після додавання такого користувача в e2e_seed.
-  test.fixme('3.4a → e2e_seed без суперкористувача (як 3.1): «Надіслати тестовий лист» — повідомлення про успіх, лист у Mailpit або запис у Outbox', async ({ page }) => {
+test.describe('Admin: NBU and mail check buttons (3.4a)', () => {
+  // Requires an admin superuser with the integrations.view_integrationhealth permission, which e2e_seed does
+  // not create
+  // (staff@e2e.test — only is_staff without permissions). Remove the fixme after adding such a user to
+  // e2e_seed.
+  test.fixme('3.4a → e2e_seed, no superuser (as in 3.1): «Надіслати тестовий лист» — success, letter in Mailpit or Outbox', async ({ page }) => {
     await page.goto('/admin/login/?next=/admin/');
     await page.getByLabel(/email|користувач|username/i).fill('admin@e2e.test');
     await page.getByLabel(/пароль|password/i).fill(process.env.E2E_PASSWORD ?? '');
@@ -28,10 +30,10 @@ test.describe('Адмінка: кнопки перевірки НБУ і пош�
     await expect(page.locator('.messagelist .success')).toBeVisible();
   });
 
-  test.describe('звичайний користувач', () => {
+  test.describe('regular user', () => {
     test.use({ storageState: storageStatePath('buyer') });
 
-    test('обхід: сторінка статусу веде на вхід в адмінку, таблиці немає', async ({ page }) => {
+    test('bypass: the status page leads to the admin login, no table', async ({ page }) => {
       await page.goto(STATUS_URL);
       await expect(page).toHaveURL(/\/admin\/login\//);
       await expect(page.locator('#integrations-status-table')).toHaveCount(0);
@@ -39,7 +41,7 @@ test.describe('Адмінка: кнопки перевірки НБУ і пош�
 
     for (const url of BUTTON_URLS) {
       test(`обхід: POST ${url} веде на вхід в адмінку, а не виконує дію`, async ({ page }) => {
-        // Токен CSRF бере сторінка входу в адмінку: без нього Django відповів би 403 раніше за редірект.
+        // The CSRF token is taken by the admin login page: without it Django would answer 403 before the redirect.
         await page.goto('/admin/login/');
         const csrf = (await page.context().cookies()).find((c) => c.name === 'csrftoken')?.value ?? '';
         expect(csrf, 'сторінка входу в адмінку не віддала csrftoken').not.toBe('');
@@ -51,10 +53,10 @@ test.describe('Адмінка: кнопки перевірки НБУ і пош�
   });
 });
 
-test.describe('Скидання пароля, пошта не налаштована (3.4a)', () => {
+test.describe('Password reset, mail not configured (3.4a)', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test('503 від API — на формі видно текст «Відправка листів тимчасово не налаштована», «надіслано» немає', async ({ page }) => {
+  test('503 from the API — the text «Відправка листів тимчасово не налаштована» is shown on the form, no "sent"', async ({ page }) => {
     await page.route('**/api/v1/auth/password-reset/', (route) =>
       route.fulfill({ status: 503, json: { detail: NOT_CONFIGURED, configured: false } }),
     );
@@ -71,12 +73,13 @@ test.describe('Скидання пароля, пошта не налаштова
   });
 });
 
-test.describe('Калькулятор: демо-курс (3.4a, 02-C8)', () => {
+test.describe('Calculator: demo rate (3.4a, 02-C8)', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test('курс із сида має джерело demo, і демо-банер показаний', async ({ page }) => {
-    // Механізм 2.6 виводить в UI лише DemoBanner за is_demo; окремого поля джерела курсу в UI немає,
-    // тож джерело перевіряємо у відповіді API, а банер — на сторінці.
+  test('the rate from the seed has source demo, and the demo banner is shown', async ({ page }) => {
+    // Mechanism 2.6 shows only DemoBanner by is_demo in the UI; there is no separate field of the rate source in
+    // the UI,
+    // so the source is checked in the API response, and the banner — on the page.
     await page.goto('/calculator');
     const answered = page.waitForResponse((r) =>
       r.url().includes('/api/v1/pricing/calculate/') && r.request().method() === 'POST');
@@ -92,7 +95,7 @@ test.describe('Калькулятор: демо-курс (3.4a, 02-C8)', () => {
   });
 });
 
-test.describe('Просування: оплата LiqPay (3.4b)', () => {
+test.describe('Promotion: LiqPay payment (3.4b)', () => {
   test.use({ storageState: storageStatePath('seller') });
 
   async function openPromoteModal(page: import('@playwright/test').Page) {
@@ -105,7 +108,7 @@ test.describe('Просування: оплата LiqPay (3.4b)', () => {
     return pay;
   }
 
-  test('обхід: 503 «Оплата тимчасово недоступна» — текст у модалці, переходу на liqpay немає', async ({ page }) => {
+  test('bypass: 503 «Оплата тимчасово недоступна» — text in the modal, no transition to liqpay', async ({ page }) => {
     const liqpayRequests: string[] = [];
     page.on('request', (r) => { if (/liqpay\.(ua|com)/.test(r.url())) liqpayRequests.push(r.url()); });
     await page.route('**/api/v1/local/listings/*/promote/', (route) =>
@@ -119,7 +122,7 @@ test.describe('Просування: оплата LiqPay (3.4b)', () => {
     expect(liqpayRequests).toEqual([]);
   });
 
-  test('успіх: checkout від API веде на сторінку LiqPay (запит перехоплено)', async ({ page }) => {
+  test('success: checkout from the API leads to the LiqPay page (request intercepted)', async ({ page }) => {
     await page.route('**/api/v1/local/listings/*/promote/', (route) =>
       route.fulfill({
         status: 201,
@@ -140,7 +143,7 @@ test.describe('Просування: оплата LiqPay (3.4b)', () => {
   });
 });
 
-test.describe('Реєстрація: пошта не налаштована (3.4a, A8)', () => {
+test.describe('Registration: mail not configured (3.4a, A8)', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
   async function fillAndSubmit(page: import('@playwright/test').Page, emailSent: boolean) {
@@ -160,7 +163,7 @@ test.describe('Реєстрація: пошта не налаштована (3.4
     await page.getByRole('button', { name: 'Зареєструватися' }).click();
   }
 
-  test('email_sent=false: текст про не налаштовану пошту, без «ми надіслали»', async ({ page }) => {
+  test('email_sent=false: text about mail not configured, without «ми надіслали»', async ({ page }) => {
     await fillAndSubmit(page, false);
     await expect(page.getByTestId('register-email-unavailable')).toContainText('Відправка листів тимчасово не налаштована');
     await expect(page.getByText('ми надіслали')).toHaveCount(0);

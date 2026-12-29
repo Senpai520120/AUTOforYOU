@@ -4,7 +4,7 @@ from .models import Article, BlogPost, FaqItem, ImportCase, ImportStep, ServiceP
 
 
 class AdminOnlyMixin:
-    """Тільки superuser або role=admin; модератор і брокер доступу не мають."""
+    """Only superuser or role=admin; moderators and brokers have no access."""
 
     def _allowed(self, request):
         u = request.user

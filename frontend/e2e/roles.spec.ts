@@ -2,17 +2,17 @@ import { test, expect, storageStatePath } from './fixtures';
 
 const CLOSED = 'Оптові лоти доступні перевіреним дилерам';
 
-test.describe('Ролі і права (1.2)', () => {
+test.describe('Roles and rights (1.2)', () => {
   // The section is off in the usual e2e stack: these run only with B2B_ENABLED=true.
-  test.describe('оптові лоти', () => {
+  test.describe('wholesale lots', () => {
     test.beforeEach(async ({ request }) => {
       const settings = await (await request.get('/api/v1/site-settings/')).json();
       test.skip(!settings.b2b_enabled, 'B2B_ENABLED is off');
     });
 
-    test.describe('верифікований дилер', () => {
+    test.describe('verified dealer', () => {
       test.use({ storageState: storageStatePath('dealer') });
-      test('бачить розділ і шлях назад до кабінету', async ({ page }) => {
+      test('sees the section and the way back to the account', async ({ page }) => {
         const board = page.waitForResponse((r) => r.url().includes('/api/v1/b2b/board/'));
         await page.goto('/b2b');
         expect((await board).status()).toBe(200);
@@ -27,7 +27,7 @@ test.describe('Ролі і права (1.2)', () => {
     for (const role of ['fakeadmin', 'broker'] as const) {
       test.describe(role, () => {
         test.use({ storageState: storageStatePath(role) });
-        test('розділ закрито, у меню його немає', async ({ page, header }) => {
+        test('the section is closed, not in the menu', async ({ page, header }) => {
           await page.goto('/b2b');
           await expect(page.getByText(CLOSED)).toBeVisible();
           const menu = await header.openAccountMenu();
@@ -38,9 +38,9 @@ test.describe('Ролі і права (1.2)', () => {
     }
   });
 
-  test.describe('брокер', () => {
+  test.describe('broker', () => {
     test.use({ storageState: storageStatePath('broker') });
-    test('у /me мітка «Брокер» і вхід в адмін-панель', async ({ page }) => {
+    test('in /me the label «Брокер» and the admin login', async ({ page }) => {
       await page.goto('/me');
       await expect(page.getByText('Брокер', { exact: true })).toBeVisible();
       await page.getByRole('link', { name: /^Адмін-панель/ }).click();
@@ -48,16 +48,16 @@ test.describe('Ролі і права (1.2)', () => {
     });
   });
 
-  test.describe('роль admin без is_staff', () => {
+  test.describe('role admin without is_staff', () => {
     test.use({ storageState: storageStatePath('fakeadmin') });
-    test('у /me немає входу в адмін-панель', async ({ page }) => {
+    test('in /me there is no admin login', async ({ page }) => {
       await page.goto('/me');
       await expect(page.getByRole('link', { name: /^Мої розрахунки/ })).toBeVisible();
       await expect(page.getByRole('link', { name: /^Адмін-панель/ })).toHaveCount(0);
     });
   });
 
-  test('на формі реєстрації немає вибору ролі', async ({ page }) => {
+  test('the registration form has no role choice', async ({ page }) => {
     await page.goto('/register');
     await expect(page.getByLabel(/Погоджуюсь з/)).toBeVisible();
     // The only list of the form is the country code of the phone.

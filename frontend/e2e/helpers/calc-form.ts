@@ -1,9 +1,13 @@
 import type { Page } from '@playwright/test';
 
-// 10.17: поля калькулятора порожні за замовчуванням (лише placeholder-підказки). Тести, що рахують, вводять значення самі.
+// 10.17: calculator fields are empty by default (only placeholder hints). Tests that calculate enter values
+// themselves.
 const DEFAULTS = { price: '10000', engineCc: '2000', year: '2020' };
 
-/** Заповнює порожні обов'язкові поля (ціна, об'єм, рік); те, що тест уже ввів чи що прийшло з query, не чіпає. */
+/**
+ * Fills empty required fields (price, engine volume, year); does not touch values that the test
+ * entered or the query gave.
+ */
 export async function fillCalcForm(page: Page, values: Partial<typeof DEFAULTS> = {}) {
   const v = { ...DEFAULTS, ...values };
   const volume = page.getByLabel("Об'єм двигуна, л", { exact: true });

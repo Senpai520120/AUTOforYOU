@@ -1,8 +1,10 @@
-"""Лимит писем на один адрес (D4, задача 1.17).
+"""Email limit per address (D4, task 1.17).
 
-Лимит по IP не защищает чужой ящик от атаки с пула адресов. Счётчик живёт в django.cache,
-ключ - HMAC нормализованного адреса (как в lockout): в кэше и логах адреса нет. Слот занимается
-независимо от того, есть ли аккаунт, поэтому по поведению нельзя узнать о его существовании.
+A limit by IP does not protect someone else's mailbox from an attack from a pool of addresses. The counter
+lives in django.cache,
+the key is HMAC of the normalized address (as in lockout): the address is not in the cache or logs. The slot
+is taken
+regardless of whether an account exists, so by behavior one cannot learn about its existence.
 """
 from django.conf import settings
 from django.core.cache import cache
@@ -21,17 +23,17 @@ def _parse_rate(rate):
 
 
 def consume_email_slot(email, kind='reset') -> bool:
-    """True - письмо на этот адрес можно отправить; False - лимит исчерпан (письмо не слать).
+    """True — the email to this address may be sent; False — the limit is used up (the email is not sent).
 
-    kind разводит счётчики по назначению ('reset' - сброс пароля, 'exists' - «вже є акаунт»):
-    регистрации на чужой адрес не должны съедать лимит писем сброса. Лимит у обоих один.
+    kind separates the counters by purpose ('reset' — password reset, 'exists' — "an account already exists"):
+    registrations to someone else's address must not use up the reset-email limit. The limit is one for both.
     """
     limit, window = _parse_rate(settings.REST_FRAMEWORK['DEFAULT_THROTTLE_RATES'][SCOPE])
     key = f'{SCOPE}:{kind}:{lockout._digest(email)}'
     cache.add(key, 0, timeout=window)
     try:
         count = cache.incr(key)
-    except ValueError:  # ключ истёк между add и incr
+    except ValueError:  # key expired between add and incr
         cache.set(key, 1, timeout=window)
         count = 1
     return count <= limit

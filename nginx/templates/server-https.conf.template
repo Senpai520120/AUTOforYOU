@@ -1,4 +1,4 @@
-# Режимы selfsigned и letsencrypt: :443.
+# selfsigned and letsencrypt modes: :443.
 server {
     listen 443 ssl;
     http2 on;

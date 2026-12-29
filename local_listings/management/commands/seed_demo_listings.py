@@ -1,9 +1,10 @@
-"""Демо-объявления C2C с настоящими фото для локального стенда.
+"""Demo C2C listings with real photos for the local stand.
 
-Работает только при DEMO_SEED_ALLOWED=true (на проде не задавать). Фото берутся из --photos-dir
-(файлы `<slug>-1.jpg`, `<slug>-2.jpg`; в репозитории их нет: лицензии CC BY-SA). Необязательный
-CREDITS.txt (колонки через TAB: файл, лицензия, ссылка) даёт ссылку-атрибуцию в описание.
-Идемпотентна: ключ - (демо-продавец, марка, модель, год); повторный запуск продлевает просроченные. `--clear` удаляет только объявления `[DEMO]`.
+Works only with DEMO_SEED_ALLOWED=true (do not set it in production). Photos are taken from --photos-dir
+(files `<slug>-1.jpg`, `<slug>-2.jpg`; they are not in the repository: CC BY-SA licenses). The optional
+CREDITS.txt (columns separated by TAB: file, license, link) gives an attribution link in the description.
+Idempotent: the key is (demo seller, make, model, year); a repeated run extends the expired ones.
+`--clear` deletes only `[DEMO]` listings.
 """
 import os
 from datetime import timedelta
@@ -30,7 +31,7 @@ DEMO_EMAIL = 'demo-seller@demo.test'
 DEMO_PHONE = '+380500000123'
 
 L = LocalListing
-# slug фото, марка, модель, год, пробег, куб.см, паливо, КПП, кузов, ціна, валюта, примітка
+# photo slug, make, model, year, mileage, cc, fuel, gearbox, body, price, currency, note
 DEMO_CARS = [
     ('toyota-camry-xv70', 'Toyota', 'Camry', 2019, 62000, 2500, L.FuelType.PETROL, L.Transmission.AUTO,
      L.BodyType.SEDAN, '21500', 'USD', ''),
@@ -77,15 +78,15 @@ DEMO_CARS = [
 
 
 def require_demo_allowed():
-    """Предохранитель: демо-данные не должны попасть на прод."""
+    """Safety fuse: demo data must not reach production."""
     if os.environ.get('DEMO_SEED_ALLOWED', '').strip().lower() != 'true':
         raise CommandError(
-            'DEMO_SEED_ALLOWED не равно true: команда разрешена только для локального/тестового стенда.'
+            'DEMO_SEED_ALLOWED is not true: the command is allowed only for a local/test stand.'
         )
 
 
 def _read_credits(photos_dir: Path) -> dict:
-    """{имя файла: (лицензия, ссылка)}; нет файла или строка битая - пропускаем."""
+    """{file name: (license, link)}; no file or a broken line — skipped."""
     path = photos_dir / 'CREDITS.txt'
     result = {}
     if not path.is_file():
@@ -98,25 +99,25 @@ def _read_credits(photos_dir: Path) -> dict:
 
 
 class Command(BaseCommand):
-    help = 'Создаёт 20 демо-объявлений [DEMO] с фото (только DEMO_SEED_ALLOWED=true).'
+    help = 'Creates 20 demo listings [DEMO] with photos (only DEMO_SEED_ALLOWED=true).'
 
     def add_arguments(self, parser):
-        parser.add_argument('--photos-dir', required=True, help='Папка с фото <slug>-1.jpg, <slug>-2.jpg')
-        parser.add_argument('--clear', action='store_true', help='Удалить только объявления [DEMO] и их фото')
+        parser.add_argument('--photos-dir', required=True, help='Photo folder: <slug>-1.jpg, <slug>-2.jpg')
+        parser.add_argument('--clear', action='store_true', help='Delete only [DEMO] listings and their photos')
 
     def handle(self, *args, **options):
         require_demo_allowed()
         photos_dir = Path(options['photos_dir'])
         if not photos_dir.is_dir():
-            raise CommandError(f'Папка с фото не найдена: {photos_dir}')
+            raise CommandError(f'Photo folder not found: {photos_dir}')
 
         if options['clear']:
             with transaction.atomic():
                 deleted = 0
                 for listing in LocalListing.objects.filter(description__startswith=DEMO_PREFIX):
-                    listing.delete()  # фото-записи каскадом, файлы - сигналом post_delete
+                    listing.delete()  # photo records by cascade, files — by the post_delete signal
                     deleted += 1
-            self.stdout.write(f'удалено: {deleted}')
+            self.stdout.write(f'deleted: {deleted}')
             return
 
         cities = list(City.objects.filter(is_active=True, region__is_active=True, is_major=True)
@@ -125,7 +126,7 @@ class Command(BaseCommand):
             cities = list(City.objects.filter(is_active=True, region__is_active=True)
                           .select_related('region').order_by('pk')[:5])
         if not cities:
-            raise CommandError('Нет городов в БД: сначала seed_regions.')
+            raise CommandError('No cities in the DB: run seed_regions first.')
 
         credits = _read_credits(photos_dir)
         created = existed = photos = 0
@@ -138,7 +139,7 @@ class Command(BaseCommand):
                 if not listing.images.exists():
                     photos += self._photos(listing, photos_dir, spec[0])
             adopt_listing_texts(seller.local_listings.all(), VehicleMake, VehicleModel)  # 8.1
-        self.stdout.write(f'создано: {created}, было: {existed}, фото: {photos}')
+        self.stdout.write(f'created: {created}, was: {existed}, photos: {photos}')
 
     def _seller(self):
         user_model = get_user_model()

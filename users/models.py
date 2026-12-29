@@ -45,7 +45,7 @@ def default_account_types():
 
 class CustomUserManager(BaseUserManager):
     def brokers_and_admins(self):
-        """Брокеры и администраторы (роль), включая суперпользователей."""
+        """Brokers and administrators (role), including superusers."""
         return self.filter(
             models.Q(role=CustomUser.Role.BROKER)
             | models.Q(role=CustomUser.Role.ADMIN, is_staff=True)
@@ -62,7 +62,7 @@ class CustomUserManager(BaseUserManager):
         return user
 
     def get_by_natural_key(self, username):
-        # D2 (1.17): вход не зависит от регистра email; уникальность - UniqueConstraint(Lower('email')).
+        # D2 (1.17): login does not depend on the email case; uniqueness — UniqueConstraint(Lower('email')).
         return self.get(**{f'{self.model.USERNAME_FIELD}__iexact': username})
 
     def create_superuser(self, email, password=None, **extra_fields):
@@ -93,23 +93,24 @@ class CustomUser(AbstractUser):
     account_types = models.JSONField('Типи акаунта', default=default_account_types)
     import_regions = models.JSONField('Регіони пригону', default=list, blank=True)
     telegram_id = models.BigIntegerField(null=True, blank=True, unique=True, verbose_name='Telegram ID')
-    # 4.10: телефон, подтверждённый собственным контактом в Telegram (E.164, уникален). `phone` выше - из профиля.
+    # 4.10: the phone confirmed by one's own contact in Telegram (E.164, unique). `phone` above — from the
+    # profile.
     verified_phone = models.CharField(max_length=16, null=True, blank=True, unique=True,
                                       verbose_name='Підтверджений телефон')
     phone_verified_at = models.DateTimeField(null=True, blank=True, verbose_name='Телефон підтверджено')
     agreed_to_terms_at = models.DateTimeField(null=True, blank=True, verbose_name='Дата згоди з умовами')
     is_banned = models.BooleanField(default=False, verbose_name='Забанений')
     is_email_verified = models.BooleanField(default=False, verbose_name='Email підтверджено')
-    # Версия сессий (1.7): claim `sv` в JWT. revoke_all_sessions увеличивает её, токены со старой
-    # версией (и без claim, как версия 0) отклоняются сразу - и access, и refresh.
+    # Session version (1.7): the `sv` claim in the JWT. revoke_all_sessions increments it; tokens with the old
+    # version (and without the claim, as version 0) are rejected at once — both access and refresh.
     session_version = models.PositiveIntegerField(default=0, verbose_name='Версія сесій')
-    # Удаление аккаунта (1.8, Q3): запрос ставит deletion_scheduled_at (начало периода отмены),
-    # по истечении периода anonymize_user ставит deleted_at. deleted_at отличает удалённого
-    # от забаненного и неактивного: по нему контрагенты видят «Користувач видалений».
+    # Account deletion (1.8, Q3): the request sets deletion_scheduled_at (start of the cancellation period),
+    # on expiry anonymize_user sets deleted_at. deleted_at distinguishes a deleted account
+    # from a banned and inactive one: by it the counterparties see «Користувач видалений».
     deletion_scheduled_at = models.DateTimeField(null=True, blank=True, verbose_name='Видалення заплановано')
     deleted_at = models.DateTimeField(null=True, blank=True, db_index=True, verbose_name='Видалено (знеособлено)')
-    # Источник первого касания (2.14): пишется один раз при регистрации, дальше не меняется.
-    # Только для admin (право view_attribution); в API пользователю и другим не отдаётся.
+    # Source of the first touch (2.14): written once at registration, does not change after.
+    # Only for admin (the view_attribution right); it is not given to the user or others in the API.
     first_touch_utm = models.JSONField('UTM першого візиту', default=dict, blank=True, editable=False)
     first_touch_referrer = models.CharField('Реферер першого візиту', max_length=500, blank=True, editable=False)
     first_touch_entry_url = models.CharField('Сторінка входу', max_length=500, blank=True, editable=False)
@@ -123,7 +124,7 @@ class CustomUser(AbstractUser):
         verbose_name_plural = 'Користувачі'
         permissions = [('view_attribution', 'Може бачити джерело візиту (UTM, реферер)')]
         constraints = [
-            # D2 (1.17): один аккаунт на адрес независимо от регистра.
+            # D2 (1.17): one account per address regardless of case.
             models.UniqueConstraint(Lower('email'), name='users_customuser_email_lower_uniq'),
         ]
 
@@ -131,9 +132,9 @@ class CustomUser(AbstractUser):
         return self.email
 
     def set_password(self, raw_password):
-        # D1 (1.17): любая смена пароля существующего пользователя (форма админки, changepassword,
-        # API, shell) отзывает сессии при сохранении. Пересчёт хэша при входе (check_password)
-        # пароль не меняет и сессии не трогает.
+        # D1 (1.17): any password change of an existing user (admin form, changepassword,
+        # API, shell) revokes sessions on save. Recomputing the hash at login (check_password)
+        # does not change the password and does not touch the sessions.
         super().set_password(raw_password)
         if self.pk and not getattr(self, '_rehashing', False):
             self._revoke_sessions_on_save = True
@@ -187,7 +188,7 @@ class CustomUser(AbstractUser):
 
     @property
     def is_admin_role(self):
-        # Голое поле role прав не даёт: admin подтверждается is_staff (его ставит только админка).
+        # A bare role field grants no rights: admin is confirmed by is_staff (which only the admin sets).
         return self.is_superuser or (self.role == self.Role.ADMIN and self.is_staff)
 
     @property
@@ -200,7 +201,7 @@ class CustomUser(AbstractUser):
 
 
 class OidcIdentity(models.Model):
-    """Связь пользователя с учёткой Keycloak (SSO-1): `sub` не меняется, даже если сменился email."""
+    """Link of a user to a Keycloak account (SSO-1): `sub` does not change, even if the email changed."""
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='oidc_identity', verbose_name='Користувач',
     )
@@ -304,9 +305,9 @@ class DealerApplication(models.Model):
         verbose_name='Розглянув',
     )
     review_notes = models.TextField(blank=True, verbose_name='Причина відмови (її бачить заявник)')
-    # Согласие на обработку ПД. Хранится метка времени, а не булев флаг:
-    # доказывать нужно не только факт, но и момент — форма собирает ПІБ,
-    # телефон и ссылку на выписку ЄДР.
+    # Consent to personal data processing. A timestamp is stored, not a boolean flag:
+    # one must prove not only the fact but also the moment — the form collects full name,
+    # phone and a link to the EDR extract.
     agreed_to_processing_at = models.DateTimeField(
         null=True, blank=True, verbose_name='Дата згоди на обробку даних',
     )
@@ -318,7 +319,7 @@ class DealerApplication(models.Model):
         verbose_name_plural = 'Заявки дилерів'
         ordering = ['-created_at']
         constraints = [
-            # D8 (1.17): не больше одной заявки на рассмотрении на пользователя.
+            # D8 (1.17): no more than one application under review per user.
             models.UniqueConstraint(
                 fields=['user'], condition=models.Q(status='pending'), name='dealerapp_one_pending_per_user',
             ),
@@ -329,12 +330,12 @@ class DealerApplication(models.Model):
 
 
 class ImmutableError(Exception):
-    """Попытка изменить или удалить запись журнала согласий."""
+    """Attempt to change or delete a consent journal record."""
 
 
 class ConsentRecordQuerySet(models.QuerySet):
-    """Журнал только дополняется. SET_NULL при удалении пользователя/заявки идёт через
-    Collector (sql.UpdateQuery), а не через QuerySet.update, поэтому продолжает работать."""
+    """The journal is only appended to. SET_NULL on deletion of the user/request goes through
+    the Collector (sql.UpdateQuery), not through QuerySet.update, so it keeps working."""
 
     def update(self, **kwargs):
         raise ImmutableError('Журнал згод не змінюється.')
@@ -348,9 +349,9 @@ class ConsentRecordQuerySet(models.QuerySet):
 
 class ConsentRecord(models.Model):
     """
-    Журнал згод: що, коли, якої версії документів і яким способом. Тільки створюється.
-    IP, user-agent і текст чекбокса не зберігаються (мінімум ПДн). Запис переживає
-    видалення акаунта (user -> NULL) як доказ згоди; строк зберігання визначає юрист.
+    Consent journal: what, when, which document version, and by what means. Create only.
+    IP, user-agent and the checkbox text are not stored (minimum PII). The record survives
+    deletion of the account (user -> NULL) as proof of consent; the retention period is set by the lawyer.
     """
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
@@ -397,11 +398,11 @@ class ConsentRecord(models.Model):
 
 
 class UserBlock(models.Model):
-    """Блокировка пользователя с причиной и автором (1.13, C6.4).
+    """User block with a reason and an author (1.13, C6.4).
 
-    Активная — строка с unblocked_at IS NULL (не больше одной на пользователя). История хранится.
-    user — PROTECT: блокировка переживает попытку удаления; обезличивание (1.8) строку
-    пользователя не удаляет, поэтому причина блокировки сохраняется.
+    Active — a row with unblocked_at IS NULL (no more than one per user). History is kept.
+    user — PROTECT: the block survives an attempt to delete. Anonymization (1.8) does not delete the user
+    row, so the block reason is kept.
     """
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='blocks', verbose_name='Користувач',

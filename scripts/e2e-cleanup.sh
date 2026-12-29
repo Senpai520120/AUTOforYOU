@@ -1,53 +1,53 @@
 #!/usr/bin/env bash
-# e2e-cleanup.sh - снять e2e-стек и освободить диск после прогона Playwright.
+# e2e-cleanup.sh - takes down the e2e stack and frees the disk after a Playwright run.
 #
-# Каждый `up --build` оставляет прежние слои образов «висячими» (~0,5 ГБ на сервис), поэтому
-# после нескольких прогонов диск заполняется. Скрипт запускать после КАЖДОГО e2e-прогона.
+# Each `up --build` leaves the previous image layers "dangling" (~0.5 GB per service), so
+# after several runs the disk fills up. Run this script after EVERY e2e run.
 #
-# Удаляет: e2e-стек с томами; «висячие» образы; кэш сборки старше 7 дней; устаревшие образы
-#          AUTOforYOU (старое именование autoforyou-e2e-*, :latest, теги деплоя с sha), которые
-#          не используются контейнерами; frontend/test-results.
-# Не трогает: контейнеры и тома dev-стека, образы с тегом :local (их использует dev-стек),
-#          текущий и предыдущий теги деплоя (.deploy/), образы других проектов.
+# Removes: the e2e stack with volumes; dangling images; build cache older than 7 days; outdated images
+#          of AUTOforYOU (old naming autoforyou-e2e-*, :latest, deploy tags with sha) not used by containers;
+#          frontend/test-results.
+# Does not touch: containers and volumes of the dev stack, images with tag :local (used by the dev stack),
+#          the current and previous deploy tags (.deploy/), images of other projects.
 #
-# Использование: ./scripts/e2e-cleanup.sh
+# Usage: ./scripts/e2e-cleanup.sh
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 log() { echo "[e2e-cleanup] $*"; }
 
-log "Занято до очистки:"
+log "Disk usage before cleanup:"
 docker system df
 
-# Compose требует обязательные переменные даже для down: без .env.e2e берём шаблон.
+# Compose requires the mandatory variables even for down: without .env.e2e we take the template.
 ENV_FILE=.env.e2e
 [ -f "$ENV_FILE" ] || ENV_FILE=.env.e2e.example
-log "Снимаю e2e-стек с томами (проект autoforyou-e2e)"
+log "Taking down the e2e stack with volumes (project autoforyou-e2e)"
 docker compose -p autoforyou-e2e --env-file "$ENV_FILE" \
     -f docker-compose.yml -f docker-compose.e2e.yml down -v --remove-orphans
 
-# Теги деплоя, которые нужны для отката.
+# Deploy tags needed for rollback.
 keep_tags=" local "
 for f in .deploy/current_tag .deploy/previous_tag; do
     if [ -f "$f" ]; then keep_tags+="$(cat "$f") "; fi
 done
 
-log "Удаляю устаревшие образы AUTOforYOU (кроме тегов:${keep_tags}и используемых контейнерами)"
+log "Removing outdated AUTOforYOU images (except tags: ${keep_tags} and those used by containers)"
 docker image ls --format '{{.Repository}}:{{.Tag}}' |
     grep -E '^autoforyou(-e2e)?-[a-z_]+:' |
     while read -r ref; do
         tag="${ref##*:}"
         if [[ "$keep_tags" == *" $tag "* ]]; then continue; fi
-        # Занятый контейнером образ docker не удалит - это нормально.
-        if docker image rm "$ref" > /dev/null 2>&1; then log "  удалён $ref"; fi
+        # An image used by a container is not removed by docker - that is normal.
+        if docker image rm "$ref" > /dev/null 2>&1; then log "  removed $ref"; fi
     done
 
-log "Удаляю висячие образы и кэш сборки старше 7 дней"
+log "Removing dangling images and build cache older than 7 days"
 docker image prune -f
 docker builder prune -f --filter until=168h
 
 rm -rf frontend/test-results
 
-log "Занято после очистки:"
+log "Disk usage after cleanup:"
 docker system df

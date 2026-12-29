@@ -1,7 +1,7 @@
-"""Общие фабрики тестовых данных (задача 0.6, 13-Q12).
+"""Common test data factories (task 0.6, 13-Q12).
 
-Простые функции без сторонних зависимостей. Новые локальные `_make_user` /
-`_auth_client` в тестах не заводить — использовать этот модуль.
+Simple functions without third-party dependencies. Do not create new local `_make_user` /
+`_auth_client` in tests — use this module.
 """
 import io
 import itertools
@@ -27,7 +27,7 @@ def _next():
 
 
 def make_user(email=None, *, verified=True, password=TEST_PASSWORD, **kw):
-    """Обычный пользователь. По умолчанию email подтверждён (verified=False — неподтверждённый)."""
+    """Regular user. By default the email is confirmed (verified=False means unconfirmed)."""
     if email is None:
         email = f'user{_next()}@test.com'
     kw.setdefault('is_email_verified', verified)
@@ -35,14 +35,14 @@ def make_user(email=None, *, verified=True, password=TEST_PASSWORD, **kw):
 
 
 def make_dealer(email=None, **kw):
-    """Верифицированный дилер (B2B-доступ)."""
+    """Verified dealer (B2B access)."""
     kw.setdefault('role', 'dealer')
     kw.setdefault('is_verified_dealer', True)
     return make_user(email, **kw)
 
 
 def make_staff(email=None, superuser=False, **kw):
-    """Сотрудник (is_staff). superuser=True — ещё и суперпользователь."""
+    """Staff member (is_staff). superuser=True — also a superuser."""
     kw.setdefault('is_staff', True)
     if superuser:
         kw['is_superuser'] = True
@@ -50,7 +50,7 @@ def make_staff(email=None, superuser=False, **kw):
 
 
 def make_broker(email=None, **kw):
-    """Брокер: role + группа «Брокери» + is_staff (как действие админки)."""
+    """Broker: role + group «Брокери» + is_staff (as the admin action does)."""
     from users.services import assign_role
     user = make_user(email, **kw)
     assign_role(user, 'broker')
@@ -58,7 +58,7 @@ def make_broker(email=None, **kw):
 
 
 def make_moderator(email=None, **kw):
-    """Модератор: role + группа «Модератори» (право moderate_locallisting) + is_staff."""
+    """Moderator: role + group «Модератори» (permission moderate_locallisting) + is_staff."""
     from users.services import assign_role
     user = make_user(email, **kw)
     assign_role(user, 'moderator')
@@ -66,14 +66,14 @@ def make_moderator(email=None, **kw):
 
 
 def make_admin_role(email=None, **kw):
-    """Администратор по роли: role='admin' + is_staff (без суперправ)."""
+    """Administrator by role: role='admin' + is_staff (without superuser rights)."""
     kw.setdefault('role', 'admin')
     kw.setdefault('is_staff', True)
     return make_user(email, **kw)
 
 
 def auth_client(user) -> APIClient:
-    """APIClient с JWT-заголовком пользователя."""
+    """APIClient with the user's JWT header."""
     client = APIClient()
     token = VersionedRefreshToken.for_user(user).access_token
     client.credentials(HTTP_AUTHORIZATION=f'Bearer {token}')
@@ -81,7 +81,7 @@ def auth_client(user) -> APIClient:
 
 
 def make_region_city():
-    """(Region, City) с фиксированными slug — повторный вызов возвращает те же объекты."""
+    """(Region, City) with fixed slugs — a repeated call returns the same objects."""
     region, _ = Region.objects.get_or_create(
         slug='test-region', defaults={'name': 'Тестова область'},
     )
@@ -143,7 +143,8 @@ def make_lead(**kw):
 
 
 def nhtsa_response(**fields):
-    """Мок ответа NHTSA vPIC (DecodeVinValuesExtended) для `patch('httpx.get')`. ErrorCode по умолчанию '0'."""
+    """Mock of the NHTSA vPIC response (DecodeVinValuesExtended) for `patch('httpx.get')`. ErrorCode defaults to
+'0'."""
     from unittest.mock import MagicMock
 
     row = {'ErrorCode': '0', 'Make': 'HONDA', 'Model': 'Civic', 'ModelYear': '2021'}
