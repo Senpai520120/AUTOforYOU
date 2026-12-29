@@ -17,8 +17,9 @@ from audit.models import AuditAction, AuditLog
 from deals.models import Deal, Review
 from favorites.models import Favorite
 from messaging.models import Conversation
-from notifications.models import EmailUnsubscribe, Notification
+from notifications.models import EmailUnsubscribe, Notification, NotificationPreference
 from reports.models import Report
+from site_settings.models import SiteSettings
 from tests.factories import auth_client, make_local_listing, make_moderator, make_staff, make_user
 from tests.test_uploads import admin_form_data, image_bytes, use_temp_media
 
@@ -1058,6 +1059,63 @@ class TermTimingTests(TestCase):
         with self.at(days=1, hours=9, minutes=15):
             warn_expiring_listings()
         self.assertEqual(self.codes(), ['listing_expires_tomorrow'])
+
+    def test_overlapping_reminder_runs_send_once(self):
+        for hours in (1, 2):
+            approved(self.owner, expires_at=self.midnight + timedelta(days=1, hours=hours))
+        real = __import__('notifications.services', fromlist=['notify']).notify
+        overlaps = []
+
+        def notify_while_the_next_run_starts(*args, **kwargs):
+            if not overlaps:
+                overlaps.append(True)
+                warn_expiring_listings(evening=True)
+            return real(*args, **kwargs)
+
+        with self.at(hours=19), mock.patch('notifications.services.notify', notify_while_the_next_run_starts):
+            warn_expiring_listings(evening=True)
+        self.assertEqual(self.codes(), ['listing_expires_tomorrow'] * 2)
+        self.assertEqual(len(mail.outbox), 2)
+
+    def test_failed_reminder_releases_the_claim_for_the_next_run(self):
+        listing = approved(self.owner, expires_at=self.midnight + timedelta(days=1, hours=3))
+        with self.at(hours=19), mock.patch('notifications.services.notify', side_effect=RuntimeError):
+            with self.assertLogs('local_listings.tasks', 'ERROR'):
+                warn_expiring_listings(evening=True)
+        listing.refresh_from_db()
+        self.assertFalse(listing.expiry_final_warned)
+        with self.at(hours=19, minutes=30):
+            warn_expiring_listings(evening=True)
+        self.assertEqual(self.codes(), ['listing_expires_tomorrow'])
+
+    def test_renewed_term_gets_its_own_reminder_in_its_own_time(self):
+        listing = approved(self.owner, expires_at=self.midnight + timedelta(days=1, hours=3))
+        with self.at(hours=19):
+            warn_expiring_listings(evening=True)
+        with self.at(hours=20):
+            renew_listing_free(listing, self.owner)
+        listing.refresh_from_db()
+        day_before = timezone.localtime(listing.expires_at) - timedelta(days=1)
+        with mock.patch('django.utils.timezone.now', return_value=day_before.replace(hour=19, minute=0)):
+            warn_expiring_listings(evening=True)
+        self.assertEqual(self.codes(), ['listing_expires_tomorrow'] * 2)
+
+    def test_evening_run_respects_the_expiry_day_switch(self):
+        row = SiteSettings.load()
+        row.listing_expiry_remind_on_day = False
+        row.save()
+        approved(self.owner, expires_at=self.midnight + timedelta(days=1, hours=3))
+        with self.at(hours=19):
+            warn_expiring_listings(evening=True)
+        self.assertEqual(self.codes(), [])
+
+    def test_evening_reminder_follows_the_notification_preferences(self):
+        NotificationPreference.objects.create(user=self.owner, muted=['my_ads:site'])
+        EmailUnsubscribe.objects.create(user=self.owner, kind='listing_expiring')
+        approved(self.owner, expires_at=self.midnight + timedelta(days=1, hours=3))
+        with self.at(hours=19):
+            warn_expiring_listings(evening=True)
+        self.assertEqual((self.codes(), len(mail.outbox)), ([], 0))
 
     def test_repeated_runs_expire_and_notify_once(self):
         approved(self.owner, expires_at=self.midnight + timedelta(hours=3))

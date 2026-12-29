@@ -17,5 +17,5 @@ def unseed(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    dependencies = [('notifications', '0028_listing_expires_tomorrow_type')]
+    dependencies = [('notifications', '0029_listing_expires_tomorrow_type')]
     operations = [migrations.RunPython(seed, unseed)]

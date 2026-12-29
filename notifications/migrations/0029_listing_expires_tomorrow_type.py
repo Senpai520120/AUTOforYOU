@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('notifications', '0027_ukrainian_admin_names'),
+        ('notifications', '0028_alter_notificationtemplate_text_and_more'),
     ]
 
     operations = [
