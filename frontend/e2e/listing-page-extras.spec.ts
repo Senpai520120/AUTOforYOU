@@ -3,7 +3,7 @@
  * «recently viewed» (ids in localStorage only, and only after «Прийняти всі»).
  * Data: e2e_seed `Lifecycle LcSimilar` and `LcSoldFresh`.
  */
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { expectNoRequest } from './helpers/network';
 
@@ -108,6 +108,26 @@ test.describe('9.10: full-screen gallery', () => {
     await expect(counter).toHaveText('2 з 2');
     await page.keyboard.press('ArrowLeft');
     await page.keyboard.press('ArrowLeft');
+    await expect(counter).toHaveText('2 з 2');
+  });
+});
+
+test.describe('9.10: swiping the photos', () => {
+  // A swipe ends as a scroll of the strip to the next photo.
+  const swipe = (strip: Locator) => strip.evaluate((el) => { el.scrollLeft = el.clientWidth; });
+
+  test('on the page and on the full screen the current photo follows the finger @mobile', async ({ page }) => {
+    await openAd(page, await adId(page.request, 'Lifecycle', 'LcSimilar'));
+    await swipe(page.getByTestId('gallery-strip'));
+    await expect(page.getByRole('button', { name: /^Фото 2 з 2/ })).toHaveAttribute('aria-current', 'true');
+
+    await page.getByRole('button', { name: 'Відкрити фото на весь екран' }).click();
+    const counter = page.getByTestId('photo-counter');
+    await expect(counter).toHaveText('2 з 2');
+    const viewer = page.getByTestId('photo-viewer');
+    await viewer.getByRole('button', { name: 'Наступне фото' }).click();
+    await expect(counter).toHaveText('1 з 2');
+    await swipe(page.getByTestId('photo-viewer-strip'));
     await expect(counter).toHaveText('2 з 2');
   });
 });

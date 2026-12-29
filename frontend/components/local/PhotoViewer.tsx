@@ -4,6 +4,7 @@ import Image from 'next/image';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { isLocalMediaUrl } from '@/lib/media';
 import { ICON_STROKE } from '@/lib/utils';
+import PhotoStrip from '@/components/local/PhotoStrip';
 
 const CONTROL =
   'inline-flex size-11 shrink-0 items-center justify-center rounded-full text-white hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white';
@@ -25,7 +26,6 @@ export default function PhotoViewer({ photos, index, onIndexChange, onError, onC
 
   const many = photos.length > 1;
   const step = (delta: number) => onIndexChange((index + delta + photos.length) % photos.length);
-  const photo = photos[index];
 
   return (
     <dialog
@@ -46,16 +46,19 @@ export default function PhotoViewer({ photos, index, onIndexChange, onError, onC
         </button>
       </div>
       <div className="relative min-h-0 flex-1">
-        <Image
-          key={photo.src}
-          src={photo.src}
-          alt={photo.alt}
-          fill
-          className="object-contain"
-          sizes="100vw"
-          unoptimized={isLocalMediaUrl(photo.src)}
-          onError={() => onError(index)}
-        />
+        <PhotoStrip count={photos.length} index={index} onIndexChange={onIndexChange} testId="photo-viewer-strip"
+          renderPhoto={(i, current) => (
+            <Image
+              key={photos[i].src}
+              src={photos[i].src}
+              alt={current ? photos[i].alt : ''}
+              fill
+              className="object-contain"
+              sizes="100vw"
+              unoptimized={isLocalMediaUrl(photos[i].src)}
+              onError={() => onError(i)}
+            />
+          )} />
       </div>
       {many && (
         <div className="flex items-center justify-center gap-6 pt-2">
