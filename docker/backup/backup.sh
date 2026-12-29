@@ -98,6 +98,23 @@ if [ -n "$tar_dirs" ]; then
     fi
 fi
 
+# An emptied or half-lost volume still gives a valid archive, only a much smaller one. The largest older archive
+# is then kept, on this night and the next ones: it may be the last copy with all the photos.
+protected_media=""
+if [ "$have_media" -eq 1 ]; then
+    largest=0
+    # shellcheck disable=SC2012  # names are filtered by sed with a strict pattern
+    for f in $(ls -1 "$BACKUP_DIR" | sed -n "/^${MEDIA_PREFIX}_[0-9-]*_[0-9]*\\.tar\\.gz\$/p" | { grep -vxF "$media_name" || true; }); do
+        size=$(wc -c < "$BACKUP_DIR/$f")
+        if [ "$size" -gt "$largest" ]; then largest=$size; protected_media=$f; fi
+    done
+    if [ $(($(wc -c < "$BACKUP_DIR/$media_name") * 2)) -lt "$largest" ]; then
+        log "WARNING: $media_name is less than half the size of $protected_media, which is kept: check the media volumes, delete it by hand if the loss is intended"
+    else
+        protected_media=""
+    fi
+fi
+
 # ─── 3. Local rotation (only after a successful new dump) ──────────────────
 rotate_local() {
     # Labels of all our files -> deletion plan -> delete the files with these labels.
@@ -112,8 +129,8 @@ rotate_local() {
     fi
     for s in $to_delete; do
         rm -f "$BACKUP_DIR/${PREFIX}_${s}.dump" "$BACKUP_DIR/${PREFIX}_${s}.dump.sha256"
-        if [ "$s" = "$keep_media" ]; then
-            log "rotation: media archive $s kept (no new archive in this run)"
+        if [ "$s" = "$keep_media" ] || [ "${MEDIA_PREFIX}_${s}.tar.gz" = "$protected_media" ]; then
+            log "rotation: media archive $s kept"
         else
             rm -f "$BACKUP_DIR/${MEDIA_PREFIX}_${s}.tar.gz" "$BACKUP_DIR/${MEDIA_PREFIX}_${s}.tar.gz.sha256"
         fi
@@ -205,7 +222,7 @@ fi
 if [ "$have_media" -eq 1 ] && [ "$offsite_ok" -eq 1 ]; then
     # shellcheck disable=SC2012  # names are filtered by sed with a strict pattern
     old_media=$(ls -1 "$BACKUP_DIR" | sed -n "/^${MEDIA_PREFIX}_[0-9-]*_[0-9]*\\.tar\\.gz\$/p" \
-        | { grep -vxF "$media_name" || true; } | sort -r | tail -n +"$KEEP_MEDIA")
+        | { grep -vxF -e "$media_name" -e "$protected_media" || true; } | sort -r | tail -n +"$KEEP_MEDIA")
     for f in $old_media; do
         rm -f "$BACKUP_DIR/$f" "$BACKUP_DIR/$f.sha256"
         log "media archive $f deleted (BACKUP_KEEP_MEDIA=$KEEP_MEDIA)"
