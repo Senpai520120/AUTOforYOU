@@ -123,7 +123,7 @@ jobs:
           mkdir -p readiness-report
           cp .zap/rules.tsv readiness-report/
           chmod 777 readiness-report   # the image runs as its own user
-          docker run --rm --network host -v "$PWD/readiness-report:/zap/wrk:rw" zaproxy/zap-stable:2.17.1 \
+          docker run --rm --network host -v "$PWD/readiness-report:/zap/wrk:rw" zaproxy/zap-stable:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c \
             zap-baseline.py -t http://localhost -c rules.tsv -m 3 -I \
             -r zap.html -w zap.md -J zap.json 2>&1 | tee readiness-report/zap.log
       - name: Summary
@@ -153,7 +153,7 @@ jobs:
       - name: k6
         run: |
           mkdir -p readiness-report
-          docker run --rm --network host -v "$PWD/load:/load:ro" grafana/k6:2.4.0 \
+          docker run --rm --network host -v "$PWD/load:/load:ro" grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276 \
             run --quiet --no-color --no-usage-report --summary-mode=full /load/smoke.js 2>&1 |
             tee readiness-report/k6.log
       - name: Summary
@@ -188,7 +188,7 @@ jobs:
           for name in backend frontend; do
             docker save -o "$RUNNER_TEMP/images/$name.tar" "autoforyou-$name:local"
             docker run --rm -v "$RUNNER_TEMP/images:/images:ro" -v "$RUNNER_TEMP/trivy-cache:/root/.cache/trivy" \
-              -v "$PWD/.trivyignore:/work/.trivyignore:ro" aquasec/trivy:0.77.0 \
+              -v "$PWD/.trivyignore:/work/.trivyignore:ro" aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
               image --input "/images/$name.tar" --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
               --ignorefile /work/.trivyignore --exit-code 1 --timeout 15m --no-progress 2>&1 |
               tee "readiness-report/trivy-$name.log" || failed=1
