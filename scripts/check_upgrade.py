@@ -23,6 +23,7 @@ ALLOWED_CHANGES: dict[str, str] = {  # table.column
     'local_listings_city.slug': _TOWNS,
     'local_listings_promotiontariff.active': 'local_listings 0019 switches the renewal tariff off',
     'local_listings_promotiontariff.price': 'local_listings 0023 replaces the untouched seed prices',
+    'pricing_calculatorsettings.exclusions_text': 'pricing 0026 adds insurance to the untouched default list',
     'pricing_customscalcrule.valid_to': _CUSTOMS,
     'pricing_customsexciserate.duty_rate': _CUSTOMS,
     'pricing_customsexciserate.engine_cc_max': _CUSTOMS,
