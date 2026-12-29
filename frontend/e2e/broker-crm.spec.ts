@@ -13,7 +13,7 @@ const row = (page: Page) => page.getByTestId('broker-lead-item').filter({ hasTex
 /** Other specs leave many requests without a broker, so the list is searched, not read page by page. */
 async function findLead(page: Page) {
   await page.goto('/broker/leads');
-  await page.getByLabel('Ім’я або телефон').fill('CRM брокера');
+  await page.getByLabel('Ім’я, телефон або номер заявки').fill('CRM брокера');
   await page.getByRole('button', { name: 'Знайти' }).click();
 }
 
