@@ -13,6 +13,8 @@ from django.template.response import TemplateResponse
 from django.utils import timezone
 from django.utils.html import format_html, format_html_join
 
+from audit.models import AuditAction
+from audit.services import log_action
 from local_listings.dealer_limits import DealerGrantError, end_plans, grant_plan, set_partner
 from local_listings.models import DealerPlan
 from telegram_bot.models import unlink_telegram
@@ -314,14 +316,27 @@ class CustomUserAdmin(UserAdmin):
     def anonymize(self, request, queryset):
         if not request.user.is_superuser:
             self.message_user(request, 'Анонімізує лише суперкористувач.', messages.ERROR)
-            return
+            return None
+        queryset = queryset.exclude(pk=request.user.pk)
+        reason, response = ask_reason(
+            self, request, queryset, title='Анонімізація акаунтів',
+            prompt='Дію не можна скасувати: особисті дані, оголошення та фото буде видалено. '
+                   'Вкажіть причину без персональних даних',
+            required_error='Причину анонімізації вказати обов\'язково.',
+        )
+        if response is not None:
+            return response
         done = skipped = 0
-        for user in queryset.exclude(pk=request.user.pk):
+        for user in queryset:
             try:
-                done += anonymize_user(user)
+                with transaction.atomic():
+                    if anonymize_user(user):
+                        log_action(request.user, AuditAction.USER_ANONYMIZE, user, reason=reason, request=request)
+                        done += 1
             except AccountDeletionError:
                 skipped += 1
         self.message_user(request, f'Анонімізовано: {done}. Пропущено (суперкористувачі): {skipped}.', messages.WARNING)
+        return None
 
     def _privileges(self, pk):
         """What the stored account holds of PRIVILEGE_FIELDS, to tell a grant from any other edit."""
