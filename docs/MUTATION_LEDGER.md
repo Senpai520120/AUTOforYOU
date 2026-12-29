@@ -1,6 +1,6 @@
 # Mutation testing of the whole project: what is done and what is not
 
-Updated 2026-12-28 23:24, commit a8e848cd. Written by a script, do not edit by hand.
+Updated 2026-12-29 10:13, commit 316a8901. Written by a script, do not edit by hand.
 
 One check: a small deliberate mistake in one line, then the tests that run this line. "Missed" means the tests stayed green.
 
@@ -13,10 +13,10 @@ The table below is the main run on SQLite. Later checks:
 - PostgreSQL-only tests (races, search): 4 291 checks; they catch 108 of the misses of the main run. The first night pass is void: a helper of the race tests failed on clean code under load (fixed in `tests/races.py`), so the part it called caught was run again after 48 clean groups without a false alarm.
 - Values of `core/settings.py` read at start: 656 checks; 6 of the misses are caught at start.
 - 300 answers of GitHub repeated on another computer: 300 the same.
-- New tests catch 2 772 of the misses. No bug of the site was found by them.
+- New tests catch 2 798 of the misses. No bug of the site was found by them.
 - Two checks of CI that the main run did not include (`makemigrations --check` and the comparison with `openapi.yaml`) catch 2 448 more: field lengths, labels and other declarations.
-- Of 9 903 misses 5 334 are caught now, 4 569 are left. 931 of these change nothing a visitor could notice; `scripts/mutation_skip_noise.py` leaves such changes out of the next runs.
-- Left, by kind: same behaviour (text or id) 799, demo data commands 523, admin code 424, limits and timeouts 422, constants 266, commands 212, settings 181, admin layout 168, decorators 103, declarations 83, same behaviour 82, logs and console 19, serializer fields 12, model fields 2, other code 1 273.
+- Of 9 903 misses 5 360 are caught now, 4 543 are left. 705 of these change nothing a visitor could notice; `scripts/mutation_skip_noise.py` leaves such changes out of the next runs.
+- Left, by kind: demo data commands 523, same behaviour (text or id) 495, admin code 460, limits and timeouts 246, constants 221, commands 217, settings 181, admin layout 145, decorators 126, declarations 60, same behaviour 47, logs and console 19, serializer fields 16, model fields 5, other code 1 782.
 
 | App | State | Checks | Done | Caught | Missed by the tests | No test runs the line | Errors |
 |---|---|---|---|---|---|---|---|

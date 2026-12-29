@@ -1,243 +1,243 @@
-# Сценарий демонстрации
+# Demo script
 
-Прописанный порядок показа. Смысл документа в том, чтобы не импровизировать: на демо всегда что-то идёт не так, и заранее известный порядок плюс заготовленные ответы экономят больше времени, чем любая подготовка слайдов.
+The fixed order of the presentation. The point of the document is not to improvise: at a demo something always goes wrong, and a known order in advance plus prepared answers save more time than any preparation of slides.
 
-Рассчитано на **15 минут** показа плюс вопросы.
+Designed for **15 minutes** of presentation plus questions.
 
-> Сценарий написан в сентябре 2026, числа и порядок запуска обновлены 2026-12-27. Перед показом пройдите его целиком один раз.
+> The script was written in September 2026, the numbers and the order of launch were updated 2026-12-27. Go through it entirely once before the presentation.
 
 ---
 
-## За 20 минут до начала
+## 20 minutes before the start
 
-Всё, что можно сломать, ломается именно в этот момент. Проверить заранее.
+Everything that can break breaks exactly at this moment. Check in advance.
 
 ```powershell
-# 1. Docker Desktop запущен — в трее значок кита
+# 1. Docker Desktop is running — the whale icon is in the tray
 Start-Process "C:\Program Files\Docker\Docker\Docker Desktop.exe"
 
-# 2. Стек поднят
+# 2. The stack is up
 cd D:\pyCharm\AUTOforYOU
 docker compose up -d
 docker compose ps
 ```
 
-Ждём, пока `backend` и `db` покажут `(healthy)` — обычно 20–40 секунд. Раньше этого сайт отдаёт 502.
+Wait until `backend` and `db` show `(healthy)` — usually 20–40 seconds. Before that the site returns 502.
 
 ```powershell
-# 3. Сайт отвечает
+# 3. The site responds
 curl.exe -s -o NUL -w "%{http_code}" http://localhost/
 ```
 
-Должно быть `200`.
+It must be `200`.
 
 ```powershell
-# 4. Браузеры Playwright на месте
+# 4. Playwright browsers are in place
 cd frontend
 npx playwright --version    # 1.61.1
 npx playwright test --list  # Total: 33 tests in 6 files
 ```
 
 ```powershell
-# 5. Прогон вхолостую — чтобы на демо он был быстрым и чтобы знать результат заранее
+# 5. A dry run — so that the demo is fast and so that you know the result in advance
 npx playwright test
 ```
 
-**Открыть заранее во вкладках:**
+**Open in advance in tabs:**
 
-1. http://localhost — сайт
-2. https://github.com/Senpai520120/AUTOforYOU/issues — доска задач
-3. https://github.com/Senpai520120/AUTOforYOU/pulls?q=is%3Apr+is%3Aclosed — закрытые PR
-4. https://github.com/Senpai520120/AUTOforYOU/actions — пайплайн
-5. Терминал в `D:\pyCharm\AUTOforYOU\frontend`
+1. http://localhost — the site
+2. https://github.com/Senpai520120/AUTOforYOU/issues — the task board
+3. https://github.com/Senpai520120/AUTOforYOU/pulls?q=is%3Apr+is%3Aclosed — closed PRs
+4. https://github.com/Senpai520120/AUTOforYOU/actions — the pipeline
+5. The terminal in `D:\pyCharm\AUTOforYOU\frontend`
 
-Свернуть всё лишнее. Увеличить шрифт в терминале.
+Minimize everything unnecessary. Increase the font in the terminal.
 
 ---
 
-## Порядок показа
+## Order of presentation
 
-### 1. Что это за проект — 1 минута
+### 1. What this project is — 1 minute
 
-Открыть http://localhost
+Open http://localhost
 
-> Маркетплейс автомобилей. Два направления: импорт с аукционов США под ключ и каталог локальных объявлений по Украине. Стек — Django с DRF на бэкенде, Next.js на фронте, всё в Docker.
+> A car marketplace. Two directions: import from US auctions turnkey and a catalog of local ads in Ukraine. The stack — Django with DRF on the backend, Next.js on the front end, everything in Docker.
 
-Показать: главная → «Два напрямки» → «Як це працює» → блок расчёта с живым курсом НБУ.
+Show: home page → «Два напрямки» (Two directions) → «Як це працює» (How it works) → the calculation block with the live NBU exchange rate.
 
-Не углубляться. Это только контекст.
+Do not go deep. This is only context.
 
-### 2. С чего начал — аудит, 2 минуты
+### 2. Where I started — the audit, 2 minutes
 
-Открыть `AUDIT.md` в редакторе.
+Open `AUDIT.md` in the editor.
 
-> Проект принимал на поддержку. Перед тем как что-то трогать, провёл аудит: инвентаризация, проверка работоспособности руками, безопасность, расхождения кода и документации.
+> The project was taken over for support. Before touching anything, I carried out an audit: inventory, a manual check of functionality, security, discrepancies between the code and the documentation.
 
-Назвать три находки — коротко, без чтения вслух:
+Name three findings — briefly, without reading aloud:
 
-- **Ставки растаможки оказались верными**, хотя сайт на каждой странице писал «тестовые тарифи, плейсхолдери». Сверил с законом: бензин 50/100 €/л, дизель 75/150, мито 10%, ПДВ 20% — всё совпадает. Дисклеймер был пессимистичнее реальности.
-- **Аналитики нет ни одной**, при этом баннер согласия на cookie имитировал выбор: обе кнопки писали разные значения в `localStorage`, но их никто не читал.
-- **Каталоги не индексировались**: данные грузились на клиенте, робот видел пустую сетку — а `sitemap.xml` при этом обещал ему эти страницы.
+- **The customs rates turned out to be correct**, although the site wrote on every page «тестовые тарифи, плейсхолдери» (test tariffs, placeholders). I checked against the law: petrol 50/100 €/l, diesel 75/150, duty 10%, VAT 20% — everything matches. The disclaimer was more pessimistic than reality.
+- **There was not a single analytics tool**, while the cookie consent banner imitated a choice: both buttons wrote different values to `localStorage`, but nobody read them.
+- **The catalogs were not indexed**: the data was loaded on the client, the robot saw an empty grid — while `sitemap.xml` promised it these pages.
 
-### 3. Как ведётся работа — 2 минуты
+### 3. How the work is run — 2 minutes
 
-Открыть вкладку с Issues.
+Open the tab with Issues.
 
-> Каждая задача — Issue с меткой и критериями готовности. Ветка режется от `main` и привязывается к Issue через `gh issue develop`, поэтому связь видна на доске.
+> Each task is an Issue with a label and acceptance criteria. The branch is cut from `main` and linked to the Issue through `gh issue develop`, so the connection is visible on the board.
 
-Открыть любой закрытый PR, например #25.
+Open any closed PR, for example #25.
 
-> Каждый PR — одна тема. Внутри атомарные коммиты: один коммит — одно логическое изменение, откатывается отдельным `revert`. В описании — что было, что стало, чем подтверждается.
+> Each PR is one topic. Inside — atomic commits: one commit — one logical change, rolled back separately with `revert`. The description says what was, what became, and what confirms it.
 
-Показать в PR #25 блок с curl до и после.
+Show in PR #25 the block with curl before and after.
 
-> В `main` код попадает только через pull request с зелёными проверками. Это правило команды: GitHub на бесплатном тарифе не умеет защищать ветку приватного репозитория.
+> Code gets into `main` only through a pull request with green checks. This is the team's rule: on the free plan GitHub cannot protect the branch of a private repository.
 
-Прямой push в `main` на показе **не демонстрировать**: сейчас он пройдёт.
+Do **not demonstrate** a direct push to `main` at the presentation: right now it would go through.
 
-### 4. Playwright — 5 минут, основная часть
+### 4. Playwright — 5 minutes, the main part
 
 ```powershell
 cd D:\pyCharm\AUTOforYOU
 scripts\e2e-run.ps1 home.spec.ts catalog.spec.ts negative.spec.ts
 ```
 
-> Показываем три файла из 152. Стек собирается несколько минут, поэтому запускать заранее.
+> We show three files out of 152. The stack takes several minutes to build, so start it in advance.
 
-Пока идёт — сказать главное:
+While it is running — say the main thing:
 
-> Когда принимал проект, тестов было девять. Три из них **не могли упасть в принципе**.
+> When I took over the project, there were nine tests. Three of them **could not fail in principle**.
 
-Открыть `docs/TEST_CASES.md`, раздел «Как отличить настоящий тест от фальшиво-зелёного». Показать первый пример:
+Open `docs/TEST_CASES.md`, the section "How to tell a real test from a falsely green one". Show the first example:
 
 ```ts
-const banner = page.locator('[role="alert"]');   // объявлен
-await expect(page.locator('main')).toBeVisible(); // а проверяется main
+const banner = page.locator('[role="alert"]');   // declared
+await expect(page.locator('main')).toBeVisible(); // but main is checked
 ```
 
-> Тест назывался «demo banner is visible», объявлял локатор баннера и никогда его не проверял. Причём баннера на той странице нет вообще.
+> The test was called «demo banner is visible», it declared the banner locator and never checked it. Moreover, there is no banner on that page at all.
 
-Дальше — отчёт:
+Next — the report:
 
 ```powershell
 npm run test:e2e:report
 ```
 
-Показать HTML-отчёт: список тестов, шаги, время.
+Show the HTML report: the list of tests, steps, time.
 
-Затем **UI-режим** — главный рабочий инструмент:
+Then the **UI mode** — the main working tool:
 
 ```powershell
 npm run test:e2e:ui
 ```
 
-Показать: дерево тестов, запуск одного теста, вкладку Locator, подсветку элемента на странице.
+Show: the test tree, running one test, the Locator tab, highlighting the element on the page.
 
-Закрыть. Дальше **codegen**:
+Close it. Next — **codegen**:
 
 ```powershell
 npm run test:e2e:codegen
 ```
 
-Покликать по сайту, показать, как генерируется код.
+Click around the site, show how the code is generated.
 
-> Это черновик, а не готовый тест. В проекте есть след такого черновика: первая строка была `goto('chrome-error://chromewebdata/')` — codegen записал страницу ошибки Chrome, потому что стартовал с недоступного адреса. Его пришлось переписывать.
+> This is a draft, not a finished test. The project has a trace of such a draft: the first line was `goto('chrome-error://chromewebdata/')` — codegen recorded the Chrome error page, because it started from an unavailable address. It had to be rewritten.
 
-Закрыть.
+Close it.
 
-Если останется время — **trace**:
+If time remains — **trace**:
 
 ```powershell
-npx playwright show-trace test-results\<папка>\trace.zip
+npx playwright show-trace test-results\<folder>\trace.zip
 ```
 
-> Trace Viewer показывает, что происходило внутри браузера: таймлайн, снимок DOM на каждом шаге, сеть, консоль. Причём посмертно — перезапускать не нужно.
+> The Trace Viewer shows what happened inside the browser: the timeline, a DOM snapshot at each step, the network, the console. And post mortem — no need to restart.
 
-Trace пишется только для упавших тестов. Если все зелёные, заранее подготовить один упавший прогон — см. «Если что-то пошло не так».
+A trace is written only for failed tests. If everything is green, prepare one failed run in advance — see "If something went wrong".
 
-### 5. Проверка мутацией — 2 минуты, самое сильное место
+### 5. Mutation check — 2 minutes, the strongest point
 
-> Зелёный прогон ничего не доказывает. Старые тесты тоже были зелёными. Доказывает только то, что тест краснеет, когда поведение ломается.
+> A green run proves nothing. The old tests were green too. Only the fact that a test turns red when the behavior breaks proves something.
 
-Показать в PR #28 блок «Проверка мутацией»:
+Show in PR #28 the block "Mutation check":
 
 ```
-x  1 каталог України віддає вміст без JavaScript      <- покраснел
-x  2 каталог імпорту віддає вміст без JavaScript      <- покраснел
-ok 3 головна віддає блоки без JavaScript
-ok 4 sitemap містить каталог України
+x  1 the Ukrainian catalog serves content without JavaScript      <- turned red
+x  2 the import catalog serves content without JavaScript         <- turned red
+ok 3 the home page serves blocks without JavaScript
+ok 4 sitemap contains the Ukrainian catalog
 ```
 
-> Откатил каталоги к клиентской версии, пересобрал контейнер, прогнал. Покраснели ровно те два теста, что зависят от серверного рендера. Остальные не затронуты. После проверки версию восстановил.
+> I rolled the catalogs back to the client version, rebuilt the container, ran it. Exactly those two tests that depend on server rendering turned red. The others were not affected. After the check I restored the version.
 
-### 6. Пайплайн — 2 минуты
+### 6. The pipeline — 2 minutes
 
-Открыть вкладку Actions.
+Open the Actions tab.
 
-> Когда принимал проект, тесты в CI не запускались ни разу. Шага с ними не было вообще, а `manage.py check` был завершён `|| true` — джоб не мог упасть в принципе. Пайплайн был зелёным по построению, а не по результату.
+> When I took over the project, the tests in CI never ran once. There was no step for them at all, and `manage.py check` was ended with `|| true` — the job could not fail in principle. The pipeline was green by construction, not by result.
 
-Открыть любой недавний прогон, показать три джоба:
+Open any recent run, show the three jobs:
 
-| Джоб | Что делает |
+| Job | What it does |
 |---|---|
-| Backend checks | ruff, системные проверки, миграции, около 7850 тестов |
-| Frontend checks | eslint, tsc, сборка |
-| E2E tests | поднимает **весь стек в docker compose** и гоняет Playwright против него |
+| Backend checks | ruff, system checks, migrations, about 7850 tests |
+| Frontend checks | eslint, tsc, build |
+| E2E tests | starts the **whole stack in docker compose** and runs Playwright against it |
 
-> E2E-джоб поднимает стек с `DEBUG=false`, то есть в прод-конфигурации, а не в отладочной. HTML-отчёт сохраняется артефактом на 7 дней.
+> The E2E job starts the stack with `DEBUG=false`, that is, in the production configuration, not the debug one. The HTML report is saved as an artifact for 7 days.
 
-Показать артефакт `playwright-report` внизу страницы прогона.
+Show the `playwright-report` artifact at the bottom of the run page.
 
-### 7. Итог — 1 минута
+### 7. Summary — 1 minute
 
-| | Было | Стало |
+| | Was | Now |
 |---|---|---|
-| E2E-тестов | 9, из них 3 не могли упасть | около 870 |
-| Backend-тестов в CI | не запускались | около 7850 |
-| Джобов в пайплайне | 2 + деплой | 3 + деплой |
+| E2E tests | 9, of which 3 could not fail | about 870 |
+| Backend tests in CI | did not run | about 7850 |
+| Jobs in the pipeline | 2 + deploy | 3 + deploy |
 
-Назвать две закрытые дыры:
+Name two closed holes:
 
-- Любой аноним регистрировался с `role: "admin"` и получал B2B-доску и чтение чужих переписок.
-- Бэкенд в Docker отдавал `Access-Control-Allow-Origin` **любому** сайту вместе с `Allow-Credentials: true` — чужая страница могла ходить в API от имени залогиненного пользователя.
+- Any anonymous user registered with `role: "admin"` and received the B2B board and read other people's correspondence.
+- The backend in Docker returned `Access-Control-Allow-Origin` to **any** site together with `Allow-Credentials: true` — a foreign page could make requests to the API on behalf of a logged-in user.
 
-> Обе воспроизведены curl'ом и закрыты с регрессионными тестами.
+> Both were reproduced with curl and closed with regression tests.
 
 ---
 
-## Если что-то пошло не так
+## If something went wrong
 
-| Симптом | Причина | Что делать |
+| Symptom | Cause | What to do |
 |---|---|---|
-| Сайт отдаёт 502 | Стек не успел подняться | `docker compose ps`, ждать `(healthy)` |
-| `failed to connect to the docker API` | Docker Desktop не запущен | Запустить, подождать значок кита |
-| `did not expect test.describe() to be called here` | Запуск из корня репозитория | `cd frontend` |
-| `Executable doesn't exist at ...chromium_headless_shell` | Версия браузеров не совпадает с Playwright | `npx playwright install chromium` |
-| `ERR_CONNECTION_REFUSED at http://localhost:3000` | Задана старая `E2E_BASE_URL` | `Remove-Item Env:\E2E_BASE_URL` |
-| Тесты зелёные, а нужен trace | Trace пишется только для упавших | Заранее подготовить упавший прогон |
+| The site returns 502 | The stack has not finished starting | `docker compose ps`, wait for `(healthy)` |
+| `failed to connect to the docker API` | Docker Desktop is not running | Start it, wait for the whale icon |
+| `did not expect test.describe() to be called here` | Running from the repository root | `cd frontend` |
+| `Executable doesn't exist at ...chromium_headless_shell` | The browser version does not match Playwright | `npx playwright install chromium` |
+| `ERR_CONNECTION_REFUSED at http://localhost:3000` | An old `E2E_BASE_URL` is set | `Remove-Item Env:\E2E_BASE_URL` |
+| Tests are green, but a trace is needed | A trace is written only for failed tests | Prepare a failed run in advance |
 
-**Как подготовить упавший прогон для показа trace.** До демо временно сломать один ассерт в копии спека, прогнать, получить `trace.zip`, вернуть как было. Артефакт останется в `test-results/`.
+**How to prepare a failed run for showing the trace.** Before the demo, temporarily break one assertion in a copy of the spec, run it, get `trace.zip`, restore it as it was. The artifact will remain in `test-results/`.
 
-**Если сеть отвалилась.** Всё, кроме вкладок GitHub, работает локально. Заранее сохранить скриншоты страницы Actions и одного PR.
-
----
-
-## Чего на демо не показывать
-
-- Не открывать `.env` — там реальный токен Telegram-бота.
-- Не запускать `docker compose down -v` — снесёт тома вместе с базой.
-- Не мержить PR вживую, если CI ещё идёт: проверки занимают 35–50 минут.
-- Не обещать, что калькулятор готов к реальным сделкам: ставки растаможки верные, но логистика и аукционные сборы — базовые, их подтверждает брокер.
+**If the network drops.** Everything except the GitHub tabs works locally. Save screenshots of the Actions page and of one PR in advance.
 
 ---
 
-## Вопросы, которые зададут
+## What not to show at the demo
 
-**«Зачем столько тестов?»**
-Около 7850 быстрых backend-тестов проверяют правила, около 870 E2E — то, что видит человек в браузере. Деньги, права доступа и личные данные проверяются дополнительно мутациями: код нарочно портится, и тесты обязаны это заметить.
+- Do not open `.env` — it contains the real Telegram bot token.
+- Do not run `docker compose down -v` — it will wipe the volumes along with the database.
+- Do not merge a PR live if CI is still running: the checks take 35–50 minutes.
+- Do not promise that the calculator is ready for real deals: the customs rates are correct, but logistics and auction fees are base ones, and the broker confirms them.
 
-**«Зачем docker compose в CI, если есть моки?»**
-Мок проверяет договорённость, а не систему. E2E-джоб поднимает настоящий Postgres, Redis, Django и Next — и ловит то, что моки пропускают: миграции, seed тарифов, конфигурацию nginx. Один раз это уже сработало: с `DEBUG=false` Django редиректил весь HTTP на HTTPS, и без реального стека это не всплыло бы.
+---
 
-**«Почему тесты не в одном языке?»**
-Названия тестов на украинском, потому что они описывают интерфейс, а он украиноязычный — так их проще сверять с тем, что видно на экране. Комментарии в коде на русском, как и в остальном проекте.
+## Questions that will be asked
+
+**"Why so many tests?"**
+About 7850 fast backend tests check the rules, about 870 E2E — what a person sees in the browser. Money, access rights and personal data are additionally checked by mutations: the code is deliberately broken, and the tests must notice it.
+
+**"Why docker compose in CI, if there are mocks?"**
+A mock checks an agreement, not the system. The E2E job starts a real Postgres, Redis, Django and Next — and catches what mocks miss: migrations, the tariff seed, the nginx configuration. Once this already worked: with `DEBUG=false` Django redirected all HTTP to HTTPS, and without the real stack this would not have surfaced.
+
+**"Why are the tests not in one language?"**
+The test names are in Ukrainian, because they describe the interface, and it is Ukrainian-language — so they are easier to check against what is visible on the screen. Comments in the code are in English, as in the rest of the project.

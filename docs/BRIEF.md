@@ -1,145 +1,143 @@
-# AUTOforYOU — Бриф проекта для Claude Code
+# AUTOforYOU — Project brief for Claude Code
 
-> Главный документ проекта. Его читают перед аудитом, перед составлением ROADMAP и перед каждой задачей.
-> Если код, ROADMAP или задача противоречат брифу, прав бриф. Противоречие нужно записать в отчёт.
-
----
-
-## 1. Что мы строим
-
-AUTOforYOU — автомобильная платформа для Украины. Три направления, **все остаются и доводятся до конца**:
-
-1. **Пригон авто из США.** Каталог лотов, калькулятор цены «под ключ» (аукцион + доставка + растаможка),
-   заявка после расчёта, отслеживание контейнера, B2B-доска для верифицированных перекупщиков.
-2. **Объявления о продаже авто по Украине (C2C).** Подача, модерация, фото, фильтры, избранное,
-   сохранённые поиски, жалобы, сделки, переписка, платное продвижение.
-3. **Telegram-бот и канал.** Уведомления пользователям, заявки брокеру, публикация объявлений в канал.
-
-### Главный бизнес-сценарий (пригон)
-
-Клиент считает цену в калькуляторе → видит примерную стоимость → оставляет заявку (имя, телефон,
-удобный способ связи, параметры расчёта) → заявка **мгновенно** приходит брокеру (в Telegram и в админку)
-→ дальше брокер общается с клиентом лично. Брокер работает через админку/кабинет со статусами заявок.
+> The main project document. It is read before the audit, before drafting the ROADMAP and before every task.
+> If the code, the ROADMAP or a task contradicts the brief, the brief is right. The contradiction must be recorded in the report.
 
 ---
 
-## 2. Ключевой принцип: «сайт готов, осталось вставить данные»
+## 1. What we are building
 
-Сейчас цель — **полностью рабочий сайт**, а не реальные цены и ключи. Тарифы брокера, цены продвижения,
-API-ключи, SMTP, LiqPay, домен владелец добавит **в самом конце**.
+AUTOforYOU — a car platform for Ukraine. Three directions, **all stay and are carried through to the end**:
 
-Поэтому каждая внешняя зависимость должна быть сделана так:
+1. **Import of cars from the USA.** A catalog of lots, a turnkey price calculator (auction + delivery + customs clearance),
+   a lead after the calculation, container tracking, a B2B board for verified resellers.
+2. **Car-for-sale ads in Ukraine (C2C).** Posting, moderation, photos, filters, favorites,
+   saved searches, reports, deals, messaging, paid promotion.
+3. **Telegram bot and channel.** Notifications to users, leads to the broker, publishing ads to the channel.
 
-- **Всё настраивается без правки кода.** Ключи и адреса хранятся в `.env`. Цены, тарифы, ставки,
-  тексты для брокера редактируются в Django Admin (модели настроек/тарифов), а не хардкодятся.
-- **Внешние API — через адаптеры.** Для каждого провайдера (курс НБУ, VIN/NHTSA, carVertical,
-  Opendatabot, источник лотов, LiqPay, SMTP, Telegram) есть интерфейс, реальная реализация
-  и demo/sandbox-реализация. Переключение — одна переменная в `.env`.
-- **Честный статус «не настроено».** Если ключа нет, сайт не падает и не показывает фейковые данные
-  как реальные. Пользователь видит понятное сообщение, а админ — статус интеграции.
-- **Тестовые данные помечены как тестовые**, пока владелец не вставит реальные (например, `is_estimate`
-  и баннер «демо» в калькуляторе). После заполнения данных пометки исчезают автоматически.
-- **Единый список того, что заполняет владелец** — `docs/LAUNCH_CHECKLIST.md`: каждая переменная `.env`,
-  каждая таблица в админке, где взять значение, как проверить, что работает.
+### Main business scenario (import)
 
-Итог: владелец подключает домен, заполняет `.env` и админку по чек-листу, запускает `docker compose up`,
-и всё работает.
+The client calculates the price in the calculator → sees the approximate cost → leaves a lead (name, phone,
+a convenient way to contact, the calculation parameters) → the lead **instantly** reaches the broker (in Telegram and in the admin)
+→ after that the broker communicates with the client personally. The broker works through the admin/cabinet with lead statuses.
 
 ---
 
-## 3. Требования к безопасности и личным данным (обязательные)
+## 2. Key principle: "the site is ready, only the data remains to be inserted"
 
-- **Токены:** JWT не хранятся в `localStorage`. Используются httpOnly + Secure + SameSite cookie,
-  включена CSRF-защита, SSR Next.js продолжает работать.
-- **Регистрация:** подтверждение email, согласие на обработку данных (уже есть), капча или
-  эквивалентная защита от ботов (бесплатное решение).
-- **Пароли:** стандартное хеширование Django, валидаторы сложности, сброс пароля по email
-  (ссылка одноразовая, с ограниченным сроком), смена пароля в кабинете, отзыв всех сессий при смене.
-- **Защита от перебора:** ограничение попыток входа по IP и аккаунту, временная блокировка.
-- **Доступ к данным:** телефон, email и заявки видит только владелец, брокер/админ по роли.
-  На каждый эндпоинт с личными данными есть тест на 401/403 для чужого пользователя.
-  Нет утечек через списки, сериализаторы, сообщения об ошибках, sitemap, SSR-HTML.
-- **Права пользователя (закон Украины о защите персональных данных):** удаление аккаунта,
-  выгрузка своих данных, политика конфиденциальности и cookie (страницы уже есть — проверить связку).
-- **Загрузки файлов:** проверка типа и размера, удаление EXIF-геоданных с фото, безопасные имена.
-- **Инфраструктура:** секреты только в `.env`, HTTPS, HSTS, безопасные заголовки (CSP и др.),
-  порт БД не наружу, бэкапы Postgres, логирование без личных данных.
-- **Роли:** buyer / dealer / broker / admin. Если отдельной роли broker нет — предусмотреть.
+Right now the goal is a **fully working site**, not real prices and keys. The broker's tariffs, promotion prices,
+API keys, SMTP, LiqPay, the domain — the owner will add **at the very end**.
+
+Therefore every external dependency must be built like this:
+
+- **Everything is configured without editing code.** Keys and addresses are stored in `.env`. Prices, tariffs, rates,
+  texts for the broker are edited in Django Admin (settings/tariff models), not hard-coded.
+- **External APIs — through adapters.** For each provider (NBU exchange rate, VIN/NHTSA, carVertical,
+  Opendatabot, the lot source, LiqPay, SMTP, Telegram) there is an interface, a real implementation,
+  and a demo/sandbox implementation. Switching — one variable in `.env`.
+- **Honest "not configured" status.** If there is no key, the site does not crash and does not show fake data
+  as real. The user sees a clear message, and the admin sees the integration status.
+- **Test data is marked as test data** until the owner inserts real data (for example `is_estimate`
+  and a "demo" banner in the calculator). After the data is filled in, the marks disappear automatically.
+- **A single list of what the owner fills in** — `docs/LAUNCH_CHECKLIST.md`: every `.env` variable,
+  every table in the admin, where to get the value, how to check that it works.
+
+Result: the owner connects the domain, fills in `.env` and the admin according to the checklist, runs `docker compose up`,
+and everything works.
 
 ---
 
-## 4. Этапы (основа для ROADMAP.md)
+## 3. Security and personal data requirements (mandatory)
 
-| Этап | Название | Содержание |
+- **Tokens:** JWT is not stored in `localStorage`. httpOnly + Secure + SameSite cookies are used,
+  CSRF protection is enabled, Next.js SSR keeps working.
+- **Registration:** email confirmation, consent to data processing (already exists), CAPTCHA or
+  equivalent bot protection (a free solution).
+- **Passwords:** standard Django hashing, complexity validators, password reset by email
+  (one-time link, with a limited lifetime), password change in the cabinet, revocation of all sessions on change.
+- **Brute-force protection:** limiting login attempts by IP and by account, temporary blocking.
+- **Data access:** phone, email and leads are visible only to the owner, the broker/admin by role.
+  Every endpoint with personal data has a 401/403 test for a foreign user.
+  No leaks through lists, serializers, error messages, sitemap, SSR HTML.
+- **User rights (Ukrainian personal data protection law):** account deletion,
+  export of one's own data, privacy and cookie policy (the pages already exist — check the link).
+- **File uploads:** type and size checks, removal of EXIF geodata from photos, safe names.
+- **Infrastructure:** secrets only in `.env`, HTTPS, HSTS, secure headers (CSP and others),
+  the DB port not exposed, Postgres backups, logging without personal data.
+- **Roles:** buyer / dealer / broker / admin. If there is no separate broker role — provide for it.
+
+---
+
+## 4. Stages (the basis for ROADMAP.md)
+
+| Stage | Name | Content |
 |---|---|---|
-| 0 | Фундамент | Базовые Playwright-тесты на то, что уже работает; стабильная тестовая среда; правила в CLAUDE.md |
-| 1 | Безопасность и аккаунты | Всё из раздела 3 |
-| 2 | Пригон и заявки брокеру | Калькулятор (цифры из админки), заявка, уведомление брокера, кабинет брокера со статусами, каталог лотов, контейнеры, B2B |
-| 3 | Внешние интеграции | Адаптеры + demo-режим + статус в админке для всех провайдеров из раздела 2 |
-| 4 | Объявления по Украине | Полный цикл C2C: подача → модерация → публикация → поиск → контакт → сделка → продвижение |
-| 5 | Telegram-бот | Уведомления, заявки брокеру, публикация в канал, команды, webhook-режим для прода |
-| 6 | Дизайн и UX | Единый стиль, мобильная версия, пустые состояния, ошибки, скорость, SEO, доступность |
-| 7 | Готовность к запуску | Деплой-сценарий под любой VPS, домен + HTTPS, бэкапы, мониторинг ошибок, LAUNCH_CHECKLIST.md, финальный прогон всех тестов |
+| 0 | Foundation | Basic Playwright tests for what already works; a stable test environment; rules in CLAUDE.md |
+| 1 | Security and accounts | Everything from section 3 |
+| 2 | Import and broker leads | Calculator (numbers from the admin), lead, broker notification, broker cabinet with statuses, lot catalog, containers, B2B |
+| 3 | External integrations | Adapters + demo mode + status in the admin for all providers from section 2 |
+| 4 | Ads in Ukraine | Full C2C cycle: posting → moderation → publication → search → contact → deal → promotion |
+| 5 | Telegram bot | Notifications, leads to the broker, publishing to the channel, commands, webhook mode for production |
+| 6 | Design and UX | Unified style, mobile version, empty states, errors, speed, SEO, accessibility |
+| 7 | Launch readiness | Deployment scenario for any VPS, domain + HTTPS, backups, error monitoring, LAUNCH_CHECKLIST.md, final run of all tests |
 
-**Реальные цены и ключи — после этапа 7, их заполняет владелец. Это не задачи для Claude.**
-
----
-
-## 5. Определение «готово» для любой задачи
-
-1. Менялся backend — полный прогон `bash scripts/test-backend.sh` зелёный.
-2. Менялся frontend — `cd frontend && npm run build` и `npx tsc --noEmit` без ошибок.
-   Порядок и объём проверок — `CLAUDE.md`, «Проверка после кода».
-3. Написаны Playwright-тесты на новую/изменённую функцию: успешный сценарий и сценарий ошибки или
-   попытки обхода. Для функций без UI (бот, фоновые задачи) — Django-тесты с моками внешних API.
-4. Нет новых хардкод-значений цен, ключей, контактов — только `.env` или админка.
-5. Обновлены `ROADMAP.md` (галочка), `PROGRESS.md` (что сделано и что осталось)
-   и `docs/LAUNCH_CHECKLIST.md` (если появилось что-то, что заполняет владелец).
+**Real prices and keys — after stage 7, the owner fills them in. These are not tasks for Claude.**
 
 ---
 
-## 6. Правила работы
+## 5. Definition of "done" for any task
 
-- Одна сессия — одна задача. Модули вне задачи не трогать, кроме небольших правок, без которых цель не
-  достичь: их перечислить в отчёте.
-- Перед изменениями — короткий план, затем сразу код: одобрение плана не требуется (решение владельца
-  2026-12-22). Когда всё же остановиться и спросить — `CLAUDE.md`, «Самостоятельность и результат».
-- Никаких молчаливых заглушек и выдуманных данных. Если нужно решение владельца — вопрос в отчёт.
-- Схему БД менять только через миграции, с объяснением причины.
-- Файлы не удалять без согласования. Неиспользуемое скрывать feature-флагами.
-- Язык документации и отчётов — русский.
+1. The backend changed — the full run `bash scripts/test-backend.sh` is green.
+2. The frontend changed — `cd frontend && npm run build` and `npx tsc --noEmit` without errors.
+   The order and scope of checks — `CLAUDE.md`, "Check after code".
+3. Playwright tests are written for the new/changed feature: a successful scenario and a scenario of an error or a bypass attempt. For features without UI (the bot, background tasks) — Django tests with mocks of external APIs.
+4. No new hard-coded values of prices, keys, contacts — only `.env` or the admin.
+5. Updated `ROADMAP.md` (checkmark), `PROGRESS.md` (what is done and what remains)
+   and `docs/LAUNCH_CHECKLIST.md` (if something appeared that the owner fills in).
 
 ---
 
-## 7. Шаблон файла задачи (`docs/tasks/<этап>.<номер>-<название>.md`)
+## 6. Working rules
+
+- One session — one task. Do not touch modules outside the task, except small edits without which the goal cannot be reached: list them in the report.
+- Before changes — a short plan, then straight to code: approval of the plan is not required (owner's decision
+  2026-12-22). When to stop and ask — `CLAUDE.md`, "Autonomy and result".
+- No silent stubs and invented data. If an owner's decision is needed — a question in the report.
+- Change the DB schema only through migrations, with an explanation of the reason.
+- Do not delete files without agreement. Unused code is hidden with feature flags.
+- The language of documentation and reports — Russian.
+
+---
+
+## 7. Task file template (`docs/tasks/<stage>.<number>-<name>.md`)
 
 ```
-# Задача <этап>.<номер>: <название>
+# Task <stage>.<number>: <name>
 
-## Контекст
-Что сейчас в коде (со ссылками на файлы и строки из аудита).
+## Context
+What is in the code now (with links to files and lines from the audit).
 
-## Цель
-Как должно работать после выполнения — конкретные проверяемые пункты.
+## Goal
+How it must work after execution — concrete, verifiable points.
 
-## Файлы
-Изменить: ...
-Создать: ...
-Не трогать: ...
+## Files
+Change: ...
+Create: ...
+Do not touch: ...
 
-## Шаги
+## Steps
 1. ...
 
-## Тесты
+## Tests
 Django: ...
-Playwright: успех — ...; ошибка/обход — ...
+Playwright: success — ...; error/bypass — ...
 
-## Для владельца (LAUNCH_CHECKLIST)
-Что владелец потом заполнит в .env / админке (или «ничего»).
+## For the owner (LAUNCH_CHECKLIST)
+What the owner will later fill in .env / the admin (or "nothing").
 
-## Готово, когда
-Пункты из раздела 5 брифа + специфичные для задачи.
+## Done when
+The points from section 5 of the brief + those specific to the task.
 
-## Зависит от
-Номера задач, которые должны быть выполнены раньше.
+## Depends on
+Numbers of the tasks that must be completed earlier.
 ```
