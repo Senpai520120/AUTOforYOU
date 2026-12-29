@@ -78,6 +78,7 @@ ALLOWED_STATUS_WRITES = {
     ('services/workflow.py', 'reject_profile'): 1,
     ('services/workflow.py', 'block_profile'): 1,
     ('services/workflow.py', 'change_request_status'): 1,
+    ('services/workflow.py', 'end_accepted_between'): 1,
     ('services/workflow.py', 'set_client_outcome'): 1,
     ('telegram_bot/channel.py', '_record_skip'): 1,
     ('telegram_bot/channel.py', 'request_delete'): 1,
