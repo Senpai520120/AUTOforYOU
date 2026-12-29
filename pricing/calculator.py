@@ -879,6 +879,28 @@ def catalog_is_demo(catalog: RateCatalog, on_date) -> bool:
     return any(getattr(r, 'source', 'demo') == 'demo' for r in latest if r)
 
 
+# ─── «Not included in the calculation» ──────────────────────────────────────
+
+# The two default items of the owner's list that a calculation may include after all. The list is free text, so
+# they are recognised by their whole line: a reworded one stays shown.
+UA_DELIVERY_EXCLUSION = 'Доставка по Україні'
+BROKER_FEE_EXCLUSION = 'Комісія брокера'
+
+
+def _exclusion_key(line: str) -> str:
+    return line.strip().rstrip('.;,').casefold()
+
+
+def applicable_exclusions(lines: list, breakdown: dict) -> list:
+    """The list without what this breakdown already has in its sum. An old snapshot without the flags keeps all."""
+    included = set()
+    if not breakdown.get('ua_delivery_pending', True):
+        included.add(_exclusion_key(UA_DELIVERY_EXCLUSION))
+    if not breakdown.get('broker_services_pending', True):
+        included.add(_exclusion_key(BROKER_FEE_EXCLUSION))
+    return [line for line in lines if _exclusion_key(line) not in included]
+
+
 # ─── Delivery in Ukraine and broker services (task 2.7) ─────────────────────
 
 def ua_delivery_available(rate, eu_port, on_date) -> bool:
