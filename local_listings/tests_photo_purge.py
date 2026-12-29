@@ -7,10 +7,11 @@ from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from tests.factories import auth_client, make_local_listing, make_user
+from tests.factories import auth_client, make_local_listing, make_photo, make_user
 from tests.test_uploads import image_bytes, use_temp_media
 
 from .models import LocalListing, LocalListingImage
+from .submission import add_photos, prepare_photo
 from .tasks import purge_closed_listing_photos
 
 S = LocalListing.Status
@@ -54,6 +55,12 @@ class PurgeTaskTests(PurgeBase):
         rejected, _ = self.listing_with_photo(S.PENDING)
         mark_sold(sold)
         reject_listing(rejected, make_user(email='moderator@example.com', is_staff=True), 'reason')
+        purge_closed_listing_photos()
+        self.assertEqual(LocalListingImage.objects.count(), 2)
+
+    def test_new_photo_on_a_rejected_ad_restarts_the_term(self):
+        listing, _ = self.listing_with_photo(S.REJECTED)
+        add_photos(listing.pk, self.owner, [prepare_photo(make_photo(2))])
         purge_closed_listing_photos()
         self.assertEqual(LocalListingImage.objects.count(), 2)
 

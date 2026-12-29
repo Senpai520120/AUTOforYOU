@@ -127,6 +127,9 @@ def add_photos(pk, user, prepared) -> list[LocalListingImage]:
                                         is_primary=not has_primary and i == 0)
                 created.append(img)  # before save(): the file is written in pre_save, the row may not be saved
                 img.save()
+            if listing.status == LocalListing.Status.REJECTED:
+                # The photo cleanup counts from updated_at: fresh photos must not go with the next nightly run.
+                listing.save(update_fields=['updated_at'])
             remoderate_photos(listing, user)
     except Exception:
         delete_written_files(created)
