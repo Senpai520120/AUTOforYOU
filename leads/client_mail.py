@@ -82,7 +82,8 @@ def send_lead_confirmation(lead_id: int) -> None:
         lines += ['', f'Відписатися від розсилки: {site_url()}/unsubscribe/{token}']
         headers = {'List-Unsubscribe': f'<{site_url()}/api/v1/notifications/unsubscribe/{token}/>',
                    'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'}
-    send_email(lead.email, LEAD_SUBJECT.format(code=lead.public_id), '\n'.join(lines), headers=headers)
+    send_email(lead.email, LEAD_SUBJECT.format(code=lead.public_id), '\n'.join(lines), headers=headers,
+               critical=True)
 
 
 class _MailingSubscription:

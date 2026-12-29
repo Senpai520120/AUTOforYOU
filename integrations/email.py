@@ -171,7 +171,7 @@ def deliver_email(to, subject, body, headers=None) -> str:
     return 'real'
 
 
-def send_email(to, subject, body, *, sync=False, raise_errors=False, headers=None) -> dict:
+def send_email(to, subject, body, *, sync=False, raise_errors=False, headers=None, critical=False) -> dict:
     """Puts the email into the queue. Never raises an exception: a business operation does not fail because of
 mail.
 
@@ -183,6 +183,7 @@ mail.
     retries.
     `headers` - a dict of additional email headers; it goes into the queue only if set (backward
     compatibility).
+    `critical=True` - a queued letter whose failure alerts the owner at once (the lead code).
     """
     res = EmailProvider().resolution()
     if not res.configured:
@@ -192,11 +193,12 @@ mail.
         if sync:
             deliver_email(to, subject, body, headers) if headers else deliver_email(to, subject, body)
         else:
-            from .tasks import send_email_task
+            from .tasks import send_email_task, send_lead_code_email_task
+            task = send_lead_code_email_task if critical else send_email_task
             if headers:
-                send_email_task.delay(to, subject, body, headers)
+                task.delay(to, subject, body, headers)
             else:
-                send_email_task.delay(to, subject, body)
+                task.delay(to, subject, body)
     except ExternalNetworkBlocked:
         raise
     except Exception as exc:

@@ -13,6 +13,8 @@ from pathlib import Path
 import redis
 from django.conf import settings
 from django.core.cache import cache
+from django.db.models import Max
+from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
@@ -23,7 +25,7 @@ REDIS_TIMEOUT_SECONDS = 5
 # A queue hovering around the limit is one problem: it is over only below this share of the limit.
 QUEUE_RECOVERY_SHARE = 0.8
 BACKUP_MISSING_SINCE_KEY = 'core:watchdog:backup_missing_since'
-PROBLEM_CODES = ('dir_missing', 'mark_missing', 'stale', 'unavailable', 'too_long', 'delayed', 'check_failed')
+PROBLEM_CODES = ('dir_missing', 'mark_missing', 'stale', 'unavailable', 'too_long', 'delayed', 'rate_stale', 'check_failed')
 
 
 @dataclass(frozen=True)
@@ -97,4 +99,18 @@ def check_delay(enqueued_at: float) -> Problem | None:
     return Problem('delayed', f'черга Celery запізнюється: завдання чекало {delay:.0f} с (поріг {limit} с).')
 
 
-CHECKS = {'backup': check_backup, 'queue': check_queue}
+def check_exchange_rates() -> Problem | None:
+    """Prices are still shown with an old rate, so nobody notices that the daily download stopped."""
+    from pricing.models import ExchangeRate
+
+    newest = ExchangeRate.objects.filter(from_currency__in=('USD', 'EUR')).values('from_currency', 'to_currency').annotate(newest=Max('date'))
+    dates = [row['newest'] for row in newest.order_by()]
+    if not dates:
+        return None  # an empty table is reported by launch_check
+    max_days = settings.EXCHANGE_RATE_MAX_AGE_DAYS
+    if (timezone.localdate() - min(dates)).days <= max_days:
+        return None
+    return Problem('rate_stale', f'курс валют не оновлювався понад {max_days} дн. (останній {min(dates):%d.%m.%Y}).')
+
+
+CHECKS = {'backup': check_backup, 'queue': check_queue, 'rates': check_exchange_rates}

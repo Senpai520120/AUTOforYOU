@@ -29,6 +29,10 @@ class WatchdogCase(SimpleTestCase):
             CELERY_BROKER_URL='memory://', FAILED_TASK_ALERT_CHAT_ID='1', FAILED_TASK_ALERT_EMAIL='')
         overrides.enable()
         self.addCleanup(overrides.disable)
+        # The rate check reads the database; it has its own tests in tests_critical_failures.
+        no_database = mock.patch.dict(watchdog.CHECKS, {'rates': lambda: None})
+        no_database.start()
+        self.addCleanup(no_database.stop)
 
     def write_mark(self, age_hours=0):
         self.mark.write_text('x')

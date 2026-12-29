@@ -21,14 +21,16 @@ EMAIL_MAX_RETRIES = settings.EMAIL_MAX_RETRIES
 EMAIL_SENT_MARK_SECONDS = 24 * 3600
 
 
-@shared_task(
+EMAIL_TASK_OPTIONS = dict(
     base=ResilientTask,
     retry_backoff=EMAIL_RETRY_BACKOFF,
     retry_backoff_max=EMAIL_RETRY_BACKOFF_MAX,
     max_retries=EMAIL_MAX_RETRIES,
-    name='integrations.tasks.send_email_task',
     bind=True,
 )
+
+
+@shared_task(name='integrations.tasks.send_email_task', **EMAIL_TASK_OPTIONS)
 def send_email_task(self, to, subject, body, headers=None):
     """Asynchronous sending of an email via the email adapter (N-28).
 
@@ -37,10 +39,20 @@ def send_email_task(self, to, subject, body, headers=None):
     length/size.
     `headers` is optional: messages queued before 4.9 arrive without it.
     """
+    return _deliver_once(self.request.id, to, subject, body, headers)
+
+
+@shared_task(name='integrations.tasks.send_lead_code_email_task', **EMAIL_TASK_OPTIONS)
+def send_lead_code_email_task(self, to, subject, body, headers=None):
+    """The letter with the request code: its own name, so that one failure alerts the owner (core.tasks)."""
+    return _deliver_once(self.request.id, to, subject, body, headers)
+
+
+def _deliver_once(request_id, to, subject, body, headers):
     from integrations.email import deliver_email
 
     # A redelivered message (acks_late: the worker died after sending) keeps its id: do not send it twice.
-    sent_key = f'email:sent:{self.request.id}' if self.request.id else None
+    sent_key = f'email:sent:{request_id}' if request_id else None
     # The mark only saves from a double: a broken cache must neither lose a letter nor fail a sent one.
     try:
         if sent_key and cache.get(sent_key):
