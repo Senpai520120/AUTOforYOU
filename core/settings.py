@@ -480,7 +480,8 @@ REST_FRAMEWORK = {
         # Photo upload (task 1.10): every request means decoding and re-saving the pictures.
         'uploads': os.environ.get('THROTTLE_UPLOADS_RATE', '150/hour'),
         'login': os.environ.get('THROTTLE_LOGIN_RATE', '10/min'),
-        'lead': os.environ.get('THROTTLE_LEAD_RATE', '5/hour'),
+        # 15: mobile operators put many subscribers behind one address (CGNAT), and refused attempts count too.
+        'lead': os.environ.get('THROTTLE_LEAD_RATE', '15/hour'),
         # 9.37: messages from the contact form, on IP (account when signed in).
         'feedback': os.environ.get('THROTTLE_FEEDBACK_RATE', '5/hour'),
         # 10.14: «надіслати собі розрахунок» (send the calculation to yourself), per IP;

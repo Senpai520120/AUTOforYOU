@@ -68,7 +68,7 @@ class RelaxRatesTests(SimpleTestCase):
 
     def test_test_settings_use_production_limits(self):
         self.assertFalse(settings.E2E_RELAX_THROTTLES)
-        self.assertEqual(settings.REST_FRAMEWORK['DEFAULT_THROTTLE_RATES']['lead'], '5/hour')
+        self.assertEqual(settings.REST_FRAMEWORK['DEFAULT_THROTTLE_RATES']['lead'], '15/hour')
 
 
 class SettingsWiringTests(SimpleTestCase):
@@ -93,7 +93,7 @@ class SettingsWiringTests(SimpleTestCase):
                          ['100000/hour', '20/hour', 'True'])
 
     def test_flag_without_seed_allowed_keeps_real_limits(self):
-        self.assertEqual(self.lead_rate(E2E_RELAX_THROTTLES='true'), ['5/hour', '20/hour', 'False'])
+        self.assertEqual(self.lead_rate(E2E_RELAX_THROTTLES='true'), ['15/hour', '20/hour', 'False'])
 
 
 class LaunchCheckRelaxTests(LaunchCheckTestCase):
