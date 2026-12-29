@@ -107,15 +107,15 @@ class Command(BaseCommand):
         """
         for member in ('broker',):
             secured_tiers = [
-                # $0–1666: flat $100 (6% of 1666 ≈ $100 — expressed via floor)
-                (0,    1666,  100,   None),   # baseline min fee
+                # $0–1666.99: flat $100 (6% of 1666 ≈ $100 — expressed via floor)
+                (0,    '1666.99',  100,   None),   # baseline min fee
                 (1667, None,  None,  '0.0600'),  # 6% baseline
             ]
             self._bulk_create_tiers('copart', member, 'secured', 'any', secured_tiers)
 
             # unsecured — more expensive (~8%)
             unsecured_tiers = [
-                (0,    1249,  100,   None),   # baseline
+                (0,    '1249.99',  100,   None),   # baseline
                 (1250, None,  None,  '0.0800'),  # 8% baseline
             ]
             self._bulk_create_tiers('copart', member, 'unsecured', 'any', unsecured_tiers)
@@ -129,14 +129,14 @@ class Command(BaseCommand):
         # baseline — check against the official IAAI grid and the broker's tariff
         """
         licensed_tiers = [
-            (0,     499,   75,   None),   # baseline
-            (500,   999,   100,  None),   # baseline
-            (1000,  1499,  125,  None),   # baseline
-            (1500,  1999,  150,  None),   # baseline
-            (2000,  2999,  200,  None),   # baseline
-            (3000,  3999,  250,  None),   # baseline
-            (4000,  4999,  325,  None),   # baseline
-            (5000,  7499,  None, '0.0800'),  # 8% baseline
+            (0,     '499.99',   75,   None),   # baseline
+            (500,   '999.99',   100,  None),   # baseline
+            (1000,  '1499.99',  125,  None),   # baseline
+            (1500,  '1999.99',  150,  None),   # baseline
+            (2000,  '2999.99',  200,  None),   # baseline
+            (3000,  '3999.99',  250,  None),   # baseline
+            (4000,  '4999.99',  325,  None),   # baseline
+            (5000,  '7499.99',  None, '0.0800'),  # 8% baseline
             (7500,  None,  None, '0.1000'),  # 10% baseline (non-licence extra %)
         ]
         for member in ('licensed', 'broker'):
