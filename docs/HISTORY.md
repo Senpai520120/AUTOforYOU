@@ -225,6 +225,13 @@ by the engine formula, the thresholds of the pension fee — for 2026 and 2027. 
 | An announcement for the whole site | — | A bar at the top, the text is changed in the admin |
 | Mutation testing | Linux on the same computer or copies in Windows | Copies in Windows: Linux is on the same disk and would take more space |
 
+### 6.5. December 29
+
+| Topic | Options | What was chosen |
+|---|---|---|
+| Language of the repository | Mixed or one | English everywhere; the site texts for visitors stay Ukrainian |
+| Which model does what | The main session may write small fixes itself, or only orchestrates | Opus only orchestrates, Sonnet writes all code, Haiku searches and runs the checks |
+
 ---
 
 ## 7. What was rejected or postponed

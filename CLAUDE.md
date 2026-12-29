@@ -166,11 +166,11 @@ Agents are in .claude/agents/. The main session plans and makes decisions; it ha
 - task-writer (Sonnet) — creating and editing task files.
 - parity-auditor (Sonnet) — comparison with the standard `docs/MARKETPLACE_STANDARD.md`; the initial comparison is closed (reports in docs/audit/), call only on explicit request.
 
-Models (owner's decision 2026-12-11, replaces 2026-11-16):
-- Opus (current version) — orchestrator (main session): plans, makes decisions, checks the results of agents.
-- Sonnet — code: implementer, task-writer.
-- Haiku — everything else: search (code-scout), runs and builds (test-runner).
-- Depending on the situation, a different model can be taken for a specific task (for example, Opus for security-reviewer or a complex piece), if justified; small fixes of 1–2 lines the main session does itself.
+Models (owner's decision 2026-12-29, replaces 2026-12-11):
+- Opus 5.6 — only the orchestrator (main session): plans, makes decisions, hands out the work, checks the results. It does not write code and does not run broad searches itself.
+- Sonnet 5.6 — all code: implementer, task-writer.
+- Haiku — search and research (code-scout, web search), runs and builds (test-runner).
+- Exception: security-reviewer stays on Opus, it checks and changes nothing.
 
 ## Token economy
 - One session — one task. After the task: commit → /clear.
