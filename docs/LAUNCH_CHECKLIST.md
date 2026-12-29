@@ -5,7 +5,7 @@
 > Nothing needs programming. Tick the items off as you go.
 >
 > Sources: audit `docs/audit/22_CONFIG.md`, work plan `ROADMAP.md`, questions `docs/QUESTIONS.md`, decisions `docs/ANSWERS.md`,
-> sections «Для владельца» in `docs/tasks/*.md`. Rebuilt at step 14 (item 5 of prompt 01).
+> sections «For the owner» in `docs/tasks/*.md`. Rebuilt at step 14 (item 5 of prompt 01).
 > Some items are marked **«появится после задачи X.Y»** [“will appear after task X.Y”]: there is nowhere to enter this value yet; the field appears when the task is done.
 > Check against the code (task 7.7a): test `core/tests_env_templates.py` checks that every variable from the templates is described here and that the paths in this file exist; the command `launch_check` shows what is missing on the server (it does not print secret values).
 
@@ -18,15 +18,15 @@ What `launch_check` (item 38) checks itself is not repeated as a separate item b
 If something fails — `docs/RUNBOOK.md`. Step-by-step setup of a clean server — `docs/DEPLOY_EC2_CHECKLIST.md` and `DEPLOY_NOTES.md` (the EC2 stand of 2026-11-16 was deleted on 2026-11-17; the production server is Hetzner CX23).
 
 **A. Server, domain, HTTPS**
-- [ ] 1. VPS (Hetzner CX23, spare CAX11), SSH by key, ports 80/443 → section 1 «Домен и сервер».
-- [ ] 2. Server preparation `sudo ./scripts/server-setup.sh` (Docker, `ufw`, swap) → section 1 «Сервер и деплой (задача 7.5)».
-- [ ] 3. Domain bought, A record pointing to the server IP (`nslookup` answers); Cloudflare — optional → section 1 «Домен», «[BP] Cloudflare».
+- [ ] 1. VPS (Hetzner CX23, spare CAX11), SSH by key, ports 80/443 → section 1 «Domain and server».
+- [ ] 2. Server preparation `sudo ./scripts/server-setup.sh` (Docker, `ufw`, swap) → section 1 «Server and deploy (task 7.5)».
+- [ ] 3. Domain bought, A record pointing to the server IP (`nslookup` answers); Cloudflare — optional → section 1 «Domain», «[BP] Cloudflare».
 - [ ] 4. SMTP provider: SPF, DKIM, DMARC records, sender address on your domain → section 3.1.
 - [ ] 5. Sentry or GlitchTip: project, DSN, alerts for new errors → section 3.9.
-- [ ] 6. Healthchecks.io: two checks (Celery, backup) and an external uptime monitor for `/healthz`, alerts in Telegram → section 1 «Сторож для Celery и бэкапа», «Внешний uptime-мониторинг».
+- [ ] 6. Healthchecks.io: two checks (Celery, backup) and an external uptime monitor for `/healthz`, alerts in Telegram → section 1 «Watchdog for Celery and backup», «External uptime monitoring».
 - [ ] 7. Backup bucket (R2/S3, separate key) and the backup encryption password stored in a password manager off the server → section 2.10.
 - [ ] 8. Turnstile: site key and secret (preferred; without them only the honeypot, `launch_check` will warn) → section 3.2.
-- [ ] 9. Telegram: bot token (reissued, old one revoked), the broker group with the bot, its chat_id → section 2.7, «[WAVE-1] Уведомления брокеру».
+- [ ] 9. Telegram: bot token (reissued, old one revoked), the broker group with the bot, its chat_id → section 2.7, «[WAVE-1]» about notifications to the broker.
 
 **B. Production `.env`** (on the server `cp .env.example .env`; `.env.docker.example` — for development only)
 - [ ] 10. Secrets: `SECRET_KEY` (≥50 characters), `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `DATABASE_URL`, `REDIS_URL` (launch_check) → sections 2.1, 2.2.
@@ -36,13 +36,13 @@ If something fails — `docs/RUNBOOK.md`. Step-by-step setup of a clean server �
 - [ ] 14. Monitoring and backups: `SENTRY_DSN`, `CELERY_HEARTBEAT_URL`, `BACKUP_HEARTBEAT_URL`, `BACKUP_S3_*`, `BACKUP_ENCRYPTION_PASSPHRASE` (launch_check) → sections 2.10, 3.9.
   **Mandatory:** a second check of the uptime monitor on `https://your-domain/healthz` for the word `"beat": "ok"` (without it a dead beat or worker will go unnoticed).
 - [ ] 15. Telegram and leads: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_BROKER_CHAT_ID`, `BROKER_NOTIFY_EMAIL`, `LEAD_JOURNAL_CHAT_ID` (group with the partner) → sections 2.7, 2.4.
-- [ ] 16. Owner alerts: `FAILED_TASK_ALERT_CHAT_ID` and/or `FAILED_TASK_ALERT_EMAIL` (shared channel for failed tasks, undelivered and unanswered leads, disk) → section 1 «Алерт о росте упавших задач».
+- [ ] 16. Owner alerts: `FAILED_TASK_ALERT_CHAT_ID` and/or `FAILED_TASK_ALERT_EMAIL` (shared channel for failed tasks, undelivered and unanswered leads, disk) → section 1 «Alert about growth of failed tasks».
 - [ ] 17. Resources of 4 GB: `GUNICORN_WORKERS=2`, `CELERY_CONCURRENCY=2` → section 2.3.
 - [ ] 18a. Before opening C2C: `PHONE_VERIFICATION_REQUIRED=true` (default; with `false` and `C2C_ENABLED=true` `launch_check` gives ERROR: someone could write another person's number into an ad, task 10.23). Do not override it in `.env`.
 - [ ] 18. Do not change the WAVE-1 flags from the template: `PAYMENTS_ENABLED=false`, `C2C_PUBLIC_POSTING_ENABLED=false`, `ANTISPAM_MODE=hard` (launch_check) → section 7.10.
 
 **C. Deploy**
-- [ ] 19. `./deploy.sh --build` until the line «Готово» → section 1 «Первый запуск».
+- [ ] 19. `./deploy.sh --build` until the line «Готово» → section 1 «First launch».
 - [ ] 20. Certificate: `./scripts/init-letsencrypt.sh`; `https://` with a padlock, `http://` redirects to `https://` → section 2.3 `TLS_MODE`, section 7.1.
 - [ ] 21. `docker compose exec backend python manage.py createsuperuser`; `monitoring_test` (an event in Sentry) and `./scripts/backup.sh --now` (a file in `BACKUP_DIR` and in the bucket) → sections 4, 7.7, 7.8.
 - [ ] 22. `sendtestemail`: the email arrived and is not in spam → section 2.4 (at the end), 7.2.
@@ -55,14 +55,14 @@ If something fails — `docs/RUNBOOK.md`. Step-by-step setup of a clean server �
 - [ ] 27. Roles: broker and moderator («Призначити брокером» / «Призначити модератором») → section 4.2.
 - [ ] 28. «Налаштування сповіщень про заявки»: the broker's chat_id and backup email (launch_check) → section 4.3.
 - [ ] 29. Trust pages without the marks «[ПЕРЕВІРИТИ З БРОКЕРОМ]» and the published model pages «Пригон з США» (`seed_landing_pages`) → section 5.2.
-- [ ] 30. Contacts in the footer and the link to the Telegram channel → section 5.1 «Контакты в подвале».
+- [ ] 30. Contacts in the footer and the link to the Telegram channel → section 5.1 «Contacts in the footer».
 - [ ] 30а. The «Довіра» block in «Налаштування сайту»: the text «Про нас», the response time (only a real one), «Що далі після заявки» → section 5, [10.8].
 
 **E. Tariffs**
-- [ ] 31. Copart/IAAI fees: `seed_auction_fees --update`, then `check_fee_tables` (code 0) → section 4.1 «Сборы Copart/IAAI (задача 2.18)».
+- [ ] 31. Copart/IAAI fees: `seed_auction_fees --update`, then `check_fee_tables` (code 0) → section 4.1 «Copart/IAAI fees (task 2.18)».
 - [ ] 32. US delivery, freight, EU→Ukraine, broker service: replace the test figures with your own → section 4.1.
 - [ ] 32a. Repair in the calculator (task 9.60, optional): «від-до» ranges by damage type in `/admin/pricing/repaircostrange/` and the mark «Перевірено власником» (an unchecked row switches on the demo banner in calculations that use it). If empty, there is no repair article on the site.
-- [ ] 33. Customs clearance: excise, pension fee and `CustomsCalcRule` per the broker's decisions (task 2.19: vehicle age, auction fees in the customs value), the mark «Звірено з брокером» → section 4.1 «Акциз, пошлина, НДС», «Правило розмитнення».
+- [ ] 33. Customs clearance: excise, pension fee and `CustomsCalcRule` per the broker's decisions (task 2.19: vehicle age, auction fees in the customs value), the mark «Звірено з брокером» → section 4.1 «Excise, customs duty, VAT», «Правило розмитнення».
 - [ ] 34. NBU exchange rate loaded (`source=nbu`) → section 2.5; then the action «Позначити перевіреними» on all tariffs (the «demo» marks go away) → section 4.1.
 - [ ] 34a. After the broker confirms the rates (2.19) — remove the «demo» banners (task 10.18; they do not go away by themselves until the tariffs are marked as verified): `frontend/components/ui/DemoBanner.tsx` (used in `frontend/app/calculator/page.tsx:147` and `frontend/components/calculator/CalcBreakdown.tsx:41`), «Тестові тарифи» on the home page (`frontend/app/page.tsx:98`) and `footer-demo-note` in the footer (`frontend/components/layout/Footer.tsx`). All of them are shown by `is_demo` from the API: «Позначити перевіреними» (item 34) is enough; remove the code only if the banners are not needed at all.
 - [ ] 34b. Calculator (task 10.17): (1) in `/admin/pricing/uslandroute/` and `/admin/pricing/oceanfreightrate/` check the Ukrainian names of the sites and ports (fields «… (укр.)»), enter the missing ones — without a translation «General» is shown; (2) decide on the excise for hybrids: in the seed, HEV has one rate of 5 €/100 cm³ for any engine size, for petrol the threshold is 3000 cm³ (5 and 10). Clarify with the broker whether to split HEV by engine size and how to count diesel hybrids; the rates are edited in `/admin/pricing/customsexciserate/` (data, no code change needed).
@@ -986,7 +986,7 @@ Does not block the opening of WAVE-1. Here are the regular duties and the decisi
 
 ### 8. Open decisions of the owner (as of 2026-10-28)
 
-Compiled from `PROGRESS.md` (section «Для владельца» (“For the owner”)), `ROADMAP.md` and `docs/QUESTIONS.md`. These questions do not block the launch of WAVE-1 unless stated otherwise; the answer is recorded here and in `docs/QUESTIONS.md`.
+Compiled from `PROGRESS.md` (section «For the owner» (“For the owner”)), `ROADMAP.md` and `docs/QUESTIONS.md`. These questions do not block the launch of WAVE-1 unless stated otherwise; the answer is recorded here and in `docs/QUESTIONS.md`.
 
 - [x] ~~The Telegram bot token from the git history~~ — done (section 0). The security audit of 2026-10-25 also required updating `next` (vulnerabilities of the image optimiser) — done 2026-11-02 (16.2.9 → 16.4.4, `npm audit` 0, PROGRESS.md). On 2026-11-19 Next 16.4.4 itself blocks the local build as vulnerable — before the launch, merge dependabot PRs #70/#67 (next 16.4.6).
 - [ ] **Payments** (`PAYMENTS_ENABLED`) stay off until task 4.1 (the LiqPay callback signature, the amount only from the server), the offer on paid services, the accountant's answer on fiscalisation and the confirmed prices.

@@ -205,5 +205,5 @@ Outside the batches: edits of existing tasks (section 3, «Правки суще
 
 ## 8. Questions to the owner and LAUNCH_CHECKLIST items (without invented values)
 
-- Н-2: license of the open KATOTTG dataset; Н-38a: GA4 and pixel IDs (`.env`, later); Н-30a: texts and terms — to be checked with the broker; Н-36a and Н-32: wording from the lawyer (18+, prohibited content); Н-8a: retention term of the log (lawyer); Н-21/Н-42: fiscalization and report format — «Вопросы бухгалтеру» (questions for the accountant).
+- Н-2: license of the open KATOTTG dataset; Н-38a: GA4 and pixel IDs (`.env`, later); Н-30a: texts and terms — to be checked with the broker; Н-36a and Н-32: wording from the lawyer (18+, prohibited content); Н-8a: retention term of the log (lawyer); Н-21/Н-42: fiscalization and report format — «Questions for the accountant» (questions for the accountant).
 - Н-12b: ANSWERS calls it «этап 8» (stage 8); here it is assigned to stage 9 as Growth. If the owner wants the SEO pages before growth — return them to stage 8 after 8.1 and 8.2.

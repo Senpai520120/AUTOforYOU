@@ -111,18 +111,18 @@ Backend endpoints in use: `POST /api/v1/auth/token/` (auth-context.tsx:81), `POS
 
 | ID | Level | Problem | file:line | How to fix |
 |---|---|---|---|---|
-| 08-S1 | критично | Access and refresh JWT are stored in `localStorage` — any XSS steals the refresh for 7 days (core/settings.py:349) | lib/auth-context.tsx:29-30,60-61,88-89; api/client.ts:4,13,22,71 | Issue the tokens from the backend in httpOnly+Secure+SameSite cookies, `credentials: 'include'`, remove localStorage |
-| 08-S2 | важно | Logout does not revoke the refresh: `/api/v1/auth/token/logout/` is not called | lib/auth-context.tsx:28-33; users/urls.py:29 | In `logout()` call POST token/logout/ (or the server clears the cookie + blacklist) |
-| 08-S3 | важно | No CSRF infrastructure (needed with cookie authentication) | api/client.ts:23-27 | When moving to cookies — CSRF token (double-submit) in the `X-CSRFToken` header for unsafe methods |
-| 08-S4 | важно | Registration without email confirmation and without captcha; `is_email_verified` is not used | app/register/page.tsx:24-28; users/models.py:40 | Email with a one-time link + Turnstile/hCaptcha (free), UI «перевірте пошту» [check your email] |
-| 08-S5 | важно | No password reset, no password change and no «sign out from all devices» | app/login/page.tsx:49-51; app/me/page.tsx:17-28 | Pages `/password-reset`, `/password-reset/confirm`, `/me/security` |
-| 08-S6 | важно | No account deletion and no data export (Law «Про захист персональних даних» [On the protection of personal data]) | app/me/page.tsx:17-28 | Section «Мої дані» [My data]: JSON export and deletion with password confirmation |
-| 08-S7 | желательно | Private pages are protected only on the client, no middleware, no return to the original page | app/me/page.tsx:11-15 (and analogues in all me/*) | `middleware.ts` based on the presence of the cookie session + `?next=` |
-| 08-S8 | желательно | Any login error (429 block, 500, network) is shown as «Невірний email або пароль» [Wrong email or password] | lib/auth-context.tsx:86 | Distinguish 400/401, 429 («спробуйте через N хв» [try again in N min]), 5xx |
-| 08-S9 | желательно | No security headers (CSP, X-Frame-Options, HSTS, Referrer-Policy) at the Next level | next.config.ts:12-36 | `async headers()` in next.config or in the reverse proxy (check the infrastructure package) |
-| 08-S10 | желательно | `remotePatterns` with `*.cloudfront.net`, `*.amazonaws.com` — the image optimizer proxies any foreign distribution | next.config.ts:28-33 | Concrete hosts from `.env` |
-| 08-S11 | желательно | Display of counterparties' emails (minimisation of personal data): seller/buyer in deals, everyone who wrote in the «продано» [sold] modal | app/me/deals/page.tsx:102; app/me/local-listings/page.tsx:133-134 | Show the name/a mask; check the deals serializers (another package) |
-| 08-S12 | желательно | `router.push(item.link)` without a check that the link is relative | app/me/notifications/page.tsx:46 | Allow only paths starting with `/` |
+| 08-S1 | critical | Access and refresh JWT are stored in `localStorage` — any XSS steals the refresh for 7 days (core/settings.py:349) | lib/auth-context.tsx:29-30,60-61,88-89; api/client.ts:4,13,22,71 | Issue the tokens from the backend in httpOnly+Secure+SameSite cookies, `credentials: 'include'`, remove localStorage |
+| 08-S2 | important | Logout does not revoke the refresh: `/api/v1/auth/token/logout/` is not called | lib/auth-context.tsx:28-33; users/urls.py:29 | In `logout()` call POST token/logout/ (or the server clears the cookie + blacklist) |
+| 08-S3 | important | No CSRF infrastructure (needed with cookie authentication) | api/client.ts:23-27 | When moving to cookies — CSRF token (double-submit) in the `X-CSRFToken` header for unsafe methods |
+| 08-S4 | important | Registration without email confirmation and without captcha; `is_email_verified` is not used | app/register/page.tsx:24-28; users/models.py:40 | Email with a one-time link + Turnstile/hCaptcha (free), UI «перевірте пошту» [check your email] |
+| 08-S5 | important | No password reset, no password change and no «sign out from all devices» | app/login/page.tsx:49-51; app/me/page.tsx:17-28 | Pages `/password-reset`, `/password-reset/confirm`, `/me/security` |
+| 08-S6 | important | No account deletion and no data export (Law «Про захист персональних даних» [On the protection of personal data]) | app/me/page.tsx:17-28 | Section «Мої дані» [My data]: JSON export and deletion with password confirmation |
+| 08-S7 | desirable | Private pages are protected only on the client, no middleware, no return to the original page | app/me/page.tsx:11-15 (and analogues in all me/*) | `middleware.ts` based on the presence of the cookie session + `?next=` |
+| 08-S8 | desirable | Any login error (429 block, 500, network) is shown as «Невірний email або пароль» [Wrong email or password] | lib/auth-context.tsx:86 | Distinguish 400/401, 429 («спробуйте через N хв» [try again in N min]), 5xx |
+| 08-S9 | desirable | No security headers (CSP, X-Frame-Options, HSTS, Referrer-Policy) at the Next level | next.config.ts:12-36 | `async headers()` in next.config or in the reverse proxy (check the infrastructure package) |
+| 08-S10 | desirable | `remotePatterns` with `*.cloudfront.net`, `*.amazonaws.com` — the image optimizer proxies any foreign distribution | next.config.ts:28-33 | Concrete hosts from `.env` |
+| 08-S11 | desirable | Display of counterparties' emails (minimisation of personal data): seller/buyer in deals, everyone who wrote in the «продано» [sold] modal | app/me/deals/page.tsx:102; app/me/local-listings/page.tsx:133-134 | Show the name/a mask; check the deals serializers (another package) |
+| 08-S12 | desirable | `router.push(item.link)` without a check that the link is relative | app/me/notifications/page.tsx:46 | Allow only paths starting with `/` |
 
 Positive: the SSR layer is anonymous and has a whitelist of queries (lib/server-api.ts:14-29); registration does not allow choosing admin (users/serializers.py:12-18); the B2B link in the header by `is_verified_dealer || is_staff` (Header.tsx:48).
 
@@ -143,26 +143,26 @@ Positive: the SSR layer is anonymous and has a whitelist of queries (lib/server-
 
 | ID | Level | Problem | file:line |
 |---|---|---|---|
-| 08-Q1 | критично | Forced logout after 15–30 min: (1) `refreshAccessToken` does not save the new refresh on rotation — the old one is already in the blacklist (core/settings.py:350-351), the second refresh surely fails → clearing and redirect to /login; (2) a race: the Header polls 2 endpoints in parallel every 30 s (Header.tsx:18-23), after the access expires both get 401 and both send the same refresh — the second gets «blacklisted» → logout. A single in-flight promise for refresh is needed | api/client.ts:3-15,31-38 |
-| 08-Q2 | важно | `apiFetch` on any 401 without a refresh does `window.location.href='/login'` — a guest who hits an endpoint with 401 is thrown to login; also `localStorage` will crash on the server | api/client.ts:22,31-38 |
-| 08-Q3 | желательно | Two diverging refresh implementations; `refreshToken`, `tokens` from the context are not used | lib/auth-context.tsx:49-67,100 vs api/client.ts:3-15 |
-| 08-Q4 | важно | Mobile header: `nav` `hidden md:flex` without a burger menu — on a phone there are no links to catalogues/calculator/B2B; the right part (2 icons + name + «Вийти» [Log out]) may not fit in 360px (not checked) | components/layout/Header.tsx:41,57-91 |
-| 08-Q5 | важно | Messages are not adapted: the list of dialogues has a fixed width `w-72` next to the thread | app/me/messages/page.tsx:143-145 |
-| 08-Q6 | важно | API errors are disguised as an empty state («нічого немає» [nothing here]): `.catch(() => {})` or no catch | me/calculations:19; me/shipments:34; me/trusted-shops:22; me/favorites:25; me/notifications:38; me/saved-searches:35; me/deals:40; me/local-listings:54; me/messages:42-43 |
-| 08-Q7 | важно | Optimistic changes are applied even on error; create/delete without try/catch → unhandled rejection with no message | me/saved-searches:38-46; me/notifications:49-52; me/trusted-shops:25-36; me/favorites:32-34 |
-| 08-Q8 | важно | No broker role and no broker cabinet (leads with statuses — the main scenario of §1) | lib/types.ts:9; app/me/page.tsx:17-28,42; users/models.py:25-28 |
-| 08-Q9 | важно | No profile editing (name, phone), although the API exists | app/me/page.tsx |
-| 08-Q10 | желательно | `/login?registered=1` — the parameter is not handled, the user does not see «акаунт створено» [account created] | app/register/page.tsx:28; app/login/page.tsx |
-| 08-Q11 | желательно | Accessibility: `<label>` not linked to fields (no htmlFor/id) in login and register; partner fields only with a placeholder; stars without aria-label; the «продано» modal without `role="dialog"`/`aria-modal`/Esc/focus trap; error messages without `role="alert"`; Spinner without `role="status"`; the «↻» button only with a title; emoji icons of the menu without aria-hidden | login/page.tsx:34-41; register/page.tsx:51-52,58-59; me/trusted-shops:56-71; me/deals:140-145; me/local-listings:114; login:43, register:87; ui/Spinner.tsx:4; me/messages:203-209; me/page.tsx:56 |
-| 08-Q12 | желательно | Mixing of languages in the UI: «Запчасти» [Spare parts] (Russian), «Погрузка» [Loading] (Russian), «Перекупам UA» [For resellers UA] (slang), English «buyer fee, gate, environmental, virtual bid», «ETA», «Алерти» [Alerts]; backend errors can come in Russian (e.g. `'refresh обязателен.'` [refresh is required.], users/views.py:31); Russian comments in UA files | me/trusted-shops:10; me/shipments:18,66; Header.tsx:38; app/page.tsx:83; me/saved-searches:79,93; ui/DemoBanner.tsx:1-3; lib/consent.ts:18-19 |
-| 08-Q13 | желательно | `DealCard` is declared inside the render (remounts on every render); `timeAgo` is duplicated | me/deals:90; me/notifications:17-24 = me/messages:9-16 |
-| 08-Q14 | желательно | The home page duplicates a server fetch instead of `serverGet` | app/page.tsx:7,33-56 vs lib/server-api.ts:32 |
-| 08-Q15 | желательно | No pagination in the cabinet — only the first page is shown | me/calculations:19; me/shipments:34; me/trusted-shops:22; me/local-listings:53 |
-| 08-Q16 | желательно | The error message = `res.statusText` (empty on HTTP/2); `Content-Type: application/json` on GET/DELETE → an extra CORS preflight | api/client.ts:23-24,43 |
-| 08-Q17 | желательно | error/global-error only `console.error`, no sending to monitoring; `<a>` instead of `Link`; global-error does not import globals.css (styles may not apply — not checked) | app/error.tsx:11-13,29; app/global-error.tsx:1-30 |
-| 08-Q18 | желательно | Deletion without confirmation; `alert/confirm` instead of UI | me/trusted-shops:33-36,90; me/saved-searches:38-41,95-100; me/local-listings:59,64,86 |
-| 08-Q19 | желательно | Polling of counters every 30 s, including in background tabs | components/layout/Header.tsx:23 |
-| 08-Q20 | желательно | Mixed `.then(setX)` without handling and an early `return null` without an indicator (an empty screen while the profile loads) | me/page.tsx:15; me/favorites:37; me/telegram:27 |
+| 08-Q1 | critical | Forced logout after 15–30 min: (1) `refreshAccessToken` does not save the new refresh on rotation — the old one is already in the blacklist (core/settings.py:350-351), the second refresh surely fails → clearing and redirect to /login; (2) a race: the Header polls 2 endpoints in parallel every 30 s (Header.tsx:18-23), after the access expires both get 401 and both send the same refresh — the second gets «blacklisted» → logout. A single in-flight promise for refresh is needed | api/client.ts:3-15,31-38 |
+| 08-Q2 | important | `apiFetch` on any 401 without a refresh does `window.location.href='/login'` — a guest who hits an endpoint with 401 is thrown to login; also `localStorage` will crash on the server | api/client.ts:22,31-38 |
+| 08-Q3 | desirable | Two diverging refresh implementations; `refreshToken`, `tokens` from the context are not used | lib/auth-context.tsx:49-67,100 vs api/client.ts:3-15 |
+| 08-Q4 | important | Mobile header: `nav` `hidden md:flex` without a burger menu — on a phone there are no links to catalogues/calculator/B2B; the right part (2 icons + name + «Вийти» [Log out]) may not fit in 360px (not checked) | components/layout/Header.tsx:41,57-91 |
+| 08-Q5 | important | Messages are not adapted: the list of dialogues has a fixed width `w-72` next to the thread | app/me/messages/page.tsx:143-145 |
+| 08-Q6 | important | API errors are disguised as an empty state («нічого немає» [nothing here]): `.catch(() => {})` or no catch | me/calculations:19; me/shipments:34; me/trusted-shops:22; me/favorites:25; me/notifications:38; me/saved-searches:35; me/deals:40; me/local-listings:54; me/messages:42-43 |
+| 08-Q7 | important | Optimistic changes are applied even on error; create/delete without try/catch → unhandled rejection with no message | me/saved-searches:38-46; me/notifications:49-52; me/trusted-shops:25-36; me/favorites:32-34 |
+| 08-Q8 | important | No broker role and no broker cabinet (leads with statuses — the main scenario of §1) | lib/types.ts:9; app/me/page.tsx:17-28,42; users/models.py:25-28 |
+| 08-Q9 | important | No profile editing (name, phone), although the API exists | app/me/page.tsx |
+| 08-Q10 | desirable | `/login?registered=1` — the parameter is not handled, the user does not see «акаунт створено» [account created] | app/register/page.tsx:28; app/login/page.tsx |
+| 08-Q11 | desirable | Accessibility: `<label>` not linked to fields (no htmlFor/id) in login and register; partner fields only with a placeholder; stars without aria-label; the «продано» modal without `role="dialog"`/`aria-modal`/Esc/focus trap; error messages without `role="alert"`; Spinner without `role="status"`; the «↻» button only with a title; emoji icons of the menu without aria-hidden | login/page.tsx:34-41; register/page.tsx:51-52,58-59; me/trusted-shops:56-71; me/deals:140-145; me/local-listings:114; login:43, register:87; ui/Spinner.tsx:4; me/messages:203-209; me/page.tsx:56 |
+| 08-Q12 | desirable | Mixing of languages in the UI: «Запчасти» [Spare parts] (Russian), «Погрузка» [Loading] (Russian), «Перекупам UA» [For resellers UA] (slang), English «buyer fee, gate, environmental, virtual bid», «ETA», «Алерти» [Alerts]; backend errors can come in Russian (e.g. `'refresh обязателен.'` [refresh is required.], users/views.py:31); Russian comments in UA files | me/trusted-shops:10; me/shipments:18,66; Header.tsx:38; app/page.tsx:83; me/saved-searches:79,93; ui/DemoBanner.tsx:1-3; lib/consent.ts:18-19 |
+| 08-Q13 | desirable | `DealCard` is declared inside the render (remounts on every render); `timeAgo` is duplicated | me/deals:90; me/notifications:17-24 = me/messages:9-16 |
+| 08-Q14 | desirable | The home page duplicates a server fetch instead of `serverGet` | app/page.tsx:7,33-56 vs lib/server-api.ts:32 |
+| 08-Q15 | desirable | No pagination in the cabinet — only the first page is shown | me/calculations:19; me/shipments:34; me/trusted-shops:22; me/local-listings:53 |
+| 08-Q16 | desirable | The error message = `res.statusText` (empty on HTTP/2); `Content-Type: application/json` on GET/DELETE → an extra CORS preflight | api/client.ts:23-24,43 |
+| 08-Q17 | desirable | error/global-error only `console.error`, no sending to monitoring; `<a>` instead of `Link`; global-error does not import globals.css (styles may not apply — not checked) | app/error.tsx:11-13,29; app/global-error.tsx:1-30 |
+| 08-Q18 | desirable | Deletion without confirmation; `alert/confirm` instead of UI | me/trusted-shops:33-36,90; me/saved-searches:38-41,95-100; me/local-listings:59,64,86 |
+| 08-Q19 | desirable | Polling of counters every 30 s, including in background tabs | components/layout/Header.tsx:23 |
+| 08-Q20 | desirable | Mixed `.then(setX)` without handling and an early `return null` without an indicator (an empty screen while the profile loads) | me/page.tsx:15; me/favorites:37; me/telegram:27 |
 
 ## Tests
 
@@ -189,4 +189,4 @@ Configuration: footer without details (08-C1, issue #10), «Тестові та�
 Link with package 11: consent.ts and CookieBanner describe storing the login in localStorage — rewrite together with 08-S1.
 There are no tests for login/logout/cabinet/mobile version.
 
-Count: критично 2 / важно 15 / желательно 23.
+Count: critical 2 / important 15 / desirable 23.

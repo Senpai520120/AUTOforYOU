@@ -4,11 +4,11 @@ Sources: `docs/audit/31_PARITY_A_B.md` … `39_PARITY_Q_R.md` (packages E1–E9)
 Counting is done by the tables of benchmark items (394 items, sections A–R). Items where the cell had «—» (status "present") did not get a priority.
 For four rows (O3.2, O5.1, P1.1, Q3.2) the priority was taken from the end of the row: the cell text contained the «|» symbol, so the columns in the file are shifted.
 The summary item O1.4 («not needed by the benchmark: one language») is counted as "missing" with the priority "Not needed".
-For items with a double rating («Запуск …; Рост …») the first one is counted — «Запуск» (launch).
+For items with a double rating («Запуск …; Рост …») the first one is counted — «Launch» (launch).
 
 ## 1. Statuses × priorities
 
-| Status | Запуск | Рост | Not needed | no priority | Total |
+| Status | Launch | Growth | Not needed | no priority | Total |
 |---|---:|---:|---:|---:|---:|
 | present | 3 | 0 | 0 | 36 | 39 |
 | partial | 78 | 43 | 1 | 0 | 122 |
@@ -18,15 +18,15 @@ For items with a double rating («Запуск …; Рост …») the first on
 
 What this means:
 - The site fully matches the benchmark only on 39 items (10 %).
-- Of the 206 "Запуск" items: 86 are already covered by existing `docs/tasks/` tasks, 117 are gaps (78 "partial" + 39 "missing"), 3 are "present".
-- 149 "Рост" items are postponed until after the first users. 106 of them are missing completely — this is normal and is not part of the launch.
+- Of the 206 "Launch" items: 86 are already covered by existing `docs/tasks/` tasks, 117 are gaps (78 "partial" + 39 "missing"), 3 are "present".
+- 149 "Growth" items are postponed until after the first users. 106 of them are missing completely — this is normal and is not part of the launch.
 - Only 3 items were recognised as not needed (one language, two special cases).
 
 ## 2. By package
 
-Status columns: present / partial / missing / in task. Priority columns: Запуск / Рост / Not needed / no priority.
+Status columns: present / partial / missing / in task. Priority columns: Launch / Growth / Not needed / no priority.
 
-| Package | Sections | Items | present | partial | missing | in task | Запуск | Рост | Not needed | — | "Запуск" gaps (missing+partial) |
+| Package | Sections | Items | present | partial | missing | in task | Launch | Growth | Not needed | — | "Launch" gaps (missing+partial) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | E1 | A, B | 44 | 4 | 12 | 24 | 4 | 19 | 21 | 0 | 4 | 15 |
 | E2 | C, D | 44 | 4 | 9 | 25 | 6 | 20 | 23 | 0 | 1 | 11 |
@@ -40,11 +40,11 @@ Status columns: present / partial / missing / in task. Priority columns: Зап�
 | **Total** | | **394** | **39** | **122** | **147** | **86** | **206** | **149** | **3** | **36** | **117** |
 
 The most "leaky" packages for launch: E8 (analytics, UTM, admin reports — 22), E7 (legal and consents — 18), E1 (reference data and submission — 15), E9 (reliability and UX — 15).
-Package E6 (broker/calculator) — 28 "Запуск" items, but 19 of them are already in tasks: there are the fewest gaps relative to its volume.
+Package E6 (broker/calculator) — 28 "Launch" items, but 19 of them are already in tasks: there are the fewest gaps relative to its volume.
 
 ## 3. By section
 
-| Section | Items | present | partial | missing | in task | Запуск | Рост |
+| Section | Items | present | partial | missing | in task | Launch | Growth |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | A Reference data | 20 | 2 | 6 | 9 | 3 | 9 | 9 |
 | B Submitting an ad | 24 | 2 | 6 | 15 | 1 | 10 | 12 |
@@ -65,9 +65,9 @@ Package E6 (broker/calculator) — 28 "Запуск" items, but 19 of them are a
 | Q Reliability | 22 | 2 | 6 | 3 | 11 | 18 | 2 |
 | R UX and mobile version | 17 | 1 | 7 | 4 | 5 | 13 | 3 |
 
-Note: the "Запуск" column does not show the priority "Not needed" (3 items: M, N, O); "no priority" means "present".
+Note: the "Launch" column does not show the priority "Not needed" (3 items: M, N, O); "no priority" means "present".
 
-## 4. Top 20 gaps of the "Запуск" level
+## 4. Top 20 gaps of the "Launch" level
 
 Selection: items with status "missing" (39 of them) and key "partial" ones. Ranking by severity of consequences: law and personal data → money and security → trust in the site → measurability of the launch.
 "Н-N" — working names of new tasks from the package files; the main session will assign the numbers when updating ROADMAP.
@@ -95,12 +95,12 @@ Selection: items with status "missing" (39 of them) and key "partial" ones. Rank
 | 19 | C8.1 Banner "do not pay a prepayment" | missing | A mass practice of fraud "prepayment for a booking"; a cheap measure | Н-9 |
 | 20 | K7.1, K7.2 "How the import works" and FAQ | missing | The calculator and the request without an explanation of the process do not inspire trust; SEO entry | Н-30 |
 
-Not in the top 20, but also "Запуск" and "missing": A3.2 (city autocomplete, Н-2), F2.2 (publication date, Н-13), J2.1 (dealer page, Н-10), P1.2 (conversion counters, Н-41),
+Not in the top 20, but also "Launch" and "missing": A3.2 (city autocomplete, Н-2), F2.2 (publication date, Н-13), J2.1 (dealer page, Н-10), P1.2 (conversion counters, Н-41),
 P4.3 (export security, Н-42 — do together with P4.1/P4.2, not earlier), O6.1/R1.3 (LCP measurement on mobile, 6.5/7.7), R2.2 (bottom panel "call/write", Н-46).
 
 ## 5. Conclusions for the next steps
 
-1. **The launch is not closed only by new tasks.** 86 "Запуск" items are already in existing tasks; 117 are gaps. More than half of the gaps (78) are "partial": editing existing code, not a new feature.
+1. **The launch is not closed only by new tasks.** 86 "Launch" items are already in existing tasks; 117 are gaps. More than half of the gaps (78) are "partial": editing existing code, not a new feature.
 2. **The new tasks Н-1…Н-48 must be merged into ROADMAP** (phases F–H steps): many items of different packages refer to one task (Н-3, Н-8, Н-16, Н-18, Н-26, Н-37) — these are natural candidates for merging.
 3. **Dependencies:** Н-1 (makes catalogue) blocks E5 and E9; Н-3 (fields) — E1.8 and filters; Н-8 (log) — 1.12 (retention policy); Н-26/Н-37 are better fitted into 2.1, 2.3 before they are done.
 4. **High-risk tasks** (security-reviewer is mandatory per CLAUDE.md): Q4.1/4.1 (payments), F3.2 (phone for guests), C6.4/C7 (rights and log), N5.1/M-items (personal data), P4.3 (export).

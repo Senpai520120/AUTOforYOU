@@ -136,7 +136,7 @@ Side findings: in `cookies:11-13` and `privacy:11-13` the label «Шаблон»
 
 ## 6. Desirable findings and C-findings without a level
 
-Part 2 of step 11. Source: reports `01_*.md` … `13_*.md`, lines with the level «желательно» (173) and C-findings without a level (109; seven C with the level «важно» — 01-C1, 03-C1, 09-C1…C3, 12-C1, 12-C2 — are already in the register `24_TRACEABILITY.md` and are not included here). The project code was not changed.
+Part 2 of step 11. Source: reports `01_*.md` … `13_*.md`, lines with the level «desirable» (173) and C-findings without a level (109; seven C with the level «important» — 01-C1, 03-C1, 09-C1…C3, 12-C1, 12-C2 — are already in the register `24_TRACEABILITY.md` and are not included here). The project code was not changed.
 
 Decisions:
 - **T X.Y** — into the task. "already" — the finding is mentioned in the task file; "addition" — a short line is added to the task file at this step (section "From the audit leftovers", before "Steps").

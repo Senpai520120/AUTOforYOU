@@ -61,9 +61,9 @@ The agent, for **each item** of the standard (A1, A2…):
 - sets the status: `есть` (present) / `частично` (partial) / `нет` (missing) / `уже в задаче X.Y` (already in task X.Y);
 - for `частично` and `нет` indicates exactly what is missing, with files and lines;
 - sets the priority:
-  - **Launch** («Запуск») — without this the marketplace looks unfinished, loses trust, breaks the law
+  - **Launch** — without this the marketplace looks unfinished, loses trust, breaks the law
     or creates a risk to security and money;
-  - **Growth** («Рост») — needed, but after the first users;
+  - **Growth** — needed, but after the first users;
   - **Not needed** («Не нужно») — with one phrase of the reason;
 - checks that the decisions do not contradict `ANSWERS.md` and `BRIEF.md` (the principle «всё настраивается» (everything is configurable)).
 
@@ -79,7 +79,7 @@ Already known from the audit (check and take into account, do not reopen):
 - saved searches send only a daily digest → E7, L5.
 
 Step 10 — the summary `docs/audit/30_PARITY_SUMMARY.md` (the main session, from the files 3N_PARITY_*): how many items by status and priority, the top 20 gaps
-of the «Запуск» (Launch) level.
+of the «Launch» level.
 
 ## Phase F — audit leftovers (step 11)
 
@@ -128,7 +128,7 @@ Step 13: points 1–2 below, the files are written by `task-writer`. Step 14 (Op
 3. Rewrite `ROADMAP.md`:
    - stages, tasks, checkboxes, estimates in sessions, dependencies (taking into account phases F and G);
    - the order of execution of the tasks («critical path») in one numbered line;
-   - the mark **[LAUNCH]** («ЗАПУСК») on the tasks without which the site cannot be opened to people;
+   - the mark **[LAUNCH]** («LAUNCH») on the tasks without which the site cannot be opened to people;
    - the total: the number of tasks and sessions by stage.
 4. Update `docs/audit/24_TRACEABILITY.md`: every critical and important finding of the audit and every item of the standard of the «Launch» level are linked to a task. Check this with a script and attach the result of the check.
 5. Update `docs/LAUNCH_CHECKLIST.md`: everything the owner fills in at the end is grouped

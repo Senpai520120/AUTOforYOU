@@ -691,9 +691,9 @@ Merged and read; full run, build and e2e still ahead:
 - Front: `ContactList` in `FallbackContact.tsx` (contacts without a button); block `lead-partner-info` in `LeadForm`; the deadline and `lead-next-steps` in `LeadSuccess` (up to 6 steps, text without HTML); `partnerPhrase()` in the footer and on `/how-it-works`, `/about` (`force-dynamic`, `notFound()` when empty); the link «Про нас» in the footer and sitemap only with text. The link to `/how-it-works` is hidden in `CalculatorHowWeCount` (client request), `/prigon`, `/prigon/[slug]`; the link to `/prigon` in `how-it-works` — only with a non-empty list.
 - e2e: `frontend/e2e/trust.spec.ts`; empty states — `test.fixme('TRUST-1 → 10.8')`. Open: `openapi.yaml` not regenerated (only against PostgreSQL); the phrases about the partner on `/prigon*` stayed unnamed.
 
-## Task 10.5: «Мінімум до запуску» in LAUNCH_CHECKLIST (2026-11-20) — COMPLETED (documentation only)
+## Task 10.5: «Minimum before launch» in LAUNCH_CHECKLIST (2026-11-20) — COMPLETED (documentation only)
 
-- `docs/LAUNCH_CHECKLIST.md`: at the start, a section «Мінімум до запуску» — 38 items (server/domain/HTTPS, `.env`, deployment, admin, tariffs, `launch_check`, smoke), each with a link to its section; the task — `docs/tasks/10.5-launch-checklist-minimum.md`.
+- `docs/LAUNCH_CHECKLIST.md`: at the start, a section «Minimum before launch» — 38 items (server/domain/HTTPS, `.env`, deployment, admin, tariffs, `launch_check`, smoke), each with a link to its section; the task — `docs/tasks/10.5-launch-checklist-minimum.md`.
 - Closed: revocation and reissue of the bot token (sections 0, Secrets, 8), question Q1, `NEXT_PUBLIC_DEMO_MODE`. Duplicates merged: pre-commit and gitleaks, `PHONE_LOG_IP_SALT`, `TELEGRAM_UPDATES_MODE`, `NEXT_PUBLIC_*`, the check of `E2E_SEED_ALLOWED` and roles. Items that `launch_check` catches are marked «(launch_check)».
 - Under «Після запуску» (After launch) the regular duties (7.12) and open decisions (8) were moved; the item about nginx `access_log` (personal data) is left until launch (7.1). Marked «check»: the token on the server, `next` after the 2026-10-25 audit, `OPENDATABOT_API_KEY`.
 

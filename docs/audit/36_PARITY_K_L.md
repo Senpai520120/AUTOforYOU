@@ -93,7 +93,7 @@ Total 1 + 17 + 16 + 19 = 53.
 By priorities:
 - Launch — 28: K1.4, K1.5, K1.6, K3.1, K3.2, K3.3, K3.4, K4.1, K4.4, K5.1, K5.2, K5.3, K6.1, K6.2, K6.4, K6.5, K7.1, K7.2; L1.3, L2.1, L3.1, L3.2, L3.3, L3.4, L3.6, L4.1, L4.2, L4.3;
 - Growth — 24: K1.1, K1.2, K2.1, K2.2, K2.3, K2.4, K4.2, K4.3, K4.5, K4.6, K4.7, K6.3, K7.3; L1.1, L1.2, L2.2, L2.3, L3.5, L3.7, L3.8, L3.9, L5.1, L5.2, L5.3;
-- Not needed — 0 (all items are useful; part of them the standard itself marks «Рост» (Growth));
+- Not needed — 0 (all items are useful; part of them the standard itself marks «Growth»);
 - without priority — 1: K1.3 («present»).
 Total 28 + 24 + 0 + 1 = 53.
 

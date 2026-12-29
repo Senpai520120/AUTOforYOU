@@ -107,19 +107,19 @@ Frontend pages: `frontend/app/me/deals/page.tsx`, `frontend/app/me/messages/page
 
 | ID | Level | Problem | File:line | How to fix |
 |---|---|---|---|---|
-| 06-S1 | критично | With an empty `LIQPAY_PRIVATE_KEY` (default `''`) the signature = `sha1(data)` — anyone can forge the callback and move any payment to completed (free promotion/unlock) | payments/liqpay_client.py:44-46, 98-103; core/settings.py:302 | If the key is not set — the callback answers 503 «не настроено» [not configured], checkout is unavailable |
-| 06-S2 | критично | Common checkout: amount from the client, `purpose=listing_unlock` + someone else's `listing_id` without an ownership check; after paying 0.01, `unlock_listing` changes the status of any `Listing` to in_stock (issue #24) | payments/serializers.py:24-26, 41-48; payments/views.py:74-97; payments/models.py:76-79 | Server-side price (model in admin) by purpose, rights check on the listing; until then — disable the endpoint (the frontend does not use it) |
-| 06-S3 | важно | The callback does not reconcile `amount`/`currency`/`action` from the LiqPay data with the Payment | payments/views.py:154-179 | Compare decoded amount/currency with the payment; on a mismatch — status failed + log |
-| 06-S4 | важно | LiqPay status `sandbox` counts as a payment also when `LIQPAY_SANDBOX=false` | payments/liqpay_client.py:111 | Accept `sandbox` only when sandbox mode is on |
-| 06-S5 | важно | The counterparty's email is exposed: DealUserSerializer, ParticipantSerializer, the buyers list, the notification text (also goes to Telegram); the frontend shows it | deals/serializers.py:13-17; messaging/serializers.py:9-12; deals/views.py:101-104; deals/services.py:57; frontend/app/me/deals/page.tsx:102 | Return only id + display name; email — only to the owner/admin |
-| 06-S6 | важно | Spam limit only at conversation start; replies in an existing conversation are limited only by the general `user` 300/hour | messaging/views.py:35-36, 100; core/settings.py:215, 237 | Attach ScopedRateThrottle `messages` (or a separate scope) to the POST of the detail |
-| 06-S7 | важно | `result_url` and `server_url` are set by the client — an open redirect through LiqPay and redirecting the callback to another server | payments/serializers.py:33-34; payments/views.py:80-81 | Build both URLs on the server from `SITE_URL`/a separate env |
-| 06-S8 | важно | Race/idempotency of the callback: no `select_for_update`; the transition completed→failed→completed applies the tariff again; reversed does not roll back the effect | payments/views.py:158-179 | Transaction + row lock, apply the effect once (flag applied_at) |
-| 06-S9 | важно | All is_staff see and receive notifications about all dialogues on imported lots, including the text of correspondence; there is no broker role | messaging/views.py:62-65; messaging/services.py:157-161; users/models.py:25-28 | Introduce a broker role and limit access to it/admin |
-| 06-S10 | желательно | Signature comparison with `!=`, not constant-time | payments/liqpay_client.py:99 | `hmac.compare_digest` |
-| 06-S11 | желательно | Deleting a user cascades to delete the deals/messages/reviews of the other side; there is no data export | deals/models.py:20,26,64; messaging/models.py:16,64 | SET_NULL/anonymisation + export in the cabinet |
-| 06-S12 | желательно | `SellerRatingView` is AllowAny for any user_id — enumeration of users (only counters leak) | deals/views.py:83-88 | Return the rating only for sellers with public listings |
-| 06-S13 | желательно | The callback response reveals order_id and the signature error text to the external caller | payments/views.py:149, 162 | A short neutral answer, details — to the log |
+| 06-S1 | critical | With an empty `LIQPAY_PRIVATE_KEY` (default `''`) the signature = `sha1(data)` — anyone can forge the callback and move any payment to completed (free promotion/unlock) | payments/liqpay_client.py:44-46, 98-103; core/settings.py:302 | If the key is not set — the callback answers 503 «не настроено» [not configured], checkout is unavailable |
+| 06-S2 | critical | Common checkout: amount from the client, `purpose=listing_unlock` + someone else's `listing_id` without an ownership check; after paying 0.01, `unlock_listing` changes the status of any `Listing` to in_stock (issue #24) | payments/serializers.py:24-26, 41-48; payments/views.py:74-97; payments/models.py:76-79 | Server-side price (model in admin) by purpose, rights check on the listing; until then — disable the endpoint (the frontend does not use it) |
+| 06-S3 | important | The callback does not reconcile `amount`/`currency`/`action` from the LiqPay data with the Payment | payments/views.py:154-179 | Compare decoded amount/currency with the payment; on a mismatch — status failed + log |
+| 06-S4 | important | LiqPay status `sandbox` counts as a payment also when `LIQPAY_SANDBOX=false` | payments/liqpay_client.py:111 | Accept `sandbox` only when sandbox mode is on |
+| 06-S5 | important | The counterparty's email is exposed: DealUserSerializer, ParticipantSerializer, the buyers list, the notification text (also goes to Telegram); the frontend shows it | deals/serializers.py:13-17; messaging/serializers.py:9-12; deals/views.py:101-104; deals/services.py:57; frontend/app/me/deals/page.tsx:102 | Return only id + display name; email — only to the owner/admin |
+| 06-S6 | important | Spam limit only at conversation start; replies in an existing conversation are limited only by the general `user` 300/hour | messaging/views.py:35-36, 100; core/settings.py:215, 237 | Attach ScopedRateThrottle `messages` (or a separate scope) to the POST of the detail |
+| 06-S7 | important | `result_url` and `server_url` are set by the client — an open redirect through LiqPay and redirecting the callback to another server | payments/serializers.py:33-34; payments/views.py:80-81 | Build both URLs on the server from `SITE_URL`/a separate env |
+| 06-S8 | important | Race/idempotency of the callback: no `select_for_update`; the transition completed→failed→completed applies the tariff again; reversed does not roll back the effect | payments/views.py:158-179 | Transaction + row lock, apply the effect once (flag applied_at) |
+| 06-S9 | important | All is_staff see and receive notifications about all dialogues on imported lots, including the text of correspondence; there is no broker role | messaging/views.py:62-65; messaging/services.py:157-161; users/models.py:25-28 | Introduce a broker role and limit access to it/admin |
+| 06-S10 | desirable | Signature comparison with `!=`, not constant-time | payments/liqpay_client.py:99 | `hmac.compare_digest` |
+| 06-S11 | desirable | Deleting a user cascades to delete the deals/messages/reviews of the other side; there is no data export | deals/models.py:20,26,64; messaging/models.py:16,64 | SET_NULL/anonymisation + export in the cabinet |
+| 06-S12 | desirable | `SellerRatingView` is AllowAny for any user_id — enumeration of users (only counters leak) | deals/views.py:83-88 | Return the rating only for sellers with public listings |
+| 06-S13 | desirable | The callback response reveals order_id and the signature error text to the external caller | payments/views.py:149, 162 | A short neutral answer, details — to the log |
 
 ## Readiness for configuration
 
@@ -140,22 +140,22 @@ Frontend pages: `frontend/app/me/deals/page.tsx`, `frontend/app/me/messages/page
 
 | ID | Level | Problem | File:line |
 |---|---|---|---|
-| 06-Q1 | важно | In `ANTISPAM_MODE=hard` `_add_message` raises PermissionError, while StartConversationView catches only ValueError → 500 | messaging/services.py:116-117; messaging/views.py:41-49 |
-| 06-Q2 | важно | confirm_deal without a lock and without a check of other confirmed deals for the listing; other proposed deals are not cancelled | deals/services.py:64-80 |
-| 06-Q3 | важно | propose_deal does not check the listing status (sold/hidden/expired) | deals/services.py:31-45 |
-| 06-Q4 | важно | A deal cannot be offered again to the buyer after a cancellation (the existence check includes cancelled + UniqueConstraint) | deals/services.py:44; deals/models.py:41-44 |
-| 06-Q5 | важно | Notification exceptions are swallowed by `except Exception: pass` without logging | deals/services.py:13-19; messaging/services.py:171-177 |
-| 06-Q6 | важно | N+1: `get_other_participant` does `.exclude().first()` bypassing the prefetch — a query for each conversation; the list loads all messages of all conversations (prefetch messages__sender) without pagination | messaging/serializers.py:63-77; messaging/views.py:69-72 |
-| 06-Q7 | желательно | Celery `.delay()` inside `@transaction.atomic` — `transaction.on_commit` is needed | deals/services.py:17, 22; messaging/services.py:21, 175 |
-| 06-Q8 | желательно | A non-numeric `listing_id` in POST /deals/ and `id` in mark-read → ValueError → 500 (listing_id is not in the serializer) | deals/views.py:31-32; notifications/views.py:27-29 |
-| 06-Q9 | желательно | Race when creating a Conversation (filter→create), IntegrityError → 500 | messaging/services.py:39-46, 55-62 |
-| 06-Q10 | желательно | Duplication of get_subject_title/get_subject_url in two serializers | messaging/serializers.py:44-61, 90-107 |
-| 06-Q11 | желательно | mark_as_read in GET — a side effect; staff who open an imported dialogue mark it as read | messaging/views.py:97 |
-| 06-Q12 | желательно | cancel_deal allows cancelling an already cancelled deal (repeated notification) | deals/services.py:98-102 |
-| 06-Q13 | желательно | No composite index (user, is_read) on Notification; no pagination of messages in details | notifications/models.py:17-27; messaging/serializers.py:84 |
-| 06-Q14 | желательно | `unlock_listing` in the model — business logic outside the service layer; `_apply_local_listing_promote` in views | payments/models.py:76-79; payments/views.py:20-50 |
-| 06-Q15 | желательно | Mixed languages in verbose_name (Russian/Ukrainian) | payments/models.py:7-16 |
-| 06-Q16 | желательно | Import inside the function `ReviewSerializer` | deals/views.py:79 |
+| 06-Q1 | important | In `ANTISPAM_MODE=hard` `_add_message` raises PermissionError, while StartConversationView catches only ValueError → 500 | messaging/services.py:116-117; messaging/views.py:41-49 |
+| 06-Q2 | important | confirm_deal without a lock and without a check of other confirmed deals for the listing; other proposed deals are not cancelled | deals/services.py:64-80 |
+| 06-Q3 | important | propose_deal does not check the listing status (sold/hidden/expired) | deals/services.py:31-45 |
+| 06-Q4 | important | A deal cannot be offered again to the buyer after a cancellation (the existence check includes cancelled + UniqueConstraint) | deals/services.py:44; deals/models.py:41-44 |
+| 06-Q5 | important | Notification exceptions are swallowed by `except Exception: pass` without logging | deals/services.py:13-19; messaging/services.py:171-177 |
+| 06-Q6 | important | N+1: `get_other_participant` does `.exclude().first()` bypassing the prefetch — a query for each conversation; the list loads all messages of all conversations (prefetch messages__sender) without pagination | messaging/serializers.py:63-77; messaging/views.py:69-72 |
+| 06-Q7 | desirable | Celery `.delay()` inside `@transaction.atomic` — `transaction.on_commit` is needed | deals/services.py:17, 22; messaging/services.py:21, 175 |
+| 06-Q8 | desirable | A non-numeric `listing_id` in POST /deals/ and `id` in mark-read → ValueError → 500 (listing_id is not in the serializer) | deals/views.py:31-32; notifications/views.py:27-29 |
+| 06-Q9 | desirable | Race when creating a Conversation (filter→create), IntegrityError → 500 | messaging/services.py:39-46, 55-62 |
+| 06-Q10 | desirable | Duplication of get_subject_title/get_subject_url in two serializers | messaging/serializers.py:44-61, 90-107 |
+| 06-Q11 | desirable | mark_as_read in GET — a side effect; staff who open an imported dialogue mark it as read | messaging/views.py:97 |
+| 06-Q12 | desirable | cancel_deal allows cancelling an already cancelled deal (repeated notification) | deals/services.py:98-102 |
+| 06-Q13 | desirable | No composite index (user, is_read) on Notification; no pagination of messages in details | notifications/models.py:17-27; messaging/serializers.py:84 |
+| 06-Q14 | desirable | `unlock_listing` in the model — business logic outside the service layer; `_apply_local_listing_promote` in views | payments/models.py:76-79; payments/views.py:20-50 |
+| 06-Q15 | desirable | Mixed languages in verbose_name (Russian/Ukrainian) | payments/models.py:7-16 |
+| 06-Q16 | desirable | Import inside the function `ReviewSerializer` | deals/views.py:79 |
 
 ## Tests
 

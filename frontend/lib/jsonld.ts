@@ -27,7 +27,7 @@ const SITE = { name: SITE_NAME, url: SITE_URL };
 
 /**
  * Organization: the brand name from SITE_NAME, the details and contacts only from the site settings.
- * ЄДРПОУ/ІПН (owner_code) is never output. null (API unavailable) — only the name and the site address.
+ * The company or tax code (owner_code) is never output. null (API unavailable) — only the name and the site address.
  */
 export function organizationLd(s: SiteSettings | null): JsonLd {
   return buildOrganizationLd(SITE, {

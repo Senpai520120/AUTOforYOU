@@ -61,7 +61,7 @@ Table: function | state (done / partial / stub / broken / missing) | file:lines 
 ## Check against BRIEF.md
 Matches / contradicts / missing — by the points of the brief.
 ## Security and personal data
-Concrete problems with file and line, level: «критично» (critical) / «важно» (important) / «желательно» (desirable).
+Concrete problems with file and line, level: critical / important / desirable.
 ## Readiness for configuration
 Everything hard-coded (prices, rates, keys, contacts, URLs, texts) that must go to .env or the admin.
 All stubs, TODO, placeholder, demo data.
@@ -97,7 +97,7 @@ result. Fix nothing.
    numbers and dependencies. The order inside a stage: first what the rest depends on.
 3. For **each** task — a file `docs/tasks/<stage>.<number>-<name>.md` strictly by the template
    from section 7 of the brief. Each task refers to concrete files and lines from the audit.
-   Each finding «критично» (critical) and «важно» (important) from the reports must get into some task — at the end check
+   Each finding critical and important from the reports must get into some task — at the end check
    this and output a table «находка → задача» (finding → task).
 4. `docs/LAUNCH_CHECKLIST.md` — from `22_CONFIG.md`: what the owner fills in, where to get it, how to check it.
 5. `docs/QUESTIONS.md` — only questions without answers to which the tasks of stages 0–7 cannot be started.

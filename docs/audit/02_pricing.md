@@ -89,12 +89,12 @@
 
 | ID | Level | Problem | File:line | How to fix (1 line) |
 |---|---|---|---|---|
-| 02-S1 | важно | On any exception the client gets a 500 with the text `str(exc)`, which are internal details (ORM, field names) | `pricing/views.py:279-280` | log the exception, give the client a general message |
-| 02-S2 | важно | An anonymous `POST /calculate/` writes a `Calculation` row on each call; only the general anon throttle 60/hour per IP applies, without the scope `expensive`, without cleanup of anonymous calculations | `pricing/views.py:144,328-336`, `core/settings.py:214,229-235` | a separate throttle scope for the calculator and periodic cleanup of anonymous `Calculation` |
-| 02-S3 | желательно | `GET /rates/` anonymously gives the whole broker tariff grid (buyer fee, logistics). Whether it is a commercial secret is decided by the owner | `pricing/views.py:375-419` | a question to the owner; if needed IsAdminUser or a flag in the settings |
-| 02-S4 | желательно | In the admin `Calculation` the fields `total_usd`, `total_uah`, `user`, `is_estimate` are editable: a «frozen» snapshot can be substituted | `pricing/admin.py:70-75` | all fields readonly, `has_add/change_permission=False` |
-| 02-S5 | желательно | `Listing.calculation` on creation accepts any pk of `Calculation`, including someone else's (the adjacent module `listings`) | `listings/serializers.py:34-41` | validate `calculation.user == request.user` |
-| 02-S6 | важно | When a request appears, there will be nobody to see it by role: there is no broker role, requests/calculations are available only to the superuser in the admin | `users/models.py:25-28` | the broker role and rights for requests (package users/requests) |
+| 02-S1 | important | On any exception the client gets a 500 with the text `str(exc)`, which are internal details (ORM, field names) | `pricing/views.py:279-280` | log the exception, give the client a general message |
+| 02-S2 | important | An anonymous `POST /calculate/` writes a `Calculation` row on each call; only the general anon throttle 60/hour per IP applies, without the scope `expensive`, without cleanup of anonymous calculations | `pricing/views.py:144,328-336`, `core/settings.py:214,229-235` | a separate throttle scope for the calculator and periodic cleanup of anonymous `Calculation` |
+| 02-S3 | desirable | `GET /rates/` anonymously gives the whole broker tariff grid (buyer fee, logistics). Whether it is a commercial secret is decided by the owner | `pricing/views.py:375-419` | a question to the owner; if needed IsAdminUser or a flag in the settings |
+| 02-S4 | desirable | In the admin `Calculation` the fields `total_usd`, `total_uah`, `user`, `is_estimate` are editable: a «frozen» snapshot can be substituted | `pricing/admin.py:70-75` | all fields readonly, `has_add/change_permission=False` |
+| 02-S5 | desirable | `Listing.calculation` on creation accepts any pk of `Calculation`, including someone else's (the adjacent module `listings`) | `listings/serializers.py:34-41` | validate `calculation.user == request.user` |
+| 02-S6 | important | When a request appears, there will be nobody to see it by role: there is no broker role, requests/calculations are available only to the superuser in the admin | `users/models.py:25-28` | the broker role and rights for requests (package users/requests) |
 
 Access to `Calculation`: someone else's calculations are not visible through the API. The only read endpoint (`users/views.py:63-68`) filters by `request.user` and requires authorization. There are no tests for 401 and isolation for `/me/calculations/` (see «Tests»). There is no personal data in the calculator inputs.
 
@@ -121,21 +121,21 @@ Access to `Calculation`: someone else's calculations are not visible through the
 
 | ID | Level | Problem | File:line |
 |---|---|---|---|
-| 02-Q1 | критично | There is no request after the calculation, no broker notification and no request statuses: the main business scenario of the brief is not implemented | — (missing; `frontend/components/calculator/CalcBreakdown.tsx:51-53`) |
-| 02-Q2 | важно | The pension fee bracket is chosen by `auction price × rate`, but the rate is applied to the full cost `pre_pension_uah`: at the bracket boundaries the wrong rate is chosen | `pricing/views.py:239-251`, `pricing/calculator.py:213-214` |
-| 02-Q3 | важно | For EV/PHEV the excise = `ev_rate × battery_kwh`, `battery_capacity_kwh` defaults to 0 and is not required; there is no field in the UI → the excise on an electric car is always 0 | `pricing/serializers.py:19`, `pricing/calculator.py:189-190`, `frontend/app/calculator/page.tsx:71-74` |
-| 02-Q4 | важно | When tariff periods overlap, a random or the oldest record wins: US land is sorted by `valid_from` ascending, ocean/eu_to_ua/fixed fees are not sorted. There is no validation of period overlap nor of `valid_to >= valid_from` | `pricing/views.py:180-200,76-87`, `pricing/models.py:6-11` |
-| 02-Q5 | важно | The rate fallback «nearest previous» in fact takes the newest rate, including one later than `calculation_date` | `pricing/views.py:202-224` |
-| 02-Q6 | важно | The business logic of selecting tariffs is in the view, not in the service (violation of CLAUDE.md §1) | `pricing/views.py:160-251` |
-| 02-Q7 | важно | Customs value = auction + US land + freight to the EU port, without delivery to the UA border. Not checked legally, a question to the owner/broker is needed | `pricing/calculator.py:182-183` |
-| 02-Q8 | желательно | `ActiveRatesSerializer` — dead and broken code (non-existent fields) | `pricing/serializers.py:41-62` |
-| 02-Q9 | желательно | `inputs_dict`: `hasattr(v, '__str__')` is always True; `calculation_date=None` is saved as the string `'None'` | `pricing/views.py:326` |
-| 02-Q10 | желательно | The actual date of the applied rate is not written into the snapshot (only `rates_date = calc_date` and the id in meta) | `pricing/views.py:300,309`, `pricing/calculator.py:289-309` |
-| 02-Q11 | желательно | `ExchangeRate` grows daily (3 rows/day), is cached as a whole and sorted on each request | `pricing/cache.py:161-163`, `pricing/views.py:203-224` |
-| 02-Q12 | желательно | `QuerySet.update()` and `bulk_create` do not send signals → the Redis cache (TTL 24 h) is not invalidated on mass edits outside the admin | `pricing/cache.py:105`, `pricing/signals.py` |
-| 02-Q13 | желательно | NBU: an empty response is silently skipped, JSON errors are not retried; with an outdated rate in the response there is no warning about its age | `pricing/nbu.py:35-36`, `pricing/tasks.py:9-11`, `pricing/views.py:343` |
-| 02-Q14 | желательно | `calculation_date` is not limited: one can calculate for any date in the past/future | `pricing/serializers.py:30` |
-| 02-Q15 | желательно | `float` in the `__str__` of the model (display only) | `pricing/models.py:59` |
+| 02-Q1 | critical | There is no request after the calculation, no broker notification and no request statuses: the main business scenario of the brief is not implemented | — (missing; `frontend/components/calculator/CalcBreakdown.tsx:51-53`) |
+| 02-Q2 | important | The pension fee bracket is chosen by `auction price × rate`, but the rate is applied to the full cost `pre_pension_uah`: at the bracket boundaries the wrong rate is chosen | `pricing/views.py:239-251`, `pricing/calculator.py:213-214` |
+| 02-Q3 | important | For EV/PHEV the excise = `ev_rate × battery_kwh`, `battery_capacity_kwh` defaults to 0 and is not required; there is no field in the UI → the excise on an electric car is always 0 | `pricing/serializers.py:19`, `pricing/calculator.py:189-190`, `frontend/app/calculator/page.tsx:71-74` |
+| 02-Q4 | important | When tariff periods overlap, a random or the oldest record wins: US land is sorted by `valid_from` ascending, ocean/eu_to_ua/fixed fees are not sorted. There is no validation of period overlap nor of `valid_to >= valid_from` | `pricing/views.py:180-200,76-87`, `pricing/models.py:6-11` |
+| 02-Q5 | important | The rate fallback «nearest previous» in fact takes the newest rate, including one later than `calculation_date` | `pricing/views.py:202-224` |
+| 02-Q6 | important | The business logic of selecting tariffs is in the view, not in the service (violation of CLAUDE.md §1) | `pricing/views.py:160-251` |
+| 02-Q7 | important | Customs value = auction + US land + freight to the EU port, without delivery to the UA border. Not checked legally, a question to the owner/broker is needed | `pricing/calculator.py:182-183` |
+| 02-Q8 | desirable | `ActiveRatesSerializer` — dead and broken code (non-existent fields) | `pricing/serializers.py:41-62` |
+| 02-Q9 | desirable | `inputs_dict`: `hasattr(v, '__str__')` is always True; `calculation_date=None` is saved as the string `'None'` | `pricing/views.py:326` |
+| 02-Q10 | desirable | The actual date of the applied rate is not written into the snapshot (only `rates_date = calc_date` and the id in meta) | `pricing/views.py:300,309`, `pricing/calculator.py:289-309` |
+| 02-Q11 | desirable | `ExchangeRate` grows daily (3 rows/day), is cached as a whole and sorted on each request | `pricing/cache.py:161-163`, `pricing/views.py:203-224` |
+| 02-Q12 | desirable | `QuerySet.update()` and `bulk_create` do not send signals → the Redis cache (TTL 24 h) is not invalidated on mass edits outside the admin | `pricing/cache.py:105`, `pricing/signals.py` |
+| 02-Q13 | desirable | NBU: an empty response is silently skipped, JSON errors are not retried; with an outdated rate in the response there is no warning about its age | `pricing/nbu.py:35-36`, `pricing/tasks.py:9-11`, `pricing/views.py:343` |
+| 02-Q14 | desirable | `calculation_date` is not limited: one can calculate for any date in the past/future | `pricing/serializers.py:30` |
+| 02-Q15 | desirable | `float` in the `__str__` of the model (display only) | `pricing/models.py:59` |
 
 Compliance with CLAUDE.md (brief):
 - A pure calculator without DB: **yes**, `calculator.py` imports only `dataclasses` and `decimal` (`pricing/calculator.py:11-12`). `build_rate_snapshot_from_db` takes ready objects and makes no queries.
@@ -170,7 +170,7 @@ Compliance with CLAUDE.md (brief):
 ## Summary (≤15 lines)
 
 Readiness of the package is about 55%. The core of the calculator is ready about 85%: a pure function, Decimal, tariffs in the admin with periods, JSON snapshot, `is_estimate`, cache with invalidation. The main scenario of the brief is missing.
-- **02-Q1 («критично» (critical)):** there is no request after the calculation (name/phone/contact method/parameters), no instant notification of the broker in Telegram and the admin, no request statuses. There is no broker role either (02-S6).
+- **02-Q1 (critical):** there is no request after the calculation (name/phone/contact method/parameters), no instant notification of the broker in Telegram and the admin, no request statuses. There is no broker role either (02-S6).
 - Important calculation errors: the pension bracket is chosen by the auction price (02-Q2); the EV excise is always 0 from the UI (02-Q3); when periods overlap the old or random tariff wins (02-Q4); the rate fallback takes the newest rate, not the previous one (02-Q5).
 - Security: `str(exc)` in the 500 response (02-S1); the anonymous calculator writes to the DB without a separate throttle (02-S2).
 - Brief §2: the «demo» labels do not disappear automatically (the constant `is_estimate`, the banner build flag, 02-C2/C3); the NBU rate has no demo adapter (02-C8).
