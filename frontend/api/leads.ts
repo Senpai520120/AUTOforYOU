@@ -1,9 +1,8 @@
-import { apiDelete, apiGet, apiPost, apiPut } from './client';
+import { apiBlob, apiDelete, apiGet, apiPost, apiPut } from './client';
 import type {
   BrokerLeadDetail, DealCostKey, BrokerLeadList, BrokerStaffRef, Lead, LeadCreate, LeadCreated, LeadEmailOptions, LeadPartnerStatus,
   LeadQuestionKey, LeadStatus, PaginatedResponse,
 } from '@/lib/types';
-import { API_URL } from '@/lib/config';
 
 export const leadsApi = {
   /**
@@ -30,9 +29,9 @@ export const brokerLeadsApi = {
     apiPost<BrokerLeadDetail>(`/api/v1/broker/leads/${id}/status/`, { status, note }),
   setQualification: (id: number, answers: Partial<Record<LeadQuestionKey, boolean | null>>) =>
     apiPost<BrokerLeadDetail>(`/api/v1/broker/leads/${id}/qualification/`, answers),
-  exportUrl: (status: string) => {
+  exportCsv: (status: string) => {
     const qs = status ? `?status=${encodeURIComponent(status)}` : '';
-    return `${API_URL}/api/v1/broker/leads/export.csv${qs}`;
+    return apiBlob(`/api/v1/broker/leads/export.csv${qs}`);
   },
   setPartnerStatus: (id: number, partner_status: LeadPartnerStatus) =>
     apiPost<BrokerLeadDetail>(`/api/v1/broker/leads/${id}/partner-status/`, { partner_status }),

@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getConversations } from '@/api/messages';
 import { getErrorMessage } from '@/lib/errors';
+import { useVisibleInterval } from '@/lib/useVisibleInterval';
 import type { ConversationSummary, User } from '@/lib/types';
+
+const LIST_POLL_MS = 30_000;
 
 /** The list of dialogues, page by page. */
 export function useConversations(user: User | null, setError: (message: string) => void) {
@@ -30,6 +33,14 @@ export function useConversations(user: User | null, setError: (message: string) 
   useEffect(() => {
     if (user) void loadConversations();
   }, [user, loadConversations]);
+
+  // A new dialogue and unread marks appear without a reload; pages loaded earlier stay below.
+  const pollConversations = useCallback(() => {
+    getConversations(1).then(({ results }) => {
+      setConversations(prev => [...results, ...prev.filter(c => !results.some(r => r.id === c.id))]);
+    }).catch(() => { /* a background request: the next one repeats it */ });
+  }, []);
+  useVisibleInterval(pollConversations, LIST_POLL_MS, Boolean(user) && !loadingConvs && !convError);
 
   const loadMoreConversations = async () => {
     setLoadingMore(true);

@@ -1,13 +1,14 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
+import { ApiError } from '@/api/client';
 import { getUnsubscribeState, unsubscribeByToken } from '@/api/notifications';
 import type { UnsubscribeState } from '@/lib/types';
 import LoadingState from '@/components/ui/LoadingState';
 import { Button } from '@/components/shadcn/button';
 
-type Phase = 'loading' | 'confirm' | 'done' | 'invalid';
+type Phase = 'loading' | 'confirm' | 'done' | 'invalid' | 'failed';
 
 /**
  * One-link unsubscribe (4.9): the page itself makes a POST once, no login is needed.
@@ -34,18 +35,25 @@ export default function UnsubscribePage() {
   // Exactly one run: in StrictMode (dev) the effect runs twice.
   const sent = useRef(false);
 
-  useEffect(() => {
-    window.history.replaceState(null, '', '/unsubscribe');
-    if (sent.current) return;
-    sent.current = true;
-    const open = async () => {
+  const open = useCallback(async () => {
+    setPhase('loading');
+    try {
       const link = await getUnsubscribeState(token);
       const ask = link.kind === 'saved_search' && !link.unsubscribed;
       setState(ask || link.unsubscribed ? link : await unsubscribeByToken(token));
       setPhase(ask ? 'confirm' : 'done');
-    };
-    open().catch(() => setPhase('invalid'));
+    } catch (e) {
+      // Only an answer about the link itself means a bad link: after a failure the same link still works.
+      setPhase(e instanceof ApiError && [400, 404].includes(e.status) ? 'invalid' : 'failed');
+    }
   }, [token]);
+
+  useEffect(() => {
+    window.history.replaceState(null, '', '/unsubscribe');
+    if (sent.current) return;
+    sent.current = true;
+    void open();
+  }, [open]);
 
   const change = async (action: 'unsubscribe' | 'resubscribe') => {
     setBusy(true);
@@ -71,6 +79,13 @@ export default function UnsubscribePage() {
               Підписку не змінено. Керувати сповіщеннями можна в кабінеті.
             </p>
             <Link href="/me/notifications" className="text-link hover:underline">До кабінету</Link>
+          </>
+        )}
+        {phase === 'failed' && (
+          <>
+            <h1 className="text-2xl font-medium text-foreground mb-3">Не вдалося відписатися</h1>
+            <p className="text-muted-foreground text-sm mb-4">Сервер зараз не відповідає. Посилання ще дійсне.</p>
+            <Button type="button" onClick={() => void open()}>Спробувати ще раз</Button>
           </>
         )}
         {phase === 'confirm' && state && (

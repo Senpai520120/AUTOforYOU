@@ -107,7 +107,7 @@ function DealCard({ deal, role, review, submitting, onConfirm, onCancel, onRatin
             aria-label="Відгук про продавця"
             placeholder="Напишіть відгук (необов'язково)..."
             rows={2}
-            className="w-full border border-border rounded-lg px-3 py-2 text-sm resize-none"
+            className="w-full border border-border rounded-lg px-3 py-2 text-base md:text-sm resize-none"
             value={review?.text || ''}
             onChange={e => onText(deal.id, e.target.value)}
           />

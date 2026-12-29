@@ -15,6 +15,8 @@ import { apiErrorText, isCaptchaFailed } from '@/lib/captcha';
 const GENERIC_ERROR = 'Не вдалося завантажити номер. Спробуйте ще раз.';
 export const PHONE_BLOCK_ID = 'phone-block';
 
+export const NO_PHONE_TEXT = 'Продавець не вказав номер телефону.';
+
 export function phoneErrorText(err: unknown): string {
   if (isCaptchaFailed(err)) return 'Не вдалося пройти перевірку. Спробуйте ще раз.';
   if (err instanceof ApiError && err.status === 404) return 'Оголошення більше недоступне.';
@@ -52,7 +54,11 @@ export function usePhoneReveal(listingId: number, isGuest: boolean, authLoading:
     setError('');
     try {
       const data = await localApi.getContact(listingId);
-      setPhone(data.contact_phone || 'Номер не вказано');
+      if (!data.contact_phone) {
+        setError(NO_PHONE_TEXT);
+        return;
+      }
+      setPhone(data.contact_phone);
       trackEvent('phone_reveal', { source: 'listing' });
     } catch (err) {
       setError(phoneErrorText(err)); // 429 — the daily limit text from the server

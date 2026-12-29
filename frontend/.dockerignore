@@ -1,13 +1,13 @@
 .git
 node_modules
 .next
-# Секреты и локальные окружения (шаблоны *.example не нужны образу)
+# Secrets and local environments (*.example templates are not needed in the image)
 .env
 .env.*
 !.env.example
 e2e/
 playwright.config.ts
-# Артефакты тестов и сборки
+# Test and build artifacts
 test-results/
 playwright-report/
 tsconfig.tsbuildinfo

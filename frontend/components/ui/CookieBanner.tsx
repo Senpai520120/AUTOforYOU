@@ -86,7 +86,7 @@ export default function CookieBanner() {
       role="dialog"
       aria-label="Налаштування файлів cookie"
       data-on-dark
-      className="fixed bottom-0 inset-x-0 z-50 bg-footer text-header-foreground px-4 py-4 shadow-lg"
+      className="fixed bottom-0 inset-x-0 z-[45] bg-footer text-header-foreground px-4 py-4 shadow-lg"
     >
       <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-start sm:items-center gap-4">
         <p className="text-xs sm:text-sm flex-1">

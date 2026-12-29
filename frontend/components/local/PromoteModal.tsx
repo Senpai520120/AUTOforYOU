@@ -73,6 +73,13 @@ export default function PromoteModal({ listingId, listingTitle, defaultType, onC
     loadTariffs();
   }, [loadTariffs]);
 
+  // «Back» from the payment page may restore this page as it was left, with the button still busy.
+  useEffect(() => {
+    const onShow = (event: PageTransitionEvent) => { if (event.persisted) setPaying(false); };
+    window.addEventListener('pageshow', onShow);
+    return () => window.removeEventListener('pageshow', onShow);
+  }, []);
+
   async function handlePay() {
     if (!selected) return;
     setPaying(true);

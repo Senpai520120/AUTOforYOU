@@ -75,7 +75,7 @@ export default function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden overscroll-contain bg-black/50 p-4"
       onMouseDown={e => { if (closeOnBackdrop && e.target === e.currentTarget) onClose(); }}
     >
       <div
@@ -84,7 +84,7 @@ export default function Modal({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`bg-card text-card-foreground rounded-2xl shadow-xl w-full ${maxWidth} max-h-[90vh] overflow-y-auto p-6 outline-none`}
+        className={`bg-card text-card-foreground rounded-2xl shadow-xl w-full ${maxWidth} max-h-[90dvh] overflow-y-auto overscroll-contain p-6 outline-none`}
       >
         {showClose ? (
           <div className="flex items-start justify-between gap-3 mb-3">

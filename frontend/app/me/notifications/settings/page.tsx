@@ -134,7 +134,7 @@ export default function NotificationSettingsPage() {
                         const value = e.target.value;
                         if (value && value !== data.quiet_hours[edge]) save({ quiet_hours: { [edge]: value } });
                       }}
-                      className="rounded-lg border border-input bg-card px-2 py-1 text-sm"
+                      className="rounded-lg border border-input bg-card px-2 py-1 text-base md:text-sm"
                     />
                   </label>
                 ))}

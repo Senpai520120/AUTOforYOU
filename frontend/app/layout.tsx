@@ -70,7 +70,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             {children}
           </main>
           <Footer />
-          <LeadActionBar telegramUrl={telegramBotUrl(settings) || telegramChannelUrl(settings)} />
+          <LeadActionBar telegramUrl={telegramBotUrl(settings) || telegramChannelUrl(settings)}
+            leadsOpen={!settings || Boolean(settings.partner_consent_text?.trim())} />
           <CookieBanner />
           <AnalyticsLoader />
           </C2CProvider>

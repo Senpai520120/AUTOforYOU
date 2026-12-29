@@ -47,7 +47,7 @@ function focusFirstErrorField(errors: Record<string, string>) {
 
 // Native <select>: e2e and mobile browsers work with it better than with the Radix list; look — like shadcn
 // Input.
-const selectCls = 'min-h-11 w-full rounded-md border border-input bg-card px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive';
+const selectCls = 'min-h-11 w-full rounded-md border border-input bg-card px-3 py-2 text-base md:text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive';
 const labelCls = 'mb-1.5 text-sm font-medium text-foreground';
 const hintCls = 'text-xs text-muted-foreground mt-1.5';
 
@@ -274,7 +274,7 @@ function CalculatorForm({ data }: { data: CalcRatesResponse }) {
 
         {/* 09-C5: auction tariff parameters — visible, so the user sees which values the fee is calculated with */}
         <details className="text-sm">
-          <summary className="cursor-pointer font-medium text-muted-foreground hover:text-foreground">Параметри збору аукціону</summary>
+          <summary className="cursor-pointer py-3 font-medium text-muted-foreground hover:text-foreground">Параметри збору аукціону</summary>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-3">
             <Select id="member_type" label="Тип учасника" value={form.member_type ?? ''} options={o.member_types}
               onChange={v => set('member_type', v)} errors={fieldErrors} />

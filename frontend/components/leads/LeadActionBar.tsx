@@ -14,18 +14,17 @@ function countClick(): void {
 
 /**
  * Sticky mobile bar «Залишити заявку / Telegram» on the home page, where the request form is; the listing
- * and model
- * pages have their own bars. Not on the calculator: it would cover the form, and the result has its own
- * button.
+ * and model pages have their own bars. Not on the calculator: it would cover the form, and the result has its
+ * own button. While requests are closed (no partner in the settings) only Telegram is offered.
  */
-export default function LeadActionBar({ telegramUrl }: { telegramUrl: string }) {
+export default function LeadActionBar({ telegramUrl, leadsOpen }: { telegramUrl: string; leadsOpen: boolean }) {
   const pathname = usePathname();
   if (pathname !== '/') return null;
   return (
     <MobileActionBar
       label="Заявка й Telegram"
       actions={[
-        {
+        ...(leadsOpen ? [{
           key: 'lead',
           node: (
             <Link href="/#home-lead" onClick={countClick}
@@ -33,7 +32,7 @@ export default function LeadActionBar({ telegramUrl }: { telegramUrl: string }) 
               {MOBILE_BAR_LABELS.lead}
             </Link>
           ),
-        },
+        }] : []),
         ...(telegramUrl ? [{
           key: 'telegram',
           node: (

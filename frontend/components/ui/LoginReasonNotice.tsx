@@ -9,8 +9,13 @@ const REASONS: { path: string; testId: string; action: string }[] = [
   { path: '/services/request', testId: 'service-request-notice', action: 'опублікувати заявку для майстрів' },
 ];
 
+/** From an ad a guest is sent here by «Написати», the heart or a complaint. */
+const AD_PAGE = /^\/local\/\d+(\?|$)/;
+const AD_REASON = { testId: 'listing-action-notice', action: 'написати продавцю або зберегти оголошення' };
+
 export default function LoginReasonNotice({ next }: { next: string }) {
-  const reason = REASONS.find(({ path }) => next === path || next.startsWith(`${path}?`));
+  const reason = REASONS.find(({ path }) => next === path || next.startsWith(`${path}?`))
+    ?? (AD_PAGE.test(next) ? AD_REASON : undefined);
   if (!reason) return null;
   return (
     <p data-testid={reason.testId}

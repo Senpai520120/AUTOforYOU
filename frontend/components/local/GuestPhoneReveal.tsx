@@ -13,7 +13,7 @@ import Link from 'next/link';
 import Captcha from '@/components/ui/Captcha';
 import { localApi } from '@/api/local';
 import { useAuthConfig, useCaptchaState } from '@/lib/captcha';
-import { phoneErrorText } from '@/lib/usePhoneReveal';
+import { NO_PHONE_TEXT, phoneErrorText } from '@/lib/usePhoneReveal';
 import { CircleAlert, Phone } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
 import { ICON_STROKE } from '@/lib/utils';
@@ -54,7 +54,8 @@ function GuestCaptchaForm({ listingId, onPhone }: { listingId: number; onPhone: 
     setError('');
     try {
       const data = await localApi.getContactAsGuest(listingId, captcha.payload());
-      onPhone(data.contact_phone || 'Номер не вказано');
+      if (data.contact_phone) onPhone(data.contact_phone);
+      else setError(NO_PHONE_TEXT);
     } catch (err) {
       setError(phoneErrorText(err));
     } finally {

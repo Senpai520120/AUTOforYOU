@@ -341,7 +341,7 @@ export default function LocalListingForm({ initial, listingId, importedPhotos }:
     : !agreedToRules ? 'Щоб надіслати, погодьтеся з правилами розміщення.'
     : 'Щоб надіслати, підтвердьте, що авто не в розшуку і не в заставі.';
 
-  const inputCls = 'w-full min-h-11 bg-card border border-input rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring';
+  const inputCls = 'w-full min-h-11 bg-card border border-input rounded-lg px-3 py-2 text-base md:text-sm focus:outline-none focus:ring-2 focus:ring-ring';
   const labelCls = 'block text-sm font-medium text-foreground mb-1';
   const errCls = 'text-xs text-destructive mt-1';
 
@@ -578,7 +578,8 @@ export default function LocalListingForm({ initial, listingId, importedPhotos }:
         ] as const).map(([name, label, value, set, dict]) => (
           <div key={name}>
             <label htmlFor={fid(name)} className={labelCls}>{label}{isEdit ? '' : ' *'}</label>
-            <select id={fid(name)} className={inputCls} value={value} onChange={e => set(e.target.value)} required={!isEdit}
+            <select id={fid(name)} className={inputCls} value={value} onChange={e => set(e.target.value)}
+              required={!isEdit || Boolean(initial?.[name])} // an old ad without it may stay so, but not lose it
               aria-invalid={!!errors[name]} aria-describedby={errors[name] ? fid(`err-${name}`) : undefined}>
               <option value="">Оберіть зі списку</option>
               {optionsOf(dict).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -782,12 +783,12 @@ export default function LocalListingForm({ initial, listingId, importedPhotos }:
           {phoneLocked ? (
             <>
               Номер з вашого підтвердженого Telegram. Щоб змінити його, надішліть боту команду /unlink і підтвердіть
-              новий номер у розділі <Link href="/me/telegram" className="text-link underline">«Telegram»</Link> кабінету.
+              новий номер у розділі <Link href="/me/telegram" target="_blank" rel="noopener" className="text-link underline">«Telegram»</Link> кабінету.
             </>
           ) : (
             <>
               Номер не підтверджено. Підтвердіть його через Telegram у розділі{' '}
-              <Link href="/me/telegram" className="text-link underline">«Telegram»</Link> кабінету —
+              <Link href="/me/telegram" target="_blank" rel="noopener" className="text-link underline">«Telegram»</Link> кабінету —
               тоді він підставиться автоматично.
             </>
           )}

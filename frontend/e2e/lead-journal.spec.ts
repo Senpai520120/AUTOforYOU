@@ -59,7 +59,7 @@ test.describe('Guest and broker', () => {
     await broker.goto('/broker/leads');
     const [download] = await Promise.all([
       broker.waitForEvent('download'),
-      broker.getByRole('link', { name: 'Завантажити CSV' }).click(),
+      broker.getByRole('button', { name: 'Завантажити CSV' }).click(),
     ]);
     expect(download.suggestedFilename()).toMatch(/^leads-.*\.csv$/);
     const text = fs.readFileSync((await download.path())!, 'utf-8');
