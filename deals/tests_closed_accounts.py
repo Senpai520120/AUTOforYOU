@@ -62,7 +62,7 @@ class BanLocksAdsFirstTests(TestCase):
         calls = []
         lock = services._lock_listings_for_ban
         with mock.patch.object(services, '_lock_listings_for_ban',
-                               side_effect=lambda pk: calls.append(lock(pk))), \
+                               side_effect=lambda pk, own: calls.append(lock(pk, own))), \
                 mock.patch.object(services, 'block_listing', side_effect=lambda *a, **k: calls.append('block')):
             services.block_listings_of_user(person, make_staff(), 'порушення правил')
         self.assertEqual(calls, [sorted([buying.listing_id, selling.listing_id, pending.pk]), 'block', 'block'])

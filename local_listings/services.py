@@ -633,8 +633,8 @@ def unblock_listing(listing: LocalListing, by, request=None) -> LocalListing:
     return listing
 
 
-def _lock_listings_for_ban(user_id: int) -> list[int]:
-    """Lock every ad a ban is going to touch, its own and those of its open deals, in ascending pk order.
+def _lock_listings_for_ban(user_id: int, own: list[int]) -> list[int]:
+    """Lock every ad a ban is going to touch, the ``own`` ones and those of open deals, in ascending pk order.
 
     Two people with offers to each other may be banned at once: each ban locking its own ads first would deadlock.
     """
@@ -644,8 +644,7 @@ def _lock_listings_for_ban(user_id: int) -> list[int]:
         Q(seller_id=user_id) | Q(buyer_id=user_id), status=Deal.Status.PROPOSED,
     ).values('listing_id')
     return list(LocalListing.objects.select_for_update().filter(
-        Q(owner_id=user_id, status__in=[LocalListing.Status.ACTIVE, LocalListing.Status.PENDING])
-        | Q(pk__in=deal_listings),
+        Q(pk__in=own) | Q(pk__in=deal_listings),
     ).order_by('pk').values_list('pk', flat=True))
 
 
@@ -657,11 +656,13 @@ def block_listings_of_user(user, by, reason: str, request=None) -> int:
     """
     from deals.services import cancel_deals_of
 
-    _lock_listings_for_ban(user.pk)
-    count = 0
-    for listing in LocalListing.objects.filter(
+    # Chosen before the wait for the locks: an ad its owner hides meanwhile is blocked too, a sold one is not.
+    own = list(LocalListing.objects.filter(
         owner=user, status__in=[LocalListing.Status.ACTIVE, LocalListing.Status.PENDING],
-    ):
+    ).values_list('pk', flat=True))
+    _lock_listings_for_ban(user.pk, own)
+    count = 0
+    for listing in LocalListing.objects.filter(pk__in=own, status__in=BLOCKABLE_STATUSES):
         block_listing(listing, by, reason, BlockedSource.USER_BAN, request=request)
         count += 1
     cancel_deals_of(user.pk)
