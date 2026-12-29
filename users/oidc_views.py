@@ -139,7 +139,7 @@ class OidcCallbackView(_OidcView):
         except signing.BadSignature:  # and SignatureExpired
             raise oidc.OidcError('failed', 'bad or expired flow cookie') from None
         state = request.query_params.get('state', '')
-        if not isinstance(flow, dict) or not hmac.compare_digest(str(flow.get('state', '')), state):
+        if not isinstance(flow, dict) or not hmac.compare_digest(str(flow.get('state', '')).encode(), state.encode()):
             raise oidc.OidcError('failed', 'state mismatch')
         if not request.query_params.get('code'):
             raise oidc.OidcError('failed', 'no code')
