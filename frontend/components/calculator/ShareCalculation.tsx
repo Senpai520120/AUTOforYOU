@@ -46,7 +46,7 @@ function SendForm({ result }: { result: CalcResult }) {
   };
 
   return (
-    <form onSubmit={submit} className="mt-3 space-y-3" data-testid="send-calculation-form">
+    <form method="post" onSubmit={submit} className="mt-3 space-y-3" data-testid="send-calculation-form">
       <div>
         <Label htmlFor="send-calculation-email" className="mb-1.5">Email, куди надіслати</Label>
         <Input id="send-calculation-email" type="email" inputMode="email" autoComplete="email" required maxLength={254}

@@ -35,7 +35,7 @@ _explicit_hosts = [h.strip() for h in _raw_hosts.split(',') if h.strip()]
 if _explicit_hosts:
     ALLOWED_HOSTS = _explicit_hosts
 elif DEBUG:
-    ALLOWED_HOSTS = ['localhost', '127.0.0.1', '0.0.0.0']
+    ALLOWED_HOSTS = ['localhost', '127.0.0.1', '0.0.0.0']  # noqa: S104 - an allowed Host header of development, nothing listens on it
 elif _TESTING:
     ALLOWED_HOSTS = ['testserver', 'localhost', '127.0.0.1']
 else:
@@ -1389,7 +1389,7 @@ if _TESTING:
     # SSO-1: tests enable SSO via override_settings; the network is mocked.
     OIDC_ENABLED = False
     OIDC_CLIENT_ID = 'autoforyou'
-    OIDC_CLIENT_SECRET = 'test-oidc-secret'
+    OIDC_CLIENT_SECRET = 'test-oidc-secret'  # noqa: S105 - a stub of the test run only
     OIDC_BROWSER_URL = 'http://kc-browser.test/realms/myapp'
     OIDC_BACKEND_URL = 'http://kc-backend.test/realms/myapp'
     OIDC_ISSUER = 'http://kc-browser.test/realms/myapp'

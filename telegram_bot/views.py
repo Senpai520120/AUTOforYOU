@@ -31,7 +31,7 @@ logger = logging.getLogger(__name__)
 
 LINK_TTL_MINUTES = 30
 NOT_LINKED_DETAIL = "Telegram не прив'язаний."
-UNLINK_NO_PASSWORD_DETAIL = 'Надішліть боту команду /unlink або спочатку задайте пароль: «Забули пароль?» на сторінці входу.'
+UNLINK_NO_PASSWORD_DETAIL = 'Надішліть боту команду /unlink або спочатку задайте пароль: «Забули пароль?» на сторінці входу.'  # noqa: S105 - a message to the user, not a password
 # Telegram rules for the bot username: 5-32 characters, Latin letters, digits, underscore.
 _USERNAME_RE = re.compile(r'^[A-Za-z0-9_]{5,32}$')
 

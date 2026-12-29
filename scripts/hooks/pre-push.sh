@@ -50,9 +50,12 @@ if [ "$want_fe" = 1 ]; then
     step "eslint" bash -c 'cd frontend && npm run lint'
     step "tsc" bash -c 'cd frontend && npx tsc --noEmit'
     # Fast frontend guards that CI runs in other jobs (no browser, no stack, < 1 min); without them a
-    # frontend-only change goes red in CI: links to frozen modules, orphan pages / sections (13.11).
+    # frontend-only change goes red in CI: links to frozen modules, orphan pages / sections (13.11), forms
+    # without method="post".
     [ -n "$PY" ] && step "frozen-module links (core.tests_module_flags)" \
         env "${DJ_ENV[@]}" "$PY" manage.py test core.tests_module_flags.TestFrontendHasNoFrozenLinks --verbosity 0
+    [ -n "$PY" ] && step "forms never send fields in the URL (core.tests_frontend_forms)" \
+        env "${DJ_ENV[@]}" "$PY" manage.py test core.tests_frontend_forms --verbosity 0
     if [ -f frontend/e2e/orphans.spec.ts ]; then
         step "orphans.spec (no browser)" bash -c \
             'cd frontend && npx playwright test e2e/orphans.spec.ts --project=chromium --no-deps --reporter=line'

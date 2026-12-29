@@ -142,7 +142,7 @@ export default function BrokerLeadList() {
         </FilterButton>
       </div>
 
-      <form className="flex flex-wrap items-end gap-3 mb-6 min-w-0"
+      <form method="post" className="flex flex-wrap items-end gap-3 mb-6 min-w-0"
         onSubmit={(e) => { e.preventDefault(); setSearch(searchInput.trim()); setParams({ utm_source: utmInput.trim() }); }}>
         <label className="text-sm text-foreground w-full min-w-0 sm:w-auto">
           <span className="block mb-1">Ім’я або телефон</span>

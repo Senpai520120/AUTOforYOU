@@ -335,7 +335,7 @@ export default function LeadForm({
   };
 
   return (
-    <form ref={formRef} onSubmit={submit} onInput={trackStart} noValidate data-testid="lead-form"
+    <form method="post" ref={formRef} onSubmit={submit} onInput={trackStart} noValidate data-testid="lead-form"
       className="rounded-xl border bg-card p-5 text-card-foreground shadow-sm space-y-5 sm:p-6">
       <h3 className="text-xl font-medium text-foreground">Залишити заявку брокеру</h3>
       <p className="text-sm text-muted-foreground">Достатньо імені, телефону та згод: решту можна додати пізніше.</p>

@@ -19,7 +19,7 @@ export default function LeadReminder({ lead, busy, act }: LeadToolProps) {
       ) : (
         <p className="text-muted-foreground">Нагадування не поставлено.</p>
       )}
-      <form className="flex flex-wrap items-end gap-2" onSubmit={async (e) => {
+      <form method="post" className="flex flex-wrap items-end gap-2" onSubmit={async (e) => {
         e.preventDefault();
         if (await act(() => brokerLeadsApi.setReminder(lead.id, value))) setValue('');
       }}>

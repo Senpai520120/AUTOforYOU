@@ -17,7 +17,7 @@ export default function ReviewForm({ onSubmit }: { onSubmit: (review: NewReview)
     });
   };
   return (
-    <form onSubmit={submit} className="space-y-2 border-t border-border pt-3" data-testid="review-form">
+    <form method="post" onSubmit={submit} className="space-y-2 border-t border-border pt-3" data-testid="review-form">
       <div className="grid gap-2 sm:grid-cols-3">
         {CRITERIA.map(([name, label]) => (
           <label key={name} className="block">
