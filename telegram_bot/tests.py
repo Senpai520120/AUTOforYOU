@@ -1,5 +1,6 @@
 import hashlib
 import json
+import threading
 import uuid
 from datetime import timedelta
 from io import StringIO
@@ -10,7 +11,7 @@ from unittest.mock import AsyncMock, patch
 from aiogram import Bot, Dispatcher
 from aiogram.methods import EditMessageText, SendMessage
 from aiogram.types import InlineKeyboardMarkup
-from asgiref.sync import async_to_sync
+from asgiref.sync import async_to_sync, sync_to_async
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.cache import cache
@@ -26,6 +27,7 @@ from core.test_runner import aiogram_update_cache_size, clear_aiogram_update_cac
 
 from .dispatcher import get_dispatcher
 from .management.commands.run_bot import Command as RunBotCommand
+from .management.commands.run_bot import fresh_db_connection
 from .middleware import UserBindingMiddleware
 from .models import TelegramLinkToken
 from .views import UNLINK_NO_PASSWORD_DETAIL
@@ -567,6 +569,33 @@ class RunBotCommandTest(TestCase):
             call_command('run_bot', stderr=err)
         run.assert_not_called()
         self.assertIn('TELEGRAM_BOT_TOKEN is not set', err.getvalue())
+
+    def test_polling_reopens_the_database_connection_before_each_update(self):
+        registered = []
+
+        async def polling(dispatcher, *args, **kwargs):
+            registered.extend(dispatcher.update.outer_middleware)
+
+        with self.settings(TELEGRAM_BOT_TOKEN=BOT_TOKEN), patch.object(Bot, 'delete_webhook'), \
+                patch.object(Bot, 'set_my_commands'), patch.object(Dispatcher, 'start_polling', polling):
+            async_to_sync(RunBotCommand._run)()
+
+        self.assertIn(fresh_db_connection, registered)
+        self.assertNotIn(fresh_db_connection, list(get_dispatcher().update.outer_middleware))
+
+    def test_the_connection_is_closed_in_the_thread_of_the_queries(self):
+        threads = {}
+
+        async def handler(event, data):
+            threads['query'] = await sync_to_async(threading.get_ident)()
+            return 'handled'
+
+        with patch('telegram_bot.management.commands.run_bot.close_old_connections',
+                   side_effect=lambda: threads.setdefault('close', threading.get_ident())):
+            result = async_to_sync(fresh_db_connection)(handler, None, {})
+
+        self.assertEqual(result, 'handled')
+        self.assertEqual(threads['close'], threads['query'])
 
     @override_settings(C2C_ENABLED=False, LOTS_ENABLED=False)
     def test_polling_uses_shared_dispatcher(self):
