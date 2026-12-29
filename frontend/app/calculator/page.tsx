@@ -21,7 +21,7 @@ import { ICON_STROKE } from '@/lib/utils';
 import FallbackContact, { useFallbackSettings } from '@/components/ui/FallbackContact';
 import NumberInput from '@/components/forms/NumberInput';
 import EngineVolumeSelect from '@/components/forms/EngineVolumeSelect';
-import { type CalcForm, maxYear, OWN_REPAIR, HYBRID_FUELS, HYBRID_ENGINES, initialForm, toInputs, validateForm, withLocation, withUsPort } from '@/lib/calc-form';
+import { type CalcForm, maxYear, OWN_REPAIR, HYBRID_FUELS, HYBRID_ENGINES, initialForm, tierValues, toInputs, validateForm, withLocation, withTier, withUsPort, type TierKey } from '@/lib/calc-form';
 
 /** Keys of the page's own query, besides the inputs; `year` is what old links call `vehicle_year`. */
 const QUERY_KEYS = ['year', 'show', 'ua_delivery_rate', 'us_state', 'repair_rate', 'repair_min_usd', 'repair_max_usd',
@@ -98,7 +98,7 @@ function CalculatorForm({ data }: { data: CalcRatesResponse }) {
   const listingId = Number.isInteger(listingParam) && listingParam > 0 ? listingParam : undefined;
 
   const set = (key: keyof CalcForm, val: string) => {
-    setForm(f => ({ ...f, [key]: val }));
+    setForm(f => withTier({ ...f, [key]: val }, o));
     setClientErrors(prev => {
       const next = { ...prev };
       delete next[key];
@@ -128,6 +128,12 @@ function CalculatorForm({ data }: { data: CalcRatesResponse }) {
     ...repairRanges.map(r => ({ value: String(r.id), label: r.damage_type })),
     { value: OWN_REPAIR, label: 'Власна оцінка' },
   ];
+
+  // Choices without an auction fee are not offered.
+  const noTier = (key: TierKey, options: CalcOption[]) => {
+    const values = tierValues(form, o, key);
+    return values ? options.map(option => option.value).filter(value => !values.includes(value)) : [];
+  };
 
   const changeUsPort = (value: string) => setForm(f => withUsPort(f, o, value));
   const changeLocation = (value: string) => {
@@ -223,7 +229,7 @@ function CalculatorForm({ data }: { data: CalcRatesResponse }) {
             <FieldError name="vehicle_year" errors={fieldErrors} />
           </div>
           <Select id="auction" label="Аукціон" value={form.auction} options={o.auctions}
-            onChange={v => set('auction', v)} errors={fieldErrors} />
+            onChange={v => set('auction', v)} errors={fieldErrors} disabledValues={noTier('auction', o.auctions)} />
           {o.us_states && (
             <div>
               <Select id="us_state" label="Штат майданчика" value={form.us_state} options={stateOptions}
@@ -274,11 +280,11 @@ function CalculatorForm({ data }: { data: CalcRatesResponse }) {
           <summary className="cursor-pointer py-3 font-medium text-muted-foreground hover:text-foreground">Параметри збору аукціону</summary>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-3">
             <Select id="member_type" label="Тип учасника" value={form.member_type ?? ''} options={o.member_types}
-              onChange={v => set('member_type', v)} errors={fieldErrors} />
+              onChange={v => set('member_type', v)} errors={fieldErrors} disabledValues={noTier('member_type', o.member_types)} />
             <Select id="payment_type" label="Тип оплати" value={form.payment_type ?? ''} options={o.payment_types}
-              onChange={v => set('payment_type', v)} errors={fieldErrors} />
+              onChange={v => set('payment_type', v)} errors={fieldErrors} disabledValues={noTier('payment_type', o.payment_types)} />
             <Select id="title_type" label="Тип титулу" value={form.title_type ?? ''} options={o.title_types}
-              onChange={v => set('title_type', v)} errors={fieldErrors} />
+              onChange={v => set('title_type', v)} errors={fieldErrors} disabledValues={noTier('title_type', o.title_types)} />
           </div>
         </details>
 

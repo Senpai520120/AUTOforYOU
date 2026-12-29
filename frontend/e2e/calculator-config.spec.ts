@@ -165,6 +165,35 @@ test.describe('Calculator: reference data from the API', () => {
     await expect(page.getByLabel('Тип титулу').locator('option[value="clean"]')).toHaveCount(0);
   });
 
+  test('only auction fee sets that exist can be chosen; a choice that became impossible moves', async ({ page, calculatorPage }) => {
+    await patchRates(page, (b) => {
+      const sets = [['copart', 'premium', 'secured', 'salvage'], ['iaai', 'non_member', 'unsecured', 'clean']]
+        .map(([auction, member_type, payment_type, title_type]) => ({ auction, member_type, payment_type, title_type }));
+      const option = (value: string) => ({ value, label: value });
+      return {
+        ...b,
+        options: {
+          ...b.options,
+          auctions: ['copart', 'iaai'].map(option),
+          member_types: ['premium', 'non_member'].map(option),
+          payment_types: ['secured', 'unsecured'].map(option),
+          title_types: ['salvage', 'clean'].map(option),
+          combinations: sets,
+        },
+      };
+    });
+    await calculatorPage.goto();
+    await page.getByText('Параметри збору аукціону').click();
+    const member = page.getByLabel('Тип учасника');
+    await expect(member.locator('option[value="non_member"]')).toBeDisabled();
+
+    await page.getByLabel('Аукціон', { exact: true }).selectOption('iaai');
+    await expect(member).toHaveValue('non_member');
+    await expect(page.getByLabel('Тип оплати')).toHaveValue('unsecured');
+    await expect(page.getByLabel('Тип титулу')).toHaveValue('clean');
+    await expect(member.locator('option[value="premium"]')).toBeDisabled();
+  });
+
   test('rate labels come from the response: petrol «Мито 10%», electric «Мито 0%»', async ({ page, calculatorPage }) => {
     await calculatorPage.goto();
     await calculatorPage.calculate();

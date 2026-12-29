@@ -191,6 +191,8 @@ export interface SharedCalculation {
     auction: string;
   };
   breakdown: SharedBreakdown;
+  /** What is not included, as the calculator shows it. */
+  exclusions?: string[];
   warning: string;
   estimate_note: string;
   demo_banner: DemoBannerTexts;
@@ -220,6 +222,8 @@ export interface CalcOptions {
   member_types: CalcOption[];
   payment_types: CalcOption[];
   title_types: CalcOption[];
+  /** The only sets that have an auction fee; the four lists are not a free choice of each (an old backend does not send it). */
+  combinations?: { auction: string; member_type: string; payment_type: string; title_type: string }[];
   defaults: {
     member_type: string | null; payment_type: string | null; title_type: string | null;
     /** The general estimate route (an old backend does not send it). */

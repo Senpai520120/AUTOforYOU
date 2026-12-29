@@ -57,13 +57,34 @@ function repairChoiceFromQuery(data: CalcRatesResponse, params: URLSearchParams)
   return data.repair_cost_ranges?.some(r => String(r.id) === wanted) ? wanted! : '';
 }
 
+// The auction fee choices, each narrowing the ones after it.
+export const TIER_KEYS = ['auction', 'member_type', 'payment_type', 'title_type'] as const;
+export type TierKey = typeof TIER_KEYS[number];
+
+/** The values of one choice that have a fee tier with the choices before it; null - nothing to narrow by. */
+export function tierValues(form: CalcForm, options: CalcRatesResponse['options'], key: TierKey): string[] | null {
+  if (!options.combinations?.length) return null;
+  const earlier = TIER_KEYS.slice(0, TIER_KEYS.indexOf(key));
+  return options.combinations.filter(c => earlier.every(k => c[k] === form[k])).map(c => c[key]);
+}
+
+/** A choice without a fee tier gives way to the default one if it has a tier, otherwise to the first one that has. */
+export function withTier(form: CalcForm, options: CalcRatesResponse['options']): CalcForm {
+  return TIER_KEYS.reduce((moved, key) => {
+    const values = tierValues(moved, options, key);
+    if (!values || values.includes(moved[key] ?? '')) return moved;
+    const fallback = key === 'auction' ? null : options.defaults[key];
+    return { ...moved, [key]: fallback && values.includes(fallback) ? fallback : values[0] };
+  }, form);
+}
+
 export function initialForm(data: CalcRatesResponse, params: URLSearchParams): CalcForm {
   const o = data.options;
   // Untouched, the route is the general estimate one, the same as on the home and model pages.
   const usPort = pick(o.us_ports, params.get('us_port'), o.defaults.us_port);
   const euChoices = o.eu_ports.filter(p => o.us_ports.find(u => u.value === usPort)?.eu_ports.includes(p.value));
   const usState = params.get('us_state') ?? '';
-  return {
+  return withTier({
     auction_price_usd: priceFromQuery(params.get('auction_price_usd')) ?? '',
     engine_cc: volumeFromQuery(params.get('engine_cc')),
     fuel_type: pick(o.fuel_types, params.get('fuel_type')),
@@ -82,7 +103,7 @@ export function initialForm(data: CalcRatesResponse, params: URLSearchParams): C
     repair_choice: repairChoiceFromQuery(data, params),
     repair_min_usd: params.get('repair_min_usd') ?? '',
     repair_max_usd: params.get('repair_max_usd') ?? '',
-  };
+  }, o);
 }
 
 export function withUsPort(form: CalcForm, options: CalcRatesResponse['options'], port: string): CalcForm {
