@@ -1,0 +1,17 @@
+# Rules of the ZAP baseline scan (readiness.yml, job "zap"): rule id, action, name - separated by tabs.
+# A rule that is not listed stays WARN: it goes to the report and does not fail the job.
+
+# FAIL: the site sends these protections itself, so an alert means they are gone or something leaks.
+10020	FAIL	(Anti-clickjacking Header)
+10021	FAIL	(X-Content-Type-Options Header Missing)
+10023	FAIL	(Information Disclosure - Debug Error Messages)
+10038	FAIL	(Content Security Policy Header Not Set)
+10040	FAIL	(Secure Pages Include Mixed Content)
+10098	FAIL	(Cross-Domain Misconfiguration)
+90022	FAIL	(Application Error Disclosure)
+3	FAIL	(Session ID in URL Rewrite)
+
+# IGNORE: the stand is plain HTTP (TLS_MODE=off), production sets the Secure flag under TLS.
+10011	IGNORE	(Cookie Without Secure Flag)
+# IGNORE: HSTS is sent only under TLS; the e2e job checks it on its TLS stand.
+10035	IGNORE	(Strict-Transport-Security Header Not Set)

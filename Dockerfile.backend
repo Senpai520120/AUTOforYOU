@@ -21,6 +21,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY --from=builder /usr/local/lib/python3.12/site-packages /usr/local/lib/python3.12/site-packages
 COPY --from=builder /usr/local/bin /usr/local/bin
 
+# Nothing installs packages in a running container. pip (of the base image and of the builder) only adds what the
+# image scan reports: its own code and the old setuptools it carries inside (CVE-2025-47273).
+RUN rm -rf /usr/local/lib/python3.12/site-packages/pip /usr/local/lib/python3.12/site-packages/pip-*.dist-info \
+    /usr/local/bin/pip /usr/local/bin/pip3 /usr/local/bin/pip3.*
+
 # Unprivileged user (task 7.3, 12-S5). UID/GID are fixed: by them
 # docker-compose (volume_init) sets the owner on old volumes created by root.
 RUN groupadd --gid 10001 app \

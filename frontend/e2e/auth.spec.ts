@@ -36,7 +36,15 @@ test.describe('Login (23-P1)', () => {
 });
 
 test.describe('Login before the page\'s JavaScript has loaded', () => {
-  test.use({ storageState: GUEST, javaScriptEnabled: false });
+  test.use({ storageState: GUEST });
+
+  // Only the bundles are held back, so React never hydrates. Inline scripts must run: they reveal the
+  // form that the server streams inside <Suspense>.
+  test.beforeEach(async ({ page }) => {
+    await page.route('**/_next/static/**', (route) =>
+      route.request().resourceType() === 'script' ? route.abort() : route.continue(),
+    );
+  });
 
   // The browser then sends the form itself: with GET the e-mail and password would be in the URL,
   // the history and the server logs.

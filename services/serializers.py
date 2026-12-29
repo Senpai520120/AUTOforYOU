@@ -177,6 +177,12 @@ class OfferInputSerializer(serializers.Serializer):
     )
     currency = serializers.ChoiceField(choices=PriceCurrency.choices, default=PriceCurrency.UAH)
 
+    def validate(self, attrs):
+        # A PATCH of the profile is partial for the nested list too: DRF then lets an offer without a category through.
+        if 'category' not in attrs:
+            raise serializers.ValidationError({'category': self.fields['category'].error_messages['required']})
+        return attrs
+
 
 class MyProfileSerializer(serializers.ModelSerializer):
     """The master's own profile. Status, rating and the verified mark are read only."""

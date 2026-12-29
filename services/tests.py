@@ -185,6 +185,13 @@ class MyProfileTests(MediaTestCase):
         self.user.refresh_from_db()
         self.assertTrue(has_profile())
 
+    def test_service_without_a_category_is_400(self):
+        # A PATCH is partial; the required fields of a nested offer must not become optional with it.
+        for offer in ({}, {'price_from': '10'}):
+            with self.subTest(offer=offer):
+                errors = self._patch({'services': [offer]}, status.HTTP_400_BAD_REQUEST)
+                self.assertIn('category', errors['services'][0])
+
     def test_steps_are_saved_and_missing_shrinks(self):
         data = self._patch({'display_name': 'Петро'})
         self.assertEqual(data['missing'], ['services', 'city', 'kind', 'phone'])

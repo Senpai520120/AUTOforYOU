@@ -1,0 +1,2 @@
+# Vulnerabilities the image scan of readiness.yml skips. One id per line, each with a comment above it:
+# why it does not apply to this project and when to look at it again. No reason - no entry.

@@ -17,7 +17,9 @@ import threading
 import time
 from pathlib import Path
 
+import redis
 from django.conf import settings
+from django_redis.exceptions import ConnectionInterrupted
 from rest_framework.permissions import SAFE_METHODS
 from rest_framework.throttling import AnonRateThrottle, ScopedRateThrottle, SimpleRateThrottle, UserRateThrottle
 
@@ -29,18 +31,7 @@ CACHE_ALERT_SUBJECT = 'AUTOforYOU: кеш (Redis) недоступний, лім
 def cache_errors() -> tuple[type[BaseException], ...]:
     """Errors of an unavailable cache: raw redis, builtin and django_redis.ConnectionInterrupted (DefaultClient
 raises it)."""
-    errors: tuple[type[BaseException], ...] = (ConnectionError, TimeoutError)
-    try:
-        import redis
-        errors += (redis.exceptions.RedisError,)
-    except ImportError:  # pragma: no cover
-        pass
-    try:
-        from django_redis.exceptions import ConnectionInterrupted
-        errors += (ConnectionInterrupted,)
-    except ImportError:  # pragma: no cover
-        pass
-    return errors
+    return (ConnectionError, TimeoutError, redis.exceptions.RedisError, ConnectionInterrupted)
 
 
 def _notify_owner() -> None:

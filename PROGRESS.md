@@ -1,5 +1,12 @@
 # PROGRESS.md — Live progress log
 
+## 2026-12-29 — 10.38 upgrade of an older database, branch `migration-upgrade-test`
+- Job `migrations` in `readiness.yml`: the code of PR 93 (2026-11-29) fills a database, the current migrations run over it, `scripts/check_upgrade.py` compares every row. Passed locally on SQLite (1522 rows), the first PostgreSQL run is pending.
+
+## 2026-12-29 — pre-launch checks in CI, branch `readiness-checks`
+- `.github/workflows/readiness.yml` (weekly, manually, on PRs that change it): Schemathesis, ZAP baseline, k6, Trivy, broken links. Every job raises the e2e stack with `scripts/readiness-stack.sh` (CI only).
+- The first runs found: 26 vulnerable packages in the images (package managers removed), a 500 on a service offer without a category, and a race of imports in a fresh worker that left it answering 500 (`core/wsgi.py` now loads everything before the first request).
+
 ## 2026-12-29 — gaps before the launch, branch `launch-gaps`
 - Model page drafts for BMW X3 and X5 (15 in the list, all unpublished, no prices).
 - Tests for the change of year in Kyiv time and for the subject and body of every kind of letter; no bug found.
