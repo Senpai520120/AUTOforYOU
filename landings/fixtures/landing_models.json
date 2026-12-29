@@ -1,5 +1,5 @@
 {
-  "_comment": "Стартовий список моделей - ДАНІ, не код. Джерело: docs/BUSINESS_PLAN.md розділ 3 (ніша: моделі масового пригону). Тут 13 з рекомендованих 30: решту додає власник (сюди або в адмінці). Ціни, паливо, об'єм і роки не заповнюються: їх вносить власник.",
+  "_comment": "Стартовий список моделей - ДАНІ, не код. Джерело: docs/BUSINESS_PLAN.md розділ 3 (ніша: моделі масового пригону). Тут 15 з рекомендованих 30: решту додає власник (сюди або в адмінці). Ціни, паливо, об'єм і роки не заповнюються: їх вносить власник.",
   "models": [
     {"slug": "ford-escape", "make": "Ford", "model": "Escape"},
     {"slug": "ford-fusion", "make": "Ford", "model": "Fusion"},
@@ -13,6 +13,8 @@
     {"slug": "volkswagen-jetta", "make": "Volkswagen", "model": "Jetta"},
     {"slug": "volkswagen-passat", "make": "Volkswagen", "model": "Passat"},
     {"slug": "jeep-compass", "make": "Jeep", "model": "Compass"},
-    {"slug": "jeep-cherokee", "make": "Jeep", "model": "Cherokee"}
+    {"slug": "jeep-cherokee", "make": "Jeep", "model": "Cherokee"},
+    {"slug": "bmw-x3", "make": "BMW", "model": "X3"},
+    {"slug": "bmw-x5", "make": "BMW", "model": "X5"}
   ]
 }
