@@ -23,6 +23,7 @@ for (const [path, expectedStatus] of PAGES) {
     expect(h['permissions-policy']).toContain('camera=()');
     expect(h['server']).not.toMatch(/\d/); // server_tokens off: no version number
     expect(h['x-powered-by']).toBeUndefined();
+    expect(h['cross-origin-opener-policy']).toBe('same-origin-allow-popups');
   });
 }
 
@@ -52,6 +53,8 @@ test('7.1 /api, /static and /media also with nosniff, without duplicate headers'
   const api = await request.get('/api/v1/auth/csrf/');
   expect(api.headers()['x-content-type-options']).toBe('nosniff');
   expect(api.headers()['x-frame-options']).toBe('DENY');
+  // Django's own value, once: a repeated header would arrive as "a, b".
+  expect(api.headers()['cross-origin-opener-policy']).toBe('same-origin');
 
   const media = await request.get('/media/e2e-no-such-file.jpg');
   expect(media.status()).toBe(404);
