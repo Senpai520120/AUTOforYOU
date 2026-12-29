@@ -31,11 +31,12 @@ export function agentSegment(userAgent: string, referrer: string, utmSource: str
 }
 
 /**
- * True for a request of an HTML page. Social images have no extension, so the proxy matcher lets them in;
+ * True for a request of an HTML page. Social images and app icons have no extension, so the proxy matcher
+ * lets them in;
  * a browser marks fetches of the router (prefetch, refresh) with a Sec-Fetch-Dest other than `document`,
  * while bots send no such header.
  */
 export function isPageView(method: string, pathname: string, fetchDest: string | null): boolean {
   if (method !== 'GET' || (fetchDest !== null && fetchDest !== 'document')) return false;
-  return !/\/(opengraph|twitter)-image(-\w+)?$/.test(pathname);
+  return !/\/((opengraph|twitter)-image(-\w+)?|icon\d?|apple-icon)$/.test(pathname);
 }
