@@ -20,6 +20,8 @@ import type { AuthConfig, CaptchaConfig } from '@/lib/captcha';
 const SCRIPT_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 // A bit more than CAPTCHA_MIN_FILL_SECONDS=3 on the server.
 const HONEYPOT_DELAY_MS = 3200;
+// The height of the Turnstile widget: kept so that it does not push the button down when it appears.
+const WIDGET_HEIGHT = 'min-h-[65px]';
 export const CAPTCHA_LOAD_ERROR =
   'Не вдалося завантажити перевірку. Вимкніть блокувальник або спробуйте пізніше';
 
@@ -63,6 +65,8 @@ interface Props {
   onRetryConfig?: () => void;
   /** For a form that says why its button is disabled. */
   onFailedChange?: (failed: boolean) => void;
+  /** The provider the server expects: its place is kept while the settings load. */
+  expected?: CaptchaConfig['provider'];
 }
 
 interface ProviderProps {
@@ -74,7 +78,7 @@ interface ProviderProps {
 }
 
 export default function Captcha({
-  config, onToken, resetKey = 0, onHoneypot, configFailed = false, onRetryConfig, onFailedChange,
+  config, onToken, resetKey = 0, onHoneypot, configFailed = false, onRetryConfig, onFailedChange, expected,
 }: Props) {
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -105,6 +109,7 @@ export default function Captcha({
       {config?.provider === 'turnstile' ? <TurnstileWidget siteKey={config.site_key} {...shared} />
         : config?.provider === 'honeypot' ? <Honeypot initialToken={config.form_token ?? ''} onHoneypot={onHoneypot} {...shared} />
         : <Off active={config?.provider === 'off'} onToken={receive} />}
+      {!config && !configFailed && expected === 'turnstile' && <div className={WIDGET_HEIGHT} />}
       {(failed || configFailed) && (
         <div role="alert" data-testid="captcha-failed" className="text-sm text-destructive">
           <p>{CAPTCHA_LOAD_ERROR}</p>
@@ -191,5 +196,5 @@ function TurnstileWidget({ siteKey, onToken, resetKey, attempt, onFail }: Provid
     if (widgetId.current && window.turnstile) window.turnstile.reset(widgetId.current);
   }, [resetKey]);
 
-  return <div ref={box} data-testid="captcha-widget" />;
+  return <div ref={box} className={WIDGET_HEIGHT} data-testid="captcha-widget" />;
 }

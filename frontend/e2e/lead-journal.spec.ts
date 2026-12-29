@@ -37,7 +37,7 @@ test.describe('Guest and broker', () => {
     const broker = await ctx.newPage();
     await answerCookieBanner(broker);
     await broker.goto('/broker/leads');
-    await broker.getByLabel('Ім’я або телефон').fill(NAME);
+    await broker.getByLabel('Ім’я, телефон або номер заявки').fill(NAME);
     await broker.getByRole('button', { name: 'Знайти' }).click();
     await broker.getByTestId('broker-lead-item').filter({ hasText: code }).getByRole('link').click();
     await expect(broker.getByRole('heading', { name: code })).toBeVisible();
@@ -57,9 +57,12 @@ test.describe('Guest and broker', () => {
     await expect(broker.getByLabel('Статус за словами партнера')).toHaveValue('deposit');
 
     await broker.goto('/broker/leads');
+    await expect(broker.getByTestId('export-note')).toHaveCount(0);
+    await broker.getByRole('button', { name: 'Мої', exact: true }).click();
+    await expect(broker.getByTestId('export-note')).toBeVisible();
     const [download] = await Promise.all([
       broker.waitForEvent('download'),
-      broker.getByRole('button', { name: 'Завантажити CSV' }).click(),
+      broker.getByRole('button', { name: 'Завантажити CSV: усі заявки' }).click(),
     ]);
     expect(download.suggestedFilename()).toMatch(/^leads-.*\.csv$/);
     const text = fs.readFileSync((await download.path())!, 'utf-8');

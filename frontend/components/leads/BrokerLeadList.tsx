@@ -6,7 +6,7 @@ import { ApiError } from '@/api/client';
 import { brokerLeadsApi } from '@/api/leads';
 import { LEAD_STATUS_LABELS } from '@/lib/labels';
 import { getErrorMessage } from '@/lib/errors';
-import { formatDateTime, formatDuration, formatUsd } from '@/lib/format';
+import { formatDateTime, formatDuration, formatUsd, kyivInputValue } from '@/lib/format';
 import { pluralUk } from '@/lib/plural';
 import { saveFile } from '@/lib/save-file';
 import type { BrokerLeadList as BrokerLeadListData, LeadStatus } from '@/lib/types';
@@ -53,7 +53,7 @@ export default function BrokerLeadList() {
     setExporting(true);
     setExportError('');
     try {
-      saveFile(await brokerLeadsApi.exportCsv(status), `leads-${new Date().toISOString().slice(0, 10)}.csv`);
+      saveFile(await brokerLeadsApi.exportCsv(status), `leads-${kyivInputValue(new Date()).slice(0, 10)}.csv`);
     } catch (e) {
       setExportError(getErrorMessage(e));
     } finally {
@@ -102,6 +102,10 @@ export default function BrokerLeadList() {
     router.push(pathname);
   };
 
+  // The export endpoint filters by status only: the button and the note under it say so.
+  const exportLabel = status ? `усі «${LEAD_STATUS_LABELS[status as LeadStatus] ?? status}»` : 'усі заявки';
+  const exportIgnoresFilters = Boolean(utmSource || search || assigned || reminder);
+
   const pages = data ? Math.max(1, Math.ceil(data.count / PAGE_SIZE)) : 1;
 
   return (
@@ -145,7 +149,7 @@ export default function BrokerLeadList() {
       <form method="post" className="flex flex-wrap items-end gap-3 mb-6 min-w-0"
         onSubmit={(e) => { e.preventDefault(); setSearch(searchInput.trim()); setParams({ utm_source: utmInput.trim() }); }}>
         <label className="text-sm text-foreground w-full min-w-0 sm:w-auto">
-          <span className="block mb-1">Ім’я або телефон</span>
+          <span className="block mb-1">Ім’я, телефон або номер заявки</span>
           <input value={searchInput} onChange={(e) => setSearchInput(e.target.value)} maxLength={100}
             className="min-h-11 border border-input rounded-lg px-3 py-1.5 w-full min-w-0" />
         </label>
@@ -159,9 +163,14 @@ export default function BrokerLeadList() {
         </button>
         <button type="button" onClick={() => void exportCsv()} disabled={exporting}
           className="inline-flex min-h-11 items-center border border-link text-link hover:bg-link/10 px-4 py-1.5 rounded-lg text-sm font-medium">
-          Завантажити CSV
+          Завантажити CSV: {exportLabel}
         </button>
       </form>
+      {exportIgnoresFilters && (
+        <p data-testid="export-note" className="-mt-4 mb-6 text-xs text-muted-foreground">
+          CSV не враховує пошук, джерело та швидкі фільтри — лише статус.
+        </p>
+      )}
       {exportError && <p role="alert" className="mb-4 text-sm text-destructive">{exportError}</p>}
 
       {fetching ? (

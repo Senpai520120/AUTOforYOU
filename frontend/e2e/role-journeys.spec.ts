@@ -220,7 +220,7 @@ test.describe('9.66: paths of several roles', () => {
     const broker = await openAs(browser, 'broker');
     await broker.page.goto('/broker/leads');
     await broker.page.waitForLoadState('networkidle');
-    await broker.page.getByLabel('Ім’я або телефон').fill(name);
+    await broker.page.getByLabel('Ім’я, телефон або номер заявки').fill(name);
     await broker.page.getByRole('button', { name: 'Знайти' }).click();
     await broker.page.getByTestId('broker-lead-item').filter({ hasText: code }).getByRole('link').click();
     await broker.page.getByRole('button', { name: 'Взяти в роботу' }).click();

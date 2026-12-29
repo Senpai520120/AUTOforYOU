@@ -249,23 +249,6 @@ test.describe('PAYMENTS_ENABLED: promotion buttons', () => {
   });
 });
 
-test.describe('R3.1: loading.tsx of public routes', () => {
-  test.use({ storageState: GUEST });
-
-  // Link prefetches /calculator in the viewport, so loading.tsx is not shown on navigation: the state is
-  // non-deterministic.
-  test.fixme('R3.1 → 6.2: from home to /calculator shows role=status, then content (prefetch removes loading)', async ({ page }) => {
-    await page.goto('/');
-    await page.route(url => url.pathname === '/calculator' && url.searchParams.has('_rsc'), async route => {
-      await new Promise(r => setTimeout(r, 1500));
-      await route.continue();
-    });
-    await page.locator('a[href="/calculator"]').first().click();
-    await expect(page.getByRole('status').first()).toBeVisible();
-    await expect(page).toHaveURL(/\/calculator$/);
-  });
-});
-
 test.describe('08-S7: server redirect of a guest (proxy.ts)', () => {
   test.use({ storageState: GUEST });
 

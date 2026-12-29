@@ -18,7 +18,7 @@ test.describe('Broker: actual costs @mobile', () => {
 
   test('enters amounts and sees the difference from the calculation', async ({ page }) => {
     await page.goto('/broker/leads');
-    await page.getByLabel('Ім’я або телефон').fill('Факт витрат');
+    await page.getByLabel('Ім’я, телефон або номер заявки').fill('Факт витрат');
     await page.getByRole('button', { name: 'Знайти' }).click();
     await page.getByTestId('broker-lead-item').filter({ hasText: LEAD }).getByRole('link').click();
 

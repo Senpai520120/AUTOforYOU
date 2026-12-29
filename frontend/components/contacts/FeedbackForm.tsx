@@ -91,7 +91,7 @@ export default function FeedbackForm() {
       } else {
         const parsed = splitFieldErrors(err, FIELDS, GENERAL_ERROR);
         showErrors(parsed.fieldErrors);
-        setGeneral(err instanceof ApiError && err.status === 400 ? parsed.general : GENERAL_ERROR);
+        setGeneral(err instanceof ApiError && (err.status === 400 || err.status === 0) ? parsed.general : GENERAL_ERROR);
       }
     } finally {
       setSubmitting(false);

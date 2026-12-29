@@ -22,6 +22,21 @@ async function uiLogin(page: Page, email: string, password: string) {
   await expect(page).toHaveURL(/\/me$/);
 }
 
+test('an account without a password is told how to set one instead of being asked for it', async ({ page, request, uniqueEmail }) => {
+  const password = e2ePassword();
+  await registerViaApi(request, uniqueEmail, password);
+  // Such an account is made by signing up through Google, which the e2e stack does not have.
+  await page.route('**/api/v1/auth/profile/', async (route) => {
+    const real = await route.fetch();
+    await route.fulfill({ response: real, json: { ...(await real.json()), has_password: false } });
+  });
+  await uiLogin(page, uniqueEmail, password);
+  await page.goto('/me/data');
+  await expect(page.getByRole('main').getByRole('link', { name: '«Забули пароль?»' })).toHaveAttribute('href', '/password-reset');
+  await expect(page.getByLabel('Пароль', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Видалити акаунт' })).toHaveCount(0);
+});
+
 test.describe('Profile /me/profile', () => {
   test('success: first name, last name and phone are saved after reload', async ({ page, request, uniqueEmail }) => {
     const password = e2ePassword();

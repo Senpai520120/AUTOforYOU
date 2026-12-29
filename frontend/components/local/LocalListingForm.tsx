@@ -34,6 +34,8 @@ import { Clock } from 'lucide-react';
 import NumberInput from '@/components/forms/NumberInput';
 import { editableNumber } from '@/lib/number-input';
 import { diffPayload, mapFormErrors } from '@/lib/listing-form';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import { useUnsavedWarning } from '@/lib/use-unsaved-warning';
 
 export const SUBMIT_LABEL = 'Надіслати на модерацію';
 
@@ -50,6 +52,8 @@ interface Props {
 export default function LocalListingForm({ initial, listingId, importedPhotos }: Props) {
   const [step, setStep] = useState('car');
   const router = useRouter();
+  const unsavedRef = useUnsavedWarning();
+  const [leaving, setLeaving] = useState(false);
   const baseId = useId();
   const fid = (k: string) => `${baseId}-${k}`;
   const isEdit = !!listingId;
@@ -192,6 +196,11 @@ export default function LocalListingForm({ initial, listingId, importedPhotos }:
     loadRegions();
   }, [loadRegions]);
 
+  // Any edit by the user. In an edit the chosen photo files are saved by their own requests at once.
+  function markUnsaved(e: React.FormEvent<HTMLFormElement>) {
+    if (!(isEdit && (e.target as HTMLInputElement).type === 'file')) unsavedRef.current = true;
+  }
+
   // An error under a field goes away once the field is edited to a valid value; field ids are `fid(errorKey)`.
   function clearEditedError(e: React.FormEvent<HTMLFormElement>) {
     const el = e.target as HTMLInputElement;
@@ -294,6 +303,7 @@ export default function LocalListingForm({ initial, listingId, importedPhotos }:
           }
           await localApi.update(listingId, { description });
         }
+        unsavedRef.current = false;
         // replace: «Back» from the ad must not return to the saved form
         router.replace(`/local/${listingId}`);
       } else {
@@ -309,6 +319,7 @@ export default function LocalListingForm({ initial, listingId, importedPhotos }:
         trackEvent('listing_submit', { source: 'listing' });
         // 10-Q5: the server's reason (type, size, limit) — on the success screen, next to the file name.
         if (pendingFiles.length > 0) await uploadPhotos(created.id, pendingFiles);
+        unsavedRef.current = false;
         setSubmitted(true);
         return;
       }
@@ -424,7 +435,7 @@ export default function LocalListingForm({ initial, listingId, importedPhotos }:
   };
 
   return (
-    <form method="post" ref={formRef} onSubmit={handleSubmit} onInput={clearEditedError} onFocus={trackStep} className="space-y-6 max-w-2xl">
+    <form method="post" ref={formRef} onSubmit={handleSubmit} onInput={(e) => { markUnsaved(e); clearEditedError(e); }} onFocus={trackStep} className="space-y-6 max-w-2xl">
       {!isEdit && <FormSteps steps={steps} current={step} />}
 
       {/* VIN prefill */}
@@ -866,12 +877,15 @@ export default function LocalListingForm({ initial, listingId, importedPhotos }:
         </button>
         <button
           type="button"
-          onClick={() => router.back()}
+          onClick={() => { if (unsavedRef.current) setLeaving(true); else router.back(); }}
           className="border border-input hover:bg-muted text-muted-foreground px-6 py-3 rounded-lg transition-colors"
         >
           Скасувати
         </button>
       </div>
+      <ConfirmDialog open={leaving} title="Вийти без збереження?" message="Незбережені зміни буде втрачено."
+        confirmLabel="Вийти" cancelLabel="Залишитися" onCancel={() => setLeaving(false)}
+        onConfirm={() => { unsavedRef.current = false; router.back(); }} />
       {uploadProgress && <PhotoUploadStatus progress={uploadProgress} failed={[]} onRetry={() => undefined} />}
       {blockedReason && (
         <p id={fid('submit-hint')} data-testid="submit-hint" className="text-sm text-muted-foreground -mt-2">{blockedReason}</p>

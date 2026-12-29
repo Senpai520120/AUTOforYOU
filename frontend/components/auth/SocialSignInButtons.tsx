@@ -1,5 +1,5 @@
 import { Send } from 'lucide-react';
-import type { AuthConfig } from '@/lib/captcha';
+import type { SignInLinks } from '@/lib/sign-in-hint.server';
 import { ICON_STROKE } from '@/lib/utils';
 
 /** Google's own "G" in its four colours, as its sign-in branding rules require. */
@@ -18,11 +18,11 @@ const BUTTON = 'flex min-h-11 w-full items-center justify-center gap-3 rounded-x
   + 'font-medium text-foreground transition-colors hover:bg-muted motion-safe:active:scale-[0.98]';
 
 /** True when at least one provider is switched on: the caller then separates the buttons from its form. */
-export const hasSocialSignIn = (config: AuthConfig | null) =>
+export const hasSocialSignIn = (config: SignInLinks | null) =>
   Boolean(config?.google_login_url || config?.telegram_login_url);
 
 /** Plain links, not fetch: the browser goes to the provider and back (9.68). */
-export function SocialSignInButtons({ config, next }: { config: AuthConfig | null; next: string }) {
+export function SocialSignInButtons({ config, next }: { config: SignInLinks | null; next: string }) {
   const query = new URLSearchParams({ next });
   if (!hasSocialSignIn(config)) return null;
   return (

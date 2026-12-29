@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { servicesApi } from '@/api/services';
-import { Button } from '@/components/shadcn/button';
+import ConfirmAction from '@/components/services/ConfirmAction';
 import ErrorState from '@/components/ui/ErrorState';
 import LoadMore from '@/components/ui/LoadMore';
 import LoadingState from '@/components/ui/LoadingState';
@@ -46,9 +46,8 @@ export default function MyBookings() {
             <Link href={`/services/pro/${item.master}`} className="text-link underline">{item.master_name}</Link>
             {(item.status === 'proposed' || item.status === 'confirmed') && Date.parse(item.starts_at) > now && (
               <p>
-                <Button type="button" size="sm" variant="outline" onClick={() => cancel(item.id)}>
-                  Скасувати запис
-                </Button>
+                <ConfirmAction label="Скасувати запис" title="Скасувати запис?" onConfirm={() => cancel(item.id)}
+                  message={`Запис на ${formatDateTime(item.starts_at)} буде скасовано.`} />
               </p>
             )}
           </li>

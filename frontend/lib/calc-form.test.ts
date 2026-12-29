@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api/client';
 import type { CalcRatesResponse } from '@/lib/types';
 import { describeCalcError, percentFromDecimal } from './calc-errors';
-import { HYBRID_ENGINES, initialForm, maxYear, OWN_REPAIR, toInputs, validateForm, withLocation, type CalcForm } from './calc-form';
+import { HYBRID_ENGINES, initialForm, maxYear, OWN_REPAIR, tierValues, toInputs, validateForm, withLocation, withTier, type CalcForm } from './calc-form';
 
 const option = (value: string) => ({ value, label: value });
 const RATES = {
@@ -165,3 +165,38 @@ it('a missing rate is named in words, without the name of the table', () => {
 });
 
 it('a zero inside a rate is a part of it', () => expect(percentFromDecimal('0.12050')).toBe('12.05'));
+
+describe('the auction fee choices', () => {
+  const combo = (auction: string, member_type: string, payment_type: string, title_type: string) => ({ auction, member_type, payment_type, title_type });
+  const options = {
+    ...RATES.options,
+    combinations: [
+      combo('copart', 'basic', 'card', 'clean'), combo('copart', 'premium', 'wire', 'clean'),
+      combo('copart', 'premium', 'wire', 'salvage'), combo('iaai', 'basic', 'card', 'clean'),
+    ],
+  };
+  const tier = (f: CalcForm) => [f.auction, f.member_type, f.payment_type, f.title_type];
+
+  it('only what exists with the choices before is offered', () => {
+    const start = filled({ auction: 'copart', member_type: 'basic' });
+    expect(tierValues(start, options, 'member_type')).toEqual(['basic', 'premium', 'premium']);
+    expect(tierValues(start, options, 'payment_type')).toEqual(['card']);
+    expect(tierValues(start, RATES.options, 'payment_type')).toBeNull();
+  });
+  it('an impossible choice moves to the default one, otherwise to the first that exists', () => {
+    expect(tier(withTier(filled({ auction: 'copart', member_type: 'premium', payment_type: 'card', title_type: 'clean' }), options)))
+      .toEqual(['copart', 'premium', 'wire', 'clean']);
+    expect(tier(withTier(filled({ auction: 'iaai', member_type: 'premium', payment_type: 'wire', title_type: 'salvage' }), options)))
+      .toEqual(['iaai', 'basic', 'card', 'clean']);
+    expect(tier(withTier(filled({ auction: 'copart', member_type: 'premium', payment_type: 'wire', title_type: 'x' }), options)))
+      .toEqual(['copart', 'premium', 'wire', 'salvage']);
+  });
+  it('a possible choice and a form without the list stay as they are', () => {
+    const kept = filled({ auction: 'copart', member_type: 'premium', payment_type: 'wire', title_type: 'clean' });
+    expect(withTier(kept, options)).toEqual(kept);
+    expect(withTier(kept, RATES.options)).toBe(kept);
+  });
+  it('the form of a link starts from an existing set', () => {
+    expect(tier(form('auction=iaai&title_type=salvage', { ...RATES, options }))).toEqual(['iaai', 'basic', 'card', 'clean']);
+  });
+});

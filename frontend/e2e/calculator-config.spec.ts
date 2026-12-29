@@ -67,21 +67,21 @@ test.describe('Calculator: rate date and "not included" (9.51)', () => {
 });
 
 test.describe('Calculator: reference data from the API', () => {
-  test('F7: reference data loads together with the HTML, before JS, and only once', async ({ page, calculatorPage }) => {
+  test('the form is in the first HTML, and opens once JS runs', async ({ page, calculatorPage }) => {
     let calls = 0;
     page.on('request', (r) => { if (isRates(new URL(r.url()))) calls += 1; });
     let releaseJs = () => {};
     const jsHeld = new Promise<void>((resolve) => { releaseJs = resolve; });
     await page.route('**/_next/static/**/*.js*', async (route) => { await jsHeld; await route.continue(); });
 
-    const options = page.waitForResponse((r) => isRates(new URL(r.url())));
     await page.goto('/calculator', { waitUntil: 'commit' });
-    expect((await options).status()).toBe(200);
-    await expect(calculatorPage.submitButton).toHaveCount(0); // no JS yet, so no form
+    await expect(calculatorPage.submitButton).toBeVisible();
+    await expect(calculatorPage.submitButton).toBeDisabled();
+    await expect(calculatorPage.price).toBeDisabled();
 
     releaseJs();
-    await expect(calculatorPage.submitButton).toBeVisible();
-    expect(calls).toBe(1);
+    await expect(calculatorPage.submitButton).toBeEnabled();
+    await expect.poll(() => calls).toBe(1);
   });
 
   test('seed tariffs unverified — banner on the form and in the result', async ({ page, calculatorPage }) => {
@@ -163,6 +163,35 @@ test.describe('Calculator: reference data from the API', () => {
     await page.getByText('Параметри збору аукціону').click();
     await expect(page.getByLabel('Тип титулу')).toBeVisible();
     await expect(page.getByLabel('Тип титулу').locator('option[value="clean"]')).toHaveCount(0);
+  });
+
+  test('only auction fee sets that exist can be chosen; a choice that became impossible moves', async ({ page, calculatorPage }) => {
+    await patchRates(page, (b) => {
+      const sets = [['copart', 'premium', 'secured', 'salvage'], ['iaai', 'non_member', 'unsecured', 'clean']]
+        .map(([auction, member_type, payment_type, title_type]) => ({ auction, member_type, payment_type, title_type }));
+      const option = (value: string) => ({ value, label: value });
+      return {
+        ...b,
+        options: {
+          ...b.options,
+          auctions: ['copart', 'iaai'].map(option),
+          member_types: ['premium', 'non_member'].map(option),
+          payment_types: ['secured', 'unsecured'].map(option),
+          title_types: ['salvage', 'clean'].map(option),
+          combinations: sets,
+        },
+      };
+    });
+    await calculatorPage.goto();
+    await page.getByText('Параметри збору аукціону').click();
+    const member = page.getByLabel('Тип учасника');
+    await expect(member.locator('option[value="non_member"]')).toBeDisabled();
+
+    await page.getByLabel('Аукціон', { exact: true }).selectOption('iaai');
+    await expect(member).toHaveValue('non_member');
+    await expect(page.getByLabel('Тип оплати')).toHaveValue('unsecured');
+    await expect(page.getByLabel('Тип титулу')).toHaveValue('clean');
+    await expect(member.locator('option[value="premium"]')).toBeDisabled();
   });
 
   test('rate labels come from the response: petrol «Мито 10%», electric «Мито 0%»', async ({ page, calculatorPage }) => {

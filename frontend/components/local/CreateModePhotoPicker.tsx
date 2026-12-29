@@ -73,7 +73,7 @@ export default function CreateModePhotoPicker({ config, files, onChange }: {
                 type="button"
                 onClick={() => remove(i)}
                 className="absolute top-1 right-1 bg-card/90 hover:bg-card text-destructive text-xs font-medium w-8 h-8 rounded-full flex items-center justify-center opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-opacity"
-                aria-label="Видалити фото"
+                aria-label={`Видалити фото ${i + 1}`}
               >
                 ✕
               </button>

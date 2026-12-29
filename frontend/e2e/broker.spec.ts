@@ -17,13 +17,13 @@ const row = (page: Page, name: string) => page.getByTestId('broker-lead-item').f
 // The list is paginated, and other specs create requests: we look for the seeded request by its unique name,
 // not on the first page.
 async function searchLeads(page: Page, text: string) {
-  await page.getByLabel('Ім’я або телефон').fill(text);
+  await page.getByLabel('Ім’я, телефон або номер заявки').fill(text);
   await page.getByRole('button', { name: 'Знайти' }).click();
 }
 
 async function openXssLead(page: Page) {
   await page.goto('/broker/leads');
-  await page.getByLabel('Ім’я або телефон').fill('Гість XSS');
+  await page.getByLabel('Ім’я, телефон або номер заявки').fill('Гість XSS');
   await page.getByRole('button', { name: 'Знайти' }).click();
   await expect(page).not.toHaveURL(/search=/);
   await row(page, XSS_LEAD).getByRole('link').click();

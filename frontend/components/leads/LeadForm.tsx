@@ -7,7 +7,7 @@ import { trackEvent } from '@/lib/analytics';
 import { sendMetric } from '@/lib/metrics';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ApiError } from '@/api/client';
+import { ApiError, TimeoutError } from '@/api/client';
 import { fetchSiteSettings } from '@/lib/site-settings-client';
 import { leadsApi } from '@/api/leads';
 import { useAuth } from '@/lib/auth-context';
@@ -324,6 +324,8 @@ export default function LeadForm({
       } else if (err instanceof ApiError && err.status === 503) {
         setServerDown(true);
         setGeneral('');
+      } else if (err instanceof TimeoutError) {
+        setGeneral(err.message); // the key stays: a repeat by hand does not make a second request
       } else {
         setGeneral(GENERAL_ERROR);
       }

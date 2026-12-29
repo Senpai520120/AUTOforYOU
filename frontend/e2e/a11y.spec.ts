@@ -248,6 +248,8 @@ test.describe('Listing form: photos', () => {
     expect(alts).toEqual(['Фото 1 з 3', 'Фото 2 з 3', 'Фото 3 з 3']);
 
     const del = page.getByRole('button', { name: 'Видалити фото' });
+    // Each button names its photo.
+    for (const n of [1, 2, 3]) await expect(page.getByRole('button', { name: `Видалити фото ${n}`, exact: true })).toBeVisible();
     for (let left = 3; left > 0; left--) {
       await del.first().click();
       await expect(del).toHaveCount(left - 1);
