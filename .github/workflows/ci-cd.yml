@@ -400,12 +400,12 @@ jobs:
           rm -f backups/.last_verify
           sed -i 's/^BACKUP_ENCRYPTION_PASSPHRASE=.*/BACKUP_ENCRYPTION_PASSPHRASE=wrong-passphrase/' .env.e2e
           if ./scripts/backup-verify.sh --from-remote 2> verify_err.log; then echo "wrong passphrase must fail" >&2; exit 1; fi
-          grep -q "расшифровка не удалась" verify_err.log   # the cause of refusal is decryption, not network or bucket
+          grep -q "decryption failed" verify_err.log   # the cause of refusal is decryption, not network or bucket
           test ! -e backups/.last_verify
-          # Encryption password not set while the bucket is set: exit code != 0, «шифрование не настроено» goes to the log.
+          # Encryption password not set while the bucket is set: exit code != 0, «encryption is not configured» goes to the log.
           sed -i 's/^BACKUP_ENCRYPTION_PASSPHRASE=.*/BACKUP_ENCRYPTION_PASSPHRASE=/' .env.e2e
           if ./scripts/backup.sh --now 2> err.log; then echo "no passphrase must fail" >&2; exit 1; fi
-          grep -q "шифрование не настроено" err.log
+          grep -q "encryption is not configured" err.log
           # Healthcheck: fresh marker = healthy; marker older than 26 hours = unhealthy.
           $DC run --rm -T --no-deps --entrypoint sh backup -c 'touch /backups/.last_success && /usr/local/bin/healthcheck.sh'
           if $DC run --rm -T --no-deps --entrypoint sh backup -c 'touch -t 202001010000 /backups/.last_success && /usr/local/bin/healthcheck.sh'; then
