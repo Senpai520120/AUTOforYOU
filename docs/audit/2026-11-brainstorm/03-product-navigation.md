@@ -1,150 +1,150 @@
-# 03 — Навигация и видимость функционала (продуктовый аудит, 2026-11-28)
+# 03 — Navigation and visibility of features (product audit, 2026-11-28)
 
-Вопрос владельца: «на главной 4 ссылки на калькулятор, остального не видно». Сверка «что сайт умеет» и «что видит пользователь». Код не менялся.
+The owner's question: «на главной 4 ссылки на калькулятор, остального не видно» («the home page has 4 links to the calculator, the rest is not visible»). Comparison of «what the site can do» and «what the user sees». The code was not changed.
 
-## 0. Короткий вывод
+## 0. Short conclusion
 
-- Жалоба подтверждается, и на деле хуже: в состоянии «как в проде» (`.env.example`: все флаги `false`, лендинги и «Як працює пригон» не опубликованы) **посетитель видит ровно одну функцию — калькулятор**. На главной и в шапке 5 точек входа в `/calculator`, а вторая карточка «Каталог Україна — незабаром» ведёт в никуда.
-- Причин три:
-  1. **Флаги заморозки** (сознательные): `LOTS/B2B/DEALERS/SHIPMENTS/C2C_*` = false. Бэкенд отвечает 404 (`core/middleware.py:10-19`, `:65-77`).
-  2. **Видимость зависит от контента в админке**: `/prigon` и `/how-it-works` показываются, только если есть опубликованные записи (`MobileNav.tsx:31`, `Footer.tsx:54-60`).
-  3. **Настоящие дыры навигации**: страницы, на которые никто не ссылается даже при включённом флаге (`/dealers/apply`, `/me/shipments`, частично `/listings`, `/b2b`), и главная, которая не ведёт ни в кабинет, ни на заявку брокеру, ни в Telegram-бот.
+- The complaint is confirmed, and in fact it is worse: in the state «as in production» (`.env.example`: all flags `false`, landings and «Як працює пригон» not published) **the visitor sees exactly one function — the calculator**. On the home page and in the header there are 5 entry points to `/calculator`, and the second card «Каталог Україна — незабаром» («coming soon») leads nowhere.
+- There are three reasons:
+  1. **Freeze flags** (deliberate): `LOTS/B2B/DEALERS/SHIPMENTS/C2C_*` = false. The backend answers 404 (`core/middleware.py:10-19`, `:65-77`).
+  2. **Visibility depends on the content in the admin**: `/prigon` and `/how-it-works` are shown only if there are published records (`MobileNav.tsx:31`, `Footer.tsx:54-60`).
+  3. **Real navigation holes**: pages that nobody links to even with the flag on (`/dealers/apply`, `/me/shipments`, partly `/listings`, `/b2b`), and the home page, which leads neither to the cabinet, nor to the request for the broker, nor to the Telegram bot.
 
-## 1. Компоненты навигации
+## 1. Navigation components
 
-| Компонент | Файл | Что содержит |
+| Component | File | What it contains |
 |---|---|---|
-| Шапка | `frontend/components/layout/Header.tsx` | логотип, nav из `getNavLinks`, кнопка «Порахувати» (`:60`), колокольчик `/me/notifications` (`:65`), чат `/me/messages` только при `c2c.social` (`:74`), `/me` (`:82`), Увійти/Реєстрація (`:96-97`) |
-| Список ссылок nav | `frontend/components/layout/MobileNav.tsx:27-36` | `/ua` (если `c2c.enabled`), `/prigon` (если есть лендинги), `/calculator` (всегда), `/broker/leads` (broker/admin) |
-| Бургер | `MobileNav.tsx:45-102` | те же ссылки + «Кабінет» (`:89`) / вход-регистрация |
-| Подвал | `frontend/components/layout/Footer.tsx` | Telegram-канал и бот (`:24-25`), «Як працює пригон», `/prigon`, «Про нас», FAQ (`:56-59`, всё условно), 5 юр. страниц (`:63-67`) |
-| Кабинет | `frontend/app/me/MeDashboard.tsx:71-89` | 13 плиток. 4 C2C-плитки скрыты без `c2c.social` (`:70`, `:86`). `/broker/leads` для брокера (`:87`) |
+| Header | `frontend/components/layout/Header.tsx` | logo, nav from `getNavLinks`, button «Порахувати» (`:60`), bell `/me/notifications` (`:65`), chat `/me/messages` only with `c2c.social` (`:74`), `/me` (`:82`), «Увійти/Реєстрація» (`:96-97`) |
+| Nav links list | `frontend/components/layout/MobileNav.tsx:27-36` | `/ua` (if `c2c.enabled`), `/prigon` (if there are landings), `/calculator` (always), `/broker/leads` (broker/admin) |
+| Burger | `MobileNav.tsx:45-102` | the same links + «Кабінет» (`:89`) / login-registration |
+| Footer | `frontend/components/layout/Footer.tsx` | Telegram channel and bot (`:24-25`), «Як працює пригон», `/prigon`, «Про нас», FAQ (`:56-59`, all conditional), 5 legal pages (`:63-67`) |
+| Cabinet | `frontend/app/me/MeDashboard.tsx:71-89` | 13 tiles. 4 C2C tiles are hidden without `c2c.social` (`:70`, `:86`). `/broker/leads` for the broker (`:87`) |
 
-**Нет** в шапке пунктов «Продати авто», «Як це працює», «Відстежити авто», «Для дилерів» и «Каталог лотів».
+**No** items in the header for «Продати авто» (sell a car), «Як це працює» (how it works), «Відстежити авто» (track a car), «Для дилерів» (for dealers) and «Каталог лотів» (lot catalogue).
 
-## 2. Карта маршрутов (42 `page.tsx`)
+## 2. Route map (42 `page.tsx`)
 
-Колонки: Ш — шапка/бургер, Ф — футер, Г — главная `app/page.tsx`, К — кабинет `/me`. «+» — ссылка есть, «у» — есть при условии.
+Columns: H — header/burger, F — footer, M — main `app/page.tsx`, C — cabinet `/me`. «+» — the link exists, «c» — exists under a condition.
 
-| Маршрут | Доступ / флаг | Назначение | Ш | Ф | Г | К |
+| Route | Access / flag | Purpose | H | F | M | C |
 |---|---|---|---|---|---|---|
-| `/` | публичный | главная | лого | – | – | – |
-| `/calculator` | публичный | калькулятор «под ключ» + форма заявки после расчёта (`CalcBreakdown.tsx:101,117`) | + ×2 | – | + ×3 | – |
-| `/prigon` | публичный, есть только при опубликованных лендингах | индекс SEO-страниц моделей | у | у | у (`PopularModels`) | – |
-| `/prigon/[slug]` | то же | лендинг модели: расчёт, FAQ, заявка (`prigon/[slug]/page.tsx:91,108`) | – | – | у | – |
-| `/how-it-works` | публичный, контент `content` (`published`) | шаги пригона + FAQ | – | у | **–** | – |
-| `/about` | публичный, 404 без `about_text` (`about/page.tsx:26`) | о компании | – | у | – | – |
-| `/terms` `/rules` `/refund` `/privacy` `/cookies` | публичные | юр. документы | – | + | – | – |
-| `/ua` | `C2C_ENABLED` (без него «Скоро», `components/c2c/gates.tsx:30-41`) | каталог объявлений по Украине, «Зберегти пошук» (`ua/page.tsx:79`) | у | – | у (`page.tsx:154`) | – |
-| `/local/[id]` | C2C | карточка C2C, обране (`LocalListingDetail.tsx:102`), продавец | – | – | – | – |
-| `/local/new` | вход + `C2C_PUBLIC_POSTING_ENABLED` | подать объявление | – | – | **–** | у (через «Мої оголошення») |
-| `/local/[id]/edit` | вход, владелец | редактирование | – | – | – | у |
-| `/sellers/[id]` | C2C (`sellers/[id]/page.tsx:55`) | профиль продавца | – | – | – | – |
-| `/listings` | `LOTS_ENABLED` (`listings/layout.tsx:8`) | каталог лотов США | **–** | **–** | **–** | – |
-| `/listings/[id]` | `LOTS_ENABLED` | карточка лота, обране (`ListingDetail.tsx:132`) | – | – | – | у (`me/leads/page.tsx:72`) |
-| `/b2b` | вход + verified dealer/admin + `B2B_ENABLED` (`b2b/layout.tsx:14`) | оптовая доска | – | – | – | **–** |
-| `/dealers/apply` | вход + `DEALERS_ENABLED` (`dealers/layout.tsx:14`) | заявка стать дилером | **–** | **–** | **–** | **–** |
-| `/broker/leads`, `/broker/leads/[id]` | вход, роль broker/admin (API 403) | CRM заявок | у | – | – | у |
-| `/login` `/register` | публичные | вход/регистрация | + | – | – | – |
-| `/password-reset`, `/confirm` | публичные | сброс пароля | – | – | – | из `/login:99` |
-| `/verify-email` | по ссылке из письма | подтверждение email | – | – | – | баннер |
-| `/me` | вход | кабинет | + | – | – | – |
-| `/me/profile` `/security` `/data` | вход | профиль, пароль, ПДн/удаление | – | – | – | + |
-| `/me/notifications` | вход | уведомления | 🔔 | – | – | + |
-| `/me/messages` | вход + C2C social | переписка | у | – | – | у |
-| `/me/favorites` | вход | обране | – | – | – | + |
-| `/me/saved-searches` `/me/deals` `/me/local-listings` | вход + C2C social | поиски, сделки, мои объявления | – | – | – | у |
-| `/me/leads` | вход | мои заявки брокеру | – | – | – | + |
-| `/me/calculations` | вход | история расчётов | – | – | – | + |
-| `/me/trusted-shops` | вход | «Мої партнери» (СТО и т. п.) | – | – | – | + |
-| `/me/telegram` | вход | привязка Telegram-бота | – | – | – | + (и из `LocalListingForm.tsx:594`) |
-| `/me/shipments` | вход + `SHIPMENTS_ENABLED` (только API, страница не закрыта) | трекинг контейнера | **–** | **–** | **–** | **–** |
+| `/` | public | home page | logo | – | – | – |
+| `/calculator` | public | «turnkey» calculator + request form after the calculation (`CalcBreakdown.tsx:101,117`) | + ×2 | – | + ×3 | – |
+| `/prigon` | public, only when there are published landings | index of SEO pages of models | c | c | c (`PopularModels`) | – |
+| `/prigon/[slug]` | same | landing of a model: calculation, FAQ, request (`prigon/[slug]/page.tsx:91,108`) | – | – | c | – |
+| `/how-it-works` | public, content `content` (`published`) | steps of the import + FAQ | – | c | **–** | – |
+| `/about` | public, 404 without `about_text` (`about/page.tsx:26`) | about the company | – | c | – | – |
+| `/terms` `/rules` `/refund` `/privacy` `/cookies` | public | legal documents | – | + | – | – |
+| `/ua` | `C2C_ENABLED` (without it «Скоро» — «soon», `components/c2c/gates.tsx:30-41`) | catalogue of ads across Ukraine, «Зберегти пошук» (save search) (`ua/page.tsx:79`) | c | – | c (`page.tsx:154`) | – |
+| `/local/[id]` | C2C | C2C card, favourites (`LocalListingDetail.tsx:102`), seller | – | – | – | – |
+| `/local/new` | login + `C2C_PUBLIC_POSTING_ENABLED` | submit an ad | – | – | **–** | c (via «Мої оголошення») |
+| `/local/[id]/edit` | login, owner | editing | – | – | – | c |
+| `/sellers/[id]` | C2C (`sellers/[id]/page.tsx:55`) | seller profile | – | – | – | – |
+| `/listings` | `LOTS_ENABLED` (`listings/layout.tsx:8`) | catalogue of US lots | **–** | **–** | **–** | – |
+| `/listings/[id]` | `LOTS_ENABLED` | lot card, favourites (`ListingDetail.tsx:132`) | – | – | – | c (`me/leads/page.tsx:72`) |
+| `/b2b` | login + verified dealer/admin + `B2B_ENABLED` (`b2b/layout.tsx:14`) | wholesale board | – | – | – | **–** |
+| `/dealers/apply` | login + `DEALERS_ENABLED` (`dealers/layout.tsx:14`) | request to become a dealer | **–** | **–** | **–** | **–** |
+| `/broker/leads`, `/broker/leads/[id]` | login, role broker/admin (API 403) | CRM of requests | c | – | – | c |
+| `/login` `/register` | public | login/registration | + | – | – | – |
+| `/password-reset`, `/confirm` | public | password reset | – | – | – | from `/login:99` |
+| `/verify-email` | by the link from the email | email confirmation | – | – | – | banner |
+| `/me` | login | cabinet | + | – | – | – |
+| `/me/profile` `/security` `/data` | login | profile, password, personal data/deletion | – | – | – | + |
+| `/me/notifications` | login | notifications | 🔔 | – | – | + |
+| `/me/messages` | login + C2C social | correspondence | c | – | – | c |
+| `/me/favorites` | login | favourites | – | – | – | + |
+| `/me/saved-searches` `/me/deals` `/me/local-listings` | login + C2C social | searches, deals, my ads | – | – | – | c |
+| `/me/leads` | login | my requests to the broker | – | – | – | + |
+| `/me/calculations` | login | history of calculations | – | – | – | + |
+| `/me/trusted-shops` | login | «Мої партнери» (My partners) (service stations etc.) | – | – | – | + |
+| `/me/telegram` | login | linking the Telegram bot | – | – | – | + (and from `LocalListingForm.tsx:594`) |
+| `/me/shipments` | login + `SHIPMENTS_ENABLED` (only API, the page is not closed) | container tracking | **–** | **–** | **–** | **–** |
 
-## 3. Скрытый функционал
+## 3. Hidden functionality
 
-### 3.1 Флаги (бэкенд `core/settings.py:283-300`, фронт узнаёт их через site-settings `frontend/lib/types.ts:569-572`, `frontend/lib/c2c.ts:10-20`)
+### 3.1 Flags (backend `core/settings.py:283-300`, the front end learns them via site-settings `frontend/lib/types.ts:569-572`, `frontend/lib/c2c.ts:10-20`)
 
-| Флаг | Что закрывает | Почему (ROADMAP) |
+| Flag | What it closes | Why (ROADMAP) |
 |---|---|---|
-| `LOTS_ENABLED` | `/listings`, лоты в боте (`telegram_bot/handlers.py:74`, `tasks.py:33`) | 3.3 заморожено, нужен источник лотов. Блокер аудита B13 (публичный `seller` pk). Плюс 11.1: юр. вопрос ToS Copart/IAAI |
-| `B2B_ENABLED`, `DEALERS_ENABLED` | `/b2b`, `/dealers/apply` | 2.9 заморожено |
-| `SHIPMENTS_ENABLED` | `/api/v1/shipments/`, `/api/v1/auth/me/shipments/` | 2.10 заморожено. Блокер E8: чужие VIN/фото у наблюдателя |
-| `C2C_ENABLED` / `C2C_PUBLIC_POSTING_ENABLED` / `PAYMENTS_ENABLED` | `/ua`, `/local/*`, `/sellers/*`, сообщения, сделки, сохранённые поиски, промо | 6.7: волна 2, режим «засев» |
-| `VIN_REPORTS_ENABLED` | платные VIN-отчёты | 3.2a |
+| `LOTS_ENABLED` | `/listings`, lots in the bot (`telegram_bot/handlers.py:74`, `tasks.py:33`) | 3.3 frozen, a source of lots is needed. Blocker of audit B13 (public `seller` pk). Plus 11.1: legal question of Copart/IAAI ToS |
+| `B2B_ENABLED`, `DEALERS_ENABLED` | `/b2b`, `/dealers/apply` | 2.9 frozen |
+| `SHIPMENTS_ENABLED` | `/api/v1/shipments/`, `/api/v1/auth/me/shipments/` | 2.10 frozen. Blocker E8: other people's VINs/photos visible to an observer |
+| `C2C_ENABLED` / `C2C_PUBLIC_POSTING_ENABLED` / `PAYMENTS_ENABLED` | `/ua`, `/local/*`, `/sellers/*`, messages, deals, saved searches, promos | 6.7: wave 2, «seeding» mode |
+| `VIN_REPORTS_ENABLED` | paid VIN reports | 3.2a |
 
-Флагов `NEXT_PUBLIC_*` под фичи нет (есть только `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_SITE_URL`). Всё переключается через бэкенд без пересборки фронта. Это хорошо.
+There are no `NEXT_PUBLIC_*` flags for features (only `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_SITE_URL`). Everything is switched through the backend without rebuilding the front end. This is good.
 
-### 3.2 Готово и не за флагом, но не видно (приоритет показать)
+### 3.2 Done and not behind a flag, but not visible (priority to show)
 
-| P | Функция | Где есть | Проблема |
+| P | Function | Where it is | Problem |
 |---|---|---|---|
-| **P1** | Заявка брокеру («підбір під ключ») — основная конверсия бизнеса | только после расчёта (`CalcBreakdown.tsx:101,117`) и на лендинге | на главной нет CTA «Залишити заявку / Підібрати авто». Клиент, который не хочет считать сам, не может стать лидом |
-| **P1** | «Як працює пригон» + FAQ (`content`) | футер, условно (`Footer.tsx:56,59`), ссылка из калькулятора (`CalculatorHowWeCount.tsx:34`) | блок «Як це працює» на главной (`page.tsx:181-203`) хардкодит 4 шага и не ссылается на `/how-it-works`. В шапке пункта нет |
-| **P1** | Лендинги моделей `/prigon/[slug]` (`landings`) | шапка/футер/главная только при `hasLandings` | если в админке нет опубликованных страниц, раздела не существует. Нужно наполнение, а не код |
-| **P2** | Telegram-бот (`telegram_bot`: `/start` deep-link, `/latest`, контакт) и канал | только мелкий текст в реквизитах футера (`Footer.tsx:24-25`), `/me/telegram` | нет блока «Підпишіться» на главной и в калькуляторе. Это бесплатный канал удержания |
-| **P2** | Кабинет: история расчётов, мои заявки, статусы (`/me/calculations`, `/me/leads`) | только плитки `/me` | аноним не знает, зачем регистрироваться. Нет обещания «збережемо розрахунок і статус заявки» рядом с калькулятором |
-| **P2** | Обране (`favorites`) | сердечко только на карточках лотов и C2C (обе за флагами) | при закрытых флагах плитка `/me/favorites` в кабинете всегда пуста. Тупик |
-| **P3** | Уведомления (`notifications`) | колокольчик в шапке | работает, ок. Без C2C и лотов уведомлять почти не о чем |
-| **P3** | `/me/trusted-shops` «Мої партнери» | только кабинет | неочевидная функция без объяснения ценности |
+| **P1** | Request to the broker («підбір під ключ» — selection turnkey) — the main business conversion | only after the calculation (`CalcBreakdown.tsx:101,117`) and on the landing | there is no CTA «Залишити заявку / Підібрати авто» (leave a request / select a car) on the home page. A client who does not want to calculate by himself cannot become a lead |
+| **P1** | «Як працює пригон» + FAQ (`content`) | footer, conditionally (`Footer.tsx:56,59`), link from the calculator (`CalculatorHowWeCount.tsx:34`) | the block «Як це працює» on the home page (`page.tsx:181-203`) hardcodes 4 steps and does not link to `/how-it-works`. There is no item for it in the header |
+| **P1** | Model landings `/prigon/[slug]` (`landings`) | header/footer/home page only with `hasLandings` | if there are no published pages in the admin, the section does not exist. Content is needed, not code |
+| **P2** | Telegram bot (`telegram_bot`: `/start` deep-link, `/latest`, contact) and channel | only a small text in the footer details (`Footer.tsx:24-25`), `/me/telegram` | there is no block «Підпишіться» (subscribe) on the home page or in the calculator. This is a free retention channel |
+| **P2** | Cabinet: history of calculations, my requests, statuses (`/me/calculations`, `/me/leads`) | only tiles on `/me` | an anonymous user does not know why to register. There is no promise «збережемо розрахунок і статус заявки» (we will save the calculation and the request status) next to the calculator |
+| **P2** | Favourites (`favorites`) | the heart only on lot cards and C2C cards (both behind flags) | with closed flags the tile `/me/favorites` in the cabinet is always empty. A dead end |
+| **P3** | Notifications (`notifications`) | bell in the header | works, OK. Without C2C and lots there is almost nothing to notify about |
+| **P3** | `/me/trusted-shops` «Мої партнери» | only in the cabinet | a non-obvious function without an explanation of its value |
 
-### 3.3 За флагом и без точки входа даже после включения (чинить до разморозки)
+### 3.3 Behind a flag and without an entry point even after switching on (fix before unfreezing)
 
-| Функция | Факт | Что нужно |
+| Function | Fact | What is needed |
 |---|---|---|
-| Трекинг контейнера `/me/shipments` (`shipments`) | ни одной входящей ссылки (grep по `app/`, `components/`). Плитки в `MeDashboard.tsx:71-84` нет. При этом главная обещает «Контейнер відстежується в особистому кабінеті» (`app/page.tsx:67`). Страница не закрыта `requireModule`: при флаге off показывает ErrorState вместо 404 | плитка в `/me` по `shipments_enabled` + `requireModule('shipments')` в layout. До включения убрать обещание с главной |
-| Заявка дилера `/dealers/apply` | ни одной ссылки ни откуда | ссылка «Для дилерів» в футере/кабинете по `dealers_enabled` |
-| B2B-доска `/b2b` | единственная ссылка в `WholesaleHint.tsx:25`, которая видна только на `/listings` (тоже за флагом) | плитка в `/me` для `is_verified_dealer` |
-| Каталог лотов `/listings` | нет ни в шапке, ни на главной, ни в футере, даже при `LOTS_ENABLED=true`. Ссылки только из `/me/leads:72`, `sitemap.ts` | пункт шапки «Авто з США» по `lots_enabled`. Шаг 1 главной «Обираєте лот» (`page.tsx:47-50`) должен вести туда |
-| Подача C2C `/local/new` | вход только из `/ua` (`ua/page.tsx:82`, `LocalCatalogGrid.tsx:57`) и кабинета. На главной только текст «Подати своє — безкоштовно» внутри карточки `/ua` (`page.tsx:163`) | кнопка «Продати авто» в шапке при `postingEnabled` |
+| Container tracking `/me/shipments` (`shipments`) | not a single incoming link (grep over `app/`, `components/`). The tile in `MeDashboard.tsx:71-84` is absent. At the same time the home page promises «Контейнер відстежується в особистому кабінеті» (`app/page.tsx:67`). The page is not closed by `requireModule`: with the flag off it shows an ErrorState instead of 404 | a tile in `/me` by `shipments_enabled` + `requireModule('shipments')` in the layout. Until it is switched on, remove the promise from the home page |
+| Dealer request `/dealers/apply` | not a single link from anywhere | a link «Для дилерів» (for dealers) in the footer/cabinet by `dealers_enabled` |
+| B2B board `/b2b` | the only link is in `WholesaleHint.tsx:25`, which is visible only on `/listings` (also behind a flag) | a tile in `/me` for `is_verified_dealer` |
+| Lot catalogue `/listings` | not in the header, nor on the home page, nor in the footer, even with `LOTS_ENABLED=true`. Links only from `/me/leads:72`, `sitemap.ts` | a header item «Авто з США» by `lots_enabled`. Step 1 of the home page «Обираєте лот» (`page.tsx:47-50`) must lead there |
+| C2C submission `/local/new` | entry only from `/ua` (`ua/page.tsx:82`, `LocalCatalogGrid.tsx:57`) and the cabinet. On the home page only the text «Подати своє — безкоштовно» inside the `/ua` card (`page.tsx:163`) | a button «Продати авто» in the header with `postingEnabled` |
 
-## 4. Дубли и тупики
+## 4. Duplicates and dead ends
 
-### 4.1 CTA на калькулятор: их не 4, а 5 (на десктопе все видны одновременно)
+### 4.1 CTAs to the calculator: not 4 but 5 (on desktop all are visible at once)
 
-1. `frontend/components/layout/Header.tsx:60`: кнопка «Порахувати» (`PRIMARY_CTA_LABEL`, `lib/labels.ts:39`).
-2. `frontend/components/layout/MobileNav.tsx:32`: пункт nav «Калькулятор», в шапке рендерится через `Header.tsx:49`. При выключенном C2C и без лендингов это **единственный** пункт меню, и он стоит рядом с кнопкой из п. 1.
+1. `frontend/components/layout/Header.tsx:60`: button «Порахувати» (`PRIMARY_CTA_LABEL`, `lib/labels.ts:39`).
+2. `frontend/components/layout/MobileNav.tsx:32`: nav item «Калькулятор», rendered in the header via `Header.tsx:49`. With C2C off and without landings this is the **only** menu item, and it stands next to the button from item 1.
 3. `frontend/app/page.tsx:120`: hero «Порахувати вартість».
-4. `frontend/app/page.tsx:140`: карточка «Імпорт з аукціонів США» в «Два напрямки» ведёт на калькулятор, а не на описание услуги, каталог или `/prigon`.
-5. `frontend/app/page.tsx:229`: «Відкрити калькулятор» в «Що входить у розрахунок».
+4. `frontend/app/page.tsx:140`: card «Імпорт з аукціонів США» in «Два напрямки» leads to the calculator, not to a description of the service, the catalogue or `/prigon`.
+5. `frontend/app/page.tsx:229`: «Відкрити калькулятор» in «Що входить у розрахунок».
 
-Плюс `how-it-works/page.tsx:76` и `LeadCta` на лендингах. Дубль п. 1+2 в шапке и п. 4 бессмысленны. Hero и нижний CTA — нормальная пара.
+Plus `how-it-works/page.tsx:76` and `LeadCta` on the landings. The duplicates of items 1+2 in the header and item 4 are pointless. The hero and the bottom CTA are a normal pair.
 
-### 4.2 Сироты (нет входящих ссылок из UI)
-- `/dealers/apply` (полная сирота), `/me/shipments` (полная сирота).
-- `/listings` (только из кабинета и sitemap), `/b2b` (только из сироты `/listings`).
-- `/verify-email`, `/password-reset/confirm`: сироты по замыслу (переход из письма), это норма.
+### 4.2 Orphans (no incoming links from the UI)
+- `/dealers/apply` (a complete orphan), `/me/shipments` (a complete orphan).
+- `/listings` (only from the cabinet and sitemap), `/b2b` (only from the orphan `/listings`).
+- `/verify-email`, `/password-reset/confirm`: orphans by design (reached from the email), this is normal.
 
-### 4.3 Заглушки и тупики
-- Карточка «Каталог Україна — незабаром» (`app/page.tsx:169-175`): некликабельная, занимает половину блока «Два напрямки». В проде это 50% «направлений» главной.
-- `/ua`, `/local/*` при C2C off: `ComingSoon` (`components/c2c/gates.tsx:41`). Ссылок туда при off нет, ок.
-- `/me/favorites` при закрытых лотах и C2C: пусто всегда. `/me/leads` → «Переглянути лот» скрыт флагом (`me/leads/page.tsx:71`), ок.
-- `/dealers/apply`, `/b2b`, `/listings` при флаге off: 404 через `requireModule`, корректно. `/me/shipments` при off: ошибка API вместо 404, некорректно.
+### 4.3 Stubs and dead ends
+- The card «Каталог Україна — незабаром» (`app/page.tsx:169-175`): not clickable, takes half of the block «Два напрямки». In production this is 50% of the «directions» of the home page.
+- `/ua`, `/local/*` with C2C off: `ComingSoon` (`components/c2c/gates.tsx:41`). There are no links to them when it is off, OK.
+- `/me/favorites` with lots and C2C closed: always empty. `/me/leads` → «Переглянути лот» (view the lot) is hidden by the flag (`me/leads/page.tsx:71`), OK.
+- `/dealers/apply`, `/b2b`, `/listings` with the flag off: 404 through `requireModule`, correct. `/me/shipments` with it off: an API error instead of 404, incorrect.
 
-## 5. Пути персон (прод-состояние: флаги off)
+## 5. User paths (production state: flags off)
 
-**А. Покупатель авто из США** (основная аудитория)
-Главная → «Порахувати» → калькулятор → после расчёта форма заявки. Путь есть, но:
-- теряется, если ещё не выбрал лот: шаг 1 «Знаходите авто на Copart або IAAI» не даёт ни ссылки, ни подбора. «Хочу Camry до $15k» → только `/prigon`, а он может быть скрыт;
-- доверие (как работает, FAQ, о нас, отзывы) — только в футере и только при опубликованном контенте;
-- после заявки не знает, где смотреть статус: про `/me/leads` и трекинг на главной ни слова, хотя шаг 4 обещает кабинет.
+**A. Buyer of a car from the USA** (the main audience)
+Home page → «Порахувати» → calculator → after the calculation the request form. The path exists, but:
+- the user gets lost if he has not yet chosen a lot: step 1 «Знаходите авто на Copart або IAAI» (you find a car on Copart or IAAI) gives neither a link nor a selection. «Хочу Camry до $15k» (I want a Camry up to $15k) → only `/prigon`, and it may be hidden;
+- trust (how it works, FAQ, about us, reviews) — only in the footer and only when content is published;
+- after the request he does not know where to look at the status: nothing about `/me/leads` and tracking on the home page, although step 4 promises a cabinet.
 
-**Б. Покупатель авто в Украине (C2C)**
-При `C2C_ENABLED=false` пути нет: карточка «незабаром» без подписки «повідомити про запуск» (бот/email). При on: шапка «Каталог Україна» → `/ua` → фильтры, «Зберегти пошук» → `/local/[id]` → телефон/чат. Путь нормальный. В «засеве» кнопки «Зберегти пошук» и «Подати» скрыты корректно (`ua/page.tsx:75-76`), но покупателю не объясняют, что поиски и чат появятся позже.
+**B. Buyer of a car in Ukraine (C2C)**
+With `C2C_ENABLED=false` there is no path: the card «незабаром» (soon) without a subscription «повідомити про запуск» (notify about the launch) (bot/email). When on: header «Каталог Україна» → `/ua` → filters, «Зберегти пошук» → `/local/[id]` → phone/chat. The path is normal. In the «seeding» mode the buttons «Зберегти пошук» and «Подати» are hidden correctly (`ua/page.tsx:75-76`), but the buyer is not told that searches and chat will appear later.
 
-**В. Частный продавец**
-В шапке и на главной нет «Продати авто». Единственная подсказка — фраза в карточке `/ua`. Дальше `/ua` → «Подати» → вход → `/local/new`. В засеве подачи нет вовсе, и продавцу не говорят, как подать через менеджера. **Теряется на главной сразу.**
+**C. Private seller**
+There is no «Продати авто» in the header or on the home page. The only hint is a phrase in the `/ua` card. Then `/ua` → «Подати» → login → `/local/new`. In seeding there is no submission at all, and the seller is not told how to submit through a manager. **Lost on the home page right away.**
 
-**Г. Дилер / брокер**
-- Дилер: нет «Для дилерів» нигде, `/dealers/apply` не найти. После верификации `/b2b` виден только как подсказка на закрытом `/listings`. **Пути нет.**
-- Брокер (внутренняя роль): «Заявки» в шапке и плитка в кабинете (`MobileNav.tsx:34`, `MeDashboard.tsx:88`). Путь есть.
+**D. Dealer / broker**
+- Dealer: «Для дилерів» is nowhere, `/dealers/apply` cannot be found. After verification `/b2b` is visible only as a hint on the closed `/listings`. **There is no path.**
+- Broker (internal role): «Заявки» (requests) in the header and a tile in the cabinet (`MobileNav.tsx:34`, `MeDashboard.tsx:88`). The path exists.
 
-## 6. Рекомендации по структуре навигации
+## 6. Recommendations on the navigation structure
 
-1. **Шапка, один источник `getNavLinks`.** Пункты по намерениям, а не по инструментам:
-   `Пригон з США` (→ `/prigon` или страница услуги; при `lots_enabled` подменю «Лоти») · `Каталог Україна` (при C2C) · `Як це працює` (при published) · `Калькулятор`.
-   Убрать дубль: кнопку оставить «Залишити заявку» (лид) или «Порахувати», но не оба одинаковых href. При C2C+posting добавить кнопку «Продати авто».
-2. **Главная.** Hero: 2 CTA — «Порахувати вартість» и «Підібрати авто з менеджером» (якорь на `LeadForm`). Карточку «Імпорт» в «Два напрямки» вести на `/prigon`/`/how-it-works`. Карточку «незабаром» заменить на подписку (бот/канал) или убрать. Блок шагов связать с `/how-it-works`. Убрать фразу про трекинг контейнера, пока `SHIPMENTS_ENABLED=false`. Добавить блок «Telegram-бот» и «Особистий кабінет: розрахунки й статус заявки».
-3. **Футер.** Колонки «Покупцям / Продавцям / Дилерам / Компанія / Документи». «Для дилерів» → `/dealers/apply` по `dealers_enabled`.
-4. **Кабинет.** Плитки по флагам: `/me/shipments` (shipments), `/b2b` (verified dealer + b2b), «Стати дилером» (dealers, не дилер). `/me/favorites` скрывать, пока нет ни лотов, ни C2C.
-5. **Техдолг.** `requireModule('shipments')` для `/me/shipments`. Единая функция «видимые разделы» (флаги + роль + опубликованный контент) для шапки, футера, главной и кабинета, чтобы новая фича не осиротела. Тест-аудит: каждый `page.tsx` либо имеет входящую ссылку, либо в явном allowlist (письма, legal).
-6. **Контент (без кода, решает владелец):** опубликовать в админке «Як працює пригон», FAQ, «Про нас» и 5–10 лендингов `/prigon`. Только это добавит в шапку и футер 3–4 раздела.
+1. **Header, one source `getNavLinks`.** Items by intention, not by tool:
+   «Пригон з США» (→ `/prigon` or the service page; with `lots_enabled` a submenu «Лоти») · «Каталог Україна» (with C2C) · «Як це працює» (with published) · «Калькулятор».
+   Remove the duplicate: keep the button «Залишити заявку» (lead) or «Порахувати», but not both with the same href. With C2C+posting add the button «Продати авто».
+2. **Home page.** Hero: 2 CTAs — «Порахувати вартість» and «Підібрати авто з менеджером» (anchor to `LeadForm`). Lead the card «Імпорт» in «Два напрямки» to `/prigon`/`/how-it-works`. Replace the card «незабаром» with a subscription (bot/channel) or remove it. Link the block of steps to `/how-it-works`. Remove the phrase about container tracking while `SHIPMENTS_ENABLED=false`. Add a block «Telegram-бот» and «Особистий кабінет: розрахунки й статус заявки» (personal cabinet: calculations and request status).
+3. **Footer.** Columns «Покупцям / Продавцям / Дилерам / Компанія / Документи». «Для дилерів» → `/dealers/apply` by `dealers_enabled`.
+4. **Cabinet.** Tiles by flags: `/me/shipments` (shipments), `/b2b` (verified dealer + b2b), «Стати дилером» (become a dealer) (dealers, not a dealer yet). Hide `/me/favorites` while there are neither lots nor C2C.
+5. **Technical debt.** `requireModule('shipments')` for `/me/shipments`. A single function «visible sections» (flags + role + published content) for the header, footer, home page and cabinet, so that a new feature does not become an orphan. Test audit: each `page.tsx` either has an incoming link or is in an explicit allowlist (emails, legal).
+6. **Content (no code, decided by the owner):** publish in the admin «Як працює пригон», FAQ, «Про нас» and 5–10 landings `/prigon`. Only this will add 3–4 sections to the header and footer.

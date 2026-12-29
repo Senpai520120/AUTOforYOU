@@ -1,12 +1,12 @@
-# Аудит: 13 — Тесты
+# Audit: 13 — Tests
 
-Ветка `finish-site` @ `d4cbfab`, 2026-09-25. Тесты **не запускались** (их прогоняет основной агент). Всё ниже получено чтением кода.
+Branch `finish-site` @ `d4cbfab`, 2026-09-25. The tests were **not run** (the main agent runs them). Everything below was obtained by reading the code.
 
-## Состав
+## Composition
 
-### Django-тесты (433 теста, число посчитано по `def test_`)
+### Django tests (433 tests, the number counted by `def test_`)
 
-| Файл | Строк | Тестов | Классов |
+| File | Lines | Tests | Classes |
 |---|---:|---:|---:|
 | `local_listings/tests.py` | 1092 | 87 | 22 |
 | `pricing/tests.py` | 917 | 64 | 22 |
@@ -21,225 +21,225 @@
 | `shipments/tests.py` | 99 | 10 | 1 |
 | `payments/tests.py` | 66 | 8 | 1 |
 | `reports/tests.py` | 106 | 7 | 1 |
-| `cars/tests.py` | 2 | 0 | — пустая заглушка «Create your tests here» |
-| `vehicles/tests.py` | 2 | 0 | — пустая заглушка |
+| `cars/tests.py` | 2 | 0 | — empty stub «Create your tests here» |
+| `vehicles/tests.py` | 2 | 0 | — empty stub |
 | `tests/__init__.py` | 0 | — | — |
 
-В приложениях `favorites`, `notifications`, `saved_searches` и `core` своего `tests.py` нет. Их покрывает `tests/test_favorites_notifications_saved_searches.py`.
+The apps `favorites`, `notifications`, `saved_searches` and `core` have no `tests.py` of their own. They are covered by `tests/test_favorites_notifications_saved_searches.py`.
 
-В `.claude/worktrees/agent-a0e9aa80/` лежит старая копия репозитория со своими `tests.py` и `frontend/e2e/`. Каталог в `.gitignore:44`, у `.claude` нет `__init__.py`, поэтому `manage.py test` его, скорее всего, не подхватывает (не проверено прогоном). Но это источник путаницы при grep.
+In `.claude/worktrees/agent-a0e9aa80/` there is an old copy of the repository with its own `tests.py` and `frontend/e2e/`. The directory is in `.gitignore:44`, and `.claude` has no `__init__.py`, so `manage.py test` most likely does not pick it up (not verified by a run). But it is a source of confusion when grepping.
 
-### Playwright (33 теста в 6 файлах)
+### Playwright (33 tests in 6 files)
 
-| Файл | Строк | Тестов |
+| File | Lines | Tests |
 |---|---:|---:|
 | `frontend/e2e/catalog.spec.ts` | 92 | 5 |
 | `frontend/e2e/home.spec.ts` | 69 | 5 |
 | `frontend/e2e/negative.spec.ts` | 144 | 9 |
 | `frontend/e2e/register.spec.ts` | 74 | 5 |
 | `frontend/e2e/ssr.spec.ts` | 55 | 4 |
-| `frontend/e2e/test-1.spec.ts` | 59 | 5 (имя файла оставлено по решению владельца) |
-| `frontend/playwright.config.ts` | 46 | — один проект `chromium` (Desktop Chrome), `workers: 1`, без `globalSetup`, `storageState` и `webServer` |
+| `frontend/e2e/test-1.spec.ts` | 59 | 5 (the file name is kept by the owner's decision) |
+| `frontend/playwright.config.ts` | 46 | — one project `chromium` (Desktop Chrome), `workers: 1`, without `globalSetup`, `storageState` and `webServer` |
 
-### Документы
+### Documents
 
-- `docs/BACKEND_TESTS.md`, 171 строка.
-- `docs/TEST_CASES.md`, 235 строк.
-- CI: `.github/workflows/ci-cd.yml:58` запускает `manage.py test` на PostgreSQL. `:106-163` поднимает стек через `docker compose up` и запускает `npx playwright test` из `frontend/`.
+- `docs/BACKEND_TESTS.md`, 171 lines.
+- `docs/TEST_CASES.md`, 235 lines.
+- CI: `.github/workflows/ci-cd.yml:58` runs `manage.py test` on PostgreSQL. `:106-163` brings up the stack via `docker compose up` and runs `npx playwright test` from `frontend/`.
 
-## Функции (покрытие тестами)
+## Functions (test coverage)
 
-### Django: модуль → покрытие
+### Django: module → coverage
 
-| Модуль | Тестов | Что покрыто | Что не покрыто |
+| Module | Tests | What is covered | What is not covered |
 |---|---:|---|---|
-| `users` | 38 | Сервис заявки дилера и API: 201/409/401/400, статус заявки. B2B-доска для аноним/юзер/дилер/админ. Wholesale в каталоге. JWT logout и blacklist. Согласие при регистрации. Эскалация через `role`/`is_staff` (`users/tests.py:280-359`). Согласие на обработку ПД (`:364-397`) | `me/calculations`, `me/shipments`, `me/trusted-shops` (+`<pk>`): нет ни одного теста. `dealers/application/`: нет теста анонима и изоляции от чужого. Не проверяются смена пароля, сброс, лимит попыток входа, удаление аккаунта, выгрузка данных: этих функций нет |
-| `local_listings` | 87 | Подача → pending, модерация и ремодерация, лимит активных объявлений, права владельца PATCH/DELETE (403), «мои объявления», фильтры, VIN-prefill (NHTSA замокан), регионы, загрузка/удаление/primary фото (401/403, тип, лимит 15), срок действия и Celery-задачи, продвижение и колбэк LiqPay, сортировка TOP, контакт (401, pending → 404), антиспам, бан, видимость по статусам, N+1 | Лимит размера фото (`local_listings/views.py:280-295`) без теста. Нет подмены содержимого (не-картинка с `image/jpeg`) и нет EXIF. `images/<img_id>` от чужого листинга не проверен. Нет анонима на PATCH/DELETE/promote. Троттлинг `contact` не проверен. Фальшиво-зелёный `test_phone_not_in_list_response` (13-Q5) |
-| `pricing` | 64 | Коэффициент возраста, акциз бензин/дизель/EV/PHEV, пошлина, НДС, итог, только `Decimal`, аукционные сборы на stub-тирах, границы IAAI по seed (`:570-607`), дефолты сериализатора, сквозной расчёт на seed (через внутренние функции), инвалидация кэша, задача НБУ с моком `urlopen` | «Границы тиров» в `TestAuctionFeeBoundary` на деле не проверяются (13-Q6). Пенсионный сбор по брекетам не проверяется отдельно. Не проверено, что `Calculation` хранит снимок входов/ставок (CLAUDE.md п.3). Не проверено, что при пустых тарифах отдаётся честное «не настроено». Эндпоинт `pricing/rates/` без тестов |
-| `integrations` | 46 | Opendatabot без ключа → demo, с ключом → мок `httpx.get`, кэш RegistryReport, импорт лотов (Manual/Apify без токена, сервис, API 401/403/400), троттлинг (мок `allow_request`), идемпотентность `import_lot_task`, VIN-отчёт 401 | Разбор ответа `VinDecodeView`/NHTSA не проверен: есть только 429. Apify с токеном не проверен. Два теста без мока внешнего API (13-S9). Реальные лимиты троттлинга не проверены (13-Q11) |
-| `telegram_bot` | 41 | Модель токена привязки, `link-token` 401/200, рантайм бота через настоящий webhook+Dispatcher (`Bot.__call__` замокан), `/start`, `/help`, `/latest`, deep-link привязки (повтор, просрочка, мусор), middleware, `run_bot`, `send_notification`, `post_listing_to_channel`, сигнал автопоста, секрет webhook, пустой токен в тестах | `DELETE /api/v1/telegram/link/` (отвязка) без тестов. Нет уведомления брокеру о заявке: функции нет. Нет отправки в канал с успешным исходом (замоканным) |
-| `tests/test_e2e.py` | 38 | Цепочка регистрация → JWT → профиль. Калькулятор через API на seed (`:150-257`). LiqPay: checkout, валидный/невалидный колбэк, идемпотентность. B2B-гейтинг. Поток дилера. Троттлинг registry | Сумма чекаута приходит от клиента, и тесты считают это нормой (13-S6). `test_rates_date_in_response` проверяет `warning` (13-Q9). `test_within_limit_responds_normally` работает без мока провайдера (13-S9) |
-| `deals` | 31 | Сервис: propose/confirm/cancel/review, рейтинг и бейдж. API: список (401), propose, confirm, cancel, review, публичный рейтинг | **`listing-buyers/<id>/` отдаёт email покупателей и не имеет ни одного теста** (13-S1). Посторонний на confirm/cancel/review через API не проверен (есть только на уровне сервиса). `assertRaises(msg=)` не сверяет текст ошибки (13-Q7) |
-| `tests/test_favorites…` | 28 | Уведомления: сервис, API (401, изоляция), mark-read, уведомления из модерации и сообщений. Избранное: 401, изоляция, дубль, статус. Сохранённые поиски: 401, изоляция, удаление чужого (404), задача | `mark-read` с чужим `id`, `unread-count` 401, `favorites/status` 401, GET/PATCH чужого saved-search — без тестов. Тест «не дублирует» зелёный и при нуле уведомлений (13-Q8) |
-| `messaging` | 23 | Сервис переписки, непрочитанные, API: start (401/201/200/400), список (401, изоляция), деталь (403 чужому на GET и POST), mark read, unread-count 401 | Аноним на `conversations/<pk>/` не проверен. Переписка по импортным листингам (`listing_type='import'`) не проверена. Троттлинг `messages` не проверен |
-| `listings` | 12 | Wholesale-деталь → 404, N+1 каталога, CHECK-ограничения статуса/канала/валюты | `listings/create/`: кто может создать импортный листинг, не проверено (13-S12) |
-| `shipments` | 10 | 401 аноним, посторонний → пустой список / 404, VIN не утекает через shipments, watcher и staff | VIN утекает через `/api/v1/vehicles/`: этот путь не покрыт (13-S5) |
-| `payments` | 8 | Валидация checkout: сумма (нечисловая, 0, отрицательная), валюта, purpose, несуществующий листинг | Нет теста «сервер сам считает сумму» (issue #24). Нет теста на чужой листинг/purpose. Колбэк проверяется только в `local_listings` и `tests/test_e2e.py` |
-| `reports` | 7 | Жалоба на листинг/пользователя, 401, дубль, без цели, обе цели, на себя | Админ-действия `hide_listing`/`ban_reported_user` (признано в `BACKEND_TESTS.md:169`) |
-| `vehicles` | 0 | — | `VehicleListView`/`VehicleDetailView` (AllowAny, отдают VIN) — `vehicles/views.py:11-23` |
-| `cars` (legacy) | 0 | — | Известно: legacy, `/api/calculate/` на хардкод-ставках. Тестов нет |
-| `favorites`/`notifications`/`saved_searches`/`core` | — | через `tests/` | нет собственных `tests.py` |
+| `users` | 38 | The service of the dealer request and the API: 201/409/401/400, status of the request. The B2B board for anonymous/user/dealer/admin. Wholesale in the catalogue. JWT logout and blacklist. Consent at registration. Escalation through `role`/`is_staff` (`users/tests.py:280-359`). Consent to the processing of personal data (`:364-397`) | `me/calculations`, `me/shipments`, `me/trusted-shops` (+`<pk>`): not a single test. `dealers/application/`: no test for an anonymous user and for isolation from someone else's. Password change, reset, login attempt limit, account deletion, data export are not checked: these functions do not exist |
+| `local_listings` | 87 | Submission → pending, moderation and re-moderation, limit of active ads, owner's rights PATCH/DELETE (403), «my ads», filters, VIN-prefill (NHTSA mocked), regions, upload/deletion/primary photo (401/403, type, limit 15), validity term and Celery tasks, promotion and LiqPay callback, TOP sorting, contact (401, pending → 404), anti-spam, ban, visibility by statuses, N+1 | The photo size limit (`local_listings/views.py:280-295`) without a test. No substitution of content (a non-image with `image/jpeg`) and no EXIF. `images/<img_id>` of someone else's listing is not checked. No anonymous test for PATCH/DELETE/promote. Throttling of `contact` is not checked. A false-green `test_phone_not_in_list_response` (13-Q5) |
+| `pricing` | 64 | Age coefficient, excise petrol/diesel/EV/PHEV, duty, VAT, total, only `Decimal`, auction fees on stub tiers, IAAI boundaries by seed (`:570-607`), serializer defaults, end-to-end calculation on the seed (via internal functions), cache invalidation, NBU task with a mock of `urlopen` | «Tier boundaries» in `TestAuctionFeeBoundary` are in fact not checked (13-Q6). The pension fee by brackets is not checked separately. It is not verified that `Calculation` stores a snapshot of the inputs/rates (CLAUDE.md item 3). It is not verified that with empty tariffs an honest «не настроено» (not configured) is returned. The endpoint `pricing/rates/` has no tests |
+| `integrations` | 46 | Opendatabot without a key → demo, with a key → a mock of `httpx.get`, cache of RegistryReport, import of lots (Manual/Apify without a token, service, API 401/403/400), throttling (mock of `allow_request`), idempotency of `import_lot_task`, VIN report 401 | The parsing of the response of `VinDecodeView`/NHTSA is not checked: there is only 429. Apify with a token is not checked. Two tests without a mock of an external API (13-S9). Real throttling limits are not checked (13-Q11) |
+| `telegram_bot` | 41 | The model of the link token, `link-token` 401/200, the bot runtime through a real webhook+Dispatcher (`Bot.__call__` mocked), `/start`, `/help`, `/latest`, the deep-link of linking (repeat, expired, garbage), middleware, `run_bot`, `send_notification`, `post_listing_to_channel`, the auto-posting signal, the webhook secret, the empty token in tests | `DELETE /api/v1/telegram/link/` (unlinking) without tests. There is no notification to the broker about a request: the function does not exist. No sending to the channel with a successful outcome (mocked) |
+| `tests/test_e2e.py` | 38 | The chain registration → JWT → profile. Calculator through the API on the seed (`:150-257`). LiqPay: checkout, valid/invalid callback, idempotency. B2B gating. The dealer flow. Throttling of registry | The checkout sum comes from the client, and the tests treat this as normal (13-S6). `test_rates_date_in_response` checks `warning` (13-Q9). `test_within_limit_responds_normally` works without a mock of the provider (13-S9) |
+| `deals` | 31 | Service: propose/confirm/cancel/review, rating and badge. API: list (401), propose, confirm, cancel, review, public rating | **`listing-buyers/<id>/` returns the buyers' emails and has not a single test** (13-S1). An outsider on confirm/cancel/review through the API is not checked (only at the service level). `assertRaises(msg=)` does not check the error text (13-Q7) |
+| `tests/test_favorites…` | 28 | Notifications: service, API (401, isolation), mark-read, notifications from moderation and messages. Favourites: 401, isolation, duplicate, status. Saved searches: 401, isolation, deletion of someone else's (404), task | `mark-read` with a foreign `id`, `unread-count` 401, `favorites/status` 401, GET/PATCH of someone else's saved search — without tests. The test «does not duplicate» is green even with zero notifications (13-Q8) |
+| `messaging` | 23 | Service of correspondence, unread, API: start (401/201/200/400), list (401, isolation), detail (403 to a stranger on GET and POST), mark read, unread-count 401 | The anonymous user on `conversations/<pk>/` is not checked. Correspondence on import listings (`listing_type='import'`) is not checked. Throttling of `messages` is not checked |
+| `listings` | 12 | Wholesale detail → 404, N+1 of the catalogue, CHECK constraints of status/channel/currency | `listings/create/`: who can create an import listing is not checked (13-S12) |
+| `shipments` | 10 | 401 for an anonymous user, a stranger → empty list / 404, VIN does not leak through shipments, watcher and staff | VIN leaks through `/api/v1/vehicles/`: this path is not covered (13-S5) |
+| `payments` | 8 | Validation of checkout: sum (non-numeric, 0, negative), currency, purpose, non-existent listing | No test «the server calculates the sum itself» (issue #24). No test for someone else's listing/purpose. The callback is checked only in `local_listings` and `tests/test_e2e.py` |
+| `reports` | 7 | Report on a listing/user, 401, duplicate, without a target, both targets, on oneself | Admin actions `hide_listing`/`ban_reported_user` (admitted in `BACKEND_TESTS.md:169`) |
+| `vehicles` | 0 | — | `VehicleListView`/`VehicleDetailView` (AllowAny, they return VIN) — `vehicles/views.py:11-23` |
+| `cars` (legacy) | 0 | — | Known: legacy, `/api/calculate/` on hardcoded rates. No tests |
+| `favorites`/`notifications`/`saved_searches`/`core` | — | through `tests/` | no own `tests.py` |
 
-### Playwright: spec → сценарии → может ли реально упасть
+### Playwright: spec → scenarios → can it really fail
 
-| Spec-файл | Тестов | Сценарии | Может ли реально упасть |
+| Spec file | Tests | Scenarios | Can it really fail |
 |---|---:|---|---|
-| `catalog.spec.ts` | 5 | `/listings` 200 + h1. Демо-баннера нет на каталоге. Форма калькулятора с подписанными полями + баннер. Расчёт даёт полную разбивку и итог. 404 на неизвестный маршрут | **Да**, все 5. Проверка отсутствия баннера (`:28`) мгновенная, но баннер SSR, так что допустимо. Расчёт зависит от seed-тарифов стека (`docker/entrypoint.sh:20-22`), это данные, а не сеть |
-| `home.spec.ts` | 5 | Hero → `/calculator`. «Два напрямки» → `/listings` и `/ua`. 4 шага. Блок стоимости → калькулятор. Футер | **Да**. Проверки видимых текстов и `href`, переходы реальные |
-| `negative.spec.ts` | 9 | Регистрация: невалидный email, разные пароли, повторный email, простой пароль. Калькулятор: отрицательная цена, буквы, объём > max, год < 1990, пустая форма | **Частично.** «Разные пароли» падает честно. «Повторный email» и «простой пароль» проверяют только `.text-red-600` (13-Q4). Четыре теста калькулятора падают только при снятии `min`/`max`/`type`: отсутствие результата проверяется мгновенно, отправку при `noValidate` они не заметят (13-Q3). **«Пустая форма» (`:136-143`) фальшиво-зелёный** (13-Q2) |
-| `register.spec.ts` | 5 | Поля и чекбокс. Без согласия не отправляется. Ссылки на `/terms` и `/privacy` (новая вкладка). Футер с 4 юр. ссылками | **4 из 5 да.** **«Без згоди» (`:22-34`) фальшиво-зелёный**: `toHaveURL(/register/)` выполняется мгновенно, `not.toBeChecked` тривиален, email фиксированный (13-Q1) |
-| `ssr.spec.ts` | 4 | `/ua` и `/listings` без JS (нет скелетона), главная без JS, sitemap | **Да.** Sitemap проверяется подстрокой `'/ua'` (`:51`), это слабо (13-Q16) |
-| `test-1.spec.ts` | 5 | Лого → `/`. Три ссылки навигации. Гостю видны вход и регистрация. Гостю не видны кабинетные ссылки. Переход в `/ua` | **Да**. «Не показаны разделы кабинета» — проверка отсутствия, но в паре с «показаны вход/регистрация» осмысленна |
+| `catalog.spec.ts` | 5 | `/listings` 200 + h1. There is no demo banner in the catalogue. The calculator form with labelled fields + banner. The calculation gives a full breakdown and the total. 404 on an unknown route | **Yes**, all 5. The check of the absence of the banner (`:28`) is instant, but the banner is SSR, so it is acceptable. The calculation depends on the seed tariffs of the stack (`docker/entrypoint.sh:20-22`); this is data, not network |
+| `home.spec.ts` | 5 | Hero → `/calculator`. «Два напрямки» (two directions) → `/listings` and `/ua`. 4 steps. The cost block → calculator. Footer | **Yes**. The checks of visible texts and `href`, the transitions are real |
+| `negative.spec.ts` | 9 | Registration: invalid email, different passwords, repeated email, simple password. Calculator: negative price, letters, volume > max, year < 1990, empty form | **Partly.** «Different passwords» fails honestly. «Repeated email» and «simple password» check only `.text-red-600` (13-Q4). Four calculator tests fail only when `min`/`max`/`type` are removed: the absence of a result is checked instantly, they will not notice submission with `noValidate` (13-Q3). **«Empty form» (`:136-143`) is false-green** (13-Q2) |
+| `register.spec.ts` | 5 | Fields and checkbox. Without consent it is not submitted. Links to `/terms` and `/privacy` (new tab). Footer with 4 legal links | **4 of 5 yes.** **«Without consent» (`:22-34`) is false-green**: `toHaveURL(/register/)` runs instantly, `not.toBeChecked` is trivial, the email is fixed (13-Q1) |
+| `ssr.spec.ts` | 4 | `/ua` and `/listings` without JS (no skeleton), home page without JS, sitemap | **Yes.** The sitemap is checked by the substring `'/ua'` (`:51`), which is weak (13-Q16) |
+| `test-1.spec.ts` | 5 | Logo → `/`. Three navigation links. A guest sees login and registration. A guest does not see cabinet links. Transition to `/ua` | **Yes**. «The cabinet sections are not shown» is a check of absence, but together with «login/registration are shown» it is meaningful |
 
-Нет ни одного авторизованного e2e-сценария: `globalSetup`/`storageState` отсутствуют (`playwright.config.ts:10-46`). Мобильного проекта нет (`playwright.config.ts:40-45`). Нет `webServer`: стек поднимается вручную. Playwright нужно запускать из `frontend/`: в корне нет ни `package.json`, ни конфига. Ловушка описана в `TEST_CASES.md:24-31` и в шапке `catalog.spec.ts:4-6`.
+There is not a single authorised e2e scenario: `globalSetup`/`storageState` are absent (`playwright.config.ts:10-46`). There is no mobile project (`playwright.config.ts:40-45`). There is no `webServer`: the stack is brought up manually. Playwright must be run from `frontend/`: the root has neither `package.json` nor a config. The trap is described in `TEST_CASES.md:24-31` and in the header of `catalog.spec.ts:4-6`.
 
-### 401/403 на эндпоинтах с личными данными (бриф, раздел 3)
+### 401/403 on endpoints with personal data (brief, section 3)
 
-Список собран по `core/urls.py:12-38` и `*/urls.py`. «✓» означает, что тест есть.
+The list is compiled from `core/urls.py:12-38` and `*/urls.py`. «✓» means that the test exists.
 
-| # | Эндпоинт | Личные данные | 401 аноним | 403/404 чужой |
+| # | Endpoint | Personal data | 401 anonymous | 403/404 stranger |
 |---|---|---|---|---|
-| 1 | `GET/PATCH /api/v1/auth/profile/` | email, телефон, роль | ✓ `tests/test_e2e.py:134` | н/п (свой объект). Смена `role`/`is_staff`: ✓ `users/tests.py:310,352` |
-| 2 | `GET /api/v1/auth/me/calculations/` | расчёты пользователя | **нет** | **нет** |
-| 3 | `GET /api/v1/auth/me/shipments/` | контейнеры, VIN | **нет** | **нет** |
-| 4 | `GET/POST /api/v1/auth/me/trusted-shops/` | список магазинов | **нет** | **нет** |
-| 5 | `GET/PATCH/DELETE /api/v1/auth/me/trusted-shops/<pk>/` | запись владельца | **нет** | **нет** (IDOR не проверен) |
-| 6 | `POST /api/v1/dealers/apply/` | компания, ФИО, телефон | ✓ `users/tests.py:100` | н/п |
-| 7 | `GET /api/v1/dealers/application/` | заявка дилера | **нет** | **нет** |
-| 8 | `GET/PATCH/DELETE /api/v1/local/listings/<pk>/` | неактивное объявление, причина отказа | create ✓ `local_listings/tests.py:102`. PATCH/DELETE аноним — **нет** | ✓ `:285,293,160,990` |
-| 9 | `GET /api/v1/local/listings/<pk>/contact/` | телефон продавца | ✓ `:856` | pending → 404 ✓ `:1008` |
-| 10 | `POST /api/v1/local/listings/<pk>/images/` | — (запись) | ✓ `:502` | ✓ `:497` |
-| 11 | `DELETE/PATCH …/images/<img_id>/` | — | **нет** | ✓ `:556,583`. Фото чужого листинга по своему `pk` — **нет** |
-| 12 | `POST /api/v1/local/listings/<pk>/promote/` | платёж | **нет** | ✓ `:701` |
-| 13 | `GET /api/v1/local/my-listings/` | все свои объявления | ✓ `:332` | ✓ `:336` |
-| 14 | `POST /api/v1/messages/start/` | — | ✓ `messaging/tests.py:102` | н/п |
-| 15 | `GET /api/v1/messages/conversations/` | переписка | ✓ `:142` | ✓ `:135` |
-| 16 | `GET/POST /api/v1/messages/conversations/<pk>/` | сообщения | **нет** | ✓ `:164,187` |
-| 17 | `GET /api/v1/messages/unread-count/` | — | ✓ `:211` | н/п |
-| 18 | `GET/POST /api/v1/deals/` | сделки | ✓ `deals/tests.py:256` | посторонний не видит чужие — **нет** |
-| 19 | `POST /api/v1/deals/<pk>/confirm\|cancel\|review/` | сделка | **нет** | только сервис (`deals/tests.py:114,141,170`). API — **нет** |
-| 20 | `GET /api/v1/deals/listing-buyers/<listing_id>/` | **email, имя, фамилия покупателей** (`deals/views.py:101-106`) | **нет** | **нет** |
-| 21 | `GET/POST/DELETE /api/v1/favorites/` | избранное | ✓ `tests/test_favorites…py:144` | ✓ `:174` |
-| 22 | `GET /api/v1/favorites/status/` | — | **нет** | н/п |
-| 23 | `GET /api/v1/notifications/` | уведомления | ✓ `:75` | ✓ `:86` |
-| 24 | `POST /api/v1/notifications/mark-read/` | — | **нет** | чужой `id` — **нет** |
-| 25 | `GET /api/v1/notifications/unread-count/` | — | **нет** | н/п |
-| 26 | `GET/POST /api/v1/saved-searches/` | фильтры поиска | ✓ `:203` | ✓ `:223` |
-| 27 | `GET/PATCH/DELETE /api/v1/saved-searches/<pk>/` | — | **нет** | DELETE ✓ `:236`. GET/PATCH — **нет** |
-| 28 | `POST /api/v1/payments/liqpay/checkout/` | платёж | ✓ `tests/test_e2e.py:314` | н/п |
-| 29 | `GET /api/v1/shipments/`, `/<pk>/` | VIN, контейнер | ✓ `shipments/tests.py:210,213` | ✓ `:218,224,243` |
-| 30 | `POST /api/v1/reports/` | — | ✓ `reports/tests.py:68` | н/п |
-| 31 | `GET /api/v1/telegram/link-token/` | токен привязки | ✓ `telegram_bot/tests.py:55` | н/п |
-| 32 | `DELETE /api/v1/telegram/link/` | `telegram_id` | **нет** | н/п |
-| 33 | `GET /api/v1/vehicles/<vin>/report/`, `/registry/` | платные API | ✓ `integrations/tests.py:579,478` | н/п |
-| 34 | `GET /api/v1/b2b/board/`, `/listings/<pk>/` (wholesale) | опт | ✓ | ✓ |
-| 35 | `POST /api/v1/listings/create/` | — | **нет** | ограничение по роли не проверено |
-| 36 | `GET /api/v1/vehicles/`, `/<pk>/` | VIN всех авто, AllowAny | **нет** | **нет** (13-S5) |
+| 1 | `GET/PATCH /api/v1/auth/profile/` | email, phone, role | ✓ `tests/test_e2e.py:134` | n/a (own object). Change of `role`/`is_staff`: ✓ `users/tests.py:310,352` |
+| 2 | `GET /api/v1/auth/me/calculations/` | user's calculations | **no** | **no** |
+| 3 | `GET /api/v1/auth/me/shipments/` | containers, VIN | **no** | **no** |
+| 4 | `GET/POST /api/v1/auth/me/trusted-shops/` | list of shops | **no** | **no** |
+| 5 | `GET/PATCH/DELETE /api/v1/auth/me/trusted-shops/<pk>/` | owner's record | **no** | **no** (IDOR not checked) |
+| 6 | `POST /api/v1/dealers/apply/` | company, full name, phone | ✓ `users/tests.py:100` | n/a |
+| 7 | `GET /api/v1/dealers/application/` | dealer's request | **no** | **no** |
+| 8 | `GET/PATCH/DELETE /api/v1/local/listings/<pk>/` | inactive ad, reason for refusal | create ✓ `local_listings/tests.py:102`. PATCH/DELETE anonymous — **no** | ✓ `:285,293,160,990` |
+| 9 | `GET /api/v1/local/listings/<pk>/contact/` | seller's phone | ✓ `:856` | pending → 404 ✓ `:1008` |
+| 10 | `POST /api/v1/local/listings/<pk>/images/` | — (write) | ✓ `:502` | ✓ `:497` |
+| 11 | `DELETE/PATCH …/images/<img_id>/` | — | **no** | ✓ `:556,583`. A photo of someone else's listing by one's own `pk` — **no** |
+| 12 | `POST /api/v1/local/listings/<pk>/promote/` | payment | **no** | ✓ `:701` |
+| 13 | `GET /api/v1/local/my-listings/` | all own ads | ✓ `:332` | ✓ `:336` |
+| 14 | `POST /api/v1/messages/start/` | — | ✓ `messaging/tests.py:102` | n/a |
+| 15 | `GET /api/v1/messages/conversations/` | correspondence | ✓ `:142` | ✓ `:135` |
+| 16 | `GET/POST /api/v1/messages/conversations/<pk>/` | messages | **no** | ✓ `:164,187` |
+| 17 | `GET /api/v1/messages/unread-count/` | — | ✓ `:211` | n/a |
+| 18 | `GET/POST /api/v1/deals/` | deals | ✓ `deals/tests.py:256` | a stranger does not see others' — **no** |
+| 19 | `POST /api/v1/deals/<pk>/confirm\|cancel\|review/` | deal | **no** | only the service (`deals/tests.py:114,141,170`). API — **no** |
+| 20 | `GET /api/v1/deals/listing-buyers/<listing_id>/` | **buyers' email, first and last name** (`deals/views.py:101-106`) | **no** | **no** |
+| 21 | `GET/POST/DELETE /api/v1/favorites/` | favourites | ✓ `tests/test_favorites…py:144` | ✓ `:174` |
+| 22 | `GET /api/v1/favorites/status/` | — | **no** | n/a |
+| 23 | `GET /api/v1/notifications/` | notifications | ✓ `:75` | ✓ `:86` |
+| 24 | `POST /api/v1/notifications/mark-read/` | — | **no** | foreign `id` — **no** |
+| 25 | `GET /api/v1/notifications/unread-count/` | — | **no** | n/a |
+| 26 | `GET/POST /api/v1/saved-searches/` | search filters | ✓ `:203` | ✓ `:223` |
+| 27 | `GET/PATCH/DELETE /api/v1/saved-searches/<pk>/` | — | **no** | DELETE ✓ `:236`. GET/PATCH — **no** |
+| 28 | `POST /api/v1/payments/liqpay/checkout/` | payment | ✓ `tests/test_e2e.py:314` | n/a |
+| 29 | `GET /api/v1/shipments/`, `/<pk>/` | VIN, container | ✓ `shipments/tests.py:210,213` | ✓ `:218,224,243` |
+| 30 | `POST /api/v1/reports/` | — | ✓ `reports/tests.py:68` | n/a |
+| 31 | `GET /api/v1/telegram/link-token/` | link token | ✓ `telegram_bot/tests.py:55` | n/a |
+| 32 | `DELETE /api/v1/telegram/link/` | `telegram_id` | **no** | n/a |
+| 33 | `GET /api/v1/vehicles/<vin>/report/`, `/registry/` | paid APIs | ✓ `integrations/tests.py:579,478` | n/a |
+| 34 | `GET /api/v1/b2b/board/`, `/listings/<pk>/` (wholesale) | wholesale | ✓ | ✓ |
+| 35 | `POST /api/v1/listings/create/` | — | **no** | the role restriction is not checked |
+| 36 | `GET /api/v1/vehicles/`, `/<pk>/` | VIN of all cars, AllowAny | **no** | **no** (13-S5) |
 
-Итог: из 36 строк полностью закрыты (401 и изоляция, где применимо) 15. Не закрыто ни одним тестом 9: №2, 3, 4, 5, 7, 20, 32, 35, 36. Требование брифа «на каждый эндпоинт с личными данными» **не выполнено**.
+Summary: of the 36 rows, 15 are fully covered (401 and isolation, where applicable). Not covered by a single test: 9 — №2, 3, 4, 5, 7, 20, 32, 35, 36. The brief's requirement «for each endpoint with personal data» is **not met**.
 
-## Сверка с BRIEF.md
+## Check against BRIEF.md
 
-| Пункт брифа | Статус | Комментарий |
+| Brief item | Status | Comment |
 |---|---|---|
-| §3 «на каждый эндпоинт с личными данными — тест на 401/403 для чужого» | **противоречит** | См. таблицу выше: 9 эндпоинтов без тестов, среди них `listing-buyers` с email покупателей |
-| §3 cookie httpOnly + CSRF, email-подтверждение, капча, сброс/смена пароля, отзыв сессий, лимит попыток входа, удаление/выгрузка аккаунта, EXIF, роль broker | **не хватает** | Ни одного теста. Большинства функций нет в коде (подробно в пакете 01). grep `exif`, `password_reset`, `axes`/`ratelimit` в `.py` ничего не находит |
-| §3 «нет утечек через списки, сериализаторы» | частично | Телефон в списке/детали и VIN в shipments проверены. `vehicles/` и `listing-buyers` — нет |
-| §5 п.1 «`manage.py test` зелёный» | не проверено здесь | Прогон делает основной агент |
-| §5 п.3 «Playwright: успех + ошибка/обход на каждую функцию» | **противоречит** | E2E покрывает только публичные страницы, регистрацию и калькулятор. Для C2C-подачи, сообщений, избранного, сделок, кабинета, B2B, заявки дилера, VIN-отчёта, привязки Telegram, оплаты нет ни одного сценария. Нет ни одного сценария обхода (гость на `/cabinet`, чужое объявление) |
-| §5 п.3 «для функций без UI — Django-тесты с моками внешних API» | частично | Замоканы НБУ, Opendatabot, NHTSA-prefill, Telegram, `.delay` автопоста. **Не замоканы** VIN-отчёт и registry «в пределах лимита» (13-S9). SMTP не проверяется. carVertical и источник лотов (Apify) с ключом не проверены (реального адаптера carVertical нет, `integrations/providers.py:244-245` всегда отдаёт Stub) |
-| §1 главный сценарий «расчёт → заявка брокеру → Telegram + админка» | **не хватает** | Модели заявки (Lead) нет (grep по `models.py`). Нет ни Django-, ни e2e-теста |
-| §2 «честный статус "не настроено"» | частично | Проверяется demo без ключа (Opendatabot, Apify, Telegram 503). Калькулятор без тарифов не проверяется |
-| §2 «тестовые данные помечены» | совпадает | `is_estimate` проверяется (`pricing/tests.py:276,746`, `tests/test_e2e.py:216`). Демо-баннер — e2e `catalog.spec.ts:50` |
-| §4 этап 0 «базовые Playwright-тесты, стабильная тестовая среда» | частично | Базовые есть, CI гоняет их на docker-стеке. Но нет авторизованных, мобильных и изолированных от данных стека тестов (регистрации копятся в БД) |
-| §4 этап 6 «мобильная версия» | **не хватает** | В `playwright.config.ts:40-45` только Desktop Chrome |
+| §3 «for each endpoint with personal data — a test for 401/403 for someone else's» | **contradicts** | See the table above: 9 endpoints without tests, among them `listing-buyers` with the buyers' emails |
+| §3 cookie httpOnly + CSRF, email confirmation, captcha, password reset/change, revocation of sessions, login attempt limit, account deletion/export, EXIF, broker role | **missing** | Not a single test. Most functions are absent from the code (in detail in package 01). grep `exif`, `password_reset`, `axes`/`ratelimit` in `.py` finds nothing |
+| §3 «no leaks through lists, serializers» | partly | The phone in the list/detail and VIN in shipments are checked. `vehicles/` and `listing-buyers` — no |
+| §5 item 1 «`manage.py test` is green» | not verified here | The run is done by the main agent |
+| §5 item 3 «Playwright: success + error/bypass for each function» | **contradicts** | E2E covers only the public pages, registration and the calculator. For the C2C submission, messages, favourites, deals, cabinet, B2B, dealer request, VIN report, Telegram linking, payment there is not a single scenario. There is not a single bypass scenario (a guest on `/cabinet`, someone else's ad) |
+| §5 item 3 «for functions without UI — Django tests with mocks of external APIs» | partly | Mocked: NBU, Opendatabot, NHTSA-prefill, Telegram, `.delay` of auto-posting. **Not mocked**: the VIN report and registry «within the limit» (13-S9). SMTP is not checked. carVertical and the source of lots (Apify) with a key are not checked (there is no real carVertical adapter, `integrations/providers.py:244-245` always returns Stub) |
+| §1 main scenario «calculation → request to the broker → Telegram + admin» | **missing** | There is no request model (Lead) (grep over `models.py`). There is neither a Django nor an e2e test |
+| §2 «honest status "not configured"» | partly | Demo without a key is checked (Opendatabot, Apify, Telegram 503). The calculator without tariffs is not checked |
+| §2 «test data is marked» | matches | `is_estimate` is checked (`pricing/tests.py:276,746`, `tests/test_e2e.py:216`). The demo banner — e2e `catalog.spec.ts:50` |
+| §4 stage 0 «basic Playwright tests, stable test environment» | partly | The basic ones exist, CI runs them on the Docker stack. But there are no authorised, mobile and data-isolated from the stack tests (registrations accumulate in the DB) |
+| §4 stage 6 «mobile version» | **missing** | In `playwright.config.ts:40-45` there is only Desktop Chrome |
 
-## Безопасность и личные данные
+## Security and personal data
 
-| ID | Уровень | Проблема | Файл:строка | Как исправить |
+| ID | Level | Problem | File:line | How to fix |
 |---|---|---|---|---|
-| 13-S1 | критично | `GET /deals/listing-buyers/<id>/` отдаёт email/ФИО покупателей, и нет ни одного теста (ни 401, ни 403 чужому, ни staff) | `deals/views.py:91-107`, `deals/urls.py:18`, `deals/tests.py` | Добавить тесты: аноним → 401, посторонний → 403, владелец → свои покупатели, staff → 200 |
-| 13-S2 | важно | `me/calculations`, `me/shipments`, `me/trusted-shops`, `me/trusted-shops/<pk>`, `dealers/application` без тестов 401 и изоляции | `users/urls.py:32-35,40`, `users/views.py:63-111,147-151` | Тест на каждый: аноним → 401, чужой объект → 404/пустой список |
-| 13-S3 | важно | confirm/cancel/review сделки посторонним через API не проверены (только сервис). Список `/deals/` чужого не проверен | `deals/tests.py:236-321` | API-тесты: outsider → 403/404, чужие сделки не видны в списке |
-| 13-S4 | важно | `notifications/mark-read` с чужим `id`, GET/PATCH чужого saved-search, `DELETE telegram/link/`, `favorites/status` и `unread-count` без 401 | `tests/test_favorites…py:99-112,236-240`; `telegram_bot/views.py:47-60` | Тесты на чужой id (статус чужого уведомления не меняется), 401 для каждого |
-| 13-S5 | важно | `/api/v1/vehicles/` (AllowAny) отдаёт VIN всех авто, включая оптовые и те, что в контейнерах. Тест утечки VIN есть только для shipments, `vehicles/tests.py` пуст. Сама проблема — в пакет 04 | `vehicles/views.py:11-23`, `core/settings.py:223-224`, `vehicles/tests.py:1-2` | Тест: аноним/покупатель не получают VIN wholesale/shipment-авто |
-| 13-S6 | важно | Тесты закрепляют поведение issue #24: сумма checkout от клиента считается корректной. Теста «сервер игнорирует `amount` клиента» нет | `payments/tests.py:30-35`, `tests/test_e2e.py:291-298` | После исправления #24 — тест: клиентская сумма игнорируется, берётся серверная цена |
-| 13-S7 | важно | Нет ни одного теста на требования §3: cookie/CSRF, подтверждение email, капча, сброс/смена пароля, отзыв сессий, блокировка перебора, удаление/выгрузка аккаунта, EXIF, роль broker. Функции в основном отсутствуют (пакет 01) | — | Писать тесты вместе с функциями этапа 1 |
-| 13-S8 | важно | Загрузка фото: нет тестов лимита размера, подмены содержимого (текст с `image/jpeg`), удаления EXIF, безопасного имени файла. Тип проверяется только GIF по content-type | `local_listings/views.py:280-295`, `local_listings/tests.py:506-510` | Тесты: >N МБ → 400, не-изображение → 400, EXIF GPS отсутствует после загрузки |
-| 13-S9 | важно | Тесты без мока платного внешнего API: `VinReportAccessTest.test_authenticated_allowed` (реальный `get_opendatabot_provider`), `test_within_limit_responds_normally` (registry), `test_apify_no_token_returns_demo_true` (зависит от отсутствия `APIFY_TOKEN`). `.env` подгружается в тестах (`core/settings.py:14`), обнуляется только Telegram (`:406-407`). Если в локальном `.env` есть ключ, будут реальные платные запросы. Наличие ключей в `.env` не проверено: чтение `.env` заблокировано | `integrations/tests.py:582-585,452-462`; `tests/test_e2e.py:555-567` | Мокать провайдеры в этих тестах или обнулять `OPENDATABOT_API_KEY`/`APIFY_TOKEN`/`LIQPAY_*` при `_testing`, как Telegram |
-| 13-S10 | желательно | E2E регистрирует реальных пользователей в БД стека и не чистит их. С `E2E_BASE_URL` на проде это мусорные аккаунты в боевой БД | `frontend/e2e/negative.spec.ts:16,49-61`, `playwright.config.ts:21` | Отдельная тестовая БД/стек или очистка через API в `globalTeardown`. Запрет запуска на прод-URL |
-| 13-S11 | желательно | Админ-действия `hide_listing`, `ban_reported_user` через админку не тестируются (признано) | `docs/BACKEND_TESTS.md:169` | Тесты через `Client` с логином админа |
-| 13-S12 | желательно | `POST /listings/create/` (импортный листинг): право создания не проверено, достаточно `IsAuthenticated` | `listings/views.py:84-86` | Тест: обычный buyer → 403 (если так задумано) |
+| 13-S1 | критично | `GET /deals/listing-buyers/<id>/` returns the buyers' email/full name, and there is not a single test (neither 401, nor 403 for a stranger, nor staff) | `deals/views.py:91-107`, `deals/urls.py:18`, `deals/tests.py` | Add tests: anonymous → 401, stranger → 403, owner → own buyers, staff → 200 |
+| 13-S2 | важно | `me/calculations`, `me/shipments`, `me/trusted-shops`, `me/trusted-shops/<pk>`, `dealers/application` without tests of 401 and isolation | `users/urls.py:32-35,40`, `users/views.py:63-111,147-151` | A test for each: anonymous → 401, someone else's object → 404/empty list |
+| 13-S3 | важно | Confirm/cancel/review of deals by a stranger through the API are not checked (only the service). The list `/deals/` of a stranger is not checked | `deals/tests.py:236-321` | API tests: outsider → 403/404, others' deals are not visible in the list |
+| 13-S4 | важно | `notifications/mark-read` with a foreign `id`, GET/PATCH of someone else's saved-search, `DELETE telegram/link/`, `favorites/status` and `unread-count` without 401 | `tests/test_favorites…py:99-112,236-240`; `telegram_bot/views.py:47-60` | Tests for a foreign id (the status of someone else's notification does not change), 401 for each |
+| 13-S5 | важно | `/api/v1/vehicles/` (AllowAny) returns the VIN of all cars, including wholesale ones and those in containers. A VIN-leak test exists only for shipments, `vehicles/tests.py` is empty. The problem itself is in package 04 | `vehicles/views.py:11-23`, `core/settings.py:223-224`, `vehicles/tests.py:1-2` | Test: anonymous/buyer do not receive the VIN of wholesale/shipment cars |
+| 13-S6 | важно | The tests fix the behaviour of issue #24: the checkout sum from the client is considered correct. There is no test «the server ignores the client's `amount`» | `payments/tests.py:30-35`, `tests/test_e2e.py:291-298` | After fixing #24 — a test: the client sum is ignored, the server price is taken |
+| 13-S7 | важно | There is not a single test for the requirements of §3: cookie/CSRF, email confirmation, captcha, password reset/change, revocation of sessions, brute-force blocking, account deletion/export, EXIF, broker role. The functions are mostly absent (package 01) | — | Write tests together with the functions of stage 1 |
+| 13-S8 | важно | Photo upload: there are no tests of the size limit, of content substitution (text with `image/jpeg`), of EXIF removal, of a safe file name. The type is checked only for GIF by content-type | `local_listings/views.py:280-295`, `local_listings/tests.py:506-510` | Tests: > N MB → 400, non-image → 400, EXIF GPS is absent after upload |
+| 13-S9 | важно | Tests without a mock of a paid external API: `VinReportAccessTest.test_authenticated_allowed` (the real `get_opendatabot_provider`), `test_within_limit_responds_normally` (registry), `test_apify_no_token_returns_demo_true` (depends on the absence of `APIFY_TOKEN`). `.env` is loaded in tests (`core/settings.py:14`), only Telegram is zeroed (`:406-407`). If the local `.env` has a key, there will be real paid requests. The presence of keys in `.env` is not verified: reading `.env` is blocked | `integrations/tests.py:582-585,452-462`; `tests/test_e2e.py:555-567` | Mock the providers in these tests or zero `OPENDATABOT_API_KEY`/`APIFY_TOKEN`/`LIQPAY_*` under `_testing`, as for Telegram |
+| 13-S10 | желательно | E2E registers real users in the stack's DB and does not clean them up. With `E2E_BASE_URL` on production these are junk accounts in the live DB | `frontend/e2e/negative.spec.ts:16,49-61`, `playwright.config.ts:21` | A separate test DB/stack or cleanup via the API in `globalTeardown`. Ban running on the production URL |
+| 13-S11 | желательно | Admin actions `hide_listing`, `ban_reported_user` through the admin are not tested (admitted) | `docs/BACKEND_TESTS.md:169` | Tests through `Client` with the admin logged in |
+| 13-S12 | желательно | `POST /listings/create/` (import listing): the right to create is not checked, `IsAuthenticated` is enough | `listings/views.py:84-86` | Test: an ordinary buyer → 403 (if so intended) |
 
-## Готовность к конфигурации
+## Readiness for configuration
 
-| ID | Что захардкожено / зависит от окружения | Файл:строка | Куда вынести |
+| ID | What is hardcoded / depends on the environment | File:line | Where to move |
 |---|---|---|---|
-| 13-C1 | Тесты наследуют `.env` (`load_dotenv`, `override=False`). Кроме Telegram, ключи внешних API не обнуляются, и результат тестов зависит от локального `.env` | `core/settings.py:14,302,328,331,406-407` | Под `_testing` обнулять все ключи провайдеров. Отдельный `settings_test` |
-| 13-C2 | При `REDIS_URL` и `DEBUG=false` (например, `docker compose exec backend python manage.py test`) кэш — живой Redis, и `cache.clear()` в тестах сотрёт боевой кэш. Celery перестаёт быть eager, и `.delay` уйдёт в брокер | `core/settings.py:145-156,358-365`; `cache.clear()`: `pricing/tests.py:768,856`, `integrations/tests.py:137,476,499`, `tests/test_e2e.py:536` | В тестах принудительно `LocMemCache`/`DummyCache` и `CELERY_TASK_ALWAYS_EAGER=True` |
-| 13-C3 | Числа тестов привязаны к placeholder-значениям seed: us_land $500, eu_to_ua $350, сборы Copart. Правка seed владельцем сломает тесты. Это нормально, но нигде не описано | `pricing/tests.py:711-758`, `tests/test_e2e.py:222-239`, `pricing/management/commands/seed_auction_fees.py:15` | Отметить в `LAUNCH_CHECKLIST.md`/`BACKEND_TESTS.md`, что тесты используют собственный seed, а не данные админки |
-| 13-C4 | E2E зависят от данных стека: seed тарифов для расчёта (`catalog.spec.ts:53-83`), лоты для «Свежих авто» не проверяются. Нет фикстур — тесты работают только на «чистом» стеке с seed | `docker/entrypoint.sh:20-22`, `frontend/e2e/home.spec.ts:4-7` | Фикстуры через API в `globalSetup` (с помеченными тестовыми данными) |
-| 13-C5 | `baseURL` по умолчанию `http://localhost`, нет `webServer` | `frontend/playwright.config.ts:21` | Ок для CI. Добавить `webServer` или явную проверку готовности стека |
+| 13-C1 | Tests inherit `.env` (`load_dotenv`, `override=False`). Apart from Telegram, the keys of external APIs are not zeroed, and the test result depends on the local `.env` | `core/settings.py:14,302,328,331,406-407` | Under `_testing` zero all provider keys. A separate `settings_test` |
+| 13-C2 | With `REDIS_URL` and `DEBUG=false` (e.g. `docker compose exec backend python manage.py test`) the cache is a live Redis, and `cache.clear()` in the tests will wipe the production cache. Celery stops being eager, and `.delay` goes to the broker | `core/settings.py:145-156,358-365`; `cache.clear()`: `pricing/tests.py:768,856`, `integrations/tests.py:137,476,499`, `tests/test_e2e.py:536` | In tests force `LocMemCache`/`DummyCache` and `CELERY_TASK_ALWAYS_EAGER=True` |
+| 13-C3 | The numbers of the tests are tied to placeholder seed values: us_land $500, eu_to_ua $350, Copart fees. Editing the seed by the owner will break the tests. This is normal, but it is nowhere described | `pricing/tests.py:711-758`, `tests/test_e2e.py:222-239`, `pricing/management/commands/seed_auction_fees.py:15` | Note in `LAUNCH_CHECKLIST.md`/`BACKEND_TESTS.md` that the tests use their own seed, not the admin data |
+| 13-C4 | The E2E depend on the stack's data: the seed of tariffs for the calculation (`catalog.spec.ts:53-83`); lots for «Свежих авто» (fresh cars) are not checked. There are no fixtures — the tests work only on a «clean» stack with seed | `docker/entrypoint.sh:20-22`, `frontend/e2e/home.spec.ts:4-7` | Fixtures via the API in `globalSetup` (with marked test data) |
+| 13-C5 | `baseURL` by default `http://localhost`, there is no `webServer` | `frontend/playwright.config.ts:21` | OK for CI. Add `webServer` or an explicit check of the stack's readiness |
 
-## Качество кода
+## Code quality
 
-| ID | Уровень | Проблема | Файл:строка |
+| ID | Level | Problem | File:line |
 |---|---|---|---|
-| 13-Q1 | важно | **Фальшиво-зелёный e2e «без згоди форма не відправляється».** `toHaveURL(/register/)` выполняется мгновенно, до возможной навигации. `not.toBeChecked()` тривиален. Email фиксированный `e2e-consent@example.com`: если убрать `required`, упадёт только первый прогон, дальше email уже занят, форма остаётся на `/register`, и тест снова зелёный. Нужно проверять `validity.valueMissing` у чекбокса и отсутствие запроса к `/auth/register/` | `frontend/e2e/register.spec.ts:22-34` |
-| 13-Q2 | важно | **Фальшиво-зелёный e2e «порожня форма».** Проверяется только следствие `toHaveCount(0)` сразу после клика, а результат приходит асинхронно, так что проверка проходит мгновенно. Противоречит собственному правилу файла (`negative.spec.ts:4-7`) и `TEST_CASES.md:205-212` | `frontend/e2e/negative.spec.ts:136-143` |
-| 13-Q3 | желательно | Остальные негативные тесты калькулятора: «результата нет» проверяется мгновенно, а `validity.*` доказывает наличие атрибута `min`/`max`, но не блокировку отправки. `noValidate` на форме они не поймают. Нужно следить за отсутствием запроса к `/pricing/calculate/` | `frontend/e2e/negative.spec.ts:91-134` |
-| 13-Q4 | желательно | Ошибка сервера проверяется по CSS-классу `.text-red-600`, текст не сверяется | `frontend/e2e/negative.spec.ts:67,79` |
-| 13-Q5 | важно | **Фальшиво-зелёный Django-тест.** `test_phone_not_in_list_response`: объявление в `pending`, список всегда пуст, `if results:` — проверка не выполняется никогда. В `TestContactEndpoint.test_phone_not_in_list` нет проверки, что список не пуст | `local_listings/tests.py:112-119,847-850` |
-| 13-Q6 | важно | `TestAuctionFeeBoundary` заявлен как проверка границ тиров, но передаёт готовый stub-тир: bid на выбор не влияет, тест не может упасть из-за ошибки границы. `test_percent_fee_rounding` не проверяет ROUND_HALF_UP (8333×0.06 = 499.98 точно). Реальные границы проверяет только `TestIAAITierBoundaryDB` | `pricing/tests.py:523-543` |
-| 13-Q7 | желательно | `assertRaises(ValueError, msg='…')`: `msg` — это текст при провале, текст исключения не сверяется. Тест зелёный при любой `ValueError` | `deals/tests.py:77,86,91` |
-| 13-Q8 | желательно | «Повторный запуск не дублирует»: зелёный и при `count_first == 0`, то есть когда задача вообще не работает | `tests/test_favorites_notifications_saved_searches.py:269-287` |
-| 13-Q9 | желательно | `test_rates_date_in_response` проверяет ключ `warning`, а не дату ставок | `tests/test_e2e.py:241-244` |
-| 13-Q10 | желательно | Слишком широкие ассерты: `assertIn(status, (200, 201, 400))`, `assertNotEqual(…, 429)`, `assertIn(…, [400, 401])` | `integrations/tests.py:460`, `tests/test_e2e.py:563`, `local_listings/tests.py:941,954` |
-| 13-Q11 | желательно | Троттлинг-тесты мокают `allow_request=False`, то есть проверяют только подключение класса. Реальный лимит `expensive` и лимиты `messages`/`contact` не проверяются, хотя заголовок обещает «>10 запросов → 429» | `integrations/tests.py:501-516`, `tests/test_e2e.py:529-553`, `core/settings.py:233-239` |
-| 13-Q12 | желательно | Дублирование. B2B-гейтинг: `users/tests.py:129-153`, `tests/test_e2e.py:406-449`, `listings/tests.py:34-75`. Wholesale в каталоге: `users/tests.py:158-198` и `tests/test_e2e.py:451-458`. Согласие: `users/tests.py:252-261` и `tests/test_e2e.py:128-132`. 409 дилера: `users/tests.py:95-98` и `tests/test_e2e.py:516-525`. Registry 401/429: `integrations/tests.py:478-516` и `tests/test_e2e.py:540-572`. Хелперы `_make_user`/`_make_listing`/`_auth` скопированы в 9 файлов, общей `tests/factories.py` нет | см. строки |
-| 13-Q13 | важно | Возможная зависимость от порядка. Кэш тарифов (LocMem) переживает откат транзакции `TestCase`, а `_lookup_tier` читает тиры из кэша (`pricing/views.py:53`). Классы, сидирующие тарифы в `setUpClass`, оставляют в кэше объекты удалённых строк. `cache.clear()` есть только в отдельных классах. Сейчас ни один тест не ожидает пустых тарифов, поэтому риск скрытый (не проверено прогоном) | `pricing/tests.py:576-579,645-649`, `tests/test_e2e.py:157-161` |
-| 13-Q14 | желательно | Тесты зовут приватные `pricing.views._lookup_tier/_lookup_fixed_fees/_active_on`. Бизнес-логика живёт во views (CLAUDE.md п.1), тесты привязаны к приватным именам. Сквозной «расчёт» дублирует сборку снимка вручную, а не вызывает сервис | `pricing/tests.py:584,602,669-709` |
-| 13-Q15 | желательно | `setUpClass` + `call_command` вместо `setUpTestData` | `pricing/tests.py:576-579,645-649`, `tests/test_e2e.py:157-161` |
-| 13-Q16 | желательно | Sitemap проверяется подстрокой `'/ua'`, а не `<loc>…/ua</loc>` | `frontend/e2e/ssr.spec.ts:51-53` |
-| 13-Q17 | желательно | Пустые `tests.py`-заглушки | `cars/tests.py:1-2`, `vehicles/tests.py:1-2` |
-| 13-Q18 | важно | Нет авторизованных e2e (`globalSetup`/`storageState`), нет мобильного проекта, нет Firefox/WebKit | `frontend/playwright.config.ts:10-46` |
-| 13-Q19 | желательно | Документация расходится с кодом. `TEST_CASES.md:5` — «394 шт.» и «Issue #7» (факт 433, разбор уже есть в `BACKEND_TESTS.md`). `BACKEND_TESTS.md:65`: `TestLandedCostE2ECopartBroker` — «сквозной расчёт через API», но на деле вызываются внутренние функции (`pricing/tests.py:651-709`), через API считает `tests/test_e2e.py:150`. `BACKEND_TESTS.md:62,118` — «границы тиров» для `TestAuctionFeeBoundary` (см. 13-Q6). `BACKEND_TESTS.md:120` — класса `TestTokenDisabledInTests` нет, есть `TelegramTokenDisabledInTestsTest` (`telegram_bot/tests.py:500`). `BACKEND_TESTS.md:15` — «переменных окружения не нужно», но `.env` подгружается (13-C1). `BACKEND_TESTS.md:75` — `TestAntispamListing` не про телефон в списке. `BACKEND_TESTS.md:102` — «после лимита 429» (см. 13-Q11). `tests/test_e2e.py:3` — «in-memory SQLite», а в CI PostgreSQL. `TEST_CASES.md:221` — «кабинет покрыт backend-тестами», но `me/*` не покрыты. Число тестов по приложениям (`BACKEND_TESTS.md:29-43`) и e2e (`TEST_CASES.md:50-65`) **совпадает** с фактом. Покрытие 83% (`:137`) и время 4,5 мин (`:23`) не проверены |
+| 13-Q1 | важно | **False-green e2e «without consent the form is not submitted».** `toHaveURL(/register/)` runs instantly, before a possible navigation. `not.toBeChecked()` is trivial. The email is fixed `e2e-consent@example.com`: if `required` is removed, only the first run fails, after that the email is already taken, the form stays on `/register`, and the test is green again. It is necessary to check `validity.valueMissing` of the checkbox and the absence of a request to `/auth/register/` | `frontend/e2e/register.spec.ts:22-34` |
+| 13-Q2 | важно | **False-green e2e «empty form».** Only the consequence `toHaveCount(0)` is checked right after the click, while the result arrives asynchronously, so the check passes instantly. It contradicts the file's own rule (`negative.spec.ts:4-7`) and `TEST_CASES.md:205-212` | `frontend/e2e/negative.spec.ts:136-143` |
+| 13-Q3 | желательно | The other negative calculator tests: «no result» is checked instantly, while `validity.*` proves the presence of the attribute `min`/`max`, but not the blocking of submission. They will not catch `noValidate` on the form. It is necessary to watch the absence of a request to `/pricing/calculate/` | `frontend/e2e/negative.spec.ts:91-134` |
+| 13-Q4 | желательно | The server error is checked by the CSS class `.text-red-600`, the text is not compared | `frontend/e2e/negative.spec.ts:67,79` |
+| 13-Q5 | важно | **False-green Django test.** `test_phone_not_in_list_response`: the ad is in `pending`, the list is always empty, `if results:` — the check is never executed. In `TestContactEndpoint.test_phone_not_in_list` there is no check that the list is not empty | `local_listings/tests.py:112-119,847-850` |
+| 13-Q6 | важно | `TestAuctionFeeBoundary` is declared as a check of the tier boundaries, but passes a ready stub tier: the bid of choice has no effect, the test cannot fail due to a boundary error. `test_percent_fee_rounding` does not check ROUND_HALF_UP (8333×0.06 = 499.98 exactly). Only `TestIAAITierBoundaryDB` checks the real boundaries | `pricing/tests.py:523-543` |
+| 13-Q7 | желательно | `assertRaises(ValueError, msg='…')`: `msg` is the text on failure, the text of the exception is not compared. The test is green for any `ValueError` | `deals/tests.py:77,86,91` |
+| 13-Q8 | желательно | «Repeated run does not duplicate»: green also when `count_first == 0`, that is, when the task does not work at all | `tests/test_favorites_notifications_saved_searches.py:269-287` |
+| 13-Q9 | желательно | `test_rates_date_in_response` checks the key `warning`, not the date of the rates | `tests/test_e2e.py:241-244` |
+| 13-Q10 | желательно | Too wide asserts: `assertIn(status, (200, 201, 400))`, `assertNotEqual(…, 429)`, `assertIn(…, [400, 401])` | `integrations/tests.py:460`, `tests/test_e2e.py:563`, `local_listings/tests.py:941,954` |
+| 13-Q11 | желательно | Throttling tests mock `allow_request=False`, that is, they check only the connection of the class. The real limit of `expensive` and the limits of `messages`/`contact` are not checked, although the header promises «>10 requests → 429» | `integrations/tests.py:501-516`, `tests/test_e2e.py:529-553`, `core/settings.py:233-239` |
+| 13-Q12 | желательно | Duplication. B2B gating: `users/tests.py:129-153`, `tests/test_e2e.py:406-449`, `listings/tests.py:34-75`. Wholesale in the catalogue: `users/tests.py:158-198` and `tests/test_e2e.py:451-458`. Consent: `users/tests.py:252-261` and `tests/test_e2e.py:128-132`. 409 of the dealer: `users/tests.py:95-98` and `tests/test_e2e.py:516-525`. Registry 401/429: `integrations/tests.py:478-516` and `tests/test_e2e.py:540-572`. Helpers `_make_user`/`_make_listing`/`_auth` are copied into 9 files, there is no common `tests/factories.py` | see lines |
+| 13-Q13 | важно | A possible dependence on order. The tariff cache (LocMem) survives the rollback of the `TestCase` transaction, and `_lookup_tier` reads the tiers from the cache (`pricing/views.py:53`). Classes that seed tariffs in `setUpClass` leave objects of deleted rows in the cache. `cache.clear()` is only in some classes. Right now no test expects empty tariffs, so the risk is hidden (not verified by a run) | `pricing/tests.py:576-579,645-649`, `tests/test_e2e.py:157-161` |
+| 13-Q14 | желательно | The tests call the private `pricing.views._lookup_tier/_lookup_fixed_fees/_active_on`. The business logic lives in views (CLAUDE.md item 1), the tests are bound to private names. The end-to-end «calculation» duplicates the assembly of the snapshot by hand instead of calling the service | `pricing/tests.py:584,602,669-709` |
+| 13-Q15 | желательно | `setUpClass` + `call_command` instead of `setUpTestData` | `pricing/tests.py:576-579,645-649`, `tests/test_e2e.py:157-161` |
+| 13-Q16 | желательно | The sitemap is checked by the substring `'/ua'`, not by `<loc>…/ua</loc>` | `frontend/e2e/ssr.spec.ts:51-53` |
+| 13-Q17 | желательно | Empty `tests.py` stubs | `cars/tests.py:1-2`, `vehicles/tests.py:1-2` |
+| 13-Q18 | важно | No authorised e2e (`globalSetup`/`storageState`), no mobile project, no Firefox/WebKit | `frontend/playwright.config.ts:10-46` |
+| 13-Q19 | желательно | The documentation diverges from the code. `TEST_CASES.md:5` — «394 шт.» (394 pcs.) and «Issue #7» (the fact is 433, the analysis is already in `BACKEND_TESTS.md`). `BACKEND_TESTS.md:65`: `TestLandedCostE2ECopartBroker` — «сквозной расчёт через API» (end-to-end calculation through the API), but in fact internal functions are called (`pricing/tests.py:651-709`), the calculation through the API is in `tests/test_e2e.py:150`. `BACKEND_TESTS.md:62,118` — «границы тиров» (tier boundaries) for `TestAuctionFeeBoundary` (see 13-Q6). `BACKEND_TESTS.md:120` — the class `TestTokenDisabledInTests` does not exist, there is `TelegramTokenDisabledInTestsTest` (`telegram_bot/tests.py:500`). `BACKEND_TESTS.md:15` — «переменных окружения не нужно» (no environment variables are needed), but `.env` is loaded (13-C1). `BACKEND_TESTS.md:75` — `TestAntispamListing` is not about the phone in the list. `BACKEND_TESTS.md:102` — «after the limit 429» (see 13-Q11). `tests/test_e2e.py:3` — «in-memory SQLite», but CI uses PostgreSQL. `TEST_CASES.md:221` — «кабинет покрыт backend-тестами» (the cabinet is covered by backend tests), but `me/*` is not covered. The number of tests by apps (`BACKEND_TESTS.md:29-43`) and e2e (`TEST_CASES.md:50-65`) **matches** the fact. Coverage 83% (`:137`) and time 4.5 min (`:23`) are not verified | `docs/BACKEND_TESTS.md`, `docs/TEST_CASES.md` (see lines) |
 
-## Тесты
+## Tests
 
-**Что есть.** 433 Django-теста в 13 файлах и 33 Playwright-теста в 6 файлах (раздел «Состав»). Сильные стороны:
+**What exists.** 433 Django tests in 13 files and 33 Playwright tests in 6 files (section «Composition»). Strong points:
 
-- калькулятор: `Decimal`, акциз, НДС, EV/PHEV, seed-границы IAAI;
-- права на локальные объявления и видимость по статусам;
-- рантайм Telegram-бота через настоящий webhook;
-- N+1 для двух каталогов;
-- CHECK-ограничения;
-- идемпотентность колбэка LiqPay и импорта.
+- the calculator: `Decimal`, excise, VAT, EV/PHEV, seed boundaries of IAAI;
+- rights to local ads and visibility by statuses;
+- the runtime of the Telegram bot through a real webhook;
+- N+1 for two catalogues;
+- CHECK constraints;
+- idempotency of the LiqPay callback and of the import.
 
-**Нужные Django-тесты (приоритет).**
-1. `deals/listing-buyers/<id>/`: 401, чужой → 403, владелец и staff → 200 (13-S1).
-2. `auth/me/calculations|shipments|trusted-shops(<pk>)`, `dealers/application/`: 401 и изоляция (13-S2).
-3. API сделок: посторонний на confirm/cancel/review → 403/404, `/deals/` не показывает чужие (13-S3).
-4. `notifications/mark-read` с чужим id, `saved-searches/<pk>` GET/PATCH чужим, `DELETE telegram/link/`, 401 для `favorites/status` и `unread-count` (13-S4).
-5. `vehicles/`: VIN wholesale/shipment-авто не отдаётся посторонним (13-S5).
-6. Checkout: сервер игнорирует `amount` клиента (после issue #24) (13-S6).
-7. Фото: размер, подмена содержимого, EXIF GPS удалён (13-S8).
-8. Калькулятор: пустые тарифы → честное «не настроено», а не 500 и не фейковые цифры. `Calculation` хранит снимок входов и ставок.
-9. Реальные лимиты троттлинга (`override_settings` с `'expensive': '2/min'` → третий запрос 429). Лимит попыток входа — после появления функции.
-10. Все §3-функции этапа 1 по мере реализации: сброс пароля (одноразовая ссылка, срок), смена пароля с отзывом refresh, удаление и выгрузка аккаунта, cookie-JWT + CSRF.
-11. Моки для VIN-отчёта и registry «в пределах лимита» (13-S9). Обнуление ключей провайдеров под тест-раннером (13-C1).
-12. Исправить фальшиво-зелёные: 13-Q5, 13-Q6, 13-Q8.
+**Needed Django tests (priority).**
+1. `deals/listing-buyers/<id>/`: 401, a stranger → 403, owner and staff → 200 (13-S1).
+2. `auth/me/calculations|shipments|trusted-shops(<pk>)`, `dealers/application/`: 401 and isolation (13-S2).
+3. API of deals: a stranger on confirm/cancel/review → 403/404, `/deals/` does not show others' (13-S3).
+4. `notifications/mark-read` with a foreign id, `saved-searches/<pk>` GET/PATCH by a stranger, `DELETE telegram/link/`, 401 for `favorites/status` and `unread-count` (13-S4).
+5. `vehicles/`: the VIN of wholesale/shipment cars is not given to strangers (13-S5).
+6. Checkout: the server ignores the client's `amount` (after issue #24) (13-S6).
+7. Photos: size, content substitution, EXIF GPS removed (13-S8).
+8. Calculator: empty tariffs → an honest «не настроено» (not configured), not a 500 and not fake figures. `Calculation` stores a snapshot of the inputs and rates.
+9. Real throttling limits (`override_settings` with `'expensive': '2/min'` → the third request gets 429). The login attempt limit — after the function appears.
+10. All §3 functions of stage 1 as they are implemented: password reset (one-time link, term), password change with revocation of the refresh, account deletion and export, cookie-JWT + CSRF.
+11. Mocks for the VIN report and the registry «within the limit» (13-S9). Zeroing of provider keys under the test runner (13-C1).
+12. Fix the false-greens: 13-Q5, 13-Q6, 13-Q8.
 
-**Нужные Playwright-сценарии.**
-- `globalSetup`: логин через API и `storageState` для buyer, dealer и staff. Тестовые данные помечены и удаляются в `globalTeardown`.
-- Кабинет: гость на `/cabinet` (и другие закрытые страницы) → редирект на `/login`; авторизованный видит свои объявления.
-- C2C: подача объявления → pending → модерация через API админом → появление в `/ua`. Обход: чужое объявление нельзя редактировать (нет кнопки, прямой URL → ошибка).
-- Сообщения: начать переписку, ответ, счётчик непрочитанных. Чужая переписка по URL → 403/404.
-- Избранное и сохранённый поиск: добавить/удалить, пустые состояния.
-- B2B: обычный пользователь → нет доступа, верифицированный дилер → доска.
-- Заявка дилера: без согласия → ошибка, с согласием → pending.
-- Калькулятор → заявка брокеру (после появления функции, бриф §1).
-- Мобильный проект (например, `devices['Pixel 7']`) для главной, каталогов, калькулятора и шапки.
-- Исправить 13-Q1 и 13-Q2: проверять отсутствие сетевого запроса, `validity.valueMissing` у чекбокса, уникальный email.
+**Needed Playwright scenarios.**
+- `globalSetup`: login via the API and `storageState` for buyer, dealer and staff. Test data is marked and deleted in `globalTeardown`.
+- Cabinet: a guest on `/cabinet` (and other closed pages) → redirect to `/login`; an authorised user sees his own ads.
+- C2C: submission of an ad → pending → moderation through the API by the admin → appearance in `/ua`. Bypass: someone else's ad cannot be edited (no button, a direct URL → error).
+- Messages: start a correspondence, a reply, the unread counter. Someone else's correspondence by URL → 403/404.
+- Favourites and saved search: add/delete, empty states.
+- B2B: an ordinary user → no access, a verified dealer → the board.
+- Dealer request: without consent → error, with consent → pending.
+- Calculator → request to the broker (after the function appears, brief §1).
+- A mobile project (for example `devices['Pixel 7']`) for the home page, catalogues, calculator and header.
+- Fix 13-Q1 and 13-Q2: check the absence of a network request, `validity.valueMissing` of the checkbox, a unique email.
 
-## Итог (≤15 строк)
+## Summary (≤15 lines)
 
-- Готовность пакета «Тесты» — **около 55%**. Бэкенд покрыт широко (433 теста, числа в `BACKEND_TESTS.md` сходятся с фактом), e2e узкие: 33 теста, только публичные страницы, без авторизации и мобильного проекта.
-- **13-S1 (критично):** `deals/listing-buyers/<id>/` отдаёт email/ФИО покупателей, тестов нет вообще.
-- Требование брифа §3 «401/403 на каждый эндпоинт с личными данными» не выполнено. Из 36 эндпоинтов 9 без единого теста (`me/*`, `dealers/application`, `listing-buyers`, `telegram/link`, `listings/create`, `vehicles/`), ещё 12 закрыты частично (13-S2…S5).
-- Тесты на §3 (cookie/CSRF, сброс пароля, лимит входа, удаление/выгрузка, EXIF) отсутствуют вместе с функциями (13-S7). Тесты закрепляют issue #24 (13-S6).
-- Фальшиво-зелёные: e2e `register.spec.ts:22-34` и `negative.spec.ts:136-143` (13-Q1, Q2), Django `local_listings/tests.py:112-119` (13-Q5). Кроме того, `TestAuctionFeeBoundary` не проверяет границы (13-Q6).
-- Сеть и окружение: три теста без мока платного API при ключе в `.env` (13-S9, 13-C1). `cache.clear()` при `REDIS_URL` сотрёт живой Redis (13-C2). Кэш тарифов переживает откат транзакции — скрытая зависимость от порядка (13-Q13).
-- Моки внешних API есть для НБУ, Opendatabot, NHTSA-prefill и Telegram. Для SMTP, Apify с токеном, NHTSA decode — нет.
-- Документы: `TEST_CASES.md:5` устарел (394 → 433). В `BACKEND_TESTS.md` четыре неточности (13-Q19).
-- Ловушка «Playwright запускать из `frontend/`» задокументирована (`TEST_CASES.md:24-31`). Имя `test-1.spec.ts` оставлено по решению владельца.
+- The readiness of the package «Tests» is **about 55%**. The back end is covered widely (433 tests, the numbers in `BACKEND_TESTS.md` match the fact), the e2e is narrow: 33 tests, only public pages, without authorisation and without a mobile project.
+- **13-S1 (критично):** `deals/listing-buyers/<id>/` returns the buyers' email/full name, there are no tests at all.
+- The requirement of brief §3 «401/403 for each endpoint with personal data» is not met. Of the 36 endpoints, 9 have not a single test (`me/*`, `dealers/application`, `listing-buyers`, `telegram/link`, `listings/create`, `vehicles/`), 12 more are partly covered (13-S2…S5).
+- The tests for §3 (cookie/CSRF, password reset, login limit, deletion/export, EXIF) are absent together with the functions (13-S7). The tests fix issue #24 (13-S6).
+- False-greens: e2e `register.spec.ts:22-34` and `negative.spec.ts:136-143` (13-Q1, Q2), Django `local_listings/tests.py:112-119` (13-Q5). In addition, `TestAuctionFeeBoundary` does not check the boundaries (13-Q6).
+- Network and environment: three tests without a mock of a paid API with a key in `.env` (13-S9, 13-C1). `cache.clear()` with `REDIS_URL` will wipe a live Redis (13-C2). The tariff cache survives the rollback of the transaction — a hidden dependence on order (13-Q13).
+- Mocks of external APIs exist for NBU, Opendatabot, NHTSA-prefill and Telegram. For SMTP, Apify with a token, NHTSA decode — they do not.
+- Documents: `TEST_CASES.md:5` is outdated (394 → 433). In `BACKEND_TESTS.md` there are four inaccuracies (13-Q19).
+- The trap «run Playwright from `frontend/`» is documented (`TEST_CASES.md:24-31`). The name `test-1.spec.ts` is kept by the owner's decision.
