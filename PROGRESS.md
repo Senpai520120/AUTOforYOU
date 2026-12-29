@@ -1,5 +1,10 @@
 # PROGRESS.md — Live progress log
 
+## 2026-12-29 — resilience fixes from the review, branch `fix-resilience`
+- Restore recreates schema `public` in one transaction and works over a newer database; a safety dump that failed no longer lets the restore run.
+- Local media archives: `BACKUP_KEEP_MEDIA` (2). The bot reopens its database connection; stop grace periods; general throttles open on a cache outage.
+- Unsubscribe token masked in the gunicorn log, certbot pinned, `no-new-privileges`; old build cache pruned; rollback of compose/nginx in the RUNBOOK.
+
 ## 2026-12-29 — 10.38 upgrade of an older database, branch `migration-upgrade-test`
 - Job `migrations` in `readiness.yml`: the code of PR 93 (2026-11-29) fills a database, the current migrations run over it, `scripts/check_upgrade.py` compares every row. Passed locally on SQLite (1522 rows), the first PostgreSQL run is pending.
 
