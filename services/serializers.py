@@ -2,6 +2,7 @@ import datetime
 from decimal import Decimal
 
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
@@ -12,6 +13,7 @@ from local_listings.antispam import contacts_error, detect_contacts
 from local_listings.models import City
 from local_listings.phone import phone_exempt
 from messaging.direct import master_page_accepts
+from messaging.models import ContactBlock
 from messaging.services import block_refusal, lock_contact
 from reports.models import Report
 from users.display import public_display_name
@@ -417,7 +419,18 @@ class IncomingRequestSerializer(_RequestSerializer):
     def get_contact_phone(self, obj) -> str:
         closed = obj.status in (RequestStatus.DECLINED, RequestStatus.CANCELLED)
         # A blocked master (fraud, for one) no longer gets clients' phones, whatever the request status.
-        return '' if closed or obj.master.status == ProStatus.BLOCKED else obj.contact_phone
+        if closed or obj.master.status == ProStatus.BLOCKED or obj.author_id in self._blocked_pairs(obj.master):
+            return ''
+        return obj.contact_phone
+
+    def _blocked_pairs(self, master) -> set[int]:
+        """Accounts with a personal block with the master, in either direction; read once for a whole list."""
+        key = f'blocked_with_{master.user_id}'
+        if key not in self.context:
+            rows = ContactBlock.objects.filter(
+                Q(blocker_id=master.user_id) | Q(blocked_id=master.user_id)).values_list('blocker_id', 'blocked_id')
+            self.context[key] = {pk for row in rows for pk in row if pk != master.user_id}
+        return self.context[key]
 
 
 class ClientOutcomeSerializer(serializers.Serializer):
