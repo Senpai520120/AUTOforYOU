@@ -99,6 +99,11 @@ location ^~ /admin/ {
 
 # ─── Django API ───────────────────────────────────────────────────────────────
 location /api/ {
+    limit_req zone=api burst=150 nodelay;
+    # Over HTTP/2 every request in flight counts as a connection.
+    limit_conn api_conn 100;
+    limit_req_status 429;
+    limit_conn_status 429;
     set $backend_upstream http://backend:8000;
     proxy_pass $backend_upstream;
     include /nginx-src/snippets/proxy-common.conf;
