@@ -88,7 +88,10 @@ safety_name="pre-restore_$(date +%Y-%m-%d_%H%M%S).dump"
 "${DC[@]}" run --rm -T -e SAFETY_NAME="$safety_name" backup sh -c '
     set -eu; umask 077
     f="/backups/$SAFETY_NAME"
-    pg_dump -Fc -Z 6 -f "$f.part" && pg_restore --list "$f.part" > /dev/null && mv "$f.part" "$f"
+    # One command per line: set -e ignores a failure in the middle of an && chain.
+    pg_dump -Fc -Z 6 -f "$f.part"
+    pg_restore --list "$f.part" > /dev/null
+    mv "$f.part" "$f"
     echo "safety dump: $f"
 ' || { echo "ERROR: safety dump not created, restore stopped (database not touched; services stopped: docker compose up -d)" >&2; exit 1; }
 
