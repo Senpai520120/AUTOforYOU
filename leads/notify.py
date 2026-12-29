@@ -355,6 +355,32 @@ def alert_owner_lead_channel(lead: Lead, problem: str) -> bool:
                                  int(settings.LEAD_UNANSWERED_ALERT_COOLDOWN_MINUTES) * 60)
 
 
+BROKER_REMINDER_SUBJECT = 'AUTOforYOU: заявки без відповіді'
+
+
+def remind_broker_unanswered(leads: list[Lead]) -> bool:
+    """One combined reminder on the channel of the lead notice: Telegram (main chat, then the backup), else
+    the mail. Only request codes and cabinet links. Does not raise; False: not delivered."""
+    from integrations.email import send_email
+    from telegram_bot import sender
+    from telegram_bot.provider import telegram_configured
+
+    lines = [f'⏰ Заявки без відповіді понад {settings.LEAD_UNANSWERED_WARN_HOURS} год:']
+    lines += [f'{lead.public_id}: {cabinet_url(lead)}' for lead in leads]
+    text = '\n'.join(lines)
+    if LeadNotificationSettings.get_solo().telegram_enabled and telegram_configured():
+        for chat_id in filter(None, (broker_chat_id(), backup_chat_id())):
+            try:
+                if sender.send_message(chat_id, text, parse_mode=None, demo_body='unanswered leads').ok:
+                    return True
+            except Exception as exc:  # the exception text may contain chat_id
+                logger.warning('lead.reminder: Telegram not delivered (%s)', type(exc).__name__)
+    delivered = False
+    for address in broker_emails():
+        delivered |= bool(send_email(address, BROKER_REMINDER_SUBJECT, text, sync=True).get('queued'))
+    return delivered
+
+
 def unanswered_list_url() -> str:
     return site_url() + reverse('admin:leads_lead_changelist')
 
