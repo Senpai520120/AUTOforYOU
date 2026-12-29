@@ -12,7 +12,7 @@ from leads.models import Lead
 from leads.services import create_lead
 from notifications.models import MarketingSettings
 from notifications.tokens import make_lead_token
-from pricing.models import Calculation
+from pricing.models import DEFAULT_DEMO_BANNER_TITLE, Calculation
 from pricing.services import calculation_token
 from site_settings.models import SiteSettings
 from tests.base import CleanCacheTestCase
@@ -240,3 +240,17 @@ class LeadLetterAndConsentTests(CleanCacheTestCase):
 
     def test_url_skips_empty_inputs(self):
         self.assertNotIn('ua_delivery_rate', client_mail.calculation_url(make_calculation()))
+
+
+@override_settings(EMAIL_MODE='real', DEFAULT_FROM_EMAIL='noreply@site.test', SITE_URL='https://site.test')
+class DemoRatesLetterTests(CleanCacheTestCase):
+    def test_only_a_calculation_on_checked_rates_goes_without_the_mark(self):
+        for snapshot, marked in (({}, True), ({'is_demo': True}, True), ({'is_demo': False}, False)):
+            with self.subTest(snapshot=snapshot):
+                mail.outbox.clear()
+                calculation = make_calculation()
+                calculation.rates_snapshot = snapshot
+                with self.captureOnCommitCallbacks(execute=True):
+                    client_mail.send_calculation(f'{len(snapshot)}{marked}@example.com', calculation)
+                [letter] = mail.outbox
+                self.assertIs(DEFAULT_DEMO_BANNER_TITLE in letter.body, marked)
