@@ -39,6 +39,30 @@ class TypedSearchTests(SimpleTestCase):
             with self.subTest(text=text):
                 self.assertEqual(parse_query(text), expected)
 
+    def test_a_price_as_people_write_it(self):
+        usd = {'price_max': '20000', 'price_currency': 'USD'}
+        for text in ('до 20.000$', 'до 20,000 $', 'до 20 000', 'до 20\u00a0000 $', 'до 20\u202f000$', 'до $20000',
+                     'до $ 20 000', 'до 20к', 'до 20 тис', 'до 20 тис. $'):
+            with self.subTest(text=text):
+                self.assertEqual(parse_query(text), usd)
+        for text, expected in (
+            ('від €5.500', {'price_min': '5500', 'price_currency': 'EUR'}),
+            ('до ₴600,000', {'price_max': '600000', 'price_currency': 'UAH'}),
+            ('до 1,5 тис', {'price_max': '1500', 'price_currency': 'USD'}),
+            ('до 2к', {'price_max': '2000', 'price_currency': 'USD'}),
+            ('до 2.000', {'price_max': '2000', 'price_currency': 'USD'}),
+            ('від 2016 100 000 км', {'year_min': '2016', 'search': '100 000 км'}),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(parse_query(text), expected)
+
+    def test_digits_of_a_model_are_not_a_price(self):
+        for name in ('BMW X5', 'Audi 80', 'Mazda 3', 'ГАЗ 24'):
+            with self.subTest(name=name):
+                self.assertEqual(parse_query(name), {'search': name})
+                self.assertEqual(parse_query(f'{name} до $10.000'),
+                                 {'search': name, 'price_max': '10000', 'price_currency': 'USD'})
+
 
 class AdminTextTests(SimpleTestCase):
     """A text the admin saved with a mistake is refused by Telegram: the bot would go silent."""

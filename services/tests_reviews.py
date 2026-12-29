@@ -6,9 +6,10 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
 
+from messaging.models import ContactBlock
 from notifications.models import Notification
 from services import workflow
-from services.account import anonymize_services_data
+from services.account import anonymize_services_data, export_services_data
 from services.models import (
     Booking,
     BookingStatus,
@@ -92,6 +93,8 @@ class ReviewAfterDeclineTests(CleanCacheTestCase):
     def test_a_job_reported_as_not_done_can_be_reviewed(self):
         self.master_sets('accepted')
         workflow.set_client_outcome(self.request.pk, ClientOutcome.NOT_DONE)
+        self.assertEqual(self.review_code(), status.HTTP_400_BAD_REQUEST)
+        ServiceRequest.objects.filter(pk=self.request.pk).update(accepted_at=timezone.now() - timedelta(days=1))
         self.assertEqual(self.review_code(), status.HTTP_201_CREATED)
 
     def test_a_job_without_a_date_is_reviewed_a_day_after_it_was_accepted(self):
@@ -161,3 +164,60 @@ class EndedBookingTests(BookingTestCase):
         self.assertEqual(
             list(Notification.objects.filter(user=self.client_user).values_list('title', flat=True)),
             ['Запис скасовано'])
+
+
+class BlockedPairTests(CleanCacheTestCase):
+    def setUp(self):
+        super().setUp()
+        self.master, self.client_user = make_pro(), make_user()
+
+    def request(self, state=RequestStatus.NEW, **extra):
+        return make_request(self.client_user, self.master, state, contact_phone='+380671112233', **extra)
+
+    def shown(self):
+        rows = auth_client(self.master.user).get(reverse('service-requests-incoming')).json()['results']
+        return [(row['status'], row['contact_phone']) for row in rows]
+
+    def answer(self, request, state):
+        return auth_client(self.master.user).post(
+            reverse('service-request-status', args=[request.pk]), {'status': state}, format='json').status_code
+
+    def test_a_block_of_either_side_hides_the_phone_and_refuses_acceptance(self):
+        request = self.request()
+        for blocker, blocked in ((self.client_user, self.master.user), (self.master.user, self.client_user)):
+            with self.subTest(by_client=blocker == self.client_user):
+                block = ContactBlock.objects.create(blocker=blocker, blocked=blocked)
+                self.assertEqual(self.shown(), [('new', '')])
+                self.assertEqual(self.answer(request, 'accepted'), status.HTTP_400_BAD_REQUEST)
+                block.delete()
+        self.assertEqual(self.shown(), [('new', '+380671112233')])
+        self.assertEqual(self.answer(request, 'accepted'), status.HTTP_200_OK)
+
+    def test_a_block_between_others_changes_nothing(self):
+        ContactBlock.objects.create(blocker=self.client_user, blocked=make_user())
+        ContactBlock.objects.create(blocker=make_user(), blocked=self.master.user)
+        self.request()
+        self.assertEqual(self.shown(), [('new', '+380671112233')])
+
+    def test_a_block_ends_an_accepted_job_like_a_booking(self):
+        for by_client, expected in ((True, 'cancelled'), (False, 'declined')):
+            with self.subTest(by_client=by_client):
+                ContactBlock.objects.all().delete()
+                request = self.request(RequestStatus.ACCEPTED, accepted_at=timezone.now())
+                done = self.request(RequestStatus.DONE)
+                pair = (self.client_user, self.master.user)
+                blocker, blocked = pair if by_client else pair[::-1]
+                ContactBlock.objects.create(blocker=blocker, blocked=blocked)
+                request.refresh_from_db()
+                done.refresh_from_db()
+                self.assertEqual((request.status, done.status), (expected, 'done'))
+
+    def test_the_export_hides_the_words_of_a_feed_request_that_did_not_happen(self):
+        words = dict(description='Секрет клієнта', car_make='BMW', car_year=2020)
+        self.request(RequestStatus.CANCELLED, from_feed=True, **words)
+        self.request(RequestStatus.DONE, from_feed=True, **words)
+        self.request(RequestStatus.DECLINED, **words)
+        rows = export_services_data(self.master.user)['service_requests_received']
+        self.assertEqual(
+            [(row['description'], row['car_make'], row['car_year']) for row in rows],
+            [('', '', None), ('Секрет клієнта', 'BMW', 2020), ('Секрет клієнта', 'BMW', 2020)])

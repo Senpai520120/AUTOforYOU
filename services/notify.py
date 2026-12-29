@@ -4,10 +4,12 @@ from datetime import timedelta
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
+from django.core.cache import cache
 from django.db.models import Count, Q
 from django.utils import timezone
 
 from notifications.models import Notification
+from notifications.preferences import SITE, group_of, muted_users
 from notifications.services import notify, notify_site_many
 
 from .models import OpenRequest, RequestStatus
@@ -120,7 +122,8 @@ def _request_link(request_id) -> str:
 def open_request_published(open_request, masters):
     """To every suitable master, within the daily limits: all such notices and those about one client."""
     user_ids = list(masters.values_list('user_id', flat=True).distinct())
-    day_ago = timezone.now() - timedelta(days=1)
+    now = timezone.now()
+    day_ago = now - timedelta(days=1)
     today = Notification.objects.filter(
         user_id__in=user_ids, type=Notification.Type.OPEN_REQUEST_NEW, created_at__gte=day_ago,
     ).values_list('user_id').annotate(total=Count('pk')).order_by()
@@ -132,12 +135,21 @@ def open_request_published(open_request, masters):
     sent_today = dict(today)
     from_author = dict(today.filter(link__in=authors_links))
     context = {'service': open_request.category.name, 'city': open_request.city.name}
+    # With the site notices off there is no row to count, so what went to such a master is kept in the cache.
+    muted = muted_users(user_ids, group_of(Notification.Type.OPEN_REQUEST_NEW), SITE)
+    keys = {user_id: f'service-feed-notices:{user_id}' for user_id in muted}
+    stored = cache.get_many(keys.values())
     for user_id in user_ids:
+        unlisted = [row for row in stored.get(keys.get(user_id), []) if row[0] > day_ago.timestamp()]
         if (
-            sent_today.get(user_id, 0) < settings.SERVICE_FEED_MASTER_DAILY_NOTICES
-            and from_author.get(user_id, 0) < NOTICES_PER_AUTHOR
+            sent_today.get(user_id, 0) + len(unlisted) < settings.SERVICE_FEED_MASTER_DAILY_NOTICES
+            and from_author.get(user_id, 0) + sum(author == open_request.author_id for _, author in unlisted)
+            < NOTICES_PER_AUTHOR
         ):
             notify(user_id, 'open_request_new', context, _request_link(open_request.pk))
+            if user_id in muted:
+                row = (now.timestamp(), open_request.author_id)
+                cache.set(keys[user_id], [*unlisted, row], timedelta(days=1).total_seconds())
 
 
 def offer_received(open_request):

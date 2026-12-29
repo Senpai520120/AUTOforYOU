@@ -20,6 +20,7 @@ from core.throttles import FailOpenScopedRateThrottle, PageDataMixin
 from . import cache as pricing_cache
 from .calculator import (
     MissingRate,
+    applicable_exclusions,
     applied_rates,
     build_form_options,
     catalog_is_demo,
@@ -222,7 +223,7 @@ class CalculateView(APIView):
             'rates_updated_on': result.rates_updated_on,
             # 9.51: «ставки аукціону станом на <дата>»; fees_stale - the check is older than 90 days
             **result.freshness,
-            'exclusions': texts.exclusions,
+            'exclusions': applicable_exclusions(texts.exclusions, breakdown),
             'exchange_rate_date': selected.usd_to_uah.date.isoformat(),
             'usd_to_uah': str(selected.usd_to_uah.rate),
             **exchange_rate_info(
@@ -362,6 +363,7 @@ class SharedCalculationView(APIView):
         texts = pricing_cache.get_calculator_settings()
         response = Response({
             **shared_calculation(calculation),
+            'exclusions': applicable_exclusions(texts.exclusions, calculation.breakdown),
             'warning': texts.result_warning,
             'estimate_note': texts.estimate_note,
             'demo_banner': {'title': texts.demo_banner_title, 'text': texts.demo_banner_text},

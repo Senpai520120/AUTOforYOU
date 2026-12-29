@@ -370,7 +370,7 @@ def _sync_local_status(listing, new: str) -> None:
 
 def on_local_listing_changed(listing, prev: dict) -> None:
     """post_save of a C2C ad: `prev` - tracked values before the save. A status move goes to the handler above;
-    any other tracked change (price, make/model, antispam flag) re-renders the post or deletes it if it no longer fits."""
+    any other tracked change (a shown field, antispam flag) re-renders the post or deletes it if it no longer fits."""
     if prev['status'] != listing.status:
         on_local_listing_status_change(listing, prev['status'], listing.status)
     elif any(not _same(old, getattr(listing, name)) for name, old in prev.items()):

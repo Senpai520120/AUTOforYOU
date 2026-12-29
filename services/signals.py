@@ -21,9 +21,10 @@ def delete_work_card_files(sender, instance, **kwargs):
 
 
 @receiver(post_save, sender=ContactBlock)
-def end_bookings_of_blocked_pair(sender, instance, created, **kwargs):
+def end_jobs_of_blocked_pair(sender, instance, created, **kwargs):
     if created:
         booking.cancel_for(instance.blocker_id, other_id=instance.blocked_id)
+        workflow.end_accepted_between(instance.blocker_id, instance.blocked_id)
 
 
 @receiver(post_save, sender=ProReview)

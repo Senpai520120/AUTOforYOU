@@ -2,6 +2,7 @@
 B2B gating tests at the level of the listing detail view.
 Checks that direct access by ID to a wholesale listing returns 404 for non-verified users.
 """
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.test import TestCase, override_settings
 from rest_framework import status
@@ -272,6 +273,15 @@ class TestListingCreate(APITestCase):
         resp = self._post(broker)
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
         self.assertEqual(Listing.objects.get().seller, broker)
+
+    def test_negative_price_is_refused_by_the_api_and_the_admin_form(self):
+        response = self._post(make_broker(), price='-1.00')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(list(response.data), ['price'])
+        lot = make_listing(make_vehicle(), make_user())
+        lot.price = -1
+        with self.assertRaisesMessage(ValidationError, 'price'):
+            lot.full_clean()
 
     def test_admin_creates_listing(self):
         self.assertEqual(self._post(make_admin_role()).status_code, status.HTTP_201_CREATED)

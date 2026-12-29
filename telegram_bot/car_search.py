@@ -19,6 +19,7 @@ from saved_searches.kinds import available_kinds
 from saved_searches.models import SavedSearch, SavedSearchFrequency, SavedSearchKind
 from saved_searches.serializers import SavedSearchSerializer, normalize_saved_filters
 from telegram_bot.ad_dialog import Screen, button, error_text, link_rows, linked_user
+from telegram_bot.ad_text import NUMBER, THOUSANDS, UNIT, amount, currency_of
 from telegram_bot.formatting import esc, format_price
 from telegram_bot.prigon_state import SEARCH, locked_request
 from telegram_bot.texts import get_text
@@ -28,11 +29,9 @@ QUERY_MAX = 100
 SEARCHES_PER_MINUTE = 20  # a search reads the whole catalogue, and anybody may write to the bot
 
 _BOUND = re.compile(
-    r'(?<!\w)(?P<side>від|от|до)\s*(?P<number>\d[\d \u00a0]*)\s*'
-    r'(?P<thousands>(?:тис|тыс)\w*\.?|[кk](?!\w))?\s*'
-    r'(?P<unit>\$|€|₴|(?:км|usd|eur|uah|грн|дол\w*|євро|евро|рок[иу]|року|р)(?!\w))?', re.IGNORECASE)
-_CURRENCY = {'$': 'USD', 'usd': 'USD', '€': 'EUR', 'eur': 'EUR', 'євро': 'EUR', 'евро': 'EUR',
-             '₴': 'UAH', 'uah': 'UAH', 'грн': 'UAH'}
+    rf'(?<!\w)(?P<side>від|от|до)\s*(?:(?P<sign>[$€₴])\s*)?{NUMBER}{THOUSANDS}'
+    rf'(?:(?:(?P<km>км)|(?P<year>рок[иу]|року|р)|{UNIT})(?!\w))?', re.IGNORECASE)
+_SIGNS = {'$': 'USD', '€': 'EUR', '₴': 'UAH'}
 
 
 class SearchButton(CallbackData, prefix='sr'):
@@ -47,21 +46,22 @@ def parse_query(text: str) -> dict:
     filters: dict[str, str] = {}
 
     def take(match) -> str:
-        number = int(re.sub(r'\D', '', match['number'])) * (1000 if match['thousands'] else 1)
-        unit = (match['unit'] or '').lower()
+        number = amount(match)
         side = 'max' if match['side'].lower() == 'до' else 'min'
-        currency = 'USD' if unit.startswith('дол') else _CURRENCY.get(unit)
-        if unit == 'км':
+        currency = _SIGNS.get(match['sign']) or currency_of(match)
+        if match['km']:
             if side == 'max':  # the catalogue has no lower bound of the mileage
-                filters['mileage_max'] = str(number)
-        elif currency is None and 1900 <= number <= 2100:
-            filters[f'year_{side}'] = str(number)
+                filters['mileage_max'] = number
+        # «2к» and «2.000» are money: a year is written as four digits and nothing else
+        elif currency is None and not match['thousands'] and re.fullmatch(r'19\d\d|20\d\d|2100', match['number']):
+            filters[f'year_{side}'] = number
         else:
-            filters[f'price_{side}'] = str(number)
+            filters[f'price_{side}'] = number
             filters['price_currency'] = currency or filters.get('price_currency', 'USD')
         return ' '
 
-    words = ' '.join(_BOUND.sub(take, text[:QUERY_MAX].replace('\x00', ' ')).split())
+    plain = ' '.join(text[:QUERY_MAX].replace('\x00', ' ').split())  # a narrow space too separates thousands
+    words = ' '.join(_BOUND.sub(take, plain).split())
     if words:
         filters['search'] = words
     return filters

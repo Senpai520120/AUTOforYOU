@@ -157,7 +157,7 @@ class RenderReportTests(TestCase):
         lead_at(INSIDE)
         text = self.render()
         self.assertIn('Візити головної: 200', text)
-        self.assertIn('головна: заявка / візит: 1.0%', text)
+        self.assertIn('усі заявки / візит головної: 1.0%', text)
         self.assertIn('hero: 30', text)
         self.assertIn('Telegram: 9', text)
         self.assertIn('моделі: 0', text)
@@ -170,7 +170,7 @@ class RenderReportTests(TestCase):
 
     def test_empty_period_has_no_division_error(self):
         text = self.render()
-        self.assertIn('головна: заявка / візит: —', text)
+        self.assertIn('усі заявки / візит головної: —', text)
         self.assertIn('старт форми → заявка: —', text)
         self.assertIn('візит → заявка: —', text)
         self.assertIn('депозит → викуп: —', text)

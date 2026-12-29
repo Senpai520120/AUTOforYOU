@@ -218,7 +218,7 @@ class SharedSnapshotTests(ShareCase):
         self.assertEqual(set(body), {
             'created_at', 'is_estimate', 'is_demo', 'rates_date', 'rates_updated_on', 'exchange_rate_date',
             'usd_to_uah',
-            'applied_rates', 'vehicle', 'breakdown', 'warning', 'estimate_note', 'demo_banner',
+            'applied_rates', 'vehicle', 'breakdown', 'warning', 'estimate_note', 'demo_banner', 'exclusions',
         })
         self.assertEqual(set(body['vehicle']),
                          {'vehicle_year', 'fuel_type', 'hybrid_engine', 'engine_cc', 'battery_capacity_kwh', 'auction'})

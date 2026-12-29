@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Database (and media) restore from a backup (task 7.4).
 #   ./scripts/restore.sh <file.dump|file.dump.gpg> [--media <archive.tar.gz>] [--yes]
-# WIPES the working DB of this compose project (pg_restore --clean). So the file is mandatory,
+# WIPES the working DB of this compose project (schema public is recreated). So the file is mandatory,
 # confirmation is required (type the project name; --yes only for CI), and a safety dump is made first.
 # To verify a backup WITHOUT risk to the working database, use ./scripts/backup-verify.sh.
 # Non-standard compose run (CI): COMPOSE_CMD="docker compose -p name --env-file .env.e2e -f ...".
@@ -83,17 +83,23 @@ echo "== 1/5 Stopping backend, celery_worker, celery_beat, bot"
 "${DC[@]}" stop backend celery_worker celery_beat bot
 
 echo "== 2/5 Safety dump of the current database (pre-restore_*.dump in the backup directory, kept)"
+safety_name="pre-restore_$(date +%Y-%m-%d_%H%M%S).dump"
 # shellcheck disable=SC2016  # variables are expanded inside the container, single quotes are intentional
-"${DC[@]}" run --rm -T backup sh -c '
+"${DC[@]}" run --rm -T -e SAFETY_NAME="$safety_name" backup sh -c '
     set -eu; umask 077
-    f=/backups/pre-restore_$(date +%Y-%m-%d_%H%M%S).dump
-    pg_dump -Fc -Z 6 -f "$f.part" && pg_restore --list "$f.part" > /dev/null && mv "$f.part" "$f"
+    f="/backups/$SAFETY_NAME"
+    # One command per line: set -e ignores a failure in the middle of an && chain.
+    pg_dump -Fc -Z 6 -f "$f.part"
+    pg_restore --list "$f.part" > /dev/null
+    mv "$f.part" "$f"
     echo "safety dump: $f"
 ' || { echo "ERROR: safety dump not created, restore stopped (database not touched; services stopped: docker compose up -d)" >&2; exit 1; }
 
 echo "== 3/5 Restoring the database"
 if ! "${DC[@]}" run --rm -T backup /usr/local/bin/restore-inner.sh "$mode" < "$file"; then
-    echo "ERROR: restore failed. Services stopped. Rollback: ./scripts/restore.sh <pre-restore_*.dump>" >&2
+    echo "ERROR: restore failed. Services are stopped; start them with: docker compose up -d" >&2
+    echo "The safety dump made a moment ago is $safety_name in the backup directory (BACKUP_DIR, default ./backups)." >&2
+    echo "If the data is wrong, bring it back with: ./scripts/restore.sh <BACKUP_DIR>/$safety_name" >&2
     exit 1
 fi
 

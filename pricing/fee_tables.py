@@ -74,6 +74,22 @@ def _sig(obj_or_row, key_fields, value_fields):
     return tuple(get(f) for f in (*key_fields, *value_fields))
 
 
+def _takes_over(row: dict, obj) -> bool:
+    """The CSV row prices some of the bids of the DB row: the same title («any» on either side) and ranges overlap."""
+    if 'any' not in (row['title_type'], obj.title_type) and row['title_type'] != obj.title_type:
+        return False
+    starts_in_time = obj.bid_max is None or row['bid_min'] is None or row['bid_min'] <= obj.bid_max
+    ends_in_time = obj.bid_min is None or row['bid_max'] is None or row['bid_max'] >= obj.bid_min
+    return starts_in_time and ends_in_time
+
+
+def _awaits_replacement(obj, group_rows: list[dict], on_date: date) -> bool:
+    """A row closed by `--update` whose replacement starts later: still active on the date, and rightly so."""
+    return obj.valid_to is not None and any(
+        row['valid_from'] > on_date and row['valid_from'] == obj.valid_to + timedelta(days=1) and _takes_over(row, obj)
+        for row in group_rows)
+
+
 @dataclass
 class Discrepancy:
     kind: str       # 'missing' (in CSV, not in DB / other value) | 'extra' (active in DB, not in CSV)
@@ -95,7 +111,8 @@ def _compare(model, model_name, rows, key_fields, value_fields, group_fields, on
         if sig not in have and row['valid_from'] <= on_date:
             out.append(Discrepancy('missing', model_name, f'{dict(zip((*key_fields, *value_fields), sig))}'))
     for sig, obj in have.items():
-        if sig not in wanted:
+        group_rows = [r for r in rows if all(r[f] == getattr(obj, f) for f in group_fields)]
+        if sig not in wanted and not _awaits_replacement(obj, group_rows, on_date):
             out.append(Discrepancy('extra', model_name, f'id={obj.pk} {obj}'))
     return out
 
@@ -115,6 +132,9 @@ def _close_and_create(model, rows, key_fields, value_fields, group_fields, creat
     """For each CSV group: active records that do not match the CSV are closed with the end date «по»,
     missing ones are created.
 
+    A record is closed the day before the rows that take over its bids start, so no bid is left without a rate
+    in between. A record that nothing takes over ends with the revision: before the newest date of its group.
+
     Nothing is deleted: old rates stay in history (valid_to), old calculations read the snapshot.
     Returns (closed, created).
     """
@@ -123,7 +143,6 @@ def _close_and_create(model, rows, key_fields, value_fields, group_fields, creat
     for r in rows:
         by_group.setdefault(tuple(r[f] for f in group_fields), []).append(r)
     for group, grows in by_group.items():
-        new_from = min(r['valid_from'] for r in grows)
         wanted = {_sig(r, key_fields, value_fields) for r in grows}
         existing = _active_on(model.objects.filter(**dict(zip(group_fields, group))), date.max)
         have = set()
@@ -132,6 +151,9 @@ def _close_and_create(model, rows, key_fields, value_fields, group_fields, creat
             if sig in wanted and sig not in have:
                 have.add(sig)
                 continue
+            replacements = [r for r in grows if _takes_over(r, obj)] or grows
+            # The latest of them: until then the old record still prices the bids of those that have not started.
+            new_from = max(r['valid_from'] for r in replacements)
             cutoff = max(obj.valid_from, new_from - timedelta(days=1))
             if obj.valid_to is None or obj.valid_to > cutoff:
                 obj.valid_to = cutoff

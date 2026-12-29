@@ -108,6 +108,9 @@ class CustomUser(AbstractUser):
     # on expiry anonymize_user sets deleted_at. deleted_at distinguishes a deleted account
     # from a banned and inactive one: by it the counterparties see «Користувач видалений».
     deletion_scheduled_at = models.DateTimeField(null=True, blank=True, verbose_name='Видалення заплановано')
+    # The term in force at the request: the date named to the person does not move with the setting.
+    deletion_grace_days = models.PositiveIntegerField(
+        null=True, blank=True, editable=False, verbose_name='Строк скасування видалення, днів')
     deleted_at = models.DateTimeField(null=True, blank=True, db_index=True, verbose_name='Видалено (знеособлено)')
     # Source of the first touch (2.14): written once at registration, does not change after.
     # Only for admin (the view_attribution right); it is not given to the user or others in the API.

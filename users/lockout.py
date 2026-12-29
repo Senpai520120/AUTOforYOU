@@ -17,9 +17,10 @@ logger = logging.getLogger(__name__)
 
 
 def _digest(email):
-    # NFKC as in the UsernameField of the admin: full-width variants of the address give one counter.
+    # The account is looked up with iexact, which compares UPPER() of both sides: the key starts from the
+    # same operation, so that one account has one counter. NFKC as in the UsernameField of the admin.
     # HMAC with SECRET_KEY: the hash from the log/cache cannot be matched against a dictionary of addresses.
-    normalized = unicodedata.normalize('NFKC', email or '').strip().casefold()
+    normalized = unicodedata.normalize('NFKC', (email or '').upper()).casefold().strip()
     return hmac.new(
         settings.SECRET_KEY.encode('utf-8'), normalized.encode('utf-8'), hashlib.sha256,
     ).hexdigest()

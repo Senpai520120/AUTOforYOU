@@ -9,6 +9,8 @@ BACKUP_DIR="${BACKUP_DIR_IN_CONTAINER:-/backups}"
 KEEP_DAILY="${BACKUP_KEEP_DAILY:-7}"
 KEEP_WEEKLY="${BACKUP_KEEP_WEEKLY:-4}"
 KEEP_MONTHLY="${BACKUP_KEEP_MONTHLY:-3}"
+# Media archives are full copies of every photo, so fewer of them stay on this disk than dumps.
+KEEP_MEDIA="${BACKUP_KEEP_MEDIA:-2}"
 MEDIA_DIR="${BACKUP_MEDIA_DIR:-/media}"
 PRIVATE_MEDIA_DIR="${BACKUP_PRIVATE_MEDIA_DIR:-/private_media}"
 ROTATE="${BACKUP_ROTATE_SCRIPT:-/usr/local/bin/rotate.sh}"
@@ -18,13 +20,17 @@ MEDIA_PREFIX=autoforyou-media
 log() { printf '%s [backup] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*"; }
 err() { printf '%s [backup] ERROR: %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >&2; }
 
-for pair in "KEEP_DAILY=$KEEP_DAILY" "KEEP_WEEKLY=$KEEP_WEEKLY" "KEEP_MONTHLY=$KEEP_MONTHLY"; do
+for pair in "KEEP_DAILY=$KEEP_DAILY" "KEEP_WEEKLY=$KEEP_WEEKLY" "KEEP_MONTHLY=$KEEP_MONTHLY" "KEEP_MEDIA=$KEEP_MEDIA"; do
     case "${pair#*=}" in
         '' | *[!0-9]*) err "BACKUP_${pair%%=*} must be a number, got '${pair#*=}'"; exit 2 ;;
     esac
 done
 if [ "$KEEP_DAILY" -lt 1 ]; then
     err "BACKUP_KEEP_DAILY must be at least 1 (otherwise the new copy would be deleted at once)"
+    exit 2
+fi
+if [ "$KEEP_MEDIA" -lt 1 ]; then
+    err "BACKUP_KEEP_MEDIA must be at least 1 (otherwise the new archive would be deleted at once)"
     exit 2
 fi
 case "$BACKUP_DIR" in
@@ -92,6 +98,23 @@ if [ -n "$tar_dirs" ]; then
     fi
 fi
 
+# An emptied or half-lost volume still gives a valid archive, only a much smaller one. The largest older archive
+# is then kept, on this night and the next ones: it may be the last copy with all the photos.
+protected_media=""
+if [ "$have_media" -eq 1 ]; then
+    largest=0
+    # shellcheck disable=SC2012  # names are filtered by sed with a strict pattern
+    for f in $(ls -1 "$BACKUP_DIR" | sed -n "/^${MEDIA_PREFIX}_[0-9-]*_[0-9]*\\.tar\\.gz\$/p" | { grep -vxF "$media_name" || true; }); do
+        size=$(wc -c < "$BACKUP_DIR/$f")
+        if [ "$size" -gt "$largest" ]; then largest=$size; protected_media=$f; fi
+    done
+    if [ $(($(wc -c < "$BACKUP_DIR/$media_name") * 2)) -lt "$largest" ]; then
+        log "WARNING: $media_name is less than half the size of $protected_media, which is kept: check the media volumes, delete it by hand if the loss is intended"
+    else
+        protected_media=""
+    fi
+fi
+
 # ─── 3. Local rotation (only after a successful new dump) ──────────────────
 rotate_local() {
     # Labels of all our files -> deletion plan -> delete the files with these labels.
@@ -106,8 +129,8 @@ rotate_local() {
     fi
     for s in $to_delete; do
         rm -f "$BACKUP_DIR/${PREFIX}_${s}.dump" "$BACKUP_DIR/${PREFIX}_${s}.dump.sha256"
-        if [ "$s" = "$keep_media" ]; then
-            log "rotation: media archive $s kept (no new archive in this run)"
+        if [ "$s" = "$keep_media" ] || [ "${MEDIA_PREFIX}_${s}.tar.gz" = "$protected_media" ]; then
+            log "rotation: media archive $s kept"
         else
             rm -f "$BACKUP_DIR/${MEDIA_PREFIX}_${s}.tar.gz" "$BACKUP_DIR/${MEDIA_PREFIX}_${s}.tar.gz.sha256"
         fi
@@ -120,6 +143,9 @@ if ! rotate_local; then
 fi
 
 # ─── 4. Off-server copy (encrypted BEFORE sending) ─────────────────────────
+# 1 = nothing is owed to the storage: it is not configured, or this run has sent everything.
+offsite_ok=1
+[ -z "${BACKUP_S3_BUCKET:-}" ] || offsite_ok=0
 if [ -n "${BACKUP_S3_BUCKET:-}" ]; then
     if [ -z "${BACKUP_ENCRYPTION_PASSPHRASE:-}" ]; then
         err "BACKUP_S3_BUCKET is set, but encryption is not configured (no BACKUP_ENCRYPTION_PASSPHRASE): off-server delivery not done, no data left the server"
@@ -167,6 +193,7 @@ if [ -n "${BACKUP_S3_BUCKET:-}" ]; then
         upload "$dump_name" || remote_ok=0
         if [ "$have_media" -eq 1 ]; then upload "$media_name" || remote_ok=0; fi
 
+        offsite_ok="$remote_ok"
         if [ "$remote_ok" -eq 1 ]; then
             # Rotation in storage: only after a successful send of the new dump.
             if listing=$(aws_s3 ls "$remote_base" 2>&1); then
@@ -188,6 +215,18 @@ if [ -n "${BACKUP_S3_BUCKET:-}" ]; then
     fi
 else
     log "off-server copy not configured (BACKUP_S3_BUCKET is empty): copies are kept only on this server"
+fi
+
+# ─── Local media archives: only the newest BACKUP_KEEP_MEDIA ──────────────
+# Only after this run's archive passed its check and, if a storage is configured, reached it.
+if [ "$have_media" -eq 1 ] && [ "$offsite_ok" -eq 1 ]; then
+    # shellcheck disable=SC2012  # names are filtered by sed with a strict pattern
+    old_media=$(ls -1 "$BACKUP_DIR" | sed -n "/^${MEDIA_PREFIX}_[0-9-]*_[0-9]*\\.tar\\.gz\$/p" \
+        | { grep -vxF -e "$media_name" -e "$protected_media" || true; } | sort -r | tail -n +"$KEEP_MEDIA")
+    for f in $old_media; do
+        rm -f "$BACKUP_DIR/$f" "$BACKUP_DIR/$f.sha256"
+        log "media archive $f deleted (BACKUP_KEEP_MEDIA=$KEEP_MEDIA)"
+    done
 fi
 
 # ─── 5. Success marker for the healthcheck ─────────────────────────────────

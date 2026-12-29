@@ -168,7 +168,7 @@ def render_report(data: dict) -> str:
         '',
         'Конверсії:',
         f"візит → заявка: {_percent(data['leads'], visits)}",
-        f"головна: заявка / візит: {_percent(data['leads'], data['home_visits'])}",
+        f"усі заявки / візит головної: {_percent(data['leads'], data['home_visits'])}",
         f"старт форми → заявка: {_percent(data['leads'], data['form_starts'])}",
         f"розрахунок → заявка: {_percent(data['leads'], data['calculations'])}",
         f"заявка → гаряча: {_percent(data['hot'], data['leads'])}",

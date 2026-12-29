@@ -14,10 +14,11 @@ from rest_framework.test import APIClient
 from audit.models import AuditLog
 from local_listings.models import City
 from messaging.models import ContactBlock
-from notifications.models import Notification
+from notifications.models import Notification, NotificationPreference
 from services import feed
 from services.account import anonymize_services_data, export_services_data
 from services.models import OpenRequest, ProProfile, RequestOffer, ServiceCategory, ServiceRequest
+from services.notify import open_request_published
 from services.tasks import maintain_open_requests, notify_masters_of_open_request
 from tests.base import CleanCacheTestCase
 from tests.factories import (
@@ -492,6 +493,31 @@ class MasterNoticeTests(FeedTestCase):
         self.publish()
         self.publish()
         self.assertEqual(Notification.objects.filter(user=self.master.user).count(), 1)
+
+    def told_over_telegram(self):
+        with patch('integrations.tasks.send_notification.delay') as send:
+            self.publish()
+        return send.call_count
+
+    def mute_site_notices(self):
+        NotificationPreference.objects.create(user=self.master.user, muted=['requests:site'])
+
+    @override_settings(SERVICE_FEED_MASTER_DAILY_NOTICES=1)
+    def test_the_daily_limit_holds_with_the_site_notices_off(self):
+        ProProfile.objects.filter(pk=self.other_master.pk).update(notify_open_requests=False)
+        self.mute_site_notices()
+        self.assertEqual(self.told_over_telegram(), 1)
+        self.assertEqual(self.told_over_telegram(), 0)
+        with patch('services.notify.timezone.now', return_value=timezone.now() + timedelta(days=1, minutes=1)), \
+                patch('integrations.tasks.send_notification.delay') as send, \
+                self.captureOnCommitCallbacks(execute=True):
+            open_request_published(make_open_request(self.client_user), ProProfile.objects.filter(pk=self.master.pk))
+        self.assertEqual(send.call_count, 1)
+
+    def test_one_client_is_limited_with_the_site_notices_off(self):
+        ProProfile.objects.filter(pk=self.other_master.pk).update(notify_open_requests=False)
+        self.mute_site_notices()
+        self.assertEqual([self.told_over_telegram() for _ in range(3)], [1, 1, 0])
 
     def test_master_switches_the_notices_off(self):
         response = auth_client(self.master.user).patch(

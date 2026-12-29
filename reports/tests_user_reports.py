@@ -565,6 +565,21 @@ class InterestedModeratorTests(Setup):
         self.assertFalse(close_report(stale, make_moderator(), Report.Status.REVIEWED))
         self.assertEqual(Report.objects.get().status, Report.Status.DISMISSED)
 
+    def test_blocking_from_a_complaint_about_a_review_blocks_its_author(self):
+        master, author = make_pro(), make_user()
+        review = ProReview.objects.create(
+            request=ServiceRequest.objects.create(
+                author=author, master=master, category=master.services.get().category,
+                contact_phone='+380671112233', consent_at=timezone.now(), status='done'),
+            quality=1, politeness=1, punctuality=1, text='Погано')
+        report = Report.objects.create(reporter=master.user, pro_review=review, reason='insult')
+        self.act(make_moderator(), 'ban_reported_user', report, apply='1', reason='Образи')
+        author.refresh_from_db()
+        master.user.refresh_from_db()
+        report.refresh_from_db()
+        self.assertEqual((author.is_banned, master.user.is_banned), (True, False))
+        self.assertEqual((report.status, report.decision), ('reviewed', 'blocked'))
+
     def test_a_dismissed_complaint_does_not_hide_the_review(self):
         master = make_pro()
         review = ProReview.objects.create(

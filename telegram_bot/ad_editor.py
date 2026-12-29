@@ -24,6 +24,7 @@ from telegram_bot.ad_dialog import (
     form,
     in_pairs,
     link_rows,
+    locked_state,
     mine,
     new_token,
 )
@@ -570,11 +571,17 @@ def send(user, state: State) -> Screen:
     return Screen(get_text('ad_sending'), after=lambda: _enqueue(user.telegram_id, token))
 
 
-def _enqueue(telegram_id: int, token: str) -> None:
-    from telegram_bot.ad_tasks import submission_failed, submit_ad
+def _enqueue(telegram_id: int, token: str) -> Screen | None:
+    from telegram_bot.ad_tasks import submit_ad
 
     try:
         submit_ad.delay(telegram_id, token)
     except Exception as exc:  # noqa: BLE001 - no broker: the draft must not stay locked
         logger.error('ad submission was not queued: %s', type(exc).__name__)
-        submission_failed(telegram_id, token, get_text('ad_send_retry'))
+        # Answered here and not by a notice: that goes through the same queue.
+        with locked_state(telegram_id) as state:
+            if state.draft is None or state.draft['sending'] != token:
+                return None
+            state.draft['sending'] = ''
+            return _preview(state.draft, esc(get_text('ad_send_retry')))
+    return None

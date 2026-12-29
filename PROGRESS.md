@@ -1,11 +1,8 @@
 # PROGRESS.md — Live progress log
 
-## 2026-12-29 — public pages, branch `fix-public-pages`
-- A second request or message in one page session takes a new form token; a location changed by hand moves the port.
-- One default route (general, Houston, Klaipeda) for the calculator form, the API and the model pages; the result says when the route is only an estimate.
-- Insurance is in the list of exclusions (migration `pricing.0026` rewrites only the untouched default); texts no longer promise the whole cost.
-- The mobile bottom bar no longer covers the footer or hides under the cookie banner; the refund page tells a failed request from an empty list.
-- Left to CI e2e: feedback, calculator states, landing mobile bar, home.
+## 2026-12-29 — 10.39 Lighthouse budget, branch `lighthouse-budget`
+- `.github/workflows/page-speed.yml`: mobile Lighthouse 13.9.1 over six pages of the e2e stack, median of 3 runs, limits in `load/lighthouse-budget.json`. It is a workflow of its own, so a frontend change does not start the jobs of `readiness.yml`.
+- Tested without a browser (`tests/test_lighthouse_budget.py`). First run in CI: `/login` fails (LCP 3.5 s, CLS 0.38; fixed in the page separately); two runs ended in `NO_NAVSTART`, trace errors are now repeated (at most 2 extra per page, listed in the report). Scripts 224-265 KiB, limit 290; TBT medians 53-162 ms, limit 300. Pending: a green run in CI.
 
 ## 2026-12-29 — 10.38 upgrade of an older database, branch `migration-upgrade-test`
 - Job `migrations` in `readiness.yml`: the code of PR 93 (2026-11-29) fills a database, the current migrations run over it, `scripts/check_upgrade.py` compares every row. Passed locally on SQLite (1522 rows), the first PostgreSQL run is pending.
