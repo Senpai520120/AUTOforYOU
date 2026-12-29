@@ -280,6 +280,10 @@ services:
     # unless-stopped: `on-failure` does not bring the bot back after a reboot of the server. Without a token and in
     # the webhook mode (the backend takes the updates) bot_entrypoint.sh sleeps instead of exiting.
     # No healthcheck: the entrypoint ends together with the bot, so a container that runs is a bot that runs.
+    # Photos of ads for the moderation card; without the volumes a file kept on the server is «not found» here.
+    volumes:
+      - media:/app/media
+      - private_media:/app/private_media
     mem_limit: ${MEM_LIMIT_BOT:-256m}
     memswap_limit: ${MEM_LIMIT_BOT:-256m}
     restart: unless-stopped
@@ -289,8 +293,12 @@ services:
     logging: *default-logging
     image: autoforyou-backend:${IMAGE_TAG:-local}
     command: ["celery", "-A", "core", "worker", "-l", "info", "--concurrency", "${CELERY_CONCURRENCY:-2}", "--max-tasks-per-child=${CELERY_MAX_TASKS_PER_CHILD:-200}"]
-    # Only the mark of the last successful backup, for the watchdog (9.34). Dumps are not mounted here.
+    # media: nightly tasks delete the photos of closed ads and of erased people, and the bot's ads get their photos
+    # here. Deleting a file that is absent reports nothing, so without the volumes it stayed public for ever.
+    # backup_status: only the mark of the last successful backup, for the watchdog (9.34). Dumps are not mounted.
     volumes:
+      - media:/app/media
+      - private_media:/app/private_media
       - backup_status:/backup_status:ro
     env_file: .env
     environment:

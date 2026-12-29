@@ -48,6 +48,15 @@ class PurgeTaskTests(PurgeBase):
         self.assertEqual(LocalListingImage.objects.count(), 0)
         self.assertEqual(self.files(), [])
 
+    def test_ad_closed_today_keeps_photos_however_old_its_last_edit_is(self):
+        from .services import mark_sold, reject_listing
+        sold, _ = self.listing_with_photo(S.ACTIVE)
+        rejected, _ = self.listing_with_photo(S.PENDING)
+        mark_sold(sold)
+        reject_listing(rejected, make_user(email='moderator@example.com', is_staff=True), 'reason')
+        purge_closed_listing_photos()
+        self.assertEqual(LocalListingImage.objects.count(), 2)
+
     def test_recent_rejected_kept(self):
         self.listing_with_photo(S.REJECTED, days_old=5)
         purge_closed_listing_photos()

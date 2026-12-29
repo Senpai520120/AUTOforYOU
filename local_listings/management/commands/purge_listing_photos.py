@@ -27,7 +27,7 @@ class Command(BaseCommand):
                 photos += purge_listing_photos(listing)
             else:
                 photos += listing.images.count()
-        prefix = 'Видалено' if apply else 'План (dry-run, додайте --apply)'
+        prefix = 'Deleted' if apply else 'Plan (dry-run, add --apply)'
         self.stdout.write(self.style.SUCCESS(
             f'{prefix}: listings {listings}, photos {photos} (older than {photo_purge_days()} days).'
         ))

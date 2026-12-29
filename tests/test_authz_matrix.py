@@ -1247,6 +1247,18 @@ class InfraExposureTests(CleanCacheTestCase):
                          'наружу должен смотреть только nginx (80 и 443, задача 7.1)')
 
 
+    def test_every_process_that_works_with_photos_has_the_media_volumes(self):
+        from pathlib import Path
+
+        import yaml
+
+        services = yaml.safe_load((Path(settings.BASE_DIR) / 'docker-compose.yml').read_text(encoding='utf-8'))['services']
+        for name in ('backend', 'celery_worker', 'bot'):
+            with self.subTest(service=name):
+                self.assertLessEqual({'media:/app/media', 'private_media:/app/private_media'},
+                                     set(services[name].get('volumes', [])))
+
+
 class ErrorTextsNotLeakedTests(CleanCacheTestCase):
     """Brief §3, item 19: the exception text does not go to the client (details go to the log)."""
 

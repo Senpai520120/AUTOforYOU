@@ -108,7 +108,7 @@ class TurnstileVerifier(CaptchaVerifier):
         if not token or not isinstance(token, str):
             return CaptchaResult(False, 'missing')
         payload = {'secret': self._secret, 'response': token}
-        if ip:
+        if ip and '/' not in ip:  # an IPv6 visitor is known by the network, and the field takes only an address
             payload['remoteip'] = ip
         try:
             response = httpx.post(TURNSTILE_VERIFY_URL, data=payload, timeout=TURNSTILE_TIMEOUT)
