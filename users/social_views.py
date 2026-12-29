@@ -291,7 +291,7 @@ class GoogleSignupView(APIView):
 
 
 class PasswordProofSerializer(serializers.Serializer):
-    password = serializers.CharField(write_only=True, max_length=128, trim_whitespace=False)
+    password = serializers.CharField(write_only=True, max_length=128)
 
 
 class _CabinetView(APIView):

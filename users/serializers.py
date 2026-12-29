@@ -201,7 +201,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
 
 
 class AccountDeleteSerializer(serializers.Serializer):
-    password = serializers.CharField(write_only=True, max_length=128, trim_whitespace=False)
+    password = serializers.CharField(write_only=True, max_length=128)
 
     def validate_password(self, value):
         if not self.context['request'].user.check_password(value):
@@ -320,7 +320,7 @@ class PasswordChangeSerializer(serializers.Serializer):
 
 
 class EmailChangeSerializer(serializers.Serializer):
-    password = serializers.CharField(write_only=True, max_length=128, trim_whitespace=False)
+    password = serializers.CharField(write_only=True, max_length=128)
     new_email = serializers.EmailField(max_length=254)
 
     WRONG_PASSWORD = 'Невірний пароль.'  # noqa: S105 - a message to the user, not a password
