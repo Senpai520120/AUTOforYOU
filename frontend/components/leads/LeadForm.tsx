@@ -1,7 +1,7 @@
 'use client';
 /**
- * Форма заявки брокеру (задача 2.3). Одна форма для калькулятора, лота і (далі) лендінгів.
- * Гість не втрачає введене: 401 тут не веде на /login (api/client не редиректить).
+ * Broker request form (task 2.3). One form for the calculator, the lot and (later) the landings.
+ * A guest does not lose what was entered: a 401 here does not lead to /login (api/client does not redirect).
  */
 import { trackEvent } from '@/lib/analytics';
 import { sendMetric } from '@/lib/metrics';
@@ -38,9 +38,9 @@ interface Props {
   localListingId?: number;
   landingSlug?: string;
   vehicleLabel?: string;
-  /** Бюджет, що підставляється у поле (лендінг моделі); клієнт може змінити. */
+  /** Budget filled into the field (model landing); the client may change it. */
   defaultBudgetUsd?: string;
-  /** Кнопка на екрані успіху (напр. «Новий розрахунок»); без неї кнопки немає. */
+  /** Button on the success screen (e.g. «Новий розрахунок»); without it there is no button. */
   onNew?: () => void;
   newLabel?: string;
 }
@@ -62,14 +62,14 @@ const FIELDS = [
   'name', 'phone', 'email', 'contact_method', 'contact_handle', 'comment',
   'budget_usd', 'needed_when', 'city', 'consent', 'partner_consent',
 ];
-/** Поля другого (необов'язкового) кроку: помилка в них розкриває блок. */
+/** Fields of the second (optional) step: an error in them opens the block. */
 const DETAIL_FIELDS = ['email', 'comment', 'budget_usd', 'needed_when', 'city'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Email is optional, so an empty value is not an error. */
 const emailError = (value: string) => (!value.trim() || EMAIL_RE.test(value.trim()) ? '' : 'Вкажіть коректний email.');
 const GENERAL_ERROR = 'Не вдалося надіслати заявку. Спробуйте ще раз пізніше.';
 
-/** UUID v4; crypto.randomUUID недоступний у незахищеному контексті (http), тоді - getRandomValues. */
+/** UUID v4; crypto.randomUUID is unavailable in an insecure context (http), then getRandomValues is used. */
 function newIdempotencyKey(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
   const b = crypto.getRandomValues(new Uint8Array(16));
@@ -79,7 +79,7 @@ function newIdempotencyKey(): string {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
-/** Помилки 400 за полями; решта ключів (calculation_id, source…) — у загальні. */
+/** 400 errors by field; the other keys (calculation_id, source…) go into the general block. */
 function parseFieldErrors(data: unknown): { fields: Errors; general: string[] } {
   const fields: Errors = {};
   const general: string[] = [];
@@ -120,11 +120,12 @@ export default function LeadForm({
   const [retrying, setRetrying] = useState(false);
   const [serverDown, setServerDown] = useState(false);
   const loadingRef = useRef(false);
-  // Ключ ідемпотентності однієї відправки (10.13): той самий лише для повтору того самого тіла запиту;
-  // після успіху або зміни даних - новий, інакше сервер повернув би першу заявку без правок.
+  // Idempotency key of one submission (10.13): the same one only for a repeat of the same request body;
+  // after success or a data change — a new one, otherwise the server would return the first request without
+  // edits.
   const keyRef = useRef<{ key: string; body: string } | null>(null);
   const inFlightRef = useRef(false);
-  // Старт форми рахуємо один раз на ключ відправки (лічильник без ПДн, 10.15).
+  // The start of the form is counted once per submission key (a counter without personal data, 10.15).
   const startedRef = useRef(false);
   const aliveRef = useRef(true);
   const [name, setName] = useState('');
@@ -150,10 +151,10 @@ export default function LeadForm({
   const [sent, setSent] = useState<{ publicId: string; calculationId?: number } | null>(null);
   const calculationRef = useRef(calculation?.calculation_id);
   const formRef = useRef<HTMLFormElement>(null);
-  // Лічильник «показати першу помилку»: змінюється при кожній невдалій відправці (клієнтській чи серверній).
+  // Counter for «show the first error»: changes with each failed submission (client or server).
   const [focusTick, setFocusTick] = useState(0);
 
-  // Завантаження налаштувань сайту; повтор не створює паралельних запитів.
+  // Loading site settings; a repeat does not create parallel requests.
   const loadSettings = useCallback(async (force = false) => {
     if (loadingRef.current) return;
     loadingRef.current = true;
@@ -187,7 +188,7 @@ export default function LeadForm({
     await loadSettings(true);
   };
 
-  // Передзаповнення з профілю: лише поки користувач сам не чіпав поле.
+  // Pre-filling from the profile: only until the user touches the field himself.
   useEffect(() => {
     if (!user) return;
     if (!touched.current.name) setName([user.first_name, user.last_name].filter(Boolean).join(' '));
@@ -201,14 +202,14 @@ export default function LeadForm({
         setMarketingText(o.marketing_consent_text);
         setEmailAvailable(o.email_available);
       })
-      .catch(() => { /* без відповіді немає ні прапорця розсилки, ні обіцянки листа */ });
+      .catch(() => { /* without a reply there is neither the mailing checkbox nor the promise of a letter */ });
   }, []);
 
   useEffect(() => {
     calculationRef.current = calculation?.calculation_id;
   }, [calculation?.calculation_id]);
 
-  // Фокус і прокрутка до першого поля з помилкою (порядок у DOM) після того, як помилки відрисовані.
+  // Focus and scroll to the first field with an error (DOM order) after the errors are rendered.
   useEffect(() => {
     if (!focusTick) return;
     const el = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
@@ -232,7 +233,7 @@ export default function LeadForm({
 
   const partnerReady = !!consentText;
   const canSubmit = captcha.ready && partnerReady && partnerConsent && !submitting;
-  // Чому кнопка неактивна (видимий текст, пов'язаний через aria-describedby).
+  // Why the button is inactive (visible text, linked via aria-describedby).
   const blockedReason = submitting ? ''
     : !partnerReady ? 'Завантажуємо дані партнера, зачекайте кілька секунд.'
     : !partnerConsent ? 'Щоб надіслати, погодьтеся на передачу контактів партнеру.'
@@ -301,12 +302,12 @@ export default function LeadForm({
     setSubmitting(true);
     try {
       const created = await leadsApi.create({ ...payload, ...captcha.payload() }, keyRef.current.key);
-      keyRef.current = null; // наступна відправка («Надіслати ще») - нова заявка з новим ключем
+      keyRef.current = null; // the next submission («Надіслати ще») — a new request with a new key
       startedRef.current = false;
       setSent({ publicId: created.public_id, calculationId: calculationRef.current });
-      trackEvent('lead_submit', { source }); // лише категорія джерела, без ПДн
+      trackEvent('lead_submit', { source }); // only the source category, without personal data
     } catch (err) {
-      sendMetric('lead_submit_error'); // лише ключ: без статусу, тексту й ПДн
+      sendMetric('lead_submit_error'); // only the key: no status, text or personal data
       if (err instanceof ApiError && err.status === 400) {
         if (isCaptchaFailed(err)) {
           setGeneral('Не вдалося пройти перевірку. Спробуйте ще раз.');
@@ -318,7 +319,7 @@ export default function LeadForm({
       } else if (err instanceof ApiError && err.status === 429) {
         setGeneral('Забагато заявок, спробуйте пізніше.');
       } else if (err instanceof ApiError && err.status === 409) {
-        keyRef.current = null; // ключ зайнятий іншими даними: наступна спроба - з новим
+        keyRef.current = null; // the key is taken by other data: the next attempt uses a new one
         setGeneral(err.message.startsWith('HTTP ') ? GENERAL_ERROR : err.message);
       } else if (err instanceof ApiError && err.status === 503) {
         setServerDown(true);
@@ -329,7 +330,7 @@ export default function LeadForm({
     } finally {
       inFlightRef.current = false;
       setSubmitting(false);
-      captcha.bump(); // токен одноразовий: новий після кожної відповіді сервера
+      captcha.bump(); // token is one-time: a new one after each server response
     }
   };
 
@@ -473,7 +474,7 @@ export default function LeadForm({
         <FieldError id="lead-partner-err" text={errors.partner_consent} />
       </div>
 
-      {/* Honeypot: у режимі honeypot поле малює Captcha, в інших — тут. */}
+      {/* Honeypot: in honeypot mode the Captcha draws the field, in the others — here. */}
       {config?.captcha.provider !== 'honeypot' && (
         <div aria-hidden="true" style={{ position: 'absolute', left: '-10000px', width: 1, height: 1, overflow: 'hidden' }}>
           <input type="text" name="website" tabIndex={-1} autoComplete="off" defaultValue=""

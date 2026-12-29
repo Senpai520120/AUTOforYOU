@@ -15,18 +15,18 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument(
             'webhook_url', nargs='?', default=None,
-            help='Полный HTTPS-URL webhook; по умолчанию SITE_URL + /api/v1/telegram/webhook/',
+            help='Full HTTPS URL of the webhook; by default SITE_URL + /api/v1/telegram/webhook/',
         )
 
     def handle(self, *args, **options):
         if not telegram_real_ready():
-            raise CommandError('TELEGRAM_BOT_TOKEN не задан')
+            raise CommandError('TELEGRAM_BOT_TOKEN is not set')
         try:
             url, secret = build_webhook_config(options['webhook_url'])
         except WebhookConfigError as exc:
             raise CommandError(str(exc)) from None
         installed = asyncio.run(self._run(url, secret))
-        self.stdout.write(self.style.SUCCESS(f'Webhook установлен: {installed}'))
+        self.stdout.write(self.style.SUCCESS(f'Webhook installed:{installed}'))
 
     @staticmethod
     async def _run(url: str, secret: str) -> str:

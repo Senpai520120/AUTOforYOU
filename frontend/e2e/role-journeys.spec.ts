@@ -53,13 +53,13 @@ async function writeAboutListing(buyer: APIRequestContext, listingId: number, te
   return (await response.json()).conversation_id;
 }
 
-test.describe('9.66: шляхи кількох ролей', () => {
+test.describe('9.66: paths of several roles', () => {
   test.beforeEach(async ({ request }) => {
     const settings = await (await request.get('/api/v1/site-settings/')).json();
     test.skip(!(settings.c2c_enabled && settings.c2c_public_posting_enabled), 'Подача C2C закрита на цьому стеку');
   });
 
-  test('гість хоче написати продавцю → входить → повертається до того самого оголошення і пише', async ({
+  test('a guest wants to write to the seller → logs in → returns to the same listing and writes', async ({
     browser, api,
   }) => {
     const id = await ownListingId(await api('seller'), '[E2E] Mazda CX-5');
@@ -88,7 +88,7 @@ test.describe('9.66: шляхи кількох ролей', () => {
     await context.close();
   });
 
-  test('продаж із поверненням: відхилено → причина → виправлено → опубліковано → угода зі сповіщення → відгук', async ({
+  test('sale with a return: rejected → reason → fixed → published → deal from notification → review', async ({
     browser, api,
   }, testInfo) => {
     test.slow(); // two admin sessions and three people in one journey
@@ -153,7 +153,7 @@ test.describe('9.66: шляхи кількох ролей', () => {
     await client.context.close();
   });
 
-  test('скарга → модератор попереджає → обидві сторони бачать результат, скаржника не названо', async ({
+  test('complaint → moderator warns → both sides see the result, the complainant is not named', async ({
     browser, api,
   }) => {
     test.slow(); // an admin session and two cabinets
@@ -195,7 +195,7 @@ test.describe('9.66: шляхи кількох ролей', () => {
     await reporter.context.close();
   });
 
-  test('пригон: покупець залишає заявку → брокер бере в роботу → покупець бачить це за посиланням', async ({
+  test('relocation: buyer leaves a request → broker takes it → buyer sees it via link', async ({
     browser,
   }) => {
     const name = `[E2E] Шлях заявки ${Date.now()}`;
@@ -232,7 +232,7 @@ test.describe('9.66: шляхи кількох ролей', () => {
     await client.context.close();
   });
 
-  test('майстри: заявка зі стрічки після вибору і виконання доходить до відгуку на сторінці майстра', async ({
+  test('masters: the request from the feed after choosing and completing reaches the review on the master page', async ({
     browser, api, request,
   }) => {
     const settings = await (await request.get('/api/v1/site-settings/')).json();
@@ -281,13 +281,13 @@ test.describe('9.66: шляхи кількох ролей', () => {
   });
 });
 
-test.describe('9.66: новий майстер', () => {
+test.describe('9.66: new master', () => {
   // A published master of another spec's account would change the catalog for the specs that follow.
   test.afterEach(async ({ api }) => {
     await (await api('lifecycle')).patch('/api/v1/services/me/profile/', { data: { services: [], city: null } });
   });
 
-  test('анкета → відхилено з причиною → виправлено → опубліковано → майстра знайдено в каталозі', async ({
+  test('form → rejected with reason → fixed → published → master found in the catalog', async ({
     browser, request,
   }) => {
     test.setTimeout(test.info().timeout + PAGE_CACHE.timeout); // the catalog may still show the list of a minute ago
@@ -385,39 +385,39 @@ async function backFromAdToDialogue(page: Page, seller: APIRequestContext, buyer
   await expect(page.getByRole('log')).toContainText(text);
 }
 
-test.describe('9.66: «Назад» з майстра, кабінету й діалогу', () => {
-  test.describe('зі списку майстрів', () => {
+test.describe('9.66: «Назад» from the master, the account and the dialog', () => {
+  test.describe('from the list of masters', () => {
     test.use({ storageState: GUEST });
 
-    test('той самий порядок і місце списку', async ({ page }) => {
+    test('the same order and place of the list', async ({ page }) => {
       await backFromMaster(page);
     });
 
-    test('на телефоні: той самий порядок і місце списку @mobile', async ({ page }) => {
+    test('on phone: the same order and place of the list @mobile', async ({ page }) => {
       await backFromMaster(page);
     });
   });
 
-  test.describe('з оголошення в кабінет продавця', () => {
+  test.describe('from the listing to the seller account', () => {
     test.use({ storageState: storageStatePath('seller') });
 
-    test('та сама вкладка й місце', async ({ page, api }) => {
+    test('the same tab and place', async ({ page, api }) => {
       await backFromOwnListing(page, await api('seller'));
     });
 
-    test('на телефоні: та сама вкладка й місце @mobile', async ({ page, api }) => {
+    test('on phone: the same tab and place @mobile', async ({ page, api }) => {
       await backFromOwnListing(page, await api('seller'));
     });
   });
 
-  test.describe('з оголошення в діалог', () => {
+  test.describe('from the listing to the dialog', () => {
     test.use({ storageState: storageStatePath('buyer') });
 
-    test('той самий діалог', async ({ page, api }) => {
+    test('the same dialog', async ({ page, api }) => {
       await backFromAdToDialogue(page, await api('seller'), await api('buyer'));
     });
 
-    test('на телефоні: той самий діалог @mobile', async ({ page, api }) => {
+    test('on phone: the same dialog @mobile', async ({ page, api }) => {
       await backFromAdToDialogue(page, await api('seller'), await api('buyer'));
     });
   });

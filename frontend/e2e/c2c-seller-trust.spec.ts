@@ -1,8 +1,9 @@
 /**
- * E2E: довіра до продавця і банер передоплати (задача 8.6).
- * Стек e2e: C2C_ENABLED=true. Дані — e2e_seed: active «Skoda Octavia» продавця seller,
- * active «Ford Focus» верифікованого дилера dealer (seller_type=dealer), діалог buyer–seller.
- * Логіку «дилер лише при верифікації» і відкликання перевіряють Django-тести (local_listings/tests_seller_trust.py).
+ * E2E: seller trust and the prepayment banner (task 8.6).
+ * E2E stack: C2C_ENABLED=true. Data — e2e_seed: active «Skoda Octavia» of seller,
+ * active «Ford Focus» of verified dealer dealer (seller_type=dealer), dialog buyer–seller.
+ * The logic "dealer only when verified" and its revocation are checked by Django tests
+ * (local_listings/tests_seller_trust.py).
  */
 import type { APIRequestContext } from '@playwright/test';
 import { test, expect, storageStatePath } from './fixtures';
@@ -19,10 +20,10 @@ async function activeListing(ctx: APIRequestContext, make: string, model: string
   return found.id;
 }
 
-test.describe('Довіра до продавця (8.6)', () => {
+test.describe('Seller trust (8.6)', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
-  test('успіх: банер, «на сайті з …» і перехід на сторінку продавця з його оголошеннями', async ({ page, api }) => {
+  test('success: banner, "on the site since …" and a link to the seller page with their listings', async ({ page, api }) => {
     const id = await activeListing(await api('seller'), 'Skoda', 'Octavia');
     await page.goto(`/local/${id}`);
 
@@ -42,7 +43,7 @@ test.describe('Довіра до продавця (8.6)', () => {
     await expect(page.getByRole('heading', { name: /Skoda Octavia/ })).toBeVisible();
   });
 
-  test('успіх: оголошення верифікованого дилера — бейдж «Перевірений дилер» на сторінці і в картці', async ({ page, api }) => {
+  test('success: a verified dealer\'s listing shows the «Перевірений дилер» badge on the page and in the card', async ({ page, api }) => {
     const id = await activeListing(await api('dealer'), 'Ford', 'Focus');
     await page.goto(`/local/${id}`);
     await expect(page.getByTestId('verified-dealer')).toHaveText('✓ Перевірений дилер');
@@ -51,7 +52,7 @@ test.describe('Довіра до продавця (8.6)', () => {
     await expect(page.locator('article').getByTestId('verified-dealer')).toHaveCount(1);
   });
 
-  test('успіх: банер у вікні першого повідомлення і в діалозі над полем вводу', async ({ page, api }) => {
+  test('success: banner in the first-message window and in the dialog above the input field', async ({ page, api }) => {
     const id = await activeListing(await api('seller'), 'Skoda', 'Octavia');
     await page.goto(`/local/${id}`);
     await page.getByRole('button', { name: 'Написати продавцю' }).first().click();
@@ -64,14 +65,14 @@ test.describe('Довіра до продавця (8.6)', () => {
     await expect(page.getByTestId('scam-warning')).toBeVisible();
   });
 
-  test('обхід: порожній текст банера в налаштуваннях — банера немає', async ({ page, api }) => {
+  test('bypass: empty banner text in settings — no banner', async ({ page, api }) => {
     await page.route('**/api/v1/site-settings/', async (route) => {
       const res = await route.fetch();
       const json = await res.json();
       await route.fulfill({ response: res, json: { ...json, prepayment_warning_text: '' } });
     });
     const id = await activeListing(await api('seller'), 'Skoda', 'Octavia');
-    // Банер з'являється лише після відповіді site-settings: дочекатися її, тоді перевіряти відсутність.
+    // The banner appears only after the site-settings response: wait for it, then check the absence.
     const settings = page.waitForResponse((r) => r.url().endsWith('/api/v1/site-settings/'));
     await page.goto(`/local/${id}`);
     expect((await (await settings).json()).prepayment_warning_text).toBe('');
@@ -80,7 +81,7 @@ test.describe('Довіра до продавця (8.6)', () => {
     await expect(page.getByTestId('scam-warning')).toHaveCount(0);
   });
 
-  test('обхід: /sellers/999999 — «Продавця не знайдено», без падіння', async ({ page }) => {
+  test('bypass: /sellers/999999 — «Продавця не знайдено», no crash', async ({ page }) => {
     await page.goto('/sellers/999999');
     await expect(page.getByRole('main').getByText('Продавця не знайдено', { exact: true }).first()).toBeVisible();
     await expect(page.getByTestId('seller-profile')).toHaveCount(0);
@@ -89,7 +90,7 @@ test.describe('Довіра до продавця (8.6)', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Авто в Україні' })).toBeVisible();
   });
 
-  test('обхід: у HTML сторінки продавця і оголошення немає email і телефону', async ({ page, api }) => {
+  test('bypass: the seller page and the listing HTML have no email and phone', async ({ page, api }) => {
     const id = await activeListing(await api('seller'), 'Skoda', 'Octavia');
     const detail = await (await page.request.get(`/api/v1/local/listings/${id}/`)).json();
     expect(detail.seller_id).toBeGreaterThan(0);
@@ -97,8 +98,9 @@ test.describe('Довіра до продавця (8.6)', () => {
       const res = await page.request.get(url);
       expect(res.status()).toBe(200);
       const html = await res.text();
-      // Підвал містить support@e2e.test — шукаємо саме дані продавця: email, contact_phone, verified_phone.
-      expect(html).toContain(`data-testid="${marker}"`); // блок продавця справді відрендерено на сервері
+      // The footer contains support@e2e.test — we look specifically for the seller's data: email, contact_phone,
+      // verified_phone.
+      expect(html).toContain(`data-testid="${marker}"`); // the seller block is really rendered on the server
       expect(html).not.toContain('seller@e2e.test');
       expect(html).not.toContain('671112233');
       expect(html).not.toContain('670000001');
@@ -106,10 +108,10 @@ test.describe('Довіра до продавця (8.6)', () => {
   });
 });
 
-test.describe('Тип продавця визначає сервер (8.6)', () => {
+test.describe('Seller type is determined by the server (8.6)', () => {
   test.use({ storageState: storageStatePath('seller') });
 
-  test('обхід: звичайний продавець шле seller_type=dealer — оголошення private; у формі вибору типу немає', async ({ page, api }) => {
+  test('bypass: a regular seller sends seller_type=dealer — listing is private; no type choice in the form', async ({ page, api }) => {
     const seller = await api('seller');
     const cities = await (await seller.get('/api/v1/local/cities/?q=вінниц')).json();
     const resp = await seller.post('/api/v1/local/listings/', {
@@ -133,9 +135,10 @@ test.describe('Тип продавця визначає сервер (8.6)', () 
     await expect(page.getByTestId('posting-as-dealer')).toHaveCount(0);
   });
 
-  test('успіх: верифікованому дилеру — рядок «Ви публікуєте як перевірений дилер»', async ({ page }) => {
-    // dealer у сиді без підтвердженого телефону (4.10) і бачить крок телефону замість форми;
-    // тут профіль продавця (телефон підтверджено) підміняється прапорцем дилера — перевіряється саме рядок форми.
+  test('success: for a verified dealer — the line «Ви публікуєте як перевірений дилер»', async ({ page }) => {
+    // The dealer in the seed has no confirmed phone (4.10) and sees the phone step instead of the form;
+    // here the seller profile (phone confirmed) is replaced with the dealer flag — exactly the form row is
+    // checked.
     await page.route('**/api/v1/auth/profile/', async (route) => {
       if (route.request().method() !== 'GET') return route.continue();
       const res = await route.fetch();

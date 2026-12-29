@@ -1,4 +1,5 @@
-"""Перенос згод уже створених заявок у журнал (1.14). Версія документів тоді не фіксувалась -> порожня."""
+"""Transfer of consents of already created requests to the journal (1.14). The document version was not
+recorded then -> empty."""
 from django.db import migrations
 
 

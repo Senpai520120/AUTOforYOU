@@ -3,7 +3,10 @@ import { ApiError, getErrorMessage } from '@/lib/errors';
 import { DOORS_LABEL } from '@/lib/labels';
 import type { LocalListing } from '@/lib/types';
 
-/** Поля з місцем для помилки у формі; решта ключів відповіді — у загальному блоці з назвою поля. */
+/**
+ * Fields with a place for an error in the form; the rest of the response keys go into the general block with
+ * the field name.
+ */
 const FIELD_LABELS: Record<string, string> = {
   make: 'Марка', model: 'Модель', make_id: 'Марка', model_id: 'Модель', year: 'Рік', mileage_km: 'Пробіг', engine_cc: "Об'єм двигуна",
   import_origin: 'Звідки пригнано', vin: 'VIN', auction_history_url: 'Лот аукціону', doors: DOORS_LABEL,
@@ -29,11 +32,11 @@ function joinMessages(v: unknown): string {
   return v == null ? '' : String(v);
 }
 
-/** 10-Q4: будь-яка відповідь з помилкою стає видимою — поле, загальний блок або текст статусу. */
+/** 10-Q4: any response with an error becomes visible — the field, the general block or the status text. */
 export function mapFormErrors(err: unknown): Record<string, string> {
   if (!(err instanceof ApiError)) return { _general: getErrorMessage(err) };
   if (err.status === 429) {
-    // 8.5: причина сервера («Забагато нових оголошень…»), запасний текст — якщо її немає
+    // 8.5: the server's reason («Забагато нових оголошень…»), a fallback text — if there is none
     const detail = (err.data as { detail?: unknown } | null)?.detail;
     return { _general: typeof detail === 'string' && detail ? detail : 'Забагато спроб. Спробуйте за кілька хвилин' };
   }
@@ -57,7 +60,7 @@ export function mapFormErrors(err: unknown): Record<string, string> {
   return mapped;
 }
 
-/** Лише поля, значення яких відрізняється від початкового (ціна — як число). */
+/** Only fields whose value differs from the initial one (the price — as a number). */
 export function diffPayload(payload: Record<string, unknown>, initial: Partial<LocalListing>): Record<string, unknown> {
   const init = initial as Record<string, unknown>;
   const out: Record<string, unknown> = {};

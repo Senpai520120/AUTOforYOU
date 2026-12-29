@@ -22,7 +22,7 @@ export default function ListingDetail({ listing }: { listing: Listing }) {
   const imgs = v.images;
   const [imgIdx, setImgIdx] = useState(0);
   const [leadOpen, setLeadOpen] = useState(false);
-  // Переписка закрита → лише «Залишити заявку» (контакт по лоту іде через брокера).
+  // Chat closed → only «Залишити заявку» (contact about the lot goes through the broker).
   const chatOpen = useC2C().social;
 
   const currentImg = imgs[imgIdx];
@@ -174,7 +174,7 @@ export default function ListingDetail({ listing }: { listing: Listing }) {
   );
 }
 
-// 09-Q3: у лота немає ціни аукціону — у калькулятор ідуть лише параметри авто і id лота.
+// 09-Q3: the lot has no auction price — only the car parameters and the lot id go to the calculator.
 function calculatorHref(listingId: number, v: { engine_cc: number | null; fuel_type: string; year: number; source_auction: string }): string {
   const q = new URLSearchParams({ fuel_type: v.fuel_type, year: String(v.year), listing: String(listingId) });
   if (v.engine_cc) q.set('engine_cc', String(v.engine_cc));

@@ -1,7 +1,7 @@
-"""Публичное отображаемое имя пользователя (задача 1.9).
+"""Public display name of the user (task 1.9).
 
-Никогда не производится от email или телефона: контрагент, покупатель,
-отправитель сообщения и владелец объявления видят только это имя.
+Never derived from an email or a phone: the counterparty, buyer, message sender and listing owner
+see only this name.
 """
 
 ANONYMOUS_NAME = 'Користувач'
@@ -9,12 +9,12 @@ DELETED_NAME = 'Користувач видалений'
 
 
 def public_display_name(user) -> str:
-    """«Ім'я П.» (имя + первая буква фамилии); без имени — «Користувач»;
-    для удалённого аккаунта — «Користувач видалений»."""
+    """«Ім'я П.» (name + first letter of the surname); without a name — «Користувач»;
+    for a deleted account — «Користувач видалений»."""
     if user is None or getattr(user, 'deleted_at', None) is not None:
         return DELETED_NAME
-    # Только первое слово имени и инициал первого слова фамилии: в поля имени
-    # нередко вводят ФИО целиком.
+    # Only the first word of the name and the initial of the first word of the surname: people often
+    # enter the full name into the name fields.
     first_words = (user.first_name or '').split()
     if not first_words:
         return ANONYMOUS_NAME

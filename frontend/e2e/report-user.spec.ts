@@ -1,7 +1,9 @@
 /**
- * E2E: скарга на людину (ROADMAP 9.26) з діалогу і зі сторінки продавця, читання діалогу модератором.
- * Стек e2e: C2C_ENABLED=true, C2C_PUBLIC_POSTING_ENABLED=true. Дані — e2e_seed: active «[E2E] Skoda Octavia»
- * продавця seller. Ліміти нового акаунта на e2e-стеку вимкнені (E2E_RELAX_THROTTLES), їх перевіряють Django-тести.
+ * E2E: complaint about a person (ROADMAP 9.26) from the dialog and from the seller's page, reading of the
+ * dialog by a moderator.
+ * E2E stack: C2C_ENABLED=true, C2C_PUBLIC_POSTING_ENABLED=true. Data - e2e_seed: active «[E2E] Skoda Octavia»
+ * of the seller seller. New-account limits on the e2e stack are disabled (E2E_RELAX_THROTTLES); they are
+ * checked by Django tests.
  */
 import type { APIRequestContext } from '@playwright/test';
 import { test, expect, storageStatePath } from './fixtures';
@@ -16,10 +18,10 @@ async function sellerListing(api: (role: 'seller') => Promise<APIRequestContext>
   return { id: found.id, sellerId: detail.seller_id as number };
 }
 
-test.describe('Скарги на користувача (9.26)', () => {
+test.describe('Complaints about users (9.26)', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
-  test('успіх: покупець скаржиться з діалогу, модератор відкриває це листування', async ({ page, api, browser }) => {
+  test('success: the buyer complains from the dialog, a moderator opens this correspondence', async ({ page, api, browser }) => {
     const { id } = await sellerListing(api);
     const buyer = await api('buyer');
     const stamp = `[E2E] Скарга ${Date.now()}`;
@@ -55,7 +57,7 @@ test.describe('Скарги на користувача (9.26)', () => {
     await context.close();
   });
 
-  test('успіх: скарга зі сторінки продавця', async ({ browser, api }) => {
+  test('success: a complaint from the seller page', async ({ browser, api }) => {
     const { sellerId } = await sellerListing(api);
     // Another account than in the test above: one open complaint per pair.
     const context = await browser.newContext({ storageState: storageStatePath('dealer') });
@@ -70,7 +72,7 @@ test.describe('Скарги на користувача (9.26)', () => {
     await context.close();
   });
 
-  test('обхід: чужий діалог — 404, на себе — 400', async ({ api }) => {
+  test('bypass: a foreign dialog gives 404, your own gives 400', async ({ api }) => {
     const buyer = await api('buyer');
     const list = await (await buyer.get('/api/v1/messages/conversations/')).json();
     const conversation = list.results[0].id;
@@ -83,7 +85,7 @@ test.describe('Скарги на користувача (9.26)', () => {
     expect(self.status()).toBe(400);
   });
 
-  test('обхід: на своїй сторінці продавця кнопки скарги немає', async ({ browser, api }) => {
+  test('bypass: on your own seller page there is no complaint button', async ({ browser, api }) => {
     const { sellerId } = await sellerListing(api);
     const context = await browser.newContext({ storageState: storageStatePath('seller') });
     const page = await context.newPage();

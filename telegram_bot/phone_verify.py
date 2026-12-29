@@ -1,10 +1,12 @@
-"""Подтверждение телефона (задача 4.10, часть 1): контакт из Telegram и заглушка SMS.
+"""Phone confirmation (task 4.10, part 1): the Telegram contact and an SMS stub.
 
-Телефон подтверждается только для чата, уже привязанного к аккаунту (одноразовый токен 5.4), и только
-собственным контактом отправителя: ``contact.user_id == from_user.id``. Пересланная карточка, чужой
-контакт и контакт без ``user_id`` отклоняются. Номер хранится в E.164 и уникален среди подтверждённых
-(``CustomUser.verified_phone``); поле профиля ``phone`` пользователь правит сам и для доверия не используется.
-SMS - этап «Рост»: ``SmsVerifier`` при ``SMS_VERIFY_ENABLED=false`` бросает ``NotConfigured``.
+The phone is confirmed only for a chat already linked to the account (one-time token 5.4), and only
+by the sender's own contact: ``contact.user_id == from_user.id``. A forwarded card, someone else's
+contact and a contact without ``user_id`` are rejected. The number is stored in E.164 and is unique among
+confirmed ones (``CustomUser.verified_phone``); the profile field ``phone`` the user edits themselves and is
+not
+used for trust.
+SMS is the "Growth" stage: ``SmsVerifier`` raises ``NotConfigured`` when ``SMS_VERIFY_ENABLED=false``.
 """
 import re
 
@@ -37,14 +39,14 @@ def normalize_e164(raw: str) -> str:
 
 
 def mask_phone(phone: str) -> str:
-    """Для логов и ответов: +380******67."""
+    """For logs and replies: +380******67."""
     if len(phone) < 6:
         return '***'
     return f'{phone[:4]}{"*" * (len(phone) - 6)}{phone[-2:]}'
 
 
 class PhoneVerifier:
-    """Интерфейс адаптера подтверждения телефона."""
+    """Interface of the phone confirmation adapter."""
 
     def start(self, user):
         raise NotImplementedError
@@ -54,7 +56,7 @@ class PhoneVerifier:
 
 
 class TelegramContactVerifier(PhoneVerifier):
-    """start - deep-link привязки (TelegramLinkTokenView, 5.4); confirm - контакт из бота."""
+    """start - deep link of linking (TelegramLinkTokenView, 5.4); confirm - contact from the bot."""
 
     def confirm(self, *, telegram_id: int, contact_user_id, phone_number: str) -> str:
         from users.models import CustomUser
@@ -81,13 +83,13 @@ class TelegramContactVerifier(PhoneVerifier):
             try:
                 with transaction.atomic():
                     user.save(update_fields=['verified_phone', 'phone_verified_at'])
-            except IntegrityError:  # гонка: тот же номер подтвердили параллельно на другом аккаунте
+            except IntegrityError:  # race: the same number was confirmed in parallel on another account
                 return TAKEN
         return OK
 
 
 class SmsVerifier(PhoneVerifier):
-    """Заглушка до этапа «Рост»: реальный SMS-провайдер не подключён."""
+    """Stub until the "Growth" stage: no real SMS provider is connected."""
 
     def _check(self):
         if not getattr(settings, 'SMS_VERIFY_ENABLED', False):

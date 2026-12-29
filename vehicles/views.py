@@ -11,12 +11,12 @@ from .serializers import VehicleSerializer
 
 
 def visible_vehicles(user):
-    """Авто, которые можно показать пользователю (04-S2, 13-S5).
+    """Cars that can be shown to the user (04-S2, 13-S5).
 
-    Аноним, buyer, broker, moderator: только авто с retail-листингом.
-    Верифицированный дилер: ещё и с wholesale-листингом (при B2B_ENABLED).
-    Админ (role=admin или superuser): всё, включая авто без листинга и в контейнерах.
-    VIN и номер лота раскрываются только там, где авто и так видно в каталоге.
+    Anonymous, buyer, broker, moderator: only cars with a retail listing.
+    A verified dealer: also with a wholesale listing (when B2B_ENABLED).
+    Admin (role=admin or superuser): everything, including cars without a listing and in containers.
+    The VIN and the lot number are revealed only where the car is already visible in the catalog.
     """
     qs = Vehicle.objects.prefetch_related('images')
     if user.is_authenticated and user.is_admin_role:
@@ -32,7 +32,7 @@ def visible_vehicles(user):
 
 
 @extend_schema_view(
-    get=extend_schema(tags=['vehicles'], summary='Список автомобилей', description='Поиск по make, model, vin.'),
+    get=extend_schema(tags=['vehicles'], summary='List of cars', description='Search by make, model, vin.'),
 )
 class VehicleListView(generics.ListAPIView):
     permission_classes = [AllowAny]
@@ -45,7 +45,7 @@ class VehicleListView(generics.ListAPIView):
 
 
 @extend_schema_view(
-    get=extend_schema(tags=['vehicles'], summary='Детали автомобиля'),
+    get=extend_schema(tags=['vehicles'], summary='Car details'),
 )
 class VehicleDetailView(generics.RetrieveAPIView):
     permission_classes = [AllowAny]

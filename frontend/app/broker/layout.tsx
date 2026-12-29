@@ -2,8 +2,8 @@
 import { useRequireAuth } from '@/lib/use-require-auth';
 import Spinner from '@/components/ui/Spinner';
 
-// Гість -> /login (useRequireAuth). Право на заявки визначає сервер: сторінки показують
-// «Доступ обмежено» на 403 від API, а не за полем role на клієнті.
+// Guest -> /login (useRequireAuth). The server decides who may see requests: pages show
+// "Access restricted" on a 403 from the API, not based on the role field on the client.
 export default function BrokerLayout({ children }: { children: React.ReactNode }) {
   const { user, loading } = useRequireAuth();
   if (loading || !user) return <div className="flex justify-center py-20"><Spinner size="lg" /></div>;

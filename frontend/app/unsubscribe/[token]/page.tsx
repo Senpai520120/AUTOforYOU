@@ -10,14 +10,16 @@ import { Button } from '@/components/shadcn/button';
 type Phase = 'loading' | 'confirm' | 'done' | 'invalid';
 
 /**
- * Відписка одним посиланням (4.9): сторінка сама робить POST один раз, вхід не потрібен.
- * GET листа стан не змінює (сканери пошти), тому дію виконує саме ця сторінка в браузері.
- * Листи збереженого пошуку (11.10) чекають на кнопку: відкрити сторінку може й сканер зі скриптами.
+ * One-link unsubscribe (4.9): the page itself makes a POST once, no login is needed.
+ * A GET of the email does not change the state (mail scanners), so the action is performed by this page in
+ * the browser.
+ * Saved-search emails (11.10) wait for a button: a scanner with scripts could also open the page.
  */
 export default function UnsubscribePage() {
   const params = useParams<{ token: string }>();
-  // Токен читаємо один раз і прибираємо з адреси: не лишається в історії та аналітиці.
-  // useParams віддає сегмент закодованим (`:` → `%3A`); API-клієнт кодує сам, тому тут декодуємо.
+  // The token is read once and removed from the address: it does not stay in history and analytics.
+  // useParams returns the segment encoded (`:` → `%3A`); the API client encodes it itself, so it is decoded
+  // here.
   const [token] = useState(() => {
     try {
       return decodeURIComponent(params.token);
@@ -29,7 +31,7 @@ export default function UnsubscribePage() {
   const [state, setState] = useState<UnsubscribeState | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  // Рівно один запуск: у StrictMode (dev) ефект запускається двічі.
+  // Exactly one run: in StrictMode (dev) the effect runs twice.
   const sent = useRef(false);
 
   useEffect(() => {

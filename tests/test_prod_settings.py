@@ -1,7 +1,8 @@
-"""Прод-настройки Django: SECRET_KEY, DEBUG, STORAGES, логи без ПДн (задача 7.2, 23-D106...D108).
+"""Django production settings: SECRET_KEY, DEBUG, STORAGES, logs without PII (task 7.2, 23-D106...D108).
 
-Настройки читаются при импорте, поэтому старт Django проверяется в subprocess с нужным env,
-а хранилища и ключ - через чистые функции core/storage_settings.py и core/secret_key.py.
+Settings are read at import, so the Django start is checked in a subprocess with the needed env,
+and the storages and the key are checked via the pure functions of core/storage_settings.py and
+core/secret_key.py.
 """
 import io
 import logging
@@ -23,12 +24,12 @@ from core.secret_key import check_debug_hosts, resolve_secret_key
 from core.storage_settings import build_storage_settings
 
 ROOT = Path(settings.BASE_DIR)
-LONG_KEY = 'k' * 20 + 'Zx9!q' * 8  # 60 символов, без маркеров-заглушек
+LONG_KEY = 'k' * 20 + 'Zx9!q' * 8  # 60 characters, without placeholder markers
 OLD_FALLBACK = 'django-insecure-ea+&)bt%jlzm6=lms#20m8khy&^!fg*41^a+l(&3n7e!5hoal+'
 
 
 def _django_start(**env):
-    """Старт Django в отдельном процессе. Все значимые переменные задаются явно: .env не подмешивается."""
+    """Django start in a separate process. All significant variables are set explicitly: .env is not mixed in."""
     base = {k: v for k, v in os.environ.items() if k in ('PATH', 'HOME', 'LANG', 'SYSTEMROOT', 'VIRTUAL_ENV')}
     base.update({
         'DJANGO_SETTINGS_MODULE': 'core.settings', 'DATABASE_URL': '', 'REDIS_URL': '',
@@ -77,7 +78,7 @@ class DjangoStartupTests(SimpleTestCase):
         self.assertEqual(r.returncode, 0, r.stderr[-500:])
 
     def test_debug_with_empty_allowed_hosts_but_public_site_url_fails(self):
-        # Пустой ALLOWED_HOSTS при DEBUG даёт localhost-хосты; сервер с Host: localhost иначе проходил бы.
+        # An empty ALLOWED_HOSTS with DEBUG gives localhost hosts; a server with Host: localhost would otherwise pass.
         r = _django_start(DEBUG='true', SECRET_KEY=LONG_KEY, SITE_URL='https://example.com')
         self.assertNotEqual(r.returncode, 0)
         self.assertIn('example.com', r.stderr)
@@ -90,7 +91,8 @@ class DjangoStartupTests(SimpleTestCase):
         self.assertIn('DEBUG=true недопустим', r.stderr)
 
     def test_entrypoint_refuses_debug_for_localhost_stack_without_flag(self):
-        # Шаблон .env.example: DOMAIN=localhost, TLS_MODE=off. nginx с default_server пропускает Host: localhost снаружи.
+        # The .env.example template: DOMAIN=localhost, TLS_MODE=off. nginx with default_server lets Host: localhost
+        # through from outside.
         env = {'PATH': os.environ.get('PATH', ''), 'DEBUG': 'true', 'DOMAIN': 'localhost', 'TLS_MODE': 'off'}
         r = subprocess.run(['bash', str(ROOT / 'docker' / 'entrypoint.sh')], env=env, capture_output=True,
                            text=True, timeout=30, cwd='/')
@@ -172,7 +174,7 @@ class StorageSettingsTests(SimpleTestCase):
         self.assertNotIn('DEFAULT_FILE_STORAGE', cfg)
         self.assertNotIn('STATICFILES_STORAGE', cfg)
         self.assertEqual((cfg['AWS_DEFAULT_ACL'], cfg['AWS_QUERYSTRING_AUTH']), ('private', True))
-        self.assertIn('amazonaws.com', cfg['MEDIA_URL'])  # AWS без endpoint - шаблон остаётся
+        self.assertIn('amazonaws.com', cfg['MEDIA_URL'])  # AWS without endpoint - the template remains
 
     def test_r2_endpoint_without_custom_domain_has_no_amazonaws_url(self):
         cfg = build_storage_settings({**self.S3, 'S3_ENDPOINT_URL': 'https://acc.r2.cloudflarestorage.com',
@@ -221,9 +223,9 @@ class StorageSettingsTests(SimpleTestCase):
 
         cfg = build_storage_settings({**self.S3, 'S3_ENDPOINT_URL': 'https://acc.r2.cloudflarestorage.com'}, '/app')
         aws = {k: v for k, v in cfg.items() if k.startswith('AWS_')}
-        # override_settings(STORAGES=...) сбрасывает storages и default_storage (сигнал setting_changed).
+        # override_settings(STORAGES=...) resets storages and default_storage (the setting_changed signal).
         with override_settings(STORAGES=cfg['STORAGES'], **aws):
-            url = default_storage.url('local_listings/a.jpg')  # подпись считается локально, без сети
+            url = default_storage.url('local_listings/a.jpg')  # the signature is computed locally, without network
             self.assertIsInstance(default_storage._wrapped, S3Boto3Storage)
         self.assertNotIn('amazonaws.com', url)
         self.assertIn('acc.r2.cloudflarestorage.com', url)
@@ -275,7 +277,7 @@ class PiiScrubTests(SimpleTestCase):
             self.assertNotIn(leaked, text)
 
     def test_session_cookie_jwt_encoded_phone_and_names(self):
-        # Каждый случай отдельной строкой: правило Cookie маскирует строку до конца и скрыло бы остальные.
+        # Each case on a separate line: the Cookie rule masks the string to the end and would hide the others.
         cases = {
             'HTTP_COOKIE: sessionid=abc123': 'abc123',
             'admin sessionid=abc124 seen': 'abc124',
@@ -367,7 +369,7 @@ class NotificationLogTests(TestCase):
 
 class CeleryLoggingTests(SimpleTestCase):
     def test_worker_does_not_hijack_root_logger(self):
-        # Иначе обработчик Celery без фильтра ПДн заменил бы LOGGING в celery_worker.
+        # Otherwise the Celery handler without the PII filter would replace LOGGING in celery_worker.
         from core.celery import app
         self.assertFalse(settings.CELERY_WORKER_HIJACK_ROOT_LOGGER)
         self.assertFalse(app.conf.worker_hijack_root_logger)

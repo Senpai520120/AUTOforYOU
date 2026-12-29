@@ -42,7 +42,7 @@ export default function NotificationsPage() {
       .finally(() => setBusy(false));
   }, []);
 
-  // 06-C7: пагінація замість обрізання до 50.
+  // 06-C7: pagination instead of truncation to 50.
   const loadMore = async () => {
     setLoadingMore(true);
     setActionError(null);
@@ -73,7 +73,7 @@ export default function NotificationsPage() {
         return;
       }
     }
-    // link приходить з даних; тільки шлях сайту, без open-redirect (10-S7, 08-S12).
+    // The link comes from the data; only a site path, no open-redirect (10-S7, 08-S12).
     if (item.link) router.push(safeNext(item.link, '/me/notifications'));
   };
 

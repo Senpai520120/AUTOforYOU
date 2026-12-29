@@ -1,6 +1,7 @@
-"""1.13: для уже забаненных (is_banned=True) создать UserBlock без автора.
+"""1.13: for already banned users (is_banned=True) create a UserBlock without an author.
 
-Обратимо: откат удаляет только строки с этой причиной и без автора; флаги пользователей не трогает.
+Reversible: rollback deletes only the rows with this reason and without an author; it does not touch user
+flags.
 """
 from django.db import migrations
 

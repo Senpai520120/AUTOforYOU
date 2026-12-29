@@ -5,9 +5,9 @@ import { pageHref, type SearchParams } from '@/lib/server-api';
 import { Car } from 'lucide-react';
 
 /**
- * Серверний компонент. Раніше вантажив дані в useEffect, через що робот
- * бачив порожню сітку, а sitemap.ts при цьому серверно збирав ті самі
- * оголошення й обіцяв пошуковику їхні адреси.
+ * Server component. It used to load data in useEffect, so the robot
+ * saw an empty grid, while sitemap.ts on the server collected the same
+ * listings and promised the search engine their addresses.
  */
 export default function ListingsGrid({
   data,
@@ -16,7 +16,7 @@ export default function ListingsGrid({
 }: {
   data: PaginatedResponse<Listing> | null;
   params: SearchParams;
-  /** Нормалізований номер сторінки (page.tsx). */
+  /** Normalized page number (page.tsx). */
   page?: number;
 }) {
   if (data === null) {

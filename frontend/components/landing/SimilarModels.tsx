@@ -1,7 +1,10 @@
 import PopularModels from '@/components/landing/PopularModels';
 import type { LandingListItem } from '@/lib/types';
 
-/** «Схожі моделі» на лендингу: тот самий блок посилань, свій заголовок і testid. Немає моделей — немає блоку. */
+/**
+ * «Схожі моделі» on the landing: the same block of links, with its own heading and testid. No models — no
+ * block.
+ */
 export default function SimilarModels({ models }: { models: LandingListItem[] }) {
   return <PopularModels models={models} title="Схожі моделі" testId="similar-models" />;
 }

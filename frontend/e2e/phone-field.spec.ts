@@ -1,14 +1,14 @@
 import { test, expect } from './fixtures';
 
 /** Phone field: country code from a list, spaces put by the site, the answer before the form is sent. */
-test.describe('Поле телефону', () => {
+test.describe('Phone field', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/register');
     // The streamed form is first in the page hidden: pressSequentially does not wait and would type into nothing.
     await expect(page.getByLabel('Телефон')).toBeVisible();
   });
 
-  test('код країни видно, пробіли ставить сайт, придатний номер підтверджено до відправки', async ({ page }) => {
+  test('the country code is visible, spaces are set by the site, a valid number is confirmed before sending', async ({ page }) => {
     const phone = page.getByLabel('Телефон');
     await expect(page.getByTestId('phone-code')).toHaveText('UA+380');
     await phone.pressSequentially('0671234567');
@@ -17,7 +17,7 @@ test.describe('Поле телефону', () => {
     await expect(phone).toHaveAttribute('autocomplete', 'tel');
   });
 
-  test('помилка каже, що саме не так, і зникає, щойно номер виправлено', async ({ page }) => {
+  test('the error says what exactly is wrong and disappears as soon as the number is fixed', async ({ page }) => {
     const phone = page.getByLabel('Телефон');
     const error = page.getByTestId('phone-error');
     await phone.pressSequentially('67 123 45');
@@ -46,7 +46,7 @@ test.describe('Поле телефону', () => {
     });
   }
 
-  test('країну можна обрати зі списку або вставити номер з кодом; Росії у списку немає', async ({ page }) => {
+  test('the country can be chosen from the list or the number with the code pasted; Russia is not in the list', async ({ page }) => {
     const phone = page.getByLabel('Телефон');
     const country = page.getByRole('combobox', { name: 'Код країни' });
     await phone.fill('+48512345678');
@@ -66,7 +66,7 @@ test.describe('Поле телефону', () => {
     await expect(page.getByTestId('phone-error')).toHaveText('Оберіть код країни зі списку зліва.');
   });
 
-  test('правка в середині номера: курсор лишається на місці', async ({ page }) => {
+  test('an edit in the middle of the number: the cursor stays in place', async ({ page }) => {
     const phone = page.getByLabel('Телефон');
     await phone.fill('671234567');
     await phone.press('Home');

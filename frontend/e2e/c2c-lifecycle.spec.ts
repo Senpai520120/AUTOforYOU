@@ -1,11 +1,14 @@
 /**
- * E2E: життєвий цикл оголошення (задача 4.3b; бекенд — 4.3a).
+ * E2E: listing lifecycle (task 4.3b; backend — 4.3a).
  *
- * Дані — e2e_seed `_lifecycle_listings`: власні оголошення «[E2E] Lifecycle <Model>» окремого користувача
- * `lifecycle`; кожне споживає рівно один тест (приховати, продовжити, продано, видалити...), тому спільні дані інших
- * спеків не змінюються. Стек e2e збирається наново на кожен прогін (scripts/e2e-cleanup.sh): повторний запуск на
- * тому ж стеку червоніє на змінених записах. Сценарій «подано -> схвалено модератором -> в каталозі» тут не
- * покрито: схвалення є лише в адмінці Django (ролі moderator в e2e-сідері немає).
+ * Data — e2e_seed `_lifecycle_listings`: own listings "[E2E] Lifecycle <Model>" of a separate user
+ * `lifecycle`;
+ * each one is used by exactly one test (hide, renew, sold, delete...), so the shared data of other specs is
+ * not
+ * changed. The e2e stack is built anew on each run (scripts/e2e-cleanup.sh): a repeated run on the same stack
+ * fails on changed records. The scenario "submitted → approved by moderator → in catalog" is not covered
+ * here:
+ * approval exists only in the Django admin (there is no moderator role in the e2e seeder).
  */
 import type { APIRequestContext, Page } from '@playwright/test';
 import { test, expect, storageStatePath, answerCookieBanner } from './fixtures';
@@ -27,7 +30,7 @@ async function idOf(api: (role: 'lifecycle') => Promise<APIRequestContext>, mode
   return found.id;
 }
 
-/** id оголошень Lifecycle у публічному каталозі (анонімно). */
+/** Lifecycle listing ids in the public catalog (anonymous). */
 async function catalogIds(request: APIRequestContext, model: string): Promise<number[]> {
   const res = await request.get(`/api/v1/local/listings/?make=Lifecycle&model=${model}`);
   expect(res.status()).toBe(200);
@@ -35,11 +38,11 @@ async function catalogIds(request: APIRequestContext, model: string): Promise<nu
   return (Array.isArray(body) ? body : body.results).map((l: { id: number }) => l.id);
 }
 
-/** Картка оголошення в кабінеті. */
+/** Listing card in the cabinet. */
 const card = (page: Page, model: string) =>
   page.locator('div.rounded-xl', { has: page.getByRole('link', { name: new RegExp(`Lifecycle ${model} `) }) });
 
-test.describe('Життєвий цикл оголошення (4.3b)', () => {
+test.describe('Listing lifecycle (4.3b)', () => {
   test.use({ storageState: storageStatePath('lifecycle') });
 
   test.beforeEach(async ({ request }) => {
@@ -47,7 +50,7 @@ test.describe('Життєвий цикл оголошення (4.3b)', () => {
     test.skip(!flags.c2c_enabled, 'C2C вимкнено на цьому стеку');
   });
 
-  test('успіх: «Приховати» знімає з каталогу, «Показати знову» повертає', async ({ page, request, api }) => {
+  test('success: «Приховати» removes it from the catalog, «Показати знову» returns it', async ({ page, request, api }) => {
     const id = await idOf(api, 'LcHide');
     expect(await catalogIds(request, 'LcHide')).toContain(id);
 
@@ -62,13 +65,13 @@ test.describe('Життєвий цикл оголошення (4.3b)', () => {
     expect(await catalogIds(request, 'LcHide')).toContain(id);
   });
 
-  test('обхід: чужий користувач не може приховати чуже оголошення (403)', async ({ api }) => {
+  test('bypass: another user cannot hide someone else\'s listing (403)', async ({ api }) => {
     const id = await idOf(api, 'LcHide');
     const resp = await (await api('buyer')).patch(`/api/v1/local/listings/${id}/`, { data: { status: 'hidden' } });
     expect(resp.status()).toBe(403);
   });
 
-  test('успіх: «Продовжити безкоштовно» для закінченого оголошення без платіжних запитів', async ({ page }) => {
+  test('success: «Продовжити безкоштовно» for an expired listing without payment requests', async ({ page }) => {
     await page.goto('/me/local-listings');
     await page.getByRole('tab', { name: 'Архів' }).click();
     const row = card(page, 'LcRenew');
@@ -84,7 +87,7 @@ test.describe('Життєвий цикл оголошення (4.3b)', () => {
     await expect(row.getByRole('button', { name: /Продовжити/ })).toHaveCount(0);
   });
 
-  test('обхід: продовження активного оголошення з великим залишком → 400; RENEW немає в тарифах', async ({ api, request }) => {
+  test('bypass: renewing an active listing with a large balance → 400; RENEW is not in the tariffs', async ({ api, request }) => {
     const id = await idOf(api, 'LcSimilar');
     const resp = await (await api('lifecycle')).post(`/api/v1/local/listings/${id}/renew/`, { data: {} });
     expect(resp.status()).toBe(400);
@@ -93,7 +96,7 @@ test.describe('Життєвий цикл оголошення (4.3b)', () => {
     expect((await tariffs.json()).map((t: { type: string }) => t.type)).not.toContain('renew');
   });
 
-  test('успіх: продаж без покупця з сайту: опитування → сторінка «Продано» без телефону, є «Пригнати схоже зі США»', async ({ page, request, api }) => {
+  test('success: sale without a buyer from the site: poll → «Продано» page, no phone, «Пригнати схоже зі США» shown', async ({ page, request, api }) => {
     const id = await idOf(api, 'LcSoldPoll');
     await page.goto('/me/local-listings');
     await card(page, 'LcSoldPoll').getByRole('button', { name: 'Позначити проданим' }).click();
@@ -103,7 +106,7 @@ test.describe('Життєвий цикл оголошення (4.3b)', () => {
     await expect(dialog.getByRole('button', { name: 'Знайомим / офлайн' })).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Передумав продавати' })).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Не хочу відповідати' })).toBeVisible();
-    // Варіант, вимкнений в адмінці (is_active=False), не пропонується.
+    // A variant disabled in the admin (is_active=False) is not offered.
     await expect(dialog.getByRole('button', { name: /Вимкнений варіант/ })).toHaveCount(0);
     await dialog.getByRole('button', { name: 'Знайомим / офлайн' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'позначено як продане' })).toBeVisible();
@@ -120,18 +123,18 @@ test.describe('Життєвий цикл оголошення (4.3b)', () => {
       await expect(page.getByRole('button', { name: 'Показати телефон' })).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Написати продавцю' })).toHaveCount(0);
     });
-    // Контакт проданого не віддається навіть прямим запитом.
+    // The contact of a sold listing is not given out even by a direct request.
     expect((await request.get(`/api/v1/local/listings/${id}/contact/`)).status()).toBe(404);
   });
 
-  test('успіх: «Пропустити» опитування теж дає «Продано»', async ({ page }) => {
+  test('success: «Пропустити» in the poll also gives «Продано»', async ({ page }) => {
     await page.goto('/me/local-listings');
     await card(page, 'LcSoldSkip').getByRole('button', { name: 'Позначити проданим' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Пропустити' }).click();
     await expect(card(page, 'LcSoldSkip').getByText('Продано', { exact: true })).toBeVisible();
   });
 
-  test('обхід: опитування без status=sold або з неіснуючим варіантом → 400, оголошення лишається активним', async ({ api }) => {
+  test('bypass: poll without status=sold or with a non-existent option → 400, listing stays active', async ({ api }) => {
     const id = await idOf(api, 'LcSoldOpts');
     const owner = await api('lifecycle');
     const options = await (await owner.get('/api/v1/local/sold-where-options/')).json();
@@ -143,7 +146,7 @@ test.describe('Життєвий цикл оголошення (4.3b)', () => {
     expect((await myItems(owner)).find((l) => l.id === id)?.status).toBe('active');
   });
 
-  test('обхід: заблоковане модератором — плашка з причиною, без «Показати знову»/«Продовжити»; renew і PATCH → 403', async ({ page, api, browser }) => {
+  test('bypass: blocked by moderator — badge with reason, no «Показати знову»/«Продовжити»; renew and PATCH → 403', async ({ page, api, browser }) => {
     const id = await idOf(api, 'LcBlocked');
     await page.goto('/me/local-listings');
     const row = card(page, 'LcBlocked');
@@ -158,7 +161,7 @@ test.describe('Життєвий цикл оголошення (4.3b)', () => {
     expect((await owner.post(`/api/v1/local/listings/${id}/renew/`, { data: {} })).status()).toBe(403);
     expect((await owner.patch(`/api/v1/local/listings/${id}/`, { data: { status: 'active' } })).status()).toBe(403);
 
-    // Власник бачить плашку на сторінці, публіка — 404.
+    // The owner sees the badge on the page, the public gets 404.
     await page.goto(`/local/${id}`);
     await expect(page.getByTestId('status-notice')).toContainText('Заблоковано модератором');
     const guest = await browser.newContext({ storageState: GUEST });
@@ -166,7 +169,7 @@ test.describe('Життєвий цикл оголошення (4.3b)', () => {
     await guest.close();
   });
 
-  test('успіх: видалення з підтвердженням — зникає з кабінету і каталогу, угода покупця лишається', async ({ page, request, api, browser }) => {
+  test('success: deletion with confirmation — disappears from the cabinet and catalog, the buyer\'s deal stays', async ({ page, request, api, browser }) => {
     const id = await idOf(api, 'LcDelete');
     await page.goto('/me/local-listings');
     await card(page, 'LcDelete').getByRole('button', { name: 'Видалити' }).click();
@@ -189,7 +192,7 @@ test.describe('Життєвий цикл оголошення (4.3b)', () => {
     await buyerCtx.close();
   });
 
-  test('успіх: власник бачить своє pending-оголошення з плашкою, без телефону й скарги; у кабінеті немає ТОП/«Підняти»', async ({ page, api }) => {
+  test('success: owner sees pending listing with a badge, no phone or complaint; no ТОП/«Підняти» in cabinet', async ({ page, api }) => {
     const id = await idOf(api, 'LcPending');
     await page.goto(`/local/${id}`);
     await expect(page.getByTestId('status-notice')).toContainText('На модерації');
@@ -210,16 +213,16 @@ test.describe('Життєвий цикл оголошення (4.3b)', () => {
   });
 });
 
-test.describe('Чуже pending-оголошення і сторінка «Продано» (4.3b)', () => {
+test.describe('Someone else\'s pending listing and the «Продано» page (4.3b)', () => {
   test.beforeEach(async ({ request }) => {
     const flags = await (await request.get('/api/v1/site-settings/')).json();
     test.skip(!flags.c2c_enabled, 'C2C вимкнено на цьому стеку');
   });
 
-  test.describe('покупець', () => {
+  test.describe('buyer', () => {
     test.use({ storageState: storageStatePath('buyer') });
 
-    test('обхід: прямий URL чужого pending → 404, даних оголошення в HTML немає', async ({ page, api }) => {
+    test('bypass: direct URL of someone else\'s pending listing → 404, no listing data in the HTML', async ({ page, api }) => {
       const id = await idOf(api, 'LcPending');
       const resp = await page.request.get(`/local/${id}`);
       expect(resp.status()).toBe(404);
@@ -233,7 +236,7 @@ test.describe('Чуже pending-оголошення і сторінка «Пр�
       });
     });
 
-    test('обхід: залогінений чужий на hidden і blocked → 404', async ({ page, api }) => {
+    test('bypass: a logged-in stranger on hidden and blocked → 404', async ({ page, api }) => {
       for (const model of ['LcHidden', 'LcBlocked']) {
         const id = await idOf(api, model);
         const resp = await page.request.get(`/local/${id}`);
@@ -243,10 +246,10 @@ test.describe('Чуже pending-оголошення і сторінка «Пр�
     });
   });
 
-  test.describe('гість', () => {
+  test.describe('guest', () => {
     test.use({ storageState: GUEST });
 
-    test('успіх: «Продано» свіже — в індексі (без noindex), є блок схожих, телефону немає', async ({ page, api }) => {
+    test('success: fresh «Продано» — in the index (no noindex), has a block of similar ones, no phone', async ({ page, api }) => {
       const id = await idOf(api, 'LcSoldFresh');
       await page.goto(`/local/${id}`);
       await expect(page.getByTestId('sold-banner')).toBeVisible();
@@ -262,7 +265,7 @@ test.describe('Чуже pending-оголошення і сторінка «Пр�
       });
     });
 
-    test('обхід: «Продано» після терміну LOCAL_LISTING_SOLD_NOINDEX_DAYS — noindex', async ({ page, api }) => {
+    test('bypass: «Продано» after LOCAL_LISTING_SOLD_NOINDEX_DAYS — noindex', async ({ page, api }) => {
       const id = await idOf(api, 'LcSoldOld');
       await page.goto(`/local/${id}`);
       await expect(page.getByTestId('sold-banner')).toBeVisible();

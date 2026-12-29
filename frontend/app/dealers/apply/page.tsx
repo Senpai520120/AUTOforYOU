@@ -117,7 +117,7 @@ function ApplyForm({ previous, onSent }: {
       else setError(apiErrorText(err, 'Помилка при поданні заявки. Спробуйте ще раз.'));
     } finally {
       setSubmitting(false);
-      captcha.bump(); // токен одноразовий: новий після кожної відповіді сервера
+      captcha.bump(); // token is one-time: a new one after each server response
     }
   };
 

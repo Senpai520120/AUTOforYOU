@@ -3,7 +3,8 @@ from collections import Counter
 
 from .catalog import normalize_key
 
-# The register has no crossovers and minivans of its own: they are written as «УНІВЕРСАЛ» or «ПАСАЖИРСЬКИЙ», small
+# The register has no crossovers and minivans of its own: they are written as «УНІВЕРСАЛ» or «ПАСАЖИРСЬКИЙ»,
+# small
 # crossovers as «ХЕТЧБЕК» too. A body that may hide behind a register name is never questioned.
 REGISTER_BODIES = {
     'СЕДАН': ('sedan',),

@@ -18,7 +18,7 @@ interface Props {
 
 /** A link from a letter. The change happens only after a click: mail scanners open links by themselves. */
 export function EmailChangeLink(props: Props) {
-  // useSearchParams без Suspense ламає пререндер сторінки під час build.
+  // useSearchParams without Suspense breaks the page prerender during build.
   return (
     <Suspense fallback={null}>
       <LinkForm {...props} />
@@ -28,7 +28,7 @@ export function EmailChangeLink(props: Props) {
 
 function LinkForm({ action, title, text, button, done }: Props) {
   const params = useSearchParams();
-  // Токен читаємо один раз і прибираємо з адреси: він не лишається в історії, Referer і аналітиці.
+  // The token is read once and removed from the address: it stays out of history, Referer and analytics.
   const [token] = useState(() => params.get('token'));
   useEffect(() => {
     window.history.replaceState(null, '', `/email-change/${action}`);
@@ -47,7 +47,7 @@ function LinkForm({ action, title, text, button, done }: Props) {
         `/api/v1/auth/email-change/${action}/`, { token });
       if (result?.password_reset_required) setPasswordReset(true);
       setFinished(true);
-      // Зміна завершує всі сесії, крім цієї: профіль показує, чи лишився вхід.
+      // The change ends all sessions except this one: the profile shows whether the sign-in remains.
       if (user) await refreshUser();
     } catch (err) {
       if (err instanceof ApiError && err.status === 429) setError(TOO_MANY_ATTEMPTS);

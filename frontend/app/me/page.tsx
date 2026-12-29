@@ -3,12 +3,12 @@ import type { User } from '@/lib/types';
 import { getSiteSections } from '@/lib/sections.server';
 import MeDashboard from './MeDashboard';
 
-// serverGetAuthed читає cookie відвідувача — сторінку не можна пререндерити й кешувати.
+// serverGetAuthed reads the visitor's cookie — the page cannot be prerendered or cached.
 export const dynamic = 'force-dynamic';
 
 export default async function MePage() {
-  // Перевірка авторизованого SSR (задача 1.4): сервер бачить сесію з cookie `access`.
-  // Сам кабінет поки рендериться на клієнті; на SSR переводять задачі, яким це треба (2.9).
+  // Check of authorized SSR (task 1.4): the server sees the session from the `access` cookie.
+  // The cabinet itself is rendered on the client for now; SSR is moved to the tasks that need it (2.9).
   const [ssrUser, sections] = await Promise.all([serverGetAuthed<User>('/api/v1/auth/profile/'), getSiteSections()]);
   return (
     <div data-ssr-auth={ssrUser ? 'user' : 'guest'}>

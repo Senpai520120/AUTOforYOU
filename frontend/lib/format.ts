@@ -3,7 +3,7 @@ import { pluralUk } from './plural';
 /** The server runs in UTC and a visitor may be abroad: without a fixed zone the same page shows two different dates. */
 const TIME_ZONE = 'Europe/Kyiv';
 
-/** «щойно / N хв тому / N год тому / 12 жовт.» для ISO-дати. */
+/** «щойно / N хв тому / N год тому / 12 жовт.» for an ISO date. */
 export function timeAgo(iso: string): string {
   const d = new Date(iso);
   const diff = (Date.now() - d.getTime()) / 1000;
@@ -13,11 +13,16 @@ export function timeAgo(iso: string): string {
   return d.toLocaleDateString('uk-UA', { day: 'numeric', month: 'short', timeZone: TIME_ZONE });
 }
 
-// 10.17: єдиний формат грошей `uk-UA` — пробіл-роздільник тисяч (U+00A0), кома як десятковий знак.
-// Позначення валюти — як прийнято в проєкті: «$10 000» і «10 000 грн». Парсер у e2e знімає будь-які нецифри.
+// 10.17: the single money format `uk-UA` — a space as the thousands separator (U+00A0), a comma as the
+// decimal sign.
+// The currency designation — as adopted in the project: «$10 000» and «10 000 грн». The parser in e2e strips
+// any non-digits.
 const numberFormats = new Map<string, Intl.NumberFormat>();
 
-/** Число у форматі uk-UA; `fraction` — максимум знаків після коми (за замовчуванням 2, зайві нулі не показуються). */
+/**
+ * A number in uk-UA format; `fraction` — the maximum of decimal places (2 by default, extra zeros are not
+ * shown).
+ */
 export function formatNumber(value: number | string, fraction = 2, minimum = 0): string {
   const key = `${fraction}/${minimum}`;
   let nf = numberFormats.get(key);

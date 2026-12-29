@@ -17,16 +17,16 @@ async function openWith(page: Page, application: Partial<typeof APPLICATION>) {
   await page.goto('/dealers/apply');
 }
 
-test.describe('Заявка дилера', () => {
+test.describe('Dealer application', () => {
   test.beforeEach(async ({ request }) => {
     const settings = await (await request.get('/api/v1/site-settings/')).json();
     test.skip(!settings.dealers_enabled, 'DEALERS_ENABLED is off');
   });
 
-  test.describe('заявник', () => {
+  test.describe('applicant', () => {
     test.use({ storageState: storageStatePath('buyer') });
 
-    test('відхилену заявку видно з причиною, форма заповнена, після відправки — «на розгляді»', async ({ page }) => {
+    test('a rejected application is visible with the reason, the form is filled in, after sending — «на розгляді»', async ({ page }) => {
       await openWith(page, { status: 'rejected', review_notes: REASON });
       await expect(page.getByText(`Причина: ${REASON}`)).toBeVisible();
       await expect(page.getByLabel('Назва компанії')).toHaveValue(APPLICATION.company_name);
@@ -38,17 +38,17 @@ test.describe('Заявка дилера', () => {
       await expect(page.getByText('Заявка на розгляді')).toBeVisible();
     });
 
-    test('поки заявка на розгляді, форми немає', async ({ page }) => {
+    test('while the application is under review there is no form', async ({ page }) => {
       await openWith(page, {});
       await expect(page.getByText('Заявка на розгляді')).toBeVisible();
       await expect(page.getByRole('button', { name: 'Подати заявку' })).toHaveCount(0);
     });
   });
 
-  test.describe('дилер', () => {
+  test.describe('dealer', () => {
     test.use({ storageState: storageStatePath('dealer') });
 
-    test('перевірений дилер бачить посилання на свою сторінку замість форми', async ({ page }) => {
+    test('a verified dealer sees a link to their page instead of the form', async ({ page }) => {
       await openWith(page, { status: 'approved' });
       await expect(page.getByText('Ви вже перевірений дилер')).toBeVisible();
       await expect(page.getByRole('button', { name: 'Подати заявку' })).toHaveCount(0);

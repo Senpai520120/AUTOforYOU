@@ -1,11 +1,12 @@
 /**
- * E2E: «Як працює пригон» і FAQ (задача 2.13).
+ * E2E: «How the import works» and FAQ (task 2.13).
  *
- * /how-it-works і підвал рендеряться на сервері Next і кешуються на 60 с, page.route їх не
- * перехоплює. Сид e2e_seed створює активні записи «[E2E] …» (чернетки з міграції лишаються
- * неактивними), тому на сидованому стеку перевіряємо заповнений стан, а порожній — лише коли
- * контенту немає (інакше test.skip). Блок FAQ під калькулятором клієнтський: його емулюємо
- * через page.route.
+ * /how-it-works and the footer are rendered on the Next server and cached for 60 s, page.route does not
+ * intercept them.
+ * The e2e_seed creates active records «[E2E] …» (drafts from the migration stay inactive), so on the seeded
+ * stack
+ * we check the filled state, and the empty one - only when there is no content (otherwise test.skip).
+ * The FAQ block under the calculator is client-side: it is emulated via page.route.
  */
 import { test, expect } from './fixtures';
 import { ONE_LOOK, PAGE_CACHE } from './helpers/timeouts';
@@ -20,11 +21,12 @@ async function isPublished(request: import('@playwright/test').APIRequestContext
   return data.published === true;
 }
 
-test.describe('Сторінка «Як працює пригон»', () => {
-  test('успіх: етапи по порядку, FAQ розкривається, посилання на калькулятор і в підвалі', async ({ page, request }) => {
+test.describe('«Як працює пригон» page', () => {
+  test('success: steps in order, the FAQ expands, link to the calculator and in the footer', async ({ page, request }) => {
     test.skip(!(await isPublished(request)), 'немає опублікованого контенту (стек без e2e_seed)');
     test.setTimeout(120_000);
-    // Сторінка й підвал кешуються на 60 с: якщо їх відкрили до e2e_seed, перезавантажуємо, поки не оновиться.
+    // The page and the footer are cached for 60 s: if they were opened before e2e_seed, we reload until it
+    // updates.
     await expect(async () => {
       await page.goto('/how-it-works');
       await expect(page.getByTestId('import-step').first()).toBeVisible(ONE_LOOK);
@@ -51,7 +53,7 @@ test.describe('Сторінка «Як працює пригон»', () => {
     await expect(page).toHaveURL(/\/how-it-works$/);
   });
 
-  test("обхід: без опублікованих записів - 200, «Інформація скоро з'явиться», без позначок, noindex", async ({ page, request }) => {
+  test("bypass: without published records - 200, «Інформація скоро з'явиться», no marks, noindex", async ({ page, request }) => {
     test.skip(await isPublished(request), 'на стеку є опублікований контент (сид e2e): порожній стан недосяжний');
     const res = await page.goto('/how-it-works');
     expect(res?.status()).toBe(200);
@@ -63,8 +65,8 @@ test.describe('Сторінка «Як працює пригон»', () => {
   });
 });
 
-test.describe('FAQ під калькулятором', () => {
-  test('успіх: запис із прапорцем показується й розкривається', async ({ page }) => {
+test.describe('FAQ under the calculator', () => {
+  test('success: a record with a flag is shown and expands', async ({ page }) => {
     await page.route(FAQ_URL, route =>
       route.fulfill({ json: { faq: [{ question: 'Тестове питання?', answer: 'Рядок 1\nРядок 2' }] } }));
     await page.goto('/calculator');
@@ -75,7 +77,7 @@ test.describe('FAQ під калькулятором', () => {
     await expect(item).toContainText('Рядок 2');
   });
 
-  test('успіх: без перехоплення показується питання з сиду для калькулятора', async ({ page, request }) => {
+  test('success: without interception the question from the seed for the calculator is shown', async ({ page, request }) => {
     const data = await (await request.get(`${API}/api/v1/content/faq/?place=calculator`)).json();
     test.skip(data.faq.length === 0, 'немає FAQ для калькулятора (стек без e2e_seed)');
     await page.goto('/calculator');
@@ -83,21 +85,21 @@ test.describe('FAQ під калькулятором', () => {
     await expect(page.getByTestId('calculator-faq')).not.toContainText('[E2E] Питання для сторінки?');
   });
 
-  test('обхід: порожній список - блок не показується', async ({ page }) => {
+  test('bypass: an empty list - the block is not shown', async ({ page }) => {
     await page.route(FAQ_URL, route => route.fulfill({ json: { faq: [] } }));
     await page.goto('/calculator');
     await expect(page.getByRole('heading', { name: 'Калькулятор вартості «під ключ»' })).toBeVisible();
     await expect(page.getByTestId('calculator-faq')).toHaveCount(0);
   });
 
-  test('помилка: API 500 - сторінка калькулятора працює, блоку немає', async ({ page }) => {
+  test('error: API 500 - the calculator page works, no block', async ({ page }) => {
     await page.route(FAQ_URL, route => route.fulfill({ status: 500, json: { detail: 'x' } }));
     await page.goto('/calculator');
     await expect(page.getByRole('heading', { name: 'Калькулятор вартості «під ключ»' })).toBeVisible();
     await expect(page.getByTestId('calculator-faq')).toHaveCount(0);
   });
 
-  test('обхід: <script> у відповіді виводиться текстом і не виконується', async ({ page }) => {
+  test('bypass: <script> in the response is shown as text and is not executed', async ({ page }) => {
     let executed = false;
     await page.exposeFunction('__xss', () => { executed = true; });
     await page.route(FAQ_URL, route =>
@@ -110,8 +112,8 @@ test.describe('FAQ під калькулятором', () => {
   });
 });
 
-test.describe('13.10: сторінка «Контакти»', () => {
-  test('успіх і обхід: лише заповнені публічні поля; форма є завжди', async ({ page, request }) => {
+test.describe('13.10: «Контакти» page', () => {
+  test('success and bypass: only the filled public fields; the form is always there', async ({ page, request }) => {
     const s = await (await request.get(`${API}/api/v1/site-settings/`)).json();
     const filled = [s.phone, s.support_email, s.privacy_email].filter(Boolean) as string[];
     const res = await page.goto('/contacts');

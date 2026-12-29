@@ -44,9 +44,9 @@ class Vehicle(models.Model):
 
 class VehicleImage(models.Model):
     vehicle = models.ForeignKey(Vehicle, on_delete=models.CASCADE, related_name='images')
-    # Тип по содержимому, без EXIF, uuid-имя (задача 1.10, core/uploads.py).
+    # Type by content, without EXIF, uuid name (task 1.10, core/uploads.py).
     image = SanitizedImageField(upload_to=UuidUploadTo('vehicle_photos'), blank=True, null=True)
-    # фото в S3 — промт 7 (здесь хранится URL источника до переноса в хранилище)
+    # photos in S3 — prompt 7 (here the source URL is stored until it is moved to the storage)
     source_url = models.CharField(max_length=500, blank=True, verbose_name='Адреса джерела фото')
     is_primary = models.BooleanField(default=False, verbose_name='Главное фото')
     # Set only on photos a lot source stored: withdrawing its permission removes these and no others.

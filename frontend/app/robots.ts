@@ -15,22 +15,22 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
     // The calculation by link (12.2) is meant for agents; the longer rule wins over `/api/`.
     allow: ['/', '/api/v1/pricing/calculate/'],
     disallow: [
-      // `/me` без `$` совпал бы по префиксу с `/media/…` (фото объявлений) — поэтому `/me$` и `/me/`.
-      // `/media/` НЕ закрываем: иначе поисковик не увидит фото. То же для `/b2b`.
+      // `/me` without `$` would match by prefix `/media/…` (listing photos), so `/me$` and `/me/` are used.
+      // `/media/` is NOT closed: otherwise the search engine would not see the photos. The same for `/b2b`.
       '/me$',
-      '/me/',        // личный кабинет
+      '/me/',        // personal cabinet
       '/b2b$',
-      '/b2b/',       // B2B-доска (только дилеры)
-      '/dealers/apply', // заявка дилера; сторінки автосалонів відкриті (9.21)
-      '/local/new',  // форма подачи
+      '/b2b/',       // B2B board (dealers only)
+      '/dealers/apply', // dealer application; dealer pages are open (9.21)
+      '/local/new',  // application form
       '/local/*/edit',
       '/login',
       '/register',
       '/admin/',
       '/api/',
-      // Каталог лотів закритий, поки LOTS_ENABLED=false (задача 2.8).
+      // The lot catalog is closed while LOTS_ENABLED=false (task 2.8).
       ...(lotsOn ? [] : ['/listings']),
-      // Розділ «Оголошення по Україні» закритий, поки C2C_ENABLED=false.
+      // The section «Оголошення по Україні» is closed while C2C_ENABLED=false.
       ...(c2c ? [] : ['/ua', '/local/']),
     ],
   };

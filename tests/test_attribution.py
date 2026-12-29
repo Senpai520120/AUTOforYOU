@@ -1,6 +1,7 @@
-"""Источник визита first-touch у регистрации и объявления (задача 2.14, Н-37).
+"""Source of the first visit (first touch) at registration and listing (task 2.14, Н-37).
 
-Одна функция очистки (core/attribution.py) на заявку, регистрацию и объявление; поля видит только admin.
+One cleanup function (core/attribution.py) per application, registration and listing; only admin sees the
+fields.
 """
 import json
 
@@ -193,12 +194,12 @@ class AdminSourceVisibilityTests(CleanCacheTestCase):
         return user
 
     def test_admin_sees_readonly_source(self):
-        # Пользователей в админке видит только суперпользователь; объявления - и admin-роль из группы.
+        # Only the superuser sees users in the admin; listings — and the admin role from the group.
         root = make_staff(superuser=True)
         resp = self._get(root, f'/admin/users/customuser/{self.target.pk}/change/')
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, 'tiktokADM')
-        self.assertNotContains(resp, 'name="first_touch_utm"')  # только чтение
+        self.assertNotContains(resp, 'name="first_touch_utm"')  # read only
         for user in (root, self._admin_in_group()):
             resp = self._get(user, f'/admin/local_listings/locallisting/{self.listing.pk}/change/')
             self.assertEqual(resp.status_code, 200)
@@ -212,7 +213,7 @@ class AdminSourceVisibilityTests(CleanCacheTestCase):
         moderator, broker = make_moderator(), make_broker()
         for user, url in ((moderator, user_url), (broker, user_url), (broker, listing_url), (broker, queue_url)):
             self.assertEqual(self._get(user, url).status_code, 403, (user.email, url))
-        for url in (listing_url, queue_url):  # модератору страницы открыты, но без источника
+        for url in (listing_url, queue_url):  # moderators get the pages, but without the source
             resp = self._get(moderator, url)
             self.assertEqual(resp.status_code, 200, url)
             body = resp.content.decode()

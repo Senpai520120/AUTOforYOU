@@ -7,7 +7,7 @@ import { useAuth } from '@/lib/auth-context';
 import { hasSessionHint } from '@/lib/session-hint';
 
 export default function VerifyEmailPage() {
-  // useSearchParams без Suspense ламає пререндер сторінки під час build.
+  // useSearchParams without Suspense breaks the page prerender during build.
   return (
     <Suspense fallback={null}>
       <VerifyEmail />
@@ -17,14 +17,15 @@ export default function VerifyEmailPage() {
 
 function VerifyEmail() {
   const params = useSearchParams();
-  // uid/token читаємо один раз і прибираємо з адреси: токен не лишається в історії, Referer і аналітиці.
+  // uid/token are read once and removed from the address: the token does not stay in history, Referer and
+  // analytics.
   const [{ uid, token }] = useState(() => ({ uid: params.get('uid'), token: params.get('token') }));
   useEffect(() => {
     window.history.replaceState(null, '', '/verify-email');
   }, []);
   const { user, refreshUser } = useAuth();
   const [state, setState] = useState<'loading' | 'ok' | 'error'>(uid && token ? 'loading' : 'error');
-  // Посилання одноразове: у StrictMode (dev) ефект запускається двічі, другий запит дав би помилку.
+  // A one-time link: in StrictMode (dev) the effect runs twice; the second request would give an error.
   const sent = useRef(false);
 
   useEffect(() => {
@@ -33,7 +34,7 @@ function VerifyEmail() {
     apiPost('/api/v1/auth/verify-email/', { uid, token })
       .then(() => {
         setState('ok');
-        // Якщо є сесія, оновити профіль (зникає банер у /me).
+        // If there is a session, refresh the profile (the banner in /me disappears).
         if (hasSessionHint()) void refreshUser();
       })
       .catch(() => setState('error'));

@@ -1,15 +1,20 @@
 /**
- * E2E: платне просування і LiqPay (задача 4.1b; бекенд — 4.1a).
+ * E2E: paid promotion and LiqPay (task 4.1b; backend — 4.1a).
  *
- * Що справжнє, що підмінене:
- * - Справжнє (бекенд e2e-стека): прямий POST promote при PAYMENTS_ENABLED=false → 404; при ненастроєному LiqPay →
- *   503 «Оплата тимчасово недоступна»; перелік тарифів з /local/tariffs/.
- * - Підмінене через page.route: /payments/config/ (sandbox/configured), /payments/<order_id>/ (статуси плашки),
- *   відповідь promote (503 «Ціни ще не підтверджено», 201 з checkout_url), сторінка liqpay.com (перехоплена, назовні
- *   нічого не йде), список тарифів для порожнього стану.
- * - Справжній ланцюжок (describe «e2e-ключі»): real promote → перехоплений checkout liqpay.com → callback, підписаний
- *   e2e-ключем (E2E_LIQPAY_PRIVATE_KEY з .env.e2e; це тестове значення, LiqPay не викликається) → плашка, ТОП, /ua.
- * Усі UI-сценарії працюють на оголошенні продавця «Mazda CX-5» (e2e_seed) і пропускаються, якщо платежі вимкнені.
+ * What is real and what is replaced:
+ * - Real (backend of the e2e stack): direct POST promote with PAYMENTS_ENABLED=false → 404; with
+ * unconfigured LiqPay →
+ *   503 «Оплата тимчасово недоступна»; list of tariffs from /local/tariffs/.
+ * - Replaced via page.route: /payments/config/ (sandbox/configured), /payments/<order_id>/ (badge statuses),
+ *   the promote response (503 «Ціни ще не підтверджено», 201 with checkout_url), the liqpay.com page
+ * (intercepted,
+ *   nothing goes outside), the list of tariffs for the empty state.
+ * - Real chain (describe "e2e keys"): real promote → intercepted liqpay.com checkout → callback signed with
+ * the
+ *   e2e key (E2E_LIQPAY_PRIVATE_KEY from .env.e2e; this is a test value, LiqPay is not called) → badge, TOP,
+ * /ua.
+ * All UI scenarios run on the seller's listing "Mazda CX-5" (e2e_seed) and are skipped if payments are
+ * disabled.
  */
 import type { Page, Route } from '@playwright/test';
 import { test, expect, storageStatePath } from './fixtures';
@@ -70,8 +75,8 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   await ctx.dispose();
 });
 
-test.describe('Просування: платежі вимкнені', () => {
-  test('немає кнопок «ТОП»/«Підняти», прямий POST promote → 404', async ({ api }) => {
+test.describe('Promotion: payments disabled', () => {
+  test('no «ТОП»/«Підняти» buttons, direct POST promote → 404', async ({ api }) => {
     test.skip(paymentsOn, 'Сценарій для стека з PAYMENTS_ENABLED=false');
     const seller = await api('seller');
     const mine = await (await seller.get('/api/v1/local/my-listings/')).json();
@@ -82,10 +87,10 @@ test.describe('Просування: платежі вимкнені', () => {
   });
 });
 
-test.describe('Просування: інтерфейс', () => {
+test.describe('Promotion: interface', () => {
   test.use({ storageState: storageStatePath('seller') });
 
-  test('sandbox:true — банер видно, неподтверджена ціна має «Ціна орієнтовна»', async ({ page }) => {
+  test('sandbox:true — banner visible, an unconfirmed price has «Ціна орієнтовна»', async ({ page }) => {
     test.skip(!paymentsOn, PAID_UI_SKIP);
     await mockConfig(page, { enabled: true, configured: true, sandbox: true });
     await page.route('**/api/v1/local/tariffs/', async (route) => {
@@ -97,7 +102,7 @@ test.describe('Просування: інтерфейс', () => {
     await expect(dialog.getByText('Ціна орієнтовна')).toHaveCount(1);
   });
 
-  test('sandbox:false — банера немає; підтверджені тарифи без «Ціна орієнтовна»', async ({ page }) => {
+  test('sandbox:false — no banner; confirmed tariffs without «Ціна орієнтовна»', async ({ page }) => {
     test.skip(!paymentsOn, PAID_UI_SKIP);
     await mockConfig(page, { enabled: true, configured: true, sandbox: false });
     await page.route('**/api/v1/local/tariffs/', async (route) => {
@@ -110,7 +115,7 @@ test.describe('Просування: інтерфейс', () => {
     await expect(dialog.getByText('Ціна орієнтовна')).toHaveCount(0);
   });
 
-  test('configured:false — «Оплата тимчасово недоступна», «Оплатити» неактивна, promote не викликається', async ({ page }) => {
+  test('configured:false — «Оплата тимчасово недоступна», «Оплатити» inactive, promote is not called', async ({ page }) => {
     test.skip(!paymentsOn, PAID_UI_SKIP);
     await mockConfig(page, { enabled: true, configured: false, sandbox: false });
     const dialog = await openTopModal(page);
@@ -122,7 +127,7 @@ test.describe('Просування: інтерфейс', () => {
     });
   });
 
-  test('порожній список тарифів — зрозумілий стан', async ({ page }) => {
+  test('empty tariff list — a clear state', async ({ page }) => {
     test.skip(!paymentsOn, PAID_UI_SKIP);
     await mockConfig(page, { enabled: true, configured: true, sandbox: true });
     await page.route('**/api/v1/local/tariffs/', (route) => route.fulfill({ json: [] }));
@@ -131,7 +136,7 @@ test.describe('Просування: інтерфейс', () => {
     await expect(dialog.getByRole('button', { name: /Оплатити/ })).toBeDisabled();
   });
 
-  test('promote 503 «Ціни ще не підтверджено» — текст на екрані, запиту на liqpay немає', async ({ page }) => {
+  test('promote 503 «Ціни ще не підтверджено» — text on screen, no request to liqpay', async ({ page }) => {
     test.skip(!paymentsOn, PAID_UI_SKIP);
     await mockConfig(page, { enabled: true, configured: true, sandbox: false });
     await page.route('**/api/v1/local/listings/*/promote/', (route) =>
@@ -144,7 +149,7 @@ test.describe('Просування: інтерфейс', () => {
     });
   });
 
-  test('успіх (мок promote): перехід на liqpay.com/api/3/checkout із сумою тарифу', async ({ page, baseURL }) => {
+  test('success (promote mock): transition to liqpay.com/api/3/checkout with the tariff amount', async ({ page, baseURL }) => {
     test.skip(!paymentsOn, PAID_UI_SKIP);
     test.skip(tariffs.length === 0, 'Немає активних тарифів');
     const tariff = tariffs.find((t) => t.type === 'top') ?? tariffs[0];
@@ -165,7 +170,7 @@ test.describe('Просування: інтерфейс', () => {
         },
       }),
     );
-    // Назовні нічого не йде: сторінку LiqPay підміняємо заглушкою.
+    // Nothing goes outside: the LiqPay page is replaced with a stub.
     await page.route('https://www.liqpay.com/**', (route) =>
       route.fulfill({ contentType: 'text/html', body: '<html><body>LiqPay stub</body></html>' }),
     );
@@ -180,7 +185,7 @@ test.describe('Просування: інтерфейс', () => {
     expect(decoded.result_url).toContain('?payment=');
   });
 
-  test('плашка: completed+applied → «Оплату отримано, просування застосовано»', async ({ page }) => {
+  test('badge: completed+applied → «Оплату отримано, просування застосовано»', async ({ page }) => {
     test.skip(!paymentsOn, PAID_UI_SKIP);
     await mockPayment(page, 'promo-ok', [paymentBody('completed', true)]);
     await page.goto('/me/local-listings?payment=promo-ok');
@@ -188,7 +193,7 @@ test.describe('Просування: інтерфейс', () => {
     await expect(notice).toBeVisible();
   });
 
-  test('плашка: pending → «Очікуємо підтвердження», потім опитування дає успіх', async ({ page }) => {
+  test('badge: pending → «Очікуємо підтвердження», then the poll gives success', async ({ page }) => {
     test.skip(!paymentsOn, PAID_UI_SKIP);
     await mockPayment(page, 'promo-wait', [paymentBody('pending', false), paymentBody('completed', true)]);
     await page.goto('/me/local-listings?payment=promo-wait');
@@ -196,7 +201,7 @@ test.describe('Просування: інтерфейс', () => {
     await expect(page.getByTestId('payment-status')).toHaveText('Оплату отримано, просування застосовано', { timeout: 10_000 });
   });
 
-  test('плашка: failed → «Оплата не пройшла», бейджа ТОП на оголошенні немає', async ({ page }) => {
+  test('badge: failed → «Оплата не пройшла», no TOP badge on the listing', async ({ page }) => {
     test.skip(!paymentsOn, PAID_UI_SKIP);
     await mockPayment(page, 'promo-fail', [paymentBody('failed', false)]);
     await page.goto('/me/local-listings?payment=promo-fail');
@@ -205,8 +210,8 @@ test.describe('Просування: інтерфейс', () => {
   });
 });
 
-test.describe('Просування: справжній бекенд', () => {
-  test('ненастроєний LiqPay: promote → 503 «Оплата тимчасово недоступна», Payment не створюється', async ({ api, request }) => {
+test.describe('Promotion: real backend', () => {
+  test('unconfigured LiqPay: promote → 503 «Оплата тимчасово недоступна», Payment is not created', async ({ api, request }) => {
     test.skip(!paymentsOn, PAID_UI_SKIP);
     const cfgRes = await request.get('/api/v1/payments/config/');
     const cfg: Cfg = cfgRes.ok() ? await cfgRes.json() : { enabled: false, configured: false, sandbox: false };
@@ -222,12 +227,12 @@ test.describe('Просування: справжній бекенд', () => {
   });
 });
 
-/** Справжній promote через модалку. */
+/** Real promote via the modal. */
 const payViaModal = async (page: Page, tariff: Tariff) => payInDialog(page, await openTopModal(page), tariff.name);
 
-test.describe('Просування: справжній ланцюжок (e2e-ключі)', () => {
+test.describe('Promotion: real chain (e2e keys)', () => {
   test.use({ storageState: storageStatePath('seller') });
-  // Один спільний об'єкт (Mazda CX-5 продавця): спочатку провал, потім успіх.
+  // One shared object (the seller's Mazda CX-5): first a failure, then a success.
   test.describe.configure({ mode: 'serial' });
 
   let tariff: Tariff;
@@ -242,7 +247,7 @@ test.describe('Просування: справжній ланцюжок (e2e-к
     test.skip(!tariff, 'Немає активних тарифів');
   });
 
-  test('підміна amount: 0.01 у запиті promote ігнорується, у checkout — ціна тарифу', async ({ page }) => {
+  test('amount: 0.01 substitution in the promote request is ignored, the checkout uses the tariff price', async ({ page }) => {
     await page.route('**/api/v1/local/listings/*/promote/', (route) =>
       route.continue({ postData: JSON.stringify({ ...route.request().postDataJSON(), amount: '0.01' }) }),
     );
@@ -253,7 +258,7 @@ test.describe('Просування: справжній ланцюжок (e2e-к
     expect(c.resultUrl).toContain(`?payment=${c.orderId}`);
   });
 
-  test('callback failure → «Оплата не пройшла», бейджа ТОП немає', async ({ page, request }) => {
+  test('callback failure → «Оплата не пройшла», no TOP badge', async ({ page, request }) => {
     const c = await payViaModal(page, tariff);
     expect(c.amount).toBe(tariff.price);
     const res = await request.post(pathOf(c.serverUrl), {
@@ -265,7 +270,7 @@ test.describe('Просування: справжній ланцюжок (e2e-к
     await expect(topBadge(page)).toHaveCount(0);
   });
 
-  test('callback success → «Оплату отримано», бейдж ТОП у кабінеті, у каталозі перед звичайними', async ({ page, request }) => {
+  test('callback success → «Оплату отримано», TOP badge in the cabinet, before regular listings in the catalog', async ({ page, request }) => {
     const c = await payViaModal(page, tariff);
     expect(c.amount).toBe(tariff.price);
     const res = await request.post(pathOf(c.serverUrl), {
@@ -292,7 +297,7 @@ test.describe('Просування: справжній ланцюжок (e2e-к
     expect(items.slice(0, pos + 1).every(isTop)).toBe(true);
   });
 
-  test('callback із неправильним підписом → 400, платіж не змінюється', async ({ request }) => {
+  test('callback with a wrong signature → 400, payment does not change', async ({ request }) => {
     const bad = signedCallback({ order_id: 'promo-none', status: 'success', amount: tariff.price, currency: tariff.currency });
     const res = await request.post('/api/v1/payments/liqpay/callback/', { form: { data: bad.data, signature: 'AAAA' } });
     expect(res.status()).toBe(400);

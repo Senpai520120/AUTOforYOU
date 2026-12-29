@@ -146,7 +146,7 @@ export default function BrokerLeadCard({ id }: { id: number }) {
 
   useEffect(() => { load(); }, [load]);
 
-  // Без оптимістичного оновлення: екран змінюється лише з відповіді сервера.
+  // Without an optimistic update: the screen changes only from the server response.
   const act = async (fn: () => Promise<BrokerLeadDetail>, clearNote = false): Promise<boolean> => {
     setBusy(true);
     setActionError('');

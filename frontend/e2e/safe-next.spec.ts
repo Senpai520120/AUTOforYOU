@@ -1,6 +1,6 @@
 /**
- * E2E: open-redirect через ?next= на /login (задача 10.30, аудит F). Покупатель входит с вредным next —
- * попадает на /me, запросов к evil.example нет. Логика — lib/safe-next.ts.
+ * E2E: open redirect via ?next= on /login (task 10.30, audit F). The buyer logs in with a harmful next -
+ * lands on /me, there are no requests to evil.example. Logic - lib/safe-next.ts.
  */
 import { test, expect } from './fixtures';
 import { expectNoRequest } from './helpers/network';
@@ -14,7 +14,7 @@ const EVIL_NEXT = [
   'javascript:alert(1)',
 ];
 
-test.describe('safeNext на /login', () => {
+test.describe('safeNext on /login', () => {
   test.use({ storageState: GUEST });
 
   for (const next of EVIL_NEXT) {

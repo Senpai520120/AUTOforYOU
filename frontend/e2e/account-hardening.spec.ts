@@ -1,10 +1,10 @@
 /**
- * E2E: задача 1.17 (D1, D2) — регістр email і відкликання сесій при зміні пароля поза API.
+ * E2E: task 1.17 (D1, D2) — email case and session revocation on password change outside the API.
  *
- * (в) У e2e-сідері немає суперкористувача для форми «Змінити пароль» в адмінці, тому пароль міняється
- * тим самим кодом, що й форма/`changepassword` (set_password + save → CustomUser відкликає сесії),
- * через `manage.py shell` у контейнері backend e2e-стека. Контейнер шукається за label compose-проєкту
- * (E2E_COMPOSE_PROJECT, за замовчуванням autoforyou-e2e); без docker тест пропускається.
+ * (c) The e2e seeder has no superuser for the «Change password» form in the admin, so the password is changed
+ * with the same code as the form / `changepassword` (set_password + save → CustomUser revokes sessions),
+ * via `manage.py shell` in the backend container of the e2e stack. The container is found by the label of the
+ * compose project (E2E_COMPOSE_PROJECT, default autoforyou-e2e); without docker the test is skipped.
  */
 import { execFileSync } from 'child_process';
 import type { Browser, Page } from '@playwright/test';
@@ -34,7 +34,7 @@ async function newContextPage(browser: Browser) {
   return { context, page: await context.newPage() };
 }
 
-/** Імітація «адмін змінив пароль»: той самий код, що в формі адмінки і `changepassword`. */
+/** Simulates "admin changed the password": the same code as in the admin form and `changepassword`. */
 function adminChangesPassword(email: string, password: string) {
   const project = process.env.E2E_COMPOSE_PROJECT ?? 'autoforyou-e2e';
   let container = '';
@@ -58,8 +58,8 @@ function adminChangesPassword(email: string, password: string) {
   return true;
 }
 
-test.describe('Регістр email (1.17, D2)', () => {
-  test('реєстрація, вхід з тим самим email в іншому регістрі — успіх', async ({ page, uniqueEmail }) => {
+test.describe('Email case (1.17, D2)', () => {
+  test('registration, login with the same email in another case — success', async ({ page, uniqueEmail }) => {
     const password = e2ePassword();
     await page.goto('/register');
     await page.locator('input[type="email"]').fill(uniqueEmail);
@@ -75,7 +75,7 @@ test.describe('Регістр email (1.17, D2)', () => {
     await expect(page.getByText(uniqueEmail).first()).toBeVisible();
   });
 
-  test('повторна реєстрація в іншому регістрі — нейтральний екран, не «акаунт створено»', async ({ page, request, uniqueEmail }) => {
+  test('repeated registration in another case — neutral screen, not «акаунт створено»', async ({ page, request, uniqueEmail }) => {
     const password = e2ePassword();
     await registerViaApi(request, uniqueEmail, password);
 
@@ -90,14 +90,14 @@ test.describe('Регістр email (1.17, D2)', () => {
     );
     await page.getByRole('button', { name: 'Зареєструватися' }).click();
     expect((await registerResponse).status()).toBe(201);
-    // Той самий екран, що й для нового адреса (01-S11): існування акаунта не розкривається.
+    // The same screen as for a new address (01-S11): the existence of the account is not revealed.
     await expect(page.getByRole('heading', { name: 'Перевірте пошту' })).toBeVisible();
     await expect(page.getByText(/акаунт (уже )?існує|вже зареєстрован/i)).toHaveCount(0);
   });
 });
 
-test.describe('Адмін змінив пароль (1.17, D1)', () => {
-  test('сесія другого контексту недійсна після перезавантаження', async ({ browser, request, uniqueEmail }) => {
+test.describe('Admin changed password (1.17, D1)', () => {
+  test('session of the second context is invalid after reload', async ({ browser, request, uniqueEmail }) => {
     test.setTimeout(120_000);
     const password = e2ePassword();
     await registerViaApi(request, uniqueEmail, password);
@@ -114,7 +114,7 @@ test.describe('Адмін змінив пароль (1.17, D1)', () => {
       await second.page.goto('/me');
       await expect(second.page).toHaveURL(/\/login/);
 
-      // Новий пароль працює, старий — ні.
+      // The new password works, the old one does not.
       await uiLogin(second.page, uniqueEmail, ADMIN_SET_PASSWORD);
       await expect(second.page).toHaveURL(/\/me$/);
     } finally {

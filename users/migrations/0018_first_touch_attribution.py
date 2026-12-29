@@ -6,7 +6,8 @@ ADMINS = 'Адміністратори'
 
 
 def grant(apps, schema_editor):
-    """Право видеть источник визита - группе «Адміністратори» (модераторы и брокеры его не получают)."""
+    """The right to see the source of the visit — to the «Адміністратори» group (moderators and brokers do not get
+it)."""
     ContentType = apps.get_model('contenttypes', 'ContentType')
     Permission = apps.get_model('auth', 'Permission')
     Group = apps.get_model('auth', 'Group')

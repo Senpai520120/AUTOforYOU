@@ -1,4 +1,4 @@
-/** Мок мережі для форм: усі запити до API у stories відповідають фейковими даними. */
+/** A network mock for forms: all requests to the API in stories get fake data. */
 const SITE_SETTINGS = {
   owner_legal_name: 'Тестовий власник',
   support_email: 'support@example.test',
@@ -14,7 +14,7 @@ const AUTH_CONFIG = {
   email_verification_required: false,
 };
 
-/** Підміняє window.fetch на фейковий; повертає функцію відновлення. */
+/** Replaces window.fetch with a fake one; returns a restore function. */
 export function installFakeFetch(): () => void {
   const original = window.fetch;
   window.fetch = async (input: RequestInfo | URL) => {

@@ -1,6 +1,6 @@
 import type { LandingDetail } from '@/lib/types';
 
-/** «Коротко про модель»: лише заповнені дані. Усе порожнє — блоку немає. */
+/** «Коротко про модель»: only filled data. If everything is empty — no block. */
 export default function ModelFacts({ page }: { page: LandingDetail }) {
   const years =
     page.year_from && page.year_to

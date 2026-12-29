@@ -13,10 +13,10 @@ const FACT: Record<string, string> = {
   'Послуги': '400', 'Інше': '',
 };
 
-test.describe('Брокер: фактичні витрати @mobile', () => {
+test.describe('Broker: actual costs @mobile', () => {
   test.use({ storageState: storageStatePath('broker'), viewport: PHONE_VIEW });
 
-  test('вносить суми і бачить різницю з розрахунком', async ({ page }) => {
+  test('enters amounts and sees the difference from the calculation', async ({ page }) => {
     await page.goto('/broker/leads');
     await page.getByLabel('Ім’я або телефон').fill('Факт витрат');
     await page.getByRole('button', { name: 'Знайти' }).click();

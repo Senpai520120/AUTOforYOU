@@ -1,4 +1,4 @@
-/** Форми слова для українських числівників: one (1, 21), few (2–4), many (0, 5–20), other (дроби). */
+/** Word forms for Ukrainian numerals: one (1, 21), few (2–4), many (0, 5–20), other (fractions). */
 export interface UkForms {
   one: string;
   few: string;

@@ -1,4 +1,4 @@
-"""Фото автомобиля (VehicleImage) и команда sanitize_existing_images (задача 1.10, 23-D55)."""
+"""Car photo (VehicleImage) and the sanitize_existing_images command (task 1.10, 23-D55)."""
 import os
 from io import StringIO
 
@@ -41,14 +41,14 @@ class TestVehicleImageSanitized(TestCase):
         self.vehicle = make_vehicle()
 
     def test_uploaded_file_saved_without_exif_and_uuid_name(self):
-        # Так файл приходит из админки: SimpleUploadedFile → objects.create → pre_save.
+        # This is how the file arrives from the admin: SimpleUploadedFile → objects.create → pre_save.
         upload = SimpleUploadedFile('my-garage.jpg', image_bytes(gps=True), content_type='image/jpeg')
         img = VehicleImage.objects.create(vehicle=self.vehicle, image=upload)
         self.assertRegex(img.image.name, UUID_PATH)
         self.assertEqual(_exif(img.image.storage, img.image.name), {})
 
     def test_direct_fieldfile_save_is_sanitized(self):
-        # Путь upload_lot_photos/e2e_seed: instance.image.save(name, content) минует pre_save.
+        # Path upload_lot_photos/e2e_seed: instance.image.save(name, content) bypasses pre_save.
         img = VehicleImage(vehicle=self.vehicle)
         img.image.save('lot.jpg', ContentFile(image_bytes(gps=True)), save=True)
         self.assertRegex(img.image.name, UUID_PATH)
@@ -64,7 +64,7 @@ class TestVehicleImageSanitized(TestCase):
 
 
 class TestVehicleAdminInlineUpload(TestCase):
-    """Точка 3: inline фото в админке Vehicle — ошибка поля, а не 500."""
+    """Point 3: an inline of Vehicle photos in the admin — a field error, not a 500."""
 
     def setUp(self):
         use_temp_media(self)
@@ -99,7 +99,7 @@ class TestSanitizeExistingImages(TestCase):
         self.vehicle = make_vehicle()
 
     def _legacy_vehicle_image(self, data, name='vehicle_photos/old_lot_1.jpg'):
-        # Файл до 1.10: исходное имя и EXIF, строка в БД — путь (поле его не трогает).
+        # A file before 1.10: the original name and EXIF, the DB row holds the path (the field does not touch it).
         stored = default_storage.save(name, ContentFile(data))
         return VehicleImage.objects.create(vehicle=self.vehicle, image=stored)
 
@@ -168,13 +168,13 @@ class TestSanitizeExistingImages(TestCase):
         private = TrackingEvent._meta.get_field('photo').storage
         self.assertTrue(private.exists(event.photo.name))
         self.assertEqual(_exif(private, event.photo.name), {})
-        # В публичном media/ файла больше нет.
+        # There is no file in the public media/ any more.
         self.assertFalse(default_storage.exists('tracking_photos/port.jpg'))
         self.assertFalse(os.path.exists(os.path.join(self.media_root, event.photo.name)))
 
 
 
-# ─── Утечка VIN через /api/v1/vehicles/ (задача 2.8, 04-S2, 13-S5, ревью 1.2b) ─
+# ─── VIN leak via /api/v1/vehicles/ (task 2.8, 04-S2, 13-S5, review 1.2b) ─
 
 LIST_URL = '/api/v1/vehicles/'
 

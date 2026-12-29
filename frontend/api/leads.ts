@@ -6,7 +6,10 @@ import type {
 import { API_URL } from '@/lib/config';
 
 export const leadsApi = {
-  /** idempotencyKey: UUID однієї відправки форми; повтор з тим самим ключем не створює другу заявку (10.13). */
+  /**
+   * idempotencyKey: UUID of one form submission; a repeat with the same key does not create a second request
+   * (10.13).
+   */
   create: (payload: LeadCreate, idempotencyKey?: string) =>
     apiPost<LeadCreated>('/api/v1/leads/', payload, idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined),
   emailOptions: () => apiGet<LeadEmailOptions>('/api/v1/leads/email-options/'),

@@ -1,5 +1,5 @@
 'use client';
-/** «Другий шанс» (10.14): посилання на розрахунок без ПДн і «надіслати собі» на email. */
+/** «Другий шанс» (10.14): a link to a calculation without personal data, and «надіслати собі» by email. */
 import { useEffect, useState } from 'react';
 import { leadsApi } from '@/api/leads';
 import { ApiError } from '@/api/client';
@@ -74,7 +74,7 @@ export default function ShareCalculation({ result, onLinkChange }: {
     let alive = true;
     leadsApi.emailOptions()
       .then((o) => { if (alive) setEmailAvailable(o.email_available); })
-      .catch(() => { /* без відповіді кнопки листа немає */ });
+      .catch(() => { /* without a reply there is no email button */ });
     return () => { alive = false; };
   }, []);
 

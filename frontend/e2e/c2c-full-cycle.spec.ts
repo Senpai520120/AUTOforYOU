@@ -1,10 +1,11 @@
 /**
- * E2E: одне оголошення проходить увесь цикл C2C (задача 4.8, сценарій 3).
+ * E2E: one listing goes through the whole C2C cycle (task 4.8, scenario 3).
  *
- * Оголошення створює сам тест: продавець seller, покупець buyer, модератор moderator (e2e_seed). Кроки залежать один
- * від одного, тому serial: впав крок - наступні не запускаються. Окремі функції перевіряють c2c-*.spec.ts задач
- * 4.1-4.7 (таблиця в docs/TEST_CASES.md, «C2C»), тут їхні перевірки не повторюються.
- * Ціна в гривні: курсу валют на e2e-стеку може не бути.
+ * The listing is created by the test itself: seller, buyer and moderator (e2e_seed). Steps depend on each
+ * other, so they are serial: if one step fails, the next ones do not run. Separate functions check
+ * c2c-*.spec.ts of
+ * tasks 4.1-4.7 (table in docs/TEST_CASES.md, «C2C»); their checks are not repeated here.
+ * Price in hryvnia: an exchange rate may be missing on the e2e stack.
  */
 import path from 'path';
 import type { APIRequestContext, Browser, BrowserContext, Page } from '@playwright/test';
@@ -51,7 +52,7 @@ async function ownListing(seller: APIRequestContext, description: string): Promi
 
 const newDescription = (name: string, workerIndex: number) => `[E2E] ${name} ${workerIndex}-${Date.now() % 100000}`;
 
-/** Подача через форму, як це робить продавець. */
+/** Submission through the form, as the seller does it. */
 async function submitListing(page: Page, description: string, price: string) {
   await page.goto('/local/new');
   await page.getByLabel('Марка').fill('Skoda');
@@ -75,15 +76,15 @@ async function submitListing(page: Page, description: string, price: string) {
   await expect(page.getByRole('heading', { name: 'Оголошення надіслано на модерацію' })).toBeVisible();
 }
 
-/** Картка оголошення або угоди в кабінеті: за посиланням, назви в різних оголошень однакові. */
+/** Listing or deal card in the cabinet: found by link, since names are the same across listings. */
 const card = (page: Page, id: number) => page.locator('div.rounded-xl', { has: page.locator(`a[href="/local/${id}"]`) });
 
-test.describe.serial('Повний цикл: подача → модерація → пошук → телефон → переписка → угода', () => {
+test.describe.serial('Full cycle: submission → moderation → search → phone → correspondence → deal', () => {
   let id = 0;
   let conversation = '';
   const question = `[E2E] Чи актуально? ${Date.now() % 100000}`;
 
-  test('продавець подає оголошення з 2 фото: «На модерації», стороннім його не видно', async ({ browser, api, request }, info) => {
+  test('seller submits a listing with 2 photos: «На модерації», strangers do not see it', async ({ browser, api, request }, info) => {
     const { ctx, page } = await openAs(browser, 'seller');
     const description = newDescription('Повний цикл', info.workerIndex);
     await submitListing(page, description, '412345');
@@ -96,7 +97,7 @@ test.describe.serial('Повний цикл: подача → модерація
     expect((await request.get(`/local/${id}`)).status()).toBe(404);
   });
 
-  test('модератор схвалює: оголошення знаходиться в /ua за маркою і ціною, картка вантажить мініатюру', async ({ browser, page, request }) => {
+  test('moderator approves: the listing is found in /ua by make and price, the card loads the thumbnail', async ({ browser, page, request }) => {
     await approveInAdmin(browser, id);
     const detail = await (await request.get(`/api/v1/local/listings/${id}/`)).json();
     const thumbnail: string = detail.images[0].thumbnail;
@@ -114,7 +115,7 @@ test.describe.serial('Повний цикл: подача → модерація
     expect(src).toContain(thumbnail.split('/').pop());
   });
 
-  test('покупець додає в обране, бачить телефон і пише продавцю', async ({ browser }) => {
+  test('buyer adds to favorites, sees the phone and writes to the seller', async ({ browser }) => {
     const { ctx, page } = await openAs(browser, 'buyer');
     await page.goto(`/local/${id}`);
     const added = page.waitForResponse((r) => r.url().endsWith('/api/v1/favorites/') && r.request().method() === 'POST');
@@ -134,7 +135,7 @@ test.describe.serial('Повний цикл: подача → модерація
     await ctx.close();
   });
 
-  test('продавець бачить непрочитане і відповідає, покупець отримує відповідь', async ({ browser }) => {
+  test('seller sees the unread item and replies, buyer gets the reply', async ({ browser }) => {
     const seller = await openAs(browser, 'seller');
     await seller.page.goto('/me/messages');
     const thread = seller.page.getByRole('button').filter({ hasText: question });
@@ -153,11 +154,11 @@ test.describe.serial('Повний цикл: подача → модерація
     await buyer.ctx.close();
   });
 
-  test('угода: продавець обирає покупця, той підтверджує і лишає відгук, рейтинг оновлено', async ({ browser, api }) => {
+  test('deal: seller picks the buyer, the buyer confirms and leaves a review, rating is updated', async ({ browser, api }) => {
     const seller = await openAs(browser, 'seller');
     await seller.page.goto('/me/local-listings');
     await card(seller.page, id).getByRole('button', { name: /Позначити проданим/ }).click();
-    // Писав лише один покупець, тож у списку він один.
+    // Only one buyer wrote, so there is one in the list.
     const buyers = seller.page.getByRole('dialog').locator('div.space-y-2 button');
     await expect(buyers).toHaveCount(1);
     await buyers.click();
@@ -188,7 +189,7 @@ test.describe.serial('Повний цикл: подача → модерація
     await buyer.ctx.close();
   });
 
-  test('сторінка проданого авто без телефону й переписки, контакт не віддається', async ({ page, api }) => {
+  test('sold car page without phone and correspondence, contact is not given out', async ({ page, api }) => {
     await expectNoRequest(page, (r) => /\/contact\//.test(r.url()), async () => {
       await page.goto(`/local/${id}`);
       await expect(page.getByTestId('sold-banner')).toContainText('Продано');
@@ -199,7 +200,7 @@ test.describe.serial('Повний цикл: подача → модерація
   });
 });
 
-test.describe.serial('Просування щойно опублікованого оголошення', () => {
+test.describe.serial('Promotion of a just-published listing', () => {
   let id = 0;
   let tariff: Tariff;
 
@@ -224,7 +225,7 @@ test.describe.serial('Просування щойно опублікованог
     await seller.dispose();
   });
 
-  /** «ТОП» на картці → оплата → callback із цією сумою → повернення за result_url. */
+  /** «ТОП» on the card → payment → callback with this amount → return via result_url. */
   async function payForTop(page: Page, request: APIRequestContext, amount?: string) {
     await page.goto('/me/local-listings');
     await card(page, id).getByRole('button', { name: /ТОП/ }).click();
@@ -241,7 +242,7 @@ test.describe.serial('Просування щойно опублікованог
   const promotedUntil = async (request: APIRequestContext) =>
     (await (await request.get(`/api/v1/local/listings/${id}/`)).json()).promoted_until as string | null;
 
-  test('друге оголошення подано і схвалено', async ({ browser, api }, info) => {
+  test('second listing submitted and approved', async ({ browser, api }, info) => {
     const { ctx, page } = await openAs(browser, 'seller');
     const description = newDescription('Просування', info.workerIndex);
     await submitListing(page, description, '398765');
@@ -250,7 +251,7 @@ test.describe.serial('Просування щойно опублікованог
     await approveInAdmin(browser, id);
   });
 
-  test('обхід: підписаний callback із чужою сумою не дає ТОП', async ({ browser, request }) => {
+  test('bypass: a signed callback with someone else\'s amount does not give TOP', async ({ browser, request }) => {
     const { ctx, page } = await openAs(browser, 'seller');
     await payForTop(page, request, '0.01');
     await expect(page.getByTestId('payment-status')).toHaveText('Оплата не пройшла');
@@ -258,7 +259,7 @@ test.describe.serial('Просування щойно опублікованог
     await ctx.close();
   });
 
-  test('успіх: сума тарифу → «Оплату отримано», у каталозі перед ним лише ТОП', async ({ browser, request }) => {
+  test('success: tariff amount → «Оплату отримано», in the catalog only TOP is before it', async ({ browser, request }) => {
     const { ctx, page } = await openAs(browser, 'seller');
     await payForTop(page, request);
     await expect(page.getByTestId('payment-status')).toHaveText('Оплату отримано, просування застосовано');
@@ -275,10 +276,10 @@ test.describe.serial('Просування щойно опублікованог
   });
 });
 
-test.describe('Гість на закритих діях', () => {
+test.describe('Guest on closed actions', () => {
   test.use({ storageState: GUEST });
 
-  test('обхід: «Написати продавцю» веде на /login, запиту на створення діалогу немає', async ({ page, api }) => {
+  test('bypass: «Написати продавцю» leads to /login, no request to create a dialog', async ({ page, api }) => {
     const body = await (await (await api('seller')).get('/api/v1/local/my-listings/')).json();
     const items: Own[] = Array.isArray(body) ? body : body.results;
     const active = items.find((l) => l.description.startsWith('[E2E] Skoda Octavia (active)'))!;

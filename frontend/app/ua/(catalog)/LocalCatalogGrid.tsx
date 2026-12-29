@@ -10,12 +10,12 @@ import { listingsCount } from '@/lib/plural';
 import { pageHref, pageWindow, type SearchParams } from '@/lib/server-api';
 
 /**
- * Серверний компонент. Раніше це був клієнтський грід, який вантажив дані
- * в useEffect — робот отримував порожню сітку, хоча sitemap обіцяв йому
- * сторінки з оголошеннями.
+ * Server component. It used to be a client grid that loaded data
+ * in useEffect — the robot got an empty grid, although the sitemap promised it
+ * pages with listings.
  *
- * data === null означає, що API не відповів: показуємо це окремо від
- * «нічого не знайдено», інакше збій виглядав би як порожній каталог.
+ * data === null means the API did not respond: we show this separately from
+ * «нічого не знайдено», otherwise a failure would look like an empty catalog.
  */
 export default function LocalCatalogGrid({
   data,
@@ -24,7 +24,7 @@ export default function LocalCatalogGrid({
   postingEnabled = false,
 }: {
   postingEnabled?: boolean;
-  /** Нормалізований номер сторінки (page.tsx). */
+  /** Normalized page number (page.tsx). */
   page?: number;
   data: LocalCatalogResponse<LocalListing> | null;
   params: SearchParams;

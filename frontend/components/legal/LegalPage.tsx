@@ -6,12 +6,12 @@ import { formatIsoDay } from '@/lib/format';
 interface Props {
   title: string;
   settings: SiteSettings | null;
-  /** Показати блок «Власник персональних даних» над текстом. */
+  /** Show the block «Власник персональних даних» above the text. */
   showOwner?: boolean;
   children: ReactNode;
 }
 
-/** Реквізити власника: або дані з налаштувань, або чесна заглушка. */
+/** Owner details: either data from the settings, or an honest stub. */
 export function OwnerDetails({ settings }: { settings: SiteSettings | null }) {
   if (!settings?.owner_configured) {
     return <span data-testid="owner-missing">{OWNER_NOT_CONFIGURED}</span>;
@@ -23,7 +23,7 @@ export function OwnerDetails({ settings }: { settings: SiteSettings | null }) {
   );
 }
 
-/** Email-посилання або «не заповнено». */
+/** Email link, or «не заповнено». */
 export function EmailOrMissing({ email }: { email: string }) {
   if (!email) return <span className="text-muted-foreground">{NOT_FILLED}</span>;
   return (

@@ -35,7 +35,7 @@ class Command(BaseCommand):
                     updated.append(pk)
         refresh_search_keys(LocalListing.objects.filter(pk__in=updated))
         note = ' (dry-run, нічого не записано)' if options['dry_run'] else ''
-        self.stdout.write(f'Зв\'язано оголошень: {linked}{note}')
+        self.stdout.write(f'Linked listings:{linked}{note}')
         for (make_text, model_text), count in sorted(unknown.items()):
             self.stdout.write(f'Не розпізнано: «{make_text}» «{model_text}» - {count}')
         self._report_spellings()

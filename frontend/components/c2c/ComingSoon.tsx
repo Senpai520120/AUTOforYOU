@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { CATALOG_LABEL } from '@/lib/labels';
 import { Construction } from 'lucide-react';
 
-/** Заглушка закритого розділу. section — C2C вимкнено; posting — «засів», подача ще закрита. */
+/** Stub of a closed section. section — C2C disabled; posting — seed mode, posting still closed. */
 export default function ComingSoon({ variant = 'section' }: { variant?: 'section' | 'posting' }) {
   const posting = variant === 'posting';
   return (

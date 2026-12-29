@@ -89,10 +89,10 @@ logger = logging.getLogger(__name__)
 
 
 def _refresh_from_request(request):
-    """refresh из тела (Bearer-клиенты, переходный фронт) или из httpOnly-cookie.
+    """refresh from the body (Bearer clients, transitional front end) or from the httpOnly cookie.
 
-    Тело важнее: браузер сам его не подставит, значит CSRF не нужен.
-    Cookie браузер шлёт сам — тогда CSRF проверяется (шаг 5 задачи 1.3).
+    The body takes precedence: the browser does not substitute it itself, so no CSRF is needed.
+    The browser sends the cookie itself — then CSRF is checked (step 5 of task 1.3).
     """
     body = request.data.get('refresh') if hasattr(request.data, 'get') else None
     if body:
@@ -111,31 +111,31 @@ def _token_body(data):
 
 @extend_schema(
     tags=['auth'],
-    summary='Получить JWT (login)',
+    summary='Get JWT (login)',
     description=(
-        'Ставит httpOnly-cookie `access` и `refresh`. Токенов в теле нет '
-        '(AUTH_TOKENS_IN_BODY=False с задачи 1.4). Принимает только JSON.'
+        'Sets the httpOnly cookies `access` and `refresh`. No tokens in the body '
+        '(AUTH_TOKENS_IN_BODY=False since task 1.4). Accepts only JSON.'
     ),
 )
 class CookieTokenObtainView(TokenObtainPairView):
-    # Login-CSRF: CSRF-токена у гостя ещё нет, а SameSite=Lax не мешает браузеру
-    # ПРИНЯТЬ Set-Cookie после кросс-сайтовой HTML-формы. Только JSON: чужой
-    # сайт не отправит его без CORS-preflight, а preflight отсекает CORS-whitelist.
+    # Login CSRF: a guest has no CSRF token yet, and SameSite=Lax does not stop the browser
+    # from ACCEPTING Set-Cookie after a cross-site HTML form. JSON only: a foreign
+    # site will not send it without a CORS preflight, and the preflight is cut off by the CORS whitelist.
     serializer_class = TokenObtainPairSerializer
     parser_classes = [JSONParser]
-    # Scoped-лимит по IP поверх общих anon/user (значения — THROTTLE_LOGIN_RATE).
+    # Scoped limit by IP on top of the general anon/user (values — THROTTLE_LOGIN_RATE).
     throttle_classes = [ScopedRateThrottle, AnonRateThrottle, UserRateThrottle]
     throttle_scope = 'login'
 
     def post(self, request, *args, **kwargs):
         email = request.data.get('email') if hasattr(request.data, 'get') else None
         email = email if isinstance(email, str) else ''
-        # Порядок проверок: throttle → блокировка → капча → занять попытку → пароль.
+        # Order of checks: throttle → lock → captcha → take an attempt → password.
         retry_after, count = None, 0
         if email:
             retry_after = lockout.is_locked(email)
         if not retry_after:
-            # Капча: всегда при CAPTCHA_ON_LOGIN, иначе после N неудач по аккаунту (счётчик 1.5).
+            # Captcha: always with CAPTCHA_ON_LOGIN, otherwise after N failures per account (counter 1.5).
             failures = lockout.failure_count(email) if email else 0
             if settings.CAPTCHA_ON_LOGIN or failures >= settings.CAPTCHA_LOGIN_AFTER_FAILURES:
                 require_captcha(request, request.data, point='login', extra={'captcha_required': True})
@@ -152,11 +152,11 @@ class CookieTokenObtainView(TokenObtainPairView):
         try:
             serializer.is_valid(raise_exception=True)
         except AuthenticationFailed as exc:
-            # Одинаково для существующего и несуществующего email; попытка уже занята.
+            # The same for an existing and a non-existing email; the attempt is already taken.
             return Response(
                 {
                     'detail': exc.detail,
-                    # account_blocked (1.13) - только при верном пароле; иначе общий no_active_account.
+                    # account_blocked (1.13) — only with the correct password; otherwise the general no_active_account.
                     'code': exc.get_codes(),
                     'captcha_required': count >= settings.CAPTCHA_LOGIN_AFTER_FAILURES,
                 },
@@ -167,17 +167,17 @@ class CookieTokenObtainView(TokenObtainPairView):
         if email:
             lockout.reset(email)
         data = serializer.validated_data
-        rotate_token(request)  # новый csrftoken на новую сессию, как django.contrib.auth.login
+        rotate_token(request)  # a new csrftoken for the new session, as django.contrib.auth.login
         response = Response(_token_body(data), status=status.HTTP_200_OK)
         return set_auth_cookies(response, data['access'], data['refresh'])
 
 
 @extend_schema(
     tags=['auth'],
-    summary='Обновить access-токен',
+    summary='Refresh the access token',
     description=(
-        'refresh — из тела или из cookie (тогда нужен заголовок X-CSRFToken). '
-        'Старый refresh уходит в blacklist, новые токены ставятся в cookie.'
+        'refresh — from the body or from the cookie (then the X-CSRFToken header is needed). '
+        'The old refresh goes to the blacklist, new tokens are set in the cookie.'
     ),
 )
 class CookieTokenRefreshView(TokenRefreshView):
@@ -192,7 +192,7 @@ class CookieTokenRefreshView(TokenRefreshView):
         try:
             serializer.is_valid(raise_exception=True)
         except (TokenError, ValidationError, AuthenticationFailed, ObjectDoesNotExist):
-            # ObjectDoesNotExist: SimpleJWT 5.5 ищет пользователя через .get() — удалённый даёт 500.
+            # ObjectDoesNotExist: SimpleJWT 5.5 looks up the user via .get() — a deleted one gives 500.
             response = Response(
                 {'detail': 'Сесія завершилась. Увійдіть знову.'},
                 status=status.HTTP_401_UNAUTHORIZED,
@@ -205,17 +205,17 @@ class CookieTokenRefreshView(TokenRefreshView):
 
 @extend_schema(
     tags=['auth'],
-    summary='Выход из системы (отзыв refresh-токена)',
+    summary='Log out (revoke the refresh token)',
     description=(
-        'refresh — из тела или из cookie. Работает и с протухшим access. Если пользователь '
-        'аутентифицирован, refresh должен принадлежать ему. Cookie удаляются в любом случае.'
+        'refresh — from the body or from the cookie. Works even with an expired access. If the user '
+        'is authenticated, the refresh must belong to them. Cookies are deleted in any case.'
     ),
     request=None,
     responses={200: None, 400: None},
 )
 class LogoutView(APIView):
     permission_classes = [permissions.AllowAny]
-    parser_classes = [JSONParser]  # иначе кросс-сайтовая форма стирает cookie жертвы
+    parser_classes = [JSONParser]  # otherwise a cross-site form wipes the victim's cookie
 
     def post(self, request):
         refresh = _refresh_from_request(request)
@@ -227,7 +227,7 @@ class LogoutView(APIView):
         except TokenError:
             response = Response({'detail': 'Сесію вже завершено.'}, status=status.HTTP_400_BAD_REQUEST)
             return clear_auth_cookies(response)
-        # 01-S13: чужой refresh не отзываем.
+        # 01-S13: a stranger's refresh is not revoked.
         if request.user.is_authenticated and str(token.get('user_id')) != str(request.user.pk):
             response = Response({'detail': 'Невірний токен сесії.'}, status=status.HTTP_400_BAD_REQUEST)
             return clear_auth_cookies(response)
@@ -235,14 +235,14 @@ class LogoutView(APIView):
         try:
             token.blacklist()
         except TokenError:
-            pass  # уже в blacklist — результат тот же
+            pass  # already in the blacklist — the result is the same
         return clear_auth_cookies(Response({'ok': True}))
 
 
 @extend_schema(
     tags=['auth'],
-    summary='Выдать CSRF-cookie',
-    description='Ставит cookie `csrftoken` (не httpOnly). Фронт шлёт её значение в заголовке `X-CSRFToken`.',
+    summary='Issue a CSRF cookie',
+    description='Sets the `csrftoken` cookie (not httpOnly). The front end sends its value in the `X-CSRFToken` header.',
     request=None,
     responses={204: None},
 )
@@ -255,7 +255,7 @@ class CsrfView(PageDataMixin, APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-@extend_schema(tags=['auth'], summary='Регистрация нового пользователя')
+@extend_schema(tags=['auth'], summary='Register a new user')
 class RegisterView(generics.CreateAPIView):
     queryset = CustomUser.objects.all()
     serializer_class = RegisterSerializer
@@ -268,8 +268,9 @@ class RegisterView(generics.CreateAPIView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        # 01-S11: на занятый email отвечаем так же, как на новый; владельцу уходит отдельное письмо.
-        # Хеш пароля считаем и для занятого email: ответ не выдаёт существование аккаунта по времени.
+        # 01-S11: for a busy email we answer the same as for a new one; the owner gets a separate email.
+        # The password hash is computed for a busy email too: the response does not reveal the account's existence by
+        # time.
         existing = CustomUser.objects.filter(email__iexact=data['email']).first()
         # An address its previous owner can still take back is answered like a taken one, with no letter.
         reserved = existing is None and reserved_for_undo(data['email'])
@@ -277,17 +278,18 @@ class RegisterView(generics.CreateAPIView):
             try:
                 with transaction.atomic():
                     user = serializer.save()
-            except IntegrityError:  # гонка двух регистраций одного email: отвечаем как на занятый
+            except IntegrityError:  # race of two registrations of one email: we answer as for a busy one
                 existing = CustomUser.objects.filter(email__iexact=data['email']).first()
             else:
                 send_verification_email(user)
         if existing is not None or reserved:
             make_password(data['password'])
-            # D4: лимит писем на адрес, ответ тот же
+            # D4: a limit on emails per address, the same response
             if existing is not None and consume_email_slot(data['email'], 'exists'):
                 send_already_registered_email(existing)
         body = {key: data.get(key, '') for key in ('email', 'first_name', 'last_name', 'phone')}
-        # A8: «почта не настроена» - свойство сервера, одинаковое для нового и занятого email (аккаунт не раскрывается).
+        # A8: "mail is not configured" is a property of the server, the same for a new and a busy email (the account
+        # is not revealed).
         body['email_sent'] = bool(
             email_configured() and site_url() and EmailProvider().mode != MODE_DEMO
         )
@@ -296,14 +298,14 @@ class RegisterView(generics.CreateAPIView):
 
 @extend_schema(
     tags=['auth'],
-    summary='Подтвердить email по ссылке из письма',
+    summary='Confirm the email via the link from the email',
     request={'application/json': {'type': 'object', 'properties': {
         'uid': {'type': 'string'}, 'token': {'type': 'string'}}, 'required': ['uid', 'token']}},
     responses={200: None, 400: None},
 )
 class VerifyEmailView(APIView):
     permission_classes = [permissions.AllowAny]
-    authentication_classes = []  # без cookie-сессии: не нужен CSRF, ссылка открывается откуда угодно
+    authentication_classes = []  # without a cookie session: no CSRF needed, the link opens from anywhere
     parser_classes = [JSONParser]
 
     def post(self, request):
@@ -328,7 +330,7 @@ class VerifyEmailView(APIView):
 
 @extend_schema(
     tags=['auth'],
-    summary='Отправить письмо подтверждения ещё раз',
+    summary='Send the confirmation email again',
     request=None,
     responses={200: None, 429: None, 503: None},
 )
@@ -353,17 +355,17 @@ RESET_REQUESTED_DETAIL = 'Якщо акаунт із такою адресою �
 
 @extend_schema(
     tags=['auth'],
-    summary='Запросить сброс пароля',
+    summary='Request a password reset',
     description=(
-        'Всегда 200 с одним текстом, существует аккаунт или нет. Порядок: throttle password_reset -> '
-        'honeypot -> капча (400 captcha_failed) -> только затем поиск пользователя и письмо.'
+        'Always 200 with one text, whether an account exists or not. Order: throttle password_reset -> '
+        'honeypot -> captcha (400 captcha_failed) -> only then the user search and the email.'
     ),
     request=PasswordResetRequestSerializer,
     responses={200: None, 400: None, 429: None, 503: None},
 )
 class PasswordResetRequestView(APIView):
     permission_classes = [permissions.AllowAny]
-    authentication_classes = []  # гость; чужая cookie-сессия не должна требовать CSRF
+    authentication_classes = []  # a guest; a stranger's cookie session must not require CSRF
     parser_classes = [JSONParser]
     throttle_classes = [ScopedRateThrottle, AnonRateThrottle]
     throttle_scope = 'password_reset'
@@ -372,27 +374,28 @@ class PasswordResetRequestView(APIView):
         require_captcha(request, request.data, point='password_reset')
         serializer = PasswordResetRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        # Состояние почты общее для всех адресов, поэтому ответ не выдаёт, есть ли аккаунт.
+        # The mail state is common for all addresses, so the response does not reveal whether an account exists.
         if not email_configured():
             return Response(
                 {'detail': EMAIL_UNAVAILABLE_DETAIL, 'configured': False},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
-        # D4 (1.17): лимит писем на один адрес. Сверх лимита - тот же ответ без письма (не 429:
-        # иначе по коду ответа видно, что на адрес уже писали). Слот занимается и для чужих адресов.
+        # D4 (1.17): a limit on emails per address. Over the limit — the same response without an email (not 429:
+        # otherwise the response code shows that someone already wrote to the address). The slot is taken also for
+        # others' addresses.
         if not consume_email_slot(serializer.validated_data['email']):
             return Response({'detail': RESET_REQUESTED_DETAIL})
-        # Всегда одно и то же действие; поиск пользователя - в задаче, не в запросе.
+        # Always the same action; the user search is in the task, not in the request.
         try:
             send_password_reset_email_task.delay(serializer.validated_data['email'])
-        except Exception as exc:  # брокер недоступен: клиенту тот же ответ, в лог - без email
-            logger.error('Не удалось поставить письмо password_reset в очередь: %s', type(exc).__name__)
+        except Exception as exc:  # broker unavailable: the same response to the client, to the log — without email
+            logger.error('Failed to queue the password_reset email: %s', type(exc).__name__)
         return Response({'detail': RESET_REQUESTED_DETAIL})
 
 
 @extend_schema(
     tags=['auth'],
-    summary='Задать новый пароль по ссылке из письма',
+    summary='Set a new password via the link from the email',
     request=PasswordResetConfirmSerializer,
     responses={200: None, 400: None, 429: None},
 )
@@ -401,7 +404,7 @@ class PasswordResetConfirmView(APIView):
     authentication_classes = []
     parser_classes = [JSONParser]
     throttle_classes = [ScopedRateThrottle, AnonRateThrottle]
-    throttle_scope = 'password_reset'  # капчи нет: токен из письма - секрет и одноразовый
+    throttle_scope = 'password_reset'  # no captcha: the token from the email is a secret and one-time
 
     def post(self, request):
         serializer = PasswordResetConfirmSerializer(data=request.data)
@@ -412,7 +415,7 @@ class PasswordResetConfirmView(APIView):
             if not default_token_generator.check_token(user, serializer.validated_data['token']):
                 raise ValidationError({'detail': [serializer.INVALID_LINK]})
             user.set_password(serializer.validated_data['new_password'])
-            user.save(update_fields=['password'])  # отзыв сессий - в CustomUser.save (D1, ровно один сдвиг)
+            user.save(update_fields=['password'])  # revocation of sessions — in CustomUser.save (D1, exactly one shift)
             # Whoever got in before the reset must not keep a way in that needs no password, nor the chat
             # that receives the account's messages and confirmed its phone.
             chat_unlinked = unlink_telegram(user.pk)
@@ -420,13 +423,13 @@ class PasswordResetConfirmView(APIView):
                 user, reason=social.RemovalReason.PASSWORD_RESET, actor=user, request=request,
                 chat_unlinked=chat_unlinked,
             )
-        lockout.reset(user.email)  # владелец подтвердил почту: блокировка входа снимается
+        lockout.reset(user.email)  # the owner confirmed the mail: the login lock is lifted
         return clear_auth_cookies(Response({'ok': True, 'telegram_unlinked': chat_unlinked}))
 
 
 @extend_schema(
     tags=['auth'],
-    summary='Сменить пароль (отзыв всех сессий, новая пара cookie текущему устройству)',
+    summary='Change the password (revokes all sessions, a new cookie pair for the current device)',
     request=PasswordChangeSerializer,
     responses={200: None, 400: None, 401: None, 429: None},
 )
@@ -434,7 +437,7 @@ class PasswordChangeView(APIView):
     permission_classes = [permissions.IsAuthenticated]
     parser_classes = [JSONParser]
     throttle_classes = [ScopedRateThrottle]
-    throttle_scope = 'password_reset'  # перебор старого пароля с украденной сессией
+    throttle_scope = 'password_reset'  # brute force of the old password with a stolen session
 
     def post(self, request):
         serializer = PasswordChangeSerializer(data=request.data, context={'request': request})
@@ -444,7 +447,7 @@ class PasswordChangeView(APIView):
             if not user.check_password(serializer.validated_data['old_password']):
                 raise ValidationError({'old_password': [serializer.WRONG_OLD_PASSWORD]})
             user.set_password(serializer.validated_data['new_password'])
-            user.save(update_fields=['password'])  # отзыв сессий - в CustomUser.save (D1, ровно один сдвиг)
+            user.save(update_fields=['password'])  # revocation of sessions — in CustomUser.save (D1, exactly one shift)
             if serializer.validated_data['disconnect_sign_in_methods']:
                 social.disconnect_all(
                     user, reason=social.RemovalReason.PASSWORD_CHANGE, actor=user, request=request,
@@ -579,7 +582,7 @@ class EmailChangeUndoView(_EmailChangeLinkView):
 
 @extend_schema(
     tags=['auth'],
-    summary='Выйти на всех устройствах',
+    summary='Log out on all devices',
     request=None,
     responses={200: None, 401: None},
 )
@@ -669,8 +672,8 @@ def _external_start_url(provider):
 
 @extend_schema(
     tags=['auth'],
-    summary='Публичная конфигурация входа и регистрации',
-    description='Капча (провайдер, публичный ключ, пороги) и флаг обязательности подтверждения email. Без секретов.',
+    summary='Public configuration of login and registration',
+    description='Captcha (provider, public key, thresholds) and the flag for mandatory email confirmation. No secrets.',
     responses={200: None},
 )
 class AuthConfigView(APIView):
@@ -683,7 +686,7 @@ class AuthConfigView(APIView):
         response = Response({
             'captcha': captcha_public_config(request),
             'email_verification_required': settings.EMAIL_VERIFICATION_REQUIRED,
-            # SSO-1: кнопка «Увійти через SSO» - обычная ссылка на start (не fetch).
+            # SSO-1: the button «Увійти через SSO» is an ordinary link to start (not fetch).
             'oidc_enabled': settings.OIDC_ENABLED,
             'oidc_start_url': reverse('auth-oidc-start') if settings.OIDC_ENABLED else None,
             'oidc_logout_url': reverse('auth-oidc-logout') if settings.OIDC_ENABLED else None,
@@ -696,16 +699,16 @@ class AuthConfigView(APIView):
 
 
 @extend_schema_view(
-    get=extend_schema(tags=['auth'], summary='Получить профиль текущего пользователя'),
-    put=extend_schema(tags=['auth'], summary='Обновить профиль'),
-    patch=extend_schema(tags=['auth'], summary='Частично обновить профиль'),
+    get=extend_schema(tags=['auth'], summary='Get the profile of the current user'),
+    put=extend_schema(tags=['auth'], summary='Update the profile'),
+    patch=extend_schema(tags=['auth'], summary='Partially update the profile'),
     delete=extend_schema(
         tags=['auth'],
-        summary='Запросить удаление аккаунта (подтверждение паролем)',
+        summary='Request account deletion (password confirmation)',
         description=(
-            'Ставит аккаунт на удаление с периодом отмены (SiteSettings.account_deletion_grace_days): '
-            'объявления снимаются, все сессии отзываются, cookie удаляются. По истечении периода '
-            'данные обезличиваются задачей anonymize_due_accounts. Отмена - cancel-deletion/.'
+            'Schedules the account for deletion with a cancellation period (SiteSettings.account_deletion_grace_days): '
+            'listings are removed, all sessions are revoked, cookies are deleted. After the period expires, '
+            'the data is anonymized by the anonymize_due_accounts task. Cancel - cancel-deletion/.'
         ),
         request=AccountDeleteSerializer,
         responses={202: inline_serializer('AccountDeletionScheduled', {
@@ -720,7 +723,7 @@ class ProfileView(PageDataMixin, generics.RetrieveUpdateDestroyAPIView):
         return self.request.user
 
     def get_throttles(self):
-        # Подбор пароля с украденной сессией: DELETE под лимитом password_reset, как смена пароля.
+        # Password brute force with a stolen session: DELETE under the password_reset limit, as the password change.
         if self.request.method == 'DELETE':
             self.throttle_scope = 'password_reset'
             return [ScopedRateThrottle(), *super().get_throttles()]
@@ -741,8 +744,8 @@ class ProfileView(PageDataMixin, generics.RetrieveUpdateDestroyAPIView):
 
 @extend_schema(
     tags=['auth'],
-    summary='Отменить удаление аккаунта (в период отмены)',
-    description='Снятые объявления остаются снятыми: владелец публикует их заново сам.',
+    summary='Cancel the account deletion (during the cancellation period)',
+    description='The removed listings stay removed: the owner publishes them again themselves.',
     request=None,
     responses={200: UserProfileSerializer, 401: None},
 )
@@ -757,8 +760,8 @@ class CancelDeletionView(APIView):
 
 @extend_schema(
     tags=['me'],
-    summary='Выгрузка всех моих данных (JSON-файл)',
-    description='Только данные самого пользователя; контрагенты - отображаемым именем. Лимит data_export.',
+    summary='Export of all my data (JSON file)',
+    description='Only the data of the user themself; counterparties — by display name. Limit data_export.',
     responses={200: {'type': 'object'}, 401: None, 429: None},
 )
 class DataExportView(APIView):
@@ -778,9 +781,9 @@ class DataExportView(APIView):
         return response
 
 
-# --- Личный кабинет ---
+# --- Personal account ---
 
-@extend_schema(tags=['me'], summary='История моих расчётов')
+@extend_schema(tags=['me'], summary='History of my calculations')
 class MyCalculationsView(generics.ListAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
@@ -793,7 +796,7 @@ class MyCalculationsView(generics.ListAPIView):
         return CalculationSerializer
 
 
-@extend_schema(tags=['me'], summary='Мои отслеживаемые контейнеры')
+@extend_schema(tags=['me'], summary='My tracked containers')
 class MyShipmentsView(generics.ListAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
@@ -808,8 +811,8 @@ class MyShipmentsView(generics.ListAPIView):
 
 
 @extend_schema_view(
-    get=extend_schema(tags=['me'], summary='Мои проверенные партнёры (СТО, маляры, запчасти)'),
-    post=extend_schema(tags=['me'], summary='Добавить партнёра'),
+    get=extend_schema(tags=['me'], summary='My verified partners (service stations, painters, parts)'),
+    post=extend_schema(tags=['me'], summary='Add a partner'),
 )
 class TrustedShopListView(generics.ListCreateAPIView):
     serializer_class = TrustedShopSerializer
@@ -821,10 +824,10 @@ class TrustedShopListView(generics.ListCreateAPIView):
 
 
 @extend_schema_view(
-    get=extend_schema(tags=['me'], summary='Детали партнёра'),
-    put=extend_schema(tags=['me'], summary='Обновить партнёра'),
-    patch=extend_schema(tags=['me'], summary='Частично обновить партнёра'),
-    delete=extend_schema(tags=['me'], summary='Удалить партнёра'),
+    get=extend_schema(tags=['me'], summary='Partner details'),
+    put=extend_schema(tags=['me'], summary='Update a partner'),
+    patch=extend_schema(tags=['me'], summary='Partially update a partner'),
+    delete=extend_schema(tags=['me'], summary='Delete a partner'),
 )
 class TrustedShopDetailView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = TrustedShopSerializer
@@ -834,14 +837,14 @@ class TrustedShopDetailView(generics.RetrieveUpdateDestroyAPIView):
         return TrustedShop.objects.filter(owner=self.request.user)
 
 
-# --- Верификация дилеров ---
+# --- Dealer verification ---
 
 @extend_schema(
     tags=['dealers'],
-    summary='Подать заявку на статус дилера',
+    summary='Apply for dealer status',
     description=(
-        'Создаёт заявку со статусом pending. '
-        'Повторная подача при наличии pending-заявки возвращает 409.'
+        'Creates an application with the pending status. '
+        'A repeated submission while a pending application exists returns 409.'
     ),
 )
 class DealerApplyView(APIView):
@@ -864,8 +867,8 @@ class DealerApplyView(APIView):
 
 @extend_schema(
     tags=['dealers'],
-    summary='Статус собственной заявки',
-    description='Возвращает последнюю заявку текущего пользователя (или 404).',
+    summary='Status of my own application',
+    description='Returns the latest application of the current user (or 404).',
 )
 class DealerApplicationStatusView(APIView):
     permission_classes = [permissions.IsAuthenticated]

@@ -1,7 +1,7 @@
-"""D8 (1.17): не больше одной заявки дилера в статусе pending на пользователя.
+"""D8 (1.17): no more than one dealer application in the pending status per user.
 
-Дубли pending по пользователю автоматически не сливаются (решение владельца): миграция
-останавливается и выводит список.
+Pending duplicates per user are not merged automatically (the owner's decision): the migration
+stops and outputs the list.
 """
 from collections import defaultdict
 

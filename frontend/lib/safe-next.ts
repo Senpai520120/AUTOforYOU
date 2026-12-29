@@ -1,13 +1,14 @@
 /**
- * Перевірка адреси повернення (?next=, посилання сповіщень) — захист від open-redirect.
+ * Check of the return address (?next=, notification links) — protection against open-redirect.
  *
- * Дозволено тільки відносний шлях сайту: починається з «/», але не з «//» і не з «/\»
- * (браузер трактує обидва як адресу іншого хоста). Решта — fallback.
+ * Only a relative path of the site is allowed: it starts with «/», but not with «//» and not with «/\»
+ * (the browser treats both as the address of another host). The rest — fallback.
  */
 export function safeNext(value: string | null | undefined, fallback = '/me'): string {
   if (!value) return fallback;
   if (!/^\/(?![\/\\])/.test(value)) return fallback;
-  // Керуючі символи (таб, перенос) браузер вирізає з URL — після цього «/\t/evil» стає «//evil».
+  // Control characters (tab, line break) are stripped by the browser from the URL — after that «/\t/evil»
+  // becomes «//evil».
   if (/[\u0000-\u001f\u007f]/.test(value)) return fallback;
   return value;
 }

@@ -5,7 +5,7 @@ const config: StorybookConfig = {
   addons: ['@storybook/addon-a11y', '@storybook/addon-docs'],
   framework: { name: '@storybook/nextjs-vite', options: {} },
   staticDirs: [],
-  // Кеш Vite/Storybook лишається в frontend/node_modules/.cache (диск D), а не в %LOCALAPPDATA% на C.
+  // The Vite/Storybook cache stays in frontend/node_modules/.cache (disk D), not in %LOCALAPPDATA% on C.
   viteFinal: async (cfg) => ({ ...cfg, cacheDir: 'node_modules/.cache/storybook-vite' }),
 };
 

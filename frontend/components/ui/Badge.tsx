@@ -1,6 +1,6 @@
 type Variant = 'default' | 'success' | 'warning' | 'danger' | 'info';
 
-// Текст завжди з контрастом >= 4.5:1 (див. docs/design/DESIGN_SYSTEM.md); статус дублюється текстом.
+// The text always has contrast >= 4.5:1 (see docs/design/DESIGN_SYSTEM.md); the status is duplicated by text.
 const styles: Record<Variant, string> = {
   default: 'bg-secondary text-secondary-foreground',
   success: 'bg-success text-success-foreground',

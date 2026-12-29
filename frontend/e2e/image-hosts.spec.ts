@@ -1,8 +1,8 @@
 /**
- * E2E: оптимізатор зображень Next приймає лише дозволені хости (задача 7.2, 08-C8, 08-S10).
+ * E2E: the Next image optimizer accepts only allowed hosts (task 7.2, 08-C8, 08-S10).
  *
- * Дозволені: медіа бекенду (хост NEXT_PUBLIC_API_URL, шлях /media/) і хости з NEXT_PUBLIC_IMAGE_HOSTS.
- * Широких шаблонів (*.cloudfront.net, *.amazonaws.com) і хостів аукціонів за замовчуванням немає.
+ * Allowed: backend media (host of NEXT_PUBLIC_API_URL, path /media/) and hosts from NEXT_PUBLIC_IMAGE_HOSTS.
+ * Wide patterns (*.cloudfront.net, *.amazonaws.com) and auction hosts are not allowed by default.
  */
 import { test, expect } from './fixtures';
 
@@ -10,10 +10,10 @@ test.use({ storageState: { cookies: [], origins: [] } });
 
 const optimizer = (url: string) => `/_next/image?url=${encodeURIComponent(url)}&w=640&q=75`;
 
-test.describe('next/image: білий список хостів', () => {
-  test('успіх: фото оголошення з медіа бекенду віддається через /_next/image', async ({ request }) => {
-    // У e2e-стеку медіа на http://localhost, а Next 16 забороняє оптимізатору локальні IP
-    // ("url" parameter is not allowed) незалежно від білого списку. Перевірити на стенді з доменом/R2.
+test.describe('next/image: host allowlist', () => {
+  test('success: listing photo from backend media is served via /_next/image', async ({ request }) => {
+    // In the e2e stack media is on http://localhost, and Next 16 forbids the optimizer local IPs
+    // ("url" parameter is not allowed) regardless of the allowlist. Check on a stand with a domain/R2.
     test.fixme(true, '7.2-image-ok → 7.5 (стенд з доменом або R2)');
     const resp = await request.get('/api/v1/local/listings/');
     expect(resp.status()).toBe(200);
@@ -25,7 +25,7 @@ test.describe('next/image: білий список хостів', () => {
     expect(img.headers()['content-type']).toMatch(/^image\//);
   });
 
-  test('обхід: довільний хост, *.cloudfront.net, *.copart.com і amazonaws → 400', async ({ request }) => {
+  test('bypass: arbitrary host, *.cloudfront.net, *.copart.com and amazonaws → 400', async ({ request }) => {
     for (const url of [
       'https://evil.example.com/x.jpg',
       'https://d1234.cloudfront.net/x.jpg',

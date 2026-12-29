@@ -1,6 +1,6 @@
 /**
- * E2E: «Показати ще» у кабінеті (usePaginatedList). Список — замоканий API зі станом: 21+ власних оголошень
- * у сідері немає, а створити їх через API не дає ліміт активних оголошень.
+ * E2E: «Показати ще» in the account (usePaginatedList). The list is a mocked API with state: 21+ own ads
+ * are not in the seed, and creating them via the API is not allowed by the active listings limit.
  */
 import type { Page } from '@playwright/test';
 import { test, expect, storageStatePath } from './fixtures';
@@ -33,7 +33,7 @@ async function mockMyListings(page: Page) {
 
 const row = (page: Page, n: number) => page.getByRole('link', { name: `Mock Row${n} 2020`, exact: true });
 
-test.describe('«Мої оголошення»: понад одну сторінку', () => {
+test.describe('«Мої оголошення»: more than one page', () => {
   test.use({ storageState: storageStatePath('lifecycle') });
 
   test.beforeEach(async ({ page, request }) => {
@@ -44,7 +44,7 @@ test.describe('«Мої оголошення»: понад одну сторін
     await expect(row(page, 1)).toBeVisible();
   });
 
-  test('успіх: «Показати ще» додає решту, кнопка зникає', async ({ page }) => {
+  test('success: «Показати ще» adds the rest, the button disappears', async ({ page }) => {
     await expect(row(page, TOTAL)).toHaveCount(0);
     await page.getByRole('button', { name: 'Показати ще' }).click();
     await expect(row(page, TOTAL)).toBeVisible();
@@ -52,7 +52,7 @@ test.describe('«Мої оголошення»: понад одну сторін
     await expect(page.getByRole('button', { name: 'Показати ще' })).toHaveCount(0);
   });
 
-  test('обхід: після видалення рядка наступний не губиться', async ({ page }) => {
+  test('bypass: after a row is deleted, the next one is not lost', async ({ page }) => {
     await page.getByRole('button', { name: 'Видалити', exact: true }).first().click();
     await page.getByRole('button', { name: 'Видалити оголошення' }).click();
     await expect(row(page, 1)).toHaveCount(0);

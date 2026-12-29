@@ -2,11 +2,11 @@ import { test, expect, storageStatePath } from './fixtures';
 
 const PAGE = '/me/notifications/settings';
 
-test.describe('Налаштування сповіщень (9.20)', () => {
+test.describe('Notification settings (9.20)', () => {
   test.use({ storageState: storageStatePath('buyer') });
   test.describe.configure({ mode: 'serial' });
 
-  test('перемикач групи зберігається після оновлення сторінки @mobile', async ({ page }) => {
+  test('the group toggle is saved after a page reload @mobile', async ({ page }) => {
     await page.goto('/me/notifications');
     await page.getByRole('link', { name: 'Налаштування', exact: true }).click();
     const site = page.getByRole('group', { name: 'Ціни в обраному' }).getByRole('checkbox', { name: 'На сайті' });
@@ -21,7 +21,7 @@ test.describe('Налаштування сповіщень (9.20)', () => {
     expect(wide).toBeLessThanOrEqual(0);
   });
 
-  test('тихі години: час зберігається, майже ціла доба не приймається', async ({ page }) => {
+  test('quiet hours: the time is saved, almost the whole day is not accepted', async ({ page }) => {
     await page.goto(PAGE);
     const quiet = page.getByRole('group', { name: 'Тихі години' });
     const on = quiet.getByRole('checkbox', { name: 'Увімкнути тихі години' });

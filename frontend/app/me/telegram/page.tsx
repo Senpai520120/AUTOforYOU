@@ -7,7 +7,7 @@ import LoadingState from '@/components/ui/LoadingState';
 import { CircleCheck, Link2 } from 'lucide-react';
 import CabinetBackLink from '@/components/ui/CabinetBackLink';
 
-// Термін дії посилання: з expires_at відповіді API, а не константа на фронті. «HH:MM» за київським часом.
+// Validity of the link: from expires_at of the API response, not a frontend constant. "HH:MM" in Kyiv time.
 function validUntil(expiresAt: string | null): string | null {
   if (!expiresAt) return null;
   const d = new Date(expiresAt);
@@ -79,7 +79,7 @@ export default function TelegramPage() {
         <h1 className="text-2xl font-medium text-foreground mb-1">Telegram</h1>
         <p className="text-sm text-muted-foreground mb-6">Отримуйте сповіщення про нові повідомлення, оголошення та угоди прямо в Telegram.</p>
 
-        {/* 4.10: статус телефону — підтверджується контактом у боті після прив'язки */}
+        {/* 4.10: phone status — confirmed by a contact in the bot after linking */}
         <p role="status" data-testid="phone-status"
           className={`mb-4 text-sm rounded-lg px-4 py-2 ${user.phone_verified ? 'bg-success/10 text-success' : 'bg-warning/15 text-foreground'}`}>
           {user.phone_verified

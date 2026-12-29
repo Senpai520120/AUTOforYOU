@@ -1,8 +1,8 @@
 /**
- * E2E: пошук, фільтри, обране, збережені пошуки (задача 4.4; 23-P33, 23-P34, 23-P35).
- * Дані — e2e_seed: active «Skoda Octavia» (продавець seller), active «Renault Duster» (400000 UAH),
- * pending «Toyota Camry». Курсів валют на e2e-стеку може не бути, тому цінові перевірки — у гривні
- * (UAH не потребує курсу).
+ * E2E: search, filters, favorites, saved searches (task 4.4; 23-P33, 23-P34, 23-P35).
+ * Data — e2e_seed: active «Skoda Octavia» (seller), active «Renault Duster» (400000 UAH),
+ * pending «Toyota Camry». Exchange rates may be missing on the e2e stack, so price checks are in hryvnia
+ * (UAH does not need a rate).
  */
 import type { APIRequestContext, Page, Route } from '@playwright/test';
 import { test, expect, storageStatePath } from './fixtures';
@@ -42,9 +42,9 @@ async function clearE2ESavedSearches(api: APIRequestContext) {
 
 const catalogCard = (page: Page, make: string) => page.getByRole('article').filter({ hasText: make });
 
-test.describe('Фільтри каталогу /ua (P33)', () => {
+test.describe('Catalog filters /ua (P33)', () => {
 
-  test('успіх: марка й ціна → URL → перезавантаження відновлює поля і видачу', async ({ page }) => {
+  test('success: make and price → URL → reload restores the fields and results', async ({ page }) => {
     await page.goto('/ua');
     await page.getByLabel('Марка', { exact: true }).fill('Renault');
     await page.getByLabel('Ціна від', { exact: true }).fill('300000');
@@ -63,7 +63,7 @@ test.describe('Фільтри каталогу /ua (P33)', () => {
     await expect(catalogCard(page, 'Skoda')).toHaveCount(0);
   });
 
-  test('обхід: другий фільтр → «Назад» → поля і видача відповідають першому', async ({ page }) => {
+  test('bypass: second filter → "Back" → fields and results match the first', async ({ page }) => {
     await page.goto('/ua');
     // Enter finishes the field: a history entry of its own, unlike the pause of typing
     await page.getByLabel('Марка', { exact: true }).fill('Renault');
@@ -85,7 +85,7 @@ test.describe('Фільтри каталогу /ua (P33)', () => {
     await expect(catalogCard(page, 'Skoda')).toHaveCount(0);
   });
 
-  test('обхід: price_min=abc&page=abc → сторінка відкрита, є «Некоректні параметри фільтра» і «Скинути фільтри»', async ({ page }) => {
+  test('bypass: price_min=abc&page=abc → page opens, «Некоректні параметри фільтра» and «Скинути фільтри» are shown', async ({ page }) => {
     const resp = await page.goto('/ua?price_min=abc&page=abc');
     expect(resp?.status()).toBe(200);
     await expect(page.locator('body')).not.toContainText('Application error');
@@ -95,7 +95,7 @@ test.describe('Фільтри каталогу /ua (P33)', () => {
     await expect(page.getByTestId('ua-filter-error')).toHaveCount(0);
   });
 
-  test('обхід: page=abc без інших фільтрів → перша сторінка, не помилка', async ({ page }) => {
+  test('bypass: page=abc without other filters → first page, not an error', async ({ page }) => {
     const resp = await page.goto('/ua?page=abc');
     expect(resp?.status()).toBe(200);
     await expect(page.getByTestId('ua-filter-error')).toHaveCount(0);
@@ -103,14 +103,14 @@ test.describe('Фільтри каталогу /ua (P33)', () => {
   });
 });
 
-test.describe('Обране (P34)', () => {
-  test.describe('покупець', () => {
+test.describe('Favorites (P34)', () => {
+  test.describe('buyer', () => {
     test.use({ storageState: storageStatePath('buyer') });
     test.beforeEach(async ({ api }) => {
       await clearFavorites(await api('buyer'));
     });
 
-    test('успіх: додати → є в /me/favorites → прибрати → порожній стан', async ({ page, api }) => {
+    test('success: add → in /me/favorites → remove → empty state', async ({ page, api }) => {
       const id = await sellerListingId(await api('seller'), 'Skoda', 'Octavia');
       await page.goto(`/local/${id}`);
       const added = page.waitForResponse((r) => r.url().endsWith('/api/v1/favorites/') && r.request().method() === 'POST');
@@ -130,7 +130,7 @@ test.describe('Обране (P34)', () => {
       await expect(page.getByText('Тут будуть збережені оголошення.')).toBeVisible();
     });
 
-    test('прибране з обраного повертається кнопкою «Скасувати»', async ({ page, api }) => {
+    test('a removed favorite returns with the «Скасувати» button', async ({ page, api }) => {
       const id = await sellerListingId(await api('seller'), 'Skoda', 'Octavia');
       const buyer = await api('buyer');
       const target = { listing_type: 'local', listing_id: id };
@@ -148,7 +148,7 @@ test.describe('Обране (P34)', () => {
       expect(list.results.map((f: { listing_id: number }) => f.listing_id)).toEqual([id]);
     });
 
-    test('недоступне оголошення: заглушка з текстом і кнопкою «Прибрати» (мок API)', async ({ page }) => {
+    test('unavailable listing: stub with text and a «Прибрати» button (API mock)', async ({ page }) => {
       let deleteUrl = '';
       await page.route('**/api/v1/favorites/**', (route) => {
         if (route.request().method() === 'DELETE') {
@@ -171,14 +171,14 @@ test.describe('Обране (P34)', () => {
       expect(deleteUrl).toContain('listing_type=local&listing_id=987654');
     });
 
-    test('обхід: pending-оголошення в обране через API → 404, сміття → 400, DELETE без типу → 400', async ({ api }) => {
+    test('bypass: pending listing to favorites via API → 404, garbage → 400, DELETE without type → 400', async ({ api }) => {
       const pendingId = await sellerListingId(await api('seller'), 'Toyota', 'Camry');
       const buyer = await api('buyer');
       const hidden = await buyer.post('/api/v1/favorites/', { data: { listing_type: 'local', listing_id: pendingId } });
       expect(hidden.status()).toBe(404);
       const missing = await buyer.post('/api/v1/favorites/', { data: { listing_type: 'local', listing_id: 99999999 } });
       expect(missing.status()).toBe(404);
-      // Не розкриваємо існування: однакове тіло для прихованого й неіснуючого.
+      // We do not reveal existence: identical body for hidden and non-existent.
       expect(await hidden.json()).toEqual(await missing.json());
       const garbage = await buyer.post('/api/v1/favorites/', { data: { listing_type: 'local', listing_id: 'abc' } });
       expect(garbage.status()).toBe(400);
@@ -188,7 +188,7 @@ test.describe('Обране (P34)', () => {
       expect(list.results.map((f: { listing_id: number }) => f.listing_id)).not.toContain(pendingId);
     });
 
-    test('помилка API: сердечко заповнюється одразу, а після відмови повертається з текстом помилки', async ({ page, api }) => {
+    test('API error: heart fills immediately, and after refusal it goes back with the error text', async ({ page, api }) => {
       const id = await sellerListingId(await api('seller'), 'Skoda', 'Octavia');
       let answer = () => {};
       const held = new Promise<void>((resolve) => { answer = resolve; });
@@ -206,10 +206,10 @@ test.describe('Обране (P34)', () => {
     });
   });
 
-  test.describe('гість', () => {
+  test.describe('guest', () => {
     test.use({ storageState: GUEST });
 
-    test('обхід: гість натискає «сердце» → /login, запиту на додавання немає', async ({ page, api }) => {
+    test('bypass: guest clicks the heart → /login, no add request', async ({ page, api }) => {
       const id = await sellerListingId(await api('seller'), 'Skoda', 'Octavia');
       await page.goto(`/local/${id}`);
       await expectNoRequest(
@@ -224,14 +224,14 @@ test.describe('Обране (P34)', () => {
   });
 });
 
-test.describe('Збережені пошуки (P35)', () => {
-  test.describe('покупець', () => {
+test.describe('Saved searches (P35)', () => {
+  test.describe('buyer', () => {
     test.use({ storageState: storageStatePath('buyer') });
     test.beforeEach(async ({ api }) => {
       await clearE2ESavedSearches(await api('buyer'));
     });
 
-    test('успіх: фільтр → «Зберегти пошук» → запис у /me/saved-searches → видалити', async ({ page }) => {
+    test('success: filter → «Зберегти пошук» → record in /me/saved-searches → delete', async ({ page }) => {
       const name = '[E2E] Пошук Renault';
       await page.goto('/ua?make=Renault');
       const config = page.waitForResponse((r) => r.url().endsWith('/api/v1/saved-searches/config/'));
@@ -254,13 +254,13 @@ test.describe('Збережені пошуки (P35)', () => {
       await expect(page.getByRole('listitem').filter({ hasText: name })).toHaveCount(0);
     });
 
-    test('обхід: у URL лише ordering → кнопки «Зберегти пошук» немає', async ({ page }) => {
+    test('bypass: URL has only ordering → no «Зберегти пошук» button', async ({ page }) => {
       await page.goto('/ua?ordering=price');
       await expect(page.getByRole('heading', { name: 'Авто в Україні', level: 1 })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Зберегти пошук' })).toHaveCount(0);
     });
 
-    test('помилка: ліміт збережених пошуків — текст з API у діалозі', async ({ page }) => {
+    test('error: saved searches limit — API text in the dialog', async ({ page }) => {
       await page.route('**/api/v1/saved-searches/', (route) => (
         route.request().method() === 'POST'
           ? json(route, { detail: 'Досягнуто ліміт збережених пошуків.' }, 400)
@@ -273,10 +273,10 @@ test.describe('Збережені пошуки (P35)', () => {
     });
   });
 
-  test.describe('гість', () => {
+  test.describe('guest', () => {
     test.use({ storageState: GUEST });
 
-    test('обхід: гість натискає «Зберегти пошук» → /login, запиту на збереження немає', async ({ page }) => {
+    test('bypass: guest clicks «Зберегти пошук» → /login, no save request', async ({ page }) => {
       await page.goto('/ua?make=Renault');
       await expectNoRequest(
         page,

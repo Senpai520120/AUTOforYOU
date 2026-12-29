@@ -10,9 +10,9 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         if not telegram_real_ready():
-            raise CommandError('TELEGRAM_BOT_TOKEN не задан. Добавьте его в .env и повторите.')
+            raise CommandError('TELEGRAM_BOT_TOKEN is not set. Add it to .env and retry.')
         async_to_sync(self._run)()
-        self.stdout.write(self.style.SUCCESS('Меню команд установлено: ' + ', '.join('/' + c for c in BOT_COMMANDS)))
+        self.stdout.write(self.style.SUCCESS('Command menu installed: ' + ', '.join('/' + c for c in BOT_COMMANDS)))
 
     @staticmethod
     async def _run() -> None:

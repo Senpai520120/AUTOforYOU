@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import LeadForm from './LeadForm';
 import { AuthProvider } from '@/lib/auth-context';
 
-// Мережі немає: fetch підмінено глобально в .storybook/preview.ts (stories/fixtures/site.ts).
+// Network absent: fetch is replaced globally in .storybook/preview.ts (stories/fixtures/site.ts).
 function FakeNetwork({ children }: { children: ReactNode }) {
   return <AuthProvider>{children}</AuthProvider>;
 }

@@ -3,12 +3,15 @@ import type {
   ArticleData, BlogArticle, BlogCard, HowItWorksData, ImportCaseRow, PaginatedResponse, ServicePriceRow,
 } from '@/lib/types';
 
-/** «Як працює пригон» + FAQ (задача 2.13). null — API недоступне. */
+/** «Як працює пригон» + FAQ (task 2.13). null — API unavailable. */
 export async function getHowItWorks(revalidate = 60): Promise<HowItWorksData | null> {
   return serverGet<HowItWorksData>('/api/v1/content/how-it-works/', revalidate);
 }
 
-/** Чи опубліковано сторінку; збій API = «ні» (посилання в підвалі й sitemap не з'являються). */
+/**
+ * Whether the page is published; an API failure = «no» (the link in the footer and the sitemap do not
+ * appear).
+ */
 export async function isHowItWorksPublished(revalidate = 60): Promise<boolean> {
   return (await getHowItWorks(revalidate))?.published === true;
 }

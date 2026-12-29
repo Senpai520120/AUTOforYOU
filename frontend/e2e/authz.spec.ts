@@ -1,6 +1,6 @@
 /**
- * E2E: права доступу (задача 1.11). Власник бачить своє; гість і сторонній — ні.
- * Дані — e2e_seed: діалог buyer↔seller, оголошення seller. Сторонній — dealer.
+ * E2E: access rights (task 1.11). The owner sees their own; a guest and a third party do not.
+ * Data — e2e_seed: buyer↔seller dialog, seller's listing. Third party — dealer.
  */
 import { test, expect, storageStatePath } from './fixtures';
 
@@ -10,7 +10,7 @@ const ME_PATHS = [
   '/me/deals',
   '/me/local-listings',
   '/me/calculations',
-  // '/me/shipments' — модуль заморожен (2.8): страница отвечает 404 вместо редиректа на /login.
+  // '/me/shipments' — module frozen (2.8): the page answers 404 instead of redirecting to /login.
   '/me/favorites',
   '/me/notifications',
   '/me/saved-searches',
@@ -20,7 +20,7 @@ const ME_PATHS = [
   '/me/leads',
 ];
 
-test.describe('Гість на сторінках /me/*', () => {
+test.describe('Guest on /me/* pages', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
   for (const path of ME_PATHS) {
     test(`${path} → /login`, async ({ page }) => {
@@ -30,10 +30,10 @@ test.describe('Гість на сторінках /me/*', () => {
   }
 });
 
-test.describe('Власник бачить своє', () => {
+test.describe('owner sees their own', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
-  test('buyer: діалог із seller і розрахунки/угоди відкриваються', async ({ page }) => {
+  test('buyer: dialog with seller and settlements/deals open', async ({ page }) => {
     await page.goto('/me/messages');
     await page.getByRole('button', { name: /Користувач/ }).filter({ hasText: 'Skoda Octavia' }).click();
     await expect(page.getByText('[E2E] Здравствуйте!').last()).toBeVisible();
@@ -44,11 +44,11 @@ test.describe('Власник бачить своє', () => {
   });
 });
 
-test.describe('Сторонній не бачить і не змінює чуже', () => {
-  test('dealer відкриває діалог buyer↔seller: помилка, тексту листування немає', async ({ browser, api }) => {
+test.describe('third party does not see or change someone else\'s data', () => {
+  test('dealer opens the buyer↔seller dialog: error, no correspondence text', async ({ browser, api }) => {
     const convs = await (await api('buyer')).get('/api/v1/messages/conversations/');
     expect(convs.status()).toBe(200);
-    const convId = (await convs.json()).results[0].id;  // 4.7: список посторінковий
+    const convId = (await convs.json()).results[0].id;  // 4.7: list is paginated
 
     const ctx = await browser.newContext({ storageState: storageStatePath('dealer') });
     const page = await ctx.newPage();
@@ -58,7 +58,7 @@ test.describe('Сторонній не бачить і не змінює чуж�
     await ctx.close();
   });
 
-  test('API: PATCH чужого активного оголошення — 403, GET saved-search — 405, DELETE — 404', async ({ api }) => {
+  test('API: PATCH of someone else\'s active listing — 403, GET saved-search — 405, DELETE — 404', async ({ api }) => {
     const seller = await api('seller');
     const mine = await (await seller.get('/api/v1/local/my-listings/')).json();
     const listings = mine.results ?? mine;

@@ -38,10 +38,10 @@ function backendShell(container: string, email: string, code: string): string {
   return line.slice(4).trim();
 }
 
-test.describe('Відписка від листів збереженого пошуку', () => {
+test.describe('Unsubscribe from saved search emails', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test('сторінка чекає на кнопку, після неї листи вимкнені, а пошук лишається', async ({ page, request, uniqueEmail }) => {
+  test('the page waits for the button, after it the emails are off, and the search remains', async ({ page, request, uniqueEmail }) => {
     test.setTimeout(120_000);
     const container = backendContainer();
     test.skip(!container, 'Немає docker/контейнера backend e2e-стека');
@@ -70,10 +70,10 @@ test.describe('Відписка від листів збереженого по�
   });
 });
 
-test.describe('Призупинений пошук у кабінеті', () => {
+test.describe('Paused search in the account', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
-  test('«Відновити» вмикає сповіщення', async ({ page }) => {
+  test('«Відновити» turns the notifications on', async ({ page }) => {
     const search = {
       id: 1, kind: 'local', name: '[E2E] paused', filters: {}, notify: false, email: false,
       frequency: 'daily', last_notified_at: null, created_at: '2026-01-01T00:00:00Z',

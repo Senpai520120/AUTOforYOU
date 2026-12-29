@@ -3,16 +3,16 @@ import type { CalcInputs } from '@/api/pricing';
 import { numberFormatError } from '@/lib/number-input';
 import type { CalcOption, CalcRatesResponse } from '@/lib/types';
 
-// Числові поля в стані форми — рядки: порожнє поле лишається порожнім (не 0), спрацьовує required.
+// The numeric fields in the form state are strings: an empty field stays empty (not 0), so required triggers.
 export type CalcForm = Omit<CalcInputs, 'engine_cc' | 'vehicle_year' | 'battery_capacity_kwh' | 'ua_delivery_rate' | 'us_state'
   | 'hybrid_engine' | 'repair_rate' | 'repair_min_usd' | 'repair_max_usd'> & {
   hybrid_engine: string;  // sent for hybrids only
   engine_cc: string;
   vehicle_year: string;
   battery_capacity_kwh: string;
-  ua_delivery_rate: string;  // '' — не обрано
+  ua_delivery_rate: string;  // '' — not selected
   us_state: string;  // '' — the region is chosen by hand
-  repair_choice: string;  // '' — без ремонту, OWN_REPAIR — власна оцінка, інакше id типу пошкодження
+  repair_choice: string;  // '' — without repair, OWN_REPAIR — own estimate, otherwise the damage type id
   repair_min_usd: string;
   repair_max_usd: string;
 };
@@ -26,16 +26,20 @@ export const OWN_REPAIR = 'own';
 export const HYBRID_FUELS = ['hybrid', 'phev'];
 export const HYBRID_ENGINES: CalcOption[] = [{ value: 'petrol', label: 'Бензиновий' }, { value: 'diesel', label: 'Дизельний' }];
 
-// Списків значень тут немає (09-C1): усі select'и будуються з GET /api/v1/pricing/rates/.
+// There are no lists of values here (09-C1): all selects are built from GET /api/v1/pricing/rates/.
 function pick(options: CalcOption[], wanted: string | null | undefined): string {
   if (wanted && options.some(o => o.value === wanted)) return wanted;
   return options[0]?.value ?? '';
 }
 
-// 10.17: без query числові поля порожні (підказка — у placeholder), щоб не підсовувати чужі значення.
-// Зі сторінки лота (?listing) ціна теж порожня: ціни аукціону в лота немає (09-Q3).
+// 10.17: without a query the numeric fields are empty (the hint is in the placeholder), so no foreign values
+// are suggested.
+// From a lot page (?listing) the price is also empty: the lot has no auction price (09-Q3).
 
-/** Ціна з query: число > 0 і не більше 1 000 000, інакше ігнорується (порожньо = типове значення). */
+/**
+ * Price from the query: a number > 0 and not more than 1 000 000, otherwise it is ignored (empty = the
+ * default value).
+ */
 function priceFromQuery(raw: string | null): string | null {
   if (!raw || !/^\d{1,7}(\.\d{1,2})?$/.test(raw)) return null;
   const n = Number(raw);
@@ -91,13 +95,16 @@ export function toInputs(form: CalcForm, requiresBattery: boolean): CalcInputs {
     ...(repair_choice && repair_choice !== OWN_REPAIR ? { repair_rate: Number(repair_choice) } : {}),
     ...(us_state ? { us_state } : {}),
     ...(ua_delivery_rate ? { ua_delivery_rate: Number(ua_delivery_rate) } : {}),
-    engine_cc: engine_cc === '' ? 0 : Number(engine_cc),  // порожній об'єм допустимий лише для електро
+    engine_cc: engine_cc === '' ? 0 : Number(engine_cc),  // an empty engine volume is allowed only for electric
     vehicle_year: Number(vehicle_year),
     ...(requiresBattery ? { battery_capacity_kwh } : {}),
   };
 }
 
-/** Клієнтська перевірка обов'язкових полів: ті самі межі й тексти, що на сервері (CalculateInputSerializer). */
+/**
+ * Client-side check of the required fields: the same limits and texts as on the server
+ * (CalculateInputSerializer).
+ */
 export function validateForm(form: CalcForm, requiresBattery: boolean): Record<string, string> {
   const errors: Record<string, string> = {};
   const price = form.auction_price_usd.trim();

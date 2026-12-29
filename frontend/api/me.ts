@@ -17,7 +17,7 @@ export const meApi = {
   profile: {
     update: (data: ProfileUpdate) => apiPatch<User>('/api/v1/auth/profile/', data),
   },
-  /** Вивантаження «Мої дані»: JSON зберігається файлом через blob (без токенів в URL). */
+  /** Export of «Мої дані»: JSON is saved as a file via blob (no tokens in the URL). */
   exportData: async () => {
     const data = await apiGet<unknown>('/api/v1/auth/me/export/');
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -30,7 +30,7 @@ export const meApi = {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   },
-  /** Запит видалення акаунта (1.8): 202 і дата; сервер відкликає сесії й видаляє cookie. */
+  /** Request to delete the account (1.8): 202 and a date; the server revokes sessions and deletes cookies. */
   deleteAccount: (password: string) =>
     apiFetch<{ deletion_scheduled_for: string }>('/api/v1/auth/profile/', {
       method: 'DELETE', body: JSON.stringify({ password }),

@@ -5,8 +5,8 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from './auth-context';
 
 /**
- * Клієнтський захист приватної сторінки (08-S7): гість → /login?next=<поточний шлях>.
- * Сам 401 нікуди не редиректить (api/client) — тільки сторінки, які викликають цей хук.
+ * Client-side protection of a private page (08-S7): a guest → /login?next=<current path>.
+ * The 401 itself redirects nowhere (api/client) — only the pages that call this hook.
  */
 export function useRequireAuth() {
   const auth = useAuth();
@@ -16,7 +16,7 @@ export function useRequireAuth() {
 
   useEffect(() => {
     if (loading || user) return;
-    // search читаємо в ефекті (лише клієнт): useSearchParams вимагав би Suspense на кожній приватній сторінці.
+    // search is read in an effect (client only): useSearchParams would require Suspense on every private page.
     const next = `${pathname}${window.location.search}`;
     router.replace(`/login?next=${encodeURIComponent(next)}`);
   }, [user, loading, router, pathname]);

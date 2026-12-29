@@ -1,12 +1,13 @@
-"""Telegram как адаптер (задача 3.4b, 07-C3, 07-C5).
+"""Telegram as an adapter (task 3.4b, 07-C3, 07-C5).
 
-Единственное место проекта, где создаётся `aiogram.Bot`. Режим - `TELEGRAM_MODE`:
-- auto: real, если задан `TELEGRAM_BOT_TOKEN` (не плейсхолдер), иначе «не налаштовано»;
-- real: токен обязателен;
-- demo: ничего не отправляется, сообщение пишется в лог (без текста) и в `OutboxMessage`;
-- off: Telegram выключен.
+The only place in the project where `aiogram.Bot` is created. The mode is `TELEGRAM_MODE`:
+- auto: real if `TELEGRAM_BOT_TOKEN` is set (not a placeholder), otherwise «не налаштовано»;
+- real: the token is required;
+- demo: nothing is sent, the message is written to the log (without text) and to `OutboxMessage`;
+- off: Telegram is disabled.
 
-Токен и тексты ошибок API наружу не уходят: в лог и `IntegrationHealth` попадает класс исключения.
+The token and API error texts do not leave the system: the log and `IntegrationHealth` get only the exception
+class.
 """
 import asyncio
 import logging
@@ -78,7 +79,7 @@ def _bad_request_reason(exc) -> str:
 
 
 class TelegramProvider(BaseProvider):
-    """Интерфейс и общий статус. Реализации: Real, Demo, Disabled."""
+    """Interface and common status. Implementations: Real, Demo, Disabled."""
     key = 'telegram'
     title = 'Telegram'
     env_vars = (
@@ -110,7 +111,7 @@ class TelegramProvider(BaseProvider):
         raise NotImplementedError
 
     def bot(self):
-        """Фабрика `aiogram.Bot` для webhook и команд. Закрывать `await bot.session.close()`."""
+        """Factory of `aiogram.Bot` for webhook and commands. Close it with `await bot.session.close()`."""
         raise NotImplementedError
 
     def status(self):
@@ -127,7 +128,7 @@ class RealTelegramProvider(TelegramProvider):
 
         return Bot(token=self.token())
 
-    # --- отправка ---------------------------------------------------------------
+    # --- sending ---------------------------------------------------------------
     async def _send(self, method, **kwargs) -> int | None:
         bot = self.bot()
         try:
@@ -138,8 +139,9 @@ class RealTelegramProvider(TelegramProvider):
             await bot.session.close()
 
     def _call(self, method, **kwargs) -> SendResult:
-        """Сетевая ошибка -> ConnectionError (ретрай задачи), TelegramRetryAfter пробрасывается,
-        прочие ошибки API -> SendResult(ok=False, reason=<класс>). Токен и текст исключения наружу не идут."""
+        """Network error -> ConnectionError (task retry), TelegramRetryAfter is propagated,
+        other API errors -> SendResult(ok=False, reason=<class>). The token and exception text do not leave
+        the system."""
         from aiogram.exceptions import (
             TelegramAPIError,
             TelegramBadRequest,
@@ -152,7 +154,7 @@ class RealTelegramProvider(TelegramProvider):
             message_id = asyncio.run(self._send(method, **kwargs))
         except TelegramRetryAfter:
             raise
-        except (TelegramNetworkError, TelegramServerError) as exc:  # 5xx Telegram - тоже временный сбой
+        except (TelegramNetworkError, TelegramServerError) as exc:  # 5xx Telegram - also a temporary failure
             record_error(self.key, ConnectionError(type(exc).__name__))
             not_sent = isinstance(exc, TelegramNetworkError) and exc.message.startswith(_NOT_CONNECTED)
             raise (NotSentError if not_sent else ConnectionError)(type(exc).__name__) from None
@@ -204,9 +206,9 @@ class RealTelegramProvider(TelegramProvider):
             return SendResult(ok=False, reason=NOT_CONFIGURED)
         return self._call('delete_message', chat_id=chat_id, message_id=message_id)
 
-    # --- проверка (кнопка «Перевірити бота») ------------------------------------
+    # --- check (button «Перевірити бота») ------------------------------------
     def check(self) -> dict:
-        """getMe + getWebhookInfo. Токен в ответ не попадает, платной квоты нет."""
+        """getMe + getWebhookInfo. The token is not included in the response; there is no paid quota."""
         async def _check():
             bot = self.bot()
             try:
@@ -218,7 +220,7 @@ class RealTelegramProvider(TelegramProvider):
 
         try:
             result = asyncio.run(_check())
-        except Exception as exc:  # noqa: BLE001 - причина показывается админу, токен маскируется
+        except Exception as exc:  # noqa: BLE001 - the reason is shown to the admin, the token is masked
             record_error(self.key, RuntimeError(type(exc).__name__))
             raise RuntimeError(mask_secrets(type(exc).__name__)) from None
         record_success(self.key)
@@ -227,20 +229,21 @@ class RealTelegramProvider(TelegramProvider):
 
 
 class DemoTelegramProvider(TelegramProvider):
-    """Ничего не отправляет: пишет в OutboxMessage (superuser видит в админке) и в лог без текста."""
+    """Sends nothing: writes to OutboxMessage (the superuser sees it in the admin) and to the log without text."""
 
     def _record(self, chat_id, text, photo='') -> SendResult:
         from integrations.models import write_outbox
 
         body = f'[фото: {photo}]\n{text}' if photo else text
         row = write_outbox('telegram', recipient=chat_id, subject='', body=body)
-        logger.info('Telegram (demo): сообщение записано в Outbox, текст в лог не выводится')
+        logger.info('Telegram (demo): message written to Outbox, text not written to the log')
         return SendResult(ok=True, message_id=row.pk)
 
     def send_message(self, chat_id, text, buttons=None, parse_mode=None, demo_body=None) -> SendResult:
         if not chat_id:
             return SendResult(ok=False, reason=NOT_CONFIGURED)
-        # demo_body: безличный маркер вместо текста (заявки: имя и телефон клиента в Outbox не пишем).
+        # demo_body: an impersonal marker instead of text (applications: the client's name and phone are not written
+        # to Outbox).
         return self._record(chat_id, text if demo_body is None else demo_body)
 
     def send_photo(self, chat_id, photo, caption='', buttons=None, parse_mode=None) -> SendResult:
@@ -269,11 +272,11 @@ class DemoTelegramProvider(TelegramProvider):
 
 
 class DisabledTelegramProvider(TelegramProvider):
-    """«Не налаштовано» или off: отправка явно отклоняется, пропуск считается в статусе."""
+    """«Не налаштовано» or off: sending is explicitly rejected, the skip is counted in the status."""
 
     def _skip(self) -> SendResult:
         record_skip(self.key)
-        logger.info('Telegram: отправка пропущена (%s)', self.resolution().reason)
+        logger.info('Telegram: sending skipped (%s)', self.resolution().reason)
         return SendResult(ok=False, reason=NOT_CONFIGURED)
 
     def send_message(self, chat_id, text, buttons=None, parse_mode=None, demo_body=None) -> SendResult:
@@ -296,7 +299,7 @@ class DisabledTelegramProvider(TelegramProvider):
 
 
 def get_telegram_provider() -> TelegramProvider:
-    """Реализация по `TELEGRAM_MODE`."""
+    """Implementation by `TELEGRAM_MODE`."""
     res = TelegramProvider().resolution()
     if not res.configured:
         return DisabledTelegramProvider()
@@ -304,11 +307,11 @@ def get_telegram_provider() -> TelegramProvider:
 
 
 def telegram_configured() -> bool:
-    """Можно ли слать сообщения (real с токеном или demo)."""
+    """Whether messages can be sent (real with a token, or demo)."""
     return TelegramProvider().is_configured()
 
 
 def telegram_real_ready() -> bool:
-    """Настоящий бот (webhook, polling, команды): real и токен задан."""
+    """A real bot (webhook, polling, commands): real mode and a token is set."""
     res = TelegramProvider().resolution()
     return res.configured and res.mode == MODE_REAL

@@ -10,17 +10,17 @@ type GaWindow = Window & {
 };
 
 let currentId = '';
-// gtag.js после загрузки остаётся в памяти даже без <script>: при повторном согласии его не пересоздаём.
+// gtag.js stays in memory after loading even without <script>: on re-consent it is not recreated.
 let initialized = false;
 let lastPath = '';
 let prevPath = '';
 
-/** Адреса в GA — только origin + pathname: query несёт токены, id диалогов и поисковые запросы. */
+/** Addresses in GA — only origin + pathname: the query carries tokens, dialog ids and search queries. */
 export function cleanLocation(): string {
   return window.location.origin + window.location.pathname;
 }
 
-/** Referrer без query и hash; чужой или битый адрес сводится к origin + pathname либо ''. */
+/** Referrer without query and hash; a foreign or broken address is reduced to origin + pathname, or ''. */
 export function cleanReferrer(): string {
   if (prevPath) return window.location.origin + prevPath;
   try {
@@ -44,7 +44,7 @@ function pageView(force: boolean): void {
 }
 
 
-/** Видаляє cookie GA (_ga, _ga_*, _gid, _gat*) на хості та батьківських доменах. */
+/** Removes the GA cookies (_ga, _ga_*, _gid, _gat*) on the host and the parent domains. */
 export function deleteGaCookies(): void {
   const names = document.cookie
     .split(';')
@@ -73,19 +73,19 @@ export const ga4: AnalyticsProvider = {
     currentId = id;
     w[`ga-disable-${id}`] = false;
     if (initialized && typeof w.gtag === 'function') {
-      // Повторна згода: gtag.js уже в пам'яті, лише знімаємо заборону й повертаємо вимірювання.
+      // Re-consent: gtag.js is already in memory; we only lift the ban and resume measurement.
       w.gtag('consent', 'update', { analytics_storage: 'granted' });
       pageView(true);
       return;
     }
     initialized = true;
     w.dataLayer = w.dataLayer || [];
-    // gtag.js читає саме об'єкт arguments, тому стрілочна функція тут не підходить.
+    // gtag.js reads precisely the arguments object, so an arrow function does not fit here.
     w.gtag = function gtag() {
       // eslint-disable-next-line prefer-rest-params
       (w.dataLayer as unknown[]).push(arguments);
     };
-    // Consent Mode: лише вимірювання; реклама та персоналізація заборонені.
+    // Consent Mode: measurement only; advertising and personalization are forbidden.
     w.gtag('consent', 'default', {
       ad_storage: 'denied',
       ad_user_data: 'denied',
@@ -94,7 +94,7 @@ export const ga4: AnalyticsProvider = {
     });
     w.gtag('js', new Date());
     w.gtag('config', id, {
-      send_page_view: false, // page_view шлемо самі, з адресою без query
+      send_page_view: false, // we send page_view ourselves, with the address without query
       page_location: cleanLocation(),
       page_referrer: cleanReferrer(),
       allow_google_signals: false,
@@ -111,7 +111,7 @@ export const ga4: AnalyticsProvider = {
 
   unload() {
     const w = window as unknown as GaWindow;
-    // Спершу сказати GA, що зберігання заборонено, потім прибрати cookie.
+    // First tell GA that storage is forbidden, then remove the cookies.
     if (typeof w.gtag === 'function') w.gtag('consent', 'update', { analytics_storage: 'denied' });
     if (currentId) w[`ga-disable-${currentId}`] = true;
     document.querySelectorAll(`script[${SCRIPT_ATTR}="ga4"]`).forEach((n) => n.remove());

@@ -6,11 +6,11 @@ export interface ApplyPayload {
   full_name: string;
   contact_phone: string;
   documents?: string;
-  // Обов'язкове: без згоди сервер відхиляє заявку з 400.
+  // Required: without consent the server rejects the request with 400.
   agreed_to_processing: boolean;
-  // Обов'язкове: підтвердження 18+, без нього сервер відхиляє заявку з 400.
+  // Required: 18+ confirmation, without it the server rejects the request with 400.
   confirmed_age_18: boolean;
-  // Капча (задача 1.6): токен віджета або форм-токен honeypot + приховане поле.
+  // Captcha (task 1.6): widget token, or form token of the honeypot + a hidden field.
   captcha_token?: string;
   website?: string;
 }

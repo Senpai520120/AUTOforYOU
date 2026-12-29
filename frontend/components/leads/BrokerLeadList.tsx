@@ -32,7 +32,7 @@ export default function BrokerLeadList() {
   const sp = useSearchParams();
   const status = sp.get('status') ?? '';
   const utmSource = sp.get('utm_source') ?? '';
-  // Пошук (ім’я, телефон) — персональні дані: тримаємо лише в стані, не в URL сторінки.
+  // Search (name, phone) is personal data: it is kept only in state, not in the page URL.
   const assigned = sp.get('assigned_to') ?? '';
   const reminder = sp.get('reminder') ?? '';
   const page = Math.max(1, Number(sp.get('page') ?? '1') || 1);

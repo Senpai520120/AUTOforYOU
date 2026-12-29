@@ -1,5 +1,6 @@
 /**
- * E2E: форма звернення на /contacts (9.37). У e2e-стеку діє honeypot-капча (кнопка активна через ~3 с).
+ * E2E: feedback form on /contacts (9.37). In the e2e stack a honeypot captcha applies (the button becomes
+ * active after ~3 s).
  */
 import type { Page, Request } from '@playwright/test';
 import { test, expect } from './fixtures';
@@ -18,7 +19,7 @@ async function fillForm(page: Page) {
 
 const submitButton = (page: Page) => page.getByTestId('feedback-form').getByRole('button', { name: 'Надіслати' });
 
-test('гість: повідомлення надіслано, 204; /contact веде на /contacts', async ({ page }) => {
+test('guest: message sent, 204; /contact leads to /contacts', async ({ page }) => {
   await page.goto('/contact');
   await expect(page).toHaveURL(/\/contacts$/);
   await fillForm(page);
@@ -31,7 +32,7 @@ test('гість: повідомлення надіслано, 204; /contact в�
   await expect(page.getByTestId('feedback-sent')).toContainText('Повідомлення надіслано');
 });
 
-test('без згоди запит не надсилається', async ({ page }) => {
+test('without consent the request is not sent', async ({ page }) => {
   await page.goto('/contacts');
   await fillForm(page);
   await expect(submitButton(page)).toBeEnabled();
@@ -39,7 +40,7 @@ test('без згоди запит не надсилається', async ({ page
   await expect(page.getByTestId('feedback-form')).toContainText('Потрібна згода на обробку персональних даних.');
 });
 
-test('посилання на контакти є в підвалі', async ({ page }) => {
+test('a link to contacts is in the footer', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('contentinfo').getByRole('link', { name: 'Контакти' }).click();
   await expect(page.getByTestId('feedback-form')).toBeVisible();

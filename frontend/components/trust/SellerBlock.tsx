@@ -2,7 +2,9 @@ import Link from 'next/link';
 import { LocalListing } from '@/lib/types';
 import { DEALER_PAGE_LABEL, SELLER_ALL_LISTINGS_LABEL, memberSinceLabel } from '@/lib/labels';
 
-/** Блок продавця на сторінці оголошення (задача 8.6): «на сайті з …», активні оголошення, посилання на сторінку продавця. */
+/**
+ * Seller block on the listing page (task 8.6): «на сайті з …», active listings, a link to the seller's page.
+ */
 export default function SellerBlock({ listing }: { listing: LocalListing }) {
   if (!listing.seller_id) return null;
   const since = memberSinceLabel(listing.seller_member_since);

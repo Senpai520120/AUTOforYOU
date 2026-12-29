@@ -1,7 +1,7 @@
-"""D2 (1.17): email хранится в нижнем регистре, один аккаунт на адрес независимо от регистра.
+"""D2 (1.17): the email is stored in lower case, one account per address regardless of case.
 
-Дубли по lower(email) автоматически не сливаются (решение владельца): миграция останавливается
-и выводит список адресов и id - какой аккаунт оставить, решает человек.
+Duplicates by lower(email) are not merged automatically (the owner's decision): the migration stops
+and outputs the list of addresses and ids — which account to keep is decided by a person.
 """
 from collections import defaultdict
 

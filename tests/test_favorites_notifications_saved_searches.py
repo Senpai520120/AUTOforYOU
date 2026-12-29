@@ -1,5 +1,5 @@
 """
-Tests for C2C-промт 4: favorites, notifications, saved_searches.
+Tests for C2C prompt 4: favorites, notifications, saved_searches.
 """
 
 from django.test import TestCase, TransactionTestCase
@@ -17,7 +17,7 @@ from tests.factories import make_local_listing, make_user
 
 
 def make_listing(owner, region, city, **kw):
-    # Тонкая обёртка: регион/город передаются позиционно.
+    # A thin wrapper: region/city are passed positionally.
     return make_local_listing(owner, region=region, city=city, **kw)
 
 
@@ -102,7 +102,7 @@ class TestNotificationAPI(SetupMixin):
         self.assertEqual(unread_count(self.buyer.pk), 0)
 
     def test_moderation_creates_in_app_notification(self):
-        """approve_listing должен создавать in-app Notification."""
+        """approve_listing must create an in-app Notification."""
         from local_listings.services import approve_listing
 
         admin = make_user("admin@test.com", role="admin", is_staff=True)
@@ -123,7 +123,7 @@ class TestNotificationAPI(SetupMixin):
         self.assertIsNotNone(n)
 
     def test_new_message_creates_notification(self):
-        """Нове повідомлення через messaging → в-app Notification для отримувача."""
+        """New message via messaging → in-app Notification for the recipient."""
         from messaging.services import get_or_create_conversation
 
         get_or_create_conversation(self.buyer, "local", self.listing.pk, "Привіт!")
@@ -237,7 +237,7 @@ class TestSavedSearchAPI(SetupMixin):
 
 class TestSavedSearchTask(SetupMixin):
     def test_task_creates_notification_for_new_listing(self):
-        """Нове оголошення, що підходить — створює Notification."""
+        """New matching listing — creates a Notification."""
         ss = SavedSearch.objects.create(
             user=self.buyer,
             name="Camry",
@@ -263,7 +263,7 @@ class TestSavedSearchTask(SetupMixin):
         self.assertIsNotNone(n)
 
     def test_task_does_not_duplicate_on_rerun(self):
-        """Повторний запуск задачі не дублює сповіщення."""
+        """Re-running the task does not duplicate the notifications."""
         import datetime
 
         from django.utils import timezone
@@ -281,12 +281,12 @@ class TestSavedSearchTask(SetupMixin):
         # Run again — last_notified_at is now updated, so no new listings
         check_saved_searches()
         count_second = Notification.objects.filter(user=self.buyer, type=Notification.Type.SAVED_SEARCH_MATCH).count()
-        # Без этого тест зелёный и когда задача вообще не создаёт уведомлений (0 == 0).
+        # Without this the test is green even when the task creates no notifications (0 == 0).
         self.assertGreater(count_first, 0)
         self.assertEqual(count_first, count_second)
 
     def test_failure_in_one_search_does_not_break_others_and_rolls_back(self):
-        """Сбой на одном поиске: его уведомления откатываются, остальные обработаны."""
+        """A failure in one search: its notifications are rolled back, the others are processed."""
         import datetime
         from unittest.mock import patch
 
@@ -335,12 +335,12 @@ class TestSavedSearchTask(SetupMixin):
         with patch("integrations.tasks.send_notification.delay") as send:
             with self.captureOnCommitCallbacks(execute=True) as callbacks:
                 check_saved_searches()
-                send.assert_not_called()  # внутри транзакции отправки ещё нет
+                send.assert_not_called()  # inside the sending transaction there is no sending yet
             self.assertEqual(len(callbacks), 1)
-            send.assert_called_once()  # после коммита - ровно одна
+            send.assert_called_once()  # after the commit - exactly one
 
     def test_task_skips_non_matching(self):
-        """SavedSearch для Honda не спрацьовує на Toyota."""
+        """SavedSearch for Honda does not trigger on Toyota."""
         import datetime
 
         from django.utils import timezone
@@ -357,7 +357,8 @@ class TestSavedSearchTask(SetupMixin):
         self.assertIsNone(n)
 
     def test_soft_time_limit_is_not_swallowed(self):
-        """SoftTimeLimitExceeded из обработки поиска пробрасывается, а не глотается общим except Exception."""
+        """SoftTimeLimitExceeded from search processing is propagated, not swallowed by the general except
+Exception."""
         import datetime
         from unittest.mock import patch
 
@@ -376,7 +377,7 @@ class TestSavedSearchTask(SetupMixin):
                 check_saved_searches()
 
 
-# ── Задача 4.7: пагинация, mark-read, шаблоны ────────────────────────────────
+# ── Task 4.7: pagination, mark-read, templates ────────────────────────────────
 
 
 class TestNotifications47(APITestCase):
@@ -430,7 +431,7 @@ class TestNotifications47(APITestCase):
         self.assertEqual(Notification.objects.get(user=self.user).title, "Угоду підтверджено")
 
 
-# ── Задача 4.4: избранное (B3, B4, B12, B14), сохранённые поиски (B5, B7, B12) ────────
+# ── Task 4.4: favorites (B3, B4, B12, B14), saved searches (B5, B7, B12) ────────
 
 FAV_URL = "/api/v1/favorites/"
 SEARCH_URL = "/api/v1/saved-searches/"

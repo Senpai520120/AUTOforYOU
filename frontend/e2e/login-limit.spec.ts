@@ -1,7 +1,7 @@
 /**
- * E2E: защита входа от перебора (задача 1.5, 23-P9).
- * Стек e2e: LOGIN_MAX_FAILURES=5, LOGIN_LOCKOUT_MINUTES=1 (.env.e2e). Каждый тест — свой
- * email, чтобы блокировки не пересекались. Капча на входе — после задачи 1.6.
+ * E2E: login brute-force protection (task 1.5, 23-P9).
+ * E2E stack: LOGIN_MAX_FAILURES=5, LOGIN_LOCKOUT_MINUTES=1 (.env.e2e). Each test has its own
+ * email so that lockouts do not overlap. Captcha on login comes with task 1.6.
  */
 import type { APIRequestContext } from '@playwright/test';
 import { test, expect } from './fixtures';
@@ -16,7 +16,8 @@ async function register(request: APIRequestContext, email: string) {
 }
 
 async function failLogins(request: APIRequestContext, email: string, n: number) {
-  // После 3 неудач вход требует капчу (1.6): токен honeypot одноразовый — свой на каждый запрос.
+  // After 3 failures the login requires a captcha (1.6): the honeypot token is one-time, its own for each
+  // request.
   const tokens = await captchaTokens(request, n);
   for (let i = 0; i < n; i++) {
     const resp = await request.post('/api/v1/auth/token/', {
@@ -26,15 +27,15 @@ async function failLogins(request: APIRequestContext, email: string, n: number) 
   }
 }
 
-test.describe('Блокування входу (23-P9)', () => {
+test.describe('Login lockout (23-P9)', () => {
   test.use({ storageState: GUEST });
 
-  test('після блокування вірний пароль відхиляється з «Забагато спроб», потім вхід відновлюється', async ({ page, request, uniqueEmail, loginPage }) => {
+  test('after a lockout the correct password is rejected with «Забагато спроб», then login is restored', async ({ page, request, uniqueEmail, loginPage }) => {
     test.setTimeout(150_000);
     await register(request, uniqueEmail);
     await failLogins(request, uniqueEmail, MAX_FAILURES);
-    // Блокировка ставится на (MAX_FAILURES+1)-й попытке, а капча проверяется раньше неё (1.6):
-    // эту попытку шлём с токеном, чтобы аккаунт реально оказался заблокирован.
+    // The lockout is set on the (MAX_FAILURES+1)-th attempt, and the captcha is checked before it (1.6):
+    // we send this attempt with a token so that the account is really locked.
     const lockToken = await captchaToken(request);
     const lockResp = await request.post('/api/v1/auth/token/', {
       data: { email: uniqueEmail, password: `${e2ePassword()}-wrong`, captcha_token: lockToken },
@@ -50,7 +51,7 @@ test.describe('Блокування входу (23-P9)', () => {
     await expect(loginPage.wrongCredentials).toBeHidden();
     await expect(page).toHaveURL(/\/login/);
 
-    // Блокування тимчасове (LOGIN_LOCKOUT_MINUTES=1): запити під час блокування не продовжують її.
+    // The lockout is temporary (LOGIN_LOCKOUT_MINUTES=1): requests during the lockout do not extend it.
     await expect
       .poll(
         async () =>
@@ -64,18 +65,20 @@ test.describe('Блокування входу (23-P9)', () => {
       .toBe(200);
   });
 
-  test('N невірних паролів у формі → «Забагато спроб», а не «Невірний email або пароль»', async ({ page, uniqueEmail, loginPage }) => {
-    // Неіснуючий email поводиться так само, як існуючий (немає перебору адрес).
+  test('N wrong passwords in the form → «Забагато спроб», not «Невірний email або пароль»', async ({ page, uniqueEmail, loginPage }) => {
+    // A non-existent email behaves the same as an existing one (no address enumeration).
     await loginPage.goto();
     for (let i = 0; i < MAX_FAILURES; i++) {
-      // Відповідь чекаємо явно: текст помилки попередньої спроби ще на екрані, і без цього
-      // наступна спроба стартувала б, поки летить попередня (після 3-ї кнопка ще й чекає капчу).
+      // Wait for the response explicitly: the error text of the previous attempt is still on the screen, and
+      // without this
+      // the next attempt would start while the previous one is in flight (after the 3rd the button also waits
+      // for the captcha).
       const attempt = await loginPage.login(uniqueEmail, `wrong-${i}`);
       expect(attempt.status()).toBe(401);
       await expect(loginPage.wrongCredentials).toBeVisible();
       await expect(loginPage.submitButton).toBeVisible();
     }
-    // Саме блокування Django (retry_after в JSON), а не 429 від nginx limit_req.
+    // The Django lockout itself (retry_after in JSON), not a 429 from nginx limit_req.
     const resp = await loginPage.login(uniqueEmail, 'wrong-last');
     expect(resp.status()).toBe(429);
     expect((await resp.json()).retry_after).toBeGreaterThan(0);

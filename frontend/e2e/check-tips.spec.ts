@@ -1,7 +1,8 @@
 /**
- * E2E: советы «Як перевірити авто» на карточке C2C и отсутствие ссылок на закрытые флагами разделы (задача 10.29).
- * Режим читается из /api/v1/site-settings/; блоки чужих режимов пропускаются через test.skip с причиной
- * (как в c2c-flag.spec.ts). Тексты советов - `[E2E]` из e2e_seed.
+ * E2E: "How to check a car" tips on the C2C card and the absence of links to sections closed by flags (task
+ * 10.29).
+ * The mode is read from /api/v1/site-settings/; blocks of other modes are skipped via test.skip with a reason
+ * (as in c2c-flag.spec.ts). Tip texts are `[E2E]` from e2e_seed.
  */
 import { test, expect } from './fixtures';
 
@@ -24,11 +25,11 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   await ctx.dispose();
 });
 
-test.describe('C2C выключен: нет ссылок на закрытое', () => {
+test.describe('C2C disabled: no links to closed items', () => {
   test.beforeEach(() => test.skip(c2cOn, 'стек с C2C_ENABLED=true'));
   test.use({ storageState: GUEST });
 
-  test('шапка, подвал и главная без /ua и /local/new @smoke', async ({ page }) => {
+  test('header, footer and home page without /ua and /local/new @smoke', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('banner')).toBeVisible();
     for (const href of ['/ua', '/local/new']) {
@@ -38,21 +39,21 @@ test.describe('C2C выключен: нет ссылок на закрытое',
     }
   });
 
-  test('sitemap без /ua и /local/', async ({ request }) => {
+  test('sitemap without /ua and /local/', async ({ request }) => {
     const sitemap = await (await request.get('/sitemap.xml')).text();
     expect(sitemap).not.toContain('/ua');
     expect(sitemap).not.toContain('/local/');
   });
 });
 
-test.describe('C2C включён: советы на карточке', () => {
+test.describe('C2C enabled: tips on the card', () => {
   test.beforeEach(() => {
     test.skip(!c2cOn, 'стек с C2C_ENABLED=false');
     test.skip(listingId === null, 'в каталоге нет объявлений (запустите e2e_seed)');
   });
   test.use({ storageState: GUEST });
 
-  test('блок советов показан, тексты из настроек', async ({ page }) => {
+  test('tips block shown, texts come from settings', async ({ page }) => {
     test.skip(!tips.includes('[E2E]'), 'listing_check_tips не заполнен (стек без e2e_seed)');
     await page.goto(`/local/${listingId}`);
     const block = page.getByTestId('listing-check-tips');
@@ -61,7 +62,7 @@ test.describe('C2C включён: советы на карточке', () => {
     await expect(block.getByRole('listitem')).toHaveCount(tips.split('\n').filter((l) => l.trim()).length);
   });
 
-  test('при пустых настройках блока нет', async ({ page }) => {
+  test('with empty settings there is no block', async ({ page }) => {
     test.skip(tips.trim() !== '', 'советы заполнены');
     await page.goto(`/local/${listingId}`);
     await expect(page.getByTestId('listing-check-tips')).toHaveCount(0);

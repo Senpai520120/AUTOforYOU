@@ -1,7 +1,7 @@
 /**
- * E2E: пошук населеного пункту (задача 8.2, A3.2).
- * Стек e2e: C2C_ENABLED=true, подача відкрита; довідник — seed_regions (великі міста). Однойменні села,
- * нормалізацію апострофів і імпорт КАТОТТГ перевіряють Django-тести (local_listings/tests_places.py).
+ * E2E: locality search (task 8.2, A3.2).
+ * E2E stack: C2C_ENABLED=true, posting open; reference data — seed_regions (big cities). Same-name villages,
+ * apostrophe normalization and KATOTTG import are checked by Django tests (local_listings/tests_places.py).
  */
 import path from 'path';
 import type { Page, Request } from '@playwright/test';
@@ -18,10 +18,10 @@ async function cityBox(page: Page) {
   return box;
 }
 
-test.describe('Пошук населеного пункту (8.2)', () => {
+test.describe('Locality search (8.2)', () => {
   test.use({ storageState: storageStatePath('seller') });
 
-  test('успіх: клавіші ↓ + Enter обирають пункт, область підставляється, оголошення створюється', async ({ page }) => {
+  test('success: ↓ + Enter keys select the item, the region is filled in, the listing is created', async ({ page }) => {
     await page.goto('/local/new');
     await page.getByLabel('Марка').fill('Skoda');
     await page.getByLabel('Модель').fill('Fabia');
@@ -38,10 +38,10 @@ test.describe('Пошук населеного пункту (8.2)', () => {
     await expect(box).toHaveValue(/^Жмеринка/);
     await page.getByLabel('Опис').fill('[E2E] Пошук міста');
     await fillContactPhone(page, '+380501112299');
-    // 8.5: дві відмітки — правила і «не в розшуку, не в заставі»
+    // 8.5: two checkboxes — the rules and «not wanted, not pledged»
     await page.getByRole('checkbox', { name: /правилами/ }).check();
     await page.getByRole('checkbox', { name: /не в розшуку/ }).check();
-    // 8.4: без мінімуму фото форма не відправляється
+    // 8.4: without a minimum number of photos the form is not submitted
     await page.locator('input[type=file]').setInputFiles(path.join(__dirname, 'fixtures', 'car-1.jpg'));
     const created = page.waitForResponse((r) => r.url().endsWith('/api/v1/local/listings/') && r.request().method() === 'POST');
     await page.getByRole('button', { name: /Подати|Опублікувати|Надіслати/ }).last().click();
@@ -53,13 +53,13 @@ test.describe('Пошук населеного пункту (8.2)', () => {
     expect(typeof req.region).toBe('number');
   });
 
-  test('обхід: нічого не знайдено — підказка; без вибору форма не відправляється', async ({ page }) => {
+  test('bypass: nothing found — hint; without a selection the form is not submitted', async ({ page }) => {
     await page.goto('/local/new');
     const box = await cityBox(page);
     await box.fill('Неіснуючепоселення');
     await expect(page.getByText('Нічого не знайдено. Перевірте написання.')).toBeVisible();
     await page.getByLabel('Марка').fill('Skoda');
-    // 8.5: кнопка активна лише з обома відмітками — ставимо їх, щоб перевірити саме порожні поля
+    // 8.5: the button is active only with both checkboxes — we set them to check exactly the empty fields
     await page.getByRole('checkbox', { name: /правилами/ }).check();
     await page.getByRole('checkbox', { name: /не в розшуку/ }).check();
     await expectNoRequest(
@@ -68,13 +68,13 @@ test.describe('Пошук населеного пункту (8.2)', () => {
     );
   });
 
-  test('обхід: запит коротший за мінімум не надсилається', async ({ page }) => {
+  test('bypass: a request shorter than the minimum is not sent', async ({ page }) => {
     await page.goto('/local/new');
     const box = await cityBox(page);
     await expectNoRequest(page, isSearch, async () => { await box.fill('Ж'); }, 1000);
   });
 
-  test('обхід: місто з іншої області через API → 400', async ({ api }) => {
+  test('bypass: city from another region via API → 400', async ({ api }) => {
     const seller = await api('seller');
     const regions = await (await seller.get('/api/v1/local/regions/')).json();
     const [a, b] = regions as { id: number }[];
@@ -91,12 +91,14 @@ test.describe('Пошук населеного пункту (8.2)', () => {
   });
 });
 
-test.describe('Фільтр каталогу (8.2) @mobile', () => {
+test.describe('Catalog filter (8.2) @mobile', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test('у /ua обраний пошуком пункт потрапляє у фільтр (касанням на мобільному) @mobile', async ({ page }, testInfo) => {
-    // Емуляція WebKit (iPhone 13) на Windows: tap по пункту то таймаутить, то не доходить до вибору (3 спроби
-    // виправлення в 8.2: pointerdown, click, pointerup). У mobile-chrome проходить. Потрібна перевірка на реальному iPhone.
+  test('in /ua the item chosen by search gets into the filter (by tap on mobile) @mobile', async ({ page }, testInfo) => {
+    // WebKit emulation (iPhone 13) on Windows: a tap on an item sometimes times out, sometimes does not reach
+    // the choice
+    // (3 fix attempts in 8.2: pointerdown, click, pointerup). In mobile-chrome it passes. Needs a check on a
+    // real iPhone.
     test.fixme(testInfo.project.name === 'mobile-safari', '8.2-safari-tap → перевірити CityAutocomplete на реальному iOS');
     await page.goto('/ua');
     await openMobileFilters(page);

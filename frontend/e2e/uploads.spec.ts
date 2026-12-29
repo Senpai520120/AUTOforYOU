@@ -1,10 +1,10 @@
 /**
- * E2E: безпечне завантаження фото (задача 1.10).
+ * E2E: safe photo upload (task 1.10).
  *
- * - Успіх: продавець завантажує JPEG з GPS у своє оголошення; фото з'являється, файл
- *   віддається з uuid-іменем, `nosniff` і без EXIF.
- * - Обхід: HTML, перейменований у .jpg, і файл понад ліміт — видима помилка, фото не додається;
- *   фото трекінгу без авторизації недоступне ні через API, ні напряму з /media/.
+ * - Success: the seller uploads a JPEG with GPS to their listing; the photo appears, the file is served
+ *   with a uuid name, `nosniff` and without EXIF.
+ * - Bypass: HTML renamed to .jpg, and a file over the limit - a visible error, the photo is not added;
+ *   a tracking photo without authorization is unavailable neither via the API nor directly from /media/.
  */
 import fs from 'fs';
 import path from 'path';
@@ -14,13 +14,13 @@ import { expectNoRequest } from './helpers/network';
 
 const GPS_PHOTO = path.join(__dirname, 'fixtures', 'car-gps.jpg');
 const EXIF_MARKER = Buffer.from('Exif\0\0', 'binary');
-// Ліміт за замовчуванням — 8 МБ (UPLOAD_IMAGE_MAX_SIZE_MB; .env.e2e його не змінює).
+// The default limit is 8 MB (UPLOAD_IMAGE_MAX_SIZE_MB; .env.e2e does not change it).
 const OVER_LIMIT_BYTES = 9 * 1024 * 1024;
 
 type Img = { id: number; image: string | null };
 type Listing = { id: number; make: string; model: string; status?: string; images?: Img[] };
 
-test.describe('Фото оголошення: продавець', () => {
+test.describe('Listing photo: seller', () => {
   test.use({ storageState: storageStatePath('seller') });
 
   let listingId: number;
@@ -31,8 +31,9 @@ test.describe('Фото оголошення: продавець', () => {
     const mine = await seller.get('/api/v1/local/my-listings/');
     expect(mine.status()).toBe(200);
     const results: Listing[] = (await mine.json()).results;
-    // 4.3a (B2): фото в active-оголошенні відправляє його на повторну модерацію, тому фото-тести працюють на
-    // pending-оголошенні Toyota Camry (його статус від фото не змінюється), а не на спільному active Skoda.
+    // 4.3a (B2): a photo in an active listing sends it to re-moderation, so the photo tests work on the
+    // pending listing Toyota Camry (its status does not change from the photo), not on the shared active
+    // Skoda.
     const listing = results.find((l) => l.make === 'Toyota' && l.model === 'Camry' && l.status === 'pending');
     expect(listing, 'e2e_seed: pending-оголошення Toyota Camry продавця').toBeTruthy();
     listingId = listing!.id;
@@ -42,7 +43,7 @@ test.describe('Фото оголошення: продавець', () => {
   });
 
   test.afterEach(async ({ api }) => {
-    // Прибираємо все, що додав тест: інші спеки бачать оголошення з одним фото з сиду.
+    // We remove everything the test added: other specs see the listing with one photo from the seed.
     const seller = await api('seller');
     const detail = await seller.get(`/api/v1/local/listings/${listingId}/`);
     const images: Img[] = (await detail.json()).images;
@@ -52,10 +53,10 @@ test.describe('Фото оголошення: продавець', () => {
     }
   });
 
-  // 4.2: лічильник з підказкою лімітів — «Фото (1/15 · jpg/png/webp · до 8 МБ)».
+  // 4.2: the counter with the limits hint — «Фото (1/15 · jpg/png/webp · до 8 МБ)».
   const counter = (n: number) => new RegExp(`^Фото \\(${n}/15 ·`);
 
-  test('JPEG з GPS: фото з’являється, файл без EXIF, uuid-ім’я, nosniff', async ({ page }) => {
+  test('JPEG with GPS: the photo appears, the file has no EXIF, uuid name, nosniff', async ({ page }) => {
     const source = fs.readFileSync(GPS_PHOTO);
     expect(source.includes(EXIF_MARKER), 'фікстура має EXIF з GPS').toBe(true);
 
@@ -74,7 +75,7 @@ test.describe('Фото оголошення: продавець', () => {
 
     await expect(page.getByText(counter(initialIds.length + 1))).toBeVisible();
 
-    // Сериалізатор може віддати відносний шлях /media/… — база: адреса стенду.
+    // The serializer may return a relative path /media/… — the base is the stand address.
     const url = new URL(created.image!, page.url());
     expect(url.pathname).toMatch(/^\/media\/local_listings\/[0-9a-f]{32}\.jpg$/);
     expect(url.pathname).not.toContain('my-home');
@@ -86,7 +87,7 @@ test.describe('Фото оголошення: продавець', () => {
     expect((await file.body()).includes(EXIF_MARKER)).toBe(false);
   });
 
-  test.describe('F4: видалення фото можна скасувати', () => {
+  test.describe('F4: photo deletion can be undone', () => {
     const isDelete = (r: { url(): string; method(): string }) => r.method() === 'DELETE' && r.url().includes('/images/');
     const undo = (page: Page) => page.getByRole('button', { name: 'Повернути' });
     const ids = async (api: (r: 'seller') => Promise<APIRequestContext>) => {
@@ -109,7 +110,7 @@ test.describe('Фото оголошення: продавець', () => {
       return total;
     }
 
-    test('«Повернути» — фото на місці, запиту на видалення немає', async ({ page, api }) => {
+    test('«Повернути» — the photo is in place, there is no deletion request', async ({ page, api }) => {
       await page.clock.install();
       let deleted = 0;
       page.on('request', (r) => { if (isDelete(r)) deleted++; });
@@ -122,7 +123,7 @@ test.describe('Фото оголошення: продавець', () => {
       expect(await ids(api)).toHaveLength(total);
     });
 
-    test('без «Повернути» фото видаляється за 10 секунд', async ({ page, api }) => {
+    test('without «Повернути» the photo is deleted after 10 seconds', async ({ page, api }) => {
       await page.clock.install();
       const total = await openAndDelete(page, api);
       const sent = page.waitForResponse((r) => isDelete(r.request()));
@@ -132,13 +133,13 @@ test.describe('Фото оголошення: продавець', () => {
       expect(await ids(api)).toHaveLength(total - 1);
     });
 
-    test('закрита сторінка підтверджує видалення', async ({ page, api }) => {
+    test('a closed page confirms the deletion', async ({ page, api }) => {
       const total = await openAndDelete(page, api);
       await page.goto('/about');
       await expect.poll(async () => (await ids(api)).length).toBe(total - 1);
     });
 
-    test('відмова сервера: фото повертається з причиною', async ({ page, api }) => {
+    test('server refusal: the photo returns with a reason', async ({ page, api }) => {
       await page.clock.install();
       await page.route('**/images/*/', (route) => (isDelete(route.request())
         ? route.fulfill({ status: 400, json: { detail: 'Не можна видалити: причина.' } }) : route.continue()));
@@ -148,7 +149,7 @@ test.describe('Фото оголошення: продавець', () => {
       await expect(page.getByText(counter(total))).toBeVisible();
     });
 
-    test('останнє фото не видаляється: причина одразу, без запиту', async ({ page }) => {
+    test('the last photo is not deleted: the reason at once, without a request', async ({ page }) => {
       expect(initialIds, 'сид: одне фото').toHaveLength(1);
       await page.goto(`/local/${listingId}/edit`);
       await page.getByRole('button', { name: 'Видалити фото 1' }).click();
@@ -158,7 +159,7 @@ test.describe('Фото оголошення: продавець', () => {
     });
   });
 
-  test('HTML під виглядом .jpg і файл понад ліміт — помилка, фото не додається', async ({ page }) => {
+  test('HTML disguised as .jpg and a file over the limit - an error, the photo is not added', async ({ page }) => {
     await page.goto(`/local/${listingId}/edit`);
     await expect(page.getByText(counter(initialIds.length))).toBeVisible();
     const input = page.locator('input[type="file"]');
@@ -173,8 +174,9 @@ test.describe('Фото оголошення: продавець', () => {
     expect((await rejectedHtml).status()).toBe(400);
     await expect(page.getByText(/«evil\.jpg»: Файл не є зображенням/)).toBeVisible();
 
-    // 4.2: файл понад ліміт відсікає форма (ліміт з /local/config/), запиту на сервер немає.
-    // Серверну перевірку розміру покривають backend-тести core/uploads.
+    // 4.2: a file over the limit is cut off by the form (limit from /local/config/), there is no request to the
+    // server.
+    // The server-side size check is covered by the backend tests core/uploads.
     const big = Buffer.concat([fs.readFileSync(GPS_PHOTO), Buffer.alloc(OVER_LIMIT_BYTES)]);
     await expectNoRequest(
       page,
@@ -187,9 +189,9 @@ test.describe('Фото оголошення: продавець', () => {
   });
 });
 
-test.describe('Фото трекінгу: приватна віддача', () => {
-  test.fixme('2.8 → модуль заморожено до 2.9/2.10/2.11/3.3: watcher отримує фото; аноніму 401; прямі шляхи до файлу — 404 від nginx', async ({ request, api }) => {
-    // e2e_seed: контейнер покупця (buyer — watcher) з подією, у якої є фото.
+test.describe('Tracking photo: private serving', () => {
+  test.fixme('2.8 → module frozen until 2.9/2.10/2.11/3.3: watcher gets the photo; anonymous 401; direct paths - 404 nginx', async ({ request, api }) => {
+    // e2e_seed: the buyer's container (buyer - watcher) with an event that has photos.
     const buyer = await api('buyer');
     const list = await buyer.get('/api/v1/shipments/');
     expect(list.status()).toBe(200);
@@ -203,7 +205,7 @@ test.describe('Фото трекінгу: приватна віддача', () =
     const photoUrl = events.find((e) => e.photo)?.photo;
     expect(photoUrl, 'e2e_seed: подія з фото').toMatch(/^\/api\/v1\/shipments\/\d+\/events\/\d+\/photo\/$/);
 
-    // Watcher: Django перевіряє права, файл віддає nginx через X-Accel-Redirect.
+    // Watcher: Django checks the rights, nginx serves the file via X-Accel-Redirect.
     const own = await buyer.get(photoUrl!);
     expect(own.status()).toBe(200);
     expect(own.headers()['content-type']).toBe('image/jpeg');
@@ -219,7 +221,7 @@ test.describe('Фото трекінгу: приватна віддача', () =
     for (const direct of [`/media/tracking_photos/${fileName}`, `/protected-media/tracking_photos/${fileName}`]) {
       const res = await request.get(direct);
       expect(res.status(), direct).toBe(404);
-      // Відповідь саме nginx, а не сторінка 404 від Next.
+      // The response comes from nginx itself, not from a 404 page of Next.
       expect(res.headers()['x-powered-by'], direct).toBeUndefined();
       expect(await res.text(), direct).toContain('<center>nginx</center>');
     }

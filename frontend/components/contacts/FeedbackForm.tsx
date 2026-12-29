@@ -1,6 +1,6 @@
 'use client';
 /**
- * Форма звернення на /contacts (9.37). Гість або вошедший; той самий антиспам, що й у заявки.
+ * The feedback form on /contacts (9.37). A guest or a signed-in user; the same anti-spam as for the lead.
  */
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -46,10 +46,10 @@ export default function FeedbackForm() {
   const [sent, setSent] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [general, setGeneral] = useState('');
-  // Росте при кожній невдалій відправці: фокус іде на перше поле з помилкою.
+  // Grows with each failed submission: focus goes to the first field with an error.
   const [focusTick, setFocusTick] = useState(0);
 
-  // Передзаповнення з профілю: лише поки людина сама не чіпала поле.
+  // Pre-filling from the profile: only until the person touches the field themselves.
   useEffect(() => {
     if (!user) return;
     if (!touched.current.name) setName([user.first_name, user.last_name].filter(Boolean).join(' '));
@@ -95,7 +95,7 @@ export default function FeedbackForm() {
       }
     } finally {
       setSubmitting(false);
-      captcha.bump(); // токен одноразовий: новий після кожної відповіді сервера
+      captcha.bump(); // token is one-time: a new one after each server response
     }
   };
 
@@ -165,7 +165,7 @@ export default function FeedbackForm() {
         <FieldError id="feedback-consent-err" text={errors.consent} />
       </div>
 
-      {/* Honeypot: у режимі honeypot поле малює Captcha, в інших — тут. */}
+      {/* Honeypot: in honeypot mode the Captcha draws the field, in the others — here. */}
       {config?.captcha.provider !== 'honeypot' && (
         <div aria-hidden="true" style={{ position: 'absolute', left: '-10000px', width: 1, height: 1, overflow: 'hidden' }}>
           <input type="text" name="website" tabIndex={-1} autoComplete="off" defaultValue=""

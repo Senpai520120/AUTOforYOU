@@ -46,7 +46,7 @@ export default function MyDataPage() {
         `Видалення акаунта заплановано на ${formatDate(deletion_scheduled_for)}. `
         + 'До цієї дати можна увійти й скасувати видалення.',
       );
-      // Сервер уже відкликав сесії й видалив cookie: повне перезавантаження очищає дані вкладки.
+      // The server has already revoked the sessions and deleted the cookie: a full reload clears the tab's data.
       window.location.assign('/');
     } catch (err) {
       if (err instanceof ApiError && err.status === 400) {

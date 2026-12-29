@@ -1,15 +1,16 @@
-// Ядро побудови schema.org-розмітки (задача 9.54): чисті функції без імпортів сайту,
-// щоб їх можна було перевіряти без браузера (e2e/seo.spec.ts). Назву, адресу сайту й реквізити приймають параметрами.
+// The core of building schema.org markup (task 9.54): pure functions without the site's imports,
+// so that they can be checked without a browser (e2e/seo.spec.ts). The name, site address and details are
+// passed as parameters.
 
 export type JsonLd = Record<string, unknown>;
 
 const CONTEXT = 'https://schema.org';
 
 /**
- * JSON для вставки в `<script type="application/ld+json">`.
+ * JSON for insertion into `<script type="application/ld+json">`.
  *
- * Текст із адмінки (назва, адреса) не повинен закрити тег: `<`, `>`, `&` і роздільники рядків
- * U+2028/2029 замінюються на \uXXXX. JSON.parse повертає вихідний рядок без змін.
+ * Text from the admin (name, address) must not close the tag: `<`, `>`, `&` and the line separators
+ * U+2028/2029 are replaced by \uXXXX. JSON.parse returns the original string unchanged.
  */
 export function jsonLdString(data: JsonLd): string {
   return JSON.stringify(data)
@@ -22,7 +23,7 @@ export function jsonLdString(data: JsonLd): string {
 
 const clean = (v: string | null | undefined) => (typeof v === 'string' ? v.trim() : '');
 
-/** Лише http(s)-посилання: щось інше (javascript:, порожнє) у sameAs не потрапляє. */
+/** Only http(s) links: anything else (javascript:, empty) does not get into sameAs. */
 function httpUrl(v: string | null | undefined): string {
   const s = clean(v);
   try {
@@ -35,11 +36,11 @@ function httpUrl(v: string | null | undefined): string {
 
 export interface SiteIdentity {
   name: string;
-  /** Адреса сайту без кінцевого слеша. */
+  /** The site address without a trailing slash. */
   url: string;
 }
 
-/** Реквізити й контакти з налаштувань сайту; будь-яке поле може бути порожнім. */
+/** Details and contacts from the site settings; any field may be empty. */
 export interface OrgFields {
   legalName?: string;
   telephone?: string;
@@ -48,7 +49,7 @@ export interface OrgFields {
   sameAs?: string;
 }
 
-/** Organization: порожні значення в розмітку не виводяться. */
+/** Organization: empty values are not output to the markup. */
 export function buildOrganizationLd(site: SiteIdentity, f: OrgFields = {}): JsonLd {
   const legalName = clean(f.legalName);
   const telephone = clean(f.telephone);
@@ -74,11 +75,14 @@ export function buildWebsiteLd(site: SiteIdentity): JsonLd {
 
 export interface Crumb {
   name: string;
-  /** Шлях сайту без query ('/', '/prigon'). */
+  /** The site path without query ('/', '/prigon'). */
   path: string;
 }
 
-/** BreadcrumbList: позиції з 1 без пропусків, адреси абсолютні. Крихти з порожньою назвою відкидаються. */
+/**
+ * BreadcrumbList: positions from 1 without gaps, the addresses are absolute. Crumbs with an empty name are
+ * discarded.
+ */
 export function buildBreadcrumbLd(siteUrl: string, crumbs: Crumb[]): JsonLd {
   const items = crumbs.filter((c) => clean(c.name));
   return {
@@ -142,7 +146,10 @@ export interface FaqEntry {
   answer: string;
 }
 
-/** FAQPage: лише записи з непорожніми питанням і відповіддю; без записів — null (розмітку не виводимо). */
+/**
+ * FAQPage: only entries with a non-empty question and answer; without entries — null (the markup is not
+ * output).
+ */
 export function buildFaqLd(items: FaqEntry[]): JsonLd | null {
   const valid = items.filter((i) => clean(i.question) && clean(i.answer));
   if (!valid.length) return null;

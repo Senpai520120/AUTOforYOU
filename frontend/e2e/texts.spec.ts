@@ -1,10 +1,11 @@
 /**
- * E2E: тексти та контакти з налаштувань, єдина українська мова (задача 6.4).
+ * E2E: texts and contacts from settings, the single Ukrainian language (task 6.4).
  *
- * Серверні сторінки (/rules, /refund, підвал, головна) беруть дані з API на сервері Next, тому
- * page.route їх не перехоплює: значення порівнюються з відповіддю того самого API (request),
- * а стани, які потребують іншого .env (PAYMENTS_ENABLED=false) або порожніх налаштувань, —
- * test.fixme з посиланням на задачу. Клієнтські запити (/me/telegram) емулюються через page.route.
+ * Server pages (/rules, /refund, footer, home) take data from the API on the Next server, so
+ * page.route does not intercept them: values are compared with the response of the same API (request),
+ * and states that need another .env (PAYMENTS_ENABLED=false) or empty settings are test.fixme with a link to
+ * the task.
+ * Client requests (/me/telegram) are emulated via page.route.
  */
 import { test, expect, storageStatePath } from './fixtures';
 import { ONE_LOOK, PAGE_CACHE } from './helpers/timeouts';
@@ -12,12 +13,12 @@ import { ONE_LOOK, PAGE_CACHE } from './helpers/timeouts';
 const API = process.env.E2E_API_URL ?? 'http://localhost';
 const RU = /[ыэъё]/;
 
-test.describe('Гість: контакти та налаштування', () => {
+test.describe('Guest: contacts and settings', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test('успіх: підвал показує телефон, email і адресу з налаштувань (сид e2e)', async ({ page }) => {
-    // Підвал кешує налаштування 60 с: якщо «/» відкрили до e2e_seed (перевірка готовності стеку),
-    // перша хвилина може віддати порожні реквізити — перезавантажуємо, доки кеш не оновиться.
+  test('success: the footer shows the phone, email and address from the settings (e2e seed)', async ({ page }) => {
+    // The footer caches settings for 60 s: if «/» was opened before e2e_seed (stack readiness check),
+    // the first minute may return empty details - we reload until the cache updates.
     test.setTimeout(120_000);
     const requisites = page.getByTestId('footer-requisites');
     await expect(async () => {
@@ -28,7 +29,7 @@ test.describe('Гість: контакти та налаштування', () =
     await expect(requisites).toContainText('вул. Тестова, 1');
   });
 
-  test('обхід: у підвалі немає плейсхолдерів «[… — заповнити]»', async ({ page }) => {
+  test('bypass: the footer has no placeholders «[… — заповнити]»', async ({ page }) => {
     await page.goto('/');
     const footer = page.locator('footer');
     await expect(footer).toContainText('AUTOforYOU');
@@ -37,9 +38,9 @@ test.describe('Гість: контакти та налаштування', () =
     expect(text).not.toMatch(/\[[^\]]*(…|\.\.\.)[^\]]*\]/);
   });
 
-  test.fixme('обхід: порожні контакти — рядок реквізитів не виводиться (6.4 → потрібен стек з порожніми SiteSettings)', async () => {});
+  test.fixme('bypass: empty contacts - the details row is not output (6.4 → needs a stack with empty SiteSettings)', async () => {});
 
-  test('успіх: /rules підставляє ліміти з конфігурації й не містить літералу', async ({ page, request }) => {
+  test('success: /rules substitutes the limits from the configuration and does not contain a literal', async ({ page, request }) => {
     const cfg = await (await request.get(`${API}/api/v1/site-settings/`)).json();
     await page.goto('/rules');
     const body = await page.locator('body').innerText();
@@ -49,7 +50,7 @@ test.describe('Гість: контакти та налаштування', () =
     expect(body).not.toContain('30 днів з моменту публікації');
   });
 
-  test('успіх: /refund показує тарифи з API при увімкнених платежах', async ({ page, request }) => {
+  test('success: /refund shows the rates from the API when payments are on', async ({ page, request }) => {
     const cfg = await (await request.get(`${API}/api/v1/site-settings/`)).json();
     test.skip(cfg.payments_enabled !== true, 'PAYMENTS_ENABLED=false: таблиці немає, див. наступний тест');
     const tariffs = await (await request.get(`${API}/api/v1/local/tariffs/`)).json();
@@ -60,7 +61,7 @@ test.describe('Гість: контакти та налаштування', () =
     for (const t of tariffs) await expect(table).toContainText(t.name);
   });
 
-  test('обхід: /refund при PAYMENTS_ENABLED=false — повідомлення замість таблиці', async ({ page, request }) => {
+  test('bypass: /refund with PAYMENTS_ENABLED=false - a message instead of the table', async ({ page, request }) => {
     const cfg = await (await request.get(`${API}/api/v1/site-settings/`)).json();
     test.skip(cfg.payments_enabled === true, 'стек з PAYMENTS_ENABLED=true; потрібен стек з false (6.4)');
     await page.goto('/refund');
@@ -68,7 +69,7 @@ test.describe('Гість: контакти та налаштування', () =
     await expect(page.getByTestId('refund-tariffs')).toHaveCount(0);
   });
 
-  test('13.5: примітка про неперевірені тарифи — біля сум, а не в тексті hero чи підвалі', async ({ page, request }) => {
+  test('13.5: a note about unverified rates - next to the sums, not in the hero text or the footer', async ({ page, request }) => {
     const rates = await (await request.get(`${API}/api/v1/pricing/rates/`)).json();
     expect(rates.is_demo).toBe(true); // e2e_seed leaves the tariffs unverified
     await page.goto('/');
@@ -77,7 +78,7 @@ test.describe('Гість: контакти та налаштування', () =
     await expect(page.locator('body')).not.toContainText('Тестові тарифи');
   });
 
-  test('обхід: на головній немає цифр ставок і назв портів', async ({ page }) => {
+  test('bypass: the home page has no rate numbers and port names', async ({ page }) => {
     await page.goto('/');
     // The example is a stored calculation: its rates come from the API, not from the texts of the page (13.17).
     // Read from a copy: a block removed from the live page comes back when React hydrates it.
@@ -94,10 +95,10 @@ test.describe('Гість: контакти та налаштування', () =
   });
 });
 
-test.describe('Покупець: /me/telegram і /me/shipments', () => {
+test.describe('Buyer: /me/telegram and /me/shipments', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
-  test('успіх: ім’я бота і «діє до HH:MM» беруться з відповіді link-token', async ({ page }) => {
+  test('success: the bot name and «діє до HH:MM» are taken from the link-token response', async ({ page }) => {
     await page.route('**/api/v1/telegram/link-token/', (route) =>
       route.fulfill({
         json: {
@@ -116,7 +117,7 @@ test.describe('Покупець: /me/telegram і /me/shipments', () => {
     await expect(page.getByText(/Посилання діє до \d{2}:\d{2}/)).toBeVisible();
   });
 
-  test('помилка: link: null — «ще не налаштований» і немає посилання з t.me/?start', async ({ page }) => {
+  test('error: link: null — «ще не налаштований» and no link with t.me/?start', async ({ page }) => {
     await page.route('**/api/v1/telegram/link-token/', (route) =>
       route.fulfill({
         json: { configured: false, bot_username: null, token: null, expires_at: null, link: null, note: null },
@@ -128,8 +129,8 @@ test.describe('Покупець: /me/telegram і /me/shipments', () => {
     await expect(page.locator('a[href^="https://t.me/?"], a[href="https://t.me/"]')).toHaveCount(0);
   });
 
-  // /me/shipments — замороженій модуль (2.8): без SHIPMENTS_ENABLED сторінка дає 404.
-  test('успіх: порожній стан контейнерів показує контакт менеджера з налаштувань', async ({ page, request }) => {
+  // /me/shipments - a frozen module (2.8): without SHIPMENTS_ENABLED the page gives 404.
+  test('success: the empty state of containers shows the manager contact from the settings', async ({ page, request }) => {
     const cfg = await (await request.get(`${API}/api/v1/site-settings/`)).json();
     test.skip(cfg.shipments_enabled !== true, 'SHIPMENTS_ENABLED=false: /me/shipments віддає 404 (2.8)');
     await page.route('**/api/v1/auth/me/shipments/**', (route) => route.fulfill({ json: { count: 0, results: [] } }));
@@ -140,7 +141,7 @@ test.describe('Покупець: /me/telegram і /me/shipments', () => {
     await expect(page.getByText('Зверніться до менеджера, щоб додати контейнер: +380670000001 (E2E менеджер)')).toBeVisible();
   });
 
-  test('обхід: без контакту менеджера — текст без виду «: » і без вигаданого номера', async ({ page, request }) => {
+  test('bypass: without a manager contact - a text without the look of «: » and without an invented number', async ({ page, request }) => {
     const cfg = await (await request.get(`${API}/api/v1/site-settings/`)).json();
     test.skip(cfg.shipments_enabled !== true, 'SHIPMENTS_ENABLED=false: /me/shipments віддає 404 (2.8)');
     await page.route('**/api/v1/auth/me/shipments/**', (route) => route.fulfill({ json: { count: 0, results: [] } }));
@@ -151,7 +152,7 @@ test.describe('Покупець: /me/telegram і /me/shipments', () => {
   });
 });
 
-test.describe('Мова інтерфейсу', () => {
+test.describe('Interface language', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
   const PUBLIC = ['/', '/listings', '/ua', '/calculator', '/rules', '/refund'];
@@ -171,7 +172,7 @@ test.describe('Мова інтерфейсу', () => {
     });
   }
 
-  test('шапка не містить «Перекупам UA»', async ({ page }) => {
+  test('the header does not contain «Перекупам UA»', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('header')).not.toContainText('Перекупам');
   });

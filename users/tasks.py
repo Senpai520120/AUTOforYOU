@@ -1,4 +1,4 @@
-"""Фоновые задачи пользователей (задача 1.7)."""
+"""Background tasks of users (task 1.7)."""
 import logging
 
 from celery import shared_task
@@ -10,10 +10,11 @@ from integrations.tasks import EMAIL_MAX_RETRIES, EMAIL_RETRY_BACKOFF, EMAIL_RET
 logger = logging.getLogger(__name__)
 
 
-# Пакетная задача: глобальный лимит 120/180 с (CELERY_TASK_SOFT_TIME_LIMIT) мал для большого объёма, поэтому свой лимит.
+# Batch task: the global limit 120/180 s (CELERY_TASK_SOFT_TIME_LIMIT) is too small for a large volume, so it
+# has its own limit.
 @shared_task(soft_time_limit=900, time_limit=960)
 def flush_expired_tokens():
-    """Чистит просроченные JWT в blacklist и сессии Django (01-Q1). Раз в сутки."""
+    """Cleans expired JWTs from the blacklist and Django sessions (01-Q1). Once a day."""
     from . import email_change, sessions
 
     email_change.purge_expired()
@@ -50,7 +51,8 @@ def lift_expired_bans():
     name='users.tasks.send_password_reset_email_task',
 )
 def send_password_reset_email_task(email):
-    """Письмо сброса: поиск аккаунта и отправка в воркере, чтобы запрос не выдавал, есть ли аккаунт."""
+    """Reset email: the account lookup and sending happen in the worker, so the request does not reveal whether an
+account exists."""
     from django.contrib.auth import get_user_model
 
     from .emails import send_password_reset_email
@@ -59,19 +61,21 @@ def send_password_reset_email_task(email):
     lift_expired_ban_of(email__iexact=email)
     user = get_user_model().objects.filter(email__iexact=email, is_active=True).first()
     if user is not None:
-        # Прямая доставка: воркер уже в фоне, второй .delay потерялся бы при сбое брокера;
-        # ошибка SMTP пробрасывается, ResilientTask повторяет задачу.
+        # Direct delivery: the worker is already in the background, a second .delay would be lost on a broker failure;
+        # the SMTP error is propagated, ResilientTask retries the task.
         send_password_reset_email(user, direct=True)
 
 
-# Пакетная задача: глобальный лимит 120/180 с (CELERY_TASK_SOFT_TIME_LIMIT) мал для большого объёма, поэтому свой лимит.
+# Batch task: the global limit 120/180 s (CELERY_TASK_SOFT_TIME_LIMIT) is too small for a large volume, so it
+# has its own limit.
 @shared_task(bind=True, max_retries=3, soft_time_limit=900, time_limit=960)
 def anonymize_due_accounts(self):
-    """Раз в сутки: аккаунты, у которых истёк период отмены, обезличиваются (1.8, Q3).
+    """Once a day: accounts whose cancellation period has expired are anonymized (1.8, Q3).
 
-    Период - SiteSettings.account_deletion_grace_days. Ошибка одного аккаунта не останавливает
-    остальные; в лог - только pk и тип ошибки. A deadlock (anonymization changes a unique field, so it takes
-    the full row lock) is retried: the accounts done already are not picked up again.
+    The period is SiteSettings.account_deletion_grace_days. One account's error does not stop
+    the others; only the pk and the error type go to the log. A deadlock (anonymization changes a unique
+    field, so it takes
+    the full row lock) is retried: the accounts already done are not picked up again.
     """
     from datetime import timedelta
 
@@ -90,7 +94,7 @@ def anonymize_due_accounts(self):
         try:
             done += anonymize_user(user, due_before=cutoff)
         except Exception as exc:
-            logger.error('anonymize_due_accounts: user=%s не обезличен: %s', user.pk, type(exc).__name__)
+            logger.error('anonymize_due_accounts: user=%s not anonymized: %s', user.pk, type(exc).__name__)
             if isinstance(exc, OperationalError):
                 conflict = exc
     if conflict:

@@ -50,7 +50,7 @@ urlpatterns = [
     path('token/refresh/', CookieTokenRefreshView.as_view(), name='token-refresh'),
     path('token/logout/', LogoutView.as_view(), name='token-logout'),
     path('token/logout-all/', LogoutAllView.as_view(), name='token-logout-all'),
-    # SSO-1: при OIDC_ENABLED=false view отдают 404 (флаг читается на запрос, а не при импорте urls).
+    # SSO-1: when OIDC_ENABLED=false the views return 404 (the flag is read per request, not at urls import).
     path('oidc/start/', OidcStartView.as_view(), name='auth-oidc-start'),
     path('oidc/callback/', OidcCallbackView.as_view(), name='auth-oidc-callback'),
     path('oidc/logout/', OidcLogoutView.as_view(), name='auth-oidc-logout'),
@@ -66,7 +66,7 @@ urlpatterns = [
     path('password-change/', PasswordChangeView.as_view(), name='auth-password-change'),
     path('profile/', ProfileView.as_view(), name='auth-profile'),
     path('profile/cancel-deletion/', CancelDeletionView.as_view(), name='auth-profile-cancel-deletion'),
-    # Личный кабинет
+    # Personal account
     path('me/email/', EmailChangeView.as_view(), name='me-email'),
     path('me/sessions/', SessionListView.as_view(), name='me-sessions'),
     path('me/sessions/end-others/', EndOtherSessionsView.as_view(), name='me-sessions-end-others'),

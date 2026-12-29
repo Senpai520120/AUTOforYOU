@@ -12,13 +12,13 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
-    // Артефакты Playwright. HTML-отчёт — это ~500 КБ инлайн-JS в одном
-    // файле: без этих правил `npm run lint` даёт сотни ошибок в сгенерированном
-    // коде и заглушает реальные предупреждения по исходникам.
+    // Playwright artifacts. The HTML report is ~500 KB of inline JS in a single
+    // file: without these rules `npm run lint` gives hundreds of errors in generated
+    // code and drowns out the real warnings for the source files.
     "playwright-report/**",
     "test-results/**",
     "blob-report/**",
-    // Сборка Storybook (11.15): сгенерированный бандл.
+    // Storybook build (11.15): the generated bundle.
     "storybook-static/**",
   ]),
   {
@@ -31,7 +31,7 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    // Playwright-фикстуры принимают колбэк `use(...)`: это не React-хук.
+    // Playwright fixtures accept a `use(...)` callback: this is not a React hook.
     files: ["e2e/**/*.ts"],
     rules: {
       "react-hooks/rules-of-hooks": "off",

@@ -23,7 +23,7 @@ export default function B2BPage() {
   const load = useCallback(() => {
     setFetching(true);
     setError(null);
-    // Без .catch збій завантаження був би unhandled rejection і порожньою дошкою «лотів немає».
+    // Without .catch a loading failure would be an unhandled rejection and an empty board "no lots".
     void listingsApi.b2bBoard({}).then(setData).catch(setError).finally(() => setFetching(false));
   }, []);
 

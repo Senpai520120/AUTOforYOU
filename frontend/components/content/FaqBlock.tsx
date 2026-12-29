@@ -7,8 +7,8 @@ interface Props {
 }
 
 /**
- * FAQ на нативних <details>: працює без JS. Текст відповіді виводиться як текст React
- * (екранується), переноси рядків — через whitespace-pre-line. HTML з адмінки не інтерпретується.
+ * FAQ on native <details>: works without JS. The answer text is output as React text
+ * (escaped), line breaks via whitespace-pre-line. HTML from the admin is not interpreted.
  */
 export default function FaqBlock({ items, testId = 'faq-block' }: Props) {
   if (items.length === 0) return null;

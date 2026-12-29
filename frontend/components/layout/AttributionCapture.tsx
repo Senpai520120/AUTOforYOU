@@ -10,7 +10,7 @@ function Inner() {
   return null;
 }
 
-/** Зберігає джерело заходу (Н-26). Нічого не рендерить. */
+/** Saves the source of the visit (Н-26). Renders nothing. */
 export default function AttributionCapture() {
   return <Suspense fallback={null}><Inner /></Suspense>;
 }

@@ -4,7 +4,7 @@ import { Info, X } from 'lucide-react';
 import { FLASH_KEY } from '@/lib/deletion';
 import { ICON_STROKE } from '@/lib/utils';
 
-/** Одноразове повідомлення після переходу (наприклад, «видалення акаунта заплановано»). */
+/** A one-time message after a navigation (e.g. «видалення акаунта заплановано»). */
 export default function FlashMessage() {
   const [text, setText] = useState('');
 
@@ -16,7 +16,7 @@ export default function FlashMessage() {
         setText(value);
       }
     } catch {
-      // sessionStorage недоступний
+      // sessionStorage unavailable
     }
   }, []);
 

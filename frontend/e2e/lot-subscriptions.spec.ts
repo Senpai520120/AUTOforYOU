@@ -28,10 +28,10 @@ async function clearE2ESubscriptions(api: APIRequestContext) {
   }
 }
 
-test.describe('Підписки на лоти: покупець', () => {
+test.describe('Lot subscriptions: buyer', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
-  test('успіх: фільтр каталогу → «Зберегти пошук» → підписка в кабінеті → видалення', async ({ page, api }) => {
+  test('success: catalog filter → «Зберегти пошук» → subscription in the account → deletion', async ({ page, api }) => {
     test.skip(!lotsEnabled, 'стек без LOTS_ENABLED');
     await clearE2ESubscriptions(await api('buyer'));
     const name = '[E2E] Лоти BMW';
@@ -57,14 +57,14 @@ test.describe('Підписки на лоти: покупець', () => {
     await expect(row).toHaveCount(0);
   });
 
-  test('обхід: поки лоти вимкнені, API не приймає підписку', async ({ api }) => {
+  test('bypass: while lots are disabled, the API does not accept a subscription', async ({ api }) => {
     test.skip(lotsEnabled, 'стек з LOTS_ENABLED');
     const buyer = await api('buyer');
     const response = await buyer.post(API, { data: { name: '[E2E] Лоти', kind: 'lot', filters: { make: 'BMW' } } });
     expect(response.status()).toBe(404);
   });
 
-  test('кабінет: підписка на лоти веде в каталог лотів, сповіщення вимикаються', async ({ page }) => {
+  test('account: a lot subscription leads to the lot catalog, notifications are turned off', async ({ page }) => {
     const subscription = {
       id: 1, kind: 'lot', name: '[E2E] Лоти BMW', notify: true, last_notified_at: null,
       created_at: '2026-12-01T10:00:00Z', filters: { make: 'BMW', max_price: '20000', currency: 'USD' },
@@ -91,10 +91,10 @@ test.describe('Підписки на лоти: покупець', () => {
   });
 });
 
-test.describe('Підписки на лоти: гість', () => {
+test.describe('Lot subscriptions: guest', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test('обхід: «Зберегти пошук» веде на вхід і нічого не відправляє', async ({ page }) => {
+  test('bypass: «Зберегти пошук» leads to login and sends nothing', async ({ page }) => {
     test.skip(!lotsEnabled, 'стек без LOTS_ENABLED');
     await page.goto('/listings?search=BMW');
     await expectNoRequest(page, (r) => r.url().includes(API), async () => {

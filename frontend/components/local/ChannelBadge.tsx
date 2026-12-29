@@ -1,5 +1,6 @@
-// Бейдж «від @канал» (задача 9.57): оголошення внесено вручну з Telegram-каналу за згодою його власника.
-// Перевірка імені й побудова посилання - у lib/channel.ts.
+// Badge «від @канал» (task 9.57): the listing was entered manually from a Telegram channel with the consent
+// of its owner.
+// The name check and link building are in lib/channel.ts.
 import { channelUrl } from '@/lib/channel';
 
 export default function ChannelBadge({ channel, className = '' }: { channel?: string | null; className?: string }) {

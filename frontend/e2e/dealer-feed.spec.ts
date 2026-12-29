@@ -39,16 +39,16 @@ async function stubFeed(page: Page, state: { feed: object | null; runs: object[]
   return state;
 }
 
-test.describe('Файл дилера за адресою', () => {
+test.describe('Dealer file by address', () => {
   test.beforeEach(async ({ request }) => {
     const flags = await (await request.get('/api/v1/site-settings/')).json();
     test.skip(!flags.c2c_enabled || !flags.dealer_feed_enabled, 'C2C або DEALER_FEED_ENABLED вимкнено на цьому стеку');
   });
 
-  test.describe('дилер', () => {
+  test.describe('dealer', () => {
     test.use({ storageState: storageStatePath('dealer') });
 
-    test('додає файл, оновлює зараз і бачить результат @mobile', async ({ page }) => {
+    test('adds a file, updates it now and sees the result @mobile', async ({ page }) => {
       const state = await stubFeed(page, { feed: null, runs: [] });
       await page.route(RUN_API, route => {
         const answer = { ...state };
@@ -84,7 +84,7 @@ test.describe('Файл дилера за адресою', () => {
       )).toBeLessThanOrEqual(0);
     });
 
-    test('адреса без https не надсилається', async ({ page }) => {
+    test('an address without https is not sent', async ({ page }) => {
       await stubFeed(page, { feed: null, runs: [] });
       await page.goto('/me/local-listings/import');
       const block = page.getByRole('region', { name: 'Оновлювати з файлу за адресою' });
@@ -99,7 +99,7 @@ test.describe('Файл дилера за адресою', () => {
         (input: HTMLInputElement) => input.validity.patternMismatch)).toBe(true);
     });
 
-    test('бачить паузу та причину і може прибрати файл', async ({ page }) => {
+    test('sees the pause and the reason, and can remove the file', async ({ page }) => {
       await stubFeed(page, { feed: { ...FEED, paused: true }, runs: [REFUSED] });
       await page.goto('/me/local-listings/import');
       const block = page.getByRole('region', { name: 'Оновлювати з файлу за адресою' });
@@ -111,7 +111,7 @@ test.describe('Файл дилера за адресою', () => {
       await expect(block.getByLabel('Адреса файлу CSV')).toHaveValue('');
     });
 
-    test('вимкнений адміністратором файл не можна ні оновити, ні прибрати', async ({ page }) => {
+    test('a file disabled by the administrator cannot be updated or removed', async ({ page }) => {
       await stubFeed(page, { feed: { ...FEED, switched_off: true }, runs: [] });
       await page.goto('/me/local-listings/import');
       const block = page.getByRole('region', { name: 'Оновлювати з файлу за адресою' });
@@ -121,10 +121,10 @@ test.describe('Файл дилера за адресою', () => {
     });
   });
 
-  test.describe('не дилер', () => {
+  test.describe('not a dealer', () => {
     test.use({ storageState: storageStatePath('buyer') });
 
-    test('не має блоку, а сервер відмовляє', async ({ page }) => {
+    test('has no block, and the server refuses', async ({ page }) => {
       await page.goto('/me/local-listings/import');
       await expect(page.getByText('Завантаження доступне перевіреним дилерам')).toBeVisible();
       await expect(page.getByLabel('Адреса файлу CSV')).toHaveCount(0);

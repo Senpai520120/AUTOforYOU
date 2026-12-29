@@ -1,6 +1,8 @@
 /**
- * Direct dialogs without an ad (task 9.71). The e2e stack runs with DIRECT_MESSAGES_ENABLED=true; the master is
- * the seeded "[E2E] Майстер" (seller@e2e.test). The client is a writer-*@e2e.test of its own per project and
+ * Direct dialogs without an ad (task 9.71). The e2e stack runs with DIRECT_MESSAGES_ENABLED=true; the master
+ * is
+ * the seeded "[E2E] Майстер" (seller@e2e.test). The client is a writer-*@e2e.test of its own for each
+ * project and
  * retry: e2e_seed removes their dialogs, so the window of the first message appears in every run.
  */
 import { test, expect, storageStatePath } from './fixtures';
@@ -15,7 +17,7 @@ test.beforeEach(async ({ request }) => {
   test.skip(!config.direct_messages_enabled || !config.services_enabled, 'direct messages are off');
 });
 
-test('клієнт пише майстру зі сторінки, майстер відповідає, повторне «Написати» відкриває той самий діалог @mobile',
+test('client writes to the master from the page, master replies, repeated «Написати» opens the same dialog @mobile',
   async ({ page, browser }, testInfo) => {
     const text = `[E2E] Чи працюєте в суботу ${Date.now()}`;
     await page.goto('/login');

@@ -1,4 +1,4 @@
-"""Журнал згод (1.14): запис згод з поточною версією документів із SiteSettings."""
+"""Consent journal (1.14): records consents with the current document versions from SiteSettings."""
 import logging
 
 from site_settings.models import SiteSettings
@@ -9,9 +9,9 @@ logger = logging.getLogger(__name__)
 
 
 def record_consents(user, documents, method, lead=None, partner_name=''):
-    """Пише по запису на кожен документ. user=None для гостя. Викликати всередині
-    transaction.atomic створення сутності, щоб відкат не лишав «висячих» записів.
-    Контактні дані й IP у запис не потрапляють."""
+    """Writes one record per document. user=None for a guest. Call it inside
+    transaction.atomic of the entity creation, so a rollback leaves no "dangling" records.
+    Contact data and IP do not go into the record."""
     if user is not None and not getattr(user, 'is_authenticated', False):
         user = None
     version = SiteSettings.load().legal_docs_version
@@ -19,7 +19,7 @@ def record_consents(user, documents, method, lead=None, partner_name=''):
         logger.warning('consent.version_empty method=%s', method)
     records = []
     for doc in documents:
-        ConsentDocument(doc)  # невідомий документ -> ValueError
+        ConsentDocument(doc)  # unknown document -> ValueError
         records.append(ConsentRecord(
             user=user, lead=lead, lead_public_id=lead.public_id if lead else '', document=doc, doc_version=version,
             partner_name=partner_name if doc == ConsentDocument.PARTNER_TRANSFER else '',

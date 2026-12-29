@@ -9,12 +9,12 @@ const OPTIONS: { value: DirectAudience; label: string }[] = [
   { value: 'related', label: 'Лише щодо моїх оголошень і заявок' },
 ];
 
-/** «Хто може мені писати» (9.71); зберігається одразу після вибору. */
+/** «Хто може мені писати» (9.71); saved right after the choice. */
 export default function DirectAudienceSetting() {
   const config = useSiteConfig();
   const enabled = Boolean(config?.direct_messages_enabled
     && (config.services_enabled || (config.c2c_enabled && config.c2c_public_posting_enabled)));
-  // undefined — ще завантажується; null — нічого не обрано, діють значення за замовчуванням.
+  // undefined — still loading; null — nothing chosen, the default values apply.
   const [value, setValue] = useState<DirectAudience | null | undefined>(undefined);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
 

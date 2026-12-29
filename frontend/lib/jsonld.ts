@@ -1,4 +1,4 @@
-// Структуровані дані schema.org (задача 9.54): прив'язка чистого ядра (jsonld-core.ts) до налаштувань сайту.
+// Structured data schema.org (task 9.54): binding of the pure core (jsonld-core.ts) to the site settings.
 import type { ProDetail } from '@/lib/services';
 import type { BlogArticle, LandingDetail, Listing, LocalListing, PublicDealer, SiteSettings } from '@/lib/types';
 import { SITE_NAME, SITE_URL } from '@/lib/site';
@@ -26,8 +26,8 @@ export type { Crumb, FaqEntry, JsonLd };
 const SITE = { name: SITE_NAME, url: SITE_URL };
 
 /**
- * Organization: назва бренду з SITE_NAME, реквізити й контакти лише з налаштувань сайту.
- * ЄДРПОУ/ІПН (owner_code) не виводиться ніколи. null (API недоступне) — лише назва й адреса сайту.
+ * Organization: the brand name from SITE_NAME, the details and contacts only from the site settings.
+ * ЄДРПОУ/ІПН (owner_code) is never output. null (API unavailable) — only the name and the site address.
  */
 export function organizationLd(s: SiteSettings | null): JsonLd {
   return buildOrganizationLd(SITE, {
@@ -57,7 +57,7 @@ export const breadcrumbLd = (crumbs: Crumb[]): JsonLd => buildBreadcrumbLd(SITE_
 /** ItemList of public pages (name and path only). */
 export const itemListLd = (items: Crumb[]): JsonLd | null => buildItemListLd(SITE_URL, items);
 
-/** FAQPage для питань про модель; null — питань немає. */
+/** FAQPage for questions about a model; null — there are no questions. */
 export const faqLd = (items: FaqEntry[]): JsonLd | null => buildFaqLd(items);
 
 /**
@@ -104,8 +104,9 @@ export function lotListingLd(l: Listing): JsonLd | null {
 }
 
 /**
- * A company (СТО) is a LocalBusiness with its name; a private master or ФОП is a person, so only services in a city:
- * no name, address or phone of a person in structured data (task 12 rule).
+ * A company (car service) is a LocalBusiness with its name; a private master or a sole proprietor (ФОП) is a
+ * person,
+ * so only services in a city: no name, address or phone of a person in structured data (task 12 rule).
  */
 export function proLd(p: ProDetail): JsonLd {
   const url = `${SITE_URL}/services/pro/${p.id}`;

@@ -52,16 +52,16 @@ class TelegramLinkToken(models.Model):
 
     @classmethod
     def revoke_unused(cls, user) -> int:
-        """Гасит все неиспользованные токены пользователя: старая ссылка больше не привяжет аккаунт."""
+        """Revokes all unused tokens of the user: an old link no longer links the account."""
         return cls.objects.filter(user=user, used=False).update(used=True)
 
 
 def unlink_telegram(user_id: int, only_telegram_id: int | None = None) -> bool:
-    """Отвязывает Telegram от аккаунта и аннулирует его неиспользованные токены.
+    """Unlinks Telegram from the account and invalidates its unused tokens.
 
-    Общий код для сайта, команды /unlink и заблокированного бота. True, если привязка была.
-    `only_telegram_id`: отвязать, только если привязан именно этот id (гонка: пользователь мог
-    успеть привязать другой Telegram, новую привязку и токены не трогаем).
+    Shared code for the site, the /unlink command and a blocked bot. True if there was a link.
+    `only_telegram_id`: unlink only if this exact id is linked (race: the user could have
+    linked another Telegram meanwhile; the new link and its tokens are not touched).
     """
     from django.contrib.auth import get_user_model
 
@@ -70,8 +70,8 @@ def unlink_telegram(user_id: int, only_telegram_id: int | None = None) -> bool:
         qs = qs.filter(telegram_id=only_telegram_id)
     with transaction.atomic():
         telegram_id = qs.select_for_update().values_list('telegram_id', flat=True).first()
-        # 10.23: подтверждение телефона держится на привязанном чате - при отвязке сбрасывается
-        # (номера в объявлениях перестают показываться, пока владелец не подтвердит заново).
+        # 10.23: phone confirmation depends on the linked chat - it is reset on unlink
+        # (numbers in listings stop being shown until the owner confirms again).
         changed = qs.update(telegram_id=None, verified_phone=None, phone_verified_at=None)
         if changed or only_telegram_id is None:
             TelegramLinkToken.objects.filter(user_id=user_id, used=False).update(used=True)
@@ -85,7 +85,8 @@ def unlink_telegram(user_id: int, only_telegram_id: int | None = None) -> bool:
 
 
 class BotText(models.Model):
-    """Текст бота или шаблон поста, редактируется в админке. Реестр ключей и дефолты - `text_registry.REGISTRY`."""
+    """Bot text or post template, edited in the admin. Registry of keys and defaults -
+`text_registry.REGISTRY`."""
     key = models.CharField('Ключ', max_length=64, unique=True)
     text = models.TextField('Текст')
     updated_at = models.DateTimeField('Змінено', auto_now=True)

@@ -1,8 +1,9 @@
 import { TriangleAlert } from 'lucide-react';
 import { ICON_STROKE } from '@/lib/utils';
 
-// Демо-банер (2.6): показується за is_demo з API — коли всі тарифи позначені перевіреними, зникає сам,
-// без перебудови фронту. Тексти редагуються в адмінці («Налаштування калькулятора»).
+// Demo banner (2.6): shown by is_demo from the API — when all rates are marked as verified, it disappears by
+// itself,
+// without rebuilding the front end. The texts are edited in the admin («Налаштування калькулятора»).
 export default function DemoBanner({ show, title, text }: { show: boolean; title: string; text: string }) {
   if (!show) return null;
 

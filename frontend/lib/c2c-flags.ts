@@ -1,15 +1,15 @@
-// Клієнтобезпечна частина (без серверних імпортів): C2CProvider — клієнтський компонент, задача 7.3.
-/** Прапорці розділу «Оголошення по Україні» (задача 6.7). */
+// The client-safe part (without server imports): C2CProvider is a client component (task 7.3).
+/** Flags of the «Оголошення по Україні» section (task 6.7). */
 export interface C2CFlags {
-  /** Розділ видно (каталог, картка, телефон авторизованому). */
+  /** The section is visible (catalog, card, phone for an authorized user). */
   enabled: boolean;
-  /** Подача відкрита всім. false при enabled=true = режим «засів». */
+  /** Posting is open to everyone. false with enabled=true = the «seed» mode. */
   postingEnabled: boolean;
-  /** Створення оплат (просування) відкрите. */
+  /** Creating payments (promotion) is open. */
   paymentsEnabled: boolean;
   /**
-   * Переписка, угоди, обране/скарги по C2C, збережені пошуки. Відкриті лише в повному режимі
-   * (бекенд у «засіві» віддає на них 404), тому UI їх ховає за тією ж умовою.
+   * Messaging, deals, favorites/complaints for C2C, saved searches. Open only in the full mode
+   * (the backend returns 404 for them in «seed»), so the UI hides them behind the same condition.
    */
   social: boolean;
 }

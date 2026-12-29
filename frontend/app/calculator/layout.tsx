@@ -11,7 +11,7 @@ import CalculatorPriceTable from '@/components/calculator/CalculatorPriceTable';
 // The price table is API data: without this Next would prerender the page without it at build time.
 export const dynamic = 'force-dynamic';
 
-// демо-тарифи — не індексувати до реальних ставок (noindex лишається, OG-теги потрібні для превью ссилки)
+// Demo rates — do not index until real rates exist (noindex stays, OG tags are needed for the link preview).
 export const metadata: Metadata = buildMetadata({
   title: 'Калькулятор вартості',
   description: 'Розрахуйте повну вартість авто з аукціонів США під ключ: аукціонний збір, доставка, розмитнення, акциз, мито, ПДВ, пенсійний збір.',

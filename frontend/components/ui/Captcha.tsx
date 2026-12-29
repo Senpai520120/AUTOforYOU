@@ -1,16 +1,16 @@
 'use client';
 /**
- * Капча (задача 1.6, Н-33). Єдиний компонент для всіх точок Q2.
+ * Captcha (task 1.6, Н-33). A single component for all the Q2 points.
  *
- * - provider=turnstile: скрипт Cloudflare вантажиться лише тут, малюється віджет;
- * - provider=honeypot: тільки приховане поле `website`; токен форми віддається після
- *   мінімального часу заповнення (інакше сервер відхилить «надто швидку» форму);
- * - provider=off: токен '' (форма може відправлятися);
- * - `onToken(null)` — токена немає/протух (кнопка відправки неактивна);
- * - зміна `resetKey` скидає віджет: після КОЖНОЇ відповіді сервера форма робить resetKey++.
+ * - provider=turnstile: the Cloudflare script is loaded only here, the widget is drawn;
+ * - provider=honeypot: only a hidden `website` field; the form token is given after
+ *   a minimum fill time (otherwise the server rejects a "too fast" form);
+ * - provider=off: token '' (the form may be submitted);
+ * - `onToken(null)` — no token / token expired (the submit button is inactive);
+ * - changing `resetKey` resets the widget: after EACH server response the form does resetKey++.
  *
- * A check that did not load is said here, with a button that loads it again: otherwise the form would stay with
- * a disabled submit button and no way out.
+ * A check that did not load is said here, with a button that loads it again: otherwise the form would stay
+ * with a disabled submit button and no way out.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiGet } from '@/api/client';
@@ -18,7 +18,7 @@ import { Button } from '@/components/shadcn/button';
 import type { AuthConfig, CaptchaConfig } from '@/lib/captcha';
 
 const SCRIPT_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-// Трохи більше за CAPTCHA_MIN_FILL_SECONDS=3 на сервері.
+// A bit more than CAPTCHA_MIN_FILL_SECONDS=3 on the server.
 const HONEYPOT_DELAY_MS = 3200;
 export const CAPTCHA_LOAD_ERROR =
   'Не вдалося завантажити перевірку. Вимкніть блокувальник або спробуйте пізніше';
@@ -45,7 +45,7 @@ function loadTurnstile(): Promise<TurnstileApi> {
       s.onerror = () => reject(new Error('script blocked'));
       document.head.appendChild(s);
     }).catch((e) => {
-      scriptPromise = null; // дозволити повторну спробу
+      scriptPromise = null; // allow a retry
       document.querySelector(`script[src="${SCRIPT_SRC}"]`)?.remove();
       throw e;
     });
@@ -123,7 +123,7 @@ function Off({ active, onToken }: { active: boolean; onToken: (t: string | null)
 function Honeypot({ initialToken, onToken, onHoneypot, resetKey, attempt, onFail }: ProviderProps & {
   initialToken: string; onHoneypot?: (v: string) => void;
 }) {
-  // form_token одноразовый: после каждой відповіді сервера (resetKey++) беремо НОВИЙ з /auth/config/.
+  // form_token is one-time: after each server response (resetKey++) we take a NEW one from /auth/config/.
   const [formToken, setFormToken] = useState(initialToken);
   const first = useRef(true);
   useEffect(() => {

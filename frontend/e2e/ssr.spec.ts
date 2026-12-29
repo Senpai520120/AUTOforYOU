@@ -1,33 +1,34 @@
 /**
- * E2E: каталоги мають рендеритись на сервері.
+ * E2E: catalogs must be rendered on the server.
  *
- * Перевірка з вимкненим JavaScript — це рівно те, що бачить пошуковий робот
- * без виконання скриптів. Раніше обидва каталоги вантажили дані в useEffect:
- * у HTML приходив скелетон, і жодного оголошення робот не бачив, хоча
- * sitemap.ts обіцяв йому ці сторінки.
+ * The check with JavaScript disabled is exactly what a search robot sees
+ * without running scripts. Previously both catalogs loaded data in useEffect:
+ * the HTML came with a skeleton, and the robot did not see a single listing, although
+ * sitemap.ts promised it these pages.
  *
- * Скелетон позначений класом animate-pulse — його наявність без JS і означала б
- * повернення до клієнтського завантаження.
+ * The skeleton is marked with the class animate-pulse - its presence without JS would mean
+ * a return to client-side loading.
  */
 import { test, expect } from './fixtures';
 import type { Route } from '@playwright/test';
 
-test.describe('Серверний рендер каталогів @smoke', () => {
+test.describe('Server rendering of catalogs @smoke', () => {
   test.use({ javaScriptEnabled: false });
 
-  test('каталог України віддає вміст без JavaScript', async ({ page }) => {
-    // У /ua немає loading.tsx навмисно: з ним Next спершу віддає скелетон, а каталог стримить у <div hidden>,
-    // і без JS (у т.ч. Bingbot/Twitterbot) видно лише скелетон.
+  test('the catalog of Ukraine serves content without JavaScript', async ({ page }) => {
+    // /ua has no loading.tsx on purpose: with it Next first serves the skeleton, and the catalog streams into
+    // <div hidden>,
+    // and without JS (incl. Bingbot/Twitterbot) only the skeleton is visible.
     const resp = await page.goto('/ua');
     expect(resp?.status()).toBe(200);
 
     await expect(page.getByRole('heading', { name: 'Авто в Україні' })).toBeVisible();
-    // Або картки з лічильником, або порожній стан — але не скелетон.
+    // Either cards with a counter, or the empty state - but not the skeleton.
     await expect(page.getByText(/Знайдено:|Оголошень не знайдено/)).toBeVisible();
     await expect(page.locator('.animate-pulse')).toHaveCount(0);
   });
 
-  test.fixme('2.8 → модуль заморожено до 2.9/2.10/2.11/3.3: каталог імпорту віддає вміст без JavaScript', async ({ page }) => {
+  test.fixme('2.8 → module frozen until 2.9/2.10/2.11/3.3: the import catalog serves content without JavaScript', async ({ page }) => {
     const resp = await page.goto('/listings');
     expect(resp?.status()).toBe(200);
 
@@ -36,7 +37,7 @@ test.describe('Серверний рендер каталогів @smoke', () =>
     await expect(page.locator('.animate-pulse')).toHaveCount(0);
   });
 
-  test('головна віддає блоки без JavaScript', async ({ page }) => {
+  test('the home page serves blocks without JavaScript', async ({ page }) => {
     await page.goto('/');
 
     await expect(page.getByRole('heading', { name: 'Пригон авто з США під ключ в Україну' })).toBeVisible();
@@ -44,14 +45,14 @@ test.describe('Серверний рендер каталогів @smoke', () =>
     await expect(page.getByRole('region', { name: 'Скільки коштує пригон і розмитнення авто з США' })).toBeVisible();
   });
 
-  test('sitemap містить каталог України', async ({ request }) => {
+  test('sitemap contains the catalog of Ukraine', async ({ request }) => {
     const resp = await request.get('/sitemap.xml');
     expect(resp.status()).toBe(200);
 
     const xml = await resp.text();
-    // Точні елементи <loc>, а не підрядок (13-Q16): '/ua' як підрядок збігся б з будь-яким '/ua…'.
+    // Exact <loc> elements, not a substring (13-Q16): '/ua' as a substring would match any '/ua…'.
     const paths = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => new URL(m[1]).pathname);
-    // /ua - єдиний розділ з реальними оголошеннями.
+    // /ua is the only section with real listings.
     expect(paths).toContain('/ua');
     const { lots_enabled: lotsEnabled } = await (await request.get('/api/v1/site-settings/')).json();
     expect(paths.includes('/listings')).toBe(lotsEnabled);
@@ -60,20 +61,22 @@ test.describe('Серверний рендер каталогів @smoke', () =>
   });
 });
 
-test.describe('Фото оголошень у серверному HTML (10.3) @smoke', () => {
-  test('адреса фото публічна, без внутрішнього хоста бекенду', async ({ request }) => {
+test.describe('Listing photos in the server HTML (10.3) @smoke', () => {
+  test('the photo address is public, without the internal backend host', async ({ request }) => {
     const html = await (await request.get('/ua')).text();
-    // e2e_seed кладе фото в оголошення: без цього перевірка нижче пройшла б порожньою.
-    // Локальні фото (localhost) — unoptimized: прямий /media/; віддалені — через /_next/image (%2Fmedia%2F).
+    // e2e_seed puts photos into the listings: without this the check below would pass empty.
+    // Local photos (localhost) - unoptimized: direct /media/; remote ones - through /_next/image
+    // (%2Fmedia%2F).
     expect(html).toMatch(/(?:%2Fmedia%2F|\/media\/)/);
-    // Сервер Next ходить в API через http://backend:8000; ця адреса не має потрапити в HTML.
+    // The Next server goes to the API via http://backend:8000; this address must not get into the HTML.
     expect(html).not.toContain('backend:8000');
     expect(html).not.toContain('backend%3A8000');
   });
 
-  test('фото оголошення на /ua справді завантажується (локальне медіа, unoptimized)', async ({ page }) => {
+  test('a listing photo on /ua really loads (local media, unoptimized)', async ({ page }) => {
     await page.goto('/ua');
-    // Маркер [E2E] лежить в описанні, у картці його не видно: беремо першу картку з фото з /media/.
+    // The [E2E] marker is in the description, it is not visible in the card: we take the first card with a photo
+    // from /media/.
     const img = page.locator('article img[src*="/media/"]').first();
     await expect(img).toBeVisible();
     await expect(img).not.toHaveAttribute('src', /^data:/);
@@ -82,12 +85,12 @@ test.describe('Фото оголошень у серверному HTML (10.3) @
       .toBeGreaterThan(0);
   });
 
-  test('фото, що не завантажилось, не зациклює запити', async ({ page }) => {
-    // Без примусового збою тест зелений і без захисту: змушуємо всі фото падати.
-    // Оптимізоване фото йде через /_next/image, unoptimized — напряму з /media/ або S3/R2.
+  test('a photo that did not load does not loop requests', async ({ page }) => {
+    // Without forcing a failure the test is green and unprotected: we force all photos to fail.
+    // The optimized photo goes through /_next/image, unoptimized - directly from /media/ or S3/R2.
     let imageRequests = 0;
     const failImage = async (route: Route) => {
-      // Шрифти next/font лежать у /_next/static/media/ — це не фото, їх не рахуємо (11.13).
+      // The next/font fonts live in /_next/static/media/ - these are not photos, we do not count them (11.13).
       if (route.request().url().includes('/_next/static/')) return route.continue();
       imageRequests += 1;
       await route.fulfill({ status: 404, body: '' });
@@ -99,10 +102,10 @@ test.describe('Фото оголошень у серверному HTML (10.3) @
     const imgs = page.locator('article img');
     const cards = await imgs.count();
     expect(cards).toBeGreaterThan(0);
-    // Збій справді стався: усі картки перейшли на заглушку (data:-адреса), а не лишились з фото.
+    // The failure really happened: all cards switched to the placeholder (data: address), not kept the photo.
     await expect(imgs.first()).toHaveAttribute('src', /^data:image\/svg\+xml/);
     expect(imageRequests).toBeGreaterThan(0);
-    // Цикл (заміна src в onError, яку React скидає) дає десятки запитів за секунди.
+    // A loop (replacing src in onError, which React resets) gives dozens of requests in seconds.
     await page.waitForTimeout(3000);
     expect(imageRequests).toBeLessThanOrEqual(cards * 2);
   });

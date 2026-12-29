@@ -1,5 +1,6 @@
 /**
- * E2E: repair estimate next to the «під ключ» total (9.60). Data: the e2e_seed row «[E2E] Передня частина» $1200-$2500.
+ * E2E: repair estimate next to the «під ключ» total (9.60). Data: the e2e_seed row «[E2E] Передня частина»
+ * $1200-$2500.
  */
 import { test, expect } from './fixtures';
 import { expectNoRequest } from './helpers/network';

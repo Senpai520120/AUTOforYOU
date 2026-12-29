@@ -48,7 +48,7 @@ export default function SoldDialogs({ flow }: { flow: SoldFlow }) {
         </Modal>
       )}
 
-      {/* 4.3 (G4.3): Опитування «Де продали?» (варіанти з адмінки) */}
+      {/* 4.3 (G4.3): «Де продали?» survey (the options come from the admin) */}
       {offSite && (
         <Modal title="Де продали?" onClose={closeOffSite}>
           <div>

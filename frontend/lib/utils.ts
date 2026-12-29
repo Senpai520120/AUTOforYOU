@@ -2,10 +2,10 @@ import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 import type { Listing } from './types';
 
-/** Єдина товщина лінії іконок lucide по всьому сайту. */
+/** The single line thickness of lucide icons across the whole site. */
 export const ICON_STROKE = 1.5;
 
-/** Склеювання Tailwind-класів без конфліктів (shadcn). */
+/** Gluing Tailwind classes together without conflicts (shadcn). */
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }

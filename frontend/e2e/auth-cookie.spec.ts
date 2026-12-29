@@ -1,8 +1,8 @@
 /**
- * E2E: фронт на cookie-аутентифікації (задача 1.4): 23-P8, 23-P3, 23-P4, 09-Q7/08-Q2, 08-S7, 11-S5.
+ * E2E: frontend on cookie authentication (task 1.4): 23-P8, 23-P3, 23-P4, 09-Q7/08-Q2, 08-S7, 11-S5.
  *
- * Кожен сценарій, що виходить або оновлює сесію, входить сам (не через storageState):
- * refresh ротується і відкликається, спільний стан ролей зламався б для інших тестів.
+ * Each scenario that logs out or refreshes the session logs in by itself (not via storageState):
+ * refresh is rotated and revoked, shared role state would break the other tests.
  */
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
@@ -24,8 +24,8 @@ async function cookie(page: Page, name: string) {
 
 test.use({ storageState: GUEST });
 
-test.describe('23-P8: вхід через форму', () => {
-  test('сесія тільки в httpOnly-cookie, SSR працює після входу', async ({ page, loginPage, header }) => {
+test.describe('23-P8: login via form', () => {
+  test('session only in an httpOnly cookie, SSR works after login', async ({ page, loginPage, header }) => {
     await loginPage.goto();
     await loginPage.login('seller@e2e.test');
     await expect(page).toHaveURL(/\/me$/);
@@ -39,26 +39,26 @@ test.describe('23-P8: вхід через форму', () => {
     expect(access?.sameSite).toBe('Lax');
     expect((await cookie(page, 'refresh'))?.httpOnly).toBe(true);
 
-    // Авторизований SSR (serverGetAuthed): сервер Next бачить сесію з cookie access.
+    // Authorized SSR (serverGetAuthed): the Next server sees the session from the access cookie.
     const html = await (await page.request.get('/me')).text();
     expect(html).toContain('data-ssr-auth="user"');
 
-    // Публічна SSR-сторінка після входу рендериться як і раніше.
+    // The public SSR page renders after login as before.
     const calculator = await page.goto('/calculator');
     expect(calculator?.status()).toBe(200);
     await expect(header.accountButton).toBeVisible();
   });
 
-  test('обхід: SSR одного користувача не дістається гостю (немає кешу)', async ({ page, playwright, baseURL }) => {
+  test('bypass: one user\'s SSR does not reach a guest (no cache)', async ({ page, playwright, baseURL }) => {
     await apiLogin(page);
     expect(await (await page.request.get('/me')).text()).toContain('data-ssr-auth="user"');
 
     const guest = await playwright.request.newContext({ baseURL, storageState: GUEST });
     try {
-      // Без has_session гостя відсікає proxy.ts (307), SSR сторінки не виконується взагалі.
+      // Without has_session the guest is cut off by proxy.ts (307), SSR of the page does not run at all.
       const redirected = await guest.get('/me', { maxRedirects: 0 });
       expect(redirected.status()).toBe(307);
-      // З однією лише міткою сесії (без токенів) SSR віддає гостьовий варіант, а не кеш чужого.
+      // With only the session marker (no tokens) SSR serves the guest version, not someone else's cache.
       const html = await (await guest.get('/me', { headers: { Cookie: 'has_session=1' } })).text();
       expect(html).toContain('data-ssr-auth="guest"');
       expect(html).not.toContain('seller@e2e.test');
@@ -67,7 +67,7 @@ test.describe('23-P8: вхід через форму', () => {
     }
   });
 
-  test('старі токени з localStorage (до 1.4) прибираються при завантаженні', async ({ page }) => {
+  test('old tokens from localStorage (before 1.4) are removed on load', async ({ page }) => {
     await page.addInitScript(() => {
       if (!sessionStorage.getItem('seeded')) {
         localStorage.setItem('access', 'legacy-access');
@@ -80,7 +80,7 @@ test.describe('23-P8: вхід через форму', () => {
     expect(await page.evaluate(() => localStorage.getItem('access'))).toBeNull();
   });
 
-  test('гість без мітки сесії не шле profile і refresh', async ({ page, header }) => {
+  test('guest without session marker does not send profile and refresh', async ({ page, header }) => {
     await expectNoRequest(
       page,
       (r) => /\/auth\/(profile|token\/refresh)\//.test(r.url()),
@@ -91,7 +91,7 @@ test.describe('23-P8: вхід через форму', () => {
     );
   });
 
-  test('обхід: POST з cookie, але без X-CSRFToken → 403', async ({ page }) => {
+  test('bypass: POST with cookie but without X-CSRFToken → 403', async ({ page }) => {
     await apiLogin(page);
     const resp = await page.request.post('/api/v1/auth/me/trusted-shops/', {
       data: { name: '[E2E] csrf-bypass' },
@@ -101,8 +101,8 @@ test.describe('23-P8: вхід через форму', () => {
   });
 });
 
-test.describe('23-P3: вихід відкликає refresh', () => {
-  test('після «Вийти» /me → /login?next=%2Fme, старий refresh → 401', async ({ page, playwright, baseURL, header }) => {
+test.describe('23-P3: logout revokes refresh', () => {
+  test('after «Вийти» /me → /login?next=%2Fme, old refresh → 401', async ({ page, playwright, baseURL, header }) => {
     await apiLogin(page);
     await page.goto('/me');
     await expect(header.accountButton).toBeVisible();
@@ -120,7 +120,7 @@ test.describe('23-P3: вихід відкликає refresh', () => {
     await page.goto('/me');
     await expect(page).toHaveURL(/\/login\?next=%2Fme$/);
 
-    // Окремий контекст лише зі старою cookie: тіло порожнє, refresh з cookie, CSRF є.
+    // A separate context with only the old cookie: the body is empty, refresh with the cookie, CSRF is present.
     const ctx = await playwright.request.newContext({ baseURL, storageState: { cookies: [oldRefresh!], origins: [] } });
     try {
       await ctx.get('/api/v1/auth/csrf/');
@@ -133,15 +133,16 @@ test.describe('23-P3: вихід відкликає refresh', () => {
   });
 });
 
-test.describe('08-S2: невдалий вихід не вдає вихід', () => {
-  test('обхід: мережа впала на logout → повідомлення, сесія не «зникла» лише на клієнті', async ({ page, header }) => {
+test.describe('08-S2: failed logout does not pretend to be a logout', () => {
+  test('bypass: network down on logout → message, the session does not "disappear" only on the client', async ({ page, header }) => {
     await apiLogin(page);
     await page.goto('/me');
     await expect(header.accountButton).toBeVisible();
     await page.route('**/api/v1/auth/token/logout/', (route) => route.abort());
 
-    // alert() блокує сторінку до закриття діалогу: приймаємо його в самому обробнику події
-    // (а не після await у тесті), щоб не залежати від гонки між click() і accept() у повільному CI.
+    // alert() blocks the page until the dialog is closed: accept it inside the event handler itself
+    // (not after an await in the test), so as not to depend on a race between click() and accept() in a slow
+    // CI.
     const messages: string[] = [];
     page.on('dialog', (d) => { messages.push(d.message()); void d.accept().catch(() => {}); });
     await header.logout({ noWaitAfter: true });
@@ -154,21 +155,21 @@ test.describe('08-S2: невдалий вихід не вдає вихід', () 
   });
 });
 
-test.describe('23-P4: протухлий access і паралельні запити', () => {
-  test('кілька 401 одночасно → рівно один refresh, користувач лишається в сесії', async ({ page, header }) => {
+test.describe('23-P4: expired access and parallel requests', () => {
+  test('several 401s at once → exactly one refresh, user stays in the session', async ({ page, header }) => {
     const counters = (status: number) => Promise.all(
       ['/messages/unread-count/', '/notifications/unread-count/'].map((path) =>
         page.waitForResponse((r) => r.url().includes(path) && r.status() === status)),
     );
     await page.clock.install();
     await apiLogin(page);
-    // Перше завантаження лічильників (200) — дочекатися, щоб не сплутати з повтором після refresh.
+    // First load of the counters (200): wait, so as not to confuse it with the repeat after refresh.
     const initial = counters(200);
     await page.goto('/me');
     await expect(header.accountButton).toBeVisible();
     await initial;
 
-    // Браузер видаляє cookie access після Max-Age — сервер бачить те саме, що через 15 хвилин.
+    // The browser removes the access cookie after Max-Age — the server sees the same as after 15 minutes.
     await page.context().clearCookies({ name: 'access' });
     const refreshes: string[] = [];
     page.on('request', (r) => { if (r.url().includes(REFRESH_PATH)) refreshes.push(r.url()); });
@@ -176,7 +177,7 @@ test.describe('23-P4: протухлий access і паралельні запи
     const rejected = counters(401);
     const refreshed = page.waitForResponse((r) => r.url().includes(REFRESH_PATH));
     const retried = counters(200);
-    // Шапка опитує два лічильники паралельно раз на 30 с.
+    // The header polls two counters in parallel every 30 s.
     await page.clock.fastForward(30_000);
     await rejected;
     expect((await refreshed).status()).toBe(200);
@@ -188,7 +189,7 @@ test.describe('23-P4: протухлий access і паралельні запи
     await expect(page).toHaveURL(/\/me$/);
   });
 
-  test('обхід: refresh теж зник → зрозумілий перехід на /login', async ({ page, header }) => {
+  test('bypass: refresh is also gone → clear redirect to /login', async ({ page, header }) => {
     await page.clock.install();
     await apiLogin(page);
     await page.goto('/me');
@@ -203,8 +204,8 @@ test.describe('23-P4: протухлий access і паралельні запи
   });
 });
 
-test.describe('09-Q7 / 08-Q2: протухла cookie не заважає гостю', () => {
-  test('гість зі сміттєвою cookie access рахує на калькуляторі без редіректу', async ({ page, baseURL }) => {
+test.describe('09-Q7 / 08-Q2: expired cookie does not get in the way of a guest', () => {
+  test('guest with a garbage access cookie counts on the calculator without redirect', async ({ page, baseURL }) => {
     await page.context().addCookies([{ name: 'access', value: 'garbage.token.value', url: baseURL! }]);
     await page.goto('/calculator');
 
@@ -219,11 +220,11 @@ test.describe('09-Q7 / 08-Q2: протухла cookie не заважає гос
   });
 });
 
-test.describe('08-S7: повернення за ?next=', () => {
-  test('гість на /me/favorites → вхід → назад на /me/favorites', async ({ page, loginPage }) => {
+test.describe('08-S7: return via ?next=', () => {
+  test('guest on /me/favorites → login → back to /me/favorites', async ({ page, loginPage }) => {
     await page.goto('/me/favorites');
     await expect(page).toHaveURL(/\/login\?next=%2Fme%2Ffavorites$/);
-    await page.waitForLoadState('networkidle'); // форма має гідратуватися до кліку
+    await page.waitForLoadState('networkidle'); // the form must be hydrated before the click
     await loginPage.login('buyer@e2e.test');
     await expect(page).toHaveURL(/\/me\/favorites$/);
   });
@@ -236,11 +237,11 @@ test.describe('08-S7: повернення за ?next=', () => {
     '/\n/evil.example',
     'javascript:alert(1)',
   ]) {
-    // Назва без керуючих символів (таб, перенос) — інакше її не знайти через --grep.
+    // Name without control characters (tab, newline) — otherwise it cannot be found with --grep.
     const label = JSON.stringify(evil);
     test(`обхід: next=${label} ігнорується`, async ({ page, baseURL, loginPage }) => {
       await page.goto(`/login?next=${encodeURIComponent(evil)}`);
-      await page.waitForLoadState('networkidle'); // форма має гідратуватися до кліку
+      await page.waitForLoadState('networkidle'); // the form must be hydrated before the click
       await loginPage.login('buyer@e2e.test');
       await expect(page).toHaveURL(/\/me$/);
       expect(new URL(page.url()).origin).toBe(new URL(baseURL!).origin);
@@ -248,8 +249,8 @@ test.describe('08-S7: повернення за ?next=', () => {
   }
 });
 
-test.describe('11-S5: сторінка /cookies', () => {
-  test('описує httpOnly-cookie, а не токени в localStorage', async ({ page }) => {
+test.describe('11-S5: /cookies page', () => {
+  test('describes httpOnly cookies, not tokens in localStorage', async ({ page }) => {
     await page.goto('/cookies');
     const main = page.locator('main');
     await expect(main).toContainText('HttpOnly');

@@ -13,7 +13,7 @@ const STATUS_VARIANTS: Record<string, 'info' | 'success' | 'default'> = {
 };
 
 
-/** priority — перше зображення сторінки: вантажиться одразу, без lazy (LCP). */
+/** priority — the first image of the page: loaded immediately, without lazy (LCP). */
 export default function ListingCard({ listing, priority = false }: { listing: Listing; priority?: boolean }) {
   const v = listing.vehicle_detail;
   const st = { label: IMPORT_STATUS_LABELS[listing.status] ?? listing.status, variant: STATUS_VARIANTS[listing.status] ?? ('default' as const) };

@@ -1,5 +1,5 @@
 /**
- * E2E (9.12): the draft of a new ad and the «Архів» section of the cabinet.
+ * E2E (9.12): the draft of a new listing and the «Архів» section of the cabinet.
  * The draft is kept only after «Прийняти всі», so the tests set the choice themselves.
  */
 import type { Page } from '@playwright/test';
@@ -20,7 +20,7 @@ const description = (page: Page) => page.getByRole('textbox', { name: /^Опис
 const draftKeys = (page: Page) =>
   page.evaluate(() => Object.keys(window.localStorage).filter((key) => key.startsWith('listing_draft:')));
 
-test.describe('Чернетка оголошення', () => {
+test.describe('Listing draft', () => {
   // No init script: it would put «necessary» back on every reload.
   test.use({ storageState: storageStatePath('seller'), cookieBanner: true });
 
@@ -29,7 +29,7 @@ test.describe('Чернетка оголошення', () => {
     test.skip(!flags.c2c_enabled, 'C2C вимкнено на цьому стеку');
   });
 
-  test('успіх: після закриття сторінки чернетку можна продовжити', async ({ page }) => {
+  test('success: after closing the page the draft can be continued', async ({ page }) => {
     await openWithConsent(page, 'all');
     await description(page).fill(DESCRIPTION);
     await page.goto('/');
@@ -38,7 +38,7 @@ test.describe('Чернетка оголошення', () => {
     await expect(description(page)).toHaveValue(DESCRIPTION);
   });
 
-  test('успіх: «Почати заново» стирає чернетку', async ({ page }) => {
+  test('success: «Почати заново» erases the draft', async ({ page }) => {
     await openWithConsent(page, 'all');
     await description(page).fill(DESCRIPTION);
     await page.reload();
@@ -47,14 +47,14 @@ test.describe('Чернетка оголошення', () => {
     expect(await draftKeys(page)).toEqual([]);
   });
 
-  test('обхід: «Лише необхідні» — нічого не зберігається, про це сказано у формі', async ({ page }) => {
+  test('bypass: «Лише необхідні» — nothing is saved, the form says so', async ({ page }) => {
     await openWithConsent(page, 'necessary');
     await description(page).fill(DESCRIPTION);
     await expect(page.getByTestId('draft-consent-note')).toBeVisible();
     expect(await draftKeys(page)).toEqual([]);
   });
 
-  test('обхід: чернетка іншого акаунта не показується і стирається', async ({ page }) => {
+  test('bypass: another account\'s draft is not shown and is erased', async ({ page }) => {
     await openWithConsent(page, 'all');
     await page.evaluate((text) => window.localStorage.setItem(
       'listing_draft:999999', JSON.stringify({ savedAt: Date.now(), fields: { description: text } }),
@@ -66,7 +66,7 @@ test.describe('Чернетка оголошення', () => {
   });
 });
 
-test.describe('Чернетка стирається', () => {
+test.describe('The draft is erased', () => {
   // An own sign-in: a logout revokes the session, the shared storageState would stop working for other specs.
   test.use({ storageState: { cookies: [], origins: [] }, cookieBanner: true });
 
@@ -75,7 +75,7 @@ test.describe('Чернетка стирається', () => {
     window.localStorage.setItem('listing_draft:999999', JSON.stringify({ savedAt: at, fields: { description: text } }));
   }, [savedAt, DESCRIPTION] as const);
 
-  test('успіх: старша за 7 днів — на будь-якій сторінці й без входу, свіжа лишається', async ({ page }) => {
+  test('success: older than 7 days — on any page and without login, a fresh one stays', async ({ page }) => {
     await page.goto('/cookies');
     await putDraft(page, Date.now() - 6 * DAY_MS);
     await page.reload();
@@ -97,7 +97,7 @@ test.describe('Чернетка стирається', () => {
     });
   }
 
-  test('успіх: після виходу з акаунта', async ({ page, header, request }) => {
+  test('success: after logging out of the account', async ({ page, header, request }) => {
     const flags = await (await request.get('/api/v1/site-settings/')).json();
     test.skip(!flags.c2c_enabled, 'C2C вимкнено на цьому стеку');
     const login = await page.request.post('/api/v1/auth/token/', {
@@ -114,7 +114,7 @@ test.describe('Чернетка стирається', () => {
   });
 });
 
-test.describe('«Мої оголошення»: архів', () => {
+test.describe('"My listings": archive', () => {
   test.use({ storageState: storageStatePath('lifecycle') });
 
   const row = (id: number, status: string, model: string, canRenew: boolean) => ({
@@ -123,7 +123,7 @@ test.describe('«Мої оголошення»: архів', () => {
     rejection_reason: '', created_at: new Date().toISOString(), images: [], can_renew: canRenew,
   });
 
-  test('успіх: продані, завершені та видалені — окремо, дії лише дозволені', async ({ page, request }) => {
+  test('success: sold, completed and deleted — separately, only the allowed actions', async ({ page, request }) => {
     const flags = await (await request.get('/api/v1/site-settings/')).json();
     test.skip(!flags.c2c_enabled, 'C2C вимкнено на цьому стеку');
     const rows = {

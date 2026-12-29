@@ -59,7 +59,9 @@ const STATUS_NOTICE: Partial<Record<LocalStatus, { title: string; text: string }
   blocked: { title: 'Заблоковано модератором', text: '' },
 };
 
-/** «Пригнати схоже зі США»: прості параметри авто в калькулятор (ті ж ключі, що читає app/calculator). */
+/**
+ * «Пригнати схоже зі США»: simple car parameters go to the calculator (the same keys app/calculator reads).
+ */
 function similarCalcHref(l: LocalListing): string {
   const p = new URLSearchParams({ year: String(l.year) });
   if (l.engine_cc) p.set('engine_cc', String(l.engine_cc));
@@ -72,16 +74,17 @@ export default function LocalListingDetail({ listing, similar = [], showImport =
   listing: LocalListing; similar?: LocalListing[]; showImport?: boolean; showRegistry?: boolean; showInspection?: boolean;
 }) {
   const { user, loading: authLoading } = useAuth();
-  // У «засіві» переписка, обране й скарги по C2C закриті (бекенд відповідає 404), кнопки ховаємо.
+  // In the «seed» mode, messages, favorites and C2C complaints are closed (the backend answers 404), so the
+  // buttons are hidden.
   const social = useC2C().social;
   const [activeImg, setActiveImg] = useState(0);
-  // 4.5a/6.6: один стан показу телефону для блоку на сторінці і нижньої панелі.
+  // 4.5a/6.6: one phone display state for the block on the page and for the bottom panel.
   const phoneReveal = usePhoneReveal(listing.id, !user, authLoading);
   const { phone, loading: phoneLoading, error: phoneError } = phoneReveal;
 
   const images = listing.images.length > 0 ? listing.images : [{ id: 0, image: null, source_url: '', is_primary: true }];
   const activeSrc = images[activeImg]?.image || images[activeImg]?.source_url || PLACEHOLDER_SVG;
-  // 10.3: адреси фото, що не завантажились; заглушка через state, без циклу запитів.
+  // 10.3: photo addresses that did not load; a placeholder via state, without a request loop.
   const [failedSrcs, setFailedSrcs] = useState<ReadonlySet<string>>(() => new Set());
   const markFailed = (src: string) =>
     setFailedSrcs((prev) => (prev.has(src) ? prev : new Set(prev).add(src)));
@@ -95,10 +98,11 @@ export default function LocalListingDetail({ listing, similar = [], showImport =
       alt: `Фото ${i + 1} з ${images.length} — ${listing.make} ${listing.model} ${listing.year}`,
     };
   });
-  // SSR-HTML публичный и кэшируется (is_owner там всегда false), поэтому признак владельца
-  // берём из авторизованного запроса на клиенте.
+  // SSR HTML is public and cached (is_owner is always false there), so the owner flag
+  // is taken from the authorized request on the client.
   const [ownerFlag, setOwnerFlag] = useState(Boolean(listing.is_owner));
-  // 6.6: поки ознака власника не відома, панель не показуємо (власник не має витратити ліміт на свій номер).
+  // 6.6: while the owner flag is unknown, the panel is not shown (the owner must not spend the limit on their
+  // own number).
   const [ownerResolved, setOwnerResolved] = useState(false);
   const isOwner = Boolean(user) && ownerFlag;
   useEffect(() => {
@@ -470,7 +474,7 @@ export default function LocalListingDetail({ listing, similar = [], showImport =
             ...(social
               ? [{
                 key: 'write',
-                // Той самий діалог, що й кнопка на сторінці: другого екземпляра модалки немає.
+                // The same dialog as the button on the page: there is no second instance of the modal.
                 node: (
                   <button
                     type="button"

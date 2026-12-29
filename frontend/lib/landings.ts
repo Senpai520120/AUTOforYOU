@@ -1,8 +1,9 @@
 /**
- * Сторінки моделей «Пригон з США» (задача 2.16): серверні запити до публічного API.
+ * Model pages «Пригон з США» (task 2.16): server requests to the public API.
  *
- * Різниця між «немає сторінки» (404) і «API недоступне» важлива: у першому випадку сторінка 404,
- * у другому чесна помилка, а не порожній розрахунок. Кеш fetch — LANDING_REVALIDATE_SECONDS (.env).
+ * The difference between «no page» (404) and «API unavailable» matters: in the first case the page is 404,
+ * in the second an honest error, not an empty calculation. The fetch cache — LANDING_REVALIDATE_SECONDS
+ * (.env).
  */
 import { INTERNAL_API_URL, internalHeaders } from '@/lib/config.server';
 import { publicMedia } from '@/lib/server-api';
@@ -10,12 +11,15 @@ import type { AdLanding, LandingDetail, LandingListItem, LandingSelectionDetail,
 
 const DEFAULT_REVALIDATE = 60;
 
-/** Скільки моделей у блоці «Популярні моделі» на головній (допущення виконавця, задача 10.9). */
+/**
+ * How many models are in the «Популярні моделі» block on the home page (an assumption of the executor, task
+ * 10.9).
+ */
 export const POPULAR_LANDINGS_LIMIT = 6;
-/** Скільки моделей у блоці «Схожі моделі» на сторінці моделі. */
+/** How many models are in the «Схожі моделі» block on a model page. */
 export const SIMILAR_LANDINGS_LIMIT = 6;
 
-/** Час кешу запитів у секундах; некоректне значення = типовий. */
+/** The cache time of the requests in seconds; an invalid value = the default. */
 export function landingRevalidate(): number {
   const n = Number(process.env.LANDING_REVALIDATE_SECONDS);
   return Number.isInteger(n) && n >= 0 ? n : DEFAULT_REVALIDATE;
@@ -61,7 +65,7 @@ export async function getSelections(revalidate = landingRevalidate()): Promise<L
 
 export interface LandingHub { intro: string; results: LandingListItem[] }
 
-/** Опубліковані сторінки й вступ хабу. null — API недоступне (sitemap і блоки не падають). */
+/** The published pages and the hub intro. null — API unavailable (the sitemap and blocks do not fail). */
 export async function getLandingHub(revalidate = landingRevalidate()): Promise<LandingHub | null> {
   try {
     const res = await fetch(`${INTERNAL_API_URL}/api/v1/landings/`, { headers: internalHeaders(), next: { revalidate } });
@@ -84,13 +88,13 @@ export async function getHomeExample(list: LandingListItem[] | null): Promise<La
   return result.status === 'ok' ? result.data : null;
 }
 
-/** Slug-и опублікованих сторінок (за задачею: getLandingSlugs). */
+/** Slugs of the published pages (per the task: getLandingSlugs). */
 export async function getLandingSlugs(): Promise<string[] | null> {
   const list = await getLandingList();
   return list ? list.map((l) => l.slug) : null;
 }
 
-/** Запит на калькулятор з входами сторінки (ті ж ключі, що читає app/calculator). */
+/** A request for the calculator with the inputs of the page (the same keys that app/calculator reads). */
 export function calculatorHref(inputs: LandingDetail['calculation']['inputs']): string {
   const p = new URLSearchParams();
   const price = Number(inputs.auction_price_usd);
@@ -107,15 +111,18 @@ export function calculatorHref(inputs: LandingDetail['calculation']['inputs']): 
   return q ? `/calculator?${q}` : '/calculator';
 }
 
-/** Є хоча б одна опублікована сторінка: від цього залежить пункт «Пригон» у шапці й підвалі. API недоступне = немає. */
+/**
+ * There is at least one published page: the «Пригон» item in the header and footer depends on it. API
+ * unavailable = none.
+ */
 export async function hasLandings(): Promise<boolean> {
   const list = await getLandingList();
   return !!list && list.length > 0;
 }
 
 /**
- * Схожі моделі: спершу та сама марка (без урахування регістру), потім решта в порядку API;
- * поточна сторінка виключена, не більше limit.
+ * Similar models: first the same make (case-insensitive), then the rest in the API order;
+ * the current page is excluded, no more than limit.
  */
 export function similarLandings(
   list: LandingListItem[] | null, currentSlug: string, make: string, limit = SIMILAR_LANDINGS_LIMIT,

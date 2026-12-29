@@ -1,22 +1,22 @@
 /**
- * E2E: негативні сценарії.
+ * E2E: negative scenarios.
  *
- * Перевіряють, що форма НЕ пропускає некоректний ввід. Кожен тест
- * підтверджує не тільки відсутність результату, а й причину відмови:
- * інакше тест був би зеленим і тоді, коли форма зламалася зовсім і не
- * відправляється взагалі.
+ * They check that the form does NOT pass incorrect input. Each test
+ * confirms not only the absence of a result, but also the reason for the rejection:
+ * otherwise the test would be green even when the form was broken completely and
+ * was not sent at all.
  */
 import { test, expect } from './fixtures';
 import type { Page } from '@playwright/test';
 import { expectNoRequest } from './helpers/network';
 
-/** Унікальний email — реєстрація пише в БД, повтори між прогонами не потрібні. */
+/** A unique email - registration writes to the DB, repeats between runs are not needed. */
 const uniqueEmail = () => `e2e-neg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@e2e.test`;
 
 const waitRegisterResponse = (page: Page) =>
   page.waitForResponse(r => r.url().includes('/auth/register/') && r.request().method() === 'POST');
 
-/** Той самий склад повідомлення, що збирає сторінка: усі тексти помилок через '. '. */
+/** The same message composition that the page collects: all error texts joined with '. '. */
 const serverErrorText = (data: Record<string, string[] | string>, field: string): string => {
   expect(Object.keys(data), 'відповідь API має містити помилку цього поля').toContain(field);
   const text = Object.values(data).flat().join('. ');
@@ -24,12 +24,12 @@ const serverErrorText = (data: Record<string, string[] | string>, field: string)
   return text;
 };
 
-test.describe('Реєстрація — негативні сценарії', () => {
+test.describe('Registration — negative scenarios', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/register');
   });
 
-  test('невалідний email блокується браузером', async ({ page }) => {
+  test('an invalid email is blocked by the browser', async ({ page }) => {
     const email = page.locator('input[type="email"]');
     await email.fill('не-email');
     await page.locator('input[type="password"]').first().fill('StrongPass123!');
@@ -43,7 +43,7 @@ test.describe('Реєстрація — негативні сценарії', ()
     expect(await email.evaluate((el: HTMLInputElement) => el.validity.typeMismatch)).toBe(true);
   });
 
-  test('паролі, що не збігаються, відхиляються сервером', async ({ page }) => {
+  test('passwords that do not match are rejected by the server', async ({ page }) => {
     await page.locator('input[type="email"]').fill(uniqueEmail());
     await page.locator('input[type="password"]').first().fill('StrongPass123!');
     await page.locator('input[type="password"]').nth(1).fill('OtherPass456!');
@@ -56,7 +56,7 @@ test.describe('Реєстрація — негативні сценарії', ()
     await expect(page).toHaveURL(/\/register/);
   });
 
-  test('повторна реєстрація на той самий email не розкриває, що адреса зайнята (01-S11)', async ({ page }) => {
+  test('a repeated registration with the same email does not reveal that the address is taken (01-S11)', async ({ page }) => {
     const email = uniqueEmail();
 
     const submit = async () => {
@@ -70,21 +70,22 @@ test.describe('Реєстрація — негативні сценарії', ()
 
     const [first] = await Promise.all([waitRegisterResponse(page), submit()]);
     expect(first.status()).toBe(201);
-    // Тело читаем до перехода: после навигации Playwright (с 1.65) отбрасывает тело старого ответа.
+    // Read the body before navigation: after navigation Playwright (since 1.65) discards the body of the old
+    // response.
     const firstBody = await first.json();
     await expect(page.getByRole('heading', { name: 'Перевірте пошту' })).toBeVisible();
 
     await page.goto('/register');
     const [second] = await Promise.all([waitRegisterResponse(page), submit()]);
 
-    // Той самий 201 і той самий екран, що й для нового email; тексту про «зайнятий» немає.
+    // The same 201 and the same screen as for a new email; there is no text about "taken".
     expect(second.status()).toBe(201);
     expect(await second.json()).toEqual(firstBody);
     await expect(page.getByRole('heading', { name: 'Перевірте пошту' })).toBeVisible();
     await expect(page.getByText(/already exists|вже існує|зайнят/i)).toHaveCount(0);
   });
 
-  test('надто простий пароль відхиляється валідатором Django', async ({ page }) => {
+  test('a too simple password is rejected by the Django validator', async ({ page }) => {
     await page.locator('input[type="email"]').fill(uniqueEmail());
     await page.locator('input[type="password"]').first().fill('12345678');
     await page.locator('input[type="password"]').nth(1).fill('12345678');
@@ -103,7 +104,7 @@ test.describe('Реєстрація — негативні сценарії', ()
   });
 });
 
-test.describe('Калькулятор — негативні сценарії', () => {
+test.describe('Calculator — negative scenarios', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/calculator');
   });
@@ -112,7 +113,7 @@ test.describe('Калькулятор — негативні сценарії', 
   const isCalcPost = (r: { url(): string; method(): string }) =>
     r.url().includes('/pricing/calculate/') && r.method() === 'POST';
 
-  /** Клік «Розрахувати»: запиту до API не має бути (вікно очікування), результату теж. */
+  /** Click «Розрахувати»: there must be no request to the API (wait window), and no result either. */
   const submitExpectNoCalc = async (page: Page) => {
     await expectNoRequest(page, isCalcPost, async () => {
       await page.getByRole('button', { name: 'Розрахувати' }).click();
@@ -120,40 +121,40 @@ test.describe('Калькулятор — негативні сценарії', 
     await expect(page.getByRole('heading', { name: RESULT })).toHaveCount(0);
   };
 
-  test('відʼємна ціна не проходить', async ({ page }) => {
+  test('a negative price does not pass', async ({ page }) => {
     const price = page.getByLabel('Ціна аукціону ($)', { exact: true });
     await price.fill('-5000');
     await submitExpectNoCalc(page);
-    // Причина саме в min=0, а не в тому, що форма взагалі не працює.
+    // The reason is exactly min=0, not that the form does not work at all.
     await expect(page.getByTestId('error-auction_price_usd')).toHaveText("Ціна аукціону не може бути від'ємною.");
   });
 
-  test('нечислова ціна не відправляється', async ({ page }) => {
+  test('a non-numeric price is not sent', async ({ page }) => {
     const price = page.getByLabel('Ціна аукціону ($)', { exact: true });
     await price.fill('десять тисяч');
     await submitExpectNoCalc(page);
     await expect(page.getByTestId('error-auction_price_usd')).toHaveText('Вкажіть число цифрами, наприклад 12 500.');
   });
 
-  test('обʼєм двигуна понад ліміт не проходить', async ({ page }) => {
+  test('engine volume above the limit does not pass', async ({ page }) => {
     // The list has no such volume: it can only come with a link.
     await page.goto('/calculator?engine_cc=99999');
     await submitExpectNoCalc(page);
     await expect(page.getByTestId('error-engine_cc')).toHaveText("Об'єм двигуна не може перевищувати 10000 см³.");
   });
 
-  test('рік випуску раніше 1990 не проходить', async ({ page }) => {
+  test('release year before 1990 does not pass', async ({ page }) => {
     const year = page.getByLabel('Рік випуску', { exact: true });
     await year.fill('1200');
     await submitExpectNoCalc(page);
     expect(await year.evaluate((el: HTMLInputElement) => el.validity.rangeUnderflow)).toBe(true);
   });
 
-  test('порожня форма не відправляється', async ({ page }) => {
+  test('an empty form is not sent', async ({ page }) => {
     const fields = ['Ціна аукціону ($)', "Об'єм двигуна, л", 'Рік випуску'];
     await submitExpectNoCalc(page);
 
-    // Після 2.5 порожні поля лишаються порожніми (без коерсії в 0), тож required спрацьовує на всіх трьох.
+    // After 2.5 the empty fields stay empty (no coercion to 0), so required fires on all three.
     for (const label of fields) {
       const input = page.getByLabel(label, { exact: true });
       await expect(input, label).toHaveValue('');

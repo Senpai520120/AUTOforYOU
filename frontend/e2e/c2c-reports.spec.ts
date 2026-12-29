@@ -1,14 +1,14 @@
 /**
- * E2E: скарги на оголошення (задача 4.13, B8/B9).
- * Стек e2e: C2C_ENABLED=true. Дані — e2e_seed: active «Skoda Octavia» і pending «Toyota Camry» продавця seller.
- * Реальний ліміт 429 перевіряють Django-тести (reports/tests.py): на e2e-стеку ліміти зняті E2E_RELAX_THROTTLES,
- * тут 429 — мок відповіді, перевіряється текст.
+ * E2E: complaints about listings (task 4.13, B8/B9).
+ * E2E stack: C2C_ENABLED=true. Data — e2e_seed: active «Skoda Octavia» and pending «Toyota Camry» of seller.
+ * The real 429 limit is checked by Django tests (reports/tests.py): on the e2e stack the limits are lifted by
+ * E2E_RELAX_THROTTLES; here 429 is a mocked response, and the text is checked.
  */
 import { test, expect, storageStatePath } from './fixtures';
 
 type Item = { id: number; make: string; model: string; status?: string };
 
-test.describe('Скарги (4.13)', () => {
+test.describe('Complaints (4.13)', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
   async function sellerListings(api: (r: 'seller') => Promise<import('@playwright/test').APIRequestContext>) {
@@ -21,7 +21,7 @@ test.describe('Скарги (4.13)', () => {
     return { active: active.id, pending: pending.id };
   }
 
-  test('успіх: покупець скаржиться на активне оголошення і бачить «Скаргу подано.»', async ({ page, api }) => {
+  test('success: buyer complains about an active listing and sees «Скаргу подано.»', async ({ page, api }) => {
     const { active } = await sellerListings(api);
     await page.goto(`/local/${active}`);
     await page.getByRole('button', { name: 'Поскаржитися' }).click();
@@ -31,7 +31,7 @@ test.describe('Скарги (4.13)', () => {
     await expect(page.getByText('Скаргу подано.')).toBeVisible();
   });
 
-  test('ліміт: 429 — текст «Забагато скарг, спробуйте пізніше.»', async ({ page, api }) => {
+  test('limit: 429 — text «Забагато скарг, спробуйте пізніше.»', async ({ page, api }) => {
     const { active } = await sellerListings(api);
     await page.route('**/api/v1/reports/', (route) => route.fulfill({
       status: 429, contentType: 'application/json',
@@ -44,7 +44,7 @@ test.describe('Скарги (4.13)', () => {
     await expect(page.getByText('Скаргу подано.')).toHaveCount(0);
   });
 
-  test('обхід (B9): скарга на pending і на неіснуюче — однакові 404 і тіло', async ({ api }) => {
+  test('bypass (B9): complaint about pending and about a non-existent one — identical 404 and body', async ({ api }) => {
     const { pending } = await sellerListings(api);
     const dealer = await api('dealer');
     const hidden = await dealer.post('/api/v1/reports/', { data: { listing: pending, reason: 'spam' } });

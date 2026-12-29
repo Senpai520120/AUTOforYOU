@@ -15,7 +15,7 @@ import { buildMetadata } from '@/lib/seo';
 import { breadcrumbLd } from '@/lib/jsonld';
 import JsonLd from '@/components/seo/JsonLd';
 
-// Дані з API: без force-dynamic Next пререндерить порожню сторінку під час build.
+// Data from the API: without force-dynamic Next prerenders an empty page during build.
 export const dynamic = 'force-dynamic';
 
 const DESCRIPTION =
@@ -27,7 +27,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title: HOW_IT_WORKS_LABEL,
     description: DESCRIPTION,
     path: '/how-it-works',
-    // Порожня сторінка або збій API не індексуються.
+    // An empty page or an API failure is not indexed.
     noindex: data?.published !== true,
   });
 }

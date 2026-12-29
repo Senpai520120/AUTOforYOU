@@ -1,6 +1,6 @@
 /**
- * Єдиний розбір помилок API для користувача (задача 6.2, 08-Q16).
- * Текст винятку сервера (5xx) не показуємо.
+ * The single parsing of API errors for the user (task 6.2, 08-Q16).
+ * The text of a server exception (5xx) is not shown.
  */
 import { ApiError } from '@/api/client';
 
@@ -27,7 +27,7 @@ function firstMessage(value: unknown): string | null {
   return null;
 }
 
-/** Перше повідомлення з тіла 400: detail, non_field_errors, далі перше поле. */
+/** The first message from a 400 body: detail, non_field_errors, then the first field. */
 export function firstDataMessage(data: unknown): string | null {
   if (!data || typeof data !== 'object') return firstMessage(data);
   const obj = data as Record<string, unknown>;

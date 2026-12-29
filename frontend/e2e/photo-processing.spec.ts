@@ -1,8 +1,10 @@
 /**
- * E2E: обробка фото оголошень (задача 8.4).
- * Стек e2e: C2C_ENABLED=true, подача відкрита, LOCAL_LISTING_MIN_PHOTOS=1 (за замовчуванням),
- * розміри — із налаштувань за замовчуванням. Дані — e2e_seed: pending «[E2E] Toyota Camry (pending)» продавця seller з 1 фото (active не чіпаємо: фото в active → pending).
- * Дія «Схвалити» в адмінці без фото перевіряється Django-тестом (local_listings/tests_photos.py).
+ * E2E: listing photo processing (task 8.4).
+ * E2E stack: C2C_ENABLED=true, submission open, LOCAL_LISTING_MIN_PHOTOS=1 (default),
+ * sizes - from the default settings. Data - e2e_seed: pending «[E2E] Toyota Camry (pending)» of the seller
+ * with 1 photo (active is not touched: photos in active → pending).
+ * The "Approve" action in admin without photos is checked by the Django test
+ * (local_listings/tests_photos.py).
  */
 import fs from 'fs';
 import path from 'path';
@@ -21,14 +23,14 @@ async function seeded(api: (r: 'seller') => Promise<APIRequestContext>) {
   const body = await (await seller.get('/api/v1/local/my-listings/')).json();
   const items: { id: number; description: string }[] = Array.isArray(body) ? body : body.results;
   const found = items.find((l) => l.description.startsWith('[E2E] Toyota Camry (pending)'));
-  if (!found) throw new Error('e2e_seed: немає pending-оголошення'); // 4.3a (B2): фото active-оголошення йдуть на модерацію
+  if (!found) throw new Error('e2e_seed: немає pending-оголошення'); // 4.3a (B2): photos of an active listing go to moderation
   return { seller, id: found.id };
 }
 
-test.describe('Фото: ресайз і мініатюри (8.4)', () => {
+test.describe('Photos: resize and thumbnails (8.4)', () => {
   test.use({ storageState: storageStatePath('seller') });
 
-  test('успіх: великий JPEG зменшено, мініатюра менша за оригінал', async ({ page, api }) => {
+  test('success: a large JPEG is reduced, the thumbnail is smaller than the original', async ({ page, api }) => {
     const { seller, id } = await seeded(api);
     const config = await (await seller.get('/api/v1/local/config/')).json();
     const resp = await seller.post(`/api/v1/local/listings/${id}/images/`, {
@@ -38,7 +40,7 @@ test.describe('Фото: ресайз і мініатюри (8.4)', () => {
     const [img] = (await resp.json()) as Img[];
     try {
       expect(img.thumbnail).toMatch(/\/media\/local_listings\/thumbs\/[0-9a-f]{32}\.jpg$/);
-      await page.goto('/ua'); // відносні шляхи /media/… — від адреси стенду
+      await page.goto('/ua'); // relative paths /media/… - from the stand address
       const sizes = await page.evaluate(async ([full, thumb]) => {
         const load = (src: string) => new Promise<[number, number]>((ok, fail) => {
           const el = new Image();
@@ -48,7 +50,7 @@ test.describe('Фото: ресайз і мініатюри (8.4)', () => {
         });
         return { full: await load(full), thumb: await load(thumb) };
       }, [new URL(img.image!, 'http://localhost').pathname, new URL(img.thumbnail!, 'http://localhost').pathname]);
-      expect(Math.max(...sizes.full)).toBeLessThan(3000); // оригінал 3000×2000 зменшено
+      expect(Math.max(...sizes.full)).toBeLessThan(3000); // original 3000×2000 reduced
       expect(Math.max(...sizes.thumb)).toBeLessThan(Math.max(...sizes.full));
       expect(config.min_photos).toBe(1);
     } finally {
@@ -56,7 +58,7 @@ test.describe('Фото: ресайз і мініатюри (8.4)', () => {
     }
   });
 
-  test('обхід: видалити останнє фото через API → 400 з причиною', async ({ api }) => {
+  test('bypass: deleting the last photo via API → 400 with a reason', async ({ api }) => {
     const { seller, id } = await seeded(api);
     const detail = await (await seller.get(`/api/v1/local/my-listings/${id}/`)).json();
     expect(detail.photos_count).toBe(1);
@@ -65,7 +67,7 @@ test.describe('Фото: ресайз і мініатюри (8.4)', () => {
     expect((await resp.json()).detail).toBe('Не можна видалити: потрібно щонайменше 1 фото.');
   });
 
-  test('обхід: нове оголошення без фото — «Додайте щонайменше 1 фото», запит створення не йде', async ({ page }) => {
+  test('bypass: a new listing without photos — «Додайте щонайменше 1 фото», no create request is sent', async ({ page }) => {
     await page.goto('/local/new');
     await page.getByLabel('Марка').fill('Skoda');
     await page.getByLabel('Модель').fill('Fabia');
@@ -77,7 +79,7 @@ test.describe('Фото: ресайз і мініатюри (8.4)', () => {
     await page.getByRole('option', { name: /^Вінниця/ }).click();
     await page.getByLabel('Опис').fill('[E2E] без фото');
     await fillContactPhone(page, '+380501112297');
-    // 8.5: дві відмітки — правила і «не в розшуку, не в заставі»
+    // 8.5: two marks - the rules and «not in the wanted list, not pledged»
     await page.getByRole('checkbox', { name: /правилами/ }).check();
     await page.getByRole('checkbox', { name: /не в розшуку/ }).check();
     await expectNoRequest(
@@ -87,7 +89,7 @@ test.describe('Фото: ресайз і мініатюри (8.4)', () => {
     await expect(page.getByText('Додайте щонайменше 1 фото').first()).toBeVisible();
   });
 
-  test('кабінет: у оголошення без фото — жовта плашка «Додайте щонайменше 1 фото»', async ({ page, api }) => {
+  test('account: a yellow badge «Додайте щонайменше 1 фото» on a listing without photos', async ({ page, api }) => {
     const { seller } = await seeded(api);
     const cities = await (await seller.get('/api/v1/local/cities/?q=вінниц')).json();
     const created = await seller.post('/api/v1/local/listings/', {

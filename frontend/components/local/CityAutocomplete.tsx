@@ -1,13 +1,15 @@
 'use client';
 import { isPlainEnter } from '@/lib/keyboard';
 /**
- * Автодоповнення населеного пункту (задача 8.2, A3.2): combobox + listbox за ARIA.
+ * Autocomplete of a locality (task 8.2, A3.2): combobox + listbox per ARIA.
  *
- * - запит лише від `minChars` символів (ліміти — з /local/config/), debounce, застарілі запити скасовуються;
- * - стрілки, Enter, Escape; вибір мишею/дотиком без втрати фокусу;
- * - «Пошук…», «Нічого не знайдено», помилка мережі — видимим текстом;
- * - зміна тексту після вибору скидає вибір (onChange(null)): форма не відправить «текст без пункту».
- * Чернетку нижньої частини (розмітка, клавіші) підготував Gemini, перевірено й доопрацьовано вручну.
+ * - a request only from `minChars` characters (limits from /local/config/), debounce, stale requests are
+ * cancelled;
+ * - arrows, Enter, Escape; selection by mouse/touch without losing focus;
+ * - «Пошук…», «Нічого не знайдено», network error — as visible text;
+ * - changing the text after a selection resets the selection (onChange(null)): the form will not submit
+ * «text without a locality».
+ * The draft of the lower part (markup, keys) was prepared by Gemini, then checked and finished by hand.
  */
 import { useEffect, useRef, useState } from 'react';
 import { localApi } from '@/api/local';
@@ -48,7 +50,7 @@ export default function CityAutocomplete({
   const abortRef = useRef<AbortController | null>(null);
   const blurTimer = useRef<number | undefined>(undefined);
 
-  // Зовнішнє значення (редагування, скидання форми) показуємо в полі.
+  // An external value (editing, form reset) is shown in the field.
   const valueLabel = value?.label ?? null;
   const [shownValue, setShownValue] = useState(valueLabel);
   if (valueLabel !== shownValue) {
@@ -118,7 +120,7 @@ export default function CityAutocomplete({
       if (options.length) setHighlightedIndex((i) => (i <= 0 ? options.length - 1 : i - 1));
     } else if (isPlainEnter(e)) {
       if (isOpen && highlightedIndex >= 0 && highlightedIndex < options.length) {
-        e.preventDefault(); // не відправляти форму
+        e.preventDefault(); // do not submit the form
         selectOption(options[highlightedIndex]);
       }
     } else if (e.key === 'Escape' && isOpen) {
@@ -154,7 +156,7 @@ export default function CityAutocomplete({
         value={query}
         onChange={handleInputChange}
         onFocus={() => { window.clearTimeout(blurTimer.current); setIsOpen(true); }}
-        // Закриття з затримкою: на iOS дотик знімає фокус раніше, ніж click по пункту встигає спрацювати.
+        // Closing with a delay: on iOS a touch removes focus before the click on the item has time to fire.
         onBlur={() => { blurTimer.current = window.setTimeout(() => { setIsOpen(false); setHighlightedIndex(-1); }, 150); }}
         onKeyDown={handleKeyDown}
         className={inputClassName ?? FIELD_CLASS}
@@ -179,7 +181,7 @@ export default function CityAutocomplete({
               id={`${id}-option-${index}`}
               role="option"
               aria-selected={index === highlightedIndex}
-              // pointerdown тримає фокус у полі (на iOS blur приходить раніше за mousedown), вибір — по click
+              // pointerdown keeps focus in the field (on iOS blur comes before mousedown); selection — on click
               onPointerDown={(e) => e.preventDefault()}
               onMouseDown={(e) => e.preventDefault()}
               onPointerUp={() => selectOption(option)}

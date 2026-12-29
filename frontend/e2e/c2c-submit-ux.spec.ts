@@ -1,6 +1,6 @@
 /**
- * E2E: подача оголошення, UX (задача 10.25; B4-B6, B10).
- * Стек e2e: C2C включено; сід: seller з підтвердженим номером, SiteSettings.listing_moderation_hours = 24.
+ * E2E: listing submission, UX (task 10.25; B4-B6, B10).
+ * E2E stack: C2C enabled; seed: seller with a confirmed number, SiteSettings.listing_moderation_hours = 24.
  */
 import type { Page } from '@playwright/test';
 import { test, expect, storageStatePath } from './fixtures';
@@ -9,7 +9,7 @@ import { SEED_LISTING_PHONE, SELLER_VERIFIED_PHONE } from './helpers/listing-for
 const GUEST = { cookies: [], origins: [] };
 const NOTICE = 'Щоб подати оголошення, увійдіть або зареєструйтесь. Реєстрація безкоштовна.';
 
-test.describe('Пояснення на вході при next=/local/new', () => {
+test.describe('Explanation at login when next=/local/new', () => {
   test.use({ storageState: GUEST });
 
   for (const path of ['/login', '/register']) {
@@ -29,9 +29,9 @@ test.describe('Пояснення на вході при next=/local/new', () =>
     });
   }
 
-  test('посилання між входом і реєстрацією зберігають next', async ({ page }) => {
+  test('links between login and registration keep next', async ({ page }) => {
     await page.goto('/login?next=/local/new');
-    // У шапці теж є «Реєстрація» (без next) — перевіряємо посилання в основному блоці.
+    // The header also has «Реєстрація» (without next) — we check the link in the main block.
     await expect(page.getByRole('main').getByRole('link', { name: 'Реєстрація' })).toHaveAttribute('href', /\/register\?next=%2Flocal%2Fnew/);
     await page.goto('/register?next=/local/new');
     await expect(page.getByRole('main').getByRole('link', { name: 'Увійти' })).toHaveAttribute('href', /\/login\?next=%2Flocal%2Fnew/);
@@ -40,7 +40,7 @@ test.describe('Пояснення на вході при next=/local/new', () =>
 
 const TERM = 'Орієнтовний строк модерації — до 24 год.';
 
-test('13.9: з головної на /sell, строк модерації з налаштувань, кнопка веде на форму', async ({ page }) => {
+test('13.9: from home to /sell, moderation period from settings, the button leads to the form', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('main').getByRole('link', { name: /^Продати авто/ }).click();
   await expect(page).toHaveURL(/\/sell$/);
@@ -54,17 +54,17 @@ async function openForm(page: Page) {
   await expect(page.getByLabel('Марка')).toBeVisible();
 }
 
-test.describe('Форма /local/new: кнопка, строк, телефон', () => {
+test.describe('/local/new form: button, period, phone', () => {
   test.use({ storageState: storageStatePath('seller') });
 
-  test('кнопка «Надіслати на модерацію» і строк із налаштувань', async ({ page }) => {
+  test('button «Надіслати на модерацію» and the period from settings', async ({ page }) => {
     await openForm(page);
     await expect(page.getByRole('button', { name: 'Надіслати на модерацію' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Опублікувати оголошення' })).toHaveCount(0);
     await expect(page.getByTestId('moderation-term')).toHaveText(TERM);
   });
 
-  test('обхід: порожній строк в налаштуваннях — рядка про строк немає', async ({ page }) => {
+  test('bypass: empty period in settings — no period line', async ({ page }) => {
     await page.route('**/api/v1/site-settings/', async (route) => {
       const res = await route.fetch();
       await route.fulfill({ response: res, json: { ...(await res.json()), listing_moderation_hours: null } });
@@ -77,7 +77,7 @@ test.describe('Форма /local/new: кнопка, строк, телефон',
     await expect(page.getByTestId('moderation-term')).toHaveCount(0);
   });
 
-  test('підтверджений seller: номер підставлено, підказка про Telegram і /unlink', async ({ page }) => {
+  test('confirmed seller: number filled in, hint about Telegram and /unlink', async ({ page }) => {
     await openForm(page);
     const phone = page.getByLabel('Контактний телефон');
     await expect(phone).toHaveValue('+380670000001');
@@ -89,10 +89,10 @@ test.describe('Форма /local/new: кнопка, строк, телефон',
   });
 });
 
-test.describe('Нижня панель картки: капча гостя @mobile', () => {
+test.describe('Card bottom panel: guest captcha @mobile', () => {
   test.use({ storageState: GUEST });
 
-  test('«Подзвонити» при непройденій капчі: прокрутка і фокус на блок перевірки @mobile', async ({ page, api }) => {
+  test('«Подзвонити» when the captcha is not passed: scroll and focus on the check block @mobile', async ({ page, api }) => {
     const seller = await api('seller');
     const body = await (await seller.get('/api/v1/local/my-listings/')).json();
     const items: { id: number; description: string }[] = Array.isArray(body) ? body : body.results;
@@ -107,19 +107,20 @@ test.describe('Нижня панель картки: капча гостя @mobi
   });
 });
 
-test.describe('/sellers/[id]: без ПДн', () => {
+test.describe('/sellers/[id]: no personal data', () => {
   test.use({ storageState: GUEST });
 
-  test('у HTML сторінки продавця немає телефону і email', async ({ page, request }) => {
+  test('seller page HTML has no phone and email', async ({ page, request }) => {
     const list = await (await request.get('/api/v1/local/listings/')).json();
     const detail = await (await request.get(`/api/v1/local/listings/${list.results[0].id}/`)).json();
     const res = await page.request.get(`/sellers/${detail.seller_id}`);
     expect(res.status()).toBe(200);
     const html = await res.text();
     expect(html).toContain('data-testid="seller-profile"');
-    // Підвал містить публічний телефон сайту (SiteSettings, e2e_seed: +380500000000) — це не ПДн продавця.
-    // Тому: у відрендереному <main> телефонів немає зовсім, а в усьому HTML немає номерів продавця і його email.
-    // (SSR-<main> містить лише заглушку завантаження — контент Next доставляє потоком після нього.)
+    // The footer contains the site's public phone (SiteSettings, e2e_seed: +380500000000) — this is not the
+    // seller's personal data.
+    // So: the rendered <main> has no phone numbers at all, and the whole HTML has no seller numbers or email.
+    // (SSR <main> contains only the loading stub — Next delivers the content in the stream after it.)
     await page.goto(`/sellers/${detail.seller_id}`);
     const main = page.getByRole('main');
     await expect(main.getByTestId('seller-profile')).toBeVisible();

@@ -7,19 +7,25 @@ import { ICON_STROKE } from '@/lib/utils';
 
 interface Props {
   models: LandingListItem[] | null;
-  /** Скільки моделей показати (POPULAR_LANDINGS_LIMIT з lib/landings.ts). Без ліміту — усі. */
+  /** How many models to show (POPULAR_LANDINGS_LIMIT from lib/landings.ts). Without a limit — all of them. */
   limit?: number;
-  /** Посилання «Усі моделі» на /prigon (на головній). */
+  /** The «Усі моделі» link to /prigon (on the home page). */
   showAll?: boolean;
-  /** Заголовок секції. */
+  /** Section heading. */
   title?: string;
-  /** data-testid секції; від нього ж id заголовка (на сторінці може бути лише один блок з таким testId). */
+  /**
+   * data-testid of the section; the heading id comes from it too (the page may have only one block with this
+   * testId).
+   */
   testId?: string;
   /** Counter for clicks on the links of this block (home page, 13.1). */
   metric?: ClientMetricKey;
 }
 
-/** «Популярні моделі»: спільний блок головної та /how-it-works. Порожній список або null — нічого не рендеримо. */
+/**
+ * «Популярні моделі»: the block shared by the home page and /how-it-works. An empty list or null — render
+ * nothing.
+ */
 export default function PopularModels({ models, limit, showAll = false, title = 'Популярні моделі', testId = 'popular-models', metric }: Props) {
   if (!models || models.length === 0) return null;
   const shown = limit ? models.slice(0, limit) : models;

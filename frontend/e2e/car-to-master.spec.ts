@@ -16,10 +16,10 @@ test.beforeEach(async ({ request }) => {
   ad = ads.find((a) => a.status === 'active')!;
 });
 
-test.describe('гість', () => {
+test.describe('guest', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test('каталог без результатів показує майстрів і веде до них @mobile', async ({ page }) => {
+  test('catalog without results shows masters and leads to them @mobile', async ({ page }) => {
     await page.goto(NOTHING);
     await expect(page.getByTestId('ua-empty')).toBeVisible();
     const masters = page.getByTestId('top-masters');
@@ -28,7 +28,7 @@ test.describe('гість', () => {
     await expect(page.getByRole('heading', { level: 1, name: MASTER })).toBeVisible();
   });
 
-  test('кнопка перевірки з оголошення веде на вхід і повертає до цього авто', async ({ page }) => {
+  test('the check button on a listing leads to login and returns to this car', async ({ page }) => {
     await page.goto(`/local/${ad.id}`);
     await page.getByRole('link', { name: 'Перевірити перед покупкою' }).click();
     await expect(page).toHaveURL((url) => url.pathname === '/login'
@@ -36,17 +36,17 @@ test.describe('гість', () => {
     await expect(page.getByTestId('service-request-notice')).toBeVisible();
   });
 
-  test('скарга видна гостю і веде на вхід', async ({ page }) => {
+  test('complaint is visible to the guest and leads to login', async ({ page }) => {
     await page.goto(`/local/${ad.id}`);
     await page.getByRole('link', { name: 'Поскаржитися' }).click();
     await expect(page).toHaveURL((url) => url.pathname === '/login' && url.searchParams.get('next') === `/local/${ad.id}`);
   });
 });
 
-test.describe('покупець', () => {
+test.describe('buyer', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
-  test('заявка на перевірку заповнена з оголошення і публікується', async ({ page }) => {
+  test('request for a check is filled in from the listing and published', async ({ page }) => {
     await page.goto(`/services/request?listing=${ad.id}`);
     await expect(page.getByTestId('request-car')).toContainText(`${ad.make} ${ad.model}, ${ad.year}`);
     const form = page.getByTestId('open-request-form');
@@ -61,17 +61,17 @@ test.describe('покупець', () => {
     await expect(page.getByTestId('open-request').filter({ hasText: text })).toContainText(ad.make);
   });
 
-  test('оголошення, якого немає, лишає звичайну порожню форму', async ({ page }) => {
+  test('a listing that does not exist leaves the regular empty form', async ({ page }) => {
     await page.goto('/services/request?listing=999999999');
     await expect(page.getByTestId('open-request-form').getByLabel('Марка')).toHaveValue('');
     await expect(page.getByTestId('request-car')).toHaveCount(0);
   });
 });
 
-test.describe('власник', () => {
+test.describe('owner', () => {
   test.use({ storageState: storageStatePath('seller') });
 
-  test('на своєму оголошенні перевірку не пропонують', async ({ page }) => {
+  test('the check is not offered on your own listing', async ({ page }) => {
     const mine = (await (await page.request.get('/api/v1/local/my-listings/?section=active')).json()).results[0];
     await page.goto(`/local/${mine.id}`);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();

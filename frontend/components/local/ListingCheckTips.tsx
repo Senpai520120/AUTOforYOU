@@ -9,11 +9,11 @@ export function parseCheckTips(raw: string | undefined | null): string[] {
 }
 
 /**
- * Поради «Як перевірити авто перед купівлею» (задача 10.29) на картці оголошення.
- * Текст пише власник в адмінці (SiteSettings.listing_check_tips), у коді його немає.
- * Порожньо або API недоступне — блоку немає.
- * Місце під VIN-перевірку: партнерське посилання з налаштувань (PartnerVinLink); поки URL не заданий —
- * нічого не показується. Заморожений розділ /vin-check не відкривається.
+ * Tips «Як перевірити авто перед купівлею» (task 10.29) on the listing card.
+ * The text is written by the owner in the admin (SiteSettings.listing_check_tips); it is not in the code.
+ * Empty or API unavailable — no block.
+ * A place for a VIN check: partner link from settings (PartnerVinLink); while the URL is not set —
+ * nothing is shown. The frozen /vin-check section is not opened.
  */
 export default function ListingCheckTips() {
   const config = useSiteConfig();

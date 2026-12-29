@@ -1,6 +1,6 @@
 /**
- * Помилки серверного рендеру Next (SSR, route handlers) — у моніторинг через бекенд (задача 7.6).
- * Той самий мінімальний звіт, що й з браузера: повідомлення, digest, шлях без query.
+ * Server-side rendering errors of Next (SSR, route handlers) — into monitoring via the backend (task 7.6).
+ * The same minimal report as from the browser: message, digest, path without query.
  */
 import type { Instrumentation } from 'next';
 import { buildReport } from './lib/reportError';
@@ -17,6 +17,6 @@ export const onRequestError: Instrumentation.onRequestError = async (err, reques
       signal: AbortSignal.timeout(3000),
     });
   } catch {
-    // мониторинг недоступний — рендер помилки не ламаємо
+    // monitoring unavailable — we do not break the error rendering
   }
 };

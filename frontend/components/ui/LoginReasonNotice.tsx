@@ -1,6 +1,7 @@
 /**
- * Пояснення над формою входу/реєстрації, коли людина прийшла з дії, якій потрібен акаунт (10.25, 9.75).
- * Без обіцянок щодо строків і цін: лише причина, чому показано вхід, і що реєстрація безкоштовна.
+ * An explanation above the sign-in/sign-up form when the person came from an action that needs an account
+ * (10.25, 9.75).
+ * No promises about terms or prices: only the reason why the sign-in is shown, and that registration is free.
  */
 const REASONS: { path: string; testId: string; action: string }[] = [
   { path: '/local/new', testId: 'listing-submit-notice', action: 'подати оголошення' },

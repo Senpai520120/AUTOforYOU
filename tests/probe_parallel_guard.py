@@ -1,8 +1,11 @@
-"""Зонд для tests/test_parallel_guard.py (задача 9.47). Имя не начинается с test, поэтому обычный прогон его не собирает.
+"""Probe for tests/test_parallel_guard.py (task 9.47). The name does not start with test, so a regular run
+does not collect it.
 
-Запускается отдельным процессом: `manage.py test tests.probe_parallel_guard --parallel 2`. Два класса нужны, чтобы
-Django действительно разнёс тесты по воркерам. Каждый тест доказывает, что он идёт в воркере и что соединение с внешним
-хостом заблокировано предохранителем.
+Run as a separate process: `manage.py test tests.probe_parallel_guard --parallel 2`. Two classes are needed so
+that
+Django really spreads the tests across workers. Each test proves that it runs in a worker and that the
+connection
+to an external host is blocked by the safeguard.
 """
 import multiprocessing
 import socket

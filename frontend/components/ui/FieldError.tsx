@@ -1,7 +1,7 @@
 import { CircleAlert } from 'lucide-react';
 import { ICON_STROKE } from '@/lib/utils';
 
-/** Помилка під полем; поле посилається на неї через aria-describedby. */
+/** An error under a field; the field refers to it via aria-describedby. */
 export default function FieldError({ id, text }: { id: string; text?: string }) {
   if (!text) return null;
   return (

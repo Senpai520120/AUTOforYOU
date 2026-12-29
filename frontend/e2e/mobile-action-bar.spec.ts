@@ -1,8 +1,9 @@
 /**
- * E2E: нижня панель дій на мобільній картці C2C (задача 6.6).
- * Проєкти mobile-chrome (Pixel 7) і mobile-safari (iPhone 13) — тег @mobile; десктоп — окремий тест без тегу.
- * Стек e2e: C2C_ENABLED=true, капча honeypot. Дані — e2e_seed: active «Skoda Octavia» продавця seller
- * з номером +380671112233. Гілка «картка лота» не перевіряється: каталог заморожено (2.8).
+ * E2E: bottom action bar on a mobile C2C listing card (task 6.6).
+ * Projects mobile-chrome (Pixel 7) and mobile-safari (iPhone 13) - tag @mobile; desktop - a separate test
+ * without the tag.
+ * E2E stack: C2C_ENABLED=true, honeypot captcha. Data - e2e_seed: active «Skoda Octavia» of the seller
+ * with number +380671112233. The "lot card" branch is not checked: the catalog is frozen (2.8).
  */
 import type { APIRequestContext, Page } from '@playwright/test';
 import { test, expect, storageStatePath } from './fixtures';
@@ -10,8 +11,10 @@ import { test, expect, storageStatePath } from './fixtures';
 const GUEST = { cookies: [], origins: [] };
 
 /**
- * Саме оголошення з e2e_seed (маркер в описі): інші спеки повного прогону створюють свої «Skoda Octavia»,
- * а c2c-listing-form міняє номер цього оголошення — тому номер беремо поточний, з кабінету продавця.
+ * The listing itself from e2e_seed (marker in the description): other specs of the full run create their own
+ * «Skoda Octavia»,
+ * and c2c-listing-form changes the number of this listing - so we take the current number from the seller's
+ * account.
  */
 async function seededListing(api: (role: 'seller') => Promise<APIRequestContext>): Promise<{ id: number; phone: string }> {
   const seller = await api('seller');
@@ -26,23 +29,23 @@ async function seededListing(api: (role: 'seller') => Promise<APIRequestContext>
 
 const bar = (page: Page) => page.getByRole('navigation', { name: 'Дії з оголошенням' });
 
-test.describe('Мобільна панель: гість @mobile', () => {
+test.describe('Mobile panel: guest @mobile', () => {
   test.use({ storageState: GUEST });
 
-  test('«Подзвонити» відкриває ту саму капчу, після перевірки кнопка стає tel: @mobile', async ({ page, api }) => {
+  test('«Подзвонити» opens the same captcha, after the check the button becomes tel: @mobile', async ({ page, api }) => {
     const { id, phone: PHONE } = await seededListing(api);
     await page.goto(`/local/${id}`);
     await expect(bar(page)).toBeVisible();
     await bar(page).getByRole('button', { name: /Подзвонити/ }).click();
     const reveal = page.getByTestId('guest-phone').getByRole('button', { name: 'Показати номер' });
     await expect(reveal).toBeVisible();
-    await expect(page.getByTestId('guest-phone')).toHaveCount(1); // одна капча, не дві
+    await expect(page.getByTestId('guest-phone')).toHaveCount(1); // one captcha, not two
     await expect(reveal).toBeEnabled({ timeout: 10_000 });
     await reveal.click();
     await expect(bar(page).getByRole('link', { name: 'Подзвонити' })).toHaveAttribute('href', `tel:${PHONE}`);
   });
 
-  test('ліміт 429: номер не показано, текст ліміту, кнопка панелі лишається кнопкою @mobile', async ({ page, api }) => {
+  test('limit 429: the number is not shown, limit text, the panel button stays a button @mobile', async ({ page, api }) => {
     const { id, phone: PHONE } = await seededListing(api);
     await page.route(`**/api/v1/local/listings/${id}/contact/`, (route) => route.request().method() === 'POST'
       ? route.fulfill({
@@ -60,10 +63,10 @@ test.describe('Мобільна панель: гість @mobile', () => {
     await expect(bar(page).getByRole('link', { name: 'Подзвонити' })).toHaveCount(0);
   });
 
-  test.describe('з банером cookie', () => {
+  test.describe('with a cookie banner', () => {
     test.use({ cookieBanner: true });
 
-    test('банер cookie: панель над ним і клікабельна, після вибору опускається донизу @mobile', async ({ page, api }) => {
+    test('cookie banner: the panel is above it and clickable, after a choice it moves to the bottom @mobile', async ({ page, api }) => {
       const { id } = await seededListing(api);
       await page.goto(`/local/${id}`);
       const banner = page.getByRole('dialog', { name: 'Налаштування файлів cookie' });
@@ -72,7 +75,7 @@ test.describe('Мобільна панель: гість @mobile', () => {
       const barBox = (await bar(page).boundingBox())!;
       const bannerBox = (await banner.boundingBox())!;
       expect(barBox.y + barBox.height).toBeLessThanOrEqual(bannerBox.y + 1);
-      // кнопка панелі не перекрита: елемент у її центрі — всередині панелі
+      // the panel button is not covered: the element at its center is inside the panel
       const call = bar(page).getByRole('button', { name: /Подзвонити/ });
       const c = (await call.boundingBox())!;
       const hit = await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('[data-testid="mobile-action-bar"]'),
@@ -89,7 +92,7 @@ test.describe('Мобільна панель: гість @mobile', () => {
     });
   });
 
-  test('без горизонтального скролу і кнопки не нижчі за 44 px @mobile', async ({ page, api }) => {
+  test('no horizontal scroll and buttons not smaller than 44 px @mobile', async ({ page, api }) => {
     const { id } = await seededListing(api);
     await page.goto(`/local/${id}`);
     await expect(bar(page)).toBeVisible();
@@ -101,10 +104,10 @@ test.describe('Мобільна панель: гість @mobile', () => {
   });
 });
 
-test.describe('Мобільна панель: покупець @mobile', () => {
+test.describe('Mobile panel: buyer @mobile', () => {
   test.use({ storageState: storageStatePath('buyer') });
 
-  test('«Подзвонити» — номер одразу; лічильник 500 не заважає @mobile', async ({ page, api }) => {
+  test('«Подзвонити» — the number right away; a 500 from the counter does not interfere @mobile', async ({ page, api }) => {
     const bodies: unknown[] = [];
     await page.route('**/api/v1/metrics/event/', (route) => {
       bodies.push(route.request().postDataJSON());
@@ -114,25 +117,25 @@ test.describe('Мобільна панель: покупець @mobile', () => {
     await page.goto(`/local/${id}`);
     await bar(page).getByRole('button', { name: /Подзвонити/ }).click();
     await expect(bar(page).getByRole('link', { name: 'Подзвонити' })).toHaveAttribute('href', `tel:${PHONE}`);
-    // лічильник без ПДн: рівно ключ, без номера й id оголошення
+    // a counter without PII: exactly the key, without the number and the listing id
     await expect.poll(() => bodies).toContainEqual({ key: 'mobile_bar_click' });
     for (const b of bodies) expect(Object.keys(b as object)).toEqual(['key']);
   });
 
-  test('«Написати» відкриває діалог поверх панелі; фокус у полі ховає панель @mobile', async ({ page, api }) => {
+  test('«Написати» opens the dialog over the panel; focus in the field hides the panel @mobile', async ({ page, api }) => {
     const { id } = await seededListing(api);
     await page.goto(`/local/${id}`);
     await bar(page).getByRole('button', { name: 'Написати' }).click();
     const field = page.getByLabel('Ваше перше повідомлення');
     await expect(field).toBeVisible();
-    // діалог на весь екран, а не затиснутий у панелі
-    const dialogBox = (await page.getByRole('dialog').locator('..').boundingBox())!; // підкладка модалки
+    // the dialog is full-screen, not squeezed into the panel
+    const dialogBox = (await page.getByRole('dialog').locator('..').boundingBox())!; // modal backdrop
     expect(dialogBox.height).toBeGreaterThan(page.viewportSize()!.height / 2);
     await field.focus();
     await expect(bar(page)).toBeHidden();
     await field.blur();
     await expect(bar(page)).toBeVisible();
-    // модалка вище за панель: точка панелі накрита підкладкою модалки
+    // the modal is above the panel: the panel's point is covered by the modal backdrop
     const b = (await bar(page).boundingBox())!;
     const coveredByModal = await page.evaluate(([x, y]) => !document.elementFromPoint(x, y)?.closest('[data-testid="mobile-action-bar"]'),
       [b.x + 10, b.y + b.height / 2]);
@@ -140,10 +143,10 @@ test.describe('Мобільна панель: покупець @mobile', () => {
   });
 });
 
-test.describe('Мобільна панель: власник @mobile', () => {
+test.describe('Mobile panel: owner @mobile', () => {
   test.use({ storageState: storageStatePath('seller') });
 
-  test('на своєму оголошенні панелі немає @mobile', async ({ page, api }) => {
+  test('on your own listing there is no panel @mobile', async ({ page, api }) => {
     const { id } = await seededListing(api);
     await page.goto(`/local/${id}`);
     await expect(page.getByRole('link', { name: 'Редагувати' })).toBeVisible();
@@ -151,10 +154,10 @@ test.describe('Мобільна панель: власник @mobile', () => {
   });
 });
 
-test.describe('Мобільна панель: десктоп', () => {
+test.describe('Mobile panel: desktop', () => {
   test.use({ storageState: GUEST });
 
-  test('на десктопі панель не показується', async ({ page, api }) => {
+  test('the panel is not shown on desktop', async ({ page, api }) => {
     const { id } = await seededListing(api);
     await page.goto(`/local/${id}`);
     await expect(page.getByRole('button', { name: 'Показати телефон' })).toBeVisible();

@@ -4,7 +4,7 @@ import { resendErrorText, resendVerificationEmail } from '@/lib/email-verify';
 import { TriangleAlert } from 'lucide-react';
 import { ICON_STROKE } from '@/lib/utils';
 
-/** Повідомлення «Підтвердіть email» з посиланням на повторну відправку листа. */
+/** The message «Підтвердіть email» with a link to resend the letter. */
 export default function EmailNotVerified({ className = '' }: { className?: string }) {
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
   const [msg, setMsg] = useState('');

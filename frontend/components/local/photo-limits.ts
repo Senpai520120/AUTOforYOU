@@ -1,6 +1,6 @@
 /**
- * Перевірка фото до відправки за лімітами з GET /api/v1/local/config/ (задача 4.2, 10-S6, 10-C2).
- * Хардкоду кількості й розміру немає: значення задає сервер (.env).
+ * Check of photos before sending against the limits from GET /api/v1/local/config/ (task 4.2, 10-S6, 10-C2).
+ * There is no hard-coded count or size: the server sets the values (.env).
  */
 import { LocalConfig } from '@/lib/types';
 
@@ -20,13 +20,13 @@ export function photoHint(config: LocalConfig, count: number): string {
   return `${count}/${config.max_photos}${min} · ${allowedHuman(config)} · до ${config.photo_max_size_mb} МБ`;
 }
 
-/** 8.4: текст, якщо фото менше мінімуму (null — достатньо). */
+/** 8.4: text if a photo is below the minimum (null — enough). */
 export function minPhotosError(config: LocalConfig, count: number): string | null {
   const min = config.min_photos ?? 0;
   return min > 0 && count < min ? `Додайте щонайменше ${min} фото` : null;
 }
 
-/** Відбирає придатні файли; невідповідні не відправляються, причина — у `error`. */
+/** Selects suitable files; unsuitable ones are not sent, the reason is in `error`. */
 export function checkPhotos(files: File[], config: LocalConfig, alreadyCount: number): PhotoCheck {
   const errors: string[] = [];
   const accepted: File[] = [];

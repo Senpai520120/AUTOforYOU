@@ -1,10 +1,10 @@
 export const FLASH_KEY = 'flash_message';
 
-/** Повідомлення для наступної сторінки після повного перезавантаження (sessionStorage вкладки). */
+/** A message for the next page after a full reload (the tab's sessionStorage). */
 export function setFlash(text: string) {
   try {
     window.sessionStorage.setItem(FLASH_KEY, text);
   } catch {
-    // приватний режим без sessionStorage — повідомлення просто не покажемо
+    // private mode without sessionStorage — we just do not show the message.
   }
 }

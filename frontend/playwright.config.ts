@@ -1,12 +1,12 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /**
- * Тести ганяються проти стека, піднятого через docker compose:
- * nginx віддає сайт на http://localhost (порт 80).
- * Для dev-режиму (`npm run dev`) задати E2E_BASE_URL=http://localhost:3000.
+ * The tests run against the stack raised via docker compose:
+ * nginx serves the site at http://localhost (port 80).
+ * For dev mode (`npm run dev`) set E2E_BASE_URL=http://localhost:3000.
  *
- * Захист від запуску на проді: хост має бути в білому списку, інакше
- * потрібен явний E2E_ALLOW_REMOTE=1 (лише для @smoke).
+ * Protection against running on production: the host must be on the whitelist, otherwise
+ * an explicit E2E_ALLOW_REMOTE=1 is needed (only for @smoke).
  */
 const baseURL = process.env.E2E_BASE_URL ?? 'http://localhost';
 const ALLOWED_HOSTS = ['localhost', '127.0.0.1', 'nginx', 'frontend'];
@@ -27,7 +27,7 @@ export default defineConfig({
 
   reporter: [
     ['list'],
-    // open: 'never' — щоб браузер не відкривався сам після кожного прогону.
+    // open: 'never' — so the browser does not open by itself after each run.
     ['html', { open: 'never' }],
   ],
 
@@ -40,8 +40,8 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
 
-  // TLS-стенд (TLS_MODE=selfsigned, задача 7.1): только security-headers.spec.ts, без логина
-  // (NEXT_PUBLIC_API_URL собран под http), самоподписанный сертификат разрешён.
+  // TLS stand (TLS_MODE=selfsigned, task 7.1): only security-headers.spec.ts, without sign-in
+  // (NEXT_PUBLIC_API_URL is built for http); a self-signed certificate is allowed.
   projects: (process.env.E2E_TLS_STAND === '1'
     ? [
         {
@@ -52,7 +52,8 @@ export default defineConfig({
       ]
     : [
     { name: 'setup', testMatch: /.*\.setup\.ts/ },
-    // Smoke после деплоя (задача 7.5): только чтение, без логина (нет зависимости от setup) - годится и для боевого сайта
+    // Smoke after deploy (task 7.5): read-only, without sign-in (no dependency on setup) — suitable also for the
+    // live site
     // (E2E_BASE_URL=https://... E2E_ALLOW_REMOTE=1 npx playwright test --project=smoke).
     {
       name: 'smoke',
@@ -63,7 +64,7 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
       grepInvert: /@mobile/,
-      testIgnore: /(^|[\/])smoke\.spec\.ts$/, // этот файл гоняет проект smoke
+      testIgnore: /(^|[\/])smoke\.spec\.ts$/, // this file is run by the smoke project
       dependencies: ['setup'],
     },
     {
@@ -85,7 +86,8 @@ export default defineConfig({
       dependencies: ['setup'],
     },
   ]
-  // Против чужого хоста (E2E_ALLOW_REMOTE=1, например боевой сайт после деплоя) запускается только read-only проект smoke:
-  // остальные проекты логинятся тестовыми пользователями и пишут данные.
+  // Against someone else's host (E2E_ALLOW_REMOTE=1, e.g. the live site after deploy) only the read-only smoke
+  // project runs:
+  // the other projects sign in with test users and write data.
   ).filter((project) => process.env.E2E_ALLOW_REMOTE !== '1' || project.name === 'smoke'),
 });

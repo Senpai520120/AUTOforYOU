@@ -14,11 +14,11 @@ import { INTERNAL_API_URL, internalHeaders } from '@/lib/config.server';
 import { buildQuery, fetchPaginated, SERVER_FETCH_TIMEOUT_MS, type SearchParams } from '@/lib/server-api';
 import type { LocalCatalogResponse, LocalListing } from '@/lib/types';
 
-// Каталог залежить від query-параметрів фільтрів, тому рендериться на кожен
-// запит. Дані самі кешуються на рівні fetch.
+// The catalog depends on the query parameters of the filters, so it is rendered on each
+// request. The data itself is cached at the fetch level.
 export const dynamic = 'force-dynamic';
 
-/** Canonical — базовий шлях без query; сторінки з фільтрами не індексуються (задача 6.3). */
+/** Canonical — base path without query; pages with filters are not indexed (task 6.3). */
 export async function generateMetadata({
   searchParams,
 }: {
@@ -29,16 +29,17 @@ export async function generateMetadata({
     title: CATALOG_LABEL,
     description:
       'Місцеві оголошення про продаж авто по всій Україні. Фільтри за маркою, регіоном, паливом, ціною.',
-    // Рішення 6.3a: canonical каталогу завжди /ua (без query); сторінки пагінації індексуються, з фільтрами — noindex.
-    // Сторінка поза діапазоном показує першу (fetchPaginated) — canonical /ua це покриває.
+    // Decision 6.3a: the canonical of /ua is always without query; pagination pages are indexed, with filters —
+    // noindex.
+    // A page beyond the range shows the first one (fetchPaginated) — the canonical /ua covers it.
     path: '/ua',
     noindex: hasFilters(params),
   });
 }
 
 /**
- * Білий список фільтрів. Має збігатися з тим, що читає
- * local_listings/filters.py — інакше параметр мовчки не спрацює.
+ * Whitelist of filters. It must match what local_listings/filters.py reads —
+ * otherwise the parameter will silently do nothing.
  */
 const LOCAL_FILTERS = [
   'make_id', 'model_id', 'make', 'model', 'year_min', 'year_max', 'price_min', 'price_max', 'price_currency',
@@ -75,7 +76,8 @@ export default async function UaCatalogPage({
   const params = await searchParams;
   const flags = await getC2CFlags();
   const { data, page } = await fetchPaginated<LocalCatalogResponse<LocalListing>>(CATALOG_PATH, params, LOCAL_FILTERS);
-  // Бекенд відхиляє некоректні параметри (400): показуємо підказку й «Скинути фільтри» замість «не вдалося завантажити».
+  // The backend rejects incorrect parameters (400): we show a hint and «Скинути фільтри» instead of «не вдалося
+  // завантажити».
   const filterRejected = data === null && await isFilterRejected(params);
 
   return (
@@ -86,7 +88,7 @@ export default async function UaCatalogPage({
           <p className="text-sm text-muted-foreground mt-1">Місцеві оголошення від власників</p>
         </div>
         <div className="flex items-center gap-2">
-          {/* «Засів»: пошуки й подача закриті (бекенд: 404 / 403) — кнопок немає ні в кого. */}
+          {/* «Засів» mode: searches and posting are closed (backend: 404 / 403) — there are no buttons for anyone. */}
           {flags.postingEnabled && (
             <>
               <SaveSearchButton />
