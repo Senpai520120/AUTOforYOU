@@ -23,17 +23,20 @@ from .models import (
 )
 
 TARIFF_MODELS = (AuctionFeeTier, AuctionFixedFee, UsLandRoute, OceanFreightRate, EuToUaDeliveryRate,
-                 CustomsExciseRate, PensionFundBracket, CustomsCalcRule, UaDeliveryRate, BrokerServiceFee,
-                 RepairCostRange)
+                 CustomsExciseRate, PensionFundBracket, CustomsCalcRule, UaDeliveryRate, BrokerServiceFee)
+
+
+def _unverified_active(model, today) -> int:
+    return model.objects.filter(is_verified=False, valid_from__lte=today).exclude(valid_to__lt=today).count()
 
 
 def unverified_active_count(today=None) -> int:
-    """How many active tariffs are not yet checked by the owner (while > 0 the site shows a demo banner)."""
+    """How many active tariffs are not yet checked by the owner (while > 0 the site shows a demo banner).
+
+    Repair ranges are not among them: an unchecked one marks only the calculations that use it (9.60).
+    """
     today = today or timezone.localdate()
-    total = 0
-    for model in TARIFF_MODELS:
-        total += model.objects.filter(is_verified=False, valid_from__lte=today).exclude(valid_to__lt=today).count()
-    return total
+    return sum(_unverified_active(model, today) for model in TARIFF_MODELS)
 
 
 class TariffAdmin(admin.ModelAdmin):
@@ -50,10 +53,14 @@ class TariffAdmin(admin.ModelAdmin):
         pricing_cache.invalidate_all()  # update() does not send post_save - we clear the cache explicitly
         self.message_user(request, f'Позначено перевіреними: {updated}.', messages.SUCCESS)
 
-    def changelist_view(self, request, extra_context=None):
+    def unverified_notice(self) -> str:
         pending = unverified_active_count()
-        if pending:
-            messages.info(request, f'Неперевірених діючих тарифів: {pending}. Поки вони є, сайт показує демо-банер.')
+        return f'Неперевірених діючих тарифів: {pending}. Поки вони є, сайт показує демо-банер.' if pending else ''
+
+    def changelist_view(self, request, extra_context=None):
+        notice = self.unverified_notice()
+        if notice:
+            messages.info(request, notice)
         return super().changelist_view(request, extra_context)
 
 
@@ -159,11 +166,19 @@ class AnalogPriceEstimateAdmin(TariffAdmin):
 @admin.register(Calculation)
 class CalculationAdmin(admin.ModelAdmin):
     """Calculation snapshot - read-only (02-S4): amounts, inputs and rates are not edited."""
-    list_display = ('pk', 'user', 'total_usd', 'total_uah', 'is_estimate', 'created_at')
+    list_display = ('pk', 'user', 'total_full', 'total_without_taxes', 'total_uah', 'is_estimate', 'created_at')
     list_filter = ('is_estimate',)
     readonly_fields = ('user', 'inputs_snapshot', 'rates_snapshot', 'breakdown', 'total_usd', 'total_uah',
                        'is_estimate', 'created_at')
     date_hierarchy = 'created_at'
+
+    @admin.display(description='Разом з податками, USD')
+    def total_full(self, obj):
+        return obj.breakdown.get('total_usd_full')  # None for a snapshot saved before 10.1
+
+    @admin.display(description='Без акцизу, ПДВ і пенсійного збору, USD', ordering='total_usd')
+    def total_without_taxes(self, obj):
+        return obj.total_usd
 
     def has_add_permission(self, request):
         return False
@@ -217,6 +232,11 @@ class RepairCostRangeAdmin(TariffAdmin):
     list_display = ('damage_type', 'min_usd', 'max_usd', 'sort_order', 'valid_from', 'valid_to', 'is_verified')
     list_filter = (ActiveNowFilter,)
     ordering = ('sort_order', 'damage_type')
+
+    def unverified_notice(self) -> str:
+        pending = _unverified_active(RepairCostRange, timezone.localdate())
+        return (f'Неперевірених діючих оцінок ремонту: {pending}. Розрахунок, де обрано таку оцінку, '
+                'позначається як тестовий.') if pending else ''
 
 
 @admin.register(CalculatorSettings)

@@ -33,7 +33,7 @@ from pricing.calculator import (
     select_rates,
 )
 from pricing.inputs import FORM_DEFAULTS
-from pricing.models import Calculation, ExchangeRate, OceanFreightRate
+from pricing.models import BrokerServiceFee, Calculation, ExchangeRate, OceanFreightRate
 from pricing.services import calculation_token
 from pricing.tests_helpers import cache_invalidation_immediate
 from site_settings.models import SiteSettings
@@ -115,6 +115,13 @@ class CalculationServiceTests(SeededCase):
             with self.subTest(field=field):
                 self.assertIsNone(build_landing_calculation(make_page(slug=f'p-{field}'.replace('_', '-'),
                                                                       **{field: value})))
+
+    @cache_invalidation_immediate
+    def test_page_does_not_list_as_excluded_what_its_sum_includes(self):
+        self.assertIn('Комісія брокера', build_landing_calculation(make_page())['exclusions'])
+        BrokerServiceFee.objects.create(title='Брокер', fee_mode='fixed', amount_usd=Decimal('200'),
+                                        valid_from=timezone.localdate() - timedelta(days=1))
+        self.assertNotIn('Комісія брокера', build_landing_calculation(make_page(slug='with-fee'))['exclusions'])
 
     def test_petrol_zero_cc_gives_none(self):
         self.assertIsNone(build_landing_calculation(make_page(engine_cc=0)))
