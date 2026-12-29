@@ -51,6 +51,10 @@ def format_price(price) -> str:
     return f'{value.quantize(Decimal("0.01")):,}'.replace(',', ' ')
 
 
+# What the card below reads of the ad: a change of any of these edits the published post (a test compares).
+LOCAL_CARD_FIELDS = ('make', 'model', 'year', 'mileage_km', 'price', 'currency', 'price_type', 'city_id')
+
+
 def local_listing_card_html(listing, *, url) -> str:
     """Channel post of a C2C ad (5.3): public fields only, all escaped by `get_text`.
 
