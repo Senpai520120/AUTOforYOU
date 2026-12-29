@@ -1,6 +1,7 @@
 import shutil
 import tempfile
 from datetime import timedelta
+from unittest import mock
 
 from django.contrib.auth.models import Group
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -11,10 +12,19 @@ from rest_framework import status
 from rest_framework.test import APIClient
 
 from local_listings.models import ContactView
+from messaging.models import ContactBlock
 from notifications.models import Notification
 from reports.models import Report
 from services import workflow
-from services.models import MAX_PHOTOS, ProContactView, ProPhoto, ProProfile, ServiceCategory, ServiceRequest
+from services.models import (
+    MAX_PHOTOS,
+    REVIEW_AFTER_ACCEPTANCE,
+    ProContactView,
+    ProPhoto,
+    ProProfile,
+    ServiceCategory,
+    ServiceRequest,
+)
 from services.tasks import cleanup_pro_contact_views
 from tests.base import CleanCacheTestCase
 from tests.factories import auth_client, make_local_listing, make_pro, make_staff, make_user
@@ -668,6 +678,37 @@ class ReviewTests(CleanCacheTestCase):
             with self.subTest(state):
                 ServiceRequest.objects.filter(pk=self.request.pk).update(status=state)
                 self._review(expected=status.HTTP_400_BAD_REQUEST)
+
+    def _block(self, blocker, blocked):
+        ServiceRequest.objects.filter(pk=self.request.pk).update(status='accepted', accepted_at=timezone.now())
+        ContactBlock.objects.create(blocker=blocker, blocked=blocked)
+        self.request.refresh_from_db()
+
+    def test_client_who_blocks_the_master_keeps_the_review(self):
+        self._block(self.author, self.master)
+        self.assertEqual((self.request.status, self.request.client_outcome), ('cancelled', 'not_done'))
+        self.assertIsNotNone(self.request.client_outcome_at)
+        # The one-day term of «not done» applies.
+        self._review(expected=status.HTTP_400_BAD_REQUEST)
+        ServiceRequest.objects.filter(pk=self.request.pk).update(accepted_at=timezone.now() - REVIEW_AFTER_ACCEPTANCE)
+        self._review()
+
+    def test_master_who_blocks_the_client_reports_no_outcome_for_him(self):
+        self._block(self.master, self.author)
+        self.assertEqual((self.request.status, self.request.client_outcome), ('declined', ''))
+
+    def test_accepting_waits_for_a_block_on_either_account(self):
+        ServiceRequest.objects.filter(pk=self.request.pk).update(status='new')
+
+        def block_commits_meanwhile(*user_ids):
+            self.assertEqual(set(user_ids), {self.master.pk, self.author.pk})
+            ContactBlock.objects.create(blocker=self.author, blocked=self.master)
+
+        with mock.patch.object(workflow, 'lock_users', side_effect=block_commits_meanwhile), \
+                self.assertRaises(workflow.TransitionError):
+            workflow.change_request_status(self.request.pk, 'accepted', workflow.MASTER_TRANSITIONS)
+        self.request.refresh_from_db()
+        self.assertEqual(self.request.status, 'new')
 
     def test_one_review_per_request(self):
         self._review()
