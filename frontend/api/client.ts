@@ -26,6 +26,8 @@ export const AUTH_REFRESHED_EVENT = 'auth:refreshed';
 export const READ_TIMEOUT_MS = 20_000;
 export const WRITE_TIMEOUT_MS = 60_000;
 export const UPLOAD_TIMEOUT_MS = 300_000;
+// The limit covers the body too, and a large export takes long to arrive on a slow connection.
+export const FILE_TIMEOUT_MS = 300_000;
 const READ_TIMEOUT_TEXT = "Сервер не відповів. Перевірте з'єднання та спробуйте ще раз.";
 // A write may have reached the server: it is not repeated by itself.
 export const WRITE_TIMEOUT_TEXT = 'Відповідь від сервера не надійшла. Перевірте, чи все надіслано, перш ніж пробувати ще раз.';
@@ -157,7 +159,7 @@ export function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T>
 /** A file the server builds (CSV): through the same session and refresh as any other request. */
 export function apiBlob(path: string, options: RequestInit = {}): Promise<Blob> {
   return timed(options, async () => {
-    const res = await request(path, options);
+    const res = await request(path, { signal: AbortSignal.timeout(FILE_TIMEOUT_MS), ...options });
     if (!res.ok) throw await toError(res);
     return res.blob();
   });

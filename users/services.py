@@ -573,7 +573,7 @@ def anonymize_user(user, *, due_before=None) -> bool:
     )
 
     with transaction.atomic():
-        locked = CustomUser.objects.select_for_update().get(pk=user.pk)
+        locked = _lock_account(user.pk)
         if locked.is_superuser:
             raise AccountDeletionError('Акаунт суперкористувача видаляється вручну.')
         if locked.deleted_at is not None:

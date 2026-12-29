@@ -38,6 +38,18 @@ class SharedContainerTests(APITestCase):
         self.assertEqual([(c['vin'], c['lot_number'], c['images']) for c in cars], [(None, None, [])] * 2)
         self.assertEqual(cars[0]['make'], 'Toyota')
 
+    def test_client_does_not_see_identifiers_when_another_client_watches_the_container(self):
+        self.shipment.watchers.add(make_user())
+        [car] = self._cars(self.client_user)
+        self.assertEqual((car['vin'], car['lot_number'], car['images']), (None, None, []))
+
+    def test_a_broker_watcher_does_not_hide_the_car_from_the_only_client(self):
+        for user in (make_user(role='broker'), make_staff(), make_admin_role()):
+            self.shipment.watchers.add(user)
+        [car] = self._cars(self.client_user)
+        self.assertEqual((car['lot_number'], len(car['images'])), ('55501', 1))
+        self.assertTrue(car['vin'])
+
     def test_staff_brokers_and_admins_see_every_car(self):
         self._add_car()
         for user in (make_staff(), make_user(role='broker'), make_admin_role()):

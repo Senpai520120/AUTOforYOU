@@ -233,6 +233,12 @@ describe('a server that does not answer', () => {
     expect(limits).toEqual([client.UPLOAD_TIMEOUT_MS]);
   });
 
+  it('a file gets minutes: its body counts towards the limit', async () => {
+    const { limits } = expired();
+    await expect(client.apiBlob('/x/')).rejects.toBeInstanceOf(client.TimeoutError);
+    expect(limits).toEqual([client.FILE_TIMEOUT_MS]);
+  });
+
   it('a lost connection stays a lost connection', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')));
     await expect(client.apiGet('/x/')).rejects.toBeInstanceOf(TypeError);

@@ -18,3 +18,12 @@ export function useTypedBeforeLoad(form: RefObject<HTMLFormElement | null>, take
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 }
+
+/** The same for one field that has no name in the form: taken when it differs from what was rendered. */
+export function useFieldTypedBeforeLoad(field: RefObject<HTMLInputElement | null>, rendered: string, take: (typed: string) => void) {
+  useLayoutEffect(() => {
+    const typed = field.current?.value;
+    if (typed && typed !== rendered) take(typed);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+}

@@ -32,6 +32,8 @@ class TrackingEventForm(forms.ModelForm):
         model = TrackingEvent
         fields = '__all__'
         widgets = {'photo': ProtectedPhotoInput}
+        help_texts = dict.fromkeys(
+            ('note', 'photo'), 'Бачать усі спостерігачі контейнера: не вказуйте даних окремого клієнта.')
 
 
 class ShipmentForm(forms.ModelForm):

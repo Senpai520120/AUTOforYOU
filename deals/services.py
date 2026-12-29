@@ -42,6 +42,7 @@ ALLOWED_TRANSITIONS = {
 _NOT_PROPOSED_TEXT = 'Угода не в статусі «Запропоновано».'
 _ALREADY_SOLD_TEXT = 'Оголошення вже продано'
 _SELLER_GONE_TEXT = 'Продавець зараз недоступний, угоду підтвердити не можна.'
+_BUYER_GONE_TEXT = 'Покупець зараз недоступний, запропонувати угоду не можна.'
 _CANCEL_NOTE = {
     CancelReason.SOLD_TO_OTHER: 'Продавець уклав угоду з іншим покупцем',
     CancelReason.SOLD_ELSEWHERE: 'Оголошення продано поза сайтом',
@@ -137,6 +138,9 @@ def propose_deal(listing, seller, buyer_id: int) -> Deal:
     if not buyer_talked:
         raise ValueError('Покупець не писав по цьому оголошенню.')
     _ensure_not_blocked(seller.pk, buyer_id)
+    # Read under the buyer's row lock taken above: a ban or an erasure being saved is seen.
+    if not _is_active_account(buyer_id):
+        raise ValueError(_BUYER_GONE_TEXT)
 
     # A cancelled deal does not block a new proposal to the same buyer (06-Q4).
     if Deal.objects.filter(listing=listing, buyer_id=buyer_id).exclude(status=Deal.Status.CANCELLED).exists():
