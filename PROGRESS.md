@@ -1,5 +1,10 @@
 # PROGRESS.md — Live progress log
 
+## 2026-12-29 — bot search and published posts, branch `fix-bot-posts`
+- The bot search reads prices with thousands separators, a currency sign before or after the number and «20к»/«тис».
+- A channel post and an Instagram caption are refreshed when any field they show changes; `instagram.0003` takes posts made before as up to date, so the deploy republishes nothing.
+- A blocked bot unlinks Telegram and the owner of a verified e-mail is told; a queue outage is answered at once instead of «Надсилаємо».
+
 ## 2026-12-29 — 10.38 upgrade of an older database, branch `migration-upgrade-test`
 - Job `migrations` in `readiness.yml`: the code of PR 93 (2026-11-29) fills a database, the current migrations run over it, `scripts/check_upgrade.py` compares every row. Passed locally on SQLite (1522 rows), the first PostgreSQL run is pending.
 
