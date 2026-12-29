@@ -13,8 +13,10 @@ def erase_ads(user) -> list[str]:
 
     Call inside the caller's transaction.
     """
+    from deals.services import cancel_deals_of
     from telegram_bot.channel import on_local_listings_bulk_status
 
+    cancel_deals_of(user.pk)
     # Ads go to the archive (hidden; task 4.3 turns them into deleted by owner.deleted_at).
     # Photos are removed altogether: they show plates and homes.
     images = LocalListingImage.objects.filter(listing__owner=user)

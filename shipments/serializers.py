@@ -20,6 +20,10 @@ class TrackingEventSerializer(serializers.ModelSerializer):
         return obj.get_photo_url()
 
 
+def _sees_every_car(user) -> bool:
+    return user.is_staff or user.is_broker or user.is_admin_role
+
+
 class ShipmentSerializer(serializers.ModelSerializer):
     status_display = serializers.CharField(source='get_status_display', read_only=True)
     arrival_port_eu_display = serializers.CharField(source='get_arrival_port_eu_display', read_only=True)
@@ -37,6 +41,14 @@ class ShipmentSerializer(serializers.ModelSerializer):
             'vehicles', 'vehicle_count', 'events',
             'created_at', 'updated_at',
         )
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        # Nothing ties a car to a client, so in a shared container none of them can be shown as the reader's own.
+        if len(data['vehicles']) > 1 and not _sees_every_car(self.context['request'].user):
+            for car in data['vehicles']:
+                car.update(vin=None, lot_number=None, images=[])
+        return data
 
     @extend_schema_field(serializers.IntegerField())
     def get_vehicle_count(self, obj):

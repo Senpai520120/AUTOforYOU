@@ -14752,6 +14752,7 @@ components:
           readOnly: true
         vin:
           type: string
+          nullable: true
           maxLength: 17
         make:
           type: string
@@ -14790,6 +14791,7 @@ components:
           title: Аукцион
         lot_number:
           type: string
+          nullable: true
           title: Номер лота
           maxLength: 50
         created_at:

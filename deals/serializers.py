@@ -53,7 +53,7 @@ class ProposeDealSerializer(serializers.Serializer):
 
 class ReviewCreateSerializer(serializers.Serializer):
     rating = serializers.IntegerField(min_value=1, max_value=5)
-    text = serializers.CharField(allow_blank=True, default='')
+    text = serializers.CharField(allow_blank=True, default='', max_length=2000)
 
 
 class SellerRatingSerializer(serializers.Serializer):

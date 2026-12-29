@@ -9,6 +9,7 @@ class CancelReason(models.TextChoices):
     SOLD_ELSEWHERE = 'sold_elsewhere', 'Продано поза сайтом'
     BY_ADMIN = 'by_admin', 'Скасовано адміністратором'
     DUPLICATE_FIX = 'duplicate_fix', 'Виправлення дубля підтвердженої угоди'
+    ACCOUNT_CLOSED = 'account_closed', 'Акаунт учасника заблоковано або видалено'
 
 
 class Deal(models.Model):

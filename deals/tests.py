@@ -714,12 +714,13 @@ class SoldElsewhereTest(_RulesBase):
 
 
 class AnonymizedUserTest(_RulesBase):
-    def test_confirm_works_when_seller_is_deactivated(self):
+    def test_confirm_is_refused_when_seller_is_deactivated(self):
         deal = propose_deal(self.listing, self.seller, self.buyer_a.pk)
         type(self.seller).objects.filter(pk=self.seller.pk).update(is_active=False)
-        confirm_deal(deal, self.buyer_a)
+        with self.assertRaisesMessage(ValueError, 'Продавець зараз недоступний'):
+            confirm_deal(deal, self.buyer_a)
         deal.refresh_from_db()
-        self.assertEqual(deal.status, Deal.Status.CONFIRMED)
+        self.assertEqual(deal.status, Deal.Status.PROPOSED)
         self.assertFalse(self.notes(self.seller, 'deal_confirmed').exists())
 
 

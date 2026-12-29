@@ -634,13 +634,19 @@ def unblock_listing(listing: LocalListing, by, request=None) -> LocalListing:
 
 
 def block_listings_of_user(user, by, reason: str, request=None) -> int:
-    """User ban: his active and pending listings -> blocked (source=user_ban). Returns the number."""
+    """User ban: his active and pending listings -> blocked (source=user_ban). Returns the number.
+
+    His open deal proposals, as a seller or a buyer, are cancelled too.
+    """
+    from deals.services import cancel_deals_of
+
     count = 0
     for listing in LocalListing.objects.filter(
         owner=user, status__in=[LocalListing.Status.ACTIVE, LocalListing.Status.PENDING],
     ):
         block_listing(listing, by, reason, BlockedSource.USER_BAN, request=request)
         count += 1
+    cancel_deals_of(user.pk)
     return count
 
 
