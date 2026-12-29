@@ -548,11 +548,24 @@ class RecipientRefusalTests(TestCase):
         return smtplib.SMTPRecipientsRefused({'a@afy-mail.test': (code, reply)})
 
     def test_bad_address_is_told_apart(self):
-        self.assertIs(self.error_of(self.refused(550, b'5.1.1 User unknown')), EmailRecipientRefused)
+        for code, reply in (
+            (550, b'5.1.1 User unknown'),
+            (550, b'No such user'),
+            (556, b'Domain does not accept mail'),
+            (450, b'4.1.1 Unknown recipient'),
+            (554, b'5.1.10 Recipient not found'),
+            (452, b'4.2.2 Mailbox full'),
+            (552, b'5.2.2 Mailbox full'),
+        ):
+            with self.subTest(code=code, reply=reply):
+                self.assertIs(self.error_of(self.refused(code, reply)), EmailRecipientRefused)
 
     def test_our_side_stays_an_outage(self):
         for failure in (
-            self.refused(450, b'4.2.1 Try later'),
+            self.refused(450, b'4.3.0 Try later'),
+            self.refused(450, b'4.1.8 Sender address rejected: Domain not found'),
+            self.refused(550, b'5.1.7 Bad sender address'),
+            self.refused(550, b'5.7.1 See https://example.test/help/5.1.1'),
             self.refused(554, b'5.7.1 Relay access denied'),
             self.refused(550, b'5.7.1 Relaying denied'),
             smtplib.SMTPAuthenticationError(535, b'5.7.8 Bad credentials'),

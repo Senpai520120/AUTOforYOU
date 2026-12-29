@@ -62,8 +62,9 @@ def warn_expiring_listings(evening=False):
     Channels: in-app and Telegram via ``notify`` (texts — ``NotificationTemplate``), plus the mail via
     ``send_user_email``
     (4.9, kind ``listing_expiring``, subject to unsubscription). The flag is claimed in one transaction with
-    in-app/Telegram, so overlapping runs send once and a failed notice is retried. The mail follows the commit:
-    a mail failure does not cause repeated notifications. A failure on one listing is logged without
+    in-app/Telegram, so overlapping runs send once. A run whose ``notify`` raises releases the claim and the next
+    one retries; ``notify`` itself only logs a failed in-app write, so such a notice is not retried. The mail
+    follows the commit: a mail failure does not cause repeated notifications. A failure on one listing is logged without
     personal data
     and does not stop the others.
     ``evening`` is the run of the day before: only the last-day reminder, for terms of tomorrow's first hours.
