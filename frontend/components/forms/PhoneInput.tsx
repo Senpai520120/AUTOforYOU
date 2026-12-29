@@ -3,6 +3,7 @@ import { useId, useLayoutEffect, useRef, useState, type ChangeEvent } from 'reac
 import { ChevronDown, CircleAlert, CircleCheck } from 'lucide-react';
 import { FIELD_CLASS } from '@/components/local/field-classes';
 import { DEFAULT_COUNTRY, PHONE_COUNTRIES, phoneStateError, phoneText, phoneValue, readPhone, type PhoneState } from '@/lib/phone';
+import { useFieldTypedBeforeLoad } from '@/lib/use-typed-before-load';
 import { cn, ICON_STROKE } from '@/lib/utils';
 
 interface Props {
@@ -64,6 +65,8 @@ export default function PhoneInput({ id, value, defaultValue = '', onValueChange
     if (value !== undefined) setSeen(full);
     onValueChange?.(full);
   };
+
+  useFieldTypedBeforeLoad(ref, phoneText(phone), typed => change(readPhone(typed, phone.country)));
 
   const onType = (event: ChangeEvent<HTMLInputElement>) => {
     const field = event.currentTarget;

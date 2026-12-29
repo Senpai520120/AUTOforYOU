@@ -1,7 +1,8 @@
 import { act, createRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
-import { useTypedBeforeLoad } from './use-typed-before-load';
+import { useFieldTypedBeforeLoad, useTypedBeforeLoad } from './use-typed-before-load';
+import { renderHook } from './testing/hook';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -29,5 +30,20 @@ describe('useTypedBeforeLoad', () => {
 
   it('says nothing when nothing was typed', async () => {
     expect(await mount('<input name="email">')).not.toHaveBeenCalled();
+  });
+});
+
+describe('useFieldTypedBeforeLoad', () => {
+  it.each([
+    ['67 123', [['67 123']]],
+    ['+380', []],
+    ['', []],
+  ])('a field with «%s» rendered as «+380»', async (value, calls) => {
+    const field = document.createElement('input');
+    field.value = value;
+    const take = vi.fn();
+    const { render } = await renderHook(() => useFieldTypedBeforeLoad({ current: field }, '+380', take), null);
+    await render(null);
+    expect(take.mock.calls).toEqual(calls);
   });
 });
