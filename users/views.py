@@ -463,6 +463,12 @@ EMAIL_CHANGE_REQUESTED_DETAIL = (
     'Можливо, ця адреса вже використовується: тоді вкажіть іншу.'
 )
 NO_PASSWORD_DETAIL = 'Спочатку задайте пароль: «Забули пароль?» на сторінці входу.'  # noqa: S105 - a message to the user, not a password
+# The reset by letter proves the owner of the address: an open session alone must not delete the account.
+NO_PASSWORD_DELETE_DETAIL = (
+    'Щоб видалити акаунт, спочатку задайте пароль: вийдіть і натисніть «Забули пароль?» на сторінці входу. '  # noqa: S105 - a message to the user
+    'Після цього вхід через Google і Telegram буде відключено, а всі пристрої виведено з акаунта. '
+    'Увійдіть із новим паролем і повторіть видалення.'
+)
 EMAIL_CHANGE_INVALID_LINK = 'Посилання недійсне або термін його дії минув.'
 
 
@@ -730,6 +736,8 @@ class ProfileView(PageDataMixin, generics.RetrieveUpdateDestroyAPIView):
         return super().get_throttles()
 
     def destroy(self, request, *args, **kwargs):
+        if not request.user.has_usable_password():
+            return Response({'detail': NO_PASSWORD_DELETE_DETAIL}, status=status.HTTP_400_BAD_REQUEST)
         serializer = AccountDeleteSerializer(data=request.data, context={'request': request})
         serializer.is_valid(raise_exception=True)
         try:

@@ -150,6 +150,8 @@ class UserProfileSerializer(serializers.ModelSerializer):
     import_regions = _choice_list(ImportRegion.choices)
     # A master profile can exist without the self-declared «master» type; the cabinet shows its sections anyway.
     has_master_profile = serializers.SerializerMethodField()
+    # An account made through Google has none, and deletion asks for one.
+    has_password = serializers.BooleanField(source='has_usable_password', read_only=True)
 
     class Meta:
         model = CustomUser
@@ -157,7 +159,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
             'id', 'email', 'first_name', 'last_name', 'phone', 'role',
             'is_verified_dealer', 'is_staff', 'is_admin_role', 'is_email_verified',
             'created_at', 'telegram_id', 'deletion_scheduled_for', 'phone_verified', 'verified_phone',
-            'account_types', 'import_regions', 'has_master_profile',
+            'account_types', 'import_regions', 'has_master_profile', 'has_password',
         )
         # role is read-only: changing the role is not self-service.
         # Without this PATCH /auth/profile/ {"role": "admin"} passed and opened

@@ -14643,11 +14643,15 @@ components:
         has_master_profile:
           type: boolean
           readOnly: true
+        has_password:
+          type: boolean
+          readOnly: true
       required:
       - created_at
       - deletion_scheduled_for
       - email
       - has_master_profile
+      - has_password
       - id
       - is_admin_role
       - is_email_verified
